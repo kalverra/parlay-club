@@ -70,8 +70,8 @@ verified with constant-time comparison (`subtle.ConstantTimeCompare`).
 
 `REMINDER_TOKEN` and `REMINDER_QUEUE` drive kickoff reminders, both trimmed of surrounding whitespace. `REMINDER_TOKEN` is
 the bearer value the queue sends to `POST /internal/reminders`; when it is empty the endpoint answers `404` and nothing is
-scheduled. Production also needs `REMINDER_QUEUE`, the full queue path, so the app can enqueue one Cloud Tasks task per
-open slip. With both set, a bad queue path or `BASE_URL` logs one error at boot and leaves reminders off; the server
+scheduled. Production also needs `REMINDER_QUEUE`, the full queue path, so the app can enqueue up to four staged
+Cloud Tasks checkpoint tasks per open slip. With both set, a bad queue path or `BASE_URL` logs one error at boot and leaves reminders off; the server
 still starts. A dev server schedules with an in-process timer from `REMINDER_TOKEN` alone. Reminders also stay off while
 push is off, because there is no sender. [Push setup](../runbooks/push-setup.md) creates the queue, stores the token as
 a secret, and sets the `REMINDER_QUEUE` repository variable.

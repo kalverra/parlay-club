@@ -316,3 +316,7 @@ Risk: low (documentation-only changes validated by `good-vibes docs lint` and `g
 - [x] Docs: amend `ARCHITECTURE.md` (`Outbound push and timed reminders`), update the `AGENTS.md` free-tier guardrail
   for four reminder checkpoints, and update `docs/concepts/notifications.md`, `docs/reference/schema.md`, and
   `docs/reference/routes.md`, then run `good-vibes docs lint`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

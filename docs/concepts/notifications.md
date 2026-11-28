@@ -184,8 +184,9 @@ cannot send a duplicate.
 
 `slips.Service` raises one event after a transaction commits, through a small `Notifier` seam. It sits beside the
 `Publisher` seam that drives live updates ([Slips](slips.md#editing-and-locking)), and `cmd/server` registers it with
-`SetNotifier`. The seam knows nothing about push: it carries the kind, the slip, the actor, the number of legs added, and
-the one pick when only one was added. `internal/push` implements it and decides who hears about the change.
+`SetNotifier`. The seam knows nothing about push: it carries the kind, the slip, the actor, plus the event's counts,
+selection, or graded legs (`legs_added` count and single selection, `member_locked` lock counts, or `leg_graded`
+outcomes). `internal/push` implements it and decides who hears about the change.
 
 | Event           | Raised when                                                       | Goes to                    | Body |
 | --------------- | ----------------------------------------------------------------- | -------------------------- | ---- |
@@ -247,8 +248,8 @@ whether it has passed or not. A Thursday slip starts Thursday night. A Sunday-ma
 9:30 AM on a London week. A custom one-game slip starts at that game.
 
 This is not `NextStep`'s deadline. That deadline rolls forward to the next kickoff still ahead, because picks stay open
-until every game has kicked off. A reminder keyed to it would fire again before each kickoff wave. The fixed start plus
-one `push_log` row per person per slip keeps it to one.
+until every game has kicked off. A reminder keyed to it would repeat the whole series before each kickoff wave. The
+fixed start plus one `push_log` row per checkpoint, person, and slip keeps each checkpoint to one send.
 
 ### Scheduling
 
@@ -407,8 +408,9 @@ showing Off, and the first-week reminder check in [Push setup](../runbooks/push-
 - On a shared phone the last person to subscribe owns the endpoint. Signing out clears it, but a session that simply
   expires leaves the previous person's notifications arriving until someone turns them off.
 - No page load, no reminder task. Every way of creating a slip runs `Sync`, so this is rare, and a slip made inside the
-  last 20 minutes has no reminder anyway. A kickoff moved earlier with no visit since has the same result: the old task
-  fires after kickoff and skips.
+  last minute has no reminder anyway (a slip made later than 15 minutes out still schedules the remaining checkpoints
+  down to 1 minute before kickoff). A kickoff moved earlier with no visit since has the same result: the old tasks fire
+  after kickoff and skip.
 - A broken queue or missing IAM stops reminders without stopping anything else. Enqueue errors are logged on each
   `Sync`, event pushes keep working, and the runbook's first-week check catches it.
 

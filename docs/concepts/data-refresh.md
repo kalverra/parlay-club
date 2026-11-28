@@ -345,8 +345,9 @@ see [Live updates](live-updates.md).
 
 - `Kick()` runs on authenticated full-page loads only, syncing free/unmetered sources outside the one-shot per-game-day
   morning pre-fill (`prefill:gameday`). Scheduled work is limited to the optional `POST /internal/prefill` fallback and
-  per-slip reminder tasks on Cloud Tasks, one task per open slip at its start minus 20 minutes; adding any other cron or
-  scheduled job needs a plan change, because it spends free-tier credits and keeps the instance warm.
+  per-slip reminder tasks on Cloud Tasks, up to four staged checkpoint tasks per open slip at 15, 5, 2, and 1 minutes
+  before its start; adding any other cron or scheduled job needs a plan change, because it spends free-tier credits and
+  keeps the instance warm.
 - Keep the work detached from the request and bounded by its own timeout.
 - Put background writes in the service's `WaitGroup`, so the shutdown drain waits for them before the database closes.
 - Check each provider's credit floor after its free event list and before its paid call. Never buy lines on a stale or

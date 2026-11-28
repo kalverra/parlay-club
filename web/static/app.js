@@ -529,13 +529,14 @@ function bindPushPrompt(prompt) {
   }
 
   async function refreshPrompt() {
-    if (!publicKey || document.querySelector("[data-push-card]") || isPushPromptDismissed()) {
+    const suppressPrompt = Boolean(document.querySelector("[data-push-card]") || isPushPromptDismissed());
+    if (!publicKey) {
       prompt.hidden = true;
       return;
     }
 
     if (!pushSupported) {
-      if (pushIsIOS && !pushIsStandalone()) {
+      if (!suppressPrompt && pushIsIOS && !pushIsStandalone()) {
         if (copy) {
           copy.hidden = true;
         }
@@ -565,7 +566,7 @@ function bindPushPrompt(prompt) {
         await resyncPushSubscription(subscription);
         return;
       }
-      if (subscription) {
+      if (suppressPrompt || subscription) {
         prompt.hidden = true;
         return;
       }

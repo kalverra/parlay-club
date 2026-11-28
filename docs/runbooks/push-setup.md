@@ -161,8 +161,9 @@ signed for the new key. There is no automatic cleanup for a rotation.
 Run this during the first game week after reminders go on. It catches a missing queue grant, a bad queue path, and a
 scheduler that never runs before anyone has to report a silent phone.
 
-1. List the queue's pending tasks. Each open slip should have one task, named with a short hash and its slip id, due 20
-   minutes before that slip's first kickoff:
+1. List the queue's pending tasks. Each open slip should have up to four staged checkpoint tasks (`15m`, `5m`, `2m`, and
+   `1m`), named with a short hash, slip id, start timestamp, and lead, due 15, 5, 2, and 1 minutes before that slip's
+   first kickoff:
 
    ```sh
    gcloud tasks list --queue=parlay-club-reminders \
@@ -170,11 +171,12 @@ scheduler that never runs before anyone has to report a silent phone.
    ```
 
 2. Open the app once from a signed-in account before kickoff. That page load runs `reminders.Sync`, which creates the
-   tasks. A slip made by hand schedules its task on the create request.
-3. Check the logs for `reminders: scheduled` with the slip, start, and fire time. A `reminders: enqueue` warning means
-   the task was not created; read the error and fix the queue path, the token, or the IAM grant.
-4. Confirm the reminder arrives 15 to 30 minutes before the first kickoff. Tapping it opens `/slips/{id}`.
-5. Confirm only people who still need legs or have not locked in got one, and that nobody gets a second reminder before
+   tasks. A slip made by hand schedules its tasks on the create request.
+3. Check the logs for `reminders: scheduled` with the slip, lead, start, and fire time. A `reminders: enqueue` warning
+   means a task was not created; read the error and fix the queue path, the token, or the IAM grant.
+4. Confirm the staged reminders arrive at 15, 5, 2, and 1 minutes before the first kickoff (inside each checkpoint's
+   window). Tapping one opens `/slips/{id}`.
+5. Confirm only people who still need legs or have not locked in receive them, and that the series does not repeat before
    a later kickoff wave that week.
 
 A task fires but sends nothing is normal when everyone locked in, the slip graded, or the kickoff moved. The response
@@ -207,8 +209,8 @@ Re-enable a version and redeploy to restore push; delete the secrets if the pair
 - A second person's devices receive only their own test, not the first person's.
 - The service has `REMINDER_TOKEN` and `REMINDER_QUEUE`, and the boot log has no `reminders: cloud tasks scheduler;
   reminders are off` error.
-- The queue holds one task per open slip, due 20 minutes before its first kickoff, and the first week's reminder arrives
-  in the 15–30 minute window with no second one before later kickoffs.
+- The queue holds up to four staged checkpoint tasks (`15m`, `5m`, `2m`, `1m`) per open slip before its first kickoff,
+  and the first week's reminders arrive on schedule without repeating before later kickoffs.
 
 ## Troubleshooting
 

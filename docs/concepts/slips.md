@@ -528,10 +528,11 @@ kickoff and locking stay testable.
 The service holds two optional seams, both called only after the commit. `Publisher` is one method,
 `Publish(topic string)`, and `*live.Hub` satisfies it; [Live updates](live-updates.md) covers the topics. `Notifier` is
 one method, `Notify(ctx, Event)`, and `*push.Service` satisfies it when push is on. An `Event` carries the kind, the
-slip, the actor (`0` for the auto grader), the number of legs added, and the one pick when only one was added, but no
-message text, so [Notifications](notifications.md#slip-events) owns the words and the recipients. It raises `legs_added`
-from `AddLeg` or `AddLegs`, `slip_locked` from the lock in that moves the slip to `LOCKED`, and `slip_graded` from the
-grade that moves it to `GRADED`. A rolled-back transaction raises nothing.
+slip, the actor (`0` for the auto grader), and the event's counts, selection, or graded legs, but no message text, so
+[Notifications](notifications.md#slip-events) owns the words and the recipients. It raises `legs_added` from `AddLeg` or
+`AddLegs`, `member_locked` when a lock-in leaves the slip `OPEN`, `slip_locked` when a lock-in moves the slip to
+`LOCKED`, `leg_graded` when `SetLegResult` or `AutoGradeLegs` settles legs as `WON` or `LOST`, and `slip_graded` from
+the grade that moves the slip to `GRADED`. A rolled-back transaction raises nothing.
 
 1. Only slip members can add legs. A member can edit or delete only their own legs. A non-member gets `ErrNotMember`,
    and someone else's leg gets `ErrNotOwner`.
