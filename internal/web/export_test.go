@@ -1027,3 +1027,203 @@ func TestExportCardOrdersBooksWithHomeBookFirst(t *testing.T) {
 	require.NotEqual(t, -1, dkIdx)
 	assert.Less(t, dkIdx, fdIdx)
 }
+
+func TestExportCardProtectionAdvice(t *testing.T) {
+	t.Parallel()
+
+	addPropLeg := func(t *testing.T, fixture *slipFixture, gameID, market, player, side, line, selection string) {
+		t.Helper()
+		form := url.Values{
+			"game_id":     {gameID},
+			"market_type": {market},
+			"team":        {"BUF"},
+			"player_name": {player},
+			"side":        {side},
+			"selection":   {selection},
+			"odds":        {"-110"},
+		}
+		if line != "" {
+			form.Set("line", line)
+		}
+		addExportLeg(t, fixture, form)
+	}
+
+	t.Run("skip for single eligible prop", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRushYds,
+			"James Cook",
+			odds.SideOver,
+			"65.5",
+			"James Cook Over 65.5 Rush Yds",
+		)
+		lockSlip(t, fixture)
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.Contains(t, body, `data-protection-advice="skip"`)
+		assert.Contains(t, body, "Skip 3% protection")
+	})
+
+	t.Run("close call for borderline eligible props", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 3)
+		game := addGame(t, fixture, gameKickoff())
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRecYds,
+			"Khalil Shakir",
+			odds.SideOver,
+			"55.5",
+			"Khalil Shakir Over 55.5 Rec Yds",
+		)
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRecYds,
+			"Keon Coleman",
+			odds.SideOver,
+			"45.5",
+			"Keon Coleman Over 45.5 Rec Yds",
+		)
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketPassYds,
+			"Josh Allen",
+			odds.SideOver,
+			"245.5",
+			"Josh Allen Over 245.5 Pass Yds",
+		)
+		lockSlip(t, fixture)
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.Contains(t, body, `data-protection-advice="borderline"`)
+		assert.Contains(t, body, "Close call on 3% protection")
+	})
+
+	t.Run("take for four or more eligible skill props", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 4)
+		game := addGame(t, fixture, gameKickoff())
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRushYds,
+			"James Cook",
+			odds.SideOver,
+			"65.5",
+			"James Cook Over 65.5 Rush Yds",
+		)
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRecYds,
+			"Khalil Shakir",
+			odds.SideOver,
+			"55.5",
+			"Khalil Shakir Over 55.5 Rec Yds",
+		)
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketReceptions,
+			"Dalton Kincaid",
+			odds.SideOver,
+			"4.5",
+			"Dalton Kincaid Over 4.5 Receptions",
+		)
+		addPropLeg(t, fixture, game.ID, odds.MarketAnytimeTD, "Josh Allen", "YES", "", "Josh Allen Anytime TD")
+		lockSlip(t, fixture)
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.Contains(t, body, `data-protection-advice="take"`)
+		assert.Contains(t, body, "Consider 3% protection")
+	})
+
+	t.Run("omitted for game lines and under props", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 3)
+		game := addGame(t, fixture, gameKickoff())
+		addExportLeg(t, fixture, url.Values{
+			"game_id":     {game.ID},
+			"market_type": {"ML"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"selection":   {"BUF ML"},
+			"odds":        {"-110"},
+		})
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRushYds,
+			"James Cook",
+			odds.SideUnder,
+			"65.5",
+			"James Cook Under 65.5 Rush Yds",
+		)
+		lockSlip(t, fixture)
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.NotContains(t, body, "data-protection-advice")
+		assert.NotContains(t, body, "protection")
+	})
+
+	t.Run("omitted on open slip even with eligible props", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 4)
+		game := addGame(t, fixture, gameKickoff())
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRushYds,
+			"James Cook",
+			odds.SideOver,
+			"65.5",
+			"James Cook Over 65.5 Rush Yds",
+		)
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketRecYds,
+			"Khalil Shakir",
+			odds.SideOver,
+			"55.5",
+			"Khalil Shakir Over 55.5 Rec Yds",
+		)
+		addPropLeg(
+			t,
+			fixture,
+			game.ID,
+			odds.MarketReceptions,
+			"Dalton Kincaid",
+			odds.SideOver,
+			"4.5",
+			"Dalton Kincaid Over 4.5 Receptions",
+		)
+		addPropLeg(t, fixture, game.ID, odds.MarketAnytimeTD, "Josh Allen", "YES", "", "Josh Allen Anytime TD")
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.NotContains(t, body, "data-protection-advice")
+		assert.NotContains(t, body, "Consider 3% protection")
+	})
+}

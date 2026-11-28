@@ -9,6 +9,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/export"
+	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 type exportBookSpec struct {
@@ -40,6 +41,7 @@ func exportBooksForHomeBook(homeBook string) []exportBookSpec {
 type ExportView struct {
 	SlipID       int64
 	Locked       bool
+	Protection   ProtectionAdviceView
 	Books        []ExportBookView
 	LinesAtISO   string
 	LinesAtLabel string
@@ -177,6 +179,9 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		view.Books = append(view.Books, exportBookView(plan, book.label, matchups))
 	}
 
+	view.Protection = protectionAdviceView(
+		parlay.EvaluateProtection(protectionLegs(legs), parlay.DefaultProtectionFeePct),
+	)
 	view.CopyText = exportCopyText(legs, names)
 	view.LinesAtISO, view.LinesAtLabel = linksNote(newest)
 	return view, nil

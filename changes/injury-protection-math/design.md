@@ -279,7 +279,7 @@ helpers and phone-first templates)
 Risk: medium (changes user-facing locked export, payout, and wager templates where handler tests check rendered HTML and
 form round-trips, while live HTMX checkbox interactions rely on trigger attributes)
 
-- [ ] Add `ProtectionAdviceView` and leg-eligibility mapping in `internal/web`, surface the take/close-call/skip injury
+- [x] Add `ProtectionAdviceView` and leg-eligibility mapping in `internal/web`, surface the take/close-call/skip injury
   protection callout in `exportView` (`internal/web/export.go`) and `slip-export` (`web/templates/partials.html`) on
   locked slips with eligible player props, with export handler tests.
 - [ ] Wire the `Injury protection (+3%)` toggle (`protection` query param, `change` HTMX trigger, total cost, net
