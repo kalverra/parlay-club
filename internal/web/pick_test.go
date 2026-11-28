@@ -215,6 +215,10 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 
 	assert.Contains(t, body, fmt.Sprintf(`data-live-url="/slips/%d/events?mode=pick"`, fixture.slip.ID))
 	assert.Equal(t, 1, strings.Count(body, "data-live-url"), "the board holds one stream open")
+	assert.Contains(t, body, "data-live-status", "the board shows the stream's state")
+	assert.Contains(t, body, `data-live-label="Auto-updating"`)
+	assert.Contains(t, body, "data-live-resume", "a paused stream offers a way back")
+	assert.Contains(t, body, "Paused · Resume")
 	assert.NotContains(t, body, `aria-current="page"`, "the pick board has no tab bar")
 
 	assert.Contains(t, body, `placeholder="Search a team or player"`)
@@ -288,6 +292,7 @@ func TestPickBoardOmitsLiveStreamWhenGraded(t *testing.T) {
 	graded := pickBoard(t, fixture, "")
 	require.Equal(t, http.StatusOK, graded.Code, graded.Body.String())
 	assert.NotContains(t, graded.Body.String(), "data-live-url")
+	assert.NotContains(t, graded.Body.String(), "data-live-status", "a graded board has no stream to report")
 }
 
 func TestPickBoardLinksGameCardsWithHTMXAndHrefFallback(t *testing.T) {

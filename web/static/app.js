@@ -94,6 +94,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 document.addEventListener("htmx:afterSwap", (event) => {
   const target = (event.detail && event.detail.target) || document;
   formatTimes(target);
+  renderLiveStatus();
 
   const livePageRoot = document.querySelector("section[data-live-mode]");
   const livePanel = document.getElementById("slip-panel");
@@ -130,6 +131,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 document.addEventListener("htmx:oobAfterSwap", (event) => {
   const target = (event.detail && event.detail.target) || document;
   formatTimes(target);
+  renderLiveStatus();
 });
 
 if (document.readyState === "loading") {
@@ -820,6 +822,10 @@ function cycleTheme() {
 }
 
 document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-live-resume]")) {
+    resumeLive();
+    return;
+  }
   const themeButton = event.target.closest("[data-theme-cycle]");
   if (themeButton) {
     cycleTheme();
@@ -1146,17 +1152,49 @@ function showToast(message) {
 
 // Live updates. The slip page marks its body with data-live-url. One
 // EventSource per page carries only signals, so the page refetches the
-// partials it shows. The server says bye at its deadline, and the client closes
-// the stream when hidden, unloaded, or idle for 3m, then reopens and refreshes
-// on interaction, focus, or return to visibility.
+// partials it shows. The server opens every stream with a live-state frame so
+// the client knows which deadline the server chose, says bye at that deadline,
+// and the client closes the stream when hidden, unloaded, or idle on a page the
+// server does not consider live. It reopens and refreshes on interaction,
+// focus, or return to visibility.
 let liveURL = "";
 let liveSource = null;
 let boardUpdateTimer = null;
 let liveIdleTimer = null;
 let liveIdlePaused = false;
+let liveServerLive = false;
+let liveStatus = "connecting";
 const boardUpdateDebounceMs = 150;
 const liveIdleTimeoutMs = 3 * 60 * 1000;
 const liveActivityEvents = ["pointerdown", "keydown", "scroll", "touchstart", "htmx:beforeRequest"];
+
+// renderLiveStatus puts the current connection state on the status control the
+// slip header and pick board render. A paused stream swaps its badge for the
+// resume button. Swapped partials arrive in their default state, so this runs
+// again after every swap to keep the badge honest.
+function renderLiveStatus() {
+  const paused = liveStatus === "paused";
+  for (const status of document.querySelectorAll("[data-live-status]")) {
+    status.hidden = paused;
+    status.classList.toggle("hidden", paused);
+    if (!paused) {
+      status.textContent =
+        liveStatus === "reconnecting"
+          ? "Reconnecting…"
+          : status.getAttribute("data-live-label") || "LIVE";
+      status.setAttribute("data-live-state", liveStatus);
+    }
+  }
+  for (const button of document.querySelectorAll("[data-live-resume]")) {
+    button.hidden = !paused;
+    button.classList.toggle("hidden", !paused);
+  }
+}
+
+function setLiveStatus(status) {
+  liveStatus = status;
+  renderLiveStatus();
+}
 
 function triggerBoardUpdated() {
   if (!window.htmx || !document.body) {
@@ -1177,7 +1215,9 @@ function clearLiveIdleTimer() {
 
 function resetLiveIdleTimer() {
   clearLiveIdleTimer();
-  if (!liveURL || document.hidden || liveIdlePaused) {
+  // A live window belongs to the server's 15-minute deadline. Arming a 3-minute
+  // client timer here would freeze a game that is still on.
+  if (!liveURL || document.hidden || liveIdlePaused || liveServerLive) {
     return;
   }
 
@@ -1190,13 +1230,40 @@ function openLive() {
   }
 
   liveIdlePaused = false;
+  setLiveStatus("connecting");
   liveSource = new EventSource(liveURL);
+
+  liveSource.addEventListener("live-state", (event) => {
+    let state = {};
+    try {
+      state = JSON.parse((event && event.data) || "{}");
+    } catch {
+      state = {};
+    }
+    liveServerLive = state.live === true;
+    if (liveServerLive) {
+      clearLiveIdleTimer();
+    } else {
+      resetLiveIdleTimer();
+    }
+    const reconnected = liveStatus === "reconnecting";
+    setLiveStatus("live");
+    if (reconnected) {
+      refreshLive();
+    }
+  });
 
   liveSource.addEventListener("slip-updated", () => {
     htmx.trigger(document.body, "slip-updated");
   });
 
   liveSource.addEventListener("board-updated", triggerBoardUpdated);
+
+  liveSource.addEventListener("error", () => {
+    // EventSource retries on its own. Show the wait and let the next live-state
+    // frame settle the badge.
+    setLiveStatus("reconnecting");
+  });
 
   liveSource.addEventListener("bye", pauseLive);
 }
@@ -1213,9 +1280,13 @@ function closeLive() {
 function pauseLive() {
   clearLiveIdleTimer();
   closeLive();
-  if (liveURL && !document.hidden) {
-    liveIdlePaused = true;
+  if (!liveURL) {
+    return;
   }
+  // A visible tab stays paused until resume. A hidden tab resumes by itself
+  // when it becomes visible again, so the paused badge never shows there.
+  liveIdlePaused = !document.hidden;
+  setLiveStatus("paused");
 }
 
 // A reopen may have missed events while the tab was hidden, idle-paused, or
@@ -1286,6 +1357,9 @@ function teardownLive() {
   clearLiveIdleTimer();
   liveIdlePaused = false;
   closeLive();
+  if (liveURL) {
+    setLiveStatus("paused");
+  }
 }
 
 document.addEventListener("visibilitychange", () => {

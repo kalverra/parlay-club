@@ -205,7 +205,7 @@ and pick pages)
 Risk: medium (browser-side timer, visibility, and HTMX swap interactions are only partially exercised by Go unit tests,
 and an unclosed stream on hidden tabs would affect Cloud Run scale-to-zero)
 
-- [ ] Update `web/static/app.js` to handle `event: live-state`, suppress the 3-minute inactivity timer when `live: true`
+- [x] Update `web/static/app.js` to handle `event: live-state`, suppress the 3-minute inactivity timer when `live: true`
   on a visible tab (still closing on hidden/`pagehide` and server `bye`), render and sync `[data-live-status]` /
   `[data-live-resume]` states (`LIVE` / `Auto-updating`, `Paused · Resume`, `Reconnecting…`) in `partials.html` and
   `pick.html`, and add template/static tests.

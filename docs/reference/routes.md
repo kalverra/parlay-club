@@ -615,12 +615,14 @@ The stream answers with `Content-Type: text/event-stream`, `Cache-Control: no-ca
 
 | Frame                    | Meaning |
 | ------------------------ | ------- |
+| `event: live-state`      | First frame on every stream, carrying `{"live":<bool>,"deadlineSec":<int>}` so the client knows which deadline the server chose. |
 | `event: slip-updated`    | The slip changed; refetch the panel and activity. |
 | `event: board-updated`   | The week's games or odds changed; refetch the board. |
 | `event: bye`             | The slip is `GRADED` or the stream hit its deadline; close without retrying, and reopen on user interaction, window focus, or tab visibility. |
 | `: ping`                 | A comment every 25 seconds to keep proxies from closing the connection. |
 
-Every event carries `data: {}`. Events are signals only, never slip data, so the page fetches its own view.
+Every event but `live-state` carries `data: {}`. Events are signals only, never slip data, so the page fetches its own
+view.
 
 ## Related
 

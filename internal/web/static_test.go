@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -153,6 +154,46 @@ func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 
 	assert.Contains(t, script, `navigator.serviceWorker.register("/sw.js")`)
 	assert.Contains(t, script, `"serviceWorker" in navigator`, "browsers without a worker skip registration")
+}
+
+func TestAppJSHonorsTheLiveStateFrame(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`addEventListener("live-state"`,
+		"JSON.parse",
+		"liveServerLive",
+		"|| liveServerLive)",
+		"data-live-label",
+		`querySelectorAll("[data-live-status]")`,
+		`querySelectorAll("[data-live-resume]")`,
+		`"Reconnecting…"`,
+		`"paused"`,
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.Contains(t, script, "clearLiveIdleTimer()", "a live window cancels the idle timer")
+}
+
+func TestAppJSReappliesLiveStatusAfterSwaps(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	start := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
+	require.NotEqual(t, -1, start, "the swap handler exists")
+	rest := script[start:]
+	end := strings.Index(rest, `document.addEventListener("htmx:oobAfterSwap"`)
+	require.NotEqual(t, -1, end, "the out-of-band handler closes the swap handler")
+
+	assert.Contains(t, rest[:end], "renderLiveStatus()", "a swapped partial gets the live state back")
 }
 
 func TestAppJSReloadsWhenLiveModeFlips(t *testing.T) {

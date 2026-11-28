@@ -127,13 +127,18 @@ plain URL. When `data-live-url` is present, the client opens one `EventSource`.
 
 - `slip-updated` and `board-updated` call `htmx.trigger(document.body, ...)`. Partials listen with
   `hx-trigger="slip-updated from:body"`.
+- The first frame, `live-state`, carries `{"live":<bool>,"deadlineSec":<int>}`. While it reports `live: true`, the client
+  drops its own inactivity timer and keeps the stream open on a visible tab until the tab hides or the server's 15-minute
+  `bye` arrives. When it reports `live: false`, a 3-minute inactivity timer resets on `pointerdown`, `keydown`, `scroll`,
+  `touchstart`, and `htmx:beforeRequest` (captured so non-bubbling container scrolls count). When it fires on a visible
+  tab, the client closes the stream and pauses until the next interaction or focus.
+- The slip header and pick board carry a status control: LIVE (or Auto-updating on the pick board) while connected,
+  Reconnecting… after a transient drop, and a Paused · Resume button once the stream is paused. Tapping it reopens the
+  stream at once. Every HTMX swap re-applies the current state, so a fresh partial never resets the control.
 - `bye` closes the stream without retrying and marks a visible tab as idle-paused.
-- A 3-minute inactivity timer resets on `pointerdown`, `keydown`, `scroll`, `touchstart`, and `htmx:beforeRequest`
-  (captured so non-bubbling container scrolls count). When it fires on a visible tab, the client closes the stream and
-  pauses until the next interaction or focus.
 - When the tab becomes hidden or `pagehide` fires, the stream closes. When the tab becomes visible again, the window
   gets focus, or the user interacts after an idle pause, the client reopens the stream and triggers both refresh events
-  to cover anything missed.
+  to cover anything missed. A reconnect after a network drop refreshes them too.
 - After every `htmx:afterSwap`, `<time>` elements are formatted in local time with `Intl.DateTimeFormat`.
 
 Closing on hide matters on iOS Safari, which drops background connections and would otherwise leave a dead stream.

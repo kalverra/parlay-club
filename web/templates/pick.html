@@ -9,7 +9,23 @@
       class="rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink hover:bg-chrome-border/40"
       >&larr; Slip</a
     >
-    <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
+    <div class="flex min-w-0 items-center gap-2">
+      <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
+      {{if .LiveURL}}
+        <span
+          class="inline-flex shrink-0 items-center rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+          data-live-status
+          data-live-label="Auto-updating"
+          aria-live="polite"
+        >Auto-updating</span>
+        <button
+          type="button"
+          class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
+          data-live-resume
+          hidden
+        >Paused &middot; Resume</button>
+      {{end}}
+    </div>
   </div>
 
   <div class="min-h-0 lg:flex-1">{{template "pick-body" .Body}}</div>

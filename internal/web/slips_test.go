@@ -3055,6 +3055,10 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		// Live mode attributes and compact header.
 		assert.Equal(t, 2, strings.Count(body, `data-live-mode="true"`))
 		assert.Contains(t, body, `data-live-header`)
+		assert.Contains(t, body, `data-live-status`, "the live header reports the stream's state")
+		assert.Contains(t, body, `data-live-label="LIVE"`)
+		assert.Contains(t, body, `data-live-resume`, "a paused stream offers a way back")
+		assert.Contains(t, body, "Paused · Resume")
 		assert.Contains(t, body, fetchedAt.Format(time.RFC3339))
 		assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/live/refresh"`, fixture.slip.ID))
 		assert.NotContains(t, body, "Ready to place")
@@ -3107,6 +3111,7 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		fixture.handler.ServeHTTP(panelRec, panelReq)
 		require.Equal(t, http.StatusOK, panelRec.Code)
 		assert.Contains(t, panelRec.Body.String(), `data-live-mode="true"`)
+		assert.Contains(t, panelRec.Body.String(), "data-live-status", "a swapped panel keeps the status control")
 	})
 
 	t.Run("pre_kickoff_locked_keeps_export_first_layout", func(t *testing.T) {
