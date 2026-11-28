@@ -440,7 +440,7 @@ func resolveLegRole(leg Leg, ps PlayerStats, hasPS bool) RoleArchetype {
 	switch normalizeSharpMarket(leg.Market) {
 	case marketPassYds, marketPassTDs:
 		return RoleQB
-	case marketRushYds, marketRushAtt:
+	case marketRushYds, marketRushRecYds, marketRushAtt:
 		return RoleRB2
 	case marketRecYds, marketReceptions:
 		return RoleWR2
@@ -1164,7 +1164,7 @@ func scoreLegScriptFitPillar(leg Leg, game Game) (PillarScore, bool) {
 	hasSignal := false
 
 	switch {
-	case market == marketRushYds || market == marketRushAtt:
+	case market == marketRushYds || market == marketRushRecYds || market == marketRushAtt:
 		delta, reason, hasSignal = evalRushScriptFit(leg.Team, isOver, isUnder, teamSpread, hasSpread)
 	case isPassOrRecMarket(market):
 		delta, reason, hasSignal = evalPassScriptFit(isOver, isUnder, teamSpread, hasSpread, gameTotal, hasTotal)

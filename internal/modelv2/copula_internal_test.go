@@ -81,6 +81,69 @@ func TestSobolNormalsQualityAcrossAllDimensions(t *testing.T) {
 	t.Logf("max pairwise Sobol normal sample correlation (16 dims: %.6f, 32 dims: %.6f)", maxPairCorr16, maxPairCorr)
 }
 
+func TestRushRecYdsCopulaProxies(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		role    string
+		nodes   []string
+		want    string
+		loading float64
+	}{
+		{
+			name:    "RB1 prefers the rushing node",
+			role:    "RB1",
+			nodes:   []string{"RB1_RUSH_YDS", "RB1_REC_YDS"},
+			want:    "RB1_RUSH_YDS",
+			loading: 0.50,
+		},
+		{
+			name:    "RB1 falls back to receiving yards",
+			role:    "RB1",
+			nodes:   []string{"RB1_REC_YDS"},
+			want:    "RB1_REC_YDS",
+			loading: 0.40,
+		},
+		{
+			name:    "WR1 uses its receiving node",
+			role:    "WR1",
+			nodes:   []string{"WR1_REC_YDS", "RB1_RUSH_YDS"},
+			want:    "WR1_REC_YDS",
+			loading: 0.60,
+		},
+		{
+			name:    "WR1 falls back to RB1 rushing",
+			role:    "WR1",
+			nodes:   []string{"RB1_RUSH_YDS"},
+			want:    "RB1_RUSH_YDS",
+			loading: 0.30,
+		},
+		{
+			name:    "QB proxies through the game total",
+			role:    "QB",
+			nodes:   []string{"GAME_TOTAL"},
+			want:    "GAME_TOTAL",
+			loading: 0.25,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			cop := CopulaArtifact{Nodes: tc.nodes}
+			got, loading := cop.proxyPropNode("", tc.role, MarketRushRecYds)
+			assert.Equal(t, tc.want, got)
+			assert.InDelta(t, tc.loading, loading, 1e-12)
+		})
+	}
+
+	assert.Equal(t, "RB2", normalizeCopulaRole("", MarketRushRecYds))
+	assert.Equal(t, "RB1", normalizeCopulaRole("RB1", MarketRushRecYds))
+	assert.Empty(t, proxyCandidates("", "RB1", "UNKNOWN_MARKET"))
+}
+
 func TestNormInvRoundTrip(t *testing.T) {
 	t.Parallel()
 

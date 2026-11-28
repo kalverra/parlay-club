@@ -236,6 +236,40 @@ func TestComboRulesAnalyzeSlip(t *testing.T) {
 			wantContains: []string{"inverse same-player props"},
 		},
 		{
+			name: "restricted inverse same player rush rec yds over and rush yds under",
+			legs: []analyzer.Leg{
+				withPlayerID(
+					leg(1, "Adam", "buf-mia", "RUSH_REC_YDS", "BUF", "James Cook", "OVER", new(99.5), -110),
+					"cook",
+				),
+				withPlayerID(
+					leg(2, "Adam", "buf-mia", "RUSH_YDS", "BUF", "James Cook", "UNDER", new(64.5), -110),
+					"cook",
+				),
+			},
+			wantRule:     "book_combo_restricted",
+			wantSeverity: analyzer.Warn,
+			wantIDs:      []int64{1, 2},
+			wantContains: []string{"inverse same-player props", "Rush + Rec Yds", "Rush Yds"},
+		},
+		{
+			name: "restricted inverse same player rush rec yds under and rec yds over",
+			legs: []analyzer.Leg{
+				withPlayerID(
+					leg(1, "Adam", "buf-mia", "RUSH_REC_YDS", "BUF", "James Cook", "UNDER", new(99.5), -110),
+					"cook",
+				),
+				withPlayerID(
+					leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "James Cook", "OVER", new(24.5), -110),
+					"cook",
+				),
+			},
+			wantRule:     "book_combo_restricted",
+			wantSeverity: analyzer.Warn,
+			wantIDs:      []int64{1, 2},
+			wantContains: []string{"inverse same-player props", "Rush + Rec Yds", "Rec Yds"},
+		},
+		{
 			name: "restricted duplicate player milestone",
 			legs: []analyzer.Leg{
 				withPlayerID(

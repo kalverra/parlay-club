@@ -17,6 +17,7 @@ const (
 	marketPassYds    = "PASS_YDS"
 	marketPassTDs    = "PASS_TDS"
 	marketRushYds    = "RUSH_YDS"
+	marketRushRecYds = "RUSH_REC_YDS"
 	marketRushAtt    = "RUSH_ATT"
 	marketRecYds     = "REC_YDS"
 	marketReceptions = "RECEPTIONS"
@@ -709,7 +710,7 @@ func MatchupDefenseRank(market string, oppEPA *TeamDefenseProfile) (split string
 			return "", 0, false
 		}
 		return "pass", oppEPA.DefPassEPAAllowedRank, true
-	case marketRushYds, marketRushAtt:
+	case marketRushYds, marketRushRecYds, marketRushAtt:
 		if oppEPA.DefRushEPAAllowedRank <= 0 {
 			return "", 0, false
 		}
@@ -746,7 +747,8 @@ func favorableMatchupHit(leg Leg, game Game) (split string, rank int, hit bool) 
 
 func isPlayerPropMarket(market string) bool {
 	switch market {
-	case marketPassYds, marketPassTDs, marketRushYds, marketRushAtt, marketRecYds, marketReceptions:
+	case marketPassYds, marketPassTDs, marketRushYds, marketRushRecYds, marketRushAtt,
+		marketRecYds, marketReceptions:
 		return true
 	default:
 		return false
@@ -790,7 +792,7 @@ func last3TotalEPAAvg(weeks []PlayerWeekUsage) float64 {
 // isYardageMarket reports whether the market is measured in yards.
 func isYardageMarket(market string) bool {
 	switch market {
-	case marketPassYds, marketRushYds, marketRecYds:
+	case marketPassYds, marketRushYds, marketRushRecYds, marketRecYds:
 		return true
 	default:
 		return false
@@ -1133,7 +1135,7 @@ func rushOver(leg Leg) bool {
 	if leg.Side != sideOver {
 		return false
 	}
-	return leg.Market == marketRushYds || leg.Market == marketRushAtt
+	return leg.Market == marketRushYds || leg.Market == marketRushRecYds || leg.Market == marketRushAtt
 }
 
 // selection spells a leg the way the slip shows it.
@@ -1296,6 +1298,8 @@ func marketLabel(market string) string {
 		return "Pass TDs"
 	case marketRushYds:
 		return "Rush Yds"
+	case marketRushRecYds:
+		return "Rush + Rec Yds"
 	case marketRushAtt:
 		return "Rush Att"
 	case marketRecYds:

@@ -50,6 +50,18 @@ func TestLoadEmbedded(t *testing.T) {
 	assert.Same(t, bundle, again)
 }
 
+func TestRushRecYdsHasNoDedicatedPropModel(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "RUSH_REC_YDS", modelv2.MarketRushRecYds)
+
+	bundle := loadTestBundle(t)
+	_, ok := bundle.PropModel(modelv2.MarketRushRecYds)
+	assert.False(t, ok, "RUSH_REC_YDS prices from market anchors and copula proxies until a retrain adds a tree")
+	assert.NotContains(t, bundle.SortedPropMarkets(), modelv2.MarketRushRecYds)
+	assert.NotContains(t, bundle.Copula.Nodes, "RB1_RUSH_REC_YDS")
+}
+
 func TestLoadEmbeddedPathError(t *testing.T) {
 	t.Parallel()
 

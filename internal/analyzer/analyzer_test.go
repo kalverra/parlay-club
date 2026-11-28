@@ -201,6 +201,17 @@ func TestTrailingRB(t *testing.T) {
 			}},
 		},
 		{
+			name: "rush plus rec over fights the script",
+			legs: []analyzer.Leg{
+				leg(1, "Adam", "buf-mia", "SPREAD", "MIA", "", "TEAM", new(4.5), -110),
+				leg(2, "Adam", "buf-mia", "RUSH_REC_YDS", "MIA", "De'Von Achane", "OVER", new(99.5), -110),
+			},
+			want: []want{{
+				rule: "trailing_rb", severity: analyzer.Danger, ids: []int64{1, 2},
+				contains: []string{"MIA +4.5", "De'Von Achane Over 99.5 Rush + Rec Yds"},
+			}},
+		},
+		{
 			name: "two rush overs fight the script",
 			legs: []analyzer.Leg{
 				leg(1, "Adam", "buf-mia", "SPREAD", "MIA", "", "TEAM", new(4.5), -110),
@@ -1529,6 +1540,26 @@ func TestMedianTrap(t *testing.T) {
 			}},
 		},
 		{
+			name: "rush plus rec yards uses the combined median",
+			legs: []analyzer.Leg{
+				withPlayerID(leg(1, "Adam", "buf-mia", "RUSH_REC_YDS", "BUF", "Cook", "OVER", new(72.5), -110), "cook"),
+			},
+			stats: map[string]analyzer.PlayerStats{"cook": {
+				Games: map[string][]float64{
+					"RUSH_REC_YDS": {61, 58, 64, 70, 118},
+				},
+			}},
+			want: []want{{
+				rule:     "median_trap",
+				severity: analyzer.Warn,
+				ids:      []int64{1},
+				contains: []string{
+					"Cook's last-5 median is 64 yards, so 72.5 is a stretch.",
+					"His 74-yard average is propped up by one big game.",
+				},
+			}},
+		},
+		{
 			name: "line over L5 median but above mean omits mean sentence",
 			legs: []analyzer.Leg{
 				withPlayerID(leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Shakir", "OVER", new(60.0), -110), "shakir"),
@@ -1995,6 +2026,9 @@ func TestScoreLegSharpBenchmarks(t *testing.T) {
 			{MarketType: "RECEPTIONS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER"}: {
 				Line: new(5.5), FairProb: 0.5, FairAmerican: -100, Source: "LowVig", Tier: 2,
 			},
+			{MarketType: "RUSH_REC_YDS", Team: "BUF", PlayerName: "james cook", Side: "OVER"}: {
+				Line: new(100.5), FairProb: 0.5, FairAmerican: -100, Source: "Pinnacle", Tier: 1,
+			},
 		}, nil)
 
 		// 1.5 yards difference on PASS_YDS is below the 2.0 yardage threshold.
@@ -2033,6 +2067,17 @@ func TestScoreLegSharpBenchmarks(t *testing.T) {
 		assert.Equal(t, 83, recEdge.Score)
 		require.Len(t, recEdge.Factors, 1)
 		assert.Equal(t, "sharp_line_edge", recEdge.Factors[0].Rule)
+
+		// 2.5 yards edge on RUSH_REC_YDS uses the same yardage threshold.
+		rushRecEdge := analyzer.EngineV1.ScoreLeg(
+			leg(5, "Adam", "buf-mia", "RUSH_REC_YDS", "BUF", "James Cook", "OVER", new(98.0), -110),
+			gs, nil,
+		)
+		assert.Equal(t, 83, rushRecEdge.Score)
+		require.Len(t, rushRecEdge.Factors, 1)
+		assert.Equal(t, "sharp_line_edge", rushRecEdge.Factors[0].Rule)
+		assert.Contains(t, rushRecEdge.Factors[0].Detail, "Rush + Rec Yds")
+		assert.Contains(t, rushRecEdge.Factors[0].Detail, "Pinnacle")
 	})
 
 	t.Run("sharp_price_edge, sharp_price_fade, and normal vig tolerance", func(t *testing.T) {

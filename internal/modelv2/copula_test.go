@@ -80,6 +80,35 @@ func TestCopulaDeterminismAndMultiGameFactorization(t *testing.T) {
 	assert.Empty(t, crossEst.PairCorrelations)
 }
 
+func TestCopulaRushRecYdsCorrelatesWithRushingLegs(t *testing.T) {
+	t.Parallel()
+
+	cop := loadTestBundle(t).Copula
+	ctx := map[string]modelv2.CopulaGameContext{
+		"g1": {HomeTeam: "BUF", AwayTeam: "MIA", HomeSpread: -3.0, GameTotal: 45.5, HasSpread: true, HasTotal: true},
+	}
+
+	legs := []modelv2.CopulaLeg{
+		{
+			LegID: 1, GameID: "g1", Team: "BUF", Role: "RB1", PlayerName: "James Cook",
+			Market: modelv2.MarketRushRecYds, Side: "OVER", Prob: 0.52,
+		},
+		{
+			LegID: 2, GameID: "g1", Team: "BUF", Role: "RB1", PlayerName: "James Cook",
+			Market: modelv2.MarketRushYds, Side: "OVER", Prob: 0.55,
+		},
+	}
+
+	est, err := cop.EstimateJoint(legs, ctx)
+	require.NoError(t, err)
+	require.Len(t, est.PairCorrelations, 1)
+	pair := est.PairCorrelations[0]
+	assert.True(t, pair.WithinPlayer)
+	assert.InDelta(t, 0.5, pair.Correlation, 1e-9)
+	assert.Greater(t, est.CorrMultiplier, 1.0)
+	assert.InDelta(t, est.JointProb/est.IndependentProb, est.CorrMultiplier, 1e-12)
+}
+
 func TestCopulaAnalyticalBivariateSheppardFormula(t *testing.T) {
 	t.Parallel()
 

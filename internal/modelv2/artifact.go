@@ -41,6 +41,7 @@ const (
 const (
 	MarketPassYds    = "PASS_YDS"
 	MarketRushYds    = "RUSH_YDS"
+	MarketRushRecYds = "RUSH_REC_YDS"
 	MarketRecYds     = "REC_YDS"
 	MarketReceptions = "RECEPTIONS"
 	MarketRushAtt    = "RUSH_ATT"

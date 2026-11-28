@@ -270,6 +270,14 @@ func isInversePlayerPropPair(left, right Leg) bool {
 		return true
 	case m1 == marketRushAtt && m2 == marketRushYds:
 		return true
+	case m1 == marketRushRecYds && m2 == marketRushYds:
+		return true
+	case m1 == marketRushAtt && m2 == marketRushRecYds:
+		return true
+	case m1 == marketRecYds && m2 == marketRushRecYds:
+		return true
+	case m1 == marketReceptions && m2 == marketRushRecYds:
+		return true
 	default:
 		return false
 	}

@@ -538,7 +538,7 @@ func normalizeCopulaRole(role, market string) string {
 	switch market {
 	case MarketPassYds, MarketPassTDs:
 		return "QB"
-	case MarketRushYds, MarketRushAtt:
+	case MarketRushYds, MarketRushRecYds, MarketRushAtt:
 		return "RB2"
 	default:
 		return "WR2"
@@ -585,6 +585,20 @@ func proxyCandidates(prefix, role, market string) []nodeProxy {
 			return []nodeProxy{{"GAME_TOTAL", 0.25}}
 		}
 		return []nodeProxy{{prefix + "RB1_RUSH_YDS", 0.50}}
+	case MarketRushRecYds:
+		if role == "QB" {
+			return []nodeProxy{{"GAME_TOTAL", 0.25}}
+		}
+		if role == "RB1" || role == "RB2" {
+			return []nodeProxy{
+				{prefix + "RB1_RUSH_YDS", 0.50},
+				{prefix + "RB1_REC_YDS", 0.40},
+			}
+		}
+		return []nodeProxy{
+			{prefix + role + "_REC_YDS", 0.60},
+			{prefix + "RB1_RUSH_YDS", 0.30},
+		}
 	case MarketRecYds:
 		return []nodeProxy{
 			{prefix + "QB_PASS_YDS", 0.30},

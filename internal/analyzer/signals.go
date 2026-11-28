@@ -1708,6 +1708,8 @@ func marketStatValue(row db.NFLversePlayerWeek, market string) (float64, bool) {
 		return float64(row.PassTDs), true
 	case marketRushYds:
 		return float64(row.RushYds), true
+	case marketRushRecYds:
+		return float64(row.RushYds + row.RecYds), true
 	case marketRushAtt:
 		return float64(row.Carries), true
 	case marketRecYds:

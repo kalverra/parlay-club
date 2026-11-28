@@ -186,7 +186,7 @@ grading, combo warnings, research tabs, and leg forms stay aligned)
 Risk: low (all branches are deterministic Go and template wiring isolated to `RUSH_REC_YDS`, covered by unit and handler
 tests)
 
-- [ ] Wire `RUSH_REC_YDS` through `internal/modelv2` (`artifact.go`, `copula.go`) and `internal/analyzer` (`rules.go`,
+- [x] Wire `RUSH_REC_YDS` through `internal/modelv2` (`artifact.go`, `copula.go`) and `internal/analyzer` (`rules.go`,
       `combo_rules.go` inverse component-prop warnings, `grade.go`, `grade_v2.go`, `signals.go`, `docs.go`) with unit
       tests.
 - [ ] Wire `RUSH_REC_YDS` through `internal/board` (`board.go`, `signals.go`, `highlights.go`), `internal/web`

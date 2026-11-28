@@ -343,6 +343,7 @@ pct      = liveProb × 100
 | `TEAM_TOTAL` | `9.5` pts | Yes |
 | `PASS_YDS` | `0.30 × max(line, 1)` | No |
 | `RUSH_YDS` | `0.45 × max(line, 1)` | No |
+| `RUSH_REC_YDS` | `0.40 × max(line, 1)` | No |
 | `REC_YDS` | `0.50 × max(line, 1)` | No |
 | `RUSH_ATT` | `0.30 × max(line, 1)` | Yes |
 | `RECEPTIONS` | `0.40 × max(line, 1)` | Yes |

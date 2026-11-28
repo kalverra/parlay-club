@@ -655,6 +655,22 @@ func TestBuildPositionDefenseRanks(t *testing.T) {
 	wrRanks := analyzer.BuildPositionDefenseRanks(rows, "WR", "")
 	require.Len(t, wrRanks, 1)
 	assert.Equal(t, 1, wrRanks["NYJ"])
+
+	combinedRanks := analyzer.BuildPositionDefenseRanks([]db.NFLversePlayerWeek{
+		{Opponent: "BUF", Position: "RB", SeasonType: 2, WeekNum: 1, RushYds: 50, RecYds: 25},
+		{Opponent: "MIA", Position: "RB", SeasonType: 2, WeekNum: 1, RushYds: 40, RecYds: 10},
+	}, "RB", "RUSH_REC_YDS")
+	require.Len(t, combinedRanks, 2)
+	assert.Equal(t, 1, combinedRanks["MIA"])
+	assert.Equal(t, 2, combinedRanks["BUF"])
+
+	split, rank, ok := analyzer.MatchupDefenseRank(
+		"RUSH_REC_YDS",
+		&analyzer.TeamDefenseProfile{DefRushEPAAllowedRank: 4, DefPassEPAAllowedRank: 20},
+	)
+	assert.True(t, ok)
+	assert.Equal(t, "rush", split)
+	assert.Equal(t, 4, rank)
 }
 
 func TestBuildOppDefenseLast5(t *testing.T) {

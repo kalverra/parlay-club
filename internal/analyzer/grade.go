@@ -427,7 +427,7 @@ func isSkillVolumePosition(pos string) bool {
 
 func isEligibleTeammateOutLeg(leg Leg) bool {
 	switch leg.Market {
-	case marketRecYds, marketReceptions, marketRushYds, marketRushAtt:
+	case marketRecYds, marketReceptions, marketRushYds, marketRushRecYds, marketRushAtt:
 		return leg.Side == sideOver
 	case marketAnytimeTD:
 		return leg.Side == sideYes
@@ -698,7 +698,7 @@ func normalizeSharpMarket(market string) string {
 
 func sharpLineThreshold(market string) float64 {
 	switch market {
-	case marketPassYds, marketRushYds, marketRecYds, marketRushAtt:
+	case marketPassYds, marketRushYds, marketRushRecYds, marketRecYds, marketRushAtt:
 		return 2.0
 	default:
 		return 0.5
@@ -731,7 +731,7 @@ func sharpLineDisplay(market string, line *float64) string {
 
 func sharpDiffText(market string, diff float64) string {
 	switch market {
-	case marketPassYds, marketRushYds, marketRecYds:
+	case marketPassYds, marketRushYds, marketRushRecYds, marketRecYds:
 		return number(diff) + " yards"
 	case marketRushAtt:
 		return number(diff) + " attempts"

@@ -54,8 +54,9 @@ passing and receiving overs need the volume.
 
 ### `trailing_rb` — Danger
 
-An underdog leg and a `RUSH_YDS` or `RUSH_ATT` `OVER` on the same team in the same game. The underdog leg is a `SPREAD`
-with a line of +4.5 or higher, or any underdog `ML`. Trailing teams stop running, so the rush over fights the script.
+An underdog leg and a `RUSH_YDS`, `RUSH_REC_YDS`, or `RUSH_ATT` `OVER` on the same team in the same game. The underdog
+leg is a `SPREAD` with a line of +4.5 or higher, or any underdog `ML`. Trailing teams stop running, so the rush over
+fights the script.
 One warning per underdog leg, listing every matching prop.
 
 > MIA +6.5 means they're probably trailing, and trailing teams stop running. De'Von Achane's rush over fights that
@@ -70,8 +71,8 @@ passing/receiving over, on either team. One warning per total under.
 
 ### `stack_clock_drain` — Info
 
-A favorite `SPREAD`, a `RUSH_YDS` or `RUSH_ATT` `OVER` on the same team, and a `TEAM_TOTAL` `UNDER` on the opponent, all
-in the same game. The three picks share one quiet, run-heavy script, so this is a friendly note rather than a warning.
+A favorite `SPREAD`, a `RUSH_YDS`, `RUSH_REC_YDS`, or `RUSH_ATT` `OVER` on the same team, and a `TEAM_TOTAL` `UNDER` on
+the opponent, all in the same game. The three picks share one quiet, run-heavy script, so this is a friendly note rather than a warning.
 
 > Nice stack: BUF -7.5 covers, James Cook grinds the clock, MIA Team Total Under 17.5 stays quiet. These all win
 > together.
@@ -197,7 +198,8 @@ A game without fresh model data never triggers the rule.
 
 ### `median_trap` — Warn
 
-A yardage `OVER` (`PASS_YDS`, `RUSH_YDS`, or `REC_YDS`) on a matched player with at least 3 games in that market this season,
+A yardage `OVER` (`PASS_YDS`, `RUSH_YDS`, `RUSH_REC_YDS`, or `REC_YDS`) on a matched player with at least 3 games in that
+market this season,
 whose line sits higher than their median over the last 5 games (or all season games when under 5). One warning per
 qualifying leg.
 
@@ -222,13 +224,13 @@ and players with fewer than 3 games stay quiet.
 
 ### `tough_matchup` — Warn
 
-A yardage or TD `OVER` (`PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS` against `DefPassEPAAllowedRank` `#1`–`#5`, or `RUSH_YDS`, `RUSH_ATT` against `DefRushEPAAllowedRank` `#1`–`#5`). One warning per qualifying leg. Missing or zero rank fails soft.
+A yardage or TD `OVER` (`PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS` against `DefPassEPAAllowedRank` `#1`–`#5`, or `RUSH_YDS`, `RUSH_REC_YDS`, `RUSH_ATT` against `DefRushEPAAllowedRank` `#1`–`#5`). One warning per qualifying leg. Missing or zero rank fails soft.
 
 > BAL ranks #2 against the rush by EPA allowed, so James Cook Over 68.5 Rush Yds is a tough matchup.
 
 ### `shrinking_role` — Warn
 
-A player prop `OVER` (`PASS_YDS`, `PASS_TDS`, `RUSH_YDS`, `RUSH_ATT`, `REC_YDS`, `RECEPTIONS`) on a matched player with `>= 3` usage weeks where the average `OffensePct` over the last 2 games dropped by at least 15 percentage points below the season average, or the last-2-game `TargetShare` dropped by at least 8 percentage points below the season average.
+A player prop `OVER` (`PASS_YDS`, `PASS_TDS`, `RUSH_YDS`, `RUSH_REC_YDS`, `RUSH_ATT`, `REC_YDS`, `RECEPTIONS`) on a matched player with `>= 3` usage weeks where the average `OffensePct` over the last 2 games dropped by at least 15 percentage points below the season average, or the last-2-game `TargetShare` dropped by at least 8 percentage points below the season average.
 
 > Dalton Kincaid's snap share dropped from 78% on the season to 55% over the last 2 games — recent volume is fading for Dalton Kincaid Over 45.5 Rec Yds.
 
@@ -252,7 +254,7 @@ Touchdown scoring outpacing underlying opportunity over the last 3 games (requir
 | Rule | Severity | Fires when |
 | ---- | -------- | ---------- |
 | `book_combo_ineligible` | `Danger` | Same-game duplicate selection, opposite sides of the same market, same-team `ML` + `SPREAD`, `ML` + opponent favorite `SPREAD` (`< 0`), or mutually exclusive `TEAM_TOTAL`s vs. `TOTAL`. |
-| `book_combo_restricted` | `Warn` | Same-player inverse prop pair (`PASS_YDS` vs. `PASS_TDS`, `REC_YDS` vs. `RECEPTIONS`, `RUSH_YDS` vs. `RUSH_ATT`), duplicate player-market milestones, or `KICKER_PTS` paired with `TOTAL` or `TEAM_TOTAL`. |
+| `book_combo_restricted` | `Warn` | Same-player inverse prop pair (`PASS_YDS` vs. `PASS_TDS`, `REC_YDS` vs. `RECEPTIONS`, `RUSH_YDS` vs. `RUSH_ATT`, `RUSH_REC_YDS` vs. `RUSH_YDS`/`RUSH_ATT`/`REC_YDS`/`RECEPTIONS`), duplicate player-market milestones, or `KICKER_PTS` paired with `TOTAL` or `TEAM_TOTAL`. |
 
 ### `book_combo_ineligible` — Danger
 
@@ -262,7 +264,7 @@ Same-game combinations that DraftKings and FanDuel reject on a single parlay or 
 
 ### `book_combo_restricted` — Warn
 
-Same-game combinations that DraftKings or FanDuel frequently drop or block from SGP builders: `KICKER_PTS` paired with `TOTAL` or `TEAM_TOTAL`, same-player inverse prop pairs (`PASS_YDS` vs. `PASS_TDS`, `REC_YDS` vs. `RECEPTIONS`, `RUSH_YDS` vs. `RUSH_ATT` on opposite `OVER`/`UNDER` sides), and duplicate player-market milestones.
+Same-game combinations that DraftKings or FanDuel frequently drop or block from SGP builders: `KICKER_PTS` paired with `TOTAL` or `TEAM_TOTAL`, same-player inverse prop pairs (`PASS_YDS` vs. `PASS_TDS`, `REC_YDS` vs. `RECEPTIONS`, `RUSH_YDS` vs. `RUSH_ATT`, or `RUSH_REC_YDS` vs. `RUSH_YDS`/`RUSH_ATT`/`REC_YDS`/`RECEPTIONS`, on opposite `OVER`/`UNDER` sides), and duplicate player-market milestones.
 
 > Heads up: DraftKings and FanDuel frequently block combining Tyler Bass Over 7.5 Kicking Pts with Over 47.5 on an SGP.
 
@@ -335,6 +337,9 @@ predicting distribution parameters rather than point totals:
 | `RECEPTIONS`, `RUSH_ATT` | `negbin` | Mean `mu`, dispersion `r` | Log-space PMF sum (`<= 256`) or regularized incomplete beta `I` tail |
 | `PASS_TDS` | `poisson` (optional `negbin` when `r` present) | Rate `lambda` | Exact Poisson–Gamma upper tail `P(floor(line)+1, lambda)` |
 | `ANYTIME_TD` | `bernoulli` | Event probability `p` | Direct `p` for `YES` (or `1 - p` for `NO`), high-swing binary variance |
+
+`RUSH_REC_YDS` has no dedicated GBDT tree in the current artifact. `EngineV2` prices it from the de-vigged market anchor,
+the copula's rushing/receiving proxy nodes, and the same L5/nflverse overlays until a retrain adds a tree.
 
 Inference pipeline per prop leg:
 
@@ -430,7 +435,7 @@ Every matched leg starts at a baseline of `75` (`B`). Adjustments are summed wit
 | `hit_rate`             | Form & Usage          | `+10`              | Cleared the line in at least 4 of the last 5 games. |
 | `rising_usage`         | Form & Usage          | `+5`               | Last-3-game snap share (`+8` pp) or target share (`+4` pp) trending above season average. |
 | `median_trap`          | Form & Usage          | `-15` (`-5` w/ teammate Out) | Yardage `OVER` line sits above the player's last-5 game median; softened to `-5` when a same-team, same-position (`WR`/`TE`/`RB`) teammate is `Out`. |
-| `teammate_out_bump`    | Form & Usage          | `+5`               | Same-team, same-position (`WR`/`TE`/`RB`) teammate is `Out` on a `REC_YDS`, `RECEPTIONS`, `RUSH_YDS`, or `RUSH_ATT` `OVER`, or `ANYTIME_TD` `YES` prop (ignores `Questionable`, `Doubtful`, `Injured Reserve`, and self-injuries). |
+| `teammate_out_bump`    | Form & Usage          | `+5`               | Same-team, same-position (`WR`/`TE`/`RB`) teammate is `Out` on a `REC_YDS`, `RECEPTIONS`, `RUSH_YDS`, `RUSH_REC_YDS`, or `RUSH_ATT` `OVER`, or `ANYTIME_TD` `YES` prop (ignores `Questionable`, `Doubtful`, `Injured Reserve`, and self-injuries). |
 | `shrinking_role`       | Form & Usage          | `-15`              | Last-2-game snap share (`-15` pp) or target share (`-8` pp) dropped below season average. |
 | `favorable_matchup`    | Matchup & Environment | `+10`              | Opposing defense ranks `#25`–`#32` in matching pass or rush EPA allowed. |
 | `tough_matchup`        | Matchup & Environment | `-12`              | Opposing defense ranks `#1`–`#5` in matching pass or rush EPA allowed. |
@@ -441,8 +446,8 @@ Every matched leg starts at a baseline of `75` (`B`). Adjustments are summed wit
 | `hook`                 | Line & Price          | `-10` (`-4` w/ cushion) | Spread sits on `-3.5`, `+2.5`, `-7.5`, or `+6.5`; softened to `-4` with `>= +2` nfelo cushion. |
 | `total_key_number`     | Line & Price          | `-5`               | Game total sits within `0.5` points of `37`, `41`, `43`, `44`, `47`, or `51`. |
 | `chalk`                | Line & Price          | `-10` to `-18`     | Odds `<= -230` scale linearly from `-10` at `-230` down to `-18` at `-500` or worse. |
-| `sharp_line_edge`      | Line & Price          | `+8` (`+5` consensus) | Line beats sharp bookmakers by at least `0.5` points (or `2.0` yards/attempts on `PASS_YDS`, `RUSH_YDS`, `REC_YDS`, `RUSH_ATT`). |
-| `sharp_line_fade`      | Line & Price          | `-8` (`-5` consensus) | Line trails sharp bookmakers by at least `0.5` points (or `2.0` yards/attempts on `PASS_YDS`, `RUSH_YDS`, `REC_YDS`, `RUSH_ATT`). |
+| `sharp_line_edge`      | Line & Price          | `+8` (`+5` consensus) | Line beats sharp bookmakers by at least `0.5` points (or `2.0` yards/attempts on `PASS_YDS`, `RUSH_YDS`, `RUSH_REC_YDS`, `REC_YDS`, `RUSH_ATT`). |
+| `sharp_line_fade`      | Line & Price          | `-8` (`-5` consensus) | Line trails sharp bookmakers by at least `0.5` points (or `2.0` yards/attempts on `PASS_YDS`, `RUSH_YDS`, `RUSH_REC_YDS`, `REC_YDS`, `RUSH_ATT`). |
 | `sharp_price_edge`     | Line & Price          | `+6` (`+4` consensus) | Retail odds pay at least `2.5` percentage points better than sharp de-vigged fair probability on the same line (or `ML`). |
 | `sharp_price_fade`     | Line & Price          | `-6` (`-4` consensus) | Retail odds carry at least `4.5` percentage points more juice than sharp de-vigged fair probability on the same line (or `ML`). |
 
