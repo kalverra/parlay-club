@@ -56,7 +56,8 @@ type GradeView struct {
 	Why             []string
 	Factors         []GradeFactorView
 	SignalPills     []SignalPillView  // max 3 clickable Layer 1/2 pills
-	ContextRadar    []ContextNoteView // max 2 priced-in context notes
+	ContextRadar    []ContextNoteView // max 4 "Why the line is here" context notes
+	HeadsUp         string            // strongest Against note, shown on glance card even on A grades
 	CleanupNudge    string            // optional 1-line structural improvement
 	WhyPopovers     []GradeWhyPopover // Layer 3 live-slip popovers
 	ModelCard       []string          // 4-bullet Model Card
@@ -73,11 +74,11 @@ type SignalPillView struct {
 	Detail    string
 }
 
-// ContextNoteView is one Context Radar feature tagged as already priced in.
+// ContextNoteView is one "Why the line is here" context fact.
 type ContextNoteView struct {
 	Label    string
-	PricedIn string
-	Tag      string // "Already in the line" | "Likely Priced In"
+	Explains string
+	Against  bool
 }
 
 // GradeWhyPopover is one Layer 3 inline "Why does this matter?" micro-lesson
@@ -481,6 +482,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 
 	signalPills := buildSignalPillViews(diag.SignalPills)
 	contextRadar := buildContextNoteViews(diag.ContextRadar)
+	headsUp := buildHeadsUp(contextRadar)
 
 	var whyPopovers []GradeWhyPopover
 	if len(in.pillars) > 0 {
@@ -491,7 +493,6 @@ func buildGradeView(in gradeBuildInput) GradeView {
 			diag.CorrTaxPct,
 			in.corrMult,
 			in.multiLeg,
-			contextRadar,
 		)
 	}
 
@@ -527,6 +528,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		Factors:         factorViews,
 		SignalPills:     signalPills,
 		ContextRadar:    contextRadar,
+		HeadsUp:         headsUp,
 		CleanupNudge:    strings.TrimSpace(diag.CleanupNudge),
 		WhyPopovers:     whyPopovers,
 		ModelCard:       buildModelCard(),
@@ -665,26 +667,36 @@ func buildContextNoteViews(notes []analyzer.ContextNote) []ContextNoteView {
 	if len(notes) == 0 {
 		return nil
 	}
-	limit := min(len(notes), 2)
+	limit := min(len(notes), 4)
 	out := make([]ContextNoteView, 0, limit)
 	for _, n := range notes[:limit] {
-		tag := strings.TrimSpace(n.Tag)
-		if tag == "" {
-			tag = analyzer.TagAlreadyInLine
-		}
 		out = append(out, ContextNoteView{
 			Label:    n.Label,
-			PricedIn: n.PricedIn,
-			Tag:      tag,
+			Explains: n.Explains,
+			Against:  n.Against,
 		})
 	}
 	return out
 }
 
+func buildHeadsUp(notes []ContextNoteView) string {
+	for _, n := range notes {
+		if !n.Against {
+			continue
+		}
+		if strings.TrimSpace(n.Explains) != "" {
+			return strings.TrimSpace(n.Explains)
+		}
+		if strings.TrimSpace(n.Label) != "" {
+			return strings.TrimSpace(n.Label)
+		}
+	}
+	return ""
+}
+
 func buildWhyPopovers(
 	vegasProb, calibratedProb, holdPct, corrTaxPct, corrMult float64,
 	multiLeg bool,
-	contextRadar []ContextNoteView,
 ) []GradeWhyPopover {
 	var impliedBody string
 	switch {
@@ -734,16 +746,6 @@ func buildWhyPopovers(
 		corrBody = "Same-game parlays often carry a hidden correlation tax where the book shades combined odds below independent math. Checking both script fit and the book's cut shows whether a stack helps."
 	}
 
-	var contextBody string
-	if len(contextRadar) > 0 {
-		contextBody = fmt.Sprintf(
-			"Signals like %q are public context that oddsmakers bake into the opening number. A strong matchup or hot streak only helps if the posted line hasn't already moved past it.",
-			contextRadar[0].Label,
-		)
-	} else {
-		contextBody = "Public trends, weather, and defense ranks are usually reflected in the line before kickoff. Look for fair pricing rather than chasing headlines the book already adjusted for."
-	}
-
 	return []GradeWhyPopover{
 		{
 			Key:     "implied_prob",
@@ -763,12 +765,6 @@ func buildWhyPopovers(
 			Summary: "Why does this matter?",
 			Body:    corrBody,
 		},
-		{
-			Key:     "already_priced_in",
-			Title:   "Already in the line",
-			Summary: "Why does this matter?",
-			Body:    contextBody,
-		},
 	}
 }
 
@@ -776,7 +772,7 @@ func buildModelCard() []string {
 	return []string{
 		"Market-grounded grades: scores retail prices against sharp books, consensus, or same-book two-way fair lines (legs with no reference show thin data).",
 		"Leg-count neutral: adding fair-priced legs never lowers the letter; the drawer's Market Reality box shows the ticket's book cut as a neutral fact.",
-		"Same-game math: uses a Gaussian copula over fair references to spot positive stacks, script conflicts, and SGP payout taxes.",
+		"Why the line is here: weather, matchups, and public trends explain the posted number without moving the grade; only unpriced injury or breaking risk caps it.",
 		"100% deterministic: plain Go rules over cached odds, nflverse usage, nfelo, weather, and injury reports.",
 	}
 }

@@ -72,9 +72,12 @@ func TestBuildDiagnostics_ProvenanceAndUnblendedRawModelProb(t *testing.T) {
 	assert.NotEmpty(t, lg.Diagnostics.DisplayGrade)
 	assert.NotEmpty(t, lg.Diagnostics.Descriptor)
 	assert.LessOrEqual(t, len(lg.Diagnostics.SignalPills), 3)
-	assert.LessOrEqual(t, len(lg.Diagnostics.ContextRadar), 2)
+	assert.LessOrEqual(t, len(lg.Diagnostics.ContextRadar), 4)
 	for _, note := range lg.Diagnostics.ContextRadar {
-		assert.Contains(t, []string{analyzer.TagAlreadyInLine, analyzer.TagLikelyPricedIn}, note.Tag)
+		assert.NotEmpty(t, note.Label)
+		assert.NotEmpty(t, note.Explains)
+		assert.NotContains(t, note.Explains, "Already in the line")
+		assert.NotContains(t, note.Explains, "Likely Priced In")
 	}
 	assertFriendlyV2Tone(t, lg.Diagnostics.Descriptor, lg.Diagnostics.CleanupNudge)
 }
@@ -146,7 +149,7 @@ func TestBuildDiagnostics_SignalPillsCappedAndOrderedBySeverity(t *testing.T) {
 
 	require.NotEmpty(t, diag.SignalPills)
 	assert.LessOrEqual(t, len(diag.SignalPills), 3)
-	assert.LessOrEqual(t, len(diag.ContextRadar), 2)
+	assert.LessOrEqual(t, len(diag.ContextRadar), 4)
 
 	// Verify severity ordering: bad (0) <= warn (1) <= info (2).
 	rank := func(tone string) int {
@@ -164,9 +167,10 @@ func TestBuildDiagnostics_SignalPillsCappedAndOrderedBySeverity(t *testing.T) {
 	}
 
 	for _, note := range diag.ContextRadar {
-		assert.Contains(t, []string{analyzer.TagAlreadyInLine, analyzer.TagLikelyPricedIn}, note.Tag)
 		assert.NotEmpty(t, note.Label)
-		assert.NotEmpty(t, note.PricedIn)
+		assert.NotEmpty(t, note.Explains)
+		assert.NotContains(t, note.Explains, "Already in the line")
+		assert.NotContains(t, note.Explains, "Likely Priced In")
 	}
 }
 
@@ -461,4 +465,43 @@ func TestClassifyProcessResult(t *testing.T) {
 			assert.Equal(t, tt.wantLabel, got.Label)
 		})
 	}
+}
+
+func TestBuildDiagnostics_WindYieldsAgainstContextNoteWithoutMovingScore(t *testing.T) {
+	t.Parallel()
+
+	calmGame := richV2Game()
+	calmGame.Weather = nil
+	windyGame := richV2Game()
+	windyGame.Weather = &analyzer.Weather{WindMPH: 22, TempF: 40}
+
+	leg := analyzer.Leg{
+		ID:         1,
+		GameID:     calmGame.ID,
+		Team:       "MIA",
+		PlayerID:   "qb1",
+		PlayerName: "Tua",
+		Market:     "PASS_YDS",
+		Side:       "OVER",
+		Line:       new(250.5),
+		Odds:       -110,
+	}
+
+	calm := analyzer.ScoreLeg(leg, map[string]analyzer.Game{calmGame.ID: calmGame}, nil)
+	windy := analyzer.ScoreLeg(leg, map[string]analyzer.Game{windyGame.ID: windyGame}, nil)
+
+	assert.Equal(t, calm.Score, windy.Score)
+	require.NotEmpty(t, windy.Diagnostics.ContextRadar)
+
+	var foundAgainst bool
+	for _, note := range windy.Diagnostics.ContextRadar {
+		assert.NotContains(t, note.Label, "Already in the line")
+		assert.NotContains(t, note.Explains, "Already in the line")
+		assert.NotContains(t, note.Explains, "Likely Priced In")
+		if note.Against {
+			foundAgainst = true
+			assert.NotEmpty(t, note.Explains)
+		}
+	}
+	assert.True(t, foundAgainst, "expected wind on passing over to produce an Against ContextNote")
 }

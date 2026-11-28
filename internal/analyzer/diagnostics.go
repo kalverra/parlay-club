@@ -11,7 +11,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
-// SignalPill keys, Layer 2 targets, and ContextNote priced-in tags.
+// SignalPill keys and Layer 2 targets.
 const (
 	PillConflictingLegs   = "conflicting_legs"
 	PillHeavySGPTax       = "heavy_sgp_tax"
@@ -29,11 +29,8 @@ const (
 	TargetHitRate = "hit_rate"
 	TargetContext = "context"
 
-	TagAlreadyInLine  = "Already in the line"
-	TagLikelyPricedIn = "Likely Priced In"
-
 	maxSignalPills   = 3
-	maxContextRadar  = 2
+	maxContextNotes  = 4
 	nudgeChalkOdds   = -230
 	longshotDescProb = 0.15
 )
@@ -48,11 +45,11 @@ type SignalPill struct {
 	Detail string // 1-sentence plain-English summary for drawer focus
 }
 
-// ContextNote is a model/matchup context feature tagged as priced into the market line.
+// ContextNote is a market or matchup context fact explaining why a line is priced where it is.
 type ContextNote struct {
-	Label    string // e.g. "Opponent allows top-5 TE yards"
-	PricedIn string // e.g. "Vegas knows this; the line is already bumped up"
-	Tag      string // "Already in the line" | "Likely Priced In"
+	Label    string // e.g. "Wind headwind"
+	Explains string // e.g. "22 mph winds in Buffalo; that's why this over is priced low."
+	Against  bool   // true when the fact cuts against this leg's side
 }
 
 // BuildDiagnostics holds structural build diagnostics and probability provenance
@@ -66,7 +63,7 @@ type BuildDiagnostics struct {
 	HoldPct          float64       // estimated sportsbook vig/hold %
 	CorrTaxPct       float64       // SGP payout shave vs. independent math (0 when not an SGP or no tax)
 	SignalPills      []SignalPill  // capped at 3, ordered by severity
-	ContextRadar     []ContextNote // capped at 2, sourced from top model/matchup features
+	ContextRadar     []ContextNote // capped at 4, "Why the line is here" notes
 	CleanupNudge     string        // optional 1-line concrete structural improvement
 }
 
@@ -578,11 +575,11 @@ func appendFindingPills(pills []SignalPill, findings []OverlayFinding) []SignalP
 }
 
 func buildContextRadar(evals []v2LegEval) []ContextNote {
-	notes := make([]ContextNote, 0, maxContextRadar)
-	seen := make(map[string]struct{}, maxContextRadar)
+	notes := make([]ContextNote, 0, maxContextNotes)
+	seen := make(map[string]struct{}, maxContextNotes)
 
 	addNote := func(n ContextNote) {
-		if len(notes) >= maxContextRadar {
+		if len(notes) >= maxContextNotes {
 			return
 		}
 		if _, dup := seen[n.Label]; dup {
@@ -592,43 +589,47 @@ func buildContextRadar(evals []v2LegEval) []ContextNote {
 		notes = append(notes, n)
 	}
 
-	// 1. Prioritize active overlay findings.
+	// 1. Prioritize active overlay findings (strongest severity first, Against before neutral).
 	var findings []OverlayFinding
 	for _, ev := range evals {
 		findings = append(findings, ev.findings...)
 	}
 	slices.SortStableFunc(findings, func(a, b OverlayFinding) int {
-		return cmp.Compare(b.Severity, a.Severity)
+		if c := cmp.Compare(b.Severity, a.Severity); c != 0 {
+			return c
+		}
+		if a.Against != b.Against {
+			if a.Against {
+				return -1
+			}
+			return 1
+		}
+		return 0
 	})
 	for _, f := range findings {
-		tag := TagAlreadyInLine
-		if f.Rule == ruleNarrativeStreakTrap {
-			tag = TagLikelyPricedIn
-		}
 		addNote(ContextNote{
 			Label:    f.Label,
-			PricedIn: f.Detail,
-			Tag:      tag,
+			Explains: f.Detail,
+			Against:  f.Against,
 		})
 	}
 
-	// 2. Fill remaining slots with top matchup/game features already priced into lines.
+	// 2. Fill remaining slots with top matchup/game features that explain why the line is here.
 	for _, ev := range evals {
-		if len(notes) >= maxContextRadar {
+		if len(notes) >= maxContextNotes {
 			break
 		}
 		if ev.game.Weather != nil && ev.game.Weather.WindMPH >= 15 && !ev.game.Indoor {
 			addNote(ContextNote{
 				Label:    fmt.Sprintf("%d mph wind forecast", int(math.Round(ev.game.Weather.WindMPH))),
-				PricedIn: "Books shade passing totals and props when wind spikes.",
-				Tag:      TagAlreadyInLine,
+				Explains: "Books shade passing totals and props when wind spikes.",
 			})
 		}
 		if ev.game.MarketScript.HasTotal && ev.game.MarketScript.GameTotal >= 48.0 {
 			addNote(ContextNote{
 				Label:    fmt.Sprintf("High %s game total", number(ev.game.MarketScript.GameTotal)),
-				PricedIn: "Shootout scoring expectations are already baked into the lines.",
-				Tag:      TagAlreadyInLine,
+				Explains: "Shootout scoring expectations are reflected in the posted lines.",
+				Against:  isNegativeSide(ev.leg.Side),
 			})
 		}
 		if roleDef := ev.game.OpponentRoleDefense(ev.leg.Team, ev.role); roleDef != nil && roleDef.Games >= 3 {
@@ -636,14 +637,14 @@ func buildContextRadar(evals []v2LegEval) []ContextNote {
 			if roleDef.TotalEPAAllowed > 0.05 {
 				addNote(ContextNote{
 					Label:    fmt.Sprintf("Soft %s matchup vs. %s", ev.role, opp),
-					PricedIn: "Vegas knows the defense rank; the prop line is already bumped up.",
-					Tag:      TagAlreadyInLine,
+					Explains: "The defense rank is why this prop line is set high.",
+					Against:  isNegativeSide(ev.leg.Side),
 				})
 			} else if roleDef.TotalEPAAllowed < -0.05 {
 				addNote(ContextNote{
 					Label:    fmt.Sprintf("Tough %s matchup vs. %s", ev.role, opp),
-					PricedIn: "Matchup difficulty is already reflected in the posted line.",
-					Tag:      TagAlreadyInLine,
+					Explains: "Matchup difficulty is reflected in the posted line.",
+					Against:  !isNegativeSide(ev.leg.Side),
 				})
 			}
 		}
@@ -654,8 +655,7 @@ func buildContextRadar(evals []v2LegEval) []ContextNote {
 					sharpSourceLabel(ev.sharp),
 					sharpLineDisplay(normalizeSharpMarket(ev.leg.Market), ev.sharp.Line),
 				),
-				PricedIn: "Sharp consensus already prices in public team and injury news.",
-				Tag:      TagAlreadyInLine,
+				Explains: "Sharp consensus reflects team, matchup, and injury news.",
 			})
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"html"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -971,8 +972,8 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			ContextRadar: []analyzer.ContextNote{
 				{
 					Label:    "Questionable ankle tag",
-					PricedIn: "Injury uncertainty is already reflected in the line.",
-					Tag:      analyzer.TagAlreadyInLine,
+					Explains: "Injury uncertainty is reflected in the line.",
+					Against:  true,
 				},
 			},
 			CleanupNudge: "Verify pregame active status before kickoff.",
@@ -1046,8 +1047,8 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			ContextRadar: []analyzer.ContextNote{
 				{
 					Label:    "High 49.5 game total",
-					PricedIn: "Shootout scoring expectations are already baked into the lines.",
-					Tag:      analyzer.TagAlreadyInLine,
+					Explains: "Shootout scoring expectations are reflected in the lines.",
+					Against:  true,
 				},
 			},
 			CleanupNudge: "Shop another book for the correlated stack.",
@@ -1184,13 +1185,18 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			assert.Contains(t, body, `data-diag-row="hit_rate"`, name)
 			assert.Contains(t, body, "Coin Flip", name)
 			assert.Contains(t, body, "Lottery Ticket", name)
-			assert.Contains(t, body, `data-context-tag="Already in the line"`, name)
+			assert.Contains(t, body, "Why the line is here", name)
+			assert.Contains(t, body, "data-heads-up", name)
+			assert.Contains(t, body, "Heads up:", name)
+			assert.Contains(t, body, "data-context-against", name)
+			assert.NotContains(t, body, "Already in the line", name)
+			assert.NotContains(t, body, "Likely Priced In", name)
 			assert.Contains(t, body, "data-cleanup-nudge", name)
 			assert.Contains(t, body, "data-layer3-why", name)
 			assert.Contains(t, body, `data-why-popover="implied_prob"`, name)
 			assert.Contains(t, body, `data-why-popover="vig_hold"`, name)
 			assert.Contains(t, body, `data-why-popover="corr_tax"`, name)
-			assert.Contains(t, body, `data-why-popover="already_priced_in"`, name)
+			assert.NotContains(t, body, `data-why-popover="already_priced_in"`, name)
 			assert.Contains(t, body, "data-model-card", name)
 			assert.Contains(t, body, "data-grade-pillars", name)
 			assert.Contains(t, body, `data-pillar="price_vig"`, name)
@@ -1520,7 +1526,10 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 		assert.Contains(t, body, `data-provenance="Vegas Implied"`, path)
 		assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`, path)
 		assert.Contains(t, body, `data-provenance="Model Context"`, path)
-		assert.Contains(t, body, `data-context-tag="Already in the line"`, path)
+		assert.Contains(t, body, "Why the line is here", path)
+		assert.NotContains(t, body, "Already in the line", path)
+		assert.NotContains(t, body, "Likely Priced In", path)
+		assert.NotContains(t, body, `data-why-popover="already_priced_in"`, path)
 		assert.Contains(t, body, "data-layer3-why", path)
 		assert.Contains(t, body, "data-model-card", path)
 		assert.NotContains(t, body, "+EV", path)
@@ -1555,6 +1564,31 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 	assert.Contains(t, guideBody, "Gaussian copula")
 	assert.Contains(t, guideBody, "SGP correlation tax")
 	assert.Contains(t, guideBody, "High uncertainty badge")
+	assert.Contains(t, guideBody, "Why the line is here")
+	assert.NotContains(t, guideBody, "Already in the line")
+	assert.NotContains(t, guideBody, "Likely Priced In")
+}
+
+func TestTemplatesContainNoAlreadyInLineOrLikelyPricedIn(t *testing.T) {
+	t.Parallel()
+
+	var checked int
+	err := fs.WalkDir(assets.Templates, ".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {
+			return walkErr
+		}
+		data, err := assets.Templates.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		checked++
+		content := string(data)
+		assert.NotContains(t, content, "Already in the line", path)
+		assert.NotContains(t, content, "Likely Priced In", path)
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Positive(t, checked)
 }
 
 func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) {
@@ -1582,7 +1616,11 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 				{Key: "p4", Label: "Extra Fourth", Tone: "info", Target: analyzer.TargetContext},
 			},
 			ContextRadar: []analyzer.ContextNote{
-				{Label: "High 51.5 game total", PricedIn: "Already baked in.", Tag: analyzer.TagAlreadyInLine},
+				{
+					Label:    "High 51.5 game total",
+					Explains: "Shootout scoring expectations are reflected in the lines.",
+					Against:  true,
+				},
 			},
 			CleanupNudge: "Dropping the -450 leg cuts your payout by 18% but removes an extra way to lose.",
 		},
@@ -1599,12 +1637,31 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 	assert.Contains(t, gv.FairNoVig, "~1 in 9")
 	assert.Len(t, gv.SignalPills, 3, "Layer 1 caps Signal Pills at 3")
 	assert.Equal(t, "Lottery Ticket", gv.RealismLabel)
+	assert.Equal(t, "Shootout scoring expectations are reflected in the lines.", gv.HeadsUp)
 	assert.Len(t, gv.ModelCard, 4)
-	require.Len(t, gv.WhyPopovers, 4)
+	require.Len(t, gv.WhyPopovers, 3)
 	assert.Contains(t, gv.WhyPopovers[0].Body, "13% implied (hits ~1 in 8 times)")
 	assert.Contains(t, gv.WhyPopovers[1].Body, "15.4% vig")
 	assert.Contains(t, gv.WhyPopovers[2].Body, "15.3% off the payout")
-	assert.Contains(t, gv.WhyPopovers[3].Body, "High 51.5 game total")
+
+	// Even on an A grade, the strongest Against note surfaces as HeadsUp on the glance card.
+	aGrade := webui.LegGradeView(analyzer.LegGrade{
+		Letter: "A",
+		Score:  90,
+		Diagnostics: analyzer.BuildDiagnostics{
+			DisplayGrade: "A",
+			Descriptor:   "Clean Build",
+			ContextRadar: []analyzer.ContextNote{
+				{
+					Label:    "Wind headwind",
+					Explains: "22 mph winds in Buffalo; that's why this over is priced low.",
+					Against:  true,
+				},
+				{Label: "Soft matchup", Explains: "Defense rank is why the line is high.", Against: false},
+			},
+		},
+	})
+	assert.Equal(t, "22 mph winds in Buffalo; that's why this over is priced low.", aGrade.HeadsUp)
 }
 
 func newSlipFixtureWithEngine(t *testing.T, legsPerMember int, engine analyzer.GradingEngine) *slipFixture {

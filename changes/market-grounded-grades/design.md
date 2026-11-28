@@ -454,7 +454,7 @@ unit-tested)
   - Delete the Stability pillar, its chalk penalty, and the CV/skew deductions. Add the display-only Hit Chance meter
     and the single chalk payout note in Price & Vig.
   - Tests: the wind-unchanged-score, Questionable, and Out cases.
-- [ ] Replace Context Radar with "Why the line is here."
+- [x] Replace Context Radar with "Why the line is here."
   - `ContextNote` gets `Explains` and `Against` and drops its tags.
   - Add the glance-card heads-up line, showing the strongest `Against` note even on A grades.
   - Remove the "Already in the line" Why popover. Update the model card copy.
