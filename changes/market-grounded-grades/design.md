@@ -425,7 +425,7 @@ real coverage need manual and eval checks)
   - Stop feeding nfelo, MarketScript, the prop model, and the retail ÷ 1.045 fallback into the letter's probability.
   - Mark legs with no reference `ThinData` with no letter.
   - Tests: the game-line, prop, ANYTIME_TD, and thin-data cases from Verification.
-- [ ] Replace the leg and slip Price & Vig math with `evToPriceScore` over per-leg EV against fair references.
+- [x] Replace the leg and slip Price & Vig math with `evToPriceScore` over per-leg EV against fair references.
   - Feed `FairRef.Prob` into the copula for `jointFair`, and take the n-th root of the ticket's EV so leg count never
     moves the letter.
   - Remove the parlay drag step, the "Compounding N legs" stability deduction, the slip-level chalk drag, and any

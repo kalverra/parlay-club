@@ -429,7 +429,6 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	letter string,
 	jointProb, corrMult, vegasImpliedProb, fairNoVigProb, rawModelProb, combinedDec float64,
 	hasAllOdds, sgpTaxed, hasDangerConflict, hasWarnConflict bool,
-	chalkCount int,
 	pricePillar, scriptPillar, stabPillar, ctxPillar PillarScore,
 ) BuildDiagnostics {
 	fairRef := fairNoVigProb
@@ -488,28 +487,6 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 		})
 	}
 
-	if len(gradedIdxs) > e.cfg.ParlayFreeLegs {
-		pills = append(pills, SignalPill{
-			Key:    PillLegBloat,
-			Icon:   "#",
-			Label:  "Leg Bloat",
-			Tone:   ToneWarn,
-			Target: TargetHitRate,
-			Detail: fmt.Sprintf("%d legs compound book juice and miss risk.", len(gradedIdxs)),
-		})
-	}
-
-	if chalkCount > 1 {
-		pills = append(pills, SignalPill{
-			Key:    PillHeavyChalk,
-			Icon:   "!",
-			Label:  "Heavy Chalk",
-			Tone:   ToneWarn,
-			Target: TargetHitRate,
-			Detail: fmt.Sprintf("%d heavy-favorite legs compound upset risk for modest payout.", chalkCount),
-		})
-	}
-
 	gradedEvals := make([]v2LegEval, 0, len(gradedIdxs))
 	var allFindings []OverlayFinding
 	for _, idx := range gradedIdxs {
@@ -557,7 +534,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	radar := buildContextRadar(gradedEvals)
 	nudge := buildSlipCleanupNudge(
 		legs, evals, gradedIdxs, warnings, jointEst, hasJoint,
-		combinedDec, hasAllOdds, sgpTaxed, hasDangerConflict, corrMult, pricePillar, e.cfg,
+		combinedDec, hasAllOdds, sgpTaxed, hasDangerConflict, corrMult, pricePillar,
 	)
 
 	return BuildDiagnostics{
@@ -725,7 +702,6 @@ func buildSlipCleanupNudge(
 	hasAllOdds, sgpTaxed, hasDangerConflict bool,
 	corrMult float64,
 	pricePillar PillarScore,
-	cfg V2Config,
 ) string {
 	if hasDangerConflict || corrMult < 0.85 {
 		if hasJoint && len(jointEst.PairCorrelations) > 0 {
@@ -777,12 +753,6 @@ func buildSlipCleanupNudge(
 
 	if sgpTaxed {
 		return "Drop the correlated add-on leg or shop another book—this SGP price already taxes the stack."
-	}
-	if len(gradedIdxs) > cfg.ParlayFreeLegs+1 {
-		return fmt.Sprintf(
-			"Trimming this %d-leg ticket to 2-3 core legs cuts compounding vig and miss risk.",
-			len(gradedIdxs),
-		)
 	}
 	if pricePillar.Score < 55 {
 		return "Shop for better odds on the steepest leg—paying heavy juice drags the whole ticket."

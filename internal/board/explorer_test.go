@@ -456,7 +456,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, map[string]int{"A": 3, "B": 4, "C": 0, "D": 2, "F": 0}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 3, "B": 4, "C": 2, "D": 0, "F": 0}, got.GradeCounts)
 	})
 
 	t.Run("a facet keeps counting rows its own filter would hide", func(t *testing.T) {
@@ -468,7 +468,7 @@ func TestExploreFacetCounts(t *testing.T) {
 		})
 		assert.Equal(t, unfiltered.CategoryCounts, byCategory.CategoryCounts,
 			"category chips still show every bet type while one is selected")
-		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 0, "D": 1, "F": 0}, byCategory.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 1, "D": 0, "F": 0}, byCategory.GradeCounts,
 			"grade chips narrow to the receiving rows")
 		assert.Equal(t, 1, byCategory.SignalCounts[board.SignalSmash])
 	})
@@ -476,7 +476,7 @@ func TestExploreFacetCounts(t *testing.T) {
 	t.Run("other facets narrow the grade counts", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{Grades: []string{"A"}, Signals: signals})
-		assert.Equal(t, map[string]int{"A": 3, "B": 4, "C": 0, "D": 2, "F": 0}, got.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 3, "B": 4, "C": 2, "D": 0, "F": 0}, got.GradeCounts,
 			"grade chips still show every grade while one is selected")
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      0,
@@ -496,7 +496,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			Window:  board.WindowSundayLate,
 			Signals: signals,
 		})
-		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 0, "D": 1, "F": 0}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 1, "D": 0, "F": 0}, got.GradeCounts)
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      1,
 			board.CategoryTeamTotals: 1,
@@ -686,7 +686,7 @@ func TestExploreScoresRows(t *testing.T) {
 	assert.Equal(t, 53, shakir.ImpliedPct, "-115 implies 53%")
 
 	hollins := byText["Hollins REC_YDS"]
-	assert.Equal(t, "D", hollins.Grade.Letter)
+	assert.Equal(t, "C", hollins.Grade.Letter)
 	assert.Equal(t, "Tail risk", hollins.Reason, "the largest-magnitude factor wins")
 
 	ghost := byText["Ghost REC_YDS"]

@@ -613,7 +613,7 @@
                     {{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-nfelo" $.Slip.ID) "Label" "What this model chip means")}}
                   </span>
                 {{end}}
-                {{if .Grade.Letter}}
+                {{if or .Grade.Letter .Grade.ThinData}}
                   {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d#leg-grades" $.Slip.ID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
                 {{end}}
                 {{if .CanGrade}}
@@ -725,11 +725,13 @@
         >How grading works</a
       >
     </div>
-    {{if .Slip.Analyzer.Grade.Letter}}
+    {{if or .Slip.Analyzer.Grade.Letter .Slip.Analyzer.Grade.ThinData}}
       <div class="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5 space-y-1.5">
         {{template "build-grade-l1" (dict "Grade" .Slip.Analyzer.Grade "HeaderLabel" (printf "Slip build grade: %s (%d/100)" .Slip.Analyzer.Grade.DisplayGrade .Slip.Analyzer.Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d#slip-grade" .Slip.ID) "IsSlip" true "Label" "Build grade:" "EmptyText" "Weighted leg average with no extra correlation or drag adjustments." "ShowVegas" true)}}
         {{if .Slip.Analyzer.Grade.Summary}}
           <p class="text-xs text-ink-muted">{{.Slip.Analyzer.Grade.Summary}}</p>
+        {{else if .Slip.Analyzer.Grade.ThinReason}}
+          <p class="text-xs text-ink-muted" data-thin-reason>{{.Slip.Analyzer.Grade.ThinReason}}</p>
         {{end}}
       </div>
     {{end}}
@@ -1651,7 +1653,7 @@
                 </p>
               </div>
               <div class="shrink-0 text-right">
-                {{if .Grade.Letter}}
+                {{if or .Grade.Letter .Grade.ThinData}}
                   {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Build grade: %s (%d/100)" .Grade.DisplayGrade .Grade.Score) "GuideHref" "/docs/grading?from=/research#leg-grades" "IsSlip" false "Label" "" "Compact" true "EmptyText" "No scoring factors were applied to this bet." "ShowVegas" false)}}
                 {{else}}
                   <span class="inline-block rounded-full border px-1.5 py-0.5 text-[11px] font-semibold {{.GradeClass}}" title="Build grade {{if .GradeDisplay}}{{.GradeDisplay}}{{else}}{{.GradeLetter}}{{end}} ({{.GradeScore}}/100)">
@@ -2245,7 +2247,7 @@
   {{end}}
   {{if or .Grade.Letter .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
-      {{if .Grade.Letter}}
+      {{if or .Grade.Letter .Grade.ThinData}}
         {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" .SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
       {{end}}
       {{if .ResearchURL}}
@@ -2835,7 +2837,7 @@
   {{end}}
   {{if or .Grade.Letter .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
-      {{if .Grade.Letter}}
+      {{if or .Grade.Letter .Grade.ThinData}}
         {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" .SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
       {{end}}
       {{if .ResearchURL}}
@@ -2889,7 +2891,7 @@
             <span class="ui-odds">{{.Odds}}</span>
             {{if .ImpliedChance}}{{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d/pick#term-implied-prob" $.SlipID) "Label" "What implied chance means")}}{{end}}
             {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-            {{if .Grade.Letter}}
+            {{if or .Grade.Letter .Grade.ThinData}}
               {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" $.SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
             {{end}}
           </div>
@@ -2934,11 +2936,13 @@
     {{end}}
   </ul>
 
-  {{if .Grade.Letter}}
+  {{if or .Grade.Letter .Grade.ThinData}}
     <div class="rounded-lg border border-line bg-surface-2 px-3 py-2 space-y-1.5">
       {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Slip build grade: %s (%d/100)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#slip-grade" .SlipID) "IsSlip" true "Label" "Build grade:" "EmptyText" "Weighted leg average with no extra correlation or drag adjustments." "ShowVegas" true)}}
       {{if .Grade.Summary}}
         <p class="text-xs text-ink-muted">{{.Grade.Summary}}</p>
+      {{else if .Grade.ThinReason}}
+        <p class="text-xs text-ink-muted" data-thin-reason>{{.Grade.ThinReason}}</p>
       {{end}}
     </div>
   {{end}}
@@ -3402,6 +3406,18 @@
 {{end}}
 
 {{define "build-grade-l1"}}
+{{if .Grade.ThinData}}
+<div class="inline-flex max-w-full flex-wrap items-center gap-1.5" data-grade-scope data-thin-grade {{if .IsSlip}}data-slip-grade{{else}}data-leg-grade{{end}}>
+  <span
+    data-signal-pill="thin_data"
+    {{if .Grade.ThinReason}}title="{{.Grade.ThinReason}}"{{end}}
+    class="inline-flex max-w-full items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-xs font-semibold text-ink-muted"
+  >
+    <span aria-hidden="true">?</span>
+    <span>Not enough data to grade</span>
+  </span>
+</div>
+{{else}}
 <div class="inline-flex max-w-full flex-wrap items-center gap-1.5" data-grade-scope {{if .IsSlip}}data-slip-grade{{else}}data-leg-grade{{end}}>
   <button
     type="button"
@@ -3464,6 +3480,7 @@
     </div>
   </dialog>
 </div>
+{{end}}
 {{end}}
 
 {{define "grade-breakdown"}}
@@ -3534,6 +3551,9 @@
           </div>
         {{end}}
       </dl>
+      {{if .Grade.TicketHoldText}}
+        <p class="text-[11px] text-ink-muted" data-ticket-hold>{{.Grade.TicketHoldText}}</p>
+      {{end}}
     </div>
   {{end}}
   {{if .Grade.Pillars}}

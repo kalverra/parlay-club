@@ -786,7 +786,7 @@ func TestEngineV2SlipCopulaScriptTaxAndConflicts(t *testing.T) {
 		assert.Contains(t, p[analyzer.PillarScriptFit].Summary, "separate games")
 	})
 
-	t.Run("five-leg slip and extra chalk apply parlay_drag and chalk_drag", func(t *testing.T) {
+	t.Run("five-leg slip and extra chalk do not apply parlay_drag or chalk_drag", func(t *testing.T) {
 		t.Parallel()
 		g1 := richV2Game()
 		g2 := analyzer.Game{
@@ -853,9 +853,10 @@ func TestEngineV2SlipCopulaScriptTaxAndConflicts(t *testing.T) {
 
 		eval := v2.EvaluateSlip(legs, gamesMap, statsMap)
 		p := assertValidFourPillars(t, eval.Grade.Pillars)
-		assert.Contains(t, factorRules(eval.Grade.Factors), "parlay_drag")
-		assert.Contains(t, factorRules(eval.Grade.Factors), "chalk_drag")
-		assert.Contains(t, strings.Join(p[analyzer.PillarPriceVig].Reasons, " "), "5 legs of book juice")
+		assert.NotContains(t, factorRules(eval.Grade.Factors), "parlay_drag")
+		assert.NotContains(t, factorRules(eval.Grade.Factors), "chalk_drag")
+		assert.NotContains(t, strings.Join(p[analyzer.PillarPriceVig].Reasons, " "), "5 legs of book juice")
+		assert.NotContains(t, strings.Join(p[analyzer.PillarStability].Reasons, " "), "Compounding 5 legs")
 	})
 
 	t.Run("leading ungraded OTHER leg does not shift Script Fit pair labels", func(t *testing.T) {
@@ -1125,4 +1126,132 @@ func BenchmarkEngineV2Explorer(b *testing.B) {
 			_ = v2.ScoreLeg(l, gamesMap, statsMap)
 		}
 	}
+}
+
+func TestV2_LegCountNeutralAndTicketHold(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	games := map[string]analyzer.Game{}
+	allLegs := make([]analyzer.Leg, 0, 5)
+	gameIDs := []string{"g1", "g2", "g3", "g4", "g5"}
+	teams := []string{"BUF", "KC", "SF", "BAL", "PHI"}
+	opps := []string{"MIA", "DEN", "SEA", "CIN", "DAL"}
+
+	for i := range 5 {
+		gid := gameIDs[i]
+		team := teams[i]
+		games[gid] = analyzer.Game{
+			ID:   gid,
+			Home: team,
+			Away: opps[i],
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "SPREAD", Team: team, Side: "TEAM"}: {
+					Line:          new(-3.0),
+					FairProb:      0.50,
+					PowerFairProb: 0.50,
+					VigPct:        0.045,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+			},
+		}
+		allLegs = append(allLegs, analyzer.Leg{
+			ID:     int64(i + 1),
+			GameID: gid,
+			Market: "SPREAD",
+			Team:   team,
+			Side:   "TEAM",
+			Line:   new(-3.0),
+			Odds:   -110,
+		})
+	}
+
+	expectedHolds := map[int]float64{
+		1: 4.5,
+		2: 8.9,
+		3: 13.0,
+		5: 20.8,
+	}
+	for _, n := range []int{1, 2, 3, 5} {
+		eval := v2.EvaluateSlip(allLegs[:n], games, nil)
+		assert.Equal(t, "B", eval.Grade.Letter, "%d -110 legs across games should grade B", n)
+		assert.InDelta(t, expectedHolds[n], eval.Grade.TicketHoldPct, 0.2, "TicketHoldPct for %d legs", n)
+		assert.Empty(t, eval.Grade.Diagnostics.CleanupNudge, "no leg-count nudge for %d legs", n)
+		for _, pill := range eval.Grade.Diagnostics.SignalPills {
+			assert.NotEqual(t, analyzer.PillLegBloat, pill.Key)
+		}
+	}
+
+	// Adding a fair-priced (+100 vs 0.50) leg never lowers the slip's letter.
+	twoLegs := v2.EvaluateSlip(allLegs[:2], games, nil)
+	fairThird := allLegs[2]
+	fairThird.Odds = 100
+	withFair := v2.EvaluateSlip([]analyzer.Leg{allLegs[0], allLegs[1], fairThird}, games, nil)
+	assert.GreaterOrEqual(t, withFair.Grade.Score, twoLegs.Grade.Score)
+}
+
+func TestV2_SGPUndercutScoresLowerThanCrossGame(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	g1 := richV2Game()
+	g2 := analyzer.Game{
+		ID:   "kc-den",
+		Home: "DEN",
+		Away: "KC",
+		MarketScript: analyzer.MarketScript{
+			HomeSpread: 3.5,
+			GameTotal:  44.5,
+			HasSpread:  true,
+			HasTotal:   true,
+		},
+		Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+			{MarketType: "TOTAL", Side: "UNDER"}: {
+				Line:          new(44.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "Pinnacle",
+				Tier:          1,
+			},
+		},
+	}
+	g1.Sharp[analyzer.SharpKey{MarketType: "TOTAL", Side: "UNDER"}] = analyzer.SharpQuote{
+		Line:          new(49.5),
+		FairProb:      0.50,
+		PowerFairProb: 0.50,
+		VigPct:        0.045,
+		Source:        "Pinnacle",
+		Tier:          1,
+	}
+
+	// Cross-game: BUF PASS_YDS OVER + DEN/KC TOTAL UNDER at -110/-110.
+	crossGame := v2.EvaluateSlip([]analyzer.Leg{
+		{
+			ID: 1, GameID: "buf-mia", Market: "PASS_YDS", Team: "BUF",
+			PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: new(255.5), Odds: -110,
+		},
+		{
+			ID: 2, GameID: "kc-den", Market: "TOTAL",
+			Side: "UNDER", Line: new(44.5), Odds: -110,
+		},
+	}, map[string]analyzer.Game{"buf-mia": g1, "kc-den": g2}, richV2Stats())
+
+	// Same-game undercut: BUF PASS_YDS OVER + BUF/MIA TOTAL UNDER at -110/-110 (negatively correlated,
+	// so jointFair < 0.25 and book price undercuts correlated fair joint).
+	sgpUndercut := v2.EvaluateSlip([]analyzer.Leg{
+		{
+			ID: 1, GameID: "buf-mia", Market: "PASS_YDS", Team: "BUF",
+			PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: new(255.5), Odds: -110,
+		},
+		{
+			ID: 2, GameID: "buf-mia", Market: "TOTAL",
+			Side: "UNDER", Line: new(49.5), Odds: -110,
+		},
+	}, map[string]analyzer.Game{"buf-mia": g1}, richV2Stats())
+
+	assert.Less(t, sgpUndercut.Grade.CorrMultiplier, 1.0)
+	assert.Less(t, sgpUndercut.Grade.Score, crossGame.Grade.Score,
+		"SGP priced below its correlated fair joint should score lower than the same legs across games")
 }

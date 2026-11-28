@@ -505,7 +505,12 @@ func TestEvalResultsSlipFactors(t *testing.T) {
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(
 		rec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/analyzer/results?source=slips&season=2026", nil),
+		httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			"/analyzer/results?source=slips&season=2026&engine=v1",
+			nil,
+		),
 	)
 	require.Equal(t, http.StatusOK, rec.Code)
 

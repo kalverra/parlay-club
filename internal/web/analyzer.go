@@ -38,8 +38,11 @@ type GradeView struct {
 	FairNoVig       string // e.g. "54% fair · ~1 in 2" (Fair No-Vig Est.)
 	RawModel        string // e.g. "56% model · ~5 in 9" (Model Context)
 	HoldText        string // e.g. "4.5% hold"
+	TicketHoldText  string // e.g. "Book's cut on the whole ticket: ~21%" (slip drawer only)
 	CorrTaxText     string // e.g. "12.0% SGP tax"
 	HasMarketBox    bool
+	ThinData        bool
+	ThinReason      string
 	RealismLabel    string // "Likely Side" | "Coin Flip" | "Underdog" | "Longshot" | "Lottery Ticket"
 	RealismPct      int    // 0..100 position on Coin Flip -> Lottery Ticket scale
 	BookCutSummary  string
@@ -338,7 +341,10 @@ type gradeBuildInput struct {
 	fairNoVigProb  float64
 	uncertain      bool
 	corrMult       float64
+	ticketHoldPct  float64
 	multiLeg       bool
+	thinData       bool
+	thinReason     string
 	pillars        []analyzer.PillarScore
 	factors        []analyzer.GradeFactor
 	diagnostics    analyzer.BuildDiagnostics
@@ -354,6 +360,8 @@ func LegGradeView(lg analyzer.LegGrade) GradeView {
 		vegasProb:      lg.VegasImpliedProb,
 		fairNoVigProb:  lg.FairNoVigProb,
 		uncertain:      lg.Uncertain,
+		thinData:       lg.ThinData,
+		thinReason:     lg.ThinReason,
 		pillars:        lg.Pillars,
 		factors:        lg.Factors,
 		diagnostics:    lg.Diagnostics,
@@ -372,7 +380,10 @@ func SlipGradeView(sg analyzer.SlipGrade) GradeView {
 		fairNoVigProb:  sg.FairNoVigProb,
 		uncertain:      sg.Uncertain,
 		corrMult:       sg.CorrMultiplier,
+		ticketHoldPct:  sg.TicketHoldPct,
 		multiLeg:       len(sg.LegGrades) > 1,
+		thinData:       sg.ThinData,
+		thinReason:     sg.ThinReason,
 		pillars:        sg.Pillars,
 		factors:        sg.Factors,
 		diagnostics:    sg.Diagnostics,
@@ -380,8 +391,20 @@ func SlipGradeView(sg analyzer.SlipGrade) GradeView {
 }
 
 func buildGradeView(in gradeBuildInput) GradeView {
-	if in.letter == "" {
+	if in.letter == "" && !in.thinData {
 		return GradeView{}
+	}
+	if in.thinData {
+		vegasProb := firstPositiveProb(in.diagnostics.VegasImpliedProb, in.vegasProb)
+		return GradeView{
+			Class:        "border-line bg-surface-2 text-ink-muted",
+			Summary:      in.summary,
+			ThinData:     true,
+			ThinReason:   strings.TrimSpace(in.thinReason),
+			VegasImplied: formatImpliedHuman(vegasProb),
+			VegasReality: parlay.FormatImpliedReality(vegasProb),
+			SignalPills:  buildSignalPillViews(in.diagnostics.SignalPills),
+		}
 	}
 	factorViews := make([]GradeFactorView, 0, len(in.factors))
 	for _, f := range in.factors {
@@ -447,10 +470,11 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	rawModel := formatModelHuman(rawModelProb)
 	hitReality := formatModelHuman(in.calibratedProb)
 	holdText := formatHoldText(diag.HoldPct)
+	ticketHoldText := formatTicketHoldText(in.ticketHoldPct)
 	corrTaxText := formatCorrTaxText(diag.CorrTaxPct)
 
 	hasMarketBox := len(in.pillars) > 0 &&
-		(vegasImplied != "" || fairNoVig != "" || holdText != "")
+		(vegasImplied != "" || fairNoVig != "" || holdText != "" || ticketHoldText != "")
 
 	realismProb := firstPositiveProb(in.calibratedProb, vegasProb)
 	realismLabel, realismPct := computeRealism(realismProb)
@@ -486,6 +510,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		FairNoVig:       fairNoVig,
 		RawModel:        rawModel,
 		HoldText:        holdText,
+		TicketHoldText:  ticketHoldText,
 		CorrTaxText:     corrTaxText,
 		HasMarketBox:    hasMarketBox,
 		RealismLabel:    realismLabel,
@@ -547,6 +572,13 @@ func formatHoldText(holdPct float64) string {
 		return ""
 	}
 	return fmt.Sprintf("%.1f%% hold", holdPct)
+}
+
+func formatTicketHoldText(ticketHoldPct float64) string {
+	if ticketHoldPct <= 0 || math.IsNaN(ticketHoldPct) {
+		return ""
+	}
+	return fmt.Sprintf("Book's cut on the whole ticket: ~%d%%", int(math.Round(ticketHoldPct)))
 }
 
 func formatCorrTaxText(corrTaxPct float64) string {
@@ -619,6 +651,8 @@ func signalPillToneClass(tone, key string) string {
 		return "border-danger bg-danger-soft text-danger-ink"
 	case analyzer.ToneWarn:
 		return "border-warning bg-warning-soft text-warning-ink"
+	case analyzer.ToneNeutral:
+		return "border-line bg-surface-2 text-ink-muted"
 	default:
 		if key == analyzer.PillCorrelatedStack || key == analyzer.PillSharpPrice {
 			return "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"

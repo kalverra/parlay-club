@@ -58,6 +58,12 @@ const (
 	v2DefaultAnytimeTDHold = 0.12
 )
 
+// PriceScoreAnchor maps a per-leg EV to a 0-100 Price & Vig score.
+type PriceScoreAnchor struct {
+	EV    float64
+	Score float64
+}
+
 // V2Config holds tunable weights, thresholds, and band cutoffs for EngineV2.
 type V2Config struct {
 	Name string
@@ -81,8 +87,7 @@ type V2Config struct {
 	GameTotalStdDev      float64
 	TeamTotalStdDev      float64
 
-	ParlayFreeLegs    int
-	ParlayVigDragStep int
+	PriceCurveAnchors []PriceScoreAnchor
 	SGPCorrTaxMinMult float64
 	SGPCorrTaxPenalty int
 
@@ -143,8 +148,16 @@ var DefaultV2Config = V2Config{
 	GameTotalStdDev:      v2GameTotalStdDev,
 	TeamTotalStdDev:      v2TeamTotalStdDev,
 
-	ParlayFreeLegs:    3,
-	ParlayVigDragStep: 2,
+	PriceCurveAnchors: []PriceScoreAnchor{
+		{EV: 0.08, Score: 100},
+		{EV: 0.05, Score: 96},
+		{EV: 0.02, Score: 92},
+		{EV: 0.00, Score: 86},
+		{EV: -0.045, Score: 77},
+		{EV: -0.09, Score: 67},
+		{EV: -0.15, Score: 55},
+		{EV: -0.25, Score: 42},
+	},
 	SGPCorrTaxMinMult: 1.05,
 	SGPCorrTaxPenalty: 10,
 
@@ -337,6 +350,7 @@ func (e *V2Engine) scoreLegInternal(
 		hasSharp,
 		lineEdge,
 		hasLineEdge,
+		e.cfg,
 	)
 	scriptPillar, hasScriptSig := scoreLegScriptFitPillar(leg, game)
 	stabPillar := scoreLegStabilityPillar(leg, pred, calibratedProb, ps, hasPS)
@@ -1156,11 +1170,12 @@ func resolveGameLineModelProb(leg Leg, game Game, cfg V2Config) float64 {
 
 func scoreLegPriceVigPillar(
 	leg Leg,
-	calibratedProb float64,
+	fairProb float64,
 	sharp SharpQuote,
 	hasSharp bool,
 	lineEdge float64,
 	hasLineEdge bool,
+	cfg V2Config,
 ) PillarScore {
 	if leg.Odds == 0 {
 		return PillarScore{
@@ -1173,10 +1188,10 @@ func scoreLegPriceVigPillar(
 		}
 	}
 
-	ev := parlay.FairEV(calibratedProb, leg.Odds)
-	score := evToPriceScore(ev)
+	ev := parlay.FairEV(fairProb, leg.Odds)
+	score := evToPriceScore(ev, cfg)
 
-	fairAmerican := parlay.DecimalToAmerican(1 / clampProb(calibratedProb, v2MinClampedProb, v2MaxClampedProb))
+	fairAmerican := parlay.DecimalToAmerican(1 / clampProb(fairProb, v2MinClampedProb, v2MaxClampedProb))
 	reasons := make([]string, 0, 2)
 
 	switch {
@@ -1244,29 +1259,29 @@ func scoreLegPriceVigPillar(
 	}
 }
 
-func evToPriceScore(ev float64) int {
-	// Piecewise-linear monotonic curve anchored to design thresholds:
-	// +8% -> 100, +5% -> 98, 0% -> 85, -4.5% -> 74, -10% -> 48, -15% -> 33, -25% -> 10.
-	var score float64
-	switch {
-	case ev >= 0.08:
-		score = 100
-	case ev >= 0.05:
-		score = 98 + (ev-0.05)/0.03*2
-	case ev >= 0.0:
-		score = 85 + ev/0.05*13
-	case ev >= -0.045:
-		score = 74 + (ev+0.045)/0.045*11
-	case ev >= -0.10:
-		score = 48 + (ev+0.10)/0.055*26
-	case ev >= -0.15:
-		score = 33 + (ev+0.15)/0.05*15
-	case ev >= -0.25:
-		score = 10 + (ev+0.25)/0.10*23
-	default:
-		score = 10 + (ev+0.25)*40
+func evToPriceScore(ev float64, cfg V2Config) int {
+	anchors := cfg.PriceCurveAnchors
+	if len(anchors) == 0 {
+		anchors = DefaultV2Config.PriceCurveAnchors
 	}
-	return clampInt(int(math.Round(score)), 0, 100)
+	if ev >= anchors[0].EV {
+		return clampInt(int(math.Round(anchors[0].Score)), 0, 100)
+	}
+	for i := 1; i < len(anchors); i++ {
+		hi := anchors[i-1]
+		lo := anchors[i]
+		if ev >= lo.EV {
+			span := hi.EV - lo.EV
+			if span <= 0 {
+				return clampInt(int(math.Round(lo.Score)), 0, 100)
+			}
+			t := (ev - lo.EV) / span
+			score := lo.Score + t*(hi.Score-lo.Score)
+			return clampInt(int(math.Round(score)), 0, 100)
+		}
+	}
+	last := anchors[len(anchors)-1]
+	return clampInt(int(math.Round(last.Score)), 0, 100)
 }
 
 func scoreLegScriptFitPillar(leg Leg, game Game) (PillarScore, bool) {
@@ -1748,7 +1763,7 @@ func estimateSlipJoint(
 			Role:       string(ev.role),
 			Market:     normalizeSharpMarket(leg.Market),
 			Side:       leg.Side,
-			Prob:       ev.grade.CalibratedProb,
+			Prob:       ev.grade.FairRef.Prob,
 			HomeSpread: homeSpread,
 			GameTotal:  game.MarketScript.GameTotal,
 		})
@@ -1774,6 +1789,12 @@ func buildSingleLegSlipGrade(
 	}
 	factors := slices.Clone(only.grade.Factors)
 	summary := singleLegSlipSummary(only, warnings)
+	ticketHoldPct := 0.0
+	if only.leg.Odds != 0 && only.grade.FairRef.Prob > 0 {
+		if dec := parlay.AmericanToDecimal(only.leg.Odds); dec > 1 {
+			ticketHoldPct = math.Round(max(0, 1.0-only.grade.FairRef.Prob*dec)*1000) / 10
+		}
+	}
 	return SlipGrade{
 		Letter:           only.grade.Letter,
 		Score:            only.grade.Score,
@@ -1787,6 +1808,7 @@ func buildSingleLegSlipGrade(
 		VegasImpliedProb: only.grade.VegasImpliedProb,
 		FairNoVigProb:    only.grade.FairNoVigProb,
 		CorrMultiplier:   1.0,
+		TicketHoldPct:    ticketHoldPct,
 		Diagnostics:      buildSingleLegSlipDiagnostics(only),
 		Uncertain:        only.grade.Uncertain,
 	}
@@ -1822,11 +1844,10 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	combinedDec := 1.0
 	hasAllOdds := true
 	anyUncertain := false
-	chalkCount := 0
 
 	for _, idx := range gradedIdxs {
 		ev := evals[idx]
-		indepProb *= clampProb(ev.grade.CalibratedProb, v2MinClampedProb, v2MaxClampedProb)
+		indepProb *= clampProb(ev.grade.FairRef.Prob, v2MinClampedProb, v2MaxClampedProb)
 		if ev.grade.MarketProb > 0 && ev.grade.MarketProb < 1 {
 			marketIndepProb *= ev.grade.MarketProb
 		} else {
@@ -1844,9 +1865,6 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		}
 		if ev.grade.Uncertain {
 			anyUncertain = true
-		}
-		if isChalkLeg(ev.leg) {
-			chalkCount++
 		}
 	}
 
@@ -1885,7 +1903,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		hasJoint,
 		corrMult,
 	)
-	stabPillar := scoreSlipStabilityPillar(evals, gradedIdxs, chalkCount)
+	stabPillar := scoreSlipStabilityPillar(evals, gradedIdxs)
 	ctxPillar := scoreSlipContextTrapsPillar(evals, gradedIdxs)
 
 	rawScore := e.cfg.SlipWeightPrice*float64(pricePillar.Score) +
@@ -1902,8 +1920,6 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 
 	letter := letterForScore(score, e.cfg)
 	factors := e.buildSlipGradeFactors(
-		len(gradedIdxs),
-		chalkCount,
 		corrMult,
 		sgpTaxed,
 		warnings,
@@ -1940,12 +1956,16 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		sgpTaxed,
 		hasDangerConflict,
 		hasWarnConflict,
-		chalkCount,
 		pricePillar,
 		scriptPillar,
 		stabPillar,
 		ctxPillar,
 	)
+
+	ticketHoldPct := 0.0
+	if hasAllOdds && combinedDec > 1 && jointProb > 0 {
+		ticketHoldPct = math.Round(max(0, 1.0-jointProb*combinedDec)*1000) / 10
+	}
 
 	return SlipGrade{
 		Letter:           letter,
@@ -1960,6 +1980,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		VegasImpliedProb: vegasImpliedProb,
 		FairNoVigProb:    slipMarketProb,
 		CorrMultiplier:   corrMult,
+		TicketHoldPct:    ticketHoldPct,
 		Diagnostics:      diag,
 		Uncertain:        anyUncertain,
 	}
@@ -1983,7 +2004,7 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 
 	jointEV := jointProb*combinedDec - 1.0
 	perLegEquivEV := math.Pow(max(1e-6, 1.0+jointEV), 1.0/float64(gradedCount)) - 1.0
-	score := evToPriceScore(perLegEquivEV)
+	score := evToPriceScore(perLegEquivEV, e.cfg)
 
 	reasons := make([]string, 0, 3)
 	combinedAmerican := parlay.DecimalToAmerican(combinedDec)
@@ -2016,12 +2037,6 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 		sgpTaxed = true
 		score -= e.cfg.SGPCorrTaxPenalty
 		reasons = append(reasons, "This stack fits the script, but the steep leg prices already tax the correlation.")
-	}
-
-	if gradedCount > e.cfg.ParlayFreeLegs {
-		extra := gradedCount - e.cfg.ParlayFreeLegs
-		score -= e.cfg.ParlayVigDragStep * extra
-		reasons = append(reasons, fmt.Sprintf("%d legs of book juice shrink the payout.", gradedCount))
 	}
 
 	score = clampInt(score, 0, 100)
@@ -2139,7 +2154,7 @@ func corrMultToScriptScore(m float64) int {
 	}
 }
 
-func scoreSlipStabilityPillar(evals []v2LegEval, gradedIdxs []int, chalkCount int) PillarScore {
+func scoreSlipStabilityPillar(evals []v2LegEval, gradedIdxs []int) PillarScore {
 	sum := 0
 	minStab := 100
 	minProb := 1.0
@@ -2165,15 +2180,6 @@ func scoreSlipStabilityPillar(evals []v2LegEval, gradedIdxs []int, chalkCount in
 	score := int(math.Round(0.6*avgStab + 0.4*float64(minStab)))
 
 	reasons := make([]string, 0, 3)
-	if len(gradedIdxs) > 2 {
-		score -= 3 * (len(gradedIdxs) - 2)
-		if len(gradedIdxs) >= 4 {
-			reasons = append(reasons, fmt.Sprintf(
-				"Compounding %d legs shrinks the margin for error.",
-				len(gradedIdxs),
-			))
-		}
-	}
 
 	switch {
 	case minProb < v2LongshotProbMax:
@@ -2191,14 +2197,6 @@ func scoreSlipStabilityPillar(evals []v2LegEval, gradedIdxs []int, chalkCount in
 			"Higher swing leg near %d%% (%s).",
 			int(math.Round(minProb*100)),
 			shortLegLabel(weakestLeg),
-		))
-	}
-
-	if chalkCount > 1 {
-		score -= 5 * (chalkCount - 1)
-		reasons = append(reasons, fmt.Sprintf(
-			"%d heavy-favorite legs compound upset risk for modest payout.",
-			chalkCount,
 		))
 	}
 
@@ -2299,7 +2297,6 @@ func scoreSlipContextTrapsPillar(evals []v2LegEval, gradedIdxs []int) PillarScor
 }
 
 func (e *V2Engine) buildSlipGradeFactors(
-	gradedCount, chalkCount int,
 	corrMult float64,
 	sgpTaxed bool,
 	warnings []Warning,
@@ -2374,25 +2371,6 @@ func (e *V2Engine) buildSlipGradeFactors(
 			Label:  "Steep ticket juice",
 			Delta:  pricePillar.Score - v2NeutralScore,
 			Detail: pricePillar.Summary,
-		})
-	}
-
-	if gradedCount > e.cfg.ParlayFreeLegs {
-		extra := gradedCount - e.cfg.ParlayFreeLegs
-		factors = append(factors, GradeFactor{
-			Rule:   ruleParlayDrag,
-			Label:  fmt.Sprintf("%d-leg parlay drag", gradedCount),
-			Delta:  -(e.cfg.ParlayVigDragStep * extra),
-			Detail: fmt.Sprintf("%d legs of book juice shrink the payout.", gradedCount),
-		})
-	}
-	if chalkCount > 1 {
-		extra := chalkCount - 1
-		factors = append(factors, GradeFactor{
-			Rule:   ruleChalkDrag,
-			Label:  fmt.Sprintf("%d chalk legs", chalkCount),
-			Delta:  RubricV1.ChalkDragPerExtraLeg * extra,
-			Detail: fmt.Sprintf("%d heavy-favorite legs compound upset risk for modest payout.", chalkCount),
 		})
 	}
 

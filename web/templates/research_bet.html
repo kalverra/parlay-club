@@ -41,7 +41,7 @@
               </p>
             </div>
             <div class="shrink-0 text-right">
-              {{if .View.Grade.Letter}}
+              {{if or .View.Grade.Letter .View.Grade.ThinData}}
                 {{template "build-grade-l1" (dict "Grade" .View.Grade "HeaderLabel" (printf "Build grade: %s (%d/100)" .View.Grade.DisplayGrade .View.Grade.Score) "GuideHref" (printf "/docs/grading?from=%s#leg-grades" .View.ReturnURL) "IsSlip" false "Label" "" "Compact" true "EmptyText" "No scoring factors were applied to this bet." "ShowVegas" false)}}
               {{else}}
                 <span class="inline-block rounded-full border px-2 py-0.5 text-sm font-semibold {{.View.Grade.Class}}">&mdash;</span>

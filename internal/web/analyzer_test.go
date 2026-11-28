@@ -1780,3 +1780,103 @@ func TestGradeDrawerDeduplicationCompactPreviewCardsAndBookLogos(t *testing.T) {
 		"FD logo precedes DK logo when FD is first in SplitLine",
 	)
 }
+
+func TestGradeView_TicketHoldAndThinDataRendering(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	// 1. TicketHoldPct renders ONLY in the drawer's Market Reality box as neutral text, never on the glance card.
+	slipGV := webui.SlipGradeView(analyzer.SlipGrade{
+		Letter:           "B",
+		Score:            77,
+		Summary:          "Solid 5-leg ticket.",
+		VegasImpliedProb: 0.039,
+		CalibratedProb:   0.031,
+		TicketHoldPct:    20.8,
+		LegGrades:        make([]analyzer.LegGrade, 5),
+		Pillars: []analyzer.PillarScore{
+			{
+				Key:     analyzer.PillarPriceVig,
+				Label:   "Price & Vig",
+				Score:   77,
+				Tone:    analyzer.ToneNeutral,
+				Summary: "Standard -110 legs.",
+			},
+		},
+		Diagnostics: analyzer.BuildDiagnostics{
+			DisplayGrade: "B",
+			Descriptor:   "Solid Build",
+		},
+	})
+	assert.Equal(t, "Book's cut on the whole ticket: ~21%", slipGV.TicketHoldText)
+
+	rawSlipHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
+		Slip: &webui.SlipView{
+			ID:     7,
+			Name:   "Sunday Ticket",
+			Status: "OPEN",
+			Analyzer: webui.AnalyzerView{
+				Grade: slipGV,
+			},
+		},
+	})
+	require.NoError(t, err)
+	slipBody := html.UnescapeString(string(rawSlipHTML))
+	drawerIdx := strings.Index(slipBody, "<dialog")
+	require.Positive(t, drawerIdx)
+	cardSurface := slipBody[:drawerIdx]
+	drawerContent := slipBody[drawerIdx:]
+	assert.NotContains(t, cardSurface, "Book's cut on the whole ticket", "ticket hold must never appear on glance card")
+	assert.Contains(t, drawerContent, "data-market-reality")
+	assert.Contains(t, drawerContent, `data-ticket-hold`)
+	assert.Contains(t, drawerContent, "Book's cut on the whole ticket: ~21%")
+
+	// 2. Thin-data leg renders the neutral "Not enough data to grade" pill with no letter.
+	thinLegGV := webui.LegGradeView(analyzer.LegGrade{
+		LegID:      99,
+		ThinData:   true,
+		ThinReason: "No two-sided price at 54.5",
+		Diagnostics: analyzer.BuildDiagnostics{
+			SignalPills: []analyzer.SignalPill{
+				{
+					Key:    "thin_data",
+					Icon:   "?",
+					Label:  "Not enough data to grade",
+					Tone:   analyzer.ToneNeutral,
+					Detail: "No two-sided price at 54.5",
+				},
+			},
+		},
+	})
+	assert.True(t, thinLegGV.ThinData)
+	assert.Empty(t, thinLegGV.Letter)
+	assert.Equal(t, "No two-sided price at 54.5", thinLegGV.ThinReason)
+
+	// 3. Thin-data slip renders the "Not enough data to grade" pill and the slip-level thin message.
+	thinSlipGV := webui.SlipGradeView(analyzer.SlipGrade{
+		ThinData:   true,
+		ThinReason: "Not enough data to grade the whole ticket",
+		LegGrades:  []analyzer.LegGrade{{LegID: 99, ThinData: true, ThinReason: "No two-sided price at 54.5"}},
+	})
+	assert.True(t, thinSlipGV.ThinData)
+	assert.Empty(t, thinSlipGV.Letter)
+
+	rawThinHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
+		Slip: &webui.SlipView{
+			ID:     8,
+			Name:   "Thin Ticket",
+			Status: "OPEN",
+			Analyzer: webui.AnalyzerView{
+				Grade: thinSlipGV,
+			},
+		},
+	})
+	require.NoError(t, err)
+	thinBody := html.UnescapeString(string(rawThinHTML))
+	assert.Contains(t, thinBody, `data-signal-pill="thin_data"`)
+	assert.Contains(t, thinBody, "Not enough data to grade")
+	assert.Contains(t, thinBody, `data-thin-reason`)
+	assert.Contains(t, thinBody, "Not enough data to grade the whole ticket")
+}
