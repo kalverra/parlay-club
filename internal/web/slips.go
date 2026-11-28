@@ -18,6 +18,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -1436,7 +1437,13 @@ func (h *slipHandlers) events(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
-	h.deps.Stream.ServeSlip(w, r, slip.ID, slip.WeekID)
+	// Only an open slip's pick board asks for the pre-game odds tick: its lines
+	// can still change, and the board already holds this stream open. Locked
+	// slips and the slip page never spend Parlay API credits this way.
+	opts := live.ServeSlipOptions{
+		PreGameOdds: slip.Status == db.SlipOpen && r.URL.Query().Get("mode") == "pick",
+	}
+	h.deps.Stream.ServeSlipWithOptions(w, r, slip.ID, slip.WeekID, opts)
 }
 
 // profile shows the signed-in person's home book and group members.
@@ -2395,6 +2402,16 @@ func slipLiveURL(slip db.Slip) string {
 		return ""
 	}
 	return fmt.Sprintf("/slips/%d/events", slip.ID)
+}
+
+// pickLiveURL is the pick board's SSE endpoint. An open slip adds mode=pick so
+// the server runs the pre-game odds tick only where lines can still change.
+func pickLiveURL(slip db.Slip) string {
+	liveURL := slipLiveURL(slip)
+	if liveURL == "" || slip.Status != db.SlipOpen {
+		return liveURL
+	}
+	return liveURL + "?mode=pick"
 }
 
 // voteViews folds the stored votes into one tally per leg and the viewer's own

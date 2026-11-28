@@ -83,9 +83,9 @@ commit; auth cookies and SSE deadlines stay on real time even while the stage cl
   week is in its live window, it invokes the tick callback on connect and every 25 seconds while the stream remains
   open, stopping its timer on client disconnect, `bye` deadline, or `Shutdown`.
 - When configured with a pre-game odds tick and opened with the PreGameOdds option, it invokes the callback every
-  interval but not on connect, because opening the pick board already refreshes lines. The timer stops with the stream
-  on disconnect, `bye`, or `Shutdown`. Production passes 60 seconds calling KickPickLines and omits the option in
-  sandbox mode.
+  interval but not on connect, because opening the pick board already refreshes lines. The handler sets the option only
+  for an `OPEN` slip requested with `mode=pick`. The timer stops with the stream on disconnect, `bye`, or `Shutdown`.
+  Production passes 60 seconds calling KickPickLines and omits the option in sandbox mode.
 - It sets `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, and
   `X-Accel-Buffering: no`, and flushes every frame.
 
@@ -121,8 +121,9 @@ from a `Clock` interface, so tests can fire deadlines by hand. See [Data refresh
 
 ## Client (`web/static/app.js`)
 
-For `OPEN` and `LOCKED` slips, the page marks its body with `data-live-url`; `GRADED` slips omit it. When
-`data-live-url` is present, the client opens one `EventSource`.
+For OPEN and LOCKED slips, the page marks its body with `data-live-url`; `GRADED` slips omit it. An open pick board
+adds `?mode=pick`, the one stream that may run the pre-game odds tick; a locked pick board and the slip page use the
+plain URL. When `data-live-url` is present, the client opens one `EventSource`.
 
 - `slip-updated` and `board-updated` call `htmx.trigger(document.body, ...)`. Partials listen with
   `hx-trigger="slip-updated from:body"`.

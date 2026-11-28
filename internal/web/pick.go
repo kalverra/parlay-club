@@ -636,7 +636,7 @@ func (h *slipHandlers) pickPageData(
 	body.Slate.Sort = body.Sort
 	body.Slate.Detail = body.Detail != nil
 	return PickPage{
-		LiveURL:  slipLiveURL(slip),
+		LiveURL:  pickLiveURL(slip),
 		SlipID:   slip.ID,
 		SlipName: slip.Name,
 		Body:     body,

@@ -192,7 +192,7 @@ extra credits or hold streams open)
 - [x] Extend `internal/live` (`Stream`) to emit `event: live-state` (`{"live":bool,"deadlineSec":int}`) on connect and
       add `WithPreGameOddsTick` + `ServeSlipWithOptions` (`PreGameOdds bool`) with fake-clock unit tests covering live
       vs. idle state, pre-game tick firing, and cleanup on disconnect, `bye`, and `Shutdown`.
-- [ ] Wire `mode=pick` on `OPEN` slip pick-board `LiveURL` in `internal/web`, enable `PreGameOdds` in
+- [x] Wire `mode=pick` on `OPEN` slip pick-board `LiveURL` in `internal/web`, enable `PreGameOdds` in
       `slipHandlers.events` only for `OPEN` slips with `mode=pick`, register `WithPreGameOddsTick(60*time.Second, ...)`
       calling `KickPickLines` in `cmd/server` (omitted in sandbox mode), and add handler/integration tests confirming
       gating and zero extra upstream calls inside the staleness window.

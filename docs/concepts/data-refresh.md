@@ -99,7 +99,9 @@ syncs:
   deduplicates via `singleflight` inside `SyncPickLines` / `SyncPickGame` (10-second timeout), and publishes the week
   (`board-updated` on the pick board) when rows change. Once synced, `sync_state.fetched_at` is fresh, so repeated
   search keystrokes, tab/sort clicks, and `board-updated` SSE reloads short-circuit in SQLite with zero API calls.
-  `GET /slips/{id}/pick/slate` and locked or graded slips stay strictly read-only.
+  While an `OPEN` slip's pick-board stream (`?mode=pick`) is open, production calls `KickPickLines` every 60 seconds
+  through the stream's pre-game odds tick; the same staleness window keeps ticks inside it free, and sandbox omits the
+  tick. `GET /slips/{id}/pick/slate` and locked or graded slips stay strictly read-only.
 - **Manual pick refresh:** Tapping "Refresh odds" (`POST /slips/{id}/pick/refresh`) on an `OPEN` slip with upcoming
   games calls `ForcePickRefresh(ctx, weekID, gameID)` synchronously, bypassing the normal staleness windows subject to a
   2-minute cooldown (`pickRefreshCooldown`).

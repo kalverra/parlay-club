@@ -62,8 +62,31 @@ func newSlipFixture(t *testing.T, legsPerMember int) *slipFixture {
 	return newSlipFixtureAt(t, legsPerMember, nil)
 }
 
+// newSlipFixtureWithStream is newSlipFixture with extra stream options, so a
+// test can drive the live tick from a fake clock.
+func newSlipFixtureWithStream(
+	t *testing.T,
+	legsPerMember int,
+	streamOpts ...live.StreamOption,
+) *slipFixture {
+	t.Helper()
+
+	return newSlipFixtureAtWithStream(t, legsPerMember, nil, streamOpts...)
+}
+
 // newSlipFixtureAt is newSlipFixture with an injected app clock.
 func newSlipFixtureAt(t *testing.T, legsPerMember int, now func() time.Time) *slipFixture {
+	t.Helper()
+
+	return newSlipFixtureAtWithStream(t, legsPerMember, now)
+}
+
+func newSlipFixtureAtWithStream(
+	t *testing.T,
+	legsPerMember int,
+	now func() time.Time,
+	streamOpts ...live.StreamOption,
+) *slipFixture {
 	t.Helper()
 
 	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
@@ -96,7 +119,7 @@ func newSlipFixtureAt(t *testing.T, legsPerMember int, now func() time.Time) *sl
 
 	hub := &live.Hub{}
 	service := slips.New(store, hub, nil)
-	stream := live.NewStream(hub, func(int64) bool { return false })
+	stream := live.NewStream(hub, func(int64) bool { return false }, streamOpts...)
 	reminders := &recordingReminderScheduler{}
 
 	signedIn := user

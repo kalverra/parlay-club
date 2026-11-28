@@ -64,6 +64,11 @@ const prefillTimeout = 2 * time.Minute
 // this only bounds a slow database and a long member list.
 const reminderTimeout = time.Minute
 
+// preGameOddsTick is how often an open pick board's stream refreshes game
+// lines. The refresh is a no-op while the cached lines are fresh, so this only
+// spends Parlay API credits when the 15-minute game-day window lapses.
+const preGameOddsTick = 60 * time.Second
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "parlay-club: %v\n", err)
@@ -166,7 +171,13 @@ func run() error {
 
 	var streamOpts []live.StreamOption
 	if !cfg.Sandbox {
-		streamOpts = append(streamOpts, live.WithLiveTick(25*time.Second, refresher.KickLive))
+		streamOpts = append(
+			streamOpts,
+			live.WithLiveTick(25*time.Second, refresher.KickLive),
+			live.WithPreGameOddsTick(preGameOddsTick, func(weekID int64) {
+				refresher.KickPickLines(context.Background(), weekID)
+			}),
+		)
 	}
 	stream := live.NewStream(hub, refresher.LiveWindow, streamOpts...)
 	pushService := push.New(store, logger, push.Keys{

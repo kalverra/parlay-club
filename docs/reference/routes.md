@@ -221,7 +221,9 @@ characters answer 422. See [Slips](../concepts/slips.md#wagers).
 with `event: bye` and returns without subscribing. Otherwise it subscribes to `slip:{id}` and `week:{weekID}`, sends
 `slip-updated` and `board-updated` signals, pings every 25 seconds, and ends with `bye` at its deadline. When
 `LiveWindow` is true (and not in sandbox mode), `WithLiveTick` triggers `KickLive` on connect and every 25 seconds while
-the stream stays open, stopping on disconnect, `bye` deadline, or `Shutdown`. The slip page sets `data-live-url` for
+the stream stays open, stopping on disconnect, `bye` deadline, or `Shutdown`. An `OPEN` pick board requests
+`?mode=pick`, and only that combination enables the pre-game odds tick (`KickPickLines` every 60 seconds in production,
+omitted in sandbox). A `LOCKED` pick board and the slip page use the plain URL. The slip page sets `data-live-url` for
 `OPEN` and `LOCKED` slips so the client opens the stream, and omits it for `GRADED` slips. See
 [Live updates](../concepts/live-updates.md).
 

@@ -213,7 +213,7 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
-	assert.Contains(t, body, fmt.Sprintf(`data-live-url="/slips/%d/events"`, fixture.slip.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-live-url="/slips/%d/events?mode=pick"`, fixture.slip.ID))
 	assert.Equal(t, 1, strings.Count(body, "data-live-url"), "the board holds one stream open")
 	assert.NotContains(t, body, `aria-current="page"`, "the pick board has no tab bar")
 
@@ -269,10 +269,20 @@ func TestPickBoardOmitsLiveStreamWhenGraded(t *testing.T) {
 	fixture := newSlipFixture(t, 2)
 	addGame(t, fixture, gameKickoff())
 
+	open := pickBoard(t, fixture, "")
+	require.Equal(t, http.StatusOK, open.Code, open.Body.String())
+	assert.Contains(
+		t,
+		open.Body.String(),
+		fmt.Sprintf(`data-live-url="/slips/%d/events?mode=pick"`, fixture.slip.ID),
+		"the open board asks for the pre-game odds tick",
+	)
+
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 	locked := pickBoard(t, fixture, "")
 	require.Equal(t, http.StatusOK, locked.Code, locked.Body.String())
 	assert.Contains(t, locked.Body.String(), fmt.Sprintf(`data-live-url="/slips/%d/events"`, fixture.slip.ID))
+	assert.NotContains(t, locked.Body.String(), "mode=pick", "a locked board spends no odds credits")
 
 	require.NoError(t, fixture.store.SetSlipGrade(t.Context(), fixture.slip.ID, parlay.Won, db.SlipGraded))
 	graded := pickBoard(t, fixture, "")
