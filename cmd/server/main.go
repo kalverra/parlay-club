@@ -521,13 +521,13 @@ func newPrefillHandler(
 
 // reminderRunner delivers one reminder fire. *reminders.Service satisfies it.
 type reminderRunner interface {
-	Fire(ctx context.Context, slipID int64, start time.Time) (reminders.Report, error)
+	Fire(ctx context.Context, slipID int64, start time.Time, leadMinutes int) (reminders.Report, error)
 }
 
-// newReminderHandler serves POST /internal/reminders?slip=&start= with the
-// prefill handler's fail-closed bearer auth. The task only has to arrive on
-// time: the fire rechecks the slip, its start, and the window from SQLite, and
-// push_log makes a retry send nothing.
+// newReminderHandler serves POST /internal/reminders?slip=&start=&lead= with
+// the prefill handler's fail-closed bearer auth. The task only has to arrive on
+// time: the fire rechecks the slip, its start, and the checkpoint window from
+// SQLite, and push_log makes a retry send nothing.
 func newReminderHandler(token string, runner reminderRunner, logger zerolog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token == "" {
@@ -554,12 +554,26 @@ func newReminderHandler(token string, runner reminderRunner, logger zerolog.Logg
 			http.Error(w, "start must be a unix timestamp", http.StatusBadRequest)
 			return
 		}
+		rawLead := strings.TrimSpace(r.URL.Query().Get("lead"))
+		if rawLead == "" {
+			writeJSON(w, http.StatusOK, reminders.Report{Skipped: "stale"})
+			return
+		}
+		leadMinutes, err := strconv.Atoi(rawLead)
+		if err != nil {
+			http.Error(w, "lead must be a known checkpoint in minutes", http.StatusBadRequest)
+			return
+		}
+		if _, ok := reminders.CheckpointForLead(leadMinutes); !ok {
+			http.Error(w, "lead must be a known checkpoint in minutes", http.StatusBadRequest)
+			return
+		}
 
 		ctx, cancel := context.WithTimeout(r.Context(), reminderTimeout)
 		defer cancel()
-		report, err := runner.Fire(ctx, slipID, time.Unix(startUnix, 0).UTC())
+		report, err := runner.Fire(ctx, slipID, time.Unix(startUnix, 0).UTC(), leadMinutes)
 		if err != nil {
-			logger.Error().Err(err).Int64("slip", slipID).Msg("reminders: fire")
+			logger.Error().Err(err).Int64("slip", slipID).Int("lead", leadMinutes).Msg("reminders: fire")
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}

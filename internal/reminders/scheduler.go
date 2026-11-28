@@ -15,20 +15,21 @@ import (
 // row and moves on.
 var ErrAlreadyExists = errors.New("reminder task already exists")
 
-// Scheduler places one timed wake-up for a slip. The production
+// Scheduler places one timed wake-up for a slip checkpoint. The production
 // implementation is the Cloud Tasks client; LocalTimers covers a long-running
 // dev server.
 type Scheduler interface {
-	// Enqueue asks for one reminder fire for slipID at start, delivered at at.
-	Enqueue(ctx context.Context, slipID int64, start, at time.Time) error
+	// Enqueue asks for one reminder fire for slipID at start and leadMinutes,
+	// delivered at at.
+	Enqueue(ctx context.Context, slipID int64, start time.Time, leadMinutes int, at time.Time) error
 	// Durable reports whether enqueued tasks survive a process restart. Sync
 	// trusts the reminder_tasks row only for a durable scheduler, so a dev
 	// server re-enqueues its pending timers after a restart.
 	Durable() bool
 }
 
-// FireFunc delivers one reminder. *Service.Fire satisfies it.
-type FireFunc func(ctx context.Context, slipID int64, start time.Time) (Report, error)
+// FireFunc delivers one reminder checkpoint. *Service.Fire satisfies it.
+type FireFunc func(ctx context.Context, slipID int64, start time.Time, leadMinutes int) (Report, error)
 
 // LocalTimers schedules reminders with time.AfterFunc. It uses the wall clock,
 // so it suits a dev server that stays up; sandbox mode wires no scheduler
@@ -57,14 +58,14 @@ func NewLocalTimers(fire FireFunc, logger zerolog.Logger) *LocalTimers {
 // Durable reports false: a restart loses every timer.
 func (l *LocalTimers) Durable() bool { return false }
 
-// Enqueue starts one timer per slip and start. A repeat call for the same pair
-// is a no-op, so the Sync that runs after a restart can re-arm without making
-// duplicate timers.
-func (l *LocalTimers) Enqueue(_ context.Context, slipID int64, start, at time.Time) error {
+// Enqueue starts one timer per slip, start, and checkpoint. A repeat call for
+// the same triple is a no-op, so the Sync that runs after a restart can re-arm
+// without making duplicate timers.
+func (l *LocalTimers) Enqueue(_ context.Context, slipID int64, start time.Time, leadMinutes int, at time.Time) error {
 	if l.fire == nil {
 		return errors.New("reminders: local timers have no fire function")
 	}
-	key := fmt.Sprintf("%d-%d", slipID, start.Unix())
+	key := fmt.Sprintf("%d-%d-%dm", slipID, start.Unix(), leadMinutes)
 	l.mu.Lock()
 	if _, ok := l.armed[key]; ok {
 		l.mu.Unlock()
@@ -80,8 +81,8 @@ func (l *LocalTimers) Enqueue(_ context.Context, slipID int64, start, at time.Ti
 		l.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		if _, err := l.fire(ctx, slipID, start); err != nil {
-			l.logger.Warn().Err(err).Int64("slip", slipID).Msg("reminders: local fire")
+		if _, err := l.fire(ctx, slipID, start, leadMinutes); err != nil {
+			l.logger.Warn().Err(err).Int64("slip", slipID).Int("lead", leadMinutes).Msg("reminders: local fire")
 		}
 	})
 	return nil

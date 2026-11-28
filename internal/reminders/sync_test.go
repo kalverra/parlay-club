@@ -71,9 +71,10 @@ func seedReminderSlip(t *testing.T, kickoffs []time.Time) (*db.Store, db.Slip, [
 
 // scheduled is one enqueue call.
 type scheduled struct {
-	slipID int64
-	start  time.Time
-	at     time.Time
+	slipID      int64
+	start       time.Time
+	leadMinutes int
+	at          time.Time
 }
 
 // recordingScheduler records enqueues and returns a prepared error. It is
@@ -86,8 +87,14 @@ type recordingScheduler struct {
 
 func (s *recordingScheduler) Durable() bool { return !s.notDurable }
 
-func (s *recordingScheduler) Enqueue(_ context.Context, slipID int64, start, at time.Time) error {
-	s.calls = append(s.calls, scheduled{slipID: slipID, start: start, at: at})
+func (s *recordingScheduler) Enqueue(
+	_ context.Context,
+	slipID int64,
+	start time.Time,
+	leadMinutes int,
+	at time.Time,
+) error {
+	s.calls = append(s.calls, scheduled{slipID: slipID, start: start, leadMinutes: leadMinutes, at: at})
 	return s.err
 }
 
@@ -110,19 +117,22 @@ func TestSyncSchedulesANewSlipOnce(t *testing.T) {
 	service := syncService(store, scheduler, now)
 
 	require.NoError(t, service.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 1)
-	assert.Equal(t, slip.ID, scheduler.calls[0].slipID)
-	assert.True(t, sundayKickoff.Equal(scheduler.calls[0].start))
-	assert.True(t, sundayKickoff.Add(-reminders.LeadTime).Equal(scheduler.calls[0].at))
-
+	require.Len(t, scheduler.calls, len(reminders.Checkpoints))
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	key := db.ReminderTaskKey{SlipID: slip.ID}
-	require.Contains(t, tasks, key)
-	assert.True(t, sundayKickoff.Equal(tasks[key].Start))
+	for i, cp := range reminders.Checkpoints {
+		assert.Equal(t, slip.ID, scheduler.calls[i].slipID)
+		assert.Equal(t, cp.LeadMinutes, scheduler.calls[i].leadMinutes)
+		assert.True(t, sundayKickoff.Equal(scheduler.calls[i].start))
+		assert.True(t, sundayKickoff.Add(-cp.Lead).Equal(scheduler.calls[i].at))
+
+		key := db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes}
+		require.Contains(t, tasks, key)
+		assert.True(t, sundayKickoff.Equal(tasks[key].Start))
+	}
 
 	require.NoError(t, service.Sync(t.Context(), now))
-	assert.Len(t, scheduler.calls, 1, "the stored start keeps a second pass quiet")
+	assert.Len(t, scheduler.calls, len(reminders.Checkpoints), "the stored starts keep a second pass quiet")
 }
 
 func TestSyncRearmsANonDurableSchedulerAfterARestart(t *testing.T) {
@@ -132,18 +142,22 @@ func TestSyncRearmsANonDurableSchedulerAfterARestart(t *testing.T) {
 	store, slip, _ := seedReminderSlip(t, []time.Time{sundayKickoff})
 	scheduler := &recordingScheduler{notDurable: true}
 
-	// The first server process arms the timer and records the row.
+	// The first server process arms the timers and records the rows.
 	before := syncService(store, scheduler, now)
 	require.NoError(t, before.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 1)
+	require.Len(t, scheduler.calls, len(reminders.Checkpoints))
 
-	// A restart drops the timer. The row still matches the start, but the new
-	// process must enqueue again or that reminder never fires.
+	// A restart drops the timers. The rows still match the start, but the new
+	// process must enqueue again or those reminders never fire.
 	after := syncService(store, scheduler, now)
 	require.NoError(t, after.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 2, "a non-durable scheduler is re-armed on every pass")
-	assert.Equal(t, slip.ID, scheduler.calls[1].slipID)
-	assert.True(t, sundayKickoff.Equal(scheduler.calls[1].start))
+	require.Len(t, scheduler.calls, 2*len(reminders.Checkpoints), "a non-durable scheduler is re-armed on every pass")
+	for i, cp := range reminders.Checkpoints {
+		call := scheduler.calls[len(reminders.Checkpoints)+i]
+		assert.Equal(t, slip.ID, call.slipID)
+		assert.Equal(t, cp.LeadMinutes, call.leadMinutes)
+		assert.True(t, sundayKickoff.Equal(call.start))
+	}
 }
 
 func TestSyncEnqueuesAgainWhenTheStartMoves(t *testing.T) {
@@ -155,7 +169,7 @@ func TestSyncEnqueuesAgainWhenTheStartMoves(t *testing.T) {
 	service := syncService(store, scheduler, now)
 
 	require.NoError(t, service.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 1)
+	require.Len(t, scheduler.calls, len(reminders.Checkpoints))
 
 	moved := sundayKickoff.Add(3 * time.Hour)
 	games, err := store.GamesForWeek(t.Context(), slip.WeekID)
@@ -166,13 +180,18 @@ func TestSyncEnqueuesAgainWhenTheStartMoves(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, service.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 2)
-	assert.True(t, moved.Equal(scheduler.calls[1].start))
-	assert.True(t, moved.Add(-reminders.LeadTime).Equal(scheduler.calls[1].at))
+	require.Len(t, scheduler.calls, 2*len(reminders.Checkpoints))
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	assert.True(t, moved.Equal(tasks[db.ReminderTaskKey{SlipID: slip.ID}].Start), "the row follows the new start")
+	for i, cp := range reminders.Checkpoints {
+		call := scheduler.calls[len(reminders.Checkpoints)+i]
+		assert.Equal(t, cp.LeadMinutes, call.leadMinutes)
+		assert.True(t, moved.Equal(call.start))
+		assert.True(t, moved.Add(-cp.Lead).Equal(call.at))
+		key := db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes}
+		assert.True(t, moved.Equal(tasks[key].Start), "the row follows the new start")
+	}
 }
 
 func TestSyncSkipsStartsOutsideTheHorizonOrInsideTheLead(t *testing.T) {
@@ -195,16 +214,33 @@ func TestSyncSkipsStartsOutsideTheHorizonOrInsideTheLead(t *testing.T) {
 		assert.Empty(t, tasks)
 	})
 
-	t.Run("inside 20 minutes", func(t *testing.T) {
+	t.Run("10 minutes before kickoff skips 15m and schedules 5m, 2m, 1m", func(t *testing.T) {
 		t.Parallel()
 
 		now := sundayKickoff
-		store, _, _ := seedReminderSlip(t, []time.Time{now.Add(20 * time.Minute)})
+		store, _, _ := seedReminderSlip(t, []time.Time{now.Add(10 * time.Minute)})
 		scheduler := &recordingScheduler{}
 		service := syncService(store, scheduler, now)
 
 		require.NoError(t, service.Sync(t.Context(), now))
-		assert.Empty(t, scheduler.calls, "the task would fire immediately, and the person is in the app")
+		require.Len(t, scheduler.calls, 3)
+		assert.Equal(t, []int{5, 2, 1}, []int{
+			scheduler.calls[0].leadMinutes,
+			scheduler.calls[1].leadMinutes,
+			scheduler.calls[2].leadMinutes,
+		})
+	})
+
+	t.Run("inside 1 minute", func(t *testing.T) {
+		t.Parallel()
+
+		now := sundayKickoff
+		store, _, _ := seedReminderSlip(t, []time.Time{now.Add(time.Minute)})
+		scheduler := &recordingScheduler{}
+		service := syncService(store, scheduler, now)
+
+		require.NoError(t, service.Sync(t.Context(), now))
+		assert.Empty(t, scheduler.calls, "no future checkpoint remains")
 	})
 }
 
@@ -217,14 +253,16 @@ func TestSyncTreatsAlreadyExistsAsSuccess(t *testing.T) {
 	service := syncService(store, scheduler, now)
 
 	require.NoError(t, service.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 1)
+	require.Len(t, scheduler.calls, len(reminders.Checkpoints))
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	assert.Contains(t, tasks, db.ReminderTaskKey{SlipID: slip.ID})
+	for _, cp := range reminders.Checkpoints {
+		assert.Contains(t, tasks, db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes})
+	}
 
 	require.NoError(t, service.Sync(t.Context(), now))
-	assert.Len(t, scheduler.calls, 1)
+	assert.Len(t, scheduler.calls, len(reminders.Checkpoints))
 }
 
 func TestSyncRetriesAnEnqueueFailure(t *testing.T) {
@@ -236,7 +274,7 @@ func TestSyncRetriesAnEnqueueFailure(t *testing.T) {
 	service := syncService(store, scheduler, now)
 
 	require.Error(t, service.Sync(t.Context(), now))
-	require.Len(t, scheduler.calls, 1)
+	require.Len(t, scheduler.calls, len(reminders.Checkpoints))
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
@@ -244,11 +282,13 @@ func TestSyncRetriesAnEnqueueFailure(t *testing.T) {
 
 	scheduler.err = nil
 	require.NoError(t, service.Sync(t.Context(), now))
-	assert.Len(t, scheduler.calls, 2, "the next pass retries")
+	assert.Len(t, scheduler.calls, 2*len(reminders.Checkpoints), "the next pass retries")
 
 	tasks, err = store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	assert.Contains(t, tasks, db.ReminderTaskKey{SlipID: slip.ID})
+	for _, cp := range reminders.Checkpoints {
+		assert.Contains(t, tasks, db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes})
+	}
 }
 
 func TestSyncIsANoOpWithoutASchedulerOrPush(t *testing.T) {

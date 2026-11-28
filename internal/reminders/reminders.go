@@ -1,7 +1,8 @@
-// Package reminders schedules and delivers the one kickoff reminder each
-// person gets per slip. It keys every reminder to the slip's fixed start, the
-// earliest kickoff among the slip's scoped games, so a moved kickoff or a
-// later kickoff wave cannot send a second one.
+// Package reminders schedules and delivers the staged kickoff reminders
+// (15m, 5m, 2m, 1m) each person gets per slip. It keys every reminder to the
+// slip's fixed start, the earliest kickoff among the slip's scoped games, so a
+// moved kickoff or a later kickoff wave cannot send a duplicate for the same
+// checkpoint.
 package reminders
 
 import (
@@ -17,17 +18,61 @@ import (
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
-const (
-	// LeadTime is how long before the slip starts the reminder is scheduled.
-	LeadTime = 20 * time.Minute
-	// WindowBefore is how early a fire may still remind.
-	WindowBefore = 30 * time.Minute
-	// WindowAfter is how late a fire may still remind.
-	WindowAfter = 10 * time.Minute
-	// MaxHorizon is the furthest a scheduler may place a task. Cloud Tasks
-	// refuses anything beyond 30 days, so a later pass picks that slip up.
-	MaxHorizon = 30 * 24 * time.Hour
-)
+// MaxHorizon is the furthest a scheduler may place a task. Cloud Tasks
+// refuses anything beyond 30 days, so a later pass picks that slip up.
+const MaxHorizon = 30 * 24 * time.Hour
+
+// Checkpoint defines one staged kickoff reminder lead time, its contiguous
+// delivery window before slip start, and its Web Push urgency.
+type Checkpoint struct {
+	LeadMinutes  int
+	Lead         time.Duration
+	WindowBefore time.Duration
+	WindowAfter  time.Duration
+	Urgency      string
+}
+
+// Checkpoints lists the staged kickoff reminder checkpoints in schedule order.
+var Checkpoints = []Checkpoint{
+	{
+		LeadMinutes:  15,
+		Lead:         15 * time.Minute,
+		WindowBefore: 20 * time.Minute,
+		WindowAfter:  10 * time.Minute,
+		Urgency:      push.UrgencyNormal,
+	},
+	{
+		LeadMinutes:  5,
+		Lead:         5 * time.Minute,
+		WindowBefore: 7 * time.Minute,
+		WindowAfter:  3 * time.Minute,
+		Urgency:      push.UrgencyHigh,
+	},
+	{
+		LeadMinutes:  2,
+		Lead:         2 * time.Minute,
+		WindowBefore: 3 * time.Minute,
+		WindowAfter:  90 * time.Second,
+		Urgency:      push.UrgencyHigh,
+	},
+	{
+		LeadMinutes:  1,
+		Lead:         1 * time.Minute,
+		WindowBefore: 90 * time.Second,
+		WindowAfter:  0,
+		Urgency:      push.UrgencyHigh,
+	},
+}
+
+// CheckpointForLead returns the checkpoint for leadMinutes, if known.
+func CheckpointForLead(leadMinutes int) (Checkpoint, bool) {
+	for _, cp := range Checkpoints {
+		if cp.LeadMinutes == leadMinutes {
+			return cp, true
+		}
+	}
+	return Checkpoint{}, false
+}
 
 // Reminder is one person the fire should reach.
 type Reminder struct {
@@ -90,20 +135,21 @@ func (s *Service) SetScheduler(scheduler Scheduler) {
 	s.scheduler = scheduler
 }
 
-// Due returns the members who should get a reminder for a fire at now. It is
-// pure: the caller loads the rows and decides how to send. A fire is due only
-// when the slip is OPEN, start is still its first kickoff, now is between 30
-// and 10 minutes before start, and the member still has picking or locking in
-// left.
+// Due returns the members who should get a reminder for a checkpoint fire at
+// now. It is pure: the caller loads the rows and decides how to send. A fire is
+// due only when leadMinutes is a known checkpoint, the slip is OPEN, start is
+// still its first kickoff, now is inside the checkpoint's window before start,
+// and the member still has picking or locking in left.
 func Due(
 	slip db.Slip,
 	members []db.SlipMember,
 	legs []db.Leg,
 	games []db.Game,
 	start time.Time,
+	leadMinutes int,
 	now time.Time,
 ) []Reminder {
-	reminders, _ := due(slip, members, legs, games, start, now, true)
+	reminders, _ := due(slip, members, legs, games, start, leadMinutes, now, true)
 	return reminders
 }
 
@@ -116,9 +162,14 @@ func due(
 	legs []db.Leg,
 	games []db.Game,
 	start time.Time,
+	leadMinutes int,
 	now time.Time,
 	checkWindow bool,
 ) ([]Reminder, string) {
+	cp, ok := CheckpointForLead(leadMinutes)
+	if !ok {
+		return nil, "stale"
+	}
 	if slip.Status != db.SlipOpen {
 		return nil, "stale"
 	}
@@ -126,7 +177,7 @@ func due(
 	if !ok || !first.Equal(start) {
 		return nil, "stale"
 	}
-	if checkWindow && (now.Before(start.Add(-WindowBefore)) || now.After(start.Add(-WindowAfter))) {
+	if checkWindow && (now.Before(start.Add(-cp.WindowBefore)) || now.After(start.Add(-cp.WindowAfter))) {
 		return nil, "stale"
 	}
 
@@ -149,23 +200,28 @@ func due(
 	return reminders, ""
 }
 
-// Fire delivers the reminder for slipID's start, judging the fire window
-// against the service clock.
-func (s *Service) Fire(ctx context.Context, slipID int64, start time.Time) (Report, error) {
-	return s.FireAt(ctx, slipID, start, s.now(), true)
+// Fire delivers the checkpoint reminder for slipID's start, judging the fire
+// window against the service clock.
+func (s *Service) Fire(ctx context.Context, slipID int64, start time.Time, leadMinutes int) (Report, error) {
+	return s.FireAt(ctx, slipID, start, leadMinutes, s.now(), true)
 }
 
-// FireAt delivers the reminder for slipID's start against a supplied instant.
-// It is Fire with a fixed clock, for tests and the sandbox.
+// FireAt delivers the checkpoint reminder for slipID's start against a
+// supplied instant. It is Fire with a fixed clock, for tests and the sandbox.
 func (s *Service) FireAt(
 	ctx context.Context,
 	slipID int64,
 	start time.Time,
+	leadMinutes int,
 	now time.Time,
 	checkWindow bool,
 ) (Report, error) {
 	if s == nil || s.sender == nil || !s.sender.Enabled() {
 		return Report{Skipped: "disabled"}, nil
+	}
+	cp, ok := CheckpointForLead(leadMinutes)
+	if !ok {
+		return Report{Skipped: "stale"}, nil
 	}
 
 	slip, err := s.store.SlipByID(ctx, slipID)
@@ -188,29 +244,31 @@ func (s *Service) FireAt(
 		return Report{}, fmt.Errorf("load week %d games: %w", slip.WeekID, err)
 	}
 
-	pending, reason := due(slip, members, legs, games, start, now, checkWindow)
+	pending, reason := due(slip, members, legs, games, start, leadMinutes, now, checkWindow)
 	if len(pending) == 0 {
 		return Report{Skipped: reason}, nil
 	}
 
+	key := fmt.Sprintf("%dm", cp.LeadMinutes)
 	sent := 0
 	for _, reminder := range pending {
 		// Reserve before the send, so a retried task never doubles a reminder.
-		reserved, err := s.store.ReservePushLog(ctx, db.PushLogReminder, slipID, reminder.UserID, "")
+		reserved, err := s.store.ReservePushLog(ctx, db.PushLogReminder, slipID, reminder.UserID, key)
 		if err != nil {
 			return Report{Sent: sent}, err
 		}
 		if !reserved {
 			continue
 		}
-		s.sender.SendToUsers(ctx, []int64{reminder.UserID}, reminderMessage(slip, reminder))
+		s.sender.SendToUsers(ctx, []int64{reminder.UserID}, reminderMessage(slip, reminder, cp))
 		sent++
 	}
 	return Report{Sent: sent}, nil
 }
 
-// SendNow sends the reminder for slipID against the service clock, skipping
-// the fire window. The sandbox button uses it because its clock is frozen.
+// SendNow sends the 15m reminder for slipID against the service clock,
+// skipping the fire window. The sandbox button uses it because its clock is
+// frozen.
 func (s *Service) SendNow(ctx context.Context, slipID int64) (Report, error) {
 	slip, err := s.store.SlipByID(ctx, slipID)
 	if errors.Is(err, db.ErrSlipNotFound) {
@@ -227,13 +285,13 @@ func (s *Service) SendNow(ctx context.Context, slipID int64) (Report, error) {
 	if !ok {
 		return Report{Skipped: "stale"}, nil
 	}
-	return s.FireAt(ctx, slipID, start, s.now(), false)
+	return s.FireAt(ctx, slipID, start, Checkpoints[0].LeadMinutes, s.now(), false)
 }
 
-// Sync makes sure every open slip whose start is ahead has a task for that
-// start. It never deletes a task: a stale one fires and skips. For a durable
-// scheduler, a reminder_tasks row keeps the normal pass down to reads with no
-// scheduler call.
+// Sync makes sure every open slip whose start is ahead has a task for each
+// future checkpoint within MaxHorizon. It never deletes a task: a stale one
+// fires and skips. For a durable scheduler, a reminder_tasks row keeps the
+// normal pass down to reads with no scheduler call.
 func (s *Service) Sync(ctx context.Context, now time.Time) error {
 	if s == nil || s.scheduler == nil || s.sender == nil || !s.sender.Enabled() {
 		return nil
@@ -268,42 +326,48 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 		if !ok {
 			continue
 		}
-		at := start.Add(-LeadTime)
-		if !at.After(now) || start.Sub(now) > MaxHorizon {
-			continue
-		}
-		// A durable scheduler keeps its tasks across restarts, so the row alone
-		// says the wake-up exists. A non-durable one loses them with the
-		// process, so re-enqueue and let the scheduler collapse a repeat.
-		if s.scheduler.Durable() {
-			if task, ok := tasks[db.ReminderTaskKey{SlipID: slip.ID}]; ok && task.Start.Equal(start) {
+		for _, cp := range Checkpoints {
+			at := start.Add(-cp.Lead)
+			if !at.After(now) || at.Sub(now) > MaxHorizon {
 				continue
 			}
-		}
+			// A durable scheduler keeps its tasks across restarts, so the row alone
+			// says the wake-up exists. A non-durable one loses them with the
+			// process, so re-enqueue and let the scheduler collapse a repeat.
+			key := db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes}
+			if s.scheduler.Durable() {
+				if task, ok := tasks[key]; ok && task.Start.Equal(start) {
+					continue
+				}
+			}
 
-		err := s.scheduler.Enqueue(ctx, slip.ID, start, at)
-		if err != nil && !errors.Is(err, ErrAlreadyExists) {
-			s.logger.Warn().
-				Err(err).
+			err := s.scheduler.Enqueue(ctx, slip.ID, start, cp.LeadMinutes, at)
+			if err != nil && !errors.Is(err, ErrAlreadyExists) {
+				s.logger.Warn().
+					Err(err).
+					Int64("slip", slip.ID).
+					Int("lead", cp.LeadMinutes).
+					Time("start", start).
+					Msg("reminders: enqueue")
+				errs = append(errs, err)
+				continue
+			}
+			if err := s.store.UpsertReminderTask(ctx, db.ReminderTask{
+				SlipID:      slip.ID,
+				LeadMinutes: cp.LeadMinutes,
+				Start:       start,
+				ScheduledAt: at,
+			}); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			s.logger.Info().
 				Int64("slip", slip.ID).
+				Int("lead", cp.LeadMinutes).
 				Time("start", start).
-				Msg("reminders: enqueue")
-			errs = append(errs, err)
-			continue
+				Time("at", at).
+				Msg("reminders: scheduled")
 		}
-		if err := s.store.UpsertReminderTask(ctx, db.ReminderTask{
-			SlipID:      slip.ID,
-			Start:       start,
-			ScheduledAt: at,
-		}); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		s.logger.Info().
-			Int64("slip", slip.ID).
-			Time("start", start).
-			Time("at", at).
-			Msg("reminders: scheduled")
 	}
 	return errors.Join(errs...)
 }
@@ -318,19 +382,24 @@ func (s *Service) SyncNow(ctx context.Context) error {
 
 // reminderMessage builds the notification for one person. The tag replaces an
 // earlier reminder for the same slip on the device.
-func reminderMessage(slip db.Slip, reminder Reminder) push.Message {
-	body := "Kickoff in 20 minutes. Your legs are in; lock them in."
+func reminderMessage(slip db.Slip, reminder Reminder, cp Checkpoint) push.Message {
+	unit := "minutes"
+	if cp.LeadMinutes == 1 {
+		unit = "minute"
+	}
+	body := fmt.Sprintf("Kickoff in %d %s. Your legs are in; lock them in.", cp.LeadMinutes, unit)
 	if reminder.Step == slips.StepPick {
 		legs := "legs"
 		if reminder.Need == 1 {
 			legs = "leg"
 		}
-		body = fmt.Sprintf("Kickoff in 20 minutes. You still need %d %s.", reminder.Need, legs)
+		body = fmt.Sprintf("Kickoff in %d %s. You still need %d %s.", cp.LeadMinutes, unit, reminder.Need, legs)
 	}
 	return push.Message{
-		Title: slip.Name,
-		Body:  body,
-		URL:   fmt.Sprintf("/slips/%d", slip.ID),
-		Tag:   fmt.Sprintf("slip-%d-reminder", slip.ID),
+		Title:   slip.Name,
+		Body:    body,
+		URL:     fmt.Sprintf("/slips/%d", slip.ID),
+		Tag:     fmt.Sprintf("slip-%d-reminder", slip.ID),
+		Urgency: cp.Urgency,
 	}
 }

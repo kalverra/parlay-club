@@ -10,14 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLocalTimersArmOneTimerPerStart(t *testing.T) {
+func TestLocalTimersArmOneTimerPerStartAndCheckpoint(t *testing.T) {
 	t.Parallel()
 
 	var (
 		delays    []time.Duration
 		callbacks []func()
 	)
-	timers := NewLocalTimers(func(context.Context, int64, time.Time) (Report, error) {
+	timers := NewLocalTimers(func(context.Context, int64, time.Time, int) (Report, error) {
 		return Report{Sent: 1}, nil
 	}, zerolog.Nop())
 	timers.after = func(d time.Duration, fn func()) *time.Timer {
@@ -27,34 +27,39 @@ func TestLocalTimersArmOneTimerPerStart(t *testing.T) {
 	}
 
 	kickoff := time.Now().Add(24 * time.Hour)
-	at := kickoff.Add(-LeadTime)
-	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, at))
-	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, at), "a repeat pass re-arms nothing")
+	at15 := kickoff.Add(-15 * time.Minute)
+	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, 15, at15))
+	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, 15, at15), "a repeat pass re-arms nothing")
 	require.Len(t, delays, 1)
 
-	moved := kickoff.Add(time.Hour)
-	require.NoError(t, timers.Enqueue(t.Context(), 42, moved, moved.Add(-LeadTime)))
-	require.Len(t, delays, 2, "a moved start is a new timer")
+	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, 5, kickoff.Add(-5*time.Minute)))
+	require.Len(t, delays, 2, "a different checkpoint is a new timer")
 
-	// Once a timer fires, a later Enqueue can arm that slip and start again.
+	moved := kickoff.Add(time.Hour)
+	require.NoError(t, timers.Enqueue(t.Context(), 42, moved, 15, moved.Add(-15*time.Minute)))
+	require.Len(t, delays, 3, "a moved start is a new timer")
+
+	// Once a timer fires, a later Enqueue can arm that slip, start, and checkpoint again.
 	require.NotNil(t, callbacks[0])
 	callbacks[0]()
-	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, at))
-	require.Len(t, delays, 3)
+	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, 15, at15))
+	require.Len(t, delays, 4)
 }
 
 func TestLocalTimersCallTheFireFunction(t *testing.T) {
 	t.Parallel()
 
 	var (
-		delay    time.Duration
-		callback func()
-		slipID   int64
-		start    time.Time
+		delay       time.Duration
+		callback    func()
+		slipID      int64
+		start       time.Time
+		leadMinutes int
 	)
-	timers := NewLocalTimers(func(_ context.Context, gotSlip int64, gotStart time.Time) (Report, error) {
+	timers := NewLocalTimers(func(_ context.Context, gotSlip int64, gotStart time.Time, gotLead int) (Report, error) {
 		slipID = gotSlip
 		start = gotStart
+		leadMinutes = gotLead
 		return Report{Sent: 1}, nil
 	}, zerolog.Nop())
 	timers.after = func(d time.Duration, fn func()) *time.Timer {
@@ -64,12 +69,13 @@ func TestLocalTimersCallTheFireFunction(t *testing.T) {
 	}
 
 	kickoff := time.Now().Add(24 * time.Hour)
-	at := kickoff.Add(-LeadTime)
-	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, at))
+	at := kickoff.Add(-5 * time.Minute)
+	require.NoError(t, timers.Enqueue(t.Context(), 42, kickoff, 5, at))
 
 	assert.Positive(t, delay)
 	require.NotNil(t, callback)
 	callback()
 	assert.Equal(t, int64(42), slipID)
 	assert.True(t, kickoff.Equal(start))
+	assert.Equal(t, 5, leadMinutes)
 }

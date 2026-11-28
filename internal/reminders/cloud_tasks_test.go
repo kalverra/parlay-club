@@ -108,8 +108,8 @@ func TestCloudTasksEnqueuesANamedTask(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
-	at := start.Add(-LeadTime)
-	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, at))
+	at := start.Add(-15 * time.Minute)
+	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, 15, at))
 
 	assert.Equal(t, "/v2/"+testQueue+"/tasks", tasks.path.Load())
 	assert.Equal(t, "Bearer meta-token", tasks.auth.Load())
@@ -120,20 +120,31 @@ func TestCloudTasksEnqueuesANamedTask(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(tasks.body.Load().(string)), &sent))
 	assert.Regexp(
 		t,
-		`^`+testQueue+`/tasks/[0-9a-f]{4}-slip-42-`+strconv.FormatInt(start.Unix(), 10)+`$`,
+		`^`+testQueue+`/tasks/[0-9a-f]{4}-slip-42-`+strconv.FormatInt(start.Unix(), 10)+`-15m$`,
 		sent.Task.Name,
 	)
 	assert.Equal(t, at.UTC().Format(time.RFC3339), sent.Task.ScheduleTime)
 	assert.Equal(
 		t,
-		"https://parlay.example.com/internal/reminders?slip=42&start="+strconv.FormatInt(start.Unix(), 10),
+		"https://parlay.example.com/internal/reminders?slip=42&start="+strconv.FormatInt(start.Unix(), 10)+"&lead=15",
 		sent.Task.HTTPRequest.URL,
 	)
 	assert.Equal(t, http.MethodPost, sent.Task.HTTPRequest.HTTPMethod)
 	assert.Equal(t, "Bearer reminder-secret", sent.Task.HTTPRequest.Headers["Authorization"])
 
-	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, at))
+	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, 5, start.Add(-5*time.Minute)))
 	assert.Equal(t, int64(1), metadata.calls.Load(), "the cached token serves the second task")
+	require.NoError(t, json.Unmarshal([]byte(tasks.body.Load().(string)), &sent))
+	assert.Regexp(
+		t,
+		`^`+testQueue+`/tasks/[0-9a-f]{4}-slip-42-`+strconv.FormatInt(start.Unix(), 10)+`-5m$`,
+		sent.Task.Name,
+	)
+	assert.Equal(
+		t,
+		"https://parlay.example.com/internal/reminders?slip=42&start="+strconv.FormatInt(start.Unix(), 10)+"&lead=5",
+		sent.Task.HTTPRequest.URL,
+	)
 }
 
 func TestCloudTasksTreatsConflictAsAlreadyExists(t *testing.T) {
@@ -149,7 +160,7 @@ func TestCloudTasksTreatsConflictAsAlreadyExists(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
-	err = scheduler.Enqueue(t.Context(), 42, start, start.Add(-LeadTime))
+	err = scheduler.Enqueue(t.Context(), 42, start, 15, start.Add(-15*time.Minute))
 	require.ErrorIs(t, err, ErrAlreadyExists)
 }
 
@@ -166,7 +177,7 @@ func TestCloudTasksReportsATaskFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
-	err = scheduler.Enqueue(t.Context(), 42, start, start.Add(-LeadTime))
+	err = scheduler.Enqueue(t.Context(), 42, start, 15, start.Add(-15*time.Minute))
 	require.Error(t, err)
 	require.NotErrorIs(t, err, ErrAlreadyExists)
 	require.Contains(t, err.Error(), "status 503")
@@ -184,7 +195,7 @@ func TestCloudTasksFailsWhenTheMetadataServerDoes(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
-	err = scheduler.Enqueue(t.Context(), 42, start, start.Add(-LeadTime))
+	err = scheduler.Enqueue(t.Context(), 42, start, 15, start.Add(-15*time.Minute))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "metadata token")
 }
@@ -205,11 +216,11 @@ func TestCloudTasksRefreshesAnExpiredToken(t *testing.T) {
 	scheduler.tokens.now = func() time.Time { return base }
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
 
-	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, start.Add(-LeadTime)))
+	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, 15, start.Add(-15*time.Minute)))
 	assert.Equal(t, int64(1), metadata.calls.Load())
 
 	scheduler.tokens.now = func() time.Time { return base.Add(2 * time.Hour) }
-	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, start.Add(-LeadTime)))
+	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, 5, start.Add(-5*time.Minute)))
 	assert.Equal(t, int64(2), metadata.calls.Load(), "an expired token is fetched again")
 }
 
@@ -266,10 +277,15 @@ func TestCloudTasksTaskNamesAreStable(t *testing.T) {
 	require.NoError(t, err)
 
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC).Unix()
-	first := scheduler.taskName(42, start)
-	assert.Equal(t, first, scheduler.taskName(42, start))
-	assert.NotEqual(t, first, scheduler.taskName(43, start))
-	assert.NotEqual(t, first, scheduler.taskName(42, start+3600))
+	first := scheduler.taskName(42, start, 15)
+	assert.Equal(t, first, scheduler.taskName(42, start, 15))
+	assert.NotEqual(t, first, scheduler.taskName(42, start, 5))
+	assert.NotEqual(t, first, scheduler.taskName(43, start, 15))
+	assert.NotEqual(t, first, scheduler.taskName(42, start+3600, 15))
 	name := strings.TrimPrefix(first, testQueue+"/tasks/")
-	assert.Len(t, name, len("0000-slip-42-")+len(strconv.FormatInt(start, 10)))
+	assert.Len(t, name, len("0000-slip-42-")+len(strconv.FormatInt(start, 10))+len("-15m"))
+
+	err = scheduler.Enqueue(t.Context(), 42, time.Unix(start, 0).UTC(), 0, time.Unix(start, 0).UTC())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "lead minutes")
 }

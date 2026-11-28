@@ -288,7 +288,7 @@ time-window edge cases verified only via stand-in HTTP servers)
 - [x] Add `internal/db/migrations/0023_reminder_checkpoints.sql`, update `internal/db` reminder task storage to key by
   `(slip_id, lead_minutes)`, and add optional `Urgency` to `push.Message` in `internal/push`, with migration, store,
   and sender tests.
-- [ ] Update `internal/reminders` to schedule and fire the four checkpoints (`15m`, `5m`, `2m`, `1m`) with contiguous
+- [x] Update `internal/reminders` to schedule and fire the four checkpoints (`15m`, `5m`, `2m`, `1m`) with contiguous
   windows, per-checkpoint `push_log` dedupe, high urgency for `5m`/`2m`/`1m`, and checkpoint-scoped `CloudTasks` and
   `LocalTimers` names; update `cmd/server` `POST /internal/reminders` (`lead` query param plus graceful `stale` skip
   when omitted), with full scheduler, reminder, and handler tests.

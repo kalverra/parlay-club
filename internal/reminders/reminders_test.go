@@ -58,7 +58,7 @@ func TestDueRemindsPeopleWhoStillHaveWork(t *testing.T) {
 	}
 	legs := []db.Leg{dueLeg(2), dueLeg(2)}
 
-	got := reminders.Due(slip, members, legs, games, sundayKickoff, sundayKickoff.Add(-20*time.Minute))
+	got := reminders.Due(slip, members, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
 
 	assert.Equal(t, []reminders.Reminder{
 		{UserID: 1, Step: slips.StepPick, Need: 2},
@@ -83,12 +83,12 @@ func TestDueLeavesOutEveryoneElse(t *testing.T) {
 	}
 	legs := []db.Leg{dueLeg(1), dueLeg(1), dueLeg(2), dueLeg(2)}
 
-	got := reminders.Due(slip, allLocked, legs, games, sundayKickoff, sundayKickoff.Add(-20*time.Minute))
+	got := reminders.Due(slip, allLocked, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
 	assert.Empty(t, got, "export members have nothing left to do")
 
 	locked := slip
 	locked.Status = db.SlipLocked
-	got = reminders.Due(locked, allLocked, legs, games, sundayKickoff, sundayKickoff.Add(-20*time.Minute))
+	got = reminders.Due(locked, allLocked, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
 	assert.Empty(t, got, "a locked slip is stale")
 }
 
@@ -104,22 +104,46 @@ func TestDueHonorsTheFireWindow(t *testing.T) {
 	games := []db.Game{dueGame("sun", sundayKickoff)}
 	members := []db.SlipMember{dueMember(1, "Ada", true, false)}
 
-	for _, now := range []time.Time{
-		sundayKickoff.Add(-35 * time.Minute),
-		sundayKickoff.Add(-31 * time.Minute),
-		sundayKickoff.Add(-9 * time.Minute),
-		sundayKickoff.Add(-5 * time.Minute),
-	} {
-		assert.Empty(t, reminders.Due(slip, members, nil, games, sundayKickoff, now), now)
+	windows := []struct {
+		lead    int
+		outside []time.Duration
+		inside  []time.Duration
+	}{
+		{
+			lead:    15,
+			outside: []time.Duration{-21 * time.Minute, -9 * time.Minute},
+			inside:  []time.Duration{-20 * time.Minute, -15 * time.Minute, -10 * time.Minute},
+		},
+		{
+			lead:    5,
+			outside: []time.Duration{-8 * time.Minute, -2 * time.Minute},
+			inside:  []time.Duration{-7 * time.Minute, -5 * time.Minute, -3 * time.Minute},
+		},
+		{
+			lead:    2,
+			outside: []time.Duration{-4 * time.Minute, -89 * time.Second},
+			inside:  []time.Duration{-3 * time.Minute, -2 * time.Minute, -90 * time.Second},
+		},
+		{
+			lead:    1,
+			outside: []time.Duration{-91 * time.Second, 0, time.Second},
+			inside:  []time.Duration{-90 * time.Second, -1 * time.Minute, -time.Second},
+		},
 	}
 
-	for _, now := range []time.Time{
-		sundayKickoff.Add(-30 * time.Minute),
-		sundayKickoff.Add(-20 * time.Minute),
-		sundayKickoff.Add(-10 * time.Minute),
-	} {
-		assert.Len(t, reminders.Due(slip, members, nil, games, sundayKickoff, now), 1, now)
+	for _, w := range windows {
+		for _, offset := range w.outside {
+			assert.Empty(t, reminders.Due(slip, members, nil, games, sundayKickoff, w.lead, sundayKickoff.Add(offset)),
+				"lead=%d offset=%v", w.lead, offset)
+		}
+		for _, offset := range w.inside {
+			assert.Len(t, reminders.Due(slip, members, nil, games, sundayKickoff, w.lead, sundayKickoff.Add(offset)), 1,
+				"lead=%d offset=%v", w.lead, offset)
+		}
 	}
+
+	assert.Empty(t, reminders.Due(slip, members, nil, games, sundayKickoff, 20, sundayKickoff.Add(-20*time.Minute)),
+		"unknown checkpoint is stale")
 }
 
 func TestDueIgnoresAMovedStartAndLaterKickoffs(t *testing.T) {
@@ -136,12 +160,12 @@ func TestDueIgnoresAMovedStartAndLaterKickoffs(t *testing.T) {
 	members := []db.SlipMember{dueMember(1, "Ada", true, false)}
 
 	assert.Empty(t, reminders.Due(
-		slip, members, nil, games, later, later.Add(-20*time.Minute),
+		slip, members, nil, games, later, 15, later.Add(-15*time.Minute),
 	), "a later kickoff is not the slip start")
 
 	past := sundayKickoff.Add(30 * time.Minute)
 	assert.Empty(t, reminders.Due(
-		slip, members, nil, games, sundayKickoff, past,
+		slip, members, nil, games, sundayKickoff, 15, past,
 	), "a start that already passed cannot send")
 }
 
@@ -160,11 +184,11 @@ func TestDueUsesOnlyTheSlipsScopedGames(t *testing.T) {
 	members := []db.SlipMember{dueMember(1, "Ada", true, false)}
 
 	assert.Empty(t, reminders.Due(
-		slip, members, nil, games, thursday, thursday.Add(-20*time.Minute),
+		slip, members, nil, games, thursday, 15, thursday.Add(-15*time.Minute),
 	), "Thursday is outside the custom slip")
 
 	assert.Len(t, reminders.Due(
-		slip, members, nil, games, sundayKickoff, sundayKickoff.Add(-20*time.Minute),
+		slip, members, nil, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute),
 	), 1)
 }
 
@@ -182,12 +206,12 @@ func (s *recordingSender) SendToUsers(_ context.Context, userIDs []int64, m push
 	s.messages = append(s.messages, m)
 }
 
-func TestFireSendsOncePerPersonPerSlip(t *testing.T) {
+func TestFireSendsOncePerPersonPerCheckpoint(t *testing.T) {
 	t.Parallel()
 
 	store, slip, users := seedReminderSlip(t, []time.Time{sundayKickoff})
 	sender := &recordingSender{enabled: true}
-	now := sundayKickoff.Add(-20 * time.Minute)
+	now := sundayKickoff.Add(-15 * time.Minute)
 	service := reminders.New(reminders.Deps{
 		Store:  store,
 		Sender: sender,
@@ -200,28 +224,64 @@ func TestFireSendsOncePerPersonPerSlip(t *testing.T) {
 	start, ok := slips.FirstKickoff(slip, base)
 	require.True(t, ok)
 
-	report, err := service.Fire(t.Context(), slip.ID, start)
+	report, err := service.Fire(t.Context(), slip.ID, start, 15)
 	require.NoError(t, err)
 	assert.Equal(t, len(users), report.Sent)
 	assert.ElementsMatch(t, []int64{users[0].ID, users[1].ID}, sender.calls)
 
-	report, err = service.Fire(t.Context(), slip.ID, start)
+	report, err = service.Fire(t.Context(), slip.ID, start, 15)
 	require.NoError(t, err)
-	assert.Zero(t, report.Sent, "the push_log rows stop a retry")
+	assert.Zero(t, report.Sent, "the push_log rows stop a retry for the same checkpoint")
 	assert.Len(t, sender.calls, len(users), "no second send")
 
 	require.NotEmpty(t, sender.messages)
 	assert.Equal(t, slip.Name, sender.messages[0].Title)
 	assert.Equal(t, "/slips/"+strconv.FormatInt(slip.ID, 10), sender.messages[0].URL)
 	assert.Equal(t, "slip-"+strconv.FormatInt(slip.ID, 10)+"-reminder", sender.messages[0].Tag)
-	assert.Equal(t, "Kickoff in 20 minutes. You still need 2 legs.", sender.messages[0].Body)
+	assert.Equal(t, "Kickoff in 15 minutes. You still need 2 legs.", sender.messages[0].Body)
+	assert.Equal(t, push.UrgencyNormal, sender.messages[0].Urgency)
+
+	// Lock user 0 in before the 5m checkpoint; only user 1 should receive 5m, 2m, 1m.
+	gameID := "game-0"
+	_, err = store.CreateLeg(t.Context(), db.Leg{
+		SlipID: slip.ID, UserID: users[0].ID, GameID: &gameID,
+		Selection: "BUF ML", Odds: -110,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(t.Context(), db.Leg{
+		SlipID: slip.ID, UserID: users[0].ID, GameID: &gameID,
+		Selection: "MIA +3.5", Odds: -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SetSlipMemberLock(t.Context(), slip.ID, users[0].ID, &now))
+
+	checks := []struct {
+		lead int
+		body string
+	}{
+		{lead: 5, body: "Kickoff in 5 minutes. You still need 2 legs."},
+		{lead: 2, body: "Kickoff in 2 minutes. You still need 2 legs."},
+		{lead: 1, body: "Kickoff in 1 minute. You still need 2 legs."},
+	}
+	for _, c := range checks {
+		before := len(sender.messages)
+		now = sundayKickoff.Add(-time.Duration(c.lead) * time.Minute)
+		report, err = service.Fire(t.Context(), slip.ID, start, c.lead)
+		require.NoError(t, err)
+		assert.Equal(t, 1, report.Sent, "lead=%d", c.lead)
+		require.Len(t, sender.messages, before+1)
+		msg := sender.messages[before]
+		assert.Equal(t, c.body, msg.Body)
+		assert.Equal(t, push.UrgencyHigh, msg.Urgency)
+		assert.Equal(t, "slip-"+strconv.FormatInt(slip.ID, 10)+"-reminder", msg.Tag)
+	}
 }
 
 func TestFireSkipsStaleAndUnconfiguredFires(t *testing.T) {
 	t.Parallel()
 
 	store, slip, _ := seedReminderSlip(t, []time.Time{sundayKickoff})
-	now := sundayKickoff.Add(-20 * time.Minute)
+	now := sundayKickoff.Add(-15 * time.Minute)
 	sender := &recordingSender{enabled: true}
 	service := reminders.New(reminders.Deps{
 		Store:  store,
@@ -230,17 +290,21 @@ func TestFireSkipsStaleAndUnconfiguredFires(t *testing.T) {
 		Logger: zerolog.Nop(),
 	})
 
-	report, err := service.Fire(t.Context(), slip.ID, sundayKickoff.Add(time.Hour))
+	report, err := service.Fire(t.Context(), slip.ID, sundayKickoff.Add(time.Hour), 15)
+	require.NoError(t, err)
+	assert.Equal(t, "stale", report.Skipped)
+
+	report, err = service.Fire(t.Context(), slip.ID, sundayKickoff, 20)
 	require.NoError(t, err)
 	assert.Equal(t, "stale", report.Skipped)
 
 	early := reminders.New(reminders.Deps{
 		Store:  store,
 		Sender: sender,
-		Now:    func() time.Time { return sundayKickoff.Add(-35 * time.Minute) },
+		Now:    func() time.Time { return sundayKickoff.Add(-25 * time.Minute) },
 		Logger: zerolog.Nop(),
 	})
-	report, err = early.Fire(t.Context(), slip.ID, sundayKickoff)
+	report, err = early.Fire(t.Context(), slip.ID, sundayKickoff, 15)
 	require.NoError(t, err)
 	assert.Equal(t, "stale", report.Skipped)
 
@@ -250,7 +314,7 @@ func TestFireSkipsStaleAndUnconfiguredFires(t *testing.T) {
 		Now:    func() time.Time { return now },
 		Logger: zerolog.Nop(),
 	})
-	report, err = off.Fire(t.Context(), slip.ID, sundayKickoff)
+	report, err = off.Fire(t.Context(), slip.ID, sundayKickoff, 15)
 	require.NoError(t, err)
 	assert.Equal(t, "disabled", report.Skipped)
 	assert.Empty(t, sender.calls)
@@ -271,4 +335,7 @@ func TestSendNowSkipsTheWindow(t *testing.T) {
 	report, err := service.SendNow(t.Context(), slip.ID)
 	require.NoError(t, err)
 	assert.Equal(t, len(users), report.Sent)
+	require.NotEmpty(t, sender.messages)
+	assert.Equal(t, "Kickoff in 15 minutes. You still need 2 legs.", sender.messages[0].Body)
+	assert.Equal(t, push.UrgencyNormal, sender.messages[0].Urgency)
 }

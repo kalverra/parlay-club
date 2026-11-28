@@ -128,15 +128,18 @@ func (c *CloudTasks) Durable() bool { return true }
 // Enqueue creates one named task that POSTs the reminder endpoint at at. A
 // duplicate name comes back as a 409, which means the task already exists and
 // is not an error.
-func (c *CloudTasks) Enqueue(ctx context.Context, slipID int64, start, at time.Time) error {
+func (c *CloudTasks) Enqueue(ctx context.Context, slipID int64, start time.Time, leadMinutes int, at time.Time) error {
 	if slipID <= 0 {
 		return fmt.Errorf("reminders: slip id %d is not positive", slipID)
+	}
+	if leadMinutes <= 0 {
+		return fmt.Errorf("reminders: lead minutes %d is not positive", leadMinutes)
 	}
 	token, err := c.tokens.get(ctx)
 	if err != nil {
 		return fmt.Errorf("reminders: cloud tasks token: %w", err)
 	}
-	payload, err := json.Marshal(c.task(slipID, start, at))
+	payload, err := json.Marshal(c.task(slipID, start, leadMinutes, at))
 	if err != nil {
 		return fmt.Errorf("reminders: marshal cloud task: %w", err)
 	}
@@ -187,14 +190,20 @@ type taskRequest struct {
 	Headers    map[string]string `json:"headers"`
 }
 
-// task builds the request body for one slip start.
-func (c *CloudTasks) task(slipID int64, start, at time.Time) cloudTask {
+// task builds the request body for one slip start and checkpoint.
+func (c *CloudTasks) task(slipID int64, start time.Time, leadMinutes int, at time.Time) cloudTask {
 	unix := start.UTC().Unix()
 	return cloudTask{Task: taskPayload{
-		Name:         c.taskName(slipID, unix),
+		Name:         c.taskName(slipID, unix, leadMinutes),
 		ScheduleTime: at.UTC().Format(time.RFC3339),
 		HTTPRequest: taskRequest{
-			URL:        fmt.Sprintf("%s/internal/reminders?slip=%d&start=%d", c.baseURL, slipID, unix),
+			URL: fmt.Sprintf(
+				"%s/internal/reminders?slip=%d&start=%d&lead=%d",
+				c.baseURL,
+				slipID,
+				unix,
+				leadMinutes,
+			),
 			HTTPMethod: http.MethodPost,
 			Headers:    map[string]string{"Authorization": "Bearer " + c.token},
 		},
@@ -202,10 +211,10 @@ func (c *CloudTasks) task(slipID int64, start, at time.Time) cloudTask {
 }
 
 // taskName is deterministic, so Cloud Tasks rejects a second task for the same
-// slip and start with ALREADY_EXISTS. The short hash prefix spreads names, as
-// Cloud Tasks recommends for named tasks.
-func (c *CloudTasks) taskName(slipID, startUnix int64) string {
-	key := fmt.Sprintf("slip-%d-%d", slipID, startUnix)
+// slip, start, and checkpoint with ALREADY_EXISTS. The short hash prefix
+// spreads names, as Cloud Tasks recommends for named tasks.
+func (c *CloudTasks) taskName(slipID, startUnix int64, leadMinutes int) string {
+	key := fmt.Sprintf("slip-%d-%d-%dm", slipID, startUnix, leadMinutes)
 	hash := fnv.New32a()
 	_, _ = hash.Write([]byte(key))
 	prefix := fmt.Sprintf("%0*x", taskNameHashLen, hash.Sum32()&0xffff)
