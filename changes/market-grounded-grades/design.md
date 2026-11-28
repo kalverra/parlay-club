@@ -517,7 +517,7 @@ Go/Python parity and distribution training intact)
 Risk: medium (a wrong join or split could overstate skill, but gates fail closed, provenance tests guard every claim,
 and the runtime ignores ungated markets)
 
-- [ ] Delete the synthetic market grid from `ml/train.py`.
+- [x] Delete the synthetic market grid from `ml/train.py`.
   - Add `--real-lines` to `ml/export.py`: join by `espn_id`/season/week, tune the blend weight (range [0, 1]) and
     calibrator on the first 60% of real weeks, and validate on the last 40%.
   - Record per-market `provenance`, `cal_weeks`, and `real_line_status`; use identity calibrators for insufficient

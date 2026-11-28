@@ -948,3 +948,102 @@ def evaluate_sgp_log_loss(
         "sgp_log_loss": binary_log_loss(np.asarray(joint_probs, dtype=np.float64), y_arr),
         "naive_indep_log_loss": binary_log_loss(np.asarray(indep_probs, dtype=np.float64), y_arr),
     }
+
+
+def evaluate_real_sgp_log_loss(
+    copula_model: CopulaModel,
+    real_legs_df: pd.DataFrame,
+    min_pairs: int = 100,
+) -> dict[str, Any]:
+    """Evaluate Gaussian copula SGP Log Loss on real same-game line pairs when >= min_pairs exist."""
+    if real_legs_df is None or real_legs_df.empty:
+        return {
+            "sgp_count": 0,
+            "sgp_status": "insufficient",
+            "sgp_log_loss": 0.0,
+            "naive_indep_log_loss": 0.0,
+        }
+
+    # Deduplicate to one canonical row per (game_id, player_id, market, side)
+    dedup = real_legs_df.drop_duplicates(subset=["game_id", "player_id", "market", "side"])
+
+    joint_probs: list[float] = []
+    indep_probs: list[float] = []
+    outcomes: list[float] = []
+
+    for gid, grp in dedup.groupby("game_id", sort=False):
+        rows = grp.to_dict("records")
+        if len(rows) < 2:
+            continue
+        # Pair distinct (player_id, market) legs within the same game
+        n = len(rows)
+        for i in range(n):
+            a = rows[i]
+            for j in range(i + 1, n):
+                b = rows[j]
+                if a["player_id"] == b["player_id"] and a["market"] == b["market"]:
+                    continue
+                is_home_a = bool(a.get("is_home", True))
+                team_a = str(a.get("team", ""))
+                opp_a = str(a.get("opponent", ""))
+                home_team = team_a if is_home_a else opp_a
+                away_team = opp_a if is_home_a else team_a
+                hs = a.get("home_spread")
+                gt = a.get("game_total")
+                ctx = CopulaGameContext(
+                    home_team=home_team,
+                    away_team=away_team,
+                    home_spread=float(hs) if hs is not None and pd.notna(hs) else 0.0,
+                    game_total=float(gt) if gt is not None and pd.notna(gt) else 44.0,
+                    has_spread=hs is not None and pd.notna(hs),
+                    has_total=gt is not None and pd.notna(gt),
+                )
+                p_a = float(a.get("p_cal_side", a.get("fair_prob", 0.5)))
+                p_b = float(b.get("p_cal_side", b.get("fair_prob", 0.5)))
+                est = copula_model.estimate_joint(
+                    [
+                        CopulaLeg(
+                            1,
+                            str(gid),
+                            team_a,
+                            str(a["player_id"]),
+                            str(a.get("player_name", "")),
+                            str(a.get("role", "")),
+                            str(a["market"]),
+                            str(a["side"]),
+                            p_a,
+                        ),
+                        CopulaLeg(
+                            2,
+                            str(gid),
+                            str(b.get("team", "")),
+                            str(b["player_id"]),
+                            str(b.get("player_name", "")),
+                            str(b.get("role", "")),
+                            str(b["market"]),
+                            str(b["side"]),
+                            p_b,
+                        ),
+                    ],
+                    {str(gid): ctx},
+                )
+                joint_probs.append(float(est["joint_prob"]))
+                indep_probs.append(float(est["independent_prob"]))
+                outcomes.append(1.0 if (float(a["y_hit"]) > 0.5 and float(b["y_hit"]) > 0.5) else 0.0)
+
+    count = len(outcomes)
+    if count < min_pairs:
+        return {
+            "sgp_count": count,
+            "sgp_status": "insufficient",
+            "sgp_log_loss": 0.0,
+            "naive_indep_log_loss": 0.0,
+        }
+
+    y_arr = np.asarray(outcomes, dtype=np.float64)
+    return {
+        "sgp_count": count,
+        "sgp_status": "sufficient",
+        "sgp_log_loss": binary_log_loss(np.asarray(joint_probs, dtype=np.float64), y_arr),
+        "naive_indep_log_loss": binary_log_loss(np.asarray(indep_probs, dtype=np.float64), y_arr),
+    }

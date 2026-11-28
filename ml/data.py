@@ -537,3 +537,43 @@ def _attach_schedule_context(ps_df: pl.DataFrame, schedules: pl.DataFrame) -> pl
         .otherwise(pl.col("temp_f"))
         .alias("temp_f"),
     ).drop("sched_opponent")
+
+
+def normalize_espn_id(raw: object) -> str:
+    """Normalize an ESPN player ID (which may arrive as int, float string, or str) to a clean string."""
+    if raw is None:
+        return ""
+    s = str(raw).strip()
+    if not s or s.lower() in ("none", "nan", "null"):
+        return ""
+    if s.endswith(".0"):
+        s = s[:-2]
+    return s
+
+
+def build_espn_to_gsis_map(players: pl.DataFrame) -> dict[str, str]:
+    """Build an espn_id -> gsis_id mapping from an nflverse players DataFrame."""
+    if "espn_id" not in players.columns or "gsis_id" not in players.columns:
+        return {}
+    mapping: dict[str, str] = {}
+    for row in players.select([pl.col("espn_id"), pl.col("gsis_id")]).to_dicts():
+        espn = normalize_espn_id(row.get("espn_id"))
+        gsis = str(row.get("gsis_id") or "").strip()
+        if espn and gsis:
+            mapping[espn] = gsis
+    return mapping
+
+
+def load_espn_to_gsis_map(
+    cache_dir: Path = DEFAULT_CACHE_DIR,
+    refresh: bool = False,
+) -> dict[str, str]:
+    """Load and cache the nflverse players table and return an espn_id -> gsis_id lookup."""
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    players_cache = cache_dir / "players.parquet"
+    if players_cache.exists() and not refresh:
+        players = pl.read_parquet(players_cache)
+    else:
+        players = nfl.load_players()
+        players.write_parquet(players_cache)
+    return build_espn_to_gsis_map(players)

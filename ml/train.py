@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import json
 import math
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -11,7 +13,8 @@ import optuna
 import pandas as pd
 from sklearn.tree import DecisionTreeRegressor
 
-from copula import CopulaModel, estimate_copula_artifact, evaluate_sgp_log_loss
+from copula import CopulaModel, estimate_copula_artifact, evaluate_real_sgp_log_loss
+from data import SEASON_TYPE_POST, SEASON_TYPE_REG, normalize_espn_id
 from distributions import (
     FAMILY_BERNOULLI,
     FAMILY_NEGBIN,
@@ -175,6 +178,16 @@ def _sklearn_tree_to_flat(
     return FlatTree(nodes=nodes)
 
 
+MIN_REAL_VAL_SAMPLES = 250
+MIN_REAL_CAL_SAMPLES = 40
+MIN_REAL_SGP_PAIRS = 100
+
+
+def identity_calibrator() -> Calibrator:
+    """Return an identity Platt calibrator (a=1, b=0) for insufficient markets."""
+    return Calibrator(method="platt", platt_a=1.0, platt_b=0.0)
+
+
 @dataclass
 class DistributionalGBDT:
     """Multi-parameter 2nd-order Newton-Raphson GBDT exporting directly to Go DistModelArtifact."""
@@ -183,8 +196,10 @@ class DistributionalGBDT:
     family: str
     feature_names: list[str]
     param_models: dict[str, GBDTModel]
-    calibrator: Calibrator = field(default_factory=lambda: Calibrator(method="platt", platt_a=1.0, platt_b=0.0))
+    calibrator: Calibrator = field(default_factory=identity_calibrator)
     market_blend_weight: float = 0.80
+    provenance: dict[str, Any] | None = None
+    real_line_status: str = "insufficient"
 
     def predict_eta(self, x: np.ndarray) -> dict[str, np.ndarray]:
         return {p: model.eval_batch(x) for p, model in self.param_models.items()}
@@ -242,14 +257,18 @@ class DistributionalGBDT:
         }
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "market": self.market,
             "family": self.family,
             "feature_names": list(self.feature_names),
             "param_models": {k: v.to_dict() for k, v in self.param_models.items()},
             "calibrator": self.calibrator.to_dict(),
             "market_blend_weight": float(self.market_blend_weight),
+            "real_line_status": self.real_line_status,
         }
+        if self.provenance is not None:
+            out["provenance"] = self.provenance
+        return out
 
 
 def fit_distributional_gbdt(
@@ -367,83 +386,156 @@ def fit_distributional_gbdt(
     return model, float(best_val_nll)
 
 
-def _baseline_market_grid(
-    df: pd.DataFrame,
+def naive_ewma_nll(
     spec: MarketSpec,
-    priors: dict[str, dict[str, Any]],
-) -> pd.DataFrame:
-    """Construct causal pre-game prop evaluation lines and market-proxy probabilities.
-
-    Lines span standard expectations plus alt lines so reliability bins cover [0.15, 0.85]
-    without peeking at future games.
-    """
-    shrunk = apply_eb_shrinkage_df(df, spec.market, priors)
-    anchor_col = spec.ewma_anchor_col
-    if spec.market == "ANYTIME_TD":
-        anchor = (
-            shrunk["ewma_exp_rush_tds"].fillna(0.0) + shrunk["ewma_exp_rec_tds"].fillna(0.0)
-        ).to_numpy(dtype=np.float64)
-        anchor = np.clip(1.0 - np.exp(-np.maximum(anchor, 0.05)), 0.05, 0.75)
-    else:
-        anchor = shrunk[anchor_col].fillna(0.0).to_numpy(dtype=np.float64)
-
-    y_actual = shrunk[spec.outcome_col].to_numpy(dtype=np.float64)
-    # Adjust slightly for team implied total vs league avg ~22.5 to mirror sportsbook line shading.
-    imp_tot = shrunk["team_implied_total"].fillna(22.5).to_numpy(dtype=np.float64)
-    scale = np.clip(imp_tot / 22.5, 0.75, 1.30)
-    mu_mkt = np.maximum(anchor * scale, 0.10 if spec.is_discrete else 1.0)
+    y_train: np.ndarray,
+    eval_df: pd.DataFrame,
+) -> float:
+    """Compute held-out NLL of a naive family distribution centered on the shrunk EWMA anchor."""
+    n = len(eval_df)
+    if n == 0:
+        return 0.0
+    base = initial_base_scores(spec.family, y_train)
+    y_eval = eval_df[spec.outcome_col].to_numpy(dtype=np.float64)
 
     if spec.market == "ANYTIME_TD":
-        # Binary market has threshold 0.5; use strictly training-only prior base rate
-        # (never test-set outcomes) for mild dispersion around the causal anchor.
-        td_prior_means = [
-            float(v["mean"])
-            for k, v in priors.items()
-            if k.startswith("ANYTIME_TD:") and isinstance(v, dict) and np.isfinite(float(v.get("mean", np.nan)))
-        ]
-        td_base_rate = float(np.mean(td_prior_means)) if td_prior_means else 0.18
-        p_mkt = np.clip(0.85 * anchor * scale + 0.15 * td_base_rate, 0.04, 0.85)
-        out = shrunk[["game_id", "player_id", "player_name", "position", "role", "team", "opponent", "season", "week", "games_played"]].copy()
-        out["line"] = 0.5
-        out["y_hit"] = (y_actual > 0.5).astype(np.float64)
-        out["p_market"] = p_mkt
-        out["orig_idx"] = np.arange(len(shrunk))
-        return out
-
-    # Generate 3 half-point thresholds per player-week: low alt, main line, high alt
-    rows: list[pd.DataFrame] = []
-    if spec.is_discrete:
-        multipliers = (0.75, 1.0, 1.35)
-        for mult in multipliers:
-            lines = np.maximum(0.5, np.floor(mu_mkt * mult) + 0.5)
-            # Market baseline uses causal Poisson/NB approximation centered on mu_mkt
-            disp = 2.5 if spec.family == FAMILY_NEGBIN else 100.0
-            q = mu_mkt / (disp + mu_mkt)
-            from scipy import special
-
-            p_mkt = np.clip(special.betainc(np.floor(lines) + 1.0, disp, q), 0.03, 0.97)
-            chunk = shrunk[["game_id", "player_id", "player_name", "position", "role", "team", "opponent", "season", "week", "games_played"]].copy()
-            chunk["line"] = lines
-            chunk["y_hit"] = (y_actual > lines).astype(np.float64)
-            chunk["p_market"] = p_mkt
-            chunk["orig_idx"] = np.arange(len(shrunk))
-            rows.append(chunk)
+        rush_td = eval_df["ewma_exp_rush_tds"].fillna(0.0).to_numpy(dtype=np.float64)
+        rec_td = eval_df["ewma_exp_rec_tds"].fillna(0.0).to_numpy(dtype=np.float64)
+        rate = np.clip(rush_td + rec_td, 0.01, 2.0)
+        p_ewma = np.clip(1.0 - np.exp(-rate), 1e-3, 1.0 - 1e-3)
+        eta = {"p": np.log(p_ewma / (1.0 - p_ewma))}
     else:
-        multipliers = (0.72, 1.0, 1.32)
-        shape_k = 4.0 if spec.market == "PASS_YDS" else 2.0
-        for mult in multipliers:
-            lines = np.maximum(4.5, np.floor(mu_mkt * mult) + 0.5)
-            from scipy import special
+        fallback_loc = math.exp(base["mu"]) if "mu" in base else math.exp(base["lambda"])
+        anchor = np.maximum(
+            eval_df[spec.ewma_anchor_col].fillna(fallback_loc).to_numpy(dtype=np.float64),
+            0.1 if spec.is_discrete else 1.0,
+        )
+        if spec.family == FAMILY_ZERO_ADJ_GAMMA:
+            eta = {
+                "pi0": np.full(n, base["pi0"], dtype=np.float64),
+                "mu": np.log(anchor),
+                "k": np.full(n, base["k"], dtype=np.float64),
+            }
+        elif spec.family == FAMILY_NEGBIN:
+            eta = {
+                "mu": np.log(anchor),
+                "r": np.full(n, base["r"], dtype=np.float64),
+            }
+        elif spec.family == FAMILY_POISSON:
+            eta = {"lambda": np.log(anchor)}
+        else:
+            raise ValueError(f"unsupported family {spec.family!r} for naive EWMA baseline")
 
-            p_mkt = np.clip(0.92 * special.gammaincc(shape_k, lines * (shape_k / np.maximum(mu_mkt, 1.0))), 0.03, 0.97)
-            chunk = shrunk[["game_id", "player_id", "player_name", "position", "role", "team", "opponent", "season", "week", "games_played"]].copy()
-            chunk["line"] = lines
-            chunk["y_hit"] = (y_actual > lines).astype(np.float64)
-            chunk["p_market"] = p_mkt
-            chunk["orig_idx"] = np.arange(len(shrunk))
-            rows.append(chunk)
+    nll, _, _ = nll_and_grad_hess(spec.family, y_eval, eta)
+    return float(nll)
 
-    return pd.concat(rows, ignore_index=True)
+
+def _format_gate_week(season: int, week_type: str, week: int) -> str:
+    phase = str(week_type or "REG").strip().upper() or "REG"
+    return f"{int(season)}-{phase}-{int(week)}"
+
+
+def _week_type_to_season_type(week_type: str) -> int:
+    wt = str(week_type or "REG").strip().upper()
+    if wt in ("POST", "POSTSEASON", "WC", "DIV", "CON", "SB", "3"):
+        return SEASON_TYPE_POST
+    return SEASON_TYPE_REG
+
+
+def load_real_lines_jsonl(path: Path) -> pd.DataFrame:
+    """Load pre-kickoff exported real lines JSONL, dropping pushes and invalid rows."""
+    cols = [
+        "season",
+        "week",
+        "week_type",
+        "season_type",
+        "game_id",
+        "market",
+        "espn_id",
+        "side",
+        "line",
+        "book",
+        "fair_prob",
+        "result",
+        "y_hit",
+    ]
+    rows: list[dict[str, Any]] = []
+    with path.open("r", encoding="utf-8") as fh:
+        for raw_line in fh:
+            line_str = raw_line.strip()
+            if not line_str:
+                continue
+            rec = json.loads(line_str)
+            result = str(rec.get("result", "")).strip().lower()
+            if bool(rec.get("push", False)) or result == "push":
+                continue
+            if result not in ("hit", "miss"):
+                continue
+            line_val = rec.get("line")
+            if line_val is None:
+                continue
+            fair_ref = rec.get("fair_ref") or {}
+            fair_prob = fair_ref.get("prob")
+            if fair_prob is None:
+                continue
+            fair_prob_f = float(fair_prob)
+            if not (0.0 < fair_prob_f < 1.0) or math.isnan(fair_prob_f):
+                continue
+            week_type = str(rec.get("week_type") or "REG").strip().upper() or "REG"
+            rows.append(
+                {
+                    "season": int(rec["season"]),
+                    "week": int(rec["week"]),
+                    "week_type": week_type,
+                    "season_type": _week_type_to_season_type(week_type),
+                    "game_id": str(rec.get("game_id", "")),
+                    "market": str(rec.get("market", "")).strip().upper(),
+                    "espn_id": normalize_espn_id(rec.get("espn_id")),
+                    "side": str(rec.get("side", "")).strip().upper() or "OVER",
+                    "line": float(line_val),
+                    "book": str(rec.get("book", "")).strip(),
+                    "fair_prob": fair_prob_f,
+                    "result": result,
+                    "y_hit": 1.0 if result == "hit" else 0.0,
+                }
+            )
+    if not rows:
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame(rows, columns=cols)
+
+
+def join_real_lines_with_features(
+    real_df: pd.DataFrame,
+    feat_df: pd.DataFrame,
+    espn_map: dict[str, str] | None = None,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Join exported real lines to leak-free player-week features by espn_id, season, and week."""
+    if real_df is None or real_df.empty:
+        return pd.DataFrame(), {"total": 0, "joined": 0, "dropped": 0}
+
+    df = real_df.copy()
+    if espn_map is not None:
+        df["player_id"] = df["espn_id"].map(lambda eid: espn_map.get(normalize_espn_id(eid), ""))
+    else:
+        df["player_id"] = df["espn_id"].map(normalize_espn_id)
+
+    df = df[df["player_id"] != ""].copy()
+    if df.empty:
+        return pd.DataFrame(), {"total": len(real_df), "joined": 0, "dropped": len(real_df)}
+
+    # Drop any overlapping columns from feat_df other than join keys
+    join_keys = ["player_id", "season", "season_type", "week"]
+    feat_dedup = feat_df.drop_duplicates(subset=join_keys)
+    overlap = [c for c in df.columns if c in feat_dedup.columns and c not in join_keys]
+    feat_clean = feat_dedup.drop(columns=overlap) if overlap else feat_dedup
+
+    joined = df.merge(feat_clean, on=join_keys, how="inner")
+    stats = {
+        "total": int(len(real_df)),
+        "joined": int(len(joined)),
+        "dropped": int(len(real_df) - len(joined)),
+    }
+    return joined, stats
 
 
 def tune_blend_and_calibrator(
@@ -451,10 +543,10 @@ def tune_blend_and_calibrator(
     p_market: np.ndarray,
     y_hit: np.ndarray,
 ) -> tuple[float, Calibrator, float]:
-    """Tune blend weight w in [0.70, 0.85] and select held-out Platt vs Isotonic calibrator."""
+    """Tune blend weight w in [0.0, 1.0] and select held-out Platt vs Isotonic calibrator."""
     n = len(y_hit)
-    if n < 40:
-        return 0.80, Calibrator(method="platt", platt_a=1.0, platt_b=0.0), binary_log_loss(p_market, y_hit)
+    if n < MIN_REAL_CAL_SAMPLES:
+        return 0.80, identity_calibrator(), binary_log_loss(p_market, y_hit)
 
     # Split calibration slice chronologically: first 60% fits blend & calibrators, last 40% selects method.
     split = max(20, int(0.60 * n))
@@ -463,9 +555,9 @@ def tune_blend_and_calibrator(
 
     best_w = 0.80
     best_ll = math.inf
-    for w in np.linspace(0.70, 0.85, 16):
+    for w in np.linspace(0.0, 1.0, 51):
         blend_a = w * mk_a + (1.0 - w) * pm_a
-        ll = binary_log_loss(blend_a, y_a) + 1e-4 * ((w - 0.80) ** 2)
+        ll = binary_log_loss(blend_a, y_a) + 1e-6 * ((w - 0.80) ** 2)
         if ll < best_ll:
             best_ll = ll
             best_w = float(w)
@@ -597,41 +689,16 @@ def _train_and_eval_market_fold(
     x_cal = tr_cal[kept_features].to_numpy(dtype=np.float64)
     y_cal = tr_cal[spec.outcome_col].to_numpy(dtype=np.float64)
     x_te = te_eval[kept_features].to_numpy(dtype=np.float64)
+    y_te = te_eval[spec.outcome_col].to_numpy(dtype=np.float64)
 
     best_hp = _optimize_market_hpo(spec, kept_features, x_fit, y_fit, x_cal, y_cal, n_trials=n_trials, seed=seed)
     model, val_nll = fit_distributional_gbdt(
         spec.market, spec.family, kept_features, x_fit, y_fit, x_cal, y_cal, params=best_hp, seed=seed
     )
 
-    # Calibrate & tune blend weight on strictly held-out chronological tr_cal_raw
-    cal_grid = _baseline_market_grid(tr_cal_raw, spec, priors)
-    cal_params = model.predict_params(x_cal)
-    cal_row_params = {k: v[cal_grid["orig_idx"].to_numpy()] for k, v in cal_params.items()}
-    p_model_cal = survival_array(spec.family, cal_row_params, cal_grid["line"].to_numpy(dtype=np.float64))
-    w_blend, calibrator, _ = tune_blend_and_calibrator(
-        p_model_cal,
-        cal_grid["p_market"].to_numpy(dtype=np.float64),
-        cal_grid["y_hit"].to_numpy(dtype=np.float64),
-    )
-    model.market_blend_weight = w_blend
-    model.calibrator = calibrator
-
-    # Evaluate on held-out test_season
-    te_grid = _baseline_market_grid(te_sub, spec, priors)
-    te_params = model.predict_params(x_te)
-    te_row_params = {k: v[te_grid["orig_idx"].to_numpy()] for k, v in te_params.items()}
-    p_model_te = survival_array(spec.family, te_row_params, te_grid["line"].to_numpy(dtype=np.float64))
-    p_mkt_te = te_grid["p_market"].to_numpy(dtype=np.float64)
-    y_te = te_grid["y_hit"].to_numpy(dtype=np.float64)
-    p_blend_te = w_blend * p_mkt_te + (1.0 - w_blend) * p_model_te
-    p_cal_te = calibrator.calibrate(p_blend_te)
-
-    # Collect main-line prediction lookup (including line threshold) for SGP evaluation
-    main_lines = te_grid.iloc[len(te_sub) : 2 * len(te_sub)] if len(te_grid) >= 2 * len(te_sub) else te_grid
-    main_probs = p_cal_te[len(te_sub) : 2 * len(te_sub)] if len(te_grid) >= 2 * len(te_sub) else p_cal_te
-    sgp_leg_rows = main_lines[["game_id", "player_id", "line"]].copy()
-    sgp_leg_rows["market"] = spec.market
-    sgp_leg_rows["prob"] = main_probs
+    # Outcome-fit evaluation on real nflverse outcomes vs naive EWMA-centered distribution.
+    model_nll, _, _ = nll_and_grad_hess(spec.family, y_te, model.predict_eta(x_te))
+    ewma_nll = naive_ewma_nll(spec, y_fit, te_eval)
 
     return {
         "model": model,
@@ -639,10 +706,164 @@ def _train_and_eval_market_fold(
         "val_nll": val_nll,
         "pruned_features": pruned_log,
         "ks_report": ks_report,
-        "p_cal": p_cal_te,
-        "p_market": p_mkt_te,
-        "y_hit": y_te,
-        "sgp_leg_rows": sgp_leg_rows,
+        "model_nll": float(model_nll),
+        "naive_ewma_nll": float(ewma_nll),
+        "n_te": int(len(y_te)),
+    }
+
+
+def _evaluate_market_on_real_lines(
+    spec: MarketSpec,
+    model: DistributionalGBDT,
+    feat_df: pd.DataFrame,
+    priors: dict[str, dict[str, Any]],
+    market_real_df: pd.DataFrame,
+    espn_map: dict[str, str] | None,
+    has_real_lines: bool,
+) -> dict[str, Any]:
+    """Join real lines for one market, split 60/40 by week, tune blend+calibrator, and validate."""
+    data_source = "archive" if has_real_lines else "none"
+    if not has_real_lines or market_real_df.empty:
+        model.market_blend_weight = 0.80
+        model.calibrator = identity_calibrator()
+        model.real_line_status = "insufficient"
+        model.provenance = {
+            "data_source": data_source,
+            "samples": 0,
+            "seasons": [],
+            "weeks": [],
+            "books": [],
+            "cal_weeks": [],
+        }
+        return {
+            "real_line_status": "insufficient",
+            "provenance": model.provenance,
+            "join_stats": {"total": 0, "joined": 0, "dropped": 0},
+            "val_rows": pd.DataFrame(),
+        }
+
+    elig_feat = apply_eb_shrinkage_df(
+        feat_df[feat_df["position"].isin(spec.eligible_positions)].copy(),
+        spec.market,
+        priors,
+    )
+    joined, join_stats = join_real_lines_with_features(market_real_df, elig_feat, espn_map=espn_map)
+    if joined.empty:
+        model.market_blend_weight = 0.80
+        model.calibrator = identity_calibrator()
+        model.real_line_status = "insufficient"
+        model.provenance = {
+            "data_source": data_source,
+            "samples": 0,
+            "seasons": [],
+            "weeks": [],
+            "books": [],
+            "cal_weeks": [],
+        }
+        return {
+            "real_line_status": "insufficient",
+            "provenance": model.provenance,
+            "join_stats": join_stats,
+            "val_rows": pd.DataFrame(),
+        }
+
+    # Chronological split by distinct (season, season_type, week)
+    week_tuples = sorted(
+        {
+            (int(r["season"]), int(r["season_type"]), int(r["week"]), str(r["week_type"]))
+            for _, r in joined[["season", "season_type", "week", "week_type"]].drop_duplicates().iterrows()
+        },
+        key=lambda t: (t[0], t[1], t[2]),
+    )
+    if len(week_tuples) < 2:
+        all_weeks = [_format_gate_week(s, wt, w) for s, _, w, wt in week_tuples]
+        model.market_blend_weight = 0.80
+        model.calibrator = identity_calibrator()
+        model.real_line_status = "insufficient"
+        model.provenance = {
+            "data_source": data_source,
+            "samples": int(len(joined)),
+            "seasons": sorted({int(s) for s in joined["season"].unique()}),
+            "weeks": all_weeks,
+            "books": sorted({str(b) for b in joined["book"].unique() if str(b)}),
+            "cal_weeks": [],
+        }
+        return {
+            "real_line_status": "insufficient",
+            "provenance": model.provenance,
+            "join_stats": join_stats,
+            "val_rows": pd.DataFrame(),
+        }
+
+    n_cal_weeks = max(1, min(len(week_tuples) - 1, int(0.60 * len(week_tuples))))
+    cal_week_set = {(s, st, w) for s, st, w, _ in week_tuples[:n_cal_weeks]}
+    cal_weeks_str = [_format_gate_week(s, wt, w) for s, _, w, wt in week_tuples[:n_cal_weeks]]
+    val_weeks_str = [_format_gate_week(s, wt, w) for s, _, w, wt in week_tuples[n_cal_weeks:]]
+
+    is_cal = joined.apply(lambda r: (int(r["season"]), int(r["season_type"]), int(r["week"])) in cal_week_set, axis=1)
+    cal_rows = joined[is_cal].sort_values(["season", "season_type", "week"]).reset_index(drop=True)
+    val_rows = joined[~is_cal].sort_values(["season", "season_type", "week"]).reset_index(drop=True)
+
+    provenance = {
+        "data_source": data_source,
+        "samples": int(len(val_rows)),
+        "seasons": sorted({int(s) for s in val_rows["season"].unique()}),
+        "weeks": val_weeks_str,
+        "books": sorted({str(b) for b in val_rows["book"].unique() if str(b)}),
+        "cal_weeks": cal_weeks_str,
+    }
+
+    if len(val_rows) < MIN_REAL_VAL_SAMPLES or len(cal_rows) < MIN_REAL_CAL_SAMPLES:
+        model.market_blend_weight = 0.80
+        model.calibrator = identity_calibrator()
+        model.real_line_status = "insufficient"
+        model.provenance = provenance
+        return {
+            "real_line_status": "insufficient",
+            "provenance": provenance,
+            "join_stats": join_stats,
+            "val_rows": pd.DataFrame(),
+        }
+
+    def _over_space(df_slice: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        x_s = df_slice[model.feature_names].to_numpy(dtype=np.float64)
+        params_s = model.predict_params(x_s)
+        lines_s = df_slice["line"].to_numpy(dtype=np.float64)
+        p_model_over = survival_array(spec.family, params_s, lines_s)
+        is_under = df_slice["side"].isin(["UNDER", "NO"]).to_numpy()
+        fair_p = df_slice["fair_prob"].to_numpy(dtype=np.float64)
+        y_side = df_slice["y_hit"].to_numpy(dtype=np.float64)
+        p_mkt_over = np.where(is_under, 1.0 - fair_p, fair_p)
+        y_over = np.where(is_under, 1.0 - y_side, y_side)
+        return p_model_over, p_mkt_over, y_over
+
+    pm_cal, mk_cal, y_cal_over = _over_space(cal_rows)
+    w_blend, calibrator, _ = tune_blend_and_calibrator(pm_cal, mk_cal, y_cal_over)
+    model.market_blend_weight = w_blend
+    model.calibrator = calibrator
+    model.real_line_status = "sufficient"
+    model.provenance = provenance
+
+    pm_val, mk_val, y_val_over = _over_space(val_rows)
+    p_blend_val = w_blend * mk_val + (1.0 - w_blend) * pm_val
+    p_cal_val = calibrator.calibrate(p_blend_val)
+
+    val_out = val_rows[["game_id", "player_id", "player_name", "team", "role", "market", "side", "line", "is_home", "opponent", "home_spread", "game_total", "y_hit", "fair_prob"]].copy()
+    is_under_val = val_out["side"].isin(["UNDER", "NO"]).to_numpy()
+    val_out["p_cal_side"] = np.where(is_under_val, 1.0 - p_cal_val, p_cal_val)
+
+    return {
+        "real_line_status": "sufficient",
+        "provenance": provenance,
+        "join_stats": join_stats,
+        "p_cal": p_cal_val,
+        "p_fair": mk_val,
+        "y_hit": y_val_over,
+        "log_loss": binary_log_loss(p_cal_val, y_val_over),
+        "brier_score": brier_score(p_cal_val, y_val_over),
+        "market_log_loss": binary_log_loss(mk_val, y_val_over),
+        "market_brier_score": brier_score(mk_val, y_val_over),
+        "val_rows": val_out,
     }
 
 
@@ -657,6 +878,9 @@ class TrainingResult:
     ks_summary: dict[str, list[dict[str, Any]]]
     pruned_features: dict[str, list[dict[str, Any]]]
     stability_mae: float
+    cal_weeks: list[str] = field(default_factory=list)
+    market_validation: dict[str, dict[str, Any]] = field(default_factory=dict)
+    real_line_stats: dict[str, int] = field(default_factory=dict)
 
 
 def run_walk_forward_training(
@@ -667,22 +891,21 @@ def run_walk_forward_training(
     min_held_out_seasons: int = 3,
     seed: int = 42,
     enforce_gates: bool = True,
+    real_lines_df: pd.DataFrame | None = None,
+    espn_map: dict[str, str] | None = None,
 ) -> TrainingResult:
-    """Execute end-to-end expanding-window walk-forward training, calibration, copula, and gate checks."""
+    """Execute end-to-end expanding-window walk-forward training, real-line calibration, copula, and gate checks."""
     feat_df = build_leak_free_features(player_df, team_df, half_life=EWMA_HALF_LIFE_WEEKS)
     folds = build_walk_forward_folds(seasons, min_held_out=min_held_out_seasons)
-
-    oos_p_cal: list[np.ndarray] = []
-    oos_p_mkt: list[np.ndarray] = []
-    oos_y: list[np.ndarray] = []
-    sgp_joint_total = 0
-    sgp_joint_ll_sum = 0.0
-    sgp_indep_ll_sum = 0.0
 
     last_hp_by_market: dict[str, dict[str, Any]] = {}
     last_features_by_market: dict[str, list[str]] = {}
     ks_by_market: dict[str, list[dict[str, Any]]] = {}
     pruned_by_market: dict[str, list[dict[str, Any]]] = {}
+
+    nll_weighted_sum: dict[str, float] = {m: 0.0 for m in MARKET_SPECS}
+    ewma_nll_weighted_sum: dict[str, float] = {m: 0.0 for m in MARKET_SPECS}
+    nll_count: dict[str, int] = {m: 0 for m in MARKET_SPECS}
 
     for fold in folds:
         tr_seasons = fold["train_seasons"]
@@ -691,45 +914,33 @@ def run_walk_forward_training(
         te_df = feat_df[feat_df["season"] == te_season].copy()
 
         priors = fit_role_priors(tr_df)
-        copula_fold = estimate_copula_artifact(tr_df)
-        fold_sgp_legs: list[pd.DataFrame] = []
 
         for market, spec in MARKET_SPECS.items():
             res = _train_and_eval_market_fold(spec, tr_df, te_df, priors, n_trials=n_trials, seed=seed)
-            oos_p_cal.append(res["p_cal"])
-            oos_p_mkt.append(res["p_market"])
-            oos_y.append(res["y_hit"])
-            fold_sgp_legs.append(res["sgp_leg_rows"])
+            n_te = int(res["n_te"])
+            if n_te > 0:
+                nll_weighted_sum[market] += n_te * float(res["model_nll"])
+                ewma_nll_weighted_sum[market] += n_te * float(res["naive_ewma_nll"])
+                nll_count[market] += n_te
             last_hp_by_market[market] = res["best_hp"]
             last_features_by_market[market] = res["model"].feature_names
             ks_by_market[market] = res["ks_report"]
             pruned_by_market[market] = res["pruned_features"]
 
-        sgp_df = pd.concat(fold_sgp_legs, ignore_index=True) if fold_sgp_legs else pd.DataFrame()
-        sgp_metrics = evaluate_sgp_log_loss(copula_fold, te_df, sgp_df)
-        cnt = int(sgp_metrics["sgp_count"])
-        if cnt > 0:
-            sgp_joint_total += cnt
-            sgp_joint_ll_sum += cnt * float(sgp_metrics["sgp_log_loss"])
-            sgp_indep_ll_sum += cnt * float(sgp_metrics["naive_indep_log_loss"])
-
-    all_p_cal = np.concatenate(oos_p_cal)
-    all_p_mkt = np.concatenate(oos_p_mkt)
-    all_y = np.concatenate(oos_y)
-
-    model_ll = binary_log_loss(all_p_cal, all_y)
-    model_brier = brier_score(all_p_cal, all_y)
-    mkt_ll = binary_log_loss(all_p_mkt, all_y)
-    mkt_brier = brier_score(all_p_mkt, all_y)
-    rel = reliability_summary(all_p_cal, all_y, n_bins=10)
-
-    sgp_ll = sgp_joint_ll_sum / sgp_joint_total if sgp_joint_total > 0 else 0.0
-    naive_ll = sgp_indep_ll_sum / sgp_joint_total if sgp_joint_total > 0 else 0.0
-
-    # Fit final artifacts chronologically on full history (tree fit on earlier, cal/blend on latest season)
+    # Fit final artifacts chronologically on full history (tree fit on earlier, early-stop on latest season)
     final_priors = fit_role_priors(feat_df)
     final_copula = estimate_copula_artifact(feat_df)
     final_models: dict[str, DistributionalGBDT] = {}
+
+    has_real_lines = real_lines_df is not None and not real_lines_df.empty
+    market_validation: dict[str, dict[str, Any]] = {}
+    suff_p_cal: list[np.ndarray] = []
+    suff_p_mkt: list[np.ndarray] = []
+    suff_y: list[np.ndarray] = []
+    sufficient_markets: list[str] = []
+    all_cal_weeks: set[str] = set()
+    real_sgp_legs: list[pd.DataFrame] = []
+    total_join_stats = {"total": 0, "joined": 0, "dropped": 0}
 
     for market, spec in MARKET_SPECS.items():
         sub = feat_df[feat_df["position"].isin(spec.eligible_positions)].copy()
@@ -746,18 +957,91 @@ def run_walk_forward_training(
         model, _ = fit_distributional_gbdt(
             market, spec.family, feats, x_fit, y_fit, x_cal, y_cal, params=hp, seed=seed
         )
-        cal_grid = _baseline_market_grid(cal_raw, spec, final_priors)
-        cal_params = model.predict_params(x_cal)
-        cal_row_params = {k: v[cal_grid["orig_idx"].to_numpy()] for k, v in cal_params.items()}
-        p_model_cal = survival_array(spec.family, cal_row_params, cal_grid["line"].to_numpy(dtype=np.float64))
-        w_blend, calibrator, _ = tune_blend_and_calibrator(
-            p_model_cal,
-            cal_grid["p_market"].to_numpy(dtype=np.float64),
-            cal_grid["y_hit"].to_numpy(dtype=np.float64),
+
+        m_real = (
+            real_lines_df[real_lines_df["market"] == market].copy()
+            if has_real_lines and real_lines_df is not None
+            else pd.DataFrame()
         )
-        model.market_blend_weight = w_blend
-        model.calibrator = calibrator
+        m_res = _evaluate_market_on_real_lines(
+            spec,
+            model,
+            feat_df,
+            final_priors,
+            m_real,
+            espn_map=espn_map,
+            has_real_lines=has_real_lines,
+        )
         final_models[market] = model
+
+        js = m_res["join_stats"]
+        total_join_stats["total"] += js["total"]
+        total_join_stats["joined"] += js["joined"]
+        total_join_stats["dropped"] += js["dropped"]
+
+        for cw in m_res["provenance"].get("cal_weeks", []):
+            all_cal_weeks.add(cw)
+
+        cnt = max(nll_count[market], 1)
+        m_nll = nll_weighted_sum[market] / cnt
+        m_ewma_nll = ewma_nll_weighted_sum[market] / cnt
+
+        mv_entry: dict[str, Any] = {
+            "real_line_status": m_res["real_line_status"],
+            "provenance": m_res["provenance"],
+            "model_nll": round(m_nll, 6),
+            "naive_ewma_nll": round(m_ewma_nll, 6),
+        }
+        if m_res["real_line_status"] == "sufficient":
+            sufficient_markets.append(market)
+            suff_p_cal.append(m_res["p_cal"])
+            suff_p_mkt.append(m_res["p_fair"])
+            suff_y.append(m_res["y_hit"])
+            mv_entry["log_loss"] = round(float(m_res["log_loss"]), 6)
+            mv_entry["brier_score"] = round(float(m_res["brier_score"]), 6)
+            mv_entry["market_log_loss"] = round(float(m_res["market_log_loss"]), 6)
+            mv_entry["market_brier_score"] = round(float(m_res["market_brier_score"]), 6)
+            if not m_res["val_rows"].empty:
+                real_sgp_legs.append(m_res["val_rows"])
+
+        market_validation[market] = mv_entry
+
+    total_nll_cnt = sum(nll_count.values())
+    overall_model_nll = sum(nll_weighted_sum.values()) / total_nll_cnt if total_nll_cnt > 0 else 0.0
+    overall_ewma_nll = sum(ewma_nll_weighted_sum.values()) / total_nll_cnt if total_nll_cnt > 0 else 0.0
+
+    if suff_p_cal:
+        all_p_cal = np.concatenate(suff_p_cal)
+        all_p_mkt = np.concatenate(suff_p_mkt)
+        all_y = np.concatenate(suff_y)
+        model_ll = binary_log_loss(all_p_cal, all_y)
+        model_brier = brier_score(all_p_cal, all_y)
+        mkt_ll = binary_log_loss(all_p_mkt, all_y)
+        mkt_brier = brier_score(all_p_mkt, all_y)
+        rel = reliability_summary(all_p_cal, all_y, n_bins=10)
+        pop_bins = int(rel["populated_bins"])
+        tot_bins = int(rel["total_bins"])
+        ece = float(rel["ece"])
+    else:
+        model_ll = 0.0
+        model_brier = 0.0
+        mkt_ll = 0.0
+        mkt_brier = 0.0
+        pop_bins = 0
+        tot_bins = 10
+        ece = 0.0
+
+    # Copula SGP evaluation on real same-game line pairs only (>= 100 pairs required)
+    if real_sgp_legs:
+        sgp_df = pd.concat(real_sgp_legs, ignore_index=True)
+        sgp_metrics = evaluate_real_sgp_log_loss(final_copula, sgp_df, min_pairs=MIN_REAL_SGP_PAIRS)
+    else:
+        sgp_metrics = {
+            "sgp_count": 0,
+            "sgp_status": "insufficient",
+            "sgp_log_loss": 0.0,
+            "naive_indep_log_loss": 0.0,
+        }
 
     # Stability check: perturb EWMA half-life +/- 1 week on the latest held-out season
     latest_season = folds[-1]["test_season"]
@@ -770,27 +1054,34 @@ def run_walk_forward_training(
         target_season=latest_season,
     )
 
+    sorted_cal_weeks = sorted(all_cal_weeks)
     held_out = [int(f["test_season"]) for f in folds]
     validation = {
         "held_out_seasons": held_out,
+        "outcome_fit_nll": round(overall_model_nll, 6),
+        "naive_ewma_nll": round(overall_ewma_nll, 6),
+        "sufficient_markets": sufficient_markets,
         "log_loss": round(model_ll, 6),
         "brier_score": round(model_brier, 6),
         "market_log_loss": round(mkt_ll, 6),
         "market_brier_score": round(mkt_brier, 6),
-        "sgp_log_loss": round(sgp_ll, 6),
-        "naive_indep_log_loss": round(naive_ll, 6),
-        "populated_bins": int(rel["populated_bins"]),
-        "total_bins": int(rel["total_bins"]),
-        "classwise_ece": round(float(rel["ece"]), 6),
+        "sgp_count": int(sgp_metrics["sgp_count"]),
+        "sgp_status": str(sgp_metrics["sgp_status"]),
+        "sgp_log_loss": round(float(sgp_metrics["sgp_log_loss"]), 6),
+        "naive_indep_log_loss": round(float(sgp_metrics["naive_indep_log_loss"]), 6),
+        "populated_bins": pop_bins,
+        "total_bins": tot_bins,
+        "classwise_ece": round(ece, 6),
         "stability_mae": round(stability_mae, 6),
         "notes": (
             f"Walk-forward across {len(held_out)} held-out seasons ({held_out}); "
+            f"sufficient_markets={len(sufficient_markets)}/{len(MARKET_SPECS)}; "
             f"feature_schema_version={FEATURE_SCHEMA_VERSION}"
         ),
     }
 
     if enforce_gates:
-        _assert_pipeline_gates(validation, sgp_joint_total)
+        _assert_pipeline_gates(validation, market_validation)
 
     return TrainingResult(
         trained_seasons=sorted({int(s) for s in seasons}),
@@ -802,6 +1093,9 @@ def run_walk_forward_training(
         ks_summary=ks_by_market,
         pruned_features=pruned_by_market,
         stability_mae=stability_mae,
+        cal_weeks=sorted_cal_weeks,
+        market_validation=market_validation,
+        real_line_stats=total_join_stats,
     )
 
 
@@ -853,25 +1147,46 @@ def check_ewma_half_life_stability(
     return float(np.mean(diffs)) if diffs else 0.0
 
 
-def _assert_pipeline_gates(validation: dict[str, Any], sgp_count: int) -> None:
+def _assert_pipeline_gates(
+    validation: dict[str, Any],
+    market_validation: dict[str, dict[str, Any]] | None = None,
+) -> None:
     held_out = validation["held_out_seasons"]
     if len(held_out) < 3:
         raise RuntimeError(f"walk-forward gate failed: need >= 3 held-out seasons, got {held_out}")
-    if validation["populated_bins"] < math.ceil(0.80 * validation["total_bins"]):
+
+    # Outcome-fit gate: each distribution's held-out NLL on real nflverse outcomes vs naive EWMA-centered baseline.
+    if validation["outcome_fit_nll"] > validation["naive_ewma_nll"] + 1e-4:
         raise RuntimeError(
-            f"calibration bin-spread gate failed: {validation['populated_bins']}/{validation['total_bins']} < 80%"
+            f"outcome-fit gate failed: model_nll={validation['outcome_fit_nll']} > naive_ewma_nll={validation['naive_ewma_nll']}"
         )
-    if validation["log_loss"] > validation["market_log_loss"] + 1e-4:
-        raise RuntimeError(
-            f"log-loss gate failed: model={validation['log_loss']} > market={validation['market_log_loss']}"
-        )
-    if validation["brier_score"] > validation["market_brier_score"] + 1e-4:
-        raise RuntimeError(
-            f"brier gate failed: model={validation['brier_score']} > market={validation['market_brier_score']}"
-        )
-    if sgp_count > 0 and validation["sgp_log_loss"] >= validation["naive_indep_log_loss"]:
+    if market_validation:
+        for market, mv in market_validation.items():
+            if mv["model_nll"] > mv["naive_ewma_nll"] + 0.05:
+                raise RuntimeError(
+                    f"outcome-fit gate failed for {market}: model_nll={mv['model_nll']} > naive_ewma_nll={mv['naive_ewma_nll']}"
+                )
+
+    # Model-vs-market gates apply only to sufficient markets backed by real lines.
+    if validation.get("sufficient_markets"):
+        if validation["populated_bins"] < math.ceil(0.80 * validation["total_bins"]):
+            raise RuntimeError(
+                f"calibration bin-spread gate failed: {validation['populated_bins']}/{validation['total_bins']} < 80%"
+            )
+        if validation["log_loss"] > validation["market_log_loss"] + 1e-4:
+            raise RuntimeError(
+                f"log-loss gate failed: model={validation['log_loss']} > market={validation['market_log_loss']}"
+            )
+        if validation["brier_score"] > validation["market_brier_score"] + 1e-4:
+            raise RuntimeError(
+                f"brier gate failed: model={validation['brier_score']} > market={validation['market_brier_score']}"
+            )
+
+    # Copula SGP gate applies only when >= 100 real same-game line pairs are available.
+    if validation.get("sgp_status") == "sufficient" and validation["sgp_log_loss"] >= validation["naive_indep_log_loss"]:
         raise RuntimeError(
             f"copula SGP gate failed: sgp={validation['sgp_log_loss']} >= naive={validation['naive_indep_log_loss']}"
         )
+
     if validation["stability_mae"] > 0.05:
         raise RuntimeError(f"EWMA stability gate failed: stability_mae={validation['stability_mae']} > 0.05")

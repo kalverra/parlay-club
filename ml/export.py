@@ -13,9 +13,9 @@ from typing import Any
 import numpy as np
 
 from copula import CopulaGameContext, CopulaLeg, CopulaModel
-from data import load_historical_tables
+from data import load_espn_to_gsis_map, load_historical_tables
 from features import FEATURE_SCHEMA_VERSION, MARKET_SPECS
-from train import TrainingResult, run_walk_forward_training
+from train import TrainingResult, load_real_lines_jsonl, run_walk_forward_training
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_ARTIFACT_OUT = REPO_ROOT / "internal" / "modelv2" / "artifacts" / "v2.json.gz"
@@ -25,7 +25,7 @@ DEFAULT_REPORT_OUT = Path(__file__).resolve().parent / "reports" / "latest.md"
 
 def build_artifact_bundle_dict(result: TrainingResult, version: str = "v2.1.0") -> dict[str, Any]:
     """Assemble an ArtifactBundle dictionary matching Go internal/modelv2/artifact.go."""
-    return {
+    bundle: dict[str, Any] = {
         "version": version,
         "feature_schema_version": FEATURE_SCHEMA_VERSION,
         "trained_seasons": result.trained_seasons,
@@ -46,6 +46,9 @@ def build_artifact_bundle_dict(result: TrainingResult, version: str = "v2.1.0") 
         "priors": result.priors,
         "copula": result.copula.to_dict(),
     }
+    if result.cal_weeks:
+        bundle["cal_weeks"] = list(result.cal_weeks)
+    return bundle
 
 
 def validate_artifact_bundle_dict(bundle: dict[str, Any]) -> None:
@@ -313,8 +316,37 @@ def generate_parity_vectors(
 
 
 def render_validation_report(result: TrainingResult, bundle: dict[str, Any]) -> str:
-    """Format a Markdown validation report covering walk-forward gates, KS drift, and pruning."""
+    """Format a Markdown validation report covering outcome fit, real-line gates, KS drift, and provenance."""
     val = result.validation
+    suff_markets = val.get("sufficient_markets", [])
+    outcome_prov = f"nflverse outcomes (held-out {result.held_out_seasons})"
+    if suff_markets:
+        mkt_prov = f"archive real lines ({len(suff_markets)}/{len(result.prop_models)} sufficient markets)"
+        ll_str = f"`{val['log_loss']:.6f}`"
+        mkt_ll_str = f"Market `{val['market_log_loss']:.6f}`"
+        brier_str = f"`{val['brier_score']:.6f}`"
+        mkt_brier_str = f"Market `{val['market_brier_score']:.6f}`"
+        ece_str = f"`{val['classwise_ece']:.6f}`"
+        bins_str = f"`{val['populated_bins']}/{val['total_bins']}`"
+    else:
+        mkt_prov = "insufficient (no real-line market with >= 250 validation rows)"
+        ll_str = "`insufficient`"
+        mkt_ll_str = "N/A"
+        brier_str = "`insufficient`"
+        mkt_brier_str = "N/A"
+        ece_str = "`insufficient`"
+        bins_str = "`insufficient`"
+
+    if val.get("sgp_status") == "sufficient":
+        sgp_str = f"`{val['sgp_log_loss']:.6f}`"
+        sgp_base = f"Naive `{val['naive_indep_log_loss']:.6f}`"
+        sgp_prov = f"archive real same-game pairs (n={val.get('sgp_count', 0)})"
+    else:
+        sgp_str = "`insufficient`"
+        sgp_base = "`>= 100 real pairs required`"
+        sgp_prov = f"archive real same-game pairs (n={val.get('sgp_count', 0)})"
+
+    join_stats = result.real_line_stats or {}
     lines = [
         "# v2 Model Walk-Forward Validation Report",
         "",
@@ -322,36 +354,44 @@ def render_validation_report(result: TrainingResult, bundle: dict[str, Any]) -> 
         f"- **Trained seasons:** `{result.trained_seasons}`",
         f"- **Held-out seasons:** `{result.held_out_seasons}`",
         f"- **Built at:** `{bundle['built_at']}`",
+        f"- **Real lines joined / dropped:** `{join_stats.get('joined', 0)}` / `{join_stats.get('dropped', 0)}`",
         "",
-        "## Calibration & Scoring Gates",
+        "## Outcome Fit & Real-Line Calibration Gates",
         "",
-        "| Metric | Value | Baseline / Target |",
-        "| --- | --- | --- |",
-        f"| Walk-forward Log Loss | `{val['log_loss']:.6f}` | Market `{val['market_log_loss']:.6f}` |",
-        f"| Walk-forward Brier | `{val['brier_score']:.6f}` | Market `{val['market_brier_score']:.6f}` |",
-        f"| Classwise ECE | `{val['classwise_ece']:.6f}` | Lower is better |",
-        f"| Populated bins | `{val['populated_bins']}/{val['total_bins']}` | `>= 80%` |",
-        f"| Copula SGP Log Loss | `{val['sgp_log_loss']:.6f}` | Naive `{val['naive_indep_log_loss']:.6f}` |",
-        f"| EWMA half-life +/-1w MAE | `{val['stability_mae']:.6f}` | `<= 0.05` |",
+        "| Metric | Value | Baseline / Target | Provenance |",
+        "| --- | --- | --- | --- |",
+        f"| Outcome Fit NLL (not market skill) | `{val['outcome_fit_nll']:.6f}` | Naive EWMA `{val['naive_ewma_nll']:.6f}` | {outcome_prov} |",
+        f"| Real-Line Log Loss | {ll_str} | {mkt_ll_str} | {mkt_prov} |",
+        f"| Real-Line Brier | {brier_str} | {mkt_brier_str} | {mkt_prov} |",
+        f"| Classwise ECE | {ece_str} | Lower is better | {mkt_prov} |",
+        f"| Populated bins | {bins_str} | `>= 80%` | {mkt_prov} |",
+        f"| Copula SGP Log Loss | {sgp_str} | {sgp_base} | {sgp_prov} |",
+        f"| EWMA half-life +/-1w MAE | `{val['stability_mae']:.6f}` | `<= 0.05` | {outcome_prov} |",
         "",
-        "## Per-Market Calibration & Collinearity Pruning",
+        "## Per-Market Calibration, Outcome Fit & Provenance",
         "",
-        "| Market | Family | Blend Weight | Calibrator | Pruned Pairs (Spearman > 0.7) |",
-        "| --- | --- | --- | --- | --- |",
+        "| Market | Family | Status | Blend Weight | Calibrator | Outcome Fit NLL (vs EWMA) | Provenance | Pruned Pairs (Spearman > 0.7) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for market in sorted(result.prop_models.keys()):
         m = result.prop_models[market]
+        mv = result.market_validation.get(market, {})
+        prov = m.provenance or mv.get("provenance") or {}
+        prov_txt = (
+            f"{prov.get('data_source', 'none')}: n={prov.get('samples', 0)}, cal_weeks={len(prov.get('cal_weeks', []))}"
+        )
+        nll_txt = f"`{mv.get('model_nll', 0.0):.4f}` (EWMA `{mv.get('naive_ewma_nll', 0.0):.4f}`)"
         pruned = result.pruned_features.get(market, [])
         pruned_txt = ", ".join(f"{p['dropped']} ({p['spearman']})" for p in pruned) or "none"
         lines.append(
-            f"| `{market}` | `{m.family}` | `{m.market_blend_weight:.3f}` | `{m.calibrator.method}` | {pruned_txt} |"
+            f"| `{market}` | `{m.family}` | `{m.real_line_status}` | `{m.market_blend_weight:.3f}` | `{m.calibrator.method}` | {nll_txt} | {prov_txt} | {pruned_txt} |"
         )
 
-    lines.extend(["", "## Top Covariate Shifts (KS Two-Sample Test)", "", "| Market | Feature | KS Stat | p-value | Drifted |", "| --- | --- | --- | --- | --- |"])
+    lines.extend(["", "## Top Covariate Shifts (KS Two-Sample Test)", "", "| Market | Feature | KS Stat | p-value | Drifted | Provenance |", "| --- | --- | --- | --- | --- | --- |"])
     for market in sorted(result.ks_summary.keys()):
         for row in result.ks_summary[market][:3]:
             lines.append(
-                f"| `{market}` | `{row['feature']}` | `{row['ks_stat']:.4f}` | `{row['p_value']:.4g}` | `{row['drifted']}` |"
+                f"| `{market}` | `{row['feature']}` | `{row['ks_stat']:.4f}` | `{row['p_value']:.4g}` | `{row['drifted']}` | {outcome_prov} |"
             )
     lines.append("")
     return "\n".join(lines)
@@ -393,6 +433,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--trials", type=int, default=8, help="Optuna HPO trials per market per fold")
     parser.add_argument("--version", default="v2.1.0", help="Artifact semantic version")
     parser.add_argument("--refresh", action="store_true", help="Refresh cached nflverse datasets")
+    parser.add_argument("--real-lines", type=Path, default=None, help="JSONL file of exported pre-kickoff real lines from cmd/eval --export-lines")
     parser.add_argument("--artifact-out", type=Path, default=DEFAULT_ARTIFACT_OUT)
     parser.add_argument("--parity-out", type=Path, default=DEFAULT_PARITY_OUT)
     parser.add_argument("--report-out", type=Path, default=DEFAULT_REPORT_OUT)
@@ -405,7 +446,16 @@ def main(argv: list[str] | None = None) -> None:
         seasons = [int(s.strip()) for s in args.seasons.split(",") if s.strip()]
 
     player_df, team_df = load_historical_tables(seasons, refresh=args.refresh)
-    result = run_walk_forward_training(player_df, team_df, seasons=seasons, n_trials=args.trials)
+    real_lines_df = load_real_lines_jsonl(args.real_lines) if args.real_lines is not None else None
+    espn_map = load_espn_to_gsis_map(refresh=args.refresh) if real_lines_df is not None else None
+    result = run_walk_forward_training(
+        player_df,
+        team_df,
+        seasons=seasons,
+        n_trials=args.trials,
+        real_lines_df=real_lines_df,
+        espn_map=espn_map,
+    )
     export_pipeline_outputs(
         result,
         artifact_path=args.artifact_out,
@@ -413,7 +463,11 @@ def main(argv: list[str] | None = None) -> None:
         report_path=args.report_out,
         version=args.version,
     )
-    print(f"Exported {args.artifact_out} (log_loss={result.validation['log_loss']:.4f}, sgp_ll={result.validation['sgp_log_loss']:.4f})")
+    print(
+        f"Exported {args.artifact_out} "
+        f"(outcome_fit_nll={result.validation['outcome_fit_nll']:.4f}, "
+        f"sufficient_markets={len(result.validation['sufficient_markets'])})"
+    )
 
 
 if __name__ == "__main__":
