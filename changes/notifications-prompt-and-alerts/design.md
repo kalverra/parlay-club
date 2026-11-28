@@ -304,7 +304,7 @@ Risk: high (browser permission gestures, iOS Safari standalone detection, `renot
 - [x] Add `PushPublicKey` to `web.Page` for signed-in users, render the phone-first dismissible `[data-push-prompt]`
   banner in `web/templates/layout.html`, and implement prompt state, 7-day `localStorage` dismissal, iOS Add to Home
   Screen guidance, and once-per-session subscription resync in `web/static/app.js`, with layout and handler tests.
-- [ ] Update `web/sw.js` to call `clients.claim()` on `activate`, set `renotify` on tagged notifications, and re-sync
+- [x] Update `web/sw.js` to call `clients.claim()` on `activate`, set `renotify` on tagged notifications, and re-sync
   rotated endpoints on `pushsubscriptionchange` via `POST /push/subscription`, with worker route tests.
 
 ### Phase 4: Architecture and living docs

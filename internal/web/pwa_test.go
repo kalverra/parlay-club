@@ -71,7 +71,7 @@ func TestManifestHandlerServesAnInstallableManifest(t *testing.T) {
 	assert.True(t, hasMaskable, "the manifest lists a maskable 512 icon")
 }
 
-func TestServiceWorkerHandlerHasOnlyInstallAndPushListeners(t *testing.T) {
+func TestServiceWorkerHandlerServesLifecycleAndPushListeners(t *testing.T) {
 	t.Parallel()
 
 	recorder := httptest.NewRecorder()
@@ -88,8 +88,17 @@ func TestServiceWorkerHandlerHasOnlyInstallAndPushListeners(t *testing.T) {
 	assert.Equal(t, "nosniff", recorder.Header().Get("X-Content-Type-Options"))
 
 	script := recorder.Body.String()
-	for _, listener := range []string{`addEventListener("install"`, `addEventListener("push"`, `addEventListener("notificationclick"`} {
-		assert.Contains(t, script, listener)
+	for _, want := range []string{
+		`addEventListener("install"`,
+		`addEventListener("activate"`,
+		`clients.claim()`,
+		`addEventListener("push"`,
+		`renotify:`,
+		`addEventListener("notificationclick"`,
+		`addEventListener("pushsubscriptionchange"`,
+		`"/push/subscription"`,
+	} {
+		assert.Contains(t, script, want)
 	}
 	assert.NotContains(t, script, `addEventListener("fetch"`, "the worker must never intercept requests")
 	assert.NotContains(t, script, "caches", "the worker keeps no offline cache")

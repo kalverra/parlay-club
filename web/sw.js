@@ -8,6 +8,10 @@ self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try {
@@ -20,11 +24,35 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(payload.title || "Sunday Parlay Club", {
       body: payload.body || "There's news on your slip.",
       tag: payload.tag || undefined,
+      renotify: Boolean(payload.tag),
       icon: "/static/icon-192.png",
       data: { url: payload.url || "/" },
     }),
   );
 });
+
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(resyncSubscription(event));
+});
+
+async function resyncSubscription(event) {
+  try {
+    const options = (event.oldSubscription && event.oldSubscription.options) || { userVisibleOnly: true };
+    const subscription = event.newSubscription || (await self.registration.pushManager.subscribe(options));
+    const payload = typeof subscription.toJSON === "function" ? subscription.toJSON() : subscription;
+    await fetch("/push/subscription", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        "HX-Request": "true",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    // Best-effort; the next authenticated page load also resyncs.
+  }
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
