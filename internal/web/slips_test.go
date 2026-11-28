@@ -1053,6 +1053,33 @@ func TestLegFormPlayerAutocompleteDatalist(t *testing.T) {
 	assert.Contains(t, bodyEdit, `<option value="Dalton Kincaid"></option>`)
 	assert.Contains(t, bodyEdit, `<option value="De'Von Achane"></option>`)
 	assert.Contains(t, bodyEdit, `<option value="Josh Allen"></option>`)
+	assert.Contains(t, bodyEdit, `<option value="RUSH_REC_YDS">RUSH_REC_YDS</option>`,
+		"the manual leg form offers the combined scrimmage-yards market")
+}
+
+func TestManualLegAcceptsRushRecYds(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+
+	form := url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"RUSH_REC_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"James Cook"},
+		"side":        {"OVER"},
+		"line":        {"84.5"},
+		"odds":        {"-110"},
+	}
+	response := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), form)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+	assert.Equal(t, "RUSH_REC_YDS", legs[0].MarketType)
+	assert.Equal(t, "James Cook Over 84.5 Rush + Rec Yds", legs[0].Selection)
 }
 
 func TestAutomaticPlayerResolutionOnSave(t *testing.T) {

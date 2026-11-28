@@ -222,6 +222,36 @@ func TestBuildPlayerResearchViewDetails(t *testing.T) {
 	}, view.UsageTiles)
 }
 
+func TestNFLverseGameLogIncludesRushRecYds(t *testing.T) {
+	t.Parallel()
+
+	rows := []db.NFLversePlayerWeek{
+		{WeekNum: 9, Opponent: "MIA", Position: "RB", RushYds: 74, RecYds: 21},
+		{WeekNum: 10, Opponent: "NE", Position: "RB", RushYds: -3, RecYds: 8},
+	}
+	markets, entries := buildNFLverseResearchGameLog(rows, "RB")
+	assert.Equal(t, []float64{95, 5}, markets["RUSH_REC_YDS"], "combined yards sum rushing plus receiving")
+	assert.Equal(t, []float64{74, -3}, markets["RUSH_YDS"])
+	assert.Equal(t, []float64{21, 8}, markets["REC_YDS"])
+	require.Len(t, entries, 2)
+
+	options := buildMarketOptions("3918298", markets, "RUSH_REC_YDS")
+	var combined *MarketOptionView
+	for i := range options {
+		if options[i].Market == "RUSH_REC_YDS" {
+			combined = &options[i]
+		}
+	}
+	require.NotNil(t, combined, "an RB research page offers the combined market")
+	assert.Equal(t, "Rush + Rec Yds", combined.Label)
+	assert.True(t, combined.Active)
+	assert.Equal(t, "/research/players/3918298?market=RUSH_REC_YDS", combined.Href)
+
+	assert.Equal(t, "RUSH_REC_YDS", defaultResearchMarket("RB", map[string][]float64{
+		"RUSH_REC_YDS": markets["RUSH_REC_YDS"],
+	}))
+}
+
 func TestBuildUsageTilesByPosition(t *testing.T) {
 	t.Parallel()
 

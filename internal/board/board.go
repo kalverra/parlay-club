@@ -619,7 +619,7 @@ func categoryFor(market string) Category {
 		return CategoryTeamTotals
 	case "PASS_YDS", "PASS_TDS":
 		return CategoryPassing
-	case "RUSH_YDS", "RUSH_ATT":
+	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
 		return CategoryRushing
 	case "REC_YDS", "RECEPTIONS":
 		return CategoryReceiving
@@ -1770,6 +1770,8 @@ func lineProminenceScore(market string, line *float64, bestImplied float64) int 
 		scale = 300.0
 	case "RUSH_YDS", "REC_YDS":
 		scale = 100.0
+	case "RUSH_REC_YDS":
+		scale = 120.0
 	case "PASS_ATT":
 		scale = 40.0
 	case "PASS_COMP":

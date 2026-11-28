@@ -78,6 +78,7 @@ func TestBuildMapsCategoriesWindowsAndText(t *testing.T) {
 		odds("sun", "draftkings", "TEAM_TOTAL", "BUF", "", "OVER", new(24.5), -110),
 		odds("sun", "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
 		odds("sun", "draftkings", "RUSH_YDS", "BUF", "James Cook", "OVER", new(64.5), -110),
+		odds("sun", "draftkings", "RUSH_REC_YDS", "BUF", "James Cook", "OVER", new(84.5), -110),
 		odds("sun", "draftkings", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(52.5), -110),
 		odds("sun", "draftkings", "ANYTIME_TD", "BUF", "James Cook", "YES", nil, 150),
 		odds("sun", "draftkings", "KICKER_PTS", "BUF", "Tyler Bass", "OVER", new(7.5), -110),
@@ -85,7 +86,7 @@ func TestBuildMapsCategoriesWindowsAndText(t *testing.T) {
 	}
 
 	built := board.Build(games, rows, nil, "", nil, thursday.Add(-24*time.Hour))
-	require.Len(t, built, 11)
+	require.Len(t, built, 12)
 
 	byText := make(map[string]board.Row, len(built))
 	for _, row := range built {
@@ -98,6 +99,8 @@ func TestBuildMapsCategoriesWindowsAndText(t *testing.T) {
 	assert.Equal(t, board.CategoryTeamTotals, byText["BUF Team Total Over 24.5"].Category)
 	assert.Equal(t, board.CategoryPassing, byText["Josh Allen Over 245.5 Pass Yds"].Category)
 	assert.Equal(t, board.CategoryRushing, byText["James Cook Over 64.5 Rush Yds"].Category)
+	assert.Equal(t, board.CategoryRushing, byText["James Cook Over 84.5 Rush + Rec Yds"].Category,
+		"a scrimmage-yards prop stays under Rushing rather than adding a chip")
 	assert.Equal(t, board.CategoryReceiving, byText["Khalil Shakir Over 52.5 Rec Yds"].Category)
 	assert.Equal(t, board.CategoryTDs, byText["James Cook Anytime TD"].Category)
 	assert.Equal(t, board.CategoryKicking, byText["Tyler Bass Over 7.5 Kicking Pts"].Category)

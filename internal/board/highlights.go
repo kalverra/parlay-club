@@ -231,7 +231,7 @@ func isStackPartnerCandidate(row Row) bool {
 		return row.Side == "OVER"
 	case "SPREAD":
 		return row.Line != nil && *row.Line < 0
-	case "RUSH_YDS", "RUSH_ATT":
+	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
 		return row.Side == "OVER"
 	case "TEAM_TOTAL":
 		return row.Side == "UNDER"

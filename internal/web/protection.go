@@ -61,7 +61,7 @@ func isProtectionEligibleLeg(leg db.Leg) bool {
 	}
 
 	switch market {
-	case "PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "REC_YDS", "RECEPTIONS", "KICKER_PTS":
+	case "PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "REC_YDS", "RECEPTIONS", "KICKER_PTS":
 		return side == "OVER"
 	case "ANYTIME_TD":
 		return side == "YES" || side == ""
@@ -74,7 +74,7 @@ func inferLegPosition(marketType string) string {
 	switch strings.ToUpper(strings.TrimSpace(marketType)) {
 	case "PASS_YDS", "PASS_TDS":
 		return "QB"
-	case "RUSH_YDS", "RUSH_ATT":
+	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
 		return "RB"
 	case "KICKER_PTS":
 		return "K"

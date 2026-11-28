@@ -296,7 +296,7 @@ func pairsWithReceivingOver(row Row, recTeam string) bool {
 }
 
 func isRushMarket(market string) bool {
-	return market == "RUSH_YDS" || market == "RUSH_ATT"
+	return market == "RUSH_YDS" || market == "RUSH_ATT" || market == "RUSH_REC_YDS"
 }
 
 func isReceivingMarket(market string) bool {

@@ -88,6 +88,43 @@ func TestApplySignalsBadges(t *testing.T) {
 			want: board.BadgeSmashMatchup,
 		},
 		{
+			name: "smash matchup RB combined scrimmage over vs bottom-6 rush defense",
+			row:  buildRow("RUSH_REC_YDS", "BUF", "James Cook", "OVER", 84.5),
+			signals: board.BoardSignals{
+				TeamEPA: map[string]*analyzer.TeamDefenseProfile{
+					"MIA": {DefRushEPAAllowedRank: 30},
+				},
+				PlayerUsage: map[string]*analyzer.PlayerUsage{
+					"rb1": {
+						Weeks: []analyzer.PlayerWeekUsage{
+							{WeekNum: 2, Carries: 14},
+							{WeekNum: 1, Carries: 12},
+						},
+					},
+				},
+			},
+			want: board.BadgeSmashMatchup,
+		},
+		{
+			name: "rush and rec yards over pairs with a blowout favorite spread",
+			row:  buildRow("SPREAD", "BUF", "", "TEAM", -8.5),
+			signals: board.BoardSignals{
+				SlipLegs: []analyzer.Leg{
+					{
+						ID:         7,
+						GameID:     "g1",
+						Market:     "RUSH_REC_YDS",
+						Team:       "BUF",
+						PlayerID:   "rb1",
+						PlayerName: "James Cook",
+						Side:       "OVER",
+						Line:       new(84.5),
+					},
+				},
+			},
+			want: board.BadgeFitsSlip,
+		},
+		{
 			name: "rank 26 is not smash matchup",
 			row:  buildRow("REC_YDS", "BUF", "Khalil Shakir", "OVER", 55.5),
 			signals: board.BoardSignals{
@@ -472,6 +509,7 @@ func TestApplySignalsComboWarning(t *testing.T) {
 	roster := []db.RosterPlayer{
 		{AthleteID: "k1", FullName: "Tyler Bass", Team: "BUF", Position: "K"},
 		{AthleteID: "wr1", FullName: "Khalil Shakir", Team: "BUF", Position: "WR"},
+		{AthleteID: "rb1", FullName: "James Cook", Team: "BUF", Position: "RB"},
 	}
 
 	buildRow := func(market, team, player, side string, line *float64) board.Row {
@@ -528,6 +566,24 @@ func TestApplySignalsComboWarning(t *testing.T) {
 				},
 			},
 			wantPresent: false,
+		},
+		{
+			name: "opposite-side rush and rec yards surfaces inverse prop warning",
+			row:  buildRow("RUSH_REC_YDS", "BUF", "James Cook", "OVER", new(84.5)),
+			slipLegs: []analyzer.Leg{
+				{
+					ID:         5,
+					GameID:     "g1",
+					Market:     "RUSH_YDS",
+					Team:       "BUF",
+					PlayerID:   "rb1",
+					PlayerName: "James Cook",
+					Side:       "UNDER",
+					Line:       new(60.5),
+				},
+			},
+			wantPresent: true,
+			wantSubstr:  "Rush + Rec Yds",
 		},
 		{
 			name: "different game leg has no warning",

@@ -189,7 +189,7 @@ tests)
 - [x] Wire `RUSH_REC_YDS` through `internal/modelv2` (`artifact.go`, `copula.go`) and `internal/analyzer` (`rules.go`,
       `combo_rules.go` inverse component-prop warnings, `grade.go`, `grade_v2.go`, `signals.go`, `docs.go`) with unit
       tests.
-- [ ] Wire `RUSH_REC_YDS` through `internal/board` (`board.go`, `signals.go`, `highlights.go`), `internal/web`
+- [x] Wire `RUSH_REC_YDS` through `internal/board` (`board.go`, `signals.go`, `highlights.go`), `internal/web`
       (`games.go`, `research.go`, `protection.go`), and `web/templates/partials.html` (leg form market list) with unit
       and handler tests.
 - [ ] Docs: add `RUSH_REC_YDS` to the market table in `docs/concepts/slips.md` and update inverse-prop combo rule docs

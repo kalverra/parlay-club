@@ -397,6 +397,29 @@ func TestGamePropsHandler(t *testing.T) {
 			Price:      -115,
 			FetchedAt:  oddsFetched,
 		},
+		// Combined scrimmage yards prop quoted by both books.
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "RUSH_REC_YDS",
+			Team:       "",
+			PlayerName: "Unknown Player",
+			Side:       "OVER",
+			Line:       new(84.5),
+			Price:      -110,
+			FetchedAt:  oddsFetched,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "RUSH_REC_YDS",
+			Team:       "",
+			PlayerName: "Unknown Player",
+			Side:       "OVER",
+			Line:       new(84.5),
+			Price:      -110,
+			FetchedAt:  oddsFetched,
+		},
 	}
 	_, err := fixture.store.UpsertOdds(t.Context(), propOdds)
 	require.NoError(t, err)
@@ -425,6 +448,7 @@ func TestGamePropsHandler(t *testing.T) {
 	assert.Contains(t, body, "Over 265.5 Pass Yds")
 	assert.Contains(t, body, "Anytime TD")
 	assert.Contains(t, body, "Over 35.5 Rec Yds")
+	assert.Contains(t, html.UnescapeString(body), "Over 84.5 Rush + Rec Yds")
 
 	// Quick add form attributes
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))

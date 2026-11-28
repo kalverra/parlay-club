@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -800,7 +801,7 @@ func TestResearchPlayerSurfacesNFLverseMetricsAndHTMX(t *testing.T) {
 		require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
 			{AthleteID: "3918298", FullName: "James Cook", Team: "BUF", Position: "RB", UpdatedAt: syncedAt},
 		}))
-		statsJSON := `{"RUSH_YDS":[95,82,74,110,68],"REC_YDS":[25,18,32,12,20]}`
+		statsJSON := `{"RUSH_YDS":[95,82,74,110,68],"REC_YDS":[25,18,32,12,20],"RUSH_REC_YDS":[120,100,106,122,88]}`
 		require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
 			AthleteID: "3918298", GamesPlayed: 5, StatsJSON: statsJSON, UpdatedAt: syncedAt,
 		}))
@@ -876,6 +877,20 @@ func TestResearchPlayerSurfacesNFLverseMetricsAndHTMX(t *testing.T) {
 
 		swapBody := recSwap.Body.String()
 		assert.Contains(t, swapBody, "Last 5 Games · Rec Yds")
+
+		// 3. HTMX market tab swap to RUSH_REC_YDS switches the chart to the
+		// combined scrimmage-yards series and keeps its tab selected.
+		reqCombined := httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/research/players/3918298?market=RUSH_REC_YDS", nil,
+		)
+		reqCombined.Header.Set("Hx-Request", "true")
+		recCombined := httptest.NewRecorder()
+		handler.ServeHTTP(recCombined, reqCombined)
+		require.Equal(t, http.StatusOK, recCombined.Code)
+
+		combinedBody := html.UnescapeString(recCombined.Body.String())
+		assert.Contains(t, combinedBody, "Last 5 Games · Rush + Rec Yds")
+		assert.Contains(t, combinedBody, `href="/research/players/3918298?market=RUSH_REC_YDS"`)
 	})
 
 	t.Run("stale nflverse fails soft without usage tiles", func(t *testing.T) {

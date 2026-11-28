@@ -217,16 +217,18 @@ func propMarketRank(market string) int {
 		return 2
 	case "RUSH_ATT":
 		return 3
-	case "REC_YDS":
+	case "RUSH_REC_YDS":
 		return 4
-	case "RECEPTIONS":
+	case "REC_YDS":
 		return 5
-	case "ANYTIME_TD":
+	case "RECEPTIONS":
 		return 6
-	case "KICKER_PTS":
+	case "ANYTIME_TD":
 		return 7
-	default:
+	case "KICKER_PTS":
 		return 8
+	default:
+		return 9
 	}
 }
 
