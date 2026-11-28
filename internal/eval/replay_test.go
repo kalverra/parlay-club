@@ -1525,3 +1525,142 @@ func TestLoadDatasetMarketScriptPreKickoffAndNoLeakage(t *testing.T) {
 		assert.InDelta(t, 21.5, ms.AwayImpliedTotal, 1e-9)
 	}
 }
+
+func TestLoadDatasetSlipsLineMoveByBand(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	database, err := db.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close() })
+	require.NoError(t, db.Migrate(ctx, database))
+	store := db.NewStore(database)
+	t.Cleanup(func() { _ = store.Close() })
+
+	group, user := seedGroupAndMember(t, store, "linemove")
+	week, err := store.UpsertWeek(ctx, 2025, 2, 6)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 10, 12, 17, 0, 0, 0, time.UTC)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:       "g-lm",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		HomeName: "Buffalo Bills",
+		AwayName: "Miami Dolphins",
+		Kickoff:  kickoff,
+		Status:   db.GameFinal,
+		Indoor:   true,
+	})
+	require.NoError(t, err)
+
+	// Creation snapshot: 2 hours before kickoff (DK -115, FD -110 on BUF ML).
+	t1 := kickoff.Add(-2 * time.Hour)
+	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    "GET",
+		URL:       "https://example.test/odds",
+		Status:    200,
+		FetchedAt: t1,
+		Body: []byte(`[{
+			"id": "g-lm",
+			"commence_time": "2025-10-12T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [
+				{"key": "draftkings", "markets": [{"key": "h2h", "outcomes": [
+					{"name": "Buffalo Bills", "price": -115},
+					{"name": "Miami Dolphins", "price": -105}
+				]}]},
+				{"key": "fanduel", "markets": [{"key": "h2h", "outcomes": [
+					{"name": "Buffalo Bills", "price": -110},
+					{"name": "Miami Dolphins", "price": -110}
+				]}]},
+				{"key": "pinnacle", "markets": [{"key": "h2h", "outcomes": [
+					{"name": "Buffalo Bills", "price": -110},
+					{"name": "Miami Dolphins", "price": -110}
+				]}]}
+			]
+		}]`),
+	}))
+
+	// Pre-kickoff snapshot: 15 minutes before kickoff (DK moved to -130, FD -110).
+	t2 := kickoff.Add(-15 * time.Minute)
+	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    "GET",
+		URL:       "https://example.test/odds",
+		Status:    200,
+		FetchedAt: t2,
+		Body: []byte(`[{
+			"id": "g-lm",
+			"commence_time": "2025-10-12T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [
+				{"key": "draftkings", "markets": [{"key": "h2h", "outcomes": [
+					{"name": "Buffalo Bills", "price": -130},
+					{"name": "Miami Dolphins", "price": 110}
+				]}]},
+				{"key": "fanduel", "markets": [{"key": "h2h", "outcomes": [
+					{"name": "Buffalo Bills", "price": -110},
+					{"name": "Miami Dolphins", "price": -110}
+				]}]},
+				{"key": "pinnacle", "markets": [{"key": "h2h", "outcomes": [
+					{"name": "Buffalo Bills", "price": -110},
+					{"name": "Miami Dolphins", "price": -110}
+				]}]}
+			]
+		}]`),
+	}))
+
+	slip, err := store.CreateSlip(
+		ctx, group.ID, week.ID, nil, "Line Move Slip", db.SlateScopeFullWeek, 2, []int64{user.ID},
+	)
+	require.NoError(t, err)
+
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     user.ID,
+		GameID:     new("g-lm"),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Selection:  "BUF ML",
+		Odds:       -115,
+	})
+	require.NoError(t, err)
+	// Set created_at between t1 and t2 so creation snapshot is t1.
+	_, err = database.ExecContext(ctx, `UPDATE legs SET created_at = ? WHERE id = ?`,
+		t1.Add(30*time.Minute).UTC().Format(time.RFC3339), leg.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.SetLegResult(ctx, leg.ID, parlay.Won, user.Name))
+	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
+
+	dataset, err := eval.LoadDataset(
+		ctx,
+		store,
+		eval.ReplayFilter{Mode: eval.ModeSlips, GroupID: group.ID, Season: 2025},
+	)
+	require.NoError(t, err)
+	require.Len(t, dataset.Weeks, 1)
+	require.Len(t, dataset.Weeks[0].Slips, 1)
+	require.Len(t, dataset.Weeks[0].Slips[0].Legs, 1)
+
+	replayedLeg := dataset.Weeks[0].Slips[0].Legs[0]
+	require.NotNil(t, replayedLeg.LineMove)
+	wantMove := parlay.ImpliedProb(-130) - parlay.ImpliedProb(-115)
+	assert.InDelta(t, wantMove, *replayedLeg.LineMove, 1e-9)
+
+	rep := eval.Evaluate(dataset, analyzer.ActiveRubric)
+	var totalMoved int
+	for _, b := range rep.LegBands {
+		totalMoved += b.LineMoveCount
+		if b.LineMoveCount > 0 {
+			assert.InDelta(t, wantMove, b.AvgLineMove, 1e-9)
+		}
+	}
+	assert.Equal(t, 1, totalMoved)
+}

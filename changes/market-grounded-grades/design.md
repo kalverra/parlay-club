@@ -539,7 +539,7 @@ Complexity: low (copy changes and one eval metric following existing suite patte
 
 Risk: low (record views and eval output are covered by existing render and metrics tests)
 
-- [ ] Soften the `ClassifyProcessOutcome` summaries per the design table across slips, `/record`, and member history.
+- [x] Soften the `ClassifyProcessOutcome` summaries per the design table across slips, `/record`, and member history.
   - Add the per-leg line-move metric to slips-mode evals by grade band, shown in Grading Results with provenance.
   - Tests: record render strings and line-move math (same book vs. consensus fallback, mismatched line skipped).
 - [ ] Docs: amend the glossary's **Process vs. Outcome** definition to describe price-based process (no claims of

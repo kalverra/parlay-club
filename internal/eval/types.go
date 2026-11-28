@@ -36,6 +36,7 @@ type ReplayedLeg struct {
 	Leg         analyzer.Leg  `json:"leg"`
 	Result      parlay.Result `json:"result"`
 	DecimalOdds float64       `json:"decimal_odds,omitempty"`
+	LineMove    *float64      `json:"line_move,omitempty"`
 }
 
 // ReplayedSlip holds one settled slip and its legs for a replayed week.

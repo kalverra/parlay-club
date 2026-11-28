@@ -254,18 +254,22 @@ type EvalReliabilityBinView struct {
 
 // EvalBandView formats one A-F (or ungraded) calibration row.
 type EvalBandView struct {
-	Band         string
-	Class        string
-	Record       string
-	Decided      int
-	HitPct       string
-	ImpliedPct   string
-	Lift         string
-	LiftPositive bool
-	LiftNegative bool
-	FlatROI      string
-	ROIPositive  bool
-	ROINegative  bool
+	Band             string
+	Class            string
+	Record           string
+	Decided          int
+	HitPct           string
+	ImpliedPct       string
+	Lift             string
+	LiftPositive     bool
+	LiftNegative     bool
+	FlatROI          string
+	ROIPositive      bool
+	ROINegative      bool
+	HasLineMove      bool
+	LineMove         string
+	LineMovePositive bool
+	LineMoveNegative bool
 }
 
 // EvalDiffView formats one baseline-vs-candidate rubric comparison.
@@ -1173,19 +1177,28 @@ func buildEvalBands(bands []eval.BandStats) []EvalBandView {
 			lift = fmt.Sprintf("%+.1f%%", b.Lift*100)
 			flatROI = fmt.Sprintf("%+.1f%%", b.FlatROI*100)
 		}
+		lineMove := "–"
+		hasLineMove := b.LineMoveCount > 0
+		if hasLineMove {
+			lineMove = fmt.Sprintf("%+.1f pp", b.AvgLineMove*100)
+		}
 		out = append(out, EvalBandView{
-			Band:         b.Band,
-			Class:        gradeClass(b.Band),
-			Record:       record,
-			Decided:      b.Decided,
-			HitPct:       hitPct,
-			ImpliedPct:   impliedPct,
-			Lift:         lift,
-			LiftPositive: b.AvgImpliedProb > 0 && b.Lift > 0.0005,
-			LiftNegative: b.AvgImpliedProb > 0 && b.Lift < -0.0005,
-			FlatROI:      flatROI,
-			ROIPositive:  b.AvgImpliedProb > 0 && b.FlatROI > 0.0005,
-			ROINegative:  b.AvgImpliedProb > 0 && b.FlatROI < -0.0005,
+			Band:             b.Band,
+			Class:            gradeClass(b.Band),
+			Record:           record,
+			Decided:          b.Decided,
+			HitPct:           hitPct,
+			ImpliedPct:       impliedPct,
+			Lift:             lift,
+			LiftPositive:     b.AvgImpliedProb > 0 && b.Lift > 0.0005,
+			LiftNegative:     b.AvgImpliedProb > 0 && b.Lift < -0.0005,
+			FlatROI:          flatROI,
+			ROIPositive:      b.AvgImpliedProb > 0 && b.FlatROI > 0.0005,
+			ROINegative:      b.AvgImpliedProb > 0 && b.FlatROI < -0.0005,
+			HasLineMove:      hasLineMove,
+			LineMove:         lineMove,
+			LineMovePositive: hasLineMove && b.AvgLineMove > 0.0005,
+			LineMoveNegative: hasLineMove && b.AvgLineMove < -0.0005,
 		})
 	}
 	return out

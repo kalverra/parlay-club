@@ -1161,16 +1161,19 @@ func TestAnalyzerResultsTemplateRendersCalibrationAndPhoneWidthLayout(t *testing
 		},
 		LegBands: []webui.EvalBandView{
 			{
-				Band:         "A",
-				Class:        "grade-a",
-				Record:       "8-2-0",
-				Decided:      10,
-				HitPct:       "80.0%",
-				ImpliedPct:   "60.0%",
-				Lift:         "+20.0%",
-				LiftPositive: true,
-				FlatROI:      "+28.0%",
-				ROIPositive:  true,
+				Band:             "A",
+				Class:            "grade-a",
+				Record:           "8-2-0",
+				Decided:          10,
+				HitPct:           "80.0%",
+				ImpliedPct:       "60.0%",
+				Lift:             "+20.0%",
+				LiftPositive:     true,
+				FlatROI:          "+28.0%",
+				ROIPositive:      true,
+				HasLineMove:      true,
+				LineMove:         "+3.2 pp",
+				LineMovePositive: true,
 			},
 		},
 		Diffs: []webui.EvalDiffView{
@@ -1249,6 +1252,20 @@ func TestAnalyzerResultsTemplateRendersCalibrationAndPhoneWidthLayout(t *testing
 		body,
 		"Source: archive · 260 samples · Weeks: 2026-REG-10–2026-REG-12 · Books: draftkings, fanduel",
 	)
+	assert.Contains(t, body, "Line Move")
+	assert.Contains(t, body, "+3.2 pp")
 	assert.Contains(t, body, "sm:hidden")
 	assert.Contains(t, body, "hidden sm:block")
+
+	// Market mode hides the slips-only Line Move column while keeping provenance.
+	page.IsMarket = true
+	marketOut, err := renderer.Render("analyzer-results", page)
+	require.NoError(t, err)
+	marketBody := html.UnescapeString(string(marketOut))
+	assert.NotContains(t, marketBody, "Line Move")
+	assert.Contains(
+		t,
+		marketBody,
+		"Source: archive · 260 samples · Weeks: 2026-REG-10–2026-REG-12 · Books: draftkings, fanduel",
+	)
 }

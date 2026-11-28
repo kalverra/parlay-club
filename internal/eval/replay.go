@@ -164,6 +164,8 @@ func loadSlipsWeek(
 	referencedGames, gameNeedsOddsCheck := referencedGamesFromSlips(slips)
 	matchGames := buildMatchGames(weekGames)
 	linesCache := make(map[string]decodedLinesSnapshot)
+	preKickoffOddsByGame := make(map[string][]db.Odds, len(referencedGames))
+	rosterByGame := make(map[string][]db.RosterPlayer, len(referencedGames))
 
 	for _, g := range weekGames {
 		converted := buildBasePreKickoffGame(g, nfeloByGame, nflverseData)
@@ -175,6 +177,7 @@ func loadSlipsWeek(
 			}
 			gameHasInjuries[g.ID] = hasInj
 			mergePositions(positionByID, rosterPositions)
+			rosterByGame[g.ID] = rosterPlayers
 
 			preKickoffOdds, hasArchivedOdds := loadPreKickoffGameOdds(
 				ctx,
@@ -185,6 +188,9 @@ func loadSlipsWeek(
 				nflverseData.playersByTeam,
 				linesCache,
 			)
+			if len(preKickoffOdds) > 0 {
+				preKickoffOddsByGame[g.ID] = preKickoffOdds
+			}
 			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
 			recordPreKickoffBooks(bookSet, preKickoffOdds)
 			if gameNeedsOddsCheck[g.ID] {
@@ -193,6 +199,19 @@ func loadSlipsWeek(
 		}
 		gamesMap[g.ID] = converted
 	}
+
+	attachSlipLegLineMoves(
+		ctx,
+		store,
+		slips,
+		rawLegs,
+		gameByDBID,
+		preKickoffOddsByGame,
+		matchGames,
+		rosterByGame,
+		nflverseData.playersByTeam,
+		linesCache,
+	)
 
 	statsMap, playerHasGameLog, playerHasL5Fallback := loadArchivedPlayerStats(
 		ctx,
@@ -995,11 +1014,36 @@ func loadPreKickoffGameOddsWithProvenance(
 	if game.Kickoff.IsZero() {
 		return nil, false
 	}
+	return loadArchivedGameOddsAt(
+		ctx,
+		store,
+		game,
+		beforeKickoff(game.Kickoff),
+		game.Kickoff,
+		matchGames,
+		rosterPlayers,
+		priorNFLverseByTeam,
+		linesCache,
+		nil,
+	)
+}
 
+func loadArchivedGameOddsAt(
+	ctx context.Context,
+	store *db.Store,
+	game db.Game,
+	queryBefore time.Time,
+	strictBefore time.Time,
+	matchGames []odds.MatchGame,
+	rosterPlayers []db.RosterPlayer,
+	priorNFLverseByTeam map[string][]db.RosterPlayer,
+	linesCache map[string]decodedLinesSnapshot,
+	propsCache map[string][]archivedOddsRow,
+) ([]archivedOddsRow, bool) {
 	var rows []archivedOddsRow
 	hasArchived := false
 
-	if snap, ok := loadPreKickoffLinesSnapshot(ctx, store, game.Kickoff, linesCache); ok {
+	if snap, ok := loadArchivedLinesSnapshotAt(ctx, store, queryBefore, strictBefore, linesCache); ok {
 		hasArchived = true
 		eventID := resolveOddsEventID(game, snap, matchGames)
 		if eventID != "" {
@@ -1017,28 +1061,41 @@ func loadPreKickoffGameOddsWithProvenance(
 		}
 	}
 
-	if resp, rawProps, ok := latestArchivedRecordBefore(
-		ctx, store, db.ArchiveOddsPropsKey(game.ID), game.Kickoff,
-	); ok {
+	propsKey := db.ArchiveOddsPropsKey(game.ID)
+	resp, ok, err := store.LatestAPIResponseBefore(ctx, propsKey, queryBefore)
+	if err == nil && ok && (strictBefore.IsZero() || resp.FetchedAt.Before(strictBefore)) {
 		hasArchived = true
-		if props, err := odds.ParsePropsJSON(rawProps); err == nil && len(props) > 0 {
-			rows = append(rows, mapPropsToArchivedOdds(
-				game, props, rosterPlayers, priorNFLverseByTeam, resp,
-			)...)
+		if propsCache != nil {
+			if cached, hit := propsCache[resp.BodySHA256]; hit {
+				rows = append(rows, cached...)
+				return rows, hasArchived
+			}
+		}
+		if rawProps, bodyErr := store.APIResponseBody(ctx, resp.BodySHA256); bodyErr == nil {
+			if props, parseErr := odds.ParsePropsJSON(rawProps); parseErr == nil && len(props) > 0 {
+				mapped := mapPropsToArchivedOdds(
+					game, props, rosterPlayers, priorNFLverseByTeam, resp,
+				)
+				if propsCache != nil {
+					propsCache[resp.BodySHA256] = mapped
+				}
+				rows = append(rows, mapped...)
+			}
 		}
 	}
 
 	return rows, hasArchived
 }
 
-func loadPreKickoffLinesSnapshot(
+func loadArchivedLinesSnapshotAt(
 	ctx context.Context,
 	store *db.Store,
-	kickoff time.Time,
+	queryBefore time.Time,
+	strictBefore time.Time,
 	cache map[string]decodedLinesSnapshot,
 ) (decodedLinesSnapshot, bool) {
-	resp, ok, err := store.LatestAPIResponseBefore(ctx, db.ArchiveOddsLinesKey, beforeKickoff(kickoff))
-	if err != nil || !ok || !resp.FetchedAt.Before(kickoff) {
+	resp, ok, err := store.LatestAPIResponseBefore(ctx, db.ArchiveOddsLinesKey, queryBefore)
+	if err != nil || !ok || (!strictBefore.IsZero() && !resp.FetchedAt.Before(strictBefore)) {
 		return decodedLinesSnapshot{}, false
 	}
 	if cached, hit := cache[resp.BodySHA256]; hit {
@@ -1266,4 +1323,131 @@ func latestArchivedBodyBefore(
 ) ([]byte, bool) {
 	_, body, ok := latestArchivedRecordBefore(ctx, store, key, kickoff)
 	return body, ok
+}
+
+func attachSlipLegLineMoves(
+	ctx context.Context,
+	store *db.Store,
+	slips []ReplayedSlip,
+	rawLegs []db.Leg,
+	gameByDBID map[string]db.Game,
+	preKickoffOddsByGame map[string][]db.Odds,
+	matchGames []odds.MatchGame,
+	rosterByGame map[string][]db.RosterPlayer,
+	priorNFLverseByTeam map[string][]db.RosterPlayer,
+	linesCache map[string]decodedLinesSnapshot,
+) {
+	rawByID := make(map[int64]db.Leg, len(rawLegs))
+	for _, dl := range rawLegs {
+		rawByID[dl.ID] = dl
+	}
+	propsCache := make(map[string][]archivedOddsRow)
+
+	for si := range slips {
+		for li := range slips[si].Legs {
+			rl := &slips[si].Legs[li]
+			dl, ok := rawByID[rl.Leg.ID]
+			if !ok || dl.GameID == nil || *dl.GameID == "" {
+				continue
+			}
+			gameID := *dl.GameID
+			preKickoffOdds := preKickoffOddsByGame[gameID]
+			if len(preKickoffOdds) == 0 {
+				continue
+			}
+			g, hasGame := gameByDBID[gameID]
+			if !hasGame {
+				continue
+			}
+			var creationOdds []db.Odds
+			if !dl.CreatedAt.IsZero() && (g.Kickoff.IsZero() || dl.CreatedAt.Before(g.Kickoff)) {
+				archived, _ := loadArchivedGameOddsAt(
+					ctx,
+					store,
+					g,
+					dl.CreatedAt,
+					g.Kickoff,
+					matchGames,
+					rosterByGame[gameID],
+					priorNFLverseByTeam,
+					linesCache,
+					propsCache,
+				)
+				if len(archived) > 0 {
+					creationOdds = make([]db.Odds, len(archived))
+					for i, a := range archived {
+						creationOdds[i] = a.odds
+					}
+				}
+			}
+			rl.LineMove = computeLegLineMove(dl, creationOdds, preKickoffOdds)
+		}
+	}
+}
+
+// computeLegLineMove compares leg's implied probability at creation against the
+// newest archived pre-kickoff price for the same book (when creationOdds
+// uniquely identifies one book at that line and price) or the pre-kickoff
+// consensus at the same line. Returns nil when no pre-kickoff row matches the
+// leg's selection and exact line.
+func computeLegLineMove(leg db.Leg, creationOdds, preKickoffOdds []db.Odds) *float64 {
+	if leg.Odds == 0 {
+		return nil
+	}
+	entryProb := parlay.ImpliedProb(leg.Odds)
+	if entryProb <= 0 {
+		return nil
+	}
+
+	closingByBook := make(map[string]float64)
+	for _, row := range preKickoffOdds {
+		if !row.MatchesSelection(leg) || !db.SameLine(row.Line, leg.Line) {
+			continue
+		}
+		prob := parlay.ImpliedProb(row.Price)
+		if prob <= 0 {
+			continue
+		}
+		book := db.NormalizeBook(row.Book)
+		if book == "" {
+			continue
+		}
+		if _, exists := closingByBook[book]; !exists {
+			closingByBook[book] = prob
+		}
+	}
+	if len(closingByBook) == 0 {
+		return nil
+	}
+
+	matchedBook := ""
+	bookMatches := 0
+	seenCreationBooks := make(map[string]bool)
+	for _, row := range creationOdds {
+		if !row.MatchesSelection(leg) || !db.SameLine(row.Line, leg.Line) || row.Price != leg.Odds {
+			continue
+		}
+		book := db.NormalizeBook(row.Book)
+		if book == "" || seenCreationBooks[book] {
+			continue
+		}
+		seenCreationBooks[book] = true
+		matchedBook = book
+		bookMatches++
+	}
+
+	if bookMatches == 1 {
+		if closingProb, ok := closingByBook[matchedBook]; ok {
+			move := closingProb - entryProb
+			return &move
+		}
+	}
+
+	sum := 0.0
+	for _, prob := range closingByBook {
+		sum += prob
+	}
+	consensusProb := sum / float64(len(closingByBook))
+	move := consensusProb - entryProb
+	return &move
 }

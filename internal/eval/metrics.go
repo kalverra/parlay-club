@@ -89,6 +89,8 @@ type BandStats struct {
 	Lift           float64 `json:"lift"`
 	FlatROI        float64 `json:"flat_roi"`
 	BrierScore     float64 `json:"brier_score"`
+	LineMoveCount  int     `json:"line_move_count,omitempty"`
+	AvgLineMove    float64 `json:"avg_line_move,omitempty"`
 }
 
 // FactorStats holds per-factor attribution across decided legs.
@@ -296,6 +298,8 @@ type bandAccum struct {
 	impliedProbSum float64
 	unitsSum       float64
 	brierSum       float64
+	lineMoveCount  int
+	lineMoveSum    float64
 }
 
 func (a *bandAccum) add(result parlay.Result, decimalOdds float64) {
@@ -327,6 +331,14 @@ func (a *bandAccum) add(result parlay.Result, decimalOdds float64) {
 	}
 }
 
+func (a *bandAccum) addLineMove(move *float64) {
+	if move == nil {
+		return
+	}
+	a.lineMoveCount++
+	a.lineMoveSum += *move
+}
+
 func (a *bandAccum) stats() BandStats {
 	decided := a.wins + a.losses
 	s := BandStats{
@@ -345,6 +357,10 @@ func (a *bandAccum) stats() BandStats {
 		s.Lift = float64(a.oddsWins)/float64(a.oddsCount) - s.AvgImpliedProb
 		s.FlatROI = a.unitsSum / float64(a.oddsCount)
 		s.BrierScore = a.brierSum / float64(a.oddsCount)
+	}
+	if a.lineMoveCount > 0 {
+		s.LineMoveCount = a.lineMoveCount
+		s.AvgLineMove = a.lineMoveSum / float64(a.lineMoveCount)
 	}
 	return s
 }
@@ -530,7 +546,9 @@ func evaluateWithEngine(
 			band := normalizeBand(lg.Letter)
 			dec := legDecimalOdds(rl)
 			legBands[band].add(rl.Result, dec)
+			legBands[band].addLineMove(rl.LineMove)
 			weekLegBands[band].add(rl.Result, dec)
+			weekLegBands[band].addLineMove(rl.LineMove)
 			weekOverallLegs.add(rl.Result, dec)
 			calib.addLeg(rl, lg, week.Games)
 			explain.addLeg(lg)

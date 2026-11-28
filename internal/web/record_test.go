@@ -479,7 +479,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	toughBody := html.UnescapeString(toughRec.Body.String())
 	assert.Contains(t, toughBody, `data-process-outcome="tough_beat"`)
 	assert.Contains(t, toughBody, "Tough Beat")
-	assert.Contains(t, toughBody, "Good process, bad variance. Don't tilt.")
+	assert.Contains(t, toughBody, "Fair price, didn't land. That's variance.")
 	assert.Contains(t, toughBody, "badge-lost")
 
 	donationRec := httptest.NewRecorder()
@@ -491,7 +491,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	donationBody := html.UnescapeString(donationRec.Body.String())
 	assert.Contains(t, donationBody, `data-process-outcome="book_donation"`)
 	assert.Contains(t, donationBody, "Book Donation")
-	assert.Contains(t, donationBody, "The exact trap we flagged hit.")
+	assert.Contains(t, donationBody, "Steep price, and it didn't land.")
 	assert.Contains(t, donationBody, "badge-lost")
 
 	// /record renders the Graded slips section with Build grade and Process vs. Outcome stamps.
@@ -508,7 +508,9 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, recBody, `data-process-outcome="tough_beat"`)
 	assert.Contains(t, recBody, `data-process-outcome="book_donation"`)
 	assert.Contains(t, recBody, "Tough Beat")
+	assert.Contains(t, recBody, "Fair price, didn't land. That's variance.")
 	assert.Contains(t, recBody, "Book Donation")
+	assert.Contains(t, recBody, "Steep price, and it didn't land.")
 
 	// /record/members/{id} renders Build grade and Process vs. Outcome stamps on the member's bet cards.
 	memRec := httptest.NewRecorder()
@@ -524,7 +526,9 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, memBody, `data-process-outcome="tough_beat"`)
 	assert.Contains(t, memBody, `data-process-outcome="book_donation"`)
 	assert.Contains(t, memBody, "Tough Beat")
+	assert.Contains(t, memBody, "Fair price, didn't land. That's variance.")
 	assert.Contains(t, memBody, "Book Donation")
+	assert.Contains(t, memBody, "Steep price, and it didn't land.")
 }
 
 func TestRecordBookDollarPLWithAndWithoutProtectionFee(t *testing.T) {

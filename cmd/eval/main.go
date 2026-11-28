@@ -629,16 +629,45 @@ func writeCoverage(ew *errWriter, c eval.DataCoverage) {
 	)
 }
 
+func hasBandLineMove(bands []eval.BandStats) bool {
+	for _, b := range bands {
+		if b.LineMoveCount > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func formatBandLineMove(b eval.BandStats) string {
+	if b.LineMoveCount == 0 {
+		return "n/a"
+	}
+	return fmt.Sprintf("%+.1fpp", b.AvgLineMove*100)
+}
+
 func writeBandsTable(w io.Writer, bands []eval.BandStats) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	ew := &errWriter{w: tw}
-	ew.println("Band\tTotal\tDecided\tW-L-P\tWinRate\tImplied\tLift\tFlatROI\tBrier")
+	showLineMove := hasBandLineMove(bands)
+	if showLineMove {
+		ew.println("Band\tTotal\tDecided\tW-L-P\tWinRate\tImplied\tLift\tFlatROI\tBrier\tLineMove")
+	} else {
+		ew.println("Band\tTotal\tDecided\tW-L-P\tWinRate\tImplied\tLift\tFlatROI\tBrier")
+	}
 	for _, b := range bands {
-		ew.printf(
-			"%s\t%d\t%d\t%d-%d-%d\t%.3f\t%.3f\t%+.3f\t%+.3f\t%.4f\n",
-			b.Band, b.Total, b.Decided, b.Wins, b.Losses, b.Pushes,
-			b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore,
-		)
+		if showLineMove {
+			ew.printf(
+				"%s\t%d\t%d\t%d-%d-%d\t%.3f\t%.3f\t%+.3f\t%+.3f\t%.4f\t%s\n",
+				b.Band, b.Total, b.Decided, b.Wins, b.Losses, b.Pushes,
+				b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore, formatBandLineMove(b),
+			)
+		} else {
+			ew.printf(
+				"%s\t%d\t%d\t%d-%d-%d\t%.3f\t%.3f\t%+.3f\t%+.3f\t%.4f\n",
+				b.Band, b.Total, b.Decided, b.Wins, b.Losses, b.Pushes,
+				b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore,
+			)
+		}
 	}
 	if ew.err != nil {
 		return ew.err
@@ -888,14 +917,28 @@ func hasBandDiffTotals(diffs []eval.BandDiff) bool {
 }
 
 func writeBandsMarkdown(ew *errWriter, bands []eval.BandStats) {
-	ew.println("| Band | Total | Decided | W-L-P | Win Rate | Implied | Lift | Flat ROI | Brier |")
-	ew.println("| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |")
+	showLineMove := hasBandLineMove(bands)
+	if showLineMove {
+		ew.println("| Band | Total | Decided | W-L-P | Win Rate | Implied | Lift | Flat ROI | Brier | Line Move |")
+		ew.println("| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
+	} else {
+		ew.println("| Band | Total | Decided | W-L-P | Win Rate | Implied | Lift | Flat ROI | Brier |")
+		ew.println("| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |")
+	}
 	for _, b := range bands {
-		ew.printf(
-			"| %s | %d | %d | %d-%d-%d | %.3f | %.3f | %+.3f | %+.3f | %.4f |\n",
-			b.Band, b.Total, b.Decided, b.Wins, b.Losses, b.Pushes,
-			b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore,
-		)
+		if showLineMove {
+			ew.printf(
+				"| %s | %d | %d | %d-%d-%d | %.3f | %.3f | %+.3f | %+.3f | %.4f | %s |\n",
+				b.Band, b.Total, b.Decided, b.Wins, b.Losses, b.Pushes,
+				b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore, formatBandLineMove(b),
+			)
+		} else {
+			ew.printf(
+				"| %s | %d | %d | %d-%d-%d | %.3f | %.3f | %+.3f | %+.3f | %.4f |\n",
+				b.Band, b.Total, b.Decided, b.Wins, b.Losses, b.Pushes,
+				b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore,
+			)
+		}
 	}
 }
 
