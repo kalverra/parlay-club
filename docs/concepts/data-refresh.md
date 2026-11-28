@@ -339,9 +339,9 @@ a listener never refetches a write that might roll back. A no-op rerun publishes
 `LIVE`, or any `SCHEDULED` game kicks off within the next 30 minutes. A `FINAL` game is never live, even when its
 kickoff was recent, and a scheduled game whose kickoff has passed is not either.
 
-The check reads the week's games with a 5 second timeout. A read error returns false, so the stream falls back to the
-idle deadline rather than staying open on a guess. The stream itself uses a 15 minute deadline inside the live window;
-see [Live updates](live-updates.md).
+The check reads the week's games with a 5 second timeout; a read error returns false, so the stream falls back to the
+idle deadline. A locked slip's kickoff wake-up reconnects at the next kickoff, so the server picks this window and starts
+its 25-second tick. The stream's live deadline is 15 minutes; see [Live updates](live-updates.md).
 
 ## Guardrails
 

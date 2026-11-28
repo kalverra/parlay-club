@@ -225,6 +225,6 @@ trivial to revert)
       in `web/templates/partials.html`, add the 850ms `.live-flash` keyframe animation (with `prefers-reduced-motion`
       guard) in `web/tailwind/input.css`, regenerate `web/static/app.css`, implement the swap diff in
       `web/static/app.js`, and add template and static assertions.
-- [ ] Docs: update `docs/concepts/live-updates.md`, `docs/concepts/data-refresh.md`, and `docs/reference/routes.md` to
+- [x] Docs: update `docs/concepts/live-updates.md`, `docs/concepts/data-refresh.md`, and `docs/reference/routes.md` to
   document `event: live-state`, `?mode=pick` pre-game odds ticks, live-aware idle/pause pill, kickoff wake-up, and
   change highlights.

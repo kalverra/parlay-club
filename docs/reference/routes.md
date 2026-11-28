@@ -183,7 +183,7 @@ slip outside every group is 404.
 | `POST /slips/{id}/unlock`                  | Clear every member's lock                                       | Panel partial with `Hx-Trigger: slip-updated`. |
 | `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial; invalid inputs answer 422. |
 | `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial. |
-| `GET /slips/{id}/events`                   | Live updates for the slip and its week                          | `text/event-stream`; see below. |
+| `GET /slips/{id}/events`                   | Live updates for the slip and its week; optional `?mode=pick` on an `OPEN` pick board | `text/event-stream`; see below. |
 
 The leg form takes `market_type`, `selection`, `team`, `player_name`, `player_id`, `side`, `line`, `odds`, and
 `game_id`. The form provides a `<datalist>` of player names (`WeekPlayerNames`) populated from the week's rosters and
@@ -226,7 +226,10 @@ the stream stays open, stopping on disconnect, `bye` deadline, or `Shutdown`. An
 omitted in sandbox). A `LOCKED` pick board and the slip page use the plain URL. The slip page sets `data-live-url` for
 `OPEN` and `LOCKED` slips so the client opens the stream, and omits it for `GRADED` slips. A `LOCKED` slip that has not
 gone live also sets `data-next-kickoff` to its earliest upcoming `SCHEDULED` kickoff, so the client reconnects then and
-the server opens its live window. See [Live updates](../concepts/live-updates.md).
+the server opens its live window. The slip header and pick board render `[data-live-status]`, which the client sets to
+LIVE (or Auto-updating) while connected, Reconnecting… after a drop, or Paused · Resume once idle; tapping resume
+reopens the stream. Value cells carry `data-live-key`, so a swap flashes only the odds, scores, stats, and chances whose
+text changed. See [Live updates](../concepts/live-updates.md).
 
 `POST /slips/{id}/live/refresh` loads the slip (404 if missing or outside the active group), runs
 `ForceLiveRefresh(ctx, slip.ID, slip.WeekID)` (spending zero paid odds credits, subject to a 10-second per-slip
