@@ -251,7 +251,7 @@ Risk: low (additive functions with deterministic table-driven unit tests and zer
       `EffectiveOdds`, `WagerPL`, and `EvaluateProtection` (`ProtectionVerdict`, `ProtectionLeg`, `ProtectionAdvice`),
       plus table-driven tests in `internal/parlay/protection_test.go` covering 0% and 3% fees, boosts,
       `WON`/`LOST`/`PUSH`/`VOID` settlement, voided legs, and take/borderline/skip/none verdicts.
-- [ ] Docs: update `docs/reference/odds-math.md` with the protection fee, outlay, effective odds, `WagerPL`, and
+- [x] Docs: update `docs/reference/odds-math.md` with the protection fee, outlay, effective odds, `WagerPL`, and
   `EvaluateProtection` formulas and API table entries.
 
 ### Phase 2: Persist protection fee on wagers and settle in Record Book

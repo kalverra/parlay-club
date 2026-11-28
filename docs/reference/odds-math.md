@@ -2,8 +2,8 @@
 id: odds-math
 title: Odds math
 type: reference
-summary: Formulas in internal/parlay for odds, implied probability, multiplicative, Power, and Shin de-vigging, price edge, fair EV, payouts, and units, plus internal/progress for live leg and parlay progress and hit probability.
-tags: [odds, parlay, math, payout, units, reference-price, implied-probability, devig, power-devig, shin-devig, price-edge, fair-ev, live-progress, hit-probability]
+summary: Formulas in internal/parlay for odds, implied probability, multiplicative, Power, and Shin de-vigging, price edge, fair EV, payouts, units, and injury protection, plus internal/progress for live leg and parlay progress and hit probability.
+tags: [odds, parlay, math, payout, units, injury-protection, reference-price, implied-probability, devig, power-devig, shin-devig, price-edge, fair-ev, live-progress, hit-probability]
 ---
 
 # Odds math
@@ -92,6 +92,69 @@ stake + stake × (D − 1) × (1 + boost/100)
 | `LOST`                     | `−1`    |
 | `PUSH`, `VOID`             | `0`     |
 | `PENDING`, `NEEDS_GRADING` | `0`     |
+
+## Injury protection
+
+Sportsbook injury protection adds a non-refundable surcharge (`DefaultProtectionFeePct = 3.0`, i.e. 3%) on top of the
+base stake. Gross `Payout` stays anchored to the base stake because books do not pay out on the surcharge.
+
+### Protection fee, outlay, net profit, and effective odds
+
+```text
+fee            = stake × feePct / 100              (0 when stake ≤ 0, feePct ≤ 0, or non-finite)
+totalOutlay    = stake + fee
+netProfit      = Payout(stake, D, boost) - totalOutlay
+effectiveOdds  = Payout(1, D, boost) / TotalOutlay(1, feePct)   (0 when D ≤ 1 or non-finite)
+```
+
+For example, a `$10` bet at `+400` (`5.00x`) with a `3%` fee has a `$0.30` fee, `$10.30` total outlay, `$50.00` gross
+return, `$39.70` net profit, and `4.85x` (`+385`) effective odds.
+
+### Wager P/L (`WagerPL`)
+
+`WagerPL(result, stake, decimal, boostPct, feePct)` computes settled dollar P/L for a personal wager:
+
+| Result                     | Dollar P/L                                  |
+| -------------------------- | ------------------------------------------- |
+| `WON`                      | `NetProfit(stake, decimal, boostPct, feePct)` |
+| `LOST`                     | `−TotalOutlay(stake, feePct)`               |
+| `PUSH`, `VOID`             | `−ProtectionFee(stake, feePct)`             |
+| `PENDING`, `NEEDS_GRADING` | `0`                                         |
+
+On `PUSH` or `VOID`, the base stake returns while the non-refundable protection fee remains spent.
+
+### Protection advice (`EvaluateProtection`)
+
+`EvaluateProtection(legs, feePct)` estimates whether paying a flat protection surcharge is worthwhile for the counting
+legs (`Result.Counts() == true`, excluding `PUSH` and `VOID`). Negative or non-finite `feePct` is treated as `0`.
+
+Each eligible counting leg (`ProtectionLeg.Eligible == true`) contributes an uncashed paid-window exit probability `q_i`
+by `Position` (case-insensitive, trimmed):
+
+| Position | `q_i`   |
+| -------- | ------- |
+| `RB`     | `0.018` |
+| `TE`     | `0.016` |
+| `WR`     | `0.015` |
+| `QB`     | `0.008` |
+| `K`      | `0.004` |
+| Other / empty | `0.014` |
+
+With `N = TotalCount` counting legs and `vigPerLeg = 0.95`:
+
+```text
+E_0        = clamp(0.95^N, 0.40, 0.98)
+EstGainPct = 100 × E_0 × Σ(q_i / 0.95)   (summed over eligible counting legs)
+```
+
+Verdict thresholds against `feePct`:
+
+| Condition                     | `Verdict`              | Meaning                                     |
+| ----------------------------- | ---------------------- | ------------------------------------------- |
+| `EligibleCount == 0`          | `ProtectionNone` (`"none"`) | No eligible props; callout omitted.    |
+| `EstGainPct >= feePct + 0.5`  | `ProtectionTake` (`"take"`) | `"Consider {fee}% protection"`.        |
+| `EstGainPct >= feePct - 0.5`  | `ProtectionBorderline` (`"borderline"`) | `"Close call on {fee}% protection"`. |
+| Otherwise                     | `ProtectionSkip` (`"skip"`) | `"Skip {fee}% protection"`.            |
 
 ## Implied probability and de-vigging
 
@@ -360,6 +423,12 @@ person logged a wager.
 | `CombinedOdds(legs []Leg) float64`                          | Product of counting leg decimals, or `1`.               |
 | `ReferencePrice(candidates []float64, own float64) float64` | Candidate median, or `own` when empty.                  |
 | `Payout(stake, decimal, boostPct float64) float64`          | Total return including the stake.                       |
+| `ProtectionFee(stake, feePct float64) float64`              | Non-refundable protection surcharge, or `0` for invalid inputs. |
+| `TotalOutlay(stake, feePct float64) float64`                | Base stake plus `ProtectionFee`.                        |
+| `NetProfit(stake, decimal, boostPct, feePct float64) float64` | Net winning profit (`Payout - TotalOutlay`).          |
+| `EffectiveOdds(decimal, boostPct, feePct float64) float64`  | True return multiple per dollar risked, or `0` for `d ≤ 1`. |
+| `WagerPL(result Result, stake, decimal, boostPct, feePct float64) float64` | Settled personal wager dollar P/L after protection fee. |
+| `EvaluateProtection(legs []ProtectionLeg, feePct float64) ProtectionAdvice` | Deterministic protection recommendation (`take`, `borderline`, `skip`, or `none`). |
 | `Units(result Result, decimal float64) float64`             | Profit in units for a graded slip.                      |
 | `Result.Counts() bool`                                      | False for `PUSH` and `VOID`.                            |
 
