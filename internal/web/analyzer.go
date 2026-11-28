@@ -58,9 +58,19 @@ type GradeView struct {
 	SignalPills     []SignalPillView  // max 3 clickable Layer 1/2 pills
 	ContextRadar    []ContextNoteView // max 4 "Why the line is here" context notes
 	HeadsUp         string            // strongest Against note, shown on glance card even on A grades
+	ModelLean       *ModelLeanView    // independent model lean (nil when unavailable/inadequate)
 	CleanupNudge    string            // optional 1-line structural improvement
 	WhyPopovers     []GradeWhyPopover // Layer 3 live-slip popovers
 	ModelCard       []string          // 4-bullet Model Card
+}
+
+// ModelLeanView formats an analyzer.ModelLean for the drawer and glance card.
+type ModelLeanView struct {
+	Copy         string // e.g. "Our model leans Under: 58% vs. market 52%."
+	Source       string // "v2 prop model" | "nfelo"
+	CountsToward bool   // true when the real-line gate passed for this market
+	GateNote     string // "Explain-only until it beats real lines" or passed sample note
+	ShowOnGlance bool   // true when |model - fair| >= 4 percentage points
 }
 
 // SignalPillView is a compact clickable diagnostic badge on Layer 1 cards.
@@ -346,6 +356,7 @@ type gradeBuildInput struct {
 	multiLeg       bool
 	thinData       bool
 	thinReason     string
+	lean           *analyzer.ModelLean
 	pillars        []analyzer.PillarScore
 	factors        []analyzer.GradeFactor
 	diagnostics    analyzer.BuildDiagnostics
@@ -363,6 +374,7 @@ func LegGradeView(lg analyzer.LegGrade) GradeView {
 		uncertain:      lg.Uncertain,
 		thinData:       lg.ThinData,
 		thinReason:     lg.ThinReason,
+		lean:           lg.Lean,
 		pillars:        lg.Pillars,
 		factors:        lg.Factors,
 		diagnostics:    lg.Diagnostics,
@@ -529,6 +541,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		SignalPills:     signalPills,
 		ContextRadar:    contextRadar,
 		HeadsUp:         headsUp,
+		ModelLean:       buildModelLeanView(in.lean),
 		CleanupNudge:    strings.TrimSpace(diag.CleanupNudge),
 		WhyPopovers:     whyPopovers,
 		ModelCard:       buildModelCard(),
@@ -692,6 +705,57 @@ func buildHeadsUp(notes []ContextNoteView) string {
 		}
 	}
 	return ""
+}
+
+const (
+	defaultModelLeanGateNote = "Explain-only until it beats real lines"
+	glanceModelLeanMinDiff   = 0.04 - 1e-9
+)
+
+func buildModelLeanView(lean *analyzer.ModelLean) *ModelLeanView {
+	if lean == nil {
+		return nil
+	}
+	if lean.ModelProb <= 0 || lean.ModelProb >= 1 || lean.FairProb <= 0 || lean.FairProb >= 1 ||
+		math.IsNaN(lean.ModelProb) || math.IsNaN(lean.FairProb) {
+		return nil
+	}
+	side := strings.TrimSpace(lean.Side)
+	opp := strings.TrimSpace(lean.OppositeSide)
+	modelProb := lean.ModelProb
+	fairProb := lean.FairProb
+	if modelProb < fairProb {
+		modelProb = 1.0 - modelProb
+		fairProb = 1.0 - fairProb
+		switch {
+		case opp != "":
+			side = opp
+		case side != "":
+			side = "against " + side
+		default:
+			side = "the other side"
+		}
+	} else if side == "" {
+		side = "this pick"
+	}
+
+	gateNote := strings.TrimSpace(lean.GateNote)
+	if gateNote == "" {
+		gateNote = defaultModelLeanGateNote
+	}
+
+	return &ModelLeanView{
+		Copy: fmt.Sprintf(
+			"Our model leans %s: %d%% vs. market %d%%.",
+			side,
+			int(math.Round(modelProb*100)),
+			int(math.Round(fairProb*100)),
+		),
+		Source:       strings.TrimSpace(lean.Source),
+		CountsToward: lean.CountsToward,
+		GateNote:     gateNote,
+		ShowOnGlance: math.Abs(lean.ModelProb-lean.FairProb) >= glanceModelLeanMinDiff,
+	}
 }
 
 func buildWhyPopovers(

@@ -481,7 +481,7 @@ the seam)
   - Ship with no passed gates.
   - Tests: no-gate, matching-gate, and mismatched-hash fixtures; a nil lean for missing stats; a highlights test proving
     model-favored, worse-than-fair legs never surface.
-- [ ] Render the Model lean block in the drawer and the glance-card lean line (|model − fair| ≥ 4 points).
+- [x] Render the Model lean block in the drawer and the glance-card lean line (|model − fair| ≥ 4 points).
   - Copy: "Our model leans …", labeled "Explain-only until it beats real lines" or with the passed gate's sample note.
   - Add a CI test enforcing the gate provenance rules (archive source, n ≥ 250, positive skill and ROI, weeks after
     `CalWeeks`).

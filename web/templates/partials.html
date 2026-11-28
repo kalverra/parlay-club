@@ -3459,6 +3459,11 @@
       <span class="font-semibold">Heads up:</span> {{.Grade.HeadsUp}}
     </p>
   {{end}}
+  {{if and .Grade.ModelLean .Grade.ModelLean.ShowOnGlance}}
+    <p class="w-full text-[11px] leading-snug text-ink-muted" data-model-lean-glance>
+      {{.Grade.ModelLean.Copy}}
+    </p>
+  {{end}}
   <dialog class="leg-sheet" data-grade-drawer aria-label="{{.HeaderLabel}}">
     <div class="max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl sm:rounded-2xl">
       <div class="flex items-start justify-between gap-3 border-b border-line pb-2.5">
@@ -3627,6 +3632,18 @@
               {{end}}
             </ul>
           {{end}}
+        </div>
+      {{end}}
+
+      {{if .Grade.ModelLean}}
+        <div class="rounded-md border border-line bg-surface-2 p-2 space-y-1 transition" data-model-lean>
+          <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+            <span class="font-medium text-ink">Model lean</span>
+            <span class="rounded-full border px-1.5 py-0.5 text-[10px] font-medium {{if .Grade.ModelLean.CountsToward}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-ink-muted{{end}}" data-model-lean-gate>
+              {{.Grade.ModelLean.GateNote}}
+            </span>
+          </div>
+          <p class="text-[11px] leading-snug text-ink-muted" data-model-lean-copy>{{.Grade.ModelLean.Copy}}</p>
         </div>
       {{end}}
 

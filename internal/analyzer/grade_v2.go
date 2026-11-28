@@ -1142,10 +1142,13 @@ func resolveLegLeanAndProb(
 	cfg V2Config,
 ) (float64, *ModelLean) {
 	calibratedProb := fairRef.Prob
+	sideLabel, oppLabel := leanSideLabels(leg, game)
 	if pred != nil {
 		mg, passed := lookupMarketGate(bundle, market)
 		lean := &ModelLean{
 			Market:       market,
+			Side:         sideLabel,
+			OppositeSide: oppLabel,
 			ModelProb:    clampProb(pred.ModelProb, v2MinClampedProb, v2MaxClampedProb),
 			FairProb:     fairRef.Prob,
 			Source:       leanSourceV2Prop,
@@ -1169,6 +1172,8 @@ func resolveLegLeanAndProb(
 			mg, passed := lookupMarketGate(bundle, gateKey)
 			lean := &ModelLean{
 				Market:       gateKey,
+				Side:         sideLabel,
+				OppositeSide: oppLabel,
 				ModelProb:    nfeloProb,
 				FairProb:     fairRef.Prob,
 				Source:       leanSourceNfelo,
@@ -1185,6 +1190,31 @@ func resolveLegLeanAndProb(
 	}
 
 	return calibratedProb, nil
+}
+
+func leanSideLabels(leg Leg, game Game) (string, string) {
+	switch strings.ToUpper(strings.TrimSpace(leg.Side)) {
+	case "OVER":
+		return "Over", "Under"
+	case "UNDER":
+		return "Under", "Over"
+	case "YES":
+		return "Yes", "No"
+	case "TEAM":
+		team := strings.TrimSpace(leg.Team)
+		opp := ""
+		if team != "" {
+			switch {
+			case strings.EqualFold(team, game.Home):
+				opp = strings.TrimSpace(game.Away)
+			case strings.EqualFold(team, game.Away):
+				opp = strings.TrimSpace(game.Home)
+			}
+		}
+		return team, opp
+	default:
+		return "", ""
+	}
 }
 
 func resolveNfeloLeanProb(leg Leg, game Game, cfg V2Config) float64 {

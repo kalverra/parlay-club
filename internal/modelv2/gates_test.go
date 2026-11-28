@@ -102,3 +102,98 @@ func TestLoadGateFileFromFS_NoGateMatchingAndMismatched(t *testing.T) {
 		assert.False(t, passYdsPassed)
 	})
 }
+
+func TestEmbeddedGates_ProvenanceRules(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := modelv2.LoadEmbedded()
+	require.NoError(t, err)
+	require.NotEmpty(t, bundle.SHA256)
+
+	// Absent gates.json is valid (explain-only); when present, it must match the
+	// embedded artifact SHA-256 and every passed gate must satisfy provenance.
+	if bundle.Gates != nil {
+		require.NoError(t, modelv2.ValidateGateProvenance(bundle.Gates, bundle.SHA256))
+	}
+}
+
+func TestValidateGateProvenance(t *testing.T) {
+	t.Parallel()
+
+	const sha = "deadbeef"
+	validGate := func() modelv2.MarketGate {
+		return modelv2.MarketGate{
+			Passed:       true,
+			LogLossSkill: 0.015,
+			BrierSkill:   0.011,
+			FlatROI:      0.028,
+			Provenance: modelv2.Provenance{
+				DataSource: "archive",
+				Samples:    320,
+				Seasons:    []int{2026},
+				CalWeeks:   []string{"2026-REG-8", "2026-REG-9"},
+				Weeks:      []string{"2026-REG-10", "2026-REG-11"},
+				Books:      []string{"draftkings", "fanduel"},
+			},
+		}
+	}
+
+	t.Run("valid passed gate passes provenance check", func(t *testing.T) {
+		t.Parallel()
+		gf := &modelv2.GateFile{
+			ArtifactSHA256: sha,
+			Markets: map[string]modelv2.MarketGate{
+				"REC_YDS":  validGate(),
+				"PASS_YDS": {Passed: false},
+			},
+		}
+		require.NoError(t, modelv2.ValidateGateProvenance(gf, sha))
+	})
+
+	cases := []struct {
+		name   string
+		mutate func(*modelv2.MarketGate)
+	}{
+		{
+			name:   "non-archive data source rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.Provenance.DataSource = "synthetic" },
+		},
+		{
+			name:   "samples below 250 rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.Provenance.Samples = 249 },
+		},
+		{
+			name:   "non-positive log-loss skill rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.LogLossSkill = 0 },
+		},
+		{
+			name:   "non-positive flat ROI rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.FlatROI = -0.005 },
+		},
+		{
+			name:   "empty eval weeks rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.Provenance.Weeks = nil },
+		},
+		{
+			name:   "eval weeks overlapping cal_weeks rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.Provenance.Weeks = []string{"2026-REG-9", "2026-REG-10"} },
+		},
+		{
+			name:   "eval weeks before cal_weeks rejected",
+			mutate: func(mg *modelv2.MarketGate) { mg.Provenance.Weeks = []string{"2026-REG-7"} },
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mg := validGate()
+			tc.mutate(&mg)
+			gf := &modelv2.GateFile{
+				ArtifactSHA256: sha,
+				Markets:        map[string]modelv2.MarketGate{"REC_YDS": mg},
+			}
+			assert.Error(t, modelv2.ValidateGateProvenance(gf, sha))
+		})
+	}
+}

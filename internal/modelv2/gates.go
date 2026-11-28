@@ -5,11 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"sort"
+	"strconv"
+	"strings"
 )
 
 // DefaultGatesPath is the embedded real-line gate manifest paired with the
 // default artifact bundle.
 const DefaultGatesPath = "artifacts/gates.json"
+
+// MinGateSamples is the minimum real-line sample count required for a market
+// gate to pass.
+const MinGateSamples = 250
 
 // GateFile records per-market real-line validation gates bound to a specific
 // ArtifactBundle SHA-256 digest. Missing, malformed, or hash-mismatched gate
@@ -93,4 +100,136 @@ func (g *GateFile) MarketPassed(market string) (MarketGate, bool) {
 		return MarketGate{}, false
 	}
 	return mg, true
+}
+
+// ValidateGateProvenance verifies that gf matches artifactSHA256 and that every
+// passed market satisfies the real-line provenance rules: archive data source,
+// at least MinGateSamples (250) samples, positive log-loss skill and flat ROI,
+// and evaluation weeks strictly after CalWeeks.
+func ValidateGateProvenance(gf *GateFile, artifactSHA256 string) error {
+	if gf == nil {
+		return errors.New("gate file is nil")
+	}
+	if !gf.MatchesArtifact(artifactSHA256) {
+		return fmt.Errorf("gate file artifact_sha256 %q does not match bundle %q", gf.ArtifactSHA256, artifactSHA256)
+	}
+	markets := make([]string, 0, len(gf.Markets))
+	for m := range gf.Markets {
+		markets = append(markets, m)
+	}
+	sort.Strings(markets)
+	for _, market := range markets {
+		if err := ValidateMarketGateProvenance(market, gf.Markets[market]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ValidateMarketGateProvenance checks the provenance rules for one MarketGate.
+// Markets with Passed == false are always valid.
+func ValidateMarketGateProvenance(market string, mg MarketGate) error {
+	if !mg.Passed {
+		return nil
+	}
+	if mg.Provenance.DataSource != "archive" {
+		return fmt.Errorf("passed gate %s must use archive data_source, got %q", market, mg.Provenance.DataSource)
+	}
+	if mg.Provenance.Samples < MinGateSamples {
+		return fmt.Errorf(
+			"passed gate %s requires at least %d samples, got %d",
+			market,
+			MinGateSamples,
+			mg.Provenance.Samples,
+		)
+	}
+	if mg.LogLossSkill <= 0 {
+		return fmt.Errorf("passed gate %s requires positive log_loss_skill, got %v", market, mg.LogLossSkill)
+	}
+	if mg.FlatROI <= 0 {
+		return fmt.Errorf("passed gate %s requires positive flat_roi, got %v", market, mg.FlatROI)
+	}
+	if len(mg.Provenance.Weeks) == 0 {
+		return fmt.Errorf("passed gate %s requires non-empty evaluation weeks", market)
+	}
+	return validateWeeksAfterCalWeeks(market, mg.Provenance.Weeks, mg.Provenance.CalWeeks)
+}
+
+func validateWeeksAfterCalWeeks(market string, weeks, calWeeks []string) error {
+	parsedEval := make([]gateWeek, 0, len(weeks))
+	for _, raw := range weeks {
+		w, err := parseGateWeek(raw)
+		if err != nil {
+			return fmt.Errorf("passed gate %s invalid eval week %q: %w", market, raw, err)
+		}
+		parsedEval = append(parsedEval, w)
+	}
+	if len(calWeeks) == 0 {
+		return nil
+	}
+	var maxCal gateWeek
+	for i, raw := range calWeeks {
+		cw, err := parseGateWeek(raw)
+		if err != nil {
+			return fmt.Errorf("passed gate %s invalid cal_week %q: %w", market, raw, err)
+		}
+		if i == 0 || cw.after(maxCal) {
+			maxCal = cw
+		}
+	}
+	for _, ew := range parsedEval {
+		if !ew.after(maxCal) {
+			return fmt.Errorf(
+				"passed gate %s eval week %s must be strictly after cal_weeks (max %s)",
+				market,
+				ew.raw,
+				maxCal.raw,
+			)
+		}
+	}
+	return nil
+}
+
+type gateWeek struct {
+	raw    string
+	season int
+	phase  int
+	week   int
+}
+
+func (w gateWeek) after(other gateWeek) bool {
+	if w.season != other.season {
+		return w.season > other.season
+	}
+	if w.phase != other.phase {
+		return w.phase > other.phase
+	}
+	return w.week > other.week
+}
+
+func parseGateWeek(raw string) (gateWeek, error) {
+	parts := strings.Split(strings.TrimSpace(raw), "-")
+	if len(parts) != 3 {
+		return gateWeek{}, fmt.Errorf("expected SEASON-PHASE-WEEK, got %q", raw)
+	}
+	season, err := strconv.Atoi(parts[0])
+	if err != nil || season <= 0 {
+		return gateWeek{}, fmt.Errorf("invalid season in %q", raw)
+	}
+	var phase int
+	switch strings.ToUpper(parts[1]) {
+	case "PRE":
+		phase = 0
+	case "REG":
+		phase = 1
+	case "POST":
+		phase = 2
+	default:
+		return gateWeek{}, fmt.Errorf("invalid season phase in %q", raw)
+	}
+	week, err := strconv.Atoi(parts[2])
+	if err != nil || week <= 0 {
+		return gateWeek{}, fmt.Errorf("invalid week number in %q", raw)
+	}
+	return gateWeek{raw: raw, season: season, phase: phase, week: week}, nil
 }

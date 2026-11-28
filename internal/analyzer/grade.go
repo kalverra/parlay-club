@@ -59,6 +59,8 @@ type FairRef struct {
 // fair reference and whether the real-line gate has passed for that market.
 type ModelLean struct {
 	Market       string
+	Side         string  // human label for the leg's side ("Over", "Under", "KC", "Yes")
+	OppositeSide string  // human label for the opposite side ("Under", "Over", "BUF", "No")
 	ModelProb    float64 // model's own probability for the leg's side
 	FairProb     float64 // FairRef.Prob for comparison
 	Source       string  // "v2 prop model" | "nfelo"

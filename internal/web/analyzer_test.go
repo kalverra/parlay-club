@@ -1937,3 +1937,141 @@ func TestGradeView_TicketHoldAndThinDataRendering(t *testing.T) {
 	assert.Contains(t, thinBody, `data-thin-reason`)
 	assert.Contains(t, thinBody, "Not enough data to grade the whole ticket")
 }
+
+func TestGradeView_ModelLeanDrawerAndGlanceCard(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	basePillars := []analyzer.PillarScore{
+		{
+			Key:     analyzer.PillarPriceVig,
+			Label:   "Price & Vig",
+			Score:   77,
+			Tone:    analyzer.ToneNeutral,
+			Summary: "Standard -110 price.",
+		},
+	}
+
+	renderLegCard := func(t *testing.T, gv webui.GradeView) (cardSurface, drawerContent string) {
+		t.Helper()
+		rawHTML, renderErr := renderer.RenderPartial("slip-panel", webui.SlipPage{
+			Slip: &webui.SlipView{
+				ID:     7,
+				Name:   "Sunday Ticket",
+				Status: "OPEN",
+				Members: []webui.SlipMemberView{{
+					User: webui.User{Name: "Ada"},
+					Legs: []webui.LegView{{
+						ID:        11,
+						Selection: "Khalil Shakir Under 54.5 Rec Yds",
+						Odds:      "-110",
+						Grade:     gv,
+					}},
+				}},
+			},
+		})
+		require.NoError(t, renderErr)
+		body := html.UnescapeString(string(rawHTML))
+		drawerIdx := strings.Index(body, "<dialog")
+		require.Positive(t, drawerIdx)
+		return body[:drawerIdx], body[drawerIdx:]
+	}
+
+	t.Run("small lean (<4 pts) renders in drawer only, explain-only label", func(t *testing.T) {
+		t.Parallel()
+		gv := webui.LegGradeView(analyzer.LegGrade{
+			LegID:  1,
+			Letter: "B",
+			Score:  77,
+			Lean: &analyzer.ModelLean{
+				Market:       "REC_YDS",
+				Side:         "Under",
+				OppositeSide: "Over",
+				ModelProb:    0.54,
+				FairProb:     0.52,
+				Source:       "v2 prop model",
+				CountsToward: false,
+				GateNote:     "Explain-only until it beats real lines",
+			},
+			Pillars: basePillars,
+		})
+		require.NotNil(t, gv.ModelLean)
+		assert.False(t, gv.ModelLean.ShowOnGlance)
+		assert.Equal(t, "Our model leans Under: 54% vs. market 52%.", gv.ModelLean.Copy)
+
+		card, drawer := renderLegCard(t, gv)
+		assert.NotContains(t, card, "data-model-lean-glance")
+		assert.NotContains(t, card, "Our model leans")
+		assert.Contains(t, drawer, "data-model-lean")
+		assert.Contains(t, drawer, "Our model leans Under: 54% vs. market 52%.")
+		assert.Contains(t, drawer, "Explain-only until it beats real lines")
+	})
+
+	t.Run("large lean (>=4 pts) renders on glance card and in drawer with passed gate note", func(t *testing.T) {
+		t.Parallel()
+		gv := webui.LegGradeView(analyzer.LegGrade{
+			LegID:  2,
+			Letter: "A",
+			Score:  88,
+			Lean: &analyzer.ModelLean{
+				Market:       "REC_YDS",
+				Side:         "Under",
+				OppositeSide: "Over",
+				ModelProb:    0.58,
+				FairProb:     0.52,
+				Source:       "v2 prop model",
+				CountsToward: true,
+				GateNote:     "Passed real-line check on 412 legs (Wk 10–14)",
+			},
+			Pillars: basePillars,
+		})
+		require.NotNil(t, gv.ModelLean)
+		assert.True(t, gv.ModelLean.ShowOnGlance)
+		assert.Equal(t, "Our model leans Under: 58% vs. market 52%.", gv.ModelLean.Copy)
+
+		card, drawer := renderLegCard(t, gv)
+		assert.Contains(t, card, "data-model-lean-glance")
+		assert.Contains(t, card, "Our model leans Under: 58% vs. market 52%.")
+		assert.Contains(t, drawer, "data-model-lean")
+		assert.Contains(t, drawer, "Our model leans Under: 58% vs. market 52%.")
+		assert.Contains(t, drawer, "Passed real-line check on 412 legs (Wk 10–14)")
+	})
+
+	t.Run("opposite-side lean flips side and probabilities", func(t *testing.T) {
+		t.Parallel()
+		gv := webui.LegGradeView(analyzer.LegGrade{
+			LegID:  3,
+			Letter: "B",
+			Score:  77,
+			Lean: &analyzer.ModelLean{
+				Market:       "PASS_YDS",
+				Side:         "Over",
+				OppositeSide: "Under",
+				ModelProb:    0.42,
+				FairProb:     0.48,
+				Source:       "v2 prop model",
+			},
+			Pillars: basePillars,
+		})
+		require.NotNil(t, gv.ModelLean)
+		assert.True(t, gv.ModelLean.ShowOnGlance)
+		assert.Equal(t, "Our model leans Under: 58% vs. market 52%.", gv.ModelLean.Copy)
+		assert.Equal(t, "Explain-only until it beats real lines", gv.ModelLean.GateNote)
+	})
+
+	t.Run("nil lean omits model lean block and glance line", func(t *testing.T) {
+		t.Parallel()
+		gv := webui.LegGradeView(analyzer.LegGrade{
+			LegID:   4,
+			Letter:  "B",
+			Score:   77,
+			Pillars: basePillars,
+		})
+		assert.Nil(t, gv.ModelLean)
+		card, drawer := renderLegCard(t, gv)
+		assert.NotContains(t, card, "data-model-lean-glance")
+		assert.NotContains(t, drawer, "data-model-lean")
+	})
+}
