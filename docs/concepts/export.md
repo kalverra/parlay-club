@@ -169,6 +169,11 @@ in arrives over `slip-updated` without a reload.
 The card shows, in order:
 
 - the prices note, "Prices may have moved since <time>", from the newest `odds.fetched_at` among the slip's games;
+- an injury-protection callout when the slip has at least one counting eligible player prop (a pre-game `OVER` on
+  passing, rushing, receiving, or kicker props, or `ANYTIME_TD`). `parlay.EvaluateProtection` compares the estimated
+  early-exit coverage against the default 3% fee and renders `Consider 3% protection` (`take`), `Close call on 3%
+  protection` (`borderline`, noting FanDuel's Q2–Q4 window vs. DraftKings' 2nd-half window), or `Skip 3% protection`
+  (`skip`). Game-line-only or `UNDER`-only slips omit the callout;
 - one block per book, ordered with the viewer's `homeBook` first when set on Profile (`GET /me` offers DraftKings,
   FanDuel, or No preference, defaulting to DraftKings first when unset or legacy-unknown). When `MultiGameNote` is true,
   DraftKings shows a heads-up under its heading: "DraftKings links load one game at a time — tap each game below to add

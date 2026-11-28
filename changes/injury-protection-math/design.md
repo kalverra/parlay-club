@@ -286,5 +286,9 @@ form round-trips, while live HTMX checkbox interactions rely on trigger attribut
       profit, effective odds, and protection advice) into `payoutView`/`slip-payout`, and wire the
       `Injury protection (+3% fee)` checkbox (`protection_fee` form field, `Protected (+3%)` pill, total cost, and net
       profit) into `setWager`/`wagerView`/`slip-wager`, with web handler tests.
-- [ ] Docs: update `docs/concepts/slips.md`, `docs/concepts/export.md`, and `docs/reference/routes.md` to document the
+- [x] Docs: update `docs/concepts/slips.md`, `docs/concepts/export.md`, and `docs/reference/routes.md` to document the
   locked-slip protection suggestion, payout `protection` param, and wager `protection_fee` field.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

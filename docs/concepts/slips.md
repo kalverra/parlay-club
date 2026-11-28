@@ -580,22 +580,22 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 
 ## Wagers
 
-While the stateless payout calculator (`GET /slips/{id}/payout`) lets anyone preview hypothetical payouts, each group
-member can also log the actual bet they placed on the slip via the **My wager** form (`slip-wager`). Saved wagers live
-in `wagers` keyed by `(slip_id, user_id)` (`internal/db/wagers.go`, `internal/slips/wagers.go`) and drive personal
-Dollar P/L in the Record Book.
+The stateless payout calculator (`GET /slips/{id}/payout`) previews payouts—including an **Injury protection (+3%)**
+toggle (`?protection=`) for **Total cost**, **Effective odds**, **Net profit**, and the protection advice callout—while
+each group member can log their placed bet via **My wager** (`slip-wager`). Saved wagers live in `wagers` keyed by
+`(slip_id, user_id)` (`internal/db/wagers.go`, `internal/slips/wagers.go`) and drive personal Dollar P/L in the Record
+Book.
 
 - **Who can log:** Any member of the slip's group can save, update (upsert), or clear their own wager at any time via
   `PUT /slips/{id}/wagers/me` and `DELETE /slips/{id}/wagers/me`, whether or not they have legs on the slip and
   regardless of whether the slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
-- **Validation and defaults:** `stake` must be finite and greater than `0`, `odds` must be a valid American price
-  (`<= -100` or `>= 100`), `boost` must be finite and `>= 0` (defaulting to `0` when omitted), `protection_fee_pct`
-  must be finite and between `0` and `100` (defaulting to `0`; non-refundable in `parlay.WagerPL` settlement), and
-  `book` is optional and trimmed to at most 40 characters. When no wager is saved yet, the form prefills `odds` with the
-  slip's current `CombinedOdds` and `boost` with `0`.
-- **Display and live updates:** Once saved, the form shows the calculated return and profit (`parlay.Payout`) and
-  reveals a Clear button (`DELETE /slips/{id}/wagers/me`). Both `SetWager` and `DeleteWager` publish `slip:{id}` on the
-  live hub without writing an activity entry.
+- **Validation and defaults:** `stake` must be finite and `> 0`, `odds` must be `<= -100` or `>= 100`, `boost` must be
+  finite and `>= 0` (default `0`), `protection_fee` (`protection_fee_pct`) must be finite and in `0`–`100` (default `0`;
+  non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars). With no saved wager, `odds` prefills with
+  `CombinedOdds` and `boost` with `0`.
+- **Display and live updates:** Once saved, the form shows return (`parlay.Payout`), net profit (`parlay.NetProfit`), a
+  `Protected (+3%)` pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, and a Clear button
+  (`DELETE /slips/{id}/wagers/me`). Both `SetWager` and `DeleteWager` publish `slip:{id}` without an activity entry.
 
 ## Several slips
 

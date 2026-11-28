@@ -166,8 +166,8 @@ slip outside every group is 404.
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, lock state, and banner                     | Panel partial. Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
-| `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial. Refreshes on `slip-updated`. |
-| `GET /slips/{id}/payout`                   | Payout calculator                                               | Optional `?stake=` and `?boost=`; defaults 10 and 0. Payout partial. |
+| `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
+| `GET /slips/{id}/payout`                   | Payout calculator                                               | Optional `?stake=`, `?boost=`, and `?protection=`; defaults 10, 0, and 0. Payout partial. |
 | `GET /slips/{id}/activity`                 | Activity feed                                                   | Activity partial. Refreshes on `slip-updated`. |
 | `POST /slips/{id}/members`                 | Add a group member from `user_id`                               | Panel partial. |
 | `DELETE /slips/{id}/members/{userID}`      | Remove a member                                                 | Panel partial. |
@@ -210,10 +210,12 @@ again with the same value changes nothing, and a change publishes `slip:{id}` wi
 actor's panel response and the other browsers' refresh both show the new tally. See [Slips](../concepts/slips.md#votes).
 
 `PUT /slips/{id}/wagers/me` saves or updates the signed-in group member's personal wager on the slip (`stake`, `odds`,
-optional `boost`, and optional `book`) and renders the `slip-wager` partial. `DELETE /slips/{id}/wagers/me` removes the
-saved wager idempotently and renders the reset form. Any member of the slip's group can log or clear their own wager
-regardless of slip status. Unreadable numbers, non-positive stakes, American odds between `-99` and `99` (including
-`0`), negative boosts, or book names over 40 characters answer 422. See [Slips](../concepts/slips.md#wagers).
+optional `boost`, optional `protection_fee`, and optional `book`) and renders the `slip-wager` partial (showing a
+`Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** net of the fee when `protection_fee > 0`).
+`DELETE /slips/{id}/wagers/me` removes the saved wager idempotently and renders the reset form. Any member of the slip's
+group can log or clear their own wager regardless of slip status. Unreadable numbers, non-positive stakes, American odds
+between `-99` and `99` (including `0`), negative boosts, protection fees outside `0`–`100`, or book names over 40
+characters answer 422. See [Slips](../concepts/slips.md#wagers).
 
 `GET /slips/{id}/events` serves one connection for one slip. If the slip is already `GRADED`, it answers immediately
 with `event: bye` and returns without subscribing. Otherwise it subscribes to `slip:{id}` and `week:{weekID}`, sends
