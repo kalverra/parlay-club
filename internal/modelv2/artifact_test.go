@@ -279,6 +279,78 @@ func TestValidateCorrMatrix(t *testing.T) {
 	})
 }
 
+func TestArtifactBundleProvenanceValidation(t *testing.T) {
+	t.Parallel()
+
+	base, err := modelv2.LoadEmbedded()
+	require.NoError(t, err)
+
+	cloneBundle := func(t *testing.T) *modelv2.ArtifactBundle {
+		t.Helper()
+		raw, err := json.Marshal(base)
+		require.NoError(t, err)
+		var out modelv2.ArtifactBundle
+		require.NoError(t, json.Unmarshal(raw, &out))
+		return &out
+	}
+
+	t.Run("sufficient market with valid archive provenance passes", func(t *testing.T) {
+		t.Parallel()
+		b := cloneBundle(t)
+		b.CalWeeks = []string{"2024-REG-1", "2024-REG-2"}
+		pm := b.PropModels[modelv2.MarketPassYds]
+		pm.RealLineStatus = "sufficient"
+		pm.Provenance = &modelv2.Provenance{
+			DataSource: "archive",
+			Samples:    300,
+			Seasons:    []int{2024},
+			CalWeeks:   []string{"2024-REG-1", "2024-REG-2"},
+			Weeks:      []string{"2024-REG-3", "2024-REG-4"},
+			Books:      []string{"DraftKings", "FanDuel"},
+		}
+		b.PropModels[modelv2.MarketPassYds] = pm
+		require.NoError(t, b.Validate())
+		assert.Equal(t, []string{"2024-REG-1", "2024-REG-2"}, b.MarketCalWeeks(modelv2.MarketPassYds))
+	})
+
+	t.Run("invalid cal_weeks rejected", func(t *testing.T) {
+		t.Parallel()
+		b := cloneBundle(t)
+		b.CalWeeks = []string{"bad-week"}
+		assert.Error(t, b.Validate())
+	})
+
+	t.Run("sufficient market without archive provenance rejected", func(t *testing.T) {
+		t.Parallel()
+		b := cloneBundle(t)
+		pm := b.PropModels[modelv2.MarketPassYds]
+		pm.RealLineStatus = "sufficient"
+		pm.Provenance = &modelv2.Provenance{
+			DataSource: "none",
+			Samples:    300,
+			CalWeeks:   []string{"2024-REG-1"},
+			Weeks:      []string{"2024-REG-2"},
+		}
+		b.PropModels[modelv2.MarketPassYds] = pm
+		assert.Error(t, b.Validate())
+	})
+
+	t.Run("sufficient market with overlapping cal_weeks rejected", func(t *testing.T) {
+		t.Parallel()
+		b := cloneBundle(t)
+		pm := b.PropModels[modelv2.MarketPassYds]
+		pm.RealLineStatus = "sufficient"
+		pm.Provenance = &modelv2.Provenance{
+			DataSource: "archive",
+			Samples:    300,
+			CalWeeks:   []string{"2024-REG-2"},
+			Weeks:      []string{"2024-REG-2"},
+		}
+		b.PropModels[modelv2.MarketPassYds] = pm
+		assert.Error(t, b.Validate())
+	})
+}
+
 func BenchmarkLoadEmbedded(b *testing.B) {
 	for b.Loop() {
 		bundle, err := modelv2.LoadEmbedded()

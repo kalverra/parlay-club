@@ -125,15 +125,22 @@ func TestEmbeddedTrainedArtifactAndValidationGates(t *testing.T) {
 	assert.NotEqual(t, "v2.0.0-baseline", bundle.Version, "expected real walk-forward trained artifact")
 	assert.GreaterOrEqual(t, len(bundle.TrainedSeasons), 4)
 	assert.GreaterOrEqual(t, len(bundle.Validation.HeldOutSeasons), 3)
-	assert.Positive(t, bundle.Validation.TotalBins)
-	assert.GreaterOrEqual(
-		t,
-		bundle.Validation.PopulatedBins,
-		int(math.Ceil(0.80*float64(bundle.Validation.TotalBins))),
-	)
-	assert.LessOrEqual(t, bundle.Validation.LogLoss, bundle.Validation.MarketLogLoss+1e-4)
-	assert.LessOrEqual(t, bundle.Validation.BrierScore, bundle.Validation.MarketBrierScore+1e-4)
-	assert.Less(t, bundle.Validation.SGPLogLoss, bundle.Validation.NaiveIndepLogLoss)
+	assert.Positive(t, bundle.Validation.OutcomeFitNLL)
+	assert.LessOrEqual(t, bundle.Validation.OutcomeFitNLL, bundle.Validation.NaiveEWMANLL+1e-4)
+	if len(bundle.Validation.SufficientMarkets) > 0 {
+		assert.Positive(t, bundle.Validation.TotalBins)
+		assert.GreaterOrEqual(
+			t,
+			bundle.Validation.PopulatedBins,
+			int(math.Ceil(0.80*float64(bundle.Validation.TotalBins))),
+		)
+		assert.LessOrEqual(t, bundle.Validation.LogLoss, bundle.Validation.MarketLogLoss+1e-4)
+		assert.LessOrEqual(t, bundle.Validation.BrierScore, bundle.Validation.MarketBrierScore+1e-4)
+	}
+	if bundle.Validation.SGPStatus == "sufficient" {
+		assert.GreaterOrEqual(t, bundle.Validation.SGPCount, 100)
+		assert.Less(t, bundle.Validation.SGPLogLoss, bundle.Validation.NaiveIndepLogLoss)
+	}
 }
 
 func TestPythonGoLegInferenceParity(t *testing.T) {

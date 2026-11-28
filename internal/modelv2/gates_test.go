@@ -197,3 +197,38 @@ func TestValidateGateProvenance(t *testing.T) {
 		})
 	}
 }
+
+func TestEmbeddedArtifact_ProvenanceRules(t *testing.T) {
+	t.Parallel()
+
+	bundle, err := modelv2.LoadEmbedded()
+	require.NoError(t, err)
+
+	hasSufficientMarket := false
+	for market, pm := range bundle.PropModels {
+		if pm.RealLineStatus == "sufficient" {
+			hasSufficientMarket = true
+			require.NotNil(t, pm.Provenance, "sufficient market %s missing provenance", market)
+			assert.Equal(t, "archive", pm.Provenance.DataSource)
+			assert.GreaterOrEqual(t, pm.Provenance.Samples, modelv2.MinGateSamples)
+			assert.NotEmpty(t, pm.Provenance.CalWeeks)
+			assert.NotEmpty(t, pm.Provenance.Weeks)
+			require.NoError(
+				t,
+				modelv2.ValidateEvalWeeksAfterCalWeeks(market, pm.Provenance.Weeks, pm.Provenance.CalWeeks),
+			)
+		}
+	}
+
+	if bundle.Validation.MarketLogLoss > 0 || bundle.Validation.MarketBrierScore > 0 {
+		assert.True(
+			t,
+			hasSufficientMarket,
+			"market comparison metrics require at least one sufficient market with archive provenance",
+		)
+		assert.NotEmpty(t, bundle.Validation.SufficientMarkets)
+	}
+	if bundle.Validation.SGPStatus == "sufficient" {
+		assert.GreaterOrEqual(t, bundle.Validation.SGPCount, 100)
+	}
+}

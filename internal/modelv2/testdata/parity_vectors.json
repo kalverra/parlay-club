@@ -26,7 +26,7 @@
       "aligned_shrunk_features": [
         0.0,
         206.0069061999813,
-        0.1450120568172197,
+        0.145012057571129,
         27.444577119025208,
         25.671048319653003,
         19.035950826764143,
@@ -57,9 +57,9 @@
         },
         "model_prob": 0.46135837577981426,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5164075127339443,
-        "calibrated_prob": 0.5664726335189091
+        "blend_weight": 0.8,
+        "blended_prob": 0.5242716751559628,
+        "calibrated_prob": 0.5242716751559628
       }
     },
     {
@@ -71,7 +71,7 @@
       "raw_features": {
         "games_played": 1.0,
         "ewma_pass_yds": 234.08957649,
-        "ewma_cpoe": 0.18034525,
+        "ewma_cpoe": 0.18034526,
         "ewma_total_epa": 22.87755619,
         "team_implied_total": 20.49962594,
         "opp_implied_total": 24.10043266,
@@ -87,7 +87,7 @@
       "aligned_shrunk_features": [
         1.0,
         213.02757377216705,
-        0.15384535633774202,
+        0.15384535713757513,
         22.87755618710064,
         20.499625939632544,
         24.10043265717418,
@@ -118,9 +118,9 @@
         },
         "model_prob": 0.41295144558280605,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4458854336748418,
-        "calibrated_prob": 0.38009085316927593
+        "blend_weight": 0.8,
+        "blended_prob": 0.4505902891165612,
+        "calibrated_prob": 0.4505902891165612
       }
     },
     {
@@ -148,7 +148,7 @@
       "aligned_shrunk_features": [
         2.0,
         223.89078583661225,
-        0.13728484138234406,
+        0.13728484209608002,
         23.133931040997375,
         18.481841423659517,
         19.697184412743027,
@@ -179,9 +179,9 @@
         },
         "model_prob": 0.16306538450747365,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.32195980767612103,
-        "calibrated_prob": 0.28552694836647
+        "blend_weight": 0.95,
+        "blended_prob": 0.34065326922537364,
+        "calibrated_prob": 0.3406532692253737
       }
     },
     {
@@ -209,7 +209,7 @@
       "aligned_shrunk_features": [
         3.0,
         188.2854611338851,
-        0.14758043465209916,
+        0.1475804354193613,
         20.496002839559726,
         25.367953941507615,
         22.80867110759564,
@@ -240,9 +240,9 @@
         },
         "model_prob": 0.8003505817881964,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6951051745364589,
-        "calibrated_prob": 0.7375266656105345
+        "blend_weight": 0.8,
+        "blended_prob": 0.6800701163576393,
+        "calibrated_prob": 0.6800701163576393
       }
     },
     {
@@ -270,7 +270,7 @@
       "aligned_shrunk_features": [
         4.0,
         224.78264666373772,
-        0.13124432130396002,
+        0.13124432198629168,
         20.19899022722619,
         18.08098496726106,
         26.656168152523524,
@@ -301,9 +301,9 @@
         },
         "model_prob": 0.31992653329482196,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4599779599884466,
-        "calibrated_prob": 0.4842515323223628
+        "blend_weight": 0.8,
+        "blended_prob": 0.47998530665896444,
+        "calibrated_prob": 0.47998530665896444
       }
     },
     {
@@ -331,7 +331,7 @@
       "aligned_shrunk_features": [
         6.0,
         237.12255540200164,
-        0.14974782049987753,
+        0.1497478212784078,
         24.21759717129308,
         26.414987431576282,
         24.9819015200065,
@@ -362,9 +362,9 @@
         },
         "model_prob": 0.7691071634991186,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6507321490497355,
-        "calibrated_prob": 0.7467046361417359
+        "blend_weight": 0.8,
+        "blended_prob": 0.6338214326998237,
+        "calibrated_prob": 0.6338214326998237
       }
     },
     {
@@ -392,7 +392,7 @@
       "aligned_shrunk_features": [
         8.0,
         259.98933576930455,
-        0.12911347022257236,
+        0.12911347089382583,
         18.641330158579727,
         21.09522281224196,
         21.22953133543352,
@@ -423,9 +423,9 @@
         },
         "model_prob": 0.3552363759191475,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.39104727518382953,
-        "calibrated_prob": 0.3059873898215997
+        "blend_weight": 0.9,
+        "blended_prob": 0.39552363759191467,
+        "calibrated_prob": 0.39552363759191467
       }
     },
     {
@@ -453,7 +453,7 @@
       "aligned_shrunk_features": [
         10.0,
         157.31248600180257,
-        0.11659385791475466,
+        0.11659385852091939,
         25.945952856560954,
         23.08064953276526,
         19.77398956936962,
@@ -486,7 +486,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.1544118010007622,
-        "calibrated_prob": 0.08995883805145774
+        "calibrated_prob": 0.1544118010007622
       }
     },
     {
@@ -514,7 +514,7 @@
       "aligned_shrunk_features": [
         12.0,
         199.22671756453158,
-        0.11638521966084948,
+        0.11638522026592951,
         19.29806492332567,
         28.58087431004466,
         27.99438759778368,
@@ -547,7 +547,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.8218623028936088,
-        "calibrated_prob": 0.887314294011474
+        "calibrated_prob": 0.8218623028936088
       }
     },
     {
@@ -575,7 +575,7 @@
       "aligned_shrunk_features": [
         1.0,
         196.11005514731474,
-        0.15558203776778962,
+        0.15558203857665165,
         23.013539188169723,
         20.225997012747534,
         21.365522865657177,
@@ -606,9 +606,9 @@
         },
         "model_prob": 0.5322214206200016,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4536664261860005,
-        "calibrated_prob": 0.4749716796450091
+        "blend_weight": 0.8,
+        "blended_prob": 0.4424442841240003,
+        "calibrated_prob": 0.4424442841240003
       }
     },
     {
@@ -636,7 +636,7 @@
       "aligned_shrunk_features": [
         3.0,
         216.3545075730053,
-        0.15515622740721066,
+        0.1551562282138589,
         18.92888753253878,
         22.573881423876706,
         18.457755912480817,
@@ -667,9 +667,9 @@
         },
         "model_prob": 0.347740741810348,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.5451611112715522,
-        "calibrated_prob": 0.5233039973285465
+        "blend_weight": 0.95,
+        "blended_prob": 0.5683870370905173,
+        "calibrated_prob": 0.5683870370905173
       }
     },
     {
@@ -681,7 +681,7 @@
       "raw_features": {
         "games_played": 7.0,
         "ewma_pass_yds": 226.32674427,
-        "ewma_cpoe": 0.13893922,
+        "ewma_cpoe": 0.13893923,
         "ewma_total_epa": 24.50007041,
         "team_implied_total": 18.25084258,
         "opp_implied_total": 28.54415135,
@@ -697,7 +697,7 @@
       "aligned_shrunk_features": [
         7.0,
         226.32674427161407,
-        0.138939224894945,
+        0.138939225617282,
         24.500070406295585,
         18.250842581326673,
         28.544151345655898,
@@ -728,9 +728,9 @@
         },
         "model_prob": 0.33593060951621645,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.45777918285486496,
-        "calibrated_prob": 0.4810194049172808
+        "blend_weight": 0.8,
+        "blended_prob": 0.4751861219032433,
+        "calibrated_prob": 0.4751861219032433
       }
     },
     {
@@ -758,7 +758,7 @@
       "aligned_shrunk_features": [
         9.0,
         213.0304316281211,
-        0.13198785662797274,
+        0.13198785731416995,
         21.647258970768075,
         23.727396427186914,
         22.828026063355512,
@@ -789,9 +789,9 @@
         },
         "model_prob": 0.6383779014725532,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.534513370441766,
-        "calibrated_prob": 0.5076554977668976
+        "blend_weight": 0.8,
+        "blended_prob": 0.5196755802945106,
+        "calibrated_prob": 0.5196755802945106
       }
     },
     {
@@ -819,7 +819,7 @@
       "aligned_shrunk_features": [
         11.0,
         189.266840686539,
-        0.16613358215401647,
+        0.16613358301773534,
         25.99694075715571,
         26.455122411094226,
         19.18515040551486,
@@ -850,9 +850,9 @@
         },
         "model_prob": 0.18483422181018005,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.251450266543054,
-        "calibrated_prob": 0.19416786115460546
+        "blend_weight": 0.8,
+        "blended_prob": 0.26096684436203604,
+        "calibrated_prob": 0.26096684436203604
       }
     },
     {
@@ -880,7 +880,7 @@
       "aligned_shrunk_features": [
         14.0,
         193.704860937643,
-        0.19166818334428368,
+        0.19166818434075547,
         21.200096219541305,
         23.66562842154886,
         20.81561599624363,
@@ -911,9 +911,9 @@
         },
         "model_prob": 0.5429577522216036,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6668873256664811,
-        "calibrated_prob": 0.7660587333221744
+        "blend_weight": 0.8,
+        "blended_prob": 0.6845915504443206,
+        "calibrated_prob": 0.6845915504443206
       }
     },
     {
@@ -941,7 +941,7 @@
       "aligned_shrunk_features": [
         5.0,
         264.610822717222,
-        0.1864953635403271,
+        0.18649536450990573,
         23.70744196425094,
         21.475219570138723,
         26.49213675322087,
@@ -972,9 +972,9 @@
         },
         "model_prob": 0.3390349304785947,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.33135523957178925,
-        "calibrated_prob": 0.2318724385071027
+        "blend_weight": 0.95,
+        "blended_prob": 0.3304517465239297,
+        "calibrated_prob": 0.3304517465239297
       }
     },
     {
@@ -1029,9 +1029,9 @@
         },
         "model_prob": 0.7778242388606973,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6113472716582092,
-        "calibrated_prob": 0.6048522160065489
+        "blend_weight": 0.8,
+        "blended_prob": 0.5875648477721395,
+        "calibrated_prob": 0.5875648477721395
       }
     },
     {
@@ -1086,9 +1086,9 @@
         },
         "model_prob": 0.22398967833747419,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.38919690350124225,
-        "calibrated_prob": 0.39566325240360123
+        "blend_weight": 0.8,
+        "blended_prob": 0.4127979356674948,
+        "calibrated_prob": 0.4127979356674948
       }
     },
     {
@@ -1143,9 +1143,9 @@
         },
         "model_prob": 0.2874099131003006,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.34061148696504506,
-        "calibrated_prob": 0.3491187343406934
+        "blend_weight": 0.95,
+        "blended_prob": 0.346870495655015,
+        "calibrated_prob": 0.346870495655015
       }
     },
     {
@@ -1200,9 +1200,9 @@
         },
         "model_prob": 0.671951451031691,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6565854353095073,
-        "calibrated_prob": 0.6482111320375099
+        "blend_weight": 0.8,
+        "blended_prob": 0.6543902902063382,
+        "calibrated_prob": 0.6543902902063382
       }
     },
     {
@@ -1257,9 +1257,9 @@
         },
         "model_prob": 0.45070403383759944,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.49921121015127984,
-        "calibrated_prob": 0.4990446805818964
+        "blend_weight": 0.8,
+        "blended_prob": 0.5061408067675199,
+        "calibrated_prob": 0.5061408067675199
       }
     },
     {
@@ -1314,9 +1314,9 @@
         },
         "model_prob": 0.7154319127024094,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6346295738107228,
-        "calibrated_prob": 0.6269362523099279
+        "blend_weight": 0.8,
+        "blended_prob": 0.6230863825404818,
+        "calibrated_prob": 0.6230863825404818
       }
     },
     {
@@ -1371,9 +1371,9 @@
         },
         "model_prob": 0.35471942868022877,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.39094388573604577,
-        "calibrated_prob": 0.39731787712467903
+        "blend_weight": 0.9,
+        "blended_prob": 0.3954719428680229,
+        "calibrated_prob": 0.3954719428680229
       }
     },
     {
@@ -1430,7 +1430,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.12050497557631673,
-        "calibrated_prob": 0.13323603475797796
+        "calibrated_prob": 0.12050497557631676
       }
     },
     {
@@ -1487,7 +1487,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.8678565154399466,
-        "calibrated_prob": 0.8548646545813543
+        "calibrated_prob": 0.8678565154399466
       }
     },
     {
@@ -1542,9 +1542,9 @@
         },
         "model_prob": 0.6830991197551864,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.498929735926556,
-        "calibrated_prob": 0.4987796141021798
+        "blend_weight": 0.8,
+        "blended_prob": 0.4726198239510373,
+        "calibrated_prob": 0.47261982395103724
       }
     },
     {
@@ -1599,9 +1599,9 @@
         },
         "model_prob": 0.25302871346549716,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.5309543070198245,
-        "calibrated_prob": 0.5293659509815238
+        "blend_weight": 0.95,
+        "blended_prob": 0.5636514356732748,
+        "calibrated_prob": 0.5636514356732747
       }
     },
     {
@@ -1656,9 +1656,9 @@
         },
         "model_prob": 0.5478852333201808,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5213655699960542,
-        "calibrated_prob": 0.5199093678655425
+        "blend_weight": 0.8,
+        "blended_prob": 0.5175770466640361,
+        "calibrated_prob": 0.5175770466640361
       }
     },
     {
@@ -1713,9 +1713,9 @@
         },
         "model_prob": 0.4486669327694791,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.47760007983084374,
-        "calibrated_prob": 0.4791163299067216
+        "blend_weight": 0.8,
+        "blended_prob": 0.48173338655389586,
+        "calibrated_prob": 0.48173338655389586
       }
     },
     {
@@ -1770,9 +1770,9 @@
         },
         "model_prob": 0.27682660745881527,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.2790479822376446,
-        "calibrated_prob": 0.29013886081724927
+        "blend_weight": 0.8,
+        "blended_prob": 0.2793653214917631,
+        "calibrated_prob": 0.2793653214917631
       }
     },
     {
@@ -1827,9 +1827,9 @@
         },
         "model_prob": 0.80485492108731,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.745456476326193,
-        "calibrated_prob": 0.7332235845332814
+        "blend_weight": 0.8,
+        "blended_prob": 0.7369709842174619,
+        "calibrated_prob": 0.7369709842174618
       }
     },
     {
@@ -1884,9 +1884,9 @@
         },
         "model_prob": 0.20191941378269385,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.3107879120674042,
-        "calibrated_prob": 0.3210036813299433
+        "blend_weight": 0.95,
+        "blended_prob": 0.3235959706891347,
+        "calibrated_prob": 0.3235959706891347
       }
     },
     {
@@ -1941,9 +1941,9 @@
         },
         "model_prob": 0.8291415482689911,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6267424644806974,
-        "calibrated_prob": 0.5839639496546003
+        "blend_weight": 0.8,
+        "blended_prob": 0.5978283096537982,
+        "calibrated_prob": 0.5978283096537982
       }
     },
     {
@@ -1998,9 +1998,9 @@
         },
         "model_prob": 0.18076768876616223,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.3762303066298487,
-        "calibrated_prob": 0.41866967499522734
+        "blend_weight": 0.8,
+        "blended_prob": 0.4041535377532324,
+        "calibrated_prob": 0.4041535377532324
       }
     },
     {
@@ -2055,9 +2055,9 @@
         },
         "model_prob": 0.23396407983996872,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.3325946119759953,
-        "calibrated_prob": 0.33228131844487413
+        "blend_weight": 0.95,
+        "blended_prob": 0.3441982039919984,
+        "calibrated_prob": 0.3441982039919984
       }
     },
     {
@@ -2112,9 +2112,9 @@
         },
         "model_prob": 0.8402387546965707,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.7070716264089713,
-        "calibrated_prob": 0.7017360729999029
+        "blend_weight": 0.8,
+        "blended_prob": 0.6880477509393141,
+        "calibrated_prob": 0.6880477509393141
       }
     },
     {
@@ -2169,9 +2169,9 @@
         },
         "model_prob": 0.42592848532334265,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4917785455970028,
-        "calibrated_prob": 0.4671917120275535
+        "blend_weight": 0.8,
+        "blended_prob": 0.5011856970646685,
+        "calibrated_prob": 0.5011856970646685
       }
     },
     {
@@ -2226,9 +2226,9 @@
         },
         "model_prob": 0.6868125631159048,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6260437689347714,
-        "calibrated_prob": 0.5833446351283431
+        "blend_weight": 0.8,
+        "blended_prob": 0.6173625126231809,
+        "calibrated_prob": 0.6173625126231809
       }
     },
     {
@@ -2283,9 +2283,9 @@
         },
         "model_prob": 0.31211755410208064,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.38242351082041615,
-        "calibrated_prob": 0.4241447692096765
+        "blend_weight": 0.9,
+        "blended_prob": 0.39121175541020803,
+        "calibrated_prob": 0.39121175541020803
       }
     },
     {
@@ -2342,7 +2342,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.2845812248449462,
-        "calibrated_prob": 0.29105302059096944
+        "calibrated_prob": 0.2845812248449462
       }
     },
     {
@@ -2399,7 +2399,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.7715800584839979,
-        "calibrated_prob": 0.7581283341183581
+        "calibrated_prob": 0.7715800584839979
       }
     },
     {
@@ -2454,9 +2454,9 @@
         },
         "model_prob": 0.8497943961627643,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5489383188488293,
-        "calibrated_prob": 0.5160677093881072
+        "blend_weight": 0.8,
+        "blended_prob": 0.5059588792325529,
+        "calibrated_prob": 0.5059588792325529
       }
     },
     {
@@ -2511,9 +2511,9 @@
         },
         "model_prob": 0.18775419773745528,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.5211631296606183,
-        "calibrated_prob": 0.5438006486908009
+        "blend_weight": 0.95,
+        "blended_prob": 0.5603877098868727,
+        "calibrated_prob": 0.5603877098868727
       }
     },
     {
@@ -2568,9 +2568,9 @@
         },
         "model_prob": 0.5095106591812179,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5098531977543653,
-        "calibrated_prob": 0.4825825426647244
+        "blend_weight": 0.8,
+        "blended_prob": 0.5099021318362436,
+        "calibrated_prob": 0.5099021318362436
       }
     },
     {
@@ -2625,9 +2625,9 @@
         },
         "model_prob": 0.4320832652159018,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.47262497956477056,
-        "calibrated_prob": 0.5024448372107754
+        "blend_weight": 0.8,
+        "blended_prob": 0.4784166530431804,
+        "calibrated_prob": 0.4784166530431804
       }
     },
     {
@@ -2682,9 +2682,9 @@
         },
         "model_prob": 0.28743551519744603,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.28223065455923385,
-        "calibrated_prob": 0.2890185332100167
+        "blend_weight": 0.8,
+        "blended_prob": 0.2814871030394892,
+        "calibrated_prob": 0.2814871030394892
       }
     },
     {
@@ -2739,9 +2739,9 @@
         },
         "model_prob": 0.7152640815604416,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.7185792244681325,
-        "calibrated_prob": 0.6674951680943887
+        "blend_weight": 0.8,
+        "blended_prob": 0.7190528163120883,
+        "calibrated_prob": 0.7190528163120883
       }
     },
     {
@@ -2796,9 +2796,9 @@
         },
         "model_prob": 0.20889829536515014,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.31183474430477265,
-        "calibrated_prob": 0.3606929833631263
+        "blend_weight": 0.95,
+        "blended_prob": 0.3239449147682575,
+        "calibrated_prob": 0.3239449147682575
       }
     },
     {
@@ -2851,9 +2851,9 @@
         },
         "model_prob": 0.30093682385128473,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.46828104715538543,
-        "calibrated_prob": 0.475246917589899
+        "blend_weight": 0.8,
+        "blended_prob": 0.492187364770257,
+        "calibrated_prob": 0.49218736477025704
       }
     },
     {
@@ -2906,9 +2906,9 @@
         },
         "model_prob": 0.5911684175022089,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4993505252506627,
-        "calibrated_prob": 0.48611853968272367
+        "blend_weight": 0.8,
+        "blended_prob": 0.4862336835004417,
+        "calibrated_prob": 0.4862336835004417
       }
     },
     {
@@ -2961,9 +2961,9 @@
         },
         "model_prob": 0.07743023014583703,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.30911453452187554,
-        "calibrated_prob": 0.2876462066629166
+        "blend_weight": 0.95,
+        "blended_prob": 0.33637151150729183,
+        "calibrated_prob": 0.33637151150729183
       }
     },
     {
@@ -3016,9 +3016,9 @@
         },
         "model_prob": 0.9129360197827927,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.7288808059348378,
-        "calibrated_prob": 0.7553092400156953
+        "blend_weight": 0.8,
+        "blended_prob": 0.7025872039565586,
+        "calibrated_prob": 0.7025872039565586
       }
     },
     {
@@ -3071,9 +3071,9 @@
         },
         "model_prob": 0.2736126297687098,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.44608378893061296,
-        "calibrated_prob": 0.44873153573126856
+        "blend_weight": 0.8,
+        "blended_prob": 0.470722525953742,
+        "calibrated_prob": 0.470722525953742
       }
     },
     {
@@ -3126,9 +3126,9 @@
         },
         "model_prob": 0.36670817409406653,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5300124522282199,
-        "calibrated_prob": 0.5487950507717724
+        "blend_weight": 0.8,
+        "blended_prob": 0.5533416348188133,
+        "calibrated_prob": 0.5533416348188133
       }
     },
     {
@@ -3181,9 +3181,9 @@
         },
         "model_prob": 0.45969661221893665,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.4119393224437874,
-        "calibrated_prob": 0.38295931748683143
+        "blend_weight": 0.9,
+        "blended_prob": 0.4059696612218936,
+        "calibrated_prob": 0.4059696612218936
       }
     },
     {
@@ -3238,7 +3238,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.10217877992921703,
-        "calibrated_prob": 0.0731213720763522
+        "calibrated_prob": 0.10217877992921702
       }
     },
     {
@@ -3293,7 +3293,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.859147564359853,
-        "calibrated_prob": 0.8913228321236212
+        "calibrated_prob": 0.859147564359853
       }
     },
     {
@@ -3346,9 +3346,9 @@
         },
         "model_prob": 0.4378390334019669,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4253517100205901,
-        "calibrated_prob": 0.4239966240102889
+        "blend_weight": 0.8,
+        "blended_prob": 0.4235678066803934,
+        "calibrated_prob": 0.42356780668039334
       }
     },
     {
@@ -3401,9 +3401,9 @@
         },
         "model_prob": 0.5030857531852428,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.5684628629777864,
-        "calibrated_prob": 0.5686290402108145
+        "blend_weight": 0.95,
+        "blended_prob": 0.576154287659262,
+        "calibrated_prob": 0.576154287659262
       }
     },
     {
@@ -3456,9 +3456,9 @@
         },
         "model_prob": 0.29080202863831783,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.44424060859149533,
-        "calibrated_prob": 0.4465307249067031
+        "blend_weight": 0.8,
+        "blended_prob": 0.4661604057276636,
+        "calibrated_prob": 0.4661604057276636
       }
     },
     {
@@ -3511,9 +3511,9 @@
         },
         "model_prob": 0.7833327601732715,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5779998280519815,
-        "calibrated_prob": 0.579996686250055
+        "blend_weight": 0.8,
+        "blended_prob": 0.5486665520346543,
+        "calibrated_prob": 0.5486665520346543
       }
     },
     {
@@ -3566,9 +3566,9 @@
         },
         "model_prob": 0.11231500362356658,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.22969450108706999,
-        "calibrated_prob": 0.1992749783153008
+        "blend_weight": 0.8,
+        "blended_prob": 0.24646300072471333,
+        "calibrated_prob": 0.2464630007247133
       }
     },
     {
@@ -3621,9 +3621,9 @@
         },
         "model_prob": 0.5157560665154798,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.658726819954644,
-        "calibrated_prob": 0.6977961853126546
+        "blend_weight": 0.8,
+        "blended_prob": 0.6791512133030959,
+        "calibrated_prob": 0.6791512133030959
       }
     },
     {
@@ -3676,9 +3676,9 @@
         },
         "model_prob": 0.48981392792819045,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.3539720891892286,
-        "calibrated_prob": 0.3164725909781827
+        "blend_weight": 0.95,
+        "blended_prob": 0.33799069639640955,
+        "calibrated_prob": 0.33799069639640955
       }
     },
     {
@@ -3727,9 +3727,9 @@
         },
         "model_prob": 0.14832454430807757,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.42249736329242327,
-        "calibrated_prob": 0.4362731812279696
+        "blend_weight": 0.8,
+        "blended_prob": 0.46166490886161554,
+        "calibrated_prob": 0.46166490886161554
       }
     },
     {
@@ -3778,9 +3778,9 @@
         },
         "model_prob": 0.6008031155485452,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5022409346645635,
-        "calibrated_prob": 0.45791342422635506
+        "blend_weight": 0.8,
+        "blended_prob": 0.488160623109709,
+        "calibrated_prob": 0.488160623109709
       }
     },
     {
@@ -3829,9 +3829,9 @@
         },
         "model_prob": 0.04346323751423583,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.3040194856271354,
-        "calibrated_prob": 0.27321462246896977
+        "blend_weight": 0.95,
+        "blended_prob": 0.3346731618757118,
+        "calibrated_prob": 0.3346731618757118
       }
     },
     {
@@ -3880,9 +3880,9 @@
         },
         "model_prob": 0.9480135869369635,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.739404076081089,
-        "calibrated_prob": 0.782264710155302
+        "blend_weight": 0.8,
+        "blended_prob": 0.7096027173873927,
+        "calibrated_prob": 0.7096027173873927
       }
     },
     {
@@ -3931,9 +3931,9 @@
         },
         "model_prob": 0.04162028767286605,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.3764860863018598,
-        "calibrated_prob": 0.371665179062693
+        "blend_weight": 0.8,
+        "blended_prob": 0.42432405753457325,
+        "calibrated_prob": 0.42432405753457325
       }
     },
     {
@@ -3982,9 +3982,9 @@
         },
         "model_prob": 0.21040935331802912,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.48312280599540874,
-        "calibrated_prob": 0.5216704693629414
+        "blend_weight": 0.8,
+        "blended_prob": 0.5220818706636058,
+        "calibrated_prob": 0.5220818706636058
       }
     },
     {
@@ -4033,9 +4033,9 @@
         },
         "model_prob": 0.8506160179989475,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.49012320359978956,
-        "calibrated_prob": 0.4411192593526373
+        "blend_weight": 0.9,
+        "blended_prob": 0.44506160179989473,
+        "calibrated_prob": 0.44506160179989473
       }
     },
     {
@@ -4086,7 +4086,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.12134612318880719,
-        "calibrated_prob": 0.06973938310541469
+        "calibrated_prob": 0.1213461231888072
       }
     },
     {
@@ -4137,7 +4137,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.99570813349725,
-        "calibrated_prob": 0.9994160458513369
+        "calibrated_prob": 0.99570813349725
       }
     },
     {
@@ -4186,9 +4186,9 @@
         },
         "model_prob": 0.3674490909893447,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.40423472729680343,
-        "calibrated_prob": 0.41053252906564125
+        "blend_weight": 0.8,
+        "blended_prob": 0.40948981819786895,
+        "calibrated_prob": 0.40948981819786895
       }
     },
     {
@@ -4237,9 +4237,9 @@
         },
         "model_prob": 0.5431301110221847,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.5744695166533277,
-        "calibrated_prob": 0.5594454725640556
+        "blend_weight": 0.95,
+        "blended_prob": 0.5781565055511092,
+        "calibrated_prob": 0.5781565055511092
       }
     },
     {
@@ -4288,9 +4288,9 @@
         },
         "model_prob": 0.08465486437616924,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.38239645931285077,
-        "calibrated_prob": 0.37990920019492264
+        "blend_weight": 0.8,
+        "blended_prob": 0.42493097287523385,
+        "calibrated_prob": 0.42493097287523385
       }
     },
     {
@@ -4339,9 +4339,9 @@
         },
         "model_prob": 0.7950581632071481,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5815174489621444,
-        "calibrated_prob": 0.569391882919118
+        "blend_weight": 0.8,
+        "blended_prob": 0.5510116326414296,
+        "calibrated_prob": 0.5510116326414296
       }
     },
     {
@@ -4390,9 +4390,9 @@
         },
         "model_prob": 0.03835400408335412,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.20750620122500624,
-        "calibrated_prob": 0.1551225403097432
+        "blend_weight": 0.8,
+        "blended_prob": 0.23167080081667085,
+        "calibrated_prob": 0.23167080081667085
       }
     },
     {
@@ -4441,9 +4441,9 @@
         },
         "model_prob": 0.4220299482637206,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6306089844791162,
-        "calibrated_prob": 0.7171066492965655
+        "blend_weight": 0.8,
+        "blended_prob": 0.6604059896527441,
+        "calibrated_prob": 0.6604059896527441
       }
     },
     {
@@ -4492,9 +4492,9 @@
         },
         "model_prob": 0.5042341553264224,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.35613512329896346,
-        "calibrated_prob": 0.26689127570144244
+        "blend_weight": 0.95,
+        "blended_prob": 0.3387117077663211,
+        "calibrated_prob": 0.3387117077663211
       }
     },
     {
@@ -4547,9 +4547,9 @@
         },
         "model_prob": 0.585900731697001,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5537702195091003,
-        "calibrated_prob": 0.5417640203072536
+        "blend_weight": 0.8,
+        "blended_prob": 0.5491801463394003,
+        "calibrated_prob": 0.5491801463394003
       }
     },
     {
@@ -4602,9 +4602,9 @@
         },
         "model_prob": 0.30793334439704745,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4143800033191142,
-        "calibrated_prob": 0.42133686582225394
+        "blend_weight": 0.8,
+        "blended_prob": 0.42958666887940944,
+        "calibrated_prob": 0.42958666887940955
       }
     },
     {
@@ -4657,9 +4657,9 @@
         },
         "model_prob": 0.3006045497628744,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.34259068246443114,
-        "calibrated_prob": 0.3030344431982452
+        "blend_weight": 0.95,
+        "blended_prob": 0.3475302274881437,
+        "calibrated_prob": 0.3475302274881438
       }
     },
     {
@@ -4712,9 +4712,9 @@
         },
         "model_prob": 0.6735224348537716,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6570567304561314,
-        "calibrated_prob": 0.6965843253601032
+        "blend_weight": 0.8,
+        "blended_prob": 0.6547044869707543,
+        "calibrated_prob": 0.6547044869707543
       }
     },
     {
@@ -4767,9 +4767,9 @@
         },
         "model_prob": 0.33189653029885363,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4635689590896561,
-        "calibrated_prob": 0.43787801246401636
+        "blend_weight": 0.8,
+        "blended_prob": 0.48237930605977075,
+        "calibrated_prob": 0.4823793060597707
       }
     },
     {
@@ -4822,9 +4822,9 @@
         },
         "model_prob": 0.6832072444988703,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6249621733496611,
-        "calibrated_prob": 0.624162757279818
+        "blend_weight": 0.8,
+        "blended_prob": 0.616641448899774,
+        "calibrated_prob": 0.616641448899774
       }
     },
     {
@@ -4877,9 +4877,9 @@
         },
         "model_prob": 0.31557115860334073,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.38311423172066816,
-        "calibrated_prob": 0.385161797646451
+        "blend_weight": 0.9,
+        "blended_prob": 0.39155711586033404,
+        "calibrated_prob": 0.39155711586033404
       }
     },
     {
@@ -4934,7 +4934,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.1281167397804367,
-        "calibrated_prob": 0.09175712739600192
+        "calibrated_prob": 0.1281167397804367
       }
     },
     {
@@ -4989,7 +4989,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.8952394955064861,
-        "calibrated_prob": 0.9279005205617775
+        "calibrated_prob": 0.8952394955064861
       }
     },
     {
@@ -5042,9 +5042,9 @@
         },
         "model_prob": 0.7633962101056923,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5230188630317076,
-        "calibrated_prob": 0.506186830565339
+        "blend_weight": 0.8,
+        "blended_prob": 0.48867924202113844,
+        "calibrated_prob": 0.48867924202113844
       }
     },
     {
@@ -5097,9 +5097,9 @@
         },
         "model_prob": 0.23365942492624192,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.5280489137389363,
-        "calibrated_prob": 0.5525457553688997
+        "blend_weight": 0.95,
+        "blended_prob": 0.5626829712463121,
+        "calibrated_prob": 0.5626829712463121
       }
     },
     {
@@ -5152,9 +5152,9 @@
         },
         "model_prob": 0.47574994319649244,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.49972498295894774,
-        "calibrated_prob": 0.47932518448630934
+        "blend_weight": 0.8,
+        "blended_prob": 0.5031499886392985,
+        "calibrated_prob": 0.5031499886392985
       }
     },
     {
@@ -5207,9 +5207,9 @@
         },
         "model_prob": 0.6774379975453988,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5462313992636196,
-        "calibrated_prob": 0.5732895947943131
+        "blend_weight": 0.8,
+        "blended_prob": 0.5274875995090798,
+        "calibrated_prob": 0.5274875995090798
       }
     },
     {
@@ -5262,9 +5262,9 @@
         },
         "model_prob": 0.12148334466441214,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.23244500339932367,
-        "calibrated_prob": 0.18867309597709936
+        "blend_weight": 0.8,
+        "blended_prob": 0.24829666893288246,
+        "calibrated_prob": 0.2482966689328825
       }
     },
     {
@@ -5317,9 +5317,9 @@
         },
         "model_prob": 0.7457042733084713,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.7277112819925414,
-        "calibrated_prob": 0.7411295855467278
+        "blend_weight": 0.8,
+        "blended_prob": 0.7251408546616942,
+        "calibrated_prob": 0.7251408546616942
       }
     },
     {
@@ -5372,9 +5372,9 @@
         },
         "model_prob": 0.30794823910248903,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.32669223586537344,
-        "calibrated_prob": 0.3203281533836282
+        "blend_weight": 0.95,
+        "blended_prob": 0.32889741195512445,
+        "calibrated_prob": 0.32889741195512445
       }
     },
     {
@@ -5429,9 +5429,9 @@
         },
         "model_prob": 0.2793421020987142,
         "market_prob": 0.54,
-        "blend_weight": 0.7,
-        "blended_prob": 0.46180263062961424,
-        "calibrated_prob": 0.47571142733391203
+        "blend_weight": 0.8,
+        "blended_prob": 0.4878684204197429,
+        "calibrated_prob": 0.4878684204197429
       }
     },
     {
@@ -5486,9 +5486,9 @@
         },
         "model_prob": 0.7497988517136418,
         "market_prob": 0.46,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5469396555140925,
-        "calibrated_prob": 0.5342780603732682
+        "blend_weight": 0.8,
+        "blended_prob": 0.5179597703427283,
+        "calibrated_prob": 0.5179597703427283
       }
     },
     {
@@ -5543,9 +5543,9 @@
         },
         "model_prob": 0.22411784685193614,
         "market_prob": 0.35,
-        "blend_weight": 0.85,
-        "blended_prob": 0.33111767702779044,
-        "calibrated_prob": 0.32665675969980196
+        "blend_weight": 0.95,
+        "blended_prob": 0.3437058923425968,
+        "calibrated_prob": 0.3437058923425968
       }
     },
     {
@@ -5600,9 +5600,9 @@
         },
         "model_prob": 0.7497988517136418,
         "market_prob": 0.65,
-        "blend_weight": 0.7,
-        "blended_prob": 0.6799396555140925,
-        "calibrated_prob": 0.6858244818891999
+        "blend_weight": 0.8,
+        "blended_prob": 0.6699597703427285,
+        "calibrated_prob": 0.6699597703427285
       }
     },
     {
@@ -5657,9 +5657,9 @@
         },
         "model_prob": 0.22411784685193614,
         "market_prob": 0.52,
-        "blend_weight": 0.7,
-        "blended_prob": 0.43123535405558083,
-        "calibrated_prob": 0.4407629753006854
+        "blend_weight": 0.8,
+        "blended_prob": 0.46082356937038726,
+        "calibrated_prob": 0.4608235693703873
       }
     },
     {
@@ -5714,9 +5714,9 @@
         },
         "model_prob": 0.2389866245484418,
         "market_prob": 0.6,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4916959873645325,
-        "calibrated_prob": 0.5098024672612645
+        "blend_weight": 0.8,
+        "blended_prob": 0.5277973249096883,
+        "calibrated_prob": 0.5277973249096883
       }
     },
     {
@@ -5771,9 +5771,9 @@
         },
         "model_prob": 0.7578783124230102,
         "market_prob": 0.4,
-        "blend_weight": 0.7999999999999999,
-        "blended_prob": 0.47157566248460214,
-        "calibrated_prob": 0.44853574724144285
+        "blend_weight": 0.9,
+        "blended_prob": 0.435787831242301,
+        "calibrated_prob": 0.435787831242301
       }
     },
     {
@@ -5830,7 +5830,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.29419136880996527,
-        "calibrated_prob": 0.28513962906711976
+        "calibrated_prob": 0.29419136880996527
       }
     },
     {
@@ -5887,7 +5887,7 @@
         "market_prob": 0.0,
         "blend_weight": 0.0,
         "blended_prob": 0.6834065333753936,
-        "calibrated_prob": 0.6897297847330954
+        "calibrated_prob": 0.6834065333753936
       }
     },
     {
@@ -5942,9 +5942,9 @@
         },
         "model_prob": 0.25020114828635825,
         "market_prob": 0.42,
-        "blend_weight": 0.7,
-        "blended_prob": 0.36906034448590747,
-        "calibrated_prob": 0.3697284381728718
+        "blend_weight": 0.8,
+        "blended_prob": 0.38604022965727164,
+        "calibrated_prob": 0.3860402296572716
       }
     },
     {
@@ -5999,9 +5999,9 @@
         },
         "model_prob": 0.770624044611695,
         "market_prob": 0.58,
-        "blend_weight": 0.85,
-        "blended_prob": 0.6085936066917542,
-        "calibrated_prob": 0.6047794125940307
+        "blend_weight": 0.95,
+        "blended_prob": 0.5895312022305847,
+        "calibrated_prob": 0.5895312022305847
       }
     },
     {
@@ -6056,9 +6056,9 @@
         },
         "model_prob": 0.30776826773430366,
         "market_prob": 0.51,
-        "blend_weight": 0.7,
-        "blended_prob": 0.4493304803202911,
-        "calibrated_prob": 0.4614581553959896
+        "blend_weight": 0.8,
+        "blended_prob": 0.46955365354686074,
+        "calibrated_prob": 0.46955365354686074
       }
     },
     {
@@ -6113,9 +6113,9 @@
         },
         "model_prob": 0.7168953842856305,
         "market_prob": 0.49,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5580686152856892,
-        "calibrated_prob": 0.5470025480512991
+        "blend_weight": 0.8,
+        "blended_prob": 0.535379076857126,
+        "calibrated_prob": 0.535379076857126
       }
     },
     {
@@ -6170,9 +6170,9 @@
         },
         "model_prob": 0.2880461525481558,
         "market_prob": 0.28,
-        "blend_weight": 0.7,
-        "blended_prob": 0.2824138457644468,
-        "calibrated_prob": 0.27200912170646313
+        "blend_weight": 0.8,
+        "blended_prob": 0.28160923050963116,
+        "calibrated_prob": 0.28160923050963116
       }
     },
     {
@@ -6227,9 +6227,9 @@
         },
         "model_prob": 0.26389971510155186,
         "market_prob": 0.72,
-        "blend_weight": 0.7,
-        "blended_prob": 0.5831699145304656,
-        "calibrated_prob": 0.6128402426895555
+        "blend_weight": 0.8,
+        "blended_prob": 0.6287799430203103,
+        "calibrated_prob": 0.6287799430203103
       }
     },
     {
@@ -6284,9 +6284,9 @@
         },
         "model_prob": 0.7206578979012859,
         "market_prob": 0.33,
-        "blend_weight": 0.85,
-        "blended_prob": 0.388598684685193,
-        "calibrated_prob": 0.3559674639043606
+        "blend_weight": 0.95,
+        "blended_prob": 0.34953289489506434,
+        "calibrated_prob": 0.34953289489506434
       }
     }
   ],

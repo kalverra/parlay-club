@@ -32,14 +32,21 @@ def build_artifact_bundle_dict(result: TrainingResult, version: str = "v2.1.0") 
         "built_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "validation": {
             "held_out_seasons": result.validation["held_out_seasons"],
+            "outcome_fit_nll": result.validation.get("outcome_fit_nll", 0.0),
+            "naive_ewma_nll": result.validation.get("naive_ewma_nll", 0.0),
+            "sufficient_markets": result.validation.get("sufficient_markets", []),
             "log_loss": result.validation["log_loss"],
             "brier_score": result.validation["brier_score"],
             "market_log_loss": result.validation["market_log_loss"],
             "market_brier_score": result.validation["market_brier_score"],
+            "sgp_count": result.validation.get("sgp_count", 0),
+            "sgp_status": result.validation.get("sgp_status", "insufficient"),
             "sgp_log_loss": result.validation["sgp_log_loss"],
             "naive_indep_log_loss": result.validation["naive_indep_log_loss"],
             "populated_bins": result.validation["populated_bins"],
             "total_bins": result.validation["total_bins"],
+            "classwise_ece": result.validation.get("classwise_ece", 0.0),
+            "stability_mae": result.validation.get("stability_mae", 0.0),
             "notes": result.validation["notes"],
         },
         "prop_models": {m: model.to_dict() for m, model in result.prop_models.items()},
@@ -59,15 +66,34 @@ def validate_artifact_bundle_dict(bundle: dict[str, Any]) -> None:
         raise ValueError("unexpected feature_schema_version")
     if not bundle.get("trained_seasons"):
         raise ValueError("trained_seasons must not be empty")
+    if "cal_weeks" in bundle:
+        cal_weeks = bundle["cal_weeks"]
+        if not isinstance(cal_weeks, list) or not all(isinstance(w, str) and w for w in cal_weeks):
+            raise ValueError("cal_weeks must be a list of non-empty strings")
     prop_models = bundle.get("prop_models", {})
     if set(prop_models.keys()) != set(MARKET_SPECS.keys()):
         raise ValueError(f"prop_models mismatch: got {sorted(prop_models.keys())}")
+    sufficient_count = 0
     for m, dm in prop_models.items():
         if not dm.get("feature_names"):
             raise ValueError(f"{m}: empty feature_names")
         w = float(dm["market_blend_weight"])
         if not (0.0 <= w <= 1.0):
             raise ValueError(f"{m}: market_blend_weight {w} out of [0, 1]")
+        status = dm.get("real_line_status", "insufficient")
+        if status not in ("sufficient", "insufficient"):
+            raise ValueError(f"{m}: unsupported real_line_status {status!r}")
+        if status == "sufficient":
+            sufficient_count += 1
+            prov = dm.get("provenance")
+            if not isinstance(prov, dict):
+                raise ValueError(f"{m}: real_line_status=sufficient requires provenance")
+            if prov.get("data_source") != "archive":
+                raise ValueError(f"{m}: real_line_status=sufficient requires archive data_source")
+            if int(prov.get("samples", 0)) < 250:
+                raise ValueError(f"{m}: real_line_status=sufficient requires samples >= 250")
+            if not prov.get("cal_weeks") or not prov.get("weeks"):
+                raise ValueError(f"{m}: real_line_status=sufficient requires non-empty cal_weeks and weeks")
         for pname, gbdt in dm["param_models"].items():
             if not gbdt.get("trees"):
                 raise ValueError(f"{m}.{pname}: trees must not be empty")
@@ -94,6 +120,10 @@ def validate_artifact_bundle_dict(bundle: dict[str, Any]) -> None:
         min_eig = float(np.min(np.linalg.eigvalsh(arr)))
         if min_eig < -1e-9:
             raise ValueError(f"{label}: not PSD (min eig={min_eig})")
+
+    val = bundle.get("validation", {})
+    if sufficient_count == 0 and (float(val.get("market_log_loss", 0.0)) > 0.0 or float(val.get("market_brier_score", 0.0)) > 0.0):
+        raise ValueError("market comparison metrics require at least one sufficient market")
 
 
 def generate_parity_vectors(

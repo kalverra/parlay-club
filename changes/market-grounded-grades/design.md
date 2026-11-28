@@ -525,7 +525,7 @@ and the runtime ignores ungated markets)
   - Restrict the model-vs-market gates to sufficient markets. Add the outcome-fit gate against a naive EWMA-centered
     distribution.
   - Tests: fixture real lines, the no-real-lines path, and an assertion that no synthetic `p_market` path exists.
-- [ ] Extend the artifact schema in `internal/modelv2` and `ml/export.py` for per-market provenance and `cal_weeks`.
+- [x] Extend the artifact schema in `internal/modelv2` and `ml/export.py` for per-market provenance and `cal_weeks`.
   - Evaluate the copula SGP check on real same-game pairs when there are at least 100.
   - Add a provenance column to `ml/reports/latest.md`. Regenerate parity vectors.
   - Regenerate the artifact when the nflverse cache is available; otherwise leave the artifact and note it in the

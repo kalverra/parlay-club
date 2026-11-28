@@ -91,16 +91,23 @@ type ArtifactBundle struct {
 // ValidationSummary records offline walk-forward validation metrics exported
 // alongside the trained artifact.
 type ValidationSummary struct {
-	HeldOutSeasons    []int   `json:"held_out_seasons,omitempty"`
-	LogLoss           float64 `json:"log_loss,omitempty"`
-	BrierScore        float64 `json:"brier_score,omitempty"`
-	MarketLogLoss     float64 `json:"market_log_loss,omitempty"`
-	MarketBrierScore  float64 `json:"market_brier_score,omitempty"`
-	SGPLogLoss        float64 `json:"sgp_log_loss,omitempty"`
-	NaiveIndepLogLoss float64 `json:"naive_indep_log_loss,omitempty"`
-	PopulatedBins     int     `json:"populated_bins,omitempty"`
-	TotalBins         int     `json:"total_bins,omitempty"`
-	Notes             string  `json:"notes,omitempty"`
+	HeldOutSeasons    []int    `json:"held_out_seasons,omitempty"`
+	OutcomeFitNLL     float64  `json:"outcome_fit_nll,omitempty"`
+	NaiveEWMANLL      float64  `json:"naive_ewma_nll,omitempty"`
+	SufficientMarkets []string `json:"sufficient_markets,omitempty"`
+	LogLoss           float64  `json:"log_loss,omitempty"`
+	BrierScore        float64  `json:"brier_score,omitempty"`
+	MarketLogLoss     float64  `json:"market_log_loss,omitempty"`
+	MarketBrierScore  float64  `json:"market_brier_score,omitempty"`
+	SGPCount          int      `json:"sgp_count,omitempty"`
+	SGPStatus         string   `json:"sgp_status,omitempty"`
+	SGPLogLoss        float64  `json:"sgp_log_loss,omitempty"`
+	NaiveIndepLogLoss float64  `json:"naive_indep_log_loss,omitempty"`
+	PopulatedBins     int      `json:"populated_bins,omitempty"`
+	TotalBins         int      `json:"total_bins,omitempty"`
+	ClasswiseECE      float64  `json:"classwise_ece,omitempty"`
+	StabilityMAE      float64  `json:"stability_mae,omitempty"`
+	Notes             string   `json:"notes,omitempty"`
 }
 
 // DistModelArtifact defines the distributional GBDT models, ordered feature
@@ -112,6 +119,7 @@ type DistModelArtifact struct {
 	ParamModels       map[string]GBDTModel `json:"param_models"`
 	Calibrator        CalibratorArtifact   `json:"calibrator"`
 	MarketBlendWeight float64              `json:"market_blend_weight"`
+	RealLineStatus    string               `json:"real_line_status,omitempty"`
 	Provenance        *Provenance          `json:"provenance,omitempty"`
 }
 
@@ -218,6 +226,11 @@ func (b *ArtifactBundle) Validate() error {
 	if _, err := time.Parse(time.RFC3339, b.BuiltAt); err != nil {
 		return fmt.Errorf("built_at must be RFC3339: %w", err)
 	}
+	for i, cw := range b.CalWeeks {
+		if _, err := parseGateWeek(cw); err != nil {
+			return fmt.Errorf("cal_weeks[%d] %q: %w", i, cw, err)
+		}
+	}
 	if len(b.PropModels) == 0 {
 		return errors.New("prop_models must not be empty")
 	}
@@ -288,6 +301,51 @@ func (d DistModelArtifact) Validate() error {
 	}
 	if err := d.Calibrator.Validate(); err != nil {
 		return fmt.Errorf("calibrator: %w", err)
+	}
+	if err := d.validateProvenance(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (d DistModelArtifact) validateProvenance() error {
+	switch d.RealLineStatus {
+	case "", "insufficient":
+	case "sufficient":
+		if d.Provenance == nil {
+			return errors.New("real_line_status=sufficient requires provenance")
+		}
+		if d.Provenance.DataSource != "archive" {
+			return fmt.Errorf(
+				"real_line_status=sufficient requires archive data_source, got %q",
+				d.Provenance.DataSource,
+			)
+		}
+		if d.Provenance.Samples < MinGateSamples {
+			return fmt.Errorf(
+				"real_line_status=sufficient requires samples >= %d, got %d",
+				MinGateSamples,
+				d.Provenance.Samples,
+			)
+		}
+		if len(d.Provenance.CalWeeks) == 0 {
+			return errors.New("real_line_status=sufficient requires non-empty provenance.cal_weeks")
+		}
+		if len(d.Provenance.Weeks) == 0 {
+			return errors.New("real_line_status=sufficient requires non-empty provenance.weeks")
+		}
+		if err := validateWeeksAfterCalWeeks(d.Market, d.Provenance.Weeks, d.Provenance.CalWeeks); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("unsupported real_line_status %q", d.RealLineStatus)
+	}
+	if d.Provenance != nil {
+		for i, cw := range d.Provenance.CalWeeks {
+			if _, err := parseGateWeek(cw); err != nil {
+				return fmt.Errorf("provenance.cal_weeks[%d] %q: %w", i, cw, err)
+			}
+		}
 	}
 	return nil
 }

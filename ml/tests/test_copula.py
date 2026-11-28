@@ -10,6 +10,7 @@ from copula import (
     CopulaGameContext,
     CopulaLeg,
     CopulaModel,
+    evaluate_real_sgp_log_loss,
     evaluate_sgp_log_loss,
     get_qmc_normals,
     higham_nearest_psd_correlation,
@@ -165,3 +166,87 @@ def test_evaluate_sgp_log_loss_uses_matched_prediction_lines() -> None:
     res_fallback = evaluate_sgp_log_loss(model, test_df, leg_preds.drop(columns=["line"]))
     assert res_fallback["sgp_count"] == 2
     assert res_fallback["sgp_log_loss"] > 1.50
+
+
+def test_evaluate_real_sgp_log_loss_threshold() -> None:
+    model = CopulaModel(
+        nodes=["HOME_QB_PASS_YDS", "HOME_WR1_REC_YDS"],
+        default_matrix=[[1.0, 0.45], [0.45, 1.0]],
+        regime_matrices={"neutral": [[1.0, 0.45], [0.45, 1.0]]},
+        within_player={},
+    )
+    rows = []
+    # 50 games * 2 legs = 50 pairs (< 100)
+    for g in range(50):
+        gid = f"G_{g}"
+        rows.append(
+            {
+                "game_id": gid,
+                "player_id": f"qb_{g}",
+                "player_name": "QB",
+                "role": "QB",
+                "team": "KC",
+                "opponent": "BUF",
+                "is_home": True,
+                "market": "PASS_YDS",
+                "side": "OVER",
+                "p_cal_side": 0.55,
+                "y_hit": 1.0 if g % 2 == 0 else 0.0,
+            }
+        )
+        rows.append(
+            {
+                "game_id": gid,
+                "player_id": f"wr_{g}",
+                "player_name": "WR1",
+                "role": "WR1",
+                "team": "KC",
+                "opponent": "BUF",
+                "is_home": True,
+                "market": "REC_YDS",
+                "side": "OVER",
+                "p_cal_side": 0.55,
+                "y_hit": 1.0 if g % 2 == 0 else 0.0,
+            }
+        )
+    res_small = evaluate_real_sgp_log_loss(model, pd.DataFrame(rows), min_pairs=100)
+    assert res_small["sgp_status"] == "insufficient"
+    assert res_small["sgp_count"] == 50
+
+    # 100 games -> 100 pairs (>= 100)
+    for g in range(50, 100):
+        gid = f"G_{g}"
+        rows.append(
+            {
+                "game_id": gid,
+                "player_id": f"qb_{g}",
+                "player_name": "QB",
+                "role": "QB",
+                "team": "KC",
+                "opponent": "BUF",
+                "is_home": True,
+                "market": "PASS_YDS",
+                "side": "OVER",
+                "p_cal_side": 0.55,
+                "y_hit": 1.0 if g % 2 == 0 else 0.0,
+            }
+        )
+        rows.append(
+            {
+                "game_id": gid,
+                "player_id": f"wr_{g}",
+                "player_name": "WR1",
+                "role": "WR1",
+                "team": "KC",
+                "opponent": "BUF",
+                "is_home": True,
+                "market": "REC_YDS",
+                "side": "OVER",
+                "p_cal_side": 0.55,
+                "y_hit": 1.0 if g % 2 == 0 else 0.0,
+            }
+        )
+    res_full = evaluate_real_sgp_log_loss(model, pd.DataFrame(rows), min_pairs=100)
+    assert res_full["sgp_status"] == "sufficient"
+    assert res_full["sgp_count"] == 100
+    assert res_full["sgp_log_loss"] < res_full["naive_indep_log_loss"]
