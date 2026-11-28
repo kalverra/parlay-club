@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -620,4 +621,133 @@ func TestWriteReportDualTrackScorecards(t *testing.T) {
 	assert.Contains(t, md, "#### 2. Beating Vegas (Alpha Gate)")
 	assert.Contains(t, md, "| Raw Model Log Loss | 0.6102 |")
 	assert.Contains(t, md, "| Alpha Gate (n>=250, LL Skill>0, ROI>0) | PASS |")
+}
+
+func seedExportLinesDB(t *testing.T) string {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "export-lines.db")
+	database, err := db.Open(dbPath)
+	require.NoError(t, err)
+	defer func() { _ = database.Close() }()
+
+	ctx := t.Context()
+	require.NoError(t, db.Migrate(ctx, database))
+	store := db.NewStore(database)
+	defer func() { _ = store.Close() }()
+
+	week, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 4)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 10, 5, 17, 0, 0, 0, time.UTC)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:          "g1",
+		WeekID:      week.ID,
+		HomeTeam:    "BUF",
+		AwayTeam:    "MIA",
+		HomeName:    "Buffalo Bills",
+		AwayName:    "Miami Dolphins",
+		Kickoff:     kickoff,
+		Status:      db.GameFinal,
+		HomeScore:   new(24),
+		AwayScore:   new(21),
+		OddsEventID: new("evt-1"),
+	})
+	require.NoError(t, err)
+
+	preLines := `[{"id":"evt-1","commence_time":"2025-10-05T17:00:00Z","home_team":"Buffalo Bills","away_team":"Miami Dolphins","bookmakers":[{"key":"draftkings","markets":[{"key":"h2h","outcomes":[{"name":"Buffalo Bills","price":-140},{"name":"Miami Dolphins","price":120}]}]}]}]`
+	postLines := `[{"id":"evt-1","commence_time":"2025-10-05T17:00:00Z","home_team":"Buffalo Bills","away_team":"Miami Dolphins","bookmakers":[{"key":"draftkings","markets":[{"key":"h2h","outcomes":[{"name":"Buffalo Bills","price":-900},{"name":"Miami Dolphins","price":600}]}]}]}]`
+	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    "GET",
+		URL:       "https://example.test/lines",
+		Status:    200,
+		FetchedAt: kickoff.Add(-30 * time.Minute),
+		Body:      []byte(preLines),
+	}))
+	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    "GET",
+		URL:       "https://example.test/lines",
+		Status:    200,
+		FetchedAt: kickoff.Add(15 * time.Minute),
+		Body:      []byte(postLines),
+	}))
+
+	return dbPath
+}
+
+func TestEvalCLI_ExportLines(t *testing.T) {
+	t.Parallel()
+	dbPath := seedExportLinesDB(t)
+
+	t.Run("requires market mode and rejects dataset", func(t *testing.T) {
+		t.Parallel()
+		var out, errBuf bytes.Buffer
+		err := run(
+			t.Context(),
+			[]string{"--db", dbPath, "--mode", "slips", "--export-lines", filepath.Join(t.TempDir(), "out.jsonl")},
+			&out,
+			&errBuf,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--export-lines requires --mode market")
+
+		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		err = run(
+			t.Context(),
+			[]string{"--dataset", datasetPath, "--export-lines", filepath.Join(t.TempDir(), "out.jsonl")},
+			&out,
+			&errBuf,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--export-lines cannot be combined with --dataset")
+	})
+
+	t.Run("exports JSONL and reports counts", func(t *testing.T) {
+		t.Parallel()
+		exportPath := filepath.Join(t.TempDir(), "nested", "lines.jsonl")
+		var out, errBuf bytes.Buffer
+		err := run(
+			t.Context(),
+			[]string{"--db", dbPath, "--mode", "market", "--export-lines", exportPath},
+			&out,
+			&errBuf,
+		)
+		require.NoError(t, err)
+		assert.Contains(t, out.String(), "joined=2, dropped=0")
+
+		raw, err := os.ReadFile(exportPath) // #nosec G304 -- test temp path
+		require.NoError(t, err)
+		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+		require.Len(t, lines, 2)
+
+		var row eval.ExportedLine
+		require.NoError(t, json.Unmarshal([]byte(lines[0]), &row))
+		assert.Equal(t, "ML", row.Market)
+		assert.NotEqual(t, -900, row.Price)
+		assert.NotEqual(t, 600, row.Price)
+		assert.True(t, row.FetchedAt.Before(row.Kickoff))
+	})
+
+	t.Run("json format outputs ExportLinesSummary", func(t *testing.T) {
+		t.Parallel()
+		exportPath := filepath.Join(t.TempDir(), "lines.jsonl")
+		var out, errBuf bytes.Buffer
+		err := run(
+			t.Context(),
+			[]string{"--db", dbPath, "--mode", "market", "--export-lines", exportPath, "--format", "json"},
+			&out,
+			&errBuf,
+		)
+		require.NoError(t, err)
+
+		var summary eval.ExportLinesSummary
+		require.NoError(t, json.Unmarshal(out.Bytes(), &summary))
+		assert.Equal(t, 2, summary.Joined)
+		assert.Equal(t, 0, summary.Dropped)
+		assert.Equal(t, 1, summary.Weeks)
+		assert.Equal(t, 1, summary.Games)
+	})
 }

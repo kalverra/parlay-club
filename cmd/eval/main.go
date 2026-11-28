@@ -8,8 +8,10 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -50,6 +52,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fromWeek := fs.Int("from-week", 0, "filter to week >= from-week (0 = unbounded)")
 	toWeek := fs.Int("to-week", 0, "filter to week <= to-week (0 = unbounded)")
 	mode := fs.String("mode", string(eval.ModeSlips), "replay mode: slips or market")
+	exportLines := fs.String("export-lines", "", "export per-book pre-kickoff market lines as JSONL to path")
 	format := fs.String("format", "text", "output format: text, json, or markdown")
 
 	if err := fs.Parse(args); err != nil {
@@ -85,6 +88,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	compareMode := *baselineName != "" || *candidateName != "" || *candidateFile != ""
 	if *allRubrics && compareMode {
 		return errors.New("--all cannot be combined with --baseline, --candidate, or --candidate-file")
+	}
+
+	exportPath := strings.TrimSpace(*exportLines)
+	if exportPath != "" {
+		if hasDataset {
+			return errors.New("--export-lines cannot be combined with --dataset")
+		}
+		if replayMode != eval.ModeMarket {
+			return errors.New("--export-lines requires --mode market")
+		}
+		if *allRubrics || compareMode {
+			return errors.New(
+				"--export-lines cannot be combined with --all, --baseline, --candidate, or --candidate-file",
+			)
+		}
+		return runExportLines(ctx, stdout, *dbPath, eval.ReplayFilter{
+			Season:   *season,
+			FromWeek: *fromWeek,
+			ToWeek:   *toWeek,
+			Mode:     replayMode,
+		}, exportPath, *format)
 	}
 
 	var (
@@ -248,6 +272,74 @@ func loadDatasetFromDB(ctx context.Context, dbPath string, filter eval.ReplayFil
 	defer func() { _ = store.Close() }()
 
 	return eval.LoadDataset(ctx, store, filter)
+}
+
+func runExportLines(
+	ctx context.Context,
+	stdout io.Writer,
+	dbPath string,
+	filter eval.ReplayFilter,
+	exportPath, format string,
+) error {
+	database, err := db.OpenReadOnly(dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close() }()
+
+	store := db.NewStore(database)
+	defer func() { _ = store.Close() }()
+
+	cleanPath := filepath.Clean(exportPath)
+	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o750); err != nil {
+		return fmt.Errorf("create export directory: %w", err)
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(cleanPath), ".export-lines-*.jsonl")
+	if err != nil {
+		return fmt.Errorf("create temp export file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+
+	summary, exportErr := eval.ExportMarketLines(ctx, store, filter, tmp)
+	if closeErr := tmp.Close(); closeErr != nil && exportErr == nil {
+		exportErr = closeErr
+	}
+	if exportErr != nil {
+		return exportErr
+	}
+	if err := os.Rename(tmpPath, cleanPath); err != nil {
+		return fmt.Errorf("write export file %s: %w", cleanPath, err)
+	}
+	cleanupTmp = false
+
+	if format == "json" {
+		return writeJSON(stdout, summary)
+	}
+	if _, err := fmt.Fprintf(
+		stdout,
+		"Exported %d lines to %s (joined=%d, dropped=%d, weeks=%d, games=%d)\n",
+		summary.Joined, cleanPath, summary.Joined, summary.Dropped, summary.Weeks, summary.Games,
+	); err != nil {
+		return err
+	}
+	if len(summary.DropReasons) > 0 {
+		reasons := slices.Sorted(maps.Keys(summary.DropReasons))
+		parts := make([]string, 0, len(reasons))
+		for _, r := range reasons {
+			parts = append(parts, fmt.Sprintf("%s=%d", r, summary.DropReasons[r]))
+		}
+		if _, err := fmt.Fprintf(stdout, "Drop reasons: %s\n", strings.Join(parts, ", ")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func loadCandidateRubricFile(file string) (analyzer.Rubric, error) {

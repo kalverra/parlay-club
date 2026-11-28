@@ -924,6 +924,13 @@ func resolveImpliedTotals(
 	return (gameTotal - teamSpread) / 2, (gameTotal + teamSpread) / 2, true
 }
 
+// ResolveFairRef resolves the market-grounded fair probability reference for one
+// leg against its pre-kickoff game benchmarks using DefaultV2Config.
+func ResolveFairRef(leg Leg, game Game) FairRef {
+	ref, _, _, _, _, _ := resolveFairRef(leg, game, DefaultV2Config)
+	return ref
+}
+
 func resolveFairRef(
 	leg Leg,
 	game Game,

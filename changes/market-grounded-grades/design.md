@@ -495,7 +495,7 @@ that must respect calibration-week boundaries)
 
 Risk: low (offline tooling only, no request path; fixture archives and unit tests catch leakage and format drift)
 
-- [ ] Add `cmd/eval --export-lines <path>`.
+- [x] Add `cmd/eval --export-lines <path>`.
   - Market-mode replay emits per-book JSONL rows: price, opposite price at the same line, `FairRef`, graded result,
     `fetched_at` before kickoff, and archive key and hash.
   - Report joined and dropped counts.

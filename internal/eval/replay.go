@@ -895,8 +895,19 @@ func extractSummaryInjuriesJSON(raw []byte) (string, bool) {
 }
 
 type decodedLinesSnapshot struct {
+	archiveKey   string
+	archiveHash  string
+	fetchedAt    time.Time
 	events       []odds.Event
 	linesByEvent map[string][]odds.Line
+}
+
+type archivedOddsRow struct {
+	odds        db.Odds
+	playerID    string
+	archiveKey  string
+	archiveHash string
+	fetchedAt   time.Time
 }
 
 func buildMatchGames(games []db.Game) []odds.MatchGame {
@@ -921,11 +932,33 @@ func loadPreKickoffGameOdds(
 	priorNFLverseByTeam map[string][]db.RosterPlayer,
 	linesCache map[string]decodedLinesSnapshot,
 ) ([]db.Odds, bool) {
+	archived, hasArchived := loadPreKickoffGameOddsWithProvenance(
+		ctx, store, game, matchGames, rosterPlayers, priorNFLverseByTeam, linesCache,
+	)
+	if len(archived) == 0 {
+		return nil, hasArchived
+	}
+	rows := make([]db.Odds, len(archived))
+	for i, a := range archived {
+		rows[i] = a.odds
+	}
+	return rows, hasArchived
+}
+
+func loadPreKickoffGameOddsWithProvenance(
+	ctx context.Context,
+	store *db.Store,
+	game db.Game,
+	matchGames []odds.MatchGame,
+	rosterPlayers []db.RosterPlayer,
+	priorNFLverseByTeam map[string][]db.RosterPlayer,
+	linesCache map[string]decodedLinesSnapshot,
+) ([]archivedOddsRow, bool) {
 	if game.Kickoff.IsZero() {
 		return nil, false
 	}
 
-	var rows []db.Odds
+	var rows []archivedOddsRow
 	hasArchived := false
 
 	if snap, ok := loadPreKickoffLinesSnapshot(ctx, store, game.Kickoff, linesCache); ok {
@@ -934,16 +967,26 @@ func loadPreKickoffGameOdds(
 		if eventID != "" {
 			for _, line := range snap.linesByEvent[eventID] {
 				if row, ok := mapLineToDBOdds(game, line); ok {
-					rows = append(rows, row)
+					row.FetchedAt = snap.fetchedAt
+					rows = append(rows, archivedOddsRow{
+						odds:        row,
+						archiveKey:  snap.archiveKey,
+						archiveHash: snap.archiveHash,
+						fetchedAt:   snap.fetchedAt,
+					})
 				}
 			}
 		}
 	}
 
-	if rawProps, ok := latestArchivedBodyBefore(ctx, store, db.ArchiveOddsPropsKey(game.ID), game.Kickoff); ok {
+	if resp, rawProps, ok := latestArchivedRecordBefore(
+		ctx, store, db.ArchiveOddsPropsKey(game.ID), game.Kickoff,
+	); ok {
 		hasArchived = true
 		if props, err := odds.ParsePropsJSON(rawProps); err == nil && len(props) > 0 {
-			rows = append(rows, mapPropsToDBOdds(game, props, rosterPlayers, priorNFLverseByTeam)...)
+			rows = append(rows, mapPropsToArchivedOdds(
+				game, props, rosterPlayers, priorNFLverseByTeam, resp,
+			)...)
 		}
 	}
 
@@ -973,6 +1016,9 @@ func loadPreKickoffLinesSnapshot(
 				byEvent[line.EventID] = append(byEvent[line.EventID], line)
 			}
 			snap = decodedLinesSnapshot{
+				archiveKey:   resp.Key,
+				archiveHash:  resp.BodySHA256,
+				fetchedAt:    resp.FetchedAt,
 				events:       events,
 				linesByEvent: byEvent,
 			}
@@ -1024,12 +1070,13 @@ func mapLineToDBOdds(game db.Game, line odds.Line) (db.Odds, bool) {
 	}, true
 }
 
-func mapPropsToDBOdds(
+func mapPropsToArchivedOdds(
 	game db.Game,
 	props []odds.Prop,
 	rosterPlayers []db.RosterPlayer,
 	priorNFLverseByTeam map[string][]db.RosterPlayer,
-) []db.Odds {
+	resp db.APIResponse,
+) []archivedOddsRow {
 	combined := combinePreKickoffRoster(game, rosterPlayers, priorNFLverseByTeam)
 	resolver := db.NewBatchPlayerResolver(combined, nil)
 
@@ -1041,8 +1088,9 @@ func mapPropsToDBOdds(
 		side       string
 	}
 	type mappedOdds struct {
-		row  db.Odds
-		pref db.OddsCandidate
+		row      db.Odds
+		playerID string
+		pref     db.OddsCandidate
 	}
 
 	mapped := make([]mappedOdds, 0, len(props))
@@ -1059,8 +1107,10 @@ func mapPropsToDBOdds(
 			Link:       db.OptionalString(prop.Link),
 			Sid:        db.OptionalString(prop.Sid),
 			EventSid:   db.OptionalString(prop.EventSid),
+			FetchedAt:  resp.FetchedAt,
 		}
 		linked := false
+		playerID := ""
 		if prop.MarketType == odds.MarketTeamTotal {
 			switch prop.Team {
 			case game.HomeName, game.HomeTeam:
@@ -1074,11 +1124,13 @@ func mapPropsToDBOdds(
 			resolved := resolver.ResolveGamePlayer(game.ID, prop.PlayerName, "", game.HomeTeam, game.AwayTeam)
 			row.PlayerName = resolved.Name
 			row.Team = resolved.Team
+			playerID = resolved.AthleteID
 			linked = resolved.Linked
 		}
 
 		cand := mappedOdds{
-			row: row,
+			row:      row,
+			playerID: playerID,
 			pref: db.OddsCandidate{
 				Linked:   linked,
 				Richness: db.OddsRichness(row),
@@ -1101,9 +1153,15 @@ func mapPropsToDBOdds(
 		mapped = append(mapped, cand)
 	}
 
-	out := make([]db.Odds, len(mapped))
+	out := make([]archivedOddsRow, len(mapped))
 	for i, m := range mapped {
-		out[i] = m.row
+		out[i] = archivedOddsRow{
+			odds:        m.row,
+			playerID:    m.playerID,
+			archiveKey:  resp.Key,
+			archiveHash: resp.BodySHA256,
+			fetchedAt:   resp.FetchedAt,
+		}
 	}
 	return out
 }
@@ -1145,19 +1203,29 @@ func beforeKickoff(kickoff time.Time) time.Time {
 	return kickoff.Add(-time.Second)
 }
 
+func latestArchivedRecordBefore(
+	ctx context.Context,
+	store *db.Store,
+	key string,
+	kickoff time.Time,
+) (db.APIResponse, []byte, bool) {
+	resp, ok, err := store.LatestAPIResponseBefore(ctx, key, beforeKickoff(kickoff))
+	if err != nil || !ok || !resp.FetchedAt.Before(kickoff) {
+		return db.APIResponse{}, nil, false
+	}
+	body, err := store.APIResponseBody(ctx, resp.BodySHA256)
+	if err != nil {
+		return db.APIResponse{}, nil, false
+	}
+	return resp, body, true
+}
+
 func latestArchivedBodyBefore(
 	ctx context.Context,
 	store *db.Store,
 	key string,
 	kickoff time.Time,
 ) ([]byte, bool) {
-	resp, ok, err := store.LatestAPIResponseBefore(ctx, key, beforeKickoff(kickoff))
-	if err != nil || !ok || !resp.FetchedAt.Before(kickoff) {
-		return nil, false
-	}
-	body, err := store.APIResponseBody(ctx, resp.BodySHA256)
-	if err != nil {
-		return nil, false
-	}
-	return body, true
+	_, body, ok := latestArchivedRecordBefore(ctx, store, key, kickoff)
+	return body, ok
 }

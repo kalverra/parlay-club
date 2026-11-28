@@ -48,11 +48,11 @@ const (
 
 // FairRef holds the market-grounded fair probability for one leg.
 type FairRef struct {
-	Prob     float64    // de-vigged probability for the leg's side at the leg's line
-	Source   FairSource // "sharp", "consensus", "two_way", "one_way_est", "" (none)
-	Label    string     // "Pinnacle", "DK + FD no-vig", "typical ATD book cut"
-	Line     *float64   // line the reference was priced at
-	Adjusted bool       // line-shifted from a nearby game-line reference
+	Prob     float64    `json:"prob"`               // de-vigged probability for the leg's side at the leg's line
+	Source   FairSource `json:"source"`             // "sharp", "consensus", "two_way", "one_way_est", "" (none)
+	Label    string     `json:"label"`              // "Pinnacle", "DK + FD no-vig", "typical ATD book cut"
+	Line     *float64   `json:"line,omitempty"`     // line the reference was priced at
+	Adjusted bool       `json:"adjusted,omitempty"` // line-shifted from a nearby game-line reference
 }
 
 // ModelLean records an independent model's probability alongside the market
