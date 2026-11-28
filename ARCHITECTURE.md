@@ -75,8 +75,8 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-  SYNC["reminders.Sync<br/>after a refresh pass or a slip create"] -->|"one task per slip start"| QUEUE["Cloud Tasks queue"]
-  QUEUE -->|"at start − 20m"| REM["POST /internal/reminders"]
+  SYNC["reminders.Sync<br/>after a refresh pass or a slip create"] -->|"up to 4 tasks per open slip"| QUEUE["Cloud Tasks queue"]
+  QUEUE -->|"at start − 15m, 5m, 2m, 1m"| REM["POST /internal/reminders"]
   REM --> PUSH["push.Service"]
   SLIPS["slips.Service"] -->|"after commit: Notifier"| PUSH
   PUSH --> DB[("push_subscriptions, push_log")]
@@ -84,13 +84,15 @@ flowchart LR
   PUSH -->|"Web Push, VAPID"| GOOGLE["Google push service"]
 ```
 
-Two paths reach the same sender. Slip events (`legs_added`, `slip_locked`, `slip_graded`) go out after the commit,
-inside the request that caused them, because Cloud Run throttles CPU once the response is written. Reminders cannot wait
-on a request: `reminders.Sync` gives every open slip one Cloud Tasks task at its fixed first kickoff minus 20 minutes,
-so the instance can scale to zero between page loads and nothing polls.
+Two paths reach the same sender. Slip events (`legs_added`, `member_locked`, `slip_locked`, `leg_graded`, `slip_graded`)
+go out after the commit, inside the request that caused them, because Cloud Run throttles CPU once the response is
+written. Reminders cannot wait on a request: `reminders.Sync` gives every open slip up to four Cloud Tasks tasks at its
+fixed first kickoff minus 15, 5, 2, and 1 minutes (skipping checkpoints already in the past), so the instance can scale
+to zero between page loads and nothing polls.
 
-When a task fires, the endpoint rechecks the slip, its start, the fire window, and each member's next step from SQLite.
-A stale task is harmless, so `Sync` never deletes one. `push_log` reserves each send before it happens, which keeps a
-Cloud Tasks retry from doubling a nudge. `LocalTimers` stands in for the queue on a dev server, and sandbox mode wires
-no scheduler at all because its clock is frozen. See [Notifications](docs/concepts/notifications.md).
+When a task fires, the endpoint rechecks the slip, its start, the checkpoint's fire window, and each member's next step
+from SQLite. A stale task is harmless, so `Sync` never deletes one. `push_log` reserves each send before it happens
+(per slip grade, per leg outcome, and per member checkpoint), which keeps a Cloud Tasks retry or repeated grade from
+doubling a nudge. `LocalTimers` stands in for the queue on a dev server, and sandbox mode wires no scheduler at all
+because its clock is frozen. See [Notifications](docs/concepts/notifications.md).
 

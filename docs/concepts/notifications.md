@@ -2,11 +2,11 @@
 id: notifications
 title: Notifications
 type: concept
-summary: How the app installs to a phone or desktop home screen, turns on per-device Web Push from the profile page, stores subscriptions, and sends test messages, slip events, and timed kickoff reminders through VAPID.
+summary: How the app installs to a phone or desktop home screen, prompts for and manages per-device Web Push, stores subscriptions, and sends test messages, slip events, and staged kickoff reminders through VAPID.
 tags: [pwa, install, manifest, service-worker, icons, ios, safe-area, notifications, web-push, vapid, push-subscriptions, slip-events, reminders, cloud-tasks, kickoff]
 budget:
-  max_lines: 380
-  reason: Install, per-device push, slip events, and the kickoff reminder lifecycle all end at the same worker and sender, so they read as one concept.
+  max_lines: 440
+  reason: Install, per-device push, opt-in prompt, slip events, and the staged kickoff reminder lifecycle all end at the same worker and sender, so they read as one concept.
 ---
 
 # Notifications
@@ -17,9 +17,9 @@ The app is installable. A person can add it to a phone's home screen or a deskto
 window without browser chrome. The pieces are a public manifest, four generated PNG icons, a service worker at the site
 root, and a few Apple tags in the shared layout.
 
-Web Push rides on the same worker. A person turns notifications on for one device at a time from `/me`. The server
-stores that device's endpoint and keys, then sends through the browser's push service with a VAPID key pair. Push stays
-off unless both VAPID keys are configured.
+Web Push rides on the same worker. A person turns notifications on for one device at a time from the opt-in prompt on
+authenticated pages or from `/me`. The server stores that device's endpoint and keys, then sends through the browser's
+push service with a VAPID key pair. Push stays off unless both VAPID keys are configured.
 
 ```mermaid
 flowchart LR
@@ -28,7 +28,7 @@ flowchart LR
   LAYOUT[layout.html] -->|"manifest link, 180 icon, Apple tags"| BROWSER
   APPJS[app.js] -->|"register on load"| WORKER
   MANIFEST -->|"hashed icon URLs"| STATIC["/static icons"]
-  ME["/me notifications card"] -->|"POST /push/subscription"| PUSH[internal/push]
+  PROMPT["Prompt / /me card"] -->|"POST /push/subscription"| PUSH[internal/push]
   PUSH -->|"VAPID, 3 second cap"| SVC[Apple / Google push service]
   SVC -->|"push event"| WORKER
 ```
@@ -85,11 +85,15 @@ manifest sizes, a new icon in the handler.
 picked up on the next load.
 
 The worker lives at the site root because a worker only controls pages under its own path. A copy under `/static/` could
-not control `/slips/{id}`. It has three listeners:
+not control `/slips/{id}`. It has five listeners:
 
 - `install` calls `skipWaiting`, so a new worker takes over without waiting for every tab to close.
+- `activate` calls `self.clients.claim()`, so a newly activated worker takes control of open tabs right away.
 - `push` shows a notification from the JSON payload `{title, body, url, tag}` that `internal/push` sends. The app icon
-  is `/static/icon-192.png`, and a `tag` replaces an older notification with the same tag on the device.
+  is `/static/icon-192.png`, a `tag` replaces an older notification with the same tag on the device, and
+  `renotify: Boolean(payload.tag)` ensures replaced notifications (such as countdown reminders) still alert and chime.
+- `pushsubscriptionchange` re-subscribes on a best-effort basis using `event.oldSubscription?.options` (or
+  `{ userVisibleOnly: true }`) and posts the refreshed subscription to `POST /push/subscription`.
 - `notificationclick` closes the notification, focuses an open app tab, and navigates it to the payload's URL, or opens
   a new window.
 
@@ -100,6 +104,17 @@ serve an old page, and offline support stays out of scope.
 refuses registration, leaves the app working normally.
 
 ## Turning notifications on
+
+When the server has both VAPID keys and a person is signed in, `layout.html` renders a hidden `[data-push-prompt]`
+banner above `<main>` carrying `data-public-key`. `app.js` skips it on `/me` (which renders the full Notifications card
+instead) and when dismissed within the last 7 days (stored in `pc_push_prompt_dismissed_until`):
+
+- If Web Push is supported and permission is not denied with no active subscription, the prompt unhides **Turn on**
+  and **Not now**.
+- If permission is granted and a subscription already exists, the prompt stays hidden and `app.js` resyncs it once per
+  session (tracked in `pc_push_synced`) via `POST /push/subscription` so a pruned or rotated endpoint heals.
+- On iPhone or iPad Safari outside the installed home-screen app, the prompt unhides the **Add to Home Screen** hint
+  instead.
 
 `/me` renders the Notifications card only when the server has both VAPID keys. The card starts hidden, then `app.js`
 binds it and reads the browser: permission, the service worker registration, and `pushManager.getSubscription()`. The
@@ -148,7 +163,7 @@ deadline. Each request sets:
 | Setting        | Value                                             | Why |
 | -------------- | ------------------------------------------------- | --- |
 | `TTL`          | 6 hours                                           | A push service keeps an undelivered message that long. |
-| `Urgency`      | `normal`                                          | Deliver promptly without waking a device out of a low-power state. |
+| `Urgency`      | `normal` (or `high` for 5m, 2m, 1m reminders)     | Deliver promptly without waking a device out of a low-power state, except for urgent late-kickoff reminders. |
 | `Topic`        | the tag, reduced to URL-safe characters and at most 32 | An undelivered message with the same topic is replaced, so a burst collapses. |
 | VAPID subject  | `BASE_URL`                                        | Apple requires a contact URL, and prod uses `https`. |
 
@@ -161,8 +176,9 @@ so the work survives a client disconnect. Send test sends "Notifications are on 
 devices. Slip events send the same way, described below.
 
 The `push_log` table exists for dedupe: a sender reserves a row before it sends, so a retried event never sends twice.
-Slip grades use it, one slip-wide row per grade. Reminders use it too, one row per person per slip, so a moved kickoff
-and a Cloud Tasks retry cannot send a second one.
+Slip grades use it (graded), leg grades use it (leg_graded keyed by `{legID}:{result}`), and reminders use it
+(reminder keyed by `{lead}m` per person per slip), so a moved kickoff, a Cloud Tasks retry, or a repeated auto-grade
+cannot send a duplicate.
 
 ## Slip events
 
@@ -171,41 +187,55 @@ and a Cloud Tasks retry cannot send a second one.
 `SetNotifier`. The seam knows nothing about push: it carries the kind, the slip, the actor, the number of legs added, and
 the one pick when only one was added. `internal/push` implements it and decides who hears about the change.
 
-| Event         | Raised when                                                     | Goes to               | Body                                                   |
-| ------------- | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------ |
-| `legs_added`  | `AddLeg`, or an `AddLegs` that inserted at least one leg         | members but the actor | "{name} added Bills -3.5" or "{name} added 3 legs"    |
-| `slip_locked` | `LockIn` moves the slip to `LOCKED`                              | members but the actor | "Everyone's locked in. Time to place it."              |
-| `slip_graded` | `SetLegResult` or `AutoGradeLegs` moves the slip to `GRADED`     | every member          | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
+| Event           | Raised when                                                       | Goes to                    | Body |
+| --------------- | ----------------------------------------------------------------- | -------------------------- | ---- |
+| `legs_added`    | `AddLeg`, or an `AddLegs` that inserted at least one leg          | members but the actor      | "{name} added Bills -3.5" or "{name} added 3 legs" |
+| `member_locked` | `LockIn` locks one member while the slip stays OPEN               | members but the actor      | "{name} locked in (2/4 ready)" |
+| `slip_locked`   | `LockIn` moves the slip to LOCKED                                 | members but the actor      | "Everyone's locked in. Time to place it." |
+| `leg_graded`    | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST     | members (minus manual actor) | "{selection} passed!", "{selection} failed.", or batch summary ("2 legs passed!", "2 legs failed.", "2 legs passed, 1 failed.") |
+| `slip_graded`   | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED        | every member               | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
 
-- Every title is the slip's name, every tap opens `/slips/{id}`, and every tag is `slip-{id}`, so a burst of leg adds
-  collapses to the newest one on the device.
+- Every title is the slip's name, and every tap opens `/slips/{id}`. Leg additions and slip locks use tag `slip-{id}`
+  so a burst collapses; member locks use `slip-{id}-lock`; a single leg grade uses `slip-{id}-leg-{legID}` (or
+  `slip-{id}-legs` for a batch); and a slip grade uses `slip-{id}-graded` so a final slip outcome never overwrites a
+  leg result.
 - Recipients are always members of the slip, so a message never shows one group's picks to an outsider. The send drops
   inactive people.
-- A grade reserves its `push_log` row before sending. A later manual correction re-grades the slip without a second
-  push. An unlock and re-lock does send `slip_locked` again: it is rare and still true news.
+- Leg grades reserve one `push_log` row per leg outcome, so auto-grader retries and repeated identical manual grades
+  stay quiet while a manual flip (LOST to WON) still notifies once. A slip grade reserves its `push_log` row before
+  sending, so a later manual correction re-grades the slip without a second push. An unlock and re-lock does send
+  `slip_locked` again: it is rare and still true news.
 - Nothing sends when the transaction rolls back. A no-op, such as an `AddLegs` that only repeats existing picks or a
-  lock in by someone who is not the last, raises nothing.
-- `AutoGradeLegs` runs inside a page load's refresh pass, so its grade push shares that pass's CPU. A slip can cash
-  before anyone opens the app, and the push follows the next visit.
+  duplicate `LockIn`, raises nothing.
+- `AutoGradeLegs` runs inside a page load's refresh pass (with no manual actor), so its leg and slip grade pushes share
+  that pass's CPU and notify every active member. A slip can cash before anyone opens the app, and the push follows the
+  next visit.
 
 `cmd/server` passes an untyped `nil` notifier when push is off, never a nil `*push.Service`, because a typed nil inside
 an interface is not `== nil`.
 
 ## Reminders
 
-Each person gets at most one reminder per slip, 20 minutes before the slip starts, and only while they still owe legs or
-have not locked in. Nothing polls. Every open slip gets one timed Cloud Tasks task made ahead of time, and the fire
-rechecks the slip from SQLite, so the task only has to arrive on time.
+Each person gets up to four staged reminders per slip—at 15, 5, 2, and 1 minutes before the slip starts—only while
+they still owe legs or have not locked in. Nothing polls. Every open slip gets up to four timed Cloud Tasks tasks made
+ahead of time, and each fire rechecks the slip from SQLite, so the task only has to arrive inside its checkpoint window.
+
+| Checkpoint | Lead | Fire window (before start) | Web Push urgency |
+| ---------- | ---- | -------------------------- | ---------------- |
+| 15m        | 15m  | 20m to 10m                 | normal           |
+| 5m         | 5m   | 7m to 3m                   | high             |
+| 2m         | 2m   | 3m to 1m30s                | high             |
+| 1m         | 1m   | 1m30s to 0s                | high             |
 
 ```mermaid
 stateDiagram-v2
   [*] --> Unscheduled: slip created
-  Unscheduled --> Scheduled: Sync enqueues at start - 20m
-  Unscheduled --> Skipped: start - 20m already past
-  Scheduled --> Scheduled: kickoff moves; Sync enqueues the new start
+  Unscheduled --> Scheduled: Sync enqueues future checkpoints (15m, 5m, 2m, 1m)
+  Unscheduled --> Skipped: checkpoint lead already past
+  Scheduled --> Scheduled: kickoff moves; Sync enqueues new checkpoints
   Scheduled --> Fired: Cloud Tasks calls the endpoint
-  Fired --> Sent: OPEN, start matches, member still picking or locking in
-  Fired --> Skipped: stale task, LOCKED or GRADED, everyone done, or already sent
+  Fired --> Sent: OPEN, start matches, inside window, member still picking or locking in
+  Fired --> Skipped: stale task, LOCKED or GRADED, member locked in, or already sent
   Sent --> [*]
   Skipped --> [*]
 ```
@@ -230,21 +260,22 @@ scheduled slip also schedules its reminder.
 flowchart TD
   CALL[Sync runs] --> Q[OPEN slips]
   Q --> D["start = FirstKickoff"]
-  D -->|"none, or start - 20m already past"| NEXT[next slip]
-  D -->|"more than 30 days out"| NEXT
-  D --> R{reminder_tasks row matches start?}
-  R -->|yes| NEXT
-  R -->|no| E["Scheduler.Enqueue at start - 20m"]
+  D -->|"none, or more than 30 days out"| NEXT[next slip]
+  D --> CP["for each checkpoint (15m, 5m, 2m, 1m)"]
+  CP -->|"start - lead already past"| CP
+  CP --> R{"reminder_tasks(slip_id, lead) matches start?"}
+  R -->|yes| CP
+  R -->|no| E["Scheduler.Enqueue at start - lead"]
   E -->|"ok or already exists"| U[upsert reminder_tasks]
   E -->|error| LOG[log; next Sync retries]
-  U --> NEXT
+  U --> CP
 ```
 
-- Less than 20 minutes before the start, or after it, means no task. A person creating a slip that late is already in
-  the app.
+- A checkpoint whose start minus lead is already past is skipped, while later checkpoints are still scheduled. For
+  example, a slip created 10 minutes before kickoff skips 15m and schedules 5m, 2m, and 1m.
 - Cloud Tasks refuses a task more than 30 days out, so `Sync` skips it and a later pass picks it up.
-- A moved first kickoff enqueues a new task for the new start. The old one is not deleted: it fires, sees the start no
-  longer matches, and skips.
+- A moved first kickoff enqueues new tasks for the new start. Old ones are not deleted: they fire, see the start no
+  longer matches, and skip.
 - The `reminder_tasks` row is written only after the scheduler accepts the task or answers that it already exists. An
   error leaves no row, so the next `Sync` retries.
 - A normal pass reads the open slips, the task rows, and one set of games per week, with no scheduler call when the start
@@ -253,33 +284,37 @@ flowchart TD
 The scheduler is `CloudTasks` in production and `LocalTimers` on a dev server. Sandbox mode wires none, because its
 clock is frozen. Cloud Tasks is durable: a `reminder_tasks` row means the wake-up exists, so a normal pass makes no
 scheduler call. `LocalTimers` is not durable: a restart drops every pending timer, and the row does not count, so the
-next `Sync` enqueues again. `LocalTimers` keeps an in-memory set keyed by slip and start, so a repeat `Sync` in the same
-process arms nothing a second time. Duplicate fires are harmless anyway because `push_log` dedupes the send.
+next `Sync` enqueues again. `LocalTimers` keeps an in-memory set keyed by slip, start, and lead, so a repeat `Sync` in
+the same process arms nothing a second time. Duplicate fires are harmless anyway because `push_log` dedupes each
+checkpoint per person.
 
 ### Firing
 
-`POST /internal/reminders?slip={id}&start={unix}` is public like `POST /internal/prefill`. It sits outside cookie and
-CSRF middleware, requires `Authorization: Bearer <REMINDER_TOKEN>`, and answers `404` when the token is empty. The handler
-loads the slip, members, legs, and week games, then asks the pure `reminders.Due` who should hear from it.
+`POST /internal/reminders?slip={id}&start={unix}&lead={minutes}` is public like `POST /internal/prefill`. It sits
+outside cookie and CSRF middleware, requires `Authorization: Bearer <REMINDER_TOKEN>`, and answers 404 when the token
+is empty. If `lead` is omitted (an in-flight pre-deploy 20-minute task), the handler returns 200 with a stale skip so
+Cloud Tasks drops it without retrying; non-numeric or unknown `lead` values return 400. The handler loads the slip,
+members, legs, and week games, then asks the pure `reminders.Due` who should hear from it.
 
 A fire sends only when all of these hold:
 
-- The slip is `OPEN`.
+- The slip is OPEN.
 - `start` still equals the slip's first kickoff.
-- The clock is between 30 and 10 minutes before the start. That covers the 15–30 minute target with room for delivery
-  and one retry.
-- The person is active and `NextStep` is `pick` or `lock_in`.
-- The `push_log` row for this person, slip, and `reminder` kind was new.
+- The clock is inside the checkpoint's fire window (20m–10m for 15m, 7m–3m for 5m, 3m–1m30s for 2m, 1m30s–0s for 1m).
+- The person is active and `NextStep` is pick or lock_in (locked-in members stop receiving reminders immediately).
+- The `push_log` row for this person, slip, reminder kind, and `{lead}m` key was new.
 
 | Person's step | Body |
 | ------------- | ---- |
-| `pick`        | "Kickoff in 20 minutes. You still need 2 legs." (the count follows what is left) |
-| `lock_in`     | "Kickoff in 20 minutes. Your legs are in; lock them in." |
+| `pick`        | "Kickoff in 15 minutes. You still need 2 legs." (exact minute count and singular/plural legs) |
+| `lock_in`     | "Kickoff in 1 minute. Your legs are in; lock them in." (uses exact checkpoint minutes) |
 
-Each message is titled with the slip's name, opens `/slips/{id}`, and uses tag `slip-{id}-reminder`. The tag replaces an
-earlier reminder for the same slip on the device. Someone in two slips with the same start gets one message per slip.
+Each message is titled with the slip's name, opens `/slips/{id}`, sets urgency (normal for 15m; high for 5m, 2m, and
+1m), and uses tag `slip-{id}-reminder`. Because the service worker sets `renotify` for tagged messages, each new
+countdown replaces the previous one on the device while still alerting and chiming. Someone in two slips with the same
+start gets one message per slip.
 
-A stale or no-op fire answers `200 {skipped: ...}`, so Cloud Tasks stops. A database error answers `500`, and the queue
+A stale or no-op fire answers 200 (`{skipped: ...}`), so Cloud Tasks stops. A database error answers 500, and the queue
 retries up to three attempts with a 30 second minimum backoff. Rows are reserved before each send, so a retry after a
 partial send reaches only the people not yet sent to.
 
@@ -287,22 +322,24 @@ partial send reaches only the people not yet sent to.
 
 | Case | What happens |
 | ---- | ------------ |
-| Kickoff flexed later | The next `Sync` enqueues a new task. The old one fires early, sees the start mismatch, and skips. |
-| Kickoff moved earlier | The same, if a page load runs `Sync` before the new fire time. Otherwise the old task fires after kickoff and no reminder goes out. |
-| Slip created under 20 minutes before its start, or after it | No task. The creator is already in the app. |
-| Everyone locks in before the fire time | The slip is `LOCKED`, so the handler skips it. |
+| Kickoff flexed later | The next `Sync` enqueues new tasks. Old ones fire early, see the start mismatch, and skip. |
+| Kickoff moved earlier | The same, if a page load runs `Sync` before the new fire times. Otherwise old tasks fire after kickoff and skip. |
+| Slip created 10 minutes before its start | 15m is skipped; 5m, 2m, and 1m are scheduled. |
+| A member locks in early | They are excluded from all remaining checkpoints immediately. |
+| Everyone locks in before a fire time | The slip is LOCKED, so the handler skips it. |
 | A member is removed after scheduling | Members are read at fire time, so that person gets nothing. |
-| Deploy or cold start at fire time | Cloud Tasks waits for the instance. A cold start costs a few seconds. |
+| Deploy or cold start at fire time | Cloud Tasks waits for the instance. A cold start costs a few seconds; high urgency speeds delivery on 5m, 2m, and 1m. |
+| Pre-deploy 20m task fires after deploy | Missing `lead` returns 200 stale-skip, so Cloud Tasks drops it cleanly. |
 | Dev server restarts before a fire | The pending timers are lost. The next page load's `Sync` arms them again from the open slips. |
 | Cloud Tasks retries after a partial send | `push_log` rows kept the first send from repeating. |
-| The start moves, so a second task fires | The empty `push_log` key still dedupes to one reminder per person per slip. |
-| Someone is in two slips that start together | Two tasks, two messages, each opening its own slip. |
+| The start moves, so a second task fires | The `{lead}m` `push_log` key still dedupes to one send per checkpoint per person per slip. |
+| Someone is in two slips that start together | Separate tasks per slip, two messages, each opening its own slip. |
 
 ### Sandbox
 
-`/dev/sandbox` has a **Send reminders now** button. It sends for the active group's newest open slip against the frozen
-scenario clock, skipping only the fire-window check. The start and status checks still apply, so a tester can switch
-personas and watch who gets a push.
+`/dev/sandbox` has a **Send reminders now** button. It fires the 15m checkpoint for the active group's newest open slip
+against the frozen scenario clock, skipping only the fire-window check. The start and status checks still apply, so a
+tester can switch personas and watch who gets a push.
 
 ### Configuration
 
@@ -324,23 +361,27 @@ header or the tab bar. The viewport already sets `viewport-fit=cover`, which tur
 ## Tests
 
 Route tests ask for the manifest and the worker without a session cookie and check their content types, the manifest's
-name, start URL, display mode, and icon sizes, and the worker's listeners and its missing `fetch` handler. The layout
-test checks the manifest link, the touch icon, and the Apple meta tags.
+name, start URL, display mode, and icon sizes, and the worker's activate/`clients.claim`, renotify,
+`pushsubscriptionchange`, and missing `fetch` handler. The layout test checks the manifest link, the touch icon, the Apple
+meta tags, and `[data-push-prompt]` rendering when authenticated with push enabled.
 
 Push route tests cover auth, the HTMX CSRF header, reassigning an endpoint, the push-host allowlist, the 10-device cap,
 the expired-session redirect, and the VAPID-off 404. The handler tests also check that `/me` renders the card when push
 is on. `internal/push` tests point a stand-in server at the service and check one request per subscription, the TTL,
 Topic, and Urgency headers, the 3 second cap, a 410 pruning the row while a 500 keeps it, and inactive users getting
-nothing. Notify tests cover each event: the actor is left out, an outsider gets nothing, a grade reaches every member
-once across two passes, and the message text matches the table above. A recording notifier in `internal/slips` checks
-that each mutation raises its event only after the commit, and that a rolled-back transaction or a no-op raises nothing.
+nothing. Notify tests cover each event (legs added, member locked, slip locked, leg graded, and slip graded): the actor
+is left out on manual actions while `AutoGradeLegs` notifies everyone, an outsider gets nothing, leg batches collapse
+per slip, a LOST-to-WON flip notifies once, and a slip grade reaches every member once across two passes. A recording
+notifier in `internal/slips` checks that each mutation raises its event only after the commit, and that a rolled-back
+transaction or a no-op raises nothing.
 
-Reminder tests use a fixed clock. `Due` table tests cover the fire window, a stale start, a locked slip, scoped games,
-and each member step. `Sync` tests with a recording scheduler check one enqueue per start, a moved start, the 30-day
-horizon, the 20-minute cut-off, an already-exists answer, and an error leaving no row. `CloudTasks` tests point at a
-stand-in metadata server and API and check the task name, schedule time, URL, bearer header, and a `409`. Handler tests
-check the bearer token, the empty-token `404`, a stale fire, a database error, and one send across two fires. Sandbox
-tests check that only the personas who still need something get a reminder.
+Reminder tests use a fixed clock. `Due` table tests cover each checkpoint's fire window, a stale start, a locked slip,
+scoped games, and each member step. `Sync` tests with a recording scheduler check all four checkpoints (15m, 5m, 2m,
+1m), skipping past checkpoints on late slips, a moved start, the 30-day horizon, an already-exists answer, and an error
+leaving no row. `CloudTasks` tests point at a stand-in metadata server and API and check the task name, schedule time,
+URL with `lead`, bearer header, and a 409. Handler tests check the bearer token, the empty-token 404, a missing `lead`
+returning 200 stale-skip, an invalid `lead` returning 400, a database error, and one send per checkpoint across two
+fires. Sandbox tests check that only the personas who still need something get a reminder.
 
 Real-phone behavior stays manual: the permission prompt inside the tap, the iOS install flow, a dropped subscription
 showing Off, and the first-week reminder check in [Push setup](../runbooks/push-setup.md).

@@ -313,6 +313,6 @@ Complexity: low (updates living docs and architecture diagrams to match the land
 
 Risk: low (documentation-only changes validated by `good-vibes docs lint` and `good-vibes check`)
 
-- [ ] Docs: amend `ARCHITECTURE.md` (`Outbound push and timed reminders`), update the `AGENTS.md` free-tier guardrail
+- [x] Docs: amend `ARCHITECTURE.md` (`Outbound push and timed reminders`), update the `AGENTS.md` free-tier guardrail
   for four reminder checkpoints, and update `docs/concepts/notifications.md`, `docs/reference/schema.md`, and
   `docs/reference/routes.md`, then run `good-vibes docs lint`.
