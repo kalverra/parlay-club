@@ -285,7 +285,7 @@ Complexity: medium (migrates `reminder_tasks` to a composite key and updates `Sc
 Risk: high (touches persistent SQLite schema migration, external Cloud Tasks task naming and URL contracts, and tight
 time-window edge cases verified only via stand-in HTTP servers)
 
-- [ ] Add `internal/db/migrations/0023_reminder_checkpoints.sql`, update `internal/db` reminder task storage to key by
+- [x] Add `internal/db/migrations/0023_reminder_checkpoints.sql`, update `internal/db` reminder task storage to key by
   `(slip_id, lead_minutes)`, and add optional `Urgency` to `push.Message` in `internal/push`, with migration, store,
   and sender tests.
 - [ ] Update `internal/reminders` to schedule and fire the four checkpoints (`15m`, `5m`, `2m`, `1m`) with contiguous

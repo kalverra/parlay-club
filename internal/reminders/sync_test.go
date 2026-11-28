@@ -117,8 +117,9 @@ func TestSyncSchedulesANewSlipOnce(t *testing.T) {
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	require.Contains(t, tasks, slip.ID)
-	assert.True(t, sundayKickoff.Equal(tasks[slip.ID].Start))
+	key := db.ReminderTaskKey{SlipID: slip.ID}
+	require.Contains(t, tasks, key)
+	assert.True(t, sundayKickoff.Equal(tasks[key].Start))
 
 	require.NoError(t, service.Sync(t.Context(), now))
 	assert.Len(t, scheduler.calls, 1, "the stored start keeps a second pass quiet")
@@ -171,7 +172,7 @@ func TestSyncEnqueuesAgainWhenTheStartMoves(t *testing.T) {
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	assert.True(t, moved.Equal(tasks[slip.ID].Start), "the row follows the new start")
+	assert.True(t, moved.Equal(tasks[db.ReminderTaskKey{SlipID: slip.ID}].Start), "the row follows the new start")
 }
 
 func TestSyncSkipsStartsOutsideTheHorizonOrInsideTheLead(t *testing.T) {
@@ -220,7 +221,7 @@ func TestSyncTreatsAlreadyExistsAsSuccess(t *testing.T) {
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	assert.Contains(t, tasks, slip.ID)
+	assert.Contains(t, tasks, db.ReminderTaskKey{SlipID: slip.ID})
 
 	require.NoError(t, service.Sync(t.Context(), now))
 	assert.Len(t, scheduler.calls, 1)
@@ -247,7 +248,7 @@ func TestSyncRetriesAnEnqueueFailure(t *testing.T) {
 
 	tasks, err = store.ReminderTasks(t.Context())
 	require.NoError(t, err)
-	assert.Contains(t, tasks, slip.ID)
+	assert.Contains(t, tasks, db.ReminderTaskKey{SlipID: slip.ID})
 }
 
 func TestSyncIsANoOpWithoutASchedulerOrPush(t *testing.T) {

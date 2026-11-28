@@ -6,10 +6,18 @@ import (
 	"time"
 )
 
-// ReminderTask is the slip start a reminder was scheduled for. One row per
-// slip keeps a reconcile pass from enqueuing the same task again.
+// ReminderTaskKey identifies one scheduled reminder checkpoint for a slip.
+type ReminderTaskKey struct {
+	SlipID      int64
+	LeadMinutes int
+}
+
+// ReminderTask is the slip start a reminder checkpoint was scheduled for. One
+// row per (slip, lead_minutes) keeps a reconcile pass from enqueuing the same
+// task again.
 type ReminderTask struct {
 	SlipID      int64
+	LeadMinutes int
 	Start       time.Time
 	ScheduledAt time.Time
 }
@@ -45,24 +53,25 @@ func (s *Store) OpenSlips(ctx context.Context) ([]Slip, error) {
 	return slips, nil
 }
 
-// ReminderTasks returns the stored reminder start for every slip that has one.
-func (s *Store) ReminderTasks(ctx context.Context) (map[int64]ReminderTask, error) {
+// ReminderTasks returns the stored reminder start for every scheduled (slip,
+// lead_minutes) checkpoint.
+func (s *Store) ReminderTasks(ctx context.Context) (map[ReminderTaskKey]ReminderTask, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT slip_id, start_utc, scheduled_at
+		SELECT slip_id, lead_minutes, start_utc, scheduled_at
 		FROM reminder_tasks`)
 	if err != nil {
 		return nil, fmt.Errorf("list reminder tasks: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
-	tasks := make(map[int64]ReminderTask)
+	tasks := make(map[ReminderTaskKey]ReminderTask)
 	for rows.Next() {
 		var (
 			task      ReminderTask
 			start     string
 			scheduled string
 		)
-		if err := rows.Scan(&task.SlipID, &start, &scheduled); err != nil {
+		if err := rows.Scan(&task.SlipID, &task.LeadMinutes, &start, &scheduled); err != nil {
 			return nil, fmt.Errorf("list reminder tasks: %w", err)
 		}
 		task.Start, err = scanTimestamp(start)
@@ -73,7 +82,7 @@ func (s *Store) ReminderTasks(ctx context.Context) (map[int64]ReminderTask, erro
 		if err != nil {
 			return nil, fmt.Errorf("list reminder tasks: %w", err)
 		}
-		tasks[task.SlipID] = task
+		tasks[ReminderTaskKey{SlipID: task.SlipID, LeadMinutes: task.LeadMinutes}] = task
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list reminder tasks: %w", err)
@@ -81,22 +90,23 @@ func (s *Store) ReminderTasks(ctx context.Context) (map[int64]ReminderTask, erro
 	return tasks, nil
 }
 
-// UpsertReminderTask records the start a slip's reminder was scheduled for.
-// Writing the same slip again replaces the old start, which is what a moved
-// kickoff produces.
+// UpsertReminderTask records the start a slip's reminder checkpoint was
+// scheduled for. Writing the same (slip, lead_minutes) again replaces the old
+// start, which is what a moved kickoff produces.
 func (s *Store) UpsertReminderTask(ctx context.Context, task ReminderTask) error {
 	if _, err := s.conn().ExecContext(ctx, `
-		INSERT INTO reminder_tasks (slip_id, start_utc, scheduled_at)
-		VALUES (?, ?, ?)
-		ON CONFLICT(slip_id) DO UPDATE SET
+		INSERT INTO reminder_tasks (slip_id, lead_minutes, start_utc, scheduled_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(slip_id, lead_minutes) DO UPDATE SET
 			start_utc    = excluded.start_utc,
 			scheduled_at = excluded.scheduled_at,
 			updated_at   = strftime('%Y-%m-%dT%H:%M:%SZ','now')`,
 		task.SlipID,
+		task.LeadMinutes,
 		task.Start.UTC().Format(time.RFC3339),
 		task.ScheduledAt.UTC().Format(time.RFC3339),
 	); err != nil {
-		return fmt.Errorf("save reminder task for slip %d: %w", task.SlipID, err)
+		return fmt.Errorf("save reminder task for slip %d (%dm): %w", task.SlipID, task.LeadMinutes, err)
 	}
 	return nil
 }

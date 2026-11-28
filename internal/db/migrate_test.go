@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 22
+const latestSchemaVersion = 23
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -728,6 +728,58 @@ func TestMigration0022PruneBulkArchive(t *testing.T) {
 		"sha-shared",
 		"sha-weather",
 	}, keptBodies)
+}
+
+func TestMigration0023ReminderCheckpoints(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0022 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0023" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 22")
+	require.NoError(t, err)
+
+	// Seed a slip and a legacy 20-minute reminder_tasks row.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026201, 2026, 2, 1);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (10, 1, 2026201, 'Week 1');
+		INSERT INTO reminder_tasks (slip_id, start_utc, scheduled_at)
+			VALUES (10, '2026-09-13T17:00:00Z', '2026-09-13T16:40:00Z');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Legacy 20-minute rows are dropped on upgrade so Sync schedules the new checkpoints.
+	var count int
+	require.NoError(t, database.QueryRowContext(t.Context(), "SELECT count(*) FROM reminder_tasks").Scan(&count))
+	assert.Zero(t, count)
+
+	// Composite primary key (slip_id, lead_minutes) allows multiple checkpoints per slip.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO reminder_tasks (slip_id, lead_minutes, start_utc, scheduled_at) VALUES
+			(10, 15, '2026-09-13T17:00:00Z', '2026-09-13T16:45:00Z'),
+			(10, 5, '2026-09-13T17:00:00Z', '2026-09-13T16:55:00Z');
+	`)
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO reminder_tasks (slip_id, lead_minutes, start_utc, scheduled_at)
+			VALUES (10, 15, '2026-09-13T17:00:00Z', '2026-09-13T16:45:00Z');
+	`)
+	require.Error(t, err, "duplicate (slip_id, lead_minutes) must violate the primary key")
 }
 
 // schemaVersion reads PRAGMA user_version, the migration runner's record of the

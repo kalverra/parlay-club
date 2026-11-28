@@ -225,3 +225,27 @@ func TestSendToUsersDoesNothingWithoutUsersOrKeys(t *testing.T) {
 
 	assert.Empty(t, recorder.snapshot(), "no keys or no recipients means no requests")
 }
+
+func TestSendToUsersUsesMessageUrgency(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	user := newUser(t, store, "Ada")
+	storeSubscriptions(t, store, user, server.URL+"/device")
+	service := serviceForServer(t, store, 0)
+
+	service.SendToUsers(t.Context(), []int64{user.ID}, push.Message{
+		Title:   "Kickoff in 5 minutes",
+		Body:    "Lock in your picks.",
+		URL:     "/slips/42",
+		Tag:     "slip-42-reminder",
+		Urgency: push.UrgencyHigh,
+	})
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "high", requests[0].Header.Get("Urgency"))
+}

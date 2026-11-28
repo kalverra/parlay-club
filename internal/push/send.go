@@ -15,14 +15,22 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
+// Web Push Urgency header values (RFC 8030).
+const (
+	UrgencyNormal = string(webpush.UrgencyNormal)
+	UrgencyHigh   = string(webpush.UrgencyHigh)
+)
+
 // Message is the notification payload the service worker shows. URL is the path
-// to open when someone taps it, and Tag replaces an older notification with the
-// same tag on the device.
+// to open when someone taps it, Tag replaces an older notification with the
+// same tag on the device, and Urgency sets the optional Web Push Urgency header
+// (defaulting to UrgencyNormal when empty).
 type Message struct {
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	URL   string `json:"url"`
-	Tag   string `json:"tag"`
+	Title   string `json:"title"`
+	Body    string `json:"body"`
+	URL     string `json:"url"`
+	Tag     string `json:"tag"`
+	Urgency string `json:"-"`
 }
 
 // SendToUsers delivers m to every device of the given active users. Sends run
@@ -60,6 +68,10 @@ func (s *Service) SendToUsers(ctx context.Context, userIDs []int64, m Message) {
 
 // send delivers one payload and retires the endpoint when it is gone.
 func (s *Service) send(ctx context.Context, sub db.PushSubscription, payload []byte, m Message) {
+	urgency := webpush.UrgencyNormal
+	if m.Urgency != "" {
+		urgency = webpush.Urgency(m.Urgency)
+	}
 	resp, err := webpush.SendNotificationWithContext(ctx, payload, &webpush.Subscription{
 		Endpoint: sub.Endpoint,
 		Keys:     webpush.Keys{Auth: sub.Auth, P256dh: sub.P256dh},
@@ -68,7 +80,7 @@ func (s *Service) send(ctx context.Context, sub db.PushSubscription, payload []b
 		Subscriber:      s.subject,
 		Topic:           topicFor(m.Tag),
 		TTL:             messageTTL,
-		Urgency:         webpush.UrgencyNormal,
+		Urgency:         urgency,
 		VAPIDPublicKey:  s.keys.Public,
 		VAPIDPrivateKey: s.keys.Private,
 	})

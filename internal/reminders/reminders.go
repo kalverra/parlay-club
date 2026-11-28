@@ -276,7 +276,7 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 		// says the wake-up exists. A non-durable one loses them with the
 		// process, so re-enqueue and let the scheduler collapse a repeat.
 		if s.scheduler.Durable() {
-			if task, ok := tasks[slip.ID]; ok && task.Start.Equal(start) {
+			if task, ok := tasks[db.ReminderTaskKey{SlipID: slip.ID}]; ok && task.Start.Equal(start) {
 				continue
 			}
 		}
