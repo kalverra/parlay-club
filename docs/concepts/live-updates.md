@@ -139,6 +139,13 @@ plain URL. When `data-live-url` is present, the client opens one `EventSource`.
 - When the tab becomes hidden or `pagehide` fires, the stream closes. When the tab becomes visible again, the window
   gets focus, or the user interacts after an idle pause, the client reopens the stream and triggers both refresh events
   to cover anything missed. A reconnect after a network drop refreshes them too.
+- A LOCKED slip before kickoff also renders `data-next-kickoff`, the earliest upcoming scheduled kickoff among its legs.
+  When that time is within six hours, the client arms one timer for kickoff plus two seconds. On fire while the tab is
+  visible, it closes the idle stream and reconnects so the server chooses its live window and starts the 25-second
+  KickLive tick, then refetches the partials. The wake-up is not armed once the slip is live.
+- The slip body lives in `#slip-shell`. When a panel swap reports a different `data-live-mode`, the client updates the
+  outer section and swaps the shell in place with an HTMX Ajax call instead of reloading the page. The event stream and
+  its cadence stay connected, so kickoff and grading transitions do not flash the page or drop the stream.
 - After every `htmx:afterSwap`, `<time>` elements are formatted in local time with `Intl.DateTimeFormat`.
 
 Closing on hide matters on iOS Safari, which drops background connections and would otherwise leave a dead stream.

@@ -102,7 +102,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
     const pageMode = livePageRoot.getAttribute("data-live-mode");
     const panelMode = livePanel.getAttribute("data-live-mode");
     if (pageMode !== null && panelMode !== null && pageMode !== panelMode) {
-      window.location.reload();
+      swapSlipShell(livePageRoot, panelMode);
       return;
     }
   }
@@ -990,46 +990,48 @@ if (betAddDialog) {
   document.body.addEventListener("slip-updated", closeBetAddDialog);
 }
 
-const tagExplainDialog = document.getElementById("tag-explain-dialog");
-const tagExplainTone = document.getElementById("tag-explain-tone");
-const tagExplainTitle = document.getElementById("tag-explain-title");
-const tagExplainBody = document.getElementById("tag-explain-body");
-const tagExplainRule = document.getElementById("tag-explain-rule");
-
+// The tag dialog lives inside the slip body, which the in-place shell swap
+// replaces. Look it up on each call instead of holding a stale element.
 function openTagExplainDialog(button) {
-  if (!tagExplainDialog) {
+  const dialog = document.getElementById("tag-explain-dialog");
+  if (!dialog) {
     return;
   }
   const label = button.getAttribute("data-tag-label") || "";
   const tone = button.getAttribute("data-tag-tone") || "praise";
   const explanation = button.getAttribute("data-tag-explanation") || "";
   const rule = button.getAttribute("data-tag-rule") || "";
+  const toneSlot = document.getElementById("tag-explain-tone");
+  const titleSlot = document.getElementById("tag-explain-title");
+  const bodySlot = document.getElementById("tag-explain-body");
+  const ruleSlot = document.getElementById("tag-explain-rule");
 
-  if (tagExplainTone) {
-    tagExplainTone.textContent = tone === "insult" ? "Insult" : "Praise";
-    tagExplainTone.className =
+  if (toneSlot) {
+    toneSlot.textContent = tone === "insult" ? "Insult" : "Praise";
+    toneSlot.className =
       "ui-stamp inline-block text-[11px] " +
       (tone === "insult"
         ? "bg-danger-soft text-danger-ink"
         : "bg-positive-soft text-positive-ink");
   }
-  if (tagExplainTitle) {
-    tagExplainTitle.textContent = label;
+  if (titleSlot) {
+    titleSlot.textContent = label;
   }
-  if (tagExplainBody) {
-    tagExplainBody.textContent = explanation;
+  if (bodySlot) {
+    bodySlot.textContent = explanation;
   }
-  if (tagExplainRule) {
-    tagExplainRule.textContent = rule;
+  if (ruleSlot) {
+    ruleSlot.textContent = rule;
   }
-  if (!tagExplainDialog.open) {
-    tagExplainDialog.showModal();
+  if (!dialog.open) {
+    dialog.showModal();
   }
 }
 
 function closeTagExplainDialog() {
-  if (tagExplainDialog && tagExplainDialog.open) {
-    tagExplainDialog.close();
+  const dialog = document.getElementById("tag-explain-dialog");
+  if (dialog && dialog.open) {
+    dialog.close();
   }
 }
 
@@ -1061,13 +1063,11 @@ function closeGradeDrawer(drawer) {
   }
 }
 
-if (tagExplainDialog) {
-  tagExplainDialog.addEventListener("click", (event) => {
-    if (event.target === tagExplainDialog) {
-      closeTagExplainDialog();
-    }
-  });
-}
+document.addEventListener("click", (event) => {
+  if (event.target instanceof HTMLDialogElement && event.target.id === "tag-explain-dialog") {
+    closeTagExplainDialog();
+  }
+});
 
 // HTMX leaves a 4xx response in place by default. Rule refusals answer 422
 // with a short message, so put that message in the form that sent the request.
@@ -1164,8 +1164,13 @@ let liveIdleTimer = null;
 let liveIdlePaused = false;
 let liveServerLive = false;
 let liveStatus = "connecting";
+let kickoffTimer = null;
 const boardUpdateDebounceMs = 150;
 const liveIdleTimeoutMs = 3 * 60 * 1000;
+// Wake the stream just after kickoff so the server starts its live window and
+// 25s tick. A far-off kickoff stays on the normal page-level stream.
+const kickoffWakeWindowMs = 6 * 60 * 60 * 1000;
+const kickoffWakeDelayMs = 2000;
 const liveActivityEvents = ["pointerdown", "keydown", "scroll", "touchstart", "htmx:beforeRequest"];
 
 // renderLiveStatus puts the current connection state on the status control the
@@ -1224,6 +1229,66 @@ function resetLiveIdleTimer() {
   liveIdleTimer = setTimeout(pauseLive, liveIdleTimeoutMs);
 }
 
+function clearKickoffTimer() {
+  clearTimeout(kickoffTimer);
+  kickoffTimer = null;
+}
+
+// scheduleKickoffWake arms one wake-up for the slip's next kickoff. The server
+// decides the stream's live window when it connects, so a locked slip must
+// reconnect at kickoff; a panel-only refresh would leave the stream on its idle
+// deadline.
+function scheduleKickoffWake() {
+  clearKickoffTimer();
+  const root = document.querySelector("section[data-live-url]");
+  const iso = root ? root.getAttribute("data-next-kickoff") : "";
+  if (!iso) {
+    return;
+  }
+
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) {
+    return;
+  }
+  const delay = when.getTime() + kickoffWakeDelayMs - Date.now();
+  if (delay <= 0 || delay > kickoffWakeWindowMs) {
+    return;
+  }
+
+  kickoffTimer = setTimeout(() => {
+    kickoffTimer = null;
+    if (!liveURL || document.hidden) {
+      return;
+    }
+    // The idle stream's live window was chosen before kickoff, so close and
+    // reopen it. The server then turns on KickLive's 25s tick.
+    closeLive();
+    liveIdlePaused = false;
+    openLive();
+    refreshLive();
+    resetLiveIdleTimer();
+  }, delay);
+}
+
+// swapSlipShell replaces the slip body in place when a panel swap reports a new
+// live mode. Keeping the page alive keeps the EventSource and its cadence
+// connected, unlike a full reload.
+function swapSlipShell(root, mode) {
+  if (!root || !window.htmx) {
+    return;
+  }
+  root.setAttribute("data-live-mode", mode);
+  if (mode === "true") {
+    root.removeAttribute("data-next-kickoff");
+    clearKickoffTimer();
+  }
+  htmx.ajax("GET", window.location.pathname + window.location.search, {
+    target: "#slip-shell",
+    select: "#slip-shell",
+    swap: "outerHTML",
+  });
+}
+
 function openLive() {
   if (!liveURL || document.hidden || liveSource) {
     return;
@@ -1245,6 +1310,9 @@ function openLive() {
       clearLiveIdleTimer();
     } else {
       resetLiveIdleTimer();
+      // Recheck on every handshake so a page opened hours early still arms the
+      // wake-up once kickoff is close.
+      scheduleKickoffWake();
     }
     const reconnected = liveStatus === "reconnecting";
     setLiveStatus("live");
@@ -1335,6 +1403,7 @@ if (liveRoot) {
     }
   }
 }
+scheduleKickoffWake();
 
 // A glance page like the group list carries data-refresh-on-visible instead of
 // a live stream, so it costs nothing while hidden. Refetch it when the tab

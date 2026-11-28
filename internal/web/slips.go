@@ -131,15 +131,19 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 // and Creating turns the page into the create form.
 type SlipPage struct {
 	Page
-	LiveURL    string
-	LiveMode   bool
-	Slip       *SlipView
-	Export     ExportView
-	Creating   bool
-	Create     SlipCreateView
-	Next       NextView
-	Highlights HighlightsView
-	Siblings   []SiblingSlipView
+	LiveURL  string
+	LiveMode bool
+	// NextKickoffISO is the earliest kickoff still ahead for a locked slip that
+	// has not gone live. The page schedules one reconnect for it so the stream
+	// enters its live window without a reload.
+	NextKickoffISO string
+	Slip           *SlipView
+	Export         ExportView
+	Creating       bool
+	Create         SlipCreateView
+	Next           NextView
+	Highlights     HighlightsView
+	Siblings       []SiblingSlipView
 }
 
 // HighlightsView is the phone-first strip of A-grade single legs and parlay
@@ -2113,6 +2117,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	}
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	liveMode := next.Step == slips.StepLive
+	nextKickoffISO := lockedNextKickoff(slip, games, now, liveMode)
 	boardRows, err := h.slipBoardRows(ctx, slip, games, legs, next.Step == slips.StepPick, viewerID, homeBook, now)
 	if err != nil {
 		return SlipPage{}, err
@@ -2214,13 +2219,14 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		highlights = h.slipHighlights(ctx, slip, games, boardRows, homeBook, now, next.Need)
 	}
 	return SlipPage{
-		Page:       h.page(nil, slip.Name),
-		LiveURL:    slipLiveURL(slip),
-		LiveMode:   liveMode,
-		Slip:       view,
-		Next:       nextView(next, slip, viewerID, games),
-		Highlights: highlights,
-		Siblings:   siblings,
+		Page:           h.page(nil, slip.Name),
+		LiveURL:        slipLiveURL(slip),
+		LiveMode:       liveMode,
+		NextKickoffISO: nextKickoffISO,
+		Slip:           view,
+		Next:           nextView(next, slip, viewerID, games),
+		Highlights:     highlights,
+		Siblings:       siblings,
 	}, nil
 }
 
@@ -2393,6 +2399,34 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 			Side:       h.Row.Side,
 		}, from, slipID),
 	}
+}
+
+// lockedNextKickoff returns the kickoff a pre-live locked slip should wake for.
+// A live slip already has its stream on the live window, and every other status
+// leaves the plain page-level stream in charge.
+func lockedNextKickoff(slip db.Slip, games []db.Game, now time.Time, liveMode bool) string {
+	if slip.Status != db.SlipLocked || liveMode {
+		return ""
+	}
+	return nextScheduledKickoff(games, now)
+}
+
+// nextScheduledKickoff returns the earliest kickoff still ahead for the slip's
+// games, or empty when none is left.
+func nextScheduledKickoff(games []db.Game, now time.Time) string {
+	var next time.Time
+	for _, game := range games {
+		if game.Status != db.GameScheduled || !game.Kickoff.After(now) {
+			continue
+		}
+		if next.IsZero() || game.Kickoff.Before(next) {
+			next = game.Kickoff
+		}
+	}
+	if next.IsZero() {
+		return ""
+	}
+	return next.UTC().Format(time.RFC3339)
 }
 
 // slipLiveURL returns the SSE endpoint for non-graded slips and empty once

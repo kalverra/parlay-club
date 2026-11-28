@@ -209,7 +209,7 @@ and an unclosed stream on hidden tabs would affect Cloud Run scale-to-zero)
   on a visible tab (still closing on hidden/`pagehide` and server `bye`), render and sync `[data-live-status]` /
   `[data-live-resume]` states (`LIVE` / `Auto-updating`, `Paused · Resume`, `Reconnecting…`) in `partials.html` and
   `pick.html`, and add template/static tests.
-- [ ] Emit `data-next-kickoff` on pre-kickoff `LOCKED` slips in `internal/web/slips.go` and `web/templates/slip.html`,
+- [x] Emit `data-next-kickoff` on pre-kickoff `LOCKED` slips in `internal/web/slips.go` and `web/templates/slip.html`,
   wrap slip content in `#slip-shell`, schedule kickoff wake-up and `#slip-shell` in-place mode swaps in `app.js`
   (replacing `window.location.reload()`), and update/add tests in `internal/web`.
 

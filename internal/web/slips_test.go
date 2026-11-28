@@ -317,6 +317,8 @@ func TestSlipPageOmitsLiveStreamWhenGradedAndKeepsItWhenLocked(t *testing.T) {
 	fixture.handler.ServeHTTP(lockedRecorder, lockedReq)
 	require.Equal(t, http.StatusOK, lockedRecorder.Code)
 	assert.Contains(t, lockedRecorder.Body.String(), fmt.Sprintf(`data-live-url="/slips/%d/events"`, fixture.slip.ID))
+	assert.Contains(t, lockedRecorder.Body.String(), `id="slip-shell"`)
+	assert.NotContains(t, lockedRecorder.Body.String(), `data-next-kickoff`)
 
 	require.NoError(t, fixture.store.SetSlipGrade(t.Context(), fixture.slip.ID, parlay.Won, db.SlipGraded))
 
@@ -330,6 +332,7 @@ func TestSlipPageOmitsLiveStreamWhenGradedAndKeepsItWhenLocked(t *testing.T) {
 	fixture.handler.ServeHTTP(gradedRecorder, gradedReq)
 	require.Equal(t, http.StatusOK, gradedRecorder.Code)
 	assert.NotContains(t, gradedRecorder.Body.String(), "data-live-url")
+	assert.NotContains(t, gradedRecorder.Body.String(), "data-next-kickoff")
 }
 
 func TestSlipEventsSaysByeWhenGraded(t *testing.T) {
@@ -3054,6 +3057,8 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 
 		// Live mode attributes and compact header.
 		assert.Equal(t, 2, strings.Count(body, `data-live-mode="true"`))
+		assert.Contains(t, body, `id="slip-shell"`)
+		assert.NotContains(t, body, `data-next-kickoff`, "a live slip already has its stream")
 		assert.Contains(t, body, `data-live-header`)
 		assert.Contains(t, body, `data-live-status`, "the live header reports the stream's state")
 		assert.Contains(t, body, `data-live-label="LIVE"`)
@@ -3145,6 +3150,13 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		body := rec.Body.String()
 
 		assert.Equal(t, 2, strings.Count(body, `data-live-mode="false"`))
+		assert.Contains(t, body, `id="slip-shell"`)
+		assert.Contains(
+			t,
+			body,
+			fmt.Sprintf(`data-next-kickoff="%s"`, futureKickoff.UTC().Format(time.RFC3339)),
+			"a locked pre-kickoff slip wakes its stream at kickoff",
+		)
 		assert.NotContains(t, body, `data-live-secondary`)
 		assert.NotContains(t, body, `data-live-hero`)
 		assert.Less(t, strings.Index(body, `id="slip-export"`), strings.Index(body, `id="slip-panel"`))

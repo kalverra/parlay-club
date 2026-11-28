@@ -196,7 +196,7 @@ func TestAppJSReappliesLiveStatusAfterSwaps(t *testing.T) {
 	assert.Contains(t, rest[:end], "renderLiveStatus()", "a swapped partial gets the live state back")
 }
 
-func TestAppJSReloadsWhenLiveModeFlips(t *testing.T) {
+func TestAppJSSwapsSlipShellWhenLiveModeFlips(t *testing.T) {
 	t.Parallel()
 
 	source, err := fs.ReadFile(assets.Static, "static/app.js")
@@ -205,7 +205,25 @@ func TestAppJSReloadsWhenLiveModeFlips(t *testing.T) {
 
 	assert.Contains(t, script, `section[data-live-mode]`)
 	assert.Contains(t, script, `getAttribute("data-live-mode")`)
-	assert.Contains(t, script, `window.location.reload()`)
+	assert.Contains(t, script, `target: "#slip-shell"`)
+	assert.Contains(t, script, `select: "#slip-shell"`)
+	assert.Contains(t, script, `swap: "outerHTML"`)
+	assert.NotContains(t, script, `window.location.reload()`, "a live-mode flip swaps the shell in place")
+}
+
+func TestAppJSWakesTheStreamAtKickoff(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	assert.Contains(t, script, `data-next-kickoff`)
+	assert.Contains(t, script, `kickoffWakeWindowMs = 6 * 60 * 60 * 1000`)
+	assert.Contains(t, script, "kickoffWakeDelayMs")
+	assert.Contains(t, script, "closeLive();")
+	assert.Contains(t, script, "resetLiveIdleTimer();")
+	assert.Contains(t, script, "scheduleKickoffWake()", "the page arms the wake-up on load")
 }
 
 func TestStaticHasTheInstallIcons(t *testing.T) {
