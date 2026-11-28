@@ -2024,7 +2024,7 @@ func seedAGradeBoardForHubTest(t *testing.T, fixture *slipFixture, game db.Game)
 			PlayerName: "Josh Allen",
 			Side:       "OVER",
 			Line:       new(245.5),
-			Price:      -155,
+			Price:      -200,
 			FetchedAt:  now,
 		},
 		{
@@ -2035,7 +2035,7 @@ func seedAGradeBoardForHubTest(t *testing.T, fixture *slipFixture, game db.Game)
 			PlayerName: "Josh Allen",
 			Side:       "UNDER",
 			Line:       new(245.5),
-			Price:      125,
+			Price:      165,
 			FetchedAt:  now,
 		},
 		{
@@ -2046,7 +2046,7 @@ func seedAGradeBoardForHubTest(t *testing.T, fixture *slipFixture, game db.Game)
 			PlayerName: "James Cook",
 			Side:       "OVER",
 			Line:       new(65.5),
-			Price:      -155,
+			Price:      -200,
 			FetchedAt:  now,
 		},
 		{
@@ -2057,7 +2057,7 @@ func seedAGradeBoardForHubTest(t *testing.T, fixture *slipFixture, game db.Game)
 			PlayerName: "James Cook",
 			Side:       "UNDER",
 			Line:       new(65.5),
-			Price:      125,
+			Price:      165,
 			FetchedAt:  now,
 		},
 		{
@@ -2636,12 +2636,12 @@ func TestSlipPanelGradeSummaryStripV2AndV1Fallback(t *testing.T) {
 			UserID:     fixture.user.ID,
 			GameID:     new(game.ID),
 			MarketType: "PASS_YDS",
-			Selection:  "Josh Allen Over 255.5 Pass Yds",
+			Selection:  "Josh Allen Over 245.5 Pass Yds",
 			Team:       new("BUF"),
 			PlayerID:   new("3918298"),
 			PlayerName: new("Josh Allen"),
 			Side:       new("OVER"),
-			Line:       new(255.5),
+			Line:       new(245.5),
 			Odds:       -110,
 		})
 		addStoredLeg(t, fixture, db.Leg{

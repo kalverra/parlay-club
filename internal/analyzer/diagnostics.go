@@ -184,10 +184,12 @@ func buildDescriptor(
 	letter string,
 	score int,
 	pricePillar, scriptPillar, stabPillar, ctxPillar PillarScore,
-	hasDangerConflict, sgpTaxed bool,
+	hasDangerConflict, sgpTaxed, unverifiedPrice bool,
 	calibratedProb, vegasImpliedProb float64,
 ) string {
 	switch {
+	case unverifiedPrice:
+		return "Unverified Price"
 	case hasDangerConflict:
 		return "Self-Sabotage"
 	case sgpTaxed && pricePillar.Score < 68, pricePillar.Score < 56:
@@ -378,6 +380,7 @@ func buildLegDiagnostics(
 			ev.ctxPillar,
 			hasDanger,
 			false,
+			g.FairRef.Source == FairSourceOneWayEst,
 			g.CalibratedProb,
 			vegasImpliedProb,
 		),
@@ -389,6 +392,22 @@ func buildLegDiagnostics(
 		SignalPills:      capSignalPills(pills),
 		ContextRadar:     radar,
 		CleanupNudge:     nudge,
+	}
+}
+
+func buildThinLegDiagnostics(reason string, vegasImpliedProb float64) BuildDiagnostics {
+	return BuildDiagnostics{
+		VegasImpliedProb: vegasImpliedProb,
+		SignalPills: []SignalPill{
+			{
+				Key:    "thin_data",
+				Icon:   "?",
+				Label:  "Not enough data to grade",
+				Tone:   ToneNeutral,
+				Target: TargetBookCut,
+				Detail: reason,
+			},
+		},
 	}
 }
 
@@ -552,6 +571,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 			ctxPillar,
 			hasDangerConflict || corrMult < 0.85,
 			sgpTaxed,
+			false,
 			jointProb,
 			vegasImpliedProb,
 		),

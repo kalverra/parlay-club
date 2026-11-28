@@ -81,6 +81,7 @@ type Game struct {
 	AwayRoleDefense map[RoleArchetype]*RoleDefenseProfile // keyed by opposing RoleArchetype
 	Injuries        map[string][]Injury                   // keyed by team abbreviation (e.g. "BUF")
 	Sharp           map[SharpKey]SharpQuote               `json:"-"` // nil when no sharp benchmarks are available
+	SharpByLine     map[SharpLineKey]SharpQuote           `json:"-"` // nil when no line-keyed benchmarks are available
 	MarketScript    MarketScript                          // derived from cached SPREAD and TOTAL odds rows
 	ContextSignals  []ContextSignal                       `json:"context_signals,omitempty"`
 }

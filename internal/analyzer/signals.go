@@ -1019,10 +1019,12 @@ func loadSignals(
 
 	var oddsRows []db.Odds
 	var sharpByGame map[string]map[SharpKey]SharpQuote
+	var sharpLineByGame map[string]map[SharpLineKey]SharpQuote
 	if len(games) > 0 {
 		if loaded, err := store.OddsForWeek(ctx, weekID); err == nil {
 			oddsRows = loaded
 			sharpByGame = BuildSharpBenchmarks(oddsRows)
+			sharpLineByGame = BuildSharpLineBenchmarks(oddsRows)
 		}
 	}
 	scriptByGame := BuildMarketScripts(games, oddsRows)
@@ -1040,6 +1042,7 @@ func loadSignals(
 		}
 		converted.Injuries = toAnalyzerInjuries(MergeGameInjuries(game, rosters))
 		converted.Sharp = sharpByGame[game.ID]
+		converted.SharpByLine = sharpLineByGame[game.ID]
 		converted.MarketScript = scriptByGame[game.ID]
 		gamesByID[game.ID] = converted
 	}

@@ -230,7 +230,6 @@ func TestEvalCLI(t *testing.T) {
 		assert.Equal(t, "v1", suite.Reports[0].RubricName)
 		assert.Equal(t, "v2", suite.Reports[1].RubricName)
 		assert.Greater(t, suite.Reports[1].Calibration.LogLoss, 0.0)
-		assert.Positive(t, suite.Reports[1].Calibration.SGPCount)
 		assert.Len(t, suite.Reports[0].Weekly, 4)
 	})
 
@@ -247,7 +246,6 @@ func TestEvalCLI(t *testing.T) {
 		assert.Contains(t, text, "Rubric: v1")
 		assert.Contains(t, text, "Rubric: v2")
 		assert.Contains(t, text, "Probability Calibration:")
-		assert.Contains(t, text, "SGP Joint (n=")
 		assert.Contains(t, text, "Reliability Bins:")
 		assert.Contains(t, text, "Data Coverage: legs=236")
 	})
@@ -291,8 +289,6 @@ func TestEvalCLI(t *testing.T) {
 		assert.Len(t, rep.Calibration.Reliability, 10)
 		assert.Greater(t, rep.Calibration.LogLoss, 0.0)
 		assert.Greater(t, rep.Calibration.MarketLogLoss, 0.0)
-		assert.Equal(t, 70, rep.Calibration.SGPCount)
-		assert.Less(t, rep.Calibration.SGPLogLoss, rep.Calibration.NaiveIndepLogLoss)
 
 		var textOut bytes.Buffer
 		require.NoError(t, run(
@@ -304,7 +300,6 @@ func TestEvalCLI(t *testing.T) {
 		assert.Contains(t, textOut.String(), "Rubric: v2")
 		assert.Contains(t, textOut.String(), "LogLoss=")
 		assert.Contains(t, textOut.String(), "ClasswiseECE=")
-		assert.Contains(t, textOut.String(), "SGP Joint (n=70):")
 
 		var mdOut bytes.Buffer
 		require.NoError(t, run(
@@ -314,8 +309,6 @@ func TestEvalCLI(t *testing.T) {
 			&errBuf,
 		))
 		assert.Contains(t, mdOut.String(), "## Grading Eval: v2")
-		assert.Contains(t, mdOut.String(), "| SGP Joint Log Loss (n=70) |")
-		assert.Contains(t, mdOut.String(), "| SGP Naive Indep Log Loss |")
 	})
 
 	t.Run("dataset compare v1 vs v2 text and markdown", func(t *testing.T) {

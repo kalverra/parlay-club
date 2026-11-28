@@ -1270,6 +1270,11 @@ func TestEvaluateAllEnginesSideBySideAndSGPReplay(t *testing.T) {
 			MarketScript: analyzer.MarketScript{
 				HomeSpread: -3.0, GameTotal: 46.5, HasSpread: true, HasTotal: true,
 			},
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "TOTAL", Side: "OVER"}: {
+					Line: new(46.5), FairProb: 0.50, PowerFairProb: 0.50, Source: "Pinnacle", Tier: 1,
+				},
+			},
 		},
 	}
 

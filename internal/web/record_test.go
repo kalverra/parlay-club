@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	assets "github.com/kalverra/parlay-club/web"
 )
@@ -383,20 +384,52 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 		Indoor:   true,
 	})
 	require.NoError(t, err)
+	kickoff := time.Date(2025, 9, 28, 17, 0, 0, 0, time.UTC)
+	linesBody := `[
+		{
+			"id": "g-2025-4",
+			"commence_time": "2025-09-28T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [
+				{
+					"key": "pinnacle",
+					"markets": [{
+						"key": "h2h",
+						"outcomes": [
+							{"name": "Buffalo Bills", "price": -110},
+							{"name": "Miami Dolphins", "price": -110}
+						]
+					}]
+				}
+			]
+		}
+	]`
+	require.NoError(t, f.store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    "GET",
+		URL:       "https://example.test/odds",
+		Status:    200,
+		FetchedAt: kickoff.Add(-30 * time.Minute),
+		Body:      []byte(linesBody),
+	}))
 
-	// 4-leg heavy-chalk slip -> EngineV2 grades B -> Lost => Tough Beat.
+	// 4-leg slip -> EngineV2 grades B -> Lost => Tough Beat.
 	toughSlip, err := f.store.CreateSlip(
 		ctx, f.group.ID, wk.ID, nil, "Chalk Tough Beat", db.SlateScopeFullWeek, 4, []int64{f.user.ID},
 	)
 	require.NoError(t, err)
-	for i, sel := range []string{"BUF ML", "KC ML", "DET ML", "PHI ML"} {
+	for i := range 4 {
 		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
 			SlipID:     toughSlip.ID,
 			UserID:     f.user.ID,
 			GameID:     new("g-2025-4"),
 			MarketType: "ML",
-			Selection:  sel,
-			Odds:       -250,
+			Team:       new("BUF"),
+			Side:       new("TEAM"),
+			Selection:  fmt.Sprintf("BUF ML %d", i+1),
+			Odds:       -110,
 		})
 		require.NoError(t, legErr)
 		res := parlay.Won

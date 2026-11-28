@@ -34,6 +34,27 @@ type PillarScore struct {
 	Reasons []string // 1-3 approximate plain-English reasons
 }
 
+// FairSource identifies where a leg's market-grounded fair probability came from.
+type FairSource string
+
+// Canonical FairRef.Source values in resolution priority order.
+const (
+	FairSourceSharp     FairSource = "sharp"
+	FairSourceConsensus FairSource = "consensus"
+	FairSourceTwoWay    FairSource = "two_way"
+	FairSourceOneWayEst FairSource = "one_way_est"
+	FairSourceNone      FairSource = ""
+)
+
+// FairRef holds the market-grounded fair probability for one leg.
+type FairRef struct {
+	Prob     float64    // de-vigged probability for the leg's side at the leg's line
+	Source   FairSource // "sharp", "consensus", "two_way", "one_way_est", "" (none)
+	Label    string     // "Pinnacle", "DK + FD no-vig", "typical ATD book cut"
+	Line     *float64   // line the reference was priced at
+	Adjusted bool       // line-shifted from a nearby game-line reference
+}
+
 // LegGrade is the deterministic quality grade for one slip leg.
 type LegGrade struct {
 	LegID            int64
@@ -46,6 +67,9 @@ type LegGrade struct {
 	RawModelProb     float64          // standalone unblended model probability (0 when no model ran)
 	VegasImpliedProb float64          // raw 1 / decimalOdds (0 if odds unavailable)
 	FairNoVigProb    float64          // Power-devigged fair prob when sharp/consensus exists (0 if unavailable)
+	FairRef          FairRef          // market-grounded fair reference
+	ThinData         bool             // true when no fair reference exists
+	ThinReason       string           // human-readable reason when ThinData is true
 	Diagnostics      BuildDiagnostics // structural build diagnostics & provenance
 	Uncertain        bool             // heightened uncertainty from role/injury/news shifts
 }
@@ -64,6 +88,8 @@ type SlipGrade struct {
 	VegasImpliedProb float64          // 1 / combinedDecimalOdds (0 if any leg lacks odds)
 	FairNoVigProb    float64          // Power-devigged independent market prob when all legs have sharp/consensus
 	CorrMultiplier   float64          // M_corr = p_joint / prod(p_i) (0 on v1)
+	ThinData         bool             // true when any non-skipped leg has ThinData
+	ThinReason       string           // human-readable reason when ThinData is true
 	Diagnostics      BuildDiagnostics // structural build diagnostics & provenance
 	Uncertain        bool             // true when any graded leg has heightened uncertainty
 }

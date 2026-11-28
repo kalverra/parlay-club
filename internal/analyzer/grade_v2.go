@@ -52,9 +52,10 @@ const (
 	v2HighProbMin     = 0.56
 	v2AssumedVig      = 0.045
 
-	v2MinClampedProb = 0.01
-	v2MaxClampedProb = 0.99
-	v2FallbackProb   = 0.50
+	v2MinClampedProb       = 0.01
+	v2MaxClampedProb       = 0.99
+	v2FallbackProb         = 0.50
+	v2DefaultAnytimeTDHold = 0.12
 )
 
 // V2Config holds tunable weights, thresholds, and band cutoffs for EngineV2.
@@ -75,10 +76,10 @@ type V2Config struct {
 	SlipWeightStability float64
 	SlipWeightContext   float64
 
-	GameLineMarketBlend float64
-	SpreadMarginStdDev  float64
-	GameTotalStdDev     float64
-	TeamTotalStdDev     float64
+	AnytimeTDTypicalHold float64
+	SpreadMarginStdDev   float64
+	GameTotalStdDev      float64
+	TeamTotalStdDev      float64
 
 	ParlayFreeLegs    int
 	ParlayVigDragStep int
@@ -137,10 +138,10 @@ var DefaultV2Config = V2Config{
 	SlipWeightStability: 0.20,
 	SlipWeightContext:   0.20,
 
-	GameLineMarketBlend: 0.70,
-	SpreadMarginStdDev:  v2SpreadStdDev,
-	GameTotalStdDev:     v2GameTotalStdDev,
-	TeamTotalStdDev:     v2TeamTotalStdDev,
+	AnytimeTDTypicalHold: v2DefaultAnytimeTDHold,
+	SpreadMarginStdDev:   v2SpreadStdDev,
+	GameTotalStdDev:      v2GameTotalStdDev,
+	TeamTotalStdDev:      v2TeamTotalStdDev,
 
 	ParlayFreeLegs:    3,
 	ParlayVigDragStep: 2,
@@ -197,13 +198,28 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 	legGrades := make([]LegGrade, len(legs))
 	evals := make([]v2LegEval, len(legs))
 	gradedIdxs := make([]int, 0, len(legs))
+	anyThin := false
 
 	for i, leg := range legs {
 		ev := e.scoreLegInternal(leg, games, stats, bundle)
 		evals[i] = ev
 		legGrades[i] = ev.grade
+		if ev.grade.ThinData {
+			anyThin = true
+		}
 		if ev.grade.Letter != "" {
 			gradedIdxs = append(gradedIdxs, i)
+		}
+	}
+
+	if anyThin {
+		return SlipEvaluation{
+			Warnings: warnings,
+			Grade: SlipGrade{
+				LegGrades:  legGrades,
+				ThinData:   true,
+				ThinReason: "Not enough data to grade the whole ticket",
+			},
 		}
 	}
 
@@ -258,8 +274,24 @@ func (e *V2Engine) scoreLegInternal(
 
 	ps, hasPS := stats[leg.PlayerID]
 	role := resolveLegRole(leg, ps, hasPS)
-	sharp, hasSharp := game.Sharp[sharpKeyForLeg(leg)]
-	exactMarketProb, linesMatch, lineEdge, hasLineEdge := resolveSharpMarketAnchor(leg, sharp, hasSharp, e.cfg)
+	fairRef, sharp, hasSharp, linesMatch, lineEdge, hasLineEdge := resolveFairRef(leg, game, e.cfg)
+	vegasImpliedProb := parlay.ImpliedProb(leg.Odds)
+	if fairRef.Source == FairSourceNone {
+		thinReason := thinReasonForLeg(leg)
+		return v2LegEval{
+			leg:  leg,
+			game: game,
+			role: role,
+			grade: LegGrade{
+				LegID:            leg.ID,
+				FairRef:          fairRef,
+				ThinData:         true,
+				ThinReason:       thinReason,
+				VegasImpliedProb: vegasImpliedProb,
+				Diagnostics:      buildThinLegDiagnostics(thinReason, vegasImpliedProb),
+			},
+		}
+	}
 
 	var (
 		pred     *modelv2.LegPrediction
@@ -269,7 +301,18 @@ func (e *V2Engine) scoreLegInternal(
 
 	if bundle != nil {
 		if pm, hasPropModel := bundle.PropModel(market); hasPropModel {
-			p, f, okPred := e.predictPropLeg(bundle, pm, leg, game, stats, ps, hasPS, role, exactMarketProb, linesMatch)
+			p, f, okPred := e.predictPropLeg(
+				bundle,
+				pm,
+				leg,
+				game,
+				stats,
+				ps,
+				hasPS,
+				role,
+				fairRef.Prob,
+				hasSharp && linesMatch,
+			)
 			if okPred {
 				pred = &p
 				findings = f
@@ -281,17 +324,11 @@ func (e *V2Engine) scoreLegInternal(
 	}
 
 	uncertain := HasHeightenedUncertainty(findings)
-	calibratedProb, marketProb := resolveLegProbs(
-		leg,
-		game,
-		pred,
-		exactMarketProb,
-		sharp,
-		hasSharp,
-		linesMatch,
-		uncertain,
-		e.cfg,
-	)
+	calibratedProb := fairRef.Prob
+	marketProb := 0.0
+	if hasSharp {
+		marketProb = fairRef.Prob
+	}
 
 	pricePillar := scoreLegPriceVigPillar(
 		leg,
@@ -306,6 +343,9 @@ func (e *V2Engine) scoreLegInternal(
 	ctxPillar, ctxFactors := scoreLegContextTrapsPillar(findings)
 
 	score := e.rollupLegScore(pricePillar, scriptPillar, stabPillar, ctxPillar, hasScriptSig, findings)
+	if fairRef.Source == FairSourceOneWayEst {
+		score = min(score, v2CapWarnMax)
+	}
 	factors := buildLegGradeFactors(
 		leg,
 		calibratedProb,
@@ -322,7 +362,6 @@ func (e *V2Engine) scoreLegInternal(
 		score,
 	)
 
-	vegasImpliedProb := parlay.ImpliedProb(leg.Odds)
 	fairNoVigProb := marketProb
 	rawModelProb := resolveRawModelProb(leg, game, pred, e.cfg)
 
@@ -353,6 +392,7 @@ func (e *V2Engine) scoreLegInternal(
 			RawModelProb:     rawModelProb,
 			VegasImpliedProb: vegasImpliedProb,
 			FairNoVigProb:    fairNoVigProb,
+			FairRef:          fairRef,
 			Uncertain:        uncertain,
 		},
 	}
@@ -867,37 +907,165 @@ func resolveImpliedTotals(
 	return (gameTotal - teamSpread) / 2, (gameTotal + teamSpread) / 2, true
 }
 
-func resolveSharpMarketAnchor(
+func resolveFairRef(
 	leg Leg,
-	sharp SharpQuote,
-	hasSharp bool,
+	game Game,
 	cfg V2Config,
-) (marketProb float64, linesMatch bool, lineEdge float64, hasLineEdge bool) {
-	if !hasSharp {
-		return 0, false, 0, false
-	}
-	fairProb := sharp.PowerFairProb
-	if !(fairProb > 0 && fairProb < 1) {
-		fairProb = sharp.FairProb
-	}
-	if !(fairProb > 0 && fairProb < 1) {
-		return 0, false, 0, false
+) (ref FairRef, sharp SharpQuote, hasSharp, linesMatch bool, lineEdge float64, hasLineEdge bool) {
+	key := sharpKeyForLeg(leg)
+	lineKey := makeSharpLineKey(key, leg.Line)
+	market := normalizeSharpMarket(leg.Market)
+
+	// 1. Tier 1/2 sharp (exact line first, then game-line shift).
+	if ref, sharp, linesMatch, lineEdge, hasLineEdge, ok := resolveSharpTier12Ref(
+		leg, game, key, lineKey, market, cfg,
+	); ok {
+		return ref, sharp, true, linesMatch, lineEdge, hasLineEdge
 	}
 
-	market := normalizeSharpMarket(leg.Market)
-	if leg.Line == nil && sharp.Line == nil {
-		return fairProb, true, 0, false
+	// 2. Tier 3 consensus at the leg's line.
+	if ref, sharp, ok := resolveExactTierRef(leg, game, key, lineKey, sharpTier3, FairSourceConsensus); ok {
+		return ref, sharp, true, true, 0, false
 	}
-	if leg.Line != nil && sharp.Line != nil {
-		diff := math.Abs(*leg.Line - *sharp.Line)
-		if diff <= lineMatchEpsilon {
-			return fairProb, true, 0, false
+
+	// 3. Tier 4 same-book two-way de-vig at the leg's line.
+	if ref, sharp, ok := resolveExactTierRef(leg, game, key, lineKey, sharpTier4, FairSourceTwoWay); ok {
+		return ref, sharp, true, true, 0, false
+	}
+
+	// 4. One-sided estimate for ANYTIME_TD from typical hold.
+	if ref, ok := resolveAnytimeTDEstRef(leg, market, cfg); ok {
+		return ref, SharpQuote{}, false, false, 0, false
+	}
+
+	return FairRef{Source: FairSourceNone}, SharpQuote{}, false, false, 0, false
+}
+
+func resolveSharpTier12Ref(
+	leg Leg,
+	game Game,
+	key SharpKey,
+	lineKey SharpLineKey,
+	market string,
+	cfg V2Config,
+) (ref FairRef, sharp SharpQuote, linesMatch bool, lineEdge float64, hasLineEdge, ok bool) {
+	if sq, found := game.SharpByLine[lineKey]; found && (sq.Tier == sharpTier1 || sq.Tier == sharpTier2) {
+		if p := pickQuoteProb(sq); p > 0 {
+			return FairRef{
+				Prob:   p,
+				Source: FairSourceSharp,
+				Label:  sharpSourceLabel(sq),
+				Line:   sq.Line,
+			}, sq, true, 0, false, true
 		}
-		edge := computeSharpLineEdge(market, leg.Side, *leg.Line, *sharp.Line)
-		adjProb := adjustGameLineProb(market, fairProb, edge, cfg)
-		return adjProb, false, edge, true
 	}
-	return 0, false, 0, false
+	sq, found := game.Sharp[key]
+	if !found || (sq.Tier != sharpTier1 && sq.Tier != sharpTier2) {
+		return FairRef{}, SharpQuote{}, false, 0, false, false
+	}
+	p := pickQuoteProb(sq)
+	if p <= 0 {
+		return FairRef{}, SharpQuote{}, false, 0, false, false
+	}
+	if linesExactMatch(leg.Line, sq.Line) {
+		return FairRef{
+			Prob:   p,
+			Source: FairSourceSharp,
+			Label:  sharpSourceLabel(sq),
+			Line:   sq.Line,
+		}, sq, true, 0, false, true
+	}
+	if !db.IsPlayerMarket(market) && leg.Line != nil && sq.Line != nil {
+		edge := computeSharpLineEdge(market, leg.Side, *leg.Line, *sq.Line)
+		if adj := adjustGameLineProb(market, p, edge, cfg); adj > 0 && adj < 1 {
+			return FairRef{
+				Prob:     adj,
+				Source:   FairSourceSharp,
+				Label:    sharpSourceLabel(sq),
+				Line:     sq.Line,
+				Adjusted: true,
+			}, sq, false, edge, true, true
+		}
+	}
+	return FairRef{}, SharpQuote{}, false, 0, false, false
+}
+
+func resolveExactTierRef(
+	leg Leg,
+	game Game,
+	key SharpKey,
+	lineKey SharpLineKey,
+	tier int,
+	source FairSource,
+) (FairRef, SharpQuote, bool) {
+	if sq, ok := game.SharpByLine[lineKey]; ok && sq.Tier == tier {
+		if p := pickQuoteProb(sq); p > 0 {
+			label := sq.Source
+			if source == FairSourceConsensus {
+				label = sharpSourceLabel(sq)
+			}
+			return FairRef{Prob: p, Source: source, Label: label, Line: sq.Line}, sq, true
+		}
+	}
+	if sq, ok := game.Sharp[key]; ok && sq.Tier == tier && linesExactMatch(leg.Line, sq.Line) {
+		if p := pickQuoteProb(sq); p > 0 {
+			label := sq.Source
+			if source == FairSourceConsensus {
+				label = sharpSourceLabel(sq)
+			}
+			return FairRef{Prob: p, Source: source, Label: label, Line: sq.Line}, sq, true
+		}
+	}
+	return FairRef{}, SharpQuote{}, false
+}
+
+func resolveAnytimeTDEstRef(leg Leg, market string, cfg V2Config) (FairRef, bool) {
+	if market != marketAnytimeTD || leg.Odds == 0 {
+		return FairRef{}, false
+	}
+	raw := parlay.ImpliedProb(leg.Odds)
+	if raw <= 0 || raw >= 1 {
+		return FairRef{}, false
+	}
+	hold := cfg.AnytimeTDTypicalHold
+	if hold <= 0 {
+		hold = v2DefaultAnytimeTDHold
+	}
+	p := clampProb(raw/(1+hold), v2MinClampedProb, v2MaxClampedProb)
+	return FairRef{
+		Prob:   p,
+		Source: FairSourceOneWayEst,
+		Label:  "typical ATD book cut",
+		Line:   leg.Line,
+	}, true
+}
+
+func pickQuoteProb(sq SharpQuote) float64 {
+	p := sq.PowerFairProb
+	if !(p > 0 && p < 1) {
+		p = sq.FairProb
+	}
+	if !(p > 0 && p < 1) {
+		return 0
+	}
+	return clampProb(p, v2MinClampedProb, v2MaxClampedProb)
+}
+
+func linesExactMatch(a, b *float64) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a != nil && b != nil {
+		return math.Abs(*a-*b) <= lineMatchEpsilon
+	}
+	return false
+}
+
+func thinReasonForLeg(leg Leg) string {
+	if leg.Line != nil {
+		return fmt.Sprintf("No two-sided price at %g", *leg.Line)
+	}
+	return "No two-sided price available"
 }
 
 func computeSharpLineEdge(market, side string, legLine, sharpLine float64) float64 {
@@ -930,45 +1098,6 @@ func adjustGameLineProb(market string, sharpProb, lineEdge float64, cfg V2Config
 	}
 	z := modelv2.NormInv(clampProb(sharpProb, v2MinClampedProb, v2MaxClampedProb))
 	return clampProb(modelv2.NormCDF(z+lineEdge/stdDev), v2MinClampedProb, v2MaxClampedProb)
-}
-
-func resolveLegProbs(
-	leg Leg,
-	game Game,
-	pred *modelv2.LegPrediction,
-	sharpAnchor float64,
-	sharp SharpQuote,
-	hasSharp, linesMatch, uncertain bool,
-	cfg V2Config,
-) (calibratedProb, marketProb float64) {
-	if linesMatch && sharpAnchor > 0 && sharpAnchor < 1 {
-		marketProb = sharpAnchor
-	} else if !linesMatch && sharpAnchor > 0 && sharpAnchor < 1 && !db.IsPlayerMarket(normalizeSharpMarket(leg.Market)) {
-		// Line-adjusted sharp benchmark for non-prop game lines.
-		marketProb = sharpAnchor
-	}
-
-	if pred != nil && pred.CalibratedProb > 0 && pred.CalibratedProb < 1 {
-		return clampProb(pred.CalibratedProb, v2MinClampedProb, v2MaxClampedProb), marketProb
-	}
-
-	modelProb := resolveGameLineModelProb(leg, game, cfg)
-	switch {
-	case marketProb > 0 && modelProb > 0:
-		w := clampProb(cfg.GameLineMarketBlend, 0, 1)
-		if uncertain {
-			w = min(0.95, w+HeightenedUncertaintyBlendBoost)
-		}
-		return clampProb(w*marketProb+(1-w)*modelProb, v2MinClampedProb, v2MaxClampedProb), marketProb
-	case marketProb > 0:
-		return clampProb(marketProb, v2MinClampedProb, v2MaxClampedProb), marketProb
-	case modelProb > 0:
-		return clampProb(modelProb, v2MinClampedProb, v2MaxClampedProb), 0
-	case hasSharp && sharp.PowerFairProb > 0 && sharp.PowerFairProb < 1:
-		return clampProb(sharp.PowerFairProb, v2MinClampedProb, v2MaxClampedProb), 0
-	default:
-		return fallbackRetailFairProb(leg.Odds), 0
-	}
 }
 
 func resolveRawModelProb(leg Leg, game Game, pred *modelv2.LegPrediction, cfg V2Config) float64 {
@@ -1023,16 +1152,6 @@ func resolveGameLineModelProb(leg Leg, game Game, cfg V2Config) float64 {
 		}
 	}
 	return 0
-}
-
-func fallbackRetailFairProb(odds int) float64 {
-	raw := parlay.ImpliedProb(odds)
-	if raw <= 0 || raw >= 1 {
-		return v2FallbackProb
-	}
-	// Strip standard two-way book overround (~4.5%) so fallback legs match
-	// typical vigged pricing instead of assuming 0% vig.
-	return clampProb(raw/(1+v2AssumedVig), v2MinClampedProb, v2MaxClampedProb)
 }
 
 func scoreLegPriceVigPillar(

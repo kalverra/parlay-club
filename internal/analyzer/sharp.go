@@ -16,6 +16,7 @@ const (
 	sharpTier1         = 1
 	sharpTier2         = 2
 	sharpTier3         = 3
+	sharpTier4         = 4
 	consensusBookLabel = "market consensus"
 )
 
@@ -25,6 +26,23 @@ type SharpKey struct {
 	Team       string // normalized upper; "" for TOTAL
 	PlayerName string // normalized lower via db.NormalizePlayerName; "" for game/team markets
 	Side       string // TEAM, OVER, UNDER
+}
+
+// SharpLineKey identifies a single pickable selection at a specific line for
+// line-exact Tier 3 consensus and Tier 4 same-book two-way lookup.
+type SharpLineKey struct {
+	SharpKey
+	HasLine    bool
+	LineScaled int64 // int64(math.Round(*line * 1e6)) when HasLine is true
+}
+
+func makeSharpLineKey(key SharpKey, line *float64) SharpLineKey {
+	lk := SharpLineKey{SharpKey: key}
+	if line != nil {
+		lk.HasLine = true
+		lk.LineScaled = int64(math.Round(*line * 1e6))
+	}
+	return lk
 }
 
 // SharpQuote holds the de-vigged fair benchmark for one selection.
@@ -110,26 +128,9 @@ type overUnderKey struct {
 // markets, DFS/exchange books in Tier 3, and pairs with invalid overround are
 // skipped cleanly.
 func BuildSharpBenchmarks(rows []db.Odds) map[string]map[SharpKey]SharpQuote {
-	if len(rows) == 0 {
+	byGameBook := groupOddsByGameBook(rows)
+	if len(byGameBook) == 0 {
 		return nil
-	}
-
-	byGameBook := make(map[gameBookGroup][]db.Odds)
-	for _, row := range rows {
-		book := db.NormalizeBook(row.Book)
-		if row.GameID == "" || book == "" || row.Price == 0 {
-			continue
-		}
-		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
-		side := strings.ToUpper(strings.TrimSpace(row.Side))
-		if market == "" || market == "ANYTIME_TD" || side == "YES" {
-			continue
-		}
-		if side != "TEAM" && side != "OVER" && side != "UNDER" {
-			continue
-		}
-		key := gameBookGroup{gameID: row.GameID, book: book}
-		byGameBook[key] = append(byGameBook[key], row)
 	}
 
 	// candidates[gameID][SharpKey] -> list of per-book de-vigged candidates.
@@ -185,6 +186,92 @@ func BuildSharpBenchmarks(rows []db.Odds) map[string]map[SharpKey]SharpQuote {
 	return out
 }
 
+// BuildSharpLineBenchmarks computes line-keyed, de-vigged benchmarks per game,
+// selection, and line. Unlike BuildSharpBenchmarks, it retains every line where
+// a book posts both sides and falls back to Tier 4 (same-book two-way de-vig)
+// when fewer than 3 traditional books quote that exact line.
+func BuildSharpLineBenchmarks(rows []db.Odds) map[string]map[SharpLineKey]SharpQuote {
+	byGameBook := groupOddsByGameBook(rows)
+	if len(byGameBook) == 0 {
+		return nil
+	}
+
+	candidates := make(map[string]map[SharpLineKey][]bookCandidate)
+
+	for gb, bookRows := range byGameBook {
+		info, isSharp := sharpBookTiers[gb.book]
+		if !isSharp {
+			if excludedTier3Books[gb.book] {
+				continue
+			}
+			info = bookTierInfo{tier: sharpTier3, priority: 99, label: consensusBookLabel}
+		}
+
+		paired := pairBookRowsAllLines(bookRows)
+		if len(paired) == 0 {
+			continue
+		}
+		gameMap := candidates[gb.gameID]
+		if gameMap == nil {
+			gameMap = make(map[SharpLineKey][]bookCandidate)
+			candidates[gb.gameID] = gameMap
+		}
+		for key, quote := range paired {
+			gameMap[key] = append(gameMap[key], bookCandidate{
+				book:          gb.book,
+				tier:          info.tier,
+				priority:      info.priority,
+				label:         info.label,
+				line:          quote.line,
+				fairProb:      quote.fairProb,
+				powerFairProb: quote.powerFairProb,
+				vigPct:        quote.vigPct,
+			})
+		}
+	}
+
+	out := make(map[string]map[SharpLineKey]SharpQuote, len(candidates))
+	for gameID, byKey := range candidates {
+		gameOut := make(map[SharpLineKey]SharpQuote)
+		for key, list := range byKey {
+			if sq, ok := selectLineTieredQuote(list); ok {
+				gameOut[key] = sq
+			}
+		}
+		if len(gameOut) > 0 {
+			out[gameID] = gameOut
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func groupOddsByGameBook(rows []db.Odds) map[gameBookGroup][]db.Odds {
+	if len(rows) == 0 {
+		return nil
+	}
+	byGameBook := make(map[gameBookGroup][]db.Odds)
+	for _, row := range rows {
+		book := db.NormalizeBook(row.Book)
+		if row.GameID == "" || book == "" || row.Price == 0 {
+			continue
+		}
+		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
+		side := strings.ToUpper(strings.TrimSpace(row.Side))
+		if market == "" || market == "ANYTIME_TD" || side == "YES" {
+			continue
+		}
+		if side != "TEAM" && side != "OVER" && side != "UNDER" {
+			continue
+		}
+		key := gameBookGroup{gameID: row.GameID, book: book}
+		byGameBook[key] = append(byGameBook[key], row)
+	}
+	return byGameBook
+}
+
 type pairedSide struct {
 	line          *float64
 	fairProb      float64
@@ -193,7 +280,26 @@ type pairedSide struct {
 }
 
 func pairBookRows(rows []db.Odds) map[SharpKey]pairedSide {
-	var mlRows, spreadRows, ouRows []db.Odds
+	mlRows, spreadRows, ouRows := splitBookRows(rows)
+	out := make(map[SharpKey]pairedSide)
+	pairML(mlRows, func(k SharpKey, s pairedSide) { out[k] = s })
+	pairSpread(spreadRows, out)
+	pairOverUnder(ouRows, out)
+	return out
+}
+
+func pairBookRowsAllLines(rows []db.Odds) map[SharpLineKey]pairedSide {
+	mlRows, spreadRows, ouRows := splitBookRows(rows)
+	out := make(map[SharpLineKey]pairedSide)
+	pairML(mlRows, func(k SharpKey, s pairedSide) {
+		out[makeSharpLineKey(k, s.line)] = s
+	})
+	pairSpreadAllLines(spreadRows, out)
+	pairOverUnderAllLines(ouRows, out)
+	return out
+}
+
+func splitBookRows(rows []db.Odds) (mlRows, spreadRows, ouRows []db.Odds) {
 	for _, row := range rows {
 		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
 		side := strings.ToUpper(strings.TrimSpace(row.Side))
@@ -206,15 +312,10 @@ func pairBookRows(rows []db.Odds) map[SharpKey]pairedSide {
 			ouRows = append(ouRows, row)
 		}
 	}
-
-	out := make(map[SharpKey]pairedSide)
-	pairML(mlRows, out)
-	pairSpread(spreadRows, out)
-	pairOverUnder(ouRows, out)
-	return out
+	return mlRows, spreadRows, ouRows
 }
 
-func pairML(rows []db.Odds, out map[SharpKey]pairedSide) {
+func pairML(rows []db.Odds, emit func(SharpKey, pairedSide)) {
 	if len(rows) < 2 {
 		return
 	}
@@ -245,16 +346,16 @@ func pairML(rows []db.Odds, out map[SharpKey]pairedSide) {
 	if !powerOK {
 		return
 	}
-	out[SharpKey{MarketType: "ML", Team: teams[0], Side: "TEAM"}] = pairedSide{
+	emit(SharpKey{MarketType: "ML", Team: teams[0], Side: "TEAM"}, pairedSide{
 		fairProb:      probA,
 		powerFairProb: powerA,
 		vigPct:        vig,
-	}
-	out[SharpKey{MarketType: "ML", Team: teams[1], Side: "TEAM"}] = pairedSide{
+	})
+	emit(SharpKey{MarketType: "ML", Team: teams[1], Side: "TEAM"}, pairedSide{
 		fairProb:      probB,
 		powerFairProb: powerB,
 		vigPct:        vig,
-	}
+	})
 }
 
 func pairSpread(rows []db.Odds, out map[SharpKey]pairedSide) {
@@ -333,6 +434,62 @@ func pairSpread(rows []db.Odds, out map[SharpKey]pairedSide) {
 		fairProb:      bestProbB,
 		powerFairProb: bestPowerB,
 		vigPct:        bestVig,
+	}
+}
+
+func pairSpreadAllLines(rows []db.Odds, out map[SharpLineKey]pairedSide) {
+	if len(rows) < 2 {
+		return
+	}
+	type spreadEntry struct {
+		team  string
+		line  float64
+		price int
+	}
+	entries := make([]spreadEntry, 0, len(rows))
+	for _, row := range rows {
+		if row.Line == nil {
+			continue
+		}
+		team := strings.ToUpper(strings.TrimSpace(row.Team))
+		if team == "" {
+			continue
+		}
+		entries = append(entries, spreadEntry{team: team, line: *row.Line, price: row.Price})
+	}
+	if len(entries) < 2 {
+		return
+	}
+
+	bestBalance := make(map[SharpLineKey]float64)
+	for i := range entries {
+		for j := i + 1; j < len(entries); j++ {
+			a, b := entries[i], entries[j]
+			if a.team == b.team || math.Abs(a.line+b.line) > lineMatchEpsilon {
+				continue
+			}
+			probA, probB, ok := parlay.DevigTwoWay(a.price, b.price)
+			if !ok {
+				continue
+			}
+			powerA, powerB, vig, powerOK := parlay.DevigTwoWayPower(a.price, b.price)
+			if !powerOK {
+				continue
+			}
+			balance := math.Abs(probA - 0.5)
+			lineA := a.line
+			lineB := b.line
+			keyA := makeSharpLineKey(SharpKey{MarketType: "SPREAD", Team: a.team, Side: "TEAM"}, &lineA)
+			keyB := makeSharpLineKey(SharpKey{MarketType: "SPREAD", Team: b.team, Side: "TEAM"}, &lineB)
+			if prev, exists := bestBalance[keyA]; !exists || balance < prev {
+				bestBalance[keyA] = balance
+				out[keyA] = pairedSide{line: &lineA, fairProb: probA, powerFairProb: powerA, vigPct: vig}
+			}
+			if prev, exists := bestBalance[keyB]; !exists || balance < prev {
+				bestBalance[keyB] = balance
+				out[keyB] = pairedSide{line: &lineB, fairProb: probB, powerFairProb: powerB, vigPct: vig}
+			}
+		}
 	}
 }
 
@@ -433,6 +590,91 @@ func pairOverUnder(rows []db.Odds, out map[SharpKey]pairedSide) {
 	}
 }
 
+func pairOverUnderAllLines(rows []db.Odds, out map[SharpLineKey]pairedSide) {
+	if len(rows) < 2 {
+		return
+	}
+	type sideSides struct {
+		overs  []db.Odds
+		unders []db.Odds
+	}
+	groups := make(map[overUnderKey]*sideSides)
+
+	for _, row := range rows {
+		if row.Line == nil {
+			continue
+		}
+		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
+		team := strings.ToUpper(strings.TrimSpace(row.Team))
+		if market == "TOTAL" {
+			team = ""
+		}
+		var player string
+		if db.IsPlayerMarket(market) || row.PlayerName != "" {
+			player = db.NormalizePlayerName(row.PlayerName)
+			if player == "" {
+				continue
+			}
+		}
+		k := overUnderKey{marketType: market, team: team, playerName: player}
+		g := groups[k]
+		if g == nil {
+			g = &sideSides{}
+			groups[k] = g
+		}
+		switch strings.ToUpper(strings.TrimSpace(row.Side)) {
+		case "OVER":
+			g.overs = append(g.overs, row)
+		case "UNDER":
+			g.unders = append(g.unders, row)
+		}
+	}
+
+	bestBalance := make(map[SharpLineKey]float64)
+	for k, g := range groups {
+		if len(g.overs) == 0 || len(g.unders) == 0 {
+			continue
+		}
+		for _, over := range g.overs {
+			for _, under := range g.unders {
+				if math.Abs(*over.Line-*under.Line) > lineMatchEpsilon {
+					continue
+				}
+				probOver, probUnder, ok := parlay.DevigTwoWay(over.Price, under.Price)
+				if !ok {
+					continue
+				}
+				powerOver, powerUnder, vig, powerOK := parlay.DevigTwoWayPower(over.Price, under.Price)
+				if !powerOK {
+					continue
+				}
+				balance := math.Abs(probOver - 0.5)
+				lineVal := *over.Line
+				keyOver := makeSharpLineKey(
+					SharpKey{MarketType: k.marketType, Team: k.team, PlayerName: k.playerName, Side: "OVER"},
+					&lineVal,
+				)
+				keyUnder := makeSharpLineKey(
+					SharpKey{MarketType: k.marketType, Team: k.team, PlayerName: k.playerName, Side: "UNDER"},
+					&lineVal,
+				)
+				if prev, exists := bestBalance[keyOver]; !exists || balance < prev {
+					bestBalance[keyOver] = balance
+					lineO := lineVal
+					lineU := lineVal
+					out[keyOver] = pairedSide{line: &lineO, fairProb: probOver, powerFairProb: powerOver, vigPct: vig}
+					out[keyUnder] = pairedSide{
+						line:          &lineU,
+						fairProb:      probUnder,
+						powerFairProb: powerUnder,
+						vigPct:        vig,
+					}
+				}
+			}
+		}
+	}
+}
+
 func selectTieredQuote(candidates []bookCandidate) (SharpQuote, bool) {
 	var tier1, tier2, tier3 []bookCandidate
 	for _, c := range candidates {
@@ -453,6 +695,77 @@ func selectTieredQuote(candidates []bookCandidate) (SharpQuote, bool) {
 		return aggregateSharpTier(tier2, sharpTier2), true
 	}
 	return aggregateTier3Consensus(tier3)
+}
+
+func selectLineTieredQuote(candidates []bookCandidate) (SharpQuote, bool) {
+	var tier1, tier2, tier3 []bookCandidate
+	for _, c := range candidates {
+		switch c.tier {
+		case sharpTier1:
+			tier1 = append(tier1, c)
+		case sharpTier2:
+			tier2 = append(tier2, c)
+		case sharpTier3:
+			tier3 = append(tier3, c)
+		}
+	}
+
+	if len(tier1) > 0 {
+		return aggregateSharpTier(tier1, sharpTier1), true
+	}
+	if len(tier2) > 0 {
+		return aggregateSharpTier(tier2, sharpTier2), true
+	}
+	if len(tier3) >= minTier3BookCount {
+		return aggregateSharpTier(tier3, sharpTier3), true
+	}
+	if len(tier3) > 0 {
+		return aggregateTier4TwoWay(tier3), true
+	}
+	return SharpQuote{}, false
+}
+
+func aggregateTier4TwoWay(group []bookCandidate) SharpQuote {
+	sq := aggregateSharpTier(group, sharpTier4)
+	sq.Source = formatTwoWayLabel(group)
+	return sq
+}
+
+func formatTwoWayLabel(group []bookCandidate) string {
+	seen := make(map[string]struct{}, len(group))
+	books := make([]string, 0, len(group))
+	for _, c := range group {
+		if _, ok := seen[c.book]; ok {
+			continue
+		}
+		seen[c.book] = struct{}{}
+		books = append(books, c.book)
+	}
+	slices.Sort(books)
+	names := make([]string, len(books))
+	for i, b := range books {
+		names[i] = shortBookLabel(b)
+	}
+	return strings.Join(names, " + ") + " no-vig"
+}
+
+func shortBookLabel(book string) string {
+	switch book {
+	case "draftkings":
+		return "DK"
+	case "fanduel":
+		return "FD"
+	case "betmgm":
+		return "BetMGM"
+	case "caesars":
+		return "Caesars"
+	case "espnbet":
+		return "ESPN BET"
+	case "fanatics":
+		return "Fanatics"
+	default:
+		return book
+	}
 }
 
 func aggregateSharpTier(group []bookCandidate, tier int) SharpQuote {

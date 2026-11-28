@@ -690,6 +690,32 @@ func TestSlipPanelAndTrayWireNFLverseGradesAndRuleLinks(t *testing.T) {
 		_, err = fixture.store.UpsertNFLversePlayerWeeks(t.Context(), playerWeeks)
 		require.NoError(t, err)
 
+		_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: "REC_YDS",
+				Team:       "BUF",
+				PlayerName: "Khalil Shakir",
+				Side:       "OVER",
+				Line:       new(55.5),
+				Price:      -110,
+				FetchedAt:  time.Now().UTC(),
+			},
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: "REC_YDS",
+				Team:       "BUF",
+				PlayerName: "Khalil Shakir",
+				Side:       "UNDER",
+				Line:       new(55.5),
+				Price:      -110,
+				FetchedAt:  time.Now().UTC(),
+			},
+		})
+		require.NoError(t, err)
+
 		addStoredLeg(t, fixture, db.Leg{
 			UserID:     fixture.user.ID,
 			GameID:     new(game.ID),

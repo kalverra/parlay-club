@@ -418,7 +418,7 @@ diagnostics, highlights, and the grade view while keeping v1 comparisons working
 Risk: medium (every slip, tray, and highlight letter changes; unit tests cover the math but phone-width rendering and
 real coverage need manual and eval checks)
 
-- [ ] Add `FairRef` resolution in `internal/analyzer`.
+- [x] Add `FairRef` resolution in `internal/analyzer`.
   - Resolve in order: Tier 1/2 sharp (with game-line shift), Tier 3 consensus at the leg's line, a new line-keyed Tier 4
     same-book two-way de-vig in `sharp.go`, and a one-sided estimate for ANYTIME_TD from a `V2Config` typical hold
     (capped at B with an "Unverified Price" descriptor).

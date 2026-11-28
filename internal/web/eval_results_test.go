@@ -483,14 +483,16 @@ func TestEvalResultsSlipFactors(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	for _, sel := range []string{"BUF ML", "KC ML", "DET ML", "PHI ML"} {
+	for _, sel := range []string{"Josh Allen ATD", "James Cook ATD", "Khalil Shakir ATD", "Dalton Kincaid ATD"} {
 		leg, err := f.store.CreateLeg(
 			ctx,
 			db.Leg{
 				SlipID:     slip.ID,
 				UserID:     f.user.ID,
 				GameID:     new("g1"),
-				MarketType: "ML",
+				MarketType: "ANYTIME_TD",
+				PlayerName: new(strings.TrimSuffix(sel, " ATD")),
+				Side:       new("YES"),
 				Selection:  sel,
 				Odds:       -250,
 			},

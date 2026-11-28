@@ -44,8 +44,11 @@ func seedGradedSlipForGroup(
 		SlipID:     slip.ID,
 		UserID:     user.ID,
 		GameID:     &gameID,
-		MarketType: "ML",
-		Selection:  "BUF ML",
+		MarketType: "ANYTIME_TD",
+		PlayerName: new("James Cook"),
+		Side:       new("YES"),
+		Odds:       150,
+		Selection:  "James Cook Anytime TD",
 	})
 	require.NoError(t, err)
 	require.NoError(t, store.SetLegResult(ctx, leg.ID, result, user.Name))
@@ -69,6 +72,27 @@ func TestCacheGetOrComputeAndInvalidate(t *testing.T) {
 		AwayTeam: "MIA",
 		Kickoff:  time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC),
 		Status:   db.GameFinal,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     "g-cache-1",
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -110,
+			FetchedAt:  time.Date(2025, 9, 7, 16, 0, 0, 0, time.UTC),
+		},
+		{
+			GameID:     "g-cache-1",
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "MIA",
+			Side:       "TEAM",
+			Price:      -110,
+			FetchedAt:  time.Date(2025, 9, 7, 16, 0, 0, 0, time.UTC),
+		},
 	})
 	require.NoError(t, err)
 

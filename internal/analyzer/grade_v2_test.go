@@ -127,6 +127,138 @@ func richV2Game() analyzer.Game {
 				TotalEPAAllowed: 2.1,
 			},
 		},
+		Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+			{MarketType: "SPREAD", Team: "BUF", Side: "TEAM"}: {
+				Line: new(-3.5), FairProb: 0.50, PowerFairProb: 0.50, VigPct: 0.045, Source: "Pinnacle", Tier: 1,
+			},
+			{MarketType: "SPREAD", Team: "MIA", Side: "TEAM"}: {
+				Line: new(3.5), FairProb: 0.50, PowerFairProb: 0.50, VigPct: 0.045, Source: "Pinnacle", Tier: 1,
+			},
+			{MarketType: "ML", Team: "BUF", Side: "TEAM"}: {
+				FairProb: 0.72, PowerFairProb: 0.72, VigPct: 0.045, Source: "Pinnacle", Tier: 1,
+			},
+			{MarketType: "TOTAL", Side: "OVER"}: {
+				Line: new(49.5), FairProb: 0.50, PowerFairProb: 0.50, VigPct: 0.045, Source: "Pinnacle", Tier: 1,
+			},
+			{MarketType: "TOTAL", Side: "UNDER"}: {
+				Line: new(49.5), FairProb: 0.50, PowerFairProb: 0.50, VigPct: 0.045, Source: "Pinnacle", Tier: 1,
+			},
+			{MarketType: "PASS_YDS", Team: "BUF", PlayerName: "josh allen", Side: "OVER"}: {
+				Line: new(255.5), FairProb: 0.52, PowerFairProb: 0.52, VigPct: 0.045, Source: "DK + FD no-vig", Tier: 4,
+			},
+			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER"}: {
+				Line: new(55.5), FairProb: 0.52, PowerFairProb: 0.52, VigPct: 0.045, Source: "DK + FD no-vig", Tier: 4,
+			},
+			{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "james cook", Side: "OVER"}: {
+				Line: new(72.5), FairProb: 0.52, PowerFairProb: 0.52, VigPct: 0.045, Source: "DK + FD no-vig", Tier: 4,
+			},
+		},
+		SharpByLine: map[analyzer.SharpLineKey]analyzer.SharpQuote{
+			{MarketType: "PASS_YDS", Team: "BUF", PlayerName: "josh allen", Side: "OVER", HasLine: true, LineScaled: 255500000}: {
+				Line:          new(255.5),
+				FairProb:      0.52,
+				PowerFairProb: 0.52,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "PASS_YDS", Team: "BUF", PlayerName: "josh allen", Side: "OVER", HasLine: true, LineScaled: 265500000}: {
+				Line:          new(265.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "PASS_YDS", Team: "MIA", PlayerName: "tua", Side: "OVER", HasLine: true, LineScaled: 250500000}: {
+				Line:          new(250.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER", HasLine: true, LineScaled: 55500000}: {
+				Line:          new(55.5),
+				FairProb:      0.52,
+				PowerFairProb: 0.52,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER", HasLine: true, LineScaled: 62500000}: {
+				Line:          new(62.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER", HasLine: true, LineScaled: 72500000}: {
+				Line:          new(72.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER", HasLine: true, LineScaled: 145500000}: {
+				Line:          new(145.5),
+				FairProb:      0.16,
+				PowerFairProb: 0.16,
+				VigPct:        0.05,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "james cook", Side: "OVER", HasLine: true, LineScaled: 70500000}: {
+				Line:          new(70.5),
+				FairProb:      0.72,
+				PowerFairProb: 0.72,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "james cook", Side: "OVER", HasLine: true, LineScaled: 72500000}: {
+				Line:          new(72.5),
+				FairProb:      0.52,
+				PowerFairProb: 0.52,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "RUSH_YDS", Team: "MIA", PlayerName: "achane", Side: "UNDER", HasLine: true, LineScaled: 65500000}: {
+				Line:          new(65.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "cook", Side: "OVER", HasLine: true, LineScaled: 70500000}: {
+				Line:          new(70.5),
+				FairProb:      0.72,
+				PowerFairProb: 0.72,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "cook", Side: "OVER", HasLine: true, LineScaled: 72500000}: {
+				Line:          new(72.5),
+				FairProb:      0.52,
+				PowerFairProb: 0.52,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "keon coleman", Side: "OVER", HasLine: true, LineScaled: 45500000}: {
+				Line:          new(45.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				VigPct:        0.045,
+				Source:        "DK + FD no-vig",
+				Tier:          4,
+			},
+		},
 	}
 }
 
@@ -459,8 +591,8 @@ func TestEngineV2LegFourPillarsAndMarkets(t *testing.T) {
 			"shakir",
 		)
 		gNoLine := v2.ScoreLeg(noLineProp, gamesMap, statsMap)
-		assert.NotEmpty(t, gNoLine.Letter)
-		assertValidFourPillars(t, gNoLine.Pillars)
+		assert.Empty(t, gNoLine.Letter)
+		assert.True(t, gNoLine.ThinData)
 
 		sparseStats := map[string]analyzer.PlayerStats{
 			"rookie": {
@@ -636,6 +768,11 @@ func TestEngineV2SlipCopulaScriptTaxAndConflicts(t *testing.T) {
 				HasSpread:        true,
 				HasTotal:         true,
 			},
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "SPREAD", Team: "PHI", Side: "TEAM"}: {
+					Line: new(-2.5), FairProb: 0.50, PowerFairProb: 0.50, VigPct: 0.045, Source: "Pinnacle", Tier: 1,
+				},
+			},
 		}
 		legs := []analyzer.Leg{
 			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), -110), "allen"),
@@ -652,10 +789,56 @@ func TestEngineV2SlipCopulaScriptTaxAndConflicts(t *testing.T) {
 	t.Run("five-leg slip and extra chalk apply parlay_drag and chalk_drag", func(t *testing.T) {
 		t.Parallel()
 		g1 := richV2Game()
-		g2 := analyzer.Game{ID: "dal-phi", Home: "PHI", Away: "DAL"}
-		g3 := analyzer.Game{ID: "kc-den", Home: "DEN", Away: "KC"}
-		g4 := analyzer.Game{ID: "sf-sea", Home: "SEA", Away: "SF"}
-		g5 := analyzer.Game{ID: "bal-cin", Home: "CIN", Away: "BAL"}
+		g2 := analyzer.Game{
+			ID: "dal-phi", Home: "PHI", Away: "DAL",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "ML", Team: "PHI", Side: "TEAM"}: {
+					FairProb:      0.72,
+					PowerFairProb: 0.72,
+					VigPct:        0.045,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+			},
+		}
+		g3 := analyzer.Game{
+			ID: "kc-den", Home: "DEN", Away: "KC",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "ML", Team: "KC", Side: "TEAM"}: {
+					FairProb:      0.50,
+					PowerFairProb: 0.50,
+					VigPct:        0.045,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+			},
+		}
+		g4 := analyzer.Game{
+			ID: "sf-sea", Home: "SEA", Away: "SF",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "SPREAD", Team: "SF", Side: "TEAM"}: {
+					Line:          new(-3.0),
+					FairProb:      0.50,
+					PowerFairProb: 0.50,
+					VigPct:        0.045,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+			},
+		}
+		g5 := analyzer.Game{
+			ID: "bal-cin", Home: "CIN", Away: "BAL",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "TOTAL", Side: "OVER"}: {
+					Line:          new(45.5),
+					FairProb:      0.50,
+					PowerFairProb: 0.50,
+					VigPct:        0.045,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+			},
+		}
 
 		legs := []analyzer.Leg{
 			leg(1, "Adam", "buf-mia", "ML", "BUF", "", "TEAM", nil, -300),

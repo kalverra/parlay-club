@@ -47,7 +47,19 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 					Line: new(235.5), FairProb: 0.62, PowerFairProb: 0.62, Source: "Pinnacle", Tier: 1,
 				},
 				{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER"}: {
-					Line: new(38.5), FairProb: 0.62, PowerFairProb: 0.62, Source: "Pinnacle", Tier: 1,
+					Line: new(38.5), FairProb: 0.54, PowerFairProb: 0.54, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "james cook", Side: "OVER"}: {
+					Line: new(44.5), FairProb: 0.62, PowerFairProb: 0.62, Source: "DK + FD no-vig", Tier: 4,
+				},
+				{MarketType: "REC_YDS", Team: "BUF", PlayerName: "andre hollins", Side: "OVER"}: {
+					Line: new(65.5), FairProb: 0.30, PowerFairProb: 0.30, Source: "DK + FD no-vig", Tier: 4,
+				},
+				{MarketType: "SPREAD", Team: "BUF", Side: "TEAM"}: {
+					Line: new(-2.5), FairProb: 0.50, PowerFairProb: 0.50, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "TOTAL", Side: "OVER"}: {
+					Line: new(49.5), FairProb: 0.50, PowerFairProb: 0.50, Source: "Pinnacle", Tier: 1,
 				},
 			},
 		},
@@ -74,6 +86,12 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
 				{MarketType: "REC_YDS", Team: "KC", PlayerName: "xavier worthy", Side: "OVER"}: {
 					Line: new(38.5), FairProb: 0.62, PowerFairProb: 0.62, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "ML", Team: "KC", Side: "TEAM"}: {
+					FairProb: 0.60, PowerFairProb: 0.60, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "TEAM_TOTAL", Team: "KC", Side: "OVER"}: {
+					Line: new(27.5), FairProb: 0.42, PowerFairProb: 0.42, Source: "Pinnacle", Tier: 1,
 				},
 			},
 		},

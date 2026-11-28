@@ -44,6 +44,31 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 	fixture := newSlipFixture(t, 3)
 	game := addGame(t, fixture, gameKickoff())
 	addGameOdds(t, fixture.store, game.ID)
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(245.5),
+			Price:      -110,
+			FetchedAt:  time.Now().UTC(),
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "UNDER",
+			Line:       new(245.5),
+			Price:      -110,
+			FetchedAt:  time.Now().UTC(),
+		},
+	})
+	require.NoError(t, err)
 
 	now := time.Now().UTC()
 	changed, err := fixture.store.UpsertNfeloGames(t.Context(), []db.NfeloGame{{
@@ -64,10 +89,10 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
 		MarketType: "SPREAD",
-		Selection:  "BUF -7.5",
+		Selection:  "BUF -3.0",
 		Team:       new("BUF"),
 		Side:       new("TEAM"),
-		Line:       new(-7.5),
+		Line:       new(-3.0),
 		Odds:       -110,
 	})
 	addStoredLeg(t, fixture, db.Leg{

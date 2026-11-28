@@ -275,6 +275,15 @@ func TestBuildDiagnostics_CleanupNudgeHeavyChalkPayoutImpact(t *testing.T) {
 			HasSpread:  true,
 			HasTotal:   true,
 		},
+		Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+			{MarketType: "ML", Team: "KC", Side: "TEAM"}: {
+				FairProb:      0.80,
+				PowerFairProb: 0.80,
+				VigPct:        0.045,
+				Source:        "Pinnacle",
+				Tier:          1,
+			},
+		},
 	}
 
 	legs := []analyzer.Leg{

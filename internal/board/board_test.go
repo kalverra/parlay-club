@@ -1783,6 +1783,14 @@ func TestScoreRowsPopulatesGradesAndSkipsOtherOrMissingGames(t *testing.T) {
 			ID:   "401",
 			Home: "BUF",
 			Away: "MIA",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "SPREAD", Team: "BUF", Side: "TEAM"}: {
+					Line: new(-3.0), FairProb: 0.50, PowerFairProb: 0.50, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "PASS_YDS", Team: "BUF", PlayerName: "josh allen", Side: "OVER"}: {
+					Line: new(245.5), FairProb: 0.50, PowerFairProb: 0.50, Source: "DK + FD no-vig", Tier: 4,
+				},
+			},
 		},
 	}
 

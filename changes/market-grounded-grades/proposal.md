@@ -1,6 +1,6 @@
 ---
 slug: market-grounded-grades
-status: designed
+status: implementing
 created: "2026-11-28"
 summary: Build Grades score only what the market and the slip can show, the prop model speaks as a labeled lean until it beats real sportsbook lines, and every model metric names the real data behind it.
 accepted_by:
