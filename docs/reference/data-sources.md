@@ -209,7 +209,8 @@ median in [odds math](odds-math.md).
 ```text
 GET /props?eventId={id}
     &markets=team_totals,player_pass_yds,player_pass_tds,player_rush_yds,player_rush_attempts,
-        player_reception_yds,player_receptions,player_anytime_td,player_kicking_points
+        player_reception_yds,player_receptions,player_anytime_td,player_kicking_points,
+        player_rush_reception_yds
     &oddsFormat=american&includeLinks=true&includeSids=true&limit=10000
 ```
 
@@ -253,10 +254,15 @@ price, or no subject or book is skipped, so unpriced DFS rows never reach `refre
 | `player_pass_tds`                | `player_passing_tds`, `player_passing_touchdowns`                | `PASS_TDS`   |
 | `player_rush_yds`                | `player_rushing_yards`, `player_rush_yards`                      | `RUSH_YDS`   |
 | `player_rush_attempts`           | `player_rushing_attempts`                                        | `RUSH_ATT`   |
+| `player_rush_reception_yds`      | `player_rushing_+_receiving_yards`, `player_rushing_receiving_yards`, `player_rush_rec_yds` | `RUSH_REC_YDS` |
 | `player_reception_yds`           | `player_receiving_yds`, `player_receiving_yards`                  | `REC_YDS`    |
 | `player_receptions`              |                                                                  | `RECEPTIONS` |
 | `player_anytime_td`              | `player_anytime_touchdown_scorer`, `anytime_td`, `anytime_touchdown_scorer` | `ANYTIME_TD` |
 | `player_kicking_points`          |                                                                  | `KICKER_PTS` |
+
+FanDuel sends `player_rush_reception_yds` for the combined rushing-and-receiving market while DraftKings sends
+`player_rushing_+_receiving_yards`; the alias map collapses both onto `RUSH_REC_YDS` so the dual-book board can pair
+their quotes.
 
 Parlay API rows carry validated prop links and sids on FanDuel only today. `odds:props:{game}` warms Parlay-only during
 `RunPrefill` (triggered automatically on the first authenticated full-page visit at or after 6:00 AM ET on a scheduled
@@ -315,7 +321,7 @@ on lock-time enrichment or as fallback:
   books and markets. `Store.UpsertOdds` preserves stored `link`, `sid`, and `event_sid` when a later Parlay-only refresh
   upserts `NULL` on an unchanged line, and clears stale `link`/`sid` (while preserving `event_sid`) if the line moves.
 - **Fallback.** When Parlay API is unconfigured, errors, sits below its floor, or returns zero rows, The Odds API serves
-  the whole week (`Lines`, 3 credits) or game (`EventProps`, 9 credits) if it has at least 25 credits
+  the whole week (`Lines`, 3 credits) or game (`EventProps`, 10 credits) if it has at least 25 credits
   (`refresh.TheOddsAPIFallbackFloor`). Its event IDs fill `games.odds_event_id` only for games that have no stored ID,
   so a transient primary failure does not churn an existing ID.
 - **Failures.** `odds.ErrNoAPIKey` means the provider is disabled, not failed. If one provider fails while the other
@@ -332,7 +338,7 @@ GET /events/{id}/odds?bookmakers=draftkings,fanduel&markets={missing prop market
 ```
 
 The call costs 1 credit per market returned, unlike Parlay API's flat 3-credit `/props`. `Client.EventProps` fetches all
-9 prop markets across `regions=us` (9 credits) for fallback, while `Client.EventPropsForMarkets(ctx, eventID, markets,
+10 prop markets across `regions=us` (10 credits) for fallback, while `Client.EventPropsForMarkets(ctx, eventID, markets,
 bookmakers)` fetches only the requested prop markets and `bookmakers=draftkings,fanduel` for lock-time enrichment (1
 credit per missing market). Both map `bookmakers[].markets[].outcomes[]` into `Prop` rows and copy `bookmakers[].sid`
 into `Prop.EventSid`.
@@ -476,7 +482,7 @@ The free tier is 1,000 credits a month. Target at most 800, leaving room for tes
   upcoming week games on a non-game-day manual fallback; 15 min idempotency) and runs on demand on `OPEN`-slip pick-time
   views, "Load them", "Refresh odds" (2 min cooldown), or research views (stale after 30 min on the game's Eastern date
   or within 6 h of kickoff, 2 h otherwise), and only while at least 150 credits remain (`refresh.OddsPropsFloor`). Each
-  game is one flat 3-credit `/props` call for all nine markets, not one credit per market.
+  game is one flat 3-credit `/props` call for all ten markets, not one credit per market.
 - `odds:lines` runs only while at least 50 credits remain (`refresh.OddsLinesFloor`).
 - Below a floor, serve cached rows and show "lines paused until the monthly reset".
 - The rough split: lines are about 20 calls × 3 = 60 credits a week, and props about 6 games × 3 = 18 a week, or about
@@ -490,8 +496,8 @@ Parlay API is healthy.
 - Enrichment runs **only on slip lock** (`KickSlipExportEnrich`) while at least 40 credits remain
   (`refresh.TheOddsAPIEnrichFloor`), using one free `/events` check and market-scoped `LinesForMarkets` /
   `EventPropsForMarkets` (`draftkings,fanduel` only) for missing links—costing 1 credit per missing market instead of 3
-  for all game lines or 9 per game for all props. Below 40 credits, the free `/events` call still refreshes the balance,
+  for all game lines or 10 per game for all props. Below 40 credits, the free `/events` call still refreshes the balance,
   but no paid enrichment runs, leaving 15 credits of headroom above the 25-credit fallback reserve.
-- Fallback runs in `odds:lines` (`Lines`, 3 credits) and `odds:props:{game}` (`EventProps`, 9 credits) only when Parlay
+- Fallback runs in `odds:lines` (`Lines`, 3 credits) and `odds:props:{game}` (`EventProps`, 10 credits) only when Parlay
   API is unconfigured, errors, sits below its floor, or returns zero rows, provided at least 25 credits remain
   (`refresh.TheOddsAPIFallbackFloor`).

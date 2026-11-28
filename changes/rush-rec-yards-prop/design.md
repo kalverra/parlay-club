@@ -158,7 +158,7 @@ Risk: low (changes are additive to one new market and immediately verified by in
       `internal/ingest/odds/props.go` (`propsMarkets`, `propMarketAliases`, `apiMarketKeys`), mirror the market key in
       `internal/sandbox/registry.go` (`week9PropMarkets`), and add unit tests in `internal/db`, `internal/ingest/odds`,
       and `internal/sandbox`.
-- [ ] Docs: add `player_rush_reception_yds` and its aliases to the Parlay API prop table in
+- [x] Docs: add `player_rush_reception_yds` and its aliases to the Parlay API prop table in
   `docs/reference/data-sources.md`.
 
 ### Phase 2: Game logs, live progress, auto-grading, and eval replay
