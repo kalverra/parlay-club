@@ -80,6 +80,7 @@ type ArtifactBundle struct {
 	TrainedSeasons       []int                        `json:"trained_seasons"`
 	BuiltAt              string                       `json:"built_at"`
 	Validation           ValidationSummary            `json:"validation"`
+	CalWeeks             []string                     `json:"cal_weeks,omitempty"`
 	PropModels           map[string]DistModelArtifact `json:"prop_models"`
 	Priors               map[string]RolePrior         `json:"priors"`
 	Copula               CopulaArtifact               `json:"copula"`
@@ -111,6 +112,7 @@ type DistModelArtifact struct {
 	ParamModels       map[string]GBDTModel `json:"param_models"`
 	Calibrator        CalibratorArtifact   `json:"calibrator"`
 	MarketBlendWeight float64              `json:"market_blend_weight"`
+	Provenance        *Provenance          `json:"provenance,omitempty"`
 }
 
 // CopulaArtifact stores canonical node names, regime correlation matrices, and

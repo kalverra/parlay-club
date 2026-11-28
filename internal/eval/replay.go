@@ -71,16 +71,19 @@ func LoadDataset(ctx context.Context, store *db.Store, filter ReplayFilter) (Rep
 	}
 	weeks := filterWeeks(allWeeks, filter)
 
-	var dataset ReplayDataset
+	dataset := ReplayDataset{
+		DataSource: dataSourceForMode(mode),
+	}
+	bookSet := make(map[string]bool)
 	for _, week := range weeks {
 		var (
 			rw ReplayedWeek
 			ok bool
 		)
 		if mode == ModeMarket {
-			rw, ok, err = loadMarketWeek(ctx, store, week, &dataset.Coverage)
+			rw, ok, err = loadMarketWeek(ctx, store, week, &dataset.Coverage, bookSet)
 		} else {
-			rw, ok, err = loadSlipsWeek(ctx, store, week, filter.GroupID, &dataset.Coverage)
+			rw, ok, err = loadSlipsWeek(ctx, store, week, filter.GroupID, &dataset.Coverage, bookSet)
 		}
 		if err != nil {
 			return ReplayDataset{}, err
@@ -89,8 +92,39 @@ func LoadDataset(ctx context.Context, store *db.Store, filter ReplayFilter) (Rep
 			dataset.Weeks = append(dataset.Weeks, rw)
 		}
 	}
+	dataset.Books = sortedSetKeys(bookSet)
 
 	return dataset, nil
+}
+
+func dataSourceForMode(mode ReplayMode) string {
+	if mode == ModeMarket {
+		return "archive"
+	}
+	return "slips"
+}
+
+func recordPreKickoffBooks(bookSet map[string]bool, rows []db.Odds) {
+	if bookSet == nil {
+		return
+	}
+	for _, row := range rows {
+		if b := db.NormalizeBook(row.Book); b != "" {
+			bookSet[b] = true
+		}
+	}
+}
+
+func sortedSetKeys(set map[string]bool) []string {
+	if len(set) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func loadSlipsWeek(
@@ -99,6 +133,7 @@ func loadSlipsWeek(
 	week db.Week,
 	groupID int64,
 	cov *DataCoverage,
+	bookSet map[string]bool,
 ) (ReplayedWeek, bool, error) {
 	slips, rawLegs, err := loadWeekSlips(ctx, store, week.ID, groupID)
 	if err != nil {
@@ -151,6 +186,7 @@ func loadSlipsWeek(
 				linesCache,
 			)
 			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
+			recordPreKickoffBooks(bookSet, preKickoffOdds)
 			if gameNeedsOddsCheck[g.ID] {
 				gameHasArchivedOdds[g.ID] = hasArchivedOdds
 			}
@@ -197,6 +233,7 @@ func loadMarketWeek(
 	store *db.Store,
 	week db.Week,
 	cov *DataCoverage,
+	bookSet map[string]bool,
 ) (ReplayedWeek, bool, error) {
 	weekGames, err := store.GamesForWeek(ctx, week.ID)
 	if err != nil {
@@ -249,6 +286,7 @@ func loadMarketWeek(
 				linesCache,
 			)
 			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
+			recordPreKickoffBooks(bookSet, preKickoffOdds)
 			gameHasArchivedOdds[g.ID] = hasArchivedOdds
 
 			combinedRoster := combinePreKickoffRoster(g, rosterPlayers, nflverseData.playersByTeam)

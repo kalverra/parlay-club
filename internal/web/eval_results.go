@@ -12,6 +12,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/eval"
+	"github.com/kalverra/parlay-club/internal/modelv2"
 )
 
 // EvalResultsPage is the in-app Grading Results screen at GET /analyzer/results
@@ -46,6 +47,17 @@ type EvalResultsPage struct {
 	Factors           []EvalFactorView
 	SlipFactors       []EvalFactorView
 	Coverage          EvalCoverageView
+	Provenance        EvalProvenanceView
+}
+
+// EvalProvenanceView formats section-level provenance (source, samples, weeks, books).
+type EvalProvenanceView struct {
+	HasProvenance bool
+	DataSource    string
+	Samples       int
+	Weeks         string
+	Books         string
+	Summary       string
 }
 
 // EvalOverviewView holds the plain-language explanation, overall verdict, and
@@ -174,6 +186,7 @@ type EvalMarketExplanationView struct {
 	MeanKLDivergence string
 	CorrelationR     string
 	Within5ppRate    string
+	Provenance       EvalProvenanceView
 }
 
 // EvalMarketBeatingView formats Track 2 ("2. Beating Vegas (Alpha Gate)")
@@ -196,6 +209,7 @@ type EvalMarketBeatingView struct {
 	ROINegative     bool
 	AlphaGatePassed bool
 	AlphaGateLabel  string
+	Provenance      EvalProvenanceView
 }
 
 // EvalCalibrationView formats proper scoring rules, market baselines,
@@ -224,6 +238,7 @@ type EvalCalibrationView struct {
 	SGPLiftPositive   bool
 	SGPLiftNegative   bool
 	Reliability       []EvalReliabilityBinView
+	Provenance        EvalProvenanceView
 }
 
 // EvalReliabilityBinView formats one 10% probability bucket in the reliability table.
@@ -626,6 +641,7 @@ func buildEvalResultsPage(
 			WithOdds:       suite.Coverage.WithOdds,
 			WithSharp:      suite.Coverage.WithSharp,
 		},
+		Provenance: buildEvalProvenance(report.Provenance, suite.Provenance),
 	}
 }
 
@@ -956,6 +972,7 @@ func buildEvalCalibration(c eval.CalibrationMetrics) EvalCalibrationView {
 		SGPLogLoss:        "–",
 		NaiveIndepLogLoss: "–",
 		SGPLift:           "–",
+		Provenance:        buildEvalProvenance(c.Provenance),
 	}
 
 	if hasModel {
@@ -1023,6 +1040,7 @@ func buildEvalMarketExplanation(m eval.MarketExplanationMetrics) EvalMarketExpla
 		MeanKLDivergence: fmt.Sprintf("%.4f", m.MeanKLDivergence),
 		CorrelationR:     fmt.Sprintf("%.4f", m.CorrelationR),
 		Within5ppRate:    fmt.Sprintf("%.1f%%", m.Within5ppRate*100),
+		Provenance:       buildEvalProvenance(m.Provenance),
 	}
 }
 
@@ -1064,6 +1082,49 @@ func buildEvalMarketBeating(m eval.MarketBeatingMetrics) EvalMarketBeatingView {
 		ROINegative:     m.FlatROI < -0.0005,
 		AlphaGatePassed: m.AlphaGatePassed,
 		AlphaGateLabel:  gateLabel,
+		Provenance:      buildEvalProvenance(m.Provenance),
+	}
+}
+
+func buildEvalProvenance(candidates ...modelv2.Provenance) EvalProvenanceView {
+	var p modelv2.Provenance
+	for _, cand := range candidates {
+		if cand.DataSource != "" || cand.Samples > 0 || len(cand.Weeks) > 0 || len(cand.Books) > 0 {
+			p = cand
+			break
+		}
+	}
+	if p.DataSource == "" && p.Samples == 0 && len(p.Weeks) == 0 && len(p.Books) == 0 {
+		return EvalProvenanceView{}
+	}
+	weeks := "–"
+	if len(p.Weeks) == 1 {
+		weeks = p.Weeks[0]
+	} else if len(p.Weeks) > 1 {
+		weeks = p.Weeks[0] + "–" + p.Weeks[len(p.Weeks)-1]
+	}
+	books := "–"
+	if len(p.Books) > 0 {
+		books = strings.Join(p.Books, ", ")
+	}
+	parts := make([]string, 0, 4)
+	if p.DataSource != "" {
+		parts = append(parts, "Source: "+p.DataSource)
+	}
+	parts = append(parts, fmt.Sprintf("%d samples", p.Samples))
+	if len(p.Weeks) > 0 {
+		parts = append(parts, "Weeks: "+weeks)
+	}
+	if len(p.Books) > 0 {
+		parts = append(parts, "Books: "+books)
+	}
+	return EvalProvenanceView{
+		HasProvenance: true,
+		DataSource:    p.DataSource,
+		Samples:       p.Samples,
+		Weeks:         weeks,
+		Books:         books,
+		Summary:       strings.Join(parts, " · "),
 	}
 }
 

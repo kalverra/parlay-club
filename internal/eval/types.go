@@ -60,6 +60,8 @@ type ReplayedWeek struct {
 
 // ReplayDataset is the leak-free historical input consumed by Evaluate.
 type ReplayDataset struct {
-	Weeks    []ReplayedWeek `json:"weeks"`
-	Coverage DataCoverage   `json:"coverage"`
+	DataSource string         `json:"data_source,omitempty"`
+	Books      []string       `json:"books,omitempty"`
+	Weeks      []ReplayedWeek `json:"weeks"`
+	Coverage   DataCoverage   `json:"coverage"`
 }

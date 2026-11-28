@@ -14,10 +14,12 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/eval"
+	"github.com/kalverra/parlay-club/internal/modelv2"
 )
 
 func main() {
@@ -53,6 +55,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	toWeek := fs.Int("to-week", 0, "filter to week <= to-week (0 = unbounded)")
 	mode := fs.String("mode", string(eval.ModeSlips), "replay mode: slips or market")
 	exportLines := fs.String("export-lines", "", "export per-book pre-kickoff market lines as JSONL to path")
+	writeGates := fs.String(
+		"write-gates",
+		"",
+		"evaluate gated-blend engine after artifact cal_weeks and write gates.json to path",
+	)
 	format := fs.String("format", "text", "output format: text, json, or markdown")
 
 	if err := fs.Parse(args); err != nil {
@@ -91,17 +98,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	exportPath := strings.TrimSpace(*exportLines)
+	writeGatesPath := strings.TrimSpace(*writeGates)
+	if exportPath != "" && writeGatesPath != "" {
+		return errors.New("--export-lines and --write-gates are mutually exclusive")
+	}
 	if exportPath != "" {
-		if hasDataset {
-			return errors.New("--export-lines cannot be combined with --dataset")
-		}
-		if replayMode != eval.ModeMarket {
-			return errors.New("--export-lines requires --mode market")
-		}
-		if *allRubrics || compareMode {
-			return errors.New(
-				"--export-lines cannot be combined with --all, --baseline, --candidate, or --candidate-file",
-			)
+		if err := validateMarketDBFlag("--export-lines", hasDataset, replayMode, *allRubrics, compareMode); err != nil {
+			return err
 		}
 		return runExportLines(ctx, stdout, *dbPath, eval.ReplayFilter{
 			Season:   *season,
@@ -109,6 +112,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			ToWeek:   *toWeek,
 			Mode:     replayMode,
 		}, exportPath, *format)
+	}
+	if writeGatesPath != "" {
+		if err := validateMarketDBFlag("--write-gates", hasDataset, replayMode, *allRubrics, compareMode); err != nil {
+			return err
+		}
+		return runWriteGates(ctx, stdout, *dbPath, eval.ReplayFilter{
+			Season:   *season,
+			FromWeek: *fromWeek,
+			ToWeek:   *toWeek,
+			Mode:     replayMode,
+		}, writeGatesPath, *format)
 	}
 
 	var (
@@ -139,6 +153,27 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return runSingle(stdout, dataset, *rubricName, *format)
 	}
 	return runCompare(stdout, dataset, *baselineName, *candidateName, *candidateFile, *format)
+}
+
+func validateMarketDBFlag(
+	flagName string,
+	hasDataset bool,
+	replayMode eval.ReplayMode,
+	allRubrics, compareMode bool,
+) error {
+	if hasDataset {
+		return fmt.Errorf("%s cannot be combined with --dataset", flagName)
+	}
+	if replayMode != eval.ModeMarket {
+		return fmt.Errorf("%s requires --mode market", flagName)
+	}
+	if allRubrics || compareMode {
+		return fmt.Errorf(
+			"%s cannot be combined with --all, --baseline, --candidate, or --candidate-file",
+			flagName,
+		)
+	}
+	return nil
 }
 
 func runAll(stdout io.Writer, dataset eval.ReplayDataset, format string) error {
@@ -342,6 +377,78 @@ func runExportLines(
 	return nil
 }
 
+func runWriteGates(
+	ctx context.Context,
+	stdout io.Writer,
+	dbPath string,
+	filter eval.ReplayFilter,
+	gatesPath, format string,
+) error {
+	bundle, err := modelv2.LoadEmbedded()
+	if err != nil {
+		return fmt.Errorf("load embedded artifact: %w", err)
+	}
+	dataset, err := loadDatasetFromDB(ctx, dbPath, filter)
+	if err != nil {
+		return err
+	}
+	gf, err := eval.EvaluateGates(dataset, bundle, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	payload, err := json.MarshalIndent(gf, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode gates JSON: %w", err)
+	}
+	payload = append(payload, '\n')
+
+	cleanPath := filepath.Clean(gatesPath)
+	if err := os.MkdirAll(filepath.Dir(cleanPath), 0o750); err != nil {
+		return fmt.Errorf("create gates directory: %w", err)
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(cleanPath), ".gates-*.json")
+	if err != nil {
+		return fmt.Errorf("create temp gates file: %w", err)
+	}
+	tmpPath := tmp.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmp.Write(payload); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write temp gates file: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temp gates file: %w", err)
+	}
+	if err := os.Rename(tmpPath, cleanPath); err != nil {
+		return fmt.Errorf("write gates file %s: %w", cleanPath, err)
+	}
+	cleanupTmp = false
+
+	if format == "json" {
+		return writeJSON(stdout, gf)
+	}
+	passedCount := 0
+	for _, mg := range gf.Markets {
+		if mg.Passed {
+			passedCount++
+		}
+	}
+	_, err = fmt.Fprintf(
+		stdout,
+		"Wrote %d market gates (%d passed) to %s (artifact=%s)\n",
+		len(gf.Markets),
+		passedCount,
+		cleanPath,
+		gf.ArtifactSHA256,
+	)
+	return err
+}
+
 func loadCandidateRubricFile(file string) (analyzer.Rubric, error) {
 	cleanPath := filepath.Clean(file)
 	// #nosec G304 -- CLI flag intentionally reads a user-specified rubric JSON file.
@@ -387,6 +494,7 @@ func (ew *errWriter) println(args ...any) {
 func writeReportText(w io.Writer, r eval.Report) error {
 	ew := &errWriter{w: w}
 	ew.printf("Rubric: %s\n", r.RubricName)
+	writeProvenanceText(ew, r.Provenance)
 	writeCoverage(ew, r.Coverage)
 
 	ew.println("\nLeg Calibration:")
@@ -599,6 +707,7 @@ func writeMigrationsTable(w io.Writer, migrations []eval.MigrationCell) error {
 func writeSuiteText(w io.Writer, suite eval.SuiteReport) error {
 	ew := &errWriter{w: w}
 	ew.printf("Suite (active: %s)\n", suite.ActiveRubric)
+	writeProvenanceText(ew, suite.Provenance)
 	if len(suite.Reports) > 1 {
 		ew.println("\nEngine Calibration Comparison:")
 		if ew.err != nil {
@@ -656,6 +765,7 @@ func writeReportMarkdown(w io.Writer, r eval.Report) error {
 func writeSuiteMarkdown(w io.Writer, suite eval.SuiteReport) error {
 	ew := &errWriter{w: w}
 	ew.printf("## Grading Eval Suite (active: `%s`)\n\n", suite.ActiveRubric)
+	writeProvenanceMarkdown(ew, suite.Provenance)
 	writeCoverageMarkdown(ew, suite.Coverage)
 
 	if len(suite.Reports) > 0 {
@@ -1055,5 +1165,35 @@ func writeEngineComparisonMarkdown(ew *errWriter, reports []eval.Report) {
 			"| `%s` | %s | %s | %s | %s | %s | %s | %s | %s | %d |\n",
 			r.RubricName, ll, brier, ece, spread, mktLL, mktBrier, sgpLL, naiveLL, c.SGPCount,
 		)
+	}
+}
+
+func formatProvenanceLine(p modelv2.Provenance) string {
+	if p.DataSource == "" && p.Samples == 0 && len(p.Weeks) == 0 && len(p.Books) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, 4)
+	if p.DataSource != "" {
+		parts = append(parts, "source="+p.DataSource)
+	}
+	parts = append(parts, fmt.Sprintf("samples=%d", p.Samples))
+	if len(p.Weeks) > 0 {
+		parts = append(parts, "weeks="+strings.Join(p.Weeks, ","))
+	}
+	if len(p.Books) > 0 {
+		parts = append(parts, "books="+strings.Join(p.Books, ","))
+	}
+	return strings.Join(parts, " | ")
+}
+
+func writeProvenanceText(ew *errWriter, p modelv2.Provenance) {
+	if line := formatProvenanceLine(p); line != "" {
+		ew.printf("Provenance: %s\n", line)
+	}
+}
+
+func writeProvenanceMarkdown(ew *errWriter, p modelv2.Provenance) {
+	if line := formatProvenanceLine(p); line != "" {
+		ew.printf("Provenance: `%s`\n\n", line)
 	}
 }

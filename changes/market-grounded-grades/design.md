@@ -500,7 +500,7 @@ Risk: low (offline tooling only, no request path; fixture archives and unit test
     `fetched_at` before kickoff, and archive key and hash.
   - Report joined and dropped counts.
   - Tests use a fixture archive, including a post-kickoff snapshot that must be ignored.
-- [ ] Add `cmd/eval --write-gates <path>`.
+- [x] Add `cmd/eval --write-gates <path>`.
   - Run the gated-blend engine variant over weeks strictly after the artifact's `CalWeeks` and write per-market
     `MarketGate` entries with provenance and the artifact hash.
   - Refuse overlapping or empty week ranges.

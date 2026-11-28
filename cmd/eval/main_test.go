@@ -17,6 +17,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
+	"github.com/kalverra/parlay-club/internal/modelv2"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -750,4 +751,93 @@ func TestEvalCLI_ExportLines(t *testing.T) {
 		assert.Equal(t, 1, summary.Weeks)
 		assert.Equal(t, 1, summary.Games)
 	})
+}
+
+func TestEvalCLI_WriteGates(t *testing.T) {
+	t.Parallel()
+	dbPath := seedExportLinesDB(t)
+
+	t.Run("requires market mode and rejects dataset and export-lines", func(t *testing.T) {
+		t.Parallel()
+		var out, errBuf bytes.Buffer
+		err := run(
+			t.Context(),
+			[]string{"--db", dbPath, "--mode", "slips", "--write-gates", filepath.Join(t.TempDir(), "gates.json")},
+			&out,
+			&errBuf,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--write-gates requires --mode market")
+
+		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		err = run(
+			t.Context(),
+			[]string{"--dataset", datasetPath, "--write-gates", filepath.Join(t.TempDir(), "gates.json")},
+			&out,
+			&errBuf,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--write-gates cannot be combined with --dataset")
+
+		err = run(
+			t.Context(),
+			[]string{
+				"--db", dbPath, "--mode", "market",
+				"--export-lines", filepath.Join(t.TempDir(), "lines.jsonl"),
+				"--write-gates", filepath.Join(t.TempDir(), "gates.json"),
+			},
+			&out,
+			&errBuf,
+		)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "--export-lines and --write-gates are mutually exclusive")
+	})
+
+	t.Run("writes gates.json with artifact hash", func(t *testing.T) {
+		t.Parallel()
+		gatesPath := filepath.Join(t.TempDir(), "nested", "gates.json")
+		var out, errBuf bytes.Buffer
+		err := run(
+			t.Context(),
+			[]string{"--db", dbPath, "--mode", "market", "--write-gates", gatesPath},
+			&out,
+			&errBuf,
+		)
+		require.NoError(t, err)
+		assert.Contains(t, out.String(), "Wrote ")
+		assert.Contains(t, out.String(), gatesPath)
+
+		raw, err := os.ReadFile(gatesPath) // #nosec G304 -- test temp path
+		require.NoError(t, err)
+		gf, err := modelv2.ParseGateFile(raw)
+		require.NoError(t, err)
+		assert.NotEmpty(t, gf.ArtifactSHA256)
+		assert.NotEmpty(t, gf.GeneratedAt)
+	})
+}
+
+func TestEvalCLI_SuiteProvenance(t *testing.T) {
+	t.Parallel()
+	dbPath := seedExportLinesDB(t)
+
+	var textOut, errBuf bytes.Buffer
+	err := run(
+		t.Context(),
+		[]string{"--db", dbPath, "--mode", "market", "--all", "--format", "text"},
+		&textOut,
+		&errBuf,
+	)
+	require.NoError(t, err)
+	assert.Contains(t, textOut.String(), "Provenance: source=archive")
+	assert.Contains(t, textOut.String(), "weeks=2025-REG-4")
+
+	var mdOut bytes.Buffer
+	err = run(
+		t.Context(),
+		[]string{"--db", dbPath, "--mode", "market", "--all", "--format", "markdown"},
+		&mdOut,
+		&errBuf,
+	)
+	require.NoError(t, err)
+	assert.Contains(t, mdOut.String(), "Provenance: `source=archive")
 }

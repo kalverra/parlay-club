@@ -1151,6 +1151,14 @@ func TestAnalyzerResultsTemplateRendersCalibrationAndPhoneWidthLayout(t *testing
 		},
 		Monotonic:       true,
 		MonotonicStatus: "A-grade legs are outperforming lower bands.",
+		Provenance: webui.EvalProvenanceView{
+			HasProvenance: true,
+			DataSource:    "archive",
+			Samples:       260,
+			Weeks:         "2026-REG-10–2026-REG-12",
+			Books:         "draftkings, fanduel",
+			Summary:       "Source: archive · 260 samples · Weeks: 2026-REG-10–2026-REG-12 · Books: draftkings, fanduel",
+		},
 		LegBands: []webui.EvalBandView{
 			{
 				Band:         "A",
@@ -1235,6 +1243,12 @@ func TestAnalyzerResultsTemplateRendersCalibrationAndPhoneWidthLayout(t *testing
 	assert.Contains(t, body, "+0.0062")
 	assert.Contains(t, body, "+4.2%")
 	assert.Contains(t, body, "Notable band migrations")
+	assert.Contains(t, body, "data-eval-provenance")
+	assert.Contains(
+		t,
+		body,
+		"Source: archive · 260 samples · Weeks: 2026-REG-10–2026-REG-12 · Books: draftkings, fanduel",
+	)
 	assert.Contains(t, body, "sm:hidden")
 	assert.Contains(t, body, "hidden sm:block")
 }

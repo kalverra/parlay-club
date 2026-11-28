@@ -1,3 +1,9 @@
+{{define "eval-provenance"}}
+  {{if .HasProvenance}}
+    <p class="font-mono text-[11px] text-ink-subtle" data-eval-provenance>{{.Summary}}</p>
+  {{end}}
+{{end}}
+
 {{define "content"}}
 <section class="space-y-6 pb-8">
   <div class="space-y-3">
@@ -105,6 +111,7 @@
         {{if .Overview.MarketNote}}
           <p class="text-xs text-ink-muted">{{.Overview.MarketNote}}</p>
         {{end}}
+        {{template "eval-provenance" .Provenance}}
       </div>
 
       {{if .Overview.HasTopBottom}}
@@ -232,6 +239,11 @@
           <div>
             <h2 class="text-base font-semibold text-ink">1. Explaining Vegas (Match First)</h2>
             <p class="text-xs text-ink-muted">How closely our standalone model reproduces de-vigged sharp market prices.</p>
+            {{if .MarketExplanation.Provenance.HasProvenance}}
+              {{template "eval-provenance" .MarketExplanation.Provenance}}
+            {{else}}
+              {{template "eval-provenance" .Provenance}}
+            {{end}}
           </div>
           {{if .MarketExplanation.HasData}}
             <span class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs tabular-nums text-ink-muted">
@@ -279,6 +291,11 @@
           <div>
             <h2 class="text-base font-semibold text-ink">2. Beating Vegas (Alpha Gate)</h2>
             <p class="text-xs text-ink-muted">Whether standalone model skill beats sharp market lines on settled outcomes.</p>
+            {{if .MarketBeating.Provenance.HasProvenance}}
+              {{template "eval-provenance" .MarketBeating.Provenance}}
+            {{else}}
+              {{template "eval-provenance" .Provenance}}
+            {{end}}
           </div>
           {{if .MarketBeating.HasData}}
             <span class="rounded-full border px-2.5 py-0.5 text-xs font-semibold {{if .MarketBeating.AlphaGatePassed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
@@ -329,7 +346,14 @@
 
     <section class="ui-card space-y-4 p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-base font-semibold text-ink">Probability Calibration ({{.SelectedEngine}})</h2>
+        <div>
+          <h2 class="text-base font-semibold text-ink">Probability Calibration ({{.SelectedEngine}})</h2>
+          {{if .Calibration.Provenance.HasProvenance}}
+            {{template "eval-provenance" .Calibration.Provenance}}
+          {{else}}
+            {{template "eval-provenance" .Provenance}}
+          {{end}}
+        </div>
         {{if .Calibration.HasModelProbs}}
           <span class="rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Calibration.BinSpreadOK}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
             Bin spread {{.Calibration.BinSpread}} {{if .Calibration.BinSpreadOK}}(&ge;80%){{else}}(&lt;80%){{end}}
@@ -492,7 +516,10 @@
     </section>
     <section class="ui-card space-y-3 p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-base font-semibold text-ink">Leg Calibration (A&ndash;F)</h2>
+        <div>
+          <h2 class="text-base font-semibold text-ink">Leg Calibration (A&ndash;F)</h2>
+          {{template "eval-provenance" .Provenance}}
+        </div>
         <span class="rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Monotonic}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
           {{.MonotonicStatus}}
         </span>
@@ -564,7 +591,10 @@
       </p>
     {{else}}
     <section class="ui-card space-y-3 p-4">
-      <h2 class="text-base font-semibold text-ink">Slip Calibration (A&ndash;F)</h2>
+      <div class="space-y-0.5">
+        <h2 class="text-base font-semibold text-ink">Slip Calibration (A&ndash;F)</h2>
+        {{template "eval-provenance" .Provenance}}
+      </div>
 
       <div class="space-y-2 sm:hidden">
         {{range .SlipBands}}
@@ -627,7 +657,10 @@
     {{end}}
 
     <section class="ui-card space-y-4 p-4">
-      <h2 class="text-base font-semibold text-ink">Engine Comparison</h2>
+      <div class="space-y-0.5">
+        <h2 class="text-base font-semibold text-ink">Engine Comparison</h2>
+        {{template "eval-provenance" .Provenance}}
+      </div>
       {{if gt (len .EngineComparisons) 1}}
         <div class="space-y-2 sm:hidden">
           {{range .EngineComparisons}}
@@ -785,7 +818,10 @@
     </section>
 
     <section class="ui-card space-y-3 p-4">
-      <h2 class="text-base font-semibold text-ink">Week-over-Week Progression</h2>
+      <div class="space-y-0.5">
+        <h2 class="text-base font-semibold text-ink">Week-over-Week Progression</h2>
+        {{template "eval-provenance" .Provenance}}
+      </div>
       {{if not .Weekly}}
         <p class="text-xs text-ink-muted">No weekly summaries available yet.</p>
       {{else}}
@@ -850,7 +886,10 @@
     </section>
 
     <section class="ui-card space-y-3 p-4">
-      <h2 class="text-base font-semibold text-ink">Factor Attribution</h2>
+      <div class="space-y-0.5">
+        <h2 class="text-base font-semibold text-ink">Factor Attribution</h2>
+        {{template "eval-provenance" .Provenance}}
+      </div>
       {{if not .Factors}}
         <p class="text-xs text-ink-muted">No scoring factors triggered on the settled legs in this view yet.</p>
       {{else}}
@@ -915,7 +954,10 @@
     {{if and (not .IsMarket) .SlipFactors}}
       <section class="ui-card space-y-3 p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-base font-semibold text-ink">Slip Factor Attribution</h2>
+          <div>
+            <h2 class="text-base font-semibold text-ink">Slip Factor Attribution</h2>
+            {{template "eval-provenance" .Provenance}}
+          </div>
           <span class="text-xs text-ink-muted">Parlay-level rules</span>
         </div>
         <div class="space-y-2 sm:hidden">
@@ -977,7 +1019,10 @@
     {{end}}
 
     <section class="ui-card space-y-3 p-4">
-      <h2 class="text-base font-semibold text-ink">Pre-Kickoff Data Coverage</h2>
+      <div class="space-y-0.5">
+        <h2 class="text-base font-semibold text-ink">Pre-Kickoff Data Coverage</h2>
+        {{template "eval-provenance" .Provenance}}
+      </div>
       <div class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
         <div class="rounded-lg border border-line bg-surface-2 p-3">
           <p class="text-ink-muted">Replayed legs</p>

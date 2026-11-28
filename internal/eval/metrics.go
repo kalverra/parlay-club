@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/modelv2"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -34,42 +35,45 @@ type ReliabilityBin struct {
 // CalibrationMetrics holds proper scoring rules, classwise ECE, reliability
 // bin spread, market baseline, and SGP copula-vs-independence comparisons.
 type CalibrationMetrics struct {
-	LogLoss           float64          `json:"log_loss"`
-	BrierScore        float64          `json:"brier_score"`
-	ClasswiseECE      float64          `json:"classwise_ece"`
-	PopulatedBins     int              `json:"populated_bins"`
-	TotalBins         int              `json:"total_bins"`
-	BinSpreadOK       bool             `json:"bin_spread_ok"` // >= 80% bins populated
-	MarketLogLoss     float64          `json:"market_log_loss,omitempty"`
-	MarketBrier       float64          `json:"market_brier,omitempty"`
-	SGPLogLoss        float64          `json:"sgp_log_loss,omitempty"`
-	NaiveIndepLogLoss float64          `json:"naive_indep_log_loss,omitempty"`
-	SGPCount          int              `json:"sgp_count,omitempty"`
-	Reliability       []ReliabilityBin `json:"reliability,omitempty"`
+	LogLoss           float64            `json:"log_loss"`
+	BrierScore        float64            `json:"brier_score"`
+	ClasswiseECE      float64            `json:"classwise_ece"`
+	PopulatedBins     int                `json:"populated_bins"`
+	TotalBins         int                `json:"total_bins"`
+	BinSpreadOK       bool               `json:"bin_spread_ok"` // >= 80% bins populated
+	MarketLogLoss     float64            `json:"market_log_loss,omitempty"`
+	MarketBrier       float64            `json:"market_brier,omitempty"`
+	SGPLogLoss        float64            `json:"sgp_log_loss,omitempty"`
+	NaiveIndepLogLoss float64            `json:"naive_indep_log_loss,omitempty"`
+	SGPCount          int                `json:"sgp_count,omitempty"`
+	Reliability       []ReliabilityBin   `json:"reliability,omitempty"`
+	Provenance        modelv2.Provenance `json:"provenance,omitempty"`
 }
 
 // MarketExplanationMetrics measures how closely the standalone unblended model
 // reproduces de-vigged Vegas/sharp market probabilities (match Vegas first).
 type MarketExplanationMetrics struct {
-	SampleCount      int     `json:"sample_count"`
-	MeanAbsError     float64 `json:"mean_abs_error"`     // mean |RawModelProb - MarketProb|
-	RMSE             float64 `json:"rmse"`               // sqrt(mean((RawModelProb - MarketProb)^2))
-	MeanKLDivergence float64 `json:"mean_kl_divergence"` // D_KL(Market || RawModel)
-	CorrelationR     float64 `json:"correlation_r"`      // Pearson r(RawModelProb, MarketProb)
-	Within5ppRate    float64 `json:"within_5pp_rate"`    // share with |RawModelProb - MarketProb| <= 0.05
+	SampleCount      int                `json:"sample_count"`
+	MeanAbsError     float64            `json:"mean_abs_error"`     // mean |RawModelProb - MarketProb|
+	RMSE             float64            `json:"rmse"`               // sqrt(mean((RawModelProb - MarketProb)^2))
+	MeanKLDivergence float64            `json:"mean_kl_divergence"` // D_KL(Market || RawModel)
+	CorrelationR     float64            `json:"correlation_r"`      // Pearson r(RawModelProb, MarketProb)
+	Within5ppRate    float64            `json:"within_5pp_rate"`    // share with |RawModelProb - MarketProb| <= 0.05
+	Provenance       modelv2.Provenance `json:"provenance,omitempty"`
 }
 
 // MarketBeatingMetrics measures whether the standalone or blended model beats
 // the sharp market baseline (objective alpha gate).
 type MarketBeatingMetrics struct {
-	SampleCount     int     `json:"sample_count"`
-	RawModelLogLoss float64 `json:"raw_model_log_loss"`
-	BlendedLogLoss  float64 `json:"blended_log_loss"`
-	MarketLogLoss   float64 `json:"market_log_loss"`
-	LogLossSkill    float64 `json:"log_loss_skill"` // MarketLogLoss - RawModelLogLoss (>0 beats market)
-	BrierSkill      float64 `json:"brier_skill"`    // MarketBrier - RawModelBrier (>0 beats market)
-	FlatROI         float64 `json:"flat_roi"`
-	AlphaGatePassed bool    `json:"alpha_gate_passed"` // SampleCount >= 250 && LogLossSkill > 0 && FlatROI > 0
+	SampleCount     int                `json:"sample_count"`
+	RawModelLogLoss float64            `json:"raw_model_log_loss"`
+	BlendedLogLoss  float64            `json:"blended_log_loss"`
+	MarketLogLoss   float64            `json:"market_log_loss"`
+	LogLossSkill    float64            `json:"log_loss_skill"` // MarketLogLoss - RawModelLogLoss (>0 beats market)
+	BrierSkill      float64            `json:"brier_skill"`    // MarketBrier - RawModelBrier (>0 beats market)
+	FlatROI         float64            `json:"flat_roi"`
+	AlphaGatePassed bool               `json:"alpha_gate_passed"` // SampleCount >= 250 && LogLossSkill > 0 && FlatROI > 0
+	Provenance      modelv2.Provenance `json:"provenance,omitempty"`
 }
 
 // BandStats holds calibration and return metrics for one grade band.
@@ -118,6 +122,7 @@ type WeekSummary struct {
 type Report struct {
 	RubricName        string                   `json:"rubric_name"`
 	Coverage          DataCoverage             `json:"coverage"`
+	Provenance        modelv2.Provenance       `json:"provenance,omitempty"`
 	Calibration       CalibrationMetrics       `json:"calibration"`
 	MarketExplanation MarketExplanationMetrics `json:"market_explanation"`
 	MarketBeating     MarketBeatingMetrics     `json:"market_beating"`
@@ -136,10 +141,11 @@ type Report struct {
 // SuiteReport holds evaluation reports for a suite of rubrics and pairwise
 // comparisons against the first rubric.
 type SuiteReport struct {
-	ActiveRubric string       `json:"active_rubric"`
-	Coverage     DataCoverage `json:"coverage"`
-	Reports      []Report     `json:"reports"`
-	Diffs        []DiffReport `json:"diffs"`
+	ActiveRubric string             `json:"active_rubric"`
+	Coverage     DataCoverage       `json:"coverage"`
+	Provenance   modelv2.Provenance `json:"provenance,omitempty"`
+	Reports      []Report           `json:"reports"`
+	Diffs        []DiffReport       `json:"diffs"`
 }
 
 // LegGrades returns the normalized letter grade ("A"-"F") keyed by leg ID
@@ -223,11 +229,12 @@ type MigrationCell struct {
 
 // DiffReport compares a candidate Report against a baseline Report.
 type DiffReport struct {
-	BaselineName  string          `json:"baseline_name"`
-	CandidateName string          `json:"candidate_name"`
-	LegBandDiffs  []BandDiff      `json:"leg_band_diffs"`
-	SlipBandDiffs []BandDiff      `json:"slip_band_diffs"`
-	Migrations    []MigrationCell `json:"migrations"`
+	BaselineName  string             `json:"baseline_name"`
+	CandidateName string             `json:"candidate_name"`
+	Provenance    modelv2.Provenance `json:"provenance,omitempty"`
+	LegBandDiffs  []BandDiff         `json:"leg_band_diffs"`
+	SlipBandDiffs []BandDiff         `json:"slip_band_diffs"`
+	Migrations    []MigrationCell    `json:"migrations"`
 }
 
 type slipOutcome struct {
@@ -616,12 +623,25 @@ func evaluateWithEngine(
 	slipBandStats := finalizeBandStats(slipBands)
 	monoWin, monoLift := checkMonotonicity(legBandStats)
 
+	totalSamples := dataset.Coverage.TotalLegs
+	if totalSamples == 0 {
+		totalSamples = len(outcomes)
+	}
+	baseProv := buildDatasetProvenance(dataset, totalSamples)
+	calibMetrics := calib.metrics()
+	calibMetrics.Provenance = withProvenanceSamples(baseProv, calib.modelCount)
+	explainMetrics := explain.metrics()
+	explainMetrics.Provenance = withProvenanceSamples(baseProv, explainMetrics.SampleCount)
+	beatMetrics := beat.metrics()
+	beatMetrics.Provenance = withProvenanceSamples(baseProv, beatMetrics.SampleCount)
+
 	return Report{
 		RubricName:        engine.Name(),
 		Coverage:          dataset.Coverage,
-		Calibration:       calib.metrics(),
-		MarketExplanation: explain.metrics(),
-		MarketBeating:     beat.metrics(),
+		Provenance:        baseProv,
+		Calibration:       calibMetrics,
+		MarketExplanation: explainMetrics,
+		MarketBeating:     beatMetrics,
 		LegBands:          legBandStats,
 		SlipBands:         slipBandStats,
 		Weekly:            weekly,
@@ -642,7 +662,7 @@ func EvaluateAll(dataset ReplayDataset, rubrics []analyzer.Rubric) SuiteReport {
 	for _, r := range rubrics {
 		reports = append(reports, Evaluate(dataset, r))
 	}
-	return buildSuiteReport(analyzer.ActiveRubric.Name, dataset.Coverage, reports)
+	return buildSuiteReport(analyzer.ActiveRubric.Name, dataset, reports)
 }
 
 // EvaluateAllEngines evaluates every GradingEngine in engines side-by-side
@@ -655,10 +675,10 @@ func EvaluateAllEngines(dataset ReplayDataset, engines []analyzer.GradingEngine)
 		}
 		reports = append(reports, EvaluateEngine(dataset, e))
 	}
-	return buildSuiteReport(activeEngineName(), dataset.Coverage, reports)
+	return buildSuiteReport(activeEngineName(), dataset, reports)
 }
 
-func buildSuiteReport(activeName string, cov DataCoverage, reports []Report) SuiteReport {
+func buildSuiteReport(activeName string, dataset ReplayDataset, reports []Report) SuiteReport {
 	diffs := make([]DiffReport, 0)
 	if len(reports) > 1 {
 		diffs = make([]DiffReport, 0, len(reports)-1)
@@ -666,12 +686,115 @@ func buildSuiteReport(activeName string, cov DataCoverage, reports []Report) Sui
 			diffs = append(diffs, Compare(reports[0], cand))
 		}
 	}
+	samples := dataset.Coverage.TotalLegs
+	if samples == 0 && len(reports) > 0 {
+		samples = reports[0].Provenance.Samples
+	}
 	return SuiteReport{
 		ActiveRubric: activeName,
-		Coverage:     cov,
+		Coverage:     dataset.Coverage,
+		Provenance:   buildDatasetProvenance(dataset, samples),
 		Reports:      reports,
 		Diffs:        diffs,
 	}
+}
+
+func buildDatasetProvenance(dataset ReplayDataset, samples int) modelv2.Provenance {
+	dataSource := dataset.DataSource
+	if dataSource == "" {
+		dataSource = inferDatasetSource(dataset)
+	}
+
+	seasonSet := make(map[int]bool)
+	weekSet := make(map[string]bool)
+	var weeks []string
+
+	sortedWeeks := append([]ReplayedWeek(nil), dataset.Weeks...)
+	slices.SortFunc(sortedWeeks, func(a, b ReplayedWeek) int {
+		if c := cmp.Compare(a.Season, b.Season); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(weekTypeRank(a.WeekType), weekTypeRank(b.WeekType)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.WeekNum, b.WeekNum)
+	})
+	for _, w := range sortedWeeks {
+		if w.Season > 0 {
+			seasonSet[w.Season] = true
+		}
+		if w.Season > 0 && w.WeekNum > 0 {
+			wk := modelv2.FormatGateWeek(w.Season, w.WeekType, w.WeekNum)
+			if !weekSet[wk] {
+				weekSet[wk] = true
+				weeks = append(weeks, wk)
+			}
+		}
+	}
+	seasons := make([]int, 0, len(seasonSet))
+	for s := range seasonSet {
+		seasons = append(seasons, s)
+	}
+	slices.Sort(seasons)
+
+	books := append([]string(nil), dataset.Books...)
+	if len(books) == 0 {
+		books = extractBooksFromDataset(dataset)
+	}
+
+	return modelv2.Provenance{
+		DataSource: dataSource,
+		Samples:    samples,
+		Seasons:    seasons,
+		Weeks:      weeks,
+		Books:      books,
+	}
+}
+
+func withProvenanceSamples(prov modelv2.Provenance, samples int) modelv2.Provenance {
+	prov.Samples = samples
+	return prov
+}
+
+func inferDatasetSource(dataset ReplayDataset) string {
+	for _, w := range dataset.Weeks {
+		if len(w.MarketLegs) > 0 {
+			return "archive"
+		}
+	}
+	for _, w := range dataset.Weeks {
+		if len(w.Slips) > 0 {
+			return "slips"
+		}
+	}
+	return "dataset"
+}
+
+func extractBooksFromDataset(dataset ReplayDataset) []string {
+	bookSet := make(map[string]bool)
+	for _, w := range dataset.Weeks {
+		for _, g := range w.Games {
+			for _, q := range g.Sharp {
+				if q.Source != "" {
+					bookSet[q.Source] = true
+				}
+			}
+			for _, q := range g.SharpByLine {
+				if q.Source != "" {
+					bookSet[q.Source] = true
+				}
+			}
+		}
+	}
+	if len(bookSet) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(bookSet))
+	for b := range bookSet {
+		out = append(out, b)
+	}
+	slices.Sort(out)
+	return out
 }
 
 func weekTypeRank(weekType string) int {
@@ -706,6 +829,7 @@ func Compare(baseline, candidate Report) DiffReport {
 	return DiffReport{
 		BaselineName:  baseline.RubricName,
 		CandidateName: candidate.RubricName,
+		Provenance:    baseline.Provenance,
 		LegBandDiffs:  diffBandStats(baseline.LegBands, candidate.LegBands),
 		SlipBandDiffs: diffBandStats(baseline.SlipBands, candidate.SlipBands),
 		Migrations:    computeMigrations(baseline.legOutcomes, candidate.legOutcomes),

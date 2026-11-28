@@ -155,6 +155,78 @@ func ValidateMarketGateProvenance(market string, mg MarketGate) error {
 	return validateWeeksAfterCalWeeks(market, mg.Provenance.Weeks, mg.Provenance.CalWeeks)
 }
 
+// MarketCalWeeks returns the calibration weeks recorded for market on b,
+// falling back to b.CalWeeks when the market has no per-market cal_weeks.
+func (b *ArtifactBundle) MarketCalWeeks(market string) []string {
+	if b == nil {
+		return nil
+	}
+	if pm, ok := b.PropModels[market]; ok && pm.Provenance != nil && len(pm.Provenance.CalWeeks) > 0 {
+		out := make([]string, len(pm.Provenance.CalWeeks))
+		copy(out, pm.Provenance.CalWeeks)
+		return out
+	}
+	if len(b.CalWeeks) == 0 {
+		return nil
+	}
+	out := make([]string, len(b.CalWeeks))
+	copy(out, b.CalWeeks)
+	return out
+}
+
+// AllCalWeeks returns the sorted, deduplicated union of bundle-level CalWeeks
+// and every prop model's Provenance.CalWeeks.
+func (b *ArtifactBundle) AllCalWeeks() []string {
+	if b == nil {
+		return nil
+	}
+	seen := make(map[string]bool)
+	var out []string
+	add := func(weeks []string) {
+		for _, w := range weeks {
+			w = strings.TrimSpace(w)
+			if w != "" && !seen[w] {
+				seen[w] = true
+				out = append(out, w)
+			}
+		}
+	}
+	add(b.CalWeeks)
+	for _, pm := range b.PropModels {
+		if pm.Provenance != nil {
+			add(pm.Provenance.CalWeeks)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		wi, erri := parseGateWeek(out[i])
+		wj, errj := parseGateWeek(out[j])
+		if erri == nil && errj == nil {
+			return wj.after(wi)
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+// FormatGateWeek formats a season, week type, and week number into the
+// canonical SEASON-PHASE-WEEK key used by gate provenance (e.g. "2026-REG-10").
+func FormatGateWeek(season int, weekType string, weekNum int) string {
+	phase := strings.ToUpper(strings.TrimSpace(weekType))
+	if phase == "" {
+		phase = "REG"
+	}
+	return fmt.Sprintf("%d-%s-%d", season, phase, weekNum)
+}
+
+// ValidateEvalWeeksAfterCalWeeks verifies that evalWeeks is non-empty and that
+// every week in evalWeeks is strictly after the latest week in calWeeks.
+func ValidateEvalWeeksAfterCalWeeks(market string, evalWeeks, calWeeks []string) error {
+	if len(evalWeeks) == 0 {
+		return errors.New("evaluation week range is empty")
+	}
+	return validateWeeksAfterCalWeeks(market, evalWeeks, calWeeks)
+}
+
 func validateWeeksAfterCalWeeks(market string, weeks, calWeeks []string) error {
 	parsedEval := make([]gateWeek, 0, len(weeks))
 	for _, raw := range weeks {
