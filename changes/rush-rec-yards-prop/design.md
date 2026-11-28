@@ -99,10 +99,10 @@ flowchart LR
    - `modelv2/artifact.go` & `modelv2/copula.go`: add `MarketRushRecYds = "RUSH_REC_YDS"` and map it to the player's
      role rushing/receiving copula proxy nodes (`RB1_RUSH_YDS` / `RB1_REC_YDS` fallback). `EngineV2` keeps its existing
      graceful fallback when a market has no GBDT tree in the embedded artifact, so no model retraining is required.
-   - `analyzer`: add `marketRushRecYds = "RUSH_REC_YDS"` to `isPlayerPropMarket`, `isYardageMarket`, `isRushMarket`,
-     `marketLabel`, `grade.go`, `grade_v2.go`, `signals.go`, and `docs.go`. In `combo_rules.go`, extend
-     `isInversePlayerPropPair` to warn on opposite-side same-player pairs combining `RUSH_REC_YDS` with `RUSH_YDS`,
-     `RUSH_ATT`, `REC_YDS`, or `RECEPTIONS`.
+   - `analyzer`: add `marketRushRecYds = "RUSH_REC_YDS"` to `isPlayerPropMarket`, `isYardageMarket`, the rush
+     predicates (`rushOver`, `MatchupDefenseRank`, and the v2 script-fit split), `marketLabel`, `grade.go`,
+     `grade_v2.go`, `signals.go`, and `docs.go`. In `combo_rules.go`, extend `isInversePlayerPropPair` to warn on
+     opposite-side same-player pairs combining `RUSH_REC_YDS` with `RUSH_YDS`, `RUSH_ATT`, `REC_YDS`, or `RECEPTIONS`.
    - `board`: map `"RUSH_REC_YDS"` to `CategoryRushing` in `categoryFor` (keeping the phone-first category chip bar
      compact rather than adding a ninth chip), set `lineProminenceScore` scale to `120.0`, and include `RUSH_REC_YDS` in
      `signals.go` and `highlights.go` rushing/scrimmage helpers.
@@ -192,5 +192,5 @@ tests)
 - [x] Wire `RUSH_REC_YDS` through `internal/board` (`board.go`, `signals.go`, `highlights.go`), `internal/web`
       (`games.go`, `research.go`, `protection.go`), and `web/templates/partials.html` (leg form market list) with unit
       and handler tests.
-- [ ] Docs: add `RUSH_REC_YDS` to the market table in `docs/concepts/slips.md` and update inverse-prop combo rule docs
+- [x] Docs: add `RUSH_REC_YDS` to the market table in `docs/concepts/slips.md` and update inverse-prop combo rule docs
   in `docs/reference/analyzer-rules.md`.

@@ -254,7 +254,7 @@ Touchdown scoring outpacing underlying opportunity over the last 3 games (requir
 | Rule | Severity | Fires when |
 | ---- | -------- | ---------- |
 | `book_combo_ineligible` | `Danger` | Same-game duplicate selection, opposite sides of the same market, same-team `ML` + `SPREAD`, `ML` + opponent favorite `SPREAD` (`< 0`), or mutually exclusive `TEAM_TOTAL`s vs. `TOTAL`. |
-| `book_combo_restricted` | `Warn` | Same-player inverse prop pair (`PASS_YDS` vs. `PASS_TDS`, `REC_YDS` vs. `RECEPTIONS`, `RUSH_YDS` vs. `RUSH_ATT`, `RUSH_REC_YDS` vs. `RUSH_YDS`/`RUSH_ATT`/`REC_YDS`/`RECEPTIONS`), duplicate player-market milestones, or `KICKER_PTS` paired with `TOTAL` or `TEAM_TOTAL`. |
+| `book_combo_restricted` | `Warn` | Same-player inverse prop pair on opposite `OVER`/`UNDER` sides (`PASS_YDS` vs. `PASS_TDS`, `REC_YDS` vs. `RECEPTIONS`, `RUSH_YDS` vs. `RUSH_ATT`, `RUSH_REC_YDS` vs. `RUSH_YDS`/`RUSH_ATT`/`REC_YDS`/`RECEPTIONS`), duplicate player-market milestones, or `KICKER_PTS` paired with `TOTAL` or `TEAM_TOTAL`. |
 
 ### `book_combo_ineligible` — Danger
 

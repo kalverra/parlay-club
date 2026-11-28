@@ -5,9 +5,9 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, live progress, A-grade highlights, the pick board, votes, wagers, grading, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, results, activity, groups, games, quick-add, nfelo, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 615
+  max_lines: 620
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, pick board, highlights, voting, research, grading, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
+  reason: Covers the full slip lifecycle, the player market table, pick board, highlights, voting, research, grading, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
 ---
 
 # Slips
@@ -179,21 +179,22 @@ themselves through the same add-member route while it is `OPEN`.
 A **leg** is one pick. It holds an owner, an optional game, a market, a team, an optional player, a side, an optional
 line, American odds, and a display `selection` generated from those fields.
 
-| Market       | Fields                         | Selection example                   |
-| ------------ | ------------------------------ | ----------------------------------- |
-| `SPREAD`     | team, line                     | `BUF -3.5`                          |
-| `ML`         | team                           | `BUF ML`                            |
-| `TOTAL`      | side (OVER/UNDER), line        | `BUF@MIA Over 47.5`                 |
-| `TEAM_TOTAL` | team, side, line               | `BUF Team Total Over 27.5`          |
-| `PASS_YDS`   | player, team, side, line       | `Josh Allen Over 245.5 Pass Yds`    |
-| `PASS_TDS`   | player, team, side, line       | `Josh Allen Over 1.5 Pass TDs`      |
-| `RUSH_YDS`   | player, team, side, line       | `James Cook Over 64.5 Rush Yds`     |
-| `RUSH_ATT`   | player, team, side, line       | `James Cook Over 14.5 Rush Att`     |
-| `REC_YDS`    | player, team, side, line       | `Khalil Shakir Over 52.5 Rec Yds`   |
-| `RECEPTIONS` | player, team, side, line       | `Khalil Shakir Over 4.5 Receptions` |
-| `ANYTIME_TD` | player, team (side `YES`)      | `James Cook Anytime TD`             |
-| `KICKER_PTS` | player, team, side, line       | `Tyler Bass Over 7.5 Kicking Pts`   |
-| `OTHER`      | free-text selection, team opt. | whatever the user typed             |
+| Market         | Fields                         | Selection example                     |
+| -------------- | ------------------------------ | ------------------------------------- |
+| `SPREAD`       | team, line                     | `BUF -3.5`                            |
+| `ML`           | team                           | `BUF ML`                              |
+| `TOTAL`        | side (OVER/UNDER), line        | `BUF@MIA Over 47.5`                   |
+| `TEAM_TOTAL`   | team, side, line               | `BUF Team Total Over 27.5`            |
+| `PASS_YDS`     | player, team, side, line       | `Josh Allen Over 245.5 Pass Yds`      |
+| `PASS_TDS`     | player, team, side, line       | `Josh Allen Over 1.5 Pass TDs`        |
+| `RUSH_YDS`     | player, team, side, line       | `James Cook Over 64.5 Rush Yds`       |
+| `RUSH_ATT`     | player, team, side, line       | `James Cook Over 14.5 Rush Att`       |
+| `RUSH_REC_YDS` | player, team, side, line       | `James Cook Over 89.5 Rush + Rec Yds` |
+| `REC_YDS`      | player, team, side, line       | `Khalil Shakir Over 52.5 Rec Yds`     |
+| `RECEPTIONS`   | player, team, side, line       | `Khalil Shakir Over 4.5 Receptions`   |
+| `ANYTIME_TD`   | player, team (side `YES`)      | `James Cook Anytime TD`               |
+| `KICKER_PTS`   | player, team, side, line       | `Tyler Bass Over 7.5 Kicking Pts`     |
+| `OTHER`        | free-text selection, team opt. | whatever the user typed               |
 
 - Team is the ESPN abbreviation of the team the leg is about. For `TOTAL`, team is empty.
 - Odds default to -110 in the form. Quick-add pills prefill the price; the formulas are in
@@ -289,6 +290,7 @@ chips stay below the top bar while rows scroll sideways on a phone with no visib
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, and Kicking.
 Team totals fold into Lines; a category chip appears only when it has rows or is active, and its badge counts its rows.
+`RUSH_REC_YDS` sits under Rushing beside rush attempts and rush yards.
 An unknown game, a kicked-off game, or a game the window hides falls back to the slate instead of 404.
 
 **Group by** (`?group=`) controls how the detail sections are built:
