@@ -169,7 +169,7 @@ func docsHubView() *DocsHubView {
 				Points: []string{
 					"Price & Vig checks what you paid against sharp prices for the same market and line.",
 					"Script Fit looks at whether the legs in one game rise or fall together.",
-					"Stability & Tail Risk measures how repeatable each stat has been.",
+					"Hit Chance shows the fair hit probability without changing the letter.",
 					"Context & Traps covers injuries, weather, key numbers, and role changes.",
 				},
 				Links: []DocsLinkView{

@@ -254,7 +254,7 @@ func TestSelectHighlightsFiltersAndDeduplicates(t *testing.T) {
 	assert.Equal(t, "A", got.Legs[0].Grade.Letter)
 	assert.NotEmpty(t, got.Legs[0].Reason)
 
-	// When ExcludePicked is false, Josh Allen's PASS_YDS (Picked=99) is included (score 100),
+	// When ExcludePicked is false, Josh Allen's PASS_YDS (Picked=99) is included,
 	// and MaxPerPlayer=1 deduplicates his PASS_TDS.
 	gotWithPicked := board.SelectHighlights(rows, games, stats, board.HighlightOptions{
 		MaxLegs:       4,
@@ -263,7 +263,7 @@ func TestSelectHighlightsFiltersAndDeduplicates(t *testing.T) {
 		ExcludePicked: false,
 	})
 	require.Len(t, gotWithPicked.Legs, 4)
-	assert.Equal(t, "PASS_YDS", gotWithPicked.Legs[0].Row.Market)
+	assert.Equal(t, "RUSH_YDS", gotWithPicked.Legs[0].Row.Market)
 }
 
 func TestSelectHighlightsParlayCombos(t *testing.T) {

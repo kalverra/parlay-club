@@ -447,7 +447,7 @@ clear rules per overlay)
 Risk: medium (copy and layout changes on every slip are only partly covered by render tests; letter math stays
 unit-tested)
 
-- [ ] Add `Kind` (explains or unpriced) and `Against` to `OverlayFinding`, following the overlay table.
+- [x] Add `Kind` (explains or unpriced) and `Against` to `OverlayFinding`, following the overlay table.
   - Only the leg's own player Out/Doubtful/Questionable and `ContextSignal`s flagged `Unpriced` may cap the letter;
     every other overlay stops changing the score.
   - Move model-market divergence out of overlays.

@@ -19,7 +19,6 @@ const (
 
 	rulePlayerInjuryStatus     = "player_injury_status"
 	ruleNarrativeStreakTrap    = "narrative_streak_trap"
-	ruleModelMarketDivergence  = "model_market_divergence"
 	ruleExternalContextSignals = "external_context_signals"
 
 	injuryOutDelta          = -20
@@ -28,13 +27,19 @@ const (
 	injuryDoubtfulUnderDel  = -5
 	injuryQuestionableDelta = -6
 
-	tdSpikeOverlayDelta       = -6
-	narrativeStreakTrapDelta  = -8
 	narrativeStreakProbMax    = 0.50
 	narrativeStreakConfident  = 0.55
-	modelMarketDivergenceGap  = 0.08
-	modelMarketDivergenceDel  = -4
 	anytimeTDDefaultThreshold = 0.5
+)
+
+// FindingKind classifies whether an OverlayFinding explains why the market priced
+// the line where it is ("explains") or flags unpriced risk ("unpriced").
+type FindingKind string
+
+// Canonical FindingKind values.
+const (
+	FindingKindExplains FindingKind = "explains"
+	FindingKindUnpriced FindingKind = "unpriced"
 )
 
 // ContextSignal is an optional structured external context event (e.g. breaking
@@ -49,11 +54,14 @@ type ContextSignal struct {
 	Severity              Severity
 	ScoreDelta            int
 	HeightenedUncertainty bool
+	Unpriced              bool
 }
 
 // OverlayFinding is one deterministic finding emitted by a ContextOverlay.
 type OverlayFinding struct {
 	Rule                  string
+	Kind                  FindingKind
+	Against               bool
 	Label                 string
 	Detail                string
 	Severity              Severity
@@ -80,7 +88,6 @@ func DefaultContextOverlays() []ContextOverlay {
 		shrinkingRoleOverlay,
 		tdSpikeRiskOverlay,
 		narrativeStreakTrapOverlay,
-		modelMarketDivergenceOverlay,
 		externalContextSignalsOverlay,
 	}
 }
@@ -116,7 +123,7 @@ func EvaluateOverlays(
 }
 
 // HasHeightenedUncertainty reports whether any finding indicates breaking
-// injury, role, divergence, or external context uncertainty.
+// injury, role, or external context uncertainty.
 func HasHeightenedUncertainty(findings []OverlayFinding) bool {
 	for _, f := range findings {
 		if f.HeightenedUncertainty {
@@ -237,6 +244,8 @@ func playerInjuryOverlay(leg Leg, game Game, _ map[string]PlayerStats, _ *modelv
 
 	return []OverlayFinding{{
 		Rule:                  rulePlayerInjuryStatus,
+		Kind:                  FindingKindUnpriced,
+		Against:               !isUnder,
 		Label:                 label,
 		Detail:                text,
 		Severity:              sev,
@@ -296,6 +305,8 @@ func teammateOutOverlay(leg Leg, game Game, stats map[string]PlayerStats, _ *mod
 	}
 	return []OverlayFinding{{
 		Rule:     ruleTeammateOutBump,
+		Kind:     FindingKindExplains,
+		Against:  isNegativeSide(leg.Side),
 		Label:    "Teammate out (role bump)",
 		Severity: Info,
 		Detail: fmt.Sprintf(
@@ -304,7 +315,7 @@ func teammateOutOverlay(leg Leg, game Game, stats map[string]PlayerStats, _ *mod
 			strings.ToUpper(strings.TrimSpace(pos)),
 			outTeammate.FullName,
 		),
-		ScoreDelta:            RubricV1.TeammateOutBump,
+		ScoreDelta:            0,
 		HeightenedUncertainty: true,
 		LegIDs:                []int64{leg.ID},
 	}}
@@ -342,10 +353,12 @@ func qbDragOverlay(leg Leg, game Game, _ map[string]PlayerStats, _ *modelv2.LegP
 	}
 	return []OverlayFinding{{
 		Rule:       ruleQBDrag,
+		Kind:       FindingKindExplains,
+		Against:    true,
 		Label:      "nfelo QB drag",
 		Detail:     qbDragMessage(team, qb, adj, selection(leg)),
 		Severity:   Info,
-		ScoreDelta: RubricV1.QBDrag,
+		ScoreDelta: 0,
 		LegIDs:     []int64{leg.ID},
 	}}
 }
@@ -355,16 +368,14 @@ func windOverlay(leg Leg, game Game, _ map[string]PlayerStats, _ *modelv2.LegPre
 	if !windy {
 		return nil
 	}
-	delta := RubricV1.WindWarn
-	if sev == Danger {
-		delta = RubricV1.WindDanger
-	}
 	return []OverlayFinding{{
 		Rule:       ruleWind,
+		Kind:       FindingKindExplains,
+		Against:    true,
 		Label:      "Wind headwind",
 		Detail:     fmt.Sprintf("%s in %s hurts passing and kicking overs.", windText(*game.Weather), game.Home),
 		Severity:   sev,
-		ScoreDelta: delta,
+		ScoreDelta: 0,
 		LegIDs:     []int64{leg.ID},
 	}}
 }
@@ -375,10 +386,12 @@ func fakeWeatherOverlay(leg Leg, game Game, _ map[string]PlayerStats, _ *modelv2
 	}
 	return []OverlayFinding{{
 		Rule:       ruleFakeWeather,
+		Kind:       FindingKindExplains,
+		Against:    false,
 		Label:      "Light rain myth",
 		Detail:     "Light rain without wind does not lower NFL scoring.",
 		Severity:   Info,
-		ScoreDelta: RubricV1.FakeWeather,
+		ScoreDelta: 0,
 		LegIDs:     []int64{leg.ID},
 	}}
 }
@@ -388,17 +401,15 @@ func hookOverlay(leg Leg, game Game, _ map[string]PlayerStats, _ *modelv2.LegPre
 	if !ok {
 		return nil
 	}
-	delta := RubricV1.Hook
-	if model, hasModel := game.ModelSpread(leg.Team); hasModel && *leg.Line-model >= 2 {
-		delta = RubricV1.HookSoftened
-	}
 	detail := hookMessage(leg, *leg.Line, landing, buyTo, moneyline) + hookModelNote(game, leg)
 	return []OverlayFinding{{
 		Rule:       ruleHook,
+		Kind:       FindingKindExplains,
+		Against:    true,
 		Label:      "Spread on hook",
 		Detail:     detail,
 		Severity:   Warn,
-		ScoreDelta: delta,
+		ScoreDelta: 0,
 		LegIDs:     []int64{leg.ID},
 	}}
 }
@@ -413,10 +424,12 @@ func totalKeyNumberOverlay(leg Leg, _ Game, _ map[string]PlayerStats, _ *modelv2
 	}
 	return []OverlayFinding{{
 		Rule:       ruleTotalKeyNumber,
+		Kind:       FindingKindExplains,
+		Against:    false,
 		Label:      "Total on key number",
 		Detail:     keyNumberMessage(*leg.Line, keys),
 		Severity:   Info,
-		ScoreDelta: RubricV1.TotalKeyNumber,
+		ScoreDelta: 0,
 		LegIDs:     []int64{leg.ID},
 	}}
 }
@@ -434,8 +447,10 @@ func shrinkingRoleOverlay(leg Leg, _ Game, stats map[string]PlayerStats, _ *mode
 		return nil
 	}
 	return []OverlayFinding{{
-		Rule:  ruleShrinkingRole,
-		Label: "Shrinking role",
+		Rule:    ruleShrinkingRole,
+		Kind:    FindingKindExplains,
+		Against: !isNegativeSide(leg.Side),
+		Label:   "Shrinking role",
 		Detail: fmt.Sprintf(
 			"%s's %s — recent volume is fading for %s.",
 			playerName(leg),
@@ -443,7 +458,7 @@ func shrinkingRoleOverlay(leg Leg, _ Game, stats map[string]PlayerStats, _ *mode
 			selection(leg),
 		),
 		Severity:              Warn,
-		ScoreDelta:            RubricV1.ShrinkingRole,
+		ScoreDelta:            0,
 		HeightenedUncertainty: true,
 		LegIDs:                []int64{leg.ID},
 	}}
@@ -463,10 +478,12 @@ func tdSpikeRiskOverlay(leg Leg, _ Game, stats map[string]PlayerStats, _ *modelv
 	}
 	return []OverlayFinding{{
 		Rule:       ruleTDSpikeRisk,
+		Kind:       FindingKindExplains,
+		Against:    !isNegativeSide(leg.Side),
 		Label:      "TD spike risk",
 		Detail:     detail,
 		Severity:   Info,
-		ScoreDelta: tdSpikeOverlayDelta,
+		ScoreDelta: 0,
 		LegIDs:     []int64{leg.ID},
 	}}
 }
@@ -497,15 +514,17 @@ func narrativeStreakTrapOverlay(
 
 	if hasRate && hits == 5 && fairProb > 0 && fairProb < narrativeStreakProbMax {
 		return []OverlayFinding{{
-			Rule:  ruleNarrativeStreakTrap,
-			Label: "Narrative streak trap",
+			Rule:    ruleNarrativeStreakTrap,
+			Kind:    FindingKindExplains,
+			Against: true,
+			Label:   "Narrative streak trap",
 			Detail: fmt.Sprintf(
 				"%s cleared %s in 5 straight, but matchup and context still put fair odds below 50/50.",
 				playerName(leg),
 				number(*leg.Line),
 			),
 			Severity:   Warn,
-			ScoreDelta: narrativeStreakTrapDelta,
+			ScoreDelta: 0,
 			LegIDs:     []int64{leg.ID},
 		}}
 	}
@@ -525,10 +544,12 @@ func narrativeStreakTrapOverlay(
 			)
 			return []OverlayFinding{{
 				Rule:       ruleNarrativeStreakTrap,
+				Kind:       FindingKindExplains,
+				Against:    true,
 				Label:      "Narrative streak trap",
 				Detail:     detail,
 				Severity:   Warn,
-				ScoreDelta: narrativeStreakTrapDelta,
+				ScoreDelta: 0,
 				LegIDs:     []int64{leg.ID},
 			}}
 		}
@@ -564,34 +585,6 @@ func streakMaterialMargin(market string, l5Mean float64) float64 {
 		return max(3.0, 0.05*l5Mean)
 	}
 	return max(0.5, 0.08*l5Mean)
-}
-
-func modelMarketDivergenceOverlay(
-	leg Leg,
-	_ Game,
-	_ map[string]PlayerStats,
-	pred *modelv2.LegPrediction,
-) []OverlayFinding {
-	if pred == nil {
-		return nil
-	}
-	if pred.ModelProb <= 0 || pred.ModelProb >= 1 || pred.MarketProb <= 0 || pred.MarketProb >= 1 {
-		return nil
-	}
-	if math.Abs(pred.ModelProb-pred.MarketProb) < modelMarketDivergenceGap-floatEps {
-		return nil
-	}
-	return []OverlayFinding{
-		{
-			Rule:                  ruleModelMarketDivergence,
-			Label:                 "Model-market gap",
-			Detail:                "Model and market see this differently — double-check late injury, weather, or role news.",
-			Severity:              Warn,
-			ScoreDelta:            modelMarketDivergenceDel,
-			HeightenedUncertainty: true,
-			LegIDs:                []int64{leg.ID},
-		},
-	}
 }
 
 func externalContextSignalsOverlay(
@@ -649,12 +642,21 @@ func externalContextSignalsOverlay(
 		}
 		seen[k] = struct{}{}
 
+		kind := FindingKindExplains
+		scoreDelta := 0
+		if sig.Unpriced {
+			kind = FindingKindUnpriced
+			scoreDelta = sig.ScoreDelta
+		}
+		against := sig.Severity >= Warn || sig.ScoreDelta < 0
 		findings = append(findings, OverlayFinding{
 			Rule:                  ruleExternalContextSignals,
+			Kind:                  kind,
+			Against:               against,
 			Label:                 label,
 			Detail:                detail,
 			Severity:              sig.Severity,
-			ScoreDelta:            sig.ScoreDelta,
+			ScoreDelta:            scoreDelta,
 			HeightenedUncertainty: sig.HeightenedUncertainty,
 			LegIDs:                []int64{leg.ID},
 		})

@@ -475,7 +475,7 @@ func TestAnalyzerGuideRendersAllRulesAndAnchors(t *testing.T) {
 	assert.Contains(t, body, `id="suggestions"`)
 	assert.Contains(t, body, `data-guide-pillar="price_vig"`)
 	assert.Contains(t, body, `data-guide-pillar="script_fit"`)
-	assert.Contains(t, body, `data-guide-pillar="stability_risk"`)
+	assert.Contains(t, body, `data-guide-pillar="hit_chance"`)
 	assert.Contains(t, body, `data-guide-pillar="context_traps"`)
 	assert.Contains(t, body, `data-guide-uncertainty`)
 	assert.Contains(t, body, "Active engine: v2")
@@ -995,12 +995,12 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 				Reasons: []string{"Neutral single-leg game script."},
 			},
 			{
-				Key:     analyzer.PillarStability,
-				Label:   analyzer.PillarLabelStability,
-				Score:   66,
-				Tone:    analyzer.ToneWarn,
-				Summary: "Moderate week-to-week stat volatility.",
-				Reasons: []string{"Moderate week-to-week stat volatility."},
+				Key:     analyzer.PillarHitChance,
+				Label:   analyzer.PillarLabelHitChance,
+				Score:   52,
+				Tone:    analyzer.ToneNeutral,
+				Summary: "~52% fair hit chance.",
+				Reasons: []string{"~52% fair hit chance."},
 			},
 			{
 				Key:     analyzer.PillarContextTraps,
@@ -1073,12 +1073,12 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 				Reasons: []string{"Josh Allen Pass Yds and Khalil Shakir Rec Yds rise together."},
 			},
 			{
-				Key:     analyzer.PillarStability,
-				Label:   analyzer.PillarLabelStability,
-				Score:   76,
+				Key:     analyzer.PillarHitChance,
+				Label:   analyzer.PillarLabelHitChance,
+				Score:   31,
 				Tone:    analyzer.ToneNeutral,
-				Summary: "Balanced leg stability across the ticket.",
-				Reasons: []string{"Balanced leg stability across the ticket."},
+				Summary: "~31% fair hit chance.",
+				Reasons: []string{"~31% fair hit chance."},
 			},
 			{
 				Key:     analyzer.PillarContextTraps,
@@ -1195,14 +1195,13 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			assert.Contains(t, body, "data-grade-pillars", name)
 			assert.Contains(t, body, `data-pillar="price_vig"`, name)
 			assert.Contains(t, body, `data-pillar="script_fit"`, name)
-			assert.Contains(t, body, `data-pillar="stability_risk"`, name)
+			assert.Contains(t, body, `data-pillar="hit_chance"`, name)
 			assert.Contains(t, body, `data-pillar="context_traps"`, name)
 			assert.Contains(t, body, "Price & Vig", name)
 			assert.Contains(t, body, "Script Fit", name)
-			assert.Contains(t, body, "Stability & Tail Risk", name)
+			assert.Contains(t, body, "Hit Chance", name)
 			assert.Contains(t, body, "Context & Traps", name)
 			assert.Contains(t, body, "bg-grade-clean", name)
-			assert.Contains(t, body, "bg-warning", name)
 			assert.Contains(t, body, "bg-danger", name)
 			assert.Contains(t, body, "bg-ink-subtle", name)
 			assert.Contains(t, body, "data-grade-why", name)
@@ -1528,7 +1527,7 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 		assert.Contains(t, body, "data-grade-pillars", path)
 		assert.Contains(t, body, "Price & Vig", path)
 		assert.Contains(t, body, "Script Fit", path)
-		assert.Contains(t, body, "Stability & Tail Risk", path)
+		assert.Contains(t, body, "Hit Chance", path)
 		assert.Contains(t, body, "Context & Traps", path)
 		assert.Contains(t, body, "data-grade-why", path)
 		assert.Contains(t, body, "data-uncertainty-badge", path)

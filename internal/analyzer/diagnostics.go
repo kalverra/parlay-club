@@ -183,7 +183,7 @@ func computeHoldPct(vegasImplied, fairRef float64, sharp SharpQuote, hasSharp bo
 func buildDescriptor(
 	letter string,
 	score int,
-	pricePillar, scriptPillar, stabPillar, ctxPillar PillarScore,
+	pricePillar, scriptPillar, ctxPillar PillarScore,
 	hasDangerConflict, sgpTaxed, unverifiedPrice bool,
 	calibratedProb, vegasImpliedProb float64,
 ) string {
@@ -196,26 +196,23 @@ func buildDescriptor(
 		return "Vig Trap"
 	case ctxPillar.Score < 56:
 		return "Trap Risk"
-	case isLongshotDescriptor(stabPillar.Score, calibratedProb, vegasImpliedProb):
+	case isLongshotDescriptor(calibratedProb, vegasImpliedProb):
 		return "Longshot"
 	}
-	return buildBandDescriptor(letter, score, pricePillar, scriptPillar, stabPillar, ctxPillar)
+	return buildBandDescriptor(letter, score, pricePillar, scriptPillar, ctxPillar)
 }
 
-func isLongshotDescriptor(stabScore int, calibratedProb, vegasImpliedProb float64) bool {
+func isLongshotDescriptor(calibratedProb, vegasImpliedProb float64) bool {
 	if vegasImpliedProb > 0 && vegasImpliedProb < longshotDescProb {
 		return true
 	}
-	if calibratedProb > 0 && calibratedProb < longshotDescProb {
-		return true
-	}
-	return stabScore < 60 && calibratedProb > 0 && calibratedProb < v2LongshotProbMax
+	return calibratedProb > 0 && calibratedProb < longshotDescProb
 }
 
 func buildBandDescriptor(
 	letter string,
 	score int,
-	pricePillar, scriptPillar, stabPillar, ctxPillar PillarScore,
+	pricePillar, scriptPillar, ctxPillar PillarScore,
 ) string {
 	switch letter {
 	case "A":
@@ -227,24 +224,18 @@ func buildBandDescriptor(
 		if pricePillar.Score < 68 {
 			return "Price Drag"
 		}
-		if stabPillar.Score < 68 {
-			return "High Swing"
-		}
 		return "Solid Build"
 	case "C":
-		if pricePillar.Score <= min(scriptPillar.Score, min(stabPillar.Score, ctxPillar.Score)) &&
+		if pricePillar.Score <= min(scriptPillar.Score, ctxPillar.Score) &&
 			pricePillar.Score < 68 {
 			return "Vig Drag"
 		}
-		if stabPillar.Score < 68 {
-			return "Fragile Build"
-		}
 		return "Mixed Build"
 	case "D":
-		if pricePillar.Score <= min(scriptPillar.Score, min(stabPillar.Score, ctxPillar.Score)) {
+		if pricePillar.Score <= min(scriptPillar.Score, ctxPillar.Score) {
 			return "Vig Trap"
 		}
-		if scriptPillar.Score <= min(stabPillar.Score, ctxPillar.Score) {
+		if scriptPillar.Score <= ctxPillar.Score {
 			return "Script Clash"
 		}
 		return "Fragile Build"
@@ -306,7 +297,7 @@ func buildLegDiagnostics(
 
 	hasDanger := false
 	for _, f := range ev.findings {
-		if f.Severity >= Danger {
+		if f.Kind == FindingKindUnpriced && f.Severity >= Danger {
 			hasDanger = true
 			break
 		}
@@ -321,16 +312,6 @@ func buildLegDiagnostics(
 			Tone:   ToneBad,
 			Target: TargetBookCut,
 			Detail: ev.pricePillar.Summary,
-		})
-	}
-	if isChalkLeg(ev.leg) {
-		pills = append(pills, SignalPill{
-			Key:    PillHeavyChalk,
-			Icon:   "!",
-			Label:  "Heavy Chalk",
-			Tone:   ToneWarn,
-			Target: TargetHitRate,
-			Detail: fmt.Sprintf("Heavy %d price adds little payout for the upset risk.", ev.leg.Odds),
 		})
 	}
 	if g.CalibratedProb > 0 && g.CalibratedProb < v2LongshotProbMax {
@@ -376,7 +357,6 @@ func buildLegDiagnostics(
 			g.Score,
 			ev.pricePillar,
 			ev.scriptPillar,
-			ev.stabPillar,
 			ev.ctxPillar,
 			hasDanger,
 			false,
@@ -429,7 +409,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	letter string,
 	jointProb, corrMult, vegasImpliedProb, fairNoVigProb, rawModelProb, combinedDec float64,
 	hasAllOdds, sgpTaxed, hasDangerConflict, hasWarnConflict bool,
-	pricePillar, scriptPillar, stabPillar, ctxPillar PillarScore,
+	pricePillar, scriptPillar, ctxPillar PillarScore,
 ) BuildDiagnostics {
 	fairRef := fairNoVigProb
 	if fairRef <= 0 {
@@ -544,7 +524,6 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 			score,
 			pricePillar,
 			scriptPillar,
-			stabPillar,
 			ctxPillar,
 			hasDangerConflict || corrMult < 0.85,
 			sgpTaxed,
@@ -575,7 +554,7 @@ func appendFindingPills(pills []SignalPill, findings []OverlayFinding) []SignalP
 				Target: TargetContext,
 				Detail: f.Detail,
 			})
-		case f.Severity >= Danger:
+		case f.Kind == FindingKindUnpriced && f.Severity >= Danger:
 			pills = append(pills, SignalPill{
 				Key:    PillContextTrap,
 				Icon:   "!",
@@ -623,7 +602,7 @@ func buildContextRadar(evals []v2LegEval) []ContextNote {
 	})
 	for _, f := range findings {
 		tag := TagAlreadyInLine
-		if f.Rule == ruleNarrativeStreakTrap || f.Rule == ruleModelMarketDivergence {
+		if f.Rule == ruleNarrativeStreakTrap {
 			tag = TagLikelyPricedIn
 		}
 		addNote(ContextNote{

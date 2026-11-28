@@ -152,6 +152,8 @@ func TestEvaluateOverlaysRetainedNonBoxScoreRules(t *testing.T) {
 				require.True(t, ok)
 				assert.Equal(t, tc.wantSev, f.Severity)
 				assert.Equal(t, tc.wantDel, f.ScoreDelta)
+				assert.Equal(t, analyzer.FindingKindUnpriced, f.Kind)
+				assert.Equal(t, tc.side != "UNDER", f.Against)
 				assert.True(t, f.HeightenedUncertainty)
 				assert.Equal(t, []int64{1}, f.LegIDs)
 				assertFriendlyOverlayTone(t, findings)
@@ -176,7 +178,9 @@ func TestEvaluateOverlaysRetainedNonBoxScoreRules(t *testing.T) {
 		findings := analyzer.EvaluateOverlays(l, g, stats, nil)
 		f, ok := findOverlayRule(findings, "teammate_out_bump")
 		require.True(t, ok)
-		assert.Equal(t, 5, f.ScoreDelta)
+		assert.Equal(t, analyzer.FindingKindExplains, f.Kind)
+		assert.False(t, f.Against)
+		assert.Equal(t, 0, f.ScoreDelta)
 		assert.True(t, f.HeightenedUncertainty)
 		assert.Contains(t, f.Detail, "Dalton Kincaid")
 		assertFriendlyOverlayTone(t, findings)
@@ -210,17 +214,23 @@ func TestEvaluateOverlaysRetainedNonBoxScoreRules(t *testing.T) {
 		qbFindings := analyzer.EvaluateOverlays(qbLeg, qbGame, qbStats, nil)
 		qbDrag, ok := findOverlayRule(qbFindings, "qb_drag")
 		require.True(t, ok)
-		assert.Equal(t, -8, qbDrag.ScoreDelta)
+		assert.Equal(t, analyzer.FindingKindExplains, qbDrag.Kind)
+		assert.True(t, qbDrag.Against)
+		assert.Equal(t, 0, qbDrag.ScoreDelta)
 
 		windF, ok := findOverlayRule(qbFindings, "wind")
 		require.True(t, ok)
+		assert.Equal(t, analyzer.FindingKindExplains, windF.Kind)
+		assert.True(t, windF.Against)
 		assert.Equal(t, analyzer.Danger, windF.Severity)
-		assert.Equal(t, -18, windF.ScoreDelta)
+		assert.Equal(t, 0, windF.ScoreDelta)
 
 		shrinkF, ok := findOverlayRule(qbFindings, "shrinking_role")
 		require.True(t, ok)
+		assert.Equal(t, analyzer.FindingKindExplains, shrinkF.Kind)
+		assert.True(t, shrinkF.Against)
 		assert.Equal(t, analyzer.Warn, shrinkF.Severity)
-		assert.Equal(t, -15, shrinkF.ScoreDelta)
+		assert.Equal(t, 0, shrinkF.ScoreDelta)
 		assert.True(t, shrinkF.HeightenedUncertainty)
 		assertFriendlyOverlayTone(t, qbFindings)
 
@@ -235,10 +245,14 @@ func TestEvaluateOverlaysRetainedNonBoxScoreRules(t *testing.T) {
 		totalFindings := analyzer.EvaluateOverlays(totalLeg, rainGame, nil, nil)
 		fakeW, ok := findOverlayRule(totalFindings, "fake_weather")
 		require.True(t, ok)
-		assert.Equal(t, -3, fakeW.ScoreDelta)
+		assert.Equal(t, analyzer.FindingKindExplains, fakeW.Kind)
+		assert.False(t, fakeW.Against)
+		assert.Equal(t, 0, fakeW.ScoreDelta)
 		keyF, ok := findOverlayRule(totalFindings, "total_key_number")
 		require.True(t, ok)
-		assert.Equal(t, -5, keyF.ScoreDelta)
+		assert.Equal(t, analyzer.FindingKindExplains, keyF.Kind)
+		assert.False(t, keyF.Against)
+		assert.Equal(t, 0, keyF.ScoreDelta)
 
 		// Spread hook softened by nfelo cushion.
 		spreadLeg := leg(5, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.5), -110)
@@ -251,7 +265,9 @@ func TestEvaluateOverlaysRetainedNonBoxScoreRules(t *testing.T) {
 		hookFindings := analyzer.EvaluateOverlays(spreadLeg, hookGame, nil, nil)
 		hookF, ok := findOverlayRule(hookFindings, "hook")
 		require.True(t, ok)
-		assert.Equal(t, -4, hookF.ScoreDelta)
+		assert.Equal(t, analyzer.FindingKindExplains, hookF.Kind)
+		assert.True(t, hookF.Against)
+		assert.Equal(t, 0, hookF.ScoreDelta)
 		assert.Contains(t, hookF.Detail, "nfelo has it nearer -5.5")
 
 		// TD spike risk.
@@ -275,8 +291,10 @@ func TestEvaluateOverlaysRetainedNonBoxScoreRules(t *testing.T) {
 		)
 		tdF, ok := findOverlayRule(tdFindings, "td_spike_risk")
 		require.True(t, ok)
+		assert.Equal(t, analyzer.FindingKindExplains, tdF.Kind)
+		assert.True(t, tdF.Against)
 		assert.Equal(t, analyzer.Info, tdF.Severity)
-		assert.Equal(t, -6, tdF.ScoreDelta)
+		assert.Equal(t, 0, tdF.ScoreDelta)
 		assertFriendlyOverlayTone(t, tdFindings)
 	})
 }
@@ -296,8 +314,10 @@ func TestNarrativeStreakTrapOverlay(t *testing.T) {
 		findings := analyzer.EvaluateOverlays(l, g, stats, pred)
 		f, ok := findOverlayRule(findings, "narrative_streak_trap")
 		require.True(t, ok)
+		assert.Equal(t, analyzer.FindingKindExplains, f.Kind)
+		assert.True(t, f.Against)
 		assert.Equal(t, analyzer.Warn, f.Severity)
-		assert.Equal(t, -8, f.ScoreDelta)
+		assert.Equal(t, 0, f.ScoreDelta)
 		assert.Contains(t, f.Detail, "5 straight")
 		assertFriendlyOverlayTone(t, findings)
 	})
@@ -329,8 +349,10 @@ func TestNarrativeStreakTrapOverlay(t *testing.T) {
 			findings := analyzer.EvaluateOverlays(l, g, stats, nil)
 			f, ok := findOverlayRule(findings, "narrative_streak_trap")
 			require.True(t, ok)
+			assert.Equal(t, analyzer.FindingKindExplains, f.Kind)
+			assert.True(t, f.Against)
 			assert.Equal(t, analyzer.Warn, f.Severity)
-			assert.Equal(t, -8, f.ScoreDelta)
+			assert.Equal(t, 0, f.ScoreDelta)
 			assert.Contains(t, f.Detail, "74.5")
 			assertFriendlyOverlayTone(t, findings)
 		},
@@ -348,37 +370,16 @@ func TestNarrativeStreakTrapOverlay(t *testing.T) {
 	})
 }
 
-func TestModelMarketDivergenceOverlay(t *testing.T) {
+func TestModelMarketDivergenceRemovedFromOverlays(t *testing.T) {
 	t.Parallel()
 
 	l := withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), -110), "allen")
 	g := analyzer.Game{ID: "buf-mia", Home: "BUF", Away: "MIA"}
 
-	t.Run("triggers at 0.08 gap in either direction with uncertainty", func(t *testing.T) {
-		t.Parallel()
-		for _, pred := range []modelv2.LegPrediction{
-			{ModelProb: 0.60, MarketProb: 0.52},
-			{ModelProb: 0.42, MarketProb: 0.50},
-		} {
-			p := pred
-			findings := analyzer.EvaluateOverlays(l, g, nil, &p)
-			f, ok := findOverlayRule(findings, "model_market_divergence")
-			require.True(t, ok)
-			assert.Equal(t, analyzer.Warn, f.Severity)
-			assert.True(t, f.HeightenedUncertainty)
-			assert.Contains(t, f.Detail, "Model and market see this differently")
-			assertFriendlyOverlayTone(t, findings)
-		}
-	})
-
-	t.Run("stays quiet below 0.08 or without market probability", func(t *testing.T) {
-		t.Parallel()
-		small := modelv2.LegPrediction{ModelProb: 0.579, MarketProb: 0.50}
-		assert.Empty(t, analyzer.EvaluateOverlays(l, g, nil, &small))
-
-		noMarket := modelv2.LegPrediction{ModelProb: 0.72, MarketProb: 0}
-		assert.Empty(t, analyzer.EvaluateOverlays(l, g, nil, &noMarket))
-	})
+	p := modelv2.LegPrediction{ModelProb: 0.65, MarketProb: 0.45}
+	findings := analyzer.EvaluateOverlays(l, g, nil, &p)
+	_, ok := findOverlayRule(findings, "model_market_divergence")
+	assert.False(t, ok)
 }
 
 func TestExternalContextSignalsAndPluggability(t *testing.T) {
@@ -394,6 +395,7 @@ func TestExternalContextSignalsAndPluggability(t *testing.T) {
 		Severity:              analyzer.Warn,
 		ScoreDelta:            -7,
 		HeightenedUncertainty: true,
+		Unpriced:              true,
 	}
 	g := analyzer.Game{
 		ID:   "buf-mia",
@@ -445,10 +447,14 @@ func TestExternalContextSignalsAndPluggability(t *testing.T) {
 	require.Len(t, findings, 3)
 	assert.True(t, analyzer.HasHeightenedUncertainty(findings))
 	assert.InDelta(t, analyzer.HeightenedUncertaintyBlendBoost, analyzer.UncertaintyBoost(findings), 1e-12)
-	// Sorted Danger -> Warn -> Info: Limited practice (-7, Warn) first.
+	// Sorted Danger -> Warn -> Info: Limited practice (-7, Warn, Unpriced) first.
 	assert.Equal(t, "external_context_signals", findings[0].Rule)
+	assert.Equal(t, analyzer.FindingKindUnpriced, findings[0].Kind)
+	assert.True(t, findings[0].Against)
 	assert.Equal(t, "Limited practice", findings[0].Label)
 	assert.Equal(t, -7, findings[0].ScoreDelta)
+	assert.Equal(t, analyzer.FindingKindExplains, findings[1].Kind)
+	assert.Equal(t, 0, findings[1].ScoreDelta)
 	assertFriendlyOverlayTone(t, findings)
 
 	// Custom ContextOverlay plugs in cleanly without modifying defaults.
@@ -545,7 +551,7 @@ func TestPredictLegWithOverlaysHeightenedUncertaintyBlending(t *testing.T) {
 	})
 
 	t.Run(
-		"player injury, shrinking role, external signal, and model_market_divergence all trigger shift",
+		"player injury, shrinking role, and external signal all trigger shift",
 		func(t *testing.T) {
 			t.Parallel()
 			l := withPlayerID(
@@ -625,25 +631,6 @@ func TestPredictLegWithOverlaysHeightenedUncertaintyBlending(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, analyzer.HasHeightenedUncertainty(sigFindings))
 			assert.InDelta(t, wantWeight, sigPred.BlendWeight, 1e-12)
-
-			// 4. Model-market divergence >= 0.08 (second-pass blend shift).
-			farMarket := 0.20
-			if probe.ModelProb < 0.50 {
-				farMarket = 0.80
-			}
-			divPred, divFindings, err := analyzer.PredictLegWithOverlays(
-				recModel,
-				recFeats,
-				l,
-				baseGame,
-				nil,
-				farMarket,
-			)
-			require.NoError(t, err)
-			_, hasDiv := findOverlayRule(divFindings, "model_market_divergence")
-			require.True(t, hasDiv)
-			assert.True(t, analyzer.HasHeightenedUncertainty(divFindings))
-			assert.InDelta(t, wantWeight, divPred.BlendWeight, 1e-12)
 		},
 	)
 }

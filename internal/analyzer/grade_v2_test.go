@@ -34,13 +34,13 @@ func assertValidFourPillars(t *testing.T, pillars []analyzer.PillarScore) map[st
 	wantKeys := []string{
 		analyzer.PillarPriceVig,
 		analyzer.PillarScriptFit,
-		analyzer.PillarStability,
+		analyzer.PillarHitChance,
 		analyzer.PillarContextTraps,
 	}
 	wantLabels := []string{
 		analyzer.PillarLabelPriceVig,
 		analyzer.PillarLabelScriptFit,
-		analyzer.PillarLabelStability,
+		analyzer.PillarLabelHitChance,
 		analyzer.PillarLabelContextTraps,
 	}
 
@@ -362,6 +362,7 @@ func TestGradingEngineRegistryAndV1Compatibility(t *testing.T) {
 		func(leg analyzer.Leg, _ analyzer.Game, _ map[string]analyzer.PlayerStats, _ *modelv2.LegPrediction) []analyzer.OverlayFinding {
 			return []analyzer.OverlayFinding{{
 				Rule:       "custom_beat_report",
+				Kind:       analyzer.FindingKindUnpriced,
 				Label:      "Beat note",
 				Detail:     "Custom beat note applied.",
 				Severity:   analyzer.Warn,
@@ -519,10 +520,17 @@ func TestEngineV2LegFourPillarsAndMarkets(t *testing.T) {
 	})
 
 	t.Run(
-		"stability_risk penalizes ANYTIME_TD and extreme longshots while rewarding steady volume",
+		"hit_chance is display-only and chalk shows single payout note in Price & Vig",
 		func(t *testing.T) {
 			t.Parallel()
 			gamesMap := map[string]analyzer.Game{"buf-mia": richV2Game()}
+			gamesMap["buf-mia"].Sharp[analyzer.SharpKey{MarketType: "ML", Side: "BUF"}] = analyzer.SharpQuote{
+				FairProb:      0.75,
+				PowerFairProb: 0.75,
+				VigPct:        0.04,
+				Source:        "Pinnacle",
+				Tier:          1,
+			}
 
 			steadyRec := withPlayerID(
 				leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(55.5), -110),
@@ -532,22 +540,23 @@ func TestEngineV2LegFourPillarsAndMarkets(t *testing.T) {
 				leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(145.5), +450),
 				"shakir",
 			)
-			tdLeg := withPlayerID(
-				leg(3, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", nil, +115),
-				"cook",
-			)
+			chalkML := leg(3, "Adam", "buf-mia", "ML", "BUF", "", "TEAM", nil, -300)
 
 			gSteady := v2.ScoreLeg(steadyRec, gamesMap, statsMap)
 			gLong := v2.ScoreLeg(longshotRec, gamesMap, statsMap)
-			gTD := v2.ScoreLeg(tdLeg, gamesMap, statsMap)
+			gChalk := v2.ScoreLeg(chalkML, gamesMap, statsMap)
 
 			pSteady := assertValidFourPillars(t, gSteady.Pillars)
 			pLong := assertValidFourPillars(t, gLong.Pillars)
-			pTD := assertValidFourPillars(t, gTD.Pillars)
+			pChalk := assertValidFourPillars(t, gChalk.Pillars)
 
-			assert.Greater(t, pSteady[analyzer.PillarStability].Score, pLong[analyzer.PillarStability].Score)
-			assert.Greater(t, pSteady[analyzer.PillarStability].Score, pTD[analyzer.PillarStability].Score)
+			assert.Equal(t, analyzer.ToneNeutral, pSteady[analyzer.PillarHitChance].Tone)
+			assert.Equal(t, analyzer.ToneNeutral, pLong[analyzer.PillarHitChance].Tone)
+			assert.Greater(t, pSteady[analyzer.PillarHitChance].Score, pLong[analyzer.PillarHitChance].Score)
 			assert.Less(t, gLong.CalibratedProb, 0.25)
+
+			assert.Contains(t, strings.Join(pChalk[analyzer.PillarPriceVig].Reasons, " "), "-300 pays 1.33×")
+			assert.NotContains(t, factorRules(gChalk.Factors), "chalk")
 		})
 
 	t.Run("context_traps captures overlays, HeightenedUncertainty, and hard Danger cap", func(t *testing.T) {
@@ -565,6 +574,7 @@ func TestEngineV2LegFourPillarsAndMarkets(t *testing.T) {
 			Severity:              analyzer.Danger,
 			ScoreDelta:            -10,
 			HeightenedUncertainty: true,
+			Unpriced:              true,
 		}}
 
 		outLeg := withPlayerID(
@@ -579,7 +589,7 @@ func TestEngineV2LegFourPillarsAndMarkets(t *testing.T) {
 		assert.Equal(t, analyzer.ToneBad, p[analyzer.PillarContextTraps].Tone)
 		assert.LessOrEqual(t, grade.Score, 72, "Danger overlay must hard-cap leg score at C or lower")
 		assert.Contains(t, factorRules(grade.Factors), "player_injury_status")
-		assert.Contains(t, factorRules(grade.Factors), "wind")
+		assert.NotContains(t, factorRules(grade.Factors), "wind")
 	})
 
 	t.Run("handles missing prop line and sparse Weeks 1-2 prior shrinkage gracefully", func(t *testing.T) {
@@ -856,7 +866,6 @@ func TestEngineV2SlipCopulaScriptTaxAndConflicts(t *testing.T) {
 		assert.NotContains(t, factorRules(eval.Grade.Factors), "parlay_drag")
 		assert.NotContains(t, factorRules(eval.Grade.Factors), "chalk_drag")
 		assert.NotContains(t, strings.Join(p[analyzer.PillarPriceVig].Reasons, " "), "5 legs of book juice")
-		assert.NotContains(t, strings.Join(p[analyzer.PillarStability].Reasons, " "), "Compounding 5 legs")
 	})
 
 	t.Run("leading ungraded OTHER leg does not shift Script Fit pair labels", func(t *testing.T) {
@@ -1254,4 +1263,97 @@ func TestV2_SGPUndercutScoresLowerThanCrossGame(t *testing.T) {
 	assert.Less(t, sgpUndercut.Grade.CorrMultiplier, 1.0)
 	assert.Less(t, sgpUndercut.Grade.Score, crossGame.Grade.Score,
 		"SGP priced below its correlated fair joint should score lower than the same legs across games")
+}
+
+func TestV2ExplainsVsUnpricedOverlayCaps(t *testing.T) {
+	t.Parallel()
+	v2 := analyzer.EngineV2
+	statsMap := richV2Stats()
+
+	baseGame := richV2Game()
+	baseGame.Weather = &analyzer.Weather{WindMPH: 4, TempF: 70}
+	baseGame.Sharp[analyzer.SharpKey{MarketType: "PASS_YDS", Side: "OVER"}] = analyzer.SharpQuote{
+		Line:          new(255.5),
+		FairProb:      0.55,
+		PowerFairProb: 0.55,
+		VigPct:        0.04,
+		Source:        "Pinnacle",
+		Tier:          1,
+	}
+
+	passLeg := withPlayerID(
+		leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), +100),
+		"allen",
+	)
+
+	calmEval := v2.EvaluateSlip([]analyzer.Leg{passLeg}, map[string]analyzer.Game{"buf-mia": baseGame}, statsMap)
+	require.GreaterOrEqual(t, calmEval.Grade.Score, 85, "expected A-band score for +100 vs 55%% fair")
+
+	t.Run("22 mph wind leaves score unchanged", func(t *testing.T) {
+		t.Parallel()
+		windyGame := baseGame
+		windyGame.Weather = &analyzer.Weather{WindMPH: 22, TempF: 55}
+		windyEval := v2.EvaluateSlip([]analyzer.Leg{passLeg}, map[string]analyzer.Game{"buf-mia": windyGame}, statsMap)
+		assert.Equal(t, calmEval.Grade.Score, windyEval.Grade.Score)
+		assert.Equal(t, calmEval.Grade.Letter, windyEval.Grade.Letter)
+	})
+
+	t.Run("own player Questionable caps at 84", func(t *testing.T) {
+		t.Parallel()
+		qGame := baseGame
+		qGame.Injuries = map[string][]analyzer.Injury{
+			"BUF": {{AthleteID: "allen", FullName: "Josh Allen", Position: "QB", Status: "Questionable"}},
+		}
+		qEval := v2.EvaluateSlip([]analyzer.Leg{passLeg}, map[string]analyzer.Game{"buf-mia": qGame}, statsMap)
+		assert.LessOrEqual(t, qEval.Grade.Score, 84)
+		assert.Equal(t, "B", qEval.Grade.Letter)
+	})
+
+	t.Run("own player Out caps at 72", func(t *testing.T) {
+		t.Parallel()
+		outGame := baseGame
+		outGame.Injuries = map[string][]analyzer.Injury{
+			"BUF": {{AthleteID: "allen", FullName: "Josh Allen", Position: "QB", Status: "Out"}},
+		}
+		outEval := v2.EvaluateSlip([]analyzer.Leg{passLeg}, map[string]analyzer.Game{"buf-mia": outGame}, statsMap)
+		assert.LessOrEqual(t, outEval.Grade.Score, 72)
+		assert.Contains(t, []string{"C", "D", "F"}, outEval.Grade.Letter)
+	})
+
+	t.Run("ContextSignal caps only when Unpriced is true", func(t *testing.T) {
+		t.Parallel()
+		explainedGame := baseGame
+		explainedGame.ContextSignals = []analyzer.ContextSignal{{
+			Kind:       "news",
+			PlayerID:   "allen",
+			Label:      "Priced-in weather chatter",
+			Detail:     "Market already adjusted for gusts.",
+			Severity:   analyzer.Danger,
+			ScoreDelta: -20,
+			Unpriced:   false,
+		}}
+		explainedEval := v2.EvaluateSlip(
+			[]analyzer.Leg{passLeg},
+			map[string]analyzer.Game{"buf-mia": explainedGame},
+			statsMap,
+		)
+		assert.Equal(t, calmEval.Grade.Score, explainedEval.Grade.Score)
+
+		unpricedGame := baseGame
+		unpricedGame.ContextSignals = []analyzer.ContextSignal{{
+			Kind:       "news",
+			PlayerID:   "allen",
+			Label:      "Late scratch rumor",
+			Detail:     "Unpriced late scratch report.",
+			Severity:   analyzer.Warn,
+			ScoreDelta: -5,
+			Unpriced:   true,
+		}}
+		unpricedEval := v2.EvaluateSlip(
+			[]analyzer.Leg{passLeg},
+			map[string]analyzer.Game{"buf-mia": unpricedGame},
+			statsMap,
+		)
+		assert.LessOrEqual(t, unpricedEval.Grade.Score, 84)
+	})
 }

@@ -968,15 +968,15 @@ func guidePillars(cfg analyzer.V2Config) []GuidePillarView {
 			},
 		},
 		{
-			Key:        analyzer.PillarStability,
-			Label:      analyzer.PillarLabelStability,
-			LegWeight:  fmt.Sprintf("%d%%", pctInt(cfg.LegWeightStability)),
-			SlipWeight: fmt.Sprintf("%d%%", pctInt(cfg.SlipWeightStability)),
-			Summary:    "Measures week-to-week repeatability using fair hit probability and outcome distribution shape.",
+			Key:        analyzer.PillarHitChance,
+			Label:      analyzer.PillarLabelHitChance,
+			LegWeight:  "Display only",
+			SlipWeight: "Display only",
+			Summary:    "Shows the fair hit probability against the Hit-Rate Realism bar without changing the letter.",
 			Points: []string{
-				"Models yardage curves (Zero-Adjusted Gamma/Log-Normal) and count stats (Negative Binomial) for tail risk.",
-				"Flags high-swing Anytime TDs, longshot alt lines, and early-season samples shrunk toward role priors.",
-				"Tracks weakest-leg hit-rate realism on multi-leg slips without penalizing parlay leg count.",
+				"Derived from the market-grounded fair reference for single legs and the copula joint probability for parlays.",
+				"Flags longshot odds when the fair hit rate drops below 25%, without penalizing parlay leg count.",
+				"Never moves the grade letter — it is strictly informational.",
 			},
 		},
 		{
@@ -1004,29 +1004,26 @@ func pctInt(weight float64) int {
 
 func formatLegWeights(cfg analyzer.V2Config) string {
 	return fmt.Sprintf(
-		"Price & Vig %d%%, Stability & Tail Risk %d%%, Context & Traps %d%%",
+		"Price & Vig %d%%, Context & Traps %d%%",
 		pctInt(cfg.LegWeightPrice),
-		pctInt(cfg.LegWeightStability),
 		pctInt(cfg.LegWeightContext),
 	)
 }
 
 func formatLegScriptWeights(cfg analyzer.V2Config) string {
 	return fmt.Sprintf(
-		"Price & Vig %d%%, Script Fit %d%%, Stability & Tail Risk %d%%, Context & Traps %d%%",
+		"Price & Vig %d%%, Script Fit %d%%, Context & Traps %d%%",
 		pctInt(cfg.LegScriptWeightPrice),
 		pctInt(cfg.LegScriptWeightScript),
-		pctInt(cfg.LegScriptWeightStability),
 		pctInt(cfg.LegScriptWeightContext),
 	)
 }
 
 func formatSlipWeights(cfg analyzer.V2Config) string {
 	return fmt.Sprintf(
-		"Price & Vig %d%%, Script Fit %d%%, Stability & Tail Risk %d%%, Context & Traps %d%%",
+		"Price & Vig %d%%, Script Fit %d%%, Context & Traps %d%%",
 		pctInt(cfg.SlipWeightPrice),
 		pctInt(cfg.SlipWeightScript),
-		pctInt(cfg.SlipWeightStability),
 		pctInt(cfg.SlipWeightContext),
 	)
 }

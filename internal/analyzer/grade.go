@@ -26,8 +26,8 @@ type GradeFactor struct {
 
 // PillarScore is one decomposed v2 quality pillar for a leg or slip grade.
 type PillarScore struct {
-	Key     string   // "price_vig", "script_fit", "stability_risk", "context_traps"
-	Label   string   // "Price & Vig", "Script Fit", "Stability & Tail Risk", "Context & Traps"
+	Key     string   // "price_vig", "script_fit", "hit_chance", "context_traps"
+	Label   string   // "Price & Vig", "Script Fit", "Hit Chance", "Context & Traps"
 	Score   int      // 0..100
 	Tone    string   // "good", "neutral", "warn", "bad"
 	Summary string   // concise sharp-friend takeaway
