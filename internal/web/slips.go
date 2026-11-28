@@ -3156,6 +3156,9 @@ func (h *slipHandlers) pageWithTab(r *http.Request, title string, tab Tab) Page 
 		view := NewUser(user)
 		page.User = &view
 		page.Theme = ThemeFromRequest(r).ID
+		if h.deps.Push != nil && h.deps.Push.Enabled() {
+			page.PushPublicKey = h.deps.Push.PublicKey()
+		}
 	}
 	if h.deps.GroupsFrom != nil {
 		page.Groups = h.deps.GroupsFrom(r.Context())

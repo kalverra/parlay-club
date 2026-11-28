@@ -398,12 +398,207 @@ function bindLogoutForm(form) {
           await pushFetch("DELETE", "/push/subscription", { endpoint });
         }
       }
+      try {
+        sessionStorage.removeItem(pushSyncedSessionKey);
+      } catch {
+        // Ignore storage errors on sign-out.
+      }
     } catch {
       // Sign-out never waits on the push service or the network.
     }
 
     form.submit();
   });
+}
+
+const pushPromptDismissKey = "pc_push_prompt_dismissed_until";
+const pushPromptDismissWindowMs = 7 * 24 * 60 * 60 * 1000;
+const pushSyncedSessionKey = "pc_push_synced";
+
+function isPushPromptDismissed() {
+  try {
+    const raw = localStorage.getItem(pushPromptDismissKey);
+    if (!raw) {
+      return false;
+    }
+    const until = Number(raw);
+    return Number.isFinite(until) && Date.now() < until;
+  } catch {
+    return false;
+  }
+}
+
+function dismissPushPrompt() {
+  try {
+    localStorage.setItem(pushPromptDismissKey, String(Date.now() + pushPromptDismissWindowMs));
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+async function resyncPushSubscription(subscription) {
+  try {
+    if (sessionStorage.getItem(pushSyncedSessionKey) === "1") {
+      return;
+    }
+  } catch {
+    return;
+  }
+
+  try {
+    await pushFetch("POST", "/push/subscription", subscription.toJSON());
+    try {
+      sessionStorage.setItem(pushSyncedSessionKey, "1");
+    } catch {
+      // Ignore storage errors.
+    }
+  } catch {
+    // Silent background resync; the next session will retry.
+  }
+}
+
+function bindPushPrompt(prompt) {
+  const publicKey = prompt.dataset.publicKey || "";
+  const copy = prompt.querySelector("[data-push-prompt-copy]");
+  const iosHint = prompt.querySelector("[data-push-prompt-ios]");
+  const onButton = prompt.querySelector("[data-push-prompt-on]");
+  const dismissButton = prompt.querySelector("[data-push-prompt-dismiss]");
+
+  const setBusy = (busy) => {
+    for (const button of [onButton, dismissButton]) {
+      if (button) {
+        button.disabled = busy;
+      }
+    }
+  };
+
+  if (dismissButton) {
+    dismissButton.addEventListener("click", () => {
+      dismissPushPrompt();
+      prompt.hidden = true;
+    });
+  }
+
+  if (onButton) {
+    onButton.addEventListener("click", async () => {
+      setBusy(true);
+      try {
+        // The permission prompt only works inside the tap, so it comes before
+        // any other await.
+        const permission = await Notification.requestPermission();
+        if (permission !== "granted") {
+          prompt.hidden = true;
+          return;
+        }
+
+        const registration = await pushRegistration();
+        let subscription = await registration.pushManager.getSubscription();
+        let created = false;
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: pushKeyBytes(publicKey),
+          });
+          created = true;
+        }
+
+        try {
+          await pushFetch("POST", "/push/subscription", subscription.toJSON());
+        } catch (error) {
+          if (created) {
+            await subscription.unsubscribe().catch(() => {});
+          }
+          throw error;
+        }
+
+        try {
+          sessionStorage.setItem(pushSyncedSessionKey, "1");
+        } catch {
+          // Ignore storage errors.
+        }
+        prompt.hidden = true;
+        showToast("Notifications are on for this device.");
+      } catch (error) {
+        if (!pushRedirected(error)) {
+          showToast(error.message);
+        }
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  async function refreshPrompt() {
+    if (!publicKey || document.querySelector("[data-push-card]") || isPushPromptDismissed()) {
+      prompt.hidden = true;
+      return;
+    }
+
+    if (!pushSupported) {
+      if (pushIsIOS && !pushIsStandalone()) {
+        if (copy) {
+          copy.hidden = true;
+        }
+        if (iosHint) {
+          iosHint.hidden = false;
+        }
+        if (onButton) {
+          onButton.hidden = true;
+        }
+        prompt.hidden = false;
+      } else {
+        prompt.hidden = true;
+      }
+      return;
+    }
+
+    if (Notification.permission === "denied") {
+      prompt.hidden = true;
+      return;
+    }
+
+    try {
+      const registration = await pushRegistration();
+      const subscription = await registration.pushManager.getSubscription();
+      if (subscription && Notification.permission === "granted") {
+        prompt.hidden = true;
+        await resyncPushSubscription(subscription);
+        return;
+      }
+      if (subscription) {
+        prompt.hidden = true;
+        return;
+      }
+      if (copy) {
+        copy.hidden = false;
+      }
+      if (iosHint) {
+        iosHint.hidden = true;
+      }
+      if (onButton) {
+        onButton.hidden = false;
+      }
+      prompt.hidden = false;
+    } catch {
+      prompt.hidden = true;
+    }
+  }
+
+  prompt._refreshPushPrompt = refreshPrompt;
+}
+
+function initPushPrompt() {
+  const prompt = document.querySelector("[data-push-prompt]");
+  if (!prompt) {
+    return;
+  }
+  if (prompt.dataset.pushReady !== "true") {
+    prompt.dataset.pushReady = "true";
+    bindPushPrompt(prompt);
+  }
+  if (typeof prompt._refreshPushPrompt === "function") {
+    prompt._refreshPushPrompt();
+  }
 }
 
 function initPush(root) {
@@ -425,6 +620,8 @@ function initPush(root) {
     card.dataset.pushReady = "true";
     bindPushCard(card);
   }
+
+  initPushPrompt();
 
   const forms = [];
   if (root.matches && root.matches("[data-logout-form]")) {

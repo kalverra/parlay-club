@@ -122,6 +122,43 @@
     </header>
     {{end}}
 
+    {{if and .User .PushPublicKey}}
+    <aside
+      data-push-prompt
+      data-public-key="{{.PushPublicKey}}"
+      hidden
+      class="mx-auto w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} px-4 pt-3"
+    >
+      <div class="ui-card flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0 space-y-0.5">
+          <p class="text-sm font-semibold text-ink">Get kickoff &amp; grade alerts</p>
+          <p data-push-prompt-copy class="text-xs text-ink-muted">
+            Reminders before kickoff and live leg results on this device.
+          </p>
+          <p data-push-prompt-ios hidden class="text-xs text-ink-muted">
+            Add Parlay Club to your Home Screen via Share -&gt; Add to Home Screen to turn on notifications.
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            data-push-prompt-on
+            class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60"
+          >
+            Turn on
+          </button>
+          <button
+            type="button"
+            data-push-prompt-dismiss
+            class="rounded-lg border border-line-strong px-3 py-1.5 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-60"
+          >
+            Not now
+          </button>
+        </div>
+      </div>
+    </aside>
+    {{end}}
+
     <main
       id="content"
       class="mx-auto w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))]{{if .Wide}} lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden lg:pb-4{{end}}"

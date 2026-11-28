@@ -3121,6 +3121,9 @@ func (h *researchHandlers) page(r *http.Request) Page {
 			view := NewUser(user)
 			p.User = &view
 			p.Theme = ThemeFromRequest(r).ID
+			if h.deps.Push != nil && h.deps.Push.Enabled() {
+				p.PushPublicKey = h.deps.Push.PublicKey()
+			}
 		}
 	}
 	if h.deps.GroupsFrom != nil {

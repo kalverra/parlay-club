@@ -45,6 +45,9 @@ type Page struct {
 	Wide bool
 	// Theme selects the active site style; empty defaults to ThemePaperTurf.
 	Theme ThemeID
+	// PushPublicKey is the VAPID public key when Web Push is enabled and a user
+	// is signed in, used by the layout's opt-in prompt.
+	PushPublicKey string
 }
 
 // ActiveTheme returns the allowlisted Theme for the page, defaulting to

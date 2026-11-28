@@ -269,6 +269,42 @@ func TestLayoutBugReportTriggerAndDialog(t *testing.T) {
 	assert.Contains(t, authed, `id="bug-input-user-agent"`)
 }
 
+func TestLayoutPushPromptBanner(t *testing.T) {
+	t.Parallel()
+
+	anon := renderPage(t, "slip", webui.Page{
+		Title:         "Slip",
+		Tab:           webui.TabWeek,
+		PushPublicKey: "BTestPublicKey",
+	})
+	assert.NotContains(t, anon, "data-push-prompt")
+
+	noKey := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+	})
+	assert.NotContains(t, noKey, "data-push-prompt")
+
+	authed := renderPage(t, "slip", webui.Page{
+		Title:         "Slip",
+		Tab:           webui.TabWeek,
+		User:          &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		PushPublicKey: "BTestPublicKey",
+	})
+	assert.Contains(t, authed, "data-push-prompt")
+	assert.Contains(t, authed, `data-public-key="BTestPublicKey"`)
+	assert.Contains(t, authed, "data-push-prompt-on")
+	assert.Contains(t, authed, "data-push-prompt-ios")
+	assert.Contains(t, authed, "data-push-prompt-dismiss")
+
+	promptIdx := strings.Index(authed, "data-push-prompt")
+	mainIdx := strings.Index(authed, "<main")
+	require.Greater(t, promptIdx, -1)
+	require.Greater(t, mainIdx, -1)
+	assert.Less(t, promptIdx, mainIdx, "push prompt should render above <main>")
+}
+
 func TestLayoutMatchesAppJSBugReportIDs(t *testing.T) {
 	t.Parallel()
 

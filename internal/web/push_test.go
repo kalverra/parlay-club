@@ -34,11 +34,12 @@ const (
 // pushFixture wires the push routes and the profile page the way the server
 // does, with a switchable signed-in person.
 type pushFixture struct {
-	handler http.Handler
-	store   *db.Store
-	user    db.User
-	other   db.User
-	as      func(db.User)
+	handler   http.Handler
+	store     *db.Store
+	user      db.User
+	other     db.User
+	publicKey string
+	as        func(db.User)
 }
 
 func newPushFixture(t *testing.T, enabled bool) *pushFixture {
@@ -91,11 +92,12 @@ func newPushFixture(t *testing.T, enabled bool) *pushFixture {
 	})
 
 	return &pushFixture{
-		handler: handler,
-		store:   store,
-		user:    user,
-		other:   other,
-		as:      func(u db.User) { signedIn = u },
+		handler:   handler,
+		store:     store,
+		user:      user,
+		other:     other,
+		publicKey: keys.Public,
+		as:        func(u db.User) { signedIn = u },
 	}
 }
 
@@ -346,4 +348,49 @@ func TestProfileRendersTheNotificationsCardOnlyWhenPushIsOn(t *testing.T) {
 	disabled.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/me", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	assert.NotContains(t, recorder.Body.String(), "data-push-card")
+}
+
+func TestAuthenticatedPagesRenderPushPromptOnlyWhenPushIsOn(t *testing.T) {
+	t.Parallel()
+
+	enabled := newPushFixture(t, true)
+	for _, path := range []string{"/record", "/me", "/research", "/docs"} {
+		recorder := httptest.NewRecorder()
+		enabled.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, recorder.Code, "path %s", path)
+		body := recorder.Body.String()
+		assert.Contains(t, body, "data-push-prompt", "path %s", path)
+		assert.Contains(t, body, `data-public-key="`+enabled.publicKey+`"`, "path %s", path)
+	}
+
+	disabled := newPushFixture(t, false)
+	for _, path := range []string{"/record", "/me", "/research", "/docs"} {
+		recorder := httptest.NewRecorder()
+		disabled.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, recorder.Code, "path %s", path)
+		assert.NotContains(t, recorder.Body.String(), "data-push-prompt", "path %s", path)
+	}
+
+	_, public, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	private, _, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+	anonHandler := webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		UserFrom: func(context.Context) (db.User, bool) {
+			return db.User{}, false
+		},
+		Store: enabled.store,
+		Slips: slips.New(enabled.store, &live.Hub{}, nil),
+		Push: push.New(enabled.store, zerolog.Nop(), push.Keys{Public: public, Private: private}, push.Options{
+			Subject: "https://parlay.example.com",
+		}),
+	})
+	recorder := httptest.NewRecorder()
+	anonHandler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.NotContains(t, recorder.Body.String(), "data-push-prompt")
 }
