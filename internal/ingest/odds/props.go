@@ -18,6 +18,7 @@ const (
 	MarketPassTds    = "PASS_TDS"
 	MarketRushYds    = "RUSH_YDS"
 	MarketRushAtt    = "RUSH_ATT"
+	MarketRushRecYds = "RUSH_REC_YDS"
 	MarketRecYds     = "REC_YDS"
 	MarketReceptions = "RECEPTIONS"
 	MarketAnytimeTD  = "ANYTIME_TD"
@@ -42,32 +43,37 @@ const propsMarkets = "team_totals," +
 	"player_reception_yds," +
 	"player_receptions," +
 	"player_anytime_td," +
-	"player_kicking_points"
+	"player_kicking_points," +
+	"player_rush_reception_yds"
 
 // propMarketAliases maps every canonical and Parlay API alias market key to
 // this client's market name.
 var propMarketAliases = map[string]string{
-	"player_pass_yds":                 MarketPassYds,
-	"player_passing_yards":            MarketPassYds,
-	"player_pass_yards":               MarketPassYds,
-	"player_pass_tds":                 MarketPassTds,
-	"player_passing_tds":              MarketPassTds,
-	"player_passing_touchdowns":       MarketPassTds,
-	"player_rush_yds":                 MarketRushYds,
-	"player_rushing_yards":            MarketRushYds,
-	"player_rush_yards":               MarketRushYds,
-	"player_rush_attempts":            MarketRushAtt,
-	"player_rushing_attempts":         MarketRushAtt,
-	"player_reception_yds":            MarketRecYds,
-	"player_receiving_yds":            MarketRecYds,
-	"player_receiving_yards":          MarketRecYds,
-	"player_receptions":               MarketReceptions,
-	"player_anytime_td":               MarketAnytimeTD,
-	"player_anytime_touchdown_scorer": MarketAnytimeTD,
-	"anytime_td":                      MarketAnytimeTD,
-	"anytime_touchdown_scorer":        MarketAnytimeTD,
-	"player_kicking_points":           MarketKickerPts,
-	"team_totals":                     MarketTeamTotal,
+	"player_pass_yds":                  MarketPassYds,
+	"player_passing_yards":             MarketPassYds,
+	"player_pass_yards":                MarketPassYds,
+	"player_pass_tds":                  MarketPassTds,
+	"player_passing_tds":               MarketPassTds,
+	"player_passing_touchdowns":        MarketPassTds,
+	"player_rush_yds":                  MarketRushYds,
+	"player_rushing_yards":             MarketRushYds,
+	"player_rush_yards":                MarketRushYds,
+	"player_rush_attempts":             MarketRushAtt,
+	"player_rushing_attempts":          MarketRushAtt,
+	"player_rush_reception_yds":        MarketRushRecYds,
+	"player_rushing_+_receiving_yards": MarketRushRecYds,
+	"player_rushing_receiving_yards":   MarketRushRecYds,
+	"player_rush_rec_yds":              MarketRushRecYds,
+	"player_reception_yds":             MarketRecYds,
+	"player_receiving_yds":             MarketRecYds,
+	"player_receiving_yards":           MarketRecYds,
+	"player_receptions":                MarketReceptions,
+	"player_anytime_td":                MarketAnytimeTD,
+	"player_anytime_touchdown_scorer":  MarketAnytimeTD,
+	"anytime_td":                       MarketAnytimeTD,
+	"anytime_touchdown_scorer":         MarketAnytimeTD,
+	"player_kicking_points":            MarketKickerPts,
+	"team_totals":                      MarketTeamTotal,
 }
 
 // Prop is one prop selection from one book, shaped like the odds table. Team is
@@ -126,6 +132,7 @@ var apiMarketKeys = map[string]string{
 	MarketPassTds:    "player_pass_tds",
 	MarketRushYds:    "player_rush_yds",
 	MarketRushAtt:    "player_rush_attempts",
+	MarketRushRecYds: "player_rush_reception_yds",
 	MarketRecYds:     "player_reception_yds",
 	MarketReceptions: "player_receptions",
 	MarketAnytimeTD:  "player_anytime_td",

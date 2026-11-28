@@ -371,6 +371,21 @@ func TestMatchBookOdds(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestIsPlayerMarket(t *testing.T) {
+	t.Parallel()
+
+	for _, market := range []string{
+		"PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS",
+		"REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS",
+	} {
+		assert.True(t, db.IsPlayerMarket(market), market)
+	}
+
+	for _, market := range []string{"SPREAD", "ML", "TOTAL", "TEAM_TOTAL", "OTHER", ""} {
+		assert.False(t, db.IsPlayerMarket(market), market)
+	}
+}
+
 func TestMarketLabel(t *testing.T) {
 	t.Parallel()
 
@@ -382,6 +397,7 @@ func TestMarketLabel(t *testing.T) {
 		{"PASS_TDS", "Pass TDs"},
 		{"RUSH_YDS", "Rush Yds"},
 		{"RUSH_ATT", "Rush Att"},
+		{"RUSH_REC_YDS", "Rush + Rec Yds"},
 		{"REC_YDS", "Rec Yds"},
 		{"RECEPTIONS", "Receptions"},
 		{"ANYTIME_TD", "Anytime TD"},
@@ -447,6 +463,11 @@ func TestFormatSelection(t *testing.T) {
 		{
 			name: "player prop with line", market: "PASS_YDS", player: "Josh Allen", side: "OVER", line: new(245.5),
 			want: "Josh Allen Over 245.5 Pass Yds",
+		},
+		{
+			name: "combined rushing and receiving prop", market: "RUSH_REC_YDS", player: "Bijan Robinson",
+			side: "UNDER", line: new(99.5),
+			want: "Bijan Robinson Under 99.5 Rush + Rec Yds",
 		},
 		{
 			name: "player prop without line", market: "KICKER_PTS", player: "Tyler Bass", side: "UNDER",

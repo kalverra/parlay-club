@@ -302,6 +302,21 @@ func TestWeek9FeaturedPropsReplayThroughParlayAPI(t *testing.T) {
 	assert.Contains(t, markets, odds.MarketTeamTotal)
 }
 
+func TestWeek9PropsFixtureRequestsRushRecYds(t *testing.T) {
+	t.Parallel()
+
+	found := false
+	for _, fixture := range week9Registry(t).Fixtures() {
+		if fixture.Stage != sandbox.Morning || !strings.Contains(fixture.URL, "/props?") {
+			continue
+		}
+		assert.Contains(t, fixture.URL, "player_rush_reception_yds",
+			"the replayed props filter mirrors the client's market list")
+		found = true
+	}
+	assert.True(t, found, "the morning set answers a props request")
+}
+
 func TestWeek9FeaturedResearchReplaysRostersSummaryAndLogs(t *testing.T) {
 	t.Parallel()
 

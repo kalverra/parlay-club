@@ -20,7 +20,7 @@ func propsQuery(eventID string) url.Values {
 	query.Set("markets",
 		"team_totals,player_pass_yds,player_pass_tds,player_rush_yds,"+
 			"player_rush_attempts,player_reception_yds,player_receptions,"+
-			"player_anytime_td,player_kicking_points")
+			"player_anytime_td,player_kicking_points,player_rush_reception_yds")
 	query.Set("oddsFormat", "american")
 	query.Set("includeLinks", "true")
 	query.Set("includeSids", "true")
@@ -134,6 +134,46 @@ func TestPropsMapsAliasesAndExpandsEachSide(t *testing.T) {
 		},
 	}
 	assert.Equal(t, want, props)
+}
+
+func TestPropsNormalizesRushRecYdsAliases(t *testing.T) {
+	t.Parallel()
+
+	const eventID = "evt-1"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Requests-Remaining", "990")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{"event_id":"evt-1","bookmaker":"fanduel","player":"Bijan Robinson",
+			 "market_key":"player_rush_reception_yds","period":"FULL","line":99.5,
+			 "over_price":-115,"under_price":-105},
+			{"event_id":"evt-1","bookmaker":"draftkings","player":"Bijan Robinson",
+			 "market_key":"player_rushing_+_receiving_yards","period":"FULL","line":99.5,
+			 "over_price":-110,"under_price":-110},
+			{"event_id":"evt-1","bookmaker":"prizepicks","player":"Jahmyr Gibbs",
+			 "market_key":"player_rushing_receiving_yards","period":"FULL","line":89.5,
+			 "over_price":-120},
+			{"event_id":"evt-1","bookmaker":"underdog","player":"Saquon Barkley",
+			 "market_key":"player_rush_rec_yds","period":"FULL","line":109.5,
+			 "under_price":-110}
+		]`))
+	}))
+	t.Cleanup(server.Close)
+
+	props, _, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), eventID)
+	require.NoError(t, err)
+	require.Len(t, props, 6, "every rush + rec alias expands to its priced sides")
+	for _, prop := range props {
+		assert.Equal(t, odds.MarketRushRecYds, prop.MarketType, prop.Book)
+	}
+
+	fanduelOver := findProp(t, props, "fanduel", odds.MarketRushRecYds, "Bijan Robinson", odds.SideOver)
+	assert.Equal(t, -115, fanduelOver.Price)
+	draftKingsUnder := findProp(t, props, "draftkings", odds.MarketRushRecYds, "Bijan Robinson", odds.SideUnder)
+	assert.Equal(t, new(99.5), draftKingsUnder.Line)
+
+	merged := odds.MergeProps(props, props)
+	assert.Equal(t, props, merged, "aliases collapse onto one market without duplicating rows")
 }
 
 func TestPropsSkipsOtherEventsOtherPeriodsAndUnpricedRows(t *testing.T) {
@@ -337,7 +377,7 @@ func eventPropsQuery() url.Values {
 	query.Set("markets",
 		"team_totals,player_pass_yds,player_pass_tds,player_rush_yds,"+
 			"player_rush_attempts,player_reception_yds,player_receptions,"+
-			"player_anytime_td,player_kicking_points")
+			"player_anytime_td,player_kicking_points,player_rush_reception_yds")
 	query.Set("oddsFormat", "american")
 	query.Set("includeLinks", "true")
 	query.Set("includeSids", "true")
@@ -1205,6 +1245,7 @@ func TestAPIMarketKey(t *testing.T) {
 		odds.MarketPassTds:    "player_pass_tds",
 		odds.MarketRushYds:    "player_rush_yds",
 		odds.MarketRushAtt:    "player_rush_attempts",
+		odds.MarketRushRecYds: "player_rush_reception_yds",
 		odds.MarketRecYds:     "player_reception_yds",
 		odds.MarketReceptions: "player_receptions",
 		odds.MarketAnytimeTD:  "player_anytime_td",

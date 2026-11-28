@@ -45,7 +45,8 @@ type SelectionKey struct {
 // a game or team.
 func IsPlayerMarket(market string) bool {
 	switch market {
-	case "PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS":
+	case "PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS",
+		"REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS":
 		return true
 	default:
 		return false
@@ -64,6 +65,8 @@ func MarketLabel(market string) string {
 		return "Rush Yds"
 	case "RUSH_ATT":
 		return "Rush Att"
+	case "RUSH_REC_YDS":
+		return "Rush + Rec Yds"
 	case "REC_YDS":
 		return "Rec Yds"
 	case "RECEPTIONS":
