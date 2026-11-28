@@ -2,7 +2,7 @@
 id: analyzer
 title: Analyzer
 type: concept
-summary: How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and calibrated four-pillar A–F grades.
+summary: How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and market-grounded A–F grades.
 tags: [analyzer, warnings, grades, pillars, copula, overlays, banner, severity, tone, slips, weather, rules, nfelo, nflverse, model, props, player-stats]
 ---
 
@@ -16,10 +16,10 @@ computes deterministic calibrated A–F quality grades for each leg and for the 
 every leg stays allowed.
 
 `internal/analyzer`'s rule and grading functions (`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, `ScoreSlip`) are pure Go:
-no I/O, no clock, no network calls, and no LLM. The active engine is `EngineV2` (the calibrated four-pillar model, with
-`EngineV1` kept for side-by-side comparison and offline evals). Grading runs on every slip and tray render, and the same
-engine powers board-wide A-grade highlights using cached SQLite data only. Exact thresholds, pillar weights, overlay
-rules, and the v1 rubric live in [Analyzer rules](../reference/analyzer-rules.md).
+no I/O, no clock, no network calls, and no LLM. The active engine is `EngineV2` (with `EngineV1` kept for side-by-side
+comparison and offline evals). Grading runs on every slip and tray render, and the same engine powers board-wide
+A-grade highlights using cached SQLite data only. Exact thresholds, pillar weights, overlay rules, and the v1 rubric
+live in [Analyzer rules](../reference/analyzer-rules.md).
 
 ```mermaid
 flowchart LR
@@ -44,8 +44,8 @@ flowchart LR
 ## Build Grades and 3-layer progressive disclosure
 
 Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a
-two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage) that names what drives the
-ticket's construction quality—price vig, leg synergy, hit-rate realism, or priced-in context.
+two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) that
+names what drives the ticket's construction quality—price against the fair reference, script fit, and unpriced risk.
 
 To keep pre-kickoff grades visually distinct from settled outcomes across all three themes, `.grade-a` maps to cool teal
 (`--grade-clean`) and `.grade-b` maps to slate/blue (`--grade-solid`), while C uses amber and D/F use coral/rose.
@@ -55,18 +55,20 @@ Across the slip panel, pick tray, highlights strip, and bet research view, `Grad
 delivers diagnostics in three phone-first (375px) layers:
 
 - **Layer 1 (Glance Card)**: Displays the Build Grade and two-word descriptor, human-first hit probability (e.g., "13%
-  implied · ~1 in 8", tagged Vegas Implied) ahead of secondary American odds, and up to three clickable Signal Pills
-  (Conflicting Legs, Heavy SGP Tax, Steep Vig, Longshot Odds, Priced-In Narrative, and related structural flags). Legs
-  without a market fair reference show a neutral `"Not enough data to grade"` pill with no letter.
+  implied · ~1 in 8", tagged Vegas Implied) ahead of secondary American odds, up to three clickable Signal Pills
+  (Conflicting Legs, Heavy SGP Tax, Steep Vig, Longshot Odds, Priced-In Narrative, and related structural flags), and a
+  **Heads up** line (`HeadsUp`) showing the strongest `Against` context note even on A grades. Legs without a market
+  fair reference show a neutral `"Not enough data to grade"` pill with no letter.
 - **Layer 2 (Breakdown Drawer)**: Tapping the Build Grade or any Signal Pill opens a `.leg-sheet` `<dialog>` drawer with
   a pinned one-sentence Ground-Rule Banner, a separated **Market Reality** box (Vegas Implied, Fair No-Vig Est.,
   sportsbook hold, and on slips the neutral `"Book's cut on the whole ticket: ~N%"` fact) vs. **Slip Diagnostics**
   (Hit-Rate Realism bar from Likely Side / Coin Flip to Lottery Ticket, Leg Synergy, The Book's Cut / Correlation Tax,
-  Context Radar features tagged Already in the line or Likely Priced In, and the four 0–100 pillar meters), plus an
-  optional one-line "What would make this cleaner?" cleanup nudge.
+  **Why the line is here** notes with `Explains` copy and a `Heads up` badge when `Against` is true, and the display
+  meters for **Price & Vig**, **Script Fit**, display-only **Hit Chance**, and **Context & Traps**), plus an optional
+  one-line "What would make this cleaner?" cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers inside Layer 2 explain Implied
-  Probability, Vig / Hold, Correlation Tax, and Already in the line using the live slip's actual numbers, paired with a
-  four-bullet Model Card ("How this grade works").
+  Probability, Vig / Hold, and Correlation Tax using the live slip's actual numbers, paired with a four-bullet Model
+  Card ("How this grade works": market-grounded grades, leg-count neutral, why the line is here, and 100% deterministic).
 
 ## What the banner shows
 
@@ -94,7 +96,7 @@ new data. See [Live updates](live-updates.md).
 ## The pick dock's tray
 
 The pick board's fixed dock shows your count and the combined price of your legs. Its "Slip" button opens a sheet with
-`#pick-tray`, which renders the same clickable per-leg grade pills, overall four-pillar slip breakdown, and the warnings
+`#pick-tray`, which renders the same clickable per-leg grade pills, overall slip breakdown, and the warnings
 that name one of your own legs. `internal/web/pick.go` runs the analyzer over the whole slip, then keeps a warning card
 when any leg it names belongs to the viewer. A heads-up about a friend's pick stays on the hub and out of your tray,
 where it would only be noise while you pick. A warning that names both your leg and theirs still appears, because it
@@ -115,11 +117,12 @@ These warnings surface in two places using one shared rule set: `AnalyzeSlip` em
 compact non-blocking heads-up note (`Row.ComboWarning`) inline on the pick board. Exact combination triggers live in
 [Analyzer rules](../reference/analyzer-rules.md#sportsbook-eligibility).
 
-## Calibrated four-pillar grading (v2)
+## Market-grounded grading (v2)
 
 Instead of collapsing every signal into one flat additive checklist, `EngineV2` separates pricing, script correlation,
-distributional stability, and situational context into four 0–100 pillars. A coherent same-game stack with steep leg
-juice shows green Script Fit alongside red Price & Vig instead of hiding one inside the other.
+display-only hit chance, and unpriced risk (`Price & Vig`, `Script Fit`, `Hit Chance`, `Context & Traps`). A coherent
+same-game stack with steep leg juice shows green Script Fit alongside red Price & Vig instead of hiding one inside the
+other.
 
 ### Fair reference resolution
 
@@ -165,27 +168,29 @@ book's combined SGP price undercuts that correlated joint probability.
 ### Extensible context and injury overlays
 
 Weekly statistical features cannot see Sunday morning inactive reports, late weather shifts, or narrative recency traps.
-`EvaluateOverlays` runs an ordered slice of pure `ContextOverlay` checks on every leg without touching model weights:
+`EvaluateOverlays` runs an ordered slice of pure `ContextOverlay` checks on every leg without touching model weights.
+Each finding carries `Kind` (`explains` or `unpriced`) and `Against`:
 
-- **Retained v1 intelligence**: player injury status (Out, Doubtful, Questionable), same-position teammate-out volume
-  bumps, nfelo QB drag, wind headwinds, light-rain myths, spread hooks, total key numbers, shrinking snap/target roles,
-  and TD spike risk.
-- **New v2 trap checks**: a narrative streak trap (when a 5-game streak pushes the line past recent averages or leaves
-  fair odds under 50/50) and a model-vs-market divergence check (when model and sharp market odds disagree widely).
-- **Zero-retrain context seam**: `external_context_signals` consumes structured `ContextSignal` items attached to a game
-  or player stats (injuries, inactives, line moves, or news).
+- **Unpriced risk (`unpriced`)**: only the leg's own player injury status (Out, Doubtful, Questionable) and external
+  `ContextSignal`s flagged `Unpriced` can cap the letter (`72` for Danger, `84` for Warn) or change the score.
+- **Explained context (`explains`)**: wind, light rain, nfelo QB drag, teammate-out bumps, hooks, total key numbers,
+  shrinking snap/target roles, TD spike risk, narrative streaks, and non-`Unpriced` external signals are score-neutral
+  and explain why the line sits where it does under **Why the line is here** (with `Against` surfacing a glance-card
+  **Heads up** line even on A grades). Model-market divergence is no longer an overlay.
+- **Zero-retrain context seam**: `external_context_signals` consumes structured `ContextSignal` items on a game or
+  player stats (injuries, inactives, line moves, or news).
 
-When any active overlay flags heightened uncertainty (injuries, teammate-out bumps, shrinking roles, wide model-market
-gaps, or uncertain external signals), `EngineV2` shifts the market blend weight +15 percentage points toward the live
-market anchor (up to 95%) and surfaces the "High uncertainty" badge in the UI.
+When any active overlay flags heightened uncertainty (injuries, teammate-out bumps, shrinking roles, or uncertain
+external signals), `EngineV2` shifts the market blend weight +15 pp toward the live market anchor (up to 95%) and
+surfaces the "High uncertainty" badge in the UI.
 
-### Rolling up the four pillars
+### Pillar meters and rollup
 
-Legs combine Price & Vig (40%), Stability & Tail Risk (25%), and Context & Traps (35%)—or 30/15/25/30% when single-leg
-script alignment applies. Slips combine Price & Vig (35%), Script Fit (25%), Stability & Tail Risk (20%), and Context &
-Traps (20%). Severe Danger overlays, negative correlation (< 0.85), or extreme vig cap scores below B, while Warn
-conflicts or uncertainty cap slips below A. Exact band ranges and caps live in
-[Analyzer rules](../reference/analyzer-rules.md#pillar-rollup-weights-and-score-caps).
+`Stability & Tail Risk`, its chalk penalty, and its CV/skew deductions are removed. **Hit Chance** is a display-only
+neutral meter showing fair hit probability (never moving the letter), and heavy chalk (`<= -230`) appears once as a
+payout note in **Price & Vig** (`"-300 pays 1.33×"`).
+
+Legs roll up Price & Vig (`65%`) and Context & Traps (`35%`)—or `55% / 15% / 30%` with single-leg script alignment. Slips roll up Price & Vig (`50%`), Script Fit (`30%`), and Context & Traps (`20%`). Only `unpriced` findings move Context & Traps or apply caps (`<= 72` Danger, `<= 84` Warn); exact ranges live in [Analyzer rules](../reference/analyzer-rules.md#pillar-rollup-weights-and-score-caps).
 
 ## Cleanest builds (highlights)
 

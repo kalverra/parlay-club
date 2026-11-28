@@ -2,7 +2,7 @@
 id: analyzer-rules
 title: Analyzer rules
 type: reference
-summary: Stable IDs, triggers, and examples for all 18 analyzer rules, plus v2 four-pillar grading, BuildDiagnostics, Process vs. Outcome, Gaussian copula, context overlays, and v1 rubric.
+summary: Stable IDs, triggers, and examples for all 18 analyzer rules, plus v2 market-grounded grading, BuildDiagnostics, Process vs. Outcome, Gaussian copula, context overlays, and v1 rubric.
 tags: [analyzer, rules, grades, pillars, copula, overlays, rubric, warnings, correlation, severity, slips, nfelo, nflverse, model, quarterback, props, player-stats]
 ---
 
@@ -28,7 +28,7 @@ Rule IDs are stable across releases. A warning's severity is `Info`, `Warn`, or 
 - **Player stats & EWMA usage**: `stats` maps ESPN athlete IDs to recent game logs per market (most recent first), `Position` from `roster_players`, deterministic `Role` (`RoleArchetype`: `QB`, `WR1`, `WR2`, `TE1`, `RB1`, `RB2` ranked by trailing team target or carry/snap share), `PlayerUsage` (requiring `>= 3` weeks for usage warning rules), and `PlayerEWMAUsage` (3-week half-life EWMA populated whenever `>= 1` prior week exists, including `ff_opportunity` expected opportunity and `cpoe`).
 - **Role defense allowed**: `Game.HomeRoleDefense` and `Game.AwayRoleDefense` map opposing `RoleArchetype` values to per-game yards, receptions, TDs, and EPA allowed (`RoleDefenseProfile`) when `nflverse:season:{year}` is under 7 days old.
 - **Team injuries (roster + summary merge)**: `Game.Injuries` maps each team abbreviation to its merged injury list. `LoadSlipSignals` combines `games.injuries_json` (ESPN summary, kept primary) with key-position injuries (`QB`, `RB`, `WR`, `TE`, `LT`, `C`, `CB`, `S`) from `roster_players.injury_status`, backfilling any player truncated past ESPN's 5-per-team summary cap.
-- **External context signals**: `Game.ContextSignals` and `PlayerStats.ContextSignals` accept optional structured `ContextSignal` events (`injury`, `news`, `line_move`, `inactive`) consumed by `external_context_signals` without model retraining.
+- **External context signals**: `Game.ContextSignals` and `PlayerStats.ContextSignals` accept optional structured `ContextSignal` events (`injury`, `news`, `line_move`, `inactive`, with an optional `Unpriced` flag) consumed by `external_context_signals` without model retraining.
 - **nflverse team EPA**: `Game.HomeEPA` and `Game.AwayEPA` hold league ranks (`1..32`, where `1` is toughest defense, highest offense, fastest pace, or highest pass rate) for `DefPassEPAAllowedRank`, `DefRushEPAAllowedRank`, `OffPassEPARank`, `PlaysPerGameRank`, and `PassRateRank` when `nflverse:season:{year}` is under 7 days old.
 - **Sharp-book benchmarks**: `Game.Sharp` maps `SharpKey` (`MarketType`, `Team`, normalized `PlayerName`, `Side`) and `Game.SharpByLine` maps `SharpLineKey` (`SharpKey` + `LineKey`) to de-vigged `SharpQuote` benchmarks built by `BuildSharpBenchmarks` and `BuildSharpLineBenchmarks` over `db.CurrentOdds`. Books are tiered: **Tier 1** (`Pinnacle`, `Circa`, `Bookmaker`), **Tier 2** (`LowVig`, `BetOnline`), **Tier 3** (`market consensus` across `>= 3` traditional sportsbooks quoting the exact same line, excluding DFS pick'em apps and peer-to-peer exchanges), and **Tier 4** (`two_way` same-book Power de-vigging across `< 3` traditional books quoting both sides at that exact line). Two-way quotes pair when overround falls in `[0.95, 1.25]` and populate multiplicative `FairProb`, Power-devigged `PowerFairProb`, `VigPct`, and `BookCount`. One-sided markets (`ANYTIME_TD`) and unpaired quotes fail soft cleanly.
 - When a rule's legs belong to more than one person, the message names each owner.
@@ -301,8 +301,9 @@ In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `goo
   `PillSteepVig`, `PillLongshotVariance`, `PillPricedInNarrative`, `PillContextTrap`, `PillCorrelatedStack`,
   `PillSharpPrice`), each linking to a Layer 2 anchor (`synergy`, `book_cut`, `hit_rate`, `context`). Leg-count bloat and
   slip-level heavy-chalk pills are not emitted.
-- **Context Radar (`ContextRadar`)**: capped at `2` `ContextNote` items sourced from top model/matchup features and
-  tagged `Already in the line` or `Likely Priced In`.
+- **Why the line is here (`ContextRadar`)**: capped at `4` `ContextNote` items (sorted by severity then `Against` first),
+  each carrying `Label`, `Explains` copy, and `Against` (which surfaces the strongest `Against` note as a `Heads up:`
+  line on the glance card even on A grades, and adds a `Heads up` badge in the drawer).
 - **Cleanup Nudge (`CleanupNudge`)**: optional one-line structural improvement (such as dropping heavy chalk `<= -230`
   or resolving a conflicting leg pair), omitted when a build is clean.
 
@@ -312,20 +313,20 @@ values (`clean_hit` / `Clean Hit` / `positive`, `tough_beat` / `Tough Beat` / `n
 `Total Bailout` / `warn`, `book_donation` / `Book Donation` / `bad`), returning the zero value for pushed, voided,
 pending, or ungraded entries.
 
-## v2 Four-Pillar Grading Model (`ActiveEngine = EngineV2`)
+## v2 Grading Model (`ActiveEngine = EngineV2`)
 
-`EngineV2` (`DefaultV2Config`) grades matched legs and slips across four independent `0..100` pillars—`Price & Vig`
-(`price_vig`), `Script Fit` (`script_fit`), `Stability & Tail Risk` (`stability_risk`), and `Context & Traps`
-(`context_traps`)—while populating `CalibratedProb`, `MarketProb`, `CorrMultiplier`, `Uncertain`, and backwards-compatible
-`Factors`.
+`EngineV2` (`DefaultV2Config`) grades matched legs and slips across `Price & Vig` (`price_vig`), `Script Fit`
+(`script_fit`), display-only `Hit Chance` (`hit_chance`), and `Context & Traps` (`context_traps`)—while populating
+`CalibratedProb`, `MarketProb`, `CorrMultiplier`, `Uncertain`, and backwards-compatible `Factors`. (`Stability & Tail
+Risk` is removed.)
 
 ### Pillar Rollup Weights and Score Caps
 
-| Context | `Price & Vig` | `Script Fit` | `Stability & Tail Risk` | `Context & Traps` | Score caps |
-| ------- | ------------- | ------------ | ----------------------- | ----------------- | ---------- |
-| Single leg (no script signal) | `40%` | `0%` | `25%` | `35%` | `<= 72` (`C`) if any `Danger` overlay fires or `Price & Vig < 45` |
-| Single leg (with script signal) | `30%` | `15%` | `25%` | `30%` | `<= 72` (`C`) if any `Danger` overlay fires or `Price & Vig < 45` |
-| Multi-leg slip | `35%` | `25%` | `20%` | `20%` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, or `Price & Vig < 45`; `<= 84` (`B`) on `Warn` conflict or `Uncertain` |
+| Context | `Price & Vig` | `Script Fit` | `Hit Chance` | `Context & Traps` | Score caps |
+| ------- | ------------- | ------------ | ------------ | ----------------- | ---------- |
+| Single leg (no script signal) | `65%` | `0%` | Display-only | `35%` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price & Vig < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
+| Single leg (with script signal) | `55%` | `15%` | Display-only | `30%` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price & Vig < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
+| Multi-leg slip | `50%` | `30%` | Display-only | `20%` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price & Vig < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, `Uncertain`, `unpriced` `Warn` overlay, or `one_way_est` |
 
 A single-leg slip mirrors that leg's score, letter, pillars, and `CalibratedProb` with `CorrMultiplier = 1.0`.
 
@@ -392,15 +393,12 @@ an assumed `÷ 1.045` retail vig fallback:
     `0.85..0.95 -> 45..62`, `< 0.85 -> 15..44`), capped at `<= 44` for `Danger` script conflicts (`trailing_rb`,
     `total_contradiction`), `<= 62` for `Warn` conflicts (`blowout_passing`), and floored at `>= 86` for clean positive
     stacks with `CorrMultiplier >= 1.0`.
-- **`Stability & Tail Risk` (`stability_risk`)**: Starts at `82` (`v2StabilityBase`), penalizes heavy chalk (`<= -230`),
-  low fair probability (`< 0.25 -> -18..-28`, `< 0.38 -> -8`, `>= 0.56` non-chalk `-> +6`), touchdown markets
-  (`ANYTIME_TD -10`, `PASS_TDS -5`), wide distribution tails (`CV >= 0.85` or `Skewness >= 1.5 -> -8`; `CV >= 0.55` or
-  `Skewness >= 1.0 -> -4`; `CV <= 0.32` and `Skewness < 0.7 -> +5`), and early-season `<= 2` game samples (`-4`).
-  Multi-leg slips blend `0.6 * avgLegStability + 0.4 * minLegStability` and apply `-10` when the weakest leg is `< 0.25`
-  (or `-5` when `< 0.35`), with no `"Compounding N legs"` deduction and no slip-level extra-chalk penalty.
-- **`Context & Traps` (`context_traps`)**: Starts at `75`, sums `ScoreDelta` across active `ContextOverlay` findings
-  (clamped to `[-55, +20]`), and surfaces the top 3 findings by severity then magnitude. Multi-leg slips average leg
-  scores or weight `0.4 * avg + 0.6 * worst` whenever any leg sits below `75`.
+- **`Hit Chance` (`hit_chance`)**: Display-only neutral meter (`ToneNeutral`) showing `round(prob * 100)` against the
+  Hit-Rate Realism bar; never moves the letter grade. Heavy chalk (`<= -230`) appears once as a payout note in
+  `Price & Vig` (e.g., `"-300 pays 1.33×"`).
+- **`Context & Traps` (`context_traps`)**: Starts at `75`, sums `ScoreDelta` only across `unpriced` (`FindingKindUnpriced`)
+  findings (clamped to `[-55, +20]`), while `explains` (`FindingKindExplains`) findings contribute `0` score delta.
+  Multi-leg slips average leg scores or weight `0.4 * avg + 0.6 * worst` whenever any leg sits below `75`.
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)
 
@@ -418,22 +416,21 @@ Multi-leg slips compute joint hit probability deterministically without random j
 
 ### Extensible Context & Injury Overlays (`DefaultContextOverlays`)
 
-`EvaluateOverlays` runs 12 ordered `ContextOverlay` checks on every leg without modifying or retraining `v2.json.gz`:
+`EvaluateOverlays` runs 11 ordered `ContextOverlay` checks on every leg without modifying or retraining `v2.json.gz`. Only `unpriced` findings move `Context & Traps` or cap the letter; `explains` findings contribute `0` score delta and populate **Why the line is here**:
 
-| Overlay rule | Severity | Pillar delta | Heightened uncertainty | Trigger |
-| ------------ | -------- | ------------ | ---------------------- | ------- |
-| `player_injury_status` | `Danger`/`Warn`/`Info` | `-20` to `0` | Yes | Player listed `Out`/`IR` (`-20` Over, `-10` Under), `Doubtful` (`-15`/`-5`), or `Questionable` (`-6` Over, `0` Under) in `Game.Injuries`. |
-| `teammate_out_bump` | `Info` | `+5` | Yes | Same-team, same-position (`WR`/`TE`/`RB`) teammate listed `Out` on a receiving/rushing Over or `ANYTIME_TD` `YES`. |
-| `qb_drag` | `Info` | `-8` | No | Fresh nfelo QB adjustment `<= -30` Elo on favorite spread/ML or passing/receiving/team-total Over. |
-| `wind` | `Warn`/`Danger` | `-8` / `-18` | No | Outdoor wind `>= 15` mph / gusts `>= 25` mph (`-8`) or wind `>= 20` mph (`-18`) on passing/receiving/kicking/total Overs. |
-| `fake_weather` | `Info` | `-3` | No | Outdoor light rain (`0 < precip < 0.1` in/hr) and wind `< 10` mph on `TOTAL` `UNDER`. |
-| `hook` | `Warn` | `-10` (`-4` w/ cushion) | No | Spread at `-3.5`, `+2.5`, `-7.5`, or `+6.5`; softened to `-4` with `>= +2` nfelo spread cushion. |
-| `total_key_number` | `Info` | `-5` | No | Game `TOTAL` within `0.5` of `37`, `41`, `43`, `44`, `47`, or `51`. |
-| `shrinking_role` | `Warn` | `-15` | Yes | Last-2-game `OffensePct` dropped `>= 15` pp or `TargetShare` dropped `>= 8` pp vs. season average. |
-| `td_spike_risk` | `Info` | `-6` | No | `ANYTIME_TD` `YES` with `>= 3` L3 TDs on `< 15%` target share and `< 8` carries/g, or `PASS_TDS` Over with `>= 6` L3 TDs on `<= 0` avg `TotalEPA`. |
-| `narrative_streak_trap` | `Warn` | `-8` | No | `OVER` cleared 5 straight games, yet fair probability `< 0.50` or line jumped materially (`>= max(3, 5%*L5Mean)` yds / `>= max(0.5, 8%*L5Mean)` count) above recent average/median with fair prob `< 0.55`. |
-| `model_market_divergence` | `Warn` | `-4` | Yes | Raw model probability and exact-line sharp market anchor differ by `>= 0.08`. |
-| `external_context_signals` | Caller-defined | Caller-defined | Caller-defined | Structured `ContextSignal` items attached to `Game.ContextSignals` or `PlayerStats.ContextSignals`. |
+| Overlay rule | Kind | Severity | Pillar delta | Heightened uncertainty | Trigger |
+| ------------ | ---- | -------- | ------------ | ---------------------- | ------- |
+| `player_injury_status` | `unpriced` | `Danger`/`Warn`/`Info` | `-20` to `0` (caps `72`/`84`) | Yes | Player listed `Out`/`IR` (`-20` Over, `-10` Under), `Doubtful` (`-15`/`-5`), or `Questionable` (`-6` Over, `0` Under) in `Game.Injuries`. |
+| `teammate_out_bump` | `explains` | `Info` | `0` | Yes | Same-team, same-position (`WR`/`TE`/`RB`) teammate listed `Out` on a receiving/rushing Over or `ANYTIME_TD` `YES`. |
+| `qb_drag` | `explains` | `Info` | `0` | No | Fresh nfelo QB adjustment `<= -30` Elo on favorite spread/ML or passing/receiving/team-total Over. |
+| `wind` | `explains` | `Warn`/`Danger` | `0` | No | Outdoor wind `>= 15` mph / gusts `>= 25` mph or wind `>= 20` mph on passing/receiving/kicking/total Overs (`Against = true`). |
+| `fake_weather` | `explains` | `Info` | `0` | No | Outdoor light rain (`0 < precip < 0.1` in/hr) and wind `< 10` mph on `TOTAL` `UNDER`. |
+| `hook` | `explains` | `Warn` | `0` | No | Spread at `-3.5`, `+2.5`, `-7.5`, or `+6.5`. |
+| `total_key_number` | `explains` | `Info` | `0` | No | Game `TOTAL` within `0.5` of `37`, `41`, `43`, `44`, `47`, or `51`. |
+| `shrinking_role` | `explains` | `Warn` | `0` | Yes | Last-2-game `OffensePct` dropped `>= 15` pp or `TargetShare` dropped `>= 8` pp vs. season average (`Against = true`). |
+| `td_spike_risk` | `explains` | `Info` | `0` | No | `ANYTIME_TD` `YES` with `>= 3` L3 TDs on `< 15%` target share and `< 8` carries/g, or `PASS_TDS` Over with `>= 6` L3 TDs on `<= 0` avg `TotalEPA`. |
+| `narrative_streak_trap` | `explains` | `Warn` | `0` | No | `OVER` cleared 5 straight games, yet fair probability `< 0.50` or line jumped materially above recent average/median with fair prob `< 0.55`. |
+| `external_context_signals` | `unpriced` if `Unpriced`, else `explains` | Caller-defined | Caller-defined (`0` if `explains`) | Caller-defined | Structured `ContextSignal` items attached to `Game.ContextSignals` or `PlayerStats.ContextSignals`. |
 
 ## v1 Additive Rubric Reference (`EngineV1` / `RubricV1`)
 

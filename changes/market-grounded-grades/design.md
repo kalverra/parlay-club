@@ -459,7 +459,7 @@ unit-tested)
   - Add the glance-card heads-up line, showing the strongest `Against` note even on A grades.
   - Remove the "Already in the line" Why popover. Update the model card copy.
   - Tests assert no "Already in the line" or "Likely Priced In" strings remain in templates or output.
-- [ ] Docs: amend the glossary's **Build grade** term to say it scores price against the fair reference, script fit, and
+- [x] Docs: amend the glossary's **Build grade** term to say it scores price against the fair reference, script fit, and
       unpriced risk (no priced-in context). Add the **Fair reference** term. Update `docs/concepts/analyzer.md`,
       `docs/reference/analyzer-rules.md`, `docs/concepts/docs-hub.md` (bubble anchors), and `docs/concepts/slips.md` for
       the new sections.

@@ -32,8 +32,10 @@ analyzer package and the eval cache.
 - **Glossary (`GET /docs/glossary`)**: a static term list at `#term-<slug>` covering odds, usage, and betting ideas.
   `?q=` filters the terms in memory by name, category, summary, or example.
 - **Grading & Rules (`GET /docs/grading`)**: live Build Grade ground rules (separating Vegas Implied, Fair No-Vig Est.,
-  and Model Context, with Already in the line context framing), four-pillar rubric, uncertainty badge behavior, active
-  engine badge, A–F bands, v1 rubric reference, and every warning rule, so the guide cannot drift from live thresholds.
+  and Model Context, with Why the line is here context framing and the four-bullet Model Card at `#build-grades`),
+  v2 pillar rubric (`#pillars`), leg and slip band rules (`#leg-grades`, `#slip-grade`), pick-board badge definitions
+  (`#suggestions`), uncertainty badge behavior, active engine badge, v1 rubric reference, and every warning rule
+  (`#rules`, `#rule-<id>`), so the guide cannot drift from live thresholds.
 - **Eval Results (`GET /docs/evals`)**: two-track model evaluation (Explaining Vegas vs. Beating Vegas) and calibration
   across settled legs and slips.
 

@@ -213,7 +213,7 @@ badge on totals and O/U props, human-first `Vegas Implied` `1 in X` copy ahead o
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
 other slips), the model chip, the Build Grade pill (plus up to 3 clickable Signal Pills), and the result. Tapping the
 Build Grade pill or any Signal Pill opens the 3-layer Build Grade drawer (Ground-Rule Banner, separated Market Reality
-vs. Slip Diagnostics, optional cleanup nudge, and inline Layer 3 "Why?" popovers + Model Card). A matched player leg
+vs. Slip Diagnostics, Why the line is here notes, optional cleanup nudge, and inline Layer 3 "Why?" popovers + Model Card). A matched player leg
 shows the player's portrait (or team logo, or initials); a team leg shows the team logo; a `TOTAL` leg shows paired away
 and home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the
 odds (`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live. `db.Store.CreateLeg` starts every leg
@@ -423,7 +423,7 @@ or player sheet below it when a link names one.
   quoted by both DraftKings and FanDuel and score them with `analyzer.ScoreLeg` with zero paid API credits. Each card
   links to `/research/bet` (keyed by `db.SameSelection` so links survive drift) and offers "+ Add" via
   `GET /bets/add-sheet` into `#bet-add-dialog`. `/research/bet` leads with the bet summary (with Over/Under badge) and
-  add-to-slip actions, then a 2-column FD vs DK snapshot (home book first), de-vig edge, 4-pillar bars, and warnings,
+  add-to-slip actions, then a 2-column FD vs DK snapshot (home book first), de-vig edge, pillar bars, and warnings,
   followed by visual player/team charts, lower-fold full breakdown with a collapsed "Compare all N books" section, and
   related bets (direct "+ Add" when `slip_id` is an eligible active slip, or `#bet-add-dialog` otherwise); filters and
   sorts are in [the routes](../reference/routes.md#research).

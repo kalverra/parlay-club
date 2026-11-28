@@ -39,11 +39,19 @@ _Avoid:_ first game, deadline
 
 ## Build grade
 
-A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) that scores how cleanly
-a leg or slip is constructed across price vig, leg synergy, hit-rate realism, and priced-in context. It measures
-structural quality, not predictive edge over Vegas.
+A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) that scores price
+against the fair reference, script fit, and unpriced risk (no priced-in context). It measures structural quality, not
+predictive edge over Vegas.
 
 _Avoid:_ edge score, lock
+
+## Fair reference
+
+The de-vigged market probability (`FairRef`) used to score a leg or slip, resolved in order from Tier 1/2 sharp books,
+Tier 3 consensus, Tier 4 same-book two-way quotes, or a one-way hold estimate for `ANYTIME_TD`. Legs with none receive
+no letter grade.
+
+_Avoid:_ model fair value, true probability
 
 ## Correlation tax
 
