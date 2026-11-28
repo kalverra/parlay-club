@@ -542,6 +542,6 @@ Risk: low (record views and eval output are covered by existing render and metri
 - [x] Soften the `ClassifyProcessOutcome` summaries per the design table across slips, `/record`, and member history.
   - Add the per-leg line-move metric to slips-mode evals by grade band, shown in Grading Results with provenance.
   - Tests: record render strings and line-move math (same book vs. consensus fallback, mismatched line skipped).
-- [ ] Docs: amend the glossary's **Process vs. Outcome** definition to describe price-based process (no claims of
+- [x] Docs: amend the glossary's **Process vs. Outcome** definition to describe price-based process (no claims of
       flagged traps). Update `docs/concepts/record-book.md` and the Grading Results section of
       `docs/concepts/analyzer.md`.

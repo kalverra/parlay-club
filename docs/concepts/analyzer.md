@@ -202,11 +202,13 @@ cached SQLite odds using `LoadBoardSignals` and non-green Build Grade tokens, wi
 ## Post-game Process vs. Outcome
 
 Once a slip settles, pre-kickoff Build Grades pair with the settled Won or Lost result on `/slips/{id}`, `/record`, and
-`/record/members/{id}` to separate decision quality from variance: A–B grades yield **Clean Hit** (Won) or
-**Tough Beat** (Lost), while C–F grades yield **Total Bailout** (Won) or **Book Donation** (Lost).
-`ClassifyProcessOutcome` and `ClassifyProcessResult` (`internal/analyzer/diagnostics.go`) compute this 2×2 matrix from
-leak-free pre-kickoff grades reconstructed by `SuiteReport.SlipGrades` (`internal/eval/metrics.go`), leaving pushed,
-voided, pending, and ungraded entries unclassified.
+`/record/members/{id}` to separate price-based process from variance: fair-priced `A`–`B` grades yield **Clean Hit**
+(Won, *"Fair price, and it paid."*) or **Tough Beat** (Lost, *"Fair price, didn't land. That's variance."*), while
+steep-priced `C`–`F` grades yield **Total Bailout** (Won, *"Steep price, but it hit."*) or **Book Donation** (Lost,
+*"Steep price, and it didn't land."*). `ClassifyProcessOutcome` and `ClassifyProcessResult`
+(`internal/analyzer/diagnostics.go`) compute this 2×2 matrix from leak-free pre-kickoff grades reconstructed by
+`SuiteReport.SlipGrades` (`internal/eval/metrics.go`), leaving pushed, voided, pending, and ungraded entries
+unclassified.
 
 ### Offline evals and engine comparison
 
@@ -216,7 +218,11 @@ logs, injuries, rosters, and sharp benchmarks only from pre-kickoff archive payl
 (`ModeSlips`) and market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**,
 records provenance (data source, sample count, weeks, and books) on every suite section rendered in Grading Results
 (`/docs/evals`), exports per-book pre-kickoff lines, and writes `gates.json` over weeks strictly after the embedded
-artifact's calibration weeks. `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
+artifact's calibration weeks. In slips mode (`ModeSlips`), Grading Results (`/docs/evals`) and `cmd/eval` band tables
+also report per-leg **Line Move** by grade band (`BandStats.AvgLineMove` / `LineMoveCount`), comparing the leg's
+implied probability at `legs.created_at` with the newest archived pre-kickoff price for the same book (when unique) or
+pre-kickoff consensus at the exact same line (skipping mismatched lines); line movement is not shown on individual
+slips. `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
 [Local development](../guides/local-dev.md#offline-grading-evals).
 
 ## Docs hub and help bubbles

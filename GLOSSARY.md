@@ -60,9 +60,9 @@ as a percentage.
 
 ## Process vs. Outcome
 
-A post-game 2x2 classification pairing a pre-kickoff build grade (`A`–`B` vs. `C`–`F`) with a settled `Won` or `Lost`
-result: `Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`. Pushed, voided, pending, and ungraded entries
-are left unclassified.
+A post-game 2x2 classification pairing price-based pre-kickoff process—a fair-priced build grade (`A`–`B`) versus a
+steep-priced build grade (`C`–`F`)—with a settled `Won` or `Lost` result: `Clean Hit`, `Tough Beat`, `Total Bailout`, or
+`Book Donation`. Pushed, voided, pending, and ungraded entries are left unclassified.
 
 ## Model lean
 

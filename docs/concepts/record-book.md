@@ -112,9 +112,12 @@ oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}
 
 - **Week and slip name**
 - **Build Grade pill** (`Build A`–`Build F`, omitted when ungraded in `SuiteReport.SlipGrades`)
-- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the pre-kickoff Build Grade and
-  settled slip result: `Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`; omitted for pushes or ungraded
-  slips)
+- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from price-based pre-kickoff process and
+  the settled slip result, omitted for pushes or ungraded slips):
+  - **Clean Hit** (A–B, Won): *"Fair price, and it paid."*
+  - **Tough Beat** (A–B, Lost): *"Fair price, didn't land. That's variance."*
+  - **Total Bailout** (C–F, Won): *"Steep price, but it hit."*
+  - **Book Donation** (C–F, Lost): *"Steep price, and it didn't land."*
 - **Slip result pill** (`WON`, `LOST`, or `PUSH`)
 
 ## Member bet history
