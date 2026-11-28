@@ -74,10 +74,96 @@ function restorePickDetailOpenState() {
   keptDetailOpenKeys = new Set();
 }
 
+// Live value flashes. Before a swap, remember the text of every [data-live-key]
+// in the target. After the swap, briefly flash only the keys that existed
+// before and changed. A key that turns up for the first time (a new game or
+// filter) never flashes, so navigation stays quiet.
+const liveFlashClass = "live-flash";
+const liveSnapshotTTLMs = 10 * 1000;
+let liveSwapSnapshots = [];
+
+function snapshotLiveValues(root) {
+  const values = new Map();
+  if (!root || !root.querySelectorAll) {
+    return values;
+  }
+
+  for (const element of root.querySelectorAll("[data-live-key]")) {
+    const key = element.getAttribute("data-live-key");
+    if (key && !values.has(key)) {
+      values.set(key, element.textContent.trim());
+    }
+  }
+  return values;
+}
+
+function rememberLiveValues(target) {
+  if (!target || !target.querySelectorAll) {
+    return;
+  }
+
+  liveSwapSnapshots.push({
+    id: target.id || "",
+    at: Date.now(),
+    values: snapshotLiveValues(target),
+  });
+}
+
+function takeLiveValues(root) {
+  const now = Date.now();
+  liveSwapSnapshots = liveSwapSnapshots.filter((snapshot) => now - snapshot.at < liveSnapshotTTLMs);
+
+  const id = root && root.id ? root.id : "";
+  for (let i = liveSwapSnapshots.length - 1; i >= 0; i -= 1) {
+    if (liveSwapSnapshots[i].id === id) {
+      return liveSwapSnapshots.splice(i, 1)[0].values;
+    }
+  }
+  return null;
+}
+
+function liveSwapRoot(event) {
+  const detail = (event && event.detail) || {};
+  const elt = detail.elt;
+  if (elt && elt.nodeType === 1 && elt.isConnected) {
+    return elt;
+  }
+  const target = detail.target;
+  if (target && target.id) {
+    return document.getElementById(target.id) || target;
+  }
+  return target || document;
+}
+
+function flashLiveChanges(root, before) {
+  if (!before || !root || !root.querySelectorAll) {
+    return;
+  }
+
+  for (const element of root.querySelectorAll("[data-live-key]")) {
+    const key = element.getAttribute("data-live-key");
+    if (!key || !before.has(key) || before.get(key) === element.textContent.trim()) {
+      continue;
+    }
+
+    element.classList.add(liveFlashClass);
+    const clear = () => element.classList.remove(liveFlashClass);
+    element.addEventListener("animationend", clear, { once: true });
+    element.addEventListener("animationcancel", clear, { once: true });
+    // A reduced-motion rule turns the animation off, so animationend may
+    // never fire. Clear the class on a timer either way.
+    setTimeout(clear, 1000);
+  }
+}
+
 document.addEventListener("htmx:beforeSwap", (event) => {
   const pane = document.querySelector("[data-keep-scroll]");
   keptScrollTop = pane ? pane.scrollTop : null;
   snapshotPickDetailOpenState(event.detail && event.detail.target);
+
+  if (!event.detail || event.detail.shouldSwap !== false) {
+    rememberLiveValues(event.detail && event.detail.target);
+  }
 
   if (formForEvent(event)?.id === "bug-report-form" && event.detail?.xhr?.status === 400) {
     const errorSlot = document.getElementById("bug-report-error");
@@ -93,6 +179,8 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 // before the swap.
 document.addEventListener("htmx:afterSwap", (event) => {
   const target = (event.detail && event.detail.target) || document;
+  const flashRoot = liveSwapRoot(event);
+  const liveValues = takeLiveValues(flashRoot);
   formatTimes(target);
   renderLiveStatus();
 
@@ -106,6 +194,8 @@ document.addEventListener("htmx:afterSwap", (event) => {
       return;
     }
   }
+
+  flashLiveChanges(flashRoot, liveValues);
 
   const pane = document.querySelector("[data-keep-scroll]");
   if (pane && keptScrollTop !== null) {

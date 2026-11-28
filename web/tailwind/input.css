@@ -452,6 +452,30 @@
   }
 }
 
+/* A changed live value gets one short fade-out highlight. The class is added
+   by app.js after an HTMX swap and removed when the animation ends. */
+@keyframes live-flash {
+  from {
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.live-flash {
+  border-radius: 0.25rem;
+  animation: live-flash 850ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-flash {
+    animation: none;
+  }
+}
+
 /* The detail tab bar scrolls sideways on a phone without a visible bar. */
 .no-scrollbar {
   scrollbar-width: none;

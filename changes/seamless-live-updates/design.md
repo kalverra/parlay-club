@@ -221,7 +221,7 @@ Complexity: low (local template tagging, CSS keyframe token styling, and a self-
 Risk: low (purely visual enhancement with zero server-state or billing impact; mistakes are immediately visible and
 trivial to revert)
 
-- [ ] Add `data-live-key` attributes to pick-board odds/line cells and live slip score, stat, and probability elements
+- [x] Add `data-live-key` attributes to pick-board odds/line cells and live slip score, stat, and probability elements
       in `web/templates/partials.html`, add the 850ms `.live-flash` keyframe animation (with `prefers-reduced-motion`
       guard) in `web/tailwind/input.css`, regenerate `web/static/app.css`, implement the swap diff in
       `web/static/app.js`, and add template and static assertions.

@@ -162,7 +162,7 @@
           <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
             <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Now</p>
             <div class="mt-0.5 flex flex-wrap items-baseline gap-1.5">
-              <span class="text-base font-semibold tabular-nums text-ink">
+              <span class="text-base font-semibold tabular-nums text-ink" data-live-key="parlay-prob:{{.Slip.ID}}">
                 {{if .Slip.Live.LiveChance}}{{.Slip.Live.LiveChance}}{{else}}&mdash;{{end}}
               </span>
               {{if .Slip.Live.ProbDelta}}
@@ -201,10 +201,10 @@
           </div>
           <div class="flex shrink-0 items-center gap-2">
             {{if .ScoreLabel}}
-              <span class="font-mono text-sm font-bold tabular-nums text-ink">{{.ScoreLabel}}</span>
+              <span class="font-mono text-sm font-bold tabular-nums text-ink" data-live-key="score:{{.GameID}}">{{.ScoreLabel}}</span>
             {{end}}
             {{if eq .Status "LIVE"}}
-              <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold text-positive-ink">
+              <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold text-positive-ink" data-live-key="clock:{{.GameID}}">
                 {{if .ClockLabel}}{{.ClockLabel}}{{else}}Live{{end}}
               </span>
             {{else if eq .Status "FINAL"}}
@@ -319,7 +319,7 @@
                     ></div>
                   </div>
                   <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-ink-muted">
-                    <span class="min-w-0 truncate">
+                    <span class="min-w-0 truncate" data-live-key="leg-stat:{{$leg.ID}}">
                       {{- .StatLabel -}}
                       {{- if and .StatLabel .ClockLabel }} · {{end -}}
                       {{- .ClockLabel -}}
@@ -327,7 +327,7 @@
                     <div class="flex shrink-0 items-center gap-1.5 tabular-nums" data-leg-chances>
                       <span>Before {{if .PreGameChance}}{{.PreGameChance}}{{else}}&mdash;{{end}}</span>
                       <span aria-hidden="true" class="text-ink-subtle">&rarr;</span>
-                      <span class="font-semibold text-ink">Now {{if .LiveChance}}{{.LiveChance}}{{else}}&mdash;{{end}}</span>
+                      <span class="font-semibold text-ink" data-live-key="leg-prob:{{$leg.ID}}">Now {{if .LiveChance}}{{.LiveChance}}{{else}}&mdash;{{end}}</span>
                       {{if .ProbDelta}}
                         <span class="rounded px-1 py-0.5 text-[10px] font-semibold {{if eq .ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-ink-muted{{end}}">
                           {{.ProbDelta}}
@@ -476,7 +476,7 @@
         </div>
         {{if .Slip.Live.LiveChance}}
           <div class="flex shrink-0 items-center gap-1 text-xs">
-            <span class="font-semibold text-ink">Live chance {{.Slip.Live.LiveChance}}</span>
+            <span class="font-semibold text-ink" data-live-key="parlay-prob:{{.Slip.ID}}">Live chance {{.Slip.Live.LiveChance}}</span>
             {{if .Slip.Live.PreGameChance}}
               <span class="text-ink-muted">· Pre-game {{.Slip.Live.PreGameChance}}</span>
             {{end}}
@@ -668,13 +668,13 @@
                     ></div>
                   </div>
                   <div class="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-                    <span class="min-w-0 truncate">
+                    <span class="min-w-0 truncate" data-live-key="leg-stat:{{$leg.ID}}">
                       {{- .StatLabel -}}
                       {{- if and .StatLabel .ClockLabel }} · {{end -}}
                       {{- .ClockLabel -}}
                     </span>
                     {{if .LiveChance}}
-                      <span class="shrink-0 font-semibold text-ink">{{.LiveChance}}</span>
+                      <span class="shrink-0 font-semibold text-ink" data-live-key="leg-prob:{{$leg.ID}}">{{.LiveChance}}</span>
                     {{end}}
                   </div>
                 </div>
@@ -2144,8 +2144,8 @@
           type="submit"
           class="w-full rounded-lg border border-positive bg-positive-soft px-3 py-2 text-left text-sm font-medium text-positive-ink hover:opacity-90"
         >
-          <span class="block truncate">{{.Text}}</span>
-          <span class="mt-0.5 block text-xs font-normal opacity-85">{{if .ImpliedChance}}<span title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span> &middot; tap to remove</span>
+          <span class="block truncate" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{.Text}}</span>
+          <span class="mt-0.5 block text-xs font-normal opacity-85">{{if .ImpliedChance}}<span title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span> &middot; tap to remove</span>
           {{if .SplitLine}}<span class="mt-1 inline-block">{{template "split-line-badge" .SplitLine}}</span>{{end}}
           {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-line-strong bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
         </button>
@@ -2196,8 +2196,8 @@
         type="submit"
         class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-sm font-medium text-ink hover:border-accent"
       >
-        <span class="block truncate">{{.Text}}</span>
-        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span> &middot; tap to switch</span>
+        <span class="block truncate" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{.Text}}</span>
+        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span> &middot; tap to switch</span>
         {{if .SplitLine}}<span class="mt-1 inline-block">{{template "split-line-badge" .SplitLine}}</span>{{end}}
         {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
       </button>
@@ -2210,8 +2210,8 @@
       hx-target="#pick-swap-body"
       hx-swap="innerHTML"
     >
-      <span class="block truncate">{{.Text}}</span>
-      <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span> &middot; swap in</span>
+      <span class="block truncate" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{.Text}}</span>
+      <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span> &middot; swap in</span>
       {{if .SplitLine}}<span class="mt-1 inline-block">{{template "split-line-badge" .SplitLine}}</span>{{end}}
       {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
     </button>
@@ -2236,8 +2236,8 @@
         type="submit"
         class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-sm font-medium text-ink hover:border-accent"
       >
-        <span class="block truncate">{{.Text}}</span>
-        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span> &middot; tap to add</span>
+        <span class="block truncate" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{.Text}}</span>
+        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span> &middot; tap to add</span>
         {{if .SplitLine}}<span class="mt-1 inline-block">{{template "split-line-badge" .SplitLine}}</span>{{end}}
         {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
       </button>
@@ -2681,7 +2681,7 @@
 <div id="{{.ID}}" class="pick-line-group">
   {{if .IsOU}}
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono tabular-nums text-ink">{{.SharedLine}}</span>{{end}}</p>{{end}}
+      {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}</p>{{end}}
       {{if .SplitLine}}
         {{template "split-line-badge" .SplitLine}}
       {{end}}
@@ -2724,11 +2724,11 @@
         <span class="flex items-center justify-between gap-1.5">
           <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
             <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-            <span>{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
+            <span data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
           </span>
           <span class="shrink-0 text-xs font-semibold" aria-hidden="true">&#10003;</span>
         </span>
-        <span class="mt-0.5 block text-xs font-normal opacity-85">{{if .ImpliedChance}}<span title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span></span>
+        <span class="mt-0.5 block text-xs font-normal opacity-85">{{if .ImpliedChance}}<span title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span></span>
         {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-line-strong bg-surface px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
       </button>
     </form>
@@ -2781,9 +2781,9 @@
       >
         <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
           <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-          <span>{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
+          <span data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
         </span>
-        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span></span>
+        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span></span>
         {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
       </button>
     </form>
@@ -2798,9 +2798,9 @@
     >
       <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
         <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-        <span>{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
+        <span data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
       </span>
-      <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span></span>
+      <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span></span>
       {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
     </button>
   {{else}}
@@ -2826,9 +2826,9 @@
       >
         <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
           <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-          <span>{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
+          <span data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
         </span>
-        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds">{{.Price}}</span></span>
+        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span></span>
         {{if .Badge}}<span class="mt-1 inline-block rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-ink">{{.Badge}}</span>{{end}}
       </button>
     </form>
@@ -3233,7 +3233,7 @@
                 <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                   {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=%s#leg-grades" $guideFrom) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
                   {{if .ImpliedChance}}<span class="font-medium text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span>{{end}}
-                  <span class="ui-odds">{{.Price}}</span>
+                  <span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span>
                   {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                   {{if .ResearchURL}}<a href="{{.ResearchURL}}" class="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>{{end}}
                 </div>
@@ -3322,7 +3322,7 @@
                   <div class="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
                     <span class="truncate font-medium text-ink">{{.Text}}</span>
                     {{if .ImpliedChance}}<span class="text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}}</span>{{end}}
-                    <span class="ui-odds">{{.Price}}</span>
+                    <span class="ui-odds" data-live-key="pick:{{.GameID}}:{{.Market}}:{{.Team}}:{{.PlayerName}}:{{.Side}}:price">{{.Price}}</span>
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if .ResearchURL}}<a href="{{.ResearchURL}}" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>{{end}}
                   </div>

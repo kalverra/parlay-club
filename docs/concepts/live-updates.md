@@ -146,6 +146,10 @@ plain URL. When `data-live-url` is present, the client opens one `EventSource`.
 - The slip body lives in `#slip-shell`. When a panel swap reports a different `data-live-mode`, the client updates the
   outer section and swaps the shell in place with an HTMX Ajax call instead of reloading the page. The event stream and
   its cadence stay connected, so kickoff and grading transitions do not flash the page or drop the stream.
+- Values that move on their own carry `data-live-key`: pick-board odds and lines, live game scores and clocks, leg stats
+  and live hit chances, and the parlay's live chance. Before a swap the client snapshots those keys inside the swap
+  target, and after the swap it adds `.live-flash` only where an existing key's text changed. New keys (another game or
+  filter) never flash, and `prefers-reduced-motion` turns the 850ms fade off.
 - After every `htmx:afterSwap`, `<time>` elements are formatted in local time with `Intl.DateTimeFormat`.
 
 Closing on hide matters on iOS Safari, which drops background connections and would otherwise leave a dead stream.

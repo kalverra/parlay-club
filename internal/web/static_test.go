@@ -226,6 +226,47 @@ func TestAppJSWakesTheStreamAtKickoff(t *testing.T) {
 	assert.Contains(t, script, "scheduleKickoffWake()", "the page arms the wake-up on load")
 }
 
+func TestAppJSFlashesChangedLiveValues(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`"data-live-key"`,
+		"snapshotLiveValues",
+		"rememberLiveValues",
+		"takeLiveValues",
+		`liveFlashClass = "live-flash"`,
+		"flashLiveChanges",
+		"animationend",
+		"animationcancel",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	before := strings.Index(script, `document.addEventListener("htmx:beforeSwap"`)
+	require.NotEqual(t, -1, before, "the swap handler snapshots old values")
+	assert.Contains(t, script[before:], "rememberLiveValues(")
+
+	after := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
+	require.NotEqual(t, -1, after, "the swap handler flashes new values")
+	assert.Contains(t, script[after:], "flashLiveChanges(")
+}
+
+func TestStaticCSSFlashesChangedLiveValues(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	assert.Contains(t, style, "@keyframes live-flash")
+	assert.Contains(t, style, ".live-flash")
+	assert.Contains(t, style, "prefers-reduced-motion")
+}
+
 func TestStaticHasTheInstallIcons(t *testing.T) {
 	t.Parallel()
 

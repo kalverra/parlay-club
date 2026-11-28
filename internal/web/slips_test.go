@@ -3091,6 +3091,13 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		assert.Equal(t, 3, strings.Count(body, "data-leg-chances"))
 		assert.Contains(t, body, "Sam")
 
+		// Live values carry stable keys for the client's change flash.
+		assert.Contains(t, body, `data-live-key="score:live-view-g1"`)
+		assert.Contains(t, body, `data-live-key="clock:live-view-g1"`)
+		assert.Contains(t, body, fmt.Sprintf(`data-live-key="parlay-prob:%d"`, fixture.slip.ID))
+		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-stat:`))
+		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-prob:`))
+
 		// Collapsed secondary <details> below #slip-panel containing export/payout/wager/activity.
 		panelIdx := strings.Index(body, `id="slip-panel"`)
 		secondaryIdx := strings.Index(body, `data-live-secondary`)
