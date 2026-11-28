@@ -143,3 +143,29 @@ func TestPushSubscriptionsCascadeWithTheirUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, subs)
 }
+
+func TestReservePushLogLegGradedDedupesPerLegOutcome(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Sunday Slate", 2, ada)
+
+	reserved, err := store.ReservePushLog(t.Context(), db.PushLogLegGraded, slip.ID, 0, "10:WON")
+	require.NoError(t, err)
+	assert.True(t, reserved)
+
+	reserved, err = store.ReservePushLog(t.Context(), db.PushLogLegGraded, slip.ID, 0, "10:WON")
+	require.NoError(t, err)
+	assert.False(t, reserved, "identical leg outcome is deduped")
+
+	reserved, err = store.ReservePushLog(t.Context(), db.PushLogLegGraded, slip.ID, 0, "10:LOST")
+	require.NoError(t, err)
+	assert.True(t, reserved, "a flipped leg outcome is reserved")
+
+	reserved, err = store.ReservePushLog(t.Context(), db.PushLogLegGraded, slip.ID, 0, "11:WON")
+	require.NoError(t, err)
+	assert.True(t, reserved, "a different leg is reserved")
+}

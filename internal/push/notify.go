@@ -26,8 +26,12 @@ func (s *Service) Notify(ctx context.Context, e slips.Event) {
 	switch e.Kind {
 	case slips.EventLegsAdded:
 		s.notifyLegsAdded(ctx, e)
+	case slips.EventMemberLocked:
+		s.notifyMemberLocked(ctx, e)
 	case slips.EventSlipLocked:
 		s.notifySlipLocked(ctx, e)
+	case slips.EventLegGraded:
+		s.notifyLegGraded(ctx, e)
 	case slips.EventSlipGraded:
 		s.notifySlipGraded(ctx, e)
 	}
@@ -52,6 +56,23 @@ func (s *Service) notifyLegsAdded(ctx context.Context, e slips.Event) {
 	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
 }
 
+// notifyMemberLocked tells the other members that one member locked in while
+// the slip is still OPEN.
+func (s *Service) notifyMemberLocked(ctx context.Context, e slips.Event) {
+	slip, err := s.store.SlipByID(ctx, e.SlipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
+		return
+	}
+	actor, err := s.store.UserByID(ctx, e.ActorID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("user", e.ActorID).Msg("push: load actor")
+		return
+	}
+	m := memberLockedMessage(slip, actor.Name, e.LockedCount, e.MemberCount)
+	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
+}
+
 // notifySlipLocked tells the other members that the slip is ready to place.
 func (s *Service) notifySlipLocked(ctx context.Context, e slips.Event) {
 	slip, err := s.store.SlipByID(ctx, e.SlipID)
@@ -60,6 +81,40 @@ func (s *Service) notifySlipLocked(ctx context.Context, e slips.Event) {
 		return
 	}
 	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), slipLockedMessage(slip))
+}
+
+// notifyLegGraded tells active members when one or more legs settle as WON or
+// LOST. Each leg outcome is reserved in push_log so retries and repeated
+// identical grades stay quiet, while a manual flip still notifies once.
+func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
+	fresh := make([]slips.LegGradeEvent, 0, len(e.LegGrades))
+	for _, lg := range e.LegGrades {
+		if lg.Result != parlay.Won && lg.Result != parlay.Lost {
+			continue
+		}
+		key := fmt.Sprintf("%d:%s", lg.LegID, lg.Result)
+		reserved, err := s.store.ReservePushLog(ctx, db.PushLogLegGraded, e.SlipID, 0, key)
+		if err != nil {
+			s.logger.Warn().Err(err).Int64("slip", e.SlipID).Int64("leg", lg.LegID).Msg("push: reserve leg grade")
+			continue
+		}
+		if reserved {
+			fresh = append(fresh, lg)
+		}
+	}
+	if len(fresh) == 0 {
+		return
+	}
+	slip, err := s.store.SlipByID(ctx, e.SlipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
+		return
+	}
+	m, ok := legGradedMessage(slip, fresh)
+	if !ok {
+		return
+	}
+	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
 }
 
 // notifySlipGraded tells every member how the slip ended. One reservation in
@@ -118,24 +173,90 @@ func legsAddedMessage(slip db.Slip, actorName string, count int, selection strin
 	return slipMessage(slip, body)
 }
 
+// memberLockedMessage announces one member locking in while others remain.
+func memberLockedMessage(slip db.Slip, actorName string, lockedCount, memberCount int) Message {
+	m := slipMessage(slip, fmt.Sprintf("%s locked in (%d/%d ready)", actorName, lockedCount, memberCount))
+	m.Tag = fmt.Sprintf("slip-%d-lock", slip.ID)
+	return m
+}
+
 // slipLockedMessage announces that the last member locked in.
 func slipLockedMessage(slip db.Slip) Message {
 	return slipMessage(slip, "Everyone's locked in. Time to place it.")
 }
 
-// slipGradedMessage announces the slip's final result. It reports false for a
-// slip that has not been graded.
-func slipGradedMessage(slip db.Slip) (Message, bool) {
-	switch slip.Result {
-	case parlay.Won:
-		return slipMessage(slip, slip.Name+" cashed!"), true
-	case parlay.Lost:
-		return slipMessage(slip, slip.Name+" came up short."), true
-	case parlay.Push, parlay.Void:
-		return slipMessage(slip, slip.Name+" pushed. Stakes back."), true
+// legGradedMessage announces one settled leg or collapses a multi-leg batch on
+// the same slip into one summary. It reports false when no WON/LOST legs are
+// present.
+func legGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent) (Message, bool) {
+	if len(legGrades) == 0 {
+		return Message{}, false
+	}
+	if len(legGrades) == 1 {
+		lg := legGrades[0]
+		var body string
+		switch lg.Result {
+		case parlay.Won:
+			body = lg.Selection + " passed!"
+		case parlay.Lost:
+			body = lg.Selection + " failed."
+		default:
+			return Message{}, false
+		}
+		m := slipMessage(slip, body)
+		m.Tag = fmt.Sprintf("slip-%d-leg-%d", slip.ID, lg.LegID)
+		return m, true
+	}
+
+	var won, lost int
+	for _, lg := range legGrades {
+		switch lg.Result {
+		case parlay.Won:
+			won++
+		case parlay.Lost:
+			lost++
+		}
+	}
+	var body string
+	switch {
+	case won > 0 && lost > 0:
+		body = fmt.Sprintf("%s passed, %d failed.", legCountLabel(won), lost)
+	case won > 0:
+		body = legCountLabel(won) + " passed!"
+	case lost > 0:
+		body = legCountLabel(lost) + " failed."
 	default:
 		return Message{}, false
 	}
+	m := slipMessage(slip, body)
+	m.Tag = fmt.Sprintf("slip-%d-legs", slip.ID)
+	return m, true
+}
+
+func legCountLabel(n int) string {
+	if n == 1 {
+		return "1 leg"
+	}
+	return fmt.Sprintf("%d legs", n)
+}
+
+// slipGradedMessage announces the slip's final result. It reports false for a
+// slip that has not been graded.
+func slipGradedMessage(slip db.Slip) (Message, bool) {
+	var body string
+	switch slip.Result {
+	case parlay.Won:
+		body = slip.Name + " cashed!"
+	case parlay.Lost:
+		body = slip.Name + " came up short."
+	case parlay.Push, parlay.Void:
+		body = slip.Name + " pushed. Stakes back."
+	default:
+		return Message{}, false
+	}
+	m := slipMessage(slip, body)
+	m.Tag = fmt.Sprintf("slip-%d-graded", slip.ID)
+	return m, true
 }
 
 // slipMessage titles a notification with the slip's name and points it at the

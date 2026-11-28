@@ -89,7 +89,7 @@ func TestAddLegsWithOnlyDuplicatesRaisesNothing(t *testing.T) {
 	assert.Empty(t, notifier.events)
 }
 
-func TestLockInRaisesSlipLockedOnlyForTheFinalLock(t *testing.T) {
+func TestLockInRaisesMemberLockedUntilFinalLock(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
@@ -99,7 +99,19 @@ func TestLockInRaisesSlipLockedOnlyForTheFinalLock(t *testing.T) {
 
 	notifier.events = nil
 	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-	assert.Empty(t, notifier.events, "one member locking in does not lock the slip")
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.Event{
+		Kind:        slips.EventMemberLocked,
+		SlipID:      f.slip.ID,
+		ActorID:     f.ada.ID,
+		LockedCount: 1,
+		MemberCount: 2,
+	}, notifier.events[0], "non-final lock raises member_locked")
+
+	// Locking in a second time raises nothing.
+	notifier.events = nil
+	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
+	assert.Empty(t, notifier.events, "duplicate lock raises nothing")
 
 	addTwoLegs(t, f, f.sam)
 	notifier.events = nil
@@ -110,7 +122,7 @@ func TestLockInRaisesSlipLockedOnlyForTheFinalLock(t *testing.T) {
 		Kind:    slips.EventSlipLocked,
 		SlipID:  f.slip.ID,
 		ActorID: f.sam.ID,
-	}, notifier.events[0])
+	}, notifier.events[0], "final lock raises slip_locked without member_locked")
 }
 
 func TestLockInThatFailsRaisesNothing(t *testing.T) {
@@ -125,7 +137,7 @@ func TestLockInThatFailsRaisesNothing(t *testing.T) {
 	assert.Empty(t, notifier.events, "a rolled-back transaction raises nothing")
 }
 
-func TestSetLegResultRaisesSlipGradedOnlyOnTheMoveToGraded(t *testing.T) {
+func TestSetLegResultRaisesLegGradedAndSlipGraded(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
@@ -137,24 +149,71 @@ func TestSetLegResultRaisesSlipGradedOnlyOnTheMoveToGraded(t *testing.T) {
 		_, err := f.service.SetLegResult(t.Context(), f.ada.ID, leg.ID, parlay.Won)
 		require.NoError(t, err)
 	}
-	assert.Empty(t, notifier.events, "a partially graded slip stays pending")
+	require.Len(t, notifier.events, 3, "each WON leg raises leg_graded without slip_graded")
+	for i, leg := range legs[:3] {
+		assert.Equal(t, slips.Event{
+			Kind:    slips.EventLegGraded,
+			SlipID:  f.slip.ID,
+			ActorID: f.ada.ID,
+			LegGrades: []slips.LegGradeEvent{{
+				LegID:     leg.ID,
+				Selection: leg.Selection,
+				Result:    parlay.Won,
+			}},
+		}, notifier.events[i])
+	}
 
-	_, err := f.service.SetLegResult(t.Context(), f.ada.ID, legs[3].ID, parlay.Won)
+	// Repeating the same grade raises nothing.
+	notifier.events = nil
+	_, err := f.service.SetLegResult(t.Context(), f.ada.ID, legs[0].ID, parlay.Won)
 	require.NoError(t, err)
-	require.Len(t, notifier.events, 1)
+	assert.Empty(t, notifier.events)
+
+	// Grading the final leg raises leg_graded before slip_graded.
+	notifier.events = nil
+	_, err = f.service.SetLegResult(t.Context(), f.ada.ID, legs[3].ID, parlay.Won)
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 2)
+	assert.Equal(t, slips.EventLegGraded, notifier.events[0].Kind)
 	assert.Equal(t, slips.Event{
 		Kind:    slips.EventSlipGraded,
 		SlipID:  f.slip.ID,
 		ActorID: f.ada.ID,
-	}, notifier.events[0])
+	}, notifier.events[1])
 
+	// Flipping a leg from WON to LOST after grading raises leg_graded again, not slip_graded.
 	notifier.events = nil
 	_, err = f.service.SetLegResult(t.Context(), f.ada.ID, legs[3].ID, parlay.Lost)
 	require.NoError(t, err)
-	assert.Empty(t, notifier.events, "a correction after grading does not raise again")
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.Event{
+		Kind:    slips.EventLegGraded,
+		SlipID:  f.slip.ID,
+		ActorID: f.ada.ID,
+		LegGrades: []slips.LegGradeEvent{{
+			LegID:     legs[3].ID,
+			Selection: legs[3].Selection,
+			Result:    parlay.Lost,
+		}},
+	}, notifier.events[0])
 }
 
-func TestAutoGradeLegsRaisesSlipGradedOnce(t *testing.T) {
+func TestSetLegResultIgnoresNonWinLossForLegGraded(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	legs := addFourLegs(t, f)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+
+	for _, res := range []parlay.Result{parlay.Push, parlay.Void, parlay.NeedsGrading, parlay.Pending} {
+		_, err := f.service.SetLegResult(t.Context(), f.ada.ID, legs[0].ID, res)
+		require.NoError(t, err)
+	}
+	assert.Empty(t, notifier.events, "non-WON/LOST grades do not emit leg_graded")
+}
+
+func TestAutoGradeLegsRaisesLegGradedAndSlipGradedOnce(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
@@ -163,16 +222,23 @@ func TestAutoGradeLegsRaisesSlipGradedOnce(t *testing.T) {
 	f.service.SetNotifier(notifier)
 
 	grades := make([]slips.AutoGrade, 0, len(legs))
-	for _, leg := range legs {
-		grades = append(grades, slips.AutoGrade{LegID: leg.ID, Result: parlay.Won})
+	for i, leg := range legs {
+		res := parlay.Won
+		if i == len(legs)-1 {
+			res = parlay.Void
+		}
+		grades = append(grades, slips.AutoGrade{LegID: leg.ID, Result: res})
 	}
 	require.NoError(t, f.service.AutoGradeLegs(t.Context(), grades))
 
-	require.Len(t, notifier.events, 1)
+	require.Len(t, notifier.events, 2)
+	assert.Equal(t, slips.EventLegGraded, notifier.events[0].Kind)
+	assert.Zero(t, notifier.events[0].ActorID, "the auto grader has no actor")
+	assert.Len(t, notifier.events[0].LegGrades, 3, "only WON/LOST legs are included")
 	assert.Equal(t, slips.Event{
 		Kind:   slips.EventSlipGraded,
 		SlipID: f.slip.ID,
-	}, notifier.events[0], "the auto grader has no actor")
+	}, notifier.events[1], "the auto grader has no actor")
 
 	notifier.events = nil
 	require.NoError(t, f.service.AutoGradeLegs(t.Context(), grades))

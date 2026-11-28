@@ -272,7 +272,7 @@ Complexity: medium (coordinates new event payloads, recipient filtering, batch c
 Risk: medium (modifies post-commit slip notification paths and dedupe keys; automated unit tests cover all transitions
 and recipient rules)
 
-- [ ] Add `PushLogLegGraded` in `internal/db`, emit `EventMemberLocked` on non-final `LockIn` and `EventLegGraded` on
+- [x] Add `PushLogLegGraded` in `internal/db`, emit `EventMemberLocked` on non-final `LockIn` and `EventLegGraded` on
   `SetLegResult`/`AutoGradeLegs` for `WON`/`LOST` legs in `internal/slips`, and deliver them in `internal/push` with
   per-leg outcome dedupe, batch collapsing, and distinct notification tags, with tests across `internal/db`,
   `internal/slips`, and `internal/push`.

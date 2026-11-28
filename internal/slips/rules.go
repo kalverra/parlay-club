@@ -58,22 +58,37 @@ type EventKind string
 const (
 	// EventLegsAdded fires after AddLeg or AddLegs inserted at least one leg.
 	EventLegsAdded EventKind = "legs_added"
+	// EventMemberLocked fires when a member locks in and the slip stays OPEN.
+	EventMemberLocked EventKind = "member_locked"
 	// EventSlipLocked fires when the final member locks in and the slip
 	// becomes LOCKED.
 	EventSlipLocked EventKind = "slip_locked"
+	// EventLegGraded fires when a manual or automatic grade settles one or more
+	// legs as WON or LOST.
+	EventLegGraded EventKind = "leg_graded"
 	// EventSlipGraded fires when a manual or automatic grade moves the slip
 	// to GRADED.
 	EventSlipGraded EventKind = "slip_graded"
 )
 
+// LegGradeEvent describes one leg that transitioned to WON or LOST.
+type LegGradeEvent struct {
+	LegID     int64
+	Selection string
+	Result    parlay.Result
+}
+
 // Event is one slip change, raised after its transaction commits. It carries
 // no message text: the notifier decides who hears about it and what to say.
 type Event struct {
-	Kind      EventKind
-	SlipID    int64
-	ActorID   int64  // 0 for the automatic grader
-	Count     int    // legs added
-	Selection string // the leg, when Count == 1
+	Kind        EventKind
+	SlipID      int64
+	ActorID     int64           // 0 for the automatic grader
+	Count       int             // legs added
+	Selection   string          // the leg, when Count == 1
+	LockedCount int             // EventMemberLocked
+	MemberCount int             // EventMemberLocked
+	LegGrades   []LegGradeEvent // EventLegGraded (WON or LOST only)
 }
 
 // Notifier hears about slip changes after they commit. It runs inside the
@@ -449,6 +464,7 @@ func (s *Service) SetLegResult(
 		slipID    int64
 		changed   bool
 		gradedNow bool
+		legGrade  *LegGradeEvent
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		leg, err := tx.LegByID(ctx, legID)
@@ -468,6 +484,13 @@ func (s *Service) SetLegResult(
 		}
 		if err := tx.SetLegResult(ctx, leg.ID, result, actor.User.Name); err != nil {
 			return err
+		}
+		if leg.Result != result && (result == parlay.Won || result == parlay.Lost) {
+			legGrade = &LegGradeEvent{
+				LegID:     leg.ID,
+				Selection: leg.Selection,
+				Result:    result,
+			}
 		}
 
 		legs, err := tx.LegsForSlip(ctx, slipID)
@@ -492,6 +515,14 @@ func (s *Service) SetLegResult(
 	}
 	if changed {
 		s.notify(slipID)
+		if legGrade != nil {
+			s.notifyEvent(ctx, Event{
+				Kind:      EventLegGraded,
+				SlipID:    slipID,
+				ActorID:   actorID,
+				LegGrades: []LegGradeEvent{*legGrade},
+			})
+		}
 		if gradedNow {
 			s.notifyEvent(ctx, Event{Kind: EventSlipGraded, SlipID: slipID, ActorID: actorID})
 		}
@@ -528,10 +559,11 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 	}
 
 	var (
-		slipOrder   []int64
-		gradedSlips []int64
-		groupIDs    []int64
-		seenGroups  = make(map[int64]struct{})
+		slipOrder     []int64
+		gradedSlips   []int64
+		groupIDs      []int64
+		seenGroups    = make(map[int64]struct{})
+		slipLegGrades = make(map[int64][]LegGradeEvent)
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slipChanges := make(map[int64][]string)
@@ -560,6 +592,13 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 				slipChanges[leg.SlipID],
 				fmt.Sprintf("%s to %s", leg.Selection, g.Result),
 			)
+			if g.Result == parlay.Won || g.Result == parlay.Lost {
+				slipLegGrades[leg.SlipID] = append(slipLegGrades[leg.SlipID], LegGradeEvent{
+					LegID:     leg.ID,
+					Selection: leg.Selection,
+					Result:    g.Result,
+				})
+			}
 		}
 
 		for _, slipID := range slipOrder {
@@ -605,6 +644,13 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 
 	for _, slipID := range slipOrder {
 		s.notify(slipID)
+		if legGrades := slipLegGrades[slipID]; len(legGrades) > 0 {
+			s.notifyEvent(ctx, Event{
+				Kind:      EventLegGraded,
+				SlipID:    slipID,
+				LegGrades: legGrades,
+			})
+		}
 	}
 	for _, slipID := range gradedSlips {
 		s.notifyEvent(ctx, Event{Kind: EventSlipGraded, SlipID: slipID})
@@ -811,8 +857,12 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 // Locking in twice changes nothing.
 func (s *Service) LockIn(ctx context.Context, actorID, slipID int64) error {
 	now := s.now()
-	changed := false
-	lockedNow := false
+	var (
+		changed     bool
+		lockedNow   bool
+		lockedCount int
+		memberCount int
+	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
@@ -849,6 +899,8 @@ func (s *Service) LockIn(ctx context.Context, actorID, slipID int64) error {
 				locked++
 			}
 		}
+		lockedCount = locked
+		memberCount = len(members)
 		if locked == len(members) {
 			if err := tx.SetSlipStatus(ctx, slipID, db.SlipLocked); err != nil {
 				return err
@@ -863,9 +915,17 @@ func (s *Service) LockIn(ctx context.Context, actorID, slipID int64) error {
 	}
 	if changed {
 		s.notify(slipID)
-	}
-	if lockedNow {
-		s.notifyEvent(ctx, Event{Kind: EventSlipLocked, SlipID: slipID, ActorID: actorID})
+		if lockedNow {
+			s.notifyEvent(ctx, Event{Kind: EventSlipLocked, SlipID: slipID, ActorID: actorID})
+		} else {
+			s.notifyEvent(ctx, Event{
+				Kind:        EventMemberLocked,
+				SlipID:      slipID,
+				ActorID:     actorID,
+				LockedCount: lockedCount,
+				MemberCount: memberCount,
+			})
+		}
 	}
 	return nil
 }

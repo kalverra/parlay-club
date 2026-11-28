@@ -1,6 +1,6 @@
 ---
 slug: notifications-prompt-and-alerts
-status: designed
+status: implementing
 created: "2026-11-27"
 accepted_by:
     - Adam Hamrick

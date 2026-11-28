@@ -1,6 +1,7 @@
 package push_test
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"testing"
 
@@ -167,4 +168,108 @@ func TestNotifyDoesNothingOnADisabledService(t *testing.T) {
 	service.Notify(t.Context(), slips.Event{Kind: slips.EventLegsAdded, SlipID: slip.ID, ActorID: 999})
 
 	assert.Empty(t, recorder.snapshot(), "no keys means no events")
+}
+
+func TestNotifyMemberLockedSkipsTheActor(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	service := serviceForServer(t, store, 0)
+
+	service.Notify(t.Context(), slips.Event{
+		Kind:        slips.EventMemberLocked,
+		SlipID:      slip.ID,
+		ActorID:     ada.ID,
+		LockedCount: 1,
+		MemberCount: 2,
+	})
+
+	assert.ElementsMatch(t, []string{"/sam"}, sentPaths(recorder))
+}
+
+func TestNotifyLegGradedManualExcludesActorDedupesAndAllowsFlip(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	service := serviceForServer(t, store, 0)
+
+	wonEvent := slips.Event{
+		Kind:    slips.EventLegGraded,
+		SlipID:  slip.ID,
+		ActorID: ada.ID,
+		LegGrades: []slips.LegGradeEvent{
+			{LegID: 101, Selection: "Bills -3.5", Result: parlay.Won},
+		},
+	}
+	service.Notify(t.Context(), wonEvent)
+	// Repeated identical grade is deduped by push_log.
+	service.Notify(t.Context(), wonEvent)
+	assert.ElementsMatch(t, []string{"/sam"}, sentPaths(recorder))
+
+	// Flipping the same leg from WON to LOST notifies once.
+	service.Notify(t.Context(), slips.Event{
+		Kind:    slips.EventLegGraded,
+		SlipID:  slip.ID,
+		ActorID: ada.ID,
+		LegGrades: []slips.LegGradeEvent{
+			{LegID: 101, Selection: "Bills -3.5", Result: parlay.Lost},
+		},
+	})
+	assert.ElementsMatch(t, []string{"/sam", "/sam"}, sentPaths(recorder))
+}
+
+func TestNotifyLegGradedAutoNotifiesAllAndUsesDistinctTags(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	require.NoError(t, store.SetSlipGrade(t.Context(), slip.ID, parlay.Won, db.SlipGraded))
+	service := serviceForServer(t, store, 0)
+
+	// Batch of two legs from auto-grader notifies both members with slip-{id}-legs.
+	service.Notify(t.Context(), slips.Event{
+		Kind:   slips.EventLegGraded,
+		SlipID: slip.ID,
+		LegGrades: []slips.LegGradeEvent{
+			{LegID: 201, Selection: "Bills -3.5", Result: parlay.Won},
+			{LegID: 202, Selection: "Over 45.5", Result: parlay.Won},
+		},
+	})
+	// Slip grade uses slip-{id}-graded, distinct from leg tags.
+	service.Notify(t.Context(), slips.Event{Kind: slips.EventSlipGraded, SlipID: slip.ID})
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 4)
+	topics := make(map[string]int)
+	for _, req := range requests {
+		topics[req.Header.Get("Topic")]++
+	}
+	assert.Equal(t, 2, topics[fmt.Sprintf("slip-%d-legs", slip.ID)])
+	assert.Equal(t, 2, topics[fmt.Sprintf("slip-%d-graded", slip.ID)])
 }

@@ -29,6 +29,9 @@ const (
 	// PushLogGraded dedupes a slip's grade notification. It is slip-wide, so
 	// user_id is 0.
 	PushLogGraded = "graded"
+	// PushLogLegGraded dedupes a leg's outcome notification. It is slip-wide
+	// (user_id is 0) with key "{legID}:{result}".
+	PushLogLegGraded = "leg_graded"
 	// PushLogReminder dedupes one person's kickoff reminder for a slip.
 	PushLogReminder = "reminder"
 )
