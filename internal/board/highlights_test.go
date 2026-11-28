@@ -631,6 +631,96 @@ func TestSelectHighlightsFailSoft(t *testing.T) {
 	assert.Empty(t, noGames.Parlays)
 }
 
+func TestSelectHighlights_ModelFavoredWorseThanFairNeverSurfaces(t *testing.T) {
+	t.Parallel()
+
+	passLine := 220.5
+	spreadLine := -3.5
+	games := map[string]analyzer.Game{
+		"buf-mia": {
+			ID:     "buf-mia",
+			Home:   "MIA",
+			Away:   "BUF",
+			Indoor: true,
+			Nfelo: &analyzer.Nfelo{
+				HomeSpread:  10.5, // nfelo strongly favors BUF -3.5
+				HomeWinProb: 0.24,
+			},
+			MarketScript: analyzer.MarketScript{
+				HasSpread:  true,
+				HomeSpread: 3.5,
+				HasTotal:   true,
+				GameTotal:  49.5,
+			},
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{
+					MarketType: "PASS_YDS",
+					Team:       "BUF",
+					PlayerName: "josh allen",
+					Side:       "OVER",
+				}: {
+					Line:          &passLine,
+					FairProb:      0.50,
+					PowerFairProb: 0.50,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+				{
+					MarketType: "SPREAD",
+					Team:       "BUF",
+					Side:       "TEAM",
+				}: {
+					Line:          &spreadLine,
+					FairProb:      0.50,
+					PowerFairProb: 0.50,
+					Source:        "Pinnacle",
+					Tier:          1,
+				},
+			},
+		},
+	}
+	stats := map[string]analyzer.PlayerStats{
+		"allen-1": {
+			Position: "QB",
+			Role:     analyzer.RoleQB,
+			EWMA: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 8,
+				OffensePct:  1.0,
+				PassAtt:     38.0,
+				PassYds:     305.0, // model strongly favors OVER 220.5
+				PassTDs:     2.5,
+				ExpPassYds:  295.0,
+				TotalEPA:    12.0,
+				CPOE:        5.0,
+			},
+		},
+	}
+	rows := []board.Row{
+		{
+			GameID:     "buf-mia",
+			Market:     "PASS_YDS",
+			Team:       "BUF",
+			PlayerID:   "allen-1",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       &passLine,
+			Odds:       -125, // worse than 50% fair price
+		},
+		{
+			GameID: "buf-mia",
+			Market: "SPREAD",
+			Team:   "BUF",
+			Side:   "TEAM",
+			Line:   &spreadLine,
+			Odds:   -125, // worse than 50% fair price
+		},
+	}
+
+	got := board.SelectHighlights(rows, games, stats, board.HighlightOptions{})
+	assert.Empty(t, got.Legs, "model-favored legs with worse-than-fair prices must never surface")
+	assert.Empty(t, got.Parlays, "parlays built from worse-than-fair legs must never surface")
+}
+
 func BenchmarkSelectHighlightsFullSlate(b *testing.B) {
 	const numGames = 16
 	const playersPerGame = 12

@@ -6,7 +6,9 @@ package modelv2
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,7 +65,7 @@ const (
 	psdEigenvalueTol = -1e-9
 )
 
-//go:embed artifacts/*.json.gz
+//go:embed artifacts/*.json.gz artifacts/gates.json
 var embeddedArtifacts embed.FS
 
 var loadDefaultOnce = sync.OnceValues(func() (*ArtifactBundle, error) {
@@ -81,6 +83,8 @@ type ArtifactBundle struct {
 	PropModels           map[string]DistModelArtifact `json:"prop_models"`
 	Priors               map[string]RolePrior         `json:"priors"`
 	Copula               CopulaArtifact               `json:"copula"`
+	SHA256               string                       `json:"-"`
+	Gates                *GateFile                    `json:"-"`
 }
 
 // ValidationSummary records offline walk-forward validation metrics exported
@@ -139,6 +143,7 @@ func LoadEmbeddedPath(name string) (*ArtifactBundle, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load embedded artifact %q: %w", name, err)
 	}
+	bundle.Gates = LoadEmbeddedGates(bundle.SHA256)
 	return bundle, nil
 }
 
@@ -176,6 +181,8 @@ func ParseArtifactBundle(data []byte) (*ArtifactBundle, error) {
 	if err := bundle.Validate(); err != nil {
 		return nil, fmt.Errorf("validate artifact bundle: %w", err)
 	}
+	sum := sha256.Sum256(data)
+	bundle.SHA256 = hex.EncodeToString(sum[:])
 	return &bundle, nil
 }
 

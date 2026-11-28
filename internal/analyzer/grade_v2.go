@@ -52,6 +52,12 @@ const (
 	v2MaxClampedProb       = 0.99
 	v2FallbackProb         = 0.50
 	v2DefaultAnytimeTDHold = 0.12
+	v2DefaultMaxLeanShift  = 0.04
+	v2DefaultNfeloWeight   = 0.70
+
+	leanSourceV2Prop    = "v2 prop model"
+	leanSourceNfelo     = "nfelo"
+	gateNoteExplainOnly = "Explain-only until it beats real lines"
 )
 
 // PriceScoreAnchor maps a per-leg EV to a 0-100 Price & Vig score.
@@ -76,6 +82,7 @@ type V2Config struct {
 	SlipWeightContext float64
 
 	AnytimeTDTypicalHold float64
+	MaxLeanShift         float64
 	SpreadMarginStdDev   float64
 	GameTotalStdDev      float64
 	TeamTotalStdDev      float64
@@ -134,6 +141,7 @@ var DefaultV2Config = V2Config{
 	SlipWeightContext: 0.20,
 
 	AnytimeTDTypicalHold: v2DefaultAnytimeTDHold,
+	MaxLeanShift:         v2DefaultMaxLeanShift,
 	SpreadMarginStdDev:   v2SpreadStdDev,
 	GameTotalStdDev:      v2GameTotalStdDev,
 	TeamTotalStdDev:      v2TeamTotalStdDev,
@@ -297,13 +305,15 @@ func (e *V2Engine) scoreLegInternal(
 	}
 
 	var (
-		pred     *modelv2.LegPrediction
-		findings []OverlayFinding
+		pred         *modelv2.LegPrediction
+		pm           modelv2.DistModelArtifact
+		hasPropModel bool
+		findings     []OverlayFinding
 	)
 	market := normalizeSharpMarket(leg.Market)
 
 	if bundle != nil {
-		if pm, hasPropModel := bundle.PropModel(market); hasPropModel {
+		if pm, hasPropModel = bundle.PropModel(market); hasPropModel {
 			p, f, okPred := e.predictPropLeg(
 				bundle,
 				pm,
@@ -327,7 +337,7 @@ func (e *V2Engine) scoreLegInternal(
 	}
 
 	uncertain := HasHeightenedUncertainty(findings)
-	calibratedProb := fairRef.Prob
+	calibratedProb, lean := resolveLegLeanAndProb(leg, game, market, fairRef, bundle, pm, pred, findings, e.cfg)
 	marketProb := 0.0
 	if hasSharp {
 		marketProb = fairRef.Prob
@@ -396,6 +406,7 @@ func (e *V2Engine) scoreLegInternal(
 			VegasImpliedProb: vegasImpliedProb,
 			FairNoVigProb:    fairNoVigProb,
 			FairRef:          fairRef,
+			Lean:             lean,
 			Uncertain:        uncertain,
 		},
 	}
@@ -432,6 +443,9 @@ func (e *V2Engine) predictPropLeg(
 	}
 
 	gamesPlayed := populateFeatureSlice(rawBuf, pm.FeatureNames, leg, game, ps, hasPS, role)
+	if !propInputsAdequate(hasPS, gamesPlayed, rawBuf) {
+		return modelv2.LegPrediction{}, nil, false
+	}
 	var shrunk []float64
 	if prior, hasPrior := bundle.LookupPrior(pm.Market, string(role), ps.Position); hasPrior {
 		shrunk = modelv2.ShrinkFeatureSlice(shrunkBuf, rawBuf, pm.FeatureNames, gamesPlayed, prior)
@@ -1101,6 +1115,148 @@ func adjustGameLineProb(market string, sharpProb, lineEdge float64, cfg V2Config
 	}
 	z := modelv2.NormInv(clampProb(sharpProb, v2MinClampedProb, v2MaxClampedProb))
 	return clampProb(modelv2.NormCDF(z+lineEdge/stdDev), v2MinClampedProb, v2MaxClampedProb)
+}
+
+func propInputsAdequate(hasPS bool, gamesPlayed int, rawFeatures []float64) bool {
+	if !hasPS || gamesPlayed < 1 || len(rawFeatures) == 0 {
+		return false
+	}
+	nonNaN := 0
+	for _, v := range rawFeatures {
+		if !math.IsNaN(v) {
+			nonNaN++
+		}
+	}
+	return nonNaN*4 >= len(rawFeatures)*3
+}
+
+func resolveLegLeanAndProb(
+	leg Leg,
+	game Game,
+	market string,
+	fairRef FairRef,
+	bundle *modelv2.ArtifactBundle,
+	pm modelv2.DistModelArtifact,
+	pred *modelv2.LegPrediction,
+	findings []OverlayFinding,
+	cfg V2Config,
+) (float64, *ModelLean) {
+	calibratedProb := fairRef.Prob
+	if pred != nil {
+		mg, passed := lookupMarketGate(bundle, market)
+		lean := &ModelLean{
+			Market:       market,
+			ModelProb:    clampProb(pred.ModelProb, v2MinClampedProb, v2MaxClampedProb),
+			FairProb:     fairRef.Prob,
+			Source:       leanSourceV2Prop,
+			CountsToward: passed,
+			GateNote:     formatGateNote(mg, passed),
+		}
+		if passed {
+			candidate := pred.CalibratedProb
+			if pred.MarketProb <= 0 {
+				wEff := min(1.0, max(0.0, pm.MarketBlendWeight+UncertaintyBoost(findings)))
+				candidate = wEff*fairRef.Prob + (1.0-wEff)*pred.CalibratedProb
+			}
+			calibratedProb = applyMaxLeanShift(fairRef.Prob, candidate, cfg.MaxLeanShift)
+		}
+		return calibratedProb, lean
+	}
+
+	if market == marketSpread || market == marketML {
+		if nfeloProb := resolveNfeloLeanProb(leg, game, cfg); nfeloProb > 0 && nfeloProb < 1 {
+			gateKey := "nfelo:" + market
+			mg, passed := lookupMarketGate(bundle, gateKey)
+			lean := &ModelLean{
+				Market:       gateKey,
+				ModelProb:    nfeloProb,
+				FairProb:     fairRef.Prob,
+				Source:       leanSourceNfelo,
+				CountsToward: passed,
+				GateNote:     formatGateNote(mg, passed),
+			}
+			if passed {
+				wEff := min(1.0, max(0.0, v2DefaultNfeloWeight+UncertaintyBoost(findings)))
+				candidate := wEff*fairRef.Prob + (1.0-wEff)*nfeloProb
+				calibratedProb = applyMaxLeanShift(fairRef.Prob, candidate, cfg.MaxLeanShift)
+			}
+			return calibratedProb, lean
+		}
+	}
+
+	return calibratedProb, nil
+}
+
+func resolveNfeloLeanProb(leg Leg, game Game, cfg V2Config) float64 {
+	market := normalizeSharpMarket(leg.Market)
+	switch market {
+	case marketML:
+		if p, ok := game.ModelWinProb(leg.Team); ok && p > 0 && p < 1 {
+			return clampProb(p, v2MinClampedProb, v2MaxClampedProb)
+		}
+	case marketSpread:
+		if leg.Line != nil && cfg.SpreadMarginStdDev > 0 {
+			if modelSpread, ok := game.ModelSpread(leg.Team); ok {
+				cushion := *leg.Line - modelSpread
+				return clampProb(modelv2.NormCDF(cushion/cfg.SpreadMarginStdDev), v2MinClampedProb, v2MaxClampedProb)
+			}
+		}
+	}
+	return 0
+}
+
+func lookupMarketGate(bundle *modelv2.ArtifactBundle, market string) (modelv2.MarketGate, bool) {
+	if bundle == nil || bundle.Gates == nil || !bundle.Gates.MatchesArtifact(bundle.SHA256) {
+		return modelv2.MarketGate{}, false
+	}
+	return bundle.Gates.MarketPassed(market)
+}
+
+func applyMaxLeanShift(fairProb, candidate, maxShift float64) float64 {
+	if maxShift <= 0 {
+		return fairProb
+	}
+	shift := min(maxShift, max(-maxShift, candidate-fairProb))
+	return clampProb(fairProb+shift, v2MinClampedProb, v2MaxClampedProb)
+}
+
+func formatGateNote(mg modelv2.MarketGate, passed bool) string {
+	if !passed {
+		return gateNoteExplainOnly
+	}
+	if mg.Provenance.Samples > 0 {
+		if weeks := formatGateWeeks(mg.Provenance.Weeks); weeks != "" {
+			return fmt.Sprintf("Passed real-line check on %d legs (%s)", mg.Provenance.Samples, weeks)
+		}
+		return fmt.Sprintf("Passed real-line check on %d legs", mg.Provenance.Samples)
+	}
+	return "Passed real-line check"
+}
+
+func formatGateWeeks(weeks []string) string {
+	if len(weeks) == 0 {
+		return ""
+	}
+	first := extractWeekNumber(weeks[0])
+	last := extractWeekNumber(weeks[len(weeks)-1])
+	if first != "" && last != "" {
+		if first == last {
+			return "Wk " + first
+		}
+		return "Wk " + first + "–" + last
+	}
+	if len(weeks) == 1 {
+		return weeks[0]
+	}
+	return weeks[0] + "–" + weeks[len(weeks)-1]
+}
+
+func extractWeekNumber(week string) string {
+	idx := strings.LastIndex(week, "-")
+	if idx < 0 || idx+1 >= len(week) {
+		return ""
+	}
+	return week[idx+1:]
 }
 
 func resolveRawModelProb(leg Leg, game Game, pred *modelv2.LegPrediction, cfg V2Config) float64 {

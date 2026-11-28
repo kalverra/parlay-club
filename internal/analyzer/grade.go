@@ -55,6 +55,17 @@ type FairRef struct {
 	Adjusted bool       // line-shifted from a nearby game-line reference
 }
 
+// ModelLean records an independent model's probability alongside the market
+// fair reference and whether the real-line gate has passed for that market.
+type ModelLean struct {
+	Market       string
+	ModelProb    float64 // model's own probability for the leg's side
+	FairProb     float64 // FairRef.Prob for comparison
+	Source       string  // "v2 prop model" | "nfelo"
+	CountsToward bool    // real-line gate passed for this market
+	GateNote     string  // "Passed real-line check on 412 legs (Wk 10–14)" or "Explain-only until it beats real lines"
+}
+
 // LegGrade is the deterministic quality grade for one slip leg.
 type LegGrade struct {
 	LegID            int64
@@ -68,6 +79,7 @@ type LegGrade struct {
 	VegasImpliedProb float64          // raw 1 / decimalOdds (0 if odds unavailable)
 	FairNoVigProb    float64          // Power-devigged fair prob when sharp/consensus exists (0 if unavailable)
 	FairRef          FairRef          // market-grounded fair reference
+	Lean             *ModelLean       // nil when no model ran or inputs are inadequate
 	ThinData         bool             // true when no fair reference exists
 	ThinReason       string           // human-readable reason when ThinData is true
 	Diagnostics      BuildDiagnostics // structural build diagnostics & provenance

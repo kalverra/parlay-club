@@ -472,7 +472,7 @@ must not leak model influence when gates are absent)
 Risk: medium (a mistake could let an unproven model move letters again; fixture gate files and hash-mismatch tests cover
 the seam)
 
-- [ ] Add `ModelLean` to leg grades with the input-adequacy check (stats present, games played ≥ 1, at least 75% of features
+- [x] Add `ModelLean` to leg grades with the input-adequacy check (stats present, games played ≥ 1, at least 75% of features
   non-NaN).
   - Make nfelo a lean for SPREAD and ML under `nfelo:<MARKET>`.
   - Load the embedded `gates.json` in `internal/modelv2`, checking `ArtifactSHA256`; missing or mismatched means
