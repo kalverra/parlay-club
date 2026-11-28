@@ -712,6 +712,9 @@ func TestLockInEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 		go func() {
 			for scanner.Scan() {
 				if ev, ok := strings.CutPrefix(scanner.Text(), "event: "); ok {
+					if ev == "live-state" {
+						continue // the handshake frame opens every stream
+					}
 					done <- ev
 					return
 				}

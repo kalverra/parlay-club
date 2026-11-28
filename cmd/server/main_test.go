@@ -530,7 +530,7 @@ func TestServeDrainsOpenStreamAndInflightRequestsOnShutdown(t *testing.T) {
 
 	body, err := io.ReadAll(streamResponse.Body)
 	require.NoError(t, err)
-	assert.Empty(t, string(body), "shutdown must end the stream without a bye event")
+	assert.NotContains(t, string(body), "event: bye", "shutdown must end the stream without a bye event")
 
 	select {
 	case err := <-done:

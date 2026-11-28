@@ -75,11 +75,17 @@ commit; auth cookies and SSE deadlines stay on real time even while the stage cl
 
 - If the slip is already `GRADED`, the handler sends `event: bye` and returns at once without opening a stream.
 - It subscribes to `slip:{id}` and `week:{weekID}` and unsubscribes when the request ends.
+- Its first frame is a live-state event carrying `{"live":<bool>,"deadlineSec":<int>}`, sent as soon as the headers
+  flush. The browser learns which deadline the server chose (900 seconds while live, 180 otherwise) instead of guessing.
 - It sends `event: slip-updated` or `event: board-updated` with `data: {}`.
 - It sends a `: ping` comment every 25 seconds so proxies keep the connection open.
 - When configured with `WithLiveTick` (25 seconds calling `KickLive` in production, omitted in sandbox mode) and the
   week is in its live window, it invokes the tick callback on connect and every 25 seconds while the stream remains
   open, stopping its timer on client disconnect, `bye` deadline, or `Shutdown`.
+- When configured with a pre-game odds tick and opened with the PreGameOdds option, it invokes the callback every
+  interval but not on connect, because opening the pick board already refreshes lines. The timer stops with the stream
+  on disconnect, `bye`, or `Shutdown`. Production passes 60 seconds calling KickPickLines and omits the option in
+  sandbox mode.
 - It sets `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, and
   `X-Accel-Buffering: no`, and flushes every frame.
 

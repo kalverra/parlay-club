@@ -25,6 +25,19 @@ type IsLive func(weekID int64) bool
 // open. The server supplies refresh.KickLive.
 type Tick func(slipID, weekID int64)
 
+// PreGameTick is called every interval while a stream opened with
+// ServeSlipOptions{PreGameOdds: true} remains open. The server supplies a func
+// that calls refresh.KickPickLines for weekID.
+type PreGameTick func(weekID int64)
+
+// ServeSlipOptions selects optional behavior for one stream. The zero value
+// keeps ServeSlip's behavior.
+type ServeSlipOptions struct {
+	// PreGameOdds runs the configured pre-game odds tick. Callers set it only
+	// for an open slip's pick board, where lines may change before kickoff.
+	PreGameOdds bool
+}
+
 // Clock supplies the stream's timers. Tests substitute one they fire by hand.
 type Clock interface {
 	NewTimer(time.Duration) Timer
@@ -41,13 +54,15 @@ type Timer interface {
 // the browser refetches the partials it shows, so no per-user HTML travels
 // through the hub.
 type Stream struct {
-	hub           *Hub
-	isLive        IsLive
-	clock         Clock
-	liveTick      Tick
-	liveTickEvery time.Duration
-	done          chan struct{}
-	stop          sync.Once
+	hub              *Hub
+	isLive           IsLive
+	clock            Clock
+	liveTick         Tick
+	liveTickEvery    time.Duration
+	preGameTick      PreGameTick
+	preGameTickEvery time.Duration
+	done             chan struct{}
+	stop             sync.Once
 }
 
 // StreamOption configures a Stream.
@@ -68,6 +83,18 @@ func WithLiveTick(interval time.Duration, fn Tick) StreamOption {
 		if interval > 0 && fn != nil {
 			s.liveTickEvery = interval
 			s.liveTick = fn
+		}
+	}
+}
+
+// WithPreGameOddsTick calls fn every interval while a stream opened with
+// ServeSlipOptions{PreGameOdds: true} remains open. It does not fire on
+// connect, because opening the pick board already refreshes its lines.
+func WithPreGameOddsTick(interval time.Duration, fn PreGameTick) StreamOption {
+	return func(s *Stream) {
+		if interval > 0 && fn != nil {
+			s.preGameTickEvery = interval
+			s.preGameTick = fn
 		}
 	}
 }
@@ -95,6 +122,19 @@ func (s *Stream) Shutdown() {
 // instead of retrying at once. A shutdown ends the stream without a bye so
 // EventSource reconnects on its own.
 func (s *Stream) ServeSlip(w http.ResponseWriter, r *http.Request, slipID, weekID int64) {
+	s.ServeSlipWithOptions(w, r, slipID, weekID, ServeSlipOptions{})
+}
+
+// ServeSlipWithOptions is ServeSlip with per-connection options. The first
+// frame always reports the stream's state: event: live-state with data
+// {"live":<bool>,"deadlineSec":<int>}, so the browser knows which deadline the
+// server chose without guessing.
+func (s *Stream) ServeSlipWithOptions(
+	w http.ResponseWriter,
+	r *http.Request,
+	slipID, weekID int64,
+	opts ServeSlipOptions,
+) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -110,7 +150,8 @@ func (s *Stream) ServeSlip(w http.ResponseWriter, r *http.Request, slipID, weekI
 	defer ping.Stop()
 
 	live := s.isLive != nil && s.isLive(weekID)
-	deadline := s.clock.NewTimer(deadlineFor(live))
+	window := deadlineFor(live)
+	deadline := s.clock.NewTimer(window)
 	defer deadline.Stop()
 
 	var liveTick Timer
@@ -121,6 +162,14 @@ func (s *Stream) ServeSlip(w http.ResponseWriter, r *http.Request, slipID, weekI
 		liveTickCh = liveTick.C()
 	}
 
+	var preGameTick Timer
+	var preGameTickCh <-chan time.Time
+	if opts.PreGameOdds && s.preGameTick != nil && s.preGameTickEvery > 0 {
+		preGameTick = s.clock.NewTimer(s.preGameTickEvery)
+		defer preGameTick.Stop()
+		preGameTickCh = preGameTick.C()
+	}
+
 	header := w.Header()
 	header.Set("Content-Type", "text/event-stream")
 	header.Set("Cache-Control", "no-cache")
@@ -128,6 +177,10 @@ func (s *Stream) ServeSlip(w http.ResponseWriter, r *http.Request, slipID, weekI
 	header.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
+
+	if err := writeFrame(w, flusher, liveStateFrame(live, window)); err != nil {
+		return
+	}
 
 	select {
 	case <-s.done:
@@ -155,6 +208,9 @@ func (s *Stream) ServeSlip(w http.ResponseWriter, r *http.Request, slipID, weekI
 		case <-liveTickCh:
 			s.liveTick(slipID, weekID)
 			liveTick.Reset(s.liveTickEvery)
+		case <-preGameTickCh:
+			s.preGameTick(weekID)
+			preGameTick.Reset(s.preGameTickEvery)
 		case <-slipUpdates:
 			if err := writeFrame(w, flusher, "event: slip-updated\ndata: {}\n\n"); err != nil {
 				return
@@ -183,6 +239,17 @@ func deadlineFor(live bool) time.Duration {
 		return liveDeadline
 	}
 	return idleDeadline
+}
+
+// liveStateFrame builds the handshake frame that opens every stream. It tells
+// the browser which deadline the server chose, so the client can pause in step
+// with the server instead of guessing from a timer of its own.
+func liveStateFrame(live bool, window time.Duration) string {
+	return fmt.Sprintf(
+		"event: live-state\ndata: {\"live\":%t,\"deadlineSec\":%d}\n\n",
+		live,
+		int(window/time.Second),
+	)
 }
 
 // writeFrame sends one SSE frame and flushes it so Cloud Run and proxies do not

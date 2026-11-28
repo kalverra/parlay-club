@@ -38,6 +38,9 @@ func TestStreamDeliversSlipAndBoardUpdatesToEverySubscriber(t *testing.T) {
 
 	first := dial(t, server.URL)
 	second := dial(t, server.URL)
+	for _, client := range []*sseClient{first, second} {
+		assert.Equal(t, "live-state", readFrame(t, client.reader).event)
+	}
 
 	hub.Publish("slip:7")
 	for _, client := range []*sseClient{first, second} {
@@ -66,6 +69,7 @@ func TestStreamSaysByeAtTheLiveDeadline(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := dial(t, server.URL)
+	assert.Equal(t, "live-state", readFrame(t, client.reader).event)
 	clock.Fire(15 * time.Minute)
 
 	bye := readFrame(t, client.reader)
@@ -88,6 +92,7 @@ func TestStreamSaysByeAtTheIdleDeadline(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := dial(t, server.URL)
+	assert.Equal(t, "live-state", readFrame(t, client.reader).event)
 	clock.Fire(3 * time.Minute)
 
 	bye := readFrame(t, client.reader)
@@ -118,7 +123,7 @@ func TestStreamShutdownEndsOpenStreamsWithoutBye(t *testing.T) {
 	for _, client := range []*sseClient{first, second} {
 		body, err := io.ReadAll(client.reader)
 		require.NoError(t, err)
-		assert.Empty(t, string(body), "a shutdown must not send bye or any other frame")
+		assert.NotContains(t, string(body), "event: bye", "a shutdown must not send bye")
 	}
 }
 
@@ -149,6 +154,7 @@ func TestStreamPingsWhileItWaits(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := dial(t, server.URL)
+	assert.Equal(t, "live-state", readFrame(t, client.reader).event)
 	clock.Fire(25 * time.Second)
 
 	ping := readFrame(t, client.reader)
@@ -181,6 +187,7 @@ func TestStreamLiveTickFiresOnConnectAndIntervalUntilDeadline(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := dial(t, server.URL)
+	assert.Equal(t, "live-state", readFrame(t, client.reader).event)
 	assert.Equal(t, liveTickCall{slipID: 7, weekID: 2026209}, awaitTick(t, ticks))
 
 	clock.Fire(25 * time.Second)
@@ -221,6 +228,7 @@ func TestStreamLiveTickSkippedWhenNotLive(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := dial(t, server.URL)
+	assert.Equal(t, "live-state", readFrame(t, client.reader).event)
 	clock.Fire(25 * time.Second)
 	assert.Equal(t, "ping", readFrame(t, client.reader).comment)
 	assertNoTick(t, ticks)
@@ -294,7 +302,7 @@ func TestStreamLiveTickStopsOnDisconnectAndShutdown(t *testing.T) {
 		stream.Shutdown()
 		body, err := io.ReadAll(client.reader)
 		require.NoError(t, err)
-		assert.Empty(t, string(body))
+		assert.NotContains(t, string(body), "event: bye", "a shutdown must not send bye")
 
 		select {
 		case <-done:

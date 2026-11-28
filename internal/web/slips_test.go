@@ -929,6 +929,9 @@ func waitForEvent(t *testing.T, body io.Reader) string {
 		for scanner.Scan() {
 			line := scanner.Text()
 			if event, ok := strings.CutPrefix(line, "event: "); ok {
+				if event == "live-state" {
+					continue // the handshake frame opens every stream
+				}
 				done <- result{event: event}
 				return
 			}
