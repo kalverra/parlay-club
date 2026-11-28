@@ -345,6 +345,24 @@ predicting distribution parameters rather than point totals:
 `RUSH_REC_YDS` has no dedicated GBDT tree in the current artifact. `EngineV2` prices it from the de-vigged market anchor,
 the copula's rushing/receiving proxy nodes, and the same L5/nflverse overlays until a retrain adds a tree.
 
+#### Offline real-line calibration and the `insufficient` state
+
+Each `DistModelArtifact` records `RealLineStatus` (`"sufficient"` or `"insufficient"`) and `Provenance` (`data_source`,
+`samples`, `seasons`, `weeks`, `books`, `cal_weeks`), while `ArtifactBundle.CalWeeks` aggregates calibration weeks across
+markets:
+
+- **With `--real-lines`**: `ml/export.py` joins archived pre-kickoff lines by `espn_id`, season, and week, splits
+  chronologically by week (`60%` earliest weeks for tuning `MarketBlendWeight` in `[0.0, 1.0]` and selecting Platt vs.
+  isotonic calibration; `40%` latest weeks for validation), and marks a market `"sufficient"` when it has `>= 2`
+  distinct weeks, `>= 40` calibration rows (`MIN_REAL_CAL_SAMPLES`), and `>= 250` validation rows
+  (`MIN_REAL_VAL_SAMPLES`).
+- **`insufficient` state**: When `--real-lines` is omitted or any threshold above is unmet, `RealLineStatus` is
+  `"insufficient"`, `Calibrator` is an identity Platt calibrator (`platt_a = 1.0, platt_b = 0.0`), `MarketBlendWeight`
+  defaults to `0.80`, and model-vs-market gates are skipped for that market without substituting synthetic lines.
+  Outcome-fit NLL against a naive EWMA-centered baseline still runs on real `nflverse` outcomes for every market.
+- **Copula SGP check**: `ValidationSummary.SGPStatus` is `"sufficient"` only when `SGPCount >= 100` (`MIN_REAL_SGP_PAIRS`)
+  real same-game line pairs exist; otherwise it is `"insufficient"` and the SGP log-loss gate is skipped.
+
 Inference pipeline per prop leg:
 
 1. **Weeks 1–5 Empirical Bayes shrinkage (`ShrinkFeatureSlice`)**: When `games_played < 5` (`ShrinkMaxGames = 5`),

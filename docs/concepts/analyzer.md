@@ -107,17 +107,31 @@ Price & Vig scores expected value against the fair reference using a monotone cu
 - **Book cut as a fact**: the ticket's total book cut is surfaced on the slip grade and rendered only in the drawer's
   Market Reality box as neutral text ("Book's cut on the whole ticket: ~N%"), never on the glance card.
 
-### Distributional prop models and copula script scoring
+### Distributional prop models, real-line calibration, and copula script scoring
 
 `internal/modelv2` loads a self-contained embedded JSON artifact built offline in `ml/` with zero runtime Python or
 external I/O. Flat gradient-boosted trees predict full outcome distribution parameters (zero-adjusted Gamma/Log-Normal
 for yardage; Negative Binomial, Poisson, or Bernoulli for counts and TDs), with Weeks 1–5 Empirical Bayes shrinkage
 toward role-archetype priors (`QB`, `WR1`, `WR2`, `TE1`, `RB1`, `RB2`).
 
+Offline training fits each distribution on real nflverse outcomes and checks outcome-fit NLL against a naive
+EWMA-centered baseline. Market blending and post-hoc calibration run only against exported pre-kickoff archive lines
+(`--real-lines`):
+
+- **Chronological calibration**: Real lines join by ESPN player ID, season, and week. The first 60% of real weeks tune
+  the market blend weight across 0 to 1 and pick Platt vs. isotonic calibration; the remaining 40% validate the blended
+  probabilities.
+- **Insufficient state**: When real lines are omitted, or a market has fewer than 2 real weeks, fewer than 40
+  calibration rows, or fewer than 250 validation rows, the market is marked insufficient. The pipeline records an
+  identity calibrator and default 0.80 blend weight, skips model-vs-market gates for that market, and never substitutes
+  synthetic lines.
+
 Multi-leg tickets score game-script fit using a deterministic Gaussian copula: independent games multiply, while
 same-game legs share a regime correlation matrix (heavy favorite, shootout, or neutral) evaluated over 8,192
-quasi-Monte-Carlo normal vectors. The joint-to-independent ratio drives Script Fit, while Price & Vig checks whether the
-book's combined SGP price undercuts that correlated joint probability.
+quasi-Monte-Carlo normal vectors. Correlation matrices come from real outcome co-movement, and offline SGP log-loss
+validation runs only when at least 100 real same-game line pairs exist (otherwise recorded as insufficient). At runtime,
+the joint-to-independent ratio drives Script Fit, while Price & Vig checks whether the book's combined SGP price
+undercuts that correlated joint probability.
 
 ### Extensible context and injury overlays
 

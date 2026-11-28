@@ -530,7 +530,7 @@ and the runtime ignores ungated markets)
   - Add a provenance column to `ml/reports/latest.md`. Regenerate parity vectors.
   - Regenerate the artifact when the nflverse cache is available; otherwise leave the artifact and note it in the
     handoff, since an unregenerated artifact is still explain-only.
-- [ ] Docs: update `docs/concepts/analyzer.md` (distributional models, market blending) and
+- [x] Docs: update `docs/concepts/analyzer.md` (distributional models, market blending) and
   `docs/reference/analyzer-rules.md` (model families) to describe real-line calibration and the insufficient state.
 
 ### Phase 6: Post-game honesty and line movement
