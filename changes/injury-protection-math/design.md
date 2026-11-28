@@ -282,7 +282,7 @@ form round-trips, while live HTMX checkbox interactions rely on trigger attribut
 - [x] Add `ProtectionAdviceView` and leg-eligibility mapping in `internal/web`, surface the take/close-call/skip injury
   protection callout in `exportView` (`internal/web/export.go`) and `slip-export` (`web/templates/partials.html`) on
   locked slips with eligible player props, with export handler tests.
-- [ ] Wire the `Injury protection (+3%)` toggle (`protection` query param, `change` HTMX trigger, total cost, net
+- [x] Wire the `Injury protection (+3%)` toggle (`protection` query param, `change` HTMX trigger, total cost, net
       profit, effective odds, and protection advice) into `payoutView`/`slip-payout`, and wire the
       `Injury protection (+3% fee)` checkbox (`protection_fee` form field, `Protected (+3%)` pill, total cost, and net
       profit) into `setWager`/`wagerView`/`slip-wager`, with web handler tests.

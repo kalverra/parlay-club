@@ -940,7 +940,7 @@
   id="slip-payout"
   class="ui-card space-y-3 p-4"
   hx-get="/slips/{{.SlipID}}/payout"
-  hx-trigger="input changed delay:300ms, slip-updated from:body"
+  hx-trigger="input changed delay:300ms, change, slip-updated from:body"
   hx-target="#slip-payout"
   hx-swap="outerHTML"
 >
@@ -974,7 +974,23 @@
       >
     </label>
   </div>
+  <label class="flex items-center gap-2 text-xs text-ink-muted">
+    <input
+      type="checkbox"
+      name="protection"
+      value="3"
+      {{if .ProtectionChecked}}checked{{end}}
+      class="h-4 w-4 rounded border-line-strong bg-surface-2 text-accent"
+    >
+    <span>Injury protection (+3%)</span>
+  </label>
   {{if .HasLegs}}
+    {{if .Protection.Show}}
+      <div class="rounded-lg border px-3 py-2 text-xs {{.Protection.BadgeClass}}" data-protection-advice="{{.Protection.Verdict}}">
+        <p class="font-semibold">{{.Protection.Headline}}</p>
+        <p class="mt-0.5 opacity-90">{{.Protection.Summary}}</p>
+      </div>
+    {{end}}
     <dl class="grid grid-cols-2 gap-2 text-sm">
       <div>
         <dt class="text-xs text-ink-muted">Combined</dt>
@@ -984,12 +1000,24 @@
         <dt class="text-xs text-ink-muted">Reference</dt>
         <dd class="font-medium">{{if .ReferenceImpliedHuman}}<span class="inline-flex flex-wrap items-center gap-1 text-xs font-normal tabular-nums text-ink-muted" title="Implied chance from reference odds"><span class="rounded border border-line bg-surface-2 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Vegas Implied">Vegas Implied</span> <span class="font-medium text-ink">{{.ReferenceImpliedHuman}}</span></span> &middot; {{end}}{{.Reference}} <span class="ui-odds">({{.ReferenceAmerican}})</span>{{if .ReferenceImplied}} {{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-reference-odds" .SlipID) "Label" "What reference odds mean")}}{{end}}</dd>
       </div>
+      {{if .ProtectionChecked}}
+        <div>
+          <dt class="text-xs text-ink-muted">Total cost</dt>
+          <dd class="font-medium">{{.TotalCost}} <span class="text-xs font-normal text-ink-muted">({{.ProtectionFee}} fee)</span></dd>
+        </div>
+        {{if .EffectiveCombined}}
+          <div>
+            <dt class="text-xs text-ink-muted">Effective odds</dt>
+            <dd class="font-medium">{{.EffectiveCombined}} <span class="ui-odds">({{.EffectiveAmerican}})</span></dd>
+          </div>
+        {{end}}
+      {{end}}
       <div>
         <dt class="text-xs text-ink-muted">Return</dt>
         <dd class="font-medium">{{.Return}}</dd>
       </div>
       <div>
-        <dt class="text-xs text-ink-muted">Profit</dt>
+        <dt class="text-xs text-ink-muted">{{if .ProtectionChecked}}Net profit{{else}}Profit{{end}}</dt>
         <dd class="font-medium">{{.Profit}}</dd>
       </div>
     </dl>
@@ -1012,7 +1040,12 @@
   <div class="flex items-center justify-between gap-2">
     <h2 class="text-sm font-semibold text-ink">My wager</h2>
     {{if .HasWager}}
-      <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-medium text-positive-ink">Saved</span>
+      <div class="flex items-center gap-1.5">
+        <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-medium text-positive-ink">Saved</span>
+        {{if .ProtectionChecked}}
+          <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink">Protected (+{{.ProtectionFeePct}}%)</span>
+        {{end}}
+      </div>
     {{else}}
       <span class="text-xs text-ink-subtle">Tracked in Record Book</span>
     {{end}}
@@ -1069,14 +1102,30 @@
       >
     </label>
   </div>
+  <label class="flex items-center gap-2 text-xs text-ink-muted">
+    <input
+      type="checkbox"
+      name="protection_fee"
+      value="3"
+      {{if .ProtectionChecked}}checked{{end}}
+      class="h-4 w-4 rounded border-line-strong bg-surface-2 text-accent"
+    >
+    <span>Injury protection (+3% fee)</span>
+  </label>
   {{if .HasWager}}
     <dl class="grid grid-cols-2 gap-2 text-sm">
+      {{if .ProtectionChecked}}
+        <div class="col-span-2">
+          <dt class="text-xs text-ink-muted">Total cost</dt>
+          <dd class="font-medium">{{.TotalCost}} <span class="text-xs font-normal text-ink-muted">({{.ProtectionFee}} fee)</span></dd>
+        </div>
+      {{end}}
       <div>
         <dt class="text-xs text-ink-muted">To return</dt>
         <dd class="font-medium">{{.Return}}</dd>
       </div>
       <div>
-        <dt class="text-xs text-ink-muted">Profit</dt>
+        <dt class="text-xs text-ink-muted">{{if .ProtectionChecked}}Net profit{{else}}Profit{{end}}</dt>
         <dd class="font-medium">{{.Profit}}</dd>
       </div>
     </dl>

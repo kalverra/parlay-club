@@ -50,6 +50,7 @@ var ruleErrors = []error{
 	slips.ErrWagerStakeInvalid,
 	slips.ErrWagerOddsInvalid,
 	slips.ErrWagerBoostInvalid,
+	slips.ErrWagerProtectionFeeInvalid,
 	slips.ErrWagerBookTooLong,
 	db.ErrSlipNameRequired,
 	db.ErrSlipNameTaken,
@@ -424,28 +425,39 @@ type PayoutView struct {
 	HasLegs               bool
 	Stake                 string
 	Boost                 string
+	ProtectionChecked     bool
+	ProtectionFeePct      string
+	ProtectionFee         string
+	TotalCost             string
 	Combined              string
 	CombinedAmerican      string
 	CombinedImplied       string
 	CombinedImpliedHuman  string
+	EffectiveCombined     string
+	EffectiveAmerican     string
 	Reference             string
 	ReferenceAmerican     string
 	ReferenceImplied      string
 	ReferenceImpliedHuman string
 	Return                string
 	Profit                string
+	Protection            ProtectionAdviceView
 }
 
 // WagerView is the signed-in user's logged bet form on a slip.
 type WagerView struct {
-	SlipID   int64
-	HasWager bool
-	Book     string
-	Stake    string
-	Odds     string
-	Boost    string
-	Return   string
-	Profit   string
+	SlipID            int64
+	HasWager          bool
+	Book              string
+	Stake             string
+	Odds              string
+	Boost             string
+	ProtectionChecked bool
+	ProtectionFeePct  string
+	ProtectionFee     string
+	TotalCost         string
+	Return            string
+	Profit            string
 }
 
 // LegFormView is the add or edit leg form.
@@ -840,7 +852,11 @@ func (h *slipHandlers) payout(w http.ResponseWriter, r *http.Request) {
 	}
 	stake := parseFloatDefault(r.URL.Query().Get("stake"), defaultStake)
 	boost := parseFloatDefault(r.URL.Query().Get("boost"), 0)
-	payout, err := h.payoutView(r.Context(), slip, stake, boost)
+	protection := parseFloatDefault(r.URL.Query().Get("protection"), 0)
+	if !(protection >= 0) || math.IsInf(protection, 0) {
+		protection = 0
+	}
+	payout, err := h.payoutView(r.Context(), slip, stake, boost, protection)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -878,12 +894,21 @@ func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	protectionFee := 0.0
+	if rawFee := strings.TrimSpace(r.PostForm.Get("protection_fee")); rawFee != "" {
+		protectionFee, err = strconv.ParseFloat(rawFee, 64)
+		if err != nil {
+			h.writeFormError(w, "Protection fee needs to be a number.")
+			return
+		}
+	}
 
 	_, err = h.deps.Slips.SetWager(r.Context(), user.ID, slip.ID, slips.WagerInput{
-		Book:     r.PostForm.Get("book"),
-		Stake:    stake,
-		Odds:     odds,
-		BoostPct: boost,
+		Book:             r.PostForm.Get("book"),
+		Stake:            stake,
+		Odds:             odds,
+		BoostPct:         boost,
+		ProtectionFeePct: protectionFee,
 	})
 	if err != nil {
 		h.respondError(w, err)
@@ -2015,7 +2040,7 @@ func (h *slipHandlers) slipView(
 	if err != nil {
 		return SlipPage{}, err
 	}
-	payout, err := h.payoutView(ctx, slip, stake, boost)
+	payout, err := h.payoutView(ctx, slip, stake, boost, 0)
 	if err != nil {
 		return SlipPage{}, err
 	}
@@ -2685,7 +2710,7 @@ func newDeadlineView(games []db.Game, at time.Time) *DeadlineView {
 func (h *slipHandlers) payoutView(
 	ctx context.Context,
 	slip db.Slip,
-	stake, boost float64,
+	stake, boost, protectionPct float64,
 ) (PayoutView, error) {
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
@@ -2704,21 +2729,44 @@ func (h *slipHandlers) payoutView(
 		return PayoutView{}, err
 	}
 	total := parlay.Payout(stake, combined, boost)
+	netProfit := parlay.NetProfit(stake, combined, boost, protectionPct)
+	totalCost := parlay.TotalOutlay(stake, protectionPct)
+	fee := parlay.ProtectionFee(stake, protectionPct)
+	effective := parlay.EffectiveOdds(combined, boost, protectionPct)
+	effectiveCombined := ""
+	effectiveAmerican := ""
+	if effective > 1 {
+		effectiveCombined = fmt.Sprintf("%.2fx", effective)
+		effectiveAmerican = formatOdds(parlay.DecimalToAmerican(effective))
+	}
+	advicePct := protectionPct
+	if advicePct <= 0 {
+		advicePct = parlay.DefaultProtectionFeePct
+	}
+	advice := protectionAdviceView(parlay.EvaluateProtection(protectionLegs(legs), advicePct))
+
 	return PayoutView{
 		SlipID:                slip.ID,
 		HasLegs:               len(legs) > 0,
 		Stake:                 formatFloat(stake),
 		Boost:                 formatFloat(boost),
+		ProtectionChecked:     protectionPct > 0,
+		ProtectionFeePct:      formatFloat(protectionPct),
+		ProtectionFee:         money(fee),
+		TotalCost:             money(totalCost),
 		Combined:              fmt.Sprintf("%.2fx", combined),
 		CombinedAmerican:      formatOdds(parlay.DecimalToAmerican(combined)),
 		CombinedImplied:       formatImpliedChance(parlay.DecimalImpliedProb(combined)),
 		CombinedImpliedHuman:  formatImpliedHuman(parlay.DecimalImpliedProb(combined)),
+		EffectiveCombined:     effectiveCombined,
+		EffectiveAmerican:     effectiveAmerican,
 		Reference:             fmt.Sprintf("%.2fx", reference),
 		ReferenceAmerican:     formatOdds(parlay.DecimalToAmerican(reference)),
 		ReferenceImplied:      formatImpliedChance(parlay.DecimalImpliedProb(reference)),
 		ReferenceImpliedHuman: formatImpliedHuman(parlay.DecimalImpliedProb(reference)),
 		Return:                money(total),
-		Profit:                money(total - stake),
+		Profit:                money(netProfit),
+		Protection:            advice,
 	}, nil
 }
 
@@ -2734,16 +2782,24 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 		if wager.Book != nil {
 			book = *wager.Book
 		}
-		total := parlay.Payout(wager.Stake, parlay.AmericanToDecimal(wager.Odds), wager.BoostPct)
+		decimal := parlay.AmericanToDecimal(wager.Odds)
+		total := parlay.Payout(wager.Stake, decimal, wager.BoostPct)
+		netProfit := parlay.NetProfit(wager.Stake, decimal, wager.BoostPct, wager.ProtectionFeePct)
+		totalCost := parlay.TotalOutlay(wager.Stake, wager.ProtectionFeePct)
+		fee := parlay.ProtectionFee(wager.Stake, wager.ProtectionFeePct)
 		return WagerView{
-			SlipID:   slip.ID,
-			HasWager: true,
-			Book:     book,
-			Stake:    formatFloat(wager.Stake),
-			Odds:     strconv.Itoa(wager.Odds),
-			Boost:    formatFloat(wager.BoostPct),
-			Return:   money(total),
-			Profit:   money(total - wager.Stake),
+			SlipID:            slip.ID,
+			HasWager:          true,
+			Book:              book,
+			Stake:             formatFloat(wager.Stake),
+			Odds:              strconv.Itoa(wager.Odds),
+			Boost:             formatFloat(wager.BoostPct),
+			ProtectionChecked: wager.ProtectionFeePct > 0,
+			ProtectionFeePct:  formatFloat(wager.ProtectionFeePct),
+			ProtectionFee:     money(fee),
+			TotalCost:         money(totalCost),
+			Return:            money(total),
+			Profit:            money(netProfit),
 		}, nil
 	}
 

@@ -356,7 +356,7 @@ func TestSlipPageShowsTheSlip(t *testing.T) {
 	assert.NotContains(t, body, fmt.Sprintf(`hx-get="/slips/%d/legs/new"`, fixture.slip.ID))
 	assert.Contains(t, body, `id="leg-sheet"`)
 	assert.Contains(t, body, `name="stake"`)
-	assert.Contains(t, body, `hx-trigger="input changed delay:300ms, slip-updated from:body"`)
+	assert.Contains(t, body, `hx-trigger="input changed delay:300ms, change, slip-updated from:body"`)
 	assert.Contains(t, body, `<details`)
 	assert.Contains(t, body, "Activity")
 }
@@ -530,6 +530,94 @@ func TestSlipReferenceOddsIncludeMovedMemberBookLine(t *testing.T) {
 	// Mean of -110 (1.9091) and -130 (1.7692) is ~1.839x (-119), not 1.91x.
 	assert.Contains(t, body, "1.84x")
 	assert.Contains(t, body, "(-119)")
+}
+
+func TestSlipPayoutWithInjuryProtection(t *testing.T) {
+	t.Parallel()
+
+	t.Run("game-line slip omits advice and toggles total cost, net profit, and effective odds", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Odds:       400,
+		})
+		require.NoError(t, err)
+
+		// Unchecked protection keeps compact layout without total cost or effective odds.
+		uncheckedReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID),
+			nil,
+		)
+		uncheckedRec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(uncheckedRec, uncheckedReq)
+		require.Equal(t, http.StatusOK, uncheckedRec.Code)
+		uncheckedBody := uncheckedRec.Body.String()
+		assert.Contains(t, uncheckedBody, `hx-trigger="input changed delay:300ms, change, slip-updated from:body"`)
+		assert.Contains(t, uncheckedBody, `name="protection"`)
+		assert.NotContains(t, uncheckedBody, "Total cost")
+		assert.NotContains(t, uncheckedBody, "Effective odds")
+		assert.NotContains(t, uncheckedBody, "data-protection-advice")
+		assert.Contains(t, uncheckedBody, "$50.00")
+		assert.Contains(t, uncheckedBody, "$40.00")
+
+		// Checked protection (?protection=3) shows total cost, fee, effective odds, and net profit.
+		checkedReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/payout?stake=10&boost=0&protection=3", fixture.slip.ID),
+			nil,
+		)
+		checkedRec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(checkedRec, checkedReq)
+		require.Equal(t, http.StatusOK, checkedRec.Code)
+		checkedBody := checkedRec.Body.String()
+		assert.Contains(t, checkedBody, "checked")
+		assert.Contains(t, checkedBody, "Total cost")
+		assert.Contains(t, checkedBody, "$10.30")
+		assert.Contains(t, checkedBody, "$0.30 fee")
+		assert.Contains(t, checkedBody, "Effective odds")
+		assert.Contains(t, checkedBody, "4.85x")
+		assert.Contains(t, checkedBody, "(&#43;385)")
+		assert.Contains(t, checkedBody, "Net profit")
+		assert.Contains(t, checkedBody, "$39.70")
+		assert.NotContains(t, checkedBody, "data-protection-advice")
+	})
+
+	t.Run("eligible player props surface protection advice in payout calculator", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		side := "OVER"
+		_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			MarketType: "RUSH_YDS",
+			Selection:  "James Cook Over 65.5",
+			Side:       &side,
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID),
+			nil,
+		)
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+		assert.Contains(t, body, `data-protection-advice="skip"`)
+		assert.Contains(t, body, "Skip 3% protection")
+	})
 }
 
 // TestLegResultMenuGradesALeg covers the chip menu on a leg and the PUT behind
