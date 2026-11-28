@@ -268,7 +268,7 @@ and Record Book unit tests)
 - [x] Extend `record.Wager` and `record.accumulateWagers` (`internal/record/record.go`) to compute `DollarPL` via
       `parlay.WagerPL`, pass `ProtectionFeePct` from `internal/web/record.go`, and add Record Book unit and handler
       tests for `WON`, `LOST`, and `PUSH` slips with and without protection fees.
-- [ ] Docs: update `docs/reference/schema.md`, `docs/concepts/record-book.md`, and `docs/concepts/slips.md` (wagers and
+- [x] Docs: update `docs/reference/schema.md`, `docs/concepts/record-book.md`, and `docs/concepts/slips.md` (wagers and
   validation errors) for `protection_fee_pct` and non-refundable fee settlement.
 
 ### Phase 3: Wire locked-slip suggestion, payout calculator, and wager form

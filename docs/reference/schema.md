@@ -30,6 +30,7 @@ to `nflverse_player_weeks`. `0018_live_game_state.sql` adds nullable `period`, `
 `reminder_tasks`. `0022_prune_bulk_archive.sql` deletes historical `nflverse` and `nfelo` rows from `api_responses` and
 prunes orphaned `api_bodies` rows. `0023_reminder_checkpoints.sql` recreates `reminder_tasks` keyed by
 `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkpoints (`15m`, `5m`, `2m`, `1m`).
+`0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`.
 
 ## Connection settings
 
@@ -61,7 +62,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 23 with every table below.
+- A fresh database ends at version 24 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -106,7 +107,9 @@ writer handle.
   `api_bodies` rows (`sha256 NOT IN (SELECT body_sha256 FROM api_responses)`).
 - `0023_reminder_checkpoints.sql` recreates `reminder_tasks` with `PRIMARY KEY (slip_id, lead_minutes)`, dropping
   pre-migration 20-minute rows so the next `Sync` schedules the `15m`, `5m`, `2m`, and `1m` checkpoints cleanly.
-- Never edit an applied file. Add `0024_name.sql` and up.
+- `0024_wager_protection_fee.sql` adds `protection_fee_pct REAL NOT NULL DEFAULT 0` to `wagers` so saved wagers can
+  record a non-refundable injury-protection surcharge percentage.
+- Never edit an applied file. Add `0025_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -128,7 +131,7 @@ writer handle.
 | `slip_members`    | Who is on a slip and when they locked in.                     |
 | `legs`            | Picks on a slip, with market, selection, line, odds, and result. |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
-| `wagers`          | Optional stake, odds, and boost per member per slip.          |
+| `wagers`          | Optional stake, odds, boost, and protection fee percentage per member per slip. |
 | `player_matches`  | Odds player name to ESPN athlete ID, per team.                |
 | `roster_players`  | ESPN NFL team rosters by athlete ID with normalized names and injury status. |
 | `player_gamelogs` | ESPN athlete game logs, market stats, and per-game opponent metadata by athlete ID. |
@@ -387,12 +390,13 @@ CREATE TABLE leg_votes (
 );
 
 CREATE TABLE wagers (
-  slip_id   INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
-  user_id   INTEGER NOT NULL REFERENCES users(id),
-  book      TEXT,
-  stake     REAL NOT NULL CHECK (stake > 0),
-  odds      INTEGER NOT NULL,
-  boost_pct REAL NOT NULL DEFAULT 0,
+  slip_id            INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
+  user_id            INTEGER NOT NULL REFERENCES users(id),
+  book               TEXT,
+  stake              REAL NOT NULL CHECK (stake > 0),
+  odds               INTEGER NOT NULL,
+  boost_pct          REAL NOT NULL DEFAULT 0,
+  protection_fee_pct REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (slip_id, user_id)
 );
 

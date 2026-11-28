@@ -68,9 +68,11 @@ Every user with at least one leg on a graded slip in the season gets a row:
 - **Parlay Terrorist:** Counts graded slips with Result == LOST where *exactly one* leg was LOST, credited to that
   leg's owner. Multi-loser slips do not count. Every member tied for the highest count (> 0) receives the Parlay
   Terrorist badge.
-- **Personal Dollar P/L:** Sums net wager outcome across the member's logged wagers on graded slips (WON adds
-  `parlay.Payout(stake, parlay.AmericanToDecimal(w.Odds), w.BoostPct) - stake`, LOST subtracts stake, and PUSH
-  adds 0). Members with zero logged wagers show "–", distinct from "$0.00".
+- **Personal Dollar P/L:** Sums net wager outcome via `parlay.WagerPL` across the member's logged wagers on graded
+  slips, deducting any non-refundable `protection_fee_pct` surcharge (`WON` adds
+  `parlay.NetProfit(stake, parlay.AmericanToDecimal(w.Odds), w.BoostPct, w.ProtectionFeePct)`, `LOST` subtracts
+  `stake` plus the fee, and `PUSH` subtracts the non-refundable fee, or `0` when `0%`). Members with zero logged wagers
+  show "–", distinct from "$0.00".
 
 On phones (below `sm:`), each member renders as a compact card; at `sm:` and wider, the leaderboard renders as a table.
 Each member links to `/record/members/{id}?season=`.
@@ -134,6 +136,6 @@ oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}
 
 - [Slips](slips.md): auto-grading, manual overrides, votes, and personal wagers.
 - [Groups](groups.md): how the active group scopes the Record Book.
-- [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, and `Units` formulas.
+- [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, `NetProfit`, `WagerPL`, and `Units` formulas.
 - [Routes](../reference/routes.md#record-book): `GET /record?season=` and `GET /record/members/{id}?season=` behavior.
 - [Database schema](../reference/schema.md): `slips`, `legs`, `leg_votes`, and `wagers` tables.

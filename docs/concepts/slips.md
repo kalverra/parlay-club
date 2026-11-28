@@ -575,6 +575,7 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrWagerStakeInvalid`   | Wager stake is not positive or finite.          | stake must be greater than $0            |
 | `ErrWagerOddsInvalid`    | Wager odds are 0 or between -99 and 99.         | odds must be -100 or lower, or +100 or higher |
 | `ErrWagerBoostInvalid`   | Wager boost is negative or non-finite.          | boost can't be negative                  |
+| `ErrWagerProtectionFeeInvalid` | Wager protection fee is outside `[0, 100]` or non-finite. | protection fee must be between 0% and 100% |
 | `ErrWagerBookTooLong`    | Wager sportsbook name exceeds 40 characters.    | book name must be 40 characters or fewer |
 
 ## Wagers
@@ -588,9 +589,10 @@ Dollar P/L in the Record Book.
   `PUT /slips/{id}/wagers/me` and `DELETE /slips/{id}/wagers/me`, whether or not they have legs on the slip and
   regardless of whether the slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
 - **Validation and defaults:** `stake` must be finite and greater than `0`, `odds` must be a valid American price
-  (`<= -100` or `>= 100`), `boost` must be finite and `>= 0` (defaulting to `0` when omitted), and `book` is optional
-  and trimmed to at most 40 characters. When no wager is saved yet, the form prefills `odds` with the slip's current
-  `CombinedOdds` and `boost` with `0`.
+  (`<= -100` or `>= 100`), `boost` must be finite and `>= 0` (defaulting to `0` when omitted), `protection_fee_pct`
+  must be finite and between `0` and `100` (defaulting to `0`; non-refundable in `parlay.WagerPL` settlement), and
+  `book` is optional and trimmed to at most 40 characters. When no wager is saved yet, the form prefills `odds` with the
+  slip's current `CombinedOdds` and `boost` with `0`.
 - **Display and live updates:** Once saved, the form shows the calculated return and profit (`parlay.Payout`) and
   reveals a Clear button (`DELETE /slips/{id}/wagers/me`). Both `SetWager` and `DeleteWager` publish `slip:{id}` on the
   live hub without writing an activity entry.
