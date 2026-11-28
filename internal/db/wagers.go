@@ -10,28 +10,30 @@ import (
 
 // Wager is one group member's logged bet on a slip.
 type Wager struct {
-	SlipID   int64
-	UserID   int64
-	Book     *string
-	Stake    float64
-	Odds     int
-	BoostPct float64
+	SlipID           int64
+	UserID           int64
+	Book             *string
+	Stake            float64
+	Odds             int
+	BoostPct         float64
+	ProtectionFeePct float64
 }
 
-const wagerColumns = "slip_id, user_id, book, stake, odds, boost_pct"
+const wagerColumns = "slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct"
 
 // UpsertWager inserts or updates one member's logged bet on a slip.
 func (s *Store) UpsertWager(ctx context.Context, wager Wager) (Wager, error) {
 	wager.Book = normalizeOptionalText(wager.Book)
 	_, err := s.conn().ExecContext(ctx, `
-		INSERT INTO wagers (slip_id, user_id, book, stake, odds, boost_pct)
-		VALUES (?, ?, ?, ?, ?, ?)
+		INSERT INTO wagers (slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (slip_id, user_id) DO UPDATE SET
 			book = excluded.book,
 			stake = excluded.stake,
 			odds = excluded.odds,
-			boost_pct = excluded.boost_pct`,
-		wager.SlipID, wager.UserID, wager.Book, wager.Stake, wager.Odds, wager.BoostPct)
+			boost_pct = excluded.boost_pct,
+			protection_fee_pct = excluded.protection_fee_pct`,
+		wager.SlipID, wager.UserID, wager.Book, wager.Stake, wager.Odds, wager.BoostPct, wager.ProtectionFeePct)
 	if err != nil {
 		return Wager{}, fmt.Errorf("upsert wager for slip %d user %d: %w", wager.SlipID, wager.UserID, err)
 	}
@@ -96,7 +98,7 @@ func (s *Store) WagersForSlip(ctx context.Context, slipID int64) ([]Wager, error
 // season, ordered by slip ID and user ID.
 func (s *Store) WagersForGroupSeason(ctx context.Context, groupID int64, season int) ([]Wager, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT w.slip_id, w.user_id, w.book, w.stake, w.odds, w.boost_pct
+		SELECT w.slip_id, w.user_id, w.book, w.stake, w.odds, w.boost_pct, w.protection_fee_pct
 		FROM wagers w
 		JOIN slips s ON s.id = w.slip_id
 		JOIN weeks wk ON wk.id = s.week_id
@@ -133,6 +135,7 @@ func scanWager(scanner interface{ Scan(...any) error }) (Wager, error) {
 		&wager.Stake,
 		&wager.Odds,
 		&wager.BoostPct,
+		&wager.ProtectionFeePct,
 	); err != nil {
 		return Wager{}, err
 	}

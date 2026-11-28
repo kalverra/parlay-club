@@ -25,16 +25,18 @@ func TestUpsertAndGetWager(t *testing.T) {
 
 	book := "DraftKings"
 	inserted, err := store.UpsertWager(t.Context(), db.Wager{
-		SlipID:   slip.ID,
-		UserID:   ada.ID,
-		Book:     &book,
-		Stake:    25,
-		Odds:     340,
-		BoostPct: 25,
+		SlipID:           slip.ID,
+		UserID:           ada.ID,
+		Book:             &book,
+		Stake:            25,
+		Odds:             340,
+		BoostPct:         25,
+		ProtectionFeePct: 3,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, inserted.Book)
 	assert.Equal(t, "DraftKings", *inserted.Book)
+	assert.InDelta(t, 3.0, inserted.ProtectionFeePct, 0.001)
 
 	got, found, err := store.WagerForUser(t.Context(), slip.ID, ada.ID)
 	require.NoError(t, err)
@@ -43,15 +45,17 @@ func TestUpsertAndGetWager(t *testing.T) {
 
 	blank := "   "
 	updated, err := store.UpsertWager(t.Context(), db.Wager{
-		SlipID:   slip.ID,
-		UserID:   ada.ID,
-		Book:     &blank,
-		Stake:    50,
-		Odds:     -115,
-		BoostPct: 0,
+		SlipID:           slip.ID,
+		UserID:           ada.ID,
+		Book:             &blank,
+		Stake:            50,
+		Odds:             -115,
+		BoostPct:         0,
+		ProtectionFeePct: 0,
 	})
 	require.NoError(t, err)
 	assert.Nil(t, updated.Book)
+	assert.Zero(t, updated.ProtectionFeePct)
 
 	got, found, err = store.WagerForUser(t.Context(), slip.ID, ada.ID)
 	require.NoError(t, err)
@@ -110,7 +114,9 @@ func TestWagersForGroupSeasonIsolatesGroupAndSeason(t *testing.T) {
 	slipA2025 := createTestSlip(t, store, groupA, week2025, "A 2025", 2, ada)
 	slipB2026 := createTestSlip(t, store, groupB, week2026, "B 2026", 2, ada)
 
-	_, err = store.UpsertWager(t.Context(), db.Wager{SlipID: slipA2026.ID, UserID: ada.ID, Stake: 15, Odds: 300})
+	_, err = store.UpsertWager(t.Context(), db.Wager{
+		SlipID: slipA2026.ID, UserID: ada.ID, Stake: 15, Odds: 300, ProtectionFeePct: 3,
+	})
 	require.NoError(t, err)
 	_, err = store.UpsertWager(t.Context(), db.Wager{SlipID: slipA2025.ID, UserID: ada.ID, Stake: 25, Odds: 300})
 	require.NoError(t, err)
@@ -122,4 +128,5 @@ func TestWagersForGroupSeasonIsolatesGroupAndSeason(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, slipA2026.ID, got[0].SlipID)
 	assert.InDelta(t, float64(15), got[0].Stake, 0.001)
+	assert.InDelta(t, 3.0, got[0].ProtectionFeePct, 0.001)
 }

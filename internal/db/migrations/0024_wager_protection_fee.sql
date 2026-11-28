@@ -1,0 +1,1 @@
+ALTER TABLE wagers ADD COLUMN protection_fee_pct REAL NOT NULL DEFAULT 0;

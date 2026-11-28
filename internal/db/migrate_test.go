@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 23
+const latestSchemaVersion = 24
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -780,6 +780,54 @@ func TestMigration0023ReminderCheckpoints(t *testing.T) {
 			VALUES (10, 15, '2026-09-13T17:00:00Z', '2026-09-13T16:45:00Z');
 	`)
 	require.Error(t, err, "duplicate (slip_id, lead_minutes) must violate the primary key")
+}
+
+func TestMigration0024WagerProtectionFee(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0023 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0024" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 23")
+	require.NoError(t, err)
+
+	// Seed a pre-0024 wager row without protection_fee_pct.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color) VALUES (1, 'Ada', 'sky');
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026201, 2026, 2, 1);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (10, 1, 2026201, 'Week 1');
+		INSERT INTO wagers (slip_id, user_id, book, stake, odds, boost_pct)
+			VALUES (10, 1, 'FanDuel', 20, 400, 0);
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Existing wager defaults protection_fee_pct to 0.
+	var feePct float64
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT protection_fee_pct FROM wagers WHERE slip_id = 10 AND user_id = 1").Scan(&feePct))
+	assert.Zero(t, feePct)
+
+	// Updating protection_fee_pct persists non-zero values.
+	_, err = database.ExecContext(t.Context(),
+		"UPDATE wagers SET protection_fee_pct = 3 WHERE slip_id = 10 AND user_id = 1")
+	require.NoError(t, err)
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT protection_fee_pct FROM wagers WHERE slip_id = 10 AND user_id = 1").Scan(&feePct))
+	assert.InDelta(t, 3.0, feePct, 0.001)
 }
 
 // schemaVersion reads PRAGMA user_version, the migration runner's record of the

@@ -24,10 +24,11 @@ func TestSetWagerAllowsGroupMemberAndPublishes(t *testing.T) {
 	require.NoError(t, err)
 
 	saved, err := f.service.SetWager(t.Context(), pat.ID, f.slip.ID, slips.WagerInput{
-		Book:     "  FanDuel  ",
-		Stake:    25,
-		Odds:     350,
-		BoostPct: 25,
+		Book:             "  FanDuel  ",
+		Stake:            25,
+		Odds:             350,
+		BoostPct:         25,
+		ProtectionFeePct: 3,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, saved.Book)
@@ -35,6 +36,7 @@ func TestSetWagerAllowsGroupMemberAndPublishes(t *testing.T) {
 	assert.InDelta(t, float64(25), saved.Stake, 0.001)
 	assert.Equal(t, 350, saved.Odds)
 	assert.InDelta(t, float64(25), saved.BoostPct, 0.001)
+	assert.InDelta(t, float64(3), saved.ProtectionFeePct, 0.001)
 	assert.Contains(t, f.published.topics, fmt.Sprintf("slip:%d", f.slip.ID))
 
 	got, found, err := f.store.WagerForUser(t.Context(), f.slip.ID, pat.ID)
@@ -77,6 +79,26 @@ func TestSetWagerRejectsOutsiderAndInvalidInputs(t *testing.T) {
 			name:  "nan boost",
 			input: slips.WagerInput{Stake: 10, Odds: -110, BoostPct: math.NaN()},
 			want:  slips.ErrWagerBoostInvalid,
+		},
+		{
+			name:  "negative protection fee",
+			input: slips.WagerInput{Stake: 10, Odds: -110, ProtectionFeePct: -0.1},
+			want:  slips.ErrWagerProtectionFeeInvalid,
+		},
+		{
+			name:  "protection fee over 100",
+			input: slips.WagerInput{Stake: 10, Odds: -110, ProtectionFeePct: 100.1},
+			want:  slips.ErrWagerProtectionFeeInvalid,
+		},
+		{
+			name:  "nan protection fee",
+			input: slips.WagerInput{Stake: 10, Odds: -110, ProtectionFeePct: math.NaN()},
+			want:  slips.ErrWagerProtectionFeeInvalid,
+		},
+		{
+			name:  "inf protection fee",
+			input: slips.WagerInput{Stake: 10, Odds: -110, ProtectionFeePct: math.Inf(1)},
+			want:  slips.ErrWagerProtectionFeeInvalid,
 		},
 		{
 			name:  "book too long",

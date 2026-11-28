@@ -19,6 +19,8 @@ var (
 	ErrWagerOddsInvalid = errors.New("odds must be -100 or lower, or +100 or higher")
 	// ErrWagerBoostInvalid is returned when a boost percentage is negative or non-finite.
 	ErrWagerBoostInvalid = errors.New("boost can't be negative")
+	// ErrWagerProtectionFeeInvalid is returned when a protection fee percentage is outside [0, 100] or non-finite.
+	ErrWagerProtectionFeeInvalid = errors.New("protection fee must be between 0% and 100%")
 	// ErrWagerBookTooLong is returned when the sportsbook name exceeds 40 characters.
 	ErrWagerBookTooLong = errors.New("book name must be 40 characters or fewer")
 )
@@ -27,10 +29,11 @@ const maxWagerBookRunes = 40
 
 // WagerInput is one member's submitted wager on a slip.
 type WagerInput struct {
-	Book     string
-	Stake    float64
-	Odds     int
-	BoostPct float64
+	Book             string
+	Stake            float64
+	Odds             int
+	BoostPct         float64
+	ProtectionFeePct float64
 }
 
 // SetWager validates and saves actorID's personal wager on slipID. Any member
@@ -82,6 +85,10 @@ func validateWager(slipID, userID int64, input WagerInput) (db.Wager, error) {
 	if math.IsNaN(input.BoostPct) || math.IsInf(input.BoostPct, 0) || input.BoostPct < 0 {
 		return db.Wager{}, ErrWagerBoostInvalid
 	}
+	if math.IsNaN(input.ProtectionFeePct) || math.IsInf(input.ProtectionFeePct, 0) ||
+		input.ProtectionFeePct < 0 || input.ProtectionFeePct > 100 {
+		return db.Wager{}, ErrWagerProtectionFeeInvalid
+	}
 	book := strings.TrimSpace(input.Book)
 	if utf8.RuneCountInString(book) > maxWagerBookRunes {
 		return db.Wager{}, ErrWagerBookTooLong
@@ -91,12 +98,13 @@ func validateWager(slipID, userID int64, input WagerInput) (db.Wager, error) {
 		bookPtr = &book
 	}
 	return db.Wager{
-		SlipID:   slipID,
-		UserID:   userID,
-		Book:     bookPtr,
-		Stake:    input.Stake,
-		Odds:     input.Odds,
-		BoostPct: input.BoostPct,
+		SlipID:           slipID,
+		UserID:           userID,
+		Book:             bookPtr,
+		Stake:            input.Stake,
+		Odds:             input.Odds,
+		BoostPct:         input.BoostPct,
+		ProtectionFeePct: input.ProtectionFeePct,
 	}, nil
 }
 
