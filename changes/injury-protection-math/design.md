@@ -265,7 +265,7 @@ and Record Book unit tests)
 - [x] Add `internal/db/migrations/0024_wager_protection_fee.sql` (`protection_fee_pct REAL NOT NULL DEFAULT 0`), extend
       `db.Wager` queries and scans in `internal/db/wagers.go`, and add `ProtectionFeePct` +
       `ErrWagerProtectionFeeInvalid` validation in `internal/slips/wagers.go`, with DB and service tests.
-- [ ] Extend `record.Wager` and `record.accumulateWagers` (`internal/record/record.go`) to compute `DollarPL` via
+- [x] Extend `record.Wager` and `record.accumulateWagers` (`internal/record/record.go`) to compute `DollarPL` via
       `parlay.WagerPL`, pass `ProtectionFeePct` from `internal/web/record.go`, and add Record Book unit and handler
       tests for `WON`, `LOST`, and `PUSH` slips with and without protection fees.
 - [ ] Docs: update `docs/reference/schema.md`, `docs/concepts/record-book.md`, and `docs/concepts/slips.md` (wagers and

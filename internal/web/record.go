@@ -361,11 +361,12 @@ func buildRecordBook(
 	recWagers := make([]record.Wager, 0, len(wagers))
 	for _, wager := range wagers {
 		recWagers = append(recWagers, record.Wager{
-			SlipID:   wager.SlipID,
-			UserID:   wager.UserID,
-			Stake:    wager.Stake,
-			Odds:     wager.Odds,
-			BoostPct: wager.BoostPct,
+			SlipID:           wager.SlipID,
+			UserID:           wager.UserID,
+			Stake:            wager.Stake,
+			Odds:             wager.Odds,
+			BoostPct:         wager.BoostPct,
+			ProtectionFeePct: wager.ProtectionFeePct,
 		})
 	}
 

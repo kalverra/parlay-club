@@ -493,3 +493,96 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, memBody, "Tough Beat")
 	assert.Contains(t, memBody, "Book Donation")
 }
+
+func TestRecordBookDollarPLWithAndWithoutProtectionFee(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name              string
+		result            parlay.Result
+		wantUnprotectedPL string
+		wantProtectedPL   string
+	}{
+		{
+			name:              "WON",
+			result:            parlay.Won,
+			wantUnprotectedPL: "+$40.00",
+			wantProtectedPL:   "+$39.70",
+		},
+		{
+			name:              "LOST",
+			result:            parlay.Lost,
+			wantUnprotectedPL: "-$10.00",
+			wantProtectedPL:   "-$10.30",
+		},
+		{
+			name:              "PUSH",
+			result:            parlay.Push,
+			wantUnprotectedPL: "$0.00",
+			wantProtectedPL:   "-$0.30",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newSlipFixture(t, 2)
+			ctx := t.Context()
+
+			bob, err := f.store.CreateUserWithIdentity(ctx, "Bob", "bob-prot@example.com", "google-bob-prot", "")
+			require.NoError(t, err)
+			_, err = f.store.JoinByToken(ctx, bob.ID, f.group.InviteToken)
+			require.NoError(t, err)
+
+			wk, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
+			require.NoError(t, err)
+			slip, err := f.store.CreateSlip(
+				ctx, f.group.ID, wk.ID, nil, "Week 1", db.SlateScopeFullWeek, 1, []int64{f.user.ID, bob.ID},
+			)
+			require.NoError(t, err)
+
+			legAda, err := f.store.CreateLeg(ctx, db.Leg{
+				SlipID: slip.ID, UserID: f.user.ID, MarketType: "ML", Selection: "BUF ML", Odds: 100,
+			})
+			require.NoError(t, err)
+			require.NoError(t, f.store.SetLegResult(ctx, legAda.ID, tc.result, f.user.Name))
+
+			legBob, err := f.store.CreateLeg(ctx, db.Leg{
+				SlipID: slip.ID, UserID: bob.ID, MarketType: "ML", Selection: "KC ML", Odds: 150,
+			})
+			require.NoError(t, err)
+			require.NoError(t, f.store.SetLegResult(ctx, legBob.ID, tc.result, bob.Name))
+
+			require.NoError(t, f.store.SetSlipGrade(ctx, slip.ID, tc.result, db.SlipGraded))
+
+			// Ada logs without protection fee (0%); Bob logs with 3% protection fee.
+			_, err = f.store.UpsertWager(ctx, db.Wager{
+				SlipID: slip.ID, UserID: f.user.ID, Stake: 10, Odds: 400, ProtectionFeePct: 0,
+			})
+			require.NoError(t, err)
+			_, err = f.store.UpsertWager(ctx, db.Wager{
+				SlipID: slip.ID, UserID: bob.ID, Stake: 10, Odds: 400, ProtectionFeePct: 3,
+			})
+			require.NoError(t, err)
+
+			rec := httptest.NewRecorder()
+			f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
+			require.Equal(t, http.StatusOK, rec.Code)
+			body := html.UnescapeString(rec.Body.String())
+
+			assert.Contains(t, body, tc.wantUnprotectedPL)
+			assert.Contains(t, body, tc.wantProtectedPL)
+
+			// Member detail page also reflects Bob's protected DollarPL.
+			memRec := httptest.NewRecorder()
+			memURL := fmt.Sprintf("/record/members/%d?season=2025", bob.ID)
+			f.handler.ServeHTTP(
+				memRec,
+				httptest.NewRequestWithContext(ctx, http.MethodGet, memURL, nil),
+			)
+			require.Equal(t, http.StatusOK, memRec.Code)
+			assert.Contains(t, html.UnescapeString(memRec.Body.String()), tc.wantProtectedPL)
+		})
+	}
+}

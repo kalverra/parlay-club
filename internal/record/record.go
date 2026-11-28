@@ -48,11 +48,12 @@ type Member struct {
 
 // Wager is one member's logged bet on a slip.
 type Wager struct {
-	SlipID   int64
-	UserID   int64
-	Stake    float64
-	Odds     int
-	BoostPct float64
+	SlipID           int64
+	UserID           int64
+	Stake            float64
+	Odds             int
+	BoostPct         float64
+	ProtectionFeePct float64
 }
 
 // Book is the computed Record Book for one group and NFL season.
@@ -237,15 +238,8 @@ func accumulateWagers(wagers []Wager, gradedByID map[int64]Slip, stats map[int64
 			continue
 		}
 		st.wagerCount++
-		switch s.Result {
-		case parlay.Won:
-			dec := parlay.AmericanToDecimal(w.Odds)
-			st.dollarPL += parlay.Payout(w.Stake, dec, w.BoostPct) - w.Stake
-		case parlay.Lost:
-			st.dollarPL -= w.Stake
-		case parlay.Push:
-			// Push returns stake; net dollar P/L is 0.
-		}
+		dec := parlay.AmericanToDecimal(w.Odds)
+		st.dollarPL += parlay.WagerPL(s.Result, w.Stake, dec, w.BoostPct, w.ProtectionFeePct)
 	}
 }
 

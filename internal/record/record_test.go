@@ -636,6 +636,74 @@ func TestTagOrderingPraiseBeforeInsultAndTerroristFirst(t *testing.T) {
 	}, gotKeys)
 }
 
+func TestBuildDollarPLWithAndWithoutProtectionFee(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	members := []record.Member{
+		{ID: 1, Name: "Ada"},
+		{ID: 2, Name: "Sam"},
+	}
+
+	cases := []struct {
+		name          string
+		slipResult    parlay.Result
+		wantAdaDollar float64 // 0% protection fee
+		wantSamDollar float64 // 3% protection fee
+	}{
+		{
+			name:          "WON deducts protection fee from net profit",
+			slipResult:    parlay.Won,
+			wantAdaDollar: 40.0,
+			wantSamDollar: 39.70,
+		},
+		{
+			name:          "LOST deducts stake plus protection fee",
+			slipResult:    parlay.Lost,
+			wantAdaDollar: -10.0,
+			wantSamDollar: -10.30,
+		},
+		{
+			name:          "PUSH returns stake and still deducts protection fee",
+			slipResult:    parlay.Push,
+			wantAdaDollar: 0.0,
+			wantSamDollar: -0.30,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			slips := []record.Slip{
+				{
+					ID: 1, Season: 2026, SeasonType: 2, WeekNum: 1,
+					CreatedAt: t0, Status: "GRADED", Result: tc.slipResult,
+				},
+			}
+			legs := []record.Leg{
+				{ID: 1, SlipID: 1, UserID: 1, Odds: 100, Result: tc.slipResult},
+				{ID: 2, SlipID: 1, UserID: 2, Odds: -110, Result: tc.slipResult},
+			}
+			wagers := []record.Wager{
+				{SlipID: 1, UserID: 1, Stake: 10, Odds: 400, BoostPct: 0, ProtectionFeePct: 0},
+				{SlipID: 1, UserID: 2, Stake: 10, Odds: 400, BoostPct: 0, ProtectionFeePct: 3},
+			}
+
+			baseline := record.Build(2026, slips, legs, members, nil)
+			book := record.Build(2026, slips, legs, members, wagers)
+
+			assert.InDelta(t, baseline.UnitsPL, book.UnitsPL, 1e-9, "group UnitsPL must ignore wager protection fees")
+
+			byUser := rowsByUser(book.Leaderboard)
+			require.NotNil(t, byUser[1].DollarPL)
+			require.NotNil(t, byUser[2].DollarPL)
+			assert.InDelta(t, tc.wantAdaDollar, *byUser[1].DollarPL, 1e-9)
+			assert.InDelta(t, tc.wantSamDollar, *byUser[2].DollarPL, 1e-9)
+		})
+	}
+}
+
 func rowsByUser(rows []record.MemberRow) map[int64]record.MemberRow {
 	out := make(map[int64]record.MemberRow, len(rows))
 	for _, r := range rows {
