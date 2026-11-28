@@ -485,7 +485,7 @@ the seam)
   - Copy: "Our model leans …", labeled "Explain-only until it beats real lines" or with the passed gate's sample note.
   - Add a CI test enforcing the gate provenance rules (archive source, n ≥ 250, positive skill and ROI, weeks after
     `CalWeeks`).
-- [ ] Docs: add the glossary terms **Model lean** and **Real-line gate**. Document the lean, the gate file, and the gate
+- [x] Docs: add the glossary terms **Model lean** and **Real-line gate**. Document the lean, the gate file, and the gate
       lifecycle in `docs/concepts/analyzer.md` and `docs/reference/analyzer-rules.md`.
 
 ### Phase 4: Real-line export and gate writer in the eval suite

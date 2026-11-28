@@ -63,3 +63,19 @@ as a percentage.
 A post-game 2x2 classification pairing a pre-kickoff build grade (`A`–`B` vs. `C`–`F`) with a settled `Won` or `Lost`
 result: `Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`. Pushed, voided, pending, and ungraded entries
 are left unclassified.
+
+## Model lean
+
+An independent probability (`ModelLean`) from `v2 prop model` (requiring player stats, `GamesPlayed >= 1`, and at
+least 75% non-NaN features) or `nfelo` (`nfelo:SPREAD`, `nfelo:ML`) shown alongside the market's fair reference. By
+default it is explain-only; it shifts a leg's grade probability (by at most `MaxLeanShift`, `0.04`) only when that
+market's real-line gate passes.
+
+_Avoid:_ edge, +EV
+
+## Real-line gate
+
+A per-market validation check in `internal/modelv2/artifacts/gates.json` bound to the embedded artifact's
+`ArtifactSHA256`. A market passes only when offline replay on archived pre-kickoff lines (`data_source == "archive"`)
+meets `Samples >= 250`, positive `LogLossSkill` and `FlatROI`, and evaluation weeks strictly after `CalWeeks`; missing,
+malformed, or hash-mismatched gates leave every market explain-only.

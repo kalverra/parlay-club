@@ -350,16 +350,43 @@ Inference pipeline per prop leg:
 1. **Weeks 1–5 Empirical Bayes shrinkage (`ShrinkFeatureSlice`)**: When `games_played < 5` (`ShrinkMaxGames = 5`),
    observed EWMA usage and production features shrink toward the matching `RolePrior` (`MARKET:ROLE`, falling back to
    position default then `MARKET:DEFAULT`) using `weight = n / (n + tau)` (`DefaultPriorStrength = 3.0`).
-2. **Market anchor blend**: Survival probability blends with the exact-line Power-devigged `SharpQuote.PowerFairProb`
-   (`w * p_market + (1 - w) * p_model`, artifact `market_blend_weight = 0.70`). If any active `ContextOverlay` sets
-   `HeightenedUncertainty = true`, `w` increases by `+0.15` (`HeightenedUncertaintyBlendBoost`, capped at `0.95`).
-3. **Post-hoc calibration**: The blended (or raw) probability passes through the market's learned `platt` (logistic in
+2. **Input adequacy check (`propInputsAdequate`)**: A prop leg produces a `ModelLean` only when player stats exist,
+   `GamesPlayed >= 1`, and at least 75% (`nonNaN * 4 >= len(rawFeatures) * 3`) of raw features are non-NaN; otherwise
+   `LegGrade.Lean` is `nil`.
+3. **Post-hoc calibration**: The model's raw probability passes through the market's learned `platt` (logistic in
    logit space) or `isotonic` (monotone piecewise-linear) calibrator and clamps to `[0.01, 0.99]`.
+4. **Gated market blend**: Only when `GateFile.MarketPassed(market)` is true and `GateFile.MatchesArtifact(bundle.SHA256)`
+   holds does `EngineV2` blend `FairRef.Prob` with the calibrated model (`w * FairRef.Prob + (1 - w) * model`, with
+   `HeightenedUncertaintyBlendBoost` `+0.15` capped at `1.0`), clamped to `FairRef.Prob ± MaxLeanShift` (`0.04`).
+   Otherwise `CalibratedProb == FairRef.Prob`.
 
-For non-prop game lines (`SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`), `EngineV2` blends Power-devigged sharp/consensus anchors
-(`GameLineMarketBlend = 0.70`, adjusting different lines via normal CDF with `SpreadMarginStdDev = 13.45`,
-`GameTotalStdDev = 13.80`, `TeamTotalStdDev = 9.80`) with nfelo or `MarketScript` normal-model baselines, falling back to
-retail implied probability stripped of `4.5%` assumed two-way vig when no sharp benchmark is available.
+For `SPREAD` and `ML`, `nfelo` is surfaced as a `ModelLean` under `nfelo:SPREAD` and `nfelo:ML` rather than feeding the
+un-gated letter probability.
+
+### Model Lean and Real-Line Gate (`internal/modelv2/gates.go`)
+
+`LegGrade.Lean` (`*ModelLean`) records an independent model's probability (`"v2 prop model"` for props, `"nfelo"` for
+`SPREAD`/`ML`) alongside `FairRef.Prob`:
+
+- **UI rendering**: The drawer renders the **Model lean** block (`"Our model leans <Side>: <X>% vs. market <Y>%."`)
+  labeled `"Explain-only until it beats real lines"` when `CountsToward == false`, or `"Passed real-line check on <N>
+  legs (<weeks>)"` when passed. The glance card renders the lean line (`ShowOnGlance`) only when `|ModelProb - FairProb| >= 4`
+  percentage points (`0.04`).
+- **Gate file (`internal/modelv2/artifacts/gates.json`)**: Embedded alongside `v2.json.gz` as `GateFile`:
+  - `artifact_sha256` (`ArtifactSHA256`): hex SHA-256 of the decompressed `ArtifactBundle` payload; any mismatch causes
+    `LoadEmbeddedGates` to return `nil` (explain-only).
+  - `generated_at` (`GeneratedAt`): timestamp when the gate file was generated.
+  - `markets` (`Markets`): map from market key (`"REC_YDS"`, `"nfelo:SPREAD"`, etc.) to `MarketGate` (`passed`,
+    `provenance`, `log_loss_skill`, `brier_skill`, `flat_roi`).
+  - `provenance` (`Provenance`): `data_source`, `samples`, `seasons`, `weeks`, `books`, `cal_weeks`.
+- **Gate lifecycle & CI provenance rules (`ValidateGateProvenance`, `ValidateMarketGateProvenance`)**:
+  - Ships with `markets: {}` (no passed gates; all markets explain-only).
+  - Missing, malformed, or hash-mismatched `gates.json` leaves every market explain-only.
+  - A `Passed` gate is valid in CI (`TestEmbeddedGates_ProvenanceRules`) only when `DataSource == "archive"`,
+    `Samples >= 250` (`MinGateSamples`), `LogLossSkill > 0`, `FlatROI > 0`, `Weeks` is non-empty, and every evaluation
+    week is strictly after `CalWeeks`.
+  - Retraining `v2.json.gz` changes `ArtifactBundle.SHA256`, invalidating prior gates until re-evaluated on weeks after
+    the new `CalWeeks`.
 
 ### Fair Reference Resolution (`resolveFairRef`)
 

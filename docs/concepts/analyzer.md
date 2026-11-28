@@ -43,79 +43,33 @@ flowchart LR
 
 ## Build Grades and 3-layer progressive disclosure
 
-Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a
-two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) that
-names what drives the ticket's construction quality—price against the fair reference, script fit, and unpriced risk.
+Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming what drives construction quality—price against the fair reference, script fit, and unpriced risk.
 
-To keep pre-kickoff grades visually distinct from settled outcomes across all three themes, `.grade-a` maps to cool teal
-(`--grade-clean`) and `.grade-b` maps to slate/blue (`--grade-solid`), while C uses amber and D/F use coral/rose.
-`--positive` green is reserved strictly for actual settled wins and Clean Hit outcome stamps.
+`.grade-a` maps to cool teal (`--grade-clean`), `.grade-b` to slate/blue (`--grade-solid`), C to amber, and D/F to coral/rose; `--positive` green is reserved for settled wins and Clean Hit stamps.
 
-Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`)
-delivers diagnostics in three phone-first (375px) layers:
+Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
 
-- **Layer 1 (Glance Card)**: Displays the Build Grade and two-word descriptor, human-first hit probability (e.g., "13%
-  implied · ~1 in 8", tagged Vegas Implied) ahead of secondary American odds, up to three clickable Signal Pills
-  (Conflicting Legs, Heavy SGP Tax, Steep Vig, Longshot Odds, Priced-In Narrative, and related structural flags), and a
-  **Heads up** line (`HeadsUp`) showing the strongest `Against` context note even on A grades. Legs without a market
-  fair reference show a neutral `"Not enough data to grade"` pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Tapping the Build Grade or any Signal Pill opens a `.leg-sheet` `<dialog>` drawer with
-  a pinned one-sentence Ground-Rule Banner, a separated **Market Reality** box (Vegas Implied, Fair No-Vig Est.,
-  sportsbook hold, and on slips the neutral `"Book's cut on the whole ticket: ~N%"` fact) vs. **Slip Diagnostics**
-  (Hit-Rate Realism bar from Likely Side / Coin Flip to Lottery Ticket, Leg Synergy, The Book's Cut / Correlation Tax,
-  **Why the line is here** notes with `Explains` copy and a `Heads up` badge when `Against` is true, and the display
-  meters for **Price & Vig**, **Script Fit**, display-only **Hit Chance**, and **Context & Traps**), plus an optional
-  one-line "What would make this cleaner?" cleanup nudge.
-- **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers inside Layer 2 explain Implied
-  Probability, Vig / Hold, and Correlation Tax using the live slip's actual numbers, paired with a four-bullet Model
-  Card ("How this grade works": market-grounded grades, leg-count neutral, why the line is here, and 100% deterministic).
+- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied · ~1 in 8", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner, a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Hit-Rate Realism bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and display meters for **Price & Vig**, **Script Fit**, display-only **Hit Chance**, and **Context & Traps**), plus an optional cleanup nudge.
+- **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows
 
 The slip panel renders the Analyzer section under the legs, with a "How grading works" link to `/docs/grading`:
 
-- **Overall slip grade**: a clickable Layer 1 Build Grade pill with a one-line sharp-friend summary, Vegas Implied
-  reality, and up to three Signal Pills. Tapping the grade or any pill opens the Layer 2 Breakdown Drawer (or falls back
-  to the factor list when pillars and calibrated probability are absent under `EngineV1`), with a `?` bubble to
-  `/docs/grading#slip-grade`. If any leg has thin data, each gradable leg keeps its own letter while the slip shows
-  `"Not enough data to grade the whole ticket"`.
-- **Per-leg grade pills**: each graded leg row displays its Build Grade pill; tapping it opens the same Layer 2 drawer
-  for that leg and a `?` bubble to `/docs/grading#leg-grades`. Legs with no market fair reference show `"Not enough
-  data to grade"` with no letter, while legs with market `OTHER` or an unmatched game show no pill.
-- **Warning cards**: with no warnings it shows a clean-build status. Otherwise it shows one card per warning, sorted
-  Danger, Warn, then Info and colored red, amber, and blue. Each card carries the message, the severity, a chip for
-  every leg involved with its owner's name, and a `?` bubble to `/docs/grading#rule-<id>`.
+- **Overall slip grade**: clickable Layer 1 Build Grade pill with a one-line summary, Vegas Implied reality, and up to three Signal Pills opening the Layer 2 drawer (with `?` bubble to `/docs/grading#slip-grade`). If any leg has thin data, gradable legs keep their letters while the slip shows "Not enough data to grade the whole ticket".
+- **Per-leg grade pills**: each graded leg displays its Build Grade pill (`?` bubble to `/docs/grading#leg-grades`); thin-data legs show "Not enough data to grade" with no letter, and OTHER or unmatched games show no pill.
+- **Warning cards**: sorted Danger, Warn, then Info (red, amber, blue) with message, severity, owner leg chips, and `?` bubble to `/docs/grading#rule-<id>`, or a clean-build status when empty.
 
-Other inline annotations carry the same `?` bubble: the `nfelo` model chip, implied chance, reference odds, live hit
-chance, and the pick detail's badge row. [Docs hub](docs-hub.md#help-bubbles) lists every bubble and its target.
-
-The banner is part of the slip panel, so it refreshes with the panel on `slip-updated` and `board-updated`. A weather or
-nflverse update needs no separate wiring: the next board refresh re-renders the slip, and the rules and grades see the
-new data. See [Live updates](live-updates.md).
+Other inline annotations (`nfelo`, implied chance, reference odds, live hit chance, pick detail badges) link to [Docs hub](docs-hub.md#help-bubbles). The banner refreshes on `slip-updated` and `board-updated`; see [Live updates](live-updates.md).
 
 ## The pick dock's tray
 
-The pick board's fixed dock shows your count and the combined price of your legs. Its "Slip" button opens a sheet with
-`#pick-tray`, which renders the same clickable per-leg grade pills, overall slip breakdown, and the warnings
-that name one of your own legs. `internal/web/pick.go` runs the analyzer over the whole slip, then keeps a warning card
-when any leg it names belongs to the viewer. A heads-up about a friend's pick stays on the hub and out of your tray,
-where it would only be noise while you pick. A warning that names both your leg and theirs still appears, because it
-bears on the pick you are making.
-
-The dock and the tray inside its sheet refresh with the pick board on `tray-updated` and `slip-updated`, so a new leg or
-a fresh forecast brings its grade and warning without a reload. See [Slips](slips.md#the-pick-board).
+The pick board's fixed dock shows your leg count and combined price. Its "Slip" sheet (`#pick-tray`) renders per-leg grade pills, overall slip breakdown, and warnings naming at least one of your own legs (`internal/web/pick.go` filters out friend-only heads-ups). Both refresh on `tray-updated` and `slip-updated`; see [Slips](slips.md#the-pick-board).
 
 ## Sportsbook combination eligibility
 
-`internal/analyzer/combo_rules.go` checks same-game leg combinations against rules that DraftKings and FanDuel reject
-(`book_combo_ineligible`, Danger) or frequently restrict (`book_combo_restricted`, Warn) on parlays and SGPs. Like every
-analyzer check, these rules are strictly **non-blocking**: conflicting options stay clickable on the pick board, legs
-can always be added to a slip, and locks are never prevented.
-
-These warnings surface in two places using one shared rule set: `AnalyzeSlip` emits them in the slip banner and
-`#pick-tray` (filtered to the viewer's legs), and `board.ApplySignals` calls `analyzer.CheckComboConflict` to render a
-compact non-blocking heads-up note (`Row.ComboWarning`) inline on the pick board. Exact combination triggers live in
-[Analyzer rules](../reference/analyzer-rules.md#sportsbook-eligibility).
+`internal/analyzer/combo_rules.go` checks same-game leg combinations that DraftKings and FanDuel reject (`book_combo_ineligible`, Danger) or restrict (`book_combo_restricted`, Warn) without ever blocking picks. `AnalyzeSlip` surfaces them in the slip banner and `#pick-tray`, and `board.ApplySignals` calls `analyzer.CheckComboConflict` for inline pick-board notes (`Row.ComboWarning`). See [Analyzer rules](../reference/analyzer-rules.md#sportsbook-eligibility).
 
 ## Market-grounded grading (v2)
 
@@ -181,8 +135,34 @@ Each finding carries `Kind` (`explains` or `unpriced`) and `Against`:
   player stats (injuries, inactives, line moves, or news).
 
 When any active overlay flags heightened uncertainty (injuries, teammate-out bumps, shrinking roles, or uncertain
-external signals), `EngineV2` shifts the market blend weight +15 pp toward the live market anchor (up to 95%) and
-surfaces the "High uncertainty" badge in the UI.
+external signals), `EngineV2` shifts the gated market blend weight +15 pp toward the live market anchor (up to 95%)
+and surfaces the "High uncertainty" badge in the UI.
+
+### Model lean and the real-line gate
+
+Independent model probabilities stay separate from the market-grounded letter unless a market proves itself against
+archived real lines:
+
+- **Model lean**: `LegGrade.Lean` records the v2 prop model for prop markets only when inputs are adequate (player
+  stats exist, at least 1 game played, and at least 75% of features are non-NaN), and nfelo for spread and moneyline
+  under `nfelo:<MARKET>`. Missing or inadequate inputs leave the lean nil rather than inventing a probability.
+- **UI rendering**: the drawer renders the **Model lean** block ("Our model leans …", labeled "Explain-only until it
+  beats real lines" or with the passed gate's sample note), and the glance card shows the lean line only when the model
+  differs from fair by at least 4 percentage points.
+- **The gate file**: `internal/modelv2/artifacts/gates.json` is embedded alongside `v2.json.gz` and bound to the
+  artifact's SHA-256 hash. Missing, malformed, or hash-mismatched gate files leave every market explain-only (the state
+  this change ships in, with no passed gates).
+- **Bounded influence**: when a market's gate passes, the letter's probability blends the fair reference with the
+  calibrated model and clamps the shift to at most `MaxLeanShift` (4 percentage points). A fair reference is still
+  required, so the model never grades a leg alone.
+
+```mermaid
+stateDiagram-v2
+  [*] --> ExplainOnly: no gates.json entry, or hash mismatch
+  ExplainOnly --> Counts: offline real-line gate passes (archive, n >= 250, skill > 0, ROI > 0, weeks after CalWeeks)
+  Counts --> ExplainOnly: artifact retrained (hash changes) or next gate run fails
+  Counts --> Counts: gate re-run passes
+```
 
 ### Pillar meters and rollup
 
