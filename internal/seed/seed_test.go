@@ -174,6 +174,45 @@ slips:
 	assert.Equal(t, db.SlipGraded, week.Status)
 }
 
+func TestLoadAcceptsARushRecYdsLeg(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	group := newGroup(t, store)
+	path := writeHistory(t, `
+slips:
+  - season: 2026
+    season_type: 2
+    week: 9
+    name: Week 9
+    legs:
+      - user: Ada
+        selection: Bijan Robinson Over 99.5
+        market: RUSH_REC_YDS
+        player: Bijan Robinson
+        side: OVER
+        line: 99.5
+        odds: -115
+        result: WON
+`)
+
+	report, err := seed.Load(t.Context(), store, group.ID, path)
+	require.NoError(t, err)
+	assert.Equal(t, seed.Report{Slips: 1, Users: 1}, report)
+
+	week := slipNamed(t, store, group.ID, db.WeekID(2026, 2, 9), "Week 9")
+	legs, err := store.LegsForSlip(t.Context(), week.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+	assert.Equal(t, "RUSH_REC_YDS", legs[0].MarketType)
+	require.NotNil(t, legs[0].PlayerName)
+	assert.Equal(t, "Bijan Robinson", *legs[0].PlayerName)
+	require.NotNil(t, legs[0].Line)
+	assert.InDelta(t, 99.5, *legs[0].Line, 0)
+	assert.Equal(t, parlay.Won, legs[0].Result)
+	assert.Equal(t, parlay.Won, week.Result)
+}
+
 func TestLoadTwiceCreatesEachSlipOnce(t *testing.T) {
 	t.Parallel()
 

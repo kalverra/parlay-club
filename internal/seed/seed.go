@@ -376,7 +376,8 @@ func marketName(leg fileLeg) string {
 func knownMarket(leg fileLeg) bool {
 	switch marketName(leg) {
 	case "SPREAD", "ML", "TOTAL", "TEAM_TOTAL", "PASS_YDS", "PASS_TDS",
-		"RUSH_YDS", "RUSH_ATT", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS", "OTHER":
+		"RUSH_YDS", "RUSH_ATT", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS",
+		"RUSH_REC_YDS", "OTHER":
 		return true
 	default:
 		return false
