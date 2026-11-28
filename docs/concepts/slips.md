@@ -46,10 +46,10 @@ the header metadata row. When a group has multiple slips in the active week, one
 banner, because placing the picks is the one thing left. In the `live` step, `#slip-panel` leads in a dedicated Live
 layout while export, payout, `slip-wager`, and activity collapse into a secondary drawer below it. `app.js` swaps the
 slip shell in place when `data-live-mode` flips, keeping the live stream connected instead of reloading. `slip-wager`
-sits outside `#slip-panel`, so live `slip-updated` refreshes do not wipe out in-progress wager inputs. The bottom bar keeps Groups, This week, Research, Record Book, and
-Docs; the hub's one primary action is the way into picking. The hub stays one column at every width. Docs (`/docs`)
-holds the standing explanation; a `?` bubble beside an annotation opens the matching section with `?from=`, and
-[Docs hub](docs-hub.md#help-bubbles) maps every bubble.
+sits outside `#slip-panel`, so live `slip-updated` refreshes do not wipe out in-progress wager inputs. The bottom bar
+keeps Groups, This week, Research, Record Book, and Docs; the hub's one primary action is the way into picking. The hub
+stays one column at every width. Docs (`/docs`) holds the standing explanation; a `?` bubble beside an annotation opens
+the matching section with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
 
 When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg slots), `#slip-panel` renders a compact
 **"Cleanest builds on the board"** strip below the step banner. It runs `analyzer.LoadBoardSignals` and
@@ -438,9 +438,9 @@ live progress bars and deterministic hit chances without spending paid odds cred
 - **Dedicated Live view (`live` step on `/slips/{id}`):**
   - **Layout and collapsed secondary controls:** `#slip-panel` (`data-live-mode="true"`) renders first, while export,
     payout, `slip-wager`, and activity move below it inside a collapsed details drawer ("Bet details, export & wager").
-    Keeping `slip-wager` outside `#slip-panel` prevents SSE swaps from wiping wager edits. When `#slip-panel` swaps with
-    a different `data-live-mode` than the outer section, `app.js` swaps `#slip-shell` in place so open tabs transition at
-    kickoff or grading without a reload or a dropped stream. A locked, pre-kickoff slip marks its next kickoff so the client reconnects then and the server enters its live window.
+    Keeping `slip-wager` outside `#slip-panel` prevents SSE swaps from wiping wager edits. When `#slip-panel` swaps
+    with a different `data-live-mode` than the outer section, `app.js` swaps `#slip-shell` in place without a reload.
+    A locked, pre-kickoff slip marks `data-next-kickoff`; see [Live updates](live-updates.md#client-webstaticappjs).
   - **Compact Live header:** Shows the LIVE pill, slip title, scope badge, sibling switcher (when multiple slips exist),
     an updated timestamp from `sync_state`, and a Refresh button (`POST /slips/{id}/live/refresh`), omitting the
     pre-game Next banner, highlights strip, and analyzer warnings.

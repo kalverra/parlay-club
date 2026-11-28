@@ -223,13 +223,10 @@ with `event: bye` and returns without subscribing. Otherwise it subscribes to `s
 `LiveWindow` is true (and not in sandbox mode), `WithLiveTick` triggers `KickLive` on connect and every 25 seconds while
 the stream stays open, stopping on disconnect, `bye` deadline, or `Shutdown`. An `OPEN` pick board requests
 `?mode=pick`, and only that combination enables the pre-game odds tick (`KickPickLines` every 60 seconds in production,
-omitted in sandbox). A `LOCKED` pick board and the slip page use the plain URL. The slip page sets `data-live-url` for
-`OPEN` and `LOCKED` slips so the client opens the stream, and omits it for `GRADED` slips. A `LOCKED` slip that has not
-gone live also sets `data-next-kickoff` to its earliest upcoming `SCHEDULED` kickoff, so the client reconnects then and
-the server opens its live window. The slip header and pick board render `[data-live-status]`, which the client sets to
-LIVE (or Auto-updating) while connected, Reconnecting… after a drop, or Paused · Resume once idle; tapping resume
-reopens the stream. Value cells carry `data-live-key`, so a swap flashes only the odds, scores, stats, and chances whose
-text changed. See [Live updates](../concepts/live-updates.md).
+omitted in sandbox). Every stream opens with a `live-state` frame, and the slip page marks a `LOCKED` slip before
+kickoff with `data-next-kickoff` so the client reconnects at its next game. See
+[Live updates](../concepts/live-updates.md#client-webstaticappjs) for the client's connection states, resume control,
+and change flash.
 
 `POST /slips/{id}/live/refresh` loads the slip (404 if missing or outside the active group), runs
 `ForceLiveRefresh(ctx, slip.ID, slip.WeekID)` (spending zero paid odds credits, subject to a 10-second per-slip

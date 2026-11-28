@@ -156,7 +156,26 @@ func templateFuncs() template.FuncMap {
 		"resultClass":    resultClass,
 		"resultLabel":    resultLabel,
 		"parseSplitLine": parseSplitLine,
+		"pickRowKey":     pickRowKey,
 	}
+}
+
+// pickRowKey renders the stable client key for one pick row. Keys must stay
+// stable across a swap for the same selection, because the client's change
+// flash only fires when a key that already existed renders different text.
+// Adding a field to this identity means every row view changes with it.
+func pickRowKey(row any) string {
+	switch v := row.(type) {
+	case PickRowView:
+		return pickRowKeyParts(v.GameID, v.Market, v.Team, v.PlayerName, v.Side)
+	case LegHighlightView:
+		return pickRowKeyParts(v.GameID, v.Market, v.Team, v.PlayerName, v.Side)
+	}
+	return ""
+}
+
+func pickRowKeyParts(gameID, market, team, player, side string) string {
+	return fmt.Sprintf("pick:%s:%s:%s:%s:%s", gameID, market, team, player, side)
 }
 
 // SplitLineParts holds a parsed split-line badge broken into an optional prefix

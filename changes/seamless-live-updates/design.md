@@ -228,3 +228,7 @@ trivial to revert)
 - [x] Docs: update `docs/concepts/live-updates.md`, `docs/concepts/data-refresh.md`, and `docs/reference/routes.md` to
   document `event: live-state`, `?mode=pick` pre-game odds ticks, live-aware idle/pause pill, kickoff wake-up, and
   change highlights.
+
+## Reviews
+
+- [x] Final review: claude@claude-sonnet-5-5
