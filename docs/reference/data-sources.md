@@ -104,9 +104,10 @@ With no params it returns the current week. For a specific week: `?seasontype={2
 - The parser matches header names dynamically (`names` and category-scoped `labels`, never positional indices).
 - Walks regular-season and postseason event rows for the current season, most recent first.
 - Counts `GamesPlayed`, populates `Markets map[string][]float64` for `PASS_YDS`, `PASS_TDS`, `RUSH_YDS`, `RUSH_ATT`,
-  `REC_YDS`, `RECEPTIONS`, `ANYTIME_TD` (rushing + receiving + return TDs), and `KICKER_PTS` (`FG made * 3 + XP made`),
-  and decodes the top-level `events` map into `Entries []GameLogEntry` (`EventID`, `Week`, `Opponent`, `AtVs`, `Result`,
-  `Score`) aligned 1:1 with `Markets` and persisted in `player_gamelogs.games_json`.
+  `REC_YDS`, `RECEPTIONS`, `ANYTIME_TD` (rushing + receiving + return TDs), `RUSH_REC_YDS` (rushing + receiving yards,
+  emitted whenever either yard column exists with a missing column counted as zero), and `KICKER_PTS` (`FG made * 3 + XP
+  made`), and decodes the top-level `events` map into `Entries []GameLogEntry` (`EventID`, `Week`, `Opponent`, `AtVs`,
+  `Result`, `Score`) aligned 1:1 with `Markets` and persisted in `player_gamelogs.games_json`.
 
 ## Open-Meteo (free, no auth)
 

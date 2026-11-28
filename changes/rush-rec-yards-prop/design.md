@@ -174,7 +174,7 @@ grading, live probability, and replay)
       `internal/eval/replay.go`, grade `RUSH_REC_YDS` from box scores in `internal/grader/grader.go`, and add
       `RUSH_REC_YDS` to `internal/progress/props.go`, with unit tests covering positive, zero, negative-yard, and
       push/void edge cases.
-- [ ] Docs: add `RUSH_REC_YDS` to the ESPN game log market list in `docs/reference/data-sources.md`.
+- [x] Docs: add `RUSH_REC_YDS` to the ESPN game log market list in `docs/reference/data-sources.md`.
 
 ### Phase 3: Analyzer, copula, pick board, and web surfaces
 
