@@ -43,6 +43,9 @@ func TestGameLogFromJoshAllenFixture(t *testing.T) {
 	assert.Equal(t, []float64{7, 5, 10, 5, 8, 14, 6}, log.Markets["RUSH_ATT"])
 	assert.Equal(t, []float64{1, 0, 1, 1, 2, 2, 2}, log.Markets["ANYTIME_TD"])
 
+	// Allen has no receiving-yard column, so RUSH_REC_YDS matches RUSH_YDS.
+	assert.Equal(t, []float64{30, 1, 121, 4, 22, 69, 23}, log.Markets["RUSH_REC_YDS"])
+
 	assert.NotContains(t, log.Markets, "REC_YDS")
 	assert.NotContains(t, log.Markets, "RECEPTIONS")
 	assert.NotContains(t, log.Markets, "KICKER_PTS")
@@ -88,6 +91,7 @@ func TestGameLogFromTylerBassFixture(t *testing.T) {
 	assert.Equal(t, []float64{12, 15, 11, 8, 6, 5, 12}, log.Markets["KICKER_PTS"])
 	assert.NotContains(t, log.Markets, "PASS_YDS")
 	assert.NotContains(t, log.Markets, "RUSH_YDS")
+	assert.NotContains(t, log.Markets, "RUSH_REC_YDS")
 	assert.NotContains(t, log.Markets, "ANYTIME_TD")
 }
 
@@ -168,6 +172,11 @@ func TestGameLogReceiverAndReturner(t *testing.T) {
 	assert.Equal(t, []float64{2, 1}, log.Markets["RUSH_ATT"])
 	assert.Equal(t, []float64{15, 5}, log.Markets["RUSH_YDS"])
 
+	// RUSH_REC_YDS = rushYds + recYds
+	// Game 200: 15 rush + 110 rec = 125
+	// Game 100: 5 rush + 75 rec = 80
+	assert.Equal(t, []float64{125, 80}, log.Markets["RUSH_REC_YDS"])
+
 	// ANYTIME_TD = rushTDs + recTDs + retTDs
 	// Game 200: 0 rush + 1 rec + 1 ret = 2
 	// Game 100: 1 rush + 1 rec + 0 ret = 2
@@ -176,6 +185,107 @@ func TestGameLogReceiverAndReturner(t *testing.T) {
 		{EventID: "200"},
 		{EventID: "100"},
 	}, log.Entries)
+}
+
+func TestGameLogRushRecYds(t *testing.T) {
+	t.Parallel()
+
+	t.Run("sums rushing and receiving yards including negatives and zeros", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := `{
+			"names": ["rushingYards", "receivingYards"],
+			"labels": ["YDS", "YDS"],
+			"categories": [
+				{"name": "rushing", "displayName": "Rushing", "count": 1},
+				{"name": "receiving", "displayName": "Receiving", "count": 1}
+			],
+			"seasonTypes": [
+				{
+					"displayName": "2026 Regular Season",
+					"categories": [
+						{
+							"displayName": "Regular Season Stats",
+							"splitType": "2",
+							"events": [
+								{"eventId": "1", "stats": ["-5", "40"]},
+								{"eventId": "2", "stats": ["12", ""]},
+								{"eventId": "3", "stats": ["0", "0"]},
+								{"eventId": "4", "stats": ["", "8"]}
+							]
+						}
+					]
+				}
+			]
+		}`
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(fixture))
+		}))
+		t.Cleanup(server.Close)
+
+		client := espn.NewClient(server.URL, server.Client())
+		log, err := client.GameLog(t.Context(), "5555")
+		require.NoError(t, err)
+
+		assert.Equal(t, []float64{35, 12, 0, 8}, log.Markets["RUSH_REC_YDS"])
+	})
+
+	t.Run("uses the only yardage column present", func(t *testing.T) {
+		t.Parallel()
+
+		cases := []struct {
+			name    string
+			fixture string
+			want    []float64
+		}{
+			{
+				name: "receiving only",
+				fixture: `{
+					"names": ["receivingYards"],
+					"labels": ["YDS"],
+					"categories": [{"name": "receiving", "displayName": "Receiving", "count": 1}],
+					"seasonTypes": [{"displayName": "2026 Regular Season", "categories": [{
+						"displayName": "Regular Season Stats", "splitType": "2",
+						"events": [{"eventId": "1", "stats": ["44"]}, {"eventId": "2", "stats": ["-3"]}]
+					}]}]
+				}`,
+				want: []float64{44, -3},
+			},
+			{
+				name: "rushing only",
+				fixture: `{
+					"names": ["rushingYards"],
+					"labels": ["YDS"],
+					"categories": [{"name": "rushing", "displayName": "Rushing", "count": 1}],
+					"seasonTypes": [{"displayName": "2026 Regular Season", "categories": [{
+						"displayName": "Regular Season Stats", "splitType": "2",
+						"events": [{"eventId": "1", "stats": ["61"]}, {"eventId": "2", "stats": ["0"]}]
+					}]}]
+				}`,
+				want: []float64{61, 0},
+			},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = w.Write([]byte(tc.fixture))
+				}))
+				t.Cleanup(server.Close)
+
+				client := espn.NewClient(server.URL, server.Client())
+				log, err := client.GameLog(t.Context(), "6666")
+				require.NoError(t, err)
+
+				assert.Equal(t, tc.want, log.Markets["RUSH_REC_YDS"])
+			})
+		}
+	})
 }
 
 func TestGameLogEntriesFromFixtures(t *testing.T) {

@@ -22,12 +22,16 @@ type propSpec struct {
 }
 
 var propSpecs = map[string]propSpec{
-	"PASS_YDS":   {cv: 0.30, monotonic: false, unit: "yds"},
-	"RUSH_YDS":   {cv: 0.45, monotonic: false, unit: "yds"},
-	"REC_YDS":    {cv: 0.50, monotonic: false, unit: "yds"},
-	"RUSH_ATT":   {cv: 0.30, monotonic: true, unit: "att"},
-	"RECEPTIONS": {cv: 0.40, monotonic: true, unit: "rec"},
-	"KICKER_PTS": {cv: 0.45, monotonic: true, unit: "pts"},
+	"PASS_YDS": {cv: 0.30, monotonic: false, unit: "yds"},
+	"RUSH_YDS": {cv: 0.45, monotonic: false, unit: "yds"},
+	"REC_YDS":  {cv: 0.50, monotonic: false, unit: "yds"},
+	// Combined scrimmage yards move up and down with every snap, so they are
+	// non-monotonic like standalone yardage but carry slightly less relative
+	// variance than either component alone.
+	"RUSH_REC_YDS": {cv: 0.40, monotonic: false, unit: "yds"},
+	"RUSH_ATT":     {cv: 0.30, monotonic: true, unit: "att"},
+	"RECEPTIONS":   {cv: 0.40, monotonic: true, unit: "rec"},
+	"KICKER_PTS":   {cv: 0.45, monotonic: true, unit: "pts"},
 }
 
 func evaluatePlayerProp(

@@ -192,6 +192,8 @@ func PlayerMarketStat(market string, p espn.PlayerBoxStats) (float64, bool) {
 		return float64(p.Rushing.RushingAttempts), true
 	case "REC_YDS":
 		return float64(p.Receiving.ReceivingYards), true
+	case "RUSH_REC_YDS":
+		return float64(p.Rushing.RushingYards + p.Receiving.ReceivingYards), true
 	case "RECEPTIONS":
 		return float64(p.Receiving.Receptions), true
 	case "ANYTIME_TD":

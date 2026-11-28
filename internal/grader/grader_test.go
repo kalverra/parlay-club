@@ -670,12 +670,144 @@ func TestGradeLeg_PlayerNameNormalization(t *testing.T) {
 	}
 }
 
+func TestGradeLeg_RushRecYds(t *testing.T) {
+	t.Parallel()
+
+	game := finalGame(27)
+	box := &espn.BoxScore{
+		Completed: true,
+		HasStats:  true,
+		Players: []espn.PlayerBoxStats{
+			{
+				PlayerID:    "2001",
+				DisplayName: "Dual Threat Back",
+				TeamAbbrev:  "BUF",
+				Rushing:     espn.RushingStats{RushingAttempts: 14, RushingYards: 55},
+				Receiving:   espn.ReceivingStats{Receptions: 5, ReceivingYards: 42},
+			},
+			{
+				PlayerID:    "2002",
+				DisplayName: "Negative Rush Wideout",
+				TeamAbbrev:  "BUF",
+				Rushing:     espn.RushingStats{RushingAttempts: 1, RushingYards: -7},
+				Receiving:   espn.ReceivingStats{Receptions: 2, ReceivingYards: 18},
+			},
+			{
+				PlayerID:    "2003",
+				DisplayName: "Quiet Game",
+				TeamAbbrev:  "MIA",
+			},
+		},
+	}
+
+	tests := []struct {
+		name string
+		leg  grader.LegInput
+		box  *espn.BoxScore
+		want parlay.Result
+	}{
+		// Dual Threat Back: 55 rush + 42 rec = 97.
+		{
+			name: "combined yards over wins",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2001", Team: "BUF", Side: "OVER", Line: new(96.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "combined yards under wins",
+			leg: grader.LegInput{
+				Market:   "RUSH_REC_YDS",
+				PlayerID: "2001",
+				Team:     "BUF",
+				Side:     "UNDER",
+				Line:     new(97.5),
+			},
+			want: parlay.Won,
+		},
+		{
+			name: "combined yards integer push",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2001", Team: "BUF", Side: "OVER", Line: new(97.0)},
+			want: parlay.Push,
+		},
+		{
+			name: "combined yards lower case market and side",
+			leg:  grader.LegInput{Market: "rush_rec_yds", PlayerID: "2001", Team: "BUF", Side: "over", Line: new(96.5)},
+			want: parlay.Won,
+		},
+		// Negative Rush Wideout: -7 rush + 18 rec = 11.
+		{
+			name: "negative rushing yards still sum with receiving",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2002", Team: "BUF", Side: "OVER", Line: new(10.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "negative rushing yards lose a higher over",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2002", Team: "BUF", Side: "OVER", Line: new(11.5)},
+			want: parlay.Lost,
+		},
+		// Zero combined yards.
+		{
+			name: "zero combined yards under wins",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2003", Team: "MIA", Side: "UNDER", Line: new(0.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "zero combined yards over loses",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2003", Team: "MIA", Side: "OVER", Line: new(0.5)},
+			want: parlay.Lost,
+		},
+		{
+			name: "zero combined yards against zero line pushes",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2003", Team: "MIA", Side: "OVER", Line: new(0.0)},
+			want: parlay.Push,
+		},
+		// Void / missing grading inputs.
+		{
+			name: "absent player voids",
+			leg: grader.LegInput{
+				Market:   "RUSH_REC_YDS",
+				PlayerID: "9999999",
+				Team:     "BUF",
+				Side:     "OVER",
+				Line:     new(40.5),
+			},
+			want: parlay.Void,
+		},
+		{
+			name: "missing line needs grading",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2001", Team: "BUF", Side: "OVER"},
+			want: parlay.NeedsGrading,
+		},
+		{
+			name: "invalid side needs grading",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2001", Team: "BUF", Side: "YES", Line: new(96.5)},
+			want: parlay.NeedsGrading,
+		},
+		{
+			name: "unpopulated box needs grading",
+			leg:  grader.LegInput{Market: "RUSH_REC_YDS", PlayerID: "2001", Team: "BUF", Side: "OVER", Line: new(96.5)},
+			box:  &espn.BoxScore{Completed: true, HasStats: false},
+			want: parlay.NeedsGrading,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if tt.box != nil {
+				assert.Equal(t, tt.want, grader.GradeLeg(tt.leg, game, tt.box))
+				return
+			}
+			assert.Equal(t, tt.want, grader.GradeLeg(tt.leg, game, box))
+		})
+	}
+}
+
 func TestIsPlayerMarket(t *testing.T) {
 	t.Parallel()
 
 	playerMarkets := []string{
 		"PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT",
-		"REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS",
+		"REC_YDS", "RECEPTIONS", "RUSH_REC_YDS", "ANYTIME_TD", "KICKER_PTS",
 	}
 	for _, m := range playerMarkets {
 		assert.True(t, db.IsPlayerMarket(m), m)

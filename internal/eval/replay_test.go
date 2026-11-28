@@ -983,6 +983,7 @@ func TestLoadDatasetNFLverseL5Fallback(t *testing.T) {
 	assert.Equal(t, []float64{15, 14, 13, 12, 11}, psFallback.Games["PASS_YDS"])
 	assert.Equal(t, []float64{1, 0, 1, 0, 1}, psFallback.Games["PASS_TDS"])
 	assert.Equal(t, []float64{5, 4, 3, 2, 1}, psFallback.Games["RUSH_YDS"])
+	assert.Equal(t, []float64{95, 84, 73, 62, 51}, psFallback.Games["RUSH_REC_YDS"])
 	assert.Equal(t, []float64{1, 1, 1, 1, 1}, psFallback.Games["RUSH_ATT"])
 	assert.Equal(t, []float64{1, 0, 1, 0, 1}, psFallback.Games["ANYTIME_TD"])
 	assert.Equal(t, []float64{0, 0, 0, 0, 0}, psFallback.Games["KICKER_PTS"])
@@ -990,6 +991,7 @@ func TestLoadDatasetNFLverseL5Fallback(t *testing.T) {
 	psESPN, ok := w.Stats["espn-rb-espn"]
 	require.True(t, ok)
 	assert.Equal(t, []float64{92, 88, 95, 90, 85}, psESPN.Games["RUSH_YDS"])
+	assert.Equal(t, []float64{92, 88, 95, 90, 85}, psESPN.Games["RUSH_REC_YDS"])
 
 	grade1 := analyzer.EngineV1.ScoreLeg(w.Slips[0].Legs[0].Leg, w.Games, w.Stats)
 	var rules1 []string

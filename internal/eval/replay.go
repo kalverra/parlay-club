@@ -669,14 +669,15 @@ func buildNFLversePlayerGames(rows []db.NFLversePlayerWeek) map[string][]float64
 	}
 	n := len(rows)
 	games := map[string][]float64{
-		"PASS_YDS":   make([]float64, 0, n),
-		"PASS_TDS":   make([]float64, 0, n),
-		"RUSH_YDS":   make([]float64, 0, n),
-		"RUSH_ATT":   make([]float64, 0, n),
-		"REC_YDS":    make([]float64, 0, n),
-		"RECEPTIONS": make([]float64, 0, n),
-		"ANYTIME_TD": make([]float64, 0, n),
-		"KICKER_PTS": make([]float64, 0, n),
+		"PASS_YDS":     make([]float64, 0, n),
+		"PASS_TDS":     make([]float64, 0, n),
+		"RUSH_YDS":     make([]float64, 0, n),
+		"RUSH_ATT":     make([]float64, 0, n),
+		"REC_YDS":      make([]float64, 0, n),
+		"RUSH_REC_YDS": make([]float64, 0, n),
+		"RECEPTIONS":   make([]float64, 0, n),
+		"ANYTIME_TD":   make([]float64, 0, n),
+		"KICKER_PTS":   make([]float64, 0, n),
 	}
 	for _, r := range rows {
 		games["PASS_YDS"] = append(games["PASS_YDS"], float64(r.PassYds))
@@ -684,6 +685,7 @@ func buildNFLversePlayerGames(rows []db.NFLversePlayerWeek) map[string][]float64
 		games["RUSH_YDS"] = append(games["RUSH_YDS"], float64(r.RushYds))
 		games["RUSH_ATT"] = append(games["RUSH_ATT"], float64(r.Carries))
 		games["REC_YDS"] = append(games["REC_YDS"], float64(r.RecYds))
+		games["RUSH_REC_YDS"] = append(games["RUSH_REC_YDS"], float64(r.RushYds+r.RecYds))
 		games["RECEPTIONS"] = append(games["RECEPTIONS"], float64(r.Receptions))
 		games["ANYTIME_TD"] = append(games["ANYTIME_TD"], float64(r.RushTDs+r.RecTDs))
 		games["KICKER_PTS"] = append(games["KICKER_PTS"], float64(r.KickerPts))

@@ -232,6 +232,22 @@ func TestEvaluatePlayerPropsYardageNonMonotonicity(t *testing.T) {
 			wantPct:   0,
 			wantLabel: "95 / 80.5 yds",
 		},
+		{
+			name:      "RUSH_REC_YDS OVER stays live at 100%",
+			market:    "RUSH_REC_YDS",
+			side:      "OVER",
+			line:      150.5,
+			wantPct:   100,
+			wantLabel: "157 / 150.5 yds",
+		},
+		{
+			name:      "RUSH_REC_YDS UNDER stays live at 0%",
+			market:    "RUSH_REC_YDS",
+			side:      "UNDER",
+			line:      150.5,
+			wantPct:   0,
+			wantLabel: "157 / 150.5 yds",
+		},
 	}
 
 	for _, tt := range tests {
@@ -251,6 +267,89 @@ func TestEvaluatePlayerPropsYardageNonMonotonicity(t *testing.T) {
 			assert.Equal(t, tt.wantLabel, got.StatLabel)
 			assert.LessOrEqual(t, got.LiveProb, 0.99)
 			assert.GreaterOrEqual(t, got.LiveProb, 0.01)
+		})
+	}
+}
+
+func TestEvaluatePlayerPropsRushRecYdsZeroAndNegative(t *testing.T) {
+	t.Parallel()
+
+	liveGame := &db.Game{
+		HomeTeam: "BUF",
+		AwayTeam: "KC",
+		Status:   db.GameLive,
+		Period:   new(2),
+		Clock:    new("9:45"),
+	}
+	box := &espn.BoxScore{
+		HasStats: true,
+		Players: []espn.PlayerBoxStats{
+			{
+				PlayerID:    "3001",
+				DisplayName: "No Touches",
+				TeamAbbrev:  "BUF",
+			},
+			{
+				PlayerID:    "3002",
+				DisplayName: "Negative Scrimmage",
+				TeamAbbrev:  "BUF",
+				Rushing:     espn.RushingStats{RushingYards: -9},
+				Receiving:   espn.ReceivingStats{ReceivingYards: 4},
+			},
+		},
+	}
+
+	tests := []struct {
+		name      string
+		playerID  string
+		side      string
+		line      float64
+		wantPct   float64
+		wantLabel string
+	}{
+		{
+			name:      "zero combined yards over stays live",
+			playerID:  "3001",
+			side:      "OVER",
+			line:      0.5,
+			wantPct:   0,
+			wantLabel: "0 / 0.5 yds",
+		},
+		{
+			name:      "negative combined yards over clamps to 0%",
+			playerID:  "3002",
+			side:      "OVER",
+			line:      10.5,
+			wantPct:   0,
+			wantLabel: "-5 / 10.5 yds",
+		},
+		{
+			name:      "negative combined yards under clamps to 100%",
+			playerID:  "3002",
+			side:      "UNDER",
+			line:      10.5,
+			wantPct:   100,
+			wantLabel: "-5 / 10.5 yds",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			leg := db.Leg{
+				MarketType: "RUSH_REC_YDS",
+				PlayerID:   new(tt.playerID),
+				Side:       new(tt.side),
+				Line:       new(tt.line),
+				Odds:       -110,
+				Result:     parlay.Pending,
+			}
+			got := progress.EvaluateLeg(leg, liveGame, box)
+			assert.Equal(t, progress.StateLive, got.State)
+			assert.InDelta(t, tt.wantPct, got.ProgressPct, 1e-6)
+			assert.Equal(t, tt.wantLabel, got.StatLabel)
+			assert.True(t, got.Counts)
+			assert.True(t, got.HasLive)
 		})
 	}
 }

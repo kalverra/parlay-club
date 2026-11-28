@@ -134,6 +134,9 @@ func initMarkets(cols colIndices) map[string][]float64 {
 	if cols.recYds != -1 {
 		m["REC_YDS"] = make([]float64, 0)
 	}
+	if cols.rushYds != -1 || cols.recYds != -1 {
+		m["RUSH_REC_YDS"] = make([]float64, 0)
+	}
 	if cols.rec != -1 {
 		m["RECEPTIONS"] = make([]float64, 0)
 	}
@@ -210,6 +213,11 @@ func recordEventStats(stats []string, cols colIndices, markets map[string][]floa
 	}
 	if cols.recYds != -1 {
 		markets["REC_YDS"] = append(markets["REC_YDS"], parseStat(getStat(stats, cols.recYds)))
+	}
+	if _, ok := markets["RUSH_REC_YDS"]; ok {
+		rush := statOrZero(stats, cols.rushYds)
+		rec := statOrZero(stats, cols.recYds)
+		markets["RUSH_REC_YDS"] = append(markets["RUSH_REC_YDS"], rush+rec)
 	}
 	if cols.rec != -1 {
 		markets["RECEPTIONS"] = append(markets["RECEPTIONS"], parseStat(getStat(stats, cols.rec)))

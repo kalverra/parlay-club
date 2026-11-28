@@ -93,7 +93,7 @@ flowchart LR
    - `progress/props.go`: add `"RUSH_REC_YDS": {cv: 0.40, monotonic: false, unit: "yds"}` to `propSpecs`. Yardage can
      decrease on negative plays (`monotonic: false`), and combined scrimmage yards carry slightly lower relative
      variance than standalone rushing (`0.45`) or receiving (`0.50`) yards.
-   - `eval/replay.go`: populate `"RUSH_REC_YDS"` in `buildPlayerGameLog` as `float64(r.RushYds + r.RecYds)`.
+   - `eval/replay.go`: populate `"RUSH_REC_YDS"` in `buildNFLversePlayerGames` as `float64(r.RushYds + r.RecYds)`.
 
 3. **Analyzer, copula, pick board, and web surfaces (`modelv2`, `analyzer`, `board`, `web`)**
    - `modelv2/artifact.go` & `modelv2/copula.go`: add `MarketRushRecYds = "RUSH_REC_YDS"` and map it to the player's
@@ -170,7 +170,7 @@ Complexity: low (each package adds one deterministic `rushYds + recYds` branch f
 Risk: low (pure functions with no I/O or schema impact, verified directly by unit tests for game logs, box-score
 grading, live probability, and replay)
 
-- [ ] Compute `RUSH_REC_YDS` from rushing + receiving yards in `internal/ingest/espn/gamelog.go` and
+- [x] Compute `RUSH_REC_YDS` from rushing + receiving yards in `internal/ingest/espn/gamelog.go` and
       `internal/eval/replay.go`, grade `RUSH_REC_YDS` from box scores in `internal/grader/grader.go`, and add
       `RUSH_REC_YDS` to `internal/progress/props.go`, with unit tests covering positive, zero, negative-yard, and
       push/void edge cases.
