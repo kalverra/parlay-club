@@ -30,7 +30,7 @@ Rule IDs are stable across releases. A warning's severity is `Info`, `Warn`, or 
 - **Team injuries (roster + summary merge)**: `Game.Injuries` maps each team abbreviation to its merged injury list. `LoadSlipSignals` combines `games.injuries_json` (ESPN summary, kept primary) with key-position injuries (`QB`, `RB`, `WR`, `TE`, `LT`, `C`, `CB`, `S`) from `roster_players.injury_status`, backfilling any player truncated past ESPN's 5-per-team summary cap.
 - **External context signals**: `Game.ContextSignals` and `PlayerStats.ContextSignals` accept optional structured `ContextSignal` events (`injury`, `news`, `line_move`, `inactive`) consumed by `external_context_signals` without model retraining.
 - **nflverse team EPA**: `Game.HomeEPA` and `Game.AwayEPA` hold league ranks (`1..32`, where `1` is toughest defense, highest offense, fastest pace, or highest pass rate) for `DefPassEPAAllowedRank`, `DefRushEPAAllowedRank`, `OffPassEPARank`, `PlaysPerGameRank`, and `PassRateRank` when `nflverse:season:{year}` is under 7 days old.
-- **Sharp-book benchmarks**: `Game.Sharp` maps `SharpKey` (`MarketType`, `Team`, normalized `PlayerName`, `Side`) to a de-vigged `SharpQuote` built by `BuildSharpBenchmarks` over `db.CurrentOdds`. Books are tiered: **Tier 1** (`Pinnacle`, `Circa`, `Bookmaker`), **Tier 2** (`LowVig`, `BetOnline`), and **Tier 3** (`market consensus` across `>= 3` traditional sportsbooks quoting the exact same line, excluding DFS pick'em apps and peer-to-peer exchanges). Two-way quotes pair when overround falls in `[0.95, 1.25]` and populate multiplicative `FairProb`, Power-devigged `PowerFairProb`, `VigPct`, and `BookCount`. One-sided markets (`ANYTIME_TD`) and unpaired quotes fail soft cleanly.
+- **Sharp-book benchmarks**: `Game.Sharp` maps `SharpKey` (`MarketType`, `Team`, normalized `PlayerName`, `Side`) and `Game.SharpByLine` maps `SharpLineKey` (`SharpKey` + `LineKey`) to de-vigged `SharpQuote` benchmarks built by `BuildSharpBenchmarks` and `BuildSharpLineBenchmarks` over `db.CurrentOdds`. Books are tiered: **Tier 1** (`Pinnacle`, `Circa`, `Bookmaker`), **Tier 2** (`LowVig`, `BetOnline`), **Tier 3** (`market consensus` across `>= 3` traditional sportsbooks quoting the exact same line, excluding DFS pick'em apps and peer-to-peer exchanges), and **Tier 4** (`two_way` same-book Power de-vigging across `< 3` traditional books quoting both sides at that exact line). Two-way quotes pair when overround falls in `[0.95, 1.25]` and populate multiplicative `FairProb`, Power-devigged `PowerFairProb`, `VigPct`, and `BookCount`. One-sided markets (`ANYTIME_TD`) and unpaired quotes fail soft cleanly.
 - When a rule's legs belong to more than one person, the message names each owner.
 
 ## Rule Set A: Correlation
@@ -274,11 +274,11 @@ Both `EngineV2` and `EngineV1` map clamped `0..100` integer scores to `A`–`F` 
 
 | Letter | Range    | Description |
 | ------ | -------- | ----------- |
-| `A`    | `85–100` | Strong form, matchup, and price with clean script alignment. |
-| `B`    | `73–84`  | Solid leg or slip with minor or no red flags. |
-| `C`    | `60–72`  | Mixed signals: playable, but fighting a hook, chalk, or tough spot. |
-| `D`    | `48–59`  | Multiple headwinds or script friction dragging down the ticket. |
-| `F`    | `0–47`   | Severe script conflict, heavy chalk, or stacked environmental headwinds. |
+| `A`    | `85–100` | Fair or better price with clean script alignment and no major red flags. |
+| `B`    | `73–84`  | Solid market price or minor headwinds (including unverified one-way TD estimates). |
+| `C`    | `60–72`  | Steep vig, SGP tax, or mixed script and context flags. |
+| `D`    | `48–59`  | Heavy vig, taxed SGP, or multiple headwinds dragging down the ticket. |
+| `F`    | `0–47`   | Junk price, severe script conflict, or stacked headwinds. |
 
 In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `good` (`>= 80`), `neutral` (`68–79`),
 `warn` (`56–67`), or `bad` (`< 56`).
@@ -290,14 +290,17 @@ In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `goo
 - **Subdivided grade and descriptor**: `DisplayGrade` subdivides each band with `+`/`-` suffixes, and `Descriptor`
   assigns a two-word structural label (`Clean Build`, `Tight Build`, `Longshot`, `Vig Trap`, `Self-Sabotage`) based on
   the dominant diagnostic driver rather than raw score alone.
-- **Probability provenance**: `VegasImpliedProb` (`1 / decimalOdds` or combined independent decimal odds),
-  `FairNoVigProb` (Power-devigged sharp/consensus probability, `0` when unavailable), `RawModelProb` (standalone
-  unblended model probability, `0` when no model ran), `HoldPct`, and `CorrTaxPct` (SGP payout shave vs. independent
-  odds). `parlay.FormatImpliedReality` formats probabilities into human-first `"N% implied (hits ~1 in X times)"` copy.
+- **Probability provenance and thin data**: `VegasImpliedProb` (`1 / decimalOdds` or combined independent decimal odds),
+  `FairNoVigProb` (`FairRef.Prob`, `0` when unavailable), `RawModelProb` (standalone unblended model probability, `0` when
+  no model ran), `HoldPct`, `TicketHoldPct` (`1 - jointFair * combinedDecimal`, rendered only in the drawer's Market Reality
+  box as neutral `"Book's cut on the whole ticket: ~N%"` text), and `CorrTaxPct` (SGP payout shave vs. independent odds).
+  `parlay.FormatImpliedReality` formats probabilities into human-first `"N% implied (hits ~1 in X times)"` copy. When
+  `FairRef.Source == ""`, `ThinData = true` suppresses the letter (`Letter == ""`) and shows a neutral `"Not enough data to
+  grade"` pill (or `"Not enough data to grade the whole ticket"` on slips with any thin leg).
 - **Signal Pills (`SignalPills`)**: capped at `3`, ordered by severity (`PillConflictingLegs`, `PillHeavySGPTax`,
-  `PillSteepVig`, `PillLegBloat`, `PillHeavyChalk`, `PillLongshotVariance`, `PillPricedInNarrative`, `PillContextTrap`,
-  `PillCorrelatedStack`, `PillSharpPrice`), each linking to a Layer 2 anchor (`synergy`, `book_cut`, `hit_rate`,
-  `context`).
+  `PillSteepVig`, `PillLongshotVariance`, `PillPricedInNarrative`, `PillContextTrap`, `PillCorrelatedStack`,
+  `PillSharpPrice`), each linking to a Layer 2 anchor (`synergy`, `book_cut`, `hit_rate`, `context`). Leg-count bloat and
+  slip-level heavy-chalk pills are not emitted.
 - **Context Radar (`ContextRadar`)**: capped at `2` `ContextNote` items sourced from top model/matchup features and
   tagged `Already in the line` or `Likely Priced In`.
 - **Cleanup Nudge (`CleanupNudge`)**: optional one-line structural improvement (such as dropping heavy chalk `<= -230`
@@ -357,14 +360,30 @@ For non-prop game lines (`SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`), `EngineV2` blen
 `GameTotalStdDev = 13.80`, `TeamTotalStdDev = 9.80`) with nfelo or `MarketScript` normal-model baselines, falling back to
 retail implied probability stripped of `4.5%` assumed two-way vig when no sharp benchmark is available.
 
+### Fair Reference Resolution (`resolveFairRef`)
+
+Every `EngineV2` letter grade uses `FairRef.Prob` as its probability—never `nfelo`, `MarketScript`, the prop model, or
+an assumed `÷ 1.045` retail vig fallback:
+
+| Order | `FairSource` | Source | Notes |
+| ----- | ------------ | ------ | ----- |
+| 1 | `sharp` | Tier 1 (`Pinnacle`, `Circa`, `Bookmaker`) or Tier 2 (`LowVig`, `BetOnline`) | Exact line first (`Game.SharpByLine`), then `Game.Sharp` with normal line shift (`SpreadMarginStdDev = 13.45`, `GameTotalStdDev = 13.80`, `TeamTotalStdDev = 9.80`) on game lines. |
+| 2 | `consensus` | Tier 3 (`>= 3` traditional books at exact line) | Exact line match required. |
+| 3 | `two_way` | Tier 4 (`BuildSharpLineBenchmarks`) | Same-book Power de-vig at the leg's exact line, median across books. |
+| 4 | `one_way_est` | `ANYTIME_TD` only | `ImpliedProb(odds) / (1 + AnytimeTDTypicalHold)` (`0.12`); capped at `B` (`84`) with `"Unverified Price"` descriptor. |
+| 5 | `""` (none) | No reference | `ThinData = true`, `Letter == ""`, neutral `"Not enough data to grade"` pill. |
+
 ### Four-Pillar Scoring Mechanics
 
-- **`Price & Vig` (`price_vig`)**: Evaluates `parlay.FairEV(calibratedProb, leg.Odds)` (or per-leg equivalent joint EV
-  `pow(1 + jointEV, 1/n) - 1` on multi-leg slips) along a piecewise-linear monotonic curve (`+8% -> 100`, `+5% -> 98`,
-  `0% -> 85`, `-4.5% -> 74`, `-10% -> 48`, `-15% -> 33`, `-25% -> 10`). On multi-leg slips, `ParlayFreeLegs = 3` deducts
-  `ParlayVigDragStep = 2` points per extra leg beyond 3, and **SGP correlation tax** deducts `10` points
-  (`SGPCorrTaxPenalty`) when `CorrMultiplier > 1.05` (`SGPCorrTaxMinMult`) yet `1 / combinedDecimal > p_joint`.
-  Copy always cites American odds and fair prices, never `"+EV %"`.
+- **`Price & Vig` (`price_vig`)**: Evaluates `evToPriceScore(ev, cfg)` over `FairEV(FairRef.Prob, leg.Odds)` for legs
+  or `perLegEquivEV = pow(jointFair * combinedDecimal, 1/n) - 1` for multi-leg slips (where `jointFair` feeds `FairRef.Prob`
+  into `EstimateJoint`). Piecewise-linear `PriceCurveAnchors`: `+8% -> 100`, `+5% -> 96`, `+2% -> 92`, `0% -> 86`,
+  `-4.5% -> 77`, `-9% -> 67`, `-15% -> 55`, `-25% -> 42`. Leg count never lowers the letter (no `ParlayVigDragStep`, no
+  slip-level chalk drag, and no leg-count-only caps or nudges). **SGP correlation tax** deducts `10` points
+  (`SGPCorrTaxPenalty`) when `CorrMultiplier > 1.05` (`SGPCorrTaxMinMult`) yet `1 / combinedDecimal > p_joint`, and an
+  SGP undercut lowers `perLegEquivEV` directly. `TicketHoldPct = 1 - jointFair * combinedDecimal` is exposed on `SlipGrade`
+  and shown only in the drawer's Market Reality box (`"Book's cut on the whole ticket: ~N%"`). Copy always cites American
+  odds and fair prices, never `"+EV %"`.
 - **`Script Fit` (`script_fit`)**:
   - *Single leg*: starts at `75` and adjusts for spread/total alignment on rushing Overs/Unders (`+12` when favored
     `<= -7.0`, `+6` at `<= -3.5`, `-12` at `>= +4.5`, `-18` at `>= +7.0` for rush Overs) and passing/receiving
@@ -374,11 +393,11 @@ retail implied probability stripped of `4.5%` assumed two-way vig when no sharp 
     `total_contradiction`), `<= 62` for `Warn` conflicts (`blowout_passing`), and floored at `>= 86` for clean positive
     stacks with `CorrMultiplier >= 1.0`.
 - **`Stability & Tail Risk` (`stability_risk`)**: Starts at `82` (`v2StabilityBase`), penalizes heavy chalk (`<= -230`),
-  low calibrated probability (`< 0.25 -> -18..-28`, `< 0.38 -> -8`, `>= 0.56` non-chalk `-> +6`), touchdown markets
+  low fair probability (`< 0.25 -> -18..-28`, `< 0.38 -> -8`, `>= 0.56` non-chalk `-> +6`), touchdown markets
   (`ANYTIME_TD -10`, `PASS_TDS -5`), wide distribution tails (`CV >= 0.85` or `Skewness >= 1.5 -> -8`; `CV >= 0.55` or
   `Skewness >= 1.0 -> -4`; `CV <= 0.32` and `Skewness < 0.7 -> +5`), and early-season `<= 2` game samples (`-4`).
-  Multi-leg slips blend `0.6 * avgLegStability + 0.4 * minLegStability`, minus `3` per leg beyond 2, `-10` when the
-  weakest leg is `< 0.25` (or `-5` when `< 0.35`), and `-5` per extra chalk leg beyond the first.
+  Multi-leg slips blend `0.6 * avgLegStability + 0.4 * minLegStability` and apply `-10` when the weakest leg is `< 0.25`
+  (or `-5` when `< 0.35`), with no `"Compounding N legs"` deduction and no slip-level extra-chalk penalty.
 - **`Context & Traps` (`context_traps`)**: Starts at `75`, sums `ScoreDelta` across active `ContextOverlay` findings
   (clamped to `[-55, +20]`), and surfaces the top 3 findings by severity then magnitude. Multi-leg slips average leg
   scores or weight `0.4 * avg + 0.6 * worst` whenever any leg sits below `75`.

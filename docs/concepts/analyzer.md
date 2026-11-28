@@ -56,12 +56,14 @@ delivers diagnostics in three phone-first (375px) layers:
 
 - **Layer 1 (Glance Card)**: Displays the Build Grade and two-word descriptor, human-first hit probability (e.g., "13%
   implied · ~1 in 8", tagged Vegas Implied) ahead of secondary American odds, and up to three clickable Signal Pills
-  (Conflicting Legs, Heavy SGP Tax, Leg Bloat, Priced-In Narrative, and related structural flags).
+  (Conflicting Legs, Heavy SGP Tax, Steep Vig, Longshot Odds, Priced-In Narrative, and related structural flags). Legs
+  without a market fair reference show a neutral `"Not enough data to grade"` pill with no letter.
 - **Layer 2 (Breakdown Drawer)**: Tapping the Build Grade or any Signal Pill opens a `.leg-sheet` `<dialog>` drawer with
-  a pinned one-sentence Ground-Rule Banner, a separated **Market Reality** box (Vegas Implied, Fair No-Vig Est., and
-  sportsbook hold) vs. **Slip Diagnostics** (Hit-Rate Realism bar from Likely Side / Coin Flip to Lottery Ticket, Leg
-  Synergy, The Book's Cut / Correlation Tax, Context Radar features tagged Already in the line or Likely Priced In, and
-  the four 0–100 pillar meters), plus an optional one-line "What would make this cleaner?" cleanup nudge.
+  a pinned one-sentence Ground-Rule Banner, a separated **Market Reality** box (Vegas Implied, Fair No-Vig Est.,
+  sportsbook hold, and on slips the neutral `"Book's cut on the whole ticket: ~N%"` fact) vs. **Slip Diagnostics**
+  (Hit-Rate Realism bar from Likely Side / Coin Flip to Lottery Ticket, Leg Synergy, The Book's Cut / Correlation Tax,
+  Context Radar features tagged Already in the line or Likely Priced In, and the four 0–100 pillar meters), plus an
+  optional one-line "What would make this cleaner?" cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers inside Layer 2 explain Implied
   Probability, Vig / Hold, Correlation Tax, and Already in the line using the live slip's actual numbers, paired with a
   four-bullet Model Card ("How this grade works").
@@ -73,10 +75,11 @@ The slip panel renders the Analyzer section under the legs, with a "How grading 
 - **Overall slip grade**: a clickable Layer 1 Build Grade pill with a one-line sharp-friend summary, Vegas Implied
   reality, and up to three Signal Pills. Tapping the grade or any pill opens the Layer 2 Breakdown Drawer (or falls back
   to the factor list when pillars and calibrated probability are absent under `EngineV1`), with a `?` bubble to
-  `/docs/grading#slip-grade`.
+  `/docs/grading#slip-grade`. If any leg has thin data, each gradable leg keeps its own letter while the slip shows
+  `"Not enough data to grade the whole ticket"`.
 - **Per-leg grade pills**: each graded leg row displays its Build Grade pill; tapping it opens the same Layer 2 drawer
-  for that leg and a `?` bubble to `/docs/grading#leg-grades`. Legs with market `OTHER` or an unmatched game show no
-  grade pill.
+  for that leg and a `?` bubble to `/docs/grading#leg-grades`. Legs with no market fair reference show `"Not enough
+  data to grade"` with no letter, while legs with market `OTHER` or an unmatched game show no pill.
 - **Warning cards**: with no warnings it shows a clean-build status. Otherwise it shows one card per warning, sorted
   Danger, Warn, then Info and colored red, amber, and blue. Each card carries the message, the severity, a chip for
   every leg involved with its owner's name, and a `?` bubble to `/docs/grading#rule-<id>`.
@@ -118,36 +121,46 @@ Instead of collapsing every signal into one flat additive checklist, `EngineV2` 
 distributional stability, and situational context into four 0–100 pillars. A coherent same-game stack with steep leg
 juice shows green Script Fit alongside red Price & Vig instead of hiding one inside the other.
 
-### Distributional prop models and market blending
+### Fair reference resolution
+
+Every letter grade's probability comes from market prices (`FairRef`), never from nfelo, MarketScript, the prop
+model, or an assumed retail vig divisor:
+
+1. **Tier 1 / Tier 2 sharp**: Pinnacle, Circa, Bookmaker, LowVig, or BetOnline at the leg's exact line (or
+   normal-shifted from a nearby game-line reference).
+2. **Tier 3 consensus**: three or more traditional sportsbooks quoting both sides at the leg's exact line.
+3. **Tier 4 same-book two-way**: when fewer than three books quote a line, any book posting both sides at that exact
+   line is Power-devigged and aggregated by median across books.
+4. **One-way estimate**: `ANYTIME_TD` has no two-sided market, so it divides implied probability by 1 + typical hold
+   (0.12), caps the leg at B (84), and sets the "Unverified Price" descriptor.
+5. **Thin data**: legs with no reference receive no letter and a neutral "Not enough data to grade" pill. Slips with any
+   thin leg still grade each gradable leg, while the ticket shows "Not enough data to grade the whole ticket".
+
+### Per-leg price curve, leg-count neutrality, and book cut
+
+Price & Vig scores expected value against the fair reference using a monotone curve (`evToPriceScore`, detailed in
+[Analyzer rules](../reference/analyzer-rules.md)):
+
+- **Legs**: scores `FairRef.Prob × decimal(odds) − 1` from +8% (100) and 0% (86, A) down to −4.5% (77, B) and −25% (42, F).
+- **Slips**: the copula receives each leg's fair reference to compute the joint fair probability, and the n-th root
+  per-leg equivalent EV feeds the exact same curve.
+- **Leg-count neutrality**: five −110 legs across independent games score the same B as one −110 leg. Parlay length
+  drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay whose book
+  price undercuts its correlated fair joint still lowers per-leg EV and scores lower.
+- **Book cut as a fact**: the ticket's total book cut is surfaced on the slip grade and rendered only in the drawer's
+  Market Reality box as neutral text ("Book's cut on the whole ticket: ~N%"), never on the glance card.
+
+### Distributional prop models and copula script scoring
 
 `internal/modelv2` loads a self-contained embedded JSON artifact built offline in `ml/` with zero runtime Python or
-external I/O. For each supported player prop market (passing yards, rushing yards, receiving yards, receptions, rush
-attempts, passing TDs, and anytime TD), flat gradient-boosted trees predict full outcome distribution parameters rather
-than a single point estimate:
+external I/O. Flat gradient-boosted trees predict full outcome distribution parameters (zero-adjusted Gamma/Log-Normal
+for yardage; Negative Binomial, Poisson, or Bernoulli for counts and TDs), with Weeks 1–5 Empirical Bayes shrinkage
+toward role-archetype priors (`QB`, `WR1`, `WR2`, `TE1`, `RB1`, `RB2`).
 
-- **Continuous yardage** uses zero-adjusted Gamma (or Log-Normal) curves so alt lines and boom-or-bust skewness come
-  directly from the survival function.
-- **Discrete counts and touchdowns** use Negative Binomial, Poisson, or Bernoulli distributions.
-- **Early-season Empirical Bayes shrinkage**: during Weeks 1–5 (fewer than 5 prior games played), observed EWMA usage
-  and production features shrink smoothly toward role-archetype priors (QB, WR1, WR2, TE1, RB1, RB2) so small-sample
-  spikes do not overfit.
-- **Market anchor and post-hoc calibration**: survival probabilities blend with Power-devigged sharp or consensus market
-  probabilities (accounting for favorite-longshot bias better than multiplicative normalization), then pass through a
-  learned Platt or isotonic calibrator. Game lines (spread, moneyline, total, and team total) blend Power-devigged sharp
-  anchors with nfelo and cached `MarketScript` normal-model baselines.
-
-### Copula script scoring
-
-Multi-leg tickets score game-script fit using a deterministic Gaussian copula rather than hardcoded pair bonuses alone:
-
-- **Independent games multiply**: legs in different games multiply independently.
-- **Same-game legs share a latent correlation matrix**: the copula maps each leg to a canonical role-market node,
-  selects a regime matrix (heavy favorite, shootout, or neutral) from cached spread and total, applies within-player
-  overrides (such as receptions with receiving yards) and Under sign flips, and runs Cholesky decomposition.
-- **Zero-jitter determinism**: evaluating 8,192 precomputed quasi-Monte-Carlo (Sobol/Halton) normal vectors gives
-  sub-millisecond joint probabilities that never jitter across page reloads.
-- **Script multiplier and SGP tax**: the joint-to-independent ratio (`CorrMultiplier`) drives Script Fit on multi-leg
-  slips, while Price & Vig checks whether the book's combined SGP price already charges for that positive correlation.
+Multi-leg tickets score game-script fit using a deterministic Gaussian copula: independent games multiply, while
+same-game legs share a regime correlation matrix (heavy favorite, shootout, or neutral) evaluated over 8,192
+quasi-Monte-Carlo normal vectors. The joint-to-independent ratio drives Script Fit, while Price & Vig checks whether the
+book's combined SGP price undercuts that correlated joint probability.
 
 ### Extensible context and injury overlays
 
@@ -177,11 +190,11 @@ conflicts or uncertainty cap slips below A. Exact band ranges and caps live in
 ## Cleanest builds (highlights)
 
 While a slip is open and the viewer still needs picks, `board.SelectHighlights` (`internal/board/highlights.go`)
-surfaces top A-grade plays ("Cleanest builds on the board") from cached SQLite odds using `LoadBoardSignals` and
-non-green Build Grade tokens, without triggering any external API calls:
+surfaces top A-grade fair-price plays ("Cleanest builds on the board" — picks priced at or better than fair) from
+cached SQLite odds using `LoadBoardSignals` and non-green Build Grade tokens, without triggering any external API calls:
 
-- **Leg selection**: scores unpicked, non-OTHER board rows with `ScoreLeg`, keeps A-grade legs (`>= 85`), ranks by score
-  and payout, and caps at 1 leg per player (up to 3 legs).
+- **Leg selection**: scores unpicked, non-OTHER board rows with `ScoreLeg`, keeps A-grade legs (`>= 85`, priced at or
+  better than their market `FairRef`), ranks by score and payout, and caps at 1 leg per player (up to 3 legs).
 - **Bounded combo generation**: evaluates conflict-free 2- and 3-leg combos from up to 12 top A-grade legs (plus up to 6
   B-grade same-game partners), keeping A-grade combos (up to 2 on the hub, or 1 same-game combo in `#pick-detail`).
 - **Consistency**: because highlights run through `ActiveEngine`, adding a highlighted leg or combo lands on the slip
@@ -198,53 +211,35 @@ voided, pending, and ungraded entries unclassified.
 
 ### Offline evals and engine comparison
 
-Both `EngineV2` (active) and `EngineV1` (additive baseline) stay registered in `BuiltInEngines` so offline evals and
-in-app results can compare them on identical pre-kickoff data. To prevent post-kickoff data leakage, `internal/eval`
-reads nflverse rows strictly prior to the target week, reconstructs game logs, injuries, rosters, and sharp benchmarks
-only from pre-kickoff archive payloads (falling back to prior-week nflverse L5 logs when needed), and fails soft with
-coverage counts when an archive entry is missing.
-
-Eval supports user slips (`ModeSlips`, default) and market-wide replay (`ModeMarket`) across two explicit tracks:
-**1. Explaining Vegas (Match First)**—how closely standalone unblended model probabilities match Power-devigged sharp
-market probabilities—and **2. Beating Vegas (Alpha Gate)**—whether standalone or blended probabilities beat the sharp
-market baseline on Log Loss, Brier Skill, and flat ROI across at least 250 settled samples. It also computes proper
-scoring rules, SGP correlation lift, A–F band calibration, factor attribution, band migrations, and
-`SuiteReport.SlipGrades`. In CI, `.github/workflows/ci.yml` runs `cmd/eval` against
-`internal/eval/testdata/benchmark_dataset.json`. See [Local development](../guides/local-dev.md#offline-grading-evals)
-for CLI and `mise run eval-prod` usage.
+Both `EngineV2` (active) and `EngineV1` (additive baseline) stay registered in `BuiltInEngines` for side-by-side
+evals. To prevent leakage, `internal/eval` reads nflverse rows strictly before the target week and reconstructs game
+logs, injuries, rosters, and sharp benchmarks only from pre-kickoff archive payloads. Eval supports user slips
+(`ModeSlips`) and market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**,
+and `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
+[Local development](../guides/local-dev.md#offline-grading-evals).
 
 ## Docs hub and help bubbles
 
 Every annotation pairs with a `?` bubble that opens its standing explanation in Docs: the slip panel's "How grading
-works" link points at `/docs/grading`, and the grade, warning, badge, model, odds, and live-chance bubbles carry
-`?from=` so the page can offer a way back. The four destinations, the bubble-to-anchor map, and the two-step pattern
-live in [Docs hub](docs-hub.md).
+works" link points at `/docs/grading`, and inline bubbles carry `?from=` so the page can offer a way back. See
+[Docs hub](docs-hub.md).
 
 ## Tone
 
 Warnings, pillar summaries, and "Why" bullets read like a sharp friend's heads-up: short, specific, and free of
 lectures. They name the people, teams, odds, and fair prices (for example, "Paying -130 vs. fair price near -105"),
-never say "don't", and never expose raw "+EV %" copy. The tone rules live in `plan/analyzer.md`.
+never say "don't", and never expose raw "+EV %" copy.
 
 ## Inputs
 
-`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, and `ScoreSlip` take three plain values:
+`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, and `ScoreSlip` take `legs` (owner, game, market, team, player, side, line,
+odds), `games` (teams, weather, nfelo, nflverse EPA & pace, role defense, `MarketScript`, merged injuries, Power-devigged
+sharp & two-way benchmarks, `ContextSignals`), and `stats` (ESPN logs, position, role archetype, EWMA usage,
+`ContextSignals`).
 
-| Input   | Fields the rules and scorer read |
-| ------- | -------------------------------- |
-| `legs`  | owner name, game, market, team, player, side, line, American odds |
-| `games` | teams, indoor flag, weather, nfelo model, nflverse team EPA & pace, role-specific defense allowed, consensus `MarketScript` (spread, total, implied totals), merged injuries, Power-devigged sharp benchmarks, and optional `ContextSignals` |
-| `stats` | per-player ESPN game logs per market (most recent first, this season), position, role archetype, nflverse usage, EWMA opportunity metrics, and optional `ContextSignals` |
-
-`LoadSlipSignals`, `LoadBoardSignals`, `LoadGameSignals`, and `LoadPlayerResearchSignals` build these maps in batched
-SQLite queries. Team injuries merge `games.injuries_json` (primary) with key-position injuries from `roster_players`,
-and external models fail soft: nfelo requires a `SCHEDULED` game and under 72-hour freshness, nflverse requires under
-7-day freshness (including optional expected-opportunity rows), and sharp benchmarks pair two-way quotes across Tier 1
-(Pinnacle, Circa, Bookmaker), Tier 2 (LowVig, BetOnline), and Tier 3 (at least 3 traditional books, excluding DFS apps
-and exchanges) using Power de-vigging.
-
-Legs with market `OTHER`, an empty `GameID`, or a `GameID` missing from `games` are skipped cleanly. Output order is
-deterministic and stable across reloads.
+`LoadSlipSignals`, `LoadBoardSignals`, `LoadGameSignals`, and `LoadPlayerResearchSignals` load these maps in batched
+SQLite queries, failing soft when external feeds are stale (nfelo > 72h or non-scheduled, nflverse > 7d). Legs with
+market `OTHER`, an empty `GameID`, or an unmatched `GameID` are skipped cleanly, and output order is deterministic.
 
 ## Related
 

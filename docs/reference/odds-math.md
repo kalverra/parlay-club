@@ -240,6 +240,12 @@ When `|vig| ≤ 1e-13`, it returns `(pA, pB, 0, true)` directly. Otherwise it fi
 (`k > 1`), raising probabilities to `k` shrinks the smaller probability faster in relative terms, allocating more vig to
 the longshot than multiplicative normalization.
 
+In `internal/analyzer/sharp.go`, `BuildSharpLineBenchmarks` keys candidates by `SharpLineKey` (selection + exact line)
+and uses `DevigTwoWayPower` across four tiers: Tier 1/2 sharp books, Tier 3 multi-book consensus (`>= 3` traditional
+books at the exact line), and **Tier 4 same-book two-way de-vigging** (`two_way`) when fewer than 3 traditional books
+quote that exact line. Each book posting both sides at the leg's exact line is Power-devigged independently and combined
+by median across books, never mixing sides from different books.
+
 #### Shin (`DevigTwoWayShin`)
 
 `DevigTwoWayShin(priceA, priceB)` models bookmaker vig using Shin's insider-trading fraction `z ∈ (0, 1)` and solves

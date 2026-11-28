@@ -434,7 +434,7 @@ real coverage need manual and eval checks)
     ("Book's cut on the whole ticket: ~N%"), never on the glance card.
   - Render the "Not enough data to grade" pill and the slip-level thin message.
   - Tests: the leg-count-neutral case, the SGP undercut case, and render tests at the GradeView level.
-- [ ] Docs: rewrite the grading sections of `docs/concepts/analyzer.md` and `docs/reference/analyzer-rules.md` (fair
+- [x] Docs: rewrite the grading sections of `docs/concepts/analyzer.md` and `docs/reference/analyzer-rules.md` (fair
       reference order, per-leg price curve, leg-count neutrality, book cut as a fact, thin data). Update
       `docs/reference/odds-math.md` for the Tier 4 two-way de-vig. Update the `/docs/grading` guide template and
       `RuleDocs`/rubric output. Change the highlights copy to name fair-price selection.

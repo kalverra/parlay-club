@@ -52,13 +52,13 @@ stays one column at every width. Docs (`/docs`) holds the standing explanation; 
 the matching section with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
 
 When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg slots), `#slip-panel` renders a compact
-**"Cleanest builds on the board"** strip below the step banner. It runs `analyzer.LoadBoardSignals` and
-`board.SelectHighlights` over cached SQLite odds and signals—making zero external API calls—to surface up to 3 A-grade
-legs and up to 2 A-grade 2–3 leg parlay combos. Each card shows its Build Grade pill, a concise reason, human-first
-`Vegas Implied` `1 in X` probability ahead of American odds (and combined implied chance on combo headers), a trigger
-that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all N"` via
-`POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When no
-clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
+**"Cleanest builds on the board"** strip below the step banner ("Picks priced at or better than fair"). It runs
+`analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making zero external API
+calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay combos. Each card shows its Build Grade pill,
+a concise reason, human-first `Vegas Implied` `1 in X` probability ahead of American odds (and combined implied chance
+on combo headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all
+N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When
+no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's

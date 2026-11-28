@@ -774,9 +774,9 @@ func buildWhyPopovers(
 
 func buildModelCard() []string {
 	return []string{
-		"Structural grade, not a lock: scores ticket price, leg synergy, hit-rate stability, and context traps.",
-		"Provenance first: separates Vegas Implied odds, Fair No-Vig Est. sharp lines, and Model Context projections.",
-		"Same-game math: uses a Gaussian copula to spot positive stacks, script conflicts, and SGP payout taxes.",
+		"Market-grounded grades: scores retail prices against sharp books, consensus, or same-book two-way fair lines (legs with no reference show thin data).",
+		"Leg-count neutral: adding fair-priced legs never lowers the letter; the drawer's Market Reality box shows the ticket's book cut as a neutral fact.",
+		"Same-game math: uses a Gaussian copula over fair references to spot positive stacks, script conflicts, and SGP payout taxes.",
 		"100% deterministic: plain Go rules over cached odds, nflverse usage, nfelo, weather, and injury reports.",
 	}
 }
@@ -948,11 +948,11 @@ func guidePillars(cfg analyzer.V2Config) []GuidePillarView {
 				pctInt(cfg.LegScriptWeightPrice),
 			),
 			SlipWeight: fmt.Sprintf("%d%%", pctInt(cfg.SlipWeightPrice)),
-			Summary:    "Checks retail odds against Power-devigged sharp consensus and calibrated fair value.",
+			Summary:    "Checks retail odds against Power-devigged sharp, consensus, or same-book two-way fair references.",
 			Points: []string{
-				"Power de-vigging accounts for favorite-longshot bias in player props and Anytime TD lines.",
-				"Flags steep vig, line fades vs. sharp/consensus books, heavy chalk (-230 or shorter), and parlay juice drag.",
-				"Detects SGP correlation tax when a stack fits the script but the book's leg prices already charge for it.",
+				"Power de-vigging accounts for favorite-longshot bias in player props and game lines across sharp, consensus, and same-book two-way pairs.",
+				"Scores per-leg EV against the fair reference so leg count never penalizes a parlay; ANYTIME_TD uses a one-way hold estimate capped at B.",
+				"Detects SGP correlation tax when a stack fits the script but the book's leg prices undercut the correlated joint probability.",
 			},
 		},
 		{
@@ -972,11 +972,11 @@ func guidePillars(cfg analyzer.V2Config) []GuidePillarView {
 			Label:      analyzer.PillarLabelStability,
 			LegWeight:  fmt.Sprintf("%d%%", pctInt(cfg.LegWeightStability)),
 			SlipWeight: fmt.Sprintf("%d%%", pctInt(cfg.SlipWeightStability)),
-			Summary:    "Measures week-to-week repeatability using calibrated hit probability and outcome distribution shape.",
+			Summary:    "Measures week-to-week repeatability using fair hit probability and outcome distribution shape.",
 			Points: []string{
 				"Models yardage curves (Zero-Adjusted Gamma/Log-Normal) and count stats (Negative Binomial) for tail risk.",
 				"Flags high-swing Anytime TDs, longshot alt lines, and early-season samples shrunk toward role priors.",
-				"Captures compounding miss risk as parlay leg count rises or multiple chalk legs stack up.",
+				"Tracks weakest-leg hit-rate realism on multi-leg slips without penalizing parlay leg count.",
 			},
 		},
 		{

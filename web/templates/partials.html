@@ -3218,8 +3218,11 @@
   {{$hxTarget := "#slip-panel"}}
   {{if $fromBoard}}{{$hxTarget = "#pick-body"}}{{end}}
   <section class="ui-card p-4" data-highlights>
-    <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-ink">{{if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}</h2>
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-semibold text-ink">{{if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}</h2>
+        <p class="mt-0.5 text-xs text-ink-muted">Picks priced at or better than fair</p>
+      </div>
       {{if not $fromBoard}}
         <a
           href="/slips/{{$slipID}}/pick"

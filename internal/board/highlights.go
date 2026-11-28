@@ -173,7 +173,7 @@ func legHighlightReason(grade analyzer.LegGrade) string {
 		}
 	}
 	if len(pos) == 0 {
-		return "Strong overall profile"
+		return "Fair or better price"
 	}
 	slices.SortStableFunc(pos, func(a, b analyzer.GradeFactor) int {
 		return cmp.Compare(b.Delta, a.Delta)
