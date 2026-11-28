@@ -506,7 +506,7 @@ Risk: low (offline tooling only, no request path; fixture archives and unit test
   - Refuse overlapping or empty week ranges.
   - Add provenance (data source, samples, weeks, books) to every `SuiteReport` section and show it in Grading Results.
   - Tests: overlap refusal, the under-250 result, and report provenance rendering.
-- [ ] Docs: update `docs/guides/local-dev.md` (offline grading evals) with the export → train → gate workflow and
+- [x] Docs: update `docs/guides/local-dev.md` (offline grading evals) with the export → train → gate workflow and
   `mise run eval-prod` flags. Update the evals ADR-linked concept text in `docs/concepts/analyzer.md`.
 
 ### Phase 5: Train and validate on real lines only

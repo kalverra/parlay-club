@@ -10,7 +10,7 @@
 ## Concept
 
 - [Access](concepts/access.md): How Google sign-in, open sign-up, and signed session and group cookies decide who is using the app and which group they see.
-- [Analyzer](concepts/analyzer.md): How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and calibrated four-pillar A–F grades.
+- [Analyzer](concepts/analyzer.md): How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and market-grounded A–F grades.
 - [Response archive](concepts/archive.md): How every successful external API response is kept raw in SQLite, how the source key labels it, and how to read the stored metadata and gzipped bodies.
 - [Data refresh](concepts/data-refresh.md): How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, projections, and auto-grading with staleness windows, credit floors, and shutdown drain.
 - [Docs hub](concepts/docs-hub.md): How the Docs tab explains grading, odds, badges, live progress, autograding, sources, and export, and how every inline `?` help bubble reaches the matching section.
@@ -33,7 +33,7 @@
 
 ## Reference
 
-- [Analyzer rules](reference/analyzer-rules.md): Stable IDs, triggers, and examples for all 18 analyzer rules, plus v2 four-pillar grading, BuildDiagnostics, Process vs. Outcome, Gaussian copula, context overlays, and v1 rubric.
+- [Analyzer rules](reference/analyzer-rules.md): Stable IDs, triggers, and examples for all 18 analyzer rules, plus v2 market-grounded grading, BuildDiagnostics, Process vs. Outcome, Gaussian copula, context overlays, and v1 rubric.
 - [Configuration](reference/config.md): Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, and the values it rejects in prod.
 - [Data sources](reference/data-sources.md): ESPN scoreboard, rosters, game logs, and injuries, Open-Meteo weather, Parlay API and The Odds API lines, props, and credits, nfelo, nflverse, player matching, and the API archive.
 - [Odds math](reference/odds-math.md): Formulas in internal/parlay for odds, implied probability, multiplicative, Power, and Shin de-vigging, price edge, fair EV, payouts, units, and injury protection, plus internal/progress for live leg and parlay progress and hit probability.

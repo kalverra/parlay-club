@@ -200,7 +200,9 @@ Both `EngineV2` (active) and `EngineV1` (additive baseline) stay registered in `
 evals. To prevent leakage, `internal/eval` reads nflverse rows strictly before the target week and reconstructs game
 logs, injuries, rosters, and sharp benchmarks only from pre-kickoff archive payloads. Eval supports user slips
 (`ModeSlips`) and market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**,
-and `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
+records provenance (data source, sample count, weeks, and books) on every suite section rendered in Grading Results
+(`/docs/evals`), exports per-book pre-kickoff lines, and writes `gates.json` over weeks strictly after the embedded
+artifact's calibration weeks. `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
 [Local development](../guides/local-dev.md#offline-grading-evals).
 
 ## Docs hub and help bubbles

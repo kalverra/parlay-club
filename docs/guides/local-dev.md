@@ -262,19 +262,14 @@ sections from text, Markdown, and JSON outputs (`--mode` cannot be combined with
 go run ./cmd/eval --db ./data/parlay.db --mode market --all
 ```
 
-Filter by season or week range, or emit JSON for scripting:
+Filter by season or week range, emit JSON, or compare `v1` against a candidate rubric file (or `--candidate <name>` / `--all`):
 
 ```sh
 go run ./cmd/eval --db ./data/parlay.db --season 2025 --from-week 1 --to-week 12 --format json
-```
-
-To compare the built-in `v1` rubric against a candidate rubric file (for example, `rubric-v2.json` matching `analyzer.Rubric` JSON tags):
-
-```sh
 go run ./cmd/eval --db ./data/parlay.db --baseline v1 --candidate-file ./rubric-v2.json
 ```
 
-Use `--candidate <name>` instead of `--candidate-file` when comparing two built-in rubrics, or `--all` to evaluate every built-in rubric and emit side-by-side diffs. Coverage output includes `sharp=<N>` and `l5_fallback=<N>` counts alongside game logs, injuries, nflverse, nfelo, and odds. The diff output prints data coverage counts, per-band leg and slip calibration deltas (win rate, lift over implied odds, flat ROI), per-factor attribution, and the leg band migration matrix.
+Coverage output includes `sharp=<N>` and `l5_fallback=<N>` counts alongside game logs, injuries, nflverse, nfelo, and odds. Diff output prints coverage counts, per-band leg and slip calibration deltas, per-factor attribution, and the leg band migration matrix.
 
 To replay the synthetic benchmark fixture (the same check CI runs with `--format markdown` to populate `$GITHUB_STEP_SUMMARY`):
 
@@ -284,16 +279,29 @@ go run ./cmd/eval --dataset internal/eval/testdata/benchmark_dataset.json --all 
 
 ### Against a Litestream-restored database
 
-Run `mise run eval-prod` (backed by `scripts/eval-prod.sh`) to restore a read-only production snapshot into a temporary directory under ./data/, run `cmd/eval`, and clean up the temporary files automatically on exit:
+Run `mise run eval-prod` (backed by `scripts/eval-prod.sh`) to restore a read-only production snapshot into a temporary
+directory under ./data/, run `cmd/eval`, and clean up on exit:
 
 ```sh
 LITESTREAM_BUCKET=<bucket> mise run eval-prod
 ```
 
-By default, `eval-prod` passes `--all` to `cmd/eval`. Pass custom `cmd/eval` flags after `--` (set `LITESTREAM_REPLICA_URL` instead of `LITESTREAM_BUCKET` if using a custom replica URL):
+By default, `eval-prod` passes `--all` to `cmd/eval`. Pass custom flags after `--` (set `LITESTREAM_REPLICA_URL`
+instead of `LITESTREAM_BUCKET` for a custom replica URL): `--mode slips|market`, `--season`, `--from-week`, `--to-week`,
+`--format text|json|markdown`, `--export-lines <path>` (requires `--mode market`; emits per-book pre-kickoff JSONL rows
+with `FairRef`, graded results, `fetched_at`, and archive provenance), and `--write-gates <path>` (requires
+`--mode market`; evaluates the gated-blend engine over weeks strictly after `CalWeeks`, refusing empty or overlapping
+ranges, and writes `gates.json`).
+
+### Export → train → gate workflow
 
 ```sh
-LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --all
+# 1. Export pre-kickoff per-book market lines (reports joined/dropped counts)
+LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --export-lines ./data/lines.jsonl
+# 2. Train and export internal/modelv2/artifacts/v2.json.gz
+mise run train-v2
+# 3. Evaluate strictly-later archive weeks and write gates.json
+LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --write-gates internal/modelv2/artifacts/gates.json
 ```
 
 ## Train the v2 grading model
