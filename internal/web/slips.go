@@ -2092,16 +2092,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		return SlipPage{}, err
 	}
 
-	names := make(map[int64]string, len(members))
-	owners := make(map[int64]User, len(members))
-	viewerIsMember := false
-	for _, person := range members {
-		names[person.User.ID] = person.User.Name
-		owners[person.User.ID] = NewUser(person.User)
-		if hasUser && person.User.ID == user.ID {
-			viewerIsMember = true
-		}
-	}
+	names, owners, viewerIsMember := slipMemberIndex(members, user.ID, hasUser)
 
 	open := slip.Status == db.SlipOpen
 	target := 0
@@ -2167,14 +2158,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		liveUpdatedLabel string
 	)
 	if liveMode {
-		legViewByID := make(map[int64]LegView, len(legs))
-		for _, userLegs := range legsByUser {
-			for _, lv := range userLegs {
-				legViewByID[lv.ID] = lv
-			}
-		}
-		liveGames = buildLiveGames(legs, allWeekGames, media, legViewByID)
-		liveUpdatedISO, liveUpdatedLabel, err = h.liveUpdatedStamp(ctx, legs)
+		liveGames, liveUpdatedISO, liveUpdatedLabel, err = h.slipLiveGames(ctx, legs, allWeekGames, media, legsByUser)
 		if err != nil {
 			return SlipPage{}, err
 		}
@@ -2240,6 +2224,45 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		Highlights:     highlights,
 		Siblings:       siblings,
 	}, nil
+}
+
+// slipMemberIndex maps each member to their display name and view model, and
+// reports whether the viewer is one of them.
+func slipMemberIndex(members []db.SlipMember, viewerID int64, hasViewer bool) (map[int64]string, map[int64]User, bool) {
+	names := make(map[int64]string, len(members))
+	owners := make(map[int64]User, len(members))
+	viewerIsMember := false
+	for _, person := range members {
+		names[person.User.ID] = person.User.Name
+		owners[person.User.ID] = NewUser(person.User)
+		if hasViewer && person.User.ID == viewerID {
+			viewerIsMember = true
+		}
+	}
+	return names, owners, viewerIsMember
+}
+
+// slipLiveGames groups the slip's legs by live game and stamps when the live
+// data last refreshed.
+func (h *slipHandlers) slipLiveGames(
+	ctx context.Context,
+	legs []db.Leg,
+	weekGames []db.Game,
+	media legMediaIndex,
+	legsByUser map[int64][]LegView,
+) ([]LiveGameGroup, string, string, error) {
+	legViewByID := make(map[int64]LegView, len(legs))
+	for _, userLegs := range legsByUser {
+		for _, lv := range userLegs {
+			legViewByID[lv.ID] = lv
+		}
+	}
+	liveGames := buildLiveGames(legs, weekGames, media, legViewByID)
+	updatedISO, updatedLabel, err := h.liveUpdatedStamp(ctx, legs)
+	if err != nil {
+		return nil, "", "", err
+	}
+	return liveGames, updatedISO, updatedLabel, nil
 }
 
 func (h *slipHandlers) slipBoardRows(
