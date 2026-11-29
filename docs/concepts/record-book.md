@@ -39,8 +39,10 @@ Every query (`internal/db/record.go`) is scoped to the active group:
   that group and season, so members who leave a group keep their historical stats on the leaderboard.
 - `VotesForGroupSeason` sums net vote tallies per leg on graded slips in that group and season.
 - Pre-kickoff leg and slip Build Grades (A–F) come from `eval.Cache.GetOrCompute` via `SuiteReport.LegGrades` and
-  `SuiteReport.SlipGrades`. If replay fails or no cache is configured, the handler logs a warning and passes nil grades
-  so non-grade stats and tags still render.
+  `SuiteReport.SlipGrades`. The Record Book and its Process vs. Outcome stamps read each slip's **build letter**, not the
+  Reach-capped letter the slip showed before kickoff: a slip that showed `C` at 0.4% still reads its build grade here,
+  because this page grades price. If replay fails or no cache is configured, the handler logs a warning and passes nil
+  grades so non-grade stats and tags still render.
 
 ## Group totals and streaks
 
@@ -111,7 +113,8 @@ Below the member leaderboard, `/record?season=` lists the season's graded slips 
 oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}` and shows:
 
 - **Week and slip name**
-- **Build Grade pill** (`Build A`–`Build F`, omitted when ungraded in `SuiteReport.SlipGrades`)
+- **Build Grade pill** (`Build A`–`Build F`, omitted when ungraded in `SuiteReport.SlipGrades`; always the build letter,
+  even when Reach capped the letter the slip showed)
 - **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from price-based pre-kickoff process and
   the settled slip result, omitted for pushes or ungraded slips):
   - **Clean Hit** (A–B, Won): *"Fair price, and it paid."*

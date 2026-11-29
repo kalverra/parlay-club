@@ -47,14 +47,14 @@ flowchart LR
 
 ## Build Grades and 3-layer progressive disclosure
 
-Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming what drives construction quality—price against the fair reference, script fit, and unpriced risk. The slip's **Reach** bands the fair joint hit chance: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from 2% to 10%, and Lottery ticket below 2%. Reach names the shot the ticket is taking; it never moves the letter, changes the descriptor, or caps slip size.
+Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming what drives construction quality—price against the fair reference, script fit, and unpriced risk. The slip's **Reach** bands the fair joint hit chance: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from 2% to 10%, and Lottery ticket below 2%. Reach names the shot the ticket is taking, and a Long shot or Lottery ticket **caps the letter the slip shows** at B or C by squeezing the build score into that band. The build grade stays underneath as the price reading, a dropped letter swaps the descriptor for Wishful Build or Scratch-Off, and a cap line names the chance ("Capped at B: 4.8% to hit. Pretty build, long walk home."). The cap roasts the bet, never blocks a pick, and never changes the slip size limit.
 
 `.grade-a` maps to cool teal (`--grade-clean`), `.grade-b` to slate/blue (`--grade-solid`), C to amber, and D/F to coral/rose; `--positive` green is reserved for settled wins and Clean Hit stamps.
 
 Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
 
-- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. On a slip, each leg pill leads with its fit letter and a role chip, and the slip card adds a Reach chip ("Lottery ticket · 0.4% to hit") after the Build Grade pill. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons come first and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
+- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. On a slip, each leg pill leads with its fit letter and a role chip, and the slip card adds a Reach chip ("Lottery ticket · 0.4% to hit") after the Build Grade pill; when Reach caps the shown letter, the slip pill shows that capped letter and its roast descriptor. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons come first and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, a view-only **Reach cap** row with the cap line when Reach capped the shown letter, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows
@@ -208,11 +208,12 @@ stateDiagram-v2
 
 `Stability & Tail Risk`, `Context & Traps`, and weighted pillar rollups are removed. Each leg and slip starts from its
 **Price & Vig** base score, adds one `+3` coherent-stack credit on multi-leg slips, and applies caps only for unpriced
-risks or script conflicts (exact thresholds and caps live in
+risks, script conflicts, or a Long shot or Lottery ticket Reach (exact thresholds and caps live in
 [Analyzer rules](../reference/analyzer-rules.md#score-display-meters-and-score-caps)).
 
 The drawer shows three meters: **Price & Vig**, **Script Fit**, and display-only **Hit Chance** (neutral fair hit
-probability, never moving the letter). Heavy chalk appears once as a payout note in **Price & Vig**.
+probability, which never moves the build letter; the Reach cap only squeezes the letter the slip shows). Heavy chalk
+appears once as a payout note in **Price & Vig**.
 
 ## Cleanest builds (highlights)
 

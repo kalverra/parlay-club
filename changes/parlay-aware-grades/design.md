@@ -316,7 +316,7 @@ an exact before/after eval comparison, but copy and DOM are checked only by view
 - [x] Show the capped letter in `SlipGradeView` and the glance card and drawer (`CapLine` as a view-only factor row),
       switch the combo highlight to `ShownLetter()`, and update the Hit Chance pillar note and
       `internal/analyzer/docs.go` band copy; cover with web view and highlight tests.
-- [ ] Docs: rewrite the Reach and Build Grade paragraphs in `docs/concepts/analyzer.md`, the Reach row in
+- [x] Docs: rewrite the Reach and Build Grade paragraphs in `docs/concepts/analyzer.md`, the Reach row in
       `docs/reference/analyzer-rules.md`, and note in `docs/concepts/record-book.md` that the Record Book and Process
       vs. Outcome read the build letter.
 

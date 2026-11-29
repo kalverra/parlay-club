@@ -473,9 +473,18 @@ an assumed `÷ 1.045` retail vig fallback:
     `total_contradiction`), `<= 62` for `Warn` conflicts (`blowout_passing`), and floored at `>= 86` for clean positive
     stacks with `CorrMultiplier >= 1.0`.
 - **`Hit Chance` (`hit_chance`)**: Display-only neutral meter (`ToneNeutral`) showing `round(prob * 100)` against the
-  Reach bar (`>= 25%` Realistic, `10-25%` Fun shot, `2-10%` Long shot, `< 2%` Lottery ticket); never moves the letter
-  grade, changes the descriptor, or caps slip size. Heavy chalk (`<= -230`) appears once as a payout note in
-  `Price & Vig` (e.g., `"-300 pays 1.33×"`).
+  Reach bar (`>= 25%` Realistic, `10-25%` Fun shot, `2-10%` Long shot, `< 2%` Lottery ticket). The meter itself never
+  moves the build letter, changes the descriptor, or caps slip size. Heavy chalk (`<= -230`) appears once as a payout
+  note in `Price & Vig` (e.g., `"-300 pays 1.33×"`).
+- **`Reach` cap (`SlipGrade.Capped`, `SlipGrade.ShownLetter()`)**: Reach does cap the letter a slip *shows*. A Long
+  shot (`2-10%`) keeps the shown letter at `B` or lower by mapping the build score from `73..100` onto `73..84`
+  (`73 + round((score - 73) * 11 / 27)`); a Lottery ticket (`< 2%`) keeps it at `C` or lower by mapping `60..100` onto
+  `60..72` (`60 + round((score - 60) * 12 / 40)`). Scores at or below the band floor, Realistic and Fun shot slips, and
+  thin slips keep `Capped == nil`. The squeeze keeps order, so a higher build score never shows lower: a build `A 91` at
+  `4.8%` shows `B 80`, and a build `A 91` at `0.4%` shows `C 69`. When the shown letter drops, `ReachCap.Descriptor`
+  becomes `Wishful Build` (Long shot) or `Scratch-Off` (Lottery ticket); when only the score moves, the build descriptor
+  stays. `ReachCap.Line` always names the chance (`"Capped at B: 4.8% to hit. Pretty build, long walk home."`).
+  `Letter`, `Score`, `Diagnostics`, evals, and the Record Book keep the build grade.
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)
 
