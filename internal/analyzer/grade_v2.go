@@ -1833,15 +1833,25 @@ func singleLegSlipSummary(only v2LegEval, warnings []Warning) string {
 	return fmt.Sprintf("Clean 1-leg ticket on %s.", selection(only.leg))
 }
 
-func (e *V2Engine) buildMultiLegSlipGrade(
-	legs []Leg,
+type multiLegProbSummary struct {
+	jointProb        float64
+	corrMult         float64
+	fairJointProb    float64
+	slipMarketProb   float64
+	slipRawModelProb float64
+	vegasImpliedProb float64
+	combinedDec      float64
+	hasAllOdds       bool
+	anyUncertain     bool
+	anyOneWayEst     bool
+}
+
+func aggregateMultiLegProbs(
 	evals []v2LegEval,
 	gradedIdxs []int,
-	legGrades []LegGrade,
-	warnings []Warning,
 	jointEst modelv2.JointParlayEstimate,
 	hasJoint bool,
-) SlipGrade {
+) multiLegProbSummary {
 	indepProb := 1.0
 	fairIndepProb := 1.0
 	marketIndepProb := 1.0
@@ -1886,7 +1896,6 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		jointProb = jointEst.JointProb
 		corrMult = jointEst.CorrMultiplier
 	}
-	fairJointProb := fairIndepProb * corrMult
 	slipMarketProb := 0.0
 	if hasAllMarket {
 		slipMarketProb = marketIndepProb
@@ -1900,12 +1909,37 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		vegasImpliedProb = 1.0 / combinedDec
 	}
 
+	return multiLegProbSummary{
+		jointProb:        jointProb,
+		corrMult:         corrMult,
+		fairJointProb:    fairIndepProb * corrMult,
+		slipMarketProb:   slipMarketProb,
+		slipRawModelProb: slipRawModelProb,
+		vegasImpliedProb: vegasImpliedProb,
+		combinedDec:      combinedDec,
+		hasAllOdds:       hasAllOdds,
+		anyUncertain:     anyUncertain,
+		anyOneWayEst:     anyOneWayEst,
+	}
+}
+
+func (e *V2Engine) buildMultiLegSlipGrade(
+	legs []Leg,
+	evals []v2LegEval,
+	gradedIdxs []int,
+	legGrades []LegGrade,
+	warnings []Warning,
+	jointEst modelv2.JointParlayEstimate,
+	hasJoint bool,
+) SlipGrade {
+	probs := aggregateMultiLegProbs(evals, gradedIdxs, jointEst, hasJoint)
+
 	pricePillar, sgpTaxed := e.scoreSlipPriceVigPillar(
 		len(gradedIdxs),
-		jointProb,
-		corrMult,
-		combinedDec,
-		hasAllOdds,
+		probs.jointProb,
+		probs.corrMult,
+		probs.combinedDec,
+		probs.hasAllOdds,
 	)
 	scriptPillar, hasDangerConflict, hasWarnConflict := scoreSlipScriptFitPillar(
 		legs,
@@ -1914,34 +1948,34 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		warnings,
 		jointEst,
 		hasJoint,
-		corrMult,
+		probs.corrMult,
 	)
-	hitChancePillar := scoreHitChancePillar(jointProb)
+	hitChancePillar := scoreHitChancePillar(probs.jointProb)
 
 	score := pricePillar.Score
 	if !sgpTaxed && !hasDangerConflict && !hasWarnConflict {
 		hasStack := hasRuleWarning(warnings, ruleStackShootout) || hasRuleWarning(warnings, ruleStackClockDrain)
 		switch {
-		case corrMult >= 1.10:
+		case probs.corrMult >= 1.10:
 			score += 6
-		case corrMult >= 1.05:
+		case probs.corrMult >= 1.05:
 			score += 4
-		case hasStack && corrMult >= 1.0:
+		case hasStack && probs.corrMult >= 1.0:
 			score += 3
 		}
 		score = clampInt(score, 0, 100)
 	}
 
 	anyUnpricedDanger, anyUnpricedWarn := slipUnpricedCaps(evals, gradedIdxs)
-	if hasDangerConflict || corrMult < 0.85 || pricePillar.Score < v2SevereVigFloor || anyUnpricedDanger {
+	if hasDangerConflict || probs.corrMult < 0.85 || pricePillar.Score < v2SevereVigFloor || anyUnpricedDanger {
 		score = min(score, v2CapDangerMax)
-	} else if hasWarnConflict || anyUnpricedWarn || anyOneWayEst {
+	} else if hasWarnConflict || anyUnpricedWarn || probs.anyOneWayEst {
 		score = min(score, v2CapWarnMax)
 	}
 
 	letter := letterForScore(score, e.cfg)
 	factors := e.buildSlipGradeFactors(
-		corrMult,
+		probs.corrMult,
 		sgpTaxed,
 		warnings,
 		pricePillar,
@@ -1952,8 +1986,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		letter,
 		pricePillar,
 		scriptPillar,
-		anyUncertain,
-		corrMult,
+		probs.anyUncertain,
+		probs.corrMult,
 		sgpTaxed,
 	)
 
@@ -1966,13 +2000,13 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		hasJoint,
 		score,
 		letter,
-		jointProb,
-		corrMult,
-		vegasImpliedProb,
-		slipMarketProb,
-		slipRawModelProb,
-		combinedDec,
-		hasAllOdds,
+		probs.jointProb,
+		probs.corrMult,
+		probs.vegasImpliedProb,
+		probs.slipMarketProb,
+		probs.slipRawModelProb,
+		probs.combinedDec,
+		probs.hasAllOdds,
 		sgpTaxed,
 		hasDangerConflict,
 		hasWarnConflict,
@@ -1981,8 +2015,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	)
 
 	ticketHoldPct := 0.0
-	if hasAllOdds && combinedDec > 1 && fairJointProb > 0 {
-		ticketHoldPct = math.Round(max(0, 1.0-fairJointProb*combinedDec)*1000) / 10
+	if probs.hasAllOdds && probs.combinedDec > 1 && probs.fairJointProb > 0 {
+		ticketHoldPct = math.Round(max(0, 1.0-probs.fairJointProb*probs.combinedDec)*1000) / 10
 	}
 
 	return SlipGrade{
@@ -1992,15 +2026,15 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		Factors:          factors,
 		LegGrades:        legGrades,
 		Pillars:          []PillarScore{pricePillar, scriptPillar, hitChancePillar},
-		CalibratedProb:   jointProb,
-		MarketProb:       slipMarketProb,
-		RawModelProb:     slipRawModelProb,
-		VegasImpliedProb: vegasImpliedProb,
-		FairNoVigProb:    slipMarketProb,
-		CorrMultiplier:   corrMult,
+		CalibratedProb:   probs.jointProb,
+		MarketProb:       probs.slipMarketProb,
+		RawModelProb:     probs.slipRawModelProb,
+		VegasImpliedProb: probs.vegasImpliedProb,
+		FairNoVigProb:    probs.slipMarketProb,
+		CorrMultiplier:   probs.corrMult,
 		TicketHoldPct:    ticketHoldPct,
 		Diagnostics:      diag,
-		Uncertain:        anyUncertain,
+		Uncertain:        probs.anyUncertain,
 	}
 }
 

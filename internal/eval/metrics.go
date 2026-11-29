@@ -47,7 +47,7 @@ type CalibrationMetrics struct {
 	NaiveIndepLogLoss float64            `json:"naive_indep_log_loss,omitempty"`
 	SGPCount          int                `json:"sgp_count,omitempty"`
 	Reliability       []ReliabilityBin   `json:"reliability,omitempty"`
-	Provenance        modelv2.Provenance `json:"provenance,omitempty"`
+	Provenance        modelv2.Provenance `json:"provenance,omitzero"`
 }
 
 // MarketExplanationMetrics measures how closely the standalone unblended model
@@ -59,7 +59,7 @@ type MarketExplanationMetrics struct {
 	MeanKLDivergence float64            `json:"mean_kl_divergence"` // D_KL(Market || RawModel)
 	CorrelationR     float64            `json:"correlation_r"`      // Pearson r(RawModelProb, MarketProb)
 	Within5ppRate    float64            `json:"within_5pp_rate"`    // share with |RawModelProb - MarketProb| <= 0.05
-	Provenance       modelv2.Provenance `json:"provenance,omitempty"`
+	Provenance       modelv2.Provenance `json:"provenance,omitzero"`
 }
 
 // MarketBeatingMetrics measures whether the standalone or blended model beats
@@ -73,7 +73,7 @@ type MarketBeatingMetrics struct {
 	BrierSkill      float64            `json:"brier_skill"`    // MarketBrier - RawModelBrier (>0 beats market)
 	FlatROI         float64            `json:"flat_roi"`
 	AlphaGatePassed bool               `json:"alpha_gate_passed"` // SampleCount >= 250 && LogLossSkill > 0 && FlatROI > 0
-	Provenance      modelv2.Provenance `json:"provenance,omitempty"`
+	Provenance      modelv2.Provenance `json:"provenance,omitzero"`
 }
 
 // BandStats holds calibration and return metrics for one grade band.
@@ -124,7 +124,7 @@ type WeekSummary struct {
 type Report struct {
 	RubricName        string                   `json:"rubric_name"`
 	Coverage          DataCoverage             `json:"coverage"`
-	Provenance        modelv2.Provenance       `json:"provenance,omitempty"`
+	Provenance        modelv2.Provenance       `json:"provenance,omitzero"`
 	Calibration       CalibrationMetrics       `json:"calibration"`
 	MarketExplanation MarketExplanationMetrics `json:"market_explanation"`
 	MarketBeating     MarketBeatingMetrics     `json:"market_beating"`
@@ -145,7 +145,7 @@ type Report struct {
 type SuiteReport struct {
 	ActiveRubric string             `json:"active_rubric"`
 	Coverage     DataCoverage       `json:"coverage"`
-	Provenance   modelv2.Provenance `json:"provenance,omitempty"`
+	Provenance   modelv2.Provenance `json:"provenance,omitzero"`
 	Reports      []Report           `json:"reports"`
 	Diffs        []DiffReport       `json:"diffs"`
 }
@@ -233,7 +233,7 @@ type MigrationCell struct {
 type DiffReport struct {
 	BaselineName  string             `json:"baseline_name"`
 	CandidateName string             `json:"candidate_name"`
-	Provenance    modelv2.Provenance `json:"provenance,omitempty"`
+	Provenance    modelv2.Provenance `json:"provenance,omitzero"`
 	LegBandDiffs  []BandDiff         `json:"leg_band_diffs"`
 	SlipBandDiffs []BandDiff         `json:"slip_band_diffs"`
 	Migrations    []MigrationCell    `json:"migrations"`

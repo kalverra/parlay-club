@@ -1181,7 +1181,13 @@ func TestV2_LegCountNeutralAndTicketHold(t *testing.T) {
 	for _, n := range []int{1, 2, 3, 5} {
 		eval := v2.EvaluateSlip(allLegs[:n], games, nil)
 		assert.Equal(t, "B", eval.Grade.Letter, "%d -110 legs across games should grade B", n)
-		assert.NotEqual(t, "Longshot", eval.Grade.Diagnostics.Descriptor, "%d -110 legs must not be labeled Longshot on leg count alone", n)
+		assert.NotEqual(
+			t,
+			"Longshot",
+			eval.Grade.Diagnostics.Descriptor,
+			"%d -110 legs must not be labeled Longshot on leg count alone",
+			n,
+		)
 		assert.InDelta(t, expectedHolds[n], eval.Grade.TicketHoldPct, 0.2, "TicketHoldPct for %d legs", n)
 		assert.Empty(t, eval.Grade.Diagnostics.CleanupNudge, "no leg-count nudge for %d legs", n)
 		for _, pill := range eval.Grade.Diagnostics.SignalPills {
