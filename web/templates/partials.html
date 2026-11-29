@@ -3571,11 +3571,6 @@
           {{.Grade.Fit.TicketLine}}
         </p>
       {{end}}
-      {{if .Grade.Fit.OnItsOwn}}
-        <p class="border-t border-line pt-1.5 text-[11px] text-ink-muted" data-on-its-own>
-          On its own: <span class="font-semibold text-ink">{{.Grade.Fit.OnItsOwn}}</span>
-        </p>
-      {{end}}
     </div>
   {{end}}
   {{if .Grade.GroundRule}}
@@ -3641,15 +3636,6 @@
       {{if .Grade.TicketHoldText}}
         <p class="text-[11px] text-ink-muted" data-ticket-hold>{{.Grade.TicketHoldText}}</p>
       {{end}}
-    </div>
-  {{end}}
-  {{if .Grade.CapLine}}
-    <div class="rounded-lg border border-line bg-surface-2 p-2.5 space-y-0.5 transition" data-diag-row="reach_cap">
-      <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-        <span class="font-semibold text-ink">Reach cap</span>
-        {{if .Grade.CapDeltaText}}<span class="rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-muted" data-reach-cap-delta>{{.Grade.CapDeltaText}}</span>{{end}}
-      </div>
-      <p class="text-[11px] leading-snug text-ink-muted break-words" data-reach-cap-line>{{.Grade.CapLine}}</p>
     </div>
   {{end}}
   {{if .Grade.Pillars}}

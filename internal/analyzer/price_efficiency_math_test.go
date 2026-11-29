@@ -57,8 +57,8 @@ func mathTableSlip(n, odds int, fairProb float64) ([]analyzer.Leg, map[string]an
 }
 
 // TestPriceEfficiencyMathTable reproduces the design's worked numbers. Price
-// efficiency is asserted on every row and the total Score where Reach is zero;
-// Reach lands in Phase 2 and fills in the remaining totals.
+// efficiency and the total Score are asserted on every row, so Reach is locked
+// in alongside the price curve.
 func TestPriceEfficiencyMathTable(t *testing.T) {
 	t.Parallel()
 
@@ -121,7 +121,7 @@ func TestPriceEfficiencyMathTable(t *testing.T) {
 		name      string
 		build     func() (price, score int)
 		wantPrice int
-		wantScore int // zero means Reach owns the total in Phase 2
+		wantScore int
 	}{
 		{
 			name: "slip: 8 x -300",
@@ -130,6 +130,7 @@ func TestPriceEfficiencyMathTable(t *testing.T) {
 				return slipPriceRow(g), g.Score
 			},
 			wantPrice: 75,
+			wantScore: 70,
 		},
 		{
 			name: "slip: 2 x +150",
@@ -138,6 +139,7 @@ func TestPriceEfficiencyMathTable(t *testing.T) {
 				return slipPriceRow(g), g.Score
 			},
 			wantPrice: 83,
+			wantScore: 81,
 		},
 		{
 			name: "slip: 8 x -110",
@@ -146,6 +148,7 @@ func TestPriceEfficiencyMathTable(t *testing.T) {
 				return slipPriceRow(g), g.Score
 			},
 			wantPrice: 76,
+			wantScore: 61,
 		},
 		{
 			name: "leg: +100 at -2% edge",
@@ -181,24 +184,27 @@ func TestPriceEfficiencyMathTable(t *testing.T) {
 				return priceRow(g), g.Score
 			},
 			wantPrice: 64,
+			wantScore: 56,
 		},
 		{
 			name: "fixed slot on a long ticket: -300",
 			build: func() (int, int) {
 				g := slip(8, -300, 0.7326)
 				require.NotNil(t, g.LegGrades[0].Fit)
-				return g.LegGrades[0].Fit.Score, g.LegGrades[0].Fit.Score
+				return g.LegGrades[0].Breakdown[0].Points, g.LegGrades[0].Score
 			},
 			wantPrice: 75,
+			wantScore: 74,
 		},
 		{
 			name: "fixed slot on a long ticket: +150",
 			build: func() (int, int) {
-				g := slip(2, 150, 0.3912)
+				g := slip(8, 150, 0.3912)
 				require.NotNil(t, g.LegGrades[1].Fit)
-				return g.LegGrades[1].Fit.Score, g.LegGrades[1].Fit.Score
+				return g.LegGrades[1].Breakdown[0].Points, g.LegGrades[1].Score
 			},
 			wantPrice: 83,
+			wantScore: 79,
 		},
 	}
 

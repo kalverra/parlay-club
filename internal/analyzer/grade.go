@@ -102,12 +102,10 @@ func (r LegRole) Label() string {
 	}
 }
 
-// LegFit grades one leg by what it adds to the ticket it sits on. It sits
-// beside the standalone price grade, which stays in LegGrade.Letter and
-// LegGrade.Score.
+// LegFit carries the context behind one leg's grade on the ticket it sits on.
+// The grade itself lives in LegGrade.Letter, LegGrade.Score, and
+// LegGrade.Breakdown, which attachLegFits rewrites in context.
 type LegFit struct {
-	Letter     string  // "A"–"F" fit letter
-	Score      int     // 0..100 fit score
 	Role       LegRole // what the leg does for the ticket
 	CondProb   float64 // P(leg hits | the rest of the graded ticket)
 	PayoutLift float64 // ticket decimal with the leg ÷ without it (0 when unknown)
@@ -148,13 +146,12 @@ type LegGrade struct {
 
 // SlipGrade is the deterministic overall quality grade for a parlay slip.
 type SlipGrade struct {
-	// Letter is the build grade ("A", "B", "C", "D", "F", or "" when no legs
-	// are gradable). Eval metrics, the Record Book, and Process vs. Outcome read
-	// this. Display surfaces read ShownLetter so a reach cap lowers what they show.
+	// Letter is the one grade ("A", "B", "C", "D", "F", or "" when no legs are
+	// gradable). Eval metrics, the Record Book, Process vs. Outcome, and every
+	// display surface read it.
 	Letter           string           // build letter grade
 	Score            int              // 0..100
 	Breakdown        []GradeComponent // price, script, reach, cap rows that sum to Score
-	Capped           *ReachCap        // shown letter after Reach caps the build grade; nil when Reach did not lower the score
 	Summary          string           // one-line sharp-friend summary
 	Factors          []GradeFactor    // slip-level adjustments (correlation, parlay drag, chalk drag)
 	LegGrades        []LegGrade       // per-leg grades in input leg order

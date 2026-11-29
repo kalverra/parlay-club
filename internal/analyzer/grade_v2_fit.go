@@ -79,27 +79,65 @@ func (e *V2Engine) attachLegFits(
 			hasLift = true
 		}
 
-		base := legGrades[idx].Score
+		price := evalLegPrice(legs[idx], evals[idx].grade.CalibratedProb, e.cfg)
 		if hasLift && condProb > 0 {
-			base = evalLegOnSlipPrice(condProb, payoutLift, e.cfg).Points
+			price = evalLegOnSlipPrice(condProb, payoutLift, e.cfg)
 		}
 
 		signals := collectLegFitSignals(legs[idx], idx, est, gradedIdxs, warnings, evals[idx].findings)
-		score := base
+		scriptPoints := 0
 		if signals.positiveOther >= 0 && !signals.conflicted {
-			score += v2CoherentStackCredit
+			scriptPoints = v2CoherentStackCredit
 		}
-		if signals.dangerCap {
+		reach := reachMarginalPointsFor(est.joint.JointProb, condProb, e.cfg)
+		subtotal := price.Points + scriptPoints + reach
+		score := subtotal
+		capNote := ""
+		switch {
+		case signals.dangerCap:
 			score = min(score, v2CapDangerMax)
-		} else if signals.warnCap {
+			capNote = "a conflict on this ticket caps the slot."
+		case signals.warnCap:
 			score = min(score, v2CapWarnMax)
+			capNote = "a heads-up on this ticket caps the slot."
+		case evals[idx].grade.FairRef.Source == FairSourceOneWayEst:
+			score = min(score, v2CapWarnMax)
+			capNote = "the slot leans on a typical book cut."
 		}
 		score = clampInt(score, 0, 100)
+		breakdown := buildLegBreakdown(
+			price,
+			scriptPoints,
+			fitScriptLine(signals),
+			reach,
+			marginalReachLine(reach, est.joint.JointProb),
+			score,
+			subtotal,
+			capNote,
+			e.cfg,
+		)
 
 		role := fitRole(signals.conflicted, signals.positiveOther >= 0, condProb, hasLift, payoutLift)
-		legGrades[idx].Fit = &LegFit{
-			Letter:     letterForScore(score, e.cfg),
-			Score:      score,
+		grade := &legGrades[idx]
+		grade.Letter = letterForScore(score, e.cfg)
+		grade.Score = score
+		grade.Breakdown = breakdown
+		grade.Diagnostics.DisplayGrade = displayGradeForScore(score, e.cfg)
+		grade.Diagnostics.Descriptor = buildDescriptor(
+			grade.Letter,
+			score,
+			evals[idx].pricePillar,
+			evals[idx].scriptPillar,
+			breakdown,
+			ReachFor(est.joint.JointProb),
+			signals.dangerCap,
+			false,
+			evals[idx].grade.FairRef.Source == FairSourceOneWayEst,
+			true,
+			evals[idx].grade.CalibratedProb,
+			evals[idx].grade.VegasImpliedProb,
+		)
+		grade.Fit = &LegFit{
 			Role:       role,
 			CondProb:   condProb,
 			PayoutLift: payoutLift,
@@ -115,6 +153,14 @@ func (e *V2Engine) attachLegFits(
 			),
 		}
 	}
+}
+
+// fitScriptLine explains the in-context script credit a leg earns.
+func fitScriptLine(signals legFitSignals) string {
+	if signals.positiveOther >= 0 && !signals.conflicted {
+		return "Moves with another leg, so the same script cashes both."
+	}
+	return ""
 }
 
 // attachFitTicketContext fills each leg fit with the ticket-level numbers that

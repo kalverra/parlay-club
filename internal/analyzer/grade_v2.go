@@ -94,6 +94,13 @@ type V2Config struct {
 	PayoutDoublingMin float64
 	PayoutDoublingMax float64
 
+	// ReachPointsPerHalving is the points lost per halving below ReachFreeProb.
+	// ReachFreeProb is the chance at or above which reach costs nothing, and
+	// ReachFloor bounds the component so one long ticket cannot sink the scale.
+	ReachPointsPerHalving float64
+	ReachFreeProb         float64
+	ReachFloor            int
+
 	BandA int
 	BandB int
 	BandC int
@@ -149,6 +156,10 @@ var DefaultV2Config = V2Config{
 
 	PayoutDoublingMin: v2DefaultDoublingMin,
 	PayoutDoublingMax: v2DefaultDoublingMax,
+
+	ReachPointsPerHalving: v2ReachPointsPerHalving,
+	ReachFreeProb:         v2ReachFreeProb,
+	ReachFloor:            v2ReachFloor,
 
 	BandA: RubricV1.BandA,
 	BandB: RubricV1.BandB,
@@ -242,7 +253,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 
 	if len(gradedIdxs) == 1 {
 		only := evals[gradedIdxs[0]]
-		singleGrade := applyReachCap(buildSingleLegSlipGrade(only, legGrades, warnings), e.cfg)
+		singleGrade := buildSingleLegSlipGrade(only, legGrades, warnings)
 		return SlipEvaluation{
 			Warnings: warnings,
 			Grade:    singleGrade,
@@ -251,10 +262,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 
 	est := estimateSlipGroups(legs, evals, gradedIdxs, games, bundle, e.cfg.SGPHoldPerLeg)
 	e.attachLegFits(legs, evals, gradedIdxs, legGrades, warnings, est, games, bundle, nil)
-	slipGrade := applyReachCap(
-		e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est),
-		e.cfg,
-	)
+	slipGrade := e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est)
 	attachFitTicketContext(slipGrade)
 	return SlipEvaluation{
 		Warnings: warnings,
@@ -360,7 +368,8 @@ func (e *V2Engine) scoreLegInternal(
 	hitChancePillar := scoreHitChancePillar(calibratedProb)
 	ctxFactors, hasUnpricedDanger, hasUnpricedWarn := extractUnpricedFactors(findings)
 
-	subtotal := price.Points
+	reach := reachPointsFor(calibratedProb, e.cfg)
+	subtotal := price.Points + reach
 	score := subtotal
 	capNote := ""
 	switch {
@@ -378,7 +387,17 @@ func (e *V2Engine) scoreLegInternal(
 		capNote = "the price leans on a typical book cut."
 	}
 	score = clampInt(score, 0, 100)
-	breakdown := buildLegBreakdown(price, score, subtotal, capNote, e.cfg)
+	breakdown := buildLegBreakdown(
+		price,
+		0,
+		"",
+		reach,
+		reachLine(reach, calibratedProb, false),
+		score,
+		subtotal,
+		capNote,
+		e.cfg,
+	)
 	factors := buildLegGradeFactors(
 		leg,
 		calibratedProb,
@@ -2198,7 +2217,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 			scriptPoints = v2CoherentStackCredit
 		}
 	}
-	subtotal := price.Points + scriptPoints
+	reach := reachPointsFor(probs.jointProb, e.cfg)
+	subtotal := price.Points + scriptPoints + reach
 	score := subtotal
 
 	anyUnpricedDanger, anyUnpricedWarn := slipUnpricedCaps(evals, gradedIdxs)
@@ -2232,6 +2252,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		price,
 		scriptPoints,
 		slipScriptLine(warnings, probs.corrMult),
+		reach,
+		reachLine(reach, probs.jointProb, true),
 		score,
 		subtotal,
 		capNote,
@@ -2264,6 +2286,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		est.hasJoint,
 		score,
 		letter,
+		breakdown,
 		probs.jointProb,
 		probs.corrMult,
 		probs.vegasImpliedProb,

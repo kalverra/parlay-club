@@ -181,6 +181,8 @@ func buildDescriptor(
 	letter string,
 	score int,
 	pricePillar, scriptPillar PillarScore,
+	breakdown []GradeComponent,
+	reach Reach,
 	hasDangerConflict, sgpTaxed, unverifiedPrice, allowLongshot bool,
 	calibratedProb, vegasImpliedProb float64,
 ) string {
@@ -191,7 +193,11 @@ func buildDescriptor(
 		return "Self-Sabotage"
 	case sgpTaxed && pricePillar.Score < 68, pricePillar.Score < 56:
 		return "Vig Trap"
-	case allowLongshot && isLongshotDescriptor(calibratedProb, vegasImpliedProb):
+	}
+	if descriptor := reachDescriptor(breakdown, reach); descriptor != "" {
+		return descriptor
+	}
+	if allowLongshot && isLongshotDescriptor(calibratedProb, vegasImpliedProb) {
 		return "Longshot"
 	}
 	return buildBandDescriptor(letter, score, pricePillar, scriptPillar)
@@ -349,6 +355,8 @@ func buildLegDiagnostics(
 			g.Score,
 			ev.pricePillar,
 			ev.scriptPillar,
+			g.Breakdown,
+			ReachFor(g.CalibratedProb),
 			hasDanger,
 			false,
 			g.FairRef.Source == FairSourceOneWayEst,
@@ -399,6 +407,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	hasJoint bool,
 	score int,
 	letter string,
+	breakdown []GradeComponent,
 	jointProb, corrMult, vegasImpliedProb, fairNoVigProb, rawModelProb, combinedDec, corrTaxPct float64,
 	hasAllOdds, hasDangerConflict, hasWarnConflict bool,
 	pricePillar, scriptPillar PillarScore,
@@ -513,6 +522,8 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 			score,
 			pricePillar,
 			scriptPillar,
+			breakdown,
+			ReachFor(jointProb),
 			hasDangerConflict || corrMult < 0.85,
 			heavySGPCorrTax,
 			false,

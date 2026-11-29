@@ -131,5 +131,4 @@ func TestOnPaceLeavesTheGradeAlone(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, before.Letter, g.Letter)
 	assert.Equal(t, before.Score, g.Score)
-	assert.Nil(t, g.Capped)
 }

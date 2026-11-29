@@ -264,7 +264,7 @@ func selectTopFitLegs(
 	fitLegs := make([]LegHighlight, 0, len(candidates))
 	for _, cand := range candidates {
 		fitGrade, ok := scoreFitCandidate(slipLegs, cand.Row, games, stats)
-		if !ok || fitGrade.Fit.Letter != "A" {
+		if !ok || fitGrade.Letter != "A" {
 			continue
 		}
 		cand.Grade = fitGrade
@@ -331,7 +331,7 @@ func fitScore(grade analyzer.LegGrade) int {
 	if grade.Fit == nil {
 		return 0
 	}
-	return grade.Fit.Score
+	return grade.Score
 }
 
 func conflictsWithSelected(row Row, selected []LegHighlight, maxPerPlayer int) bool {
@@ -610,7 +610,7 @@ func scoreCombo(
 	}
 
 	eval := analyzer.EvaluateSlip(analyzerLegs, games, stats)
-	if eval.Grade.ShownLetter() != "A" {
+	if eval.Grade.Letter != "A" {
 		return parlayCandidate{}, false
 	}
 	for _, w := range eval.Warnings {

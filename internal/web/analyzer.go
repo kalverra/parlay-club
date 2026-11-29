@@ -28,8 +28,6 @@ type GradeView struct {
 	DisplayGrade    string // e.g. "A-", "B+", "C-", "D", "F" (falls back to Letter)
 	Descriptor      string // 2-word structural reality check
 	Score           int
-	CapLine         string // reach-cap explanation; empty when Reach did not cap the shown letter
-	CapDeltaText    string // shown score minus build score, e.g. "-11"
 	Class           string
 	Summary         string
 	GroundRule      string // pinned 1-sentence ground-rule banner for Layer 2
@@ -72,17 +70,16 @@ type GradeView struct {
 	ModelCard       []string          // 4-bullet Model Card
 }
 
-// FitView is a leg's grade on the ticket around it. It sits beside the
-// standalone GradeView, which the drawer still shows as "On its own".
+// FitView carries the ticket context for a leg's one grade. The grade itself
+// is the GradeView around it.
 type FitView struct {
-	DisplayGrade string   // fit letter, e.g. "B"
-	Score        int      // 0..100 fit score
-	Class        string   // grade class for the fit letter
+	DisplayGrade string   // the leg's one letter, e.g. "B"
+	Score        int      // 0..100 grade in context
+	Class        string   // grade class for the letter
 	Role         string   // friendly role label, e.g. "Stack piece"
 	RoleKey      string   // stable role key, e.g. "stack_piece"
 	Reasons      []string // 1–3 friendly lines naming the other legs and owners
 	TicketLine   string   // payout share and without-this-leg chance; empty when the leg adds no lift
-	OnItsOwn     string   // standalone grade, e.g. "B · Solid Build"
 }
 
 // ModelLeanView formats an analyzer.ModelLean for the drawer and glance card.
@@ -380,7 +377,6 @@ func onPaceChip(onPace analyzer.OnPace) string {
 type gradeBuildInput struct {
 	letter         string
 	score          int
-	capped         *analyzer.ReachCap
 	summary        string
 	calibratedProb float64
 	rawModelProb   float64
@@ -425,7 +421,6 @@ func SlipGradeView(sg analyzer.SlipGrade) GradeView {
 	return buildGradeView(gradeBuildInput{
 		letter:         sg.Letter,
 		score:          sg.Score,
-		capped:         sg.Capped,
 		summary:        sg.Summary,
 		calibratedProb: sg.CalibratedProb,
 		rawModelProb:   sg.RawModelProb,
@@ -514,24 +509,6 @@ func buildGradeView(in gradeBuildInput) GradeView {
 
 	shownLetter := in.letter
 	shownScore := in.score
-	capLine := ""
-	capDeltaText := ""
-	if in.capped != nil {
-		shownLetter = in.capped.Letter
-		shownScore = in.capped.Score
-		displayGrade = strings.TrimSpace(in.capped.DisplayGrade)
-		if displayGrade == "" {
-			displayGrade = shownLetter
-		}
-		descriptor = strings.TrimSpace(in.capped.Descriptor)
-		if descriptor == "" {
-			descriptor = fallbackBandDescriptor(shownLetter)
-		}
-		capLine = strings.TrimSpace(in.capped.Line)
-		if delta := in.capped.Score - in.score; delta != 0 {
-			capDeltaText = fmt.Sprintf("%+d", delta)
-		}
-	}
 
 	vegasProb := firstPositiveProb(diag.VegasImpliedProb, in.vegasProb)
 	fairProb := firstPositiveProb(diag.FairNoVigProb, in.fairNoVigProb)
@@ -554,7 +531,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	if reach.Label != "" {
 		reachBar = reachBarPct(reach.Pct)
 	}
-	fitView := buildFitView(in.fit, displayGrade, descriptor)
+	fitView := buildFitView(in.fit, shownLetter, shownScore)
 
 	signalPills := buildSignalPillViews(diag.SignalPills)
 	contextRadar := buildContextNoteViews(diag.ContextRadar)
@@ -577,8 +554,6 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		DisplayGrade:    displayGrade,
 		Descriptor:      descriptor,
 		Score:           shownScore,
-		CapLine:         capLine,
-		CapDeltaText:    capDeltaText,
 		Class:           gradeClass(shownLetter),
 		Summary:         in.summary,
 		GroundRule:      groundRuleText,
@@ -617,26 +592,20 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	}
 }
 
-// buildFitView shapes a leg's fit for the pill and drawer. ownGrade and
-// ownDescriptor are the standalone grade, kept as the drawer's "On its own"
-// line so the two letters never blur together.
-func buildFitView(fit *analyzer.LegFit, ownGrade, ownDescriptor string) *FitView {
-	if fit == nil || fit.Letter == "" {
+// buildFitView shapes a leg's ticket context for the pill and drawer. The
+// letter and score come from the one grade that already accounts for the slip.
+func buildFitView(fit *analyzer.LegFit, letter string, score int) *FitView {
+	if fit == nil || letter == "" {
 		return nil
 	}
-	own := strings.TrimSpace(ownGrade)
-	if descriptor := strings.TrimSpace(ownDescriptor); descriptor != "" {
-		own += " · " + descriptor
-	}
 	return &FitView{
-		DisplayGrade: fit.Letter,
-		Score:        fit.Score,
-		Class:        gradeClass(fit.Letter),
+		DisplayGrade: letter,
+		Score:        score,
+		Class:        gradeClass(letter),
 		Role:         fit.Role.Label(),
 		RoleKey:      string(fit.Role),
 		Reasons:      fit.Reasons,
 		TicketLine:   fit.TicketLine,
-		OnItsOwn:     own,
 	}
 }
 

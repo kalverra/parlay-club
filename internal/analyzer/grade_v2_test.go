@@ -1202,9 +1202,12 @@ func TestV2_LegCountNeutralAndTicketHold(t *testing.T) {
 		3: 13.0,
 		5: 20.8,
 	}
+	// Reach charges the longer tickets for their lower hit chance, so the
+	// fifth leg drops the grade while the hold and nudge stay leg-count neutral.
+	expectedLetters := map[int]string{1: "B", 2: "B", 3: "B", 5: "C"}
 	for _, n := range []int{1, 2, 3, 5} {
 		eval := v2.EvaluateSlip(allLegs[:n], games, nil)
-		assert.Equal(t, "B", eval.Grade.Letter, "%d -110 legs across games should grade B", n)
+		assert.Equal(t, expectedLetters[n], eval.Grade.Letter, "%d -110 legs across games", n)
 		assert.NotEqual(
 			t,
 			"Longshot",

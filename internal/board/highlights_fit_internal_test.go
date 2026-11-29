@@ -89,12 +89,12 @@ func TestFitCandidateRanksStackPartnerAboveNonPartner(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, nonPartnerGrade.Fit)
 
-	assert.Greater(t, partnerGrade.Fit.Score, nonPartnerGrade.Fit.Score,
+	assert.Greater(t, partnerGrade.Score, nonPartnerGrade.Score,
 		"the stack partner should fit the slip better than an equally priced non-partner")
 	assert.Equal(t, analyzer.LegRoleStackPiece, partnerGrade.Fit.Role)
 	assert.NotEqual(t, analyzer.LegRoleStackPiece, nonPartnerGrade.Fit.Role)
-	assert.NotEqual(t, "A", partnerGrade.Fit.Letter,
-		"the assumed SGP hold keeps a same-game addition below an A fit")
+	assert.NotEqual(t, "A", partnerGrade.Letter,
+		"the assumed SGP hold keeps a same-game addition below an A grade")
 
 	candidates := []LegHighlight{
 		{Row: nonPartner, Grade: nonPartnerGrade, Reason: "non-partner"},

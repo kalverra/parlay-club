@@ -48,8 +48,11 @@ func assertBreakdownSums(t *testing.T, label string, components []analyzer.Grade
 		assert.NotEmpty(t, c.Label, "%s component %q has a label", label, c.Key)
 		assert.NotEmpty(t, c.Line, "%s component %q has a line", label, c.Key)
 		assert.NotEmpty(t, c.Anchor, "%s component %q has an anchor", label, c.Key)
-		if c.Key != analyzer.ComponentKeyPriceEfficiency {
+		if c.Key != analyzer.ComponentKeyPriceEfficiency && c.Key != analyzer.ComponentKeyReach {
 			assert.NotZero(t, c.Points, "%s drops a zero row for %q", label, c.Key)
+		}
+		if c.Key == analyzer.ComponentKeyReach {
+			assert.Equal(t, analyzer.ComponentAnchorHitRate, c.Anchor)
 		}
 	}
 }
@@ -165,9 +168,9 @@ func mustSpreadGames(t *testing.T, n int) map[string]analyzer.Game {
 	return games
 }
 
-// TestBreakdownRowsCarryScriptAndCap proves the optional rows land when their
-// points do.
-func TestBreakdownRowsCarryScriptAndCap(t *testing.T) {
+// TestBreakdownRowsCarryScriptReachAndCap proves the optional rows land when
+// their points do and that Reach always shows.
+func TestBreakdownRowsCarryScriptReachAndCap(t *testing.T) {
 	t.Parallel()
 
 	hasComponent := func(components []analyzer.GradeComponent, key string) bool {
@@ -182,6 +185,7 @@ func TestBreakdownRowsCarryScriptAndCap(t *testing.T) {
 	stackLegs, stackGames, stackStats := shootoutStackFixture()
 	stack := analyzer.EvaluateSlip(stackLegs, stackGames, stackStats).Grade
 	require.True(t, hasComponent(stack.Breakdown, analyzer.ComponentKeyScript), "a coherent stack earns a script row")
+	require.True(t, hasComponent(stack.Breakdown, analyzer.ComponentKeyReach), "every grade carries a reach row")
 	for _, c := range stack.Breakdown {
 		if c.Key == analyzer.ComponentKeyScript {
 			assert.Equal(t, 3, c.Points)

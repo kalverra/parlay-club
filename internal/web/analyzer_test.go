@@ -1642,8 +1642,8 @@ func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 		assert.Contains(t, body, "data-leg-ticket-line", path)
 		assert.Contains(t, text, "of the payout", path)
 		assert.Contains(t, text, "about ", path, "the same-game ticket payout is an estimate")
-		assert.Contains(t, body, "data-on-its-own", path)
-		assert.Contains(t, text, "On its own:", path)
+		assert.NotContains(t, body, "data-on-its-own", path, "a leg shows one grade, not a standalone letter beside it")
+		assert.NotContains(t, text, "On its own:", path)
 		assert.Less(t, strings.Index(body, "data-leg-fit-reasons"),
 			strings.Index(body, "data-ground-rule-banner"),
 			"the leg drawer leads with fit reasons")
@@ -1899,45 +1899,25 @@ func TestSlipGradeViewPrefersAnalyzerReach(t *testing.T) {
 	assert.LessOrEqual(t, gv.ReachBarPct, 98)
 }
 
-func TestSlipGradeViewShowsReachCappedLetter(t *testing.T) {
+func TestSlipGradeViewShowsTheOneGrade(t *testing.T) {
 	t.Parallel()
 
-	capped := analyzer.SlipGrade{
-		Letter: "A",
-		Score:  91,
-		Capped: &analyzer.ReachCap{
-			Letter:       "B",
-			Score:        80,
-			DisplayGrade: "B",
-			Descriptor:   "Wishful Build",
-			Line:         "Capped at B: 4.8% to hit. Pretty build, long walk home.",
-		},
+	graded := analyzer.SlipGrade{
+		Letter:         "B",
+		Score:          84,
 		CalibratedProb: 0.048,
 		Reach:          analyzer.ReachFor(0.048),
-		LegGrades:      []analyzer.LegGrade{{LegID: 1, Letter: "A"}, {LegID: 2, Letter: "A"}},
+		Diagnostics:    analyzer.BuildDiagnostics{DisplayGrade: "B", Descriptor: "Wishful Build"},
+		LegGrades:      []analyzer.LegGrade{{LegID: 1, Letter: "B"}, {LegID: 2, Letter: "B"}},
 	}
 
-	gv := webui.SlipGradeView(capped)
-	assert.Equal(t, "B", gv.Letter, "the view shows the capped letter, not the build letter")
+	gv := webui.SlipGradeView(graded)
+	assert.Equal(t, "B", gv.Letter)
 	assert.Equal(t, "B", gv.DisplayGrade)
-	assert.Equal(t, 80, gv.Score)
+	assert.Equal(t, 84, gv.Score)
 	assert.Equal(t, "Wishful Build", gv.Descriptor)
 	assert.Equal(t, "grade-b", gv.Class)
-	assert.Equal(t, capped.Capped.Line, gv.CapLine)
-	assert.Equal(t, "-11", gv.CapDeltaText)
 	assert.Equal(t, "Long shot", gv.ReachLabel)
-
-	uncapped := webui.SlipGradeView(analyzer.SlipGrade{
-		Letter:         "A",
-		Score:          91,
-		CalibratedProb: 0.32,
-		Reach:          analyzer.ReachFor(0.32),
-		LegGrades:      []analyzer.LegGrade{{LegID: 1, Letter: "A"}, {LegID: 2, Letter: "A"}},
-	})
-	assert.Equal(t, "A", uncapped.Letter)
-	assert.Equal(t, 91, uncapped.Score)
-	assert.Empty(t, uncapped.CapLine)
-	assert.Empty(t, uncapped.CapDeltaText)
 
 	renderer, err := webui.NewRenderer(assets.Templates, false)
 	require.NoError(t, err)
@@ -1951,12 +1931,10 @@ func TestSlipGradeViewShowsReachCappedLetter(t *testing.T) {
 	})
 	require.NoError(t, err)
 	body := html.UnescapeString(string(rawHTML))
-	assert.Contains(t, body, "B · Wishful Build", "the glance card shows the capped display grade and descriptor")
+	assert.Contains(t, body, "B · Wishful Build", "the glance card shows the one grade and descriptor")
 	assert.Contains(t, body, `data-reach-chip="long_shot"`)
-	assert.Contains(t, body, `data-reach-cap-line`)
-	assert.Contains(t, body, `data-reach-cap-delta`)
-	assert.Contains(t, body, "Capped at B: 4.8% to hit. Pretty build, long walk home.")
-	assert.NotContains(t, body, "A · Clean Build", "the build letter never reaches the glance card")
+	assert.NotContains(t, body, `data-diag-row="reach_cap"`, "the reach cap row is gone")
+	assert.NotContains(t, body, "Capped at")
 }
 
 func newSlipFixtureWithEngine(t *testing.T, engine analyzer.GradingEngine) *slipFixture {

@@ -270,7 +270,7 @@ every reader across analyzer, board, web, and evals without any of them keeping 
 Risk: medium (removed fields fail compilation in missed readers, and highlight, view, and eval tests cover the moved
 readers; the drawer UI is only partly covered by template tests)
 
-- [ ] Add the Reach component (slip, standalone leg, and leg-on-slip marginal) with its `V2Config` constants and move
+- [x] Add the Reach component (slip, standalone leg, and leg-on-slip marginal) with its `V2Config` constants and move
       the `Wishful Build`/`Scratch-Off` descriptors to it; remove `ReachCap`, `Capped`, `ShownLetter`, and
       `applyReachCap`; let `attachLegFits` write the in-context `Letter`, `Score`, and `Breakdown` onto `LegGrade` and
       drop `LegFit.Letter/Score`; add the order, reach no-cliff, single-grade-on-slip, and Week 12 tests

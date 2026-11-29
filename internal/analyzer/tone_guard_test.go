@@ -56,15 +56,17 @@ func TestRoastCopyNeverLectures(t *testing.T) {
 		}
 	})
 
-	t.Run("reach cap lines", func(t *testing.T) {
+	t.Run("reach lines and descriptors", func(t *testing.T) {
 		t.Parallel()
 
-		for _, reach := range []Reach{ReachFor(0.048), ReachFor(0.004)} {
-			graded := applyReachCap(SlipGrade{Letter: "A", Score: 91, Reach: reach}, DefaultV2Config)
-			require.NotNil(t, graded.Capped)
-			assertRoastCopy(t, "cap descriptor", graded.Capped.Descriptor)
-			assertRoastCopy(t, "cap line", graded.Capped.Line)
+		for _, prob := range []float64{0.31, 0.048, 0.004} {
+			points := reachPointsFor(prob, DefaultV2Config)
+			assertRoastCopy(t, "leg reach line", reachLine(points, prob, false))
+			assertRoastCopy(t, "slip reach line", reachLine(points, prob, true))
+			assertRoastCopy(t, "marginal reach line", marginalReachLine(points, prob))
 		}
+		assertRoastCopy(t, "long shot descriptor", ReachDescriptorLongShot)
+		assertRoastCopy(t, "lottery descriptor", ReachDescriptorLottery)
 	})
 
 	t.Run("on-pace lines", func(t *testing.T) {

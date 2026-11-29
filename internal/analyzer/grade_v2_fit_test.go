@@ -50,11 +50,11 @@ func crossGameSpreadSlip(n int) ([]analyzer.Leg, map[string]analyzer.Game) {
 	return legs, games
 }
 
-func TestV2_CrossGameFitMatchesStandalonePrice(t *testing.T) {
+func TestV2_CrossGameLegGradeMatchesStandaloneOnARealisticTicket(t *testing.T) {
 	t.Parallel()
 
 	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
-	legs, games := crossGameSpreadSlip(8)
+	legs, games := crossGameSpreadSlip(2)
 
 	eval := v2.EvaluateSlip(legs, games, nil)
 	require.Equal(t, "B", eval.Grade.Letter)
@@ -62,14 +62,31 @@ func TestV2_CrossGameFitMatchesStandalonePrice(t *testing.T) {
 
 	for i := range legs {
 		grade := eval.Grade.LegGrades[i]
-		require.NotNil(t, grade.Fit, "leg %d should carry a fit on an 8-leg ticket", i)
+		require.NotNil(t, grade.Fit, "leg %d should carry a fit on a 2-leg ticket", i)
 		standalone := v2.ScoreLeg(legs[i], games, nil)
-		assert.Equal(t, standalone.Score, grade.Fit.Score, "cross-game fit must equal the standalone price score")
-		assert.Equal(t, standalone.Letter, grade.Fit.Letter)
+		assert.Equal(t, standalone.Score, grade.Score, "a realistic slot must match the standalone grade")
+		assert.Equal(t, standalone.Letter, grade.Letter)
 		assert.InDelta(t, 0.50, grade.Fit.CondProb, 1e-9)
 		assert.InDelta(t, 1.9090909, grade.Fit.PayoutLift, 1e-6)
 		assert.Equal(t, analyzer.LegRoleLoneWolf, grade.Fit.Role)
 		assertFriendlyV2Tone(t, grade.Fit.Reasons...)
+	}
+}
+
+func TestV2_LongCrossGameTicketChargesEachSlotItsReach(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	legs, games := crossGameSpreadSlip(8)
+
+	eval := v2.EvaluateSlip(legs, games, nil)
+	require.Len(t, eval.Grade.LegGrades, len(legs))
+
+	for i := range legs {
+		grade := eval.Grade.LegGrades[i]
+		require.NotNil(t, grade.Fit, "leg %d should carry a fit on an 8-leg ticket", i)
+		standalone := v2.ScoreLeg(legs[i], games, nil)
+		assert.Equal(t, standalone.Score-3, grade.Score, "the 0.4%% ticket charges three reach points per slot")
 	}
 }
 
@@ -90,8 +107,8 @@ func TestV2_SameTeamSpreadAndMLFitCapsTheMoneyline(t *testing.T) {
 	require.NotNil(t, eval.Grade.LegGrades[1].Fit)
 	mlFit := eval.Grade.LegGrades[1].Fit
 
-	assert.LessOrEqual(t, mlFit.Score, 72)
-	assert.Equal(t, "A", eval.Grade.LegGrades[1].Letter, "the standalone letter is untouched")
+	assert.LessOrEqual(t, eval.Grade.LegGrades[1].Score, 72, "the in-context grade carries the cap")
+	assert.NotEqual(t, "A", eval.Grade.LegGrades[1].Letter)
 	assert.Contains(t, []analyzer.LegRole{analyzer.LegRoleOddOneOut, analyzer.LegRolePassenger}, mlFit.Role)
 	require.NotEmpty(t, mlFit.Reasons)
 	assert.Contains(t, strings.Join(mlFit.Reasons, " "), "-3.5", "the reason names the spread")
@@ -171,8 +188,8 @@ func TestV2_AllenOverFightsTheGameUnder(t *testing.T) {
 		require.NotNil(t, eval.Grade.LegGrades[i].Fit)
 		fit := eval.Grade.LegGrades[i].Fit
 		assert.Equal(t, analyzer.LegRoleOddOneOut, fit.Role)
-		assert.LessOrEqual(t, fit.Score, 72)
-		assert.NotEqual(t, "A", fit.Letter)
+		assert.LessOrEqual(t, eval.Grade.LegGrades[i].Score, 72)
+		assert.NotEqual(t, "A", eval.Grade.LegGrades[i].Letter)
 		joined := strings.Join(fit.Reasons, " ")
 		assert.Contains(t, joined, "Pulls against")
 		other := "Under 49.5"
@@ -214,7 +231,7 @@ func TestV2_ChalkFitKeepsItsHeadsUpWithoutACap(t *testing.T) {
 	eval := v2.EvaluateSlip(legs, games, nil)
 	require.NotNil(t, eval.Grade.LegGrades[0].Fit)
 	fit := eval.Grade.LegGrades[0].Fit
-	assert.GreaterOrEqual(t, fit.Score, 85, "the chalk fit cap is gone, so the price score stands")
+	assert.GreaterOrEqual(t, eval.Grade.LegGrades[0].Score, 85, "the chalk fit cap is gone, so the price score stands")
 	assert.Equal(t, "A", eval.Grade.LegGrades[0].Letter)
 	joined := strings.Join(fit.Reasons, " ")
 	assert.Contains(t, joined, "chance to sink the ticket")
@@ -338,20 +355,20 @@ func TestV2_FitIsDeterministicAcrossLegOrder(t *testing.T) {
 	forward := v2.EvaluateSlip(legs, games, nil)
 	backward := v2.EvaluateSlip(reversed, games, nil)
 
-	byID := make(map[int64]*analyzer.LegFit, len(legs))
+	byID := make(map[int64]analyzer.LegGrade, len(legs))
 	for _, grade := range forward.Grade.LegGrades {
-		byID[grade.LegID] = grade.Fit
+		byID[grade.LegID] = grade
 	}
 	for _, grade := range backward.Grade.LegGrades {
-		fit, ok := byID[grade.LegID]
+		forwardGrade, ok := byID[grade.LegID]
 		require.True(t, ok)
-		require.NotNil(t, fit)
+		require.NotNil(t, forwardGrade.Fit)
 		require.NotNil(t, grade.Fit)
-		assert.Equal(t, fit.Score, grade.Fit.Score)
-		assert.Equal(t, fit.Letter, grade.Fit.Letter)
-		assert.Equal(t, fit.Role, grade.Fit.Role)
-		assert.InDelta(t, fit.CondProb, grade.Fit.CondProb, 1e-12)
-		assert.InDelta(t, fit.PayoutLift, grade.Fit.PayoutLift, 1e-12)
+		assert.Equal(t, forwardGrade.Score, grade.Score)
+		assert.Equal(t, forwardGrade.Letter, grade.Letter)
+		assert.Equal(t, forwardGrade.Fit.Role, grade.Fit.Role)
+		assert.InDelta(t, forwardGrade.Fit.CondProb, grade.Fit.CondProb, 1e-12)
+		assert.InDelta(t, forwardGrade.Fit.PayoutLift, grade.Fit.PayoutLift, 1e-12)
 	}
 }
 
@@ -407,10 +424,16 @@ func TestV2_RandomCrossGameSlipsKeepFitEqualToStandalone(t *testing.T) {
 		for i := range legs {
 			require.NotNil(t, eval.Grade.LegGrades[i].Fit)
 			standalone := v2.ScoreLeg(legs[i], games, nil)
-			assert.Equal(t, standalone.Score, eval.Grade.LegGrades[i].Fit.Score,
-				"trial %d leg %d fit must equal its standalone price", trial, i)
-			assert.InDelta(t, 1, eval.Grade.LegGrades[i].Fit.CondProb/standalone.CalibratedProb, 1e-9)
-			assertFriendlyV2Tone(t, eval.Grade.LegGrades[i].Fit.Reasons...)
+			grade := eval.Grade.LegGrades[i]
+			if eval.Grade.CalibratedProb >= 0.25 {
+				assert.Equal(t, standalone.Score, grade.Score,
+					"trial %d leg %d is a free-reach slot, so context must not move it", trial, i)
+			} else {
+				assert.LessOrEqual(t, grade.Score, standalone.Score, "reach never raises a leg on a long ticket")
+				assert.GreaterOrEqual(t, grade.Score, standalone.Score-15, "reach is floored at 15 points")
+			}
+			assert.InDelta(t, 1, grade.Fit.CondProb/standalone.CalibratedProb, 1e-9)
+			assertFriendlyV2Tone(t, grade.Fit.Reasons...)
 		}
 	}
 }

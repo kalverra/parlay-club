@@ -286,7 +286,7 @@ func TestSelectHighlightsFitRanking(t *testing.T) {
 		assert.Equal(t, "SPREAD", got.Legs[0].Row.Market)
 		assert.Equal(t, "g2", got.Legs[0].Row.GameID)
 		require.NotNil(t, got.Legs[0].Grade.Fit)
-		assert.Equal(t, "A", got.Legs[0].Grade.Fit.Letter)
+		assert.Equal(t, "A", got.Legs[0].Grade.Letter)
 		for _, leg := range got.Legs {
 			assert.False(t, board.RowToAnalyzerLeg(leg.Row).GameID == slipLeg.GameID &&
 				leg.Row.Market == slipLeg.Market &&
@@ -791,44 +791,44 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 	})
 }
 
-func TestSelectHighlightsKeepsReachCappedCombosOut(t *testing.T) {
+func TestSelectHighlightsKeepsReachHeavyCombosOut(t *testing.T) {
 	t.Parallel()
 
-	// Three cross-game fair-priced longshots: each leg grades A, the three-leg
-	// build grades A, but the joint lands near 8%, so Reach caps the shown
-	// letter at B.
-	rows, games, stats := reachComboFixture(0.43)
+	// Three cross-game legs each grade A on their own, but the 4% joint costs
+	// eight reach points, so the three-leg build lands a B.
+	rows, games, stats := reachComboFixture(0.34, 200)
 	legs := make([]analyzer.Leg, len(rows))
 	for i, row := range rows {
 		leg := board.RowToAnalyzerLeg(row)
 		leg.ID = int64(i + 1)
 		legs[i] = leg
+		assert.Equal(t, "A", analyzer.ScoreLeg(leg, games, stats).Letter, "each leg stays an A on its own")
 	}
 	eval := analyzer.EvaluateSlip(legs, games, stats)
-	require.Equal(t, "A", eval.Grade.Letter, "the build grade stays an A")
-	require.NotNil(t, eval.Grade.Capped, "an A build near 8% reach caps the shown letter")
-	assert.Equal(t, "B", eval.Grade.ShownLetter())
+	assert.Equal(t, analyzer.ReachLongShot, eval.Grade.Reach.Key)
+	assert.Equal(t, "B", eval.Grade.Letter)
 
 	got := board.SelectHighlights(rows, games, stats, board.HighlightOptions{MaxLegs: 3, MaxParlays: 2})
-	require.NotEmpty(t, got.Parlays)
 	for _, highlight := range got.Parlays {
-		assert.NotEqual(t, "3-leg A-grade combo", highlight.Label, "a capped three-leg build is not an A-grade combo")
-		assert.NotEqual(t, 3, len(highlight.Legs), "the capped three-leg combo never surfaces")
-		assert.Equal(t, "A", highlight.Grade.ShownLetter())
+		assert.NotEqual(t, "3-leg A-grade combo", highlight.Label, "a reach-heavy build is not an A-grade combo")
+		assert.NotEqual(t, 3, len(highlight.Legs), "the reach-heavy three-leg combo never surfaces")
+		assert.Equal(t, "A", highlight.Grade.Letter)
 	}
 
-	// The same shape inside the Fun shot band carries no cap, so the three-leg
-	// combo still surfaces as an A-grade combo.
-	rows, games, stats = reachComboFixture(0.55)
+	// The same shape in a realistic band pays no reach, so the three-leg combo
+	// still surfaces as an A-grade combo.
+	rows, games, stats = reachComboFixture(0.63, 200)
 	got = board.SelectHighlights(rows, games, stats, board.HighlightOptions{MaxLegs: 3, MaxParlays: 2})
 	require.NotEmpty(t, got.Parlays)
 	assert.Equal(t, "3-leg A-grade combo", got.Parlays[0].Label)
-	assert.Nil(t, got.Parlays[0].Grade.Capped)
 }
 
-// reachComboFixture builds three cross-game REC_YDS legs priced at +150 against
-// a tier-1 fair reference, so every leg and the three-leg build grade A.
-func reachComboFixture(fairProb float64) ([]board.Row, map[string]analyzer.Game, map[string]analyzer.PlayerStats) {
+// reachComboFixture builds three cross-game REC_YDS legs at the supplied odds
+// and tier-1 fair reference.
+func reachComboFixture(
+	fairProb float64,
+	odds int,
+) ([]board.Row, map[string]analyzer.Game, map[string]analyzer.PlayerStats) {
 	teams := []string{"BUF", "KC", "SF"}
 	games := make(map[string]analyzer.Game, len(teams))
 	rows := make([]board.Row, 0, len(teams))
@@ -853,7 +853,7 @@ func reachComboFixture(fairProb float64) ([]board.Row, map[string]analyzer.Game,
 			PlayerName: fmt.Sprintf("P%d", i+1),
 			Side:       "OVER",
 			Line:       new(38.5),
-			Odds:       150,
+			Odds:       odds,
 		})
 	}
 	return rows, games, map[string]analyzer.PlayerStats{}

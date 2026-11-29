@@ -42,35 +42,76 @@ func appendComponent(components []GradeComponent, c GradeComponent, always bool)
 	return append(components, c)
 }
 
-// buildLegBreakdown fills a standalone leg's rows: Price efficiency always, and
-// a Cap row when a cap or clamp moved the score.
-func buildLegBreakdown(price priceEval, score, subtotal int, capNote string, cfg V2Config) []GradeComponent {
-	components := make([]GradeComponent, 0, 2)
-	components = appendComponent(
-		components,
-		priceComponent(price, false, "No retail odds listed to compare against fair value."),
-		true,
-	)
-	components = appendComponent(components, capComponent(score-subtotal, score, capNote, cfg), false)
-	return components
-}
-
-// buildSlipBreakdown fills a slip's rows in key order: Price efficiency,
-// Script when it paid, then Cap when a cap or clamp moved the score.
-func buildSlipBreakdown(
+// buildLegBreakdown fills a leg's rows in key order: Price efficiency, Script
+// when it paid, Reach, then Cap when a cap or clamp moved the score.
+func buildLegBreakdown(
 	price priceEval,
 	scriptPoints int,
 	scriptLine string,
+	reachPoints int,
+	reachLine string,
 	score, subtotal int,
 	capNote string,
 	cfg V2Config,
 ) []GradeComponent {
-	components := make([]GradeComponent, 0, 3)
-	components = appendComponent(
-		components,
-		priceComponent(price, true, "Missing retail odds on one or more legs."),
-		true,
+	return buildBreakdown(
+		price,
+		false,
+		"No retail odds listed to compare against fair value.",
+		scriptPoints,
+		scriptLine,
+		reachPoints,
+		reachLine,
+		score,
+		subtotal,
+		capNote,
+		cfg,
 	)
+}
+
+// buildSlipBreakdown fills a slip's rows in key order: Price efficiency,
+// Script when it paid, Reach, then Cap when a cap or clamp moved the score.
+func buildSlipBreakdown(
+	price priceEval,
+	scriptPoints int,
+	scriptLine string,
+	reachPoints int,
+	reachLine string,
+	score, subtotal int,
+	capNote string,
+	cfg V2Config,
+) []GradeComponent {
+	return buildBreakdown(
+		price,
+		true,
+		"Missing retail odds on one or more legs.",
+		scriptPoints,
+		scriptLine,
+		reachPoints,
+		reachLine,
+		score,
+		subtotal,
+		capNote,
+		cfg,
+	)
+}
+
+// buildBreakdown assembles the rows once for both legs and slips so the order
+// and the sum invariant stay the same everywhere.
+func buildBreakdown(
+	price priceEval,
+	ticket bool,
+	missingLine string,
+	scriptPoints int,
+	scriptLine string,
+	reachPoints int,
+	reachLine string,
+	score, subtotal int,
+	capNote string,
+	cfg V2Config,
+) []GradeComponent {
+	components := make([]GradeComponent, 0, 4)
+	components = appendComponent(components, priceComponent(price, ticket, missingLine), true)
 	if scriptPoints != 0 {
 		if scriptLine == "" {
 			scriptLine = "The stack leans the same way, so it earns a small bonus."
@@ -83,6 +124,13 @@ func buildSlipBreakdown(
 			Anchor: ComponentAnchorSynergy,
 		}, false)
 	}
+	components = appendComponent(components, GradeComponent{
+		Key:    ComponentKeyReach,
+		Label:  ComponentLabelReach,
+		Points: reachPoints,
+		Line:   reachLine,
+		Anchor: ComponentAnchorHitRate,
+	}, true)
 	components = appendComponent(components, capComponent(score-subtotal, score, capNote, cfg), false)
 	return components
 }

@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 )
@@ -101,67 +100,60 @@ func TestV2_SlipReachComesFromTheFairJoint(t *testing.T) {
 	assert.Len(t, long.Grade.LegGrades, 8)
 }
 
-func TestV2_SlipReachCapBands(t *testing.T) {
+func TestV2_SlipReachMovesTheScore(t *testing.T) {
 	t.Parallel()
 
 	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
 
-	t.Run("six fair-priced chalk legs stay A", func(t *testing.T) {
+	t.Run("six fair-priced chalk legs pay no reach", func(t *testing.T) {
 		t.Parallel()
 
 		legs, games := crossGamePricedSlip(6, -1000, 1.0/1.1)
 		eval := v2.EvaluateSlip(legs, games, nil)
 
-		require.Equal(t, "A", eval.Grade.Letter)
+		assert.Equal(t, "A", eval.Grade.Letter)
 		assert.Equal(t, analyzer.ReachRealistic, eval.Grade.Reach.Key)
-		assert.Nil(t, eval.Grade.Capped)
-		assert.Equal(t, "A", eval.Grade.ShownLetter())
+		assert.Zero(t, componentPoints(t, eval.Grade.Breakdown, analyzer.ComponentKeyReach))
 	})
 
-	t.Run("five -110 legs cap at B", func(t *testing.T) {
+	t.Run("five -110 legs lose nine reach points", func(t *testing.T) {
 		t.Parallel()
 
 		legs, games := crossGamePricedSlip(5, -110, 0.5)
 		eval := v2.EvaluateSlip(legs, games, nil)
 
-		require.Equal(t, "B", eval.Grade.Letter)
 		assert.Equal(t, analyzer.ReachLongShot, eval.Grade.Reach.Key)
-		require.NotNil(t, eval.Grade.Capped)
-		assert.Equal(t, "B", eval.Grade.Capped.Letter)
-		assert.Equal(t, "B", eval.Grade.ShownLetter())
-		assert.Less(t, eval.Grade.Capped.Score, eval.Grade.Score)
+		assert.Equal(t, -9, componentPoints(t, eval.Grade.Breakdown, analyzer.ComponentKeyReach))
+		assert.Equal(t, "C", eval.Grade.Letter)
 	})
 
-	t.Run("six -110 legs cap at C", func(t *testing.T) {
+	t.Run("eight -110 legs hit the reach floor", func(t *testing.T) {
 		t.Parallel()
 
-		legs, games := crossGamePricedSlip(6, -110, 0.5)
+		legs, games := crossGameSpreadSlip(8)
 		eval := v2.EvaluateSlip(legs, games, nil)
 
-		require.Equal(t, "B", eval.Grade.Letter)
 		assert.Equal(t, analyzer.ReachLottery, eval.Grade.Reach.Key)
-		require.NotNil(t, eval.Grade.Capped)
-		assert.Equal(t, "C", eval.Grade.Capped.Letter)
-		assert.Equal(t, "C", eval.Grade.ShownLetter())
-		assert.Equal(t, "Scratch-Off", eval.Grade.Capped.Descriptor)
+		assert.Equal(t, -15, componentPoints(t, eval.Grade.Breakdown, analyzer.ComponentKeyReach))
+		assert.Equal(t, "C", eval.Grade.Letter)
+		assert.Equal(t, analyzer.ReachDescriptorLottery, eval.Grade.Diagnostics.Descriptor)
 	})
 
-	t.Run("a one-leg long shot with an A build shows B", func(t *testing.T) {
+	t.Run("a one-leg long shot pays its own reach", func(t *testing.T) {
 		t.Parallel()
 
-		// A +900 leg at 9% builds a C, and the fair reference that would build an
-		// A at +900 sits above the 10% Fun shot edge. +1200 keeps the build an A
-		// while the fair chance stays a Long shot.
+		// +1200 at 9% is a strong price, so the leg stays an A even after
+		// Reach charges its four points.
 		legs, games := crossGamePricedSlip(1, 1200, 0.09)
 		eval := v2.EvaluateSlip(legs, games, nil)
 
-		require.Equal(t, "A", eval.Grade.Letter)
+		assert.Equal(t, "A", eval.Grade.Letter)
 		assert.Equal(t, analyzer.ReachLongShot, eval.Grade.Reach.Key)
-		require.NotNil(t, eval.Grade.Capped)
-		assert.Equal(t, "B", eval.Grade.ShownLetter())
+		assert.Equal(t, -4, componentPoints(t, eval.Grade.Breakdown, analyzer.ComponentKeyReach))
+		assert.Equal(t, analyzer.ReachDescriptorLongShot, eval.Grade.Diagnostics.Descriptor)
 	})
 
-	t.Run("a thin slip has no reach and no cap", func(t *testing.T) {
+	t.Run("a thin slip has no reach row", func(t *testing.T) {
 		t.Parallel()
 
 		legs := []analyzer.Leg{{
@@ -180,6 +172,6 @@ func TestV2_SlipReachCapBands(t *testing.T) {
 		eval := v2.EvaluateSlip(legs, games, nil)
 		assert.True(t, eval.Grade.ThinData)
 		assert.Empty(t, eval.Grade.Reach.Key)
-		assert.Nil(t, eval.Grade.Capped)
+		assert.Empty(t, eval.Grade.Breakdown)
 	})
 }
