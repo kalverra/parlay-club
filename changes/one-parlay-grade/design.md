@@ -309,7 +309,7 @@ one config edit)
 
 - [x] Add `PriceBands` (leg and slip, bucketed by the Price efficiency component's letter) and `SlipMonotonic` to the
       eval report and markdown; update the band and markdown tests in `internal/eval` and `cmd/eval`
-- [ ] Run the benchmark before and after, tune `ReachPointsPerHalving`, `ReachFreeProb`, `ReachFloor`, and the `D` clamp
+- [x] Run the benchmark before and after, tune `ReachPointsPerHalving`, `ReachFreeProb`, `ReachFloor`, and the `D` clamp
       only if a worked-numbers target or the long-shot tilt check fails, and record the band counts and flat ROI by
       letter in the phase handoff
 - [ ] Docs: update the eval sections of `docs/concepts/analyzer.md` for Price Bands and `SlipMonotonic`
