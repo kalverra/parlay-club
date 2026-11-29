@@ -304,7 +304,7 @@ math)
       the leg, assign roles in order, and write owner-naming reasons. Cover the proposal's audit rows, the cross-game
       fit == standalone property test, thin and single-leg cases, and tone. Document fit in `docs/concepts/analyzer.md`
       and its caps and role rules in `docs/reference/analyzer-rules.md`.
-- [ ] Amend `GLOSSARY.md`: redefine **Build grade** so that a leg's grade on a multi-leg slip is its fit with that slip
+- [x] Amend `GLOSSARY.md`: redefine **Build grade** so that a leg's grade on a multi-leg slip is its fit with that slip
       and its standalone grade is its price, and add **Leg fit** and **Leg role**.
 
 ### Phase 3: Reach and percentages only

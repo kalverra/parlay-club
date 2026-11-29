@@ -39,11 +39,29 @@ _Avoid:_ first game, deadline
 
 ## Build grade
 
-A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) that scores price
-against the fair reference, script fit, and unpriced risk (no priced-in context). It measures structural quality, not
-predictive edge over Vegas.
+A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) for a slip or a leg. A
+slip's grade scores price against the fair reference, script fit, and unpriced risk (no priced-in context). A leg's
+grade depends on where it sits: on a slip of two or more graded legs it is that leg's fit with the slip, and on its own
+it is its price. Either way it measures structural quality, not predictive edge over Vegas.
 
 _Avoid:_ edge score, lock
+
+## Leg fit
+
+A leg's grade on a slip of two or more graded legs, from what the leg does for that ticket: the chance it hits given the
+rest of the slip, times the payout it adds, scored on the same curve as a standalone price. A cross-game leg with no
+warnings fits exactly like its own price, while correlated, conflicting, chalk, or combo-restricted legs move from
+there. Fit is not the standalone grade; a thin leg has no fit.
+
+_Avoid:_ leg score, pick grade
+
+## Leg role
+
+The display tag for what a graded leg does for its slip: Odd one out, Passenger, Stack piece, Anchor, Payout kicker, or
+Lone wolf. Roles are assigned first match from the leg's fit signals, describe the build rather than the person, and
+never change a letter grade.
+
+_Avoid:_ leg type, pick label
 
 ## Fair reference
 
