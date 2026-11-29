@@ -49,9 +49,9 @@
 
   <section id="pillars" class="ui-card scroll-mt-16 space-y-3 p-4">
     <div>
-      <h2 class="text-base font-semibold text-ink">Score &amp; Display Meters (v2)</h2>
+      <h2 class="text-base font-semibold text-ink">How the Score Breaks Down (v2)</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        Instead of a weighted average over fixed constants, each leg and slip starts from its market-grounded Price &amp; Vig score, adds explained script adjustments on multi-leg tickets, and applies caps only for unpriced risks. The drawer shows three meters side by side: Price &amp; Vig, Script Fit, and Hit Chance.
+        Every leg and slip is built from four rows: Price efficiency, Script, Reach, and Cap. The rows add up to the one score. Open any grade drawer to see them at the top, each with its signed points and a one-line reason; tap a row to jump to its detail.
       </p>
     </div>
 
@@ -86,7 +86,7 @@
     <div>
       <h2 class="text-base font-semibold text-ink">Leg Grades (A&ndash;F)</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        Matched legs start from the <span class="font-medium text-ink">Price &amp; Vig</span> score against the market fair reference and cap at B (84) for Questionable status or <span class="font-medium text-ink">Unverified Price</span> and at C (72) for Out/Doubtful status. <code class="font-mono text-xs text-ink">ANYTIME_TD</code> uses a one-way hold estimate capped at B (<span class="font-medium text-ink">Unverified Price</span>). Legs with no market fair reference show <span class="font-medium text-ink">Not enough data to grade</span> with no letter, and <code class="font-mono text-xs text-ink">OTHER</code> or unmatched legs are not graded.
+        Matched legs start from the <span class="font-medium text-ink">Price efficiency</span> score against the market fair reference and cap at B (84) for Questionable status or <span class="font-medium text-ink">Unverified Price</span> and at C (72) for Out/Doubtful status. <code class="font-mono text-xs text-ink">ANYTIME_TD</code> uses a one-way hold estimate capped at B (<span class="font-medium text-ink">Unverified Price</span>). Legs with no market fair reference show <span class="font-medium text-ink">Not enough data to grade</span> with no letter, and <code class="font-mono text-xs text-ink">OTHER</code> or unmatched legs are not graded.
       </p>
     </div>
 
@@ -127,7 +127,7 @@
     <div>
       <h2 class="text-base font-semibold text-ink">Overall Slip Grade</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        Single-leg tickets mirror that leg's grade. Multi-leg tickets score the per-leg equivalent EV from the copula's joint fair probability and combined payout, add +3 to +6 for untaxed positive stacks, and cap below A when a danger script conflict, heavy negative correlation, unpriced risk, or extreme vig fires.
+        Single-leg tickets mirror that leg's grade. Multi-leg tickets score the ticket's joint fair chance against the combined payout, add a Script bonus when the legs lean together, charge Reach as the hit chance falls, and record any Cap. The rows always add up to the letter, and every leg stays allowed.
       </p>
     </div>
 
@@ -136,10 +136,10 @@
         <span class="font-semibold text-ink">Script multiplier (copula):</span> A deterministic Gaussian copula estimates joint fair probability across same-game legs and compares it against naive leg multiplication.
       </li>
       <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">SGP correlation tax:</span> Flags same-game stacks whose script rises together (teal Script Fit) while the book's combined odds undercut the correlated joint probability (lower Price &amp; Vig).
+        <span class="font-semibold text-ink">SGP correlation tax:</span> Flags same-game stacks whose script rises together (teal Script Fit) while the book's combined odds undercut the correlated joint probability (lower Price efficiency).
       </li>
       <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">Leg-count neutral &amp; book cut:</span> Adding fair-priced legs never lowers the letter—multi-leg slips score the per-leg equivalent EV from the copula's joint fair probability, while the drawer's Market Reality box shows the book's cut on the whole ticket as a neutral fact.
+        <span class="font-semibold text-ink">Leg-count neutral &amp; book cut:</span> Adding fair-priced legs never lowers the letter—multi-leg slips price the ticket's joint fair probability against the combined payout, while the drawer's Market Reality box shows the book's cut on the whole ticket as a neutral fact.
       </li>
     </ul>
 

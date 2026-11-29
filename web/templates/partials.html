@@ -3524,6 +3524,27 @@
           </button>
         </div>
       </div>
+      {{if .Grade.Breakdown}}
+        <ol class="mt-3 space-y-1.5" data-breakdown-rows>
+          {{range .Grade.Breakdown}}
+            <li>
+              <button
+                type="button"
+                data-grade-drawer-trigger
+                data-focus-diag="{{.Anchor}}"
+                data-breakdown-row="{{.Key}}"
+                class="flex w-full items-start justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-left transition hover:border-accent"
+              >
+                <span class="min-w-0 space-y-0.5">
+                  <span class="block text-[11px] font-semibold text-ink">{{.Label}}</span>
+                  {{if .Line}}<span class="block text-[11px] leading-snug text-ink-muted break-words">{{.Line}}</span>{{end}}
+                </span>
+                <span class="shrink-0 font-mono text-sm font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.PointsText}}</span>
+              </button>
+            </li>
+          {{end}}
+        </ol>
+      {{end}}
       <div class="mt-3 text-xs">
         {{template "grade-breakdown" (dict "Grade" .Grade "HeaderLabel" .HeaderLabel "GuideHref" .GuideHref "IsSlip" .IsSlip "EmptyText" .EmptyText "InDrawer" true "ShowDrawerPills" .Compact)}}
       </div>

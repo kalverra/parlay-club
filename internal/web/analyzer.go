@@ -51,6 +51,7 @@ type GradeView struct {
 	OnPaceChip      string // "On pace: Lottery ticket · 0.5% at 6"
 	OnPaceLine      string // "On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a favorite."
 	Fit             *FitView
+	Breakdown       []GradeComponentView
 	BookCutSummary  string
 	SynergySummary  string
 	ContextSummary  string
@@ -77,6 +78,19 @@ type FitView struct {
 	RoleKey    string   // stable role key, e.g. "stack_piece"
 	Reasons    []string // 1–3 friendly lines naming the other legs and owners
 	TicketLine string   // payout share and without-this-leg chance; empty when the leg adds no lift
+}
+
+// GradeComponentView is one tappable row at the top of a grade drawer. Its
+// points carry a sign, and its anchor names the detail section it scrolls to.
+type GradeComponentView struct {
+	Key        string
+	Label      string
+	Points     int
+	PointsText string // "76" for the base row, "+3"/"-7" for signed adjustments
+	Line       string
+	Anchor     string
+	Positive   bool
+	Negative   bool
 }
 
 // ModelLeanView formats an analyzer.ModelLean for the drawer and glance card.
@@ -388,6 +402,7 @@ type gradeBuildInput struct {
 	lean           *analyzer.ModelLean
 	reach          analyzer.Reach
 	fit            *analyzer.LegFit
+	breakdown      []analyzer.GradeComponent
 	pillars        []analyzer.PillarScore
 	factors        []analyzer.GradeFactor
 	diagnostics    analyzer.BuildDiagnostics
@@ -407,6 +422,7 @@ func LegGradeView(lg analyzer.LegGrade) GradeView {
 		thinReason:     lg.ThinReason,
 		lean:           lg.Lean,
 		fit:            lg.Fit,
+		breakdown:      lg.Breakdown,
 		pillars:        lg.Pillars,
 		factors:        lg.Factors,
 		diagnostics:    lg.Diagnostics,
@@ -430,6 +446,7 @@ func SlipGradeView(sg analyzer.SlipGrade) GradeView {
 		multiLeg:       len(sg.LegGrades) > 1,
 		thinData:       sg.ThinData,
 		thinReason:     sg.ThinReason,
+		breakdown:      sg.Breakdown,
 		pillars:        sg.Pillars,
 		factors:        sg.Factors,
 		diagnostics:    sg.Diagnostics,
@@ -566,6 +583,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		ReachBarPct:     reachBar,
 		ReachPctText:    parlay.FormatChance(reach.Pct),
 		Fit:             fitView,
+		Breakdown:       buildBreakdownViews(in.breakdown),
 		BookCutSummary:  bookCutSummary,
 		SynergySummary:  synergySummary,
 		ContextSummary:  contextSummary,
@@ -598,6 +616,37 @@ func buildFitView(fit *analyzer.LegFit) *FitView {
 		Reasons:    fit.Reasons,
 		TicketLine: fit.TicketLine,
 	}
+}
+
+// buildBreakdownViews turns the analyzer rows into drawer rows with signed
+// points. The base price row keeps a plain number; adjustments carry a sign.
+func buildBreakdownViews(components []analyzer.GradeComponent) []GradeComponentView {
+	if len(components) == 0 {
+		return nil
+	}
+	views := make([]GradeComponentView, 0, len(components))
+	for _, c := range components {
+		pointsText := "0"
+		switch {
+		case c.Key == analyzer.ComponentKeyPriceEfficiency:
+			pointsText = strconv.Itoa(c.Points)
+		case c.Points > 0:
+			pointsText = fmt.Sprintf("+%d", c.Points)
+		case c.Points < 0:
+			pointsText = strconv.Itoa(c.Points)
+		}
+		views = append(views, GradeComponentView{
+			Key:        c.Key,
+			Label:      c.Label,
+			Points:     c.Points,
+			PointsText: pointsText,
+			Line:       c.Line,
+			Anchor:     c.Anchor,
+			Positive:   c.Points > 0,
+			Negative:   c.Points < 0,
+		})
+	}
+	return views
 }
 
 func firstPositiveProb(primary, fallback float64) float64 {
@@ -868,7 +917,7 @@ func buildWhyPopovers(
 func buildModelCard() []string {
 	return []string{
 		"Market-grounded grades: scores retail prices against sharp books, consensus, or same-book two-way fair lines (legs with no reference show thin data).",
-		"Leg-count neutral: adding fair-priced legs never lowers the build letter, though Reach can cap the letter a long slip shows; the drawer's Market Reality box shows the ticket's book cut as a neutral fact.",
+		"Leg-count neutral: adding fair-priced legs never lowers the letter; Reach charges the ticket's hit chance, and the drawer's breakdown shows every component.",
 		"Why the line is here: weather, matchups, and public trends explain the posted number without moving the grade; only unpriced injury or breaking risk caps it.",
 		"100% deterministic: plain Go rules over cached odds, nflverse usage, nfelo, weather, and injury reports.",
 	}
@@ -1037,39 +1086,51 @@ func formatCorrSummary(corrMult float64) string {
 func guidePillars(_ analyzer.V2Config) []GuidePillarView {
 	return []GuidePillarView{
 		{
-			Key:        analyzer.PillarPriceVig,
-			Label:      analyzer.PillarLabelPriceVig,
+			Key:        analyzer.ComponentKeyPriceEfficiency,
+			Label:      analyzer.ComponentLabelPriceEfficiency,
 			LegWeight:  "Base score",
 			SlipWeight: "Base score",
-			Summary:    "Checks retail odds against Power-devigged sharp, consensus, or same-book two-way fair references.",
+			Summary:    "Prices every payout against a Power de-vigging fair reference, scaled to one doubling.",
 			Points: []string{
-				"Power de-vigging accounts for favorite-longshot bias in player props and game lines across sharp, consensus, and same-book two-way pairs.",
-				"Scores per-leg EV against the fair reference so leg count never penalizes a parlay's build score; ANYTIME_TD uses a one-way hold estimate capped at B.",
-				"Detects SGP correlation tax when a stack fits the script but the book's leg prices undercut the correlated joint probability.",
+				"An even-money leg scores exactly what it scored before, so the curve stays honest on the price it knows best.",
+				"A short favorite pays little per doubling and scores lower; a long shot gets no extra credit past +300.",
+				"A slip prices its joint chance against the combined payout, and a same-game stack that pays less scores on less.",
 			},
 		},
 		{
-			Key:        analyzer.PillarScriptFit,
-			Label:      analyzer.PillarLabelScriptFit,
-			LegWeight:  "Context only",
-			SlipWeight: "+3..+6 or cap",
-			Summary:    "Scores same-game correlation with a deterministic Gaussian copula plus single-leg script alignment.",
+			Key:        analyzer.ComponentKeyScript,
+			Label:      analyzer.ComponentLabelScript,
+			LegWeight:  "0 or +3",
+			SlipWeight: "+3",
+			Summary:    "Pays a small bonus when the legs lean the same way, using a deterministic Gaussian copula.",
 			Points: []string{
-				"Estimates joint slip probability across same-game legs and compares it against independent leg multiplication.",
-				"Untaxed positive stacks earn +3 to +6 points; severe script contradictions (like trailing RB overs or total-Under conflicts) cap the slip grade.",
-				"Cross-game legs settle independently; single-leg props still surface spread and total script notes.",
+				"A coherent stack with no conflict earns +3 on a slip; a standalone leg never earns script points.",
+				"A leg on a slip earns +3 only when it pairs positively with another leg.",
+				"The SGP correlation tax still shows in Market Reality when the book undercuts the correlated joint.",
 			},
 		},
 		{
-			Key:        analyzer.PillarHitChance,
-			Label:      analyzer.PillarLabelHitChance,
-			LegWeight:  "Display only",
-			SlipWeight: "Display only",
-			Summary:    "Shows the fair hit probability against the Reach bar; a Long shot or Lottery Reach caps the letter the slip shows.",
+			Key:        analyzer.ComponentKeyReach,
+			Label:      analyzer.ComponentLabelReach,
+			LegWeight:  "0 to -15",
+			SlipWeight: "0 to -15",
+			Summary:    "Charges points as the fair chance to hit falls below 25%, so a scratch-off cannot fake its way up.",
 			Points: []string{
-				"Derived from the market-grounded fair reference for single legs and the copula joint probability for parlays.",
-				"Flags longshot odds on single legs when the fair hit rate drops below 25%, without penalizing parlay leg count.",
-				"On a slip, a Long shot Reach caps the shown letter at B and a Lottery ticket caps it at C; the build letter stays put.",
+				"Free at or above a 25% chance; three points per halving below it, floored at -15.",
+				"A slip is charged on its joint chance; a leg on a slip is charged only for the reach it adds to the ticket.",
+				"When Reach is the biggest ding, the build gets called a Wishful Build or a Scratch-Off.",
+			},
+		},
+		{
+			Key:        analyzer.ComponentKeyCap,
+			Label:      analyzer.ComponentLabelCap,
+			LegWeight:  "0 or less",
+			SlipWeight: "0 or less",
+			Summary:    "Records every cap and clamp, so the rows always add up to the one score.",
+			Points: []string{
+				"Danger script conflicts, heavy negative correlation, unpriced risk, and extreme vig can hold the subtotal down.",
+				"The old chalk fit cap is gone; a short price now shows up in Price efficiency instead.",
+				"A capped score still shows its reasons, and every leg stays allowed.",
 			},
 		},
 	}

@@ -70,15 +70,15 @@ delivers three phone-first (375px) layers:
   where its per-leg chance lands once every member's quota is filled; the chips wrap at phone width. The on-pace chip
   hides on a full slip, on a locked or settled slip, on a slip with no Reach, and on a slip with no graded leg. Legs
   without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer headed **Slip grade** or **Leg grade**, with a
-  Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons come first, then a muted ticket line naming the
-  leg's payout lift, its share of the payout, and the chance without it ("Adds 1.10× to a 22.9× ticket, 9% of the
-  payout. Without it: 5.3% to hit, not 4.8%."). Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est.,
-  hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar with
-  its full **On pace** line underneath ("On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a
-  favorite."), Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a
-  **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three
-  display meters for **Price efficiency**, **Script Fit**, and display-only **Hit Chance**), plus a cleanup nudge.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer headed **Slip grade** or **Leg grade**. The top
+  block lists the four score rows (Price efficiency, Script, Reach, Cap) with signed points and one line each; tapping a
+  row scrolls to its detail section. Then come a Ground-Rule Banner, a slip leg's **Why it fits this slip** reasons and
+  ticket line ("Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%."), a **Market
+  Reality** box (Vegas Implied, Fair No-Vig Est., hold, and the neutral "Book's cut on the whole ticket: ~N%" fact) vs.
+  **Slip Diagnostics** (Reach bar with its full **On pace** line underneath ("On pace for a Lottery ticket: about 0.5%
+  at 6 legs. Somebody grab a favorite."), Leg Synergy, Correlation Tax, **Why the line is here** notes with Heads up
+  badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and
+  three display meters for **Price efficiency**, **Script Fit**, and display-only **Hit Chance**), plus a cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig /
   Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 

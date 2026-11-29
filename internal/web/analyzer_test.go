@@ -475,9 +475,10 @@ func TestAnalyzerGuideRendersAllRulesAndAnchors(t *testing.T) {
 	assert.Contains(t, body, `id="leg-grades"`)
 	assert.Contains(t, body, `id="slip-grade"`)
 	assert.Contains(t, body, `id="suggestions"`)
-	assert.Contains(t, body, `data-guide-pillar="price_vig"`)
-	assert.Contains(t, body, `data-guide-pillar="script_fit"`)
-	assert.Contains(t, body, `data-guide-pillar="hit_chance"`)
+	assert.Contains(t, body, `data-guide-pillar="price_efficiency"`)
+	assert.Contains(t, body, `data-guide-pillar="script"`)
+	assert.Contains(t, body, `data-guide-pillar="reach"`)
+	assert.Contains(t, body, `data-guide-pillar="cap"`)
 	assert.NotContains(t, body, `data-guide-pillar="context_traps"`)
 	assert.Contains(t, body, `data-guide-uncertainty`)
 	assert.Contains(t, body, "Active engine: v2")
@@ -1539,10 +1540,12 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 	guideBody := html.UnescapeString(guideRec.Body.String())
 	assert.Contains(t, guideBody, "Active engine: v2")
 	assert.Contains(t, guideBody, "Build Grades & Market Reality")
-	assert.Contains(t, guideBody, "Score & Display Meters (v2)")
+	assert.Contains(t, guideBody, "How the Score Breaks Down (v2)")
 	assert.Contains(t, guideBody, "Power de-vigging")
 	assert.Contains(t, guideBody, "Gaussian copula")
 	assert.Contains(t, guideBody, "SGP correlation tax")
+	assert.Contains(t, guideBody, "Wishful Build")
+	assert.Contains(t, guideBody, "Scratch-Off")
 	assert.Contains(t, guideBody, "High uncertainty badge")
 	assert.Contains(t, guideBody, "Why the line is here")
 	assert.NotContains(t, guideBody, "Already in the line")
@@ -1939,6 +1942,85 @@ func TestSlipGradeViewShowsTheOneGrade(t *testing.T) {
 	assert.Contains(t, body, `data-reach-chip="long_shot"`)
 	assert.NotContains(t, body, `data-diag-row="reach_cap"`, "the reach cap row is gone")
 	assert.NotContains(t, body, "Capped at")
+}
+
+// TestGradeDrawerShowsBreakdownRows covers the tappable rows at the top of a
+// drawer: one per component, signed points, a line of copy, and its anchor.
+func TestGradeDrawerShowsBreakdownRows(t *testing.T) {
+	t.Parallel()
+
+	gv := webui.SlipGradeView(analyzer.SlipGrade{
+		Letter:         "B",
+		Score:          79,
+		CalibratedProb: 0.048,
+		Reach:          analyzer.ReachFor(0.048),
+		Diagnostics:    analyzer.BuildDiagnostics{DisplayGrade: "B", Descriptor: "Wishful Build"},
+		Breakdown: []analyzer.GradeComponent{
+			{
+				Key:    analyzer.ComponentKeyPriceEfficiency,
+				Label:  analyzer.ComponentLabelPriceEfficiency,
+				Points: 86,
+				Line:   "The ticket pays 1.10× against 12% juice, about 11% per doubling.",
+				Anchor: analyzer.ComponentAnchorBookCut,
+			},
+			{
+				Key:    analyzer.ComponentKeyScript,
+				Label:  analyzer.ComponentLabelScript,
+				Points: 3,
+				Line:   "The legs lean the same way, so the same script cashes them.",
+				Anchor: analyzer.ComponentAnchorSynergy,
+			},
+			{
+				Key:    analyzer.ComponentKeyReach,
+				Label:  analyzer.ComponentLabelReach,
+				Points: -7,
+				Line:   "The ticket hits about 4.8% of the time, costing 7 reach points.",
+				Anchor: analyzer.ComponentAnchorHitRate,
+			},
+			{
+				Key:    analyzer.ComponentKeyCap,
+				Label:  analyzer.ComponentLabelCap,
+				Points: -3,
+				Line:   "Capped at B (79): a conflict on this ticket caps the slip.",
+				Anchor: analyzer.ComponentAnchorContext,
+			},
+		},
+		LegGrades: []analyzer.LegGrade{{LegID: 1, Letter: "B"}, {LegID: 2, Letter: "B"}},
+	})
+	require.Len(t, gv.Breakdown, 4)
+	assert.Equal(t, "86", gv.Breakdown[0].PointsText)
+	assert.Equal(t, "+3", gv.Breakdown[1].PointsText)
+	assert.Equal(t, "-7", gv.Breakdown[2].PointsText)
+	assert.Equal(t, "-3", gv.Breakdown[3].PointsText)
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+	rawHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
+		Slip: &webui.SlipView{
+			ID:       7,
+			Name:     "Sunday Ticket",
+			Status:   "OPEN",
+			Analyzer: webui.AnalyzerView{Grade: gv},
+		},
+	})
+	require.NoError(t, err)
+	body := html.UnescapeString(string(rawHTML))
+
+	assert.Contains(t, body, "data-breakdown-rows")
+	for _, key := range []string{"price_efficiency", "script", "reach", "cap"} {
+		assert.Contains(t, body, fmt.Sprintf(`data-breakdown-row="%s"`, key), key)
+	}
+	for _, anchor := range []string{"book_cut", "synergy", "hit_rate", "context"} {
+		assert.Contains(t, body, fmt.Sprintf(`data-focus-diag="%s"`, anchor), anchor)
+	}
+	assert.Contains(t, body, ">86<")
+	assert.Contains(t, body, ">+3<")
+	assert.Contains(t, body, ">-7<")
+	assert.Contains(t, body, ">-3<")
+	assert.Contains(t, body, "The ticket pays 1.10× against 12% juice, about 11% per doubling.")
+	assert.Contains(t, body, "Slip grade")
+	assert.NotContains(t, body, `data-diag-row="reach_cap"`)
+	assert.NotContains(t, body, "On its own")
 }
 
 func newSlipFixtureWithEngine(t *testing.T, engine analyzer.GradingEngine) *slipFixture {

@@ -341,7 +341,7 @@ becomes `Wishful Build` or `Scratch-Off`; it never caps or squeezes a letter.
 
 Every grade carries `Breakdown` (`[]GradeComponent`) in key order: `price_efficiency` always, `script` when the stack
 credit paid, `reach` always (a zero row included), and `cap` when a cap or the `0..100` clamp moved the score. The cap
-row stores `Score - subtotal`, so the sum holds; each row names its `Line` and `Anchor`.
+row stores `Score - subtotal`; each row names a `Line` and an `Anchor`, and its signed drawer row scrolls there.
 
 ### Leg Fit and Roles
 

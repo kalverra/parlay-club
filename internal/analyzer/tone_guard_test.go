@@ -69,6 +69,53 @@ func TestRoastCopyNeverLectures(t *testing.T) {
 		assertRoastCopy(t, "lottery descriptor", ReachDescriptorLottery)
 	})
 
+	t.Run("breakdown lines", func(t *testing.T) {
+		t.Parallel()
+
+		cfg := DefaultV2Config
+		prices := []priceEval{
+			{Points: 82, EV: 0.02, Doublings: 1, Decimal: 2.0, HasPrice: true},
+			{Points: 70, EV: -0.10, Doublings: 1.5, Decimal: 2.8, HasPrice: true},
+			{Points: 86, EV: 0, Doublings: 1, Decimal: 2.0, HasPrice: true},
+		}
+		for _, p := range prices {
+			assertRoastCopy(t, "leg price line", priceComponentLine(p, false))
+			assertRoastCopy(t, "slip price line", priceComponentLine(p, true))
+		}
+		missing := priceComponent(priceEval{}, true, "Missing retail odds on one or more legs.")
+		assertRoastCopy(t, "missing price line", missing.Line)
+
+		slipRows := buildSlipBreakdown(
+			priceEval{Points: 80, EV: -0.04, Doublings: 2, Decimal: 3.7, HasPrice: true},
+			3,
+			slipScriptLine(nil, 1.1),
+			-7,
+			reachLine(-7, 0.03, true),
+			76,
+			80,
+			"a severe script conflict",
+			cfg,
+		)
+		for _, row := range slipRows {
+			assertRoastCopy(t, "slip "+row.Key+" line", row.Line)
+		}
+
+		legRows := buildLegBreakdown(
+			priceEval{Points: 80, EV: -0.04, Doublings: 1.5, Decimal: 2.8, HasPrice: true},
+			3,
+			"",
+			-4,
+			marginalReachLine(-4, 0.12),
+			75,
+			79,
+			"a heads-up on this ticket caps the slot.",
+			cfg,
+		)
+		for _, row := range legRows {
+			assertRoastCopy(t, "leg "+row.Key+" line", row.Line)
+		}
+	})
+
 	t.Run("on-pace lines", func(t *testing.T) {
 		t.Parallel()
 

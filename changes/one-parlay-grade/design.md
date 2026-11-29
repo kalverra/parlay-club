@@ -291,7 +291,7 @@ copy that has to pass the tone guard)
 
 Risk: medium (UI behavior at phone width is only partly covered by template tests; no data or price math changes)
 
-- [ ] Render the breakdown at the top of every grade drawer (slip, tray, and leg) as tappable rows with signed points
+- [x] Render the breakdown at the top of every grade drawer (slip, tray, and leg) as tappable rows with signed points
       and one line each, scrolling to the existing `data-diag-row` sections; update the analyzer guide page to explain
       the four components; cover the new lines with `TestRoastCopyNeverLectures`
 - [ ] Reword the Process vs. Outcome summaries from price to build wording, and update `docs/concepts/record-book.md`;
