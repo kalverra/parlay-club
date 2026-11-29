@@ -217,8 +217,9 @@ probability, never moving the letter). Heavy chalk appears once as a payout note
 ## Cleanest builds (highlights)
 
 While a slip is open and the viewer still needs picks, `board.SelectHighlights` (`internal/board/highlights.go`)
-surfaces top A-grade fair-price plays ("Cleanest builds on the board" — picks priced at or better than fair) from
-cached SQLite odds using `LoadBoardSignals` and non-green Build Grade tokens, without triggering any external API calls:
+surfaces top A-grade fair-price plays from cached SQLite odds using `LoadBoardSignals` and non-green Build Grade
+tokens, without triggering any external API calls. With no legs on the slip yet, the strip reads **"Cleanest builds on
+the board"** (or **"Cleanest builds in this game"** in `#pick-detail`) and means picks priced at or better than fair:
 
 - **Leg selection**: scores unpicked, non-OTHER board rows with `ScoreLeg`, keeps A-grade legs (`>= 85`, priced at or
   better than their market `FairRef`), ranks by score and payout, and caps at 1 leg per player (up to 3 legs).
@@ -226,6 +227,17 @@ cached SQLite odds using `LoadBoardSignals` and non-green Build Grade tokens, wi
   B-grade same-game partners), keeping A-grade combos (up to 2 on the hub, or 1 same-game combo in `#pick-detail`).
 - **Consistency**: because highlights run through `ActiveEngine`, adding a highlighted leg or combo lands on the slip
   with the exact same grade. When nothing reaches A, the strip hides cleanly.
+
+Once the slip has legs, `HighlightOptions.SlipLegs` switches the strip to **"Best fits for this slip"**:
+
+- **Prefilter**: unpicked rows with a standalone grade of B or better, excluding any leg already on the slip, capped at
+  24 candidates.
+- **Fit ranking**: each candidate is scored as `SlipLegs + candidate` through `EvaluateSlip`, and only A fits are kept,
+  ranked by the candidate's `Fit` score. The card shows the fit pill and role, and the leg drawer keeps the standalone
+  grade as its "On its own" line. A cross-game candidate's fit equals its standalone price; a same-game candidate is
+  priced through the assumed SGP hold, so it only surfaces when its fit still reaches A.
+- **Cost**: the prefilter and cap bound fit scoring to at most 24 extra `EvaluateSlip` calls, and
+  `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the analyzer's 100 ms ceiling.
 
 ## Post-game Process vs. Outcome
 

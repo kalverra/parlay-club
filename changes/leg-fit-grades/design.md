@@ -203,7 +203,8 @@ flowchart LR
   standalone grade ≥ B (cheap `ScoreLeg`), capped at 24 per pool, then scored by evaluating `SlipLegs + candidate` and
   reading the candidate's `Fit`. The strip keeps A fits ranked by fit score and titles itself "Best fits for this slip".
   With no slip legs, today's standalone path runs as-is. Combos keep scoring through `EvaluateSlip`, and they now price
-  honestly.
+  honestly. Because a same-game group pays the assumed SGP hold, a same-game candidate's fit usually falls below A, so
+  the strip mostly suggests cross-game legs and hides a same-game add that would cost more than it adds.
 - **Board rows, explorer, research.** No change. They show the standalone grade.
 
 ### Rejected options
@@ -243,9 +244,10 @@ Property and invariant tests:
 
 Integration:
 
-- `board` tests: with `SlipLegs` holding an Allen pass over, a Shakir rec over outranks an unrelated cross-game leg of
-  equal standalone grade. Legs already on the slip never appear. The full-slate latency budget test still passes with
-  `SlipLegs` set.
+- `board` tests: with `SlipLegs` holding an Allen pass over, a Shakir rec over scores a higher fit than an equally
+  priced same-game non-partner, while the assumed SGP hold keeps both below A; a cross-game A leg fills the strip, legs
+  already on the slip never appear, and the no-slip path stays unchanged. The full-slate latency budget test still
+  passes with `SlipLegs` set.
 - `internal/web` tests: the slip panel and tray render the fit letter, the role chip, the "On its own" line, and the
   Reach chip. No rendered page or partial contains `1 in` (a template-wide assertion over the golden render tests).
 - `internal/eval`: `benchmark_dataset.json` leg band numbers are unchanged, since leg bands still read the standalone
@@ -268,8 +270,9 @@ highlights strip. Confirm that roles read friendly and that the Reach chip and p
 - **Eval drift.** Slip band history shifts once honest pricing lands, so the Process vs. Outcome labels on past slips
   may flip. That is expected because grades are not persisted; the closeout notes it.
 - **Same-game combos leave the A-grade highlight strip.** The assumed SGP hold caps any same-game group near the hold
-  EV, so `board.SelectHighlights` keeps only cross-game combos until Phase 5's fit-based strip arrives. Phase 1 tests
-  expect single-leg A highlights from a same-game fixture; Phase 5 restores same-game suggestions through fits.
+  EV, so `board.SelectHighlights` keeps only cross-game combos and, on the fit path, mostly cross-game single legs.
+  Phase 1 tests expect single-leg A highlights from a same-game fixture; Phase 5 keeps those when no slip legs exist and
+  hides a same-game add on an open slip when its fit stays below A.
 - **`FormatOneIn` removal misses a template.** The template-wide `1 in` assertion catches it.
 
 ## TODO
@@ -340,7 +343,7 @@ identical)
 Risk: medium (hub and pick-detail strips change for every open slip; ranking quality is checked by unit tests, not real
 use)
 
-- [ ] Add `HighlightOptions.SlipLegs`, prefilter candidates by standalone grade ≥ B with a 24-candidate cap, rank by the
+- [x] Add `HighlightOptions.SlipLegs`, prefilter candidates by standalone grade ≥ B with a 24-candidate cap, rank by the
       candidate's `Fit`, title the strip "Best fits for this slip", and pass the open slip's legs from the hub and pick
       detail handlers. Cover stack-partner ranking, exclusion of picked legs, the unchanged no-slip path, and the
       latency budget, and update the Cleanest Builds section of `docs/concepts/analyzer.md` and

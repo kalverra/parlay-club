@@ -3803,7 +3803,9 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
 	assert.Contains(t, addOne.Header().Get("Hx-Trigger"), "tray-updated")
 	assert.Contains(t, addOne.Body.String(), `id="pick-body"`)
-	assert.Contains(t, addOne.Body.String(), "Cleanest builds in this game")
+	// The only remaining in-game option is same-game, and the assumed SGP hold
+	// keeps its fit below A, so the strip hides rather than pushing a taxed add.
+	assert.NotContains(t, addOne.Body.String(), "data-highlight-leg")
 	assert.NotContains(t, addOne.Body.String(), "Add all 2")
 
 	// Batch add on a fresh 2-slot slip fills both slots and hides the strip.
@@ -3834,6 +3836,53 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	require.Equal(t, http.StatusOK, batchResp.Code, batchResp.Body.String())
 	assert.Contains(t, batchResp.Body.String(), `id="pick-body"`)
 	assert.NotContains(t, batchResp.Body.String(), "Cleanest builds in this game")
+}
+
+func TestPickDetailHighlightsUseOpenSlipLegs(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game1 := addGame(t, fixture, gameKickoff())
+	game2 := addSecondGameAt(
+		t, fixture, "401772098", "MIA", "BUF", "Miami Dolphins", "Buffalo Bills", gameKickoff().Add(24*time.Hour),
+	)
+	seedAGradeBoardForHubTest(t, fixture, game1)
+	seedAGradeBoardForHubTest(t, fixture, game2)
+
+	addOne := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"from":        {"pick"},
+		"game":        {game1.ID},
+		"game_id":     {game1.ID},
+		"market_type": {"PASS_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"Josh Allen"},
+		"player_id":   {"p-allen"},
+		"side":        {"OVER"},
+		"line":        {"245.5"},
+		"odds":        {"-105"},
+	})
+	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
+
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// The open slip's leg lives in game1, so game2's detail ranks cross-game
+	// best fits instead of the standalone board title.
+	detail2 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game2.ID))
+	require.Equal(t, http.StatusOK, detail2.Code)
+	assert.Contains(t, detail2.Body.String(), "Best fits for this slip")
+	assert.Contains(t, detail2.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, detail2.Body.String(), "Cleanest builds in this game")
+
+	// Game1's own options no longer reach an A fit against the picked leg, so
+	// its in-game strip hides instead of suggesting a taxed same-game add.
+	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
+	require.Equal(t, http.StatusOK, detail1.Code)
+	assert.NotContains(t, detail1.Body.String(), "data-highlight-leg")
 }
 
 func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {

@@ -3220,8 +3220,12 @@
   <section class="ui-card p-4" data-highlights>
     <div class="flex items-start justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-ink">{{if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}</h2>
-        <p class="mt-0.5 text-xs text-ink-muted">Picks priced at or better than fair</p>
+        <h2 class="text-sm font-semibold text-ink">
+          {{if .BestFits}}Best fits for this slip{{else if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}
+        </h2>
+        <p class="mt-0.5 text-xs text-ink-muted">
+          {{if .BestFits}}Picks ranked by how they fit the legs already on the slip{{else}}Picks priced at or better than fair{{end}}
+        </p>
       </div>
       {{if not $fromBoard}}
         <a

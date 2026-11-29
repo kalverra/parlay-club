@@ -152,6 +152,7 @@ type HighlightsView struct {
 	Has            bool
 	SlipID         int64
 	FromBoard      bool
+	BestFits       bool
 	RemainingSlots int
 	Legs           []LegHighlightView
 	Parlays        []ParlayHighlightView
@@ -2216,7 +2217,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 
 	var highlights HighlightsView
 	if open && next.Step == slips.StepPick && len(boardRows) > 0 {
-		highlights = h.slipHighlights(ctx, slip, games, boardRows, homeBook, now, next.Need)
+		highlights = h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need)
 	}
 	return SlipPage{
 		Page:           h.page(nil, slip.Name),
@@ -2312,6 +2313,8 @@ func (h *slipHandlers) slipHighlights(
 	slip db.Slip,
 	games []db.Game,
 	rows []board.Row,
+	legs []db.Leg,
+	names map[int64]string,
 	homeBook string,
 	now time.Time,
 	remainingSlots int,
@@ -2320,13 +2323,32 @@ func (h *slipHandlers) slipHighlights(
 		return HighlightsView{}
 	}
 
+	slipLegs := analyzerLegsForSlip(legs, names)
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 	set := board.SelectHighlights(rows, boardGames, boardStats, board.HighlightOptions{
 		ExcludePicked: true,
+		SlipLegs:      slipLegs,
 	})
-	view := highlightsView(set, remainingSlots, homeBook, slip.ID, fmt.Sprintf("/slips/%d", slip.ID))
+	view := highlightsView(
+		set,
+		remainingSlots,
+		homeBook,
+		slip.ID,
+		fmt.Sprintf("/slips/%d", slip.ID),
+		len(slipLegs) > 0,
+	)
 	view.SlipID = slip.ID
 	return view
+}
+
+// analyzerLegsForSlip converts stored legs into analyzer legs, naming owners
+// when the caller has them.
+func analyzerLegsForSlip(legs []db.Leg, names map[int64]string) []analyzer.Leg {
+	out := make([]analyzer.Leg, 0, len(legs))
+	for _, leg := range legs {
+		out = append(out, analyzer.LegFromDB(leg, names[leg.UserID]))
+	}
+	return out
 }
 
 func highlightsView(
@@ -2335,6 +2357,7 @@ func highlightsView(
 	homeBook string,
 	slipID int64,
 	from string,
+	bestFits bool,
 ) HighlightsView {
 	if len(set.Legs) == 0 && len(set.Parlays) == 0 {
 		return HighlightsView{}
@@ -2363,6 +2386,7 @@ func highlightsView(
 	}
 	return HighlightsView{
 		Has:            true,
+		BestFits:       bestFits,
 		RemainingSlots: remainingSlots,
 		Legs:           legs,
 		Parlays:        parlays,

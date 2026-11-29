@@ -5,9 +5,9 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, live progress, A-grade highlights, the pick board, votes, wagers, grading, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, results, activity, groups, games, quick-add, nfelo, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 620
+  max_lines: 640
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, the player market table, pick board, highlights, voting, research, grading, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
+  reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, grading, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
 ---
 
 # Slips
@@ -17,9 +17,9 @@ budget:
 ```mermaid
 flowchart LR
   Week["Week & Slate Scope"] --> Hub["Slip Hub (GET /slips/{id})"]
-  Hub -->|"Pick step + Open slots"| Highlights["Cleanest Builds on the Board"]
+  Hub -->|"Pick step + Open slots"| Highlights["Cleanest Builds / Best Fits"]
   Hub -->|"Primary action"| Pick["Pick Board (/slips/{id}/pick)"]
-  Pick -->|"Game card + detail"| GameHighlights["Cleanest Builds in This Game"]
+  Pick -->|"Game card + detail"| GameHighlights["Cleanest Builds / Best Fits in This Game"]
   Highlights -->|"+ Add / Batch"| Hub
   GameHighlights -->|"+ Add / Batch"| Pick
   Pick -->|"All legs picked"| Lock["Lock In -> Export -> Grade"]
@@ -54,11 +54,15 @@ the matching section with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) map
 When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg slots), `#slip-panel` renders a compact
 **"Cleanest builds on the board"** strip below the step banner ("Picks priced at or better than fair"). It runs
 `analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making zero external API
-calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay combos. Each card shows its Build Grade pill,
-a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance
-on combo headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all
-N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When
-no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
+calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay combos. As soon as any leg is on the slip, the
+strip retitles to **"Best fits for this slip"**: it drops legs already picked, prefilters the rest to a B or better
+standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A fits, and ranks them by fit
+score. A same-game add is priced through the assumed SGP hold, so it appears only when its fit still reaches A; a
+cross-game add keeps its standalone grade. Each card shows its Build Grade pill (a fit pill and role on the fit path),
+a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance on combo
+headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all N"` via
+`POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When no
+clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -287,8 +291,11 @@ full page and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
 A card opens the detail: a pinned header with paired matchup logos, the matchup, kickoff, venue, a Research link, an
 "All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is OPEN
 with open slots—sits **"Cleanest builds in this game"** (up to 3 A-grade legs and 1 same-game A-grade combo with
-one-tap + Add), followed by the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and
-chips stay below the top bar while rows scroll sideways on a phone with no visible scrollbar.
+one-tap + Add), or **"Best fits for this slip"** when the slip already has legs: the same B-or-better prefilter and
+24-candidate cap, each candidate scored against every leg on the slip, with only A fits kept and ranked by fit score.
+Legs already picked never appear, and the open slip's legs come from every member, not just the viewer. Then comes the
+**Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the top bar
+while rows scroll sideways on a phone with no visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, and Kicking.
 Team totals fold into Lines; a category chip appears only when it has rows or is active, and its badge counts its rows.

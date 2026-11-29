@@ -265,6 +265,155 @@ func TestSelectHighlightsFiltersAndDeduplicates(t *testing.T) {
 	assert.Equal(t, "PASS_YDS", gotWithPicked.Legs[0].Row.Market)
 }
 
+func TestSelectHighlightsFitRanking(t *testing.T) {
+	t.Parallel()
+
+	games, stats, rows, slipLeg := slipFitFixture()
+
+	t.Run("cross-game A fits fill the strip and slip legs never appear", func(t *testing.T) {
+		t.Parallel()
+
+		got := board.SelectHighlights(rows, games, stats, board.HighlightOptions{
+			MaxLegs:       4,
+			MaxParlays:    -1,
+			MaxPerPlayer:  1,
+			ExcludePicked: true,
+			SlipLegs:      []analyzer.Leg{slipLeg},
+		})
+
+		require.Len(t, got.Legs, 1, "same-game stack pieces fall below A once the SGP hold is priced")
+		assert.Equal(t, "SPREAD", got.Legs[0].Row.Market)
+		assert.Equal(t, "g2", got.Legs[0].Row.GameID)
+		require.NotNil(t, got.Legs[0].Grade.Fit)
+		assert.Equal(t, "A", got.Legs[0].Grade.Fit.Letter)
+		for _, leg := range got.Legs {
+			assert.False(t, board.RowToAnalyzerLeg(leg.Row).GameID == slipLeg.GameID &&
+				leg.Row.Market == slipLeg.Market &&
+				leg.Row.PlayerID == slipLeg.PlayerID,
+				"the leg already on the slip must not surface")
+			assert.NotEqual(t, "PASS_YDS", leg.Row.Market)
+			assert.NotEqual(t, "REC_YDS", leg.Row.Market)
+			assert.NotEqual(t, "RUSH_YDS", leg.Row.Market)
+		}
+	})
+
+	t.Run("no slip legs keeps the standalone A path", func(t *testing.T) {
+		t.Parallel()
+
+		got := board.SelectHighlights(rows, games, stats, board.HighlightOptions{
+			MaxLegs:       4,
+			MaxParlays:    -1,
+			MaxPerPlayer:  1,
+			ExcludePicked: true,
+		})
+
+		require.Len(t, got.Legs, 4)
+		markets := make(map[string]bool, len(got.Legs))
+		for _, leg := range got.Legs {
+			markets[leg.Row.Market] = true
+			assert.Nil(t, leg.Grade.Fit, "the no-slip path stays standalone")
+		}
+		assert.True(t, markets["PASS_YDS"])
+		assert.True(t, markets["REC_YDS"])
+		assert.True(t, markets["RUSH_YDS"])
+		assert.True(t, markets["SPREAD"])
+	})
+}
+
+func slipFitFixture() (
+	map[string]analyzer.Game,
+	map[string]analyzer.PlayerStats,
+	[]board.Row,
+	analyzer.Leg,
+) {
+	passLine := 255.5
+	recLine := 68.5
+	rushLine := 65.5
+	spreadLine := -3.0
+	games := map[string]analyzer.Game{
+		"g1": {
+			ID:   "g1",
+			Home: "BUF",
+			Away: "MIA",
+			MarketScript: analyzer.MarketScript{
+				HomeSpread: -3.5, GameTotal: 49.5, HomeImpliedTotal: 26.0, AwayImpliedTotal: 23.5,
+				HasSpread: true, HasTotal: true,
+			},
+			HomeEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 28, DefRushEPAAllowedRank: 28},
+			AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 20, DefRushEPAAllowedRank: 20},
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "PASS_YDS", Team: "BUF", PlayerName: "josh allen", Side: "OVER"}: {
+					Line: &passLine, FairProb: 0.55, PowerFairProb: 0.55, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER"}: {
+					Line: &recLine, FairProb: 0.55, PowerFairProb: 0.55, Source: "Pinnacle", Tier: 1,
+				},
+				{MarketType: "RUSH_YDS", Team: "BUF", PlayerName: "james cook", Side: "OVER"}: {
+					Line: &rushLine, FairProb: 0.55, PowerFairProb: 0.55, Source: "Pinnacle", Tier: 1,
+				},
+			},
+		},
+		"g2": {
+			ID:   "g2",
+			Home: "KC",
+			Away: "LV",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "SPREAD", Team: "KC", Side: "TEAM"}: {
+					Line: &spreadLine, FairProb: 0.60, PowerFairProb: 0.60, Source: "Pinnacle", Tier: 1,
+				},
+			},
+		},
+	}
+	stats := map[string]analyzer.PlayerStats{
+		"allen": {
+			Position: "QB",
+			Role:     analyzer.RoleQB,
+			Games:    map[string][]float64{"PASS_YDS": {290, 295, 300, 310, 305}},
+			EWMA: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 6, PassAtt: 38, PassYds: 300, ExpPassYds: 292, OffensePct: 0.99,
+			},
+		},
+		"shakir": {
+			Position: "WR",
+			Role:     analyzer.RoleWR1,
+			Games:    map[string][]float64{"REC_YDS": {75, 80, 85, 90, 95}},
+			EWMA: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 6, Receptions: 7, RecYds: 88, TargetShare: 0.28, ExpRecYds: 84, OffensePct: 0.9,
+			},
+		},
+		"cook": {
+			Position: "RB",
+			Role:     analyzer.RoleRB1,
+			Games:    map[string][]float64{"RUSH_YDS": {85, 90, 95, 100, 88}},
+			EWMA: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 6, Carries: 18, RushYds: 92, ExpRushYds: 86, OffensePct: 0.72, CarryShare: 0.68,
+			},
+		},
+	}
+	rows := []board.Row{
+		{
+			GameID: "g1", Market: "PASS_YDS", Team: "BUF",
+			PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: &passLine, Odds: 100,
+		},
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "BUF",
+			PlayerID: "shakir", PlayerName: "Khalil Shakir", Side: "OVER", Line: &recLine, Odds: 100,
+		},
+		{
+			GameID: "g1", Market: "RUSH_YDS", Team: "BUF",
+			PlayerID: "cook", PlayerName: "James Cook", Side: "OVER", Line: &rushLine, Odds: 100,
+		},
+		{
+			GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: &spreadLine, Odds: -110,
+		},
+	}
+	slipLeg := analyzer.Leg{
+		ID: 1, Owner: "Ada", GameID: "g1", Market: "PASS_YDS", Team: "BUF",
+		PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: &passLine, Odds: 100,
+	}
+	return games, stats, rows, slipLeg
+}
+
 func TestSelectHighlightsParlayCombos(t *testing.T) {
 	t.Parallel()
 
@@ -716,14 +865,30 @@ func TestSelectHighlights_ModelFavoredWorseThanFairNeverSurfaces(t *testing.T) {
 }
 
 func BenchmarkSelectHighlightsFullSlate(b *testing.B) {
+	rows, games, stats := fullSlateHighlightFixture()
+
+	opts := board.HighlightOptions{
+		MaxLegs:       3,
+		MaxParlays:    2,
+		MaxPerPlayer:  1,
+		ExcludePicked: true,
+	}
+
+	b.ResetTimer()
+	for b.Loop() {
+		_ = board.SelectHighlights(rows, games, stats, opts)
+	}
+}
+
+// fullSlateHighlightFixture builds a 16-game slate with game lines and roughly
+// 1,500 prop rows, so highlight selection and the fit path have a full-slate
+// budget to hold.
+func fullSlateHighlightFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyzer.PlayerStats) {
 	const numGames = 16
 	const playersPerGame = 12
 	games := make(map[string]analyzer.Game, numGames)
 	stats := make(map[string]analyzer.PlayerStats, numGames*playersPerGame)
 	rows := make([]board.Row, 0, 1550)
-
-	kickoff := time.Date(2026, 9, 13, 13, 0, 0, 0, time.UTC)
-	_ = kickoff
 
 	for gIdx := range numGames {
 		gid := fmt.Sprintf("g%02d", gIdx)
@@ -797,15 +962,41 @@ func BenchmarkSelectHighlightsFullSlate(b *testing.B) {
 		}
 	}
 
-	opts := board.HighlightOptions{
+	return rows, games, stats
+}
+
+// TestSelectHighlightsFitLatencyBudget keeps the fit path inside the same
+// full-slate ceiling the analyzer uses, even with 24 candidates scored against
+// an open slip.
+//
+//nolint:paralleltest // Wall-clock latency budget test must not contend with parallel tests for CPU.
+func TestSelectHighlightsFitLatencyBudget(t *testing.T) {
+	rows, games, stats := fullSlateHighlightFixture()
+
+	slipLegs := []analyzer.Leg{
+		{
+			ID:     1,
+			GameID: "g00",
+			Market: "SPREAD",
+			Team:   "H00",
+			Side:   "TEAM",
+			Line:   new(-3.5),
+			Odds:   -110,
+			Owner:  "Ada",
+		},
+	}
+
+	start := time.Now()
+	set := board.SelectHighlights(rows, games, stats, board.HighlightOptions{
 		MaxLegs:       3,
 		MaxParlays:    2,
 		MaxPerPlayer:  1,
 		ExcludePicked: true,
-	}
-
-	b.ResetTimer()
-	for b.Loop() {
-		_ = board.SelectHighlights(rows, games, stats, opts)
+		SlipLegs:      slipLegs,
+	})
+	elapsed := time.Since(start)
+	assert.LessOrEqual(t, len(set.Legs), 3)
+	if !boardRaceDetectorEnabled {
+		assert.Less(t, elapsed, 100*time.Millisecond)
 	}
 }

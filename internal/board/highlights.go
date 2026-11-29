@@ -16,8 +16,9 @@ const (
 	defaultMaxParlays   = 2
 	defaultMaxPerPlayer = 1
 
-	maxComboPoolA      = 12
-	maxComboPoolBStack = 6
+	maxComboPoolA       = 12
+	maxComboPoolBStack  = 6
+	maxFitCandidatePool = 24
 )
 
 // LegHighlight is an A-grade pick-board row paired with its analyzer grade
@@ -48,6 +49,10 @@ type HighlightOptions struct {
 	MaxPerPlayer  int
 	SameGameOnly  bool
 	ExcludePicked bool
+	// SlipLegs are the legs already on the open slip. When set, single-leg
+	// highlights rank by how each candidate fits those legs and legs already
+	// on the slip never surface.
+	SlipLegs []analyzer.Leg
 }
 
 // HighlightSet holds the top A-grade single legs and parlay combos for a
@@ -74,7 +79,9 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 
 // SelectHighlights scores cached board rows with analyzer.ScoreLeg and
 // analyzer.EvaluateSlip, returning top A-grade legs and conflict-free A-grade
-// 2- and 3-leg parlay combos.
+// 2- and 3-leg parlay combos. With SlipLegs set, single legs are prefiltered
+// to a B or better standalone grade, scored against the open slip, and kept
+// only when their fit reaches A.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -91,6 +98,8 @@ func SelectHighlights(
 
 	var aLegs []LegHighlight
 	var bStackLegs []LegHighlight
+	var fitCandidates []LegHighlight
+	fitRanked := len(opts.SlipLegs) > 0
 
 	for _, row := range rows {
 		if opts.ExcludePicked && row.Picked != 0 {
@@ -99,7 +108,17 @@ func SelectHighlights(
 		if row.GameID == "" || row.Market == "OTHER" {
 			continue
 		}
+		if fitRanked && matchesSlipLeg(row, opts.SlipLegs) {
+			continue
+		}
 		grade := analyzer.ScoreLeg(RowToAnalyzerLeg(row), games, stats)
+		if fitRanked && (grade.Letter == "A" || grade.Letter == "B") {
+			fitCandidates = append(fitCandidates, LegHighlight{
+				Row:    row,
+				Grade:  grade,
+				Reason: legHighlightReason(grade),
+			})
+		}
 		switch grade.Letter {
 		case "A":
 			aLegs = append(aLegs, LegHighlight{
@@ -121,7 +140,16 @@ func SelectHighlights(
 	slices.SortStableFunc(aLegs, compareLegHighlights)
 	slices.SortStableFunc(bStackLegs, compareLegHighlights)
 
-	selectedLegs := selectTopLegs(aLegs, maxLegs, maxPerPlayer)
+	var selectedLegs []LegHighlight
+	if fitRanked {
+		slices.SortStableFunc(fitCandidates, compareLegHighlights)
+		if len(fitCandidates) > maxFitCandidatePool {
+			fitCandidates = fitCandidates[:maxFitCandidatePool]
+		}
+		selectedLegs = selectTopFitLegs(fitCandidates, opts.SlipLegs, games, stats, maxLegs, maxPerPlayer)
+	} else {
+		selectedLegs = selectTopLegs(aLegs, maxLegs, maxPerPlayer)
+	}
 	var selectedParlays []ParlayHighlight
 	if maxParlays > 0 {
 		selectedParlays = selectTopParlays(aLegs, bStackLegs, games, stats, opts.SameGameOnly, maxParlays)
@@ -201,6 +229,101 @@ func selectTopLegs(aLegs []LegHighlight, maxLegs, maxPerPlayer int) []LegHighlig
 		}
 	}
 	return out
+}
+
+// matchesSlipLeg reports whether a board row is already on the open slip.
+func matchesSlipLeg(row Row, slipLegs []analyzer.Leg) bool {
+	for _, leg := range slipLegs {
+		if rowMatchesAnalyzerLeg(row, leg) {
+			return true
+		}
+	}
+	return false
+}
+
+// selectTopFitLegs scores each prefiltered candidate against the open slip and
+// keeps the A fits, ranked by fit score.
+func selectTopFitLegs(
+	candidates []LegHighlight,
+	slipLegs []analyzer.Leg,
+	games map[string]analyzer.Game,
+	stats map[string]analyzer.PlayerStats,
+	maxLegs, maxPerPlayer int,
+) []LegHighlight {
+	if maxLegs == 0 || len(candidates) == 0 || len(slipLegs) == 0 {
+		return nil
+	}
+	fitLegs := make([]LegHighlight, 0, len(candidates))
+	for _, cand := range candidates {
+		fitGrade, ok := scoreFitCandidate(slipLegs, cand.Row, games, stats)
+		if !ok || fitGrade.Fit.Letter != "A" {
+			continue
+		}
+		cand.Grade = fitGrade
+		if len(fitGrade.Fit.Reasons) > 0 {
+			cand.Reason = fitGrade.Fit.Reasons[0]
+		}
+		fitLegs = append(fitLegs, cand)
+	}
+	slices.SortStableFunc(fitLegs, compareFitLegHighlights)
+
+	out := make([]LegHighlight, 0, min(maxLegs, len(fitLegs)))
+	for _, cand := range fitLegs {
+		if conflictsWithSelected(cand.Row, out, maxPerPlayer) {
+			continue
+		}
+		out = append(out, cand)
+		if len(out) == maxLegs {
+			break
+		}
+	}
+	return out
+}
+
+// scoreFitCandidate evaluates the open slip plus one candidate and returns the
+// candidate's fit. Candidates whose fit falls below A are left for the caller to
+// skip. IDs are normalized so warning matches stay unambiguous even when the
+// caller built slip legs without stored IDs.
+func scoreFitCandidate(
+	slipLegs []analyzer.Leg,
+	row Row,
+	games map[string]analyzer.Game,
+	stats map[string]analyzer.PlayerStats,
+) (analyzer.LegGrade, bool) {
+	input := make([]analyzer.Leg, 0, len(slipLegs)+1)
+	for i, leg := range slipLegs {
+		leg.ID = int64(i + 1)
+		input = append(input, leg)
+	}
+	candidate := RowToAnalyzerLeg(row)
+	candidate.ID = int64(len(input) + 1)
+	input = append(input, candidate)
+
+	eval := analyzer.EvaluateSlip(input, games, stats)
+	for _, grade := range eval.Grade.LegGrades {
+		if grade.LegID != candidate.ID {
+			continue
+		}
+		if grade.Fit == nil {
+			return analyzer.LegGrade{}, false
+		}
+		return grade, true
+	}
+	return analyzer.LegGrade{}, false
+}
+
+func compareFitLegHighlights(a, b LegHighlight) int {
+	if c := cmp.Compare(fitScore(b.Grade), fitScore(a.Grade)); c != 0 {
+		return c
+	}
+	return compareLegHighlights(a, b)
+}
+
+func fitScore(grade analyzer.LegGrade) int {
+	if grade.Fit == nil {
+		return 0
+	}
+	return grade.Fit.Score
 }
 
 func conflictsWithSelected(row Row, selected []LegHighlight, maxPerPlayer int) bool {

@@ -2199,21 +2199,28 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
+	game2 := addSecondGameAt(
+		t, fixture, "401772098", "MIA", "BUF", "Miami Dolphins", "Buffalo Bills", gameKickoff().Add(24*time.Hour),
+	)
 	seedAGradeBoardForHubTest(t, fixture, game)
+	seedAGradeBoardForHubTest(t, fixture, game2)
 
-	// Fill 1 of 2 slots: 1 slot remains, so the strip still offers the other leg.
+	// Fill 1 of 2 slots with a gradable leg, so the strip switches to the
+	// best fits for this slip and keeps offering cross-game legs.
 	addOne := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
 		"game_id":     {game.ID},
-		"market_type": {"ML"},
+		"market_type": {"PASS_YDS"},
 		"team":        {"BUF"},
-		"side":        {"TEAM"},
-		"odds":        {"-110"},
+		"player_name": {"Josh Allen"},
+		"player_id":   {"p-allen"},
+		"side":        {"OVER"},
+		"line":        {"245.5"},
+		"odds":        {"-105"},
 	})
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
 	partialBody := addOne.Body.String()
-	assert.Contains(t, partialBody, "Cleanest builds on the board")
+	assert.Contains(t, partialBody, "Best fits for this slip")
 	assert.Contains(t, partialBody, "data-highlight-leg")
-	assert.NotContains(t, partialBody, "data-highlight-parlay")
 
 	// Fill the 2nd slot -> StepLockIn -> highlights strip disappears.
 	addTwo := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
@@ -2224,12 +2231,14 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 		"odds":        {"-110"},
 	})
 	require.Equal(t, http.StatusOK, addTwo.Code, addTwo.Body.String())
-	assert.NotContains(t, addTwo.Body.String(), "Cleanest builds on the board")
+	assert.NotContains(t, addTwo.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, addTwo.Body.String(), "Best fits for this slip")
 
 	// Lock in -> StepExport -> highlights strip stays hidden.
 	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/lock", fixture.slip.ID), url.Values{})
 	require.Equal(t, http.StatusOK, lockResp.Code, lockResp.Body.String())
-	assert.NotContains(t, lockResp.Body.String(), "Cleanest builds on the board")
+	assert.NotContains(t, lockResp.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, lockResp.Body.String(), "Best fits for this slip")
 }
 
 func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {

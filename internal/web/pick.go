@@ -746,7 +746,21 @@ func (h *slipHandlers) pickDetailData(
 	var boardStats map[string]analyzer.PlayerStats
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		sigStart := time.Now()
-		boardGames, boardStats = h.loadBoardSignalsForRows(ctx, now, slip.WeekID, gameSlice, rows)
+		signalGames := gameSlice
+		playerIDs := boardRowPlayerIDs(game.ID, rows)
+		if len(legs) > 0 {
+			// Slip legs live in other games too, so fit ranking needs every
+			// slip game and their players, not just the open detail's game.
+			if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
+				signalGames = slips.FilterGamesForSlip(weekGames, slip)
+			}
+			for _, leg := range legs {
+				if leg.PlayerID != nil {
+					playerIDs = append(playerIDs, *leg.PlayerID)
+				}
+			}
+		}
+		boardGames, boardStats = analyzer.LoadBoardSignals(ctx, h.deps.Store, now, slip.WeekID, signalGames, playerIDs)
 		AddDBTiming(ctx, time.Since(sigStart))
 		rows = board.ScoreRows(rows, boardGames, boardStats, h.deps.GradingEngine)
 	}
@@ -915,7 +929,16 @@ func (h *slipHandlers) buildPickDetail(
 		homeBook,
 	)
 	detail.CanRefresh = slip.Status == db.SlipOpen
-	detail.Highlights = gameHighlightsView(slip, game.ID, rows, remainingSlots, boardGames, boardStats, homeBook)
+	detail.Highlights = gameHighlightsView(
+		slip,
+		game.ID,
+		rows,
+		remainingSlots,
+		boardGames,
+		boardStats,
+		homeBook,
+		analyzerLegsForSlip(legs, nil),
+	)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return detail
 }
@@ -2157,6 +2180,7 @@ func gameHighlightsView(
 	boardGames map[string]analyzer.Game,
 	boardStats map[string]analyzer.PlayerStats,
 	homeBook string,
+	slipLegs []analyzer.Leg,
 ) HighlightsView {
 	if slip.Status != db.SlipOpen || remainingSlots <= 0 || len(rows) == 0 || len(boardGames) == 0 {
 		return HighlightsView{}
@@ -2175,8 +2199,16 @@ func gameHighlightsView(
 		MaxParlays:    1,
 		SameGameOnly:  true,
 		ExcludePicked: true,
+		SlipLegs:      slipLegs,
 	})
-	view := highlightsView(set, remainingSlots, homeBook, slip.ID, pickFromURL(slip.ID, gameID))
+	view := highlightsView(
+		set,
+		remainingSlots,
+		homeBook,
+		slip.ID,
+		pickFromURL(slip.ID, gameID),
+		len(slipLegs) > 0,
+	)
 	view.SlipID = slip.ID
 	view.FromBoard = true
 	return view
