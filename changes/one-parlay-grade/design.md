@@ -277,7 +277,7 @@ readers; the drawer UI is only partly covered by template tests)
 - [x] Move the readers: highlights rank and filter by `Score`/`Letter`, the combo highlight reads `Letter`, and
       `buildGradeView` drops the cap path while `FitView` drops its letter, score, and "On its own"; the pill shows one
       letter, the drawer header reads "Slip grade" or "Leg grade", and the `reach_cap` row goes away
-- [ ] Docs: update `docs/reference/analyzer-rules.md` (remove the Reach cap section, add Reach points), the
+- [x] Docs: update `docs/reference/analyzer-rules.md` (remove the Reach cap section, add Reach points), the
       `docs/concepts/analyzer.md` and `docs/concepts/slips.md` lines on the shown letter and fit pill, and amend
       `GLOSSARY.md`: redefine **Build grade** as the one grade, redefine **Leg fit** as a leg's grade on a slip from the
       same components, remove **Reach cap**, and drop the cap wording from **Reach**

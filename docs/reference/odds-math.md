@@ -210,7 +210,7 @@ The app formats raw implied probabilities in two ways depending on the surface:
   drawer's Market Reality box, `parlay.FormatImpliedReality` formats the same percent-only copy (`"13% implied"`,
   `"0.4% implied"` under 1%, `"<1% implied"` for vanishing chances, or `">99% implied"`).
 - **Compact percentage (`parlay.FormatChance`):** Formats percentages for tight numeric chips, as the prefix inside
-  `formatImpliedHuman`, and in analyzer copy such as the Reach cap and leg-fit ticket line:
+  `formatImpliedHuman`, and in analyzer copy such as the Reach row and leg-fit ticket line:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |

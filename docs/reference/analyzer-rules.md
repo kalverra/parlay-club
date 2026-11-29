@@ -289,17 +289,14 @@ In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `goo
 `EngineV2` populates `BuildDiagnostics` on every `LegGrade` and `SlipGrade` (see [Analyzer](../concepts/analyzer.md#build-grades-and-3-layer-progressive-disclosure) for the 3-layer UI):
 
 - **Subdivided grade and descriptor**: `DisplayGrade` subdivides each band with `+`/`-` suffixes, and `Descriptor`
-  assigns a two-word structural label (`Clean Build`, `Tight Build`, `Longshot`, `Vig Trap`, `Self-Sabotage`) based on
-  the dominant diagnostic driver rather than raw score alone.
+  assigns a two-word structural label (`Clean Build`, `Tight Build`, `Longshot`, `Vig Trap`, `Self-Sabotage`,
+  `Wishful Build`, `Scratch-Off`) based on the dominant diagnostic driver rather than raw score alone.
 - **Probability provenance and thin data**: `VegasImpliedProb` (`1 / decimalOdds`, or `1 / EstTicketDec` on a slip),
-  `FairNoVigProb` (`FairRef.Prob`, `0` when unavailable), `RawModelProb` (standalone unblended model probability, `0` when
-  no model ran), `HoldPct`, `TicketHoldPct` (`1 - jointFair * EstTicketDec`, rendered only in the drawer's Market Reality
-  box as neutral `"Book's cut on the whole ticket: ~N%"` text), and `CorrTaxPct`
-  (`1 - EstTicketDec / combinedDecimal`, the estimated same-game discount against the independent product).
-  `parlay.FormatImpliedReality` formats probabilities into percent-only `"N% implied"` copy (`"0.4% implied"` under 1%,
-  `"<1% implied"` for vanishing chances). When
-  `FairRef.Source == ""`, `ThinData = true` suppresses the letter (`Letter == ""`) and shows a neutral `"Not enough data to
-  grade"` pill (or `"Not enough data to grade the whole ticket"` on slips with any thin leg).
+  `FairNoVigProb` (`FairRef.Prob`, `0` when unavailable), `RawModelProb` (unblended model probability, `0` when no
+  model ran), `HoldPct`, `TicketHoldPct` (`1 - jointFair * EstTicketDec`, shown in the drawer as neutral "Book's cut
+  on the whole ticket: ~N%" text), and `CorrTaxPct` (`1 - EstTicketDec / combinedDecimal`, the estimated same-game
+  discount). When `FairRef.Source == ""`, `ThinData = true` suppresses the letter and shows a neutral "Not enough
+  data to grade" pill (or "Not enough data to grade the whole ticket" on slips with any thin leg).
 - **Signal Pills (`SignalPills`)**: capped at `3`, ordered by severity (`PillConflictingLegs`, `PillHeavySGPTax`,
   `PillSteepVig`, `PillLongshotVariance`, `PillPricedInNarrative`, `PillContextTrap`, `PillCorrelatedStack`,
   `PillSharpPrice`), each linking to a Layer 2 anchor (`synergy`, `book_cut`, `hit_rate`, `context`). `PillHeavySGPTax`
@@ -319,48 +316,53 @@ pending, or ungraded entries.
 
 ## v2 Grading Model (`ActiveEngine = EngineV2`)
 
-`EngineV2` (`DefaultV2Config`) grades matched legs and slips from a market-grounded `Price efficiency` base score plus
-explained script adjustments and unpriced risk caps, emitting three display meters—`Price efficiency` (`price_vig`),
+`EngineV2` (`DefaultV2Config`) grades matched legs and slips from four components that add up exactly—`Price
+efficiency`, `Script`, `Reach`, and `Cap`—emitting three display meters—`Price efficiency` (`price_vig`),
 `Script Fit` (`script_fit`), and display-only `Hit Chance` (`hit_chance`)—while populating `CalibratedProb`,
 `MarketProb`, `CorrMultiplier`, `Uncertain`, `Breakdown`, and backwards-compatible `Factors`. (`Stability & Tail Risk`,
 `Context & Traps`, and weighted pillar rollups are removed.)
 
 ### Score, Display Meters, and Score Caps
 
-| Context | Base score | Script adjustment | Display meters | Score caps |
-| ------- | ---------- | ----------------- | -------------- | ---------- |
-| Single leg | `Price efficiency` (`evToPriceScore` on the edge scaled to one payout doubling) | Context note only | `Price efficiency`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price efficiency < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
-| Multi-leg slip | `Price efficiency` (`evToPriceScore` on the ticket edge scaled by the summed leg doublings) | Untaxed coherent stack `+3` (`CorrMultiplier >= 1.05` or a stack warning) | `Price efficiency`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price efficiency < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, any `unpriced` `Warn` overlay, or `one_way_est` |
+| Context | Price efficiency | Script | Reach | Score caps |
+| ------- | ---------------- | ------ | ----- | ---------- |
+| Single leg | `evToPriceScore` on the edge scaled to `D = clamp(log2(decimal), 1/8, 2)` doublings | `0` | The leg's own `CalibratedProb` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price efficiency < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
+| Multi-leg slip | `evToPriceScore` on the ticket edge scaled by the summed leg doublings | Untaxed coherent stack `+3` (`CorrMultiplier >= 1.05` or a stack warning) | The slip's `CalibratedProb` joint | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price efficiency < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, any `unpriced` `Warn` overlay, or `one_way_est` |
+| Leg on a 2+ leg slip | `CondProb * PayoutLift - 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings | `+3` for a positive pair with no conflict | The leg's marginal charge on the ticket | `<= 72` on a conflict or `unpriced` `Danger`; `<= 84` on a heads-up, `unpriced` `Warn`, or `one_way_est` |
 
 A single-leg slip mirrors that leg's score, letter, meters, and `CalibratedProb` with `CorrMultiplier = 1.0`.
 
-Every grade also carries `Breakdown` (`[]GradeComponent`), the rows that add up to `Score`: `price_efficiency` always,
-`script` when the stack credit paid, and `cap` when a cap or the `0..100` clamp moved the score. The cap row stores
-`Score - subtotal`, so the sum holds, and each row names its `Line` and `Anchor` for the drawer.
+**Reach.** Reach charges the build for a chance too small to trust: `Rraw(p) = -3 * log2(0.25 / p)` below 25% and `0`
+at or above it, rounded and floored at `-15`. A slip charges its calibrated joint, a standalone leg its own chance, and
+a leg on a slip the marginal `Rraw(joint) - Rraw(without)` on the unfloored curve, clamped to `[-15, 0]`, so a fixed
+slot on a long ticket still shows its cost. `V2Config.ReachPointsPerHalving` (`-3`), `ReachFreeProb` (`0.25`), and
+`ReachFloor` (`-15`) tune it. When Reach is the largest negative row on a Long shot or Lottery ticket, the descriptor
+becomes `Wishful Build` or `Scratch-Off`; it never caps or squeezes a letter.
 
-### Leg Fit Caps and Roles
+Every grade carries `Breakdown` (`[]GradeComponent`) in key order: `price_efficiency` always, `script` when the stack
+credit paid, `reach` always (a zero row included), and `cap` when a cap or the `0..100` clamp moved the score. The cap
+row stores `Score - subtotal`, so the sum holds; each row names its `Line` and `Anchor`.
 
-`EvaluateSlip` fills `LegGrade.Fit` (`*LegFit`) for every graded leg when the slip has **two or more graded legs**.
-`LegGrade.Letter` and `LegGrade.Score` stay the standalone price grade. Fit is leave-one-out: `CondProb` divides the
-leg's game-group copula joint by the same group without the leg (cross-game legs divide by `1`), `PayoutLift` divides
-`EstTicketDec` by the ticket decimal without the leg, and the base score is Price efficiency for
-`CondProb * PayoutLift - 1` scaled onto `D = clamp(log2(PayoutLift), 1/8, 2)` doublings.
-The drawer renders a `TicketLine` under the fit reasons that prices the leg against the whole ticket.
-`PayoutShare = 1 - 1/PayoutLift` is the share of the ticket payout the leg carries, and
-`WithoutProb = CalibratedProb / CondProb` is the calibrated ticket chance without it, so the "not X%" copy divides the
-same joint the Reach chip shows. The line reads
-`Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%.` Both chances go through
-`parlay.FormatChance`, so sub-1% numbers keep the chip's one-decimal form. The ticket decimal reads `about` when
-`CorrTaxPct > 0`, because a same-game group makes it an estimate rather than a listed price. A leg with no lift has no
-line; a one-leg slip has no fit, and a thin slip has no `EstTicketDec` to quote.
-A cross-game leg with no warnings therefore equals its standalone Price efficiency score. Thin legs are left out of
-the fit ticket; the gradable legs still fit against each other and say so in their reasons. A one-leg slip has no fit.
+### Leg Fit and Roles
 
-Only signals that name the leg move its fit (a `Warning.LegIDs` match, the leg's own positive/negative copula pair, or
-its own unpriced overlay findings):
+`EvaluateSlip` grades every graded leg in context when the slip has **two or more graded legs**. `attachLegFits`
+overwrites the leg's `Letter`, `Score`, and `Breakdown` with that grade and fills `LegGrade.Fit` with context only:
+`Role`, `CondProb`, `PayoutLift`, `PayoutShare`, `WithoutProb`, `TicketLine`, and `Reasons`. `ScoreLeg` still returns
+the standalone grade, so board rows, the explorer, research, and eval leg bands read price; a leg on a slip shows the
+one in-context letter everywhere else. Fit is leave-one-out: `CondProb` divides the leg's game-group copula joint by the
+same group without the leg (cross-game legs divide by `1`), `PayoutLift` divides `EstTicketDec` by the ticket decimal
+without it, and Price efficiency reads `CondProb * PayoutLift - 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings.
+Reach charges the leg's ticket marginal, and the drawer's `TicketLine` prices the leg against the whole ticket:
+`Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%.` `PayoutShare = 1 - 1/PayoutLift`
+is the share of the payout, `WithoutProb = CalibratedProb / CondProb` is the chance without it, and the decimal reads
+`about` when `CorrTaxPct > 0` because a same-game group makes it an estimate. A leg with no lift has no line, and a thin
+slip has no `EstTicketDec` to quote. A cross-game leg with no warnings on a Realistic ticket equals its standalone
+score; thin legs stay out of the fit ticket while the rest fit together.
 
-| Signal on the leg | Fit effect | Reason names |
-| ----------------- | ---------- | ------------ |
+Only signals that name the leg move its grade (a `Warning.LegIDs` match, its own copula pair, or unpriced findings):
+
+| Signal on the leg | Grade effect | Reason names |
+| ----------------- | ------------ | ------------ |
 | Positive pair `>= 0.15`, no conflict | `+3` (`v2CoherentStackCredit`), role can be Stack piece | the partner leg and owner |
 | Negative pair `<= -0.15` | Danger cap `<= 72`, Saboteur | the partner leg and owner |
 | `trailing_rb`, `total_contradiction`, `book_combo_ineligible` | Danger cap `<= 72`, Saboteur | the warning message |
@@ -494,15 +496,13 @@ an assumed `÷ 1.045` retail vig fallback:
   Reach bar (`>= 25%` Realistic, `10-25%` Fun shot, `2-10%` Long shot, `< 2%` Lottery ticket). The meter itself never
   moves the build letter, changes the descriptor, or caps slip size. Heavy chalk (`<= -230`) appears once as a payout
   note in `Price efficiency` (e.g., `"-300 pays 1.33×"`).
-- **`Reach` cap (`SlipGrade.Capped`, `SlipGrade.ShownLetter()`)**: Reach does cap the letter a slip *shows*. A Long
-  shot (`2-10%`) keeps the shown letter at `B` or lower by mapping the build score from `73..100` onto `73..84`
-  (`73 + round((score - 73) * 11 / 27)`); a Lottery ticket (`< 2%`) keeps it at `C` or lower by mapping `60..100` onto
-  `60..72` (`60 + round((score - 60) * 12 / 40)`). Scores at or below the band floor, Realistic and Fun shot slips, and
-  thin slips keep `Capped == nil`. The squeeze keeps order, so a higher build score never shows lower: a build `A 91` at
-  `4.8%` shows `B 80`, and a build `A 91` at `0.4%` shows `C 69`. When the shown letter drops, `ReachCap.Descriptor`
-  becomes `Wishful Build` (Long shot) or `Scratch-Off` (Lottery ticket); when only the score moves, the build descriptor
-  stays. `ReachCap.Line` always names the chance (`"Capped at B: 4.8% to hit. Pretty build, long walk home."`).
-  `Letter`, `Score`, `Diagnostics`, evals, and the Record Book keep the build grade.
+- **`Reach`**: Charges the build for a chance too small to trust. `Rraw(p) = -3 * log2(0.25 / p)` below 25% and `0`
+  at or above it; the component is `round(max(-15, Rraw))` (see
+  [Score, Display Meters, and Score Caps](#score-display-meters-and-score-caps)). A slip charges its calibrated joint, a
+  standalone leg its own calibrated chance, and a leg on a slip the marginal cost on that ticket. When Reach is the
+  largest negative row, the descriptor becomes `Wishful Build` (Long shot) or `Scratch-Off` (Lottery ticket).
+  `V2Config.ReachPointsPerHalving`, `ReachFreeProb`, and `ReachFloor` hold the constants. Reach never caps or squeezes
+  the letter.
 - **`On pace` (`analyzer.OnPaceFor`)**: Projection only, set by the web layer's `analyzerView` with the slip's target
   size (`slips.TargetLegs`: every member's `LegsPerMember` quota, or the legs already on the slip when that is larger).
   It returns `ok == false` when the slip has no `Reach`, when `target <= legsOnSlip`, or when no leg is graded. With
@@ -513,8 +513,8 @@ an assumed `÷ 1.045` retail vig fallback:
   `"On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a favorite."` (`Realistic` takes no article and
   gains `"Responsible. Boring, but responsible."`; `Long shot` gains `"Bring snacks."`). `GradeView.OnPaceChip` shows
   the short glance/tray label (`"On pace: Lottery ticket · 0.5% at 6"`) and `GradeView.OnPaceLine` the full drawer
-  line. The projection never touches `Capped`, `Letter`, or `Score`, and it disappears once the slip reaches its
-  target or once the slip locks.
+  line. The projection never touches `Letter` or `Score`, and it disappears once the slip reaches its target or once the
+  slip locks.
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)
 

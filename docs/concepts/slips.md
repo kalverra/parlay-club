@@ -56,14 +56,14 @@ When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg 
 `analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making zero external API
 calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay combos. As soon as any leg is on the slip, the
 strip retitles to **"Best fits for this slip"**: it drops legs already picked, prefilters the rest to a B or better
-standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A fits, and ranks them by fit
-score. A same-game add is priced through the assumed SGP hold, so it appears only when its fit still reaches A; a
-cross-game add keeps its standalone grade. Parlay combos stay on the no-slip path because they are not scored against
-the open slip. Each card shows its Build Grade pill (a fit pill and role on the fit path),
-a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance on combo
-headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all N"` via
-`POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When no
-clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
+standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A grades, and ranks them by the
+in-context score. A same-game add is priced through the assumed SGP hold, so it appears only when its in-context grade
+still reaches A; a cross-game add's grade lines up with its standalone price. Parlay combos stay on the no-slip path
+because they are not scored against the open slip. Each card shows its one Build Grade pill and, on the fit path, a
+role chip, a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance
+on combo headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add
+all N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain).
+When no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -216,12 +216,11 @@ The slip panel draws each leg as a row: a leading media badge when available, th
 badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g.,
 `52% implied` followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs,
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
-other slips), the model chip, the fit letter pill and role chip for the whole shared slip (plus up to 3 clickable
-Signal Pills), and the result. Tapping the fit pill or any Signal Pill opens the Build Grade drawer, which leads with
-**Why it fits this slip** reasons, a ticket line (how much of the payout the leg carries and the chance without it),
-and one **On its own** line for the standalone Build Grade, then the Ground-Rule
-Banner, separated Market Reality vs. Slip Diagnostics, Why the line is here notes, optional cleanup nudge, and inline
-Layer 3 "Why?" popovers + Model Card. A matched player leg
+other slips), the model chip, the leg's one grade pill and role chip computed against the whole shared slip (plus up to
+3 clickable Signal Pills), and the result. Tapping the grade pill or any Signal Pill opens the Build Grade drawer, which
+leads with **Why it fits this slip** reasons and a ticket line (how much of the payout the leg carries and the chance
+without it), then the Ground-Rule Banner, separated Market Reality vs. Slip Diagnostics, Why the line is here notes,
+optional cleanup nudge, and inline Layer 3 "Why?" popovers + Model Card. A matched player leg
 shows the player's portrait (or team logo, or initials); a team leg shows the team logo; a `TOTAL` leg shows paired away
 and home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the
 odds (`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live. `db.Store.CreateLeg` starts every leg
@@ -294,10 +293,10 @@ A card opens the detail: a pinned header with paired matchup logos, the matchup,
 "All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is OPEN
 with open slots—sits **"Cleanest builds in this game"** (up to 3 A-grade legs and 1 same-game A-grade combo with
 one-tap + Add), or **"Best fits for this slip"** when the slip already has legs: the same B-or-better prefilter and
-24-candidate cap, each candidate scored against every leg on the slip, with only A fits kept and ranked by fit score.
-Legs already picked never appear, and the open slip's legs come from every member, not just the viewer. Then comes the
-**Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the top bar
-while rows scroll sideways on a phone with no visible scrollbar.
+24-candidate cap, each candidate scored against every leg on the slip, with only A grades kept and ranked by the
+in-context score. Legs already picked never appear, and the open slip's legs come from every member, not just the viewer.
+Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the
+top bar while rows scroll sideways on a phone with no visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, and Kicking.
 Team totals fold into Lines; a category chip appears only when it has rows or is active, and its badge counts its rows.
@@ -398,9 +397,9 @@ The dock shows "Your picks", `Picked of Limit`, the combined price, and its impl
 `1 of 2 · 1.91x (-110) · 52%`), plus a "Slip" button. The combined price uses `parlay.CombinedOdds` and
 `parlay.DecimalToAmerican`, matching the payout card; an empty slip shows only the count and omits the implied chance.
 The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs (each with an Over/Under badge
-when applicable, odds, muted implied chance, and the fit letter and role chip computed against the whole shared slip,
-friends' legs included), remove buttons (or "Locked" after kickoff), progress ("1 of 2"), analyzer warnings for those
-legs, the slip breakdown with its Reach chip and on-pace chip, and "Done" or "Review and lock in" at the limit.
+when applicable, odds, muted implied chance, and the one grade letter and role chip computed against the whole shared
+slip, friends' legs included), remove buttons (or "Locked" after kickoff), progress ("1 of 2"), analyzer warnings for
+those legs, the slip breakdown with its Reach chip and on-pace chip, and "Done" or "Review and lock in" at the limit.
 Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change
 updates the count and price without a reload.
 

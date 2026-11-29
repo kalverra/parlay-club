@@ -39,11 +39,11 @@ _Avoid:_ first game, deadline
 
 ## Build grade
 
-A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) for a slip or a leg. A
-slip's grade scores price against the fair reference, script fit, and unpriced risk (no priced-in context). A leg's
-grade depends on where it sits: on a slip of two or more graded legs it is that leg's fit with the slip, and on its own
-it is its price. Either way it measures structural quality, not predictive edge over Vegas. On a slip, the build grade
-can sit under a lower reach-capped shown letter; Process vs. Outcome reads the build grade, not the shown letter.
+A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) for a slip or a leg. It
+is the one grade each surface shows. A slip's grade scores price against the fair reference, script fit, how long a
+shot it is, and unpriced risk (no priced-in context). A leg on a slip of two or more graded legs is graded in context,
+so its letter is what it does for that ticket; on its own, the same leg is graded on its price and reach. Either way it
+measures structural quality, not predictive edge over Vegas, and Process vs. Outcome reads that same letter.
 
 _Avoid:_ edge score, lock
 
@@ -60,35 +60,29 @@ _Avoid:_ +EV, edge score
 ## Reach
 
 A slip's fair chance to hit, named in four bands: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from
-2% to 10%, and Lottery ticket below 2%. Reach states the shot the ticket is taking, and a Long shot or Lottery ticket
-now caps the letter the slip shows. It never blocks a pick or changes the slip size limit.
+2% to 10%, and Lottery ticket below 2%. Reach states the shot the ticket is taking and charges the grade for it: below
+25%, every halving costs three points, floored at 15, so a long ticket cannot score A on price alone. A standalone leg
+pays the same charge on its own chance. Reach never blocks a pick or changes the slip size limit.
 
 _Avoid:_ odds of winning, win probability
-
-## Reach cap
-
-The lower letter a slip displays when its Reach band is Long shot or Lottery ticket. A Long shot keeps the shown letter
-at `B` or lower and a Lottery ticket at `C` or lower by squeezing the build score into that band. The build grade, score,
-and price reading stay unchanged underneath, and the cap line names the hit chance that caused it.
-
-_Avoid:_ penalty, downgrade
 
 ## On pace
 
 The Reach band a short slip would land in once every member fills their leg quota. It projects the calibrated joint hit
 chance through the geometric mean of its graded legs' chances, so same-game correlation already in the slip carries
 through; a one-leg slip projects from that leg alone. The chip reads "On pace: Lottery ticket · 0.5% at 6", and the
-drawer carries the full line. It is a projection only: it never changes the shown letter, score, or reach cap, and it
-disappears once the slip has its target number of legs or once it locks.
+drawer carries the full line. It is a projection only: it never changes the grade or score, and it disappears once the
+slip has its target number of legs or once it locks.
 
 _Avoid:_ projected win, destiny
 
 ## Leg fit
 
-A leg's grade on a slip of two or more graded legs, from what the leg does for that ticket: the chance it hits given the
-rest of the slip, times the payout it adds, scored on the same curve as a standalone price. A cross-game leg with no
-warnings fits exactly like its own price, while correlated, conflicting, chalk, or combo-restricted legs move from
-there. Fit is not the standalone grade; a thin leg has no fit.
+A leg's grade on a slip of two or more graded legs. It uses the same components as every grade—price efficiency,
+script, Reach, and cap—with price and Reach read from what the leg does for that ticket: the chance it hits given the
+rest of the slip, times the payout it adds. The role, reasons, and ticket line are context around that one grade, not a
+second score. A cross-game leg with no warnings on a Realistic ticket fits exactly like its own price, while
+correlated, conflicting, chalk, or combo-restricted legs move from there. A thin leg has no fit.
 
 _Avoid:_ leg score, pick grade
 
