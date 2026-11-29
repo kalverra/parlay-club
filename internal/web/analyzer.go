@@ -73,13 +73,10 @@ type GradeView struct {
 // FitView carries the ticket context for a leg's one grade. The grade itself
 // is the GradeView around it.
 type FitView struct {
-	DisplayGrade string   // the leg's one letter, e.g. "B"
-	Score        int      // 0..100 grade in context
-	Class        string   // grade class for the letter
-	Role         string   // friendly role label, e.g. "Stack piece"
-	RoleKey      string   // stable role key, e.g. "stack_piece"
-	Reasons      []string // 1–3 friendly lines naming the other legs and owners
-	TicketLine   string   // payout share and without-this-leg chance; empty when the leg adds no lift
+	Role       string   // friendly role label, e.g. "Stack piece"
+	RoleKey    string   // stable role key, e.g. "stack_piece"
+	Reasons    []string // 1–3 friendly lines naming the other legs and owners
+	TicketLine string   // payout share and without-this-leg chance; empty when the leg adds no lift
 }
 
 // ModelLeanView formats an analyzer.ModelLean for the drawer and glance card.
@@ -507,9 +504,6 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		descriptor = fallbackBandDescriptor(in.letter)
 	}
 
-	shownLetter := in.letter
-	shownScore := in.score
-
 	vegasProb := firstPositiveProb(diag.VegasImpliedProb, in.vegasProb)
 	fairProb := firstPositiveProb(diag.FairNoVigProb, in.fairNoVigProb)
 	rawModelProb := firstPositiveProb(diag.RawModelProb, in.rawModelProb)
@@ -531,7 +525,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	if reach.Label != "" {
 		reachBar = reachBarPct(reach.Pct)
 	}
-	fitView := buildFitView(in.fit, shownLetter, shownScore)
+	fitView := buildFitView(in.fit)
 
 	signalPills := buildSignalPillViews(diag.SignalPills)
 	contextRadar := buildContextNoteViews(diag.ContextRadar)
@@ -550,11 +544,11 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	}
 
 	return GradeView{
-		Letter:          shownLetter,
+		Letter:          in.letter,
 		DisplayGrade:    displayGrade,
 		Descriptor:      descriptor,
-		Score:           shownScore,
-		Class:           gradeClass(shownLetter),
+		Score:           in.score,
+		Class:           gradeClass(in.letter),
 		Summary:         in.summary,
 		GroundRule:      groundRuleText,
 		HitChance:       formatHitChance(in.calibratedProb),
@@ -593,19 +587,16 @@ func buildGradeView(in gradeBuildInput) GradeView {
 }
 
 // buildFitView shapes a leg's ticket context for the pill and drawer. The
-// letter and score come from the one grade that already accounts for the slip.
-func buildFitView(fit *analyzer.LegFit, letter string, score int) *FitView {
-	if fit == nil || letter == "" {
+// grade itself comes from the one GradeView that already accounts for the slip.
+func buildFitView(fit *analyzer.LegFit) *FitView {
+	if fit == nil {
 		return nil
 	}
 	return &FitView{
-		DisplayGrade: letter,
-		Score:        score,
-		Class:        gradeClass(letter),
-		Role:         fit.Role.Label(),
-		RoleKey:      string(fit.Role),
-		Reasons:      fit.Reasons,
-		TicketLine:   fit.TicketLine,
+		Role:       fit.Role.Label(),
+		RoleKey:    string(fit.Role),
+		Reasons:    fit.Reasons,
+		TicketLine: fit.TicketLine,
 	}
 }
 

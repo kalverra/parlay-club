@@ -1551,8 +1551,7 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 
 // TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach gives one member a
 // passing over that fights a friend's total under, so the tray must grade the
-// viewer's leg against the whole shared slip and the drawer must keep the
-// standalone letter as "On its own".
+// viewer's leg against the whole shared slip while showing that one grade.
 func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 	t.Parallel()
 
@@ -1644,6 +1643,10 @@ func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 		assert.Contains(t, text, "about ", path, "the same-game ticket payout is an estimate")
 		assert.NotContains(t, body, "data-on-its-own", path, "a leg shows one grade, not a standalone letter beside it")
 		assert.NotContains(t, text, "On its own:", path)
+		assert.Contains(t, text, "Leg grade", path, "the leg drawer names the one grade")
+		assert.NotContains(t, text, "Leg fit with this slip", path)
+		assert.NotRegexp(t, `Fit [A-F]`, text, "a leg pill shows one letter, not a separate fit letter")
+		assert.Contains(t, text, "data-leg-role=", path)
 		assert.Less(t, strings.Index(body, "data-leg-fit-reasons"),
 			strings.Index(body, "data-ground-rule-banner"),
 			"the leg drawer leads with fit reasons")
@@ -1932,6 +1935,7 @@ func TestSlipGradeViewShowsTheOneGrade(t *testing.T) {
 	require.NoError(t, err)
 	body := html.UnescapeString(string(rawHTML))
 	assert.Contains(t, body, "B · Wishful Build", "the glance card shows the one grade and descriptor")
+	assert.Contains(t, body, "Slip grade", "the slip drawer names the one grade")
 	assert.Contains(t, body, `data-reach-chip="long_shot"`)
 	assert.NotContains(t, body, `data-diag-row="reach_cap"`, "the reach cap row is gone")
 	assert.NotContains(t, body, "Capped at")

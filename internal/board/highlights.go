@@ -30,8 +30,8 @@ type LegHighlight struct {
 }
 
 // ParlayHighlight is an A-grade 2- or 3-leg combo built from cached board
-// rows without script conflicts. The shown letter must be A, so a Long shot or
-// Lottery Reach cap keeps a longshot build out of the A combo strip.
+// rows without script conflicts. The combo's one grade must be A, so a
+// longshot build that Reach charges below A stays out of the A combo strip.
 type ParlayHighlight struct {
 	Legs         []LegHighlight
 	Grade        analyzer.SlipGrade
@@ -80,10 +80,10 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 
 // SelectHighlights scores cached board rows with analyzer.ScoreLeg and
 // analyzer.EvaluateSlip, returning top A-grade legs and conflict-free 2- and
-// 3-leg parlay combos whose shown letter is A. With SlipLegs set, single legs
-// are prefiltered to a B or better standalone grade, scored against the open
-// slip, and kept only when their fit reaches A; combos are skipped because they
-// are not scored against the open slip.
+// 3-leg parlay combos that also grade A. With SlipLegs set, single legs are
+// prefiltered to a B or better standalone grade, scored against the open slip,
+// and kept only when their in-context grade reaches A; combos are skipped
+// because they are not scored against the open slip.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -250,7 +250,7 @@ func matchesSlipLeg(row Row, slipLegs []analyzer.Leg) bool {
 }
 
 // selectTopFitLegs scores each prefiltered candidate against the open slip and
-// keeps the A fits, ranked by fit score.
+// keeps the A in-context grades, ranked by score.
 func selectTopFitLegs(
 	candidates []LegHighlight,
 	slipLegs []analyzer.Leg,
@@ -273,7 +273,7 @@ func selectTopFitLegs(
 		}
 		fitLegs = append(fitLegs, cand)
 	}
-	slices.SortStableFunc(fitLegs, compareFitLegHighlights)
+	slices.SortStableFunc(fitLegs, compareLegHighlights)
 
 	out := make([]LegHighlight, 0, min(maxLegs, len(fitLegs)))
 	for _, cand := range fitLegs {
@@ -318,20 +318,6 @@ func scoreFitCandidate(
 		return grade, true
 	}
 	return analyzer.LegGrade{}, false
-}
-
-func compareFitLegHighlights(a, b LegHighlight) int {
-	if c := cmp.Compare(fitScore(b.Grade), fitScore(a.Grade)); c != 0 {
-		return c
-	}
-	return compareLegHighlights(a, b)
-}
-
-func fitScore(grade analyzer.LegGrade) int {
-	if grade.Fit == nil {
-		return 0
-	}
-	return grade.Score
 }
 
 func conflictsWithSelected(row Row, selected []LegHighlight, maxPerPlayer int) bool {

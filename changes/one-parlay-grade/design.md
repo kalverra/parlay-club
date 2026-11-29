@@ -274,7 +274,7 @@ readers; the drawer UI is only partly covered by template tests)
       the `Wishful Build`/`Scratch-Off` descriptors to it; remove `ReachCap`, `Capped`, `ShownLetter`, and
       `applyReachCap`; let `attachLegFits` write the in-context `Letter`, `Score`, and `Breakdown` onto `LegGrade` and
       drop `LegFit.Letter/Score`; add the order, reach no-cliff, single-grade-on-slip, and Week 12 tests
-- [ ] Move the readers: highlights rank and filter by `Score`/`Letter`, the combo highlight reads `Letter`, and
+- [x] Move the readers: highlights rank and filter by `Score`/`Letter`, the combo highlight reads `Letter`, and
       `buildGradeView` drops the cap path while `FitView` drops its letter, score, and "On its own"; the pill shows one
       letter, the drawer header reads "Slip grade" or "Leg grade", and the `reach_cap` row goes away
 - [ ] Docs: update `docs/reference/analyzer-rules.md` (remove the Reach cap section, add Reach points), the
