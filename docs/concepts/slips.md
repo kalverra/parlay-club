@@ -55,7 +55,7 @@ When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg 
 **"Cleanest builds on the board"** strip below the step banner ("Picks priced at or better than fair"). It runs
 `analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making zero external API
 calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay combos. Each card shows its Build Grade pill,
-a concise reason, human-first `Vegas Implied` `1 in X` probability ahead of American odds (and combined implied chance
+a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance
 on combo headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all
 N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When
 no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
@@ -208,8 +208,8 @@ line, American odds, and a display `selection` generated from those fields.
 - `OTHER` legs skip the analyzer and grade by hand.
 
 The slip panel draws each leg as a row: a leading media badge when available, then the selection with an Over/Under
-badge on totals and O/U props, human-first `Vegas Implied` `1 in X` copy ahead of American odds (e.g.,
-`52% implied · ~1 in 2` followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs,
+badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g.,
+`52% implied` followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs,
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
 other slips), the model chip, the Build Grade pill (plus up to 3 clickable Signal Pills), and the result. Tapping the
 Build Grade pill or any Signal Pill opens the 3-layer Build Grade drawer (Ground-Rule Banner, separated Market Reality
@@ -222,7 +222,7 @@ odds (`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live.
 The slip's **reference odds** multiply each leg's reference price: the median of the prices the slip members' home books
 carry for that leg via `db.MatchBookOdds` (one price per book, preferring an exact `Line` match and falling back to the
 book's current line for the same selection). A leg whose members' books do not price it keeps its own price. The payout
-calculator shows human-first `Vegas Implied` `1 in X` copy ahead of both **Combined** and **Reference** odds, omitting
+calculator shows human-first `Vegas Implied` percentage copy ahead of both **Combined** and **Reference** odds, omitting
 them when no legs count (empty or all-`PUSH`/`VOID` slips). Each chance pairs with a `?` bubble. The formulas are in
 [Odds math](../reference/odds-math.md).
 
@@ -306,7 +306,7 @@ Sections start collapsed when search is empty and open automatically when search
 keys across HTMX swaps and resets them when the game changes. Every gradable option carries a sibling Build Grade pill
 that opens the 3-layer Build Grade drawer and a compact "Research &rarr;" link outside the pick button and form, powered
 by `board.ScoreRows` over cached SQLite signals with zero external API calls. Option buttons display human-first
-`Vegas Implied` `1 in X` copy ahead of American odds (`52% implied · ~1 in 2` / `-110`).
+`Vegas Implied` percentage copy ahead of American odds (`52% implied` / `-110`).
 
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,

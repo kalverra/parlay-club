@@ -2279,7 +2279,6 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	hubBody := hubResp.Body.String()
 	assert.Contains(t, hubBody, `data-provenance="Vegas Implied"`)
 	assert.Contains(t, hubBody, "52% implied")
-	assert.Contains(t, hubBody, "~1 in 2")
 	assert.Less(
 		t,
 		strings.Index(hubBody, "52% implied"),
@@ -2287,9 +2286,7 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 		"human implied probability precedes American odds",
 	)
 	assert.Contains(t, hubBody, "40% implied")
-	assert.Contains(t, hubBody, "~1 in 3")
 	assert.Contains(t, hubBody, "21% implied")
-	assert.Contains(t, hubBody, "~1 in 5")
 
 	// Payout endpoint renders both combined and reference implied chances.
 	payoutResp := get(fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID))
@@ -2297,7 +2294,6 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	payoutBody := payoutResp.Body.String()
 	assert.Contains(t, payoutBody, "Implied chance from combined odds")
 	assert.Contains(t, payoutBody, "21% implied")
-	assert.Contains(t, payoutBody, "~1 in 5")
 	assert.Contains(t, payoutBody, "Implied chance from reference odds")
 
 	// Voiding all legs drops CombinedOdds to 1.00x and omits payout implied chances.

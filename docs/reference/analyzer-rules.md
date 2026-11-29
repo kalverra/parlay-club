@@ -295,7 +295,8 @@ In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `goo
   no model ran), `HoldPct`, `TicketHoldPct` (`1 - jointFair * EstTicketDec`, rendered only in the drawer's Market Reality
   box as neutral `"Book's cut on the whole ticket: ~N%"` text), and `CorrTaxPct`
   (`1 - EstTicketDec / combinedDecimal`, the estimated same-game discount against the independent product).
-  `parlay.FormatImpliedReality` formats probabilities into human-first `"N% implied (hits ~1 in X times)"` copy. When
+  `parlay.FormatImpliedReality` formats probabilities into percent-only `"N% implied"` copy (`"0.4% implied"` under 1%,
+  `"<1% implied"` for vanishing chances). When
   `FairRef.Source == ""`, `ThinData = true` suppresses the letter (`Letter == ""`) and shows a neutral `"Not enough data to
   grade"` pill (or `"Not enough data to grade the whole ticket"` on slips with any thin leg).
 - **Signal Pills (`SignalPills`)**: capped at `3`, ordered by severity (`PillConflictingLegs`, `PillHeavySGPTax`,

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -1298,7 +1299,7 @@ func TestGradeViewSummaryFields(t *testing.T) {
 				prob:      0.002,
 				price:     62,
 				tone:      analyzer.ToneWarn,
-				wantHit:   "<1%",
+				wantHit:   "~0.2%",
 				wantLabel: "Slight juice",
 				wantClass: "text-warning-ink",
 			},
@@ -1569,6 +1570,27 @@ func TestTemplatesContainNoAlreadyInLineOrLikelyPricedIn(t *testing.T) {
 	assert.Positive(t, checked)
 }
 
+func TestTemplatesContainNoOneInCopy(t *testing.T) {
+	t.Parallel()
+
+	oneIn := regexp.MustCompile(`\b1 in\b`)
+	var checked int
+	err := fs.WalkDir(assets.Templates, ".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {
+			return walkErr
+		}
+		data, err := assets.Templates.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		checked++
+		assert.NotRegexp(t, oneIn, string(data), "%s still shows 1-in-X copy", path)
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Positive(t, checked)
+}
+
 func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) {
 	t.Parallel()
 
@@ -1610,15 +1632,16 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 	assert.Equal(t, "D", gv.DisplayGrade)
 	assert.Equal(t, "Vig Trap", gv.Descriptor)
 	assert.Contains(t, gv.VegasImplied, "13% implied")
-	assert.Contains(t, gv.VegasImplied, "~1 in 8")
+	assert.NotRegexp(t, `\b1 in\b`, gv.VegasImplied)
 	assert.Contains(t, gv.FairNoVig, "11% fair")
-	assert.Contains(t, gv.FairNoVig, "~1 in 9")
+	assert.NotRegexp(t, `\b1 in\b`, gv.FairNoVig)
 	assert.Len(t, gv.SignalPills, 3, "Layer 1 caps Signal Pills at 3")
 	assert.Equal(t, "Long shot", gv.RealismLabel)
 	assert.Equal(t, "Shootout scoring expectations are reflected in the lines.", gv.HeadsUp)
 	assert.Len(t, gv.ModelCard, 4)
 	require.Len(t, gv.WhyPopovers, 3)
-	assert.Contains(t, gv.WhyPopovers[0].Body, "13% implied (hits ~1 in 8 times)")
+	assert.Contains(t, gv.WhyPopovers[0].Body, "13% implied")
+	assert.NotRegexp(t, `\b1 in\b`, gv.WhyPopovers[0].Body)
 	assert.Contains(t, gv.WhyPopovers[1].Body, "15.4% vig")
 	assert.Contains(t, gv.WhyPopovers[2].Body, "15.3% off the payout")
 
@@ -1785,7 +1808,7 @@ func TestGradeDrawerDeduplicationCompactPreviewCardsAndBookLogos(t *testing.T) {
 				Text:          "Michael Penix Jr. Under 200.5 Pass Yds",
 				Price:         "-114",
 				ImpliedChance: "53%",
-				ImpliedHuman:  "53% implied · ~1 in 2",
+				ImpliedHuman:  "53% implied",
 				SplitLine:     "FD 200.5 (-114) · DK 197.5 (-113)",
 				Reason:        "Strong price edge, Steady hit profile",
 				Odds:          -114,

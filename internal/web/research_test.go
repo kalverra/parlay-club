@@ -1933,7 +1933,6 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, `data-provenance="Vegas Implied"`)
 	assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`)
 	assert.Contains(t, body, `data-provenance="Model Context"`)
-	assert.Contains(t, body, "~1 in 2")
 	assert.Contains(t, body, "Realistic")
 	assert.Contains(t, body, "Lottery ticket")
 	assert.Contains(t, body, "data-layer3-why")

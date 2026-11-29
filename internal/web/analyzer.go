@@ -31,12 +31,12 @@ type GradeView struct {
 	Class           string
 	Summary         string
 	GroundRule      string // pinned 1-sentence ground-rule banner for Layer 2
-	HitChance       string // e.g. "~61%" or "<1%"; empty when CalibratedProb <= 0
-	HitReality      string // e.g. "61% est. · ~2 in 3" (Model Context)
-	VegasImplied    string // e.g. "13% implied · ~1 in 8" (Vegas Implied)
-	VegasReality    string // e.g. "13% implied (hits ~1 in 8 times)"
-	FairNoVig       string // e.g. "54% fair · ~1 in 2" (Fair No-Vig Est.)
-	RawModel        string // e.g. "56% model · ~5 in 9" (Model Context)
+	HitChance       string // e.g. "~61%" or "~0.4%"; empty when CalibratedProb <= 0
+	HitReality      string // e.g. "61% est." (Model Context)
+	VegasImplied    string // e.g. "13% implied" (Vegas Implied)
+	VegasReality    string // e.g. "13% implied"
+	FairNoVig       string // e.g. "54% fair" (Fair No-Vig Est.)
+	RawModel        string // e.g. "56% model" (Model Context)
 	HoldText        string // e.g. "4.5% hold"
 	TicketHoldText  string // e.g. "Book's cut on the whole ticket: ~21%" (slip drawer only)
 	CorrTaxText     string // e.g. "12.0% SGP tax"
@@ -583,11 +583,7 @@ func formatProbWithVerb(prob float64, verb string) string {
 	if pct == "" {
 		return ""
 	}
-	oneIn := parlay.FormatOneIn(prob)
-	if oneIn == "" {
-		return pct + " " + verb
-	}
-	return fmt.Sprintf("%s %s · %s", pct, verb, oneIn)
+	return pct + " " + verb
 }
 
 func formatHoldText(holdPct float64) string {
@@ -838,13 +834,17 @@ func formatHitChance(prob float64) string {
 	if prob <= 0 || prob >= 1 || math.IsNaN(prob) {
 		return ""
 	}
-	if prob < 0.005 {
-		return "<1%"
-	}
-	if prob > 0.995 {
+	pct := prob * 100
+	switch {
+	case pct < 0.05:
+		return "<0.1%"
+	case pct < 1:
+		return fmt.Sprintf("~%.1f%%", pct)
+	case pct > 99:
 		return ">99%"
+	default:
+		return fmt.Sprintf("~%d%%", int(math.Round(pct)))
 	}
-	return fmt.Sprintf("~%d%%", int(math.Round(prob*100)))
 }
 
 func payoutValueFromPillars(pillars []analyzer.PillarScore) (label, toneClass string) {

@@ -3865,7 +3865,6 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	detailBeforeBody := detailBefore.Body.String()
 	assert.Contains(t, detailBeforeBody, `data-provenance="Vegas Implied"`)
 	assert.Contains(t, detailBeforeBody, "60% implied")
-	assert.Contains(t, detailBeforeBody, "~2 in 3")
 	assert.Contains(t, detailBeforeBody, "43% implied")
 	assert.Contains(t, detailBeforeBody, "52% implied")
 	assert.Contains(t, detailBeforeBody, "tap to add")
@@ -3919,7 +3918,6 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, dockBody, "2 of 2")
 	assert.Contains(t, dockBody, "Implied chance from combined odds")
 	assert.Contains(t, dockBody, "31% implied")
-	assert.Contains(t, dockBody, "~1 in 3")
 }
 
 func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
