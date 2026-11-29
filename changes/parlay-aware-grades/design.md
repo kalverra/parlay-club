@@ -134,8 +134,8 @@ Record Book. That mismatch is deliberate for now (see Risks); the Record Book gr
 
 ### Fit context
 
-`LegFit` gains two numbers and a line, filled in `EvaluateSlip` right after `attachLegFits`, where the calibrated joint
-the Reach chip uses is in scope:
+`LegFit` gains two numbers and a line, filled in `EvaluateSlip` once the slip grade is built (after `attachLegFits`
+and the multi-leg grade), where the calibrated joint the Reach chip uses and `EstTicketDec` are in scope:
 
 ```go
 type LegFit struct {
@@ -327,7 +327,7 @@ Complexity: low (local additions to `LegFit` filled in one place, plus a formatt
 Risk: low (new fields and one drawer line; numbers are pinned by unit tests and the percent formatter by the existing
 template-wide test)
 
-- [ ] Move `formatImpliedChance` to `parlay.FormatChance` and point `web` at it; add `PayoutShare`, `WithoutProb`, and
+- [x] Move `formatImpliedChance` to `parlay.FormatChance` and point `web` at it; add `PayoutShare`, `WithoutProb`, and
       `TicketLine` to `LegFit`, filled in `EvaluateSlip` from `CalibratedProb` and `EstTicketDec`, and render
       `TicketLine` under the fit reasons in the drawer; cover the -1000 leg case, the same-game "about" case, and the
       no-lift case.

@@ -218,7 +218,8 @@ badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of A
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
 other slips), the model chip, the fit letter pill and role chip for the whole shared slip (plus up to 3 clickable
 Signal Pills), and the result. Tapping the fit pill or any Signal Pill opens the Build Grade drawer, which leads with
-**Why it fits this slip** reasons and one **On its own** line for the standalone Build Grade, then the Ground-Rule
+**Why it fits this slip** reasons, a ticket line (how much of the payout the leg carries and the chance without it),
+and one **On its own** line for the standalone Build Grade, then the Ground-Rule
 Banner, separated Market Reality vs. Slip Diagnostics, Why the line is here notes, optional cleanup nudge, and inline
 Layer 3 "Why?" popovers + Model Card. A matched player leg
 shows the player's portrait (or team logo, or initials); a team leg shows the team logo; a `TOTAL` leg shows paired away

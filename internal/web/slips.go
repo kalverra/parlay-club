@@ -2376,7 +2376,7 @@ func highlightsView(
 			Legs:                 pLegs,
 			Grade:                SlipGradeView(p.Grade),
 			CombinedOdds:         formatOdds(p.CombinedOdds),
-			CombinedImplied:      formatImpliedChance(parlay.ImpliedProb(p.CombinedOdds)),
+			CombinedImplied:      parlay.FormatChance(parlay.ImpliedProb(p.CombinedOdds)),
 			CombinedImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.CombinedOdds)),
 			Label:                p.Label,
 			Reason:               p.Reason,
@@ -2408,7 +2408,7 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		Line:          line,
 		Odds:          h.Row.Odds,
 		Price:         formatOdds(h.Row.Odds),
-		ImpliedChance: formatImpliedChance(parlay.ImpliedProb(h.Row.Odds)),
+		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(h.Row.Odds)),
 		ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(h.Row.Odds)),
 		Text:          h.Row.Text,
 		Grade:         LegGradeView(h.Grade),
@@ -2601,7 +2601,7 @@ func legViews(
 			SideBadge:     sideBadge,
 			SideClass:     sideClass,
 			Odds:          formatOdds(leg.Odds),
-			ImpliedChance: formatImpliedChance(parlay.ImpliedProb(leg.Odds)),
+			ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
 			ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
 			Model:         legModel(leg, games),
 			SplitLine:     splitLines[leg.ID],
@@ -2831,13 +2831,13 @@ func (h *slipHandlers) payoutView(
 		TotalCost:             money(totalCost),
 		Combined:              fmt.Sprintf("%.2fx", combined),
 		CombinedAmerican:      formatOdds(parlay.DecimalToAmerican(combined)),
-		CombinedImplied:       formatImpliedChance(parlay.DecimalImpliedProb(combined)),
+		CombinedImplied:       parlay.FormatChance(parlay.DecimalImpliedProb(combined)),
 		CombinedImpliedHuman:  formatImpliedHuman(parlay.DecimalImpliedProb(combined)),
 		EffectiveCombined:     effectiveCombined,
 		EffectiveAmerican:     effectiveAmerican,
 		Reference:             fmt.Sprintf("%.2fx", reference),
 		ReferenceAmerican:     formatOdds(parlay.DecimalToAmerican(reference)),
-		ReferenceImplied:      formatImpliedChance(parlay.DecimalImpliedProb(reference)),
+		ReferenceImplied:      parlay.FormatChance(parlay.DecimalImpliedProb(reference)),
 		ReferenceImpliedHuman: formatImpliedHuman(parlay.DecimalImpliedProb(reference)),
 		Return:                money(total),
 		Profit:                money(netProfit),
@@ -3523,25 +3523,6 @@ func formatOdds(odds int) string {
 	return strconv.Itoa(odds)
 }
 
-// formatImpliedChance formats a raw implied probability (0..1) as a compact
-// percentage string, returning "" for non-positive, >= 1, or non-finite values.
-func formatImpliedChance(prob float64) string {
-	if prob <= 0 || prob >= 1 || math.IsNaN(prob) || math.IsInf(prob, 0) {
-		return ""
-	}
-	pct := prob * 100
-	switch {
-	case pct < 0.1:
-		return "<0.1%"
-	case math.Round(pct*10) < 100:
-		return fmt.Sprintf("%.1f%%", pct)
-	case math.Round(pct) >= 100:
-		return ">99%"
-	default:
-		return fmt.Sprintf("%.0f%%", pct)
-	}
-}
-
 // money prints a dollar amount with two decimals.
 func money(value float64) string {
 	return fmt.Sprintf("$%.2f", value)
@@ -3631,7 +3612,7 @@ func slipLiveView(sp progress.SlipProgress, liveMode bool) SlipLiveView {
 		StatusLabel:    slipLiveStatusLabel(sp.State),
 		Summary:        sp.Summary,
 		LiveChance:     formatLiveChance(sp.State, sp.LiveProb),
-		PreGameChance:  formatImpliedChance(sp.PreGameProb),
+		PreGameChance:  parlay.FormatChance(sp.PreGameProb),
 		ProbDelta:      formatProbDelta(sp.ProbDelta, sp.ProbTrend),
 		ProbTrend:      sp.ProbTrend,
 		ScheduledCount: sp.ScheduledCount,
@@ -3654,7 +3635,7 @@ func legLiveView(lp progress.LegProgress, liveMode bool) *LegLiveView {
 		StatLabel:       statLabel,
 		ClockLabel:      lp.ClockLabel,
 		LiveChance:      formatLiveChance(lp.State, lp.LiveProb),
-		PreGameChance:   formatImpliedChance(lp.PreGameProb),
+		PreGameChance:   parlay.FormatChance(lp.PreGameProb),
 		ProbDelta:       formatProbDelta(lp.ProbDelta, lp.ProbTrend),
 		ProbTrend:       lp.ProbTrend,
 		Tone:            lp.Tone,
@@ -3846,7 +3827,7 @@ func formatLiveChance(state progress.State, prob float64) string {
 	case progress.StatePush, progress.StateVoid:
 		return ""
 	default:
-		return formatImpliedChance(prob)
+		return parlay.FormatChance(prob)
 	}
 }
 

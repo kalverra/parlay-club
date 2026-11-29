@@ -3,6 +3,8 @@ package analyzer
 import (
 	"fmt"
 	"math"
+
+	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 // Reach cap copy. The cap roasts the bet, not the person who picked it.
@@ -63,7 +65,7 @@ func applyReachCap(g SlipGrade, cfg V2Config) SlipGrade {
 		Line: fmt.Sprintf(
 			"Capped at %s: %s to hit. %s",
 			shownLetter,
-			formatCapChance(g.Reach.Pct),
+			parlay.FormatChance(g.Reach.Pct),
 			joke,
 		),
 	}
@@ -92,22 +94,4 @@ func squeezeReachScore(score, floor, ceiling int) int {
 	}
 	squeezed := floor + int(math.Round(float64(score-floor)*float64(span)/float64(100-floor)))
 	return min(squeezed, ceiling)
-}
-
-// formatCapChance prints a reach chance the way the Reach chip does.
-func formatCapChance(prob float64) string {
-	if prob <= 0 || prob >= 1 || math.IsNaN(prob) || math.IsInf(prob, 0) {
-		return ""
-	}
-	pct := prob * 100
-	switch {
-	case pct < 0.1:
-		return "<0.1%"
-	case math.Round(pct*10) < 100:
-		return fmt.Sprintf("%.1f%%", pct)
-	case math.Round(pct) >= 100:
-		return ">99%"
-	default:
-		return fmt.Sprintf("%.0f%%", pct)
-	}
 }

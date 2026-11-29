@@ -106,11 +106,21 @@ func (r LegRole) Label() string {
 // beside the standalone price grade, which stays in LegGrade.Letter and
 // LegGrade.Score.
 type LegFit struct {
-	Letter     string   // "A"–"F" fit letter
-	Score      int      // 0..100 fit score
-	Role       LegRole  // what the leg does for the ticket
-	CondProb   float64  // P(leg hits | the rest of the graded ticket)
-	PayoutLift float64  // ticket decimal with the leg ÷ without it (0 when unknown)
+	Letter     string  // "A"–"F" fit letter
+	Score      int     // 0..100 fit score
+	Role       LegRole // what the leg does for the ticket
+	CondProb   float64 // P(leg hits | the rest of the graded ticket)
+	PayoutLift float64 // ticket decimal with the leg ÷ without it (0 when unknown)
+	// PayoutShare is 1 - 1/PayoutLift: the share of the ticket payout this leg
+	// carries. Zero when the leg adds no lift.
+	PayoutShare float64
+	// WithoutProb is SlipGrade.CalibratedProb / CondProb: the ticket's chance
+	// to hit without this leg, clamped to (0, 1). Zero when unknown.
+	WithoutProb float64
+	// TicketLine is the one-line ticket context under the fit reasons, such as
+	// "Adds 1.10× to a 22.9× ticket, 9% of the payout." Empty when the leg adds
+	// no lift.
+	TicketLine string
 	Reasons    []string // 1–3 friendly lines naming the other legs and owners
 }
 

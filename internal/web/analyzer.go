@@ -78,6 +78,7 @@ type FitView struct {
 	Role         string   // friendly role label, e.g. "Stack piece"
 	RoleKey      string   // stable role key, e.g. "stack_piece"
 	Reasons      []string // 1–3 friendly lines naming the other legs and owners
+	TicketLine   string   // payout share and without-this-leg chance; empty when the leg adds no lift
 	OnItsOwn     string   // standalone grade, e.g. "B · Solid Build"
 }
 
@@ -577,7 +578,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		ReachKey:        reach.Key,
 		ReachLabel:      reach.Label,
 		ReachBarPct:     reachBar,
-		ReachPctText:    formatImpliedChance(reach.Pct),
+		ReachPctText:    parlay.FormatChance(reach.Pct),
 		Fit:             fitView,
 		BookCutSummary:  bookCutSummary,
 		SynergySummary:  synergySummary,
@@ -617,6 +618,7 @@ func buildFitView(fit *analyzer.LegFit, ownGrade, ownDescriptor string) *FitView
 		Role:         fit.Role.Label(),
 		RoleKey:      string(fit.Role),
 		Reasons:      fit.Reasons,
+		TicketLine:   fit.TicketLine,
 		OnItsOwn:     own,
 	}
 }
@@ -644,7 +646,7 @@ func formatModelHuman(prob float64) string {
 }
 
 func formatProbWithVerb(prob float64, verb string) string {
-	pct := formatImpliedChance(prob)
+	pct := parlay.FormatChance(prob)
 	if pct == "" {
 		return ""
 	}

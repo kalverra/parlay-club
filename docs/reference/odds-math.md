@@ -202,14 +202,14 @@ probabilities) and returns `0` when no legs count (`CombinedOdds` returns `1`).
 
 ### Implied chance display
 
-`internal/web` formats raw implied probabilities in two ways depending on the surface:
+The app formats raw implied probabilities in two ways depending on the surface:
 
 - **Human-first (`formatImpliedHuman`):** Leads with the implied percentage (`"52% implied"` or `"13% implied"`) ahead
   of secondary American odds on slip leg rows, pick board options, highlights, and research cards. In the Build Grade
   drawer's Market Reality box, `parlay.FormatImpliedReality` formats the same percent-only copy (`"13% implied"`,
   `"0.4% implied"` under 1%, `"<1% implied"` for vanishing chances, or `">99% implied"`).
-- **Compact percentage (`formatImpliedChance`):** Formats percentages for tight numeric chips and as the prefix inside
-  `formatImpliedHuman`:
+- **Compact percentage (`parlay.FormatChance`):** Formats percentages for tight numeric chips, as the prefix inside
+  `formatImpliedHuman`, and in analyzer copy such as the Reach cap and leg-fit ticket line:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |

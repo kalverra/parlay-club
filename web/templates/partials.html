@@ -3558,6 +3558,11 @@
           <li>{{.}}</li>
         {{end}}
       </ul>
+      {{if .Grade.Fit.TicketLine}}
+        <p class="border-t border-line pt-1.5 text-[11px] leading-snug text-ink-muted break-words" data-leg-ticket-line>
+          {{.Grade.Fit.TicketLine}}
+        </p>
+      {{end}}
       {{if .Grade.Fit.OnItsOwn}}
         <p class="border-t border-line pt-1.5 text-[11px] text-ink-muted" data-on-its-own>
           On its own: <span class="font-semibold text-ink">{{.Grade.Fit.OnItsOwn}}</span>

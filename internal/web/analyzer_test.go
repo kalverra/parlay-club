@@ -1639,6 +1639,9 @@ func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 		assert.Contains(t, body, `data-leg-fit="`, path)
 		assert.Contains(t, body, `data-leg-role="`, path)
 		assert.Contains(t, body, "data-leg-fit-reasons", path)
+		assert.Contains(t, body, "data-leg-ticket-line", path)
+		assert.Contains(t, text, "of the payout", path)
+		assert.Contains(t, text, "about ", path, "the same-game ticket payout is an estimate")
 		assert.Contains(t, body, "data-on-its-own", path)
 		assert.Contains(t, text, "On its own:", path)
 		assert.Less(t, strings.Index(body, "data-leg-fit-reasons"),

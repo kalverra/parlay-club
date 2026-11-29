@@ -221,6 +221,69 @@ func TestV2_ChalkCapsTheFavoriteFitButNotItsStandaloneGrade(t *testing.T) {
 	assertFriendlyV2Tone(t, fit.Reasons...)
 }
 
+func TestV2_FitTicketContextPricesAHeavyFavorite(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	legs, games := crossGameSpreadSlip(3)
+	legs[0].Odds = -1000
+	gameID := legs[0].GameID
+	game := games[gameID]
+	key := analyzer.SharpKey{MarketType: "SPREAD", Team: legs[0].Team, Side: "TEAM"}
+	quote := game.Sharp[key]
+	quote.FairProb = 0.90
+	quote.PowerFairProb = 0.90
+	game.Sharp[key] = quote
+	games[gameID] = game
+
+	eval := v2.EvaluateSlip(legs, games, nil)
+	require.NotNil(t, eval.Grade.LegGrades[0].Fit)
+	fit := eval.Grade.LegGrades[0].Fit
+
+	assert.InDelta(t, 1.10, fit.PayoutLift, 1e-9)
+	assert.InDelta(t, 0.090909, fit.PayoutShare, 1e-5)
+	require.Greater(t, fit.WithoutProb, 0.0)
+	assert.InDelta(t, eval.Grade.CalibratedProb/fit.CondProb, fit.WithoutProb, 1e-9)
+
+	line := fit.TicketLine
+	assert.Contains(t, line, "Adds 1.10×")
+	assert.Contains(t, line, "9% of the payout")
+	assert.Contains(t, line, "Without it:")
+	assert.Contains(t, line, "to hit, not ")
+	assert.NotContains(t, line, "about ", "cross-game ticket prices are not estimated")
+}
+
+func TestV2_SameGameFitTicketLineSaysAbout(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	legs, games, stats := shootoutStackFixture()
+
+	eval := v2.EvaluateSlip(legs, games, stats)
+	require.Greater(t, eval.Grade.CorrTaxPct, 0.0, "the fixture stacks one game")
+	for i := range legs {
+		require.NotNil(t, eval.Grade.LegGrades[i].Fit)
+		line := eval.Grade.LegGrades[i].Fit.TicketLine
+		assert.Contains(t, line, "about ", "a same-game ticket payout is an estimate")
+		assert.Contains(t, line, "of the payout")
+	}
+}
+
+func TestV2_LegWithoutLiftHasNoTicketLine(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	legs, games := crossGameSpreadSlip(3)
+	legs[2].Odds = 0
+
+	eval := v2.EvaluateSlip(legs, games, nil)
+	require.NotNil(t, eval.Grade.LegGrades[2].Fit)
+	fit := eval.Grade.LegGrades[2].Fit
+	assert.Zero(t, fit.PayoutLift)
+	assert.Zero(t, fit.PayoutShare)
+	assert.Empty(t, fit.TicketLine)
+}
+
 func TestV2_SingleLegSlipHasNoFit(t *testing.T) {
 	t.Parallel()
 

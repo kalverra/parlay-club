@@ -204,3 +204,24 @@ func FormatImpliedReality(prob float64) string {
 		return fmt.Sprintf("%d%% implied", int(math.Round(pct)))
 	}
 }
+
+// FormatChance formats a probability in (0, 1) as a compact percentage for
+// tight numeric chips, returning "" for non-positive, >= 1, or non-finite
+// values. It keeps one decimal under 10% so small chances stay legible and
+// reads "<0.1%" or ">99%" at the extremes.
+func FormatChance(prob float64) string {
+	if !(prob > 0 && prob < 1) || math.IsNaN(prob) || math.IsInf(prob, 0) {
+		return ""
+	}
+	pct := prob * 100
+	switch {
+	case pct < 0.1:
+		return "<0.1%"
+	case math.Round(pct*10) < 100:
+		return fmt.Sprintf("%.1f%%", pct)
+	case math.Round(pct) >= 100:
+		return ">99%"
+	default:
+		return fmt.Sprintf("%.0f%%", pct)
+	}
+}

@@ -201,12 +201,3 @@ func TestShownLetterFallsBackToTheBuildLetter(t *testing.T) {
 	assert.Equal(t, "A", (SlipGrade{Letter: "A"}).ShownLetter())
 	assert.Equal(t, "C", (SlipGrade{Letter: "A", Capped: &ReachCap{Letter: "C"}}).ShownLetter())
 }
-
-func TestFormatCapChance(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, "4.8%", formatCapChance(0.048))
-	assert.Equal(t, "0.4%", formatCapChance(0.004))
-	assert.Equal(t, "<0.1%", formatCapChance(0.0004))
-	assert.Empty(t, formatCapChance(0))
-}

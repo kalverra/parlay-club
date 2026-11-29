@@ -54,7 +54,7 @@ Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–
 Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
 
 - **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. On a slip, each leg pill leads with its fit letter and a role chip, and the slip card adds a Reach chip ("Lottery ticket · 0.4% to hit") after the Build Grade pill; when Reach caps the shown letter, the slip pill shows that capped letter and its roast descriptor. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons come first and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, a view-only **Reach cap** row with the cap line when Reach capped the shown letter, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons and a ticket line come first and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, a view-only **Reach cap** row with the cap line when Reach capped the shown letter, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows
@@ -116,13 +116,9 @@ anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
 
 ### Leg fit and roles on a slip
 
-`EvaluateSlip` also grades each leg by what it does for the ticket. `LegGrade.Fit` (`*LegFit`) sits beside the
-standalone price grade; `LegGrade.Letter` and `Score` never move, so board rows, the explorer, research, and eval leg
-bands keep reading price. Fit is leave-one-out, computed only when the ticket has two or more graded legs:
-`CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`, and
-the fit score is `evToPriceScore(CondProb × PayoutLift − 1)`. A cross-game leg with no warnings lands on its standalone
-score; same-game legs use their per-game copula group, so a correlated stack lifts less than its leg decimals and a
-fight cuts deeper.
+`EvaluateSlip` also grades each leg by what it does for the ticket. `LegGrade.Fit` (`*LegFit`) sits beside the standalone price grade; `LegGrade.Letter` and `Score` never move, so board rows, the explorer, research, and eval leg bands keep reading price. Fit is leave-one-out, computed only when the ticket has two or more graded legs: `CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`, and the fit score is `evToPriceScore(CondProb × PayoutLift − 1)`.
+A cross-game leg with no warnings lands on its standalone score; same-game legs use their per-game copula group, so a correlated stack lifts less than its leg decimals and a fight cuts deeper.
+`PayoutShare = 1 − 1/PayoutLift` and `WithoutProb = CalibratedProb / CondProb` price the leg's payout share and the chance without it; `TicketLine` renders both under the reasons, says `about` for same-game estimates, and stays empty when the leg adds no lift.
 
 Only signals naming the leg move its fit. A positive pair (`>= 0.15`) adds the single `+3` stack credit; a negative pair
 or a `trailing_rb`, `total_contradiction`, `blowout_passing`, `book_combo_ineligible`, or `book_combo_restricted`

@@ -246,6 +246,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 		e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est),
 		e.cfg,
 	)
+	attachFitTicketContext(slipGrade)
 	return SlipEvaluation{
 		Warnings: warnings,
 		Grade:    slipGrade,

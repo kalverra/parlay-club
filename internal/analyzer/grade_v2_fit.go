@@ -117,6 +117,53 @@ func (e *V2Engine) attachLegFits(
 	}
 }
 
+// attachFitTicketContext fills each leg fit with the ticket-level numbers that
+// only exist once the slip grade is built: the share of the payout the leg
+// carries and the ticket's chance without it. SlipGrade.CalibratedProb is the
+// calibrated joint behind the Reach chip, so the "not X%" copy always matches.
+func attachFitTicketContext(g SlipGrade) {
+	for i := range g.LegGrades {
+		fit := g.LegGrades[i].Fit
+		if fit == nil {
+			continue
+		}
+		if fit.PayoutLift > 1 {
+			fit.PayoutShare = 1 - 1/fit.PayoutLift
+		}
+		if g.CalibratedProb > 0 && fit.CondProb > 0 {
+			fit.WithoutProb = clampProb(g.CalibratedProb/fit.CondProb, 0, 1)
+		}
+		fit.TicketLine = buildTicketLine(fit, g)
+	}
+}
+
+// buildTicketLine writes the one-line ticket context for a leg. The ticket
+// payout is the slip's estimated decimal, called "about" when a same-game group
+// makes that number an estimate rather than a listed price.
+func buildTicketLine(fit *LegFit, g SlipGrade) string {
+	if fit.PayoutLift <= 1 || g.EstTicketDec <= 1 {
+		return ""
+	}
+	ticket := fmt.Sprintf("a %.1f× ticket", g.EstTicketDec)
+	if g.CorrTaxPct > 0 {
+		ticket = fmt.Sprintf("a ticket of about %.1f×", g.EstTicketDec)
+	}
+	line := fmt.Sprintf(
+		"Adds %.2f× to %s, %d%% of the payout.",
+		fit.PayoutLift,
+		ticket,
+		int(math.Round(fit.PayoutShare*100)),
+	)
+	if fit.WithoutProb > 0 && g.CalibratedProb > 0 {
+		line += fmt.Sprintf(
+			" Without it: %s to hit, not %s.",
+			parlay.FormatChance(fit.WithoutProb),
+			parlay.FormatChance(g.CalibratedProb),
+		)
+	}
+	return line
+}
+
 // estimateLeaveOneOutGroup prices one game group without leaveIdx so the fit
 // can compare the ticket with and without that leg. An empty group is the
 // neutral ticket: joint 1 and payout 1.

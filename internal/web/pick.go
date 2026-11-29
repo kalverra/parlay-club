@@ -1438,7 +1438,7 @@ func (h *slipHandlers) dockFrom(
 			SideBadge:     sideBadge,
 			SideClass:     sideClass,
 			Odds:          formatOdds(leg.Odds),
-			ImpliedChance: formatImpliedChance(parlay.ImpliedProb(leg.Odds)),
+			ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
 			ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
 			Locked:        locked,
 		}
@@ -1460,7 +1460,7 @@ func (h *slipHandlers) dockFrom(
 	combined := parlay.CombinedOdds(combinedLegs)
 	view.Combined = fmt.Sprintf("%.2fx", combined)
 	view.CombinedAmerican = formatOdds(parlay.DecimalToAmerican(combined))
-	view.CombinedImplied = formatImpliedChance(parlay.DecimalImpliedProb(combined))
+	view.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
 	view.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
 
 	gamesByID, stats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
@@ -1659,7 +1659,7 @@ func pickRowView(
 		Side:          row.Side,
 		Odds:          row.Odds,
 		Price:         formatOdds(row.Odds),
-		ImpliedChance: formatImpliedChance(parlay.ImpliedProb(row.Odds)),
+		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
 		ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
 		Text:          row.Text,
 		PickID:        row.Picked,
@@ -1772,7 +1772,7 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 		Side:          db.StringValue(leg.Side),
 		Odds:          leg.Odds,
 		Price:         formatOdds(leg.Odds),
-		ImpliedChance: formatImpliedChance(parlay.ImpliedProb(leg.Odds)),
+		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
 		Text:          leg.Selection,
 		PickID:        leg.ID,
 		ResearchURL:   betResearchHref(db.LegSelection(leg), pickFromURL(slip.ID, db.StringValue(leg.GameID)), slip.ID),

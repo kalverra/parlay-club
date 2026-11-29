@@ -659,7 +659,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.KickoffFallback = kickoffFallback(bet.Kickoff)
 	view.Odds = bet.Odds
 	view.OddsText = formatOdds(bet.Odds)
-	view.Implied = formatImpliedChance(parlay.ImpliedProb(bet.Odds))
+	view.Implied = parlay.FormatChance(parlay.ImpliedProb(bet.Odds))
 	view.ImpliedHuman = formatImpliedHuman(parlay.ImpliedProb(bet.Odds))
 	view.LineInput = researchLineText(bet.Line)
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
@@ -1014,7 +1014,7 @@ func betPriceTexts(odds int) (string, string) {
 	if odds == 0 {
 		return "", ""
 	}
-	return formatOdds(odds), formatImpliedChance(parlay.ImpliedProb(odds))
+	return formatOdds(odds), parlay.FormatChance(parlay.ImpliedProb(odds))
 }
 
 // betDevigEdge removes the vig from books that price both sides and reports the
@@ -1066,10 +1066,10 @@ func betDevigEdge(odds []db.Odds, row board.Row, game db.Game, bestPrice int) (s
 	implied := parlay.ImpliedProb(bestPrice)
 	edge := fair - implied
 	if math.Abs(edge) < 0.001 {
-		return "Even", fmt.Sprintf("De-vig fair %s at the best price", formatImpliedChance(fair))
+		return "Even", fmt.Sprintf("De-vig fair %s at the best price", parlay.FormatChance(fair))
 	}
 	return fmt.Sprintf("%+.1f%%", edge*100),
-		fmt.Sprintf("De-vig fair %s at the best price", formatImpliedChance(fair))
+		fmt.Sprintf("De-vig fair %s at the best price", parlay.FormatChance(fair))
 }
 
 // betSameMarketLine reports whether a two-way book row sits on the bet's line.
@@ -1948,7 +1948,7 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			KickoffFallback: kickoffFallback(row.Kickoff),
 			Odds:            formatOdds(row.Odds),
 			OddsValue:       row.Odds,
-			Implied:         formatImpliedChance(parlay.ImpliedProb(row.Odds)),
+			Implied:         parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
 			ImpliedHuman:    formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
 			GradeLetter:     scored.Grade.Letter,
 			GradeDisplay:    scored.Grade.Diagnostics.DisplayGrade,
