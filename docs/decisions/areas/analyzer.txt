@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Grade legs by how they fit the parlay](../leg-fit-grades.md) (2026-11-29): Grade each leg by what it does for the ticket it sits on, price same-game legs the way books actually price them, and show how likely the whole ticket is to hit next to its letter.
 - [Ground Build Grades in market facts and real data](../market-grounded-grades.md) (2026-11-29): Build Grades score only what the market and the slip can show, the prop model speaks as a labeled lean until it beats real sportsbook lines, and every model metric names the real data behind it.
 - [Reframe grades around slip construction and market reality](../slip-build-grades.md) (2026-11-28): Reframe grades around slip construction and Vegas reality, reveal the math in three progressive layers with post-game badges, and split evals into explaining Vegas vs. beating Vegas.
 - [Sharp-friend analyzer](../analyzer.md): Add a deterministic rules engine that reviews the whole slip and shows friendly, non-blocking heads-ups to everyone, including pairings across two people's legs.
