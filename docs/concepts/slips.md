@@ -400,9 +400,9 @@ The dock shows "Your picks", `Picked of Limit`, the combined price, and its impl
 The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs (each with an Over/Under badge
 when applicable, odds, muted implied chance, and the fit letter and role chip computed against the whole shared slip,
 friends' legs included), remove buttons (or "Locked" after kickoff), progress ("1 of 2"), analyzer warnings for those
-legs, the slip breakdown with its Reach chip, and "Done" or "Review and lock in" at the limit. Both the dock
-(`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count and
-price without a reload.
+legs, the slip breakdown with its Reach chip and on-pace chip, and "Done" or "Review and lock in" at the limit.
+Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change
+updates the count and price without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -485,6 +485,14 @@ Grades sit above results: the A–F pill is the analyzer's pre-kickoff construct
 what happened. On settled slips (`WON` or `LOST`) with a pre-kickoff Build Grade, the slip header also stamps a
 **Process vs. Outcome** badge (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation` via
 `analyzer.ClassifyProcessResult`). See [Analyzer](analyzer.md#what-the-banner-shows).
+
+A slip that is short of its target also says where it is headed. The slip panel's glance card and the pick tray put a
+muted **On pace** chip after the Reach chip ("On pace: Lottery ticket · 0.5% at 6"), and the Build Grade drawer repeats
+it as a full sentence under the Reach bar ("On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a
+favorite."). `analyzer.OnPaceFor` takes the geometric mean of the graded legs' calibrated joint chance, raises it to
+the slip's target—every member's `LegsPerMember` quota, or the legs already on the slip when that is larger, the same
+`slips.TargetLegs` the sibling `x/y Picks` label uses—and bands the result through the same Reach thresholds. The chip
+disappears once the slip reaches its target, when the slip has no Reach, and when no leg is graded.
 
 Any slip member can grade any leg, not just their own, at any time; locking in or a kickoff does not stop a grade. The
 result chip on each leg opens a menu of `PENDING`, `WON`, `LOST`, `PUSH`, and `VOID`. Each choice sends

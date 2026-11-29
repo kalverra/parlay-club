@@ -346,7 +346,7 @@ pure function with table tests)
       geometric-mean projection and band lines; pass `target` into `analyzerView` from the slip page and the tray;
       render the on-pace chip and drawer line; cover the 3-of-6, at-target, one-leg, and 3-of-8 cases and the
       phone-width check. Add **On pace** to `GLOSSARY.md`.
-- [ ] Docs: describe the on-pace chip in `docs/concepts/slips.md` and `docs/concepts/analyzer.md`.
+- [x] Docs: describe the on-pace chip in `docs/concepts/slips.md` and `docs/concepts/analyzer.md`.
 
 ### Phase 4: Roast the roles
 
