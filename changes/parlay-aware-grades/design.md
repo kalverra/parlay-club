@@ -134,8 +134,8 @@ Record Book. That mismatch is deliberate for now (see Risks); the Record Book gr
 
 ### Fit context
 
-`LegFit` gains two numbers and a line, filled in `EvaluateSlip` once the slip grade is built (after `attachLegFits`
-and the multi-leg grade), where the calibrated joint the Reach chip uses and `EstTicketDec` are in scope:
+`LegFit` gains two numbers and a line, filled in `EvaluateSlip` once the slip grade is built (after `attachLegFits` and
+the multi-leg grade), where the calibrated joint the Reach chip uses and `EstTicketDec` are in scope:
 
 ```go
 type LegFit struct {
@@ -331,7 +331,7 @@ template-wide test)
       `TicketLine` to `LegFit`, filled in `EvaluateSlip` from `CalibratedProb` and `EstTicketDec`, and render
       `TicketLine` under the fit reasons in the drawer; cover the -1000 leg case, the same-game "about" case, and the
       no-lift case.
-- [ ] Docs: add the ticket line to the leg-fit section of `docs/reference/analyzer-rules.md` and the drawer description
+- [x] Docs: add the ticket line to the leg-fit section of `docs/reference/analyzer-rules.md` and the drawer description
   in `docs/concepts/analyzer.md`.
 
 ### Phase 3: Show where a short slip is headed

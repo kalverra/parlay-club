@@ -339,11 +339,14 @@ A single-leg slip mirrors that leg's score, letter, meters, and `CalibratedProb`
 `LegGrade.Letter` and `LegGrade.Score` stay the standalone price grade. Fit is leave-one-out: `CondProb` divides the
 leg's game-group copula joint by the same group without the leg (cross-game legs divide by `1`), `PayoutLift` divides
 `EstTicketDec` by the ticket decimal without the leg, and the base score is `evToPriceScore(CondProb * PayoutLift - 1)`.
+The drawer renders a `TicketLine` under the fit reasons that prices the leg against the whole ticket.
 `PayoutShare = 1 - 1/PayoutLift` is the share of the ticket payout the leg carries, and
-`WithoutProb = CalibratedProb / CondProb` is the calibrated ticket chance without it. Each fit also carries a
-`TicketLine` such as `Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%.` The ticket
-decimal reads `about` when `CorrTaxPct > 0`, because a same-game group makes it an estimate rather than a listed price.
-A leg with no lift has no line.
+`WithoutProb = CalibratedProb / CondProb` is the calibrated ticket chance without it, so the "not X%" copy divides the
+same joint the Reach chip shows. The line reads
+`Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%.` Both chances go through
+`parlay.FormatChance`, so sub-1% numbers keep the chip's one-decimal form. The ticket decimal reads `about` when
+`CorrTaxPct > 0`, because a same-game group makes it an estimate rather than a listed price. A leg with no lift has no
+line; a one-leg slip has no fit, and a thin slip has no `EstTicketDec` to quote.
 A cross-game leg with no warnings therefore equals its standalone `Price & Vig` score. Thin legs are left out of the fit
 ticket; the gradable legs still fit against each other and say so in their reasons. A one-leg slip has no fit.
 
