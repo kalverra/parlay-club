@@ -553,6 +553,23 @@ func writeReportText(w io.Writer, r eval.Report) error {
 			return err
 		}
 	}
+	ew.printf("\nSlip Monotonic: %v\n", r.SlipMonotonic)
+
+	ew.println("\nPrice Bands:")
+	ew.println("Legs:")
+	if ew.err != nil {
+		return ew.err
+	}
+	if err := writeBandsTable(w, r.PriceBands.LegBands); err != nil {
+		return err
+	}
+	ew.println("Slips:")
+	if ew.err != nil {
+		return ew.err
+	}
+	if err := writeBandsTable(w, r.PriceBands.SlipBands); err != nil {
+		return err
+	}
 	if len(r.TicketPrice) > 0 {
 		ew.println("\nTicket Price Check (estimate vs. logged wagers):")
 		if ew.err != nil {
@@ -897,6 +914,13 @@ func writeReportSectionsMarkdown(ew *errWriter, r eval.Report) {
 		ew.printf("\n#### Slip Calibration\n\n")
 		writeBandsMarkdown(ew, r.SlipBands)
 	}
+	ew.printf("\nSlip Monotonic: `%v`\n", r.SlipMonotonic)
+
+	ew.printf("\n#### Price Bands\n\n")
+	ew.printf("**Legs**\n\n")
+	writeBandsMarkdown(ew, r.PriceBands.LegBands)
+	ew.printf("\n**Slips**\n\n")
+	writeBandsMarkdown(ew, r.PriceBands.SlipBands)
 
 	if len(r.TicketPrice) > 0 {
 		ew.printf("\n#### Ticket Price Check\n\n")

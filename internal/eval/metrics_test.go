@@ -129,6 +129,9 @@ func TestEvaluate(t *testing.T) {
 				assert.True(t, r.LegMonotonic)
 				assert.True(t, r.LegMonotonicWin)
 				assert.True(t, r.LegMonotonicLift)
+				assert.True(t, r.SlipMonotonic)
+				require.Len(t, r.PriceBands.LegBands, 6)
+				require.Len(t, r.PriceBands.SlipBands, 6)
 				for _, b := range r.LegBands {
 					assert.Zero(t, b.Total)
 					assert.Zero(t, b.Decided)
@@ -1776,4 +1779,134 @@ func TestSuiteReportSlipGrades(t *testing.T) {
 
 	suite.ActiveRubric = "missing"
 	assert.Equal(t, map[int64]string{100: "C"}, suite.SlipGrades("unknown"))
+}
+
+// priceBandEngine grades every leg and slip A while its Price efficiency row
+// varies by leg ID, so the test can prove price bands follow the component
+// instead of the letter.
+type priceBandEngine struct{}
+
+func (priceBandEngine) Name() string { return "price-band-test" }
+
+func (priceBandEngine) pricePoints(id int64) int {
+	switch id {
+	case 1:
+		return 65 // C
+	case 2:
+		return 90 // A
+	default:
+		return 40 // F
+	}
+}
+
+func (priceBandEngine) breakdown(id int64) []analyzer.GradeComponent {
+	return []analyzer.GradeComponent{{
+		Key:    analyzer.ComponentKeyPriceEfficiency,
+		Label:  analyzer.ComponentLabelPriceEfficiency,
+		Points: priceBandEngine{}.pricePoints(id),
+	}}
+}
+
+func (e priceBandEngine) ScoreLeg(
+	leg analyzer.Leg,
+	_ map[string]analyzer.Game,
+	_ map[string]analyzer.PlayerStats,
+) analyzer.LegGrade {
+	return analyzer.LegGrade{Letter: "A", Score: 90, Breakdown: e.breakdown(leg.ID)}
+}
+
+func (e priceBandEngine) EvaluateSlip(
+	legs []analyzer.Leg,
+	_ map[string]analyzer.Game,
+	_ map[string]analyzer.PlayerStats,
+) analyzer.SlipEvaluation {
+	id := int64(0)
+	if len(legs) > 0 {
+		id = legs[0].ID
+	}
+	letter := "A"
+	if id == 2 {
+		letter = "C"
+	}
+	grades := make([]analyzer.LegGrade, len(legs))
+	for i, leg := range legs {
+		grades[i] = analyzer.LegGrade{Letter: "A", Score: 90, Breakdown: e.breakdown(leg.ID)}
+	}
+	return analyzer.SlipEvaluation{Grade: analyzer.SlipGrade{
+		Letter:    letter,
+		Score:     90,
+		Breakdown: e.breakdown(id),
+		LegGrades: grades,
+	}}
+}
+
+func TestEvaluatePriceBandsAndSlipMonotonic(t *testing.T) {
+	t.Parallel()
+
+	leg := func(id int64, res parlay.Result) ReplayedLeg {
+		return ReplayedLeg{
+			Leg:         analyzer.Leg{ID: id, GameID: "g1", Market: "REC_YDS", Odds: 100},
+			Result:      res,
+			DecimalOdds: 2.0,
+		}
+	}
+	dataset := func(aResult, cResult parlay.Result) ReplayDataset {
+		return ReplayDataset{Weeks: []ReplayedWeek{{
+			Season:  2025,
+			WeekNum: 4,
+			Slips: []ReplayedSlip{
+				{SlipID: 1, Result: aResult, CombinedOdds: 2.0, Legs: []ReplayedLeg{leg(1, aResult)}},
+				{SlipID: 2, Result: cResult, CombinedOdds: 2.0, Legs: []ReplayedLeg{leg(2, cResult)}},
+			},
+		}}}
+	}
+
+	tests := []struct {
+		name         string
+		aResult      parlay.Result
+		cResult      parlay.Result
+		wantSlipMono bool
+	}{
+		{name: "matching ROI by letter stays monotonic", aResult: parlay.Won, cResult: parlay.Won, wantSlipMono: true},
+		{
+			name:         "lower letter with better ROI breaks monotonicity",
+			aResult:      parlay.Lost,
+			cResult:      parlay.Won,
+			wantSlipMono: false,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			report := EvaluateEngine(dataset(tc.aResult, tc.cResult), priceBandEngine{})
+
+			assert.Equal(t, tc.wantSlipMono, report.SlipMonotonic)
+
+			// Leg ID 1 prices as C and leg ID 2 as A, even though both grade A.
+			priceA, ok := bandByName(report.PriceBands.LegBands, "A")
+			require.True(t, ok)
+			assert.Equal(t, 1, priceA.Total)
+			assert.Equal(t, 1, priceA.Decided)
+			priceC, ok := bandByName(report.PriceBands.LegBands, "C")
+			require.True(t, ok)
+			assert.Equal(t, 1, priceC.Total)
+			assert.Equal(t, 1, priceC.Decided)
+			ungraded, ok := bandByName(report.PriceBands.LegBands, ungradedBand)
+			require.True(t, ok)
+			assert.Zero(t, ungraded.Total)
+
+			priceSlipA, ok := bandByName(report.PriceBands.SlipBands, "A")
+			require.True(t, ok)
+			assert.Equal(t, 1, priceSlipA.Total)
+			priceSlipC, ok := bandByName(report.PriceBands.SlipBands, "C")
+			require.True(t, ok)
+			assert.Equal(t, 1, priceSlipC.Total)
+
+			// The regular letter bands still bucket by Letter, not price.
+			letterA, ok := bandByName(report.LegBands, "A")
+			require.True(t, ok)
+			assert.Equal(t, 2, letterA.Total)
+		})
+	}
 }

@@ -116,6 +116,14 @@ type TicketPriceGap struct {
 	MedianGapPct float64 `json:"median_gap_pct"` // (EstTicketDec - logged) / logged, in percent
 }
 
+// PriceBands groups leg and slip bands bucketed by the Price efficiency
+// component's letter. It keeps price quality measurable on its own, apart from
+// reach and script, on rubrics that emit a grade breakdown.
+type PriceBands struct {
+	LegBands  []BandStats `json:"leg_bands"`
+	SlipBands []BandStats `json:"slip_bands"`
+}
+
 // WeekSummary holds per-week calibration and overall leg performance.
 type WeekSummary struct {
 	Season      int         `json:"season"`
@@ -140,6 +148,7 @@ type Report struct {
 	MarketBeating     MarketBeatingMetrics     `json:"market_beating"`
 	LegBands          []BandStats              `json:"leg_bands"`
 	SlipBands         []BandStats              `json:"slip_bands"`
+	PriceBands        PriceBands               `json:"price_bands"`
 	TicketPrice       []TicketPriceGap         `json:"ticket_price,omitempty"`
 	Weekly            []WeekSummary            `json:"weekly"`
 	Factors           []FactorStats            `json:"factors"`
@@ -147,6 +156,7 @@ type Report struct {
 	LegMonotonic      bool                     `json:"leg_monotonic"`
 	LegMonotonicWin   bool                     `json:"leg_monotonic_win"`
 	LegMonotonicLift  bool                     `json:"leg_monotonic_lift"`
+	SlipMonotonic     bool                     `json:"slip_monotonic"`
 	legOutcomes       []legOutcome
 	slipOutcomes      []slipOutcome
 }
@@ -633,6 +643,8 @@ func evaluateWithEngine(
 ) Report {
 	legBands := newBandAccumMap()
 	slipBands := newBandAccumMap()
+	priceLegBands := newBandAccumMap()
+	priceSlipBands := newBandAccumMap()
 	factors := make(map[string]*factorAccum)
 	slipFactors := make(map[string]*factorAccum)
 	ticketPrice := newTicketPriceAccum()
@@ -653,6 +665,9 @@ func evaluateWithEngine(
 			dec := legDecimalOdds(rl)
 			legBands[band].add(rl.Result, dec)
 			legBands[band].addLineMove(rl.LineMove)
+			priceBand := priceBandFor(lg.Breakdown)
+			priceLegBands[priceBand].add(rl.Result, dec)
+			priceLegBands[priceBand].addLineMove(rl.LineMove)
 			weekLegBands[band].add(rl.Result, dec)
 			weekLegBands[band].addLineMove(rl.LineMove)
 			weekOverallLegs.add(rl.Result, dec)
@@ -695,6 +710,7 @@ func evaluateWithEngine(
 			slipDec := slipDecimalOdds(slip)
 			slipBands[slipBand].add(slip.Result, slipDec)
 			weekSlipBands[slipBand].add(slip.Result, slipDec)
+			priceSlipBands[priceBandFor(slipGrade.Breakdown)].add(slip.Result, slipDec)
 			calib.addSlip(slip, slipGrade)
 			if slip.Result == parlay.Won || slip.Result == parlay.Lost {
 				recordFactors(slipFactors, factorLabels, slipGrade.Factors, slip.Result, slipDec)
@@ -746,6 +762,10 @@ func evaluateWithEngine(
 
 	legBandStats := finalizeBandStats(legBands)
 	slipBandStats := finalizeBandStats(slipBands)
+	priceBandStats := PriceBands{
+		LegBands:  finalizeBandStats(priceLegBands),
+		SlipBands: finalizeBandStats(priceSlipBands),
+	}
 	monoWin, monoLift := checkMonotonicity(legBandStats)
 
 	totalSamples := dataset.Coverage.TotalLegs
@@ -769,6 +789,7 @@ func evaluateWithEngine(
 		MarketBeating:     beatMetrics,
 		LegBands:          legBandStats,
 		SlipBands:         slipBandStats,
+		PriceBands:        priceBandStats,
 		TicketPrice:       ticketPrice.stats(),
 		Weekly:            weekly,
 		Factors:           finalizeFactorStats(factors),
@@ -776,6 +797,7 @@ func evaluateWithEngine(
 		LegMonotonic:      monoWin && monoLift,
 		LegMonotonicWin:   monoWin,
 		LegMonotonicLift:  monoLift,
+		SlipMonotonic:     checkROIMonotonicity(slipBandStats),
 		legOutcomes:       outcomes,
 		slipOutcomes:      slipOutcomes,
 	}
@@ -985,6 +1007,35 @@ func normalizeBand(letter string) string {
 	default:
 		return ungradedBand
 	}
+}
+
+// priceBandFor buckets a grade by its Price efficiency row. A rubric with no
+// breakdown leaves the grade ungraded, matching how its letter is treated.
+func priceBandFor(breakdown []analyzer.GradeComponent) string {
+	for _, c := range breakdown {
+		if c.Key == analyzer.ComponentKeyPriceEfficiency {
+			return normalizeBand(analyzer.ScoreLetter(c.Points))
+		}
+	}
+	return ungradedBand
+}
+
+// checkROIMonotonicity reports whether flat ROI fails to rise as the letter
+// falls. It is a report flag, not a gate: small samples make slippage common.
+func checkROIMonotonicity(bands []BandStats) bool {
+	hasPrev := false
+	var prev BandStats
+	for _, b := range bands {
+		if b.Band == ungradedBand || b.Decided == 0 {
+			continue
+		}
+		if hasPrev && b.FlatROI > prev.FlatROI {
+			return false
+		}
+		prev = b
+		hasPrev = true
+	}
+	return true
 }
 
 func legDecimalOdds(rl ReplayedLeg) float64 {

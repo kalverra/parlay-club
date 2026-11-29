@@ -200,6 +200,8 @@ func TestEvalCLI(t *testing.T) {
 		assert.Contains(t, md, "**Data Coverage:** legs=236")
 		assert.Contains(t, md, "| Band | Total | Decided | W-L-P |")
 		assert.Contains(t, md, "#### Slip Calibration")
+		assert.Contains(t, md, "Slip Monotonic:")
+		assert.Contains(t, md, "#### Price Bands")
 		assert.Contains(t, md, "#### Top Factor Attribution")
 		assert.Contains(t, md, "#### Slip Factor Attribution")
 		assert.Contains(t, md, "blowout_passing")
@@ -214,6 +216,8 @@ func TestEvalCLI(t *testing.T) {
 
 		text := out.String()
 		assert.Contains(t, text, "Slip Factor Attribution:")
+		assert.Contains(t, text, "Slip Monotonic:")
+		assert.Contains(t, text, "Price Bands:")
 		assert.Contains(t, text, "blowout_passing")
 	})
 
@@ -302,6 +306,8 @@ func TestEvalCLI(t *testing.T) {
 		assert.Contains(t, textOut.String(), "Rubric: v2")
 		assert.Contains(t, textOut.String(), "LogLoss=")
 		assert.Contains(t, textOut.String(), "ClasswiseECE=")
+		assert.Contains(t, textOut.String(), "Price Bands:")
+		assert.Contains(t, textOut.String(), "Slip Monotonic:")
 
 		var mdOut bytes.Buffer
 		require.NoError(t, run(
@@ -311,6 +317,8 @@ func TestEvalCLI(t *testing.T) {
 			&errBuf,
 		))
 		assert.Contains(t, mdOut.String(), "## Grading Eval: v2")
+		assert.Contains(t, mdOut.String(), "#### Price Bands")
+		assert.Contains(t, mdOut.String(), "Slip Monotonic:")
 	})
 
 	t.Run("dataset compare v1 vs v2 text and markdown", func(t *testing.T) {
@@ -649,6 +657,42 @@ func TestWriteReportTicketPriceCheck(t *testing.T) {
 	assert.Contains(t, md, "#### Ticket Price Check")
 	assert.Contains(t, md, "| Same-Game Legs | Slips | Wagers | Median Gap |")
 	assert.Contains(t, md, "| 2 | 4 | 5 | -6.2% |")
+}
+
+func TestWriteReportPriceBandsAndSlipMonotonic(t *testing.T) {
+	t.Parallel()
+
+	report := eval.Report{
+		RubricName: "v2",
+		PriceBands: eval.PriceBands{
+			LegBands: []eval.BandStats{
+				{Band: "A", Total: 2, Decided: 2, Wins: 1, Losses: 1, FlatROI: 0.25},
+				{Band: "C", Total: 1, Decided: 1, Wins: 1, FlatROI: 1.4},
+			},
+			SlipBands: []eval.BandStats{
+				{Band: "B", Total: 1, Decided: 1, Losses: 1, FlatROI: -1.0},
+			},
+		},
+		SlipMonotonic: false,
+	}
+
+	var textBuf bytes.Buffer
+	require.NoError(t, writeReportText(&textBuf, report))
+	text := textBuf.String()
+	assert.Contains(t, text, "Price Bands:")
+	assert.Contains(t, text, "Legs:")
+	assert.Contains(t, text, "Slips:")
+	assert.Contains(t, text, "Slip Monotonic: false")
+	assert.Contains(t, text, "+1.400")
+
+	var mdBuf bytes.Buffer
+	require.NoError(t, writeReportMarkdown(&mdBuf, report))
+	md := mdBuf.String()
+	assert.Contains(t, md, "#### Price Bands")
+	assert.Contains(t, md, "**Legs**")
+	assert.Contains(t, md, "**Slips**")
+	assert.Contains(t, md, "Slip Monotonic: `false`")
+	assert.Contains(t, md, "| B | 1 | 1 |")
 }
 
 func seedExportLinesDB(t *testing.T) string {

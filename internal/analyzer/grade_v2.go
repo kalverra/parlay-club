@@ -2667,6 +2667,13 @@ func letterForScore(score int, cfg V2Config) string {
 	}
 }
 
+// ScoreLetter returns the A-F letter for a 0..100 score on the default grading
+// bands. A component shares the grade's band scale, so the eval report buckets
+// Price efficiency by letter with this without re-deriving the thresholds.
+func ScoreLetter(score int) string {
+	return letterForScore(score, DefaultV2Config)
+}
+
 func clampProb(p, lo, hi float64) float64 {
 	if math.IsNaN(p) || p < lo {
 		return lo

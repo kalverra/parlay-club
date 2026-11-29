@@ -307,7 +307,7 @@ clamp against the fixture targets)
 Risk: low (the eval report and CI benchmark tests are deterministic and fail loudly; constant changes are reverted with
 one config edit)
 
-- [ ] Add `PriceBands` (leg and slip, bucketed by the Price efficiency component's letter) and `SlipMonotonic` to the
+- [x] Add `PriceBands` (leg and slip, bucketed by the Price efficiency component's letter) and `SlipMonotonic` to the
       eval report and markdown; update the band and markdown tests in `internal/eval` and `cmd/eval`
 - [ ] Run the benchmark before and after, tune `ReachPointsPerHalving`, `ReachFreeProb`, `ReachFloor`, and the `D` clamp
       only if a worked-numbers target or the long-shot tilt check fails, and record the band counts and flat ROI by
