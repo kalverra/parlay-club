@@ -47,14 +47,14 @@ flowchart LR
 
 ## Build Grades and 3-layer progressive disclosure
 
-Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming what drives construction quality—price against the fair reference, script fit, and unpriced risk.
+Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming what drives construction quality—price against the fair reference, script fit, and unpriced risk. The slip's **Reach** bands the fair joint hit chance: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from 2% to 10%, and Lottery ticket below 2%. Reach names the shot the ticket is taking; it never moves the letter, changes the descriptor, or caps slip size.
 
 `.grade-a` maps to cool teal (`--grade-clean`), `.grade-b` to slate/blue (`--grade-solid`), C to amber, and D/F to coral/rose; `--positive` green is reserved for settled wins and Clean Hit stamps.
 
 Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
 
 - **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied · ~1 in 8", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner, a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Hit-Rate Realism bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner, a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows

@@ -314,7 +314,7 @@ several views)
 
 Risk: medium (copy changes across many templates where only golden render tests catch drift)
 
-- [ ] Add `SlipGrade.Reach` from the fair joint with the four bands, replace `computeRealism` with it, and add the
+- [x] Add `SlipGrade.Reach` from the fair joint with the four bands, replace `computeRealism` with it, and add the
       **Reach** term to `GLOSSARY.md`. Document it in `docs/concepts/analyzer.md`.
 - [ ] Delete `parlay.FormatOneIn`, make `FormatImpliedReality` and the `GradeView` and payout copy percent-only with one
       decimal under 1%, and add the template-wide `1 in` assertion. Update `docs/reference/odds-math.md`,

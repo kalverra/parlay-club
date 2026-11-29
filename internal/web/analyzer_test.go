@@ -1164,8 +1164,8 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			assert.Contains(t, body, "data-signal-pill", name)
 			assert.Contains(t, body, "Heavy SGP Tax", name)
 			assert.Contains(t, body, `data-diag-row="hit_rate"`, name)
-			assert.Contains(t, body, "Coin Flip", name)
-			assert.Contains(t, body, "Lottery Ticket", name)
+			assert.Contains(t, body, "Realistic", name)
+			assert.Contains(t, body, "Lottery ticket", name)
 			assert.Contains(t, body, "Why the line is here", name)
 			assert.Contains(t, body, "data-heads-up", name)
 			assert.Contains(t, body, "Heads up:", name)
@@ -1614,7 +1614,7 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 	assert.Contains(t, gv.FairNoVig, "11% fair")
 	assert.Contains(t, gv.FairNoVig, "~1 in 9")
 	assert.Len(t, gv.SignalPills, 3, "Layer 1 caps Signal Pills at 3")
-	assert.Equal(t, "Lottery Ticket", gv.RealismLabel)
+	assert.Equal(t, "Long shot", gv.RealismLabel)
 	assert.Equal(t, "Shootout scoring expectations are reflected in the lines.", gv.HeadsUp)
 	assert.Len(t, gv.ModelCard, 4)
 	require.Len(t, gv.WhyPopovers, 3)
@@ -1640,6 +1640,22 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 		},
 	})
 	assert.Equal(t, "22 mph winds in Buffalo; that's why this over is priced low.", aGrade.HeadsUp)
+}
+
+func TestSlipGradeViewPrefersAnalyzerReach(t *testing.T) {
+	t.Parallel()
+
+	gv := webui.SlipGradeView(analyzer.SlipGrade{
+		Letter:           "B",
+		Score:            79,
+		CalibratedProb:   0.42,
+		Reach:            analyzer.ReachFor(0.18),
+		VegasImpliedProb: 0.22,
+		LegGrades:        []analyzer.LegGrade{{LegID: 1, Letter: "B"}, {LegID: 2, Letter: "B"}},
+	})
+	assert.Equal(t, "Fun shot", gv.RealismLabel)
+	assert.Positive(t, gv.RealismPct)
+	assert.LessOrEqual(t, gv.RealismPct, 98)
 }
 
 func newSlipFixtureWithEngine(t *testing.T, legsPerMember int, engine analyzer.GradingEngine) *slipFixture {

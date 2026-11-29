@@ -473,7 +473,8 @@ an assumed `÷ 1.045` retail vig fallback:
     `total_contradiction`), `<= 62` for `Warn` conflicts (`blowout_passing`), and floored at `>= 86` for clean positive
     stacks with `CorrMultiplier >= 1.0`.
 - **`Hit Chance` (`hit_chance`)**: Display-only neutral meter (`ToneNeutral`) showing `round(prob * 100)` against the
-  Hit-Rate Realism bar; never moves the letter grade. Heavy chalk (`<= -230`) appears once as a payout note in
+  Reach bar (`>= 25%` Realistic, `10-25%` Fun shot, `2-10%` Long shot, `< 2%` Lottery ticket); never moves the letter
+  grade, changes the descriptor, or caps slip size. Heavy chalk (`<= -230`) appears once as a payout note in
   `Price & Vig` (e.g., `"-300 pays 1.33×"`).
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)

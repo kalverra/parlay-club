@@ -46,6 +46,14 @@ it is its price. Either way it measures structural quality, not predictive edge 
 
 _Avoid:_ edge score, lock
 
+## Reach
+
+A slip's fair chance to hit, named in four bands: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from
+2% to 10%, and Lottery ticket below 2%. Reach states the shot the ticket is taking; it never changes the build grade,
+the descriptor, or the slip size limit.
+
+_Avoid:_ odds of winning, win probability
+
 ## Leg fit
 
 A leg's grade on a slip of two or more graded legs, from what the leg does for that ticket: the chance it hits given the

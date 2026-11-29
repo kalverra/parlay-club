@@ -144,6 +144,7 @@ type SlipGrade struct {
 	LegGrades        []LegGrade       // per-leg grades in input leg order
 	Pillars          []PillarScore    // v2 four-pillar breakdown (nil on v1)
 	CalibratedProb   float64          // calibrated joint slip probability (0 on v1 or skipped)
+	Reach            Reach            // fair-joint reach band (empty when there is no joint hit chance)
 	MarketProb       float64          // Power-devigged independent market probability (0 if unavailable)
 	RawModelProb     float64          // standalone unblended model probability (0 when unavailable)
 	VegasImpliedProb float64          // 1 / estimated ticket decimal (0 if any leg lacks odds)

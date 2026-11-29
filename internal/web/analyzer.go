@@ -43,8 +43,8 @@ type GradeView struct {
 	HasMarketBox    bool
 	ThinData        bool
 	ThinReason      string
-	RealismLabel    string // "Likely Side" | "Coin Flip" | "Underdog" | "Longshot" | "Lottery Ticket"
-	RealismPct      int    // 0..100 position on Coin Flip -> Lottery Ticket scale
+	RealismLabel    string // "Realistic" | "Fun shot" | "Long shot" | "Lottery ticket"
+	RealismPct      int    // 0..100 position on the drawer's Realistic -> Lottery Ticket bar
 	BookCutSummary  string
 	SynergySummary  string
 	ContextSummary  string
@@ -357,6 +357,7 @@ type gradeBuildInput struct {
 	thinData       bool
 	thinReason     string
 	lean           *analyzer.ModelLean
+	reach          analyzer.Reach
 	pillars        []analyzer.PillarScore
 	factors        []analyzer.GradeFactor
 	diagnostics    analyzer.BuildDiagnostics
@@ -394,6 +395,7 @@ func SlipGradeView(sg analyzer.SlipGrade) GradeView {
 		uncertain:      sg.Uncertain,
 		corrMult:       sg.CorrMultiplier,
 		ticketHoldPct:  sg.TicketHoldPct,
+		reach:          sg.Reach,
 		multiLeg:       len(sg.LegGrades) > 1,
 		thinData:       sg.ThinData,
 		thinReason:     sg.ThinReason,
@@ -488,7 +490,15 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		(vegasImplied != "" || fairNoVig != "" || holdText != "" || ticketHoldText != "")
 
 	realismProb := firstPositiveProb(in.calibratedProb, vegasProb)
-	realismLabel, realismPct := computeRealism(realismProb)
+	reach := in.reach
+	if reach.Key == "" {
+		reach = analyzer.ReachFor(realismProb)
+	}
+	realismLabel := reach.Label
+	realismPct := 0
+	if realismLabel != "" {
+		realismPct = realismBarPct(reach.Pct)
+	}
 
 	signalPills := buildSignalPillViews(diag.SignalPills)
 	contextRadar := buildContextNoteViews(diag.ContextRadar)
@@ -616,26 +626,11 @@ func fallbackBandDescriptor(letter string) string {
 	}
 }
 
-func computeRealism(prob float64) (label string, barPct int) {
-	if prob <= 0 || prob >= 1 || math.IsNaN(prob) {
-		return "", 0
-	}
-	switch {
-	case prob >= 0.56:
-		label = "Likely Side"
-	case prob >= 0.45:
-		label = "Coin Flip"
-	case prob >= 0.25:
-		label = "Underdog"
-	case prob >= 0.12:
-		label = "Longshot"
-	default:
-		label = "Lottery Ticket"
-	}
-	// Map 55%+ -> 5% (Coin Flip end) down to 1% -> 98% (Lottery Ticket end).
+// realismBarPct maps a fair hit chance onto the drawer's 0-100 reach bar, which
+// fills toward the Lottery Ticket end as the chance shrinks.
+func realismBarPct(prob float64) int {
 	dist := max(0.0, (0.55-prob)/0.55)
-	barPct = min(max(int(math.Round(dist*100)), 5), 98)
-	return label, barPct
+	return min(max(int(math.Round(dist*100)), 5), 98)
 }
 
 func buildSignalPillViews(pills []analyzer.SignalPill) []SignalPillView {
@@ -1026,7 +1021,7 @@ func guidePillars(_ analyzer.V2Config) []GuidePillarView {
 			Label:      analyzer.PillarLabelHitChance,
 			LegWeight:  "Display only",
 			SlipWeight: "Display only",
-			Summary:    "Shows the fair hit probability against the Hit-Rate Realism bar without changing the letter.",
+			Summary:    "Shows the fair hit probability against the Reach bar without changing the letter.",
 			Points: []string{
 				"Derived from the market-grounded fair reference for single legs and the copula joint probability for parlays.",
 				"Flags longshot odds on single legs when the fair hit rate drops below 25%, without penalizing parlay leg count.",
