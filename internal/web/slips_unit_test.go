@@ -11,8 +11,29 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
 )
+
+func TestSiblingSummaryTargetsEveryMemberQuota(t *testing.T) {
+	t.Parallel()
+
+	slip := db.Slip{ID: 1, LegsPerMember: 2, Status: db.SlipOpen, Result: parlay.Pending}
+	members := []db.SlipMember{
+		{User: db.User{ID: 1, Name: "Ada"}},
+		{User: db.User{ID: 2, Name: "Sam"}},
+		{User: db.User{ID: 3, Name: "Kai"}},
+		{User: db.User{ID: 4, Name: "Noa"}},
+	}
+	legs := []db.Leg{{ID: 1}, {ID: 2}, {ID: 3}}
+
+	// A viewer outside the members sees the whole-ticket count: four members
+	// with two legs each leave eight slots for three picks.
+	assert.Equal(t, "3/8 Picks", siblingSummary(slip, members, legs, 99))
+
+	// A member sees their own quota.
+	assert.Equal(t, "0/2 Picks", siblingSummary(slip, members, legs, 1))
+}
 
 func TestFormatProbDelta(t *testing.T) {
 	t.Parallel()

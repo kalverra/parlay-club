@@ -63,6 +63,16 @@ and price reading stay unchanged underneath, and the cap line names the hit chan
 
 _Avoid:_ penalty, downgrade
 
+## On pace
+
+The Reach band a short slip would land in once every member fills their leg quota. It projects the calibrated joint hit
+chance through the geometric mean of its graded legs' chances, so same-game correlation already in the slip carries
+through; a one-leg slip projects from that leg alone. The chip reads "On pace: Lottery ticket · 0.5% at 6", and the
+drawer carries the full line. It is a projection only: it never changes the shown letter, score, or reach cap, and it
+disappears once the slip has its target number of legs.
+
+_Avoid:_ projected win, destiny
+
 ## Leg fit
 
 A leg's grade on a slip of two or more graded legs, from what the leg does for that ticket: the chance it hits given the

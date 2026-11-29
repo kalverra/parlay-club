@@ -1704,7 +1704,7 @@ func siblingSummary(
 		return "Locked"
 	}
 
-	totalNeeded := len(members) * slip.LegsPerMember
+	totalNeeded := slips.TargetLegs(len(members), slip.LegsPerMember, len(legs))
 	return fmt.Sprintf("%d/%d Picks", len(legs), totalNeeded)
 }
 
@@ -2106,7 +2106,14 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	open := slip.Status == db.SlipOpen
 	now := h.deps.now()
 	gamesByID, playerStats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
-	analysis, legGrades := analyzerView(legs, gamesByID, playerStats, names, h.deps.GradingEngine)
+	analysis, legGrades := analyzerView(
+		legs,
+		gamesByID,
+		playerStats,
+		names,
+		h.deps.GradingEngine,
+		slips.TargetLegs(len(members), slip.LegsPerMember, len(legs)),
+	)
 	media, err := h.legMedia(ctx, legs, allWeekGames)
 	if err != nil {
 		return SlipPage{}, err

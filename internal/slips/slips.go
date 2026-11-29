@@ -16,6 +16,13 @@ import (
 // slip to copy.
 const DefaultLegsPerMember = 2
 
+// TargetLegs is the slip's full leg count: every member's quota, or the legs
+// already on the slip when that is larger. The "x/y Picks" label and the
+// analyzer's on-pace projection both read it so they agree on y.
+func TargetLegs(members, legsPerMember, legsOnSlip int) int {
+	return max(members*legsPerMember, legsOnSlip)
+}
+
 // Store is the slice of storage the slip rules need. *db.Store implements it.
 type Store interface {
 	PreviousSlip(ctx context.Context, groupID, weekID int64) (db.Slip, error)

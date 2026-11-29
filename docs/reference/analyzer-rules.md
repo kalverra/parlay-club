@@ -493,6 +493,18 @@ an assumed `÷ 1.045` retail vig fallback:
   becomes `Wishful Build` (Long shot) or `Scratch-Off` (Lottery ticket); when only the score moves, the build descriptor
   stays. `ReachCap.Line` always names the chance (`"Capped at B: 4.8% to hit. Pretty build, long walk home."`).
   `Letter`, `Score`, `Diagnostics`, evals, and the Record Book keep the build grade.
+- **`On pace` (`analyzer.OnPaceFor`)**: Projection only, set by the web layer's `analyzerView` with the slip's target
+  size (`slips.TargetLegs`: every member's `LegsPerMember` quota, or the legs already on the slip when that is larger).
+  It returns `ok == false` when the slip has no `Reach`, when `target <= legsOnSlip`, or when no leg is graded. With
+  `n` graded legs (non-empty `Letter`, not `ThinData`) the per-leg chance is the geometric mean
+  `p = CalibratedProb^(1/n)`, and the projection is `CalibratedProb * p^(target - legsOnSlip)`. The joint's geometric
+  mean already carries same-game correlation. A one-leg slip projects from that leg's own chance and keeps its
+  standalone letter. The projected chance bands through the same `ReachFor` thresholds, and `OnPace.Line` reads
+  `"On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a favorite."` (`Realistic` takes no article and
+  gains `"Responsible. Boring, but responsible."`; `Long shot` gains `"Bring snacks."`). `GradeView.OnPaceChip` shows
+  the short glance/tray label (`"On pace: Lottery ticket · 0.5% at 6"`) and `GradeView.OnPaceLine` the full drawer
+  line. The projection never touches `Capped`, `Letter`, or `Score`, and it disappears once the slip reaches its
+  target.
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)
 

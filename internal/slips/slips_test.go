@@ -99,6 +99,15 @@ func (f *fakeStore) CreateSlip(
 	return slip, nil
 }
 
+func TestTargetLegsCountsEveryMemberQuota(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, 8, slips.TargetLegs(4, 2, 3), "four members with two legs each leave five slots")
+	assert.Equal(t, 8, slips.TargetLegs(4, 2, 8), "a full slip is exactly its target")
+	assert.Equal(t, 5, slips.TargetLegs(2, 2, 5), "legs already on the slip win when a quota shrinks")
+	assert.Equal(t, 0, slips.TargetLegs(0, 0, 0))
+}
+
 func TestCreateDefaultsUsesTheBuiltInValuesWithoutAPreviousSlip(t *testing.T) {
 	t.Parallel()
 

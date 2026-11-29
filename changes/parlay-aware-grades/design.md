@@ -214,9 +214,9 @@ Lines by projected band:
 - Long shot: `On pace for a Long shot: about 4% at 6 legs. Bring snacks.`
 - Lottery: `On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a favorite.`
 
-`GradeView` gains `OnPaceKey` and `OnPaceLine`. The glance card shows a second muted chip after the Reach chip ("On
-pace: Lottery ticket · 0.5% at 6"). The drawer shows the full line under the Reach bar. The tray uses the same view. At
-phone width the chips wrap; nothing scrolls sideways.
+`GradeView` gains `OnPaceKey`, `OnPaceChip`, and `OnPaceLine`. The glance card shows a second muted chip after the Reach
+chip ("On pace: Lottery ticket · 0.5% at 6"). The drawer shows the full line under the Reach bar. The tray uses the same
+view. At phone width the chips wrap; nothing scrolls sideways.
 
 The projection never touches `Capped`, `Letter`, or `Score`.
 
@@ -342,7 +342,7 @@ the grading engine interface, and adds a new projection with edge cases)
 Risk: medium (new chip on the glance card and tray at phone width, which tests only partly cover; the projection is a
 pure function with table tests)
 
-- [ ] Add `slips.TargetLegs` and use it for the "x/y Picks" label; add `analyzer.OnPace` and `OnPaceFor` with the
+- [x] Add `slips.TargetLegs` and use it for the "x/y Picks" label; add `analyzer.OnPace` and `OnPaceFor` with the
       geometric-mean projection and band lines; pass `target` into `analyzerView` from the slip page and the tray;
       render the on-pace chip and drawer line; cover the 3-of-6, at-target, one-leg, and 3-of-8 cases and the
       phone-width check. Add **On pace** to `GLOSSARY.md`.

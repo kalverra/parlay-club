@@ -1466,7 +1466,14 @@ func (h *slipHandlers) dockFrom(
 	gamesByID, stats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
 	// Grade every member's legs: the ticket is shared, so the viewer's picks
 	// fit against friends' picks too, not just their own.
-	analysis, legGrades := analyzerView(legs, gamesByID, stats, names, h.deps.GradingEngine)
+	analysis, legGrades := analyzerView(
+		legs,
+		gamesByID,
+		stats,
+		names,
+		h.deps.GradingEngine,
+		slips.TargetLegs(len(members), slip.LegsPerMember, len(legs)),
+	)
 	view.Grade = analysis.Grade
 	for i := range view.Legs {
 		view.Legs[i].Grade = legGrades[view.Legs[i].ID]

@@ -1655,6 +1655,103 @@ func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 	}
 }
 
+func TestSlipPanelAndTrayShowOnPaceForAShortSlip(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixtureWithEngine(t, analyzer.EngineV2)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(255.5), Price: -115, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "UNDER", Line: new(255.5), Price: -105, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "REC_YDS", Team: "BUF",
+			PlayerName: "Khalil Shakir", Side: "OVER", Line: new(52.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "REC_YDS", Team: "BUF",
+			PlayerName: "Khalil Shakir", Side: "UNDER", Line: new(52.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "TOTAL", Side: "OVER",
+			Line: new(47.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "TOTAL", Side: "UNDER",
+			Line: new(47.5), Price: -110, FetchedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	sam, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Sam", "sam@example.com", "google-sam", "")
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
+
+	// Two members at two legs each target four legs; three are on the slip.
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 255.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(255.5),
+		Odds:       -115,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     sam.ID,
+		GameID:     new(game.ID),
+		MarketType: "REC_YDS",
+		Selection:  "Khalil Shakir Over 52.5 Rec Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Khalil Shakir"),
+		Side:       new("OVER"),
+		Line:       new(52.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     sam.ID,
+		GameID:     new(game.ID),
+		MarketType: "TOTAL",
+		Selection:  "Under 47.5",
+		Side:       new("UNDER"),
+		Line:       new(47.5),
+		Odds:       -110,
+	})
+
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+
+		body := rec.Body.String()
+		text := html.UnescapeString(body)
+		assert.Contains(t, body, `data-on-pace-chip="`, path)
+		assert.Regexp(t, `On pace: .+ · .+ at 4`, text, path)
+		assert.Contains(t, body, "data-on-pace-line", path)
+		assert.Contains(t, text, "at 4 legs.", path)
+		assert.Less(t, strings.Index(body, "data-reach-chip"),
+			strings.Index(body, "data-on-pace-chip"),
+			"the on-pace chip follows the reach chip")
+		assert.Contains(t, body, `max-w-full flex-wrap items-center gap-1.5" data-grade-scope`, path,
+			"the grade chips wrap at phone width instead of scrolling sideways")
+		assert.NotContains(t, text, "1 in", path)
+	}
+}
+
 func TestTemplatesContainNoAlreadyInLineOrLikelyPricedIn(t *testing.T) {
 	t.Parallel()
 

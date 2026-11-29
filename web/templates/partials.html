@@ -3464,6 +3464,14 @@
       {{if .Grade.ReachPctText}}<span class="font-mono font-medium tabular-nums text-ink">&middot; {{.Grade.ReachPctText}} to hit</span>{{end}}
     </span>
   {{end}}
+  {{if and .IsSlip .Grade.OnPaceChip}}
+    <span
+      data-on-pace-chip="{{.Grade.OnPaceKey}}"
+      class="inline-flex max-w-full items-center rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] text-ink-muted"
+    >
+      {{.Grade.OnPaceChip}}
+    </span>
+  {{end}}
   {{if and (not .Compact) .ShowVegas .Grade.VegasImplied}}
     <span class="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-1.5 py-0.5 text-[11px] text-ink-muted">
       <span class="text-[9px] font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Vegas Implied">Vegas Implied</span>
@@ -3661,6 +3669,11 @@
             <span>Realistic</span>
             <span>Lottery ticket</span>
           </div>
+          {{if .Grade.OnPaceLine}}
+            <p class="border-t border-line pt-1.5 text-[11px] leading-snug text-ink-muted break-words" data-on-pace-line>
+              {{.Grade.OnPaceLine}}
+            </p>
+          {{end}}
         </div>
       {{end}}
 

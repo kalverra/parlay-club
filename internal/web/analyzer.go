@@ -49,6 +49,9 @@ type GradeView struct {
 	ReachLabel      string // "Realistic" | "Fun shot" | "Long shot" | "Lottery ticket"
 	ReachBarPct     int    // 0..100 position on the drawer's Realistic -> Lottery Ticket bar
 	ReachPctText    string // e.g. "0.4%"
+	OnPaceKey       string // projected reach band at the full slip size; empty when no projection
+	OnPaceChip      string // "On pace: Lottery ticket · 0.5% at 6"
+	OnPaceLine      string // "On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a favorite."
 	Fit             *FitView
 	BookCutSummary  string
 	SynergySummary  string
@@ -299,12 +302,14 @@ func safeReturnPath(raw string) string {
 
 // analyzerView shapes the analyzer's warnings and deterministic A-F grades for
 // the slip banner and each leg row using engine (defaulting to ActiveEngine).
+// target is the slip's full leg count for the on-pace line; 0 disables it.
 func analyzerView(
 	legs []db.Leg,
 	gamesByID map[string]analyzer.Game,
 	stats map[string]analyzer.PlayerStats,
 	names map[int64]string,
 	engine analyzer.GradingEngine,
+	target int,
 ) (AnalyzerView, map[int64]GradeView) {
 	input := make([]analyzer.Leg, 0, len(legs))
 	legsByID := make(map[int64]db.Leg, len(legs))
@@ -334,6 +339,11 @@ func analyzerView(
 		Clean: len(warnings) == 0,
 		Grade: SlipGradeView(slipGrade),
 	}
+	if onPace, ok := analyzer.OnPaceFor(slipGrade, len(legs), target); ok {
+		view.Grade.OnPaceKey = onPace.Reach.Key
+		view.Grade.OnPaceChip = onPaceChip(onPace)
+		view.Grade.OnPaceLine = onPace.Line
+	}
 	for _, warning := range warnings {
 		label, class := analyzerSeverity(warning.Severity)
 		card := AnalyzerWarningView{
@@ -359,6 +369,13 @@ func analyzerView(
 }
 
 const groundRuleText = "Build grades check ticket structure and book vig—not whether a bet will win."
+
+// onPaceChip is the short glance-card label for a projected slip. It names the
+// band and the chance at the full size; the drawer carries the full line.
+func onPaceChip(onPace analyzer.OnPace) string {
+	return fmt.Sprintf("On pace: %s · %s at %d",
+		onPace.Reach.Label, parlay.FormatChance(onPace.Reach.Pct), onPace.Target)
+}
 
 type gradeBuildInput struct {
 	letter         string
