@@ -21,9 +21,9 @@ every leg stays allowed.
 
 `internal/analyzer`'s rule and grading functions (`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, `ScoreSlip`) are pure Go:
 no I/O, no clock, no network calls, and no LLM. The active engine is `EngineV2` (with `EngineV1` kept for side-by-side
-comparison and offline evals). Grading runs on every slip and tray render, and the same engine powers board-wide
-A-grade highlights using cached SQLite data only. Exact thresholds, score caps, overlay rules, and the v1 rubric
-live in [Analyzer rules](../reference/analyzer-rules.md).
+comparison and offline evals). Grading runs on every slip and tray render, and the same engine powers board-wide A-grade
+highlights using cached SQLite data only. Exact thresholds, score caps, overlay rules, and the v1 rubric live in
+[Analyzer rules](../reference/analyzer-rules.md).
 
 ```mermaid
 flowchart LR
@@ -47,34 +47,76 @@ flowchart LR
 
 ## Build Grades and 3-layer progressive disclosure
 
-Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming what drives construction quality—price against the fair reference, script fit, and unpriced risk. The slip's **Reach** bands the fair joint hit chance: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from 2% to 10%, and Lottery ticket below 2%. Reach names the shot the ticket is taking, and a Long shot or Lottery ticket **caps the letter the slip shows** at B or C by squeezing the build score into that band. The build grade stays underneath as the price reading, a dropped letter swaps the descriptor for Wishful Build or Scratch-Off, and a cap line names the chance ("Capped at B: 4.8% to hit. Pretty build, long walk home."). The cap roasts the bet, never blocks a pick, and never changes the slip size limit.
+Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–F with `+`/`-` subdivisions) pairs with a
+two-word structural descriptor (Clean Build, Tight Build, Longshot, Vig Trap, Self-Sabotage, or Unverified Price) naming
+what drives construction quality—price against the fair reference, script fit, and unpriced risk. The slip's **Reach**
+bands the fair joint hit chance: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from 2% to 10%, and
+Lottery ticket below 2%. Reach names the shot the ticket is taking, and a Long shot or Lottery ticket
+**caps the letter the slip shows** at B or C by squeezing the build score into that band. The build grade stays
+underneath as the price reading, a dropped letter swaps the descriptor for Wishful Build or Scratch-Off, and a cap line
+names the chance ("Capped at B: 4.8% to hit. Pretty build, long walk home."). The cap roasts the bet, never blocks a
+pick, and never changes the slip size limit.
 
-`.grade-a` maps to cool teal (`--grade-clean`), `.grade-b` to slate/blue (`--grade-solid`), C to amber, and D/F to coral/rose; `--positive` green is reserved for settled wins and Clean Hit stamps.
+`.grade-a` maps to cool teal (`--grade-clean`), `.grade-b` to slate/blue (`--grade-solid`), C to amber, and D/F to
+coral/rose; `--positive` green is reserved for settled wins and Clean Hit stamps.
 
-Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
+Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`)
+delivers three phone-first (375px) layers:
 
-- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. On a slip, each leg pill leads with its fit letter and a role chip, and the slip card adds a Reach chip ("Lottery ticket · 0.4% to hit") after the Build Grade pill; when Reach caps the shown letter, the slip pill shows that capped letter and its roast descriptor. A short slip adds a second muted **On pace** chip ("On pace: Lottery ticket · 0.5% at 6") naming where its per-leg chance lands once every member's quota is filled; the chips wrap at phone width. The on-pace chip hides on a full slip, on a locked or settled slip, on a slip with no Reach, and on a slip with no
-graded leg. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons come first, then a muted ticket line naming the leg's payout lift, its share of the payout, and the chance without it ("Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%."), and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar with its full **On pace** line underneath ("On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a favorite."), a view-only **Reach cap** row with the cap line when Reach capped the shown letter, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
-- **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
+- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged
+  Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest
+  against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the
+  model differs from fair by at least 4 points. On a slip, each leg pill leads with its fit letter and a role chip, and
+  the slip card adds a Reach chip ("Lottery ticket · 0.4% to hit") after the Build Grade pill; when Reach caps the shown
+  letter, the slip pill shows that capped letter and its roast descriptor. A short slip adds a second muted **On pace**
+  chip ("On pace: Lottery ticket · 0.5% at 6") naming where its per-leg chance lands once every member's quota is
+  filled; the chips wrap at phone width. The on-pace chip hides on a full slip, on a locked or settled slip, on a slip
+  with no Reach, and on a slip with no graded leg. Legs without a fair reference show a neutral "Not enough data to
+  grade" pill with no letter.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg,
+  **Why it fits this slip** reasons come first, then a muted ticket line naming the leg's payout lift, its share of the
+  payout, and the chance without it ("Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not
+  4.8%."), and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas
+  Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs.
+  **Slip Diagnostics** (Reach bar with its full **On pace** line underneath ("On pace for a Lottery ticket: about 0.5%
+  at 6 legs. Somebody grab a favorite."), a view-only **Reach cap** row with the cap line when Reach capped the shown
+  letter, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a
+  **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three
+  display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
+- **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig /
+  Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows
 
 The slip panel renders the Analyzer section under the legs, with a "How grading works" link to `/docs/grading`:
 
-- **Overall slip grade**: clickable Layer 1 Build Grade pill with a one-line summary, Vegas Implied reality, and up to three Signal Pills opening the Layer 2 drawer (with `?` bubble to `/docs/grading#slip-grade`). If any leg has thin data, gradable legs keep their letters while the slip shows "Not enough data to grade the whole ticket".
-- **Per-leg grade pills**: each graded leg displays its fit letter and role chip against the whole shared slip (`?` bubble to `/docs/grading#leg-grades`), with the standalone Build Grade in the drawer's **On its own** line; thin-data legs show "Not enough data to grade" with no letter, and OTHER or unmatched games show no pill.
-- **Warning cards**: sorted Danger, Warn, then Info (red, amber, blue) with message, severity, owner leg chips, and `?` bubble to `/docs/grading#rule-<id>`, or a clean-build status when empty.
+- **Overall slip grade**: clickable Layer 1 Build Grade pill with a one-line summary, Vegas Implied reality, and up to
+  three Signal Pills opening the Layer 2 drawer (with `?` bubble to `/docs/grading#slip-grade`). If any leg has thin
+  data, gradable legs keep their letters while the slip shows "Not enough data to grade the whole ticket".
+- **Per-leg grade pills**: each graded leg displays its fit letter and role chip against the whole shared slip (`?`
+  bubble to `/docs/grading#leg-grades`), with the standalone Build Grade in the drawer's **On its own** line; thin-data
+  legs show "Not enough data to grade" with no letter, and OTHER or unmatched games show no pill.
+- **Warning cards**: sorted Danger, Warn, then Info (red, amber, blue) with message, severity, owner leg chips, and `?`
+  bubble to `/docs/grading#rule-<id>`, or a clean-build status when empty.
 
-Other inline annotations (`nfelo`, implied chance, reference odds, live hit chance, pick detail badges) link to [Docs hub](docs-hub.md#help-bubbles). The banner refreshes on `slip-updated` and `board-updated`; see [Live updates](live-updates.md).
+Other inline annotations (`nfelo`, implied chance, reference odds, live hit chance, pick detail badges) link to
+[Docs hub](docs-hub.md#help-bubbles). The banner refreshes on `slip-updated` and `board-updated`; see
+[Live updates](live-updates.md).
 
 ## The pick dock's tray
 
-The pick board's fixed dock shows your leg count and combined price. Its "Slip" sheet (`#pick-tray`) renders per-leg fit pills and role chips computed against the whole shared slip (including friends' legs), the overall slip breakdown with its Reach chip and on-pace chip, and warnings naming at least one of your own legs (`internal/web/pick.go` filters out friend-only heads-ups). Both refresh on `tray-updated` and `slip-updated`; see [Slips](slips.md#the-pick-board).
+The pick board's fixed dock shows your leg count and combined price. Its "Slip" sheet (`#pick-tray`) renders per-leg fit
+pills and role chips computed against the whole shared slip (including friends' legs), the overall slip breakdown with
+its Reach chip and on-pace chip, and warnings naming at least one of your own legs (`internal/web/pick.go` filters out
+friend-only heads-ups). Both refresh on `tray-updated` and `slip-updated`; see [Slips](slips.md#the-pick-board).
 
 ## Sportsbook combination eligibility
 
-`internal/analyzer/combo_rules.go` checks same-game leg combinations that DraftKings and FanDuel reject (`book_combo_ineligible`, Danger) or restrict (`book_combo_restricted`, Warn) without ever blocking picks. `AnalyzeSlip` surfaces them in the slip banner and `#pick-tray`, and `board.ApplySignals` calls `analyzer.CheckComboConflict` for inline pick-board notes (`Row.ComboWarning`). See [Analyzer rules](../reference/analyzer-rules.md#sportsbook-eligibility).
+`internal/analyzer/combo_rules.go` checks same-game leg combinations that DraftKings and FanDuel reject
+(`book_combo_ineligible`, Danger) or restrict (`book_combo_restricted`, Warn) without ever blocking picks. `AnalyzeSlip`
+surfaces them in the slip banner and `#pick-tray`, and `board.ApplySignals` calls `analyzer.CheckComboConflict` for
+inline pick-board notes (`Row.ComboWarning`). See
+[Analyzer rules](../reference/analyzer-rules.md#sportsbook-eligibility).
 
 ## Market-grounded grading (v2)
 
@@ -85,8 +127,8 @@ red Price & Vig instead of hiding one inside the other.
 
 ### Fair reference resolution
 
-Every letter grade's probability comes from market prices (`FairRef`), never from nfelo, MarketScript, the prop
-model, or an assumed retail vig divisor:
+Every letter grade's probability comes from market prices (`FairRef`), never from nfelo, MarketScript, the prop model,
+or an assumed retail vig divisor:
 
 1. **Tier 1 / Tier 2 sharp**: Pinnacle, Circa, Bookmaker, LowVig, or BetOnline at the leg's exact line (or
    normal-shifted from a nearby game-line reference).
@@ -105,30 +147,36 @@ anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
 
 - **Legs**: scores retail odds against the leg's fair reference—fair prices grade A, standard `-110` vig grades B, and
   heavy juice drops to D or F.
-- **Slips**: the copula computes the joint fair probability, and the estimated book payout feeds the same curve.
-  A one-leg game group pays its decimal; two or more same-game legs pay the shorter of the independent product and
-  the correlated fair price less the assumed per-leg cut (`SGPHoldPerLeg = 0.07`). `EstTicketDec` drives `Price & Vig`,
+- **Slips**: the copula computes the joint fair probability, and the estimated book payout feeds the same curve. A
+  one-leg game group pays its decimal; two or more same-game legs pay the shorter of the independent product and the
+  correlated fair price less the assumed per-leg cut (`SGPHoldPerLeg = 0.07`). `EstTicketDec` drives `Price & Vig`,
   `TicketHoldPct`, and `VegasImpliedProb`; `CorrTaxPct` reports the gap against the independent product.
 - **Leg-count neutrality**: five −110 legs across independent games score the same B as one −110 leg. Parlay length
-  drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay is priced
-  the way a book prices it, so its correlated fair joint and the assumed SGP cut move per-leg EV.
+  drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay is priced the
+  way a book prices it, so its correlated fair joint and the assumed SGP cut move per-leg EV.
 - **Book cut as a fact**: the ticket's total book cut is surfaced on the slip grade and rendered only in the drawer's
   Market Reality box as neutral text ("Book's cut on the whole ticket: ~N%"), never on the glance card.
 
 ### Leg fit and roles on a slip
 
-`EvaluateSlip` also grades each leg by what it does for the ticket. `LegGrade.Fit` (`*LegFit`) sits beside the standalone price grade; `LegGrade.Letter` and `Score` never move, so board rows, the explorer, research, and eval leg bands keep reading price. Fit is leave-one-out, computed only when the ticket has two or more graded legs: `CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`, and the fit score is `evToPriceScore(CondProb × PayoutLift − 1)`.
-A cross-game leg with no warnings lands on its standalone score; same-game legs use their per-game copula group, so a correlated stack lifts less than its leg decimals and a fight cuts deeper.
-`PayoutShare = 1 − 1/PayoutLift` and `WithoutProb = CalibratedProb / CondProb` price the leg's payout share and the chance without it; `TicketLine` renders both under the reasons, says `about` for same-game estimates, and stays empty when the leg adds no lift.
+`EvaluateSlip` also grades each leg by what it does for the ticket. `LegGrade.Fit` (`*LegFit`) sits beside the
+standalone price grade; `LegGrade.Letter` and `Score` never move, so board rows, the explorer, research, and eval leg
+bands keep reading price. Fit is leave-one-out, computed only when the ticket has two or more graded legs:
+`CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`, and
+the fit score is `evToPriceScore(CondProb × PayoutLift − 1)`. A cross-game leg with no warnings lands on its standalone
+score; same-game legs use their per-game copula group, so a correlated stack lifts less than its leg decimals and a
+fight cuts deeper. `PayoutShare = 1 − 1/PayoutLift` and `WithoutProb = CalibratedProb / CondProb` price the leg's payout
+share and the chance without it; `TicketLine` renders both under the reasons, says `about` for same-game estimates, and
+stays empty when the leg adds no lift.
 
 Only signals naming the leg move its fit. A positive pair (`>= 0.15`) adds the single `+3` stack credit; a negative pair
 or a `trailing_rb`, `total_contradiction`, `blowout_passing`, `book_combo_ineligible`, or `book_combo_restricted`
 warning caps the fit at `72` (Danger) or `84` (Warn); `chalk` caps at `84`; unpriced overlay Danger/Warn keep the
 standalone caps. `LegFit.Reasons` holds one to three friendly lines that name the other legs and owners. Roles are
 assigned first match: Saboteur (conflict cap), Dead weight (`CondProb >= 0.95` or `PayoutLift < 1.10`), Stack piece
-(positive pair), Anchor (`CondProb >= 0.65`), Hail Mary (`PayoutLift >= 2.5`), then Lone wolf. A slip with fewer
-than two graded legs has no fit, and thin legs stay out of the fit ticket while the gradable legs fit against each
-other. Exact caps and role order live in
+(positive pair), Anchor (`CondProb >= 0.65`), Hail Mary (`PayoutLift >= 2.5`), then Lone wolf. A slip with fewer than
+two graded legs has no fit, and thin legs stay out of the fit ticket while the gradable legs fit against each other.
+Exact caps and role order live in
 [Analyzer rules](../reference/analyzer-rules.md#leg-fit-caps-and-roles).
 
 ### Distributional prop models, real-line calibration, and copula script scoring
@@ -172,17 +220,17 @@ Each finding carries `Kind` (`explains` or `unpriced`) and `Against`:
   player stats (injuries, inactives, line moves, or news).
 
 When any active overlay flags heightened uncertainty (injuries, teammate-out bumps, shrinking roles, or uncertain
-external signals), `EngineV2` shifts the gated market blend weight +15 pp toward the live market anchor (up to 95%)
-and surfaces the "High uncertainty" badge in the UI.
+external signals), `EngineV2` shifts the gated market blend weight +15 pp toward the live market anchor (up to 95%) and
+surfaces the "High uncertainty" badge in the UI.
 
 ### Model lean and the real-line gate
 
 Independent model probabilities stay separate from the market-grounded letter unless a market proves itself against
 archived real lines:
 
-- **Model lean**: `LegGrade.Lean` records the v2 prop model for prop markets only when inputs are adequate (player
-  stats exist, at least 1 game played, and at least 75% of features are non-NaN), and nfelo for spread and moneyline
-  under `nfelo:<MARKET>`. Missing or inadequate inputs leave the lean nil rather than inventing a probability.
+- **Model lean**: `LegGrade.Lean` records the v2 prop model for prop markets only when inputs are adequate (player stats
+  exist, at least 1 game played, and at least 75% of features are non-NaN), and nfelo for spread and moneyline under
+  `nfelo:<MARKET>`. Missing or inadequate inputs leave the lean nil rather than inventing a probability.
 - **UI rendering**: the drawer renders the **Model lean** block ("Our model leans …", labeled "Explain-only until it
   beats real lines" or with the passed gate's sample note), and the glance card shows the lean line only when the model
   differs from fair by at least 4 percentage points.
@@ -215,9 +263,10 @@ appears once as a payout note in **Price & Vig**.
 ## Cleanest builds (highlights)
 
 While a slip is open and the viewer still needs picks, `board.SelectHighlights` (`internal/board/highlights.go`)
-surfaces top A-grade fair-price plays from cached SQLite odds using `LoadBoardSignals` and non-green Build Grade
-tokens, without triggering any external API calls. With no legs on the slip yet, the strip reads **"Cleanest builds on
-the board"** (or **"Cleanest builds in this game"** in `#pick-detail`) and means picks priced at or better than fair:
+surfaces top A-grade fair-price plays from cached SQLite odds using `LoadBoardSignals` and non-green Build Grade tokens,
+without triggering any external API calls. With no legs on the slip yet, the strip reads
+**"Cleanest builds on the board"** (or **"Cleanest builds in this game"** in `#pick-detail`) and means picks priced at
+or better than fair:
 
 - **Leg selection**: scores unpicked, non-OTHER board rows with `ScoreLeg`, keeps A-grade legs (`>= 85`, priced at or
   better than their market `FairRef`), ranks by score and payout, and caps at 1 leg per player (up to 3 legs).
@@ -237,7 +286,8 @@ Once the slip has legs, `HighlightOptions.SlipLegs` switches the strip to **"Bes
   no-slip path: they are not scored against the open slip, so one that fights the slip's script cannot show under the
   fit title.
 - **Cost**: the prefilter and cap bound fit scoring to at most 24 extra `EvaluateSlip` calls, and
-  `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the analyzer's 100 ms ceiling.
+  `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the analyzer's 100 ms ceiling. It times the
+  fastest of three runs and allows 250 ms on shared CI runners so scheduler noise cannot fail a healthy build.
 
 ## Post-game Process vs. Outcome
 
@@ -252,22 +302,22 @@ unclassified.
 
 ### Offline evals and engine comparison
 
-Both `EngineV2` (active) and `EngineV1` (additive baseline) stay registered in `BuiltInEngines` for side-by-side
-evals. To prevent leakage, `internal/eval` reads nflverse rows strictly before the target week and reconstructs game
-logs, injuries, rosters, and sharp benchmarks only from pre-kickoff archive payloads. Eval supports user slips
-(`ModeSlips`) and market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**,
-records provenance (data source, sample count, weeks, and books) on every suite section rendered in Grading Results
-(`/docs/evals`), exports per-book pre-kickoff lines, and writes `gates.json` over weeks strictly after the embedded
-artifact's calibration weeks. In slips mode (`ModeSlips`), Grading Results (`/docs/evals`) and `cmd/eval` band tables
-also report per-leg **Line Move** by grade band (`BandStats.AvgLineMove` / `LineMoveCount`), comparing the leg's
-implied probability at `legs.created_at` with the newest archived pre-kickoff price for the same book (when unique) or
-pre-kickoff consensus at the exact same line (skipping mismatched lines); line movement is not shown on individual
-slips. Settled v2 slips that carry a logged wager also report a **Ticket Price Check** (`Report.TicketPrice`) in
-`cmd/eval` and Grading Results: the median gap between the slip's `EstTicketDec` and each member's `wagers.odds`
-(converted to decimal), bucketed by the largest same-game leg group on the slip (`1` means no two legs share a game). A
-positive gap means the estimate pays more than the logged ticket; a negative gap means `SGPHoldPerLeg` assumes more hold
-than the book charged. This is the offline calibration loop for the assumed same-game hold.
-`.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
+Both `EngineV2` (active) and `EngineV1` (additive baseline) stay registered in `BuiltInEngines` for side-by-side evals.
+To prevent leakage, `internal/eval` reads nflverse rows strictly before the target week and reconstructs game logs,
+injuries, rosters, and sharp benchmarks only from pre-kickoff archive payloads. Eval supports user slips (`ModeSlips`)
+and market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**, records provenance
+(data source, sample count, weeks, and books) on every suite section rendered in Grading Results (`/docs/evals`),
+exports per-book pre-kickoff lines, and writes `gates.json` over weeks strictly after the embedded artifact's
+calibration weeks. In slips mode (`ModeSlips`), Grading Results (`/docs/evals`) and `cmd/eval` band tables also report
+per-leg **Line Move** by grade band (`BandStats.AvgLineMove` / `LineMoveCount`), comparing the leg's implied probability
+at `legs.created_at` with the newest archived pre-kickoff price for the same book (when unique) or pre-kickoff consensus
+at the exact same line (skipping mismatched lines); line movement is not shown on individual slips. Settled v2 slips
+that carry a logged wager also report a **Ticket Price Check** (`Report.TicketPrice`) in `cmd/eval` and Grading Results:
+the median gap between the slip's `EstTicketDec` and each member's `wagers.odds` (converted to decimal), bucketed by the
+largest same-game leg group on the slip (`1` means no two legs share a game). A positive gap means the estimate pays
+more than the logged ticket; a negative gap means `SGPHoldPerLeg` assumes more hold than the book charged. This is the
+offline calibration loop for the assumed same-game hold. `.github/workflows/ci.yml` runs `cmd/eval` against
+`benchmark_dataset.json`. See
 [Local development](../guides/local-dev.md#offline-grading-evals).
 
 ## Docs hub and help bubbles
@@ -278,16 +328,16 @@ works" link points at `/docs/grading`, and inline bubbles carry `?from=` so the 
 
 ## Tone
 
-Warnings, meter summaries, and "Why" bullets read like a sharp friend's heads-up: short, specific, and free of
-lectures. They name the people, teams, odds, and fair prices, never say "don't", and never expose raw "+EV %" copy.
+Warnings, meter summaries, and "Why" bullets read like a sharp friend's heads-up: short, specific, and free of lectures.
+They name the people, teams, odds, and fair prices, never say "don't", and never expose raw "+EV %" copy.
 
 ## Inputs
 
 `AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, and `ScoreSlip` take `legs`, `games` (teams, weather, nfelo, nflverse EPA &
 pace, role defense, `MarketScript`, merged injuries, Power-devigged benchmarks, `ContextSignals`), and `stats` (ESPN
 logs, position, role archetype, EWMA usage, `ContextSignals`). `LoadSlipSignals`, `LoadBoardSignals`, `LoadGameSignals`,
-and `LoadPlayerResearchSignals` load these maps in batched SQLite queries, failing soft when feeds are stale. Legs
-with `OTHER` or an unmatched `GameID` are skipped cleanly, and output order is deterministic.
+and `LoadPlayerResearchSignals` load these maps in batched SQLite queries, failing soft when feeds are stale. Legs with
+`OTHER` or an unmatched `GameID` are skipped cleanly, and output order is deterministic.
 
 ## Related
 
