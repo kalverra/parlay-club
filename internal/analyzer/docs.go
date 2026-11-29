@@ -226,19 +226,19 @@ func GradeRubricFor(r Rubric) RubricDoc {
 				Letter:      "A",
 				Range:       fmt.Sprintf("%d–100", r.BandA),
 				MinScore:    r.BandA,
-				Description: "Fair or better price with clean script alignment and no major red flags.",
+				Description: "Fair or better price with clean script alignment and no major red flags. A Long shot or Lottery ticket Reach caps the letter a slip shows below A.",
 			},
 			{
 				Letter:      "B",
 				Range:       fmt.Sprintf("%d–%d", r.BandB, r.BandA-1),
 				MinScore:    r.BandB,
-				Description: "Solid market price or minor headwinds (including unverified one-way TD estimates).",
+				Description: "Solid market price or minor headwinds (including unverified one-way TD estimates). A Lottery ticket Reach caps the letter a slip shows below B.",
 			},
 			{
 				Letter:      "C",
 				Range:       fmt.Sprintf("%d–%d", r.BandC, r.BandB-1),
 				MinScore:    r.BandC,
-				Description: "Steep vig, SGP tax, or mixed script and context flags.",
+				Description: "Steep vig, SGP tax, or mixed script and context flags. A Lottery ticket Reach caps the letter a slip shows at C.",
 			},
 			{
 				Letter:      "D",

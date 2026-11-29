@@ -790,6 +790,74 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 	})
 }
 
+func TestSelectHighlightsKeepsReachCappedCombosOut(t *testing.T) {
+	t.Parallel()
+
+	// Three cross-game fair-priced longshots: each leg grades A, the three-leg
+	// build grades A, but the joint lands near 8%, so Reach caps the shown
+	// letter at B.
+	rows, games, stats := reachComboFixture(0.43)
+	legs := make([]analyzer.Leg, len(rows))
+	for i, row := range rows {
+		leg := board.RowToAnalyzerLeg(row)
+		leg.ID = int64(i + 1)
+		legs[i] = leg
+	}
+	eval := analyzer.EvaluateSlip(legs, games, stats)
+	require.Equal(t, "A", eval.Grade.Letter, "the build grade stays an A")
+	require.NotNil(t, eval.Grade.Capped, "an A build near 8% reach caps the shown letter")
+	assert.Equal(t, "B", eval.Grade.ShownLetter())
+
+	got := board.SelectHighlights(rows, games, stats, board.HighlightOptions{MaxLegs: 3, MaxParlays: 2})
+	require.NotEmpty(t, got.Parlays)
+	for _, highlight := range got.Parlays {
+		assert.NotEqual(t, "3-leg A-grade combo", highlight.Label, "a capped three-leg build is not an A-grade combo")
+		assert.NotEqual(t, 3, len(highlight.Legs), "the capped three-leg combo never surfaces")
+		assert.Equal(t, "A", highlight.Grade.ShownLetter())
+	}
+
+	// The same shape inside the Fun shot band carries no cap, so the three-leg
+	// combo still surfaces as an A-grade combo.
+	rows, games, stats = reachComboFixture(0.55)
+	got = board.SelectHighlights(rows, games, stats, board.HighlightOptions{MaxLegs: 3, MaxParlays: 2})
+	require.NotEmpty(t, got.Parlays)
+	assert.Equal(t, "3-leg A-grade combo", got.Parlays[0].Label)
+	assert.Nil(t, got.Parlays[0].Grade.Capped)
+}
+
+// reachComboFixture builds three cross-game REC_YDS legs priced at +150 against
+// a tier-1 fair reference, so every leg and the three-leg build grade A.
+func reachComboFixture(fairProb float64) ([]board.Row, map[string]analyzer.Game, map[string]analyzer.PlayerStats) {
+	teams := []string{"BUF", "KC", "SF"}
+	games := make(map[string]analyzer.Game, len(teams))
+	rows := make([]board.Row, 0, len(teams))
+	for i, team := range teams {
+		gameID := fmt.Sprintf("g%d", i+1)
+		player := fmt.Sprintf("p%d", i+1)
+		games[gameID] = analyzer.Game{
+			ID:   gameID,
+			Home: team,
+			Away: "MIA",
+			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+				{MarketType: "REC_YDS", Team: team, PlayerName: player, Side: "OVER"}: {
+					Line: new(38.5), FairProb: fairProb, PowerFairProb: fairProb, Source: "Pinnacle", Tier: 1,
+				},
+			},
+		}
+		rows = append(rows, board.Row{
+			GameID:     gameID,
+			Market:     "REC_YDS",
+			Team:       team,
+			PlayerID:   player,
+			PlayerName: fmt.Sprintf("P%d", i+1),
+			Side:       "OVER",
+			Line:       new(38.5),
+			Odds:       150,
+		})
+	}
+	return rows, games, map[string]analyzer.PlayerStats{}
+}
+
 func TestSelectHighlightsFailSoft(t *testing.T) {
 	t.Parallel()
 

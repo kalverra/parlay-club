@@ -114,8 +114,10 @@ something true about price or script. `Line` always shows when `Capped` is set:
 - Lottery: `Capped at C: 0.4% to hit. A scratch-off with extra steps.`
 
 The cap line is **not** a `GradeFactor`. `SlipGrade.Factors` feeds eval factor stats (`recordFactors`), and a cap factor
-would leak the shown letter into price calibration. The web adds it to the drawer's factor list as a view-only row with
-`Rule: "reach_cap"` and a delta of `shown - build`.
+would leak the shown letter into price calibration. The web shows it as a view-only row above the drawer's diagnostics
+list with `data-diag-row="reach_cap"` and a delta of `shown - build`. The row lives in its own `GradeView` fields
+(`CapLine`, `CapDeltaText`) rather than `Grade.Factors`, because the drawer renders pillar rows, not factor rows, on a
+v2 slip.
 
 ### Web: show the capped letter
 
@@ -311,7 +313,7 @@ an exact before/after eval comparison, but copy and DOM are checked only by view
       product rule from friendly to funny. Amend `GLOSSARY.md`: rewrite **Reach** (it now caps the shown letter), amend
       **Build grade** (it sits under a reach-capped shown letter and stays what Process vs. Outcome reads), and add
       **Reach cap**.
-- [ ] Show the capped letter in `SlipGradeView` and the glance card and drawer (`CapLine` as a view-only factor row),
+- [x] Show the capped letter in `SlipGradeView` and the glance card and drawer (`CapLine` as a view-only factor row),
       switch the combo highlight to `ShownLetter()`, and update the Hit Chance pillar note and
       `internal/analyzer/docs.go` band copy; cover with web view and highlight tests.
 - [ ] Docs: rewrite the Reach and Build Grade paragraphs in `docs/concepts/analyzer.md`, the Reach row in

@@ -28,6 +28,8 @@ type GradeView struct {
 	DisplayGrade    string // e.g. "A-", "B+", "C-", "D", "F" (falls back to Letter)
 	Descriptor      string // 2-word structural reality check
 	Score           int
+	CapLine         string // reach-cap explanation; empty when Reach did not cap the shown letter
+	CapDeltaText    string // shown score minus build score, e.g. "-11"
 	Class           string
 	Summary         string
 	GroundRule      string // pinned 1-sentence ground-rule banner for Layer 2
@@ -360,6 +362,7 @@ const groundRuleText = "Build grades check ticket structure and book vig—not w
 type gradeBuildInput struct {
 	letter         string
 	score          int
+	capped         *analyzer.ReachCap
 	summary        string
 	calibratedProb float64
 	rawModelProb   float64
@@ -404,6 +407,7 @@ func SlipGradeView(sg analyzer.SlipGrade) GradeView {
 	return buildGradeView(gradeBuildInput{
 		letter:         sg.Letter,
 		score:          sg.Score,
+		capped:         sg.Capped,
 		summary:        sg.Summary,
 		calibratedProb: sg.CalibratedProb,
 		rawModelProb:   sg.RawModelProb,
@@ -490,6 +494,27 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		descriptor = fallbackBandDescriptor(in.letter)
 	}
 
+	shownLetter := in.letter
+	shownScore := in.score
+	capLine := ""
+	capDeltaText := ""
+	if in.capped != nil {
+		shownLetter = in.capped.Letter
+		shownScore = in.capped.Score
+		displayGrade = strings.TrimSpace(in.capped.DisplayGrade)
+		if displayGrade == "" {
+			displayGrade = shownLetter
+		}
+		descriptor = strings.TrimSpace(in.capped.Descriptor)
+		if descriptor == "" {
+			descriptor = fallbackBandDescriptor(shownLetter)
+		}
+		capLine = strings.TrimSpace(in.capped.Line)
+		if delta := in.capped.Score - in.score; delta != 0 {
+			capDeltaText = fmt.Sprintf("%+d", delta)
+		}
+	}
+
 	vegasProb := firstPositiveProb(diag.VegasImpliedProb, in.vegasProb)
 	fairProb := firstPositiveProb(diag.FairNoVigProb, in.fairNoVigProb)
 	rawModelProb := firstPositiveProb(diag.RawModelProb, in.rawModelProb)
@@ -530,11 +555,13 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	}
 
 	return GradeView{
-		Letter:          in.letter,
+		Letter:          shownLetter,
 		DisplayGrade:    displayGrade,
 		Descriptor:      descriptor,
-		Score:           in.score,
-		Class:           gradeClass(in.letter),
+		Score:           shownScore,
+		CapLine:         capLine,
+		CapDeltaText:    capDeltaText,
+		Class:           gradeClass(shownLetter),
 		Summary:         in.summary,
 		GroundRule:      groundRuleText,
 		HitChance:       formatHitChance(in.calibratedProb),
@@ -1059,11 +1086,11 @@ func guidePillars(_ analyzer.V2Config) []GuidePillarView {
 			Label:      analyzer.PillarLabelHitChance,
 			LegWeight:  "Display only",
 			SlipWeight: "Display only",
-			Summary:    "Shows the fair hit probability against the Reach bar without changing the letter.",
+			Summary:    "Shows the fair hit probability against the Reach bar; a Long shot or Lottery Reach caps the letter the slip shows.",
 			Points: []string{
 				"Derived from the market-grounded fair reference for single legs and the copula joint probability for parlays.",
 				"Flags longshot odds on single legs when the fair hit rate drops below 25%, without penalizing parlay leg count.",
-				"Never moves the grade letter — it is strictly informational.",
+				"On a slip, a Long shot Reach caps the shown letter at B and a Lottery ticket caps it at C; the build letter stays put.",
 			},
 		},
 	}

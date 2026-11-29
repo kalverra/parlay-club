@@ -30,7 +30,8 @@ type LegHighlight struct {
 }
 
 // ParlayHighlight is an A-grade 2- or 3-leg combo built from cached board
-// rows without script conflicts.
+// rows without script conflicts. The shown letter must be A, so a Long shot or
+// Lottery Reach cap keeps a longshot build out of the A combo strip.
 type ParlayHighlight struct {
 	Legs         []LegHighlight
 	Grade        analyzer.SlipGrade
@@ -78,11 +79,11 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 }
 
 // SelectHighlights scores cached board rows with analyzer.ScoreLeg and
-// analyzer.EvaluateSlip, returning top A-grade legs and conflict-free A-grade
-// 2- and 3-leg parlay combos. With SlipLegs set, single legs are prefiltered
-// to a B or better standalone grade, scored against the open slip, and kept
-// only when their fit reaches A; combos are skipped because they are not
-// scored against the open slip.
+// analyzer.EvaluateSlip, returning top A-grade legs and conflict-free 2- and
+// 3-leg parlay combos whose shown letter is A. With SlipLegs set, single legs
+// are prefiltered to a B or better standalone grade, scored against the open
+// slip, and kept only when their fit reaches A; combos are skipped because they
+// are not scored against the open slip.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -609,7 +610,7 @@ func scoreCombo(
 	}
 
 	eval := analyzer.EvaluateSlip(analyzerLegs, games, stats)
-	if eval.Grade.Letter != "A" {
+	if eval.Grade.ShownLetter() != "A" {
 		return parlayCandidate{}, false
 	}
 	for _, w := range eval.Warnings {

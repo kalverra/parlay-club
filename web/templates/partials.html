@@ -3630,6 +3630,15 @@
       {{end}}
     </div>
   {{end}}
+  {{if .Grade.CapLine}}
+    <div class="rounded-lg border border-line bg-surface-2 p-2.5 space-y-0.5 transition" data-diag-row="reach_cap">
+      <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+        <span class="font-semibold text-ink">Reach cap</span>
+        {{if .Grade.CapDeltaText}}<span class="rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink-muted" data-reach-cap-delta>{{.Grade.CapDeltaText}}</span>{{end}}
+      </div>
+      <p class="text-[11px] leading-snug text-ink-muted break-words" data-reach-cap-line>{{.Grade.CapLine}}</p>
+    </div>
+  {{end}}
   {{if .Grade.Pillars}}
     <div class="space-y-2.5 rounded-lg border border-line bg-surface p-2.5" data-slip-diagnostics>
       <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{{if .IsSlip}}Slip Diagnostics{{else}}Leg Diagnostics{{end}}</p>
