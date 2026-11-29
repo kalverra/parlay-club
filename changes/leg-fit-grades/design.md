@@ -327,7 +327,7 @@ without breaking the standalone pill paths)
 
 Risk: medium (phone-width layout and tone are only partly covered by render tests)
 
-- [ ] Render the fit letter and role chip on slip panel and tray leg pills, lead the leg drawer with fit reasons plus an
+- [x] Render the fit letter and role chip on slip panel and tray leg pills, lead the leg drawer with fit reasons plus an
       "On its own" standalone line, and add the Reach chip to the slip glance card. Compute the tray's fit against the
       whole slip, cover it with `internal/web` render tests, check it at 375px in the sandbox, and update
       `docs/concepts/analyzer.md` (layers 1 and 2) and `docs/concepts/slips.md` (tray and leg rows).

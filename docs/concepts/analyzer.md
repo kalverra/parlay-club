@@ -53,8 +53,8 @@ Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–
 
 Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
 
-- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner, a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
+- **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. On a slip, each leg pill leads with its fit letter and a role chip, and the slip card adds a Reach chip ("Lottery ticket · 0.4% to hit") after the Build Grade pill. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner; on a slip leg, **Why it fits this slip** reasons come first and the standalone Build Grade stays as one **On its own** line. Below sit a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Reach bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows
@@ -62,14 +62,14 @@ Across the slip panel, pick tray, highlights strip, and bet research view, `Grad
 The slip panel renders the Analyzer section under the legs, with a "How grading works" link to `/docs/grading`:
 
 - **Overall slip grade**: clickable Layer 1 Build Grade pill with a one-line summary, Vegas Implied reality, and up to three Signal Pills opening the Layer 2 drawer (with `?` bubble to `/docs/grading#slip-grade`). If any leg has thin data, gradable legs keep their letters while the slip shows "Not enough data to grade the whole ticket".
-- **Per-leg grade pills**: each graded leg displays its Build Grade pill (`?` bubble to `/docs/grading#leg-grades`); thin-data legs show "Not enough data to grade" with no letter, and OTHER or unmatched games show no pill.
+- **Per-leg grade pills**: each graded leg displays its fit letter and role chip against the whole shared slip (`?` bubble to `/docs/grading#leg-grades`), with the standalone Build Grade in the drawer's **On its own** line; thin-data legs show "Not enough data to grade" with no letter, and OTHER or unmatched games show no pill.
 - **Warning cards**: sorted Danger, Warn, then Info (red, amber, blue) with message, severity, owner leg chips, and `?` bubble to `/docs/grading#rule-<id>`, or a clean-build status when empty.
 
 Other inline annotations (`nfelo`, implied chance, reference odds, live hit chance, pick detail badges) link to [Docs hub](docs-hub.md#help-bubbles). The banner refreshes on `slip-updated` and `board-updated`; see [Live updates](live-updates.md).
 
 ## The pick dock's tray
 
-The pick board's fixed dock shows your leg count and combined price. Its "Slip" sheet (`#pick-tray`) renders per-leg grade pills, overall slip breakdown, and warnings naming at least one of your own legs (`internal/web/pick.go` filters out friend-only heads-ups). Both refresh on `tray-updated` and `slip-updated`; see [Slips](slips.md#the-pick-board).
+The pick board's fixed dock shows your leg count and combined price. Its "Slip" sheet (`#pick-tray`) renders per-leg fit pills and role chips computed against the whole shared slip (including friends' legs), the overall slip breakdown with its Reach chip, and warnings naming at least one of your own legs (`internal/web/pick.go` filters out friend-only heads-ups). Both refresh on `tray-updated` and `slip-updated`; see [Slips](slips.md#the-pick-board).
 
 ## Sportsbook combination eligibility
 

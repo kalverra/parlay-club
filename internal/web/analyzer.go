@@ -45,6 +45,10 @@ type GradeView struct {
 	ThinReason      string
 	RealismLabel    string // "Realistic" | "Fun shot" | "Long shot" | "Lottery ticket"
 	RealismPct      int    // 0..100 position on the drawer's Realistic -> Lottery Ticket bar
+	ReachKey        string // reach band key, e.g. "lottery"
+	ReachLabel      string // "Realistic" | "Fun shot" | "Long shot" | "Lottery ticket"
+	ReachPctText    string // e.g. "0.4%"
+	Fit             *FitView
 	BookCutSummary  string
 	SynergySummary  string
 	ContextSummary  string
@@ -62,6 +66,18 @@ type GradeView struct {
 	CleanupNudge    string            // optional 1-line structural improvement
 	WhyPopovers     []GradeWhyPopover // Layer 3 live-slip popovers
 	ModelCard       []string          // 4-bullet Model Card
+}
+
+// FitView is a leg's grade on the ticket around it. It sits beside the
+// standalone GradeView, which the drawer still shows as "On its own".
+type FitView struct {
+	DisplayGrade string   // fit letter, e.g. "B"
+	Score        int      // 0..100 fit score
+	Class        string   // grade class for the fit letter
+	Role         string   // friendly role label, e.g. "Stack piece"
+	RoleKey      string   // stable role key, e.g. "stack_piece"
+	Reasons      []string // 1–3 friendly lines naming the other legs and owners
+	OnItsOwn     string   // standalone grade, e.g. "B · Solid Build"
 }
 
 // ModelLeanView formats an analyzer.ModelLean for the drawer and glance card.
@@ -358,6 +374,7 @@ type gradeBuildInput struct {
 	thinReason     string
 	lean           *analyzer.ModelLean
 	reach          analyzer.Reach
+	fit            *analyzer.LegFit
 	pillars        []analyzer.PillarScore
 	factors        []analyzer.GradeFactor
 	diagnostics    analyzer.BuildDiagnostics
@@ -376,6 +393,7 @@ func LegGradeView(lg analyzer.LegGrade) GradeView {
 		thinData:       lg.ThinData,
 		thinReason:     lg.ThinReason,
 		lean:           lg.Lean,
+		fit:            lg.Fit,
 		pillars:        lg.Pillars,
 		factors:        lg.Factors,
 		diagnostics:    lg.Diagnostics,
@@ -499,6 +517,7 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	if realismLabel != "" {
 		realismPct = realismBarPct(reach.Pct)
 	}
+	fitView := buildFitView(in.fit, displayGrade, descriptor)
 
 	signalPills := buildSignalPillViews(diag.SignalPills)
 	contextRadar := buildContextNoteViews(diag.ContextRadar)
@@ -536,6 +555,10 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		HasMarketBox:    hasMarketBox,
 		RealismLabel:    realismLabel,
 		RealismPct:      realismPct,
+		ReachKey:        reach.Key,
+		ReachLabel:      reach.Label,
+		ReachPctText:    formatImpliedChance(reach.Pct),
+		Fit:             fitView,
 		BookCutSummary:  bookCutSummary,
 		SynergySummary:  synergySummary,
 		ContextSummary:  contextSummary,
@@ -553,6 +576,28 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		CleanupNudge:    strings.TrimSpace(diag.CleanupNudge),
 		WhyPopovers:     whyPopovers,
 		ModelCard:       buildModelCard(),
+	}
+}
+
+// buildFitView shapes a leg's fit for the pill and drawer. ownGrade and
+// ownDescriptor are the standalone grade, kept as the drawer's "On its own"
+// line so the two letters never blur together.
+func buildFitView(fit *analyzer.LegFit, ownGrade, ownDescriptor string) *FitView {
+	if fit == nil || fit.Letter == "" {
+		return nil
+	}
+	own := strings.TrimSpace(ownGrade)
+	if descriptor := strings.TrimSpace(ownDescriptor); descriptor != "" {
+		own += " · " + descriptor
+	}
+	return &FitView{
+		DisplayGrade: fit.Letter,
+		Score:        fit.Score,
+		Class:        gradeClass(fit.Letter),
+		Role:         fit.Role.Label(),
+		RoleKey:      string(fit.Role),
+		Reasons:      fit.Reasons,
+		OnItsOwn:     own,
 	}
 }
 

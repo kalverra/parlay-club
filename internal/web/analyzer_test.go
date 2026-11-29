@@ -1392,7 +1392,7 @@ func TestGradeViewSummaryFields(t *testing.T) {
 func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 	t.Parallel()
 
-	fixture := newSlipFixtureWithEngine(t, 2, analyzer.EngineV2)
+	fixture := newSlipFixtureWithEngine(t, analyzer.EngineV2)
 	game := addGame(t, fixture, gameKickoff())
 	now := time.Now().UTC()
 
@@ -1548,6 +1548,109 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 	assert.NotContains(t, guideBody, "Likely Priced In")
 }
 
+// TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach gives one member a
+// passing over that fights a friend's total under, so the tray must grade the
+// viewer's leg against the whole shared slip and the drawer must keep the
+// standalone letter as "On its own".
+func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixtureWithEngine(t, analyzer.EngineV2)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(255.5), Price: -115, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "UNDER", Line: new(255.5), Price: -105, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "REC_YDS", Team: "BUF",
+			PlayerName: "Khalil Shakir", Side: "OVER", Line: new(52.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "REC_YDS", Team: "BUF",
+			PlayerName: "Khalil Shakir", Side: "UNDER", Line: new(52.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "TOTAL", Side: "OVER",
+			Line: new(47.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "TOTAL", Side: "UNDER",
+			Line: new(47.5), Price: -110, FetchedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	sam, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Sam", "sam@example.com", "google-sam", "")
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
+
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 255.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(255.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     sam.ID,
+		GameID:     new(game.ID),
+		MarketType: "REC_YDS",
+		Selection:  "Khalil Shakir Over 52.5 Rec Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Khalil Shakir"),
+		Side:       new("OVER"),
+		Line:       new(52.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     sam.ID,
+		GameID:     new(game.ID),
+		MarketType: "TOTAL",
+		Selection:  "Under 47.5",
+		Side:       new("UNDER"),
+		Line:       new(47.5),
+		Odds:       -110,
+	})
+
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+
+		body := rec.Body.String()
+		text := html.UnescapeString(body)
+		assert.Contains(t, body, `data-leg-fit="`, path)
+		assert.Contains(t, body, `data-leg-role="`, path)
+		assert.Contains(t, body, "data-leg-fit-reasons", path)
+		assert.Contains(t, body, "data-on-its-own", path)
+		assert.Contains(t, text, "On its own:", path)
+		assert.Less(t, strings.Index(body, "data-leg-fit-reasons"),
+			strings.Index(body, "data-ground-rule-banner"),
+			"the leg drawer leads with fit reasons")
+		assert.Contains(t, body, `data-reach-chip="`, path)
+		assert.Contains(t, text, "to hit", path)
+		assert.Regexp(t, `(Odd one out|Passenger|Stack piece|Anchor|Payout kicker|Lone wolf)`, text, path)
+		assert.Contains(t, text, "Sam", path, "fit reasons name the friend whose leg the pick fights")
+		assert.NotContains(t, text, "1 in", path)
+	}
+}
+
 func TestTemplatesContainNoAlreadyInLineOrLikelyPricedIn(t *testing.T) {
 	t.Parallel()
 
@@ -1681,7 +1784,7 @@ func TestSlipGradeViewPrefersAnalyzerReach(t *testing.T) {
 	assert.LessOrEqual(t, gv.RealismPct, 98)
 }
 
-func newSlipFixtureWithEngine(t *testing.T, legsPerMember int, engine analyzer.GradingEngine) *slipFixture {
+func newSlipFixtureWithEngine(t *testing.T, engine analyzer.GradingEngine) *slipFixture {
 	t.Helper()
 
 	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
@@ -1704,7 +1807,7 @@ func newSlipFixtureWithEngine(t *testing.T, legsPerMember int, engine analyzer.G
 		nil,
 		"Week 9",
 		db.SlateScopeFullWeek,
-		legsPerMember,
+		2,
 		[]int64{user.ID},
 	)
 	require.NoError(t, err)

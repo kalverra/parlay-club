@@ -2622,7 +2622,7 @@ func TestSlipPanelGradeSummaryStripV2AndV1Fallback(t *testing.T) {
 	t.Run("v2 multi-leg slip and legs render summary strip without +EV copy", func(t *testing.T) {
 		t.Parallel()
 
-		fixture := newSlipFixtureWithEngine(t, 2, analyzer.EngineV2)
+		fixture := newSlipFixtureWithEngine(t, analyzer.EngineV2)
 		game := addGame(t, fixture, gameKickoff())
 		addGameOdds(t, fixture.store, game.ID)
 		seedAGradeBoardForHubTest(t, fixture, game)
@@ -2673,7 +2673,7 @@ func TestSlipPanelGradeSummaryStripV2AndV1Fallback(t *testing.T) {
 	t.Run("v1 fallback omits summary strip", func(t *testing.T) {
 		t.Parallel()
 
-		fixture := newSlipFixtureWithEngine(t, 2, analyzer.EngineV1)
+		fixture := newSlipFixtureWithEngine(t, analyzer.EngineV1)
 		game := addGame(t, fixture, gameKickoff())
 
 		addStoredLeg(t, fixture, db.Leg{

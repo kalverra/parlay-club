@@ -211,9 +211,11 @@ The slip panel draws each leg as a row: a leading media badge when available, th
 badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g.,
 `52% implied` followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs,
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
-other slips), the model chip, the Build Grade pill (plus up to 3 clickable Signal Pills), and the result. Tapping the
-Build Grade pill or any Signal Pill opens the 3-layer Build Grade drawer (Ground-Rule Banner, separated Market Reality
-vs. Slip Diagnostics, Why the line is here notes, optional cleanup nudge, and inline Layer 3 "Why?" popovers + Model Card). A matched player leg
+other slips), the model chip, the fit letter pill and role chip for the whole shared slip (plus up to 3 clickable
+Signal Pills), and the result. Tapping the fit pill or any Signal Pill opens the Build Grade drawer, which leads with
+**Why it fits this slip** reasons and one **On its own** line for the standalone Build Grade, then the Ground-Rule
+Banner, separated Market Reality vs. Slip Diagnostics, Why the line is here notes, optional cleanup nudge, and inline
+Layer 3 "Why?" popovers + Model Card. A matched player leg
 shows the player's portrait (or team logo, or initials); a team leg shows the team logo; a `TOTAL` leg shows paired away
 and home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the
 odds (`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live. `db.Store.CreateLeg` starts every leg
@@ -387,8 +389,9 @@ The dock shows "Your picks", `Picked of Limit`, the combined price, and its impl
 `1 of 2 · 1.91x (-110) · 52%`), plus a "Slip" button. The combined price uses `parlay.CombinedOdds` and
 `parlay.DecimalToAmerican`, matching the payout card; an empty slip shows only the count and omits the implied chance.
 The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs (each with an Over/Under badge
-when applicable, odds, and muted implied chance), remove buttons (or "Locked" after kickoff), progress ("1 of 2"),
-analyzer warnings for those legs, and "Done" or "Review and lock in" at the limit. Both the dock
+when applicable, odds, muted implied chance, and the fit letter and role chip computed against the whole shared slip,
+friends' legs included), remove buttons (or "Locked" after kickoff), progress ("1 of 2"), analyzer warnings for those
+legs, the slip breakdown with its Reach chip, and "Done" or "Review and lock in" at the limit. Both the dock
 (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count and
 price without a reload.
 
