@@ -185,8 +185,8 @@ The setup script prints the exact `gh` commands with your values filled in.
 
 ### 5. Run the first deploy
 
-Open **Actions → Deploy → Run workflow**, choose `main`, and leave `force` off unless a game is on; the
-[deploy runbook](../runbooks/deploy.md#the-blackout) explains the gate. The first deploy takes a few minutes.
+Open **Actions → Deploy → Run workflow**, choose `main`, and run the workflow; the
+[deploy runbook](../runbooks/deploy.md) explains each step. The first deploy takes a few minutes.
 
 Before it builds, the workflow checks the Artifact Registry repo, the Litestream bucket, and an `ENABLED` version for
 each required secret. A red job names the missing resource before any build time is spent.

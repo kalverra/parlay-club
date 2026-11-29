@@ -1,9 +1,8 @@
 name: Deploy
 
 # Deploy the commit CI tested. Runs after CI passes on main, or by hand from the
-# Actions tab. The game-window blackout gates both paths; force=true skips it.
-# Automatic runs skip the build and deploy when no runtime files changed since
-# the live Cloud Run revision; manual dispatches always deploy.
+# Actions tab. Automatic runs skip the build and deploy when no runtime files
+# changed since the live Cloud Run revision; manual dispatches always deploy.
 # See docs/runbooks/deploy.md.
 
 on:
@@ -12,18 +11,13 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
-    inputs:
-      force:
-        description: Deploy even when the blackout says a game is on
-        type: boolean
-        default: false
 
 permissions:
   contents: read
   id-token: write
 
 # One deploy at a time. Queue, do not cancel: a cancelled deploy can leave the
-# old and new revisions overlapping, which the blackout exists to avoid.
+# old and new revisions overlapping.
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -49,12 +43,6 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
-
-      # Two writers during a deploy can drop the old instance's last writes.
-      # The blackout pauses that until the games end.
-      - name: Blackout gate
-        if: ${{ github.event.inputs.force != 'true' }}
-        run: deploy/blackout.sh
 
       # Every variable the deploy reads must exist before any GCP call, so a
       # typo fails in seconds instead of halfway through a deploy.

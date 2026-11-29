@@ -79,11 +79,6 @@ jobs:
       - name: Lint shell scripts
         run: shellcheck deploy/*.sh scripts/*.sh
 
-      # Guards a deploy gate, so it runs on every push rather than only on the
-      # machine that touches deploy/.
-      - name: Test the deploy blackout
-        run: deploy/blackout_test.sh
-
   lint:
     name: Generate, format, lint
     needs: changes

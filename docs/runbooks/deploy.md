@@ -2,8 +2,8 @@
 id: deploy
 title: Deploy
 type: runbook
-summary: How a commit reaches Cloud Run, why deploys pause during game windows, how to force one, and how to verify, roll back, and read the spend.
-tags: [deploy, cloud-run, github-actions, blackout, litestream, rollback, runbook, cloud-scheduler]
+summary: How a commit reaches Cloud Run, how the drain protects writes, and how to verify, roll back, and read the spend.
+tags: [deploy, cloud-run, github-actions, litestream, rollback, runbook, cloud-scheduler]
 budget:
   max_lines: 220
   max_spans_per_100_lines: 65
@@ -31,7 +31,6 @@ setup lives in [GCP setup](../guides/gcp-setup.md); this runbook covers every de
   `roles/storage.objectCreator`.
 - You can open the repo's **Actions** tab, or you have `gcloud` signed in for traffic changes and log checks.
 - For a normal deploy, CI passes on `main`. For a manual deploy, you know which branch head will ship.
-- If a game is on, you have decided whether to wait or to force the deploy and accept the write-loss risk.
 
 ## Steps
 
@@ -39,73 +38,48 @@ setup lives in [GCP setup](../guides/gcp-setup.md); this runbook covers every de
 
 - **On a merge to `main`:** CI runs, and when it succeeds the Deploy workflow runs on the same commit. A failed or
   cancelled CI run deploys nothing. Pull request CI never deploys, even if a fork branch is named `main`.
-- **By hand:** **Actions → Deploy → Run workflow**, choose the branch, and optionally set `force`. This deploys that
-  branch's head; it does not wait for CI.
+- **By hand:** **Actions → Deploy → Run workflow** and choose the branch. This deploys that branch's head; it does not
+  wait for CI.
 
 Deploys queue. The `deploy` concurrency group runs one at a time and does not cancel a run in progress, because two
-overlapping deploys are exactly what the blackout exists to prevent.
+overlapping deploys can leave the old and new revisions writing at once.
 
-A deploy now stops the service before starting the new revision, so expect roughly 15–30 seconds of
-`Service unavailable` while the old Litestream process finishes its last sync. That is deliberate: two Litestream
-processes writing one replica can corrupt it. If the deploy fails after the drain, the workflow sets scaling back to
-automatic.
-
-### The blackout
-
-`deploy/blackout.sh` refuses a deploy from Thursday 20:00 through 23:59, Sunday 09:00 through 23:59, and Monday 20:00
-through 23:59, in `America/New_York`, daylight saving included. It exits 1 inside those windows and 0 outside them.
-
-The reason is the database. A new revision restores `/data/parlay.db` from the Litestream replica while the old revision
-may still be writing. Writes made in that gap can be lost. Outside the game windows the app is quiet enough that the gap
-costs nothing; during a game it is the busiest it gets. See
+A deploy stops the service before starting the new revision, so expect roughly 15–30 seconds of `Service unavailable`
+while the old Litestream process finishes its last sync. That is deliberate: two Litestream processes writing one
+replica can corrupt it. If the deploy fails after the drain, the workflow sets scaling back to automatic. See
 [Persistence](../concepts/persistence.md#two-writers-during-a-deploy).
-
-To deploy during a window, run the workflow manually and set `force`. Accept the write-loss risk first; a forced deploy
-is the only way past the gate.
-
-Check the gate locally by pinning the clock with `NOW`:
-
-```sh
-NOW=2026-11-12T21:00:00-05:00 deploy/blackout.sh   # Thursday 21:00 New York: exits 1
-NOW=2026-11-08T15:00:00Z deploy/blackout.sh         # Sunday 10:00 New York: exits 1
-NOW=2026-11-09T15:00:00Z deploy/blackout.sh         # Monday 10:00 New York: exits 0
-```
-
-`deploy/blackout_test.sh` covers all three windows, both sides of their edges, and both EST and EDT. CI runs it on every
-push, so a broken gate fails before it can block or allow a deploy.
 
 ### What the workflow does
 
 1. Checks out the tested commit. For a CI-triggered run that is the commit CI ran, not whatever `main` points at now.
-2. Runs the blackout gate unless `force` is set.
-3. Checks the deployment variables before any GCP call. `GCP_PROJECT`, `GCP_REGION`, `WIF_PROVIDER`, `DEPLOY_SA`,
+2. Checks the deployment variables before any GCP call. `GCP_PROJECT`, `GCP_REGION`, `WIF_PROVIDER`, `DEPLOY_SA`,
    `RUNTIME_SA`, `LITESTREAM_BUCKET`, and `AR_REPO` must be set, and a set `BASE_URL` must be `http` or `https` with a
    host. A set `REMINDER_QUEUE` must be a full `projects/{project}/locations/{region}/queues/{queue}` path. A missing or
    malformed value fails in seconds and names the variable.
-4. Authenticates to Google Cloud through Workload Identity Federation as `parlay-deployer`. No service account key is
+3. Authenticates to Google Cloud through Workload Identity Federation as `parlay-deployer`. No service account key is
    stored in GitHub.
-5. Compares the tested commit against the commit currently live on Cloud Run (for CI-triggered runs). If no runtime,
+4. Compares the tested commit against the commit currently live on Cloud Run (for CI-triggered runs). If no runtime,
    template, seed, container, or `.github/workflows/deploy.yml` files changed, the job skips the build and deploy.
    Manual dispatches always deploy.
-6. Pre-flights the GCP project in parallel: the Artifact Registry repo, the Litestream bucket, and an `ENABLED` version
-   of each required secret. It collects every failure, then exits before the build. `github-token`, `prefill-token`,
-   the VAPID pair, and `reminder-token` are checked separately; when one has an `ENABLED` version the job sets
+5. Pre-flights the GCP project in parallel: the Artifact Registry repo, the Litestream bucket, and an `ENABLED` version
+   of each required secret. It collects every failure, then exits before the build. `github-token`, `prefill-token`, the
+   VAPID pair, and `reminder-token` are checked separately; when one has an `ENABLED` version the job sets
    `MOUNT_<NAME>=true` so the deploy mounts it, and when one does not the job logs a notice and leaves that feature off.
-7. Restores the live replica with Litestream and runs `PRAGMA integrity_check` before spending time on a build. A
+6. Restores the live replica with Litestream and runs `PRAGMA integrity_check` before spending time on a build. A
    corrupt replica fails here, so the old revision keeps serving.
-8. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
+7. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
    layers from the GitHub Actions cache.
-9. Drains the service: sets manual scaling to zero, waits 15 seconds for the old Litestream process to finish its final
+8. Drains the service: sets manual scaling to zero, waits 15 seconds for the old Litestream process to finish its final
    sync, then deploys. This prevents two Litestream processes from writing the same replica during the rollout.
-10. Runs `gcloud run deploy` with automatic scaling restored, one instance at most, concurrency 80, 2 vCPU, 2 GiB, Gen 2
-    execution environment, a 3600 second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`,
-    `DB_PATH=/data/parlay.db`, `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional
-    `REMINDER_QUEUE` (from a repository variable), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the
-    repo that runs the workflow). It mounts the five required Secret Manager secrets, plus `GITHUB_TOKEN`,
-    `PREFILL_TOKEN`, the VAPID pair, and `REMINDER_TOKEN` when their optional secrets have a version.
-11. Reads the service URL and retries once with `BASE_URL` set to that URL if the first revision could not boot. That is
+9. Runs `gcloud run deploy` with automatic scaling restored, one instance at most, concurrency 80, 2 vCPU, 2 GiB, Gen 2
+   execution environment, a 3600 second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`,
+   `DB_PATH=/data/parlay.db`, `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional
+   `REMINDER_QUEUE` (from a repository variable), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the
+   repo that runs the workflow). It mounts the five required Secret Manager secrets, plus `GITHUB_TOKEN`,
+   `PREFILL_TOKEN`, the VAPID pair, and `REMINDER_TOKEN` when their optional secrets have a version.
+10. Reads the service URL and retries once with `BASE_URL` set to that URL if the first revision could not boot. That is
     the first-deploy path; later deploys get `BASE_URL` from the repo variable.
-12. Probes `GET /readyz` on the new revision (Google Frontend reserves `/healthz` on `*.run.app`), then writes the image
+11. Probes `GET /readyz` on the new revision (Google Frontend reserves `/healthz` on `*.run.app`), then writes the image
     and URL to the job summary. A failure after the drain sets scaling back to automatic.
 
 The image holds the server, the pinned Litestream binary, its config, the entrypoint, `seed/history.yaml`, and `web/`.
@@ -128,8 +102,7 @@ Use this when the merge path is blocked, or when you need a revision to rerun bo
 
 1. Confirm the branch is the one you mean and its CI is green if it needs to be.
 2. **Actions → Deploy → Run workflow**.
-3. Leave `force` off unless a game is on and you accept the write-loss risk.
-4. Watch the job. A green run prints the URL; a red run names the failing step.
+3. Watch the job. A green run prints the URL; a red run names the failing step.
 
 To rerun boot without changing code, dispatch the workflow again. A new revision always starts with a fresh `/data`, so
 it restores from GCS instead of reusing a file.
@@ -199,8 +172,6 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 | Symptom                                              | Likely cause and fix                                                                       |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `blackout: deploys paused` and exit 1                | A game window is open. Wait, or dispatch with `force=true` and accept the write-loss risk.  |
-| `blackout: cannot parse NOW`                         | `NOW` is set to something that is not ISO-8601. Unset it or use `2026-11-08T15:00:00Z`.     |
 | `missing GitHub repository variables`                | One of the seven required variables is unset. Set it to the value `deploy/setup.sh` printed. |
 | `BASE_URL must be an http or https URL with a host`  | Fix the `BASE_URL` variable, or unset it on the first deploy.                              |
 | Deploy fails at authentication                       | A GitHub variable is wrong: `WIF_PROVIDER`, `DEPLOY_SA`, or `GCP_PROJECT`.                  |
@@ -217,7 +188,6 @@ yourself under **Billing → Account management** if those mails never arrive.
 | `POST /internal/prefill` returns `404`               | `prefill-token` has no `ENABLED` version, so the deploy skipped it. Add one and deploy again. |
 | History is missing after a deploy                    | No group existed at boot, or it is not the first group. Create the first group, deploy again.|
 | First boot logs `no matching backups found`          | The replica is empty. Normal. The revision starts a fresh database and replicates it.       |
-| A deploy lost writes                                 | It ran during a game window, probably forced. Prefer waiting, or `force` only when quiet.   |
 | Deploy fails at `Verify the live replica`             | The replica is corrupt. Follow [Database recovery](database-recovery.md) before deploying.  |
 | `database disk image is malformed (11)`               | The running revision restored a corrupt replica. Follow [Database recovery](database-recovery.md). |
 | Deploy fails after `Drain the old revision`           | Check the build and boot logs. The failure step sets scaling back to automatic.            |

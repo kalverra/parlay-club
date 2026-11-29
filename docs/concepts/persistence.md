@@ -122,9 +122,9 @@ A normal Cloud Run deploy starts the new instance before it stops the old one. B
 replica for a few seconds, and Litestream explicitly forbids concurrent replicators. The new instance also restores
 while the old one may still commit writes, so writes in that gap can be lost.
 
-The deploy workflow now drains first: it sets the service to manual scaling with zero instances, waits 15 seconds for
-the old Litestream process to finish its final sync, then deploys and restores automatic scaling. That trades a short
-outage for one writer. The deploy blackout still keeps routine deploys out of the game windows, when the app is busiest.
+The deploy workflow drains first: it sets the service to manual scaling with zero instances, waits 15 seconds for the
+old Litestream process to finish its final sync, then deploys and restores automatic scaling. That trades a short outage
+for one writer.
 
 If a deploy fails after the drain, the workflow's last step sets scaling back to automatic so the service is not left
 disabled.

@@ -88,11 +88,6 @@ name = "actionlint"
 run = "actionlint"
 paths = [".github/**"]
 
-[[implement.verify.checks]]
-name = "deploy-blackout"
-run = "deploy/blackout_test.sh"
-paths = ["deploy/blackout.sh", "deploy/blackout_test.sh"]
-
 # Final-gate checks: thorough or slower verification across the whole change.
 [[implement.final.verify.checks]]
 name = "test"
