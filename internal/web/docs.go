@@ -165,11 +165,12 @@ func docsHubView() *DocsHubView {
 			{
 				ID:      "grading",
 				Title:   "How grades work",
-				Summary: "Every leg and slip gets an A–F grade from its market-grounded price score, explained script adjustments, and unpriced risk caps. The grade is a heads-up, never a gate.",
+				Summary: "Every leg and slip gets an A–F grade from four parts: Price efficiency, Script, Reach, and Cap. Price efficiency stays leg-count neutral, while Reach charges the ticket as its hit chance falls below 25%. The grade is a heads-up, never a gate.",
 				Points: []string{
 					"Price efficiency checks what you paid against sharp, consensus, or same-book two-way prices for the same market and line.",
-					"Script Fit looks at whether the legs in one game rise or fall together.",
-					"Hit Chance shows the fair hit probability without changing the letter.",
+					"Script looks at whether the legs in one game rise or fall together.",
+					"Reach charges the ticket as its fair hit chance falls below 25%.",
+					"Cap records conflicts, one-way prices, and unpriced risk so every row still adds up to the letter.",
 					"Why the line is here explains weather, injuries, key numbers, and role changes behind the posted number.",
 				},
 				Links: []DocsLinkView{

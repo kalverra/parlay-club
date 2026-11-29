@@ -475,10 +475,10 @@ an assumed `÷ 1.045` retail vig fallback:
   cut, so a stack that pays less also scores on less. `V2Config.PayoutDoublingMin` (`1/8`, about `-1100`) keeps a huge
   favorite from blowing up the scale, and `PayoutDoublingMax` (`2`, about `+300`) stops a long shot from collecting
   extra relief. Piecewise-linear `PriceCurveAnchors`: `+2% -> 92`, `0% -> 86`, `-4.5% -> 77`,
-  `-9% -> 67`, `-15% -> 55`, `-25% -> 42`. Leg count never lowers the build letter (no `ParlayVigDragStep`, no
-  slip-level chalk drag, and no leg-count-only caps or nudges). **Same-game ticket price**: `EstTicketDec` (the product
-  of per-game estimated payouts) drives the slip `Price efficiency`, `TicketHoldPct`, and `VegasImpliedProb`; see
-  [Estimated same-game payout](odds-math.md#estimated-same-game-payout) for the formula and hold table.
+  `-9% -> 67`, `-15% -> 55`, `-25% -> 42`. Price efficiency never drops just from more legs (no `ParlayVigDragStep`
+  or leg-count-only caps), though added legs lower hit chance, hurting Reach. **Same-game price**: `EstTicketDec`, the
+  product of per-game estimated payouts, drives the slip `Price efficiency`, `TicketHoldPct`, and `VegasImpliedProb`;
+  see [Estimated same-game payout](odds-math.md#estimated-same-game-payout) for the formula and hold table.
   `CorrTaxPct = 1 - EstTicketDec / combinedDecimal` is exposed on `SlipGrade` and its diagnostics. A coherent stack
   (`CorrMultiplier >= 1.05` or a `stack_shootout` / `stack_clock_drain` warning, with no conflict) earns one `+3`
   script credit; the copula joint already carries the correlation, so there is no separate `+4`/`+6` bonus. Copy always

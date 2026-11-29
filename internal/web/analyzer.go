@@ -917,7 +917,7 @@ func buildWhyPopovers(
 func buildModelCard() []string {
 	return []string{
 		"Market-grounded grades: scores retail prices against sharp books, consensus, or same-book two-way fair lines (legs with no reference show thin data).",
-		"Leg-count neutral: adding fair-priced legs never lowers the letter; Reach charges the ticket's hit chance, and the drawer's breakdown shows every component.",
+		"Price efficiency stays leg-count neutral: adding fair-priced legs never lowers that component, but each added leg lowers the ticket's hit chance, and Reach charges below 25%. The drawer's breakdown shows every component.",
 		"Why the line is here: weather, matchups, and public trends explain the posted number without moving the grade; only unpriced injury or breaking risk caps it.",
 		"100% deterministic: plain Go rules over cached odds, nflverse usage, nfelo, weather, and injury reports.",
 	}

@@ -313,3 +313,7 @@ one config edit)
       only if a worked-numbers target or the long-shot tilt check fails, and record the band counts and flat ROI by
       letter in the phase handoff
 - [x] Docs: update the eval sections of `docs/concepts/analyzer.md` for Price Bands and `SlipMonotonic`
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

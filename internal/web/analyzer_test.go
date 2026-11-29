@@ -484,7 +484,7 @@ func TestAnalyzerGuideRendersAllRulesAndAnchors(t *testing.T) {
 	assert.Contains(t, body, "Active engine: v2")
 	assert.Contains(t, body, "border-grade-clean bg-grade-clean-soft text-grade-clean-ink")
 	assert.Contains(t, body, "Market-grounded grades:")
-	assert.Contains(t, body, "Leg-count neutral:")
+	assert.Contains(t, body, "Price efficiency stays leg-count neutral:")
 	assert.Contains(t, body, "100% deterministic")
 	assert.Contains(t, body, "Grade A")
 	assert.Contains(t, body, "Grade F")

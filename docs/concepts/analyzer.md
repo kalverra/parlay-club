@@ -141,8 +141,8 @@ drops to D or F; an even-money leg is the anchor. A slip uses the copula joint a
 legs' doublings summed and shrunk by the same-game cut, so a stack that pays less scores on less. `EstTicketDec` drives
 `Price efficiency`, `TicketHoldPct`, and `VegasImpliedProb`, and `CorrTaxPct` reports the gap against the independent
 product (formula in [Odds math](../reference/odds-math.md#estimated-same-game-payout)). The drawer states the ticket's
-total book cut as a fact; the glance card never does. Leg count never moves the score: five −110 legs across
-independent games grade the same B as one −110 leg.
+total book cut as a fact; the glance card never does. Price efficiency stays leg-count neutral: five −110 legs across
+independent games score the same price as one, though extra legs lower hit chance so Reach can still drop the letter.
 
 ### Leg fit and roles on a slip
 
@@ -248,10 +248,10 @@ Once the slip has legs, `HighlightOptions.SlipLegs` switches the strip to **"Bes
 - **Prefilter**: unpicked rows with a standalone grade of B or better, excluding any leg already on the slip, capped at
   24 candidates.
 - **Fit ranking**: each candidate is scored as `SlipLegs + candidate` through `EvaluateSlip`, and only A grades are
-  kept, ranked by the candidate's in-context score. The card shows that one letter and the role. A cross-game
-  candidate's grade equals its standalone price; a same-game candidate is priced through the assumed SGP hold, so it
-  only surfaces when its in-context grade still reaches A. Parlay combos stay on the no-slip path: they are not scored
-  against the open slip, so one that fights the slip's script cannot show under the fit title.
+  kept, ranked by the candidate's in-context score. The card shows that one letter and the role. On a Realistic ticket,
+  a cross-game candidate's grade equals its standalone price; on a longer ticket, marginal Reach can lower it. A same-game
+  candidate is priced through the assumed SGP hold, so it only surfaces when its in-context grade still reaches A.
+  Parlay combos stay on the no-slip path, so a combo that fights the slip's script cannot show under the fit title.
 - **Cost**: the prefilter and cap bound fit scoring to at most 24 extra `EvaluateSlip` calls, and
   `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the analyzer's 100 ms ceiling. It times the
   fastest of three runs and allows 250 ms on shared CI runners so scheduler noise cannot fail a healthy build.

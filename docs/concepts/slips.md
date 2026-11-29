@@ -58,7 +58,8 @@ calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay com
 strip retitles to **"Best fits for this slip"**: it drops legs already picked, prefilters the rest to a B or better
 standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A grades, and ranks them by the
 in-context score. A same-game add is priced through the assumed SGP hold, so it appears only when its in-context grade
-still reaches A; a cross-game add's grade lines up with its standalone price. Parlay combos stay on the no-slip path
+still reaches A; on a Realistic ticket a cross-game add's grade lines up with its standalone price, while marginal Reach
+can lower it on a longer ticket. Parlay combos stay on the no-slip path
 because they are not scored against the open slip. Each card shows its one Build Grade pill and, on the fit path, a
 role chip, a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance
 on combo headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add
@@ -218,8 +219,9 @@ badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of A
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
 other slips), the model chip, the leg's one grade pill and role chip computed against the whole shared slip (plus up to
 3 clickable Signal Pills), and the result. Tapping the grade pill or any Signal Pill opens the Build Grade drawer, which
-leads with **Why it fits this slip** reasons and a ticket line (how much of the payout the leg carries and the chance
-without it), then the Ground-Rule Banner, separated Market Reality vs. Slip Diagnostics, Why the line is here notes,
+starts with the Grade breakdown rows, then the **Why it fits this slip** reasons and a ticket line (how much of the
+payout the leg carries and the chance without it), then the Ground-Rule Banner, separated Market Reality vs. Slip
+Diagnostics, Why the line is here notes,
 optional cleanup nudge, and inline Layer 3 "Why?" popovers + Model Card. A matched player leg
 shows the player's portrait (or team logo, or initials); a team leg shows the team logo; a `TOTAL` leg shows paired away
 and home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the

@@ -286,6 +286,29 @@ func TestV2_SameGameFitTicketLineSaysAbout(t *testing.T) {
 	}
 }
 
+// TestV2_SameGameFitRefreshesThePricePillar keeps the drawer's price meter and
+// breakdown row in step: an SGP hold moves the in-context price, and both the
+// row and the pillar must read that score.
+func TestV2_SameGameFitRefreshesThePricePillar(t *testing.T) {
+	t.Parallel()
+
+	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
+	legs, games, stats := shootoutStackFixture()
+
+	eval := v2.EvaluateSlip(legs, games, stats)
+	require.Greater(t, eval.Grade.CorrTaxPct, 0.0, "the fixture stacks one game")
+	for i := range legs {
+		grade := eval.Grade.LegGrades[i]
+		require.NotNil(t, grade.Fit)
+		require.NotEmpty(t, grade.Pillars)
+		require.NotEmpty(t, grade.Breakdown)
+		assert.Equal(t, analyzer.PillarPriceVig, grade.Pillars[0].Key)
+		assert.Equal(t, analyzer.ComponentKeyPriceEfficiency, grade.Breakdown[0].Key)
+		assert.Equal(t, grade.Breakdown[0].Points, grade.Pillars[0].Score,
+			"leg %d price meter must match the in-context breakdown row", i)
+	}
+}
+
 func TestV2_LegWithoutLiftHasNoTicketLine(t *testing.T) {
 	t.Parallel()
 

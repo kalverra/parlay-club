@@ -127,7 +127,7 @@ func reachDescriptor(components []GradeComponent, reach Reach) string {
 			found = c.Points < 0
 		}
 	}
-	if !found || reachPoints < largest {
+	if !found || reachPoints > largest {
 		return ""
 	}
 	if reach.Key == ReachLottery {

@@ -119,6 +119,23 @@ func (e *V2Engine) attachLegFits(
 
 		role := fitRole(signals.conflicted, signals.positiveOther >= 0, condProb, hasLift, payoutLift)
 		grade := &legGrades[idx]
+
+		// The price meter has to match the in-context breakdown row. Clone the
+		// pillars so the standalone leg grade keeps its own copy, then refresh
+		// the price entry from the leg-on-slip price.
+		pillars := slices.Clone(grade.Pillars)
+		pricePillar := evals[idx].pricePillar
+		for i := range pillars {
+			if pillars[i].Key != PillarPriceVig {
+				continue
+			}
+			pillars[i].Score = price.Points
+			pillars[i].Tone = toneForScore(price.Points)
+			pricePillar = pillars[i]
+			break
+		}
+		grade.Pillars = pillars
+
 		grade.Letter = letterForScore(score, e.cfg)
 		grade.Score = score
 		grade.Breakdown = breakdown
@@ -126,7 +143,7 @@ func (e *V2Engine) attachLegFits(
 		grade.Diagnostics.Descriptor = buildDescriptor(
 			grade.Letter,
 			score,
-			evals[idx].pricePillar,
+			pricePillar,
 			evals[idx].scriptPillar,
 			breakdown,
 			ReachFor(est.joint.JointProb),
