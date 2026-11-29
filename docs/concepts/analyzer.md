@@ -149,13 +149,12 @@ independent games grade the same B as one −110 leg.
 `EvaluateSlip` also grades each leg by what it does for the ticket. On a ticket with two or more graded legs,
 `LegGrade.Letter`, `Score`, and `Breakdown` are the leg's in-context grade: the same four components as every grade,
 with Price efficiency and Reach read from the leg's marginal effect on the ticket. `LegGrade.Fit` carries only
-context — role, leave-one-out chance, payout lift, reasons, and the ticket line — and `ScoreLeg` still returns the
-standalone grade, so board rows, the explorer, research, and eval leg bands keep reading price. Fit is leave-one-out:
-`CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`,
-and Price efficiency reads `CondProb × PayoutLift − 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings. A
-cross-game leg with no warnings on a Realistic ticket lands on its own score; same-game legs use their per-game copula
-group, so a correlated stack lifts less than its leg decimals and a fight cuts deeper. `WithoutProb` prices the chance
-without the leg, and `TicketLine` renders the payout lift, its share of the payout, and that chance under the reasons.
+context — role, leave-one-out chance, payout lift, reasons, and the ticket line — while `ScoreLeg` still returns the
+standalone grade, so board rows, the explorer, and research keep reading price while eval leg bands bucket the
+in-context letter. Fit is leave-one-out: `CondProb` and `PayoutLift` divide the ticket by the ticket without the leg,
+and Price efficiency reads `CondProb × PayoutLift − 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings.
+`WithoutProb` prices the chance without the leg, and `TicketLine` renders the payout lift, its share of the payout, and
+that chance under the reasons.
 
 Only signals naming the leg move its grade. A positive pair (`>= 0.15`) adds the single `+3` stack credit; a negative
 pair or a `trailing_rb`, `total_contradiction`, `blowout_passing`, `book_combo_ineligible`, or `book_combo_restricted`
@@ -270,14 +269,16 @@ land."*). `ClassifyProcessOutcome` and `ClassifyProcessResult` compute this 2×2
 
 Both `EngineV2` (active) and `EngineV1` (additive baseline) stay registered in `BuiltInEngines` for side-by-side evals.
 To prevent leakage, `internal/eval` reads nflverse rows strictly before the target week and rebuilds game logs,
-injuries, rosters, and sharp benchmarks only from pre-kickoff archive payloads. Eval supports user slips (`ModeSlips`)
-and market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**, records provenance
-(source, sample count, weeks, books) on every Grading Results section, exports per-book pre-kickoff lines, and writes
-`gates.json` only over weeks after the artifact's calibration weeks. Slips mode also reports per-leg **Line Move** by
-grade band (`BandStats.AvgLineMove`) and a **Ticket Price Check** (`Report.TicketPrice`) comparing `EstTicketDec` with
-each member's logged price, bucketed by the largest same-game group; that gap is the offline calibration loop for the
-assumed same-game hold. `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`; see
-[Local development](../guides/local-dev.md#offline-grading-evals).
+injuries, rosters, and sharp benchmarks only from pre-kickoff archives. Eval supports user slips (`ModeSlips`) and
+market-wide replay (`ModeMarket`) across **Explaining Vegas** and **Beating Vegas (Alpha Gate)**, records provenance on
+every Grading Results section, exports per-book pre-kickoff lines, and writes `gates.json` after calibration weeks.
+Slips mode also reports per-leg **Line Move** by grade band (`BandStats.AvgLineMove`) and a **Ticket Price Check**
+(`Report.TicketPrice`), the `EstTicketDec`-versus-logged median gap by largest same-game group: the assumed-hold loop.
+
+Every eval report carries **Price Bands** (`Report.PriceBands`), leg and slip bands bucketed by the Price efficiency
+component's letter; `cmd/eval` prints them in text and Markdown. **Slip Monotonic** (`Report.SlipMonotonic`) is true
+when flat ROI never rises as the slip letter falls, a small-sample read, not a CI gate. CI runs `cmd/eval` on
+`benchmark_dataset.json`; see [Local development](../guides/local-dev.md#offline-grading-evals).
 
 ## Inputs
 

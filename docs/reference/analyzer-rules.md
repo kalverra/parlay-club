@@ -348,11 +348,11 @@ row stores `Score - subtotal`; each row names a `Line` and an `Anchor`, and its 
 `EvaluateSlip` grades every graded leg in context when the slip has **two or more graded legs**. `attachLegFits`
 overwrites the leg's `Letter`, `Score`, and `Breakdown` with that grade and fills `LegGrade.Fit` with context only:
 `Role`, `CondProb`, `PayoutLift`, `PayoutShare`, `WithoutProb`, `TicketLine`, and `Reasons`. `ScoreLeg` still returns
-the standalone grade, so board rows, the explorer, research, and eval leg bands read price; a leg on a slip shows the
-one in-context letter everywhere else. Fit is leave-one-out: `CondProb` divides the leg's game-group copula joint by the
-same group without the leg (cross-game legs divide by `1`), `PayoutLift` divides `EstTicketDec` by the ticket decimal
-without it, and Price efficiency reads `CondProb * PayoutLift - 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings.
-Reach charges the leg's ticket marginal, and the drawer's `TicketLine` prices the leg against the whole ticket:
+the standalone grade, so board rows, the explorer, and research read price; a leg on a slip shows the one in-context
+letter everywhere else. Fit is leave-one-out: `CondProb` divides the leg's game-group copula joint by the same group
+without the leg (cross-game legs divide by `1`), `PayoutLift` divides `EstTicketDec` by the ticket decimal without it,
+and Price efficiency reads `CondProb * PayoutLift - 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings. Reach charges
+the leg's ticket marginal, and the drawer's `TicketLine` prices the leg against the whole ticket:
 `Adds 1.10× to a 22.9× ticket, 9% of the payout. Without it: 5.3% to hit, not 4.8%.` `PayoutShare = 1 - 1/PayoutLift`
 is the share of the payout, `WithoutProb = CalibratedProb / CondProb` is the chance without it, and the decimal reads
 `about` when `CorrTaxPct > 0` because a same-game group makes it an estimate. A leg with no lift has no line, and a thin

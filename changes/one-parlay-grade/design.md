@@ -312,4 +312,4 @@ one config edit)
 - [x] Run the benchmark before and after, tune `ReachPointsPerHalving`, `ReachFreeProb`, `ReachFloor`, and the `D` clamp
       only if a worked-numbers target or the long-shot tilt check fails, and record the band counts and flat ROI by
       letter in the phase handoff
-- [ ] Docs: update the eval sections of `docs/concepts/analyzer.md` for Price Bands and `SlipMonotonic`
+- [x] Docs: update the eval sections of `docs/concepts/analyzer.md` for Price Bands and `SlipMonotonic`

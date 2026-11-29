@@ -5,112 +5,108 @@
 ### Task 8: Add `PriceBands` (leg and slip, bucketed by the Price efficiency component's letter) and `SlipMonotonic` to the eval report and markdown; update the band and markdown tests in `internal/eval` and `cmd/eval`
 
 - Added `Report.PriceBands` (`PriceBands{LegBands, SlipBands}`) and buckets every leg and slip by the
-  `price_efficiency` component's letter via `analyzer.ScoreLetter`.
+  `price_efficiency` component's letter, using the new exported `analyzer.ScoreLetter`.
 - Added `Report.SlipMonotonic`, a flat-ROI monotonicity flag over the slip bands, and print it in text and markdown.
-- Text and markdown reports always print a Price Bands section with leg and slip tables.
-- Added `TestEvaluatePriceBandsAndSlipMonotonic` and text/markdown coverage in `cmd/eval`.
+- Text and markdown reports now always print a Price Bands section with leg and slip tables, even when a rubric emits no
+  breakdown.
+- Added `TestEvaluatePriceBandsAndSlipMonotonic` with a stub engine that gives every grade an A letter while varying only
+  the price component, plus text and markdown coverage in `cmd/eval`.
+- Updated the existing `TestEvaluate` empty case and the benchmark markdown/text assertions.
 
 ### Task 9: Run the benchmark before and after, tune `ReachPointsPerHalving`, `ReachFreeProb`, `ReachFloor`, and the `D` clamp only if a worked-numbers target or the long-shot tilt check fails, and record the band counts and flat ROI by letter in the phase handoff
 
-- Ran `cmd/eval --rubric v2` on `internal/eval/testdata/benchmark_dataset.json` at the base commit and in the change
-  worktree. No constant changed; the worked-numbers math table passes in `internal/analyzer`, and the tilt read is
-  clear.
-- Recorded the before/after band tables below.
+- Ran `cmd/eval --rubric v2` on `internal/eval/testdata/benchmark_dataset.json` at base commit `b0526c7` and in this
+  worktree, and recorded the leg, slip, and price-band counts and flat ROI by letter in `handoffs/phase-4.md`.
+- Before, every graded leg sat in C (32 legs, +0.99% flat ROI). After, the same 32 legs split into B 6 (+84.17%),
+  C 13 (−40.15%), D 10 (+23.19%), and F 3 (−61.04%). All 70 slips stayed ungraded in both runs.
+- Left `ReachPointsPerHalving`, `ReachFreeProb`, `ReachFloor`, and the `D` clamp at their defaults. The worked-numbers
+  math table passes and no plus-money leg reaches A, so neither tuning trigger fired.
+- No production code changed.
 
-## Benchmark
+### Task 10: Docs: update the eval sections of `docs/concepts/analyzer.md` for Price Bands and `SlipMonotonic`
 
-Command, both runs:
-
-```sh
-go run ./cmd/eval --dataset internal/eval/testdata/benchmark_dataset.json --rubric v2 --format json
-```
-
-Before is base commit `b0526c7` in a detached worktree; after is this change worktree. Each row is
-`total / decided / wins-losses / flat ROI`. The before report predates `PriceBands`, so it has no price-band table.
-
-### Leg bands, before (v2 at `b0526c7`)
-
-| Letter | Total | Decided | W-L | Flat ROI |
-| ------ | ----- | ------- | --- | -------- |
-| A | 0 | 0 | 0-0 | — |
-| B | 0 | 0 | 0-0 | — |
-| C | 32 | 32 | 14-18 | +0.99% |
-| D | 0 | 0 | 0-0 | — |
-| F | 0 | 0 | 0-0 | — |
-| ungraded | 204 | 204 | 83-121 | −19.20% |
-
-### Leg bands, after
-
-| Letter | Total | Decided | W-L | Flat ROI |
-| ------ | ----- | ------- | --- | -------- |
-| A | 0 | 0 | 0-0 | — |
-| B | 6 | 6 | 2-4 | +84.17% |
-| C | 13 | 13 | 3-10 | −40.15% |
-| D | 10 | 10 | 8-2 | +23.19% |
-| F | 3 | 3 | 1-2 | −61.04% |
-| ungraded | 204 | 204 | 83-121 | −19.20% |
-
-### Slip bands
-
-Identical before and after: A-F are empty and all 70 decided slips are ungraded (17-53, −5.87% flat ROI). The
-benchmark's slips are thin, so v2 grades none of them.
-
-### Price bands, after
-
-| Letter | Leg total | Leg W-L | Leg flat ROI | Slip total | Slip W-L | Slip flat ROI |
-| ------ | --------- | ------- | ------------ | ---------- | -------- | ------------- |
-| A | 0 | 0-0 | — | 0 | 0-0 | — |
-| B | 6 | 2-4 | +84.17% | 0 | 0-0 | — |
-| C | 13 | 3-10 | −40.15% | 0 | 0-0 | — |
-| D | 10 | 8-2 | +23.19% | 0 | 0-0 | — |
-| F | 3 | 1-2 | −61.04% | 0 | 0-0 | — |
-| ungraded | 204 | 83-121 | −19.20% | 70 | 17-53 | −5.87% |
-
-Price bands equal letter bands on this dataset: no script or cap row moves a graded leg, and Reach only takes 1-2
-points off three B legs without changing a letter.
-
-### Flags
-
-| Run | `leg_monotonic` | `leg_monotonic_win` | `leg_monotonic_lift` | `slip_monotonic` |
-| --- | --------------- | ------------------- | -------------------- | ---------------- |
-| before | true | true | true | n/a (field absent) |
-| after | false | false | false | true |
-
-### Reading
-
-- **Worked-numbers target:** passes. `TestPriceEfficiencyMathTable` and the Reach tests pass unchanged.
-- **Long-shot tilt:** passes. Of the 32 graded legs, 18 are plus-money and all sit in B or C (scores 65-74); 14 are
-  negative-money and sit in C, D, or F (scores 42-62). No plus-money leg reaches A, so the `D` ceiling stays at 2.
-- **No tuning:** `ReachPointsPerHalving = −3`, `ReachFreeProb = 0.25`, `ReachFloor = −15`, and
-  `PayoutDoublingMin/Max = 0.125/2` stay at their defaults.
+- Updated the Offline evals section of `docs/concepts/analyzer.md` to name `Report.PriceBands` (leg and slip bands
+  bucketed by the Price efficiency component's letter, printed in `cmd/eval` text and Markdown) and
+  `Report.SlipMonotonic` (true when flat ROI never rises as the slip letter falls, a small-sample read, not a gate).
+- Corrected the leg-fit paragraph: board rows, the explorer, and research read the standalone grade, while eval leg
+  bands now bucket the in-context letter.
+- Removed the same stale "eval leg bands read price" claim from `docs/reference/analyzer-rules.md` so the two docs agree.
+- Kept `docs/concepts/analyzer.md` within its 290-line lint budget (`good-vibes docs lint` passes).
 
 ## Deviations
 
 ### Task 9
 
 - The design names a long-shot tilt check but defines no automated assertion. I ran it as the benchmark read the Risks
-  section describes: grade every market leg, bucket by sign and payout length, and check that no plus-money leg earns
-  an A. The evidence is in "Reading" above.
+  section describes: all 18 plus-money legs score 65-74 in B or C, and no plus-money leg earns an A, so the ceiling
+  stays at 2.
+
+### Task 10
+
+- The design was written against a 337-line doc; at this base it was 349. The new eval sentences did not fit without
+  trimming, so the concept doc drops a duplicated cross-game fit sentence that the reference doc already carries in
+  full. No behavior is undocumented; the detail moved nowhere because it was already there.
 
 ## Open issues
 
+### Task 8
+
+- On `benchmark_dataset.json`, v2 grades every slip ungraded because its legs are thin, so `PriceBands.SlipBands` is all
+  `ungraded` there. `PriceBands.LegBands` does separate the 32 graded legs. The next task's benchmark read should not
+  expect populated slip price bands.
+- The benchmark's leg price bands currently mirror the leg bands because reach, script, and cap are zero on those graded
+  legs. They will diverge only when a non-price component moves the score.
+
 ### Task 9
 
-- The benchmark fixture assigns every graded leg the same −11% juice, so the letter tracks payout length almost
-  mechanically: the B band is all plus-money (n=6, +84% ROI), C is mixed, and D/F are chalk. That is a fixture
-  artifact and the samples are tiny (6/13/10/3), so the non-monotonic leg bands are not a reason to tune.
-- All 70 benchmark slips are ungraded because their legs are thin, so `SlipMonotonic` is true only vacuously and slip
+- The benchmark fixture gives every graded leg the same −11% juice, so bands track payout length almost mechanically
+  and the leg bands are not monotonic (B +84%, C −40%, D +23%, F −61%) on samples of 6/13/10/3. That is a fixture
+  artifact, not a signal to tune.
+- All benchmark slips are ungraded because their legs are thin, so `SlipMonotonic` is true only vacuously and the slip
   price bands carry no signal.
+- Price bands equal letter bands here because no script or cap row moves a graded leg, and Reach only takes 1-2 points
+  off three B legs.
+
+### Task 10
+
+- The `/docs/evals` Grading Results template still renders only leg and slip bands, not Price Bands or Slip Monotonic.
+  The fields are in the JSON report and in `cmd/eval` text/Markdown; the web view is unchanged.
 
 ## Next-phase notes
 
+### Task 8
+
+- `PriceBands` is a field on `eval.Report`, so tuning can read `report.PriceBands.LegBands` and
+  `report.PriceBands.SlipBands` directly.
+- Price letters use `analyzer.ScoreLetter`, which reads `DefaultV2Config`'s fixed band thresholds, not the active
+  rubric.
+- Price Bands print unconditionally in both formats; gate the section later if the empty v1 tables become noise.
+
 ### Task 9
 
-- No analyzer constant or eval code changed. The last phase-4 task can use these tables as the benchmark baseline.
-- If the project wants a permanent tilt guard, add a test over the graded benchmark market legs asserting no
-  plus-money leg reaches A. No such test exists today.
+- No analyzer constant or eval code changed; the last phase-4 task can treat the tables in `handoffs/phase-4.md` as
+  the benchmark baseline.
+- If a permanent tilt guard is wanted, add a test over the graded benchmark market legs asserting that no plus-money
+  leg reaches A. None exists today.
+
+### Task 10
+
+- If the closeout wants Price Bands visible on `/docs/evals`, that is a separate view change: `EvalReportView` and
+  `analyzer_results.html` do not read `Report.PriceBands` or `Report.SlipMonotonic` today.
 
 ## Files touched
 
-- `changes/one-parlay-grade/handoffs/phase-4.md`
-- `changes/one-parlay-grade/handoffs/notes/task-9.md`
+- `cmd/eval/main.go`
+- `cmd/eval/main_test.go`
+- `docs/concepts/analyzer.md`
+- `docs/reference/analyzer-rules.md`
+- `internal/analyzer/grade_v2.go`
+- `internal/eval/metrics.go`
+- `internal/eval/metrics_test.go`
+
+## Run log
+
+- Mode: 
+- Checkpoints: task-8, task-9, task-10
+- Verify: verify passed: test 600ms; skipped: generate (no matching files), lint (no matching files), actionlint (no matching files), deploy-blackout (no matching files)
+- Rounds used: 1 of 2; verify failures: 0
