@@ -260,9 +260,9 @@ Once the slip has legs, `HighlightOptions.SlipLegs` switches the strip to **"Bes
 ## Post-game Process vs. Outcome
 
 Once a slip settles, its pre-kickoff Build Grade pairs with the settled Won or Lost result on `/slips/{id}`, `/record`,
-and `/record/members/{id}` to separate build quality from variance: `A`–`B` grades yield **Clean Hit** (Won, *"Fair
-price, and it paid."*) or **Tough Beat** (Lost, *"Fair price, didn't land. That's variance."*), and `C`–`F` grades
-yield **Total Bailout** (Won, *"Steep price, but it hit."*) or **Book Donation** (Lost, *"Steep price, and it didn't
+and `/record/members/{id}` to separate build quality from variance: `A`–`B` grades yield **Clean Hit** (Won, *"Good
+build, and it paid."*) or **Tough Beat** (Lost, *"Good build, didn't land. That's variance."*), and `C`–`F` grades
+yield **Total Bailout** (Won, *"Shaky build, but it hit."*) or **Book Donation** (Lost, *"Shaky build, and it didn't
 land."*). `ClassifyProcessOutcome` and `ClassifyProcessResult` compute this 2×2 from leak-free grades reconstructed by
 `SuiteReport.SlipGrades`, leaving pushed, voided, pending, and ungraded entries unclassified.
 

@@ -89,14 +89,14 @@ func ClassifyProcessOutcome(letter string, won bool) ProcessOutcome {
 				Key:     "clean_hit",
 				Label:   "Clean Hit",
 				Tone:    "positive",
-				Summary: "Fair price, and it paid.",
+				Summary: "Good build, and it paid.",
 			}
 		}
 		return ProcessOutcome{
 			Key:     "tough_beat",
 			Label:   "Tough Beat",
 			Tone:    "neutral",
-			Summary: "Fair price, didn't land. That's variance.",
+			Summary: "Good build, didn't land. That's variance.",
 		}
 	case "C", "D", "F":
 		if won {
@@ -104,14 +104,14 @@ func ClassifyProcessOutcome(letter string, won bool) ProcessOutcome {
 				Key:     "total_bailout",
 				Label:   "Total Bailout",
 				Tone:    "warn",
-				Summary: "Steep price, but it hit.",
+				Summary: "Shaky build, but it hit.",
 			}
 		}
 		return ProcessOutcome{
 			Key:     "book_donation",
 			Label:   "Book Donation",
 			Tone:    "bad",
-			Summary: "Steep price, and it didn't land.",
+			Summary: "Shaky build, and it didn't land.",
 		}
 	default:
 		return ProcessOutcome{}

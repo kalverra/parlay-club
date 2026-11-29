@@ -294,7 +294,7 @@ Risk: medium (UI behavior at phone width is only partly covered by template test
 - [x] Render the breakdown at the top of every grade drawer (slip, tray, and leg) as tappable rows with signed points
       and one line each, scrolling to the existing `data-diag-row` sections; update the analyzer guide page to explain
       the four components; cover the new lines with `TestRoastCopyNeverLectures`
-- [ ] Reword the Process vs. Outcome summaries from price to build wording, and update `docs/concepts/record-book.md`;
+- [x] Reword the Process vs. Outcome summaries from price to build wording, and update `docs/concepts/record-book.md`;
       amend `GLOSSARY.md`: redefine **Process vs. Outcome** to read the one grade, and add **Grade breakdown**
 
 ### Phase 4: Price bands, slip monotonicity, and tuning

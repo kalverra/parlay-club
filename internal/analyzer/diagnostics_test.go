@@ -323,7 +323,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "clean_hit",
 			wantLabel:   "Clean Hit",
 			wantTone:    "positive",
-			wantSummary: "Fair price, and it paid.",
+			wantSummary: "Good build, and it paid.",
 		},
 		{
 			name:        "A- won is Clean Hit",
@@ -332,7 +332,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "clean_hit",
 			wantLabel:   "Clean Hit",
 			wantTone:    "positive",
-			wantSummary: "Fair price, and it paid.",
+			wantSummary: "Good build, and it paid.",
 		},
 		{
 			name:        "B won is Clean Hit",
@@ -341,7 +341,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "clean_hit",
 			wantLabel:   "Clean Hit",
 			wantTone:    "positive",
-			wantSummary: "Fair price, and it paid.",
+			wantSummary: "Good build, and it paid.",
 		},
 		{
 			name:        "A lost is Tough Beat",
@@ -350,7 +350,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "tough_beat",
 			wantLabel:   "Tough Beat",
 			wantTone:    "neutral",
-			wantSummary: "Fair price, didn't land. That's variance.",
+			wantSummary: "Good build, didn't land. That's variance.",
 		},
 		{
 			name:        "B+ lost is Tough Beat",
@@ -359,7 +359,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "tough_beat",
 			wantLabel:   "Tough Beat",
 			wantTone:    "neutral",
-			wantSummary: "Fair price, didn't land. That's variance.",
+			wantSummary: "Good build, didn't land. That's variance.",
 		},
 		{
 			name:        "B lost is Tough Beat",
@@ -368,7 +368,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "tough_beat",
 			wantLabel:   "Tough Beat",
 			wantTone:    "neutral",
-			wantSummary: "Fair price, didn't land. That's variance.",
+			wantSummary: "Good build, didn't land. That's variance.",
 		},
 		{
 			name:        "C won is Total Bailout",
@@ -377,7 +377,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "total_bailout",
 			wantLabel:   "Total Bailout",
 			wantTone:    "warn",
-			wantSummary: "Steep price, but it hit.",
+			wantSummary: "Shaky build, but it hit.",
 		},
 		{
 			name:        "D- won is Total Bailout",
@@ -386,7 +386,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "total_bailout",
 			wantLabel:   "Total Bailout",
 			wantTone:    "warn",
-			wantSummary: "Steep price, but it hit.",
+			wantSummary: "Shaky build, but it hit.",
 		},
 		{
 			name:        "F won is Total Bailout",
@@ -395,7 +395,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "total_bailout",
 			wantLabel:   "Total Bailout",
 			wantTone:    "warn",
-			wantSummary: "Steep price, but it hit.",
+			wantSummary: "Shaky build, but it hit.",
 		},
 		{
 			name:        "F lost is Book Donation",
@@ -404,7 +404,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "book_donation",
 			wantLabel:   "Book Donation",
 			wantTone:    "bad",
-			wantSummary: "Steep price, and it didn't land.",
+			wantSummary: "Shaky build, and it didn't land.",
 		},
 		{
 			name:        "D lost is Book Donation",
@@ -413,7 +413,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "book_donation",
 			wantLabel:   "Book Donation",
 			wantTone:    "bad",
-			wantSummary: "Steep price, and it didn't land.",
+			wantSummary: "Shaky build, and it didn't land.",
 		},
 		{
 			name:        "C+ lost is Book Donation",
@@ -422,7 +422,7 @@ func TestClassifyProcessOutcome(t *testing.T) {
 			wantKey:     "book_donation",
 			wantLabel:   "Book Donation",
 			wantTone:    "bad",
-			wantSummary: "Steep price, and it didn't land.",
+			wantSummary: "Shaky build, and it didn't land.",
 		},
 		{name: "empty letter is zero", letter: "", won: true, wantKey: "", wantLabel: ""},
 		{name: "whitespace letter is zero", letter: "   ", won: false, wantKey: "", wantLabel: ""},

@@ -47,6 +47,15 @@ measures structural quality, not predictive edge over Vegas, and Process vs. Out
 
 _Avoid:_ edge score, lock
 
+## Grade breakdown
+
+The rows that add up to a slip's or leg's one Build grade: Price efficiency, Script, Reach, and Cap. Each row carries
+signed points and one plain-language line, and the rows sum exactly to the score. Price efficiency and Reach always
+appear; Script and Cap appear only when they moved the score, and Cap absorbs every cap and clamp so the sum holds.
+The grade drawer opens with these rows, and tapping one scrolls to its detail section.
+
+_Avoid:_ pillar scores, price breakdown
+
 ## Price efficiency
 
 The points a leg or slip earns for what it paid against the fair reference. The edge is rescaled onto one
@@ -109,9 +118,10 @@ as a percentage.
 
 ## Process vs. Outcome
 
-A post-game 2x2 classification pairing price-based pre-kickoff process—a fair-priced build grade (`A`–`B`) versus a
-steep-priced build grade (`C`–`F`)—with a settled `Won` or `Lost` result: `Clean Hit`, `Tough Beat`, `Total Bailout`, or
-`Book Donation`. Pushed, voided, pending, and ungraded entries are left unclassified.
+A post-game 2x2 classification that pairs a settled slip's one pre-kickoff Build grade with its `Won` or `Lost`
+result, so a good build that lost reads as variance instead of a bad pick: an `A`–`B` build yields `Clean Hit` or
+`Tough Beat`, and a `C`–`F` build yields `Total Bailout` or `Book Donation`. It reads the same build letter the slip
+showed before kickoff. Pushed, voided, pending, and ungraded entries are left unclassified.
 
 ## Model lean
 
