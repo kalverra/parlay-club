@@ -315,20 +315,20 @@ pending, or ungraded entries.
 
 ## v2 Grading Model (`ActiveEngine = EngineV2`)
 
-`EngineV2` (`DefaultV2Config`) grades matched legs and slips across `Price & Vig` (`price_vig`), `Script Fit`
-(`script_fit`), display-only `Hit Chance` (`hit_chance`), and `Context & Traps` (`context_traps`)—while populating
-`CalibratedProb`, `MarketProb`, `CorrMultiplier`, `Uncertain`, and backwards-compatible `Factors`. (`Stability & Tail
-Risk` is removed.)
+`EngineV2` (`DefaultV2Config`) grades matched legs and slips from a market-grounded `Price & Vig` base score plus
+explained script adjustments and unpriced risk caps, emitting three display meters—`Price & Vig` (`price_vig`),
+`Script Fit` (`script_fit`), and display-only `Hit Chance` (`hit_chance`)—while populating `CalibratedProb`,
+`MarketProb`, `CorrMultiplier`, `Uncertain`, and backwards-compatible `Factors`. (`Stability & Tail Risk`,
+`Context & Traps`, and weighted pillar rollups are removed.)
 
-### Pillar Rollup Weights and Score Caps
+### Score, Display Meters, and Score Caps
 
-| Context | `Price & Vig` | `Script Fit` | `Hit Chance` | `Context & Traps` | Score caps |
-| ------- | ------------- | ------------ | ------------ | ----------------- | ---------- |
-| Single leg (no script signal) | `65%` | `0%` | Display-only | `35%` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price & Vig < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
-| Single leg (with script signal) | `55%` | `15%` | Display-only | `30%` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price & Vig < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
-| Multi-leg slip | `50%` | `30%` | Display-only | `20%` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price & Vig < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, `Uncertain`, `unpriced` `Warn` overlay, or `one_way_est` |
+| Context | Base score | Script adjustment | Display meters | Score caps |
+| ------- | ---------- | ----------------- | -------------- | ---------- |
+| Single leg | `Price & Vig` (`evToPriceScore`) | Context note only | `Price & Vig`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price & Vig < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
+| Multi-leg slip | `Price & Vig` (`evToPriceScore` on `perLegEquivEV`, less `SGPCorrTaxPenalty` if taxed) | Untaxed positive stack `+6` (`CorrMultiplier >= 1.10`), `+4` (`>= 1.05`), or `+3` (positive stack warning with `>= 1.0`) | `Price & Vig`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price & Vig < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, any `unpriced` `Warn` overlay, or `one_way_est` |
 
-A single-leg slip mirrors that leg's score, letter, pillars, and `CalibratedProb` with `CorrMultiplier = 1.0`.
+A single-leg slip mirrors that leg's score, letter, meters, and `CalibratedProb` with `CorrMultiplier = 1.0`.
 
 ### Prop Distributions, Shrinkage, and Calibration (`internal/modelv2`)
 
@@ -419,21 +419,23 @@ an assumed `÷ 1.045` retail vig fallback:
 | 4 | `one_way_est` | `ANYTIME_TD` only | `ImpliedProb(odds) / (1 + AnytimeTDTypicalHold)` (`0.12`); capped at `B` (`84`) with `"Unverified Price"` descriptor. |
 | 5 | `""` (none) | No reference | `ThinData = true`, `Letter == ""`, neutral `"Not enough data to grade"` pill. |
 
-### Four-Pillar Scoring Mechanics
+### Display Meter and Scoring Mechanics
 
-- **`Price & Vig` (`price_vig`)**: Evaluates `evToPriceScore(ev, cfg)` over `FairEV(FairRef.Prob, leg.Odds)` for legs
-  or `perLegEquivEV = pow(jointFair * combinedDecimal, 1/n) - 1` for multi-leg slips (where `jointFair` feeds `FairRef.Prob`
-  into `EstimateJoint`). Piecewise-linear `PriceCurveAnchors`: `+8% -> 100`, `+5% -> 96`, `+2% -> 92`, `0% -> 86`,
-  `-4.5% -> 77`, `-9% -> 67`, `-15% -> 55`, `-25% -> 42`. Leg count never lowers the letter (no `ParlayVigDragStep`, no
-  slip-level chalk drag, and no leg-count-only caps or nudges). **SGP correlation tax** deducts `10` points
-  (`SGPCorrTaxPenalty`) when `CorrMultiplier > 1.05` (`SGPCorrTaxMinMult`) yet `1 / combinedDecimal > p_joint`, and an
-  SGP undercut lowers `perLegEquivEV` directly. `TicketHoldPct = 1 - jointFair * combinedDecimal` is exposed on `SlipGrade`
+- **`Price & Vig` (`price_vig`)**: Evaluates `evToPriceScore(ev, cfg)` over `FairEV(CalibratedProb, leg.Odds)` for legs
+  or `perLegEquivEV = pow(jointProb * combinedDecimal, 1/n) - 1` for multi-leg slips (where `EstimateJoint` receives
+  `CalibratedProb`, which equals `FairRef.Prob` when ungated or the gated blend when a market's real-line gate passes).
+  Piecewise-linear `PriceCurveAnchors`: `+2% -> 92`, `0% -> 86`, `-4.5% -> 77`, `-9% -> 67`, `-15% -> 55`, `-25% -> 42`.
+  Leg count never lowers the letter (no `ParlayVigDragStep`, no slip-level chalk drag, and no leg-count-only caps or
+  nudges). **SGP correlation tax** deducts `10` points (`SGPCorrTaxPenalty`) when `CorrMultiplier > 1.05`
+  (`SGPCorrTaxMinMult`) yet `1 / combinedDecimal > p_joint`, and an SGP undercut lowers `perLegEquivEV` directly.
+  `TicketHoldPct = 1 - jointFair * combinedDecimal` is computed against market `FairRef.Prob`, exposed on `SlipGrade`,
   and shown only in the drawer's Market Reality box (`"Book's cut on the whole ticket: ~N%"`). Copy always cites American
   odds and fair prices, never `"+EV %"`.
 - **`Script Fit` (`script_fit`)**:
   - *Single leg*: starts at `75` and adjusts for spread/total alignment on rushing Overs/Unders (`+12` when favored
     `<= -7.0`, `+6` at `<= -3.5`, `-12` at `>= +4.5`, `-18` at `>= +7.0` for rush Overs) and passing/receiving
     Overs/Unders (`-8` on double-digit favorites `<= -10.0` or low totals `<= 39.5`; `+8` on shootouts `>= 48.0`).
+    Shown as a display meter and context note without moving the leg's letter.
   - *Multi-leg slip*: maps copula `CorrMultiplier` (`>= 1.10 -> 90..98`, `1.05..1.10 -> 82..89`, `0.95..1.05 -> 75`,
     `0.85..0.95 -> 45..62`, `< 0.85 -> 15..44`), capped at `<= 44` for `Danger` script conflicts (`trailing_rb`,
     `total_contradiction`), `<= 62` for `Warn` conflicts (`blowout_passing`), and floored at `>= 86` for clean positive
@@ -441,9 +443,6 @@ an assumed `÷ 1.045` retail vig fallback:
 - **`Hit Chance` (`hit_chance`)**: Display-only neutral meter (`ToneNeutral`) showing `round(prob * 100)` against the
   Hit-Rate Realism bar; never moves the letter grade. Heavy chalk (`<= -230`) appears once as a payout note in
   `Price & Vig` (e.g., `"-300 pays 1.33×"`).
-- **`Context & Traps` (`context_traps`)**: Starts at `75`, sums `ScoreDelta` only across `unpriced` (`FindingKindUnpriced`)
-  findings (clamped to `[-55, +20]`), while `explains` (`FindingKindExplains`) findings contribute `0` score delta.
-  Multi-leg slips average leg scores or weight `0.4 * avg + 0.6 * worst` whenever any leg sits below `75`.
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)
 
@@ -461,7 +460,7 @@ Multi-leg slips compute joint hit probability deterministically without random j
 
 ### Extensible Context & Injury Overlays (`DefaultContextOverlays`)
 
-`EvaluateOverlays` runs 11 ordered `ContextOverlay` checks on every leg without modifying or retraining `v2.json.gz`. Only `unpriced` findings move `Context & Traps` or cap the letter; `explains` findings contribute `0` score delta and populate **Why the line is here**:
+`EvaluateOverlays` runs 11 ordered `ContextOverlay` checks on every leg without modifying or retraining `v2.json.gz`. Only `unpriced` findings cap the letter; `explains` findings contribute `0` score delta and populate **Why the line is here**:
 
 | Overlay rule | Kind | Severity | Pillar delta | Heightened uncertainty | Trigger |
 | ------------ | ---- | -------- | ------------ | ---------------------- | ------- |
@@ -472,7 +471,7 @@ Multi-leg slips compute joint hit probability deterministically without random j
 | `fake_weather` | `explains` | `Info` | `0` | No | Outdoor light rain (`0 < precip < 0.1` in/hr) and wind `< 10` mph on `TOTAL` `UNDER`. |
 | `hook` | `explains` | `Warn` | `0` | No | Spread at `-3.5`, `+2.5`, `-7.5`, or `+6.5`. |
 | `total_key_number` | `explains` | `Info` | `0` | No | Game `TOTAL` within `0.5` of `37`, `41`, `43`, `44`, `47`, or `51`. |
-| `shrinking_role` | `explains` | `Warn` | `0` | Yes | Last-2-game `OffensePct` dropped `>= 15` pp or `TargetShare` dropped `>= 8` pp vs. season average (`Against = true`). |
+| `shrinking_role` | `explains` | `Warn` | `0` | Yes | Last-2-game `OffensePct` dropped `>= 15` pp or `TargetShare` dropped `>= 8` pp vs. season average (`Against = true` when not on the Under/No side). |
 | `td_spike_risk` | `explains` | `Info` | `0` | No | `ANYTIME_TD` `YES` with `>= 3` L3 TDs on `< 15%` target share and `< 8` carries/g, or `PASS_TDS` Over with `>= 6` L3 TDs on `<= 0` avg `TotalEPA`. |
 | `narrative_streak_trap` | `explains` | `Warn` | `0` | No | `OVER` cleared 5 straight games, yet fair probability `< 0.50` or line jumped materially above recent average/median with fair prob `< 0.55`. |
 | `external_context_signals` | `unpriced` if `Unpriced`, else `explains` | Caller-defined | Caller-defined (`0` if `explains`) | Caller-defined | Structured `ContextSignal` items attached to `Game.ContextSignals` or `PlayerStats.ContextSignals`. |

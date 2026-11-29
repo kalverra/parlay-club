@@ -29,22 +29,20 @@ func assertFriendlyV2Tone(t *testing.T, texts ...string) {
 
 func assertValidFourPillars(t *testing.T, pillars []analyzer.PillarScore) map[string]analyzer.PillarScore {
 	t.Helper()
-	require.Len(t, pillars, 4)
+	require.Len(t, pillars, 3)
 
 	wantKeys := []string{
 		analyzer.PillarPriceVig,
 		analyzer.PillarScriptFit,
 		analyzer.PillarHitChance,
-		analyzer.PillarContextTraps,
 	}
 	wantLabels := []string{
 		analyzer.PillarLabelPriceVig,
 		analyzer.PillarLabelScriptFit,
 		analyzer.PillarLabelHitChance,
-		analyzer.PillarLabelContextTraps,
 	}
 
-	byKey := make(map[string]analyzer.PillarScore, 4)
+	byKey := make(map[string]analyzer.PillarScore, 3)
 	for i, p := range pillars {
 		assert.Equal(t, wantKeys[i], p.Key)
 		assert.Equal(t, wantLabels[i], p.Label)
@@ -582,11 +580,9 @@ func TestEngineV2LegFourPillarsAndMarkets(t *testing.T) {
 			"shakir",
 		)
 		grade := v2.ScoreLeg(outLeg, map[string]analyzer.Game{"buf-mia": g}, statsMap)
-		p := assertValidFourPillars(t, grade.Pillars)
+		assertValidFourPillars(t, grade.Pillars)
 
 		assert.True(t, grade.Uncertain)
-		assert.Less(t, p[analyzer.PillarContextTraps].Score, 55)
-		assert.Equal(t, analyzer.ToneBad, p[analyzer.PillarContextTraps].Tone)
 		assert.LessOrEqual(t, grade.Score, 72, "Danger overlay must hard-cap leg score at C or lower")
 		assert.Contains(t, factorRules(grade.Factors), "player_injury_status")
 		assert.NotContains(t, factorRules(grade.Factors), "wind")
@@ -1185,6 +1181,7 @@ func TestV2_LegCountNeutralAndTicketHold(t *testing.T) {
 	for _, n := range []int{1, 2, 3, 5} {
 		eval := v2.EvaluateSlip(allLegs[:n], games, nil)
 		assert.Equal(t, "B", eval.Grade.Letter, "%d -110 legs across games should grade B", n)
+		assert.NotEqual(t, "Longshot", eval.Grade.Diagnostics.Descriptor, "%d -110 legs must not be labeled Longshot on leg count alone", n)
 		assert.InDelta(t, expectedHolds[n], eval.Grade.TicketHoldPct, 0.2, "TicketHoldPct for %d legs", n)
 		assert.Empty(t, eval.Grade.Diagnostics.CleanupNudge, "no leg-count nudge for %d legs", n)
 		for _, pill := range eval.Grade.Diagnostics.SignalPills {

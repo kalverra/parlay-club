@@ -18,7 +18,7 @@ every leg stays allowed.
 `internal/analyzer`'s rule and grading functions (`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, `ScoreSlip`) are pure Go:
 no I/O, no clock, no network calls, and no LLM. The active engine is `EngineV2` (with `EngineV1` kept for side-by-side
 comparison and offline evals). Grading runs on every slip and tray render, and the same engine powers board-wide
-A-grade highlights using cached SQLite data only. Exact thresholds, pillar weights, overlay rules, and the v1 rubric
+A-grade highlights using cached SQLite data only. Exact thresholds, score caps, overlay rules, and the v1 rubric
 live in [Analyzer rules](../reference/analyzer-rules.md).
 
 ```mermaid
@@ -26,7 +26,7 @@ flowchart LR
   Inputs["Legs + Games (Weather, nfelo, MarketScript, nflverse, Sharp) + PlayerStats"] --> Rules["AnalyzeSlip (18 Warnings)"]
   Inputs --> ModelV2["modelv2 (GBDT Distributions + EB Shrinkage + Calibration)"]
   Inputs --> Overlays["ContextOverlays (Injuries, Weather, Traps, ContextSignal)"]
-  ModelV2 --> EngineV2["EngineV2 (4 Pillars + Copula + BuildDiagnostics)"]
+  ModelV2 --> EngineV2["EngineV2 (Price Score + 3 Meters + Copula + BuildDiagnostics)"]
   Overlays --> EngineV2
   Rules --> EngineV2
   Board["Cached Board Rows + LoadBoardSignals"] --> Highlights["board.SelectHighlights (Cleanest Builds)"]
@@ -50,7 +50,7 @@ Pre-kickoff grades are **Build Grades**, not win predictions. Every letter (A–
 Across the slip panel, pick tray, highlights strip, and bet research view, `GradeView` (`internal/web/analyzer.go`) delivers three phone-first (375px) layers:
 
 - **Layer 1 (Glance Card)**: Shows the Build Grade and descriptor, human-first hit probability ("13% implied · ~1 in 8", tagged Vegas Implied) ahead of American odds, up to three clickable Signal Pills, a **Heads up** line for the strongest against-the-pick context note even on A grades, and an optional **Model lean** line ("Our model leans …") when the model differs from fair by at least 4 points. Legs without a fair reference show a neutral "Not enough data to grade" pill with no letter.
-- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner, a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Hit-Rate Realism bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and display meters for **Price & Vig**, **Script Fit**, display-only **Hit Chance**, and **Context & Traps**), plus an optional cleanup nudge.
+- **Layer 2 (Breakdown Drawer)**: Opens a `.leg-sheet` dialog drawer with a Ground-Rule Banner, a **Market Reality** box (Vegas Implied, Fair No-Vig Est., hold, and on slips the neutral "Book's cut on the whole ticket: ~N%" fact) vs. **Slip Diagnostics** (Hit-Rate Realism bar, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig / Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
 ## What the banner shows
@@ -73,10 +73,10 @@ The pick board's fixed dock shows your leg count and combined price. Its "Slip" 
 
 ## Market-grounded grading (v2)
 
-Instead of collapsing every signal into one flat additive checklist, `EngineV2` separates pricing, script correlation,
-display-only hit chance, and unpriced risk (`Price & Vig`, `Script Fit`, `Hit Chance`, `Context & Traps`). A coherent
-same-game stack with steep leg juice shows green Script Fit alongside red Price & Vig instead of hiding one inside the
-other.
+Instead of collapsing every signal into one flat additive checklist, `EngineV2` surfaces three display meters
+(`Price & Vig`, `Script Fit`, and display-only `Hit Chance`) while handling unpriced risk through score caps and
+**Why the line is here** context notes. A coherent same-game stack with steep leg juice shows green Script Fit alongside
+red Price & Vig instead of hiding one inside the other.
 
 ### Fair reference resolution
 
@@ -95,12 +95,13 @@ model, or an assumed retail vig divisor:
 
 ### Per-leg price curve, leg-count neutrality, and book cut
 
-Price & Vig scores expected value against the fair reference using a monotone curve (`evToPriceScore`, detailed in
-[Analyzer rules](../reference/analyzer-rules.md)):
+Price & Vig scores expected value against the fair reference using a monotone curve (`evToPriceScore`, with exact
+anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
 
-- **Legs**: scores `FairRef.Prob × decimal(odds) − 1` from +8% (100) and 0% (86, A) down to −4.5% (77, B) and −25% (42, F).
-- **Slips**: the copula receives each leg's fair reference to compute the joint fair probability, and the n-th root
-  per-leg equivalent EV feeds the exact same curve.
+- **Legs**: scores retail odds against the leg's fair reference—fair prices grade A, standard `-110` vig grades B, and
+  heavy juice drops to D or F.
+- **Slips**: the copula computes the joint fair probability, and the n-th root per-leg equivalent EV feeds the exact same
+  curve.
 - **Leg-count neutrality**: five −110 legs across independent games score the same B as one −110 leg. Parlay length
   drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay whose book
   price undercuts its correlated fair joint still lowers per-leg EV and scores lower.
@@ -118,13 +119,12 @@ Offline training fits each distribution on real nflverse outcomes and checks out
 EWMA-centered baseline. Market blending and post-hoc calibration run only against exported pre-kickoff archive lines
 (`--real-lines`):
 
-- **Chronological calibration**: Real lines join by ESPN player ID, season, and week. The first 60% of real weeks tune
-  the market blend weight across 0 to 1 and pick Platt vs. isotonic calibration; the remaining 40% validate the blended
-  probabilities.
-- **Insufficient state**: When real lines are omitted, or a market has fewer than 2 real weeks, fewer than 40
-  calibration rows, or fewer than 250 validation rows, the market is marked insufficient. The pipeline records an
-  identity calibrator and default 0.80 blend weight, skips model-vs-market gates for that market, and never substitutes
-  synthetic lines.
+- **Chronological calibration**: Real lines join by ESPN player ID, season, and week. Early real weeks tune the market
+  blend weight and select Platt vs. isotonic calibration; later real weeks validate the blended probabilities (see
+  [Analyzer rules](../reference/analyzer-rules.md#offline-real-line-calibration-and-the-insufficient-state) for sample
+  and week thresholds).
+- **Insufficient state**: When real lines are omitted or a market misses those thresholds, the market is marked
+  insufficient with an identity calibrator, skips model-vs-market gates, and never substitutes synthetic lines.
 
 Multi-leg tickets score game-script fit using a deterministic Gaussian copula: independent games multiply, while
 same-game legs share a regime correlation matrix (heavy favorite, shootout, or neutral) evaluated over 8,192
@@ -178,13 +178,15 @@ stateDiagram-v2
   Counts --> Counts: gate re-run passes
 ```
 
-### Pillar meters and rollup
+### Score, explained factors, and display meters
 
-`Stability & Tail Risk`, its chalk penalty, and its CV/skew deductions are removed. **Hit Chance** is a display-only
-neutral meter showing fair hit probability (never moving the letter), and heavy chalk (`<= -230`) appears once as a
-payout note in **Price & Vig** (`"-300 pays 1.33×"`).
+`Stability & Tail Risk`, `Context & Traps`, and weighted pillar rollups are removed. Each leg and slip starts from its
+**Price & Vig** base score, adds explained script adjustments on multi-leg slips (untaxed stacks and SGP tax), and
+applies caps only for unpriced risks or script conflicts (exact thresholds and caps live in
+[Analyzer rules](../reference/analyzer-rules.md#score-display-meters-and-score-caps)).
 
-Legs roll up Price & Vig (`65%`) and Context & Traps (`35%`)—or `55% / 15% / 30%` with single-leg script alignment. Slips roll up Price & Vig (`50%`), Script Fit (`30%`), and Context & Traps (`20%`). Only `unpriced` findings move Context & Traps or apply caps (`<= 72` Danger, `<= 84` Warn); exact ranges live in [Analyzer rules](../reference/analyzer-rules.md#pillar-rollup-weights-and-score-caps).
+The drawer shows three meters: **Price & Vig**, **Script Fit**, and display-only **Hit Chance** (neutral fair hit
+probability, never moving the letter). Heavy chalk appears once as a payout note in **Price & Vig**.
 
 ## Cleanest builds (highlights)
 
@@ -233,24 +235,20 @@ works" link points at `/docs/grading`, and inline bubbles carry `?from=` so the 
 
 ## Tone
 
-Warnings, pillar summaries, and "Why" bullets read like a sharp friend's heads-up: short, specific, and free of
-lectures. They name the people, teams, odds, and fair prices (for example, "Paying -130 vs. fair price near -105"),
-never say "don't", and never expose raw "+EV %" copy.
+Warnings, meter summaries, and "Why" bullets read like a sharp friend's heads-up: short, specific, and free of
+lectures. They name the people, teams, odds, and fair prices, never say "don't", and never expose raw "+EV %" copy.
 
 ## Inputs
 
-`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, and `ScoreSlip` take `legs` (owner, game, market, team, player, side, line,
-odds), `games` (teams, weather, nfelo, nflverse EPA & pace, role defense, `MarketScript`, merged injuries, Power-devigged
-sharp & two-way benchmarks, `ContextSignals`), and `stats` (ESPN logs, position, role archetype, EWMA usage,
-`ContextSignals`).
-
-`LoadSlipSignals`, `LoadBoardSignals`, `LoadGameSignals`, and `LoadPlayerResearchSignals` load these maps in batched
-SQLite queries, failing soft when external feeds are stale (nfelo > 72h or non-scheduled, nflverse > 7d). Legs with
-market `OTHER`, an empty `GameID`, or an unmatched `GameID` are skipped cleanly, and output order is deterministic.
+`AnalyzeSlip`, `EvaluateSlip`, `ScoreLeg`, and `ScoreSlip` take `legs`, `games` (teams, weather, nfelo, nflverse EPA &
+pace, role defense, `MarketScript`, merged injuries, Power-devigged benchmarks, `ContextSignals`), and `stats` (ESPN
+logs, position, role archetype, EWMA usage, `ContextSignals`). `LoadSlipSignals`, `LoadBoardSignals`, `LoadGameSignals`,
+and `LoadPlayerResearchSignals` load these maps in batched SQLite queries, failing soft when feeds are stale. Legs
+with `OTHER` or an unmatched `GameID` are skipped cleanly, and output order is deterministic.
 
 ## Related
 
-- [Analyzer rules](../reference/analyzer-rules.md): every warning rule, trigger, four-pillar formula, model family,
+- [Analyzer rules](../reference/analyzer-rules.md): every warning rule, trigger, scoring formula and caps, model family,
   copula threshold, overlay table, and v1 rubric reference.
 - [Odds math](../reference/odds-math.md): Power and Shin de-vigging, fair EV, and live progress math.
 - [Slips](slips.md): the legs, highlights, and games the banner reads.

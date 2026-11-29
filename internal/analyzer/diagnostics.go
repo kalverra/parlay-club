@@ -180,8 +180,8 @@ func computeHoldPct(vegasImplied, fairRef float64, sharp SharpQuote, hasSharp bo
 func buildDescriptor(
 	letter string,
 	score int,
-	pricePillar, scriptPillar, ctxPillar PillarScore,
-	hasDangerConflict, sgpTaxed, unverifiedPrice bool,
+	pricePillar, scriptPillar PillarScore,
+	hasDangerConflict, sgpTaxed, unverifiedPrice, allowLongshot bool,
 	calibratedProb, vegasImpliedProb float64,
 ) string {
 	switch {
@@ -191,12 +191,10 @@ func buildDescriptor(
 		return "Self-Sabotage"
 	case sgpTaxed && pricePillar.Score < 68, pricePillar.Score < 56:
 		return "Vig Trap"
-	case ctxPillar.Score < 56:
-		return "Trap Risk"
-	case isLongshotDescriptor(calibratedProb, vegasImpliedProb):
+	case allowLongshot && isLongshotDescriptor(calibratedProb, vegasImpliedProb):
 		return "Longshot"
 	}
-	return buildBandDescriptor(letter, score, pricePillar, scriptPillar, ctxPillar)
+	return buildBandDescriptor(letter, score, pricePillar, scriptPillar)
 }
 
 func isLongshotDescriptor(calibratedProb, vegasImpliedProb float64) bool {
@@ -209,7 +207,7 @@ func isLongshotDescriptor(calibratedProb, vegasImpliedProb float64) bool {
 func buildBandDescriptor(
 	letter string,
 	score int,
-	pricePillar, scriptPillar, ctxPillar PillarScore,
+	pricePillar, scriptPillar PillarScore,
 ) string {
 	switch letter {
 	case "A":
@@ -223,19 +221,16 @@ func buildBandDescriptor(
 		}
 		return "Solid Build"
 	case "C":
-		if pricePillar.Score <= min(scriptPillar.Score, ctxPillar.Score) &&
+		if pricePillar.Score <= scriptPillar.Score &&
 			pricePillar.Score < 68 {
 			return "Vig Drag"
 		}
 		return "Mixed Build"
 	case "D":
-		if pricePillar.Score <= min(scriptPillar.Score, ctxPillar.Score) {
+		if pricePillar.Score <= scriptPillar.Score {
 			return "Vig Trap"
 		}
-		if scriptPillar.Score <= ctxPillar.Score {
-			return "Script Clash"
-		}
-		return "Fragile Build"
+		return "Script Clash"
 	default:
 		if scriptPillar.Score < 50 {
 			return "Self-Sabotage"
@@ -354,10 +349,10 @@ func buildLegDiagnostics(
 			g.Score,
 			ev.pricePillar,
 			ev.scriptPillar,
-			ev.ctxPillar,
 			hasDanger,
 			false,
 			g.FairRef.Source == FairSourceOneWayEst,
+			true,
 			g.CalibratedProb,
 			vegasImpliedProb,
 		),
@@ -406,7 +401,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	letter string,
 	jointProb, corrMult, vegasImpliedProb, fairNoVigProb, rawModelProb, combinedDec float64,
 	hasAllOdds, sgpTaxed, hasDangerConflict, hasWarnConflict bool,
-	pricePillar, scriptPillar, ctxPillar PillarScore,
+	pricePillar, scriptPillar PillarScore,
 ) BuildDiagnostics {
 	fairRef := fairNoVigProb
 	if fairRef <= 0 {
@@ -521,9 +516,9 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 			score,
 			pricePillar,
 			scriptPillar,
-			ctxPillar,
 			hasDangerConflict || corrMult < 0.85,
 			sgpTaxed,
+			false,
 			false,
 			jointProb,
 			vegasImpliedProb,

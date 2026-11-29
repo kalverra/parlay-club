@@ -448,8 +448,6 @@ func buildGradeView(in gradeBuildInput) GradeView {
 			bookCutSummary = p.Summary
 		case analyzer.PillarScriptFit:
 			synergySummary = p.Summary
-		case analyzer.PillarContextTraps:
-			contextSummary = p.Summary
 		}
 	}
 
@@ -997,17 +995,13 @@ func formatCorrSummary(corrMult float64) string {
 	}
 }
 
-func guidePillars(cfg analyzer.V2Config) []GuidePillarView {
+func guidePillars(_ analyzer.V2Config) []GuidePillarView {
 	return []GuidePillarView{
 		{
-			Key:   analyzer.PillarPriceVig,
-			Label: analyzer.PillarLabelPriceVig,
-			LegWeight: fmt.Sprintf(
-				"%d%% (%d%% w/ script)",
-				pctInt(cfg.LegWeightPrice),
-				pctInt(cfg.LegScriptWeightPrice),
-			),
-			SlipWeight: fmt.Sprintf("%d%%", pctInt(cfg.SlipWeightPrice)),
+			Key:        analyzer.PillarPriceVig,
+			Label:      analyzer.PillarLabelPriceVig,
+			LegWeight:  "Base score",
+			SlipWeight: "Base score",
 			Summary:    "Checks retail odds against Power-devigged sharp, consensus, or same-book two-way fair references.",
 			Points: []string{
 				"Power de-vigging accounts for favorite-longshot bias in player props and game lines across sharp, consensus, and same-book two-way pairs.",
@@ -1018,13 +1012,13 @@ func guidePillars(cfg analyzer.V2Config) []GuidePillarView {
 		{
 			Key:        analyzer.PillarScriptFit,
 			Label:      analyzer.PillarLabelScriptFit,
-			LegWeight:  fmt.Sprintf("%d%% (when active)", pctInt(cfg.LegScriptWeightScript)),
-			SlipWeight: fmt.Sprintf("%d%%", pctInt(cfg.SlipWeightScript)),
+			LegWeight:  "Context only",
+			SlipWeight: "+3..+6 or cap",
 			Summary:    "Scores same-game correlation with a deterministic Gaussian copula plus single-leg script alignment.",
 			Points: []string{
 				"Estimates joint slip probability across same-game legs and compares it against independent leg multiplication.",
-				"Cross-game legs settle independently; single-leg props still check spread and total fit.",
-				"Severe script contradictions (like trailing RB overs or total-Under conflicts) cap the overall slip grade.",
+				"Untaxed positive stacks earn +3 to +6 points; severe script contradictions (like trailing RB overs or total-Under conflicts) cap the slip grade.",
+				"Cross-game legs settle independently; single-leg props still surface spread and total script notes.",
 			},
 		},
 		{
@@ -1035,57 +1029,23 @@ func guidePillars(cfg analyzer.V2Config) []GuidePillarView {
 			Summary:    "Shows the fair hit probability against the Hit-Rate Realism bar without changing the letter.",
 			Points: []string{
 				"Derived from the market-grounded fair reference for single legs and the copula joint probability for parlays.",
-				"Flags longshot odds when the fair hit rate drops below 25%, without penalizing parlay leg count.",
+				"Flags longshot odds on single legs when the fair hit rate drops below 25%, without penalizing parlay leg count.",
 				"Never moves the grade letter — it is strictly informational.",
-			},
-		},
-		{
-			Key:   analyzer.PillarContextTraps,
-			Label: analyzer.PillarLabelContextTraps,
-			LegWeight: fmt.Sprintf(
-				"%d%% (%d%% w/ script)",
-				pctInt(cfg.LegWeightContext),
-				pctInt(cfg.LegScriptWeightContext),
-			),
-			SlipWeight: fmt.Sprintf("%d%%", pctInt(cfg.SlipWeightContext)),
-			Summary:    "Applies deterministic overlays for injuries, weather, key numbers, role shifts, and trap lines.",
-			Points: []string{
-				"Covers player injury status, teammate-out volume bumps, wind headwinds, hooks, nfelo QB drag, and shrinking roles.",
-				"Catches narrative hot-streak traps where the line has moved past recent medians, plus wide model-vs-market gaps.",
-				"Consumes structured external context signals (late inactives, news, line moves) without retraining the model.",
 			},
 		},
 	}
 }
 
-func pctInt(weight float64) int {
-	return int(math.Round(weight * 100))
+func formatLegWeights(_ analyzer.V2Config) string {
+	return "Price & Vig base score plus unpriced risk caps"
 }
 
-func formatLegWeights(cfg analyzer.V2Config) string {
-	return fmt.Sprintf(
-		"Price & Vig %d%%, Context & Traps %d%%",
-		pctInt(cfg.LegWeightPrice),
-		pctInt(cfg.LegWeightContext),
-	)
+func formatLegScriptWeights(_ analyzer.V2Config) string {
+	return "Price & Vig base score plus explained script notes and unpriced risk caps"
 }
 
-func formatLegScriptWeights(cfg analyzer.V2Config) string {
-	return fmt.Sprintf(
-		"Price & Vig %d%%, Script Fit %d%%, Context & Traps %d%%",
-		pctInt(cfg.LegScriptWeightPrice),
-		pctInt(cfg.LegScriptWeightScript),
-		pctInt(cfg.LegScriptWeightContext),
-	)
-}
-
-func formatSlipWeights(cfg analyzer.V2Config) string {
-	return fmt.Sprintf(
-		"Price & Vig %d%%, Script Fit %d%%, Context & Traps %d%%",
-		pctInt(cfg.SlipWeightPrice),
-		pctInt(cfg.SlipWeightScript),
-		pctInt(cfg.SlipWeightContext),
-	)
+func formatSlipWeights(_ analyzer.V2Config) string {
+	return "Price & Vig per-leg EV base score plus copula script adjustments and unpriced risk caps"
 }
 
 func gradeClass(letter string) string {

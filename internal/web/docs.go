@@ -165,12 +165,12 @@ func docsHubView() *DocsHubView {
 			{
 				ID:      "grading",
 				Title:   "How grades work",
-				Summary: "Every leg and slip gets an A–F grade from four 0–100 pillars. The grade is a heads-up, never a gate.",
+				Summary: "Every leg and slip gets an A–F grade from its market-grounded price score, explained script adjustments, and unpriced risk caps. The grade is a heads-up, never a gate.",
 				Points: []string{
-					"Price & Vig checks what you paid against sharp prices for the same market and line.",
+					"Price & Vig checks what you paid against sharp, consensus, or same-book two-way prices for the same market and line.",
 					"Script Fit looks at whether the legs in one game rise or fall together.",
 					"Hit Chance shows the fair hit probability without changing the letter.",
-					"Context & Traps covers injuries, weather, key numbers, and role changes.",
+					"Why the line is here explains weather, injuries, key numbers, and role changes behind the posted number.",
 				},
 				Links: []DocsLinkView{
 					{Label: "Full grading rubric", Href: "/docs/grading#leg-grades"},

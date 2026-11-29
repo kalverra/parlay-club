@@ -263,7 +263,7 @@ func TestSelectHighlightsFiltersAndDeduplicates(t *testing.T) {
 		ExcludePicked: false,
 	})
 	require.Len(t, gotWithPicked.Legs, 4)
-	assert.Equal(t, "RUSH_YDS", gotWithPicked.Legs[0].Row.Market)
+	assert.Equal(t, "PASS_YDS", gotWithPicked.Legs[0].Row.Market)
 }
 
 func TestSelectHighlightsParlayCombos(t *testing.T) {

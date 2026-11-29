@@ -100,6 +100,7 @@ def test_real_lines_pipeline_and_sufficient_market(
     # Generate >= 250 validation rows for PASS_YDS across books/lines in 2024 weeks 1..10
     books = ["DraftKings", "FanDuel", "BetMGM", "Caesars", "ESPNBet", "BetRivers", "Fanatics", "HardRock", "BallyBet", "Circa", "Pinnacle", "BetOnline"]
     line_specs = [
+        (-95.0, 0.94),
         (-75.0, 0.86),
         (-50.0, 0.76),
         (-30.0, 0.66),
@@ -108,6 +109,7 @@ def test_real_lines_pipeline_and_sufficient_market(
         (30.0, 0.34),
         (50.0, 0.24),
         (75.0, 0.14),
+        (95.0, 0.06),
     ]
     for row in qb_rows:
         gsis = str(row["player_id"])

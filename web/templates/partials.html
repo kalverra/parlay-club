@@ -2245,7 +2245,7 @@
       </button>
     </form>
   {{end}}
-  {{if or .Grade.Letter .ResearchURL}}
+  {{if or .Grade.Letter .Grade.ThinData .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
       {{if or .Grade.Letter .Grade.ThinData}}
         {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" .SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
@@ -2835,7 +2835,7 @@
       </button>
     </form>
   {{end}}
-  {{if or .Grade.Letter .ResearchURL}}
+  {{if or .Grade.Letter .Grade.ThinData .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
       {{if or .Grade.Letter .Grade.ThinData}}
         {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" .SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
@@ -3654,7 +3654,6 @@
             data-pillar="{{.Key}}"
             {{if and (eq .Key "price_vig") (not $.Grade.CorrTaxText)}}data-diag-row="book_cut"{{end}}
             {{if and (eq .Key "script_fit") (not $.Grade.CorrSummary)}}data-diag-row="synergy"{{end}}
-            {{if and (eq .Key "context_traps") (not (or $.Grade.Uncertain $.Grade.ContextRadar))}}data-diag-row="context"{{end}}
           >
             <div class="flex items-center justify-between gap-2">
               <span class="min-w-0 truncate font-medium text-ink">{{.Label}}</span>

@@ -435,6 +435,17 @@ def _format_gate_week(season: int, week_type: str, week: int) -> str:
     return f"{int(season)}-{phase}-{int(week)}"
 
 
+def _cal_week_sort_key(cw: str) -> tuple[int, int, int]:
+    parts = cw.split("-")
+    if len(parts) != 3:
+        return (0, 1, 0)
+    season = int(parts[0])
+    phase_str = parts[1].upper()
+    phase = 0 if phase_str == "PRE" else (2 if phase_str in ("POST", "POSTSEASON") else 1)
+    week = int(parts[2])
+    return (season, phase, week)
+
+
 def _week_type_to_season_type(week_type: str) -> int:
     wt = str(week_type or "REG").strip().upper()
     if wt in ("POST", "POSTSEASON", "WC", "DIV", "CON", "SB", "3"):
@@ -814,6 +825,7 @@ def _evaluate_market_on_real_lines(
     }
 
     if len(val_rows) < MIN_REAL_VAL_SAMPLES or len(cal_rows) < MIN_REAL_CAL_SAMPLES:
+        provenance["cal_weeks"] = []
         model.market_blend_weight = 0.80
         model.calibrator = identity_calibrator()
         model.real_line_status = "insufficient"
@@ -933,6 +945,24 @@ def run_walk_forward_training(
     final_models: dict[str, DistributionalGBDT] = {}
 
     has_real_lines = real_lines_df is not None and not real_lines_df.empty
+    pre_real_feat_df = pd.DataFrame()
+    real_priors = final_priors
+    real_copula = final_copula
+    if has_real_lines and real_lines_df is not None:
+        s0, st0, w0 = min(
+            (int(r["season"]), int(r["season_type"]), int(r["week"]))
+            for _, r in real_lines_df[["season", "season_type", "week"]].drop_duplicates().iterrows()
+        )
+        pre_mask = (
+            (feat_df["season"] < s0)
+            | ((feat_df["season"] == s0) & (feat_df["season_type"] < st0))
+            | ((feat_df["season"] == s0) & (feat_df["season_type"] == st0) & (feat_df["week"] < w0))
+        )
+        pre_real_feat_df = feat_df[pre_mask].copy()
+        if not pre_real_feat_df.empty:
+            real_priors = fit_role_priors(pre_real_feat_df)
+            real_copula = estimate_copula_artifact(pre_real_feat_df)
+
     market_validation: dict[str, dict[str, Any]] = {}
     suff_p_cal: list[np.ndarray] = []
     suff_p_mkt: list[np.ndarray] = []
@@ -963,15 +993,48 @@ def run_walk_forward_training(
             if has_real_lines and real_lines_df is not None
             else pd.DataFrame()
         )
-        m_res = _evaluate_market_on_real_lines(
-            spec,
-            model,
-            feat_df,
-            final_priors,
-            m_real,
-            espn_map=espn_map,
-            has_real_lines=has_real_lines,
-        )
+        if has_real_lines and not pre_real_feat_df.empty:
+            pre_sub = pre_real_feat_df[pre_real_feat_df["position"].isin(spec.eligible_positions)].copy()
+            if not pre_sub.empty:
+                pre_fit_raw, pre_cal_raw = _split_train_fit_and_cal(pre_sub)
+                pre_fit_df = apply_eb_shrinkage_df(pre_fit_raw, market, real_priors)
+                pre_cal_df = apply_eb_shrinkage_df(pre_cal_raw, market, real_priors)
+                eval_model, _ = fit_distributional_gbdt(
+                    market,
+                    spec.family,
+                    feats,
+                    pre_fit_df[feats].to_numpy(dtype=np.float64),
+                    pre_fit_df[spec.outcome_col].to_numpy(dtype=np.float64),
+                    pre_cal_df[feats].to_numpy(dtype=np.float64),
+                    pre_cal_df[spec.outcome_col].to_numpy(dtype=np.float64),
+                    params=hp,
+                    seed=seed,
+                )
+            else:
+                eval_model = model
+            m_res = _evaluate_market_on_real_lines(
+                spec,
+                eval_model,
+                feat_df,
+                real_priors,
+                m_real,
+                espn_map=espn_map,
+                has_real_lines=not pre_sub.empty,
+            )
+            model.market_blend_weight = eval_model.market_blend_weight
+            model.calibrator = eval_model.calibrator
+            model.real_line_status = eval_model.real_line_status
+            model.provenance = eval_model.provenance
+        else:
+            m_res = _evaluate_market_on_real_lines(
+                spec,
+                model,
+                feat_df,
+                final_priors,
+                m_real,
+                espn_map=espn_map,
+                has_real_lines=False,
+            )
         final_models[market] = model
 
         js = m_res["join_stats"]
@@ -979,8 +1042,9 @@ def run_walk_forward_training(
         total_join_stats["joined"] += js["joined"]
         total_join_stats["dropped"] += js["dropped"]
 
-        for cw in m_res["provenance"].get("cal_weeks", []):
-            all_cal_weeks.add(cw)
+        if m_res["real_line_status"] == "sufficient":
+            for cw in m_res["provenance"].get("cal_weeks", []):
+                all_cal_weeks.add(cw)
 
         cnt = max(nll_count[market], 1)
         m_nll = nll_weighted_sum[market] / cnt
@@ -1034,7 +1098,7 @@ def run_walk_forward_training(
     # Copula SGP evaluation on real same-game line pairs only (>= 100 pairs required)
     if real_sgp_legs:
         sgp_df = pd.concat(real_sgp_legs, ignore_index=True)
-        sgp_metrics = evaluate_real_sgp_log_loss(final_copula, sgp_df, min_pairs=MIN_REAL_SGP_PAIRS)
+        sgp_metrics = evaluate_real_sgp_log_loss(real_copula, sgp_df, min_pairs=MIN_REAL_SGP_PAIRS)
     else:
         sgp_metrics = {
             "sgp_count": 0,
@@ -1054,7 +1118,7 @@ def run_walk_forward_training(
         target_season=latest_season,
     )
 
-    sorted_cal_weeks = sorted(all_cal_weeks)
+    sorted_cal_weeks = sorted(all_cal_weeks, key=_cal_week_sort_key)
     held_out = [int(f["test_season"]) for f in folds]
     validation = {
         "held_out_seasons": held_out,

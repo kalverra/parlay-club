@@ -306,3 +306,56 @@ func TestModelLean_InputAdequacyNilLean(t *testing.T) {
 		assert.InDelta(t, 0.0, g.RawModelProb, 1e-12)
 	})
 }
+
+func TestModelLean_MultiLegSlipUsesGatedProb(t *testing.T) {
+	t.Parallel()
+
+	leg1, games, stats := leanPropFixture()
+	// Add a second independent game with a fair -110 spread so it's a 2-leg slip.
+	g2 := analyzer.Game{
+		ID:   "kc-den",
+		Home: "DEN",
+		Away: "KC",
+		Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+			{MarketType: "SPREAD", Team: "KC", Side: "TEAM"}: {
+				Line:          new(-3.5),
+				FairProb:      0.50,
+				PowerFairProb: 0.50,
+				Source:        "Pinnacle",
+				Tier:          1,
+			},
+		},
+	}
+	games[g2.ID] = g2
+	leg2 := analyzer.Leg{
+		ID: 2, GameID: g2.ID, Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.5), Odds: -110,
+	}
+	slip := []analyzer.Leg{leg1, leg2}
+
+	base, err := modelv2.LoadEmbedded()
+	require.NoError(t, err)
+
+	noGateEngine := analyzer.NewEngineV2WithBundle(analyzer.DefaultV2Config, cloneBundleWithGates(t, nil))
+	noGateEval := noGateEngine.EvaluateSlip(slip, games, stats)
+
+	gatedEngine := analyzer.NewEngineV2WithBundle(analyzer.DefaultV2Config, cloneBundleWithGates(t, &modelv2.GateFile{
+		ArtifactSHA256: base.SHA256,
+		Markets: map[string]modelv2.MarketGate{
+			"PASS_YDS": {
+				Passed: true,
+				Provenance: modelv2.Provenance{
+					DataSource: "archive",
+					Samples:    412,
+					Weeks:      []string{"2026-REG-10", "2026-REG-14"},
+				},
+				LogLossSkill: 0.015,
+				FlatROI:      0.032,
+			},
+		},
+	}))
+	gatedEval := gatedEngine.EvaluateSlip(slip, games, stats)
+
+	assert.NotEqual(t, noGateEval.Grade.CalibratedProb, gatedEval.Grade.CalibratedProb)
+	assert.InDelta(t, gatedEval.Grade.LegGrades[0].CalibratedProb*0.50, gatedEval.Grade.CalibratedProb, 1e-9)
+	assert.Greater(t, gatedEval.Grade.Score, noGateEval.Grade.Score)
+}

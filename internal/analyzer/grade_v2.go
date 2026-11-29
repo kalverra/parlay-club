@@ -14,15 +14,13 @@ import (
 
 // Canonical v2 pillar keys, labels, and tone classifications.
 const (
-	PillarPriceVig     = "price_vig"
-	PillarScriptFit    = "script_fit"
-	PillarHitChance    = "hit_chance"
-	PillarContextTraps = "context_traps"
+	PillarPriceVig  = "price_vig"
+	PillarScriptFit = "script_fit"
+	PillarHitChance = "hit_chance"
 
-	PillarLabelPriceVig     = "Price & Vig"
-	PillarLabelScriptFit    = "Script Fit"
-	PillarLabelHitChance    = "Hit Chance"
-	PillarLabelContextTraps = "Context & Traps"
+	PillarLabelPriceVig  = "Price & Vig"
+	PillarLabelScriptFit = "Script Fit"
+	PillarLabelHitChance = "Hit Chance"
 
 	ToneGood    = "good"
 	ToneNeutral = "neutral"
@@ -66,20 +64,9 @@ type PriceScoreAnchor struct {
 	Score float64
 }
 
-// V2Config holds tunable weights, thresholds, and band cutoffs for EngineV2.
+// V2Config holds tunable thresholds and band cutoffs for EngineV2.
 type V2Config struct {
 	Name string
-
-	LegWeightPrice   float64
-	LegWeightContext float64
-
-	LegScriptWeightPrice   float64
-	LegScriptWeightScript  float64
-	LegScriptWeightContext float64
-
-	SlipWeightPrice   float64
-	SlipWeightScript  float64
-	SlipWeightContext float64
 
 	AnytimeTDTypicalHold float64
 	MaxLeanShift         float64
@@ -122,23 +109,11 @@ type v2LegEval struct {
 	pricePillar     PillarScore
 	scriptPillar    PillarScore
 	hitChancePillar PillarScore
-	ctxPillar       PillarScore
 }
 
 // DefaultV2Config holds the default production tuning for EngineV2.
 var DefaultV2Config = V2Config{
 	Name: "v2",
-
-	LegWeightPrice:   0.65,
-	LegWeightContext: 0.35,
-
-	LegScriptWeightPrice:   0.55,
-	LegScriptWeightScript:  0.15,
-	LegScriptWeightContext: 0.30,
-
-	SlipWeightPrice:   0.50,
-	SlipWeightScript:  0.30,
-	SlipWeightContext: 0.20,
 
 	AnytimeTDTypicalHold: v2DefaultAnytimeTDHold,
 	MaxLeanShift:         v2DefaultMaxLeanShift,
@@ -147,8 +122,6 @@ var DefaultV2Config = V2Config{
 	TeamTotalStdDev:      v2TeamTotalStdDev,
 
 	PriceCurveAnchors: []PriceScoreAnchor{
-		{EV: 0.08, Score: 100},
-		{EV: 0.05, Score: 96},
 		{EV: 0.02, Score: 92},
 		{EV: 0.00, Score: 86},
 		{EV: -0.045, Score: 77},
@@ -354,10 +327,12 @@ func (e *V2Engine) scoreLegInternal(
 	)
 	scriptPillar, hasScriptSig := scoreLegScriptFitPillar(leg, game)
 	hitChancePillar := scoreHitChancePillar(calibratedProb)
-	ctxPillar, ctxFactors := scoreLegContextTrapsPillar(findings)
+	ctxFactors, hasUnpricedDanger, hasUnpricedWarn := extractUnpricedFactors(findings)
 
-	score := e.rollupLegScore(pricePillar, scriptPillar, ctxPillar, hasScriptSig, findings)
-	if fairRef.Source == FairSourceOneWayEst {
+	score := pricePillar.Score
+	if hasUnpricedDanger || pricePillar.Score < v2SevereVigFloor {
+		score = min(score, v2CapDangerMax)
+	} else if hasUnpricedWarn || fairRef.Source == FairSourceOneWayEst {
 		score = min(score, v2CapWarnMax)
 	}
 	factors := buildLegGradeFactors(
@@ -393,13 +368,12 @@ func (e *V2Engine) scoreLegInternal(
 		pricePillar:     pricePillar,
 		scriptPillar:    scriptPillar,
 		hitChancePillar: hitChancePillar,
-		ctxPillar:       ctxPillar,
 		grade: LegGrade{
 			LegID:            leg.ID,
 			Letter:           letterForScore(score, e.cfg),
 			Score:            score,
 			Factors:          factors,
-			Pillars:          []PillarScore{pricePillar, scriptPillar, hitChancePillar, ctxPillar},
+			Pillars:          []PillarScore{pricePillar, scriptPillar, hitChancePillar},
 			CalibratedProb:   calibratedProb,
 			MarketProb:       marketProb,
 			RawModelProb:     rawModelProb,
@@ -1607,17 +1581,9 @@ func scoreHitChancePillar(prob float64) PillarScore {
 	}
 }
 
-func scoreLegContextTrapsPillar(findings []OverlayFinding) (PillarScore, []GradeFactor) {
+func extractUnpricedFactors(findings []OverlayFinding) (factors []GradeFactor, hasDanger, hasWarn bool) {
 	if len(findings) == 0 {
-		msg := "Clean context with no injury, weather, or trap flags."
-		return PillarScore{
-			Key:     PillarContextTraps,
-			Label:   PillarLabelContextTraps,
-			Score:   v2NeutralScore,
-			Tone:    ToneNeutral,
-			Summary: "No injury, weather, or trap flags active.",
-			Reasons: []string{msg},
-		}, nil
+		return nil, false, false
 	}
 
 	sorted := slices.Clone(findings)
@@ -1636,12 +1602,17 @@ func scoreLegContextTrapsPillar(findings []OverlayFinding) (PillarScore, []Grade
 		return cmp.Compare(absB, absA)
 	})
 
-	deltaSum := 0
-	factors := make([]GradeFactor, 0, len(sorted))
-	reasons := make([]string, 0, min(3, len(sorted)))
+	factors = make([]GradeFactor, 0, len(sorted))
 	for _, f := range sorted {
-		if f.Kind == FindingKindUnpriced && f.ScoreDelta != 0 {
-			deltaSum += f.ScoreDelta
+		if f.Kind != FindingKindUnpriced {
+			continue
+		}
+		if f.Severity >= Danger {
+			hasDanger = true
+		} else if f.Severity == Warn {
+			hasWarn = true
+		}
+		if f.ScoreDelta != 0 {
 			factors = append(factors, GradeFactor{
 				Rule:   f.Rule,
 				Label:  f.Label,
@@ -1649,61 +1620,8 @@ func scoreLegContextTrapsPillar(findings []OverlayFinding) (PillarScore, []Grade
 				Detail: f.Detail,
 			})
 		}
-		if len(reasons) < 3 && strings.TrimSpace(f.Detail) != "" {
-			reasons = append(reasons, f.Detail)
-		}
 	}
-
-	clampedDelta := clampInt(deltaSum, -55, 20)
-	score := clampInt(v2NeutralScore+clampedDelta, 0, 100)
-	if len(reasons) == 0 {
-		reasons = append(reasons, "Context flags active.")
-	}
-
-	return PillarScore{
-		Key:     PillarContextTraps,
-		Label:   PillarLabelContextTraps,
-		Score:   score,
-		Tone:    toneForScore(score),
-		Summary: reasons[0],
-		Reasons: reasons,
-	}, factors
-}
-
-func (e *V2Engine) rollupLegScore(
-	pricePillar, scriptPillar, ctxPillar PillarScore,
-	hasScriptSig bool,
-	findings []OverlayFinding,
-) int {
-	var raw float64
-	if hasScriptSig {
-		raw = e.cfg.LegScriptWeightPrice*float64(pricePillar.Score) +
-			e.cfg.LegScriptWeightScript*float64(scriptPillar.Score) +
-			e.cfg.LegScriptWeightContext*float64(ctxPillar.Score)
-	} else {
-		raw = e.cfg.LegWeightPrice*float64(pricePillar.Score) +
-			e.cfg.LegWeightContext*float64(ctxPillar.Score)
-	}
-	score := clampInt(int(math.Round(raw)), 0, 100)
-
-	hasUnpricedDanger := false
-	hasUnpricedWarn := false
-	for _, f := range findings {
-		if f.Kind != FindingKindUnpriced {
-			continue
-		}
-		if f.Severity >= Danger {
-			hasUnpricedDanger = true
-		} else if f.Severity == Warn {
-			hasUnpricedWarn = true
-		}
-	}
-	if hasUnpricedDanger || pricePillar.Score < v2SevereVigFloor {
-		score = min(score, v2CapDangerMax)
-	} else if hasUnpricedWarn {
-		score = min(score, v2CapWarnMax)
-	}
-	return score
+	return factors, hasDanger, hasWarn
 }
 
 func buildLegGradeFactors(
@@ -1852,7 +1770,7 @@ func estimateSlipJoint(
 			Role:       string(ev.role),
 			Market:     normalizeSharpMarket(leg.Market),
 			Side:       leg.Side,
-			Prob:       ev.grade.FairRef.Prob,
+			Prob:       ev.grade.CalibratedProb,
 			HomeSpread: homeSpread,
 			GameTotal:  game.MarketScript.GameTotal,
 		})
@@ -1874,7 +1792,6 @@ func buildSingleLegSlipGrade(
 		only.pricePillar,
 		only.scriptPillar,
 		only.hitChancePillar,
-		only.ctxPillar,
 	}
 	factors := slices.Clone(only.grade.Factors)
 	summary := singleLegSlipSummary(only, warnings)
@@ -1926,6 +1843,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	hasJoint bool,
 ) SlipGrade {
 	indepProb := 1.0
+	fairIndepProb := 1.0
 	marketIndepProb := 1.0
 	hasAllMarket := true
 	rawModelIndepProb := 1.0
@@ -1933,10 +1851,15 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	combinedDec := 1.0
 	hasAllOdds := true
 	anyUncertain := false
+	anyOneWayEst := false
 
 	for _, idx := range gradedIdxs {
 		ev := evals[idx]
-		indepProb *= clampProb(ev.grade.FairRef.Prob, v2MinClampedProb, v2MaxClampedProb)
+		indepProb *= clampProb(ev.grade.CalibratedProb, v2MinClampedProb, v2MaxClampedProb)
+		fairIndepProb *= clampProb(ev.grade.FairRef.Prob, v2MinClampedProb, v2MaxClampedProb)
+		if ev.grade.FairRef.Source == FairSourceOneWayEst {
+			anyOneWayEst = true
+		}
 		if ev.grade.MarketProb > 0 && ev.grade.MarketProb < 1 {
 			marketIndepProb *= ev.grade.MarketProb
 		} else {
@@ -1963,6 +1886,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		jointProb = jointEst.JointProb
 		corrMult = jointEst.CorrMultiplier
 	}
+	fairJointProb := fairIndepProb * corrMult
 	slipMarketProb := 0.0
 	if hasAllMarket {
 		slipMarketProb = marketIndepProb
@@ -1993,17 +1917,25 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		corrMult,
 	)
 	hitChancePillar := scoreHitChancePillar(jointProb)
-	ctxPillar := scoreSlipContextTrapsPillar(evals, gradedIdxs)
 
-	rawScore := e.cfg.SlipWeightPrice*float64(pricePillar.Score) +
-		e.cfg.SlipWeightScript*float64(scriptPillar.Score) +
-		e.cfg.SlipWeightContext*float64(ctxPillar.Score)
-	score := clampInt(int(math.Round(rawScore)), 0, 100)
+	score := pricePillar.Score
+	if !sgpTaxed && !hasDangerConflict && !hasWarnConflict {
+		hasStack := hasRuleWarning(warnings, ruleStackShootout) || hasRuleWarning(warnings, ruleStackClockDrain)
+		switch {
+		case corrMult >= 1.10:
+			score += 6
+		case corrMult >= 1.05:
+			score += 4
+		case hasStack && corrMult >= 1.0:
+			score += 3
+		}
+		score = clampInt(score, 0, 100)
+	}
 
 	anyUnpricedDanger, anyUnpricedWarn := slipUnpricedCaps(evals, gradedIdxs)
 	if hasDangerConflict || corrMult < 0.85 || pricePillar.Score < v2SevereVigFloor || anyUnpricedDanger {
 		score = min(score, v2CapDangerMax)
-	} else if hasWarnConflict || anyUnpricedWarn {
+	} else if hasWarnConflict || anyUnpricedWarn || anyOneWayEst {
 		score = min(score, v2CapWarnMax)
 	}
 
@@ -2020,7 +1952,6 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		letter,
 		pricePillar,
 		scriptPillar,
-		ctxPillar,
 		anyUncertain,
 		corrMult,
 		sgpTaxed,
@@ -2047,12 +1978,11 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		hasWarnConflict,
 		pricePillar,
 		scriptPillar,
-		ctxPillar,
 	)
 
 	ticketHoldPct := 0.0
-	if hasAllOdds && combinedDec > 1 && jointProb > 0 {
-		ticketHoldPct = math.Round(max(0, 1.0-jointProb*combinedDec)*1000) / 10
+	if hasAllOdds && combinedDec > 1 && fairJointProb > 0 {
+		ticketHoldPct = math.Round(max(0, 1.0-fairJointProb*combinedDec)*1000) / 10
 	}
 
 	return SlipGrade{
@@ -2061,7 +1991,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		Summary:          summary,
 		Factors:          factors,
 		LegGrades:        legGrades,
-		Pillars:          []PillarScore{pricePillar, scriptPillar, hitChancePillar, ctxPillar},
+		Pillars:          []PillarScore{pricePillar, scriptPillar, hitChancePillar},
 		CalibratedProb:   jointProb,
 		MarketProb:       slipMarketProb,
 		RawModelProb:     slipRawModelProb,
@@ -2258,82 +2188,13 @@ func slipUnpricedCaps(evals []v2LegEval, gradedIdxs []int) (danger, warn bool) {
 	return danger, warn
 }
 
-func scoreSlipContextTrapsPillar(evals []v2LegEval, gradedIdxs []int) PillarScore {
-	sum := 0
-	worst := 100
-	var allFindings []OverlayFinding
-
-	for _, idx := range gradedIdxs {
-		ev := evals[idx]
-		sum += ev.ctxPillar.Score
-		if ev.ctxPillar.Score < worst {
-			worst = ev.ctxPillar.Score
-		}
-		allFindings = append(allFindings, ev.findings...)
-	}
-
-	avg := float64(sum) / float64(len(gradedIdxs))
-	score := int(math.Round(avg))
-	if worst < v2NeutralScore {
-		score = int(math.Round(0.4*avg + 0.6*float64(worst)))
-	}
-	score = clampInt(score, 0, 100)
-
-	if len(allFindings) == 0 {
-		msg := "Clean context across all legs."
-		return PillarScore{
-			Key:     PillarContextTraps,
-			Label:   PillarLabelContextTraps,
-			Score:   score,
-			Tone:    toneForScore(score),
-			Summary: msg,
-			Reasons: []string{msg},
+func hasRuleWarning(warnings []Warning, rule string) bool {
+	for _, w := range warnings {
+		if w.Rule == rule {
+			return true
 		}
 	}
-
-	slices.SortStableFunc(allFindings, func(a, b OverlayFinding) int {
-		if c := cmp.Compare(b.Severity, a.Severity); c != 0 {
-			return c
-		}
-		absA := a.ScoreDelta
-		if absA < 0 {
-			absA = -absA
-		}
-		absB := b.ScoreDelta
-		if absB < 0 {
-			absB = -absB
-		}
-		return cmp.Compare(absB, absA)
-	})
-
-	reasons := make([]string, 0, 3)
-	seenDetail := make(map[string]struct{}, 3)
-	for _, f := range allFindings {
-		d := strings.TrimSpace(f.Detail)
-		if d == "" {
-			continue
-		}
-		if _, dup := seenDetail[d]; dup {
-			continue
-		}
-		seenDetail[d] = struct{}{}
-		reasons = append(reasons, d)
-		if len(reasons) == 3 {
-			break
-		}
-	}
-	if len(reasons) == 0 {
-		reasons = append(reasons, "Context flags active on one or more legs.")
-	}
-
-	return PillarScore{
-		Key:     PillarContextTraps,
-		Label:   PillarLabelContextTraps,
-		Score:   score,
-		Tone:    toneForScore(score),
-		Summary: reasons[0],
-		Reasons: reasons,
-	}
+	return false
 }
 
 func (e *V2Engine) buildSlipGradeFactors(
@@ -2429,7 +2290,7 @@ func hasRuleFactor(factors []GradeFactor, rule string) bool {
 func buildSlipSummary(
 	gradedCount int,
 	letter string,
-	pricePillar, scriptPillar, ctxPillar PillarScore,
+	pricePillar, scriptPillar PillarScore,
 	uncertain bool,
 	corrMult float64,
 	sgpTaxed bool,
@@ -2437,8 +2298,8 @@ func buildSlipSummary(
 	switch {
 	case sgpTaxed:
 		return "Coherent script stack, though the leg prices already tax the correlation"
-	case uncertain && ctxPillar.Score < v2NeutralScore:
-		return ctxPillar.Summary
+	case uncertain:
+		return "One or more legs carry heightened injury or context uncertainty."
 	case corrMult < 0.85:
 		return scriptPillar.Summary
 	case corrMult >= 1.08 && pricePillar.Score >= 80:
@@ -2447,8 +2308,6 @@ func buildSlipSummary(
 		return pricePillar.Summary
 	case letter == "A":
 		return fmt.Sprintf("Sharp %d-leg ticket with strong price and clean script fit", gradedCount)
-	case ctxPillar.Score < 65:
-		return ctxPillar.Summary
 	default:
 		return fmt.Sprintf("Balanced %d-leg ticket (%s)", gradedCount, scriptPillar.Summary)
 	}

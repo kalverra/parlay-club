@@ -545,3 +545,7 @@ Risk: low (record views and eval output are covered by existing render and metri
 - [x] Docs: amend the glossary's **Process vs. Outcome** definition to describe price-based process (no claims of
       flagged traps). Update `docs/concepts/record-book.md` and the Grading Results section of
       `docs/concepts/analyzer.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-high

@@ -477,7 +477,7 @@ func TestAnalyzerGuideRendersAllRulesAndAnchors(t *testing.T) {
 	assert.Contains(t, body, `data-guide-pillar="price_vig"`)
 	assert.Contains(t, body, `data-guide-pillar="script_fit"`)
 	assert.Contains(t, body, `data-guide-pillar="hit_chance"`)
-	assert.Contains(t, body, `data-guide-pillar="context_traps"`)
+	assert.NotContains(t, body, `data-guide-pillar="context_traps"`)
 	assert.Contains(t, body, `data-guide-uncertainty`)
 	assert.Contains(t, body, "Active engine: v2")
 	assert.Contains(t, body, "border-grade-clean bg-grade-clean-soft text-grade-clean-ink")
@@ -1003,17 +1003,6 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 				Summary: "~52% fair hit chance.",
 				Reasons: []string{"~52% fair hit chance."},
 			},
-			{
-				Key:     analyzer.PillarContextTraps,
-				Label:   analyzer.PillarLabelContextTraps,
-				Score:   52,
-				Tone:    analyzer.ToneBad,
-				Summary: "Player is listed Questionable on the injury report.",
-				Reasons: []string{
-					"Player is listed Questionable on the injury report.",
-					"Model and market see this differently — check role news.",
-				},
-			},
 		},
 	})
 
@@ -1080,14 +1069,6 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 				Tone:    analyzer.ToneNeutral,
 				Summary: "~31% fair hit chance.",
 				Reasons: []string{"~31% fair hit chance."},
-			},
-			{
-				Key:     analyzer.PillarContextTraps,
-				Label:   analyzer.PillarLabelContextTraps,
-				Score:   55,
-				Tone:    analyzer.ToneBad,
-				Summary: "Khalil Shakir is listed Questionable.",
-				Reasons: []string{"Khalil Shakir is listed Questionable."},
 			},
 		},
 	})
@@ -1202,13 +1183,12 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			assert.Contains(t, body, `data-pillar="price_vig"`, name)
 			assert.Contains(t, body, `data-pillar="script_fit"`, name)
 			assert.Contains(t, body, `data-pillar="hit_chance"`, name)
-			assert.Contains(t, body, `data-pillar="context_traps"`, name)
+			assert.NotContains(t, body, `data-pillar="context_traps"`, name)
 			assert.Contains(t, body, "Price & Vig", name)
 			assert.Contains(t, body, "Script Fit", name)
 			assert.Contains(t, body, "Hit Chance", name)
-			assert.Contains(t, body, "Context & Traps", name)
+			assert.NotContains(t, body, "Context & Traps", name)
 			assert.Contains(t, body, "bg-grade-clean", name)
-			assert.Contains(t, body, "bg-danger", name)
 			assert.Contains(t, body, "bg-ink-subtle", name)
 			assert.Contains(t, body, "data-grade-why", name)
 			assert.Contains(t, body, "data-uncertainty-badge", name)
@@ -1216,7 +1196,6 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			assert.Contains(t, body, "data-corr-summary", name)
 			assert.Contains(t, body, "Script multiplier: 1.16x (legs rise together)", name)
 			assert.Contains(t, body, "Getting +105 vs. fair price near -108.", name)
-			assert.Contains(t, body, "Player is listed Questionable on the injury report.", name)
 			assert.NotContains(t, body, "Baseline 75", name)
 		}
 	})
@@ -1537,8 +1516,7 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 		assert.Contains(t, body, "Price & Vig", path)
 		assert.Contains(t, body, "Script Fit", path)
 		assert.Contains(t, body, "Hit Chance", path)
-		assert.Contains(t, body, "Context & Traps", path)
-		assert.Contains(t, body, "data-grade-why", path)
+		assert.NotContains(t, body, "Context & Traps", path)
 		assert.Contains(t, body, "data-uncertainty-badge", path)
 		assert.Contains(t, body, "High uncertainty", path)
 		assert.Contains(t, body, "data-corr-summary", path)
@@ -1559,7 +1537,7 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 	guideBody := html.UnescapeString(guideRec.Body.String())
 	assert.Contains(t, guideBody, "Active engine: v2")
 	assert.Contains(t, guideBody, "Build Grades & Market Reality")
-	assert.Contains(t, guideBody, "Four-Pillar Grading (v2)")
+	assert.Contains(t, guideBody, "Score & Display Meters (v2)")
 	assert.Contains(t, guideBody, "Power de-vigging")
 	assert.Contains(t, guideBody, "Gaussian copula")
 	assert.Contains(t, guideBody, "SGP correlation tax")

@@ -268,14 +268,14 @@ func TestExploreTargetedFilters(t *testing.T) {
 			name:  "team search matches part of the matchup",
 			query: board.ExploreQuery{Q: "mia"},
 			want: []string{
-				"Cook RUSH_YDS", "Allen PASS_YDS", "Shakir REC_YDS", "BUF SPREAD", "TOTAL", "Hollins REC_YDS",
+				"Allen PASS_YDS", "Cook RUSH_YDS", "Shakir REC_YDS", "BUF SPREAD", "TOTAL", "Hollins REC_YDS",
 			},
 		},
 		{
 			name:  "matchup search matches the whole string",
 			query: board.ExploreQuery{Q: "MIA @ BUF"},
 			want: []string{
-				"Cook RUSH_YDS", "Allen PASS_YDS", "Shakir REC_YDS", "BUF SPREAD", "TOTAL", "Hollins REC_YDS",
+				"Allen PASS_YDS", "Cook RUSH_YDS", "Shakir REC_YDS", "BUF SPREAD", "TOTAL", "Hollins REC_YDS",
 			},
 		},
 		{
@@ -328,13 +328,13 @@ func TestExploreOpenFilters(t *testing.T) {
 		{
 			name:  "single grade",
 			query: board.ExploreQuery{Grades: []string{"A"}},
-			want:  []string{"Cook RUSH_YDS", "Allen PASS_YDS", "Worthy REC_YDS"},
+			want:  []string{"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS"},
 		},
 		{
 			name:  "grade range accepts lowercase and blanks",
 			query: board.ExploreQuery{Grades: []string{"a", " B "}},
 			want: []string{
-				"Cook RUSH_YDS", "Allen PASS_YDS", "Worthy REC_YDS", "Shakir REC_YDS",
+				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
 				"KC ML", "BUF SPREAD", "TOTAL",
 			},
 		},
@@ -347,8 +347,8 @@ func TestExploreOpenFilters(t *testing.T) {
 			name:  "unknown category and window never empty the list",
 			query: board.ExploreQuery{Category: "bogus", Window: "bogus"},
 			want: []string{
-				"Cook RUSH_YDS", "Allen PASS_YDS", "Worthy REC_YDS", "Shakir REC_YDS",
-				"KC ML", "BUF SPREAD", "TOTAL", "Hollins REC_YDS", "KC TEAM_TOTAL", "Ghost REC_YDS",
+				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
+				"KC ML", "BUF SPREAD", "TOTAL", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
 			},
 		},
 		{
@@ -456,7 +456,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, map[string]int{"A": 3, "B": 4, "C": 0, "D": 2, "F": 0}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 1, "F": 1}, got.GradeCounts)
 	})
 
 	t.Run("a facet keeps counting rows its own filter would hide", func(t *testing.T) {
@@ -468,7 +468,7 @@ func TestExploreFacetCounts(t *testing.T) {
 		})
 		assert.Equal(t, unfiltered.CategoryCounts, byCategory.CategoryCounts,
 			"category chips still show every bet type while one is selected")
-		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 0, "D": 1, "F": 0}, byCategory.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 2, "B": 0, "C": 0, "D": 0, "F": 1}, byCategory.GradeCounts,
 			"grade chips narrow to the receiving rows")
 		assert.Equal(t, 1, byCategory.SignalCounts[board.SignalSmash])
 	})
@@ -476,18 +476,18 @@ func TestExploreFacetCounts(t *testing.T) {
 	t.Run("other facets narrow the grade counts", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{Grades: []string{"A"}, Signals: signals})
-		assert.Equal(t, map[string]int{"A": 3, "B": 4, "C": 0, "D": 2, "F": 0}, got.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 1, "F": 1}, got.GradeCounts,
 			"grade chips still show every grade while one is selected")
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      0,
 			board.CategoryTeamTotals: 0,
 			board.CategoryPassing:    1,
 			board.CategoryRushing:    1,
-			board.CategoryReceiving:  1,
+			board.CategoryReceiving:  2,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, 0, got.SignalCounts[board.SignalSmash], "the only signal row is a B grade")
+		assert.Equal(t, 1, got.SignalCounts[board.SignalSmash], "Shakir is now A grade")
 	})
 
 	t.Run("window narrows both remaining facets", func(t *testing.T) {
@@ -532,8 +532,8 @@ func TestExploreSorts(t *testing.T) {
 		{
 			sort: board.ExploreSortGrade,
 			want: []string{
-				"Cook RUSH_YDS", "Allen PASS_YDS", "Worthy REC_YDS", "Shakir REC_YDS",
-				"KC ML", "BUF SPREAD", "TOTAL", "Hollins REC_YDS", "KC TEAM_TOTAL", "Ghost REC_YDS",
+				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
+				"KC ML", "BUF SPREAD", "TOTAL", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
 			},
 		},
 		{
@@ -682,11 +682,11 @@ func TestExploreScoresRows(t *testing.T) {
 	assert.Equal(t, 51, allen.ImpliedPct, "-105 implies 51%")
 
 	shakir := byText["Shakir REC_YDS"]
-	assert.Equal(t, "B", shakir.Grade.Letter)
+	assert.Equal(t, "A", shakir.Grade.Letter)
 	assert.Equal(t, 53, shakir.ImpliedPct, "-115 implies 53%")
 
 	hollins := byText["Hollins REC_YDS"]
-	assert.Equal(t, "D", hollins.Grade.Letter)
+	assert.Equal(t, "F", hollins.Grade.Letter)
 	assert.Equal(t, "Steep price vs. fair value", hollins.Reason, "the largest-magnitude factor wins")
 
 	ghost := byText["Ghost REC_YDS"]

@@ -20,7 +20,7 @@
     {{template "docs-nav" .}}
     <nav class="flex flex-wrap gap-2 pt-1 text-xs">
       <a href="#build-grades" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Build grades</a>
-      <a href="#pillars" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Four pillars</a>
+      <a href="#pillars" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Score &amp; meters</a>
       <a href="#leg-grades" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Leg grades</a>
       <a href="#slip-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Slip grade</a>
       <a href="#suggestions" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Pick badges</a>
@@ -49,9 +49,9 @@
 
   <section id="pillars" class="ui-card scroll-mt-16 space-y-3 p-4">
     <div>
-      <h2 class="text-base font-semibold text-ink">Four-Pillar Grading (v2)</h2>
+      <h2 class="text-base font-semibold text-ink">Score &amp; Display Meters (v2)</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        Instead of one flat checklist, each leg and slip scores four separate 0&ndash;100 pillars. That way a strong same-game stack with steep book juice shows teal Script Fit and coral Price &amp; Vig side by side.
+        Instead of a weighted average over fixed constants, each leg and slip starts from its market-grounded Price &amp; Vig score, adds explained script adjustments on multi-leg tickets, and applies caps only for unpriced risks. The drawer shows three meters side by side: Price &amp; Vig, Script Fit, and Hit Chance.
       </p>
     </div>
 
@@ -77,7 +77,7 @@
     <div class="rounded-lg border border-warning bg-warning-soft p-3 text-xs text-warning-ink space-y-1" data-guide-uncertainty>
       <p class="font-semibold">High uncertainty badge</p>
       <p>
-        Shown inside a grade breakdown when breaking injury status, a teammate-out role bump, shrinking snap/target share, a wide model-vs-market gap, or an external context signal is active. When flagged, the grader leans +15 pp harder (up to 95%) on the live market anchor instead of trusting stale averages.
+        Shown inside a grade breakdown when breaking injury status, a teammate-out role bump, shrinking snap/target share, or an external context signal is active. When flagged, any gated model lean leans +15 pp harder (up to 95%) on the live market anchor instead of trusting stale averages.
       </p>
     </div>
   </section>
@@ -86,7 +86,7 @@
     <div>
       <h2 class="text-base font-semibold text-ink">Leg Grades (A&ndash;F)</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        Matched legs roll up <span class="font-medium text-ink">{{.LegWeights}}</span> (or <span class="font-medium text-ink">{{.LegScriptWts}}</span> when single-leg game script applies). <code class="font-mono text-xs text-ink">ANYTIME_TD</code> uses a one-way hold estimate capped at B (<span class="font-medium text-ink">Unverified Price</span>). Legs with no market fair reference show <span class="font-medium text-ink">Not enough data to grade</span> with no letter, and <code class="font-mono text-xs text-ink">OTHER</code> or unmatched legs are not graded.
+        Matched legs start from the <span class="font-medium text-ink">Price &amp; Vig</span> score against the market fair reference and cap at B (84) for Questionable status or <span class="font-medium text-ink">Unverified Price</span> and at C (72) for Out/Doubtful status. <code class="font-mono text-xs text-ink">ANYTIME_TD</code> uses a one-way hold estimate capped at B (<span class="font-medium text-ink">Unverified Price</span>). Legs with no market fair reference show <span class="font-medium text-ink">Not enough data to grade</span> with no letter, and <code class="font-mono text-xs text-ink">OTHER</code> or unmatched legs are not graded.
       </p>
     </div>
 
@@ -127,7 +127,7 @@
     <div>
       <h2 class="text-base font-semibold text-ink">Overall Slip Grade</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        Single-leg tickets mirror that leg's grade. Multi-leg tickets combine joint probability and retail payout using <span class="font-medium text-ink">{{.SlipWeights}}</span>, capped below A when a danger script conflict or extreme vig fires.
+        Single-leg tickets mirror that leg's grade. Multi-leg tickets score the per-leg equivalent EV from the copula's joint fair probability and combined payout, add +3 to +6 for untaxed positive stacks, and cap below A when a danger script conflict, heavy negative correlation, unpriced risk, or extreme vig fires.
       </p>
     </div>
 

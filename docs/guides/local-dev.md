@@ -299,7 +299,7 @@ ranges, and writes `gates.json`).
 # 1. Export pre-kickoff per-book market lines (reports joined/dropped counts)
 LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --export-lines ./data/lines.jsonl
 # 2. Train and export internal/modelv2/artifacts/v2.json.gz
-mise run train-v2
+mise run train-v2 -- --real-lines ./data/lines.jsonl
 # 3. Evaluate strictly-later archive weeks and write gates.json
 LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --write-gates internal/modelv2/artifacts/gates.json
 ```
@@ -333,18 +333,19 @@ Before writing any artifact, `ml/train.py` runs expanding-window walk-forward va
 seasons, logs KS covariate-shift checks, drops collinear features with pairwise Spearman `> 0.7`, and enforces these
 gates:
 
-- At least 80% of calibration probability bins populated.
-- Walk-forward Log Loss and Brier Score at or below the de-vigged market baseline.
-- Copula SGP Log Loss below naive leg independence.
+- Overall and per-market outcome-fit NLL on real `nflverse` outcomes at or below the naive EWMA-centered baseline
+  (within `1e-4` overall and `0.05` per market).
 - EWMA half-life `±1` week perturbation MAE `<= 0.05`.
+- When `--real-lines` yields `sufficient` markets (`>= 2` weeks, `>= 40` cal rows, `>= 250` val rows): `>= 80%`
+  of bins populated, plus Log Loss and Brier Score at or below the de-vigged market baseline.
+- When `>= 100` real same-game line pairs exist (`sgp_status == "sufficient"`): Copula SGP Log Loss below naive
+  independence.
 
 When all gates pass, `ml/export.py` writes three files:
 
-- `internal/modelv2/artifacts/v2.json.gz` — model bundle embedded into Go via `internal/modelv2`. Written minified and
-  gzipped (~150 KB instead of ~3 MB) because its ~12.5k tree nodes would otherwise span 100k+ lines and add 3 MB to git
-  history on every retrain; run `gunzip -c internal/modelv2/artifacts/v2.json.gz | jq .` to read it.
-- `internal/modelv2/testdata/parity_vectors.json` — leg and copula test vectors for Go/Python parity checks. Kept
-  indented, since a change to it is meaningful.
+- `internal/modelv2/artifacts/v2.json.gz` — minified gzipped model bundle embedded into Go via `internal/modelv2`
+  (`gunzip -c internal/modelv2/artifacts/v2.json.gz | jq .` to inspect).
+- `internal/modelv2/testdata/parity_vectors.json` — leg and copula test vectors for Go/Python parity checks.
 - `ml/reports/latest.md` — walk-forward gate metrics, pruned features, and top KS shifts.
 
 Both generated artifacts are marked `linguist-generated` in `.gitattributes`, so GitHub collapses them in diffs.

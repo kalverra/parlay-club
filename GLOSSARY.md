@@ -47,9 +47,9 @@ _Avoid:_ edge score, lock
 
 ## Fair reference
 
-The de-vigged market probability (`FairRef`) used to score a leg or slip, resolved in order from Tier 1/2 sharp books,
-Tier 3 consensus, Tier 4 same-book two-way quotes, or a one-way hold estimate for `ANYTIME_TD`. Legs with none receive
-no letter grade.
+The de-vigged market probability used to score a leg or slip, resolved in order from sharp books, multi-book consensus,
+same-book two-way quotes, or a one-way hold estimate for anytime touchdowns. Legs with no reference receive no letter
+grade.
 
 _Avoid:_ model fair value, true probability
 
@@ -66,16 +66,15 @@ steep-priced build grade (`C`–`F`)—with a settled `Won` or `Lost` result: `C
 
 ## Model lean
 
-An independent probability (`ModelLean`) from `v2 prop model` (requiring player stats, `GamesPlayed >= 1`, and at
-least 75% non-NaN features) or `nfelo` (`nfelo:SPREAD`, `nfelo:ML`) shown alongside the market's fair reference. By
-default it is explain-only; it shifts a leg's grade probability (by at most `MaxLeanShift`, `0.04`) only when that
-market's real-line gate passes.
+An independent probability from the prop distribution model (when a player has adequate stats and at least one game
+played) or `nfelo` (for spreads and moneylines) shown alongside the market's fair reference. By default it is
+explain-only; it shifts a leg's grade probability by a bounded amount only when that market's real-line gate passes.
 
 _Avoid:_ edge, +EV
 
 ## Real-line gate
 
-A per-market validation check in `internal/modelv2/artifacts/gates.json` bound to the embedded artifact's
-`ArtifactSHA256`. A market passes only when offline replay on archived pre-kickoff lines (`data_source == "archive"`)
-meets `Samples >= 250`, positive `LogLossSkill` and `FlatROI`, and evaluation weeks strictly after `CalWeeks`; missing,
-malformed, or hash-mismatched gates leave every market explain-only.
+A per-market validation check bound to the current model artifact's hash. A market passes only when offline replay on
+archived pre-kickoff lines meets the minimum sample size, improves log-loss skill and flat ROI, and evaluates weeks
+strictly after the artifact's calibration weeks; missing, malformed, or hash-mismatched gates leave every market
+explain-only.

@@ -88,3 +88,95 @@ def test_walk_forward_folds_strict_chronology() -> None:
 
     with pytest.raises(ValueError, match="at least 4"):
         build_walk_forward_folds([2022, 2023, 2024], min_held_out=3)
+
+
+def test_real_line_validation_does_not_leak_target_week_outcomes(
+    synthetic_nfl_data: tuple[pl.DataFrame, pl.DataFrame],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import pandas as pd
+
+    from train import run_walk_forward_training
+
+    monkeypatch.setattr("train._assert_pipeline_gates", lambda *a, **kw: None)
+
+    player_df, team_df = synthetic_nfl_data
+    base_feat = build_leak_free_features(player_df, team_df)
+    target_season = int(base_feat["season"].max())
+    target_weeks = sorted(int(w) for w in base_feat[base_feat["season"] == target_season]["week"].unique())
+    eval_weeks = target_weeks[-4:]
+    earliest_eval_week = eval_weeks[0]
+
+    # Build real-line rows on the last 4 weeks of the latest season.
+    sub = base_feat[
+        (base_feat["season"] == target_season)
+        & (base_feat["week"].isin(eval_weeks))
+        & (base_feat["position"] == "WR")
+    ].copy()
+    assert not sub.empty
+
+    real_rows = []
+    for _, r in sub.iterrows():
+        line = 45.5
+        y_hit = 1.0 if float(r["rec_yds"]) > line else 0.0
+        real_rows.append(
+            {
+                "season": int(r["season"]),
+                "week": int(r["week"]),
+                "week_type": "REG",
+                "season_type": int(r["season_type"]),
+                "game_id": f"{r['season']}_{r['week']}_{r['team']}",
+                "market": "REC_YDS",
+                "espn_id": str(r["player_id"]),
+                "side": "OVER",
+                "line": line,
+                "book": "draftkings",
+                "fair_prob": 0.50,
+                "result": "hit" if y_hit == 1.0 else "miss",
+                "y_hit": y_hit,
+            }
+        )
+    # Repeat rows so REC_YDS has >= 250 validation samples and >= 40 calibration samples.
+    real_df = pd.DataFrame(real_rows * 25)
+
+    seasons = sorted(int(s) for s in base_feat["season"].unique())
+    res_base = run_walk_forward_training(
+        player_df=player_df,
+        team_df=team_df,
+        seasons=seasons,
+        real_lines_df=real_df,
+        n_trials=1,
+        seed=42,
+        enforce_gates=False,
+    )
+    assert res_base.market_validation["REC_YDS"]["real_line_status"] == "sufficient"
+
+    # Mutate outcomes on the final eval week in player_df.
+    # Lagged features for all eval_weeks are unaffected, and because real-line evaluation
+    # fits priors, copula, and GBDT strictly before earliest_eval_week, target-week
+    # real-line validation metrics must be identical.
+    mutate_mask = (pl.col("season") > target_season) | (
+        (pl.col("season") == target_season) & (pl.col("week") >= eval_weeks[-1])
+    )
+    mut_player = player_df.with_columns(
+        pl.when(mutate_mask).then(0.0).otherwise(pl.col("rec_yds")).alias("rec_yds"),
+        pl.when(mutate_mask).then(0.0).otherwise(pl.col("pass_yds")).alias("pass_yds"),
+        pl.when(mutate_mask).then(0.0).otherwise(pl.col("rush_yds")).alias("rush_yds"),
+    )
+    res_mut = run_walk_forward_training(
+        player_df=mut_player,
+        team_df=team_df,
+        seasons=seasons,
+        real_lines_df=real_df,
+        n_trials=1,
+        seed=42,
+        enforce_gates=False,
+    )
+
+    assert res_base.validation["log_loss"] == res_mut.validation["log_loss"]
+    assert res_base.validation["brier_score"] == res_mut.validation["brier_score"]
+    assert res_base.validation["sgp_log_loss"] == res_mut.validation["sgp_log_loss"]
+    # Insufficient markets must have empty cal_weeks.
+    for m, mv in res_base.market_validation.items():
+        if mv["real_line_status"] != "sufficient":
+            assert mv["provenance"]["cal_weeks"] == [], f"{m} insufficient market leaked cal_weeks"

@@ -1,6 +1,11 @@
 package modelv2_test
 
 import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 
@@ -110,11 +115,17 @@ func TestEmbeddedGates_ProvenanceRules(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, bundle.SHA256)
 
-	// Absent gates.json is valid (explain-only); when present, it must match the
-	// embedded artifact SHA-256 and every passed gate must satisfy provenance.
-	if bundle.Gates != nil {
-		require.NoError(t, modelv2.ValidateGateProvenance(bundle.Gates, bundle.SHA256))
+	// Absent gates.json is valid (explain-only); when present, it must parse as
+	// valid JSON, match the embedded artifact SHA-256, and pass provenance.
+	raw, err := os.ReadFile(filepath.Join("artifacts", "gates.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return
 	}
+	require.NoError(t, err)
+
+	var gf modelv2.GateFile
+	require.NoError(t, json.Unmarshal(raw, &gf))
+	require.NoError(t, modelv2.ValidateGateProvenance(&gf, bundle.SHA256))
 }
 
 func TestValidateGateProvenance(t *testing.T) {

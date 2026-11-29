@@ -57,6 +57,7 @@ func TestFairRef_GameLinesAndModelIsolation(t *testing.T) {
 		games, nil,
 	)
 	assert.Equal(t, analyzer.FairSourceSharp, plus100.FairRef.Source)
+	assert.Equal(t, "A", plus100.Letter)
 	assert.Greater(t, plus100.Score, fair110.Score)
 
 	minus125 := analyzer.ScoreLeg(
@@ -64,6 +65,56 @@ func TestFairRef_GameLinesAndModelIsolation(t *testing.T) {
 		games, nil,
 	)
 	assert.Equal(t, "C", minus125.Letter)
+
+	// Fair -300 (75%) and +250 (28.57%) both grade A; -25% EV junk price grades F.
+	gAsym := analyzer.Game{
+		ID:   "kc-den",
+		Home: "KC",
+		Away: "DEN",
+		Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+			{MarketType: "ML", Team: "KC", Side: "TEAM"}: {
+				FairProb:      0.75,
+				PowerFairProb: 0.75,
+				Source:        "Pinnacle",
+				Tier:          1,
+			},
+			{MarketType: "ML", Team: "DEN", Side: "TEAM"}: {
+				FairProb:      1.0 / 3.5,
+				PowerFairProb: 1.0 / 3.5,
+				Source:        "Pinnacle",
+				Tier:          1,
+			},
+		},
+	}
+	gamesAsym := map[string]analyzer.Game{g.ID: g, gAsym.ID: gAsym}
+	fairMinus300 := analyzer.ScoreLeg(
+		analyzer.Leg{ID: 10, GameID: gAsym.ID, Market: "ML", Team: "KC", Side: "TEAM", Odds: -300},
+		gamesAsym, nil,
+	)
+	assert.Equal(t, "A", fairMinus300.Letter)
+
+	fairPlus250 := analyzer.ScoreLeg(
+		analyzer.Leg{ID: 11, GameID: gAsym.ID, Market: "ML", Team: "DEN", Side: "TEAM", Odds: 250},
+		gamesAsym, nil,
+	)
+	assert.Equal(t, "A", fairPlus250.Letter)
+
+	// -25% EV: fair 50% at -300 (decimal 1.3333 -> EV = -33.3% <= -25%).
+	junkPrice := analyzer.ScoreLeg(
+		analyzer.Leg{ID: 12, GameID: g.ID, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-3.5), Odds: -300},
+		games, nil,
+	)
+	assert.Equal(t, "F", junkPrice.Letter)
+
+	// Multi-leg +2% EV slip stays A (+105 vs 50% fair = +2.5% EV per leg).
+	g2 := g
+	g2.ID = "kc-lv"
+	gamesTwo := map[string]analyzer.Game{g.ID: g, g2.ID: g2}
+	twoPlusEV := analyzer.EvaluateSlip([]analyzer.Leg{
+		{ID: 13, GameID: g.ID, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-3.5), Odds: 105},
+		{ID: 14, GameID: g2.ID, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-3.5), Odds: 105},
+	}, gamesTwo, nil)
+	assert.Equal(t, "A", twoPlusEV.Grade.Letter)
 
 	// Nfelo does not move the letter's probability.
 	gNoNfelo := g
