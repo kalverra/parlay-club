@@ -259,7 +259,7 @@ sits on top, so display surfaces are unchanged this phase)
       clamp in `V2Config`; drop the Nth root and the chalk fit cap; add `GradeComponent` and fill `Breakdown` with
       price, script, and cap rows that sum to `Score`; add the math table, anchor, no-cliff (chalk sweep), and
       sum-invariant tests; rename the price pillar label to "Price efficiency"
-- [ ] Docs: rewrite the price sections of `docs/reference/analyzer-rules.md` (price curve, leg fit caps, chalk row) and
+- [x] Docs: rewrite the price sections of `docs/reference/analyzer-rules.md` (price curve, leg fit caps, chalk row) and
       the matching lines of `docs/concepts/analyzer.md`, and add the **Price efficiency** term to `GLOSSARY.md`
 
 ### Phase 2: Reach in the score and one letter per leg and slip

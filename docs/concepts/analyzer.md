@@ -82,7 +82,7 @@ delivers three phone-first (375px) layers:
   at 6 legs. Somebody grab a favorite."), a view-only **Reach cap** row with the cap line when Reach capped the shown
   letter, Leg Synergy, Correlation Tax, **Why the line is here** notes with explanation copy and Heads up badges, a
   **Model lean** block labeled "Explain-only until it beats real lines" or the passed gate's sample note, and three
-  display meters for **Price & Vig**, **Script Fit**, and display-only **Hit Chance**), plus an optional cleanup nudge.
+  display meters for **Price efficiency**, **Script Fit**, and display-only **Hit Chance**), plus a cleanup nudge.
 - **Layer 3 (Inline "Why?" Popovers & Model Card)**: Inline `<details>` triggers explain Implied Probability, Vig /
   Hold, and Correlation Tax using live slip numbers, paired with a four-bullet Model Card ("How this grade works").
 
@@ -121,9 +121,9 @@ inline pick-board notes (`Row.ComboWarning`). See
 ## Market-grounded grading (v2)
 
 Instead of collapsing every signal into one flat additive checklist, `EngineV2` surfaces three display meters
-(`Price & Vig`, `Script Fit`, and display-only `Hit Chance`) while handling unpriced risk through score caps and
+(`Price efficiency`, `Script Fit`, and display-only `Hit Chance`) while handling unpriced risk through score caps and
 **Why the line is here** context notes. A coherent same-game stack with steep leg juice shows green Script Fit alongside
-red Price & Vig instead of hiding one inside the other.
+red Price efficiency instead of hiding one inside the other.
 
 ### Fair reference resolution
 
@@ -140,22 +140,21 @@ or an assumed retail vig divisor:
 5. **Thin data**: legs with no reference receive no letter and a neutral "Not enough data to grade" pill. Slips with any
    thin leg still grade each gradable leg, while the ticket shows "Not enough data to grade the whole ticket".
 
-### Per-leg price curve, leg-count neutrality, and book cut
+### Price efficiency and book cut
 
-Price & Vig scores expected value against the fair reference using a monotone curve (`evToPriceScore`, with exact
-anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
+Price efficiency scores what a leg or ticket paid against the fair reference, scaled onto one payout doubling so a 10×
+ticket and a 2× ticket with the same juice earn the same score (clamp, formulas, and anchors in
+[Analyzer rules](../reference/analyzer-rules.md#display-meter-and-scoring-mechanics)):
 
-- **Legs**: scores retail odds against the leg's fair reference—fair prices grade A, standard `-110` vig grades B, and
-  heavy juice drops to D or F.
-- **Slips**: the copula computes the joint fair probability, and the estimated book payout feeds the same curve. A
-  one-leg game group pays its decimal; two or more same-game legs pay the shorter of the independent product and the
-  correlated fair price less the assumed per-leg cut (`SGPHoldPerLeg = 0.07`). `EstTicketDec` drives `Price & Vig`,
-  `TicketHoldPct`, and `VegasImpliedProb`; `CorrTaxPct` reports the gap against the independent product.
-- **Leg-count neutrality**: five −110 legs across independent games score the same B as one −110 leg. Parlay length
-  drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay is priced the
-  way a book prices it, so its correlated fair joint and the assumed SGP cut move per-leg EV.
-- **Book cut as a fact**: the ticket's total book cut is surfaced on the slip grade and rendered only in the drawer's
-  Market Reality box as neutral text ("Book's cut on the whole ticket: ~N%"), never on the glance card.
+- **Legs**: a leg is scored on `D = clamp(log2(decimal), 1/8, 2)` doublings, so fair prices grade A, standard `-110`
+  vig grades B, and heavy juice drops to D or F. An even-money leg is the anchor: its score matches the raw edge.
+- **Slips**: the copula joint and the estimated book payout feed the same curve, and the slip's `D` is the legs'
+  doublings summed and shrunk by the same-game cut, so a stack that pays less scores on less. `EstTicketDec` drives
+  `Price efficiency`, `TicketHoldPct`, and `VegasImpliedProb`; `CorrTaxPct` reports the gap against the independent
+  product (formula in [Odds math](../reference/odds-math.md#estimated-same-game-payout)). The drawer states the ticket's
+  total book cut as a fact ("Book's cut on the whole ticket: ~N%"); the glance card never does.
+- **Leg-count neutrality**: five −110 legs across independent games score the same B as one −110 leg, because parlay
+  length drag, compounding-legs deductions, and slip-level chalk drag are gone.
 
 ### Leg fit and roles on a slip
 
@@ -163,20 +162,17 @@ anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
 standalone price grade; `LegGrade.Letter` and `Score` never move, so board rows, the explorer, research, and eval leg
 bands keep reading price. Fit is leave-one-out, computed only when the ticket has two or more graded legs:
 `CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`, and
-the fit score is `evToPriceScore(CondProb × PayoutLift − 1)`. A cross-game leg with no warnings lands on its standalone
-score; same-game legs use their per-game copula group, so a correlated stack lifts less than its leg decimals and a
-fight cuts deeper. `PayoutShare = 1 − 1/PayoutLift` and `WithoutProb = CalibratedProb / CondProb` price the leg's payout
-share and the chance without it; `TicketLine` renders both under the reasons, says `about` for same-game estimates, and
-stays empty when the leg adds no lift.
+the fit score is Price efficiency for `CondProb × PayoutLift − 1` on `D = clamp(log2(PayoutLift), 1/8, 2)` doublings.
+A cross-game leg with no warnings lands on its own score; same-game legs use their per-game copula group, so a
+correlated stack lifts less than its leg decimals and a fight cuts deeper. `WithoutProb` prices the chance without the
+leg, and `TicketLine` renders the payout lift, its share of the payout, and that chance under the reasons.
 
 Only signals naming the leg move its fit. A positive pair (`>= 0.15`) adds the single `+3` stack credit; a negative pair
 or a `trailing_rb`, `total_contradiction`, `blowout_passing`, `book_combo_ineligible`, or `book_combo_restricted`
-warning caps the fit at `72` (Danger) or `84` (Warn); `chalk` caps at `84`; unpriced overlay Danger/Warn keep the
-standalone caps. `LegFit.Reasons` holds one to three friendly lines that name the other legs and owners. Roles are
-assigned first match: Saboteur (conflict cap), Dead weight (`CondProb >= 0.95` or `PayoutLift < 1.10`), Stack piece
-(positive pair), Anchor (`CondProb >= 0.65`), Hail Mary (`PayoutLift >= 2.5`), then Lone wolf. A slip with fewer than
-two graded legs has no fit, and thin legs stay out of the fit ticket while the gradable legs fit against each other.
-Exact caps and role order live in
+warning caps the fit at `72` (Danger) or `84` (Warn); `chalk` adds a payout note but no cap; unpriced overlay
+Danger/Warn keep the standalone caps. Roles are assigned first match — Saboteur (conflict cap), Dead weight, Stack
+piece, Anchor, Hail Mary, then Lone wolf — and roast the build, never the person. A slip with fewer than two graded
+legs has no fit; thin legs stay out of the fit ticket while the rest fit together. Exact caps and role order live in
 [Analyzer rules](../reference/analyzer-rules.md#leg-fit-caps-and-roles).
 
 ### Distributional prop models, real-line calibration, and copula script scoring
@@ -252,13 +248,13 @@ stateDiagram-v2
 ### Score, explained factors, and display meters
 
 `Stability & Tail Risk`, `Context & Traps`, and weighted pillar rollups are removed. Each leg and slip starts from its
-**Price & Vig** base score, adds one `+3` coherent-stack credit on multi-leg slips, and applies caps only for unpriced
+**Price efficiency** score, adds one `+3` coherent-stack credit on multi-leg slips, and applies caps only for unpriced
 risks, script conflicts, or a Long shot or Lottery ticket Reach (exact thresholds and caps live in
 [Analyzer rules](../reference/analyzer-rules.md#score-display-meters-and-score-caps)).
 
-The drawer shows three meters: **Price & Vig**, **Script Fit**, and display-only **Hit Chance** (neutral fair hit
+The drawer shows three meters: **Price efficiency**, **Script Fit**, and display-only **Hit Chance** (neutral fair hit
 probability, which never moves the build letter; the Reach cap only squeezes the letter the slip shows). Heavy chalk
-appears once as a payout note in **Price & Vig**.
+appears once as a payout note in **Price efficiency**.
 
 ## Cleanest builds (highlights)
 

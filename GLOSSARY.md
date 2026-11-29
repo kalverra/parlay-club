@@ -47,6 +47,16 @@ can sit under a lower reach-capped shown letter; Process vs. Outcome reads the b
 
 _Avoid:_ edge score, lock
 
+## Price efficiency
+
+The points a leg or slip earns for what it paid against the fair reference. The edge is rescaled onto one
+doubling of the payout before it reads the price curve, so a 10× ticket and a 2× ticket with the same juice
+earn the same score. A leg counts `D = clamp(log2(decimal), 1/8, 2)` doublings, a leg on a slip counts the
+doublings in its payout lift, and a whole ticket sums its legs' doublings and shrinks the total by the same-game
+payout cut. An even-money leg is the anchor: it scores exactly what its raw edge always scored.
+
+_Avoid:_ +EV, edge score
+
 ## Reach
 
 A slip's fair chance to hit, named in four bands: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from

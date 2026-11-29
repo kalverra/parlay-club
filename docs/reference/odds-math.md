@@ -84,8 +84,9 @@ The `min` means the estimate never pays more than the independent product, even 
 | `4`            | `25.2%`            |
 
 `EstTicketDec` is the product of the group decimals across the ticket, so independent games still multiply. The slip
-grade uses it in place of the raw product for `Price & Vig`, `TicketHoldPct`, and `VegasImpliedProb`. `CorrTaxPct` is
-`1 - EstTicketDec / CombinedOdds`, the share of the independent payout the estimate assumes the book keeps.
+grade uses it in place of the raw product for `Price efficiency`, `TicketHoldPct`, and `VegasImpliedProb`.
+`CorrTaxPct` is `1 - EstTicketDec / CombinedOdds`, the share of the independent payout the estimate assumes the book
+keeps.
 
 ## Reference price
 
