@@ -356,16 +356,16 @@ its own unpriced overlay findings):
 | Signal on the leg | Fit effect | Reason names |
 | ----------------- | ---------- | ------------ |
 | Positive pair `>= 0.15`, no conflict | `+3` (`v2CoherentStackCredit`), role can be Stack piece | the partner leg and owner |
-| Negative pair `<= -0.15` | Danger cap `<= 72`, Odd one out | the partner leg and owner |
-| `trailing_rb`, `total_contradiction`, `book_combo_ineligible` | Danger cap `<= 72`, Odd one out | the warning message |
-| `blowout_passing`, `book_combo_restricted` | Warn cap `<= 84`, Odd one out | the warning message |
+| Negative pair `<= -0.15` | Danger cap `<= 72`, Saboteur | the partner leg and owner |
+| `trailing_rb`, `total_contradiction`, `book_combo_ineligible` | Danger cap `<= 72`, Saboteur | the warning message |
+| `blowout_passing`, `book_combo_restricted` | Warn cap `<= 84`, Saboteur | the warning message |
 | `chalk` | Warn cap `<= 84` | `"Adds 1.22× for an 18% chance to sink the ticket."` |
 | Unpriced overlay `Danger` / `Warn` | `<= 72` / `<= 84`, same as standalone | the overlay detail |
 
-Roles are assigned first match, in this order: **Odd one out** (a conflict cap applied), **Passenger**
+Roles are assigned first match, in this order: **Saboteur** (a conflict cap applied), **Dead weight**
 (`CondProb >= 0.95` or `PayoutLift < 1.10`), **Stack piece** (positive pair), **Anchor** (`CondProb >= 0.65`),
-**Payout kicker** (`PayoutLift >= 2.5`), **Lone wolf**. Role copy describes the build and never blames the picker;
-`LegRole.Label()` returns the display tag.
+**Hail Mary** (`PayoutLift >= 2.5`), **Lone wolf**. Role copy roasts the build and the bet, never the picker: no +EV
+lectures, no "bet fewer legs," no bankroll advice. `LegRole.Label()` returns the display tag.
 
 ### Prop Distributions, Shrinkage, and Calibration (`internal/modelv2`)
 

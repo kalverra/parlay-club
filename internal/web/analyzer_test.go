@@ -1649,7 +1649,7 @@ func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 			"the leg drawer leads with fit reasons")
 		assert.Contains(t, body, `data-reach-chip="`, path)
 		assert.Contains(t, text, "to hit", path)
-		assert.Regexp(t, `(Odd one out|Passenger|Stack piece|Anchor|Payout kicker|Lone wolf)`, text, path)
+		assert.Regexp(t, `(Saboteur|Dead weight|Stack piece|Anchor|Hail Mary|Lone wolf)`, text, path)
 		assert.Contains(t, text, "Sam", path, "fit reasons name the friend whose leg the pick fights")
 		assert.NotContains(t, text, "1 in", path)
 	}

@@ -68,8 +68,8 @@ type ModelLean struct {
 	GateNote     string  // "Passed real-line check on 412 legs (Wk 10–14)" or "Explain-only until it beats real lines"
 }
 
-// LegRole names what one leg does for the ticket around it. Roles describe the
-// build; they never blame the friend who picked the leg.
+// LegRole names what one leg does for the ticket around it. Roles roast the
+// build; the joke stays about the bet.
 type LegRole string
 
 // Canonical leg roles, in the order fit assigns them.
@@ -82,19 +82,19 @@ const (
 	LegRoleLoneWolf     LegRole = "lone_wolf"
 )
 
-// Label returns the friendly role tag shown beside a slip leg.
+// Label returns the roast tag shown beside a slip leg.
 func (r LegRole) Label() string {
 	switch r {
 	case LegRoleOddOneOut:
-		return "Odd one out"
+		return "Saboteur"
 	case LegRolePassenger:
-		return "Passenger"
+		return "Dead weight"
 	case LegRoleStackPiece:
 		return "Stack piece"
 	case LegRoleAnchor:
 		return "Anchor"
 	case LegRolePayoutKicker:
-		return "Payout kicker"
+		return "Hail Mary"
 	case LegRoleLoneWolf:
 		return "Lone wolf"
 	default:

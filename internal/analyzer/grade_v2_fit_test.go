@@ -419,11 +419,11 @@ func TestLegRoleLabels(t *testing.T) {
 	t.Parallel()
 
 	labels := map[analyzer.LegRole]string{
-		analyzer.LegRoleOddOneOut:    "Odd one out",
-		analyzer.LegRolePassenger:    "Passenger",
+		analyzer.LegRoleOddOneOut:    "Saboteur",
+		analyzer.LegRolePassenger:    "Dead weight",
 		analyzer.LegRoleStackPiece:   "Stack piece",
 		analyzer.LegRoleAnchor:       "Anchor",
-		analyzer.LegRolePayoutKicker: "Payout kicker",
+		analyzer.LegRolePayoutKicker: "Hail Mary",
 		analyzer.LegRoleLoneWolf:     "Lone wolf",
 	}
 	for role, want := range labels {

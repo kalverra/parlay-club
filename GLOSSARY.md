@@ -84,9 +84,9 @@ _Avoid:_ leg score, pick grade
 
 ## Leg role
 
-The display tag for what a graded leg does for its slip: Odd one out, Passenger, Stack piece, Anchor, Payout kicker, or
-Lone wolf. Roles are assigned first match from the leg's fit signals, describe the build rather than the person, and
-never change a letter grade.
+The display tag for what a graded leg does for its slip: Saboteur, Dead weight, Stack piece, Anchor, Hail Mary, or Lone
+wolf. Roles are assigned first match from the leg's fit signals, roast the build rather than the person, and never
+change a letter grade.
 
 _Avoid:_ leg type, pick label
 

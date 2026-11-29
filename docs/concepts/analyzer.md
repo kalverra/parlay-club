@@ -124,8 +124,8 @@ Only signals naming the leg move its fit. A positive pair (`>= 0.15`) adds the s
 or a `trailing_rb`, `total_contradiction`, `blowout_passing`, `book_combo_ineligible`, or `book_combo_restricted`
 warning caps the fit at `72` (Danger) or `84` (Warn); `chalk` caps at `84`; unpriced overlay Danger/Warn keep the
 standalone caps. `LegFit.Reasons` holds one to three friendly lines that name the other legs and owners. Roles are
-assigned first match: Odd one out (conflict cap), Passenger (`CondProb >= 0.95` or `PayoutLift < 1.10`), Stack piece
-(positive pair), Anchor (`CondProb >= 0.65`), Payout kicker (`PayoutLift >= 2.5`), then Lone wolf. A slip with fewer
+assigned first match: Saboteur (conflict cap), Dead weight (`CondProb >= 0.95` or `PayoutLift < 1.10`), Stack piece
+(positive pair), Anchor (`CondProb >= 0.65`), Hail Mary (`PayoutLift >= 2.5`), then Lone wolf. A slip with fewer
 than two graded legs has no fit, and thin legs stay out of the fit ticket while the gradable legs fit against each
 other. Exact caps and role order live in
 [Analyzer rules](../reference/analyzer-rules.md#leg-fit-caps-and-roles).

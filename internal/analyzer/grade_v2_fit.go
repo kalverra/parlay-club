@@ -377,28 +377,27 @@ func buildLegFitReasons(
 	return reasons
 }
 
-// fitRoleReason gives a role a plain-language line when no pair or warning
-// supplied one.
+// fitRoleReason gives a role a roast line when no pair or warning supplied one.
 func fitRoleReason(role LegRole, condProb float64, hasLift bool, payoutLift float64) string {
 	pct := clampInt(int(math.Round(condProb*100)), 0, 100)
 	switch role {
 	case LegRolePassenger:
 		if hasLift && payoutLift < v2FitPassengerLiftMax {
-			return fmt.Sprintf("Adds only %.2f× to the payout.", payoutLift)
+			return fmt.Sprintf("Adds only %.2f× to the payout. Along for the ride.", payoutLift)
 		}
-		return fmt.Sprintf("Lands about %d%% of the time, so the payout barely moves.", pct)
+		return fmt.Sprintf("Lands about %d%% of the time, so the payout barely notices.", pct)
 	case LegRoleAnchor:
 		return fmt.Sprintf("Lands about %d%% of the time and holds the ticket together.", pct)
 	case LegRolePayoutKicker:
 		if hasLift {
-			return fmt.Sprintf("Adds %.2f× to the payout for the chance it costs.", payoutLift)
+			return fmt.Sprintf("Adds %.2f× to the payout. Somebody's feeling brave.", payoutLift)
 		}
-		return "Adds a long price to the ticket."
+		return "Adds a long price to the ticket. Somebody's feeling brave."
 	case LegRoleStackPiece:
 		return "Moves with another leg, so the same script cashes both."
 	case LegRoleOddOneOut:
-		return "Fights another leg on this ticket."
+		return "Fights another leg on this ticket. One of you is wrong."
 	default:
-		return "Adds its price to the ticket without leaning on the other legs."
+		return "Adds its price and minds its own business."
 	}
 }
