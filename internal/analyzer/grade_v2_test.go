@@ -671,52 +671,67 @@ func TestEngineV2SlipCopulaScriptTaxAndConflicts(t *testing.T) {
 		assert.GreaterOrEqual(t, p[analyzer.PillarScriptFit].Score, 82)
 		assert.Equal(t, analyzer.ToneGood, p[analyzer.PillarScriptFit].Tone)
 		assert.Contains(t, factorRules(eval.Grade.Factors), "stack_shootout")
+
+		// Same-game legs are priced the way the book prices them: shorter than
+		// the independent product, with the assumed SGP cut in the ticket.
+		assert.Less(t, eval.Grade.EstTicketDec, 8.0)
+		assert.Greater(t, eval.Grade.CorrTaxPct, 0.0)
+		assert.InDelta(t, eval.Grade.CorrTaxPct, eval.Grade.Diagnostics.CorrTaxPct, 1e-9)
+		assert.Greater(t, eval.Grade.TicketHoldPct, 0.0)
+		assert.Less(t, eval.Grade.Score, 98)
+
+		// The correlation is paid once, through the joint and the price, so the
+		// only script credit is the single coherent-stack +3.
+		stack := findGradeFactor(eval.Grade.Factors, "stack_shootout")
+		require.NotNil(t, stack)
+		assert.Equal(t, 3, stack.Delta)
+		assert.LessOrEqual(t, eval.Grade.Score, p[analyzer.PillarPriceVig].Score+3)
 	})
 
-	t.Run("heavily taxed SGP stack keeps Script Fit green while flagging Price & Vig", func(t *testing.T) {
+	t.Run("same-team spread and ML get honest same-game pricing and stay out of A", func(t *testing.T) {
 		t.Parallel()
 		g := richV2Game()
-		g.Sharp = map[analyzer.SharpKey]analyzer.SharpQuote{
-			{MarketType: "PASS_YDS", Team: "BUF", PlayerName: "josh allen", Side: "OVER"}: {
-				Line:          new(265.5),
-				FairProb:      0.50,
-				PowerFairProb: 0.50,
-				Source:        "Pinnacle",
-				Tier:          1,
-			},
-			{MarketType: "REC_YDS", Team: "BUF", PlayerName: "khalil shakir", Side: "OVER"}: {
-				Line:          new(72.5),
-				FairProb:      0.50,
-				PowerFairProb: 0.50,
-				Source:        "Pinnacle",
-				Tier:          1,
-			},
-			{MarketType: "TOTAL", Side: "OVER"}: {
-				Line:          new(49.5),
-				FairProb:      0.50,
-				PowerFairProb: 0.50,
-				Source:        "Pinnacle",
-				Tier:          1,
-			},
-		}
-		// Heavily juiced leg prices (-175 each) tax the correlated stack.
 		legs := []analyzer.Leg{
-			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(265.5), -175), "allen"),
-			withPlayerID(
-				leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(72.5), -175),
-				"shakir",
-			),
-			leg(3, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(49.5), -175),
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.5), -110),
+			leg(2, "Adam", "buf-mia", "ML", "BUF", "", "TEAM", nil, -180),
 		}
 
 		eval := v2.EvaluateSlip(legs, map[string]analyzer.Game{"buf-mia": g}, statsMap)
 		p := assertValidFourPillars(t, eval.Grade.Pillars)
 
-		assert.Greater(t, eval.Grade.CorrMultiplier, 1.05)
-		assert.Equal(t, analyzer.ToneGood, p[analyzer.PillarScriptFit].Tone)
-		assert.Less(t, p[analyzer.PillarPriceVig].Score, 68)
-		assert.Contains(t, factorRules(eval.Grade.Factors), "sgp_tax")
-		assert.Contains(t, eval.Grade.Summary, "tax the correlation")
+		var sawCombo bool
+		for _, w := range eval.Warnings {
+			if w.Rule == "book_combo_ineligible" {
+				sawCombo = true
+			}
+		}
+		assert.True(t, sawCombo, "same-team spread plus ML should warn about book eligibility")
+		assert.NotEqual(t, "A", eval.Grade.Letter)
+
+		// The spread and ML settle together, so the book does not pay the
+		// independent product for both legs.
+		product := 1.909090909 * 1.555555556
+		assert.Less(t, eval.Grade.EstTicketDec, product)
+		assert.Greater(t, eval.Grade.CorrTaxPct, 0.0)
+		assert.Greater(t, eval.Grade.TicketHoldPct, 0.0)
+		assert.Less(t, p[analyzer.PillarPriceVig].Score, 85)
+	})
+
+	t.Run("two neutral same-game legs carry an SGP cut but not the heavy pill", func(t *testing.T) {
+		t.Parallel()
+		g := richV2Game()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.5), -110),
+			leg(2, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(49.5), -110),
+		}
+
+		eval := v2.EvaluateSlip(legs, map[string]analyzer.Game{"buf-mia": g}, statsMap)
+
+		assert.Less(t, eval.Grade.EstTicketDec, 3.644628099)
+		assert.Greater(t, eval.Grade.CorrTaxPct, 0.0)
+		for _, pill := range eval.Grade.Diagnostics.SignalPills {
+			assert.NotEqual(t, analyzer.PillHeavySGPTax, pill.Key)
+		}
 	})
 
 	t.Run("opposing same-game legs produce copula CorrMultiplier < 0.90", func(t *testing.T) {
@@ -922,6 +937,15 @@ func factorRules(factors []analyzer.GradeFactor) []string {
 		out[i] = f.Rule
 	}
 	return out
+}
+
+func findGradeFactor(factors []analyzer.GradeFactor, rule string) *analyzer.GradeFactor {
+	for i := range factors {
+		if factors[i].Rule == rule {
+			return &factors[i]
+		}
+	}
+	return nil
 }
 
 func fullSlateV2Fixture(numGames, playersPerGame int) (

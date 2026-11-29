@@ -99,10 +99,12 @@ type SlipGrade struct {
 	CalibratedProb   float64          // calibrated joint slip probability (0 on v1 or skipped)
 	MarketProb       float64          // Power-devigged independent market probability (0 if unavailable)
 	RawModelProb     float64          // standalone unblended model probability (0 when unavailable)
-	VegasImpliedProb float64          // 1 / combinedDecimalOdds (0 if any leg lacks odds)
+	VegasImpliedProb float64          // 1 / estimated ticket decimal (0 if any leg lacks odds)
 	FairNoVigProb    float64          // Power-devigged independent market prob when all legs have sharp/consensus
 	CorrMultiplier   float64          // M_corr = p_joint / prod(p_i) (0 on v1)
-	TicketHoldPct    float64          // book's cut on the whole ticket: (1 - jointFair*combinedDecimal)*100
+	CorrTaxPct       float64          // estimated same-game payout shave vs. the independent product (%)
+	TicketHoldPct    float64          // book's cut on the whole ticket: (1 - jointFair*estimatedDecimal)*100
+	EstTicketDec     float64          // estimated book payout across per-game same-game pricing (0 if any leg lacks odds)
 	ThinData         bool             // true when any non-skipped leg has ThinData
 	ThinReason       string           // human-readable reason when ThinData is true
 	Diagnostics      BuildDiagnostics // structural build diagnostics & provenance

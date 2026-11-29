@@ -31,9 +31,20 @@ const (
 const (
 	ruleScriptFit = "script_fit"
 	rulePriceVig  = "price_vig"
-	ruleSGPTax    = "sgp_tax"
 
 	v2StackFeatureCap = 64
+
+	// v2CoherentStackCredit is the single script credit for a stack whose legs
+	// move together. The copula joint already prices the correlation, so this
+	// rewards the build without paying for it twice.
+	v2CoherentStackCredit = 3
+
+	// v2HeavySGPCorrTaxPct is the estimated same-game cut at which the ticket
+	// earns the Heavy SGP Tax pill. Two neutral same-game legs sit just below it.
+	v2HeavySGPCorrTaxPct = 15.0
+
+	// v2DefaultSGPHoldPerLeg is the assumed per-leg book cut on same-game legs.
+	v2DefaultSGPHoldPerLeg = 0.07
 
 	v2SpreadStdDev    = 13.45
 	v2GameTotalStdDev = 13.80
@@ -75,8 +86,7 @@ type V2Config struct {
 	TeamTotalStdDev      float64
 
 	PriceCurveAnchors []PriceScoreAnchor
-	SGPCorrTaxMinMult float64
-	SGPCorrTaxPenalty int
+	SGPHoldPerLeg     float64
 
 	BandA int
 	BandB int
@@ -129,8 +139,7 @@ var DefaultV2Config = V2Config{
 		{EV: -0.15, Score: 55},
 		{EV: -0.25, Score: 42},
 	},
-	SGPCorrTaxMinMult: 1.05,
-	SGPCorrTaxPenalty: 10,
+	SGPHoldPerLeg: v2DefaultSGPHoldPerLeg,
 
 	BandA: RubricV1.BandA,
 	BandB: RubricV1.BandB,
@@ -223,8 +232,8 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 		}
 	}
 
-	jointEst, hasJoint := estimateSlipJoint(legs, evals, gradedIdxs, games, bundle)
-	slipGrade := e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, jointEst, hasJoint)
+	est := estimateSlipGroups(legs, evals, gradedIdxs, games, bundle, e.cfg.SGPHoldPerLeg)
+	slipGrade := e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est)
 	return SlipEvaluation{
 		Warnings: warnings,
 		Grade:    slipGrade,
@@ -1725,40 +1734,159 @@ func hasPositiveFactor(factors []GradeFactor) bool {
 	return false
 }
 
-func estimateSlipJoint(
+// slipGameGroup is one game's graded legs and the payout a book is assumed to
+// offer for that group.
+type slipGameGroup struct {
+	legIdxs    []int   // indices into the graded leg slice
+	productDec float64 // product of the legs' decimal odds
+	fairJoint  float64 // copula fair joint for the group
+	groupDec   float64 // estimated book payout for the group
+	hasOdds    bool
+}
+
+// slipJointEstimate carries the full-ticket copula estimate plus the per-game
+// groups used for honest same-game pricing.
+type slipJointEstimate struct {
+	joint    modelv2.JointParlayEstimate
+	hasJoint bool
+	groups   []slipGameGroup
+}
+
+// estTicketDec returns the product of the per-game estimated payouts.
+func (s slipJointEstimate) estTicketDec() (float64, bool) {
+	if len(s.groups) == 0 {
+		return 0, false
+	}
+	dec := 1.0
+	for _, g := range s.groups {
+		if !g.hasOdds || g.groupDec <= 1 {
+			return 0, false
+		}
+		dec *= g.groupDec
+	}
+	return dec, true
+}
+
+// estGroupDec is the payout we assume a book offers for k legs from one game.
+// It pays the shorter of the independent product and the correlated fair price
+// less an assumed book cut, so a correlated stack never looks like a bargain.
+func estGroupDec(product, fairJoint float64, k int, holdPerLeg float64) float64 {
+	if k <= 1 || product <= 1 || fairJoint <= 0 {
+		return product
+	}
+	if holdPerLeg <= 0 || holdPerLeg >= 1 {
+		holdPerLeg = v2DefaultSGPHoldPerLeg
+	}
+	hold := 1 - math.Pow(1-holdPerLeg, float64(k))
+	correlatedDec := (1 - hold) / fairJoint
+	if correlatedDec < 1 {
+		correlatedDec = 1
+	}
+	return math.Min(product, correlatedDec)
+}
+
+// estimateSlipGroups groups graded legs by game, prices each group, and
+// multiplies the group joints into the full-ticket estimate.
+func estimateSlipGroups(
 	legs []Leg,
 	evals []v2LegEval,
 	gradedIdxs []int,
 	games map[string]Game,
 	bundle *modelv2.ArtifactBundle,
+	holdPerLeg float64,
+) slipJointEstimate {
+	if len(gradedIdxs) < 2 {
+		return slipJointEstimate{}
+	}
+
+	order := make([]string, 0, len(gradedIdxs))
+	byGame := make(map[string][]int, len(gradedIdxs))
+	for _, idx := range gradedIdxs {
+		gid := legs[idx].GameID
+		if _, seen := byGame[gid]; !seen {
+			order = append(order, gid)
+		}
+		byGame[gid] = append(byGame[gid], idx)
+	}
+
+	groups := make([]slipGameGroup, 0, len(order))
+	jointProb := 1.0
+	indepProb := 1.0
+	hasJoint := false
+	var pairs []modelv2.PairCorrelation
+
+	for _, gid := range order {
+		groupIdxs := byGame[gid]
+		group := slipGameGroup{legIdxs: groupIdxs, productDec: 1, hasOdds: true}
+		groupIndep := 1.0
+		for _, idx := range groupIdxs {
+			p := clampProb(evals[idx].grade.CalibratedProb, v2MinClampedProb, v2MaxClampedProb)
+			groupIndep *= p
+			indepProb *= p
+			dec := parlay.AmericanToDecimal(legs[idx].Odds)
+			if dec <= 1 {
+				group.hasOdds = false
+			} else {
+				group.productDec *= dec
+			}
+		}
+		group.fairJoint = groupIndep
+		if len(groupIdxs) > 1 {
+			if est, ok := estimateGameGroupJoint(legs, evals, groupIdxs, games, bundle); ok {
+				group.fairJoint = est.JointProb
+				hasJoint = true
+				pairs = append(pairs, remapGroupPairs(est.PairCorrelations, groupIdxs, gradedIdxs)...)
+			}
+		}
+		jointProb *= group.fairJoint
+		group.groupDec = estGroupDec(group.productDec, group.fairJoint, len(groupIdxs), holdPerLeg)
+		groups = append(groups, group)
+	}
+
+	jointProb = clampProb(jointProb, 0, 1)
+	corrMult := 1.0
+	if indepProb > 0 {
+		corrMult = jointProb / indepProb
+	} else if jointProb == 0 {
+		corrMult = 1.0
+	}
+	slices.SortFunc(pairs, comparePairsByAbsCorrelation)
+
+	return slipJointEstimate{
+		joint: modelv2.JointParlayEstimate{
+			JointProb:        jointProb,
+			IndependentProb:  indepProb,
+			CorrMultiplier:   corrMult,
+			PairCorrelations: pairs,
+		},
+		hasJoint: hasJoint,
+		groups:   groups,
+	}
+}
+
+// estimateGameGroupJoint runs the copula over one game's graded legs.
+func estimateGameGroupJoint(
+	legs []Leg,
+	evals []v2LegEval,
+	groupIdxs []int,
+	games map[string]Game,
+	bundle *modelv2.ArtifactBundle,
 ) (modelv2.JointParlayEstimate, bool) {
-	if bundle == nil || len(gradedIdxs) < 2 {
+	if bundle == nil || len(groupIdxs) < 2 {
 		return modelv2.JointParlayEstimate{}, false
 	}
 
-	copulaLegs := make([]modelv2.CopulaLeg, 0, len(gradedIdxs))
-	gameCtx := make(map[string]modelv2.CopulaGameContext, len(gradedIdxs))
-
-	for _, idx := range gradedIdxs {
+	copulaLegs := make([]modelv2.CopulaLeg, 0, len(groupIdxs))
+	gameCtx := make(map[string]modelv2.CopulaGameContext, 1)
+	for _, idx := range groupIdxs {
 		ev := evals[idx]
 		leg := legs[idx]
 		game := games[leg.GameID]
 
-		homeSpread := game.MarketScript.HomeSpread
-		hasSpread := game.MarketScript.HasSpread
-		if !hasSpread && game.Nfelo != nil {
-			homeSpread = game.Nfelo.HomeSpread
-			hasSpread = true
-		}
-		if _, exists := gameCtx[leg.GameID]; !exists {
-			gameCtx[leg.GameID] = modelv2.CopulaGameContext{
-				HomeTeam:   game.Home,
-				AwayTeam:   game.Away,
-				HomeSpread: homeSpread,
-				GameTotal:  game.MarketScript.GameTotal,
-				HasSpread:  hasSpread,
-				HasTotal:   game.MarketScript.HasTotal,
-			}
+		ctx, seen := gameCtx[leg.GameID]
+		if !seen {
+			ctx = copulaGameContext(game)
+			gameCtx[leg.GameID] = ctx
 		}
 
 		copulaLegs = append(copulaLegs, modelv2.CopulaLeg{
@@ -1771,8 +1899,8 @@ func estimateSlipJoint(
 			Market:     normalizeSharpMarket(leg.Market),
 			Side:       leg.Side,
 			Prob:       ev.grade.CalibratedProb,
-			HomeSpread: homeSpread,
-			GameTotal:  game.MarketScript.GameTotal,
+			HomeSpread: ctx.HomeSpread,
+			GameTotal:  ctx.GameTotal,
 		})
 	}
 
@@ -1781,6 +1909,61 @@ func estimateSlipJoint(
 		return modelv2.JointParlayEstimate{}, false
 	}
 	return est, true
+}
+
+func copulaGameContext(game Game) modelv2.CopulaGameContext {
+	homeSpread := game.MarketScript.HomeSpread
+	hasSpread := game.MarketScript.HasSpread
+	if !hasSpread && game.Nfelo != nil {
+		homeSpread = game.Nfelo.HomeSpread
+		hasSpread = true
+	}
+	return modelv2.CopulaGameContext{
+		HomeTeam:   game.Home,
+		AwayTeam:   game.Away,
+		HomeSpread: homeSpread,
+		GameTotal:  game.MarketScript.GameTotal,
+		HasSpread:  hasSpread,
+		HasTotal:   game.MarketScript.HasTotal,
+	}
+}
+
+// remapGroupPairs rewrites group-local pair indices into graded-slice indices
+// so callers can keep resolving legs with resolveGradedLeg.
+func remapGroupPairs(pairs []modelv2.PairCorrelation, groupIdxs, gradedIdxs []int) []modelv2.PairCorrelation {
+	if len(pairs) == 0 {
+		return nil
+	}
+	gpos := make(map[int]int, len(gradedIdxs))
+	for i, idx := range gradedIdxs {
+		gpos[idx] = i
+	}
+	out := make([]modelv2.PairCorrelation, 0, len(pairs))
+	for _, p := range pairs {
+		if p.LegAIndex < 0 || p.LegAIndex >= len(groupIdxs) ||
+			p.LegBIndex < 0 || p.LegBIndex >= len(groupIdxs) {
+			continue
+		}
+		p.LegAIndex = gpos[groupIdxs[p.LegAIndex]]
+		p.LegBIndex = gpos[groupIdxs[p.LegBIndex]]
+		out = append(out, p)
+	}
+	return out
+}
+
+func comparePairsByAbsCorrelation(a, b modelv2.PairCorrelation) int {
+	absA := math.Abs(a.Correlation)
+	absB := math.Abs(b.Correlation)
+	if absA != absB {
+		return cmp.Compare(absB, absA)
+	}
+	if a.Correlation != b.Correlation {
+		return cmp.Compare(b.Correlation, a.Correlation)
+	}
+	if a.LegAIndex != b.LegAIndex {
+		return cmp.Compare(a.LegAIndex, b.LegAIndex)
+	}
+	return cmp.Compare(a.LegBIndex, b.LegBIndex)
 }
 
 func buildSingleLegSlipGrade(
@@ -1796,8 +1979,10 @@ func buildSingleLegSlipGrade(
 	factors := slices.Clone(only.grade.Factors)
 	summary := singleLegSlipSummary(only, warnings)
 	ticketHoldPct := 0.0
+	estTicketDec := 0.0
 	if only.leg.Odds != 0 && only.grade.FairRef.Prob > 0 {
 		if dec := parlay.AmericanToDecimal(only.leg.Odds); dec > 1 {
+			estTicketDec = dec
 			ticketHoldPct = math.Round(max(0, 1.0-only.grade.FairRef.Prob*dec)*1000) / 10
 		}
 	}
@@ -1815,6 +2000,7 @@ func buildSingleLegSlipGrade(
 		FairNoVigProb:    only.grade.FairNoVigProb,
 		CorrMultiplier:   1.0,
 		TicketHoldPct:    ticketHoldPct,
+		EstTicketDec:     estTicketDec,
 		Diagnostics:      buildSingleLegSlipDiagnostics(only),
 		Uncertain:        only.grade.Uncertain,
 	}
@@ -1836,12 +2022,15 @@ func singleLegSlipSummary(only v2LegEval, warnings []Warning) string {
 type multiLegProbSummary struct {
 	jointProb        float64
 	corrMult         float64
+	corrTaxPct       float64
 	fairJointProb    float64
 	slipMarketProb   float64
 	slipRawModelProb float64
 	vegasImpliedProb float64
 	combinedDec      float64
+	estTicketDec     float64
 	hasAllOdds       bool
+	hasTicketDec     bool
 	anyUncertain     bool
 	anyOneWayEst     bool
 }
@@ -1849,8 +2038,7 @@ type multiLegProbSummary struct {
 func aggregateMultiLegProbs(
 	evals []v2LegEval,
 	gradedIdxs []int,
-	jointEst modelv2.JointParlayEstimate,
-	hasJoint bool,
+	est slipJointEstimate,
 ) multiLegProbSummary {
 	indepProb := 1.0
 	fairIndepProb := 1.0
@@ -1892,9 +2080,9 @@ func aggregateMultiLegProbs(
 
 	jointProb := indepProb
 	corrMult := 1.0
-	if hasJoint {
-		jointProb = jointEst.JointProb
-		corrMult = jointEst.CorrMultiplier
+	if est.hasJoint || len(est.groups) > 0 {
+		jointProb = est.joint.JointProb
+		corrMult = est.joint.CorrMultiplier
 	}
 	slipMarketProb := 0.0
 	if hasAllMarket {
@@ -1904,20 +2092,32 @@ func aggregateMultiLegProbs(
 	if hasAllRawModel {
 		slipRawModelProb = rawModelIndepProb
 	}
+
+	estTicketDec, hasTicketDec := est.estTicketDec()
+	if !hasAllOdds {
+		estTicketDec, hasTicketDec = 0, false
+	}
 	vegasImpliedProb := 0.0
-	if hasAllOdds && combinedDec > 1 {
-		vegasImpliedProb = 1.0 / combinedDec
+	corrTaxPct := 0.0
+	if hasTicketDec && estTicketDec > 1 {
+		vegasImpliedProb = 1.0 / estTicketDec
+		if combinedDec > 1 {
+			corrTaxPct = math.Round((1.0-estTicketDec/combinedDec)*1000) / 10
+		}
 	}
 
 	return multiLegProbSummary{
 		jointProb:        jointProb,
 		corrMult:         corrMult,
+		corrTaxPct:       corrTaxPct,
 		fairJointProb:    fairIndepProb * corrMult,
 		slipMarketProb:   slipMarketProb,
 		slipRawModelProb: slipRawModelProb,
 		vegasImpliedProb: vegasImpliedProb,
 		combinedDec:      combinedDec,
+		estTicketDec:     estTicketDec,
 		hasAllOdds:       hasAllOdds,
+		hasTicketDec:     hasTicketDec,
 		anyUncertain:     anyUncertain,
 		anyOneWayEst:     anyOneWayEst,
 	}
@@ -1929,39 +2129,32 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	gradedIdxs []int,
 	legGrades []LegGrade,
 	warnings []Warning,
-	jointEst modelv2.JointParlayEstimate,
-	hasJoint bool,
+	est slipJointEstimate,
 ) SlipGrade {
-	probs := aggregateMultiLegProbs(evals, gradedIdxs, jointEst, hasJoint)
+	probs := aggregateMultiLegProbs(evals, gradedIdxs, est)
 
-	pricePillar, sgpTaxed := e.scoreSlipPriceVigPillar(
+	pricePillar := e.scoreSlipPriceVigPillar(
 		len(gradedIdxs),
 		probs.jointProb,
-		probs.corrMult,
-		probs.combinedDec,
-		probs.hasAllOdds,
+		probs.estTicketDec,
+		probs.hasTicketDec,
 	)
 	scriptPillar, hasDangerConflict, hasWarnConflict := scoreSlipScriptFitPillar(
 		legs,
 		evals,
 		gradedIdxs,
 		warnings,
-		jointEst,
-		hasJoint,
+		est.joint,
+		est.hasJoint,
 		probs.corrMult,
 	)
 	hitChancePillar := scoreHitChancePillar(probs.jointProb)
 
 	score := pricePillar.Score
-	if !sgpTaxed && !hasDangerConflict && !hasWarnConflict {
+	if !hasDangerConflict && !hasWarnConflict {
 		hasStack := hasRuleWarning(warnings, ruleStackShootout) || hasRuleWarning(warnings, ruleStackClockDrain)
-		switch {
-		case probs.corrMult >= 1.10:
-			score += 6
-		case probs.corrMult >= 1.05:
-			score += 4
-		case hasStack && probs.corrMult >= 1.0:
-			score += 3
+		if probs.corrMult >= 1.05 || hasStack {
+			score += v2CoherentStackCredit
 		}
 		score = clampInt(score, 0, 100)
 	}
@@ -1976,7 +2169,6 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	letter := letterForScore(score, e.cfg)
 	factors := e.buildSlipGradeFactors(
 		probs.corrMult,
-		sgpTaxed,
 		warnings,
 		pricePillar,
 		scriptPillar,
@@ -1988,7 +2180,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		scriptPillar,
 		probs.anyUncertain,
 		probs.corrMult,
-		sgpTaxed,
+		probs.corrTaxPct,
 	)
 
 	diag := e.buildMultiLegSlipDiagnostics(
@@ -1996,8 +2188,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		evals,
 		gradedIdxs,
 		warnings,
-		jointEst,
-		hasJoint,
+		est.joint,
+		est.hasJoint,
 		score,
 		letter,
 		probs.jointProb,
@@ -2006,8 +2198,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		probs.slipMarketProb,
 		probs.slipRawModelProb,
 		probs.combinedDec,
+		probs.corrTaxPct,
 		probs.hasAllOdds,
-		sgpTaxed,
 		hasDangerConflict,
 		hasWarnConflict,
 		pricePillar,
@@ -2015,8 +2207,8 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	)
 
 	ticketHoldPct := 0.0
-	if probs.hasAllOdds && probs.combinedDec > 1 && probs.fairJointProb > 0 {
-		ticketHoldPct = math.Round(max(0, 1.0-probs.fairJointProb*probs.combinedDec)*1000) / 10
+	if probs.hasTicketDec && probs.jointProb > 0 {
+		ticketHoldPct = math.Round(max(0, 1.0-probs.jointProb*probs.estTicketDec)*1000) / 10
 	}
 
 	return SlipGrade{
@@ -2032,7 +2224,9 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 		VegasImpliedProb: probs.vegasImpliedProb,
 		FairNoVigProb:    probs.slipMarketProb,
 		CorrMultiplier:   probs.corrMult,
+		CorrTaxPct:       probs.corrTaxPct,
 		TicketHoldPct:    ticketHoldPct,
+		EstTicketDec:     probs.estTicketDec,
 		Diagnostics:      diag,
 		Uncertain:        probs.anyUncertain,
 	}
@@ -2040,10 +2234,10 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 
 func (e *V2Engine) scoreSlipPriceVigPillar(
 	gradedCount int,
-	jointProb, corrMult, combinedDec float64,
-	hasAllOdds bool,
-) (PillarScore, bool) {
-	if !hasAllOdds || combinedDec <= 1 {
+	jointProb, ticketDec float64,
+	hasTicketDec bool,
+) PillarScore {
+	if !hasTicketDec || ticketDec <= 1 {
 		return PillarScore{
 			Key:     PillarPriceVig,
 			Label:   PillarLabelPriceVig,
@@ -2051,15 +2245,15 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 			Tone:    ToneNeutral,
 			Summary: "Missing retail odds on one or more legs.",
 			Reasons: []string{"Missing retail odds on one or more legs."},
-		}, false
+		}
 	}
 
-	jointEV := jointProb*combinedDec - 1.0
+	jointEV := jointProb*ticketDec - 1.0
 	perLegEquivEV := math.Pow(max(1e-6, 1.0+jointEV), 1.0/float64(gradedCount)) - 1.0
 	score := evToPriceScore(perLegEquivEV, e.cfg)
 
 	reasons := make([]string, 0, 3)
-	combinedAmerican := parlay.DecimalToAmerican(combinedDec)
+	combinedAmerican := parlay.DecimalToAmerican(ticketDec)
 	fairCombinedAmerican := parlay.DecimalToAmerican(1.0 / clampProb(jointProb, 1e-6, 0.999))
 
 	switch {
@@ -2083,14 +2277,6 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 		))
 	}
 
-	sgpTaxed := false
-	impliedSlipProb := 1.0 / combinedDec
-	if corrMult > e.cfg.SGPCorrTaxMinMult && impliedSlipProb > jointProb {
-		sgpTaxed = true
-		score -= e.cfg.SGPCorrTaxPenalty
-		reasons = append(reasons, "This stack fits the script, but the steep leg prices already tax the correlation.")
-	}
-
 	score = clampInt(score, 0, 100)
 	return PillarScore{
 		Key:     PillarPriceVig,
@@ -2099,7 +2285,7 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 		Tone:    toneForScore(score),
 		Summary: reasons[0],
 		Reasons: reasons,
-	}, sgpTaxed
+	}
 }
 
 func scoreSlipScriptFitPillar(
@@ -2233,7 +2419,6 @@ func hasRuleWarning(warnings []Warning, rule string) bool {
 
 func (e *V2Engine) buildSlipGradeFactors(
 	corrMult float64,
-	sgpTaxed bool,
 	warnings []Warning,
 	pricePillar, scriptPillar PillarScore,
 ) []GradeFactor {
@@ -2244,8 +2429,8 @@ func (e *V2Engine) buildSlipGradeFactors(
 		case ruleStackShootout, ruleStackClockDrain:
 			factors = append(factors, GradeFactor{
 				Rule:   w.Rule,
-				Label:  "Positive stack",
-				Delta:  RubricV1.StackBonus,
+				Label:  "Coherent stack",
+				Delta:  v2CoherentStackCredit,
 				Detail: w.Message,
 			})
 		case ruleBlowoutPassing:
@@ -2272,7 +2457,7 @@ func (e *V2Engine) buildSlipGradeFactors(
 			factors = append(factors, GradeFactor{
 				Rule:   ruleScriptFit,
 				Label:  "Positive correlation",
-				Delta:  max(4, scriptPillar.Score-v2NeutralScore),
+				Delta:  v2CoherentStackCredit,
 				Detail: scriptPillar.Summary,
 			})
 		} else if corrMult < 0.95 {
@@ -2286,13 +2471,6 @@ func (e *V2Engine) buildSlipGradeFactors(
 	}
 
 	switch {
-	case sgpTaxed:
-		factors = append(factors, GradeFactor{
-			Rule:   ruleSGPTax,
-			Label:  "SGP correlation tax",
-			Delta:  -e.cfg.SGPCorrTaxPenalty,
-			Detail: "This stack fits the script, but the steep leg prices already tax the correlation.",
-		})
 	case pricePillar.Score >= 85:
 		factors = append(factors, GradeFactor{
 			Rule:   rulePriceVig,
@@ -2326,12 +2504,11 @@ func buildSlipSummary(
 	letter string,
 	pricePillar, scriptPillar PillarScore,
 	uncertain bool,
-	corrMult float64,
-	sgpTaxed bool,
+	corrMult, corrTaxPct float64,
 ) string {
 	switch {
-	case sgpTaxed:
-		return "Coherent script stack, though the leg prices already tax the correlation"
+	case corrTaxPct >= v2HeavySGPCorrTaxPct && corrMult >= 1.05:
+		return "Coherent script stack; the book's same-game price already trims the payout."
 	case uncertain:
 		return "One or more legs carry heightened injury or context uncertainty."
 	case corrMult < 0.85:

@@ -2178,14 +2178,15 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	body := pageResp.Body.String()
 	assert.Contains(t, body, "Cleanest builds on the board")
 	assert.Contains(t, body, "data-highlight-leg")
-	assert.Contains(t, body, "data-highlight-parlay")
 	assert.Contains(t, body, "grade-a")
 	assert.Contains(t, body, "border-grade-clean bg-grade-clean-soft text-grade-clean-ink")
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "James Cook")
-	assert.Contains(t, body, "Add all 2")
-	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
+	// Same-game partners now price off the correlated joint, so the strip keeps
+	// the A-grade legs and does not advertise an A-grade SGP combo.
+	assert.NotContains(t, body, "data-highlight-parlay")
+	assert.NotContains(t, body, "Add all 2")
 
 	// Panel partial also renders the strip.
 	panelResp := get(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
@@ -2193,14 +2194,14 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	assert.Contains(t, panelResp.Body.String(), "Cleanest builds on the board")
 }
 
-func TestSlipHubHighlightsHideAndDisableWhenSlotsFullOrLocked(t *testing.T) {
+func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
 	seedAGradeBoardForHubTest(t, fixture, game)
 
-	// Fill 1 of 2 slots: 1 slot remains, so 2-leg combo disables bulk add.
+	// Fill 1 of 2 slots: 1 slot remains, so the strip still offers the other leg.
 	addOne := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
 		"game_id":     {game.ID},
 		"market_type": {"ML"},
@@ -2211,8 +2212,8 @@ func TestSlipHubHighlightsHideAndDisableWhenSlotsFullOrLocked(t *testing.T) {
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
 	partialBody := addOne.Body.String()
 	assert.Contains(t, partialBody, "Cleanest builds on the board")
-	assert.Contains(t, partialBody, "Needs 2 open slots")
-	assert.NotContains(t, partialBody, "Add all 2")
+	assert.Contains(t, partialBody, "data-highlight-leg")
+	assert.NotContains(t, partialBody, "data-highlight-parlay")
 
 	// Fill the 2nd slot -> StepLockIn -> highlights strip disappears.
 	addTwo := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
@@ -2333,13 +2334,11 @@ func TestSlipHubHighlightsRenderImpliedChances(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-highlight-leg")
-	assert.Contains(t, body, "data-highlight-parlay")
-	// Single-leg highlights and combo leg items use the dual-book price (-105 -> 51% implied).
+	// Single-leg highlights use the dual-book price (-105 -> 51% implied).
 	assert.Contains(t, body, "51% implied")
-	assert.Contains(t, body, "~1 in 2")
-	// 2-leg combo of -105 and -105 is +281 -> 26% implied.
-	assert.Contains(t, body, "26% implied")
-	assert.Contains(t, body, "~1 in 4")
+	// Same-game partners price off the correlated joint, so the strip stays
+	// with A-grade single legs instead of an A-grade SGP combo.
+	assert.NotContains(t, body, "data-highlight-parlay")
 }
 
 func TestSlipHubLiveProgressStates(t *testing.T) {

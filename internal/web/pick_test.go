@@ -3766,11 +3766,11 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.Contains(t, boardBody, "A-grade")
 	assert.Contains(t, boardBody, "Cleanest builds in this game")
 	assert.Contains(t, boardBody, "data-highlight-leg")
-	assert.Contains(t, boardBody, "data-highlight-parlay")
-	assert.Contains(t, boardBody, "Add all 2")
 	assert.Contains(t, boardBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
-	assert.Contains(t, boardBody, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 	assert.Contains(t, boardBody, `name="from" value="pick"`)
+	// Same-game partners now price honestly, so no A-grade SGP combo is offered.
+	assert.NotContains(t, boardBody, "data-highlight-parlay")
+	assert.NotContains(t, boardBody, "Add all 2")
 
 	// Slate partial also carries the A-grade count pill.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
@@ -3804,7 +3804,6 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.Contains(t, addOne.Header().Get("Hx-Trigger"), "tray-updated")
 	assert.Contains(t, addOne.Body.String(), `id="pick-body"`)
 	assert.Contains(t, addOne.Body.String(), "Cleanest builds in this game")
-	assert.Contains(t, addOne.Body.String(), "Needs 2 open slots")
 	assert.NotContains(t, addOne.Body.String(), "Add all 2")
 
 	// Batch add on a fresh 2-slot slip fills both slots and hides the strip.

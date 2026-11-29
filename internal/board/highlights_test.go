@@ -10,7 +10,6 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
-	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 func TestRowToAnalyzerLeg(t *testing.T) {
@@ -269,7 +268,7 @@ func TestSelectHighlightsFiltersAndDeduplicates(t *testing.T) {
 func TestSelectHighlightsParlayCombos(t *testing.T) {
 	t.Parallel()
 
-	t.Run("surfaces shootout stack even with B-grade partner and rejects conflicts", func(t *testing.T) {
+	t.Run("same-game stacks price honestly and stay out of A combos", func(t *testing.T) {
 		t.Parallel()
 
 		games := map[string]analyzer.Game{
@@ -408,25 +407,20 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 			},
 		}
 
-		// Check SameGameOnly on g2: should surface the 3-leg Shootout stack!
+		// The g2 shootout trio still has A-grade legs, but a same-game stack is
+		// priced off the correlated joint less the assumed SGP cut, so it is a
+		// B-grade ticket and never an A-grade highlight.
 		g2Rows := []board.Row{rows[0], rows[1], rows[2], rows[3]}
 		gotG2 := board.SelectHighlights(g2Rows, games, stats, board.HighlightOptions{
 			MaxLegs:      3,
 			MaxParlays:   1,
 			SameGameOnly: true,
 		})
-		require.Len(t, gotG2.Parlays, 1)
-		p := gotG2.Parlays[0]
-		assert.Equal(t, "Shootout stack", p.Label)
-		assert.Equal(t, "A", p.Grade.Letter)
-		assert.Len(t, p.Legs, 3)
-
-		expectedOdds := parlay.DecimalToAmerican(parlay.CombinedOdds([]parlay.Leg{
-			{Decimal: parlay.AmericanToDecimal(-110), Result: parlay.Pending},
-			{Decimal: parlay.AmericanToDecimal(-110), Result: parlay.Pending},
-			{Decimal: parlay.AmericanToDecimal(-110), Result: parlay.Pending},
-		}))
-		assert.Equal(t, expectedOdds, p.CombinedOdds)
+		assert.Empty(t, gotG2.Parlays, "same-game A legs must not add to an A-grade SGP")
+		require.NotEmpty(t, gotG2.Legs)
+		for _, l := range gotG2.Legs {
+			assert.Equal(t, "A", l.Grade.Letter)
+		}
 	})
 
 	t.Run("rejects trailing_rb conflict and deduplicates overlapping parlays", func(t *testing.T) {

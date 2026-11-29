@@ -276,8 +276,8 @@ Both `EngineV2` and `EngineV1` map clamped `0..100` integer scores to `A`–`F` 
 | ------ | -------- | ----------- |
 | `A`    | `85–100` | Fair or better price with clean script alignment and no major red flags. |
 | `B`    | `73–84`  | Solid market price or minor headwinds (including unverified one-way TD estimates). |
-| `C`    | `60–72`  | Steep vig, SGP tax, or mixed script and context flags. |
-| `D`    | `48–59`  | Heavy vig, taxed SGP, or multiple headwinds dragging down the ticket. |
+| `C`    | `60–72`  | Steep vig, an estimated same-game cut, or mixed script and context flags. |
+| `D`    | `48–59`  | Heavy vig, a large estimated same-game cut, or multiple headwinds dragging down the ticket. |
 | `F`    | `0–47`   | Junk price, severe script conflict, or stacked headwinds. |
 
 In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `good` (`>= 80`), `neutral` (`68–79`),
@@ -290,17 +290,19 @@ In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `goo
 - **Subdivided grade and descriptor**: `DisplayGrade` subdivides each band with `+`/`-` suffixes, and `Descriptor`
   assigns a two-word structural label (`Clean Build`, `Tight Build`, `Longshot`, `Vig Trap`, `Self-Sabotage`) based on
   the dominant diagnostic driver rather than raw score alone.
-- **Probability provenance and thin data**: `VegasImpliedProb` (`1 / decimalOdds` or combined independent decimal odds),
+- **Probability provenance and thin data**: `VegasImpliedProb` (`1 / decimalOdds`, or `1 / EstTicketDec` on a slip),
   `FairNoVigProb` (`FairRef.Prob`, `0` when unavailable), `RawModelProb` (standalone unblended model probability, `0` when
-  no model ran), `HoldPct`, `TicketHoldPct` (`1 - jointFair * combinedDecimal`, rendered only in the drawer's Market Reality
-  box as neutral `"Book's cut on the whole ticket: ~N%"` text), and `CorrTaxPct` (SGP payout shave vs. independent odds).
+  no model ran), `HoldPct`, `TicketHoldPct` (`1 - jointFair * EstTicketDec`, rendered only in the drawer's Market Reality
+  box as neutral `"Book's cut on the whole ticket: ~N%"` text), and `CorrTaxPct`
+  (`1 - EstTicketDec / combinedDecimal`, the estimated same-game discount against the independent product).
   `parlay.FormatImpliedReality` formats probabilities into human-first `"N% implied (hits ~1 in X times)"` copy. When
   `FairRef.Source == ""`, `ThinData = true` suppresses the letter (`Letter == ""`) and shows a neutral `"Not enough data to
   grade"` pill (or `"Not enough data to grade the whole ticket"` on slips with any thin leg).
 - **Signal Pills (`SignalPills`)**: capped at `3`, ordered by severity (`PillConflictingLegs`, `PillHeavySGPTax`,
   `PillSteepVig`, `PillLongshotVariance`, `PillPricedInNarrative`, `PillContextTrap`, `PillCorrelatedStack`,
-  `PillSharpPrice`), each linking to a Layer 2 anchor (`synergy`, `book_cut`, `hit_rate`, `context`). Leg-count bloat and
-  slip-level heavy-chalk pills are not emitted.
+  `PillSharpPrice`), each linking to a Layer 2 anchor (`synergy`, `book_cut`, `hit_rate`, `context`). `PillHeavySGPTax`
+  appears only when the estimated same-game cut is at least `15%` (`v2HeavySGPCorrTaxPct`), so an ordinary two-leg SGP
+  with the assumed `13.5%` cut does not carry it. Leg-count bloat and slip-level heavy-chalk pills are not emitted.
 - **Why the line is here (`ContextRadar`)**: capped at `4` `ContextNote` items (sorted by severity then `Against` first),
   each carrying `Label`, `Explains` copy, and `Against` (which surfaces the strongest `Against` note as a `Heads up:`
   line on the glance card even on A grades, and adds a `Heads up` badge in the drawer).
@@ -326,7 +328,7 @@ explained script adjustments and unpriced risk caps, emitting three display mete
 | Context | Base score | Script adjustment | Display meters | Score caps |
 | ------- | ---------- | ----------------- | -------------- | ---------- |
 | Single leg | `Price & Vig` (`evToPriceScore`) | Context note only | `Price & Vig`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `unpriced` `Danger` overlay or `Price & Vig < 45`; `<= 84` (`B`) on `unpriced` `Warn` overlay or `one_way_est` |
-| Multi-leg slip | `Price & Vig` (`evToPriceScore` on `perLegEquivEV`, less `SGPCorrTaxPenalty` if taxed) | Untaxed positive stack `+6` (`CorrMultiplier >= 1.10`), `+4` (`>= 1.05`), or `+3` (positive stack warning with `>= 1.0`) | `Price & Vig`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price & Vig < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, any `unpriced` `Warn` overlay, or `one_way_est` |
+| Multi-leg slip | `Price & Vig` (`evToPriceScore` on `perLegEquivEV` from `jointProb * EstTicketDec`) | Untaxed coherent stack `+3` (`CorrMultiplier >= 1.05` or a stack warning) | `Price & Vig`, `Script Fit`, `Hit Chance` | `<= 72` (`C`) on `Danger` conflict, `CorrMultiplier < 0.85`, `Price & Vig < 45`, or any `unpriced` `Danger` overlay; `<= 84` (`B`) on `Warn` conflict, any `unpriced` `Warn` overlay, or `one_way_est` |
 
 A single-leg slip mirrors that leg's score, letter, meters, and `CalibratedProb` with `CorrMultiplier = 1.0`.
 
@@ -422,14 +424,18 @@ an assumed `÷ 1.045` retail vig fallback:
 ### Display Meter and Scoring Mechanics
 
 - **`Price & Vig` (`price_vig`)**: Evaluates `evToPriceScore(ev, cfg)` over `FairEV(CalibratedProb, leg.Odds)` for legs
-  or `perLegEquivEV = pow(jointProb * combinedDecimal, 1/n) - 1` for multi-leg slips (where `EstimateJoint` receives
+  or `perLegEquivEV = pow(jointProb * EstTicketDec, 1/n) - 1` for multi-leg slips (where `EstimateJoint` receives
   `CalibratedProb`, which equals `FairRef.Prob` when ungated or the gated blend when a market's real-line gate passes).
   Piecewise-linear `PriceCurveAnchors`: `+2% -> 92`, `0% -> 86`, `-4.5% -> 77`, `-9% -> 67`, `-15% -> 55`, `-25% -> 42`.
   Leg count never lowers the letter (no `ParlayVigDragStep`, no slip-level chalk drag, and no leg-count-only caps or
-  nudges). **SGP correlation tax** deducts `10` points (`SGPCorrTaxPenalty`) when `CorrMultiplier > 1.05`
-  (`SGPCorrTaxMinMult`) yet `1 / combinedDecimal > p_joint`, and an SGP undercut lowers `perLegEquivEV` directly.
-  `TicketHoldPct = 1 - jointFair * combinedDecimal` is computed against market `FairRef.Prob`, exposed on `SlipGrade`,
-  and shown only in the drawer's Market Reality box (`"Book's cut on the whole ticket: ~N%"`). Copy always cites American
+  nudges). **Same-game ticket price**: graded legs group by game. A one-leg group pays its decimal. A group of `k >= 2`
+  same-game legs pays `min(product, (1 - hold) / fairJoint)`, where
+  `hold = 1 - (1 - SGPHoldPerLeg)^k` and `SGPHoldPerLeg = 0.07` (about `13.5%` for two legs and `19.6%` for three).
+  `EstTicketDec` is the product of group payouts, and it drives the slip `Price & Vig`, `TicketHoldPct`, and
+  `VegasImpliedProb`. `CorrTaxPct = 1 - EstTicketDec / combinedDecimal` is exposed on `SlipGrade` and its diagnostics. The old
+  `SGPCorrTaxPenalty` deduction is gone because the tax now sits in the price itself. A coherent stack (`CorrMultiplier
+  >= 1.05` or a `stack_shootout` / `stack_clock_drain` warning, with no conflict) earns one `+3` script credit; the
+  copula joint already carries the correlation, so there is no separate `+4`/`+6` bonus. Copy always cites American
   odds and fair prices, never `"+EV %"`.
 - **`Script Fit` (`script_fit`)**:
   - *Single leg*: starts at `75` and adjusts for spread/total alignment on rushing Overs/Unders (`+12` when favored
@@ -448,7 +454,8 @@ an assumed `÷ 1.045` retail vig fallback:
 
 Multi-leg slips compute joint hit probability deterministically without random jitter:
 
-1. Legs are grouped by `GameID`; independent games multiply (`CorrMultiplier = 1.0` across games).
+1. Legs are grouped by `GameID`; independent games multiply (`CorrMultiplier = 1.0` across games). Each multi-leg
+   game group also runs its own copula estimate so the ticket can be priced off that game's correlated joint.
 2. Each same-game leg resolves to a canonical node (`TEAM_MARGIN`, `GAME_TOTAL`, `<ROLE>_<MARKET>`, or
    `OPP_<ROLE>_<MARKET>`) with direction sign `+1` (`OVER`/`YES`/team line) or `-1` (`UNDER`/`NO`).
 3. Each game selects its correlation matrix from `CopulaArtifact`: `heavy_favorite` when `|HomeSpread| >= 7.0`,

@@ -399,8 +399,8 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	hasJoint bool,
 	score int,
 	letter string,
-	jointProb, corrMult, vegasImpliedProb, fairNoVigProb, rawModelProb, combinedDec float64,
-	hasAllOdds, sgpTaxed, hasDangerConflict, hasWarnConflict bool,
+	jointProb, corrMult, vegasImpliedProb, fairNoVigProb, rawModelProb, combinedDec, corrTaxPct float64,
+	hasAllOdds, hasDangerConflict, hasWarnConflict bool,
 	pricePillar, scriptPillar PillarScore,
 ) BuildDiagnostics {
 	fairRef := fairNoVigProb
@@ -409,10 +409,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	}
 	holdPct := computeHoldPct(vegasImpliedProb, fairRef, SharpQuote{}, false)
 
-	corrTaxPct := 0.0
-	if sgpTaxed && corrMult > 1.0 {
-		corrTaxPct = math.Round((1.0-1.0/corrMult)*1000) / 10
-	}
+	heavySGPCorrTax := corrTaxPct >= v2HeavySGPCorrTaxPct
 
 	var pills []SignalPill
 	if hasDangerConflict || corrMult < 0.85 {
@@ -435,7 +432,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 		})
 	}
 
-	if sgpTaxed {
+	if heavySGPCorrTax {
 		tone := ToneWarn
 		if pricePillar.Score < 56 {
 			tone = ToneBad
@@ -482,7 +479,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 		})
 	}
 
-	if corrMult >= 1.08 && !sgpTaxed && !hasDangerConflict && !hasWarnConflict {
+	if corrMult >= 1.08 && !hasDangerConflict && !hasWarnConflict {
 		pills = append(pills, SignalPill{
 			Key:    PillCorrelatedStack,
 			Icon:   "+",
@@ -492,7 +489,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 			Detail: scriptPillar.Summary,
 		})
 	}
-	if pricePillar.Score >= 85 && !sgpTaxed {
+	if pricePillar.Score >= 85 {
 		pills = append(pills, SignalPill{
 			Key:    PillSharpPrice,
 			Icon:   "+",
@@ -506,7 +503,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 	radar := buildContextRadar(gradedEvals)
 	nudge := buildSlipCleanupNudge(
 		legs, evals, gradedIdxs, warnings, jointEst, hasJoint,
-		combinedDec, hasAllOdds, sgpTaxed, hasDangerConflict, corrMult, pricePillar,
+		combinedDec, hasAllOdds, heavySGPCorrTax, hasDangerConflict, corrMult, pricePillar,
 	)
 
 	return BuildDiagnostics{
@@ -517,7 +514,7 @@ func (e *V2Engine) buildMultiLegSlipDiagnostics(
 			pricePillar,
 			scriptPillar,
 			hasDangerConflict || corrMult < 0.85,
-			sgpTaxed,
+			heavySGPCorrTax,
 			false,
 			false,
 			jointProb,
@@ -673,7 +670,7 @@ func buildSlipCleanupNudge(
 	jointEst modelv2.JointParlayEstimate,
 	hasJoint bool,
 	combinedDec float64,
-	hasAllOdds, sgpTaxed, hasDangerConflict bool,
+	hasAllOdds, heavySGPCorrTax, hasDangerConflict bool,
 	corrMult float64,
 	pricePillar PillarScore,
 ) string {
@@ -725,7 +722,7 @@ func buildSlipCleanupNudge(
 		}
 	}
 
-	if sgpTaxed {
+	if heavySGPCorrTax {
 		return "Drop the correlated add-on leg or shop another book—this SGP price already taxes the stack."
 	}
 	if pricePillar.Score < 55 {

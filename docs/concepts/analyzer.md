@@ -100,11 +100,13 @@ anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
 
 - **Legs**: scores retail odds against the leg's fair reference—fair prices grade A, standard `-110` vig grades B, and
   heavy juice drops to D or F.
-- **Slips**: the copula computes the joint fair probability, and the n-th root per-leg equivalent EV feeds the exact same
-  curve.
+- **Slips**: the copula computes the joint fair probability, and the estimated book payout feeds the same curve.
+  A one-leg game group pays its decimal; two or more same-game legs pay the shorter of the independent product and
+  the correlated fair price less the assumed per-leg cut (`SGPHoldPerLeg = 0.07`). `EstTicketDec` drives `Price & Vig`,
+  `TicketHoldPct`, and `VegasImpliedProb`; `CorrTaxPct` reports the gap against the independent product.
 - **Leg-count neutrality**: five −110 legs across independent games score the same B as one −110 leg. Parlay length
-  drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay whose book
-  price undercuts its correlated fair joint still lowers per-leg EV and scores lower.
+  drag, compounding-legs stability deductions, and slip-level chalk drag are removed. A same-game parlay is priced
+  the way a book prices it, so its correlated fair joint and the assumed SGP cut move per-leg EV.
 - **Book cut as a fact**: the ticket's total book cut is surfaced on the slip grade and rendered only in the drawer's
   Market Reality box as neutral text ("Book's cut on the whole ticket: ~N%"), never on the glance card.
 
@@ -130,8 +132,8 @@ Multi-leg tickets score game-script fit using a deterministic Gaussian copula: i
 same-game legs share a regime correlation matrix (heavy favorite, shootout, or neutral) evaluated over 8,192
 quasi-Monte-Carlo normal vectors. Correlation matrices come from real outcome co-movement, and offline SGP log-loss
 validation runs only when at least 100 real same-game line pairs exist (otherwise recorded as insufficient). At runtime,
-the joint-to-independent ratio drives Script Fit, while Price & Vig checks whether the book's combined SGP price
-undercuts that correlated joint probability.
+the joint-to-independent ratio drives Script Fit, and each per-game joint also prices the ticket, so a coherent stack
+earns one `+3` build credit without paying twice for the correlation.
 
 ### Extensible context and injury overlays
 
@@ -181,8 +183,8 @@ stateDiagram-v2
 ### Score, explained factors, and display meters
 
 `Stability & Tail Risk`, `Context & Traps`, and weighted pillar rollups are removed. Each leg and slip starts from its
-**Price & Vig** base score, adds explained script adjustments on multi-leg slips (untaxed stacks and SGP tax), and
-applies caps only for unpriced risks or script conflicts (exact thresholds and caps live in
+**Price & Vig** base score, adds one `+3` coherent-stack credit on multi-leg slips, and applies caps only for unpriced
+risks or script conflicts (exact thresholds and caps live in
 [Analyzer rules](../reference/analyzer-rules.md#score-display-meters-and-score-caps)).
 
 The drawer shows three meters: **Price & Vig**, **Script Fit**, and display-only **Hit Chance** (neutral fair hit

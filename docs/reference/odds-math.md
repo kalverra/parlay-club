@@ -2,8 +2,8 @@
 id: odds-math
 title: Odds math
 type: reference
-summary: Formulas in internal/parlay for odds, implied probability, multiplicative, Power, and Shin de-vigging, price edge, fair EV, payouts, units, and injury protection, plus internal/progress for live leg and parlay progress and hit probability.
-tags: [odds, parlay, math, payout, units, injury-protection, reference-price, implied-probability, devig, power-devig, shin-devig, price-edge, fair-ev, live-progress, hit-probability]
+summary: Formulas in internal/parlay for odds, implied probability, de-vigging, price edge, fair EV, payouts, units, injury protection, and the estimated same-game payout, plus internal/progress for live progress and hit probability.
+tags: [odds, parlay, math, payout, units, injury-protection, same-game, sgp, reference-price, implied-probability, devig, power-devig, shin-devig, price-edge, fair-ev, live-progress, hit-probability]
 ---
 
 # Odds math
@@ -60,6 +60,32 @@ The conversions round-trip for most prices, so `DecimalToAmerican(AmericanToDeci
 `CombinedOdds` multiplies the decimal odds of the legs that count. A leg counts unless its result is `PUSH` or `VOID`;
 `PENDING`, `NEEDS_GRADING`, `WON`, and `LOST` all count. Pushed and voided legs drop out, so they neither shorten nor
 extend the slip. With no counting legs the product is `1`, even money.
+
+## Estimated same-game payout
+
+Books do not pay the raw product of leg decimals on a same-game parlay. `internal/analyzer` models that cut when it
+prices a slip, without changing the `CombinedOdds` used by the payout calculator and slip rows. Graded legs are grouped
+by game, and each group pays:
+
+```text
+hold         = 1 - (1 - holdPerLeg) ^ k
+groupDecimal = min(product, (1 - hold) / fairJoint)
+```
+
+`product` is the product of the group's leg decimals, `fairJoint` is the copula joint probability for those legs, and
+`k` is the group size. `holdPerLeg` defaults to `0.07` (`V2Config.SGPHoldPerLeg`). A one-leg group pays its decimal.
+The `min` means the estimate never pays more than the independent product, even when the legs are negatively correlated.
+
+| Same-game legs | Assumed group hold |
+| -------------- | ------------------ |
+| `1`            | `0%`               |
+| `2`            | `13.5%`            |
+| `3`            | `19.6%`            |
+| `4`            | `25.2%`            |
+
+`EstTicketDec` is the product of the group decimals across the ticket, so independent games still multiply. The slip
+grade uses it in place of the raw product for `Price & Vig`, `TicketHoldPct`, and `VegasImpliedProb`. `CorrTaxPct` is
+`1 - EstTicketDec / CombinedOdds`, the share of the independent payout the estimate assumes the book keeps.
 
 ## Reference price
 
