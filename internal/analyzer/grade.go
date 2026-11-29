@@ -137,8 +137,12 @@ type LegGrade struct {
 
 // SlipGrade is the deterministic overall quality grade for a parlay slip.
 type SlipGrade struct {
-	Letter           string           // "A", "B", "C", "D", "F", or "" when no legs are gradable
+	// Letter is the build grade ("A", "B", "C", "D", "F", or "" when no legs
+	// are gradable). Eval metrics, the Record Book, and Process vs. Outcome read
+	// this. Display surfaces read ShownLetter so a reach cap lowers what they show.
+	Letter           string           // build letter grade
 	Score            int              // 0..100
+	Capped           *ReachCap        // shown letter after Reach caps the build grade; nil when Reach did not lower the score
 	Summary          string           // one-line sharp-friend summary
 	Factors          []GradeFactor    // slip-level adjustments (correlation, parlay drag, chalk drag)
 	LegGrades        []LegGrade       // per-leg grades in input leg order

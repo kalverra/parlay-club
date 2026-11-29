@@ -5,7 +5,7 @@ A friendly way to manage collaboratively building parlays with friends.
 ## Product rules
 
 - Google Cloud in production, easy local testing
-- Friendly, never blocking. Analyzer warnings read like a sharp friend's heads-up ("Heads up: 22 mph winds in Buffalo,
+- Funny, never blocking. Analyzer warnings read like a sharp friend's heads-up ("Heads up: 22 mph winds in Buffalo,
 passing overs are risky"). Every pick stays allowed, and the tone stays free of +EV lectures.
 - Google OAuth is the only auth model. No custom accounts or permissions.
 - The app tracks bets; people place them. No sportsbook integrations and no money handling. Deterministic logic only.

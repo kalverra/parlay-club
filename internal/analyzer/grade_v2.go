@@ -233,7 +233,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 
 	if len(gradedIdxs) == 1 {
 		only := evals[gradedIdxs[0]]
-		singleGrade := buildSingleLegSlipGrade(only, legGrades, warnings)
+		singleGrade := applyReachCap(buildSingleLegSlipGrade(only, legGrades, warnings), e.cfg)
 		return SlipEvaluation{
 			Warnings: warnings,
 			Grade:    singleGrade,
@@ -242,7 +242,10 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 
 	est := estimateSlipGroups(legs, evals, gradedIdxs, games, bundle, e.cfg.SGPHoldPerLeg)
 	e.attachLegFits(legs, evals, gradedIdxs, legGrades, warnings, est, games, bundle, nil)
-	slipGrade := e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est)
+	slipGrade := applyReachCap(
+		e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est),
+		e.cfg,
+	)
 	return SlipEvaluation{
 		Warnings: warnings,
 		Grade:    slipGrade,

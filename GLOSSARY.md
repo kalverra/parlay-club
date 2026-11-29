@@ -42,17 +42,26 @@ _Avoid:_ first game, deadline
 A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-word descriptor) for a slip or a leg. A
 slip's grade scores price against the fair reference, script fit, and unpriced risk (no priced-in context). A leg's
 grade depends on where it sits: on a slip of two or more graded legs it is that leg's fit with the slip, and on its own
-it is its price. Either way it measures structural quality, not predictive edge over Vegas.
+it is its price. Either way it measures structural quality, not predictive edge over Vegas. On a slip, the build grade
+can sit under a lower reach-capped shown letter; Process vs. Outcome reads the build grade, not the shown letter.
 
 _Avoid:_ edge score, lock
 
 ## Reach
 
 A slip's fair chance to hit, named in four bands: Realistic at 25% or better, Fun shot from 10% to 25%, Long shot from
-2% to 10%, and Lottery ticket below 2%. Reach states the shot the ticket is taking; it never changes the build grade,
-the descriptor, or the slip size limit.
+2% to 10%, and Lottery ticket below 2%. Reach states the shot the ticket is taking, and a Long shot or Lottery ticket
+now caps the letter the slip shows. It never blocks a pick or changes the slip size limit.
 
 _Avoid:_ odds of winning, win probability
+
+## Reach cap
+
+The lower letter a slip displays when its Reach band is Long shot or Lottery ticket. A Long shot keeps the shown letter
+at `B` or lower and a Lottery ticket at `C` or lower by squeezing the build score into that band. The build grade, score,
+and price reading stay unchanged underneath, and the cap line names the hit chance that caused it.
+
+_Avoid:_ penalty, downgrade
 
 ## Leg fit
 
