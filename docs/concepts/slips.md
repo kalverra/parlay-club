@@ -58,7 +58,8 @@ calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay com
 strip retitles to **"Best fits for this slip"**: it drops legs already picked, prefilters the rest to a B or better
 standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A fits, and ranks them by fit
 score. A same-game add is priced through the assumed SGP hold, so it appears only when its fit still reaches A; a
-cross-game add keeps its standalone grade. Each card shows its Build Grade pill (a fit pill and role on the fit path),
+cross-game add keeps its standalone grade. Parlay combos stay on the no-slip path because they are not scored against
+the open slip. Each card shows its Build Grade pill (a fit pill and role on the fit path),
 a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance on combo
 headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add all N"` via
 `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain). When no

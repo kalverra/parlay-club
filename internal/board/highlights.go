@@ -81,7 +81,8 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 // analyzer.EvaluateSlip, returning top A-grade legs and conflict-free A-grade
 // 2- and 3-leg parlay combos. With SlipLegs set, single legs are prefiltered
 // to a B or better standalone grade, scored against the open slip, and kept
-// only when their fit reaches A.
+// only when their fit reaches A; combos are skipped because they are not
+// scored against the open slip.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -91,6 +92,13 @@ func SelectHighlights(
 	maxLegs := resolveLimit(opts.MaxLegs, defaultMaxLegs)
 	maxParlays := resolveLimit(opts.MaxParlays, defaultMaxParlays)
 	maxPerPlayer := resolveLimit(opts.MaxPerPlayer, defaultMaxPerPlayer)
+	fitRanked := len(opts.SlipLegs) > 0
+	if fitRanked {
+		// Combos still price as standalone A grades. Showing one beside an open
+		// slip would contradict "Best fits for this slip" when it fights the
+		// slip's script, so the fit strip carries single-leg fits only.
+		maxParlays = 0
+	}
 
 	if len(rows) == 0 || len(games) == 0 || (maxLegs == 0 && maxParlays == 0) {
 		return HighlightSet{}
@@ -99,7 +107,6 @@ func SelectHighlights(
 	var aLegs []LegHighlight
 	var bStackLegs []LegHighlight
 	var fitCandidates []LegHighlight
-	fitRanked := len(opts.SlipLegs) > 0
 
 	for _, row := range rows {
 		if opts.ExcludePicked && row.Picked != 0 {

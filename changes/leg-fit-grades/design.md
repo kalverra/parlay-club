@@ -348,3 +348,7 @@ use)
       detail handlers. Cover stack-partner ranking, exclusion of picked legs, the unchanged no-slip path, and the
       latency budget, and update the Cleanest Builds section of `docs/concepts/analyzer.md` and
       `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Final review: claude@claude-opus-5-5

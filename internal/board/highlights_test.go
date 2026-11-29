@@ -297,6 +297,39 @@ func TestSelectHighlightsFitRanking(t *testing.T) {
 		}
 	})
 
+	t.Run("fit strip skips combos that are not scored against the slip", func(t *testing.T) {
+		t.Parallel()
+
+		standalone := board.SelectHighlights(rows, games, stats, board.HighlightOptions{
+			MaxLegs:      3,
+			MaxParlays:   2,
+			MaxPerPlayer: 1,
+		})
+		require.NotEmpty(t, standalone.Parlays, "the standalone path still surfaces A combos")
+		repeatsSlipLeg := false
+		for _, combo := range standalone.Parlays {
+			for _, leg := range combo.Legs {
+				if leg.Row.GameID == slipLeg.GameID && leg.Row.Market == slipLeg.Market &&
+					leg.Row.PlayerID == slipLeg.PlayerID && leg.Row.Side == slipLeg.Side {
+					repeatsSlipLeg = true
+				}
+			}
+		}
+		assert.True(t, repeatsSlipLeg, "a standalone combo can repeat a leg already on the slip")
+
+		// The slip already holds Allen's pass over, and standalone combos can
+		// include that same leg or a same-game partner that fights it. None of
+		// them is scored against the open slip, so none may appear under
+		// "Best fits for this slip".
+		got := board.SelectHighlights(rows, games, stats, board.HighlightOptions{
+			MaxLegs:      3,
+			MaxParlays:   2,
+			MaxPerPlayer: 1,
+			SlipLegs:     []analyzer.Leg{slipLeg},
+		})
+		assert.Empty(t, got.Parlays, "combos are not fit-scored against the open slip")
+	})
+
 	t.Run("no slip legs keeps the standalone A path", func(t *testing.T) {
 		t.Parallel()
 

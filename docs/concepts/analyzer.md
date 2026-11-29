@@ -235,7 +235,9 @@ Once the slip has legs, `HighlightOptions.SlipLegs` switches the strip to **"Bes
 - **Fit ranking**: each candidate is scored as `SlipLegs + candidate` through `EvaluateSlip`, and only A fits are kept,
   ranked by the candidate's `Fit` score. The card shows the fit pill and role, and the leg drawer keeps the standalone
   grade as its "On its own" line. A cross-game candidate's fit equals its standalone price; a same-game candidate is
-  priced through the assumed SGP hold, so it only surfaces when its fit still reaches A.
+  priced through the assumed SGP hold, so it only surfaces when its fit still reaches A. Parlay combos stay on the
+  no-slip path: they are not scored against the open slip, so one that fights the slip's script cannot show under the
+  fit title.
 - **Cost**: the prefilter and cap bound fit scoring to at most 24 extra `EvaluateSlip` calls, and
   `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the analyzer's 100 ms ceiling.
 

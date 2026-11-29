@@ -43,10 +43,9 @@ type GradeView struct {
 	HasMarketBox    bool
 	ThinData        bool
 	ThinReason      string
-	RealismLabel    string // "Realistic" | "Fun shot" | "Long shot" | "Lottery ticket"
-	RealismPct      int    // 0..100 position on the drawer's Realistic -> Lottery Ticket bar
 	ReachKey        string // reach band key, e.g. "lottery"
 	ReachLabel      string // "Realistic" | "Fun shot" | "Long shot" | "Lottery ticket"
+	ReachBarPct     int    // 0..100 position on the drawer's Realistic -> Lottery Ticket bar
 	ReachPctText    string // e.g. "0.4%"
 	Fit             *FitView
 	BookCutSummary  string
@@ -507,15 +506,10 @@ func buildGradeView(in gradeBuildInput) GradeView {
 	hasMarketBox := len(in.pillars) > 0 &&
 		(vegasImplied != "" || fairNoVig != "" || holdText != "" || ticketHoldText != "")
 
-	realismProb := firstPositiveProb(in.calibratedProb, vegasProb)
 	reach := in.reach
-	if reach.Key == "" {
-		reach = analyzer.ReachFor(realismProb)
-	}
-	realismLabel := reach.Label
-	realismPct := 0
-	if realismLabel != "" {
-		realismPct = realismBarPct(reach.Pct)
+	reachBar := 0
+	if reach.Label != "" {
+		reachBar = reachBarPct(reach.Pct)
 	}
 	fitView := buildFitView(in.fit, displayGrade, descriptor)
 
@@ -553,10 +547,9 @@ func buildGradeView(in gradeBuildInput) GradeView {
 		TicketHoldText:  ticketHoldText,
 		CorrTaxText:     corrTaxText,
 		HasMarketBox:    hasMarketBox,
-		RealismLabel:    realismLabel,
-		RealismPct:      realismPct,
 		ReachKey:        reach.Key,
 		ReachLabel:      reach.Label,
+		ReachBarPct:     reachBar,
 		ReachPctText:    formatImpliedChance(reach.Pct),
 		Fit:             fitView,
 		BookCutSummary:  bookCutSummary,
@@ -667,9 +660,9 @@ func fallbackBandDescriptor(letter string) string {
 	}
 }
 
-// realismBarPct maps a fair hit chance onto the drawer's 0-100 reach bar, which
+// reachBarPct maps a fair hit chance onto the drawer's 0-100 reach bar, which
 // fills toward the Lottery Ticket end as the chance shrinks.
-func realismBarPct(prob float64) int {
+func reachBarPct(prob float64) int {
 	dist := max(0.0, (0.55-prob)/0.55)
 	return min(max(int(math.Round(dist*100)), 5), 98)
 }

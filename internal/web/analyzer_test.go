@@ -1012,6 +1012,7 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 		Score:            79,
 		Summary:          "Strong 2-leg correlated ticket",
 		CalibratedProb:   0.31,
+		Reach:            analyzer.ReachFor(0.31),
 		VegasImpliedProb: 0.278,
 		FairNoVigProb:    0.295,
 		Uncertain:        true,
@@ -1701,6 +1702,7 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 		Letter:           "D",
 		Score:            52,
 		CalibratedProb:   0.08,
+		Reach:            analyzer.ReachFor(0.08),
 		VegasImpliedProb: 0.13,
 		FairNoVigProb:    0.11,
 		CorrMultiplier:   1.18,
@@ -1739,7 +1741,7 @@ func TestBuildGradeViewCapsSignalPillsAndInterpolatesLivePopovers(t *testing.T) 
 	assert.Contains(t, gv.FairNoVig, "11% fair")
 	assert.NotRegexp(t, `\b1 in\b`, gv.FairNoVig)
 	assert.Len(t, gv.SignalPills, 3, "Layer 1 caps Signal Pills at 3")
-	assert.Equal(t, "Long shot", gv.RealismLabel)
+	assert.Equal(t, "Long shot", gv.ReachLabel)
 	assert.Equal(t, "Shootout scoring expectations are reflected in the lines.", gv.HeadsUp)
 	assert.Len(t, gv.ModelCard, 4)
 	require.Len(t, gv.WhyPopovers, 3)
@@ -1779,9 +1781,9 @@ func TestSlipGradeViewPrefersAnalyzerReach(t *testing.T) {
 		VegasImpliedProb: 0.22,
 		LegGrades:        []analyzer.LegGrade{{LegID: 1, Letter: "B"}, {LegID: 2, Letter: "B"}},
 	})
-	assert.Equal(t, "Fun shot", gv.RealismLabel)
-	assert.Positive(t, gv.RealismPct)
-	assert.LessOrEqual(t, gv.RealismPct, 98)
+	assert.Equal(t, "Fun shot", gv.ReachLabel)
+	assert.Positive(t, gv.ReachBarPct)
+	assert.LessOrEqual(t, gv.ReachBarPct, 98)
 }
 
 func newSlipFixtureWithEngine(t *testing.T, engine analyzer.GradingEngine) *slipFixture {
@@ -1946,6 +1948,8 @@ func TestGradeDrawerDeduplicationCompactPreviewCardsAndBookLogos(t *testing.T) {
 		"book hold renders once in Market Reality")
 	assert.NotContains(t, drawerContent, "data-grade-why")
 	assert.Contains(t, drawerContent, "Leg Diagnostics")
+	assert.NotContains(t, drawerContent, `data-diag-row="hit_rate"`,
+		"a single leg's drawer has no slip Reach band")
 
 	// Split-line badge renders official FD and DK inline SVG logos in viewer order.
 	assert.Contains(t, body, `data-split-line`)

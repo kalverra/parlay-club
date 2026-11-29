@@ -3634,14 +3634,14 @@
     <div class="space-y-2.5 rounded-lg border border-line bg-surface p-2.5" data-slip-diagnostics>
       <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{{if .IsSlip}}Slip Diagnostics{{else}}Leg Diagnostics{{end}}</p>
 
-      {{if .Grade.RealismLabel}}
+      {{if and .IsSlip .Grade.ReachLabel}}
         <div class="rounded-md border border-line bg-surface-2 p-2 space-y-1 transition" data-diag-row="hit_rate">
           <div class="flex items-center justify-between gap-2 text-[11px]">
             <span class="font-medium text-ink">Reach</span>
-            <span class="font-semibold text-ink">{{.Grade.RealismLabel}}</span>
+            <span class="font-semibold text-ink">{{.Grade.ReachLabel}}</span>
           </div>
           <div class="relative h-2 w-full overflow-hidden rounded-full bg-ink/15">
-            <div class="h-full rounded-full bg-grade-solid" style="width: {{.Grade.RealismPct}}%"></div>
+            <div class="h-full rounded-full bg-grade-solid" style="width: {{.Grade.ReachBarPct}}%"></div>
           </div>
           <div class="flex items-center justify-between text-[10px] text-ink-subtle">
             <span>Realistic</span>
