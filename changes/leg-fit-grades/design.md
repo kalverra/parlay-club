@@ -287,7 +287,7 @@ Risk: medium (every multi-leg slip letter can shift, but pure Go table tests and
       the regression rows for the shootout stack and the spread + ML combo. Update `docs/concepts/analyzer.md`,
       `docs/reference/analyzer-rules.md` (score caps and SGP pricing), and `docs/reference/odds-math.md` (estimated
       same-game payout).
-- [ ] Add the eval ticket price check that compares `EstTicketDec` with logged `wagers.odds` on settled slips, reported
+- [x] Add the eval ticket price check that compares `EstTicketDec` with logged `wagers.odds` on settled slips, reported
       per same-game leg count in `cmd/eval` output and Grading Results, and document it in `docs/concepts/analyzer.md`
       under offline evals.
 

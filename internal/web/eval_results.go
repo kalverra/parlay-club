@@ -42,6 +42,7 @@ type EvalResultsPage struct {
 	MonotonicStatus   string
 	LegBands          []EvalBandView
 	SlipBands         []EvalBandView
+	TicketPrice       []EvalTicketPriceView
 	Diffs             []EvalDiffView
 	Weekly            []EvalWeekView
 	Factors           []EvalFactorView
@@ -270,6 +271,16 @@ type EvalBandView struct {
 	LineMove         string
 	LineMovePositive bool
 	LineMoveNegative bool
+}
+
+// EvalTicketPriceView formats the estimated-vs-logged ticket price gap for
+// slips with a given largest same-game leg group.
+type EvalTicketPriceView struct {
+	SameGameLegs int
+	Label        string
+	Slips        int
+	Wagers       int
+	MedianGap    string
 }
 
 // EvalDiffView formats one baseline-vs-candidate rubric comparison.
@@ -585,9 +596,11 @@ func buildEvalResultsPage(
 	legBands := buildEvalBands(report.LegBands)
 	var slipBands []EvalBandView
 	var slipFactors []EvalFactorView
+	var ticketPrice []EvalTicketPriceView
 	if !isMarket {
 		slipBands = buildEvalBands(report.SlipBands)
 		slipFactors = buildEvalFactors(report.SlipFactors)
+		ticketPrice = buildEvalTicketPrice(report.TicketPrice)
 	}
 	totalDecidedLegs := 0
 	for _, b := range report.LegBands {
@@ -631,6 +644,7 @@ func buildEvalResultsPage(
 		MonotonicStatus:   monotonicStatus,
 		LegBands:          legBands,
 		SlipBands:         slipBands,
+		TicketPrice:       ticketPrice,
 		Diffs:             buildEvalDiffs(suite.Diffs),
 		Weekly:            buildEvalWeekly(report.Weekly),
 		Factors:           buildEvalFactors(report.Factors),
@@ -1199,6 +1213,24 @@ func buildEvalBands(bands []eval.BandStats) []EvalBandView {
 			LineMove:         lineMove,
 			LineMovePositive: hasLineMove && b.AvgLineMove > 0.0005,
 			LineMoveNegative: hasLineMove && b.AvgLineMove < -0.0005,
+		})
+	}
+	return out
+}
+
+func buildEvalTicketPrice(gaps []eval.TicketPriceGap) []EvalTicketPriceView {
+	out := make([]EvalTicketPriceView, 0, len(gaps))
+	for _, g := range gaps {
+		label := fmt.Sprintf("%d same-game legs", g.SameGameLegs)
+		if g.SameGameLegs <= 1 {
+			label = "1 (cross-game)"
+		}
+		out = append(out, EvalTicketPriceView{
+			SameGameLegs: g.SameGameLegs,
+			Label:        label,
+			Slips:        g.Slips,
+			Wagers:       g.Wagers,
+			MedianGap:    fmt.Sprintf("%+.1f%%", g.MedianGapPct),
 		})
 	}
 	return out

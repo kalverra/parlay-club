@@ -44,6 +44,7 @@ type ReplayedSlip struct {
 	SlipID       int64         `json:"slip_id"`
 	Result       parlay.Result `json:"result"`
 	CombinedOdds float64       `json:"combined_odds,omitempty"`
+	WagerOdds    []float64     `json:"wager_odds,omitempty"` // each member's logged ticket odds as decimals
 	Legs         []ReplayedLeg `json:"legs"`
 }
 

@@ -624,6 +624,33 @@ func TestWriteReportDualTrackScorecards(t *testing.T) {
 	assert.Contains(t, md, "| Alpha Gate (n>=250, LL Skill>0, ROI>0) | PASS |")
 }
 
+func TestWriteReportTicketPriceCheck(t *testing.T) {
+	t.Parallel()
+
+	report := eval.Report{
+		RubricName: "v2",
+		TicketPrice: []eval.TicketPriceGap{
+			{SameGameLegs: 1, Slips: 12, Wagers: 15, MedianGapPct: 1.4},
+			{SameGameLegs: 2, Slips: 4, Wagers: 5, MedianGapPct: -6.2},
+		},
+	}
+
+	var textBuf bytes.Buffer
+	require.NoError(t, writeReportText(&textBuf, report))
+	text := textBuf.String()
+	assert.Contains(t, text, "Ticket Price Check (estimate vs. logged wagers):")
+	assert.Contains(t, text, "SameGameLegs")
+	assert.Contains(t, text, "2")
+	assert.Contains(t, text, "-6.2%")
+
+	var mdBuf bytes.Buffer
+	require.NoError(t, writeReportMarkdown(&mdBuf, report))
+	md := mdBuf.String()
+	assert.Contains(t, md, "#### Ticket Price Check")
+	assert.Contains(t, md, "| Same-Game Legs | Slips | Wagers | Median Gap |")
+	assert.Contains(t, md, "| 2 | 4 | 5 | -6.2% |")
+}
+
 func seedExportLinesDB(t *testing.T) string {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "export-lines.db")

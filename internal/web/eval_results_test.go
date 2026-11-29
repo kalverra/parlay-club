@@ -501,6 +501,10 @@ func TestEvalResultsSlipFactors(t *testing.T) {
 		require.NoError(t, f.store.SetLegResult(ctx, leg.ID, parlay.Won, f.user.Name))
 	}
 	require.NoError(t, f.store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
+	_, err = f.store.UpsertWager(ctx, db.Wager{
+		SlipID: slip.ID, UserID: f.user.ID, Stake: 10, Odds: 350,
+	})
+	require.NoError(t, err)
 
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(
@@ -519,6 +523,23 @@ func TestEvalResultsSlipFactors(t *testing.T) {
 	assert.Contains(t, body, "Parlay length drag")
 	assert.Contains(t, body, "Extra chalk drag")
 	assert.Contains(t, body, "1-0")
+
+	// The active v2 engine also reports the estimated-vs-logged ticket price by
+	// same-game leg count.
+	recV2 := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		recV2,
+		httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			"/analyzer/results?source=slips&season=2026",
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, recV2.Code)
+	bodyV2 := html.UnescapeString(recV2.Body.String())
+	assert.Contains(t, bodyV2, "Ticket Price Check")
+	assert.Contains(t, bodyV2, "4 same-game legs")
 }
 
 func TestEvalResultsSourceValidationAndEmptyMarket(t *testing.T) {

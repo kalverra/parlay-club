@@ -593,7 +593,32 @@ func loadWeekSlips(
 			Legs:         replayedLegs,
 		})
 	}
+	attachWagerOdds(ctx, store, slips)
 	return slips, allLegs, nil
+}
+
+// attachWagerOdds records each member's logged ticket odds on the replay slips
+// so offline evals can compare the estimated same-game payout with what a book
+// actually paid.
+func attachWagerOdds(ctx context.Context, store *db.Store, slips []ReplayedSlip) {
+	if len(slips) == 0 {
+		return
+	}
+	slipIDs := make([]int64, len(slips))
+	for i, slip := range slips {
+		slipIDs[i] = slip.SlipID
+	}
+	wagersBySlip, err := store.WagersForSlips(ctx, slipIDs)
+	if err != nil {
+		return
+	}
+	for i := range slips {
+		for _, wager := range wagersBySlip[slips[i].SlipID] {
+			if dec := parlay.AmericanToDecimal(wager.Odds); dec > 1 {
+				slips[i].WagerOdds = append(slips[i].WagerOdds, dec)
+			}
+		}
+	}
 }
 
 func isSettledResult(r parlay.Result) bool {

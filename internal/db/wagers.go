@@ -94,6 +94,41 @@ func (s *Store) WagersForSlip(ctx context.Context, slipID int64) ([]Wager, error
 	return wagers, nil
 }
 
+// WagersForSlips returns every logged wager on slipIDs, grouped by slip and
+// ordered by user ID within each slip.
+func (s *Store) WagersForSlips(ctx context.Context, slipIDs []int64) (map[int64][]Wager, error) {
+	out := make(map[int64][]Wager, len(slipIDs))
+	if len(slipIDs) == 0 {
+		return out, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(slipIDs)), ",")
+	args := make([]any, len(slipIDs))
+	for i, id := range slipIDs {
+		args[i] = id
+	}
+	// #nosec G202 -- placeholders contains only static "?,..." tokens.
+	query := "SELECT " + wagerColumns + " FROM wagers WHERE slip_id IN (" +
+		placeholders + ") ORDER BY slip_id, user_id"
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list wagers for %d slips: %w", len(slipIDs), err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		wager, err := scanWager(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list wagers for %d slips: %w", len(slipIDs), err)
+		}
+		out[wager.SlipID] = append(out[wager.SlipID], wager)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list wagers for %d slips: %w", len(slipIDs), err)
+	}
+	return out, nil
+}
+
 // WagersForGroupSeason returns every logged wager on slips in groupID during
 // season, ordered by slip ID and user ID.
 func (s *Store) WagersForGroupSeason(ctx context.Context, groupID int64, season int) ([]Wager, error) {

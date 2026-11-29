@@ -553,6 +553,15 @@ func writeReportText(w io.Writer, r eval.Report) error {
 			return err
 		}
 	}
+	if len(r.TicketPrice) > 0 {
+		ew.println("\nTicket Price Check (estimate vs. logged wagers):")
+		if ew.err != nil {
+			return ew.err
+		}
+		if err := writeTicketPriceTable(w, r.TicketPrice); err != nil {
+			return err
+		}
+	}
 	if len(r.SlipFactors) > 0 {
 		ew.println("\nSlip Factor Attribution:")
 		if ew.err != nil {
@@ -668,6 +677,19 @@ func writeBandsTable(w io.Writer, bands []eval.BandStats) error {
 				b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore,
 			)
 		}
+	}
+	if ew.err != nil {
+		return ew.err
+	}
+	return tw.Flush()
+}
+
+func writeTicketPriceTable(w io.Writer, gaps []eval.TicketPriceGap) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	ew := &errWriter{w: tw}
+	ew.println("SameGameLegs\tSlips\tWagers\tMedianGap")
+	for _, g := range gaps {
+		ew.printf("%d\t%d\t%d\t%+.1f%%\n", g.SameGameLegs, g.Slips, g.Wagers, g.MedianGapPct)
 	}
 	if ew.err != nil {
 		return ew.err
@@ -876,6 +898,11 @@ func writeReportSectionsMarkdown(ew *errWriter, r eval.Report) {
 		writeBandsMarkdown(ew, r.SlipBands)
 	}
 
+	if len(r.TicketPrice) > 0 {
+		ew.printf("\n#### Ticket Price Check\n\n")
+		writeTicketPriceMarkdown(ew, r.TicketPrice)
+	}
+
 	ew.printf("\n#### Top Factor Attribution\n\n")
 	writeFactorsMarkdown(ew, r.Factors)
 
@@ -939,6 +966,14 @@ func writeBandsMarkdown(ew *errWriter, bands []eval.BandStats) {
 				b.WinRate, b.AvgImpliedProb, b.Lift, b.FlatROI, b.BrierScore,
 			)
 		}
+	}
+}
+
+func writeTicketPriceMarkdown(ew *errWriter, gaps []eval.TicketPriceGap) {
+	ew.println("| Same-Game Legs | Slips | Wagers | Median Gap |")
+	ew.println("| ---: | ---: | ---: | ---: |")
+	for _, g := range gaps {
+		ew.printf("| %d | %d | %d | %+.1f%% |\n", g.SameGameLegs, g.Slips, g.Wagers, g.MedianGapPct)
 	}
 }
 

@@ -666,6 +666,61 @@
         </table>
       </div>
     </section>
+
+    {{if .TicketPrice}}
+      <section class="ui-card space-y-3 p-4">
+        <div class="space-y-0.5">
+          <h2 class="text-base font-semibold text-ink">Ticket Price Check</h2>
+          <p class="text-xs text-ink-muted">
+            Estimated same-game payout vs. the odds members logged on settled slips. A positive gap means the estimate pays more than the book did.
+          </p>
+        </div>
+
+        <div class="space-y-2 sm:hidden">
+          {{range .TicketPrice}}
+            <div class="rounded-lg border border-line bg-surface-2 p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-ink">{{.Label}}</span>
+                <span class="font-mono text-xs font-semibold tabular-nums text-ink">{{.MedianGap}}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div>
+                  <p class="text-ink-subtle">Slips</p>
+                  <p class="mt-0.5 font-mono font-semibold tabular-nums text-ink">{{.Slips}}</p>
+                </div>
+                <div>
+                  <p class="text-ink-subtle">Wagers</p>
+                  <p class="mt-0.5 font-mono font-semibold tabular-nums text-ink">{{.Wagers}}</p>
+                </div>
+              </div>
+            </div>
+          {{end}}
+        </div>
+
+        <div class="hidden sm:block overflow-x-auto rounded-lg border border-line bg-surface-2">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-line text-ink-muted">
+              <tr>
+                <th class="px-3 py-2.5">Same-Game Legs</th>
+                <th class="px-3 py-2.5 text-right">Slips</th>
+                <th class="px-3 py-2.5 text-right">Wagers</th>
+                <th class="px-3 py-2.5 text-right">Median Gap</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              {{range .TicketPrice}}
+                <tr>
+                  <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
+                  <td class="px-3 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
+                  <td class="px-3 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Wagers}}</td>
+                  <td class="px-3 py-2 text-right font-mono font-semibold tabular-nums text-ink">{{.MedianGap}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {{end}}
     {{end}}
 
     <section class="ui-card space-y-4 p-4">

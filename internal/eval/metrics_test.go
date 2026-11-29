@@ -1645,6 +1645,92 @@ func TestMarketBeatingMetrics_SkillAndAlphaGateThresholds(t *testing.T) {
 	assert.False(t, negROI.AlphaGatePassed)
 }
 
+func TestEvaluateEngineTicketPriceCheck(t *testing.T) {
+	t.Parallel()
+
+	games := testGame()
+	games["g2"] = analyzer.Game{ID: "g2", Home: "KC", Away: "DEN", Indoor: true}
+	atdLeg := func(id int64, gameID, playerID string) ReplayedLeg {
+		return ReplayedLeg{
+			Leg: analyzer.Leg{
+				ID:       id,
+				GameID:   gameID,
+				Market:   "ANYTIME_TD",
+				Team:     "BUF",
+				PlayerID: playerID,
+				Side:     "YES",
+				Odds:     -110,
+			},
+			Result:      parlay.Won,
+			DecimalOdds: parlay.AmericanToDecimal(-110),
+		}
+	}
+
+	dataset := ReplayDataset{
+		Weeks: []ReplayedWeek{
+			{
+				Season:  2025,
+				WeekNum: 4,
+				Games:   games,
+				Stats:   testStats(),
+				Slips: []ReplayedSlip{
+					{
+						SlipID:    1,
+						Result:    parlay.Won,
+						WagerOdds: []float64{2.5, 2.7},
+						Legs: []ReplayedLeg{
+							atdLeg(1, "g1", "p_hot"),
+							atdLeg(2, "g1", "p_cold"),
+						},
+					},
+					{
+						SlipID:    2,
+						Result:    parlay.Lost,
+						WagerOdds: []float64{3.0},
+						Legs: []ReplayedLeg{
+							atdLeg(3, "g1", "p_hot"),
+							atdLeg(4, "g2", "p_cold"),
+						},
+					},
+					{
+						SlipID: 3,
+						Result: parlay.Lost,
+						Legs: []ReplayedLeg{
+							atdLeg(5, "g1", "p_hot"),
+							atdLeg(6, "g1", "p_cold"),
+						},
+					},
+				},
+			},
+		},
+	}
+
+	report := EvaluateEngine(dataset, analyzer.EngineV2)
+	require.Len(t, report.TicketPrice, 2)
+	assert.Equal(t, 1, report.TicketPrice[0].SameGameLegs)
+	assert.Equal(t, 1, report.TicketPrice[0].Slips)
+	assert.Equal(t, 1, report.TicketPrice[0].Wagers)
+	assert.NotZero(t, report.TicketPrice[0].MedianGapPct)
+	assert.Equal(t, 2, report.TicketPrice[1].SameGameLegs)
+	assert.Equal(t, 1, report.TicketPrice[1].Slips)
+	assert.Equal(t, 2, report.TicketPrice[1].Wagers)
+	assert.NotZero(t, report.TicketPrice[1].MedianGapPct)
+}
+
+func TestSameGameLegCount(t *testing.T) {
+	t.Parallel()
+
+	leg := func(gameID string) ReplayedLeg {
+		return ReplayedLeg{Leg: analyzer.Leg{GameID: gameID}}
+	}
+
+	assert.Equal(t, 1, sameGameLegCount(nil))
+	assert.Equal(t, 1, sameGameLegCount([]ReplayedLeg{leg(""), leg("")}))
+	assert.Equal(t, 1, sameGameLegCount([]ReplayedLeg{leg("g1"), leg("g2"), leg("g3")}))
+	assert.Equal(t, 2, sameGameLegCount([]ReplayedLeg{leg("g1"), leg("g1"), leg("g2")}))
+	assert.Equal(t, 3, sameGameLegCount([]ReplayedLeg{leg("g1"), leg("g2"), leg("g1"), leg("g1")}))
+}
+
 func TestSuiteReportSlipGrades(t *testing.T) {
 	t.Parallel()
 

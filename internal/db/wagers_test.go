@@ -97,6 +97,43 @@ func TestDeleteWagerAndWagersForSlip(t *testing.T) {
 	assert.Equal(t, sam.ID, list[0].UserID)
 }
 
+func TestWagersForSlipsGroupsBySlip(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	sam := createUser(t, store, "Sam")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slipA := createTestSlip(t, store, group, week, "A", 2, ada, sam)
+	slipB := createTestSlip(t, store, group, week, "B", 2, ada)
+
+	_, err := store.UpsertWager(t.Context(), db.Wager{
+		SlipID: slipA.ID, UserID: ada.ID, Stake: 10, Odds: -110,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertWager(t.Context(), db.Wager{
+		SlipID: slipA.ID, UserID: sam.ID, Stake: 20, Odds: 120,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertWager(t.Context(), db.Wager{
+		SlipID: slipB.ID, UserID: ada.ID, Stake: 30, Odds: 250,
+	})
+	require.NoError(t, err)
+
+	got, err := store.WagersForSlips(t.Context(), []int64{slipA.ID, slipB.ID})
+	require.NoError(t, err)
+	require.Len(t, got[slipA.ID], 2)
+	require.Len(t, got[slipB.ID], 1)
+	assert.Equal(t, ada.ID, got[slipA.ID][0].UserID)
+	assert.Equal(t, sam.ID, got[slipA.ID][1].UserID)
+	assert.Equal(t, 250, got[slipB.ID][0].Odds)
+
+	empty, err := store.WagersForSlips(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}
+
 func TestWagersForGroupSeasonIsolatesGroupAndSeason(t *testing.T) {
 	t.Parallel()
 

@@ -106,6 +106,16 @@ type FactorStats struct {
 	AvgDelta       float64 `json:"avg_delta"`
 }
 
+// TicketPriceGap compares the estimated same-game ticket payout with the
+// ticket odds members logged, for slips whose largest same-game leg group has
+// SameGameLegs legs (1 = no two legs from the same game).
+type TicketPriceGap struct {
+	SameGameLegs int     `json:"same_game_legs"`
+	Slips        int     `json:"slips"`
+	Wagers       int     `json:"wagers"`
+	MedianGapPct float64 `json:"median_gap_pct"` // (EstTicketDec - logged) / logged, in percent
+}
+
 // WeekSummary holds per-week calibration and overall leg performance.
 type WeekSummary struct {
 	Season      int         `json:"season"`
@@ -130,6 +140,7 @@ type Report struct {
 	MarketBeating     MarketBeatingMetrics     `json:"market_beating"`
 	LegBands          []BandStats              `json:"leg_bands"`
 	SlipBands         []BandStats              `json:"slip_bands"`
+	TicketPrice       []TicketPriceGap         `json:"ticket_price,omitempty"`
 	Weekly            []WeekSummary            `json:"weekly"`
 	Factors           []FactorStats            `json:"factors"`
 	SlipFactors       []FactorStats            `json:"slip_factors,omitempty"`
@@ -413,6 +424,100 @@ func (a *factorAccum) stats() FactorStats {
 	return s
 }
 
+// ticketPriceAccum collects the estimated-vs-logged ticket price gap per
+// largest same-game leg group.
+type ticketPriceAccum struct {
+	gaps  map[int][]float64
+	slips map[int]int
+}
+
+func newTicketPriceAccum() *ticketPriceAccum {
+	return &ticketPriceAccum{
+		gaps:  make(map[int][]float64),
+		slips: make(map[int]int),
+	}
+}
+
+// add records one settled slip's gap against every wager members logged.
+func (a *ticketPriceAccum) add(slip ReplayedSlip, sg analyzer.SlipGrade) {
+	if len(slip.WagerOdds) == 0 || !isSettledResult(slip.Result) {
+		return
+	}
+	if !(sg.EstTicketDec > 1) || len(sg.LegGrades) != len(slip.Legs) {
+		return
+	}
+	for _, lg := range sg.LegGrades {
+		if lg.Letter == "" {
+			return
+		}
+	}
+
+	legs := sameGameLegCount(slip.Legs)
+	added := false
+	for _, logged := range slip.WagerOdds {
+		if logged <= 1 {
+			continue
+		}
+		a.gaps[legs] = append(a.gaps[legs], (sg.EstTicketDec/logged-1)*100)
+		added = true
+	}
+	if added {
+		a.slips[legs]++
+	}
+}
+
+func (a *ticketPriceAccum) stats() []TicketPriceGap {
+	if len(a.gaps) == 0 {
+		return nil
+	}
+	out := make([]TicketPriceGap, 0, len(a.gaps))
+	for legs, gaps := range a.gaps {
+		if len(gaps) == 0 {
+			continue
+		}
+		sorted := slices.Clone(gaps)
+		slices.Sort(sorted)
+		out = append(out, TicketPriceGap{
+			SameGameLegs: legs,
+			Slips:        a.slips[legs],
+			Wagers:       len(sorted),
+			MedianGapPct: medianFloat64(sorted),
+		})
+	}
+	slices.SortFunc(out, func(x, y TicketPriceGap) int {
+		return cmp.Compare(x.SameGameLegs, y.SameGameLegs)
+	})
+	return out
+}
+
+// sameGameLegCount is the largest number of legs drawn from one game. Slips
+// with no repeated game count as 1, the cross-game control.
+func sameGameLegCount(legs []ReplayedLeg) int {
+	counts := make(map[string]int, len(legs))
+	largest := 1
+	for _, rl := range legs {
+		if rl.Leg.GameID == "" {
+			continue
+		}
+		counts[rl.Leg.GameID]++
+		if counts[rl.Leg.GameID] > largest {
+			largest = counts[rl.Leg.GameID]
+		}
+	}
+	return largest
+}
+
+func medianFloat64(sorted []float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	mid := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[mid]
+	}
+	return (sorted[mid-1] + sorted[mid]) / 2
+}
+
 func rubricFactorLabels(rubric analyzer.Rubric) map[string]string {
 	doc := analyzer.GradeRubricFor(rubric)
 	labels := make(map[string]string, len(doc.LegFactors)+len(doc.SlipFactors))
@@ -530,6 +635,7 @@ func evaluateWithEngine(
 	slipBands := newBandAccumMap()
 	factors := make(map[string]*factorAccum)
 	slipFactors := make(map[string]*factorAccum)
+	ticketPrice := newTicketPriceAccum()
 	var calib calibAccum
 	var explain marketExplainAccum
 	var beat marketBeatAccum
@@ -580,6 +686,7 @@ func evaluateWithEngine(
 			}
 
 			slipGrade := engine.EvaluateSlip(analyzerLegs, week.Games, week.Stats).Grade
+			ticketPrice.add(slip, slipGrade)
 			slipBand := normalizeBand(slipGrade.Letter)
 			slipOutcomes = append(slipOutcomes, slipOutcome{
 				slipID: slip.SlipID,
@@ -662,6 +769,7 @@ func evaluateWithEngine(
 		MarketBeating:     beatMetrics,
 		LegBands:          legBandStats,
 		SlipBands:         slipBandStats,
+		TicketPrice:       ticketPrice.stats(),
 		Weekly:            weekly,
 		Factors:           finalizeFactorStats(factors),
 		SlipFactors:       finalizeFactorStats(slipFactors),

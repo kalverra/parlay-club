@@ -4,6 +4,9 @@ title: Analyzer
 type: concept
 summary: How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and market-grounded A–F grades.
 tags: [analyzer, warnings, grades, pillars, copula, overlays, banner, severity, tone, slips, weather, rules, nfelo, nflverse, model, props, player-stats]
+budget:
+  max_lines: 270
+  reason: Covers every warning family, grading pillar, same-game price model, and offline eval view in one concept doc.
 ---
 
 # Analyzer
@@ -226,7 +229,12 @@ artifact's calibration weeks. In slips mode (`ModeSlips`), Grading Results (`/do
 also report per-leg **Line Move** by grade band (`BandStats.AvgLineMove` / `LineMoveCount`), comparing the leg's
 implied probability at `legs.created_at` with the newest archived pre-kickoff price for the same book (when unique) or
 pre-kickoff consensus at the exact same line (skipping mismatched lines); line movement is not shown on individual
-slips. `.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
+slips. Settled v2 slips that carry a logged wager also report a **Ticket Price Check** (`Report.TicketPrice`) in
+`cmd/eval` and Grading Results: the median gap between the slip's `EstTicketDec` and each member's `wagers.odds`
+(converted to decimal), bucketed by the largest same-game leg group on the slip (`1` means no two legs share a game). A
+positive gap means the estimate pays more than the logged ticket; a negative gap means `SGPHoldPerLeg` assumes more hold
+than the book charged. This is the offline calibration loop for the assumed same-game hold.
+`.github/workflows/ci.yml` runs `cmd/eval` against `benchmark_dataset.json`. See
 [Local development](../guides/local-dev.md#offline-grading-evals).
 
 ## Docs hub and help bubbles
