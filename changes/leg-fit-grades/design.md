@@ -299,7 +299,7 @@ on the warnings that name each leg)
 Risk: low (analyzer-only, `LegGrade.Letter` is untouched so no consumer changes, and table and property tests cover the
 math)
 
-- [ ] Add `LegFit` and `LegRole`, compute leave-one-out `CondProb`, `PayoutLift`, and marginal EV through
+- [x] Add `LegFit` and `LegRole`, compute leave-one-out `CondProb`, `PayoutLift`, and marginal EV through
       `evToPriceScore` in `EvaluateSlip`, apply the pair, conflict, combo, chalk, and unpriced caps from warnings naming
       the leg, assign roles in order, and write owner-naming reasons. Cover the proposal's audit rows, the cross-game
       fit == standalone property test, thin and single-leg cases, and tone. Document fit in `docs/concepts/analyzer.md`

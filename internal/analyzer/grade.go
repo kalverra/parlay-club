@@ -68,11 +68,58 @@ type ModelLean struct {
 	GateNote     string  // "Passed real-line check on 412 legs (Wk 10–14)" or "Explain-only until it beats real lines"
 }
 
+// LegRole names what one leg does for the ticket around it. Roles describe the
+// build; they never blame the friend who picked the leg.
+type LegRole string
+
+// Canonical leg roles, in the order fit assigns them.
+const (
+	LegRoleOddOneOut    LegRole = "odd_one_out"
+	LegRolePassenger    LegRole = "passenger"
+	LegRoleStackPiece   LegRole = "stack_piece"
+	LegRoleAnchor       LegRole = "anchor"
+	LegRolePayoutKicker LegRole = "payout_kicker"
+	LegRoleLoneWolf     LegRole = "lone_wolf"
+)
+
+// Label returns the friendly role tag shown beside a slip leg.
+func (r LegRole) Label() string {
+	switch r {
+	case LegRoleOddOneOut:
+		return "Odd one out"
+	case LegRolePassenger:
+		return "Passenger"
+	case LegRoleStackPiece:
+		return "Stack piece"
+	case LegRoleAnchor:
+		return "Anchor"
+	case LegRolePayoutKicker:
+		return "Payout kicker"
+	case LegRoleLoneWolf:
+		return "Lone wolf"
+	default:
+		return ""
+	}
+}
+
+// LegFit grades one leg by what it adds to the ticket it sits on. It sits
+// beside the standalone price grade, which stays in LegGrade.Letter and
+// LegGrade.Score.
+type LegFit struct {
+	Letter     string   // "A"–"F" fit letter
+	Score      int      // 0..100 fit score
+	Role       LegRole  // what the leg does for the ticket
+	CondProb   float64  // P(leg hits | the rest of the graded ticket)
+	PayoutLift float64  // ticket decimal with the leg ÷ without it (0 when unknown)
+	Reasons    []string // 1–3 friendly lines naming the other legs and owners
+}
+
 // LegGrade is the deterministic quality grade for one slip leg.
 type LegGrade struct {
 	LegID            int64
 	Letter           string           // "A", "B", "C", "D", "F", or "" when skipped
 	Score            int              // 0..100 (0 when skipped)
+	Fit              *LegFit          // fit with the slip's other graded legs; nil outside a 2+ leg slip
 	Factors          []GradeFactor    // applied adjustments in deterministic order
 	Pillars          []PillarScore    // v2 four-pillar breakdown (nil on v1)
 	CalibratedProb   float64          // calibrated fair leg probability (0 on v1 or skipped)

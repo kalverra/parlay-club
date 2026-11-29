@@ -5,8 +5,9 @@ type: concept
 summary: How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and market-grounded A–F grades.
 tags: [analyzer, warnings, grades, pillars, copula, overlays, banner, severity, tone, slips, weather, rules, nfelo, nflverse, model, props, player-stats]
 budget:
-  max_lines: 270
-  reason: Covers every warning family, grading pillar, same-game price model, and offline eval view in one concept doc.
+  max_lines: 290
+  max_spans_per_100_lines: 68
+  reason: Covers every warning family, grading pillar, same-game price model, leg fit and roles, and offline eval view in one concept doc.
 ---
 
 # Analyzer
@@ -112,6 +113,26 @@ anchors and thresholds in [Analyzer rules](../reference/analyzer-rules.md)):
   the way a book prices it, so its correlated fair joint and the assumed SGP cut move per-leg EV.
 - **Book cut as a fact**: the ticket's total book cut is surfaced on the slip grade and rendered only in the drawer's
   Market Reality box as neutral text ("Book's cut on the whole ticket: ~N%"), never on the glance card.
+
+### Leg fit and roles on a slip
+
+`EvaluateSlip` also grades each leg by what it does for the ticket. `LegGrade.Fit` (`*LegFit`) sits beside the
+standalone price grade; `LegGrade.Letter` and `Score` never move, so board rows, the explorer, research, and eval leg
+bands keep reading price. Fit is leave-one-out, computed only when the ticket has two or more graded legs:
+`CondProb = joint(ticket) / joint(ticket without the leg)`, `PayoutLift = EstTicketDec / EstTicketDec without it`, and
+the fit score is `evToPriceScore(CondProb × PayoutLift − 1)`. A cross-game leg with no warnings lands on its standalone
+score; same-game legs use their per-game copula group, so a correlated stack lifts less than its leg decimals and a
+fight cuts deeper.
+
+Only signals naming the leg move its fit. A positive pair (`>= 0.15`) adds the single `+3` stack credit; a negative pair
+or a `trailing_rb`, `total_contradiction`, `blowout_passing`, `book_combo_ineligible`, or `book_combo_restricted`
+warning caps the fit at `72` (Danger) or `84` (Warn); `chalk` caps at `84`; unpriced overlay Danger/Warn keep the
+standalone caps. `LegFit.Reasons` holds one to three friendly lines that name the other legs and owners. Roles are
+assigned first match: Odd one out (conflict cap), Passenger (`CondProb >= 0.95` or `PayoutLift < 1.10`), Stack piece
+(positive pair), Anchor (`CondProb >= 0.65`), Payout kicker (`PayoutLift >= 2.5`), then Lone wolf. A slip with fewer
+than two graded legs has no fit, and thin legs stay out of the fit ticket while the gradable legs fit against each
+other. Exact caps and role order live in
+[Analyzer rules](../reference/analyzer-rules.md#leg-fit-caps-and-roles).
 
 ### Distributional prop models, real-line calibration, and copula script scoring
 

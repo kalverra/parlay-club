@@ -191,6 +191,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 	legGrades := make([]LegGrade, len(legs))
 	evals := make([]v2LegEval, len(legs))
 	gradedIdxs := make([]int, 0, len(legs))
+	thinIdxs := make([]int, 0, len(legs))
 	anyThin := false
 
 	for i, leg := range legs {
@@ -199,6 +200,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 		legGrades[i] = ev.grade
 		if ev.grade.ThinData {
 			anyThin = true
+			thinIdxs = append(thinIdxs, i)
 		}
 		if ev.grade.Letter != "" {
 			gradedIdxs = append(gradedIdxs, i)
@@ -206,6 +208,12 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 	}
 
 	if anyThin {
+		// Thin legs stay out of the fit ticket, but the gradable legs still
+		// grade against each other so the group can see which picks fit.
+		if len(gradedIdxs) >= 2 {
+			est := estimateSlipGroups(legs, evals, gradedIdxs, games, bundle, e.cfg.SGPHoldPerLeg)
+			e.attachLegFits(legs, evals, gradedIdxs, legGrades, warnings, est, games, bundle, thinIdxs)
+		}
 		return SlipEvaluation{
 			Warnings: warnings,
 			Grade: SlipGrade{
@@ -233,6 +241,7 @@ func (e *V2Engine) EvaluateSlip(legs []Leg, games map[string]Game, stats map[str
 	}
 
 	est := estimateSlipGroups(legs, evals, gradedIdxs, games, bundle, e.cfg.SGPHoldPerLeg)
+	e.attachLegFits(legs, evals, gradedIdxs, legGrades, warnings, est, games, bundle, nil)
 	slipGrade := e.buildMultiLegSlipGrade(legs, evals, gradedIdxs, legGrades, warnings, est)
 	return SlipEvaluation{
 		Warnings: warnings,

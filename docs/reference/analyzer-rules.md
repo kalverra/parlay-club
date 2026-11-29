@@ -332,6 +332,32 @@ explained script adjustments and unpriced risk caps, emitting three display mete
 
 A single-leg slip mirrors that leg's score, letter, meters, and `CalibratedProb` with `CorrMultiplier = 1.0`.
 
+### Leg Fit Caps and Roles
+
+`EvaluateSlip` fills `LegGrade.Fit` (`*LegFit`) for every graded leg when the slip has **two or more graded legs**.
+`LegGrade.Letter` and `LegGrade.Score` stay the standalone price grade. Fit is leave-one-out: `CondProb` divides the
+leg's game-group copula joint by the same group without the leg (cross-game legs divide by `1`), `PayoutLift` divides
+`EstTicketDec` by the ticket decimal without the leg, and the base score is `evToPriceScore(CondProb * PayoutLift - 1)`.
+A cross-game leg with no warnings therefore equals its standalone `Price & Vig` score. Thin legs are left out of the fit
+ticket; the gradable legs still fit against each other and say so in their reasons. A one-leg slip has no fit.
+
+Only signals that name the leg move its fit (a `Warning.LegIDs` match, the leg's own positive/negative copula pair, or
+its own unpriced overlay findings):
+
+| Signal on the leg | Fit effect | Reason names |
+| ----------------- | ---------- | ------------ |
+| Positive pair `>= 0.15`, no conflict | `+3` (`v2CoherentStackCredit`), role can be Stack piece | the partner leg and owner |
+| Negative pair `<= -0.15` | Danger cap `<= 72`, Odd one out | the partner leg and owner |
+| `trailing_rb`, `total_contradiction`, `book_combo_ineligible` | Danger cap `<= 72`, Odd one out | the warning message |
+| `blowout_passing`, `book_combo_restricted` | Warn cap `<= 84`, Odd one out | the warning message |
+| `chalk` | Warn cap `<= 84` | `"Adds 1.22× for an 18% chance to sink the ticket."` |
+| Unpriced overlay `Danger` / `Warn` | `<= 72` / `<= 84`, same as standalone | the overlay detail |
+
+Roles are assigned first match, in this order: **Odd one out** (a conflict cap applied), **Passenger**
+(`CondProb >= 0.95` or `PayoutLift < 1.10`), **Stack piece** (positive pair), **Anchor** (`CondProb >= 0.65`),
+**Payout kicker** (`PayoutLift >= 2.5`), **Lone wolf**. Role copy describes the build and never blames the picker;
+`LegRole.Label()` returns the display tag.
+
 ### Prop Distributions, Shrinkage, and Calibration (`internal/modelv2`)
 
 The embedded `v2.json.gz` artifact (`FeatureSchemaVersion = 1`) serves seven player prop markets with flat GBDT ensembles
