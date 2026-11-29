@@ -184,7 +184,7 @@ func TestV2_AllenOverFightsTheGameUnder(t *testing.T) {
 	}
 }
 
-func TestV2_ChalkCapsTheFavoriteFitButNotItsStandaloneGrade(t *testing.T) {
+func TestV2_ChalkFitKeepsItsHeadsUpWithoutACap(t *testing.T) {
 	t.Parallel()
 
 	v2 := analyzer.NewEngineV2(analyzer.DefaultV2Config)
@@ -214,7 +214,7 @@ func TestV2_ChalkCapsTheFavoriteFitButNotItsStandaloneGrade(t *testing.T) {
 	eval := v2.EvaluateSlip(legs, games, nil)
 	require.NotNil(t, eval.Grade.LegGrades[0].Fit)
 	fit := eval.Grade.LegGrades[0].Fit
-	assert.LessOrEqual(t, fit.Score, 84)
+	assert.GreaterOrEqual(t, fit.Score, 85, "the chalk fit cap is gone, so the price score stands")
 	assert.Equal(t, "A", eval.Grade.LegGrades[0].Letter)
 	joined := strings.Join(fit.Reasons, " ")
 	assert.Contains(t, joined, "chance to sink the ticket")

@@ -57,7 +57,7 @@ type GradeView struct {
 	SynergySummary  string
 	ContextSummary  string
 	PayoutLabel     string // "Clean price" | "Fair price" | "Slight juice" | "Steep vig"
-	PayoutToneClass string // matches Price & Vig pillar tone
+	PayoutToneClass string // matches Price efficiency pillar tone
 	Uncertain       bool
 	CorrSummary     string
 	Pillars         []PillarView
@@ -1116,15 +1116,15 @@ func guidePillars(_ analyzer.V2Config) []GuidePillarView {
 }
 
 func formatLegWeights(_ analyzer.V2Config) string {
-	return "Price & Vig base score plus unpriced risk caps"
+	return "Price efficiency base score plus unpriced risk caps"
 }
 
 func formatLegScriptWeights(_ analyzer.V2Config) string {
-	return "Price & Vig base score plus explained script notes and unpriced risk caps"
+	return "Price efficiency base score plus explained script notes and unpriced risk caps"
 }
 
 func formatSlipWeights(_ analyzer.V2Config) string {
-	return "Price & Vig per-leg EV base score plus copula script adjustments and unpriced risk caps"
+	return "Price efficiency per-ticket payout base score plus copula script adjustments and unpriced risk caps"
 }
 
 func gradeClass(letter string) string {

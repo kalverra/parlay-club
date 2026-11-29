@@ -415,12 +415,12 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 		Body:      []byte(linesBody),
 	}))
 
-	// 4-leg slip -> EngineV2 grades B -> Lost => Tough Beat.
+	// 1-leg slip at a fair price -> EngineV2 grades B -> Lost => Tough Beat.
 	toughSlip, err := f.store.CreateSlip(
-		ctx, f.group.ID, wk.ID, nil, "Chalk Tough Beat", db.SlateScopeFullWeek, 4, []int64{f.user.ID},
+		ctx, f.group.ID, wk.ID, nil, "Chalk Tough Beat", db.SlateScopeFullWeek, 1, []int64{f.user.ID},
 	)
 	require.NoError(t, err)
-	for i := range 4 {
+	for i := range 1 {
 		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
 			SlipID:     toughSlip.ID,
 			UserID:     f.user.ID,

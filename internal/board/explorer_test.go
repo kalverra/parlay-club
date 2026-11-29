@@ -335,7 +335,7 @@ func TestExploreOpenFilters(t *testing.T) {
 			query: board.ExploreQuery{Grades: []string{"a", " B "}},
 			want: []string{
 				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
-				"KC ML", "BUF SPREAD", "TOTAL",
+				"BUF SPREAD", "TOTAL", "KC ML",
 			},
 		},
 		{
@@ -348,7 +348,7 @@ func TestExploreOpenFilters(t *testing.T) {
 			query: board.ExploreQuery{Category: "bogus", Window: "bogus"},
 			want: []string{
 				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
-				"KC ML", "BUF SPREAD", "TOTAL", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
+				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
 			},
 		},
 		{
@@ -456,7 +456,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 1, "F": 1}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 0, "F": 2}, got.GradeCounts)
 	})
 
 	t.Run("a facet keeps counting rows its own filter would hide", func(t *testing.T) {
@@ -476,7 +476,7 @@ func TestExploreFacetCounts(t *testing.T) {
 	t.Run("other facets narrow the grade counts", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{Grades: []string{"A"}, Signals: signals})
-		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 1, "F": 1}, got.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 0, "F": 2}, got.GradeCounts,
 			"grade chips still show every grade while one is selected")
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      0,
@@ -496,7 +496,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			Window:  board.WindowSundayLate,
 			Signals: signals,
 		})
-		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 0, "D": 1, "F": 0}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 0, "D": 0, "F": 1}, got.GradeCounts)
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      1,
 			board.CategoryTeamTotals: 1,
@@ -533,14 +533,14 @@ func TestExploreSorts(t *testing.T) {
 			sort: board.ExploreSortGrade,
 			want: []string{
 				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
-				"KC ML", "BUF SPREAD", "TOTAL", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
+				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
 			},
 		},
 		{
 			sort: board.ExploreSortMatchup,
 			want: []string{
 				"Allen PASS_YDS", "Shakir REC_YDS", "Hollins REC_YDS", "Cook RUSH_YDS",
-				"Worthy REC_YDS", "KC ML", "BUF SPREAD", "TOTAL", "KC TEAM_TOTAL", "Ghost REC_YDS",
+				"Worthy REC_YDS", "BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Ghost REC_YDS",
 			},
 		},
 		{

@@ -81,7 +81,7 @@ func (e *V2Engine) attachLegFits(
 
 		base := legGrades[idx].Score
 		if hasLift && condProb > 0 {
-			base = evToPriceScore(condProb*payoutLift-1, e.cfg)
+			base = evalLegOnSlipPrice(condProb, payoutLift, e.cfg).Points
 		}
 
 		signals := collectLegFitSignals(legs[idx], idx, est, gradedIdxs, warnings, evals[idx].findings)
@@ -266,7 +266,6 @@ func collectLegFitSignals(
 			sig.conflictNote = true
 			sig.details = append(sig.details, w.Message)
 		case ruleChalk:
-			sig.warnCap = true
 			multiplier, bust := chalkPayoutAndBust(leg.Odds)
 			sig.details = append(sig.details, fmt.Sprintf(
 				"Adds %.2f× for an %d%% chance to sink the ticket.",

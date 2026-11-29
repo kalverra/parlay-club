@@ -27,7 +27,7 @@ type GradeFactor struct {
 // PillarScore is one decomposed v2 quality meter for a leg or slip grade.
 type PillarScore struct {
 	Key     string   // "price_vig", "script_fit", "hit_chance"
-	Label   string   // "Price & Vig", "Script Fit", "Hit Chance"
+	Label   string   // "Price efficiency", "Script Fit", "Hit Chance"
 	Score   int      // 0..100
 	Tone    string   // "good", "neutral", "warn", "bad"
 	Summary string   // concise sharp-friend takeaway
@@ -129,6 +129,7 @@ type LegGrade struct {
 	LegID            int64
 	Letter           string           // "A", "B", "C", "D", "F", or "" when skipped
 	Score            int              // 0..100 (0 when skipped)
+	Breakdown        []GradeComponent // price, script, reach, cap rows that sum to Score
 	Fit              *LegFit          // fit with the slip's other graded legs; nil outside a 2+ leg slip
 	Factors          []GradeFactor    // applied adjustments in deterministic order
 	Pillars          []PillarScore    // v2 four-pillar breakdown (nil on v1)
@@ -152,6 +153,7 @@ type SlipGrade struct {
 	// this. Display surfaces read ShownLetter so a reach cap lowers what they show.
 	Letter           string           // build letter grade
 	Score            int              // 0..100
+	Breakdown        []GradeComponent // price, script, reach, cap rows that sum to Score
 	Capped           *ReachCap        // shown letter after Reach caps the build grade; nil when Reach did not lower the score
 	Summary          string           // one-line sharp-friend summary
 	Factors          []GradeFactor    // slip-level adjustments (correlation, parlay drag, chalk drag)

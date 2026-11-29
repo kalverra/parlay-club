@@ -18,7 +18,7 @@ const (
 	PillarScriptFit = "script_fit"
 	PillarHitChance = "hit_chance"
 
-	PillarLabelPriceVig  = "Price & Vig"
+	PillarLabelPriceVig  = "Price efficiency"
 	PillarLabelScriptFit = "Script Fit"
 	PillarLabelHitChance = "Hit Chance"
 
@@ -69,7 +69,7 @@ const (
 	gateNoteExplainOnly = "Explain-only until it beats real lines"
 )
 
-// PriceScoreAnchor maps a per-leg EV to a 0-100 Price & Vig score.
+// PriceScoreAnchor maps an edge to a 0-100 Price efficiency score.
 type PriceScoreAnchor struct {
 	EV    float64
 	Score float64
@@ -87,6 +87,12 @@ type V2Config struct {
 
 	PriceCurveAnchors []PriceScoreAnchor
 	SGPHoldPerLeg     float64
+
+	// PayoutDoublingMin and PayoutDoublingMax clamp D, the number of times a
+	// payout doubles. They bound how much a short or long price moves the
+	// Price efficiency score.
+	PayoutDoublingMin float64
+	PayoutDoublingMax float64
 
 	BandA int
 	BandB int
@@ -140,6 +146,9 @@ var DefaultV2Config = V2Config{
 		{EV: -0.25, Score: 42},
 	},
 	SGPHoldPerLeg: v2DefaultSGPHoldPerLeg,
+
+	PayoutDoublingMin: v2DefaultDoublingMin,
+	PayoutDoublingMax: v2DefaultDoublingMax,
 
 	BandA: RubricV1.BandA,
 	BandB: RubricV1.BandB,
@@ -338,7 +347,7 @@ func (e *V2Engine) scoreLegInternal(
 		marketProb = fairRef.Prob
 	}
 
-	pricePillar := scoreLegPriceVigPillar(
+	pricePillar, price := scoreLegPriceVigPillar(
 		leg,
 		calibratedProb,
 		sharp,
@@ -351,12 +360,25 @@ func (e *V2Engine) scoreLegInternal(
 	hitChancePillar := scoreHitChancePillar(calibratedProb)
 	ctxFactors, hasUnpricedDanger, hasUnpricedWarn := extractUnpricedFactors(findings)
 
-	score := pricePillar.Score
-	if hasUnpricedDanger || pricePillar.Score < v2SevereVigFloor {
+	subtotal := price.Points
+	score := subtotal
+	capNote := ""
+	switch {
+	case hasUnpricedDanger:
 		score = min(score, v2CapDangerMax)
-	} else if hasUnpricedWarn || fairRef.Source == FairSourceOneWayEst {
+		capNote = "an unpriced market warning outranks the price."
+	case price.Points < v2SevereVigFloor:
+		score = min(score, v2CapDangerMax)
+		capNote = "the price stays steep even after scaling."
+	case hasUnpricedWarn:
 		score = min(score, v2CapWarnMax)
+		capNote = "an unpriced heads-up sits on the pick."
+	case fairRef.Source == FairSourceOneWayEst:
+		score = min(score, v2CapWarnMax)
+		capNote = "the price leans on a typical book cut."
 	}
+	score = clampInt(score, 0, 100)
+	breakdown := buildLegBreakdown(price, score, subtotal, capNote, e.cfg)
 	factors := buildLegGradeFactors(
 		leg,
 		calibratedProb,
@@ -394,6 +416,7 @@ func (e *V2Engine) scoreLegInternal(
 			LegID:            leg.ID,
 			Letter:           letterForScore(score, e.cfg),
 			Score:            score,
+			Breakdown:        breakdown,
 			Factors:          factors,
 			Pillars:          []PillarScore{pricePillar, scriptPillar, hitChancePillar},
 			CalibratedProb:   calibratedProb,
@@ -1354,8 +1377,9 @@ func scoreLegPriceVigPillar(
 	lineEdge float64,
 	hasLineEdge bool,
 	cfg V2Config,
-) PillarScore {
+) (PillarScore, priceEval) {
 	if leg.Odds == 0 {
+		price := priceEval{Points: v2NeutralScore}
 		return PillarScore{
 			Key:     PillarPriceVig,
 			Label:   PillarLabelPriceVig,
@@ -1363,11 +1387,12 @@ func scoreLegPriceVigPillar(
 			Tone:    ToneNeutral,
 			Summary: "No retail odds listed to compare against fair value.",
 			Reasons: []string{"No retail odds listed to check price against."},
-		}
+		}, price
 	}
 
-	ev := parlay.FairEV(fairProb, leg.Odds)
-	score := evToPriceScore(ev, cfg)
+	price := evalLegPrice(leg, fairProb, cfg)
+	ev := price.EV
+	score := price.Points
 
 	fairAmerican := parlay.DecimalToAmerican(1 / clampProb(fairProb, v2MinClampedProb, v2MaxClampedProb))
 	reasons := make([]string, 0, 3)
@@ -1439,7 +1464,7 @@ func scoreLegPriceVigPillar(
 		Tone:    toneForScore(score),
 		Summary: reasons[0],
 		Reasons: reasons,
-	}
+	}, price
 }
 
 func evToPriceScore(ev float64, cfg V2Config) int {
@@ -2002,6 +2027,7 @@ func buildSingleLegSlipGrade(
 	return SlipGrade{
 		Letter:           only.grade.Letter,
 		Score:            only.grade.Score,
+		Breakdown:        slices.Clone(only.grade.Breakdown),
 		Summary:          summary,
 		Factors:          factors,
 		LegGrades:        legGrades,
@@ -2147,11 +2173,12 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 ) SlipGrade {
 	probs := aggregateMultiLegProbs(evals, gradedIdxs, est)
 
-	pricePillar := e.scoreSlipPriceVigPillar(
-		len(gradedIdxs),
+	doublings := slipPriceDoublings(evals, gradedIdxs, probs.estTicketDec, probs.combinedDec, e.cfg)
+	pricePillar, price := e.scoreSlipPriceVigPillar(
 		probs.jointProb,
 		probs.estTicketDec,
 		probs.hasTicketDec,
+		doublings,
 	)
 	scriptPillar, hasDangerConflict, hasWarnConflict := scoreSlipScriptFitPillar(
 		legs,
@@ -2164,21 +2191,52 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	)
 	hitChancePillar := scoreHitChancePillar(probs.jointProb)
 
-	score := pricePillar.Score
+	scriptPoints := 0
 	if !hasDangerConflict && !hasWarnConflict {
 		hasStack := hasRuleWarning(warnings, ruleStackShootout) || hasRuleWarning(warnings, ruleStackClockDrain)
 		if probs.corrMult >= 1.05 || hasStack {
-			score += v2CoherentStackCredit
+			scriptPoints = v2CoherentStackCredit
 		}
-		score = clampInt(score, 0, 100)
 	}
+	subtotal := price.Points + scriptPoints
+	score := subtotal
 
 	anyUnpricedDanger, anyUnpricedWarn := slipUnpricedCaps(evals, gradedIdxs)
-	if hasDangerConflict || probs.corrMult < 0.85 || pricePillar.Score < v2SevereVigFloor || anyUnpricedDanger {
+	capNote := ""
+	switch {
+	case hasDangerConflict:
 		score = min(score, v2CapDangerMax)
-	} else if hasWarnConflict || anyUnpricedWarn || probs.anyOneWayEst {
+		capNote = "two legs fight on this ticket."
+	case probs.corrMult < 0.85:
+		score = min(score, v2CapDangerMax)
+		capNote = "the legs drag on each other."
+	case price.Points < v2SevereVigFloor:
+		score = min(score, v2CapDangerMax)
+		capNote = "the ticket pays steep juice even after scaling."
+	case anyUnpricedDanger:
+		score = min(score, v2CapDangerMax)
+		capNote = "one leg has an unpriced danger."
+	case hasWarnConflict:
 		score = min(score, v2CapWarnMax)
+		capNote = "the script has a heads-up."
+	case anyUnpricedWarn:
+		score = min(score, v2CapWarnMax)
+		capNote = "one leg has an unpriced heads-up."
+	case probs.anyOneWayEst:
+		score = min(score, v2CapWarnMax)
+		capNote = "one leg leans on a typical book cut."
 	}
+	score = clampInt(score, 0, 100)
+
+	breakdown := buildSlipBreakdown(
+		price,
+		scriptPoints,
+		slipScriptLine(warnings, probs.corrMult),
+		score,
+		subtotal,
+		capNote,
+		e.cfg,
+	)
 
 	letter := letterForScore(score, e.cfg)
 	factors := e.buildSlipGradeFactors(
@@ -2228,6 +2286,7 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 	return SlipGrade{
 		Letter:           letter,
 		Score:            score,
+		Breakdown:        breakdown,
 		Summary:          summary,
 		Factors:          factors,
 		LegGrades:        legGrades,
@@ -2248,10 +2307,10 @@ func (e *V2Engine) buildMultiLegSlipGrade(
 }
 
 func (e *V2Engine) scoreSlipPriceVigPillar(
-	gradedCount int,
 	jointProb, ticketDec float64,
 	hasTicketDec bool,
-) PillarScore {
+	doublings float64,
+) (PillarScore, priceEval) {
 	if !hasTicketDec || ticketDec <= 1 {
 		return PillarScore{
 			Key:     PillarPriceVig,
@@ -2260,25 +2319,25 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 			Tone:    ToneNeutral,
 			Summary: "Missing retail odds on one or more legs.",
 			Reasons: []string{"Missing retail odds on one or more legs."},
-		}
+		}, priceEval{Points: v2NeutralScore}
 	}
 
-	jointEV := jointProb*ticketDec - 1.0
-	perLegEquivEV := math.Pow(max(1e-6, 1.0+jointEV), 1.0/float64(gradedCount)) - 1.0
-	score := evToPriceScore(perLegEquivEV, e.cfg)
+	price := evalTicketPrice(jointProb, ticketDec, doublings, e.cfg)
+	perDoublingEV := scaleToOneDoubling(price.EV, doublings)
+	score := price.Points
 
 	reasons := make([]string, 0, 3)
 	combinedAmerican := parlay.DecimalToAmerican(ticketDec)
 	fairCombinedAmerican := parlay.DecimalToAmerican(1.0 / clampProb(jointProb, 1e-6, 0.999))
 
 	switch {
-	case perLegEquivEV >= 0.02:
+	case perDoublingEV >= 0.02:
 		reasons = append(reasons, fmt.Sprintf(
 			"Combined payout %s beats fair ticket odds near %s.",
 			americanOddsText(combinedAmerican),
 			americanOddsText(fairCombinedAmerican),
 		))
-	case perLegEquivEV >= -0.055:
+	case perDoublingEV >= -0.055:
 		reasons = append(reasons, fmt.Sprintf(
 			"Combined payout %s sits close to fair ticket odds near %s.",
 			americanOddsText(combinedAmerican),
@@ -2300,7 +2359,7 @@ func (e *V2Engine) scoreSlipPriceVigPillar(
 		Tone:    toneForScore(score),
 		Summary: reasons[0],
 		Reasons: reasons,
-	}
+	}, price
 }
 
 func scoreSlipScriptFitPillar(
