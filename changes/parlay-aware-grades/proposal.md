@@ -2,6 +2,9 @@
 slug: parlay-aware-grades
 status: implementing
 created: "2026-11-28"
+accepted_by:
+    - Adam Hamrick
+accepted_at: "2026-11-29T03:00:59Z"
 summary: Let Reach cap the letter a slip shows while the build grade keeps grading price, show where a short slip is headed, and let the copy roast the bet.
 area: analyzer
 amends:

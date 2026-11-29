@@ -2104,6 +2104,10 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	}
 
 	open := slip.Status == db.SlipOpen
+	target := 0
+	if open {
+		target = slips.TargetLegs(len(members), slip.LegsPerMember, len(legs))
+	}
 	now := h.deps.now()
 	gamesByID, playerStats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
 	analysis, legGrades := analyzerView(
@@ -2112,7 +2116,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		playerStats,
 		names,
 		h.deps.GradingEngine,
-		slips.TargetLegs(len(members), slip.LegsPerMember, len(legs)),
+		target,
 	)
 	media, err := h.legMedia(ctx, legs, allWeekGames)
 	if err != nil {

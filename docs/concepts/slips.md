@@ -492,7 +492,8 @@ it as a full sentence under the Reach bar ("On pace for a Lottery ticket: about 
 favorite."). `analyzer.OnPaceFor` takes the geometric mean of the graded legs' calibrated joint chance, raises it to
 the slip's target—every member's `LegsPerMember` quota, or the legs already on the slip when that is larger, the same
 `slips.TargetLegs` the sibling `x/y Picks` label uses—and bands the result through the same Reach thresholds. The chip
-disappears once the slip reaches its target, when the slip has no Reach, and when no leg is graded.
+disappears once the slip reaches its target or once the slip locks, when the slip has no Reach, and when no leg is
+graded.
 
 Any slip member can grade any leg, not just their own, at any time; locking in or a kickoff does not stop a grade. The
 result chip on each leg opens a menu of `PENDING`, `WON`, `LOST`, `PUSH`, and `VOID`. Each choice sends

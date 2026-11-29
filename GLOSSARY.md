@@ -69,7 +69,7 @@ The Reach band a short slip would land in once every member fills their leg quot
 chance through the geometric mean of its graded legs' chances, so same-game correlation already in the slip carries
 through; a one-leg slip projects from that leg alone. The chip reads "On pace: Lottery ticket · 0.5% at 6", and the
 drawer carries the full line. It is a projection only: it never changes the shown letter, score, or reach cap, and it
-disappears once the slip has its target number of legs.
+disappears once the slip has its target number of legs or once it locks.
 
 _Avoid:_ projected win, destiny
 

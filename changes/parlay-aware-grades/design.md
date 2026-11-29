@@ -358,3 +358,7 @@ Risk: low (copy-only; role keys in the DOM are unchanged and the banned-phrase t
   `fitRoleReason`; add the banned-phrase test over every role reason, cap line, and on-pace line; update role label
   tests. Amend the **Leg role** entry in `GLOSSARY.md` with the new labels, and replace "never blames the picker" in
   `docs/reference/analyzer-rules.md` with the funny-not-preachy rule.
+
+## Reviews
+
+- [x] Final review: claude@claude-opus-5-5

@@ -908,7 +908,7 @@ func buildWhyPopovers(
 func buildModelCard() []string {
 	return []string{
 		"Market-grounded grades: scores retail prices against sharp books, consensus, or same-book two-way fair lines (legs with no reference show thin data).",
-		"Leg-count neutral: adding fair-priced legs never lowers the letter; the drawer's Market Reality box shows the ticket's book cut as a neutral fact.",
+		"Leg-count neutral: adding fair-priced legs never lowers the build letter, though Reach can cap the letter a long slip shows; the drawer's Market Reality box shows the ticket's book cut as a neutral fact.",
 		"Why the line is here: weather, matchups, and public trends explain the posted number without moving the grade; only unpriced injury or breaking risk caps it.",
 		"100% deterministic: plain Go rules over cached odds, nflverse usage, nfelo, weather, and injury reports.",
 	}
@@ -1084,7 +1084,7 @@ func guidePillars(_ analyzer.V2Config) []GuidePillarView {
 			Summary:    "Checks retail odds against Power-devigged sharp, consensus, or same-book two-way fair references.",
 			Points: []string{
 				"Power de-vigging accounts for favorite-longshot bias in player props and game lines across sharp, consensus, and same-book two-way pairs.",
-				"Scores per-leg EV against the fair reference so leg count never penalizes a parlay; ANYTIME_TD uses a one-way hold estimate capped at B.",
+				"Scores per-leg EV against the fair reference so leg count never penalizes a parlay's build score; ANYTIME_TD uses a one-way hold estimate capped at B.",
 				"Detects SGP correlation tax when a stack fits the script but the book's leg prices undercut the correlated joint probability.",
 			},
 		},

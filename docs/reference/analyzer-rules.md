@@ -462,8 +462,8 @@ an assumed `÷ 1.045` retail vig fallback:
   or `perLegEquivEV = pow(jointProb * EstTicketDec, 1/n) - 1` for multi-leg slips (where `EstimateJoint` receives
   `CalibratedProb`, which equals `FairRef.Prob` when ungated or the gated blend when a market's real-line gate passes).
   Piecewise-linear `PriceCurveAnchors`: `+2% -> 92`, `0% -> 86`, `-4.5% -> 77`, `-9% -> 67`, `-15% -> 55`, `-25% -> 42`.
-  Leg count never lowers the letter (no `ParlayVigDragStep`, no slip-level chalk drag, and no leg-count-only caps or
-  nudges). **Same-game ticket price**: `EstTicketDec` (the product of per-game estimated payouts) drives the slip
+  Leg count never lowers the build letter (no `ParlayVigDragStep`, no slip-level chalk drag, and no leg-count-only
+  caps or nudges). **Same-game ticket price**: `EstTicketDec` (the product of per-game estimated payouts) drives the slip
   `Price & Vig`, `TicketHoldPct`, and `VegasImpliedProb`; see
   [Estimated same-game payout](odds-math.md#estimated-same-game-payout) for the formula and hold table.
   `CorrTaxPct = 1 - EstTicketDec / combinedDecimal` is exposed on `SlipGrade` and its diagnostics. The old
@@ -504,7 +504,7 @@ an assumed `÷ 1.045` retail vig fallback:
   gains `"Responsible. Boring, but responsible."`; `Long shot` gains `"Bring snacks."`). `GradeView.OnPaceChip` shows
   the short glance/tray label (`"On pace: Lottery ticket · 0.5% at 6"`) and `GradeView.OnPaceLine` the full drawer
   line. The projection never touches `Capped`, `Letter`, or `Score`, and it disappears once the slip reaches its
-  target.
+  target or once the slip locks.
 
 ### Gaussian Copula Script Scoring (`CopulaArtifact.EstimateJoint`)
 

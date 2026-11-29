@@ -1750,6 +1750,19 @@ func TestSlipPanelAndTrayShowOnPaceForAShortSlip(t *testing.T) {
 			"the grade chips wrap at phone width instead of scrolling sideways")
 		assert.NotContains(t, text, "1 in", path)
 	}
+
+	// Locking the slip ends the projection: nobody can add the missing legs.
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+	path := fmt.Sprintf("/slips/%d", fixture.slip.ID)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, path)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `data-reach-chip="`, "a locked slip still grades", path)
+	assert.NotContains(t, body, "data-on-pace-chip", path, "a locked slip has no on-pace chip")
+	assert.NotContains(t, body, "data-on-pace-line", path, "a locked slip has no on-pace drawer line")
 }
 
 func TestTemplatesContainNoAlreadyInLineOrLikelyPricedIn(t *testing.T) {
