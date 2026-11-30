@@ -41,8 +41,21 @@ fi
 litestream replicate -config /etc/litestream.yml -exec /app/server &
 LITESTREAM_PID=$!
 
-trap 'kill -TERM "$LITESTREAM_PID" 2>/dev/null || true' TERM INT
+shutdown_requested=0
+trap 'shutdown_requested=1; kill -TERM "$LITESTREAM_PID" 2>/dev/null || true' TERM INT
 status=0
-wait "$LITESTREAM_PID" || status=$?
+while :; do
+	if wait "$LITESTREAM_PID"; then
+		status=0
+		break
+	else
+		status=$?
+	fi
+	if [ "$shutdown_requested" -eq 1 ] && kill -0 "$LITESTREAM_PID" 2>/dev/null; then
+		shutdown_requested=0
+		continue
+	fi
+	break
+done
 release_lease
 exit "$status"

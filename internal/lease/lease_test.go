@@ -19,6 +19,8 @@ import (
 )
 
 func TestParseGCSReplicaURL(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name       string
 		url        string
@@ -58,6 +60,8 @@ func TestParseGCSReplicaURL(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			bucket, obj, err := lease.ParseGCSReplicaURL(tc.url)
 			if tc.wantErr {
 				require.Error(t, err)
@@ -164,6 +168,8 @@ func (f *fakeGCS) handler() http.Handler {
 }
 
 func TestAcquire(t *testing.T) {
+	t.Parallel()
+
 	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
 
 	cases := []struct {
@@ -227,6 +233,8 @@ func TestAcquire(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			gcs := &fakeGCS{}
 			tc.setup(gcs)
 			srv := httptest.NewServer(gcs.handler())
@@ -249,9 +257,12 @@ func TestAcquire(t *testing.T) {
 }
 
 func TestRenewAndRelease(t *testing.T) {
-	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+	t.Parallel()
 
 	t.Run("renew updates generation and expiry", func(t *testing.T) {
+		t.Parallel()
+		now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+
 		gcs := &fakeGCS{}
 		srv := httptest.NewServer(gcs.handler())
 		defer srv.Close()
@@ -276,6 +287,9 @@ func TestRenewAndRelease(t *testing.T) {
 	})
 
 	t.Run("renew returns ErrLeaseLost when stolen", func(t *testing.T) {
+		t.Parallel()
+		now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+
 		gcs := &fakeGCS{}
 		srv := httptest.NewServer(gcs.handler())
 		defer srv.Close()

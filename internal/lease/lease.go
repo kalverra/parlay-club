@@ -140,10 +140,7 @@ func (t *metadataTokenTransport) getToken(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("decode metadata token: %w", err)
 	}
 	t.token = payload.AccessToken
-	ttl := time.Duration(payload.ExpiresIn)*time.Second - 30*time.Second
-	if ttl < 10*time.Second {
-		ttl = 10 * time.Second
-	}
+	ttl := max(time.Duration(payload.ExpiresIn)*time.Second-30*time.Second, 10*time.Second)
 	t.expiry = time.Now().Add(ttl)
 	return t.token, nil
 }
@@ -267,6 +264,7 @@ func (s *GCSStore) Write(ctx context.Context, rec Record, ifGenMatch int64) (int
 	return gen, nil
 }
 
+// Delete removes the lock object only if its generation matches ifGenMatch.
 func (s *GCSStore) Delete(ctx context.Context, ifGenMatch int64) error {
 	u := fmt.Sprintf("%s/storage/v1/b/%s/o/%s?ifGenerationMatch=%d",
 		s.baseURL, url.PathEscape(s.bucket), url.PathEscape(s.object), ifGenMatch)
@@ -386,7 +384,7 @@ func (m *Manager) Release(ctx context.Context, current State) error {
 // SaveState writes lease state atomically to a local file for handoff between
 // entrypoint acquire/release and the running server.
 func SaveState(path string, st State) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return err
 	}
 	data, err := json.Marshal(st)
@@ -402,6 +400,7 @@ func SaveState(path string, st State) error {
 
 // LoadState reads lease state from a local file.
 func LoadState(path string) (State, error) {
+	//nolint:gosec // path is derived from local DB_PATH config, not user input.
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return State{}, err
@@ -428,7 +427,13 @@ type Watcher struct {
 }
 
 // NewWatcher wraps an acquired State for periodic and request-driven renewal.
-func NewWatcher(mgr *Manager, statePath string, initial State, renewInterval time.Duration, onLost func(error)) *Watcher {
+func NewWatcher(
+	mgr *Manager,
+	statePath string,
+	initial State,
+	renewInterval time.Duration,
+	onLost func(error),
+) *Watcher {
 	if renewInterval <= 0 {
 		renewInterval = DefaultRenewInterval
 	}
