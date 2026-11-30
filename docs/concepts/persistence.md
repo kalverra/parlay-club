@@ -55,6 +55,8 @@ rebuild answers an error and the next reset can try again. The normal `./data/pa
 `deploy/entrypoint.sh` runs as the container's entrypoint:
 
 ```sh
+/app/server -lease-acquire
+
 litestream restore \
 	-if-db-not-exists \
 	-if-replica-exists \
@@ -62,9 +64,11 @@ litestream restore \
 	-config /etc/litestream.yml \
 	"$DB_PATH"
 
-exec litestream replicate -config /etc/litestream.yml -exec /app/server
+litestream replicate -config /etc/litestream.yml -exec /app/server &
+# ... wait for SIGTERM/exit, then /app/server -lease-release
 ```
 
+- For `gs://` replicas, `-lease-acquire` acquires `<replica-url>/writer.lock` in GCS using `ifGenerationMatch` CAS (45s TTL) before `litestream restore`. If another instance holds an unexpired lease, the booting container waits briefly and exits 1 if still held, preventing two Cloud Run instances from writing to the same replica if autoscaling briefly overlaps them. The running server renews the lease every 15s (and on request activity) and exits immediately if it ever loses the lease; `entrypoint.sh` releases it only after `litestream replicate` finishes its final sync.
 - `DB_PATH` defaults to `/data/parlay.db`.
 - The replica URL is `LITESTREAM_REPLICA_URL` when set, otherwise `gs://$LITESTREAM_BUCKET/parlay.db`. With neither set,
   the entrypoint exits 1 rather than starting without a backup.

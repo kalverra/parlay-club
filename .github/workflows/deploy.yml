@@ -387,8 +387,8 @@ jobs:
               --min-instances 0 \
               --max-instances 1 \
               --concurrency 80 \
-              --cpu 2 \
-              --memory 2Gi \
+              --cpu 1 \
+              --memory 1Gi \
               --execution-environment=gen2 \
               --timeout 3600 \
               --cpu-boost \

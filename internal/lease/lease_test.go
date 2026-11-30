@@ -1,0 +1,304 @@
+package lease_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/lease"
+)
+
+func TestParseGCSReplicaURL(t *testing.T) {
+	cases := []struct {
+		name       string
+		url        string
+		wantBucket string
+		wantObject string
+		wantErr    bool
+	}{
+		{
+			name:       "standard prefix",
+			url:        "gs://parlay-club-parlay-litestream/parlay-recovered-20261130",
+			wantBucket: "parlay-club-parlay-litestream",
+			wantObject: "parlay-recovered-20261130/writer.lock",
+		},
+		{
+			name:       "trailing slash",
+			url:        "gs://parlay-club-parlay-litestream/parlay.db/",
+			wantBucket: "parlay-club-parlay-litestream",
+			wantObject: "parlay.db/writer.lock",
+		},
+		{
+			name:       "bucket root",
+			url:        "gs://parlay-club-parlay-litestream",
+			wantBucket: "parlay-club-parlay-litestream",
+			wantObject: "writer.lock",
+		},
+		{
+			name:    "file scheme rejected",
+			url:     "file:///tmp/replica",
+			wantErr: true,
+		},
+		{
+			name:    "empty rejected",
+			url:     "",
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, obj, err := lease.ParseGCSReplicaURL(tc.url)
+			if tc.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantBucket, bucket)
+			assert.Equal(t, tc.wantObject, obj)
+		})
+	}
+}
+
+type fakeGCS struct {
+	mu         sync.Mutex
+	exists     bool
+	generation int64
+	body       []byte
+	onRead     func(reads int)
+	reads      int
+}
+
+func (f *fakeGCS) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+
+		// Upload endpoint: POST /upload/storage/v1/b/{bucket}/o
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/upload/storage/v1/b/") {
+			wantGenStr := r.URL.Query().Get("ifGenerationMatch")
+			wantGen, err := strconv.ParseInt(wantGenStr, 10, 64)
+			if err != nil {
+				http.Error(w, "bad ifGenerationMatch", http.StatusBadRequest)
+				return
+			}
+			currentGen := int64(0)
+			if f.exists {
+				currentGen = f.generation
+			}
+			if wantGen != currentGen {
+				http.Error(w, "precondition failed", http.StatusPreconditionFailed)
+				return
+			}
+			data, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			f.exists = true
+			f.generation++
+			f.body = data
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"generation": strconv.FormatInt(f.generation, 10),
+			})
+			return
+		}
+
+		// Metadata or media GET: /storage/v1/b/{bucket}/o/{object}
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/storage/v1/b/") {
+			f.reads++
+			if f.onRead != nil {
+				f.onRead(f.reads)
+			}
+			if !f.exists {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			if r.URL.Query().Get("alt") == "media" {
+				w.Header().Set("X-Goog-Generation", strconv.FormatInt(f.generation, 10))
+				_, _ = w.Write(f.body)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"generation": strconv.FormatInt(f.generation, 10),
+			})
+			return
+		}
+
+		// DELETE /storage/v1/b/{bucket}/o/{object}
+		if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/storage/v1/b/") {
+			if !f.exists {
+				http.Error(w, "not found", http.StatusNotFound)
+				return
+			}
+			wantGenStr := r.URL.Query().Get("ifGenerationMatch")
+			wantGen, err := strconv.ParseInt(wantGenStr, 10, 64)
+			if err != nil {
+				http.Error(w, "bad ifGenerationMatch", http.StatusBadRequest)
+				return
+			}
+			if wantGen != f.generation {
+				http.Error(w, "precondition failed", http.StatusPreconditionFailed)
+				return
+			}
+			f.exists = false
+			f.body = nil
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		http.Error(w, "unsupported", http.StatusMethodNotAllowed)
+	})
+}
+
+func TestAcquire(t *testing.T) {
+	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name      string
+		setup     func(f *fakeGCS)
+		wantErr   error
+		wantGen   int64
+		wantHoldr string
+	}{
+		{
+			name:      "empty bucket acquires immediately",
+			setup:     func(_ *fakeGCS) {},
+			wantGen:   1,
+			wantHoldr: "inst-b",
+		},
+		{
+			name: "active lease held by another instance returns ErrLeaseHeld",
+			setup: func(f *fakeGCS) {
+				f.exists = true
+				f.generation = 4
+				f.body, _ = json.Marshal(lease.Record{
+					Holder:    "inst-a",
+					ExpiresAt: now.Add(30 * time.Second),
+				})
+			},
+			wantErr: lease.ErrLeaseHeld,
+		},
+		{
+			name: "active lease released during wait succeeds",
+			setup: func(f *fakeGCS) {
+				f.exists = true
+				f.generation = 4
+				f.body, _ = json.Marshal(lease.Record{
+					Holder:    "inst-a",
+					ExpiresAt: now.Add(30 * time.Second),
+				})
+				f.onRead = func(reads int) {
+					if reads >= 2 {
+						f.exists = false
+						f.body = nil
+					}
+				}
+			},
+			wantGen:   5,
+			wantHoldr: "inst-b",
+		},
+		{
+			name: "expired lease is stolen via CAS",
+			setup: func(f *fakeGCS) {
+				f.exists = true
+				f.generation = 7
+				f.body, _ = json.Marshal(lease.Record{
+					Holder:    "inst-dead",
+					ExpiresAt: now.Add(-5 * time.Second),
+				})
+			},
+			wantGen:   8,
+			wantHoldr: "inst-b",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gcs := &fakeGCS{}
+			tc.setup(gcs)
+			srv := httptest.NewServer(gcs.handler())
+			defer srv.Close()
+
+			store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+			mgr := lease.NewManager(store, "inst-b", 45*time.Second)
+			mgr.Now = func() time.Time { return now }
+
+			state, err := mgr.Acquire(context.Background(), 25*time.Millisecond, 5*time.Millisecond)
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantHoldr, state.Holder)
+			assert.Equal(t, tc.wantGen, state.Generation)
+		})
+	}
+}
+
+func TestRenewAndRelease(t *testing.T) {
+	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
+
+	t.Run("renew updates generation and expiry", func(t *testing.T) {
+		gcs := &fakeGCS{}
+		srv := httptest.NewServer(gcs.handler())
+		defer srv.Close()
+
+		store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+		mgr := lease.NewManager(store, "inst-a", 45*time.Second)
+		mgr.Now = func() time.Time { return now }
+
+		state, err := mgr.Acquire(context.Background(), 10*time.Millisecond, 2*time.Millisecond)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), state.Generation)
+
+		now = now.Add(15 * time.Second)
+		next, err := mgr.Renew(context.Background(), state)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), next.Generation)
+		assert.Equal(t, now.Add(45*time.Second), next.ExpiresAt)
+
+		// Release deletes the lock cleanly.
+		require.NoError(t, mgr.Release(context.Background(), next))
+		assert.False(t, gcs.exists)
+	})
+
+	t.Run("renew returns ErrLeaseLost when stolen", func(t *testing.T) {
+		gcs := &fakeGCS{}
+		srv := httptest.NewServer(gcs.handler())
+		defer srv.Close()
+
+		store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+		mgr := lease.NewManager(store, "inst-a", 45*time.Second)
+		mgr.Now = func() time.Time { return now }
+
+		state, err := mgr.Acquire(context.Background(), 10*time.Millisecond, 2*time.Millisecond)
+		require.NoError(t, err)
+
+		// Simulate another instance stealing the lock.
+		gcs.mu.Lock()
+		gcs.generation = 99
+		gcs.body, _ = json.Marshal(lease.Record{Holder: "inst-b", ExpiresAt: now.Add(45 * time.Second)})
+		gcs.mu.Unlock()
+
+		_, err = mgr.Renew(context.Background(), state)
+		require.ErrorIs(t, err, lease.ErrLeaseLost)
+
+		// Release by old holder must NOT delete inst-b's lock.
+		require.NoError(t, mgr.Release(context.Background(), state))
+		assert.True(t, gcs.exists)
+		assert.Equal(t, int64(99), gcs.generation)
+	})
+}

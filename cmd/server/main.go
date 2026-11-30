@@ -3,8 +3,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"net/http/pprof"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +37,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/lease"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/push"
 	"github.com/kalverra/parlay-club/internal/refresh"
@@ -70,6 +74,22 @@ const reminderTimeout = time.Minute
 const preGameOddsTick = 60 * time.Second
 
 func main() {
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "-lease-acquire":
+			if err := runLeaseAcquire(); err != nil {
+				fmt.Fprintf(os.Stderr, "parlay-club: lease acquire: %v\n", err)
+				os.Exit(1)
+			}
+			return
+		case "-lease-release":
+			if err := runLeaseRelease(); err != nil {
+				fmt.Fprintf(os.Stderr, "parlay-club: lease release: %v\n", err)
+				os.Exit(1)
+			}
+			return
+		}
+	}
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "parlay-club: %v\n", err)
 		os.Exit(1)
@@ -256,24 +276,29 @@ func run() error {
 		Now:        appNow,
 	})
 
+	handler := withPprof(
+		withRequestTiming(logger, !cfg.IsProd())(newMux(
+			shell,
+			web.StaticHandler(),
+			web.ScreenshotHandler(store, logger),
+			newHealthzHandler(database, logger),
+			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
+			newReminderHandler(cfg.ReminderToken, reminderService, logger),
+			handlers,
+			groupHandlers,
+			scope,
+			kick,
+			sandboxApp,
+		)),
+		cfg.IsProd(),
+	)
+	if watcher := startLeaseWatcher(ctx, cfg.DBPath, logger); watcher != nil {
+		handler = withLeaseCheck(watcher, handler)
+	}
+
 	server := &http.Server{
-		Addr: net.JoinHostPort("", strconv.Itoa(cfg.Port)),
-		Handler: withPprof(
-			withRequestTiming(logger, !cfg.IsProd())(newMux(
-				shell,
-				web.StaticHandler(),
-				web.ScreenshotHandler(store, logger),
-				newHealthzHandler(database, logger),
-				newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
-				newReminderHandler(cfg.ReminderToken, reminderService, logger),
-				handlers,
-				groupHandlers,
-				scope,
-				kick,
-				sandboxApp,
-			)),
-			cfg.IsProd(),
-		),
+		Addr:              net.JoinHostPort("", strconv.Itoa(cfg.Port)),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	return listenAndServe(ctx, logger, server, shutdownHooks{
@@ -869,4 +894,105 @@ func withPprof(next http.Handler, isProd bool) http.Handler {
 	}
 	mux.Handle("/", next)
 	return mux
+}
+
+func leaseStatePath(dbPath string) string {
+	if dbPath == "" {
+		dbPath = "/data/parlay.db"
+	}
+	return filepath.Join(filepath.Dir(dbPath), ".writer.lease")
+}
+
+func newLeaseManager(ctx context.Context, holder string) (*lease.Manager, bool, error) {
+	replicaURL := strings.TrimSpace(os.Getenv("LITESTREAM_REPLICA_URL"))
+	if replicaURL == "" {
+		if bucket := strings.TrimSpace(os.Getenv("LITESTREAM_BUCKET")); bucket != "" {
+			replicaURL = "gs://" + bucket + "/parlay.db"
+		}
+	}
+	if !strings.HasPrefix(replicaURL, "gs://") {
+		return nil, false, nil
+	}
+	bucket, object, err := lease.ParseGCSReplicaURL(replicaURL)
+	if err != nil {
+		return nil, false, err
+	}
+	client, err := lease.DefaultGCSClient(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	store := lease.NewGCSStore(client, "", bucket, object)
+	return lease.NewManager(store, holder, lease.DefaultTTL), true, nil
+}
+
+func newHolderID() string {
+	host, _ := os.Hostname()
+	var buf [6]byte
+	_, _ = rand.Read(buf[:])
+	return fmt.Sprintf("%s-%d-%s", host, os.Getpid(), hex.EncodeToString(buf[:]))
+}
+
+func runLeaseAcquire() error {
+	ctx, cancel := context.WithTimeout(context.Background(), lease.DefaultAcquireWait+10*time.Second)
+	defer cancel()
+
+	mgr, enabled, err := newLeaseManager(ctx, newHolderID())
+	if err != nil || !enabled {
+		return err
+	}
+	st, err := mgr.Acquire(ctx, lease.DefaultAcquireWait, lease.DefaultPollInterval)
+	if err != nil {
+		return err
+	}
+	return lease.SaveState(leaseStatePath(os.Getenv("DB_PATH")), st)
+}
+
+func runLeaseRelease() error {
+	path := leaseStatePath(os.Getenv("DB_PATH"))
+	st, err := lease.LoadState(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	defer func() { _ = os.Remove(path) }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	mgr, enabled, err := newLeaseManager(ctx, st.Holder)
+	if err != nil || !enabled {
+		return err
+	}
+	return mgr.Release(ctx, st)
+}
+
+func startLeaseWatcher(ctx context.Context, dbPath string, logger zerolog.Logger) *lease.Watcher {
+	path := leaseStatePath(dbPath)
+	st, err := lease.LoadState(path)
+	if err != nil {
+		return nil
+	}
+	mgr, enabled, err := newLeaseManager(ctx, st.Holder)
+	if err != nil || !enabled {
+		if err != nil {
+			logger.Error().Err(err).Msg("init lease manager")
+		}
+		return nil
+	}
+	w := lease.NewWatcher(mgr, path, st, lease.DefaultRenewInterval, func(err error) {
+		logger.Error().Err(err).Str("holder", st.Holder).Msg("writer lease lost; exiting to prevent split-brain")
+		os.Exit(1)
+	})
+	go w.Run(ctx)
+	return w
+}
+
+func withLeaseCheck(w *lease.Watcher, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" && r.URL.Path != "/readyz" {
+			_ = w.EnsureFresh(r.Context())
+		}
+		next.ServeHTTP(rw, r)
+	})
 }
