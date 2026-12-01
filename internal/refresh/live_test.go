@@ -312,7 +312,6 @@ func TestSyncLiveScopingAndZeroPaidCalls(t *testing.T) {
 	props := &fakePropsClient{}
 	fallbackProps := &fakeFallbackPropsClient{}
 	forecast := &countingForecast{}
-	projections := &fakeProjections{}
 	nflv := &fakeNFLverseClient{}
 
 	svc := New(Deps{
@@ -324,7 +323,6 @@ func TestSyncLiveScopingAndZeroPaidCalls(t *testing.T) {
 		FallbackLines: lines,
 		Props:         props,
 		FallbackProps: fallbackProps,
-		Projections:   projections,
 		NFLverse:      nflv,
 		Now:           func() time.Time { return now },
 		Logger:        zerolog.Nop(),
@@ -346,7 +344,6 @@ func TestSyncLiveScopingAndZeroPaidCalls(t *testing.T) {
 	assert.Zero(t, fallbackProps.eventsCalls, "SyncLive must not call fallback props events")
 	assert.Zero(t, fallbackProps.eventPropsCalls, "SyncLive must not call fallback paid props")
 	assert.Zero(t, fallbackProps.scopedCalls, "SyncLive must not call fallback scoped props")
-	assert.Zero(t, projections.calls.Load(), "SyncLive must not call nfelo")
 	assert.Zero(t, nflv.calls, "SyncLive must not call nflverse")
 }
 

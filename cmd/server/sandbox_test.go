@@ -274,10 +274,6 @@ func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEmpty(t, rows, "the featured game has matched prices")
 
-	_, hasProjection, err := store.NfeloForGame(t.Context(), sandbox.FeaturedGameID)
-	require.NoError(t, err)
-	assert.True(t, hasProjection, "nfelo projections landed for the slate")
-
 	responses, err := store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, responses, "replayed calls never enter the response archive")
@@ -1551,7 +1547,6 @@ func syncKeys(t *testing.T, store *db.Store, week db.Week) []string {
 
 	add(refresh.ScoreboardSource)
 	add(refresh.OddsLinesSource)
-	add(refresh.NfeloProjectionsSource)
 	add(refresh.NFLverseSource(week.Season))
 	add(refresh.OddsPropsSource(sandbox.FeaturedGameID))
 	add(refresh.RosterSource(sandbox.FeaturedHomeESPNID))

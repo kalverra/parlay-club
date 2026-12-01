@@ -72,7 +72,7 @@ func TestSyncNFLverseWritesTablesAndPublishesOnce(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
-	store, week, _ := nfeloTestStore(t, now)
+	store, week, _ := weekTestStore(t, now)
 	publisher := &recordingPublisher{}
 	client := &fakeNFLverseClient{
 		players: []nflverse.Player{
@@ -462,7 +462,7 @@ func TestNFLverseFailureKeepsRowsAndBacksOff(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
-	store, week, game := nfeloTestStore(t, now)
+	store, week, game := weekTestStore(t, now)
 
 	seeded := db.NFLverseTeamWeek{
 		Season:     2026,
@@ -519,7 +519,7 @@ func TestNFLverseEndToEndWithSandboxFixtures(t *testing.T) {
 	httpClient := &http.Client{Transport: transport}
 
 	now := sandbox.MorningTime()
-	store, week, _ := nfeloTestStore(t, now)
+	store, week, _ := weekTestStore(t, now)
 	service := New(Deps{
 		Store:    store,
 		NFLverse: nflverse.NewClient("", httpClient),
@@ -548,7 +548,7 @@ func TestSyncNFLverseFFOpportunityFailsSoftAndKeepsCarryShareCPOE(t *testing.T) 
 	t.Parallel()
 
 	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
-	store, week, _ := nfeloTestStore(t, now)
+	store, week, _ := weekTestStore(t, now)
 	client := &fakeNFLverseClient{
 		players: []nflverse.Player{
 			{GSISID: "00-0036442", PFRID: "BurrJo01", ESPNID: "3915511", DisplayName: "Joe Burrow", Position: "QB"},

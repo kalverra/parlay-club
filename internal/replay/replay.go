@@ -71,15 +71,10 @@ func loadSlipsWeek(
 	if err != nil {
 		return ReplayedWeek{}, false, fmt.Errorf("load week %d games: %w", week.ID, err)
 	}
-	gameByDBID, gameIDs := indexWeekGames(weekGames)
+	gameByDBID := indexWeekGames(weekGames)
 
 	athleteIDs := analyzer.DistinctLegPlayerIDs(rawLegs)
 	nflverseData := loadPriorNFLverse(ctx, store, week, athleteIDs)
-
-	nfeloByGame, err := store.NfeloForGames(ctx, gameIDs)
-	if err != nil {
-		nfeloByGame = nil
-	}
 
 	gamesMap := make(map[string]analyzer.Game, len(weekGames))
 	positionByID := make(map[string]string)
@@ -90,7 +85,7 @@ func loadSlipsWeek(
 	linesCache := make(map[string]decodedLinesSnapshot)
 
 	for _, g := range weekGames {
-		converted := buildBasePreKickoffGame(g, nfeloByGame, nflverseData)
+		converted := buildBasePreKickoffGame(g, nflverseData)
 
 		if referencedGames[g.ID] {
 			injuries, rosterPositions, rosterPlayers, hasInj := loadArchivedGameInjuries(ctx, store, g)
@@ -151,29 +146,19 @@ func loadSlipsWeek(
 	}, true, nil
 }
 
-func indexWeekGames(weekGames []db.Game) (map[string]db.Game, []string) {
+func indexWeekGames(weekGames []db.Game) map[string]db.Game {
 	gameByDBID := make(map[string]db.Game, len(weekGames))
-	gameIDs := make([]string, 0, len(weekGames))
 	for _, g := range weekGames {
 		gameByDBID[g.ID] = g
-		gameIDs = append(gameIDs, g.ID)
 	}
-	return gameByDBID, gameIDs
+	return gameByDBID
 }
 
-func buildBasePreKickoffGame(
-	g db.Game,
-	nfeloByGame map[string]db.NfeloGame,
-	nflverseData priorNFLverseData,
-) analyzer.Game {
-	var proj *db.NfeloGame
-	if p, ok := nfeloByGame[g.ID]; ok {
-		proj = &p
-	}
-	// Reconstruct pre-kickoff game state as scheduled so GameFromDB attaches nfelo.
+func buildBasePreKickoffGame(g db.Game, nflverseData priorNFLverseData) analyzer.Game {
+	// Reconstruct pre-kickoff game state as scheduled for a stable snapshot.
 	preKickoffGame := g
 	preKickoffGame.Status = db.GameScheduled
-	return analyzer.GameFromDB(preKickoffGame, proj, nflverseData.teamEPA)
+	return analyzer.GameFromDB(preKickoffGame, nflverseData.teamEPA)
 }
 
 func mergePositions(dst, src map[string]string) {
@@ -244,9 +229,6 @@ func accumulateLegCoverage(
 		cov.WithInjuries++
 	}
 	if g, ok := gamesMap[rl.Leg.GameID]; ok {
-		if g.Nfelo != nil {
-			cov.WithNfelo++
-		}
 		if analyzer.HasSharpBenchmark(g, rl.Leg) {
 			cov.WithSharp++
 		}

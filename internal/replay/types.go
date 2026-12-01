@@ -15,7 +15,6 @@ type DataCoverage struct {
 	WithL5Fallback int `json:"with_l5_fallback,omitempty"`
 	WithInjuries   int `json:"with_injuries"`
 	WithNFLVerse   int `json:"with_nflverse"`
-	WithNfelo      int `json:"with_nfelo"`
 	WithOdds       int `json:"with_odds"`
 	WithSharp      int `json:"with_sharp,omitempty"`
 }

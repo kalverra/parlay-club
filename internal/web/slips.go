@@ -313,7 +313,6 @@ type LegView struct {
 	Odds            string
 	ImpliedChance   string
 	ImpliedHuman    string
-	Model           string // nfelo chip; "" when there is no fresh model
 	SplitLine       string
 	Review          LegReviewView
 	Result          string
@@ -2125,7 +2124,6 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		legs,
 		names,
 		owners,
-		gamesByID,
 		review.Legs,
 		media,
 		open,
@@ -2589,7 +2587,6 @@ func legViews(
 	legs []db.Leg,
 	names map[int64]string,
 	owners map[int64]User,
-	games map[string]analyzer.Game,
 	legReviews map[int64]LegReviewView,
 	media legMediaIndex,
 	open, liveMode, hasUser, viewerIsMember bool,
@@ -2624,7 +2621,6 @@ func legViews(
 			Odds:          formatOdds(leg.Odds),
 			ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
 			ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
-			Model:         legModel(leg, games),
 			SplitLine:     splitLines[leg.ID],
 			Review:        legReviews[leg.ID],
 			Result:        string(leg.Result),

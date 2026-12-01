@@ -32,7 +32,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
-	"github.com/kalverra/parlay-club/internal/ingest/nfelo"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
@@ -349,7 +348,7 @@ func newIngestClient(store *db.Store) *http.Client {
 }
 
 // newBulkClient builds a non-archiving HTTP client for large season datasets
-// (nflverse and nfelo) that upsert directly into their parsed tables.
+// (nflverse) that upsert directly into their parsed tables.
 func newBulkClient(ingestClient *http.Client) *http.Client {
 	timeout := ingestTimeout
 	if ingestClient != nil && ingestClient.Timeout > 0 {
@@ -382,7 +381,6 @@ func newProdServices(
 		Forecast:      weather.NewClient("", ingestClient),
 		Lines:         odds.NewClient("", cfg.OddsAPIKey, ingestClient),
 		FallbackLines: odds.NewClient(odds.TheOddsAPIBaseURL, cfg.TheOddsAPIKey, ingestClient),
-		Projections:   nfelo.NewClient("", bulkClient),
 		NFLverse:      nflverse.NewClient("", bulkClient),
 		Slips:         slipService,
 		Publisher:     hub,

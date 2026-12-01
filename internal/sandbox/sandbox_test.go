@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
-	"github.com/kalverra/parlay-club/internal/ingest/nfelo"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
 	"github.com/kalverra/parlay-club/internal/refresh"
@@ -29,7 +28,7 @@ func TestWeek9RegistryPreloadsEveryResponse(t *testing.T) {
 	t.Parallel()
 
 	fixtures := week9Registry(t).Fixtures()
-	require.Len(t, fixtures, 104, "the morning set plus a full response set for each later stage")
+	require.Len(t, fixtures, 100, "the morning set plus a full response set for each later stage")
 
 	names := make(map[string]bool, len(fixtures))
 	byStage := make(map[sandbox.Stage][]sandbox.Fixture, len(sandbox.Stages()))
@@ -54,13 +53,13 @@ func TestWeek9RegistryPreloadsEveryResponse(t *testing.T) {
 
 	assert.Equal(
 		t,
-		61,
+		57,
 		captured,
-		"morning captures plus the reused events, lines, projections, nflverse CSVs, Lumen forecast, and research in each stage",
+		"morning captures plus the reused events, lines, nflverse CSVs, Lumen forecast, and research in each stage",
 	)
 	assert.Equal(t, 43, derived, "scripted scoreboards, the hand-built props board, and derived forecasts")
 	for _, stage := range sandbox.Stages() {
-		assert.Len(t, byStage[stage], 26, "stage %s has a complete response set", stage)
+		assert.Len(t, byStage[stage], 25, "stage %s has a complete response set", stage)
 		scoreboards := 0
 		for _, fixture := range byStage[stage] {
 			assert.Equal(t, stage, fixture.Stage, fixture.Name)
@@ -249,34 +248,6 @@ func TestWeek9WeatherReplaysEveryMorningForecast(t *testing.T) {
 		WindMPH:     11.2,
 		WindGustMPH: 19.5,
 	}, forecasts["401873045"], "the derived Arrowhead forecast")
-}
-
-func TestWeek9ProjectionsReplayThroughNfelo(t *testing.T) {
-	t.Parallel()
-
-	client := replayClient(t)
-	board := week9Board(t, client)
-
-	projections, err := nfelo.NewClient("", client).Projections(t.Context())
-	require.NoError(t, err)
-
-	type projectionKey struct {
-		home string
-		away string
-	}
-	week9 := make(map[projectionKey]nfelo.Projection)
-	for _, projection := range projections {
-		if projection.Season != 2026 || projection.Week != 9 {
-			continue
-		}
-		week9[projectionKey{home: projection.Home, away: projection.Away}] = projection
-	}
-	require.Len(t, week9, 15, "the CSV's whole week 9 is readable, including the Thursday game")
-
-	for _, game := range board.Games {
-		key := projectionKey{home: game.Home.Abbreviation, away: game.Away.Abbreviation}
-		assert.Contains(t, week9, key, game.ID)
-	}
 }
 
 func TestWeek9FeaturedPropsReplayThroughParlayAPI(t *testing.T) {

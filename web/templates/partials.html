@@ -754,15 +754,6 @@
                     + Add
                   </button>
                 {{end}}
-                {{if .Model}}
-                  <span class="inline-flex items-center gap-1">
-                    <span
-                      class="whitespace-nowrap rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted"
-                      >{{.Model}}</span
-                    >
-                    {{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-nfelo" $.Slip.ID) "Label" "What this model chip means")}}
-                  </span>
-                {{end}}
                 {{template "leg-review-pills" .Review}}
                 {{if .CanGrade}}
                   <details class="relative">

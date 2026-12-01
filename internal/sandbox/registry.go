@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
-	"github.com/kalverra/parlay-club/internal/ingest/nfelo"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
@@ -480,8 +479,7 @@ func week9Fixtures() ([]Fixture, error) {
 }
 
 // morningFixtures is the baseline response set: the full scheduled slate, game
-// lines, nfelo projections, every outdoor forecast, and the featured game's
-// lazy prop board.
+// lines, every outdoor forecast, and the featured game's lazy prop board.
 func morningFixtures() ([]Fixture, error) {
 	fixtures := []Fixture{
 		{
@@ -535,15 +533,6 @@ func morningFixtures() ([]Fixture, error) {
 			Header:     creditHeader(614, 6, 3),
 			Provenance: Derived,
 			Note:       "Hand-built fixture shaped like Parlay API's /props response, not a live capture.",
-		},
-		{
-			Name:       "nfelo-week-9-projections",
-			Stage:      Morning,
-			Method:     http.MethodGet,
-			URL:        nfelo.DefaultBaseURL + "/historic_projected_spreads.csv",
-			File:       "internal/ingest/nfelo/testdata/historic_projected_spreads.csv",
-			Provenance: Captured,
-			Note:       "The real nfelo file saved on 2026-11-09, unedited; it includes 2026 week 9.",
 		},
 		{
 			Name:       "nflverse-players",
@@ -647,8 +636,8 @@ func week9FeaturedResearch() []Fixture {
 
 // week9StageScoreboards overrides the scoreboard for each later stage. Every
 // other supporting response is reused from the morning set, because a stage
-// refresh still needs lines, projections, and forecasts that are due at its
-// clock. The files are derived from the captured week 9 slate.
+// refresh still needs lines and forecasts that are due at its clock. The files
+// are derived from the captured week 9 slate.
 var week9StageScoreboards = []Fixture{
 	{
 		Name:       "espn-week-9-scoreboard-early-loss",

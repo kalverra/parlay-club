@@ -24,7 +24,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
-	"github.com/kalverra/parlay-club/internal/ingest/nfelo"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
@@ -43,8 +42,6 @@ const (
 	// OddsLinesEnrichSource is the sync_state key for game-line link enrichment
 	// from The Odds API.
 	OddsLinesEnrichSource = "odds:lines:enrich"
-	// NfeloProjectionsSource is nfelo's model spreads and QB adjustments.
-	NfeloProjectionsSource = "nfelo:projections"
 	// GradeSource is the sync_state key for auto-grading pending legs on final games.
 	GradeSource = "grade"
 	// GameDayPrefillSource is the sync_state key for the one-shot per-game-day pre-fill.
@@ -133,8 +130,6 @@ const (
 	summaryGameDayAge       = 15 * time.Minute
 	summaryIdleAge          = time.Hour
 	summaryNearKickoff      = 4 * time.Hour
-	nfeloGameDayAge         = time.Hour
-	nfeloIdleAge            = 4 * time.Hour
 	nflverseActiveAge       = 6 * time.Hour
 	nflverseIdleAge         = 24 * time.Hour
 	nflversePostFinalWindow = 12 * time.Hour
@@ -235,11 +230,6 @@ type marketPropsClient interface {
 // whose deep links are needed for slip export.
 var enrichBookmakers = []string{"draftkings", "fanduel"}
 
-// ProjectionsClient is the slice of *nfelo.Client refresh needs.
-type ProjectionsClient interface {
-	Projections(ctx context.Context) ([]nfelo.Projection, error)
-}
-
 // NFLverseClient is the slice of *nflverse.Client refresh needs.
 type NFLverseClient interface {
 	Players(ctx context.Context) ([]nflverse.Player, error)
@@ -265,7 +255,6 @@ type Deps struct {
 	FallbackLines LinesClient
 	Props         PropsClient
 	FallbackProps FallbackPropsClient
-	Projections   ProjectionsClient
 	NFLverse      NFLverseClient
 	Slips         SlipGrader
 	Publisher     Publisher
@@ -285,7 +274,6 @@ type Service struct {
 	fallbackLines LinesClient
 	props         PropsClient
 	fallbackProps FallbackPropsClient
-	projections   ProjectionsClient
 	nflverse      NFLverseClient
 	slips         SlipGrader
 	publisher     Publisher
@@ -363,7 +351,6 @@ func New(deps Deps) *Service {
 		fallbackLines: deps.FallbackLines,
 		props:         props,
 		fallbackProps: fallbackProps,
-		projections:   deps.Projections,
 		nflverse:      deps.NFLverse,
 		slips:         deps.Slips,
 		publisher:     deps.Publisher,
@@ -641,7 +628,7 @@ type PrefillReport struct {
 
 // RunPrefill runs the game-day pre-fill sweep synchronously: scoreboard first,
 // then odds:lines (with 15m idempotency so retries do not double-spend), then
-// free sources (weather, summaries, unique week-team rosters, nfelo, grade,
+// free sources (weather, summaries, unique week-team rosters, grade,
 // gamelogs), and finally bounded-parallel Parlay-only bulk props for today's
 // upcoming games in America/New_York (falling back to all upcoming week games
 // when invoked manually with no upcoming games today, always with 15m
@@ -833,9 +820,6 @@ func (s *Service) freeSourcesFor(
 				}
 			}
 		}
-	}
-	if s.projections != nil && week.ID != 0 {
-		sources = append(sources, s.nfeloSource(week, games, now))
 	}
 	if s.nflverse != nil && week.ID != 0 {
 		sources = append(sources, s.nflverseSource(week, games, now))

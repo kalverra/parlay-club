@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 24
+const latestSchemaVersion = 25
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -35,7 +35,6 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"groups",
 		"leg_votes",
 		"legs",
-		"nfelo_games",
 		"nflverse_player_ids",
 		"nflverse_player_weeks",
 		"nflverse_team_weeks",
@@ -780,6 +779,69 @@ func TestMigration0023ReminderCheckpoints(t *testing.T) {
 			VALUES (10, 15, '2026-09-13T17:00:00Z', '2026-09-13T16:45:00Z');
 	`)
 	require.Error(t, err, "duplicate (slip_id, lead_minutes) must violate the primary key")
+}
+
+func TestMigration0025DropNfelo(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0024 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0025" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 24")
+	require.NoError(t, err)
+
+	// Seed the nfelo table and its sync row alongside a source that must stay.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026209, 2026, 2, 9);
+		INSERT INTO games (
+			id, week_id, home_team, away_team, home_name, away_name,
+			home_espn_id, away_espn_id, kickoff_utc, status, is_indoor, updated_at
+		) VALUES (
+			'401', 2026209, 'BUF', 'MIA', 'Buffalo Bills', 'Miami Dolphins',
+			'2', '15', '2026-11-08T18:00:00Z', 'SCHEDULED', 0, '2026-11-08T12:00:00Z'
+		);
+		INSERT INTO nfelo_games (
+			game_id, home_spread, home_win_prob, home_qb, away_qb,
+			home_qb_adj, away_qb_adj, updated_at
+		) VALUES (
+			'401', -3.5, 0.62, 'Josh Allen', 'Tua Tagovailoa',
+			0, 0, '2026-11-08T12:00:00Z'
+		);
+		INSERT INTO sync_state (source, fetched_at) VALUES
+			('nfelo:projections', '2026-11-08T12:00:00Z'),
+			('espn:scoreboard', '2026-11-08T12:00:00Z');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	var tables int
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'nfelo_games'").Scan(&tables))
+	assert.Zero(t, tables, "the nfelo table is gone")
+
+	var sources []string
+	rows, err := database.QueryContext(t.Context(), "SELECT source FROM sync_state ORDER BY source")
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+	for rows.Next() {
+		var source string
+		require.NoError(t, rows.Scan(&source))
+		sources = append(sources, source)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{"espn:scoreboard"}, sources, "only the nfelo sync row is removed")
 }
 
 func TestMigration0024WagerProtectionFee(t *testing.T) {

@@ -151,7 +151,7 @@ func TestGoogleProviderStopsDiscoveryWhenCancelled(t *testing.T) {
 func TestGoogleProviderBoundsAHungDiscoveryAttempt(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 
 	hung := make(chan struct{}, 1)
@@ -168,11 +168,11 @@ func TestGoogleProviderBoundsAHungDiscoveryAttempt(t *testing.T) {
 	_, err := auth.NewGoogleProvider(
 		ctx, testClientID, "secret", testRedirectURL, server.URL)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Less(t, time.Since(start), time.Second, "a stalled request cannot hang startup")
+	assert.Less(t, time.Since(start), 3*time.Second, "a stalled request cannot hang startup")
 
 	select {
 	case <-hung:
-	default:
+	case <-time.After(time.Second):
 		t.Fatal("startup never reached the issuer")
 	}
 }

@@ -262,9 +262,8 @@ type BetAddSheetView struct {
 	AddSlips   []BetAddSlipView
 }
 
-// TeamBetContextView is the cached game context a game-market bet shows:
-// nfelo's projection versus the market, both teams' EPA ranks, weather, and
-// key injuries.
+// TeamBetContextView is the cached game context a game-market bet shows: the
+// market line, both teams' EPA ranks, weather, and key injuries.
 type TeamBetContextView struct {
 	GameID          string
 	Matchup         string
@@ -273,12 +272,6 @@ type TeamBetContextView struct {
 	Indoor          bool
 	KickoffISO      string
 	KickoffFallback string
-	HasModel        bool
-	ModelHomeSpread string
-	ModelHomeWin    string
-	ModelAwayWin    string
-	ModelBetSpread  string
-	ModelBetWin     string
 	BetTeam         string
 	MarketLabel     string
 	MarketValue     string
@@ -1252,8 +1245,8 @@ func oppositeBetSide(side string) string {
 	}
 }
 
-// buildTeamBetContext shapes a game-market bet's cached nfelo, EPA, weather,
-// and injury context.
+// buildTeamBetContext shapes a game-market bet's cached EPA, weather, and
+// injury context.
 func buildTeamBetContext(
 	game db.Game,
 	research *GameResearchView,
@@ -1275,23 +1268,6 @@ func buildTeamBetContext(
 	}
 	if research != nil {
 		view.Injuries = research.Injuries
-	}
-
-	if analyzed.Nfelo != nil {
-		view.HasModel = true
-		if spread, ok := analyzed.ModelSpread(game.HomeTeam); ok {
-			view.ModelHomeSpread = game.HomeTeam + " " + formatSignedNumber(spread)
-		}
-		view.ModelHomeWin = fmt.Sprintf("%s %.0f%%", game.HomeTeam, analyzed.Nfelo.HomeWinProb*100)
-		view.ModelAwayWin = fmt.Sprintf("%s %.0f%%", game.AwayTeam, (1-analyzed.Nfelo.HomeWinProb)*100)
-		if row.Team != "" {
-			if spread, ok := analyzed.ModelSpread(row.Team); ok {
-				view.ModelBetSpread = formatSignedNumber(spread)
-			}
-			if probability, ok := analyzed.ModelWinProb(row.Team); ok {
-				view.ModelBetWin = fmt.Sprintf("%.0f%%", probability*100)
-			}
-		}
 	}
 	view.MarketLabel, view.MarketValue = betMarketLine(row)
 	view.Teams = []TeamEPAContextView{
@@ -1965,7 +1941,7 @@ func (h *researchHandlers) researchViewer(ctx context.Context) string {
 	return *user.HomeBook
 }
 
-// loadResearchBoardSignals loads the nfelo, EPA, and player-stat context the
+// loadResearchBoardSignals loads the EPA and player-stat context the
 // analyzer scores rows with.
 func (h *researchHandlers) loadResearchBoardSignals(
 	ctx context.Context,

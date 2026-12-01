@@ -169,20 +169,6 @@ func pickCooldownStale(last, now time.Time) bool {
 	return !now.Before(last.Add(pickRefreshCooldown))
 }
 
-// nfeloStale reports whether the week's model projections are due. It skips a
-// week that is not regular season, a week with no games, and a week whose games
-// have all kicked off. Inside the window projections are good for 1 hour on
-// game days and 4 hours otherwise.
-func nfeloStale(last, now time.Time, week db.Week, games []db.Game) bool {
-	if week.SeasonType != nflverse.SeasonTypeRegular || len(games) == 0 || allKickedOff(games, now) {
-		return false
-	}
-	if last.IsZero() {
-		return true
-	}
-	return !now.Before(last.Add(gameDayAge(games, now, nfeloGameDayAge, nfeloIdleAge)))
-}
-
 // nflverseStale reports whether the season's nflverse team/player/snap sync is
 // due. It runs during regular and postseason weeks, syncs every 6 hours on
 // Tuesday/Wednesday/game days and every 24 hours otherwise, and stops once all

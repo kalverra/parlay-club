@@ -25,7 +25,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
-	"github.com/kalverra/parlay-club/internal/ingest/nfelo"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
@@ -644,14 +643,13 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 	assert.Equal(t, ingestTimeout, bulkClient.Timeout)
 
 	service := refresh.New(refresh.Deps{
-		Store:       store,
-		Scoreboard:  espn.NewClient(fakeESPN(t).URL, client),
-		Forecast:    weather.NewClient(fakeWeather(t).URL, client),
-		Lines:       odds.NewClient(fakeOdds(t).URL, archiveTestAPIKey, client),
-		Projections: nfelo.NewClient(fakeNfelo(t).URL, bulkClient),
-		NFLverse:    nflverse.NewClient(fakeNFLverse(t).URL, bulkClient),
-		Now:         func() time.Time { return ingestNow },
-		Logger:      zerolog.Nop(),
+		Store:      store,
+		Scoreboard: espn.NewClient(fakeESPN(t).URL, client),
+		Forecast:   weather.NewClient(fakeWeather(t).URL, client),
+		Lines:      odds.NewClient(fakeOdds(t).URL, archiveTestAPIKey, client),
+		NFLverse:   nflverse.NewClient(fakeNFLverse(t).URL, bulkClient),
+		Now:        func() time.Time { return ingestNow },
+		Logger:     zerolog.Nop(),
 	})
 	require.NoError(t, service.RunOnce(t.Context()))
 
@@ -667,7 +665,6 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 		homeRosterKey,
 		awayRosterKey,
 		refresh.OddsLinesSource,
-		refresh.NfeloProjectionsSource,
 		nflverseKey,
 	)
 
@@ -745,7 +742,6 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 		refresh.ScoreboardSource,
 		weatherKey,
 		refresh.OddsLinesSource,
-		refresh.NfeloProjectionsSource,
 		nflverseKey,
 	} {
 		state, err := store.SyncState(t.Context(), key)
@@ -998,22 +994,6 @@ func fakeOdds(t *testing.T) *httptest.Server {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	t.Cleanup(server.Close)
-	return server
-}
-
-// fakeNfelo serves a minimal nfelo projections CSV and checks User-Agent.
-func fakeNfelo(t *testing.T) *httptest.Server {
-	t.Helper()
-
-	const csvBody = "season,week,away_team,home_team,home_line_pre_regression,home_probability_nfelo,home_538_qb,away_538_qb,home_538_qb_adj,away_538_qb_adj\n" +
-		"2026,9,MIA,BUF,-3.5,0.62,Josh Allen,Tua Tagovailoa,0,0\n"
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "parlay-club", r.Header.Get("User-Agent"))
-		assert.Equal(t, "/historic_projected_spreads.csv", r.URL.Path)
-		w.Header().Set("Content-Type", "text/csv")
-		_, _ = io.WriteString(w, csvBody)
 	}))
 	t.Cleanup(server.Close)
 	return server

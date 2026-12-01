@@ -251,12 +251,10 @@ func docsHubView() *DocsHubView {
 				Points: []string{
 					"Game lines come from the Odds API. Player props come from The Parlay API.",
 					"ESPN supplies scores, injuries, and box scores. nflverse supplies usage and efficiency.",
-					"nfelo supplies team ratings and win probabilities shown beside a leg.",
 					"Lines refresh on a game-day morning pre-fill and again when you open a pick screen or a game.",
 					"Every rule is plain Go. The app never calls an LLM.",
 				},
 				Links: []DocsLinkView{
-					{Label: "nfelo", Href: "/docs/glossary#term-nfelo"},
 					{Label: "Target share", Href: "/docs/glossary#term-target-share"},
 				},
 			},
@@ -368,13 +366,6 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "The share of the team's offensive snaps a player is on the field for.",
 		Example:  "A back at 65% snap share usually sees most of the backfield work.",
-	},
-	{
-		Slug:     "nfelo",
-		Term:     "nfelo",
-		Category: "Model",
-		Summary:  "A public NFL rating and win-probability model. The app shows its spread or win chance beside a leg.",
-		Example:  "nfelo BUF -3.2 next to your BUF -2.5 spread means the model likes your side.",
 	},
 	{
 		Slug:     "key-numbers",

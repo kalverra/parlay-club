@@ -15,13 +15,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 )
 
-// NfeloSource is the sync_state row that records the last nfelo fetch.
-const NfeloSource = "nfelo:projections"
-
-// NfeloFreshFor is how long a successful nfelo fetch may shape a warning. The
-// file changes about every two days, and a stale model is worse than none.
-const NfeloFreshFor = 72 * time.Hour
-
 // NFLverseFreshFor is how long a successful nflverse sync may shape analyzer
 // rules, grades, and board/research signals.
 const NFLverseFreshFor = 7 * 24 * time.Hour
@@ -476,10 +469,9 @@ func SummarizeRecentUsage(rows []db.NFLversePlayerWeek) (snapPct, targetShare, w
 	return snapSum / n, targetSum / n, woprSum / n, true
 }
 
-// GameFromDB converts a stored db.Game, optional nfelo projection, and team EPA
-// profiles into an analyzer.Game. nfelo data is attached only for scheduled
-// games.
-func GameFromDB(game db.Game, proj *db.NfeloGame, teamEPA map[string]*TeamDefenseProfile) Game {
+// GameFromDB converts a stored db.Game and team EPA profiles into an
+// analyzer.Game.
+func GameFromDB(game db.Game, teamEPA map[string]*TeamDefenseProfile) Game {
 	converted := Game{
 		ID:      game.ID,
 		Home:    game.HomeTeam,
@@ -488,16 +480,6 @@ func GameFromDB(game db.Game, proj *db.NfeloGame, teamEPA map[string]*TeamDefens
 		Indoor:  game.Indoor,
 		HomeEPA: teamEPA[game.HomeTeam],
 		AwayEPA: teamEPA[game.AwayTeam],
-	}
-	if proj != nil && game.Status == db.GameScheduled {
-		converted.Nfelo = &Nfelo{
-			HomeSpread:  proj.HomeSpread,
-			HomeWinProb: proj.HomeWinProb,
-			HomeQB:      proj.HomeQB,
-			AwayQB:      proj.AwayQB,
-			HomeQBAdj:   proj.HomeQBAdj,
-			AwayQBAdj:   proj.AwayQBAdj,
-		}
 	}
 	if game.WindMPH != nil {
 		weather := Weather{WindMPH: *game.WindMPH}
@@ -677,7 +659,7 @@ func mergeTeamInjuryFeeds(
 	return merged
 }
 
-// LoadSlipSignals loads fresh nfelo projections, fresh nflverse team EPA/pace
+// LoadSlipSignals loads fresh nflverse team EPA/pace
 // profiles, nflverse player usage, merged team injuries, roster positions,
 // player_gamelogs, and sharp bookmaker benchmarks from stored odds for a slip's
 // games and legs. Missing or stale sources fail soft.
@@ -692,7 +674,7 @@ func LoadSlipSignals(
 	return loadSignals(ctx, store, now, weekID, games, DistinctLegPlayerIDs(legs))
 }
 
-// LoadBoardSignals loads fresh nfelo projections, fresh nflverse team EPA/pace
+// LoadBoardSignals loads fresh nflverse team EPA/pace
 // profiles, nflverse player usage, merged team injuries, roster positions,
 // player_gamelogs, and sharp bookmaker benchmarks from stored odds for a
 // board's games and playerIDs. Missing or stale sources fail soft.
@@ -715,8 +697,6 @@ func loadSignals(
 	games []db.Game,
 	athleteIDs []string,
 ) (map[string]Game, map[string]PlayerStats) {
-	nfelo := loadFreshNfelo(ctx, store, now, games)
-
 	var teamEPA map[string]*TeamDefenseProfile
 	var usageByPlayer map[string]*PlayerUsage
 	posByID := make(map[string]string, len(athleteIDs))
@@ -770,11 +750,7 @@ func loadSignals(
 
 	gamesByID := make(map[string]Game, len(games))
 	for _, game := range games {
-		var proj *db.NfeloGame
-		if p, ok := nfelo[game.ID]; ok {
-			proj = &p
-		}
-		converted := GameFromDB(game, proj, teamEPA)
+		converted := GameFromDB(game, teamEPA)
 		converted.Injuries = toAnalyzerInjuries(MergeGameInjuries(game, rosters))
 		converted.Sharp = sharpByGame[game.ID]
 		converted.SharpByLine = sharpLineByGame[game.ID]
@@ -1420,25 +1396,6 @@ func populateL3ResearchUsage(res *PlayerResearchSignals, rows []db.NFLversePlaye
 	res.AirYardsShare = airYardsSum / n
 	res.RZOppsPerGame = rzOppsSum / n
 	res.EPAPerGame = epaSum / n
-}
-
-func loadFreshNfelo(ctx context.Context, store *db.Store, now time.Time, games []db.Game) map[string]db.NfeloGame {
-	if len(games) == 0 {
-		return nil
-	}
-	state, err := store.SyncState(ctx, NfeloSource)
-	if err != nil || now.Sub(state.FetchedAt) > NfeloFreshFor {
-		return nil
-	}
-	gameIDs := make([]string, 0, len(games))
-	for _, game := range games {
-		gameIDs = append(gameIDs, game.ID)
-	}
-	rows, err := store.NfeloForGames(ctx, gameIDs)
-	if err != nil {
-		return nil
-	}
-	return rows
 }
 
 // DistinctLegPlayerIDs returns the unique non-empty player IDs referenced by

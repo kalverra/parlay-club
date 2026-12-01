@@ -83,17 +83,6 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.UpsertNfeloGames(ctx, []db.NfeloGame{
-		{
-			GameID:      "g4",
-			HomeSpread:  -6.5,
-			HomeWinProb: 0.72,
-			HomeQB:      "Josh Allen",
-			AwayQB:      "Tua Tagovailoa",
-		},
-	})
-	require.NoError(t, err)
-
 	// Seed nflverse team and player weeks for Week 1..3 (valid prior) AND Week 4..6 (future/current leakage).
 	var teamRows []db.NFLverseTeamWeek
 	var playerRows []db.NFLversePlayerWeek
@@ -206,8 +195,6 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, g.AwayEPA)
 	assert.InDelta(t, 0.25, g.AwayEPA.DefPassEPAAllowed, 1e-9)
-	require.NotNil(t, g.Nfelo)
-	assert.InDelta(t, -6.5, g.Nfelo.HomeSpread, 1e-9)
 
 	// Injuries came from pre-kickoff archive, NOT live roster_players ("Live Poison WR").
 	require.NotEmpty(t, g.Injuries["BUF"])
@@ -218,7 +205,6 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 		WithGameLogs: 1,
 		WithInjuries: 1,
 		WithNFLVerse: 1,
-		WithNfelo:    1,
 		WithOdds:     1,
 	}, ds.Coverage)
 }
@@ -249,7 +235,7 @@ func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Slip in Week 2 for group 1 with no archive/nflverse/nfelo data.
+	// Slip in Week 2 for group 1 with no archive or nflverse data.
 	s2, err := store.CreateSlip(ctx, group1.ID, w2.ID, nil, "W2", db.SlateScopeFullWeek, 1, []int64{user1.ID})
 	require.NoError(t, err)
 	l2, err := store.CreateLeg(ctx, db.Leg{
@@ -279,7 +265,6 @@ func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
 	assert.Zero(t, dsAll.Coverage.WithGameLogs)
 	assert.Zero(t, dsAll.Coverage.WithInjuries)
 	assert.Zero(t, dsAll.Coverage.WithNFLVerse)
-	assert.Zero(t, dsAll.Coverage.WithNfelo)
 
 	// Week range filter.
 	dsW5, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{Season: 2025, FromWeek: 4, ToWeek: 6})

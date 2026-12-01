@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
@@ -2083,12 +2082,6 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	_, err = fixture.store.SetGameInjuries(t.Context(), game.ID, injuriesJSON)
 	require.NoError(t, err)
 
-	require.NoError(t, fixture.store.RecordSync(t.Context(), analyzer.NfeloSource, now, nil))
-	_, err = fixture.store.UpsertNfeloGames(t.Context(), []db.NfeloGame{
-		{GameID: game.ID, HomeSpread: -2.5, HomeWinProb: 0.58, UpdatedAt: now},
-	})
-	require.NoError(t, err)
-
 	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
 	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
 		{
@@ -2135,10 +2128,6 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, "BUF -3")
 	assert.Contains(t, body, "Team context")
-	assert.Contains(t, body, "Model spread")
-	assert.Contains(t, body, "BUF -2.5")
-	assert.Contains(t, body, "BUF 58%")
-	assert.Contains(t, body, "MIA 42%")
 	assert.Contains(t, body, "EPA ranks")
 	assert.Contains(t, body, "Off pass")
 	assert.Contains(t, body, "Def overall")

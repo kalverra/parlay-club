@@ -550,6 +550,29 @@ func TestKickUsesTheScoreboardStalenessClock(t *testing.T) {
 	assert.Zero(t, lines.lineCalls, "Kick() omits odds:lines")
 }
 
+// TestFreeSourcesRunAfterTheRetiredSourceTableIsDropped proves the migration
+// that removes the old projection table left no free source reading it.
+func TestFreeSourcesRunAfterTheRetiredSourceTableIsDropped(t *testing.T) {
+	t.Parallel()
+
+	now := novemberTime(7, 11, 0)
+	store, week, game := weekTestStore(t, now)
+	service := New(Deps{
+		Store:  store,
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	sources, err := service.freeSourcesFor(t.Context(), week, []db.Game{game}, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, sources)
+
+	for _, src := range sources {
+		require.NoErrorf(t, service.refreshWithTimeout(t.Context(), src, now),
+			"free source %s must run without the dropped table", src.key)
+	}
+}
+
 func TestOddsRowRejectsATeamOutsideTheGame(t *testing.T) {
 	t.Parallel()
 

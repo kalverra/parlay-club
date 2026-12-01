@@ -1,15 +1,11 @@
 package web
 
 import (
-	"fmt"
-	"math"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
-	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -145,45 +141,6 @@ func gradeClass(letter string) string {
 	default:
 		return "grade-neutral"
 	}
-}
-
-// legModel is the nfelo chip beside a leg's odds. A spread shows the model's
-// number from the leg team's side; a moneyline shows the model's win
-// probability. Anything else, or a game without model data, has no chip.
-func legModel(leg db.Leg, games map[string]analyzer.Game) string {
-	if leg.Team == nil || leg.GameID == nil {
-		return ""
-	}
-	game, ok := games[*leg.GameID]
-	if !ok || game.Nfelo == nil {
-		return ""
-	}
-	switch leg.MarketType {
-	case "SPREAD":
-		spread, ok := game.ModelSpread(*leg.Team)
-		if !ok {
-			return ""
-		}
-		return "nfelo " + formatModelSpread(spread)
-	case "ML":
-		probability, ok := game.ModelWinProb(*leg.Team)
-		if !ok {
-			return ""
-		}
-		return fmt.Sprintf("nfelo %d%%", int(math.Round(probability*100)))
-	default:
-		return ""
-	}
-}
-
-// formatModelSpread prints a model spread with one decimal and a plus on a
-// positive number.
-func formatModelSpread(spread float64) string {
-	text := strconv.FormatFloat(spread, 'f', 1, 64)
-	if spread > 0 {
-		return "+" + text
-	}
-	return text
 }
 
 // analyzerSeverityClass colors a lint severity tag on the guide.

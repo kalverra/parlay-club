@@ -70,21 +70,6 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	now := time.Now().UTC()
-	changed, err := fixture.store.UpsertNfeloGames(t.Context(), []db.NfeloGame{{
-		GameID:      game.ID,
-		HomeSpread:  -10,
-		HomeWinProb: 0.76,
-		HomeQB:      "Josh Allen",
-		AwayQB:      "Tua Tagovailoa",
-		HomeQBAdj:   5,
-		AwayQBAdj:   -5,
-		UpdatedAt:   now,
-	}})
-	require.NoError(t, err)
-	require.True(t, changed)
-	require.NoError(t, fixture.store.RecordSync(t.Context(), "nfelo:projections", now, nil))
-
 	addStoredLeg(t, fixture, db.Leg{
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
@@ -186,7 +171,6 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		"value-grade",
 		"parlay-grade",
 		"sweat-pacing",
-		"term-nfelo",
 		"term-implied-prob",
 		"term-reference-odds",
 		"sys-live",

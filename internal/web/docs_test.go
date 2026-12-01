@@ -37,7 +37,6 @@ func TestGlossaryEntriesAreUniqueAndComplete(t *testing.T) {
 		"wopr",
 		"target-share",
 		"snap-share",
-		"nfelo",
 		"key-numbers",
 		"line-drift",
 		"chalk",

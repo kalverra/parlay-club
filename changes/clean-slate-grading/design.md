@@ -501,7 +501,7 @@ Complexity: low (one free source with clear seams in ingest, refresh, db, sandbo
 
 Risk: low (compiler and refresh tests catch dangling readers; the migration only drops an unread table)
 
-- [ ] Delete `internal/ingest/nfelo`, the refresh source, `db/nfelo.go`, sandbox nfelo fixtures, and the slip nfelo chip
+- [x] Delete `internal/ingest/nfelo`, the refresh source, `db/nfelo.go`, sandbox nfelo fixtures, and the slip nfelo chip
       and its glossary page entry; add a migration that drops `nfelo_games` and removes the `nfelo:projections`
       `sync_state` row, with migration and refresh tests.
 - [ ] Docs: remove nfelo from `docs/reference/data-sources.md`, `docs/concepts/data-refresh.md`,

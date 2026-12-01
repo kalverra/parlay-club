@@ -207,8 +207,6 @@ func TestGameFromDBAndLegFromDB(t *testing.T) {
 		"BUF": {OffPassEPARank: 2},
 		"MIA": {DefPassEPAAllowedRank: 28},
 	}
-	proj := &db.NfeloGame{GameID: "g1", HomeSpread: -4.5, HomeWinProb: 0.65}
-
 	scheduled := analyzer.GameFromDB(db.Game{
 		ID:          "g1",
 		HomeTeam:    "BUF",
@@ -218,9 +216,7 @@ func TestGameFromDBAndLegFromDB(t *testing.T) {
 		WindGustMPH: &gust,
 		PrecipIN:    &precip,
 		TempF:       &temp,
-	}, proj, teamEPA)
-	require.NotNil(t, scheduled.Nfelo)
-	assert.InDelta(t, -4.5, scheduled.Nfelo.HomeSpread, 1e-9)
+	}, teamEPA)
 	require.NotNil(t, scheduled.Weather)
 	assert.InDelta(t, 18.0, scheduled.Weather.WindMPH, 1e-9)
 	assert.Equal(t, teamEPA["BUF"], scheduled.HomeEPA)
@@ -231,8 +227,8 @@ func TestGameFromDBAndLegFromDB(t *testing.T) {
 		HomeTeam: "BUF",
 		AwayTeam: "MIA",
 		Status:   db.GameFinal,
-	}, proj, teamEPA)
-	assert.Nil(t, final.Nfelo)
+	}, teamEPA)
+	assert.Nil(t, final.Weather)
 
 	gameID := "g1"
 	team := "BUF"
@@ -294,10 +290,6 @@ func TestLoadSlipAndGameSignalsAndStaleness(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	_, err = store.UpsertNfeloGames(t.Context(), []db.NfeloGame{
-		{GameID: "g1", HomeSpread: -5.5, HomeWinProb: 0.68, UpdatedAt: now},
-	})
-	require.NoError(t, err)
 	_, err = store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
 		{
 			Season:     2026,
@@ -363,8 +355,7 @@ func TestLoadSlipAndGameSignalsAndStaleness(t *testing.T) {
 		UpdatedAt:   now,
 	}))
 
-	// Fresh nfelo (<= 72h) and fresh nflverse (<= 7d).
-	require.NoError(t, store.RecordSync(t.Context(), analyzer.NfeloSource, now.Add(-12*time.Hour), nil))
+	// Fresh nflverse (<= 7d).
 	require.NoError(t, store.RecordSync(t.Context(), analyzer.NFLverseSource(2026), now.Add(-24*time.Hour), nil))
 
 	playerID := "p1"
@@ -372,8 +363,6 @@ func TestLoadSlipAndGameSignalsAndStaleness(t *testing.T) {
 	legs := []db.Leg{{ID: 1, GameID: &gameID, PlayerID: &playerID, MarketType: "REC_YDS"}}
 
 	gamesByID, stats := analyzer.LoadSlipSignals(t.Context(), store, now, week.ID, []db.Game{game}, legs)
-	require.NotNil(t, gamesByID["g1"].Nfelo)
-	assert.InDelta(t, -5.5, gamesByID["g1"].Nfelo.HomeSpread, 1e-9)
 	assert.NotNil(t, gamesByID["g1"].HomeEPA)
 	assert.NotNil(t, gamesByID["g1"].AwayEPA)
 	require.Contains(t, stats, "p1")
@@ -384,13 +373,6 @@ func TestLoadSlipAndGameSignalsAndStaleness(t *testing.T) {
 	teamEPA, playerUsage := analyzer.LoadGameSignals(t.Context(), store, now, week.ID, []string{"p1"})
 	require.Len(t, teamEPA, 2)
 	require.NotNil(t, playerUsage["p1"])
-
-	// Stale nfelo (> 72h): drops Game.Nfelo while keeping nflverse and gamelogs.
-	require.NoError(t, store.RecordSync(t.Context(), analyzer.NfeloSource, now.Add(-73*time.Hour), nil))
-	gamesByID, stats = analyzer.LoadSlipSignals(t.Context(), store, now, week.ID, []db.Game{game}, legs)
-	assert.Nil(t, gamesByID["g1"].Nfelo)
-	assert.NotNil(t, gamesByID["g1"].HomeEPA)
-	assert.NotNil(t, stats["p1"].Usage)
 
 	// Stale nflverse (> 7d): drops EPA and usage while keeping gamelogs.
 	require.NoError(t, store.RecordSync(t.Context(), analyzer.NFLverseSource(2026), now.Add(-8*24*time.Hour), nil))
@@ -1096,10 +1078,6 @@ func TestLoadBoardSignals(t *testing.T) {
 	require.NoError(t, err)
 	g1.InjuriesJSON = &summaryJSON
 
-	_, err = store.UpsertNfeloGames(t.Context(), []db.NfeloGame{
-		{GameID: "g1", HomeSpread: -5.5, HomeWinProb: 0.68, UpdatedAt: now},
-	})
-	require.NoError(t, err)
 	_, err = store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
 		{
 			Season:     2026,
@@ -1158,7 +1136,6 @@ func TestLoadBoardSignals(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	require.NoError(t, store.RecordSync(t.Context(), analyzer.NfeloSource, now.Add(-12*time.Hour), nil))
 	require.NoError(t, store.RecordSync(t.Context(), analyzer.NFLverseSource(2026), now.Add(-24*time.Hour), nil))
 
 	// Duplicate and empty playerIDs should be deduplicated and ignored cleanly.
@@ -1166,8 +1143,6 @@ func TestLoadBoardSignals(t *testing.T) {
 		t.Context(), store, now, week.ID, []db.Game{g1}, []string{"", "p1", "p1", "unknown"},
 	)
 	require.Contains(t, gamesByID, "g1")
-	require.NotNil(t, gamesByID["g1"].Nfelo)
-	assert.InDelta(t, -5.5, gamesByID["g1"].Nfelo.HomeSpread, 1e-9)
 	assert.NotNil(t, gamesByID["g1"].HomeEPA)
 	assert.NotNil(t, gamesByID["g1"].AwayEPA)
 	require.Len(t, gamesByID["g1"].Injuries["BUF"], 1)
