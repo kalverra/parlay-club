@@ -172,39 +172,6 @@ func DevigTwoWay(priceA, priceB int) (probA, probB float64, ok bool) {
 	return pA / overround, pB / overround, true
 }
 
-// PriceEdge returns fairProb - ImpliedProb(retailAmerican). Positive values
-// mean the retail price pays better than the sharp fair probability; negative
-// values mean the retail price carries extra juice or shading. Returns 0 when
-// retailAmerican is 0 or fairProb is outside (0, 1).
-func PriceEdge(retailAmerican int, fairProb float64) float64 {
-	retailProb := ImpliedProb(retailAmerican)
-	if retailProb == 0 || fairProb <= 0 || fairProb >= 1 {
-		return 0
-	}
-	return fairProb - retailProb
-}
-
-// FormatImpliedReality formats a probability in (0, 1) into percent-only
-// implied reality text, such as "13% implied". Values under 1% keep one
-// decimal ("0.4% implied"), and the extreme bounds read "<1% implied" and
-// ">99% implied". Returns "" for invalid probabilities.
-func FormatImpliedReality(prob float64) string {
-	if !(prob > 0 && prob < 1) {
-		return ""
-	}
-	pct := prob * 100
-	switch {
-	case pct < 0.05:
-		return "<1% implied"
-	case pct < 1.0:
-		return fmt.Sprintf("%.1f%% implied", pct)
-	case pct > 99.0:
-		return ">99% implied"
-	default:
-		return fmt.Sprintf("%d%% implied", int(math.Round(pct)))
-	}
-}
-
 // FormatChance formats a probability in (0, 1) as a compact percentage for
 // tight numeric chips, returning "" for non-positive, >= 1, or non-finite
 // values. It keeps one decimal under 10% so small chances stay legible and

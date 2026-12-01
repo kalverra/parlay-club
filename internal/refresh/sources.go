@@ -80,20 +80,16 @@ func (s *Service) syncScoreboard(ctx context.Context, now time.Time) (bool, erro
 	}
 
 	changed := false
-	newlyFinal := false
 	var changedWeeks []int64
 	err = s.store.Tx(ctx, func(tx *db.Store) error {
 		for _, b := range boards {
-			weekChanged, weekFinal, weekID, err := upsertScoreboard(ctx, tx, b, now)
+			weekChanged, weekID, err := upsertScoreboard(ctx, tx, b, now)
 			if err != nil {
 				return err
 			}
 			if weekChanged {
 				changed = true
 				changedWeeks = append(changedWeeks, weekID)
-			}
-			if weekFinal {
-				newlyFinal = true
 			}
 		}
 
@@ -104,9 +100,6 @@ func (s *Service) syncScoreboard(ctx context.Context, now time.Time) (bool, erro
 	}
 	for _, weekID := range changedWeeks {
 		s.publishWeek(ctx, weekID)
-	}
-	if newlyFinal {
-		s.notifyMarketDataChange()
 	}
 	return changed, nil
 }
@@ -141,14 +134,14 @@ func upsertScoreboard(
 	tx *db.Store,
 	board espn.Scoreboard,
 	now time.Time,
-) (changed, newlyFinal bool, weekID int64, err error) {
+) (changed bool, weekID int64, err error) {
 	week, err := tx.UpsertWeek(ctx, board.Season.Year, board.Season.Type, board.Week.Number)
 	if err != nil {
-		return false, false, 0, err
+		return false, 0, err
 	}
 	existing, err := tx.GamesForWeek(ctx, week.ID)
 	if err != nil {
-		return false, false, 0, err
+		return false, 0, err
 	}
 	before := make(map[string]db.Game, len(existing))
 	for _, game := range existing {
@@ -158,17 +151,14 @@ func upsertScoreboard(
 	for _, game := range board.Games {
 		stored, err := tx.UpsertGame(ctx, slateGame(game, week.ID, now))
 		if err != nil {
-			return false, false, 0, err
+			return false, 0, err
 		}
 		old, found := before[game.ID]
 		if !found || !reflect.DeepEqual(old, stored) {
 			changed = true
 		}
-		if stored.Status == db.GameFinal && (!found || old.Status != db.GameFinal) {
-			newlyFinal = true
-		}
 	}
-	return changed, newlyFinal, week.ID, nil
+	return changed, week.ID, nil
 }
 
 func allBoardFinal(games []espn.Game) bool {

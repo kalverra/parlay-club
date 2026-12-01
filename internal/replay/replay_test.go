@@ -1,8 +1,6 @@
 package replay_test
 
 import (
-	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -83,64 +81,17 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Seed nflverse team and player weeks for Week 1..3 (valid prior) AND Week 4..6 (future/current leakage).
-	var teamRows []db.NFLverseTeamWeek
-	var playerRows []db.NFLversePlayerWeek
-	for w := 1; w <= 6; w++ {
-		defPass := 0.25 // favorable/weak pass defense before Week 4
-		snap := 0.80
-		if w >= 4 {
-			defPass = -0.90 // poisoned future EPA
-			snap = 0.10     // poisoned future snap share
-		}
-		teamRows = append(teamRows,
-			db.NFLverseTeamWeek{
-				Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: w,
-				Team: "MIA", DefPassEPAAllowed: defPass, PlaysPerGame: 64, PassRate: 0.58,
-			},
-			db.NFLverseTeamWeek{
-				Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: w,
-				Team: "BUF", DefPassEPAAllowed: -0.05, PlaysPerGame: 65, PassRate: 0.56,
-			},
-		)
-		playerRows = append(playerRows, db.NFLversePlayerWeek{
-			Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: w,
-			ESPNID: "espn-wr1", Team: "BUF",
-			OffensePct: snap, TargetShare: 0.22,
-		})
-	}
-	_, err = store.UpsertNFLverseTeamWeeks(ctx, teamRows)
-	require.NoError(t, err)
-	_, err = store.UpsertNFLversePlayerWeeks(ctx, playerRows)
-	require.NoError(t, err)
-
-	// Poison live overwritten player_gamelogs and roster_players tables.
-	poisonedLog, _ := json.Marshal(map[string][]float64{"REC_YDS": {999, 999, 999, 999, 999}})
-	require.NoError(t, store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
-		AthleteID:   "espn-wr1",
-		GamesPlayed: 5,
-		StatsJSON:   string(poisonedLog),
-		UpdatedAt:   kickoff.Add(24 * time.Hour),
-	}))
+	// Poison the live roster_players table; the replay must read the archive.
 	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
 		{AthleteID: "espn-wr2", Team: "BUF", FullName: "Live Poison WR", Position: "WR", InjuryStatus: "Out"},
 	}))
 
-	// Archive pre-kickoff gamelog (65, 62, 60, 58, 55) and post-kickoff gamelog (1, 1, 1, 1, 1).
-	preGamelog := `{"names":["receivingYards"],"labels":["YDS"],"categories":[{"name":"receiving","count":1}],"seasonTypes":[{"displayName":"Regular Season","categories":[{"displayName":"Regular Season","splitType":"0","events":[{"eventId":"1","stats":["65"]},{"eventId":"2","stats":["62"]},{"eventId":"3","stats":["60"]},{"eventId":"4","stats":["58"]},{"eventId":"5","stats":["55"]}]}]}]}`
-	postGamelog := `{"names":["receivingYards"],"labels":["YDS"],"categories":[{"name":"receiving","count":1}],"seasonTypes":[{"displayName":"Regular Season","categories":[{"displayName":"Regular Season","splitType":"0","events":[{"eventId":"6","stats":["1"]}]}]}]}`
-	mustArchiveResponse(t, store, "espn", "espn:gamelog:espn-wr1", kickoff.Add(-2*time.Hour), []byte(preGamelog))
-	mustArchiveResponse(t, store, "espn", "espn:gamelog:espn-wr1", kickoff.Add(1*time.Hour), []byte(postGamelog))
-	// Exact kickoff timestamp must also be excluded (strictly fetched_at < kickoff).
-	mustArchiveResponse(t, store, "espn", "espn:gamelog:espn-wr1", kickoff, []byte(postGamelog))
-
-	preRoster := `{"athletes":[{"items":[{"id":"espn-wr1","fullName":"Khalil Shakir","position":{"abbreviation":"WR"},"injuries":[]},{"id":"espn-wr3","fullName":"Prekickoff Out WR","position":{"abbreviation":"WR"},"injuries":[{"status":"Out"}]}]}]}`
+	// The pre-kickoff roster says Shakir is a WR; the post-kickoff roster says RB.
+	preRoster := `{"athletes":[{"items":[{"id":"espn-wr1","fullName":"Khalil Shakir","position":{"abbreviation":"WR"},"injuries":[]},{"id":"espn-wr3","fullName":"Prekickoff WR","position":{"abbreviation":"WR"},"injuries":[]}]}]}`
 	postRoster := `{"athletes":[{"items":[{"id":"espn-wr1","fullName":"Khalil Shakir","position":{"abbreviation":"RB"},"injuries":[]}]}]}`
 	mustArchiveResponse(t, store, "espn", "espn:roster:2", kickoff.Add(-1*time.Hour), []byte(preRoster))
 	mustArchiveResponse(t, store, "espn", "espn:roster:2", kickoff.Add(1*time.Hour), []byte(postRoster))
-
-	preSummary := `{"injuries":[{"team":{"id":"2","displayName":"Buffalo Bills","abbreviation":"BUF"},"injuries":[{"status":"Out","athlete":{"id":"espn-wr3","fullName":"Prekickoff Out WR","position":{"abbreviation":"WR"}}}]}]}`
-	mustArchiveResponse(t, store, "espn", "espn:summary:g4", kickoff.Add(-30*time.Minute), []byte(preSummary))
+	mustArchiveResponse(t, store, "espn", "espn:roster:2", kickoff, []byte(postRoster))
 	mustArchiveResponse(t, store, "odds", "odds:lines", kickoff.Add(-30*time.Minute), []byte(`[]`))
 
 	// Create and grade a slip in Week 4.
@@ -180,33 +131,20 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 	assert.Equal(t, 2025, w.Season)
 	assert.Equal(t, 4, w.WeekNum)
 
-	// Gamelog came from pre-kickoff archive, NOT live player_gamelogs (999) or post-kickoff archive (1).
+	// Positions came from the pre-kickoff archive, NOT live roster_players or
+	// the post-kickoff snapshot. Exact kickoff is also excluded.
 	ps, ok := w.Stats["espn-wr1"]
 	require.True(t, ok)
-	assert.Equal(t, []float64{65, 62, 60, 58, 55}, ps.Games["REC_YDS"])
 	assert.Equal(t, "WR", ps.Position)
+	assert.Empty(t, ps.Games)
+	assert.Nil(t, ps.Usage)
+	assert.Contains(t, w.Stats, "espn-wr3")
+	assert.NotContains(t, w.Stats, "espn-wr2")
 
-	// Prior nflverse usage used Weeks 1..3 (OffensePct = 0.80), ignoring Weeks 4..6 (0.10).
-	require.NotNil(t, ps.Usage)
-	assert.InDelta(t, 0.80, ps.Usage.SeasonSnapAvg, 1e-9)
-
-	// Prior nflverse team EPA used Weeks 1..3 (MIA DefPassEPAAllowed = 0.25), ignoring Weeks 4..6 (-0.90).
+	// The game keeps the reconstructed pre-kickoff kickoff.
 	g, ok := w.Games["g4"]
 	require.True(t, ok)
-	require.NotNil(t, g.AwayEPA)
-	assert.InDelta(t, 0.25, g.AwayEPA.DefPassEPAAllowed, 1e-9)
-
-	// Injuries came from pre-kickoff archive, NOT live roster_players ("Live Poison WR").
-	require.NotEmpty(t, g.Injuries["BUF"])
-	assert.Equal(t, "Prekickoff Out WR", g.Injuries["BUF"][0].FullName)
-
-	assert.Equal(t, replay.DataCoverage{
-		TotalLegs:    1,
-		WithGameLogs: 1,
-		WithInjuries: 1,
-		WithNFLVerse: 1,
-		WithOdds:     1,
-	}, ds.Coverage)
+	assert.Equal(t, kickoff, g.Kickoff)
 }
 
 func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
@@ -261,10 +199,6 @@ func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
 	dsAll, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, dsAll.Weeks, 2)
-	assert.Equal(t, 2, dsAll.Coverage.TotalLegs)
-	assert.Zero(t, dsAll.Coverage.WithGameLogs)
-	assert.Zero(t, dsAll.Coverage.WithInjuries)
-	assert.Zero(t, dsAll.Coverage.WithNFLVerse)
 
 	// Week range filter.
 	dsW5, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{Season: 2025, FromWeek: 4, ToWeek: 6})
@@ -277,13 +211,9 @@ func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, dsG1.Weeks, 1)
 	assert.Equal(t, 2, dsG1.Weeks[0].WeekNum)
-
-	// Verify context cancellation / clean error handling isn't needed for normal path,
-	// and verify background context works.
-	_ = context.Background()
 }
 
-func TestLoadDatasetMultiGameSlateAndCoverageParity(t *testing.T) {
+func TestLoadDatasetReferencedGamesOnly(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	database, err := db.Open(":memory:")
@@ -331,26 +261,19 @@ func TestLoadDatasetMultiGameSlateAndCoverageParity(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Seed overlapping summary + roster injuries for g1 to verify parity with analyzer.MergeGameInjuries.
-	g1Summary := `{"injuries":[{"team":{"id":"2","displayName":"Buffalo Bills","abbreviation":"BUF"},` +
-		`"injuries":[{"status":"Questionable","athlete":{"id":"buf-wr1","fullName":"Summary WR",` +
-		`"position":{"abbreviation":"WR"}}}]}]}`
+	// g1's pre-kickoff roster provides the positions the review needs.
 	g1Roster := `{"athletes":[{"items":[{"id":"buf-wr1","fullName":"Summary WR","position":{"abbreviation":"WR"},` +
 		`"injuries":[{"status":"Out"}]},{"id":"buf-qb2","fullName":"Roster Only QB",` +
 		`"position":{"abbreviation":"QB"},"injuries":[{"status":"Doubtful"}]}]}]}`
 	mustArchiveResponse(
-		t, store, "espn", db.ArchiveSummaryKey("g1"), earlyKickoff.Add(-30*time.Minute), []byte(g1Summary),
-	)
-	mustArchiveResponse(
 		t, store, "espn", db.ArchiveRosterKey("2"), earlyKickoff.Add(-30*time.Minute), []byte(g1Roster),
 	)
 
-	// Unreferenced game g4 has archived injuries and odds, which LoadDataset must skip.
-	g4Summary := `{"injuries":[{"team":{"id":"25","displayName":"San Francisco 49ers","abbreviation":"SF"},` +
-		`"injuries":[{"status":"Out","athlete":{"id":"sf-rb1","fullName":"Unreferenced RB",` +
-		`"position":{"abbreviation":"RB"}}}]}]}`
+	// Unreferenced game g4 has archived roster and odds, which LoadDataset must skip.
+	g4Roster := `{"athletes":[{"items":[{"id":"sf-rb1","fullName":"Unreferenced RB",` +
+		`"position":{"abbreviation":"RB"},"injuries":[]}]}]}`
 	mustArchiveResponse(
-		t, store, "espn", db.ArchiveSummaryKey("g4"), earlyKickoff.Add(-30*time.Minute), []byte(g4Summary),
+		t, store, "espn", db.ArchiveRosterKey("25"), earlyKickoff.Add(-30*time.Minute), []byte(g4Roster),
 	)
 	mustArchiveResponse(
 		t, store, "odds", db.ArchiveOddsPropsKey("g4"), earlyKickoff.Add(-30*time.Minute), []byte(`not-json`),
@@ -420,38 +343,13 @@ func TestLoadDatasetMultiGameSlateAndCoverageParity(t *testing.T) {
 	require.Len(t, ds.Weeks, 1)
 
 	w := ds.Weeks[0]
-	// Unreferenced game g4 did not load archived injuries.
-	assert.Empty(t, w.Games["g4"].Injuries)
+	// The settled slip references g1, so its roster positions load.
+	assert.Equal(t, "WR", w.Stats["buf-wr1"].Position)
+	assert.Equal(t, "QB", w.Stats["buf-qb2"].Position)
 
-	// Injury merging on g1 matches analyzer.MergeGameInjuries identically.
-	liveGame := db.Game{
-		ID:       "g1",
-		HomeTeam: "BUF",
-		AwayTeam: "MIA",
-		InjuriesJSON: new(
-			`[{"team":{"id":"2","displayName":"Buffalo Bills","abbreviation":"BUF"},"injuries":[{"status":"Questionable","athlete":{"id":"buf-wr1","fullName":"Summary WR","position":{"abbreviation":"WR"}}}]}]`,
-		),
-	}
-	liveRosters := []db.RosterPlayer{
-		{AthleteID: "buf-wr1", Team: "BUF", FullName: "Summary WR", Position: "WR", InjuryStatus: "Out"},
-		{AthleteID: "buf-qb2", Team: "BUF", FullName: "Roster Only QB", Position: "QB", InjuryStatus: "Doubtful"},
-	}
-	expectedLive := analyzer.MergeGameInjuries(liveGame, liveRosters)
-	require.Len(t, w.Games["g1"].Injuries["BUF"], len(expectedLive["BUF"]))
-	for i, wantInj := range expectedLive["BUF"] {
-		gotInj := w.Games["g1"].Injuries["BUF"][i]
-		assert.Equal(t, wantInj.AthleteID, gotInj.AthleteID)
-		assert.Equal(t, wantInj.FullName, gotInj.FullName)
-		assert.Equal(t, wantInj.Position, gotInj.Position)
-		assert.Equal(t, wantInj.Status, gotInj.Status)
-	}
-
-	// Coverage parity: TotalLegs=3, WithInjuries=1 (g1 only), WithOdds=2 (g1 via Odds:-110, g2 via metadata-only props).
-	assert.Equal(t, replay.DataCoverage{
-		TotalLegs:    3,
-		WithInjuries: 1,
-		WithOdds:     2,
-	}, ds.Coverage)
+	// The ungraded slip's g4 stays out of the replay, so its roster never loads.
+	assert.NotContains(t, w.Stats, "sf-rb1")
+	assert.Empty(t, w.Games["g4"].Quotes)
 }
 
 func TestLoadDatasetEarlyBustedSlip(t *testing.T) {
@@ -520,8 +418,6 @@ func TestLoadDatasetEarlyBustedSlip(t *testing.T) {
 
 	// CombinedOdds must only include counting settled legs (the single -110 Lost leg).
 	assert.InDelta(t, parlay.AmericanToDecimal(-110), replayed.CombinedOdds, 1e-9)
-	assert.Equal(t, 4, ds.Coverage.TotalLegs)
-	assert.Equal(t, 4, ds.Coverage.WithOdds)
 }
 
 func TestLoadDatasetReconstructsSharpAndIsolatesPreKickoff(t *testing.T) {
@@ -562,22 +458,10 @@ func TestLoadDatasetReconstructsSharpAndIsolatesPreKickoff(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Week 1 nflverse row provides pre-kickoff fallback identity for James Cook;
-	// Week 2 nflverse row (same week) must NOT leak into player resolution.
-	_, err = store.UpsertNFLversePlayerWeeks(ctx, []db.NFLversePlayerWeek{
-		{
-			Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1,
-			ESPNID: "espn-rb1", Team: "BUF", PlayerName: "James Cook", Position: "RB",
-		},
-		{
-			Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 2,
-			ESPNID: "espn-wr-leak", Team: "BUF", PlayerName: "SameWeek Leak", Position: "WR",
-		},
-	})
-	require.NoError(t, err)
-
-	// Pre-kickoff roster has Khalil Shakir; post-kickoff roster has a poisoned name.
-	preRoster := `{"athletes":[{"items":[{"id":"espn-wr1","fullName":"Khalil Shakir","position":{"abbreviation":"WR"}}]}]}`
+	// The pre-kickoff roster resolves Khalil Shakir and James Cook; the
+	// post-kickoff roster has a poisoned name and must be ignored.
+	preRoster := `{"athletes":[{"items":[{"id":"espn-wr1","fullName":"Khalil Shakir","position":{"abbreviation":"WR"}},` +
+		`{"id":"espn-rb1","fullName":"James Cook","position":{"abbreviation":"RB"}}]}]}`
 	postRoster := `{"athletes":[{"items":[{"id":"espn-wr1","fullName":"Post Kickoff Name","position":{"abbreviation":"WR"}}]}]}`
 	mustArchiveResponse(t, store, "espn", "espn:roster:2", kickoff.Add(-1*time.Hour), []byte(preRoster))
 	mustArchiveResponse(t, store, "espn", "espn:roster:2", kickoff.Add(5*time.Minute), []byte(postRoster))
@@ -749,8 +633,6 @@ func TestLoadDatasetReconstructsSharpAndIsolatesPreKickoff(t *testing.T) {
 	require.Len(t, ds.Weeks, 1)
 
 	w := ds.Weeks[0]
-	assert.Equal(t, 5, ds.Coverage.TotalLegs)
-	assert.Equal(t, 4, ds.Coverage.WithSharp)
 
 	// Verify sharp quotes came from pre-kickoff archive (Pinnacle -3.5, not poisoned -10.5/-14.5).
 	g1 := w.Games["g1"]
@@ -758,131 +640,4 @@ func TestLoadDatasetReconstructsSharpAndIsolatesPreKickoff(t *testing.T) {
 	require.True(t, ok)
 	require.NotNil(t, spreadQuote.Line)
 	assert.InDelta(t, -3.5, *spreadQuote.Line, 1e-6)
-}
-
-func TestLoadDatasetNFLverseL5Fallback(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store := newTestStore(t)
-
-	group, user := seedGroupAndMember(t, store, "eve")
-	week6, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 6)
-	require.NoError(t, err)
-
-	kickoff := time.Date(2025, 10, 12, 17, 0, 0, 0, time.UTC)
-	_, err = store.UpsertGame(ctx, db.Game{
-		ID:         "g6",
-		WeekID:     week6.ID,
-		HomeTeam:   "BUF",
-		AwayTeam:   "NYJ",
-		HomeName:   "Buffalo Bills",
-		AwayName:   "New York Jets",
-		HomeESPNID: "2",
-		AwayESPNID: "20",
-		Kickoff:    kickoff,
-		Status:     db.GameFinal,
-	})
-	require.NoError(t, err)
-
-	// Seed Weeks 1..5 (valid prior) and Weeks 6..7 (same-week & future leakage)
-	// for espn-wr-l5 (no pre-kickoff espn:gamelog, no pre-kickoff espn:roster)
-	// and espn-rb-espn (has pre-kickoff espn:gamelog which must take precedence).
-	var playerRows []db.NFLversePlayerWeek
-	for w := 1; w <= 7; w++ {
-		recYds := 40 + w*10 // Weeks 1..5 -> 50, 60, 70, 80, 90 (most-recent-first: 90, 80, 70, 60, 50; median 70)
-		pos := "WR"
-		rushYds := 15
-		if w >= 6 {
-			recYds = 999 // poisoned same-week / future leakage
-			pos = "QB"   // poisoned position leakage
-			rushYds = 999
-		}
-		playerRows = append(playerRows,
-			db.NFLversePlayerWeek{
-				Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: w,
-				ESPNID: "espn-wr-l5", Team: "BUF", PlayerName: "L5 Fallback WR", Position: pos,
-				PassYds: 10 + w, PassTDs: w % 2, RushYds: w, Carries: 1,
-				RecYds: recYds, Receptions: 4 + w, RushTDs: 0, RecTDs: w % 2, KickerPts: 0,
-			},
-			db.NFLversePlayerWeek{
-				Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: w,
-				ESPNID: "espn-rb-espn", Team: "BUF", PlayerName: "ESPN Gamelog RB", Position: "RB",
-				RushYds: rushYds, Carries: 5,
-			},
-		)
-	}
-	_, err = store.UpsertNFLversePlayerWeeks(ctx, playerRows)
-	require.NoError(t, err)
-
-	// Post-kickoff gamelog for espn-wr-l5 must be ignored; nflverse fallback must be used instead.
-	postGamelog := `{"names":["receivingYards"],"labels":["YDS"],"categories":[{"name":"receiving","count":1}],"seasonTypes":[{"displayName":"Regular Season","categories":[{"displayName":"Regular Season","splitType":"0","events":[{"eventId":"6","stats":["5"]}]}]}]}`
-	mustArchiveResponse(t, store, "espn", "espn:gamelog:espn-wr-l5", kickoff.Add(1*time.Minute), []byte(postGamelog))
-
-	// Pre-kickoff gamelog for espn-rb-espn must take precedence over nflverse fallback.
-	preRBGamelog := `{"names":["rushingYards"],"labels":["YDS"],"categories":[{"name":"rushing","count":1}],"seasonTypes":[{"displayName":"Regular Season","categories":[{"displayName":"Regular Season","splitType":"0","events":[{"eventId":"1","stats":["92"]},{"eventId":"2","stats":["88"]},{"eventId":"3","stats":["95"]},{"eventId":"4","stats":["90"]},{"eventId":"5","stats":["85"]}]}]}]}`
-	mustArchiveResponse(t, store, "espn", "espn:gamelog:espn-rb-espn", kickoff.Add(-1*time.Hour), []byte(preRBGamelog))
-
-	slip, err := store.CreateSlip(
-		ctx, group.ID, week6.ID, nil, "L5 Fallback Slip", db.SlateScopeFullWeek, 4, []int64{user.ID},
-	)
-	require.NoError(t, err)
-
-	// Leg 1: Over 45.5 Rec Yds -> clears in all 5 prior weeks (50..90) -> hit_rate fires.
-	leg1, err := store.CreateLeg(ctx, db.Leg{
-		SlipID: slip.ID, UserID: user.ID, GameID: new("g6"),
-		MarketType: "REC_YDS", Selection: "L5 Fallback WR Over 45.5 Rec Yds",
-		Team: new("BUF"), PlayerName: new("L5 Fallback WR"), PlayerID: new("espn-wr-l5"),
-		Side: new("OVER"), Line: new(45.5), Odds: -110,
-	})
-	require.NoError(t, err)
-	require.NoError(t, store.SetLegResult(ctx, leg1.ID, parlay.Won, "test"))
-
-	// Leg 2: Over 75.5 Rec Yds -> above L5 median 70 -> median_trap fires.
-	leg2, err := store.CreateLeg(ctx, db.Leg{
-		SlipID: slip.ID, UserID: user.ID, GameID: new("g6"),
-		MarketType: "REC_YDS", Selection: "L5 Fallback WR Over 75.5 Rec Yds",
-		Team: new("BUF"), PlayerName: new("L5 Fallback WR"), PlayerID: new("espn-wr-l5"),
-		Side: new("OVER"), Line: new(75.5), Odds: -110,
-	})
-	require.NoError(t, err)
-	require.NoError(t, store.SetLegResult(ctx, leg2.ID, parlay.Lost, "test"))
-
-	// Leg 3: RB with pre-kickoff ESPN gamelog -> uses ESPN gamelog, not nflverse fallback.
-	leg3, err := store.CreateLeg(ctx, db.Leg{
-		SlipID: slip.ID, UserID: user.ID, GameID: new("g6"),
-		MarketType: "RUSH_YDS", Selection: "ESPN Gamelog RB Over 80.5 Rush Yds",
-		Team: new("BUF"), PlayerName: new("ESPN Gamelog RB"), PlayerID: new("espn-rb-espn"),
-		Side: new("OVER"), Line: new(80.5), Odds: -110,
-	})
-	require.NoError(t, err)
-	require.NoError(t, store.SetLegResult(ctx, leg3.ID, parlay.Won, "test"))
-
-	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Lost, db.SlipGraded))
-
-	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
-	require.NoError(t, err)
-	require.Len(t, ds.Weeks, 1)
-
-	assert.Equal(t, 3, ds.Coverage.TotalLegs)
-	assert.Equal(t, 1, ds.Coverage.WithGameLogs)
-	assert.Equal(t, 2, ds.Coverage.WithL5Fallback)
-
-	w := ds.Weeks[0]
-	psFallback, ok := w.Stats["espn-wr-l5"]
-	require.True(t, ok)
-	assert.Equal(t, "WR", psFallback.Position)
-	assert.Equal(t, []float64{90, 80, 70, 60, 50}, psFallback.Games["REC_YDS"])
-	assert.Equal(t, []float64{9, 8, 7, 6, 5}, psFallback.Games["RECEPTIONS"])
-	assert.Equal(t, []float64{15, 14, 13, 12, 11}, psFallback.Games["PASS_YDS"])
-	assert.Equal(t, []float64{1, 0, 1, 0, 1}, psFallback.Games["PASS_TDS"])
-	assert.Equal(t, []float64{5, 4, 3, 2, 1}, psFallback.Games["RUSH_YDS"])
-	assert.Equal(t, []float64{95, 84, 73, 62, 51}, psFallback.Games["RUSH_REC_YDS"])
-	assert.Equal(t, []float64{1, 1, 1, 1, 1}, psFallback.Games["RUSH_ATT"])
-	assert.Equal(t, []float64{1, 0, 1, 0, 1}, psFallback.Games["ANYTIME_TD"])
-	assert.Equal(t, []float64{0, 0, 0, 0, 0}, psFallback.Games["KICKER_PTS"])
-
-	psESPN, ok := w.Stats["espn-rb-espn"]
-	require.True(t, ok)
-	assert.Equal(t, []float64{92, 88, 95, 90, 85}, psESPN.Games["RUSH_YDS"])
-	assert.Equal(t, []float64{92, 88, 95, 90, 85}, psESPN.Games["RUSH_REC_YDS"])
 }

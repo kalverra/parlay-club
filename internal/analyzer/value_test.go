@@ -152,7 +152,21 @@ func TestGradeLegValueTable(t *testing.T) {
 			wantScore:   93,
 			wantLetter:  "A",
 			wantCodes:   []string{"key_good_side"},
-			wantVerdict: "Right side of 3. Love the number.",
+			wantVerdict: "Right side of the key. Love the number.",
+		},
+		{
+			name: "minus 6.5 earns the good key on the other side of 7",
+			leg: analyzer.Leg{
+				ID: 16, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-6.5), Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-6.5)}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
+			}(),
+			wantScore:   93,
+			wantLetter:  "A",
+			wantCodes:   []string{"key_good_side"},
+			wantVerdict: "Right side of the key. Love the number.",
 		},
 		{
 			name: "plus 7.5 earns the good key",

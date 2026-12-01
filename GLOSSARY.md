@@ -73,11 +73,6 @@ The shape of a slip's afternoon: its kickoffs grouped into Eastern-time windows 
 
 _Avoid:_ sweat score, kickoff score
 
-## Correlation tax
-
-The payout shave a sportsbook takes on a same-game parlay relative to multiplying the legs' independent odds, expressed
-as a percentage.
-
 ## Fair reference
 
 The de-vigged market probability behind a leg's hit chance, resolved in order from Tier 1 or 2 sharp books, multi-book

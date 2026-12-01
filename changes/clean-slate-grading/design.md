@@ -507,3 +507,7 @@ Risk: low (compiler and refresh tests catch dangling readers; the migration only
 - [x] Docs: remove nfelo from `docs/reference/data-sources.md`, `docs/concepts/data-refresh.md`,
       `docs/reference/schema.md`, and the sandbox replay reference, then run `good-vibes docs lint` and
       `good-vibes docs index`.
+
+## Reviews
+
+- [x] Final review: claude@claude-opus-5-5

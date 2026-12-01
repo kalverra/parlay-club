@@ -7,18 +7,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
-// DataCoverage records how many replayed legs had each historical signal
-// available before kickoff.
-type DataCoverage struct {
-	TotalLegs      int `json:"total_legs"`
-	WithGameLogs   int `json:"with_game_logs"`
-	WithL5Fallback int `json:"with_l5_fallback,omitempty"`
-	WithInjuries   int `json:"with_injuries"`
-	WithNFLVerse   int `json:"with_nflverse"`
-	WithOdds       int `json:"with_odds"`
-	WithSharp      int `json:"with_sharp,omitempty"`
-}
-
 // ReplayedLeg pairs a settled leg with its decimal odds and outcome.
 type ReplayedLeg struct {
 	Leg         analyzer.Leg  `json:"leg"`
@@ -34,8 +22,8 @@ type ReplayedSlip struct {
 	Legs         []ReplayedLeg `json:"legs"`
 }
 
-// ReplayedWeek holds all pre-kickoff analyzer inputs and settled slips for one
-// week.
+// ReplayedWeek holds the pre-kickoff games, roster positions, and settled slips
+// for one week. Stats carries only positions, the player data the review needs.
 type ReplayedWeek struct {
 	Season   int                             `json:"season"`
 	WeekNum  int                             `json:"week_num"`
@@ -47,7 +35,5 @@ type ReplayedWeek struct {
 
 // ReplayDataset is the leak-free historical input consumed by the Record Book.
 type ReplayDataset struct { //nolint:revive // Kept from the eval package so callers keep their names.
-	Books    []string       `json:"books,omitempty"`
-	Weeks    []ReplayedWeek `json:"weeks"`
-	Coverage DataCoverage   `json:"coverage"`
+	Weeks []ReplayedWeek `json:"weeks"`
 }

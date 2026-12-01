@@ -397,7 +397,7 @@ type valueVerdictKey struct {
 }
 
 var valueVerdicts = map[valueVerdictKey]string{
-	{"A", explanationKeyGood}:    "Right side of 3. Love the number.",
+	{"A", explanationKeyGood}:    "Right side of the key. Love the number.",
 	{"A", explanationPriceBest}:  "Best price on the board. Easy yes.",
 	{"A", explanationPriceGood}:  "You beat the median. Nice little win.",
 	{"B", explanationKeyGood}:    "Good number. The rest is fair.",

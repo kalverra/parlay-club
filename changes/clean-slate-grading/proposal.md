@@ -3,6 +3,9 @@ slug: clean-slate-grading
 status: implementing
 created: "2026-11-30"
 summary: Replace Build grades with a colored Hit chance percent and an A–F Value grade per leg, an A–F Parlay grade with sweat pacing, and a separate construction linter, all from odds math that never grades on win probability.
+accepted_by:
+    - Adam Hamrick
+accepted_at: "2026-11-30T21:30:00Z"
 area: analyzer
 replaces:
     - one-parlay-grade

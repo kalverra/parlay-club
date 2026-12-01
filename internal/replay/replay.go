@@ -1,13 +1,10 @@
 package replay
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -26,11 +23,11 @@ type ReplayFilter struct { //nolint:revive // Kept from the eval package so call
 	GroupID  int64 // 0 = all groups
 }
 
-// LoadDataset reconstructs leak-free pre-kickoff analyzer inputs and settled
-// slips from store. It reads prior-week nflverse rows (week_num < target) and
-// pre-kickoff api_archive payloads (fetched_at < game.Kickoff), failing soft
-// when archive entries are missing without ever falling back to overwritten
-// live tables (player_gamelogs, roster_players, odds).
+// LoadDataset reconstructs the leak-free pre-kickoff inputs the Record Book
+// needs and pairs them with settled slips from store. It reads pre-kickoff
+// roster positions and pre-kickoff api_archive odds (fetched_at <
+// game.Kickoff), failing soft when archive entries are missing without ever
+// falling back to overwritten live tables (roster_players, odds).
 func LoadDataset(ctx context.Context, store *db.Store, filter ReplayFilter) (ReplayDataset, error) {
 	allWeeks, err := store.Weeks(ctx)
 	if err != nil {
@@ -40,7 +37,7 @@ func LoadDataset(ctx context.Context, store *db.Store, filter ReplayFilter) (Rep
 
 	var dataset ReplayDataset
 	for _, week := range weeks {
-		rw, ok, weekErr := loadSlipsWeek(ctx, store, week, filter.GroupID, &dataset.Coverage)
+		rw, ok, weekErr := loadSlipsWeek(ctx, store, week, filter.GroupID)
 		if weekErr != nil {
 			return ReplayDataset{}, weekErr
 		}
@@ -57,9 +54,8 @@ func loadSlipsWeek(
 	store *db.Store,
 	week db.Week,
 	groupID int64,
-	cov *DataCoverage,
 ) (ReplayedWeek, bool, error) {
-	slips, rawLegs, err := loadWeekSlips(ctx, store, week.ID, groupID)
+	slips, err := loadWeekSlips(ctx, store, week.ID, groupID)
 	if err != nil {
 		return ReplayedWeek{}, false, fmt.Errorf("load week %d slips: %w", week.ID, err)
 	}
@@ -71,69 +67,36 @@ func loadSlipsWeek(
 	if err != nil {
 		return ReplayedWeek{}, false, fmt.Errorf("load week %d games: %w", week.ID, err)
 	}
-	gameByDBID := indexWeekGames(weekGames)
-
-	athleteIDs := analyzer.DistinctLegPlayerIDs(rawLegs)
-	nflverseData := loadPriorNFLverse(ctx, store, week, athleteIDs)
 
 	gamesMap := make(map[string]analyzer.Game, len(weekGames))
 	positionByID := make(map[string]string)
-	gameHasInjuries := make(map[string]bool, len(weekGames))
-	gameHasArchivedOdds := make(map[string]bool, len(weekGames))
-	referencedGames, gameNeedsOddsCheck := referencedGamesFromSlips(slips)
+	referencedGames := referencedGamesFromSlips(slips)
 	matchGames := buildMatchGames(weekGames)
 	linesCache := make(map[string]decodedLinesSnapshot)
 
 	for _, g := range weekGames {
-		converted := buildBasePreKickoffGame(g, nflverseData)
+		converted := buildBasePreKickoffGame(g)
 
 		if referencedGames[g.ID] {
-			injuries, rosterPositions, rosterPlayers, hasInj := loadArchivedGameInjuries(ctx, store, g)
-			if len(injuries) > 0 {
-				converted.Injuries = injuries
-			}
-			gameHasInjuries[g.ID] = hasInj
+			rosterPositions, rosterPlayers := loadArchivedGameRoster(ctx, store, g)
 			mergePositions(positionByID, rosterPositions)
 
-			preKickoffOdds, hasArchivedOdds := loadPreKickoffGameOdds(
+			preKickoffOdds := loadPreKickoffGameOdds(
 				ctx,
 				store,
 				g,
 				matchGames,
 				rosterPlayers,
-				nflverseData.playersByTeam,
 				linesCache,
 			)
 			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
-			if gameNeedsOddsCheck[g.ID] {
-				gameHasArchivedOdds[g.ID] = hasArchivedOdds
-			}
 		}
 		gamesMap[g.ID] = converted
 	}
 
-	statsMap, playerHasGameLog, playerHasL5Fallback := loadArchivedPlayerStats(
-		ctx,
-		store,
-		rawLegs,
-		gameByDBID,
-		nflverseData,
-		positionByID,
-	)
-
-	for _, s := range slips {
-		for _, rl := range s.Legs {
-			accumulateLegCoverage(
-				cov,
-				rl,
-				gamesMap,
-				statsMap,
-				playerHasGameLog,
-				playerHasL5Fallback,
-				gameHasInjuries,
-				gameHasArchivedOdds,
-			)
-		}
+	statsMap := make(map[string]analyzer.PlayerStats, len(positionByID))
+	for id, pos := range positionByID {
+		statsMap[id] = analyzer.PlayerStats{Position: pos}
 	}
 
 	return ReplayedWeek{
@@ -146,19 +109,11 @@ func loadSlipsWeek(
 	}, true, nil
 }
 
-func indexWeekGames(weekGames []db.Game) map[string]db.Game {
-	gameByDBID := make(map[string]db.Game, len(weekGames))
-	for _, g := range weekGames {
-		gameByDBID[g.ID] = g
-	}
-	return gameByDBID
-}
-
-func buildBasePreKickoffGame(g db.Game, nflverseData priorNFLverseData) analyzer.Game {
+func buildBasePreKickoffGame(g db.Game) analyzer.Game {
 	// Reconstruct pre-kickoff game state as scheduled for a stable snapshot.
 	preKickoffGame := g
 	preKickoffGame.Status = db.GameScheduled
-	return analyzer.GameFromDB(preKickoffGame, nflverseData.teamEPA)
+	return analyzer.GameFromDB(preKickoffGame, nil)
 }
 
 func mergePositions(dst, src map[string]string) {
@@ -184,67 +139,16 @@ func attachPreKickoffOddsSignals(converted *analyzer.Game, g db.Game, preKickoff
 	}
 }
 
-func referencedGamesFromSlips(slips []ReplayedSlip) (map[string]bool, map[string]bool) {
+func referencedGamesFromSlips(slips []ReplayedSlip) map[string]bool {
 	referenced := make(map[string]bool, len(slips))
-	needsOddsCheck := make(map[string]bool, len(slips))
 	for _, s := range slips {
 		for _, rl := range s.Legs {
-			if rl.Leg.GameID == "" {
-				continue
-			}
-			referenced[rl.Leg.GameID] = true
-			if rl.DecimalOdds <= 1 {
-				needsOddsCheck[rl.Leg.GameID] = true
+			if rl.Leg.GameID != "" {
+				referenced[rl.Leg.GameID] = true
 			}
 		}
 	}
-	return referenced, needsOddsCheck
-}
-
-func accumulateLegCoverage(
-	cov *DataCoverage,
-	rl ReplayedLeg,
-	gamesMap map[string]analyzer.Game,
-	statsMap map[string]analyzer.PlayerStats,
-	playerHasGameLog map[string]bool,
-	playerHasL5Fallback map[string]bool,
-	gameHasInjuries map[string]bool,
-	gameHasArchivedOdds map[string]bool,
-) {
-	cov.TotalLegs++
-	if rl.Leg.PlayerID != "" {
-		if playerHasGameLog[rl.Leg.PlayerID] {
-			cov.WithGameLogs++
-		} else if playerHasL5Fallback[rl.Leg.PlayerID] {
-			cov.WithL5Fallback++
-		}
-	}
-	if rl.Leg.GameID == "" {
-		if rl.DecimalOdds > 1 {
-			cov.WithOdds++
-		}
-		return
-	}
-	if gameHasInjuries[rl.Leg.GameID] {
-		cov.WithInjuries++
-	}
-	if g, ok := gamesMap[rl.Leg.GameID]; ok {
-		if analyzer.HasSharpBenchmark(g, rl.Leg) {
-			cov.WithSharp++
-		}
-		hasNFLV := g.HomeEPA != nil || g.AwayEPA != nil
-		if !hasNFLV && rl.Leg.PlayerID != "" {
-			if ps, ok := statsMap[rl.Leg.PlayerID]; ok && ps.Usage != nil {
-				hasNFLV = true
-			}
-		}
-		if hasNFLV {
-			cov.WithNFLVerse++
-		}
-	}
-	if gameHasArchivedOdds[rl.Leg.GameID] || rl.DecimalOdds > 1 {
-		cov.WithOdds++
-	}
+	return referenced
 }
 
 func filterWeeks(weeks []db.Week, filter ReplayFilter) []db.Week {
@@ -285,14 +189,13 @@ func loadWeekSlips(
 	store *db.Store,
 	weekID int64,
 	groupID int64,
-) ([]ReplayedSlip, []db.Leg, error) {
+) ([]ReplayedSlip, error) {
 	rows, err := store.SlipsWithLegsForWeek(ctx, weekID, groupID, db.SlipGraded)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	var slips []ReplayedSlip
-	var allLegs []db.Leg
 	for _, row := range rows {
 		slip := row.Slip
 		dbLegs := row.Legs
@@ -321,7 +224,6 @@ func loadWeekSlips(
 				Result:      dl.Result,
 				DecimalOdds: dec,
 			})
-			allLegs = append(allLegs, dl)
 		}
 
 		if len(replayedLegs) == 0 {
@@ -338,251 +240,26 @@ func loadWeekSlips(
 			Legs:         replayedLegs,
 		})
 	}
-	return slips, allLegs, nil
+	return slips, nil
 }
 
 func isSettledResult(r parlay.Result) bool {
 	return r == parlay.Won || r == parlay.Lost || r == parlay.Push || r == parlay.Void
 }
 
-type priorNFLverseData struct {
-	teamEPA       map[string]*analyzer.TeamDefenseProfile
-	usageByPlayer map[string]*analyzer.PlayerUsage
-	gamesByPlayer map[string]map[string][]float64
-	positionByID  map[string]string
-	playersByTeam map[string][]db.RosterPlayer
-	priorByPlayer map[string][]db.NFLversePlayerWeek
-}
-
-func loadPriorNFLverse(
-	ctx context.Context,
-	store *db.Store,
-	week db.Week,
-	athleteIDs []string,
-) priorNFLverseData {
-	seasonTypes := analyzer.NFLverseSeasonTypes(week.SeasonType)
-	out := priorNFLverseData{
-		playersByTeam: make(map[string][]db.RosterPlayer),
-		priorByPlayer: make(map[string][]db.NFLversePlayerWeek),
-	}
-
-	if rows, err := store.NFLverseTeamWeeksForSeasonTypes(ctx, week.Season, seasonTypes...); err == nil {
-		filtered := make([]db.NFLverseTeamWeek, 0, len(rows))
-		for _, r := range rows {
-			if isPriorNFLverseWeek(r.SeasonType, r.WeekNum, week) {
-				filtered = append(filtered, r)
-			}
-		}
-		out.teamEPA = analyzer.BuildTeamDefenseProfiles(filtered)
-	}
-
-	seenPlayers := make(map[string]bool)
-	if rows, err := store.NFLversePlayerWeeksForSeasonTypes(ctx, week.Season, seasonTypes...); err == nil {
-		for _, r := range rows {
-			if !isPriorNFLverseWeek(r.SeasonType, r.WeekNum, week) {
-				continue
-			}
-			if r.ESPNID != "" {
-				out.priorByPlayer[r.ESPNID] = append(out.priorByPlayer[r.ESPNID], r)
-			}
-			if r.ESPNID == "" || r.Team == "" || r.PlayerName == "" || seenPlayers[r.ESPNID] {
-				continue
-			}
-			seenPlayers[r.ESPNID] = true
-			out.playersByTeam[r.Team] = append(out.playersByTeam[r.Team], db.RosterPlayer{
-				AthleteID: r.ESPNID,
-				Team:      r.Team,
-				FullName:  r.PlayerName,
-				NormName:  db.NormalizePlayerName(r.PlayerName),
-				Position:  r.Position,
-			})
-		}
-	}
-
-	populatePriorNFLversePlayers(athleteIDs, &out)
-	return out
-}
-
-func populatePriorNFLversePlayers(
-	athleteIDs []string,
-	out *priorNFLverseData,
-) {
-	if len(athleteIDs) == 0 {
-		return
-	}
-	if out.usageByPlayer == nil {
-		out.usageByPlayer = make(map[string]*analyzer.PlayerUsage, len(athleteIDs))
-	}
-	if out.gamesByPlayer == nil {
-		out.gamesByPlayer = make(map[string]map[string][]float64, len(athleteIDs))
-	}
-	if out.positionByID == nil {
-		out.positionByID = make(map[string]string, len(athleteIDs))
-	}
-	for _, id := range athleteIDs {
-		filtered := out.priorByPlayer[id]
-		if len(filtered) == 0 {
-			continue
-		}
-		if u := analyzer.BuildPlayerUsage(filtered); u != nil {
-			out.usageByPlayer[id] = u
-		}
-		out.gamesByPlayer[id] = buildNFLversePlayerGames(filtered)
-		if out.positionByID[id] == "" {
-			for _, r := range filtered {
-				if r.Position != "" {
-					out.positionByID[id] = r.Position
-					break
-				}
-			}
-		}
-	}
-}
-
-// buildNFLversePlayerGames constructs per-market stat slices (most recent game
-// first) from strictly prior-week nflverse rows ordered season_type DESC,
-// week_num DESC.
-func buildNFLversePlayerGames(rows []db.NFLversePlayerWeek) map[string][]float64 {
-	if len(rows) == 0 {
-		return nil
-	}
-	n := len(rows)
-	games := map[string][]float64{
-		"PASS_YDS":     make([]float64, 0, n),
-		"PASS_TDS":     make([]float64, 0, n),
-		"RUSH_YDS":     make([]float64, 0, n),
-		"RUSH_ATT":     make([]float64, 0, n),
-		"REC_YDS":      make([]float64, 0, n),
-		"RUSH_REC_YDS": make([]float64, 0, n),
-		"RECEPTIONS":   make([]float64, 0, n),
-		"ANYTIME_TD":   make([]float64, 0, n),
-		"KICKER_PTS":   make([]float64, 0, n),
-	}
-	for _, r := range rows {
-		games["PASS_YDS"] = append(games["PASS_YDS"], float64(r.PassYds))
-		games["PASS_TDS"] = append(games["PASS_TDS"], float64(r.PassTDs))
-		games["RUSH_YDS"] = append(games["RUSH_YDS"], float64(r.RushYds))
-		games["RUSH_ATT"] = append(games["RUSH_ATT"], float64(r.Carries))
-		games["REC_YDS"] = append(games["REC_YDS"], float64(r.RecYds))
-		games["RUSH_REC_YDS"] = append(games["RUSH_REC_YDS"], float64(r.RushYds+r.RecYds))
-		games["RECEPTIONS"] = append(games["RECEPTIONS"], float64(r.Receptions))
-		games["ANYTIME_TD"] = append(games["ANYTIME_TD"], float64(r.RushTDs+r.RecTDs))
-		games["KICKER_PTS"] = append(games["KICKER_PTS"], float64(r.KickerPts))
-	}
-	return games
-}
-
-func isPriorNFLverseWeek(rowSeasonType, rowWeekNum int, target db.Week) bool {
-	if target.SeasonType == nflverse.SeasonTypePostseason {
-		if rowSeasonType == nflverse.SeasonTypeRegular {
-			return true
-		}
-		return rowSeasonType == nflverse.SeasonTypePostseason && rowWeekNum < target.WeekNum
-	}
-	return rowSeasonType == target.SeasonType && rowWeekNum < target.WeekNum
-}
-
-func loadArchivedPlayerStats(
-	ctx context.Context,
-	store *db.Store,
-	legs []db.Leg,
-	games map[string]db.Game,
-	nflverseData priorNFLverseData,
-	positionByID map[string]string,
-) (map[string]analyzer.PlayerStats, map[string]bool, map[string]bool) {
-	kickoffByAthlete := make(map[string]time.Time)
-	for _, l := range legs {
-		if l.PlayerID == nil || *l.PlayerID == "" || l.GameID == nil || *l.GameID == "" {
-			continue
-		}
-		g, ok := games[*l.GameID]
-		if !ok || g.Kickoff.IsZero() {
-			continue
-		}
-		id := *l.PlayerID
-		if prev, exists := kickoffByAthlete[id]; !exists || g.Kickoff.Before(prev) {
-			kickoffByAthlete[id] = g.Kickoff
-		}
-	}
-
-	athleteIDs := analyzer.DistinctLegPlayerIDs(legs)
-	return loadArchivedPlayerStatsForAthletes(ctx, store, athleteIDs, kickoffByAthlete, nflverseData, positionByID)
-}
-
-func loadArchivedPlayerStatsForAthletes(
-	ctx context.Context,
-	store *db.Store,
-	athleteIDs []string,
-	kickoffByAthlete map[string]time.Time,
-	nflverseData priorNFLverseData,
-	positionByID map[string]string,
-) (map[string]analyzer.PlayerStats, map[string]bool, map[string]bool) {
-	stats := make(map[string]analyzer.PlayerStats, len(athleteIDs))
-	hasGameLog := make(map[string]bool, len(athleteIDs))
-	hasL5Fallback := make(map[string]bool, len(athleteIDs))
-
-	for _, id := range athleteIDs {
-		var markets map[string][]float64
-		if kickoff, ok := kickoffByAthlete[id]; ok {
-			key := db.ArchiveGameLogKey(id)
-			if raw, found := latestArchivedBodyBefore(ctx, store, key, kickoff); found {
-				if parsed, err := espn.ParseGameLogJSON(raw); err == nil && len(parsed) > 0 {
-					markets = parsed
-					hasGameLog[id] = true
-				}
-			}
-		}
-		if len(markets) == 0 {
-			if fallback := nflverseData.gamesByPlayer[id]; len(fallback) > 0 {
-				markets = fallback
-				hasL5Fallback[id] = true
-			}
-		}
-		usage := nflverseData.usageByPlayer[id]
-		pos := positionByID[id]
-		if pos == "" {
-			pos = nflverseData.positionByID[id]
-		}
-		if len(markets) == 0 && usage == nil && pos == "" {
-			continue
-		}
-		stats[id] = analyzer.PlayerStats{
-			Position: pos,
-			Games:    markets,
-			Usage:    usage,
-		}
-	}
-
-	return stats, hasGameLog, hasL5Fallback
-}
-
-func loadArchivedGameInjuries(
+// loadArchivedGameRoster reads the pre-kickoff ESPN roster snapshots for a
+// game's two teams. The returned positions are the only player data the review
+// needs; the roster rows resolve archived prop names back to players.
+func loadArchivedGameRoster(
 	ctx context.Context,
 	store *db.Store,
 	game db.Game,
-) (map[string][]analyzer.Injury, map[string]string, []db.RosterPlayer, bool) {
+) (map[string]string, []db.RosterPlayer) {
 	positions := make(map[string]string)
 	if game.Kickoff.IsZero() {
-		return nil, positions, nil, false
+		return positions, nil
 	}
 
-	hasArchive := false
-	summaryByTeam := make(map[string][]espn.Injury)
-	sumKey := db.ArchiveSummaryKey(game.ID)
-	if raw, ok := latestArchivedBodyBefore(ctx, store, sumKey, game.Kickoff); ok {
-		hasArchive = true
-		if injJSON, ok := extractSummaryInjuriesJSON(raw); ok {
-			if teamInjuries, err := espn.ParseInjuries(injJSON); err == nil {
-				for _, ti := range teamInjuries {
-					if ti.Abbreviation != "" && len(ti.Injuries) > 0 {
-						summaryByTeam[ti.Abbreviation] = ti.Injuries
-					}
-				}
-			}
-		}
-	}
-
-	rosterByTeam := make(map[string][]espn.Injury, 2)
 	var rosterPlayers []db.RosterPlayer
 	teamCandidates := []struct {
 		abbr   string
@@ -608,7 +285,6 @@ func loadArchivedGameInjuries(
 		if !found {
 			continue
 		}
-		hasArchive = true
 		players, err := espn.ParseRosterJSON(raw)
 		if err != nil {
 			continue
@@ -626,51 +302,15 @@ func loadArchivedGameInjuries(
 				Position:    p.Position,
 				HeadshotURL: p.HeadshotURL,
 			})
-			if strings.TrimSpace(p.InjuryStatus) == "" || !espn.IsKeyInjuryPosition(p.Position) {
-				continue
-			}
-			rosterByTeam[tc.abbr] = append(rosterByTeam[tc.abbr], espn.Injury{
-				AthleteID:   p.ID,
-				FullName:    p.FullName,
-				Position:    p.Position,
-				HeadshotURL: p.HeadshotURL,
-				Status:      p.InjuryStatus,
-			})
 		}
 	}
-
-	merged := analyzer.MergeInjuryFeeds(summaryByTeam, rosterByTeam)
-	return merged, positions, rosterPlayers, hasArchive
-}
-
-func extractSummaryInjuriesJSON(raw []byte) (string, bool) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 {
-		return "", false
-	}
-	if trimmed[0] == '[' {
-		return string(trimmed), true
-	}
-	var obj struct {
-		Injuries json.RawMessage `json:"injuries"`
-	}
-	if err := json.Unmarshal(trimmed, &obj); err != nil {
-		return "", false
-	}
-	if len(obj.Injuries) == 0 || string(obj.Injuries) == "null" {
-		return "[]", true
-	}
-	return string(obj.Injuries), true
+	return positions, rosterPlayers
 }
 
 type decodedLinesSnapshot struct {
 	fetchedAt    time.Time
 	events       []odds.Event
 	linesByEvent map[string][]odds.Line
-}
-
-type archivedOddsRow struct {
-	odds db.Odds
 }
 
 func buildMatchGames(games []db.Game) []odds.MatchGame {
@@ -692,33 +332,10 @@ func loadPreKickoffGameOdds(
 	game db.Game,
 	matchGames []odds.MatchGame,
 	rosterPlayers []db.RosterPlayer,
-	priorNFLverseByTeam map[string][]db.RosterPlayer,
 	linesCache map[string]decodedLinesSnapshot,
-) ([]db.Odds, bool) {
-	archived, hasArchived := loadPreKickoffGameOddsWithProvenance(
-		ctx, store, game, matchGames, rosterPlayers, priorNFLverseByTeam, linesCache,
-	)
-	if len(archived) == 0 {
-		return nil, hasArchived
-	}
-	rows := make([]db.Odds, len(archived))
-	for i, a := range archived {
-		rows[i] = a.odds
-	}
-	return rows, hasArchived
-}
-
-func loadPreKickoffGameOddsWithProvenance(
-	ctx context.Context,
-	store *db.Store,
-	game db.Game,
-	matchGames []odds.MatchGame,
-	rosterPlayers []db.RosterPlayer,
-	priorNFLverseByTeam map[string][]db.RosterPlayer,
-	linesCache map[string]decodedLinesSnapshot,
-) ([]archivedOddsRow, bool) {
+) []db.Odds {
 	if game.Kickoff.IsZero() {
-		return nil, false
+		return nil
 	}
 	return loadArchivedGameOddsAt(
 		ctx,
@@ -728,7 +345,6 @@ func loadPreKickoffGameOddsWithProvenance(
 		game.Kickoff,
 		matchGames,
 		rosterPlayers,
-		priorNFLverseByTeam,
 		linesCache,
 		nil,
 	)
@@ -742,21 +358,18 @@ func loadArchivedGameOddsAt(
 	strictBefore time.Time,
 	matchGames []odds.MatchGame,
 	rosterPlayers []db.RosterPlayer,
-	priorNFLverseByTeam map[string][]db.RosterPlayer,
 	linesCache map[string]decodedLinesSnapshot,
-	propsCache map[string][]archivedOddsRow,
-) ([]archivedOddsRow, bool) {
-	var rows []archivedOddsRow
-	hasArchived := false
+	propsCache map[string][]db.Odds,
+) []db.Odds {
+	var rows []db.Odds
 
 	if snap, ok := loadArchivedLinesSnapshotAt(ctx, store, queryBefore, strictBefore, linesCache); ok {
-		hasArchived = true
 		eventID := resolveOddsEventID(game, snap, matchGames)
 		if eventID != "" {
 			for _, line := range snap.linesByEvent[eventID] {
 				if row, ok := mapLineToDBOdds(game, line); ok {
 					row.FetchedAt = snap.fetchedAt
-					rows = append(rows, archivedOddsRow{odds: row})
+					rows = append(rows, row)
 				}
 			}
 		}
@@ -765,18 +378,15 @@ func loadArchivedGameOddsAt(
 	propsKey := db.ArchiveOddsPropsKey(game.ID)
 	resp, ok, err := store.LatestAPIResponseBefore(ctx, propsKey, queryBefore)
 	if err == nil && ok && (strictBefore.IsZero() || resp.FetchedAt.Before(strictBefore)) {
-		hasArchived = true
 		if propsCache != nil {
 			if cached, hit := propsCache[resp.BodySHA256]; hit {
 				rows = append(rows, cached...)
-				return rows, hasArchived
+				return rows
 			}
 		}
 		if rawProps, bodyErr := store.APIResponseBody(ctx, resp.BodySHA256); bodyErr == nil {
 			if props, parseErr := odds.ParsePropsJSON(rawProps); parseErr == nil && len(props) > 0 {
-				mapped := mapPropsToArchivedOdds(
-					game, props, rosterPlayers, priorNFLverseByTeam, resp,
-				)
+				mapped := mapPropsToArchivedOdds(game, props, rosterPlayers, resp)
 				if propsCache != nil {
 					propsCache[resp.BodySHA256] = mapped
 				}
@@ -785,7 +395,7 @@ func loadArchivedGameOddsAt(
 		}
 	}
 
-	return rows, hasArchived
+	return rows
 }
 
 func loadArchivedLinesSnapshotAt(
@@ -868,11 +478,9 @@ func mapPropsToArchivedOdds(
 	game db.Game,
 	props []odds.Prop,
 	rosterPlayers []db.RosterPlayer,
-	priorNFLverseByTeam map[string][]db.RosterPlayer,
 	resp db.APIResponse,
-) []archivedOddsRow {
-	combined := combinePreKickoffRoster(game, rosterPlayers, priorNFLverseByTeam)
-	resolver := db.NewBatchPlayerResolver(combined, nil)
+) []db.Odds {
+	resolver := db.NewBatchPlayerResolver(rosterPlayers, nil)
 
 	type oddsKey struct {
 		book       string
@@ -943,41 +551,11 @@ func mapPropsToArchivedOdds(
 		mapped = append(mapped, cand)
 	}
 
-	out := make([]archivedOddsRow, len(mapped))
+	out := make([]db.Odds, len(mapped))
 	for i, m := range mapped {
-		out[i] = archivedOddsRow{odds: m.row}
+		out[i] = m.row
 	}
 	return out
-}
-
-func combinePreKickoffRoster(
-	game db.Game,
-	rosterPlayers []db.RosterPlayer,
-	priorNFLverseByTeam map[string][]db.RosterPlayer,
-) []db.RosterPlayer {
-	combined := make([]db.RosterPlayer, 0, len(rosterPlayers))
-	seen := make(map[string]bool, len(rosterPlayers))
-	for _, rp := range rosterPlayers {
-		combined = append(combined, rp)
-		if rp.AthleteID != "" {
-			seen[rp.AthleteID] = true
-		}
-	}
-	for _, team := range []string{game.AwayTeam, game.HomeTeam} {
-		if team == "" {
-			continue
-		}
-		for _, rp := range priorNFLverseByTeam[team] {
-			if rp.AthleteID != "" && seen[rp.AthleteID] {
-				continue
-			}
-			if rp.AthleteID != "" {
-				seen[rp.AthleteID] = true
-			}
-			combined = append(combined, rp)
-		}
-	}
-	return combined
 }
 
 func beforeKickoff(kickoff time.Time) time.Time {

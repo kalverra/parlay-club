@@ -282,11 +282,10 @@ type Service struct {
 
 	flight singleflight.Group
 
-	mu                 sync.Mutex
-	backoff            map[string]time.Time
-	liveCooldown       map[int64]time.Time
-	onMarketDataChange func()
-	afterPass          func(context.Context)
+	mu           sync.Mutex
+	backoff      map[string]time.Time
+	liveCooldown map[int64]time.Time
+	afterPass    func(context.Context)
 
 	// stopCtx cancels the work Shutdown must not outlive: a sync still
 	// fetching or writing while the database closes. stopMu makes the check
@@ -360,23 +359,6 @@ func New(deps Deps) *Service {
 		liveCooldown:  make(map[int64]time.Time),
 		stopCtx:       stopCtx,
 		stopCancel:    stopCancel,
-	}
-}
-
-// SetOnMarketDataChange registers a callback invoked after scoreboard or
-// nflverse syncs commit new final-game or nflverse data.
-func (s *Service) SetOnMarketDataChange(fn func()) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.onMarketDataChange = fn
-}
-
-func (s *Service) notifyMarketDataChange() {
-	s.mu.Lock()
-	fn := s.onMarketDataChange
-	s.mu.Unlock()
-	if fn != nil {
-		fn()
 	}
 }
 
