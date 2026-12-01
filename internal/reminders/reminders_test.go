@@ -19,14 +19,9 @@ import (
 // sundayKickoff is the start of a Sunday-main slip in the tests.
 var sundayKickoff = time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
 
-// dueMember is one active or inactive member, locked when locked is true.
-func dueMember(id int64, name string, active, locked bool) db.SlipMember {
-	member := db.SlipMember{User: db.User{ID: id, Name: name, Active: active}}
-	if locked {
-		at := sundayKickoff.Add(-2 * time.Hour)
-		member.LockedAt = &at
-	}
-	return member
+// dueMember is one active or inactive member.
+func dueMember(id int64, name string, active bool) db.SlipMember {
+	return db.SlipMember{User: db.User{ID: id, Name: name, Active: active}}
 }
 
 // dueGame is one scheduled game.
@@ -51,10 +46,9 @@ func TestDueRemindsPeopleWhoStillHaveWork(t *testing.T) {
 	}
 	games := []db.Game{dueGame("sun", sundayKickoff)}
 	members := []db.SlipMember{
-		dueMember(1, "Ada", true, false),
-		dueMember(2, "Ben", true, false),
-		dueMember(3, "Cleo", true, true),
-		dueMember(4, "Dex", false, false),
+		dueMember(1, "Ada", true),
+		dueMember(2, "Ben", true),
+		dueMember(3, "Dex", false),
 	}
 	legs := []db.Leg{dueLeg(2), dueLeg(2)}
 
@@ -62,8 +56,7 @@ func TestDueRemindsPeopleWhoStillHaveWork(t *testing.T) {
 
 	assert.Equal(t, []reminders.Reminder{
 		{UserID: 1, Step: slips.StepPick, Need: 2},
-		{UserID: 2, Step: slips.StepLockIn},
-	}, got, "a lock_in member hears, a locked member waits, and an inactive member is skipped")
+	}, got, "only members still needing picks hear; members with all legs in and inactive members are skipped")
 }
 
 func TestDueLeavesOutEveryoneElse(t *testing.T) {
@@ -77,18 +70,18 @@ func TestDueLeavesOutEveryoneElse(t *testing.T) {
 		SlateScope:    db.SlateScopeSundayMain,
 	}
 	games := []db.Game{dueGame("sun", sundayKickoff)}
-	allLocked := []db.SlipMember{
-		dueMember(1, "Ada", true, true),
-		dueMember(2, "Ben", true, true),
+	allReady := []db.SlipMember{
+		dueMember(1, "Ada", true),
+		dueMember(2, "Ben", true),
 	}
 	legs := []db.Leg{dueLeg(1), dueLeg(1), dueLeg(2), dueLeg(2)}
 
-	got := reminders.Due(slip, allLocked, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
-	assert.Empty(t, got, "export members have nothing left to do")
+	got := reminders.Due(slip, allReady, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
+	assert.Empty(t, got, "members ready to finalize have no picks left to make")
 
 	locked := slip
 	locked.Status = db.SlipLocked
-	got = reminders.Due(locked, allLocked, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
+	got = reminders.Due(locked, allReady, legs, games, sundayKickoff, 15, sundayKickoff.Add(-15*time.Minute))
 	assert.Empty(t, got, "a locked slip is stale")
 }
 
@@ -102,7 +95,7 @@ func TestDueHonorsTheFireWindow(t *testing.T) {
 		SlateScope:    db.SlateScopeSundayMain,
 	}
 	games := []db.Game{dueGame("sun", sundayKickoff)}
-	members := []db.SlipMember{dueMember(1, "Ada", true, false)}
+	members := []db.SlipMember{dueMember(1, "Ada", true)}
 
 	windows := []struct {
 		lead    int
@@ -157,7 +150,7 @@ func TestDueIgnoresAMovedStartAndLaterKickoffs(t *testing.T) {
 		SlateScope:    db.SlateScopeSundayMain,
 	}
 	games := []db.Game{dueGame("early", sundayKickoff), dueGame("late", later)}
-	members := []db.SlipMember{dueMember(1, "Ada", true, false)}
+	members := []db.SlipMember{dueMember(1, "Ada", true)}
 
 	assert.Empty(t, reminders.Due(
 		slip, members, nil, games, later, 15, later.Add(-15*time.Minute),
@@ -181,7 +174,7 @@ func TestDueUsesOnlyTheSlipsScopedGames(t *testing.T) {
 		SlateScope:    db.SlateScopeCustom,
 		GameIDs:       []string{"sun"},
 	}
-	members := []db.SlipMember{dueMember(1, "Ada", true, false)}
+	members := []db.SlipMember{dueMember(1, "Ada", true)}
 
 	assert.Empty(t, reminders.Due(
 		slip, members, nil, games, thursday, 15, thursday.Add(-15*time.Minute),
@@ -241,7 +234,7 @@ func TestFireSendsOncePerPersonPerCheckpoint(t *testing.T) {
 	assert.Equal(t, "Kickoff in 15 minutes. You still need 2 legs.", sender.messages[0].Body)
 	assert.Equal(t, push.UrgencyNormal, sender.messages[0].Urgency)
 
-	// Lock user 0 in before the 5m checkpoint; only user 1 should receive 5m, 2m, 1m.
+	// Give user 0 all their legs before the 5m checkpoint; only user 1 should receive 5m, 2m, 1m.
 	gameID := "game-0"
 	_, err = store.CreateLeg(t.Context(), db.Leg{
 		SlipID: slip.ID, UserID: users[0].ID, GameID: &gameID,
@@ -253,7 +246,6 @@ func TestFireSendsOncePerPersonPerCheckpoint(t *testing.T) {
 		Selection: "MIA +3.5", Odds: -110,
 	})
 	require.NoError(t, err)
-	require.NoError(t, store.SetSlipMemberLock(t.Context(), slip.ID, users[0].ID, &now))
 
 	checks := []struct {
 		lead int

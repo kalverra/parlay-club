@@ -228,7 +228,7 @@ Risk: low (narrow blast radius with deterministic unit tests covering every push
 
 - [x] Update `internal/push/notify.go` to remove `EventMemberLocked`, include the actor in `EventSlipLocked`, and send
   `EventSlipChangedAfterPlaced` to affected placed members, with unit tests in `internal/push/notify_test.go`.
-- [ ] Narrow `internal/reminders/reminders.go` (`Due` and message formatting) to `StepPick` only so members with all
+- [x] Narrow `internal/reminders/reminders.go` (`Due` and message formatting) to `StepPick` only so members with all
   legs in stop receiving kickoff reminders, and update `internal/reminders/reminders_test.go`.
 - [ ] Docs: amend `ARCHITECTURE.md` ("Outbound push and timed reminders") to remove `member_locked` and document
   `slip_changed_after_placed`, and update `docs/concepts/notifications.md`.

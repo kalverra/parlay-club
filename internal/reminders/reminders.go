@@ -139,7 +139,7 @@ func (s *Service) SetScheduler(scheduler Scheduler) {
 // now. It is pure: the caller loads the rows and decides how to send. A fire is
 // due only when leadMinutes is a known checkpoint, the slip is OPEN, start is
 // still its first kickoff, now is inside the checkpoint's window before start,
-// and the member still has picking or locking in left.
+// and the member still has picks left to make.
 func Due(
 	slip db.Slip,
 	members []db.SlipMember,
@@ -187,11 +187,8 @@ func due(
 			continue
 		}
 		next := slips.NextStep(slip, members, legs, games, member.User.ID, now)
-		switch next.Step {
-		case slips.StepPick:
+		if next.Step == slips.StepPick {
 			reminders = append(reminders, Reminder{UserID: member.User.ID, Step: next.Step, Need: next.Need})
-		case slips.StepLockIn:
-			reminders = append(reminders, Reminder{UserID: member.User.ID, Step: next.Step})
 		}
 	}
 	if len(reminders) == 0 {
@@ -387,17 +384,13 @@ func reminderMessage(slip db.Slip, reminder Reminder, cp Checkpoint) push.Messag
 	if cp.LeadMinutes == 1 {
 		unit = "minute"
 	}
-	body := fmt.Sprintf("Kickoff in %d %s. Your legs are in; lock them in.", cp.LeadMinutes, unit)
-	if reminder.Step == slips.StepPick {
-		legs := "legs"
-		if reminder.Need == 1 {
-			legs = "leg"
-		}
-		body = fmt.Sprintf("Kickoff in %d %s. You still need %d %s.", cp.LeadMinutes, unit, reminder.Need, legs)
+	legs := "legs"
+	if reminder.Need == 1 {
+		legs = "leg"
 	}
 	return push.Message{
 		Title:   slip.Name,
-		Body:    body,
+		Body:    fmt.Sprintf("Kickoff in %d %s. You still need %d %s.", cp.LeadMinutes, unit, reminder.Need, legs),
 		URL:     fmt.Sprintf("/slips/%d", slip.ID),
 		Tag:     fmt.Sprintf("slip-%d-reminder", slip.ID),
 		Urgency: cp.Urgency,

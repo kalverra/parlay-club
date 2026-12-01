@@ -1112,6 +1112,9 @@ func TestSandboxSendRemindersNow(t *testing.T) {
 		Logger: zerolog.Nop(),
 	})
 
+	// Remove one of Ada's seeded legs so she is in StepPick and due a reminder.
+	require.NoError(t, app.store.DeleteLeg(t.Context(), seed.Legs[sandbox.LegAdaChiefsSpread]))
+
 	client := app.client(t)
 	app.signInAsAda(t, client)
 
