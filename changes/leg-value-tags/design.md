@@ -178,7 +178,7 @@ persistence changes)
 - [x] Update `SelectHighlights`, `gradeSections`, and `groupGradeScore` in `internal/board` to use `Value.Tag` and
       `analyzer.PriceTagGood` (`price_good` / `price_fair` / `price_rip_off` buckets), and update `internal/board`
       tests.
-- [ ] Replace `ExploreQuery.Grades` / `ExploreResult.GradeCounts` with `PriceTags` / `PriceTagCounts` in
+- [x] Replace `ExploreQuery.Grades` / `ExploreResult.GradeCounts` with `PriceTags` / `PriceTagCounts` in
   `internal/board/explorer.go` alongside the explorer chip wiring in `internal/web/research.go`, update
   `BuildRecordGrades` in `internal/replay/record.go` to store `string(report.Value.Tag)` for legs while keeping
   `Parlay.Letter` for slips, and update explorer, research, and replay tests.

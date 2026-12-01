@@ -1589,6 +1589,12 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, "Find a leg across every cached line this week.")
 	assert.Contains(t, body, "Bet type")
 	assert.Contains(t, body, "Best grade")
+	assert.Contains(t, body, "Good Price")
+	assert.Contains(t, body, "Fair Price")
+	assert.Contains(t, body, "Rip Off")
+	assert.Contains(t, body, "/research?grade=good")
+	assert.Contains(t, body, "/research?grade=fair")
+	assert.Contains(t, body, "/research?grade=rip_off")
 	assert.Contains(t, body, "3 bets match")
 	assert.Contains(t, body, "MIA @ BUF")
 	assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
@@ -1660,6 +1666,16 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	handler.ServeHTTP(recGame, reqGame)
 	require.Equal(t, http.StatusOK, recGame.Code)
 	assert.Equal(t, "/research?game_id="+game.ID, recGame.Header().Get("Hx-Push-Url"))
+
+	// Filtering by price-tag slug keeps matching rows and pushes the normalized URL.
+	reqTag := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/explore?grade=good", nil,
+	)
+	recTag := httptest.NewRecorder()
+	handler.ServeHTTP(recTag, reqTag)
+	require.Equal(t, http.StatusOK, recTag.Code)
+	assert.Equal(t, "/research?grade=good", recTag.Header().Get("Hx-Push-Url"))
+	assert.Contains(t, recTag.Body.String(), `aria-current="true"`)
 
 	assert.Empty(t, refresher.propsSynced, "exploring must not fetch props")
 }

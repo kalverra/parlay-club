@@ -1668,33 +1668,23 @@ func parseResearchQuery(r *http.Request) researchQuery {
 	return q
 }
 
-// normalizeResearchGrade folds a grade chip value to its band. An unknown
-// value reads as no grade filter.
+// normalizeResearchGrade folds a price-tag chip value to its slug. An unknown
+// value reads as no price-tag filter.
 func normalizeResearchGrade(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "a":
-		return "a"
-	case "ab", "a-b", "a–b":
-		return "ab"
-	case "c", "c+", "cplus":
-		return "c"
-	default:
+	tag, ok := analyzer.ParsePriceTag(value)
+	if !ok {
 		return ""
 	}
+	return tag.Slug()
 }
 
-// researchGradeLetters expands a grade chip band to the letters it keeps.
-func researchGradeLetters(value string) []string {
-	switch normalizeResearchGrade(value) {
-	case "a":
-		return []string{"A"}
-	case "ab":
-		return []string{"A", "B"}
-	case "c":
-		return []string{"A", "B", "C"}
-	default:
+// researchPriceTags expands a price-tag chip slug to the PriceTag slice it keeps.
+func researchPriceTags(value string) []analyzer.PriceTag {
+	tag, ok := analyzer.ParsePriceTag(value)
+	if !ok {
 		return nil
 	}
+	return []analyzer.PriceTag{tag}
 }
 
 // normalizeResearchSignal folds a signal chip value to its token. An unknown
@@ -1855,15 +1845,15 @@ func (h *researchHandlers) buildExplore(
 	boardGames, boardStats := h.loadResearchBoardSignals(ctx, week.ID, now, games, rows)
 
 	result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
-		Q:        view.Search,
-		GameID:   view.GameID,
-		PlayerID: view.PlayerID,
-		Category: board.Category(view.Category),
-		Grades:   researchGradeLetters(view.Grade),
-		Signal:   view.Signal,
-		Sort:     board.ExploreSort(view.Sort),
-		Limit:    q.Limit,
-		Signals:  signals,
+		Q:         view.Search,
+		GameID:    view.GameID,
+		PlayerID:  view.PlayerID,
+		Category:  board.Category(view.Category),
+		PriceTags: researchPriceTags(view.Grade),
+		Signal:    view.Signal,
+		Sort:      board.ExploreSort(view.Sort),
+		Limit:     q.Limit,
+		Signals:   signals,
 	})
 
 	view.Cards = researchCards(games, result.Rows, researchPushURL(queryFromExplore(view)), homeBook, 0)
@@ -2270,34 +2260,22 @@ func researchChip(next researchQuery, label string, count int, active bool) Rese
 	}
 }
 
-// researchGradeChips builds the grade-band chips with their counts.
+// researchGradeChips builds the price-tag chips with their counts.
 func researchGradeChips(q researchQuery, result board.ExploreResult) []ResearchChip {
 	all := 0
-	for _, count := range result.GradeCounts {
+	for _, count := range result.PriceTagCounts {
 		all += count
 	}
-	bands := []struct {
-		value string
-		label string
-	}{
-		{"", "All"},
-		{"a", "A"},
-		{"ab", "A–B"},
-		{"c", "C+"},
-	}
-	chips := make([]ResearchChip, 0, len(bands))
-	for _, band := range bands {
-		count := 0
-		if band.value == "" {
-			count = all
-		} else {
-			for _, letter := range researchGradeLetters(band.value) {
-				count += result.GradeCounts[letter]
-			}
-		}
+	tags := analyzer.PriceTags()
+	chips := make([]ResearchChip, 0, len(tags)+1)
+	next := q
+	next.Grade = ""
+	chips = append(chips, researchChip(next, "All", all, q.Grade == ""))
+	for _, tag := range tags {
+		slug := tag.Slug()
 		next := q
-		next.Grade = band.value
-		chips = append(chips, researchChip(next, band.label, count, q.Grade == band.value))
+		next.Grade = slug
+		chips = append(chips, researchChip(next, string(tag), result.PriceTagCounts[tag], q.Grade == slug))
 	}
 	return chips
 }

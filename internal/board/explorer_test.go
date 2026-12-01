@@ -293,13 +293,18 @@ func TestExploreOpenFilters(t *testing.T) {
 			want:  []string{"Worthy REC_YDS", "Hollins REC_YDS", "Shakir REC_YDS", "Ghost REC_YDS"},
 		},
 		{
-			name:  "single grade",
-			query: board.ExploreQuery{Grades: []string{"A"}},
-			want:  []string{"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL"},
+			name:  "single price tag",
+			query: board.ExploreQuery{PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood}},
+			want:  []string{"BUF SPREAD", "TOTAL", "KC ML"},
 		},
 		{
-			name:  "grade range accepts lowercase and blanks",
-			query: board.ExploreQuery{Grades: []string{"a", " B "}},
+			name:  "fair price tag",
+			query: board.ExploreQuery{PriceTags: []analyzer.PriceTag{analyzer.PriceTagFair}},
+			want:  []string{"KC TEAM_TOTAL"},
+		},
+		{
+			name:  "price tag range accepts slugs and blanks",
+			query: board.ExploreQuery{PriceTags: []analyzer.PriceTag{"good", " fair ", " rip_off ", ""}},
 			want: []string{
 				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL",
 				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
@@ -321,9 +326,9 @@ func TestExploreOpenFilters(t *testing.T) {
 		{
 			name: "facets combine",
 			query: board.ExploreQuery{
-				Category: board.CategoryReceiving,
-				Grades:   []string{"A", "B"},
-				Window:   board.WindowSundayLate,
+				Category:  board.CategoryReceiving,
+				PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood, analyzer.PriceTagRipOff},
+				Window:    board.WindowSundayLate,
 			},
 			want: []string{"Worthy REC_YDS"},
 		},
@@ -428,7 +433,11 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, map[string]int{"A": 4, "B": 5, "C": 0, "D": 0, "F": 0}, got.GradeCounts)
+		assert.Equal(t, map[analyzer.PriceTag]int{
+			analyzer.PriceTagGood:   3,
+			analyzer.PriceTagFair:   1,
+			analyzer.PriceTagRipOff: 5,
+		}, got.PriceTagCounts)
 	})
 
 	t.Run("a facet keeps counting rows its own filter would hide", func(t *testing.T) {
@@ -440,26 +449,37 @@ func TestExploreFacetCounts(t *testing.T) {
 		})
 		assert.Equal(t, unfiltered.CategoryCounts, byCategory.CategoryCounts,
 			"category chips still show every bet type while one is selected")
-		assert.Equal(t, map[string]int{"A": 0, "B": 3, "C": 0, "D": 0, "F": 0}, byCategory.GradeCounts,
-			"grade chips narrow to the receiving rows")
+		assert.Equal(t, map[analyzer.PriceTag]int{
+			analyzer.PriceTagGood:   0,
+			analyzer.PriceTagFair:   0,
+			analyzer.PriceTagRipOff: 3,
+		}, byCategory.PriceTagCounts,
+			"price-tag chips narrow to the receiving rows")
 		assert.Equal(t, 1, byCategory.SignalCounts[board.SignalSmash])
 	})
 
-	t.Run("other facets narrow the grade counts", func(t *testing.T) {
+	t.Run("other facets narrow the price-tag counts", func(t *testing.T) {
 		t.Parallel()
-		got := board.Explore(rows, games, stats, board.ExploreQuery{Grades: []string{"A"}, Signals: signals})
-		assert.Equal(t, map[string]int{"A": 4, "B": 5, "C": 0, "D": 0, "F": 0}, got.GradeCounts,
-			"grade chips still show every grade while one is selected")
+		got := board.Explore(rows, games, stats, board.ExploreQuery{
+			PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood},
+			Signals:   signals,
+		})
+		assert.Equal(t, map[analyzer.PriceTag]int{
+			analyzer.PriceTagGood:   3,
+			analyzer.PriceTagFair:   1,
+			analyzer.PriceTagRipOff: 5,
+		}, got.PriceTagCounts,
+			"price-tag chips still show every tag while one is selected")
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      3,
-			board.CategoryTeamTotals: 1,
+			board.CategoryTeamTotals: 0,
 			board.CategoryPassing:    0,
 			board.CategoryRushing:    0,
 			board.CategoryReceiving:  0,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, 0, got.SignalCounts[board.SignalSmash], "the A rows carry no signal badges")
+		assert.Equal(t, 0, got.SignalCounts[board.SignalSmash], "the Good Price rows carry no signal badges")
 	})
 
 	t.Run("window narrows both remaining facets", func(t *testing.T) {
@@ -468,7 +488,11 @@ func TestExploreFacetCounts(t *testing.T) {
 			Window:  board.WindowSundayLate,
 			Signals: signals,
 		})
-		assert.Equal(t, map[string]int{"A": 2, "B": 1, "C": 0, "D": 0, "F": 0}, got.GradeCounts)
+		assert.Equal(t, map[analyzer.PriceTag]int{
+			analyzer.PriceTagGood:   1,
+			analyzer.PriceTagFair:   1,
+			analyzer.PriceTagRipOff: 1,
+		}, got.PriceTagCounts)
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      1,
 			board.CategoryTeamTotals: 1,
@@ -480,12 +504,16 @@ func TestExploreFacetCounts(t *testing.T) {
 		}, got.CategoryCounts)
 	})
 
-	t.Run("ungraded rows never land in a grade bucket", func(t *testing.T) {
+	t.Run("ungraded rows never land in a price-tag bucket", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{PlayerID: "x1"})
 		require.Len(t, got.Rows, 1)
-		assert.Empty(t, got.Rows[0].Report.Value.Letter)
-		assert.Equal(t, map[string]int{"A": 0, "B": 0, "C": 0, "D": 0, "F": 0}, got.GradeCounts)
+		assert.Empty(t, got.Rows[0].Report.Value.Tag)
+		assert.Equal(t, map[analyzer.PriceTag]int{
+			analyzer.PriceTagGood:   0,
+			analyzer.PriceTagFair:   0,
+			analyzer.PriceTagRipOff: 0,
+		}, got.PriceTagCounts)
 		assert.Equal(t, 1, got.CategoryCounts[board.CategoryReceiving])
 	})
 }
@@ -718,7 +746,7 @@ func TestExploreEmptyInput(t *testing.T) {
 	assert.Equal(t, 0, got.TotalMatched)
 	assert.False(t, got.HasMore)
 	assert.Equal(t, 0, got.CategoryCounts[board.CategoryLines])
-	assert.Equal(t, 0, got.GradeCounts["A"])
+	assert.Equal(t, 0, got.PriceTagCounts[analyzer.PriceTagGood])
 	assert.Equal(t, 0, got.SignalCounts[board.SignalSmash])
 }
 

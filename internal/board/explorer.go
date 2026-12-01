@@ -15,20 +15,20 @@ import (
 type ExploreSort string
 
 // ExploreQuery is one slate-wide research request. Q, GameID, and PlayerID
-// narrow the slate to the bets someone already has in mind; Category, Grades,
-// Signal, and Window are the open-browse chips. Signals fills in every badge a
-// row matches so the signal chips and their counts see more than the single
-// badge a row displays.
+// narrow the slate to the bets someone already has in mind; Category,
+// PriceTags, Signal, and Window are the open-browse chips. Signals fills in
+// every badge a row matches so the signal chips and their counts see more than
+// the single badge a row displays.
 type ExploreQuery struct {
-	Q        string   // case/accent-insensitive search (player, team, matchup, market)
-	GameID   string   // optional targeted game filter
-	PlayerID string   // optional targeted player filter
-	Category Category // lines, team_totals, passing, rushing, receiving, tds, kicking
-	Grades   []string // e.g. ["A"], ["A", "B"]
-	Signal   string   // smash, volume, role_bump, fits_slip
-	Window   Window   // kickoff window
-	Sort     ExploreSort
-	Limit    int // default 50 for fast phone rendering
+	Q         string              // case/accent-insensitive search (player, team, matchup, market)
+	GameID    string              // optional targeted game filter
+	PlayerID  string              // optional targeted player filter
+	Category  Category            // lines, team_totals, passing, rushing, receiving, tds, kicking
+	PriceTags []analyzer.PriceTag // e.g. [PriceTagGood], [PriceTagGood, PriceTagFair]
+	Signal    string              // smash, volume, role_bump, fits_slip
+	Window    Window              // kickoff window
+	Sort      ExploreSort
+	Limit     int // default 50 for fast phone rendering
 
 	// Signals supplies the nflverse, injury, and open-slip context used for the
 	// signal chips. Empty falls back to each row's already-applied Badge.
@@ -49,7 +49,7 @@ type ExploreResult struct {
 	Rows           []ScoredRow
 	TotalMatched   int
 	CategoryCounts map[Category]int
-	GradeCounts    map[string]int
+	PriceTagCounts map[analyzer.PriceTag]int
 	SignalCounts   map[string]int
 	HasMore        bool
 }
@@ -105,9 +105,6 @@ const (
 
 	defenseRankMax = 32
 )
-
-// gradeLetters lists every letter a scored leg can carry, in display order.
-var gradeLetters = []string{"A", "B", "C", "D", "F"}
 
 // Label is the chip text.
 func (s ExploreSort) Label() string {
@@ -198,35 +195,35 @@ type exploreCandidate struct {
 	scored     ScoredRow
 	signals    []string
 	categoryOK bool
-	gradeOK    bool
+	priceTagOK bool
 	signalOK   bool
 	windowOK   bool
 }
 
 // exploreFilters holds the query's normalized filter values.
 type exploreFilters struct {
-	gameID   string
-	playerID string
-	category Category
-	window   Window
-	signal   string
-	grades   map[string]bool
-	signals  BoardSignals
-	needle   string
+	gameID    string
+	playerID  string
+	category  Category
+	window    Window
+	signal    string
+	priceTags map[analyzer.PriceTag]bool
+	signals   BoardSignals
+	needle    string
 }
 
 // newExploreFilters normalizes a query so unknown chip values read as no
 // filter and text search folds case and accents.
 func newExploreFilters(q ExploreQuery) exploreFilters {
 	return exploreFilters{
-		gameID:   q.GameID,
-		playerID: q.PlayerID,
-		category: knownCategory(q.Category),
-		window:   knownWindow(q.Window),
-		signal:   signalToken(q.Signal),
-		grades:   gradeSet(q.Grades),
-		signals:  q.Signals,
-		needle:   normalize(q.Q),
+		gameID:    q.GameID,
+		playerID:  q.PlayerID,
+		category:  knownCategory(q.Category),
+		window:    knownWindow(q.Window),
+		signal:    signalToken(q.Signal),
+		priceTags: priceTagSet(q.PriceTags),
+		signals:   q.Signals,
+		needle:    normalize(q.Q),
 	}
 }
 
@@ -273,7 +270,7 @@ func (f exploreFilters) match(
 		},
 		signals:    signals,
 		categoryOK: f.category == "" || row.Category == f.category,
-		gradeOK:    len(f.grades) == 0 || f.grades[report.Value.Letter],
+		priceTagOK: len(f.priceTags) == 0 || f.priceTags[report.Value.Tag],
 		signalOK:   f.signal == "" || slices.Contains(signalTokens(signals), f.signal),
 		windowOK:   f.window == "" || row.Window == f.window,
 	}, true
@@ -282,17 +279,18 @@ func (f exploreFilters) match(
 // newExploreResult starts an empty result with every facet chip present at
 // zero so templates always have a count to print.
 func newExploreResult() ExploreResult {
+	tags := analyzer.PriceTags()
 	result := ExploreResult{
 		Rows:           []ScoredRow{},
 		CategoryCounts: make(map[Category]int, len(Categories)),
-		GradeCounts:    make(map[string]int, len(gradeLetters)),
+		PriceTagCounts: make(map[analyzer.PriceTag]int, len(tags)),
 		SignalCounts:   make(map[string]int, len(ExploreSignals)),
 	}
 	for _, category := range Categories {
 		result.CategoryCounts[category] = 0
 	}
-	for _, letter := range gradeLetters {
-		result.GradeCounts[letter] = 0
+	for _, tag := range tags {
+		result.PriceTagCounts[tag] = 0
 	}
 	for _, signal := range ExploreSignals {
 		result.SignalCounts[signal] = 0
@@ -303,15 +301,15 @@ func newExploreResult() ExploreResult {
 // tallyFacets counts each chip as if only that chip's own filter were cleared.
 func tallyFacets(result *ExploreResult, candidates []exploreCandidate) {
 	for _, cand := range candidates {
-		if cand.gradeOK && cand.signalOK && cand.windowOK {
+		if cand.priceTagOK && cand.signalOK && cand.windowOK {
 			result.CategoryCounts[cand.scored.Row.Category]++
 		}
 		if cand.categoryOK && cand.signalOK && cand.windowOK {
-			if letter := cand.scored.Report.Value.Letter; letter != "" {
-				result.GradeCounts[letter]++
+			if tag := cand.scored.Report.Value.Tag; tag != "" {
+				result.PriceTagCounts[tag]++
 			}
 		}
-		if cand.categoryOK && cand.gradeOK && cand.windowOK {
+		if cand.categoryOK && cand.priceTagOK && cand.windowOK {
 			for _, token := range signalTokens(cand.signals) {
 				result.SignalCounts[token]++
 			}
@@ -323,7 +321,7 @@ func tallyFacets(result *ExploreResult, candidates []exploreCandidate) {
 func matchingRows(candidates []exploreCandidate) []ScoredRow {
 	matched := make([]ScoredRow, 0, len(candidates))
 	for _, cand := range candidates {
-		if !cand.categoryOK || !cand.gradeOK || !cand.signalOK || !cand.windowOK {
+		if !cand.categoryOK || !cand.priceTagOK || !cand.signalOK || !cand.windowOK {
 			continue
 		}
 		matched = append(matched, cand.scored)
@@ -349,16 +347,16 @@ func knownWindow(window Window) Window {
 	return ""
 }
 
-// gradeSet folds the requested grade letters into a lookup set. Empty entries
-// drop out, so an empty or all-blank list means no grade filter.
-func gradeSet(letters []string) map[string]bool {
-	set := make(map[string]bool, len(letters))
-	for _, letter := range letters {
-		letter = strings.ToUpper(strings.TrimSpace(letter))
-		if letter == "" {
+// priceTagSet folds the requested price tags into a lookup set. Empty or
+// unknown entries drop out, so an empty or all-invalid list means no filter.
+func priceTagSet(tags []analyzer.PriceTag) map[analyzer.PriceTag]bool {
+	set := make(map[analyzer.PriceTag]bool, len(tags))
+	for _, raw := range tags {
+		tag, ok := analyzer.ParsePriceTag(string(raw))
+		if !ok {
 			continue
 		}
-		set[letter] = true
+		set[tag] = true
 	}
 	return set
 }
