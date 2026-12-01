@@ -22,7 +22,7 @@ flowchart LR
   Pick -->|"Game card + detail"| GameHighlights["Cleanest Builds / Best Fits in This Game"]
   Highlights -->|"+ Add / Batch"| Hub
   GameHighlights -->|"+ Add / Batch"| Pick
-  Pick -->|"All legs picked"| Lock["Lock In -> Export -> Grade"]
+  Pick -->|"All legs picked"| Lock["Finalize -> Export & Placed -> Grade"]
 ```
 
 A group builds shared parlays for each week. A **week** is an ESPN NFL week: a season, a season type (regular or
@@ -70,33 +70,34 @@ remain). When no clean-build plays exist or the viewer finishes picking, the str
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
 result. The hub banner and each group card read its label, so the two always agree.
 
-| Step      | When                                                      | Banner             | Primary action                                      |
-| --------- | --------------------------------------------------------- | ------------------ | --------------------------------------------------- |
-| `join`    | The viewer is in the group but not on the slip.           | Join this slip     | Adds the viewer through `POST /slips/{id}/members`. |
-| `pick`    | The viewer has fewer legs than `legs_per_member`.         | Pick N more        | Opens `/slips/{id}/pick`.                           |
-| `closed`  | The week's picks are over before the slip could finish.  | Picks are closed   | None; the slip stays visible.                       |
-| `lock_in` | The viewer has every leg and has not locked in.           | Ready to lock in   | Posts `/slips/{id}/lock`.                           |
-| `waiting` | The viewer is locked in and someone else is not.          | Waiting on {names} | Nudge {name} shares or copies the message.          |
-| `export`  | Everyone is locked in and no leg's game has started.      | Ready to place     | The export card leads the hub.                      |
-| `live`    | Everyone is locked in and at least one leg's game started.| Live               | Track live progress on the slip.                    |
-| `done`    | The slip is `GRADED`.                                     | Won, Lost, or Push | None.                                               |
+| Step       | When                                                       | Banner             | Primary action                                      |
+| ---------- | ---------------------------------------------------------- | ------------------ | --------------------------------------------------- |
+| `join`     | The viewer is in the group but not on the slip.            | Join this slip     | Adds the viewer through `POST /slips/{id}/members`. |
+| `pick`     | The viewer has fewer legs than `legs_per_member`.          | Pick N more        | Opens `/slips/{id}/pick`.                           |
+| `closed`   | The week's picks are over before the slip could finish.    | Picks are closed   | None; the slip stays visible.                       |
+| `finalize` | Everyone has every leg and the slip is `OPEN`.             | Ready to finalize  | Posts `/slips/{id}/finalize`.                       |
+| `waiting`  | The viewer has every leg and someone else does not.        | Waiting on {names} | Nudge {name} shares or copies the message.          |
+| `export`   | The slip is `LOCKED` and no leg's game has started.        | Ready to place     | The export card leads the hub.                      |
+| `live`     | The slip is `LOCKED` and at least one leg's game started.  | Live               | Track live progress on the slip.                    |
+| `done`     | The slip is `GRADED`.                                      | Won, Lost, or Push | None.                                               |
 
-A locked, non-graded slip moves from `export` to `live` when at least one leg references a live, final, or
-at/past-kickoff game in its scope; pre-kickoff and unlinked-only slips stay in `export`.
+A finalized (`LOCKED`), non-graded slip moves from `export` to `live` when at least one leg references a live, final,
+or at/past-kickoff game in its scope; pre-kickoff and unlinked-only slips stay in `export`.
 
 The deadline is the earliest game in the slip's slate scope whose kickoff is still ahead of `now`. It renders as
 `Picks close for BUF @ MIA at <time>`, and `app.js` formats the time in the reader's zone. Scoping isolates deadlines: a
 Thursday slip's deadline is Thursday kickoff, while a Sunday Main slip ignores Thursday kickoffs and sets its deadline
-to the earliest Sunday game. A past week or a scope with no games left has no deadline. Unlocking clears every lock, so
-the banner reopens the pick step; a member who already has every leg sees `lock_in` instead.
+to the earliest Sunday game. A past week or a scope with no games left has no deadline. Reopening a finalized slip
+(`POST /slips/{id}/reopen`) sets it back to `OPEN`, so members can edit picks; if everyone still has every leg, the
+banner shows `Ready to finalize`.
 
-`closed` is the empty state when picking ends before the slip could lock in. `slips.NextStep` evaluates games within the
-slip's slate scope. A Thursday slip closes when Thursday kicks off without full picks, even while Sunday games remain
-open. A Sunday Main slip stays open through Thursday and Friday. The viewer sees `closed` when they are short of legs
-and every game in the slip's scope has kicked off, or when they are locked in and another member never finished picking.
-In the second case the banner names who never finished and says the slip cannot lock in this week, instead of offering a
-nudge for a pick that cannot arrive. If everyone has their legs and only a lock is missing, `waiting` stays and the
-nudge still works, with no picks-close time.
+`closed` is the empty state when picking ends before the slip could be finalized. `slips.NextStep` evaluates games
+within the slip's slate scope. A Thursday slip closes when Thursday kicks off without full picks, even while Sunday
+games remain open. A Sunday Main slip stays open through Thursday and Friday. The viewer sees `closed` when they are
+short of legs and every game in the slip's scope has kicked off, or when they have every leg and another member never
+finished picking. In the second case the banner names who never finished and says the slip cannot be finalized this
+week, instead of offering a nudge for a pick that cannot arrive. If someone still has open games left to pick, waiting
+stays (noting picks stay editable until someone finalizes) and the nudge still works.
 
 In `waiting` each person still picking gets a **Nudge** button. It opens the browser's share sheet with "Waiting on you
 for {slip}. Picks close {time}. {url}", with the time in the sender's zone and an absolute link, and copies the text
@@ -114,7 +115,7 @@ already exist, `EnsureWeekSlips` skips missing schedules whose `slate_scope` has
 schedules). The route always renders the per-group overview page:
 
 - **Spotlight slips:** Active or upcoming slips from that week appear in the hero spotlight (`isSpotlightSlip`): any
-  non-graded slip whose next step is `pick`, `lock_in`, `join`, `waiting`, `export`, or `live`, or a locked slip with an
+  non-graded slip whose next step is `pick`, `finalize`, `join`, `waiting`, `export`, or `live`, or a locked slip with an
   eligible live or upcoming game (`now < kickoff`). Cards sort by urgency (`live` first) and earliest deadline, show a
   compact live progress bar and `Live X%` hit chance when any leg is live or settled, and offer a primary button ("Pick
   N more" to `/slips/{id}/pick` when in `pick`, "Watch live" to `/slips/{id}` when in `live`, otherwise "Open slip").
@@ -174,7 +175,7 @@ Scopes isolate deadlines and pick boundaries through `slips.FilterGamesForSlip`:
 ## Members
 
 A slip has **members**: a subset of the group's users, guests included. `slip_members` pairs a slip with a person and
-holds `locked_at` for a lock in.
+records `placed_at` once they mark a finalized slip as placed.
 
 Members and `legs_per_member` can change only while the slip is `OPEN`. A member with legs cannot be removed until their
 legs are deleted. Adding someone already on the slip changes nothing. A group member who is not on the slip can join it
@@ -344,7 +345,7 @@ with both sides picked, which the custom form can produce, paints both and lets 
 
 Tapping a side of an unpicked line adds it (with `quick=1&from=board`), tapping a picked side removes it, and tapping
 the other side of a picked line sends `PUT /legs/{id}` so the pair holds one leg instead of two (`UpdateLeg` enforces
-owner, lock in, and kickoff). In Category and Player modes, add, update, and delete return the refreshed pair row with
+owner, open slip, and kickoff). In Category and Player modes, add, update, and delete return the refreshed pair row with
 pre-pick grade pills plus tray-updated, swapping only that row; a switch across lines also fires board-updated. In Grade
 mode (where opposite sides can sit in different grade buckets), options use `from=detail` and return an out-of-band
 `#pick-detail` swap plus tray-updated and slip-updated. At the limit, an unpicked option opens "Swap which pick?" for
@@ -352,9 +353,9 @@ unlocked legs.
 
 When a saved non-`OTHER` leg's `Line` or `Odds` differ from the current board row (`board.Row.Drifted`),
 `board.BuildDualBook` populates `BoardDriftNote` (`Slip ... · now ...`) and `TrayDriftNote` (`Now ...`) so both the
-board option and the pick tray show a drift notice. While the slip is `OPEN` and the leg is not kickoff-locked (and the
-viewer is not locked in on the board), a one-tap **Sync line** form (`PUT /legs/{id}` with `from=board` or `from=tray`)
-updates the leg's `line`, `odds`, and regenerated `selection` text to match the board.
+board option and the pick tray show a drift notice. While the slip is `OPEN` and the leg is not kickoff-locked, a
+one-tap **Sync line** form (`PUT /legs/{id}` with `from=board` or `from=tray`) updates the leg's `line`, `odds`, and
+regenerated `selection` text to match the board.
 
 A game that has stored lines but no prop rows offers "Load them" on its slate card and again in its open detail: "Props
 for BUF @ MIA aren't loaded yet." The button calls `GET /games/{id}/props?slip=`, which runs `SyncGameProps` for that
@@ -382,9 +383,9 @@ The dock shows "Your picks", `Picked of Limit`, the combined price, and its impl
 The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs, each with an Over/Under badge
 when applicable, odds, the chance and Value pills with their receipts, and remove buttons (or "Locked" after kickoff).
 Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the construction banners that name
-one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done" or "Review and lock in" at
-the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg
-change updates the count, the price, and the review without a reload.
+one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while
+waiting on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch
+`tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -398,7 +399,7 @@ and once the slip leaves `OPEN` every leg is read-only: the buttons go and the t
 
 `slips.Service.Vote` (`internal/slips`) takes the leg, the member, and `1`, `-1`, or `0` to clear. Only slip members
 vote (`ErrNotMember`), never on their own pick (`ErrOwnVote`), and only while the slip is `OPEN` (`ErrVotesClosed`).
-Kickoff does not close a vote, and unlocking reopens voting because it sets the slip back to `OPEN`. Voting the same
+Kickoff does not close a vote, and reopening sets the slip back to `OPEN` so voting reopens. Voting the same
 value again changes nothing and publishes nothing. A change publishes `slip:{id}` and writes no activity entry.
 
 A changed pick loses its votes: `UpdateLeg` deletes them in the same transaction when the canonical selection changes
@@ -481,7 +482,7 @@ The construction linter reads the whole shared slip. The panel shows every findi
 that scroll to the legs; the tray keeps findings that name one of the viewer's legs. Red findings also cost the Parlay
 grade, and none block a pick ([Analyzer](analyzer.md#construction-linter)).
 
-Any slip member can grade any leg, not just their own, at any time; locking in or a kickoff does not stop a grade. The
+Any slip member can grade any leg, not just their own, at any time; finalizing or a kickoff does not stop a grade. The
 result chip on each leg opens a menu of `PENDING`, `WON`, `LOST`, `PUSH`, and `VOID`. Each choice sends
 `PUT /legs/{id}/result` with the upper-case result, and the refreshed panel shows the recomputed slip. Someone who is
 not on the slip sees a plain chip and cannot grade.
@@ -524,9 +525,9 @@ The per-market rules are in [Product](../../plan/product.md), and the refresh pa
 A slip's status is `OPEN`, `LOCKED`, or `GRADED`, and its result is `PENDING`, `WON`, `LOST`, or `PUSH`.
 
 - New slips are `OPEN`.
-- The status becomes `LOCKED` when every member locks in.
-- The status becomes `GRADED` once the result is no longer `PENDING`. Until then it follows the locks: `LOCKED` when
-  every member has locked in, otherwise `OPEN`.
+- The status becomes `LOCKED` when any member finalizes the slip (once every member has `legs_per_member` legs).
+- Reopening a `LOCKED` slip returns it to `OPEN`.
+- The status becomes `GRADED` once the result is no longer `PENDING`.
 
 ## Editing and locking
 
@@ -539,48 +540,53 @@ The service holds two optional seams, both called only after the commit. `Publis
 one method, `Notify(ctx, Event)`, and `*push.Service` satisfies it when push is on. An `Event` carries the kind, the
 slip, the actor (`0` for the auto grader), and the event's counts, selection, or graded legs, but no message text, so
 [Notifications](notifications.md#slip-events) owns the words and the recipients. It raises `legs_added` from `AddLeg` or
-`AddLegs`, `member_locked` when a lock-in leaves the slip `OPEN`, `slip_locked` when a lock-in moves the slip to
-`LOCKED`, `leg_graded` when `SetLegResult` or `AutoGradeLegs` settles legs as `WON` or `LOST`, and `slip_graded` from
-the grade that moves the slip to `GRADED`. A rolled-back transaction raises nothing.
+`AddLegs`, `slip_locked` when `Finalize` moves the slip to `LOCKED`, `slip_changed_after_placed` when a leg change on
+an `OPEN` slip clears prior `placed_at` marks, `leg_graded` when `SetLegResult` or `AutoGradeLegs` settles legs as
+`WON` or `LOST`, and `slip_graded` from the grade that moves the slip to `GRADED`. A rolled-back transaction raises
+nothing.
 
-1. Only slip members can add legs. A member can edit or delete only their own legs. A non-member gets `ErrNotMember`,
-   and someone else's leg gets `ErrNotOwner`.
+1. Only slip members can add legs. A member can edit or delete only their own legs while the slip is `OPEN`. A
+   non-member gets `ErrNotMember`, and someone else's leg gets `ErrNotOwner`.
 2. A member can have at most `legs_per_member` legs. Adding past the limit returns `ErrLegLimit`.
 3. A leg is **kickoff-locked** once `now >= game.kickoff_utc`. A kickoff-locked leg cannot be edited or deleted, and no
    leg can be added for a game that has kicked off. A leg's game must also match the slip's slate scope; picking a game
    outside the scope returns `ErrGameOutsideScope`. A leg without a game skips these checks.
-4. **Lock in** sets the member's `locked_at`. It requires exactly `legs_per_member` legs. Too few or too many returns
-   `ErrLegsNotReady`. Locking in twice changes nothing.
-5. The slip's status becomes `LOCKED` when every member is locked in.
-6. **Unlock** is available to any member while the slip is `LOCKED` or any member is locked in. It clears every member's
-   `locked_at`, sets the status `OPEN`, and writes "unlocked by {name}" to the activity feed. With nobody locked in it
-   returns `ErrNotLocked`. Kickoff locks still apply.
+4. **Finalize** (`Finalize`) moves an `OPEN` slip to `LOCKED` once every member has exactly `legs_per_member` legs
+   (else `ErrLegsNotReady`), writing "{name} finalized the slip" and raising `slip_locked`. Finalizing an
+   already-locked slip is a no-op.
+5. **Reopen** (`Reopen`) is available to any member while the slip is `LOCKED` (else `ErrNotLocked`). It sets the status
+   back to `OPEN` and writes "reopened by {name}" to the activity feed. Existing placed timestamps stay intact until a
+   leg actually changes, so an accidental reopen followed by re-finalizing keeps placed marks. Kickoff locks still
+   apply.
+6. **Placed tracking** (`SetPlaced`) marks or unmarks the acting member's placed timestamp on a `LOCKED` or `GRADED`
+   slip (else `ErrNotLocked`), publishing `slip:{id}` without an activity entry. Adding a leg, deleting a leg, or
+   updating a leg's canonical selection (`!db.SameSelection` or `OTHER` change) on an `OPEN` slip clears every member's
+   placed timestamp and raises `slip_changed_after_placed` for any other member who had placed.
 7. Members, name, and `legs_per_member` can change only while the slip is `OPEN`. A new limit cannot drop below a
    member's current leg count. A member with legs cannot be removed until their legs are deleted.
 8. Slips for past weeks skip rule 3, so history can be entered. A week counts as past once every game in it has kicked
    off (`db.WeekPast`), so a current week becomes history when its last game starts.
 9. Every mutation writes one activity entry and publishes `slip:{id}` after it commits. An add reads "Adam added BUF
-   ML", a lock in reads "Sam locked in", and a no-op writes nothing. Voting is the one exception: a vote publishes a
-   change but writes no activity entry, so a feed full of thumbs would not bury the picks.
+   ML", a finalize reads "Adam finalized the slip", a reopen reads "reopened by Adam", and a no-op writes nothing.
+   Voting and `SetPlaced` publish a change without writing an activity entry.
 
 The service returns typed errors so handlers can answer with a 422 and a short message.
 
-| Error                    | Trigger                                         | Message                                  |
-| ------------------------ | ----------------------------------------------- | ---------------------------------------- |
-| `ErrNotMember`           | The actor is not on the slip.                   | you're not on this slip                  |
-| `ErrNotOwner`            | The actor touches another member's leg.         | that leg belongs to someone else         |
-| `ErrLegLimit`            | The member already has `legs_per_member` legs.  | you've already added all your legs       |
-| `ErrLegsPerMemberTooLow` | The new limit is below someone's leg count.     | a member already has more legs than that |
-| `ErrKickoffLocked`       | The game has kicked off.                        | that game already kicked off             |
-| `ErrGameOutsideScope`    | The game is outside the slip's slate scope.     | that game is outside this slip's slate   |
-| `ErrLockedIn`            | A locked-in member changes a leg.               | you've locked in                         |
-| `ErrLegsNotReady`        | Lock in without exactly the limit.              | add all your legs before locking in      |
-| `ErrSlipNotOpen`         | A member, name, or limit change after lock in.  | the slip is locked                       |
-| `ErrNotLocked`           | Unlock with nobody locked in.                   | nobody is locked in                      |
-| `ErrMemberHasLegs`       | Remove a member who still has legs.             | delete their legs first                  |
-| `ErrOwnVote`             | The actor votes on their own leg.               | you can't vote on your own pick          |
-| `ErrVotesClosed`         | A vote after the slip left `OPEN`.              | votes closed once everyone locked in     |
-| `ErrVoteInvalid`         | A value other than up, down, or clear.          | vote must be up, down, or clear          |
+| Error                    | Trigger                                                   | Message                                       |
+| ------------------------ | --------------------------------------------------------- | --------------------------------------------- |
+| `ErrNotMember`           | The actor is not on the slip.                             | you're not on this slip                       |
+| `ErrNotOwner`            | The actor touches another member's leg.                   | that leg belongs to someone else              |
+| `ErrLegLimit`            | The member already has `legs_per_member` legs.            | you've already added all your legs            |
+| `ErrLegsPerMemberTooLow` | The new limit is below someone's leg count.               | a member already has more legs than that      |
+| `ErrKickoffLocked`       | The game has kicked off.                                  | that game already kicked off                  |
+| `ErrGameOutsideScope`    | The game is outside the slip's slate scope.               | that game is outside this slip's slate        |
+| `ErrLegsNotReady`        | Finalize without every member having `legs_per_member`.   | everyone needs all their legs before finalizing |
+| `ErrSlipNotOpen`         | A member, leg, name, limit, or finalize on non-`OPEN`.    | the slip is locked                            |
+| `ErrNotLocked`           | Reopen on non-`LOCKED` or `SetPlaced` on `OPEN`.          | nobody is locked in                           |
+| `ErrMemberHasLegs`       | Remove a member who still has legs.                       | delete their legs first                       |
+| `ErrOwnVote`             | The actor votes on their own leg.                         | you can't vote on your own pick               |
+| `ErrVotesClosed`         | A vote after the slip left `OPEN`.                        | votes closed once everyone locked in          |
+| `ErrVoteInvalid`         | A value other than up, down, or clear.                    | vote must be up, down, or clear               |
 | `ErrWagerStakeInvalid`   | Wager stake is not positive or finite.          | stake must be greater than $0            |
 | `ErrWagerOddsInvalid`    | Wager odds are 0 or between -99 and 99.         | odds must be -100 or lower, or +100 or higher |
 | `ErrWagerBoostInvalid`   | Wager boost is negative or non-finite.          | boost can't be negative                  |
@@ -598,13 +604,18 @@ Book.
 - **Who can log:** Any member of the slip's group can save, update (upsert), or clear their own wager at any time via
   `PUT /slips/{id}/wagers/me` and `DELETE /slips/{id}/wagers/me`, whether or not they have legs on the slip and
   regardless of whether the slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
-- **Validation and defaults:** `stake` must be finite and `> 0`, `odds` must be `<= -100` or `>= 100`, `boost` must be
-  finite and `>= 0` (default `0`), `protection_fee` (`protection_fee_pct`) must be finite and in `0`–`100` (default `0`;
-  non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars). With no saved wager, `odds` prefills with
-  `CombinedOdds` and `boost` with `0`.
+- **Validation and defaults:** `stake` must be finite and > 0, `odds` must be <= -100 or >= 100, `boost` must be
+  finite and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` (`protection_fee_pct`) must be
+  finite and in 0–100 (default 0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars). With no
+  saved wager on the slip, `slip-wager` prefills book from `User.HomeBook` (falling back to `LatestWagerForUser`),
+  stake from `LatestWagerForUser`, odds from book-matched combined odds via `db.MatchBookOdds` (falling back to each
+  leg's price when unquoted, or `CombinedOdds` with no book), and boost to 0.
 - **Display and live updates:** Once saved, the form shows return (`parlay.Payout`), net profit (`parlay.NetProfit`), a
   `Protected (+3%)` pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, and a Clear button
-  (`DELETE /slips/{id}/wagers/me`). Both `SetWager` and `DeleteWager` publish `slip:{id}` without an activity entry.
+  (`DELETE /slips/{id}/wagers/me`). Saving a wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks the member
+  placed if unset (`DeleteWager` leaves placed status untouched). Both `SetWager` and `DeleteWager` publish `slip:{id}`
+  without an activity entry, and `PUT /slips/{id}/wagers/me` emits `Hx-Trigger: slip-updated` so the export card's
+  placed status refreshes live.
 
 ## Several slips
 
@@ -615,15 +626,15 @@ When a week has multiple slips:
 
 - **Group overview (`GET /groups/{id}/week`):** Renders a spotlight card for each active or upcoming slip in the week
   (ordered by urgency and earliest deadline) showing its name, scope badge (Thursday Slate, Sunday Slate, Weekend Slate,
-  Full Week, or custom game count), next-step pill, reader-localized deadline, pick/lock progress, and primary action
+  Full Week, or custom game count), next-step pill, reader-localized deadline, pick/placed progress, and primary action
   button, alongside "+ New slip" in the header.
 - **Single sibling pill switcher (`GET /slips/{id}`):** The slip header card renders one horizontal pill bar below the
   title with links to each sibling slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` at
   the end. It updates live on `slip-updated`.
 - **Groups home summary (`GET /`):** Evaluates `slips.NextStep` across every slip in the group's latest week and shows
-  the highest-priority label: `live` > actionable viewer step (`pick`, `lock_in`, `join`) > active progress (`waiting`,
-  `export`)
-  > `closed` > `done`, breaking ties by earliest upcoming deadline and then `SlipsForWeek` order.
+  the highest-priority label: live > actionable viewer step (pick, finalize, join) > active progress (waiting,
+  export)
+  > closed > done, breaking ties by earliest upcoming deadline and then `SlipsForWeek` order.
 - **Pick isolation:** Each slip isolates its own deadlines and available board games by its `slate_scope`.
 
 ## Related

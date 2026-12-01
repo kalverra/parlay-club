@@ -161,7 +161,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/swap`                | Swap sheet for one unpicked row                                 | Row fields in the query; swap partial. |
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
-| `GET /slips/{id}/panel`                    | Members, legs, odds, lock state, and banner                     | Panel partial. Refreshes on `slip-updated`. |
+| `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
 | `GET /slips/{id}/payout`                   | Payout calculator                                               | Optional `?stake=`, `?boost=`, and `?protection=`; defaults 10, 0, and 0. Payout partial. |
@@ -176,9 +176,10 @@ slip outside every group is 404.
 | `PUT /legs/{id}/result`                    | Grade the leg from an upper-case `result`                       | Panel partial. Any member may grade any leg; an unknown result is 422. |
 | `POST /legs/{id}/vote`                     | Vote on someone else's leg with `value` 1, -1, or 0 to clear   | Panel partial. Only slip members vote, not on their own pick; a closed slip is 422. |
 | `DELETE /legs/{id}`                        | Delete the leg                                                  | Panel partial; `?from=board` answers refreshed pair row, `?from=detail` answers OOB `#pick-detail` (`Hx-Trigger: tray-updated, slip-updated`), `?from=tray` answers the tray. |
-| `POST /slips/{id}/lock`                    | Record the signed-in member's lock in                           | Panel partial with `Hx-Trigger: slip-updated`. |
-| `POST /slips/{id}/unlock`                  | Clear every member's lock                                       | Panel partial with `Hx-Trigger: slip-updated`. |
-| `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial; invalid inputs answer 422. |
+| `POST /slips/{id}/finalize`                | Finalize an `OPEN` slip into `LOCKED` once all legs are in      | Panel partial with `Hx-Trigger: slip-updated`; triggers `KickSlipExportEnrich` on `OPEN` -> `LOCKED`. |
+| `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` slip back to `OPEN` for pick edits            | Panel partial with `Hx-Trigger: slip-updated`. |
+| `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated`. |
+| `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial with `Hx-Trigger: slip-updated`; auto-marks placed when non-`OPEN`; invalid inputs answer 422. |
 | `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial. |
 | `GET /slips/{id}/events`                   | Live updates for the slip and its week; optional `?mode=pick` on an `OPEN` pick board | `text/event-stream`; see below. |
 
@@ -197,7 +198,7 @@ successful `POST` answers with the `leg-added` partial instead of the slip panel
 
 `POST /slips/{id}/legs/batch` accepts indexed leg fields (`legs[0][game_id]`, `legs[0][market_type]`, `legs[0][team]`,
 `legs[0][player_name]`, `legs[0][player_id]`, `legs[0][side]`, `legs[0][line]`, `legs[0][odds]`, and optional
-`legs[0][selection]`). It validates that the slip is `OPEN` and the viewer is unlocked, skips any selection already on
+`legs[0][selection]`). It validates that the slip is `OPEN`, skips any selection already on
 the viewer's slip (`db.SameSelection`), checks remaining `legs_per_member` capacity, inserts all new legs in one SQLite
 transaction (`slips.Service.AddLegs`), writes activity entries, and publishes `slip:{id}`. Unreadable fields, empty
 batches, locked slips, or insufficient capacity answer 422.
@@ -207,12 +208,17 @@ again with the same value changes nothing, and a change publishes `slip:{id}` wi
 actor's panel response and the other browsers' refresh both show the new tally. See [Slips](../concepts/slips.md#votes).
 
 `PUT /slips/{id}/wagers/me` saves or updates the signed-in group member's personal wager on the slip (`stake`, `odds`,
-optional `boost`, optional `protection_fee`, and optional `book`) and renders the `slip-wager` partial (showing a
-`Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** net of the fee when `protection_fee > 0`).
-`DELETE /slips/{id}/wagers/me` removes the saved wager idempotently and renders the reset form. Any member of the slip's
-group can log or clear their own wager regardless of slip status. Unreadable numbers, non-positive stakes, American odds
-between `-99` and `99` (including `0`), negative boosts, protection fees outside `0`–`100`, or book names over 40
-characters answer 422. See [Slips](../concepts/slips.md#wagers).
+optional `boost`, optional `protection_fee`, and optional `book`), renders the `slip-wager` partial (showing a
+`Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** net of the fee when `protection_fee > 0`), and
+emits `Hx-Trigger: slip-updated` so the export card's placed status refreshes live. When no wager is saved on the slip,
+`wagerView` prefills `book` from `User.HomeBook` (falling back to `LatestWagerForUser.Book`), `stake` from
+`LatestWagerForUser.Stake`, `odds` from book-matched combined odds via `db.MatchBookOdds` (falling back to each leg's
+own price when unquoted), and `boost` to `0` (with 1-tap `0%`, `25%`, `30%`, `50%` preset chips). Saving a wager on a
+non-`OPEN` slip also marks the member's `placed_at` if unset. `DELETE /slips/{id}/wagers/me` removes the saved wager
+idempotently (leaving `placed_at` untouched) and renders the reset form. Any member of the slip's group can log or clear
+their own wager regardless of slip status. Unreadable numbers, non-positive stakes, American odds between `-99` and `99`
+(including `0`), negative boosts, protection fees outside `0`–`100`, or book names over 40 characters answer 422. See
+[Slips](../concepts/slips.md#wagers).
 
 `GET /slips/{id}/events` serves one connection for one slip. If the slip is already `GRADED`, it answers immediately
 with `event: bye` and returns without subscribing. Otherwise it subscribes to `slip:{id}` and `week:{weekID}`, sends
@@ -229,11 +235,13 @@ and change flash.
 `ForceLiveRefresh(ctx, slip.ID, slip.WeekID)` (spending zero paid odds credits, subject to a 10-second per-slip
 cooldown), and re-renders the `#slip-panel` partial.
 
-`GET /slips/{id}/export` renders the export card on a `LOCKED` slip: a one-tap combined DraftKings or FanDuel link when
-the book can take several picks, per-leg taps otherwise, the manual list, and the copy text. It reads stored odds only
-and never fetches or writes. The slip page includes it, and the wrapper refreshes on `slip-updated`, so an unlock hides
-the card. The lock and unlock responses carry `Hx-Trigger: slip-updated`, so the person who acts sees the card change
-without waiting for the SSE stream. See [Export](../concepts/export.md).
+`GET /slips/{id}/export` renders the export card on a `LOCKED` slip: the `Placed N of M` bar with member status pills and
+a 1-tap `I placed it` / `Placed ✓` toggle (`POST /slips/{id}/placed`), a one-tap combined DraftKings or FanDuel link
+when the book can take several picks, per-leg taps otherwise, the manual list, and the copy text. It reads stored odds
+only and never fetches or writes. The slip page includes it, and the wrapper refreshes on `slip-updated`, so reopening
+hides the card and placed/wager updates refresh the bar. The `finalize`, `reopen`, `placed`, and `wagers/me` responses
+carry `Hx-Trigger: slip-updated`, so the person who acts sees the card change without waiting for the SSE stream. See
+[Export](../concepts/export.md).
 
 When a week has multiple slips, `GET /slips/{id}` and `GET /slips/{id}/panel` render a horizontal sibling slip switcher
 bar in the header with links to each sibling slip and their status summaries (`(Locked)`, `(1/2 Picks)`, `(Won)`).
@@ -549,7 +557,7 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | 500  | An unexpected store or render failure, a signed-in user with no group, a failed `RunPrefill` pass, or a failed reminder fire. |
 | 503  | `POST /internal/prefill` in sandbox mode, or `/healthz` when SQLite is unreachable. |
 
-Rule violations from `internal/slips` (`ErrLegLimit`, `ErrKickoffLocked`, `ErrGameOutsideScope`, `ErrLockedIn`,
+Rule violations from `internal/slips` (`ErrLegLimit`, `ErrKickoffLocked`, `ErrGameOutsideScope`, `ErrSlipNotOpen`,
 `ErrLegsNotReady`, and the rest) and schedule rules (`ErrScheduleNameRequired`, `ErrScheduleNameTaken`, invalid scope,
 or invalid leg count) answer 422 with a short descriptive message. The form shows it and keeps every pick allowed.
 

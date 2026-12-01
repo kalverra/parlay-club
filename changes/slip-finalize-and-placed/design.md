@@ -249,5 +249,5 @@ covered by handler tests and need phone-width verification)
   odds, add 1-tap boost preset chips (`0%`, `25%`, `30%`, `50%`) to `slip-wager` with a minimal handler in
   `web/static/app.js`, trigger `slip-updated` on wager save so placed status refreshes live, and add tests in
   `internal/web/wagers_test.go`.
-- [ ] Docs: update `docs/concepts/slips.md`, `docs/concepts/export.md`, and `docs/reference/routes.md` to match the
+- [x] Docs: update `docs/concepts/slips.md`, `docs/concepts/export.md`, and `docs/reference/routes.md` to match the
   finalize, reopen, placed, and wager-prefill flow, then run `good-vibes docs lint`.

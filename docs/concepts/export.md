@@ -10,7 +10,7 @@ tags: [export, sportsbook, fanduel, draftkings, deep-links, links, combined-link
 
 ## Overview
 
-A locked slip shows an export card. It offers DraftKings and FanDuel. When a book has two or more linked picks, one tap
+A finalized (`LOCKED`) slip shows an export card. It offers DraftKings and FanDuel. When a book has two or more linked picks, one tap
 opens them all in that book's betslip across any number of games; otherwise it lists one tap per pick. A plain list
 holds every pick that needs adding by hand, and the whole slip copies as text. In the export step the card leads the
 hub, because placing the picks is the one thing left to do. The app still only tracks bets; the person places them at
@@ -34,7 +34,7 @@ fresh as the price beside it. A book that returns no link stores NULL, which is 
 
 Parlay API populates FanDuel links when a matching native quote is open, though its `marketId` values can carry non-US
 jurisdiction prefixes (such as 734.* or 717.*), while DraftKings and other books omit links on Parlay API. The Odds API
-enrichment runs only on slip lock—fetching only the missing markets for `draftkings` and `fanduel`—to fill DraftKings
+enrichment runs only when finalizing transitions a slip from `OPEN` to `LOCKED`—fetching only the missing markets for `draftkings` and `fanduel`—to fill DraftKings
 links, supply preferred US 42.* FanDuel links, and preserve stored links on unchanged lines across later Parlay-only
 refreshes; see [Data sources](../reference/data-sources.md#enrichment-and-fallback) for the merge and upsert rules, and
 [Data refresh](data-refresh.md) for when enrichment pauses at its credit floor.
@@ -104,7 +104,7 @@ decides.
 one, so a slip with two or more linked legs at a book gets a single "Open in ..." button. Fewer than two linked legs
 keep the per-leg list, because one tap is already one tap.
 
-The Odds API lock-time enrichment supplies the DraftKings links, so a locked slip with two or more linked DraftKings
+The Odds API finalize-time enrichment supplies the DraftKings links, so a finalized (`LOCKED`) slip with two or more linked DraftKings
 legs gets a single combined URL in `Combined`, whether the legs are in one game or spread across multiple games. FanDuel
 combined links work across games as well.
 
@@ -150,17 +150,21 @@ Verify both DraftKings and FanDuel on iOS and Android across these five cases af
 
 ## The card
 
-Only a locked slip draws the card. `GET /slips/{id}/export` returns the same card, and the wrapper listens for
-`slip-updated` and swaps itself, so an unlock makes the card disappear on the next event and background lock-time link
-enrichment updates the card in place without a reload once its links commit.
+Only a `LOCKED` slip draws the card. `GET /slips/{id}/export` returns the same card, and the wrapper listens for
+`slip-updated` and swaps itself, so reopening makes the card disappear on the next event, toggling placed or saving a
+wager updates the placed bar, and background finalize-time link enrichment updates the card in place without a reload
+once its links commit.
 
 In the slip's export step the card is the primary action, so the hub draws it above the step banner and the picks. The
-wrapper sits first in the page at every step and renders empty until the slip locks, which keeps that order when a lock
-in arrives over `slip-updated` without a reload.
+wrapper sits first in the page at every step and renders empty until the slip is finalized, which keeps that order when
+a finalize arrives over `slip-updated` without a reload.
 
 The card shows, in order:
 
 - the prices note, "Prices may have moved since [time]", from the newest `odds.fetched_at` among the slip's games;
+- the **Placed** bar (`Placed N of M`) with compact member status pills and, for slip members, a 1-tap **"I placed it"** /
+  **"Placed ✓"** toggle button posting to `POST /slips/{id}/placed` (saving a personal wager on `LOCKED` or `GRADED`
+  slips also marks the member placed automatically);
 - an injury-protection callout when the slip has at least one counting eligible player prop (a pre-game `OVER` on
   passing, rushing, receiving, or kicker props, or `ANYTIME_TD`). `parlay.EvaluateProtection` compares the estimated
   early-exit coverage against the default 3% fee and renders `Consider 3% protection` (`take`),
@@ -197,7 +201,7 @@ how old the prices are. Nothing blocks a leg.
 
 ## Related
 
-- [Slips](slips.md): members, legs, and the locking rules.
+- [Slips](slips.md): members, legs, and the finalize, reopen, and placed rules.
 - [Data refresh](data-refresh.md): lazy odds syncs and the credit floors.
 - [Data sources](../reference/data-sources.md): the deep-link flags, cost, and link shapes.
 - [Database schema](../reference/schema.md): the `odds` and `legs` tables.
