@@ -1992,7 +1992,8 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, "data-chance-receipt")
 	assert.Contains(t, body, "data-value-receipt")
 	assert.Contains(t, body, "data-line-context")
-	assert.Contains(t, body, "Line context")
+	assert.Contains(t, body, "Why this line is here")
+	assert.Contains(t, body, "data-bet-thesis")
 	assert.Contains(t, body, `data-line-context-row="Injury report"`)
 	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.Contains(t, body, "265 vs. 265.5")
@@ -2009,7 +2010,8 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.NotContains(t, body, "+EV")
 	assert.Contains(t, body, "Last 5 Games · Pass Yds")
 	assert.Contains(t, body, "L5 Hit")
-	assert.Contains(t, body, "Full player sheet")
+	assert.NotContains(t, body, "Full player sheet")
+	assert.NotContains(t, body, "Full game sheet")
 	assert.NotContains(t, body, "Team context")
 	assert.Contains(t, body, `href="/research?cat=passing"`)
 	assert.Contains(t, body, "formaction=\"/slips/"+strconv.FormatInt(fixture.slip.ID, 10)+"/legs\"")
@@ -2033,6 +2035,15 @@ func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
 			FullName:     "Josh Allen",
 			Position:     "QB",
 			InjuryStatus: "Questionable",
+			UpdatedAt:    now,
+		},
+		{
+			AthleteID:    "4038941",
+			Team:         "BUF",
+			ESPNTeamID:   "2",
+			FullName:     "Mitchell Trubisky",
+			Position:     "QB",
+			InjuryStatus: "Out",
 			UpdatedAt:    now,
 		},
 	}))
@@ -2079,7 +2090,11 @@ func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-line-context")
-	assert.Contains(t, body, "Line context")
+	assert.Contains(t, body, "Why this line is here")
+	assert.Contains(t, body, "data-bet-thesis")
+	assert.Contains(t, body, "265 L5 median")
+	assert.Contains(t, body, `data-line-context-row="Role &amp; usage"`)
+	assert.Contains(t, body, "Mitchell Trubisky")
 	assert.Contains(t, body, `data-line-context-row="Weather"`)
 	assert.Contains(t, body, "14 mph wind")
 	assert.Contains(t, body, "0.18 in rain")
@@ -2089,6 +2104,7 @@ func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
 	assert.Contains(t, body, "265 vs. 265.5")
 	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, body, "Def #2")
+	assert.Less(t, strings.Index(body, "data-line-context"), strings.Index(body, `id="research-panel"`))
 }
 
 func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
@@ -2195,13 +2211,18 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "Key injuries")
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "Questionable")
-	assert.Contains(t, body, "Full game sheet")
+	assert.NotContains(t, body, "Full game sheet")
+	assert.NotContains(t, body, "Full player sheet")
 	assert.Contains(t, body, "De-vig fair")
-	assert.Contains(t, body, "Line context")
+	assert.Contains(t, body, "Why this line is here")
+	assert.Contains(t, body, "data-bet-thesis")
+	assert.Contains(t, body, `data-line-context-row="Team offense"`)
+	assert.Contains(t, body, `data-line-context-row="Injury report"`)
 	assert.Contains(t, body, `data-line-context-row="Weather"`)
 	assert.Contains(t, body, "9 mph wind")
 	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, body, "MIA defense #2")
+	assert.Less(t, strings.Index(body, "data-line-context"), strings.Index(body, "Team context"))
 	assert.NotContains(t, body, "data-research-warnings")
 	assert.Contains(t, body, "More in this game", "the same game's other markets stay reachable")
 	assert.NotContains(t, body, "Player research")
@@ -2637,6 +2658,8 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 
 	assert.Contains(t, bodyDK, `data-side-badge="OVER"`)
 	assert.Contains(t, bodyDK, "data-line-context")
+	assert.Contains(t, bodyDK, "Why this line is here")
+	assert.Contains(t, bodyDK, "data-bet-thesis")
 	assert.Contains(t, bodyDK, "Compare all 3 books")
 
 	snapshotIdx := strings.Index(bodyDK, "data-fdk-snapshot")

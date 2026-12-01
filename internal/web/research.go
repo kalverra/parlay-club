@@ -176,7 +176,6 @@ type BetResearchView struct {
 	Reason          string
 	Review          LegReviewView
 	Story           BetLineStory
-	LineContext     []LineContextView
 	Pricing         BetPricingView
 	Player          *PlayerResearchView
 	TeamContext     *TeamBetContextView
@@ -184,8 +183,6 @@ type BetResearchView struct {
 	AddSlips        []BetAddSlipView
 	BackHref        string
 	ReturnURL       string
-	PlayerSheetHref string
-	GameSheetHref   string
 	Missing         bool
 	MissingMessage  string
 }
@@ -806,23 +803,10 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	}
 	view.Pricing = resolved.Pricing
 	view.Player = resolved.Player
-	if view.Player != nil {
-		playerID := bet.PlayerID
-		if playerID == "" {
-			playerID = selection.PlayerID
-		}
-		if playerID != "" {
-			view.PlayerSheetHref = "/research?player_id=" + url.QueryEscape(playerID)
-		}
-	}
 	view.TeamContext = resolved.TeamContext
-	if view.TeamContext != nil {
-		view.GameSheetHref = "/research?game_id=" + url.QueryEscape(game.ID)
-	}
 	view.Story = buildBetLineStory(
 		game, bet, view.Player, view.TeamContext, resolved.AnalyzedGame, resolved.Stats[bet.PlayerID],
 	)
-	view.LineContext = view.Story.Drivers
 
 	rawSlipID := query.Get("slip_id")
 	var slipID int64

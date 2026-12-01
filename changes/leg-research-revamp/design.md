@@ -222,7 +222,7 @@ surfaces richer usage, injury, and matchup explanations without duplicating logi
 Risk: medium (Restructures `/research/bet` hierarchy and removes cross-sheet exit links, with layout behavior only
 partially covered by server-rendered HTML tests)
 
-- [ ] Wire `GET /research/bet` (`internal/web/research.go` and `web/templates/research_bet.html`) to render the shared
+- [x] Wire `GET /research/bet` (`internal/web/research.go` and `web/templates/research_bet.html`) to render the shared
   *"Why this line is here"* thesis and expanded driver details (usage and teammate-injury context for props; EPA and
   injury context for game lines) above the player/team visualizations, remove redundant *Full player sheet* and
   *Full game sheet* links while keeping standalone sheet routes working, and update bet research tests.

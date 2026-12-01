@@ -135,33 +135,35 @@
 
     </div>
 
-    <!-- Line context -->
-    {{if .View.LineContext}}
+    <!-- Why this line is here -->
+    {{if or .View.Story.Thesis .View.Story.Drivers}}
       <div class="ui-card space-y-3 p-4" data-line-context>
-        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Line context</h2>
-        <dl class="divide-y divide-line rounded-lg border border-line">
-          {{range .View.LineContext}}
-            <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
-              <div class="min-w-0">
-                <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
-                {{if .Detail}}<dd class="mt-0.5 text-[11px] text-ink-muted">{{.Detail}}</dd>{{end}}
-              </div>
-              <dd class="shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
-            </div>
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Why this line is here</h2>
+          {{if .View.Story.Thesis}}
+            <p class="mt-1 text-sm font-medium text-ink" data-bet-thesis>{{.View.Story.Thesis}}</p>
           {{end}}
-        </dl>
+        </div>
+        {{if .View.Story.Drivers}}
+          <dl class="divide-y divide-line rounded-lg border border-line">
+            {{range .View.Story.Drivers}}
+              <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
+                <div class="min-w-0">
+                  <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
+                  {{if .Detail}}<dd class="mt-0.5 text-[11px] text-ink-muted">{{.Detail}}</dd>{{end}}
+                </div>
+                <dd class="shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
+              </div>
+            {{end}}
+          </dl>
+        {{end}}
       </div>
     {{end}}
 
     <!-- Player research -->
     {{if .View.Player}}
       <div class="space-y-2">
-        <div class="flex items-center justify-between gap-2 px-1">
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Player research</h2>
-          {{if .View.PlayerSheetHref}}
-            <a href="{{.View.PlayerSheetHref}}" class="text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Full player sheet &rarr;</a>
-          {{end}}
-        </div>
+        <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Player research</h2>
         <div id="research-panel">{{template "research-player" .View.Player}}</div>
       </div>
     {{end}}
@@ -169,12 +171,7 @@
     <!-- Game market team context -->
     {{with .View.TeamContext}}
       <div class="ui-card space-y-4 p-4">
-        <div class="flex items-center justify-between gap-2">
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Team context</h2>
-          {{if $.View.GameSheetHref}}
-            <a href="{{$.View.GameSheetHref}}" class="text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Full game sheet &rarr;</a>
-          {{end}}
-        </div>
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Team context</h2>
 
         <div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
           <span class="font-semibold text-ink">{{.Matchup}}</span>
