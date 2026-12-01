@@ -1202,7 +1202,9 @@ func buildPlayerBetThesis(
 	case defClause != "":
 		sentence = "Line reflects " + defClause
 	case roleClause != "":
-		sentence = "Line reflects " + strings.TrimPrefix(roleClause, "with ")
+		trimmed := strings.TrimPrefix(roleClause, "with ")
+		trimmed = strings.TrimPrefix(trimmed, "on ")
+		sentence = "Line reflects " + trimmed
 		roleClause = ""
 	case weatherClause != "":
 		sentence = "Line accounts for " + strings.TrimPrefix(weatherClause, "in ")

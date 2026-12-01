@@ -11,7 +11,6 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/tz"
 )
@@ -328,12 +327,11 @@ type GameDetail struct {
 	Players  []PlayerGroup
 }
 
-// BoardSignals holds optional nflverse, injury, and open-slip context used to
+// BoardSignals holds optional nflverse and open-slip context used to
 // check combo warnings, rank rows by matchup strength, and compute popularity.
 type BoardSignals struct { //nolint:revive // Name specified in design.
 	TeamEPA     map[string]*analyzer.TeamDefenseProfile
 	PlayerUsage map[string]*analyzer.PlayerUsage
-	Injuries    map[string][]espn.Injury
 	SlipLegs    []analyzer.Leg
 }
 

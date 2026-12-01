@@ -2035,7 +2035,6 @@ func (h *slipHandlers) boardSignalsForGame(
 	teamEPA, playerUsage := analyzer.LoadGameSignals(ctx, h.deps.Store, h.deps.now(), weekID, playerIDs)
 	signals := board.BoardSignals{
 		TeamEPA:  teamEPA,
-		Injuries: analyzer.MergeGameInjuries(game, rosters),
 		SlipLegs: slipLegs,
 	}
 	if len(playerUsage) > 0 {

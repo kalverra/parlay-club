@@ -431,3 +431,37 @@ func TestBuildBetLineStoryGameLine(t *testing.T) {
 	assert.Equal(t, "Weather", story.Drivers[3].Label)
 	assert.Equal(t, "Indoor", story.Drivers[3].Value)
 }
+
+func TestBuildBetLineStoryPlayerUsageOnlyThesis(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "game-usage-only",
+		HomeTeam: "CIN",
+		AwayTeam: "BAL",
+		Indoor:   true,
+	}
+	line := 64.5
+	bet := board.Row{
+		GameID:     game.ID,
+		Market:     "REC_YDS",
+		Team:       "CIN",
+		PlayerID:   "p1",
+		PlayerName: "Ja'Marr Chase",
+		Side:       "OVER",
+		Line:       &line,
+	}
+	player := &PlayerResearchView{
+		Position: "WR",
+		Team:     "CIN",
+	}
+	signals := analyzer.PlayerStats{
+		Usage: &analyzer.PlayerUsage{
+			Last3SnapAvg:     0.92,
+			Last3TargetShare: 0.31,
+		},
+	}
+
+	story := buildBetLineStory(game, bet, player, nil, analyzer.Game{}, signals)
+	assert.Equal(t, "Line reflects 92% snaps.", story.Thesis)
+}

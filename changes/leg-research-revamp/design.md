@@ -228,3 +228,7 @@ partially covered by server-rendered HTML tests)
   *Full game sheet* links while keeping standalone sheet routes working, and update bet research tests.
 - [x] Docs: update `docs/concepts/slips.md` and `docs/reference/routes.md` to document `GET /research/bet/preview` and
   the consolidated two-tier Research flow.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
