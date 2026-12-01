@@ -455,7 +455,7 @@
                       {{end}}
                     </div>
                     <div class="shrink-0 text-right">
-                      <span class="inline-block rounded-full border px-1.5 py-0.5 text-[11px] font-semibold {{.GradeClass}}">{{if .GradeDisplay}}{{.GradeDisplay}}{{else if .GradeLetter}}{{.GradeLetter}}{{else}}&mdash;{{end}}{{if .GradeDescriptor}} &middot; {{.GradeDescriptor}}{{end}}</span>
+                      {{template "leg-review-pills" .Review}}
                       <p class="mt-0.5 text-[11px] text-ink-muted">{{if .ImpliedHuman}}{{.ImpliedHuman}} &middot; {{end}}<span class="font-mono font-semibold tabular-nums text-ink">{{.Odds}}</span></p>
                     </div>
                   </div>

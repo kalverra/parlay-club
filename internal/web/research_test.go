@@ -1597,6 +1597,10 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, "Research bet &rarr;")
 	assert.Contains(t, body, "/research/bet?")
 	assert.Contains(t, body, "from=%2Fresearch")
+	assert.Contains(t, body, `data-leg-review`)
+	assert.Contains(t, body, `data-chance-pill="`)
+	assert.Contains(t, body, `data-value-pill="`)
+	assert.NotContains(t, body, `data-leg-grade`)
 
 	assert.Empty(t, refresher.propsSynced, "browsing must not fetch props")
 }

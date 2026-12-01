@@ -180,7 +180,6 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 	}
 
 	for _, fragment := range []string{
-		"leg-grades",
 		"term-nfelo",
 		"term-implied-prob",
 		"term-reference-odds",

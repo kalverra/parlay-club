@@ -127,12 +127,7 @@ type ResearchCardView struct {
 	OddsValue       int
 	Implied         string
 	ImpliedHuman    string
-	GradeLetter     string
-	GradeDisplay    string
-	GradeDescriptor string
-	GradeScore      int
-	GradeClass      string
-	Grade           GradeView
+	Review          LegReviewView
 	Reason          string
 	Badge           string
 	SplitLine       string
@@ -1301,7 +1296,7 @@ func relatedBetCards(
 			}
 			return 1
 		}
-		if c := cmp.Compare(right.Grade.Score, left.Grade.Score); c != 0 {
+		if c := cmp.Compare(right.Report.Value.Score, left.Report.Value.Score); c != 0 {
 			return c
 		}
 		return cmp.Compare(left.Row.Text, right.Row.Text)
@@ -1950,12 +1945,7 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			OddsValue:       row.Odds,
 			Implied:         parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
 			ImpliedHuman:    formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
-			GradeLetter:     scored.Grade.Letter,
-			GradeDisplay:    scored.Grade.Diagnostics.DisplayGrade,
-			GradeDescriptor: scored.Grade.Diagnostics.Descriptor,
-			GradeScore:      scored.Grade.Score,
-			GradeClass:      gradeClass(scored.Grade.Letter),
-			Grade:           LegGradeView(scored.Grade),
+			Review:          legReviewView(scored.Report),
 			Reason:          scored.Reason,
 			Badge:           row.Badge,
 			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),

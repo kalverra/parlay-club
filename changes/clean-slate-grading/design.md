@@ -452,7 +452,7 @@ Complexity: medium (several consumers of `LegGrade` move to `LegReport`, and hig
 
 Risk: medium (board sort and group plus highlights have unit tests; research layout needs the phone check)
 
-- [ ] Replace `Row.Grade` with `Row.Report`, move board sort and group to the Value letter, and render the two pills on
+- [x] Replace `Row.Grade` with `Row.Report`, move board sort and group to the Value letter, and render the two pills on
       board rows and the explorer, with board and explorer tests.
 - [ ] Render the research bet page with both pills and receipts plus the Line context list (wind and rain, injury
       status, last-5 median vs. line, matchup rank), removing the build-grade, pillar, and factor blocks, with handler

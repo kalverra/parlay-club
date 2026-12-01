@@ -206,7 +206,7 @@ type PickRowView struct {
 	DriftNote     string
 	CanRefresh    bool
 	FromDetail    bool
-	Grade         GradeView
+	Review        LegReviewView
 }
 
 // PickDockView is the viewer's own picks: the fixed dock's count and combined
@@ -594,8 +594,8 @@ func (h *slipHandlers) pickPageData(
 		sigStart := time.Now()
 		boardGames, boardStats = h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 		AddDBTiming(ctx, time.Since(sigStart))
-		rows = board.ScoreRows(rows, boardGames, boardStats, h.deps.GradingEngine)
-		insights = gameCardInsightsByGame(games, rows, boardGames, boardStats)
+		rows = board.ScoreRows(rows, boardGames)
+		insights = gameCardInsightsByGame(games, rows, boardGames)
 	}
 	slate := buildPickSlate(slip, slateModel, rows, homeBook, q, insights)
 	AddBoardTiming(ctx, time.Since(slateStart))
@@ -679,10 +679,10 @@ func (h *slipHandlers) pickSlateData(
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		sigStart := time.Now()
-		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
+		boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 		AddDBTiming(ctx, time.Since(sigStart))
-		rows = board.ScoreRows(rows, boardGames, boardStats, h.deps.GradingEngine)
-		insights = gameCardInsightsByGame(games, rows, boardGames, boardStats)
+		rows = board.ScoreRows(rows, boardGames)
+		insights = gameCardInsightsByGame(games, rows, boardGames)
 	}
 	slate := buildPickSlate(slip, board.BuildSlate(games, rows, roster, q), rows, homeBook, q, insights)
 	AddBoardTiming(ctx, time.Since(boardStart))
@@ -759,7 +759,7 @@ func (h *slipHandlers) pickDetailData(
 		}
 		boardGames, boardStats = analyzer.LoadBoardSignals(ctx, h.deps.Store, now, slip.WeekID, signalGames, playerIDs)
 		AddDBTiming(ctx, time.Since(sigStart))
-		rows = board.ScoreRows(rows, boardGames, boardStats, h.deps.GradingEngine)
+		rows = board.ScoreRows(rows, boardGames)
 	}
 	detail := h.buildPickDetail(
 		ctx, slip, game, openCards[0], rows, legs, q, now,
@@ -1671,12 +1671,10 @@ func pickRowView(
 		Badge:        row.Badge,
 		ComboWarning: row.ComboWarning,
 		SplitLine:    splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+		Review:       legReviewView(row.Report),
 	}
 	if row.Line != nil {
 		view.Line = formatFloat(*row.Line)
-	}
-	if row.Grade.Letter != "" {
-		view.Grade = LegGradeView(row.Grade)
 	}
 	if row.Picked != 0 && row.Drifted {
 		view.DriftNote = row.BoardDriftNote
@@ -1837,8 +1835,8 @@ func (h *slipHandlers) pickPairRow(
 	rows := board.BuildDualBook(
 		[]db.Game{game}, odds, roster, homeBook, mine, now)
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, []db.Game{game}, rows)
-		rows = board.ScoreRows(rows, boardGames, boardStats, h.deps.GradingEngine)
+		boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, []db.Game{game}, rows)
+		rows = board.ScoreRows(rows, boardGames)
 	}
 	var playerIDs []string
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
@@ -2093,7 +2091,6 @@ func gameCardInsightsByGame(
 	games []db.Game,
 	rows []board.Row,
 	boardGames map[string]analyzer.Game,
-	boardStats map[string]analyzer.PlayerStats,
 ) map[string]gameCardInsights {
 	if len(games) == 0 || len(rows) == 0 || len(boardGames) == 0 {
 		return nil
@@ -2116,14 +2113,14 @@ func gameCardInsightsByGame(
 			if row.Picked != 0 || row.Market == "OTHER" {
 				continue
 			}
-			grade := row.Grade
-			if grade.Letter == "" {
-				grade = analyzer.ScoreLeg(board.RowToAnalyzerLeg(row), boardGames, boardStats)
+			value := row.Report.Value
+			if value.Letter == "" {
+				continue
 			}
-			gradeCounts[grade.Letter]++
+			gradeCounts[value.Letter]++
 			if row.Category != board.CategoryLines && row.PlayerName != "" {
-				if prev, ok := playerScores[row.PlayerName]; !ok || grade.Score > prev {
-					playerScores[row.PlayerName] = grade.Score
+				if prev, ok := playerScores[row.PlayerName]; !ok || value.Score > prev {
+					playerScores[row.PlayerName] = value.Score
 				}
 			}
 		}

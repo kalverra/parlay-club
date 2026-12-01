@@ -212,7 +212,7 @@ type Row struct {
 	TrayDriftNote  string
 	Badge          string
 	ComboWarning   string
-	Grade          analyzer.LegGrade
+	Report         analyzer.LegReport
 }
 
 // GameCard is one game on the slate: the matchup, its kickoff, the game lines
@@ -959,34 +959,23 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 	}
 }
 
-// ScoreRows returns a copy of rows with Row.Grade populated for every
-// non-OTHER row whose game is present in games. When engine is nil,
-// analyzer.ActiveEngine is used.
-func ScoreRows(
-	rows []Row,
-	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
-	engine analyzer.GradingEngine,
-) []Row {
+// ScoreRows returns a copy of rows with Row.Report populated for every
+// non-OTHER row whose game is present in games.
+func ScoreRows(rows []Row, games map[string]analyzer.Game) []Row {
 	out := make([]Row, len(rows))
 	copy(out, rows)
 	if len(out) == 0 || len(games) == 0 {
-		return out
-	}
-	if engine == nil {
-		engine = analyzer.ActiveEngine
-	}
-	if engine == nil {
 		return out
 	}
 	for i := range out {
 		if out[i].GameID == "" || out[i].Market == "OTHER" {
 			continue
 		}
-		if _, ok := games[out[i].GameID]; !ok {
+		game, ok := games[out[i].GameID]
+		if !ok {
 			continue
 		}
-		out[i].Grade = engine.ScoreLeg(RowToAnalyzerLeg(out[i]), games, stats)
+		out[i].Report = analyzer.GradeLeg(RowToAnalyzerLeg(out[i]), game, true)
 	}
 	return out
 }
@@ -1158,7 +1147,7 @@ var gradeBucketOrder = []string{"A", "B", "C", "D", "F"}
 func gradeSections(game db.Game, rows []Row, mode Sort, signals BoardSignals, breadth map[string]int) []DetailSection {
 	buckets := make(map[string][]Row, len(gradeBucketOrder)+1)
 	for _, row := range rows {
-		letter := row.Grade.Letter
+		letter := row.Report.Value.Letter
 		switch letter {
 		case "A", "B", "C", "D", "F":
 			buckets[letter] = append(buckets[letter], row)
@@ -1196,8 +1185,8 @@ func gradeSections(game db.Game, rows []Row, mode Sort, signals BoardSignals, br
 func sortGradeRows(game db.Game, rows []Row, mode Sort, signals BoardSignals, breadth map[string]int) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		left, right := rows[i], rows[j]
-		if left.Grade.Score != right.Grade.Score {
-			return left.Grade.Score > right.Grade.Score
+		if left.Report.Value.Score != right.Report.Value.Score {
+			return left.Report.Value.Score > right.Report.Value.Score
 		}
 		switch mode {
 		case SortPopular:
@@ -1534,11 +1523,11 @@ func sortLineGroups(game db.Game, groups []LineGroup, mode Sort, signals BoardSi
 func groupGradeScore(group LineGroup) int {
 	best := -1
 	for _, option := range group.Options {
-		if option.Grade.Letter == "" {
+		if option.Report.Value.Letter == "" {
 			continue
 		}
-		if option.Grade.Score > best {
-			best = option.Grade.Score
+		if option.Report.Value.Score > best {
+			best = option.Report.Value.Score
 		}
 	}
 	return best

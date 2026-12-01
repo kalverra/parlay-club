@@ -1737,13 +1737,7 @@
                 </p>
               </div>
               <div class="shrink-0 text-right">
-                {{if or .Grade.Letter .Grade.ThinData}}
-                  {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Build grade: %s (%d/100)" .Grade.DisplayGrade .Grade.Score) "GuideHref" "/docs/grading?from=/research#leg-grades" "IsSlip" false "Label" "" "Compact" true "EmptyText" "No scoring factors were applied to this bet." "ShowVegas" false)}}
-                {{else}}
-                  <span class="inline-block rounded-full border px-1.5 py-0.5 text-[11px] font-semibold {{.GradeClass}}" title="Build grade {{if .GradeDisplay}}{{.GradeDisplay}}{{else}}{{.GradeLetter}}{{end}} ({{.GradeScore}}/100)">
-                    {{if .GradeDisplay}}{{.GradeDisplay}}{{else if .GradeLetter}}{{.GradeLetter}}{{else}}&mdash;{{end}}{{if .GradeDescriptor}} &middot; {{.GradeDescriptor}}{{end}}
-                  </span>
-                {{end}}
+                {{template "leg-review-pills" .Review}}
                 <p class="mt-0.5 text-xs text-ink-muted">
                   {{if .Implied}}<span class="font-medium text-ink" title="Implied chance from odds">{{.Implied}} implied</span> &middot; {{end}}<span class="font-mono font-semibold tabular-nums text-ink">{{.Odds}}</span>
                 </p>
@@ -2329,11 +2323,9 @@
       </button>
     </form>
   {{end}}
-  {{if or .Grade.Letter .Grade.ThinData .ResearchURL}}
+  {{if or .Review.Hit.Has .Review.Value.Has .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
-      {{if or .Grade.Letter .Grade.ThinData}}
-        {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" .SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
-      {{end}}
+      {{template "leg-review-pills" .Review}}
       {{if .ResearchURL}}
         <a
           href="{{.ResearchURL}}"
@@ -2919,11 +2911,9 @@
       </button>
     </form>
   {{end}}
-  {{if or .Grade.Letter .Grade.ThinData .ResearchURL}}
+  {{if or .Review.Hit.Has .Review.Value.Has .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
-      {{if or .Grade.Letter .Grade.ThinData}}
-        {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" .SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
-      {{end}}
+      {{template "leg-review-pills" .Review}}
       {{if .ResearchURL}}
         <a
           href="{{.ResearchURL}}"

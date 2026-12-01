@@ -1747,11 +1747,11 @@ func TestDetailPopularSortRanksByUsageBreadthProminenceAndTieBreakers(t *testing
 	for i := range tiedBuilt {
 		switch tiedBuilt[i].PlayerName {
 		case "Zay Flowers":
-			tiedBuilt[i].Grade = analyzer.LegGrade{Letter: "A", Score: 92}
+			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 92}}
 		case "Alpha Beta":
-			tiedBuilt[i].Grade = analyzer.LegGrade{Letter: "B", Score: 80}
+			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "B", Score: 80}}
 		case "Mid Grade":
-			tiedBuilt[i].Grade = analyzer.LegGrade{Letter: "B", Score: 80}
+			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "B", Score: 80}}
 		}
 	}
 	tiedDetail := board.Detail(g, tiedBuilt, board.Query{
@@ -1764,7 +1764,7 @@ func TestDetailPopularSortRanksByUsageBreadthProminenceAndTieBreakers(t *testing
 	assert.Equal(t, "Mid Grade", tiedDetail.Players[2].Name)
 }
 
-func TestScoreRowsPopulatesGradesAndSkipsOtherOrMissingGames(t *testing.T) {
+func TestScoreRowsPopulatesReportsAndSkipsOtherOrMissingGames(t *testing.T) {
 	t.Parallel()
 
 	kickoff := at(t, 8, 13, 0)
@@ -1794,23 +1794,27 @@ func TestScoreRowsPopulatesGradesAndSkipsOtherOrMissingGames(t *testing.T) {
 		},
 	}
 
-	scored := board.ScoreRows(built, games, nil, nil)
+	scored := board.ScoreRows(built, games)
 	require.Len(t, scored, len(built))
 	for i := range built {
-		assert.Empty(t, built[i].Grade.Letter, "input rows should not be mutated")
+		assert.Empty(t, built[i].Report.Value.Letter, "input rows should not be mutated")
 	}
 
 	for _, row := range scored {
 		switch row.GameID {
 		case "401":
 			if row.Market == "OTHER" {
-				assert.Empty(t, row.Grade.Letter)
+				assert.Empty(t, row.Report.Value.Letter)
+				assert.Empty(t, row.Report.Hit.Percent)
 			} else {
-				assert.NotEmpty(t, row.Grade.Letter)
-				assert.Positive(t, row.Grade.Score)
+				assert.NotEmpty(t, row.Report.Value.Letter)
+				assert.Positive(t, row.Report.Value.Score)
+				assert.NotEmpty(t, row.Report.Hit.Percent, "a priced leg shows a hit chance")
+				assert.GreaterOrEqual(t, row.Report.Hit.Band, 1)
 			}
 		case "missing":
-			assert.Empty(t, row.Grade.Letter)
+			assert.Empty(t, row.Report.Value.Letter)
+			assert.Empty(t, row.Report.Hit.Percent)
 		}
 	}
 }
@@ -1881,11 +1885,11 @@ func TestDetailGroupByPlayerMergesPropsAcrossCategoriesWithGameLines(t *testing.
 	for i := range built {
 		switch built[i].PlayerName {
 		case "Josh Allen":
-			built[i].Grade = analyzer.LegGrade{Letter: "A", Score: 91}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 91}}
 		case "James Cook":
-			built[i].Grade = analyzer.LegGrade{Letter: "C", Score: 70}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "C", Score: 70}}
 		default:
-			built[i].Grade = analyzer.LegGrade{Letter: "B", Score: 82}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "B", Score: 82}}
 		}
 	}
 
@@ -1931,13 +1935,13 @@ func TestDetailGroupByGradeBucketsIndividualSidesAndSorts(t *testing.T) {
 	for i := range built {
 		switch {
 		case built[i].PlayerName == "Josh Allen" && built[i].Side == "OVER":
-			built[i].Grade = analyzer.LegGrade{Letter: "A", Score: 92}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 92}}
 		case built[i].PlayerName == "Josh Allen" && built[i].Side == "UNDER":
-			built[i].Grade = analyzer.LegGrade{Letter: "D", Score: 58}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "D", Score: 58}}
 		case built[i].PlayerName == "James Cook":
-			built[i].Grade = analyzer.LegGrade{Letter: "A", Score: 95}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 95}}
 		case built[i].Market == "ML":
-			built[i].Grade = analyzer.LegGrade{Letter: "F", Score: 40}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "F", Score: 40}}
 		}
 	}
 

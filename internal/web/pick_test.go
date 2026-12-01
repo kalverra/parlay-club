@@ -4033,7 +4033,9 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	detailBefore := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, detailBefore.Code)
 	detailBeforeBody := detailBefore.Body.String()
-	assert.Contains(t, detailBeforeBody, `data-provenance="Vegas Implied"`)
+	assert.Contains(t, detailBeforeBody, `data-leg-review`)
+	assert.Contains(t, detailBeforeBody, `data-chance-pill="`)
+	assert.Contains(t, detailBeforeBody, `data-value-pill="`)
 	assert.Contains(t, detailBeforeBody, "60% implied")
 	assert.Contains(t, detailBeforeBody, "43% implied")
 	assert.Contains(t, detailBeforeBody, "52% implied")
@@ -4641,15 +4643,15 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
 	addPropOdds(t, fixture.store, game.ID, "RUSH_YDS", "Josh Allen", 35.5, -115)
 
-	assertNoPopoverInFormOrButton := func(t *testing.T, body string) {
+	assertNoReceiptInFormOrButton := func(t *testing.T, body string) {
 		t.Helper()
 		for _, chunk := range strings.Split(body, "<form")[1:] {
 			formBody, _, _ := strings.Cut(chunk, "</form>")
-			assert.NotContains(t, formBody, "data-leg-grade", "grade popover must not nest inside <form>")
+			assert.NotContains(t, formBody, "data-leg-review", "review pills must not nest inside <form>")
 		}
 		for _, chunk := range strings.Split(body, "<button")[1:] {
 			btnBody, _, _ := strings.Cut(chunk, "</button>")
-			assert.NotContains(t, btnBody, "data-leg-grade", "grade popover must not nest inside <button>")
+			assert.NotContains(t, btnBody, "data-leg-review", "review pills must not nest inside <button>")
 		}
 	}
 
@@ -4665,12 +4667,12 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, catBody, `data-section="lines"`)
 	assert.Contains(t, catBody, `data-section="passing"`)
 	assert.Contains(t, catBody, `data-section="rushing"`)
-	assert.Contains(t, catBody, `data-grade-scope data-leg-grade`)
-	assert.Contains(t, catBody, `data-grade-drawer-trigger`)
-	assert.Contains(t, catBody, `data-grade-drawer`)
-	assert.Contains(t, catBody, `data-market-reality`)
-	assert.Contains(t, catBody, `data-grade-pillars`)
-	assertNoPopoverInFormOrButton(t, catBody)
+	assert.Contains(t, catBody, `data-leg-review`)
+	assert.Contains(t, catBody, `data-chance-pill="`)
+	assert.Contains(t, catBody, `data-value-pill="`)
+	assert.NotContains(t, catBody, `data-leg-grade`)
+	assert.NotContains(t, catBody, `data-market-reality`)
+	assertNoReceiptInFormOrButton(t, catBody)
 
 	// Group by Player: merges Josh Allen's passing and rushing props onto one card.
 	playerRec := pickDetail(t, fixture, "game="+game.ID+"&group=player")
@@ -4696,7 +4698,7 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, gradeBody, `hx-target="#pick-detail"`)
 	assert.Contains(t, gradeBody, `hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"`)
 	assert.Contains(t, gradeBody, `id="pick-group" type="hidden" name="group" value="grade" hx-swap-oob="true"`)
-	assertNoPopoverInFormOrButton(t, gradeBody)
+	assertNoReceiptInFormOrButton(t, gradeBody)
 }
 
 func TestPickSwapInGroupByGradeTargetsPickDetail(t *testing.T) {
@@ -4850,14 +4852,14 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	assert.Contains(t, unpicked, `hx-post="/slips/`)
 	assert.Contains(t, unpicked, `hx-target="#pick-detail"`)
 	assert.NotContains(t, unpicked, "tap to add")
-	// Grade drawer scope is a sibling outside <form> and <button> in the O/U group.
+	// Review pills are a sibling outside <form> and <button> in the O/U group.
 	ouIdx := strings.Index(unpicked, `class="pick-line-group"`)
 	require.Greater(t, ouIdx, -1)
 	ouBlock := unpicked[ouIdx:]
 	formClose := strings.Index(ouBlock, "</form>")
-	gradeOpen := strings.Index(ouBlock, "data-leg-grade")
+	reviewOpen := strings.Index(ouBlock, "data-leg-review")
 	require.Positive(t, formClose)
-	require.Greater(t, gradeOpen, formClose, "grade drawer must be a sibling outside the <form>")
+	require.Greater(t, reviewOpen, formClose, "review pills must be a sibling outside the <form>")
 
 	// 2. Pick OVER from the board: returns pick-line-group with remove (OVER) and switch (UNDER) + at-limit N/A.
 	addRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{

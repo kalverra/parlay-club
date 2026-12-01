@@ -12,7 +12,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 )
 
-// exploreFixture builds a two-game slate with a graded A, B, and D row, a team
+// exploreFixture builds a two-game slate with graded A and B rows, a team
 // total, an OTHER market, and a row whose game is missing from the cache.
 func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyzer.PlayerStats) {
 	earlyKickoff := time.Date(2026, 9, 20, 17, 0, 0, 0, time.UTC)
@@ -268,25 +268,25 @@ func TestExploreTargetedFilters(t *testing.T) {
 			name:  "team search matches part of the matchup",
 			query: board.ExploreQuery{Q: "mia"},
 			want: []string{
-				"Allen PASS_YDS", "Cook RUSH_YDS", "Shakir REC_YDS", "BUF SPREAD", "TOTAL", "Hollins REC_YDS",
+				"BUF SPREAD", "TOTAL", "Allen PASS_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
 			},
 		},
 		{
 			name:  "matchup search matches the whole string",
 			query: board.ExploreQuery{Q: "MIA @ BUF"},
 			want: []string{
-				"Allen PASS_YDS", "Cook RUSH_YDS", "Shakir REC_YDS", "BUF SPREAD", "TOTAL", "Hollins REC_YDS",
+				"BUF SPREAD", "TOTAL", "Allen PASS_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
 			},
 		},
 		{
 			name:  "market search matches the market label",
 			query: board.ExploreQuery{Q: "rec yds"},
-			want:  []string{"Worthy REC_YDS", "Shakir REC_YDS", "Hollins REC_YDS", "Ghost REC_YDS"},
+			want:  []string{"Worthy REC_YDS", "Hollins REC_YDS", "Shakir REC_YDS", "Ghost REC_YDS"},
 		},
 		{
 			name:  "game filter keeps one game",
 			query: board.ExploreQuery{GameID: "g2"},
-			want:  []string{"Worthy REC_YDS", "KC ML", "KC TEAM_TOTAL"},
+			want:  []string{"KC ML", "KC TEAM_TOTAL", "Worthy REC_YDS"},
 		},
 		{
 			name:  "player filter keeps one player",
@@ -323,39 +323,39 @@ func TestExploreOpenFilters(t *testing.T) {
 		{
 			name:  "category keeps the bet type",
 			query: board.ExploreQuery{Category: board.CategoryReceiving},
-			want:  []string{"Worthy REC_YDS", "Shakir REC_YDS", "Hollins REC_YDS", "Ghost REC_YDS"},
+			want:  []string{"Worthy REC_YDS", "Hollins REC_YDS", "Shakir REC_YDS", "Ghost REC_YDS"},
 		},
 		{
 			name:  "single grade",
 			query: board.ExploreQuery{Grades: []string{"A"}},
-			want:  []string{"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS"},
+			want:  []string{"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL"},
 		},
 		{
 			name:  "grade range accepts lowercase and blanks",
 			query: board.ExploreQuery{Grades: []string{"a", " B "}},
 			want: []string{
-				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
-				"BUF SPREAD", "TOTAL", "KC ML",
+				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL",
+				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
 			},
 		},
 		{
 			name:  "window keeps one kickoff window",
 			query: board.ExploreQuery{Window: board.WindowSundayLate},
-			want:  []string{"Worthy REC_YDS", "KC ML", "KC TEAM_TOTAL", "Ghost REC_YDS"},
+			want:  []string{"KC ML", "KC TEAM_TOTAL", "Worthy REC_YDS", "Ghost REC_YDS"},
 		},
 		{
 			name:  "unknown category and window never empty the list",
 			query: board.ExploreQuery{Category: "bogus", Window: "bogus"},
 			want: []string{
-				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
-				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
+				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Allen PASS_YDS", "Worthy REC_YDS",
+				"Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS", "Ghost REC_YDS",
 			},
 		},
 		{
 			name: "facets combine",
 			query: board.ExploreQuery{
 				Category: board.CategoryReceiving,
-				Grades:   []string{"A"},
+				Grades:   []string{"A", "B"},
 				Window:   board.WindowSundayLate,
 			},
 			want: []string{"Worthy REC_YDS"},
@@ -388,7 +388,7 @@ func TestExploreSignalFilters(t *testing.T) {
 		{
 			name:   "fits slip",
 			signal: board.SignalFitsSlip,
-			want:   []string{"Shakir REC_YDS", "TOTAL", "Hollins REC_YDS"},
+			want:   []string{"TOTAL", "Hollins REC_YDS", "Shakir REC_YDS"},
 		},
 		{name: "role bump has no match", signal: board.SignalRoleBump, want: []string{}},
 		{name: "unknown signal is ignored", signal: "bogus", want: exploreTexts(
@@ -408,7 +408,12 @@ func TestExploreSignalFilters(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{Signals: signals})
 		require.Len(t, got.Rows, 10)
-		assert.Equal(t, board.BadgeSmashMatchup, got.Rows[3].Row.Badge, "Shakir shows his highest-priority badge")
+		byText := make(map[string]board.ScoredRow, len(got.Rows))
+		for _, row := range got.Rows {
+			byText[row.Row.Text] = row
+		}
+		assert.Equal(t, board.BadgeSmashMatchup, byText["Shakir REC_YDS"].Row.Badge,
+			"Shakir shows his highest-priority badge")
 		assert.Equal(t, 1, got.SignalCounts[board.SignalSmash])
 		assert.Equal(t, 1, got.SignalCounts[board.SignalVolume])
 		assert.Equal(t, 3, got.SignalCounts[board.SignalFitsSlip], "TOTAL and Hollins fit the slip leg too")
@@ -456,7 +461,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 0, "F": 2}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 4, "B": 5, "C": 0, "D": 0, "F": 0}, got.GradeCounts)
 	})
 
 	t.Run("a facet keeps counting rows its own filter would hide", func(t *testing.T) {
@@ -468,7 +473,7 @@ func TestExploreFacetCounts(t *testing.T) {
 		})
 		assert.Equal(t, unfiltered.CategoryCounts, byCategory.CategoryCounts,
 			"category chips still show every bet type while one is selected")
-		assert.Equal(t, map[string]int{"A": 2, "B": 0, "C": 0, "D": 0, "F": 1}, byCategory.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 0, "B": 3, "C": 0, "D": 0, "F": 0}, byCategory.GradeCounts,
 			"grade chips narrow to the receiving rows")
 		assert.Equal(t, 1, byCategory.SignalCounts[board.SignalSmash])
 	})
@@ -476,18 +481,18 @@ func TestExploreFacetCounts(t *testing.T) {
 	t.Run("other facets narrow the grade counts", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{Grades: []string{"A"}, Signals: signals})
-		assert.Equal(t, map[string]int{"A": 4, "B": 3, "C": 0, "D": 0, "F": 2}, got.GradeCounts,
+		assert.Equal(t, map[string]int{"A": 4, "B": 5, "C": 0, "D": 0, "F": 0}, got.GradeCounts,
 			"grade chips still show every grade while one is selected")
 		assert.Equal(t, map[board.Category]int{
-			board.CategoryLines:      0,
-			board.CategoryTeamTotals: 0,
-			board.CategoryPassing:    1,
-			board.CategoryRushing:    1,
-			board.CategoryReceiving:  2,
+			board.CategoryLines:      3,
+			board.CategoryTeamTotals: 1,
+			board.CategoryPassing:    0,
+			board.CategoryRushing:    0,
+			board.CategoryReceiving:  0,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, 1, got.SignalCounts[board.SignalSmash], "Shakir is now A grade")
+		assert.Equal(t, 0, got.SignalCounts[board.SignalSmash], "the A rows carry no signal badges")
 	})
 
 	t.Run("window narrows both remaining facets", func(t *testing.T) {
@@ -496,7 +501,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			Window:  board.WindowSundayLate,
 			Signals: signals,
 		})
-		assert.Equal(t, map[string]int{"A": 1, "B": 1, "C": 0, "D": 0, "F": 1}, got.GradeCounts)
+		assert.Equal(t, map[string]int{"A": 2, "B": 1, "C": 0, "D": 0, "F": 0}, got.GradeCounts)
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      1,
 			board.CategoryTeamTotals: 1,
@@ -512,7 +517,7 @@ func TestExploreFacetCounts(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{PlayerID: "x1"})
 		require.Len(t, got.Rows, 1)
-		assert.Empty(t, got.Rows[0].Grade.Letter)
+		assert.Empty(t, got.Rows[0].Report.Value.Letter)
 		assert.Equal(t, map[string]int{"A": 0, "B": 0, "C": 0, "D": 0, "F": 0}, got.GradeCounts)
 		assert.Equal(t, 1, got.CategoryCounts[board.CategoryReceiving])
 	})
@@ -532,14 +537,22 @@ func TestExploreSorts(t *testing.T) {
 		{
 			sort: board.ExploreSortGrade,
 			want: []string{
-				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Shakir REC_YDS",
-				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Hollins REC_YDS", "Ghost REC_YDS",
+				"BUF SPREAD",
+				"TOTAL",
+				"KC ML",
+				"KC TEAM_TOTAL",
+				"Allen PASS_YDS",
+				"Worthy REC_YDS",
+				"Cook RUSH_YDS",
+				"Hollins REC_YDS",
+				"Shakir REC_YDS",
+				"Ghost REC_YDS",
 			},
 		},
 		{
 			sort: board.ExploreSortMatchup,
 			want: []string{
-				"Allen PASS_YDS", "Shakir REC_YDS", "Hollins REC_YDS", "Cook RUSH_YDS",
+				"Allen PASS_YDS", "Hollins REC_YDS", "Shakir REC_YDS", "Cook RUSH_YDS",
 				"Worthy REC_YDS", "BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Ghost REC_YDS",
 			},
 		},
@@ -676,21 +689,22 @@ func TestExploreScoresRows(t *testing.T) {
 	}
 
 	allen := byText["Allen PASS_YDS"]
-	assert.Equal(t, "A", allen.Grade.Letter)
-	assert.Positive(t, allen.Grade.Score)
-	assert.Equal(t, "Sharp price edge", allen.Reason)
+	assert.Equal(t, "B", allen.Report.Value.Letter)
+	assert.Positive(t, allen.Report.Value.Score)
+	assert.Equal(t, "Hold drag", allen.Reason)
 	assert.Equal(t, 51, allen.ImpliedPct, "-105 implies 51%")
+	assert.Equal(t, "62%", allen.Report.Hit.Percent, "the sharp benchmark sets the chance")
 
 	shakir := byText["Shakir REC_YDS"]
-	assert.Equal(t, "A", shakir.Grade.Letter)
+	assert.Equal(t, "B", shakir.Report.Value.Letter)
 	assert.Equal(t, 53, shakir.ImpliedPct, "-115 implies 53%")
 
 	hollins := byText["Hollins REC_YDS"]
-	assert.Equal(t, "F", hollins.Grade.Letter)
-	assert.Equal(t, "Steep price vs. fair value", hollins.Reason, "the largest-magnitude factor wins")
+	assert.Equal(t, "B", hollins.Report.Value.Letter)
+	assert.Equal(t, "Hold drag", hollins.Reason, "the largest-magnitude factor wins")
 
 	ghost := byText["Ghost REC_YDS"]
-	assert.Empty(t, ghost.Grade.Letter, "a row whose game is missing cannot be graded")
+	assert.Empty(t, ghost.Report.Value.Letter, "a row whose game is missing cannot be graded")
 	assert.Equal(t, "Balanced profile", ghost.Reason)
 
 	for _, row := range got.Rows {

@@ -35,11 +35,11 @@ type ExploreQuery struct {
 	Signals BoardSignals
 }
 
-// ScoredRow is one candidate bet with its analyzer grade and a concise reason.
+// ScoredRow is one candidate bet with its leg report and a concise reason.
 type ScoredRow struct {
 	Row        Row
-	Grade      analyzer.LegGrade
-	Reason     string // concise top positive/negative factor
+	Report     analyzer.LegReport
+	Reason     string // concise top value factor
 	ImpliedPct int
 }
 
@@ -157,7 +157,7 @@ func SignalLabel(signal string) string {
 func Explore(
 	rows []Row,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
+	_ map[string]analyzer.PlayerStats,
 	q ExploreQuery,
 ) ExploreResult {
 	result := newExploreResult()
@@ -173,7 +173,7 @@ func Explore(
 
 	candidates := make([]exploreCandidate, 0, len(rows))
 	for _, row := range rows {
-		cand, ok := filters.match(row, games, stats)
+		cand, ok := filters.match(row, games)
 		if ok {
 			candidates = append(candidates, cand)
 		}
@@ -235,7 +235,6 @@ func newExploreFilters(q ExploreQuery) exploreFilters {
 func (f exploreFilters) match(
 	row Row,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
 ) (exploreCandidate, bool) {
 	if row.Market == "OTHER" {
 		return exploreCandidate{}, false
@@ -264,17 +263,17 @@ func (f exploreFilters) match(
 		signals = []string{row.Badge}
 	}
 
-	grade := analyzer.ScoreLeg(RowToAnalyzerLeg(row), games, stats)
+	report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, hasGame)
 	return exploreCandidate{
 		scored: ScoredRow{
 			Row:        row,
-			Grade:      grade,
-			Reason:     ExploreReason(grade),
+			Report:     report,
+			Reason:     ValueReason(report.Value),
 			ImpliedPct: impliedPct(row.Odds),
 		},
 		signals:    signals,
 		categoryOK: f.category == "" || row.Category == f.category,
-		gradeOK:    len(f.grades) == 0 || f.grades[grade.Letter],
+		gradeOK:    len(f.grades) == 0 || f.grades[report.Value.Letter],
 		signalOK:   f.signal == "" || slices.Contains(signalTokens(signals), f.signal),
 		windowOK:   f.window == "" || row.Window == f.window,
 	}, true
@@ -308,7 +307,7 @@ func tallyFacets(result *ExploreResult, candidates []exploreCandidate) {
 			result.CategoryCounts[cand.scored.Row.Category]++
 		}
 		if cand.categoryOK && cand.signalOK && cand.windowOK {
-			if letter := cand.scored.Grade.Letter; letter != "" {
+			if letter := cand.scored.Report.Value.Letter; letter != "" {
 				result.GradeCounts[letter]++
 			}
 		}
@@ -455,6 +454,28 @@ func ExploreReason(grade analyzer.LegGrade) string {
 	return best.Label
 }
 
+// ValueReason names the value factor that moved the score the most, preferring
+// the positive one when a positive and a negative tie. The explorer uses it so
+// the top factor matches the value receipt.
+func ValueReason(value analyzer.ValueGrade) string {
+	best := analyzer.Explanation{}
+	found := false
+	for _, row := range value.Rows {
+		if row.Impact == 0 {
+			continue
+		}
+		if !found || absInt(row.Impact) > absInt(best.Impact) ||
+			(absInt(row.Impact) == absInt(best.Impact) && row.Impact > best.Impact) {
+			best = row
+			found = true
+		}
+	}
+	if !found {
+		return "Balanced profile"
+	}
+	return best.Label
+}
+
 // impliedPct is a price's implied probability as a whole percentage.
 func impliedPct(odds int) int {
 	prob := parlay.ImpliedProb(odds)
@@ -478,7 +499,7 @@ func sortExploreRows(rows []ScoredRow, games map[string]analyzer.Game, mode Expl
 	slices.SortStableFunc(rows, func(left, right ScoredRow) int {
 		switch mode {
 		case ExploreSortGrade:
-			if c := cmp.Compare(right.Grade.Score, left.Grade.Score); c != 0 {
+			if c := cmp.Compare(right.Report.Value.Score, left.Report.Value.Score); c != 0 {
 				return c
 			}
 			if c := cmp.Compare(priceValue(right.Row.Odds), priceValue(left.Row.Odds)); c != 0 {
@@ -491,7 +512,7 @@ func sortExploreRows(rows []ScoredRow, games map[string]analyzer.Game, mode Expl
 			); c != 0 {
 				return c
 			}
-			if c := cmp.Compare(right.Grade.Score, left.Grade.Score); c != 0 {
+			if c := cmp.Compare(right.Report.Value.Score, left.Report.Value.Score); c != 0 {
 				return c
 			}
 		case ExploreSortOdds:
