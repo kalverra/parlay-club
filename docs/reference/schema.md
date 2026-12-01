@@ -2,8 +2,8 @@
 id: schema
 title: Database schema
 type: reference
-summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nfelo, nflverse, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the API archive.
-tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nfelo, nflverse, projections, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, reminders, cloud-tasks]
+summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the API archive.
+tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, reminders, cloud-tasks]
 ---
 
 # Database schema
@@ -14,8 +14,8 @@ One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app
 tables, including groups, their members, and `slips.group_id`. `0002_google_identity.sql` rebuilds `users` to add Google
 identity columns and drop the unique name rule. `0003_api_archive.sql` adds the raw response archive, `api_bodies` and
 `api_responses`; see [Archive](../concepts/archive.md). `0004_odds_links.sql` adds each book's deep link and selection
-ID to `odds`, and `0005_odds_event_sid.sql` adds the book's own event ID. `0006_nfelo_games.sql` adds `nfelo_games`, one
-model projection per game. `0007_props_research.sql` adds `roster_players` and `player_gamelogs` for props research.
+ID to `odds`, and `0005_odds_event_sid.sql` adds the book's own event ID. `0007_props_research.sql` adds
+`roster_players` and `player_gamelogs` for props research.
 `0008_leg_votes.sql` adds `leg_votes`, the up and down votes members cast on each other's legs.
 `0011_logos_portraits.sql` adds `home_logo` and `away_logo` to `games` and `headshot_url` to `roster_players`.
 `0012_nflverse_signals.sql` adds `nflverse_player_ids`, `nflverse_team_weeks`, and `nflverse_player_weeks` for nflverse
@@ -27,7 +27,7 @@ opponent, player name, position, passing/rushing/receiving/kicking stat columns,
 to `nflverse_player_weeks`. `0018_live_game_state.sql` adds nullable `period`, `clock`, and `boxscore_json` columns to
 `games`. `0019_v2_opportunity_signals.sql` adds expected opportunity, `carry_share`, and `cpoe` columns to
 `nflverse_player_weeks`. `0020_push.sql` adds `push_subscriptions` and `push_log`. `0021_reminder_tasks.sql` adds
-`reminder_tasks`. `0022_prune_bulk_archive.sql` deletes historical `nflverse` and `nfelo` rows from `api_responses` and
+`reminder_tasks`. `0022_prune_bulk_archive.sql` deletes historical bulk-dataset rows from `api_responses` and
 prunes orphaned `api_bodies` rows. `0023_reminder_checkpoints.sql` recreates `reminder_tasks` keyed by
 `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkpoints (`15m`, `5m`, `2m`, `1m`).
 `0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`.
@@ -62,7 +62,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 24 with every table below.
+- A fresh database ends at version 25 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -73,9 +73,6 @@ writer handle.
   keeps its row and gets NULL links until the next sync fills them.
 - `0005_odds_event_sid.sql` adds a nullable `event_sid` column to `odds`. It holds the bookmaker block's `sid`, the
   book's own ID for the event. Existing rows get NULL until the next sync.
-- `0006_nfelo_games.sql` creates `nfelo_games`, keyed by `game_id` with `ON DELETE CASCADE` to `games`. A game without a
-  matching nfelo row simply has no projection, and a game that drops out of the CSV keeps its last one. It changes no
-  existing table.
 - `0007_props_research.sql` creates `roster_players` and `player_gamelogs` for ESPN NFL team rosters and athlete game
   logs.
 - `0008_leg_votes.sql` creates `leg_votes`, one row per member per leg they voted on, cascading from `legs`. It changes
@@ -103,13 +100,13 @@ writer handle.
   existing table.
 - `0021_reminder_tasks.sql` creates `reminder_tasks`, one row per slip whose kickoff reminder was enqueued. It changes no
   existing table.
-- `0022_prune_bulk_archive.sql` deletes historical `nflverse` and `nfelo` rows from `api_responses` and deletes orphaned
+- `0022_prune_bulk_archive.sql` deletes historical bulk-dataset rows from `api_responses` and deletes orphaned
   `api_bodies` rows (`sha256 NOT IN (SELECT body_sha256 FROM api_responses)`).
 - `0023_reminder_checkpoints.sql` recreates `reminder_tasks` with `PRIMARY KEY (slip_id, lead_minutes)`, dropping
   pre-migration 20-minute rows so the next `Sync` schedules the `15m`, `5m`, `2m`, and `1m` checkpoints cleanly.
 - `0024_wager_protection_fee.sql` adds `protection_fee_pct REAL NOT NULL DEFAULT 0` to `wagers` so saved wagers can
   record a non-refundable injury-protection surcharge percentage.
-- Never edit an applied file. Add `0025_name.sql` and up.
+- Never edit an applied file. Add `0026_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -122,7 +119,6 @@ writer handle.
 | `weeks`           | NFL weeks, keyed `season*1000 + season_type*100 + week_num`.  |
 | `games`           | One row per ESPN event: teams, kickoff, venue, weather, scores, live clock, injuries, and box score. |
 | `odds`            | Odds API prices and sportsbook deep links per game, book, market, and selection. |
-| `nfelo_games`     | nfelo's pre-game model spread, win probability, and QB adjustments per game. |
 | `nflverse_player_ids`   | Crosswalk mapping ESPN athlete IDs to nflverse GSIS and PFR IDs. |
 | `nflverse_team_weeks`   | Weekly team offensive and defensive-allowed EPA, play volume, and pass rate. |
 | `nflverse_player_weeks` | Weekly player snaps, target/air-yards/carry share, WOPR, volume, total EPA, CPOE, expected opportunity, opponent, position, and box stats. |
@@ -244,17 +240,6 @@ CREATE TABLE games (
   boxscore_json  TEXT                          -- marshaled espn.BoxScore JSON while LIVE
 );
 CREATE INDEX games_week ON games(week_id, kickoff_utc);
-
-CREATE TABLE nfelo_games (
-  game_id       TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
-  home_spread   REAL NOT NULL,                 -- home perspective; negative = home favored
-  home_win_prob REAL NOT NULL,                 -- 0..1
-  home_qb       TEXT NOT NULL,
-  away_qb       TEXT NOT NULL,
-  home_qb_adj   REAL NOT NULL,                 -- Elo points
-  away_qb_adj   REAL NOT NULL,
-  updated_at    TEXT NOT NULL                  -- RFC 3339 UTC
-);
 
 CREATE TABLE nflverse_player_ids (
   espn_id    TEXT PRIMARY KEY,
@@ -518,8 +503,6 @@ how to read it.
 - `odds.link`, `odds.sid`, and `odds.event_sid` belong to the outcome row, so they refresh in the same upsert as
   `price`. All stay NULL when the book returned no deep link or event ID; a missing link is normal. `event_sid` is the
   bookmaker block's own ID for the event, used by DraftKings' combined event-page link.
-- `nfelo_games` holds one global row per game. A sync upserts it, and `updated_at` moves only when a stored value
-  changes, so rerunning with the same CSV is a no-op.
 - `nflverse_player_ids`, `nflverse_team_weeks`, and `nflverse_player_weeks` hold global season rows keyed by ESPN IDs
   and team abbreviations. Syncs upsert them idempotently and move `updated_at` only when a stored value changes.
   `nflverse_player_weeks` also stores derived `carry_share`, optional `cpoe`, and fail-soft `ff_opportunity` expected
@@ -543,7 +526,7 @@ how to read it.
   the store sees a row.
 - `slips.status` and `slips.result` stay in step with lock and leg-result changes.
 - `groups`, `group_members`, `slips`, and the rows that hang off a slip are scoped to one group. Weeks, games, odds,
-  nfelo projections, nflverse signals, player matches, rosters, player game logs, and `sync_state` are global.
+  nflverse signals, player matches, rosters, player game logs, and `sync_state` are global.
 - `roster_players` stores team roster athletes with `norm_name` (`NormalizePlayerName(full_name)`, accent-folded and
   stripped of punctuation, trailing suffixes, and parenthetical tags) for fast matching, `headshot_url` (`''` when
   missing), and `injury_status` / `injury_date` (`''` when healthy; cleared automatically on roster sync when ESPN

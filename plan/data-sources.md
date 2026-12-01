@@ -3,10 +3,10 @@
 Five free sources. Each has a client package under `internal/ingest/` behind a small interface, so `internal/refresh`
 and tests can swap in fakes. Clients take a base URL and an `*http.Client` (10 s timeout) in their constructor, and send
 `User-Agent: parlay-club`. Parlay API is the primary odds feed; The Odds API enriches its game lines and props, and serves
-as fallback. nfelo adds model spreads, win probabilities, and quarterback adjustments.
+as fallback.
 
-Scoreboard slates, weather forecasts, game lines, props, team rosters, player game logs, summary injuries, player
-matching, and model projections are documented in [docs/reference/data-sources.md](../docs/reference/data-sources.md).
+Scoreboard slates, weather forecasts, game lines, props, team rosters, player game logs, summary injuries, and player
+matching are documented in [docs/reference/data-sources.md](../docs/reference/data-sources.md).
 What remains here belongs to `grading-record-book`.
 
 The field paths below come from memory of these APIs. Before writing each parser, save a real response into `testdata/`

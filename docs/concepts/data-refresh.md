@@ -2,8 +2,8 @@
 id: data-refresh
 title: Data refresh
 type: concept
-summary: How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, projections, and auto-grading with staleness windows, credit floors, and shutdown drain.
-tags: [refresh, sync, lazy, prefill, staleness, singleflight, backoff, credits, odds, parlay-api, the-odds-api, enrichment, fallback, props, weather, slate, live-window, nfelo, nflverse, projections, archive, raw-responses, roster, gamelog, injuries, player-matching, grade, auto-grading, sandbox, clock, pick-board, shutdown, drain]
+summary: How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
+tags: [refresh, sync, lazy, prefill, staleness, singleflight, backoff, credits, odds, parlay-api, the-odds-api, enrichment, fallback, props, weather, slate, live-window, nflverse, archive, raw-responses, roster, gamelog, injuries, player-matching, grade, auto-grading, sandbox, clock, pick-board, shutdown, drain]
 budget:
   max_lines: 360
   max_spans_per_100_lines: 110
@@ -26,7 +26,7 @@ flowchart LR
 ```
 
 `internal/refresh` owns when outside data comes in. Free/unmetered sources (slate, weather, game summaries/injuries,
-unique week-team rosters, nfelo projections, nflverse team/player signals, auto-grading, and slip-leg game logs) refresh
+unique week-team rosters, nflverse team/player signals, auto-grading, and slip-leg game logs) refresh
 lazily on authenticated full-page `GET`s via `Kick()`, which returns at once and does the work in the background.
 Metered odds calls are reserved for the one-shot per-game-day pre-fill (`RunPrefill`, triggered automatically on the
 first authenticated full-page visit at or after 6:00 AM `America/New_York` on any scheduled game day while upcoming
@@ -37,11 +37,11 @@ sources, so each free event list runs before its balances gate the paid calls.
 
 ## What kicks a sync
 
-`kickOnPage` wraps the app inside `auth.RequireUser` and `groups.Scope`, with `CSRF` outermost. It calls `Kick()` only
+`kickOnPage` wraps the app inside `auth.RequireUser` and `groups.Scope`, with CSRF outermost. It calls `Kick()` only
 for an authenticated full-page `GET`:
 
 - not an unauthenticated request (redirected to `/login` before reaching `kickOnPage`);
-- not a non-`GET` request;
+- not a non-GET request;
 - not an HTMX partial (`HX-Request: true`);
 - not an SSE stream (`Accept: text/event-stream`, or a path ending in `/events`).
 
@@ -75,7 +75,7 @@ followed by all free sources plus `odds:lines`, waits for every source it starts
 `RunPrefill(ctx)` is the game-day pre-fill sweep, invoked automatically once per Eastern game date by `Kick()` or on
 demand via the optional `POST /internal/prefill` endpoint (with a 2-minute timeout linked to server shutdown). It warms
 the scoreboard, `odds:lines` (with a 15-minute idempotency window so retries do not double-spend), all free sources
-(`weather`, `espn:summary`, unique week-team `espn:roster`, `nfelo`, `grade`, and slip-leg `espn:gamelog`, bounded to 4
+(`weather`, `espn:summary`, unique week-team `espn:roster`, `grade`, and slip-leg `espn:gamelog`, bounded to 4
 concurrent workers), and Parlay-only bulk props (`odds:props:{gameID}`) scoped to today's upcoming non-`FINAL` games in
 `America/New_York` (`upcomingGamesOnDate`, bounded to 4 concurrent workers, 15-minute idempotency, skipping kicked-off
 or `FINAL` games and The Odds API `EventProps` enrichment/fallback). Scoping automatic prop warming to the current game
@@ -136,8 +136,8 @@ syncs:
    kicked off) when `prefill:gameday` is stale, `Kick()` runs `RunPrefill()` (which runs `odds:lines`, free sources, and
    Parlay-only bulk props scoped to today's upcoming games, or all upcoming week games when invoked on a non-game day).
    Otherwise `Kick()` runs `freeSourcesFor` only: one weather source per game, one `espn:summary:{gameID}` and deduped
-   week-team `espn:roster:{teamID}` per non-`FINAL` game, the `nfelo:projections` source, the `nflverse:season:{year}`
-   source, the `grade` source, and `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs.
+   week-team `espn:roster:{teamID}` per non-`FINAL` game, the `nflverse:season:{year}` source, the `grade` source, and
+   `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs.
    `RunOnce()` runs `freeSourcesFor` plus `odds:lines`.
 
 Within a source, `singleflight` keyed by its `sync_state` source key lets concurrent page loads share one fetch. The
@@ -148,8 +148,8 @@ does not fetch stale data twice.
 
 Refresh reads its clock from an injected `Clock` rather than `time.Now`. The server passes the wall clock normally and
 the sandbox's scenario clock in sandbox mode. Slips and the web handlers read the same scenario clock, so staleness,
-kickoff locks, the game picker, the export card, and nfelo freshness all agree on the fixed Sunday morning. Auth cookies
-and SSE timers stay on real time.
+kickoff locks, the game picker, and the export card all agree on the fixed Sunday morning. Auth cookies and SSE timers
+stay on real time.
 
 Sandbox ingest clients use the replay transport in `internal/sandbox` instead of the archived ingest client. A request
 that is not registered fails with the request and stage, with no network fallback. Replayed calls never enter
@@ -181,14 +181,13 @@ Each source records its last successful sync in `sync_state.fetched_at`. A sourc
 | `espn:roster:{teamID}`| NFL team roster                      | 2 h on game days; 6 h otherwise                                                                                         | Never (skipped for `FINAL` games in `Kick()`/`RunPrefill()`/`RunOnce()`) |
 | `espn:summary:{gameID}`| Game summary, key injuries, and live box score | 20 s during viewer-driven live sync (live slip games); 2 min while `LIVE` with active slip legs; 15 min on the game's Eastern date or within 4 h before kickoff; 1 h otherwise | Game status is `FINAL` |
 | `espn:gamelog:{athleteID}`| Athlete season game log and stats | 1 h on game days; 4 h otherwise                                                                                         | Never                                                              |
-| `nfelo:projections`| The week's model spreads, win probabilities, and QB adjustments | 1 h on game days; 4 h otherwise                                                                | Not a regular-season week, no games, or every game has kicked off  |
 | `nflverse:season:{year}` | Season player crosswalk, team EPA, player usage, and snap counts | 6 h on Tuesday, Wednesday, and game days; 24 h otherwise                                        | Not a regular or postseason week, or all games are final and last sync ran > 12 h after latest kickoff |
 | `grade`            | Auto-grade `PENDING` legs on `FINAL` games | Every pass when `PENDING` legs exist on `FINAL` games                                                                   | No `PENDING` legs on `FINAL` games                                 |
 | `prefill:gameday`  | One-shot per-game-day morning pre-fill marker (`RunPrefill`) | Once per `America/New_York` calendar day (`gameDayPrefillStale`)                                     | Outside 06:00+ ET on a date with upcoming non-`FINAL` games (`gameDayPrefillWindow`), or already recorded for today's Eastern date |
 
 Game days (`isGameDay`) are derived from stored kickoff dates in `America/New_York` (falling back to Thursday, Sunday,
 and Monday only before the first scoreboard sync when no games are stored). The zone database is embedded in the binary,
-so it resolves in the container without a separate `tzdata` package. The scoreboard's live flag comes from the stored
+so it resolves in the container without a separate tzdata package. The scoreboard's live flag comes from the stored
 games: any game with status `LIVE` shortens the window to 2 minutes.
 
 `odds:theoddsapi` is not a scheduled source. The Odds API calls ride inside `odds:lines` or `odds:props:{gameID}` on
@@ -198,12 +197,6 @@ refresh records their balance under that key so the next pass can enforce the fa
 Weather is per game, not per week. A game inside its 48-hour window refreshes every 30 minutes (or every 15 minutes
 within 6 hours of kickoff) until kickoff; an indoor game or one with no coordinates in the venue map never gets a
 forecast. See [Data sources](../reference/data-sources.md) for the endpoint and the venue map.
-
-nfelo is per week, not per game. One fetch of the whole CSV covers every NFL week since 2021, and refresh keeps only the
-rows that match the current week's games. A game with no matching row keeps its last projection, or has none. A
-non-regular-season week is skipped because the CSV's playoff week numbers are unverified, and a week whose games have
-all kicked off is skipped because the projections are pre-game numbers that no longer change. The source spends no Odds
-API credits, so it has no floor and does not wait on the odds sync.
 
 `nflverse:season:{year}` is per season, covering both regular-season and postseason weeks. One pass fetches `Players`,
 `TeamStats`, `PlayerStats`, and `SnapCounts` for `week.Season`, plus fail-soft `FFOpportunity` expected-opportunity
@@ -329,7 +322,7 @@ After a transaction commits and only when it changed rows, refresh publishes liv
 - `week:{weekID}` for the game board;
 - `slip:{id}` for every slip in that week.
 
-The scoreboard, summary, weather, odds, nfelo, and nflverse syncs all use the same helper. Publishing after commit means
+The scoreboard, summary, weather, odds, and nflverse syncs all use the same helper. Publishing after commit means
 a listener never refetches a write that might roll back. A no-op rerun publishes nothing. See
 [Live updates](live-updates.md) for the hub and the client.
 
@@ -356,4 +349,4 @@ its 25-second tick. The stream's live deadline is 15 minutes; see [Live updates]
   missing balance.
 - Publish once per committed change, never inside the transaction.
 - Keep one single-flight per source. The server injects the wall clock, tests inject a fixed clock, and sandbox mode
-  injects its scenario clock. Never read `time.Now` inside a staleness rule.
+  injects its scenario clock. Never read time.Now inside a staleness rule.

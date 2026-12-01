@@ -17,8 +17,8 @@ Every successful call to ESPN, Open-Meteo, Parlay API, or The Odds API is saved 
 archive keeps the raw bytes, not a guess at which fields a model will want later. It lives in the same SQLite file as
 the rest of the app, so Litestream backs it up with everything else.
 
-Bulk season datasets (`nfelo` and `nflverse`) are excluded from the raw archive. Refresh parses them and upserts them
-directly into their parsed tables, and the offline replay reads them from those tables rather than `api_bodies`.
+The bulk season dataset (`nflverse`) is excluded from the raw archive. Refresh parses it and upserts it directly into
+its parsed tables, and the offline replay reads it from those tables rather than `api_bodies`.
 
 ```mermaid
 flowchart LR
@@ -26,7 +26,7 @@ flowchart LR
   Refresh --> Bulk["bulk client (plain transport)"]
   Ingest -->|"2xx <= 8 MiB"| Archive[("api_responses + api_bodies")]
   Ingest --> ArchivedAPIs["ESPN / Weather / Odds"]
-  Bulk --> BulkAPIs["nfelo / nflverse"]
+  Bulk --> BulkAPIs["nflverse"]
 ```
 
 ## Where it sits
@@ -37,8 +37,8 @@ clients in `internal/ingest/{espn,weather,odds}` do not know it exists and still
 The transport reads a successful body into memory, puts the same bytes back for the client, and hands one `Record` to
 `Store.SaveAPIResponse`. It must wrap the base transport, not sit beside it, so no archived client can forget a call.
 
-`nfelo.NewClient` and `nflverse.NewClient` receive a separate plain `*http.Client` (`newBulkClient` in `cmd/server/main.go`)
-without `archive.Transport`, so large season CSVs are never buffered for archiving or written to `api_responses` /
+`nflverse.NewClient` receives a separate plain `*http.Client` (`newBulkClient` in `cmd/server/main.go`) without
+`archive.Transport`, so large season CSVs are never buffered for archiving or written to `api_responses` /
 `api_bodies`. `internal/auth` also builds its own client and stays unwrapped so OAuth tokens never reach the archive.
 
 ## What is kept
@@ -107,7 +107,7 @@ gzipped bytes, `APIResponseBody` is the safest way to read and replay stored res
 
 ## Growth
 
-Bodies are gzipped and deduplicated, and bulk season datasets (`nfelo` and `nflverse`) are excluded from the archive, so
-a season of lines, props, and weather stays small. Watch `SELECT sum(size) FROM api_bodies` and the database file size
+Bodies are gzipped and deduplicated, and the bulk season dataset (`nflverse`) is excluded from the archive, so a
+season of lines, props, and weather stays small. Watch `SELECT sum(size) FROM api_bodies` and the database file size
 at the end of the first season. The [archive size check](../runbooks/archive-size.md) has the thresholds and the prune
 and `VACUUM` steps. The archive rides the replicated database file, so any growth is also replication traffic.

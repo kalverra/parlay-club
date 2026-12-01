@@ -13,8 +13,7 @@ tags: [archive, sqlite, size, growth, litestream, runbook]
 Keep the raw response archive from filling the one SQLite file that Litestream replicates and that the Cloud Run
 instance holds in memory. The archive is the only part of the database that grows without a cap: `api_responses` gains a
 row per archived outside call (`espn`, `weather`, `odds`), and `api_bodies` gains a body whenever the bytes change.
-Bulk season datasets (`nflverse` and `nfelo`) are excluded from the raw archive and upsert directly into their parsed
-tables.
+The bulk season dataset (`nflverse`) is excluded from the raw archive and upserts directly into its parsed tables.
 
 ## When
 
@@ -95,7 +94,7 @@ is the early warning, because gzip hides most of its size.
 
 ## Post-deploy `VACUUM` after bulk-archive migration
 
-Migration `internal/db/migrations/0022_prune_bulk_archive.sql` deletes historical `nflverse` and `nfelo` rows from
+Migration `internal/db/migrations/0022_prune_bulk_archive.sql` deletes historical bulk-dataset rows from
 `api_responses` and their unreferenced rows from `api_bodies`. Because SQLite `VACUUM` cannot run inside a migration
 transaction, those deletions leave freed pages in the database file for reuse without shrinking the file on disk or
 Litestream snapshots until `VACUUM` runs.

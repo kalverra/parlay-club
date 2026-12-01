@@ -3,7 +3,7 @@ id: slips
 title: Slips
 type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg grading pills and the construction review, live progress, A Value highlights, the pick board, votes, wagers, and editing rules.
-tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, nfelo, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
+tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
   max_lines: 640
   max_spans_per_100_lines: 105
@@ -217,14 +217,12 @@ The slip panel draws each leg as a row: a leading media badge when available, th
 badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g.,
 `52% implied` followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs,
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
-other slips), the model chip, the leg's two grading pills, and the result. The **chance pill** is the tinted chance to
+other slips), the leg's two grading pills, and the result. The **chance pill** is the tinted chance to
 hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of the ticket ("Carries
 31% of the ticket's payout"). The **Value pill** is the `A`–`F` letter for the price against the market; its receipt
 lists the signed rows that moved it. Each is a `<details>` toggle, so both open in place with no JavaScript. A graded
 leg has no other grading chip. A matched player shows a portrait, a team leg a logo, and a `TOTAL` leg paired away and
-home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the odds
-(`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live. `db.Store.CreateLeg` starts every leg
-`PENDING` and treats odds 0 as -110.
+home logos; an unlinked leg stays plain text. `db.Store.CreateLeg` starts every leg `PENDING` and treats odds 0 as -110.
 
 The slip's **reference odds** multiply each leg's reference price: the median of the prices the slip members' home books
 carry for that leg via `db.MatchBookOdds` (one price per book, preferring an exact `Line` match and falling back to the

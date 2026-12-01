@@ -2,8 +2,8 @@
 id: data-sources
 title: Data sources
 type: reference
-summary: ESPN scoreboard, rosters, game logs, and injuries, Open-Meteo weather, Parlay API and The Odds API lines, props, and credits, nfelo, nflverse, player matching, and the API archive.
-tags: [data, espn, scoreboard, games, sync, fixtures, weather, open-meteo, venues, odds, parlay-api, the-odds-api, props, lines, bookmakers, links, credits, budget, enrichment, fallback, nfelo, nflverse, projections, spreads, quarterbacks, archive, raw-responses, sqlite, rosters, gamelogs, injuries, player-matching]
+summary: ESPN scoreboard, rosters, game logs, and injuries, Open-Meteo weather, Parlay API and The Odds API lines, props, and credits, nflverse, player matching, and the API archive.
+tags: [data, espn, scoreboard, games, sync, fixtures, weather, open-meteo, venues, odds, parlay-api, the-odds-api, props, lines, bookmakers, links, credits, budget, enrichment, fallback, nflverse, archive, raw-responses, sqlite, rosters, gamelogs, injuries, player-matching]
 ---
 
 # Data sources
@@ -18,9 +18,9 @@ the database. The caller decides when to fetch and writes results through the `S
 
 Every successful call to ESPN, Open-Meteo, Parlay API, and The Odds API is saved raw before the client parses it. The
 ingest `*http.Client` built in `cmd/server` has `archive.Transport` as its transport, so those clients stay
-database-free and cannot forget a call. Bulk season dataset clients (`nfelo` and `nflverse`) are excluded: `cmd/server`
-wires them with a separate plain `*http.Client` (`newBulkClient`) without `archive.Transport`, because they upsert
-directly into their parsed tables.
+database-free and cannot forget a call. The bulk season dataset client (`nflverse`) is excluded: `cmd/server` wires it
+with a separate plain `*http.Client` (`newBulkClient`) without `archive.Transport`, because it upserts directly into its
+parsed tables.
 
 - A 2xx response of at most 8 MiB is kept. The uncompressed bytes go in `api_bodies`, gzipped and keyed by their
   SHA-256, so an unchanged payload stores one body row. Each call adds one `api_responses` row with the source, key,
@@ -359,41 +359,6 @@ then prices closest to `-110`):
   they differ).
 - **Fallback.** When Parlay API is unconfigured, errors, returns no props, or sits below 150 credits, The Odds API
   serves the game's props via `EventProps` if it has at least 25 credits (`TheOddsAPIFallbackFloor`).
-
-## nfelo (free, no auth)
-
-Base: `https://raw.githubusercontent.com/greerreNFL/nfelo/main/output_data`. The data comes from a public GitHub repo
-and needs no key or account. `nfelo.NewClient(baseURL, httpClient)` defaults an empty base URL to the root above and a
-nil client to a 10 second timeout. `Client.Projections(ctx)` fetches the one file the app uses:
-
-```text
-GET /historic_projected_spreads.csv
-```
-
-It holds about 1,550 rows from 2021 through the current week. The client reads every column by header name, never by
-position, and ignores the nameless pandas index in the first column. A missing required header is an error, a row with
-an empty required cell is dropped, and a non-numeric number is an error.
-
-| Field                          | Column                                          | Use                                                                |
-| ------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------ |
-| `Season`, `Week`               | `season`, `week`                                | Match to a `weeks` row                                             |
-| `Home`, `Away`                 | `home_team`, `away_team`                        | Match to `games.home_team` and `games.away_team`, then map to ESPN |
-| `HomeSpread`                   | `home_line_pre_regression`                      | Model spread from the home side; negative favors the home team     |
-| `HomeWinProb`                  | `home_probability_nfelo`                        | Home win probability, 0 to 1                                       |
-| `HomeQB`, `AwayQB`             | `home_538_qb`, `away_538_qb`                    | The starting quarterback the model used                            |
-| `HomeQBAdj`, `AwayQBAdj`       | `home_538_qb_adj`, `away_538_qb_adj`            | Quarterback adjustment in Elo points                               |
-
-- The spread is from the home side: a negative number means the home team is favored. `home_line_close` is the market
-  line, and `home_closing_line_rounded_nfelo` echoes it on most current rows, so neither is the model number.
-  `home_line_pre_regression` is the pure pre-regression rating.
-- Team codes that differ from ESPN's are mapped: `OAK` → `LV` and `WAS` → `WSH`. Every other code already matches. An
-  unmapped code passes through unchanged, so the game gets no row and refresh logs the unmatched CSV row at debug.
-- The file has no played flag. A played game keeps its last pre-game projection.
-
-Refresh writes the current regular-season week's matching rows into `nfelo_games`; see
-[Data refresh](../concepts/data-refresh.md). Bulk `nfelo` responses are not archived in `api_responses` or
-`api_bodies`; refresh upserts them directly into the parsed table. The real file saved on 2026-11-09 is
-`internal/ingest/nfelo/testdata/historic_projected_spreads.csv`.
 
 ## nflverse (free, no auth)
 

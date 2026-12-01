@@ -504,6 +504,6 @@ Risk: low (compiler and refresh tests catch dangling readers; the migration only
 - [x] Delete `internal/ingest/nfelo`, the refresh source, `db/nfelo.go`, sandbox nfelo fixtures, and the slip nfelo chip
       and its glossary page entry; add a migration that drops `nfelo_games` and removes the `nfelo:projections`
       `sync_state` row, with migration and refresh tests.
-- [ ] Docs: remove nfelo from `docs/reference/data-sources.md`, `docs/concepts/data-refresh.md`,
+- [x] Docs: remove nfelo from `docs/reference/data-sources.md`, `docs/concepts/data-refresh.md`,
       `docs/reference/schema.md`, and the sandbox replay reference, then run `good-vibes docs lint` and
       `good-vibes docs index`.

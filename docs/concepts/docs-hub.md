@@ -61,7 +61,6 @@ open on a phone.
 | Sweat pacing line | `/docs/grading#sweat-pacing` |
 | Construction finding | `/docs/grading#lint-<code>` |
 | Pick-board badges | `/docs/grading#suggestions` |
-| `nfelo` model chip | `/docs/glossary#term-nfelo` |
 | Implied chance | `/docs/glossary#term-implied-prob` |
 | Reference odds | `/docs/glossary#term-reference-odds` |
 | Live hit chance | `/docs#sys-live` |

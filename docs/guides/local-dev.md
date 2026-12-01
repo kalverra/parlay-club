@@ -53,12 +53,12 @@ The hot-reload loop is unchanged. The differences are all in startup:
   holds Google values.
 - Every ingest client points at `internal/sandbox`'s fail-closed replay transport. No request can reach a provider, and
   replayed calls never enter the response archive.
-- A fresh sandbox runs the morning sync synchronously before it serves, so the slate, lines, projections, and forecasts
-  are there on the first page load. Later restarts restore the saved stage and scenario clock instead of rebuilding.
+- A fresh sandbox runs the morning sync synchronously before it serves, so the slate, lines, and forecasts are there on
+  the first page load. Later restarts restore the saved stage and scenario clock instead of rebuilding.
 
-The scenario clock starts on the week 9 Sunday morning. Game pickers, kickoff locks, the export card, and nfelo
-freshness all read it, so the app agrees with the data it shows. Auth cookies and SSE timers keep real time so sessions
-and open streams behave normally.
+The scenario clock starts on the week 9 Sunday morning. Game pickers, kickoff locks, and the export card all read it,
+so the app agrees with the data it shows. Auth cookies and SSE timers keep real time so sessions and open streams behave
+normally.
 
 ### Sandbox controls
 
