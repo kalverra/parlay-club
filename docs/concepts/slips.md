@@ -240,7 +240,7 @@ price, and link:
   one, or normalized player name (`db.NormalizePlayerName`) with non-conflicting `Team` otherwise.
 - **Game markets (`SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`):** Match on `GameID`, `MarketType`, `Team`, and `Side`.
 
-The pick board (`board.Row.MatchesLeg`), `Fits slip` signal evaluation (`internal/board/signals.go`), sportsbook export
+The pick board (`board.Row.MatchesLeg`), sportsbook export
 matching and slip reference odds (`db.MatchBookOdds`), and open-slip vote preservation all share this rule.
 `db.SameLineGroup` pairs sides of the same line or player market on the pick board (`sameBoardLine`), and
 `db.MarketLabel`, `db.FormatSelection`, and `db.BuildLegSelection` provide the shared market labels and selection text
@@ -323,23 +323,7 @@ market breadth, and line/price prominence, breaking ties by grade and name. Grou
 `#pick-detail` and out-of-band sync the hidden inputs for the next search; the back link drops game and category, keeps
 search and window, and swaps `#pick-body`. A live board signal refreshes detail and slate on their own URLs.
 
-When fresh nflverse stats, ESPN injury lists, or open-slip legs are present, `internal/board` passes `BoardSignals`
-through `ApplySignals` and `Detail` to attach suggestion pills (`Row.Badge` on options and up to two `PlayerGroup.Tags`
-per player card in priority order):
-
-- **Smash matchup:** player `OVER` prop with >= 20% `TargetShare` or >= 12 carries/game against a bottom-6 opposing
-  defense (EPA allowed rank >= 27).
-- **Fits slip:** line or prop that pairs positively with an existing leg on the open slip (such as a receiver `OVER`
-  with that team's QB passing yards `OVER`, or an opposing receiver or same-team RB `OVER` with a `-7.0` or larger
-  favorite spread).
-- **Role bump:** player `OVER`/`YES` prop where a same-position teammate is marked `Out` in the merged game injury list
-  (`games.injuries_json` plus key-position `roster_players` injuries via `analyzer.MergeGameInjuries`) and the player
-  posted >= 15 percentage points higher `OffensePct` in a prior game this season.
-- **High volume:** player `OVER`/`YES` prop with top-quartile `WOPR`, `TargetShare`, `OffensePct`, or carries for their
-  position.
-
-The pinned detail header carries one `?` bubble that explains all four, because each badge sits inside an option button
-where a nested link is invalid. Missing or stale signals omit badges cleanly without hiding any pick.
+When open-slip legs are present, `internal/board` passes `BoardSignals` through `ApplySignals` to attach `Row.ComboWarning` on options that conflict with the current slip.
 
 Game selection replaces `#pick-body`, which can reset the slate's scroll. `app.js` saves the `scrollTop` of the
 `[data-keep-scroll]` pane before an HTMX swap and restores it after. Times keep the existing contract: a `<time>`

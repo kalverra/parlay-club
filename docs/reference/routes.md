@@ -4,9 +4,6 @@ title: Routes
 type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa]
-budget:
-  max_lines: 650
-  reason: Every HTTP route, the middleware around it, and its response behavior live in one reference table.
 ---
 
 # Routes
@@ -276,7 +273,7 @@ The board's query contract:
 | `cat`     | detail        | Optional category filter: empty/`All` (default, shows all non-empty sections), `lines`, `passing`, `rushing`, `receiving`, `tds`, or `kicking`. `team_totals` folds into `lines`. |
 | `q`       | slate, detail | Search text. Matches a matchup, team, venue, or roster player on the slate, and a row in the open game. |
 | `win`     | slate         | Kickoff window: `thursday`, `sun_morning`, `sun_early`, `sun_late`, `sun_night`, or `monday`, in Eastern time. Unknown values fall back to any time. |
-| `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (strongest suggestion signal and softest opposing defense first). Unknown values resolve to `popular`. |
+| `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (softest opposing defense EPA rank first). Unknown values resolve to `popular`. |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup, venue, kickoff, spread, total,
 moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either "Explore N props" or "No props
@@ -364,7 +361,7 @@ opens the same leg form with `game_id` set and `quick=1`.
 | `POST /research/matches`          | Save manual player match from `odds_name`, `team`, and `athlete_id`        | Partial (refreshed game research) |
 
 `GET /research` renders the week's game and player pickers, the explorer, and, when targeted, the deeper sheet. It
-accepts `?q=`, `?game_id=`, `?player_id=`, `?cat=`, `?grade=`, `?signal=`, `?sort=`, and `?limit=`, plus the older
+accepts `?q=`, `?game_id=`, `?player_id=`, `?cat=`, `?grade=`, `?sort=`, and `?limit=`, plus the older
 `?leg_id=`, `?market=`, `?line=`, and `?player=` deep links (`?player=` resolves a roster athlete by normalized name).
 Requested with `Hx-Request` and a `player_id` but no `game_id`, it renders the player sheet partial; with a `game_id`,
 it renders the game sheet partial.
@@ -380,12 +377,11 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | `game_id`, `player_id` | Target one game or one ESPN athlete. Unknown ids match nothing. |
 | `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, or `kicking`. An unknown value filters nothing. |
 | `grade`   | Price tag: `good` (`Good Price`), `fair` (`Fair Price`), or `rip_off` (`Rip Off`). An unknown value filters nothing. |
-| `signal`  | Signal: `smash`, `volume`, `role_bump`, or `fits_slip`. An unknown value filters nothing. |
-| `sort`    | `grade` (default, highest score then best price), `matchup` (strongest signal and softest opposing EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
+| `sort`    | `grade` (default, highest score then best price), `matchup` (softest opposing defense EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
 | `limit`   | Page size, default 50. Show more adds 50. |
 
 Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
-odds with implied chance, the hit-chance and Value pills, any board badge, matchup, kickoff, and links to the per-bet
+odds with implied chance, the hit-chance and Value pills, matchup, kickoff, and links to the per-bet
 page and both sheets. Its `Research bet →` link carries `db.SameSelection` identity (`game_id`, `market`, `side`,
 `team`, `player_id`, `player_name`) plus the explorer URL as `from`, never line or price, so shared links survive drift.
 
@@ -451,8 +447,7 @@ back-link path. `GET /docs/grading` serves the same page as an alias inside Docs
 
 The page renders `web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with.
 It shows the four reads at `#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay
-scoring row with its points, every construction-lint code at `#lint-<code>`, and the pick-board badge descriptions at
-`#suggestions`. A scoring or lint code without a catalog entry stays off the page, so the guide cannot drift from the
+scoring row with its points, and every construction-lint code at `#lint-<code>`. A scoring or lint code without a catalog entry stays off the page, so the guide cannot drift from the
 live points.
 
 An optional `?from=` query parameter renders a `"← Back"` link when it passes `safeReturnPath`, which accepts only a
@@ -469,7 +464,7 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 
 | Method + path        | Purpose                                                                         | Response |
 | -------------------- | ------------------------------------------------------------------------------- | -------- |
-| `GET /docs`          | Docs hub: quick jumps, seven "How systems work" explainers, and common questions | Full page; optional `?from=` back-link path. |
+| `GET /docs`          | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-link path. |
 | `GET /docs/glossary` | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-link path. |
 
 Both routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share a docs section switcher
@@ -479,7 +474,7 @@ renders the same switcher and Docs tab with its own section marked current. An o
 link when it passes `safeReturnPath`, the same check the analyzer screen uses.
 
 `GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database. Sections carry
-stable anchors `#sys-grading`, `#sys-odds`, `#sys-badges`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and
+stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and
 `#sys-export`; other screens deep-link to them, so the IDs stay fixed.
 
 `GET /docs/glossary` filters a static `[]GlossaryEntry` slice in memory by name, category, summary, or example. Each

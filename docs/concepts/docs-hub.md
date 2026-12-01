@@ -2,7 +2,7 @@
 id: docs-hub
 title: Docs hub
 type: concept
-summary: How the Docs tab explains grading, odds, badges, live progress, autograding, sources, and export, and how every inline `?` help bubble reaches the matching section.
+summary: How the Docs tab explains grading, odds, live progress, autograding, sources, and export, and how every inline `?` help bubble reaches the matching section.
 tags: [docs, glossary, faq, help-bubbles, grading, anchors, aliases, back-link]
 ---
 
@@ -25,14 +25,14 @@ flowchart LR
 The overview and glossary render from static Go structs and read no database. The grading screen renders
 `analyzer.Catalog()`, the same table the engine scores with.
 
-- **Overview (`GET /docs`)**: quick jumps, seven plain-language "How systems work" sections with stable anchors
-  (`#sys-grading`, `#sys-odds`, `#sys-badges`, `#sys-live`, `#sys-autograde`, `#sys-sources`, `#sys-export`), and
+- **Overview (`GET /docs`)**: quick jumps, six plain-language "How systems work" sections with stable anchors
+  (`#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, `#sys-export`), and
   common questions.
 - **Glossary (`GET /docs/glossary`)**: a static term list at `#term-<slug>` covering odds, usage, and betting ideas.
   `?q=` filters the terms in memory by name, category, summary, or example.
 - **Grading & Rules (`GET /docs/grading`)**: the catalog-driven guide. It shows the four reads at `#hit-chance`,
-  `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points, every
-  construction-lint code at `#lint-<code>`, and the pick-board badge definitions at `#suggestions`. Adding a scoring
+  `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points, and every
+  construction-lint code at `#lint-<code>`. Adding a scoring
   or lint code without a catalog entry leaves it off the page, so the guide cannot drift from live points.
 
 Every path sets `page.Tab = TabDocs` and renders the switcher, so the Docs tab stays lit and an older `/analyzer/guide`
@@ -60,7 +60,6 @@ open on a phone.
 | Parlay grade receipt | `/docs/grading#parlay-grade` |
 | Sweat pacing line | `/docs/grading#sweat-pacing` |
 | Construction finding | `/docs/grading#lint-<code>` |
-| Pick-board badges | `/docs/grading#suggestions` |
 | Implied chance | `/docs/glossary#term-implied-prob` |
 | Reference odds | `/docs/glossary#term-reference-odds` |
 | Live hit chance | `/docs#sys-live` |

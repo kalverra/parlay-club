@@ -194,7 +194,7 @@ covered by HTML tests)
 - [x] Remove player pill markup, the explorer `Signals` chip bar, the pick-board `?` badges help bubble, and the Docs
   `#suggestions` section across `internal/web/pick.go`, `internal/web/research.go`, `internal/web/docs.go`, and
   `web/templates/`, ignoring legacy `?signal=` query params, and update handler and help-bubble tests.
-- [ ] Docs: update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to remove
+- [x] Docs: update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to remove
   pick-board suggestion badges and the explorer signal filter.
 
 ### Phase 2: Add inline leg research preview on the Research page
