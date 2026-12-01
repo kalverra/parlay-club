@@ -1,4 +1,4 @@
-package eval
+package replay
 
 import (
 	"bytes"
@@ -42,7 +42,7 @@ func LoadDatasetJSON(path string) (ReplayDataset, error) {
 }
 
 // ReplayFilter narrows which weeks and slips LoadDataset replays.
-type ReplayFilter struct {
+type ReplayFilter struct { //nolint:revive // Kept from the eval package so callers keep their names.
 	Season   int        // 0 = all seasons
 	FromWeek int        // 0 = unbounded
 	ToWeek   int        // 0 = unbounded

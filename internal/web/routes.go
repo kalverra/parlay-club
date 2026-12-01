@@ -10,9 +10,9 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/push"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -65,7 +65,7 @@ type Dependencies struct {
 	Stream        *live.Stream
 	Refresh       Refresher
 	Reminders     ReminderScheduler
-	EvalCache     *eval.Cache
+	ReplayCache   *replay.Cache
 	GradingEngine analyzer.GradingEngine
 	// Push stores browser subscriptions and sends notifications. A nil or
 	// disabled service leaves the profile card hidden and the push routes 404.
@@ -102,8 +102,8 @@ func New(
 // NewWithDeps returns the app's routes: the tab pages, the slip screen, and
 // /static. Handlers stay thin; rules live in internal/slips.
 func NewWithDeps(deps Dependencies) http.Handler {
-	if deps.EvalCache == nil {
-		deps.EvalCache = eval.NewCache()
+	if deps.ReplayCache == nil {
+		deps.ReplayCache = replay.NewCache()
 	}
 
 	mux := http.NewServeMux()

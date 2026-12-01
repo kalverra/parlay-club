@@ -22,7 +22,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -33,6 +32,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
+	"github.com/kalverra/parlay-club/internal/replay"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
 )
@@ -1597,7 +1597,7 @@ func (offlineRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
 	}, nil
 }
 
-func TestProdServicesShareSlipsInstanceAndInvalidateEvalCache(t *testing.T) {
+func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 	t.Parallel()
 
 	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
@@ -1608,13 +1608,13 @@ func TestProdServicesShareSlipsInstanceAndInvalidateEvalCache(t *testing.T) {
 	store := db.NewStore(database)
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })
 
-	evalCache := eval.NewCache()
+	replayCache := replay.NewCache()
 	ingestClient := &http.Client{Transport: offlineRoundTripper{}}
 	refresher, slipService := newProdServices(
 		config.Config{},
 		store,
 		&live.Hub{},
-		evalCache,
+		replayCache,
 		ingestClient,
 		zerolog.Nop(),
 	)
@@ -1651,12 +1651,13 @@ func TestProdServicesShareSlipsInstanceAndInvalidateEvalCache(t *testing.T) {
 		MarketType: "ML",
 		Selection:  "BUF ML",
 		Team:       new("BUF"),
+		Odds:       -110,
 	})
 	require.NoError(t, err)
 
-	reportBefore, err := evalCache.GetOrCompute(ctx, store, group.ID, week.Season)
+	reportBefore, err := replayCache.GetOrCompute(ctx, store, group.ID, week.Season)
 	require.NoError(t, err)
-	assert.Equal(t, 0, reportBefore.Coverage.TotalLegs)
+	assert.Empty(t, reportBefore.Slips)
 
 	_ = refresher.RunOnce(ctx)
 
@@ -1664,7 +1665,7 @@ func TestProdServicesShareSlipsInstanceAndInvalidateEvalCache(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, parlay.Won, gotLeg.Result)
 
-	reportAfter, err := evalCache.GetOrCompute(ctx, store, group.ID, week.Season)
+	reportAfter, err := replayCache.GetOrCompute(ctx, store, group.ID, week.Season)
 	require.NoError(t, err)
-	assert.Equal(t, 1, reportAfter.Coverage.TotalLegs)
+	assert.Len(t, reportAfter.Slips, 1)
 }

@@ -1,4 +1,4 @@
-package eval_test
+package replay_test
 
 import (
 	"sync"
@@ -8,12 +8,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func seedGradedSlipForGroup(
@@ -99,66 +98,62 @@ func TestCacheGetOrComputeAndInvalidate(t *testing.T) {
 	seedGradedSlipForGroup(t, store, groupA, userA, week1, "Slip A1", "g-cache-1", parlay.Won)
 	seedGradedSlipForGroup(t, store, groupB, userB, week1, "Slip B1", "g-cache-1", parlay.Lost)
 
-	cache := eval.NewCache()
+	cache := replay.NewCache()
 
-	// First compute for group A and group B (evaluates all built-in engines side-by-side).
-	wantEngines := len(analyzer.BuiltInEngines())
-	reportA1, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
+	// First compute for group A and group B (grades every settled slip).
+	gradesA1, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
-	require.Len(t, reportA1.Reports, wantEngines)
-	require.Len(t, reportA1.Diffs, wantEngines-1)
-	assert.Equal(t, "v1", reportA1.Reports[0].RubricName)
-	assert.Equal(t, "v2", reportA1.Reports[1].RubricName)
-	assert.NotEmpty(t, reportA1.Reports[1].Calibration.Reliability)
-	assert.Equal(t, 1, reportA1.Coverage.TotalLegs)
+	require.Len(t, gradesA1.Slips, 1)
+	require.Len(t, gradesA1.Legs, 1)
+	assert.NotEmpty(t, gradesA1.Slips)
 
-	reportB1, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
+	gradesB1, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	require.Len(t, reportB1.Reports, wantEngines)
-	assert.Equal(t, 1, reportB1.Coverage.TotalLegs)
+	require.Len(t, gradesB1.Slips, 1)
 
 	global1, err := cache.GetOrCompute(ctx, store, 0, 2025)
 	require.NoError(t, err)
-	require.Len(t, global1.Reports, wantEngines)
-	assert.Equal(t, 2, global1.Coverage.TotalLegs)
+	require.Len(t, global1.Slips, 2)
+	require.Len(t, global1.Legs, 2)
 
 	// Add another settled slip to both groups in DB without invalidating yet.
 	seedGradedSlipForGroup(t, store, groupA, userA, week1, "Slip A2", "g-cache-1", parlay.Won)
 	seedGradedSlipForGroup(t, store, groupB, userB, week1, "Slip B2", "g-cache-1", parlay.Won)
 
-	// Cache hits should still return 1 leg for both groups and 2 for global.
+	// Cache hits should still return 1 slip for both groups and 2 for global.
 	hitA, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 1, hitA.Coverage.TotalLegs)
+	assert.Len(t, hitA.Slips, 1)
 
 	hitB, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 1, hitB.Coverage.TotalLegs)
+	assert.Len(t, hitB.Slips, 1)
 
 	hitGlobal, err := cache.GetOrCompute(ctx, store, 0, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 2, hitGlobal.Coverage.TotalLegs)
+	assert.Len(t, hitGlobal.Slips, 2)
 
-	// Invalidate only group A: group A recomputes (2 legs), global recomputes (4 legs), group B stays cached (1 leg).
+	// Invalidate only group A: group A recomputes (2 slips), global recomputes
+	// (4 slips), group B stays cached (1 slip).
 	cache.InvalidateGroup(groupA.ID)
 
-	reportA2, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
+	gradesA2, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 2, reportA2.Coverage.TotalLegs)
+	assert.Len(t, gradesA2.Slips, 2)
 
 	global2, err := cache.GetOrCompute(ctx, store, 0, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 4, global2.Coverage.TotalLegs)
+	assert.Len(t, global2.Slips, 4)
 
 	stillCachedB, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 1, stillCachedB.Coverage.TotalLegs)
+	assert.Len(t, stillCachedB.Slips, 1)
 
 	// InvalidateAll clears group B as well.
 	cache.InvalidateAll()
-	reportB2, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
+	gradesB2, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	assert.Equal(t, 2, reportB2.Coverage.TotalLegs)
+	assert.Len(t, gradesB2.Slips, 2)
 }
 
 func TestCacheConcurrency(t *testing.T) {
@@ -180,7 +175,7 @@ func TestCacheConcurrency(t *testing.T) {
 	require.NoError(t, err)
 	seedGradedSlipForGroup(t, store, group, user, week1, "Conc Slip 1", "g-conc-1", parlay.Won)
 
-	cache := eval.NewCache()
+	cache := replay.NewCache()
 
 	const workers = 16
 	var wg sync.WaitGroup
@@ -189,9 +184,9 @@ func TestCacheConcurrency(t *testing.T) {
 		go func(id int) {
 			defer wg.Done()
 			for j := range 10 {
-				report, err := cache.GetOrCompute(ctx, store, group.ID, 2025)
+				grades, err := cache.GetOrCompute(ctx, store, group.ID, 2025)
 				assert.NoError(t, err)
-				assert.Equal(t, 1, report.Coverage.TotalLegs)
+				assert.Len(t, grades.Slips, 1)
 				if (id+j)%5 == 0 {
 					cache.InvalidateGroup(group.ID)
 				}
@@ -268,13 +263,13 @@ func TestCacheModeIsolationAndInvalidation(t *testing.T) {
 		Body:      []byte(linesBody),
 	}))
 
-	cache := eval.NewCache()
+	cache := replay.NewCache()
 
-	slips1, err := cache.GetOrComputeMode(ctx, store, eval.ModeSlips, group.ID, 2025)
+	slips1, err := cache.GetOrComputeMode(ctx, store, replay.ModeSlips, group.ID, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 1, slips1.Coverage.TotalLegs)
 
-	market1, err := cache.GetOrComputeMode(ctx, store, eval.ModeMarket, 0, 2025)
+	market1, err := cache.GetOrComputeMode(ctx, store, replay.ModeMarket, 0, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 2, market1.Coverage.TotalLegs)
 
@@ -291,11 +286,11 @@ func TestCacheModeIsolationAndInvalidation(t *testing.T) {
 	// InvalidateGroup evicts ModeSlips only; ModeMarket stays cached at 2 legs.
 	cache.InvalidateGroup(group.ID)
 
-	slips2, err := cache.GetOrComputeMode(ctx, store, eval.ModeSlips, group.ID, 2025)
+	slips2, err := cache.GetOrComputeMode(ctx, store, replay.ModeSlips, group.ID, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 2, slips2.Coverage.TotalLegs)
 
-	marketStillCached, err := cache.GetOrComputeMode(ctx, store, eval.ModeMarket, 0, 2025)
+	marketStillCached, err := cache.GetOrComputeMode(ctx, store, replay.ModeMarket, 0, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 2, marketStillCached.Coverage.TotalLegs)
 
@@ -303,21 +298,21 @@ func TestCacheModeIsolationAndInvalidation(t *testing.T) {
 	seedGradedSlipForGroup(t, store, group, user, week1, "Slip 3", "g-iso-1", parlay.Won)
 	cache.InvalidateMarket()
 
-	market2, err := cache.GetOrComputeMode(ctx, store, eval.ModeMarket, 0, 2025)
+	market2, err := cache.GetOrComputeMode(ctx, store, replay.ModeMarket, 0, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 4, market2.Coverage.TotalLegs)
 
-	slipsStillCached, err := cache.GetOrComputeMode(ctx, store, eval.ModeSlips, group.ID, 2025)
+	slipsStillCached, err := cache.GetOrComputeMode(ctx, store, replay.ModeSlips, group.ID, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 2, slipsStillCached.Coverage.TotalLegs)
 
 	// InvalidateAll clears both modes.
 	cache.InvalidateAll()
-	slips3, err := cache.GetOrComputeMode(ctx, store, eval.ModeSlips, group.ID, 2025)
+	slips3, err := cache.GetOrComputeMode(ctx, store, replay.ModeSlips, group.ID, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, 3, slips3.Coverage.TotalLegs)
 
 	// Invalid mode returns error.
-	_, err = cache.GetOrComputeMode(ctx, store, eval.ReplayMode("bogus"), 0, 2025)
+	_, err = cache.GetOrComputeMode(ctx, store, replay.ReplayMode("bogus"), 0, 2025)
 	require.Error(t, err)
 }

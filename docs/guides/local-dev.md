@@ -274,7 +274,7 @@ Coverage output includes `sharp=<N>` and `l5_fallback=<N>` counts alongside game
 To replay the synthetic benchmark fixture (the same check CI runs with `--format markdown` to populate `$GITHUB_STEP_SUMMARY`):
 
 ```sh
-go run ./cmd/eval --dataset internal/eval/testdata/benchmark_dataset.json --all --format markdown
+go run ./cmd/eval --dataset internal/replay/testdata/benchmark_dataset.json --all --format markdown
 ```
 
 ### Against a Litestream-restored database

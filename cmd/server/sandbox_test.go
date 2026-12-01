@@ -24,12 +24,12 @@ import (
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/reminders"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/sandbox"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
@@ -1625,13 +1625,13 @@ func pointerInt(value *int) int {
 	return *value
 }
 
-func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesEvalCache(t *testing.T) {
+func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesReplayCache(t *testing.T) {
 	t.Parallel()
 
 	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
-	evalCache := eval.NewCache()
-	runtime.evalCache = evalCache
-	runtime.slips.SetOnGradeChange(evalCache.InvalidateGroup)
+	replayCache := replay.NewCache()
+	runtime.replayCache = replayCache
+	runtime.slips.SetOnGradeChange(replayCache.InvalidateGroup)
 
 	ctx := t.Context()
 	seed := runtime.Seed()
@@ -1662,11 +1662,13 @@ func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesEvalCache(t *testing.T) 
 		MarketType: "ML",
 		Selection:  "BUF ML",
 		Team:       new("BUF"),
+		Odds:       -110,
 	})
 	require.NoError(t, err)
 
-	reportBefore, err := evalCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
+	reportBefore, err := replayCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
 	require.NoError(t, err)
+	assert.Empty(t, reportBefore.Slips)
 
 	require.NoError(t, runtime.refresher.RunOnce(ctx))
 
@@ -1674,7 +1676,7 @@ func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesEvalCache(t *testing.T) 
 	require.NoError(t, err)
 	assert.Equal(t, parlay.Won, gotLeg.Result)
 
-	reportAfter, err := evalCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
+	reportAfter, err := replayCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
 	require.NoError(t, err)
-	assert.Equal(t, reportBefore.Coverage.TotalLegs+1, reportAfter.Coverage.TotalLegs)
+	assert.Len(t, reportAfter.Slips, len(reportBefore.Slips)+1)
 }

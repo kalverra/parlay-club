@@ -18,8 +18,8 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/modelv2"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func main() {
@@ -30,9 +30,9 @@ func main() {
 }
 
 type diffJSONOutput struct {
-	Baseline  eval.Report     `json:"baseline"`
-	Candidate eval.Report     `json:"candidate"`
-	Diff      eval.DiffReport `json:"diff"`
+	Baseline  replay.Report     `json:"baseline"`
+	Candidate replay.Report     `json:"candidate"`
+	Diff      replay.DiffReport `json:"diff"`
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -53,7 +53,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	season := fs.Int("season", 0, "filter to season year (0 = all)")
 	fromWeek := fs.Int("from-week", 0, "filter to week >= from-week (0 = unbounded)")
 	toWeek := fs.Int("to-week", 0, "filter to week <= to-week (0 = unbounded)")
-	mode := fs.String("mode", string(eval.ModeSlips), "replay mode: slips or market")
+	mode := fs.String("mode", string(replay.ModeSlips), "replay mode: slips or market")
 	exportLines := fs.String("export-lines", "", "export per-book pre-kickoff market lines as JSONL to path")
 	writeGates := fs.String(
 		"write-gates",
@@ -84,8 +84,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if hasDataset && modeSet {
 		return errors.New("--mode cannot be combined with --dataset")
 	}
-	replayMode := eval.ReplayMode(strings.TrimSpace(*mode))
-	if replayMode != eval.ModeSlips && replayMode != eval.ModeMarket {
+	replayMode := replay.ReplayMode(strings.TrimSpace(*mode))
+	if replayMode != replay.ModeSlips && replayMode != replay.ModeMarket {
 		return fmt.Errorf("unsupported --mode %q (want slips or market)", *mode)
 	}
 	if *format != "text" && *format != "json" && *format != "markdown" {
@@ -106,7 +106,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if err := validateMarketDBFlag("--export-lines", hasDataset, replayMode, *allRubrics, compareMode); err != nil {
 			return err
 		}
-		return runExportLines(ctx, stdout, *dbPath, eval.ReplayFilter{
+		return runExportLines(ctx, stdout, *dbPath, replay.ReplayFilter{
 			Season:   *season,
 			FromWeek: *fromWeek,
 			ToWeek:   *toWeek,
@@ -117,7 +117,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		if err := validateMarketDBFlag("--write-gates", hasDataset, replayMode, *allRubrics, compareMode); err != nil {
 			return err
 		}
-		return runWriteGates(ctx, stdout, *dbPath, eval.ReplayFilter{
+		return runWriteGates(ctx, stdout, *dbPath, replay.ReplayFilter{
 			Season:   *season,
 			FromWeek: *fromWeek,
 			ToWeek:   *toWeek,
@@ -126,16 +126,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	var (
-		dataset eval.ReplayDataset
+		dataset replay.ReplayDataset
 		err     error
 	)
 	if hasDataset {
-		dataset, err = eval.LoadDatasetJSON(*datasetPath)
+		dataset, err = replay.LoadDatasetJSON(*datasetPath)
 		if err != nil {
 			return err
 		}
 	} else {
-		dataset, err = loadDatasetFromDB(ctx, *dbPath, eval.ReplayFilter{
+		dataset, err = loadDatasetFromDB(ctx, *dbPath, replay.ReplayFilter{
 			Season:   *season,
 			FromWeek: *fromWeek,
 			ToWeek:   *toWeek,
@@ -158,13 +158,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 func validateMarketDBFlag(
 	flagName string,
 	hasDataset bool,
-	replayMode eval.ReplayMode,
+	replayMode replay.ReplayMode,
 	allRubrics, compareMode bool,
 ) error {
 	if hasDataset {
 		return fmt.Errorf("%s cannot be combined with --dataset", flagName)
 	}
-	if replayMode != eval.ModeMarket {
+	if replayMode != replay.ModeMarket {
 		return fmt.Errorf("%s requires --mode market", flagName)
 	}
 	if allRubrics || compareMode {
@@ -176,8 +176,8 @@ func validateMarketDBFlag(
 	return nil
 }
 
-func runAll(stdout io.Writer, dataset eval.ReplayDataset, format string) error {
-	suite := eval.EvaluateAllEngines(dataset, analyzer.BuiltInEngines())
+func runAll(stdout io.Writer, dataset replay.ReplayDataset, format string) error {
+	suite := replay.EvaluateAllEngines(dataset, analyzer.BuiltInEngines())
 	switch format {
 	case "json":
 		return writeJSON(stdout, suite)
@@ -188,7 +188,7 @@ func runAll(stdout io.Writer, dataset eval.ReplayDataset, format string) error {
 	}
 }
 
-func runSingle(stdout io.Writer, dataset eval.ReplayDataset, targetName, format string) error {
+func runSingle(stdout io.Writer, dataset replay.ReplayDataset, targetName, format string) error {
 	report, ok := evaluateBuiltInTarget(dataset, targetName)
 	if !ok {
 		return fmt.Errorf(
@@ -209,7 +209,7 @@ func runSingle(stdout io.Writer, dataset eval.ReplayDataset, targetName, format 
 
 func runCompare(
 	stdout io.Writer,
-	dataset eval.ReplayDataset,
+	dataset replay.ReplayDataset,
 	baselineName, candidateName, candidateFile, format string,
 ) error {
 	baseName := baselineName
@@ -230,7 +230,7 @@ func runCompare(
 		return err
 	}
 
-	diff := eval.Compare(baseReport, candReport)
+	diff := replay.Compare(baseReport, candReport)
 
 	switch format {
 	case "json":
@@ -246,30 +246,30 @@ func runCompare(
 	}
 }
 
-func evaluateBuiltInTarget(dataset eval.ReplayDataset, name string) (eval.Report, bool) {
+func evaluateBuiltInTarget(dataset replay.ReplayDataset, name string) (replay.Report, bool) {
 	if engine, ok := analyzer.EngineByName(name); ok {
-		return eval.EvaluateEngine(dataset, engine), true
+		return replay.EvaluateEngine(dataset, engine), true
 	}
 	if rubric, ok := analyzer.RubricByName(name); ok {
-		return eval.Evaluate(dataset, rubric), true
+		return replay.Evaluate(dataset, rubric), true
 	}
-	return eval.Report{}, false
+	return replay.Report{}, false
 }
 
-func evaluateCandidateTarget(dataset eval.ReplayDataset, name, file string) (eval.Report, error) {
+func evaluateCandidateTarget(dataset replay.ReplayDataset, name, file string) (replay.Report, error) {
 	if file != "" {
 		candRubric, err := loadCandidateRubricFile(file)
 		if err != nil {
-			return eval.Report{}, err
+			return replay.Report{}, err
 		}
-		return eval.Evaluate(dataset, candRubric), nil
+		return replay.Evaluate(dataset, candRubric), nil
 	}
 	if name == "" {
-		return eval.Report{}, errors.New("--candidate or --candidate-file is required when --baseline is set")
+		return replay.Report{}, errors.New("--candidate or --candidate-file is required when --baseline is set")
 	}
 	report, ok := evaluateBuiltInTarget(dataset, name)
 	if !ok {
-		return eval.Report{}, fmt.Errorf(
+		return replay.Report{}, fmt.Errorf(
 			"unknown candidate rubric or engine %q (available: %s)",
 			name,
 			strings.Join(availableTargetNames(), ", "),
@@ -296,24 +296,24 @@ func availableTargetNames() []string {
 	return out
 }
 
-func loadDatasetFromDB(ctx context.Context, dbPath string, filter eval.ReplayFilter) (eval.ReplayDataset, error) {
+func loadDatasetFromDB(ctx context.Context, dbPath string, filter replay.ReplayFilter) (replay.ReplayDataset, error) {
 	database, err := db.OpenReadOnly(dbPath)
 	if err != nil {
-		return eval.ReplayDataset{}, err
+		return replay.ReplayDataset{}, err
 	}
 	defer func() { _ = database.Close() }()
 
 	store := db.NewStore(database)
 	defer func() { _ = store.Close() }()
 
-	return eval.LoadDataset(ctx, store, filter)
+	return replay.LoadDataset(ctx, store, filter)
 }
 
 func runExportLines(
 	ctx context.Context,
 	stdout io.Writer,
 	dbPath string,
-	filter eval.ReplayFilter,
+	filter replay.ReplayFilter,
 	exportPath, format string,
 ) error {
 	database, err := db.OpenReadOnly(dbPath)
@@ -342,7 +342,7 @@ func runExportLines(
 		}
 	}()
 
-	summary, exportErr := eval.ExportMarketLines(ctx, store, filter, tmp)
+	summary, exportErr := replay.ExportMarketLines(ctx, store, filter, tmp)
 	if closeErr := tmp.Close(); closeErr != nil && exportErr == nil {
 		exportErr = closeErr
 	}
@@ -381,7 +381,7 @@ func runWriteGates(
 	ctx context.Context,
 	stdout io.Writer,
 	dbPath string,
-	filter eval.ReplayFilter,
+	filter replay.ReplayFilter,
 	gatesPath, format string,
 ) error {
 	bundle, err := modelv2.LoadEmbedded()
@@ -392,7 +392,7 @@ func runWriteGates(
 	if err != nil {
 		return err
 	}
-	gf, err := eval.EvaluateGates(dataset, bundle, time.Now().UTC())
+	gf, err := replay.EvaluateGates(dataset, bundle, time.Now().UTC())
 	if err != nil {
 		return err
 	}
@@ -491,7 +491,7 @@ func (ew *errWriter) println(args ...any) {
 	_, ew.err = fmt.Fprintln(ew.w, args...)
 }
 
-func writeReportText(w io.Writer, r eval.Report) error {
+func writeReportText(w io.Writer, r replay.Report) error {
 	ew := &errWriter{w: w}
 	ew.printf("Rubric: %s\n", r.RubricName)
 	writeProvenanceText(ew, r.Provenance)
@@ -589,7 +589,7 @@ func writeReportText(w io.Writer, r eval.Report) error {
 	return nil
 }
 
-func writeDiffText(w io.Writer, base, cand eval.Report, diff eval.DiffReport) error {
+func writeDiffText(w io.Writer, base, cand replay.Report, diff replay.DiffReport) error {
 	ew := &errWriter{w: w}
 	ew.printf("Comparison: %s -> %s\n", diff.BaselineName, diff.CandidateName)
 	writeCoverage(ew, base.Coverage)
@@ -599,7 +599,7 @@ func writeDiffText(w io.Writer, base, cand eval.Report, diff eval.DiffReport) er
 		if ew.err != nil {
 			return ew.err
 		}
-		if err := writeEngineComparisonTable(w, []eval.Report{base, cand}); err != nil {
+		if err := writeEngineComparisonTable(w, []replay.Report{base, cand}); err != nil {
 			return err
 		}
 	}
@@ -647,7 +647,7 @@ func writeDiffText(w io.Writer, base, cand eval.Report, diff eval.DiffReport) er
 	return nil
 }
 
-func writeCoverage(ew *errWriter, c eval.DataCoverage) {
+func writeCoverage(ew *errWriter, c replay.DataCoverage) {
 	ew.printf(
 		"Data Coverage: legs=%d gamelogs=%d injuries=%d nflverse=%d nfelo=%d odds=%d sharp=%d l5_fallback=%d\n",
 		c.TotalLegs, c.WithGameLogs, c.WithInjuries, c.WithNFLVerse, c.WithNfelo, c.WithOdds,
@@ -655,7 +655,7 @@ func writeCoverage(ew *errWriter, c eval.DataCoverage) {
 	)
 }
 
-func hasBandLineMove(bands []eval.BandStats) bool {
+func hasBandLineMove(bands []replay.BandStats) bool {
 	for _, b := range bands {
 		if b.LineMoveCount > 0 {
 			return true
@@ -664,14 +664,14 @@ func hasBandLineMove(bands []eval.BandStats) bool {
 	return false
 }
 
-func formatBandLineMove(b eval.BandStats) string {
+func formatBandLineMove(b replay.BandStats) string {
 	if b.LineMoveCount == 0 {
 		return "n/a"
 	}
 	return fmt.Sprintf("%+.1fpp", b.AvgLineMove*100)
 }
 
-func writeBandsTable(w io.Writer, bands []eval.BandStats) error {
+func writeBandsTable(w io.Writer, bands []replay.BandStats) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	ew := &errWriter{w: tw}
 	showLineMove := hasBandLineMove(bands)
@@ -701,7 +701,7 @@ func writeBandsTable(w io.Writer, bands []eval.BandStats) error {
 	return tw.Flush()
 }
 
-func writeTicketPriceTable(w io.Writer, gaps []eval.TicketPriceGap) error {
+func writeTicketPriceTable(w io.Writer, gaps []replay.TicketPriceGap) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	ew := &errWriter{w: tw}
 	ew.println("SameGameLegs\tSlips\tWagers\tMedianGap")
@@ -714,7 +714,7 @@ func writeTicketPriceTable(w io.Writer, gaps []eval.TicketPriceGap) error {
 	return tw.Flush()
 }
 
-func writeFactorsTable(w io.Writer, factors []eval.FactorStats) error {
+func writeFactorsTable(w io.Writer, factors []replay.FactorStats) error {
 	if len(factors) == 0 {
 		_, err := fmt.Fprintln(w, "(none)")
 		return err
@@ -735,7 +735,7 @@ func writeFactorsTable(w io.Writer, factors []eval.FactorStats) error {
 	return tw.Flush()
 }
 
-func writeBandDiffsTable(w io.Writer, diffs []eval.BandDiff) error {
+func writeBandDiffsTable(w io.Writer, diffs []replay.BandDiff) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	ew := &errWriter{w: tw}
 	ew.println("Band\tBaseN\tCandN\tWinRateDelta\tLiftDelta\tFlatROIDelta")
@@ -752,7 +752,7 @@ func writeBandDiffsTable(w io.Writer, diffs []eval.BandDiff) error {
 	return tw.Flush()
 }
 
-func writeMigrationsTable(w io.Writer, migrations []eval.MigrationCell) error {
+func writeMigrationsTable(w io.Writer, migrations []replay.MigrationCell) error {
 	if len(migrations) == 0 {
 		_, err := fmt.Fprintln(w, "(none)")
 		return err
@@ -772,7 +772,7 @@ func writeMigrationsTable(w io.Writer, migrations []eval.MigrationCell) error {
 	return tw.Flush()
 }
 
-func writeSuiteText(w io.Writer, suite eval.SuiteReport) error {
+func writeSuiteText(w io.Writer, suite replay.SuiteReport) error {
 	ew := &errWriter{w: w}
 	ew.printf("Suite (active: %s)\n", suite.ActiveRubric)
 	writeProvenanceText(ew, suite.Provenance)
@@ -813,16 +813,16 @@ func writeSuiteText(w io.Writer, suite eval.SuiteReport) error {
 	return nil
 }
 
-func findReportByName(reports []eval.Report, name string) eval.Report {
+func findReportByName(reports []replay.Report, name string) replay.Report {
 	for _, r := range reports {
 		if r.RubricName == name {
 			return r
 		}
 	}
-	return eval.Report{}
+	return replay.Report{}
 }
 
-func writeReportMarkdown(w io.Writer, r eval.Report) error {
+func writeReportMarkdown(w io.Writer, r replay.Report) error {
 	ew := &errWriter{w: w}
 	ew.printf("## Grading Eval: %s\n\n", r.RubricName)
 	writeCoverageMarkdown(ew, r.Coverage)
@@ -830,7 +830,7 @@ func writeReportMarkdown(w io.Writer, r eval.Report) error {
 	return ew.err
 }
 
-func writeSuiteMarkdown(w io.Writer, suite eval.SuiteReport) error {
+func writeSuiteMarkdown(w io.Writer, suite replay.SuiteReport) error {
 	ew := &errWriter{w: w}
 	ew.printf("## Grading Eval Suite (active: `%s`)\n\n", suite.ActiveRubric)
 	writeProvenanceMarkdown(ew, suite.Provenance)
@@ -853,13 +853,13 @@ func writeSuiteMarkdown(w io.Writer, suite eval.SuiteReport) error {
 	return ew.err
 }
 
-func writeDiffMarkdown(w io.Writer, base, cand eval.Report, diff eval.DiffReport) error {
+func writeDiffMarkdown(w io.Writer, base, cand replay.Report, diff replay.DiffReport) error {
 	ew := &errWriter{w: w}
 	ew.printf("## Grading Eval Comparison: `%s` -> `%s`\n\n", diff.BaselineName, diff.CandidateName)
 	writeCoverageMarkdown(ew, base.Coverage)
 	if hasCalibrationData(base.Calibration) || hasCalibrationData(cand.Calibration) {
 		ew.printf("\n#### Engine Calibration Comparison\n\n")
-		writeEngineComparisonMarkdown(ew, []eval.Report{base, cand})
+		writeEngineComparisonMarkdown(ew, []replay.Report{base, cand})
 	}
 	ew.println()
 	writeDiffSectionsMarkdown(ew, diff)
@@ -872,7 +872,7 @@ func writeDiffMarkdown(w io.Writer, base, cand eval.Report, diff eval.DiffReport
 	return ew.err
 }
 
-func writeCoverageMarkdown(ew *errWriter, c eval.DataCoverage) {
+func writeCoverageMarkdown(ew *errWriter, c replay.DataCoverage) {
 	ew.printf(
 		"**Data Coverage:** legs=%d | gamelogs=%d | injuries=%d | nflverse=%d | nfelo=%d | odds=%d | "+
 			"sharp=%d | l5_fallback=%d\n",
@@ -887,7 +887,7 @@ func writeCoverageMarkdown(ew *errWriter, c eval.DataCoverage) {
 	)
 }
 
-func writeReportSectionsMarkdown(ew *errWriter, r eval.Report) {
+func writeReportSectionsMarkdown(ew *errWriter, r replay.Report) {
 	ew.printf("\n#### Leg Calibration\n\n")
 	writeBandsMarkdown(ew, r.LegBands)
 	ew.printf(
@@ -936,7 +936,7 @@ func writeReportSectionsMarkdown(ew *errWriter, r eval.Report) {
 	}
 }
 
-func writeDiffSectionsMarkdown(ew *errWriter, diff eval.DiffReport) {
+func writeDiffSectionsMarkdown(ew *errWriter, diff replay.DiffReport) {
 	ew.printf("#### Leg Calibration Diff\n\n")
 	writeBandDiffsMarkdown(ew, diff.LegBandDiffs)
 
@@ -949,7 +949,7 @@ func writeDiffSectionsMarkdown(ew *errWriter, diff eval.DiffReport) {
 	writeMigrationsMarkdown(ew, diff.Migrations)
 }
 
-func hasBandTotals(bands []eval.BandStats) bool {
+func hasBandTotals(bands []replay.BandStats) bool {
 	for _, b := range bands {
 		if b.Total > 0 {
 			return true
@@ -958,7 +958,7 @@ func hasBandTotals(bands []eval.BandStats) bool {
 	return false
 }
 
-func hasBandDiffTotals(diffs []eval.BandDiff) bool {
+func hasBandDiffTotals(diffs []replay.BandDiff) bool {
 	for _, d := range diffs {
 		if d.BaselineDecided > 0 || d.CandidateDecided > 0 {
 			return true
@@ -967,7 +967,7 @@ func hasBandDiffTotals(diffs []eval.BandDiff) bool {
 	return false
 }
 
-func writeBandsMarkdown(ew *errWriter, bands []eval.BandStats) {
+func writeBandsMarkdown(ew *errWriter, bands []replay.BandStats) {
 	showLineMove := hasBandLineMove(bands)
 	if showLineMove {
 		ew.println("| Band | Total | Decided | W-L-P | Win Rate | Implied | Lift | Flat ROI | Brier | Line Move |")
@@ -993,7 +993,7 @@ func writeBandsMarkdown(ew *errWriter, bands []eval.BandStats) {
 	}
 }
 
-func writeTicketPriceMarkdown(ew *errWriter, gaps []eval.TicketPriceGap) {
+func writeTicketPriceMarkdown(ew *errWriter, gaps []replay.TicketPriceGap) {
 	ew.println("| Same-Game Legs | Slips | Wagers | Median Gap |")
 	ew.println("| ---: | ---: | ---: | ---: |")
 	for _, g := range gaps {
@@ -1001,7 +1001,7 @@ func writeTicketPriceMarkdown(ew *errWriter, gaps []eval.TicketPriceGap) {
 	}
 }
 
-func writeFactorsMarkdown(ew *errWriter, factors []eval.FactorStats) {
+func writeFactorsMarkdown(ew *errWriter, factors []replay.FactorStats) {
 	if len(factors) == 0 {
 		ew.println("_None_")
 		return
@@ -1019,7 +1019,7 @@ func writeFactorsMarkdown(ew *errWriter, factors []eval.FactorStats) {
 	}
 }
 
-func writeBandDiffsMarkdown(ew *errWriter, diffs []eval.BandDiff) {
+func writeBandDiffsMarkdown(ew *errWriter, diffs []replay.BandDiff) {
 	ew.println("| Band | Base N | Cand N | Win Rate Delta | Lift Delta | Flat ROI Delta |")
 	ew.println("| --- | ---: | ---: | ---: | ---: | ---: |")
 	for _, d := range diffs {
@@ -1031,7 +1031,7 @@ func writeBandDiffsMarkdown(ew *errWriter, diffs []eval.BandDiff) {
 	}
 }
 
-func writeMigrationsMarkdown(ew *errWriter, migrations []eval.MigrationCell) {
+func writeMigrationsMarkdown(ew *errWriter, migrations []replay.MigrationCell) {
 	if len(migrations) == 0 {
 		ew.println("_None_")
 		return
@@ -1046,15 +1046,15 @@ func writeMigrationsMarkdown(ew *errWriter, migrations []eval.MigrationCell) {
 	}
 }
 
-func hasCalibrationData(c eval.CalibrationMetrics) bool {
+func hasCalibrationData(c replay.CalibrationMetrics) bool {
 	return len(c.Reliability) > 0 || c.MarketLogLoss > 0 || c.MarketBrier > 0 || c.SGPCount > 0
 }
 
-func hasModelCalibration(c eval.CalibrationMetrics) bool {
+func hasModelCalibration(c replay.CalibrationMetrics) bool {
 	return len(c.Reliability) > 0
 }
 
-func writeCalibrationText(w io.Writer, c eval.CalibrationMetrics) error {
+func writeCalibrationText(w io.Writer, c replay.CalibrationMetrics) error {
 	ew := &errWriter{w: w}
 	if hasModelCalibration(c) {
 		ew.printf(
@@ -1096,7 +1096,7 @@ func writeCalibrationText(w io.Writer, c eval.CalibrationMetrics) error {
 	return tw.Flush()
 }
 
-func writeMarketExplanationText(w io.Writer, m eval.MarketExplanationMetrics) error {
+func writeMarketExplanationText(w io.Writer, m replay.MarketExplanationMetrics) error {
 	ew := &errWriter{w: w}
 	ew.printf(
 		"  Samples=%d  MAE=%.4f  RMSE=%.4f  KL=%.4f  PearsonR=%.4f  Within5pp=%.1f%%\n",
@@ -1110,7 +1110,7 @@ func writeMarketExplanationText(w io.Writer, m eval.MarketExplanationMetrics) er
 	return ew.err
 }
 
-func writeMarketBeatingText(w io.Writer, m eval.MarketBeatingMetrics) error {
+func writeMarketBeatingText(w io.Writer, m replay.MarketBeatingMetrics) error {
 	ew := &errWriter{w: w}
 	gateStatus := "FAIL"
 	if m.AlphaGatePassed {
@@ -1130,7 +1130,7 @@ func writeMarketBeatingText(w io.Writer, m eval.MarketBeatingMetrics) error {
 	return ew.err
 }
 
-func writeEngineComparisonTable(w io.Writer, reports []eval.Report) error {
+func writeEngineComparisonTable(w io.Writer, reports []replay.Report) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	ew := &errWriter{w: tw}
 	ew.println(
@@ -1171,7 +1171,7 @@ func writeEngineComparisonTable(w io.Writer, reports []eval.Report) error {
 	return tw.Flush()
 }
 
-func writeCalibrationMarkdown(ew *errWriter, c eval.CalibrationMetrics) {
+func writeCalibrationMarkdown(ew *errWriter, c replay.CalibrationMetrics) {
 	ew.println("| Metric | Value |")
 	ew.println("| --- | ---: |")
 	if hasModelCalibration(c) {
@@ -1207,7 +1207,7 @@ func writeCalibrationMarkdown(ew *errWriter, c eval.CalibrationMetrics) {
 	}
 }
 
-func writeMarketExplanationMarkdown(ew *errWriter, m eval.MarketExplanationMetrics) {
+func writeMarketExplanationMarkdown(ew *errWriter, m replay.MarketExplanationMetrics) {
 	ew.println("| Metric | Value |")
 	ew.println("| --- | ---: |")
 	ew.printf("| Samples | %d |\n", m.SampleCount)
@@ -1218,7 +1218,7 @@ func writeMarketExplanationMarkdown(ew *errWriter, m eval.MarketExplanationMetri
 	ew.printf("| Within 5pp | %.1f%% |\n", m.Within5ppRate*100)
 }
 
-func writeMarketBeatingMarkdown(ew *errWriter, m eval.MarketBeatingMetrics) {
+func writeMarketBeatingMarkdown(ew *errWriter, m replay.MarketBeatingMetrics) {
 	gateStatus := "FAIL"
 	if m.AlphaGatePassed {
 		gateStatus = "PASS"
@@ -1235,7 +1235,7 @@ func writeMarketBeatingMarkdown(ew *errWriter, m eval.MarketBeatingMetrics) {
 	ew.printf("| Alpha Gate (n>=250, LL Skill>0, ROI>0) | %s |\n", gateStatus)
 }
 
-func writeEngineComparisonMarkdown(ew *errWriter, reports []eval.Report) {
+func writeEngineComparisonMarkdown(ew *errWriter, reports []replay.Report) {
 	ew.println(
 		"| Engine | Log Loss | Brier | Classwise ECE | Bin Spread | Market LL | Market Brier | SGP LL | Naive SGP LL | SGPs |",
 	)

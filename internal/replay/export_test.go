@@ -1,4 +1,4 @@
-package eval_test
+package replay_test
 
 import (
 	"bytes"
@@ -14,8 +14,8 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func sha256Hex(b []byte) string {
@@ -163,11 +163,11 @@ func TestExportMarketLines_FixtureArchiveIgnoresPostKickoff(t *testing.T) {
 	mustArchiveResponse(t, store, "odds", db.ArchiveOddsPropsKey("g1"), kickoff.Add(10*time.Minute), postProps)
 
 	var buf bytes.Buffer
-	summary, err := eval.ExportMarketLines(ctx, store, eval.ReplayFilter{
+	summary, err := replay.ExportMarketLines(ctx, store, replay.ReplayFilter{
 		Season:   2025,
 		FromWeek: week1.WeekNum,
 		ToWeek:   week2.WeekNum,
-		Mode:     eval.ModeMarket,
+		Mode:     replay.ModeMarket,
 	}, &buf)
 	require.NoError(t, err)
 
@@ -186,9 +186,9 @@ func TestExportMarketLines_FixtureArchiveIgnoresPostKickoff(t *testing.T) {
 	postLinesHash := sha256Hex(postLines)
 	postPropsHash := sha256Hex(postProps)
 
-	var rows []eval.ExportedLine
+	var rows []replay.ExportedLine
 	for _, line := range rawLines {
-		var row eval.ExportedLine
+		var row replay.ExportedLine
 		require.NoError(t, json.Unmarshal([]byte(line), &row))
 		assert.True(t, row.FetchedAt.Before(kickoff), "fetched_at %s must precede kickoff %s", row.FetchedAt, kickoff)
 		assert.NotEqual(t, postLinesHash, row.ArchiveHash)
@@ -196,7 +196,7 @@ func TestExportMarketLines_FixtureArchiveIgnoresPostKickoff(t *testing.T) {
 		rows = append(rows, row)
 	}
 
-	byKey := make(map[string]eval.ExportedLine, len(rows))
+	byKey := make(map[string]replay.ExportedLine, len(rows))
 	for _, r := range rows {
 		byKey[r.Market+":"+r.Team+":"+r.Side+":"+r.ESPNID] = r
 	}

@@ -1,4 +1,4 @@
-package eval_test
+package replay_test
 
 import (
 	"encoding/json"
@@ -10,10 +10,10 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func TestBuildMarketCandidatesDeduplicatesAndGuardsMissingData(t *testing.T) {
@@ -66,9 +66,9 @@ func TestBuildMarketCandidatesDeduplicatesAndGuardsMissingData(t *testing.T) {
 		{GameID: "g1", Book: "dk", MarketType: "TOTAL", Side: "UNDER", Price: -110},
 	}
 
-	assert.Empty(t, eval.BuildMarketCandidates(schedGame, oddsRows, roster))
+	assert.Empty(t, replay.BuildMarketCandidates(schedGame, oddsRows, roster))
 
-	cands := eval.BuildMarketCandidates(finalGame, oddsRows, roster)
+	cands := replay.BuildMarketCandidates(finalGame, oddsRows, roster)
 	require.Len(t, cands, 4)
 
 	byMarket := make(map[string]analyzer.Leg, len(cands))
@@ -137,7 +137,7 @@ func TestMarketGraderGameLinesAndTeamTotals(t *testing.T) {
 		AwayScore: new(7),
 	}
 
-	mg := eval.NewMarketGrader(ctx, store, week4)
+	mg := replay.NewMarketGrader(ctx, store, week4)
 
 	assert.Equal(t, parlay.Won, mg.GradeLeg(ctx, store, finalGame, analyzer.Leg{
 		GameID: "g-final", Market: "SPREAD", Team: "BUF", Side: "BUF", Line: new(-2.5), Odds: -110,
@@ -336,7 +336,7 @@ func TestMarketGraderESPNBoxScoreAndNFLverseFallback(t *testing.T) {
 		AwayScore: new(14),
 	}
 
-	mg := eval.NewMarketGrader(ctx, store, week4)
+	mg := replay.NewMarketGrader(ctx, store, week4)
 
 	// 1. Completed archived ESPN summary: passing yards won, passing TDs do NOT count as ANYTIME_TD, absent player -> Void.
 	assert.Equal(t, parlay.Won, mg.GradeLeg(ctx, store, gESPN, analyzer.Leg{

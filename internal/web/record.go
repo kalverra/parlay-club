@@ -240,7 +240,7 @@ func (h *slipHandlers) loadRecordSeasonData(
 		return nil, false
 	}
 
-	legGrades, slipGrades := h.loadEvalGrades(ctx, groupID, selectedSeason)
+	legGrades, slipGrades := h.loadRecordGrades(ctx, groupID, selectedSeason)
 	book := buildRecordBook(selectedSeason, slips, legs, users, wagers, legGrades, votes)
 	return &recordSeasonData{
 		season:     selectedSeason,
@@ -255,28 +255,24 @@ func (h *slipHandlers) loadRecordSeasonData(
 	}, true
 }
 
-func (h *slipHandlers) loadEvalGrades(
+func (h *slipHandlers) loadRecordGrades(
 	ctx context.Context,
 	groupID int64,
 	season int,
 ) (legGrades, slipGrades map[int64]string) {
-	if h.deps.EvalCache == nil || groupID <= 0 || season <= 0 {
+	if h.deps.ReplayCache == nil || groupID <= 0 || season <= 0 {
 		return nil, nil
 	}
-	suite, err := h.deps.EvalCache.GetOrCompute(ctx, h.deps.Store, groupID, season)
+	grades, err := h.deps.ReplayCache.GetOrCompute(ctx, h.deps.Store, groupID, season)
 	if err != nil {
 		h.deps.Logger.Warn().
 			Err(err).
 			Int64("group_id", groupID).
 			Int("season", season).
-			Msg("record book: compute eval grades")
+			Msg("record book: replay grades")
 		return nil, nil
 	}
-	engineName := ""
-	if h.deps.GradingEngine != nil {
-		engineName = h.deps.GradingEngine.Name()
-	}
-	return suite.LegGrades(engineName), suite.SlipGrades(engineName)
+	return grades.Legs, grades.Slips
 }
 
 // resolveRecordSeason picks the season to display from ?season=, falling back

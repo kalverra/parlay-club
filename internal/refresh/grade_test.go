@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -417,7 +417,7 @@ func TestGradeSourceNilSlipsGuard(t *testing.T) {
 	assert.Equal(t, parlay.Pending, gotLeg.Result)
 }
 
-func TestGradeSourceInvalidatesEvalCache(t *testing.T) {
+func TestGradeSourceInvalidatesReplayCache(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 8, 21, 0, 0, 0, time.UTC)
@@ -434,18 +434,19 @@ func TestGradeSourceInvalidatesEvalCache(t *testing.T) {
 	leg, err := store.CreateLeg(t.Context(), db.Leg{
 		SlipID: slip.ID, UserID: ada.ID, GameID: &game.ID,
 		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"),
+		Odds: -110,
 	})
 	require.NoError(t, err)
 
-	evalCache := eval.NewCache()
+	replayCache := replay.NewCache()
 	nowFn := func() time.Time { return now }
 	slipsSvc := slips.New(store, nil, nowFn)
-	slipsSvc.SetOnGradeChange(evalCache.InvalidateGroup)
+	slipsSvc.SetOnGradeChange(replayCache.InvalidateGroup)
 
-	// Warm the eval cache before auto-grading runs; the pending leg is excluded.
-	reportBefore, err := evalCache.GetOrCompute(t.Context(), store, slip.GroupID, week.Season)
+	// Warm the replay cache before auto-grading runs; the pending leg is excluded.
+	reportBefore, err := replayCache.GetOrCompute(t.Context(), store, slip.GroupID, week.Season)
 	require.NoError(t, err)
-	assert.Equal(t, 0, reportBefore.Coverage.TotalLegs)
+	assert.Empty(t, reportBefore.Slips)
 
 	svc := New(Deps{
 		Store:  store,
@@ -460,8 +461,8 @@ func TestGradeSourceInvalidatesEvalCache(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, parlay.Won, gotLeg.Result)
 
-	// AutoGradeLegs must have invalidated evalCache so the settled leg appears.
-	reportAfter, err := evalCache.GetOrCompute(t.Context(), store, slip.GroupID, week.Season)
+	// AutoGradeLegs must have invalidated replayCache so the settled leg appears.
+	reportAfter, err := replayCache.GetOrCompute(t.Context(), store, slip.GroupID, week.Season)
 	require.NoError(t, err)
-	assert.Equal(t, 1, reportAfter.Coverage.TotalLegs)
+	assert.Len(t, reportAfter.Slips, 1)
 }

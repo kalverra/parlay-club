@@ -20,7 +20,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nfelo"
@@ -30,6 +29,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/reminders"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/sandbox"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
@@ -52,12 +52,12 @@ type sandboxRuntime struct {
 	// renderer draws the standalone controls page. The composition root sets it
 	// after construction, like cookies.
 	renderer *webui.Renderer
-	// evalCache is set by the composition root after construction; stage
+	// replayCache is set by the composition root after construction; stage
 	// transitions and resets invalidate it.
-	evalCache *eval.Cache
-	logger    zerolog.Logger
-	refresher *refresh.Service
-	slips     *slips.Service
+	replayCache *replay.Cache
+	logger      zerolog.Logger
+	refresher   *refresh.Service
+	slips       *slips.Service
 	// reminders delivers the sandbox button's reminder. The composition root
 	// sets it after construction because it needs the push service.
 	reminders *reminders.Service
@@ -187,8 +187,8 @@ func (r *sandboxRuntime) Stage(ctx context.Context, stage sandbox.Stage) (sandbo
 	}
 	if stage == sandbox.Morning {
 		seed, err := r.rebuildMorning(ctx, true)
-		if err == nil && r.evalCache != nil {
-			r.evalCache.InvalidateAll()
+		if err == nil && r.replayCache != nil {
+			r.replayCache.InvalidateAll()
 		}
 		return seed, err
 	}
@@ -214,8 +214,8 @@ func (r *sandboxRuntime) Stage(ctx context.Context, stage sandbox.Stage) (sandbo
 	}
 
 	r.publishSeed(seed)
-	if r.evalCache != nil {
-		r.evalCache.InvalidateAll()
+	if r.replayCache != nil {
+		r.replayCache.InvalidateAll()
 	}
 	return seed, nil
 }
@@ -307,8 +307,8 @@ func (r *sandboxRuntime) rebuildMorning(
 
 	r.seed = seed
 	r.publishSeed(seed)
-	if r.evalCache != nil {
-		r.evalCache.InvalidateAll()
+	if r.replayCache != nil {
+		r.replayCache.InvalidateAll()
 	}
 	return seed, nil
 }

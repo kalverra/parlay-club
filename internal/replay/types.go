@@ -1,6 +1,6 @@
-// Package eval provides leak-free historical replay and calibration metrics for
-// grading rubrics.
-package eval
+// Package replay replays settled slips from the response archive, rebuilds
+// their pre-kickoff games and odds, and grades them for the Record Book.
+package replay
 
 import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -9,7 +9,7 @@ import (
 
 // ReplayMode selects whether LoadDataset replays settled user slips or
 // market-wide candidate legs.
-type ReplayMode string
+type ReplayMode string //nolint:revive // Kept from the eval package so callers keep their names.
 
 const (
 	// ModeSlips replays settled user slips and their legs.
@@ -61,7 +61,7 @@ type ReplayedWeek struct {
 }
 
 // ReplayDataset is the leak-free historical input consumed by Evaluate.
-type ReplayDataset struct {
+type ReplayDataset struct { //nolint:revive // Kept from the eval package so callers keep their names.
 	DataSource string         `json:"data_source,omitempty"`
 	Books      []string       `json:"books,omitempty"`
 	Weeks      []ReplayedWeek `json:"weeks"`

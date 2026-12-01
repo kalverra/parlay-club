@@ -29,7 +29,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -42,6 +41,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/push"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/reminders"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/seed"
 	"github.com/kalverra/parlay-club/internal/slips"
 	"github.com/kalverra/parlay-club/internal/web"
@@ -141,7 +141,7 @@ func run() error {
 	}()
 	cookies := auth.NewCookies(cfg.SessionKey, cfg.IsProd())
 	hub := &live.Hub{}
-	evalCache := eval.NewCache()
+	replayCache := replay.NewCache()
 
 	provider, devLogin, err := authSettings(ctx, cfg)
 	if err != nil {
@@ -168,19 +168,19 @@ func run() error {
 		}
 		runtime.cookies = cookies
 		runtime.renderer = renderer
-		runtime.evalCache = evalCache
+		runtime.replayCache = replayCache
 		refresher = runtime.refresher
 		slipService = runtime.slips
 		sandboxRun = runtime
-		slipService.SetOnGradeChange(evalCache.InvalidateGroup)
-		refresher.SetOnMarketDataChange(evalCache.InvalidateMarket)
+		slipService.SetOnGradeChange(replayCache.InvalidateGroup)
+		refresher.SetOnMarketDataChange(replayCache.InvalidateMarket)
 		appNow = runtime.scenario.Now
 		kick = runtime.Kick
 		drain = runtime.Shutdown
 		sandboxApp = runtime.MountRoutes
 	} else {
 		loadHistory(ctx, logger, store)
-		refresher, slipService = newProdServices(cfg, store, hub, evalCache, newIngestClient(store), logger)
+		refresher, slipService = newProdServices(cfg, store, hub, replayCache, newIngestClient(store), logger)
 		kick = refresher.Kick
 		drain = refresher.Shutdown
 	}
@@ -259,21 +259,21 @@ func run() error {
 		Logger:      logger,
 	})
 	shell := web.NewWithDeps(web.Dependencies{
-		Logger:     logger,
-		Renderer:   renderer,
-		UserFrom:   auth.UserFrom,
-		GroupsFrom: groups.Options,
-		GroupFrom:  groups.From,
-		SetGroup:   cookies.SetGroup,
-		Store:      store,
-		Slips:      slipService,
-		Bugs:       bugService,
-		Stream:     stream,
-		Refresh:    refresher,
-		Reminders:  reminderService,
-		EvalCache:  evalCache,
-		Push:       pushService,
-		Now:        appNow,
+		Logger:      logger,
+		Renderer:    renderer,
+		UserFrom:    auth.UserFrom,
+		GroupsFrom:  groups.Options,
+		GroupFrom:   groups.From,
+		SetGroup:    cookies.SetGroup,
+		Store:       store,
+		Slips:       slipService,
+		Bugs:        bugService,
+		Stream:      stream,
+		Refresh:     refresher,
+		Reminders:   reminderService,
+		ReplayCache: replayCache,
+		Push:        pushService,
+		Now:         appNow,
 	})
 
 	handler := withPprof(
@@ -363,18 +363,18 @@ func newBulkClient(ingestClient *http.Client) *http.Client {
 }
 
 // newProdServices constructs the shared slip service before the refresh service
-// so auto-grading and HTTP handlers share one instance and invalidate evalCache.
+// so auto-grading and HTTP handlers share one instance and invalidate replayCache.
 func newProdServices(
 	cfg config.Config,
 	store *db.Store,
 	hub *live.Hub,
-	evalCache *eval.Cache,
+	replayCache *replay.Cache,
 	ingestClient *http.Client,
 	logger zerolog.Logger,
 ) (*refresh.Service, *slips.Service) {
 	slipService := slips.New(store, hub, nil)
-	if evalCache != nil {
-		slipService.SetOnGradeChange(evalCache.InvalidateGroup)
+	if replayCache != nil {
+		slipService.SetOnGradeChange(replayCache.InvalidateGroup)
 	}
 	bulkClient := newBulkClient(ingestClient)
 	refresher := refresh.New(refresh.Deps{
@@ -389,8 +389,8 @@ func newProdServices(
 		Publisher:     hub,
 		Logger:        logger,
 	})
-	if evalCache != nil {
-		refresher.SetOnMarketDataChange(evalCache.InvalidateMarket)
+	if replayCache != nil {
+		refresher.SetOnMarketDataChange(replayCache.InvalidateMarket)
 	}
 	return refresher, slipService
 }

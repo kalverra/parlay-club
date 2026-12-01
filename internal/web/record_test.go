@@ -153,7 +153,7 @@ func TestRecordBookSeasonSelectionLeaderboardAndGroupIsolation(t *testing.T) {
 	assert.Contains(t, body2026, "No graded slips yet for the 2026 season.")
 }
 
-func TestRecordBookVotesAndEvalGradesFailSoft(t *testing.T) {
+func TestRecordBookVotesAndGradesFailSoft(t *testing.T) {
 	t.Parallel()
 
 	f := newSlipFixture(t, 2)
@@ -182,7 +182,7 @@ func TestRecordBookVotesAndEvalGradesFailSoft(t *testing.T) {
 	}
 	require.NoError(t, f.store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
 
-	// Even without archived pre-kickoff games/odds (so EvalCache has no grades),
+	// Even without archived pre-kickoff games/odds (so ReplayCache has no grades),
 	// GET /record fails soft and renders non-grade tags like "Told You So".
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
@@ -415,7 +415,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 		Body:      []byte(linesBody),
 	}))
 
-	// 1-leg slip at a fair price -> EngineV2 grades B -> Lost => Tough Beat.
+	// 1-leg slip at a fair price -> Parlay A -> Lost => Tough Beat.
 	toughSlip, err := f.store.CreateSlip(
 		ctx, f.group.ID, wk.ID, nil, "Chalk Tough Beat", db.SlateScopeFullWeek, 1, []int64{f.user.ID},
 	)
@@ -440,7 +440,8 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	}
 	require.NoError(t, f.store.SetSlipGrade(ctx, toughSlip.ID, parlay.Lost, db.SlipGraded))
 
-	// Opposing ML legs on the same game -> EngineV2 grades D/F -> Lost => Book Donation.
+	// Opposing ML legs on the same game, priced well past the market -> a C
+	// Parlay grade -> Lost => Book Donation.
 	donationSlip, err := f.store.CreateSlip(
 		ctx, f.group.ID, wk.ID, nil, "Same Game Conflict", db.SlateScopeFullWeek, 2, []int64{f.user.ID},
 	)
@@ -452,7 +453,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 		MarketType: "ML",
 		Team:       new("BUF"),
 		Selection:  "BUF ML",
-		Odds:       -110,
+		Odds:       -800,
 	})
 	require.NoError(t, err)
 	require.NoError(t, f.store.SetLegResult(ctx, legBuf.ID, parlay.Won, f.user.Name))
@@ -463,7 +464,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 		MarketType: "ML",
 		Team:       new("MIA"),
 		Selection:  "MIA ML",
-		Odds:       110,
+		Odds:       500,
 	})
 	require.NoError(t, err)
 	require.NoError(t, f.store.SetLegResult(ctx, legMia.ID, parlay.Lost, f.user.Name))
@@ -494,7 +495,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, donationBody, "Shaky build, and it didn't land.")
 	assert.Contains(t, donationBody, "badge-lost")
 
-	// /record renders the Graded slips section with Build grade and Process vs. Outcome stamps.
+	// /record renders the Graded slips section with Parlay letters and Process vs. Outcome stamps.
 	recRec := httptest.NewRecorder()
 	f.handler.ServeHTTP(
 		recRec,
@@ -512,7 +513,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, recBody, "Book Donation")
 	assert.Contains(t, recBody, "Shaky build, and it didn't land.")
 
-	// /record/members/{id} renders Build grade and Process vs. Outcome stamps on the member's bet cards.
+	// /record/members/{id} renders Parlay letters and Process vs. Outcome stamps on the member's bet cards.
 	memRec := httptest.NewRecorder()
 	memURL := fmt.Sprintf("/record/members/%d?season=2025", f.user.ID)
 	f.handler.ServeHTTP(

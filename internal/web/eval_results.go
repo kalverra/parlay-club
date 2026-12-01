@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/modelv2"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 // EvalResultsPage is the in-app Grading Results screen at GET /analyzer/results
@@ -378,7 +378,7 @@ func (h *slipHandlers) evalResults(w http.ResponseWriter, r *http.Request) {
 
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
 	page := h.pageWithTab(r, "Grading Results", TabDocs)
-	isMarket := source == eval.ModeMarket
+	isMarket := source == replay.ModeMarket
 	scopeLabel := "All groups"
 	if isMarket {
 		scopeLabel = "Market-wide"
@@ -392,7 +392,7 @@ func (h *slipHandlers) evalResults(w http.ResponseWriter, r *http.Request) {
 			ScopeLabel:  scopeLabel,
 			Source:      string(source),
 			IsMarket:    isMarket,
-			SlipsURL:    buildResultsURL(string(eval.ModeSlips), "all", "", backURL),
+			SlipsURL:    buildResultsURL(string(replay.ModeSlips), "all", "", backURL),
 			Sources:     buildEvalSources(source, "all", "", backURL),
 			SeasonLabel: "All seasons",
 			Overview:    EvalOverviewView{GradeGuide: evalGradeGuide()},
@@ -422,7 +422,7 @@ func (h *slipHandlers) evalResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	suite, err := h.deps.EvalCache.GetOrComputeMode(ctx, h.deps.Store, source, 0, selectedSeason)
+	suite, err := h.deps.ReplayCache.GetOrComputeMode(ctx, h.deps.Store, source, 0, selectedSeason)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -445,8 +445,8 @@ func (h *slipHandlers) evalResults(w http.ResponseWriter, r *http.Request) {
 	h.renderPage(w, "analyzer-results", data)
 }
 
-func (h *slipHandlers) preferredEvalSeasons(ctx context.Context, source eval.ReplayMode) ([]int, error) {
-	if source == eval.ModeMarket {
+func (h *slipHandlers) preferredEvalSeasons(ctx context.Context, source replay.ReplayMode) ([]int, error) {
+	if source == replay.ModeMarket {
 		return h.deps.Store.FinalSeasons(ctx)
 	}
 	return h.deps.Store.GradedSeasons(ctx)
@@ -474,13 +474,13 @@ func mergeEvalSeasons(primary, secondary []int) []int {
 	return out
 }
 
-func parseEvalSource(w http.ResponseWriter, r *http.Request) (eval.ReplayMode, bool) {
+func parseEvalSource(w http.ResponseWriter, r *http.Request) (replay.ReplayMode, bool) {
 	raw := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
 	switch raw {
-	case "", string(eval.ModeMarket):
-		return eval.ModeMarket, true
-	case string(eval.ModeSlips):
-		return eval.ModeSlips, true
+	case "", string(replay.ModeMarket):
+		return replay.ModeMarket, true
+	case string(replay.ModeSlips):
+		return replay.ModeSlips, true
 	default:
 		http.Error(w, "invalid source", http.StatusBadRequest)
 		return "", false
@@ -514,13 +514,13 @@ func parseEvalSeason(
 	return 0, true
 }
 
-func selectEvalReport(suite eval.SuiteReport, requested string) eval.Report {
+func selectEvalReport(suite replay.SuiteReport, requested string) replay.Report {
 	if len(suite.Reports) == 0 {
 		name := analyzer.RubricV1.Name
 		if analyzer.ActiveEngine != nil {
 			name = analyzer.ActiveEngine.Name()
 		}
-		return eval.Report{RubricName: name, Coverage: suite.Coverage}
+		return replay.Report{RubricName: name, Coverage: suite.Coverage}
 	}
 	if requested != "" {
 		for _, rep := range suite.Reports {
@@ -540,11 +540,11 @@ func selectEvalReport(suite eval.SuiteReport, requested string) eval.Report {
 func buildEvalResultsPage(
 	page Page,
 	backURL string,
-	source eval.ReplayMode,
+	source replay.ReplayMode,
 	selectedSeason int,
 	allSeasons []int,
-	suite eval.SuiteReport,
-	report eval.Report,
+	suite replay.SuiteReport,
+	report replay.Report,
 ) EvalResultsPage {
 	seasonYears := slices.Clone(allSeasons)
 	if selectedSeason > 0 && !slices.Contains(seasonYears, selectedSeason) {
@@ -553,7 +553,7 @@ func buildEvalResultsPage(
 	}
 
 	sourceStr := string(source)
-	isMarket := source == eval.ModeMarket
+	isMarket := source == replay.ModeMarket
 	scopeLabel := "All groups"
 	if isMarket {
 		scopeLabel = "Market-wide"
@@ -626,7 +626,7 @@ func buildEvalResultsPage(
 		ScopeLabel:        scopeLabel,
 		Source:            sourceStr,
 		IsMarket:          isMarket,
-		SlipsURL:          buildResultsURL(string(eval.ModeSlips), seasonParam, report.RubricName, backURL),
+		SlipsURL:          buildResultsURL(string(replay.ModeSlips), seasonParam, report.RubricName, backURL),
 		Sources:           buildEvalSources(source, seasonParam, report.RubricName, backURL),
 		HasData:           hasData,
 		Season:            selectedSeason,
@@ -663,19 +663,19 @@ func buildEvalResultsPage(
 	}
 }
 
-func buildEvalSources(current eval.ReplayMode, season, engine, backURL string) []EvalSourceOption {
+func buildEvalSources(current replay.ReplayMode, season, engine, backURL string) []EvalSourceOption {
 	return []EvalSourceOption{
 		{
 			Label:   "Market-wide",
-			Value:   string(eval.ModeMarket),
-			Current: current == eval.ModeMarket,
-			URL:     buildResultsURL(string(eval.ModeMarket), season, engine, backURL),
+			Value:   string(replay.ModeMarket),
+			Current: current == replay.ModeMarket,
+			URL:     buildResultsURL(string(replay.ModeMarket), season, engine, backURL),
 		},
 		{
 			Label:   "User slips",
-			Value:   string(eval.ModeSlips),
-			Current: current != eval.ModeMarket,
-			URL:     buildResultsURL(string(eval.ModeSlips), season, engine, backURL),
+			Value:   string(replay.ModeSlips),
+			Current: current != replay.ModeMarket,
+			URL:     buildResultsURL(string(replay.ModeSlips), season, engine, backURL),
 		},
 	}
 }
@@ -715,7 +715,7 @@ func evalGradeGuide() []EvalGradeGuideItem {
 	}
 }
 
-func buildEvalOverview(report eval.Report, cal EvalCalibrationView) EvalOverviewView {
+func buildEvalOverview(report replay.Report, cal EvalCalibrationView) EvalOverviewView {
 	ov := EvalOverviewView{
 		GradeGuide: evalGradeGuide(),
 	}
@@ -874,7 +874,7 @@ func evalGradeBarClass(band string) string {
 	}
 }
 
-func buildEvalCalibrationChart(bins []eval.ReliabilityBin) ([]EvalCalibrationPointView, string) {
+func buildEvalCalibrationChart(bins []replay.ReliabilityBin) ([]EvalCalibrationPointView, string) {
 	// Plot area inside viewBox 0 0 260 170: x in [36..244], y in [142..16].
 	const (
 		plotLeft   = 36.0
@@ -939,7 +939,7 @@ func buildResultsURL(source, season, engine, backURL string) string {
 }
 
 func buildEvalEngineComparisons(
-	suite eval.SuiteReport,
+	suite replay.SuiteReport,
 	selectedEngine, source, season, backURL string,
 ) []EvalEngineComparisonView {
 	out := make([]EvalEngineComparisonView, 0, len(suite.Reports))
@@ -969,7 +969,7 @@ func buildEvalEngineComparisons(
 	return out
 }
 
-func buildEvalCalibration(c eval.CalibrationMetrics) EvalCalibrationView {
+func buildEvalCalibration(c replay.CalibrationMetrics) EvalCalibrationView {
 	hasModel := len(c.Reliability) > 0
 	hasMarket := c.MarketLogLoss > 0 || c.MarketBrier > 0
 	hasSGP := c.SGPCount > 0
@@ -1035,7 +1035,7 @@ func buildEvalCalibration(c eval.CalibrationMetrics) EvalCalibrationView {
 	return view
 }
 
-func buildEvalMarketExplanation(m eval.MarketExplanationMetrics) EvalMarketExplanationView {
+func buildEvalMarketExplanation(m replay.MarketExplanationMetrics) EvalMarketExplanationView {
 	if m.SampleCount <= 0 {
 		return EvalMarketExplanationView{
 			MeanAbsError:     "–",
@@ -1062,7 +1062,7 @@ func buildEvalMarketExplanation(m eval.MarketExplanationMetrics) EvalMarketExpla
 	}
 }
 
-func buildEvalMarketBeating(m eval.MarketBeatingMetrics) EvalMarketBeatingView {
+func buildEvalMarketBeating(m replay.MarketBeatingMetrics) EvalMarketBeatingView {
 	if m.SampleCount <= 0 {
 		return EvalMarketBeatingView{
 			RawModelLogLoss: "–",
@@ -1146,7 +1146,7 @@ func buildEvalProvenance(candidates ...modelv2.Provenance) EvalProvenanceView {
 	}
 }
 
-func buildEvalReliabilityBins(bins []eval.ReliabilityBin) []EvalReliabilityBinView {
+func buildEvalReliabilityBins(bins []replay.ReliabilityBin) []EvalReliabilityBinView {
 	out := make([]EvalReliabilityBinView, 0, len(bins))
 	for _, b := range bins {
 		countLabel := fmt.Sprintf("%d legs", b.Count)
@@ -1172,7 +1172,7 @@ func buildEvalReliabilityBins(bins []eval.ReliabilityBin) []EvalReliabilityBinVi
 	return out
 }
 
-func buildEvalBands(bands []eval.BandStats) []EvalBandView {
+func buildEvalBands(bands []replay.BandStats) []EvalBandView {
 	out := make([]EvalBandView, 0, len(bands))
 	for _, b := range bands {
 		if b.Band == "ungraded" && b.Total == 0 {
@@ -1218,7 +1218,7 @@ func buildEvalBands(bands []eval.BandStats) []EvalBandView {
 	return out
 }
 
-func buildEvalTicketPrice(gaps []eval.TicketPriceGap) []EvalTicketPriceView {
+func buildEvalTicketPrice(gaps []replay.TicketPriceGap) []EvalTicketPriceView {
 	out := make([]EvalTicketPriceView, 0, len(gaps))
 	for _, g := range gaps {
 		label := fmt.Sprintf("%d same-game legs", g.SameGameLegs)
@@ -1236,7 +1236,7 @@ func buildEvalTicketPrice(gaps []eval.TicketPriceGap) []EvalTicketPriceView {
 	return out
 }
 
-func buildEvalDiffs(diffs []eval.DiffReport) []EvalDiffView {
+func buildEvalDiffs(diffs []replay.DiffReport) []EvalDiffView {
 	out := make([]EvalDiffView, 0, len(diffs))
 	for _, d := range diffs {
 		migrations := make([]EvalMigrationView, 0, len(d.Migrations))
@@ -1269,7 +1269,7 @@ func buildEvalDiffs(diffs []eval.DiffReport) []EvalDiffView {
 	return out
 }
 
-func buildEvalBandDiffs(diffs []eval.BandDiff) []EvalBandDiffView {
+func buildEvalBandDiffs(diffs []replay.BandDiff) []EvalBandDiffView {
 	out := make([]EvalBandDiffView, 0, len(diffs))
 	for _, d := range diffs {
 		if d.Band == "ungraded" && d.BaselineDecided == 0 && d.CandidateDecided == 0 {
@@ -1293,7 +1293,7 @@ func buildEvalBandDiffs(diffs []eval.BandDiff) []EvalBandDiffView {
 	return out
 }
 
-func buildEvalWeekly(weekly []eval.WeekSummary) []EvalWeekView {
+func buildEvalWeekly(weekly []replay.WeekSummary) []EvalWeekView {
 	out := make([]EvalWeekView, 0, len(weekly))
 	for _, w := range weekly {
 		label := fmt.Sprintf("%d Wk %d", w.Season, w.WeekNum)
@@ -1323,7 +1323,7 @@ func buildEvalWeekly(weekly []eval.WeekSummary) []EvalWeekView {
 	return out
 }
 
-func summarizeBandGroup(bands []eval.BandStats, targets ...string) string {
+func summarizeBandGroup(bands []replay.BandStats, targets ...string) string {
 	var wins, decided int
 	for _, b := range bands {
 		if slices.Contains(targets, b.Band) {
@@ -1337,7 +1337,7 @@ func summarizeBandGroup(bands []eval.BandStats, targets ...string) string {
 	return fmt.Sprintf("%d/%d (%.0f%%)", wins, decided, float64(wins)/float64(decided)*100)
 }
 
-func buildEvalFactors(factors []eval.FactorStats) []EvalFactorView {
+func buildEvalFactors(factors []replay.FactorStats) []EvalFactorView {
 	out := make([]EvalFactorView, 0, len(factors))
 	for _, f := range factors {
 		hitPct := "–"

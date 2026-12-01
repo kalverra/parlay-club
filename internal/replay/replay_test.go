@@ -1,4 +1,4 @@
-package eval_test
+package replay_test
 
 import (
 	"context"
@@ -13,10 +13,10 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func newTestStore(t *testing.T) *db.Store {
@@ -185,7 +185,7 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 	require.NoError(t, store.SetLegResult(ctx, leg.ID, parlay.Won, "test"))
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 1)
 
@@ -215,7 +215,7 @@ func TestLoadDatasetLeakageGuard(t *testing.T) {
 	require.NotEmpty(t, g.Injuries["BUF"])
 	assert.Equal(t, "Prekickoff Out WR", g.Injuries["BUF"][0].FullName)
 
-	assert.Equal(t, eval.DataCoverage{
+	assert.Equal(t, replay.DataCoverage{
 		TotalLegs:    1,
 		WithGameLogs: 1,
 		WithInjuries: 1,
@@ -274,7 +274,7 @@ func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
 	require.NoError(t, store.SetSlipGrade(ctx, s5.ID, parlay.Won, db.SlipGraded))
 
 	// Unfiltered: fails soft on missing signals and loads both weeks.
-	dsAll, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{})
+	dsAll, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, dsAll.Weeks, 2)
 	assert.Equal(t, 2, dsAll.Coverage.TotalLegs)
@@ -284,13 +284,13 @@ func TestLoadDatasetFailSoftAndFilters(t *testing.T) {
 	assert.Zero(t, dsAll.Coverage.WithNfelo)
 
 	// Week range filter.
-	dsW5, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{Season: 2025, FromWeek: 4, ToWeek: 6})
+	dsW5, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{Season: 2025, FromWeek: 4, ToWeek: 6})
 	require.NoError(t, err)
 	require.Len(t, dsW5.Weeks, 1)
 	assert.Equal(t, 5, dsW5.Weeks[0].WeekNum)
 
 	// Group filter.
-	dsG1, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{GroupID: group1.ID})
+	dsG1, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{GroupID: group1.ID})
 	require.NoError(t, err)
 	require.Len(t, dsG1.Weeks, 1)
 	assert.Equal(t, 2, dsG1.Weeks[0].WeekNum)
@@ -304,13 +304,13 @@ func TestLoadDatasetJSON(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	want := eval.ReplayDataset{
-		Coverage: eval.DataCoverage{
+	want := replay.ReplayDataset{
+		Coverage: replay.DataCoverage{
 			TotalLegs:    2,
 			WithGameLogs: 1,
 			WithNfelo:    2,
 		},
-		Weeks: []eval.ReplayedWeek{
+		Weeks: []replay.ReplayedWeek{
 			{
 				Season:   2025,
 				WeekNum:  3,
@@ -321,12 +321,12 @@ func TestLoadDatasetJSON(t *testing.T) {
 				Stats: map[string]analyzer.PlayerStats{
 					"p1": {Position: "WR", Games: map[string][]float64{"REC_YDS": {70, 65, 60, 55, 50}}},
 				},
-				Slips: []eval.ReplayedSlip{
+				Slips: []replay.ReplayedSlip{
 					{
 						SlipID:       10,
 						Result:       parlay.Won,
 						CombinedOdds: 2.0,
-						Legs: []eval.ReplayedLeg{
+						Legs: []replay.ReplayedLeg{
 							{
 								Leg: analyzer.Leg{
 									ID: 1, GameID: "g1", Market: "REC_YDS",
@@ -347,29 +347,29 @@ func TestLoadDatasetJSON(t *testing.T) {
 	validPath := filepath.Join(dir, "dataset.json")
 	require.NoError(t, os.WriteFile(validPath, raw, 0o600))
 
-	got, err := eval.LoadDatasetJSON(validPath)
+	got, err := replay.LoadDatasetJSON(validPath)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 
 	// Missing coverage.total_legs falls back to counting legs in weeks.
 	noCovPath := filepath.Join(dir, "no_cov.json")
 	noCov := want
-	noCov.Coverage = eval.DataCoverage{}
+	noCov.Coverage = replay.DataCoverage{}
 	rawNoCov, err := json.Marshal(noCov)
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(noCovPath, rawNoCov, 0o600))
 
-	gotNoCov, err := eval.LoadDatasetJSON(noCovPath)
+	gotNoCov, err := replay.LoadDatasetJSON(noCovPath)
 	require.NoError(t, err)
 	assert.Equal(t, 1, gotNoCov.Coverage.TotalLegs)
 
 	// Error cases: missing file and invalid JSON.
-	_, err = eval.LoadDatasetJSON(filepath.Join(dir, "missing.json"))
+	_, err = replay.LoadDatasetJSON(filepath.Join(dir, "missing.json"))
 	require.Error(t, err)
 
 	badPath := filepath.Join(dir, "bad.json")
 	require.NoError(t, os.WriteFile(badPath, []byte("{not-json"), 0o600))
-	_, err = eval.LoadDatasetJSON(badPath)
+	_, err = replay.LoadDatasetJSON(badPath)
 	require.Error(t, err)
 }
 
@@ -505,7 +505,7 @@ func TestLoadDatasetMultiGameSlateAndCoverageParity(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 1)
 
@@ -537,7 +537,7 @@ func TestLoadDatasetMultiGameSlateAndCoverageParity(t *testing.T) {
 	}
 
 	// Coverage parity: TotalLegs=3, WithInjuries=1 (g1 only), WithOdds=2 (g1 via Odds:-110, g2 via metadata-only props).
-	assert.Equal(t, eval.DataCoverage{
+	assert.Equal(t, replay.DataCoverage{
 		TotalLegs:    3,
 		WithInjuries: 1,
 		WithOdds:     2,
@@ -595,7 +595,7 @@ func TestLoadDatasetEarlyBustedSlip(t *testing.T) {
 	}
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Lost, db.SlipGraded))
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 1)
 	require.Len(t, ds.Weeks[0].Slips, 1)
@@ -834,7 +834,7 @@ func TestLoadDatasetReconstructsSharpAndIsolatesPreKickoff(t *testing.T) {
 
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Lost, db.SlipGraded))
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 1)
 
@@ -966,7 +966,7 @@ func TestLoadDatasetNFLverseL5Fallback(t *testing.T) {
 
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Lost, db.SlipGraded))
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 1)
 
@@ -1194,10 +1194,10 @@ func TestLoadDatasetMarketModeEndToEnd(t *testing.T) {
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
 
 	// Invalid mode must fail.
-	_, err = eval.LoadDataset(ctx, store, eval.ReplayFilter{Mode: eval.ReplayMode("bogus")})
+	_, err = replay.LoadDataset(ctx, store, replay.ReplayFilter{Mode: replay.ReplayMode("bogus")})
 	require.Error(t, err)
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{Mode: eval.ModeMarket})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{Mode: replay.ModeMarket})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 1)
 
@@ -1215,7 +1215,7 @@ func TestLoadDatasetMarketModeEndToEnd(t *testing.T) {
 	assert.Equal(t, 2, ds.Coverage.WithL5Fallback)
 
 	rubrics := analyzer.BuiltInRubrics()
-	suite := eval.EvaluateAll(ds, rubrics)
+	suite := replay.EvaluateAll(ds, rubrics)
 	require.Len(t, suite.Reports, len(rubrics))
 	for _, r := range suite.Reports {
 		for _, sb := range r.SlipBands {
@@ -1225,11 +1225,11 @@ func TestLoadDatasetMarketModeEndToEnd(t *testing.T) {
 	}
 
 	// Verify JSON round-trip of MarketLegs dataset computes TotalLegs automatically.
-	raw, err := json.Marshal(eval.ReplayDataset{Weeks: ds.Weeks})
+	raw, err := json.Marshal(replay.ReplayDataset{Weeks: ds.Weeks})
 	require.NoError(t, err)
 	jsonPath := filepath.Join(t.TempDir(), "market.json")
 	require.NoError(t, os.WriteFile(jsonPath, raw, 0o600))
-	loaded, err := eval.LoadDatasetJSON(jsonPath)
+	loaded, err := replay.LoadDatasetJSON(jsonPath)
 	require.NoError(t, err)
 	assert.Equal(t, 6, loaded.Coverage.TotalLegs)
 }
@@ -1382,7 +1382,7 @@ func TestLoadDatasetRoleArchetypesEWMASparseAndLeakageGuard(t *testing.T) {
 	seedSlipLeg(week2.ID, "g-w2", "buf-wr2", "REC_YDS")
 	seedSlipLeg(week4.ID, "g-w4", "buf-wr1", "REC_YDS")
 
-	ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{Season: 2025})
+	ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, ds.Weeks, 3)
 
@@ -1511,8 +1511,8 @@ func TestLoadDatasetMarketScriptPreKickoffAndNoLeakage(t *testing.T) {
 	require.NoError(t, store.SetLegResult(ctx, leg.ID, parlay.Won, "test"))
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
 
-	for _, mode := range []eval.ReplayMode{eval.ModeSlips, eval.ModeMarket} {
-		ds, err := eval.LoadDataset(ctx, store, eval.ReplayFilter{Season: 2025, Mode: mode})
+	for _, mode := range []replay.ReplayMode{replay.ModeSlips, replay.ModeMarket} {
+		ds, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{Season: 2025, Mode: mode})
 		require.NoError(t, err)
 		require.Len(t, ds.Weeks, 1)
 
@@ -1639,10 +1639,10 @@ func TestLoadDatasetSlipsLineMoveByBand(t *testing.T) {
 	require.NoError(t, store.SetLegResult(ctx, leg.ID, parlay.Won, user.Name))
 	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
 
-	dataset, err := eval.LoadDataset(
+	dataset, err := replay.LoadDataset(
 		ctx,
 		store,
-		eval.ReplayFilter{Mode: eval.ModeSlips, GroupID: group.ID, Season: 2025},
+		replay.ReplayFilter{Mode: replay.ModeSlips, GroupID: group.ID, Season: 2025},
 	)
 	require.NoError(t, err)
 	require.Len(t, dataset.Weeks, 1)
@@ -1654,7 +1654,7 @@ func TestLoadDatasetSlipsLineMoveByBand(t *testing.T) {
 	wantMove := parlay.ImpliedProb(-130) - parlay.ImpliedProb(-115)
 	assert.InDelta(t, wantMove, *replayedLeg.LineMove, 1e-9)
 
-	rep := eval.Evaluate(dataset, analyzer.ActiveRubric)
+	rep := replay.Evaluate(dataset, analyzer.ActiveRubric)
 	var totalMoved int
 	for _, b := range rep.LegBands {
 		totalMoved += b.LineMoveCount

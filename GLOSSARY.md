@@ -43,7 +43,7 @@ A pre-kickoff letter grade (`A` through `F` with `+`/`-` subdivisions and a two-
 is the one grade each surface shows. A slip's grade scores price against the fair reference, script fit, how long a
 shot it is, and unpriced risk (no priced-in context). A leg on a slip of two or more graded legs is graded in context,
 so its letter is what it does for that ticket; on its own, the same leg is graded on its price and reach. Either way it
-measures structural quality, not predictive edge over Vegas, and Process vs. Outcome reads that same letter.
+measures structural quality, not predictive edge over Vegas.
 
 _Avoid:_ edge score, lock
 
@@ -154,10 +154,11 @@ as a percentage.
 
 ## Process vs. Outcome
 
-A post-game 2x2 classification that pairs a settled slip's one pre-kickoff Build grade with its `Won` or `Lost`
-result, so a good build that lost reads as variance instead of a bad pick: an `A`–`B` build yields `Clean Hit` or
-`Tough Beat`, and a `C`–`F` build yields `Total Bailout` or `Book Donation`. It reads the same build letter the slip
-showed before kickoff. Pushed, voided, pending, and ungraded entries are left unclassified.
+A post-game 2x2 classification that pairs a settled slip's one pre-kickoff Parlay grade with its `Won` or `Lost`
+result, so a good build that lost reads as variance instead of a bad pick: an `A`–`B` Parlay grade yields `Clean Hit`
+or `Tough Beat`, and a `C`–`F` Parlay grade yields `Total Bailout` or `Book Donation`. The letter comes from replaying
+the slip's pre-kickoff games and odds through the same review the slip showed before kickoff. Pushed, voided, pending,
+and ungraded entries are left unclassified.
 
 ## Model lean
 

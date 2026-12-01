@@ -14,11 +14,11 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/modelv2"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func seedEvalDB(t *testing.T) string {
@@ -112,7 +112,7 @@ func TestEvalCLI(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		var report eval.Report
+		var report replay.Report
 		require.NoError(t, json.Unmarshal(out.Bytes(), &report))
 		assert.Equal(t, "v1", report.RubricName)
 		assert.Equal(t, 1, report.Coverage.TotalLegs)
@@ -156,7 +156,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("db and dataset flags are mutually exclusive", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--db", dbPath, "--dataset", datasetPath}, &out, &errBuf)
 		require.Error(t, err)
@@ -165,7 +165,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("all cannot be combined with compare flags", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--all", "--baseline", "v1"}, &out, &errBuf)
 		require.Error(t, err)
@@ -174,7 +174,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("unsupported format returns error", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--format", "xml"}, &out, &errBuf)
 		require.Error(t, err)
@@ -190,7 +190,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset single rubric markdown format", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--format", "markdown"}, &out, &errBuf)
 		require.NoError(t, err)
@@ -209,7 +209,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset single rubric text format", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--format", "text"}, &out, &errBuf)
 		require.NoError(t, err)
@@ -223,12 +223,12 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset all rubrics json format", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--all", "--format", "json"}, &out, &errBuf)
 		require.NoError(t, err)
 
-		var suite eval.SuiteReport
+		var suite replay.SuiteReport
 		require.NoError(t, json.Unmarshal(out.Bytes(), &suite))
 		assert.Equal(t, analyzer.ActiveEngine.Name(), suite.ActiveRubric)
 		assert.Equal(t, 236, suite.Coverage.TotalLegs)
@@ -241,7 +241,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset all rubrics text format", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--all", "--format", "text"}, &out, &errBuf)
 		require.NoError(t, err)
@@ -258,7 +258,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset all rubrics markdown format", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--all", "--format", "markdown"}, &out, &errBuf)
 		require.NoError(t, err)
@@ -279,7 +279,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset single v2 engine json, text, and markdown", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 
 		var jsonOut, errBuf bytes.Buffer
 		require.NoError(t, run(
@@ -288,7 +288,7 @@ func TestEvalCLI(t *testing.T) {
 			&jsonOut,
 			&errBuf,
 		))
-		var rep eval.Report
+		var rep replay.Report
 		require.NoError(t, json.Unmarshal(jsonOut.Bytes(), &rep))
 		assert.Equal(t, "v2", rep.RubricName)
 		assert.Equal(t, 10, rep.Calibration.TotalBins)
@@ -323,7 +323,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset compare v1 vs v2 text and markdown", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 
 		var textOut, errBuf bytes.Buffer
 		require.NoError(t, run(
@@ -348,7 +348,7 @@ func TestEvalCLI(t *testing.T) {
 
 	t.Run("dataset compare markdown format", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		cand := analyzer.RubricV1
 		cand.Name = "v2-candidate"
 		cand.HitRate = 0
@@ -539,7 +539,7 @@ func TestEvalCLIMarketMode(t *testing.T) {
 		err := run(t.Context(), []string{"--db", dbPath, "--mode", "market", "--format", "json"}, &out, &errBuf)
 		require.NoError(t, err)
 
-		var report eval.Report
+		var report replay.Report
 		require.NoError(t, json.Unmarshal(out.Bytes(), &report))
 		assert.Equal(t, 3, report.Coverage.TotalLegs)
 		assert.Equal(t, 2, report.Coverage.WithSharp)
@@ -575,7 +575,7 @@ func TestEvalCLIMarketMode(t *testing.T) {
 
 	t.Run("mode cannot be combined with dataset", func(t *testing.T) {
 		t.Parallel()
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		var out, errBuf bytes.Buffer
 		err := run(t.Context(), []string{"--dataset", datasetPath, "--mode", "market"}, &out, &errBuf)
 		require.Error(t, err)
@@ -586,10 +586,10 @@ func TestEvalCLIMarketMode(t *testing.T) {
 func TestWriteReportDualTrackScorecards(t *testing.T) {
 	t.Parallel()
 
-	report := eval.Report{
+	report := replay.Report{
 		RubricName: "v2",
-		Coverage:   eval.DataCoverage{TotalLegs: 260, WithSharp: 260},
-		MarketExplanation: eval.MarketExplanationMetrics{
+		Coverage:   replay.DataCoverage{TotalLegs: 260, WithSharp: 260},
+		MarketExplanation: replay.MarketExplanationMetrics{
 			SampleCount:      260,
 			MeanAbsError:     0.0234,
 			RMSE:             0.0312,
@@ -597,7 +597,7 @@ func TestWriteReportDualTrackScorecards(t *testing.T) {
 			CorrelationR:     0.9412,
 			Within5ppRate:    0.885,
 		},
-		MarketBeating: eval.MarketBeatingMetrics{
+		MarketBeating: replay.MarketBeatingMetrics{
 			SampleCount:     260,
 			RawModelLogLoss: 0.6102,
 			BlendedLogLoss:  0.6150,
@@ -635,9 +635,9 @@ func TestWriteReportDualTrackScorecards(t *testing.T) {
 func TestWriteReportTicketPriceCheck(t *testing.T) {
 	t.Parallel()
 
-	report := eval.Report{
+	report := replay.Report{
 		RubricName: "v2",
-		TicketPrice: []eval.TicketPriceGap{
+		TicketPrice: []replay.TicketPriceGap{
 			{SameGameLegs: 1, Slips: 12, Wagers: 15, MedianGapPct: 1.4},
 			{SameGameLegs: 2, Slips: 4, Wagers: 5, MedianGapPct: -6.2},
 		},
@@ -662,14 +662,14 @@ func TestWriteReportTicketPriceCheck(t *testing.T) {
 func TestWriteReportPriceBandsAndSlipMonotonic(t *testing.T) {
 	t.Parallel()
 
-	report := eval.Report{
+	report := replay.Report{
 		RubricName: "v2",
-		PriceBands: eval.PriceBands{
-			LegBands: []eval.BandStats{
+		PriceBands: replay.PriceBands{
+			LegBands: []replay.BandStats{
 				{Band: "A", Total: 2, Decided: 2, Wins: 1, Losses: 1, FlatROI: 0.25},
 				{Band: "C", Total: 1, Decided: 1, Wins: 1, FlatROI: 1.4},
 			},
-			SlipBands: []eval.BandStats{
+			SlipBands: []replay.BandStats{
 				{Band: "B", Total: 1, Decided: 1, Losses: 1, FlatROI: -1.0},
 			},
 		},
@@ -766,7 +766,7 @@ func TestEvalCLI_ExportLines(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "--export-lines requires --mode market")
 
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		err = run(
 			t.Context(),
 			[]string{"--dataset", datasetPath, "--export-lines", filepath.Join(t.TempDir(), "out.jsonl")},
@@ -795,7 +795,7 @@ func TestEvalCLI_ExportLines(t *testing.T) {
 		lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 		require.Len(t, lines, 2)
 
-		var row eval.ExportedLine
+		var row replay.ExportedLine
 		require.NoError(t, json.Unmarshal([]byte(lines[0]), &row))
 		assert.Equal(t, "ML", row.Market)
 		assert.NotEqual(t, -900, row.Price)
@@ -815,7 +815,7 @@ func TestEvalCLI_ExportLines(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		var summary eval.ExportLinesSummary
+		var summary replay.ExportLinesSummary
 		require.NoError(t, json.Unmarshal(out.Bytes(), &summary))
 		assert.Equal(t, 2, summary.Joined)
 		assert.Equal(t, 0, summary.Dropped)
@@ -840,7 +840,7 @@ func TestEvalCLI_WriteGates(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "--write-gates requires --mode market")
 
-		datasetPath := filepath.Join("..", "..", "internal", "eval", "testdata", "benchmark_dataset.json")
+		datasetPath := filepath.Join("..", "..", "internal", "replay", "testdata", "benchmark_dataset.json")
 		err = run(
 			t.Context(),
 			[]string{"--dataset", datasetPath, "--write-gates", filepath.Join(t.TempDir(), "gates.json")},

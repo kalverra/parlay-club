@@ -17,25 +17,25 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
 )
 
 type evalResultsFixture struct {
-	handler   http.Handler
-	store     *db.Store
-	service   *slips.Service
-	evalCache *eval.Cache
-	user      db.User
-	group     db.Group
-	week2026  db.Week
-	signedIn  bool
-	activeGrp db.Group
+	handler     http.Handler
+	store       *db.Store
+	service     *slips.Service
+	replayCache *replay.Cache
+	user        db.User
+	group       db.Group
+	week2026    db.Week
+	signedIn    bool
+	activeGrp   db.Group
 }
 
 func newEvalResultsFixture(t *testing.T) *evalResultsFixture {
@@ -61,18 +61,18 @@ func newEvalResultsFixture(t *testing.T) *evalResultsFixture {
 
 	hub := &live.Hub{}
 	service := slips.New(store, hub, nil)
-	evalCache := eval.NewCache()
-	service.SetOnGradeChange(evalCache.InvalidateGroup)
+	replayCache := replay.NewCache()
+	service.SetOnGradeChange(replayCache.InvalidateGroup)
 
 	f := &evalResultsFixture{
-		store:     store,
-		service:   service,
-		evalCache: evalCache,
-		user:      user,
-		group:     group,
-		week2026:  week2026,
-		signedIn:  true,
-		activeGrp: group,
+		store:       store,
+		service:     service,
+		replayCache: replayCache,
+		user:        user,
+		group:       group,
+		week2026:    week2026,
+		signedIn:    true,
+		activeGrp:   group,
 	}
 
 	f.handler = webui.NewWithDeps(webui.Dependencies{
@@ -87,9 +87,9 @@ func newEvalResultsFixture(t *testing.T) *evalResultsFixture {
 		GroupFrom: func(context.Context) (db.Group, bool) {
 			return f.activeGrp, true
 		},
-		Store:     store,
-		Slips:     service,
-		EvalCache: evalCache,
+		Store:       store,
+		Slips:       service,
+		ReplayCache: replayCache,
 	})
 
 	return f
@@ -374,7 +374,7 @@ func TestEvalResultsCacheInvalidatesAfterSettlement(t *testing.T) {
 	assert.Contains(t, rec1.Body.String(), "1-0-0")
 
 	// Re-grade the leg via HTTP PUT /legs/{id}/result, which calls slips.Service.SetLegResult
-	// and fires evalCache.InvalidateGroup(f.group.ID).
+	// and fires replayCache.InvalidateGroup(f.group.ID).
 	form := url.Values{"result": {string(parlay.Lost)}}
 	putReq := httptest.NewRequestWithContext(
 		ctx,
@@ -399,7 +399,7 @@ func TestEvalResultsCacheInvalidatesAfterSettlement(t *testing.T) {
 	assert.NotContains(t, body2, "1-0-0")
 }
 
-func TestEvalResultsDefaultsNilEvalCache(t *testing.T) {
+func TestEvalResultsDefaultsNilReplayCache(t *testing.T) {
 	t.Parallel()
 
 	f := newEvalResultsFixture(t)
@@ -814,7 +814,7 @@ func TestEvalResultsMarketCacheInvalidation(t *testing.T) {
 		FetchedAt: kickoff.Add(-20 * time.Minute),
 		Body:      []byte(linesBody2),
 	}))
-	f.evalCache.InvalidateMarket()
+	f.replayCache.InvalidateMarket()
 
 	rec2 := httptest.NewRecorder()
 	f.handler.ServeHTTP(
