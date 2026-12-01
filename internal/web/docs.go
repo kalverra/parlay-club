@@ -202,22 +202,6 @@ func docsHubView() *DocsHubView {
 				},
 			},
 			{
-				ID:      "badges",
-				Title:   "Pick-board badges",
-				Summary: "Short tags on the pick board flag a matchup or role signal worth a second look.",
-				Points: []string{
-					"Smash matchup: a high-volume player against a bottom-tier defense.",
-					"High volume: strong snap share, target share, or WOPR even when recent yardage is quiet.",
-					"Role bump: a teammate is out and this player's role grew.",
-					"Fits slip: the pick pairs well with a leg already on your slip.",
-				},
-				Links: []DocsLinkView{
-					{Label: "Badge definitions", Href: "/docs/grading#suggestions"},
-					{Label: "EPA", Href: "/docs/glossary#term-epa"},
-					{Label: "WOPR", Href: "/docs/glossary#term-wopr"},
-				},
-			},
-			{
 				ID:      "live",
 				Title:   "Live progress and hit chance",
 				Summary: "During a game the slip shows how each leg is tracking from the clock, score, and box score.",

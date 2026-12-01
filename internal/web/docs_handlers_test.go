@@ -138,10 +138,12 @@ func TestGradingGuideRendersEveryCatalogRow(t *testing.T) {
 		"#parlay-grade",
 		"#sweat-pacing",
 		"#lint-rules",
-		"#suggestions",
 	} {
 		assert.Containsf(t, body, `href="`+anchor+`"`, "the guide nav should link to %s", anchor)
 	}
+
+	assert.NotContains(t, body, `id="suggestions"`, "the guide should drop #suggestions")
+	assert.NotContains(t, text, "Pick-Board Badges")
 
 	// The old rubric and warning anchors are gone, and no retired copy remains.
 	for _, retired := range []string{
@@ -206,7 +208,6 @@ func TestDocsHubRendersSystemsFAQAndCurrentTab(t *testing.T) {
 	for _, id := range []string{
 		"sys-grading",
 		"sys-odds",
-		"sys-badges",
 		"sys-live",
 		"sys-autograde",
 		"sys-sources",

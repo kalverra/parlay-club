@@ -174,11 +174,12 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		"term-implied-prob",
 		"term-reference-odds",
 		"sys-live",
-		"suggestions",
 	} {
 		_, ok := fragments[fragment]
 		assert.Truef(t, ok, "expected a help bubble for #%s", fragment)
 	}
+	_, hasSuggestions := fragments["suggestions"]
+	assert.False(t, hasSuggestions, "pick-board #suggestions help bubble should be removed")
 
 	hasLint := false
 	for fragment := range fragments {

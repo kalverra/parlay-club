@@ -191,7 +191,7 @@ covered by HTML tests)
       `internal/board/board.go`, and `internal/board/explorer.go` (keeping `Row.ComboWarning` and `Section.Badge`). Rank
       `SortMatchup` and `ExploreSortMatchup` by defense EPA without badge weights, drop `ExploreQuery` signal filtering,
       and update board tests.
-- [ ] Remove player pill markup, the explorer `Signals` chip bar, the pick-board `?` badges help bubble, and the Docs
+- [x] Remove player pill markup, the explorer `Signals` chip bar, the pick-board `?` badges help bubble, and the Docs
   `#suggestions` section across `internal/web/pick.go`, `internal/web/research.go`, `internal/web/docs.go`, and
   `web/templates/`, ignoring legacy `?signal=` query params, and update handler and help-bubble tests.
 - [ ] Docs: update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to remove

@@ -167,7 +167,6 @@ type PickPlayerView struct {
 	Position    string
 	Team        string
 	TeamLogo    string
-	Tags        []string
 	Lines       []PickLineGroupView
 }
 
@@ -201,7 +200,6 @@ type PickRowView struct {
 	AtLimit       bool
 	SwapURL       string
 	ResearchURL   string
-	Badge         string
 	ComboWarning  string
 	SplitLine     string
 	DriftNote     string

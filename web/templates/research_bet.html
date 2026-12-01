@@ -53,9 +53,6 @@
             {{if .View.SplitLine}}
               {{template "split-line-badge" .View.SplitLine}}
             {{end}}
-            {{if .View.Badge}}
-              <span class="rounded-full border border-accent bg-accent-soft px-1.5 py-0.5 font-medium text-ink">{{.View.Badge}}</span>
-            {{end}}
             {{if .View.Reason}}
               <span class="min-w-0 truncate text-ink-muted">{{.View.Reason}}</span>
             {{end}}

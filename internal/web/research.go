@@ -58,14 +58,12 @@ type ResearchExploreView struct {
 	PlayerID        string
 	Category        string
 	Grade           string
-	Signal          string
 	Sort            string
 	Limit           int
 	Games           []ResearchGameOption
 	Players         []ResearchPlayerOption
 	CategoryChips   []ResearchChip
 	GradeChips      []ResearchChip
-	SignalChips     []ResearchChip
 	SortChips       []ResearchChip
 	Cards           []ResearchCardView
 	TotalMatched    int
@@ -129,7 +127,6 @@ type ResearchCardView struct {
 	ImpliedHuman    string
 	Review          LegReviewView
 	Reason          string
-	Badge           string
 	SplitLine       string
 	BetHref         string
 	AddHref         string
@@ -160,7 +157,6 @@ type BetResearchView struct {
 	PlayerName      string
 	Position        string
 	Selection       string
-	Badge           string
 	SplitLine       string
 	Matchup         string
 	HomeTeam        string
@@ -300,7 +296,6 @@ type researchQuery struct {
 	PlayerID string
 	Category board.Category
 	Grade    string
-	Signal   string
 	Sort     board.ExploreSort
 	Limit    int
 }
@@ -1651,7 +1646,6 @@ func parseResearchQuery(r *http.Request) researchQuery {
 		PlayerID: strings.TrimSpace(value("player_id")),
 		Category: board.Category(strings.TrimSpace(value("cat"))),
 		Grade:    normalizeResearchGrade(value("grade")),
-		Signal:   normalizeResearchSignal(value("signal")),
 		Sort:     board.ExploreSort(strings.TrimSpace(value("sort"))),
 		Limit:    intFromString(value("limit")),
 	}
@@ -1686,12 +1680,6 @@ func researchPriceTags(value string) []analyzer.PriceTag {
 	return []analyzer.PriceTag{tag}
 }
 
-// normalizeResearchSignal folds a signal chip value to its token. Signal
-// filtering is retired, so any value reads as no signal filter.
-func normalizeResearchSignal(_ string) string {
-	return ""
-}
-
 // researchURL builds one explorer URL. The path selects the partial or the full
 // page; every filter that is set rides along.
 func researchURL(path string, q researchQuery) string {
@@ -1710,9 +1698,6 @@ func researchURL(path string, q researchQuery) string {
 	}
 	if q.Grade != "" {
 		values.Set("grade", q.Grade)
-	}
-	if q.Signal != "" {
-		values.Set("signal", q.Signal)
 	}
 	if q.Sort != "" {
 		values.Set("sort", string(q.Sort))
@@ -1750,7 +1735,6 @@ func queryFromExplore(view ResearchExploreView) researchQuery {
 		PlayerID: view.PlayerID,
 		Category: board.Category(view.Category),
 		Grade:    view.Grade,
-		Signal:   view.Signal,
 		Sort:     board.ExploreSort(view.Sort),
 		Limit:    limit,
 	}
@@ -1770,7 +1754,6 @@ func (h *researchHandlers) buildExplore(
 		PlayerID: q.PlayerID,
 		Category: string(q.Category),
 		Grade:    q.Grade,
-		Signal:   q.Signal,
 		Sort:     string(q.Sort),
 		Limit:    q.Limit,
 	}
@@ -2145,7 +2128,6 @@ func finishResearchExplore(view *ResearchExploreView, result board.ExploreResult
 	current.Limit = 0
 	view.CategoryChips = researchCategoryChips(current, result)
 	view.GradeChips = researchGradeChips(current, result)
-	view.SignalChips = researchSignalChips(current, result)
 	view.SortChips = researchSortChips(current)
 }
 
@@ -2200,11 +2182,6 @@ func researchGradeChips(q researchQuery, result board.ExploreResult) []ResearchC
 		chips = append(chips, researchChip(next, string(tag), result.PriceTagCounts[tag], q.Grade == slug))
 	}
 	return chips
-}
-
-// researchSignalChips returns nil now that explorer signal filtering is retired.
-func researchSignalChips(_ researchQuery, _ board.ExploreResult) []ResearchChip {
-	return nil
 }
 
 // researchSortChips builds the sort links. An empty sort is the default grade

@@ -1677,6 +1677,19 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	assert.Equal(t, "/research?grade=good", recTag.Header().Get("Hx-Push-Url"))
 	assert.Contains(t, recTag.Body.String(), `aria-current="true"`)
 
+	// Legacy ?signal= query params are ignored without error and without rendering
+	// a Signals chip bar.
+	reqSignal := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/explore?signal=role_bump", nil,
+	)
+	recSignal := httptest.NewRecorder()
+	handler.ServeHTTP(recSignal, reqSignal)
+	require.Equal(t, http.StatusOK, recSignal.Code)
+	assert.Equal(t, "/research", recSignal.Header().Get("Hx-Push-Url"))
+	signalBody := recSignal.Body.String()
+	assert.Contains(t, signalBody, "Josh Allen Over 265.5 Pass Yds")
+	assert.NotContains(t, signalBody, ">Signals<")
+
 	assert.Empty(t, refresher.propsSynced, "exploring must not fetch props")
 }
 

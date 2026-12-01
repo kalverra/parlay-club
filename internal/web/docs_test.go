@@ -71,7 +71,6 @@ func TestDocsHubSectionsAreUniqueAndComplete(t *testing.T) {
 	for _, id := range []string{
 		"grading",
 		"odds",
-		"badges",
 		"live",
 		"autograde",
 		"sources",
