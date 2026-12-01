@@ -217,7 +217,6 @@ func TestDocsPagesForwardSafeBackLink(t *testing.T) {
 	assert.Contains(t, body, `href="/docs?from=%2Fslips%2F42"`)
 	assert.Contains(t, body, `href="/docs/glossary?from=%2Fslips%2F42"`)
 	assert.Contains(t, body, `href="/docs/grading?from=%2Fslips%2F42"`)
-	assert.Contains(t, body, `href="/docs/evals?from=%2Fslips%2F42"`)
 	assert.Contains(t, body, `<input type="hidden" name="from" value="/slips/42">`)
 
 	for _, raw := range []string{"https://evil.example/phish", "//evil.example/phish", `/\evil.example`} {
@@ -257,4 +256,55 @@ func TestDocsGlossaryQueryIsEscaped(t *testing.T) {
 	assert.NotContains(t, body, "<script>alert(1)</script>")
 	assert.Contains(t, body, "&lt;script&gt;")
 	assert.Contains(t, body, "0 of 15 terms match")
+}
+
+// TestRetiredEvalResultsRedirectToGrading keeps old bookmarks working. Both
+// URLs the Grading Results screen answered now land on the grading guide.
+func TestRetiredEvalResultsRedirectToGrading(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+
+	for _, path := range []string{"/docs/evals", "/analyzer/results"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+			handler.ServeHTTP(recorder, request)
+
+			assert.Equal(t, http.StatusMovedPermanently, recorder.Code)
+			assert.Equal(t, "/docs/grading", recorder.Header().Get("Location"))
+		})
+	}
+}
+
+// TestRetiredEvalResultsRedirectKeepsSafeBackLink forwards a safe back link
+// and drops unsafe ones, matching the rest of the docs routes.
+func TestRetiredEvalResultsRedirectKeepsSafeBackLink(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+
+	tests := []struct {
+		path     string
+		location string
+	}{
+		{"/docs/evals?from=/slips/7", "/docs/grading?from=%2Fslips%2F7"},
+		{"/analyzer/results?source=market&season=2026", "/docs/grading"},
+		{"/docs/evals?from=https://evil.example/phish", "/docs/grading"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.path, func(t *testing.T) {
+			t.Parallel()
+
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, test.path, nil)
+			handler.ServeHTTP(recorder, request)
+
+			assert.Equal(t, http.StatusMovedPermanently, recorder.Code)
+			assert.Equal(t, test.location, recorder.Header().Get("Location"))
+		})
+	}
 }

@@ -494,7 +494,6 @@ func TestDocsGradingServesGuideUnderTheDocsTab(t *testing.T) {
 		assert.Contains(t, body, `href="/slips/42"`, path)
 		assert.Contains(t, body, `href="/docs?from=%2Fslips%2F42"`, path)
 		assert.Contains(t, body, `href="/docs/glossary?from=%2Fslips%2F42"`, path)
-		assert.Contains(t, body, `href="/docs/evals?from=%2Fslips%2F42"`, path)
 		assert.Contains(t, body, `id="leg-grades"`, path)
 		assert.Contains(t, body, `id="slip-grade"`, path)
 		for _, ruleID := range analyzer.RuleIDs() {

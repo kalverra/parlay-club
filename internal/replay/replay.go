@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -19,112 +18,38 @@ import (
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
-// LoadDatasetJSON reads a JSON-encoded ReplayDataset from path.
-func LoadDatasetJSON(path string) (ReplayDataset, error) {
-	// #nosec G304 -- caller-supplied replay dataset JSON path.
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ReplayDataset{}, fmt.Errorf("read dataset %s: %w", path, err)
-	}
-	var dataset ReplayDataset
-	if err := json.Unmarshal(raw, &dataset); err != nil {
-		return ReplayDataset{}, fmt.Errorf("decode dataset %s: %w", path, err)
-	}
-	if dataset.Coverage.TotalLegs == 0 {
-		for _, w := range dataset.Weeks {
-			for _, s := range w.Slips {
-				dataset.Coverage.TotalLegs += len(s.Legs)
-			}
-			dataset.Coverage.TotalLegs += len(w.MarketLegs)
-		}
-	}
-	return dataset, nil
-}
-
 // ReplayFilter narrows which weeks and slips LoadDataset replays.
 type ReplayFilter struct { //nolint:revive // Kept from the eval package so callers keep their names.
-	Season   int        // 0 = all seasons
-	FromWeek int        // 0 = unbounded
-	ToWeek   int        // 0 = unbounded
-	GroupID  int64      // 0 = all groups (ModeSlips only)
-	Mode     ReplayMode // "" defaults to ModeSlips
+	Season   int   // 0 = all seasons
+	FromWeek int   // 0 = unbounded
+	ToWeek   int   // 0 = unbounded
+	GroupID  int64 // 0 = all groups
 }
 
 // LoadDataset reconstructs leak-free pre-kickoff analyzer inputs and settled
-// slips/legs (or market-wide candidate legs when Mode == ModeMarket) from store.
-// It reads prior-week nflverse rows (week_num < target) and pre-kickoff
-// api_archive payloads (fetched_at < game.Kickoff), failing soft when archive
-// entries are missing without ever falling back to overwritten live tables
-// (player_gamelogs, roster_players, odds).
+// slips from store. It reads prior-week nflverse rows (week_num < target) and
+// pre-kickoff api_archive payloads (fetched_at < game.Kickoff), failing soft
+// when archive entries are missing without ever falling back to overwritten
+// live tables (player_gamelogs, roster_players, odds).
 func LoadDataset(ctx context.Context, store *db.Store, filter ReplayFilter) (ReplayDataset, error) {
-	mode := filter.Mode
-	if mode == "" {
-		mode = ModeSlips
-	}
-	if mode != ModeSlips && mode != ModeMarket {
-		return ReplayDataset{}, fmt.Errorf("invalid replay mode %q", filter.Mode)
-	}
-
 	allWeeks, err := store.Weeks(ctx)
 	if err != nil {
 		return ReplayDataset{}, fmt.Errorf("load weeks: %w", err)
 	}
 	weeks := filterWeeks(allWeeks, filter)
 
-	dataset := ReplayDataset{
-		DataSource: dataSourceForMode(mode),
-	}
-	bookSet := make(map[string]bool)
+	var dataset ReplayDataset
 	for _, week := range weeks {
-		var (
-			rw ReplayedWeek
-			ok bool
-		)
-		if mode == ModeMarket {
-			rw, ok, err = loadMarketWeek(ctx, store, week, &dataset.Coverage, bookSet)
-		} else {
-			rw, ok, err = loadSlipsWeek(ctx, store, week, filter.GroupID, &dataset.Coverage, bookSet)
-		}
-		if err != nil {
-			return ReplayDataset{}, err
+		rw, ok, weekErr := loadSlipsWeek(ctx, store, week, filter.GroupID, &dataset.Coverage)
+		if weekErr != nil {
+			return ReplayDataset{}, weekErr
 		}
 		if ok {
 			dataset.Weeks = append(dataset.Weeks, rw)
 		}
 	}
-	dataset.Books = sortedSetKeys(bookSet)
 
 	return dataset, nil
-}
-
-func dataSourceForMode(mode ReplayMode) string {
-	if mode == ModeMarket {
-		return "archive"
-	}
-	return "slips"
-}
-
-func recordPreKickoffBooks(bookSet map[string]bool, rows []db.Odds) {
-	if bookSet == nil {
-		return
-	}
-	for _, row := range rows {
-		if b := db.NormalizeBook(row.Book); b != "" {
-			bookSet[b] = true
-		}
-	}
-}
-
-func sortedSetKeys(set map[string]bool) []string {
-	if len(set) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
 }
 
 func loadSlipsWeek(
@@ -133,7 +58,6 @@ func loadSlipsWeek(
 	week db.Week,
 	groupID int64,
 	cov *DataCoverage,
-	bookSet map[string]bool,
 ) (ReplayedWeek, bool, error) {
 	slips, rawLegs, err := loadWeekSlips(ctx, store, week.ID, groupID)
 	if err != nil {
@@ -164,8 +88,6 @@ func loadSlipsWeek(
 	referencedGames, gameNeedsOddsCheck := referencedGamesFromSlips(slips)
 	matchGames := buildMatchGames(weekGames)
 	linesCache := make(map[string]decodedLinesSnapshot)
-	preKickoffOddsByGame := make(map[string][]db.Odds, len(referencedGames))
-	rosterByGame := make(map[string][]db.RosterPlayer, len(referencedGames))
 
 	for _, g := range weekGames {
 		converted := buildBasePreKickoffGame(g, nfeloByGame, nflverseData)
@@ -177,7 +99,6 @@ func loadSlipsWeek(
 			}
 			gameHasInjuries[g.ID] = hasInj
 			mergePositions(positionByID, rosterPositions)
-			rosterByGame[g.ID] = rosterPlayers
 
 			preKickoffOdds, hasArchivedOdds := loadPreKickoffGameOdds(
 				ctx,
@@ -188,30 +109,13 @@ func loadSlipsWeek(
 				nflverseData.playersByTeam,
 				linesCache,
 			)
-			if len(preKickoffOdds) > 0 {
-				preKickoffOddsByGame[g.ID] = preKickoffOdds
-			}
 			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
-			recordPreKickoffBooks(bookSet, preKickoffOdds)
 			if gameNeedsOddsCheck[g.ID] {
 				gameHasArchivedOdds[g.ID] = hasArchivedOdds
 			}
 		}
 		gamesMap[g.ID] = converted
 	}
-
-	attachSlipLegLineMoves(
-		ctx,
-		store,
-		slips,
-		rawLegs,
-		gameByDBID,
-		preKickoffOddsByGame,
-		matchGames,
-		rosterByGame,
-		nflverseData.playersByTeam,
-		linesCache,
-	)
 
 	statsMap, playerHasGameLog, playerHasL5Fallback := loadArchivedPlayerStats(
 		ctx,
@@ -244,117 +148,6 @@ func loadSlipsWeek(
 		Games:    gamesMap,
 		Stats:    statsMap,
 		Slips:    slips,
-	}, true, nil
-}
-
-func loadMarketWeek(
-	ctx context.Context,
-	store *db.Store,
-	week db.Week,
-	cov *DataCoverage,
-	bookSet map[string]bool,
-) (ReplayedWeek, bool, error) {
-	weekGames, err := store.GamesForWeek(ctx, week.ID)
-	if err != nil {
-		return ReplayedWeek{}, false, fmt.Errorf("load week %d games: %w", week.ID, err)
-	}
-	hasFinal := false
-	for _, g := range weekGames {
-		if g.Status == db.GameFinal {
-			hasFinal = true
-			break
-		}
-	}
-	if !hasFinal {
-		return ReplayedWeek{}, false, nil
-	}
-
-	gameByDBID, gameIDs := indexWeekGames(weekGames)
-	nflverseData := loadPriorNFLverse(ctx, store, week, nil)
-
-	nfeloByGame, err := store.NfeloForGames(ctx, gameIDs)
-	if err != nil {
-		nfeloByGame = nil
-	}
-
-	gamesMap := make(map[string]analyzer.Game, len(weekGames))
-	positionByID := make(map[string]string)
-	gameHasInjuries := make(map[string]bool, len(weekGames))
-	gameHasArchivedOdds := make(map[string]bool, len(weekGames))
-	matchGames := buildMatchGames(weekGames)
-	linesCache := make(map[string]decodedLinesSnapshot)
-	var allCandidates []analyzer.Leg
-
-	for _, g := range weekGames {
-		converted := buildBasePreKickoffGame(g, nfeloByGame, nflverseData)
-		if g.Status == db.GameFinal {
-			injuries, rosterPositions, rosterPlayers, hasInj := loadArchivedGameInjuries(ctx, store, g)
-			if len(injuries) > 0 {
-				converted.Injuries = injuries
-			}
-			gameHasInjuries[g.ID] = hasInj
-			mergePositions(positionByID, rosterPositions)
-
-			preKickoffOdds, hasArchivedOdds := loadPreKickoffGameOdds(
-				ctx,
-				store,
-				g,
-				matchGames,
-				rosterPlayers,
-				nflverseData.playersByTeam,
-				linesCache,
-			)
-			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
-			recordPreKickoffBooks(bookSet, preKickoffOdds)
-			gameHasArchivedOdds[g.ID] = hasArchivedOdds
-
-			combinedRoster := combinePreKickoffRoster(g, rosterPlayers, nflverseData.playersByTeam)
-			allCandidates = append(allCandidates, BuildMarketCandidates(g, preKickoffOdds, combinedRoster)...)
-		}
-		gamesMap[g.ID] = converted
-	}
-
-	if len(allCandidates) == 0 {
-		return ReplayedWeek{}, false, nil
-	}
-
-	marketGrader := NewMarketGrader(ctx, store, week)
-	marketLegs := marketGrader.GradeCandidates(ctx, store, gameByDBID, allCandidates)
-	if len(marketLegs) == 0 {
-		return ReplayedWeek{}, false, nil
-	}
-
-	athleteIDs, kickoffByAthlete := marketLegAthletes(marketLegs, gameByDBID)
-	populatePriorNFLversePlayers(athleteIDs, &nflverseData)
-	statsMap, playerHasGameLog, playerHasL5Fallback := loadArchivedPlayerStatsForAthletes(
-		ctx,
-		store,
-		athleteIDs,
-		kickoffByAthlete,
-		nflverseData,
-		positionByID,
-	)
-
-	for _, rl := range marketLegs {
-		accumulateLegCoverage(
-			cov,
-			rl,
-			gamesMap,
-			statsMap,
-			playerHasGameLog,
-			playerHasL5Fallback,
-			gameHasInjuries,
-			gameHasArchivedOdds,
-		)
-	}
-
-	return ReplayedWeek{
-		Season:     week.Season,
-		WeekNum:    week.WeekNum,
-		WeekType:   weekTypeLabel(week.SeasonType),
-		Games:      gamesMap,
-		Stats:      statsMap,
-		MarketLegs: marketLegs,
 	}, true, nil
 }
 
@@ -410,33 +203,6 @@ func attachPreKickoffOddsSignals(converted *analyzer.Game, g db.Game, preKickoff
 		converted.Quotes = quotesByGame[g.ID]
 	}
 	converted.MarketScript = analyzer.BuildMarketScript(g.HomeTeam, g.AwayTeam, preKickoffOdds)
-}
-
-func marketLegAthletes(legs []ReplayedLeg, games map[string]db.Game) ([]string, map[string]time.Time) {
-	seen := make(map[string]bool)
-	var athleteIDs []string
-	kickoffByAthlete := make(map[string]time.Time)
-	for _, rl := range legs {
-		id := rl.Leg.PlayerID
-		if id == "" {
-			continue
-		}
-		if !seen[id] {
-			seen[id] = true
-			athleteIDs = append(athleteIDs, id)
-		}
-		if rl.Leg.GameID == "" {
-			continue
-		}
-		g, ok := games[rl.Leg.GameID]
-		if !ok || g.Kickoff.IsZero() {
-			continue
-		}
-		if prev, exists := kickoffByAthlete[id]; !exists || g.Kickoff.Before(prev) {
-			kickoffByAthlete[id] = g.Kickoff
-		}
-	}
-	return athleteIDs, kickoffByAthlete
 }
 
 func referencedGamesFromSlips(slips []ReplayedSlip) (map[string]bool, map[string]bool) {
@@ -596,32 +362,7 @@ func loadWeekSlips(
 			Legs:         replayedLegs,
 		})
 	}
-	attachWagerOdds(ctx, store, slips)
 	return slips, allLegs, nil
-}
-
-// attachWagerOdds records each member's logged ticket odds on the replay slips
-// so offline evals can compare the estimated same-game payout with what a book
-// actually paid.
-func attachWagerOdds(ctx context.Context, store *db.Store, slips []ReplayedSlip) {
-	if len(slips) == 0 {
-		return
-	}
-	slipIDs := make([]int64, len(slips))
-	for i, slip := range slips {
-		slipIDs[i] = slip.SlipID
-	}
-	wagersBySlip, err := store.WagersForSlips(ctx, slipIDs)
-	if err != nil {
-		return
-	}
-	for i := range slips {
-		for _, wager := range wagersBySlip[slips[i].SlipID] {
-			if dec := parlay.AmericanToDecimal(wager.Odds); dec > 1 {
-				slips[i].WagerOdds = append(slips[i].WagerOdds, dec)
-			}
-		}
-	}
 }
 
 func isSettledResult(r parlay.Result) bool {
@@ -980,19 +721,13 @@ func extractSummaryInjuriesJSON(raw []byte) (string, bool) {
 }
 
 type decodedLinesSnapshot struct {
-	archiveKey   string
-	archiveHash  string
 	fetchedAt    time.Time
 	events       []odds.Event
 	linesByEvent map[string][]odds.Line
 }
 
 type archivedOddsRow struct {
-	odds        db.Odds
-	playerID    string
-	archiveKey  string
-	archiveHash string
-	fetchedAt   time.Time
+	odds db.Odds
 }
 
 func buildMatchGames(games []db.Game) []odds.MatchGame {
@@ -1078,12 +813,7 @@ func loadArchivedGameOddsAt(
 			for _, line := range snap.linesByEvent[eventID] {
 				if row, ok := mapLineToDBOdds(game, line); ok {
 					row.FetchedAt = snap.fetchedAt
-					rows = append(rows, archivedOddsRow{
-						odds:        row,
-						archiveKey:  snap.archiveKey,
-						archiveHash: snap.archiveHash,
-						fetchedAt:   snap.fetchedAt,
-					})
+					rows = append(rows, archivedOddsRow{odds: row})
 				}
 			}
 		}
@@ -1139,8 +869,6 @@ func loadArchivedLinesSnapshotAt(
 				byEvent[line.EventID] = append(byEvent[line.EventID], line)
 			}
 			snap = decodedLinesSnapshot{
-				archiveKey:   resp.Key,
-				archiveHash:  resp.BodySHA256,
 				fetchedAt:    resp.FetchedAt,
 				events:       events,
 				linesByEvent: byEvent,
@@ -1211,9 +939,8 @@ func mapPropsToArchivedOdds(
 		side       string
 	}
 	type mappedOdds struct {
-		row      db.Odds
-		playerID string
-		pref     db.OddsCandidate
+		row  db.Odds
+		pref db.OddsCandidate
 	}
 
 	mapped := make([]mappedOdds, 0, len(props))
@@ -1233,7 +960,6 @@ func mapPropsToArchivedOdds(
 			FetchedAt:  resp.FetchedAt,
 		}
 		linked := false
-		playerID := ""
 		if prop.MarketType == odds.MarketTeamTotal {
 			switch prop.Team {
 			case game.HomeName, game.HomeTeam:
@@ -1247,13 +973,11 @@ func mapPropsToArchivedOdds(
 			resolved := resolver.ResolveGamePlayer(game.ID, prop.PlayerName, "", game.HomeTeam, game.AwayTeam)
 			row.PlayerName = resolved.Name
 			row.Team = resolved.Team
-			playerID = resolved.AthleteID
 			linked = resolved.Linked
 		}
 
 		cand := mappedOdds{
-			row:      row,
-			playerID: playerID,
+			row: row,
 			pref: db.OddsCandidate{
 				Linked:   linked,
 				Richness: db.OddsRichness(row),
@@ -1278,13 +1002,7 @@ func mapPropsToArchivedOdds(
 
 	out := make([]archivedOddsRow, len(mapped))
 	for i, m := range mapped {
-		out[i] = archivedOddsRow{
-			odds:        m.row,
-			playerID:    m.playerID,
-			archiveKey:  resp.Key,
-			archiveHash: resp.BodySHA256,
-			fetchedAt:   resp.FetchedAt,
-		}
+		out[i] = archivedOddsRow{odds: m.row}
 	}
 	return out
 }
@@ -1351,131 +1069,4 @@ func latestArchivedBodyBefore(
 ) ([]byte, bool) {
 	_, body, ok := latestArchivedRecordBefore(ctx, store, key, kickoff)
 	return body, ok
-}
-
-func attachSlipLegLineMoves(
-	ctx context.Context,
-	store *db.Store,
-	slips []ReplayedSlip,
-	rawLegs []db.Leg,
-	gameByDBID map[string]db.Game,
-	preKickoffOddsByGame map[string][]db.Odds,
-	matchGames []odds.MatchGame,
-	rosterByGame map[string][]db.RosterPlayer,
-	priorNFLverseByTeam map[string][]db.RosterPlayer,
-	linesCache map[string]decodedLinesSnapshot,
-) {
-	rawByID := make(map[int64]db.Leg, len(rawLegs))
-	for _, dl := range rawLegs {
-		rawByID[dl.ID] = dl
-	}
-	propsCache := make(map[string][]archivedOddsRow)
-
-	for si := range slips {
-		for li := range slips[si].Legs {
-			rl := &slips[si].Legs[li]
-			dl, ok := rawByID[rl.Leg.ID]
-			if !ok || dl.GameID == nil || *dl.GameID == "" {
-				continue
-			}
-			gameID := *dl.GameID
-			preKickoffOdds := preKickoffOddsByGame[gameID]
-			if len(preKickoffOdds) == 0 {
-				continue
-			}
-			g, hasGame := gameByDBID[gameID]
-			if !hasGame {
-				continue
-			}
-			var creationOdds []db.Odds
-			if !dl.CreatedAt.IsZero() && (g.Kickoff.IsZero() || dl.CreatedAt.Before(g.Kickoff)) {
-				archived, _ := loadArchivedGameOddsAt(
-					ctx,
-					store,
-					g,
-					dl.CreatedAt,
-					g.Kickoff,
-					matchGames,
-					rosterByGame[gameID],
-					priorNFLverseByTeam,
-					linesCache,
-					propsCache,
-				)
-				if len(archived) > 0 {
-					creationOdds = make([]db.Odds, len(archived))
-					for i, a := range archived {
-						creationOdds[i] = a.odds
-					}
-				}
-			}
-			rl.LineMove = computeLegLineMove(dl, creationOdds, preKickoffOdds)
-		}
-	}
-}
-
-// computeLegLineMove compares leg's implied probability at creation against the
-// newest archived pre-kickoff price for the same book (when creationOdds
-// uniquely identifies one book at that line and price) or the pre-kickoff
-// consensus at the same line. Returns nil when no pre-kickoff row matches the
-// leg's selection and exact line.
-func computeLegLineMove(leg db.Leg, creationOdds, preKickoffOdds []db.Odds) *float64 {
-	if leg.Odds == 0 {
-		return nil
-	}
-	entryProb := parlay.ImpliedProb(leg.Odds)
-	if entryProb <= 0 {
-		return nil
-	}
-
-	closingByBook := make(map[string]float64)
-	for _, row := range preKickoffOdds {
-		if !row.MatchesSelection(leg) || !db.SameLine(row.Line, leg.Line) {
-			continue
-		}
-		prob := parlay.ImpliedProb(row.Price)
-		if prob <= 0 {
-			continue
-		}
-		book := db.NormalizeBook(row.Book)
-		if book == "" {
-			continue
-		}
-		if _, exists := closingByBook[book]; !exists {
-			closingByBook[book] = prob
-		}
-	}
-	if len(closingByBook) == 0 {
-		return nil
-	}
-
-	matchedBook := ""
-	bookMatches := 0
-	seenCreationBooks := make(map[string]bool)
-	for _, row := range creationOdds {
-		if !row.MatchesSelection(leg) || !db.SameLine(row.Line, leg.Line) || row.Price != leg.Odds {
-			continue
-		}
-		book := db.NormalizeBook(row.Book)
-		if book == "" || seenCreationBooks[book] {
-			continue
-		}
-		seenCreationBooks[book] = true
-		matchedBook = book
-		bookMatches++
-	}
-
-	if bookMatches == 1 {
-		if closingProb, ok := closingByBook[matchedBook]; ok {
-			move := closingProb - entryProb
-			return &move
-		}
-	}
-
-	sum := 0.0
-	for _, prob := range closingByBook {
-		sum += prob
-	}
-	consensusProb := sum / float64(len(closingByBook))
-	move := consensusProb - entryProb
-	return &move
 }

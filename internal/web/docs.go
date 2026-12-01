@@ -94,6 +94,17 @@ func (h *slipHandlers) docsHub(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// legacyResultsRedirect sends the retired Grading Results screens to the
+// grading guide. It keeps a safe back link so the guide can return the person
+// to the slip they came from.
+func (h *slipHandlers) legacyResultsRedirect(w http.ResponseWriter, r *http.Request) {
+	target := "/docs/grading"
+	if backURL := safeReturnPath(r.URL.Query().Get("from")); backURL != "" {
+		target += "?from=" + url.QueryEscape(backURL)
+	}
+	http.Redirect(w, r, target, http.StatusMovedPermanently)
+}
+
 // docsGlossary serves GET /docs/glossary: the searchable term list. Filtering
 // runs over the static slice, so it reads no database.
 func (h *slipHandlers) docsGlossary(w http.ResponseWriter, r *http.Request) {
@@ -115,9 +126,7 @@ func (h *slipHandlers) docsGlossary(w http.ResponseWriter, r *http.Request) {
 }
 
 // docsNav builds the docs section switcher with the current section marked and
-// the back link forwarded on every destination. The grading and eval pages call
-// it too, so both the docs routes and their legacy analyzer aliases carry the
-// same switcher.
+// the back link forwarded on every destination.
 func docsNav(current, backURL string) []DocsNavView {
 	suffix := ""
 	if backURL != "" {
@@ -128,7 +137,6 @@ func docsNav(current, backURL string) []DocsNavView {
 		{Label: "Overview", Href: "/docs" + suffix, Current: current == "overview"},
 		{Label: "Glossary", Href: "/docs/glossary" + suffix, Current: current == "glossary"},
 		{Label: "Grading & Rules", Href: "/docs/grading" + suffix, Current: current == "grading"},
-		{Label: "Eval Results", Href: "/docs/evals" + suffix, Current: current == "evals"},
 	}
 }
 

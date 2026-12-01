@@ -32,10 +32,6 @@ run = "lefthook install"
 description = "Run prod-scale benchmarks across board, db, and web"
 run = "go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web"
 
-[tasks.eval-prod]
-description = "Restore a read-only Litestream snapshot and run grading evals"
-run = "./scripts/eval-prod.sh"
-
 [tasks.train-v2]
 description = "Run offline walk-forward v2 training and export artifacts and parity fixtures"
 dir = "ml"

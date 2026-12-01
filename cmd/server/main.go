@@ -173,7 +173,6 @@ func run() error {
 		slipService = runtime.slips
 		sandboxRun = runtime
 		slipService.SetOnGradeChange(replayCache.InvalidateGroup)
-		refresher.SetOnMarketDataChange(replayCache.InvalidateMarket)
 		appNow = runtime.scenario.Now
 		kick = runtime.Kick
 		drain = runtime.Shutdown
@@ -389,9 +388,6 @@ func newProdServices(
 		Publisher:     hub,
 		Logger:        logger,
 	})
-	if replayCache != nil {
-		refresher.SetOnMarketDataChange(replayCache.InvalidateMarket)
-	}
 	return refresher, slipService
 }
 

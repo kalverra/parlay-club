@@ -470,7 +470,7 @@ Risk: medium (Record Book letters change for every settled slip; replay and reco
 - [x] Rename `internal/eval` to `internal/replay`, keep the archive replay and `Cache`, return `RecordGrades` built with
       `ReviewSlip`, and repoint `/record`, `/record/members/{id}`, and `/slips/{id}` Process vs. Outcome to the Parlay
       letter, with replay and record tests. Redefine Process vs. Outcome in `GLOSSARY.md` to read the Parlay grade.
-- [ ] Delete metrics, gates, exports, market mode, line-move reports, `cmd/eval`, the Grading Results view and template,
+- [x] Delete metrics, gates, exports, market mode, line-move reports, `cmd/eval`, the Grading Results view and template,
       `scripts/eval-prod.sh`, the `eval-prod` mise task, and the CI benchmark step; redirect `/docs/evals` and
       `/analyzer/results` to `/docs/grading`, with route tests.
 - [ ] Docs: update `docs/concepts/record-book.md` and `docs/concepts/docs-hub.md`, delete eval sections from the guides
