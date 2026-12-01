@@ -818,6 +818,21 @@ func LegFromDB(leg db.Leg, owner string) Leg {
 	return converted
 }
 
+// FillPositions copies each leg's roster position from loaded player stats.
+// Unmatched players stay empty, so position-dependent lint rules fail soft.
+func FillPositions(legs []Leg, stats map[string]PlayerStats) {
+	for i := range legs {
+		if legs[i].Position != "" || legs[i].PlayerID == "" {
+			continue
+		}
+		player, ok := stats[legs[i].PlayerID]
+		if !ok {
+			continue
+		}
+		legs[i].Position = db.NormalizePosition(player.Position)
+	}
+}
+
 // OppDefenseGame holds the leading opposing player's stat line against a
 // defense in one week for the opposing defense L5 chart.
 type OppDefenseGame struct {

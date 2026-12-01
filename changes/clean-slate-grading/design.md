@@ -264,8 +264,9 @@ helper).
 | Green | `shootout_stack` | Today's `stack_shootout` | predicate |
 | Green | `clock_drain_stack` | Today's `stack_clock_drain` | predicate |
 
-A runner is a player with a rushing prop on the slip or `Leg.Position == "RB"`. `LoadSlipSignals` and `LoadBoardSignals`
-fill `Leg.Position` from `roster_players`; an empty position fails soft and the rule stays quiet. Every Green finding
+A runner is a player with a rushing prop on the slip or `Leg.Position == "RB"`. The slip and board loaders' roster
+reads fill `Leg.Position` from `roster_players` when the analyzer legs are built; an empty position fails soft and the
+rule stays quiet. Every Green finding
 with `SameGame = true` appends: "Books know these move together, so same-game payouts come in lower than the straight
 math." `CheckComboConflict` keeps its signature for the pick board's inline note.
 
@@ -422,7 +423,7 @@ Risk: low (pure functions with no callers yet; table tests cover every rule)
       `HitChance`, `ValueGrade`, `LegReport`, and `GradeLeg` with the hold baselines, chalk tax, key-number, and
       price-vs-market rows, verdict table, and `Facts()`, with table and property tests (including the
       no-win-probability property and the sum invariant). Add glossary terms Hit chance and Value grade.
-- [ ] Add `Lint` with every Red, Yellow, and Green rule in the design table, extracting the five reused correlation
+- [x] Add `Lint` with every Red, Yellow, and Green rule in the design table, extracting the five reused correlation
       predicates and the combo checks so old warnings and new findings share them, plus `Leg.Position` filled by the
       slip and board loaders. Add glossary term Construction linter.
 - [ ] Add `ParlayGrade`, `SweatPacing`, `ReviewSlip`, and `Catalog()`, with parlay, pacing (including DST), and tone

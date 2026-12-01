@@ -65,6 +65,12 @@ facts list the rows that moved it, and a leg with no price or an `OTHER` market 
 
 _Avoid:_ edge, +EV, edge score
 
+## Construction linter
+
+The Red, Yellow, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as a favorite spread beside a game total Under. Yellow notes a crowded or book-restricted build, such as three legs in one game. Green marks legs that move together, such as a passing over beside a same-team receiving over. Findings name their legs and never block a pick, and every Green finding inside one game carries a note that books price the same-game payout down.
+
+_Avoid:_ slip checker, conflict engine
+
 ## Grade breakdown
 
 The rows that add up to a slip's or leg's one Build grade: Price efficiency, Script, Reach, and Cap. Each row carries

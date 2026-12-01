@@ -1,0 +1,560 @@
+package analyzer
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+// LintSeverity orders a construction finding from friendliest to loudest.
+type LintSeverity int
+
+// The three lint levels. The zero value is Green, so a finding built without a
+// severity stays a friendly note.
+const (
+	// LintGreen is a leg combination that moves together.
+	LintGreen LintSeverity = iota
+	// LintYellow is a heads-up about a crowded or restricted build.
+	LintYellow
+	// LintRed is a real construction conflict.
+	LintRed
+)
+
+// LintFinding is one construction-linter result. A surface renders Title and
+// Detail as a banner and scrolls to the legs named in LegIDs.
+type LintFinding struct {
+	Code     string
+	Severity LintSeverity
+	Title    string
+	Detail   string
+	LegIDs   []int64
+	SameGame bool // every named leg is in one game
+}
+
+// lintSameGameNote is appended to every Green finding inside one game, because
+// the books price the correlation down.
+const lintSameGameNote = "Books know these move together, so same-game payouts come in lower than the straight math."
+
+// Lint runs the construction rules over a slip and returns de-duplicated
+// findings sorted Red, Yellow, then Green, and by first leg in slip order.
+// Legs with an OTHER market, no game, or an unknown game are skipped, matching
+// the warning rules.
+func Lint(legs []Leg, games map[string]Game) []LintFinding {
+	ctx := &lintContext{
+		games:    games,
+		position: make(map[int64]int, len(legs)),
+	}
+	for i, leg := range legs {
+		ctx.position[leg.ID] = i
+		if leg.Market == marketOther || leg.GameID == "" {
+			continue
+		}
+		if _, ok := games[leg.GameID]; !ok {
+			continue
+		}
+		ctx.legs = append(ctx.legs, leg)
+	}
+	return ctx.run()
+}
+
+// lintContext is the filtered input shared by every construction rule.
+type lintContext struct {
+	legs     []Leg
+	games    map[string]Game
+	position map[int64]int
+}
+
+func (c *lintContext) run() []LintFinding {
+	findings := make([]LintFinding, 0, len(c.legs))
+	findings = append(findings, c.favSpreadUnder()...)
+	findings = append(findings, c.passVsRush()...)
+	findings = append(findings, c.dogSpreadFavML()...)
+	findings = append(findings, c.trailingRB()...)
+	findings = append(findings, c.totalContradiction()...)
+	findings = append(findings, c.blowoutPassing()...)
+	findings = append(findings, c.bookRefuses()...)
+	findings = append(findings, c.oneGamePile()...)
+	findings = append(findings, c.tdCluster()...)
+	findings = append(findings, c.bookMayRefuse()...)
+	findings = append(findings, c.passCatchStack()...)
+	findings = append(findings, c.favRBTouchdown()...)
+	findings = append(findings, c.shootoutStack()...)
+	findings = append(findings, c.clockDrainStack()...)
+	return c.finish(findings)
+}
+
+// fav_spread_under: a favorite spread of -6.5 or shorter plus the game total
+// under needs the favorite to run away while the scoreboard stays quiet.
+func (c *lintContext) favSpreadUnder() []LintFinding {
+	var findings []LintFinding
+	for _, spread := range c.legs {
+		if spread.Market != marketSpread || spread.Line == nil || *spread.Line > -6.5+lineMatchEpsilon {
+			continue
+		}
+		unders := sameGameMatches(c.legs, spread, func(leg Leg) bool {
+			return leg.Market == marketTotal && leg.Side == sideUnder
+		})
+		if len(unders) == 0 {
+			continue
+		}
+		involved := append([]Leg{spread}, unders...)
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			"fav_spread_under",
+			LintRed,
+			"Favorite and the under",
+			fmt.Sprintf("%s wants a favorite runaway, but %s wants a quiet game. They cannot both be right.",
+				describe([]Leg{spread}, owners), describe(unders, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// pass_vs_rush: a passing yards over plus a different teammate's rushing over.
+func (c *lintContext) passVsRush() []LintFinding {
+	var findings []LintFinding
+	for _, pass := range c.legs {
+		if pass.Market != marketPassYds || pass.Side != sideOver {
+			continue
+		}
+		rush := sameGameMatches(c.legs, pass, func(leg Leg) bool {
+			return sameTeam(pass, leg) &&
+				(leg.Market == marketRushYds || leg.Market == marketRushAtt) &&
+				leg.Side == sideOver && !samePlayer(pass, leg)
+		})
+		if len(rush) == 0 {
+			continue
+		}
+		involved := append([]Leg{pass}, rush...)
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			"pass_vs_rush",
+			LintRed,
+			"Pass and run on one team",
+			fmt.Sprintf("%s needs the ball in the air, while %s keeps handing it off. One script has to give.",
+				describe([]Leg{pass}, owners), describe(rush, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// dog_spread_fav_ml: an underdog spread plus the opponent's moneyline.
+func (c *lintContext) dogSpreadFavML() []LintFinding {
+	var findings []LintFinding
+	for _, dog := range c.legs {
+		if dog.Market != marketSpread || dog.Line == nil || *dog.Line <= 0 {
+			continue
+		}
+		opponent := opponentTeam(c.games, dog)
+		if opponent == "" {
+			continue
+		}
+		moneylines := sameGameMatches(c.legs, dog, func(leg Leg) bool {
+			return leg.Market == marketML && leg.Team == opponent
+		})
+		if len(moneylines) == 0 {
+			continue
+		}
+		involved := append([]Leg{dog}, moneylines...)
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			"dog_spread_fav_ml",
+			LintRed,
+			"Dog points and the favorite's moneyline",
+			fmt.Sprintf("%s is lining up points, but %s wants the favorite to win outright. The middle has to hold.",
+				describe([]Leg{dog}, owners), describe(moneylines, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// trailing_rb: the old correlation predicate, now a Red construction finding.
+func (c *lintContext) trailingRB() []LintFinding {
+	var findings []LintFinding
+	for _, match := range trailingRushMatches(c.legs) {
+		involved := match.all()
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			"trailing_rb",
+			LintRed,
+			"Trailing back",
+			fmt.Sprintf("%s suggests they will be behind, and trailing teams stop running. %s wants carries.",
+				underdogSubject(match.Anchor, owners), describe(match.Legs, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// total_contradiction: the old correlation predicate, now a Red finding.
+func (c *lintContext) totalContradiction() []LintFinding {
+	var findings []LintFinding
+	for _, match := range totalContradictionMatches(c.legs) {
+		involved := match.all()
+		owners := mixedOwners(involved)
+		subject := selection(match.Anchor)
+		if owners {
+			subject = ownedSelection(match.Anchor)
+		}
+		findings = append(findings, c.finding(
+			"total_contradiction",
+			LintRed,
+			"Under and the overs",
+			fmt.Sprintf("%s needs a quiet game, but %s need points. One side is going to lose.",
+				subject, describe(match.Legs, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// blowout_passing: the old correlation predicate, now a Red finding.
+func (c *lintContext) blowoutPassing() []LintFinding {
+	var findings []LintFinding
+	for _, match := range blowoutPassingMatches(c.legs) {
+		involved := match.all()
+		owners := mixedOwners(involved)
+		subject := selection(match.Anchor)
+		if owners {
+			subject = ownedSelection(match.Anchor)
+		}
+		findings = append(findings, c.finding(
+			"blowout_passing",
+			LintRed,
+			"Blowout and passing volume",
+			fmt.Sprintf("If %s covers, they run the clock in the fourth. %s needs the ball in the air.",
+				subject, describe(match.Legs, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// book_refuses: combinations DraftKings and FanDuel reject.
+func (c *lintContext) bookRefuses() []LintFinding {
+	var findings []LintFinding
+	for _, conflict := range ineligibleComboConflicts(c.legs) {
+		findings = append(findings, c.finding(
+			"book_refuses",
+			LintRed,
+			"Books refuse this combo",
+			conflict.Message,
+			conflict.Legs,
+		))
+	}
+	return findings
+}
+
+// one_game_pile: three or more legs in one game.
+func (c *lintContext) oneGamePile() []LintFinding {
+	var findings []LintFinding
+	seen := make(map[string]bool)
+	for _, leg := range c.legs {
+		if seen[leg.GameID] {
+			continue
+		}
+		seen[leg.GameID] = true
+		group := c.inGame(leg.GameID)
+		if len(group) < 3 {
+			continue
+		}
+		findings = append(findings, c.finding(
+			"one_game_pile",
+			LintYellow,
+			"Everything in one game",
+			fmt.Sprintf("%d legs in one game: %s. One bad quarter takes them all.",
+				len(group), describe(group, mixedOwners(group))),
+			group,
+		))
+	}
+	return findings
+}
+
+// td_cluster: two or more anytime touchdown bets on one team.
+func (c *lintContext) tdCluster() []LintFinding {
+	type teamKey struct {
+		game string
+		team string
+	}
+	order := make([]teamKey, 0, len(c.legs))
+	byTeam := make(map[teamKey][]Leg)
+	for _, leg := range c.legs {
+		if leg.Market != marketAnytimeTD || leg.Side != sideYes || leg.Team == "" {
+			continue
+		}
+		key := teamKey{game: leg.GameID, team: leg.Team}
+		if _, ok := byTeam[key]; !ok {
+			order = append(order, key)
+		}
+		byTeam[key] = append(byTeam[key], leg)
+	}
+	var findings []LintFinding
+	for _, key := range order {
+		group := byTeam[key]
+		if len(group) < 2 {
+			continue
+		}
+		findings = append(findings, c.finding(
+			"td_cluster",
+			LintYellow,
+			"Touchdown cluster",
+			fmt.Sprintf("%d touchdown bets on one team: %s. They all need the same end zone.",
+				len(group), describe(group, mixedOwners(group))),
+			group,
+		))
+	}
+	return findings
+}
+
+// book_may_refuse: combinations the books often restrict.
+func (c *lintContext) bookMayRefuse() []LintFinding {
+	var findings []LintFinding
+	for _, conflict := range restrictedComboConflicts(c.legs) {
+		findings = append(findings, c.finding(
+			"book_may_refuse",
+			LintYellow,
+			"Books may block this combo",
+			conflict.Message,
+			conflict.Legs,
+		))
+	}
+	return findings
+}
+
+// pass_catch_stack: a passing over plus a same-team receiving over.
+func (c *lintContext) passCatchStack() []LintFinding {
+	var findings []LintFinding
+	for _, pass := range c.legs {
+		if (pass.Market != marketPassYds && pass.Market != marketPassTDs) || pass.Side != sideOver {
+			continue
+		}
+		receivers := sameGameMatches(c.legs, pass, func(leg Leg) bool {
+			return sameTeam(pass, leg) &&
+				(leg.Market == marketRecYds || leg.Market == marketReceptions) &&
+				leg.Side == sideOver
+		})
+		if len(receivers) == 0 {
+			continue
+		}
+		involved := append([]Leg{pass}, receivers...)
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			"pass_catch_stack",
+			LintGreen,
+			"Pass-catch stack",
+			fmt.Sprintf("%s and %s feed each other. A big day for one is a big day for both.",
+				describe([]Leg{pass}, owners), describe(receivers, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// fav_rb_td: a favorite spread or moneyline plus a same-team runner's anytime
+// touchdown.
+func (c *lintContext) favRBTouchdown() []LintFinding {
+	runners := runnerPlayerKeys(c.legs)
+	var findings []LintFinding
+	for _, fav := range c.legs {
+		if fav.Market != marketSpread && fav.Market != marketML {
+			continue
+		}
+		if !favorite(fav) {
+			continue
+		}
+		touchdowns := sameGameMatches(c.legs, fav, func(leg Leg) bool {
+			return sameTeam(fav, leg) && leg.Market == marketAnytimeTD && leg.Side == sideYes &&
+				runners[playerKey(leg)]
+		})
+		if len(touchdowns) == 0 {
+			continue
+		}
+		involved := append([]Leg{fav}, touchdowns...)
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			"fav_rb_td",
+			LintGreen,
+			"Favorite and his back",
+			fmt.Sprintf("%s should be ahead and running, which is exactly when %s scores.",
+				describe([]Leg{fav}, owners), describePlayers(touchdowns, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// shootout_stack: the old positive-shootout predicate, now a Green finding.
+func (c *lintContext) shootoutStack() []LintFinding {
+	var findings []LintFinding
+	for _, match := range shootoutMatches(c.legs) {
+		involved := match.all()
+		owners := mixedOwners(involved)
+		receiver, total := match.Legs[0], match.Legs[1]
+		findings = append(findings, c.finding(
+			"shootout_stack",
+			LintGreen,
+			"Shootout stack",
+			fmt.Sprintf("%s, %s, and game %s all need a track meet. If the game turns into a shootout, they all hit.",
+				describe([]Leg{match.Anchor}, owners), describe([]Leg{receiver}, owners), selection(total)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// clock_drain_stack: the old positive clock-drain predicate, now a Green
+// finding.
+func (c *lintContext) clockDrainStack() []LintFinding {
+	var findings []LintFinding
+	for _, match := range clockDrainMatches(c.legs, c.games) {
+		var rush, totals []Leg
+		for _, leg := range match.Legs {
+			switch leg.Market {
+			case marketTeamTotal:
+				totals = append(totals, leg)
+			case marketRushYds, marketRushRecYds, marketRushAtt:
+				rush = append(rush, leg)
+			}
+		}
+		involved := match.all()
+		owners := mixedOwners(involved)
+		subject := selection(match.Anchor)
+		if owners {
+			subject = ownedSelection(match.Anchor)
+		}
+		findings = append(findings, c.finding(
+			"clock_drain_stack",
+			LintGreen,
+			"Clock-drain stack",
+			fmt.Sprintf("%s covers, %s grinds the clock, and %s stays quiet. One script wins all three.",
+				subject, describePlayers(rush, owners), describe(totals, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// inGame returns every filtered leg in the game, in slip order.
+func (c *lintContext) inGame(gameID string) []Leg {
+	var group []Leg
+	for _, leg := range c.legs {
+		if leg.GameID == gameID {
+			group = append(group, leg)
+		}
+	}
+	return group
+}
+
+// finding builds one result with its legs in slip order, appends the same-game
+// note to Green findings, and leaves the de-duplication to finish.
+func (c *lintContext) finding(
+	code string,
+	severity LintSeverity,
+	title, detail string,
+	involved []Leg,
+) LintFinding {
+	ordered := slices.Clone(involved)
+	slices.SortStableFunc(ordered, func(left, right Leg) int {
+		return c.position[left.ID] - c.position[right.ID]
+	})
+	ids := make([]int64, 0, len(ordered))
+	for _, leg := range ordered {
+		ids = append(ids, leg.ID)
+	}
+	sameGame := len(ordered) >= 2 && ordered[0].GameID != ""
+	for _, leg := range ordered[1:] {
+		if leg.GameID != ordered[0].GameID {
+			sameGame = false
+			break
+		}
+	}
+	if severity == LintGreen && sameGame {
+		detail += " " + lintSameGameNote
+	}
+	return LintFinding{
+		Code:     code,
+		Severity: severity,
+		Title:    title,
+		Detail:   detail,
+		LegIDs:   ids,
+		SameGame: sameGame,
+	}
+}
+
+// finish de-duplicates by code and leg set, then sorts Red, Yellow, Green and
+// by first leg in slip order.
+func (c *lintContext) finish(findings []LintFinding) []LintFinding {
+	seen := make(map[string]bool, len(findings))
+	out := findings[:0]
+	for _, finding := range findings {
+		key := finding.Code + "|" + fmt.Sprint(finding.LegIDs)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, finding)
+	}
+	slices.SortStableFunc(out, func(left, right LintFinding) int {
+		if bySeverity := int(right.Severity) - int(left.Severity); bySeverity != 0 {
+			return bySeverity
+		}
+		if byPosition := c.firstPosition(left) - c.firstPosition(right); byPosition != 0 {
+			return byPosition
+		}
+		return strings.Compare(left.Code, right.Code)
+	})
+	return out
+}
+
+// firstPosition is the slip position of a finding's first leg. A finding with
+// no legs sorts last.
+func (c *lintContext) firstPosition(finding LintFinding) int {
+	if len(finding.LegIDs) == 0 {
+		return len(c.position) + 1
+	}
+	if pos, ok := c.position[finding.LegIDs[0]]; ok {
+		return pos
+	}
+	return len(c.position) + 1
+}
+
+// isRushingMarket reports a market that names a runner.
+func isRushingMarket(market string) bool {
+	switch market {
+	case marketRushYds, marketRushRecYds, marketRushAtt:
+		return true
+	default:
+		return false
+	}
+}
+
+// runnerPlayerKeys collects the players the linter treats as runners: anyone
+// with a rushing prop on the slip, and anyone whose roster position is a back.
+func runnerPlayerKeys(legs []Leg) map[string]bool {
+	runners := make(map[string]bool)
+	for _, leg := range legs {
+		if !isRushingMarket(leg.Market) && db.NormalizePosition(leg.Position) != "RB" {
+			continue
+		}
+		if key := playerKey(leg); key != "" {
+			runners[key] = true
+		}
+	}
+	return runners
+}
+
+// playerKey identifies a player without confusing two empty names.
+func playerKey(leg Leg) string {
+	if leg.PlayerID != "" {
+		return "id:" + leg.PlayerID
+	}
+	if name := strings.TrimSpace(leg.PlayerName); name != "" {
+		return "name:" + strings.ToLower(name)
+	}
+	return ""
+}

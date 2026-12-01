@@ -67,22 +67,21 @@ func CheckComboConflict(candidate Leg, existing []Leg) (Warning, bool) {
 	return Warning{}, false
 }
 
+// comboConflict is one sportsbook combination restriction: the legs involved
+// and the message the slip shows. The old warnings and the construction linter
+// both read it, so a rule cannot drift in one place.
+type comboConflict struct {
+	Legs    []Leg
+	Message string
+}
+
 // bookComboIneligible flags combinations that DraftKings and FanDuel
 // consistently reject on the same parlay or SGP.
 func bookComboIneligible(a *analysis) []Warning {
 	var warnings []Warning
-	for i := range a.legs {
-		for j := i + 1; j < len(a.legs); j++ {
-			left, right := a.legs[i], a.legs[j]
-			if !sameGame(left, right) {
-				continue
-			}
-			if msg, ok := ineligiblePairMessage(left, right); ok {
-				warnings = append(warnings, a.warning(ruleBookComboIneligible, Danger, msg, []Leg{left, right}))
-			}
-		}
+	for _, conflict := range ineligibleComboConflicts(a.legs) {
+		warnings = append(warnings, a.warning(ruleBookComboIneligible, Danger, conflict.Message, conflict.Legs))
 	}
-	warnings = append(warnings, teamTotalVsGameTotalWarnings(a)...)
 	return warnings
 }
 
@@ -90,18 +89,53 @@ func bookComboIneligible(a *analysis) []Warning {
 // frequently restrict or drop from SGP eligibility.
 func bookComboRestricted(a *analysis) []Warning {
 	var warnings []Warning
-	for i := range a.legs {
-		for j := i + 1; j < len(a.legs); j++ {
-			left, right := a.legs[i], a.legs[j]
+	for _, conflict := range restrictedComboConflicts(a.legs) {
+		warnings = append(warnings, a.warning(ruleBookComboRestricted, Warn, conflict.Message, conflict.Legs))
+	}
+	return warnings
+}
+
+// ineligibleComboConflicts returns every same-game combination DraftKings and
+// FanDuel reject: bad pairs plus mutually exclusive team totals.
+func ineligibleComboConflicts(legs []Leg) []comboConflict {
+	conflicts := ineligiblePairConflicts(legs)
+	return append(conflicts, teamTotalConflicts(legs)...)
+}
+
+// ineligiblePairConflicts returns the same-game pairs DraftKings and FanDuel
+// consistently reject.
+func ineligiblePairConflicts(legs []Leg) []comboConflict {
+	var conflicts []comboConflict
+	for i := range legs {
+		for j := i + 1; j < len(legs); j++ {
+			left, right := legs[i], legs[j]
+			if !sameGame(left, right) {
+				continue
+			}
+			if msg, ok := ineligiblePairMessage(left, right); ok {
+				conflicts = append(conflicts, comboConflict{Legs: []Leg{left, right}, Message: msg})
+			}
+		}
+	}
+	return conflicts
+}
+
+// restrictedComboConflicts returns the same-game pairs the books often restrict
+// or drop from an SGP.
+func restrictedComboConflicts(legs []Leg) []comboConflict {
+	var conflicts []comboConflict
+	for i := range legs {
+		for j := i + 1; j < len(legs); j++ {
+			left, right := legs[i], legs[j]
 			if !sameGame(left, right) {
 				continue
 			}
 			if msg, ok := restrictedPairMessage(left, right); ok {
-				warnings = append(warnings, a.warning(ruleBookComboRestricted, Warn, msg, []Leg{left, right}))
+				conflicts = append(conflicts, comboConflict{Legs: []Leg{left, right}, Message: msg})
 			}
 		}
 	}
-	return warnings
+	return conflicts
 }
 
 func comboLegIDs(candidate, other Leg) []int64 {
@@ -311,10 +345,12 @@ func linesEqual(left, right *float64) bool {
 	return math.Abs(*left-*right) < floatEps
 }
 
-func teamTotalVsGameTotalWarnings(a *analysis) []Warning {
-	var warnings []Warning
+// teamTotalConflicts returns the mutually exclusive total combinations the
+// books reject: a game total under with two team total overs (or the reverse).
+func teamTotalConflicts(legs []Leg) []comboConflict {
+	var conflicts []comboConflict
 	byGame := make(map[string][]Leg)
-	for _, leg := range a.legs {
+	for _, leg := range legs {
 		if leg.Market == marketTotal || leg.Market == marketTeamTotal {
 			byGame[leg.GameID] = append(byGame[leg.GameID], leg)
 		}
@@ -347,27 +383,23 @@ func teamTotalVsGameTotalWarnings(a *analysis) []Warning {
 		for _, gt := range totalUnders {
 			if tt1, tt2, ok := findContradictingTeamTotals(overs, gt, true); ok {
 				involved := []Leg{tt1, tt2, gt}
-				warnings = append(warnings, a.warning(
-					ruleBookComboIneligible,
-					Danger,
-					teamTotalContradictionMessage(tt1, tt2, gt),
-					involved,
-				))
+				conflicts = append(conflicts, comboConflict{
+					Legs:    involved,
+					Message: teamTotalContradictionMessage(tt1, tt2, gt),
+				})
 			}
 		}
 		for _, gt := range totalOvers {
 			if tt1, tt2, ok := findContradictingTeamTotals(unders, gt, false); ok {
 				involved := []Leg{tt1, tt2, gt}
-				warnings = append(warnings, a.warning(
-					ruleBookComboIneligible,
-					Danger,
-					teamTotalContradictionMessage(tt1, tt2, gt),
-					involved,
-				))
+				conflicts = append(conflicts, comboConflict{
+					Legs:    involved,
+					Message: teamTotalContradictionMessage(tt1, tt2, gt),
+				})
 			}
 		}
 	}
-	return warnings
+	return conflicts
 }
 
 func checkCandidateTeamTotalVsGameTotal(candidate Leg, sameGameExisting []Leg) (Warning, bool) {

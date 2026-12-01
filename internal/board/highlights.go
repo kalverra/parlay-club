@@ -72,6 +72,7 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 		Team:       row.Team,
 		PlayerID:   row.PlayerID,
 		PlayerName: row.PlayerName,
+		Position:   row.Position,
 		Side:       row.Side,
 		Line:       row.Line,
 		Odds:       row.Odds,

@@ -115,29 +115,19 @@ var totalKeyNumbers = []float64{37, 41, 43, 44, 47, 51}
 // quarter while a passing or receiving over on that team needs volume.
 func blowoutPassing(a *analysis) []Warning {
 	var warnings []Warning
-	for _, spread := range a.legs {
-		if spread.Market != marketSpread || spread.Line == nil || *spread.Line > blowoutSpread {
-			continue
-		}
-		props := a.matching(spread, func(leg Leg) bool {
-			return sameTeam(spread, leg) && passOrRecYardsOver(leg)
-		})
-		if len(props) == 0 {
-			continue
-		}
-
-		involved := append([]Leg{spread}, props...)
+	for _, match := range blowoutPassingMatches(a.legs) {
+		involved := match.all()
 		owners := mixedOwners(involved)
-		subject := selection(spread)
+		subject := selection(match.Anchor)
 		if owners {
-			subject = ownedSelection(spread)
+			subject = ownedSelection(match.Anchor)
 		}
 		message := fmt.Sprintf(
 			"If %s covers, they'll likely run the clock in Q4. %s %s better with a closer spread, or try %s's WR for garbage time.",
 			subject,
-			describe(props, owners),
-			pairVerb(len(props)),
-			teamOrOther(a.opponent(spread)),
+			describe(match.Legs, owners),
+			pairVerb(len(match.Legs)),
+			teamOrOther(a.opponent(match.Anchor)),
 		)
 		warnings = append(warnings, a.warning(ruleBlowoutPassing, Warn, message, involved))
 	}
@@ -148,22 +138,12 @@ func blowoutPassing(a *analysis) []Warning {
 // over on that team needs the lead.
 func trailingRB(a *analysis) []Warning {
 	var warnings []Warning
-	for _, dog := range a.legs {
-		if !trailingUnderdog(dog) {
-			continue
-		}
-		props := a.matching(dog, func(leg Leg) bool {
-			return sameTeam(dog, leg) && rushOver(leg)
-		})
-		if len(props) == 0 {
-			continue
-		}
-
-		involved := append([]Leg{dog}, props...)
+	for _, match := range trailingRushMatches(a.legs) {
+		involved := match.all()
 		owners := mixedOwners(involved)
 		message := fmt.Sprintf(
 			"%s means they're probably trailing, and trailing teams stop running. %s %s that script.",
-			underdogSubject(dog, owners), describe(props, owners), fightVerb(len(props)))
+			underdogSubject(match.Anchor, owners), describe(match.Legs, owners), fightVerb(len(match.Legs)))
 		warnings = append(warnings, a.warning(ruleTrailingRB, Danger, message, involved))
 	}
 	return warnings
@@ -173,26 +153,16 @@ func trailingRB(a *analysis) []Warning {
 // legs that need points.
 func totalContradiction(a *analysis) []Warning {
 	var warnings []Warning
-	for _, under := range a.legs {
-		if under.Market != marketTotal || under.Side != sideUnder {
-			continue
-		}
-		qualifiers := a.matching(under, func(leg Leg) bool {
-			return leg.Market == marketAnytimeTD || passingOrReceivingOver(leg)
-		})
-		if len(qualifiers) < 2 {
-			continue
-		}
-
-		involved := append([]Leg{under}, qualifiers...)
+	for _, match := range totalContradictionMatches(a.legs) {
+		involved := match.all()
 		owners := mixedOwners(involved)
-		subject := selection(under)
+		subject := selection(match.Anchor)
 		if owners {
-			subject = ownedSelection(under)
+			subject = ownedSelection(match.Anchor)
 		}
 		message := fmt.Sprintf(
 			"%s needs a quiet game, but %s need points. One of these sides is going to lose.",
-			subject, describe(qualifiers, owners))
+			subject, describe(match.Legs, owners))
 		warnings = append(warnings, a.warning(ruleTotalContradiction, Danger, message, involved))
 	}
 	return warnings
@@ -202,31 +172,21 @@ func totalContradiction(a *analysis) []Warning {
 // total under on the opponent: the same quiet, run-heavy script wins all three.
 func stackClockDrain(a *analysis) []Warning {
 	var warnings []Warning
-	for _, spread := range a.legs {
-		if !favorite(spread) || spread.Market != marketSpread {
-			continue
+	for _, match := range clockDrainMatches(a.legs, a.games) {
+		var rush, totals []Leg
+		for _, leg := range match.Legs {
+			switch leg.Market {
+			case marketTeamTotal:
+				totals = append(totals, leg)
+			case marketRushYds, marketRushRecYds, marketRushAtt:
+				rush = append(rush, leg)
+			}
 		}
-		opponent := a.opponent(spread)
-		if opponent == "" {
-			continue
-		}
-
-		rush := a.matching(spread, func(leg Leg) bool {
-			return sameTeam(spread, leg) && rushOver(leg)
-		})
-		totals := a.matching(spread, func(leg Leg) bool {
-			return leg.Market == marketTeamTotal && leg.Side == sideUnder && leg.Team == opponent
-		})
-		if len(rush) == 0 || len(totals) == 0 {
-			continue
-		}
-
-		involved := append([]Leg{spread}, rush...)
-		involved = append(involved, totals...)
+		involved := match.all()
 		owners := mixedOwners(involved)
-		spreadText := selection(spread)
+		spreadText := selection(match.Anchor)
 		if owners {
-			spreadText = ownedSelection(spread)
+			spreadText = ownedSelection(match.Anchor)
 		}
 		message := fmt.Sprintf(
 			"Nice stack: %s covers, %s %s the clock, %s %s quiet. These all win together.",
@@ -241,29 +201,13 @@ func stackClockDrain(a *analysis) []Warning {
 // team, and a game total over: one track meet wins all three.
 func stackShootout(a *analysis) []Warning {
 	var warnings []Warning
-	for _, pass := range a.legs {
-		if pass.Market != marketPassYds || pass.Side != sideOver {
-			continue
-		}
-		receivers := a.matching(pass, func(leg Leg) bool {
-			return sameTeam(pass, leg) && receivingOver(leg) && !samePlayer(pass, leg)
-		})
-		if len(receivers) == 0 {
-			continue
-		}
-		totals := a.matching(pass, func(leg Leg) bool {
-			return leg.Market == marketTotal && leg.Side == sideOver
-		})
-		if len(totals) == 0 {
-			continue
-		}
-
-		receiver, total := receivers[0], totals[0]
-		involved := []Leg{pass, receiver, total}
+	for _, match := range shootoutMatches(a.legs) {
+		involved := match.all()
 		owners := mixedOwners(involved)
+		receiver, total := match.Legs[0], match.Legs[1]
 		message := fmt.Sprintf(
 			"Shootout stack: %s, %s, game %s. If it's a track meet, all three hit.",
-			describe([]Leg{pass}, owners), describe([]Leg{receiver}, owners), selection(total))
+			describe([]Leg{match.Anchor}, owners), describe([]Leg{receiver}, owners), selection(total))
 		warnings = append(warnings, a.warning(ruleStackShootout, Info, message, involved))
 	}
 	return warnings
@@ -825,21 +769,6 @@ func Mean(values []float64) float64 {
 	return sum / float64(len(values))
 }
 
-// matching returns the legs in anchor's game, other than anchor itself, that
-// keep approves. The legs stay in slip order.
-func (a *analysis) matching(anchor Leg, keep func(Leg) bool) []Leg {
-	var matches []Leg
-	for _, leg := range a.legs {
-		if leg.ID == anchor.ID || !sameGame(anchor, leg) {
-			continue
-		}
-		if keep(leg) {
-			matches = append(matches, leg)
-		}
-	}
-	return matches
-}
-
 // inGame returns every leg in the game that keep approves, in slip order.
 func (a *analysis) inGame(gameID string, keep func(Leg) bool) []Leg {
 	var matches []Leg
@@ -1049,18 +978,7 @@ func samePlayer(left, right Leg) bool {
 // opponent returns the other team in the leg's game, or "" when the leg's team
 // is not one of the two.
 func (a *analysis) opponent(leg Leg) string {
-	game, ok := a.games[leg.GameID]
-	if !ok {
-		return ""
-	}
-	switch leg.Team {
-	case game.Home:
-		return game.Away
-	case game.Away:
-		return game.Home
-	default:
-		return ""
-	}
+	return opponentTeam(a.games, leg)
 }
 
 // favorite reports a spread with a negative line or a moneyline with negative

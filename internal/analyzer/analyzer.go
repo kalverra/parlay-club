@@ -40,6 +40,7 @@ type Leg struct {
 	Team       string // ESPN abbreviation; "" for TOTAL
 	PlayerID   string // ESPN athlete ID; "" when unmatched
 	PlayerName string
+	Position   string // ESPN position abbreviation (e.g. "RB"); "" when unmatched
 	Side       string // TEAM, OVER, UNDER, YES
 	Line       *float64
 	Odds       int // American

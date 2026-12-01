@@ -2045,6 +2045,17 @@ func (h *slipHandlers) boardSignalsForGame(
 	if loaded, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam}); err == nil {
 		rosters = loaded
 	}
+	positionByID := make(map[string]string, len(rosters))
+	for _, player := range rosters {
+		if player.Position != "" {
+			positionByID[player.AthleteID] = db.NormalizePosition(player.Position)
+		}
+	}
+	for i := range slipLegs {
+		if slipLegs[i].Position == "" && slipLegs[i].PlayerID != "" {
+			slipLegs[i].Position = positionByID[slipLegs[i].PlayerID]
+		}
+	}
 	teamEPA, playerUsage := analyzer.LoadGameSignals(ctx, h.deps.Store, h.deps.now(), weekID, playerIDs)
 	signals := board.BoardSignals{
 		TeamEPA:  teamEPA,

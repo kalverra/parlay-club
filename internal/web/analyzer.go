@@ -325,6 +325,7 @@ func analyzerView(
 		legsByID[leg.ID] = leg
 		input = append(input, analyzer.LegFromDB(leg, names[leg.UserID]))
 	}
+	analyzer.FillPositions(input, stats)
 
 	var eval analyzer.SlipEvaluation
 	if engine != nil {
