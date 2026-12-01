@@ -483,7 +483,7 @@ new catalog)
 
 Risk: medium (the compiler catches Go readers; template parse tests and the dead-code search catch the rest)
 
-- [ ] Delete `EngineV2`, `EngineV1`, `GradingEngine`, rubric, fit, roles, reach, on pace, diagnostics, overlays,
+- [x] Delete `EngineV2`, `EngineV1`, `GradingEngine`, rubric, fit, roles, reach, on pace, diagnostics, overlays,
       `ContextSignal`, model lean, and every context warning (including `hook` and `chalk`), plus `internal/modelv2`,
       `ml/`, and the `train-v2` mise task; strip grading-only fields from `Game` and `PlayerStats` while keeping the
       research loaders.

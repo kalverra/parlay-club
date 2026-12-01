@@ -90,8 +90,6 @@ func TestLintCopyNeverLectures(t *testing.T) {
 	seen := make(map[string]bool, len(findings))
 	for _, finding := range findings {
 		seen[finding.Code] = true
-		assertRoastCopy(t, finding.Code+" title", finding.Title)
-		assertRoastCopy(t, finding.Code+" detail", finding.Detail)
 		assertValueCopy(t, finding.Code+" title", finding.Title)
 		assertValueCopy(t, finding.Code+" detail", finding.Detail)
 	}

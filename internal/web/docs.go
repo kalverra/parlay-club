@@ -172,17 +172,16 @@ func docsHubView() *DocsHubView {
 		Sections: []DocsSectionView{
 			{
 				ID:      "grading",
-				Title:   "How grades work",
-				Summary: "Every leg and slip gets an A–F grade from four parts: Price efficiency, Script, Reach, and Cap. Price efficiency stays leg-count neutral, while Reach charges the ticket as its hit chance falls below 25%. The grade is a heads-up, never a gate.",
+				Title:   "How grading works",
+				Summary: "Every leg gets a Hit chance and a Value grade. The slip gets a Parlay grade from its legs plus a construction review. Every finding is a heads-up, never a gate.",
 				Points: []string{
-					"Price efficiency checks what you paid against sharp, consensus, or same-book two-way prices for the same market and line.",
-					"Script looks at whether the legs in one game rise or fall together.",
-					"Reach charges the ticket as its fair hit chance falls below 25%.",
-					"Cap records conflicts, one-way prices, and unpriced risk so every row still adds up to the letter.",
-					"Why the line is here explains weather, injuries, key numbers, and role changes behind the posted number.",
+					"Hit chance is the fair no-vig chance when the books price the leg, or the chance its price implies.",
+					"Value grade compares your price with the median book: heavy chalk, hold, key numbers, and the gap to the market.",
+					"The Parlay grade starts from the average leg score and charges for bloat, stacked hold, and real conflicts.",
+					"The construction review flags Red, Yellow, and Green combinations, and pacing shows when the legs kick off.",
 				},
 				Links: []DocsLinkView{
-					{Label: "Full grading rubric", Href: "/docs/grading#leg-grades"},
+					{Label: "Hit chance and Value grade", Href: "/docs/grading#value-grade"},
 					{Label: "What price edge means", Href: "/docs/glossary#term-price-edge"},
 				},
 			},
@@ -284,10 +283,10 @@ func docsHubView() *DocsHubView {
 				LinkHref:  "#sys-grading",
 			},
 			{
-				Question:  "What does the high uncertainty badge mean?",
-				Answer:    "Injury news, a role change, or a wide model-vs-market gap makes the number shakier. The grader then leans harder on the live market price.",
-				LinkLabel: "Full grading rubric",
-				LinkHref:  "/docs/grading#pillars",
+				Question:  "What do the two pills on a leg mean?",
+				Answer:    "The tinted percent is the chance the leg lands. The letter is the Value grade, which scores the price against the market. Both open a receipt in place.",
+				LinkLabel: "Hit chance and Value grade",
+				LinkHref:  "/docs/grading#value-grade",
 			},
 			{
 				Question: "Do you place bets or hold money?",

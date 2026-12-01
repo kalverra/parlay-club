@@ -7,7 +7,6 @@ import (
 
 	"github.com/rs/zerolog"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
@@ -53,20 +52,19 @@ type ReminderScheduler interface {
 // service leaves the slip screen in its placeholder state, which keeps the
 // shell's own tests small.
 type Dependencies struct {
-	Logger        zerolog.Logger
-	Renderer      *Renderer
-	UserFrom      UserFrom
-	GroupsFrom    GroupsFrom
-	GroupFrom     GroupFrom
-	SetGroup      SetGroup
-	Store         *db.Store
-	Slips         *slips.Service
-	Bugs          *bugs.Service
-	Stream        *live.Stream
-	Refresh       Refresher
-	Reminders     ReminderScheduler
-	ReplayCache   *replay.Cache
-	GradingEngine analyzer.GradingEngine
+	Logger      zerolog.Logger
+	Renderer    *Renderer
+	UserFrom    UserFrom
+	GroupsFrom  GroupsFrom
+	GroupFrom   GroupFrom
+	SetGroup    SetGroup
+	Store       *db.Store
+	Slips       *slips.Service
+	Bugs        *bugs.Service
+	Stream      *live.Stream
+	Refresh     Refresher
+	Reminders   ReminderScheduler
+	ReplayCache *replay.Cache
 	// Push stores browser subscriptions and sends notifications. A nil or
 	// disabled service leaves the profile card hidden and the push routes 404.
 	Push *push.Service

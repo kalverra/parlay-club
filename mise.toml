@@ -31,8 +31,3 @@ run = "lefthook install"
 [tasks.bench]
 description = "Run prod-scale benchmarks across board, db, and web"
 run = "go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web"
-
-[tasks.train-v2]
-description = "Run offline walk-forward v2 training and export artifacts and parity fixtures"
-dir = "ml"
-run = "uv run python export.py"

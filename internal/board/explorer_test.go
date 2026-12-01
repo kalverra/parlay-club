@@ -23,14 +23,6 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 			ID:   "g1",
 			Home: "BUF",
 			Away: "MIA",
-			MarketScript: analyzer.MarketScript{
-				HomeSpread:       -2.5,
-				GameTotal:        49.5,
-				HomeImpliedTotal: 26,
-				AwayImpliedTotal: 23.5,
-				HasSpread:        true,
-				HasTotal:         true,
-			},
 			HomeEPA: &analyzer.TeamDefenseProfile{
 				DefPassEPAAllowedRank: 10,
 				DefRushEPAAllowedRank: 10,
@@ -67,14 +59,6 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 			ID:   "g2",
 			Home: "KC",
 			Away: "LV",
-			MarketScript: analyzer.MarketScript{
-				HomeSpread:       -3,
-				GameTotal:        48.5,
-				HomeImpliedTotal: 25.75,
-				AwayImpliedTotal: 22.75,
-				HasSpread:        true,
-				HasTotal:         true,
-			},
 			HomeEPA: &analyzer.TeamDefenseProfile{
 				DefPassEPAAllowedRank: 12,
 				DefRushEPAAllowedRank: 12,
@@ -100,20 +84,12 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 	stats := map[string]analyzer.PlayerStats{
 		"qb1": {
 			Position: "QB",
-			Role:     analyzer.RoleQB,
 			Games:    map[string][]float64{"PASS_YDS": {290, 285, 280, 275, 270}},
-			EWMA: &analyzer.PlayerEWMAUsage{
-				GamesPlayed: 6, PassYds: 285, PassAtt: 35, OffensePct: 0.98, ExpPassYds: 278,
-			},
-			Usage: &analyzer.PlayerUsage{Last3SnapAvg: 0.98, SeasonSnapAvg: 0.78},
+			Usage:    &analyzer.PlayerUsage{Last3SnapAvg: 0.98, SeasonSnapAvg: 0.78},
 		},
 		"wr1": {
 			Position: "WR",
-			Role:     analyzer.RoleWR1,
 			Games:    map[string][]float64{"REC_YDS": {95, 90, 88, 84, 82}},
-			EWMA: &analyzer.PlayerEWMAUsage{
-				GamesPlayed: 6, RecYds: 96, Receptions: 7.5, TargetShare: 0.30, OffensePct: 0.95, ExpRecYds: 92,
-			},
 			Usage: &analyzer.PlayerUsage{
 				Weeks:             []analyzer.PlayerWeekUsage{{TargetShare: 0.30, WOPR: 0.70}},
 				Last3TargetShare:  0.30,
@@ -124,24 +100,15 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 		},
 		"wr2": {
 			Position: "WR",
-			Role:     analyzer.RoleWR2,
 			Games:    map[string][]float64{"REC_YDS": {50, 50, 50, 50, 50}},
 		},
 		"rb1": {
 			Position: "RB",
-			Role:     analyzer.RoleRB1,
 			Games:    map[string][]float64{"RUSH_YDS": {90, 85, 82, 80, 78}},
-			EWMA: &analyzer.PlayerEWMAUsage{
-				GamesPlayed: 6, RushYds: 92, Carries: 19, CarryShare: 0.70, OffensePct: 0.78, ExpRushYds: 86,
-			},
 		},
 		"wr3": {
 			Position: "WR",
-			Role:     analyzer.RoleWR1,
 			Games:    map[string][]float64{"REC_YDS": {95, 90, 88, 84, 82}},
-			EWMA: &analyzer.PlayerEWMAUsage{
-				GamesPlayed: 6, RecYds: 96, Receptions: 7.5, TargetShare: 0.30, OffensePct: 0.95, ExpRecYds: 92,
-			},
 		},
 	}
 

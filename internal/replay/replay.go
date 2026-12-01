@@ -173,12 +173,7 @@ func buildBasePreKickoffGame(
 	// Reconstruct pre-kickoff game state as scheduled so GameFromDB attaches nfelo.
 	preKickoffGame := g
 	preKickoffGame.Status = db.GameScheduled
-	converted := analyzer.GameFromDB(preKickoffGame, proj, nflverseData.teamEPA)
-	if len(nflverseData.roleDefenseByTeam) > 0 {
-		converted.HomeRoleDefense = nflverseData.roleDefenseByTeam[g.HomeTeam]
-		converted.AwayRoleDefense = nflverseData.roleDefenseByTeam[g.AwayTeam]
-	}
-	return converted
+	return analyzer.GameFromDB(preKickoffGame, proj, nflverseData.teamEPA)
 }
 
 func mergePositions(dst, src map[string]string) {
@@ -202,7 +197,6 @@ func attachPreKickoffOddsSignals(converted *analyzer.Game, g db.Game, preKickoff
 	if quotesByGame := analyzer.BuildMarketQuotes(preKickoffOdds); len(quotesByGame) > 0 {
 		converted.Quotes = quotesByGame[g.ID]
 	}
-	converted.MarketScript = analyzer.BuildMarketScript(g.HomeTeam, g.AwayTeam, preKickoffOdds)
 }
 
 func referencedGamesFromSlips(slips []ReplayedSlip) (map[string]bool, map[string]bool) {
@@ -370,16 +364,12 @@ func isSettledResult(r parlay.Result) bool {
 }
 
 type priorNFLverseData struct {
-	teamEPA           map[string]*analyzer.TeamDefenseProfile
-	roleDefenseByTeam map[string]map[analyzer.RoleArchetype]*analyzer.RoleDefenseProfile
-	roleProfiles      map[string]analyzer.PlayerRoleProfile
-	usageByPlayer     map[string]*analyzer.PlayerUsage
-	ewmaByPlayer      map[string]*analyzer.PlayerEWMAUsage
-	roleByPlayer      map[string]analyzer.RoleArchetype
-	gamesByPlayer     map[string]map[string][]float64
-	positionByID      map[string]string
-	playersByTeam     map[string][]db.RosterPlayer
-	priorByPlayer     map[string][]db.NFLversePlayerWeek
+	teamEPA       map[string]*analyzer.TeamDefenseProfile
+	usageByPlayer map[string]*analyzer.PlayerUsage
+	gamesByPlayer map[string]map[string][]float64
+	positionByID  map[string]string
+	playersByTeam map[string][]db.RosterPlayer
+	priorByPlayer map[string][]db.NFLversePlayerWeek
 }
 
 func loadPriorNFLverse(
@@ -405,13 +395,11 @@ func loadPriorNFLverse(
 	}
 
 	seenPlayers := make(map[string]bool)
-	var priorRows []db.NFLversePlayerWeek
 	if rows, err := store.NFLversePlayerWeeksForSeasonTypes(ctx, week.Season, seasonTypes...); err == nil {
 		for _, r := range rows {
 			if !isPriorNFLverseWeek(r.SeasonType, r.WeekNum, week) {
 				continue
 			}
-			priorRows = append(priorRows, r)
 			if r.ESPNID != "" {
 				out.priorByPlayer[r.ESPNID] = append(out.priorByPlayer[r.ESPNID], r)
 			}
@@ -429,11 +417,6 @@ func loadPriorNFLverse(
 		}
 	}
 
-	if len(priorRows) > 0 {
-		out.roleProfiles = analyzer.BuildPlayerRoleProfiles(priorRows)
-		out.roleDefenseByTeam = analyzer.BuildOppRoleDefenseProfiles(priorRows, out.roleProfiles)
-	}
-
 	populatePriorNFLversePlayers(athleteIDs, &out)
 	return out
 }
@@ -448,12 +431,6 @@ func populatePriorNFLversePlayers(
 	if out.usageByPlayer == nil {
 		out.usageByPlayer = make(map[string]*analyzer.PlayerUsage, len(athleteIDs))
 	}
-	if out.ewmaByPlayer == nil {
-		out.ewmaByPlayer = make(map[string]*analyzer.PlayerEWMAUsage, len(athleteIDs))
-	}
-	if out.roleByPlayer == nil {
-		out.roleByPlayer = make(map[string]analyzer.RoleArchetype, len(athleteIDs))
-	}
 	if out.gamesByPlayer == nil {
 		out.gamesByPlayer = make(map[string]map[string][]float64, len(athleteIDs))
 	}
@@ -467,15 +444,6 @@ func populatePriorNFLversePlayers(
 		}
 		if u := analyzer.BuildPlayerUsage(filtered); u != nil {
 			out.usageByPlayer[id] = u
-		}
-		if prof, ok := out.roleProfiles[id]; ok {
-			out.ewmaByPlayer[id] = prof.EWMA
-			out.roleByPlayer[id] = prof.Role
-			if prof.Position != "" {
-				out.positionByID[id] = prof.Position
-			}
-		} else if ewma := analyzer.BuildPlayerEWMAUsage(filtered); ewma != nil {
-			out.ewmaByPlayer[id] = ewma
 		}
 		out.gamesByPlayer[id] = buildNFLversePlayerGames(filtered)
 		if out.positionByID[id] == "" {
@@ -589,24 +557,17 @@ func loadArchivedPlayerStatsForAthletes(
 			}
 		}
 		usage := nflverseData.usageByPlayer[id]
-		ewma := nflverseData.ewmaByPlayer[id]
-		role := nflverseData.roleByPlayer[id]
 		pos := positionByID[id]
 		if pos == "" {
 			pos = nflverseData.positionByID[id]
 		}
-		if role == analyzer.RoleUnknown && db.NormalizePosition(pos) == "QB" {
-			role = analyzer.RoleQB
-		}
-		if len(markets) == 0 && usage == nil && ewma == nil && pos == "" && role == analyzer.RoleUnknown {
+		if len(markets) == 0 && usage == nil && pos == "" {
 			continue
 		}
 		stats[id] = analyzer.PlayerStats{
 			Position: pos,
-			Role:     role,
 			Games:    markets,
 			Usage:    usage,
-			EWMA:     ewma,
 		}
 	}
 

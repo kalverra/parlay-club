@@ -6,213 +6,102 @@
         &larr; Back
       </a>
     {{end}}
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-xl font-semibold">Grading &amp; Analyzer Guide</h1>
-      {{if .EngineName}}
-        <span class="rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .V2Active}}border-grade-clean bg-grade-clean-soft text-grade-clean-ink{{else}}border-line-strong bg-surface text-ink-muted{{end}}">
-          Active engine: {{.EngineName}}
-        </span>
-      {{end}}
-    </div>
+    <h1 class="text-xl font-semibold">Grading &amp; Rules</h1>
     <p class="text-sm text-page-muted">
-      Every leg stays allowed. Grades score retail prices against Power-devigged market fair references (sharp books, multi-book consensus, and same-book two-way pairs), while warnings surface weather, script conflicts, nfelo ratings, and nflverse efficiency.
+      Every leg stays allowed. Hit chance, Value grade, the Parlay grade, pacing, and the construction linter read the same price and game data. Nothing here predicts a winner.
     </p>
     {{template "docs-nav" .}}
     <nav class="flex flex-wrap gap-2 pt-1 text-xs">
-      <a href="#build-grades" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Build grades</a>
-      <a href="#pillars" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Score &amp; meters</a>
-      <a href="#leg-grades" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Leg grades</a>
-      <a href="#slip-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Slip grade</a>
+      <a href="#hit-chance" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Hit chance</a>
+      <a href="#value-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Value grade</a>
+      <a href="#parlay-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Parlay grade</a>
+      <a href="#sweat-pacing" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Sweat pacing</a>
+      <a href="#lint-rules" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Construction review</a>
       <a href="#suggestions" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Pick badges</a>
-      <a href="#rules" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Warning rules</a>
     </nav>
   </div>
 
-  <section id="build-grades" class="ui-card scroll-mt-16 space-y-3 p-4" data-guide-model-card>
-    <div>
-      <h2 class="text-base font-semibold text-ink">Build Grades &amp; Market Reality</h2>
-      <p class="mt-1 text-sm text-ink-muted">
-        Build grades check ticket construction, book vig, and correlation—never a prediction that a bet will win. Every probability chip separates <span class="font-medium text-ink">Vegas Implied</span> odds, <span class="font-medium text-ink">Fair No-Vig Est.</span> benchmarks, and <span class="font-medium text-ink">Model Context</span> projections, and <span class="font-medium text-ink">Why the line is here</span> notes explain the weather, matchup, or injury context behind the posted number without double-counting it against the grade.
-      </p>
-    </div>
-    {{if .ModelCard}}
-      <div class="rounded-lg border border-line bg-surface-2 p-3 space-y-1.5">
-        <p class="text-xs font-semibold text-ink">Model card</p>
-        <ul class="list-disc space-y-1 pl-4 text-xs text-ink-muted">
-          {{range .ModelCard}}
-            <li>{{.}}</li>
-          {{end}}
-        </ul>
-      </div>
-    {{end}}
-  </section>
-
-  <section id="pillars" class="ui-card scroll-mt-16 space-y-3 p-4">
-    <div>
-      <h2 class="text-base font-semibold text-ink">How the Score Breaks Down (v2)</h2>
-      <p class="mt-1 text-sm text-ink-muted">
-        Every leg and slip is built from four rows: Price efficiency, Script, Reach, and Cap. The rows add up to the one score. Open any grade drawer to see them at the top, each with its signed points and a one-line reason; tap a row to jump to its detail.
-      </p>
-    </div>
-
+  <section class="space-y-2.5">
+    <h2 class="text-base font-semibold text-ink">The three outputs</h2>
     <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-      {{range .Pillars}}
-        <article class="min-w-0 space-y-2 rounded-lg border border-line bg-surface-2 p-3" data-guide-pillar="{{.Key}}">
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
-            <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-ink-muted">
-              Leg {{.LegWeight}} &middot; Slip {{.SlipWeight}}
-            </span>
-          </div>
-          <p class="text-xs font-medium text-ink">{{.Summary}}</p>
-          <ul class="list-disc space-y-1 pl-4 text-xs text-ink-muted">
-            {{range .Points}}
-              <li>{{.}}</li>
-            {{end}}
-          </ul>
+      {{range .Sections}}
+        <article id="{{.Anchor}}" class="ui-card scroll-mt-16 space-y-2 p-4">
+          <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
+          <p class="text-xs text-ink-muted">{{.Rule}}</p>
         </article>
       {{end}}
     </div>
-
-    <div class="rounded-lg border border-warning bg-warning-soft p-3 text-xs text-warning-ink space-y-1" data-guide-uncertainty>
-      <p class="font-semibold">High uncertainty badge</p>
-      <p>
-        Shown inside a grade breakdown when breaking injury status, a teammate-out role bump, shrinking snap/target share, or an external context signal is active. When flagged, any gated model lean leans +15 pp harder (up to 95%) on the live market anchor instead of trusting stale averages.
-      </p>
-    </div>
   </section>
 
-  <section id="leg-grades" class="ui-card scroll-mt-16 space-y-3 p-4">
-    <div>
-      <h2 class="text-base font-semibold text-ink">Leg Grades (A&ndash;F)</h2>
-      <p class="mt-1 text-sm text-ink-muted">
-        Matched legs start from the <span class="font-medium text-ink">Price efficiency</span> score against the market fair reference and cap at B (84) for Questionable status or <span class="font-medium text-ink">Unverified Price</span> and at C (72) for Out/Doubtful status. <code class="font-mono text-xs text-ink">ANYTIME_TD</code> uses a one-way hold estimate capped at B (<span class="font-medium text-ink">Unverified Price</span>). Legs with no market fair reference show <span class="font-medium text-ink">Not enough data to grade</span> with no letter, and <code class="font-mono text-xs text-ink">OTHER</code> or unmatched legs are not graded.
-      </p>
-    </div>
-
-    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {{range .Bands}}
-        <div class="rounded-lg border border-line bg-surface-2 p-3">
-          <div class="flex items-center justify-between gap-2">
-            <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.Class}}">Grade {{.Letter}}</span>
-            <span class="font-mono text-xs font-medium tabular-nums text-ink-muted">{{.Range}} pts</span>
-          </div>
-          <p class="mt-1.5 text-xs text-ink-muted">{{.Description}}</p>
-        </div>
-      {{end}}
-    </div>
-
-    <details class="rounded-lg border border-line bg-surface-2 p-3">
-      <summary class="cursor-pointer text-xs font-semibold text-ink">
-        v1 leg scoring factors &amp; sharp benchmark reference (baseline {{.Rubric.BaselineScore}})
-      </summary>
-      <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
-        {{range .Rubric.LegFactors}}
-          <li class="flex items-start justify-between gap-3 px-3 py-2.5 text-xs">
-            <div class="min-w-0">
-              <p class="font-medium text-ink">
-                {{.Label}}
-                <span class="ml-1 text-[11px] font-normal text-ink-muted">({{.Category}})</span>
-              </p>
-              <p class="mt-0.5 text-ink-muted">{{.Description}}</p>
-            </div>
-            <span class="shrink-0 font-mono font-semibold tabular-nums text-ink">{{.Delta}}</span>
-          </li>
-        {{end}}
-      </ul>
-    </details>
-  </section>
-
-  <section id="slip-grade" class="ui-card scroll-mt-16 space-y-3 p-4">
-    <div>
-      <h2 class="text-base font-semibold text-ink">Overall Slip Grade</h2>
-      <p class="mt-1 text-sm text-ink-muted">
-        Single-leg tickets mirror that leg's grade. Multi-leg tickets score the ticket's joint fair chance against the combined payout, add a Script bonus when the legs lean together, charge Reach as the hit chance falls, and record any Cap. The rows always add up to the letter, and every leg stays allowed.
-      </p>
-    </div>
-
+  <section id="value-grade-rows" class="space-y-2.5">
+    <h2 class="text-base font-semibold text-ink">What moves a Value grade</h2>
+    <p class="text-xs text-ink-muted">A leg starts at 90. Every row below adds or subtracts points, and the letter follows the total.</p>
     <ul class="space-y-2 text-xs text-ink-muted">
-      <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">Script multiplier (copula):</span> A deterministic Gaussian copula estimates joint fair probability across same-game legs and compares it against naive leg multiplication.
-      </li>
-      <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">SGP correlation tax:</span> Flags same-game stacks whose script rises together (teal Script Fit) while the book's combined odds undercut the correlated joint probability (lower Price efficiency).
-      </li>
-      <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">Leg-count neutral &amp; book cut:</span> Price efficiency stays leg-count neutral—adding fair-priced legs never lowers that component—but each added leg lowers the ticket's hit chance, so Reach charges below 25%. Multi-leg slips price the ticket's joint fair probability against the combined payout, while the drawer's Market Reality box shows the book's cut on the whole ticket as a neutral fact.
-      </li>
+      {{range .Value}}
+        <li class="ui-card flex items-start justify-between gap-3 p-3">
+          <div class="min-w-0">
+            <p class="font-medium text-ink">{{.Label}}</p>
+            <p class="mt-0.5">{{.Rule}}</p>
+          </div>
+          {{if .Points}}<span class="shrink-0 font-mono font-semibold tabular-nums text-ink">{{.Points}}</span>{{end}}
+        </li>
+      {{end}}
     </ul>
+  </section>
 
-    <details class="rounded-lg border border-line bg-surface-2 p-3">
-      <summary class="cursor-pointer text-xs font-semibold text-ink">
-        v1 slip adjustments reference
-      </summary>
-      <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
-        {{range .Rubric.SlipFactors}}
-          <li class="flex items-start justify-between gap-3 px-3 py-2.5 text-xs">
-            <div class="min-w-0">
-              <p class="font-medium text-ink">{{.Label}}</p>
-              <p class="mt-0.5 text-ink-muted">{{.Description}}</p>
-            </div>
-            <span class="shrink-0 font-mono font-semibold tabular-nums text-ink">{{.Delta}}</span>
-          </li>
-        {{end}}
-      </ul>
-    </details>
+  <section class="space-y-2.5">
+    <h2 class="text-base font-semibold text-ink">What moves a Parlay grade</h2>
+    <p class="text-xs text-ink-muted">The ticket starts from the mean Value score of its graded legs, then charges for bloat, stacked hold, and Red construction findings.</p>
+    <ul class="space-y-2 text-xs text-ink-muted">
+      {{range .Parlay}}
+        <li class="ui-card flex items-start justify-between gap-3 p-3">
+          <div class="min-w-0">
+            <p class="font-medium text-ink">{{.Label}}</p>
+            <p class="mt-0.5">{{.Rule}}</p>
+          </div>
+          {{if .Points}}<span class="shrink-0 font-mono font-semibold tabular-nums text-ink">{{.Points}}</span>{{end}}
+        </li>
+      {{end}}
+    </ul>
+  </section>
+
+  <section id="lint-rules" class="space-y-3">
+    <h2 class="text-base font-semibold text-ink">Construction review</h2>
+    <p class="text-xs text-ink-muted">Red findings charge the Parlay grade. Yellow and Green findings are heads-ups and never move it.</p>
+    <ul class="space-y-2.5">
+      {{range .Lints}}
+        <li id="{{.Anchor}}" class="ui-card scroll-mt-16 space-y-2 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
+            <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide {{.Class}}">{{.Severity}}</span>
+          </div>
+          <p class="text-xs text-ink-muted">{{.Rule}}</p>
+        </li>
+      {{end}}
+    </ul>
   </section>
 
   <section id="suggestions" class="ui-card scroll-mt-16 space-y-3 p-4">
     <div>
       <h2 class="text-base font-semibold text-ink">Pick-Board Badges</h2>
       <p class="mt-1 text-sm text-ink-muted">
-        On the pick board, nflverse usage, opponent defense ranks, injury reports, and your current slip legs surface quick signal tags.
+        nflverse usage, opponent defense ranks, injury reports, and your current slip legs surface quick tags on the pick board.
       </p>
     </div>
     <ul class="space-y-2 text-xs text-ink-muted">
       <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-positive-ink">Smash matchup:</span> High-volume player Over (&ge; 20% target share or &ge; 12 carries/game) vs. a bottom-6 defense in EPA allowed.
+        <span class="font-semibold text-positive-ink">Smash matchup:</span> High-volume player Over against a bottom-6 defense in EPA allowed.
       </li>
       <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">High volume:</span> Top-quartile snap share, target share, or WOPR even when recent yardage sits below the line.
+        <span class="font-semibold text-ink">High volume:</span> Top-quartile snap share, target share, or WOPR even when recent yardage is quiet.
       </li>
       <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-warning-ink">Role bump:</span> Teammate with a key starter marked Out who saw &ge; 15% higher snap share in earlier games.
+        <span class="font-semibold text-warning-ink">Role bump:</span> A teammate with a key starter out and a bigger snap share in earlier games.
       </li>
       <li class="rounded-lg border border-line bg-surface-2 p-3">
-        <span class="font-semibold text-ink">Fits slip:</span> Line or prop that pairs positively with a leg already on your slip.
+        <span class="font-semibold text-ink">Fits slip:</span> A line or prop that pairs well with a leg already on your slip.
       </li>
     </ul>
-  </section>
-
-  <section id="rules" class="scroll-mt-16 space-y-4">
-    <h2 class="text-base font-semibold">Warning Rules</h2>
-    {{range .Categories}}
-      <div class="space-y-2.5">
-        <h3 class="text-xs font-semibold uppercase tracking-wide text-page-muted">{{.Name}}</h3>
-        <div class="space-y-2.5">
-          {{range .Rules}}
-            <article
-              id="rule-{{.ID}}"
-              class="ui-card scroll-mt-16 p-4 space-y-2"
-            >
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h4 class="text-sm font-semibold text-ink">{{.Title}}</h4>
-                <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide {{.SeverityClass}}">
-                  {{.SeverityLabel}}
-                </span>
-              </div>
-              <p class="text-xs text-ink-muted">
-                <span class="font-semibold text-ink">Trigger:</span> {{.Threshold}}
-              </p>
-              <p class="text-xs text-ink-muted">{{.Rationale}}</p>
-              <p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs italic text-ink">
-                &ldquo;{{.Example}}&rdquo;
-              </p>
-            </article>
-          {{end}}
-        </div>
-      </div>
-    {{end}}
   </section>
 </section>
 {{end}}

@@ -75,26 +75,6 @@ type comboConflict struct {
 	Message string
 }
 
-// bookComboIneligible flags combinations that DraftKings and FanDuel
-// consistently reject on the same parlay or SGP.
-func bookComboIneligible(a *analysis) []Warning {
-	var warnings []Warning
-	for _, conflict := range ineligibleComboConflicts(a.legs) {
-		warnings = append(warnings, a.warning(ruleBookComboIneligible, Danger, conflict.Message, conflict.Legs))
-	}
-	return warnings
-}
-
-// bookComboRestricted flags same-game combinations that DraftKings or FanDuel
-// frequently restrict or drop from SGP eligibility.
-func bookComboRestricted(a *analysis) []Warning {
-	var warnings []Warning
-	for _, conflict := range restrictedComboConflicts(a.legs) {
-		warnings = append(warnings, a.warning(ruleBookComboRestricted, Warn, conflict.Message, conflict.Legs))
-	}
-	return warnings
-}
-
 // ineligibleComboConflicts returns every same-game combination DraftKings and
 // FanDuel reject: bad pairs plus mutually exclusive team totals.
 func ineligibleComboConflicts(legs []Leg) []comboConflict {
