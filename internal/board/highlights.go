@@ -78,11 +78,11 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 }
 
 // SelectHighlights scores cached board rows with analyzer.GradeLeg and
-// analyzer.Lint, returning top A Value legs and conflict-free 2- and 3-leg
-// combos built from those legs. With SlipLegs set, single legs rank by how they
-// fit the open slip: Red-adding candidates drop, Green-adding candidates lead,
-// and the rest sort by Value score. Combos are skipped on the fit path because
-// they are not scored against the open slip.
+// analyzer.Lint, returning top Good Price (analyzer.PriceTagGood) legs and
+// conflict-free 2- and 3-leg combos built from those legs. With SlipLegs set,
+// single legs rank by how they fit the open slip: Red-adding candidates drop,
+// Green-adding candidates lead, and the rest sort by Value score. Combos are
+// skipped on the fit path because they are not scored against the open slip.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -104,7 +104,7 @@ func SelectHighlights(
 		return HighlightSet{}
 	}
 
-	var aLegs []LegHighlight
+	var goodLegs []LegHighlight
 	var fitCandidates []LegHighlight
 
 	for _, row := range rows {
@@ -122,7 +122,7 @@ func SelectHighlights(
 			continue
 		}
 		report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, true)
-		if report.Value.Letter == "" {
+		if report.Value.Tag == "" {
 			continue
 		}
 		highlight := LegHighlight{
@@ -134,8 +134,8 @@ func SelectHighlights(
 			fitCandidates = append(fitCandidates, highlight)
 			continue
 		}
-		if report.Value.Letter == "A" {
-			aLegs = append(aLegs, highlight)
+		if report.Value.Tag == analyzer.PriceTagGood {
+			goodLegs = append(goodLegs, highlight)
 		}
 	}
 
@@ -147,13 +147,13 @@ func SelectHighlights(
 		}
 		selectedLegs = selectTopFitLegs(fitCandidates, opts.SlipLegs, games, maxLegs, maxPerPlayer)
 	} else {
-		slices.SortStableFunc(aLegs, compareLegHighlights)
-		selectedLegs = selectTopLegs(aLegs, maxLegs, maxPerPlayer)
+		slices.SortStableFunc(goodLegs, compareLegHighlights)
+		selectedLegs = selectTopLegs(goodLegs, maxLegs, maxPerPlayer)
 	}
 
 	var selectedParlays []ParlayHighlight
 	if maxParlays > 0 {
-		selectedParlays = selectTopParlays(aLegs, games, opts.SameGameOnly, maxParlays)
+		selectedParlays = selectTopParlays(goodLegs, games, opts.SameGameOnly, maxParlays)
 	}
 
 	return HighlightSet{

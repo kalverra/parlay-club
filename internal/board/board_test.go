@@ -1747,11 +1747,15 @@ func TestDetailPopularSortRanksByUsageBreadthProminenceAndTieBreakers(t *testing
 	for i := range tiedBuilt {
 		switch tiedBuilt[i].PlayerName {
 		case "Zay Flowers":
-			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 92}}
+			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 92}}
 		case "Alpha Beta":
-			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "B", Score: 80}}
+			tiedBuilt[i].Report = analyzer.LegReport{
+				Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 80},
+			}
 		case "Mid Grade":
-			tiedBuilt[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "B", Score: 80}}
+			tiedBuilt[i].Report = analyzer.LegReport{
+				Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 80},
+			}
 		}
 	}
 	tiedDetail := board.Detail(g, tiedBuilt, board.Query{
@@ -1797,23 +1801,23 @@ func TestScoreRowsPopulatesReportsAndSkipsOtherOrMissingGames(t *testing.T) {
 	scored := board.ScoreRows(built, games)
 	require.Len(t, scored, len(built))
 	for i := range built {
-		assert.Empty(t, built[i].Report.Value.Letter, "input rows should not be mutated")
+		assert.Empty(t, built[i].Report.Value.Tag, "input rows should not be mutated")
 	}
 
 	for _, row := range scored {
 		switch row.GameID {
 		case "401":
 			if row.Market == "OTHER" {
-				assert.Empty(t, row.Report.Value.Letter)
+				assert.Empty(t, row.Report.Value.Tag)
 				assert.Empty(t, row.Report.Hit.Percent)
 			} else {
-				assert.NotEmpty(t, row.Report.Value.Letter)
+				assert.NotEmpty(t, row.Report.Value.Tag)
 				assert.Positive(t, row.Report.Value.Score)
 				assert.NotEmpty(t, row.Report.Hit.Percent, "a priced leg shows a hit chance")
 				assert.GreaterOrEqual(t, row.Report.Hit.Band, 1)
 			}
 		case "missing":
-			assert.Empty(t, row.Report.Value.Letter)
+			assert.Empty(t, row.Report.Value.Tag)
 			assert.Empty(t, row.Report.Hit.Percent)
 		}
 	}
@@ -1885,11 +1889,11 @@ func TestDetailGroupByPlayerMergesPropsAcrossCategoriesWithGameLines(t *testing.
 	for i := range built {
 		switch built[i].PlayerName {
 		case "Josh Allen":
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 91}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 91}}
 		case "James Cook":
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "C", Score: 70}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 70}}
 		default:
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "B", Score: 82}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 82}}
 		}
 	}
 
@@ -1935,13 +1939,13 @@ func TestDetailGroupByGradeBucketsIndividualSidesAndSorts(t *testing.T) {
 	for i := range built {
 		switch {
 		case built[i].PlayerName == "Josh Allen" && built[i].Side == "OVER":
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 92}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 92}}
 		case built[i].PlayerName == "Josh Allen" && built[i].Side == "UNDER":
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "D", Score: 58}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 58}}
 		case built[i].PlayerName == "James Cook":
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "A", Score: 95}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 95}}
 		case built[i].Market == "ML":
-			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Letter: "F", Score: 40}}
+			built[i].Report = analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 40}}
 		}
 	}
 
@@ -1950,30 +1954,27 @@ func TestDetailGroupByGradeBucketsIndividualSidesAndSorts(t *testing.T) {
 		Now:     kickoff.Add(-time.Hour),
 	})
 	assert.Equal(t, board.GroupByGrade, detail.GroupBy)
-	require.Len(t, detail.Sections, 4, "empty B and C buckets are omitted")
+	require.Len(t, detail.Sections, 3, "empty Fair Price bucket is omitted")
 
-	assert.Equal(t, "grade_a", detail.Sections[0].Key)
-	assert.Equal(t, "Grade A", detail.Sections[0].Label)
-	assert.Equal(t, "A", detail.Sections[0].Badge)
+	assert.Equal(t, "price_good", detail.Sections[0].Key)
+	assert.Equal(t, "Good Price", detail.Sections[0].Label)
+	assert.Equal(t, "Good Price", detail.Sections[0].Badge)
 	require.Len(t, detail.Sections[0].Options, 2)
 	assert.Equal(t, "James Cook Over 64.5 Rush Yds", detail.Sections[0].Options[0].Text)
 	assert.Equal(t, "Josh Allen Over 245.5 Pass Yds", detail.Sections[0].Options[1].Text)
 
-	assert.Equal(t, "grade_d", detail.Sections[1].Key)
-	assert.Equal(t, "D", detail.Sections[1].Badge)
-	require.Len(t, detail.Sections[1].Options, 1)
+	assert.Equal(t, "price_rip_off", detail.Sections[1].Key)
+	assert.Equal(t, "Rip Off", detail.Sections[1].Label)
+	assert.Equal(t, "Rip Off", detail.Sections[1].Badge)
+	require.Len(t, detail.Sections[1].Options, 2)
 	assert.Equal(t, "Josh Allen Under 245.5 Pass Yds", detail.Sections[1].Options[0].Text)
+	assert.Equal(t, "BUF ML", detail.Sections[1].Options[1].Text)
 
-	assert.Equal(t, "grade_f", detail.Sections[2].Key)
-	assert.Equal(t, "F", detail.Sections[2].Badge)
+	assert.Equal(t, "ungraded", detail.Sections[2].Key)
+	assert.Equal(t, "Ungraded", detail.Sections[2].Label)
+	assert.Empty(t, detail.Sections[2].Badge)
 	require.Len(t, detail.Sections[2].Options, 1)
-	assert.Equal(t, "BUF ML", detail.Sections[2].Options[0].Text)
-
-	assert.Equal(t, "ungraded", detail.Sections[3].Key)
-	assert.Equal(t, "Ungraded", detail.Sections[3].Label)
-	assert.Empty(t, detail.Sections[3].Badge)
-	require.Len(t, detail.Sections[3].Options, 1)
-	assert.Equal(t, "Over 47.5", detail.Sections[3].Options[0].Text)
+	assert.Equal(t, "Over 47.5", detail.Sections[2].Options[0].Text)
 }
 
 func TestDetailTabsRetainEmptyNarrowedCategory(t *testing.T) {

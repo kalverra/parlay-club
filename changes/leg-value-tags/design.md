@@ -175,7 +175,7 @@ their web query callers)
 Risk: low (pure in-memory board, explorer, and replay logic with thorough unit and handler test coverage and no
 persistence changes)
 
-- [ ] Update `SelectHighlights`, `gradeSections`, and `groupGradeScore` in `internal/board` to use `Value.Tag` and
+- [x] Update `SelectHighlights`, `gradeSections`, and `groupGradeScore` in `internal/board` to use `Value.Tag` and
       `analyzer.PriceTagGood` (`price_good` / `price_fair` / `price_rip_off` buckets), and update `internal/board`
       tests.
 - [ ] Replace `ExploreQuery.Grades` / `ExploreResult.GradeCounts` with `PriceTags` / `PriceTagCounts` in

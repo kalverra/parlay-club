@@ -74,11 +74,11 @@ func TestSelectHighlightsKeepsAValueLegsAndDeduplicates(t *testing.T) {
 		ExcludePicked: true,
 	})
 
-	require.Len(t, got.Legs, 4, "picked row, C-grade row, and duplicate qb1 market should be filtered")
+	require.Len(t, got.Legs, 4, "picked row, Rip Off row, and duplicate qb1 market should be filtered")
 	for _, leg := range got.Legs {
-		assert.Equal(t, "A", leg.Report.Value.Letter)
+		assert.Equal(t, analyzer.PriceTagGood, leg.Report.Value.Tag)
 		assert.NotEmpty(t, leg.Reason)
-		assert.NotEqual(t, -500, leg.Row.Odds, "a C Value price never surfaces in cleanest builds")
+		assert.NotEqual(t, -500, leg.Row.Odds, "a Rip Off price never surfaces in cleanest builds")
 	}
 	assert.Equal(t, "James Cook", got.Legs[0].Row.PlayerName)
 	assert.Equal(t, "Xavier Worthy", got.Legs[1].Row.PlayerName)
@@ -193,12 +193,12 @@ func TestSelectHighlightsFitRankingDropsRedAndLiftsGreen(t *testing.T) {
 		markets := make(map[string]bool, len(got.Legs))
 		for _, leg := range got.Legs {
 			markets[leg.Row.Market] = true
-			assert.Equal(t, "A", leg.Report.Value.Letter)
+			assert.Equal(t, analyzer.PriceTagGood, leg.Report.Value.Tag)
 		}
 		assert.True(t, markets["PASS_YDS"])
 		assert.True(t, markets["REC_YDS"])
 		assert.True(t, markets["SPREAD"])
-		require.NotEmpty(t, got.Parlays, "cross-game A legs build clean combos")
+		require.NotEmpty(t, got.Parlays, "cross-game Good Price legs build clean combos")
 	})
 }
 
@@ -293,8 +293,22 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 		t.Parallel()
 
 		games := map[string]analyzer.Game{
-			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
-			"g2": {ID: "g2", Home: "KC", Away: "LV"},
+			"g1": {
+				ID: "g1", Home: "BUF", Away: "MIA",
+				Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
+					{MarketType: "SPREAD", Team: "BUF", Side: "TEAM", HasLine: true, LineScaled: -3_500_000}: {
+						MedianImplied: 0.54, HoldPct: 0.04, BookCount: 4,
+					},
+				},
+			},
+			"g2": {
+				ID: "g2", Home: "KC", Away: "LV",
+				Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
+					{MarketType: "SPREAD", Team: "KC", Side: "TEAM", HasLine: true, LineScaled: -3_500_000}: {
+						MedianImplied: 0.54, HoldPct: 0.04, BookCount: 4,
+					},
+				},
+			},
 		}
 		rows := []board.Row{
 			{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-3.5), Odds: -110},

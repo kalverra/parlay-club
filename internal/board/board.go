@@ -1142,30 +1142,29 @@ func playerSections(game db.Game, rows []Row, mode Sort, signals BoardSignals, b
 	return sections
 }
 
-var gradeBucketOrder = []string{"A", "B", "C", "D", "F"}
-
 func gradeSections(game db.Game, rows []Row, mode Sort, signals BoardSignals, breadth map[string]int) []DetailSection {
-	buckets := make(map[string][]Row, len(gradeBucketOrder)+1)
+	tagOrder := analyzer.PriceTags()
+	buckets := make(map[analyzer.PriceTag][]Row, len(tagOrder)+1)
 	for _, row := range rows {
-		letter := row.Report.Value.Letter
-		switch letter {
-		case "A", "B", "C", "D", "F":
-			buckets[letter] = append(buckets[letter], row)
+		tag := row.Report.Value.Tag
+		switch tag {
+		case analyzer.PriceTagGood, analyzer.PriceTagFair, analyzer.PriceTagRipOff:
+			buckets[tag] = append(buckets[tag], row)
 		default:
 			buckets[""] = append(buckets[""], row)
 		}
 	}
 	var sections []DetailSection
-	for _, letter := range gradeBucketOrder {
-		bucketRows := buckets[letter]
+	for _, tag := range tagOrder {
+		bucketRows := buckets[tag]
 		if len(bucketRows) == 0 {
 			continue
 		}
 		sortGradeRows(game, bucketRows, mode, signals, breadth)
 		sections = append(sections, DetailSection{
-			Key:     "grade_" + strings.ToLower(letter),
-			Label:   "Grade " + letter,
-			Badge:   letter,
+			Key:     "price_" + tag.Slug(),
+			Label:   string(tag),
+			Badge:   string(tag),
 			Count:   len(bucketRows),
 			Options: bucketRows,
 		})
@@ -1523,7 +1522,7 @@ func sortLineGroups(game db.Game, groups []LineGroup, mode Sort, signals BoardSi
 func groupGradeScore(group LineGroup) int {
 	best := -1
 	for _, option := range group.Options {
-		if option.Report.Value.Letter == "" {
+		if option.Report.Value.Tag == "" {
 			continue
 		}
 		if option.Report.Value.Score > best {

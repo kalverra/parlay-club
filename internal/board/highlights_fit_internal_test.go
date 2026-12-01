@@ -55,7 +55,7 @@ func TestSelectTopFitLegsDropsRedAndLiftsGreen(t *testing.T) {
 		{Row: greenRow, Report: analyzer.GradeLeg(RowToAnalyzerLeg(greenRow), games["g1"], true), Reason: "green"},
 		{Row: redRow, Report: analyzer.GradeLeg(RowToAnalyzerLeg(redRow), games["g1"], true), Reason: "red"},
 	}
-	require.Equal(t, "A", candidates[0].Report.Value.Letter)
+	require.Equal(t, analyzer.PriceTagFair, candidates[0].Report.Value.Tag)
 	assert.Less(t, candidates[1].Report.Value.Score, candidates[0].Report.Value.Score,
 		"the green candidate has the lower Value score")
 
