@@ -454,7 +454,7 @@ Risk: medium (board sort and group plus highlights have unit tests; research lay
 
 - [x] Replace `Row.Grade` with `Row.Report`, move board sort and group to the Value letter, and render the two pills on
       board rows and the explorer, with board and explorer tests.
-- [ ] Render the research bet page with both pills and receipts plus the Line context list (wind and rain, injury
+- [x] Render the research bet page with both pills and receipts plus the Line context list (wind and rain, injury
       status, last-5 median vs. line, matchup rank), removing the build-grade, pillar, and factor blocks, with handler
       tests.
 - [ ] Rank highlights by Value grade and the linter (drop Red, lift Green), keeping the latency budget test green, and

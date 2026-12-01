@@ -143,15 +143,6 @@ type GradeFactorView struct {
 	Detail    string
 }
 
-// AnalyzerWarningView is one banner card.
-type AnalyzerWarningView struct {
-	Rule     string
-	Severity string
-	Class    string
-	Message  string
-	Legs     []AnalyzerLegView
-}
-
 // AnalyzerLegView is one leg a warning names, with the person who owns it.
 type AnalyzerLegView struct {
 	LegID     int64

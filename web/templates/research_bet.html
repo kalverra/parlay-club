@@ -41,11 +41,7 @@
               </p>
             </div>
             <div class="shrink-0 text-right">
-              {{if or .View.Grade.Letter .View.Grade.ThinData}}
-                {{template "build-grade-l1" (dict "Grade" .View.Grade "HeaderLabel" (printf "Build grade: %s (%d/100)" .View.Grade.DisplayGrade .View.Grade.Score) "GuideHref" (printf "/docs/grading?from=%s#leg-grades" .View.ReturnURL) "IsSlip" false "Label" "" "Compact" true "EmptyText" "No scoring factors were applied to this bet." "ShowVegas" false)}}
-              {{else}}
-                <span class="inline-block rounded-full border px-2 py-0.5 text-sm font-semibold {{.View.Grade.Class}}">&mdash;</span>
-              {{end}}
+              <div class="flex justify-end">{{template "leg-review-pills" .View.Review}}</div>
               <p class="mt-1 text-xs text-ink-muted">
                 {{if .View.Implied}}<span class="font-medium text-ink" title="Implied chance from odds">{{.View.Implied}} implied</span> &middot; {{end}}<span class="font-mono text-sm font-semibold tabular-nums text-ink">{{.View.OddsText}}</span>
               </p>
@@ -103,19 +99,6 @@
     <div class="ui-card p-4" data-snapshot-section>
       <div class="flex items-center justify-between gap-2">
         <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">FD vs DK snapshot</h2>
-        {{if or .View.Grade.HitChance .View.Grade.PayoutLabel}}
-          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {{if .View.Grade.HitChance}}
-              <span class="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-ink">
-                <span class="text-[9px] font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Model Context">Model Context</span>
-                <span class="font-mono font-semibold tabular-nums">{{.View.Grade.HitChance}}</span>
-              </span>
-            {{end}}
-            {{if .View.Grade.PayoutLabel}}
-              <span class="rounded-full border px-1.5 py-0.5 font-semibold {{.View.Grade.PayoutToneClass}}">{{.View.Grade.PayoutLabel}}</span>
-            {{end}}
-          </div>
-        {{end}}
       </div>
 
       {{if .View.Pricing.SnapshotBooks}}
@@ -153,36 +136,25 @@
         </p>
       {{end}}
 
-      {{if .View.Grade.Pillars}}
-        <div class="mt-3 grid grid-cols-2 gap-2" data-research-pillars>
-          {{range .View.Grade.Pillars}}
-            <div class="rounded-lg border border-line bg-surface-2 p-2.5" data-pillar="{{.Key}}">
-              <div class="flex items-center justify-between gap-2 text-[11px]">
-                <span class="min-w-0 truncate font-medium text-ink">{{.Label}}</span>
-                <span class="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums {{.ToneClass}}">{{.Score}}</span>
-              </div>
-              <div class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-ink/15">
-                <div class="h-full rounded-full {{.BarClass}}" style="width: {{.Score}}%"></div>
-              </div>
-              {{if .Summary}}
-                <p class="mt-1 text-[11px] leading-snug text-ink-muted">{{.Summary}}</p>
-              {{end}}
-            </div>
-          {{end}}
-        </div>
-      {{end}}
-
-      {{if .View.Warnings}}
-        <div class="mt-3 space-y-2" data-research-warnings>
-          {{range .View.Warnings}}
-            <div class="rounded-lg border px-3 py-2 {{.Class}}">
-              <p class="text-xs font-semibold">{{.Severity}} &middot; {{.Rule}}</p>
-              <p class="mt-0.5 text-[11px]">{{.Message}}</p>
-            </div>
-          {{end}}
-        </div>
-      {{end}}
     </div>
+
+    <!-- Line context -->
+    {{if .View.LineContext}}
+      <div class="ui-card space-y-3 p-4" data-line-context>
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Line context</h2>
+        <dl class="divide-y divide-line rounded-lg border border-line">
+          {{range .View.LineContext}}
+            <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
+              <div class="min-w-0">
+                <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
+                {{if .Detail}}<dd class="mt-0.5 text-[11px] text-ink-muted">{{.Detail}}</dd>{{end}}
+              </div>
+              <dd class="shrink-0 text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
+            </div>
+          {{end}}
+        </dl>
+      </div>
+    {{end}}
 
     <!-- Player research -->
     {{if .View.Player}}
@@ -297,40 +269,6 @@
         </div>
       </div>
     {{end}}
-
-    <!-- Detailed breakdown (lower fold) -->
-    <div class="ui-card space-y-3 p-4" data-grade-breakdown>
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Grade &amp; analyzer</h2>
-        <span class="text-[11px] text-ink-muted">{{.View.Grade.Score}}/100</span>
-      </div>
-      {{if .View.Grade.Letter}}
-        <div class="text-xs">
-          {{template "grade-breakdown" (dict "Grade" .View.Grade "HeaderLabel" (printf "Build grade: %s (%d/100)" .View.Grade.DisplayGrade .View.Grade.Score) "GuideHref" (printf "/docs/grading?from=%s#leg-grades" .View.ReturnURL) "IsSlip" false "EmptyText" "No scoring factors were applied to this bet.")}}
-        </div>
-      {{end}}
-      {{if .View.Grade.Factors}}
-        <ul class="space-y-1.5">
-          {{range .View.Grade.Factors}}
-            <li class="flex items-start justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2">
-              <div class="min-w-0">
-                <p class="text-xs font-medium text-ink">{{.Label}}</p>
-                {{if .Detail}}<p class="mt-0.5 text-[11px] text-ink-muted">{{.Detail}}</p>{{end}}
-              </div>
-              <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-danger-ink{{else}}text-ink-muted{{end}}">
-                {{.DeltaText}}
-              </span>
-            </li>
-          {{end}}
-        </ul>
-      {{else if not .View.Grade.Pillars}}
-        <p class="text-sm text-ink-muted">No scoring factors were applied to this bet.</p>
-      {{end}}
-
-      {{if not .View.Warnings}}
-        <p class="text-[11px] text-ink-muted">No analyzer warnings on this bet.</p>
-      {{end}}
-    </div>
 
     {{if .View.Pricing.HasPrices}}
       <details class="ui-card group p-4" data-all-books>

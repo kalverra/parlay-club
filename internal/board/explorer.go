@@ -432,28 +432,6 @@ func exploreRowMatches(row Row, game analyzer.Game, hasGame bool, needle string)
 	return false
 }
 
-// ExploreReason names the factor that moved the grade the most, preferring the
-// positive one when a positive and a negative tie. The explorer and the per-bet
-// page share it so one rule names the top factor everywhere.
-func ExploreReason(grade analyzer.LegGrade) string {
-	best := analyzer.GradeFactor{}
-	found := false
-	for _, factor := range grade.Factors {
-		if factor.Delta == 0 {
-			continue
-		}
-		if !found || absInt(factor.Delta) > absInt(best.Delta) ||
-			(absInt(factor.Delta) == absInt(best.Delta) && factor.Delta > best.Delta) {
-			best = factor
-			found = true
-		}
-	}
-	if !found {
-		return "Balanced profile"
-	}
-	return best.Label
-}
-
 // ValueReason names the value factor that moved the score the most, preferring
 // the positive one when a positive and a negative tie. The explorer uses it so
 // the top factor matches the value receipt.

@@ -1927,26 +1927,27 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, "Your book")
 	assert.Contains(t, body, "De-vig fair")
 	assert.Contains(t, body, ">fanduel<")
-	assert.Contains(t, body, "Grade &amp; analyzer")
-	assert.Contains(t, body, "data-grade-scope")
-	assert.Contains(t, body, "data-build-descriptor")
-	assert.Contains(t, body, "data-grade-drawer")
-	assert.Contains(t, body, "data-ground-rule-banner")
-	assert.Contains(t, body, "data-market-reality")
-	assert.Contains(t, body, "data-slip-diagnostics")
-	assert.Contains(t, body, `data-provenance="Vegas Implied"`)
 	assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`)
-	assert.Contains(t, body, `data-provenance="Model Context"`)
-	assert.NotContains(t, body, `data-diag-row="hit_rate"`, "a single leg's drawer has no slip Reach band")
+	assert.Contains(t, body, "data-leg-review")
+	assert.Contains(t, body, `data-chance-pill="`)
+	assert.Contains(t, body, `data-value-pill="`)
+	assert.Contains(t, body, "data-chance-receipt")
+	assert.Contains(t, body, "data-value-receipt")
+	assert.Contains(t, body, "data-line-context")
+	assert.Contains(t, body, "Line context")
+	assert.Contains(t, body, `data-line-context-row="Injury report"`)
+	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
+	assert.Contains(t, body, "265 vs. 265.5")
+	assert.NotContains(t, body, "data-research-pillars")
+	assert.NotContains(t, body, "data-research-warnings")
+	assert.NotContains(t, body, "data-grade-breakdown")
+	assert.NotContains(t, body, "data-build-descriptor")
+	assert.NotContains(t, body, "Grade &amp; analyzer")
+	assert.NotContains(t, body, "Build grade")
+	assert.NotContains(t, body, "No scoring factors were applied to this bet.")
+	assert.NotContains(t, body, `data-provenance="Vegas Implied"`)
+	assert.NotContains(t, body, `data-provenance="Model Context"`)
 	assert.NotContains(t, body, "Lottery ticket")
-	assert.Contains(t, body, "data-layer3-why")
-	assert.Contains(t, body, `data-why-popover="implied_prob"`)
-	assert.Contains(t, body, `data-why-popover="vig_hold"`)
-	assert.Contains(t, body, `data-why-popover="corr_tax"`)
-	assert.NotContains(t, body, `data-why-popover="already_priced_in"`)
-	assert.NotContains(t, body, "Already in the line")
-	assert.NotContains(t, body, "Likely Priced In")
-	assert.Contains(t, body, "data-model-card")
 	assert.NotContains(t, body, "+EV")
 	assert.Contains(t, body, "Last 5 Games · Pass Yds")
 	assert.Contains(t, body, "L5 Hit")
@@ -1958,12 +1959,88 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Empty(t, refresher.propsSynced, "bet research must not fetch props")
 }
 
+func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+
+	now := time.Now().UTC()
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID:    "3918298",
+			Team:         "BUF",
+			ESPNTeamID:   "2",
+			FullName:     "Josh Allen",
+			Position:     "QB",
+			InjuryStatus: "Questionable",
+			UpdatedAt:    now,
+		},
+	}))
+	_, err := fixture.store.SetGameWeather(t.Context(), game.ID, 55, 14, 22, 0.18, now)
+	require.NoError(t, err)
+
+	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "BUF",
+			DefPassEPAAllowed: 0.03,
+			DefRushEPAAllowed: 0.08,
+			UpdatedAt:         now,
+		},
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "MIA",
+			DefPassEPAAllowed: 0.14,
+			DefRushEPAAllowed: 0.11,
+			UpdatedAt:         now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil,
+	)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, "data-line-context")
+	assert.Contains(t, body, "Line context")
+	assert.Contains(t, body, `data-line-context-row="Weather"`)
+	assert.Contains(t, body, "14 mph wind")
+	assert.Contains(t, body, "0.18 in rain")
+	assert.Contains(t, body, `data-line-context-row="Injury report"`)
+	assert.Contains(t, body, "Questionable")
+	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
+	assert.Contains(t, body, "265 vs. 265.5")
+	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
+	assert.Contains(t, body, "Def #2")
+}
+
 func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
 	now := time.Now().UTC()
+	_, err := fixture.store.SetGameWeather(t.Context(), game.ID, 61, 9, 15, 0, now)
+	require.NoError(t, err)
 
 	row := func(book, market, team, side string, line *float64, price int) db.Odds {
 		return db.Odds{
@@ -1977,7 +2054,7 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 			FetchedAt:  now,
 		}
 	}
-	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+	_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
 		row("draftkings", "SPREAD", "BUF", "TEAM", new(-3.5), -110),
 		row("draftkings", "SPREAD", "MIA", "TEAM", new(3.5), -110),
 		row("fanduel", "SPREAD", "BUF", "TEAM", new(-3.0), -105),
@@ -2072,6 +2149,12 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "Questionable")
 	assert.Contains(t, body, "Full game sheet")
 	assert.Contains(t, body, "De-vig fair")
+	assert.Contains(t, body, "Line context")
+	assert.Contains(t, body, `data-line-context-row="Weather"`)
+	assert.Contains(t, body, "9 mph wind")
+	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
+	assert.Contains(t, body, "MIA defense #2")
+	assert.NotContains(t, body, "data-research-warnings")
 	assert.Contains(t, body, "More in this game", "the same game's other markets stay reachable")
 	assert.NotContains(t, body, "Player research")
 	assert.Empty(t, refresher.propsSynced)
@@ -2505,26 +2588,24 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	bodyDK := recDK.Body.String()
 
 	assert.Contains(t, bodyDK, `data-side-badge="OVER"`)
-	assert.Contains(t, bodyDK, "data-research-pillars")
+	assert.Contains(t, bodyDK, "data-line-context")
 	assert.Contains(t, bodyDK, "Compare all 3 books")
 
 	snapshotIdx := strings.Index(bodyDK, "data-fdk-snapshot")
-	pillarsIdx := strings.Index(bodyDK, "data-research-pillars")
+	contextIdx := strings.Index(bodyDK, "data-line-context")
 	playerIdx := strings.Index(bodyDK, `id="research-panel"`)
-	breakdownIdx := strings.Index(bodyDK, "data-grade-breakdown")
 	allBooksIdx := strings.Index(bodyDK, "data-all-books")
 
 	require.Greater(t, snapshotIdx, -1)
-	require.Greater(t, pillarsIdx, snapshotIdx)
-	require.Greater(t, playerIdx, pillarsIdx)
-	require.Greater(t, breakdownIdx, playerIdx)
-	require.Greater(t, allBooksIdx, breakdownIdx)
+	require.Greater(t, contextIdx, snapshotIdx)
+	require.Greater(t, playerIdx, contextIdx)
+	require.Greater(t, allBooksIdx, playerIdx)
 
 	// Collapsed <details> must not start open.
 	assert.NotContains(t, bodyDK[allBooksIdx:allBooksIdx+40], " open")
 
 	// Snapshot contains DK before FD, and excludes betmgm.
-	snapshotBlock := bodyDK[snapshotIdx:pillarsIdx]
+	snapshotBlock := bodyDK[snapshotIdx:contextIdx]
 	dkCardIdx := strings.Index(snapshotBlock, `data-snapshot-book="draftkings"`)
 	fdCardIdx := strings.Index(snapshotBlock, `data-snapshot-book="fanduel"`)
 	require.Greater(t, dkCardIdx, -1)
@@ -2543,7 +2624,7 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	bodyFD := recFD.Body.String()
 
 	fdSnapStart := strings.Index(bodyFD, "data-fdk-snapshot")
-	fdSnapEnd := strings.Index(bodyFD, "data-research-pillars")
+	fdSnapEnd := strings.Index(bodyFD, "data-line-context")
 	require.Greater(t, fdSnapStart, -1)
 	require.Greater(t, fdSnapEnd, fdSnapStart)
 	fdSnapshotBlock := bodyFD[fdSnapStart:fdSnapEnd]

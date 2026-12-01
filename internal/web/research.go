@@ -178,8 +178,8 @@ type BetResearchView struct {
 	ImpliedHuman    string
 	LineInput       string
 	Reason          string
-	Grade           GradeView
-	Warnings        []AnalyzerWarningView
+	Review          LegReviewView
+	LineContext     []LineContextView
 	Pricing         BetPricingView
 	Player          *PlayerResearchView
 	TeamContext     *TeamBetContextView
@@ -191,6 +191,15 @@ type BetResearchView struct {
 	GameSheetHref   string
 	Missing         bool
 	MissingMessage  string
+}
+
+// LineContextView is one plain fact about the number behind a bet: the
+// forecast, the player's injury status, the last-5 median against the line, or
+// the opponent's matchup rank. These are facts, not scores.
+type LineContextView struct {
+	Label  string
+	Value  string
+	Detail string
 }
 
 // BetPricingView compares the cached books for one selection.
@@ -629,7 +638,6 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	games, stats := analyzer.LoadBoardSignals(
 		ctx, h.deps.Store, now, game.WeekID, []db.Game{game}, rowPlayerIDs([]board.Row{*bet}),
 	)
-	grade := analyzer.ScoreLeg(board.RowToAnalyzerLeg(*bet), games, stats)
 
 	view.Missing = false
 	view.MissingMessage = ""
@@ -658,9 +666,10 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.ImpliedHuman = formatImpliedHuman(parlay.ImpliedProb(bet.Odds))
 	view.LineInput = researchLineText(bet.Line)
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
-	view.Grade = LegGradeView(grade)
-	view.Reason = board.ExploreReason(grade)
-	view.Warnings = betWarnings(*bet, games, stats)
+	analyzedGame, hasGame := games[game.ID]
+	report := analyzer.GradeLeg(board.RowToAnalyzerLeg(*bet), analyzedGame, hasGame)
+	view.Review = legReviewView(report)
+	view.Reason = board.ValueReason(report.Value)
 	switch bet.Team {
 	case game.AwayTeam:
 		view.TeamLogo = view.AwayLogo
@@ -688,6 +697,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 			view.GameSheetHref = "/research?game_id=" + url.QueryEscape(game.ID)
 		}
 	}
+	view.LineContext = buildLineContext(game, *bet, view.Player, view.TeamContext, analyzedGame)
 
 	rawSlipID := query.Get("slip_id")
 	var slipID int64
@@ -767,32 +777,147 @@ func rowPlayerIDs(rows []board.Row) []string {
 	return ids
 }
 
-// betWarnings runs the analyzer over the bet on its own and returns the
-// warnings that name it.
-func betWarnings(
-	row board.Row,
-	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
-) []AnalyzerWarningView {
-	leg := board.RowToAnalyzerLeg(row)
-	if leg.ID == 0 {
-		leg.ID = 1
+// buildLineContext collects the plain facts behind the bet's number. It never
+// scores anything; the value receipt owns the score.
+func buildLineContext(
+	game db.Game,
+	bet board.Row,
+	player *PlayerResearchView,
+	team *TeamBetContextView,
+	analyzed analyzer.Game,
+) []LineContextView {
+	rows := make([]LineContextView, 0, 4)
+	if row, ok := lineContextWeather(game); ok {
+		rows = append(rows, row)
 	}
-	evaluation := analyzer.EvaluateSlip([]analyzer.Leg{leg}, games, stats)
-	warnings := make([]AnalyzerWarningView, 0, len(evaluation.Warnings))
-	for _, warning := range evaluation.Warnings {
-		if len(warning.LegIDs) > 0 && !slices.Contains(warning.LegIDs, leg.ID) {
+	if player != nil {
+		rows = append(rows, lineContextInjury(player))
+		if row, ok := lineContextMedian(player); ok {
+			rows = append(rows, row)
+		}
+	}
+	if row, ok := lineContextMatchup(player, team, bet, analyzed); ok {
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// lineContextWeather reads the forecast the old wind and rain warnings used.
+func lineContextWeather(game db.Game) (LineContextView, bool) {
+	if game.Indoor {
+		return LineContextView{
+			Label:  "Weather",
+			Value:  "Indoor",
+			Detail: "No wind or rain in the forecast.",
+		}, true
+	}
+	text := betWeatherText(game)
+	if text == "" {
+		return LineContextView{}, false
+	}
+	return LineContextView{
+		Label:  "Weather",
+		Value:  text,
+		Detail: "Forecast at kickoff.",
+	}, true
+}
+
+// lineContextInjury reads the player's latest injury designation.
+func lineContextInjury(player *PlayerResearchView) LineContextView {
+	status := strings.TrimSpace(player.InjuryStatus)
+	if status == "" {
+		return LineContextView{
+			Label:  "Injury report",
+			Value:  "No designation",
+			Detail: "No injury status on the latest report.",
+		}
+	}
+	return LineContextView{
+		Label:  "Injury report",
+		Value:  status,
+		Detail: fmt.Sprintf("Latest status for %s.", player.Name),
+	}
+}
+
+// lineContextMedian compares the player's last-5 median with the bet's line.
+func lineContextMedian(player *PlayerResearchView) (LineContextView, bool) {
+	median := strings.TrimSpace(player.L5Median)
+	if median == "" {
+		return LineContextView{}, false
+	}
+	market := strings.TrimSpace(player.ActiveMarketName)
+	if player.HasLine && strings.TrimSpace(player.LineStr) != "" {
+		detail := "Line " + player.LineStr
+		if market != "" {
+			detail += " · " + market
+		}
+		return LineContextView{
+			Label:  "Last-5 median",
+			Value:  fmt.Sprintf("%s vs. %s", median, player.LineStr),
+			Detail: detail,
+		}, true
+	}
+	detail := "Median across the last five games."
+	if market != "" {
+		detail = market + " median across the last five games."
+	}
+	return LineContextView{
+		Label:  "Last-5 median",
+		Value:  median,
+		Detail: detail,
+	}, true
+}
+
+// lineContextMatchup names the opponent's defensive rank by EPA allowed.
+func lineContextMatchup(
+	player *PlayerResearchView,
+	team *TeamBetContextView,
+	bet board.Row,
+	analyzed analyzer.Game,
+) (LineContextView, bool) {
+	if player != nil {
+		badge := player.OppPosBadge
+		if badge == nil {
+			badge = player.OppOverallBadge
+		}
+		if badge != nil {
+			detail := "Opponent's defense by EPA allowed."
+			if player.Matchup != nil && player.Matchup.Opponent != "" {
+				detail = player.Matchup.Opponent + " defense by EPA allowed."
+			}
+			return LineContextView{Label: "Matchup rank", Value: badge.Label, Detail: detail}, true
+		}
+	}
+	if split, rank, ok := analyzer.MatchupDefenseRank(bet.Market, analyzed.OpponentEPA(bet.Team)); ok {
+		return LineContextView{
+			Label:  "Matchup rank",
+			Value:  fmt.Sprintf("#%d vs %s", rank, split),
+			Detail: "Opponent's defense by EPA allowed.",
+		}, true
+	}
+	return lineContextTeamMatchup(team)
+}
+
+// lineContextTeamMatchup names the opponent's overall defensive rank for a
+// game-market bet.
+func lineContextTeamMatchup(team *TeamBetContextView) (LineContextView, bool) {
+	if team == nil {
+		return LineContextView{}, false
+	}
+	for _, side := range team.Teams {
+		if side.Team == "" || side.Team == team.BetTeam {
 			continue
 		}
-		label, class := analyzerSeverity(warning.Severity)
-		warnings = append(warnings, AnalyzerWarningView{
-			Rule:     warning.Rule,
-			Severity: label,
-			Class:    class,
-			Message:  warning.Message,
-		})
+		if !side.HasEPA || side.DefOverall == "" || side.DefOverall == "—" {
+			continue
+		}
+		return LineContextView{
+			Label:  "Matchup rank",
+			Value:  fmt.Sprintf("%s defense %s", side.Team, side.DefOverall),
+			Detail: "Overall defensive rank by EPA allowed.",
+		}, true
 	}
-	return warnings
+	return LineContextView{}, false
 }
 
 // betBookPrice is one book's chosen cached price for the bet.
