@@ -487,7 +487,7 @@ Risk: medium (the compiler catches Go readers; template parse tests and the dead
       `ContextSignal`, model lean, and every context warning (including `hook` and `chalk`), plus `internal/modelv2`,
       `ml/`, and the `train-v2` mise task; strip grading-only fields from `Game` and `PlayerStats` while keeping the
       research loaders.
-- [ ] Rebuild `/docs/grading` from `analyzer.Catalog()` with the new anchors, and repoint every help bubble, with docs
+- [x] Rebuild `/docs/grading` from `analyzer.Catalog()` with the new anchors, and repoint every help bubble, with docs
       handler tests.
 - [ ] Docs: rewrite `docs/reference/analyzer-rules.md` and trim `docs/reference/odds-math.md` to the math still used; in
       `GLOSSARY.md` remove Build grade, Grade breakdown, Price efficiency, Reach, On pace, Leg fit, Leg role, Model

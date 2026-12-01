@@ -95,9 +95,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /record`             | Season Record Book for the active group (optional `?season=`)                                    |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
-| `GET /docs/grading`       | Grading & Analyzer Guide inside Docs; same page as `/analyzer/guide`                             |
+| `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
-| `GET /analyzer/guide`     | Grading & Analyzer Guide: live `A`–`F` rubric, pick-board badges, and every warning rule         |
+| `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Value grade, Parlay grade, pacing, and the linter     |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
 The bottom bar has five destinations: Groups (`/`), This week (`/groups/{active}/week`), Research (`/research`), Record
@@ -449,11 +449,11 @@ graded leg cards linking to `/slips/{id}`. See [Record Book](../concepts/record-
 `GET /analyzer/guide` renders the Grading & Analyzer Guide behind `RequireUser` and `Scope`, with an optional `?from=`
 back-link path. `GET /docs/grading` serves the same page as an alias inside Docs.
 
-The page renders `web/templates/analyzer_guide.html`. It displays the active grading engine badge (`v2`), the four v2
-grading pillars and weights (`analyzer.DefaultV2Config`), uncertainty badge rules, `A`–`F` letter bands and legacy v1
-rubric reference (`analyzer.GradeRubric()`), pick-board badge descriptions, and every active warning rule
-(`analyzer.RuleDocs()`) grouped by category with stable anchors (`#pillars`, `#leg-grades`, `#slip-grade`,
-`#suggestions`, `#rules`, and `#rule-<id>`).
+The page renders `web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with.
+It shows the four reads at `#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay
+scoring row with its points, every construction-lint code at `#lint-<code>`, and the pick-board badge descriptions at
+`#suggestions`. A scoring or lint code without a catalog entry stays off the page, so the guide cannot drift from the
+live points.
 
 An optional `?from=` query parameter renders a `"← Back"` link when it passes `safeReturnPath`, which accepts only a
 relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the first path

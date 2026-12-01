@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
 )
 
 var (
@@ -96,6 +98,93 @@ func TestDocsHubLinksTargetExistingAnchors(t *testing.T) {
 		checked++
 	}
 	assert.NotZero(t, checked, "the hub should deep-link into the docs pages")
+}
+
+// TestGradingGuideRendersEveryCatalogRow keeps the guide and the engine on the
+// same table. Every section, Value row, Parlay row, and lint code the analyzer
+// can emit must draw its anchor and copy on /docs/grading.
+func TestGradingGuideRendersEveryCatalogRow(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/docs/grading?from=/slips/42", nil)
+	handler.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	body := recorder.Body.String()
+	text := html.UnescapeString(body)
+
+	assert.Contains(t, text, "<title>Grading & Analyzer Guide · Sunday Parlay Club</title>")
+	assert.Contains(t, text, "Grading & Rules")
+	assert.Regexp(t, `href="/docs/grading[^"]*"[^>]*aria-current="page"`, body)
+	assert.Contains(t, body, `href="/slips/42"`, "the guide keeps a safe back link")
+
+	ids := renderedIDs(body)
+	for _, entry := range analyzer.Catalog() {
+		assert.Containsf(t, ids, entry.Anchor, "catalog entry %q has no #%s anchor", entry.Code, entry.Anchor)
+		assert.Containsf(t, text, entry.Label, "catalog entry %q is missing its label", entry.Code)
+		assert.Containsf(t, text, entry.Rule, "catalog entry %q is missing its rule", entry.Code)
+		if entry.Points != "" {
+			assert.Containsf(t, text, entry.Points, "catalog entry %q is missing its points", entry.Code)
+		}
+	}
+
+	for _, anchor := range []string{
+		"#hit-chance",
+		"#value-grade",
+		"#parlay-grade",
+		"#sweat-pacing",
+		"#lint-rules",
+		"#suggestions",
+	} {
+		assert.Containsf(t, body, `href="`+anchor+`"`, "the guide nav should link to %s", anchor)
+	}
+
+	// The old rubric and warning anchors are gone, and no retired copy remains.
+	for _, retired := range []string{
+		`id="build-grades"`,
+		`id="pillars"`,
+		`id="leg-grades"`,
+		`id="slip-grade"`,
+		`id="rules"`,
+		`id="rule-`,
+	} {
+		assert.NotContainsf(t, body, retired, "the guide still renders retired anchor %s", retired)
+	}
+	for _, retired := range []string{
+		"Active engine",
+		"Build Grades",
+		"Grade breakdown",
+		"Price efficiency",
+		"Model lean",
+		"Reach",
+	} {
+		assert.NotContainsf(t, text, retired, "the guide still renders retired copy %q", retired)
+	}
+
+	assertUniqueIDs(t, body)
+	assertAnchorsResolve(t, body)
+}
+
+// TestAnalyzerGuideRouteStillServesTheCatalog keeps the older /analyzer/guide
+// bookmark on the same catalog-driven page.
+func TestAnalyzerGuideRouteStillServesTheCatalog(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/analyzer/guide", nil)
+	handler.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	ids := renderedIDs(recorder.Body.String())
+	for _, anchor := range []string{"hit-chance", "value-grade", "parlay-grade", "sweat-pacing"} {
+		assert.Containsf(t, ids, anchor, "/analyzer/guide should keep the #%s anchor", anchor)
+	}
 }
 
 func TestDocsHubRendersSystemsFAQAndCurrentTab(t *testing.T) {

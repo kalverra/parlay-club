@@ -73,7 +73,10 @@
         {{.Hit.Percent}}
       </summary>
       <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
-        <p class="font-semibold text-ink">Chance to hit {{.Hit.Percent}}</p>
+        <p class="flex items-center gap-1 font-semibold text-ink">
+          Chance to hit {{.Hit.Percent}}
+          {{template "help-bubble" (dict "Href" "/docs/grading#hit-chance" "Label" "How hit chance works")}}
+        </p>
         {{if .Hit.SourceLabel}}<p class="mt-0.5 text-ink-muted">{{.Hit.SourceLabel}}</p>{{end}}
         {{if .Hit.Summary}}<p class="mt-1 text-ink-muted">{{.Hit.Summary}}</p>{{end}}
         {{if .Hit.PayoutShareText}}<p class="mt-1 text-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
@@ -90,7 +93,10 @@
         {{.Value.Letter}}
       </summary>
       <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-value-receipt>
-        <p class="font-semibold text-ink">Value grade {{.Value.Letter}} · {{.Value.Score}}/100</p>
+        <p class="flex items-center gap-1 font-semibold text-ink">
+          Value grade {{.Value.Letter}} · {{.Value.Score}}/100
+          {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How the Value grade works")}}
+        </p>
         {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{.Value.Verdict}}</p>{{end}}
         {{if .Value.Rows}}
           <ul class="mt-1.5 space-y-1">
@@ -134,7 +140,10 @@
     <span class="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">{{.Score}}/100</span>
   </summary>
   <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-parlay-receipt>
-    {{if .Verdict}}<p class="text-sm font-medium text-ink">{{.Verdict}}</p>{{end}}
+    <div class="flex items-start justify-between gap-2">
+      {{if .Verdict}}<p class="text-sm font-medium text-ink">{{.Verdict}}</p>{{else}}<span></span>{{end}}
+      {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
+    </div>
     <ul class="mt-2 space-y-1 text-xs">
       {{range .Rows}}
         <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
@@ -154,7 +163,10 @@
 
   {{if .Pacing.Line}}
     <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-pacing>
-      <p class="text-sm font-medium text-ink" data-pacing-line>{{.Pacing.Line}}</p>
+      <div class="flex flex-wrap items-center gap-1">
+        <p class="text-sm font-medium text-ink" data-pacing-line>{{.Pacing.Line}}</p>
+        {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
+      </div>
       {{if .Pacing.Note}}<p class="mt-0.5 text-xs text-ink-muted" data-pacing-note>{{.Pacing.Note}}</p>{{end}}
     </div>
   {{end}}
@@ -168,7 +180,10 @@
           data-lint="{{.Code}}"
           data-lint-severity="{{.SeverityKey}}"
         >
-          <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
+            {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
+          </div>
           <p class="mt-1 text-sm font-medium">{{.Title}}</p>
           <p class="mt-0.5 text-xs">{{.Detail}}</p>
           {{if .Legs}}

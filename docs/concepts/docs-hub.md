@@ -18,23 +18,22 @@ flowchart LR
   Switch --> Hub["/docs"]
   Switch --> Glossary["/docs/glossary"]
   Switch --> Grading["/docs/grading"]
-  UI["Grade, warning, odds, and live bubbles"] -->|"?from=#anchor"| Grading
+  UI["Grade, lint, odds, and live bubbles"] -->|"?from=#anchor"| Grading
   UI -->|"?from=#term-slug"| Glossary
 ```
 
-The overview and glossary render from static Go structs and read no database. The grading screen reads live rule and
-rubric data from `internal/analyzer`.
+The overview and glossary render from static Go structs and read no database. The grading screen renders
+`analyzer.Catalog()`, the same table the engine scores with.
 
 - **Overview (`GET /docs`)**: quick jumps, seven plain-language "How systems work" sections with stable anchors
   (`#sys-grading`, `#sys-odds`, `#sys-badges`, `#sys-live`, `#sys-autograde`, `#sys-sources`, `#sys-export`), and
   common questions.
 - **Glossary (`GET /docs/glossary`)**: a static term list at `#term-<slug>` covering odds, usage, and betting ideas.
   `?q=` filters the terms in memory by name, category, summary, or example.
-- **Grading & Rules (`GET /docs/grading`)**: live Build Grade ground rules (separating Vegas Implied, Fair No-Vig Est.,
-  and Model Context, with Why the line is here context framing and the four-bullet Model Card at `#build-grades`),
-  v2 pillar rubric (`#pillars`), leg and slip band rules (`#leg-grades`, `#slip-grade`), pick-board badge definitions
-  (`#suggestions`), uncertainty badge behavior, active engine badge, v1 rubric reference, and every warning rule
-  (`#rules`, `#rule-<id>`), so the guide cannot drift from live thresholds.
+- **Grading & Rules (`GET /docs/grading`)**: the catalog-driven guide. It shows the four reads at `#hit-chance`,
+  `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points, every
+  construction-lint code at `#lint-<code>`, and the pick-board badge definitions at `#suggestions`. Adding a scoring
+  or lint code without a catalog entry leaves it off the page, so the guide cannot drift from live points.
 
 Every path sets `page.Tab = TabDocs` and renders the switcher, so the Docs tab stays lit and an older `/analyzer/guide`
 bookmark still lands on the grading guide with its section marked.
@@ -49,24 +48,27 @@ points at either path.
 ## Help bubbles
 
 Each annotation uses progressive disclosure. On slip, tray, board, and research cards, the chance and Value pills open
-their receipts in place (see [Analyzer](analyzer.md#surfaces)). The round `?` bubble beside an annotation then opens
-the standing explanation in Docs. The bubble sits beside the annotation, never inside a `<summary>`, because a nested
-link there double-fires on mobile Safari. Tapping outside an open receipt closes it, so only one stays open on a phone.
+their receipts in place (see [Analyzer](analyzer.md#surfaces)). The round `?` bubble beside an annotation or receipt
+heading then opens the standing explanation in Docs. The bubble sits beside the copy, never inside a `<summary>`,
+because a nested link there double-fires on mobile Safari. Tapping outside an open receipt closes it, so only one stays
+open on a phone.
 
 | Annotation | `?` bubble target |
 | --- | --- |
-| Slip grade breakdown | `/docs/grading#slip-grade` |
-| Leg grade breakdown | `/docs/grading#leg-grades` |
-| Warning card | `/docs/grading#rule-<id>` |
+| Hit chance receipt | `/docs/grading#hit-chance` |
+| Value grade receipt | `/docs/grading#value-grade` |
+| Parlay grade receipt | `/docs/grading#parlay-grade` |
+| Sweat pacing line | `/docs/grading#sweat-pacing` |
+| Construction finding | `/docs/grading#lint-<code>` |
 | Pick-board badges | `/docs/grading#suggestions` |
 | `nfelo` model chip | `/docs/glossary#term-nfelo` |
 | Implied chance | `/docs/glossary#term-implied-prob` |
 | Reference odds | `/docs/glossary#term-reference-odds` |
 | Live hit chance | `/docs#sys-live` |
 
-Each bubble appends the current screen as `?from=`. The docs page renders a `← Back` link only when `safeReturnPath`
-accepts that path, so a forwarded external URL is dropped, and the switcher forwards the same path across its three
-sections.
+Bubbles that know the current screen append it as `?from=`. The docs page renders a `← Back` link only when
+`safeReturnPath` accepts that path, so a forwarded external URL is dropped, and the switcher forwards the same path
+across its three sections.
 
 ## Related
 
