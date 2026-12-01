@@ -56,7 +56,7 @@ open on a phone.
 | Annotation | `?` bubble target |
 | --- | --- |
 | Hit chance receipt | `/docs/grading#hit-chance` |
-| Value grade receipt | `/docs/grading#value-grade` |
+| Price tag receipt | `/docs/grading#value-grade` |
 | Parlay grade receipt | `/docs/grading#parlay-grade` |
 | Sweat pacing line | `/docs/grading#sweat-pacing` |
 | Construction finding | `/docs/grading#lint-<code>` |

@@ -200,3 +200,7 @@ ValueGrade.Letter)
       `## Value grade` as `## Price tag` and update `## Parlay grade` and `## Fair reference` cross-references), and
       update `docs/concepts/analyzer.md` and `docs/reference/analyzer-rules.md` to document the three price tags and
       cutpoints.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-low

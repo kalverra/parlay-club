@@ -372,15 +372,15 @@ func TestAllFourteenTagsBoundaries(t *testing.T) {
 			name:     "natural",
 			tagKey:   "natural",
 			wantTone: record.TagTonePraise,
-			// 3 wins of 5 D/F = 60.0% (exact threshold)
+			// 3 wins of 5 Rip Off = 60.0% (exact threshold)
 			on: append(
-				repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "D"}),
-				repeatLegs(2, legSpec{odds: -110, result: parlay.Lost, grade: "F"})...,
+				repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "Rip Off"}),
+				repeatLegs(2, legSpec{odds: -110, result: parlay.Lost, grade: "Rip Off"})...,
 			),
-			// 3 wins of 6 D/F = 50.0% (< 60.0%)
+			// 3 wins of 6 Rip Off = 50.0% (< 60.0%)
 			off: append(
-				repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "D"}),
-				repeatLegs(3, legSpec{odds: -110, result: parlay.Lost, grade: "F"})...,
+				repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "Rip Off"}),
+				repeatLegs(3, legSpec{odds: -110, result: parlay.Lost, grade: "Rip Off"})...,
 			),
 		},
 		{
@@ -402,13 +402,13 @@ func TestAllFourteenTagsBoundaries(t *testing.T) {
 			name:     "film_room_god",
 			tagKey:   "film_room_god",
 			wantTone: record.TagTonePraise,
-			// 3/4 A/B = 75.0%
+			// 3/4 Good/Fair Price = 75.0%
 			on: append(
-				repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "A"}),
-				legSpec{odds: -110, result: parlay.Lost, grade: "B"},
+				repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "Good Price"}),
+				legSpec{odds: -110, result: parlay.Lost, grade: "Fair Price"},
 			),
-			// 3/3 A/B (< 4 min sample)
-			off: repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "A"}),
+			// 3/3 Good/Fair Price (< 4 min sample)
+			off: repeatLegs(3, legSpec{odds: -110, result: parlay.Won, grade: "Good Price"}),
 		},
 		{
 			name:     "sniper",
@@ -495,15 +495,15 @@ func TestAllFourteenTagsBoundaries(t *testing.T) {
 			name:     "glue_eater",
 			tagKey:   "glue_eater",
 			wantTone: record.TagToneInsult,
-			// 7/20 A/B = 35.0%
+			// 7/20 Good/Fair Price = 35.0%
 			on: append(
-				repeatLegs(7, legSpec{odds: -110, result: parlay.Won, grade: "A"}),
-				repeatLegs(13, legSpec{odds: -110, result: parlay.Lost, grade: "B"})...,
+				repeatLegs(7, legSpec{odds: -110, result: parlay.Won, grade: "Good Price"}),
+				repeatLegs(13, legSpec{odds: -110, result: parlay.Lost, grade: "Fair Price"})...,
 			),
-			// 2/5 A/B = 40.0% (> 35.0%)
+			// 2/5 Good/Fair Price = 40.0% (> 35.0%)
 			off: append(
-				repeatLegs(2, legSpec{odds: -110, result: parlay.Won, grade: "A"}),
-				repeatLegs(3, legSpec{odds: -110, result: parlay.Lost, grade: "B"})...,
+				repeatLegs(2, legSpec{odds: -110, result: parlay.Won, grade: "Good Price"}),
+				repeatLegs(3, legSpec{odds: -110, result: parlay.Lost, grade: "Fair Price"})...,
 			),
 		},
 		{
@@ -589,8 +589,8 @@ func TestTagOrderingPraiseBeforeInsultAndTerroristFirst(t *testing.T) {
 
 	t0 := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 	// Member 1 earns:
-	// - Praise: natural, heater (5-leg win streak at end, all D-graded)
-	// - Insult: parlay_terrorist (1 solo kill early), glue_eater (0/4 A-graded early)
+	// - Praise: natural, heater (5-leg win streak at end, all Rip Off)
+	// - Insult: parlay_terrorist (1 solo kill early), glue_eater (0/4 Good Price early)
 	// - Scared money too: all odds -250
 	slips := make([]record.Slip, 0, 10)
 	legs := make([]record.Leg, 0, 10)
@@ -605,15 +605,15 @@ func TestTagOrderingPraiseBeforeInsultAndTerroristFirst(t *testing.T) {
 		legs = append(legs, leg)
 	}
 
-	// 4 lost A-graded legs (1 solo kill for parlay_terrorist, 3 with a second loser)
-	addSlip(1, parlay.Lost, record.Leg{Odds: -250, Result: parlay.Lost, Grade: "A"})
+	// 4 lost Good Price legs (1 solo kill for parlay_terrorist, 3 with a second loser)
+	addSlip(1, parlay.Lost, record.Leg{Odds: -250, Result: parlay.Lost, Grade: "Good Price"})
 	for id := int64(2); id <= 4; id++ {
-		addSlip(id, parlay.Lost, record.Leg{Odds: -250, Result: parlay.Lost, Grade: "A"})
+		addSlip(id, parlay.Lost, record.Leg{Odds: -250, Result: parlay.Lost, Grade: "Good Price"})
 		legs = append(legs, record.Leg{ID: 100 + id, SlipID: id, UserID: 2, Odds: -110, Result: parlay.Lost})
 	}
-	// 5 won D-graded legs at the end -> natural + heater
+	// 5 won Rip Off legs at the end -> natural + heater
 	for id := int64(5); id <= 9; id++ {
-		addSlip(id, parlay.Won, record.Leg{Odds: -250, Result: parlay.Won, Grade: "D"})
+		addSlip(id, parlay.Won, record.Leg{Odds: -250, Result: parlay.Won, Grade: "Rip Off"})
 	}
 
 	book := record.Build(2026, slips, legs, []record.Member{

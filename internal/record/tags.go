@@ -35,16 +35,16 @@ var tagCatalog = []tagDefinition{
 		key:   "natural",
 		label: "Natural",
 		tone:  TagTonePraise,
-		rule:  "Win at least 60% of 3+ decided D/F-graded picks (min 3 wins).",
+		rule:  "Win at least 60% of 3+ decided Rip Off picks (min 3 wins).",
 		match: func(_ MemberRow, st *memberStats, _ float64) (string, bool) {
-			if st.dfDecided < 3 || st.dfWon < 3 {
+			if st.ripOffDecided < 3 || st.ripOffWon < 3 {
 				return "", false
 			}
-			rate := winRatePct(st.dfWon, st.dfDecided)
+			rate := winRatePct(st.ripOffWon, st.ripOffDecided)
 			if rate < 60.0 {
 				return "", false
 			}
-			return fmt.Sprintf("Won %d of %d D/F-graded picks (%.1f%%).", st.dfWon, st.dfDecided, rate), true
+			return fmt.Sprintf("Won %d of %d Rip Off picks (%.1f%%).", st.ripOffWon, st.ripOffDecided, rate), true
 		},
 	},
 	{
@@ -67,16 +67,16 @@ var tagCatalog = []tagDefinition{
 		key:   "film_room_god",
 		label: "Film Room God",
 		tone:  TagTonePraise,
-		rule:  "Win at least 75% of 4+ decided A/B-graded picks.",
+		rule:  "Win at least 75% of 4+ decided Good Price or Fair Price picks.",
 		match: func(_ MemberRow, st *memberStats, _ float64) (string, bool) {
-			if st.abDecided < 4 {
+			if st.goodFairDecided < 4 {
 				return "", false
 			}
-			rate := winRatePct(st.abWon, st.abDecided)
+			rate := winRatePct(st.goodFairWon, st.goodFairDecided)
 			if rate < 75.0 {
 				return "", false
 			}
-			return fmt.Sprintf("Won %d of %d A/B-graded picks (%.1f%%).", st.abWon, st.abDecided, rate), true
+			return fmt.Sprintf("Won %d of %d Good/Fair Price picks (%.1f%%).", st.goodFairWon, st.goodFairDecided, rate), true
 		},
 	},
 	{
@@ -179,16 +179,16 @@ var tagCatalog = []tagDefinition{
 		key:   "glue_eater",
 		label: "Glue Eater",
 		tone:  TagToneInsult,
-		rule:  "Win 35% or less of 4+ decided A/B-graded picks.",
+		rule:  "Win 35% or less of 4+ decided Good Price or Fair Price picks.",
 		match: func(_ MemberRow, st *memberStats, _ float64) (string, bool) {
-			if st.abDecided < 4 {
+			if st.goodFairDecided < 4 {
 				return "", false
 			}
-			rate := winRatePct(st.abWon, st.abDecided)
+			rate := winRatePct(st.goodFairWon, st.goodFairDecided)
 			if rate > 35.0 {
 				return "", false
 			}
-			return fmt.Sprintf("Won %d of %d A/B-graded picks (%.1f%%).", st.abWon, st.abDecided, rate), true
+			return fmt.Sprintf("Won %d of %d Good/Fair Price picks (%.1f%%).", st.goodFairWon, st.goodFairDecided, rate), true
 		},
 	},
 	{

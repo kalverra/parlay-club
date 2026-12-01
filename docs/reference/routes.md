@@ -97,7 +97,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
-| `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Value grade, Parlay grade, pacing, and the linter     |
+| `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
 The bottom bar has five destinations: Groups (`/`), This week (`/groups/{active}/week`), Research (`/research`), Record
@@ -279,7 +279,7 @@ The board's query contract:
 | `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (strongest suggestion signal and softest opposing defense first). Unknown values resolve to `popular`. |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup, venue, kickoff, spread, total,
-moneyline, an `"N A-grade"` pill when that game has unpicked A-grade legs, and either "Explore N props" or "No props
+moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either "Explore N props" or "No props
 yet". A game with no stored odds still gets a card, with no lines and no props. The open game is highlighted.
 
 The search input debounces at 250 ms and swaps `GET /slips/{id}/pick/results`. Window chips are Thursday, Sun morning
@@ -292,7 +292,7 @@ without touching the open detail.
 
 Inside the open game, the detail has a pinned header with the back link, matchup, kickoff, venue, a Research link, and a
 horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is `OPEN` and the viewer has open
-slots—sits the `"Top plays in this game"` strip (up to 3 A-grade legs and 1 same-game A-grade combo), followed by the
+slots—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and 1 same-game `Good Price` combo), followed by the
 `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`,
 `Line`, `Matchup`). Category, `Group by`, and sort chips swap `#pick-detail` and push the full page URL, leaving the
 slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a `#pick-detail` swap out-of-band
@@ -301,10 +301,10 @@ back link drops `game` and `cat`, keeps `q` and `win`, and swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
-`Category`/`Player` modes, or `Grade A`–`F` in `Grade` mode; collapsed when `q == ""` and expanded when `q != ""`).
+`Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; collapsed when `q == ""` and expanded when `q != ""`).
 Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header above compact `Over`/`Under` buttons.
 `board.ScoreRows` scores every gradable row from cached SQLite signals (even at `remainingSlots == 0`) so options render
-sibling `Grade A–F` `<details>` popovers and compact `Research ->` links outside the pick `<form>`. Without an open game
+sibling Price tag `<details>` popovers and compact `Research ->` links outside the pick `<form>`. Without an open game
 the route renders the "Pick a game" placeholder, not the slate.
 
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
@@ -379,7 +379,7 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | `q`       | Case- and accent-insensitive search over player, team, matchup, and market. |
 | `game_id`, `player_id` | Target one game or one ESPN athlete. Unknown ids match nothing. |
 | `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, or `kicking`. An unknown value filters nothing. |
-| `grade`   | Grade band: `a` (A only), `ab` (A and B), or `c` (C or better). An unknown value filters nothing. |
+| `grade`   | Price tag: `good` (`Good Price`), `fair` (`Fair Price`), or `rip_off` (`Rip Off`). An unknown value filters nothing. |
 | `signal`  | Signal: `smash`, `volume`, `role_bump`, or `fits_slip`. An unknown value filters nothing. |
 | `sort`    | `grade` (default, highest score then best price), `matchup` (strongest signal and softest opposing EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
 | `limit`   | Page size, default 50. Show more adds 50. |

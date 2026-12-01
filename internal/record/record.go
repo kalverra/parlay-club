@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -316,10 +317,10 @@ type memberStats struct {
 	oddsCount         int
 	impliedProbSum    float64
 	impliedCount      int
-	abDecided         int
-	abWon             int
-	dfDecided         int
-	dfWon             int
+	goodFairDecided   int
+	goodFairWon       int
+	ripOffDecided     int
+	ripOffWon         int
 	dogDecided        int
 	dogWon            int
 	downvotedDecided  int
@@ -339,16 +340,18 @@ func (st *memberStats) recordDecidedLeg(leg Leg, won bool) {
 		st.impliedCount++
 	}
 
-	switch strings.ToUpper(strings.TrimSpace(leg.Grade)) {
-	case "A", "B":
-		st.abDecided++
-		if won {
-			st.abWon++
-		}
-	case "D", "F":
-		st.dfDecided++
-		if won {
-			st.dfWon++
+	if tag, ok := analyzer.ParsePriceTag(leg.Grade); ok {
+		switch tag {
+		case analyzer.PriceTagGood, analyzer.PriceTagFair:
+			st.goodFairDecided++
+			if won {
+				st.goodFairWon++
+			}
+		case analyzer.PriceTagRipOff:
+			st.ripOffDecided++
+			if won {
+				st.ripOffWon++
+			}
 		}
 	}
 
