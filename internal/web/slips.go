@@ -925,6 +925,7 @@ func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
+	w.Header().Set("Hx-Trigger", "slip-updated")
 	h.renderPartial(w, "slip-wager", view)
 }
 
@@ -944,6 +945,7 @@ func (h *slipHandlers) deleteWager(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
+	w.Header().Set("Hx-Trigger", "slip-updated")
 	h.renderPartial(w, "slip-wager", view)
 }
 
@@ -2920,26 +2922,96 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 		}, nil
 	}
 
+	user, err := h.deps.Store.UserByID(ctx, userID)
+	if err != nil {
+		return WagerView{}, err
+	}
+	latest, hasLatest, err := h.deps.Store.LatestWagerForUser(ctx, userID)
+	if err != nil {
+		return WagerView{}, err
+	}
+	book := prefillWagerBook(user, latest, hasLatest)
+	stake := ""
+	if hasLatest && latest.Stake > 0 {
+		stake = formatFloat(latest.Stake)
+	}
+
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
 		return WagerView{}, err
 	}
-	combinedLegs := make([]parlay.Leg, 0, len(legs))
-	for _, leg := range legs {
-		combinedLegs = append(combinedLegs, parlay.Leg{
-			Decimal: parlay.AmericanToDecimal(leg.Odds),
-			Result:  leg.Result,
-		})
-	}
-	oddsStr := ""
-	if american := parlay.DecimalToAmerican(parlay.CombinedOdds(combinedLegs)); american != 0 {
-		oddsStr = strconv.Itoa(american)
+	oddsStr, err := h.prefillWagerOdds(ctx, legs, book)
+	if err != nil {
+		return WagerView{}, err
 	}
 	return WagerView{
 		SlipID: slip.ID,
+		Book:   book,
+		Stake:  stake,
 		Odds:   oddsStr,
 		Boost:  "0",
 	}, nil
+}
+
+// prefillWagerBook picks the display book name from the viewer's HomeBook,
+// falling back to their most recently logged wager's book.
+func prefillWagerBook(user db.User, latest db.Wager, hasLatest bool) string {
+	if user.HomeBook != nil {
+		if label := wagerBookLabel(*user.HomeBook); label != "" {
+			return label
+		}
+	}
+	if hasLatest && latest.Book != nil {
+		if label := wagerBookLabel(*latest.Book); label != "" {
+			return label
+		}
+		return strings.TrimSpace(*latest.Book)
+	}
+	return ""
+}
+
+func wagerBookLabel(raw string) string {
+	switch db.NormalizeBook(raw) {
+	case "draftkings":
+		return "DraftKings"
+	case "fanduel":
+		return "FanDuel"
+	default:
+		return ""
+	}
+}
+
+// prefillWagerOdds computes combined American odds for book via db.MatchBookOdds
+// (exact line preferred, falling back to each leg's own price when unquoted).
+func (h *slipHandlers) prefillWagerOdds(ctx context.Context, legs []db.Leg, book string) (string, error) {
+	bookKey := db.NormalizeBook(book)
+	byGame := make(map[string][]db.Odds, len(legs))
+	combinedLegs := make([]parlay.Leg, 0, len(legs))
+	for _, leg := range legs {
+		price := leg.Odds
+		if bookKey != "" && leg.GameID != nil {
+			rows, seen := byGame[*leg.GameID]
+			if !seen {
+				var err error
+				rows, err = h.deps.Store.OddsForGame(ctx, *leg.GameID)
+				if err != nil {
+					return "", err
+				}
+				byGame[*leg.GameID] = rows
+			}
+			if row, ok := db.MatchBookOdds(leg, rows, bookKey); ok {
+				price = row.Price
+			}
+		}
+		combinedLegs = append(combinedLegs, parlay.Leg{
+			Decimal: parlay.AmericanToDecimal(price),
+			Result:  leg.Result,
+		})
+	}
+	if american := parlay.DecimalToAmerican(parlay.CombinedOdds(combinedLegs)); american != 0 {
+		return strconv.Itoa(american), nil
+	}
+	return "", nil
 }
 
 // referenceOdds is the product of each counting leg's reference decimal. A

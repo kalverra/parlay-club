@@ -245,7 +245,7 @@ covered by handler tests and need phone-width verification)
       and `POST /slips/{id}/placed` in `internal/web`, update hub/board/tray/home handlers and templates
       (`StepFinalize`, reopen confirm when `PlacedCount > 0`, member `Placed` pills, and the export card's
       `Placed N of M` bar + 1-tap "I placed it" toggle) with handler and export tests.
-- [ ] Prefill `wagerView` from `LatestWagerForUser` (stake/fallback book), `User.HomeBook`, and book-matched combined
+- [x] Prefill `wagerView` from `LatestWagerForUser` (stake/fallback book), `User.HomeBook`, and book-matched combined
   odds, add 1-tap boost preset chips (`0%`, `25%`, `30%`, `50%`) to `slip-wager` with a minimal handler in
   `web/static/app.js`, trigger `slip-updated` on wager save so placed status refreshes live, and add tests in
   `internal/web/wagers_test.go`.

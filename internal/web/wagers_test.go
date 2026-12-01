@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,10 @@ func TestSlipPageRendersMyWagerDefaults(t *testing.T) {
 	assert.Contains(t, body, "My wager")
 	assert.Contains(t, body, fmt.Sprintf(`hx-put="/slips/%d/wagers/me"`, f.slip.ID))
 	assert.Contains(t, body, `value="150"`)
+	assert.Contains(t, body, `data-boost-preset="0"`)
+	assert.Contains(t, body, `data-boost-preset="25"`)
+	assert.Contains(t, body, `data-boost-preset="30"`)
+	assert.Contains(t, body, `data-boost-preset="50"`)
 	assert.NotContains(t, body, fmt.Sprintf(`hx-delete="/slips/%d/wagers/me"`, f.slip.ID))
 }
 
@@ -62,6 +67,7 @@ func TestPutAndDeleteMyWager(t *testing.T) {
 	f.handler.ServeHTTP(putRec, putReq)
 
 	require.Equal(t, http.StatusOK, putRec.Code)
+	assert.Equal(t, "slip-updated", putRec.Header().Get("Hx-Trigger"))
 	putBody := putRec.Body.String()
 	assert.Contains(t, putBody, "Saved")
 	assert.Contains(t, putBody, "DraftKings")
@@ -226,4 +232,150 @@ func TestMyWagerWithProtectionFee(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.InDelta(t, 3.0, wager.ProtectionFeePct, 0.001)
+}
+
+func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	game := addGame(t, f, gameKickoff())
+	now := time.Now().UTC()
+
+	// Seed a prior slip with a logged wager so LatestWagerForUser returns Stake=25, Book=DraftKings.
+	priorSlip, err := f.store.CreateSlip(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		nil,
+		"Prior Week",
+		db.SlateScopeSundayMain,
+		1,
+		[]int64{f.user.ID},
+	)
+	require.NoError(t, err)
+	_, err = f.store.UpsertWager(t.Context(), db.Wager{
+		SlipID:   priorSlip.ID,
+		UserID:   f.user.ID,
+		Book:     new("DraftKings"),
+		Stake:    25,
+		Odds:     200,
+		BoostPct: 25,
+	})
+	require.NoError(t, err)
+
+	// Current slip has one quoted prop leg and one unquoted ML leg.
+	_, err = f.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(245.5),
+			Price:      -125, // 1.80 decimal
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(245.5),
+			Price:      -110, // 1.90909 decimal
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	_, err = f.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     f.slip.ID,
+		UserID:     f.user.ID,
+		GameID:     &game.ID,
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	_, err = f.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     f.slip.ID,
+		UserID:     f.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Selection:  "BUF ML",
+		Odds:       150, // 2.50 decimal (unquoted on both books -> falls back to leg price)
+	})
+	require.NoError(t, err)
+
+	// 1. User.HomeBook="fanduel" overrides LatestWagerForUser.Book="DraftKings":
+	//    FanDuel combined odds = 1.80 * 2.50 = 4.50 -> +350; Stake=25; Boost=0.
+	_, err = f.store.SetUserHomeBook(t.Context(), f.user.ID, new("fanduel"))
+	require.NoError(t, err)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", f.slip.ID), nil)
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, `name="book"`+"\n")
+	assert.Contains(t, body, `value="FanDuel"`)
+	assert.Contains(t, body, `value="25"`)
+	assert.Contains(t, body, `value="350"`)
+	assert.Contains(t, body, `value="0"`)
+
+	// 2. Clearing HomeBook falls back to LatestWagerForUser.Book ("DraftKings"):
+	//    DraftKings combined odds = 1.90909 * 2.50 = 4.7727 -> +377.
+	_, err = f.store.SetUserHomeBook(t.Context(), f.user.ID, nil)
+	require.NoError(t, err)
+
+	req2 := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", f.slip.ID), nil)
+	rec2 := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec2, req2)
+	require.Equal(t, http.StatusOK, rec2.Code)
+	body2 := rec2.Body.String()
+	assert.Contains(t, body2, `value="DraftKings"`)
+	assert.Contains(t, body2, `value="25"`)
+	assert.Contains(t, body2, `value="377"`)
+
+	// 3. On a finalized (LOCKED) slip, saving the wager emits Hx-Trigger: slip-updated
+	//    and auto-marks the member as Placed.
+	finalizeReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/finalize", f.slip.ID),
+		nil,
+	)
+	finalizeRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(finalizeRec, finalizeReq)
+	require.Equal(t, http.StatusOK, finalizeRec.Code)
+
+	form := url.Values{
+		"stake": {"25"},
+		"odds":  {"377"},
+		"boost": {"30"},
+		"book":  {"DraftKings"},
+	}
+	putReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+		strings.NewReader(form.Encode()),
+	)
+	putReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	putRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(putRec, putReq)
+	require.Equal(t, http.StatusOK, putRec.Code)
+	assert.Equal(t, "slip-updated", putRec.Header().Get("Hx-Trigger"))
+
+	members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, members, 1)
+	assert.NotNil(t, members[0].PlacedAt)
 }

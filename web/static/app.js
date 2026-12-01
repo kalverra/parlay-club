@@ -1767,6 +1767,17 @@ document.addEventListener("click", (event) => {
       }
     }
     updateSelectedGamesCount(form);
+    return;
+  }
+
+  const boostPresetBtn = target.closest("[data-boost-preset]");
+  if (boostPresetBtn) {
+    const form = boostPresetBtn.closest("#slip-wager");
+    const input = form && form.querySelector('input[name="boost"]');
+    if (input) {
+      input.value = boostPresetBtn.getAttribute("data-boost-preset") || "0";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
   }
 });
 
