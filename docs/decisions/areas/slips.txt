@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Replace per-member lock-in with 1-tap finalize and placed tracking](../slip-finalize-and-placed.md) (2026-12-01): Drop per-member lock-in for a 1-tap slip finalize flow and add visible per-member placed tracking.
 - [Dedicated Live view for locked parlays](../dedicated-live-view.md) (2026-11-28): Dedicated Live view for locked parlays
 - [Account for injury protection in slip math](../injury-protection-math.md) (2026-11-28): Add an optional protection fee percentage to the parlay payout math, payout calculator, personal wager log, and Record Book Dollar P/L, paired with a lightweight protection-value heads-up in the payout calculator.
 - [Dynamic NFL schedule slip management and data loading](../dynamic-nfl-schedule-slips.md): Replace weekday-hardcoded automation with a **game-day-driven** model: the stored NFL scoreboard is the source of truth for when slates exist, when recurring slips should be created, and when morning pre-fill should run.
