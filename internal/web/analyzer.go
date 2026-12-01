@@ -15,13 +15,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
-// AnalyzerView is the sharp-friend banner under the slip's legs.
-type AnalyzerView struct {
-	Clean    bool
-	Grade    GradeView
-	Warnings []AnalyzerWarningView
-}
-
 // GradeView is a clickable Build Grade pill with 3-layer progressive disclosure.
 type GradeView struct {
 	Letter          string
@@ -309,84 +302,7 @@ func safeReturnPath(raw string) string {
 	return raw
 }
 
-// analyzerView shapes the analyzer's warnings and deterministic A-F grades for
-// the slip banner and each leg row using engine (defaulting to ActiveEngine).
-// target is the slip's full leg count for the on-pace line; 0 disables it.
-func analyzerView(
-	legs []db.Leg,
-	gamesByID map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
-	names map[int64]string,
-	engine analyzer.GradingEngine,
-	target int,
-) (AnalyzerView, map[int64]GradeView) {
-	input := make([]analyzer.Leg, 0, len(legs))
-	legsByID := make(map[int64]db.Leg, len(legs))
-	for _, leg := range legs {
-		legsByID[leg.ID] = leg
-		input = append(input, analyzer.LegFromDB(leg, names[leg.UserID]))
-	}
-	analyzer.FillPositions(input, stats)
-
-	var eval analyzer.SlipEvaluation
-	if engine != nil {
-		eval = engine.EvaluateSlip(input, gamesByID, stats)
-	} else {
-		eval = analyzer.EvaluateSlip(input, gamesByID, stats)
-	}
-	warnings := eval.Warnings
-	slipGrade := eval.Grade
-
-	legGrades := make(map[int64]GradeView, len(slipGrade.LegGrades))
-	for _, lg := range slipGrade.LegGrades {
-		if lg.Letter == "" {
-			continue
-		}
-		legGrades[lg.LegID] = LegGradeView(lg)
-	}
-
-	view := AnalyzerView{
-		Clean: len(warnings) == 0,
-		Grade: SlipGradeView(slipGrade),
-	}
-	if onPace, ok := analyzer.OnPaceFor(slipGrade, len(legs), target); ok {
-		view.Grade.OnPaceKey = onPace.Reach.Key
-		view.Grade.OnPaceChip = onPaceChip(onPace)
-		view.Grade.OnPaceLine = onPace.Line
-	}
-	for _, warning := range warnings {
-		label, class := analyzerSeverity(warning.Severity)
-		card := AnalyzerWarningView{
-			Rule:     warning.Rule,
-			Severity: label,
-			Class:    class,
-			Message:  warning.Message,
-		}
-		for _, id := range warning.LegIDs {
-			leg, ok := legsByID[id]
-			if !ok {
-				continue
-			}
-			card.Legs = append(card.Legs, AnalyzerLegView{
-				LegID:     leg.ID,
-				OwnerID:   leg.UserID,
-				Owner:     names[leg.UserID],
-				Selection: leg.Selection,
-			})
-		}
-		view.Warnings = append(view.Warnings, card)
-	}
-	return view, legGrades
-}
-
 const groundRuleText = "Build grades check ticket structure and book vig—not whether a bet will win."
-
-// onPaceChip is the short glance-card label for a projected slip. It names the
-// band and the chance at the full size; the drawer carries the full line.
-func onPaceChip(onPace analyzer.OnPace) string {
-	return fmt.Sprintf("On pace: %s · %s at %d",
-		onPace.Reach.Label, parlay.FormatChance(onPace.Reach.Pct), onPace.Target)
-}
 
 type gradeBuildInput struct {
 	letter         string

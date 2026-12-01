@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -130,7 +129,6 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 
 	screens := map[string]string{
 		"slip panel":  fetch(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), false),
-		"pick tray":   fetch(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), false),
 		"slip payout": fetch(fmt.Sprintf("/slips/%d/payout", fixture.slip.ID), false),
 		"pick detail": fetch(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID), true),
 	}
@@ -183,7 +181,6 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 
 	for _, fragment := range []string{
 		"leg-grades",
-		"slip-grade",
 		"term-nfelo",
 		"term-implied-prob",
 		"term-reference-odds",
@@ -193,12 +190,4 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		_, ok := fragments[fragment]
 		assert.Truef(t, ok, "expected a help bubble for #%s", fragment)
 	}
-
-	hasRule := false
-	for fragment := range fragments {
-		if strings.HasPrefix(fragment, "rule-") {
-			hasRule = true
-		}
-	}
-	assert.True(t, hasRule, "expected a help bubble for a warning rule anchor")
 }

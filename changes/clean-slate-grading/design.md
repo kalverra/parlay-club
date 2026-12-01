@@ -441,7 +441,7 @@ Risk: high (phone UI on the busiest screens, partly covered by handler tests onl
       leg chips; add the `--chance-1`…`--chance-4` tokens for both themes; remove the old slip grade, role chip, Reach
       chip, On pace chip, signal pills, and warning cards from the slip templates; handler tests assert the new markup
       and the absence of old classes.
-- [ ] Render the pick tray from the same review against the whole shared slip, keeping the own-leg banner filter, with
+- [x] Render the pick tray from the same review against the whole shared slip, keeping the own-leg banner filter, with
       handler tests for `tray-updated` and `slip-updated` refreshes.
 - [ ] Docs: rewrite `docs/concepts/analyzer.md` and `docs/concepts/slips.md` for the slip and tray surfaces, and update
       the `AGENTS.md` product-rule example to a linter heads-up instead of wind.

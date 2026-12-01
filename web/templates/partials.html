@@ -2964,20 +2964,16 @@
 
   <ul class="space-y-2">
     {{range .Legs}}
-      <li class="flex items-start justify-between gap-2 rounded-lg border border-line px-3 py-2">
+      <li id="slip-leg-{{.ID}}" class="flex items-start justify-between gap-2 rounded-lg border border-line px-3 py-2">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
             {{template "side-badge" .}}
             <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
           </div>
-          <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-            {{if .ImpliedChance}}<span class="font-medium text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span>{{end}}
+          <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
             <span class="ui-odds">{{.Odds}}</span>
-            {{if .ImpliedChance}}{{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d/pick#term-implied-prob" $.SlipID) "Label" "What implied chance means")}}{{end}}
             {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-            {{if or .Grade.Letter .Grade.ThinData}}
-              {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#leg-grades" $.SlipID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
-            {{end}}
+            {{template "leg-review-pills" .Review}}
           </div>
           {{if .DriftNote}}
             <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
@@ -3020,30 +3016,7 @@
     {{end}}
   </ul>
 
-  {{if or .Grade.Letter .Grade.ThinData}}
-    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2 space-y-1.5">
-      {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Slip build grade: %s (%d/100)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d/pick#slip-grade" .SlipID) "IsSlip" true "Label" "Build grade:" "EmptyText" "Weighted leg average with no extra correlation or drag adjustments." "ShowVegas" true)}}
-      {{if .Grade.Summary}}
-        <p class="text-xs text-ink-muted">{{.Grade.Summary}}</p>
-      {{else if .Grade.ThinReason}}
-        <p class="text-xs text-ink-muted" data-thin-reason>{{.Grade.ThinReason}}</p>
-      {{end}}
-    </div>
-  {{end}}
-
-  {{if .Warnings}}
-    <div class="space-y-2">
-      {{range .Warnings}}
-        <div class="rounded-lg border px-3 py-2 {{.Class}}" data-rule="{{.Rule}}">
-          <div class="flex items-center justify-between gap-2">
-            <p class="text-[11px] font-semibold uppercase tracking-wide">{{.Severity}}</p>
-            {{template "help-bubble" (dict "Href" (printf "/docs/grading?from=/slips/%d/pick#rule-%s" $.SlipID .Rule) "Label" (printf "Why the %s rule fired" .Rule))}}
-          </div>
-          <p class="mt-1 text-sm font-medium">{{.Message}}</p>
-        </div>
-      {{end}}
-    </div>
-  {{end}}
+  {{template "slip-review" .Review}}
 
   <a
     href="{{.ActionHref}}"

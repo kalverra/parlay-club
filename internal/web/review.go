@@ -102,6 +102,24 @@ func newSlipReviewView(
 	return view
 }
 
+// reviewForOwner keeps the construction banners that name one of the owner's
+// legs, so the pick tray shows the viewer's own heads-ups even when the review
+// covers the whole shared slip. The parlay grade and pacing still describe the
+// whole ticket.
+func reviewForOwner(review SlipReviewView, ownerID int64) SlipReviewView {
+	filtered := review
+	filtered.Lints = nil
+	for _, lint := range review.Lints {
+		for _, leg := range lint.Legs {
+			if leg.OwnerID == ownerID {
+				filtered.Lints = append(filtered.Lints, lint)
+				break
+			}
+		}
+	}
+	return filtered
+}
+
 func legReviewView(report analyzer.LegReport) LegReviewView {
 	view := LegReviewView{
 		Hit:   hitChanceView(report.Hit),

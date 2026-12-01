@@ -220,26 +220,23 @@ type PickDockView struct {
 	CombinedImplied      string
 	CombinedImpliedHuman string
 	Legs                 []TrayLegView
-	Grade                GradeView
-	Warnings             []AnalyzerWarningView
+	Review               SlipReviewView
 	ActionLabel          string
 	ActionHref           string
 }
 
 // TrayLegView is one of the viewer's legs in the tray.
 type TrayLegView struct {
-	ID            int64
-	Selection     string
-	SideBadge     string
-	SideClass     string
-	Odds          string
-	ImpliedChance string
-	ImpliedHuman  string
-	Grade         GradeView
-	Locked        bool
-	SplitLine     string
-	DriftNote     string
-	Refresh       *LegRefreshView
+	ID        int64
+	Selection string
+	SideBadge string
+	SideClass string
+	Odds      string
+	Review    LegReviewView
+	Locked    bool
+	SplitLine string
+	DriftNote string
+	Refresh   *LegRefreshView
 }
 
 // LegRefreshView carries the current board fields needed to sync a drifted leg
@@ -1433,14 +1430,12 @@ func (h *slipHandlers) dockFrom(
 		}
 		sideBadge, sideClass := legSideBadge(leg.Side)
 		trayLeg := TrayLegView{
-			ID:            leg.ID,
-			Selection:     leg.Selection,
-			SideBadge:     sideBadge,
-			SideClass:     sideClass,
-			Odds:          formatOdds(leg.Odds),
-			ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
-			ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
-			Locked:        locked,
+			ID:        leg.ID,
+			Selection: leg.Selection,
+			SideBadge: sideBadge,
+			SideClass: sideClass,
+			Odds:      formatOdds(leg.Odds),
+			Locked:    locked,
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
 			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
@@ -1464,31 +1459,17 @@ func (h *slipHandlers) dockFrom(
 	view.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
 
 	gamesByID, stats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
-	// Grade every member's legs: the ticket is shared, so the viewer's picks
-	// fit against friends' picks too, not just their own.
-	target := 0
-	if slip.Status == db.SlipOpen {
-		target = slips.TargetLegs(len(members), slip.LegsPerMember, len(legs))
-	}
-	analysis, legGrades := analyzerView(
-		legs,
-		gamesByID,
-		stats,
-		names,
-		h.deps.GradingEngine,
-		target,
+	// Review every member's legs: the ticket is shared, so the viewer's picks
+	// are graded against friends' picks too, not just their own.
+	analyzerLegs := analyzerLegsForSlip(legs, names)
+	analyzer.FillPositions(analyzerLegs, stats)
+	review := reviewForOwner(
+		newSlipReviewView(analyzer.ReviewSlip(analyzerLegs, gamesByID), legs, names),
+		viewerID,
 	)
-	view.Grade = analysis.Grade
+	view.Review = review
 	for i := range view.Legs {
-		view.Legs[i].Grade = legGrades[view.Legs[i].ID]
-	}
-	for _, warning := range analysis.Warnings {
-		for _, leg := range warning.Legs {
-			if leg.OwnerID == viewerID {
-				view.Warnings = append(view.Warnings, warning)
-				break
-			}
-		}
+		view.Legs[i].Review = review.Legs[view.Legs[i].ID]
 	}
 
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)

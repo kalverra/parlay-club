@@ -1069,7 +1069,7 @@ func TestPickTrayRemoveRefreshesTheDock(t *testing.T) {
 	assert.Contains(t, body, "No picks yet.")
 }
 
-func TestPickTrayShowsOnlyHeadsUpsOnYourLegs(t *testing.T) {
+func TestPickTrayShowsOnlyConstructionFindingsOnYourLegs(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -1079,16 +1079,8 @@ func TestPickTrayShowsOnlyHeadsUpsOnYourLegs(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
 
-	// Sam's lone receiver leg trips the median trap. It names only his pick.
-	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
-		AthleteID:   "4430756",
-		GamesPlayed: 5,
-		StatsJSON:   `{"REC_YDS":[41.0,41.0,41.0,41.0,126.0]}`,
-		UpdatedAt:   time.Now().UTC(),
-	}))
-
-	// The spread and the passing over together trip the correlation rules,
-	// which name both owners.
+	// The favorite spread plus Sam's passing and receiving overs trip the
+	// blowout rule, which names both owners.
 	addStoredLeg(t, fixture, db.Leg{
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
@@ -1129,13 +1121,14 @@ func TestPickTrayShowsOnlyHeadsUpsOnYourLegs(t *testing.T) {
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
 	body := html.UnescapeString(tray.Body.String())
 
-	assert.Contains(t, body, `data-rule="hook"`,
-		"a correlation heads-up that names the viewer's leg belongs in the tray")
+	assert.Contains(t, body, `data-lint="blowout_passing"`,
+		"a construction finding that names the viewer's leg belongs in the tray")
 	assert.Contains(t, body, "Ada's BUF -7.5")
 	assert.Contains(t, body, "Sam's Josh Allen Over 245.5 Pass Yds",
-		"a shared heads-up keeps the friend's side visible")
-	assert.NotContains(t, body, "Dawson Knox's", "a heads-up on only a friend's pick stays out")
-	assert.NotContains(t, body, `data-rule="median_trap"`)
+		"a shared finding keeps the friend's side visible")
+	assert.NotContains(t, body, `data-lint="pass_catch_stack"`,
+		"a finding on only a friend's picks stays out")
+	assert.NotContains(t, body, "data-rule=")
 	assert.Contains(t, body, "1 of 2")
 }
 
@@ -1167,6 +1160,17 @@ func TestPickTrayMatchesTheViewerByIDNotName(t *testing.T) {
 	addStoredLeg(t, fixture, db.Leg{
 		UserID:     owner.ID,
 		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	ownerRec := addStoredLeg(t, fixture, db.Leg{
+		UserID:     owner.ID,
+		GameID:     new(game.ID),
 		MarketType: "REC_YDS",
 		Selection:  "Dawson Knox Over 52.5 Rec Yds",
 		Team:       new("BUF"),
@@ -1196,16 +1200,133 @@ func TestPickTrayMatchesTheViewerByIDNotName(t *testing.T) {
 
 	fixture.as(viewer)
 	body := getTray()
-	assert.NotContains(t, body, `data-rule="median_trap"`,
-		"the other Chris's heads-up does not belong in this viewer's tray")
-	assert.NotContains(t, body, "Dawson Knox Over 52.5 Rec Yds",
+	assert.NotContains(t, body, `data-lint="pass_catch_stack"`,
+		"the other Chris's finding does not belong in this viewer's tray")
+	assert.NotContains(t, body, fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, ownerRec.ID),
 		"the other Chris's leg row does not belong in this viewer's tray")
 	assert.NotContains(t, body, "Dawson Knox's",
-		"the other Chris's heads-up text does not belong in this viewer's tray")
+		"the other Chris's finding text does not belong in this viewer's tray")
 
 	fixture.as(owner)
-	assert.Contains(t, getTray(), `data-rule="median_trap"`,
-		"the owner still sees the heads-up on their own leg")
+	assert.Contains(t, getTray(), `data-lint="pass_catch_stack"`,
+		"the owner still sees the finding on their own legs")
+}
+
+// TestPickTrayRendersReviewAndRefreshesOnTrayUpdates checks that the tray shows
+// the same leg pills, Parlay card, and construction banners as the slip panel,
+// and that a board add, which fires tray-updated, rebuilds that review.
+func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+
+	addBoardLeg := func(market, player string, line float64) *httptest.ResponseRecorder {
+		t.Helper()
+		form := url.Values{
+			"quick":       {"1"},
+			"from":        {"board"},
+			"game_id":     {game.ID},
+			"market_type": {market},
+			"team":        {"BUF"},
+			"player_name": {player},
+			"side":        {"OVER"},
+			"line":        {strconv.FormatFloat(line, 'f', -1, 64)},
+			"odds":        {"-110"},
+		}
+		return postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), form)
+	}
+	getTray := func() string {
+		t.Helper()
+		tray := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+		return html.UnescapeString(tray.Body.String())
+	}
+
+	first := addBoardLeg("PASS_YDS", "Josh Allen", 245.5)
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+	assert.Equal(t, "tray-updated", first.Header().Get("Hx-Trigger"))
+
+	tray := getTray()
+	assert.Contains(t, tray, `hx-trigger="tray-updated from:body, slip-updated from:body"`,
+		"the tray listens to both refresh events")
+	assert.Contains(t, tray, "data-leg-review")
+	assert.Contains(t, tray, `data-chance-pill="`)
+	assert.Contains(t, tray, "data-chance-receipt")
+	assert.Contains(t, tray, `data-value-pill="`)
+	assert.Contains(t, tray, "data-value-receipt")
+	assert.Contains(t, tray, `data-parlay-grade="`)
+	assert.Contains(t, tray, "data-parlay-receipt")
+	assert.Contains(t, tray, "data-pacing-line")
+	assert.NotContains(t, tray, "data-lint=", "one leg has no construction finding")
+	assert.NotContains(t, tray, "data-rule=")
+
+	second := addBoardLeg("RUSH_YDS", "James Cook", 65.5)
+	require.Equal(t, http.StatusOK, second.Code, second.Body.String())
+	assert.Equal(t, "tray-updated", second.Header().Get("Hx-Trigger"))
+
+	tray = getTray()
+	assert.Contains(t, tray, "Josh Allen Over 245.5 Pass Yds")
+	assert.Contains(t, tray, "James Cook Over 65.5 Rush Yds")
+	assert.Contains(t, tray, `data-lint="pass_vs_rush"`,
+		"the tray-updated refresh recomputes the review against both legs")
+	assert.Contains(t, tray, "2 of 3")
+}
+
+// TestPickTrayRefreshesOnSlipUpdates checks that a slip-level change, such as a
+// friend adding a pick from research, rebuilds the tray review on the
+// slip-updated event.
+func TestPickTrayRefreshesOnSlipUpdates(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+
+	form := url.Values{
+		"quick":       {"1"},
+		"from":        {"research"},
+		"return":      {fmt.Sprintf("/slips/%d", fixture.slip.ID)},
+		"game_id":     {game.ID},
+		"market_type": {"RUSH_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"James Cook"},
+		"side":        {"OVER"},
+		"line":        {"65.5"},
+		"odds":        {"-110"},
+	}
+	added := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), form)
+	require.Equal(t, http.StatusOK, added.Code, added.Body.String())
+	assert.Equal(t, "slip-updated", added.Header().Get("Hx-Trigger"),
+		"a research add refreshes every slip surface, not only the tray")
+	assert.Equal(t, fmt.Sprintf("/slips/%d", fixture.slip.ID), added.Header().Get("Hx-Redirect"))
+
+	tray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+	body := html.UnescapeString(tray.Body.String())
+	assert.Contains(t, body, "James Cook Over 65.5 Rush Yds",
+		"a slip-updated refresh shows the new leg")
+	assert.Contains(t, body, `data-chance-pill="`)
+	assert.Contains(t, body, `data-lint="pass_vs_rush"`,
+		"the slip-updated refresh recomputes the review")
+	assert.Contains(t, body, `data-parlay-grade="`)
 }
 
 func TestPickOneGameViewPairsBothSides(t *testing.T) {
@@ -3953,12 +4074,15 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, detailAtLimit.Body.String(), "swap in")
 	assert.Contains(t, detailAtLimit.Body.String(), "52% implied")
 
-	// Tray leg rows render each leg's implied chance.
+	// Tray leg rows render the chance pill and its receipt instead of an implied chip.
 	trayResp := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, trayResp.Code)
-	trayBody := trayResp.Body.String()
-	assert.Contains(t, trayBody, "60% implied")
-	assert.Contains(t, trayBody, "52% implied")
+	trayBody := html.UnescapeString(trayResp.Body.String())
+	assert.Contains(t, trayBody, "data-leg-review")
+	assert.Contains(t, trayBody, `data-chance-pill="`)
+	assert.Contains(t, trayBody, "Chance to hit 58%")
+	assert.Contains(t, trayBody, "Chance to hit 50%")
+	assert.NotContains(t, trayBody, "implied", "the tray leg row no longer carries an implied chip")
 
 	// Dock renders combined implied chance: (-150 * -110 = 3.18x -> 31%).
 	dockResp := get(fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID))
