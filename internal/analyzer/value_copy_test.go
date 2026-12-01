@@ -35,8 +35,9 @@ func TestValueCopyNeverLectures(t *testing.T) {
 		assert.NotEmpty(t, verdict, "%+v", key)
 		assertValueCopy(t, "verdict", verdict)
 	}
-	for letter, verdict := range valueVerdictFallbacks {
-		assert.NotEmpty(t, verdict, letter)
+	for _, tag := range PriceTags() {
+		verdict := valueVerdictFallbacks[tag]
+		assert.NotEmpty(t, verdict, "tag %q", tag)
 		assertValueCopy(t, "fallback verdict", verdict)
 	}
 

@@ -99,7 +99,7 @@ func gradeParlay(legs []Leg, reports []LegReport, lints []LintFinding, games map
 	graded := make([]int, 0, len(reports))
 	ungraded := 0
 	for _, report := range reports {
-		if report.Value.Letter == "" {
+		if report.Value.Tag == "" {
 			ungraded++
 			continue
 		}
@@ -134,7 +134,7 @@ func gradeParlay(legs []Leg, reports []LegReport, lints []LintFinding, games map
 	}
 
 	grade := ParlayGrade{
-		Letter:   valueLetter(score),
+		Letter:   parlayLetter(score),
 		Score:    score,
 		Rows:     rows,
 		Ungraded: ungraded,
@@ -328,7 +328,27 @@ func floorRow(score int) Explanation {
 	}
 }
 
-var parlayVerdicts = map[valueVerdictKey]string{
+func parlayLetter(score int) string {
+	switch {
+	case score >= 85:
+		return "A"
+	case score >= 73:
+		return "B"
+	case score >= 60:
+		return "C"
+	case score >= 48:
+		return "D"
+	default:
+		return "F"
+	}
+}
+
+type parlayVerdictKey struct {
+	letter string
+	code   string
+}
+
+var parlayVerdicts = map[parlayVerdictKey]string{
 	{"B", explanationBloat}:     "A leg or two adds little payout. Still a fair build.",
 	{"B", explanationVigStack}:  "The book takes a slice on every leg. Still fair.",
 	{"B", explanationConflicts}: "One conflict is priced in. The rest is fine.",
@@ -367,7 +387,7 @@ func parlayVerdict(letter string, rows []Explanation) string {
 			code = row.Code
 		}
 	}
-	if verdict, ok := parlayVerdicts[valueVerdictKey{letter: letter, code: code}]; ok {
+	if verdict, ok := parlayVerdicts[parlayVerdictKey{letter: letter, code: code}]; ok {
 		return verdict
 	}
 	return parlayVerdictFallbacks[letter]

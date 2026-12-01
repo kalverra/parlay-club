@@ -111,7 +111,7 @@ func TestReviewSlipParlayCases(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, "1 leg has no price yet.", unpriced.Detail)
 		assert.Equal(t, 90, review.Parlay.Score)
-		assert.Empty(t, review.Legs[2].Value.Letter)
+		assert.Empty(t, review.Legs[2].Value.Tag)
 	})
 
 	t.Run("a red finding lands in the parlay grade", func(t *testing.T) {

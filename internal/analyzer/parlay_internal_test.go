@@ -13,10 +13,13 @@ import (
 func flatReports(scores ...int) []LegReport {
 	reports := make([]LegReport, len(scores))
 	for i, score := range scores {
-		letter := valueLetter(score)
 		reports[i] = LegReport{
 			LegID: int64(i + 1),
-			Value: ValueGrade{Letter: letter, Score: score},
+			Value: ValueGrade{
+				Tag:    valuePriceTag(score),
+				Letter: parlayLetter(score),
+				Score:  score,
+			},
 		}
 	}
 	return reports

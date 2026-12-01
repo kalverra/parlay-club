@@ -75,8 +75,8 @@ var sectionCatalog = []CatalogEntry{
 	{
 		Code:   "value_grade",
 		Kind:   CatalogSection,
-		Label:  "Value grade",
-		Rule:   "Starts at 90 and moves on heavy chalk, hold, key numbers, and price against the median book.",
+		Label:  "Price tag",
+		Rule:   "Starts at 90 and moves on heavy chalk, hold, key numbers, and price against the median book: Good Price (88+), Fair Price (85–87), Rip Off (84 or less).",
 		Anchor: "value-grade",
 	},
 	{

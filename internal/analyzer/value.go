@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
@@ -68,9 +69,53 @@ func (h HitChance) PayoutMultLine() string {
 	return fmt.Sprintf("Pays %.2f×.", h.PayoutMult)
 }
 
+// PriceTag is the single-leg value band shown on leg pills and pick boards.
+type PriceTag string
+
+// Single-leg price tags in display order from best to worst price.
+const (
+	PriceTagGood   PriceTag = "Good Price"
+	PriceTagFair   PriceTag = "Fair Price"
+	PriceTagRipOff PriceTag = "Rip Off"
+)
+
+// PriceTags returns the single-leg price tags in display order.
+func PriceTags() []PriceTag {
+	return []PriceTag{PriceTagGood, PriceTagFair, PriceTagRipOff}
+}
+
+// Slug returns the URL and attribute slug for t, or "" when t is empty or unknown.
+func (t PriceTag) Slug() string {
+	switch t {
+	case PriceTagGood:
+		return "good"
+	case PriceTagFair:
+		return "fair"
+	case PriceTagRipOff:
+		return "rip_off"
+	default:
+		return ""
+	}
+}
+
+// ParsePriceTag parses a PriceTag from its slug or display label, case-insensitively.
+func ParsePriceTag(raw string) (PriceTag, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "good", "good price":
+		return PriceTagGood, true
+	case "fair", "fair price":
+		return PriceTagFair, true
+	case "rip_off", "rip off":
+		return PriceTagRipOff, true
+	default:
+		return "", false
+	}
+}
+
 // ValueGrade is what a leg's price is worth against the market.
 type ValueGrade struct {
-	Letter  string // "" when the leg has no price or no known market
+	Tag     PriceTag // "" when the leg has no price or no known market
+	Letter  string   // temporary bridge until callers migrate to Tag
 	Score   int
 	Verdict string
 	Rows    []Explanation
@@ -195,12 +240,14 @@ func gradeValue(leg Leg, game Game) ValueGrade {
 	for _, row := range rows {
 		score += row.Impact
 	}
+	tag := valuePriceTag(score)
 	value := ValueGrade{
-		Letter: valueLetter(score),
+		Tag:    tag,
+		Letter: parlayLetter(score),
 		Score:  score,
 		Rows:   rows,
 	}
-	value.Verdict = valueVerdict(value.Letter, rows)
+	value.Verdict = valueVerdict(value.Tag, rows)
 	return value
 }
 
@@ -376,60 +423,47 @@ func formatValuePoints(points float64) string {
 	return fmt.Sprintf("%.1f", points)
 }
 
-func valueLetter(score int) string {
+func valuePriceTag(score int) PriceTag {
 	switch {
+	case score >= 88:
+		return PriceTagGood
 	case score >= 85:
-		return "A"
-	case score >= 73:
-		return "B"
-	case score >= 60:
-		return "C"
-	case score >= 48:
-		return "D"
+		return PriceTagFair
 	default:
-		return "F"
+		return PriceTagRipOff
 	}
 }
 
 type valueVerdictKey struct {
-	letter string
-	code   string
+	tag  PriceTag
+	code string
 }
 
 var valueVerdicts = map[valueVerdictKey]string{
-	{"A", explanationKeyGood}:    "Right side of the key. Love the number.",
-	{"A", explanationPriceBest}:  "Best price on the board. Easy yes.",
-	{"A", explanationPriceGood}:  "You beat the median. Nice little win.",
-	{"B", explanationKeyGood}:    "Good number. The rest is fair.",
-	{"B", explanationPriceBest}:  "You beat the median. Solid price.",
-	{"B", explanationPriceGood}:  "Slightly ahead of the market. Take it.",
-	{"B", explanationKeyBad}:     "The hook is the only wart.",
-	{"B", explanationHoldDrag}:   "The book takes a bite. Still playable.",
-	{"B", explanationChalkTax}:   "Getting pricey, but the number is fine.",
-	{"C", explanationChalkTax}:   "Expensive insurance. Pays almost nothing and can still sink you.",
-	{"C", explanationHoldDrag}:   "The book takes a big cut here. You are paying for the privilege.",
-	{"C", explanationPriceShort}: "You paid over the market. That is a tax you chose.",
-	{"C", explanationPricePoor}:  "You paid over the market. That is a tax you chose.",
-	{"C", explanationKeyBad}:     "Wrong side of a key number. That hook costs more than it looks.",
-	{"D", explanationChalkTax}:   "Heavy chalk. The win is nice; the price is not.",
-	{"D", explanationHoldDrag}:   "Deep hold. Most of the value stays with the book.",
-	{"D", explanationPriceShort}: "Paying over the market hurts this one.",
-	{"D", explanationPricePoor}:  "Worst price around. Someone has to take it.",
-	{"D", explanationKeyBad}:     "Bad hook on top of a bad price.",
-	{"F", explanationChalkTax}:   "Way too much chalk. You are buying a favorite at a bad rate.",
-	{"F", explanationHoldDrag}:   "The hold eats this one alive.",
-	{"F", explanationPricePoor}:  "Worst price around, and the market knows it.",
+	{PriceTagGood, explanationKeyGood}:      "Right side of the key. Love the number.",
+	{PriceTagGood, explanationPriceBest}:    "Best price on the board. Easy yes.",
+	{PriceTagGood, explanationPriceGood}:    "You beat the median. Nice little win.",
+	{PriceTagFair, explanationKeyGood}:      "Good number. The rest is fair.",
+	{PriceTagFair, explanationPriceBest}:    "You beat the median. Solid price.",
+	{PriceTagFair, explanationPriceGood}:    "Slightly ahead of the market. Take it.",
+	{PriceTagFair, explanationKeyBad}:       "The hook is the only wart.",
+	{PriceTagFair, explanationHoldDrag}:     "The book takes a bite. Still playable.",
+	{PriceTagFair, explanationPriceShort}:   "Slightly over the market, still a fair price.",
+	{PriceTagFair, explanationPricePoor}:    "You paid over the market, though the rest is fine.",
+	{PriceTagRipOff, explanationChalkTax}:   "Expensive insurance. Pays almost nothing and can still sink you.",
+	{PriceTagRipOff, explanationHoldDrag}:   "The book takes a big cut here. You are paying for the privilege.",
+	{PriceTagRipOff, explanationPriceShort}: "You paid over the market. That is a tax you chose.",
+	{PriceTagRipOff, explanationPricePoor}:  "Worst price around, and the market knows it.",
+	{PriceTagRipOff, explanationKeyBad}:     "Bad hook on top of a bad price.",
 }
 
-var valueVerdictFallbacks = map[string]string{
-	"A": "Priced right. Nothing to fix.",
-	"B": "Fair price. Fair fight.",
-	"C": "Price is a drag. The pick can still work.",
-	"D": "The price is working against you.",
-	"F": "The price is the problem. Fix it or move on.",
+var valueVerdictFallbacks = map[PriceTag]string{
+	PriceTagGood:   "Priced right. Nothing to fix.",
+	PriceTagFair:   "Fair price. Fair fight.",
+	PriceTagRipOff: "The price is the problem. Fix it or move on.",
 }
 
-func valueVerdict(letter string, rows []Explanation) string {
+func valueVerdict(tag PriceTag, rows []Explanation) string {
 	code := ""
 	best := 0
 	for _, row := range rows {
@@ -439,10 +473,10 @@ func valueVerdict(letter string, rows []Explanation) string {
 			code = row.Code
 		}
 	}
-	if verdict, ok := valueVerdicts[valueVerdictKey{letter: letter, code: code}]; ok {
+	if verdict, ok := valueVerdicts[valueVerdictKey{tag: tag, code: code}]; ok {
 		return verdict
 	}
-	return valueVerdictFallbacks[letter]
+	return valueVerdictFallbacks[tag]
 }
 
 func absValueImpact(impact int) int {

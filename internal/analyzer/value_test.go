@@ -54,7 +54,7 @@ func TestGradeLegValueTable(t *testing.T) {
 		leg         analyzer.Leg
 		game        analyzer.Game
 		wantScore   int
-		wantLetter  string
+		wantTag     analyzer.PriceTag
 		wantCodes   []string
 		wantVerdict string
 	}{
@@ -74,9 +74,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(250), 0.045, 4)
 			}(),
-			wantScore:  90,
-			wantLetter: "A",
-			wantCodes:  []string{},
+			wantScore: 90,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{},
 		},
 		{
 			name: "minus 110 spread at the median",
@@ -87,32 +87,32 @@ func TestGradeLegValueTable(t *testing.T) {
 				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-3)}
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
-			wantScore:  90,
-			wantLetter: "A",
-			wantCodes:  []string{},
+			wantScore: 90,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{},
 		},
 		{
-			name: "minus 500 moneyline grades C on chalk",
+			name: "minus 500 moneyline grades Rip Off on chalk",
 			leg:  analyzer.Leg{ID: 3, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -500},
 			game: func() analyzer.Game {
 				leg := analyzer.Leg{Market: "ML", Team: "BUF", Side: "TEAM"}
 				return withQuote(leg, parlay.ImpliedProb(-500), 0.045, 4)
 			}(),
 			wantScore:   65,
-			wantLetter:  "C",
+			wantTag:     analyzer.PriceTagRipOff,
 			wantCodes:   []string{"chalk_tax"},
 			wantVerdict: "Expensive insurance. Pays almost nothing and can still sink you.",
 		},
 		{
-			name: "minus 800 moneyline grades D",
+			name: "minus 800 moneyline grades Rip Off",
 			leg:  analyzer.Leg{ID: 4, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -800},
 			game: func() analyzer.Game {
 				leg := analyzer.Leg{Market: "ML", Team: "BUF", Side: "TEAM"}
 				return withQuote(leg, parlay.ImpliedProb(-800), 0.045, 4)
 			}(),
-			wantScore:  50,
-			wantLetter: "D",
-			wantCodes:  []string{"chalk_tax"},
+			wantScore: 50,
+			wantTag:   analyzer.PriceTagRipOff,
+			wantCodes: []string{"chalk_tax"},
 		},
 		{
 			name: "minus 3.5 takes the bad hook",
@@ -123,9 +123,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-3.5)}
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
-			wantScore:  86,
-			wantLetter: "A",
-			wantCodes:  []string{"key_bad_hook"},
+			wantScore: 86,
+			wantTag:   analyzer.PriceTagFair,
+			wantCodes: []string{"key_bad_hook"},
 		},
 		{
 			name: "plus 2.5 takes the bad hook",
@@ -136,9 +136,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(2.5)}
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
-			wantScore:  86,
-			wantLetter: "A",
-			wantCodes:  []string{"key_bad_hook"},
+			wantScore: 86,
+			wantTag:   analyzer.PriceTagFair,
+			wantCodes: []string{"key_bad_hook"},
 		},
 		{
 			name: "minus 2.5 earns the good key",
@@ -150,7 +150,7 @@ func TestGradeLegValueTable(t *testing.T) {
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
 			wantScore:   93,
-			wantLetter:  "A",
+			wantTag:     analyzer.PriceTagGood,
 			wantCodes:   []string{"key_good_side"},
 			wantVerdict: "Right side of the key. Love the number.",
 		},
@@ -164,7 +164,7 @@ func TestGradeLegValueTable(t *testing.T) {
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
 			wantScore:   93,
-			wantLetter:  "A",
+			wantTag:     analyzer.PriceTagGood,
 			wantCodes:   []string{"key_good_side"},
 			wantVerdict: "Right side of the key. Love the number.",
 		},
@@ -177,9 +177,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(7.5)}
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
-			wantScore:  93,
-			wantLetter: "A",
-			wantCodes:  []string{"key_good_side"},
+			wantScore: 93,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{"key_good_side"},
 		},
 		{
 			name: "15 percent hold costs 20",
@@ -194,9 +194,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.15, 4)
 			}(),
-			wantScore:  70,
-			wantLetter: "C",
-			wantCodes:  []string{"hold_drag"},
+			wantScore: 70,
+			wantTag:   analyzer.PriceTagRipOff,
+			wantCodes: []string{"hold_drag"},
 		},
 		{
 			name: "anytime touchdown uses the estimated baseline",
@@ -204,10 +204,10 @@ func TestGradeLegValueTable(t *testing.T) {
 				ID: 10, Market: "ANYTIME_TD", Team: "BUF", PlayerName: "James Cook",
 				Side: "YES", Odds: 300,
 			},
-			game:       analyzer.Game{},
-			wantScore:  76,
-			wantLetter: "B",
-			wantCodes:  []string{"hold_drag", "price_thin"},
+			game:      analyzer.Game{},
+			wantScore: 76,
+			wantTag:   analyzer.PriceTagRipOff,
+			wantCodes: []string{"hold_drag", "price_thin"},
 		},
 		{
 			name: "two books gives the thin price info row",
@@ -222,9 +222,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, 0.60, 0.045, 2)
 			}(),
-			wantScore:  90,
-			wantLetter: "A",
-			wantCodes:  []string{"price_thin"},
+			wantScore: 90,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{"price_thin"},
 		},
 		{
 			name: "better than median by three points",
@@ -239,9 +239,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110)+0.03, 0.045, 4)
 			}(),
-			wantScore:  94,
-			wantLetter: "A",
-			wantCodes:  []string{"price_best"},
+			wantScore: 94,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{"price_best"},
 		},
 		{
 			name: "better than median by one point",
@@ -256,9 +256,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110)+0.01, 0.045, 4)
 			}(),
-			wantScore:  92,
-			wantLetter: "A",
-			wantCodes:  []string{"price_good"},
+			wantScore: 92,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{"price_good"},
 		},
 		{
 			name: "worse than median by one point",
@@ -273,9 +273,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110)-0.01, 0.045, 4)
 			}(),
-			wantScore:  88,
-			wantLetter: "A",
-			wantCodes:  []string{"price_short"},
+			wantScore: 88,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{"price_short"},
 		},
 		{
 			name: "worse than median by two points",
@@ -290,9 +290,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110)-0.02, 0.045, 4)
 			}(),
-			wantScore:  85,
-			wantLetter: "A",
-			wantCodes:  []string{"price_poor"},
+			wantScore: 85,
+			wantTag:   analyzer.PriceTagFair,
+			wantCodes: []string{"price_poor"},
 		},
 	}
 
@@ -303,7 +303,7 @@ func TestGradeLegValueTable(t *testing.T) {
 			report := analyzer.GradeLeg(tc.leg, tc.game, true)
 			assert.Equal(t, tc.leg.ID, report.LegID)
 			assert.Equal(t, tc.wantScore, report.Value.Score)
-			assert.Equal(t, tc.wantLetter, report.Value.Letter)
+			assert.Equal(t, tc.wantTag, report.Value.Tag)
 
 			codes := make([]string, len(report.Value.Rows))
 			for i, row := range report.Value.Rows {
@@ -355,6 +355,7 @@ func TestGradeLegNoValueWithoutMarketPrice(t *testing.T) {
 			t.Parallel()
 
 			report := analyzer.GradeLeg(tc.leg, tc.game, tc.hasGame)
+			assert.Empty(t, report.Value.Tag)
 			assert.Empty(t, report.Value.Letter)
 			assert.Zero(t, report.Value.Score)
 			assert.Nil(t, report.Value.Rows)
@@ -420,7 +421,7 @@ func TestValueScoreIgnoresWinProbability(t *testing.T) {
 		report := analyzer.GradeLeg(leg, game, true)
 
 		assert.Equal(t, 90, report.Value.Score, "price %d must score on price, not chance", price)
-		assert.Equal(t, "A", report.Value.Letter, "price %d", price)
+		assert.Equal(t, analyzer.PriceTagGood, report.Value.Tag, "price %d", price)
 		assert.Empty(t, report.Value.Rows, "price %d has no reason to move", price)
 	}
 
@@ -468,4 +469,95 @@ func TestValueFactsFallsBackToInfoRow(t *testing.T) {
 	assert.Equal(t, "price_thin", facts[0].Code)
 	assert.Zero(t, facts[0].Impact)
 	assert.Contains(t, facts[0].Detail, "2 books")
+}
+
+func TestPriceTagHelpersAndBoundaries(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, []analyzer.PriceTag{
+		analyzer.PriceTagGood,
+		analyzer.PriceTagFair,
+		analyzer.PriceTagRipOff,
+	}, analyzer.PriceTags())
+
+	assert.Equal(t, "good", analyzer.PriceTagGood.Slug())
+	assert.Equal(t, "fair", analyzer.PriceTagFair.Slug())
+	assert.Equal(t, "rip_off", analyzer.PriceTagRipOff.Slug())
+	assert.Empty(t, analyzer.PriceTag("").Slug())
+	assert.Empty(t, analyzer.PriceTag("unknown").Slug())
+
+	for _, tc := range []struct {
+		raw    string
+		want   analyzer.PriceTag
+		wantOK bool
+	}{
+		{raw: "good", want: analyzer.PriceTagGood, wantOK: true},
+		{raw: "Good Price", want: analyzer.PriceTagGood, wantOK: true},
+		{raw: "  FAIR ", want: analyzer.PriceTagFair, wantOK: true},
+		{raw: "fair price", want: analyzer.PriceTagFair, wantOK: true},
+		{raw: "rip_off", want: analyzer.PriceTagRipOff, wantOK: true},
+		{raw: "RIP OFF", want: analyzer.PriceTagRipOff, wantOK: true},
+		{raw: "", wantOK: false},
+		{raw: "A", wantOK: false},
+	} {
+		got, ok := analyzer.ParsePriceTag(tc.raw)
+		assert.Equal(t, tc.wantOK, ok, "raw=%q", tc.raw)
+		assert.Equal(t, tc.want, got, "raw=%q", tc.raw)
+	}
+
+	propLine := 265.5
+	propLeg := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: &propLine, Odds: -110,
+	}
+	spreadLine := -2.5
+	spreadLeg := analyzer.Leg{
+		ID: 2, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &spreadLine, Odds: -110,
+	}
+
+	boundaries := []struct {
+		name      string
+		leg       analyzer.Leg
+		game      analyzer.Game
+		wantScore int
+		wantTag   analyzer.PriceTag
+	}{
+		{
+			name:      "score 88 is Good Price",
+			leg:       propLeg,
+			game:      withQuote(propLeg, parlay.ImpliedProb(-110)-0.01, 0.045, 4),
+			wantScore: 88,
+			wantTag:   analyzer.PriceTagGood,
+		},
+		{
+			name:      "score 87 is Fair Price",
+			leg:       spreadLeg,
+			game:      withQuote(spreadLeg, parlay.ImpliedProb(-110), 0.08, 4),
+			wantScore: 87,
+			wantTag:   analyzer.PriceTagFair,
+		},
+		{
+			name:      "score 85 is Fair Price",
+			leg:       propLeg,
+			game:      withQuote(propLeg, parlay.ImpliedProb(-110)-0.02, 0.045, 4),
+			wantScore: 85,
+			wantTag:   analyzer.PriceTagFair,
+		},
+		{
+			name:      "score 84 is Rip Off",
+			leg:       propLeg,
+			game:      withQuote(propLeg, parlay.ImpliedProb(-110), 0.08, 4),
+			wantScore: 84,
+			wantTag:   analyzer.PriceTagRipOff,
+		},
+	}
+
+	for _, tc := range boundaries {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			report := analyzer.GradeLeg(tc.leg, tc.game, true)
+			assert.Equal(t, tc.wantScore, report.Value.Score)
+			assert.Equal(t, tc.wantTag, report.Value.Tag)
+		})
+	}
 }
