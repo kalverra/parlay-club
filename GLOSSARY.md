@@ -47,6 +47,24 @@ measures structural quality, not predictive edge over Vegas, and Process vs. Out
 
 _Avoid:_ edge score, lock
 
+## Hit chance
+
+The chance a leg lands, shown as a whole-percent pill tinted by how often it hits: 65% or better, 45% to 65%, 25% to
+45%, and below 25%. It uses the fair reference when one exists and the leg's own implied chance otherwise. The tint and
+the one-line summary describe the shape of the bet and never judge the pick, so a long shot gets a cooler tint, not a
+worse grade. On a slip the pill also says how much of the ticket's payout the leg carries.
+
+_Avoid:_ win probability, odds of winning
+
+## Value grade
+
+A letter from `A` to `F`, with no plus or minus, for what a leg's price is worth against the market. It starts at 90
+and moves on heavy chalk, hold above 5%, key-number hooks, and price against the median book. A fair price with
+ordinary hold grades `A`; a heavy favorite grades `C` or worse. Win probability is not part of the score. The grade's
+facts list the rows that moved it, and a leg with no price or an `OTHER` market gets no letter.
+
+_Avoid:_ edge, +EV, edge score
+
 ## Grade breakdown
 
 The rows that add up to a slip's or leg's one Build grade: Price efficiency, Script, Reach, and Cap. Each row carries

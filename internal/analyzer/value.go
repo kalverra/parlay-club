@@ -1,0 +1,423 @@
+package analyzer
+
+import (
+	"fmt"
+	"math"
+	"slices"
+
+	"github.com/kalverra/parlay-club/internal/parlay"
+)
+
+const (
+	valueBaseScore   = 90
+	valueHoldFreePct = 5.0
+	valueHoldCap     = -25
+	valueMinBooks    = 3
+	valuePointSlack  = 1e-6
+	valueFactsMax    = 3
+)
+
+// Explanation is one scoring row. Receipts render these as-is.
+type Explanation struct {
+	Code   string // stable: "chalk_tax", "hold_drag", "key_good_side", "price_best", ...
+	Label  string // "Heavy chalk tax"
+	Impact int    // signed points; 0 for an informational row
+	Detail string // "Adds 1.25× and still sinks the ticket about 1 time in 4."
+	Anchor string // optional in-page target, e.g. "construction-review"
+}
+
+// HitChance is the chance a leg lands, with the tint band and payout share the
+// leg row shows. Band only picks a tint and a summary line; it is never shown.
+type HitChance struct {
+	Prob        float64 // 0..1
+	NoVig       bool    // true when Prob comes from the fair reference
+	Percent     string  // whole percent, "<1%", or ">99%"
+	Band        int     // 1..4 tint
+	Summary     string
+	PayoutMult  float64 // decimal odds
+	PayoutShare float64 // share of a ticket's multiplier; 0 off a slip
+}
+
+// ValueGrade is what a leg's price is worth against the market.
+type ValueGrade struct {
+	Letter  string // "" when the leg has no price or no known market
+	Score   int
+	Verdict string
+	Rows    []Explanation
+}
+
+// LegReport is everything the leg surfaces render.
+type LegReport struct {
+	LegID int64
+	Hit   HitChance
+	Value ValueGrade
+}
+
+// Facts returns up to three rows that moved the score, largest impact first.
+// When nothing moved the score it returns the informational row instead.
+func (v ValueGrade) Facts() []Explanation {
+	rows := make([]Explanation, 0, len(v.Rows))
+	for _, row := range v.Rows {
+		if row.Impact != 0 {
+			rows = append(rows, row)
+		}
+	}
+	if len(rows) == 0 {
+		for _, row := range v.Rows {
+			if row.Impact == 0 {
+				return []Explanation{row}
+			}
+		}
+		return nil
+	}
+	slices.SortStableFunc(rows, func(left, right Explanation) int {
+		return absValueImpact(right.Impact) - absValueImpact(left.Impact)
+	})
+	if len(rows) > valueFactsMax {
+		rows = rows[:valueFactsMax]
+	}
+	return rows
+}
+
+// GradeLeg builds the hit chance and value grade for one leg. A leg without a
+// price, a known market, or an OTHER market gets no value grade.
+func GradeLeg(leg Leg, game Game, hasGame bool) LegReport {
+	report := LegReport{
+		LegID: leg.ID,
+		Hit:   hitChanceFor(leg, game, hasGame),
+	}
+	if !hasGame || leg.Odds == 0 || normalizeSharpMarket(leg.Market) == marketOther {
+		return report
+	}
+	report.Value = gradeValue(leg, game)
+	return report
+}
+
+func hitChanceFor(leg Leg, game Game, hasGame bool) HitChance {
+	chance := HitChance{}
+	if leg.Odds != 0 {
+		chance.PayoutMult = parlay.AmericanToDecimal(leg.Odds)
+	}
+	if hasGame {
+		if ref := ResolveFairRef(leg, game); ref.Prob > 0 && ref.Prob < 1 {
+			chance.Prob = ref.Prob
+			chance.NoVig = true
+		}
+	}
+	if chance.Prob <= 0 && leg.Odds != 0 {
+		chance.Prob = parlay.ImpliedProb(leg.Odds)
+	}
+	if chance.Prob > 0 && chance.Prob < 1 {
+		chance.Percent = formatHitPercent(chance.Prob)
+		chance.Band = hitBand(chance.Prob)
+		chance.Summary = hitSummaries[chance.Band]
+	}
+	return chance
+}
+
+func hitBand(prob float64) int {
+	switch {
+	case prob >= 0.65:
+		return 1
+	case prob >= 0.45:
+		return 2
+	case prob >= 0.25:
+		return 3
+	default:
+		return 4
+	}
+}
+
+// hitSummaries is one line per tint band. None of them judges the pick.
+var hitSummaries = map[int]string{
+	1: "Usually hits. Pays like it.",
+	2: "About a coin flip. The payout carries the upside.",
+	3: "A real swing. This is where the fun is.",
+	4: "Long shot. Small stake, big dream.",
+}
+
+func formatHitPercent(prob float64) string {
+	pct := prob * 100
+	switch {
+	case pct < 1:
+		return "<1%"
+	case pct > 99:
+		return ">99%"
+	default:
+		return fmt.Sprintf("%d%%", int(math.Round(pct)))
+	}
+}
+
+func gradeValue(leg Leg, game Game) ValueGrade {
+	rows := make([]Explanation, 0, 5)
+	if row, ok := chalkTaxRow(leg.Odds); ok {
+		rows = append(rows, row)
+	}
+	if row, ok := holdDragRow(leg, game); ok {
+		rows = append(rows, row)
+	}
+	if row, ok := keyNumberRow(leg); ok {
+		rows = append(rows, row)
+	}
+	rows = append(rows, priceVsMarketRows(leg, game)...)
+
+	score := valueBaseScore
+	for _, row := range rows {
+		score += row.Impact
+	}
+	value := ValueGrade{
+		Letter: valueLetter(score),
+		Score:  score,
+		Rows:   rows,
+	}
+	value.Verdict = valueVerdict(value.Letter, rows)
+	return value
+}
+
+func chalkTaxRow(odds int) (Explanation, bool) {
+	impact := 0
+	switch {
+	case odds <= -601:
+		impact = -40
+	case odds <= -401:
+		impact = -25
+	case odds <= -301:
+		impact = -15
+	case odds <= -251:
+		impact = -8
+	default:
+		return Explanation{}, false
+	}
+	decimal := parlay.AmericanToDecimal(odds)
+	return Explanation{
+		Code:   "chalk_tax",
+		Label:  "Heavy chalk tax",
+		Impact: impact,
+		Detail: fmt.Sprintf("Pays %.2f×. That is a lot of price for a small return.", decimal),
+	}, true
+}
+
+func holdDragRow(leg Leg, game Game) (Explanation, bool) {
+	hold := 0.0
+	estimated := false
+	if quote, ok := marketQuoteForLeg(game, leg); ok && quote.HoldPct > 0 {
+		hold = quote.HoldPct
+	} else if baseline := baselineHold(leg.Market); baseline > 0 {
+		hold = baseline
+		estimated = true
+	}
+	if hold <= valueHoldFreePct/100 {
+		return Explanation{}, false
+	}
+	points := int(math.Round((hold - valueHoldFreePct/100) * 100))
+	if points < 1 {
+		return Explanation{}, false
+	}
+	impact := max(-2*points, valueHoldCap)
+	detail := fmt.Sprintf("This market holds %.1f%%, above the 5%% line.", hold*100)
+	if estimated {
+		detail = fmt.Sprintf("Typical hold here is about %.1f%% (est.), above the 5%% line.", hold*100)
+	}
+	return Explanation{
+		Code:   "hold_drag",
+		Label:  "Hold drag",
+		Impact: impact,
+		Detail: detail,
+	}, true
+}
+
+func baselineHold(market string) float64 {
+	switch normalizeSharpMarket(market) {
+	case marketSpread, marketTotal, marketML:
+		return 0.045
+	case marketTeamTotal:
+		return 0.07
+	case marketPassYds, marketRushYds, marketRushRecYds, marketRecYds, marketReceptions, marketRushAtt:
+		return 0.08
+	case marketPassTDs, marketKickerPts:
+		return 0.09
+	case marketAnytimeTD:
+		return 0.12
+	default:
+		return 0
+	}
+}
+
+func keyNumberRow(leg Leg) (Explanation, bool) {
+	if normalizeSharpMarket(leg.Market) != marketSpread || leg.Line == nil {
+		return Explanation{}, false
+	}
+	line := *leg.Line
+	switch {
+	case keyLineMatches(line, -2.5), keyLineMatches(line, -6.5),
+		keyLineMatches(line, 3.5), keyLineMatches(line, 7.5):
+		return Explanation{
+			Code:   "key_good_side",
+			Label:  "Key number",
+			Impact: 3,
+			Detail: fmt.Sprintf("At %+g, the number sits on the good side of the key.", line),
+		}, true
+	case keyLineMatches(line, -3.5), keyLineMatches(line, -7.5),
+		keyLineMatches(line, 2.5), keyLineMatches(line, 6.5):
+		return Explanation{
+			Code:   "key_bad_hook",
+			Label:  "Bad hook",
+			Impact: -4,
+			Detail: fmt.Sprintf("At %+g, the hook crosses the key the wrong way.", line),
+		}, true
+	default:
+		return Explanation{}, false
+	}
+}
+
+func keyLineMatches(line, want float64) bool {
+	return math.Abs(line-want) <= lineMatchEpsilon
+}
+
+func priceVsMarketRows(leg Leg, game Game) []Explanation {
+	quote, found := marketQuoteForLeg(game, leg)
+	if !found || quote.BookCount < valueMinBooks {
+		return []Explanation{priceThinRow(quote, found)}
+	}
+	legProb := parlay.ImpliedProb(leg.Odds)
+	if !(legProb > 0 && legProb < 1) {
+		return nil
+	}
+	diff := (quote.MedianImplied - legProb) * 100
+	switch {
+	case diff >= 2-valuePointSlack:
+		return []Explanation{{
+			Code:   "price_best",
+			Label:  "Price vs. market",
+			Impact: 4,
+			Detail: fmt.Sprintf("You are %s points better than the median book. Median of %d books.",
+				formatValuePoints(diff), quote.BookCount),
+		}}
+	case diff >= 1-valuePointSlack:
+		return []Explanation{{
+			Code:   "price_good",
+			Label:  "Price vs. market",
+			Impact: 2,
+			Detail: fmt.Sprintf("You are %s points better than the median book. Median of %d books.",
+				formatValuePoints(diff), quote.BookCount),
+		}}
+	case diff <= -2+valuePointSlack:
+		return []Explanation{{
+			Code:   "price_poor",
+			Label:  "Price vs. market",
+			Impact: -5,
+			Detail: fmt.Sprintf("You are %s points over the median book. Median of %d books.",
+				formatValuePoints(-diff), quote.BookCount),
+		}}
+	case diff <= -1+valuePointSlack:
+		return []Explanation{{
+			Code:   "price_short",
+			Label:  "Price vs. market",
+			Impact: -2,
+			Detail: fmt.Sprintf("You are %s points over the median book. Median of %d books.",
+				formatValuePoints(-diff), quote.BookCount),
+		}}
+	default:
+		return nil
+	}
+}
+
+func priceThinRow(quote MarketQuote, found bool) Explanation {
+	detail := "No book has a two-way price on this one yet."
+	if found && quote.BookCount > 0 {
+		noun := "books"
+		if quote.BookCount == 1 {
+			noun = "book"
+		}
+		detail = fmt.Sprintf("Only %d %s priced this one, so there is no market read.", quote.BookCount, noun)
+	}
+	return Explanation{
+		Code:   "price_thin",
+		Label:  "Price vs. market",
+		Impact: 0,
+		Detail: detail,
+	}
+}
+
+func formatValuePoints(points float64) string {
+	if math.Abs(points-math.Round(points)) < 0.05 {
+		return fmt.Sprintf("%.0f", points)
+	}
+	return fmt.Sprintf("%.1f", points)
+}
+
+func valueLetter(score int) string {
+	switch {
+	case score >= 85:
+		return "A"
+	case score >= 73:
+		return "B"
+	case score >= 60:
+		return "C"
+	case score >= 48:
+		return "D"
+	default:
+		return "F"
+	}
+}
+
+type valueVerdictKey struct {
+	letter string
+	code   string
+}
+
+var valueVerdicts = map[valueVerdictKey]string{
+	{"A", "key_good_side"}: "Right side of 3. Love the number.",
+	{"A", "price_best"}:    "Best price on the board. Easy yes.",
+	{"A", "price_good"}:    "You beat the median. Nice little win.",
+	{"B", "key_good_side"}: "Good number. The rest is fair.",
+	{"B", "price_best"}:    "You beat the median. Solid price.",
+	{"B", "price_good"}:    "Slightly ahead of the market. Take it.",
+	{"B", "key_bad_hook"}:  "The hook is the only wart.",
+	{"B", "hold_drag"}:     "The book takes a bite. Still playable.",
+	{"B", "chalk_tax"}:     "Getting pricey, but the number is fine.",
+	{"C", "chalk_tax"}:     "Expensive insurance. Pays almost nothing and can still sink you.",
+	{"C", "hold_drag"}:     "The book takes a big cut here. You are paying for the privilege.",
+	{"C", "price_short"}:   "You paid over the market. That is a tax you chose.",
+	{"C", "price_poor"}:    "You paid over the market. That is a tax you chose.",
+	{"C", "key_bad_hook"}:  "Wrong side of a key number. That hook costs more than it looks.",
+	{"D", "chalk_tax"}:     "Heavy chalk. The win is nice; the price is not.",
+	{"D", "hold_drag"}:     "Deep hold. Most of the value stays with the book.",
+	{"D", "price_short"}:   "Paying over the market hurts this one.",
+	{"D", "price_poor"}:    "Worst price around. Someone has to take it.",
+	{"D", "key_bad_hook"}:  "Bad hook on top of a bad price.",
+	{"F", "chalk_tax"}:     "Way too much chalk. You are buying a favorite at a bad rate.",
+	{"F", "hold_drag"}:     "The hold eats this one alive.",
+	{"F", "price_poor"}:    "Worst price around, and the market knows it.",
+}
+
+var valueVerdictFallbacks = map[string]string{
+	"A": "Priced right. Nothing to fix.",
+	"B": "Fair price. Fair fight.",
+	"C": "Price is a drag. The pick can still work.",
+	"D": "The price is working against you.",
+	"F": "The price is the problem. Fix it or move on.",
+}
+
+func valueVerdict(letter string, rows []Explanation) string {
+	code := ""
+	best := 0
+	for _, row := range rows {
+		magnitude := absValueImpact(row.Impact)
+		if magnitude > best {
+			best = magnitude
+			code = row.Code
+		}
+	}
+	if verdict, ok := valueVerdicts[valueVerdictKey{letter: letter, code: code}]; ok {
+		return verdict
+	}
+	return valueVerdictFallbacks[letter]
+}
+
+func absValueImpact(impact int) int {
+	if impact < 0 {
+		return -impact
+	}
+	return impact
+}

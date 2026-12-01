@@ -6,6 +6,7 @@ package analyzer
 import (
 	"cmp"
 	"slices"
+	"time"
 )
 
 // Severity orders a warning from quietest to loudest. The zero value is Info,
@@ -63,15 +64,16 @@ type MarketScript struct {
 	HasTotal         bool
 }
 
-// Game is the slice of a game the analyzer needs: the two teams, whether it is
-// indoors, the forecast when there is one, nfelo's model when it is fresh,
+// Game is the slice of a game the analyzer needs: the two teams, kickoff, whether
+// it is indoors, the forecast when there is one, nfelo's model when it is fresh,
 // optional nflverse team EPA/pace profiles, role-specific defense allowed
-// profiles, team injury lists, optional sharp-book fair benchmarks, and cached
-// market-script anchors.
+// profiles, team injury lists, optional sharp-book fair benchmarks, market
+// quotes, and cached market-script anchors.
 type Game struct {
 	ID              string
 	Home            string
 	Away            string
+	Kickoff         time.Time // zero when unknown
 	Indoor          bool
 	Weather         *Weather                              // nil when unknown
 	Nfelo           *Nfelo                                // nil when unknown or stale
@@ -82,6 +84,7 @@ type Game struct {
 	Injuries        map[string][]Injury                   // keyed by team abbreviation (e.g. "BUF")
 	Sharp           map[SharpKey]SharpQuote               `json:"-"` // nil when no sharp benchmarks are available
 	SharpByLine     map[SharpLineKey]SharpQuote           `json:"-"` // nil when no line-keyed benchmarks are available
+	Quotes          map[SharpLineKey]MarketQuote          `json:"-"` // nil when no market quotes are available
 	MarketScript    MarketScript                          // derived from cached SPREAD and TOTAL odds rows
 	ContextSignals  []ContextSignal                       `json:"context_signals,omitempty"`
 }

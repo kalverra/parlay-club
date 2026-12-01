@@ -1,0 +1,457 @@
+package analyzer_test
+
+import (
+	"math"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
+)
+
+func marketKey(market, team, player, side string, line *float64) analyzer.SharpLineKey {
+	key := analyzer.SharpLineKey{
+		MarketType: market,
+		Team:       team,
+		PlayerName: player,
+		Side:       side,
+	}
+	if line != nil {
+		key.HasLine = true
+		key.LineScaled = int64(math.Round(*line * 1e6))
+	}
+	return key
+}
+
+func gameWithQuote(leg analyzer.Leg, median, hold float64, books int) analyzer.Game {
+	player := ""
+	if leg.PlayerName != "" {
+		player = db.NormalizePlayerName(leg.PlayerName)
+	}
+	key := marketKey(leg.Market, leg.Team, player, leg.Side, leg.Line)
+	return analyzer.Game{
+		Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
+			key: {MedianImplied: median, HoldPct: hold, BookCount: books},
+		},
+	}
+}
+
+func withQuote(leg analyzer.Leg, median, hold float64, books int) analyzer.Game {
+	return gameWithQuote(leg, median, hold, books)
+}
+
+func TestGradeLegValueTable(t *testing.T) {
+	t.Parallel()
+
+	spreadLine := func(v float64) *float64 { return &v }
+	propLine := 265.5
+
+	tests := []struct {
+		name        string
+		leg         analyzer.Leg
+		game        analyzer.Game
+		wantScore   int
+		wantLetter  string
+		wantCodes   []string
+		wantVerdict string
+	}{
+		{
+			name: "fair +250 prop at 4.5% hold",
+			leg: analyzer.Leg{
+				ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: 250,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market:     "PASS_YDS",
+					Team:       "BUF",
+					PlayerName: "Josh Allen",
+					Side:       "OVER",
+					Line:       &propLine,
+				}
+				return withQuote(leg, parlay.ImpliedProb(250), 0.045, 4)
+			}(),
+			wantScore:  90,
+			wantLetter: "A",
+			wantCodes:  []string{},
+		},
+		{
+			name: "minus 110 spread at the median",
+			leg: analyzer.Leg{
+				ID: 2, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-3), Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-3)}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
+			}(),
+			wantScore:  90,
+			wantLetter: "A",
+			wantCodes:  []string{},
+		},
+		{
+			name: "minus 500 moneyline grades C on chalk",
+			leg:  analyzer.Leg{ID: 3, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -500},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "ML", Team: "BUF", Side: "TEAM"}
+				return withQuote(leg, parlay.ImpliedProb(-500), 0.045, 4)
+			}(),
+			wantScore:   65,
+			wantLetter:  "C",
+			wantCodes:   []string{"chalk_tax"},
+			wantVerdict: "Expensive insurance. Pays almost nothing and can still sink you.",
+		},
+		{
+			name: "minus 800 moneyline grades D",
+			leg:  analyzer.Leg{ID: 4, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -800},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "ML", Team: "BUF", Side: "TEAM"}
+				return withQuote(leg, parlay.ImpliedProb(-800), 0.045, 4)
+			}(),
+			wantScore:  50,
+			wantLetter: "D",
+			wantCodes:  []string{"chalk_tax"},
+		},
+		{
+			name: "minus 3.5 takes the bad hook",
+			leg: analyzer.Leg{
+				ID: 5, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-3.5), Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-3.5)}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
+			}(),
+			wantScore:  86,
+			wantLetter: "A",
+			wantCodes:  []string{"key_bad_hook"},
+		},
+		{
+			name: "plus 2.5 takes the bad hook",
+			leg: analyzer.Leg{
+				ID: 6, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(2.5), Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(2.5)}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
+			}(),
+			wantScore:  86,
+			wantLetter: "A",
+			wantCodes:  []string{"key_bad_hook"},
+		},
+		{
+			name: "minus 2.5 earns the good key",
+			leg: analyzer.Leg{
+				ID: 7, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-2.5), Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(-2.5)}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
+			}(),
+			wantScore:   93,
+			wantLetter:  "A",
+			wantCodes:   []string{"key_good_side"},
+			wantVerdict: "Right side of 3. Love the number.",
+		},
+		{
+			name: "plus 7.5 earns the good key",
+			leg: analyzer.Leg{
+				ID: 8, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(7.5), Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: spreadLine(7.5)}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
+			}(),
+			wantScore:  93,
+			wantLetter: "A",
+			wantCodes:  []string{"key_good_side"},
+		},
+		{
+			name: "15 percent hold costs 20",
+			leg: analyzer.Leg{
+				ID: 9, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &propLine,
+				}
+				return withQuote(leg, parlay.ImpliedProb(-110), 0.15, 4)
+			}(),
+			wantScore:  70,
+			wantLetter: "C",
+			wantCodes:  []string{"hold_drag"},
+		},
+		{
+			name: "anytime touchdown uses the estimated baseline",
+			leg: analyzer.Leg{
+				ID: 10, Market: "ANYTIME_TD", Team: "BUF", PlayerName: "James Cook",
+				Side: "YES", Odds: 300,
+			},
+			game:       analyzer.Game{},
+			wantScore:  76,
+			wantLetter: "B",
+			wantCodes:  []string{"hold_drag", "price_thin"},
+		},
+		{
+			name: "two books gives the thin price info row",
+			leg: analyzer.Leg{
+				ID: 11, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &propLine,
+				}
+				return withQuote(leg, 0.60, 0.045, 2)
+			}(),
+			wantScore:  90,
+			wantLetter: "A",
+			wantCodes:  []string{"price_thin"},
+		},
+		{
+			name: "better than median by three points",
+			leg: analyzer.Leg{
+				ID: 12, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &propLine,
+				}
+				return withQuote(leg, parlay.ImpliedProb(-110)+0.03, 0.045, 4)
+			}(),
+			wantScore:  94,
+			wantLetter: "A",
+			wantCodes:  []string{"price_best"},
+		},
+		{
+			name: "better than median by one point",
+			leg: analyzer.Leg{
+				ID: 13, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &propLine,
+				}
+				return withQuote(leg, parlay.ImpliedProb(-110)+0.01, 0.045, 4)
+			}(),
+			wantScore:  92,
+			wantLetter: "A",
+			wantCodes:  []string{"price_good"},
+		},
+		{
+			name: "worse than median by one point",
+			leg: analyzer.Leg{
+				ID: 14, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &propLine,
+				}
+				return withQuote(leg, parlay.ImpliedProb(-110)-0.01, 0.045, 4)
+			}(),
+			wantScore:  88,
+			wantLetter: "A",
+			wantCodes:  []string{"price_short"},
+		},
+		{
+			name: "worse than median by two points",
+			leg: analyzer.Leg{
+				ID: 15, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+				Side: "OVER", Line: &propLine, Odds: -110,
+			},
+			game: func() analyzer.Game {
+				leg := analyzer.Leg{
+					Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &propLine,
+				}
+				return withQuote(leg, parlay.ImpliedProb(-110)-0.02, 0.045, 4)
+			}(),
+			wantScore:  85,
+			wantLetter: "A",
+			wantCodes:  []string{"price_poor"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			report := analyzer.GradeLeg(tc.leg, tc.game, true)
+			assert.Equal(t, tc.leg.ID, report.LegID)
+			assert.Equal(t, tc.wantScore, report.Value.Score)
+			assert.Equal(t, tc.wantLetter, report.Value.Letter)
+
+			codes := make([]string, len(report.Value.Rows))
+			for i, row := range report.Value.Rows {
+				codes[i] = row.Code
+			}
+			assert.Equal(t, tc.wantCodes, codes)
+			if tc.wantVerdict != "" {
+				assert.Equal(t, tc.wantVerdict, report.Value.Verdict)
+			}
+
+			sum := 90
+			for _, row := range report.Value.Rows {
+				sum += row.Impact
+			}
+			assert.Equal(t, report.Value.Score, sum, "sum invariant")
+		})
+	}
+}
+
+func TestGradeLegNoValueWithoutMarketPrice(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		leg     analyzer.Leg
+		game    analyzer.Game
+		hasGame bool
+	}{
+		{
+			name: "no price",
+			leg:  analyzer.Leg{ID: 1, Market: "PASS_YDS", Team: "BUF", Side: "OVER", Odds: 0},
+			game: analyzer.Game{},
+		},
+		{
+			name:    "other market",
+			leg:     analyzer.Leg{ID: 2, Market: "OTHER", Odds: -110},
+			game:    analyzer.Game{},
+			hasGame: true,
+		},
+		{
+			name: "no game",
+			leg:  analyzer.Leg{ID: 3, Market: "PASS_YDS", Team: "BUF", Side: "OVER", Odds: -110},
+			game: analyzer.Game{},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			report := analyzer.GradeLeg(tc.leg, tc.game, tc.hasGame)
+			assert.Empty(t, report.Value.Letter)
+			assert.Zero(t, report.Value.Score)
+			assert.Nil(t, report.Value.Rows)
+		})
+	}
+
+	report := analyzer.GradeLeg(
+		analyzer.Leg{ID: 4, Market: "PASS_YDS", Team: "BUF", Side: "OVER", Odds: -10000},
+		analyzer.Game{},
+		false,
+	)
+	assert.Equal(t, 1, report.Hit.Band)
+	assert.Equal(t, ">99%", report.Hit.Percent)
+}
+
+func TestHitChanceBandsAndPayout(t *testing.T) {
+	t.Parallel()
+
+	noGame := analyzer.GradeLeg(analyzer.Leg{ID: 1, Market: "PASS_YDS", Odds: 250}, analyzer.Game{}, false)
+	assert.InDelta(t, parlay.ImpliedProb(250), noGame.Hit.Prob, 1e-12)
+	assert.False(t, noGame.Hit.NoVig)
+	assert.Equal(t, "29%", noGame.Hit.Percent)
+	assert.Equal(t, 3, noGame.Hit.Band)
+	assert.Equal(t, "A real swing. This is where the fun is.", noGame.Hit.Summary)
+	assert.InDelta(t, 3.5, noGame.Hit.PayoutMult, 1e-12)
+	assert.Zero(t, noGame.Hit.PayoutShare)
+
+	clamped := analyzer.GradeLeg(analyzer.Leg{ID: 2, Market: "ML", Odds: -10000}, analyzer.Game{}, false)
+	assert.Equal(t, ">99%", clamped.Hit.Percent)
+	assert.Equal(t, 1, clamped.Hit.Band)
+
+	longShot := analyzer.GradeLeg(analyzer.Leg{ID: 3, Market: "ML", Odds: 25000}, analyzer.Game{}, false)
+	assert.Equal(t, "<1%", longShot.Hit.Percent)
+	assert.Equal(t, 4, longShot.Hit.Band)
+	assert.Equal(t, "Long shot. Small stake, big dream.", longShot.Hit.Summary)
+
+	leg := analyzer.Leg{ID: 4, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -150}
+	game := analyzer.Game{
+		SharpByLine: map[analyzer.SharpLineKey]analyzer.SharpQuote{
+			marketKey("ML", "BUF", "", "TEAM", nil): {
+				FairProb: 0.62, PowerFairProb: 0.62, Tier: 1, BookCount: 2,
+			},
+		},
+	}
+	withRef := analyzer.GradeLeg(leg, game, true)
+	assert.InDelta(t, 0.62, withRef.Hit.Prob, 1e-12)
+	assert.True(t, withRef.Hit.NoVig)
+	assert.Equal(t, "62%", withRef.Hit.Percent)
+	assert.Equal(t, 2, withRef.Hit.Band)
+	assert.Equal(t, "About a coin flip. The payout carries the upside.", withRef.Hit.Summary)
+}
+
+func TestValueScoreIgnoresWinProbability(t *testing.T) {
+	t.Parallel()
+
+	line := 265.5
+	for _, price := range []int{400, 300, 250, 200, 150, 125, 110, 100, -105, -110, -125, -150, -200, -240} {
+		leg := analyzer.Leg{
+			ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+			Side: "OVER", Line: &line, Odds: price,
+		}
+		game := withQuote(leg, parlay.ImpliedProb(price), 0.045, 4)
+		report := analyzer.GradeLeg(leg, game, true)
+
+		assert.Equal(t, 90, report.Value.Score, "price %d must score on price, not chance", price)
+		assert.Equal(t, "A", report.Value.Letter, "price %d", price)
+		assert.Empty(t, report.Value.Rows, "price %d has no reason to move", price)
+	}
+
+	chalky := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: &line, Odds: -260,
+	}
+	report := analyzer.GradeLeg(chalky, withQuote(chalky, parlay.ImpliedProb(-260), 0.045, 4), true)
+	assert.Equal(t, 82, report.Value.Score)
+	require.Len(t, report.Value.Rows, 1)
+	assert.Equal(t, "chalk_tax", report.Value.Rows[0].Code)
+}
+
+func TestValueFactsOrdersByImpact(t *testing.T) {
+	t.Parallel()
+
+	line := -3.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &line, Odds: -500,
+	}
+	game := withQuote(leg, 0.8033, 0.15, 4)
+	report := analyzer.GradeLeg(leg, game, true)
+
+	require.NotEmpty(t, report.Value.Rows)
+	facts := report.Value.Facts()
+	require.Len(t, facts, 3)
+	assert.Equal(t, "chalk_tax", facts[0].Code)
+	assert.Equal(t, "hold_drag", facts[1].Code)
+	assert.Equal(t, "price_poor", facts[2].Code)
+}
+
+func TestValueFactsFallsBackToInfoRow(t *testing.T) {
+	t.Parallel()
+
+	line := 265.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: &line, Odds: -110,
+	}
+	game := withQuote(leg, 0.60, 0.045, 2)
+	report := analyzer.GradeLeg(leg, game, true)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 1)
+	assert.Equal(t, "price_thin", facts[0].Code)
+	assert.Zero(t, facts[0].Impact)
+	assert.Contains(t, facts[0].Detail, "2 books")
+}

@@ -406,6 +406,9 @@ func attachPreKickoffOddsSignals(converted *analyzer.Game, g db.Game, preKickoff
 	if sharpLineByGame := analyzer.BuildSharpLineBenchmarks(preKickoffOdds); len(sharpLineByGame) > 0 {
 		converted.SharpByLine = sharpLineByGame[g.ID]
 	}
+	if quotesByGame := analyzer.BuildMarketQuotes(preKickoffOdds); len(quotesByGame) > 0 {
+		converted.Quotes = quotesByGame[g.ID]
+	}
 	converted.MarketScript = analyzer.BuildMarketScript(g.HomeTeam, g.AwayTeam, preKickoffOdds)
 }
 

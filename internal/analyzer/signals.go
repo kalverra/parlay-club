@@ -760,6 +760,7 @@ func GameFromDB(game db.Game, proj *db.NfeloGame, teamEPA map[string]*TeamDefens
 		ID:      game.ID,
 		Home:    game.HomeTeam,
 		Away:    game.AwayTeam,
+		Kickoff: game.Kickoff,
 		Indoor:  game.Indoor,
 		HomeEPA: teamEPA[game.HomeTeam],
 		AwayEPA: teamEPA[game.AwayTeam],
@@ -1020,11 +1021,13 @@ func loadSignals(
 	var oddsRows []db.Odds
 	var sharpByGame map[string]map[SharpKey]SharpQuote
 	var sharpLineByGame map[string]map[SharpLineKey]SharpQuote
+	var quotesByGame map[string]map[SharpLineKey]MarketQuote
 	if len(games) > 0 {
 		if loaded, err := store.OddsForWeek(ctx, weekID); err == nil {
 			oddsRows = loaded
 			sharpByGame = BuildSharpBenchmarks(oddsRows)
 			sharpLineByGame = BuildSharpLineBenchmarks(oddsRows)
+			quotesByGame = BuildMarketQuotes(oddsRows)
 		}
 	}
 	scriptByGame := BuildMarketScripts(games, oddsRows)
@@ -1043,6 +1046,7 @@ func loadSignals(
 		converted.Injuries = toAnalyzerInjuries(MergeGameInjuries(game, rosters))
 		converted.Sharp = sharpByGame[game.ID]
 		converted.SharpByLine = sharpLineByGame[game.ID]
+		converted.Quotes = quotesByGame[game.ID]
 		converted.MarketScript = scriptByGame[game.ID]
 		gamesByID[game.ID] = converted
 	}

@@ -118,7 +118,7 @@ func newSlipFixtureAtWithStream(
 	require.NoError(t, err)
 
 	hub := &live.Hub{}
-	service := slips.New(store, hub, nil)
+	service := slips.New(store, hub, now)
 	stream := live.NewStream(hub, func(int64) bool { return false }, streamOpts...)
 	reminders := &recordingReminderScheduler{}
 
