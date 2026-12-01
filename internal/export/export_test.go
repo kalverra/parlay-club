@@ -397,7 +397,7 @@ func TestPlanLinksMovedLinesAndNameVariants(t *testing.T) {
 		assert.Equal(t, new(248.5), plan.Linked[0].Leg.Line)
 		assert.False(t, plan.Linked[1].LineMoved)
 		assert.Equal(t,
-			"https://sportsbook.draftkings.com/event/dk-evt?outcomes=0ML%23bryce,0ML%23gordon",
+			"https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=0ML%23bryce,0ML%23gordon",
 			plan.Combined,
 		)
 	})
@@ -523,8 +523,9 @@ func TestPlanUsesAVerifiedCombiner(t *testing.T) {
 }
 
 // TestPlanCombinesDraftKingsSelections checks the verified DraftKings format
-// against the sids from the saved probe: two selections share one event page,
-// with their sids comma-separated in the outcomes parameter.
+// against the sids from the saved probe: two selections combine onto the NFL
+// league page with their sids comma-separated in the outcomes parameter, even
+// without an event_sid.
 func TestPlanCombinesDraftKingsSelections(t *testing.T) {
 	t.Parallel()
 
@@ -558,15 +559,12 @@ func TestPlanCombinesDraftKingsSelections(t *testing.T) {
 		),
 	}
 
-	odds[0].EventSid = new("34118128")
-	odds[1].EventSid = new("34118128")
-
 	plan := export.Plan(lockedSlip(), []export.Leg{ml, under}, odds, export.DraftKings, testNow)
 
 	require.Empty(t, plan.Manual)
 	require.Len(t, plan.Linked, 2, "per-leg links stay available")
 	assert.Equal(t,
-		"https://sportsbook.draftkings.com/event/34118128"+
+		"https://sportsbook.draftkings.com/leagues/football/nfl"+
 			"?outcomes=0ML84695561_1,0OU84695561U5250_3",
 		plan.Combined)
 }
@@ -606,20 +604,16 @@ func TestPlanCombinesDraftKingsPropSids(t *testing.T) {
 		),
 	}
 
-	odds[0].EventSid = new("34118128")
-	odds[1].EventSid = new("34118128")
-
 	plan := export.Plan(lockedSlip(), []export.Leg{ml, prop}, odds, export.DraftKings, testNow)
 
 	assert.Equal(t,
-		"https://sportsbook.draftkings.com/event/34118128?outcomes=0ML84695561_1,"+
+		"https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=0ML84695561_1,"+
 			"0QA385017402%232346593166_13L88808Q1466938236Q20",
 		plan.Combined)
 }
 
 // TestPlanKeepsDraftKingsPerLegWhenACombinedLinkCannotBeBuilt checks the
-// DraftKings fallback for a missing sid, a missing event id, legs from
-// different events, and a single linked leg.
+// DraftKings fallback for a missing sid and a single linked leg.
 func TestPlanKeepsDraftKingsPerLegWhenACombinedLinkCannotBeBuilt(t *testing.T) {
 	t.Parallel()
 
@@ -653,36 +647,11 @@ func TestPlanKeepsDraftKingsPerLegWhenACombinedLinkCannotBeBuilt(t *testing.T) {
 		),
 	}
 
-	base[0].EventSid = new("34118128")
-	base[1].EventSid = new("34118128")
-
 	t.Run("a missing sid", func(t *testing.T) {
 		t.Parallel()
 
 		odds := append([]db.Odds(nil), base...)
 		odds[1].Sid = nil
-		plan := export.Plan(lockedSlip(), []export.Leg{ml, under}, odds, export.DraftKings, testNow)
-
-		assert.Empty(t, plan.Combined)
-		require.Len(t, plan.Linked, 2)
-	})
-
-	t.Run("a missing event id", func(t *testing.T) {
-		t.Parallel()
-
-		odds := append([]db.Odds(nil), base...)
-		odds[1].EventSid = nil
-		plan := export.Plan(lockedSlip(), []export.Leg{ml, under}, odds, export.DraftKings, testNow)
-
-		assert.Empty(t, plan.Combined)
-		require.Len(t, plan.Linked, 2)
-	})
-
-	t.Run("legs from different events", func(t *testing.T) {
-		t.Parallel()
-
-		odds := append([]db.Odds(nil), base...)
-		odds[1].EventSid = new("other-event")
 		plan := export.Plan(lockedSlip(), []export.Leg{ml, under}, odds, export.DraftKings, testNow)
 
 		assert.Empty(t, plan.Combined)
@@ -1032,39 +1001,23 @@ func makeGameLeg(
 	return leg
 }
 
-// TestPlanDraftKingsMultiGameGrouping checks single-game vs multi-game
-// DraftKings grouping, Combined URLs per event, and MultiGameNote.
-func TestPlanDraftKingsMultiGameGrouping(t *testing.T) {
+// TestPlanDraftKingsMultiGameCombines checks that DraftKings combines linked
+// legs across multiple games into a single league-page URL, preserving slip
+// order and escaping prop sids, while falling back to per-leg taps if any sid
+// is missing.
+func TestPlanDraftKingsMultiGameCombines(t *testing.T) {
 	t.Parallel()
 
 	dkRow := func(game, market, team, player, side string, point *float64, sid, eventSid string) db.Odds {
 		o := row(game, export.DraftKings, market, team, player, side, point, -110,
-			"https://sportsbook.draftkings.com/event/"+eventSid+"?outcomes="+sid, sid)
+			"https://sportsbook.draftkings.com/?outcomes="+sid, sid)
 		if eventSid != "" {
 			o.EventSid = new(eventSid)
 		}
 		return o
 	}
 
-	t.Run("single-game 2-leg slip keeps Combined and leaves MultiGameNote false", func(t *testing.T) {
-		t.Parallel()
-
-		legs := []export.Leg{
-			makeGameLeg(1, "game-a", &upcoming, "SPREAD", "BUF", "", "TEAM", new(-3.5)),
-			makeGameLeg(2, "game-a", &upcoming, "TOTAL", "", "", "OVER", new(47.5)),
-		}
-		odds := []db.Odds{
-			dkRow("game-a", "SPREAD", "BUF", "", "TEAM", new(-3.5), "sid-a1", "evt-a"),
-			dkRow("game-a", "TOTAL", "", "", "OVER", new(47.5), "sid-a2", "evt-a"),
-		}
-
-		plan := export.Plan(lockedSlip(), legs, odds, export.DraftKings, testNow)
-		assert.Equal(t, "https://sportsbook.draftkings.com/event/evt-a?outcomes=sid-a1,sid-a2", plan.Combined)
-		assert.False(t, plan.MultiGameNote)
-		assert.Empty(t, plan.Groups)
-	})
-
-	t.Run("multi-game 4-leg slip groups by event and combines 2-leg game", func(t *testing.T) {
+	t.Run("multi-game 4-leg slip combines all legs in slip order", func(t *testing.T) {
 		t.Parallel()
 
 		legs := []export.Leg{
@@ -1077,120 +1030,31 @@ func TestPlanDraftKingsMultiGameGrouping(t *testing.T) {
 			dkRow("game-a", "SPREAD", "BUF", "", "TEAM", new(-3.5), "sid-a1", "evt-a"),
 			dkRow("game-a", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), "0QA#allen", "evt-a"),
 			dkRow("game-b", "ML", "KC", "", "TEAM", nil, "sid-b1", "evt-b"),
-			dkRow("game-c", "TOTAL", "", "", "UNDER", new(44.5), "sid-c1", "evt-c"),
+			dkRow("game-c", "TOTAL", "", "", "UNDER", new(44.5), "sid-c1", ""),
 		}
 
 		plan := export.Plan(lockedSlip(), legs, odds, export.DraftKings, testNow)
-		assert.Empty(t, plan.Combined)
-		assert.True(t, plan.MultiGameNote)
-		require.Len(t, plan.Groups, 3)
-
-		assert.Equal(t, "game-a", plan.Groups[0].GameID)
-		assert.Equal(t, "evt-a", plan.Groups[0].EventSid)
 		assert.Equal(t,
-			"https://sportsbook.draftkings.com/event/evt-a?outcomes=sid-a1,0QA%23allen",
-			plan.Groups[0].Combined)
-		assert.Len(t, plan.Groups[0].Legs, 2)
-
-		assert.Equal(t, "game-b", plan.Groups[1].GameID)
-		assert.Equal(t, "evt-b", plan.Groups[1].EventSid)
-		assert.Empty(t, plan.Groups[1].Combined)
-		assert.Len(t, plan.Groups[1].Legs, 1)
-
-		assert.Equal(t, "game-c", plan.Groups[2].GameID)
-		assert.Equal(t, "evt-c", plan.Groups[2].EventSid)
-		assert.Empty(t, plan.Groups[2].Combined)
-		assert.Len(t, plan.Groups[2].Legs, 1)
+			"https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=sid-a1,0QA%23allen,sid-b1,sid-c1",
+			plan.Combined)
+		require.Len(t, plan.Linked, 4)
 	})
 
-	t.Run("interleaved legs preserve first-appearance group order", func(t *testing.T) {
+	t.Run("missing sid on any leg falls back to per-leg taps", func(t *testing.T) {
 		t.Parallel()
 
 		legs := []export.Leg{
 			makeGameLeg(1, "game-a", &upcoming, "SPREAD", "BUF", "", "TEAM", new(-3.5)),
 			makeGameLeg(2, "game-b", &upcoming, "ML", "KC", "", "TEAM", nil),
-			makeGameLeg(3, "game-a", &upcoming, "TOTAL", "", "", "OVER", new(47.5)),
 		}
 		odds := []db.Odds{
 			dkRow("game-a", "SPREAD", "BUF", "", "TEAM", new(-3.5), "sid-a1", "evt-a"),
-			dkRow("game-b", "ML", "KC", "", "TEAM", nil, "sid-b1", "evt-b"),
-			dkRow("game-a", "TOTAL", "", "", "OVER", new(47.5), "sid-a2", "evt-a"),
-		}
-
-		plan := export.Plan(lockedSlip(), legs, odds, export.DraftKings, testNow)
-		assert.True(t, plan.MultiGameNote)
-		require.Len(t, plan.Groups, 2)
-		assert.Equal(t, "game-a", plan.Groups[0].GameID)
-		assert.Equal(t, "https://sportsbook.draftkings.com/event/evt-a?outcomes=sid-a1,sid-a2", plan.Groups[0].Combined)
-		assert.Equal(t, "game-b", plan.Groups[1].GameID)
-		assert.Empty(t, plan.Groups[1].Combined)
-	})
-
-	t.Run("four distinct games keeps MultiGameNote true with no combined group URLs", func(t *testing.T) {
-		t.Parallel()
-
-		legs := []export.Leg{
-			makeGameLeg(1, "game-1", &upcoming, "ML", "BUF", "", "TEAM", nil),
-			makeGameLeg(2, "game-2", &upcoming, "ML", "KC", "", "TEAM", nil),
-			makeGameLeg(3, "game-3", &upcoming, "ML", "BAL", "", "TEAM", nil),
-			makeGameLeg(4, "game-4", &upcoming, "ML", "SF", "", "TEAM", nil),
-		}
-		odds := []db.Odds{
-			dkRow("game-1", "ML", "BUF", "", "TEAM", nil, "sid-1", "evt-1"),
-			dkRow("game-2", "ML", "KC", "", "TEAM", nil, "sid-2", "evt-2"),
-			dkRow("game-3", "ML", "BAL", "", "TEAM", nil, "sid-3", "evt-3"),
-			dkRow("game-4", "ML", "SF", "", "TEAM", nil, "sid-4", "evt-4"),
+			dkRow("game-b", "ML", "KC", "", "TEAM", nil, "", "evt-b"),
 		}
 
 		plan := export.Plan(lockedSlip(), legs, odds, export.DraftKings, testNow)
 		assert.Empty(t, plan.Combined)
-		assert.True(t, plan.MultiGameNote)
-		require.Len(t, plan.Groups, 4)
-		for _, g := range plan.Groups {
-			assert.Empty(t, g.Combined)
-			assert.Len(t, g.Legs, 1)
-		}
-	})
-
-	t.Run("missing sid in one multi-game group leaves only that group uncombined", func(t *testing.T) {
-		t.Parallel()
-
-		legs := []export.Leg{
-			makeGameLeg(1, "game-a", &upcoming, "SPREAD", "BUF", "", "TEAM", new(-3.5)),
-			makeGameLeg(2, "game-a", &upcoming, "TOTAL", "", "", "OVER", new(47.5)),
-			makeGameLeg(3, "game-b", &upcoming, "ML", "KC", "", "TEAM", nil),
-			makeGameLeg(4, "game-b", &upcoming, "TOTAL", "", "", "UNDER", new(49.5)),
-		}
-		odds := []db.Odds{
-			dkRow("game-a", "SPREAD", "BUF", "", "TEAM", new(-3.5), "sid-a1", "evt-a"),
-			dkRow("game-a", "TOTAL", "", "", "OVER", new(47.5), "", "evt-a"),
-			dkRow("game-b", "ML", "KC", "", "TEAM", nil, "sid-b1", "evt-b"),
-			dkRow("game-b", "TOTAL", "", "", "UNDER", new(49.5), "sid-b2", "evt-b"),
-		}
-
-		plan := export.Plan(lockedSlip(), legs, odds, export.DraftKings, testNow)
-		assert.True(t, plan.MultiGameNote)
-		require.Len(t, plan.Groups, 2)
-		assert.Empty(t, plan.Groups[0].Combined)
-		assert.Equal(t, "https://sportsbook.draftkings.com/event/evt-b?outcomes=sid-b1,sid-b2", plan.Groups[1].Combined)
-	})
-
-	t.Run("single-game slip missing sid does not set MultiGameNote or Groups", func(t *testing.T) {
-		t.Parallel()
-
-		legs := []export.Leg{
-			makeGameLeg(1, "game-a", &upcoming, "SPREAD", "BUF", "", "TEAM", new(-3.5)),
-			makeGameLeg(2, "game-a", &upcoming, "TOTAL", "", "", "OVER", new(47.5)),
-		}
-		odds := []db.Odds{
-			dkRow("game-a", "SPREAD", "BUF", "", "TEAM", new(-3.5), "sid-a1", "evt-a"),
-			dkRow("game-a", "TOTAL", "", "", "OVER", new(47.5), "", "evt-a"),
-		}
-
-		plan := export.Plan(lockedSlip(), legs, odds, export.DraftKings, testNow)
-		assert.Empty(t, plan.Combined)
-		assert.False(t, plan.MultiGameNote)
-		assert.Empty(t, plan.Groups)
+		require.Len(t, plan.Linked, 2)
 	})
 }
 

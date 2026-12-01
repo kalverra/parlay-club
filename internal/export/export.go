@@ -66,28 +66,14 @@ type ManualLeg struct {
 	PropsSynced bool
 }
 
-// LinkGroup is one game's worth of linked legs at a book whose combined URL
-// is scoped to a single event (DraftKings). Combined is set when 2+ legs in
-// the group share an EventSid and each carries a Sid.
-type LinkGroup struct {
-	GameID   string
-	EventSid string
-	Combined string
-	Legs     []LegLink
-}
-
 // BookPlan is one book's export of a locked slip. Every leg is in exactly one
 // of Linked or Manual. Combined is set only when the book has a verified format
-// for one URL that holds several selections. Groups and MultiGameNote are set
-// when a book's combined URL is scoped to a single event and the linked legs
-// span multiple games.
+// for one URL that holds several selections.
 type BookPlan struct {
-	Book          string
-	Linked        []LegLink
-	Manual        []ManualLeg
-	Combined      string
-	Groups        []LinkGroup
-	MultiGameNote bool
+	Book     string
+	Linked   []LegLink
+	Manual   []ManualLeg
+	Combined string
 }
 
 // Combiner builds one sportsbook URL for several linked legs. A book with no
@@ -97,17 +83,8 @@ type Combiner interface {
 	Combine(linked []LegLink) (url string, ok bool)
 }
 
-// groupCombiner is an optional interface for a Combiner whose combined URL is
-// scoped to a single event. When Combine cannot build one URL for the whole
-// slip, CombineGroups groups linked legs per event so multi-leg games can
-// still combine.
-type groupCombiner interface {
-	CombineGroups(linked []LegLink) (groups []LinkGroup, multiGame bool)
-}
-
-// combiners holds each book's verified Combiner, keyed by book. Both formats
-// were checked on a phone on 2026-11-07. A book whose format stops working can
-// be returned to per-leg taps by removing it here.
+// combiners holds each book's verified Combiner, keyed by book. A book whose
+// format stops working can be returned to per-leg taps by removing it here.
 var combiners = map[string]Combiner{
 	DraftKings: draftKingsCombiner{},
 	FanDuel:    fanDuelCombiner{},
@@ -149,35 +126,30 @@ func PlanWithCombiner(
 	if combiner != nil && len(plan.Linked) > 0 {
 		if combined, ok := combiner.Combine(plan.Linked); ok {
 			plan.Combined = combined
-		} else if gc, ok := combiner.(groupCombiner); ok {
-			plan.Groups, plan.MultiGameNote = gc.CombineGroups(plan.Linked)
 		}
 	}
 	return plan
 }
 
-// draftKingsEvent is the event-page prefix the phone check confirmed. The root
-// ?outcomes= link only ever opened one selection; the event page takes them all.
-const draftKingsEvent = "https://sportsbook.draftkings.com/event/"
+// draftKingsLeague is the NFL league-page prefix that loads multiple outcomes
+// across any combination of games into DraftKings' betslip. The root
+// ?outcomes= link only opened one selection; the league page takes them all
+// without needing an event ID.
+const draftKingsLeague = "https://sportsbook.draftkings.com/leagues/football/nfl"
 
 // draftKingsCombiner builds one betslip URL for two or more DraftKings
-// selections from their stored sids. Every leg must belong to the same
-// DraftKings event, because the verified format is an event page. Each sid is
+// selections from their stored sids, across one or many games. Each sid is
 // escaped on its own so the comma stays the separator and a prop sid's # becomes
 // %23.
 type draftKingsCombiner struct{}
 
-// Combine returns DraftKings' event-page URL, or false when every linked leg
-// cannot take part.
+// Combine returns DraftKings' league-page betslip URL, or false when fewer than
+// two legs are linked or any linked leg lacks a sid.
 func (draftKingsCombiner) Combine(linked []LegLink) (string, bool) {
 	if len(linked) < 2 {
 		return "", false
 	}
 
-	eventSid, ok := sharedEventSid(linked)
-	if !ok {
-		return "", false
-	}
 	sids := make([]string, 0, len(linked))
 	for _, leg := range linked {
 		sid := trimmedPtr(leg.Sid)
@@ -186,75 +158,7 @@ func (draftKingsCombiner) Combine(linked []LegLink) (string, bool) {
 		}
 		sids = append(sids, url.QueryEscape(sid))
 	}
-	return draftKingsEvent + url.PathEscape(eventSid) + "?outcomes=" + strings.Join(sids, ","), true
-}
-
-// CombineGroups groups linked DraftKings legs by event when they span multiple
-// games. Single-game or single-leg slips return nil, false.
-func (c draftKingsCombiner) CombineGroups(linked []LegLink) ([]LinkGroup, bool) {
-	if len(linked) < 2 || !spansMultipleGames(linked) {
-		return nil, false
-	}
-
-	var groups []LinkGroup
-	indexByKey := make(map[string]int, len(linked))
-	for _, leg := range linked {
-		gameID := legGameID(leg)
-		eventSid := trimmedPtr(leg.EventSid)
-		key := "game:" + gameID
-		if eventSid != "" {
-			key = "event:" + eventSid
-		}
-		idx, seen := indexByKey[key]
-		if !seen {
-			idx = len(groups)
-			indexByKey[key] = idx
-			groups = append(groups, LinkGroup{
-				GameID:   gameID,
-				EventSid: eventSid,
-			})
-		}
-		groups[idx].Legs = append(groups[idx].Legs, leg)
-	}
-
-	for i := range groups {
-		if combined, ok := c.Combine(groups[i].Legs); ok {
-			groups[i].Combined = combined
-		}
-	}
-	return groups, true
-}
-
-func spansMultipleGames(linked []LegLink) bool {
-	games := make(map[string]struct{}, len(linked))
-	events := make(map[string]struct{}, len(linked))
-	for _, leg := range linked {
-		if id := legGameID(leg); id != "" {
-			games[id] = struct{}{}
-		}
-		if eventSid := trimmedPtr(leg.EventSid); eventSid != "" {
-			events[eventSid] = struct{}{}
-		}
-	}
-	return len(games) > 1 || len(events) > 1
-}
-
-// sharedEventSid returns the one event ID every linked leg belongs to. A slip
-// that spans events cannot use the event-page form, so it keeps per-leg taps.
-func sharedEventSid(linked []LegLink) (string, bool) {
-	if len(linked) == 0 {
-		return "", false
-	}
-	eventSid := trimmedPtr(linked[0].EventSid)
-	if eventSid == "" {
-		return "", false
-	}
-	for _, leg := range linked[1:] {
-		if trimmedPtr(leg.EventSid) != eventSid {
-			return "", false
-		}
-	}
-	return eventSid, true
+	return draftKingsLeague + "?outcomes=" + strings.Join(sids, ","), true
 }
 
 func trimmedPtr(s *string) string {
@@ -262,13 +166,6 @@ func trimmedPtr(s *string) string {
 		return ""
 	}
 	return strings.TrimSpace(*s)
-}
-
-func legGameID(leg LegLink) string {
-	if leg.Leg.GameID == nil {
-		return ""
-	}
-	return strings.TrimSpace(*leg.Leg.GameID)
 }
 
 // fanDuelBetslip is the endpoint the phone check confirmed. FanDuel names each

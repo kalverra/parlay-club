@@ -76,7 +76,12 @@ var tagCatalog = []tagDefinition{
 			if rate < 75.0 {
 				return "", false
 			}
-			return fmt.Sprintf("Won %d of %d Good/Fair Price picks (%.1f%%).", st.goodFairWon, st.goodFairDecided, rate), true
+			return fmt.Sprintf(
+				"Won %d of %d Good/Fair Price picks (%.1f%%).",
+				st.goodFairWon,
+				st.goodFairDecided,
+				rate,
+			), true
 		},
 	},
 	{
@@ -188,7 +193,12 @@ var tagCatalog = []tagDefinition{
 			if rate > 35.0 {
 				return "", false
 			}
-			return fmt.Sprintf("Won %d of %d Good/Fair Price picks (%.1f%%).", st.goodFairWon, st.goodFairDecided, rate), true
+			return fmt.Sprintf(
+				"Won %d of %d Good/Fair Price picks (%.1f%%).",
+				st.goodFairWon,
+				st.goodFairDecided,
+				rate,
+			), true
 		},
 	},
 	{

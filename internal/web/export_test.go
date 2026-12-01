@@ -151,8 +151,11 @@ func TestExportCardLinksSomeLegsAndListsTheRest(t *testing.T) {
 
 	assert.Contains(t, body, "DraftKings")
 	assert.Contains(t, body, "FanDuel")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/?outcomes=dk-ml")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/?outcomes=dk-spread")
+	assert.Contains(t, body, "/static/logo-draftkings.png?v=")
+	assert.Contains(t, body, "/static/logo-fanduel.png?v=")
+	assert.Contains(t, body, "Open in DraftKings")
+	assert.Contains(t, body, "https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=dk-ml,dk-spread")
+	assert.NotContains(t, body, "https://sportsbook.draftkings.com/?outcomes=dk-ml")
 	assert.Contains(t, body, "Open in FanDuel")
 	assert.Contains(t, body, "https://sportsbook.fanduel.com/addToBetslip"+
 		"?marketId%5B0%5D=1&selectionId%5B0%5D=fd-ml"+
@@ -435,8 +438,8 @@ func TestExportCardLinksMovedPropAndNameVariant(t *testing.T) {
 	lockSlip(t, fixture)
 
 	body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/123?outcomes=dk-gordon")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/123?outcomes=dk-bryce")
+	assert.Contains(t, body, "Open in DraftKings")
+	assert.Contains(t, body, "https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=0ML%23gordon,0ML%23bryce")
 	assert.Contains(t, body, "Book at 254.5 · slip 248.5")
 	assert.NotContains(t, body, "DraftKings has no line for this pick yet")
 }
@@ -749,7 +752,7 @@ func TestLockInEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/dk-evt-99?outcomes=dk-sid-99")
 }
 
-func TestExportCardDraftKingsMultiGameWithCombinedGroup(t *testing.T) {
+func TestExportCardDraftKingsMultiGameCombines(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
@@ -777,7 +780,7 @@ func TestExportCardDraftKingsMultiGameWithCombinedGroup(t *testing.T) {
 			Team:       "BUF",
 			Side:       "TEAM",
 			Price:      -150,
-			Link:       new("https://sportsbook.draftkings.com/event/dk-evt-a?outcomes=dk-a1"),
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-a1"),
 			Sid:        new("dk-a1"),
 			EventSid:   new("dk-evt-a"),
 			FetchedAt:  exportFetched,
@@ -790,7 +793,7 @@ func TestExportCardDraftKingsMultiGameWithCombinedGroup(t *testing.T) {
 			Side:       "TEAM",
 			Line:       new(-3.0),
 			Price:      -110,
-			Link:       new("https://sportsbook.draftkings.com/event/dk-evt-a?outcomes=dk-a2"),
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-a2"),
 			Sid:        new("dk-a2"),
 			EventSid:   new("dk-evt-a"),
 			FetchedAt:  exportFetched,
@@ -802,7 +805,7 @@ func TestExportCardDraftKingsMultiGameWithCombinedGroup(t *testing.T) {
 			Team:       "KC",
 			Side:       "TEAM",
 			Price:      -180,
-			Link:       new("https://sportsbook.draftkings.com/event/dk-evt-b?outcomes=dk-b1"),
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-b1"),
 			Sid:        new("dk-b1"),
 			EventSid:   new("dk-evt-b"),
 			FetchedAt:  exportFetched,
@@ -838,17 +841,13 @@ func TestExportCardDraftKingsMultiGameWithCombinedGroup(t *testing.T) {
 	lockSlip(t, fixture)
 
 	body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
-	assert.Contains(t, body, "DraftKings links load one game at a time — tap each game below to add its legs.")
-	assert.Contains(t, body, "Open MIA @ BUF (2 legs)")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/dk-evt-a?outcomes=dk-a1,dk-a2")
-	assert.Contains(t, body, "BUF ML")
-	assert.Contains(t, body, "BUF -3.5")
-	assert.Contains(t, body, "Book at -3 · slip -3.5")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/dk-evt-b?outcomes=dk-b1")
-	assert.Contains(t, body, "KC ML")
+	assert.Contains(t, body, "Open in DraftKings")
+	assert.Contains(t, body, "https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=dk-a1,dk-a2,dk-b1")
+	assert.Contains(t, body, "BUF -3.5: Book at -3 · slip -3.5")
+	assert.NotContains(t, body, "DraftKings links load one game at a time")
 }
 
-func TestExportCardDraftKingsMultiGameAllSingleLegs(t *testing.T) {
+func TestExportCardDraftKingsFallsBackToPerLegWhenSidMissing(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
@@ -876,9 +875,8 @@ func TestExportCardDraftKingsMultiGameAllSingleLegs(t *testing.T) {
 			Team:       "BUF",
 			Side:       "TEAM",
 			Price:      -150,
-			Link:       new("https://sportsbook.draftkings.com/event/dk-evt-a?outcomes=dk-a1"),
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-a1"),
 			Sid:        new("dk-a1"),
-			EventSid:   new("dk-evt-a"),
 			FetchedAt:  exportFetched,
 		},
 		{
@@ -888,9 +886,7 @@ func TestExportCardDraftKingsMultiGameAllSingleLegs(t *testing.T) {
 			Team:       "KC",
 			Side:       "TEAM",
 			Price:      -180,
-			Link:       new("https://sportsbook.draftkings.com/event/dk-evt-b?outcomes=dk-b1"),
-			Sid:        new("dk-b1"),
-			EventSid:   new("dk-evt-b"),
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-b1"),
 			FetchedAt:  exportFetched,
 		},
 	})
@@ -915,10 +911,9 @@ func TestExportCardDraftKingsMultiGameAllSingleLegs(t *testing.T) {
 	lockSlip(t, fixture)
 
 	body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
-	assert.Contains(t, body, "DraftKings links load one game at a time — tap each game below to add its legs.")
-	assert.NotContains(t, body, "Open MIA @ BUF")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/dk-evt-a?outcomes=dk-a1")
-	assert.Contains(t, body, "https://sportsbook.draftkings.com/event/dk-evt-b?outcomes=dk-b1")
+	assert.NotContains(t, body, "Open in DraftKings")
+	assert.Contains(t, body, "https://sportsbook.draftkings.com/?outcomes=dk-a1")
+	assert.Contains(t, body, "https://sportsbook.draftkings.com/?outcomes=dk-b1")
 	assert.Contains(t, body, "1.")
 	assert.Contains(t, body, "2.")
 }
