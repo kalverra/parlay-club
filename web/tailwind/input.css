@@ -96,10 +96,18 @@
   --grade-solid-soft: #e2ebf5;
   --grade-solid-ink: #1e3a5f;
 
-  --chance-1: #d6d3d1;
-  --chance-2: #e7e5e4;
-  --chance-3: #f5f5f4;
-  --chance-4: transparent;
+  --chance-1: #dcfce7;
+  --chance-1-border: #15803d;
+  --chance-1-ink: #14532d;
+  --chance-2: #fef9c3;
+  --chance-2-border: #a16207;
+  --chance-2-ink: #713f12;
+  --chance-3: #ffedd5;
+  --chance-3-border: #c2410c;
+  --chance-3-ink: #7c2d12;
+  --chance-4: #ffe4e6;
+  --chance-4-border: #be123c;
+  --chance-4-ink: #881337;
 
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
   --font-head: "Inter", system-ui, -apple-system, sans-serif;
@@ -151,10 +159,18 @@
   --grade-solid-soft: rgb(96 165 250 / 0.15);
   --grade-solid-ink: #bfdbfe;
 
-  --chance-1: #44403c;
-  --chance-2: #2b2926;
-  --chance-3: #1f1e1c;
-  --chance-4: transparent;
+  --chance-1: rgb(34 197 94 / 0.15);
+  --chance-1-border: #22c55e;
+  --chance-1-ink: #86efac;
+  --chance-2: rgb(250 204 21 / 0.15);
+  --chance-2-border: #eab308;
+  --chance-2-ink: #fde047;
+  --chance-3: rgb(249 115 22 / 0.15);
+  --chance-3-border: #f97316;
+  --chance-3-ink: #fdba74;
+  --chance-4: rgb(244 63 94 / 0.15);
+  --chance-4-border: #f43f5e;
+  --chance-4-ink: #fda4af;
 
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
   --font-head: "Barlow Condensed", "Inter", system-ui, sans-serif;
@@ -206,10 +222,18 @@
   --grade-solid-soft: #bfdbfe;
   --grade-solid-ink: #1e3a8a;
 
-  --chance-1: #e7e5e4;
-  --chance-2: #f5f5f4;
-  --chance-3: #fafaf9;
-  --chance-4: transparent;
+  --chance-1: #bbf7d0;
+  --chance-1-border: #15803d;
+  --chance-1-ink: #14532d;
+  --chance-2: #fef08a;
+  --chance-2-border: #a16207;
+  --chance-2-ink: #713f12;
+  --chance-3: #fed7aa;
+  --chance-3-border: #c2410c;
+  --chance-3-ink: #7c2d12;
+  --chance-4: #fecaca;
+  --chance-4-border: #dc2626;
+  --chance-4-ink: #7f1d1d;
 
   --font-body: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --font-head: "Space Grotesk", system-ui, -apple-system, sans-serif;
@@ -410,30 +434,29 @@
     color: var(--ink-muted);
   }
 
-  /* Neutral chance tints step from filled to outlined, so a long shot never
-     reads as a bad pick. The text color stays the theme ink. */
-  .chance-1,
-  .chance-2,
-  .chance-3,
-  .chance-4 {
-    border-color: var(--line-strong);
-    color: var(--ink);
-  }
-
+  /* Hit chance pills step along a green-to-red spectrum by probability band. */
   .chance-1 {
+    border-color: var(--chance-1-border);
     background-color: var(--chance-1);
+    color: var(--chance-1-ink);
   }
 
   .chance-2 {
+    border-color: var(--chance-2-border);
     background-color: var(--chance-2);
+    color: var(--chance-2-ink);
   }
 
   .chance-3 {
+    border-color: var(--chance-3-border);
     background-color: var(--chance-3);
+    color: var(--chance-3-ink);
   }
 
   .chance-4 {
+    border-color: var(--chance-4-border);
     background-color: var(--chance-4);
+    color: var(--chance-4-ink);
   }
 
   /* Construction findings keep their own severity colors. */

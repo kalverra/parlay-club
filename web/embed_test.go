@@ -39,8 +39,8 @@ func TestStaticAssetsEmbedded(t *testing.T) {
 
 // TestVendoredHTMX keeps the vendored library named with its version, which is
 // also how the templates reference it.
-// TestChanceThemeTokensAndClasses keeps the four neutral chance tints in every
-// theme and out of the grade, danger, warning, and positive palettes.
+// TestChanceThemeTokensAndClasses keeps the four green-to-red chance spectrum
+// tokens in every theme and out of the grade, danger, warning, and positive palettes.
 func TestChanceThemeTokensAndClasses(t *testing.T) {
 	t.Parallel()
 
@@ -53,7 +53,12 @@ func TestChanceThemeTokensAndClasses(t *testing.T) {
 	compiledCSS := string(compiledRaw)
 
 	themes := []string{"paper-turf", "redzone", "almanac"}
-	tokens := []string{"--chance-1", "--chance-2", "--chance-3", "--chance-4"}
+	tokens := []string{
+		"--chance-1", "--chance-1-border", "--chance-1-ink",
+		"--chance-2", "--chance-2-border", "--chance-2-ink",
+		"--chance-3", "--chance-3-border", "--chance-3-ink",
+		"--chance-4", "--chance-4-border", "--chance-4-ink",
+	}
 
 	for _, theme := range themes {
 		t.Run("theme_"+theme, func(t *testing.T) {

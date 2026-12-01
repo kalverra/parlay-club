@@ -50,15 +50,15 @@ pill, receipt, or banner shows is written in the analyzer, and a test keeps lite
 
 - `Prob` is the fair reference's no-vig probability when one exists (`NoVig` is true), else the price's implied chance.
 - `Percent` rounds to a whole percent. Below 1% reads `<1%`; above 99% reads `>99%`.
-- `Band` picks one of four tints: `1` at 65% or more, `2` from 45% to 65%, `3` from 25% to 45%, and `4` below 25%.
-  Band never appears as a word. It picks a tint and one summary line, such as "Usually hits. Pays like it." or "A real
-  swing. This is where the fun is." No summary judges the pick.
+- `Band` picks one of four tints: `1` at 65% or more, `2` from 45% to 65%, `3` from 25% to 45%, and `4` below 25%. Band
+  never appears as a word. It picks a tint and one summary line, such as "Usually hits. Pays like it." or "A real swing.
+  This is where the fun is." No summary judges the pick.
 - `PayoutMult` is the leg's decimal price. On a slip, `PayoutShare` is `ln(leg decimal) / ln(ticket decimal)`, and the
   receipt reads "Carries 31% of the ticket's payout." Off a slip the share is zero and the line hides.
 
-Four neutral tokens, `--chance-1` through `--chance-4`, run from filled to outlined in every theme. They never reuse
-the grade, danger, warning, or positive palettes, so a long shot gets a cooler tint rather than a bad color. A leg's
-chance does not change when other legs join the slip; only its payout-share line does.
+Four spectrum tokens, `--chance-1` through `--chance-4` (with matching border and ink tokens), step from green to red
+across every theme. They never reuse the grade, danger, warning, or positive palettes. A leg's chance does not change
+when other legs join the slip; only its payout-share line does.
 
 ## Value grade
 
@@ -76,10 +76,10 @@ A leg with a price and a known market gets a Value grade: a letter from `A` to `
 | `price_short` / `price_poor` | Price vs. market | Leg implied 1+ / 2+ points above the median, with 3+ books | −2 / −5 |
 | `price_thin` | Price vs. market | Fewer than 3 books priced the leg | 0 (info row) |
 
-Letters use one band table for every grade: `A` 85–100, `B` 73–84, `C` 60–72, `D` 48–59, and `F` below 48.
-`Verdict` comes from a Go table keyed by the letter and the row with the largest absolute impact, for example
-"Expensive insurance. Pays almost nothing and can still sink you." for a chalk-tax `C`. `Facts()` returns up to three
-rows that moved the score, largest first, or the informational row when none did; the receipt renders those.
+Letters use one band table for every grade: `A` 85–100, `B` 73–84, `C` 60–72, `D` 48–59, and `F` below 48. `Verdict`
+comes from a Go table keyed by the letter and the row with the largest absolute impact, for example "Expensive
+insurance. Pays almost nothing and can still sink you." for a chalk-tax `C`. `Facts()` returns up to three rows that
+moved the score, largest first, or the informational row when none did; the receipt renders those.
 
 Win probability is not in the score. A fair `+250` prop at ordinary hold grades `A`, and a `−500` favorite grades `C` on
 the chalk tax alone. The letter is standalone: it stays the same when the leg joins a slip, and the ticket's own read
@@ -177,9 +177,9 @@ refreshes on `slip-updated` and `board-updated`.
 ## What the pick tray shows
 
 The tray computes the same review over every member's legs, so a leg grades the same in the panel and the tray. It
-attaches each viewer leg's report to that leg, renders the same pills and receipts, and filters the construction
-banners to findings naming at least one of the viewer's legs. The Parlay grade and pacing still describe the whole
-ticket. The tray refreshes on `tray-updated` and `slip-updated`.
+attaches each viewer leg's report to that leg, renders the same pills and receipts, and filters the construction banners
+to findings naming at least one of the viewer's legs. The Parlay grade and pacing still describe the whole ticket. The
+tray refreshes on `tray-updated` and `slip-updated`.
 
 A banner chip for a friend's leg points at a row the tray does not show. The finding still renders, and the viewer's own
 chips scroll.
@@ -190,9 +190,9 @@ Every picking surface reads the same analyzer structs. Board rows carry a `LegRe
 and highlights strip render `leg-review-pills` from one too. Each leg shows the tinted chance percent and the Value
 letter as `<details>` toggles, so both receipts open in place with no JavaScript. No other grading chip sits on a leg.
 
-The board sorts, groups, and falls back to the Value score and letter. The research bet page adds a **Line context** card
-with plain facts the old warnings carried: forecast wind and rain, the player's injury status, the last-5 median against
-the line, and the opponent's matchup rank. Those are facts, not scores.
+The board sorts, groups, and falls back to the Value score and letter. The research bet page adds a **Line context**
+card with plain facts the old warnings carried: forecast wind and rain, the player's injury status, the last-5 median
+against the line, and the opponent's matchup rank. Those are facts, not scores.
 
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.
@@ -200,10 +200,10 @@ vs. Outcome.
 ## Cleanest builds (highlights)
 
 While a slip is open and the viewer still needs picks, `board.SelectHighlights` (`internal/board/highlights.go`)
-surfaces clean A Value plays from cached SQLite odds using `LoadBoardSignals`, with no external API calls. With no legs on
-the slip, the strip reads **"Cleanest builds on the board"** (or **"Cleanest builds in this game"** in `#pick-detail`) and
-keeps up to 3 A Value legs, ranked by Value score then payout. Two- and three-leg combos are built from those A legs and
-keep only sets with no Red construction finding, ranked by Parlay grade.
+surfaces clean A Value plays from cached SQLite odds using `LoadBoardSignals`, with no external API calls. With no legs
+on the slip, the strip reads **"Cleanest builds on the board"** (or **"Cleanest builds in this game"** in
+`#pick-detail`) and keeps up to 3 A Value legs, ranked by Value score then payout. Two- and three-leg combos are built
+from those A legs and keep only sets with no Red construction finding, ranked by Parlay grade.
 
 Once the slip has legs, `HighlightOptions.SlipLegs` switches it to **"Best fits for this slip"**. The strip drops legs
 already picked, prefilters to a 24-candidate pool ranked by Value score, then checks each candidate with `Lint` against
@@ -215,16 +215,16 @@ ceiling.
 
 ## Post-game Process vs. Outcome
 
-Once a slip settles, its pre-kickoff grade pairs with the result on `/slips/{id}`, `/record`, and
-`/record/members/{id}` to separate build quality from variance: `A`–`B` grades yield **Clean Hit** (Won) or **Tough
-Beat** (Lost), and `C`–`F` grades yield **Total Bailout** (Won) or **Book Donation** (Lost).
-`ClassifyProcessResult` computes this 2×2 from leak-free grades the replay cache rebuilds from the odds archive.
-Pushed, voided, pending, and ungraded entries stay unclassified.
+Once a slip settles, its pre-kickoff grade pairs with the result on `/slips/{id}`, `/record`, and `/record/members/{id}`
+to separate build quality from variance: `A`–`B` grades yield **Clean Hit** (Won) or **Tough Beat** (Lost), and `C`–`F`
+grades yield **Total Bailout** (Won) or **Book Donation** (Lost). `ClassifyProcessResult` computes this 2×2 from
+leak-free grades the replay cache rebuilds from the odds archive. Pushed, voided, pending, and ungraded entries stay
+unclassified.
 
 ## Inputs
 
-`GradeLeg` takes one leg, its game, and whether the game exists. `ReviewSlip` takes the slip's analyzer legs and a map of
-games keyed by game ID. `LoadSlipSignals` loads games (with kickoffs, market quotes, weather, injuries, and sharp
+`GradeLeg` takes one leg, its game, and whether the game exists. `ReviewSlip` takes the slip's analyzer legs and a map
+of games keyed by game ID. `LoadSlipSignals` loads games (with kickoffs, market quotes, weather, injuries, and sharp
 lines) and player stats in batched SQLite queries and fails soft when a feed is stale. Callers build legs with
 `analyzerLegsForSlip` and call `FillPositions` before grading, so the runner rules see roster positions. A leg whose
 game is missing still gets a hit chance from its price and no Value grade.
