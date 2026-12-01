@@ -68,12 +68,12 @@ flowchart TD
 
 ### Grading and review
 
-<!-- Caption: odds math in, three grades out, and a linter that only advises. There is no model module. -->
+<!-- Caption: odds math in, hit chance, price tags, and a parlay grade out, plus a linter that only advises. There is no model module. -->
 
 ```mermaid
 flowchart LR
   ODDS["odds math<br/>implied, de-vig, hold"] --> HIT["Hit chance"]
-  ODDS --> VALUE["Value grade"]
+  ODDS --> VALUE["Price tag"]
   ODDS --> PARLAY["Parlay grade"]
   KEY["key numbers"] --> VALUE
   LINT["construction linter"] --> PARLAY
@@ -88,7 +88,7 @@ flowchart LR
 ```
 
 `internal/parlay` supplies implied probability, de-vigging, and payouts. `internal/analyzer` turns cached odds and
-kickoffs into **Hit chance**, **Value grade**, and **Parlay grade**, plus sweat pacing and the Red, Yellow, and Green
+kickoffs into **Hit chance**, **Price tag**, and **Parlay grade**, plus sweat pacing and the Red, Yellow, and Green
 construction linter. Nothing blocks a pick, and there is no model module or LLM. The Record Book replays the same
 review. See [Analyzer](docs/concepts/analyzer.md) and [Analyzer rules](docs/reference/analyzer-rules.md).
 

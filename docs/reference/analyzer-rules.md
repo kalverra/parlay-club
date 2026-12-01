@@ -2,7 +2,7 @@
 id: analyzer-rules
 title: Analyzer rules
 type: reference
-summary: Stable codes, triggers, and points for hit chance, the Value grade, the Parlay grade, sweat pacing, the construction linter, and fair-reference resolution.
+summary: Stable codes, triggers, and points for hit chance, price tags, the Parlay grade, sweat pacing, the construction linter, and fair-reference resolution.
 tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, fair-reference, process, market, hold, odds, slips, correlation, severity]
 ---
 
@@ -28,7 +28,7 @@ prices in `db.CurrentOdds` and the plain Go rules below.
 ## How the review sees a slip
 
 - A leg with an `OTHER` market, an empty `GameID`, or a `GameID` missing from the game map is skipped by the linter and
-  gets no Value grade. It still gets a hit chance from its price when it has one.
+  gets no Price tag (`ValueGrade.Tag` is empty). It still gets a hit chance from its price when it has one.
 - **Same team** means an equal `Team`. **Opponent** is the other team in the leg's game.
 - **Favorite**: a `SPREAD` with a line below 0, or an `ML` with negative odds. **Underdog**: a `SPREAD` with a line
   above 0, or an `ML` with positive odds.
@@ -73,11 +73,11 @@ Both `Summary` and `Band` describe the shape of the bet and never judge the pick
 ticket's payout." The shares of priced legs sum to one. A leg's chance does not change when other legs join the slip;
 only its payout-share line does.
 
-## Value grade
+## Price tag
 
-A leg with a price, a known market, and a known game gets a Value grade: a letter from `A` to `F` with no `+` or `-`.
-The score is `90 + Σ Impact`. The worst case of every row together lands at 16, so no clamp is needed, and a test holds
-`Score == 90 + Σ Rows.Impact`.
+A leg with a price, a known market, and a known game gets a Price tag (`Good Price`, `Fair Price`, or `Rip Off`) on
+`ValueGrade.Tag`. The score is `90 + Σ Impact`. The worst case of every row together lands at 16, so no clamp is needed,
+and a test holds `Score == 90 + Σ Rows.Impact`.
 
 | Code | Row | Fires when | Impact |
 | ---- | --- | ---------- | ------ |
@@ -89,16 +89,16 @@ The score is `90 + Σ Impact`. The worst case of every row together lands at 16,
 | `price_short` / `price_poor` | Price vs. market | Leg implied 1+ / 2+ points above the median, with 3+ books | −2 / −5 |
 | `price_thin` | Price vs. market | Fewer than 3 books priced the leg, or no quote | 0 (info row) |
 
-Letters use one band table for every grade: `A` 85–100, `B` 73–84, `C` 60–72, `D` 48–59, and `F` below 48.
+Price tags use three cutpoints: `Good Price` 88–100, `Fair Price` 85–87, and `Rip Off` 84 or below.
 
-`Verdict` comes from a Go table keyed by the letter and the row with the largest absolute impact. A chalk-driven `C`
-reads "Expensive insurance. Pays almost nothing and can still sink you." A `key_good_side` `A` reads "Right side of 3.
-Love the number." `Facts()` returns up to three non-zero rows by absolute impact, or the informational row when none
-moved the score; the receipt renders those.
+`Verdict` comes from a Go table keyed by the tag and the row with the largest absolute impact. A chalk-driven `Rip Off`
+reads "Expensive insurance. Pays almost nothing and can still sink you." A `key_good_side` `Good Price` reads "Right side
+of the key. Love the number." `Facts()` returns up to three non-zero rows by absolute impact, or the informational row
+when none moved the score; the receipt renders those.
 
-Win probability is not in the score. A fair `+250` prop at 4.5% hold grades `A`, and a `−500` favorite grades `C` on
-the chalk tax alone. The letter is standalone: it stays the same when the leg joins a slip, and the ticket's own
-read lives in the Parlay grade.
+Win probability is not in the score. A fair `+250` prop at 4.5% hold gets `Good Price`, and a `−500` favorite gets
+`Rip Off` on the chalk tax alone. The tag is standalone: it stays the same when the leg joins a slip, and the ticket's
+own read lives in the Parlay grade.
 
 ### Price against the market
 
@@ -134,7 +134,7 @@ holds.
 | `bloat` | Bloat | 4+ priced legs whose per-leg multiplier is under 1.55 | −3 per leg past 3, cap −15 |
 | `vig_stack` | Vig stack | Ticket hold above 25% | −1 per 2 points over, rounded up, cap −10 |
 | `conflicts` | Construction conflicts | Each Red finding | −8 each, cap −20; anchors to `construction-review` |
-| `no_price` | No price yet | A leg without a Value grade | 0 |
+| `no_price` | No price yet | A leg without a Price tag | 0 |
 | `floor` | Floor | The sum lands below zero | lifts the total to 0 |
 
 Bloat reads the legs' own prices, never a same-game discount: `m = ticket_dec^(1/n)`. Its detail names the payout in
@@ -144,9 +144,9 @@ Vig stack is `1 − Π(fair_i × dec_i)`, using each leg's no-vig chance or its 
 counts the legs at 8% hold or more. Same-game pricing is not modeled; the linter's same-game note tells people books
 cut those payouts.
 
-`Ungraded` counts legs without a Value grade; the receipt says "1 leg has no price yet" and the rest still grade. A
-slip with no graded legs gets no Parlay letter and no rows. Letters use the Value bands, and `Verdict` keys off the
-letter and the largest non-average, non-floor row.
+`Ungraded` counts legs without a Price tag; the receipt says "1 leg has no price yet" and the rest still grade. A
+slip with no graded legs gets no Parlay letter and no rows. Letters use the slip bands (`A` 85–100, `B` 73–84, `C` 60–72,
+`D` 48–59, and `F` below 48), and `Verdict` keys off the letter and the largest non-average, non-floor row.
 
 ## Sweat pacing
 
@@ -222,13 +222,13 @@ it when it exists.
 | 2 | `consensus` | Tier 3, three or more traditional books at the exact line | Exact line match required |
 | 3 | `two_way` | Tier 4, same-book Power de-vig at the exact line | Median across books |
 | 4 | `one_way_est` | `ANYTIME_TD` only | `ImpliedProb(odds) / (1 + 0.12)`, clamped to 1%–99% |
-| 5 | none | No reference | The hit chance falls back to the price's implied chance; the Value grade still uses the market quote when one exists |
+| 5 | none | No reference | The hit chance falls back to the price's implied chance; the Price tag still uses the market quote when one exists |
 
 A two-way quote pairs when its overround falls in `[0.95, 1.25]` and carries multiplicative `FairProb`, Power-devigged
 `PowerFairProb`, `VigPct`, and `BookCount`. One-sided markets and unpaired quotes fail soft. `ResolveFairRef` picks
 `PowerFairProb` when it exists and `FairProb` otherwise.
 
-No source caps a letter. A `one_way_est` leg grades on its price like any other, and a leg with no reference still
+No source caps a Price tag. A `one_way_est` leg grades on its price like any other, and a leg with no reference still
 shows a hit chance.
 
 ## Process vs. Outcome
@@ -247,7 +247,7 @@ Pushed, voided, pending, and ungraded entries return the zero value.
 
 Every surface reads the same structs. The slip panel and tray render both pills with their receipts, the Parlay
 card with its signed rows, the pacing line, and the Construction review banners. The board, explorer, research, and
-highlights render the same leg pills; highlights keep A Value legs and drop candidates that add a Red finding. The
+highlights render the same leg pills; highlights keep `Good Price` legs and drop candidates that add a Red finding. The
 Record Book replays settled slips through `internal/replay` and reads the Parlay letter for Process vs. Outcome.
 
 ## Related

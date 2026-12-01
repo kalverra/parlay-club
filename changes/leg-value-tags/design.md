@@ -196,7 +196,7 @@ ValueGrade.Letter)
   `leg-review-pills` (phone-safe `whitespace-nowrap`), slate game-card badges (`internal/web/pick.go`), Record Book
   member leg badge styling (`internal/web/record.go`), and `/docs/grading` (`web/templates/analyzer_guide.html`,
   `internal/web/docs.go`), then remove the temporary `ValueGrade.Letter` field and update all `internal/web` tests.
-- [ ] Docs: amend `ARCHITECTURE.md` (`### Grading and review` diagram, caption, and prose) and `GLOSSARY.md` (redefine
+- [x] Docs: amend `ARCHITECTURE.md` (`### Grading and review` diagram, caption, and prose) and `GLOSSARY.md` (redefine
       `## Value grade` as `## Price tag` and update `## Parlay grade` and `## Fair reference` cross-references), and
       update `docs/concepts/analyzer.md` and `docs/reference/analyzer-rules.md` to document the three price tags and
       cutpoints.

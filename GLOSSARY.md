@@ -46,14 +46,14 @@ worse grade. On a slip the pill also says how much of the ticket's payout the le
 
 _Avoid:_ win probability, odds of winning
 
-## Value grade
+## Price tag
 
-A letter from `A` to `F`, with no plus or minus, for what a leg's price is worth against the market. It starts at 90
-and moves on heavy chalk, hold above 5%, key-number hooks, and price against the median book. A fair price with
-ordinary hold grades `A`; a heavy favorite grades `C` or worse. Win probability is not part of the score. The grade's
-facts list the rows that moved it, and a leg with no price or an `OTHER` market gets no letter.
+A single-leg tag (`Good Price`, `Fair Price`, or `Rip Off`) for what a leg's price is worth against the market. Its
+score starts at 90 and moves on heavy chalk, hold above 5%, key-number hooks, and price against the median book:
+`Good Price` at 88 or higher, `Fair Price` from 85 to 87, and `Rip Off` at 84 or lower. Win probability is not part of
+the score. The tag's facts list the rows that moved it, and a leg with no price or an `OTHER` market gets no tag.
 
-_Avoid:_ edge, +EV, edge score
+_Avoid:_ edge, +EV, edge score, value grade
 
 ## Construction linter
 
@@ -63,7 +63,7 @@ _Avoid:_ slip checker, conflict engine
 
 ## Parlay grade
 
-A letter from `A` to `F`, with no plus or minus, for a whole slip. It starts from the average Value grade of the graded legs, then moves on bloat (a long build that pays little), a ticket hold above 25%, and each Red construction finding. Unpriced legs are counted and left out of the average; a slip with no priced legs gets no parlay grade. The letter never claims a win chance.
+A letter from `A` to `F`, with no plus or minus, for a whole slip. It starts from the average Price tag score of the graded legs, then moves on bloat (a long build that pays little), a ticket hold above 25%, and each Red construction finding. Unpriced legs are counted and left out of the average; a slip with no priced legs gets no parlay grade. The letter never claims a win chance.
 
 _Avoid:_ ticket edge, slip EV
 
@@ -77,7 +77,7 @@ _Avoid:_ sweat score, kickoff score
 
 The de-vigged market probability behind a leg's hit chance, resolved in order from Tier 1 or 2 sharp books, multi-book
 consensus, same-book two-way quotes, or a one-way hold estimate for anytime touchdowns. When no reference exists, the
-hit chance falls back to the price's implied chance. No source caps a Value grade.
+hit chance falls back to the price's implied chance. No source caps a Price tag.
 
 _Avoid:_ model fair value, true probability
 
