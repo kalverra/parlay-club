@@ -1712,26 +1712,36 @@
               {{end}}
               <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">{{.Market}}</span>
             </div>
-            <div class="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] font-medium">
-              {{if .BetHref}}
-                <a href="{{.BetHref}}" class="text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research bet &rarr;</a>
-              {{end}}
-              {{if .PlayerSheetHref}}
-                <a href="{{.PlayerSheetHref}}" class="text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Player sheet &rarr;</a>
-              {{end}}
-              {{if .GameSheetHref}}
-                <a href="{{.GameSheetHref}}" class="text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink">Game sheet &rarr;</a>
-              {{end}}
+            <div class="mt-2 flow-root">
               {{if .AddHref}}
                 <button
                   type="button"
                   hx-get="{{.AddHref}}"
                   hx-target="#bet-add-dialog-body"
                   hx-swap="innerHTML"
-                  class="ml-auto rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+                  class="float-right rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
                 >
                   + Add
                 </button>
+              {{end}}
+              {{if .PreviewHref}}
+                <details class="group">
+                  <summary
+                    hx-get="{{.PreviewHref}}"
+                    hx-trigger="click once"
+                    hx-target="next [data-bet-preview-body]"
+                    hx-swap="innerHTML"
+                    class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"
+                  >
+                    <span>Why this line?</span>
+                    <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+                  </summary>
+                  <div class="clear-both" data-bet-preview-body>
+                    <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+                  </div>
+                </details>
+              {{else if .BetHref}}
+                <a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research bet &rarr;</a>
               {{end}}
             </div>
           </div>

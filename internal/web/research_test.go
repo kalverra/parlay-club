@@ -1599,13 +1599,43 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, "MIA @ BUF")
 	assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
 	assert.Contains(t, body, "Josh Allen Over 42.5 Rush Yds")
-	assert.Contains(t, body, "Research bet &rarr;")
-	assert.Contains(t, body, "/research/bet?")
+	assert.NotContains(t, body, "Research bet &rarr;")
+	assert.NotContains(t, body, "Player sheet &rarr;")
+	assert.NotContains(t, body, "Game sheet &rarr;")
+	assert.Contains(t, body, "<details")
+	assert.Contains(t, body, "Why this line?")
+	assert.Contains(t, body, `hx-get="/research/bet/preview?`)
+	assert.Contains(t, body, `hx-trigger="click once"`)
+	assert.Contains(t, body, `hx-target="next [data-bet-preview-body]"`)
+	assert.Contains(t, body, `data-bet-preview-body`)
 	assert.Contains(t, body, "from=%2Fresearch")
+	assert.Contains(t, body, `hx-get="/bets/add-sheet?`)
+	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-leg-review`)
 	assert.Contains(t, body, `data-chance-pill="`)
 	assert.Contains(t, body, `data-value-pill="`)
 	assert.NotContains(t, body, `data-leg-grade`)
+
+	// Second tap: lazy-loading the card's preview URL renders the inline
+	// summary and links into /research/bet alongside + Add.
+	previewHref := "/research/bet/preview?" + url.Values{
+		"from":        {"/research"},
+		"game_id":     {game.ID},
+		"market":      {"PASS_YDS"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+		"side":        {"OVER"},
+		"team":        {"BUF"},
+	}.Encode()
+	previewReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, previewHref, nil)
+	previewRec := httptest.NewRecorder()
+	handler.ServeHTTP(previewRec, previewReq)
+	require.Equal(t, http.StatusOK, previewRec.Code)
+	previewBody := previewRec.Body.String()
+	assert.Contains(t, previewBody, "Why this line is here")
+	assert.Contains(t, previewBody, "/research/bet?")
+	assert.Contains(t, previewBody, "Full breakdown &amp; charts &rarr;")
+	assert.Contains(t, previewBody, "+ Add")
 
 	assert.Empty(t, refresher.propsSynced, "browsing must not fetch props")
 }

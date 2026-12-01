@@ -209,7 +209,7 @@ where visual hierarchy is only partially exercised by server HTML tests)
       line is here" thesis and neutral drivers (recent form vs. line, usage and teammate-injury role context, injury
       status, opponent defense rank, weather) from SQLite. Mount `GET /research/bet/preview` rendering
       `research-bet-preview` with an FD vs. DK snapshot and detail link, with unit and handler tests.
-- [ ] Replace the three competing card links (*Research bet*, *Player sheet*, *Game sheet*) on `#research-explore` cards
+- [x] Replace the three competing card links (*Research bet*, *Player sheet*, *Game sheet*) on `#research-explore` cards
   in `web/templates/partials.html` and `internal/web/research.go` with a one-tap `<details>` preview toggle that
   lazy-loads `GET /research/bet/preview` inline under the leg and links into `/research/bet` on second tap alongside
   `+ Add`, and update research explorer tests.

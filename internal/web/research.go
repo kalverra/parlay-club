@@ -130,11 +130,10 @@ type ResearchCardView struct {
 	Reason          string
 	SplitLine       string
 	BetHref         string
+	PreviewHref     string
 	AddHref         string
 	AddPostURL      string
 	ReturnURL       string
-	GameSheetHref   string
-	PlayerSheetHref string
 }
 
 // BetResearchPage is the full per-bet research page.
@@ -2451,7 +2450,6 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			Review:          legReviewView(scored.Report),
 			Reason:          scored.Reason,
 			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
-			GameSheetHref:   "/research?game_id=" + url.QueryEscape(row.GameID),
 			AwayLogo:        db.StringValue(game.AwayLogo),
 			HomeLogo:        db.StringValue(game.HomeLogo),
 		}
@@ -2464,6 +2462,7 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			Side:       row.Side,
 		}
 		card.BetHref = betResearchHref(sel, from, slipID)
+		card.PreviewHref = betPreviewHref(sel, from, slipID)
 		card.AddHref = betAddSheetHref(sel, card.Line, row.Odds, from)
 		if row.Odds == 0 {
 			card.Odds = "—"
@@ -2473,9 +2472,6 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 		}
 		if card.Matchup == " @ " {
 			card.Matchup = game.ID
-		}
-		if row.PlayerID != "" {
-			card.PlayerSheetHref = "/research?player_id=" + url.QueryEscape(row.PlayerID)
 		}
 		switch row.Team {
 		case game.AwayTeam:
@@ -2515,9 +2511,9 @@ func researchLineText(line *float64) string {
 	return formatNumber(*line)
 }
 
-// betResearchHref builds a per-bet research link from a SelectionKey. Line and
-// price stay out of the URL so a shared link survives line drift.
-func betResearchHref(sel db.SelectionKey, from string, slipID int64) string {
+// betSelectionHref builds a per-bet URL rooted at base from a SelectionKey.
+// Line and price stay out of the URL so a shared link survives line drift.
+func betSelectionHref(base string, sel db.SelectionKey, from string, slipID int64) string {
 	if sel.GameID == "" || sel.MarketType == "" || sel.MarketType == "OTHER" {
 		return ""
 	}
@@ -2542,7 +2538,18 @@ func betResearchHref(sel db.SelectionKey, from string, slipID int64) string {
 	if slipID > 0 {
 		values.Set("slip_id", strconv.FormatInt(slipID, 10))
 	}
-	return "/research/bet?" + values.Encode()
+	return base + "?" + values.Encode()
+}
+
+// betResearchHref builds a per-bet research link from a SelectionKey. Line and
+// price stay out of the URL so a shared link survives line drift.
+func betResearchHref(sel db.SelectionKey, from string, slipID int64) string {
+	return betSelectionHref("/research/bet", sel, from, slipID)
+}
+
+// betPreviewHref builds the HTMX lazy-load URL for a bet's inline preview.
+func betPreviewHref(sel db.SelectionKey, from string, slipID int64) string {
+	return betSelectionHref("/research/bet/preview", sel, from, slipID)
 }
 
 // betAddSheetHref builds the HTMX URL for the eligible-slip chooser dialog.
