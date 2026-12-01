@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 25
+const latestSchemaVersion = 26
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -890,6 +890,54 @@ func TestMigration0024WagerProtectionFee(t *testing.T) {
 	require.NoError(t, database.QueryRowContext(t.Context(),
 		"SELECT protection_fee_pct FROM wagers WHERE slip_id = 10 AND user_id = 1").Scan(&feePct))
 	assert.InDelta(t, 3.0, feePct, 0.001)
+}
+
+func TestMigration0026SlipPlaced(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0025 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0026" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 25")
+	require.NoError(t, err)
+
+	// Seed a pre-0026 slip_members row without placed_at.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color) VALUES (1, 'Ada', 'sky');
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026201, 2026, 2, 1);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (10, 1, 2026201, 'Week 1');
+		INSERT INTO slip_members (slip_id, user_id) VALUES (10, 1);
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Existing slip_members row defaults placed_at to NULL.
+	var placedAt sql.NullString
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT placed_at FROM slip_members WHERE slip_id = 10 AND user_id = 1").Scan(&placedAt))
+	assert.False(t, placedAt.Valid)
+
+	// Updating placed_at persists timestamps.
+	_, err = database.ExecContext(t.Context(),
+		"UPDATE slip_members SET placed_at = '2026-11-07T17:30:00Z' WHERE slip_id = 10 AND user_id = 1")
+	require.NoError(t, err)
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT placed_at FROM slip_members WHERE slip_id = 10 AND user_id = 1").Scan(&placedAt))
+	assert.True(t, placedAt.Valid)
+	assert.Equal(t, "2026-11-07T17:30:00Z", placedAt.String)
 }
 
 // schemaVersion reads PRAGMA user_version, the migration runner's record of the

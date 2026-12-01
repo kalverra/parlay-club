@@ -63,6 +63,43 @@ func TestUpsertAndGetWager(t *testing.T) {
 	assert.Equal(t, updated, got)
 }
 
+func TestLatestWagerForUser(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	sam := createUser(t, store, "Sam")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip1 := createTestSlip(t, store, group, week, "Week 9 Early", 2, ada, sam)
+	slip2 := createTestSlip(t, store, group, week, "Week 9 Late", 2, ada, sam)
+
+	_, found, err := store.LatestWagerForUser(t.Context(), ada.ID)
+	require.NoError(t, err)
+	assert.False(t, found)
+
+	dk := "DraftKings"
+	fd := "FanDuel"
+	_, err = store.UpsertWager(t.Context(), db.Wager{SlipID: slip1.ID, UserID: ada.ID, Book: &dk, Stake: 25, Odds: 300})
+	require.NoError(t, err)
+	want, err := store.UpsertWager(t.Context(), db.Wager{
+		SlipID:   slip2.ID,
+		UserID:   ada.ID,
+		Book:     &fd,
+		Stake:    40,
+		Odds:     450,
+		BoostPct: 25,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertWager(t.Context(), db.Wager{SlipID: slip2.ID, UserID: sam.ID, Book: &dk, Stake: 10, Odds: 200})
+	require.NoError(t, err)
+
+	got, found, err := store.LatestWagerForUser(t.Context(), ada.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, want, got)
+}
+
 func TestDeleteWagerAndWagersForSlip(t *testing.T) {
 	t.Parallel()
 

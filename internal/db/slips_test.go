@@ -479,6 +479,66 @@ func TestSlipMembersReadsLockTimes(t *testing.T) {
 	assert.Nil(t, members[0].LockedAt, "a nil time unlocks")
 }
 
+func TestSlipMembersReadsPlacedTimes(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	bob := createUser(t, store, "Bob")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada, bob)
+
+	placedAt := time.Date(2026, 11, 7, 17, 45, 0, 0, time.UTC)
+	require.NoError(t, store.SetSlipMemberPlaced(t.Context(), slip.ID, ada.ID, &placedAt))
+
+	members, err := store.SlipMembers(t.Context(), slip.ID)
+	require.NoError(t, err)
+	require.Len(t, members, 2)
+	require.NotNil(t, members[0].PlacedAt)
+	assert.True(t, placedAt.Equal(*members[0].PlacedAt))
+	assert.Nil(t, members[1].PlacedAt)
+
+	require.NoError(t, store.SetSlipMemberPlaced(t.Context(), slip.ID, ada.ID, nil))
+	members, err = store.SlipMembers(t.Context(), slip.ID)
+	require.NoError(t, err)
+	assert.Nil(t, members[0].PlacedAt, "a nil time clears placed_at")
+
+	nonMember := createUser(t, store, "Sam")
+	require.ErrorIs(t,
+		store.SetSlipMemberPlaced(t.Context(), slip.ID, nonMember.ID, &placedAt), db.ErrSlipMemberNotFound)
+}
+
+func TestClearSlipPlaced(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	bob := createUser(t, store, "Bob")
+	sam := createUser(t, store, "Sam")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada, bob, sam)
+
+	placedAt := time.Date(2026, 11, 7, 17, 45, 0, 0, time.UTC)
+	require.NoError(t, store.SetSlipMemberPlaced(t.Context(), slip.ID, sam.ID, &placedAt))
+	require.NoError(t, store.SetSlipMemberPlaced(t.Context(), slip.ID, ada.ID, &placedAt))
+
+	cleared, err := store.ClearSlipPlaced(t.Context(), slip.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{ada.ID, sam.ID}, cleared)
+
+	members, err := store.SlipMembers(t.Context(), slip.ID)
+	require.NoError(t, err)
+	for _, member := range members {
+		assert.Nil(t, member.PlacedAt, member.User.Name)
+	}
+
+	clearedAgain, err := store.ClearSlipPlaced(t.Context(), slip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, clearedAgain)
+}
+
 func TestAddAndRemoveSlipMember(t *testing.T) {
 	t.Parallel()
 

@@ -68,6 +68,25 @@ func (s *Store) WagerForUser(ctx context.Context, slipID, userID int64) (Wager, 
 	return wager, true, nil
 }
 
+// LatestWagerForUser returns the user's most recently logged wager across
+// slips (ordered by slip_id DESC), and reports whether one exists.
+func (s *Store) LatestWagerForUser(ctx context.Context, userID int64) (Wager, bool, error) {
+	row := s.readConn().QueryRowContext(ctx, `
+		SELECT `+wagerColumns+`
+		FROM wagers
+		WHERE user_id = ?
+		ORDER BY slip_id DESC
+		LIMIT 1`, userID)
+	wager, err := scanWager(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Wager{}, false, nil
+	}
+	if err != nil {
+		return Wager{}, false, fmt.Errorf("get latest wager for user %d: %w", userID, err)
+	}
+	return wager, true, nil
+}
+
 // WagersForSlip returns every logged wager on a slip, ordered by user ID.
 func (s *Store) WagersForSlip(ctx context.Context, slipID int64) ([]Wager, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
