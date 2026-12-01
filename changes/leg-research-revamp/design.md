@@ -226,5 +226,5 @@ partially covered by server-rendered HTML tests)
   *"Why this line is here"* thesis and expanded driver details (usage and teammate-injury context for props; EPA and
   injury context for game lines) above the player/team visualizations, remove redundant *Full player sheet* and
   *Full game sheet* links while keeping standalone sheet routes working, and update bet research tests.
-- [ ] Docs: update `docs/concepts/slips.md` and `docs/reference/routes.md` to document `GET /research/bet/preview` and
+- [x] Docs: update `docs/concepts/slips.md` and `docs/reference/routes.md` to document `GET /research/bet/preview` and
   the consolidated two-tier Research flow.

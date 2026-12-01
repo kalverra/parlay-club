@@ -410,22 +410,25 @@ for the Record Book.
 
 ## Research
 
-Research (`GET /research`) is a primary tab: a slate-wide explorer of every cached bet this week, with a targeted game
-or player sheet below it when a link names one.
+Research (`GET /research`) is a primary tab: a slate-wide explorer of every cached bet this week in a two-tier flow,
+with a targeted game or player sheet below it when a link names one.
 
-- **Explorer and visual-first per-bet view:** `board.BuildDualBook` and `board.Explore` filter cached rows to selections
+- **Tier 1 — Explorer & inline preview:** `board.BuildDualBook` and `board.Explore` filter cached rows to selections
   quoted by both DraftKings and FanDuel and score them with `analyzer.GradeLeg` (hit chance and Price tag) with zero
-  paid API credits. Each card links to `/research/bet` (keyed by `db.SameSelection` so links survive drift) and offers
-  "+ Add" via `GET /bets/add-sheet` into `#bet-add-dialog`. `/research/bet` leads with the bet summary (with Over/Under
-  badge), add-to-slip actions, and the two review pills with their receipts, followed by a **Line context** card
-  (forecast wind and rain, injury status, last-5 median vs. the line, opponent matchup rank), visual player/team charts,
-  lower-fold full breakdown with a collapsed "Compare all N books" section, and related bets (direct "+ Add" when
-  `slip_id` is an eligible active slip, or `#bet-add-dialog` otherwise); filters and sorts are in
+  paid API credits. Each card offers `+ Add` (`GET /bets/add-sheet` into `#bet-add-dialog`) and a native `<details>`
+  `"Why this line?"` toggle that lazy-loads `GET /research/bet/preview` on first tap (`click once`, keyed by
+  `db.SelectionKey` so links survive drift). The preview reads cached SQLite tables to show the one-sentence *"Why this
+  line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK snapshot (plus fair no-vig note), `+ Add`,
+  and `"Full breakdown & charts ->"` to `/research/bet`. Filters and sorts are in
   [the routes](../reference/routes.md#research).
-- **Sheets:** `GET /research/games/{id}` reads cached injuries and fixes unmatched prop names;
-  `GET /research/players/{espnID}` reads the cached game log and shows the matchup strip, L5 and season hit rates, the
-  last-5 range and median, and the opposing-defense chart. Logos and portraits fall back to initials or text, and
-  Research stays one column.
+- **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` renders the bet summary (`OVER`/`UNDER` badge, review
+  pills, `+ Add to slip`), the FD vs. DK snapshot, the shared *"Why this line is here"* thesis and expanded drivers
+  (usage and teammate-injury context for props; team EPA and injury context for game lines) above the visual player
+  L5/opp-defense charts or team EPA context, the lower-fold full breakdown with a collapsed `"Compare all N books"`
+  section, and related bets—omitting redundant *Full player sheet* / *Full game sheet* exit links. Standalone
+  `GET /research/games/{id}` (cached injuries and unmatched prop fixes) and `GET /research/players/{espnID}` (matchup
+  strip, L5/season hit rates, L5 range/median, opp-defense chart) remain mounted. Logos and portraits fall back to
+  initials or text, and Research stays one column.
 
 ## Live progress
 

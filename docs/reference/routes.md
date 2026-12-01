@@ -353,7 +353,8 @@ opens the same leg form with `game_id` set and `quick=1`.
 | --------------------------------- | -------------------------------------------------------------------------- | -------- |
 | `GET /research`                   | Research tab: the explorer plus a targeted game or player sheet            | Full page, or an HTMX sheet partial |
 | `GET /research/explore`           | `#research-explore` for a search, chip, or sort change                     | Explorer partial with `HX-Push-Url` |
-| `GET /research/bet`               | Per-bet research: cached prices, grade, and the research for the bet's market | Full page; 404 for a selection not on the cached slate |
+| `GET /research/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
+| `GET /research/bet`               | Per-bet research: cached prices, grade, shared thesis, and market charts   | Full page; missing state for a selection not on the cached slate |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection                            | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
 | `GET /research/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |
 | `GET /research/players/{espnID}`  | Player research: matchup strip, L5 and opp-defense charts, hit rates, usage | Partial |
@@ -380,39 +381,19 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | `sort`    | `grade` (default, highest score then best price), `matchup` (softest opposing defense EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
 | `limit`   | Page size, default 50. Show more adds 50. |
 
-Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
-odds with implied chance, the hit-chance and Value pills, matchup, kickoff, and links to the per-bet
-page and both sheets. Its `Research bet →` link carries `db.SameSelection` identity (`game_id`, `market`, `side`,
-`team`, `player_id`, `player_name`) plus the explorer URL as `from`, never line or price, so shared links survive drift.
+Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market, odds with implied chance, hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>` disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click once"` (keyed by `db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`, never line or price, so links survive drift); subsequent taps toggle locally.
 
-The search input debounces at 300 ms. A search, chip, or sort calls `GET /research/explore`, swaps `#research-explore`
-with `outerHTML`, and sets `HX-Push-Url` to the matching `/research?...` URL. Empty states name why: no stored games, no
-lines, every game started, or nothing matches. A targeted game with lines but no props offers `Load props`, which posts
-`POST /research/games/{id}/props`, runs `SyncGameProps` for that one game with the usual credit floors, and answers the
-refreshed explorer partial with `HX-Push-Url`. It is the only paid research route; a non-HTMX post is refused by the
-CSRF guard before it reaches the handler.
+The search input debounces at 300 ms. A search, chip, or sort calls `GET /research/explore`, swaps `#research-explore` with `outerHTML`, and sets `HX-Push-Url` to the matching `/research?...` URL. Empty states name why: no stored games, no lines, every game started, or nothing matches. A targeted game with lines but no props offers `Load props`, which posts `POST /research/games/{id}/props`, runs `SyncGameProps` for that one game with the usual credit floors, and answers the refreshed explorer partial with `HX-Push-Url`. It is the only paid research route; a non-HTMX post is refused by the CSRF guard.
 
-`GET /research/bet` matches the query's selection via `db.SameSelection`, ignoring `line` and `odds`, and answers 404
-when the game is unknown, kicked off, or absent from the board. It renders visual-first: bet summary (`OVER`/`UNDER`
-badge, grade, odds, implied chance, `+ Add to slip`); 2-column FD vs DK snapshot (`homeBook` first), de-vig edge,
-4-pillar bars, and warnings; visual player L5/opp-defense charts or `TeamBetContextView`; lower-fold full breakdown with
-a collapsed `"Compare all N books"` `<details>`; and up to 5 related bets with `Research ->` and `+ Add`.
+`GET /research/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only (zero paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the one-sentence *"Why this line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK price snapshot (plus fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When the selection is missing or its game has kicked off, it returns an inline empty message.
 
-`GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
-`odds`, `selection`, and `return` (`safeReturnPath`, default `/research`), returning 404 if `game_id`, `market`, or the
-game is missing or `market=OTHER`. It renders `bet-add-sheet` into `#bet-add-dialog-body` with eligible `OPEN` slips in
-`StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`), or an empty state linking to
-`/slips/new?week={weekID}`.
+`GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `line` and `odds`, and renders a `"Bet not found"` state when the game is unknown, kicked off, or absent from the board. It renders: bet summary (`OVER`/`UNDER` badge, grade, odds, implied chance, `+ Add to slip`); 2-column FD vs. DK snapshot (`homeBook` first) and de-vig edge; the shared *"Why this line is here"* thesis and expanded drivers (usage and teammate-injury context for props; team EPA and injury context for game lines) above the visual player L5/opp-defense charts or `TeamBetContextView`; lower-fold 4-pillar breakdown and warnings with a collapsed `"Compare all N books"` `<details>`; and up to 5 related bets with `Research ->` and `+ Add`. Redundant *Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and `GET /research/players/{espnID}` remain mounted.
 
-`GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
-`WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete.
-`POST /research/matches` saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual
-matches, backfills `player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
+`GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`, `odds`, `selection`, and `return` (`safeReturnPath`, default `/research`), returning 404 if `game_id`, `market`, or the game is missing or `market=OTHER`. It renders `bet-add-sheet` into `#bet-add-dialog-body` with eligible `OPEN` slips in `StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`), or an empty state linking to `/slips/new?week={weekID}`.
 
-`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, last-5 and season hit rates,
-the last-5 range and median, and the opposing-defense chart. Both charts share a dotted O/U line when available, with
-per-bar `Def #N` and `vs POS #N` badges, and fresh nflverse data adds L3 usage tiles. If `market` is omitted it resolves
-from `?leg_id=` or stored odds; market tabs use each market's own stored O/U line unless `?line=` is set.
+`GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`, `WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. `POST /research/matches` saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual matches, backfills `player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
+
+`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, last-5 and season hit rates, the last-5 range and median, and the opposing-defense chart. Both charts share a dotted O/U line when available, with per-bar `Def #N` and `vs POS #N` badges, and fresh nflverse data adds L3 usage tiles. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each market's own stored O/U line unless `?line=` is set.
 
 ### Record Book
 
