@@ -194,8 +194,8 @@ The board sorts, groups, and falls back to the Value score and letter. The resea
 with plain facts the old warnings carried: forecast wind and rain, the player's injury status, the last-5 median against
 the line, and the opponent's matchup rank. Those are facts, not scores.
 
-The Record Book still replays the active `EngineV2` through `eval.Cache` until its own replay change moves it to
-`ReviewSlip`.
+The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
+vs. Outcome.
 
 ## Cleanest builds (highlights)
 

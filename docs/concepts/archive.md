@@ -18,7 +18,7 @@ archive keeps the raw bytes, not a guess at which fields a model will want later
 the rest of the app, so Litestream backs it up with everything else.
 
 Bulk season datasets (`nfelo` and `nflverse`) are excluded from the raw archive. Refresh parses them and upserts them
-directly into their parsed tables, and offline eval replay reads them from those tables rather than `api_bodies`.
+directly into their parsed tables, and the offline replay reads them from those tables rather than `api_bodies`.
 
 ```mermaid
 flowchart LR

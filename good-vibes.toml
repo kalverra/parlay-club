@@ -43,7 +43,7 @@ summary = "Game-first pick board, prop filtering, player and selection identity,
 summary = "Deterministic slip analyzer, sharp-friend warnings, signal loading, injury and sharp-book scoring, v2 grading model, and A-grade highlights."
 
 [docs.areas.evals]
-summary = "Leak-free historical replay, rubric calibration evals, market-wide backtesting, eval caching, and the in-app Grading Results view."
+summary = "Leak-free archive replay and caching for Record Book grades, plus the history of the retired eval pipeline."
 
 [docs.areas.odds-and-refresh]
 summary = "Odds and prop API providers, raw response archiving, morning pre-fill triggers, and refresh scheduling."

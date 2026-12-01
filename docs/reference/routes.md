@@ -96,9 +96,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Grading & Analyzer Guide inside Docs; same page as `/analyzer/guide`                             |
-| `GET /docs/evals`         | Grading Results inside Docs; same page as `/analyzer/results`                                    |
+| `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
 | `GET /analyzer/guide`     | Grading & Analyzer Guide: live `A`–`F` rubric, pick-board badges, and every warning rule         |
-| `GET /analyzer/results`   | Grading Results: global or market-wide `A`–`F` calibration, rubric diffs, weekly progression, and factors |
+| `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
 The bottom bar has five destinations: Groups (`/`), This week (`/groups/{active}/week`), Research (`/research`), Record
 Book (`/record`), and Docs (`/docs`). Research is the bet explorer; the hub links to the pick board, and pick rows link
@@ -430,8 +430,8 @@ latest season with `GRADED` slips, latest season with any slip, latest loaded we
 year. An unreadable or non-positive `?season=` answers `400 Bad Request`.
 
 The handler loads the group's `GRADED` slips, their legs, participating users (including former members who authored a
-leg on a graded slip), logged wagers, net leg votes (`VotesForGroupSeason`), and cached pre-kickoff leg grades
-(`EvalCache.GetOrCompute`, failing soft if replay errors) for that season, computes `record.Build`, and renders
+leg on a graded slip), logged wagers, net leg votes (`VotesForGroupSeason`), and cached pre-kickoff Parlay and Value
+grades (`ReplayCache.GetOrCompute`, failing soft if replay errors) for that season, computes `record.Build`, and renders
 `web/templates/record.html`. When no group is active or the selected season has no graded slips, it renders an empty
 state. Otherwise it shows the season selector, four summary cards (Group record, Units P/L, Win streak, Loss streak),
 and the member leaderboard (stacked cards below `sm:` and a table at `sm:+`). Each leaderboard member links to
@@ -459,30 +459,11 @@ An optional `?from=` query parameter renders a `"← Back"` link when it passes 
 relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the first path
 slash. Absolute URLs are rejected. See [Analyzer](../concepts/analyzer.md) and [Analyzer rules](analyzer-rules.md).
 
-### Analyzer results
+### Retired analyzer results
 
-`GET /analyzer/results` renders global or market-wide Grading Results behind `RequireUser`; `GET /docs/evals` serves the
-same page as an alias. Invalid `?season=` or `?source=` answers `400 Bad Request`. The handler renders
-`web/templates/analyzer_results.html` and reads from `eval.Cache` keyed by `(mode, 0, season)`. In `slips` mode, it
-aggregates settled slips across all groups and invalidates whenever `SetLegResult` or `AutoGradeLegs` commits a
-settlement change for any group. In `market` mode, it replays deduplicated pre-kickoff consensus lines across `FINAL`
-games and invalidates via `InvalidateMarket` when `syncScoreboard` records a newly `FINAL` game or `syncNFLverse`
-commits changes. Sandbox stage transitions or resets clear the whole cache.
-
-Query parameters:
-
-- `?source=`: `slips` (default, `User slips` across all groups) or `market` (`Market-wide` pre-kickoff consensus lines
-  on `FINAL` games). Invalid values return `400 Bad Request`. Preserved on all season and engine filter URLs. In
-  `market` mode, `Slip Calibration (A-F)`, `SGP Correlation Lift`, and `Slip Factor Attribution` are hidden (replaced
-  with a note linking back to `User slips`), and `Pre-Kickoff Data Coverage` adds `Sharp benchmarks` and
-  `nflverse L5 fallback` tiles.
-- `?season=`: `all` (or `0`) for all seasons, or a positive season year. Defaults to the latest season with graded slips
-  across all groups (`GradedSeasons`) in `slips` mode, or the latest season with `FINAL` games (`FinalSeasons`) in
-  `market` mode, falling back to `Seasons` or `all`. Unreadable or non-positive values return `400 Bad Request`.
-- `?engine=`: selects which registered `GradingEngine` to inspect (`v2` or `v1`, defaulting to `ActiveEngine.Name()`).
-  Legacy `?rubric=` is still accepted as a fallback alias when `?engine=` is omitted.
-- `?from=`: optional safe return path validated by `safeReturnPath`, preserved on source/season/engine pills and the
-  docs switcher's links. See [Analyzer](../concepts/analyzer.md).
+`GET /analyzer/results` and `GET /docs/evals` were the Grading Results screens. Both now answer `301 Moved Permanently`
+to `/docs/grading`. A safe `?from=` path is forwarded as `/docs/grading?from=...`; other query parameters are dropped.
+See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 
 ### Docs hub and glossary
 
@@ -492,11 +473,10 @@ Query parameters:
 | `GET /docs/glossary` | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-link path. |
 
 Both routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share a docs section switcher
-(`Overview`, `Glossary`, `Grading & Rules`, `Eval Results`) rendered from the `docs-nav` partial. The switcher forwards
-`?from=` to every destination. The `Grading & Rules` and `Eval Results` sections link to `/docs/grading` and
-`/docs/evals`, the aliases of the two analyzer screens above; those screens render the same switcher and Docs tab with
-their own section marked current. An optional `?from=` renders a `"← Back"` link when it passes `safeReturnPath`, the
-same check the analyzer screens use.
+(`Overview`, `Glossary`, `Grading & Rules`) rendered from the `docs-nav` partial. The switcher forwards `?from=` to
+every destination. The `Grading & Rules` section links to `/docs/grading`, the alias of `/analyzer/guide`; that screen
+renders the same switcher and Docs tab with its own section marked current. An optional `?from=` renders a `"← Back"`
+link when it passes `safeReturnPath`, the same check the analyzer screen uses.
 
 `GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database. Sections carry
 stable anchors `#sys-grading`, `#sys-odds`, `#sys-badges`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and

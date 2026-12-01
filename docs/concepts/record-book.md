@@ -2,8 +2,8 @@
 id: record-book
 title: Record Book
 type: concept
-summary: How a group's season Record Book aggregates graded slips, chronological streaks, active-leg Units P/L, member rankings, 14 praise/insult tags with clickable explanations, personal Dollar P/L, and per-member bet history.
-tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, seasons]
+summary: How a group's season Record Book aggregates replayed graded slips, chronological streaks, active-leg Units P/L, member rankings, 14 praise/insult tags with clickable explanations, personal Dollar P/L, and per-member bet history.
+tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, replay, seasons]
 ---
 
 # Record Book
@@ -13,9 +13,9 @@ tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terroris
 ```mermaid
 flowchart LR
   DB[("SQLite: slips, legs, leg_votes, wagers")] --> Web["internal/web/record.go"]
-  Eval["eval.Cache: pre-kickoff leg & slip grades"] -. "fail-soft" .-> Web
+  Replay["replay.Cache: replayed Parlay and Value grades"] -. "fail-soft" .-> Web
   Web --> Build["record.Build (pure stats & 14 tags)"]
-  Web --> Outcome["analyzer.ClassifyProcessResult"]
+  Web --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
   Build --> Board["GET /record?season="]
   Outcome --> Board
   Build --> Member["GET /record/members/{id}?season="]
@@ -25,7 +25,8 @@ flowchart LR
 The Record Book (`GET /record?season=`) turns a group's graded slips for one NFL season into a group summary, a
 member leaderboard with earned tags, a graded slips list with Process vs. Outcome badges, and per-member bet history
 drill-downs (`GET /record/members/{id}?season=`). All aggregation and tag evaluation live in the pure
-`internal/record` package (`record.Build`), with no database, HTTP, or clock dependencies.
+`internal/record` package (`record.Build`), with no database, HTTP, or clock dependencies. The settled slip page
+(`GET /slips/{id}`) reads the same replay for its Process vs. Outcome stamp.
 
 ## Season selection and group scope
 
@@ -38,10 +39,13 @@ Every query (`internal/db/record.go`) is scoped to the active group:
 - `RecordUsersForGroupSeason` includes every current group member and any user who authored a leg on a graded slip in
   that group and season, so members who leave a group keep their historical stats on the leaderboard.
 - `VotesForGroupSeason` sums net vote tallies per leg on graded slips in that group and season.
-- Pre-kickoff leg and slip Build Grades (A–F) come from `eval.Cache.GetOrCompute` via `SuiteReport.LegGrades` and
-  `SuiteReport.SlipGrades`. The Record Book and its Process vs. Outcome stamps read each slip's **build letter**, the
-  same letter the slip showed before kickoff, because this page grades the build. If replay fails or no cache is
-  configured, the handler logs a warning and passes nil grades so non-grade stats and tags still render.
+- Pre-kickoff grades come from `replay.Cache.GetOrCompute` (`internal/replay`), which rebuilds each settled slip's
+  pre-kickoff games and archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.Slips`
+  holds each slip's **Parlay letter** and `RecordGrades.Legs` each priced leg's **Value letter**, the same letters the
+  slip showed before kickoff. The Record Book and its Process vs. Outcome stamps read the Parlay letter because this page
+  grades the ticket as built, not the result. The cache is keyed by group and season, and a leg or slip settlement
+  invalidates that group's entries while a sandbox reset clears all of them. If replay fails or no cache is configured,
+  the handler logs a warning and passes nil grades so non-grade stats and tags still render.
 
 ## Group totals and streaks
 
@@ -80,22 +84,22 @@ Each member links to `/record/members/{id}?season=`.
 
 ## Member tags and clickable explanations
 
-`internal/record/tags.go` evaluates 14 deterministic season tags (7 praise, 7 insult). Every tag requires both a minimum
-sample size and a clear performance threshold. Earned tags are ordered deterministically: praise tags in catalog order,
-followed by insult tags with Parlay Terrorist first.
+`internal/record/tags.go` evaluates 14 deterministic season tags (7 praise, 7 insult) from each leg's replayed Value
+letter. Every tag requires both a minimum sample size and a clear performance threshold. Earned tags are ordered
+deterministically: praise tags in catalog order, followed by insult tags with Parlay Terrorist first.
 
 | Tag | Tone | Qualification rule |
 | --- | --- | --- |
-| Natural | Praise | Win >= 60.0% of 3+ decided D/F-graded legs (min 3 wins) |
+| Natural | Praise | Win >= 60.0% of 3+ decided D/F Value-graded legs (min 3 wins) |
 | Ball Knower | Praise | ImpliedLift >= +12.0 pts across 6+ decided legs with valid odds |
-| Film Room God | Praise | Win >= 75.0% of 4+ decided A/B-graded legs |
+| Film Room God | Praise | Win >= 75.0% of 4+ decided A/B Value-graded legs |
 | Sniper | Praise | Win >= 50.0% of 3+ decided +120 or longer legs (min 2 wins) |
 | The Backpack | Praise | Hit >= 65.0% across 8+ decided legs with TerroristCount == 0 |
 | Heater | Praise | Active consecutive decided leg win streak >= 5 (PUSH/VOID skipped) |
 | Told You So | Praise | Win >= 60.0% of 3+ decided net-downvoted legs (min 2 wins) |
 | Parlay Terrorist | Insult | Tied for group max TerroristCount > 0 (sole losing leg on lost slip) |
 | Certified Donkey | Insult | ImpliedLift <= -12.0 pts across 6+ decided legs with valid odds |
-| Glue Eater | Insult | Win <= 35.0% of 4+ decided A/B-graded legs |
+| Glue Eater | Insult | Win <= 35.0% of 4+ decided A/B Value-graded legs |
 | Vegas's Favorite Idiot | Insult | Win <= 20.0% of 4+ decided +120 or longer legs |
 | Scared Money | Insult | Average leg odds <= -220 across 6+ decided legs |
 | Stinker | Insult | Active consecutive decided leg loss streak >= 5 (PUSH/VOID skipped) |
@@ -112,10 +116,10 @@ Below the member leaderboard, `/record?season=` lists the season's graded slips 
 oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}` and shows:
 
 - **Week and slip name**
-- **Build Grade pill** (`Build A`–`Build F`, omitted when ungraded in `SuiteReport.SlipGrades`; the slip's one grade,
-  the same letter its surfaces show)
-- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the slip's one pre-kickoff Build
-  grade and the settled slip result, omitted for pushes or ungraded slips):
+- **Parlay grade pill** (`Parlay A`–`Parlay F`, omitted when the replayed slip has no Parlay letter; the slip's one
+  grade, the same letter its surfaces showed before kickoff)
+- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the slip's Parlay letter and the
+  settled slip result, omitted for pushes or ungraded slips):
   - **Clean Hit** (A–B, Won): *"Good build, and it paid."*
   - **Tough Beat** (A–B, Lost): *"Good build, didn't land. That's variance."*
   - **Total Bailout** (C–F, Won): *"Shaky build, but it hit."*
@@ -132,9 +136,9 @@ oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}
   clickable Tags strip, and a 4-stat summary strip (Legs, Hit % with implied-odds lift, Avg odds, Dollar P/L).
 - **Graded leg log:** Lists every leg authored by the member on graded slips in that season, ordered newest week and
   slip first (Season DESC, SeasonType DESC, WeekNum DESC, CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to
-  `/slips/{id}` and shows the week label, slip name, slip result, slip Build Grade (`Build {Grade}` when present), slip
+  `/slips/{id}` and shows the week label, slip name, slip result, slip Parlay grade (`Parlay {Grade}` when present), slip
   Process vs. Outcome stamp (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`), selection, market label,
-  odds, leg pre-kickoff grade badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
+  odds, leg Value grade badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
   that leg was the sole loser on a lost slip, and the leg result.
 
 ## Related

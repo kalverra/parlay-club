@@ -473,7 +473,7 @@ Risk: medium (Record Book letters change for every settled slip; replay and reco
 - [x] Delete metrics, gates, exports, market mode, line-move reports, `cmd/eval`, the Grading Results view and template,
       `scripts/eval-prod.sh`, the `eval-prod` mise task, and the CI benchmark step; redirect `/docs/evals` and
       `/analyzer/results` to `/docs/grading`, with route tests.
-- [ ] Docs: update `docs/concepts/record-book.md` and `docs/concepts/docs-hub.md`, delete eval sections from the guides
+- [x] Docs: update `docs/concepts/record-book.md` and `docs/concepts/docs-hub.md`, delete eval sections from the guides
       and runbooks, and update the `evals` area summary in `good-vibes.toml`.
 
 ### Phase 5: Delete the old engine and the model

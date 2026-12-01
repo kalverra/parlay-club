@@ -2,11 +2,11 @@
 id: local-dev
 title: Local development
 type: guide
-summary: Start the app with hot reload, run the offline Sunday sandbox, set up the git hooks, run offline evals, and retrain the v2 grading model.
+summary: Start the app with hot reload, run the offline Sunday sandbox, set up the git hooks, and retrain the v2 grading model.
 tags: [development, mise, air, tailwind, server, sandbox, offline, ml, train-v2]
 budget:
   max_lines: 380
-  reason: Covers the full local developer workflow in one guide, including dev server, Sunday sandbox, profiling, offline evals, and v2 model training.
+  reason: Covers the full local developer workflow in one guide, including dev server, Sunday sandbox, profiling, and v2 model training.
 ---
 
 # Local development
@@ -239,71 +239,6 @@ go tool pprof -http=:6060 "http://localhost:8080/debug/pprof/profile?seconds=15"
 go tool pprof -http=:6060 http://localhost:8080/debug/pprof/heap
 ```
 
-## Offline grading evals
-
-Run offline grading evals to check how well A–F grades calibrate against settled slips or market-wide pre-kickoff lines,
-or to compare a candidate `Rubric` JSON file against the baseline `v1` rubric. The eval CLI opens the database
-read-only, makes no external API calls, and reconstructs historical inputs strictly from pre-kickoff `api_archive` rows
-(including sharp benchmarks from archived odds) and prior-week `nflverse` data (including L5 game-log fallbacks when
-archived ESPN game logs are missing) so live overwritten tables never leak future outcomes.
-
-### Against a local database
-
-```sh
-go run ./cmd/eval --db ./data/parlay.db --rubric v1
-```
-
-Pass `--mode market` to evaluate deduplicated pre-kickoff consensus lines on `FINAL` games instead of settled user
-slips (`--mode slips`, the default). Market mode grades game lines and team totals from final scores, grades player props
-from completed archived ESPN box scores or same-week `nflverse` rows, and omits empty slip calibration and slip factor
-sections from text, Markdown, and JSON outputs (`--mode` cannot be combined with `--dataset`):
-
-```sh
-go run ./cmd/eval --db ./data/parlay.db --mode market --all
-```
-
-Filter by season or week range, emit JSON, or compare `v1` against a candidate rubric file (or `--candidate <name>` / `--all`):
-
-```sh
-go run ./cmd/eval --db ./data/parlay.db --season 2025 --from-week 1 --to-week 12 --format json
-go run ./cmd/eval --db ./data/parlay.db --baseline v1 --candidate-file ./rubric-v2.json
-```
-
-Coverage output includes `sharp=<N>` and `l5_fallback=<N>` counts alongside game logs, injuries, nflverse, nfelo, and odds. Diff output prints coverage counts, per-band leg and slip calibration deltas, per-factor attribution, and the leg band migration matrix.
-
-To replay the synthetic benchmark fixture (the same check CI runs with `--format markdown` to populate `$GITHUB_STEP_SUMMARY`):
-
-```sh
-go run ./cmd/eval --dataset internal/replay/testdata/benchmark_dataset.json --all --format markdown
-```
-
-### Against a Litestream-restored database
-
-Run `mise run eval-prod` (backed by `scripts/eval-prod.sh`) to restore a read-only production snapshot into a temporary
-directory under ./data/, run `cmd/eval`, and clean up on exit:
-
-```sh
-LITESTREAM_BUCKET=<bucket> mise run eval-prod
-```
-
-By default, `eval-prod` passes `--all` to `cmd/eval`. Pass custom flags after `--` (set `LITESTREAM_REPLICA_URL`
-instead of `LITESTREAM_BUCKET` for a custom replica URL): `--mode slips|market`, `--season`, `--from-week`, `--to-week`,
-`--format text|json|markdown`, `--export-lines <path>` (requires `--mode market`; emits per-book pre-kickoff JSONL rows
-with `FairRef`, graded results, `fetched_at`, and archive provenance), and `--write-gates <path>` (requires
-`--mode market`; evaluates the gated-blend engine over weeks strictly after `CalWeeks`, refusing empty or overlapping
-ranges, and writes `gates.json`).
-
-### Export → train → gate workflow
-
-```sh
-# 1. Export pre-kickoff per-book market lines (reports joined/dropped counts)
-LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --export-lines ./data/lines.jsonl
-# 2. Train and export internal/modelv2/artifacts/v2.json.gz
-mise run train-v2 -- --real-lines ./data/lines.jsonl
-# 3. Evaluate strictly-later archive weeks and write gates.json
-LITESTREAM_BUCKET=<bucket> mise run eval-prod -- --mode market --write-gates internal/modelv2/artifacts/gates.json
-```
-
 ## Train the v2 grading model
 
 The v2 grading model trains offline in Python under `ml/` and exports flat decision trees, calibrators, and copula
@@ -353,8 +288,8 @@ Both generated artifacts are marked `linguist-generated` in `.gitattributes`, so
 ### Retraining cadence
 
 - **Pre-season (August):** run a full retrain across completed seasons before Week 1.
-- **Mid-season and pre-playoffs:** evaluate archived production slates with `mise run eval-prod`; retrain only if
-  covariate drift or Log Loss degrades enough to justify updating artifacts.
+- **Mid-season and pre-playoffs:** retrain only if covariate drift or Log Loss degrades enough to justify updating
+  artifacts.
 - **Feature or schema changes:** retrain whenever features in `ml/features.py` or `internal/modelv2` change.
 
 ### PR verification steps
@@ -367,12 +302,6 @@ checks:
 go test ./internal/modelv2
 golangci-lint run ./...
 go test -short -race ./...
-```
-
-When you have access to the production replica, compare v2 against archived slates:
-
-```sh
-LITESTREAM_BUCKET=<bucket> mise run eval-prod
 ```
 
 Commit `internal/modelv2/artifacts/v2.json.gz`, `internal/modelv2/testdata/parity_vectors.json`, and `ml/reports/latest.md`
