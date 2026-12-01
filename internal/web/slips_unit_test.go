@@ -269,9 +269,6 @@ func TestSlipPageDataLiveModeAndUpdatedStamp(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	lockAt := kickoff.Add(-time.Hour)
-	require.NoError(t, store.SetSlipMemberLock(t.Context(), slip.ID, ada.ID, &lockAt))
-	require.NoError(t, store.SetSlipMemberLock(t.Context(), slip.ID, ben.ID, &lockAt))
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
 	sbTime := now.Add(-2 * time.Minute)

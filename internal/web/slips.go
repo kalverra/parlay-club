@@ -40,7 +40,6 @@ var ruleErrors = []error{
 	slips.ErrLegsPerMemberTooLow,
 	slips.ErrKickoffLocked,
 	slips.ErrGameOutsideScope,
-	slips.ErrLockedIn,
 	slips.ErrLegsNotReady,
 	slips.ErrSlipNotOpen,
 	slips.ErrNotLocked,
@@ -122,8 +121,9 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /legs/{id}/result", h.setLegResult)
 	mux.HandleFunc("POST /legs/{id}/vote", h.voteLeg)
 	mux.HandleFunc("DELETE /legs/{id}", h.deleteLeg)
-	mux.HandleFunc("POST /slips/{id}/lock", h.lockIn)
-	mux.HandleFunc("POST /slips/{id}/unlock", h.unlock)
+	mux.HandleFunc("POST /slips/{id}/finalize", h.finalize)
+	mux.HandleFunc("POST /slips/{id}/reopen", h.reopen)
+	mux.HandleFunc("POST /slips/{id}/placed", h.setPlaced)
 	mux.HandleFunc("GET /slips/{id}/events", h.events)
 }
 
@@ -248,8 +248,12 @@ type SlipView struct {
 	LiveMode         bool
 	LiveUpdatedISO   string
 	LiveUpdatedLabel string
-	LockedIn         int
+	PlacedCount      int
 	MemberCount      int
+	PickedCount      int
+	TotalPicks       int
+	CanReopen        bool
+	ReopenConfirm    string
 	Members          []SlipMemberView
 	LiveGames        []LiveGameGroup
 	Live             SlipLiveView
@@ -297,9 +301,8 @@ type SlipLiveView struct {
 // SlipMemberView is one member's section of the panel.
 type SlipMemberView struct {
 	User      User
-	Locked    bool
+	Placed    bool
 	IsCurrent bool
-	CanLockIn bool
 	Legs      []LegView
 	LegCount  int
 }
@@ -1374,46 +1377,70 @@ func (h *slipHandlers) renderPickDetailSwap(
 	h.renderPartialCtx(r.Context(), w, "pick-detail", detail)
 }
 
-// lockIn records the signed-in member's lock.
-func (h *slipHandlers) lockIn(w http.ResponseWriter, r *http.Request) {
+// finalize moves an OPEN slip to LOCKED once every member has all legs.
+func (h *slipHandlers) finalize(w http.ResponseWriter, r *http.Request) {
 	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
-	if err := h.deps.Slips.LockIn(r.Context(), user.ID, slip.ID); err != nil {
+	wasOpen := slip.Status == db.SlipOpen
+	if err := h.deps.Slips.Finalize(r.Context(), user.ID, slip.ID); err != nil {
 		h.respondError(w, err)
 		return
 	}
-	if h.deps.Refresh != nil {
-		updated, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
-		if err != nil {
-			h.serverError(w, err)
-			return
-		}
-		if updated.Status == db.SlipLocked {
-			h.deps.Refresh.KickSlipExportEnrich(r.Context(), updated.ID)
-		}
-		slip = updated
+	updated, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if h.deps.Refresh != nil && wasOpen && updated.Status == db.SlipLocked {
+		h.deps.Refresh.KickSlipExportEnrich(r.Context(), updated.ID)
 	}
 	// The export card is a sibling of the panel, so it needs its own refresh
 	// signal even when no SSE stream is open.
 	w.Header().Set("Hx-Trigger", "slip-updated")
-	h.renderPanel(w, r, slip)
+	h.renderPanel(w, r, updated)
 }
 
-// unlock clears every member's lock.
-func (h *slipHandlers) unlock(w http.ResponseWriter, r *http.Request) {
+// reopen moves a LOCKED slip back to OPEN so members can edit picks.
+func (h *slipHandlers) reopen(w http.ResponseWriter, r *http.Request) {
 	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
-	if err := h.deps.Slips.Unlock(r.Context(), user.ID, slip.ID); err != nil {
+	if err := h.deps.Slips.Reopen(r.Context(), user.ID, slip.ID); err != nil {
 		h.respondError(w, err)
 		return
 	}
-	// Hide the export card for the person who unlocked, without waiting on SSE.
+	updated, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	// Hide the export card for the person who reopened, without waiting on SSE.
 	w.Header().Set("Hx-Trigger", "slip-updated")
-	h.renderPanel(w, r, slip)
+	h.renderPanel(w, r, updated)
+}
+
+// setPlaced toggles whether the signed-in member has placed the finalized slip.
+func (h *slipHandlers) setPlaced(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	placedVal := strings.TrimSpace(r.FormValue("placed"))
+	placed := placedVal == "1" || strings.EqualFold(placedVal, "true")
+	if err := h.deps.Slips.SetPlaced(r.Context(), user.ID, slip.ID, placed); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	view, err := h.exportView(r.Context(), slip)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "slip-updated")
+	h.renderPartial(w, "slip-export", view)
 }
 
 // events serves the slip's SSE stream.
@@ -1691,31 +1718,11 @@ func siblingSummary(
 	}
 
 	if viewerMember != nil {
-		if viewerMember.LockedAt != nil {
-			return "Locked"
-		}
 		return fmt.Sprintf("%d/%d Picks", viewerLegs, slip.LegsPerMember)
-	}
-
-	if len(members) > 0 && allMembersLocked(members) {
-		return "Locked"
 	}
 
 	totalNeeded := slips.TargetLegs(len(members), slip.LegsPerMember, len(legs))
 	return fmt.Sprintf("%d/%d Picks", len(legs), totalNeeded)
-}
-
-// allMembersLocked reports whether all slip members are locked in.
-func allMembersLocked(members []db.SlipMember) bool {
-	if len(members) == 0 {
-		return false
-	}
-	for _, m := range members {
-		if m.LockedAt == nil {
-			return false
-		}
-	}
-	return true
 }
 
 // renderPanel writes the slip panel partial for slip. The payout calculator is
@@ -2137,7 +2144,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		now,
 	)
 
-	locked, memberViews := buildSlipMemberViews(members, legsByUser, slip.LegsPerMember, open, hasUser, viewerID)
+	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
 
 	var (
 		liveGames        []LiveGameGroup
@@ -2187,8 +2194,12 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		LiveMode:         liveMode,
 		LiveUpdatedISO:   liveUpdatedISO,
 		LiveUpdatedLabel: liveUpdatedLabel,
-		LockedIn:         locked,
+		PlacedCount:      placedCount,
 		MemberCount:      len(members),
+		PickedCount:      len(legs),
+		TotalPicks:       len(members) * slip.LegsPerMember,
+		CanReopen:        slip.Status == db.SlipLocked,
+		ReopenConfirm:    reopenConfirm,
 		Members:          memberViews,
 		LiveGames:        liveGames,
 		Live:             slipLiveView(slipProg, liveMode),
@@ -2286,28 +2297,42 @@ func (h *slipHandlers) slipBoardRows(
 func buildSlipMemberViews(
 	members []db.SlipMember,
 	legsByUser map[int64][]LegView,
-	legsPerMember int,
-	open, hasUser bool,
+	hasUser bool,
 	viewerID int64,
-) (int, []SlipMemberView) {
-	locked := 0
+) (int, string, []SlipMemberView) {
+	placedCount := 0
+	placedNames := make([]string, 0, len(members))
 	memberViews := make([]SlipMemberView, 0, len(members))
 	for _, member := range members {
-		if member.LockedAt != nil {
-			locked++
+		placed := member.PlacedAt != nil
+		if placed {
+			placedCount++
+			placedNames = append(placedNames, member.User.Name)
 		}
 		own := legsByUser[member.User.ID]
 		isCurrent := hasUser && member.User.ID == viewerID
 		memberViews = append(memberViews, SlipMemberView{
 			User:      NewUser(member.User),
-			Locked:    member.LockedAt != nil,
+			Placed:    placed,
 			IsCurrent: isCurrent,
-			CanLockIn: open && isCurrent && member.LockedAt == nil && len(own) == legsPerMember,
 			Legs:      own,
 			LegCount:  len(own),
 		})
 	}
-	return locked, memberViews
+	var reopenConfirm string
+	if placedCount == 1 {
+		reopenConfirm = fmt.Sprintf(
+			"1 member already placed this slip (%s). Reopen to edit anyway?",
+			placedNames[0],
+		)
+	} else if placedCount > 1 {
+		reopenConfirm = fmt.Sprintf(
+			"%d members already placed this slip (%s). Reopen to edit anyway?",
+			placedCount,
+			slips.NameList(placedNames),
+		)
+	}
+	return placedCount, reopenConfirm, memberViews
 }
 
 func slipLegSplitLines(rows []board.Row, legs []db.Leg, homeBook string) map[int64]string {
@@ -2730,19 +2755,19 @@ func nextView(next slips.Next, slip db.Slip, viewerID int64, games []db.Game) Ne
 	}
 	switch next.Step {
 	case slips.StepPick:
-		view.Detail = "Fill your part of the slip, then lock in."
+		view.Detail = "Fill your part of the slip."
 		view.Action = &NextAction{
 			Label: "Pick your legs",
 			Href:  fmt.Sprintf("/slips/%d/pick", slip.ID),
 		}
-	case slips.StepLockIn:
-		view.Detail = "All your legs are in."
+	case slips.StepFinalize:
+		view.Detail = "Everyone's picks are in. Anyone can finalize the slip."
 		view.Action = &NextAction{
-			Label:   "Lock in",
-			PostURL: fmt.Sprintf("/slips/%d/lock", slip.ID),
+			Label:   "Finalize slip",
+			PostURL: fmt.Sprintf("/slips/%d/finalize", slip.ID),
 		}
 	case slips.StepWaiting:
-		view.Detail = "You're locked in. The slip waits on the rest."
+		view.Detail = "Your picks are in — still editable until someone finalizes."
 		for _, name := range next.WaitingOn {
 			nudge := NextNudge{
 				Name:     name,
@@ -2755,13 +2780,13 @@ func nextView(next slips.Next, slip db.Slip, viewerID int64, games []db.Game) Ne
 			view.Nudges = append(view.Nudges, nudge)
 		}
 	case slips.StepExport:
-		view.Detail = "Everyone is locked in."
+		view.Detail = "Slip is finalized. Place your bet and mark it placed."
 	case slips.StepDone:
 		view.Detail = "This slip is graded."
 	case slips.StepClosed:
 		if len(next.WaitingOn) > 0 {
 			view.Detail = slips.NameList(next.WaitingOn) +
-				" never finished picking, so this slip can't lock in this week."
+				" never finished picking, so this slip can't be finalized this week."
 		} else {
 			view.Detail = "Every game this week has kicked off."
 		}
@@ -2774,7 +2799,7 @@ func nextView(next slips.Next, slip db.Slip, viewerID int64, games []db.Game) Ne
 		}
 	}
 	switch next.Step {
-	case slips.StepPick, slips.StepLockIn, slips.StepWaiting, slips.StepJoin:
+	case slips.StepPick, slips.StepFinalize, slips.StepWaiting, slips.StepJoin:
 		if next.Deadline != nil {
 			view.Deadline = newDeadlineView(games, *next.Deadline)
 		}

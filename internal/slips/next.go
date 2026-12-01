@@ -22,12 +22,9 @@ const (
 	// StepClosed means the week's picks are over, either because the viewer
 	// still needs legs or because someone else never finished theirs.
 	StepClosed Step = "closed"
-	// StepLockIn means the viewer has every leg and can lock in.
-	// Retained until Phase 2 and Phase 3 migrate reminders and web.
-	StepLockIn Step = "lock_in"
 	// StepFinalize means every member has their legs and anyone can finalize the slip.
 	StepFinalize Step = "finalize"
-	// StepWaiting means the viewer is locked in and someone else is not.
+	// StepWaiting means the viewer has every leg and someone else does not.
 	StepWaiting Step = "waiting"
 	// StepExport means everyone is locked in and the picks can be placed.
 	StepExport Step = "export"
@@ -95,30 +92,6 @@ func NextStep(
 		return next
 	}
 
-	if member.LockedAt != nil {
-		if everyoneLocked(members) {
-			if legGamesStarted(legs, games, now) {
-				next.Step = StepLive
-			} else {
-				next.Step = StepExport
-			}
-			return next
-		}
-		// A member who never finished picking can no longer catch up once every
-		// game has kicked off. The slip cannot lock in this week, so say so
-		// instead of waiting on a pick that cannot arrive.
-		if noGamesLeft(games, now) {
-			if short := membersShort(members, legs, slip.LegsPerMember); len(short) > 0 {
-				next.Step = StepClosed
-				next.WaitingOn = short
-				return next
-			}
-		}
-		next.Step = StepWaiting
-		next.WaitingOn = waitingOn(members, viewerID)
-		return next
-	}
-
 	if picked < slip.LegsPerMember {
 		if noGamesLeft(games, now) {
 			next.Step = StepClosed
@@ -128,7 +101,17 @@ func NextStep(
 		return next
 	}
 
-	next.Step = StepLockIn
+	if short := membersShort(members, legs, slip.LegsPerMember); len(short) > 0 {
+		next.WaitingOn = short
+		if noGamesLeft(games, now) {
+			next.Step = StepClosed
+		} else {
+			next.Step = StepWaiting
+		}
+		return next
+	}
+
+	next.Step = StepFinalize
 	return next
 }
 
@@ -137,8 +120,6 @@ func (n Next) Label() string {
 	switch n.Step {
 	case StepPick:
 		return fmt.Sprintf("Pick %d more", n.Need)
-	case StepLockIn:
-		return "Ready to lock in"
 	case StepFinalize:
 		return "Ready to finalize"
 	case StepWaiting:
@@ -178,16 +159,6 @@ func findMember(members []db.SlipMember, viewerID int64) *db.SlipMember {
 	return nil
 }
 
-// everyoneLocked reports whether every member has locked in.
-func everyoneLocked(members []db.SlipMember) bool {
-	for _, member := range members {
-		if member.LockedAt == nil {
-			return false
-		}
-	}
-	return len(members) > 0
-}
-
 // legGamesStarted reports whether any leg on the slip references a game that is
 // LIVE, FINAL, or at or past its kickoff time. Unlinked legs (nil/empty GameID
 // or missing from games) are ignored.
@@ -214,21 +185,8 @@ func legGamesStarted(legs []db.Leg, games []db.Game, now time.Time) bool {
 	return false
 }
 
-// waitingOn names the members who have not locked in, in member order. The
-// viewer is always locked in when this is used, but it skips them anyway.
-func waitingOn(members []db.SlipMember, viewerID int64) []string {
-	names := make([]string, 0, len(members))
-	for _, member := range members {
-		if member.User.ID != viewerID && member.LockedAt == nil {
-			names = append(names, member.User.Name)
-		}
-	}
-	return names
-}
-
 // membersShort names the members with fewer legs than the slip requires, in
-// member order. A locked member always has every leg, so this normally names
-// the people who never finished picking.
+// member order.
 func membersShort(members []db.SlipMember, legs []db.Leg, limit int) []string {
 	counts := make(map[int64]int, len(members))
 	for _, leg := range legs {

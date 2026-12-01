@@ -241,7 +241,7 @@ wager prefill, pick board, and group overview)
 Risk: medium (UI/DOM layout, reopen confirmation prompts, boost chips, and HTMX/SSE partial swaps are only partially
 covered by handler tests and need phone-width verification)
 
-- [ ] Replace `/slips/{id}/lock` and `/slips/{id}/unlock` with `POST /slips/{id}/finalize`, `POST /slips/{id}/reopen`,
+- [x] Replace `/slips/{id}/lock` and `/slips/{id}/unlock` with `POST /slips/{id}/finalize`, `POST /slips/{id}/reopen`,
       and `POST /slips/{id}/placed` in `internal/web`, update hub/board/tray/home handlers and templates
       (`StepFinalize`, reopen confirm when `PlacedCount > 0`, member `Placed` pills, and the export card's
       `Placed N of M` bar + 1-tap "I placed it" toggle) with handler and export tests.

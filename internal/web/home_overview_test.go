@@ -33,9 +33,9 @@ func TestIsSpotlightSlip(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "open slip ready to lock in",
+			name: "open slip ready to finalize",
 			slip: db.Slip{ID: 2, Status: db.SlipOpen, SlateScope: db.SlateScopeSundayMain},
-			next: slips.Next{Step: slips.StepLockIn},
+			next: slips.Next{Step: slips.StepFinalize},
 			want: true,
 		},
 		{
@@ -169,8 +169,8 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 					Slip: exportSlip,
 					Week: week9,
 					Members: []db.SlipMember{
-						{User: ada, LockedAt: &lockedAt},
-						{User: ben, LockedAt: &lockedAt},
+						{User: ada, PlacedAt: &lockedAt},
+						{User: ben, PlacedAt: &lockedAt},
 					},
 					Legs: []db.Leg{{ID: 1, SlipID: 101, UserID: ada.ID}, {ID: 2, SlipID: 101, UserID: ben.ID}},
 				},
@@ -249,7 +249,7 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 				{
 					Slip:    liveSlip,
 					Week:    week9,
-					Members: []db.SlipMember{{User: ada, LockedAt: &lockedAt}},
+					Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
 					Legs: []db.Leg{
 						{
 							ID:         1,
@@ -316,7 +316,7 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 				{
 					Slip:    liveSlip,
 					Week:    week9,
-					Members: []db.SlipMember{{User: ada, LockedAt: &lockedAt}},
+					Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
 					Legs: []db.Leg{
 						{
 							ID: 1, SlipID: 202, UserID: ada.ID, GameID: new("g-live"),
@@ -367,7 +367,7 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 			},
 			WeekSlips: []groupOverviewSlip{
 				{Slip: closedSlip, Week: week9, Members: []db.SlipMember{{User: ada}}},
-				{Slip: graded3, Week: week9, Members: []db.SlipMember{{User: ada, LockedAt: &lockedAt}}},
+				{Slip: graded3, Week: week9, Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}}},
 			},
 			RecentSlips: []db.RecentSlipRow{
 				{Slip: graded3, Week: week9},

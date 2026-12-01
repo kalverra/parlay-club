@@ -66,7 +66,7 @@ type SpotlightSlipCard struct {
 	MemberCount int
 	PicksCount  int
 	TotalPicks  int
-	LockedCount int
+	PlacedCount int
 	Progress    string
 	Live        SlipLiveView
 	ActionLabel string
@@ -105,7 +105,7 @@ func isSpotlightSlip(slip db.Slip, next slips.Next, games []db.Game, now time.Ti
 		return false
 	}
 	switch next.Step {
-	case slips.StepPick, slips.StepLockIn, slips.StepJoin, slips.StepWaiting, slips.StepExport, slips.StepLive:
+	case slips.StepPick, slips.StepFinalize, slips.StepJoin, slips.StepWaiting, slips.StepExport, slips.StepLive:
 		return true
 	}
 	if slip.Status == db.SlipLocked {
@@ -158,7 +158,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		if next.Deadline != nil {
 			deadline = newDeadlineView(in.WeekGames, *next.Deadline)
 		}
-		lockedCount, progress := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
+		placedCount, progress := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
 		_, slipProg := evaluateSlipProgress(ws.Legs, in.WeekGames)
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
@@ -183,7 +183,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 				MemberCount: len(ws.Members),
 				PicksCount:  len(ws.Legs),
 				TotalPicks:  len(ws.Members) * ws.Slip.LegsPerMember,
-				LockedCount: lockedCount,
+				PlacedCount: placedCount,
 				Progress:    progress,
 				Live:        slipLiveView(slipProg, false),
 				ActionLabel: actionLabel,
@@ -291,17 +291,17 @@ func recentSlipResult(slip db.Slip) (label, tone string) {
 	}
 }
 
-func slipProgressSummary(members []db.SlipMember, legs []db.Leg, legsPerMember int) (lockedCount int, progress string) {
+func slipProgressSummary(members []db.SlipMember, legs []db.Leg, legsPerMember int) (placedCount int, progress string) {
 	for _, m := range members {
-		if m.LockedAt != nil {
-			lockedCount++
+		if m.PlacedAt != nil {
+			placedCount++
 		}
 	}
 	memberLabel := fmt.Sprintf("%d members", len(members))
 	if len(members) == 1 {
 		memberLabel = "1 member"
 	}
-	return lockedCount, fmt.Sprintf("%s · %d/%d picks", memberLabel, len(legs), len(members)*legsPerMember)
+	return placedCount, fmt.Sprintf("%s · %d/%d picks", memberLabel, len(legs), len(members)*legsPerMember)
 }
 
 func buildScheduleViews(schedules []db.GroupSlipSchedule) []ScheduleView {
@@ -457,7 +457,7 @@ func stepPriority(step slips.Step) int {
 	switch step {
 	case slips.StepLive:
 		return 5
-	case slips.StepPick, slips.StepLockIn, slips.StepJoin:
+	case slips.StepPick, slips.StepFinalize, slips.StepJoin:
 		return 4
 	case slips.StepWaiting, slips.StepExport:
 		return 3

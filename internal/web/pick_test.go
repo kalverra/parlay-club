@@ -927,7 +927,7 @@ func TestPickBoardSwapsAtTheLimit(t *testing.T) {
 	trayBody := html.UnescapeString(tray.Body.String())
 	assert.Contains(t, trayBody, "1 of 1", "the tray keeps the progress after a swap")
 	assert.Contains(t, trayBody, "MIA ML", "the tray shows the swapped-in pick")
-	assert.Contains(t, trayBody, "Review and lock in", "the tray offers the next step at the limit")
+	assert.Contains(t, trayBody, "Review & finalize", "the tray offers the next step at the limit")
 }
 
 func TestPickSwapRefusesALegWhoseGameKickedOff(t *testing.T) {
@@ -1006,12 +1006,12 @@ func TestPickSwapRefusesALockedInMember(t *testing.T) {
 		Odds:       -150,
 	})
 
-	lock := httptest.NewRequestWithContext(
-		t.Context(), http.MethodPost, fmt.Sprintf("/slips/%d/lock", fixture.slip.ID), nil)
-	lock.Header.Set("Hx-Request", "true")
-	lockRecorder := httptest.NewRecorder()
-	fixture.handler.ServeHTTP(lockRecorder, lock)
-	require.Equal(t, http.StatusOK, lockRecorder.Code, lockRecorder.Body.String())
+	finalize := httptest.NewRequestWithContext(
+		t.Context(), http.MethodPost, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), nil)
+	finalize.Header.Set("Hx-Request", "true")
+	finalizeRecorder := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(finalizeRecorder, finalize)
+	require.Equal(t, http.StatusOK, finalizeRecorder.Code, finalizeRecorder.Body.String())
 
 	form := url.Values{
 		"from":        {"board"},
@@ -1033,11 +1033,11 @@ func TestPickSwapRefusesALockedInMember(t *testing.T) {
 	fixture.handler.ServeHTTP(recorder, request)
 
 	require.Equal(t, http.StatusUnprocessableEntity, recorder.Code)
-	assert.Contains(t, recorder.Body.String(), "you've locked in")
+	assert.Contains(t, recorder.Body.String(), "the slip is locked")
 
 	stored, err := fixture.store.LegByID(t.Context(), leg.ID)
 	require.NoError(t, err)
-	assert.Equal(t, "BUF ML", stored.Selection, "a locked-in member cannot swap")
+	assert.Equal(t, "BUF ML", stored.Selection, "a finalized slip cannot swap")
 }
 
 func TestPickTrayRemoveRefreshesTheDock(t *testing.T) {

@@ -443,199 +443,6 @@ func TestRuleThreeKickoffLocks(t *testing.T) {
 	}
 }
 
-// TestRuleFourLockIn covers rule 4.
-func TestRuleFourLockIn(t *testing.T) {
-	t.Parallel()
-
-	t.Run("lock in needs exactly legs_per_member legs", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-
-		err := f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID)
-
-		assertRefused(t, f, err, slips.ErrLegsNotReady)
-	})
-
-	t.Run("too many legs also blocks lock in", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF@MIA Over 47.5")
-
-		err := f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID)
-
-		assertRefused(t, f, err, slips.ErrLegsNotReady)
-	})
-
-	t.Run("lock in sets locked_at and writes one entry", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
-
-		err := f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID)
-
-		assertAccepted(t, f, err)
-		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
-		require.NoError(t, err)
-		require.NotNil(t, members[0].LockedAt)
-		assert.True(t, testNow.Equal(*members[0].LockedAt))
-		assert.Nil(t, members[1].LockedAt, "Sam is not locked in")
-		assert.Equal(t, db.SlipOpen, reload(t, f.store, f.slip.ID).Status,
-			"the slip stays open while a member is out")
-		assert.Equal(t, "Ada locked in", activity(t, f.store, f.slip.ID)[0].Message)
-	})
-
-	t.Run("locking in twice changes nothing", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
-		require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-		f.clearHistory(t)
-
-		err := f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID)
-
-		require.NoError(t, err)
-		assert.Empty(t, activity(t, f.store, f.slip.ID), "a second lock in writes nothing")
-		assert.Empty(t, f.published.topics, "a second lock in publishes nothing")
-	})
-
-	t.Run("a locked-in member cannot add a leg", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
-		require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-		f.clearHistory(t)
-
-		_, err := f.service.AddLeg(t.Context(), f.ada.ID, db.Leg{
-			SlipID: f.slip.ID, MarketType: "ML", Selection: "MIA ML",
-		})
-
-		assertRefused(t, f, err, slips.ErrLockedIn)
-	})
-
-	t.Run("a locked-in member cannot edit a leg", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		first := addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
-		require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-		f.clearHistory(t)
-
-		_, err := f.service.UpdateLeg(t.Context(), f.ada.ID, db.Leg{
-			ID: first.ID, MarketType: "ML", Selection: "BUF -7",
-		})
-
-		assertRefused(t, f, err, slips.ErrLockedIn)
-	})
-
-	t.Run("a locked-in member cannot delete a leg", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		first := addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
-		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
-		require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-		f.clearHistory(t)
-
-		err := f.service.DeleteLeg(t.Context(), f.ada.ID, first.ID)
-
-		assertRefused(t, f, err, slips.ErrLockedIn)
-	})
-}
-
-// TestRuleFiveSlipLocksWhenEveryoneIsIn covers rule 5.
-func TestRuleFiveSlipLocksWhenEveryoneIsIn(t *testing.T) {
-	t.Parallel()
-
-	f := newFixture(t)
-	for _, member := range []db.User{f.ada, f.sam} {
-		addLeg(t, f.store, f.slip, member, nil, member.Name+" leg one")
-		addLeg(t, f.store, f.slip, member, nil, member.Name+" leg two")
-	}
-
-	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-	assert.Equal(t, db.SlipOpen, reload(t, f.store, f.slip.ID).Status)
-
-	require.NoError(t, f.service.LockIn(t.Context(), f.sam.ID, f.slip.ID))
-
-	assert.Equal(t, db.SlipLocked, reload(t, f.store, f.slip.ID).Status)
-	members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
-	require.NoError(t, err)
-	for _, member := range members {
-		require.NotNil(t, member.LockedAt, member.User.Name)
-	}
-}
-
-// TestRuleSixUnlock covers rule 6.
-func TestRuleSixUnlock(t *testing.T) {
-	t.Parallel()
-
-	t.Run("unlock clears every lock and reopens the slip", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		for _, member := range []db.User{f.ada, f.sam} {
-			require.NoError(t, f.store.SetSlipMemberLock(t.Context(), f.slip.ID, member.ID, &testNow))
-		}
-		require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipLocked))
-
-		err := f.service.Unlock(t.Context(), f.sam.ID, f.slip.ID)
-
-		assertAccepted(t, f, err)
-		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
-		require.NoError(t, err)
-		for _, member := range members {
-			assert.Nil(t, member.LockedAt, member.User.Name)
-		}
-		assert.Equal(t, db.SlipOpen, reload(t, f.store, f.slip.ID).Status)
-		assert.Equal(t, "unlocked by Sam", activity(t, f.store, f.slip.ID)[0].Message)
-	})
-
-	t.Run("one lock in unlocks an open slip", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		require.NoError(t, f.store.SetSlipMemberLock(t.Context(), f.slip.ID, f.ada.ID, &testNow))
-
-		err := f.service.Unlock(t.Context(), f.sam.ID, f.slip.ID)
-
-		assertAccepted(t, f, err)
-		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
-		require.NoError(t, err)
-		assert.Nil(t, members[0].LockedAt)
-		assert.Equal(t, db.SlipOpen, reload(t, f.store, f.slip.ID).Status)
-	})
-
-	t.Run("unlock with nobody locked in is refused", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		assertRefused(t, f,
-			f.service.Unlock(t.Context(), f.sam.ID, f.slip.ID), slips.ErrNotLocked)
-	})
-
-	t.Run("a non-member cannot unlock", func(t *testing.T) {
-		t.Parallel()
-
-		f := newFixture(t)
-		require.NoError(t, f.store.SetSlipMemberLock(t.Context(), f.slip.ID, f.ada.ID, &testNow))
-
-		assertRefused(t, f,
-			f.service.Unlock(t.Context(), f.kim.ID, f.slip.ID), slips.ErrNotMember)
-	})
-}
-
 // TestRuleSevenSettingsOnlyWhileOpen covers rule 7.
 func TestRuleSevenSettingsOnlyWhileOpen(t *testing.T) {
 	t.Parallel()
@@ -834,29 +641,30 @@ func TestEveryMutationWritesOneActivityEntryAndPublishes(t *testing.T) {
 			},
 			want: "Ada deleted BUF -3.5",
 		},
-		"lock in": {
+		"finalize": {
 			arrange: func(t *testing.T, f *fixture) {
 				t.Helper()
 				addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
 				addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
+				addLeg(t, f.store, f.slip, f.sam, nil, "MIA -3.5")
+				addLeg(t, f.store, f.slip, f.sam, nil, "MIA ML")
 			},
 			mutate: func(t *testing.T, f *fixture) error {
 				t.Helper()
-				return f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID)
+				return f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID)
 			},
-			want: "Ada locked in",
+			want: "Ada finalized the slip",
 		},
-		"unlock": {
+		"reopen": {
 			arrange: func(t *testing.T, f *fixture) {
 				t.Helper()
-				require.NoError(t, f.store.SetSlipMemberLock(t.Context(), f.slip.ID, f.ada.ID, &testNow))
 				require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipLocked))
 			},
 			mutate: func(t *testing.T, f *fixture) error {
 				t.Helper()
-				return f.service.Unlock(t.Context(), f.ada.ID, f.slip.ID)
+				return f.service.Reopen(t.Context(), f.ada.ID, f.slip.ID)
 			},
-			want: "unlocked by Ada",
+			want: "reopened by Ada",
 		},
 	}
 	for name, test := range tests {
@@ -1006,15 +814,14 @@ func TestSetLegResultRecomputesTheSlip(t *testing.T) {
 			want:   parlay.Pending,
 			status: db.SlipOpen,
 		},
-		"a graded slip relocks when every member is locked in": {
+		"a graded slip relocks when finalized legs are reset to pending": {
 			arrange: func(t *testing.T, f *fixture) int64 {
 				t.Helper()
-				require.NoError(t,
-					f.store.SetSlipMemberLock(t.Context(), f.slip.ID, f.ada.ID, &testNow))
-				require.NoError(t,
-					f.store.SetSlipMemberLock(t.Context(), f.slip.ID, f.sam.ID, &testNow))
 				leg := addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
+				addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
 				other := addLeg(t, f.store, f.slip, f.sam, nil, "MIA ML")
+				addLeg(t, f.store, f.slip, f.sam, nil, "MIA -3.5")
+				require.NoError(t, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
 				gradeLeg(t, f, f.ada.ID, leg.ID, parlay.Won)
 				gradeLeg(t, f, f.sam.ID, other.ID, parlay.Won)
 				return leg.ID
@@ -1159,8 +966,10 @@ func TestNewUsesTheWallClockWhenNoneIsGiven(t *testing.T) {
 	service := slips.New(f.store, nil, nil)
 	addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
 	addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
+	addLeg(t, f.store, f.slip, f.sam, nil, "MIA -3.5")
+	addLeg(t, f.store, f.slip, f.sam, nil, "MIA ML")
 
-	require.NoError(t, service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
+	require.NoError(t, service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
 }
 
 func TestRulesEnforceSlateScopeOnPicks(t *testing.T) {

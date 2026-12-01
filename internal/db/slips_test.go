@@ -94,9 +94,9 @@ func TestCreateSlipStoresTheSlipAndMembers(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, members, 2)
 	assert.Equal(t, ada, members[0].User)
-	assert.Nil(t, members[0].LockedAt)
+	assert.Nil(t, members[0].PlacedAt)
 	assert.Equal(t, bob, members[1].User)
-	assert.Nil(t, members[1].LockedAt)
+	assert.Nil(t, members[1].PlacedAt)
 
 	ids, err := store.SlipMemberIDs(t.Context(), slip.ID)
 	require.NoError(t, err)
@@ -453,32 +453,6 @@ func TestPreviousSlipCopiesFromTheSameWeekThenEarlierWeeks(t *testing.T) {
 	require.ErrorIs(t, err, db.ErrSlipNotFound, "nothing before the first slip")
 }
 
-func TestSlipMembersReadsLockTimes(t *testing.T) {
-	t.Parallel()
-
-	store, _ := openTestStore(t)
-	ada := createUser(t, store, "Ada")
-	bob := createUser(t, store, "Bob")
-	group := createTestGroup(t, store, ada)
-	week := createTestWeek(t, store, 9)
-	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada, bob)
-
-	lockedAt := time.Date(2026, 11, 7, 17, 30, 0, 0, time.UTC)
-	require.NoError(t, store.SetSlipMemberLock(t.Context(), slip.ID, ada.ID, &lockedAt))
-
-	members, err := store.SlipMembers(t.Context(), slip.ID)
-	require.NoError(t, err)
-	require.Len(t, members, 2)
-	require.NotNil(t, members[0].LockedAt)
-	assert.True(t, lockedAt.Equal(*members[0].LockedAt))
-	assert.Nil(t, members[1].LockedAt)
-
-	require.NoError(t, store.SetSlipMemberLock(t.Context(), slip.ID, ada.ID, nil))
-	members, err = store.SlipMembers(t.Context(), slip.ID)
-	require.NoError(t, err)
-	assert.Nil(t, members[0].LockedAt, "a nil time unlocks")
-}
-
 func TestSlipMembersReadsPlacedTimes(t *testing.T) {
 	t.Parallel()
 
@@ -564,7 +538,7 @@ func TestAddAndRemoveSlipMember(t *testing.T) {
 	require.ErrorIs(t,
 		store.RemoveSlipMember(t.Context(), slip.ID, bob.ID), db.ErrSlipMemberNotFound)
 	require.ErrorIs(t,
-		store.SetSlipMemberLock(t.Context(), slip.ID, bob.ID, nil), db.ErrSlipMemberNotFound)
+		store.SetSlipMemberPlaced(t.Context(), slip.ID, bob.ID, nil), db.ErrSlipMemberNotFound)
 }
 
 func TestUpdateSlipChangesNameAndLegCount(t *testing.T) {

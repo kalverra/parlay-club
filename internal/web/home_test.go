@@ -752,7 +752,6 @@ func TestHomeGroupSummaryPrioritizesActionableSlips(t *testing.T) {
 			[]int64{fixture.user.ID},
 		)
 		require.NoError(t, err)
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), thuSlip.ID, fixture.user.ID, &now))
 		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), thuSlip.ID, db.SlipLocked))
 
 		recorder := fixture.get(t, "/")
@@ -808,7 +807,6 @@ func TestHomeGroupSummaryPrioritizesActionableSlips(t *testing.T) {
 			[]int64{fixture.user.ID},
 		)
 		require.NoError(t, err)
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), exportSlip.ID, fixture.user.ID, &now))
 		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), exportSlip.ID, db.SlipLocked))
 
 		recorder = fixture.get(t, "/")
@@ -907,7 +905,6 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), slip.ID, fixture.user.ID, &now))
 		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
 		rec := fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.second.ID))
@@ -990,7 +987,6 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.NoError(t, fixture.store.SetLegResult(t.Context(), leg.ID, parlay.Won, "manual"))
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), slip.ID, fixture.user.ID, &now))
 		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
 		rec := fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.second.ID))

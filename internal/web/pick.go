@@ -1473,8 +1473,10 @@ func (h *slipHandlers) dockFrom(
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	view.ActionHref = fmt.Sprintf("/slips/%d", slip.ID)
 	switch next.Step {
-	case slips.StepLockIn:
-		view.ActionLabel = "Review and lock in"
+	case slips.StepFinalize:
+		view.ActionLabel = "Review & finalize"
+	case slips.StepWaiting:
+		view.ActionLabel = "Back to slip"
 	default:
 		view.ActionLabel = "Done"
 	}

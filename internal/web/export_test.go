@@ -358,21 +358,21 @@ func TestExportUsesTheScenarioClockForKickoff(t *testing.T) {
 		"the export reads scenario time, not the wall clock")
 }
 
-// TestLockAndUnlockRefreshTheExportCard checks that the person who acts gets
+// TestFinalizeAndReopenRefreshTheExportCard checks that the person who acts gets
 // the export card refreshed with their own response, not only over SSE.
-func TestLockAndUnlockRefreshTheExportCard(t *testing.T) {
+func TestFinalizeAndReopenRefreshTheExportCard(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 1)
 	addLeg(t, fixture.handler, fixture.slip.ID, "BUF ML")
 
-	locked := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/lock", fixture.slip.ID), url.Values{})
-	require.Equal(t, http.StatusOK, locked.Code)
-	assert.Equal(t, "slip-updated", locked.Header().Get("Hx-Trigger"))
+	finalized := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, finalized.Code)
+	assert.Equal(t, "slip-updated", finalized.Header().Get("Hx-Trigger"))
 
-	unlocked := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/unlock", fixture.slip.ID), url.Values{})
-	require.Equal(t, http.StatusOK, unlocked.Code)
-	assert.Equal(t, "slip-updated", unlocked.Header().Get("Hx-Trigger"))
+	reopened := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/reopen", fixture.slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, reopened.Code)
+	assert.Equal(t, "slip-updated", reopened.Header().Get("Hx-Trigger"))
 }
 
 // TestExportCardLinksMovedPropAndNameVariant checks that a prop picked under
@@ -482,10 +482,10 @@ func (f *exportFakeFallbackProps) EventProps(_ context.Context, eventID string) 
 	return f.props[eventID], odds.Credits{Remaining: 299}, nil
 }
 
-// TestLockInKicksExportEnrichOnlyWhenSlipTransitionsToLocked checks that
-// partial lock-ins on a multi-member slip do not kick export enrichment, and
-// the final lock-in that transitions the slip to LOCKED does.
-func TestLockInKicksExportEnrichOnlyWhenSlipTransitionsToLocked(t *testing.T) {
+// TestFinalizeKicksExportEnrichOnlyWhenSlipTransitionsToLocked checks that
+// finalizing an OPEN slip kicks export enrichment once, and a repeat finalize
+// on an already-LOCKED slip does not kick it again.
+func TestFinalizeKicksExportEnrichOnlyWhenSlipTransitionsToLocked(t *testing.T) {
 	t.Parallel()
 
 	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
@@ -545,24 +545,24 @@ func TestLockInKicksExportEnrichOnlyWhenSlipTransitionsToLocked(t *testing.T) {
 	signedIn = sam
 	require.Equal(t, http.StatusOK, addLeg(t, handler, slip.ID, "MIA ML").Code)
 
-	// First member locks in: slip is still OPEN, so enrichment is not kicked.
+	// First finalize: slip transitions OPEN -> LOCKED and kicks enrichment.
 	signedIn = ada
-	firstLock := postForm(t, handler, fmt.Sprintf("/slips/%d/lock", slip.ID), url.Values{})
-	require.Equal(t, http.StatusOK, firstLock.Code)
-	assert.Empty(t, spy.enrichCalls)
+	firstFinalize := postForm(t, handler, fmt.Sprintf("/slips/%d/finalize", slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, firstFinalize.Code)
+	assert.Equal(t, []int64{slip.ID}, spy.enrichCalls)
 
-	// Second member locks in: slip transitions to LOCKED and kicks enrichment.
+	// Second finalize on already-LOCKED slip: no-op, does not kick enrichment again.
 	signedIn = sam
-	secondLock := postForm(t, handler, fmt.Sprintf("/slips/%d/lock", slip.ID), url.Values{})
-	require.Equal(t, http.StatusOK, secondLock.Code)
+	secondFinalize := postForm(t, handler, fmt.Sprintf("/slips/%d/finalize", slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, secondFinalize.Code)
 	assert.Equal(t, []int64{slip.ID}, spy.enrichCalls)
 	_ = fixture
 }
 
-// TestLockInEnrichesUnlinkedPropInBackgroundAndPushesSSE checks that locking a
-// slip with an unlinked Parlay-only prop leg runs background enrichment and
-// pushes slip-updated over SSE once the deep links land.
-func TestLockInEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
+// TestFinalizeEnrichesUnlinkedPropInBackgroundAndPushesSSE checks that
+// finalizing a slip with an unlinked Parlay-only prop leg runs background
+// enrichment and pushes slip-updated over SSE once the deep links land.
+func TestFinalizeEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 	t.Parallel()
 
 	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
@@ -703,10 +703,10 @@ func TestLockInEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 	require.Equal(t, http.StatusOK, streamResp.StatusCode)
 	t.Cleanup(func() { assert.NoError(t, streamResp.Body.Close()) })
 
-	lockResp := postForm(t, handler, fmt.Sprintf("/slips/%d/lock", slip.ID), url.Values{})
-	require.Equal(t, http.StatusOK, lockResp.Code)
+	finalizeResp := postForm(t, handler, fmt.Sprintf("/slips/%d/finalize", slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, finalizeResp.Code)
 
-	// LockIn publishes slip-updated immediately, and background enrichment
+	// Finalize publishes slip-updated immediately, and background enrichment
 	// publishes board-updated + slip-updated once the enriched DraftKings link is written.
 	// Read with one scanner so buffered bytes are not lost across events.
 	scanner := bufio.NewScanner(streamResp.Body)
@@ -1224,4 +1224,64 @@ func TestExportCardProtectionAdvice(t *testing.T) {
 		assert.NotContains(t, body, "data-protection-advice")
 		assert.NotContains(t, body, "Consider 3% protection")
 	})
+}
+
+func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	sam := addSam(t, fixture)
+	require.Equal(t, http.StatusOK, addLeg(t, fixture.handler, fixture.slip.ID, "BUF ML").Code)
+	_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     sam.ID,
+		MarketType: "ML",
+		Selection:  "MIA ML",
+		Odds:       110,
+	})
+	require.NoError(t, err)
+
+	// Finalize the slip.
+	finalized := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, finalized.Code, finalized.Body.String())
+	panelBody := html.UnescapeString(finalized.Body.String())
+	assert.Contains(t, panelBody, "Reopen to edit")
+	assert.NotContains(t, panelBody, "hx-confirm", "no confirm warning when nobody has placed")
+
+	// Export card shows Placed 0 of 2 and 1-tap "I placed it" toggle.
+	exportBody := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+	assert.Contains(t, exportBody, "data-placed-bar")
+	assert.Contains(t, exportBody, "Placed 0 of 2")
+	assert.Contains(t, exportBody, fmt.Sprintf(`hx-post="/slips/%d/placed"`, fixture.slip.ID))
+	assert.Contains(t, exportBody, "I placed it")
+
+	// Mark placed=1.
+	placedRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID), url.Values{
+		"placed": {"1"},
+	})
+	require.Equal(t, http.StatusOK, placedRec.Code, placedRec.Body.String())
+	assert.Equal(t, "slip-updated", placedRec.Header().Get("Hx-Trigger"))
+	placedBody := html.UnescapeString(placedRec.Body.String())
+	assert.Contains(t, placedBody, "Placed 1 of 2")
+	assert.Contains(t, placedBody, "Ada ✓")
+	assert.Contains(t, placedBody, "Placed ✓")
+
+	// Panel now shows Ada's Placed pill and hx-confirm on "Reopen to edit".
+	panelRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(panelRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, panelRec.Code)
+	panelWithPlaced := html.UnescapeString(panelRec.Body.String())
+	assert.Contains(t, panelWithPlaced, "Placed")
+	assert.Contains(t, panelWithPlaced, `hx-confirm="1 member already placed this slip (Ada). Reopen to edit anyway?"`)
+
+	// Toggle placed=0 clears it again.
+	unplacedRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID), url.Values{
+		"placed": {"0"},
+	})
+	require.Equal(t, http.StatusOK, unplacedRec.Code, unplacedRec.Body.String())
+	assert.Equal(t, "slip-updated", unplacedRec.Header().Get("Hx-Trigger"))
+	unplacedBody := html.UnescapeString(unplacedRec.Body.String())
+	assert.Contains(t, unplacedBody, "Placed 0 of 2")
+	assert.Contains(t, unplacedBody, "I placed it")
 }

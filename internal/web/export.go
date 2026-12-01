@@ -37,16 +37,27 @@ func exportBooksForHomeBook(homeBook string) []exportBookSpec {
 	return exportBooks
 }
 
+// ExportMemberPlacedView is one member's placed pill in the export card.
+type ExportMemberPlacedView struct {
+	Name   string
+	Placed bool
+}
+
 // ExportView is the export card on a locked slip. Locked is false on an open
 // slip, where the card draws only its empty refresh wrapper.
 type ExportView struct {
-	SlipID       int64
-	Locked       bool
-	Protection   ProtectionAdviceView
-	Books        []ExportBookView
-	LinesAtISO   string
-	LinesAtLabel string
-	CopyText     string
+	SlipID        int64
+	Locked        bool
+	CanPlace      bool
+	ViewerPlaced  bool
+	PlacedCount   int
+	MemberCount   int
+	PlacedMembers []ExportMemberPlacedView
+	Protection    ProtectionAdviceView
+	Books         []ExportBookView
+	LinesAtISO    string
+	LinesAtLabel  string
+	CopyText      string
 }
 
 // ExportBookView is one sportsbook's part of the card: one combined link when
@@ -155,8 +166,26 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	}
 
 	homeBook := ""
-	if user, ok := h.user(ctx); ok && user.HomeBook != nil {
-		homeBook = *user.HomeBook
+	viewer, hasViewer := h.user(ctx)
+	if hasViewer && viewer.HomeBook != nil {
+		homeBook = *viewer.HomeBook
+	}
+
+	view.MemberCount = len(members)
+	view.PlacedMembers = make([]ExportMemberPlacedView, 0, len(members))
+	for _, member := range members {
+		placed := member.PlacedAt != nil
+		if placed {
+			view.PlacedCount++
+		}
+		if hasViewer && member.User.ID == viewer.ID {
+			view.CanPlace = true
+			view.ViewerPlaced = placed
+		}
+		view.PlacedMembers = append(view.PlacedMembers, ExportMemberPlacedView{
+			Name:   member.User.Name,
+			Placed: placed,
+		})
 	}
 
 	now := h.deps.now()

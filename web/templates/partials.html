@@ -493,13 +493,18 @@
 
     {{template "slip-review" .Slip.Review}}
 
-    {{if gt .Slip.LockedIn 0}}
-      <form hx-post="/slips/{{.Slip.ID}}/unlock" hx-target="#slip-panel" hx-swap="outerHTML">
+    {{if .Slip.CanReopen}}
+      <form
+        hx-post="/slips/{{.Slip.ID}}/reopen"
+        hx-target="#slip-panel"
+        hx-swap="outerHTML"
+        {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
+      >
         <button
           type="submit"
           class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm text-chrome-ink hover:bg-chrome-border/40"
         >
-          Unlock slip
+          Reopen to edit
         </button>
       </form>
     {{end}}
@@ -566,7 +571,11 @@
           {{end}}
         </div>
         <p class="mt-1 text-sm text-ink-muted">
-          {{.Slip.LockedIn}}/{{.Slip.MemberCount}} locked in
+          {{if .Slip.Open}}
+            {{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks
+          {{else}}
+            Placed {{.Slip.PlacedCount}} of {{.Slip.MemberCount}}
+          {{end}}
           <span aria-hidden="true">·</span>
           {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} per member
           {{if le (len .Siblings) 1}}
@@ -660,13 +669,13 @@
               {{.User.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
             </p>
             <p class="text-xs text-ink-muted">
-              {{if .Locked}}Locked in{{else}}{{.LegCount}}/{{$.Slip.LegsPerMember}} legs{{end}}
+              {{.LegCount}}/{{$.Slip.LegsPerMember}} picks
             </p>
           </div>
         </div>
-        {{if .Locked}}
+        {{if and (not $.Slip.Open) .Placed}}
           <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-1 text-xs text-positive-ink">
-            Ready
+            Placed
           </span>
         {{end}}
       </div>
@@ -844,13 +853,18 @@
     </section>
   {{end}}
 
-  {{if gt .Slip.LockedIn 0}}
-    <form hx-post="/slips/{{.Slip.ID}}/unlock" hx-target="#slip-panel" hx-swap="outerHTML">
+  {{if .Slip.CanReopen}}
+    <form
+      hx-post="/slips/{{.Slip.ID}}/reopen"
+      hx-target="#slip-panel"
+      hx-swap="outerHTML"
+      {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
+    >
       <button
         type="submit"
         class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm text-chrome-ink hover:bg-chrome-border/40"
       >
-        Unlock slip
+        Reopen to edit
       </button>
     </form>
   {{end}}
@@ -876,6 +890,39 @@
             Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
           </p>
         {{end}}
+      </div>
+
+      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-placed-bar>
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold text-ink">
+              Placed {{.PlacedCount}} of {{.MemberCount}}
+            </p>
+            <div class="mt-1 flex flex-wrap gap-1">
+              {{range .PlacedMembers}}
+                <span class="rounded-full border px-2 py-0.5 text-[11px] {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-ink-muted{{end}}">
+                  {{.Name}}{{if .Placed}} ✓{{end}}
+                </span>
+              {{end}}
+            </div>
+          </div>
+          {{if .CanPlace}}
+            <form
+              hx-post="/slips/{{.SlipID}}/placed"
+              hx-target="#slip-export"
+              hx-swap="outerHTML"
+              class="shrink-0"
+            >
+              <input type="hidden" name="placed" value="{{if .ViewerPlaced}}0{{else}}1{{end}}">
+              <button
+                type="submit"
+                class="rounded-lg px-3 py-1.5 text-xs font-semibold {{if .ViewerPlaced}}border border-positive bg-positive-soft text-positive-ink{{else}}bg-accent text-accent-ink hover:opacity-90{{end}}"
+              >
+                {{if .ViewerPlaced}}Placed ✓{{else}}I placed it{{end}}
+              </button>
+            </form>
+          {{end}}
+        </div>
       </div>
 
       {{if .Protection.Show}}

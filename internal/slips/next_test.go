@@ -21,14 +21,9 @@ func nextUser(id int64, name string) db.User {
 	return db.User{ID: id, Name: name}
 }
 
-// nextMember is one membership, locked when locked is true.
-func nextMember(user db.User, locked bool) db.SlipMember {
-	member := db.SlipMember{User: user}
-	if locked {
-		at := nextNow.Add(-time.Hour)
-		member.LockedAt = &at
-	}
-	return member
+// nextMember is one membership.
+func nextMember(user db.User, _ bool) db.SlipMember {
+	return db.SlipMember{User: user}
 }
 
 // nextLeg is one pick owned by userID.
@@ -98,17 +93,17 @@ func TestNextStepCoversEveryState(t *testing.T) {
 			wantLabel: "Pick 1 more",
 		},
 		{
-			name:      "every leg in asks for the lock",
+			name:      "every leg in asks to finalize",
 			slip:      open,
 			members:   []db.SlipMember{nextMember(ada, false)},
 			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
 			games:     []db.Game{upcoming},
 			viewerID:  ada.ID,
-			wantStep:  slips.StepLockIn,
-			wantLabel: "Ready to lock in",
+			wantStep:  slips.StepFinalize,
+			wantLabel: "Ready to finalize",
 		},
 		{
-			name:      "a locked viewer waits on the rest",
+			name:      "a full viewer waits on the rest",
 			slip:      open,
 			members:   []db.SlipMember{nextMember(ada, true), nextMember(sam, false)},
 			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
@@ -119,7 +114,7 @@ func TestNextStepCoversEveryState(t *testing.T) {
 			wantLabel: "Waiting on Sam",
 		},
 		{
-			name:      "everyone locked in can place",
+			name:      "finalized slip can place",
 			slip:      db.Slip{LegsPerMember: 2, Status: db.SlipLocked, Result: parlay.Pending},
 			members:   []db.SlipMember{nextMember(ada, true), nextMember(sam, true)},
 			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
@@ -129,14 +124,14 @@ func TestNextStepCoversEveryState(t *testing.T) {
 			wantLabel: "Ready to place",
 		},
 		{
-			name:      "the last lock is ready even before the status catches up",
+			name:      "open slip with all legs is ready to finalize",
 			slip:      open,
 			members:   []db.SlipMember{nextMember(ada, true), nextMember(sam, true)},
-			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID), nextLeg(sam.ID), nextLeg(sam.ID)},
 			games:     []db.Game{upcoming},
 			viewerID:  ada.ID,
-			wantStep:  slips.StepExport,
-			wantLabel: "Ready to place",
+			wantStep:  slips.StepFinalize,
+			wantLabel: "Ready to finalize",
 		},
 		{
 			name:      "a graded slip is done",
@@ -173,7 +168,7 @@ func TestNextStepCoversEveryState(t *testing.T) {
 			wantLabel: "Picks are closed",
 		},
 		{
-			name: "a locked viewer still waits when everyone has their legs",
+			name: "a full viewer can finalize when everyone has their legs",
 			slip: open,
 			members: []db.SlipMember{
 				nextMember(ada, true),
@@ -185,19 +180,18 @@ func TestNextStepCoversEveryState(t *testing.T) {
 			},
 			games:     []db.Game{kickedOff},
 			viewerID:  ada.ID,
-			wantStep:  slips.StepWaiting,
-			wantOn:    []string{"Sam"},
-			wantLabel: "Waiting on Sam",
+			wantStep:  slips.StepFinalize,
+			wantLabel: "Ready to finalize",
 		},
 		{
-			name:      "unlocking returns a full viewer to lock in",
+			name:      "reopening returns a full viewer to finalize",
 			slip:      open,
 			members:   []db.SlipMember{nextMember(ada, false)},
 			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
 			games:     []db.Game{upcoming},
 			viewerID:  ada.ID,
-			wantStep:  slips.StepLockIn,
-			wantLabel: "Ready to lock in",
+			wantStep:  slips.StepFinalize,
+			wantLabel: "Ready to finalize",
 		},
 		{
 			name:      "a past week has no deadline",
@@ -206,8 +200,8 @@ func TestNextStepCoversEveryState(t *testing.T) {
 			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
 			games:     []db.Game{kickedOff},
 			viewerID:  ada.ID,
-			wantStep:  slips.StepLockIn,
-			wantLabel: "Ready to lock in",
+			wantStep:  slips.StepFinalize,
+			wantLabel: "Ready to finalize",
 		},
 		{
 			name:      "three people waiting names each in order",
@@ -621,13 +615,13 @@ func TestNextStepLiveTransitions(t *testing.T) {
 			wantLabel: "Live",
 		},
 		{
-			name:      "everyone locked before status catches up also enters StepLive",
+			name:      "open slip with all legs stays StepFinalize even when a leg game started",
 			slip:      db.Slip{LegsPerMember: 1, Status: db.SlipOpen, Result: parlay.Pending},
 			members:   lockedMembers,
-			legs:      []db.Leg{nextLegForGame(ada.ID, earlyLive.ID)},
+			legs:      []db.Leg{nextLegForGame(ada.ID, earlyLive.ID), nextLegForGame(sam.ID, lateScheduled.ID)},
 			games:     allGames,
-			wantStep:  slips.StepLive,
-			wantLabel: "Live",
+			wantStep:  slips.StepFinalize,
+			wantLabel: "Ready to finalize",
 		},
 		{
 			name:      "locked slip with only late scheduled legs stays StepExport even when earlier games started",
@@ -657,10 +651,10 @@ func TestNextStepLiveTransitions(t *testing.T) {
 			wantLabel: "Won",
 		},
 		{
-			name:      "unlocked slip stays StepWaiting even when another member's leg game started",
+			name:      "open slip stays StepWaiting even when viewer's leg game started",
 			slip:      db.Slip{LegsPerMember: 1, Status: db.SlipOpen, Result: parlay.Pending},
 			members:   []db.SlipMember{nextMember(ada, true), nextMember(sam, false)},
-			legs:      []db.Leg{nextLegForGame(ada.ID, earlyLive.ID), nextLegForGame(sam.ID, lateScheduled.ID)},
+			legs:      []db.Leg{nextLegForGame(ada.ID, earlyLive.ID)},
 			games:     allGames,
 			wantStep:  slips.StepWaiting,
 			wantLabel: "Waiting on Sam",

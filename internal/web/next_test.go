@@ -89,7 +89,7 @@ func TestHubBannerPicksAndShowsTheDeadline(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`datetime="%s"`, kickoff.Format(time.RFC3339)))
 }
 
-func TestHubBannerAsksForTheLock(t *testing.T) {
+func TestHubBannerAsksToFinalize(t *testing.T) {
 	t.Parallel()
 
 	fixture := hubFixture(t, 2)
@@ -98,9 +98,9 @@ func TestHubBannerAsksForTheLock(t *testing.T) {
 
 	body := hubBody(t, fixture, fixture.slip.ID)
 
-	assert.Contains(t, body, "Ready to lock in")
-	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/lock"`, fixture.slip.ID))
-	assert.Contains(t, body, "Lock in")
+	assert.Contains(t, body, "Ready to finalize")
+	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/finalize"`, fixture.slip.ID))
+	assert.Contains(t, body, "Finalize slip")
 }
 
 func TestHubBannerWaitsOnTheRest(t *testing.T) {
@@ -110,14 +110,12 @@ func TestHubBannerWaitsOnTheRest(t *testing.T) {
 	addSam(t, fixture)
 	addStepLeg(t, fixture, fixture.user.ID)
 	addStepLeg(t, fixture, fixture.user.ID)
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
 
 	body := hubBody(t, fixture, fixture.slip.ID)
 
 	assert.Contains(t, body, "Waiting on Sam")
-	assert.NotContains(t, body, fmt.Sprintf(`hx-post="/slips/%d/lock"`, fixture.slip.ID),
-		"a locked viewer has no lock action")
+	assert.NotContains(t, body, fmt.Sprintf(`hx-post="/slips/%d/finalize"`, fixture.slip.ID),
+		"a waiting viewer has no finalize action")
 }
 
 func TestHubBannerSaysReadyToPlace(t *testing.T) {
@@ -127,16 +125,14 @@ func TestHubBannerSaysReadyToPlace(t *testing.T) {
 	sam := addSam(t, fixture)
 	addStepLeg(t, fixture, fixture.user.ID)
 	addStepLeg(t, fixture, fixture.user.ID)
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, sam.ID, &hubNow))
+	addStepLeg(t, fixture, sam.ID)
+	addStepLeg(t, fixture, sam.ID)
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 
 	body := hubBody(t, fixture, fixture.slip.ID)
 
 	assert.Contains(t, body, "Ready to place")
-	assert.Contains(t, body, "Everyone is locked in.")
+	assert.Contains(t, body, "Slip is finalized. Place your bet and mark it placed.")
 }
 
 func TestHubBannerShowsTheGrade(t *testing.T) {
@@ -189,14 +185,12 @@ func TestHubBannerLetsAGroupMemberJoin(t *testing.T) {
 	assert.Contains(t, joined.Body.String(), "Pick 2 more", "joining moves the viewer on to picking")
 }
 
-func TestHubBannerHidesTheDeadlineOnceEveryoneLocks(t *testing.T) {
+func TestHubBannerHidesTheDeadlineOnceFinalized(t *testing.T) {
 	t.Parallel()
 
 	fixture := hubFixture(t, 1)
 	addGame(t, fixture, hubNow.Add(90*time.Minute))
 	addStepLeg(t, fixture, fixture.user.ID)
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 
 	body := hubBody(t, fixture, fixture.slip.ID)
@@ -222,8 +216,6 @@ func TestHubLeadsWithTheExportCardOnceEveryoneLocks(t *testing.T) {
 		"selection":   {"BUF ML"},
 		"odds":        {"-110"},
 	})
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
 	lockSlip(t, fixture)
 
 	body := html.UnescapeString(hubBody(t, fixture, fixture.slip.ID))
@@ -249,8 +241,6 @@ func TestHubNudgesThePeopleStillPicking(t *testing.T) {
 	addGame(t, fixture, kickoff)
 	addSam(t, fixture)
 	addStepLeg(t, fixture, fixture.user.ID)
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
 
 	body := html.UnescapeString(hubBody(t, fixture, fixture.slip.ID))
 
@@ -259,27 +249,6 @@ func TestHubNudgesThePeopleStillPicking(t *testing.T) {
 	assert.Contains(t, body, `data-nudge-slip="Week 9"`)
 	assert.Contains(t, body, fmt.Sprintf(`data-nudge-path="/slips/%d"`, fixture.slip.ID))
 	assert.Contains(t, body, fmt.Sprintf(`data-nudge-close="%s"`, kickoff.Format(time.RFC3339)))
-}
-
-// TestHubNudgeHasNoCloseTimeWithoutADeadline checks that a slip whose week is
-// behind the clock still offers a nudge, just without a picks-close time, as
-// long as everyone has their legs.
-func TestHubNudgeHasNoCloseTimeWithoutADeadline(t *testing.T) {
-	t.Parallel()
-
-	fixture := hubFixture(t, 1)
-	addGame(t, fixture, hubNow.Add(-2*time.Hour))
-	sam := addSam(t, fixture)
-	addStepLeg(t, fixture, fixture.user.ID)
-	addStepLeg(t, fixture, sam.ID)
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
-
-	body := html.UnescapeString(hubBody(t, fixture, fixture.slip.ID))
-
-	assert.Contains(t, body, "Waiting on Sam")
-	assert.Contains(t, body, "Nudge Sam")
-	assert.NotContains(t, body, "data-nudge-close")
 }
 
 // TestHubSaysClosedWhenAMemberNeverFinished checks the empty state at the end
@@ -292,13 +261,11 @@ func TestHubSaysClosedWhenAMemberNeverFinished(t *testing.T) {
 	addGame(t, fixture, hubNow.Add(-2*time.Hour))
 	addSam(t, fixture)
 	addStepLeg(t, fixture, fixture.user.ID)
-	require.NoError(t, fixture.store.SetSlipMemberLock(
-		t.Context(), fixture.slip.ID, fixture.user.ID, &hubNow))
 
 	body := html.UnescapeString(hubBody(t, fixture, fixture.slip.ID))
 
 	assert.Contains(t, body, "Picks are closed")
-	assert.Contains(t, body, "Sam never finished picking, so this slip can't lock in this week.")
+	assert.Contains(t, body, "Sam never finished picking, so this slip can't be finalized this week.")
 	assert.NotContains(t, body, "Nudge Sam", "a pick that can never arrive is not a nudge")
 	assert.NotContains(t, body, fmt.Sprintf(`href="/slips/%d/pick"`, fixture.slip.ID))
 }

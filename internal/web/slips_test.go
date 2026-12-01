@@ -372,7 +372,7 @@ func TestSlipPageShowsTheSlip(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
-	assert.Contains(t, body, "0/1 locked in")
+	assert.Contains(t, body, "1/2 picks")
 	assert.Contains(t, body, "BUF ML")
 	assert.Contains(t, body, "-110")
 	assert.Contains(t, body, "PENDING")
@@ -1316,9 +1316,8 @@ func TestSiblingSlipSwitcher(t *testing.T) {
 	assert.Equal(t, http.StatusOK, recPanel.Code)
 	assert.Contains(t, recPanel.Body.String(), "data-sibling-switcher")
 
-	// 6. When member locks in on Sunday Main, switcher updates to (Locked).
-	lockTime := time.Now().UTC()
-	require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), fixture.slip.ID, fixture.user.ID, &lockTime))
+	// 6. When Sunday Main is finalized, switcher updates to (Locked).
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 	recLocked := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(recLocked, reqSun)
 	assert.Equal(t, http.StatusOK, recLocked.Code)
@@ -1904,8 +1903,8 @@ func TestAddLegsBatchRefusesLockedMemberAndSupportsBoardPartial(t *testing.T) {
 	assert.Equal(t, "tray-updated, slip-updated", boardResp.Header().Get("Hx-Trigger"))
 	assert.Contains(t, boardResp.Body.String(), `id="pick-body"`)
 
-	// Lock the member in; subsequent batch add is refused with 422.
-	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/lock", fixture.slip.ID), url.Values{})
+	// Finalize the slip; subsequent batch add is refused with 422.
+	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), url.Values{})
 	require.Equal(t, http.StatusOK, lockResp.Code, lockResp.Body.String())
 
 	lockedResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID), url.Values{
@@ -2221,7 +2220,7 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 	assert.Contains(t, partialBody, "Best fits for this slip")
 	assert.Contains(t, partialBody, "data-highlight-leg")
 
-	// Fill the 2nd slot -> StepLockIn -> highlights strip disappears.
+	// Fill the 2nd slot -> StepFinalize -> highlights strip disappears.
 	addTwo := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
 		"game_id":     {game.ID},
 		"market_type": {"TOTAL"},
@@ -2233,8 +2232,8 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 	assert.NotContains(t, addTwo.Body.String(), "data-highlight-leg")
 	assert.NotContains(t, addTwo.Body.String(), "Best fits for this slip")
 
-	// Lock in -> StepExport -> highlights strip stays hidden.
-	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/lock", fixture.slip.ID), url.Values{})
+	// Finalize -> StepExport -> highlights strip stays hidden.
+	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), url.Values{})
 	require.Equal(t, http.StatusOK, lockResp.Code, lockResp.Body.String())
 	assert.NotContains(t, lockResp.Body.String(), "data-highlight-leg")
 	assert.NotContains(t, lockResp.Body.String(), "Best fits for this slip")
@@ -2914,7 +2913,7 @@ func TestSlipLiveRefresh(t *testing.T) {
 	assert.Len(t, spy.calls, 2)
 
 	// Grading during ForceLiveRefresh reloads the slip so data-live-mode flips to "false".
-	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/lock", fixture.slip.ID), nil)
+	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), nil)
 	require.Equal(t, http.StatusOK, lockResp.Code, lockResp.Body.String())
 	game.Status = db.GameLive
 	_, err = fixture.store.UpsertGame(t.Context(), game)
@@ -3019,10 +3018,7 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 			require.NoError(t, err)
 		}
 
-		// Lock both members and the slip.
-		lockAt := baseKickoff.Add(-30 * time.Minute)
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), fixture.slip.ID, fixture.user.ID, &lockAt))
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), fixture.slip.ID, ben.ID, &lockAt))
+		// Finalize the slip.
 		lockSlip(t, fixture)
 
 		// Transition games to LIVE / FINAL and record a sync timestamp.
@@ -3141,8 +3137,6 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		})
 		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
 
-		lockAt := futureKickoff.Add(-30 * time.Minute)
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), fixture.slip.ID, fixture.user.ID, &lockAt))
 		lockSlip(t, fixture)
 
 		rec := httptest.NewRecorder()

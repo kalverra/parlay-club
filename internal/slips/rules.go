@@ -27,11 +27,9 @@ var (
 	ErrKickoffLocked = errors.New("that game already kicked off")
 	// ErrGameOutsideScope is returned when a leg's game does not belong to the slip's slate scope.
 	ErrGameOutsideScope = errors.New("that game is outside this slip's slate")
-	// ErrLockedIn is returned when a locked-in member tries to change their legs.
-	ErrLockedIn = errors.New("you've locked in")
-	// ErrLegsNotReady is returned when a member locks in without exactly
+	// ErrLegsNotReady is returned when finalizing without every member having
 	// legs_per_member legs.
-	ErrLegsNotReady = errors.New("add all your legs before locking in")
+	ErrLegsNotReady = errors.New("everyone needs all their legs before finalizing")
 	// ErrSlipNotOpen is returned when a slip setting changes after lock in.
 	ErrSlipNotOpen = errors.New("the slip is locked")
 	// ErrNotLocked is returned when unlock matches no lock.
@@ -58,9 +56,6 @@ type EventKind string
 const (
 	// EventLegsAdded fires after AddLeg or AddLegs inserted at least one leg.
 	EventLegsAdded EventKind = "legs_added"
-	// EventMemberLocked fires when a member locks in and the slip stays OPEN.
-	// Retained until Phase 2 migrates internal/push.
-	EventMemberLocked EventKind = "member_locked"
 	// EventSlipLocked fires when the slip is finalized and becomes LOCKED.
 	EventSlipLocked EventKind = "slip_locked"
 	// EventSlipChangedAfterPlaced fires when a member changes a pick after
@@ -89,8 +84,6 @@ type Event struct {
 	ActorID      int64           // 0 for the automatic grader
 	Count        int             // legs added
 	Selection    string          // the leg, when Count == 1
-	LockedCount  int             // EventMemberLocked (deprecated)
-	MemberCount  int             // EventMemberLocked (deprecated)
 	RecipientIDs []int64         // EventSlipChangedAfterPlaced
 	LegGrades    []LegGradeEvent // EventLegGraded (WON or LOST only)
 }
@@ -306,9 +299,6 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		if err != nil {
 			return err
 		}
-		if actor.LockedAt != nil {
-			return ErrLockedIn
-		}
 		if slip.Status == db.SlipLocked {
 			return ErrSlipNotOpen
 		}
@@ -390,9 +380,6 @@ func (s *Service) AddLegs(
 		}
 		if slip.Status != db.SlipOpen {
 			return ErrSlipNotOpen
-		}
-		if actor.LockedAt != nil {
-			return ErrLockedIn
 		}
 
 		existing, err := tx.LegsForSlip(ctx, slipID)
@@ -531,7 +518,7 @@ func (s *Service) SetLegResult(
 		if err != nil {
 			return err
 		}
-		slipResult, status := gradeSlip(legs, members)
+		slipResult, status := gradeSlip(slip, legs, members)
 		message := fmt.Sprintf("%s set %s to %s", actor.User.Name, leg.Selection, result)
 		if _, err := tx.AddActivity(ctx, slipID, &actorID, message); err != nil {
 			return err
@@ -653,7 +640,7 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 			if err != nil {
 				return err
 			}
-			slipResult, status := gradeSlip(legs, members)
+			slipResult, status := gradeSlip(slip, legs, members)
 			if err := tx.SetSlipGrade(ctx, slipID, slipResult, status); err != nil {
 				return err
 			}
@@ -698,15 +685,16 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 }
 
 // gradeSlip recomputes a slip's result and status from its legs and members.
-func gradeSlip(legs []db.Leg, members []db.SlipMember) (parlay.Result, db.SlipStatus) {
+func gradeSlip(slip db.Slip, legs []db.Leg, members []db.SlipMember) (parlay.Result, db.SlipStatus) {
 	result := slipResult(legs)
 	if result != parlay.Pending {
 		return result, db.SlipGraded
 	}
-	for _, member := range members {
-		if member.LockedAt == nil {
-			return result, db.SlipOpen
-		}
+	if slip.Status == db.SlipOpen {
+		return result, db.SlipOpen
+	}
+	if len(membersShort(members, legs, slip.LegsPerMember)) > 0 {
+		return result, db.SlipOpen
 	}
 	return result, db.SlipLocked
 }
@@ -755,9 +743,6 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		}
 		if existing.UserID != actorID {
 			return ErrNotOwner
-		}
-		if actor.LockedAt != nil {
-			return ErrLockedIn
 		}
 		if slip.Status == db.SlipLocked {
 			return ErrSlipNotOpen
@@ -886,9 +871,6 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		}
 		if existing.UserID != actorID {
 			return ErrNotOwner
-		}
-		if actor.LockedAt != nil {
-			return ErrLockedIn
 		}
 		if slip.Status == db.SlipLocked {
 			return ErrSlipNotOpen
@@ -1045,123 +1027,6 @@ func clearPlacedForEdit(ctx context.Context, tx *db.Store, slipID, actorID int64
 		}
 	}
 	return recipients, nil
-}
-
-// LockIn sets the acting member's locked_at once they have exactly
-// legs_per_member legs. When every member is in, the slip becomes LOCKED.
-// Locking in twice changes nothing.
-// Retained until Phase 3 migrates internal/web.
-func (s *Service) LockIn(ctx context.Context, actorID, slipID int64) error {
-	now := s.now()
-	var (
-		changed     bool
-		lockedNow   bool
-		lockedCount int
-		memberCount int
-	)
-	err := s.store.Tx(ctx, func(tx *db.Store) error {
-		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
-		if err != nil {
-			return err
-		}
-		if actor.LockedAt != nil {
-			return nil
-		}
-
-		legs, err := tx.LegsForSlip(ctx, slipID)
-		if err != nil {
-			return err
-		}
-		count := 0
-		for _, leg := range legs {
-			if leg.UserID == actorID {
-				count++
-			}
-		}
-		if count != slip.LegsPerMember {
-			return ErrLegsNotReady
-		}
-		if err := tx.SetSlipMemberLock(ctx, slipID, actorID, &now); err != nil {
-			return err
-		}
-		if _, err := tx.AddActivity(ctx, slipID, &actorID,
-			actor.User.Name+" locked in"); err != nil {
-			return err
-		}
-
-		locked := 0
-		for _, member := range members {
-			if member.User.ID == actorID || member.LockedAt != nil {
-				locked++
-			}
-		}
-		lockedCount = locked
-		memberCount = len(members)
-		if locked == len(members) {
-			if err := tx.SetSlipStatus(ctx, slipID, db.SlipLocked); err != nil {
-				return err
-			}
-			lockedNow = true
-		}
-		changed = true
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("lock in on slip %d: %w", slipID, err)
-	}
-	if changed {
-		s.notify(slipID)
-		if lockedNow {
-			s.notifyEvent(ctx, Event{Kind: EventSlipLocked, SlipID: slipID, ActorID: actorID})
-		} else {
-			s.notifyEvent(ctx, Event{
-				Kind:        EventMemberLocked,
-				SlipID:      slipID,
-				ActorID:     actorID,
-				LockedCount: lockedCount,
-				MemberCount: memberCount,
-			})
-		}
-	}
-	return nil
-}
-
-// Unlock is available to any member while the slip is LOCKED or anyone is
-// locked in. It clears every lock, sets the slip OPEN, and records who did it.
-func (s *Service) Unlock(ctx context.Context, actorID, slipID int64) error {
-	err := s.store.Tx(ctx, func(tx *db.Store) error {
-		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
-		if err != nil {
-			return err
-		}
-		locked := slip.Status == db.SlipLocked
-		for _, member := range members {
-			locked = locked || member.LockedAt != nil
-		}
-		if !locked {
-			return ErrNotLocked
-		}
-
-		for _, member := range members {
-			if member.LockedAt == nil {
-				continue
-			}
-			if err := tx.SetSlipMemberLock(ctx, slipID, member.User.ID, nil); err != nil {
-				return err
-			}
-		}
-		if err := tx.SetSlipStatus(ctx, slipID, db.SlipOpen); err != nil {
-			return err
-		}
-		_, err = tx.AddActivity(ctx, slipID, &actorID,
-			"unlocked by "+actor.User.Name)
-		return err
-	})
-	if err != nil {
-		return fmt.Errorf("unlock slip %d: %w", slipID, err)
-	}
-	s.notify(slipID)
-	return nil
 }
 
 // loadSlip reads a slip and its members and finds the acting member.

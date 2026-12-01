@@ -114,7 +114,7 @@ func TestVoteRefusesAnUnknownValue(t *testing.T) {
 	assertRefused(t, f, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 2), slips.ErrVoteInvalid)
 }
 
-func TestVoteClosesWhenEveryoneLocksInAndReopensOnUnlock(t *testing.T) {
+func TestVoteClosesWhenFinalizedAndReopensOnReopen(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
@@ -122,14 +122,13 @@ func TestVoteClosesWhenEveryoneLocksInAndReopensOnUnlock(t *testing.T) {
 	addLeg(t, f.store, f.slip, f.ada, &f.upcoming, "MIA ML")
 	addLeg(t, f.store, f.slip, f.sam, &f.upcoming, "MIA ML")
 	addLeg(t, f.store, f.slip, f.sam, &f.upcoming, "BUF ML")
-	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-	require.NoError(t, f.service.LockIn(t.Context(), f.sam.ID, f.slip.ID))
+	require.NoError(t, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
 	require.Equal(t, db.SlipLocked, reload(t, f.store, f.slip.ID).Status)
 	f.clearHistory(t)
 
 	assertRefused(t, f, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 1), slips.ErrVotesClosed)
 
-	require.NoError(t, f.service.Unlock(t.Context(), f.ada.ID, f.slip.ID))
+	require.NoError(t, f.service.Reopen(t.Context(), f.ada.ID, f.slip.ID))
 	f.clearHistory(t)
 	require.NoError(t, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 1))
 	assert.Len(t, votesOn(t, f), 1)
@@ -143,7 +142,6 @@ func TestVoteStaysOpenWhileTheSlipIsOpen(t *testing.T) {
 	leg := addLeg(t, f.store, f.slip, f.ada, &f.upcoming, "BUF ML")
 	addLeg(t, f.store, f.slip, f.ada, &f.upcoming, "MIA ML")
 	addLeg(t, f.store, f.slip, f.sam, &f.upcoming, "MIA ML")
-	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID), "one lock keeps the slip OPEN")
 	f.clearHistory(t)
 
 	require.NoError(t, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 1))

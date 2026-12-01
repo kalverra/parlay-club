@@ -146,11 +146,10 @@ type Slip struct {
 	CreatedAt     time.Time
 }
 
-// SlipMember is one person on a slip, with the times they locked in or marked
-// the bet placed if they have.
+// SlipMember is one person on a slip, with the time they marked the bet
+// placed if they have.
 type SlipMember struct {
 	User     User
-	LockedAt *time.Time // Retained until Phase 3 removes remaining callers.
 	PlacedAt *time.Time
 }
 
@@ -545,10 +544,10 @@ func (s *Store) PreviousSlip(ctx context.Context, groupID, weekID int64) (Slip, 
 	return slip, nil
 }
 
-// SlipMembers returns a slip's people and their lock/placed times, ordered by user ID.
+// SlipMembers returns a slip's people and their placed times, ordered by user ID.
 func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url, m.locked_at, m.placed_at
+		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url, m.placed_at
 		FROM users u
 		JOIN slip_members m ON m.user_id = u.id
 		WHERE m.slip_id = ?
@@ -566,7 +565,6 @@ func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, er
 			homeBook sql.NullString
 			email    sql.NullString
 			picture  sql.NullString
-			lockedAt sql.NullString
 			placedAt sql.NullString
 		)
 		if err := rows.Scan(
@@ -577,7 +575,6 @@ func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, er
 			&member.User.Active,
 			&email,
 			&picture,
-			&lockedAt,
 			&placedAt,
 		); err != nil {
 			return nil, fmt.Errorf("list members of slip %d: %w", slipID, err)
@@ -591,13 +588,6 @@ func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, er
 		}
 		if picture.Valid {
 			member.User.PictureURL = picture.String
-		}
-		if lockedAt.Valid {
-			locked, err := scanTimestamp(lockedAt.String)
-			if err != nil {
-				return nil, fmt.Errorf("list members of slip %d: %w", slipID, err)
-			}
-			member.LockedAt = &locked
 		}
 		if placedAt.Valid {
 			placed, err := scanTimestamp(placedAt.String)
@@ -664,20 +654,6 @@ func (s *Store) RemoveSlipMember(ctx context.Context, slipID, userID int64) erro
 		return fmt.Errorf("remove user %d from slip %d: %w", userID, slipID, ErrSlipMemberNotFound)
 	}
 	return nil
-}
-
-// SetSlipMemberLock sets or clears one member's locked_at. A nil time clears
-// it. A person who is not on the slip wraps ErrSlipMemberNotFound.
-// Retained until Phase 3 removes remaining callers.
-func (s *Store) SetSlipMemberLock(ctx context.Context, slipID, userID int64, lockedAt *time.Time) error {
-	return s.setSlipMemberTimestamp(
-		ctx,
-		"UPDATE slip_members SET locked_at = ? WHERE slip_id = ? AND user_id = ?",
-		"lock",
-		slipID,
-		userID,
-		lockedAt,
-	)
 }
 
 // SetSlipMemberPlaced sets or clears one member's placed_at. A nil time clears

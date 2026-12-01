@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -138,13 +137,6 @@ func TestVoteAfterEveryoneLocksInAnswers422(t *testing.T) {
 	require.Equal(t, http.StatusOK, addLeg(t, fixture.handler, fixture.slip.ID, "BUF ML").Code)
 	require.Equal(t, http.StatusOK, vote(t, fixture, leg.ID, 1).Code)
 
-	now := time.Now()
-	require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), fixture.slip.ID, fixture.user.ID, &now))
-	members, err := fixture.store.SlipMembers(t.Context(), fixture.slip.ID)
-	require.NoError(t, err)
-	for _, member := range members {
-		require.NoError(t, fixture.store.SetSlipMemberLock(t.Context(), fixture.slip.ID, member.User.ID, &now))
-	}
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 
 	body := getPanel(t, fixture).Body.String()

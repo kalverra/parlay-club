@@ -89,50 +89,38 @@ func TestAddLegsWithOnlyDuplicatesRaisesNothing(t *testing.T) {
 	assert.Empty(t, notifier.events)
 }
 
-func TestLockInRaisesMemberLockedUntilFinalLock(t *testing.T) {
+func TestFinalizeRaisesSlipLockedOnce(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
 	notifier := &recordingNotifier{}
 	f.service.SetNotifier(notifier)
 	addTwoLegs(t, f, f.ada)
-
-	notifier.events = nil
-	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-	require.Len(t, notifier.events, 1)
-	assert.Equal(t, slips.Event{
-		Kind:        slips.EventMemberLocked,
-		SlipID:      f.slip.ID,
-		ActorID:     f.ada.ID,
-		LockedCount: 1,
-		MemberCount: 2,
-	}, notifier.events[0], "non-final lock raises member_locked")
-
-	// Locking in a second time raises nothing.
-	notifier.events = nil
-	require.NoError(t, f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID))
-	assert.Empty(t, notifier.events, "duplicate lock raises nothing")
-
 	addTwoLegs(t, f, f.sam)
-	notifier.events = nil
-	require.NoError(t, f.service.LockIn(t.Context(), f.sam.ID, f.slip.ID))
 
+	notifier.events = nil
+	require.NoError(t, f.service.Finalize(t.Context(), f.sam.ID, f.slip.ID))
 	require.Len(t, notifier.events, 1)
 	assert.Equal(t, slips.Event{
 		Kind:    slips.EventSlipLocked,
 		SlipID:  f.slip.ID,
 		ActorID: f.sam.ID,
-	}, notifier.events[0], "final lock raises slip_locked without member_locked")
+	}, notifier.events[0], "finalize raises slip_locked")
+
+	// Finalizing a second time raises nothing.
+	notifier.events = nil
+	require.NoError(t, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
+	assert.Empty(t, notifier.events, "duplicate finalize raises nothing")
 }
 
-func TestLockInThatFailsRaisesNothing(t *testing.T) {
+func TestFinalizeThatFailsRaisesNothing(t *testing.T) {
 	t.Parallel()
 
 	f := newFixture(t)
 	notifier := &recordingNotifier{}
 	f.service.SetNotifier(notifier)
 
-	err := f.service.LockIn(t.Context(), f.ada.ID, f.slip.ID)
+	err := f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID)
 	require.ErrorIs(t, err, slips.ErrLegsNotReady)
 	assert.Empty(t, notifier.events, "a rolled-back transaction raises nothing")
 }
