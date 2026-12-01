@@ -5,6 +5,7 @@
 ## Live
 
 - [Clean-slate grading: risk, value, and a construction linter](../clean-slate-grading.md) (2026-12-01): Replace Build grades with a colored Hit chance percent and an A–F Value grade per leg, an A–F Parlay grade with sweat pacing, and a separate construction linter, all from odds math that never grades on win probability.
+- [Replace single-leg Value letters with price tags](../leg-value-tags.md) (2026-12-01): Replace single-leg A–F Value grades with three data-calibrated price tags (Good Price, Fair Price, Rip Off) while keeping the underlying score and A–F Parlay grades intact.
 - [Sharp-friend analyzer](../analyzer.md): Add a deterministic rules engine that reviews the whole slip and shows friendly, non-blocking heads-ups to everyone, including pairings across two people's legs.
 - [Deepen analyzer and board signal loading](../deepen-signal-loader.md): Move signal loading, source freshness checks, 32-team EPA rankings, and rolling player usage math out of HTTP handlers into a shared domain seam with batch queries.
 - [A-grade leg and parlay highlights](../grade-highlights.md): Run ScoreLeg and ScoreSlip over cached board rows and valid correlated combos to surface top A-grade plays on the main hub and game previews with one-tap add.
