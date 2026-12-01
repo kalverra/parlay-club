@@ -85,17 +85,17 @@
     </details>
   {{end}}
   {{if .Value.Has}}
-    <details class="relative max-w-full" data-value-pill="{{.Value.Letter}}">
+    <details class="relative max-w-full" data-value-pill="{{.Value.Slug}}">
       <summary
-        class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Value.Class}}"
-        title="Value grade {{.Value.Letter}} ({{.Value.Score}}/100)"
+        class="inline-flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold {{.Value.Class}}"
+        title="{{.Value.Tag}} ({{.Value.Score}}/100)"
       >
-        {{.Value.Letter}}
+        {{.Value.Tag}}
       </summary>
       <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-value-receipt>
         <p class="flex items-center gap-1 font-semibold text-ink">
-          Value grade {{.Value.Letter}} · {{.Value.Score}}/100
-          {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How the Value grade works")}}
+          {{.Value.Tag}} · {{.Value.Score}}/100
+          {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
         </p>
         {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{.Value.Verdict}}</p>{{end}}
         {{if .Value.Rows}}
@@ -2465,11 +2465,11 @@
                 <div class="flex flex-wrap justify-end gap-1" data-game-grade-distribution>
                   {{range .GradeBadges}}
                     <span
-                      class="rounded-full border px-1.5 py-0.5 text-[11px] font-semibold {{.Class}}"
+                      class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] font-semibold {{.Class}}"
                       title="{{.AriaLabel}}"
                       aria-label="{{.AriaLabel}}"
-                      {{if eq .Letter "A"}}data-game-a-grade-count{{end}}
-                    >{{.Count}}{{.Letter}}</span>
+                      {{if eq .Slug "good"}}data-game-good-price-count{{end}}
+                    >{{.Count}} {{.Tag}}</span>
                   {{end}}
                 </div>
               {{end}}
@@ -3279,7 +3279,7 @@
           {{if .BestFits}}Best fits for this slip{{else if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}
         </h2>
         <p class="mt-0.5 text-xs text-ink-muted">
-          {{if .BestFits}}Picks that add no red flags, with friendly stacks first{{else}}Picks with an A Value grade: fair prices and clean numbers{{end}}
+          {{if .BestFits}}Picks that add no red flags, with friendly stacks first{{else}}Picks with a Good Price tag: fair prices and clean numbers{{end}}
         </p>
       </div>
       {{if not $fromBoard}}

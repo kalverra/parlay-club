@@ -191,7 +191,7 @@ Tailwind CSS, and living docs)
 Risk: low (presentation and copy wiring verified by web handler tests, template copy tests, and compile-time removal of
 ValueGrade.Letter)
 
-- [ ] Add `.price-good`, `.price-fair`, and `.price-rip-off` styles in `web/tailwind/input.css` (and regenerate
+- [x] Add `.price-good`, `.price-fair`, and `.price-rip-off` styles in `web/tailwind/input.css` (and regenerate
   `web/static/app.css`), add `priceTagClass` in `internal/web/analyzer.go`, migrate `ValuePillView`,
   `leg-review-pills` (phone-safe `whitespace-nowrap`), slate game-card badges (`internal/web/pick.go`), Record Book
   member leg badge styling (`internal/web/record.go`), and `/docs/grading` (`web/templates/analyzer_guide.html`,

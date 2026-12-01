@@ -356,3 +356,20 @@ func TestTemplatesContainNoOneInCopy(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, checked)
 }
+
+func TestDocsGradingRendersPriceTagsAndValueAnchor(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/grading", nil)
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `id="value-grade"`)
+	assert.Contains(t, body, "Price tag")
+	assert.Contains(t, body, "Good Price")
+	assert.Contains(t, body, "Fair Price")
+	assert.Contains(t, body, "Rip Off")
+}

@@ -115,7 +115,6 @@ func ParsePriceTag(raw string) (PriceTag, bool) {
 // ValueGrade is what a leg's price is worth against the market.
 type ValueGrade struct {
 	Tag     PriceTag // "" when the leg has no price or no known market
-	Letter  string   // temporary bridge until callers migrate to Tag
 	Score   int
 	Verdict string
 	Rows    []Explanation
@@ -242,10 +241,9 @@ func gradeValue(leg Leg, game Game) ValueGrade {
 	}
 	tag := valuePriceTag(score)
 	value := ValueGrade{
-		Tag:    tag,
-		Letter: parlayLetter(score),
-		Score:  score,
-		Rows:   rows,
+		Tag:   tag,
+		Score: score,
+		Rows:  rows,
 	}
 	value.Verdict = valueVerdict(value.Tag, rows)
 	return value

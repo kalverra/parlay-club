@@ -434,6 +434,25 @@
     color: var(--ink-muted);
   }
 
+  /* Single-leg price tags */
+  .price-good {
+    border-color: var(--grade-clean);
+    background-color: var(--grade-clean-soft);
+    color: var(--grade-clean-ink);
+  }
+
+  .price-fair {
+    border-color: var(--grade-solid);
+    background-color: var(--grade-solid-soft);
+    color: var(--grade-solid-ink);
+  }
+
+  .price-rip-off {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
   /* Hit chance pills step along a green-to-red spectrum by probability band. */
   .chance-1 {
     border-color: var(--chance-1-border);

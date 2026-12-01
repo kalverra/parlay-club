@@ -684,22 +684,22 @@ func TestExploreScoresRows(t *testing.T) {
 	}
 
 	allen := byText["Allen PASS_YDS"]
-	assert.Equal(t, "B", allen.Report.Value.Letter)
+	assert.Equal(t, analyzer.PriceTagRipOff, allen.Report.Value.Tag)
 	assert.Positive(t, allen.Report.Value.Score)
 	assert.Equal(t, "Hold drag", allen.Reason)
 	assert.Equal(t, 51, allen.ImpliedPct, "-105 implies 51%")
 	assert.Equal(t, "62%", allen.Report.Hit.Percent, "the sharp benchmark sets the chance")
 
 	shakir := byText["Shakir REC_YDS"]
-	assert.Equal(t, "B", shakir.Report.Value.Letter)
+	assert.Equal(t, analyzer.PriceTagRipOff, shakir.Report.Value.Tag)
 	assert.Equal(t, 53, shakir.ImpliedPct, "-115 implies 53%")
 
 	hollins := byText["Hollins REC_YDS"]
-	assert.Equal(t, "B", hollins.Report.Value.Letter)
+	assert.Equal(t, analyzer.PriceTagRipOff, hollins.Report.Value.Tag)
 	assert.Equal(t, "Hold drag", hollins.Reason, "the largest-magnitude factor wins")
 
 	ghost := byText["Ghost REC_YDS"]
-	assert.Empty(t, ghost.Report.Value.Letter, "a row whose game is missing cannot be graded")
+	assert.Empty(t, ghost.Report.Value.Tag, "a row whose game is missing cannot be graded")
 	assert.Equal(t, "Balanced profile", ghost.Reason)
 
 	for _, row := range got.Rows {

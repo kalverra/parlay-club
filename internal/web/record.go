@@ -478,7 +478,7 @@ func buildMemberBets(userID int64, loaded *recordSeasonData) []RecordMemberBetVi
 			grade := loaded.legGrades[leg.ID]
 			var gClass string
 			if grade != "" {
-				gClass = gradeClass(grade)
+				gClass = priceTagClass(analyzer.PriceTag(grade))
 			}
 			netVotes := loaded.votes[leg.ID]
 			var netVotesText string

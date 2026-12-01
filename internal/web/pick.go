@@ -66,9 +66,10 @@ type PickSlateView struct {
 	AllStarted bool
 }
 
-// GameGradeBadge is one non-zero grade-tier count pill on a game card.
+// GameGradeBadge is one non-zero price-tag count pill on a game card.
 type GameGradeBadge struct {
-	Letter    string
+	Tag       string
+	Slug      string
 	Count     int
 	Class     string
 	AriaLabel string
@@ -2068,23 +2069,8 @@ type gameCardInsights struct {
 	TopPlayersSummary string
 }
 
-var gameCardGradeOrder = []string{"A", "B", "C", "D", "F"}
-
-func gameGradeBadgeClass(letter string) string {
-	switch letter {
-	case "A":
-		return "grade-a"
-	case "B":
-		return "grade-b"
-	case "C":
-		return "grade-c"
-	case "D":
-		return "grade-d"
-	case "F":
-		return "grade-f"
-	default:
-		return "grade-neutral"
-	}
+func gameGradeBadgeClass(tag string) string {
+	return priceTagClass(analyzer.PriceTag(tag))
 }
 
 func gameCardInsightsByGame(
@@ -2101,23 +2087,24 @@ func gameCardInsightsByGame(
 			rowsByGame[row.GameID] = append(rowsByGame[row.GameID], row)
 		}
 	}
+	priceTags := analyzer.PriceTags()
 	insights := make(map[string]gameCardInsights, len(games))
 	for _, game := range games {
 		gameRows := rowsByGame[game.ID]
 		if len(gameRows) == 0 {
 			continue
 		}
-		gradeCounts := make(map[string]int, len(gameCardGradeOrder))
+		tagCounts := make(map[analyzer.PriceTag]int, len(priceTags))
 		playerScores := make(map[string]int)
 		for _, row := range gameRows {
 			if row.Picked != 0 || row.Market == "OTHER" {
 				continue
 			}
 			value := row.Report.Value
-			if value.Letter == "" {
+			if value.Tag == "" {
 				continue
 			}
-			gradeCounts[value.Letter]++
+			tagCounts[value.Tag]++
 			if row.Category != board.CategoryLines && row.PlayerName != "" {
 				if prev, ok := playerScores[row.PlayerName]; !ok || value.Score > prev {
 					playerScores[row.PlayerName] = value.Score
@@ -2126,16 +2113,17 @@ func gameCardInsightsByGame(
 		}
 
 		var badges []GameGradeBadge
-		for _, letter := range gameCardGradeOrder {
-			count := gradeCounts[letter]
+		for _, tag := range priceTags {
+			count := tagCounts[tag]
 			if count == 0 {
 				continue
 			}
 			badges = append(badges, GameGradeBadge{
-				Letter:    letter,
+				Tag:       string(tag),
+				Slug:      tag.Slug(),
 				Count:     count,
-				Class:     gameGradeBadgeClass(letter),
-				AriaLabel: fmt.Sprintf("%d %s-grade", count, letter),
+				Class:     priceTagClass(tag),
+				AriaLabel: fmt.Sprintf("%d %s", count, tag),
 			})
 		}
 

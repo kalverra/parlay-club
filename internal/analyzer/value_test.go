@@ -356,7 +356,6 @@ func TestGradeLegNoValueWithoutMarketPrice(t *testing.T) {
 
 			report := analyzer.GradeLeg(tc.leg, tc.game, tc.hasGame)
 			assert.Empty(t, report.Value.Tag)
-			assert.Empty(t, report.Value.Letter)
 			assert.Zero(t, report.Value.Score)
 			assert.Nil(t, report.Value.Rows)
 		})

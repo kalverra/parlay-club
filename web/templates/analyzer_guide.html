@@ -8,12 +8,12 @@
     {{end}}
     <h1 class="text-xl font-semibold">Grading &amp; Rules</h1>
     <p class="text-sm text-page-muted">
-      Every leg stays allowed. Hit chance, Value grade, the Parlay grade, pacing, and the construction linter read the same price and game data. Nothing here predicts a winner.
+      Every leg stays allowed. Hit chance, Price tags, the Parlay grade, pacing, and the construction linter read the same price and game data. Nothing here predicts a winner.
     </p>
     {{template "docs-nav" .}}
     <nav class="flex flex-wrap gap-2 pt-1 text-xs">
       <a href="#hit-chance" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Hit chance</a>
-      <a href="#value-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Value grade</a>
+      <a href="#value-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Price tags</a>
       <a href="#parlay-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Parlay grade</a>
       <a href="#sweat-pacing" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Sweat pacing</a>
       <a href="#lint-rules" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Construction review</a>
@@ -34,8 +34,8 @@
   </section>
 
   <section id="value-grade-rows" class="space-y-2.5">
-    <h2 class="text-base font-semibold text-ink">What moves a Value grade</h2>
-    <p class="text-xs text-ink-muted">A leg starts at 90. Every row below adds or subtracts points, and the letter follows the total.</p>
+    <h2 class="text-base font-semibold text-ink">What moves a Price tag</h2>
+    <p class="text-xs text-ink-muted">A leg starts at 90. Every row below adds or subtracts points: 88+ is Good Price, 85–87 is Fair Price, and 84 or less is Rip Off.</p>
     <ul class="space-y-2 text-xs text-ink-muted">
       {{range .Value}}
         <li class="ui-card flex items-start justify-between gap-3 p-3">

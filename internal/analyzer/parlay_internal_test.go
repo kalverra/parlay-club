@@ -16,9 +16,8 @@ func flatReports(scores ...int) []LegReport {
 		reports[i] = LegReport{
 			LegID: int64(i + 1),
 			Value: ValueGrade{
-				Tag:    valuePriceTag(score),
-				Letter: parlayLetter(score),
-				Score:  score,
+				Tag:   valuePriceTag(score),
+				Score: score,
 			},
 		}
 	}

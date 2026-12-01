@@ -3883,8 +3883,8 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	boardResp := get(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, boardResp.Code)
 	boardBody := boardResp.Body.String()
-	assert.Contains(t, boardBody, "data-game-a-grade-count")
-	assert.Contains(t, boardBody, "A-grade")
+	assert.Contains(t, boardBody, "data-game-good-price-count")
+	assert.Contains(t, boardBody, "Good Price")
 	assert.Contains(t, boardBody, "Cleanest builds in this game")
 	assert.Contains(t, boardBody, "data-highlight-leg")
 	assert.Contains(t, boardBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
@@ -3893,10 +3893,10 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.NotContains(t, boardBody, "data-highlight-parlay")
 	assert.NotContains(t, boardBody, "Add all 2")
 
-	// Slate partial also carries the A-grade count pill.
+	// Slate partial also carries the Good Price count pill.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, slateResp.Code)
-	assert.Contains(t, slateResp.Body.String(), "data-game-a-grade-count")
+	assert.Contains(t, slateResp.Body.String(), "data-game-good-price-count")
 
 	// Detail partial for game1 shows "Cleanest builds in this game"; game2's
 	// bare spread is also an A Value, so its own detail carries the title too.
@@ -4140,7 +4140,7 @@ func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
 
 	// Grade distribution and top players appear for the game with props.
 	assert.Contains(t, body, "data-game-grade-distribution")
-	assert.Contains(t, body, "data-game-a-grade-count")
+	assert.Contains(t, body, "data-game-good-price-count")
 	assert.Contains(t, body, "data-game-top-players")
 	assert.Contains(t, body, "Top props:")
 	assert.Contains(t, body, "J. Allen")

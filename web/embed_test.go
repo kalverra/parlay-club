@@ -158,7 +158,9 @@ func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 		})
 	}
 
-	gradeRulePattern := regexp.MustCompile(`(?s)(\.grade-[a-z]+(?:\s*,\s*\.grade-[a-z]+)*)\s*\{([^}]*)\}`)
+	gradeRulePattern := regexp.MustCompile(
+		`(?s)(\.(?:grade|price)-[a-z-]+(?:\s*,\s*\.(?:grade|price)-[a-z-]+)*)\s*\{([^}]*)\}`,
+	)
 	for _, source := range []struct {
 		name string
 		css  string
@@ -167,7 +169,7 @@ func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 		{name: "app.css", css: compiledCSS},
 	} {
 		matches := gradeRulePattern.FindAllStringSubmatch(source.css, -1)
-		require.NotEmpty(t, matches, "expected .grade-* rules in %s", source.name)
+		require.NotEmpty(t, matches, "expected .grade-* and .price-* rules in %s", source.name)
 
 		seen := make(map[string]string)
 		for _, m := range matches {
@@ -186,6 +188,15 @@ func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 			{".grade-b", "--grade-solid"},
 			{".grade-b", "--grade-solid-soft"},
 			{".grade-b", "--grade-solid-ink"},
+			{".price-good", "--grade-clean"},
+			{".price-good", "--grade-clean-soft"},
+			{".price-good", "--grade-clean-ink"},
+			{".price-fair", "--grade-solid"},
+			{".price-fair", "--grade-solid-soft"},
+			{".price-fair", "--grade-solid-ink"},
+			{".price-rip-off", "--danger"},
+			{".price-rip-off", "--danger-soft"},
+			{".price-rip-off", "--danger-ink"},
 		} {
 			assert.Contains(
 				t,

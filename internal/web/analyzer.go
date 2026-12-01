@@ -143,6 +143,19 @@ func gradeClass(letter string) string {
 	}
 }
 
+func priceTagClass(tag analyzer.PriceTag) string {
+	switch tag {
+	case analyzer.PriceTagGood:
+		return "price-good"
+	case analyzer.PriceTagFair:
+		return "price-fair"
+	case analyzer.PriceTagRipOff:
+		return "price-rip-off"
+	default:
+		return "grade-neutral"
+	}
+}
+
 // analyzerSeverityClass colors a lint severity tag on the guide.
 func analyzerSeverityClass(severity string) string {
 	switch strings.ToLower(strings.TrimSpace(severity)) {

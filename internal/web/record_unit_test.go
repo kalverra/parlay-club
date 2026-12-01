@@ -125,7 +125,7 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 			{ID: 101, SlipID: 10, UserID: 1, MarketType: "ML", Selection: "BUF ML", Odds: -110, Result: parlay.Won},
 			{ID: 102, SlipID: 20, UserID: 1, MarketType: "ML", Selection: "NYJ ML", Odds: 130, Result: parlay.Lost},
 		},
-		legGrades:  map[int64]string{101: "A", 102: "D"},
+		legGrades:  map[int64]string{101: string(analyzer.PriceTagGood), 102: string(analyzer.PriceTagRipOff)},
 		slipGrades: slipGrades,
 	}
 	bets := buildMemberBets(1, loaded)
@@ -133,7 +133,11 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 	assert.Equal(t, "D", bets[0].SlipGrade)
 	assert.Equal(t, "grade-d", bets[0].SlipGradeClass)
 	assert.Equal(t, "Book Donation", bets[0].SlipProcessOutcome.Label)
+	assert.Equal(t, "Rip Off", bets[0].Grade)
+	assert.Equal(t, "price-rip-off", bets[0].GradeClass)
 	assert.Equal(t, "A", bets[1].SlipGrade)
 	assert.Equal(t, "grade-a", bets[1].SlipGradeClass)
 	assert.Equal(t, "Clean Hit", bets[1].SlipProcessOutcome.Label)
+	assert.Equal(t, "Good Price", bets[1].Grade)
+	assert.Equal(t, "price-good", bets[1].GradeClass)
 }

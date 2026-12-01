@@ -34,10 +34,11 @@ type HitChanceView struct {
 	PayoutMultText  string
 }
 
-// ValuePillView is the letter pill and its receipt.
+// ValuePillView is the price tag pill and its receipt.
 type ValuePillView struct {
 	Has     bool
-	Letter  string
+	Tag     string
+	Slug    string
 	Class   string
 	Score   int
 	Verdict string
@@ -141,13 +142,14 @@ func hitChanceView(hit analyzer.HitChance) HitChanceView {
 }
 
 func valuePillView(value analyzer.ValueGrade) ValuePillView {
-	if value.Letter == "" {
+	if value.Tag == "" {
 		return ValuePillView{}
 	}
 	view := ValuePillView{
 		Has:     true,
-		Letter:  value.Letter,
-		Class:   gradeClass(value.Letter),
+		Tag:     string(value.Tag),
+		Slug:    value.Tag.Slug(),
+		Class:   priceTagClass(value.Tag),
 		Score:   value.Score,
 		Verdict: value.Verdict,
 	}

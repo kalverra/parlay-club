@@ -164,7 +164,7 @@ func filterGlossary(entries []GlossaryEntry, query string) []GlossaryEntry {
 func docsHubView() *DocsHubView {
 	return &DocsHubView{
 		QuickJumps: []DocsJumpView{
-			{Label: "Grading", Href: "#sys-grading", Summary: "What the A–F grade checks."},
+			{Label: "Grading", Href: "#sys-grading", Summary: "What price tags and the A–F parlay grade check."},
 			{Label: "Odds", Href: "#sys-odds", Summary: "Implied chance, vig, and price edge."},
 			{Label: "Live", Href: "#sys-live", Summary: "How progress and hit chance move."},
 			{Label: "Glossary", Href: "/docs/glossary", Summary: "Every term in plain words."},
@@ -173,15 +173,15 @@ func docsHubView() *DocsHubView {
 			{
 				ID:      "grading",
 				Title:   "How grading works",
-				Summary: "Every leg gets a Hit chance and a Value grade. The slip gets a Parlay grade from its legs plus a construction review. Every finding is a heads-up, never a gate.",
+				Summary: "Every leg gets a Hit chance and a Price tag. The slip gets an A–F Parlay grade from its legs plus a construction review. Every finding is a heads-up, never a gate.",
 				Points: []string{
 					"Hit chance is the fair no-vig chance when the books price the leg, or the chance its price implies.",
-					"Value grade compares your price with the median book: heavy chalk, hold, key numbers, and the gap to the market.",
+					"Price tag compares your price with the median book: heavy chalk, hold, key numbers, and the gap to the market (Good Price, Fair Price, or Rip Off).",
 					"The Parlay grade starts from the average leg score and charges for bloat, stacked hold, and real conflicts.",
 					"The construction review flags Red, Yellow, and Green combinations, and pacing shows when the legs kick off.",
 				},
 				Links: []DocsLinkView{
-					{Label: "Hit chance and Value grade", Href: "/docs/grading#value-grade"},
+					{Label: "Hit chance and Price tags", Href: "/docs/grading#value-grade"},
 					{Label: "What price edge means", Href: "/docs/glossary#term-price-edge"},
 				},
 			},
@@ -282,8 +282,8 @@ func docsHubView() *DocsHubView {
 			},
 			{
 				Question:  "What do the two pills on a leg mean?",
-				Answer:    "The tinted percent is the chance the leg lands. The letter is the Value grade, which scores the price against the market. Both open a receipt in place.",
-				LinkLabel: "Hit chance and Value grade",
+				Answer:    "The tinted percent is the chance the leg lands. The price tag (Good Price, Fair Price, or Rip Off) scores the price against the market. Both open a receipt in place.",
+				LinkLabel: "Hit chance and Price tags",
 				LinkHref:  "/docs/grading#value-grade",
 			},
 			{

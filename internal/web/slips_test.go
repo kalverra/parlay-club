@@ -2177,7 +2177,7 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	body := pageResp.Body.String()
 	assert.Contains(t, body, "Cleanest builds on the board")
 	assert.Contains(t, body, "data-highlight-leg")
-	assert.Contains(t, body, `data-value-pill="A"`)
+	assert.Contains(t, body, `data-value-pill="good"`)
 	assert.Contains(t, body, "data-chance-pill")
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "James Cook")
@@ -2342,7 +2342,7 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	// receipt. The old implied-chance chip and Build Grade card are gone.
 	assert.Contains(t, body, "data-chance-pill")
 	assert.Contains(t, body, "data-chance-receipt")
-	assert.Contains(t, body, `data-value-pill="A"`)
+	assert.Contains(t, body, `data-value-pill="good"`)
 	assert.Contains(t, body, "data-value-receipt")
 	assert.NotContains(t, body, "51% implied")
 	assert.NotContains(t, body, "data-grade-drawer")
