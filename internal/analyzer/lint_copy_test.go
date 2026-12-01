@@ -92,6 +92,8 @@ func TestLintCopyNeverLectures(t *testing.T) {
 		seen[finding.Code] = true
 		assertRoastCopy(t, finding.Code+" title", finding.Title)
 		assertRoastCopy(t, finding.Code+" detail", finding.Detail)
+		assertValueCopy(t, finding.Code+" title", finding.Title)
+		assertValueCopy(t, finding.Code+" detail", finding.Detail)
 	}
 	for _, code := range []string{
 		"fav_spread_under", "pass_vs_rush", "dog_spread_fav_ml", "trailing_rb",

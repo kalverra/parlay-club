@@ -102,7 +102,7 @@ func (c *lintContext) favSpreadUnder() []LintFinding {
 		involved := append([]Leg{spread}, unders...)
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
-			"fav_spread_under",
+			lintFavSpreadUnder,
 			LintRed,
 			"Favorite and the under",
 			fmt.Sprintf("%s wants a favorite runaway, but %s wants a quiet game. They cannot both be right.",
@@ -131,7 +131,7 @@ func (c *lintContext) passVsRush() []LintFinding {
 		involved := append([]Leg{pass}, rush...)
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
-			"pass_vs_rush",
+			lintPassVsRush,
 			LintRed,
 			"Pass and run on one team",
 			fmt.Sprintf("%s needs the ball in the air, while %s keeps handing it off. One script has to give.",
@@ -162,7 +162,7 @@ func (c *lintContext) dogSpreadFavML() []LintFinding {
 		involved := append([]Leg{dog}, moneylines...)
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
-			"dog_spread_fav_ml",
+			lintDogSpreadFavML,
 			LintRed,
 			"Dog points and the favorite's moneyline",
 			fmt.Sprintf("%s is lining up points, but %s wants the favorite to win outright. The middle has to hold.",
@@ -180,7 +180,7 @@ func (c *lintContext) trailingRB() []LintFinding {
 		involved := match.all()
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
-			"trailing_rb",
+			lintTrailingRB,
 			LintRed,
 			"Trailing back",
 			fmt.Sprintf("%s suggests they will be behind, and trailing teams stop running. %s wants carries.",
@@ -202,7 +202,7 @@ func (c *lintContext) totalContradiction() []LintFinding {
 			subject = ownedSelection(match.Anchor)
 		}
 		findings = append(findings, c.finding(
-			"total_contradiction",
+			lintTotalContradiction,
 			LintRed,
 			"Under and the overs",
 			fmt.Sprintf("%s needs a quiet game, but %s need points. One side is going to lose.",
@@ -224,7 +224,7 @@ func (c *lintContext) blowoutPassing() []LintFinding {
 			subject = ownedSelection(match.Anchor)
 		}
 		findings = append(findings, c.finding(
-			"blowout_passing",
+			lintBlowoutPassing,
 			LintRed,
 			"Blowout and passing volume",
 			fmt.Sprintf("If %s covers, they run the clock in the fourth. %s needs the ball in the air.",
@@ -240,7 +240,7 @@ func (c *lintContext) bookRefuses() []LintFinding {
 	var findings []LintFinding
 	for _, conflict := range ineligibleComboConflicts(c.legs) {
 		findings = append(findings, c.finding(
-			"book_refuses",
+			lintBookRefuses,
 			LintRed,
 			"Books refuse this combo",
 			conflict.Message,
@@ -264,7 +264,7 @@ func (c *lintContext) oneGamePile() []LintFinding {
 			continue
 		}
 		findings = append(findings, c.finding(
-			"one_game_pile",
+			lintOneGamePile,
 			LintYellow,
 			"Everything in one game",
 			fmt.Sprintf("%d legs in one game: %s. One bad quarter takes them all.",
@@ -300,7 +300,7 @@ func (c *lintContext) tdCluster() []LintFinding {
 			continue
 		}
 		findings = append(findings, c.finding(
-			"td_cluster",
+			lintTDCluster,
 			LintYellow,
 			"Touchdown cluster",
 			fmt.Sprintf("%d touchdown bets on one team: %s. They all need the same end zone.",
@@ -316,7 +316,7 @@ func (c *lintContext) bookMayRefuse() []LintFinding {
 	var findings []LintFinding
 	for _, conflict := range restrictedComboConflicts(c.legs) {
 		findings = append(findings, c.finding(
-			"book_may_refuse",
+			lintBookMayRefuse,
 			LintYellow,
 			"Books may block this combo",
 			conflict.Message,
@@ -344,7 +344,7 @@ func (c *lintContext) passCatchStack() []LintFinding {
 		involved := append([]Leg{pass}, receivers...)
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
-			"pass_catch_stack",
+			lintPassCatchStack,
 			LintGreen,
 			"Pass-catch stack",
 			fmt.Sprintf("%s and %s feed each other. A big day for one is a big day for both.",
@@ -377,7 +377,7 @@ func (c *lintContext) favRBTouchdown() []LintFinding {
 		involved := append([]Leg{fav}, touchdowns...)
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
-			"fav_rb_td",
+			lintFavRBTD,
 			LintGreen,
 			"Favorite and his back",
 			fmt.Sprintf("%s should be ahead and running, which is exactly when %s scores.",
@@ -396,7 +396,7 @@ func (c *lintContext) shootoutStack() []LintFinding {
 		owners := mixedOwners(involved)
 		receiver, total := match.Legs[0], match.Legs[1]
 		findings = append(findings, c.finding(
-			"shootout_stack",
+			lintShootoutStack,
 			LintGreen,
 			"Shootout stack",
 			fmt.Sprintf("%s, %s, and game %s all need a track meet. If the game turns into a shootout, they all hit.",
@@ -428,7 +428,7 @@ func (c *lintContext) clockDrainStack() []LintFinding {
 			subject = ownedSelection(match.Anchor)
 		}
 		findings = append(findings, c.finding(
-			"clock_drain_stack",
+			lintClockDrainStack,
 			LintGreen,
 			"Clock-drain stack",
 			fmt.Sprintf("%s covers, %s grinds the clock, and %s stays quiet. One script wins all three.",

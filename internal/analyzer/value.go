@@ -19,7 +19,7 @@ const (
 
 // Explanation is one scoring row. Receipts render these as-is.
 type Explanation struct {
-	Code   string // stable: "chalk_tax", "hold_drag", "key_good_side", "price_best", ...
+	Code   string // stable: explanationChalkTax, explanationHoldDrag, explanationKeyGood, explanationPriceBest, ...
 	Label  string // "Heavy chalk tax"
 	Impact int    // signed points; 0 for an informational row
 	Detail string // "Adds 1.25× and still sinks the ticket about 1 time in 4."
@@ -190,7 +190,7 @@ func chalkTaxRow(odds int) (Explanation, bool) {
 	}
 	decimal := parlay.AmericanToDecimal(odds)
 	return Explanation{
-		Code:   "chalk_tax",
+		Code:   explanationChalkTax,
 		Label:  "Heavy chalk tax",
 		Impact: impact,
 		Detail: fmt.Sprintf("Pays %.2f×. That is a lot of price for a small return.", decimal),
@@ -219,7 +219,7 @@ func holdDragRow(leg Leg, game Game) (Explanation, bool) {
 		detail = fmt.Sprintf("Typical hold here is about %.1f%% (est.), above the 5%% line.", hold*100)
 	}
 	return Explanation{
-		Code:   "hold_drag",
+		Code:   explanationHoldDrag,
 		Label:  "Hold drag",
 		Impact: impact,
 		Detail: detail,
@@ -252,7 +252,7 @@ func keyNumberRow(leg Leg) (Explanation, bool) {
 	case keyLineMatches(line, -2.5), keyLineMatches(line, -6.5),
 		keyLineMatches(line, 3.5), keyLineMatches(line, 7.5):
 		return Explanation{
-			Code:   "key_good_side",
+			Code:   explanationKeyGood,
 			Label:  "Key number",
 			Impact: 3,
 			Detail: fmt.Sprintf("At %+g, the number sits on the good side of the key.", line),
@@ -260,7 +260,7 @@ func keyNumberRow(leg Leg) (Explanation, bool) {
 	case keyLineMatches(line, -3.5), keyLineMatches(line, -7.5),
 		keyLineMatches(line, 2.5), keyLineMatches(line, 6.5):
 		return Explanation{
-			Code:   "key_bad_hook",
+			Code:   explanationKeyBad,
 			Label:  "Bad hook",
 			Impact: -4,
 			Detail: fmt.Sprintf("At %+g, the hook crosses the key the wrong way.", line),
@@ -287,7 +287,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 	switch {
 	case diff >= 2-valuePointSlack:
 		return []Explanation{{
-			Code:   "price_best",
+			Code:   explanationPriceBest,
 			Label:  "Price vs. market",
 			Impact: 4,
 			Detail: fmt.Sprintf("You are %s points better than the median book. Median of %d books.",
@@ -295,7 +295,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 		}}
 	case diff >= 1-valuePointSlack:
 		return []Explanation{{
-			Code:   "price_good",
+			Code:   explanationPriceGood,
 			Label:  "Price vs. market",
 			Impact: 2,
 			Detail: fmt.Sprintf("You are %s points better than the median book. Median of %d books.",
@@ -303,7 +303,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 		}}
 	case diff <= -2+valuePointSlack:
 		return []Explanation{{
-			Code:   "price_poor",
+			Code:   explanationPricePoor,
 			Label:  "Price vs. market",
 			Impact: -5,
 			Detail: fmt.Sprintf("You are %s points over the median book. Median of %d books.",
@@ -311,7 +311,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 		}}
 	case diff <= -1+valuePointSlack:
 		return []Explanation{{
-			Code:   "price_short",
+			Code:   explanationPriceShort,
 			Label:  "Price vs. market",
 			Impact: -2,
 			Detail: fmt.Sprintf("You are %s points over the median book. Median of %d books.",
@@ -332,7 +332,7 @@ func priceThinRow(quote MarketQuote, found bool) Explanation {
 		detail = fmt.Sprintf("Only %d %s priced this one, so there is no market read.", quote.BookCount, noun)
 	}
 	return Explanation{
-		Code:   "price_thin",
+		Code:   explanationPriceThin,
 		Label:  "Price vs. market",
 		Impact: 0,
 		Detail: detail,
@@ -367,28 +367,28 @@ type valueVerdictKey struct {
 }
 
 var valueVerdicts = map[valueVerdictKey]string{
-	{"A", "key_good_side"}: "Right side of 3. Love the number.",
-	{"A", "price_best"}:    "Best price on the board. Easy yes.",
-	{"A", "price_good"}:    "You beat the median. Nice little win.",
-	{"B", "key_good_side"}: "Good number. The rest is fair.",
-	{"B", "price_best"}:    "You beat the median. Solid price.",
-	{"B", "price_good"}:    "Slightly ahead of the market. Take it.",
-	{"B", "key_bad_hook"}:  "The hook is the only wart.",
-	{"B", "hold_drag"}:     "The book takes a bite. Still playable.",
-	{"B", "chalk_tax"}:     "Getting pricey, but the number is fine.",
-	{"C", "chalk_tax"}:     "Expensive insurance. Pays almost nothing and can still sink you.",
-	{"C", "hold_drag"}:     "The book takes a big cut here. You are paying for the privilege.",
-	{"C", "price_short"}:   "You paid over the market. That is a tax you chose.",
-	{"C", "price_poor"}:    "You paid over the market. That is a tax you chose.",
-	{"C", "key_bad_hook"}:  "Wrong side of a key number. That hook costs more than it looks.",
-	{"D", "chalk_tax"}:     "Heavy chalk. The win is nice; the price is not.",
-	{"D", "hold_drag"}:     "Deep hold. Most of the value stays with the book.",
-	{"D", "price_short"}:   "Paying over the market hurts this one.",
-	{"D", "price_poor"}:    "Worst price around. Someone has to take it.",
-	{"D", "key_bad_hook"}:  "Bad hook on top of a bad price.",
-	{"F", "chalk_tax"}:     "Way too much chalk. You are buying a favorite at a bad rate.",
-	{"F", "hold_drag"}:     "The hold eats this one alive.",
-	{"F", "price_poor"}:    "Worst price around, and the market knows it.",
+	{"A", explanationKeyGood}:    "Right side of 3. Love the number.",
+	{"A", explanationPriceBest}:  "Best price on the board. Easy yes.",
+	{"A", explanationPriceGood}:  "You beat the median. Nice little win.",
+	{"B", explanationKeyGood}:    "Good number. The rest is fair.",
+	{"B", explanationPriceBest}:  "You beat the median. Solid price.",
+	{"B", explanationPriceGood}:  "Slightly ahead of the market. Take it.",
+	{"B", explanationKeyBad}:     "The hook is the only wart.",
+	{"B", explanationHoldDrag}:   "The book takes a bite. Still playable.",
+	{"B", explanationChalkTax}:   "Getting pricey, but the number is fine.",
+	{"C", explanationChalkTax}:   "Expensive insurance. Pays almost nothing and can still sink you.",
+	{"C", explanationHoldDrag}:   "The book takes a big cut here. You are paying for the privilege.",
+	{"C", explanationPriceShort}: "You paid over the market. That is a tax you chose.",
+	{"C", explanationPricePoor}:  "You paid over the market. That is a tax you chose.",
+	{"C", explanationKeyBad}:     "Wrong side of a key number. That hook costs more than it looks.",
+	{"D", explanationChalkTax}:   "Heavy chalk. The win is nice; the price is not.",
+	{"D", explanationHoldDrag}:   "Deep hold. Most of the value stays with the book.",
+	{"D", explanationPriceShort}: "Paying over the market hurts this one.",
+	{"D", explanationPricePoor}:  "Worst price around. Someone has to take it.",
+	{"D", explanationKeyBad}:     "Bad hook on top of a bad price.",
+	{"F", explanationChalkTax}:   "Way too much chalk. You are buying a favorite at a bad rate.",
+	{"F", explanationHoldDrag}:   "The hold eats this one alive.",
+	{"F", explanationPricePoor}:  "Worst price around, and the market knows it.",
 }
 
 var valueVerdictFallbacks = map[string]string{

@@ -370,7 +370,7 @@ read it.
 - **No win probability in grades.** A property test grades the same leg at the same hold and price gap across prices
   from `+400` to `−240` and asserts the Value score never changes; only `chalk_tax` moves it past `−250`.
 - **Sum invariants.** For every fixture, `Value.Score == 90 + Σ Rows.Impact` and `Parlay.Score == Σ Rows.Impact`.
-- **Parlay cases.** Seven legs paying `+280` take the full bloat charge. Four `−110` legs across games take none. A Red
+- **Parlay cases.** Seven legs paying `+280` take a 12-point bloat charge. Four `−110` legs across games take none. A Red
   finding moves the score by −8 and the row anchors to `construction-review`. A slip with one unpriced leg grades the
   rest and reports `Ungraded = 1`.
 - **Linter cases.** Each rule in the table fires on its minimal fixture and stays quiet when legs are in different games
@@ -426,7 +426,7 @@ Risk: low (pure functions with no callers yet; table tests cover every rule)
 - [x] Add `Lint` with every Red, Yellow, and Green rule in the design table, extracting the five reused correlation
       predicates and the combo checks so old warnings and new findings share them, plus `Leg.Position` filled by the
       slip and board loaders. Add glossary term Construction linter.
-- [ ] Add `ParlayGrade`, `SweatPacing`, `ReviewSlip`, and `Catalog()`, with parlay, pacing (including DST), and tone
+- [x] Add `ParlayGrade`, `SweatPacing`, `ReviewSlip`, and `Catalog()`, with parlay, pacing (including DST), and tone
       guard tests over every new string. Add glossary terms Parlay grade and Sweat pacing.
 
 ### Phase 2: Switch the slip panel and pick tray

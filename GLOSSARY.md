@@ -71,6 +71,18 @@ The Red, Yellow, and Green checks that look at how a slip's legs fit together. R
 
 _Avoid:_ slip checker, conflict engine
 
+## Parlay grade
+
+A letter from `A` to `F`, with no plus or minus, for a whole slip. It starts from the average Value grade of the graded legs, then moves on bloat (a long build that pays little), a ticket hold above 25%, and each Red construction finding. Unpriced legs are counted and left out of the average; a slip with no priced legs gets no parlay grade. The letter never claims a win chance.
+
+_Avoid:_ ticket edge, slip EV
+
+## Sweat pacing
+
+The shape of a slip's afternoon: its kickoffs grouped into Eastern-time windows from Thursday night through Monday night, a line counting the legs in each window, and a note for a long wait or an all-in-1-PM build. Pacing never moves a grade.
+
+_Avoid:_ sweat score, kickoff score
+
 ## Grade breakdown
 
 The rows that add up to a slip's or leg's one Build grade: Price efficiency, Script, Reach, and Cap. Each row carries
