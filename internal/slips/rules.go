@@ -30,16 +30,16 @@ var (
 	// ErrLegsNotReady is returned when finalizing without every member having
 	// legs_per_member legs.
 	ErrLegsNotReady = errors.New("everyone needs all their legs before finalizing")
-	// ErrSlipNotOpen is returned when a slip setting changes after lock in.
+	// ErrSlipNotOpen is returned when a slip setting or pick changes after the slip is finalized.
 	ErrSlipNotOpen = errors.New("the slip is locked")
-	// ErrNotLocked is returned when unlock matches no lock.
-	ErrNotLocked = errors.New("nobody is locked in")
+	// ErrNotLocked is returned when reopening or marking placed on an OPEN slip.
+	ErrNotLocked = errors.New("the slip is not finalized")
 	// ErrMemberHasLegs is returned when a member with legs is removed.
 	ErrMemberHasLegs = errors.New("delete their legs first")
 	// ErrOwnVote is returned when a member votes on their own leg.
 	ErrOwnVote = errors.New("you can't vote on your own pick")
 	// ErrVotesClosed is returned when the slip is no longer OPEN.
-	ErrVotesClosed = errors.New("votes closed once everyone locked in")
+	ErrVotesClosed = errors.New("votes closed once the slip was finalized")
 	// ErrVoteInvalid is returned when a vote is not up, down, or clear.
 	ErrVoteInvalid = errors.New("vote must be up, down, or clear")
 )
@@ -287,7 +287,7 @@ func (s *Service) UpdateSlip(
 }
 
 // AddLeg adds one pick for the acting member. Membership, the leg limit,
-// kickoff locks, and lock in all apply. The leg's owner is the acting user.
+// kickoff locks, and slip status all apply. The leg's owner is the acting user.
 func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg, error) {
 	now := s.now()
 	var (
@@ -356,7 +356,7 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 }
 
 // AddLegs atomically adds a batch of picks for the acting member. It requires
-// the slip to be OPEN and the member unlocked, skips selections already on the
+// the slip to be OPEN, skips selections already on the
 // member's slip (and duplicates within the batch), checks remaining capacity,
 // validates kickoff/scope for each new leg, and publishes one slip-updated
 // notification if any legs were inserted.
@@ -724,7 +724,7 @@ func slipResult(legs []db.Leg) parlay.Result {
 }
 
 // UpdateLeg changes a leg's pick fields. Only the owner can edit it, and the
-// leg cannot be locked in or kickoff-locked. The owner, slip, result, and
+// slip must be OPEN and the game not kickoff-locked. The owner, slip, result, and
 // grader stay put.
 func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg, error) {
 	now := s.now()
@@ -852,7 +852,7 @@ func (s *Service) Vote(ctx context.Context, actorID, legID int64, value int) err
 }
 
 // DeleteLeg removes one of the acting member's legs. A kickoff-locked leg or a
-// locked-in member cannot delete it.
+// finalized slip cannot delete it.
 func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 	now := s.now()
 	var (

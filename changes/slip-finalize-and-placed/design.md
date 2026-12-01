@@ -251,3 +251,7 @@ covered by handler tests and need phone-width verification)
   `internal/web/wagers_test.go`.
 - [x] Docs: update `docs/concepts/slips.md`, `docs/concepts/export.md`, and `docs/reference/routes.md` to match the
   finalize, reopen, placed, and wager-prefill flow, then run `good-vibes docs lint`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

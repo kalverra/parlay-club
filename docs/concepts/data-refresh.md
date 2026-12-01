@@ -108,7 +108,7 @@ syncs:
 - **Prop load and research:** Tapping "Load them" on the pick board calls `SyncGameProps(ctx, gameID)`. Research sheets,
   the explorer, and `/research/bet` read cached SQLite only and never sync; the `Load props` tap on a targeted game is
   their one paid path.
-- **Slip-lock export enrichment:** When `POST /slips/{id}/lock` transitions a slip to `LOCKED`, `slipHandlers.lockIn`
+- **Slip-lock export enrichment:** When `POST /slips/{id}/finalize` transitions a slip to `LOCKED`, `slipHandlers.finalize`
   calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`, tracked in `s.wg`,
   30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel `marketId` prefixes,
   collecting only the missing markets (`collectMissingExportMarkets`). After one batched free `Events` call and

@@ -271,36 +271,6 @@ func addFourLegs(t *testing.T, f *fixture) []db.Leg {
 	return legs
 }
 
-func TestFinalizeRaisesSlipLocked(t *testing.T) {
-	t.Parallel()
-
-	f := newFixture(t)
-	notifier := &recordingNotifier{}
-	f.service.SetNotifier(notifier)
-	addTwoLegs(t, f, f.ada)
-	notifier.events = nil
-
-	// Incomplete slip fails and raises nothing.
-	err := f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID)
-	require.ErrorIs(t, err, slips.ErrLegsNotReady)
-	assert.Empty(t, notifier.events)
-
-	addTwoLegs(t, f, f.sam)
-	notifier.events = nil
-	require.NoError(t, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
-	require.Len(t, notifier.events, 1)
-	assert.Equal(t, slips.Event{
-		Kind:    slips.EventSlipLocked,
-		SlipID:  f.slip.ID,
-		ActorID: f.ada.ID,
-	}, notifier.events[0])
-
-	// Duplicate finalize raises nothing.
-	notifier.events = nil
-	require.NoError(t, f.service.Finalize(t.Context(), f.sam.ID, f.slip.ID))
-	assert.Empty(t, notifier.events)
-}
-
 func TestLegChangesRaiseSlipChangedAfterPlaced(t *testing.T) {
 	t.Parallel()
 

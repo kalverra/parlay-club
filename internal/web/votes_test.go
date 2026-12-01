@@ -146,7 +146,7 @@ func TestVoteAfterEveryoneLocksInAnswers422(t *testing.T) {
 
 	refused := vote(t, fixture, leg.ID, 1)
 	assert.Equal(t, http.StatusUnprocessableEntity, refused.Code)
-	assert.Contains(t, refused.Body.String(), "votes closed once everyone locked in")
+	assert.Contains(t, refused.Body.String(), "votes closed once the slip was finalized")
 }
 
 func TestVoteRejectsAnUnknownValue(t *testing.T) {

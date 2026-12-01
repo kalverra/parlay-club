@@ -582,10 +582,10 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrGameOutsideScope`    | The game is outside the slip's slate scope.               | that game is outside this slip's slate        |
 | `ErrLegsNotReady`        | Finalize without every member having `legs_per_member`.   | everyone needs all their legs before finalizing |
 | `ErrSlipNotOpen`         | A member, leg, name, limit, or finalize on non-`OPEN`.    | the slip is locked                            |
-| `ErrNotLocked`           | Reopen on non-`LOCKED` or `SetPlaced` on `OPEN`.          | nobody is locked in                           |
+| `ErrNotLocked`           | Reopen on non-`LOCKED` or `SetPlaced` on `OPEN`.          | the slip is not finalized                     |
 | `ErrMemberHasLegs`       | Remove a member who still has legs.                       | delete their legs first                       |
 | `ErrOwnVote`             | The actor votes on their own leg.                         | you can't vote on your own pick               |
-| `ErrVotesClosed`         | A vote after the slip left `OPEN`.                        | votes closed once everyone locked in          |
+| `ErrVotesClosed`         | A vote after the slip left `OPEN`.                        | votes closed once the slip was finalized      |
 | `ErrVoteInvalid`         | A value other than up, down, or clear.                    | vote must be up, down, or clear               |
 | `ErrWagerStakeInvalid`   | Wager stake is not positive or finite.          | stake must be greater than $0            |
 | `ErrWagerOddsInvalid`    | Wager odds are 0 or between -99 and 99.         | odds must be -100 or lower, or +100 or higher |

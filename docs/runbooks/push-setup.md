@@ -176,10 +176,10 @@ scheduler that never runs before anyone has to report a silent phone.
    means a task was not created; read the error and fix the queue path, the token, or the IAM grant.
 4. Confirm the staged reminders arrive at 15, 5, 2, and 1 minutes before the first kickoff (inside each checkpoint's
    window). Tapping one opens `/slips/{id}`.
-5. Confirm only people who still need legs or have not locked in receive them, and that the series does not repeat before
+5. Confirm only `StepPick` members who still owe legs receive them, and that the series does not repeat before
    a later kickoff wave that week.
 
-A task fires but sends nothing is normal when everyone locked in, the slip graded, or the kickoff moved. The response
+A task fires but sends nothing is normal when everyone has all picks in, the slip is finalized, the slip graded, or the kickoff moved. The response
 says which: `{skipped: "stale"}` when the start or status changed, `{skipped: "nobody"}` when every member is done.
 
 ## Rollback
@@ -225,4 +225,4 @@ Re-enable a version and redeploy to restore push; delete the secrets if the pair
 | Queue shows no reminder tasks                 | `REMINDER_QUEUE` or `REMINDER_TOKEN` is missing, or no page load ran `Sync`. Open the app and check the logs. |
 | Logs show `reminders: enqueue` status 403     | The runtime service account lacks `roles/cloudtasks.enqueuer` on the queue. Rerun `deploy/setup.sh`. |
 | Logs show `reminders: cloud tasks scheduler; reminders are off` | `REMINDER_QUEUE` is not a full `projects/.../queues/...` path, or `BASE_URL` is not an `http`/`https` URL. Fix and restart. |
-| Tasks exist but no reminder arrives           | Push is off, the device is unsubscribed, or everyone had already locked in. Check the fire's `{skipped: ...}` response. |
+| Tasks exist but no reminder arrives           | Push is off, the device is unsubscribed, or everyone already has all picks in or the slip is finalized. Check the fire's `{skipped: ...}` response. |

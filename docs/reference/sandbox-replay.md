@@ -54,7 +54,7 @@ later stage moves the same clock to its fixed instant.
 
 The controls page and `POST /dev/sandbox/stage` select one of four situations. Every stage rebuilds the morning baseline
 first, so each control works from any previous state. It then sets the scenario clock and replay stage, saves that
-state, runs the real refresh synchronously, locks every shared member, and records the manifest's scripted manual grades
+state, finalizes the shared slip when the stage locks it, runs the real refresh synchronously, and records the manifest's scripted manual grades
 through `slips.Service.SetLegResult`. It never infers a grade from a score or writes a result column directly.
 
 | Stage | Clock | Visible state |

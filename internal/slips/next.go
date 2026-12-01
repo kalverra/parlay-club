@@ -26,9 +26,9 @@ const (
 	StepFinalize Step = "finalize"
 	// StepWaiting means the viewer has every leg and someone else does not.
 	StepWaiting Step = "waiting"
-	// StepExport means everyone is locked in and the picks can be placed.
+	// StepExport means the slip is finalized and the picks can be placed.
 	StepExport Step = "export"
-	// StepLive means everyone is locked in and at least one leg's game has
+	// StepLive means the slip is finalized and at least one leg's game has
 	// started.
 	StepLive Step = "live"
 	// StepDone means the slip has been graded.
@@ -39,7 +39,7 @@ const (
 type Next struct {
 	Step      Step
 	Need      int        // legs still to pick
-	WaitingOn []string   // names not locked in, in member order
+	WaitingOn []string   // names who still owe legs, in member order
 	Deadline  *time.Time // first kickoff after now; nil when none is left
 	Result    parlay.Result
 }

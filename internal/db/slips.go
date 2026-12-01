@@ -659,37 +659,27 @@ func (s *Store) RemoveSlipMember(ctx context.Context, slipID, userID int64) erro
 // SetSlipMemberPlaced sets or clears one member's placed_at. A nil time clears
 // it. A person who is not on the slip wraps ErrSlipMemberNotFound.
 func (s *Store) SetSlipMemberPlaced(ctx context.Context, slipID, userID int64, at *time.Time) error {
-	return s.setSlipMemberTimestamp(
-		ctx,
-		"UPDATE slip_members SET placed_at = ? WHERE slip_id = ? AND user_id = ?",
-		"placed",
-		slipID,
-		userID,
-		at,
-	)
-}
-
-func (s *Store) setSlipMemberTimestamp(
-	ctx context.Context,
-	query, field string,
-	slipID, userID int64,
-	at *time.Time,
-) error {
 	var value any
 	if at != nil {
 		value = at.UTC().Format(time.RFC3339)
 	}
 
-	result, err := s.conn().ExecContext(ctx, query, value, slipID, userID)
+	result, err := s.conn().ExecContext(
+		ctx,
+		"UPDATE slip_members SET placed_at = ? WHERE slip_id = ? AND user_id = ?",
+		value,
+		slipID,
+		userID,
+	)
 	if err != nil {
-		return fmt.Errorf("set %s for user %d on slip %d: %w", field, userID, slipID, err)
+		return fmt.Errorf("set placed for user %d on slip %d: %w", userID, slipID, err)
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("set %s for user %d on slip %d: %w", field, userID, slipID, err)
+		return fmt.Errorf("set placed for user %d on slip %d: %w", userID, slipID, err)
 	}
 	if affected == 0 {
-		return fmt.Errorf("set %s for user %d on slip %d: %w", field, userID, slipID, ErrSlipMemberNotFound)
+		return fmt.Errorf("set placed for user %d on slip %d: %w", userID, slipID, ErrSlipMemberNotFound)
 	}
 	return nil
 }
