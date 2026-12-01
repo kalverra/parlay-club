@@ -61,6 +61,134 @@
   {{end}}
 {{end}}
 
+{{define "leg-review-pills"}}
+{{if or .Hit.Has .Value.Has}}
+<div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>
+  {{if .Hit.Has}}
+    <details class="relative max-w-full" data-chance-pill="{{.Hit.Band}}">
+      <summary
+        class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold chance-{{.Hit.Band}}"
+        title="Chance to hit {{.Hit.Percent}}"
+      >
+        {{.Hit.Percent}}
+      </summary>
+      <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
+        <p class="font-semibold text-ink">Chance to hit {{.Hit.Percent}}</p>
+        {{if .Hit.SourceLabel}}<p class="mt-0.5 text-ink-muted">{{.Hit.SourceLabel}}</p>{{end}}
+        {{if .Hit.Summary}}<p class="mt-1 text-ink-muted">{{.Hit.Summary}}</p>{{end}}
+        {{if .Hit.PayoutShareText}}<p class="mt-1 text-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
+        {{if .Hit.PayoutMultText}}<p class="mt-0.5 text-ink-muted" data-payout-mult>{{.Hit.PayoutMultText}}</p>{{end}}
+      </div>
+    </details>
+  {{end}}
+  {{if .Value.Has}}
+    <details class="relative max-w-full" data-value-pill="{{.Value.Letter}}">
+      <summary
+        class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Value.Class}}"
+        title="Value grade {{.Value.Letter}} ({{.Value.Score}}/100)"
+      >
+        {{.Value.Letter}}
+      </summary>
+      <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-value-receipt>
+        <p class="font-semibold text-ink">Value grade {{.Value.Letter}} · {{.Value.Score}}/100</p>
+        {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{.Value.Verdict}}</p>{{end}}
+        {{if .Value.Rows}}
+          <ul class="mt-1.5 space-y-1">
+            {{range .Value.Rows}}
+              <li class="flex items-start justify-between gap-2" data-explanation="{{.Code}}">
+                <span class="min-w-0">
+                  <span class="font-medium text-ink">{{.Label}}</span>
+                  {{if .Detail}}<span class="text-ink-muted">{{.Detail}}</span>{{end}}
+                </span>
+                <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
+              </li>
+            {{end}}
+          </ul>
+        {{end}}
+      </div>
+    </details>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "slip-review-row"}}
+<span class="min-w-0">
+  <span class="font-medium text-ink">{{.Label}}</span>
+  {{if .Detail}}<span class="text-ink-muted">{{.Detail}}</span>{{end}}
+  {{if .AnchorHref}}<a href="{{.AnchorHref}}" class="block font-medium text-ink underline decoration-line-strong underline-offset-2">See construction review</a>{{end}}
+</span>
+<span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
+{{end}}
+
+{{define "slip-review"}}
+{{if or .Parlay.Has .Pacing.Line .Lints}}
+<section class="ui-card space-y-3 p-4" data-slip-review>
+  {{if .Parlay.Has}}
+    <details class="space-y-2" data-parlay-grade="{{.Parlay.Letter}}">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-2">
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold {{.Parlay.Class}}">
+            {{.Parlay.Letter}}
+          </span>
+          <span class="truncate text-sm font-semibold text-ink">Parlay grade</span>
+        </span>
+        <span class="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">{{.Parlay.Score}}/100</span>
+      </summary>
+      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-parlay-receipt>
+        {{if .Parlay.Verdict}}<p class="text-sm font-medium text-ink">{{.Parlay.Verdict}}</p>{{end}}
+        <ul class="mt-2 space-y-1 text-xs">
+          {{range .Parlay.Rows}}
+            <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
+              {{template "slip-review-row" .}}
+            </li>
+          {{end}}
+        </ul>
+      </div>
+    </details>
+  {{end}}
+
+  {{if .Pacing.Line}}
+    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-pacing>
+      <p class="text-sm font-medium text-ink" data-pacing-line>{{.Pacing.Line}}</p>
+      {{if .Pacing.Note}}<p class="mt-0.5 text-xs text-ink-muted" data-pacing-note>{{.Pacing.Note}}</p>{{end}}
+    </div>
+  {{end}}
+
+  {{if .Lints}}
+    <section id="construction-review" class="space-y-2" data-construction-review>
+      <h2 class="text-sm font-semibold text-ink">Construction review</h2>
+      {{range .Lints}}
+        <article
+          class="rounded-lg border px-3 py-2 {{.Class}}"
+          data-lint="{{.Code}}"
+          data-lint-severity="{{.SeverityKey}}"
+        >
+          <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
+          <p class="mt-1 text-sm font-medium">{{.Title}}</p>
+          <p class="mt-0.5 text-xs">{{.Detail}}</p>
+          {{if .Legs}}
+            <ul class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+              {{range .Legs}}
+                <li>
+                  <a
+                    href="#slip-leg-{{.LegID}}"
+                    class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
+                  >
+                    {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
+                  </a>
+                </li>
+              {{end}}
+            </ul>
+          {{end}}
+        </article>
+      {{end}}
+    </section>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+
 {{define "slip-panel"}}
 <div
   id="slip-panel"
@@ -241,7 +369,7 @@
         <ul class="mt-3 space-y-2">
           {{range .Legs}}
             {{$leg := .}}
-            <li class="rounded-lg border border-line px-3 py-2.5" data-live-leg="{{.ID}}">
+            <li id="slip-leg-{{.ID}}" class="rounded-lg border border-line px-3 py-2.5" data-live-leg="{{.ID}}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
@@ -261,6 +389,7 @@
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       <span class="ui-odds">{{.Odds}}</span>
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                      {{template "leg-review-pills" .Review}}
                       {{if .CanGrade}}
                         <details class="relative">
                           <summary
@@ -342,6 +471,8 @@
         </ul>
       </section>
     {{end}}
+
+    {{template "slip-review" .Slip.Review}}
 
     {{if gt .Slip.LockedIn 0}}
       <form hx-post="/slips/{{.Slip.ID}}/unlock" hx-target="#slip-panel" hx-swap="outerHTML">
@@ -524,7 +655,7 @@
       <ul class="mt-3 space-y-2">
         {{range .Legs}}
           {{$leg := .}}
-          <li class="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
+          <li id="slip-leg-{{.ID}}" class="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
             <div class="flex min-w-0 flex-1 items-start gap-2.5">
               {{- if .PlayerHeadshot -}}
                 {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
@@ -613,9 +744,7 @@
                     {{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-nfelo" $.Slip.ID) "Label" "What this model chip means")}}
                   </span>
                 {{end}}
-                {{if or .Grade.Letter .Grade.ThinData}}
-                  {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d#leg-grades" $.Slip.ID) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
-                {{end}}
+                {{template "leg-review-pills" .Review}}
                 {{if .CanGrade}}
                   <details class="relative">
                     <summary
@@ -716,52 +845,7 @@
     </form>
   {{end}}
 
-  <section class="ui-card p-4">
-    <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-ink">Analyzer</h2>
-      <a
-        href="/docs/grading?from=/slips/{{.Slip.ID}}"
-        class="text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
-        >How grading works</a
-      >
-    </div>
-    {{if or .Slip.Analyzer.Grade.Letter .Slip.Analyzer.Grade.ThinData}}
-      <div class="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5 space-y-1.5">
-        {{template "build-grade-l1" (dict "Grade" .Slip.Analyzer.Grade "HeaderLabel" (printf "Slip build grade: %s (%d/100)" .Slip.Analyzer.Grade.DisplayGrade .Slip.Analyzer.Grade.Score) "GuideHref" (printf "/docs/grading?from=/slips/%d#slip-grade" .Slip.ID) "IsSlip" true "Label" "Build grade:" "EmptyText" "Weighted leg average with no extra correlation or drag adjustments." "ShowVegas" true)}}
-        {{if .Slip.Analyzer.Grade.Summary}}
-          <p class="text-xs text-ink-muted">{{.Slip.Analyzer.Grade.Summary}}</p>
-        {{else if .Slip.Analyzer.Grade.ThinReason}}
-          <p class="text-xs text-ink-muted" data-thin-reason>{{.Slip.Analyzer.Grade.ThinReason}}</p>
-        {{end}}
-      </div>
-    {{end}}
-    {{if .Slip.Analyzer.Clean}}
-      <p class="mt-2 rounded-lg border border-grade-clean bg-grade-clean-soft px-3 py-2 text-sm text-grade-clean-ink">
-        Looks clean
-      </p>
-    {{else}}
-      <ul class="mt-2 space-y-2">
-        {{range .Slip.Analyzer.Warnings}}
-          <li class="rounded-lg border px-3 py-2 {{.Class}}" data-rule="{{.Rule}}">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-xs font-semibold uppercase tracking-wide">{{.Severity}}</p>
-              {{template "help-bubble" (dict "Href" (printf "/docs/grading?from=/slips/%d#rule-%s" $.Slip.ID .Rule) "Label" (printf "Why the %s rule fired" .Rule))}}
-            </div>
-            <p class="mt-1 text-sm font-medium">{{.Message}}</p>
-            {{if .Legs}}
-              <ul class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                {{range .Legs}}
-                  <li class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink">
-                    {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
-                  </li>
-                {{end}}
-              </ul>
-            {{end}}
-          </li>
-        {{end}}
-      </ul>
-    {{end}}
-  </section>
+  {{template "slip-review" .Slip.Review}}
   {{end}}
 </div>
 {{end}}

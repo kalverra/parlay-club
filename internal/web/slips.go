@@ -258,7 +258,7 @@ type SlipView struct {
 	Payout           PayoutView
 	Wager            WagerView
 	Activity         []ActivityView
-	Analyzer         AnalyzerView
+	Review           SlipReviewView
 	Siblings         []SiblingSlipView
 }
 
@@ -317,7 +317,7 @@ type LegView struct {
 	ImpliedHuman    string
 	Model           string // nfelo chip; "" when there is no fresh model
 	SplitLine       string
-	Grade           GradeView
+	Review          LegReviewView
 	Result          string
 	GradedBy        string
 	Owner           User
@@ -2095,20 +2095,11 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	names, owners, viewerIsMember := slipMemberIndex(members, user.ID, hasUser)
 
 	open := slip.Status == db.SlipOpen
-	target := 0
-	if open {
-		target = slips.TargetLegs(len(members), slip.LegsPerMember, len(legs))
-	}
 	now := h.deps.now()
 	gamesByID, playerStats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
-	analysis, legGrades := analyzerView(
-		legs,
-		gamesByID,
-		playerStats,
-		names,
-		h.deps.GradingEngine,
-		target,
-	)
+	analyzerLegs := analyzerLegsForSlip(legs, names)
+	analyzer.FillPositions(analyzerLegs, playerStats)
+	review := newSlipReviewView(analyzer.ReviewSlip(analyzerLegs, gamesByID), legs, names)
 	media, err := h.legMedia(ctx, legs, allWeekGames)
 	if err != nil {
 		return SlipPage{}, err
@@ -2137,7 +2128,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		names,
 		owners,
 		gamesByID,
-		legGrades,
+		review.Legs,
 		media,
 		open,
 		liveMode,
@@ -2206,7 +2197,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		LiveGames:        liveGames,
 		Live:             slipLiveView(slipProg, liveMode),
 		Activity:         activity,
-		Analyzer:         analysis,
+		Review:           review,
 		Siblings:         siblings,
 	}
 
@@ -2603,7 +2594,7 @@ func legViews(
 	names map[int64]string,
 	owners map[int64]User,
 	games map[string]analyzer.Game,
-	legGrades map[int64]GradeView,
+	legReviews map[int64]LegReviewView,
 	media legMediaIndex,
 	open, liveMode, hasUser, viewerIsMember bool,
 	viewerID int64,
@@ -2639,7 +2630,7 @@ func legViews(
 			ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
 			Model:         legModel(leg, games),
 			SplitLine:     splitLines[leg.ID],
-			Grade:         legGrades[leg.ID],
+			Review:        legReviews[leg.ID],
 			Result:        string(leg.Result),
 			GradedBy:      legGradedBy(leg.GradedBy),
 			Owner:         owners[leg.UserID],

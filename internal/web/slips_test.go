@@ -21,7 +21,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/live"
@@ -2625,101 +2624,65 @@ func TestSlipPanelSSERefreshesLiveProgress(t *testing.T) {
 	assert.Contains(t, panelBody, "Live chance 100%")
 }
 
-func TestSlipPanelGradeSummaryStripV2AndV1Fallback(t *testing.T) {
+func TestSlipPanelRendersReviewPillsParlayGradeAndConstructionReview(t *testing.T) {
 	t.Parallel()
 
-	t.Run("v2 multi-leg slip and legs render summary strip without +EV copy", func(t *testing.T) {
-		t.Parallel()
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	seedAGradeBoardForHubTest(t, fixture, game)
 
-		fixture := newSlipFixtureWithEngine(t, analyzer.EngineV2)
-		game := addGame(t, fixture, gameKickoff())
-		addGameOdds(t, fixture.store, game.ID)
-		seedAGradeBoardForHubTest(t, fixture, game)
-
-		addStoredLeg(t, fixture, db.Leg{
-			UserID:     fixture.user.ID,
-			GameID:     new(game.ID),
-			MarketType: "PASS_YDS",
-			Selection:  "Josh Allen Over 245.5 Pass Yds",
-			Team:       new("BUF"),
-			PlayerID:   new("3918298"),
-			PlayerName: new("Josh Allen"),
-			Side:       new("OVER"),
-			Line:       new(245.5),
-			Odds:       -110,
-		})
-		addStoredLeg(t, fixture, db.Leg{
-			UserID:     fixture.user.ID,
-			GameID:     new(game.ID),
-			MarketType: "RUSH_YDS",
-			Selection:  "James Cook Over 65.5 Rush Yds",
-			Team:       new("BUF"),
-			PlayerID:   new("4379399"),
-			PlayerName: new("James Cook"),
-			Side:       new("OVER"),
-			Line:       new(65.5),
-			Odds:       -110,
-		})
-
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-			nil,
-		)
-		fixture.handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code)
-
-		body := html.UnescapeString(rec.Body.String())
-		assert.Contains(t, body, "data-market-reality")
-		assert.Contains(t, body, "Model Context")
-		assert.Contains(t, body, "Book hold / vig")
-		assert.GreaterOrEqual(t, strings.Count(body, "data-market-reality"), 3, "2 legs + 1 slip market reality")
-		assert.NotContains(t, body, "+EV")
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerID:   new("3918298"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "RUSH_YDS",
+		Selection:  "James Cook Over 65.5 Rush Yds",
+		Team:       new("BUF"),
+		PlayerID:   new("4379399"),
+		PlayerName: new("James Cook"),
+		Side:       new("OVER"),
+		Line:       new(65.5),
+		Odds:       -110,
 	})
 
-	t.Run("v1 fallback omits summary strip", func(t *testing.T) {
-		t.Parallel()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
 
-		fixture := newSlipFixtureWithEngine(t, analyzer.EngineV1)
-		game := addGame(t, fixture, gameKickoff())
-
-		addStoredLeg(t, fixture, db.Leg{
-			UserID:     fixture.user.ID,
-			GameID:     new(game.ID),
-			MarketType: "SPREAD",
-			Selection:  "BUF -7.5",
-			Team:       new("BUF"),
-			Side:       new("TEAM"),
-			Line:       new(-7.5),
-			Odds:       -110,
-		})
-		addStoredLeg(t, fixture, db.Leg{
-			UserID:     fixture.user.ID,
-			GameID:     new(game.ID),
-			MarketType: "PASS_YDS",
-			Selection:  "Josh Allen Over 245.5 Pass Yds",
-			Team:       new("BUF"),
-			PlayerName: new("Josh Allen"),
-			Side:       new("OVER"),
-			Line:       new(245.5),
-			Odds:       -110,
-		})
-
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-			nil,
-		)
-		fixture.handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code)
-
-		body := html.UnescapeString(rec.Body.String())
-		assert.NotContains(t, body, "data-market-reality")
-	})
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, "data-leg-review")
+	assert.Contains(t, body, `data-chance-pill="`)
+	assert.Contains(t, body, "data-chance-receipt")
+	assert.Contains(t, body, `data-value-pill="`)
+	assert.Contains(t, body, "data-value-receipt")
+	assert.Contains(t, body, `data-parlay-grade="`)
+	assert.Contains(t, body, "data-parlay-receipt")
+	assert.Contains(t, body, "data-pacing-line")
+	assert.Contains(t, body, "data-construction-review")
+	assert.Contains(t, body, `data-lint="pass_vs_rush"`)
+	assert.NotContains(t, body, "data-market-reality")
+	assert.NotContains(t, body, "data-slip-diagnostics")
+	assert.NotContains(t, body, "data-grade-drawer")
+	assert.NotContains(t, body, "data-rule=")
+	assert.NotContains(t, body, "+EV")
 }
 
 func TestSlipPanelRendersSideBadgesForOULegs(t *testing.T) {

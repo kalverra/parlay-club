@@ -39,6 +39,52 @@ func TestStaticAssetsEmbedded(t *testing.T) {
 
 // TestVendoredHTMX keeps the vendored library named with its version, which is
 // also how the templates reference it.
+// TestChanceThemeTokensAndClasses keeps the four neutral chance tints in every
+// theme and out of the grade, danger, warning, and positive palettes.
+func TestChanceThemeTokensAndClasses(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	themes := []string{"paper-turf", "redzone", "almanac"}
+	tokens := []string{"--chance-1", "--chance-2", "--chance-3", "--chance-4"}
+
+	for _, theme := range themes {
+		t.Run("theme_"+theme, func(t *testing.T) {
+			t.Parallel()
+
+			blockPattern := regexp.MustCompile(`(?s)\[data-theme="` + regexp.QuoteMeta(theme) + `"\]\s*\{([^}]*)\}`)
+			match := blockPattern.FindStringSubmatch(inputCSS)
+			require.Len(t, match, 2, "missing theme block for %s", theme)
+			block := match[1]
+
+			for _, token := range tokens {
+				valPattern := regexp.MustCompile(regexp.QuoteMeta(token) + `\s*:\s*([^;]+);`)
+				valMatch := valPattern.FindStringSubmatch(block)
+				require.Len(t, valMatch, 2, "missing %s in theme %s", token, theme)
+				val := strings.TrimSpace(valMatch[1])
+				assert.NotEmpty(t, val, "empty %s in theme %s", token, theme)
+				for _, reserved := range []string{"--positive", "--danger", "--warning", "--grade-"} {
+					assert.NotContains(t, val, reserved, "%s in theme %s must not reuse %s", token, theme, reserved)
+				}
+			}
+
+			assert.Contains(t, compiledCSS, "--chance-1", "compiled app.css missing chance tokens for %s", theme)
+		})
+	}
+
+	for _, class := range []string{"chance-1", "chance-2", "chance-3", "chance-4"} {
+		assert.Contains(t, inputCSS, "."+class)
+		assert.Contains(t, compiledCSS, "."+class)
+	}
+}
+
 func TestVendoredHTMX(t *testing.T) {
 	t.Parallel()
 

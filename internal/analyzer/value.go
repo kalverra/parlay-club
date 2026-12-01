@@ -38,6 +38,36 @@ type HitChance struct {
 	PayoutShare float64 // share of a ticket's multiplier; 0 off a slip
 }
 
+// SourceLabel names where the chance came from. It is empty when the leg has
+// no chance to show.
+func (h HitChance) SourceLabel() string {
+	switch {
+	case h.NoVig:
+		return "Fair no-vig chance"
+	case h.Percent != "":
+		return "Implied from the price"
+	default:
+		return ""
+	}
+}
+
+// PayoutShareLine explains a leg's part of the ticket multiplier. It is empty
+// off a slip or when the leg has no price.
+func (h HitChance) PayoutShareLine() string {
+	if h.PayoutShare <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("Carries %d%% of the ticket's payout.", int(math.Round(h.PayoutShare*100)))
+}
+
+// PayoutMultLine names the leg's decimal payout.
+func (h HitChance) PayoutMultLine() string {
+	if h.PayoutMult <= 1 {
+		return ""
+	}
+	return fmt.Sprintf("Pays %.2f×.", h.PayoutMult)
+}
+
 // ValueGrade is what a leg's price is worth against the market.
 type ValueGrade struct {
 	Letter  string // "" when the leg has no price or no known market

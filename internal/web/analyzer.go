@@ -161,6 +161,7 @@ type AnalyzerWarningView struct {
 
 // AnalyzerLegView is one leg a warning names, with the person who owns it.
 type AnalyzerLegView struct {
+	LegID     int64
 	OwnerID   int64
 	Owner     string
 	Selection string
@@ -367,6 +368,7 @@ func analyzerView(
 				continue
 			}
 			card.Legs = append(card.Legs, AnalyzerLegView{
+				LegID:     leg.ID,
 				OwnerID:   leg.UserID,
 				Owner:     names[leg.UserID],
 				Selection: leg.Selection,

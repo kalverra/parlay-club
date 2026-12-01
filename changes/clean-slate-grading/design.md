@@ -436,7 +436,7 @@ on the old engine)
 
 Risk: high (phone UI on the busiest screens, partly covered by handler tests only)
 
-- [ ] Render the slip panel from `ReviewSlip`: two pills with `<details>` receipts on each leg, the Parlay grade card
+- [x] Render the slip panel from `ReviewSlip`: two pills with `<details>` receipts on each leg, the Parlay grade card
       with its rows and `#construction-review` link, the pacing line and note, and the Construction review banners with
       leg chips; add the `--chance-1`…`--chance-4` tokens for both themes; remove the old slip grade, role chip, Reach
       chip, On pace chip, signal pills, and warning cards from the slip templates; handler tests assert the new markup

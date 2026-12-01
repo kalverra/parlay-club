@@ -96,6 +96,11 @@
   --grade-solid-soft: #e2ebf5;
   --grade-solid-ink: #1e3a5f;
 
+  --chance-1: #d6d3d1;
+  --chance-2: #e7e5e4;
+  --chance-3: #f5f5f4;
+  --chance-4: transparent;
+
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
   --font-head: "Inter", system-ui, -apple-system, sans-serif;
   --font-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
@@ -146,6 +151,11 @@
   --grade-solid-soft: rgb(96 165 250 / 0.15);
   --grade-solid-ink: #bfdbfe;
 
+  --chance-1: #44403c;
+  --chance-2: #2b2926;
+  --chance-3: #1f1e1c;
+  --chance-4: transparent;
+
   --font-body: "Inter", system-ui, -apple-system, sans-serif;
   --font-head: "Barlow Condensed", "Inter", system-ui, sans-serif;
   --font-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
@@ -195,6 +205,11 @@
   --grade-solid: #1d4ed8;
   --grade-solid-soft: #bfdbfe;
   --grade-solid-ink: #1e3a8a;
+
+  --chance-1: #e7e5e4;
+  --chance-2: #f5f5f4;
+  --chance-3: #fafaf9;
+  --chance-4: transparent;
 
   --font-body: "Space Grotesk", system-ui, -apple-system, sans-serif;
   --font-head: "Space Grotesk", system-ui, -apple-system, sans-serif;
@@ -393,6 +408,51 @@
     border-color: var(--line-strong);
     background-color: var(--surface-2);
     color: var(--ink-muted);
+  }
+
+  /* Neutral chance tints step from filled to outlined, so a long shot never
+     reads as a bad pick. The text color stays the theme ink. */
+  .chance-1,
+  .chance-2,
+  .chance-3,
+  .chance-4 {
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+
+  .chance-1 {
+    background-color: var(--chance-1);
+  }
+
+  .chance-2 {
+    background-color: var(--chance-2);
+  }
+
+  .chance-3 {
+    background-color: var(--chance-3);
+  }
+
+  .chance-4 {
+    background-color: var(--chance-4);
+  }
+
+  /* Construction findings keep their own severity colors. */
+  .lint-red {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .lint-yellow {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  .lint-green {
+    border-color: var(--grade-clean);
+    background-color: var(--grade-clean-soft);
+    color: var(--grade-clean-ink);
   }
 
   /* Semantic analyzer warning severities */

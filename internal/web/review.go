@@ -1,0 +1,227 @@
+package web
+
+import (
+	"fmt"
+	"strconv"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+// SlipReviewView is the slip panel's grading panel: the per-leg pills, the
+// whole-ticket grade, the kickoff pacing, and the construction banners.
+type SlipReviewView struct {
+	Legs   map[int64]LegReviewView
+	Parlay ParlayGradeView
+	Pacing PacingView
+	Lints  []LintView
+}
+
+// LegReviewView is the two pills on one leg and the receipts behind them.
+type LegReviewView struct {
+	Hit   HitChanceView
+	Value ValuePillView
+}
+
+// HitChanceView is the tinted chance pill and its receipt.
+type HitChanceView struct {
+	Has             bool
+	Percent         string
+	Band            int
+	Summary         string
+	SourceLabel     string
+	PayoutShareText string
+	PayoutMultText  string
+}
+
+// ValuePillView is the letter pill and its receipt.
+type ValuePillView struct {
+	Has     bool
+	Letter  string
+	Class   string
+	Score   int
+	Verdict string
+	Rows    []ExplanationView
+}
+
+// ParlayGradeView is the whole-ticket grade card.
+type ParlayGradeView struct {
+	Has     bool
+	Letter  string
+	Class   string
+	Score   int
+	Verdict string
+	Rows    []ExplanationView
+}
+
+// ExplanationView is one scoring row a receipt renders as-is.
+type ExplanationView struct {
+	Code       string
+	Label      string
+	Impact     int
+	ImpactText string
+	Detail     string
+	AnchorHref string
+	Positive   bool
+	Negative   bool
+}
+
+// PacingView is the kickoff-window line and its note.
+type PacingView struct {
+	Line string
+	Note string
+}
+
+// LintView is one construction finding rendered as a banner.
+type LintView struct {
+	Code          string
+	SeverityLabel string
+	SeverityKey   string
+	Class         string
+	Title         string
+	Detail        string
+	Legs          []AnalyzerLegView
+}
+
+// newSlipReviewView maps the analyzer's review into template slots. It never
+// writes grading copy; every sentence comes from the analyzer's structs.
+func newSlipReviewView(
+	review analyzer.SlipReview,
+	legs []db.Leg,
+	names map[int64]string,
+) SlipReviewView {
+	view := SlipReviewView{
+		Legs:   make(map[int64]LegReviewView, len(review.Legs)),
+		Pacing: PacingView{Line: review.Pacing.Line, Note: review.Pacing.Note},
+	}
+	for _, report := range review.Legs {
+		view.Legs[report.LegID] = legReviewView(report)
+	}
+	view.Parlay = parlayGradeView(review.Parlay)
+	view.Lints = lintViews(review.Lints, legs, names)
+	return view
+}
+
+func legReviewView(report analyzer.LegReport) LegReviewView {
+	view := LegReviewView{
+		Hit:   hitChanceView(report.Hit),
+		Value: valuePillView(report.Value),
+	}
+	return view
+}
+
+func hitChanceView(hit analyzer.HitChance) HitChanceView {
+	return HitChanceView{
+		Percent:         hit.Percent,
+		Band:            hit.Band,
+		Summary:         hit.Summary,
+		Has:             hit.Percent != "",
+		SourceLabel:     hit.SourceLabel(),
+		PayoutShareText: hit.PayoutShareLine(),
+		PayoutMultText:  hit.PayoutMultLine(),
+	}
+}
+
+func valuePillView(value analyzer.ValueGrade) ValuePillView {
+	if value.Letter == "" {
+		return ValuePillView{}
+	}
+	view := ValuePillView{
+		Has:     true,
+		Letter:  value.Letter,
+		Class:   gradeClass(value.Letter),
+		Score:   value.Score,
+		Verdict: value.Verdict,
+	}
+	for _, row := range value.Facts() {
+		view.Rows = append(view.Rows, explanationView(row))
+	}
+	return view
+}
+
+func parlayGradeView(grade analyzer.ParlayGrade) ParlayGradeView {
+	if grade.Letter == "" {
+		return ParlayGradeView{}
+	}
+	view := ParlayGradeView{
+		Has:     true,
+		Letter:  grade.Letter,
+		Class:   gradeClass(grade.Letter),
+		Score:   grade.Score,
+		Verdict: grade.Verdict,
+	}
+	for _, row := range grade.Rows {
+		view.Rows = append(view.Rows, explanationView(row))
+	}
+	return view
+}
+
+func explanationView(row analyzer.Explanation) ExplanationView {
+	view := ExplanationView{
+		Code:     row.Code,
+		Label:    row.Label,
+		Impact:   row.Impact,
+		Detail:   row.Detail,
+		Positive: row.Impact > 0,
+		Negative: row.Impact < 0,
+	}
+	switch {
+	case row.Impact > 0:
+		view.ImpactText = fmt.Sprintf("+%d", row.Impact)
+	case row.Impact < 0:
+		view.ImpactText = strconv.Itoa(row.Impact)
+	default:
+		view.ImpactText = "0"
+	}
+	if row.Anchor != "" {
+		view.AnchorHref = "#" + row.Anchor
+	}
+	return view
+}
+
+func lintViews(findings []analyzer.LintFinding, legs []db.Leg, names map[int64]string) []LintView {
+	if len(findings) == 0 {
+		return nil
+	}
+	byID := make(map[int64]db.Leg, len(legs))
+	for _, leg := range legs {
+		byID[leg.ID] = leg
+	}
+	views := make([]LintView, 0, len(findings))
+	for _, finding := range findings {
+		label, key, class := lintSeverity(finding.Severity)
+		view := LintView{
+			Code:          finding.Code,
+			SeverityLabel: label,
+			SeverityKey:   key,
+			Class:         class,
+			Title:         finding.Title,
+			Detail:        finding.Detail,
+		}
+		for _, id := range finding.LegIDs {
+			leg, ok := byID[id]
+			if !ok {
+				continue
+			}
+			view.Legs = append(view.Legs, AnalyzerLegView{
+				LegID:     leg.ID,
+				OwnerID:   leg.UserID,
+				Owner:     names[leg.UserID],
+				Selection: leg.Selection,
+			})
+		}
+		views = append(views, view)
+	}
+	return views
+}
+
+func lintSeverity(severity analyzer.LintSeverity) (label, key, class string) {
+	switch severity {
+	case analyzer.LintRed:
+		return "Red", "red", "lint-red"
+	case analyzer.LintYellow:
+		return "Yellow", "yellow", "lint-yellow"
+	default:
+		return "Green", "green", "lint-green"
+	}
+}

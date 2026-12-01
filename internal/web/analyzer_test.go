@@ -71,18 +71,103 @@ func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
 	text := html.UnescapeString(body)
-	assert.Contains(t, body, `data-rule="blowout_passing"`)
-	assert.Contains(t, body, `data-rule="hook"`)
+	assert.Contains(t, body, `data-lint="blowout_passing"`)
+	assert.Contains(t, body, `data-lint-severity="red"`)
 	assert.Contains(t, text, "Ada's BUF -7.5")
 	assert.Contains(t, text, "Sam's Josh Allen Over 245.5 Pass Yds")
-	assert.Contains(t, text, "Ada · BUF -7.5", "each card lists the legs with their owners")
+	assert.Contains(t, text, "Ada · BUF -7.5", "each banner chip lists the legs with their owners")
 	assert.Contains(t, text, "Sam · Josh Allen Over 245.5 Pass Yds")
-	assert.Less(t, strings.Index(body, `data-rule="blowout_passing"`),
-		strings.Index(body, `data-rule="hook"`), "the stable rule order keeps the spread warning first")
+	assert.Contains(t, body, `href="#slip-leg-`)
 	assert.NotContains(t, body, "Looks clean")
 }
 
-func TestSlipPanelBannerLooksCleanWithNoWarnings(t *testing.T) {
+// TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners covers the cleaned
+// slip panel: two receipts on each leg, a Parlay grade card, pacing, and the
+// construction banners, with none of the old grade chips or warning cards.
+func TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -7.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-7.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "TOTAL",
+		Selection:  "Under 47.5",
+		Side:       new("UNDER"),
+		Line:       new(47.5),
+		Odds:       -110,
+	})
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusOK, recorder.Code)
+
+	body := html.UnescapeString(recorder.Body.String())
+	for _, marker := range []string{
+		"data-leg-review",
+		`data-chance-pill="`,
+		"data-chance-receipt",
+		`data-value-pill="`,
+		"data-value-receipt",
+		`data-parlay-grade="`,
+		"data-parlay-receipt",
+		`data-parlay-row="`,
+		"data-pacing-line",
+		"data-construction-review",
+		`data-lint="`,
+		`href="#construction-review"`,
+		`id="slip-leg-`,
+		`href="#slip-leg-`,
+	} {
+		assert.Contains(t, body, marker)
+	}
+	for _, old := range []string{
+		"data-grade-scope",
+		"data-leg-grade",
+		"data-slip-grade",
+		"data-grade-drawer",
+		"data-build-descriptor",
+		"data-leg-role",
+		"data-reach-chip",
+		"data-on-pace-chip",
+		"data-signal-pill",
+		"data-rule=",
+		"Looks clean",
+	} {
+		assert.NotContains(t, body, old)
+	}
+}
+
+func TestSlipPanelConstructionReviewStaysQuietWithNoFindings(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -98,8 +183,10 @@ func TestSlipPanelBannerLooksCleanWithNoWarnings(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
-	assert.Contains(t, body, "Looks clean")
+	assert.NotContains(t, body, "data-construction-review")
+	assert.NotContains(t, body, "data-lint=")
 	assert.NotContains(t, body, "data-rule=")
+	assert.NotContains(t, body, "Looks clean")
 }
 
 // TestSlipPanelUsesNfeloOnlyWhenFreshAndScheduled checks the two guards that
@@ -181,17 +268,12 @@ func TestSlipPanelUsesNfeloOnlyWhenFreshAndScheduled(t *testing.T) {
 
 			require.Equal(t, http.StatusOK, recorder.Code)
 			body := html.UnescapeString(recorder.Body.String())
-			require.Contains(t, body, `data-rule="hook"`, "the hook still fires without a model")
-			require.Contains(t, body, `data-rule="blowout_passing"`)
+			require.Contains(t, body, `data-lint="blowout_passing"`)
 
 			if test.wantModel {
-				assert.Contains(t, body, "nfelo has it nearer -10, so the hook matters less.")
 				assert.Contains(t, body, "nfelo -10.0", "the spread leg carries the model chip")
 				return
 			}
-			assert.NotContains(t, body, "nfelo has it nearer")
-			assert.NotContains(t, body, "nfelo has it closer to")
-			assert.NotContains(t, body, "nfelo sees it near the number too")
 			assert.NotContains(t, body, "nfelo -10.0", "a stale or live game shows no chip")
 		})
 	}
@@ -310,135 +392,6 @@ func TestSlipLegRowShowsModelOnlyForSpreadAndMoneyline(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(body, "nfelo "), "a total gets no chip")
 	assert.Contains(t, body, `class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted"`,
 		"the chip shares the wrapping row beside the odds")
-}
-
-// TestSlipPanelBannerShowsMedianTrap verifies that stored player_gamelogs
-// feed the analyzer and render the median_trap warning card on the slip panel.
-func TestSlipPanelBannerShowsMedianTrap(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-
-	err := fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
-		AthleteID:   "4430755",
-		GamesPlayed: 5,
-		StatsJSON:   `{"REC_YDS":[41.0, 41.0, 41.0, 41.0, 126.0]}`,
-		UpdatedAt:   time.Now().UTC(),
-	})
-	require.NoError(t, err)
-
-	addStoredLeg(t, fixture, db.Leg{
-		UserID:     fixture.user.ID,
-		GameID:     new(game.ID),
-		MarketType: "REC_YDS",
-		Selection:  "Khalil Shakir Over 52.5 Rec Yds",
-		Team:       new("BUF"),
-		PlayerID:   new("4430755"),
-		PlayerName: new("Khalil Shakir"),
-		Side:       new("OVER"),
-		Line:       new(52.5),
-		Odds:       -110,
-	})
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodGet,
-		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-		nil,
-	)
-	fixture.handler.ServeHTTP(recorder, request)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	body := recorder.Body.String()
-	text := html.UnescapeString(body)
-
-	assert.Contains(t, body, `data-rule="median_trap"`)
-	assert.Contains(t, text, "Khalil Shakir's last-5 median is 41 yards, so 52.5 is a stretch.")
-	assert.Contains(t, text, "His 58-yard average is propped up by one big game.")
-	assert.Contains(t, text, "Ada · Khalil Shakir Over 52.5 Rec Yds")
-}
-
-// TestSlipPanelBannerMedianTrapQuietCases checks that median_trap stays quiet
-// when the line is safe, the player is unmatched, or no gamelogs exist.
-func TestSlipPanelBannerMedianTrapQuietCases(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		playerID  *string
-		hasLog    bool
-		line      float64
-		statsJSON string
-	}{
-		{
-			name:      "line at or below median",
-			playerID:  new("4430755"),
-			hasLog:    true,
-			line:      40.5,
-			statsJSON: `{"REC_YDS":[41.0, 41.0, 41.0, 41.0, 126.0]}`,
-		},
-		{
-			name:      "unmatched player",
-			playerID:  nil,
-			hasLog:    false,
-			line:      52.5,
-			statsJSON: ``,
-		},
-		{
-			name:      "no gamelog in store",
-			playerID:  new("9999999"),
-			hasLog:    false,
-			line:      52.5,
-			statsJSON: ``,
-		},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-
-			fixture := newSlipFixture(t, 2)
-			game := addGame(t, fixture, gameKickoff())
-
-			if test.hasLog && test.playerID != nil {
-				err := fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
-					AthleteID:   *test.playerID,
-					GamesPlayed: 5,
-					StatsJSON:   test.statsJSON,
-					UpdatedAt:   time.Now().UTC(),
-				})
-				require.NoError(t, err)
-			}
-
-			addStoredLeg(t, fixture, db.Leg{
-				UserID:     fixture.user.ID,
-				GameID:     new(game.ID),
-				MarketType: "REC_YDS",
-				Selection:  "Khalil Shakir Over Rec Yds",
-				Team:       new("BUF"),
-				PlayerID:   test.playerID,
-				PlayerName: new("Khalil Shakir"),
-				Side:       new("OVER"),
-				Line:       new(test.line),
-				Odds:       -110,
-			})
-
-			recorder := httptest.NewRecorder()
-			request := httptest.NewRequestWithContext(
-				t.Context(),
-				http.MethodGet,
-				fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-				nil,
-			)
-			fixture.handler.ServeHTTP(recorder, request)
-
-			require.Equal(t, http.StatusOK, recorder.Code)
-			body := recorder.Body.String()
-			assert.NotContains(t, body, `data-rule="median_trap"`)
-		})
-	}
 }
 
 // addStoredLeg writes one leg straight through the store so a test can give
@@ -751,19 +704,12 @@ func TestSlipPanelAndTrayWireNFLverseGradesAndRuleLinks(t *testing.T) {
 		require.Equal(t, http.StatusOK, panelRec.Code)
 
 		panelBody := panelRec.Body.String()
-		assert.Contains(t, panelBody, `data-rule="tough_matchup"`)
-		assert.Contains(t, panelBody, `data-rule="shrinking_role"`)
-		assert.Contains(t, panelBody, fmt.Sprintf(`/docs/grading?from=/slips/%d#rule-tough_matchup`, fixture.slip.ID))
-		assert.Contains(
-			t,
-			panelBody,
-			fmt.Sprintf(`/docs/grading?from=/slips/%d#rule-shrinking_role`, fixture.slip.ID),
-		)
-		assert.Contains(t, panelBody, fmt.Sprintf(`/docs/grading?from=/slips/%d"`, fixture.slip.ID))
-		assert.Contains(t, panelBody, `data-slip-grade`)
-		assert.Contains(t, panelBody, `data-leg-grade`)
-		assert.Contains(t, panelBody, fmt.Sprintf(`/docs/grading?from=/slips/%d#leg-grades`, fixture.slip.ID))
-		assert.Contains(t, panelBody, fmt.Sprintf(`/docs/grading?from=/slips/%d#slip-grade`, fixture.slip.ID))
+		assert.Contains(t, panelBody, `data-leg-review`)
+		assert.Contains(t, panelBody, `data-chance-pill=`)
+		assert.Contains(t, panelBody, `data-value-pill=`)
+		assert.Contains(t, panelBody, `data-parlay-grade=`)
+		assert.NotContains(t, panelBody, `data-rule="tough_matchup"`)
+		assert.NotContains(t, panelBody, `data-rule="shrinking_role"`)
 
 		trayRec := httptest.NewRecorder()
 		trayReq := httptest.NewRequestWithContext(
@@ -805,8 +751,8 @@ func TestSlipPanelAndTrayWireNFLverseGradesAndRuleLinks(t *testing.T) {
 		panelBody := panelRec.Body.String()
 		assert.NotContains(t, panelBody, `data-rule="tough_matchup"`)
 		assert.NotContains(t, panelBody, `data-rule="shrinking_role"`)
-		assert.Contains(t, panelBody, `data-slip-grade`)
-		assert.Contains(t, panelBody, `data-leg-grade`)
+		assert.Contains(t, panelBody, `data-leg-review`)
+		assert.Contains(t, panelBody, `data-parlay-grade=`)
 	})
 }
 
@@ -895,10 +841,13 @@ func TestSlipPanelTrayAndGuideRenderSharpFactors(t *testing.T) {
 	fixture.handler.ServeHTTP(panelRec, panelReq)
 	require.Equal(t, http.StatusOK, panelRec.Code)
 	panelBody := html.UnescapeString(panelRec.Body.String())
-	assert.Contains(t, panelBody, "data-grade-pillars")
-	assert.Contains(t, panelBody, "Price efficiency")
-	assert.Contains(t, panelBody, "Getting BUF -2.5 while LowVig sits at -3.5.")
-	assert.Contains(t, panelBody, "Paying -135 vs. fair price")
+	assert.Contains(t, panelBody, "data-leg-review")
+	assert.Contains(t, panelBody, "data-value-receipt")
+	assert.Contains(t, panelBody, `data-explanation="key_good_side"`)
+	assert.Contains(t, panelBody, "Key number")
+	assert.Contains(t, panelBody, "data-parlay-grade=")
+	assert.Contains(t, panelBody, "Parlay grade")
+	assert.NotContains(t, panelBody, "data-grade-pillars")
 
 	trayRec := httptest.NewRecorder()
 	trayReq := httptest.NewRequestWithContext(
@@ -1079,28 +1028,6 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 	t.Run("v2 four pillars, why bullets, uncertainty badge, and corr summary", func(t *testing.T) {
 		t.Parallel()
 
-		panelHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
-			Slip: &webui.SlipView{
-				ID:     7,
-				Name:   "Sunday Ticket",
-				Status: "OPEN",
-				Members: []webui.SlipMemberView{{
-					User: webui.User{Name: "Ada"},
-					Legs: []webui.LegView{{
-						ID:        11,
-						Selection: "Khalil Shakir Over 52.5 Rec Yds",
-						Odds:      "+105",
-						Grade:     v2LegGrade,
-					}},
-				}},
-				Analyzer: webui.AnalyzerView{
-					Clean: true,
-					Grade: v2SlipGrade,
-				},
-			},
-		})
-		require.NoError(t, err)
-
 		trayHTML, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
 			SlipID: 7,
 			Picked: 1,
@@ -1143,7 +1070,6 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 		assert.Contains(t, string(highlightsHTML), "data-highlight-parlay")
 
 		for name, raw := range map[string]string{
-			"slip-panel":       string(panelHTML),
 			"pick-tray":        string(trayHTML),
 			"highlights-strip": string(highlightsHTML),
 		} {
@@ -1228,25 +1154,17 @@ func TestGradeBreakdownsRenderFourPillarsAndV1FallbackTemplates(t *testing.T) {
 			}},
 		})
 
-		panelHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
-			Slip: &webui.SlipView{
-				ID:     7,
-				Name:   "Sunday Ticket",
-				Status: "OPEN",
-				Members: []webui.SlipMemberView{{
-					User: webui.User{Name: "Ada"},
-					Legs: []webui.LegView{{
-						ID:        11,
-						Selection: "Josh Allen Over 255.5 Pass Yds",
-						Odds:      "-110",
-						Grade:     v1LegGrade,
-					}},
-				}},
-				Analyzer: webui.AnalyzerView{
-					Clean: true,
-					Grade: v1SlipGrade,
-				},
-			},
+		panelHTML, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
+			SlipID: 7,
+			Picked: 1,
+			Limit:  2,
+			Legs: []webui.TrayLegView{{
+				ID:        11,
+				Selection: "Josh Allen Over 255.5 Pass Yds",
+				Odds:      "-110",
+				Grade:     v1LegGrade,
+			}},
+			Grade: v1SlipGrade,
 		})
 		require.NoError(t, err)
 
@@ -1487,45 +1405,70 @@ func TestSlipPanelTrayAndGuideWithEngineV2Handler(t *testing.T) {
 		Odds:       -110,
 	})
 
-	for _, path := range []string{
+	panelRec := httptest.NewRecorder()
+	panelReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
 		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
-	} {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
-		fixture.handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code, path)
+		nil,
+	)
+	fixture.handler.ServeHTTP(panelRec, panelReq)
+	require.Equal(t, http.StatusOK, panelRec.Code)
 
-		body := html.UnescapeString(rec.Body.String())
-		assert.Contains(t, body, "data-leg-grade", path)
-		assert.Contains(t, body, "data-slip-grade", path)
-		assert.Contains(t, body, "data-grade-drawer", path)
-		assert.Contains(t, body, "data-ground-rule-banner", path)
-		assert.Contains(t, body, "data-market-reality", path)
-		assert.Contains(t, body, "data-slip-diagnostics", path)
-		assert.Contains(t, body, "Model Context", path)
-		assert.Contains(t, body, "Book hold / vig", path)
-		assert.Contains(t, body, `data-provenance="Vegas Implied"`, path)
-		assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`, path)
-		assert.Contains(t, body, `data-provenance="Model Context"`, path)
-		assert.Contains(t, body, "Why the line is here", path)
-		assert.NotContains(t, body, "Already in the line", path)
-		assert.NotContains(t, body, "Likely Priced In", path)
-		assert.NotContains(t, body, `data-why-popover="already_priced_in"`, path)
-		assert.Contains(t, body, "data-layer3-why", path)
-		assert.Contains(t, body, "data-model-card", path)
-		assert.NotContains(t, body, "+EV", path)
-		assert.Contains(t, body, "data-grade-pillars", path)
-		assert.Contains(t, body, "Price efficiency", path)
-		assert.Contains(t, body, "Script Fit", path)
-		assert.Contains(t, body, "Hit Chance", path)
-		assert.NotContains(t, body, "Context & Traps", path)
-		assert.Contains(t, body, "data-uncertainty-badge", path)
-		assert.Contains(t, body, "High uncertainty", path)
-		assert.Contains(t, body, "data-corr-summary", path)
-		assert.Contains(t, body, "Script multiplier:", path)
-		assert.Contains(t, body, `class="leg-sheet"`, path)
-	}
+	panelBody := html.UnescapeString(panelRec.Body.String())
+	assert.Contains(t, panelBody, "data-leg-review")
+	assert.Contains(t, panelBody, "data-chance-receipt")
+	assert.Contains(t, panelBody, "data-value-receipt")
+	assert.Contains(t, panelBody, "data-parlay-grade=")
+	assert.Contains(t, panelBody, "data-parlay-receipt")
+	assert.Contains(t, panelBody, "data-pacing-line")
+	assert.Contains(t, panelBody, `data-lint="pass_catch_stack"`)
+	assert.NotContains(t, panelBody, "+EV")
+	assert.NotContains(t, panelBody, "data-grade-drawer")
+	assert.NotContains(t, panelBody, "data-market-reality")
+	assert.NotContains(t, panelBody, "data-slip-diagnostics")
+	assert.NotContains(t, panelBody, "data-signal-pill")
+	assert.NotContains(t, panelBody, "data-rule=")
+
+	trayRec := httptest.NewRecorder()
+	trayReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(trayRec, trayReq)
+	require.Equal(t, http.StatusOK, trayRec.Code)
+
+	body := html.UnescapeString(trayRec.Body.String())
+	assert.Contains(t, body, "data-leg-grade")
+	assert.Contains(t, body, "data-slip-grade")
+	assert.Contains(t, body, "data-grade-drawer")
+	assert.Contains(t, body, "data-ground-rule-banner")
+	assert.Contains(t, body, "data-market-reality")
+	assert.Contains(t, body, "data-slip-diagnostics")
+	assert.Contains(t, body, "Model Context")
+	assert.Contains(t, body, "Book hold / vig")
+	assert.Contains(t, body, `data-provenance="Vegas Implied"`)
+	assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`)
+	assert.Contains(t, body, `data-provenance="Model Context"`)
+	assert.Contains(t, body, "Why the line is here")
+	assert.NotContains(t, body, "Already in the line")
+	assert.NotContains(t, body, "Likely Priced In")
+	assert.NotContains(t, body, `data-why-popover="already_priced_in"`)
+	assert.Contains(t, body, "data-layer3-why")
+	assert.Contains(t, body, "data-model-card")
+	assert.NotContains(t, body, "+EV")
+	assert.Contains(t, body, "data-grade-pillars")
+	assert.Contains(t, body, "Price efficiency")
+	assert.Contains(t, body, "Script Fit")
+	assert.Contains(t, body, "Hit Chance")
+	assert.NotContains(t, body, "Context & Traps")
+	assert.Contains(t, body, "data-uncertainty-badge")
+	assert.Contains(t, body, "High uncertainty")
+	assert.Contains(t, body, "data-corr-summary")
+	assert.Contains(t, body, "Script multiplier:")
+	assert.Contains(t, body, `class="leg-sheet"`)
 
 	guideRec := httptest.NewRecorder()
 	guideReq := httptest.NewRequestWithContext(
@@ -1627,38 +1570,63 @@ func TestSlipPanelAndTrayRenderFitRolesOwnGradeAndReach(t *testing.T) {
 		Odds:       -110,
 	})
 
-	for _, path := range []string{
+	panelRec := httptest.NewRecorder()
+	panelReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
 		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
-	} {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
-		fixture.handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code, path)
+		nil,
+	)
+	fixture.handler.ServeHTTP(panelRec, panelReq)
+	require.Equal(t, http.StatusOK, panelRec.Code)
+	panelBody := panelRec.Body.String()
+	panelText := html.UnescapeString(panelBody)
+	assert.Contains(t, panelBody, "data-leg-review")
+	assert.Contains(t, panelBody, `data-chance-pill="`)
+	assert.Contains(t, panelBody, `data-value-pill="`)
+	assert.Contains(t, panelBody, `data-parlay-grade="`)
+	assert.Contains(t, panelBody, "data-pacing-line")
+	assert.Contains(t, panelBody, "data-construction-review")
+	assert.Contains(t, panelText, "Sam", "construction banners name the friend whose leg the pick fights")
+	assert.NotContains(t, panelBody, "data-leg-fit=")
+	assert.NotContains(t, panelBody, "data-leg-role=")
+	assert.NotContains(t, panelBody, "data-reach-chip=")
+	assert.NotContains(t, panelBody, "data-on-pace-chip=")
+	assert.NotContains(t, panelBody, "data-signal-pill")
+	assert.NotContains(t, panelBody, "data-grade-drawer")
+	assert.NotContains(t, panelBody, "data-rule=")
 
-		body := rec.Body.String()
-		text := html.UnescapeString(body)
-		assert.Contains(t, body, `data-leg-fit="`, path)
-		assert.Contains(t, body, `data-leg-role="`, path)
-		assert.Contains(t, body, "data-leg-fit-reasons", path)
-		assert.Contains(t, body, "data-leg-ticket-line", path)
-		assert.Contains(t, text, "of the payout", path)
-		assert.Contains(t, text, "about ", path, "the same-game ticket payout is an estimate")
-		assert.NotContains(t, body, "data-on-its-own", path, "a leg shows one grade, not a standalone letter beside it")
-		assert.NotContains(t, text, "On its own:", path)
-		assert.Contains(t, text, "Leg grade", path, "the leg drawer names the one grade")
-		assert.NotContains(t, text, "Leg fit with this slip", path)
-		assert.NotRegexp(t, `Fit [A-F]`, text, "a leg pill shows one letter, not a separate fit letter")
-		assert.Contains(t, text, "data-leg-role=", path)
-		assert.Less(t, strings.Index(body, "data-leg-fit-reasons"),
-			strings.Index(body, "data-ground-rule-banner"),
-			"the leg drawer leads with fit reasons")
-		assert.Contains(t, body, `data-reach-chip="`, path)
-		assert.Contains(t, text, "to hit", path)
-		assert.Regexp(t, `(Saboteur|Dead weight|Stack piece|Anchor|Hail Mary|Lone wolf)`, text, path)
-		assert.Contains(t, text, "Sam", path, "fit reasons name the friend whose leg the pick fights")
-		assert.NotContains(t, text, "1 in", path)
-	}
+	trayRec := httptest.NewRecorder()
+	trayReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(trayRec, trayReq)
+	require.Equal(t, http.StatusOK, trayRec.Code)
+	body := trayRec.Body.String()
+	text := html.UnescapeString(body)
+	assert.Contains(t, body, `data-leg-fit="`)
+	assert.Contains(t, body, `data-leg-role="`)
+	assert.Contains(t, body, "data-leg-fit-reasons")
+	assert.Contains(t, body, "data-leg-ticket-line")
+	assert.Contains(t, text, "of the payout")
+	assert.Contains(t, text, "about ", "the same-game ticket payout is an estimate")
+	assert.NotContains(t, body, "data-on-its-own", "a leg shows one grade, not a standalone letter beside it")
+	assert.NotContains(t, text, "On its own:")
+	assert.Contains(t, text, "Leg grade", "the leg drawer names the one grade")
+	assert.NotContains(t, text, "Leg fit with this slip")
+	assert.NotRegexp(t, `Fit [A-F]`, text, "a leg pill shows one letter, not a separate fit letter")
+	assert.Contains(t, text, "data-leg-role=")
+	assert.Less(t, strings.Index(body, "data-leg-fit-reasons"),
+		strings.Index(body, "data-ground-rule-banner"),
+		"the leg drawer leads with fit reasons")
+	assert.Contains(t, body, `data-reach-chip="`)
+	assert.Contains(t, text, "to hit")
+	assert.Regexp(t, `(Saboteur|Dead weight|Stack piece|Anchor|Hail Mary|Lone wolf)`, text)
+	assert.Contains(t, text, "Sam", "fit reasons name the friend whose leg the pick fights")
+	assert.NotContains(t, text, "1 in")
 }
 
 func TestSlipPanelAndTrayShowOnPaceForAShortSlip(t *testing.T) {
@@ -1734,28 +1702,42 @@ func TestSlipPanelAndTrayShowOnPaceForAShortSlip(t *testing.T) {
 		Odds:       -110,
 	})
 
-	for _, path := range []string{
+	panelRec := httptest.NewRecorder()
+	panelReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
 		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
-	} {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
-		fixture.handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code, path)
+		nil,
+	)
+	fixture.handler.ServeHTTP(panelRec, panelReq)
+	require.Equal(t, http.StatusOK, panelRec.Code)
+	panelBody := panelRec.Body.String()
+	assert.Contains(t, panelBody, "data-leg-review")
+	assert.Contains(t, panelBody, `data-parlay-grade="`)
+	assert.Contains(t, panelBody, "data-pacing-line")
+	assert.NotContains(t, panelBody, "data-on-pace-chip", "the slip panel no longer projects a pace chip")
 
-		body := rec.Body.String()
-		text := html.UnescapeString(body)
-		assert.Contains(t, body, `data-on-pace-chip="`, path)
-		assert.Regexp(t, `On pace: .+ · .+ at 4`, text, path)
-		assert.Contains(t, body, "data-on-pace-line", path)
-		assert.Contains(t, text, "at 4 legs.", path)
-		assert.Less(t, strings.Index(body, "data-reach-chip"),
-			strings.Index(body, "data-on-pace-chip"),
-			"the on-pace chip follows the reach chip")
-		assert.Contains(t, body, `max-w-full flex-wrap items-center gap-1.5" data-grade-scope`, path,
-			"the grade chips wrap at phone width instead of scrolling sideways")
-		assert.NotContains(t, text, "1 in", path)
-	}
+	trayRec := httptest.NewRecorder()
+	trayReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(trayRec, trayReq)
+	require.Equal(t, http.StatusOK, trayRec.Code)
+	trayBody := trayRec.Body.String()
+	trayText := html.UnescapeString(trayBody)
+	assert.Contains(t, trayBody, `data-on-pace-chip="`)
+	assert.Regexp(t, `On pace: .+ · .+ at 4`, trayText)
+	assert.Contains(t, trayBody, "data-on-pace-line")
+	assert.Contains(t, trayText, "at 4 legs.")
+	assert.Less(t, strings.Index(trayBody, "data-reach-chip"),
+		strings.Index(trayBody, "data-on-pace-chip"),
+		"the on-pace chip follows the reach chip")
+	assert.Contains(t, trayBody, `max-w-full flex-wrap items-center gap-1.5" data-grade-scope`,
+		"the grade chips wrap at phone width instead of scrolling sideways")
+	assert.NotContains(t, trayText, "1 in")
 
 	// Locking the slip ends the projection: nobody can add the missing legs.
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
@@ -1766,7 +1748,7 @@ func TestSlipPanelAndTrayShowOnPaceForAShortSlip(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, path)
 
 	body := rec.Body.String()
-	assert.Contains(t, body, `data-reach-chip="`, "a locked slip still grades", path)
+	assert.Contains(t, body, "data-leg-review", "a locked slip still grades")
 	assert.NotContains(t, body, "data-on-pace-chip", path, "a locked slip has no on-pace chip")
 	assert.NotContains(t, body, "data-on-pace-line", path, "a locked slip has no on-pace drawer line")
 }
@@ -1927,13 +1909,11 @@ func TestSlipGradeViewShowsTheOneGrade(t *testing.T) {
 
 	renderer, err := webui.NewRenderer(assets.Templates, false)
 	require.NoError(t, err)
-	rawHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
-		Slip: &webui.SlipView{
-			ID:       7,
-			Name:     "Sunday Ticket",
-			Status:   "OPEN",
-			Analyzer: webui.AnalyzerView{Grade: gv},
-		},
+	rawHTML, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
+		SlipID: 7,
+		Picked: 0,
+		Limit:  2,
+		Grade:  gv,
 	})
 	require.NoError(t, err)
 	body := html.UnescapeString(string(rawHTML))
@@ -1995,13 +1975,11 @@ func TestGradeDrawerShowsBreakdownRows(t *testing.T) {
 
 	renderer, err := webui.NewRenderer(assets.Templates, false)
 	require.NoError(t, err)
-	rawHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
-		Slip: &webui.SlipView{
-			ID:       7,
-			Name:     "Sunday Ticket",
-			Status:   "OPEN",
-			Analyzer: webui.AnalyzerView{Grade: gv},
-		},
+	rawHTML, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
+		SlipID: 7,
+		Picked: 0,
+		Limit:  2,
+		Grade:  gv,
 	})
 	require.NoError(t, err)
 	body := html.UnescapeString(string(rawHTML))
@@ -2230,15 +2208,11 @@ func TestGradeView_TicketHoldAndThinDataRendering(t *testing.T) {
 	})
 	assert.Equal(t, "Book's cut on the whole ticket: ~21%", slipGV.TicketHoldText)
 
-	rawSlipHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
-		Slip: &webui.SlipView{
-			ID:     7,
-			Name:   "Sunday Ticket",
-			Status: "OPEN",
-			Analyzer: webui.AnalyzerView{
-				Grade: slipGV,
-			},
-		},
+	rawSlipHTML, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
+		SlipID: 7,
+		Picked: 0,
+		Limit:  2,
+		Grade:  slipGV,
 	})
 	require.NoError(t, err)
 	slipBody := html.UnescapeString(string(rawSlipHTML))
@@ -2281,15 +2255,11 @@ func TestGradeView_TicketHoldAndThinDataRendering(t *testing.T) {
 	assert.True(t, thinSlipGV.ThinData)
 	assert.Empty(t, thinSlipGV.Letter)
 
-	rawThinHTML, err := renderer.RenderPartial("slip-panel", webui.SlipPage{
-		Slip: &webui.SlipView{
-			ID:     8,
-			Name:   "Thin Ticket",
-			Status: "OPEN",
-			Analyzer: webui.AnalyzerView{
-				Grade: thinSlipGV,
-			},
-		},
+	rawThinHTML, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
+		SlipID: 8,
+		Picked: 0,
+		Limit:  2,
+		Grade:  thinSlipGV,
 	})
 	require.NoError(t, err)
 	thinBody := html.UnescapeString(string(rawThinHTML))
@@ -2317,21 +2287,16 @@ func TestGradeView_ModelLeanDrawerAndGlanceCard(t *testing.T) {
 
 	renderLegCard := func(t *testing.T, gv webui.GradeView) (cardSurface, drawerContent string) {
 		t.Helper()
-		rawHTML, renderErr := renderer.RenderPartial("slip-panel", webui.SlipPage{
-			Slip: &webui.SlipView{
-				ID:     7,
-				Name:   "Sunday Ticket",
-				Status: "OPEN",
-				Members: []webui.SlipMemberView{{
-					User: webui.User{Name: "Ada"},
-					Legs: []webui.LegView{{
-						ID:        11,
-						Selection: "Khalil Shakir Under 54.5 Rec Yds",
-						Odds:      "-110",
-						Grade:     gv,
-					}},
-				}},
-			},
+		rawHTML, renderErr := renderer.RenderPartial("pick-tray", webui.PickDockView{
+			SlipID: 7,
+			Picked: 1,
+			Limit:  2,
+			Legs: []webui.TrayLegView{{
+				ID:        11,
+				Selection: "Khalil Shakir Under 54.5 Rec Yds",
+				Odds:      "-110",
+				Grade:     gv,
+			}},
 		})
 		require.NoError(t, renderErr)
 		body := html.UnescapeString(string(rawHTML))
