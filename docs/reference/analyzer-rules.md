@@ -286,7 +286,8 @@ In v2, each individual `PillarScore` (`0..100`) maps to one tonal UI badge: `goo
 
 ### BuildDiagnostics and Process vs. Outcome (`internal/analyzer/diagnostics.go`)
 
-`EngineV2` populates `BuildDiagnostics` on every `LegGrade` and `SlipGrade` (see [Analyzer](../concepts/analyzer.md#build-grades-and-3-layer-progressive-disclosure) for the 3-layer UI):
+`EngineV2` populates `BuildDiagnostics` on every `LegGrade` and `SlipGrade` (see [Analyzer](../concepts/analyzer.md) for
+the current surface copy):
 
 - **Subdivided grade and descriptor**: `DisplayGrade` subdivides each band with `+`/`-` suffixes, and `Descriptor`
   assigns a two-word structural label (`Clean Build`, `Tight Build`, `Longshot`, `Vig Trap`, `Self-Sabotage`,

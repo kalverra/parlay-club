@@ -7,8 +7,7 @@ import (
 )
 
 // TestRushRecYdsMarketWiring pins the market's pick-board branches that the
-// external tests cannot reach: its chip category, its prominence scale, and its
-// eligibility as a stack partner.
+// external tests cannot reach: its chip category and its prominence scale.
 func TestRushRecYdsMarketWiring(t *testing.T) {
 	t.Parallel()
 
@@ -25,11 +24,5 @@ func TestRushRecYdsMarketWiring(t *testing.T) {
 		assert.Equal(t, 8, lineProminenceScore("RUSH_REC_YDS", ptr(60), 0))
 		assert.Equal(t, 9, lineProminenceScore("RUSH_YDS", ptr(60), 0))
 		assert.Equal(t, 15, lineProminenceScore("RUSH_REC_YDS", ptr(120), 0))
-	})
-
-	t.Run("is a stack partner only on an over", func(t *testing.T) {
-		t.Parallel()
-		assert.True(t, isStackPartnerCandidate(Row{Market: "RUSH_REC_YDS", Side: "OVER"}))
-		assert.False(t, isStackPartnerCandidate(Row{Market: "RUSH_REC_YDS", Side: "UNDER"}))
 	})
 }

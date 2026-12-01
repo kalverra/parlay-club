@@ -73,12 +73,10 @@ slip entries via `SetOnGradeChange` without evicting market entries; `refresh.Se
 
 ## Help bubbles
 
-Each annotation uses progressive disclosure. On slip, tray, and research cards, tapping a Build Grade or Signal Pill
-opens the Layer 2 Breakdown Drawer with live-slip diagnostics and Layer 3 inline "Why?" popovers and a four-bullet Model
-Card (see [Analyzer](analyzer.md#build-grades-and-3-layer-progressive-disclosure)). The round `?` bubble inside the
-drawer, warning card, or annotation then opens the standing explanation in Docs. The bubble sits inside the expanded
-panel or beside the annotation, never inside a `<summary>`, because a nested link there double-fires on mobile Safari.
-Tapping outside an open grade breakdown closes it, so only one stays open on a phone.
+Each annotation uses progressive disclosure. On slip, tray, board, and research cards, the chance and Value pills open
+their receipts in place (see [Analyzer](analyzer.md#surfaces)). The round `?` bubble beside an annotation then opens
+the standing explanation in Docs. The bubble sits beside the annotation, never inside a `<summary>`, because a nested
+link there double-fires on mobile Safari. Tapping outside an open receipt closes it, so only one stays open on a phone.
 
 | Annotation | `?` bubble target |
 | --- | --- |

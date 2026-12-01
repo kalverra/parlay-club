@@ -2,7 +2,7 @@
 id: slips
 title: Slips
 type: concept
-summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg grading pills and the construction review, live progress, A-grade highlights, the pick board, votes, wagers, and editing rules.
+summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg grading pills and the construction review, live progress, A Value highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, nfelo, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
   max_lines: 640
@@ -55,17 +55,14 @@ stays one column at every width. Docs (`/docs`) holds the standing explanation; 
 the matching section with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
 
 When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg slots), `#slip-panel` renders a compact
-**"Cleanest builds on the board"** strip below the step banner ("Picks priced at or better than fair"). It runs
-`analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making zero external API
-calls—to surface up to 3 A-grade legs and up to 2 A-grade 2–3 leg parlay combos. As soon as any leg is on the slip, the
-strip retitles to **"Best fits for this slip"**: it drops legs already picked, prefilters the rest to a B or better
-standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A grades, and ranks them by the
-in-context score. A same-game add is priced through the assumed SGP hold, so it appears only when its in-context grade
-still reaches A; on a Realistic ticket a cross-game add's grade lines up with its standalone price, while marginal Reach
-can lower it on a longer ticket. Parlay combos stay on the no-slip path because they are not scored against the open
-slip. Each card shows its one Build Grade pill and, on the fit path, a role chip, a concise reason, human-first
-`Vegas Implied` percentage ahead of American odds (and combined implied chance on combo headers), a trigger that opens
-the 3-layer [Build Grade drawer](analyzer.md#build-grades-and-3-layer-progressive-disclosure), and one-tap `+ Add` (or
+**"Cleanest builds on the board"** strip below the step banner ("Picks with an A Value grade: fair prices and clean
+numbers"). It runs `analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making
+zero external API calls—to surface up to 3 A Value legs and up to 2 clean 2–3 leg combos that add no Red construction
+finding. As soon as any leg is on the slip, the strip retitles to **"Best fits for this slip"**: it drops legs already
+picked, ranks a 24-candidate pool by Value score, then runs `analyzer.Lint` against the open slip. A candidate that adds
+a Red finding drops, one that adds a Green finding moves to the front with that finding as its reason, and the rest
+re-rank by Value score. Parlay combos stay on the no-slip path because they are not scored against the open slip. Each
+leg card shows the two [review pills](analyzer.md#what-the-slip-panel-shows), human odds, and one-tap `+ Add` (or
 `"Add all N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots
 remain). When no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
 
@@ -270,7 +267,7 @@ selection, keeping only selections quoted by **both** DraftKings and FanDuel so 
 both books. Rather than averaging differing lines into a median, it populates `DK` and `FD` quotes and sets
 `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings or FanDuel, defaulting to FanDuel when
 unset) for the primary line and price. When `LinesDiffer` is true, slate cards, option buttons, the pick tray, slip
-legs, and A-grade highlights render an explicit DK vs. FD split-line badge ordered with the viewer's `homeBook` first
+legs, and A Value highlights render an explicit DK vs. FD split-line badge ordered with the viewer's `homeBook` first
 (e.g., DK 68.5 (-111) · FD 66.5 (-115)). A game that has kicked off is left out and counted. Each row carries its game,
 market, team, player, the roster athlete ID and position, side, line, price, display text, a category, and a kickoff
 window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`, `TrayDriftNote`) when
@@ -288,18 +285,18 @@ the response pushes the full page URL so `q` survives a refresh or a shared link
 kickoff (Thursday, Sunday morning before noon, Sunday early before 4, Sunday late before 7, Sunday night, Monday); a
 Thursday- or Monday-night game that lands on the next day in UTC still reads by its local Eastern day. A chip shows how
 many rows it covers and appears only when it has rows. Each card shows paired away and home team logos beside the
-matchup, venue, kickoff, spread, total, moneyline, an `"N A-grade"` pill when that game has unpicked A-grade legs, and
+matchup, venue, kickoff, spread, total, moneyline, an `"N A-grade"` pill when that game has unpicked A Value legs, and
 either "Explore N props" or "No props yet", and the open game is highlighted. Cards are links: a plain `href` to the
 full page and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
 
 A card opens the detail: a pinned header with paired matchup logos, the matchup, kickoff, venue, a Research link, an
 "All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is OPEN
-with open slots—sits **"Cleanest builds in this game"** (up to 3 A-grade legs and 1 same-game A-grade combo with
-one-tap + Add), or **"Best fits for this slip"** when the slip already has legs: the same B-or-better prefilter and
-24-candidate cap, each candidate scored against every leg on the slip, with only A grades kept and ranked by the
-in-context score. Legs already picked never appear, and the open slip's legs come from every member, not just the viewer.
-Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the
-top bar while rows scroll sideways on a phone with no visible scrollbar.
+with open slots—sits **"Cleanest builds in this game"** (up to 3 A Value legs and 1 clean same-game combo with one-tap
++ Add), or **"Best fits for this slip"** when the slip already has legs: the same 24-candidate Value prefilter, each
+candidate linted against every leg on the slip, with Red-adding picks dropped, Green-adding picks lifted, and the rest
+ranked by Value score. Legs already picked never appear, and the open slip's legs come from every member, not just the
+viewer. Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay
+below the top bar while rows scroll sideways on a phone with no visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, and Kicking.
 Team totals fold into Lines; a category chip appears only when it has rows or is active, and its badge counts its rows.
@@ -316,10 +313,11 @@ An unknown game, a kicked-off game, or a game the window hides falls back to the
   sorted by score so Over and Under can land in different tiers.
 
 Sections start collapsed when search is empty and open automatically when searching; `app.js` preserves open section
-keys across HTMX swaps and resets them when the game changes. Every gradable option carries a sibling Build Grade pill
-that opens the 3-layer Build Grade drawer and a compact "Research &rarr;" link outside the pick button and form, powered
-by `board.ScoreRows` over cached SQLite signals with zero external API calls. Option buttons display human-first
-`Vegas Implied` percentage copy ahead of American odds (`52% implied` / `-110`).
+keys across HTMX swaps and resets them when the game changes. Every gradable option carries the two
+[review pills](analyzer.md#what-the-slip-panel-shows) with their receipts and a compact "Research &rarr;" link outside
+the pick button and form, powered by `board.ScoreRows` and `analyzer.GradeLeg` over cached SQLite signals with zero
+external API calls. Option buttons display human-first `Vegas Implied` percentage copy ahead of American odds
+(`52% implied` / `-110`).
 
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,
@@ -434,13 +432,14 @@ Research (`GET /research`) is a primary tab: a slate-wide explorer of every cach
 or player sheet below it when a link names one.
 
 - **Explorer and visual-first per-bet view:** `board.BuildDualBook` and `board.Explore` filter cached rows to selections
-  quoted by both DraftKings and FanDuel and score them with `analyzer.ScoreLeg` with zero paid API credits. Each card
-  links to `/research/bet` (keyed by `db.SameSelection` so links survive drift) and offers "+ Add" via
-  `GET /bets/add-sheet` into `#bet-add-dialog`. `/research/bet` leads with the bet summary (with Over/Under badge) and
-  add-to-slip actions, then a 2-column FD vs DK snapshot (home book first), de-vig edge, pillar bars, and warnings,
-  followed by visual player/team charts, lower-fold full breakdown with a collapsed "Compare all N books" section, and
-  related bets (direct "+ Add" when `slip_id` is an eligible active slip, or `#bet-add-dialog` otherwise); filters and
-  sorts are in [the routes](../reference/routes.md#research).
+  quoted by both DraftKings and FanDuel and score them with `analyzer.GradeLeg` (hit chance and Value grade) with zero
+  paid API credits. Each card links to `/research/bet` (keyed by `db.SameSelection` so links survive drift) and offers
+  "+ Add" via `GET /bets/add-sheet` into `#bet-add-dialog`. `/research/bet` leads with the bet summary (with Over/Under
+  badge), add-to-slip actions, and the two review pills with their receipts, followed by a **Line context** card
+  (forecast wind and rain, injury status, last-5 median vs. the line, opponent matchup rank), visual player/team charts,
+  lower-fold full breakdown with a collapsed "Compare all N books" section, and related bets (direct "+ Add" when
+  `slip_id` is an eligible active slip, or `#bet-add-dialog` otherwise); filters and sorts are in
+  [the routes](../reference/routes.md#research).
 - **Sheets:** `GET /research/games/{id}` reads cached injuries and fixes unmatched prop names;
   `GET /research/players/{espnID}` reads the cached game log and shows the matchup strip, L5 and season hit rates, the
   last-5 range and median, and the opposing-defense chart. Logos and portraits fall back to initials or text, and

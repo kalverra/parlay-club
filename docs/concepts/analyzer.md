@@ -2,12 +2,12 @@
 id: analyzer
 title: Analyzer
 type: concept
-summary: How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, Value grades, a Parlay grade, sweat pacing, and a construction linter on the slip panel and pick tray.
-tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, market, hold, odds, tone, slips, tray]
+summary: How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, Value grades, a Parlay grade, sweat pacing, and a construction linter across the slip panel, tray, board, research, and highlights.
+tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, board, research, highlights, market, hold, odds, tone, slips, tray]
 budget:
   max_lines: 290
   max_spans_per_100_lines: 70
-  reason: Covers the five review outputs, the linter table, and the two surfaces that render them in one concept doc.
+  reason: Covers the five review outputs, the linter table, and every surface that renders them in one concept doc.
 ---
 
 # Analyzer
@@ -20,7 +20,8 @@ pick: every leg stays allowed.
 
 `internal/analyzer`'s review functions are pure Go: `GradeLeg`, `ReviewSlip`, and `Lint`. No I/O, clock, network, or
 LLM. The slip panel and the pick tray call `ReviewSlip` once per request over cached SQLite signals, so every pill,
-receipt, and banner on both surfaces comes from the same review.
+receipt, and banner on both surfaces comes from the same review. The pick board, explorer, research bet page, and
+highlights strip call `GradeLeg` and `Lint` over the same cached rows.
 
 ```mermaid
 flowchart LR
@@ -36,8 +37,7 @@ flowchart LR
   LR --> Review["SlipReview"]
   Lint --> Review
   Pace --> Review
-  Review --> Panel["Slip panel"]
-  Review --> Tray["Pick tray"]
+  Review --> Panel["Slip panel, tray, board, research, highlights"]
 ```
 
 `SlipReview` carries one `LegReport` per leg, the `ParlayGrade`, the `SweatPacing`, and the `LintFinding` list. The web
@@ -184,35 +184,33 @@ ticket. The tray refreshes on `tray-updated` and `slip-updated`.
 A banner chip for a friend's leg points at a row the tray does not show. The finding still renders, and the viewer's own
 chips scroll.
 
-## Surfaces on the older engine
+## Surfaces
 
-The pick board, highlights strip, and research bet page still read `analyzer.ActiveEngine` (`EngineV2`) through
-`GradeView`: a Build Grade letter and descriptor, Price efficiency, Script Fit, Reach, context notes, and warning cards.
-The Record Book shows letters replayed by that same engine. `ScoreLeg`, `ScoreSlip`, `EvaluateSlip`, and `AnalyzeSlip`
-remain their entry points. [Analyzer rules](../reference/analyzer-rules.md) documents that engine's rules, caps,
-overlays, and the v1 rubric.
+Every picking surface reads the same analyzer structs. Board rows carry a `LegReport`; the explorer, research bet page,
+and highlights strip render `leg-review-pills` from one too. Each leg shows the tinted chance percent and the Value
+letter as `<details>` toggles, so both receipts open in place with no JavaScript. No other grading chip sits on a leg.
 
-### Build Grades and 3-layer progressive disclosure
+The board sorts, groups, and falls back to the Value score and letter. The research bet page adds a **Line context** card
+with plain facts the old warnings carried: forecast wind and rain, the player's injury status, the last-5 median against
+the line, and the opponent's matchup rank. Those are facts, not scores.
 
-On the board and the research bet page, a gradable option still opens the Build Grade drawer at phone width:
-
-- **Layer 1 (glance card)**: the one letter and two-word descriptor, human-first hit chance ahead of American odds, up
-  to three signal pills, and a **Heads up** line for the strongest context note.
-- **Layer 2 (breakdown drawer)**: the score rows with signed points, a Market Reality box against Slip Diagnostics, the
-  Reach bar, context notes, the display meters, and any cleanup nudge.
-- **Layer 3 (inline "Why?" popovers)**: live-number explanations of implied probability, hold, and correlation tax.
-
-The slip panel and pick tray no longer use this drawer. Their pills and receipts are the whole review.
+The Record Book still replays the active `EngineV2` through `eval.Cache` until its own replay change moves it to
+`ReviewSlip`.
 
 ## Cleanest builds (highlights)
 
 While a slip is open and the viewer still needs picks, `board.SelectHighlights` (`internal/board/highlights.go`)
-surfaces top A-grade fair-price plays from cached SQLite odds using `LoadBoardSignals`, with no external API calls. With
-no legs on the slip, the strip reads **"Cleanest builds on the board"** (or **"Cleanest builds in this game"** in
-`#pick-detail`) and means picks priced at or better than fair. Once the slip has legs, `HighlightOptions.SlipLegs`
-switches it to **"Best fits for this slip"**, which drops legs already picked, prefilters to a B or better standalone
-grade (24 candidates), scores each against the open slip, and keeps the A grades ranked by in-context score. Parlay
-combos stay on the no-slip path. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the 100 ms
+surfaces clean A Value plays from cached SQLite odds using `LoadBoardSignals`, with no external API calls. With no legs on
+the slip, the strip reads **"Cleanest builds on the board"** (or **"Cleanest builds in this game"** in `#pick-detail`) and
+keeps up to 3 A Value legs, ranked by Value score then payout. Two- and three-leg combos are built from those A legs and
+keep only sets with no Red construction finding, ranked by Parlay grade.
+
+Once the slip has legs, `HighlightOptions.SlipLegs` switches it to **"Best fits for this slip"**. The strip drops legs
+already picked, prefilters to a 24-candidate pool ranked by Value score, then checks each candidate with `Lint` against
+the open slip: a candidate that adds a Red finding drops, one that adds a Green finding moves to the front with that
+finding's title as its reason, and the rest re-rank by Value score. A same-game add therefore leads only when the linter
+says the legs move together, and a pass-and-run pair disappears. Parlay combos stay on the no-slip path because they are
+not scored against the open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the 100 ms
 ceiling.
 
 ## Post-game Process vs. Outcome
@@ -240,6 +238,6 @@ and no copy uses "+EV", edge, bankroll, or win-probability language.
 
 - [Analyzer rules](../reference/analyzer-rules.md): the older engine's warning families, scoring, overlays, and v1 rubric.
 - [Odds math](../reference/odds-math.md): de-vigging, combined odds, and implied probability.
-- [Slips](slips.md): the legs and tray the review reads.
+- [Slips](slips.md): the legs, pick board, and research surfaces the review reads.
 - [Docs hub](docs-hub.md): the Docs screens and the `?` bubble targets.
 - [Data refresh](data-refresh.md): where weather, nflverse, and expected-opportunity signals come from.

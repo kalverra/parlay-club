@@ -457,7 +457,7 @@ Risk: medium (board sort and group plus highlights have unit tests; research lay
 - [x] Render the research bet page with both pills and receipts plus the Line context list (wind and rain, injury
       status, last-5 median vs. line, matchup rank), removing the build-grade, pillar, and factor blocks, with handler
       tests.
-- [ ] Rank highlights by Value grade and the linter (drop Red, lift Green), keeping the latency budget test green, and
+- [x] Rank highlights by Value grade and the linter (drop Red, lift Green), keeping the latency budget test green, and
       update `docs/concepts/analyzer.md` highlights section and the board and research concept docs.
 
 ### Phase 4: Replace evals with a Record Book replay

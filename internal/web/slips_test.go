@@ -2177,8 +2177,8 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	body := pageResp.Body.String()
 	assert.Contains(t, body, "Cleanest builds on the board")
 	assert.Contains(t, body, "data-highlight-leg")
-	assert.Contains(t, body, "grade-a")
-	assert.Contains(t, body, "border-grade-clean bg-grade-clean-soft text-grade-clean-ink")
+	assert.Contains(t, body, `data-value-pill="A"`)
+	assert.Contains(t, body, "data-chance-pill")
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "James Cook")
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
@@ -2324,7 +2324,7 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	assert.NotContains(t, voidBody, "chance")
 }
 
-func TestSlipHubHighlightsRenderImpliedChances(t *testing.T) {
+func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -2338,8 +2338,14 @@ func TestSlipHubHighlightsRenderImpliedChances(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-highlight-leg")
-	// Single-leg highlights use the dual-book price (-105 -> 51% implied).
-	assert.Contains(t, body, "51% implied")
+	// Single-leg highlights render the chance and Value pills, each with its
+	// receipt. The old implied-chance chip and Build Grade card are gone.
+	assert.Contains(t, body, "data-chance-pill")
+	assert.Contains(t, body, "data-chance-receipt")
+	assert.Contains(t, body, `data-value-pill="A"`)
+	assert.Contains(t, body, "data-value-receipt")
+	assert.NotContains(t, body, "51% implied")
+	assert.NotContains(t, body, "data-grade-drawer")
 	// Same-game partners price off the correlated joint, so the strip stays
 	// with A-grade single legs instead of an A-grade SGP combo.
 	assert.NotContains(t, body, "data-highlight-parlay")

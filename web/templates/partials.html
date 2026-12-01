@@ -121,32 +121,36 @@
 <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
 {{end}}
 
+{{define "parlay-grade"}}
+{{if .Has}}
+<details class="space-y-2" data-parlay-grade="{{.Letter}}">
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-2">
+    <span class="flex min-w-0 items-center gap-2">
+      <span class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold {{.Class}}">
+        {{.Letter}}
+      </span>
+      <span class="truncate text-sm font-semibold text-ink">Parlay grade</span>
+    </span>
+    <span class="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">{{.Score}}/100</span>
+  </summary>
+  <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-parlay-receipt>
+    {{if .Verdict}}<p class="text-sm font-medium text-ink">{{.Verdict}}</p>{{end}}
+    <ul class="mt-2 space-y-1 text-xs">
+      {{range .Rows}}
+        <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
+          {{template "slip-review-row" .}}
+        </li>
+      {{end}}
+    </ul>
+  </div>
+</details>
+{{end}}
+{{end}}
+
 {{define "slip-review"}}
 {{if or .Parlay.Has .Pacing.Line .Lints}}
 <section class="ui-card space-y-3 p-4" data-slip-review>
-  {{if .Parlay.Has}}
-    <details class="space-y-2" data-parlay-grade="{{.Parlay.Letter}}">
-      <summary class="flex cursor-pointer list-none items-center justify-between gap-2">
-        <span class="flex min-w-0 items-center gap-2">
-          <span class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold {{.Parlay.Class}}">
-            {{.Parlay.Letter}}
-          </span>
-          <span class="truncate text-sm font-semibold text-ink">Parlay grade</span>
-        </span>
-        <span class="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">{{.Parlay.Score}}/100</span>
-      </summary>
-      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-parlay-receipt>
-        {{if .Parlay.Verdict}}<p class="text-sm font-medium text-ink">{{.Parlay.Verdict}}</p>{{end}}
-        <ul class="mt-2 space-y-1 text-xs">
-          {{range .Parlay.Rows}}
-            <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
-              {{template "slip-review-row" .}}
-            </li>
-          {{end}}
-        </ul>
-      </div>
-    </details>
-  {{end}}
+  {{template "parlay-grade" .Parlay}}
 
   {{if .Pacing.Line}}
     <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-pacing>
@@ -3260,8 +3264,6 @@
 {{if .Has}}
   {{$slipID := .SlipID}}
   {{$fromBoard := .FromBoard}}
-  {{$guideFrom := printf "/slips/%d" $slipID}}
-  {{if $fromBoard}}{{$guideFrom = printf "/slips/%d/pick" $slipID}}{{end}}
   {{$hxTarget := "#slip-panel"}}
   {{if $fromBoard}}{{$hxTarget = "#pick-body"}}{{end}}
   <section class="ui-card p-4" data-highlights>
@@ -3271,7 +3273,7 @@
           {{if .BestFits}}Best fits for this slip{{else if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}
         </h2>
         <p class="mt-0.5 text-xs text-ink-muted">
-          {{if .BestFits}}Picks ranked by how they fit the legs already on the slip{{else}}Picks priced at or better than fair{{end}}
+          {{if .BestFits}}Picks that add no red flags, with friendly stacks first{{else}}Picks with an A Value grade: fair prices and clean numbers{{end}}
         </p>
       </div>
       {{if not $fromBoard}}
@@ -3288,9 +3290,9 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1 space-y-1">
                 <p class="truncate text-sm font-medium text-ink">{{.Text}}</p>
+                {{if and $.BestFits .Reason}}<p class="text-xs text-ink-muted">{{.Reason}}</p>{{end}}
                 <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                  {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Leg build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=%s#leg-grades" $guideFrom) "IsSlip" false "Label" "" "Compact" true "EmptyText" "Baseline 75 — no extra adjustments." "ShowVegas" false)}}
-                  {{if .ImpliedChance}}<span class="font-medium text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span>{{end}}
+                  {{template "leg-review-pills" .Review}}
                   <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
                   {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                   {{if .ResearchURL}}<a href="{{.ResearchURL}}" class="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>{{end}}
@@ -3331,7 +3333,7 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                  {{template "build-grade-l1" (dict "Grade" .Grade "HeaderLabel" (printf "Slip build grade: %s (%d)" .Grade.DisplayGrade .Grade.Score) "GuideHref" (printf "/docs/grading?from=%s#slip-grade" $guideFrom) "IsSlip" true "Label" "" "Compact" true "EmptyText" "Weighted leg average with no extra correlation or drag adjustments." "ShowVegas" false)}}
+                  {{template "parlay-grade" .Grade}}
                   <span class="font-semibold text-ink">{{.Label}}</span>
                   {{if .CombinedImplied}}<span class="font-medium text-ink" title="Implied chance from combined odds">{{.CombinedImplied}} implied</span>{{end}}
                   <span class="ui-odds">{{.CombinedOdds}}</span>
@@ -3379,7 +3381,7 @@
                 <li class="flex items-center justify-between gap-2 text-xs">
                   <div class="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
                     <span class="truncate font-medium text-ink">{{.Text}}</span>
-                    {{if .ImpliedChance}}<span class="text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}}</span>{{end}}
+                    {{template "leg-review-pills" .Review}}
                     <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if .ResearchURL}}<a href="{{.ResearchURL}}" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>{{end}}

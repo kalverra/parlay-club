@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -17,24 +16,23 @@ const (
 	defaultMaxPerPlayer = 1
 
 	maxComboPoolA       = 12
-	maxComboPoolBStack  = 6
 	maxFitCandidatePool = 24
 )
 
-// LegHighlight is an A-grade pick-board row paired with its analyzer grade
-// and a concise summary of its top positive factors.
+// LegHighlight is a clean pick-board row paired with its Value grade and a
+// concise reason drawn from the analyzer's own copy.
 type LegHighlight struct {
 	Row    Row
-	Grade  analyzer.LegGrade
+	Report analyzer.LegReport
 	Reason string
+	green  bool // the candidate adds a Green lint finding to the open slip
 }
 
-// ParlayHighlight is an A-grade 2- or 3-leg combo built from cached board
-// rows without script conflicts. The combo's one grade must be A, so a
-// longshot build that Reach charges below A stays out of the A combo strip.
+// ParlayHighlight is a 2- or 3-leg combo built from A Value legs that adds no
+// Red construction finding.
 type ParlayHighlight struct {
 	Legs         []LegHighlight
-	Grade        analyzer.SlipGrade
+	Grade        analyzer.ParlayGrade
 	CombinedOdds int
 	Label        string
 	Reason       string
@@ -51,13 +49,13 @@ type HighlightOptions struct {
 	SameGameOnly  bool
 	ExcludePicked bool
 	// SlipLegs are the legs already on the open slip. When set, single-leg
-	// highlights rank by how each candidate fits those legs and legs already
-	// on the slip never surface.
+	// highlights rank by how each candidate fits those legs: a candidate that
+	// adds a Red finding drops, one that adds a Green finding moves up, and the
+	// rest rank by Value score. Legs already on the slip never surface.
 	SlipLegs []analyzer.Leg
 }
 
-// HighlightSet holds the top A-grade single legs and parlay combos for a
-// board slice.
+// HighlightSet holds the top single legs and parlay combos for a board slice.
 type HighlightSet struct {
 	Legs    []LegHighlight
 	Parlays []ParlayHighlight
@@ -79,16 +77,16 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 	}
 }
 
-// SelectHighlights scores cached board rows with analyzer.ScoreLeg and
-// analyzer.EvaluateSlip, returning top A-grade legs and conflict-free 2- and
-// 3-leg parlay combos that also grade A. With SlipLegs set, single legs are
-// prefiltered to a B or better standalone grade, scored against the open slip,
-// and kept only when their in-context grade reaches A; combos are skipped
-// because they are not scored against the open slip.
+// SelectHighlights scores cached board rows with analyzer.GradeLeg and
+// analyzer.Lint, returning top A Value legs and conflict-free 2- and 3-leg
+// combos built from those legs. With SlipLegs set, single legs rank by how they
+// fit the open slip: Red-adding candidates drop, Green-adding candidates lead,
+// and the rest sort by Value score. Combos are skipped on the fit path because
+// they are not scored against the open slip.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
+	_ map[string]analyzer.PlayerStats,
 	opts HighlightOptions,
 ) HighlightSet {
 	maxLegs := resolveLimit(opts.MaxLegs, defaultMaxLegs)
@@ -96,7 +94,7 @@ func SelectHighlights(
 	maxPerPlayer := resolveLimit(opts.MaxPerPlayer, defaultMaxPerPlayer)
 	fitRanked := len(opts.SlipLegs) > 0
 	if fitRanked {
-		// Combos still price as standalone A grades. Showing one beside an open
+		// Combos still price as standalone tickets. Showing one beside an open
 		// slip would contradict "Best fits for this slip" when it fights the
 		// slip's script, so the fit strip carries single-leg fits only.
 		maxParlays = 0
@@ -107,7 +105,6 @@ func SelectHighlights(
 	}
 
 	var aLegs []LegHighlight
-	var bStackLegs []LegHighlight
 	var fitCandidates []LegHighlight
 
 	for _, row := range rows {
@@ -117,37 +114,30 @@ func SelectHighlights(
 		if row.GameID == "" || row.Market == "OTHER" {
 			continue
 		}
+		game, ok := games[row.GameID]
+		if !ok {
+			continue
+		}
 		if fitRanked && matchesSlipLeg(row, opts.SlipLegs) {
 			continue
 		}
-		grade := analyzer.ScoreLeg(RowToAnalyzerLeg(row), games, stats)
-		if fitRanked && (grade.Letter == "A" || grade.Letter == "B") {
-			fitCandidates = append(fitCandidates, LegHighlight{
-				Row:    row,
-				Grade:  grade,
-				Reason: legHighlightReason(grade),
-			})
+		report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, true)
+		if report.Value.Letter == "" {
+			continue
 		}
-		switch grade.Letter {
-		case "A":
-			aLegs = append(aLegs, LegHighlight{
-				Row:    row,
-				Grade:  grade,
-				Reason: legHighlightReason(grade),
-			})
-		case "B":
-			if maxParlays > 0 && isStackPartnerCandidate(row) {
-				bStackLegs = append(bStackLegs, LegHighlight{
-					Row:    row,
-					Grade:  grade,
-					Reason: legHighlightReason(grade),
-				})
-			}
+		highlight := LegHighlight{
+			Row:    row,
+			Report: report,
+			Reason: valueReason(report),
+		}
+		if fitRanked {
+			fitCandidates = append(fitCandidates, highlight)
+			continue
+		}
+		if report.Value.Letter == "A" {
+			aLegs = append(aLegs, highlight)
 		}
 	}
-
-	slices.SortStableFunc(aLegs, compareLegHighlights)
-	slices.SortStableFunc(bStackLegs, compareLegHighlights)
 
 	var selectedLegs []LegHighlight
 	if fitRanked {
@@ -155,13 +145,15 @@ func SelectHighlights(
 		if len(fitCandidates) > maxFitCandidatePool {
 			fitCandidates = fitCandidates[:maxFitCandidatePool]
 		}
-		selectedLegs = selectTopFitLegs(fitCandidates, opts.SlipLegs, games, stats, maxLegs, maxPerPlayer)
+		selectedLegs = selectTopFitLegs(fitCandidates, opts.SlipLegs, games, maxLegs, maxPerPlayer)
 	} else {
+		slices.SortStableFunc(aLegs, compareLegHighlights)
 		selectedLegs = selectTopLegs(aLegs, maxLegs, maxPerPlayer)
 	}
+
 	var selectedParlays []ParlayHighlight
 	if maxParlays > 0 {
-		selectedParlays = selectTopParlays(aLegs, bStackLegs, games, stats, opts.SameGameOnly, maxParlays)
+		selectedParlays = selectTopParlays(aLegs, games, opts.SameGameOnly, maxParlays)
 	}
 
 	return HighlightSet{
@@ -181,7 +173,7 @@ func resolveLimit(val, fallback int) int {
 }
 
 func compareLegHighlights(a, b LegHighlight) int {
-	if c := cmp.Compare(b.Grade.Score, a.Grade.Score); c != 0 {
+	if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(parlay.AmericanToDecimal(b.Row.Odds), parlay.AmericanToDecimal(a.Row.Odds)); c != 0 {
@@ -202,25 +194,18 @@ func compareLegHighlights(a, b LegHighlight) int {
 	return cmp.Compare(a.Row.Team, b.Row.Team)
 }
 
-func legHighlightReason(grade analyzer.LegGrade) string {
-	var pos []analyzer.GradeFactor
-	for _, f := range grade.Factors {
-		if f.Delta > 0 {
-			pos = append(pos, f)
+// valueReason names why a leg ranks where it does. The sentence comes from the
+// analyzer so the strip never writes grading copy of its own.
+func valueReason(report analyzer.LegReport) string {
+	if report.Value.Verdict != "" {
+		return report.Value.Verdict
+	}
+	for _, row := range report.Value.Facts() {
+		if row.Label != "" {
+			return row.Label
 		}
 	}
-	if len(pos) == 0 {
-		return "Fair or better price"
-	}
-	slices.SortStableFunc(pos, func(a, b analyzer.GradeFactor) int {
-		return cmp.Compare(b.Delta, a.Delta)
-	})
-	limit := min(len(pos), 2)
-	labels := make([]string, limit)
-	for i := range limit {
-		labels[i] = pos[i].Label
-	}
-	return strings.Join(labels, ", ")
+	return ""
 }
 
 func selectTopLegs(aLegs []LegHighlight, maxLegs, maxPerPlayer int) []LegHighlight {
@@ -250,13 +235,12 @@ func matchesSlipLeg(row Row, slipLegs []analyzer.Leg) bool {
 	return false
 }
 
-// selectTopFitLegs scores each prefiltered candidate against the open slip and
-// keeps the A in-context grades, ranked by score.
+// selectTopFitLegs checks each prefiltered candidate against the open slip and
+// keeps the candidates that add no Red finding, with Green additions first.
 func selectTopFitLegs(
 	candidates []LegHighlight,
 	slipLegs []analyzer.Leg,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
 	maxLegs, maxPerPlayer int,
 ) []LegHighlight {
 	if maxLegs == 0 || len(candidates) == 0 || len(slipLegs) == 0 {
@@ -264,17 +248,17 @@ func selectTopFitLegs(
 	}
 	fitLegs := make([]LegHighlight, 0, len(candidates))
 	for _, cand := range candidates {
-		fitGrade, ok := scoreFitCandidate(slipLegs, cand.Row, games, stats)
-		if !ok || fitGrade.Letter != "A" {
+		red, greenTitle := candidateLint(slipLegs, cand.Row, games)
+		if red {
 			continue
 		}
-		cand.Grade = fitGrade
-		if len(fitGrade.Fit.Reasons) > 0 {
-			cand.Reason = fitGrade.Fit.Reasons[0]
+		cand.green = greenTitle != ""
+		if greenTitle != "" {
+			cand.Reason = greenTitle
 		}
 		fitLegs = append(fitLegs, cand)
 	}
-	slices.SortStableFunc(fitLegs, compareLegHighlights)
+	slices.SortStableFunc(fitLegs, compareFitLegs)
 
 	out := make([]LegHighlight, 0, min(maxLegs, len(fitLegs)))
 	for _, cand := range fitLegs {
@@ -289,16 +273,25 @@ func selectTopFitLegs(
 	return out
 }
 
-// scoreFitCandidate evaluates the open slip plus one candidate and returns the
-// candidate's fit. Candidates whose fit falls below A are left for the caller to
-// skip. IDs are normalized so warning matches stay unambiguous even when the
-// caller built slip legs without stored IDs.
-func scoreFitCandidate(
+func compareFitLegs(a, b LegHighlight) int {
+	if a.green != b.green {
+		if a.green {
+			return -1
+		}
+		return 1
+	}
+	return compareLegHighlights(a, b)
+}
+
+// candidateLint evaluates the open slip plus one candidate and reports whether
+// the candidate adds a Red finding or a Green one. IDs are normalized so
+// finding matches stay unambiguous even when the caller built slip legs without
+// stored IDs.
+func candidateLint(
 	slipLegs []analyzer.Leg,
 	row Row,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
-) (analyzer.LegGrade, bool) {
+) (red bool, greenTitle string) {
 	input := make([]analyzer.Leg, 0, len(slipLegs)+1)
 	for i, leg := range slipLegs {
 		leg.ID = int64(i + 1)
@@ -308,17 +301,20 @@ func scoreFitCandidate(
 	candidate.ID = int64(len(input) + 1)
 	input = append(input, candidate)
 
-	eval := analyzer.EvaluateSlip(input, games, stats)
-	for _, grade := range eval.Grade.LegGrades {
-		if grade.LegID != candidate.ID {
+	for _, finding := range analyzer.Lint(input, games) {
+		if !slices.Contains(finding.LegIDs, candidate.ID) {
 			continue
 		}
-		if grade.Fit == nil {
-			return analyzer.LegGrade{}, false
+		switch finding.Severity {
+		case analyzer.LintRed:
+			return true, ""
+		case analyzer.LintGreen:
+			if greenTitle == "" {
+				greenTitle = finding.Title
+			}
 		}
-		return grade, true
 	}
-	return analyzer.LegGrade{}, false
+	return false, greenTitle
 }
 
 func conflictsWithSelected(row Row, selected []LegHighlight, maxPerPlayer int) bool {
@@ -339,25 +335,6 @@ func conflictsWithSelected(row Row, selected []LegHighlight, maxPerPlayer int) b
 	return false
 }
 
-func isStackPartnerCandidate(row Row) bool {
-	switch row.Market {
-	case "PASS_YDS":
-		return row.Side == "OVER"
-	case "REC_YDS", "RECEPTIONS":
-		return row.Side == "OVER"
-	case "TOTAL":
-		return row.Side == "OVER"
-	case "SPREAD":
-		return row.Line != nil && *row.Line < 0
-	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
-		return row.Side == "OVER"
-	case "TEAM_TOTAL":
-		return row.Side == "UNDER"
-	default:
-		return false
-	}
-}
-
 type parlayCandidate struct {
 	highlight ParlayHighlight
 	hasStack  bool
@@ -365,22 +342,16 @@ type parlayCandidate struct {
 
 func selectTopParlays(
 	aLegs []LegHighlight,
-	bStackLegs []LegHighlight,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
 	sameGameOnly bool,
 	maxParlays int,
 ) []ParlayHighlight {
 	aPool := boundedUniqueLinePool(aLegs, maxComboPoolA)
-	bPool := boundedBStackPool(bStackLegs, aPool, maxComboPoolBStack)
-
-	if len(aPool)+len(bPool) < 2 {
+	if len(aPool) < 2 {
 		return nil
 	}
 
-	candidates := collectAParlayCandidates(aPool, games, stats, sameGameOnly)
-	candidates = append(candidates, collectBStackCandidates(aPool, bPool, games, stats)...)
-
+	candidates := collectAParlayCandidates(aPool, games, sameGameOnly)
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -403,25 +374,24 @@ func selectTopParlays(
 func collectAParlayCandidates(
 	aPool []LegHighlight,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
 	sameGameOnly bool,
 ) []parlayCandidate {
 	var candidates []parlayCandidate
 
-	// 2-leg combos from the A-grade pool.
+	// 2-leg combos from the A Value pool.
 	for i := range aPool {
 		for j := i + 1; j < len(aPool); j++ {
 			legs := []LegHighlight{aPool[i], aPool[j]}
 			if !validCombo(legs, sameGameOnly) {
 				continue
 			}
-			if cand, ok := scoreCombo(legs, games, stats); ok {
+			if cand, ok := scoreCombo(legs, games); ok {
 				candidates = append(candidates, cand)
 			}
 		}
 	}
 
-	// 3-leg combos from the A-grade pool.
+	// 3-leg combos from the A Value pool.
 	for i := range aPool {
 		for j := i + 1; j < len(aPool); j++ {
 			if sameGameOnly && aPool[i].Row.GameID != aPool[j].Row.GameID {
@@ -435,62 +405,13 @@ func collectAParlayCandidates(
 				if !validCombo(legs, sameGameOnly) {
 					continue
 				}
-				if cand, ok := scoreCombo(legs, games, stats); ok {
+				if cand, ok := scoreCombo(legs, games); ok {
 					candidates = append(candidates, cand)
 				}
 			}
 		}
 	}
 
-	return candidates
-}
-
-func collectBStackCandidates(
-	aPool []LegHighlight,
-	bPool []LegHighlight,
-	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
-) []parlayCandidate {
-	if len(bPool) == 0 {
-		return nil
-	}
-	combined := make([]LegHighlight, 0, len(aPool)+len(bPool))
-	combined = append(combined, aPool...)
-	combined = append(combined, bPool...)
-	byGame := make(map[string][]int)
-	for idx, leg := range combined {
-		byGame[leg.Row.GameID] = append(byGame[leg.Row.GameID], idx)
-	}
-
-	aCount := len(aPool)
-	var candidates []parlayCandidate
-	for _, idxs := range byGame {
-		if len(idxs) < 3 {
-			continue
-		}
-		for ii := range idxs {
-			i := idxs[ii]
-			for jj := ii + 1; jj < len(idxs); jj++ {
-				j := idxs[jj]
-				if db.SameLineGroup(rowSelectionKey(combined[i].Row), rowSelectionKey(combined[j].Row)) {
-					continue
-				}
-				for kk := jj + 1; kk < len(idxs); kk++ {
-					k := idxs[kk]
-					if i < aCount && j < aCount && k < aCount {
-						continue
-					}
-					legs := []LegHighlight{combined[i], combined[j], combined[k]}
-					if !validCombo(legs, true) {
-						continue
-					}
-					if cand, ok := scoreCombo(legs, games, stats); ok && cand.hasStack {
-						candidates = append(candidates, cand)
-					}
-				}
-			}
-		}
-	}
 	return candidates
 }
 
@@ -519,47 +440,6 @@ func boundedUniqueLinePool(legs []LegHighlight, limit int) []LegHighlight {
 	return pool
 }
 
-func boundedBStackPool(bLegs, aPool []LegHighlight, limit int) []LegHighlight {
-	if limit <= 0 || len(bLegs) == 0 {
-		return nil
-	}
-	// Prefer B-grade stack partners in games that also have A-grade legs, then
-	// fill remaining slots in score order.
-	aGames := make(map[string]bool, len(aPool))
-	for _, leg := range aPool {
-		aGames[leg.Row.GameID] = true
-	}
-
-	pool := make([]LegHighlight, 0, min(limit, len(bLegs)))
-	appendUnique := func(leg LegHighlight) bool {
-		key := rowSelectionKey(leg.Row)
-		for _, existing := range pool {
-			if db.SameLineGroup(key, rowSelectionKey(existing.Row)) {
-				return false
-			}
-		}
-		for _, existing := range aPool {
-			if db.SameLineGroup(key, rowSelectionKey(existing.Row)) {
-				return false
-			}
-		}
-		pool = append(pool, leg)
-		return len(pool) == limit
-	}
-
-	for _, leg := range bLegs {
-		if aGames[leg.Row.GameID] && appendUnique(leg) {
-			return pool
-		}
-	}
-	for _, leg := range bLegs {
-		if !aGames[leg.Row.GameID] && appendUnique(leg) {
-			return pool
-		}
-	}
-	return pool
-}
-
 func validCombo(legs []LegHighlight, sameGameOnly bool) bool {
 	if len(legs) < 2 {
 		return false
@@ -582,7 +462,6 @@ func validCombo(legs []LegHighlight, sameGameOnly bool) bool {
 func scoreCombo(
 	legs []LegHighlight,
 	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
 ) (parlayCandidate, bool) {
 	analyzerLegs := make([]analyzer.Leg, len(legs))
 	parlayLegs := make([]parlay.Leg, len(legs))
@@ -596,29 +475,32 @@ func scoreCombo(
 		}
 	}
 
-	eval := analyzer.EvaluateSlip(analyzerLegs, games, stats)
-	if eval.Grade.Letter != "A" {
+	review := analyzer.ReviewSlip(analyzerLegs, games)
+	if review.Parlay.Letter == "" {
 		return parlayCandidate{}, false
 	}
-	for _, w := range eval.Warnings {
-		if w.Severity >= analyzer.Warn {
+	for _, finding := range review.Lints {
+		if finding.Severity == analyzer.LintRed {
 			return parlayCandidate{}, false
 		}
 	}
 
 	stackRule := ""
-	for _, f := range eval.Grade.Factors {
-		if f.Delta > 0 && (f.Rule == "stack_shootout" || f.Rule == "stack_clock_drain") {
-			stackRule = f.Rule
-			break
+	for _, finding := range review.Lints {
+		if finding.Severity != analyzer.LintGreen {
+			continue
+		}
+		switch finding.Code {
+		case "shootout_stack", "clock_drain_stack":
+			stackRule = finding.Code
 		}
 	}
 
-	label := fmt.Sprintf("%d-leg A-grade combo", len(legs))
+	label := fmt.Sprintf("%d-leg combo", len(legs))
 	switch stackRule {
-	case "stack_shootout":
+	case "shootout_stack":
 		label = "Shootout stack"
-	case "stack_clock_drain":
+	case "clock_drain_stack":
 		label = "Clock-drain stack"
 	}
 
@@ -628,10 +510,10 @@ func scoreCombo(
 		hasStack: stackRule != "",
 		highlight: ParlayHighlight{
 			Legs:         legs,
-			Grade:        eval.Grade,
+			Grade:        review.Parlay,
 			CombinedOdds: combinedOdds,
 			Label:        label,
-			Reason:       eval.Grade.Summary,
+			Reason:       review.Parlay.Verdict,
 		},
 	}, true
 }

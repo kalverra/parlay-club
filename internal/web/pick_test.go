@@ -3879,7 +3879,7 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	}
 
 	// Pick board shows A-grade count on game1's slate card and "Cleanest builds in this game"
-	// on game1's detail, while omitting the count on game2 (0 A-grade plays).
+	// on game1's detail. Game2's slate card carries no prop count yet.
 	boardResp := get(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, boardResp.Code)
 	boardBody := boardResp.Body.String()
@@ -3898,14 +3898,15 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	require.Equal(t, http.StatusOK, slateResp.Code)
 	assert.Contains(t, slateResp.Body.String(), "data-game-a-grade-count")
 
-	// Detail partial for game1 shows "Cleanest builds in this game"; game2 hides it.
+	// Detail partial for game1 shows "Cleanest builds in this game"; game2's
+	// bare spread is also an A Value, so its own detail carries the title too.
 	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, detail1.Code)
 	assert.Contains(t, detail1.Body.String(), "Cleanest builds in this game")
 
 	detail2 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game2.ID))
 	require.Equal(t, http.StatusOK, detail2.Code)
-	assert.NotContains(t, detail2.Body.String(), "Cleanest builds in this game")
+	assert.Contains(t, detail2.Body.String(), "Cleanest builds in this game")
 
 	// Single-leg one-tap "+ Add" with from=pick returns #pick-body and leaves 1 slot open,
 	// disabling the 2-leg bulk button with "Needs 2 open slots".
@@ -3916,17 +3917,19 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 		"market_type": {"PASS_YDS"},
 		"team":        {"BUF"},
 		"player_name": {"Josh Allen"},
-		"player_id":   {"josh-allen"},
+		"player_id":   {"p-allen"},
 		"side":        {"OVER"},
-		"line":        {"265.5"},
-		"odds":        {"-115"},
+		"line":        {"245.5"},
+		"odds":        {"-105"},
 	})
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
 	assert.Contains(t, addOne.Header().Get("Hx-Trigger"), "tray-updated")
 	assert.Contains(t, addOne.Body.String(), `id="pick-body"`)
-	// The only remaining in-game option is same-game, and the assumed SGP hold
-	// keeps its fit below A, so the strip hides rather than pushing a taxed add.
-	assert.NotContains(t, addOne.Body.String(), "data-highlight-leg")
+	// The picked leg drops from the strip. The remaining same-game Under adds
+	// no Red finding, so it stays as a fit.
+	assert.Contains(t, addOne.Body.String(), "data-highlight-leg")
+	assert.Contains(t, addOne.Body.String(), "James Cook Under 65.5 Rush Yds")
+	assert.NotContains(t, addOne.Body.String(), "Josh Allen Over 245.5 Pass Yds")
 	assert.NotContains(t, addOne.Body.String(), "Add all 2")
 
 	// Batch add on a fresh 2-slot slip fills both slots and hides the strip.
@@ -3999,11 +4002,14 @@ func TestPickDetailHighlightsUseOpenSlipLegs(t *testing.T) {
 	assert.Contains(t, detail2.Body.String(), "data-highlight-leg")
 	assert.NotContains(t, detail2.Body.String(), "Cleanest builds in this game")
 
-	// Game1's own options no longer reach an A fit against the picked leg, so
-	// its in-game strip hides instead of suggesting a taxed same-game add.
+	// Game1 keeps its clean same-game Under fit while dropping the leg already
+	// on the slip and the rush Over that adds a Red finding.
 	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, detail1.Code)
-	assert.NotContains(t, detail1.Body.String(), "data-highlight-leg")
+	assert.Contains(t, detail1.Body.String(), "data-highlight-leg")
+	assert.Contains(t, detail1.Body.String(), "James Cook Under 65.5 Rush Yds")
+	assert.NotContains(t, detail1.Body.String(), "Josh Allen Over 245.5 Pass Yds")
+	assert.NotContains(t, detail1.Body.String(), "James Cook Over 65.5 Rush Yds")
 }
 
 func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {

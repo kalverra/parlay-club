@@ -158,31 +158,29 @@ type HighlightsView struct {
 	Parlays        []ParlayHighlightView
 }
 
-// LegHighlightView is one cleanly built leg idea with its grade, reason, and
-// one-tap add-leg form fields.
+// LegHighlightView is one cleanly built leg idea with its review pills, reason,
+// and one-tap add-leg form fields.
 type LegHighlightView struct {
-	GameID        string
-	Market        string
-	Team          string
-	PlayerName    string
-	PlayerID      string
-	Side          string
-	Line          string
-	Odds          int
-	Price         string
-	ImpliedChance string
-	ImpliedHuman  string
-	Text          string
-	Grade         GradeView
-	SplitLine     string
-	Reason        string
-	ResearchURL   string
+	GameID      string
+	Market      string
+	Team        string
+	PlayerName  string
+	PlayerID    string
+	Side        string
+	Line        string
+	Odds        int
+	Price       string
+	Text        string
+	Review      LegReviewView
+	SplitLine   string
+	Reason      string
+	ResearchURL string
 }
 
 // ParlayHighlightView is one cleanly built 2- or 3-leg combo idea.
 type ParlayHighlightView struct {
 	Legs                 []LegHighlightView
-	Grade                GradeView
+	Grade                ParlayGradeView
 	CombinedOdds         string
 	CombinedImplied      string
 	CombinedImpliedHuman string
@@ -2399,7 +2397,7 @@ func highlightsView(
 		}
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                 pLegs,
-			Grade:                SlipGradeView(p.Grade),
+			Grade:                parlayGradeView(p.Grade),
 			CombinedOdds:         formatOdds(p.CombinedOdds),
 			CombinedImplied:      parlay.FormatChance(parlay.ImpliedProb(p.CombinedOdds)),
 			CombinedImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.CombinedOdds)),
@@ -2424,21 +2422,19 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		line = formatFloat(*h.Row.Line)
 	}
 	return LegHighlightView{
-		GameID:        h.Row.GameID,
-		Market:        h.Row.Market,
-		Team:          h.Row.Team,
-		PlayerName:    h.Row.PlayerName,
-		PlayerID:      h.Row.PlayerID,
-		Side:          h.Row.Side,
-		Line:          line,
-		Odds:          h.Row.Odds,
-		Price:         formatOdds(h.Row.Odds),
-		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(h.Row.Odds)),
-		ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(h.Row.Odds)),
-		Text:          h.Row.Text,
-		Grade:         LegGradeView(h.Grade),
-		SplitLine:     splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
-		Reason:        h.Reason,
+		GameID:     h.Row.GameID,
+		Market:     h.Row.Market,
+		Team:       h.Row.Team,
+		PlayerName: h.Row.PlayerName,
+		PlayerID:   h.Row.PlayerID,
+		Side:       h.Row.Side,
+		Line:       line,
+		Odds:       h.Row.Odds,
+		Price:      formatOdds(h.Row.Odds),
+		Text:       h.Row.Text,
+		Review:     legReviewView(h.Report),
+		SplitLine:  splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
+		Reason:     h.Reason,
 		ResearchURL: betResearchHref(db.SelectionKey{
 			GameID:     h.Row.GameID,
 			MarketType: h.Row.Market,
