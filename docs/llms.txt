@@ -10,7 +10,7 @@
 ## Concept
 
 - [Access](concepts/access.md): How Google sign-in, open sign-up, and signed session and group cookies decide who is using the app and which group they see.
-- [Analyzer](concepts/analyzer.md): How the sharp-friend analyzer turns legs, games, weather, player stats, nfelo's model, and nflverse efficiency into plain-Go warnings and market-grounded A–F grades.
+- [Analyzer](concepts/analyzer.md): How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, Value grades, a Parlay grade, sweat pacing, and a construction linter on the slip panel and pick tray.
 - [Response archive](concepts/archive.md): How every successful external API response is kept raw in SQLite, how the source key labels it, and how to read the stored metadata and gzipped bodies.
 - [Data refresh](concepts/data-refresh.md): How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, projections, and auto-grading with staleness windows, credit floors, and shutdown drain.
 - [Docs hub](concepts/docs-hub.md): How the Docs tab explains grading, odds, badges, live progress, autograding, sources, and export, and how every inline `?` help bubble reaches the matching section.
@@ -20,7 +20,7 @@
 - [Notifications](concepts/notifications.md): How the app installs to a phone or desktop home screen, prompts for and manages per-device Web Push, stores subscriptions, and sends test messages, slip events, and staged kickoff reminders through VAPID.
 - [Persistence](concepts/persistence.md): How one SQLite file holds every slip and every cached response, how Litestream restores and replicates it on Cloud Run, why only one process may write to it, and how the local sandbox keeps its own file and stage row.
 - [Record Book](concepts/record-book.md): How a group's season Record Book aggregates graded slips, chronological streaks, active-leg Units P/L, member rankings, 14 praise/insult tags with clickable explanations, personal Dollar P/L, and per-member bet history.
-- [Slips](concepts/slips.md): How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, live progress, A-grade highlights, the pick board, votes, wagers, grading, and editing rules.
+- [Slips](concepts/slips.md): How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg grading pills and the construction review, live progress, A-grade highlights, the pick board, votes, wagers, and editing rules.
 
 ## Decision
 

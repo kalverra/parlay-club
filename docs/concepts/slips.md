@@ -2,12 +2,12 @@
 id: slips
 title: Slips
 type: concept
-summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, live progress, A-grade highlights, the pick board, votes, wagers, grading, and editing rules.
-tags: [slips, weeks, legs, members, locking, grading, results, activity, groups, games, quick-add, nfelo, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
+summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg grading pills and the construction review, live progress, A-grade highlights, the pick board, votes, wagers, and editing rules.
+tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, nfelo, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
   max_lines: 640
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, grading, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
+  reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
 ---
 
 # Slips
@@ -36,9 +36,12 @@ book with their own stake, and no money passes through the app.
 
 ## The hub
 
-`GET /slips/{id}` is the hub. A step banner leads, then the slip header card, the members and their legs, the export
-card, the payout calculator, the **My wager** form (`slip-wager`), and the activity feed. The header shows the slip
-title, its scope badge (`Thursday Slate`, `Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for
+`GET /slips/{id}` is the hub. A step banner leads, then the slip header card, the members and their legs, the slip
+review, the export card, the payout calculator, the **My wager** form (`slip-wager`), and the activity feed. Each leg
+carries a tinted chance pill and a Value pill that open their receipts in place; after the member cards come the Parlay
+grade, pacing, and **Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
+[Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its scope badge
+(`Thursday Slate`, `Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for
 custom slips), status, and a `+ New slip` link to `/slips/new?week={id}`. On a single-slip week, `+ New slip` sits in
 the header metadata row. When a group has multiple slips in the active week, one horizontal sibling pill switcher bar
 (`[data-sibling-switcher]`) sits below the title with links to each sibling slip, their status summary (`(Locked)`,
@@ -59,12 +62,12 @@ strip retitles to **"Best fits for this slip"**: it drops legs already picked, p
 standalone grade (24 candidates), evaluates each with the open slip's legs, keeps the A grades, and ranks them by the
 in-context score. A same-game add is priced through the assumed SGP hold, so it appears only when its in-context grade
 still reaches A; on a Realistic ticket a cross-game add's grade lines up with its standalone price, while marginal Reach
-can lower it on a longer ticket. Parlay combos stay on the no-slip path
-because they are not scored against the open slip. Each card shows its one Build Grade pill and, on the fit path, a
-role chip, a concise reason, human-first `Vegas Implied` percentage ahead of American odds (and combined implied chance
-on combo headers), a trigger that opens the 3-layer [Build Grade drawer](analyzer.md), and one-tap `+ Add` (or `"Add
-all N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots remain).
-When no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
+can lower it on a longer ticket. Parlay combos stay on the no-slip path because they are not scored against the open
+slip. Each card shows its one Build Grade pill and, on the fit path, a role chip, a concise reason, human-first
+`Vegas Implied` percentage ahead of American odds (and combined implied chance on combo headers), a trigger that opens
+the 3-layer [Build Grade drawer](analyzer.md#build-grades-and-3-layer-progressive-disclosure), and one-tap `+ Add` (or
+`"Add all N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer than `N` slots
+remain). When no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -211,21 +214,19 @@ line, American odds, and a display `selection` generated from those fields.
 - The leg form provides a `<datalist>` of player names for autocomplete, drawn from the week's rosters and prop boards.
   Saving a player market leg resolves the player's ESPN athlete ID and team automatically through player matching.
 - A leg needs a game, except on a slip for a past week, where the game is optional and `OTHER` is the usual market.
-- `OTHER` legs skip the analyzer and grade by hand.
+- `OTHER` legs get no Value grade or construction finding, and grade by hand; a priced one still shows a chance pill.
 
 The slip panel draws each leg as a row: a leading media badge when available, then the selection with an Over/Under
 badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g.,
 `52% implied` followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs,
 falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on
-other slips), the model chip, the leg's one grade pill and role chip computed against the whole shared slip (plus up to
-3 clickable Signal Pills), and the result. Tapping the grade pill or any Signal Pill opens the Build Grade drawer, which
-starts with the Grade breakdown rows, then the **Why it fits this slip** reasons and a ticket line (how much of the
-payout the leg carries and the chance without it), then the Ground-Rule Banner, separated Market Reality vs. Slip
-Diagnostics, Why the line is here notes,
-optional cleanup nudge, and inline Layer 3 "Why?" popovers + Model Card. A matched player leg
-shows the player's portrait (or team logo, or initials); a team leg shows the team logo; a `TOTAL` leg shows paired away
-and home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the
-odds (`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live. `db.Store.CreateLeg` starts every leg
+other slips), the model chip, the leg's two grading pills, and the result. The **chance pill** is the tinted chance to
+hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of the ticket ("Carries
+31% of the ticket's payout"). The **Value pill** is the `A`–`F` letter for the price against the market; its receipt
+lists the signed rows that moved it. Each is a `<details>` toggle, so both open in place with no JavaScript. A graded
+leg has no other grading chip. A matched player shows a portrait, a team leg a logo, and a `TOTAL` leg paired away and
+home logos; an unlinked leg stays plain text. A `SPREAD` or `ML` leg with a fresh nfelo model shows it beside the odds
+(`nfelo -5.0` or `nfelo 76%`), omitted when missing, stale (>72h), or live. `db.Store.CreateLeg` starts every leg
 `PENDING` and treats odds 0 as -110.
 
 The slip's **reference odds** multiply each leg's reference price: the median of the prices the slip members' home books
@@ -398,12 +399,12 @@ synced. When only some games have started, one line says how many are hidden.
 The dock shows "Your picks", `Picked of Limit`, the combined price, and its implied percentage chance (e.g.,
 `1 of 2 · 1.91x (-110) · 52%`), plus a "Slip" button. The combined price uses `parlay.CombinedOdds` and
 `parlay.DecimalToAmerican`, matching the payout card; an empty slip shows only the count and omits the implied chance.
-The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs (each with an Over/Under badge
-when applicable, odds, muted implied chance, and the one grade letter and role chip computed against the whole shared
-slip, friends' legs included), remove buttons (or "Locked" after kickoff), progress ("1 of 2"), analyzer warnings for
-those legs, the slip breakdown with its Reach chip and on-pace chip, and "Done" or "Review and lock in" at the limit.
-Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change
-updates the count and price without a reload.
+The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs, each with an Over/Under badge
+when applicable, odds, the chance and Value pills with their receipts, and remove buttons (or "Locked" after kickoff).
+Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the construction banners that name
+one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done" or "Review and lock in" at
+the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg
+change updates the count, the price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -458,7 +459,7 @@ live progress bars and deterministic hit chances without spending paid odds cred
     A locked, pre-kickoff slip marks `data-next-kickoff`; see [Live updates](live-updates.md#client-webstaticappjs).
   - **Compact Live header:** Shows the LIVE pill, slip title, scope badge, sibling switcher (when multiple slips exist),
     an updated timestamp from `sync_state`, and a Refresh button (`POST /slips/{id}/live/refresh`), omitting the
-    pre-game Next banner, highlights strip, and analyzer warnings.
+    pre-game Next banner and highlights strip.
   - **Parlay Live Hero card:** Shows the status badge (Live, Cashed, Busted, Push, or Scheduled), hit/live/upcoming/lost
     summary, a `?` bubble to `#sys-live`, a 2-column **Before** vs. **Now** hit-chance box with probability delta badge,
     and the parlay progress bar.
@@ -467,7 +468,7 @@ live progress bars and deterministic hit chances without spending paid odds cred
     team logos, matchup, live score (or kickoff `<time>`), clock/quarter badge, and a game-elapsed progress bar. Inside
     each game, legs sort by urgency (live, scheduled, unavailable, cashed, busted, push/void) and display a compact
     owner badge, grade override menu, leg progress bar, live stat/clock label, and a **Before → Now** hit-chance row on
-    every leg.
+    every leg. Each leg keeps its chance and Value pills, and the slip review follows the game cards.
 - **Pre-live and graded slips (`#slip-panel`):** When `LiveMode` is false but a leg is `LIVE` or settled, `#slip-panel`
   renders a compact live parlay card above the member list and adds a slim progress strip to live or settled leg rows.
 - **Group overview:** Spotlight cards rank `live` slips first ("Watch live"), showing a single-row progress bar, status
@@ -481,20 +482,20 @@ live progress bars and deterministic hit chances without spending paid odds cred
 
 ## Grading
 
-Every leg carries a result: `PENDING`, `NEEDS_GRADING`, `WON`, `LOST`, `PUSH`, or `VOID`. New legs are `PENDING`. Build
-Grades sit above results: the A–F pill is the analyzer's pre-kickoff construction read, and the result chip records
-what happened. On settled slips (`WON` or `LOST`) with a pre-kickoff Build Grade, the slip header also stamps a
-**Process vs. Outcome** badge (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation` via
-`analyzer.ClassifyProcessResult`). See [Analyzer](analyzer.md#what-the-banner-shows).
+Every leg carries a result: `PENDING`, `NEEDS_GRADING`, `WON`, `LOST`, `PUSH`, or `VOID`. New legs are `PENDING`. The
+pre-kickoff read sits above results: each leg's chance and Value pills, the slip's Parlay grade, and the Construction
+review banners show the build, while the result chip records what happened. On settled slips (`WON` or `LOST`) with a
+replayed pre-kickoff slip grade, the header also stamps a **Process vs. Outcome** badge (`Clean Hit`, `Tough Beat`,
+`Total Bailout`, or `Book Donation` via `analyzer.ClassifyProcessResult`); see
+[Analyzer](analyzer.md#what-the-slip-panel-shows).
 
-A slip that is short of its target also says where it is headed. The slip panel's glance card and the pick tray put a
-muted **On pace** chip after the Reach chip ("On pace: Lottery ticket · 0.5% at 6"), and the Build Grade drawer repeats
-it as a full sentence under the Reach bar ("On pace for a Lottery ticket: about 0.5% at 6 legs. Somebody grab a
-favorite."). `analyzer.OnPaceFor` takes the geometric mean of the graded legs' calibrated joint chance, raises it to
-the slip's target—every member's `LegsPerMember` quota, or the legs already on the slip when that is larger, the same
-`slips.TargetLegs` the sibling `x/y Picks` label uses—and bands the result through the same Reach thresholds. The chip
-disappears once the slip reaches its target or once the slip locks, when the slip has no Reach, and when no leg is
-graded.
+A slip also says how its afternoon is shaped. `analyzer.SweatPacing` groups legs by Eastern kickoff window, and the
+panel and tray print the line ("3 Early · 2 Late · 1 SNF") plus a note for a long wait or an all-in-1-PM build ("1 leg
+waits for Monday night. Long sweat."). Pacing never moves a grade and hides when no leg has a kickoff.
+
+The construction linter reads the whole shared slip. The panel shows every finding with its title, detail, and leg chips
+that scroll to the legs; the tray keeps findings that name one of the viewer's legs. Red findings also cost the Parlay
+grade, and none block a pick ([Analyzer](analyzer.md#construction-linter)).
 
 Any slip member can grade any leg, not just their own, at any time; locking in or a kickoff does not stop a grade. The
 result chip on each leg opens a menu of `PENDING`, `WON`, `LOST`, `PUSH`, and `VOID`. Each choice sends

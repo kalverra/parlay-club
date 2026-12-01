@@ -443,7 +443,7 @@ Risk: high (phone UI on the busiest screens, partly covered by handler tests onl
       and the absence of old classes.
 - [x] Render the pick tray from the same review against the whole shared slip, keeping the own-leg banner filter, with
       handler tests for `tray-updated` and `slip-updated` refreshes.
-- [ ] Docs: rewrite `docs/concepts/analyzer.md` and `docs/concepts/slips.md` for the slip and tray surfaces, and update
+- [x] Docs: rewrite `docs/concepts/analyzer.md` and `docs/concepts/slips.md` for the slip and tray surfaces, and update
       the `AGENTS.md` product-rule example to a linter heads-up instead of wind.
 
 ### Phase 3: Switch the board, explorer, research, and highlights
