@@ -1763,6 +1763,83 @@
 {{end}}
 {{end}}
 
+{{define "research-bet-preview"}}
+<div class="space-y-2.5 pt-2 text-xs" data-bet-preview>
+  {{if .Missing}}
+    <p class="text-xs text-ink-muted" data-bet-preview-empty>{{.MissingMessage}}</p>
+  {{else}}
+    <div>
+      <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Why this line is here</p>
+      <p class="mt-0.5 text-xs font-medium text-ink" data-bet-preview-thesis>{{.Thesis}}</p>
+    </div>
+
+    {{if .Drivers}}
+      <dl class="divide-y divide-line rounded-lg border border-line bg-surface-2" data-bet-preview-drivers>
+        {{range .Drivers}}
+          <div class="flex items-start justify-between gap-2 px-2.5 py-1.5 text-[11px]" data-preview-driver="{{.Label}}">
+            <div class="min-w-0">
+              <dt class="font-medium text-ink">{{.Label}}</dt>
+              {{if .Detail}}<dd class="text-ink-muted">{{.Detail}}</dd>{{end}}
+            </div>
+            <dd class="shrink-0 text-right font-mono font-semibold tabular-nums text-ink">{{.Value}}</dd>
+          </div>
+        {{end}}
+      </dl>
+    {{end}}
+
+    {{if .Pricing.SnapshotBooks}}
+      <div class="grid grid-cols-2 gap-1.5" data-preview-fdk-snapshot>
+        {{range .Pricing.SnapshotBooks}}
+          <div class="rounded-md border {{if .Home}}border-accent bg-accent-soft{{else}}border-line bg-surface-2{{end}} px-2 py-1.5 text-[11px]" data-snapshot-book="{{.Book}}">
+            <div class="flex items-center justify-between gap-1">
+              <span class="truncate font-semibold text-ink">{{.Book}}</span>
+              {{if .Home}}<span class="shrink-0 rounded border border-accent bg-surface px-1 text-[9px] font-semibold text-ink">Your book</span>{{end}}
+            </div>
+            <div class="mt-0.5 flex items-baseline justify-between gap-1">
+              <span class="font-mono font-bold tabular-nums text-ink">{{.Price}}</span>
+              {{if .Line}}<span class="font-mono text-ink-muted">{{.Line}}</span>{{end}}
+            </div>
+          </div>
+        {{end}}
+      </div>
+    {{else if .Pricing.HasPrices}}
+      <p class="text-[11px] text-ink-muted">
+        Best cached price: <span class="font-mono font-semibold text-ink">{{.Pricing.BestPrice}}</span> ({{.Pricing.BestBook}})
+      </p>
+    {{end}}
+
+    {{if .Pricing.DevigEdge}}
+      <p class="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
+        <span class="rounded border border-line bg-surface-2 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-subtle">Fair No-Vig Est.</span>
+        <span class="font-mono font-semibold tabular-nums text-ink">{{.Pricing.DevigEdge}}</span>
+        {{if .Pricing.DevigNote}}<span>{{.Pricing.DevigNote}}</span>{{end}}
+      </p>
+    {{end}}
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs">
+      {{if .DetailHref}}
+        <a
+          href="{{.DetailHref}}"
+          class="font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+          >Full breakdown &amp; charts &rarr;</a
+        >
+      {{end}}
+      {{if .AddHref}}
+        <button
+          type="button"
+          hx-get="{{.AddHref}}"
+          hx-target="#bet-add-dialog-body"
+          hx-swap="innerHTML"
+          class="ml-auto rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+        >
+          + Add
+        </button>
+      {{end}}
+    </div>
+  {{end}}
+</div>
+{{end}}
+
 {{define "research-game"}}
 <div class="space-y-4">
   <div class="ui-card p-4">

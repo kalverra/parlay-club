@@ -2964,3 +2964,201 @@ func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
 	assert.Contains(t, relatedLocked, `hx-get="/bets/add-sheet?`)
 	assert.Contains(t, relatedLocked, `hx-target="#bet-add-dialog-body"`)
 }
+
+func TestResearchBetPreviewPlayerProp(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+
+	now := time.Now().UTC()
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID: "3918298",
+			Team:      "BUF",
+			FullName:  "Josh Allen",
+			Position:  "QB",
+			UpdatedAt: now,
+		},
+		{
+			AthleteID:    "4038941",
+			Team:         "BUF",
+			FullName:     "Mitchell Trubisky",
+			Position:     "QB",
+			InjuryStatus: "Out",
+			UpdatedAt:    now,
+		},
+	}))
+	_, err := fixture.store.SetGameWeather(t.Context(), game.ID, 55, 14, 22, 0.18, now)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "BUF",
+			DefPassEPAAllowed: 0.03,
+			DefRushEPAAllowed: 0.08,
+			UpdatedAt:         now,
+		},
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "MIA",
+			DefPassEPAAllowed: 0.14,
+			DefRushEPAAllowed: 0.11,
+			UpdatedAt:         now,
+		},
+	})
+	require.NoError(t, err)
+
+	dkUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("draftkings"))
+	require.NoError(t, err)
+	refresher := &researchTestRefresher{}
+	handler := researchHandlerWithRefresher(t, fixture, dkUser, refresher)
+
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+		"from":      {"/research"},
+	}
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/bet/preview?"+values.Encode(), nil,
+	)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, "data-bet-preview")
+	assert.Contains(t, body, "Why this line is here")
+	assert.Contains(t, body, "data-bet-preview-thesis")
+	assert.Contains(t, body, "265 L5 median")
+	assert.Contains(t, body, `data-preview-driver="Last-5 median"`)
+	assert.Contains(t, body, `data-preview-driver="Role &amp; usage"`)
+	assert.Contains(t, body, "Mitchell Trubisky")
+	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
+	assert.Contains(t, body, `data-preview-driver="Weather"`)
+	assert.Contains(t, body, "data-preview-fdk-snapshot")
+	assert.Less(t,
+		strings.Index(body, `data-snapshot-book="draftkings"`),
+		strings.Index(body, `data-snapshot-book="fanduel"`),
+	)
+	assert.Contains(t, body, "Full breakdown &amp; charts")
+	assert.Contains(t, body, `href="/research/bet?`)
+	assert.Contains(t, body, "+ Add")
+	assert.Empty(t, refresher.propsSynced)
+}
+
+func TestResearchBetPreviewGameLine(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -105,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "BUF",
+			OffPassEPA:        0.12,
+			OffRushEPA:        0.04,
+			DefPassEPAAllowed: 0.03,
+			DefRushEPAAllowed: 0.08,
+			UpdatedAt:         now,
+		},
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "MIA",
+			OffPassEPA:        0.09,
+			OffRushEPA:        0.01,
+			DefPassEPAAllowed: 0.14,
+			DefRushEPAAllowed: 0.11,
+			UpdatedAt:         now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+	values := url.Values{
+		"game_id": {game.ID},
+		"market":  {"SPREAD"},
+		"side":    {"TEAM"},
+		"team":    {"BUF"},
+	}
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/bet/preview?"+values.Encode(), nil,
+	)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, "data-bet-preview-thesis")
+	assert.Contains(t, body, `data-preview-driver="Team offense"`)
+	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
+	assert.Contains(t, body, "MIA defense #2")
+	assert.Contains(t, body, "data-preview-fdk-snapshot")
+	assert.Contains(t, body, "Full breakdown &amp; charts")
+}
+
+func TestResearchBetPreviewMissingAndKickedOffReturnInlineEmpty(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	pastGame := addGame(t, fixture, time.Now().UTC().Add(-time.Hour))
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	missingReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/bet/preview?game_id=nope&market=PASS_YDS&side=OVER", nil,
+	)
+	missingRec := httptest.NewRecorder()
+	handler.ServeHTTP(missingRec, missingReq)
+	require.Equal(t, http.StatusOK, missingRec.Code)
+	assert.Contains(t, missingRec.Body.String(), "data-bet-preview-empty")
+	assert.Contains(t, missingRec.Body.String(), "match that bet")
+
+	kickedOffReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet,
+		"/research/bet/preview?game_id="+url.QueryEscape(pastGame.ID)+"&market=SPREAD&side=TEAM&team=BUF",
+		nil,
+	)
+	kickedOffRec := httptest.NewRecorder()
+	handler.ServeHTTP(kickedOffRec, kickedOffReq)
+	require.Equal(t, http.StatusOK, kickedOffRec.Code)
+	assert.Contains(t, kickedOffRec.Body.String(), "data-bet-preview-empty")
+	assert.Contains(t, kickedOffRec.Body.String(), "kicked off")
+}

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
@@ -293,4 +294,140 @@ func TestBuildUsageTilesByPosition(t *testing.T) {
 	assert.Equal(t, []UsageTileView{
 		{Label: "Opp Pass Def", Value: "#12 vs BAL"},
 	}, k)
+}
+
+func TestBuildBetLineStoryPlayerProp(t *testing.T) {
+	t.Parallel()
+
+	temp := 54.0
+	wind := 15.0
+	game := db.Game{
+		ID:       "game-1",
+		HomeTeam: "CIN",
+		AwayTeam: "BAL",
+		TempF:    &temp,
+		WindMPH:  &wind,
+	}
+	line := 64.5
+	bet := board.Row{
+		GameID:     game.ID,
+		Market:     "REC_YDS",
+		Team:       "CIN",
+		Side:       "OVER",
+		PlayerID:   "4362628",
+		PlayerName: "Ja'Marr Chase",
+		Position:   "WR",
+		Line:       &line,
+	}
+	player := &PlayerResearchView{
+		Name:             "Ja'Marr Chase",
+		Team:             "CIN",
+		Position:         "WR",
+		ActiveMarketName: "Rec Yds",
+		HasLine:          true,
+		LineStr:          "64.5",
+		L5Median:         "68.0",
+		L5HitRate:        "4/5",
+		OppPosBadge:      &DefRankBadge{Rank: 29, Label: "vs WR #29"},
+	}
+	analyzed := analyzer.Game{
+		ID:   game.ID,
+		Home: "CIN",
+		Away: "BAL",
+		AwayEPA: &analyzer.TeamDefenseProfile{
+			DefPassEPAAllowedRank: 29,
+			DefOverallEPARank:     27,
+		},
+		Injuries: map[string][]analyzer.Injury{
+			"CIN": {
+				{AthleteID: "4239993", FullName: "Tee Higgins", Position: "WR", Status: "Out"},
+			},
+		},
+	}
+	signals := analyzer.PlayerStats{
+		Position: "WR",
+		Usage: &analyzer.PlayerUsage{
+			Last3SnapAvg:     0.92,
+			Last3TargetShare: 0.31,
+		},
+	}
+
+	story := buildBetLineStory(game, bet, player, nil, analyzed, signals)
+	assert.Equal(t,
+		"Line sits near a 68.0 L5 median against a #29 pass defense with Tee Higgins out.",
+		story.Thesis,
+	)
+	require.Len(t, story.Drivers, 5)
+	assert.Equal(t, "Last-5 median", story.Drivers[0].Label)
+	assert.Equal(t, "68.0 vs. 64.5", story.Drivers[0].Value)
+	assert.Contains(t, story.Drivers[0].Detail, "4/5 over in L5")
+	assert.Equal(t, "Role & usage", story.Drivers[1].Label)
+	assert.Contains(t, story.Drivers[1].Value, "92% snaps")
+	assert.Contains(t, story.Drivers[1].Value, "31.0% target share")
+	assert.Contains(t, story.Drivers[1].Detail, "Tee Higgins (WR) out.")
+	assert.Equal(t, "Injury report", story.Drivers[2].Label)
+	assert.Equal(t, "No designation", story.Drivers[2].Value)
+	assert.Equal(t, "Matchup rank", story.Drivers[3].Label)
+	assert.Equal(t, "vs WR #29", story.Drivers[3].Value)
+	assert.Equal(t, "Weather", story.Drivers[4].Label)
+	assert.Contains(t, story.Drivers[4].Value, "15 mph wind")
+}
+
+func TestBuildBetLineStoryGameLine(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "game-2",
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Indoor:   true,
+	}
+	line := -3.5
+	bet := board.Row{
+		GameID: game.ID,
+		Market: "SPREAD",
+		Team:   "BUF",
+		Side:   "TEAM",
+		Line:   &line,
+	}
+	team := &TeamBetContextView{
+		BetTeam: "BUF",
+		Teams: []TeamEPAContextView{
+			{Team: "MIA", HasEPA: true, OffPass: "#8", OffRush: "#14", DefOverall: "#29"},
+			{Team: "BUF", HasEPA: true, OffPass: "#3", OffRush: "#7", DefOverall: "#6"},
+		},
+		Injuries: []TeamInjuriesView{
+			{
+				Abbreviation: "BUF",
+				Injuries: []InjuryView{
+					{FullName: "Josh Allen", Status: "Questionable"},
+				},
+			},
+		},
+	}
+	analyzed := analyzer.Game{
+		ID:   game.ID,
+		Home: "BUF",
+		Away: "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{
+			DefPassEPAAllowedRank: 26,
+			DefRushEPAAllowedRank: 28,
+			DefOverallEPARank:     29,
+		},
+	}
+
+	story := buildBetLineStory(game, bet, nil, team, analyzed, analyzer.PlayerStats{})
+	assert.Equal(t,
+		"Line pairs BUF (#3 pass / #7 rush off) against MIA #29 defense.",
+		story.Thesis,
+	)
+	require.Len(t, story.Drivers, 4)
+	assert.Equal(t, "Team offense", story.Drivers[0].Label)
+	assert.Equal(t, "Pass #3 · Rush #7", story.Drivers[0].Value)
+	assert.Equal(t, "Injury report", story.Drivers[1].Label)
+	assert.Contains(t, story.Drivers[1].Value, "Josh Allen (BUF Questionable)")
+	assert.Equal(t, "Matchup rank", story.Drivers[2].Label)
+	assert.Equal(t, "MIA defense #29", story.Drivers[2].Value)
+	assert.Equal(t, "Weather", story.Drivers[3].Label)
+	assert.Equal(t, "Indoor", story.Drivers[3].Value)
 }

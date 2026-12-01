@@ -32,6 +32,7 @@ type researchHandlers struct {
 func (h *researchHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /research", h.research)
 	mux.HandleFunc("GET /research/bet", h.researchBet)
+	mux.HandleFunc("GET /research/bet/preview", h.researchBetPreview)
 	mux.HandleFunc("GET /research/explore", h.researchExplore)
 	mux.HandleFunc("GET /research/games/{id}", h.researchGame)
 	mux.HandleFunc("POST /research/games/{id}/props", h.researchGameProps)
@@ -175,6 +176,7 @@ type BetResearchView struct {
 	LineInput       string
 	Reason          string
 	Review          LegReviewView
+	Story           BetLineStory
 	LineContext     []LineContextView
 	Pricing         BetPricingView
 	Player          *PlayerResearchView
@@ -187,6 +189,27 @@ type BetResearchView struct {
 	GameSheetHref   string
 	Missing         bool
 	MissingMessage  string
+}
+
+// BetLineStory is the deterministic explanation of why a bet's line sits where
+// it does, shared by the inline preview and the detailed bet research page.
+type BetLineStory struct {
+	Thesis  string
+	Drivers []LineContextView
+}
+
+// BetPreviewView is the inline research-bet-preview partial rendered inside an
+// explorer card's disclosure.
+type BetPreviewView struct {
+	Selection      string
+	Matchup        string
+	Thesis         string
+	Drivers        []LineContextView
+	Pricing        BetPricingView
+	DetailHref     string
+	AddHref        string
+	Missing        bool
+	MissingMessage string
 }
 
 // LineContextView is one plain fact about the number behind a bet: the
@@ -556,11 +579,32 @@ func (h *researchHandlers) researchBet(w http.ResponseWriter, r *http.Request) {
 	h.renderBet(w, BetResearchPage{Page: page, View: view})
 }
 
-// buildBetResearch loads and shapes one bet. A selection that is not on the
-// cached slate comes back with Missing set.
-func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request) BetResearchView {
-	query := r.URL.Query()
-	selection := db.SelectionKey{
+// researchBetPreview renders the inline preview partial for one candidate bet
+// from cached SQLite tables without triggering paid API syncs.
+func (h *researchHandlers) researchBetPreview(w http.ResponseWriter, r *http.Request) {
+	view := h.buildBetPreview(r.Context(), r)
+	h.renderPartial(w, "research-bet-preview", view)
+}
+
+type resolvedBetContext struct {
+	Game           db.Game
+	Odds           []db.Odds
+	Rows           []board.Row
+	Bet            board.Row
+	AnalyzedGame   analyzer.Game
+	HasGame        bool
+	Stats          map[string]analyzer.PlayerStats
+	Report         analyzer.LegReport
+	Pricing        BetPricingView
+	Player         *PlayerResearchView
+	TeamContext    *TeamBetContextView
+	HomeBook       string
+	Missing        bool
+	MissingMessage string
+}
+
+func selectionFromQuery(query url.Values) db.SelectionKey {
+	return db.SelectionKey{
 		GameID:     strings.TrimSpace(query.Get("game_id")),
 		MarketType: strings.ToUpper(strings.TrimSpace(query.Get("market"))),
 		Team:       strings.TrimSpace(query.Get("team")),
@@ -568,6 +612,139 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		PlayerID:   strings.TrimSpace(query.Get("player_id")),
 		Side:       strings.ToUpper(strings.TrimSpace(query.Get("side"))),
 	}
+}
+
+// resolveBetContext loads the cached game, dual-book row, analyzer signals,
+// pricing, and player/team context for one selection without syncing.
+func (h *researchHandlers) resolveBetContext(
+	ctx context.Context,
+	selection db.SelectionKey,
+	homeBook string,
+) resolvedBetContext {
+	out := resolvedBetContext{
+		HomeBook:       homeBook,
+		Missing:        true,
+		MissingMessage: "We couldn't match that bet to this week's cached lines.",
+	}
+	if h.deps.Store == nil || selection.GameID == "" || selection.MarketType == "" {
+		return out
+	}
+
+	game, err := h.deps.Store.GameByID(ctx, selection.GameID)
+	if errors.Is(err, db.ErrGameNotFound) {
+		return out
+	}
+	if err != nil {
+		h.deps.Logger.Error().Err(err).Str("game_id", selection.GameID).Msg("load game for bet research")
+		out.MissingMessage = "We couldn't load that game's cached odds."
+		return out
+	}
+	now := h.deps.now()
+	if !now.Before(game.Kickoff) {
+		out.MissingMessage = "That game has kicked off, so its cached lines are closed."
+		return out
+	}
+
+	odds, err := h.deps.Store.OddsForGame(ctx, game.ID)
+	if err != nil {
+		h.deps.Logger.Error().Err(err).Str("game_id", game.ID).Msg("load odds for bet research")
+		return out
+	}
+	roster, _ := h.deps.Store.RosterForTeams(ctx, []string{game.HomeTeam, game.AwayTeam})
+	rows := board.BuildDualBook([]db.Game{game}, odds, roster, homeBook, nil, now)
+
+	var bet *board.Row
+	for i := range rows {
+		if db.SameSelection(selection, betRowSelection(rows[i])) {
+			bet = &rows[i]
+			break
+		}
+	}
+	if bet == nil {
+		return out
+	}
+
+	games, stats := analyzer.LoadBoardSignals(
+		ctx, h.deps.Store, now, game.WeekID, []db.Game{game}, rowPlayerIDs([]board.Row{*bet}),
+	)
+	analyzedGame, hasGame := games[game.ID]
+	report := analyzer.GradeLeg(board.RowToAnalyzerLeg(*bet), analyzedGame, hasGame)
+
+	out.Game = game
+	out.Odds = odds
+	out.Rows = rows
+	out.Bet = *bet
+	out.AnalyzedGame = analyzedGame
+	out.HasGame = hasGame
+	out.Stats = stats
+	out.Report = report
+	out.Pricing = buildBetPricing(odds, *bet, game, homeBook)
+	out.Missing = false
+	out.MissingMessage = ""
+
+	if db.IsPlayerMarket(bet.Market) {
+		playerID := bet.PlayerID
+		if playerID == "" {
+			playerID = selection.PlayerID
+		}
+		if playerID != "" {
+			if player, err := h.loadPlayerResearch(
+				ctx, playerID, "", bet.Market, researchLineText(bet.Line),
+			); err == nil {
+				out.Player = player
+			}
+		}
+	} else {
+		if gameResearch, err := h.loadGameResearch(ctx, game.ID); err == nil {
+			out.TeamContext = buildTeamBetContext(game, gameResearch, *bet, analyzedGame)
+		}
+	}
+	return out
+}
+
+func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request) BetPreviewView {
+	query := r.URL.Query()
+	selection := selectionFromQuery(query)
+	homeBook := h.researchViewer(ctx)
+	resolved := h.resolveBetContext(ctx, selection, homeBook)
+	if resolved.Missing {
+		return BetPreviewView{
+			Missing:        true,
+			MissingMessage: resolved.MissingMessage,
+		}
+	}
+
+	from := safeReturnPath(query.Get("from"))
+	if from == "" {
+		from = "/research"
+	}
+	var slipID int64
+	if parsed, err := strconv.ParseInt(strings.TrimSpace(query.Get("slip_id")), 10, 64); err == nil && parsed > 0 {
+		slipID = parsed
+	}
+
+	bet := resolved.Bet
+	story := buildBetLineStory(
+		resolved.Game, bet, resolved.Player, resolved.TeamContext,
+		resolved.AnalyzedGame, resolved.Stats[bet.PlayerID],
+	)
+	sel := betRowSelection(bet)
+	return BetPreviewView{
+		Selection:  bet.Text,
+		Matchup:    resolved.Game.AwayTeam + " @ " + resolved.Game.HomeTeam,
+		Thesis:     story.Thesis,
+		Drivers:    story.Drivers,
+		Pricing:    resolved.Pricing,
+		DetailHref: betResearchHref(sel, from, slipID),
+		AddHref:    betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from),
+	}
+}
+
+// buildBetResearch loads and shapes one bet. A selection that is not on the
+// cached slate comes back with Missing set.
+func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request) BetResearchView {
+	query := r.URL.Query()
+	selection := selectionFromQuery(query)
 	view := BetResearchView{
 		GameID:         selection.GameID,
 		MarketType:     selection.MarketType,
@@ -584,49 +761,16 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	if view.BackHref == "" {
 		view.BackHref = "/research"
 	}
-	if h.deps.Store == nil || selection.GameID == "" || selection.MarketType == "" {
-		return view
-	}
 
-	game, err := h.deps.Store.GameByID(ctx, selection.GameID)
-	if errors.Is(err, db.ErrGameNotFound) {
-		return view
-	}
-	if err != nil {
-		h.deps.Logger.Error().Err(err).Str("game_id", selection.GameID).Msg("load game for bet research")
-		view.MissingMessage = "We couldn't load that game's cached odds."
-		return view
-	}
-	now := h.deps.now()
-	if !now.Before(game.Kickoff) {
-		view.MissingMessage = "That game has kicked off, so its cached lines are closed."
-		return view
-	}
-
-	odds, err := h.deps.Store.OddsForGame(ctx, game.ID)
-	if err != nil {
-		h.deps.Logger.Error().Err(err).Str("game_id", game.ID).Msg("load odds for bet research")
-		return view
-	}
-	roster, _ := h.deps.Store.RosterForTeams(ctx, []string{game.HomeTeam, game.AwayTeam})
 	homeBook := h.researchViewer(ctx)
-	rows := board.BuildDualBook([]db.Game{game}, odds, roster, homeBook, nil, now)
-
-	var bet *board.Row
-	for i := range rows {
-		if db.SameSelection(selection, betRowSelection(rows[i])) {
-			bet = &rows[i]
-			break
-		}
-	}
-	if bet == nil {
+	resolved := h.resolveBetContext(ctx, selection, homeBook)
+	if resolved.Missing {
+		view.MissingMessage = resolved.MissingMessage
 		return view
 	}
 
-	games, stats := analyzer.LoadBoardSignals(
-		ctx, h.deps.Store, now, game.WeekID, []db.Game{game}, rowPlayerIDs([]board.Row{*bet}),
-	)
-
+	game := resolved.Game
+	bet := resolved.Bet
 	view.Missing = false
 	view.MissingMessage = ""
 	view.Selection = bet.Text
@@ -653,38 +797,33 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.ImpliedHuman = formatImpliedHuman(parlay.ImpliedProb(bet.Odds))
 	view.LineInput = researchLineText(bet.Line)
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
-	analyzedGame, hasGame := games[game.ID]
-	report := analyzer.GradeLeg(board.RowToAnalyzerLeg(*bet), analyzedGame, hasGame)
-	view.Review = legReviewView(report)
-	view.Reason = board.ValueReason(report.Value)
+	view.Review = legReviewView(resolved.Report)
+	view.Reason = board.ValueReason(resolved.Report.Value)
 	switch bet.Team {
 	case game.AwayTeam:
 		view.TeamLogo = view.AwayLogo
 	case game.HomeTeam:
 		view.TeamLogo = view.HomeLogo
 	}
-	view.Pricing = buildBetPricing(odds, *bet, game, homeBook)
-
-	if db.IsPlayerMarket(bet.Market) {
+	view.Pricing = resolved.Pricing
+	view.Player = resolved.Player
+	if view.Player != nil {
 		playerID := bet.PlayerID
 		if playerID == "" {
 			playerID = selection.PlayerID
 		}
 		if playerID != "" {
-			if player, err := h.loadPlayerResearch(
-				ctx, playerID, "", bet.Market, researchLineText(bet.Line),
-			); err == nil {
-				view.Player = player
-				view.PlayerSheetHref = "/research?player_id=" + url.QueryEscape(playerID)
-			}
-		}
-	} else {
-		if gameResearch, err := h.loadGameResearch(ctx, game.ID); err == nil {
-			view.TeamContext = buildTeamBetContext(game, gameResearch, *bet, games[game.ID])
-			view.GameSheetHref = "/research?game_id=" + url.QueryEscape(game.ID)
+			view.PlayerSheetHref = "/research?player_id=" + url.QueryEscape(playerID)
 		}
 	}
-	view.LineContext = buildLineContext(game, *bet, view.Player, view.TeamContext, analyzedGame)
+	view.TeamContext = resolved.TeamContext
+	if view.TeamContext != nil {
+		view.GameSheetHref = "/research?game_id=" + url.QueryEscape(game.ID)
+	}
+	view.Story = buildBetLineStory(
+		game, bet, view.Player, view.TeamContext, resolved.AnalyzedGame, resolved.Stats[bet.PlayerID],
+	)
+	view.LineContext = view.Story.Drivers
 
 	rawSlipID := query.Get("slip_id")
 	var slipID int64
@@ -702,7 +841,8 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		}
 	}
 	view.Related = relatedBetCards(
-		game, rows, games, stats, *bet, view.BackHref, view.ReturnURL, homeBook, slipID, activeAddURL,
+		game, resolved.Rows, map[string]analyzer.Game{game.ID: resolved.AnalyzedGame},
+		resolved.Stats, bet, view.BackHref, view.ReturnURL, homeBook, slipID, activeAddURL,
 	)
 	return view
 }
@@ -764,29 +904,389 @@ func rowPlayerIDs(rows []board.Row) []string {
 	return ids
 }
 
-// buildLineContext collects the plain facts behind the bet's number. It never
-// scores anything; the value receipt owns the score.
-func buildLineContext(
+// buildBetLineStory collects the deterministic "Why this line is here" thesis
+// and up to five neutral drivers behind the bet's number from cached SQLite
+// context. It never scores anything.
+func buildBetLineStory(
 	game db.Game,
 	bet board.Row,
 	player *PlayerResearchView,
 	team *TeamBetContextView,
 	analyzed analyzer.Game,
-) []LineContextView {
-	rows := make([]LineContextView, 0, 4)
-	if row, ok := lineContextWeather(game); ok {
-		rows = append(rows, row)
-	}
-	if player != nil {
-		rows = append(rows, lineContextInjury(player))
+	signals analyzer.PlayerStats,
+) BetLineStory {
+	drivers := make([]LineContextView, 0, 5)
+	if db.IsPlayerMarket(bet.Market) || player != nil {
 		if row, ok := lineContextMedian(player); ok {
-			rows = append(rows, row)
+			drivers = append(drivers, row)
+		}
+		if row, ok := lineContextRoleAndUsage(bet, player, analyzed, signals); ok {
+			drivers = append(drivers, row)
+		}
+		if player != nil {
+			drivers = append(drivers, lineContextInjury(player))
+		}
+	} else {
+		if row, ok := lineContextGameOffense(bet, team); ok {
+			drivers = append(drivers, row)
+		}
+		if row, ok := lineContextGameInjuries(team); ok {
+			drivers = append(drivers, row)
 		}
 	}
 	if row, ok := lineContextMatchup(player, team, bet, analyzed); ok {
-		rows = append(rows, row)
+		drivers = append(drivers, row)
 	}
-	return rows
+	if row, ok := lineContextWeather(game); ok {
+		drivers = append(drivers, row)
+	}
+	if len(drivers) > 5 {
+		drivers = drivers[:5]
+	}
+	return BetLineStory{
+		Thesis:  buildBetThesis(game, bet, player, team, analyzed, signals),
+		Drivers: drivers,
+	}
+}
+
+func lineContextRoleAndUsage(
+	bet board.Row,
+	player *PlayerResearchView,
+	analyzed analyzer.Game,
+	signals analyzer.PlayerStats,
+) (LineContextView, bool) {
+	pos := db.NormalizePosition(bet.Position)
+	if pos == "" && player != nil {
+		pos = db.NormalizePosition(player.Position)
+	}
+	if pos == "" {
+		pos = db.NormalizePosition(signals.Position)
+	}
+	teamCode := bet.Team
+	if teamCode == "" && player != nil {
+		teamCode = player.Team
+	}
+
+	usageParts := usageSummaryParts(pos, player, signals)
+	outTeammates := outSamePosTeammates(analyzed, teamCode, pos, bet.PlayerID, bet.PlayerName)
+
+	if len(usageParts) == 0 && len(outTeammates) == 0 {
+		return LineContextView{}, false
+	}
+
+	var value, detail string
+	switch {
+	case len(usageParts) > 0 && len(outTeammates) > 0:
+		value = strings.Join(usageParts, " · ")
+		detail = fmt.Sprintf("%s (%s) out.", strings.Join(outTeammates, ", "), pos)
+	case len(outTeammates) > 0:
+		value = strings.Join(outTeammates, ", ") + " out"
+		detail = fmt.Sprintf("Same-position %s teammate listed Out.", pos)
+	default:
+		value = strings.Join(usageParts, " · ")
+		detail = "Recent usage across the last three games."
+	}
+	return LineContextView{
+		Label:  "Role & usage",
+		Value:  value,
+		Detail: detail,
+	}, true
+}
+
+func usageSummaryParts(pos string, player *PlayerResearchView, signals analyzer.PlayerStats) []string {
+	var parts []string
+	if signals.Usage != nil {
+		snap := signals.Usage.EffectiveSnapAvg()
+		ts := signals.Usage.EffectiveTargetShare()
+		carries := signals.Usage.AverageCarries()
+		if snap > 0 {
+			parts = append(parts, fmt.Sprintf("%.0f%% snaps", snap*100))
+		}
+		switch pos {
+		case "WR", "TE":
+			if ts > 0 {
+				parts = append(parts, fmt.Sprintf("%.1f%% target share", ts*100))
+			}
+		case "RB":
+			if carries > 0 {
+				parts = append(parts, fmt.Sprintf("%.1f carries/g", carries))
+			} else if ts > 0 {
+				parts = append(parts, fmt.Sprintf("%.1f%% target share", ts*100))
+			}
+		case "QB":
+			if carries > 0 {
+				parts = append(parts, fmt.Sprintf("%.1f carries/g", carries))
+			}
+		default:
+			if ts > 0 {
+				parts = append(parts, fmt.Sprintf("%.1f%% target share", ts*100))
+			}
+		}
+		if len(parts) > 0 {
+			return parts
+		}
+	}
+	if player != nil {
+		for _, tile := range player.UsageTiles {
+			if strings.HasPrefix(tile.Label, "Opp ") || tile.Value == "" || tile.Value == "--" {
+				continue
+			}
+			parts = append(parts, fmt.Sprintf("%s %s", tile.Value, tile.Label))
+			if len(parts) == 2 {
+				break
+			}
+		}
+	}
+	return parts
+}
+
+func outSamePosTeammates(
+	analyzed analyzer.Game,
+	teamCode, pos, playerID, playerName string,
+) []string {
+	if teamCode == "" || pos == "" {
+		return nil
+	}
+	var names []string
+	for _, inj := range analyzed.Injuries[teamCode] {
+		if !isOutInjuryStatus(inj.Status) {
+			continue
+		}
+		if db.NormalizePosition(inj.Position) != pos {
+			continue
+		}
+		if playerID != "" && inj.AthleteID == playerID {
+			continue
+		}
+		if playerName != "" && strings.EqualFold(inj.FullName, playerName) {
+			continue
+		}
+		if inj.FullName != "" && !slices.Contains(names, inj.FullName) {
+			names = append(names, inj.FullName)
+			if len(names) == 2 {
+				break
+			}
+		}
+	}
+	return names
+}
+
+func isOutInjuryStatus(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "out", "ir", "injured reserve":
+		return true
+	default:
+		return false
+	}
+}
+
+func lineContextGameOffense(bet board.Row, team *TeamBetContextView) (LineContextView, bool) {
+	if team == nil {
+		return LineContextView{}, false
+	}
+	if bet.Team != "" {
+		for _, side := range team.Teams {
+			if side.Team != bet.Team || !side.HasEPA {
+				continue
+			}
+			return LineContextView{
+				Label:  "Team offense",
+				Value:  fmt.Sprintf("Pass %s · Rush %s", side.OffPass, side.OffRush),
+				Detail: side.Team + " offensive EPA ranks.",
+			}, true
+		}
+		return LineContextView{}, false
+	}
+	if len(team.Teams) == 2 && team.Teams[0].HasEPA && team.Teams[1].HasEPA {
+		away, home := team.Teams[0], team.Teams[1]
+		return LineContextView{
+			Label: "Team offense",
+			Value: fmt.Sprintf(
+				"%s %s/%s · %s %s/%s",
+				away.Team,
+				away.OffPass,
+				away.OffRush,
+				home.Team,
+				home.OffPass,
+				home.OffRush,
+			),
+			Detail: "Pass / rush offensive EPA ranks.",
+		}, true
+	}
+	return LineContextView{}, false
+}
+
+func lineContextGameInjuries(team *TeamBetContextView) (LineContextView, bool) {
+	if team == nil || len(team.Injuries) == 0 {
+		return LineContextView{}, false
+	}
+	var notes []string
+	for _, group := range team.Injuries {
+		for _, inj := range group.Injuries {
+			if inj.FullName == "" || inj.Status == "" {
+				continue
+			}
+			var label string
+			if group.Abbreviation != "" {
+				label = fmt.Sprintf("%s (%s %s)", inj.FullName, group.Abbreviation, inj.Status)
+			} else {
+				label = fmt.Sprintf("%s (%s)", inj.FullName, inj.Status)
+			}
+			notes = append(notes, label)
+			if len(notes) == 2 {
+				break
+			}
+		}
+		if len(notes) == 2 {
+			break
+		}
+	}
+	if len(notes) == 0 {
+		return LineContextView{}, false
+	}
+	return LineContextView{
+		Label:  "Injury report",
+		Value:  strings.Join(notes, " · "),
+		Detail: "Key designations on the latest report.",
+	}, true
+}
+
+func buildBetThesis(
+	game db.Game,
+	bet board.Row,
+	player *PlayerResearchView,
+	team *TeamBetContextView,
+	analyzed analyzer.Game,
+	signals analyzer.PlayerStats,
+) string {
+	if db.IsPlayerMarket(bet.Market) || player != nil {
+		return buildPlayerBetThesis(game, bet, player, analyzed, signals)
+	}
+	return buildGameBetThesis(game, bet, team, analyzed)
+}
+
+func buildPlayerBetThesis(
+	game db.Game,
+	bet board.Row,
+	player *PlayerResearchView,
+	analyzed analyzer.Game,
+	signals analyzer.PlayerStats,
+) string {
+	pos := db.NormalizePosition(bet.Position)
+	if pos == "" && player != nil {
+		pos = db.NormalizePosition(player.Position)
+	}
+	teamCode := bet.Team
+	if teamCode == "" && player != nil {
+		teamCode = player.Team
+	}
+	outTeammates := outSamePosTeammates(analyzed, teamCode, pos, bet.PlayerID, bet.PlayerName)
+
+	var formClause string
+	if player != nil && strings.TrimSpace(player.L5Median) != "" {
+		formClause = fmt.Sprintf("a %s L5 median", strings.TrimSpace(player.L5Median))
+	}
+
+	var defClause string
+	if split, rank, ok := analyzer.MatchupDefenseRank(bet.Market, analyzed.OpponentEPA(bet.Team)); ok && rank > 0 {
+		defClause = fmt.Sprintf("a #%d %s defense", rank, split)
+	} else if player != nil && player.OppOverallBadge != nil {
+		defClause = fmt.Sprintf("a #%d defense", player.OppOverallBadge.Rank)
+	} else if player != nil && player.OppPosBadge != nil {
+		defClause = fmt.Sprintf("a #%d defense vs %s", player.OppPosBadge.Rank, pos)
+	}
+
+	var roleClause string
+	if len(outTeammates) > 0 {
+		roleClause = fmt.Sprintf("with %s out", outTeammates[0])
+	} else if parts := usageSummaryParts(pos, player, signals); len(parts) > 0 {
+		roleClause = "on " + parts[0]
+	}
+
+	var weatherClause string
+	if !game.Indoor && ((game.WindMPH != nil && *game.WindMPH >= 12) || (game.PrecipIN != nil && *game.PrecipIN > 0)) {
+		if text := betWeatherText(game); text != "" {
+			weatherClause = "in " + text
+		}
+	}
+
+	var sentence string
+	switch {
+	case formClause != "" && defClause != "":
+		sentence = fmt.Sprintf("Line sits near %s against %s", formClause, defClause)
+	case formClause != "":
+		sentence = "Line sits near " + formClause
+	case defClause != "":
+		sentence = "Line reflects " + defClause
+	case roleClause != "":
+		sentence = "Line reflects " + strings.TrimPrefix(roleClause, "with ")
+		roleClause = ""
+	case weatherClause != "":
+		sentence = "Line accounts for " + strings.TrimPrefix(weatherClause, "in ")
+		weatherClause = ""
+	default:
+		return "Line reflects cached market consensus across available sportsbooks."
+	}
+
+	if roleClause != "" {
+		sentence += " " + roleClause
+	} else if weatherClause != "" {
+		sentence += " " + weatherClause
+	}
+	return sentence + "."
+}
+
+func buildGameBetThesis(
+	game db.Game,
+	bet board.Row,
+	team *TeamBetContextView,
+	analyzed analyzer.Game,
+) string {
+	var parts []string
+	if team != nil && bet.Team != "" {
+		var oppTeam string
+		var oppDef string
+		var ownOff string
+		for _, side := range team.Teams {
+			if !side.HasEPA {
+				continue
+			}
+			if side.Team == bet.Team {
+				ownOff = fmt.Sprintf("%s (%s pass / %s rush off)", side.Team, side.OffPass, side.OffRush)
+			} else if side.Team != "" {
+				oppTeam = side.Team
+				oppDef = side.DefOverall
+			}
+		}
+		if ownOff != "" && oppDef != "" && oppDef != "—" {
+			parts = append(parts, fmt.Sprintf("Line pairs %s against %s %s defense", ownOff, oppTeam, oppDef))
+		} else if oppDef != "" && oppDef != "—" {
+			parts = append(parts, fmt.Sprintf("Line matches %s against %s %s defense", bet.Team, oppTeam, oppDef))
+		}
+	} else if team != nil && len(team.Teams) == 2 && team.Teams[0].HasEPA && team.Teams[1].HasEPA {
+		away, home := team.Teams[0], team.Teams[1]
+		parts = append(parts, fmt.Sprintf("Total pairs %s/%s defenses (%s %s, %s %s)",
+			away.Team, home.Team, away.Team, away.DefOverall, home.Team, home.DefOverall))
+	}
+
+	if len(parts) == 0 {
+		if _, rank, ok := analyzer.MatchupDefenseRank(bet.Market, analyzed.OpponentEPA(bet.Team)); ok && rank > 0 {
+			parts = append(parts, fmt.Sprintf("Line reflects a #%d opponent defense", rank))
+		}
+	}
+	if len(parts) == 0 {
+		if text := betWeatherText(game); text != "" && !game.Indoor {
+			return fmt.Sprintf("Line accounts for %s at kickoff.", text)
+		}
+		return "Line reflects cached market consensus across available sportsbooks."
+	}
+
+	if !game.Indoor && ((game.WindMPH != nil && *game.WindMPH >= 12) || (game.PrecipIN != nil && *game.PrecipIN > 0)) {
+		if text := betWeatherText(game); text != "" {
+			parts = append(parts, "in "+text)
+		}
+	}
+	return strings.Join(parts, " ") + "."
 }
 
 // lineContextWeather reads the forecast the old wind and rain warnings used.
@@ -828,6 +1328,9 @@ func lineContextInjury(player *PlayerResearchView) LineContextView {
 
 // lineContextMedian compares the player's last-5 median with the bet's line.
 func lineContextMedian(player *PlayerResearchView) (LineContextView, bool) {
+	if player == nil {
+		return LineContextView{}, false
+	}
 	median := strings.TrimSpace(player.L5Median)
 	if median == "" {
 		return LineContextView{}, false
@@ -835,6 +1338,9 @@ func lineContextMedian(player *PlayerResearchView) (LineContextView, bool) {
 	market := strings.TrimSpace(player.ActiveMarketName)
 	if player.HasLine && strings.TrimSpace(player.LineStr) != "" {
 		detail := "Line " + player.LineStr
+		if hitRate := strings.TrimSpace(player.L5HitRate); hitRate != "" {
+			detail += " · " + hitRate + " over in L5"
+		}
 		if market != "" {
 			detail += " · " + market
 		}

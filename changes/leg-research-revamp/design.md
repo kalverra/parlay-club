@@ -205,7 +205,7 @@ player props and game lines while preserving selection identity and zero-credit 
 Risk: medium (Adds a new HTMX partial endpoint and `<details>` expand/collapse interaction on phone-width explorer cards
 where visual hierarchy is only partially exercised by server HTML tests)
 
-- [ ] Extract `resolveBetContext` and `buildBetLineStory` in `internal/web/research.go` for a deterministic "Why this
+- [x] Extract `resolveBetContext` and `buildBetLineStory` in `internal/web/research.go` for a deterministic "Why this
       line is here" thesis and neutral drivers (recent form vs. line, usage and teammate-injury role context, injury
       status, opponent defense rank, weather) from SQLite. Mount `GET /research/bet/preview` rendering
       `research-bet-preview` with an FD vs. DK snapshot and detail link, with unit and handler tests.
