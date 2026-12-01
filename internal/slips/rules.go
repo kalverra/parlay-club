@@ -59,10 +59,13 @@ const (
 	// EventLegsAdded fires after AddLeg or AddLegs inserted at least one leg.
 	EventLegsAdded EventKind = "legs_added"
 	// EventMemberLocked fires when a member locks in and the slip stays OPEN.
+	// Retained until Phase 2 migrates internal/push.
 	EventMemberLocked EventKind = "member_locked"
-	// EventSlipLocked fires when the final member locks in and the slip
-	// becomes LOCKED.
+	// EventSlipLocked fires when the slip is finalized and becomes LOCKED.
 	EventSlipLocked EventKind = "slip_locked"
+	// EventSlipChangedAfterPlaced fires when a member changes a pick after
+	// other members had already marked the slip as placed.
+	EventSlipChangedAfterPlaced EventKind = "slip_changed_after_placed"
 	// EventLegGraded fires when a manual or automatic grade settles one or more
 	// legs as WON or LOST.
 	EventLegGraded EventKind = "leg_graded"
@@ -81,14 +84,15 @@ type LegGradeEvent struct {
 // Event is one slip change, raised after its transaction commits. It carries
 // no message text: the notifier decides who hears about it and what to say.
 type Event struct {
-	Kind        EventKind
-	SlipID      int64
-	ActorID     int64           // 0 for the automatic grader
-	Count       int             // legs added
-	Selection   string          // the leg, when Count == 1
-	LockedCount int             // EventMemberLocked
-	MemberCount int             // EventMemberLocked
-	LegGrades   []LegGradeEvent // EventLegGraded (WON or LOST only)
+	Kind         EventKind
+	SlipID       int64
+	ActorID      int64           // 0 for the automatic grader
+	Count        int             // legs added
+	Selection    string          // the leg, when Count == 1
+	LockedCount  int             // EventMemberLocked (deprecated)
+	MemberCount  int             // EventMemberLocked (deprecated)
+	RecipientIDs []int64         // EventSlipChangedAfterPlaced
+	LegGrades    []LegGradeEvent // EventLegGraded (WON or LOST only)
 }
 
 // Notifier hears about slip changes after they commit. It runs inside the
@@ -293,7 +297,10 @@ func (s *Service) UpdateSlip(
 // kickoff locks, and lock in all apply. The leg's owner is the acting user.
 func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg, error) {
 	now := s.now()
-	var created db.Leg
+	var (
+		created        db.Leg
+		placedNotifyID []int64
+	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, _, err := loadSlip(ctx, tx, leg.SlipID, actorID)
 		if err != nil {
@@ -301,6 +308,9 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		}
 		if actor.LockedAt != nil {
 			return ErrLockedIn
+		}
+		if slip.Status == db.SlipLocked {
+			return ErrSlipNotOpen
 		}
 
 		legs, err := tx.LegsForSlip(ctx, leg.SlipID)
@@ -325,6 +335,10 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		if err != nil {
 			return err
 		}
+		placedNotifyID, err = clearPlacedForEdit(ctx, tx, leg.SlipID, actorID)
+		if err != nil {
+			return err
+		}
 		_, err = tx.AddActivity(ctx, leg.SlipID, &actorID,
 			fmt.Sprintf("%s added %s", actor.User.Name, created.Selection))
 		return err
@@ -340,6 +354,14 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		Count:     1,
 		Selection: created.Selection,
 	})
+	if len(placedNotifyID) > 0 {
+		s.notifyEvent(ctx, Event{
+			Kind:         EventSlipChangedAfterPlaced,
+			SlipID:       leg.SlipID,
+			ActorID:      actorID,
+			RecipientIDs: placedNotifyID,
+		})
+	}
 	return created, nil
 }
 
@@ -357,7 +379,10 @@ func (s *Service) AddLegs(
 		return nil, nil
 	}
 	now := s.now()
-	var created []db.Leg
+	var (
+		created        []db.Leg
+		placedNotifyID []int64
+	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
@@ -412,7 +437,8 @@ func (s *Service) AddLegs(
 				return err
 			}
 		}
-		return nil
+		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slipID, actorID)
+		return err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("add legs to slip %d: %w", slipID, err)
@@ -429,6 +455,14 @@ func (s *Service) AddLegs(
 			event.Selection = created[0].Selection
 		}
 		s.notifyEvent(ctx, event)
+		if len(placedNotifyID) > 0 {
+			s.notifyEvent(ctx, Event{
+				Kind:         EventSlipChangedAfterPlaced,
+				SlipID:       slipID,
+				ActorID:      actorID,
+				RecipientIDs: placedNotifyID,
+			})
+		}
 	}
 	return created, nil
 }
@@ -706,7 +740,10 @@ func slipResult(legs []db.Leg) parlay.Result {
 // grader stay put.
 func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg, error) {
 	now := s.now()
-	var updated db.Leg
+	var (
+		updated        db.Leg
+		placedNotifyID []int64
+	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		existing, err := tx.LegByID(ctx, leg.ID)
 		if err != nil {
@@ -721,6 +758,9 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		}
 		if actor.LockedAt != nil {
 			return ErrLockedIn
+		}
+		if slip.Status == db.SlipLocked {
+			return ErrSlipNotOpen
 		}
 		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
 			return err
@@ -742,6 +782,10 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 			if err := tx.DeleteLegVotes(ctx, updated.ID); err != nil {
 				return err
 			}
+			placedNotifyID, err = clearPlacedForEdit(ctx, tx, updated.SlipID, actorID)
+			if err != nil {
+				return err
+			}
 		}
 		message := fmt.Sprintf("%s edited %s", actor.User.Name, updated.Selection)
 		if updated.Selection != existing.Selection {
@@ -755,6 +799,14 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		return db.Leg{}, fmt.Errorf("update leg %d: %w", leg.ID, err)
 	}
 	s.notify(updated.SlipID)
+	if len(placedNotifyID) > 0 {
+		s.notifyEvent(ctx, Event{
+			Kind:         EventSlipChangedAfterPlaced,
+			SlipID:       updated.SlipID,
+			ActorID:      actorID,
+			RecipientIDs: placedNotifyID,
+		})
+	}
 	return updated, nil
 }
 
@@ -818,7 +870,10 @@ func (s *Service) Vote(ctx context.Context, actorID, legID int64, value int) err
 // locked-in member cannot delete it.
 func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 	now := s.now()
-	var slipID int64
+	var (
+		slipID         int64
+		placedNotifyID []int64
+	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		existing, err := tx.LegByID(ctx, legID)
 		if err != nil {
@@ -835,10 +890,17 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		if actor.LockedAt != nil {
 			return ErrLockedIn
 		}
+		if slip.Status == db.SlipLocked {
+			return ErrSlipNotOpen
+		}
 		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
 			return err
 		}
 		if err := tx.DeleteLeg(ctx, legID); err != nil {
+			return err
+		}
+		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slipID, actorID)
+		if err != nil {
 			return err
 		}
 		_, err = tx.AddActivity(ctx, slipID, &actorID,
@@ -849,12 +911,146 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		return fmt.Errorf("delete leg %d: %w", legID, err)
 	}
 	s.notify(slipID)
+	if len(placedNotifyID) > 0 {
+		s.notifyEvent(ctx, Event{
+			Kind:         EventSlipChangedAfterPlaced,
+			SlipID:       slipID,
+			ActorID:      actorID,
+			RecipientIDs: placedNotifyID,
+		})
+	}
 	return nil
+}
+
+// Finalize moves an OPEN slip to LOCKED once every member has exactly
+// legs_per_member legs. Finalizing an already-LOCKED slip is a no-op.
+func (s *Service) Finalize(ctx context.Context, actorID, slipID int64) error {
+	var finalizedNow bool
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status == db.SlipLocked {
+			return nil
+		}
+		if slip.Status != db.SlipOpen {
+			return ErrSlipNotOpen
+		}
+
+		legs, err := tx.LegsForSlip(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		counts := make(map[int64]int, len(members))
+		for _, leg := range legs {
+			counts[leg.UserID]++
+		}
+		for _, member := range members {
+			if counts[member.User.ID] != slip.LegsPerMember {
+				return ErrLegsNotReady
+			}
+		}
+
+		if err := tx.SetSlipStatus(ctx, slipID, db.SlipLocked); err != nil {
+			return err
+		}
+		if _, err := tx.AddActivity(ctx, slipID, &actorID,
+			actor.User.Name+" finalized the slip"); err != nil {
+			return err
+		}
+		finalizedNow = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("finalize slip %d: %w", slipID, err)
+	}
+	if finalizedNow {
+		s.notify(slipID)
+		s.notifyEvent(ctx, Event{Kind: EventSlipLocked, SlipID: slipID, ActorID: actorID})
+	}
+	return nil
+}
+
+// Reopen moves a LOCKED slip back to OPEN so members can edit picks. Existing
+// placed_at timestamps stay intact until a leg actually changes.
+func (s *Service) Reopen(ctx context.Context, actorID, slipID int64) error {
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status != db.SlipLocked {
+			return ErrNotLocked
+		}
+		if err := tx.SetSlipStatus(ctx, slipID, db.SlipOpen); err != nil {
+			return err
+		}
+		_, err = tx.AddActivity(ctx, slipID, &actorID,
+			"reopened by "+actor.User.Name)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("reopen slip %d: %w", slipID, err)
+	}
+	s.notify(slipID)
+	return nil
+}
+
+// SetPlaced marks or unmarks actorID as having placed the finalized slip. It
+// requires the slip to be non-OPEN, no-ops when the state is unchanged, and
+// publishes slip:{id} without writing an activity entry.
+func (s *Service) SetPlaced(ctx context.Context, actorID, slipID int64, placed bool) error {
+	now := s.now()
+	var changed bool
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status == db.SlipOpen {
+			return ErrNotLocked
+		}
+		if (actor.PlacedAt != nil) == placed {
+			return nil
+		}
+		var at *time.Time
+		if placed {
+			at = &now
+		}
+		if err := tx.SetSlipMemberPlaced(ctx, slipID, actorID, at); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("set placed on slip %d: %w", slipID, err)
+	}
+	if changed {
+		s.notify(slipID)
+	}
+	return nil
+}
+
+func clearPlacedForEdit(ctx context.Context, tx *db.Store, slipID, actorID int64) ([]int64, error) {
+	cleared, err := tx.ClearSlipPlaced(ctx, slipID)
+	if err != nil {
+		return nil, err
+	}
+	var recipients []int64
+	for _, id := range cleared {
+		if id != actorID {
+			recipients = append(recipients, id)
+		}
+	}
+	return recipients, nil
 }
 
 // LockIn sets the acting member's locked_at once they have exactly
 // legs_per_member legs. When every member is in, the slip becomes LOCKED.
 // Locking in twice changes nothing.
+// Retained until Phase 3 migrates internal/web.
 func (s *Service) LockIn(ctx context.Context, actorID, slipID int64) error {
 	now := s.now()
 	var (

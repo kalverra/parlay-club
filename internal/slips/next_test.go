@@ -677,3 +677,45 @@ func TestNextStepLiveTransitions(t *testing.T) {
 		})
 	}
 }
+
+func TestStepFinalizeLabelAndFinalizedSlipSteps(t *testing.T) {
+	t.Parallel()
+
+	ada := db.User{ID: 1, Name: "Ada"}
+	sam := db.User{ID: 2, Name: "Sam"}
+	earlyLive := db.Game{
+		ID:      "early-live",
+		Kickoff: nextNow.Add(-time.Hour),
+		Status:  db.GameLive,
+	}
+	lateScheduled := db.Game{
+		ID:      "late-scheduled",
+		Kickoff: nextNow.Add(2 * time.Hour),
+		Status:  db.GameScheduled,
+	}
+	games := []db.Game{earlyLive, lateScheduled}
+	members := []db.SlipMember{nextMember(ada, false), nextMember(sam, false)}
+	lockedSlip := db.Slip{LegsPerMember: 1, Status: db.SlipLocked, Result: parlay.Pending}
+
+	assert.Equal(t, "Ready to finalize", (slips.Next{Step: slips.StepFinalize}).Label())
+
+	exportStep := slips.NextStep(
+		lockedSlip,
+		members,
+		[]db.Leg{nextLegForGame(ada.ID, lateScheduled.ID), nextLegForGame(sam.ID, lateScheduled.ID)},
+		games,
+		ada.ID,
+		nextNow,
+	)
+	assert.Equal(t, slips.StepExport, exportStep.Step)
+
+	liveStep := slips.NextStep(
+		lockedSlip,
+		members,
+		[]db.Leg{nextLegForGame(ada.ID, earlyLive.ID), nextLegForGame(sam.ID, lateScheduled.ID)},
+		games,
+		ada.ID,
+		nextNow,
+	)
+	assert.Equal(t, slips.StepLive, liveStep.Step)
+}

@@ -1349,14 +1349,12 @@ func assertStageApplied(
 		}
 	}
 
-	members, err := store.SlipMembers(t.Context(), seed.Slip.ID)
+	slip, err := store.SlipByID(t.Context(), seed.Slip.ID)
 	require.NoError(t, err)
-	for _, member := range members {
-		if plan.Lock {
-			assert.NotNil(t, member.LockedAt, "%s locks %s", stage, member.User.Name)
-		} else {
-			assert.Nil(t, member.LockedAt, "%s leaves the slip editable", stage)
-		}
+	if plan.Lock {
+		assert.NotEqual(t, db.SlipOpen, slip.Status, "%s finalizes the slip", stage)
+	} else {
+		assert.Equal(t, db.SlipOpen, slip.Status, "%s leaves the slip editable", stage)
 	}
 }
 

@@ -282,3 +282,96 @@ func addFourLegs(t *testing.T, f *fixture) []db.Leg {
 	}
 	return legs
 }
+
+func TestFinalizeRaisesSlipLocked(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+	addTwoLegs(t, f, f.ada)
+	notifier.events = nil
+
+	// Incomplete slip fails and raises nothing.
+	err := f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID)
+	require.ErrorIs(t, err, slips.ErrLegsNotReady)
+	assert.Empty(t, notifier.events)
+
+	addTwoLegs(t, f, f.sam)
+	notifier.events = nil
+	require.NoError(t, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.Event{
+		Kind:    slips.EventSlipLocked,
+		SlipID:  f.slip.ID,
+		ActorID: f.ada.ID,
+	}, notifier.events[0])
+
+	// Duplicate finalize raises nothing.
+	notifier.events = nil
+	require.NoError(t, f.service.Finalize(t.Context(), f.sam.ID, f.slip.ID))
+	assert.Empty(t, notifier.events)
+}
+
+func TestLegChangesRaiseSlipChangedAfterPlaced(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+
+	// Mark both Ada and Sam placed, then Ada adds a leg -> only Sam is in RecipientIDs.
+	placedAt := testNow
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.ada.ID, &placedAt))
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &placedAt))
+
+	leg, err := f.service.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID: f.slip.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("BUF"), Selection: "BUF ML",
+	})
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 2)
+	assert.Equal(t, slips.EventLegsAdded, notifier.events[0].Kind)
+	assert.Equal(t, slips.Event{
+		Kind:         slips.EventSlipChangedAfterPlaced,
+		SlipID:       f.slip.ID,
+		ActorID:      f.ada.ID,
+		RecipientIDs: []int64{f.sam.ID},
+	}, notifier.events[1])
+
+	// Odds-only UpdateLeg when Sam is placed does not raise EventSlipChangedAfterPlaced.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &placedAt))
+	notifier.events = nil
+	_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, db.Leg{
+		ID: leg.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("BUF"), Selection: "BUF ML", Odds: -115,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, notifier.events)
+
+	// Canonical UpdateLeg raises EventSlipChangedAfterPlaced for Sam.
+	_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, db.Leg{
+		ID: leg.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("MIA"), Selection: "MIA ML",
+	})
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.EventSlipChangedAfterPlaced, notifier.events[0].Kind)
+	assert.Equal(t, []int64{f.sam.ID}, notifier.events[0].RecipientIDs)
+
+	// DeleteLeg raises EventSlipChangedAfterPlaced for Sam.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &placedAt))
+	notifier.events = nil
+	require.NoError(t, f.service.DeleteLeg(t.Context(), f.ada.ID, leg.ID))
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.EventSlipChangedAfterPlaced, notifier.events[0].Kind)
+	assert.Equal(t, []int64{f.sam.ID}, notifier.events[0].RecipientIDs)
+
+	// AddLegs raises EventSlipChangedAfterPlaced for Sam.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &placedAt))
+	notifier.events = nil
+	_, err = f.service.AddLegs(t.Context(), f.ada.ID, f.slip.ID, []db.Leg{
+		{GameID: &f.upcoming, MarketType: "ML", Selection: "KC ML"},
+	})
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 2)
+	assert.Equal(t, slips.EventSlipChangedAfterPlaced, notifier.events[1].Kind)
+	assert.Equal(t, []int64{f.sam.ID}, notifier.events[1].RecipientIDs)
+}

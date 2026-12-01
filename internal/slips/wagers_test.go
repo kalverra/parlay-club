@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,4 +142,66 @@ func TestDeleteWagerChecksMembershipAndRemovesRow(t *testing.T) {
 	// Missing slip returns ErrSlipNotFound.
 	err = f.service.DeleteWager(t.Context(), f.ada.ID, 999999)
 	require.ErrorIs(t, err, db.ErrSlipNotFound)
+}
+
+func TestSetWagerAutoMarksPlacedOnNonOpenSlips(t *testing.T) {
+	t.Parallel()
+
+	input := slips.WagerInput{Book: "DraftKings", Stake: 25, Odds: 320}
+
+	t.Run("OPEN slip does not mark placed_at", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		_, err := f.service.SetWager(t.Context(), f.ada.ID, f.slip.ID, input)
+		require.NoError(t, err)
+
+		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+		require.NoError(t, err)
+		assert.Nil(t, members[0].PlacedAt)
+	})
+
+	t.Run("LOCKED slip auto-marks placed_at and DeleteWager keeps it", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipLocked))
+
+		_, err := f.service.SetWager(t.Context(), f.ada.ID, f.slip.ID, input)
+		require.NoError(t, err)
+
+		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+		require.NoError(t, err)
+		require.NotNil(t, members[0].PlacedAt)
+		assert.True(t, testNow.Equal(*members[0].PlacedAt))
+		assert.Nil(t, members[1].PlacedAt)
+
+		require.NoError(t, f.service.DeleteWager(t.Context(), f.ada.ID, f.slip.ID))
+		members, err = f.store.SlipMembers(t.Context(), f.slip.ID)
+		require.NoError(t, err)
+		assert.NotNil(t, members[0].PlacedAt)
+	})
+
+	t.Run("GRADED slip auto-marks placed_at and preserves existing timestamp", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		_, err := f.store.JoinByToken(t.Context(), f.sam.ID, f.group.InviteToken)
+		require.NoError(t, err)
+		earlier := testNow.Add(-time.Hour)
+		require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipGraded))
+		require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.ada.ID, &earlier))
+
+		_, err = f.service.SetWager(t.Context(), f.ada.ID, f.slip.ID, input)
+		require.NoError(t, err)
+		_, err = f.service.SetWager(t.Context(), f.sam.ID, f.slip.ID, input)
+		require.NoError(t, err)
+
+		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+		require.NoError(t, err)
+		require.NotNil(t, members[0].PlacedAt)
+		assert.True(t, earlier.Equal(*members[0].PlacedAt), "existing placed_at is preserved")
+		require.NotNil(t, members[1].PlacedAt)
+		assert.True(t, testNow.Equal(*members[1].PlacedAt))
+	})
 }

@@ -204,6 +204,11 @@ func (r *sandboxRuntime) Stage(ctx context.Context, stage sandbox.Stage) (sandbo
 	if err := r.state.Save(ctx, state); err != nil {
 		return seed, err
 	}
+	if plan.Lock {
+		if err := r.finalizeSeed(ctx, seed, plan); err != nil {
+			return seed, err
+		}
+	}
 	if err := r.refresher.RunOnce(ctx); err != nil {
 		return seed, fmt.Errorf("sandbox %s refresh: %w", stage, err)
 	}
@@ -218,21 +223,22 @@ func (r *sandboxRuntime) Stage(ctx context.Context, stage sandbox.Stage) (sandbo
 	return seed, nil
 }
 
-// applyPlan locks the shared slip and records the manifest's scripted manual
-// grades through the ordinary slip service. It never writes result columns or
-// infers an outcome from a score.
-func (r *sandboxRuntime) applyPlan(ctx context.Context, seed sandbox.Seed, plan sandbox.StagePlan) error {
-	if plan.Lock {
-		for _, person := range seed.People {
-			if !person.Persona.Shared {
-				continue
-			}
-			if err := r.slips.LockIn(ctx, person.User.ID, seed.Slip.ID); err != nil {
-				return fmt.Errorf("sandbox %s: lock in %s: %w", plan.Stage, person.Persona.ID, err)
-			}
+func (r *sandboxRuntime) finalizeSeed(ctx context.Context, seed sandbox.Seed, plan sandbox.StagePlan) error {
+	for _, person := range seed.People {
+		if !person.Persona.Shared {
+			continue
 		}
+		if err := r.slips.Finalize(ctx, person.User.ID, seed.Slip.ID); err != nil {
+			return fmt.Errorf("sandbox %s: finalize %s: %w", plan.Stage, person.Persona.ID, err)
+		}
+		return nil
 	}
+	return nil
+}
 
+// applyPlan records the manifest's scripted manual grades through the ordinary
+// slip service. It never writes result columns or infers an outcome from a score.
+func (r *sandboxRuntime) applyPlan(ctx context.Context, seed sandbox.Seed, plan sandbox.StagePlan) error {
 	for _, grade := range plan.Grades {
 		legID, ok := seed.Legs[grade.Leg]
 		if !ok {

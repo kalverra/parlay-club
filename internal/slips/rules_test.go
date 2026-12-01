@@ -1293,3 +1293,179 @@ func TestRulesEnforceCustomGameIDsOnPicks(t *testing.T) {
 	})
 	require.ErrorIs(t, err, slips.ErrGameOutsideScope)
 }
+
+func TestFinalizeReopenAndSetPlaced(t *testing.T) {
+	t.Parallel()
+
+	t.Run("finalize requires every member to have legs_per_member legs", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		addLeg(t, f.store, f.slip, f.ada, nil, "BUF -3.5")
+		addLeg(t, f.store, f.slip, f.ada, nil, "BUF ML")
+
+		err := f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID)
+		assertRefused(t, f, err, slips.ErrLegsNotReady)
+	})
+
+	t.Run("finalize locks the slip and is idempotent", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		for _, member := range []db.User{f.ada, f.sam} {
+			addLeg(t, f.store, f.slip, member, nil, member.Name+" leg one")
+			addLeg(t, f.store, f.slip, member, nil, member.Name+" leg two")
+		}
+
+		err := f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID)
+		assertAccepted(t, f, err)
+		assert.Equal(t, db.SlipLocked, reload(t, f.store, f.slip.ID).Status)
+		assert.Equal(t, "Ada finalized the slip", activity(t, f.store, f.slip.ID)[0].Message)
+
+		f.clearHistory(t)
+		require.NoError(t, f.service.Finalize(t.Context(), f.sam.ID, f.slip.ID))
+		assert.Empty(t, activity(t, f.store, f.slip.ID))
+		assert.Empty(t, f.published.topics)
+	})
+
+	t.Run("finalize rejects non-member and graded slip", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		assertRefused(t, f, f.service.Finalize(t.Context(), f.kim.ID, f.slip.ID), slips.ErrNotMember)
+
+		require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipGraded))
+		assertRefused(t, f, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID), slips.ErrSlipNotOpen)
+	})
+
+	t.Run("finalized slip rejects leg edits", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		leg := addLeg(t, f.store, f.slip, f.ada, nil, "Ada leg 1")
+		addLeg(t, f.store, f.slip, f.ada, nil, "Ada leg 2")
+		addLeg(t, f.store, f.slip, f.sam, nil, "Sam leg 1")
+		addLeg(t, f.store, f.slip, f.sam, nil, "Sam leg 2")
+		require.NoError(t, f.service.Finalize(t.Context(), f.ada.ID, f.slip.ID))
+		f.clearHistory(t)
+
+		_, err := f.service.AddLeg(t.Context(), f.ada.ID, db.Leg{
+			SlipID: f.slip.ID, MarketType: "ML", Selection: "KC ML",
+		})
+		assertRefused(t, f, err, slips.ErrSlipNotOpen)
+
+		_, err = f.service.AddLegs(t.Context(), f.ada.ID, f.slip.ID, []db.Leg{
+			{MarketType: "ML", Selection: "KC ML"},
+		})
+		assertRefused(t, f, err, slips.ErrSlipNotOpen)
+
+		_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, db.Leg{
+			ID: leg.ID, MarketType: "ML", Selection: "KC ML",
+		})
+		assertRefused(t, f, err, slips.ErrSlipNotOpen)
+
+		err = f.service.DeleteLeg(t.Context(), f.ada.ID, leg.ID)
+		assertRefused(t, f, err, slips.ErrSlipNotOpen)
+	})
+
+	t.Run("reopen moves locked slip to open while preserving placed_at", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		assertRefused(t, f, f.service.Reopen(t.Context(), f.ada.ID, f.slip.ID), slips.ErrNotLocked)
+
+		require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipLocked))
+		require.NoError(t, f.service.SetPlaced(t.Context(), f.ada.ID, f.slip.ID, true))
+		f.clearHistory(t)
+
+		err := f.service.Reopen(t.Context(), f.sam.ID, f.slip.ID)
+		assertAccepted(t, f, err)
+		assert.Equal(t, db.SlipOpen, reload(t, f.store, f.slip.ID).Status)
+		assert.Equal(t, "reopened by Sam", activity(t, f.store, f.slip.ID)[0].Message)
+
+		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+		require.NoError(t, err)
+		assert.NotNil(t, members[0].PlacedAt, "reopen without leg changes keeps placed_at")
+	})
+
+	t.Run("set placed toggles placed_at on non-open slips only", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		assertRefused(t, f, f.service.SetPlaced(t.Context(), f.ada.ID, f.slip.ID, true), slips.ErrNotLocked)
+		assertRefused(t, f, f.service.SetPlaced(t.Context(), f.kim.ID, f.slip.ID, true), slips.ErrNotMember)
+
+		require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipLocked))
+		require.NoError(t, f.service.SetPlaced(t.Context(), f.ada.ID, f.slip.ID, true))
+		assert.Equal(t, []string{fmt.Sprintf("slip:%d", f.slip.ID)}, f.published.topics)
+		assert.Empty(t, activity(t, f.store, f.slip.ID))
+
+		// No-op when already placed.
+		f.clearHistory(t)
+		require.NoError(t, f.service.SetPlaced(t.Context(), f.ada.ID, f.slip.ID, true))
+		assert.Empty(t, f.published.topics)
+
+		// Unmark placed.
+		require.NoError(t, f.service.SetPlaced(t.Context(), f.ada.ID, f.slip.ID, false))
+		assert.Equal(t, []string{fmt.Sprintf("slip:%d", f.slip.ID)}, f.published.topics)
+		members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+		require.NoError(t, err)
+		assert.Nil(t, members[0].PlacedAt)
+	})
+}
+
+func TestLegChangesClearPlacedAfterReopen(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	leg, err := f.service.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID: f.slip.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("BUF"), Selection: "BUF ML",
+	})
+	require.NoError(t, err)
+
+	// Mark Sam placed, then odds-only edit by Ada preserves placed_at.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &testNow))
+	_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, db.Leg{
+		ID: leg.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("BUF"), Selection: "BUF ML", Odds: -120,
+	})
+	require.NoError(t, err)
+	members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, members[1].PlacedAt, "odds-only edit preserves placed_at")
+
+	// Canonical pick change clears placed_at.
+	_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, db.Leg{
+		ID: leg.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("MIA"), Selection: "MIA ML",
+	})
+	require.NoError(t, err)
+	members, err = f.store.SlipMembers(t.Context(), f.slip.ID)
+	require.NoError(t, err)
+	assert.Nil(t, members[1].PlacedAt, "pick change clears placed_at")
+
+	// AddLeg clears placed_at.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &testNow))
+	added, err := f.service.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID: f.slip.ID, GameID: &f.upcoming, MarketType: "ML", Team: new("KC"), Selection: "KC ML",
+	})
+	require.NoError(t, err)
+	members, err = f.store.SlipMembers(t.Context(), f.slip.ID)
+	require.NoError(t, err)
+	assert.Nil(t, members[1].PlacedAt, "AddLeg clears placed_at")
+
+	// DeleteLeg clears placed_at.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &testNow))
+	require.NoError(t, f.service.DeleteLeg(t.Context(), f.ada.ID, added.ID))
+	members, err = f.store.SlipMembers(t.Context(), f.slip.ID)
+	require.NoError(t, err)
+	assert.Nil(t, members[1].PlacedAt, "DeleteLeg clears placed_at")
+
+	// AddLegs clears placed_at.
+	require.NoError(t, f.store.SetSlipMemberPlaced(t.Context(), f.slip.ID, f.sam.ID, &testNow))
+	_, err = f.service.AddLegs(t.Context(), f.ada.ID, f.slip.ID, []db.Leg{
+		{GameID: &f.upcoming, MarketType: "ML", Team: new("DET"), Selection: "DET ML"},
+	})
+	require.NoError(t, err)
+	members, err = f.store.SlipMembers(t.Context(), f.slip.ID)
+	require.NoError(t, err)
+	assert.Nil(t, members[1].PlacedAt, "AddLegs clears placed_at")
+}

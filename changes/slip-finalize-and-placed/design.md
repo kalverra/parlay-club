@@ -214,7 +214,7 @@ migration, service, and next-step tests)
 - [x] Add migration `0026_slip_placed.sql` adding `slip_members.placed_at`, replace `LockedAt` with `PlacedAt` on
   `db.SlipMember`, replace `SetSlipMemberLock` with `SetSlipMemberPlaced` and `ClearSlipPlaced`, and add
   `LatestWagerForUser` in `internal/db` with migration and store tests.
-- [ ] Replace `StepLockIn` with `StepFinalize` in `internal/slips/next.go`, replace `LockIn`/`Unlock` with
+- [x] Replace `StepLockIn` with `StepFinalize` in `internal/slips/next.go`, replace `LockIn`/`Unlock` with
       `Finalize`/`Reopen`, add `SetPlaced`, auto-mark `placed_at` on `SetWager` for non-open slips, clear `placed_at`
       and raise `EventSlipChangedAfterPlaced` on leg changes after placed, remove `EventMemberLocked`, and update
       `cmd/server/sandbox.go` and `internal/slips` tests.

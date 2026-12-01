@@ -23,7 +23,10 @@ const (
 	// still needs legs or because someone else never finished theirs.
 	StepClosed Step = "closed"
 	// StepLockIn means the viewer has every leg and can lock in.
+	// Retained until Phase 2 and Phase 3 migrate reminders and web.
 	StepLockIn Step = "lock_in"
+	// StepFinalize means every member has their legs and anyone can finalize the slip.
+	StepFinalize Step = "finalize"
 	// StepWaiting means the viewer is locked in and someone else is not.
 	StepWaiting Step = "waiting"
 	// StepExport means everyone is locked in and the picks can be placed.
@@ -83,8 +86,17 @@ func NextStep(
 		return next
 	}
 
+	if slip.Status == db.SlipLocked {
+		if legGamesStarted(legs, games, now) {
+			next.Step = StepLive
+		} else {
+			next.Step = StepExport
+		}
+		return next
+	}
+
 	if member.LockedAt != nil {
-		if everyoneLocked(members) || slip.Status == db.SlipLocked {
+		if everyoneLocked(members) {
 			if legGamesStarted(legs, games, now) {
 				next.Step = StepLive
 			} else {
@@ -127,6 +139,8 @@ func (n Next) Label() string {
 		return fmt.Sprintf("Pick %d more", n.Need)
 	case StepLockIn:
 		return "Ready to lock in"
+	case StepFinalize:
+		return "Ready to finalize"
 	case StepWaiting:
 		return "Waiting on " + NameList(n.WaitingOn)
 	case StepExport:

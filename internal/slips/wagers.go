@@ -44,14 +44,32 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 		return db.Wager{}, fmt.Errorf("set wager for user %d on slip %d: %w", actorID, slipID, err)
 	}
 
+	now := s.now()
 	var saved db.Wager
 	err = s.store.Tx(ctx, func(tx *db.Store) error {
-		if err := requireSlipGroupMember(ctx, tx, slipID, actorID); err != nil {
+		slip, err := requireSlipGroupMember(ctx, tx, slipID, actorID)
+		if err != nil {
 			return err
 		}
-		var err error
 		saved, err = tx.UpsertWager(ctx, wager)
-		return err
+		if err != nil {
+			return err
+		}
+		if slip.Status != db.SlipOpen {
+			members, err := tx.SlipMembers(ctx, slipID)
+			if err != nil {
+				return err
+			}
+			for _, member := range members {
+				if member.User.ID == actorID && member.PlacedAt == nil {
+					if err := tx.SetSlipMemberPlaced(ctx, slipID, actorID, &now); err != nil {
+						return err
+					}
+					break
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return db.Wager{}, fmt.Errorf("set wager for user %d on slip %d: %w", actorID, slipID, err)
@@ -63,7 +81,7 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 // DeleteWager removes actorID's personal wager on slipID.
 func (s *Service) DeleteWager(ctx context.Context, actorID, slipID int64) error {
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
-		if err := requireSlipGroupMember(ctx, tx, slipID, actorID); err != nil {
+		if _, err := requireSlipGroupMember(ctx, tx, slipID, actorID); err != nil {
 			return err
 		}
 		return tx.DeleteWager(ctx, slipID, actorID)
@@ -108,17 +126,17 @@ func validateWager(slipID, userID int64, input WagerInput) (db.Wager, error) {
 	}, nil
 }
 
-func requireSlipGroupMember(ctx context.Context, tx *db.Store, slipID, actorID int64) error {
+func requireSlipGroupMember(ctx context.Context, tx *db.Store, slipID, actorID int64) (db.Slip, error) {
 	slip, err := tx.SlipByID(ctx, slipID)
 	if err != nil {
-		return err
+		return db.Slip{}, err
 	}
 	member, err := tx.IsMember(ctx, slip.GroupID, actorID)
 	if err != nil {
-		return err
+		return db.Slip{}, err
 	}
 	if !member {
-		return ErrNotMember
+		return db.Slip{}, ErrNotMember
 	}
-	return nil
+	return slip, nil
 }
