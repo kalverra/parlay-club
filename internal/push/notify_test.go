@@ -170,7 +170,42 @@ func TestNotifyDoesNothingOnADisabledService(t *testing.T) {
 	assert.Empty(t, recorder.snapshot(), "no keys means no events")
 }
 
-func TestNotifyMemberLockedSkipsTheActor(t *testing.T) {
+func TestNotifySlipChangedAfterPlacedTargetsAffectedActiveMembers(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	kim := newUser(t, store, "Kim")
+	lee := newUser(t, store, "Lee")
+	slip := newSlip(t, store, ada, sam, kim, lee)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	storeSubscriptions(t, store, kim, server.URL+"/kim")
+	storeSubscriptions(t, store, lee, server.URL+"/lee")
+	_, err := store.SetUserActive(t.Context(), lee.ID, false)
+	require.NoError(t, err)
+	service := serviceForServer(t, store, 0)
+
+	// Sam and Lee were placed; Ada is the actor; Kim was not placed.
+	service.Notify(t.Context(), slips.Event{
+		Kind:         slips.EventSlipChangedAfterPlaced,
+		SlipID:       slip.ID,
+		ActorID:      ada.ID,
+		RecipientIDs: []int64{ada.ID, sam.ID, lee.ID},
+	})
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "/sam", requests[0].Path, "only active placed members other than actor are notified")
+	assert.Equal(t, fmt.Sprintf("slip-%d-changed", slip.ID), requests[0].Header.Get("Topic"))
+}
+
+func TestNotifySlipChangedAfterPlacedSkipsWhenOnlyActorOrEmpty(t *testing.T) {
 	t.Parallel()
 
 	store := newStore(t)
@@ -186,14 +221,18 @@ func TestNotifyMemberLockedSkipsTheActor(t *testing.T) {
 	service := serviceForServer(t, store, 0)
 
 	service.Notify(t.Context(), slips.Event{
-		Kind:        slips.EventMemberLocked,
-		SlipID:      slip.ID,
-		ActorID:     ada.ID,
-		LockedCount: 1,
-		MemberCount: 2,
+		Kind:         slips.EventSlipChangedAfterPlaced,
+		SlipID:       slip.ID,
+		ActorID:      ada.ID,
+		RecipientIDs: []int64{ada.ID},
+	})
+	service.Notify(t.Context(), slips.Event{
+		Kind:    slips.EventSlipChangedAfterPlaced,
+		SlipID:  slip.ID,
+		ActorID: ada.ID,
 	})
 
-	assert.ElementsMatch(t, []string{"/sam"}, sentPaths(recorder))
+	assert.Empty(t, recorder.snapshot())
 }
 
 func TestNotifyLegGradedManualExcludesActorDedupesAndAllowsFlip(t *testing.T) {

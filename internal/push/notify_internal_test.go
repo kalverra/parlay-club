@@ -27,15 +27,26 @@ func TestLegsAddedMessageNamesOnePickOrCountsABatch(t *testing.T) {
 	assert.Equal(t, "Ben added a leg", legsAddedMessage(notifySlip, "Ben", 1, "").Body)
 }
 
-func TestSlipLockedMessageInvitesThePlacement(t *testing.T) {
+func TestSlipLockedMessageNamesActorAndInvitesPlacement(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, Message{
 		Title: "Sunday Slate",
-		Body:  "Everyone's locked in. Time to place it.",
+		Body:  "Ben finalized the slip. Time to place it.",
 		URL:   "/slips/42",
 		Tag:   "slip-42",
-	}, slipLockedMessage(notifySlip))
+	}, slipLockedMessage(notifySlip, "Ben"))
+}
+
+func TestSlipChangedAfterPlacedMessageIncludesActorAndTag(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, Message{
+		Title: "Sunday Slate",
+		Body:  "Ben changed a pick after you placed it. Check the slip.",
+		URL:   "/slips/42",
+		Tag:   "slip-42-changed",
+	}, slipChangedAfterPlacedMessage(notifySlip, "Ben"))
 }
 
 func TestSlipGradedMessageMatchesTheResult(t *testing.T) {
@@ -64,17 +75,6 @@ func TestSlipGradedMessageMatchesTheResult(t *testing.T) {
 	slip.Result = parlay.Pending
 	_, ok := slipGradedMessage(slip)
 	assert.False(t, ok, "an ungraded slip sends nothing")
-}
-
-func TestMemberLockedMessageIncludesProgressAndTag(t *testing.T) {
-	t.Parallel()
-
-	assert.Equal(t, Message{
-		Title: "Sunday Slate",
-		Body:  "Ben locked in (2/4 ready)",
-		URL:   "/slips/42",
-		Tag:   "slip-42-lock",
-	}, memberLockedMessage(notifySlip, "Ben", 2, 4))
 }
 
 func TestLegGradedMessageFormatsSingleAndBatch(t *testing.T) {

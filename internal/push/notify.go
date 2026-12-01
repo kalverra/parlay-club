@@ -26,10 +26,10 @@ func (s *Service) Notify(ctx context.Context, e slips.Event) {
 	switch e.Kind {
 	case slips.EventLegsAdded:
 		s.notifyLegsAdded(ctx, e)
-	case slips.EventMemberLocked:
-		s.notifyMemberLocked(ctx, e)
 	case slips.EventSlipLocked:
 		s.notifySlipLocked(ctx, e)
+	case slips.EventSlipChangedAfterPlaced:
+		s.notifySlipChangedAfterPlaced(ctx, e)
 	case slips.EventLegGraded:
 		s.notifyLegGraded(ctx, e)
 	case slips.EventSlipGraded:
@@ -42,45 +42,55 @@ func (s *Service) notifyLegsAdded(ctx context.Context, e slips.Event) {
 	if e.Count <= 0 {
 		return
 	}
-	slip, err := s.store.SlipByID(ctx, e.SlipID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
-		return
-	}
-	actor, err := s.store.UserByID(ctx, e.ActorID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("user", e.ActorID).Msg("push: load actor")
+	slip, actor, ok := s.loadSlipAndActor(ctx, e.SlipID, e.ActorID)
+	if !ok {
 		return
 	}
 	m := legsAddedMessage(slip, actor.Name, e.Count, e.Selection)
 	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
 }
 
-// notifyMemberLocked tells the other members that one member locked in while
-// the slip is still OPEN.
-func (s *Service) notifyMemberLocked(ctx context.Context, e slips.Event) {
-	slip, err := s.store.SlipByID(ctx, e.SlipID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
+// notifySlipLocked tells the other members that the slip is finalized and ready
+// to place.
+func (s *Service) notifySlipLocked(ctx context.Context, e slips.Event) {
+	slip, actor, ok := s.loadSlipAndActor(ctx, e.SlipID, e.ActorID)
+	if !ok {
 		return
 	}
-	actor, err := s.store.UserByID(ctx, e.ActorID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("user", e.ActorID).Msg("push: load actor")
-		return
-	}
-	m := memberLockedMessage(slip, actor.Name, e.LockedCount, e.MemberCount)
-	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
+	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), slipLockedMessage(slip, actor.Name))
 }
 
-// notifySlipLocked tells the other members that the slip is ready to place.
-func (s *Service) notifySlipLocked(ctx context.Context, e slips.Event) {
-	slip, err := s.store.SlipByID(ctx, e.SlipID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
+// notifySlipChangedAfterPlaced warns members who had already marked the slip
+// placed that a pick changed.
+func (s *Service) notifySlipChangedAfterPlaced(ctx context.Context, e slips.Event) {
+	recipients := make([]int64, 0, len(e.RecipientIDs))
+	for _, id := range e.RecipientIDs {
+		if id != 0 && id != e.ActorID {
+			recipients = append(recipients, id)
+		}
+	}
+	if len(recipients) == 0 {
 		return
 	}
-	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), slipLockedMessage(slip))
+	slip, actor, ok := s.loadSlipAndActor(ctx, e.SlipID, e.ActorID)
+	if !ok {
+		return
+	}
+	s.SendToUsers(ctx, recipients, slipChangedAfterPlacedMessage(slip, actor.Name))
+}
+
+func (s *Service) loadSlipAndActor(ctx context.Context, slipID, actorID int64) (db.Slip, db.User, bool) {
+	slip, err := s.store.SlipByID(ctx, slipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", slipID).Msg("push: load slip")
+		return db.Slip{}, db.User{}, false
+	}
+	actor, err := s.store.UserByID(ctx, actorID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("user", actorID).Msg("push: load actor")
+		return db.Slip{}, db.User{}, false
+	}
+	return slip, actor, true
 }
 
 // notifyLegGraded tells active members when one or more legs settle as WON or
@@ -173,16 +183,16 @@ func legsAddedMessage(slip db.Slip, actorName string, count int, selection strin
 	return slipMessage(slip, body)
 }
 
-// memberLockedMessage announces one member locking in while others remain.
-func memberLockedMessage(slip db.Slip, actorName string, lockedCount, memberCount int) Message {
-	m := slipMessage(slip, fmt.Sprintf("%s locked in (%d/%d ready)", actorName, lockedCount, memberCount))
-	m.Tag = fmt.Sprintf("slip-%d-lock", slip.ID)
-	return m
+// slipLockedMessage announces who finalized the slip.
+func slipLockedMessage(slip db.Slip, actorName string) Message {
+	return slipMessage(slip, actorName+" finalized the slip. Time to place it.")
 }
 
-// slipLockedMessage announces that the last member locked in.
-func slipLockedMessage(slip db.Slip) Message {
-	return slipMessage(slip, "Everyone's locked in. Time to place it.")
+// slipChangedAfterPlacedMessage warns placed members that a pick changed.
+func slipChangedAfterPlacedMessage(slip db.Slip, actorName string) Message {
+	m := slipMessage(slip, actorName+" changed a pick after you placed it. Check the slip.")
+	m.Tag = fmt.Sprintf("slip-%d-changed", slip.ID)
+	return m
 }
 
 // legGradedMessage announces one settled leg or collapses a multi-leg batch on
