@@ -30,7 +30,7 @@ to `nflverse_player_weeks`. `0018_live_game_state.sql` adds nullable `period`, `
 `reminder_tasks`. `0022_prune_bulk_archive.sql` deletes historical bulk-dataset rows from `api_responses` and
 prunes orphaned `api_bodies` rows. `0023_reminder_checkpoints.sql` recreates `reminder_tasks` keyed by
 `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkpoints (`15m`, `5m`, `2m`, `1m`).
-`0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`.
+`0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`. `0026_slip_placed.sql` adds `placed_at` to `slip_members`.
 
 ## Connection settings
 
@@ -62,7 +62,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 25 with every table below.
+- A fresh database ends at version 26 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -106,7 +106,9 @@ writer handle.
   pre-migration 20-minute rows so the next `Sync` schedules the `15m`, `5m`, `2m`, and `1m` checkpoints cleanly.
 - `0024_wager_protection_fee.sql` adds `protection_fee_pct REAL NOT NULL DEFAULT 0` to `wagers` so saved wagers can
   record a non-refundable injury-protection surcharge percentage.
-- Never edit an applied file. Add `0026_name.sql` and up.
+- `0026_slip_placed.sql` adds nullable `placed_at TEXT` to `slip_members` to track per-member bet placement
+  independently of slip finalization, leaving `locked_at` as an unused legacy column.
+- Never edit an applied file. Add `0027_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -124,7 +126,7 @@ writer handle.
 | `nflverse_player_weeks` | Weekly player snaps, target/air-yards/carry share, WOPR, volume, total EPA, CPOE, expected opportunity, opponent, position, and box stats. |
 | `slips`           | One shared parlay per group per week, with status, `slate_scope` (`thursday`, `sunday_main`, `weekend`, `full_week`, `custom`), and result. |
 | `slip_games`      | Explicit eligible games for `custom` one-off slips.          |
-| `slip_members`    | Who is on a slip and when they locked in.                     |
+| `slip_members`    | Who is on a slip and when they marked it placed.             |
 | `legs`            | Picks on a slip, with market, selection, line, odds, and result. |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
 | `wagers`          | Optional stake, odds, boost, and protection fee percentage per member per slip. |
@@ -343,7 +345,8 @@ CREATE TABLE slip_games (
 CREATE TABLE slip_members (
   slip_id   INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
   user_id   INTEGER NOT NULL REFERENCES users(id),
-  locked_at TEXT,                              -- set by "Lock in"
+  locked_at TEXT,                              -- legacy unused column
+  placed_at TEXT,                              -- RFC 3339 UTC; set when placed or wager saved
   PRIMARY KEY (slip_id, user_id)
 );
 
@@ -524,7 +527,10 @@ how to read it.
   changes.
 - `push_subscriptions` accepts only `https` endpoints on a known browser push host. `internal/push` checks that before
   the store sees a row.
-- `slips.status` and `slips.result` stay in step with lock and leg-result changes.
+- `slips.status` and `slips.result` stay in step with finalize/reopen and leg-result changes.
+- `slip_members.placed_at` records when a member marked a non-`OPEN` slip placed (or saved a wager on one); leg
+  mutations on a reopened slip clear `placed_at` across all members. `locked_at` remains in SQLite as an unused
+  legacy column.
 - `groups`, `group_members`, `slips`, and the rows that hang off a slip are scoped to one group. Weeks, games, odds,
   nflverse signals, player matches, rosters, player game logs, and `sync_state` are global.
 - `roster_players` stores team roster athletes with `norm_name` (`NormalizePlayerName(full_name)`, accent-folded and

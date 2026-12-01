@@ -218,7 +218,7 @@ migration, service, and next-step tests)
       `Finalize`/`Reopen`, add `SetPlaced`, auto-mark `placed_at` on `SetWager` for non-open slips, clear `placed_at`
       and raise `EventSlipChangedAfterPlaced` on leg changes after placed, remove `EventMemberLocked`, and update
       `cmd/server/sandbox.go` and `internal/slips` tests.
-- [ ] Docs: update `docs/reference/schema.md` for `slip_members.placed_at`.
+- [x] Docs: update `docs/reference/schema.md` for `slip_members.placed_at`.
 
 ### Phase 2: Push notifications, kickoff reminders, and architecture
 
