@@ -230,7 +230,7 @@ Risk: low (narrow blast radius with deterministic unit tests covering every push
   `EventSlipChangedAfterPlaced` to affected placed members, with unit tests in `internal/push/notify_test.go`.
 - [x] Narrow `internal/reminders/reminders.go` (`Due` and message formatting) to `StepPick` only so members with all
   legs in stop receiving kickoff reminders, and update `internal/reminders/reminders_test.go`.
-- [ ] Docs: amend `ARCHITECTURE.md` ("Outbound push and timed reminders") to remove `member_locked` and document
+- [x] Docs: amend `ARCHITECTURE.md` ("Outbound push and timed reminders") to remove `member_locked` and document
   `slip_changed_after_placed`, and update `docs/concepts/notifications.md`.
 
 ### Phase 3: Hub, export placed bar, pick board, and zero-typing wager prefill

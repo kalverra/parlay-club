@@ -185,29 +185,30 @@ cannot send a duplicate.
 `slips.Service` raises one event after a transaction commits, through a small `Notifier` seam. It sits beside the
 `Publisher` seam that drives live updates ([Slips](slips.md#editing-and-locking)), and `cmd/server` registers it with
 `SetNotifier`. The seam knows nothing about push: it carries the kind, the slip, the actor, plus the event's counts,
-selection, or graded legs (`legs_added` count and single selection, `member_locked` lock counts, or `leg_graded`
-outcomes). `internal/push` implements it and decides who hears about the change.
+selection, recipients, or graded legs (`legs_added` count and single selection, `slip_changed_after_placed` affected
+member IDs, or `leg_graded` outcomes). `internal/push` implements it and decides who hears about the change.
 
-| Event           | Raised when                                                       | Goes to                    | Body |
-| --------------- | ----------------------------------------------------------------- | -------------------------- | ---- |
-| `legs_added`    | `AddLeg`, or an `AddLegs` that inserted at least one leg          | members but the actor      | "{name} added Bills -3.5" or "{name} added 3 legs" |
-| `member_locked` | `LockIn` locks one member while the slip stays OPEN               | members but the actor      | "{name} locked in (2/4 ready)" |
-| `slip_locked`   | `LockIn` moves the slip to LOCKED                                 | members but the actor      | "Everyone's locked in. Time to place it." |
-| `leg_graded`    | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST     | members (minus manual actor) | "{selection} passed!", "{selection} failed.", or batch summary ("2 legs passed!", "2 legs failed.", "2 legs passed, 1 failed.") |
-| `slip_graded`   | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED        | every member               | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
+| Event                       | Raised when                                                                    | Goes to                              | Body |
+| --------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ | ---- |
+| `legs_added`                | `AddLeg`, or an `AddLegs` that inserted at least one leg                       | members but the actor                | "{name} added Bills -3.5" or "{name} added 3 legs" |
+| `slip_locked`               | `Finalize` moves the slip to LOCKED                                            | members but the actor                | "{name} finalized the slip. Time to place it." |
+| `slip_changed_after_placed` | `AddLeg`, `AddLegs`, `UpdateLeg` (selection), or `DeleteLeg` clears placed marks | affected placed members (minus actor) | "{name} changed a pick after you placed it. Check the slip." |
+| `leg_graded`                | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST                  | members (minus manual actor)         | "{selection} passed!", "{selection} failed.", or batch summary ("2 legs passed!", "2 legs failed.", "2 legs passed, 1 failed.") |
+| `slip_graded`               | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED                     | every member                         | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
 
-- Every title is the slip's name, and every tap opens `/slips/{id}`. Leg additions and slip locks use tag `slip-{id}`
-  so a burst collapses; member locks use `slip-{id}-lock`; a single leg grade uses `slip-{id}-leg-{legID}` (or
-  `slip-{id}-legs` for a batch); and a slip grade uses `slip-{id}-graded` so a final slip outcome never overwrites a
-  leg result.
+- Every title is the slip's name, and every tap opens `/slips/{id}`. Leg additions and slip finalizations use tag
+  `slip-{id}` so a burst collapses; post-placed pick changes use `slip-{id}-changed`; a single leg grade uses
+  `slip-{id}-leg-{legID}` (or `slip-{id}-legs` for a batch); and a slip grade uses `slip-{id}-graded` so a final slip
+  outcome never overwrites a leg result.
 - Recipients are always members of the slip, so a message never shows one group's picks to an outsider. The send drops
   inactive people.
 - Leg grades reserve one `push_log` row per leg outcome, so auto-grader retries and repeated identical manual grades
   stay quiet while a manual flip (LOST to WON) still notifies once. A slip grade reserves its `push_log` row before
-  sending, so a later manual correction re-grades the slip without a second push. An unlock and re-lock does send
+  sending, so a later manual correction re-grades the slip without a second push. A reopen and re-finalize does send
   `slip_locked` again: it is rare and still true news.
 - Nothing sends when the transaction rolls back. A no-op, such as an `AddLegs` that only repeats existing picks or a
-  duplicate `LockIn`, raises nothing.
+  duplicate `Finalize`, raises nothing. An odds-only leg update or a change when no other member had placed the slip
+  does not raise `slip_changed_after_placed`.
 - `AutoGradeLegs` runs inside a page load's refresh pass (with no manual actor), so its leg and slip grade pushes share
   that pass's CPU and notify every active member. A slip can cash before anyone opens the app, and the push follows the
   next visit.
@@ -218,8 +219,8 @@ an interface is not `== nil`.
 ## Reminders
 
 Each person gets up to four staged reminders per slip—at 15, 5, 2, and 1 minutes before the slip starts—only while
-they still owe legs or have not locked in. Nothing polls. Every open slip gets up to four timed Cloud Tasks tasks made
-ahead of time, and each fire rechecks the slip from SQLite, so the task only has to arrive inside its checkpoint window.
+they still owe legs. Nothing polls. Every open slip gets up to four timed Cloud Tasks tasks made ahead of time, and
+each fire rechecks the slip from SQLite, so the task only has to arrive inside its checkpoint window.
 
 | Checkpoint | Lead | Fire window (before start) | Web Push urgency |
 | ---------- | ---- | -------------------------- | ---------------- |
@@ -235,8 +236,8 @@ stateDiagram-v2
   Unscheduled --> Skipped: checkpoint lead already past
   Scheduled --> Scheduled: kickoff moves; Sync enqueues new checkpoints
   Scheduled --> Fired: Cloud Tasks calls the endpoint
-  Fired --> Sent: OPEN, start matches, inside window, member still picking or locking in
-  Fired --> Skipped: stale task, LOCKED or GRADED, member locked in, or already sent
+  Fired --> Sent: OPEN, start matches, inside window, member still picking
+  Fired --> Skipped: stale task, LOCKED or GRADED, member has all legs in, or already sent
   Sent --> [*]
   Skipped --> [*]
 ```
@@ -302,13 +303,12 @@ A fire sends only when all of these hold:
 - The slip is OPEN.
 - `start` still equals the slip's first kickoff.
 - The clock is inside the checkpoint's fire window (20m–10m for 15m, 7m–3m for 5m, 3m–1m30s for 2m, 1m30s–0s for 1m).
-- The person is active and `NextStep` is pick or lock_in (locked-in members stop receiving reminders immediately).
+- The person is active and `NextStep` is `pick` (members with all legs in stop receiving reminders immediately).
 - The `push_log` row for this person, slip, reminder kind, and `{lead}m` key was new.
 
 | Person's step | Body |
 | ------------- | ---- |
 | `pick`        | "Kickoff in 15 minutes. You still need 2 legs." (exact minute count and singular/plural legs) |
-| `lock_in`     | "Kickoff in 1 minute. Your legs are in; lock them in." (uses exact checkpoint minutes) |
 
 Each message is titled with the slip's name, opens `/slips/{id}`, sets urgency (normal for 15m; high for 5m, 2m, and
 1m), and uses tag `slip-{id}-reminder`. Because the service worker sets `renotify` for tagged messages, each new
@@ -326,8 +326,8 @@ partial send reaches only the people not yet sent to.
 | Kickoff flexed later | The next `Sync` enqueues new tasks. Old ones fire early, see the start mismatch, and skip. |
 | Kickoff moved earlier | The same, if a page load runs `Sync` before the new fire times. Otherwise old tasks fire after kickoff and skip. |
 | Slip created 10 minutes before its start | 15m is skipped; 5m, 2m, and 1m are scheduled. |
-| A member locks in early | They are excluded from all remaining checkpoints immediately. |
-| Everyone locks in before a fire time | The slip is LOCKED, so the handler skips it. |
+| A member finishes their picks early | They are excluded from all remaining checkpoints immediately. |
+| Someone finalizes the slip before a fire time | The slip is LOCKED, so the handler skips it. |
 | A member is removed after scheduling | Members are read at fire time, so that person gets nothing. |
 | Deploy or cold start at fire time | Cloud Tasks waits for the instance. A cold start costs a few seconds; high urgency speeds delivery on 5m, 2m, and 1m. |
 | Pre-deploy 20m task fires after deploy | Missing `lead` returns 200 stale-skip, so Cloud Tasks drops it cleanly. |
@@ -370,7 +370,7 @@ Push route tests cover auth, the HTMX CSRF header, reassigning an endpoint, the 
 the expired-session redirect, and the VAPID-off 404. The handler tests also check that `/me` renders the card when push
 is on. `internal/push` tests point a stand-in server at the service and check one request per subscription, the TTL,
 Topic, and Urgency headers, the 3 second cap, a 410 pruning the row while a 500 keeps it, and inactive users getting
-nothing. Notify tests cover each event (legs added, member locked, slip locked, leg graded, and slip graded): the actor
+nothing. Notify tests cover each event (legs added, slip locked, slip changed after placed, leg graded, and slip graded): the actor
 is left out on manual actions while `AutoGradeLegs` notifies everyone, an outsider gets nothing, leg batches collapse
 per slip, a LOST-to-WON flip notifies once, and a slip grade reaches every member once across two passes. A recording
 notifier in `internal/slips` checks that each mutation raises its event only after the commit, and that a rolled-back

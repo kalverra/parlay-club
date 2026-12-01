@@ -110,9 +110,9 @@ flowchart LR
   PUSH -->|"Web Push, VAPID"| GOOGLE["Google push service"]
 ```
 
-Two paths reach the same sender. Slip events (`legs_added`, `member_locked`, `slip_locked`, `leg_graded`, `slip_graded`)
-go out after the commit, inside the request that caused them, because Cloud Run throttles CPU once the response is
-written. Reminders cannot wait on a request: `reminders.Sync` gives every open slip up to four Cloud Tasks tasks at its
+Two paths reach the same sender. Slip events (`legs_added`, `slip_locked`, `slip_changed_after_placed`, `leg_graded`,
+`slip_graded`) go out after the commit, inside the request that caused them, because Cloud Run throttles CPU once the
+response is written. Reminders cannot wait on a request: `reminders.Sync` gives every open slip up to four Cloud Tasks tasks at its
 fixed first kickoff minus 15, 5, 2, and 1 minutes (skipping checkpoints already in the past), so the instance can scale
 to zero between page loads and nothing polls.
 
