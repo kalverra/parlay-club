@@ -2,8 +2,8 @@
 id: odds-math
 title: Odds math
 type: reference
-summary: Formulas in internal/parlay for odds, implied probability, de-vigging, price edge, fair EV, payouts, units, injury protection, and the estimated same-game payout, plus internal/progress for live progress and hit probability.
-tags: [odds, parlay, math, payout, units, injury-protection, same-game, sgp, reference-price, implied-probability, devig, power-devig, shin-devig, price-edge, fair-ev, live-progress, hit-probability]
+summary: Formulas in internal/parlay for odds, implied probability, de-vigging, payouts, units, and injury protection, plus internal/progress for live progress and hit probability.
+tags: [odds, parlay, math, payout, units, injury-protection, reference-price, implied-probability, devig, power-devig, live-progress, hit-probability]
 ---
 
 # Odds math
@@ -60,33 +60,6 @@ The conversions round-trip for most prices, so `DecimalToAmerican(AmericanToDeci
 `CombinedOdds` multiplies the decimal odds of the legs that count. A leg counts unless its result is `PUSH` or `VOID`;
 `PENDING`, `NEEDS_GRADING`, `WON`, and `LOST` all count. Pushed and voided legs drop out, so they neither shorten nor
 extend the slip. With no counting legs the product is `1`, even money.
-
-## Estimated same-game payout
-
-Books do not pay the raw product of leg decimals on a same-game parlay. `internal/analyzer` models that cut when it
-prices a slip, without changing the `CombinedOdds` used by the payout calculator and slip rows. Graded legs are grouped
-by game, and each group pays:
-
-```text
-hold         = 1 - (1 - holdPerLeg) ^ k
-groupDecimal = min(product, (1 - hold) / fairJoint)
-```
-
-`product` is the product of the group's leg decimals, `fairJoint` is the copula joint probability for those legs, and
-`k` is the group size. `holdPerLeg` defaults to `0.07` (`V2Config.SGPHoldPerLeg`). A one-leg group pays its decimal.
-The `min` means the estimate never pays more than the independent product, even when the legs are negatively correlated.
-
-| Same-game legs | Assumed group hold |
-| -------------- | ------------------ |
-| `1`            | `0%`               |
-| `2`            | `13.5%`            |
-| `3`            | `19.6%`            |
-| `4`            | `25.2%`            |
-
-`EstTicketDec` is the product of the group decimals across the ticket, so independent games still multiply. The slip
-grade uses it in place of the raw product for `Price efficiency`, `TicketHoldPct`, and `VegasImpliedProb`.
-`CorrTaxPct` is `1 - EstTicketDec / CombinedOdds`, the share of the independent payout the estimate assumes the book
-keeps.
 
 ## Reference price
 
@@ -206,11 +179,9 @@ probabilities) and returns `0` when no legs count (`CombinedOdds` returns `1`).
 The app formats raw implied probabilities in two ways depending on the surface:
 
 - **Human-first (`formatImpliedHuman`):** Leads with the implied percentage (`"52% implied"` or `"13% implied"`) ahead
-  of secondary American odds on slip leg rows, pick board options, highlights, and research cards. In the Build Grade
-  drawer's Market Reality box, `parlay.FormatImpliedReality` formats the same percent-only copy (`"13% implied"`,
-  `"0.4% implied"` under 1%, `"<1% implied"` for vanishing chances, or `">99% implied"`).
+  of secondary American odds on slip leg rows, pick board options, highlights, and research cards.
 - **Compact percentage (`parlay.FormatChance`):** Formats percentages for tight numeric chips, as the prefix inside
-  `formatImpliedHuman`, and in analyzer copy such as the Reach row and leg-fit ticket line:
+  `formatImpliedHuman`, and in odds copy such as the reference and combined implied lines:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |
@@ -270,44 +241,8 @@ In `internal/analyzer/sharp.go`, `BuildSharpLineBenchmarks` keys candidates by `
 and uses `DevigTwoWayPower` across four tiers: Tier 1/2 sharp books, Tier 3 multi-book consensus (`>= 3` traditional
 books at the exact line), and **Tier 4 same-book two-way de-vigging** (`two_way`) when fewer than 3 traditional books
 quote that exact line. Each book posting both sides at the leg's exact line is Power-devigged independently and combined
-by median across books, never mixing sides from different books.
-
-#### Shin (`DevigTwoWayShin`)
-
-`DevigTwoWayShin(priceA, priceB)` models bookmaker vig using Shin's insider-trading fraction `z ∈ (0, 1)` and solves
-`probA(z) + probB(z) = 1`:
-
-```text
-prob_i(z) = (sqrt(z^2 + 4 × (1 − z) × (p_i^2 / overround)) − z) / (2 × (1 − z))
-vig       = overround - 1
-```
-
-It returns `(pA, pB, 0, true)` when `|vig| ≤ 1e-13`, and falls back to multiplicative normalization when `vig < 0`
-(since `z ∈ (0, 1)` requires a positive overround). For positive overround, it solves for `z` via 80-step bisection on
-`[0, 1 − 1e-12]` until `|probA + probB − 1| ≤ 1e-13`. Like Power, Shin assigns a higher fair probability to the favorite
-and a lower fair probability to the longshot than multiplicative normalization on asymmetric lines.
-
-### Price edge and fair EV
-
-`PriceEdge(retailAmerican, fairProb)` measures probability-point difference between a sharp fair probability and a
-retail American price:
-
-```text
-edge = fairProb - ImpliedProb(retailAmerican)
-```
-
-Positive values mean the retail price pays better than the sharp fair probability; negative values mean extra juice or
-shading. Invalid inputs (`retailAmerican == 0` or `fairProb` outside `(0, 1)`) return `0`.
-
-`FairEV(fairProb, retailAmerican)` computes expected value per unit staked as a decimal fraction (used as an internal
-scoring signal rather than user-facing `"+EV %"` copy):
-
-```text
-ev = fairProb × AmericanToDecimal(retailAmerican) - 1
-```
-
-It returns `0` when `fairProb` is not strictly inside `(0, 1)` (including `NaN`, `Inf`, `≤ 0`, or `≥ 1`) or when
-`retailAmerican == 0` (`AmericanToDecimal(retailAmerican) ≤ 1`).
+by median across books, never mixing sides from different books. `BuildMarketQuotes` reads the same grouped rows and
+keeps the median implied price and the median two-way hold instead of the fair probability.
 
 ## Live progress and hit probability
 
@@ -429,11 +364,10 @@ UNDER:
 ## Where it shows up
 
 The Slip tab uses reference odds and `Payout` for its payout calculator, and displays `formatImpliedHuman` (via
-`ImpliedProb` and `DecimalImpliedProb`) on leg rows, payout combined/reference odds, and cleanest-build highlights,
-with `parlay.FormatImpliedReality` in the Build Grade drawer's Market Reality box. Quick-add
-pills prefill the user's home-book price, or the median across all books when the user has no home book or no price
-there. The record book uses the same profit term, `stake × (D − 1) × (1 + boost/100)`, for dollar P/L on slips where a
-person logged a wager.
+`ImpliedProb` and `DecimalImpliedProb`) on leg rows, payout combined/reference odds, and cleanest-build highlights.
+Quick-add pills prefill the user's home-book price, or the median across all books when the user has no home book or no
+price there. The record book uses the same profit term, `stake × (D − 1) × (1 + boost/100)`, for dollar P/L on slips
+where a person logged a wager.
 
 ## API
 
@@ -445,13 +379,10 @@ person logged a wager.
 | `DecimalToAmerican(decimal float64) int`                    | Rounded American price, or `0` for `d ≤ 1`.                     |
 | `DecimalImpliedProb(decimal float64) float64`               | Raw implied probability in `(0, 1)`, or `0` for `d ≤ 1`, `NaN`, or `Inf`. |
 | `ImpliedProb(american int) float64`                         | Raw implied probability in `(0, 1)`, or `0` for `0`.            |
-| `FormatImpliedReality(prob float64) string`                 | Percent-only implied reality (`"13% implied"`, `"0.4% implied"` under 1%, `"<1% implied"`, `">99% implied"`), or `""`. |
+| `FormatChance(prob float64) string`                         | Compact percentage (`"52%"`, `"7.7%"`, `"<0.1%"`, `">99%"`), or `""`. |
 | `DevigTwoWay(priceA, priceB int) (float64, float64, bool)` | Multiplicative fair probabilities `(probA, probB)` and `ok`. |
 | `DevigTwoWayPower(priceA, priceB int) (float64, float64, float64, bool)` | Power-method fair probabilities `(probA, probB, vig, ok)`. |
-| `DevigTwoWayShin(priceA, priceB int) (float64, float64, float64, bool)` | Shin-model fair probabilities `(probA, probB, vig, ok)`. |
 | `VigPct(priceA, priceB int) (float64, bool)` | Two-way overround vig (`overround - 1`) and `ok`. |
-| `PriceEdge(retailAmerican int, fairProb float64) float64` | `fairProb - ImpliedProb(retailAmerican)`, or `0`. |
-| `FairEV(fairProb float64, retailAmerican int) float64` | `fairProb * AmericanToDecimal(retailAmerican) - 1`, or `0`. |
 | `CombinedOdds(legs []Leg) float64`                          | Product of counting leg decimals, or `1`.               |
 | `ReferencePrice(candidates []float64, own float64) float64` | Candidate median, or `own` when empty.                  |
 | `Payout(stake, decimal, boostPct float64) float64`          | Total return including the stake.                       |

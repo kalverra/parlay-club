@@ -236,7 +236,8 @@ and no copy uses "+EV", edge, bankroll, or win-probability language.
 
 ## Related
 
-- [Analyzer rules](../reference/analyzer-rules.md): the older engine's warning families, scoring, overlays, and v1 rubric.
+- [Analyzer rules](../reference/analyzer-rules.md): stable codes, points, and triggers for every grade, pacing window,
+  and lint finding.
 - [Odds math](../reference/odds-math.md): de-vigging, combined odds, and implied probability.
 - [Slips](slips.md): the legs, pick board, and research surfaces the review reads.
 - [Docs hub](docs-hub.md): the Docs screens and the `?` bubble targets.

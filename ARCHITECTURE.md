@@ -66,6 +66,32 @@ flowchart TD
   ENV --> FLAGS[command flags]
 ```
 
+### Grading and review
+
+<!-- Caption: odds math in, three grades out, and a linter that only advises. There is no model module. -->
+
+```mermaid
+flowchart LR
+  ODDS["odds math<br/>implied, de-vig, hold"] --> HIT["Hit chance"]
+  ODDS --> VALUE["Value grade"]
+  ODDS --> PARLAY["Parlay grade"]
+  KEY["key numbers"] --> VALUE
+  LINT["construction linter"] --> PARLAY
+  KICK["kickoffs"] --> PACE["sweat pacing"]
+  HIT --> REVIEW["ReviewSlip"]
+  VALUE --> REVIEW
+  PARLAY --> REVIEW
+  PACE --> REVIEW
+  LINT --> REVIEW
+  REVIEW --> SURFACES["slip, tray, board, research"]
+  REVIEW --> REPLAY["Record Book replay"]
+```
+
+`internal/parlay` supplies implied probability, de-vigging, and payouts. `internal/analyzer` turns cached odds and
+kickoffs into **Hit chance**, **Value grade**, and **Parlay grade**, plus sweat pacing and the Red, Yellow, and Green
+construction linter. Nothing blocks a pick, and there is no model module or LLM. The Record Book replays the same
+review. See [Analyzer](docs/concepts/analyzer.md) and [Analyzer rules](docs/reference/analyzer-rules.md).
+
 ### Outbound push and timed reminders
 
 <!--

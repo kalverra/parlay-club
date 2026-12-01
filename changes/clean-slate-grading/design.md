@@ -489,7 +489,7 @@ Risk: medium (the compiler catches Go readers; template parse tests and the dead
       research loaders.
 - [x] Rebuild `/docs/grading` from `analyzer.Catalog()` with the new anchors, and repoint every help bubble, with docs
       handler tests.
-- [ ] Docs: rewrite `docs/reference/analyzer-rules.md` and trim `docs/reference/odds-math.md` to the math still used; in
+- [x] Docs: rewrite `docs/reference/analyzer-rules.md` and trim `docs/reference/odds-math.md` to the math still used; in
       `GLOSSARY.md` remove Build grade, Grade breakdown, Price efficiency, Reach, On pace, Leg fit, Leg role, Model
       lean, and Real-line gate, and redefine Fair reference without the one-way letter cap; in `ARCHITECTURE.md` add a
       "Grading and review" cross-cutting section showing odds math, the three outputs, and the linter, with no model

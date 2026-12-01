@@ -371,7 +371,7 @@ it renders the game sheet partial.
 
 The explorer reads one week of cached games, odds, and rosters (`GamesForWeek`, `OddsForWeek`, `RosterForTeams`), folds
 them with `board.BuildDualBook` (requiring both DraftKings and FanDuel quotes, with no median line averaging), and
-scores each row with `analyzer.ScoreLeg` before `board.Explore` filters and sorts. It never syncs odds, injuries, or
+scores each row with `analyzer.GradeLeg` before `board.Explore` filters and sorts. It never syncs odds, injuries, or
 game logs, so searching, filtering, and sorting spend no Odds API or Parlay API credits.
 
 | Parameter | Meaning |
@@ -385,7 +385,7 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | `limit`   | Page size, default 50. Show more adds 50. |
 
 Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
-odds with implied chance, grade with its strongest factor, any signal pill, matchup, kickoff, and links to the per-bet
+odds with implied chance, the hit-chance and Value pills, any board badge, matchup, kickoff, and links to the per-bet
 page and both sheets. Its `Research bet →` link carries `db.SameSelection` identity (`game_id`, `market`, `side`,
 `team`, `player_id`, `player_name`) plus the explorer URL as `from`, never line or price, so shared links survive drift.
 
