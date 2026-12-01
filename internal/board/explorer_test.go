@@ -171,37 +171,6 @@ func exploreFixture() ([]board.Row, map[string]analyzer.Game, map[string]analyze
 	return rows, games, stats
 }
 
-// exploreSignals returns the nflverse, injury, and open-slip context that gives
-// the fixture's Shakir row a smash matchup, a slip fit, and high volume.
-func exploreSignals() board.BoardSignals {
-	_, games, _ := exploreFixture()
-	return board.BoardSignals{
-		TeamEPA: map[string]*analyzer.TeamDefenseProfile{
-			"BUF": games["g1"].HomeEPA,
-			"MIA": games["g1"].AwayEPA,
-		},
-		PlayerUsage: map[string]*analyzer.PlayerUsage{
-			"wr1": {
-				Weeks:             []analyzer.PlayerWeekUsage{{TargetShare: 0.30, WOPR: 0.70}},
-				Last3TargetShare:  0.30,
-				SeasonTargetShare: 0.25,
-				Last3SnapAvg:      0.90,
-				SeasonSnapAvg:     0.80,
-			},
-		},
-		SlipLegs: []analyzer.Leg{{
-			ID:       7,
-			GameID:   "g1",
-			Market:   "PASS_YDS",
-			Team:     "BUF",
-			PlayerID: "qb1",
-			Side:     "OVER",
-			Line:     new(235.5),
-			Odds:     -105,
-		}},
-	}
-}
-
 // exploreTexts lists the matched rows' fixture labels in result order.
 func exploreTexts(rows []board.ScoredRow) []string {
 	texts := make([]string, len(rows))
@@ -344,86 +313,14 @@ func TestExploreOpenFilters(t *testing.T) {
 	}
 }
 
-func TestExploreSignalFilters(t *testing.T) {
-	t.Parallel()
-
-	rows, games, stats := exploreFixture()
-	signals := exploreSignals()
-
-	tests := []struct {
-		name   string
-		signal string
-		want   []string
-	}{
-		{name: "smash", signal: board.SignalSmash, want: []string{"Shakir REC_YDS"}},
-		{name: "volume", signal: board.SignalVolume, want: []string{"Shakir REC_YDS"}},
-		{
-			name:   "fits slip",
-			signal: board.SignalFitsSlip,
-			want:   []string{"TOTAL", "Hollins REC_YDS", "Shakir REC_YDS"},
-		},
-		{name: "role bump has no match", signal: board.SignalRoleBump, want: []string{}},
-		{name: "unknown signal is ignored", signal: "bogus", want: exploreTexts(
-			board.Explore(rows, games, stats, board.ExploreQuery{}).Rows,
-		)},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got := board.Explore(rows, games, stats, board.ExploreQuery{Signal: tc.signal, Signals: signals})
-			assert.Equal(t, tc.want, exploreTexts(got.Rows))
-		})
-	}
-
-	t.Run("secondary signals count even when another badge is shown", func(t *testing.T) {
-		t.Parallel()
-		got := board.Explore(rows, games, stats, board.ExploreQuery{Signals: signals})
-		require.Len(t, got.Rows, 10)
-		byText := make(map[string]board.ScoredRow, len(got.Rows))
-		for _, row := range got.Rows {
-			byText[row.Row.Text] = row
-		}
-		assert.Equal(t, board.BadgeSmashMatchup, byText["Shakir REC_YDS"].Row.Badge,
-			"Shakir shows his highest-priority badge")
-		assert.Equal(t, 1, got.SignalCounts[board.SignalSmash])
-		assert.Equal(t, 1, got.SignalCounts[board.SignalVolume])
-		assert.Equal(t, 3, got.SignalCounts[board.SignalFitsSlip], "TOTAL and Hollins fit the slip leg too")
-		assert.Equal(t, 0, got.SignalCounts[board.SignalRoleBump])
-	})
-
-	t.Run("falls back to an applied badge without signals", func(t *testing.T) {
-		t.Parallel()
-		withBadge := make([]board.Row, len(rows))
-		copy(withBadge, rows)
-		for i := range withBadge {
-			if withBadge[i].Text == "Shakir REC_YDS" {
-				withBadge[i].Badge = board.BadgeHighVolume
-			}
-		}
-		got := board.Explore(withBadge, games, stats, board.ExploreQuery{Signal: board.SignalVolume})
-		assert.Equal(t, []string{"Shakir REC_YDS"}, exploreTexts(got.Rows))
-	})
-
-	t.Run("signal labels read like the badges", func(t *testing.T) {
-		t.Parallel()
-		assert.Equal(t, board.BadgeSmashMatchup, board.SignalLabel(board.SignalSmash))
-		assert.Equal(t, board.BadgeHighVolume, board.SignalLabel(board.SignalVolume))
-		assert.Equal(t, board.BadgeRoleBump, board.SignalLabel(board.SignalRoleBump))
-		assert.Equal(t, board.BadgeFitsSlip, board.SignalLabel(board.SignalFitsSlip))
-		assert.Equal(t, "bogus", board.SignalLabel("bogus"))
-	})
-}
-
 func TestExploreFacetCounts(t *testing.T) {
 	t.Parallel()
 
 	rows, games, stats := exploreFixture()
-	signals := exploreSignals()
 
 	t.Run("unfiltered slate counts every facet", func(t *testing.T) {
 		t.Parallel()
-		got := board.Explore(rows, games, stats, board.ExploreQuery{Signals: signals})
+		got := board.Explore(rows, games, stats, board.ExploreQuery{})
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      3,
 			board.CategoryTeamTotals: 1,
@@ -442,10 +339,9 @@ func TestExploreFacetCounts(t *testing.T) {
 
 	t.Run("a facet keeps counting rows its own filter would hide", func(t *testing.T) {
 		t.Parallel()
-		unfiltered := board.Explore(rows, games, stats, board.ExploreQuery{Signals: signals})
+		unfiltered := board.Explore(rows, games, stats, board.ExploreQuery{})
 		byCategory := board.Explore(rows, games, stats, board.ExploreQuery{
 			Category: board.CategoryReceiving,
-			Signals:  signals,
 		})
 		assert.Equal(t, unfiltered.CategoryCounts, byCategory.CategoryCounts,
 			"category chips still show every bet type while one is selected")
@@ -455,14 +351,12 @@ func TestExploreFacetCounts(t *testing.T) {
 			analyzer.PriceTagRipOff: 3,
 		}, byCategory.PriceTagCounts,
 			"price-tag chips narrow to the receiving rows")
-		assert.Equal(t, 1, byCategory.SignalCounts[board.SignalSmash])
 	})
 
 	t.Run("other facets narrow the price-tag counts", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{
 			PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood},
-			Signals:   signals,
 		})
 		assert.Equal(t, map[analyzer.PriceTag]int{
 			analyzer.PriceTagGood:   3,
@@ -479,14 +373,12 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 		}, got.CategoryCounts)
-		assert.Equal(t, 0, got.SignalCounts[board.SignalSmash], "the Good Price rows carry no signal badges")
 	})
 
 	t.Run("window narrows both remaining facets", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{
-			Window:  board.WindowSundayLate,
-			Signals: signals,
+			Window: board.WindowSundayLate,
 		})
 		assert.Equal(t, map[analyzer.PriceTag]int{
 			analyzer.PriceTagGood:   1,
@@ -596,13 +488,12 @@ func TestExploreSorts(t *testing.T) {
 		assert.Equal(t, exploreTexts(graded.Rows), exploreTexts(got.Rows))
 	})
 
-	t.Run("matchup prefers signals even over a higher grade", func(t *testing.T) {
+	t.Run("matchup prefers softer opposing defense EPA over a higher grade", func(t *testing.T) {
 		t.Parallel()
 		got := board.Explore(rows, games, stats, board.ExploreQuery{
-			Sort:    board.ExploreSortMatchup,
-			Signals: exploreSignals(),
+			Sort: board.ExploreSortMatchup,
 		})
-		assert.Equal(t, "Shakir REC_YDS", got.Rows[0].Row.Text)
+		assert.Equal(t, "Allen PASS_YDS", got.Rows[0].Row.Text)
 	})
 
 	t.Run("every sort is deterministic", func(t *testing.T) {
@@ -747,7 +638,6 @@ func TestExploreEmptyInput(t *testing.T) {
 	assert.False(t, got.HasMore)
 	assert.Equal(t, 0, got.CategoryCounts[board.CategoryLines])
 	assert.Equal(t, 0, got.PriceTagCounts[analyzer.PriceTagGood])
-	assert.Equal(t, 0, got.SignalCounts[board.SignalSmash])
 }
 
 func TestExploreSortLabels(t *testing.T) {
@@ -761,5 +651,4 @@ func TestExploreSortLabels(t *testing.T) {
 	assert.Equal(t, "Player", board.ExploreSortPlayer.Label())
 	assert.Equal(t, "bogus", board.ExploreSort("bogus").Label())
 	assert.Len(t, board.ExploreSorts, 6)
-	assert.Len(t, board.ExploreSignals, 4)
 }

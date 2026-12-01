@@ -210,7 +210,6 @@ type Row struct {
 	Drifted        bool
 	BoardDriftNote string
 	TrayDriftNote  string
-	Badge          string
 	ComboWarning   string
 	Report         analyzer.LegReport
 }
@@ -302,7 +301,6 @@ type PlayerGroup struct {
 	Position    string
 	HeadshotURL string
 	Team        string
-	Tags        []string
 	Lines       []LineGroup
 }
 
@@ -331,7 +329,7 @@ type GameDetail struct {
 }
 
 // BoardSignals holds optional nflverse, injury, and open-slip context used to
-// attach suggestion badges to board rows and rank rows by matchup strength.
+// check combo warnings, rank rows by matchup strength, and compute popularity.
 type BoardSignals struct { //nolint:revive // Name specified in design.
 	TeamEPA     map[string]*analyzer.TeamDefenseProfile
 	PlayerUsage map[string]*analyzer.PlayerUsage
@@ -1514,6 +1512,9 @@ func sortLineGroups(game db.Game, groups []LineGroup, mode Sort, signals BoardSi
 			if a, b := groupSignalScore(game, left, signals), groupSignalScore(game, right, signals); a != b {
 				return a > b
 			}
+			if a, b := groupGradeScore(left), groupGradeScore(right); a != b {
+				return a > b
+			}
 		}
 		return lineGroupLess(left, right)
 	})
@@ -1630,7 +1631,6 @@ func playerGroups(game db.Game, rows []Row, mode Sort, signals BoardSignals, bre
 			Position:    first.Position,
 			HeadshotURL: first.HeadshotURL,
 			Team:        first.Team,
-			Tags:        playerTags(game, playerRows, signals),
 			Lines:       lineGroups(game, playerRows, mode, signals, breadth),
 		})
 	}
@@ -1683,6 +1683,9 @@ func sortPlayers(game db.Game, players []PlayerGroup, mode Sort, signals BoardSi
 			}
 		case SortMatchup:
 			if a, b := playerSignalScore(game, left, signals), playerSignalScore(game, right, signals); a != b {
+				return a > b
+			}
+			if a, b := playerGradeScore(left), playerGradeScore(right); a != b {
 				return a > b
 			}
 		}

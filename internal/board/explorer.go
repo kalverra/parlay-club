@@ -16,23 +16,16 @@ type ExploreSort string
 
 // ExploreQuery is one slate-wide research request. Q, GameID, and PlayerID
 // narrow the slate to the bets someone already has in mind; Category,
-// PriceTags, Signal, and Window are the open-browse chips. Signals fills in
-// every badge a row matches so the signal chips and their counts see more than
-// the single badge a row displays.
+// PriceTags, and Window are the open-browse chips.
 type ExploreQuery struct {
 	Q         string              // case/accent-insensitive search (player, team, matchup, market)
 	GameID    string              // optional targeted game filter
 	PlayerID  string              // optional targeted player filter
 	Category  Category            // lines, team_totals, passing, rushing, receiving, tds, kicking
 	PriceTags []analyzer.PriceTag // e.g. [PriceTagGood], [PriceTagGood, PriceTagFair]
-	Signal    string              // smash, volume, role_bump, fits_slip
 	Window    Window              // kickoff window
 	Sort      ExploreSort
 	Limit     int // default 50 for fast phone rendering
-
-	// Signals supplies the nflverse, injury, and open-slip context used for the
-	// signal chips. Empty falls back to each row's already-applied Badge.
-	Signals BoardSignals
 }
 
 // ScoredRow is one candidate bet with its leg report and a concise reason.
@@ -50,14 +43,13 @@ type ExploreResult struct {
 	TotalMatched   int
 	CategoryCounts map[Category]int
 	PriceTagCounts map[analyzer.PriceTag]int
-	SignalCounts   map[string]int
 	HasMore        bool
 }
 
 // The ways the research explorer can order its rows.
 const (
 	ExploreSortGrade   ExploreSort = "grade"   // highest analyzer score, then best price
-	ExploreSortMatchup ExploreSort = "matchup" // strongest signal + softest opp def EPA
+	ExploreSortMatchup ExploreSort = "matchup" // softest opp def EPA
 	ExploreSortOdds    ExploreSort = "odds"    // shortest American odds first
 	ExploreSortLine    ExploreSort = "line"    // highest line first
 	ExploreSortKickoff ExploreSort = "kickoff" // earliest kickoff first
@@ -74,34 +66,10 @@ var ExploreSorts = []ExploreSort{
 	ExploreSortPlayer,
 }
 
-// Signal tokens the explorer's signal chips filter by. Each maps to one badge
-// label the signals pass attaches to a row.
-const (
-	SignalSmash    = "smash"
-	SignalVolume   = "volume"
-	SignalRoleBump = "role_bump"
-	SignalFitsSlip = "fits_slip"
-)
-
-// ExploreSignals lists the signal chips in display order.
-var ExploreSignals = []string{
-	SignalSmash,
-	SignalVolume,
-	SignalRoleBump,
-	SignalFitsSlip,
-}
-
 const (
 	// DefaultExploreLimit is the phone-sized page the explorer shows before
 	// "Show more" asks for a larger one.
 	DefaultExploreLimit = 50
-
-	// Signal weights used to order the matchup sort and to score a row's
-	// primary badge, mirroring the pick board's signal ranking.
-	signalWeightSmash    = 40
-	signalWeightFitsSlip = 30
-	signalWeightRoleBump = 25
-	signalWeightVolume   = 20
 
 	defenseRankMax = 32
 )
@@ -123,22 +91,6 @@ func (s ExploreSort) Label() string {
 		return "Player"
 	default:
 		return string(s)
-	}
-}
-
-// SignalLabel is the chip text for a signal token.
-func SignalLabel(signal string) string {
-	switch signalToken(signal) {
-	case SignalSmash:
-		return BadgeSmashMatchup
-	case SignalVolume:
-		return BadgeHighVolume
-	case SignalRoleBump:
-		return BadgeRoleBump
-	case SignalFitsSlip:
-		return BadgeFitsSlip
-	default:
-		return signal
 	}
 }
 
@@ -193,10 +145,8 @@ func Explore(
 // each facet's own verdict so the counts can drop just that facet's filter.
 type exploreCandidate struct {
 	scored     ScoredRow
-	signals    []string
 	categoryOK bool
 	priceTagOK bool
-	signalOK   bool
 	windowOK   bool
 }
 
@@ -206,9 +156,7 @@ type exploreFilters struct {
 	playerID  string
 	category  Category
 	window    Window
-	signal    string
 	priceTags map[analyzer.PriceTag]bool
-	signals   BoardSignals
 	needle    string
 }
 
@@ -220,9 +168,7 @@ func newExploreFilters(q ExploreQuery) exploreFilters {
 		playerID:  q.PlayerID,
 		category:  knownCategory(q.Category),
 		window:    knownWindow(q.Window),
-		signal:    signalToken(q.Signal),
 		priceTags: priceTagSet(q.PriceTags),
-		signals:   q.Signals,
 		needle:    normalize(q.Q),
 	}
 }
@@ -247,19 +193,6 @@ func (f exploreFilters) match(
 		return exploreCandidate{}, false
 	}
 
-	// Fill in every matching badge so the signal chips see secondary signals
-	// too; without signals, fall back to the badge the caller already applied.
-	var signals []string
-	if hasGame && !f.signals.empty() {
-		signals = badgesFor(game.Home, game.Away, row, f.signals)
-		row.Badge = ""
-		if len(signals) > 0 {
-			row.Badge = signals[0]
-		}
-	} else if row.Badge != "" {
-		signals = []string{row.Badge}
-	}
-
 	report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, hasGame)
 	return exploreCandidate{
 		scored: ScoredRow{
@@ -268,10 +201,8 @@ func (f exploreFilters) match(
 			Reason:     ValueReason(report.Value),
 			ImpliedPct: impliedPct(row.Odds),
 		},
-		signals:    signals,
 		categoryOK: f.category == "" || row.Category == f.category,
 		priceTagOK: len(f.priceTags) == 0 || f.priceTags[report.Value.Tag],
-		signalOK:   f.signal == "" || slices.Contains(signalTokens(signals), f.signal),
 		windowOK:   f.window == "" || row.Window == f.window,
 	}, true
 }
@@ -284,7 +215,6 @@ func newExploreResult() ExploreResult {
 		Rows:           []ScoredRow{},
 		CategoryCounts: make(map[Category]int, len(Categories)),
 		PriceTagCounts: make(map[analyzer.PriceTag]int, len(tags)),
-		SignalCounts:   make(map[string]int, len(ExploreSignals)),
 	}
 	for _, category := range Categories {
 		result.CategoryCounts[category] = 0
@@ -292,26 +222,18 @@ func newExploreResult() ExploreResult {
 	for _, tag := range tags {
 		result.PriceTagCounts[tag] = 0
 	}
-	for _, signal := range ExploreSignals {
-		result.SignalCounts[signal] = 0
-	}
 	return result
 }
 
 // tallyFacets counts each chip as if only that chip's own filter were cleared.
 func tallyFacets(result *ExploreResult, candidates []exploreCandidate) {
 	for _, cand := range candidates {
-		if cand.priceTagOK && cand.signalOK && cand.windowOK {
+		if cand.priceTagOK && cand.windowOK {
 			result.CategoryCounts[cand.scored.Row.Category]++
 		}
-		if cand.categoryOK && cand.signalOK && cand.windowOK {
+		if cand.categoryOK && cand.windowOK {
 			if tag := cand.scored.Report.Value.Tag; tag != "" {
 				result.PriceTagCounts[tag]++
-			}
-		}
-		if cand.categoryOK && cand.priceTagOK && cand.windowOK {
-			for _, token := range signalTokens(cand.signals) {
-				result.SignalCounts[token]++
 			}
 		}
 	}
@@ -321,7 +243,7 @@ func tallyFacets(result *ExploreResult, candidates []exploreCandidate) {
 func matchingRows(candidates []exploreCandidate) []ScoredRow {
 	matched := make([]ScoredRow, 0, len(candidates))
 	for _, cand := range candidates {
-		if !cand.categoryOK || !cand.priceTagOK || !cand.signalOK || !cand.windowOK {
+		if !cand.categoryOK || !cand.priceTagOK || !cand.windowOK {
 			continue
 		}
 		matched = append(matched, cand.scored)
@@ -359,54 +281,6 @@ func priceTagSet(tags []analyzer.PriceTag) map[analyzer.PriceTag]bool {
 		set[tag] = true
 	}
 	return set
-}
-
-// signalToken maps a signal chip value or badge label to its token. An unknown
-// value returns "" so a stale link reads as no signal filter.
-func signalToken(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case SignalSmash, "smash matchup":
-		return SignalSmash
-	case SignalVolume, "high volume":
-		return SignalVolume
-	case SignalRoleBump, "role bump":
-		return SignalRoleBump
-	case SignalFitsSlip, "fits slip":
-		return SignalFitsSlip
-	default:
-		return ""
-	}
-}
-
-// signalTokens maps a row's badge labels to their tokens, dropping unknown
-// labels and duplicates.
-func signalTokens(badges []string) []string {
-	tokens := make([]string, 0, len(badges))
-	for _, badge := range badges {
-		token := signalToken(badge)
-		if token == "" || slices.Contains(tokens, token) {
-			continue
-		}
-		tokens = append(tokens, token)
-	}
-	return tokens
-}
-
-// signalWeight is the matchup weight of one badge, matching the pick board's
-// signal ranking.
-func signalWeight(badge string) int {
-	switch signalToken(badge) {
-	case SignalSmash:
-		return signalWeightSmash
-	case SignalFitsSlip:
-		return signalWeightFitsSlip
-	case SignalRoleBump:
-		return signalWeightRoleBump
-	case SignalVolume:
-		return signalWeightVolume
-	default:
-		return 0
-	}
 }
 
 // exploreRowMatches reports whether needle appears in a row's text, team,
@@ -512,24 +386,24 @@ func sortExploreRows(rows []ScoredRow, games map[string]analyzer.Game, mode Expl
 	})
 }
 
-// matchupScore ranks a row by its signals and how soft the opposing defense is
-// for the row's stat, using the same shape as the pick board's signal score.
+// matchupScore ranks a row by how soft the opposing defense is for the row's
+// stat, using the same shape as the pick board's matchup score.
 func matchupScore(row Row, game analyzer.Game) int {
-	score := signalWeight(row.Badge)
 	if row.Team == "" {
-		return score
+		return 0
 	}
 	_, rank, ok := analyzer.MatchupDefenseRank(row.Market, game.OpponentEPA(row.Team))
 	if !ok {
-		return score
+		return 0
 	}
 	switch row.Side {
 	case "OVER":
-		score += rank
+		return rank
 	case "UNDER":
-		score += defenseRankMax + 1 - rank
+		return defenseRankMax + 1 - rank
+	default:
+		return 0
 	}
-	return score
 }
 
 // priceValue is a price as decimal odds, with a missing price sorting last.

@@ -2596,17 +2596,12 @@ func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
 		assert.Contains(t, body, `id="pick-detail"`)
 		assert.Contains(t, body, `data-sort="matchup"`)
 		assert.Contains(t, body, `Matchup`)
-		assert.Contains(t, body, `Smash matchup`)
-		assert.Contains(t, body, `Fits slip`)
-		// Mobile-width layout guards: flex-wrap for tags/sorts and 2-column grid for options.
-		assert.Contains(t, body, `flex-wrap gap-1.5`)
+		assert.NotContains(t, body, `Smash matchup`)
+		assert.NotContains(t, body, `Fits slip`)
+		// Mobile-width layout guard: 2-column grid for options.
 		assert.Contains(t, body, `grid-cols-2`)
-		// Under SortMatchup, Khalil Shakir (Smash matchup) ranks before Keon Coleman.
-		_, cardsSection, foundSort := strings.Cut(body, ">Sort<")
-		require.True(t, foundSort)
-		assert.Less(t, strings.Index(cardsSection, "Khalil Shakir"), strings.Index(cardsSection, "Keon Coleman"))
 
-		// 2. HTMX POST /slips/{id}/legs from board returns pick-line-group with badge preserved.
+		// 2. HTMX POST /slips/{id}/legs from board returns pick-line-group without suggestion badges.
 		form := url.Values{
 			"quick":       {"1"},
 			"from":        {"board"},
@@ -2634,7 +2629,7 @@ func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
 		swapBody := html.UnescapeString(postRec.Body.String())
 		assert.Contains(t, swapBody, `class="pick-line-group"`)
 		assert.Contains(t, swapBody, `aria-pressed="true"`)
-		assert.Contains(t, swapBody, `Smash matchup`)
+		assert.NotContains(t, swapBody, `Smash matchup`)
 	})
 
 	t.Run("stale nflverse fails soft without nflverse badges", func(t *testing.T) {
@@ -2692,7 +2687,7 @@ func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 
 		body := html.UnescapeString(rec.Body.String())
-		assert.Contains(t, body, `Fits slip`)
+		assert.NotContains(t, body, `Fits slip`)
 	})
 }
 
@@ -3859,7 +3854,7 @@ func TestPickBoardRoleBumpFromRosterInjury(t *testing.T) {
 
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, "Dawson Knox")
-	assert.Contains(t, body, "Role bump")
+	assert.NotContains(t, body, "Role bump")
 }
 
 func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {

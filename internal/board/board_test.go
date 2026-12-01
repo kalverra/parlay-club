@@ -1466,7 +1466,6 @@ func TestLineGroupForLegAndHoldsLeg(t *testing.T) {
 	assert.Equal(t, "PASS_YDS", group.Market)
 	require.Len(t, group.Options, 2)
 	assert.Equal(t, int64(42), group.Options[0].Picked)
-	assert.Equal(t, board.BadgeSmashMatchup, group.Options[0].Badge)
 	assert.True(t, group.HoldsLeg(pickedLeg))
 
 	// A just-deleted leg (not in mine, so Picked == 0 on rows) still matches by selection fields.

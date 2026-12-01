@@ -1072,7 +1072,6 @@ func pickPlayerView(
 		Position:    player.Position,
 		Team:        player.Team,
 		TeamLogo:    teamLogoForGame(player.Team, game),
-		Tags:        player.Tags,
 	}
 	for _, group := range player.Lines {
 		card.Lines = append(
@@ -1669,7 +1668,6 @@ func pickRowView(
 			pickFromURL(slipID, row.GameID),
 			slipID,
 		),
-		Badge:        row.Badge,
 		ComboWarning: row.ComboWarning,
 		SplitLine:    splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
 		Review:       legReviewView(row.Report),

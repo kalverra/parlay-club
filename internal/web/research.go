@@ -645,7 +645,6 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.Position = bet.Position
 	view.HeadshotURL = bet.HeadshotURL
 	view.Initials = Initials(bet.PlayerName)
-	view.Badge = bet.Badge
 	view.Matchup = game.AwayTeam + " @ " + game.HomeTeam
 	view.HomeTeam = game.HomeTeam
 	view.AwayTeam = game.AwayTeam
@@ -1687,21 +1686,10 @@ func researchPriceTags(value string) []analyzer.PriceTag {
 	return []analyzer.PriceTag{tag}
 }
 
-// normalizeResearchSignal folds a signal chip value to its token. An unknown
-// value reads as no signal filter.
-func normalizeResearchSignal(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case board.SignalSmash, "smash matchup":
-		return board.SignalSmash
-	case board.SignalVolume, "high volume":
-		return board.SignalVolume
-	case board.SignalRoleBump, "role bump":
-		return board.SignalRoleBump
-	case board.SignalFitsSlip, "fits slip":
-		return board.SignalFitsSlip
-	default:
-		return ""
-	}
+// normalizeResearchSignal folds a signal chip value to its token. Signal
+// filtering is retired, so any value reads as no signal filter.
+func normalizeResearchSignal(_ string) string {
+	return ""
 }
 
 // researchURL builds one explorer URL. The path selects the partial or the full
@@ -1841,7 +1829,6 @@ func (h *researchHandlers) buildExplore(
 	}
 
 	rows := board.BuildDualBook(games, odds, roster, homeBook, nil, now)
-	signals := h.researchSignals(ctx, week.ID, now, games, roster, rows)
 	boardGames, boardStats := h.loadResearchBoardSignals(ctx, week.ID, now, games, rows)
 
 	result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
@@ -1850,10 +1837,8 @@ func (h *researchHandlers) buildExplore(
 		PlayerID:  view.PlayerID,
 		Category:  board.Category(view.Category),
 		PriceTags: researchPriceTags(view.Grade),
-		Signal:    view.Signal,
 		Sort:      board.ExploreSort(view.Sort),
 		Limit:     q.Limit,
-		Signals:   signals,
 	})
 
 	view.Cards = researchCards(games, result.Rows, researchPushURL(queryFromExplore(view)), homeBook, 0)
@@ -1943,68 +1928,6 @@ func (h *researchHandlers) loadResearchBoardSignals(
 	return analyzer.LoadBoardSignals(ctx, h.deps.Store, now, weekID, games, rowPlayerIDs(rows))
 }
 
-// researchSignals loads the badges a row can earn: nflverse team EPA, player
-// usage, game injuries, and the viewer's legs on open slips.
-func (h *researchHandlers) researchSignals(
-	ctx context.Context,
-	weekID int64,
-	now time.Time,
-	games []db.Game,
-	roster []db.RosterPlayer,
-	rows []board.Row,
-) board.BoardSignals {
-	teamEPA, playerUsage := analyzer.LoadGameSignals(ctx, h.deps.Store, now, weekID, rowPlayerIDs(rows))
-	injuries := make(map[string][]espn.Injury)
-	for _, game := range games {
-		for team, teamInjuries := range analyzer.MergeGameInjuries(game, roster) {
-			injuries[team] = append(injuries[team], teamInjuries...)
-		}
-	}
-	return board.BoardSignals{
-		TeamEPA:     teamEPA,
-		PlayerUsage: playerUsage,
-		Injuries:    injuries,
-		SlipLegs:    h.researchSlipLegs(ctx, weekID),
-	}
-}
-
-// researchSlipLegs collects the viewer's legs on open slips for this week, so
-// the explorer can mark legs that fit what they are already building.
-func (h *researchHandlers) researchSlipLegs(ctx context.Context, weekID int64) []analyzer.Leg {
-	if h.deps.GroupFrom == nil || h.deps.UserFrom == nil {
-		return nil
-	}
-	group, ok := h.deps.GroupFrom(ctx)
-	if !ok {
-		return nil
-	}
-	user, ok := h.deps.UserFrom(ctx)
-	if !ok {
-		return nil
-	}
-	weekSlips, err := h.deps.Store.SlipsForWeek(ctx, group.ID, weekID)
-	if err != nil {
-		return nil
-	}
-	var legs []analyzer.Leg
-	for _, slip := range weekSlips {
-		if slip.Status != db.SlipOpen {
-			continue
-		}
-		slipLegs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-		if err != nil {
-			continue
-		}
-		for _, leg := range slipLegs {
-			if leg.UserID != user.ID {
-				continue
-			}
-			legs = append(legs, analyzer.LegFromDB(leg, ""))
-		}
-	}
-	return legs
-}
-
 // researchCards maps one explorer page to the candidate cards. from is the
 // explorer URL a card's per-bet page returns to.
 func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook string, slipID int64) []ResearchCardView {
@@ -2038,7 +1961,6 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			ImpliedHuman:    formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
 			Review:          legReviewView(scored.Report),
 			Reason:          scored.Reason,
-			Badge:           row.Badge,
 			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
 			GameSheetHref:   "/research?game_id=" + url.QueryEscape(row.GameID),
 			AwayLogo:        db.StringValue(game.AwayLogo),
@@ -2280,21 +2202,9 @@ func researchGradeChips(q researchQuery, result board.ExploreResult) []ResearchC
 	return chips
 }
 
-// researchSignalChips builds the signal chips with their counts.
-func researchSignalChips(q researchQuery, result board.ExploreResult) []ResearchChip {
-	chips := make([]ResearchChip, 0, len(board.ExploreSignals)+1)
-	next := q
-	next.Signal = ""
-	chips = append(chips, researchChip(next, "Any signal", 0, q.Signal == ""))
-	for _, signal := range board.ExploreSignals {
-		next := q
-		next.Signal = signal
-		chips = append(
-			chips,
-			researchChip(next, board.SignalLabel(signal), result.SignalCounts[signal], q.Signal == signal),
-		)
-	}
-	return chips
+// researchSignalChips returns nil now that explorer signal filtering is retired.
+func researchSignalChips(_ researchQuery, _ board.ExploreResult) []ResearchChip {
+	return nil
 }
 
 // researchSortChips builds the sort links. An empty sort is the default grade
