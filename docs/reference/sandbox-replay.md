@@ -26,8 +26,9 @@ their `*http.Client` changes.
   only when no exact fixture matches, and its response carries `X-Sandbox-Replay: empty`.
 - Responses carry the saved status, headers, and body bytes. Each call gets a fresh body reader, so the transport is
   safe for the concurrent source goroutines.
-- Nothing here touches the response archive. The sandbox client's transport is the replay transport, not an
-  `archive.Transport` wrapper, so replayed calls never enter `api_responses`.
+- Nothing in the transport touches the response archive. The sandbox client's transport is the replay transport, not an
+  `archive.Transport` wrapper, so replayed HTTP calls never enter `api_responses`. (Pre-kickoff archive rows for the
+  Record Book are seeded separately by `SeedHistory`; see [Record Book history and archive seeding](#record-book-history-and-archive-seeding).)
 
 `SetStage` switches the snapshot set for later requests. Four stages are registered: `morning`, `early-loss`,
 `all-clear`, and `sunday-complete`. Each stage has a complete response set, including its own scoreboard snapshot and
@@ -88,8 +89,10 @@ One reset:
    the normal invite join;
 5. leaves a fourth persona in its own group as the outsider;
 6. creates the shared slip with `Store.CreateSlip` and adds six named picks through `slips.Service.AddLeg`;
-7. syncs the featured game's prop board and publishes the final `week:{id}` and `slip:{id}` signals after every write
-   commits.
+7. runs `sandbox.SeedHistory` to populate four prior completed weeks (Weeks 5–8) and pre-kickoff `api_responses`
+   archives for Weeks 5–9;
+8. syncs the featured game's prop board, publishes the final `week:{id}` and `slip:{id}` signals after every write
+   commits, and invalidates the `replay.Cache`.
 
 The schema, the migration version, and the sandbox-only `sandbox_state` row survive. The seeded people are Ada
 (`ada@sandbox.test`), Ben (`ben@sandbox.test`), and Cleo (`cleo@sandbox.test`) in the shared `Sunday Sandbox` group,
@@ -101,6 +104,30 @@ cookies for the same persona. Any other signed-in identity is cleared and sent b
 starts at most one background pass and waits behind a reset, so a pass that began earlier cannot write after the fresh
 morning. A failed rebuild answers 500 and leaves reset available to retry. Startup writes the stage row only after the
 first full build succeeds, so a failed first boot retries instead of restoring a half-built sandbox.
+
+## Record Book history and archive seeding
+
+Because the replay transport bypasses `archive.Transport`, `internal/sandbox/history.go` (`SeedHistory`) seeds
+pre-kickoff `api_responses` / `api_bodies` rows and completed prior-week data directly into SQLite during
+`rebuildMorning` (right after `SeedScenario` and before `replay.Cache.InvalidateAll`). This lets `internal/replay`
+compute `Parlay grade`, leg `Price tag`, and `Process vs. Outcome` stamps through the normal production replay path.
+
+- **Prior completed weeks (Weeks 5–8):** `SeedHistory` creates four completed weeks (`2026`, regular season) with
+  three final games per week (`NYJ @ KC`, `WSH @ LAR`, `NE @ GB`), one `GRADED` slip per week (`Week 5 Sandbox` through
+  `Week 8 Sandbox`), and 6 decided legs per slip (8 decided legs per shared persona `Ada`, `Ben`, and `Cleo`, clearing
+  `MinDecidedLegs` of 6). That gives `Sunday Sandbox` a `2-2-0` Record Book on `morning` boot and reset, and `3-2-0`
+  once Week 9 settles as `WON` at `all-clear` or `sunday-complete`.
+- **Quadrants, tags, votes, and wagers:** The four prior slips cover all four `Process vs. Outcome` quadrants (`Clean Hit`
+  in Week 5, `Total Bailout` in Week 6, `Tough Beat` in Week 7, and `Book Donation` in Week 8), a sole-loser `Parlay
+  Terrorist` loss on Cleo in Week 7, `leg_votes` exercising `Told You So` and `Fraud`, and personal `wagers` (with
+  stakes, combined odds, optional boosts, and protection fees) exercising Dollar P/L on `/record` and
+  `/record/members/{id}`.
+- **Pre-kickoff archive seeding:** For each prior week (Weeks 5–8), `SeedHistory` calls `store.SaveAPIResponse` with
+  `FetchedAt` set to `kickoff - 2h` for synthetic Pinnacle `odds:lines` and the 10 captured `espn:roster:{id}` fixtures
+  from the registry. For the active Week 9, it archives `parlay-week-9-lines` (`odds:lines`) and the same 10
+  `espn:roster:{id}` fixtures at `MorningTime()` (`2026-11-08T13:00:00Z`), strictly before the Sunday/Monday kickoffs
+  referenced by the active slip. In total, 55 `api_responses` rows are seeded (`1` `odds:lines` + `10` `espn:roster:{id}`
+  rows per week across Weeks 5–9).
 
 ## Week 9 registry
 
@@ -225,17 +252,24 @@ determinism, and invalid input handling.
 - another game's props, summary, rosters, and game logs return labeled empty bodies instead of replay misses, while an
   unknown week, an unregistered The Odds API request, an unknown stage, and a missing fixture file all fail closed.
 
+`internal/sandbox/history_test.go` verifies `SeedHistory` across Weeks 5–8 and active Week 9: pre-kickoff `odds:lines`
+and `espn:roster:{id}` archives at `MorningTime()`, replayable `Parlay grade` values, all four `Process vs. Outcome`
+quadrants, Record Book qualification, streaks, earned tags, wagers, and active-week grading.
+
 `internal/sandbox/state_test.go` covers the one-row stage record, rejects a stage the registry does not know, and checks
 the scenario clock and every stage name and time. `cmd/server/sandbox_test.go` boots a fresh sandbox through the real
-clients and refresh, asserts the whole morning landed offline with no archive rows, and reconstructs the runtime to show
-the stage and clock survive a restart without re-fetching. It also resets twice and compares the people, memberships,
-slip, legs, results, activity, games, and sync state; proves the seeded people and slip are real service rows; checks
-that manual edits and a stale failure backoff disappear; shows a sentinel normal dev file is untouched; observes the
-post-commit week and slip signals; and proves the signed-in persona keeps a working session and shared group after
-reset. One server test opens the featured game the way a browser does: it syncs props, resolves Joe Burrow against the
-replayed roster, reads the injury report, and fetches his game log, so a missing research fixture fails the suite
-instead of only showing up in the logs. Another opens a non-featured game and checks that its props and research land as
-empty rather than failing the sync.
+clients and refresh, asserts the whole morning landed offline with only the seeded pre-kickoff `odds:lines` and
+`espn:roster:*` archive rows (55 rows), and reconstructs the runtime to show the stage and clock survive a restart
+without re-fetching. It also resets twice and compares the people, memberships, slip, legs, results, activity, games,
+and sync state; proves the seeded people and slip are real service rows; checks that manual edits and a stale failure
+backoff disappear; shows a sentinel normal dev file is untouched; observes the post-commit week and slip signals; and
+proves the signed-in persona keeps a working session and shared group after reset. `TestSandboxRecordBookReflectsGradedStages`
+verifies `/record` and `/record/members/{id}` render qualified members, earned tags, Dollar P/L, `Sole killer`, and
+replayed `Parlay grade` + `Process vs. Outcome` stamps after boot, stage transitions, and reset. One server test opens
+the featured game the way a browser does: it syncs props, resolves Joe Burrow against the replayed roster, reads the
+injury report, and fetches his game log, so a missing research fixture fails the suite instead of only showing up in the
+logs. Another opens a non-featured game and checks that its props and research land as empty rather than failing the
+sync.
 
 For stages, the server tests select each target directly and in sequence, reset back to morning, and check that early
 loss settles the slip `LOST` while five legs stay pending, all-clear wins every leg with every Thursday and Sunday game

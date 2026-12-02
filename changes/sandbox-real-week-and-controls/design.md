@@ -266,7 +266,7 @@ mitigated by asserting rendered grades, tags, and Dollar P/L in `cmd/server/sand
 - [x] Verify in `internal/sandbox` and `cmd/server/sandbox_test.go` that `/record` and `/record/members/{id}` render
   qualified members, earned tags, Dollar P/L, and replayed `Parlay grade` + `Process vs. Outcome` stamps after boot,
   reset, and stage transitions.
-- [ ] Docs: update `docs/reference/sandbox-replay.md` to document seeded prior-week Record Book history and pre-kickoff
+- [x] Docs: update `docs/reference/sandbox-replay.md` to document seeded prior-week Record Book history and pre-kickoff
   archive seeding.
 
 ### Phase 3: Phone-first in-app sandbox control drawer
