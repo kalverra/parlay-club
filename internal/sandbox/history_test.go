@@ -11,6 +11,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/sandbox"
@@ -99,7 +100,7 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, weeks, 5)
 
-	// Verify active week's pre-kickoff odds archive exists at MorningTime().
+	// Verify active week's pre-kickoff odds and roster archives exist at MorningTime().
 	activeLines, ok, err := store.LatestAPIResponseBefore(
 		ctx,
 		db.ArchiveOddsLinesKey,
@@ -108,6 +109,15 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, sandbox.MorningTime().UTC(), activeLines.FetchedAt.UTC())
+
+	activeRoster, ok, err := store.LatestAPIResponseBefore(
+		ctx,
+		db.ArchiveRosterKey(sandbox.FeaturedHomeESPNID),
+		sandbox.MorningTime().Add(time.Minute),
+	)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, sandbox.MorningTime().UTC(), activeRoster.FetchedAt.UTC())
 
 	// Replay the Record Book dataset through the production pipeline.
 	dataset, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{
@@ -232,6 +242,26 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	assert.True(t, rowsByName["Cleo"].ParlayTerrorist, "Cleo should be Parlay Terrorist")
 	assert.True(t, hasTag(rowsByName["Cleo"], "parlay_terrorist"), "Cleo should earn Parlay Terrorist tag")
 	assert.True(t, hasTag(rowsByName["Cleo"], "fraud"), "Cleo should earn Fraud tag")
+
+	// Grading the active week's slip should replay against the MorningTime() archive.
+	ada, ok := seed.Person(sandbox.PersonaAda)
+	require.True(t, ok)
+	require.NoError(t, slipSvc.Finalize(ctx, ada.User.ID, seed.Slip.ID))
+	for _, legID := range seed.Legs {
+		_, err = slipSvc.SetLegResult(ctx, ada.User.ID, legID, parlay.Won)
+		require.NoError(t, err)
+	}
+	datasetWithWeek9, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{
+		Season:  2026,
+		GroupID: seed.SharedGroup.ID,
+	})
+	require.NoError(t, err)
+	require.Len(t, datasetWithWeek9.Weeks, 5)
+	gradesWithWeek9 := replay.BuildRecordGrades(datasetWithWeek9)
+	week9Grade := gradesWithWeek9.Slips[seed.Slip.ID]
+	require.NotEmpty(t, week9Grade, "active week slip should receive a replayed Parlay grade")
+	week9PO := analyzer.ClassifyProcessResult(week9Grade, parlay.Won)
+	require.NotEmpty(t, week9PO.Label, "active week slip should receive a Process vs. Outcome label")
 }
 
 func hasTag(row record.MemberRow, key string) bool {

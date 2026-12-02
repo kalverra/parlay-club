@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"net/http"
@@ -101,20 +102,24 @@ func openSandboxApp(t *testing.T) *sandboxApp {
 	renderer, err := webui.NewRenderer(assets.Templates, false)
 	require.NoError(t, err)
 	runtime.renderer = renderer
+	replayCache := replay.NewCache()
+	runtime.replayCache = replayCache
+	runtime.slips.SetOnGradeChange(replayCache.InvalidateGroup)
 
 	handlers := auth.NewHandlers(zerolog.Nop(), store, runtime.cookies, renderer, nil, true)
 	scope := groups.Scope(zerolog.Nop(), store, auth.UserFrom, runtime.cookies)
 	groupHandlers := groups.NewHandlers(
 		zerolog.Nop(), store, auth.UserFrom, runtime.cookies, renderer, "")
 	shell := webui.NewWithDeps(webui.Dependencies{
-		Logger:     zerolog.Nop(),
-		Renderer:   renderer,
-		UserFrom:   auth.UserFrom,
-		GroupsFrom: groups.Options,
-		GroupFrom:  groups.From,
-		Store:      store,
-		Slips:      runtime.slips,
-		Now:        runtime.scenario.Now,
+		Logger:      zerolog.Nop(),
+		Renderer:    renderer,
+		UserFrom:    auth.UserFrom,
+		GroupsFrom:  groups.Options,
+		GroupFrom:   groups.From,
+		Store:       store,
+		Slips:       runtime.slips,
+		ReplayCache: replayCache,
+		Now:         runtime.scenario.Now,
 	})
 	mux := newMux(
 		shell,
@@ -1317,20 +1322,141 @@ func TestSandboxRecordBookReflectsGradedStages(t *testing.T) {
 	client := app.client(t)
 	app.signInAsAda(t, client)
 
-	morning := app.request(t, client, http.MethodGet, "/record", nil, true)
-	require.Equal(t, http.StatusOK, morning.status)
-	assert.Contains(t, morning.body, "2-2-0")
-	assert.Contains(t, morning.body, "4 graded slips")
+	// 1. Fresh boot (morning): 4 prior completed weeks, all 4 Process vs. Outcome
+	// quadrants, qualified members, earned tags, Dollar P/L, and member pages.
+	assertSandboxRecordBookState(t, app, client, "morning-boot", "2-2-0", 4, false)
 
-	for _, stage := range []sandbox.Stage{sandbox.AllClear, sandbox.SundayComplete} {
-		_, err := app.runtime.Stage(t.Context(), stage)
-		require.NoError(t, err, stage)
+	// 2. Stage transitions via POST /dev/sandbox/stage: early-loss (2-3-0),
+	// all-clear (3-2-0), and sunday-complete (3-2-0), each adding Week 9 Sandbox
+	// with its own replayed Parlay grade and Process vs. Outcome stamp.
+	stageExpectations := []struct {
+		stage      sandbox.Stage
+		wantRecord string
+	}{
+		{stage: sandbox.EarlyLoss, wantRecord: "2-3-0"},
+		{stage: sandbox.AllClear, wantRecord: "3-2-0"},
+		{stage: sandbox.SundayComplete, wantRecord: "3-2-0"},
+	}
+	for _, tc := range stageExpectations {
+		resp := app.request(t, client, http.MethodPost, "/dev/sandbox/stage", url.Values{
+			"stage": {string(tc.stage)},
+		}, true)
+		require.Equal(t, http.StatusOK, resp.status, tc.stage)
+		assert.Equal(t, "true", resp.header.Get("Hx-Refresh"), tc.stage)
+		assertSandboxRecordBookState(t, app, client, string(tc.stage), tc.wantRecord, 5, true)
+	}
 
-		rec := app.request(t, client, http.MethodGet, "/record", nil, true)
-		require.Equal(t, http.StatusOK, rec.status, stage)
-		assert.Contains(t, rec.body, "3-2-0", stage)
-		assert.Contains(t, rec.body, "5 graded slips", stage)
-		assert.Contains(t, rec.body, "Ada", stage)
+	// 3. Reset via POST /dev/sandbox/reset: restores the 4-slip morning Record Book
+	// and invalidates the replay cache cleanly.
+	resetResp := app.request(t, client, http.MethodPost, "/dev/sandbox/reset", nil, true)
+	require.Equal(t, http.StatusOK, resetResp.status)
+	assert.Equal(t, "true", resetResp.header.Get("Hx-Refresh"))
+	assertSandboxRecordBookState(t, app, client, "after-reset", "2-2-0", 4, false)
+}
+
+func assertSandboxRecordBookState(
+	t *testing.T,
+	app *sandboxApp,
+	client *http.Client,
+	label string,
+	wantRecord string,
+	wantSlips int,
+	wantWeek9 bool,
+) {
+	t.Helper()
+
+	rec := app.request(t, client, http.MethodGet, "/record", nil, false)
+	require.Equal(t, http.StatusOK, rec.status, label)
+	recBody := html.UnescapeString(rec.body)
+
+	assert.Contains(t, recBody, wantRecord, label)
+	assert.Contains(t, recBody, fmt.Sprintf("%d graded slips", wantSlips), label)
+
+	// Replayed Parlay grade and all four Process vs. Outcome quadrants.
+	assert.Contains(t, recBody, "Parlay ", label)
+	for _, quadrant := range []string{
+		"Clean Hit",
+		"Total Bailout",
+		"Tough Beat",
+		"Book Donation",
+	} {
+		assert.Contains(t, recBody, quadrant, "%s missing quadrant %s", label, quadrant)
+	}
+
+	if wantWeek9 {
+		assert.Contains(t, recBody, "Week 9", label)
+		assert.Contains(t, recBody, "Week 9 Sandbox", label)
+	} else {
+		assert.NotContains(t, recBody, "Week 9 Sandbox", label)
+	}
+
+	// Earned tags across the three shared personas.
+	for _, tag := range []string{
+		"Told You So",
+		"Ball Knower",
+		"Sniper",
+		"Natural",
+		"Parlay Terrorist",
+		"Fraud",
+	} {
+		assert.Contains(t, recBody, tag, "%s missing tag %s", label, tag)
+	}
+
+	// Dollar P/L rendered for logged wagers (non-empty signed dollar values).
+	assert.Contains(t, recBody, "+$", "%s missing positive Dollar P/L", label)
+
+	// Verify /record/members/{id} for each shared persona.
+	seed := app.runtime.Seed()
+	memberChecks := []struct {
+		persona  sandbox.PersonaID
+		wantName string
+		wantTags []string
+		wantSole bool
+	}{
+		{
+			persona:  sandbox.PersonaAda,
+			wantName: "Ada",
+			wantTags: []string{"Told You So", "Ball Knower", "Sniper"},
+		},
+		{
+			persona:  sandbox.PersonaBen,
+			wantName: "Ben",
+			wantTags: []string{"Natural"},
+		},
+		{
+			persona:  sandbox.PersonaCleo,
+			wantName: "Cleo",
+			wantTags: []string{"Parlay Terrorist", "Fraud"},
+			wantSole: true,
+		},
+	}
+
+	for _, mc := range memberChecks {
+		person, ok := seed.Person(mc.persona)
+		require.True(t, ok, "%s missing persona %s", label, mc.persona)
+
+		memberPath := fmt.Sprintf("/record/members/%d?season=2026", person.User.ID)
+		memberResp := app.request(t, client, http.MethodGet, memberPath, nil, false)
+		require.Equal(t, http.StatusOK, memberResp.status, "%s %s", label, mc.wantName)
+
+		assert.Contains(t, memberResp.body, mc.wantName, "%s %s", label, mc.wantName)
+		assert.Contains(t, memberResp.body, "vs odds", "%s %s should be qualified", label, mc.wantName)
+		assert.NotContains(t, memberResp.body, "6+ decided to qualify", "%s %s", label, mc.wantName)
+		assert.Contains(t, memberResp.body, "logged wager", "%s %s Dollar P/L", label, mc.wantName)
+		assert.Contains(t, memberResp.body, "Parlay ", "%s %s Parlay grade", label, mc.wantName)
+		assert.Contains(t, memberResp.body, "data-process-outcome=", "%s %s Process vs. Outcome", label, mc.wantName)
+
+		for _, tag := range mc.wantTags {
+			assert.Contains(t, memberResp.body, tag, "%s %s tag %s", label, mc.wantName, tag)
+		}
+		if mc.wantSole {
+			assert.Contains(t, memberResp.body, "Sole killer", "%s %s Sole killer", label, mc.wantName)
+		}
+		if wantWeek9 {
+			assert.Contains(t, memberResp.body, "Week 9 Sandbox", "%s %s Week 9", label, mc.wantName)
+		} else {
+			assert.NotContains(t, memberResp.body, "Week 9 Sandbox", "%s %s no Week 9", label, mc.wantName)
+		}
 	}
 }
 
