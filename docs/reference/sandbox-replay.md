@@ -60,13 +60,11 @@ through `slips.Service.SetLegResult`. It never infers a grade from a score or wr
 | Stage | Clock | Visible state |
 | --- | --- | --- |
 | `morning` | `2026-11-08T13:00:00Z` | Full scheduled week, open slip, six pending picks. |
-| `early-loss` | `2026-11-08T15:30:00Z` | Madrid game live at Atlanta 17, Cincinnati 10; other games scheduled; slip locked; Ada's Bengals ML scripted `LOST`; other five picks pending; slip `LOST`. |
-| `all-clear` | `2026-11-09T00:30:00Z` | Every Sunday game final with a scripted score; Monday night upcoming; slip locked; all six picks scripted `WON`; slip `WON`. |
-| `sunday-complete` | `2026-11-10T04:30:00Z` | Every Sunday and Monday game final with scores; slip locked; all six picks scripted `WON`. |
+| `early-loss` | `2026-11-08T15:30:00Z` | Madrid game live at Atlanta 17, Cincinnati 31 (Q3 linescores); Thursday final; other games scheduled; slip locked; Ada's Bengals ML scripted `LOST`; other five picks pending; slip `LOST`. |
+| `all-clear` | `2026-11-09T05:00:00Z` | Every Thursday and Sunday game final with real scores; Monday night upcoming; slip locked; all six picks scripted `WON`; slip `WON`. |
+| `sunday-complete` | `2026-11-10T04:30:00Z` | Every Sunday and Monday game final with real scores; slip locked; all six picks scripted `WON`. |
 
-The scripted scores keep the declared outcomes coherent: Cincinnati wins 31-24 for a 55-point total, Kansas City wins by
-13 against a 9.5 spread, Philadelphia wins, and the Rams win by 11 in a 51-point game. Those are manual scripted grades
-for the sandbox, not auto-grading behavior.
+The scripted picks (`CIN ML`, `KC -9.5`, `GB ML`, `LAR -4.5`, `Under 52.5` CIN/ATL, `Over 44.5` GB/NE) all align with the real Week 9 final results at `all-clear` and `sunday-complete`. `early-loss` still scripts `LegAdaBengalsML` as `LOST` via `slips.Service.SetLegResult` to demonstrate a settled lost slip while later games remain pending.
 
 A stage change removes and recreates the seeded people, so the handler reissues the same browser's real session and
 group cookies. The route answers `HX-Refresh`, and the controller publishes the normal week and slip signals after the
@@ -115,38 +113,27 @@ replay at that stage's clock.
 
 | Fixture | Request | File | Provenance |
 | --- | --- | --- | --- |
-| `espn-week-9-scoreboard` | `GET site.api.espn.com/.../scoreboard` | `internal/ingest/espn/testdata/scoreboard_week.json` | Captured 2026-11-07. |
-| `espn-week-9-scoreboard-early-loss` | `GET site.api.espn.com/.../scoreboard` | `internal/ingest/espn/testdata/scoreboard_week9_live.json` | **Derived.** Madrid game live at ATL 17, CIN 10; other slate games scheduled. |
-| `espn-week-9-scoreboard-all-clear` | `GET site.api.espn.com/.../scoreboard` | `internal/ingest/espn/testdata/scoreboard_week9_final_sunday.json` | **Derived.** All Sunday games final with scripted scores; Monday night scheduled. |
-| `espn-week-9-scoreboard-sunday-complete` | `GET site.api.espn.com/.../scoreboard` | `internal/ingest/espn/testdata/scoreboard_week9_complete.json` | **Derived.** All Sunday and Monday games final with scripted scores. |
+| `espn-week-9-scoreboard` | `GET site.api.espn.com/.../scoreboard` | in-memory via `DeriveScoreboard` | **Derived** from `scoreboard_week9_final.json` at `MorningTime`: all 15 games scheduled. |
+| `espn-week-9-scoreboard-early-loss` | `GET site.api.espn.com/.../scoreboard` | in-memory via `DeriveScoreboard` | **Derived** from `scoreboard_week9_final.json` at `EarlyLossTime`: Madrid game live at ATL 17, CIN 31 (Q3). |
+| `espn-week-9-scoreboard-all-clear` | `GET site.api.espn.com/.../scoreboard` | in-memory via `DeriveScoreboard` | **Derived** from `scoreboard_week9_final.json` at `AllClearTime`: Thursday and Sunday games final; Monday scheduled. |
+| `espn-week-9-scoreboard-sunday-complete` | `GET site.api.espn.com/.../scoreboard` | `internal/ingest/espn/testdata/scoreboard_week9_final.json` | Captured from ESPN for completed 2026 Week 9 (15 final games, unedited). |
 | `parlay-week-9-events` | `GET parlay-api.com/.../events` | `internal/ingest/odds/testdata/events_nfl.json` | Captured from The Odds API 2026-11-07; Parlay API serves the same shape. |
 | `parlay-week-9-lines` | `GET parlay-api.com/.../odds?regions=us&markets=h2h,spreads,totals...` | `internal/ingest/odds/testdata/odds_nfl.json` | Captured from The Odds API 2026-11-07; same shape. |
-| `parlay-week-9-featured-props` | `GET parlay-api.com/.../props?eventId=dc56d980...&markets=...` | `internal/ingest/odds/testdata/props_sample.json` | **Derived.** Hand-built Parlay API props shape, not a live capture. |
+| `parlay-week-9-featured-props` | `GET parlay-api.com/.../props?eventId=dc56d980...&markets=...` | `internal/ingest/odds/testdata/props_sample.json` | **Derived.** Hand-built Parlay API props shape for the featured game. |
+| `parlay-week-9-props-{401873045,401873043,401873049,401873050}` | `GET parlay-api.com/.../props?eventId=...&markets=...` | `internal/ingest/odds/testdata/props_{gameID}.json` | **Derived.** Parlay API `/props` boards grounded in real Week 9 rosters and boxscores. |
 | `nflverse-players` | `GET github.com/.../players/players.csv` | `internal/ingest/nflverse/testdata/players.csv` | Captured 2026-11-15, trimmed to week 9 players plus edge-case rows. |
 | `nflverse-week-9-team-stats` | `GET github.com/.../stats_team/stats_team_week_2026.csv` | `internal/ingest/nflverse/testdata/stats_team_week_2026.csv` | Captured 2026-11-15, unedited. |
 | `nflverse-week-9-player-stats` | `GET github.com/.../stats_player/stats_player_week_2026.csv` | `internal/ingest/nflverse/testdata/stats_player_week_2026.csv` | Captured 2026-11-15, trimmed to week 9 rows. |
 | `nflverse-week-9-snap-counts` | `GET github.com/.../snap_counts/snap_counts_2026.csv` | `internal/ingest/nflverse/testdata/snap_counts_2026.csv` | Captured 2026-11-15, trimmed to week 9 rows. |
-| `espn-featured-home-roster` | `GET site.api.espn.com/.../teams/1/roster` | `internal/ingest/espn/testdata/roster_falcons.json` | Captured 2026-11-11. Read before the props sync matches player names. |
-| `espn-featured-away-roster` | `GET site.api.espn.com/.../teams/4/roster` | `internal/ingest/espn/testdata/roster_bengals.json` | Captured 2026-11-11. Resolves the featured prop board's players. |
-| `espn-week-9-featured-summary` | `GET site.api.espn.com/.../summary?event=401873038` | `internal/ingest/espn/testdata/summary_week9_featured.json` | Captured 2026-11-11. The research page's injury report. |
-| `espn-gamelog-burrow` | `GET site.web.api.espn.com/.../athletes/3915511/gamelog` | `internal/ingest/espn/testdata/gamelog_burrow.json` | Captured 2026-11-11. Player research last-5 games. |
-| `espn-gamelog-chase` | `GET site.web.api.espn.com/.../athletes/4362628/gamelog` | `internal/ingest/espn/testdata/gamelog_chase.json` | Captured 2026-11-11. Player research last-5 games. |
-| `espn-gamelog-higgins` | `GET site.web.api.espn.com/.../athletes/4239993/gamelog` | `internal/ingest/espn/testdata/gamelog_higgins.json` | Captured 2026-11-11. Player research last-5 games. |
-| `espn-gamelog-mcpherson` | `GET site.web.api.espn.com/.../athletes/4360234/gamelog` | `internal/ingest/espn/testdata/gamelog_mcpherson.json` | Captured 2026-11-11. Player research last-5 games. |
+| `espn-featured-home-roster` / `espn-featured-away-roster` / `espn-roster-{kc,nyj,lar,wsh,gb,ne,tb,chi}` | `GET site.api.espn.com/.../teams/{id}/roster` | `internal/ingest/espn/testdata/roster_*.json` | Captured from ESPN for the 10 teams across the 5 covered Week 9 games. |
+| `espn-week-9-featured-summary` / `espn-week-9-summary-{401873045,401873043,401873049,401873050}` | `GET site.api.espn.com/.../summary?event=...` | `internal/ingest/espn/testdata/summary_*.json` | Captured from ESPN for the 5 covered Week 9 games. |
+| `espn-gamelog-{16 athletes}` | `GET site.web.api.espn.com/.../athletes/{id}/gamelog` | `internal/ingest/espn/testdata/gamelog_*.json` | Captured from ESPN for 16 players across the 5 covered prop boards. |
 | `weather-lumen` | Open-Meteo Lumen Field, `2026-11-08T21:00`–`23:00` | `internal/ingest/weather/testdata/forecast_lumen.json` | Captured 2026-11-07. |
-| `weather-arrowhead` | Open-Meteo Arrowhead, `2026-11-08T18:00`–`20:00` | `internal/ingest/weather/testdata/forecast_arrowhead.json` | **Derived.** |
-| `weather-hard-rock` | Open-Meteo Hard Rock, `2026-11-08T18:00`–`20:00` | `internal/ingest/weather/testdata/forecast_hard_rock.json` | **Derived.** |
-| `weather-lincoln-financial` | Open-Meteo Lincoln Financial, `2026-11-08T18:00`–`20:00` | `internal/ingest/weather/testdata/forecast_lincoln_financial.json` | **Derived.** |
-| `weather-northwest` | Open-Meteo Northwest, `2026-11-08T18:00`–`20:00` | `internal/ingest/weather/testdata/forecast_northwest.json` | **Derived.** |
-| `weather-bank-of-america` | Open-Meteo Bank of America, `2026-11-08T18:00`–`20:00` | `internal/ingest/weather/testdata/forecast_bank_of_america.json` | **Derived.** |
-| `weather-sofi` | Open-Meteo SoFi, `2026-11-08T21:00`–`23:00` | `internal/ingest/weather/testdata/forecast_sofi.json` | **Derived.** |
-| `weather-gillette` | Open-Meteo Gillette, `2026-11-08T21:00`–`23:00` | `internal/ingest/weather/testdata/forecast_gillette.json` | **Derived.** |
-| `weather-levis` | Open-Meteo Levi's, `2026-11-08T21:00`–`23:00` | `internal/ingest/weather/testdata/forecast_levis.json` | **Derived.** |
-| `weather-soldier` | Open-Meteo Soldier Field, `2026-11-09T01:00`–`03:00` | `internal/ingest/weather/testdata/forecast_soldier.json` | **Derived.** |
+| `weather-{arrowhead,hard-rock,lincoln-financial,northwest,bank-of-america,sofi,gillette,levis,soldier}` | Open-Meteo archive for each Week 9 outdoor kickoff window | `internal/ingest/weather/testdata/forecast_*.json` | Captured from Open-Meteo archive API, unedited. |
 
 The four indoor week 9 venues need no forecast. `forecast_highmark.json` remains a weather-client fixture, but the week
-9 sandbox does not register it because Buffalo plays at U.S. Bank Stadium, an indoor venue. The registry holds 100
-fixtures: the 25 morning responses plus a 25-response set for each of the three later stages (57 captured and 43
+9 sandbox does not register it because Buffalo plays at U.S. Bank Stadium, an indoor venue. The registry holds 212
+fixtures: the 53 morning responses plus a 53-response set for each of the three later stages (189 captured and 23
 derived).
 
 The featured game is the one game whose whole card and research surface is captured. Opening its props syncs both

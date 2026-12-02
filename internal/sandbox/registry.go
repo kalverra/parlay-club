@@ -5,6 +5,7 @@
 package sandbox
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -68,10 +69,11 @@ const (
 	FeaturedAwayESPNID = "4"
 )
 
-// week9PropAthletes are the ESPN athletes behind the featured prop board. Each
-// one's game log is registered so the player research page has last-5 stats
-// instead of failing closed. Joe Mixon has props but is not on the captured
-// Bengals roster, so his lines stay unmatched until someone uses manual match.
+// week9PropAthletes are the ESPN athletes behind the captured prop boards.
+// Each one's game log is registered so the player research page has last-5
+// stats instead of failing closed. Joe Mixon has props on the featured board
+// but is not on the captured Bengals roster, so his lines stay unmatched until
+// someone uses manual match.
 var week9PropAthletes = []struct {
 	Name      string
 	AthleteID string
@@ -81,6 +83,18 @@ var week9PropAthletes = []struct {
 	{Name: "Ja'Marr Chase", AthleteID: "4362628", Slug: "chase"},
 	{Name: "Tee Higgins", AthleteID: "4239993", Slug: "higgins"},
 	{Name: "Evan McPherson", AthleteID: "4360234", Slug: "mcpherson"},
+	{Name: "Patrick Mahomes", AthleteID: "3139477", Slug: "mahomes"},
+	{Name: "Rashee Rice", AthleteID: "4428331", Slug: "rice"},
+	{Name: "Breece Hall", AthleteID: "4427366", Slug: "hall"},
+	{Name: "Matthew Stafford", AthleteID: "12483", Slug: "stafford"},
+	{Name: "Puka Nacua", AthleteID: "4426515", Slug: "nacua"},
+	{Name: "Jayden Daniels", AthleteID: "4426348", Slug: "daniels"},
+	{Name: "Jordan Love", AthleteID: "4036378", Slug: "love"},
+	{Name: "Christian Watson", AthleteID: "4248528", Slug: "watson"},
+	{Name: "Drake Maye", AthleteID: "4431452", Slug: "maye"},
+	{Name: "Baker Mayfield", AthleteID: "3052587", Slug: "mayfield"},
+	{Name: "Caleb Williams", AthleteID: "4431611", Slug: "williams"},
+	{Name: "Rome Odunze", AthleteID: "4431299", Slug: "odunze"},
 }
 
 // Fallback answers an optional request whose exact response the scenario does
@@ -116,8 +130,12 @@ type Fixture struct {
 	Method string
 	// URL is the request the response answers, including query parameters.
 	URL string
-	// File is the fixture's path in the registry's filesystem.
+	// File is the fixture's path in the registry's filesystem. Optional when
+	// Body is provided directly (such as a scoreboard derived in memory).
 	File string
+	// Body holds in-memory fixture bytes when derived dynamically instead of
+	// read from File.
+	Body []byte
 	// Status is the saved HTTP status. Zero means 200.
 	Status int
 	// Header is the saved response header. The registry adds a content type
@@ -186,9 +204,14 @@ func NewRegistryWithFallbacks(fsys fs.FS, fixtures []Fixture, fallbacks []Fallba
 			return nil, err
 		}
 
-		body, err := fs.ReadFile(fsys, fixture.File)
-		if err != nil {
-			return nil, fmt.Errorf("fixture %q: read %s: %w", fixture.Name, fixture.File, err)
+		body := fixture.Body
+		if len(body) > 0 {
+			body = bytes.Clone(body)
+		} else {
+			body, err = fs.ReadFile(fsys, fixture.File)
+			if err != nil {
+				return nil, fmt.Errorf("fixture %q: read %s: %w", fixture.Name, fixture.File, err)
+			}
 		}
 
 		key, err := requestKeyFor(fixture.Stage, fixture.Method, location)
@@ -214,7 +237,11 @@ func NewRegistryWithFallbacks(fsys fs.FS, fixtures []Fixture, fallbacks []Fallba
 			header = make(http.Header)
 		}
 		if header.Get("Content-Type") == "" {
-			header.Set("Content-Type", contentTypeFor(fixture.File))
+			if fixture.File != "" {
+				header.Set("Content-Type", contentTypeFor(fixture.File))
+			} else {
+				header.Set("Content-Type", "application/json")
+			}
 		}
 		fixture.Header = header
 
@@ -324,8 +351,8 @@ func (f Fixture) validate() (*url.URL, error) {
 		return nil, fmt.Errorf("fixture %q: no method", f.Name)
 	case f.URL == "":
 		return nil, fmt.Errorf("fixture %q: no URL", f.Name)
-	case f.File == "":
-		return nil, fmt.Errorf("fixture %q: no file", f.Name)
+	case f.File == "" && len(f.Body) == 0:
+		return nil, fmt.Errorf("fixture %q: no file or body", f.Name)
 	case f.Provenance != Captured && f.Provenance != Derived:
 		return nil, fmt.Errorf("fixture %q: unknown provenance %q", f.Name, f.Provenance)
 	case f.Provenance == Derived && strings.TrimSpace(f.Note) == "":
@@ -395,10 +422,13 @@ func contentTypeFor(file string) string {
 	}
 }
 
-// Week9 preloads the week 9 morning registry. fsys must be rooted at the
-// repository so the fixture paths resolve without copying the saved responses.
+// Week9 preloads the week 9 registry. fsys must be rooted at the repository
+// so the fixture paths resolve without copying the saved responses.
 func Week9(fsys fs.FS) (*Registry, error) {
-	fixtures, err := week9Fixtures()
+	if fsys == nil {
+		return nil, errors.New("sandbox: nil fixture filesystem")
+	}
+	fixtures, err := week9Fixtures(fsys)
 	if err != nil {
 		return nil, err
 	}
@@ -464,32 +494,90 @@ func week9Fallbacks() []Fallback {
 // week9Fixtures is the complete registry. The event and line fixtures were
 // captured from The Odds API, whose wire format Parlay API matches. The morning
 // set answers the baseline refresh; each later stage replays the same supporting
-// responses with its own scoreboard snapshot.
-func week9Fixtures() ([]Fixture, error) {
-	morning, err := morningFixtures()
+// responses with its own scoreboard derived deterministically from the real
+// captured final week 9 scoreboard.
+func week9Fixtures(fsys fs.FS) ([]Fixture, error) {
+	finalBytes, err := fs.ReadFile(fsys, week9FinalScoreboardFile)
+	if err != nil {
+		return nil, fmt.Errorf("read week 9 final scoreboard %s: %w", week9FinalScoreboardFile, err)
+	}
+
+	morningScoreboard, err := DeriveScoreboard(finalBytes, Morning, MorningTime())
+	if err != nil {
+		return nil, err
+	}
+	morning, err := morningFixtures(morningScoreboard)
 	if err != nil {
 		return nil, err
 	}
 
+	stageScoreboards := []Fixture{
+		{
+			Name:       "espn-week-9-scoreboard-sunday-complete",
+			Stage:      SundayComplete,
+			Method:     http.MethodGet,
+			URL:        espn.DefaultBaseURL + "/scoreboard",
+			File:       week9FinalScoreboardFile,
+			Provenance: Captured,
+			Note:       "Captured from ESPN for completed 2026 week 9 (15 final games, unedited).",
+		},
+	}
+	for _, spec := range []struct {
+		name  string
+		stage Stage
+		clock time.Time
+		note  string
+	}{
+		{
+			name:  "espn-week-9-scoreboard-early-loss",
+			stage: EarlyLoss,
+			clock: EarlyLossTime(),
+			note:  "Derived deterministically from the captured week 9 final scoreboard at EarlyLossTime: Thursday final, Madrid live at Q3 via real linescores, others scheduled.",
+		},
+		{
+			name:  "espn-week-9-scoreboard-all-clear",
+			stage: AllClear,
+			clock: AllClearTime(),
+			note:  "Derived deterministically from the captured week 9 final scoreboard at AllClearTime: Thursday and all Sunday games final, Monday night scheduled.",
+		},
+	} {
+		derivedBytes, err := DeriveScoreboard(finalBytes, spec.stage, spec.clock)
+		if err != nil {
+			return nil, err
+		}
+		stageScoreboards = append(stageScoreboards, Fixture{
+			Name:       spec.name,
+			Stage:      spec.stage,
+			Method:     http.MethodGet,
+			URL:        espn.DefaultBaseURL + "/scoreboard",
+			Body:       derivedBytes,
+			Provenance: Derived,
+			Note:       spec.note,
+		})
+	}
+
 	fixtures := append([]Fixture(nil), morning...)
-	for _, scoreboard := range week9StageScoreboards {
+	for _, scoreboard := range stageScoreboards {
 		fixtures = append(fixtures, stageFixtures(morning, scoreboard)...)
 	}
 	return fixtures, nil
 }
 
+const week9FinalScoreboardFile = "internal/ingest/espn/testdata/scoreboard_week9_final.json"
+
 // morningFixtures is the baseline response set: the full scheduled slate, game
-// lines, every outdoor forecast, and the featured game's lazy prop board.
-func morningFixtures() ([]Fixture, error) {
+// lines, every outdoor forecast, and the captured multi-game prop boards and
+// research surfaces.
+func morningFixtures(morningScoreboard []byte) ([]Fixture, error) {
 	fixtures := []Fixture{
 		{
 			Name:       "espn-week-9-scoreboard",
 			Stage:      Morning,
 			Method:     http.MethodGet,
 			URL:        espn.DefaultBaseURL + "/scoreboard",
-			File:       "internal/ingest/espn/testdata/scoreboard_week.json",
-			Provenance: Captured,
-			Note:       "Captured from ESPN on 2026-11-07. Week 9 includes the Thursday game, which the parser drops.",
+			Body:       morningScoreboard,
+			Provenance: Derived,
+			Note:       "Derived deterministically from the captured week 9 final scoreboard at MorningTime: all 15 games scheduled at 0-0.",
 		},
 		{
 			Name:       "parlay-week-9-events",
@@ -582,10 +670,9 @@ func morningFixtures() ([]Fixture, error) {
 	return append(fixtures, weatherFixtures...), nil
 }
 
-// week9FeaturedResearch answers the featured game's research surface: both team
-// rosters, the game summary's injury report, and the game logs behind the prop
-// board's players. The props sync reads the rosters before it matches names, so
-// opening the featured game's props spends no errors and resolves its players.
+// week9FeaturedResearch answers the multi-game research and prop surfaces:
+// team rosters, game summaries with injury reports, prop boards across five
+// representative games (early, late, primetime), and player game logs.
 func week9FeaturedResearch() []Fixture {
 	fixtures := []Fixture{
 		{
@@ -619,6 +706,73 @@ func week9FeaturedResearch() []Fixture {
 		},
 	}
 
+	extraGames := []struct {
+		gameID  string
+		eventID string
+	}{
+		{gameID: "401873045", eventID: "e354e6a04b1cb9c96e549b863debb92e"},
+		{gameID: "401873043", eventID: "89de07377e0aa8ffaa2ae6a7dc0855cc"},
+		{gameID: "401873049", eventID: "2922c573ec3df8466c4a34975e446898"},
+		{gameID: "401873050", eventID: "9760d8f19f84bfee300a74ceb656c95d"},
+	}
+	for _, game := range extraGames {
+		fixtures = append(fixtures,
+			Fixture{
+				Name:   "parlay-week-9-props-" + game.gameID,
+				Stage:  Morning,
+				Method: http.MethodGet,
+				URL: endpoint(odds.DefaultBaseURL, "/props", url.Values{
+					"eventId":      {game.eventID},
+					"markets":      {week9PropMarkets},
+					"oddsFormat":   {"american"},
+					"includeLinks": {"true"},
+					"includeSids":  {"true"},
+					"limit":        {"10000"},
+				}),
+				File:       "internal/ingest/odds/testdata/props_" + game.gameID + ".json",
+				Header:     creditHeader(614, 6, 3),
+				Provenance: Derived,
+				Note:       "Derived Parlay API /props board grounded in real week 9 ESPN rosters and boxscores for game " + game.gameID + ".",
+			},
+			Fixture{
+				Name:   "espn-week-9-summary-" + game.gameID,
+				Stage:  Morning,
+				Method: http.MethodGet,
+				URL: endpoint(espn.DefaultBaseURL, "/summary", url.Values{
+					"event": {game.gameID},
+				}),
+				File:       "internal/ingest/espn/testdata/summary_" + game.gameID + ".json",
+				Provenance: Captured,
+				Note:       "Captured from ESPN for completed 2026 week 9 game " + game.gameID + ".",
+			},
+		)
+	}
+
+	extraRosters := []struct {
+		teamID string
+		slug   string
+	}{
+		{teamID: "12", slug: "kc"},
+		{teamID: "20", slug: "nyj"},
+		{teamID: "14", slug: "lar"},
+		{teamID: "28", slug: "wsh"},
+		{teamID: "9", slug: "gb"},
+		{teamID: "17", slug: "ne"},
+		{teamID: "27", slug: "tb"},
+		{teamID: "3", slug: "chi"},
+	}
+	for _, team := range extraRosters {
+		fixtures = append(fixtures, Fixture{
+			Name:       "espn-roster-" + team.slug,
+			Stage:      Morning,
+			Method:     http.MethodGet,
+			URL:        espn.DefaultBaseURL + "/teams/" + team.teamID + "/roster",
+			File:       "internal/ingest/espn/testdata/roster_" + team.slug + ".json",
+			Provenance: Captured,
+			Note:       "Captured from ESPN for team " + team.teamID + " (" + team.slug + ").",
+		})
+	}
+
 	for _, athlete := range week9PropAthletes {
 		fixtures = append(fixtures, Fixture{
 			Name:       "espn-gamelog-" + athlete.Slug,
@@ -627,45 +781,11 @@ func week9FeaturedResearch() []Fixture {
 			URL:        espn.DefaultWebBaseURL + "/athletes/" + athlete.AthleteID + "/gamelog",
 			File:       "internal/ingest/espn/testdata/gamelog_" + athlete.Slug + ".json",
 			Provenance: Captured,
-			Note:       "Captured from ESPN on 2026-11-11. " + athlete.Name + "'s game log, behind the featured prop board's player research page.",
+			Note:       "Captured from ESPN. " + athlete.Name + "'s game log, behind the captured prop boards' player research page.",
 		})
 	}
 
 	return fixtures
-}
-
-// week9StageScoreboards overrides the scoreboard for each later stage. Every
-// other supporting response is reused from the morning set, because a stage
-// refresh still needs lines and forecasts that are due at its clock. The files
-// are derived from the captured week 9 slate.
-var week9StageScoreboards = []Fixture{
-	{
-		Name:       "espn-week-9-scoreboard-early-loss",
-		Stage:      EarlyLoss,
-		Method:     http.MethodGet,
-		URL:        espn.DefaultBaseURL + "/scoreboard",
-		File:       "internal/ingest/espn/testdata/scoreboard_week9_live.json",
-		Provenance: Derived,
-		Note:       "Derived from the captured week 9 slate: the Madrid game is live at Atlanta 17, Cincinnati 10 and every other slate game is scheduled.",
-	},
-	{
-		Name:       "espn-week-9-scoreboard-all-clear",
-		Stage:      AllClear,
-		Method:     http.MethodGet,
-		URL:        espn.DefaultBaseURL + "/scoreboard",
-		File:       "internal/ingest/espn/testdata/scoreboard_week9_final_sunday.json",
-		Provenance: Derived,
-		Note:       "Derived from the captured week 9 slate: every Sunday game is final with a scripted score and the Monday game is scheduled.",
-	},
-	{
-		Name:       "espn-week-9-scoreboard-sunday-complete",
-		Stage:      SundayComplete,
-		Method:     http.MethodGet,
-		URL:        espn.DefaultBaseURL + "/scoreboard",
-		File:       "internal/ingest/espn/testdata/scoreboard_week9_complete.json",
-		Provenance: Derived,
-		Note:       "Derived from the captured week 9 slate: every Sunday and Monday game is final with a scripted score.",
-	},
 }
 
 // stageFixtures copies the morning supporting responses into one stage and adds
@@ -725,62 +845,63 @@ type weatherWindow struct {
 // week9Weather lists every outdoor game whose kickoff is inside the morning
 // refresh's 48-hour weather window. Indoor games need no forecast.
 func week9Weather() ([]Fixture, error) {
+	const archiveNote = "Captured from Open-Meteo archive API for the 2026 week 9 kickoff window, unedited."
 	windows := []weatherWindow{
 		{
 			name: "weather-arrowhead", venueID: "3622",
 			kickoff:    time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_arrowhead.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-hard-rock", venueID: "3948",
 			kickoff:    time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_hard_rock.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-lincoln-financial", venueID: "3806",
 			kickoff:    time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_lincoln_financial.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-northwest", venueID: "3719",
 			kickoff:    time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_northwest.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-bank-of-america", venueID: "3628",
 			kickoff:    time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_bank_of_america.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-sofi", venueID: "7065",
 			kickoff:    time.Date(2026, time.November, 8, 21, 5, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_sofi.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-gillette", venueID: "3738",
 			kickoff:    time.Date(2026, time.November, 8, 21, 25, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_gillette.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-levis", venueID: "4738",
 			kickoff:    time.Date(2026, time.November, 8, 21, 25, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_levis.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 		{
 			name: "weather-lumen", venueID: "3673",
@@ -793,8 +914,8 @@ func week9Weather() ([]Fixture, error) {
 			name: "weather-soldier", venueID: "3933",
 			kickoff:    time.Date(2026, time.November, 9, 1, 20, 0, 0, time.UTC),
 			file:       "internal/ingest/weather/testdata/forecast_soldier.json",
-			provenance: Derived,
-			note:       "Derived from the week 9 kickoff window; Open-Meteo no longer serves this forecast.",
+			provenance: Captured,
+			note:       archiveNote,
 		},
 	}
 

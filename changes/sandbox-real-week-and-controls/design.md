@@ -244,7 +244,7 @@ sandbox and server tests verify every client and stage)
 - [x] Add `internal/sandbox/derive.go` with `DeriveScoreboard` to build `morning`, `early-loss`, and `all-clear`
   scoreboards deterministically from a real captured final ESPN scoreboard, with unit tests covering status
   transitions, linescore-derived live scores, and byte-identical `sunday-complete` output.
-- [ ] Replace the hand-edited Week 9 sandbox fixtures with real completed-week captures (final ESPN scoreboard,
+- [x] Replace the hand-edited Week 9 sandbox fixtures with real completed-week captures (final ESPN scoreboard,
   pre-kickoff game lines, outdoor weather, nflverse CSVs, and multi-game prop boards, rosters, injury summaries, and
   player game logs while retaining labeled empty fallbacks), update `internal/sandbox` registry, clock, seed legs,
   and stage plans to match, and verify all four stages end to end in `internal/sandbox` and `cmd/server` tests.

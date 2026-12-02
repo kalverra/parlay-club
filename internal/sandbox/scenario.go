@@ -20,10 +20,10 @@ func EarlyLossTime() time.Time {
 	return time.Date(2026, time.November, 8, 15, 30, 0, 0, time.UTC)
 }
 
-// AllClearTime is Sunday evening after the last Sunday game, while the Monday
-// night game is still upcoming.
+// AllClearTime is Sunday night after Sunday Night Football kicks off and
+// finishes, while the Monday night game is still upcoming.
 func AllClearTime() time.Time {
-	return time.Date(2026, time.November, 9, 0, 30, 0, 0, time.UTC)
+	return time.Date(2026, time.November, 9, 5, 0, 0, 0, time.UTC)
 }
 
 // SundayCompleteTime is Monday night after the final whistle of the Monday

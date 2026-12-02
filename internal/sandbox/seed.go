@@ -31,12 +31,12 @@ type LegID string
 
 // The seeded picks, two per shared persona.
 const (
-	LegAdaBengalsML     LegID = "ada-bengals-ml"
-	LegAdaChiefsSpread  LegID = "ada-chiefs-spread"
-	LegBenEaglesML      LegID = "ben-eagles-ml"
-	LegBenRamsSpread    LegID = "ben-rams-spread"
-	LegCleoFeaturedOver LegID = "cleo-featured-over"
-	LegCleoRamsOver     LegID = "cleo-rams-over"
+	LegAdaBengalsML      LegID = "ada-bengals-ml"
+	LegAdaChiefsSpread   LegID = "ada-chiefs-spread"
+	LegBenPackersML      LegID = "ben-packers-ml"
+	LegBenRamsSpread     LegID = "ben-rams-spread"
+	LegCleoFeaturedUnder LegID = "cleo-featured-under"
+	LegCleoPackersOver   LegID = "cleo-packers-over"
 )
 
 const (
@@ -195,9 +195,9 @@ func LegDefinitions() []LegDefinition {
 			Team: new("KC"), Side: new("TEAM"), Line: new(-9.5), Odds: -112,
 		},
 		{
-			ID: LegBenEaglesML, Persona: PersonaBen,
-			GameID: "401873044", MarketType: "ML", Selection: "PHI ML",
-			Team: new("PHI"), Side: new("TEAM"), Odds: 136,
+			ID: LegBenPackersML, Persona: PersonaBen,
+			GameID: "401873049", MarketType: "ML", Selection: "GB ML",
+			Team: new("GB"), Side: new("TEAM"), Odds: 142,
 		},
 		{
 			ID: LegBenRamsSpread, Persona: PersonaBen,
@@ -205,14 +205,14 @@ func LegDefinitions() []LegDefinition {
 			Team: new("LAR"), Side: new("TEAM"), Line: new(-4.5), Odds: -120,
 		},
 		{
-			ID: LegCleoFeaturedOver, Persona: PersonaCleo,
-			GameID: FeaturedGameID, MarketType: "TOTAL", Selection: "Over 52.5",
-			Side: new("OVER"), Line: new(52.5), Odds: -108,
+			ID: LegCleoFeaturedUnder, Persona: PersonaCleo,
+			GameID: FeaturedGameID, MarketType: "TOTAL", Selection: "Under 52.5",
+			Side: new("UNDER"), Line: new(52.5), Odds: -112,
 		},
 		{
-			ID: LegCleoRamsOver, Persona: PersonaCleo,
-			GameID: "401873043", MarketType: "TOTAL", Selection: "Over 47.5",
-			Side: new("OVER"), Line: new(47.5), Odds: -112,
+			ID: LegCleoPackersOver, Persona: PersonaCleo,
+			GameID: "401873049", MarketType: "TOTAL", Selection: "Over 44.5",
+			Side: new("OVER"), Line: new(44.5), Odds: -115,
 		},
 	}
 }

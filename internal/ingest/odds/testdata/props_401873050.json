@@ -1,0 +1,89 @@
+[
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "fanduel",
+    "player": "Baker Mayfield",
+    "market_key": "player_pass_yds",
+    "period": "FULL",
+    "line": 244.5,
+    "over_price": -115,
+    "under_price": -105,
+    "over_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030116&selectionId=301161",
+    "over_sid": "301161",
+    "under_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030116&selectionId=301162",
+    "under_sid": "301162"
+  },
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "draftkings",
+    "player": "Baker Mayfield",
+    "market_key": "player_pass_tds",
+    "period": "FULL",
+    "line": 1.5,
+    "over_price": -125,
+    "under_price": -105
+  },
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "fanduel",
+    "player": "Caleb Williams",
+    "market_key": "player_pass_yds",
+    "period": "FULL",
+    "line": 232.5,
+    "over_price": -110,
+    "under_price": -110,
+    "over_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030117&selectionId=301171",
+    "over_sid": "301171",
+    "under_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030117&selectionId=301172",
+    "under_sid": "301172"
+  },
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "fanduel",
+    "player": "Rome Odunze",
+    "market_key": "player_reception_yds",
+    "period": "FULL",
+    "line": 61.5,
+    "over_price": -115,
+    "under_price": -105,
+    "over_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030118&selectionId=301181",
+    "over_sid": "301181",
+    "under_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030118&selectionId=301182",
+    "under_sid": "301182"
+  },
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "draftkings",
+    "player": "Rome Odunze",
+    "market_key": "player_receptions",
+    "period": "FULL",
+    "line": 4.5,
+    "over_price": -120,
+    "under_price": -110
+  },
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "fanduel",
+    "player": "Rome Odunze",
+    "market_key": "player_anytime_td",
+    "period": "FULL",
+    "line": 0.5,
+    "over_price": 145,
+    "over_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030119&selectionId=301191",
+    "over_sid": "301191"
+  },
+  {
+    "event_id": "9760d8f19f84bfee300a74ceb656c95d",
+    "bookmaker": "fanduel",
+    "player": "Chicago Bears",
+    "market_key": "team_totals",
+    "period": "FULL",
+    "line": 26.5,
+    "over_price": -110,
+    "under_price": -110,
+    "over_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030120&selectionId=301201",
+    "over_sid": "301201",
+    "under_link": "https://sportsbook.fanduel.com/addToBetslip?marketId=42.57820030120&selectionId=301202",
+    "under_sid": "301202"
+  }
+]

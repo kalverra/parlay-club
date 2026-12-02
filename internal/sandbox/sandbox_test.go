@@ -28,7 +28,7 @@ func TestWeek9RegistryPreloadsEveryResponse(t *testing.T) {
 	t.Parallel()
 
 	fixtures := week9Registry(t).Fixtures()
-	require.Len(t, fixtures, 100, "the morning set plus a full response set for each later stage")
+	require.Len(t, fixtures, 212, "the morning set plus a full response set for each later stage")
 
 	names := make(map[string]bool, len(fixtures))
 	byStage := make(map[sandbox.Stage][]sandbox.Fixture, len(sandbox.Stages()))
@@ -53,13 +53,18 @@ func TestWeek9RegistryPreloadsEveryResponse(t *testing.T) {
 
 	assert.Equal(
 		t,
-		57,
+		189,
 		captured,
-		"morning captures plus the reused events, lines, nflverse CSVs, Lumen forecast, and research in each stage",
+		"captured final scoreboard, events, lines, nflverse CSVs, 10 outdoor forecasts, 10 rosters, 5 summaries, and 16 game logs",
 	)
-	assert.Equal(t, 43, derived, "scripted scoreboards, the hand-built props board, and derived forecasts")
+	assert.Equal(
+		t,
+		23,
+		derived,
+		"derived stage scoreboards (morning/early-loss/all-clear) and prop boards across 5 games",
+	)
 	for _, stage := range sandbox.Stages() {
-		assert.Len(t, byStage[stage], 25, "stage %s has a complete response set", stage)
+		assert.Len(t, byStage[stage], 53, "stage %s has a complete response set", stage)
 		scoreboards := 0
 		for _, fixture := range byStage[stage] {
 			assert.Equal(t, stage, fixture.Stage, fixture.Name)
@@ -85,15 +90,15 @@ func TestWeek9StageScoreboardsReplayCoherentGames(t *testing.T) {
 	}{
 		{
 			stage: sandbox.EarlyLoss, wantLive: 1, wantFinal: 1, wantScheduled: 13,
-			featuredStatus: espn.Live, homeScore: 17, awayScore: 10,
+			featuredStatus: espn.Live, homeScore: 17, awayScore: 31,
 		},
 		{
 			stage: sandbox.AllClear, wantLive: 0, wantFinal: 14, wantScheduled: 1,
-			featuredStatus: espn.Final, homeScore: 24, awayScore: 31,
+			featuredStatus: espn.Final, homeScore: 17, awayScore: 34,
 		},
 		{
 			stage: sandbox.SundayComplete, wantLive: 0, wantFinal: 15, wantScheduled: 0,
-			featuredStatus: espn.Final, homeScore: 24, awayScore: 31,
+			featuredStatus: espn.Final, homeScore: 17, awayScore: 34,
 		},
 	}
 
@@ -152,7 +157,7 @@ func TestWeek9ScoreboardReplaysThroughESPN(t *testing.T) {
 	assert.Equal(t, "401873037", first.ID)
 	assert.Equal(t, "BAL", first.Home.Abbreviation)
 	assert.Equal(t, "JAX", first.Away.Abbreviation)
-	assert.Equal(t, espn.Final, first.Status)
+	assert.Equal(t, espn.Scheduled, first.Status)
 	assert.Equal(t, "M&T Bank Stadium", first.Venue.Name)
 
 	last := board.Games[len(board.Games)-1]
@@ -161,7 +166,7 @@ func TestWeek9ScoreboardReplaysThroughESPN(t *testing.T) {
 	assert.Equal(t, "BUF", last.Away.Abbreviation)
 	assert.Equal(t, espn.Scheduled, last.Status)
 
-	for _, game := range board.Games[1:] {
+	for _, game := range board.Games {
 		assert.Equal(t, espn.Scheduled, game.Status, game.ID)
 	}
 }
@@ -244,10 +249,11 @@ func TestWeek9WeatherReplaysEveryMorningForecast(t *testing.T) {
 		PrecipIN:    0.028,
 	}, forecasts["401873048"], "the captured Lumen Field forecast")
 	assert.Equal(t, weather.Forecast{
-		TempF:       58.2,
-		WindMPH:     11.2,
-		WindGustMPH: 19.5,
-	}, forecasts["401873045"], "the derived Arrowhead forecast")
+		TempF:       59.5,
+		WindMPH:     2.6,
+		WindGustMPH: 10.7,
+		PrecipIN:    0,
+	}, forecasts["401873045"], "the captured Arrowhead archive forecast")
 }
 
 func TestWeek9FeaturedPropsReplayThroughParlayAPI(t *testing.T) {
@@ -327,6 +333,18 @@ func TestWeek9FeaturedResearchReplaysRostersSummaryAndLogs(t *testing.T) {
 		{name: "Ja'Marr Chase", athleteID: "4362628"},
 		{name: "Tee Higgins", athleteID: "4239993"},
 		{name: "Evan McPherson", athleteID: "4360234"},
+		{name: "Patrick Mahomes", athleteID: "3139477"},
+		{name: "Rashee Rice", athleteID: "4428331"},
+		{name: "Breece Hall", athleteID: "4427366"},
+		{name: "Matthew Stafford", athleteID: "12483"},
+		{name: "Puka Nacua", athleteID: "4426515"},
+		{name: "Jayden Daniels", athleteID: "4426348"},
+		{name: "Jordan Love", athleteID: "4036378"},
+		{name: "Christian Watson", athleteID: "4248528"},
+		{name: "Drake Maye", athleteID: "4431452"},
+		{name: "Baker Mayfield", athleteID: "3052587"},
+		{name: "Caleb Williams", athleteID: "4431611"},
+		{name: "Rome Odunze", athleteID: "4431299"},
 	}
 	for _, log := range logs {
 		got, err := client.GameLog(t.Context(), log.athleteID)
@@ -334,6 +352,25 @@ func TestWeek9FeaturedResearchReplaysRostersSummaryAndLogs(t *testing.T) {
 		assert.Equal(t, log.athleteID, got.AthleteID)
 		assert.Positive(t, got.GamesPlayed, log.name)
 		assert.NotEmpty(t, got.Markets, log.name)
+	}
+
+	// Verify multi-game prop boards and injury summaries across early, late, and primetime games.
+	oddsClient := odds.NewClient("", "synthetic-sandbox-key", replayClient(t))
+	for _, extra := range []struct{ gameID, eventID string }{
+		{gameID: "401873045", eventID: "e354e6a04b1cb9c96e549b863debb92e"},
+		{gameID: "401873043", eventID: "89de07377e0aa8ffaa2ae6a7dc0855cc"},
+		{gameID: "401873049", eventID: "2922c573ec3df8466c4a34975e446898"},
+		{gameID: "401873050", eventID: "9760d8f19f84bfee300a74ceb656c95d"},
+	} {
+		props, _, err := oddsClient.Props(t.Context(), extra.eventID)
+		require.NoError(t, err, extra.gameID)
+		assert.NotEmpty(t, props, extra.gameID)
+
+		injRaw, err := client.SummaryInjuries(t.Context(), extra.gameID)
+		require.NoError(t, err, extra.gameID)
+		injTeams, err := espn.ParseInjuries(injRaw)
+		require.NoError(t, err, extra.gameID)
+		assert.Len(t, injTeams, 2, extra.gameID)
 	}
 }
 

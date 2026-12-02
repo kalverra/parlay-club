@@ -332,6 +332,16 @@ func TestSandboxFeaturedGameResearchReplaysWithoutAMiss(t *testing.T) {
 	log, err := store.PlayerGameLog(t.Context(), athleteID)
 	require.NoError(t, err)
 	assert.Positive(t, log.GamesPlayed, "player research has last-5 games")
+
+	// Multi-game props, rosters, and injury summaries resolve across early, late, and primetime games.
+	for _, gameID := range []string{"401873045", "401873043", "401873049", "401873050"} {
+		require.NoError(t, runtime.refresher.SyncGameProps(t.Context(), gameID), gameID)
+		require.NoError(t, runtime.refresher.SyncGameResearch(t.Context(), gameID), gameID)
+		g, err := store.GameByID(t.Context(), gameID)
+		require.NoError(t, err, gameID)
+		require.NotNil(t, g.InjuriesJSON, gameID)
+		assert.NotEqual(t, "[]", *g.InjuriesJSON, gameID)
+	}
 }
 
 func TestSandboxUncapturedGameResearchFallsBackToEmpty(t *testing.T) {
@@ -756,7 +766,7 @@ func TestSandboxActivityNamesTheActingPersona(t *testing.T) {
 
 	ben, ok := seed.Person(sandbox.PersonaBen)
 	require.True(t, ok)
-	legID := seed.Legs[sandbox.LegBenEaglesML]
+	legID := seed.Legs[sandbox.LegBenPackersML]
 	graded := app.request(t, client, http.MethodPut,
 		fmt.Sprintf("/legs/%d/result", legID),
 		url.Values{"result": {string(parlay.Lost)}}, true)
@@ -958,7 +968,7 @@ func TestSandboxStagesApplyDirectly(t *testing.T) {
 				require.NotNil(t, featured.HomeScore)
 				require.NotNil(t, featured.AwayScore)
 				assert.Equal(t, 17, *featured.HomeScore)
-				assert.Equal(t, 10, *featured.AwayScore)
+				assert.Equal(t, 31, *featured.AwayScore)
 
 				slip, err := store.SlipByID(t.Context(), seed.Slip.ID)
 				require.NoError(t, err)
