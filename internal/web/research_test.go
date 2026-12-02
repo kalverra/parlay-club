@@ -510,6 +510,7 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 
 	fixture := newSlipFixture(t, 2)
 	upcomingGame := addGame(t, fixture, gameKickoff())
+	seedResearchExplorer(t, fixture, upcomingGame)
 	startedGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
 		ID:        "401772099",
 		WeekID:    fixture.week.ID,
@@ -586,8 +587,9 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	// Upcoming non-OTHER legs link to /research/bet with from and slip_id.
-	expectedPlayerHref := "/research/bet?" + url.Values{
+	// Upcoming non-OTHER legs expand an inline preview at /research/bet/preview
+	// that links to /research/bet with from and slip_id.
+	playerQuery := url.Values{
 		"from":        {slipPath},
 		"game_id":     {upcomingGame.ID},
 		"market":      {"PASS_YDS"},
@@ -596,7 +598,7 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 		"side":        {"OVER"},
 		"slip_id":     {slipIDText},
 	}.Encode()
-	expectedSpreadHref := "/research/bet?" + url.Values{
+	spreadQuery := url.Values{
 		"from":    {slipPath},
 		"game_id": {upcomingGame.ID},
 		"market":  {"SPREAD"},
@@ -604,11 +606,24 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 		"slip_id": {slipIDText},
 		"team":    {"BUF"},
 	}.Encode()
+	expectedPlayerPreview := "/research/bet/preview?" + playerQuery
+	expectedSpreadPreview := "/research/bet/preview?" + spreadQuery
+	expectedPlayerHref := "/research/bet?" + playerQuery
 	escapeAttrURL := func(u string) string {
 		return strings.ReplaceAll(strings.ReplaceAll(u, "&", "&amp;"), "+", "&#43;")
 	}
-	assert.Contains(t, body, escapeAttrURL(expectedPlayerHref))
-	assert.Contains(t, body, escapeAttrURL(expectedSpreadHref))
+	assert.Contains(t, body, `hx-get="`+escapeAttrURL(expectedPlayerPreview)+`"`)
+	assert.Contains(t, body, `hx-get="`+escapeAttrURL(expectedSpreadPreview)+`"`)
+	assert.Contains(t, body, `hx-trigger="click once"`)
+
+	// Opening the preview loads the inline summary and links to the detailed research page.
+	previewReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, expectedPlayerPreview, nil)
+	previewRec := httptest.NewRecorder()
+	handler.ServeHTTP(previewRec, previewReq)
+	assert.Equal(t, http.StatusOK, previewRec.Code)
+	assert.Contains(t, previewRec.Body.String(), escapeAttrURL(expectedPlayerHref))
+	assert.Contains(t, previewRec.Body.String(), "Full breakdown &amp; charts &rarr;")
+
 	// OTHER and kicked-off legs fall back to /research player or game sheets.
 	assert.Contains(t, body, "/research?game_id="+upcomingGame.ID+"&amp;leg_id="+strconv.FormatInt(otherLeg.ID, 10))
 	assert.Contains(
@@ -619,7 +634,7 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 			10,
 		)+"&amp;line=60.5&amp;market=RUSH_YDS&amp;player_id=4361529",
 	)
-	assert.Contains(t, body, "Research &rarr;")
+	assert.Contains(t, body, "<span>Research</span>")
 }
 
 func TestResearchGameRendersLogosAndPortraits(t *testing.T) {

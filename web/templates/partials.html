@@ -773,13 +773,6 @@
                     {{end}}
                   </span>
                 {{end}}
-                {{if .ResearchURL}}
-                  <a
-                    href="{{.ResearchURL}}"
-                    class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
-                    >Research &rarr;</a
-                  >
-                {{end}}
                 {{if .AddURL}}
                   <button
                     type="button"
@@ -826,6 +819,37 @@
                   <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                     {{resultLabel .Result .GradedBy}}
                   </span>
+                {{end}}
+                {{if .ResearchPreviewURL}}
+                  <details class="group open:basis-full">
+                    <summary
+                      hx-get="{{.ResearchPreviewURL}}"
+                      hx-trigger="click once"
+                      hx-target="next [data-bet-preview-body]"
+                      hx-swap="innerHTML"
+                      class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden"
+                    >
+                      <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                        <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+                      </svg>
+                      <span>Research</span>
+                      <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+                    </summary>
+                    <div class="mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
+                      <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+                    </div>
+                  </details>
+                {{else if .ResearchURL}}
+                  <a
+                    href="{{.ResearchURL}}"
+                    class="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft"
+                  >
+                    <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                      <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+                    </svg>
+                    <span>Research</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </a>
                 {{end}}
               </div>
               {{with .Live}}

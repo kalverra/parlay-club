@@ -311,30 +311,31 @@ type SlipMemberView struct {
 
 // LegView is one leg row.
 type LegView struct {
-	ID              int64
-	Selection       string
-	SideBadge       string
-	SideClass       string
-	Odds            string
-	ImpliedChance   string
-	ImpliedHuman    string
-	SplitLine       string
-	Review          LegReviewView
-	Result          string
-	GradedBy        string
-	Owner           User
-	OwnerName       string
-	CanEdit         bool
-	CanGrade        bool
-	ResearchURL     string
-	AddURL          string
-	PlayerHeadshot  string
-	PlayerInitials  string
-	TeamLogo        string
-	MatchupAwayLogo string
-	MatchupHomeLogo string
-	Votes           VoteView
-	Live            *LegLiveView
+	ID                 int64
+	Selection          string
+	SideBadge          string
+	SideClass          string
+	Odds               string
+	ImpliedChance      string
+	ImpliedHuman       string
+	SplitLine          string
+	Review             LegReviewView
+	Result             string
+	GradedBy           string
+	Owner              User
+	OwnerName          string
+	CanEdit            bool
+	CanGrade           bool
+	ResearchURL        string
+	ResearchPreviewURL string
+	AddURL             string
+	PlayerHeadshot     string
+	PlayerInitials     string
+	TeamLogo           string
+	MatchupAwayLogo    string
+	MatchupHomeLogo    string
+	Votes              VoteView
+	Live               *LegLiveView
 }
 
 // LegLiveView summarizes live or settled progress for one leg row.
@@ -2678,25 +2679,26 @@ func legViews(
 			}
 		}
 		view := LegView{
-			ID:            leg.ID,
-			Selection:     leg.Selection,
-			SideBadge:     sideBadge,
-			SideClass:     sideClass,
-			Odds:          formatOdds(leg.Odds),
-			ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
-			ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
-			SplitLine:     splitLines[leg.ID],
-			Review:        legReviews[leg.ID],
-			Result:        string(leg.Result),
-			GradedBy:      legGradedBy(leg.GradedBy),
-			Owner:         owners[leg.UserID],
-			OwnerName:     names[leg.UserID],
-			CanEdit:       canEdit,
-			CanGrade:      viewerIsMember,
-			ResearchURL:   legResearchURL(leg, media, slipID, now),
-			AddURL:        addURL,
-			Votes:         legVoteView(votes, leg, canVote),
-			Live:          legLiveView(legProgs[leg.ID], liveMode),
+			ID:                 leg.ID,
+			Selection:          leg.Selection,
+			SideBadge:          sideBadge,
+			SideClass:          sideClass,
+			Odds:               formatOdds(leg.Odds),
+			ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
+			ImpliedHuman:       formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
+			SplitLine:          splitLines[leg.ID],
+			Review:             legReviews[leg.ID],
+			Result:             string(leg.Result),
+			GradedBy:           legGradedBy(leg.GradedBy),
+			Owner:              owners[leg.UserID],
+			OwnerName:          names[leg.UserID],
+			CanEdit:            canEdit,
+			CanGrade:           viewerIsMember,
+			ResearchURL:        legResearchURL(leg, media, slipID, now),
+			ResearchPreviewURL: legResearchPreviewURL(leg, media, slipID, now),
+			AddURL:             addURL,
+			Votes:              legVoteView(votes, leg, canVote),
+			Live:               legLiveView(legProgs[leg.ID], liveMode),
 		}
 		applyLegMedia(&view, leg, media)
 		byUser[leg.UserID] = append(byUser[leg.UserID], view)
@@ -2738,14 +2740,29 @@ func applyLegMedia(view *LegView, leg db.Leg, media legMediaIndex) {
 	}
 }
 
+func legHasBetResearch(leg db.Leg, media legMediaIndex, now time.Time) bool {
+	if leg.MarketType == "" || leg.MarketType == "OTHER" || leg.GameID == nil || *leg.GameID == "" {
+		return false
+	}
+	game, ok := media.games[*leg.GameID]
+	return ok && now.Before(game.Kickoff)
+}
+
+// legResearchPreviewURL builds the inline preview URL for an upcoming non-OTHER
+// leg so slip rows can expand line drivers in place before linking to /research/bet.
+func legResearchPreviewURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time) string {
+	if !legHasBetResearch(leg, media, now) {
+		return ""
+	}
+	return betPreviewHref(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID)
+}
+
 // legResearchURL links an active non-OTHER leg to /research/bet and falls back
 // to the player or game research sheet once kicked off or for OTHER legs.
 func legResearchURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time) string {
-	if leg.MarketType != "" && leg.MarketType != "OTHER" && leg.GameID != nil && *leg.GameID != "" {
-		if game, ok := media.games[*leg.GameID]; ok && now.Before(game.Kickoff) {
-			if href := betResearchHref(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID); href != "" {
-				return href
-			}
+	if legHasBetResearch(leg, media, now) {
+		if href := betResearchHref(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID); href != "" {
+			return href
 		}
 	}
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
