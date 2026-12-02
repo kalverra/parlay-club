@@ -40,9 +40,18 @@ const bugReportColumns = `
 
 // GenerateBugReportToken generates a 16-byte cryptographically secure random token (32 hex chars).
 func GenerateBugReportToken() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
+	token, err := randomHexToken(16)
+	if err != nil {
 		return "", fmt.Errorf("generate bug report token: %w", err)
+	}
+	return token, nil
+}
+
+// randomHexToken returns a cryptographically random hex-encoded token of n bytes.
+func randomHexToken(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
 	}
 	return hex.EncodeToString(b), nil
 }

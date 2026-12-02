@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 26
+const latestSchemaVersion = 27
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -938,6 +938,53 @@ func TestMigration0026SlipPlaced(t *testing.T) {
 		"SELECT placed_at FROM slip_members WHERE slip_id = 10 AND user_id = 1").Scan(&placedAt))
 	assert.True(t, placedAt.Valid)
 	assert.Equal(t, "2026-11-07T17:30:00Z", placedAt.String)
+}
+
+func TestMigration0027SlipShareToken(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0026 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0027" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 26")
+	require.NoError(t, err)
+
+	// Seed pre-0027 slips without share_token.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color) VALUES (1, 'Ada', 'sky');
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026201, 2026, 2, 1);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (10, 1, 2026201, 'Week 1');
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (11, 1, 2026201, 'Week 1b');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Existing slips default share_token to NULL, and multiple NULLs are allowed.
+	var token sql.NullString
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT share_token FROM slips WHERE id = 10").Scan(&token))
+	assert.False(t, token.Valid)
+
+	// Unique partial index rejects duplicate non-NULL tokens.
+	_, err = database.ExecContext(t.Context(),
+		"UPDATE slips SET share_token = 'abc123' WHERE id = 10")
+	require.NoError(t, err)
+	_, err = database.ExecContext(t.Context(),
+		"UPDATE slips SET share_token = 'abc123' WHERE id = 11")
+	require.Error(t, err)
 }
 
 // schemaVersion reads PRAGMA user_version, the migration runner's record of the

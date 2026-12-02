@@ -1,6 +1,8 @@
 package db_test
 
 import (
+	"encoding/hex"
+	"sync"
 	"testing"
 	"time"
 
@@ -886,4 +888,96 @@ func TestRecentSlipsForGroupOrdersByWeekAndIDAndHonorsLimit(t *testing.T) {
 	require.Len(t, all, 4)
 	assert.Equal(t, s1.ID, all[3].Slip.ID)
 	assert.Equal(t, week8, all[3].Week)
+}
+
+func TestEnsureSlipShareTokenIdempotentAndConcurrent(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 11)
+	slipA := createTestSlip(t, store, group, week, "Slip A", 2, ada)
+	slipB := createTestSlip(t, store, group, week, "Slip B", 2, ada)
+
+	// Missing slip returns ErrSlipNotFound.
+	_, err := store.EnsureSlipShareToken(t.Context(), 999999)
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+
+	// Concurrent calls all converge on the same 32-char hex token.
+	const workers = 8
+	tokens := make([]string, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := range workers {
+		go func(idx int) {
+			defer wg.Done()
+			tokens[idx], errs[idx] = store.EnsureSlipShareToken(t.Context(), slipA.ID)
+		}(i)
+	}
+	wg.Wait()
+
+	for i := range workers {
+		require.NoError(t, errs[i])
+		assert.Equal(t, tokens[0], tokens[i])
+	}
+	assert.Len(t, tokens[0], 32)
+	_, err = hex.DecodeString(tokens[0])
+	require.NoError(t, err)
+
+	// Sequential call returns the same token.
+	again, err := store.EnsureSlipShareToken(t.Context(), slipA.ID)
+	require.NoError(t, err)
+	assert.Equal(t, tokens[0], again)
+
+	// Distinct slip gets a distinct token.
+	otherToken, err := store.EnsureSlipShareToken(t.Context(), slipB.ID)
+	require.NoError(t, err)
+	assert.NotEqual(t, tokens[0], otherToken)
+}
+
+func TestSlipByShareToken(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 12)
+
+	now := time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)
+	_, err := store.UpsertGame(t.Context(), db.Game{
+		ID:         "g-wk12",
+		WeekID:     week.ID,
+		HomeTeam:   "BUF",
+		AwayTeam:   "KC",
+		HomeName:   "Buffalo Bills",
+		AwayName:   "Kansas City Chiefs",
+		HomeESPNID: "2",
+		AwayESPNID: "12",
+		Kickoff:    now.Add(24 * time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  now,
+	})
+	require.NoError(t, err)
+
+	slip, err := store.CreateSlipWithGames(
+		t.Context(), group.ID, week.ID, nil, "Custom Share Slip",
+		db.SlateScopeCustom, 2, []int64{ada.ID}, []string{"g-wk12"},
+	)
+	require.NoError(t, err)
+
+	// Empty and unknown tokens return ErrSlipNotFound.
+	_, err = store.SlipByShareToken(t.Context(), "")
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+	_, err = store.SlipByShareToken(t.Context(), "nonexistent-token")
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+
+	token, err := store.EnsureSlipShareToken(t.Context(), slip.ID)
+	require.NoError(t, err)
+
+	found, err := store.SlipByShareToken(t.Context(), token)
+	require.NoError(t, err)
+	assert.Equal(t, slip, found)
+	assert.Equal(t, []string{"g-wk12"}, found.GameIDs)
 }

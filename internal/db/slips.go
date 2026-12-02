@@ -322,6 +322,54 @@ func (s *Store) SlipByID(ctx context.Context, id int64) (Slip, error) {
 	return slip, nil
 }
 
+// EnsureSlipShareToken returns the slip's stable share token, generating and
+// persisting a 16-byte random hex token if none is set yet. Concurrent callers
+// never overwrite an existing token. A missing slip wraps ErrSlipNotFound.
+func (s *Store) EnsureSlipShareToken(ctx context.Context, slipID int64) (string, error) {
+	token, err := randomHexToken(16)
+	if err != nil {
+		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
+	}
+	if _, err := s.conn().ExecContext(ctx,
+		"UPDATE slips SET share_token = ? WHERE id = ? AND share_token IS NULL",
+		token, slipID,
+	); err != nil {
+		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
+	}
+
+	var stored sql.NullString
+	err = s.conn().QueryRowContext(ctx,
+		"SELECT share_token FROM slips WHERE id = ?", slipID,
+	).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("slip %d: %w", slipID, ErrSlipNotFound)
+	}
+	if err != nil {
+		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
+	}
+	return stored.String, nil
+}
+
+// SlipByShareToken returns the slip matching token. An empty or unknown token
+// wraps ErrSlipNotFound.
+func (s *Store) SlipByShareToken(ctx context.Context, token string) (Slip, error) {
+	if token == "" {
+		return Slip{}, fmt.Errorf("slip by share token: %w", ErrSlipNotFound)
+	}
+	slip, err := scanSlip(s.readConn().QueryRowContext(ctx,
+		"SELECT"+slipColumns+" FROM slips WHERE share_token = ?", token))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Slip{}, fmt.Errorf("slip by share token: %w", ErrSlipNotFound)
+	}
+	if err != nil {
+		return Slip{}, fmt.Errorf("slip by share token: %w", err)
+	}
+	if err := s.hydrateSlipGameIDs(ctx, &slip); err != nil {
+		return Slip{}, fmt.Errorf("slip by share token: %w", err)
+	}
+	return slip, nil
+}
+
 // SlipsForWeek returns a group's slips in one week, newest first.
 func (s *Store) SlipsForWeek(ctx context.Context, groupID, weekID int64) ([]Slip, error) {
 	rows, err := s.readConn().QueryContext(ctx,
