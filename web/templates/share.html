@@ -1,5 +1,5 @@
 {{define "content"}}
-<section class="space-y-3" data-share-page>
+<section class="space-y-3" data-share-page{{if .Slip}} data-live-mode="{{.Slip.LiveMode}}"{{end}}>
   {{if .Slip}}
     {{template "slip-share-view" .}}
   {{end}}

@@ -248,6 +248,7 @@ type SlipView struct {
 	LiveMode         bool
 	LiveUpdatedISO   string
 	LiveUpdatedLabel string
+	ShareURL         string
 	PlacedCount      int
 	MemberCount      int
 	PickedCount      int
@@ -2176,6 +2177,15 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		return SlipPage{}, err
 	}
 
+	shareToken, err := h.deps.Store.EnsureSlipShareToken(ctx, slip.ID)
+	if err != nil {
+		return SlipPage{}, err
+	}
+	var shareURL string
+	if shareToken != "" {
+		shareURL = "/s/" + shareToken
+	}
+
 	var processOutcome ProcessOutcomeView
 	if slip.Status == db.SlipGraded && h.deps.Store != nil && h.deps.ReplayCache != nil {
 		if week, weekErr := h.deps.Store.WeekByID(ctx, slip.WeekID); weekErr == nil {
@@ -2199,6 +2209,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		LiveMode:         liveMode,
 		LiveUpdatedISO:   liveUpdatedISO,
 		LiveUpdatedLabel: liveUpdatedLabel,
+		ShareURL:         shareURL,
 		PlacedCount:      placedCount,
 		MemberCount:      len(members),
 		PickedCount:      len(legs),

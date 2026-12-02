@@ -157,7 +157,7 @@ Share API fallbacks.)
 Risk: medium (Client-side DOM-to-canvas rendering and `navigator.share({ files })` vary across browsers and are only
 partially exercised by Go template tests.)
 
-- [ ] Add the **Share** button to normal and Live slip headers, the share `<dialog>` sheet, and `#slip-share-card` in
+- [x] Add the **Share** button to normal and Live slip headers, the share `<dialog>` sheet, and `#slip-share-card` in
   `web/templates`, wired with `SlipView.ShareURL` from `EnsureSlipShareToken`, with `internal/web` tests for Live,
   Settled, and Open states.
 - [ ] Wire `web/static/app.js` to capture `#slip-share-card` as a PNG via `loadHtml2Canvas()` and share the image or

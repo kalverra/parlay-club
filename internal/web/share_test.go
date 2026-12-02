@@ -2,9 +2,11 @@ package web_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -346,4 +348,180 @@ func TestShareHandlerSettledSlip(t *testing.T) {
 	assert.Contains(t, body, "BUF ML")
 	assert.Contains(t, body, `data-slip-review`)
 	assertPublicShareIsolation(t, body)
+}
+
+func assertSlipShareMarkup(t *testing.T, body, shareURL string) string {
+	t.Helper()
+
+	assert.Contains(t, body, `data-share-open`)
+	assert.Contains(t, body, fmt.Sprintf(`data-share-url="%s"`, shareURL))
+	assert.Contains(t, body, `aria-controls="slip-share-dialog"`)
+	assert.Contains(t, body, `<dialog id="slip-share-dialog"`)
+	assert.Contains(t, body, `data-share-copy-link`)
+	assert.Contains(t, body, `data-share-card-image`)
+
+	cardStart := strings.Index(body, `id="slip-share-card"`)
+	require.NotEqual(t, -1, cardStart, "expected #slip-share-card in response")
+	cardEnd := strings.Index(body[cardStart:], `</dialog>`)
+	require.NotEqual(t, -1, cardEnd, "expected closing </dialog> after #slip-share-card")
+	card := body[cardStart : cardStart+cardEnd]
+	assert.Contains(t, card, `Sunday Parlay Club`)
+	assert.NotContains(t, card, `<form`)
+	assert.NotContains(t, card, `hx-post=`)
+	return card
+}
+
+func TestAuthenticatedSlipShareUI(t *testing.T) {
+	t.Parallel()
+
+	t.Run("open", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 15, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:       "2026-w6-buf-kc-open",
+			WeekID:   fixture.week.ID,
+			HomeTeam: "BUF",
+			AwayTeam: "KC",
+			Kickoff:  now.Add(2 * time.Hour),
+			Status:   db.GameScheduled,
+		})
+		require.NoError(t, err)
+
+		_, err = fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Team:       new("BUF"),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+
+		token, err := fixture.store.EnsureSlipShareToken(ctx, fixture.slip.ID)
+		require.NoError(t, err)
+		require.Len(t, token, 32)
+		shareURL := "/s/" + token
+
+		card := assertSlipShareMarkup(t, rec.Body.String(), shareURL)
+		assert.Contains(t, card, fixture.slip.Name)
+		assert.Contains(t, card, "BUF ML")
+		assert.Contains(t, card, "1/1 picks")
+		assert.Contains(t, card, "OPEN")
+
+		// Token remains stable across repeated renders.
+		recAgain := httptest.NewRecorder()
+		reqAgain := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(recAgain, reqAgain)
+		require.Equal(t, http.StatusOK, recAgain.Code)
+		assert.Contains(t, recAgain.Body.String(), fmt.Sprintf(`data-share-url="%s"`, shareURL))
+	})
+
+	t.Run("live", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 18, 30, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-kc-live",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(-30 * time.Minute),
+			Status:    db.GameLive,
+			Period:    new(2),
+			Clock:     new("7:00"),
+			HomeScore: new(14),
+			AwayScore: new(10),
+		})
+		require.NoError(t, err)
+
+		_, err = fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Team:       new("BUF"),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+
+		token, err := fixture.store.EnsureSlipShareToken(ctx, fixture.slip.ID)
+		require.NoError(t, err)
+		shareURL := "/s/" + token
+
+		body := rec.Body.String()
+		assert.Contains(t, body, `data-live-header`)
+		card := assertSlipShareMarkup(t, body, shareURL)
+		assert.Contains(t, card, `data-live-header`)
+		assert.Contains(t, card, `data-live-status`)
+		assert.Contains(t, card, "10 - 14")
+		assert.Contains(t, card, "BUF ML")
+	})
+
+	t.Run("settled", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-kc-final",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(-18 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(27),
+			AwayScore: new(20),
+		})
+		require.NoError(t, err)
+
+		leg, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Team:       new("BUF"),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.SetLegResult(ctx, leg.ID, parlay.Won, "auto"))
+		require.NoError(t, fixture.store.SetSlipGrade(ctx, fixture.slip.ID, parlay.Won, db.SlipGraded))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+
+		token, err := fixture.store.EnsureSlipShareToken(ctx, fixture.slip.ID)
+		require.NoError(t, err)
+		shareURL := "/s/" + token
+
+		card := assertSlipShareMarkup(t, rec.Body.String(), shareURL)
+		assert.Contains(t, card, "WON")
+		assert.Contains(t, card, `data-process-outcome=`)
+		assert.Contains(t, card, `data-slip-review`)
+		assert.Contains(t, card, "BUF ML")
+	})
 }
