@@ -229,7 +229,7 @@ func (a *sandboxApp) cookieIDs(t *testing.T, client *http.Client) (int64, int64)
 func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 	t.Parallel()
 
-	database, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
+	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
 
 	assert.Equal(t, sandbox.Morning, runtime.scenario.Stage())
 	assert.Equal(t, sandbox.MorningTime(), runtime.scenario.Now())
@@ -277,7 +277,13 @@ func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 
 	responses, err := store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
 	require.NoError(t, err)
-	assert.Empty(t, responses, "replayed calls never enter the response archive")
+	assert.NotEmpty(t, responses, "pre-kickoff history and active week archives are seeded")
+	for _, resp := range responses {
+		assert.True(t,
+			resp.Key == db.ArchiveOddsLinesKey || strings.HasPrefix(resp.Key, "espn:roster:"),
+			"unexpected replayed call in archive: %s", resp.Key,
+		)
+	}
 
 	saved, err := runtime.state.Load(t.Context())
 	require.NoError(t, err)
@@ -290,7 +296,9 @@ func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, db.SlipOpen, slip.Status, "the morning slip stays editable")
 	assert.Equal(t, parlay.Pending, slip.Result)
-	assert.Equal(t, len(seed.Legs), countRows(t, database, "legs"))
+	slipLegs, err := store.LegsForSlip(t.Context(), seed.Slip.ID)
+	require.NoError(t, err)
+	assert.Len(t, slipLegs, len(seed.Legs))
 }
 
 func TestSandboxFeaturedGameResearchReplaysWithoutAMiss(t *testing.T) {
@@ -474,13 +482,13 @@ func TestSandboxResetRebuildsRepeatably(t *testing.T) {
 	assert.Len(t, mustActiveUsers(t, store), 4)
 	assert.Equal(t, 5, countRows(t, database, "groups"), "three solos, one shared, one outsider")
 	assert.Equal(t, 7, countRows(t, database, "group_members"))
-	assert.Equal(t, 1, countRows(t, database, "slips"))
-	assert.Equal(t, 6, countRows(t, database, "legs"))
+	assert.Equal(t, 5, countRows(t, database, "slips"))
+	assert.Equal(t, 30, countRows(t, database, "legs"))
 	assert.Equal(t, 6, countRows(t, database, "activity"))
-	assert.Equal(t, 0, countRows(t, database, "api_responses"))
-	assert.Equal(t, 0, countRows(t, database, "api_bodies"))
-	assert.Equal(t, 1, countRows(t, database, "weeks"))
-	assert.Equal(t, 15, countRows(t, database, "games"))
+	assert.Equal(t, 55, countRows(t, database, "api_responses"))
+	assert.Equal(t, 15, countRows(t, database, "api_bodies"))
+	assert.Equal(t, 5, countRows(t, database, "weeks"))
+	assert.Equal(t, 27, countRows(t, database, "games"))
 	assert.Equal(t, 1, countRows(t, database, "sandbox_state"))
 	assertSandboxSync(t, database, store, one.Week)
 
@@ -492,8 +500,8 @@ func TestSandboxResetRebuildsRepeatably(t *testing.T) {
 		runtime.scenario.State())
 	assert.Equal(t, sandbox.Morning, runtime.transport.Stage())
 	assert.Len(t, mustActiveUsers(t, store), 4)
-	assert.Equal(t, 1, countRows(t, database, "slips"))
-	assert.Equal(t, 0, countRows(t, database, "api_responses"))
+	assert.Equal(t, 5, countRows(t, database, "slips"))
+	assert.Equal(t, 55, countRows(t, database, "api_responses"))
 	assertSandboxSync(t, database, store, two.Week)
 
 	secondSnapshot := collectSandboxSnapshot(t, store, two)
@@ -660,7 +668,7 @@ func TestSandboxResetRecoversTheCurrentSession(t *testing.T) {
 	require.True(t, hasGroup)
 	assert.Equal(t, newAda.GroupID, activeGroup.ID, "the recovered session reaches the shared group")
 
-	assert.Equal(t, 1, countRows(t, database, "slips"))
+	assert.Equal(t, 5, countRows(t, database, "slips"))
 }
 
 func TestSandboxControlsPageShowsScenarioAtPhoneWidth(t *testing.T) {
@@ -875,7 +883,7 @@ func TestSandboxControlsObeyCSRFAndAuth(t *testing.T) {
 	userID, groupID := app.cookieIDs(t, client)
 	assert.Equal(t, ada.User.ID, userID, "a refused action changes no session")
 	assert.Equal(t, ada.GroupID, groupID, "a refused action changes no group")
-	assert.Equal(t, 1, countRows(t, app.runtime.database, "slips"),
+	assert.Equal(t, 5, countRows(t, app.runtime.database, "slips"),
 		"a refused reset changes no domain rows")
 }
 
@@ -1311,7 +1319,8 @@ func TestSandboxRecordBookReflectsGradedStages(t *testing.T) {
 
 	morning := app.request(t, client, http.MethodGet, "/record", nil, true)
 	require.Equal(t, http.StatusOK, morning.status)
-	assert.Contains(t, morning.body, "No graded slips yet for the 2026 season.")
+	assert.Contains(t, morning.body, "2-2-0")
+	assert.Contains(t, morning.body, "4 graded slips")
 
 	for _, stage := range []sandbox.Stage{sandbox.AllClear, sandbox.SundayComplete} {
 		_, err := app.runtime.Stage(t.Context(), stage)
@@ -1319,10 +1328,9 @@ func TestSandboxRecordBookReflectsGradedStages(t *testing.T) {
 
 		rec := app.request(t, client, http.MethodGet, "/record", nil, true)
 		require.Equal(t, http.StatusOK, rec.status, stage)
-		assert.Contains(t, rec.body, "1-0-0", stage)
-		assert.Contains(t, rec.body, "1 graded slip", stage)
+		assert.Contains(t, rec.body, "3-2-0", stage)
+		assert.Contains(t, rec.body, "5 graded slips", stage)
 		assert.Contains(t, rec.body, "Ada", stage)
-		assert.Contains(t, rec.body, "2-0", stage)
 	}
 }
 
@@ -1677,7 +1685,7 @@ func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesReplayCache(t *testing.T
 
 	reportBefore, err := replayCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
 	require.NoError(t, err)
-	assert.Empty(t, reportBefore.Slips)
+	assert.Len(t, reportBefore.Slips, 4)
 
 	require.NoError(t, runtime.refresher.RunOnce(ctx))
 

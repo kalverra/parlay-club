@@ -298,6 +298,9 @@ func (r *sandboxRuntime) rebuildMorning(
 	if err != nil {
 		return sandbox.Seed{}, err
 	}
+	if err := sandbox.SeedHistory(ctx, r.store, seed, r.transport.Registry()); err != nil {
+		return sandbox.Seed{}, err
+	}
 
 	if err := r.refresher.SyncGameProps(ctx, sandbox.FeaturedGameID); err != nil {
 		return sandbox.Seed{}, fmt.Errorf("sandbox featured props: %w", err)

@@ -259,7 +259,7 @@ matching against `internal/replay` and `internal/record` rules)
 Risk: medium (timestamp or event-matching mismatches silently omit `Parlay grade` and `Process vs. Outcome` badges;
 mitigated by asserting rendered grades, tags, and Dollar P/L in `cmd/server/sandbox_test.go`)
 
-- [ ] Add `internal/sandbox/history.go` (`SeedHistory`) to seed 3–4 prior completed weeks with final games, pre-kickoff
+- [x] Add `internal/sandbox/history.go` (`SeedHistory`) to seed 3–4 prior completed weeks with final games, pre-kickoff
   archived odds/roster snapshots (plus the active week's pre-kickoff snapshot), settled slips across all four
   `Process vs. Outcome` quadrants and a sole-loser `Parlay Terrorist` loss, 6+ decided legs per shared persona,
   `leg_votes`, and personal `wagers`, wired into `sandboxRuntime.rebuildMorning`.

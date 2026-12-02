@@ -954,3 +954,29 @@ func weatherURL(venue weather.Venue, kickoff time.Time) string {
 	query.Set("end_hour", start.Add(2*time.Hour).Format("2006-01-02T15:04"))
 	return endpoint(weather.DefaultBaseURL, "/v1/forecast", query)
 }
+
+// Body returns a copy of the loaded response bytes for the named fixture.
+func (r *Registry) Body(name string) ([]byte, bool) {
+	if r == nil {
+		return nil, false
+	}
+	for _, f := range r.fixtures {
+		if f.Name != name {
+			continue
+		}
+		parsed, err := url.Parse(f.URL)
+		if err != nil {
+			return nil, false
+		}
+		key, err := requestKeyFor(f.Stage, f.Method, parsed)
+		if err != nil {
+			return nil, false
+		}
+		resp, ok := r.responses[key]
+		if !ok {
+			return nil, false
+		}
+		return bytes.Clone(resp.body), true
+	}
+	return nil, false
+}

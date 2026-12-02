@@ -47,6 +47,11 @@ func NewTransport(registry *Registry, stage Stage) *Transport {
 	return &Transport{registry: registry, stage: stage}
 }
 
+// Registry returns the loaded fixture registry backing this transport.
+func (t *Transport) Registry() *Registry {
+	return t.registry
+}
+
 // Stage returns the stage the transport is currently replaying.
 func (t *Transport) Stage() Stage {
 	t.mu.RLock()
