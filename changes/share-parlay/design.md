@@ -162,6 +162,6 @@ partially exercised by Go template tests.)
   Settled, and Open states.
 - [x] Wire `web/static/app.js` to capture `#slip-share-card` as a PNG via `loadHtml2Canvas()` and share the image or
   perma-link via `navigator.share` with PNG download and clipboard fallbacks, plus static asset reference tests.
-- [ ] Docs: update `docs/concepts/slips.md`, `docs/concepts/access.md`, `docs/reference/routes.md`, and
+- [x] Docs: update `docs/concepts/slips.md`, `docs/concepts/access.md`, `docs/reference/routes.md`, and
   `docs/reference/schema.md` for the Share button, `GET /s/{token}` Live/Settled view, and `slips.share_token`, then
   run `good-vibes docs lint`.

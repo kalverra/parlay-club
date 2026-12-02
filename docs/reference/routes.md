@@ -17,7 +17,7 @@ One `http.ServeMux` holds every route, using Go 1.22 method patterns. Handlers s
 ## Middleware
 
 All routes except `/healthz`, `/readyz`, `/static/`, `/manifest.webmanifest`, `/sw.js`, `/screenshots/{token}.jpg`,
-`/login`, `POST /logout`, the Google sign-in routes, the dev sign-in routes, `POST /internal/prefill`, and
+`/s/{token}`, `/login`, `POST /logout`, the Google sign-in routes, the dev sign-in routes, `POST /internal/prefill`, and
 `POST /internal/reminders` need a signed-in user. Those public/internal routes are registered outside session checks
 (the internal posts also sit on an outer mux outside `CSRF` and use bearer auth instead). Everything else runs through
 three wrappers, outermost first. See [Access](../concepts/access.md) for cookies and sign-in.
@@ -43,6 +43,7 @@ of their groups makes that group active instead.
 | `GET /manifest.webmanifest`         | Web app manifest for home-screen install                                | `application/manifest+json`, `no-cache`. Icon URLs carry the static content hash, and the list includes 192, 512, and a maskable 512. |
 | `GET /sw.js`                        | Service worker for install and Web Push                                 | `text/javascript`, `no-cache`, `nosniff`. Has `install`, `activate` (`clients.claim`), `push` (`renotify: Boolean(tag)`), `pushsubscriptionchange` (resyncs to `/push/subscription`), and `notificationclick` listeners and no `fetch` handler, so it never intercepts a page load. |
 | `GET /screenshots/{token}.jpg`      | Capability URL for a bug report screenshot                              | Registered as `GET /screenshots/{file}` and checks the `.jpg` suffix. One-year immutable cache with `nosniff`; unknown token, missing image, or non-`.jpg` suffix is 404. |
+| `GET /s/{token}`                    | Public read-only shared slip page (Pre-live, Live, or Settled)          | Served by `web.NewShareHandler` outside `RequireUser`, `Scope`, and `kickOnPage` (zero paid odds calls). Looks up `slips.share_token` (404 when empty or unknown); sends `Cache-Control: no-store`. Omits nav chrome, SSE `LiveURL`, export, wagers, activity, siblings, nudges, and all edit/vote/reopen forms. |
 | `GET /login`                        | Sign-in page                                                            | Shows the Google button, plus a dev link when Google is off. |
 | `POST /logout`                      | Clear the session and active-group cookies                              | 303 to `/login`. |
 | `GET /auth/google/start`            | Start the Google round trip                                             | Registered only when a Google client is configured. Redirects to Google. |
@@ -245,6 +246,10 @@ carry `Hx-Trigger: slip-updated`, so the person who acts sees the card change wi
 
 When a week has multiple slips, `GET /slips/{id}` and `GET /slips/{id}/panel` render a horizontal sibling slip switcher
 bar in the header with links to each sibling slip and their status summaries (`(Locked)`, `(1/2 Picks)`, `(Won)`).
+
+`GET /slips/{id}` also ensures a `share_token` via `EnsureSlipShareToken` and renders the header **Share** button,
+`#slip-share-dialog`, and `#slip-share-card` (`slip-share-view`) for link sharing and client-side PNG capture via
+`loadHtml2Canvas()`.
 
 ### Pick board
 

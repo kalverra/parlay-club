@@ -31,6 +31,7 @@ to `nflverse_player_weeks`. `0018_live_game_state.sql` adds nullable `period`, `
 prunes orphaned `api_bodies` rows. `0023_reminder_checkpoints.sql` recreates `reminder_tasks` keyed by
 `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkpoints (`15m`, `5m`, `2m`, `1m`).
 `0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`. `0026_slip_placed.sql` adds `placed_at` to `slip_members`.
+`0027_slip_share_token.sql` adds `share_token` to `slips`.
 
 ## Connection settings
 
@@ -62,7 +63,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 26 with every table below.
+- A fresh database ends at version 27 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -108,7 +109,9 @@ writer handle.
   record a non-refundable injury-protection surcharge percentage.
 - `0026_slip_placed.sql` adds nullable `placed_at TEXT` to `slip_members` to track per-member bet placement
   independently of slip finalization, leaving `locked_at` as an unused legacy column.
-- Never edit an applied file. Add `0027_name.sql` and up.
+- `0027_slip_share_token.sql` adds nullable `share_token TEXT` to `slips` with unique partial index
+  `idx_slips_share_token ON slips(share_token) WHERE share_token IS NOT NULL` for public read-only slip sharing.
+- Never edit an applied file. Add `0028_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -333,8 +336,10 @@ CREATE TABLE slips (
   status          TEXT NOT NULL DEFAULT 'OPEN',     -- OPEN, LOCKED, GRADED
   result          TEXT NOT NULL DEFAULT 'PENDING',  -- PENDING, WON, LOST, PUSH
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  share_token     TEXT,                             -- lazy 128-bit hex capability token for GET /s/{token}
   UNIQUE (group_id, week_id, name)
 );
+CREATE UNIQUE INDEX idx_slips_share_token ON slips(share_token) WHERE share_token IS NOT NULL;
 
 CREATE TABLE slip_games (
   slip_id INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
@@ -548,4 +553,6 @@ how to read it.
 - `games.period` and `games.clock` are populated only while a game is `LIVE` (`NULL` for `SCHEDULED` and `FINAL`).
 - `games.injuries_json` stores the raw ESPN summary injuries JSON array; `games.boxscore_json` stores the marshaled
   `espn.BoxScore` JSON for `LIVE` games (preserved when `SetGameSummary` is called with `nil` `boxscoreJSON`).
-- An invite token is a bearer secret. Do not log it or echo it in an error.
+- An invite token or `slips.share_token` is a bearer secret. Do not log it or echo it in an error. `EnsureSlipShareToken`
+  lazily generates a 32-character lowercase hex token (128 random bits) using an atomic `WHERE share_token IS NULL`
+  update so concurrent reads never overwrite an existing link.

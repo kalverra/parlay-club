@@ -5,7 +5,7 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 640
+  max_lines: 665
   max_spans_per_100_lines: 105
   reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
 ---
@@ -105,6 +105,21 @@ when the browser has no share sheet. The server sends nothing; a slip with no de
 
 Opening a slip from another of the viewer's groups switches the active group, the same as opening that group's week. A
 group member who is not on the slip sees `join`; a person outside the group gets a 404.
+
+## Sharing
+
+Both the normal and Live slip headers include a **Share** button (`data-share-open`) that opens `#slip-share-dialog` with
+two actions:
+
+- **Share / copy link:** Shares the slip's `/s/{token}` perma-link via `navigator.share` or copies it to the clipboard.
+- **Share / save card:** Captures `#slip-share-card` (`slip-share-view`) at 2x scale using `loadHtml2Canvas()` and shares
+  the PNG via `navigator.share({ files })` (with PNG download fallback).
+
+`EnsureSlipShareToken` lazily assigns each slip a stable 32-character hex `share_token`. `GET /s/{token}` renders
+`share.html` outside session auth, group scoping, and `kickOnPage`, sending `Cache-Control: no-store` and mirroring the
+slip's current state—**Live** (cached game progress and hit chances, no Refresh button or SSE), **Settled** (result badge,
+**Process vs. Outcome**, and leg outcomes), or **Pre-live** (legs, pills, **Parlay grade**, and payout preview)—while
+omitting navigation chrome, export, wagers, activity, siblings, nudges, and all edit or vote controls.
 
 ## Creating a slip
 

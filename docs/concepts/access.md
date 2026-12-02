@@ -107,10 +107,12 @@ redirect's empty body into the page. `Scope` sits inside `RequireUser`, so new a
 group.
 
 Several routes sit outside both wrappers: the health and readiness probes, `/static/`, the web app manifest, the service
-worker, screenshot capability URLs, the sign-in routes, and the prefill endpoint. The manifest and the worker have to
-be readable before a person signs in, which is what lets an installed app start at the sign-in page. The prefill route
-sits on an outer mux, outside CSRF as well, and authenticates with a bearer token instead of a cookie. See
-[Notifications](notifications.md) and [Routes](../reference/routes.md#public-routes).
+worker, screenshot capability URLs, public slip share links (`GET /s/{token}`), the sign-in routes, and the prefill
+endpoint. The manifest and the worker have to be readable before a person signs in, which is what lets an installed app
+start at the sign-in page. `GET /s/{token}` uses a 128-bit random `share_token` capability secret to serve a read-only
+slip view without auth, group scoping, or metered refreshes. The prefill route sits on an outer mux, outside CSRF as
+well, and authenticates with a bearer token instead of a cookie. See [Notifications](notifications.md) and
+[Routes](../reference/routes.md#public-routes).
 
 Auth pages send `Cache-Control: no-store` because they show sign-in state.
 
