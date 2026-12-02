@@ -15,6 +15,7 @@ var pageFiles = map[string]string{
 	"home":           "templates/home.html",
 	"week":           "templates/week.html",
 	"slip":           "templates/slip.html",
+	"share":          "templates/share.html",
 	"pick":           "templates/pick.html",
 	"research":       "templates/research.html",
 	"research-bet":   "templates/research_bet.html",

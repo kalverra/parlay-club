@@ -2117,6 +2117,9 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	}
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	liveMode := next.Step == slips.StepLive
+	if !hasUser && slip.Status == db.SlipLocked && len(members) > 0 {
+		liveMode = slips.NextStep(slip, members, legs, games, members[0].User.ID, now).Step == slips.StepLive
+	}
 	nextKickoffISO := lockedNextKickoff(slip, games, now, liveMode)
 	boardRows, err := h.slipBoardRows(ctx, slip, games, legs, next.Step == slips.StepPick, viewerID, homeBook, now)
 	if err != nil {

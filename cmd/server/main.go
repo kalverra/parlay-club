@@ -256,7 +256,7 @@ func run() error {
 		GitHubToken: cfg.GitHubToken,
 		Logger:      logger,
 	})
-	shell := web.NewWithDeps(web.Dependencies{
+	deps := web.Dependencies{
 		Logger:      logger,
 		Renderer:    renderer,
 		UserFrom:    auth.UserFrom,
@@ -272,13 +272,15 @@ func run() error {
 		ReplayCache: replayCache,
 		Push:        pushService,
 		Now:         appNow,
-	})
+	}
+	shell := web.NewWithDeps(deps)
 
 	handler := withPprof(
 		withRequestTiming(logger, !cfg.IsProd())(newMux(
 			shell,
 			web.StaticHandler(),
 			web.ScreenshotHandler(store, logger),
+			web.NewShareHandler(deps),
 			newHealthzHandler(database, logger),
 			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
 			newReminderHandler(cfg.ReminderToken, reminderService, logger),
@@ -457,7 +459,7 @@ func newLogger(cfg config.Config, out io.Writer) zerolog.Logger {
 // come from HTMX or be one of the plain forms. mountExtra adds dev-only routes
 // behind those same checks; it may be nil outside sandbox mode.
 func newMux(
-	shell, static, screenshots, healthz, prefill, reminders http.Handler,
+	shell, static, screenshots, share, healthz, prefill, reminders http.Handler,
 	handlers *auth.Handlers,
 	groupHandlers *groups.Handlers,
 	scope func(http.Handler) http.Handler,
@@ -471,6 +473,9 @@ func newMux(
 	mux.Handle("GET /manifest.webmanifest", web.ManifestHandler())
 	mux.Handle("GET /sw.js", web.ServiceWorkerHandler())
 	mux.Handle("GET /screenshots/{file}", screenshots)
+	if share != nil {
+		mux.Handle("GET /s/{token}", share)
+	}
 	handlers.Routes(mux)
 
 	app := http.NewServeMux()

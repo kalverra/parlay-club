@@ -146,7 +146,7 @@ or trigger metered refreshes.)
 - [x] Add `share_token` column and unique partial index to `slips` in
   `internal/db/migrations/0027_slip_share_token.sql`, implement `EnsureSlipShareToken` and `SlipByShareToken` in
   `internal/db`, and add unit tests for idempotency and lookup.
-- [ ] Add `web.NewShareHandler(deps)` for `GET /s/{token}` on `newMux` outside `RequireUser`, `Scope`, and `kickOnPage`,
+- [x] Add `web.NewShareHandler(deps)` for `GET /s/{token}` on `newMux` outside `RequireUser`, `Scope`, and `kickOnPage`,
   rendering the **Live**, **Settled**, or open slip card with `internal/web` and `cmd/server` tests.
 
 ### Phase 2: Share button, sheet, and client-side card screenshot

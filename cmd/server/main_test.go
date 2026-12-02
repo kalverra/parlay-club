@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -103,6 +104,7 @@ func TestHealthz(t *testing.T) {
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		newHealthzHandler(database, zerolog.Nop()),
 		nil,
 		nil,
@@ -145,6 +147,7 @@ func TestMuxProtectsShell(t *testing.T) {
 		shell,
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		nil,
@@ -172,6 +175,7 @@ func TestMuxServesStaticWithoutAuth(t *testing.T) {
 		http.NotFoundHandler(),
 		static,
 		http.NotFoundHandler(),
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		nil,
@@ -200,6 +204,7 @@ func TestMuxServesPWAWithoutAuth(t *testing.T) {
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		nil,
@@ -245,6 +250,7 @@ func TestMuxServesScreenshotsWithoutAuth(t *testing.T) {
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
 		screenshots,
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		nil,
@@ -305,6 +311,7 @@ func TestMuxScopesShellToActiveGroup(t *testing.T) {
 		shell,
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		nil,
@@ -1044,6 +1051,7 @@ func TestMuxProtectsBugReports(t *testing.T) {
 		shell,
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		nil,
@@ -1094,6 +1102,7 @@ func TestPrefillEndpoint(t *testing.T) {
 			http.NotFoundHandler(),
 			http.NotFoundHandler(),
 			http.NotFoundHandler(),
+			nil,
 			http.NotFoundHandler(),
 			prefill,
 			nil,
@@ -1301,6 +1310,7 @@ func TestMuxKickBoundary(t *testing.T) {
 		shell,
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		healthz,
 		nil,
 		nil,
@@ -1648,4 +1658,93 @@ func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 	reportAfter, err := replayCache.GetOrCompute(ctx, store, group.ID, week.Season)
 	require.NoError(t, err)
 	assert.Len(t, reportAfter.Slips, 1)
+}
+
+func TestMuxServesShareWithoutAuthOrKick(t *testing.T) {
+	t.Parallel()
+
+	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, database.Close()) })
+	require.NoError(t, db.Migrate(t.Context(), database))
+
+	store := db.NewStore(database)
+	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+
+	ctx := t.Context()
+	user, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google", "google-ada")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, user.ID, "Sunday Club")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 10)
+	require.NoError(t, err)
+	slip, err := store.CreateSlip(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Sunday 6-Pack",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{user.ID},
+	)
+	require.NoError(t, err)
+	token, err := store.EnsureSlipShareToken(ctx, slip.ID)
+	require.NoError(t, err)
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	shareHandler := webui.NewShareHandler(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		Store:    store,
+	})
+
+	cookies := auth.NewCookies("test-session-key-long-enough-for-anything", false)
+	authHandlers := auth.NewHandlers(zerolog.Nop(), store, cookies, nil, nil, false)
+	scope := groups.Scope(zerolog.Nop(), store, auth.UserFrom, cookies)
+
+	var kicks atomic.Int32
+	mux := newMux(
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		shareHandler,
+		http.NotFoundHandler(),
+		nil,
+		nil,
+		authHandlers,
+		nil,
+		scope,
+		func() { kicks.Add(1) },
+		nil,
+	)
+
+	t.Run("serves valid share token without cookies or kick", func(t *testing.T) {
+		t.Parallel()
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/s/"+token, nil)
+		mux.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+		assert.Empty(t, rec.Header().Get("Location"))
+		assert.Zero(t, kicks.Load())
+		assert.Contains(t, rec.Body.String(), "Sunday 6-Pack")
+		assert.Contains(t, rec.Body.String(), "Ada")
+	})
+
+	t.Run("returns 404 for unknown share token without redirect", func(t *testing.T) {
+		t.Parallel()
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/s/unknown-token", nil)
+		mux.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+		assert.Empty(t, rec.Header().Get("Location"))
+		assert.Zero(t, kicks.Load())
+	})
 }

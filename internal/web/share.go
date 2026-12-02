@@ -1,0 +1,86 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/replay"
+)
+
+// NewShareHandler serves public read-only slip pages at GET /s/{token}
+// without authentication, group scoping, or metered refreshes.
+func NewShareHandler(deps Dependencies) http.Handler {
+	publicDeps := deps
+	publicDeps.UserFrom = nil
+	publicDeps.GroupsFrom = nil
+	publicDeps.GroupFrom = nil
+	publicDeps.SetGroup = nil
+	publicDeps.Refresh = nil
+	publicDeps.Reminders = nil
+	publicDeps.Push = nil
+	publicDeps.Stream = nil
+	if publicDeps.ReplayCache == nil {
+		publicDeps.ReplayCache = replay.NewCache()
+	}
+
+	h := &slipHandlers{deps: publicDeps}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h.deps.Store == nil || h.deps.Renderer == nil {
+			http.NotFound(w, r)
+			return
+		}
+
+		token := r.PathValue("token")
+		if token == "" {
+			http.NotFound(w, r)
+			return
+		}
+
+		slip, err := h.deps.Store.SlipByShareToken(r.Context(), token)
+		if err != nil {
+			if errors.Is(err, db.ErrSlipNotFound) {
+				http.NotFound(w, r)
+				return
+			}
+			h.deps.Logger.Error().Err(err).Msg("load shared slip")
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+
+		data, err := h.slipPageData(r.Context(), slip)
+		if err != nil {
+			h.deps.Logger.Error().Err(err).Int64("slip_id", slip.ID).Msg("build shared slip view")
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+
+		payout, err := h.payoutView(r.Context(), slip, defaultStake, 0, 0)
+		if err != nil {
+			h.deps.Logger.Error().Err(err).Int64("slip_id", slip.ID).Msg("build shared slip payout")
+			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			return
+		}
+
+		data.Page = Page{
+			Title: slip.Name,
+			Theme: ThemeFromRequest(r).ID,
+		}
+		data.LiveURL = ""
+		data.NextKickoffISO = ""
+		data.Export = ExportView{}
+		data.Highlights = HighlightsView{}
+		data.Siblings = nil
+		data.Next = NextView{}
+		if data.Slip != nil {
+			data.Slip.Payout = payout
+			data.Slip.Wager = WagerView{}
+			data.Slip.Activity = nil
+			data.Slip.Siblings = nil
+			data.Slip.CanReopen = false
+			data.Slip.ReopenConfirm = ""
+		}
+
+		h.renderPageCtx(r.Context(), w, "share", data)
+	})
+}

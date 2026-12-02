@@ -200,6 +200,7 @@ func TestReminderRouteSitsOutsideAuthAndCSRF(t *testing.T) {
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
 		http.NotFoundHandler(),
+		nil,
 		http.NotFoundHandler(),
 		nil,
 		handler,
