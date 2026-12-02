@@ -105,6 +105,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/pick/dock", h.pickDock)
 	mux.HandleFunc("GET /slips/{id}/tray", h.pickTray)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
+	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("POST /slips/{id}/live/refresh", h.liveRefresh)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
 	mux.HandleFunc("GET /slips/{id}/payout", h.payout)
@@ -962,6 +963,28 @@ func (h *slipHandlers) activity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.renderPartial(w, "slip-activity", page)
+}
+
+// shareCard returns the share-card preview partial for HTMX refreshes.
+func (h *slipHandlers) shareCard(w http.ResponseWriter, r *http.Request) {
+	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	page, err := h.slipPageData(r.Context(), slip)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	payout, err := h.payoutView(r.Context(), slip, defaultStake, 0, 0)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if page.Slip != nil {
+		page.Slip.Payout = payout
+	}
+	h.renderPartial(w, "slip-share-card", page)
 }
 
 // addMember puts another group member on the slip.

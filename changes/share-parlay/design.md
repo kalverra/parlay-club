@@ -165,3 +165,7 @@ partially exercised by Go template tests.)
 - [x] Docs: update `docs/concepts/slips.md`, `docs/concepts/access.md`, `docs/reference/routes.md`, and
   `docs/reference/schema.md` for the Share button, `GET /s/{token}` Live/Settled view, and `slips.share_token`, then
   run `good-vibes docs lint`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

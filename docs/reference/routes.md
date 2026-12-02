@@ -163,6 +163,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
+| `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
 | `GET /slips/{id}/payout`                   | Payout calculator                                               | Optional `?stake=`, `?boost=`, and `?protection=`; defaults 10, 0, and 0. Payout partial. |
@@ -249,7 +250,7 @@ bar in the header with links to each sibling slip and their status summaries (`(
 
 `GET /slips/{id}` also ensures a `share_token` via `EnsureSlipShareToken` and renders the header **Share** button,
 `#slip-share-dialog`, and `#slip-share-card` (`slip-share-view`) for link sharing and client-side PNG capture via
-`loadHtml2Canvas()`.
+`loadHtml2Canvas()`. `#slip-share-card` refreshes via `GET /slips/{id}/share-card` on `slip-updated`.
 
 ### Pick board
 

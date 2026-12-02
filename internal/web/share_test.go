@@ -366,6 +366,8 @@ func assertSlipShareMarkup(t *testing.T, body, shareURL string) string {
 	require.NotEqual(t, -1, cardEnd, "expected closing </dialog> after #slip-share-card")
 	card := body[cardStart : cardStart+cardEnd]
 	assert.Contains(t, card, `Sunday Parlay Club`)
+	assert.Contains(t, card, `hx-trigger="slip-updated from:body"`)
+	assert.Contains(t, card, `hx-swap="outerHTML"`)
 	assert.NotContains(t, card, `<form`)
 	assert.NotContains(t, card, `hx-post=`)
 	return card
@@ -524,4 +526,65 @@ func TestAuthenticatedSlipShareUI(t *testing.T) {
 		assert.Contains(t, card, `data-slip-review`)
 		assert.Contains(t, card, "BUF ML")
 	})
+}
+
+func TestAuthenticatedSlipShareCardPartial(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 11, 15, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+	ctx := t.Context()
+
+	game, err := fixture.store.UpsertGame(ctx, db.Game{
+		ID:       "2026-w6-buf-kc-partial",
+		WeekID:   fixture.week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "KC",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	shareCardURL := fmt.Sprintf("/slips/%d/share-card", fixture.slip.ID)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), fmt.Sprintf(`hx-get="%s"`, shareCardURL))
+
+	initialRec := httptest.NewRecorder()
+	initialReq := httptest.NewRequestWithContext(ctx, http.MethodGet, shareCardURL, nil)
+	fixture.handler.ServeHTTP(initialRec, initialReq)
+	require.Equal(t, http.StatusOK, initialRec.Code)
+	initialBody := initialRec.Body.String()
+	assert.Contains(t, initialBody, `id="slip-share-card"`)
+	assert.Contains(t, initialBody, fmt.Sprintf(`hx-get="%s"`, shareCardURL))
+	assert.Contains(t, initialBody, `hx-trigger="slip-updated from:body"`)
+	assert.Contains(t, initialBody, `hx-swap="outerHTML"`)
+	assert.Contains(t, initialBody, "OPEN")
+	assert.NotContains(t, initialBody, "BUF ML")
+
+	_, err = fixture.store.CreateLeg(ctx, db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
+
+	updatedRec := httptest.NewRecorder()
+	updatedReq := httptest.NewRequestWithContext(ctx, http.MethodGet, shareCardURL, nil)
+	fixture.handler.ServeHTTP(updatedRec, updatedReq)
+	require.Equal(t, http.StatusOK, updatedRec.Code)
+	updatedBody := updatedRec.Body.String()
+	assert.Contains(t, updatedBody, `id="slip-share-card"`)
+	assert.Contains(t, updatedBody, "BUF ML")
+	assert.Contains(t, updatedBody, "LOCKED")
+	assert.Contains(t, updatedBody, "-110")
+	assert.NotContains(t, updatedBody, "OPEN")
 }

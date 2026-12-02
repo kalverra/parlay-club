@@ -326,6 +326,20 @@ func (s *Store) SlipByID(ctx context.Context, id int64) (Slip, error) {
 // persisting a 16-byte random hex token if none is set yet. Concurrent callers
 // never overwrite an existing token. A missing slip wraps ErrSlipNotFound.
 func (s *Store) EnsureSlipShareToken(ctx context.Context, slipID int64) (string, error) {
+	var stored sql.NullString
+	err := s.readConn().QueryRowContext(ctx,
+		"SELECT share_token FROM slips WHERE id = ?", slipID,
+	).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("slip %d: %w", slipID, ErrSlipNotFound)
+	}
+	if err != nil {
+		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
+	}
+	if stored.Valid && stored.String != "" {
+		return stored.String, nil
+	}
+
 	token, err := randomHexToken(16)
 	if err != nil {
 		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
@@ -337,7 +351,6 @@ func (s *Store) EnsureSlipShareToken(ctx context.Context, slipID int64) (string,
 		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
 	}
 
-	var stored sql.NullString
 	err = s.conn().QueryRowContext(ctx,
 		"SELECT share_token FROM slips WHERE id = ?", slipID,
 	).Scan(&stored)

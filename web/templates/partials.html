@@ -3655,16 +3655,23 @@
     <p class="mt-2 hidden text-xs text-ink-muted" data-share-feedback role="status" aria-live="polite"></p>
 
     <div class="mt-3 max-h-[60vh] overflow-y-auto rounded-xl border border-line bg-page p-2">
-      <div
-        id="slip-share-card"
-        class="rounded-xl bg-page p-3 text-ink"
-        data-share-card
-      >
-        {{template "slip-share-view" .}}
-      </div>
+      {{template "slip-share-card" .}}
     </div>
   </div>
 </dialog>
+{{end}}
+
+{{define "slip-share-card"}}
+<div
+  id="slip-share-card"
+  class="rounded-xl bg-page p-3 text-ink"
+  data-share-card
+  hx-get="/slips/{{.Slip.ID}}/share-card"
+  hx-trigger="slip-updated from:body"
+  hx-swap="outerHTML"
+>
+  {{template "slip-share-view" .}}
+</div>
 {{end}}
 
 {{define "slip-share-view"}}
