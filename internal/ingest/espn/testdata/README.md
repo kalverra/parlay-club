@@ -22,6 +22,6 @@ Real scoreboard, roster, gamelog, and summary responses from ESPN's public site 
 | `summary.json` | `GET https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event=401873051` on 2026-11-09. Buffalo Bills at Minnesota Vikings summary with injury reports. |
 | `summary_week9_featured.json` | The same endpoint for `event=401873038` on 2026-11-11. Cincinnati Bengals at Atlanta Falcons summary, the sandbox featured game's injury report. |
 | `summary_{401873045,401873043,401873049,401873050}.json` | Real ESPN game summaries (including injury reports) for the additional four Week 9 sandbox games. |
-| `roster_empty.json` | **Derived** empty roster (`{"athletes":[]}`) the sandbox replays for teams outside the featured game. |
-| `summary_empty.json` | **Derived** empty summary (`{}`) the sandbox replays for games outside the featured game. |
-| `gamelog_empty.json` | **Derived** empty game log (`{}`) the sandbox replays for athletes outside the featured prop board. |
+| `roster_empty.json` | **Derived** empty roster (`{"athletes":[]}`) the sandbox replays for teams outside the five covered Week 9 games. |
+| `summary_empty.json` | **Derived** empty summary (`{}`) the sandbox replays for games outside the five covered Week 9 games. |
+| `gamelog_empty.json` | **Derived** empty game log (`{}`) the sandbox replays for athletes outside the 16 captured Week 9 prop-board players. |

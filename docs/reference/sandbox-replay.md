@@ -136,10 +136,26 @@ The four indoor week 9 venues need no forecast. `forecast_highmark.json` remains
 fixtures: the 53 morning responses plus a 53-response set for each of the three later stages (189 captured and 23
 derived).
 
-The featured game is the one game whose whole card and research surface is captured. Opening its props syncs both
-rosters, so its prop board resolves real players instead of showing an empty state, and the research page and player
-pages have an injury report and last-5 game logs. Joe Mixon has prop lines but is not on the captured Bengals roster, so
-his lines stay unmatched and exercise the manual-match flow.
+Five Week 9 games (`401873038` featured, plus `401873045`, `401873043`, `401873049`, and `401873050`) have full
+prop boards, both team rosters (10 teams total), ESPN game summaries with injury reports (5 games total), and last-5
+player game logs (16 athletes across those prop boards). Opening any of those games resolves real players, injury
+reports, and game logs instead of showing empty states. On the featured game (`401873038`), Joe Mixon has prop lines
+but is not on the captured Bengals roster, so his lines stay unmatched and exercise the manual-match flow.
+
+### Deterministic stage derivation
+
+`internal/sandbox/derive.go` exposes `DeriveScoreboard(finalJSON, stage, clock)` so the registry keeps a single
+unedited final ESPN capture (`scoreboard_week9_final.json`, 15 final games) as the source of truth:
+
+- `sunday-complete` returns a byte-identical clone of `scoreboard_week9_final.json` (`Captured`).
+- `morning`, `early-loss`, and `all-clear` preserve top-level provider metadata, teams, venues, broadcasts, and IDs
+  while updating only event status, clock, scores, linescores, and winner flags relative to `clock` (`Derived`):
+  - `morning`: sets every event to `STATUS_SCHEDULED`, zeroes scores, and clears linescores and winner flags.
+  - `early-loss`: marks events within `4h` after kickoff (`kickoff <= clock` and `clock - kickoff < 4h`, i.e., the
+    Madrid game) as `STATUS_IN_PROGRESS` at Q3 with live scores summed from real Q1–Q3 linescores and truncated
+    linescores; older games (Thursday) remain final and later games remain scheduled.
+  - `all-clear`: keeps Thursday and Sunday games (`kickoff <= clock`) at their real final state and resets the Monday
+    night game (`kickoff > clock`) to `STATUS_SCHEDULED`.
 
 ### Empty fallbacks
 
@@ -149,10 +165,10 @@ marks its response with `X-Sandbox-Replay: empty`, so a debugging session can te
 
 | Fallback | Request pattern | Body | Why |
 | --- | --- | --- | --- |
-| `props-empty` | `GET parlay-api.com/.../props` | `[]` | Only the featured game has a captured prop board. The empty array still carries credit headers above the props floor. |
-| `summary-empty` | `GET site.api.espn.com/.../summary` | `{}` | A game outside the featured one has no captured injury report. |
-| `roster-empty` | `GET site.api.espn.com/.../teams/*/roster` | `{"athletes":[]}` | Only the featured game's two teams have captured rosters. |
-| `gamelog-empty` | `GET site.web.api.espn.com/.../athletes/*/gamelog` | `{}` | Only the featured prop board's players have captured game logs. |
+| `props-empty` | `GET parlay-api.com/.../props` | `[]` | Only the five covered Week 9 games have prop boards. The empty array still carries credit headers above the props floor. |
+| `summary-empty` | `GET site.api.espn.com/.../summary` | `{}` | A game outside the five covered Week 9 games has no captured injury report. |
+| `roster-empty` | `GET site.api.espn.com/.../teams/*/roster` | `{"athletes":[]}` | Only the ten teams in the five covered Week 9 games have captured rosters. |
+| `gamelog-empty` | `GET site.web.api.espn.com/.../athletes/*/gamelog` | `{}` | Only the sixteen athletes across the five covered prop boards have captured game logs. |
 
 The paths use `path.Match` patterns, so `*` matches one path segment and query parameters are ignored. Each stage
 registers the same four fallbacks. The game card then renders its normal "No prop lines available yet." message and the
@@ -163,10 +179,11 @@ hide behind a fallback.
 ### Provenance
 
 Every fixture declares `Captured` or `Derived`. Captured bytes are real provider responses trimmed only by removing
-whole events or rows. Derived bytes are edited or synthesized snapshots, and the registry rejects a derived fixture
-without a note. The distinction is deliberate: the captured event list, line board, and morning scoreboard
-exercise the real parsers on real provider shapes, while the scripted live and final scoreboards, the hand-built props
-board, and the missing forecasts fill gaps without pretending a provider sent them.
+whole events or rows. Derived bytes are edited, synthesized, or deterministically transformed snapshots, and the
+registry rejects a derived fixture without a note. The distinction is deliberate: the captured final scoreboard, event
+list, line board, outdoor weather captures, nflverse CSVs, rosters, summaries, and player game logs exercise the real
+parsers on real provider shapes, while the in-memory `DeriveScoreboard` snapshots (`morning`, `early-loss`, `all-clear`)
+and the roster-grounded prop boards fill gaps without pretending a provider sent them.
 
 ### Credit headers
 
@@ -179,9 +196,10 @@ normal event, line, and lazy prop paths enforce their floors instead of silently
 
 1. Save the real body under the matching `internal/ingest/{source}/testdata/` directory. Trim it only by removing whole
    events or rows, and update that directory's README.
-2. Add a `sandbox.Fixture` to `morningFixtures`, `week9Weather`, or `week9StageScoreboards` with the exact method, URL,
-   query, stage, and provenance. A derived file must explain what it was built from in `Note`. A stage scoreboard is
-   picked up by `stageFixtures`, which reuses the morning supporting responses under that stage.
+2. Add a `sandbox.Fixture` to `morningFixtures` or `week9Weather` with the exact method, URL,
+   query, stage, and provenance. A derived file must explain what it was built from in `Note`. Stage scoreboards are
+   derived in `week9Fixtures` via `DeriveScoreboard` from `scoreboard_week9_final.json`, and `stageFixtures` reuses the
+   morning supporting responses under each stage.
 3. If the request is an optional surface that most games do not capture, add a `sandbox.Fallback` to `week9Fallbacks`
    instead, with a provider-shaped empty body and a note saying why the scenario leaves it empty.
 4. Run `go test ./internal/sandbox`. The tests drive the real clients, so a changed query, week, team name, or kickoff
@@ -189,17 +207,21 @@ normal event, line, and lazy prop paths enforce their floors instead of silently
 
 ## Tests
 
+`internal/sandbox/derive_test.go` verifies `DeriveScoreboard` for `sunday-complete` byte identity, `morning` /
+`early-loss` / `all-clear` status transitions through `espn.Client.Scoreboard`, linescore-derived Q3 live scores,
+determinism, and invalid input handling.
+
 `internal/sandbox/sandbox_test.go` covers the replay end to end:
 
-- the ESPN scoreboard parses 14 Sunday and Monday games for week 9;
-- each later stage parses its own coherent slate: one live game at early loss, 13 finals with the Monday game still
-  scheduled at all-clear, and 14 finals at Sunday completion;
-- Parlay API's event list matches all 14 games and the 3-credit line board parses every market with its saved credits;
-- every outdoor kickoff resolves a three-hour forecast, including the captured Lumen window and a derived one;
-- nflverse replays the 2026 player crosswalk, team stats, player stats, and snap counts;
-- the featured prop board parses through Parlay API's flat `/props` shape;
-- the featured game's rosters parse, its summary yields key-position injuries, and its four prop-board players have game
-  logs with games played;
+- the ESPN scoreboard parses all 15 Thursday, Sunday, and Monday games for week 9;
+- each later stage parses its own coherent slate: 1 live game, 1 Thursday final, and 13 scheduled at `early-loss`;
+  14 finals with the Monday game still scheduled at `all-clear`; and 15 finals at `sunday-complete`;
+- Parlay API's event list matches all 14 Sunday/Monday games and the 3-credit line board parses every market with its saved credits;
+- all 10 outdoor kickoffs resolve three-hour forecasts from real Open-Meteo captures (`forecast_lumen.json` and 9 archive captures);
+- nflverse replays the 2026 player crosswalk, team stats, player stats, snap counts, and expected points;
+- the five covered prop boards parse through Parlay API's flat `/props` shape;
+- the 10 covered teams' rosters parse, the 5 game summaries yield key-position injuries, and the 16 prop-board athletes
+  have game logs with games played;
 - another game's props, summary, rosters, and game logs return labeled empty bodies instead of replay misses, while an
   unknown week, an unregistered The Odds API request, an unknown stage, and a missing fixture file all fail closed.
 
@@ -216,7 +238,7 @@ instead of only showing up in the logs. Another opens a non-featured game and ch
 empty rather than failing the sync.
 
 For stages, the server tests select each target directly and in sequence, reset back to morning, and check that early
-loss settles the slip `LOST` while five legs stay pending, all-clear wins every leg with every Sunday game final, and
-Sunday completion makes all 14 games final. They exercise the HTTP stage route with real cookies and render the
-controls, pick board, and hub pages, reject unknown stages without changing rows, clock, or cookies, race a page-load
-kick against a stage change, and prove the stage route is absent outside sandbox mode.
+loss settles the slip `LOST` while five legs stay pending, all-clear wins every leg with every Thursday and Sunday game
+final, and Sunday completion makes all 15 games final. They exercise the HTTP stage route with real cookies and render
+the controls, pick board, and hub pages, reject unknown stages without changing rows, clock, or cookies, race a
+page-load kick against a stage change, and prove the stage route is absent outside sandbox mode.

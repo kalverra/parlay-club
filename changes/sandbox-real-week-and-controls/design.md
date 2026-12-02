@@ -248,7 +248,7 @@ sandbox and server tests verify every client and stage)
   pre-kickoff game lines, outdoor weather, nflverse CSVs, and multi-game prop boards, rosters, injury summaries, and
   player game logs while retaining labeled empty fallbacks), update `internal/sandbox` registry, clock, seed legs,
   and stage plans to match, and verify all four stages end to end in `internal/sandbox` and `cmd/server` tests.
-- [ ] Docs: update `docs/reference/sandbox-replay.md` and `internal/ingest/*/testdata/README.md` with the new
+- [x] Docs: update `docs/reference/sandbox-replay.md` and `internal/ingest/*/testdata/README.md` with the new
   completed-week fixture provenance and deterministic stage derivation.
 
 ### Phase 2: Replay-ready multi-week Record Book history
