@@ -255,6 +255,33 @@ func TestAppJSFlashesChangedLiveValues(t *testing.T) {
 	assert.Contains(t, script[after:], "flashLiveChanges(")
 }
 
+func TestAppJSSharesSlipCardAndLink(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`"slip-share-dialog"`,
+		`"slip-share-card"`,
+		`"[data-share-open]"`,
+		`"[data-close-share-sheet]"`,
+		`"[data-share-copy-link]"`,
+		`"[data-share-card-image]"`,
+		`"[data-share-feedback]"`,
+		`loadHtml2Canvas()`,
+		`"image/png"`,
+		`navigator.share`,
+		`navigator.canShare`,
+		`copyText(url)`,
+		`downloadBlob(blob, filename)`,
+		`link.download = filename`,
+	} {
+		assert.Contains(t, script, want)
+	}
+}
+
 func TestStaticCSSFlashesChangedLiveValues(t *testing.T) {
 	t.Parallel()
 
