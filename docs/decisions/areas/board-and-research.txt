@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Show game weather and historical line on last-5 charts](../last-five-chart-context.md) (2026-12-03): Enrich each bar in the last-5 charts with the past game's stored weather summary and recorded historical line from local game and archive records, leaving today's target-line comparison unchanged.
 - [Remove priced-in player pills and consolidate leg research](../leg-research-revamp.md) (2026-12-01): Remove priced-in player pills and consolidate leg research
 - [Add Rush + Rec Yards player prop](../rush-rec-yards-prop.md) (2026-11-28): Add Rush + Rec Yards player prop
 - [Bet browsing, slip O/U clarity, and research UX](../bet-browsing-and-research-ux.md): Bet browsing, slip O/U clarity, and research UX
