@@ -92,4 +92,8 @@ and HTMX swaps end-to-end)
   `betPreviewHref`, extract a shared inline-research disclosure partial in `web/templates/partials.html`, and wire
   `pick-row`, `pick-paired-row`, and `pick-highlights` to render it with `open:basis-full` plus tests in
   `internal/web/`.
-- [ ] Docs: update `docs/` board-and-research documentation if it describes pick-board row research links.
+- [x] Docs: update `docs/` board-and-research documentation if it describes pick-board row research links.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-low

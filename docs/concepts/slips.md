@@ -327,11 +327,13 @@ An unknown game, a kicked-off game, or a game the window hides falls back to the
   sorted by score so Over and Under can land in different tiers.
 
 Sections start collapsed when search is empty and open automatically when searching; `app.js` preserves open section
-keys across HTMX swaps and resets them when the game changes. Every gradable option carries the two
-[review pills](analyzer.md#what-the-slip-panel-shows) with their receipts and a compact "Research &rarr;" link outside
-the pick button and form, powered by `board.ScoreRows` and `analyzer.GradeLeg` over cached SQLite signals with zero
-external API calls. Option buttons display human-first `Vegas Implied` percentage copy ahead of American odds
-(`52% implied` / `-110`).
+keys across HTMX swaps and resets them when the game changes. Every gradable option (and each `"Cleanest builds"` /
+`"Best fits"` highlight row) carries the two [review pills](analyzer.md#what-the-slip-panel-shows) with their receipts
+and a compact `"Research ▾"` `<details>` disclosure outside the pick button and form, powered by `board.ScoreRows` and
+`analyzer.GradeLeg` over cached SQLite signals with zero external API calls. Opening the disclosure lazy-loads
+`GET /research/bet/preview` on first tap (with a full-width preview panel on phone screens and a link to `/research/bet`),
+falling back to a direct `"Research &rarr;"` link when no preview URL is set. Option buttons display human-first
+`Vegas Implied` percentage copy ahead of American odds (`52% implied` / `-110`).
 
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,

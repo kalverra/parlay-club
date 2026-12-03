@@ -318,9 +318,7 @@ back link drops `game` and `cat`, keeps `q` and `win`, and swaps `#pick-body`.
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
 `Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; collapsed when `q == ""` and expanded when `q != ""`).
 Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header above compact `Over`/`Under` buttons.
-`board.ScoreRows` scores every gradable row from cached SQLite signals (even at `remainingSlots == 0`) so options render
-sibling Price tag `<details>` popovers and compact `Research ->` links outside the pick `<form>`. Without an open game
-the route renders the "Pick a game" placeholder, not the slate.
+`board.ScoreRows` scores every gradable row from cached SQLite signals (even at `remainingSlots == 0`) so options and `"Top plays in this game"` highlight rows render sibling Price tag `<details>` popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, outside the pick `<form>`) that lazy-loads `GET /research/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when `ResearchPreviewURL` is empty). Without an open game the route renders the "Pick a game" placeholder, not the slate.
 
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
 `DELETE /legs/{id}?from=board`, `PUT /legs/{id}` with `from=board`) and swap `closest .pick-line-group` with the
