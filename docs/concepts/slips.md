@@ -448,37 +448,43 @@ with a targeted game or player sheet below it when a link names one.
 
 ## Live progress
 
-Once a locked slip enters the `live` step (or while an open/graded slip has a live or settled leg), the app surfaces
-live progress bars and deterministic hit chances without spending paid odds credits:
+Once a locked slip enters the `live` step—or while a `GRADED` slip still has active games (any leg's game is live, or
+scheduled after another leg's game has started)—the app keeps the dedicated Live View active without spending paid
+odds credits:
 
-- **Dedicated Live view (`live` step on `/slips/{id}`):**
+- **Dedicated Live view (`live` step and early-bust `GRADED` slips on `/slips/{id}`):**
   - **Layout and collapsed secondary controls:** `#slip-panel` (`data-live-mode="true"`) renders first, while export,
-    payout, `slip-wager`, and activity move below it inside a collapsed details drawer ("Bet details, export & wager").
-    Keeping `slip-wager` outside `#slip-panel` prevents SSE swaps from wiping wager edits. When `#slip-panel` swaps
-    with a different `data-live-mode` than the outer section, `app.js` swaps `#slip-shell` in place without a reload.
-    A locked, pre-kickoff slip marks `data-next-kickoff`; see [Live updates](live-updates.md#client-webstaticappjs).
+    payout, `slip-wager`, and activity collapse below inside "Bet details, export & wager" so SSE swaps never wipe
+    wager edits. When `data-live-mode` flips, `app.js` swaps `#slip-shell` in place without a reload. Pre-kickoff locked
+    slips mark `data-next-kickoff`; see [Live updates](live-updates.md#client-webstaticappjs).
   - **Compact Live header:** Shows the LIVE pill, slip title, scope badge, sibling switcher (when multiple slips exist),
-    an updated timestamp from `sync_state`, and a Refresh button (`POST /slips/{id}/live/refresh`), omitting the
-    pre-game Next banner and highlights strip.
-  - **Parlay Live Hero card:** Shows the status badge (Live, Cashed, Busted, Push, or Scheduled), hit/live/upcoming/lost
-    summary, a `?` bubble to `#sys-live`, a 2-column **Before** vs. **Now** hit-chance box with probability delta badge,
-    and the parlay progress bar.
-  - **Game-time ordering (`LiveGames`):** Instead of grouping by member, legs group by game and sort live, then
-    scheduled, then final by earliest kickoff (with unlinked `OTHER` legs last under "Other legs"). Each game card shows
-    team logos, matchup, live score (or kickoff `<time>`), clock/quarter badge, and a game-elapsed progress bar. Inside
-    each game, legs sort by urgency (live, scheduled, unavailable, cashed, busted, push/void) and display a compact
-    owner badge, grade override menu, leg progress bar, live stat/clock label, and a **Before → Now** hit-chance row on
-    every leg. Each leg keeps its chance and Value pills, and the slip review follows the game cards.
-- **Pre-live and graded slips (`#slip-panel`):** When `LiveMode` is false but a leg is `LIVE` or settled, `#slip-panel`
-  renders a compact live parlay card above the member list and adds a slim progress strip to live or settled leg rows.
+    updated timestamp from `sync_state`, and Refresh button (`POST /slips/{id}/live/refresh`), omitting the pre-game
+    Next banner and highlights strip.
+  - **Parlay Live Hero & clean probabilities:** Shows the status badge (Live, Cashed, Busted, Push, or Scheduled),
+    leg-count summary, `?` bubble to `#sys-live`, a 2-column **Before** vs. **Now** hit-chance box with delta badge,
+    and a segmented parlay progress bar (one segment per counting leg: 100% for cashed/busted, clamped live progress,
+    0% for scheduled). Live and settled cards (`#slip-panel` and `slip-share-view`) show only **Before** and **Now**
+    probabilities—omitting `X% implied`, the `implied-prob` bubble, and pre-game Hit chance pills on leg rows.
+  - **Game-time ordering, quartered bars & notable plays:** Legs group by game and sort live, scheduled, then final by
+    earliest kickoff (unlinked `OTHER` legs last). Each game card shows logos, matchup, localized kickoff `<time>`,
+    live score, clock/quarter badge, and a 4-quarter (Q1–Q4, plus OT from period 5) progress bar with positioned
+    notable-play marker dots (scoring plays, turnovers, or key yardage/reception plays matched deterministically from
+    `games.boxscore_json` via `progress.NotablePlaysForLegs`). Up to 3 recent plays list below (most recent first),
+    with overflow inside an "All N plays" `<details>`. Each leg shows an owner badge, grade menu, segmented prop/game
+    bar, stat/clock label, and **Before → Now** hit-chance row.
+  - **Segmented prop bars (`internal/progress`):** Counting-stat props split into unit segments (receptions 1;
+    receiving, rushing, and combined yards 10; passing yards 25, or 50 at line 250+; passing TDs 1; rush attempts 5;
+    kicker points 3); Over fills left-to-right while Under fills as budget used (`on_track`, `trailing` above 75%,
+    `lost` at/over line). Spread, moneyline, and anytime TD legs use one continuous bar.
+- **Settled and pre-live slips (`#slip-panel`):** When `LiveMode` is false (e.g., all games final on a `GRADED` slip),
+  the top section condenses into a single header card (omitting `ui-next-card` and stale "Placed X of Y" metadata) with
+  result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows.
 - **Group overview:** Spotlight cards rank `live` slips first ("Watch live"), showing a single-row progress bar, status
   badge, summary, and `Live X%`.
-- **Probability and early settlement (`internal/progress`):** `EvaluateLeg` and `EvaluateSlip` anchor each leg to its
-  pre-game implied probability (`parlay.ImpliedProb`) and update it deterministically from ESPN scores/clock and
-  `games.boxscore_json`. Every leg also carries game-elapsed progress and before-vs-current probability delta and trend
-  (up, down, or flat within a 0.5% deadband), and slip progress adds an upcoming leg count (shown as "· N upcoming" when
-  non-zero) plus slip-level probability delta and trend. `PUSH`/`VOID` legs drop out, any lost leg sets parlay live
-  chance to 0%, monotonic markets settle early on crossing the line, and yardage props stay live until final.
+- **Probability and early settlement (`internal/progress`):** `EvaluateLeg` and `EvaluateSlip` anchor each leg to
+  `parlay.ImpliedProb` and update deterministically from ESPN scores/clock and `games.boxscore_json` (with delta and
+  0.5% deadband trend). `PUSH`/`VOID` legs drop out, any lost leg sets parlay live chance to 0%, monotonic markets
+  settle early on crossing the line, and yardage props stay live until final.
 
 ## Grading
 

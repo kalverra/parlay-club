@@ -143,5 +143,5 @@ visual checks)
       `GRADED`/`Placed` metadata, updating `internal/web/next_test.go`), render segmented parlay/prop bars, render
       4-quarter (`Q1`–`Q4` + `OT`) game bars with notable-play markers and play feed, and rebuild `web/static/app.css`
       via `go generate ./...`.
-- [ ] Docs: update `docs/concepts/slips.md` to document early-bust Live View persistence, `Before`/`Now` probability
+- [x] Docs: update `docs/concepts/slips.md` to document early-bust Live View persistence, `Before`/`Now` probability
       display, segmented parlay/prop bars, quartered game bars, and notable play indicators.
