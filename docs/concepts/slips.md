@@ -440,7 +440,7 @@ with a targeted game or player sheet below it when a link names one.
 - **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` renders the bet summary (`OVER`/`UNDER` badge, review
   pills, `+ Add to slip`), the FD vs. DK snapshot, the shared *"Why this line is here"* thesis and expanded drivers
   (usage and teammate-injury context for props; team EPA and injury context for game lines) above the visual player
-  L5/opp-defense charts or team EPA context, the lower-fold full breakdown with a collapsed `"Compare all N books"`
+  L5/opp-defense charts (with per-bar historical `Line` and game weather from local SQLite when available) or team EPA context, the lower-fold full breakdown with a collapsed `"Compare all N books"`
   section, and related bets—omitting redundant *Full player sheet* / *Full game sheet* exit links. Standalone
   `GET /research/games/{id}` (cached injuries and unmatched prop fixes) and `GET /research/players/{espnID}` (matchup
   strip, L5/season hit rates, L5 range/median, opp-defense chart) remain mounted. Logos and portraits fall back to

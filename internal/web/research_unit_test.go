@@ -14,6 +14,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	assets "github.com/kalverra/parlay-club/web"
 )
 
 func openResearchUnitStore(t *testing.T) *db.Store {
@@ -660,6 +661,19 @@ func TestLastFiveChartWeatherAndHistoricalLines(t *testing.T) {
 	assert.Equal(t, "Line 241.5", viewHome.PlayerChart.Bars[3].LineStr)
 	// g8 only has FanDuel stored, so it falls back to median (FanDuel 252.5).
 	assert.Equal(t, "Line 252.5", viewHome.PlayerChart.Bars[2].LineStr)
+
+	// 3. Rendered HTML includes Weather and LineStr in both chart footers.
+	renderer, err := NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+	htmlBytes, err := renderer.RenderPartial("research-player", view)
+	require.NoError(t, err)
+	html := string(htmlBytes)
+	assert.Contains(t, html, "48°F · 18 mph")
+	assert.Contains(t, html, "Line 252.5")
+	assert.Contains(t, html, "Indoor")
+	assert.Contains(t, html, "Line 243.5")
+	assert.Contains(t, html, "52°F · 11 mph")
+	assert.Contains(t, html, "Line 219.5")
 
 	_ = w10
 }

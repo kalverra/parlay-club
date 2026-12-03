@@ -98,5 +98,9 @@ alongside unit tests)
 - [x] Add `Weather` and `LineStr` to `HitBarView` in `internal/web/research.go`, add a batch lookup helper in
   `internal/db` / `internal/web/research.go` to resolve past `db.Game` weather and stored `odds` lines for both
   `buildPlayerChart` and `buildOppDefenseChart`, and add unit tests covering present and missing history.
-- [ ] Render `Weather` and `LineStr` compactly in the `PlayerChart` and `OppDefenseChart` bar footers in
+- [x] Render `Weather` and `LineStr` compactly in the `PlayerChart` and `OppDefenseChart` bar footers in
   `web/templates/partials.html`, and update `docs/` board-and-research documentation for the enriched chart context.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

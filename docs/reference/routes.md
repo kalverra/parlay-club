@@ -411,7 +411,7 @@ The search input debounces at 300 ms. A search, chip, or sort calls `GET /resear
 
 `GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`, `WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. `POST /research/matches` saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual matches, backfills `player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
 
-`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, last-5 and season hit rates, the last-5 range and median, and the opposing-defense chart. Both charts share a dotted O/U line when available, with per-bar `Def #N` and `vs POS #N` badges, and fresh nflverse data adds L3 usage tiles. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each market's own stored O/U line unless `?line=` is set.
+`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, last-5 and season hit rates, the last-5 range and median, and the opposing-defense chart. Both charts share a dotted O/U line when available, with per-bar `Def #N` and `vs POS #N` badges, plus compact per-bar historical `Line` and game weather footers resolved from cached `games` and `odds` rows when present (omitted when missing, with no external API calls), and fresh nflverse data adds L3 usage tiles. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each market's own stored O/U line unless `?line=` is set.
 
 ### Record Book
 

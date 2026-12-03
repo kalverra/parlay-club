@@ -2415,6 +2415,12 @@
                     {{.PosDef.Label}}
                   </span>
                 {{end}}
+                {{if .LineStr}}
+                  <span class="max-w-full truncate font-mono text-[9px] leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
+                {{end}}
+                {{if .Weather}}
+                  <span class="max-w-full truncate text-[9px] leading-tight text-ink-subtle">{{.Weather}}</span>
+                {{end}}
               </div>
             {{end}}
           </div>
@@ -2490,6 +2496,12 @@
                 <span class="max-w-full truncate text-[10px] font-medium text-ink">{{.Label}}</span>
                 {{if .SubLabel}}
                   <span class="max-w-full truncate text-[10px] text-ink-subtle">{{.SubLabel}}</span>
+                {{end}}
+                {{if .LineStr}}
+                  <span class="max-w-full truncate font-mono text-[9px] leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
+                {{end}}
+                {{if .Weather}}
+                  <span class="max-w-full truncate text-[9px] leading-tight text-ink-subtle">{{.Weather}}</span>
                 {{end}}
               </div>
             {{end}}
