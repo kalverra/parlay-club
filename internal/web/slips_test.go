@@ -680,7 +680,8 @@ func TestLegResultMenuGradesALeg(t *testing.T) {
 	)
 
 	require.Equal(t, http.StatusOK, graded.Code, graded.Body.String())
-	assert.Contains(t, graded.Body.String(), "GRADED")
+	assert.Contains(t, graded.Body.String(), "Cashed")
+	assert.Contains(t, graded.Body.String(), `data-live-state="CASHED"`)
 	stored, err := fixture.store.LegByID(t.Context(), legs[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, parlay.Won, stored.Result)
@@ -2468,8 +2469,8 @@ func TestSlipHubLiveProgressStates(t *testing.T) {
 		assert.Contains(t, body, `data-slip-live-progress data-live-state="LIVE"`)
 		assert.Contains(t, body, `role="progressbar"`)
 		assert.Contains(t, body, "0/3 hit · 2 live")
-		assert.Contains(t, body, "Live chance ")
-		assert.Contains(t, body, "Pre-game ")
+		assert.Contains(t, body, "Before")
+		assert.Contains(t, body, "Now")
 		assert.Equal(t, 2, strings.Count(body, "data-leg-live-progress"))
 		assert.Contains(t, body, "BUF 21-17 (-3.5) · Q3 8:42")
 		assert.Contains(t, body, "210 / 245.5 yds · Q3 8:42")
@@ -2519,7 +2520,7 @@ func TestSlipHubLiveProgressStates(t *testing.T) {
 
 		assert.Contains(t, body, `data-slip-live-progress data-live-state="CASHED"`)
 		assert.Contains(t, body, "1/1 hit")
-		assert.Contains(t, body, "Live chance 100%")
+		assert.Contains(t, body, "100%")
 		assert.Contains(t, body, `aria-valuenow="100"`)
 	})
 
@@ -2567,7 +2568,7 @@ func TestSlipHubLiveProgressStates(t *testing.T) {
 
 		assert.Contains(t, body, `data-slip-live-progress data-live-state="BUSTED"`)
 		assert.Contains(t, body, "1/2 hit · 1 lost")
-		assert.Contains(t, body, "Live chance 0%")
+		assert.Contains(t, body, "0%")
 	})
 }
 
@@ -2626,7 +2627,7 @@ func TestSlipPanelSSERefreshesLiveProgress(t *testing.T) {
 
 	assert.Contains(t, panelBody, `data-slip-live-progress data-live-state="CASHED"`)
 	assert.Contains(t, panelBody, "52 / 47.5 pts · Q4 2:10")
-	assert.Contains(t, panelBody, "Live chance 100%")
+	assert.Contains(t, panelBody, "100%")
 }
 
 func TestSlipPanelRendersReviewPillsParlayGradeAndConstructionReview(t *testing.T) {
@@ -3166,4 +3167,162 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		assert.NotContains(t, body, `data-live-hero`)
 		assert.Less(t, strings.Index(body, `id="slip-export"`), strings.Index(body, `id="slip-panel"`))
 	})
+}
+
+func TestSlipLiveUXSegmentedBarsQuartersPlaysAndCondensedGraded(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+
+	box := espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:         "p1",
+				Period:     1,
+				Clock:      "10:00",
+				Text:       "J.Allen pass to S.Diggs for 14 yds",
+				TeamAbbrev: "BUF",
+				Yards:      14,
+			},
+			{
+				ID:         "p2",
+				Period:     2,
+				Clock:      "05:00",
+				Text:       "J.Allen pass to S.Diggs for 20 yds",
+				TeamAbbrev: "BUF",
+				Yards:      20,
+			},
+			{
+				ID:          "p3",
+				Period:      3,
+				Clock:       "08:00",
+				Text:        "J.Allen pass to S.Diggs for 12 yds, TOUCHDOWN",
+				TeamAbbrev:  "BUF",
+				Yards:       12,
+				ScoringPlay: true,
+			},
+			{
+				ID:         "p4",
+				Period:     4,
+				Clock:      "02:30",
+				Text:       "J.Allen pass to S.Diggs for 18 yds",
+				TeamAbbrev: "BUF",
+				Yards:      18,
+			},
+		},
+	}
+	boxJSON, err := json.Marshal(box)
+	require.NoError(t, err)
+
+	liveGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:        "ux-live-g1",
+		WeekID:    fixture.week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		Kickoff:   kickoff,
+		Status:    db.GameLive,
+		Period:    new(4),
+		Clock:     new("2:30"),
+		HomeScore: new(24),
+		AwayScore: new(17),
+	})
+	require.NoError(t, err)
+	_, err = fixture.store.SetGameSummary(t.Context(), liveGame.ID, "[]", new(string(boxJSON)))
+	require.NoError(t, err)
+
+	finalGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:        "ux-final-g2",
+		WeekID:    fixture.week.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "LV",
+		Kickoff:   kickoff.Add(-4 * time.Hour),
+		Status:    db.GameFinal,
+		HomeScore: new(27),
+		AwayScore: new(10),
+	})
+	require.NoError(t, err)
+
+	leg1, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(liveGame.ID),
+		MarketType: "RECEPTIONS",
+		PlayerName: new("Stefon Diggs"),
+		Team:       new("BUF"),
+		Side:       new("OVER"),
+		Line:       new(4.5),
+		Selection:  "S.Diggs Over 4.5 Rec",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	leg2, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(finalGame.ID),
+		MarketType: "ML",
+		Team:       new("LV"),
+		Side:       new("TEAM"),
+		Selection:  "LV ML",
+		Odds:       +200,
+	})
+	require.NoError(t, err)
+
+	// Early bust: leg2 lost while liveGame is still LIVE -> LiveMode stays active.
+	require.NoError(t, fixture.store.SetLegResult(t.Context(), leg2.ID, parlay.Lost, "auto"))
+	require.NoError(t, fixture.store.SetSlipGrade(t.Context(), fixture.slip.ID, parlay.Lost, db.SlipGraded))
+	_ = leg1
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, `data-live-mode="true"`)
+	assert.Contains(t, body, `data-segmented-bar="parlay"`)
+	assert.Contains(t, body, `data-segmented-bar="leg"`)
+	assert.Contains(t, body, `data-bar-segment`)
+	assert.Contains(t, body, `data-game-quarter="Q1"`)
+	assert.Contains(t, body, `data-game-quarter="Q4"`)
+	assert.Contains(t, body, fmt.Sprintf(`datetime="%s"`, kickoff.Format(time.RFC3339)))
+	assert.Contains(t, body, `data-play-marker="p1"`)
+	assert.Contains(t, body, `data-notable-plays`)
+	assert.Contains(t, body, "All 4 plays")
+	assert.NotContains(t, body, "implied")
+	assert.NotContains(t, body, "data-chance-pill")
+
+	// Transition liveGame to FINAL -> exits LiveMode and renders condensed GRADED top section.
+	liveGame.Status = db.GameFinal
+	liveGame.Period = new(4)
+	liveGame.Clock = new("0:00")
+	_, err = fixture.store.UpsertGame(t.Context(), liveGame)
+	require.NoError(t, err)
+
+	settledRec := httptest.NewRecorder()
+	settledReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(settledRec, settledReq)
+	require.Equal(t, http.StatusOK, settledRec.Code)
+	settledBody := html.UnescapeString(settledRec.Body.String())
+
+	assert.Contains(t, settledBody, `data-live-mode="false"`)
+	assert.NotContains(t, settledBody, "ui-next-card")
+	assert.NotContains(t, settledBody, "Placed ")
+	assert.Contains(t, settledBody, `data-live-hero`)
+	assert.Contains(t, settledBody, `data-segmented-bar="parlay"`)
+	assert.Contains(t, settledBody, "Before")
+	assert.Contains(t, settledBody, "Now")
+	assert.NotContains(t, settledBody, "implied")
+	assert.NotContains(t, settledBody, "data-chance-pill")
 }

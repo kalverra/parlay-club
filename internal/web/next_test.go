@@ -145,8 +145,10 @@ func TestHubBannerShowsTheGrade(t *testing.T) {
 
 	body := hubBody(t, fixture, fixture.slip.ID)
 
-	assert.Contains(t, body, ">Won</h2>")
-	assert.Contains(t, body, "This slip is graded.")
+	assert.NotContains(t, body, "ui-next-card", "graded slips drop the Next banner")
+	assert.NotContains(t, body, "This slip is graded.")
+	assert.NotContains(t, body, "Placed 0 of 1", "graded slips drop stale pre-game placement metadata")
+	assert.Contains(t, body, "WON")
 	assert.NotContains(t, body, fmt.Sprintf(`href="/slips/%d/pick"`, fixture.slip.ID),
 		"a graded slip has no pick action")
 }

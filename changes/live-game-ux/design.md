@@ -138,7 +138,7 @@ visual checks)
 - [x] Update `liveMode` in `internal/web/slips.go` to stay active when `slip.Status == db.SlipGraded` has active games,
       populate segmented bar views, `Quarters`, `NotablePlays`, and kickoff timestamps on `LiveGameGroup`, and add unit
       tests in `internal/web/slips_unit_test.go`.
-- [ ] Update `web/templates/partials.html` (`#slip-panel` and `slip-share-view`) to show only `Before` and `Now`
+- [x] Update `web/templates/partials.html` (`#slip-panel` and `slip-share-view`) to show only `Before` and `Now`
       probabilities on live/settled cards, condense the `GRADED` top section (drop `ui-next-card` and duplicate
       `GRADED`/`Placed` metadata, updating `internal/web/next_test.go`), render segmented parlay/prop bars, render
       4-quarter (`Q1`–`Q4` + `OT`) game bars with notable-play markers and play feed, and rebuild `web/static/app.css`
