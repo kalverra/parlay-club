@@ -278,10 +278,36 @@ type LiveGameGroup struct {
 	ScoreLabel      string // e.g. "21 - 17" (empty when SCHEDULED)
 	Status          string // "LIVE", "SCHEDULED", "FINAL", "UNLINKED"
 	ClockLabel      string // "Q3 8:42", "Halftime", "Final", or ""
-	KickoffISO      string // RFC3339 for <time> formatting when SCHEDULED
+	KickoffISO      string // RFC3339 for <time> formatting
 	KickoffLabel    string
 	GameProgressPct int // 0..100
+	Quarters        []GameQuarterView
+	NotablePlays    []NotablePlayView // most recent first
 	Legs            []LegView
+}
+
+// GameQuarterView represents one quarter (or OT) section of a game's progress bar.
+type GameQuarterView struct {
+	Label   string // "Q1", "Q2", "Q3", "Q4", "OT"
+	FillPct int    // 0..100 fill width within this section
+}
+
+// NotablePlayView is one notable play for a live or final game card.
+type NotablePlayView struct {
+	ID          string
+	ClockLabel  string
+	GamePct     int // 0..100 position along the 4-quarter timeline
+	Text        string
+	TeamAbbrev  string
+	ScoringPlay bool
+	Turnover    bool
+}
+
+// BarSegmentView is one segment of a segmented progress bar.
+type BarSegmentView struct {
+	FillPct  int
+	BarClass string
+	Tone     string
 }
 
 // SlipLiveView summarizes live or settled parlay progress for the slip panel.
@@ -298,6 +324,7 @@ type SlipLiveView struct {
 	ProbDelta      string
 	ProbTrend      string
 	ScheduledCount int
+	Segments       []BarSegmentView
 }
 
 // SlipMemberView is one member's section of the panel.
@@ -351,6 +378,7 @@ type LegLiveView struct {
 	ProbDelta       string
 	ProbTrend       string
 	Tone            string
+	Segments        []BarSegmentView
 }
 
 // VoteView is one leg's tally and the viewer's own vote. UpValue and DownValue
@@ -2141,10 +2169,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		homeBook = *user.HomeBook
 	}
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
-	liveMode := next.Step == slips.StepLive
-	if !hasUser && slip.Status == db.SlipLocked && len(members) > 0 {
-		liveMode = slips.NextStep(slip, members, legs, games, members[0].User.ID, now).Step == slips.StepLive
-	}
+	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
 	nextKickoffISO := lockedNextKickoff(slip, games, now, liveMode)
 	boardRows, err := h.slipBoardRows(ctx, slip, games, legs, next.Step == slips.StepPick, viewerID, homeBook, now)
 	if err != nil {
@@ -3787,6 +3812,7 @@ func slipLiveView(sp progress.SlipProgress, liveMode bool) SlipLiveView {
 		ProbDelta:      formatProbDelta(sp.ProbDelta, sp.ProbTrend),
 		ProbTrend:      sp.ProbTrend,
 		ScheduledCount: sp.ScheduledCount,
+		Segments:       barSegmentViews(sp.Segments),
 	}
 }
 
@@ -3810,7 +3836,79 @@ func legLiveView(lp progress.LegProgress, liveMode bool) *LegLiveView {
 		ProbDelta:       formatProbDelta(lp.ProbDelta, lp.ProbTrend),
 		ProbTrend:       lp.ProbTrend,
 		Tone:            lp.Tone,
+		Segments:        barSegmentViews(lp.Segments),
 	}
+}
+
+func barSegmentViews(segs []progress.BarSegment) []BarSegmentView {
+	if len(segs) == 0 {
+		return nil
+	}
+	out := make([]BarSegmentView, len(segs))
+	for i, seg := range segs {
+		out[i] = BarSegmentView{
+			FillPct:  roundPct(seg.FillPct),
+			BarClass: progressBarClass(seg.Tone),
+			Tone:     seg.Tone,
+		}
+	}
+	return out
+}
+
+func slipLiveMode(
+	slip db.Slip,
+	members []db.SlipMember,
+	legs []db.Leg,
+	games, allWeekGames []db.Game,
+	next slips.Next,
+	hasUser bool,
+	now time.Time,
+) bool {
+	if next.Step == slips.StepLive {
+		return true
+	}
+	if slip.Status == db.SlipGraded && hasActiveGames(legs, allWeekGames, now) {
+		return true
+	}
+	if !hasUser && slip.Status == db.SlipLocked && len(members) > 0 {
+		return slips.NextStep(slip, members, legs, games, members[0].User.ID, now).Step == slips.StepLive
+	}
+	return false
+}
+
+// hasActiveGames reports whether any leg's game is LIVE, or SCHEDULED while
+// another leg's game has already started (LIVE, FINAL, or at/past kickoff).
+func hasActiveGames(legs []db.Leg, games []db.Game, now time.Time) bool {
+	if len(legs) == 0 || len(games) == 0 {
+		return false
+	}
+	byID := make(map[string]db.Game, len(games))
+	for _, g := range games {
+		byID[g.ID] = g
+	}
+	var hasScheduled, anyStarted bool
+	for _, leg := range legs {
+		if leg.GameID == nil || *leg.GameID == "" {
+			continue
+		}
+		g, ok := byID[*leg.GameID]
+		if !ok {
+			continue
+		}
+		if g.Status == db.GameLive {
+			return true
+		}
+		switch g.Status {
+		case db.GameScheduled:
+			hasScheduled = true
+			if !now.Before(g.Kickoff) {
+				anyStarted = true
+			}
+		case db.GameFinal:
+			anyStarted = true
+		}
+	}
+	return hasScheduled && anyStarted
 }
 
 func formatProbDelta(delta float64, trend string) string {
@@ -3877,6 +3975,7 @@ func buildLiveGames(
 		gameByID[g.ID] = g
 	}
 	legsByGame := make(map[string][]LegView)
+	rawLegsByGame := make(map[string][]db.Leg)
 	for _, leg := range legs {
 		lv, ok := legViewByID[leg.ID]
 		if !ok {
@@ -3892,6 +3991,9 @@ func buildLiveGames(
 			}
 		}
 		legsByGame[gid] = append(legsByGame[gid], lv)
+		if gid != "" {
+			rawLegsByGame[gid] = append(rawLegsByGame[gid], leg)
+		}
 	}
 
 	groups := make([]LiveGameGroup, 0, len(legsByGame))
@@ -3915,6 +4017,11 @@ func buildLiveGames(
 		if g.Status != db.GameScheduled && g.AwayScore != nil && g.HomeScore != nil {
 			scoreLabel = fmt.Sprintf("%d - %d", *g.AwayScore, *g.HomeScore)
 		}
+		var kickoffISO, kickoffLabel string
+		if !g.Kickoff.IsZero() {
+			kickoffISO = g.Kickoff.UTC().Format(time.RFC3339)
+			kickoffLabel = g.Kickoff.UTC().Format("Mon 3:04 PM") + " UTC"
+		}
 		remFrac := progress.RemainingFraction(g.Status, g.Period, g.Clock)
 		groups = append(groups, LiveGameGroup{
 			GameID:          g.ID,
@@ -3926,9 +4033,11 @@ func buildLiveGames(
 			ScoreLabel:      scoreLabel,
 			Status:          string(g.Status),
 			ClockLabel:      progress.ClockLabel(g.Status, g.Period, g.Clock),
-			KickoffISO:      g.Kickoff.UTC().Format(time.RFC3339),
-			KickoffLabel:    g.Kickoff.UTC().Format("Mon 3:04 PM") + " UTC",
+			KickoffISO:      kickoffISO,
+			KickoffLabel:    kickoffLabel,
 			GameProgressPct: roundPct((1.0 - remFrac) * 100),
+			Quarters:        gameQuarters(g, remFrac),
+			NotablePlays:    gameNotablePlays(g, rawLegsByGame[gid]),
 			Legs:            groupLegs,
 		})
 	}
@@ -3945,6 +4054,62 @@ func buildLiveGames(
 		return cmp.Compare(a.GameID, b.GameID)
 	})
 	return groups
+}
+
+const otMaxRemFrac = 0.167
+
+func gameQuarters(g db.Game, remFrac float64) []GameQuarterView {
+	inOT := g.Period != nil && *g.Period >= 5 && (g.Status == db.GameLive || g.Status == db.GameFinal)
+	if inOT {
+		otFill := 100
+		if g.Status == db.GameLive {
+			otFill = roundPct((1.0 - remFrac/otMaxRemFrac) * 100)
+		}
+		return []GameQuarterView{
+			{Label: "Q1", FillPct: 100},
+			{Label: "Q2", FillPct: 100},
+			{Label: "Q3", FillPct: 100},
+			{Label: "Q4", FillPct: 100},
+			{Label: "OT", FillPct: otFill},
+		}
+	}
+	elapsedPct := (1.0 - remFrac) * 100
+	quarters := make([]GameQuarterView, 4)
+	for i := range quarters {
+		quarters[i] = GameQuarterView{
+			Label:   fmt.Sprintf("Q%d", i+1),
+			FillPct: roundPct((elapsedPct - float64(i)*25.0) / 25.0 * 100.0),
+		}
+	}
+	return quarters
+}
+
+func gameNotablePlays(g db.Game, legs []db.Leg) []NotablePlayView {
+	if (g.Status != db.GameLive && g.Status != db.GameFinal) ||
+		g.BoxScoreJSON == nil || *g.BoxScoreJSON == "" || len(legs) == 0 {
+		return nil
+	}
+	var box espn.BoxScore
+	if err := json.Unmarshal([]byte(*g.BoxScoreJSON), &box); err != nil {
+		return nil
+	}
+	plays := progress.NotablePlaysForLegs(&box, legs)
+	if len(plays) == 0 {
+		return nil
+	}
+	out := make([]NotablePlayView, len(plays))
+	for i, p := range plays {
+		out[len(plays)-1-i] = NotablePlayView{
+			ID:          p.ID,
+			ClockLabel:  p.ClockLabel,
+			GamePct:     roundPct(p.GamePct),
+			Text:        p.Text,
+			TeamAbbrev:  p.TeamAbbrev,
+			ScoringPlay: p.ScoringPlay,
+			Turnover:    p.Turnover,
+		}
+	}
+	return out
 }
 
 func liveGameStatusOrder(status string) int {

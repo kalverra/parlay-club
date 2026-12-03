@@ -135,7 +135,7 @@ hooks, and Tailwind CSS rebuild)
 Risk: medium (template layout and phone-width responsiveness rely on `go generate`, handler unit tests, and sandbox
 visual checks)
 
-- [ ] Update `liveMode` in `internal/web/slips.go` to stay active when `slip.Status == db.SlipGraded` has active games,
+- [x] Update `liveMode` in `internal/web/slips.go` to stay active when `slip.Status == db.SlipGraded` has active games,
       populate segmented bar views, `Quarters`, `NotablePlays`, and kickoff timestamps on `LiveGameGroup`, and add unit
       tests in `internal/web/slips_unit_test.go`.
 - [ ] Update `web/templates/partials.html` (`#slip-panel` and `slip-share-view`) to show only `Before` and `Now`

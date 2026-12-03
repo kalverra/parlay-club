@@ -2921,6 +2921,10 @@ func TestSlipLiveRefresh(t *testing.T) {
 
 	spy.err = nil
 	spy.onRefresh = func(ctx context.Context, slipID, _ int64) error {
+		game.Status = db.GameFinal
+		if _, upsertErr := fixture.store.UpsertGame(ctx, game); upsertErr != nil {
+			return upsertErr
+		}
 		return fixture.store.SetSlipGrade(ctx, slipID, parlay.Won, db.SlipGraded)
 	}
 	recGraded := postForm(t, handler, fmt.Sprintf("/slips/%d/live/refresh", fixture.slip.ID), nil)
