@@ -1646,7 +1646,7 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	handler.ServeHTTP(previewRec, previewReq)
 	require.Equal(t, http.StatusOK, previewRec.Code)
 	previewBody := previewRec.Body.String()
-	assert.Contains(t, previewBody, "Why this line is here")
+	assert.Contains(t, previewBody, "data-bet-preview-thesis")
 	assert.Contains(t, previewBody, "/research/bet?")
 	assert.Contains(t, previewBody, "Full breakdown &amp; charts &rarr;")
 	assert.Contains(t, previewBody, "+ Add")
@@ -3131,7 +3131,6 @@ func TestResearchBetPreviewPlayerProp(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-bet-preview")
-	assert.Contains(t, body, "Why this line is here")
 	assert.Contains(t, body, "data-bet-preview-thesis")
 	assert.Contains(t, body, "265 L5 median")
 	assert.Contains(t, body, `data-preview-driver="Last-5 median"`)

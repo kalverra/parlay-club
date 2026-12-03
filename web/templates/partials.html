@@ -2036,55 +2036,88 @@
   {{if .Missing}}
     <p class="text-xs text-ink-muted" data-bet-preview-empty>{{.MissingMessage}}</p>
   {{else}}
-    <div>
-      <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Why this line is here</p>
-      <p class="mt-0.5 text-xs font-medium text-ink" data-bet-preview-thesis>{{.Thesis}}</p>
-    </div>
+    <p class="text-xs font-medium leading-snug text-ink" data-bet-preview-thesis>{{.Thesis}}</p>
 
-    {{if .Drivers}}
-      <dl class="divide-y divide-line rounded-lg border border-line bg-surface-2" data-bet-preview-drivers>
-        {{range .Drivers}}
-          <div class="flex items-start justify-between gap-2 px-2.5 py-1.5 text-[11px]" data-preview-driver="{{.Label}}">
-            <div class="min-w-0">
-              <dt class="font-medium text-ink">{{.Label}}</dt>
-              {{if .Detail}}<dd class="text-ink-muted">{{.Detail}}</dd>{{end}}
-            </div>
-            <dd class="shrink-0 text-right font-mono font-semibold tabular-nums text-ink">{{.Value}}</dd>
-          </div>
-        {{end}}
-      </dl>
+    {{if .PropBar}}
+      <div class="rounded-lg border border-line bg-surface-2 px-2.5 py-2" data-preview-driver="Last-5 median">
+        <div class="flex items-center justify-between gap-2 text-[11px]">
+          <span class="font-semibold text-ink">
+            L5 Med <span class="font-mono tabular-nums">{{.PropBar.Median}}</span>
+            <span class="font-normal text-ink-muted">vs Line</span>
+            <span class="font-mono tabular-nums">{{.PropBar.Line}}</span>
+          </span>
+          {{if .PropBar.HitRate}}
+            <span class="shrink-0 rounded-full border {{if .PropBar.Favorable}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-ink-muted{{end}} px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums">
+              {{.PropBar.HitRate}} over
+            </span>
+          {{end}}
+        </div>
+        <div class="relative mt-2 h-3">
+          <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full border border-line bg-surface"></div>
+          <div
+            class="absolute top-0 bottom-0 w-0.5 -translate-x-1/2 bg-ink"
+            style="left: {{.PropBar.LinePct}}%"
+            title="Line {{.PropBar.Line}}"
+          ></div>
+          <div
+            class="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-line {{if .PropBar.Favorable}}bg-positive{{else}}bg-warning{{end}}"
+            style="left: {{.PropBar.MedianPct}}%"
+            title="L5 Median {{.PropBar.Median}}"
+          ></div>
+        </div>
+        <div class="mt-0.5 flex items-center justify-between font-mono text-[10px] tabular-nums text-ink-muted">
+          <span>Line {{.PropBar.Line}}</span>
+          <span>Med {{.PropBar.Median}}</span>
+        </div>
+      </div>
     {{end}}
 
-    {{if .Pricing.SnapshotBooks}}
-      <div class="grid grid-cols-2 gap-1.5" data-preview-fdk-snapshot>
-        {{range .Pricing.SnapshotBooks}}
-          <div class="rounded-md border {{if .Home}}border-accent bg-accent-soft{{else}}border-line bg-surface-2{{end}} px-2 py-1.5 text-[11px]" data-snapshot-book="{{.Book}}">
-            <div class="flex items-center justify-between gap-1">
-              <span class="truncate font-semibold text-ink">{{.Book}}</span>
-              {{if .Home}}<span class="shrink-0 rounded border border-accent bg-surface px-1 text-[9px] font-semibold text-ink">Your book</span>{{end}}
-            </div>
-            <div class="mt-0.5 flex items-baseline justify-between gap-1">
-              <span class="font-mono font-bold tabular-nums text-ink">{{.Price}}</span>
-              {{if .Line}}<span class="font-mono text-ink-muted">{{.Line}}</span>{{end}}
-            </div>
+    {{if .TileDrivers}}
+      <div class="grid grid-cols-2 gap-1.5" data-bet-preview-drivers>
+        {{range .TileDrivers}}
+          <div
+            class="min-w-0 rounded-lg border px-2.5 py-1.5 {{if eq .Tone "positive"}}border-positive bg-positive-soft{{else if eq .Tone "warning"}}border-warning bg-warning-soft{{else}}border-line bg-surface{{end}}"
+            data-preview-driver="{{.Label}}"
+          >
+            <div class="text-[10px] font-semibold uppercase tracking-wide {{if eq .Tone "positive"}}text-positive-ink{{else if eq .Tone "warning"}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.Label}}</div>
+            <div class="mt-0.5 break-words font-mono text-[11px] font-semibold leading-snug text-ink">{{.Value}}</div>
           </div>
         {{end}}
       </div>
+    {{end}}
+
+    {{if .Pricing.SnapshotBooks}}
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px]" data-preview-fdk-snapshot>
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {{range $i, $b := .Pricing.SnapshotBooks}}
+            {{if $i}}<span class="text-ink-subtle" aria-hidden="true">|</span>{{end}}
+            <span class="inline-flex items-baseline gap-1" data-snapshot-book="{{$b.Book}}">
+              <span class="font-semibold capitalize text-ink-muted">{{$b.Book}}</span>
+              <span class="font-mono font-bold tabular-nums text-ink">{{$b.Price}}</span>
+              {{if $b.Home}}<span class="rounded border border-accent bg-accent-soft px-1 text-[9px] font-semibold text-ink">Yours</span>{{end}}
+            </span>
+          {{end}}
+        </div>
+        {{if .Pricing.DevigEdge}}
+          <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" title="{{.Pricing.DevigNote}}">
+            Fair {{.Pricing.DevigEdge}}
+          </span>
+        {{end}}
+      </div>
     {{else if .Pricing.HasPrices}}
-      <p class="text-[11px] text-ink-muted">
-        Best cached price: <span class="font-mono font-semibold text-ink">{{.Pricing.BestPrice}}</span> ({{.Pricing.BestBook}})
-      </p>
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px]">
+        <span class="text-ink-muted">
+          Best: <span class="font-mono font-semibold text-ink">{{.Pricing.BestPrice}}</span> ({{.Pricing.BestBook}})
+        </span>
+        {{if .Pricing.DevigEdge}}
+          <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink">
+            Fair {{.Pricing.DevigEdge}}
+          </span>
+        {{end}}
+      </div>
     {{end}}
 
-    {{if .Pricing.DevigEdge}}
-      <p class="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-        <span class="rounded border border-line bg-surface-2 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-subtle">Fair No-Vig Est.</span>
-        <span class="font-mono font-semibold tabular-nums text-ink">{{.Pricing.DevigEdge}}</span>
-        {{if .Pricing.DevigNote}}<span>{{.Pricing.DevigNote}}</span>{{end}}
-      </p>
-    {{end}}
-
-    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs">
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
       {{if .DetailHref}}
         <a
           href="{{.DetailHref}}"

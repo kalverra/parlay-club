@@ -200,12 +200,25 @@ type BetPreviewView struct {
 	Selection      string
 	Matchup        string
 	Thesis         string
+	PropBar        *BetPreviewPropBarView
 	Drivers        []LineContextView
+	TileDrivers    []LineContextView
 	Pricing        BetPricingView
 	DetailHref     string
 	AddHref        string
 	Missing        bool
 	MissingMessage string
+}
+
+// BetPreviewPropBarView renders a visual L5 median vs. line range bar for
+// player props when both values are present.
+type BetPreviewPropBarView struct {
+	Median    string
+	Line      string
+	HitRate   string
+	LinePct   int
+	MedianPct int
+	Favorable bool
 }
 
 // LineContextView is one plain fact about the number behind a bet: the
@@ -215,6 +228,7 @@ type LineContextView struct {
 	Label  string
 	Value  string
 	Detail string
+	Tone   string // "", "positive", or "warning"
 }
 
 // BetPricingView compares the cached books for one selection.
@@ -726,15 +740,29 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		resolved.Game, bet, resolved.Player, resolved.TeamContext,
 		resolved.AnalyzedGame, resolved.Stats[bet.PlayerID],
 	)
+	propBar := buildBetPreviewPropBar(bet, resolved.Player)
+	tileDrivers := story.Drivers
+	if propBar != nil {
+		filtered := make([]LineContextView, 0, len(story.Drivers))
+		for _, d := range story.Drivers {
+			if d.Label == "Last-5 median" {
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		tileDrivers = filtered
+	}
 	sel := betRowSelection(bet)
 	return BetPreviewView{
-		Selection:  bet.Text,
-		Matchup:    resolved.Game.AwayTeam + " @ " + resolved.Game.HomeTeam,
-		Thesis:     story.Thesis,
-		Drivers:    story.Drivers,
-		Pricing:    resolved.Pricing,
-		DetailHref: betResearchHref(sel, from, slipID),
-		AddHref:    betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from),
+		Selection:   bet.Text,
+		Matchup:     resolved.Game.AwayTeam + " @ " + resolved.Game.HomeTeam,
+		Thesis:      story.Thesis,
+		PropBar:     propBar,
+		Drivers:     story.Drivers,
+		TileDrivers: tileDrivers,
+		Pricing:     resolved.Pricing,
+		DetailHref:  betResearchHref(sel, from, slipID),
+		AddHref:     betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from),
 	}
 }
 
@@ -1078,6 +1106,7 @@ func lineContextGameOffense(bet board.Row, team *TeamBetContextView) (LineContex
 				Label:  "Team offense",
 				Value:  fmt.Sprintf("Pass %s · Rush %s", side.OffPass, side.OffRush),
 				Detail: side.Team + " offensive EPA ranks.",
+				Tone:   offenseTone(side.OffPass, side.OffRush),
 			}, true
 		}
 		return LineContextView{}, false
@@ -1133,7 +1162,68 @@ func lineContextGameInjuries(team *TeamBetContextView) (LineContextView, bool) {
 		Label:  "Injury report",
 		Value:  strings.Join(notes, " · "),
 		Detail: "Key designations on the latest report.",
+		Tone:   "warning",
 	}, true
+}
+
+func offenseTone(passRank, rushRank string) string {
+	for _, r := range []string{passRank, rushRank} {
+		if n, err := strconv.Atoi(strings.TrimPrefix(strings.TrimSpace(r), "#")); err == nil && n > 0 && n <= 10 {
+			return "positive"
+		}
+	}
+	return ""
+}
+
+func buildBetPreviewPropBar(bet board.Row, player *PlayerResearchView) *BetPreviewPropBarView {
+	if player == nil || !player.HasLine {
+		return nil
+	}
+	medianStr := strings.TrimSpace(player.L5Median)
+	lineStr := strings.TrimSpace(player.LineStr)
+	if medianStr == "" || lineStr == "" {
+		return nil
+	}
+	median, errM := strconv.ParseFloat(medianStr, 64)
+	line, errL := strconv.ParseFloat(lineStr, 64)
+	if errM != nil || errL != nil {
+		return nil
+	}
+	minVal := min(median, line)
+	maxVal := max(median, line)
+	span := maxVal - minVal
+	pad := max(span*0.8, 2.0)
+	lo := minVal - pad
+	if minVal >= 0 && lo < 0 {
+		lo = 0
+	}
+	hi := maxVal + pad
+	scale := hi - lo
+	if scale <= 0 {
+		scale = 1
+	}
+	toPct := func(v float64) int {
+		pct := int(math.Round(((v - lo) / scale) * 100))
+		if pct < 10 {
+			return 10
+		}
+		if pct > 90 {
+			return 90
+		}
+		return pct
+	}
+	favorable := median > line
+	if strings.EqualFold(bet.Side, "UNDER") {
+		favorable = median < line
+	}
+	return &BetPreviewPropBarView{
+		Median:    medianStr,
+		Line:      lineStr,
+		HitRate:   strings.TrimSpace(player.L5HitRate),
+		LinePct:   toPct(line),
+		MedianPct: toPct(median),
+		Favorable: favorable,
+	}
 }
 
 func buildBetThesis(
@@ -1310,6 +1400,7 @@ func lineContextInjury(player *PlayerResearchView) LineContextView {
 		Label:  "Injury report",
 		Value:  status,
 		Detail: fmt.Sprintf("Latest status for %s.", player.Name),
+		Tone:   "warning",
 	}
 }
 
