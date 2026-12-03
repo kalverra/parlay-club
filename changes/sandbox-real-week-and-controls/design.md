@@ -280,7 +280,7 @@ HTML tests, though production absence and route 404s are verified automatically)
 - [x] Add `SandboxChrome` to `web.Page` and `web.Dependencies`, wire it in `cmd/server/main.go` only when `cfg.Sandbox`
   is true, and mount `GET /dev/sandbox/drawer` in `cmd/server/sandbox.go` returning the `sandbox-drawer` partial
   with before/during/after stage controls, persona switcher, outsider invite link, reset, and reminders.
-- [ ] Render the compact header trigger button and `#sandbox-drawer-dialog` in `web/templates/layout.html` (only when
+- [x] Render the compact header trigger button and `#sandbox-drawer-dialog` in `web/templates/layout.html` (only when
   `.Sandbox` is non-nil) with minimal open/close wiring in `web/static/app.js`, and add layout and server tests
   proving in-place stage/persona switching in sandbox mode and zero sandbox markup or routes outside sandbox mode.
 - [ ] Docs: update `docs/reference/sandbox-replay.md`, `docs/reference/routes.md`, and `docs/guides/local-dev.md` to

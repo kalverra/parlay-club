@@ -332,6 +332,74 @@ func TestLayoutMatchesAppJSBugReportIDs(t *testing.T) {
 	}
 }
 
+func TestLayoutSandboxDrawerTriggerAndDialog(t *testing.T) {
+	t.Parallel()
+
+	anon := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
+	nonSandbox := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Ada", Initials: "AD", AvatarClass: "bg-sky-500"},
+	})
+	for _, out := range []string{anon, nonSandbox} {
+		assert.NotContains(t, out, `id="sandbox-drawer-trigger"`)
+		assert.NotContains(t, out, `id="sandbox-drawer-dialog"`)
+		assert.NotContains(t, out, `id="sandbox-drawer-body"`)
+		assert.NotContains(t, out, `/dev/sandbox/drawer`)
+		assert.NotContains(t, out, `data-close-sandbox-drawer`)
+	}
+
+	sandboxed := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Ada", Initials: "AD", AvatarClass: "bg-sky-500"},
+		Sandbox: &webui.SandboxChrome{
+			StageLabel:  "Before",
+			PersonaName: "Ada",
+		},
+	})
+	assert.Contains(t, sandboxed, `id="sandbox-drawer-trigger"`)
+	assert.Contains(t, sandboxed, `hx-get="/dev/sandbox/drawer"`)
+	assert.Contains(t, sandboxed, `hx-target="#sandbox-drawer-body"`)
+	assert.Contains(t, sandboxed, `Before · Ada`)
+	assert.Contains(t, sandboxed, `<dialog id="sandbox-drawer-dialog" class="leg-sheet"`)
+	assert.Contains(t, sandboxed, `id="sandbox-drawer-body"`)
+	assert.Contains(t, sandboxed, `data-close-sandbox-drawer`)
+}
+
+func TestLayoutMatchesAppJSSandboxDrawerIDs(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+
+	matches := regexp.MustCompile(`getElementById\("(sandbox-drawer-[^"]+)"\)`).
+		FindAllStringSubmatch(string(source), -1)
+	require.NotEmpty(t, matches)
+
+	sandboxed := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Ada", Initials: "AD", AvatarClass: "bg-sky-500"},
+		Sandbox: &webui.SandboxChrome{
+			StageLabel:  "Before",
+			PersonaName: "Ada",
+		},
+	})
+
+	for _, match := range matches {
+		id := match[1]
+		assert.Contains(
+			t,
+			sandboxed,
+			`id="`+id+`"`,
+			"app.js references #%s which is missing from rendered layout/dialog",
+			id,
+		)
+	}
+	assert.Contains(t, string(source), "data-close-sandbox-drawer")
+}
+
 func TestLayoutThemeSSR(t *testing.T) {
 	t.Parallel()
 

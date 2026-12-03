@@ -951,6 +951,10 @@ document.addEventListener("click", (event) => {
     closeBugDialog();
     return;
   }
+  if (event.target.closest("[data-close-sandbox-drawer]")) {
+    closeSandboxDrawer();
+    return;
+  }
   const tagExplainButton = event.target.closest("[data-tag-explain]");
   if (tagExplainButton) {
     openTagExplainDialog(tagExplainButton);
@@ -1881,6 +1885,38 @@ async function openBugDialog() {
 if (bugTrigger && bugDialog) {
   bugTrigger.addEventListener("click", openBugDialog);
   bugDialog.addEventListener("close", resetBugDialog);
+}
+
+// Sandbox control drawer: opens the bottom-sheet dialog when the header pill
+// is tapped and clears its body on close so the next open fetches fresh state.
+const sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
+const sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
+const sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
+
+function openSandboxDrawer() {
+  if (sandboxDrawerDialog && !sandboxDrawerDialog.open) {
+    sandboxDrawerDialog.showModal();
+  }
+}
+
+function closeSandboxDrawer() {
+  if (sandboxDrawerDialog && sandboxDrawerDialog.open) {
+    sandboxDrawerDialog.close();
+  }
+}
+
+if (sandboxDrawerTrigger && sandboxDrawerDialog) {
+  sandboxDrawerTrigger.addEventListener("click", openSandboxDrawer);
+  sandboxDrawerDialog.addEventListener("click", (event) => {
+    if (event.target === sandboxDrawerDialog) {
+      closeSandboxDrawer();
+    }
+  });
+  sandboxDrawerDialog.addEventListener("close", () => {
+    if (sandboxDrawerBody) {
+      sandboxDrawerBody.replaceChildren();
+    }
+  });
 }
 
 // Slip creation form: mode toggle (one-off vs recurring), weekday shortcut

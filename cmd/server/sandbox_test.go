@@ -1860,3 +1860,163 @@ func TestSandboxDrawerEndpointAndChrome(t *testing.T) {
 	assert.Equal(t, "After", sandboxStageShortLabel(sandbox.AllClear))
 	assert.Equal(t, "Final", sandboxStageShortLabel(sandbox.SundayComplete))
 }
+
+func TestSandboxInPlaceStageAndPersonaSwitching(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+	client := app.client(t)
+	seed := app.signInAsAda(t, client)
+
+	for _, path := range []string{
+		"/",
+		fmt.Sprintf("/groups/%d/week", seed.SharedGroup.ID),
+		"/record",
+		"/research",
+	} {
+		page := app.request(t, client, http.MethodGet, path, nil, false)
+		require.Equal(t, http.StatusOK, page.status, "GET %s", path)
+		assert.Contains(t, page.body, `id="sandbox-drawer-trigger"`, "GET %s", path)
+		assert.Contains(t, page.body, `id="sandbox-drawer-dialog"`, "GET %s", path)
+		assert.Contains(t, page.body, "Before · Ada", "GET %s", path)
+	}
+
+	// Switch stage in place while on /record.
+	stageResp := app.request(t, client, http.MethodPost, "/dev/sandbox/stage",
+		url.Values{"stage": {string(sandbox.EarlyLoss)}}, true)
+	require.Equal(t, http.StatusOK, stageResp.status, stageResp.body)
+	assert.Equal(t, "true", stageResp.header.Get("Hx-Refresh"))
+	assert.Equal(t, sandbox.EarlyLoss, app.runtime.scenario.Stage())
+
+	recordAfterStage := app.request(t, client, http.MethodGet, "/record", nil, false)
+	require.Equal(t, http.StatusOK, recordAfterStage.status)
+	assert.Contains(t, recordAfterStage.body, "During · Ada")
+
+	// Switch persona in place while on /record.
+	personaResp := app.request(t, client, http.MethodPost, "/dev/sandbox/persona",
+		url.Values{"persona": {string(sandbox.PersonaBen)}}, true)
+	require.Equal(t, http.StatusOK, personaResp.status, personaResp.body)
+	assert.Equal(t, "true", personaResp.header.Get("Hx-Refresh"))
+
+	ben, ok := seed.Person(sandbox.PersonaBen)
+	require.True(t, ok)
+	userID, groupID := app.cookieIDs(t, client)
+	assert.Equal(t, ben.User.ID, userID)
+	assert.Equal(t, ben.GroupID, groupID)
+
+	recordAfterPersona := app.request(t, client, http.MethodGet, "/record", nil, false)
+	require.Equal(t, http.StatusOK, recordAfterPersona.status)
+	assert.Contains(t, recordAfterPersona.body, "During · Ben")
+
+	drawer := app.request(t, client, http.MethodGet, "/dev/sandbox/drawer", nil, false)
+	require.Equal(t, http.StatusOK, drawer.status)
+	assert.Contains(t, drawer.body, "Ben")
+	assert.Contains(t, drawer.body, string(sandbox.EarlyLoss))
+}
+
+func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
+	t.Parallel()
+
+	database, err := db.Open(filepath.Join(t.TempDir(), "non-sandbox.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, database.Close()) })
+	require.NoError(t, db.Migrate(t.Context(), database))
+
+	store := db.NewStore(database)
+	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+
+	ctx := t.Context()
+	user, err := store.CreateUserWithIdentity(ctx, "Normal User", "normal@example.com", "non-sandbox-sub", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, user.ID, "Normal Group")
+	require.NoError(t, err)
+	_, err = store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+	cookies := sandboxCookies()
+	handlers := auth.NewHandlers(zerolog.Nop(), store, cookies, renderer, nil, true)
+	scope := groups.Scope(zerolog.Nop(), store, auth.UserFrom, cookies)
+	groupHandlers := groups.NewHandlers(
+		zerolog.Nop(), store, auth.UserFrom, cookies, renderer, "")
+	shell := webui.NewWithDeps(webui.Dependencies{
+		Logger:      zerolog.Nop(),
+		Renderer:    renderer,
+		UserFrom:    auth.UserFrom,
+		GroupsFrom:  groups.Options,
+		GroupFrom:   groups.From,
+		Store:       store,
+		ReplayCache: replay.NewCache(),
+	})
+	mux := newMux(
+		shell,
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		nil,
+		http.NotFoundHandler(),
+		nil,
+		nil,
+		handlers,
+		groupHandlers,
+		scope,
+		nil,
+		nil,
+	)
+
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	base, err := url.Parse(server.URL)
+	require.NoError(t, err)
+
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	client := &http.Client{
+		Jar: jar,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	recorder := httptest.NewRecorder()
+	cookies.SetSession(recorder, user.ID)
+	cookies.SetGroup(recorder, group.ID)
+	client.Jar.SetCookies(base, recorder.Result().Cookies())
+
+	for _, path := range []string{
+		fmt.Sprintf("/groups/%d/week", group.ID),
+		"/record",
+		"/research",
+	} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+path, nil)
+		require.NoError(t, err)
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode, "GET %s", path)
+		html := string(body)
+		assert.NotContains(t, html, "sandbox-drawer-trigger", "GET %s", path)
+		assert.NotContains(t, html, "sandbox-drawer-dialog", "GET %s", path)
+		assert.NotContains(t, html, "/dev/sandbox", "GET %s", path)
+	}
+
+	for _, check := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/dev/sandbox"},
+		{http.MethodGet, "/dev/sandbox/drawer"},
+		{http.MethodPost, "/dev/sandbox/stage"},
+	} {
+		req, err := http.NewRequestWithContext(ctx, check.method, server.URL+check.path, nil)
+		require.NoError(t, err)
+		if check.method == http.MethodPost {
+			req.Header.Set("Hx-Request", "true")
+		}
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode, "%s %s", check.method, check.path)
+	}
+}
