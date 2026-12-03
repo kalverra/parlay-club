@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -216,6 +217,51 @@ func (s *Store) WeekPast(ctx context.Context, weekID int64, now time.Time) (bool
 	return !now.Before(kickoff), nil
 }
 
+// GamesByIDs returns the games matching the given IDs, keyed by game ID.
+// Missing IDs are omitted without error.
+func (s *Store) GamesByIDs(ctx context.Context, ids []string) (map[string]Game, error) {
+	unique := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return map[string]Game{}, nil
+	}
+
+	placeholders := strings.Repeat("?,", len(unique))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, len(unique))
+	for i, id := range unique {
+		args[i] = id
+	}
+
+	rows, err := s.readConn().QueryContext(ctx,
+		"SELECT"+gameColumns+" FROM games WHERE id IN ("+placeholders+")", args...)
+	if err != nil {
+		return nil, fmt.Errorf("games by ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	games, err := scanGames(rows)
+	if err != nil {
+		return nil, fmt.Errorf("games by ids: %w", err)
+	}
+	byID := make(map[string]Game, len(games))
+	for _, g := range games {
+		byID[g.ID] = g
+	}
+	return byID, nil
+}
+
 // GamesForWeek returns one week's games in kickoff order.
 func (s *Store) GamesForWeek(ctx context.Context, weekID int64) ([]Game, error) {
 	rows, err := s.readConn().QueryContext(ctx, "SELECT"+gameColumns+`
@@ -227,16 +273,65 @@ func (s *Store) GamesForWeek(ctx context.Context, weekID int64) ([]Game, error) 
 	}
 	defer func() { _ = rows.Close() }()
 
+	games, err := scanGames(rows)
+	if err != nil {
+		return nil, fmt.Errorf("list games for week %d: %w", weekID, err)
+	}
+	return games, nil
+}
+
+// GamesForWeeks returns the games for any of the given week IDs in kickoff order.
+func (s *Store) GamesForWeeks(ctx context.Context, weekIDs []int64) ([]Game, error) {
+	unique := make([]int64, 0, len(weekIDs))
+	seen := make(map[int64]struct{}, len(weekIDs))
+	for _, id := range weekIDs {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return nil, nil
+	}
+
+	placeholders := strings.Repeat("?,", len(unique))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, len(unique))
+	for i, id := range unique {
+		args[i] = id
+	}
+
+	rows, err := s.readConn().QueryContext(ctx, "SELECT"+gameColumns+`
+		FROM games
+		WHERE week_id IN (`+placeholders+`)
+		ORDER BY kickoff_utc, id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list games for weeks: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	games, err := scanGames(rows)
+	if err != nil {
+		return nil, fmt.Errorf("list games for weeks: %w", err)
+	}
+	return games, nil
+}
+
+func scanGames(rows *sql.Rows) ([]Game, error) {
 	games := make([]Game, 0)
 	for rows.Next() {
 		game, err := scanGame(rows)
 		if err != nil {
-			return nil, fmt.Errorf("list games for week %d: %w", weekID, err)
+			return nil, err
 		}
 		games = append(games, game)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list games for week %d: %w", weekID, err)
+		return nil, err
 	}
 	return games, nil
 }

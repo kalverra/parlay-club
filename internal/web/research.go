@@ -465,6 +465,8 @@ type HitBarView struct {
 	OpponentLabel string
 	OverallDef    *DefRankBadge
 	PosDef        *DefRankBadge
+	Weather       string
+	LineStr       string
 }
 
 // MarketOptionView is one selectable market for the athlete.
@@ -2960,7 +2962,8 @@ func (h *researchHandlers) loadPlayerResearch(
 		}
 	}
 	if len(chartGames) > 0 {
-		buildPlayerChart(view, chartGames, chartEntries, comparisonLine, sig)
+		barCtx := h.loadPlayerChartContext(ctx, view, chartGames, chartEntries, activeMarket)
+		buildPlayerChart(view, chartGames, chartEntries, comparisonLine, sig, barCtx)
 	}
 
 	return view, nil
@@ -3179,7 +3182,8 @@ func (h *researchHandlers) populateNFLverseResearch(
 		view.OppPosBadge = newDefRankBadge(sig.OppPosDefRank, fmt.Sprintf("vs %s #%d", normPos, sig.OppPosDefRank))
 	}
 	if len(sig.OppDefenseL5) > 0 {
-		chart := buildOppDefenseChart(sig.OppDefenseL5, comparisonLine)
+		oppCtx := h.loadOppDefenseChartContext(ctx, sig.Opponent, sig.OppDefenseL5, activeMarket)
+		chart := buildOppDefenseChart(sig.OppDefenseL5, comparisonLine, oppCtx)
 		view.OppDefenseChart = &chart
 	}
 
@@ -3300,12 +3304,18 @@ func buildMarketOptions(
 	return options
 }
 
+type barGameContext struct {
+	Weather string
+	LineStr string
+}
+
 func buildPlayerChart(
 	view *PlayerResearchView,
 	games []float64,
 	entries []espn.GameLogEntry,
 	comparisonLine *float64,
 	sig analyzer.PlayerResearchSignals,
+	contexts []barGameContext,
 ) {
 	l5Len := min(5, len(games))
 	l5 := games[:l5Len]
@@ -3375,28 +3385,350 @@ func buildPlayerChart(
 				}
 			}
 		}
+		if i < len(contexts) {
+			bar.Weather = contexts[i].Weather
+			bar.LineStr = contexts[i].LineStr
+		}
 		rawBars = append(rawBars, bar)
 	}
 
 	view.PlayerChart = buildBarChart(rawBars, comparisonLine)
 }
 
-func buildOppDefenseChart(games []analyzer.OppDefenseGame, comparisonLine *float64) BarChartView {
+func buildOppDefenseChart(
+	games []analyzer.OppDefenseGame,
+	comparisonLine *float64,
+	contexts []barGameContext,
+) BarChartView {
 	rawBars := make([]HitBarView, 0, len(games))
 	for i, g := range games {
 		subLabel := fmt.Sprintf("W%d", g.WeekNum)
 		if g.Team != "" {
 			subLabel = fmt.Sprintf("%s · W%d", g.Team, g.WeekNum)
 		}
-		rawBars = append(rawBars, HitBarView{
+		bar := HitBarView{
 			Index:    i + 1,
 			Label:    abbreviatePlayerName(g.PlayerName),
 			SubLabel: subLabel,
 			Value:    g.Value,
 			ValueStr: formatNumber(g.Value),
-		})
+		}
+		if i < len(contexts) {
+			bar.Weather = contexts[i].Weather
+			bar.LineStr = contexts[i].LineStr
+		}
+		rawBars = append(rawBars, bar)
 	}
 	return buildBarChart(rawBars, comparisonLine)
+}
+
+func (h *researchHandlers) loadPlayerChartContext(
+	ctx context.Context,
+	view *PlayerResearchView,
+	games []float64,
+	entries []espn.GameLogEntry,
+	activeMarket string,
+) []barGameContext {
+	if h == nil || h.deps.Store == nil || len(games) == 0 {
+		return nil
+	}
+	l5Len := min(5, len(games))
+	resolvedGames, resolvedIDs := h.resolvePlayerChartGames(ctx, view.Team, entries, l5Len)
+	oddsByGame := h.loadChartOddsByGame(ctx, resolvedIDs, activeMarket)
+	names := []string{view.Name}
+	if extra, err := h.deps.Store.PlayerOddsNames(ctx, view.AthleteID); err == nil {
+		names = append(names, extra...)
+	}
+	normName := db.NormalizePlayerName(view.Name)
+	homeBook := h.researchViewer(ctx)
+
+	contexts := make([]barGameContext, l5Len)
+	for i, g := range resolvedGames {
+		if g == nil {
+			continue
+		}
+		contexts[i].Weather = formatGameWeather(*g)
+		if line, ok := resolvePlayerGameLine(oddsByGame[g.ID], names, normName, view.Team, homeBook); ok {
+			contexts[i].LineStr = "Line " + formatNumber(line)
+		}
+	}
+	return contexts
+}
+
+func (h *researchHandlers) resolvePlayerChartGames(
+	ctx context.Context,
+	team string,
+	entries []espn.GameLogEntry,
+	l5Len int,
+) ([]*db.Game, []string) {
+	eventIDs := make([]string, 0, l5Len)
+	needWeekFallback := false
+	for i := range l5Len {
+		srcIdx := l5Len - 1 - i
+		if srcIdx >= len(entries) {
+			continue
+		}
+		entry := entries[srcIdx]
+		if entry.EventID != "" {
+			eventIDs = append(eventIDs, entry.EventID)
+		} else if entry.Week > 0 && team != "" && entry.Opponent != "" {
+			needWeekFallback = true
+		}
+	}
+
+	var gamesByID map[string]db.Game
+	if len(eventIDs) > 0 {
+		if loaded, err := h.deps.Store.GamesByIDs(ctx, eventIDs); err == nil {
+			gamesByID = loaded
+		}
+	}
+
+	var (
+		gamesByWeek map[int64][]db.Game
+		season      int
+		seasonTypes []int
+	)
+	if needWeekFallback {
+		gamesByWeek, season, seasonTypes = h.loadPlayerChartWeekGames(ctx, entries, l5Len)
+	}
+
+	resolved := make([]*db.Game, l5Len)
+	resolvedIDs := make([]string, 0, l5Len)
+	for i := range l5Len {
+		srcIdx := l5Len - 1 - i
+		if srcIdx >= len(entries) {
+			continue
+		}
+		if g, ok := matchPlayerChartGame(entries[srcIdx], team, gamesByID, gamesByWeek, season, seasonTypes); ok {
+			resolved[i] = &g
+			resolvedIDs = append(resolvedIDs, g.ID)
+		}
+	}
+	return resolved, resolvedIDs
+}
+
+func (h *researchHandlers) loadPlayerChartWeekGames(
+	ctx context.Context,
+	entries []espn.GameLogEntry,
+	l5Len int,
+) (map[int64][]db.Game, int, []int) {
+	latest, err := h.deps.Store.LatestWeek(ctx)
+	if err != nil {
+		return nil, 0, nil
+	}
+	seasonTypes := analyzer.NFLverseSeasonTypes(latest.SeasonType)
+	var weekIDs []int64
+	for i := range l5Len {
+		srcIdx := l5Len - 1 - i
+		if srcIdx >= len(entries) {
+			continue
+		}
+		entry := entries[srcIdx]
+		if entry.EventID == "" && entry.Week > 0 {
+			for _, st := range seasonTypes {
+				weekIDs = append(weekIDs, db.WeekID(latest.Season, st, entry.Week))
+			}
+		}
+	}
+	loaded, err := h.deps.Store.GamesForWeeks(ctx, weekIDs)
+	if err != nil {
+		return nil, latest.Season, seasonTypes
+	}
+	return groupGamesByWeek(loaded), latest.Season, seasonTypes
+}
+
+func matchPlayerChartGame(
+	entry espn.GameLogEntry,
+	team string,
+	gamesByID map[string]db.Game,
+	gamesByWeek map[int64][]db.Game,
+	season int,
+	seasonTypes []int,
+) (db.Game, bool) {
+	if entry.EventID != "" {
+		if g, ok := gamesByID[entry.EventID]; ok {
+			return g, true
+		}
+	}
+	if entry.Week > 0 && team != "" && entry.Opponent != "" && len(gamesByWeek) > 0 {
+		for _, st := range seasonTypes {
+			if g, ok := resolveGameByWeekTeams(
+				gamesByWeek,
+				db.WeekID(season, st, entry.Week),
+				team,
+				entry.Opponent,
+			); ok {
+				return g, true
+			}
+		}
+	}
+	return db.Game{}, false
+}
+
+func (h *researchHandlers) loadOppDefenseChartContext(
+	ctx context.Context,
+	oppTeam string,
+	oppGames []analyzer.OppDefenseGame,
+	activeMarket string,
+) []barGameContext {
+	if h == nil || h.deps.Store == nil || len(oppGames) == 0 {
+		return nil
+	}
+	latest, err := h.deps.Store.LatestWeek(ctx)
+	if err != nil {
+		return nil
+	}
+
+	weekIDs := make([]int64, 0, len(oppGames))
+	for _, g := range oppGames {
+		if g.WeekNum > 0 && g.SeasonType > 0 {
+			weekIDs = append(weekIDs, db.WeekID(latest.Season, g.SeasonType, g.WeekNum))
+		}
+	}
+	loadedGames, err := h.deps.Store.GamesForWeeks(ctx, weekIDs)
+	if err != nil {
+		return nil
+	}
+	gamesByWeek := groupGamesByWeek(loadedGames)
+
+	resolvedGames := make([]*db.Game, len(oppGames))
+	resolvedIDs := make([]string, 0, len(oppGames))
+	for i, og := range oppGames {
+		if og.WeekNum <= 0 || og.SeasonType <= 0 || og.Team == "" {
+			continue
+		}
+		weekID := db.WeekID(latest.Season, og.SeasonType, og.WeekNum)
+		if g, ok := resolveGameByWeekTeams(gamesByWeek, weekID, og.Team, oppTeam); ok {
+			resolvedGames[i] = &g
+			resolvedIDs = append(resolvedIDs, g.ID)
+		}
+	}
+
+	oddsByGame := h.loadChartOddsByGame(ctx, resolvedIDs, activeMarket)
+	homeBook := h.researchViewer(ctx)
+
+	contexts := make([]barGameContext, len(oppGames))
+	for i, g := range resolvedGames {
+		if g == nil {
+			continue
+		}
+		contexts[i].Weather = formatGameWeather(*g)
+		og := oppGames[i]
+		if line, ok := resolvePlayerGameLine(
+			oddsByGame[g.ID],
+			[]string{og.PlayerName},
+			db.NormalizePlayerName(og.PlayerName),
+			og.Team,
+			homeBook,
+		); ok {
+			contexts[i].LineStr = "Line " + formatNumber(line)
+		}
+	}
+	return contexts
+}
+
+func (h *researchHandlers) loadChartOddsByGame(
+	ctx context.Context,
+	gameIDs []string,
+	activeMarket string,
+) map[string][]db.Odds {
+	if activeMarket == "" || len(gameIDs) == 0 {
+		return nil
+	}
+	rows, err := h.deps.Store.OddsForGamesMarket(ctx, gameIDs, activeMarket)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	byGame := make(map[string][]db.Odds, len(gameIDs))
+	for _, r := range rows {
+		byGame[r.GameID] = append(byGame[r.GameID], r)
+	}
+	return byGame
+}
+
+func groupGamesByWeek(games []db.Game) map[int64][]db.Game {
+	byWeek := make(map[int64][]db.Game, len(games))
+	for _, g := range games {
+		byWeek[g.WeekID] = append(byWeek[g.WeekID], g)
+	}
+	return byWeek
+}
+
+func resolveGameByWeekTeams(gamesByWeek map[int64][]db.Game, weekID int64, teamA, teamB string) (db.Game, bool) {
+	for _, g := range gamesByWeek[weekID] {
+		if teamB != "" {
+			if (strings.EqualFold(g.HomeTeam, teamA) && strings.EqualFold(g.AwayTeam, teamB)) ||
+				(strings.EqualFold(g.AwayTeam, teamA) && strings.EqualFold(g.HomeTeam, teamB)) {
+				return g, true
+			}
+		} else if strings.EqualFold(g.HomeTeam, teamA) || strings.EqualFold(g.AwayTeam, teamA) {
+			return g, true
+		}
+	}
+	return db.Game{}, false
+}
+
+func resolvePlayerGameLine(
+	rows []db.Odds,
+	names []string,
+	normName, team, homeBook string,
+) (float64, bool) {
+	if len(rows) == 0 {
+		return 0, false
+	}
+
+	homeKey := db.NormalizeBook(homeBook)
+	var homeLine *float64
+	bookLines := make(map[string]float64)
+	bookHasOver := make(map[string]bool)
+
+	for _, r := range rows {
+		if r.Line == nil {
+			continue
+		}
+		if team != "" && r.Team != "" && !strings.EqualFold(r.Team, team) {
+			continue
+		}
+		if !matchesPlayerCandidate(r.PlayerName, names, normName) {
+			continue
+		}
+		bookKey := db.NormalizeBook(r.Book)
+		isOver := strings.EqualFold(r.Side, "OVER")
+		if homeKey != "" && bookKey == homeKey {
+			if homeLine == nil || isOver {
+				v := *r.Line
+				homeLine = &v
+			}
+		}
+		if _, exists := bookLines[bookKey]; !exists || (isOver && !bookHasOver[bookKey]) {
+			bookLines[bookKey] = *r.Line
+			bookHasOver[bookKey] = isOver
+		}
+	}
+
+	if homeLine != nil {
+		return *homeLine, true
+	}
+	if len(bookLines) == 0 {
+		return 0, false
+	}
+	lines := make([]float64, 0, len(bookLines))
+	for _, line := range bookLines {
+		lines = append(lines, line)
+	}
+	return analyzer.Median(lines), true
+}
+
+func matchesPlayerCandidate(oddsName string, candidates []string, normTarget string) bool {
+	if normTarget != "" && db.NormalizePlayerName(oddsName) == normTarget {
+		return true
+	}
+	for _, c := range candidates {
+		if c != "" && strings.EqualFold(oddsName, c) {
+			return true
+		}
+	}
+	return false
 }
 
 func buildBarChart(bars []HitBarView, comparisonLine *float64) BarChartView {

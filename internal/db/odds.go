@@ -480,16 +480,59 @@ func (s *Store) OddsForGame(ctx context.Context, gameID string) ([]Odds, error) 
 	}
 	defer func() { _ = rows.Close() }()
 
-	odds := make([]Odds, 0)
-	for rows.Next() {
-		row, err := scanOdds(rows)
-		if err != nil {
-			return nil, fmt.Errorf("list odds for game %s: %w", gameID, err)
-		}
-		odds = append(odds, row)
-	}
-	if err := rows.Err(); err != nil {
+	odds, err := scanOddsRows(rows)
+	if err != nil {
 		return nil, fmt.Errorf("list odds for game %s: %w", gameID, err)
+	}
+	return CurrentOdds(odds), nil
+}
+
+// OddsForGamesMarket returns the current stored odds rows with a non-null line
+// for the given game IDs, filtered to market when non-empty.
+func (s *Store) OddsForGamesMarket(ctx context.Context, gameIDs []string, market string) ([]Odds, error) {
+	unique := make([]string, 0, len(gameIDs))
+	seen := make(map[string]struct{}, len(gameIDs))
+	for _, id := range gameIDs {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return nil, nil
+	}
+
+	placeholders := strings.Repeat("?,", len(unique))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, 0, len(unique)+1)
+	for _, id := range unique {
+		args = append(args, id)
+	}
+
+	query := "SELECT" + oddsColumns + `
+		FROM odds
+		WHERE game_id IN (` + placeholders + `)
+			AND line IS NOT NULL`
+	if market = strings.TrimSpace(market); market != "" {
+		query += " AND market_type = ?"
+		args = append(args, market)
+	}
+	query += " ORDER BY game_id, book, market_type, team, player_name, side"
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list odds for games: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	odds, err := scanOddsRows(rows)
+	if err != nil {
+		return nil, fmt.Errorf("list odds for games: %w", err)
 	}
 	return CurrentOdds(odds), nil
 }
@@ -508,15 +551,8 @@ func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
 	}
 	defer func() { _ = rows.Close() }()
 
-	odds := make([]Odds, 0)
-	for rows.Next() {
-		row, err := scanOdds(rows)
-		if err != nil {
-			return nil, fmt.Errorf("list odds for week %d: %w", weekID, err)
-		}
-		odds = append(odds, row)
-	}
-	if err := rows.Err(); err != nil {
+	odds, err := scanOddsRows(rows)
+	if err != nil {
 		return nil, fmt.Errorf("list odds for week %d: %w", weekID, err)
 	}
 	if elapsed := time.Since(start); elapsed >= slowQueryThreshold {
@@ -527,6 +563,21 @@ func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
 			Msg("slow sqlite odds for week")
 	}
 	return CurrentOdds(odds), nil
+}
+
+func scanOddsRows(rows *sql.Rows) ([]Odds, error) {
+	odds := make([]Odds, 0)
+	for rows.Next() {
+		row, err := scanOdds(rows)
+		if err != nil {
+			return nil, err
+		}
+		odds = append(odds, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return odds, nil
 }
 
 // scanOdds reads the odds columns in oddsColumns order.
@@ -573,6 +624,35 @@ func (s *Store) LatestPropForPlayer(ctx context.Context, athleteID, playerName, 
 	return s.LatestPropForPlayerMarket(ctx, athleteID, playerName, team, "")
 }
 
+// PlayerOddsNames returns all odds_name values mapped to an ESPN athlete ID
+// in player_matches.
+func (s *Store) PlayerOddsNames(ctx context.Context, athleteID string) ([]string, error) {
+	if athleteID == "" {
+		return nil, nil
+	}
+	rows, err := s.readConn().QueryContext(ctx,
+		"SELECT odds_name FROM player_matches WHERE espn_athlete_id = ?", athleteID)
+	if err != nil {
+		return nil, fmt.Errorf("player odds names for %s: %w", athleteID, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("player odds names for %s: %w", athleteID, err)
+		}
+		if name != "" {
+			names = append(names, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("player odds names for %s: %w", athleteID, err)
+	}
+	return names, nil
+}
+
 // LatestPropForPlayerMarket returns the newest prop odds row for a player with
 // a line, filtered to market when non-empty.
 func (s *Store) LatestPropForPlayerMarket(
@@ -587,18 +667,8 @@ func (s *Store) LatestPropForPlayerMarket(
 			candidates = append(candidates, norm)
 		}
 	}
-	if athleteID != "" {
-		rows, err := s.readConn().QueryContext(ctx,
-			"SELECT odds_name FROM player_matches WHERE espn_athlete_id = ?", athleteID)
-		if err == nil {
-			defer func() { _ = rows.Close() }()
-			for rows.Next() {
-				var name string
-				if err := rows.Scan(&name); err == nil && name != "" {
-					candidates = append(candidates, name)
-				}
-			}
-		}
+	if names, err := s.PlayerOddsNames(ctx, athleteID); err == nil {
+		candidates = append(candidates, names...)
 	}
 	if len(candidates) == 0 {
 		return Odds{}, false, nil

@@ -375,3 +375,45 @@ func TestLiveGameIDsWithSlipLegs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, map[string]bool{liveWithLeg.ID: true}, got)
 }
+
+func TestGamesByIDsAndForWeeks(t *testing.T) {
+	t.Parallel()
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	w8, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+	w9, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+
+	g8, err := store.UpsertGame(ctx, db.Game{
+		ID: "g-w8", WeekID: w8.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		Kickoff: time.Date(2026, 11, 1, 18, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+	g9, err := store.UpsertGame(ctx, db.Game{
+		ID: "g-w9", WeekID: w9.ID, HomeTeam: "KC", AwayTeam: "BAL",
+		Kickoff: time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	byID, err := store.GamesByIDs(ctx, []string{"", "g-w8", "g-w8", "missing", "g-w9"})
+	require.NoError(t, err)
+	require.Len(t, byID, 2)
+	assert.Equal(t, g8.ID, byID["g-w8"].ID)
+	assert.Equal(t, g9.ID, byID["g-w9"].ID)
+
+	emptyByID, err := store.GamesByIDs(ctx, []string{"", "   "})
+	require.NoError(t, err)
+	assert.Empty(t, emptyByID)
+
+	byWeeks, err := store.GamesForWeeks(ctx, []int64{0, w9.ID, w8.ID, w8.ID, 999999})
+	require.NoError(t, err)
+	require.Len(t, byWeeks, 2)
+	assert.Equal(t, "g-w8", byWeeks[0].ID)
+	assert.Equal(t, "g-w9", byWeeks[1].ID)
+
+	emptyByWeeks, err := store.GamesForWeeks(ctx, nil)
+	require.NoError(t, err)
+	assert.Nil(t, emptyByWeeks)
+}

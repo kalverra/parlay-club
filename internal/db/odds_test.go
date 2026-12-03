@@ -837,3 +837,77 @@ func TestStoreUpsertOddsLinkPreservation(t *testing.T) {
 	assert.Equal(t, new("s2"), got[1].Sid)
 	assert.Equal(t, new("ev2"), got[1].EventSid)
 }
+
+func TestOddsForGamesMarketAndPlayerOddsNames(t *testing.T) {
+	t.Parallel()
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	w8, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+	g1, err := store.UpsertGame(ctx, db.Game{
+		ID: "g1", WeekID: w8.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		Kickoff: time.Date(2026, 11, 1, 18, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+	g2, err := store.UpsertGame(ctx, db.Game{
+		ID: "g2", WeekID: w8.ID, HomeTeam: "KC", AwayTeam: "BAL",
+		Kickoff: time.Date(2026, 11, 1, 21, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	tOld := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	tNew := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: g1.ID, Book: "draftkings", MarketType: "PASS_YDS",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "OVER",
+			Line: new(240.5), Price: -110, FetchedAt: tOld,
+		},
+		{
+			GameID: g1.ID, Book: "draftkings", MarketType: "PASS_YDS",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "OVER",
+			Line: new(245.5), Price: -115, FetchedAt: tNew,
+		},
+		{
+			GameID: g1.ID, Book: "draftkings", MarketType: "ANYTIME_TD",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "YES",
+			Line: nil, Price: 120, FetchedAt: tNew,
+		},
+		{
+			GameID: g2.ID, Book: "fanduel", MarketType: "PASS_YDS",
+			Team: "KC", PlayerName: "Patrick Mahomes", Side: "OVER",
+			Line: new(265.5), Price: -110, FetchedAt: tNew,
+		},
+		{
+			GameID: g2.ID, Book: "fanduel", MarketType: "RUSH_YDS",
+			Team: "KC", PlayerName: "Patrick Mahomes", Side: "OVER",
+			Line: new(24.5), Price: -110, FetchedAt: tNew,
+		},
+	})
+	require.NoError(t, err)
+
+	got, err := store.OddsForGamesMarket(ctx, []string{"", g1.ID, g1.ID, g2.ID, "missing"}, "PASS_YDS")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, g1.ID, got[0].GameID)
+	assert.Equal(t, new(245.5), got[0].Line)
+	assert.Equal(t, g2.ID, got[1].GameID)
+	assert.Equal(t, new(265.5), got[1].Line)
+
+	emptyOdds, err := store.OddsForGamesMarket(ctx, nil, "PASS_YDS")
+	require.NoError(t, err)
+	assert.Nil(t, emptyOdds)
+
+	require.NoError(t, store.UpsertPlayerMatches(ctx, []db.PlayerMatch{
+		{OddsName: "J. Allen", Team: "BUF", ESPNAthleteID: "3918298", Manual: true},
+	}))
+	names, err := store.PlayerOddsNames(ctx, "3918298")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"J. Allen"}, names)
+
+	noNames, err := store.PlayerOddsNames(ctx, "")
+	require.NoError(t, err)
+	assert.Nil(t, noNames)
+}
