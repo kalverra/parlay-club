@@ -124,7 +124,7 @@ Risk: low (pure deterministic package with unit-test coverage and no external or
 - [x] Add `BarSegment` to `SlipProgress` (one segment per counting leg) and `LegProgress` (unit-based segments for
       `OVER` props and budget-used segments for `UNDER` props) in `internal/progress/`, with unit tests covering all
       market types and edge cases.
-- [ ] Add `NotablePlaysForLegs` in `internal/progress/plays.go` to match `BoxScore.Plays` to parlay legs and compute
+- [x] Add `NotablePlaysForLegs` in `internal/progress/plays.go` to match `BoxScore.Plays` to parlay legs and compute
       each play's `GamePct` on the 4-quarter timeline, with unit tests.
 
 ### Phase 3: Early-bust Live View, quartered game bars, and clean probabilities
