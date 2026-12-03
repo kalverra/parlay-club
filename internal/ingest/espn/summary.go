@@ -27,8 +27,8 @@ type Injury struct {
 	Detail      string `json:"detail"`
 }
 
-// GameSummary holds both the raw injuries JSON and parsed box score from a
-// single GET /summary?event={eventID} response.
+// GameSummary holds both the raw injuries JSON and parsed box score (with
+// player stats and plays) from a single GET /summary?event={eventID} response.
 type GameSummary struct {
 	InjuriesJSON string
 	BoxScore     BoxScore
@@ -40,7 +40,8 @@ type rawSummaryResponse struct {
 }
 
 // Summary fetches GET /summary?event={eventID} once and returns both the raw
-// injuries JSON array (or "[]" when absent) and the parsed box score.
+// injuries JSON array (or "[]" when absent) and the parsed box score (including
+// play-by-play from drives.previous and drives.current).
 func (c *Client) Summary(ctx context.Context, eventID string) (GameSummary, error) {
 	var raw rawSummaryResponse
 	query := url.Values{"event": {eventID}}

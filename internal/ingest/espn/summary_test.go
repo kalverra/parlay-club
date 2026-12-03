@@ -383,6 +383,30 @@ func TestSummaryCombinedFromSingleRequest(t *testing.T) {
 						}]
 					}]
 				}]
+			},
+			"drives": {
+				"current": {
+					"team": {"abbreviation": "BUF"},
+					"plays": [
+						{
+							"id": "4018729711",
+							"type": {"text": "Pass Reception"},
+							"text": "J.Allen pass short right to K.Shakir for 14 yards.",
+							"period": {"number": 2},
+							"clock": {"displayValue": "08:15"},
+							"statYardage": 14,
+							"scoringPlay": false,
+							"isTurnover": false
+						},
+						{
+							"id": "4018729712",
+							"type": {"text": "Official Timeout"},
+							"text": "Official Timeout at 08:00.",
+							"period": {"number": 2},
+							"clock": {"displayValue": "08:00"}
+						}
+					]
+				}
 			}
 		}`
 
@@ -409,6 +433,10 @@ func TestSummaryCombinedFromSingleRequest(t *testing.T) {
 		require.Len(t, summary.BoxScore.Players, 1)
 		assert.Equal(t, "Josh Allen", summary.BoxScore.Players[0].DisplayName)
 		assert.Equal(t, espn.PassingStats{PassingYards: 182, PassingTDs: 2}, summary.BoxScore.Players[0].Passing)
+		require.Len(t, summary.BoxScore.Plays, 1)
+		assert.Equal(t, "4018729711", summary.BoxScore.Plays[0].ID)
+		assert.Equal(t, "BUF", summary.BoxScore.Plays[0].TeamAbbrev)
+		assert.Equal(t, 14, summary.BoxScore.Plays[0].Yards)
 	})
 
 	t.Run("final fixture", func(t *testing.T) {
@@ -432,6 +460,7 @@ func TestSummaryCombinedFromSingleRequest(t *testing.T) {
 		assert.True(t, summary.BoxScore.Completed)
 		assert.True(t, summary.BoxScore.HasStats)
 		assert.NotEmpty(t, summary.BoxScore.Players)
+		assert.Len(t, summary.BoxScore.Plays, 144)
 	})
 
 	t.Run("absent injuries and boxscore", func(t *testing.T) {

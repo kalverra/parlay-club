@@ -253,3 +253,176 @@ func TestParseBoxScoreJSON(t *testing.T) {
 	_, err = espn.ParseBoxScoreJSON([]byte("{invalid"))
 	require.Error(t, err)
 }
+
+func TestParsePlaysFromFixtures(t *testing.T) {
+	t.Parallel()
+
+	adminTypes := map[string]bool{
+		"End Period":         true,
+		"End of Half":        true,
+		"End of Game":        true,
+		"Timeout":            true,
+		"Official Timeout":   true,
+		"Two-minute warning": true,
+	}
+
+	tests := []struct {
+		name          string
+		fixture       string
+		wantPlays     int
+		wantScoring   int
+		wantTurnovers int
+		wantTeams     []string
+	}{
+		{
+			name:          "week9 featured",
+			fixture:       "summary_week9_featured.json",
+			wantPlays:     144,
+			wantScoring:   9,
+			wantTurnovers: 1,
+			wantTeams:     []string{"ATL", "CIN"},
+		},
+		{
+			name:          "401873043",
+			fixture:       "summary_401873043.json",
+			wantPlays:     166,
+			wantScoring:   7,
+			wantTurnovers: 4,
+			wantTeams:     []string{"LAR", "WSH"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := os.ReadFile(filepath.Join("testdata", tc.fixture))
+			require.NoError(t, err)
+
+			box, err := espn.ParseBoxScoreJSON(raw)
+			require.NoError(t, err)
+			require.Len(t, box.Plays, tc.wantPlays)
+
+			scoring := 0
+			turnovers := 0
+			teams := make(map[string]bool)
+			for _, p := range box.Plays {
+				assert.NotEmpty(t, p.ID)
+				assert.GreaterOrEqual(t, p.Period, 1)
+				assert.NotEmpty(t, p.Clock)
+				assert.NotEmpty(t, p.Text)
+				assert.NotEmpty(t, p.Type)
+				assert.False(t, adminTypes[p.Type], "unexpected administrative play type %q", p.Type)
+				if p.TeamAbbrev != "" {
+					teams[p.TeamAbbrev] = true
+				}
+				if p.ScoringPlay {
+					scoring++
+				}
+				if p.Turnover {
+					turnovers++
+				}
+			}
+
+			assert.Equal(t, tc.wantScoring, scoring)
+			assert.Equal(t, tc.wantTurnovers, turnovers)
+			for _, team := range tc.wantTeams {
+				assert.True(t, teams[team], "expected plays for team %s", team)
+			}
+		})
+	}
+}
+
+func TestParsePlaysIncludesCurrentDriveAndFiltersAdmin(t *testing.T) {
+	t.Parallel()
+
+	payload := `{
+		"header": {"competitions": [{"status": {"type": {"completed": false}}}]},
+		"boxscore": {"players": []},
+		"drives": {
+			"previous": [
+				{
+					"team": {"abbreviation": "BUF"},
+					"plays": [
+						{
+							"id": "p1",
+							"type": {"text": "Rush"},
+							"text": "J.Cook right end for 12 yards.",
+							"period": {"number": 1},
+							"clock": {"displayValue": "14:20"},
+							"statYardage": 12,
+							"scoringPlay": false,
+							"isTurnover": false
+						},
+						{
+							"id": "p2",
+							"type": {"text": "Timeout"},
+							"text": "Timeout #1 by BUF at 13:50.",
+							"period": {"number": 1},
+							"clock": {"displayValue": "13:50"}
+						}
+					]
+				}
+			],
+			"current": {
+				"team": {"abbreviation": "KC"},
+				"plays": [
+					{
+						"id": "p1",
+						"type": {"text": "Rush"},
+						"text": "J.Cook right end for 12 yards.",
+						"period": {"number": 1},
+						"clock": {"displayValue": "14:20"},
+						"statYardage": 12
+					},
+					{
+						"id": "p3",
+						"type": {"text": "Passing Touchdown"},
+						"text": "P.Mahomes pass short middle to T.Kelce for 8 yards, TOUCHDOWN.",
+						"period": {"number": 2},
+						"clock": {"displayValue": "02:05"},
+						"statYardage": 8,
+						"scoringPlay": true,
+						"isTurnover": false
+					},
+					{
+						"id": "p4",
+						"type": {"text": "Two-minute warning"},
+						"text": "Two-Minute Warning",
+						"period": {"number": 2},
+						"clock": {"displayValue": "02:00"}
+					}
+				]
+			}
+		}
+	}`
+
+	box, err := espn.ParseBoxScoreJSON([]byte(payload))
+	require.NoError(t, err)
+	assert.False(t, box.HasStats)
+	require.Len(t, box.Plays, 2)
+
+	assert.Equal(t, espn.Play{
+		ID:          "p1",
+		Period:      1,
+		Clock:       "14:20",
+		Text:        "J.Cook right end for 12 yards.",
+		Type:        "Rush",
+		TeamAbbrev:  "BUF",
+		Yards:       12,
+		ScoringPlay: false,
+		Turnover:    false,
+	}, box.Plays[0])
+
+	assert.Equal(t, espn.Play{
+		ID:          "p3",
+		Period:      2,
+		Clock:       "02:05",
+		Text:        "P.Mahomes pass short middle to T.Kelce for 8 yards, TOUCHDOWN.",
+		Type:        "Passing Touchdown",
+		TeamAbbrev:  "KC",
+		Yards:       8,
+		ScoringPlay: true,
+		Turnover:    false,
+	}, box.Plays[1])
+}

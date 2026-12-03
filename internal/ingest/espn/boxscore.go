@@ -17,6 +17,20 @@ type BoxScore struct {
 	Completed bool
 	HasStats  bool
 	Players   []PlayerBoxStats
+	Plays     []Play
+}
+
+// Play holds one non-administrative play parsed from ESPN's /summary drives.
+type Play struct {
+	ID          string
+	Period      int
+	Clock       string
+	Text        string
+	Type        string
+	TeamAbbrev  string
+	Yards       int
+	ScoringPlay bool
+	Turnover    bool
 }
 
 // PlayerBoxStats holds one player's combined box score across all stat groups
@@ -72,6 +86,36 @@ type rawSummaryBoxScore struct {
 	Boxscore struct {
 		Players []rawBoxTeamPlayers `json:"players"`
 	} `json:"boxscore"`
+	Drives rawSummaryDrives `json:"drives"`
+}
+
+type rawSummaryDrives struct {
+	Previous []rawSummaryDrive `json:"previous"`
+	Current  *rawSummaryDrive  `json:"current"`
+}
+
+type rawSummaryDrive struct {
+	Team struct {
+		Abbreviation string `json:"abbreviation"`
+	} `json:"team"`
+	Plays []rawSummaryPlay `json:"plays"`
+}
+
+type rawSummaryPlay struct {
+	ID   string `json:"id"`
+	Type struct {
+		Text string `json:"text"`
+	} `json:"type"`
+	Text   string `json:"text"`
+	Period struct {
+		Number int `json:"number"`
+	} `json:"period"`
+	Clock struct {
+		DisplayValue string `json:"displayValue"`
+	} `json:"clock"`
+	StatYardage int  `json:"statYardage"`
+	ScoringPlay bool `json:"scoringPlay"`
+	IsTurnover  bool `json:"isTurnover"`
 }
 
 type rawBoxTeamPlayers struct {
@@ -119,11 +163,13 @@ func parseBoxScore(raw rawSummaryBoxScore) BoxScore {
 		completed = raw.Header.Competitions[0].Status.Type.Completed
 	}
 
+	plays := parsePlays(raw.Drives)
 	hasStats := len(raw.Boxscore.Players) > 0
 	if !hasStats {
 		return BoxScore{
 			Completed: completed,
 			HasStats:  false,
+			Plays:     plays,
 		}
 	}
 
@@ -170,7 +216,72 @@ func parseBoxScore(raw rawSummaryBoxScore) BoxScore {
 		Completed: completed,
 		HasStats:  true,
 		Players:   players,
+		Plays:     plays,
 	}
+}
+
+var administrativePlayTypes = map[string]bool{
+	"coin toss":          true,
+	"end of game":        true,
+	"end of half":        true,
+	"end of overtime":    true,
+	"end period":         true,
+	"injury timeout":     true,
+	"official timeout":   true,
+	"timeout":            true,
+	"two-minute warning": true,
+}
+
+func isAdministrativePlay(playType string) bool {
+	return administrativePlayTypes[strings.ToLower(strings.TrimSpace(playType))]
+}
+
+func parsePlays(drives rawSummaryDrives) []Play {
+	count := len(drives.Previous)
+	if drives.Current != nil {
+		count++
+	}
+	if count == 0 {
+		return nil
+	}
+
+	allDrives := make([]rawSummaryDrive, 0, count)
+	allDrives = append(allDrives, drives.Previous...)
+	if drives.Current != nil {
+		allDrives = append(allDrives, *drives.Current)
+	}
+
+	var plays []Play
+	seen := make(map[string]bool)
+	for _, drive := range allDrives {
+		teamAbbrev := strings.TrimSpace(drive.Team.Abbreviation)
+		for _, rawPlay := range drive.Plays {
+			text := strings.TrimSpace(rawPlay.Text)
+			playType := strings.TrimSpace(rawPlay.Type.Text)
+			if text == "" || isAdministrativePlay(playType) {
+				continue
+			}
+			id := strings.TrimSpace(rawPlay.ID)
+			if id != "" {
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+			}
+			plays = append(plays, Play{
+				ID:          id,
+				Period:      rawPlay.Period.Number,
+				Clock:       strings.TrimSpace(rawPlay.Clock.DisplayValue),
+				Text:        text,
+				Type:        playType,
+				TeamAbbrev:  teamAbbrev,
+				Yards:       rawPlay.StatYardage,
+				ScoringPlay: rawPlay.ScoringPlay,
+				Turnover:    rawPlay.IsTurnover,
+			})
+		}
+	}
+	return plays
 }
 
 func applyStatGroup(group rawBoxStatGroup, teamAbbrev string, getOrCreate func(id, name, team string) *PlayerBoxStats) {
