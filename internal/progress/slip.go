@@ -38,16 +38,25 @@ func EvaluateSlip(legs []LegProgress) SlipProgress {
 		case StateBusted:
 			out.LostCount++
 			out.LiveProb = 0
+			out.Segments = append(out.Segments, BarSegment{FillPct: 100, Tone: toneLost})
 		case StateCashed:
 			out.HitCount++
 			sumPct += 100
+			out.Segments = append(out.Segments, BarSegment{FillPct: 100, Tone: toneWon})
 		case StateLive:
 			out.LiveCount++
 			out.LiveProb *= leg.LiveProb
-			sumPct += clamp(leg.ProgressPct, 0, 100)
+			fill := clamp(leg.ProgressPct, 0, 100)
+			sumPct += fill
+			tone := leg.Tone
+			if tone == "" {
+				tone = toneNeutral
+			}
+			out.Segments = append(out.Segments, BarSegment{FillPct: fill, Tone: tone})
 		default:
 			out.ScheduledCount++
 			out.LiveProb *= leg.LiveProb
+			out.Segments = append(out.Segments, BarSegment{FillPct: 0, Tone: toneNeutral})
 		}
 	}
 

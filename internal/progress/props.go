@@ -47,21 +47,21 @@ func evaluatePlayerProp(
 			side = "YES"
 		}
 		if side != "YES" && side != "NO" {
-			return unavailableLeg(preProb, clockLabel)
+			return unavailableLeg(market, leg.Line, preProb, clockLabel)
 		}
 	} else {
 		if leg.Line == nil {
-			return unavailableLeg(preProb, clockLabel)
+			return unavailableLeg(market, nil, preProb, clockLabel)
 		}
 		if side != "OVER" && side != "UNDER" {
-			return unavailableLeg(preProb, clockLabel)
+			return unavailableLeg(market, leg.Line, preProb, clockLabel)
 		}
 	}
 
 	playerID := strings.TrimSpace(derefString(leg.PlayerID))
 	normName := db.NormalizePlayerName(derefString(leg.PlayerName))
 	if playerID == "" && normName == "" {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
 
 	if box == nil || !box.HasStats {
@@ -75,6 +75,7 @@ func evaluatePlayerProp(
 			LiveProb:    preProb,
 			Counts:      true,
 			HasLive:     true,
+			Segments:    uniformSegments(market, leg.Line, 0, toneNeutral),
 		}
 	}
 
@@ -95,20 +96,26 @@ func evaluatePlayerProp(
 
 	spec, ok := propSpecs[market]
 	if !ok {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
 	cur, ok := grader.PlayerMarketStat(market, player)
 	if !ok {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
 
 	line := *leg.Line
 	statLabel := fmt.Sprintf("%s / %s %s", formatFloat(cur), formatFloat(line), spec.unit)
 	sigmaFull := spec.cv * math.Max(line, 1.0)
+	var lp LegProgress
 	if spec.monotonic {
-		return evaluateMonotonicNormalTotal(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
+		lp = evaluateMonotonicNormalTotal(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
+	} else {
+		lp = evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
 	}
-	return evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
+	if unit, ok := propSegmentUnit(market, line); ok {
+		lp.Segments = buildPropSegments(cur, line, side, lp.Tone, unit)
+	}
+	return lp
 }
 
 func evaluateAnytimeTD(
@@ -140,16 +147,18 @@ func evaluateAnytimeTD(
 		progressPct = 100
 	}
 
+	tone := liveTone(liveProb, p0)
 	return LegProgress{
 		State:       StateLive,
 		ProgressPct: progressPct,
-		Tone:        liveTone(liveProb, p0),
+		Tone:        tone,
 		StatLabel:   statLabel,
 		ClockLabel:  clockLabel,
 		PreGameProb: preProb,
 		LiveProb:    liveProb,
 		Counts:      true,
 		HasLive:     true,
+		Segments:    []BarSegment{{FillPct: clamp(progressPct, 0, 100), Tone: tone}},
 	}
 }
 
@@ -163,7 +172,9 @@ func evaluatePassTDs(
 	cur := float64(player.Passing.PassingTDs)
 	statLabel := fmt.Sprintf("%s / %s TD", formatFloat(cur), formatFloat(line))
 	if cur > line {
-		return earlyMonotonicResult(side == "OVER", preProb, statLabel, clockLabel)
+		lp := earlyMonotonicResult(side == "OVER", preProb, statLabel, clockLabel)
+		lp.Segments = uniformSegments("PASS_TDS", &line, 100, lp.Tone)
+		return lp
 	}
 
 	var liveProb float64
@@ -187,17 +198,87 @@ func evaluatePassTDs(
 		}
 	}
 
+	tone := liveTone(liveProb, p0)
 	return LegProgress{
 		State:       StateLive,
 		ProgressPct: progressPct,
-		Tone:        liveTone(liveProb, p0),
+		Tone:        tone,
 		StatLabel:   statLabel,
 		ClockLabel:  clockLabel,
 		PreGameProb: preProb,
 		LiveProb:    liveProb,
 		Counts:      true,
 		HasLive:     true,
+		Segments:    buildPropSegments(cur, line, side, tone, 1),
 	}
+}
+
+func propSegmentUnit(market string, line float64) (float64, bool) {
+	switch market {
+	case "RECEPTIONS", "PASS_TDS":
+		return 1, true
+	case "REC_YDS", "RUSH_YDS", "RUSH_REC_YDS":
+		return 10, true
+	case "PASS_YDS":
+		if line >= 250 {
+			return 50, true
+		}
+		return 25, true
+	case "RUSH_ATT":
+		return 5, true
+	case "KICKER_PTS":
+		return 3, true
+	default:
+		return 0, false
+	}
+}
+
+func uniformSegments(market string, line *float64, fillPct float64, tone string) []BarSegment {
+	count := 1
+	if line != nil && *line > 0 {
+		if unit, ok := propSegmentUnit(market, *line); ok {
+			count = max(int(math.Ceil(*line/unit)), 1)
+		}
+	}
+	segs := make([]BarSegment, count)
+	for i := range segs {
+		segs[i] = BarSegment{FillPct: fillPct, Tone: tone}
+	}
+	return segs
+}
+
+func buildPropSegments(cur, line float64, side, liveTone string, unit float64) []BarSegment {
+	if line <= 0 || unit <= 0 {
+		return []BarSegment{{FillPct: 0, Tone: liveTone}}
+	}
+	count := max(int(math.Ceil(line/unit)), 1)
+	segs := make([]BarSegment, count)
+
+	tone := liveTone
+	if side == "UNDER" {
+		switch {
+		case cur >= line:
+			tone = toneLost
+		case cur > 0.75*line:
+			tone = toneTrailing
+		default:
+			tone = toneOnTrack
+		}
+	}
+
+	if cur >= line {
+		for i := range segs {
+			segs[i] = BarSegment{FillPct: 100, Tone: tone}
+		}
+		return segs
+	}
+
+	for i := range segs {
+		segStart := float64(i) * unit
+		fill := clamp((cur-segStart)/unit*100, 0, 100)
+		segs[i] = BarSegment{FillPct: fill, Tone: tone}
+	}
+	return segs
 }
 
 // solvePoissonLambda solves P(Poisson(lambda) >= k) = targetProb via bounded

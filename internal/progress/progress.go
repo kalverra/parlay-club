@@ -42,6 +42,12 @@ const (
 	trendFlat         = "flat"
 )
 
+// BarSegment represents a single segment in a segmented progress bar.
+type BarSegment struct {
+	FillPct float64 // 0..100 fill width within this segment
+	Tone    string  // "won", "on_track", "trailing", "lost", "neutral"
+}
+
 // LegProgress describes the live or settled progress and hit probability of
 // one parlay leg.
 type LegProgress struct {
@@ -57,6 +63,7 @@ type LegProgress struct {
 	ProbTrend       string  // "up", "down", "flat"
 	Counts          bool    // false for PUSH/VOID
 	HasLive         bool    // true when live/settled progress UI should show
+	Segments        []BarSegment
 }
 
 // SlipProgress describes the aggregate live or settled progress and hit
@@ -76,6 +83,7 @@ type SlipProgress struct {
 	ScheduledCount int // counting legs still SCHEDULED
 	LostCount      int
 	TotalCount     int
+	Segments       []BarSegment
 }
 
 // EvaluateLeg computes the live or settled progress and hit probability for a
@@ -94,7 +102,9 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
 		clockLabel = ClockLabel(game.Status, game.Period, game.Clock)
 	}
 
-	if settled, ok := evaluateSettled(leg, preProb, clockLabel); ok {
+	market := strings.ToUpper(strings.TrimSpace(leg.MarketType))
+
+	if settled, ok := evaluateSettled(leg, market, preProb, clockLabel); ok {
 		return settled
 	}
 
@@ -106,14 +116,14 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
 			PreGameProb: preProb,
 			LiveProb:    preProb,
 			Counts:      true,
+			Segments:    uniformSegments(market, leg.Line, 0, toneNeutral),
 		}
 	}
 
 	if game.Status != db.GameLive {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
 
-	market := strings.ToUpper(strings.TrimSpace(leg.MarketType))
 	remFrac := RemainingFraction(game.Status, game.Period, game.Clock)
 	p0 := anchorProb(preProb)
 
@@ -127,16 +137,16 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
 	case "TEAM_TOTAL":
 		return evaluateTeamTotal(leg, game, preProb, p0, remFrac, clockLabel)
 	case "OTHER":
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	default:
 		if db.IsPlayerMarket(market) {
 			return evaluatePlayerProp(market, leg, box, preProb, p0, remFrac, clockLabel)
 		}
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
 }
 
-func evaluateSettled(leg db.Leg, preProb float64, clockLabel string) (LegProgress, bool) {
+func evaluateSettled(leg db.Leg, market string, preProb float64, clockLabel string) (LegProgress, bool) {
 	switch leg.Result {
 	case parlay.Won:
 		return LegProgress{
@@ -148,6 +158,7 @@ func evaluateSettled(leg db.Leg, preProb float64, clockLabel string) (LegProgres
 			LiveProb:    1.0,
 			Counts:      true,
 			HasLive:     true,
+			Segments:    uniformSegments(market, leg.Line, 100, toneWon),
 		}, true
 	case parlay.Lost:
 		return LegProgress{
@@ -159,6 +170,7 @@ func evaluateSettled(leg db.Leg, preProb float64, clockLabel string) (LegProgres
 			LiveProb:    0.0,
 			Counts:      true,
 			HasLive:     true,
+			Segments:    uniformSegments(market, leg.Line, 100, toneLost),
 		}, true
 	case parlay.Push:
 		return LegProgress{
@@ -170,6 +182,7 @@ func evaluateSettled(leg db.Leg, preProb float64, clockLabel string) (LegProgres
 			LiveProb:    0.0,
 			Counts:      false,
 			HasLive:     true,
+			Segments:    uniformSegments(market, leg.Line, 0, toneNeutral),
 		}, true
 	case parlay.Void:
 		return LegProgress{
@@ -181,13 +194,14 @@ func evaluateSettled(leg db.Leg, preProb float64, clockLabel string) (LegProgres
 			LiveProb:    0.0,
 			Counts:      false,
 			HasLive:     true,
+			Segments:    uniformSegments(market, leg.Line, 0, toneNeutral),
 		}, true
 	default:
 		return LegProgress{}, false
 	}
 }
 
-func unavailableLeg(preProb float64, clockLabel string) LegProgress {
+func unavailableLeg(market string, line *float64, preProb float64, clockLabel string) LegProgress {
 	return LegProgress{
 		State:       StateUnavailable,
 		Tone:        toneNeutral,
@@ -195,21 +209,24 @@ func unavailableLeg(preProb float64, clockLabel string) LegProgress {
 		PreGameProb: preProb,
 		LiveProb:    preProb,
 		Counts:      true,
+		Segments:    uniformSegments(market, line, 0, toneNeutral),
 	}
 }
 
 func evaluateSpread(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
 	if leg.Line == nil {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("SPREAD", nil, preProb, clockLabel)
 	}
 	team := derefString(leg.Team)
 	teamScore, oppScore, ok := teamScores(team, game)
 	if !ok {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("SPREAD", leg.Line, preProb, clockLabel)
 	}
 
 	line := *leg.Line
 	liveProb := marginLiveProb(float64(teamScore-oppScore), line, p0, remFrac)
+	tone := liveTone(liveProb, p0)
+	pct := liveProb * 100
 	statLabel := fmt.Sprintf(
 		"%s %d-%d (%s)",
 		strings.ToUpper(strings.TrimSpace(team)),
@@ -219,14 +236,15 @@ func evaluateSpread(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clo
 	)
 	return LegProgress{
 		State:       StateLive,
-		ProgressPct: liveProb * 100,
-		Tone:        liveTone(liveProb, p0),
+		ProgressPct: pct,
+		Tone:        tone,
 		StatLabel:   statLabel,
 		ClockLabel:  clockLabel,
 		PreGameProb: preProb,
 		LiveProb:    liveProb,
 		Counts:      true,
 		HasLive:     true,
+		Segments:    []BarSegment{{FillPct: clamp(pct, 0, 100), Tone: tone}},
 	}
 }
 
@@ -234,20 +252,23 @@ func evaluateMoneyline(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, 
 	team := derefString(leg.Team)
 	teamScore, oppScore, ok := teamScores(team, game)
 	if !ok {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("ML", leg.Line, preProb, clockLabel)
 	}
 
 	liveProb := marginLiveProb(float64(teamScore-oppScore), 0, p0, remFrac)
+	tone := liveTone(liveProb, p0)
+	pct := liveProb * 100
 	return LegProgress{
 		State:       StateLive,
-		ProgressPct: liveProb * 100,
-		Tone:        liveTone(liveProb, p0),
+		ProgressPct: pct,
+		Tone:        tone,
 		StatLabel:   fmt.Sprintf("%s %d-%d", strings.ToUpper(strings.TrimSpace(team)), teamScore, oppScore),
 		ClockLabel:  clockLabel,
 		PreGameProb: preProb,
 		LiveProb:    liveProb,
 		Counts:      true,
 		HasLive:     true,
+		Segments:    []BarSegment{{FillPct: clamp(pct, 0, 100), Tone: tone}},
 	}
 }
 
@@ -261,11 +282,11 @@ func marginLiveProb(rawMargin, line, p0, remFrac float64) float64 {
 
 func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
 	if leg.Line == nil || game.HomeScore == nil || game.AwayScore == nil {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("TOTAL", leg.Line, preProb, clockLabel)
 	}
 	side := strings.ToUpper(strings.TrimSpace(derefString(leg.Side)))
 	if side != "OVER" && side != "UNDER" {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("TOTAL", leg.Line, preProb, clockLabel)
 	}
 
 	cur := float64(*game.HomeScore + *game.AwayScore)
@@ -276,16 +297,16 @@ func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, cloc
 
 func evaluateTeamTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
 	if leg.Line == nil {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("TEAM_TOTAL", nil, preProb, clockLabel)
 	}
 	side := strings.ToUpper(strings.TrimSpace(derefString(leg.Side)))
 	if side != "OVER" && side != "UNDER" {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("TEAM_TOTAL", leg.Line, preProb, clockLabel)
 	}
 	team := derefString(leg.Team)
 	teamScore, _, ok := teamScores(team, game)
 	if !ok {
-		return unavailableLeg(preProb, clockLabel)
+		return unavailableLeg("TEAM_TOTAL", leg.Line, preProb, clockLabel)
 	}
 
 	cur := float64(teamScore)
@@ -318,6 +339,7 @@ func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel strin
 			LiveProb:    1.0,
 			Counts:      true,
 			HasLive:     true,
+			Segments:    []BarSegment{{FillPct: 100, Tone: toneWon}},
 		}
 	}
 	return LegProgress{
@@ -330,6 +352,7 @@ func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel strin
 		LiveProb:    0.0,
 		Counts:      true,
 		HasLive:     true,
+		Segments:    []BarSegment{{FillPct: 100, Tone: toneLost}},
 	}
 }
 
@@ -359,16 +382,18 @@ func evaluateNormalOverUnder(
 		}
 	}
 
+	tone := liveTone(liveProb, p0)
 	return LegProgress{
 		State:       StateLive,
 		ProgressPct: progressPct,
-		Tone:        liveTone(liveProb, p0),
+		Tone:        tone,
 		StatLabel:   statLabel,
 		ClockLabel:  clockLabel,
 		PreGameProb: preProb,
 		LiveProb:    liveProb,
 		Counts:      true,
 		HasLive:     true,
+		Segments:    []BarSegment{{FillPct: clamp(progressPct, 0, 100), Tone: tone}},
 	}
 }
 
