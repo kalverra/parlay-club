@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Live game UX improvements](../live-game-ux.md) (2026-12-03): Keep the Live View active while any leg game is active, deduplicate probabilities to Before and Now, segment parlay and prop progress bars, and add quartered game timelines with notable play markers.
 - [Share parlay link and screenshot](../share-parlay.md) (2026-12-02): Add a **Share** button to the slip hub that gives members an unguessable public perma-link and a client-captured parlay card screenshot, backed by a read-only public slip route.
 - [Replace per-member lock-in with 1-tap finalize and placed tracking](../slip-finalize-and-placed.md) (2026-12-01): Drop per-member lock-in for a 1-tap slip finalize flow and add visible per-member placed tracking.
 - [Dedicated Live view for locked parlays](../dedicated-live-view.md) (2026-11-28): Dedicated Live view for locked parlays
