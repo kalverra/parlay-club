@@ -145,3 +145,7 @@ visual checks)
       via `go generate ./...`.
 - [x] Docs: update `docs/concepts/slips.md` to document early-bust Live View persistence, `Before`/`Now` probability
       display, segmented parlay/prop bars, quartered game bars, and notable play indicators.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

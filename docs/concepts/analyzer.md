@@ -164,14 +164,16 @@ prop on the slip or a roster position of `RB`. An empty position fails soft, so 
 
 The panel renders the review under the members' legs:
 
-- **Leg row**: two pills side by side, the tinted hit-chance percent and the Price tag. Each is a `<details>` toggle
-  that opens its receipt in place, so it works without JavaScript and at 375 px. No other grading chip sits on a leg.
+- **Leg row**: on open slips, two pills side by side, the tinted hit-chance percent and the Price tag. Each is a
+  `<details>` toggle that opens its receipt in place, so it works without JavaScript and at 375 px. Live and settled leg
+  rows (including game-card leg rows) omit the hit-chance pill and keep only the Price tag pill, so only Before and Now
+  probabilities appear. No other grading chip sits on a leg.
 - **Slip summary**: the Parlay grade card with its verdict, score, signed rows, and a link to `#construction-review`;
   the pacing line and note beneath it; then the **Construction review** section with Red, Yellow, and Green banners.
   Each banner shows its severity, title, detail, and leg chips that scroll to the leg row.
 - With no graded leg, no pacing, and no finding, the section hides.
 
-Live slips render the same pills on their game-card leg rows and the same review beneath the game cards. The panel
+Live slips render the Price tag pill on their game-card leg rows and the same review beneath the game cards. The panel
 refreshes on `slip-updated` and `board-updated`.
 
 ## What the pick tray shows
