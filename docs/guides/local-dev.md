@@ -67,14 +67,18 @@ Sign in, then tap the stage/persona pill in the top bar (or open [http://localho
 The stage buttons post to `/dev/sandbox/stage`. Each one rebuilds the Sunday morning baseline first, so every button
 works from any previous state, then runs the real refresh at that stage's clock:
 
-- **Sunday morning** is the baseline. The full week is scheduled, the shared slip is open, and every pick is pending.
-- **Early loss** puts the Madrid game in the third quarter with Atlanta leading 17-10. It locks the shared slip and
-  records a scripted `LOST` grade on Ada's Bengals pick. The other five picks stay pending, and the normal slip rules
-  settle the slip `LOST` at once.
-- **All clear** makes every Sunday game final with a scripted score and leaves the Monday night game upcoming. Every
-  shared member locks in, and all six picks are scripted `WON`, so the slip settles `WON`.
-- **Sunday complete** makes every Sunday and Monday game final with scores. The slip keeps its scripted wins, and no
-  upcoming-game flow treats the week as Sunday morning.
+- **Sunday morning** is the baseline (derived via `DeriveScoreboard`). The full week is scheduled, the shared slip is
+  open, and every pick is pending.
+- **Early loss** leaves Thursday final and puts the Madrid game in the third quarter with Cincinnati leading 31-17
+  (Atlanta 17, Cincinnati 31, derived from its real Q1–Q3 linescores). It locks the shared slip and records a scripted
+  `LOST` grade on Ada's Bengals pick. The other five picks stay pending, and the normal slip rules settle the slip
+  `LOST` at once.
+- **All clear** keeps Thursday and every Sunday game at their real Week 9 final scores and leaves the Monday night
+  game scheduled (derived via `DeriveScoreboard`). Every shared member locks in, and all six picks are scripted `WON`,
+  so the slip settles `WON`.
+- **Sunday complete** serves the unedited real Week 9 final scoreboard so every Thursday, Sunday, and Monday game is
+  final with its real score. The slip keeps its scripted wins, and no upcoming-game flow treats the week as Sunday
+  morning.
 
 The stage grades are manual scripted outcomes, not analyzer or score-derived results. A stage change removes and
 recreates the seeded people, so the browser's real session and group cookies are reissued for the same persona. The

@@ -110,6 +110,7 @@ func openSandboxApp(t *testing.T) *sandboxApp {
 	scope := groups.Scope(zerolog.Nop(), store, auth.UserFrom, runtime.cookies)
 	groupHandlers := groups.NewHandlers(
 		zerolog.Nop(), store, auth.UserFrom, runtime.cookies, renderer, "")
+	groupHandlers.SetSandboxChrome(runtime.Chrome)
 	shell := webui.NewWithDeps(webui.Dependencies{
 		Logger:        zerolog.Nop(),
 		Renderer:      renderer,
@@ -1871,6 +1872,8 @@ func TestSandboxInPlaceStageAndPersonaSwitching(t *testing.T) {
 	for _, path := range []string{
 		"/",
 		fmt.Sprintf("/groups/%d/week", seed.SharedGroup.ID),
+		"/groups",
+		"/join/" + seed.SharedGroup.InviteToken,
 		"/record",
 		"/research",
 	} {
@@ -1984,6 +1987,8 @@ func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 
 	for _, path := range []string{
 		fmt.Sprintf("/groups/%d/week", group.ID),
+		"/groups",
+		"/join/" + group.InviteToken,
 		"/record",
 		"/research",
 	} {

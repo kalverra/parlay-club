@@ -285,3 +285,7 @@ HTML tests, though production absence and route 404s are verified automatically)
   proving in-place stage/persona switching in sandbox mode and zero sandbox markup or routes outside sandbox mode.
 - [x] Docs: update `docs/reference/sandbox-replay.md`, `docs/reference/routes.md`, and `docs/guides/local-dev.md` to
   document the in-app sandbox drawer and `GET /dev/sandbox/drawer`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

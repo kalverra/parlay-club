@@ -158,8 +158,9 @@ compute `Parlay grade`, leg `Price tag`, and `Process vs. Outcome` stamps throug
 
 `sandbox.Week9(fsys)` preloads every fixture from an `fs.FS` rooted at the repository, so the registry references the
 saved source files instead of copying large bodies. The morning set is the full scheduled slate, game lines, every
-outdoor forecast, the featured game's lazy prop board, and the research answers that board needs:
-both team rosters, the game summary, and the game logs behind its players. Each later stage reuses those supporting
+outdoor forecast, lazy prop boards across five representative Week 9 games (the featured game plus four early, late,
+and primetime games), and the research answers those boards need: all 10 team rosters, all 5 game summaries, and the
+16 player game logs behind them. Each later stage reuses those supporting
 files with its stage name and swaps in a same-week scoreboard snapshot, so lines, props, and due forecasts still
 replay at that stage's clock.
 
@@ -239,9 +240,10 @@ and the roster-grounded prop boards fill gaps without pretending a provider sent
 
 ### Credit headers
 
-The three Parlay API fixtures carry `X-Requests-Remaining`, `X-Requests-Used`, and `X-Requests-Last`. Remaining starts
-at 620 after the free event list, falls to 617 when the 3-credit line call is bought, and falls to 614 when the featured
-props call is bought. Those balances sit above `refresh.OddsLinesFloor` (50) and `refresh.OddsPropsFloor` (150), so the
+The seven Parlay API fixtures (events, game lines, and the five `/props` boards) carry `X-Requests-Remaining`,
+`X-Requests-Used`, and `X-Requests-Last`. Remaining starts at 620 after the free event list, falls to 617 when the
+3-credit line call is bought, and sits at 614 on each `/props` response. Those balances sit above
+`refresh.OddsLinesFloor` (50) and `refresh.OddsPropsFloor` (150), so the
 normal event, line, and lazy prop paths enforce their floors instead of silently skipping work.
 
 ## Adding a response

@@ -1,6 +1,7 @@
 package groups
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -28,12 +29,13 @@ type Renderer interface {
 // Handlers serves the invite screens. They sit inside RequireUser and Scope, so
 // the signed-in person is already on the context.
 type Handlers struct {
-	logger   zerolog.Logger
-	store    InviteStore
-	userFrom UserFrom
-	cookies  GroupCookie
-	renderer Renderer
-	baseURL  string
+	logger        zerolog.Logger
+	store         InviteStore
+	userFrom      UserFrom
+	cookies       GroupCookie
+	renderer      Renderer
+	baseURL       string
+	sandboxChrome func(context.Context) *webui.SandboxChrome
 }
 
 // NewHandlers builds the invite screens. baseURL is the public origin, such as
@@ -55,6 +57,19 @@ func NewHandlers(
 		renderer: renderer,
 		baseURL:  strings.TrimRight(baseURL, "/"),
 	}
+}
+
+// SetSandboxChrome registers the optional sandbox header state callback.
+// Outside sandbox mode it stays nil and Page.Sandbox remains unset.
+func (h *Handlers) SetSandboxChrome(fn func(context.Context) *webui.SandboxChrome) {
+	h.sandboxChrome = fn
+}
+
+func (h *Handlers) sandbox(ctx context.Context) *webui.SandboxChrome {
+	if h.sandboxChrome == nil {
+		return nil
+	}
+	return h.sandboxChrome(ctx)
 }
 
 // Routes mounts the group pages. They sit inside RequireUser and Scope.
@@ -266,10 +281,11 @@ func (h *Handlers) renderGroups(w http.ResponseWriter, r *http.Request, user db.
 	//nolint:modernize // naming the embedded layout field keeps the data readable.
 	page := Page{
 		Page: webui.Page{
-			Title:  "Groups",
-			User:   &view,
-			Groups: Options(r.Context()),
-			Theme:  webui.ThemeFromRequest(r).ID,
+			Title:   "Groups",
+			User:    &view,
+			Groups:  Options(r.Context()),
+			Theme:   webui.ThemeFromRequest(r).ID,
+			Sandbox: h.sandbox(r.Context()),
 		},
 		Cards: cards,
 	}
@@ -318,10 +334,11 @@ func (h *Handlers) joinForm(w http.ResponseWriter, r *http.Request) {
 	page := JoinPage{
 		//nolint:modernize // naming the embedded layout field keeps the data readable.
 		Page: webui.Page{
-			Title:  "Join " + group.Name,
-			User:   &view,
-			Groups: Options(r.Context()),
-			Theme:  webui.ThemeFromRequest(r).ID,
+			Title:   "Join " + group.Name,
+			User:    &view,
+			Groups:  Options(r.Context()),
+			Theme:   webui.ThemeFromRequest(r).ID,
+			Sandbox: h.sandbox(r.Context()),
 		},
 		GroupName: group.Name,
 		Members:   memberViews(members),

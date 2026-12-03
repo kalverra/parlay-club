@@ -188,6 +188,9 @@ func run() error {
 	handlers := auth.NewHandlers(logger, store, cookies, renderer, provider, devLogin)
 	scope := groups.Scope(logger, store, auth.UserFrom, cookies)
 	groupHandlers := groups.NewHandlers(logger, store, auth.UserFrom, cookies, renderer, cfg.BaseURL)
+	if sandboxChrome != nil {
+		groupHandlers.SetSandboxChrome(sandboxChrome)
+	}
 
 	var streamOpts []live.StreamOption
 	if !cfg.Sandbox {
