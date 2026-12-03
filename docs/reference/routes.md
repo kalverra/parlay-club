@@ -62,12 +62,16 @@ route stays outside auth, so a revision whose database failed can still be repla
 These routes are mounted only when `SUNDAY_SANDBOX=1`. They sit inside the normal `RequireUser`, group scope, and HTMX
 CSRF checks, so they are not public.
 
-| Method + path          | Purpose                                                    | Response |
-| ---------------------- | ---------------------------------------------------------- | -------- |
-| `GET /dev/sandbox`     | Controls page: stage, scenario time, persona, group, invite | Full page. Shows stage, persona, and reset controls. |
-| `POST /dev/sandbox/stage` | Rebuild morning and apply one scripted stage            | `stage` is `morning`, `early-loss`, `all-clear`, or `sunday-complete`. 200 with `HX-Refresh` and new `pc_session`/`pc_group` cookies. Unknown stage is 422 and changes nothing. |
-| `POST /dev/sandbox/persona` | Sign the browser in as a seeded persona               | `persona` names one of `ada`, `ben`, `cleo`, or `dex`. 200 with `HX-Refresh` and new `pc_session`/`pc_group` cookies. Unknown persona is 422 and changes nothing. |
-| `POST /dev/sandbox/reset` | Rebuild the fixed week 9 morning, people, and slip      | 200 with `HX-Refresh`, and reissued session and group cookies for the same persona |
+| Method + path               | Purpose                                                               | Response |
+| --------------------------- | --------------------------------------------------------------------- | -------- |
+| `GET /dev/sandbox`          | Controls page: stage, scenario time, persona, group, invite           | Full page. Shows stage, persona, reminders, and reset controls. |
+| `GET /dev/sandbox/drawer`   | In-app control drawer partial for the header dialog                   | `sandbox-drawer` partial (`Cache-Control: no-store`) with before/during/after stage buttons, persona switcher, outsider invite link, reminders, reset, and `/dev/sandbox` link. |
+| `POST /dev/sandbox/stage`   | Rebuild morning and apply one scripted stage                          | `stage` is `morning`, `early-loss`, `all-clear`, or `sunday-complete`. 200 with `HX-Refresh` and new `pc_session`/`pc_group` cookies. Unknown stage is 422 and changes nothing. |
+| `POST /dev/sandbox/persona` | Sign the browser in as a seeded persona                               | `persona` names one of `ada`, `ben`, `cleo`, or `dex`. 200 with `HX-Refresh` and new `pc_session`/`pc_group` cookies. Unknown persona is 422 and changes nothing. |
+| `POST /dev/sandbox/reset`   | Rebuild the fixed week 9 morning, people, and slip                    | 200 with `HX-Refresh`, and reissued session and group cookies for the same persona |
+| `POST /dev/sandbox/reminders` | Send kickoff reminders for the active sandbox slip                  | 200 with `HX-Refresh`. |
+
+When `SUNDAY_SANDBOX=1` and a user is signed in, `web.Page.Sandbox` (`web.SandboxChrome`) renders the header trigger (`#sandbox-drawer-trigger`) and `<dialog id="sandbox-drawer-dialog">` in `web/templates/layout.html`. Opening the trigger fetches `GET /dev/sandbox/drawer` into `#sandbox-drawer-body` so stage and persona switches reload the current page in place via `HX-Refresh`. Outside sandbox mode, `Page.Sandbox` is `nil` and all `/dev/sandbox*` routes are omitted (returning 404).
 
 Every stage rebuilds the Sunday morning baseline, then sets its clock and replay snapshot, runs the real refresh, locks
 the shared slip, and calls the normal slip service for that stage's scripted manual grades. It never infers a result

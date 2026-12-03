@@ -72,6 +72,31 @@ group cookies. The route answers `HX-Refresh`, and the controller publishes the 
 writes commit. A page-load refresh and a stage change share one mutex, so a pass that began earlier finishes before the
 chosen stage and cannot put morning data back.
 
+## In-app sandbox drawer
+
+Every signed-in page in sandbox mode exposes the controls through a collapsible header drawer so you can switch stages
+or personas in place without navigating to `/dev/sandbox`:
+
+- **Layout seam (`internal/web/page.go`):** `web.Page.Sandbox` (`*web.SandboxChrome` with `StageLabel` and
+  `PersonaName`) is populated via `web.Dependencies.SandboxChrome` in `cmd/server/main.go` only when `cfg.Sandbox` is
+  true. Outside sandbox mode, `Page.Sandbox` is `nil` and no sandbox markup renders.
+- **Header trigger and dialog (`web/templates/layout.html`, `web/static/app.js`):** When `.Sandbox` is non-nil, the
+  sticky header renders `#sandbox-drawer-trigger` (icon-compact on narrow phones, `Stage · Persona` label at `sm:`) and
+  `<dialog id="sandbox-drawer-dialog" class="leg-sheet">`. Clicking the trigger opens the bottom-sheet dialog and sends
+  `HX-Get /dev/sandbox/drawer` into `#sandbox-drawer-body`.
+- **Drawer partial (`GET /dev/sandbox/drawer`, `web/templates/partials.html`):** Mounted only inside
+  `sandboxRuntime.MountRoutes` behind `RequireUser`, `Scope`, and `CSRF`, `GET /dev/sandbox/drawer` renders the
+  `sandbox-drawer` partial (`Cache-Control: no-store`) with:
+  - stage buttons grouped by phase (`Before game` for `morning`, `During game` for `early-loss`, `After games` for
+    `all-clear` and `sunday-complete`) posting to `POST /dev/sandbox/stage`;
+  - persona buttons (`Ada`, `Ben`, `Cleo`, `Dex`) posting to `POST /dev/sandbox/persona`, plus the shared outsider invite
+    link (`/join/{token}`) when viewing Dex or when an invite token is active;
+  - `Send reminders` (`POST /dev/sandbox/reminders`), `Reset to morning` (`POST /dev/sandbox/reset`), and a link to
+    `/dev/sandbox`.
+
+Because the stage, persona, and reset forms return `HX-Refresh: true`, triggering them from the drawer reloads the
+current screen (`/record`, `/research`, `/slips/{id}`, etc.) in place with the updated cookies and scenario state.
+
 ## Reset and seeded people
 
 `POST /dev/sandbox/reset` is mounted only while `SUNDAY_SANDBOX=1` and is the same operation as the `morning` stage. It
@@ -276,3 +301,11 @@ loss settles the slip `LOST` while five legs stay pending, all-clear wins every 
 final, and Sunday completion makes all 15 games final. They exercise the HTTP stage route with real cookies and render
 the controls, pick board, and hub pages, reject unknown stages without changing rows, clock, or cookies, race a
 page-load kick against a stage change, and prove the stage route is absent outside sandbox mode.
+
+For the in-app drawer, `internal/web/layout_test.go` (`TestLayoutSandboxDrawerTriggerAndDialog`,
+`TestLayoutMatchesAppJSSandboxDrawerIDs`) verifies that `#sandbox-drawer-trigger` and `#sandbox-drawer-dialog` render
+only when `.Sandbox` is non-nil and match the element IDs wired in `web/static/app.js`. In `cmd/server/sandbox_test.go`,
+`TestSandboxDrawerEndpointAndChrome` covers `GET /dev/sandbox/drawer` and `SandboxChrome` labels,
+`TestSandboxInPlaceStageAndPersonaSwitching` verifies in-place stage and persona switches from authenticated screens,
+and `TestNonSandboxModeOmitsSandboxMarkupAndRoutes` proves non-sandbox builds omit all sandbox markup and return `404`
+for `/dev/sandbox/drawer`.
