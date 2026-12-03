@@ -93,7 +93,6 @@ var navTabs = []NavTab{
 	{Tab: TabWeek, Label: "This week", Href: "/"},
 	{Tab: TabResearch, Label: "Research", Href: "/research"},
 	{Tab: TabRecord, Label: "Record Book", Href: "/record"},
-	{Tab: TabDocs, Label: "Docs", Href: "/docs"},
 }
 
 // Tabs returns the bottom bar with the page's own tab marked current.

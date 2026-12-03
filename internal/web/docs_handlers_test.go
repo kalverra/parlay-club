@@ -203,7 +203,7 @@ func TestDocsHubRendersSystemsFAQAndCurrentTab(t *testing.T) {
 	body := recorder.Body.String()
 
 	assert.Contains(t, body, "<title>Docs · Sunday Parlay Club</title>")
-	assert.Regexp(t, `<a\s+href="/docs"\s+class="flex flex-col[^>]*aria-current="page"`, body)
+	assert.NotRegexp(t, `<a\s+href="/docs"\s+class="flex flex-col`, body)
 
 	for _, id := range []string{
 		"sys-grading",
@@ -240,7 +240,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	body := recorder.Body.String()
 
 	assert.Contains(t, body, "<title>Glossary · Sunday Parlay Club</title>")
-	assert.Regexp(t, `<a\s+href="/docs"\s+class="flex flex-col[^>]*aria-current="page"`, body)
+	assert.NotRegexp(t, `<a\s+href="/docs"\s+class="flex flex-col`, body)
 	assert.Contains(t, body, `aria-current="page"`+">"+"Glossary</a")
 	assert.Contains(t, body, "14 terms.")
 
