@@ -62,6 +62,8 @@ func Open(t *testing.T) *sql.DB {
 	database, err := db.Open(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, database.Close()) })
+	_, err = database.ExecContext(t.Context(), "PRAGMA synchronous = OFF")
+	require.NoError(t, err)
 	return database
 }
 

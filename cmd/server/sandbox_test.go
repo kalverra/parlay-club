@@ -130,6 +130,8 @@ func openSandbox(t *testing.T, hub *live.Hub, cookies *auth.Cookies) (
 	database, err := db.Open(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, database.Close()) })
+	_, err = database.ExecContext(t.Context(), "PRAGMA synchronous = OFF")
+	require.NoError(t, err)
 
 	store := db.NewStore(database)
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })

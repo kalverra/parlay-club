@@ -1554,7 +1554,7 @@ type offlineRoundTripper struct{}
 
 func (offlineRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{
-		StatusCode: http.StatusServiceUnavailable,
+		StatusCode: http.StatusNotFound,
 		Body:       http.NoBody,
 	}, nil
 }
