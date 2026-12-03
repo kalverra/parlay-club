@@ -130,6 +130,47 @@
 {{end}}
 {{end}}
 
+{{define "bet-research-control"}}
+  {{- $previewURL := .PreviewURL -}}
+  {{- $url := .URL -}}
+  {{- $pill := .Pill -}}
+  {{if $previewURL}}
+    <details class="group min-w-0 open:basis-full">
+      <summary
+        hx-get="{{$previewURL}}"
+        hx-trigger="click once"
+        hx-target="next [data-bet-preview-body]"
+        hx-swap="innerHTML"
+        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink [&::-webkit-details-marker]:hidden{{end}}"
+      >
+        {{if $pill}}
+          <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+          </svg>
+        {{end}}
+        <span>Research</span>
+        <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
+        <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+      </div>
+    </details>
+  {{else if $url}}
+    <a
+      href="{{$url}}"
+      class="{{if $pill}}inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft{{else}}shrink-0 text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink{{end}}"
+    >
+      {{if $pill}}
+        <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+        </svg>
+      {{end}}
+      <span>Research</span>
+      <span aria-hidden="true">&rarr;</span>
+    </a>
+  {{end}}
+{{end}}
+
 {{define "segmented-bar"}}
   {{- $height := .Height -}}
   {{- $gap := .Gap -}}
@@ -969,37 +1010,7 @@
                     {{resultLabel .Result .GradedBy}}
                   </span>
                 {{end}}
-                {{if .ResearchPreviewURL}}
-                  <details class="group open:basis-full">
-                    <summary
-                      hx-get="{{.ResearchPreviewURL}}"
-                      hx-trigger="click once"
-                      hx-target="next [data-bet-preview-body]"
-                      hx-swap="innerHTML"
-                      class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden"
-                    >
-                      <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                        <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
-                      </svg>
-                      <span>Research</span>
-                      <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
-                    </summary>
-                    <div class="mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
-                      <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
-                    </div>
-                  </details>
-                {{else if .ResearchURL}}
-                  <a
-                    href="{{.ResearchURL}}"
-                    class="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft"
-                  >
-                    <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-                      <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
-                    </svg>
-                    <span>Research</span>
-                    <span aria-hidden="true">&rarr;</span>
-                  </a>
-                {{end}}
+                {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
               </div>
               {{with .Live}}
                 {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "IsShare" false)}}
@@ -2625,15 +2636,10 @@
       </button>
     </form>
   {{end}}
-  {{if or .Review.Hit.Has .Review.Value.Has .ResearchURL}}
+  {{if or .Review.Hit.Has .Review.Value.Has .ResearchPreviewURL .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
       {{template "leg-review-pills" .Review}}
-      {{if .ResearchURL}}
-        <a
-          href="{{.ResearchURL}}"
-          class="text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
-        >Research &rarr;</a>
-      {{end}}
+      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
     </div>
   {{end}}
   {{if .ComboWarning}}
@@ -3201,15 +3207,10 @@
       </button>
     </form>
   {{end}}
-  {{if or .Review.Hit.Has .Review.Value.Has .ResearchURL}}
+  {{if or .Review.Hit.Has .Review.Value.Has .ResearchPreviewURL .ResearchURL}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
       {{template "leg-review-pills" .Review}}
-      {{if .ResearchURL}}
-        <a
-          href="{{.ResearchURL}}"
-          class="text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
-        >Research &rarr;</a>
-      {{end}}
+      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
     </div>
   {{end}}
   {{if .ComboWarning}}
@@ -3581,7 +3582,7 @@
                   {{template "leg-review-pills" .Review}}
                   <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
                   {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                  {{if .ResearchURL}}<a href="{{.ResearchURL}}" class="shrink-0 font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>{{end}}
+                  {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                 </div>
               </div>
               <form
@@ -3670,7 +3671,7 @@
                     {{template "leg-review-pills" .Review}}
                     <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                    {{if .ResearchURL}}<a href="{{.ResearchURL}}" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>{{end}}
+                    {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                   </div>
                   <form
                     class="shrink-0"

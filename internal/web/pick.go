@@ -182,30 +182,31 @@ type PickChip struct {
 
 // PickRowView is one selection a person can add, remove, or swap.
 type PickRowView struct {
-	SlipID        int64
-	GameID        string
-	Market        string
-	Team          string
-	PlayerName    string
-	PlayerID      string
-	Side          string
-	Line          string
-	Odds          int
-	Price         string
-	ImpliedChance string
-	ImpliedHuman  string
-	Text          string
-	PickID        int64
-	UpdateID      int64
-	AtLimit       bool
-	SwapURL       string
-	ResearchURL   string
-	ComboWarning  string
-	SplitLine     string
-	DriftNote     string
-	CanRefresh    bool
-	FromDetail    bool
-	Review        LegReviewView
+	SlipID             int64
+	GameID             string
+	Market             string
+	Team               string
+	PlayerName         string
+	PlayerID           string
+	Side               string
+	Line               string
+	Odds               int
+	Price              string
+	ImpliedChance      string
+	ImpliedHuman       string
+	Text               string
+	PickID             int64
+	UpdateID           int64
+	AtLimit            bool
+	SwapURL            string
+	ResearchURL        string
+	ResearchPreviewURL string
+	ComboWarning       string
+	SplitLine          string
+	DriftNote          string
+	CanRefresh         bool
+	FromDetail         bool
+	Review             LegReviewView
 }
 
 // PickDockView is the viewer's own picks: the fixed dock's count and combined
@@ -1641,36 +1642,35 @@ func pickRowView(
 	canRefresh bool,
 	homeBook string,
 ) PickRowView {
+	sel := db.SelectionKey{
+		GameID:     row.GameID,
+		MarketType: row.Market,
+		Team:       row.Team,
+		PlayerName: row.PlayerName,
+		PlayerID:   row.PlayerID,
+		Side:       row.Side,
+	}
+	from := pickFromURL(slipID, row.GameID)
 	view := PickRowView{
-		SlipID:        slipID,
-		GameID:        row.GameID,
-		Market:        row.Market,
-		Team:          row.Team,
-		PlayerName:    row.PlayerName,
-		PlayerID:      row.PlayerID,
-		Side:          row.Side,
-		Odds:          row.Odds,
-		Price:         formatOdds(row.Odds),
-		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
-		ImpliedHuman:  formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
-		Text:          row.Text,
-		PickID:        row.Picked,
-		AtLimit:       atLimit,
-		ResearchURL: betResearchHref(
-			db.SelectionKey{
-				GameID:     row.GameID,
-				MarketType: row.Market,
-				Team:       row.Team,
-				PlayerName: row.PlayerName,
-				PlayerID:   row.PlayerID,
-				Side:       row.Side,
-			},
-			pickFromURL(slipID, row.GameID),
-			slipID,
-		),
-		ComboWarning: row.ComboWarning,
-		SplitLine:    splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
-		Review:       legReviewView(row.Report),
+		SlipID:             slipID,
+		GameID:             row.GameID,
+		Market:             row.Market,
+		Team:               row.Team,
+		PlayerName:         row.PlayerName,
+		PlayerID:           row.PlayerID,
+		Side:               row.Side,
+		Odds:               row.Odds,
+		Price:              formatOdds(row.Odds),
+		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
+		ImpliedHuman:       formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
+		Text:               row.Text,
+		PickID:             row.Picked,
+		AtLimit:            atLimit,
+		ResearchURL:        betResearchHref(sel, from, slipID),
+		ResearchPreviewURL: betPreviewHref(sel, from, slipID),
+		ComboWarning:       row.ComboWarning,
+		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+		Review:             legReviewView(row.Report),
 	}
 	if row.Line != nil {
 		view.Line = formatFloat(*row.Line)
@@ -1751,20 +1751,23 @@ func swapURL(slipID int64, row PickRowView, q board.Query) string {
 // pickRowFromLeg shapes one option from a stored leg. It is the fallback for a
 // line the board can no longer rebuild, such as a custom pick with no odds.
 func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
+	sel := db.LegSelection(leg)
+	from := pickFromURL(slip.ID, db.StringValue(leg.GameID))
 	view := PickRowView{
-		SlipID:        slip.ID,
-		GameID:        db.StringValue(leg.GameID),
-		Market:        leg.MarketType,
-		Team:          db.StringValue(leg.Team),
-		PlayerName:    db.StringValue(leg.PlayerName),
-		PlayerID:      db.StringValue(leg.PlayerID),
-		Side:          db.StringValue(leg.Side),
-		Odds:          leg.Odds,
-		Price:         formatOdds(leg.Odds),
-		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
-		Text:          leg.Selection,
-		PickID:        leg.ID,
-		ResearchURL:   betResearchHref(db.LegSelection(leg), pickFromURL(slip.ID, db.StringValue(leg.GameID)), slip.ID),
+		SlipID:             slip.ID,
+		GameID:             db.StringValue(leg.GameID),
+		Market:             leg.MarketType,
+		Team:               db.StringValue(leg.Team),
+		PlayerName:         db.StringValue(leg.PlayerName),
+		PlayerID:           db.StringValue(leg.PlayerID),
+		Side:               db.StringValue(leg.Side),
+		Odds:               leg.Odds,
+		Price:              formatOdds(leg.Odds),
+		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
+		Text:               leg.Selection,
+		PickID:             leg.ID,
+		ResearchURL:        betResearchHref(sel, from, slip.ID),
+		ResearchPreviewURL: betPreviewHref(sel, from, slip.ID),
 	}
 	if leg.Line != nil {
 		view.Line = formatFloat(*leg.Line)

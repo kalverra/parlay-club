@@ -162,20 +162,21 @@ type HighlightsView struct {
 // LegHighlightView is one cleanly built leg idea with its review pills, reason,
 // and one-tap add-leg form fields.
 type LegHighlightView struct {
-	GameID      string
-	Market      string
-	Team        string
-	PlayerName  string
-	PlayerID    string
-	Side        string
-	Line        string
-	Odds        int
-	Price       string
-	Text        string
-	Review      LegReviewView
-	SplitLine   string
-	Reason      string
-	ResearchURL string
+	GameID             string
+	Market             string
+	Team               string
+	PlayerName         string
+	PlayerID           string
+	Side               string
+	Line               string
+	Odds               int
+	Price              string
+	Text               string
+	Review             LegReviewView
+	SplitLine          string
+	Reason             string
+	ResearchURL        string
+	ResearchPreviewURL string
 }
 
 // ParlayHighlightView is one cleanly built 2- or 3-leg combo idea.
@@ -2509,28 +2510,30 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 	if h.Row.Line != nil {
 		line = formatFloat(*h.Row.Line)
 	}
-	return LegHighlightView{
+	sel := db.SelectionKey{
 		GameID:     h.Row.GameID,
-		Market:     h.Row.Market,
+		MarketType: h.Row.Market,
 		Team:       h.Row.Team,
 		PlayerName: h.Row.PlayerName,
 		PlayerID:   h.Row.PlayerID,
 		Side:       h.Row.Side,
-		Line:       line,
-		Odds:       h.Row.Odds,
-		Price:      formatOdds(h.Row.Odds),
-		Text:       h.Row.Text,
-		Review:     legReviewView(h.Report),
-		SplitLine:  splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
-		Reason:     h.Reason,
-		ResearchURL: betResearchHref(db.SelectionKey{
-			GameID:     h.Row.GameID,
-			MarketType: h.Row.Market,
-			Team:       h.Row.Team,
-			PlayerName: h.Row.PlayerName,
-			PlayerID:   h.Row.PlayerID,
-			Side:       h.Row.Side,
-		}, from, slipID),
+	}
+	return LegHighlightView{
+		GameID:             h.Row.GameID,
+		Market:             h.Row.Market,
+		Team:               h.Row.Team,
+		PlayerName:         h.Row.PlayerName,
+		PlayerID:           h.Row.PlayerID,
+		Side:               h.Row.Side,
+		Line:               line,
+		Odds:               h.Row.Odds,
+		Price:              formatOdds(h.Row.Odds),
+		Text:               h.Row.Text,
+		Review:             legReviewView(h.Report),
+		SplitLine:          splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
+		Reason:             h.Reason,
+		ResearchURL:        betResearchHref(sel, from, slipID),
+		ResearchPreviewURL: betPreviewHref(sel, from, slipID),
 	}
 }
 

@@ -2729,14 +2729,19 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 
 	slipIDText := strconv.FormatInt(fixture.slip.ID, 10)
 
-	// 1. Pick board options (Lines SPREAD and Passing O/U PASS_YDS).
+	escapeAttrURL := func(u string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(u, "&", "&amp;"), "+", "&#43;")
+	}
+
+	// 1. Pick board options (Lines SPREAD and Passing O/U PASS_YDS) expand an
+	// inline preview at /research/bet/preview whose response links to /research/bet.
 	pickPath := "/slips/" + slipIDText + "/pick?game=" + game.ID
 	pickRec := httptest.NewRecorder()
 	handler.ServeHTTP(pickRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, pickPath, nil))
 	require.Equal(t, http.StatusOK, pickRec.Code)
 	pickBody := pickRec.Body.String()
 
-	expectedSpread := "/research/bet?" + url.Values{
+	spreadQuery := url.Values{
 		"from":    {pickPath},
 		"game_id": {game.ID},
 		"market":  {"SPREAD"},
@@ -2744,8 +2749,21 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 		"slip_id": {slipIDText},
 		"team":    {"BUF"},
 	}.Encode()
-	assert.Contains(t, pickBody, strings.ReplaceAll(expectedSpread, "&", "&amp;"))
-	assert.Contains(t, pickBody, "Research &rarr;")
+	expectedSpreadPreview := "/research/bet/preview?" + spreadQuery
+	expectedSpreadFull := "/research/bet?" + spreadQuery
+	assert.Contains(t, pickBody, `hx-get="`+escapeAttrURL(expectedSpreadPreview)+`"`)
+	assert.Contains(t, pickBody, `open:basis-full`)
+	assert.Contains(t, pickBody, `data-bet-preview-body`)
+	assert.Contains(t, pickBody, `<span>Research</span>`)
+
+	spreadPreviewRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		spreadPreviewRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, expectedSpreadPreview, nil),
+	)
+	require.Equal(t, http.StatusOK, spreadPreviewRec.Code)
+	assert.Contains(t, spreadPreviewRec.Body.String(), "data-bet-preview")
+	assert.Contains(t, spreadPreviewRec.Body.String(), escapeAttrURL(expectedSpreadFull))
 
 	passingRec := httptest.NewRecorder()
 	handler.ServeHTTP(
@@ -2755,7 +2773,7 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 	require.Equal(t, http.StatusOK, passingRec.Code)
 	passingBody := passingRec.Body.String()
 
-	expectedPassOver := "/research/bet?" + url.Values{
+	passOverQuery := url.Values{
 		"from":        {pickPath},
 		"game_id":     {game.ID},
 		"market":      {"PASS_YDS"},
@@ -2765,12 +2783,20 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 		"slip_id":     {slipIDText},
 		"team":        {"BUF"},
 	}.Encode()
-	assert.Contains(
-		t,
-		passingBody,
-		strings.ReplaceAll(strings.ReplaceAll(expectedPassOver, "&", "&amp;"), "+", "&#43;"),
+	expectedPassOverPreview := "/research/bet/preview?" + passOverQuery
+	expectedPassOverFull := "/research/bet?" + passOverQuery
+	assert.Contains(t, passingBody, `hx-get="`+escapeAttrURL(expectedPassOverPreview)+`"`)
+	assert.Contains(t, passingBody, `open:basis-full`)
+	assert.Contains(t, passingBody, `data-bet-preview-body`)
+
+	passPreviewRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		passPreviewRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, expectedPassOverPreview, nil),
 	)
-	assert.Contains(t, passingBody, "Research &rarr;")
+	require.Equal(t, http.StatusOK, passPreviewRec.Code)
+	assert.Contains(t, passPreviewRec.Body.String(), "data-bet-preview")
+	assert.Contains(t, passPreviewRec.Body.String(), escapeAttrURL(expectedPassOverFull))
 
 	// 2. Slip highlights strip (single legs and parlay legs).
 	slipPath := "/slips/" + slipIDText
@@ -2781,9 +2807,10 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 
 	if idx := strings.Index(slipBody, "data-highlights"); idx != -1 {
 		highlightsBlock := slipBody[idx:]
-		assert.Contains(t, highlightsBlock, "/research/bet?")
+		assert.Contains(t, highlightsBlock, `hx-get="/research/bet/preview?`)
 		assert.Contains(t, highlightsBlock, "slip_id="+slipIDText)
-		assert.Contains(t, highlightsBlock, "Research &rarr;")
+		assert.Contains(t, highlightsBlock, `data-bet-preview-body`)
+		assert.Contains(t, highlightsBlock, `<span>Research</span>`)
 	}
 
 	// 3. Related bets on /research/bet preserve slip_id and include Research -> link.
@@ -3228,4 +3255,76 @@ func TestResearchBetPreviewMissingAndKickedOffReturnInlineEmpty(t *testing.T) {
 	require.Equal(t, http.StatusOK, kickedOffRec.Code)
 	assert.Contains(t, kickedOffRec.Body.String(), "data-bet-preview-empty")
 	assert.Contains(t, kickedOffRec.Body.String(), "kicked off")
+}
+
+func TestPickBoardResearchControlFallbackAndHighlights(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedResearchExplorer(t, fixture, game)
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	// Board highlights strip renders inline preview dropdowns with open:basis-full.
+	pickPath := "/slips/" + strconv.FormatInt(fixture.slip.ID, 10) + "/pick?game=" + game.ID
+	pickRec := httptest.NewRecorder()
+	handler.ServeHTTP(pickRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, pickPath, nil))
+	require.Equal(t, http.StatusOK, pickRec.Code)
+	pickBody := pickRec.Body.String()
+	if idx := strings.Index(pickBody, "data-highlights"); idx != -1 {
+		endIdx := strings.Index(pickBody[idx:], "</section>")
+		require.Positive(t, endIdx)
+		highlightsBlock := pickBody[idx : idx+endIdx]
+		assert.Contains(t, highlightsBlock, `hx-get="/research/bet/preview?`)
+		assert.Contains(t, highlightsBlock, `open:basis-full`)
+		assert.Contains(t, highlightsBlock, `data-bet-preview-body`)
+	}
+
+	// Fallback: when ResearchPreviewURL is empty and ResearchURL is set, pick-option
+	// and pick-ou-option render the direct <a href="...">Research -></a> link without <details>.
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	rowFallback := webui.PickRowView{
+		SlipID:      fixture.slip.ID,
+		GameID:      game.ID,
+		Market:      "SPREAD",
+		Team:        "BUF",
+		Side:        "TEAM",
+		Odds:        -110,
+		Price:       "-110",
+		Text:        "BUF -3.5",
+		ResearchURL: "/research/bet?game_id=" + game.ID,
+	}
+	fallbackBytes, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:      "pick-line-fallback",
+		Options: []webui.PickRowView{rowFallback},
+	})
+	require.NoError(t, err)
+	fallbackHTML := string(fallbackBytes)
+	assert.Contains(t, fallbackHTML, `<a`)
+	assert.Contains(t, fallbackHTML, `href="/research/bet?game_id=`+game.ID+`"`)
+	assert.Contains(t, fallbackHTML, `Research`)
+	assert.NotContains(t, fallbackHTML, `<details`)
+
+	ouFallbackBytes, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:   "pick-line-ou-fallback",
+		IsOU: true,
+		Options: []webui.PickRowView{
+			{
+				SlipID:      fixture.slip.ID,
+				GameID:      game.ID,
+				Market:      "TOTAL",
+				Side:        "OVER",
+				Line:        "47.5",
+				Odds:        -110,
+				Price:       "-110",
+				Text:        "Over 47.5",
+				ResearchURL: "/research/bet?game_id=" + game.ID,
+			},
+		},
+	})
+	require.NoError(t, err)
+	ouFallbackHTML := string(ouFallbackBytes)
+	assert.Contains(t, ouFallbackHTML, `href="/research/bet?game_id=`+game.ID+`"`)
+	assert.NotContains(t, ouFallbackHTML, `<details`)
 }

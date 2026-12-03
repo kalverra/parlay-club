@@ -2,8 +2,9 @@
 
 ## Context
 
-`internal/web/pick.go` builds pick-board view models (`PickOptionView` in `pick-row`, `pick-paired-row`, and
-`pick-highlights` in `web/templates/partials.html`). Today those rows set `ResearchURL` via `betResearchHref`, which
+`internal/web/pick.go` builds pick-board view models (`PickRowView` in `pick-option` and `pick-ou-option` in
+`web/templates/partials.html`), and `internal/web/slips.go` builds highlight leg view models (`LegHighlightView` in
+`highlights-strip` in `web/templates/partials.html`). Today those rows set `ResearchURL` via `betResearchHref`, which
 renders a plain `<a href="...">Research &rarr;</a>` link that navigates straight to `/research/bet`.
 
 Meanwhile, slip leg rows (`internal/web/slips.go` and `web/templates/partials.html`) already use `<details>` to
@@ -16,16 +17,16 @@ so it stays a direct link.
 ```mermaid
 flowchart LR
   SLIP["Slip leg row"] -->|"ResearchPreviewURL"| PREVIEW["/research/bet/preview"]
-  PICK["Pick-board row (PickOptionView)"] -->|"ResearchURL only"| FULL["/research/bet"]
+  PICK["Pick-board row (PickRowView / LegHighlightView)"] -->|"ResearchURL only"| FULL["/research/bet"]
   PREVIEW -->|"Full research →"| FULL
 ```
 
 ## Approach
 
-Add `ResearchPreviewURL` to `PickOptionView` in `internal/web/pick.go`, populated alongside `ResearchURL` using
-`betPreviewHref` for non-`OTHER` markets. Extract a shared template partial (for example, `bet-research-control`) in
-`web/templates/partials.html` that renders the `<details>` lazy-load dropdown when `ResearchPreviewURL` is non-empty and
-falls back to the direct `ResearchURL` link otherwise.
+Add `ResearchPreviewURL` to `PickRowView` in `internal/web/pick.go` and `LegHighlightView` in `internal/web/slips.go`,
+populated alongside `ResearchURL` using `betPreviewHref` for non-`OTHER` markets. Extract a shared template partial
+(`bet-research-control`) in `web/templates/partials.html` that renders the `<details>` lazy-load dropdown when
+`ResearchPreviewURL` is non-empty and falls back to the direct `ResearchURL` link otherwise.
 
 ### Data flow
 
@@ -44,11 +45,11 @@ sequenceDiagram
 
 ### Template placement and phone layout
 
-- In `pick-paired-row` (`web/templates/partials.html`), the `<details>` element sits in the flex-wrap row beside
-  `leg-review-pills` with `open:basis-full` so opening the dropdown drops the preview panel onto a full-width row below
-  the pills and button without squishing the Over/Under card.
-- In `pick-highlights` and `pick-row`, the same shared partial renders beside `leg-review-pills` with `open:basis-full`,
-  so the expanded preview spans the card width cleanly on phone screens.
+- In `pick-ou-option` (`web/templates/partials.html`), the `<details>` element sits in the flex-wrap row beside
+  `leg-review-pills` with `min-w-0 open:basis-full` so opening the dropdown drops the preview panel onto a full-width
+  row below the pills and button without squishing the Over/Under card.
+- In `highlights-strip` and `pick-option`, the same shared partial renders beside `leg-review-pills` with
+  `min-w-0 open:basis-full`, so the expanded preview spans the card width cleanly on phone screens.
 - Using `<details>` + `hx-trigger="click once"` avoids custom JS state, preserves scroll position on the board, and
   makes zero extra paid API calls (the preview endpoint reads cached signals and odds only).
 
@@ -87,7 +88,7 @@ Complexity: low (follows the existing slip-row `ResearchPreviewURL` and `/resear
 Risk: medium (blast radius is limited to pick-board row UI, while Go unit tests do not execute live browser `<details>`
 and HTMX swaps end-to-end)
 
-- [ ] Populate `ResearchPreviewURL` on `PickOptionView` in `internal/web/pick.go` for board and highlight rows using
+- [x] Populate `ResearchPreviewURL` on `PickOptionView` in `internal/web/pick.go` for board and highlight rows using
   `betPreviewHref`, extract a shared inline-research disclosure partial in `web/templates/partials.html`, and wire
   `pick-row`, `pick-paired-row`, and `pick-highlights` to render it with `open:basis-full` plus tests in
   `internal/web/`.

@@ -1,6 +1,6 @@
 ---
 slug: board-research-dropdown
-status: designed
+status: implementing
 created: "2026-12-02"
 accepted_by:
     - Adam Hamrick
