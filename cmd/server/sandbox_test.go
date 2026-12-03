@@ -111,15 +111,16 @@ func openSandboxApp(t *testing.T) *sandboxApp {
 	groupHandlers := groups.NewHandlers(
 		zerolog.Nop(), store, auth.UserFrom, runtime.cookies, renderer, "")
 	shell := webui.NewWithDeps(webui.Dependencies{
-		Logger:      zerolog.Nop(),
-		Renderer:    renderer,
-		UserFrom:    auth.UserFrom,
-		GroupsFrom:  groups.Options,
-		GroupFrom:   groups.From,
-		Store:       store,
-		Slips:       runtime.slips,
-		ReplayCache: replayCache,
-		Now:         runtime.scenario.Now,
+		Logger:        zerolog.Nop(),
+		Renderer:      renderer,
+		UserFrom:      auth.UserFrom,
+		GroupsFrom:    groups.Options,
+		GroupFrom:     groups.From,
+		Store:         store,
+		Slips:         runtime.slips,
+		ReplayCache:   replayCache,
+		Now:           runtime.scenario.Now,
+		SandboxChrome: runtime.Chrome,
 	})
 	mux := newMux(
 		shell,
@@ -1822,4 +1823,40 @@ func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesReplayCache(t *testing.T
 	reportAfter, err := replayCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
 	require.NoError(t, err)
 	assert.Len(t, reportAfter.Slips, len(reportBefore.Slips)+1)
+}
+
+func TestSandboxDrawerEndpointAndChrome(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+	assert.Nil(t, app.runtime.Chrome(t.Context()))
+
+	signedOut := app.client(t)
+	unauthed := app.request(t, signedOut, http.MethodGet, "/dev/sandbox/drawer", nil, false)
+	assert.Equal(t, http.StatusFound, unauthed.status)
+	assert.Equal(t, "/login", unauthed.header.Get("Location"))
+
+	client := app.client(t)
+	seed := app.signInAsAda(t, client)
+	drawer := app.request(t, client, http.MethodGet, "/dev/sandbox/drawer", nil, false)
+	require.Equal(t, http.StatusOK, drawer.status)
+	assert.Equal(t, "no-store", drawer.header.Get("Cache-Control"))
+	for _, want := range []string{
+		"Before game",
+		"During game",
+		"After games",
+		`hx-post="/dev/sandbox/stage"`,
+		`hx-post="/dev/sandbox/persona"`,
+		`hx-post="/dev/sandbox/reset"`,
+		`hx-post="/dev/sandbox/reminders"`,
+		"/join/" + seed.SharedGroup.InviteToken,
+		`href="/dev/sandbox"`,
+	} {
+		assert.Contains(t, drawer.body, want)
+	}
+
+	assert.Equal(t, "Before", sandboxStageShortLabel(sandbox.Morning))
+	assert.Equal(t, "During", sandboxStageShortLabel(sandbox.EarlyLoss))
+	assert.Equal(t, "After", sandboxStageShortLabel(sandbox.AllClear))
+	assert.Equal(t, "Final", sandboxStageShortLabel(sandbox.SundayComplete))
 }

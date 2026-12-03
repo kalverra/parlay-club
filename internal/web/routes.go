@@ -71,6 +71,9 @@ type Dependencies struct {
 	// Now supplies the app's clock. A nil Now uses time.Now; the sandbox passes
 	// its scenario clock so pickers, exports, and freshness agree with refresh.
 	Now func() time.Time
+	// SandboxChrome supplies the header sandbox trigger state when
+	// SUNDAY_SANDBOX=1. A nil function leaves Page.Sandbox nil.
+	SandboxChrome func(context.Context) *SandboxChrome
 }
 
 // now returns the app clock, defaulting to real time.

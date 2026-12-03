@@ -379,6 +379,7 @@ type sandboxPersonaView struct {
 // sandboxStageView is one situation control on the sandbox page.
 type sandboxStageView struct {
 	ID          sandbox.Stage
+	Phase       string
 	Name        string
 	Description string
 	Current     bool
@@ -389,28 +390,64 @@ func sandboxStageViews(current sandbox.Stage) []sandboxStageView {
 	return []sandboxStageView{
 		{
 			ID:          sandbox.Morning,
+			Phase:       "Before game",
 			Name:        "Sunday morning",
 			Description: "Full scheduled week, open slip, every pick pending.",
 			Current:     current == sandbox.Morning,
 		},
 		{
 			ID:          sandbox.EarlyLoss,
+			Phase:       "During game",
 			Name:        "Early loss",
 			Description: "Live Madrid game, locked slip, one scripted losing pick.",
 			Current:     current == sandbox.EarlyLoss,
 		},
 		{
 			ID:          sandbox.AllClear,
+			Phase:       "After games",
 			Name:        "All clear",
 			Description: "Every Sunday game final, every scripted pick won, Monday still upcoming.",
 			Current:     current == sandbox.AllClear,
 		},
 		{
 			ID:          sandbox.SundayComplete,
+			Phase:       "After games",
 			Name:        "Sunday complete",
 			Description: "Every Sunday and Monday game final with scores.",
 			Current:     current == sandbox.SundayComplete,
 		},
+	}
+}
+
+func sandboxStageShortLabel(stage sandbox.Stage) string {
+	switch stage {
+	case sandbox.Morning:
+		return "Before"
+	case sandbox.EarlyLoss:
+		return "During"
+	case sandbox.AllClear:
+		return "After"
+	case sandbox.SundayComplete:
+		return "Final"
+	default:
+		return string(stage)
+	}
+}
+
+// Chrome returns the compact header trigger state for the active sandbox
+// stage and signed-in persona, or nil when no user is signed in.
+func (r *sandboxRuntime) Chrome(ctx context.Context) *webui.SandboxChrome {
+	user, ok := auth.UserFrom(ctx)
+	if !ok {
+		return nil
+	}
+	name := user.Name
+	if name == "" {
+		name = user.Email
+	}
+	return &webui.SandboxChrome{
+		StageLabel:  sandboxStageShortLabel(r.scenario.Stage()),
+		PersonaName: name,
 	}
 }
 
@@ -435,34 +472,24 @@ type sandboxControlsPage struct {
 // as they do for the rest of the app.
 func (r *sandboxRuntime) MountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dev/sandbox", r.controls)
+	mux.HandleFunc("GET /dev/sandbox/drawer", r.drawer)
 	mux.HandleFunc("POST /dev/sandbox/reset", r.reset)
 	mux.HandleFunc("POST /dev/sandbox/stage", r.selectStage)
 	mux.HandleFunc("POST /dev/sandbox/persona", r.switchPersona)
 	mux.HandleFunc("POST /dev/sandbox/reminders", r.sendReminders)
 }
 
-// controls renders the current persona, group, stage, scenario time, and the
-// switch and reset forms.
-func (r *sandboxRuntime) controls(w http.ResponseWriter, req *http.Request) {
-	if r.renderer == nil {
-		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-		return
-	}
-	user, ok := auth.UserFrom(req.Context())
-	if !ok {
-		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
-		return
-	}
-
+func (r *sandboxRuntime) buildControlsPage(req *http.Request, user db.User) sandboxControlsPage {
 	state := r.scenario.State()
 	view := webui.NewUser(user)
 	//nolint:modernize // naming the embedded layout field keeps the data readable.
 	page := sandboxControlsPage{
 		Page: webui.Page{
-			Title:  "Sandbox",
-			User:   &view,
-			Groups: groups.Options(req.Context()),
-			Theme:  webui.ThemeFromRequest(req).ID,
+			Title:   "Sandbox",
+			User:    &view,
+			Groups:  groups.Options(req.Context()),
+			Theme:   webui.ThemeFromRequest(req).ID,
+			Sandbox: r.Chrome(req.Context()),
 		},
 		Stage:        string(state.Stage),
 		WhenISO:      state.Now.UTC().Format(time.RFC3339),
@@ -494,7 +521,23 @@ func (r *sandboxRuntime) controls(w http.ResponseWriter, req *http.Request) {
 		}
 		page.Personas = append(page.Personas, personaView)
 	}
+	return page
+}
 
+// controls renders the current persona, group, stage, scenario time, and the
+// switch and reset forms.
+func (r *sandboxRuntime) controls(w http.ResponseWriter, req *http.Request) {
+	if r.renderer == nil {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	user, ok := auth.UserFrom(req.Context())
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+
+	page := r.buildControlsPage(req, user)
 	html, err := r.renderer.Render("sandbox", page)
 	if err != nil {
 		r.logger.Error().Err(err).Msg("render sandbox controls")
@@ -504,6 +547,34 @@ func (r *sandboxRuntime) controls(w http.ResponseWriter, req *http.Request) {
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	//nolint:gosec // G705: html/template escapes all rendered values.
+	_, _ = w.Write(html)
+}
+
+// drawer renders the compact sandbox-drawer partial for the in-app header
+// dialog.
+func (r *sandboxRuntime) drawer(w http.ResponseWriter, req *http.Request) {
+	if r.renderer == nil {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	user, ok := auth.UserFrom(req.Context())
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+
+	page := r.buildControlsPage(req, user)
+	html, err := r.renderer.RenderPartial("sandbox-drawer", page)
+	if err != nil {
+		r.logger.Error().Err(err).Msg("render sandbox drawer")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	//nolint:gosec // G705: html/template escapes all rendered values.
 	_, _ = w.Write(html)
 }
 

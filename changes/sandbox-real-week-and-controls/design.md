@@ -277,7 +277,7 @@ Complexity: low (follows the existing `<dialog class="leg-sheet">` and HTMX part
 Risk: medium (touches shared `layout.html` chrome where phone-width layout regressions are only partially checked by Go
 HTML tests, though production absence and route 404s are verified automatically)
 
-- [ ] Add `SandboxChrome` to `web.Page` and `web.Dependencies`, wire it in `cmd/server/main.go` only when `cfg.Sandbox`
+- [x] Add `SandboxChrome` to `web.Page` and `web.Dependencies`, wire it in `cmd/server/main.go` only when `cfg.Sandbox`
   is true, and mount `GET /dev/sandbox/drawer` in `cmd/server/sandbox.go` returning the `sandbox-drawer` partial
   with before/during/after stage controls, persona switcher, outsider invite link, reset, and reminders.
 - [ ] Render the compact header trigger button and `#sandbox-drawer-dialog` in `web/templates/layout.html` (only when

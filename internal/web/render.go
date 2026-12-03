@@ -63,6 +63,7 @@ var partialFiles = map[string]string{
 	"bet-add-sheet":        partialsFile,
 	"bug-report-success":   partialsFile,
 	"bug-report-error":     partialsFile,
+	"sandbox-drawer":       partialsFile,
 }
 
 // Renderer parses and runs the page templates. It is safe to use from several

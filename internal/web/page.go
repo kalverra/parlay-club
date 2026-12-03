@@ -7,6 +7,13 @@ import (
 	"unicode"
 )
 
+// SandboxChrome holds the compact header trigger state rendered only when
+// SUNDAY_SANDBOX=1. A nil pointer omits all sandbox markup.
+type SandboxChrome struct {
+	StageLabel  string
+	PersonaName string
+}
+
 // Tab identifies a bottom-bar destination.
 type Tab string
 
@@ -48,6 +55,9 @@ type Page struct {
 	// PushPublicKey is the VAPID public key when Web Push is enabled and a user
 	// is signed in, used by the layout's opt-in prompt.
 	PushPublicKey string
+	// Sandbox holds the header drawer trigger state when SUNDAY_SANDBOX=1.
+	// Outside sandbox mode it is nil and no sandbox markup renders.
+	Sandbox *SandboxChrome
 }
 
 // ActiveTheme returns the allowlisted Theme for the page, defaulting to

@@ -148,13 +148,14 @@ func run() error {
 	}
 
 	var (
-		refresher   *refresh.Service
-		slipService *slips.Service
-		sandboxRun  *sandboxRuntime
-		appNow      func() time.Time
-		kick        func()
-		drain       func(context.Context) error
-		sandboxApp  func(*http.ServeMux)
+		refresher     *refresh.Service
+		slipService   *slips.Service
+		sandboxRun    *sandboxRuntime
+		appNow        func() time.Time
+		kick          func()
+		drain         func(context.Context) error
+		sandboxApp    func(*http.ServeMux)
+		sandboxChrome func(context.Context) *web.SandboxChrome
 	)
 	if cfg.Sandbox {
 		root, err := repoRoot()
@@ -176,6 +177,7 @@ func run() error {
 		kick = runtime.Kick
 		drain = runtime.Shutdown
 		sandboxApp = runtime.MountRoutes
+		sandboxChrome = runtime.Chrome
 	} else {
 		loadHistory(ctx, logger, store)
 		refresher, slipService = newProdServices(cfg, store, hub, replayCache, newIngestClient(store), logger)
@@ -257,21 +259,22 @@ func run() error {
 		Logger:      logger,
 	})
 	deps := web.Dependencies{
-		Logger:      logger,
-		Renderer:    renderer,
-		UserFrom:    auth.UserFrom,
-		GroupsFrom:  groups.Options,
-		GroupFrom:   groups.From,
-		SetGroup:    cookies.SetGroup,
-		Store:       store,
-		Slips:       slipService,
-		Bugs:        bugService,
-		Stream:      stream,
-		Refresh:     refresher,
-		Reminders:   reminderService,
-		ReplayCache: replayCache,
-		Push:        pushService,
-		Now:         appNow,
+		Logger:        logger,
+		Renderer:      renderer,
+		UserFrom:      auth.UserFrom,
+		GroupsFrom:    groups.Options,
+		GroupFrom:     groups.From,
+		SetGroup:      cookies.SetGroup,
+		Store:         store,
+		Slips:         slipService,
+		Bugs:          bugService,
+		Stream:        stream,
+		Refresh:       refresher,
+		Reminders:     reminderService,
+		ReplayCache:   replayCache,
+		Push:          pushService,
+		Now:           appNow,
+		SandboxChrome: sandboxChrome,
 	}
 	shell := web.NewWithDeps(deps)
 

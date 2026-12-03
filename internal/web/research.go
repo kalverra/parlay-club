@@ -3586,6 +3586,9 @@ func (h *researchHandlers) page(r *http.Request) Page {
 	if h.deps.GroupsFrom != nil {
 		p.Groups = h.deps.GroupsFrom(r.Context())
 	}
+	if h.deps.SandboxChrome != nil {
+		p.Sandbox = h.deps.SandboxChrome(r.Context())
+	}
 	return p
 }
 

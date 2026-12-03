@@ -3462,6 +3462,9 @@ func (h *slipHandlers) pageWithTab(r *http.Request, title string, tab Tab) Page 
 	if h.deps.GroupsFrom != nil {
 		page.Groups = h.deps.GroupsFrom(r.Context())
 	}
+	if h.deps.SandboxChrome != nil {
+		page.Sandbox = h.deps.SandboxChrome(r.Context())
+	}
 	return page
 }
 
