@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"math"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
@@ -245,13 +245,7 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 func TestSlipPageDataLiveModeAndUpdatedStamp(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
 	now := kickoff.Add(45 * time.Minute)
@@ -478,13 +472,7 @@ func TestBuildLiveGamesQuartersNotablePlaysAndKickoff(t *testing.T) {
 func TestSlipPageDataEarlyBustLiveMode(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	now := time.Date(2026, 11, 8, 21, 30, 0, 0, time.UTC)
 

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,10 +15,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 type scheduleTestFixture struct {
@@ -36,13 +35,7 @@ type scheduleTestFixture struct {
 func newScheduleTestFixture(t *testing.T) *scheduleTestFixture {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "schedules.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
 	other, err := store.CreateUserWithIdentity(t.Context(), "Ben", "ben@example.com", "google-ben", "")
@@ -60,7 +53,7 @@ func newScheduleTestFixture(t *testing.T) *scheduleTestFixture {
 	)
 	require.NoError(t, err)
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	hub := &live.Hub{}

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,6 +18,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
 )
@@ -78,6 +79,10 @@ func newFixture(t *testing.T) *fixture {
 	return newFixtureWith(t, newFakeProvider(), true)
 }
 
+var sharedAuthRenderer = sync.OnceValues(func() (*webui.Renderer, error) {
+	return webui.NewRenderer(assets.Templates, false)
+})
+
 func newFixtureWith(
 	t *testing.T,
 	provider auth.Provider,
@@ -85,16 +90,10 @@ func newFixtureWith(
 ) *fixture {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
+	store, database := dbtest.OpenStore(t)
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedAuthRenderer()
 	require.NoError(t, err)
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
 
 	f := &fixture{
 		mux:      http.NewServeMux(),

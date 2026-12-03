@@ -23,6 +23,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -34,7 +35,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/replay"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // passthrough stands in for the group scope in tests that do not need one.
@@ -281,13 +281,7 @@ func newTestHandlers() *auth.Handlers {
 func TestMuxScopesShellToActiveGroup(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	user, err := store.CreateUserWithIdentity(
 		t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
@@ -452,13 +446,7 @@ func TestServeDrainsInflightRequestOnShutdown(t *testing.T) {
 func TestServeDrainsOpenStreamAndInflightRequestsOnShutdown(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	sync := &blockingScoreboard{entered: make(chan struct{}), left: make(chan struct{})}
 	refresher := refresh.New(refresh.Deps{
 		Store:      store,
@@ -633,12 +621,7 @@ const archiveTestAPIKey = "archive-test-key"
 func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	client := newIngestClient(store)
 	require.IsType(t, &archive.Transport{}, client.Transport, "the ingest client archives every call")
@@ -770,12 +753,7 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 func TestGoogleSignInLeavesTheArchiveEmpty(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"events":[]}`))
@@ -1281,13 +1259,7 @@ func TestPrefillEndpoint(t *testing.T) {
 func TestMuxKickBoundary(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, database := dbtest.OpenStore(t)
 	user, err := store.CreateUserWithIdentity(
 		t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
@@ -1295,7 +1267,7 @@ func TestMuxKickBoundary(t *testing.T) {
 	require.NoError(t, err)
 
 	cookies := auth.NewCookies("test-session-key-long-enough-for-anything", false)
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedServerRenderer()
 	require.NoError(t, err)
 
 	handlers := auth.NewHandlers(zerolog.Nop(), store, cookies, renderer, nil, false)
@@ -1590,13 +1562,7 @@ func (offlineRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
 func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	replayCache := replay.NewCache()
 	ingestClient := &http.Client{Transport: offlineRoundTripper{}}
@@ -1663,13 +1629,7 @@ func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 func TestMuxServesShareWithoutAuthOrKick(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	ctx := t.Context()
 	user, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google", "google-ada")
@@ -1692,7 +1652,7 @@ func TestMuxServesShareWithoutAuthOrKick(t *testing.T) {
 	token, err := store.EnsureSlipShareToken(ctx, slip.ID)
 	require.NoError(t, err)
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedServerRenderer()
 	require.NoError(t, err)
 
 	shareHandler := webui.NewShareHandler(webui.Dependencies{

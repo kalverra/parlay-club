@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 )
 
@@ -28,14 +28,7 @@ var testClock = time.Date(2026, time.November, 7, 13, 0, 0, 0, time.UTC)
 func openArchiveStore(t *testing.T) (*db.Store, *sql.DB) {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
-	return store, database
+	return dbtest.OpenStore(t)
 }
 
 // archivedClient builds an HTTP client whose transport archives every call.

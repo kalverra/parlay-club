@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 )
 
 // openTestStore opens a migrated database and returns a Store over it along
@@ -17,12 +18,7 @@ import (
 func openTestStore(t *testing.T) (*db.Store, *sql.DB) {
 	t.Helper()
 
-	database := openTestDB(t)
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
-	return store, database
+	return dbtest.OpenStore(t)
 }
 
 // createUser adds an unlinked user with just a name.

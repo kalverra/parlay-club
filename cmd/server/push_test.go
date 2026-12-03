@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -11,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/auth"
-	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 )
 
 // TestMuxProtectsPushRoutes drives the push routes through the real CSRF and
@@ -20,13 +19,7 @@ import (
 func TestMuxProtectsPushRoutes(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
 	require.NoError(t, err)
 

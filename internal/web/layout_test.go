@@ -461,7 +461,7 @@ func TestLayoutThemeSSR(t *testing.T) {
 func renderPage(t *testing.T, page string, data webui.Page) string {
 	t.Helper()
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	var value any = data

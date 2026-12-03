@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"io/fs"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -15,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,6 +25,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -38,14 +39,72 @@ import (
 
 const sandboxTestSessionKey = "test-session-key-long-enough-for-anything"
 
-// sandboxFixtures is the repository root the fixture registry reads from.
-func sandboxFixtures(t *testing.T) fs.FS {
-	t.Helper()
+var sharedServerRenderer = sync.OnceValues(func() (*webui.Renderer, error) {
+	return webui.NewRenderer(assets.Templates, false)
+})
 
+var sharedSandboxRegistry = sync.OnceValues(func() (*sandbox.Registry, error) {
 	root, err := filepath.Abs("../..")
-	require.NoError(t, err)
-	return os.DirFS(root)
+	if err != nil {
+		return nil, err
+	}
+	return sandbox.Week9(os.DirFS(root))
+})
+
+type sandboxMorningSnap struct {
+	data []byte
+	seed sandbox.Seed
 }
+
+var morningSandboxSnapshot = sync.OnceValues(func() (sandboxMorningSnap, error) {
+	registry, err := sharedSandboxRegistry()
+	if err != nil {
+		return sandboxMorningSnap{}, err
+	}
+	dir, err := os.MkdirTemp("", "parlay-sandbox-snap-*")
+	if err != nil {
+		return sandboxMorningSnap{}, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+
+	path := filepath.Join(dir, "sunday-sandbox.db")
+	database, err := db.Open(path)
+	if err != nil {
+		return sandboxMorningSnap{}, err
+	}
+	if err := db.Migrate(context.Background(), database); err != nil {
+		_ = database.Close()
+		return sandboxMorningSnap{}, err
+	}
+	store := db.NewStore(database)
+	runtime, err := newSandboxRuntimeWithRegistry(
+		context.Background(), database, store, &live.Hub{}, registry, zerolog.Nop(),
+	)
+	if err != nil {
+		_ = store.Close()
+		_ = database.Close()
+		return sandboxMorningSnap{}, err
+	}
+	seed := runtime.Seed()
+	runtime.stopCancel()
+	if err := store.Close(); err != nil {
+		_ = database.Close()
+		return sandboxMorningSnap{}, err
+	}
+	if _, err := database.ExecContext(context.Background(), "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+		_ = database.Close()
+		return sandboxMorningSnap{}, err
+	}
+	if err := database.Close(); err != nil {
+		return sandboxMorningSnap{}, err
+	}
+	// #nosec G304 -- path is created by os.MkdirTemp in this function.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return sandboxMorningSnap{}, err
+	}
+	return sandboxMorningSnap{data: data, seed: seed}, nil
+})
 
 // sandboxCookies returns a signer the runtime and the test share, so a reset's
 // reissued cookies can be read back with the same key.
@@ -53,7 +112,7 @@ func sandboxCookies() *auth.Cookies {
 	return auth.NewCookies(sandboxTestSessionKey, false)
 }
 
-// openSandbox boots the real runtime against a fresh isolated file.
+// openSandbox boots the runtime from a pre-bootstrapped morning snapshot.
 func openSandbox(t *testing.T, hub *live.Hub, cookies *auth.Cookies) (
 	*sql.DB,
 	*db.Store,
@@ -61,15 +120,42 @@ func openSandbox(t *testing.T, hub *live.Hub, cookies *auth.Cookies) (
 ) {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "sunday-sandbox.db"))
+	snap, err := morningSandboxSnapshot()
+	require.NoError(t, err)
+	registry, err := sharedSandboxRegistry()
+	require.NoError(t, err)
+
+	path := filepath.Join(t.TempDir(), "sunday-sandbox.db")
+	require.NoError(t, os.WriteFile(path, snap.data, 0o600))
+	database, err := db.Open(path)
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
 
 	store := db.NewStore(database)
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })
-	runtime, err := newSandboxRuntime(
-		t.Context(), database, store, hub, sandboxFixtures(t), zerolog.Nop(),
+	runtime, err := newSandboxRuntimeWithRegistry(
+		t.Context(), database, store, hub, registry, zerolog.Nop(),
+	)
+	require.NoError(t, err)
+	runtime.seed = snap.seed
+	runtime.cookies = cookies
+	return database, store, runtime
+}
+
+// openFreshSandbox boots the runtime against a fresh pre-migrated DB so cold
+// morning bootstrap itself can be tested.
+func openFreshSandbox(t *testing.T, hub *live.Hub, cookies *auth.Cookies) (
+	*sql.DB,
+	*db.Store,
+	*sandboxRuntime,
+) {
+	t.Helper()
+
+	registry, err := sharedSandboxRegistry()
+	require.NoError(t, err)
+	store, database := dbtest.OpenStore(t)
+	runtime, err := newSandboxRuntimeWithRegistry(
+		t.Context(), database, store, hub, registry, zerolog.Nop(),
 	)
 	require.NoError(t, err)
 	runtime.cookies = cookies
@@ -99,7 +185,7 @@ func openSandboxApp(t *testing.T) *sandboxApp {
 	t.Helper()
 
 	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedServerRenderer()
 	require.NoError(t, err)
 	runtime.renderer = renderer
 	replayCache := replay.NewCache()
@@ -236,7 +322,7 @@ func (a *sandboxApp) cookieIDs(t *testing.T, client *http.Client) (int64, int64)
 func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 	t.Parallel()
 
-	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
+	_, store, runtime := openFreshSandbox(t, &live.Hub{}, sandboxCookies())
 
 	assert.Equal(t, sandbox.Morning, runtime.scenario.Stage())
 	assert.Equal(t, sandbox.MorningTime(), runtime.scenario.Now())
@@ -384,16 +470,12 @@ func TestSandboxUncapturedGameResearchFallsBackToEmpty(t *testing.T) {
 func TestSandboxRestartRestoresStageAndClock(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "sunday-sandbox.db"))
+	store, database := dbtest.OpenStore(t)
+	registry, err := sharedSandboxRegistry()
 	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
-	fixtures := sandboxFixtures(t)
 
-	first, err := newSandboxRuntime(
-		t.Context(), database, store, &live.Hub{}, fixtures, zerolog.Nop(),
+	first, err := newSandboxRuntimeWithRegistry(
+		t.Context(), database, store, &live.Hub{}, registry, zerolog.Nop(),
 	)
 	require.NoError(t, err)
 
@@ -409,8 +491,8 @@ func TestSandboxRestartRestoresStageAndClock(t *testing.T) {
 	}
 	require.NoError(t, first.state.Save(t.Context(), restored))
 
-	second, err := newSandboxRuntime(
-		t.Context(), database, store, &live.Hub{}, fixtures, zerolog.Nop(),
+	second, err := newSandboxRuntimeWithRegistry(
+		t.Context(), database, store, &live.Hub{}, registry, zerolog.Nop(),
 	)
 	require.NoError(t, err)
 
@@ -897,12 +979,7 @@ func TestSandboxControlsObeyCSRFAndAuth(t *testing.T) {
 func TestSandboxControlRoutesStayOffOutsideSandbox(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	user, err := store.CreateUserWithIdentity(
 		t.Context(), "Ada", "ada@example.com", "dev:ada@example.com", "")
@@ -1920,13 +1997,7 @@ func TestSandboxInPlaceStageAndPersonaSwitching(t *testing.T) {
 func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "non-sandbox.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	ctx := t.Context()
 	user, err := store.CreateUserWithIdentity(ctx, "Normal User", "normal@example.com", "non-sandbox-sub", "")
@@ -1936,7 +2007,7 @@ func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 	_, err = store.UpsertWeek(ctx, 2026, 2, 9)
 	require.NoError(t, err)
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedServerRenderer()
 	require.NoError(t, err)
 	cookies := sandboxCookies()
 	handlers := auth.NewHandlers(zerolog.Nop(), store, cookies, renderer, nil, true)

@@ -26,7 +26,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // addSecondGame writes another week game with its own teams.
@@ -2066,7 +2065,7 @@ func pickHandlerWithGroupRefresher(
 ) http.Handler {
 	t.Helper()
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	hub := &live.Hub{}
@@ -3034,7 +3033,7 @@ func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing
 		assert.NoError(t, svc.Shutdown(context.Background()))
 	})
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 	handler := webui.NewWithDeps(webui.Dependencies{
 		Logger:   zerolog.Nop(),
@@ -3398,7 +3397,7 @@ func newProdScalePickFixture(b *testing.B) (*slipFixture, string) {
 		require.NoError(b, err)
 	}
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(b, err)
 
 	hub := &live.Hub{}

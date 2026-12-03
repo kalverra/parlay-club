@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -17,11 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/push"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // testPushKeys are valid-shaped browser keys. The push host rejects nothing in
@@ -45,13 +44,7 @@ type pushFixture struct {
 func newPushFixture(t *testing.T, enabled bool) *pushFixture {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
 	require.NoError(t, err)
@@ -70,7 +63,7 @@ func newPushFixture(t *testing.T, enabled bool) *pushFixture {
 		Subject: "https://parlay.example.com",
 	})
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	signedIn := user
@@ -375,7 +368,7 @@ func TestAuthenticatedPagesRenderPushPromptOnlyWhenPushIsOn(t *testing.T) {
 	require.NoError(t, err)
 	private, _, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 	anonHandler := webui.NewWithDeps(webui.Dependencies{
 		Logger:   zerolog.Nop(),

@@ -6,7 +6,6 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,11 +15,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // landingFixture wires the routing screens with a fixed active group and a
@@ -48,13 +47,7 @@ func newLandingFixture(t *testing.T) *landingFixture {
 func newLandingFixtureWithWeek(t *testing.T, withWeek bool) *landingFixture {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
 	first, err := store.Create(t.Context(), user.ID, "Sunday Parlay Club")
@@ -96,7 +89,7 @@ func newLandingFixtureWithWeek(t *testing.T, withWeek bool) *landingFixture {
 
 // build returns the app's routes with the first group active.
 func (f *landingFixture) build() http.Handler {
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	if err != nil {
 		panic(err)
 	}

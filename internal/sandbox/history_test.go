@@ -1,7 +1,6 @@
 package sandbox_test
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/record"
@@ -22,12 +22,7 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	database, err := db.Open(filepath.Join(t.TempDir(), "history.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = database.Close() })
-	require.NoError(t, db.Migrate(ctx, database))
-
-	store := db.NewStore(database)
+	store, _ := dbtest.OpenStore(t)
 	week9, err := store.UpsertWeek(ctx, 2026, 2, 9)
 	require.NoError(t, err)
 

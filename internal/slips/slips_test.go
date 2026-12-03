@@ -3,7 +3,6 @@ package slips_test
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -698,12 +698,7 @@ func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T)
 func TestEnsureWeekSlipsDatabaseIntegration(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	owner, err := store.CreateUserWithIdentity(t.Context(), "Owner", "", "", "")
 	require.NoError(t, err)

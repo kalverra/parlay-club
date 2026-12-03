@@ -95,6 +95,17 @@ func newSandboxRuntime(
 	if err != nil {
 		return nil, fmt.Errorf("sandbox fixtures: %w", err)
 	}
+	return newSandboxRuntimeWithRegistry(ctx, database, store, hub, registry, logger)
+}
+
+func newSandboxRuntimeWithRegistry(
+	ctx context.Context,
+	database *sql.DB,
+	store *db.Store,
+	hub *live.Hub,
+	registry *sandbox.Registry,
+	logger zerolog.Logger,
+) (*sandboxRuntime, error) {
 	transport := sandbox.NewTransport(registry, sandbox.Morning)
 	client := &http.Client{Timeout: ingestTimeout, Transport: transport}
 

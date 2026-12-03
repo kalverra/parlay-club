@@ -151,7 +151,7 @@ func TestGoogleProviderStopsDiscoveryWhenCancelled(t *testing.T) {
 func TestGoogleProviderBoundsAHungDiscoveryAttempt(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 
 	hung := make(chan struct{}, 1)

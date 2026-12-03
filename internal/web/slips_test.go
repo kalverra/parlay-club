@@ -11,9 +11,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +22,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -80,6 +81,10 @@ func newSlipFixtureAt(t *testing.T, legsPerMember int, now func() time.Time) *sl
 	return newSlipFixtureAtWithStream(t, legsPerMember, now)
 }
 
+var sharedTestRenderer = sync.OnceValues(func() (*webui.Renderer, error) {
+	return webui.NewRenderer(assets.Templates, false)
+})
+
 func newSlipFixtureAtWithStream(
 	t *testing.T,
 	legsPerMember int,
@@ -88,13 +93,7 @@ func newSlipFixtureAtWithStream(
 ) *slipFixture {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
 	group, err := store.Create(t.Context(), user.ID, "Sunday Parlay Club")
@@ -113,7 +112,7 @@ func newSlipFixtureAtWithStream(
 	)
 	require.NoError(t, err)
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	hub := &live.Hub{}
@@ -2879,7 +2878,7 @@ func TestSlipLiveRefresh(t *testing.T) {
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
 
 	spy := &liveRefreshSpy{}
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 	handler := webui.NewWithDeps(webui.Dependencies{
 		Logger:     zerolog.Nop(),

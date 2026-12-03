@@ -1,29 +1,25 @@
 package sandbox_test
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/sandbox"
 )
 
 func TestStateStoreStartsEmptyThenRoundTrips(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "sunday-sandbox.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
+	database := dbtest.Open(t)
 
 	state := sandbox.NewStateStore(database)
 	require.NoError(t, state.Ensure(t.Context()))
 
-	_, err = state.Load(t.Context())
+	_, err := state.Load(t.Context())
 	require.ErrorIs(t, err, sandbox.ErrStateNotFound)
 
 	want := sandbox.State{Stage: sandbox.Morning, Now: sandbox.MorningTime()}
@@ -44,14 +40,11 @@ func TestStateStoreStartsEmptyThenRoundTrips(t *testing.T) {
 func TestStateStoreRejectsABlankStage(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "sunday-sandbox.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
+	database := dbtest.Open(t)
 
 	state := sandbox.NewStateStore(database)
 	require.NoError(t, state.Ensure(t.Context()))
-	err = state.Save(t.Context(), sandbox.State{Now: sandbox.MorningTime()})
+	err := state.Save(t.Context(), sandbox.State{Now: sandbox.MorningTime()})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "needs a stage")
 }
@@ -59,15 +52,12 @@ func TestStateStoreRejectsABlankStage(t *testing.T) {
 func TestStateStoreRejectsAnUnknownStage(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "sunday-sandbox.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
+	database := dbtest.Open(t)
 
 	state := sandbox.NewStateStore(database)
 	require.NoError(t, state.Ensure(t.Context()))
 
-	err = state.Save(t.Context(), sandbox.State{
+	err := state.Save(t.Context(), sandbox.State{
 		Stage: sandbox.Stage("playoffs"),
 		Now:   sandbox.MorningTime(),
 	})

@@ -2,7 +2,6 @@ package analyzer_test
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 )
@@ -18,12 +18,7 @@ import (
 func TestPostseasonNFLverseMergesRegularAndPostseason(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	now := time.Date(2027, 1, 16, 12, 0, 0, 0, time.UTC)
 	require.NoError(t, store.RecordSync(t.Context(), analyzer.NFLverseSource(2026), now, nil))
 
@@ -61,7 +56,7 @@ func TestPostseasonNFLverseMergesRegularAndPostseason(t *testing.T) {
 			UpdatedAt:         now,
 		},
 	)
-	_, err = store.UpsertNFLverseTeamWeeks(t.Context(), teamRows)
+	_, err := store.UpsertNFLverseTeamWeeks(t.Context(), teamRows)
 	require.NoError(t, err)
 
 	postWeek := db.Week{
@@ -263,12 +258,7 @@ func TestGameFromDBAndLegFromDB(t *testing.T) {
 
 func openSignalTestStore(t *testing.T) *db.Store {
 	t.Helper()
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 	return store
 }
 

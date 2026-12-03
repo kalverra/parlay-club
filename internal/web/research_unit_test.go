@@ -1,7 +1,6 @@
 package web
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,15 +11,13 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 )
 
 func openResearchUnitStore(t *testing.T) *db.Store {
 	t.Helper()
-	conn, err := db.Open(filepath.Join(t.TempDir(), "test.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = conn.Close() })
-	require.NoError(t, db.Migrate(t.Context(), conn))
-	return db.NewStore(conn)
+	store, _ := dbtest.OpenStore(t)
+	return store
 }
 
 func TestBuildPlayerResearchViewDetails(t *testing.T) {

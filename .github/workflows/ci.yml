@@ -136,7 +136,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Run tests
-        run: go test -short ./...
+        run: go test ./...
 
   race:
     name: Race tests
@@ -152,7 +152,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Run race tests
-        run: go test -short -race ./...
+        run: go test -race ./...
 
   docker:
     name: Verify Docker build

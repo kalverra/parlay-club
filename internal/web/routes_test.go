@@ -13,7 +13,6 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 func TestShellPages(t *testing.T) {
@@ -162,7 +161,7 @@ func newShell(t *testing.T) http.Handler {
 func newShellWithUser(t *testing.T, userFrom webui.UserFrom) http.Handler {
 	t.Helper()
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	return webui.New(zerolog.Nop(), renderer, userFrom, nil)

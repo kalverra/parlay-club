@@ -21,7 +21,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 type researchTestRefresher struct {
@@ -55,7 +54,7 @@ func researchHandlerWithRefresher(
 ) http.Handler {
 	t.Helper()
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	hub := &live.Hub{}

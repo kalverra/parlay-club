@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,12 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // exportFetched is the odds fetch time the export card's note shows.
@@ -488,13 +487,7 @@ func (f *exportFakeFallbackProps) EventProps(_ context.Context, eventID string) 
 func TestFinalizeKicksExportEnrichOnlyWhenSlipTransitionsToLocked(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	ada, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
@@ -518,7 +511,7 @@ func TestFinalizeKicksExportEnrichOnlyWhenSlipTransitionsToLocked(t *testing.T) 
 	)
 	require.NoError(t, err)
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	spy := &exportSpyRefresher{}
@@ -565,13 +558,7 @@ func TestFinalizeKicksExportEnrichOnlyWhenSlipTransitionsToLocked(t *testing.T) 
 func TestFinalizeEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 	t.Parallel()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+	store, _ := dbtest.OpenStore(t)
 
 	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
 	require.NoError(t, err)
@@ -655,7 +642,7 @@ func TestFinalizeEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 	})
 	t.Cleanup(func() { assert.NoError(t, svc.Shutdown(context.Background())) })
 
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
 	handler := webui.NewWithDeps(webui.Dependencies{

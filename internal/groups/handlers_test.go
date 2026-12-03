@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/rs/zerolog"
@@ -15,6 +15,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/groups"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
@@ -50,17 +51,15 @@ func newJoinFixture(t *testing.T) *joinFixture {
 
 // newJoinFixtureWithBaseURL wires the invite screens with a configured public
 // origin, as cmd/server does from cfg.BaseURL.
+var sharedGroupRenderer = sync.OnceValues(func() (*webui.Renderer, error) {
+	return webui.NewRenderer(assets.Templates, false)
+})
+
 func newJoinFixtureWithBaseURL(t *testing.T, baseURL string) *joinFixture {
 	t.Helper()
 
-	database, err := db.Open(filepath.Join(t.TempDir(), "parlay.db"))
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, database.Close()) })
-	require.NoError(t, db.Migrate(t.Context(), database))
-
-	store := db.NewStore(database)
-	t.Cleanup(func() { assert.NoError(t, store.Close()) })
-	renderer, err := webui.NewRenderer(assets.Templates, false)
+	store, _ := dbtest.OpenStore(t)
+	renderer, err := sharedGroupRenderer()
 	require.NoError(t, err)
 	cookies := auth.NewCookies("test-session-key-long-enough-for-anything", false)
 
