@@ -57,7 +57,7 @@ way, saving detailed mechanics for the design.
      does not apply.
 7. Delete the HTML comments once a section is done.
 8. Leave `status: proposed`. A person accepts the change, not an agent.
-9. Run `good-vibes check <slug>` and fix what it reports.
+9. Run `good-vibes fix` before `good-vibes check <slug>` and fix what it reports. Leave `docs/llms.txt` to `fix`.
 
 ## Rules
 

@@ -84,8 +84,9 @@ When a surprising constraint comes from an ADR, add a one-line code comment poin
    when the change alters the project's top-level overview, positioning, or quickstart, and only with an accepted change
    that lists `readme` in `amends`.
 
-7. Run `good-vibes docs lint`, then `good-vibes docs index` so every docs map matches. If a doc has generated regions,
-   run `good-vibes docs generate` so their bodies match too.
+7. Run `good-vibes fix` before `good-vibes check <slug>`. It rewrites the docs maps, generated regions, and Markdown
+   layout, including `docs/llms.txt`, so leave those files to it instead of running a second index or Markdown pass. Run
+   `good-vibes docs lint` to report anything the fixers cannot.
 
 ## Generated regions
 

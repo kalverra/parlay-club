@@ -29,7 +29,8 @@ description: Implement one phase of a good-vibes change, following changes/<slug
    - **Open issues** — anything the next phase must know
    - **Files touched**
    - **Next-phase notes**
-7. Run `good-vibes check <slug>`.
+7. Run `good-vibes fix` before `good-vibes check <slug>`. `fix` rewrites the mechanical drift, including `docs/llms.txt`
+   and the other docs maps, so leave those files to it.
 8. After the last phase, close the change with the `gv-close` skill.
 
 ## Rules

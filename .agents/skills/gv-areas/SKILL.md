@@ -96,10 +96,10 @@ Move every ADR from one area to another:
 good-vibes docs area rename old-name herdr
 ```
 
-Both commands check the area and every id before writing, so a bad argument writes nothing. Both rewrite only the `area`
-line; every other key and the body stay byte for byte. Renaming onto an area that already holds ADRs merges the two. To
-split an area, declare the new one and use `set` with the ids that move. After a rename, drop the old table from config:
-nothing else reads it.
+Both commands check the area and every id before writing, so a bad argument writes nothing. Each rewrites the `area`
+line, moves the ADR into its new area folder, and fixes the relative links in the moved file and in every doc that
+linked to it. Renaming onto an area that already holds ADRs merges the two. To split an area, declare the new one and
+use `set` with the ids that move. After a rename, drop the old table from config: nothing else reads it.
 
 ## 6. Mark replaced ADRs
 
@@ -111,21 +111,31 @@ replaces: [adr-herdr-panel]
 ```
 
 Use the ADR id, the same form `related` uses. Lint fails an unknown id, a non-decision id, and an ADR that names itself.
+Then file the older ADR under `replaced/`:
+
+```sh
+good-vibes docs area sync
+```
+
 Never edit the older ADR to mark it replaced; the map computes that.
 
 ## 7. Clean up
 
 ```sh
+good-vibes docs area sync
 good-vibes docs index
 good-vibes docs lint
 ```
 
-`docs index` rewrites the top map and each area map, and deletes an `areas/<name>.txt` left behind by a removed area.
-`docs lint` reports any remaining `area`, `replaces`, or `area-size` finding. Close with no findings.
+`docs area sync` moves any ADR a hand edit misfiled, including one a new `replaces` marks as replaced, and rewrites the
+links that follow it. `docs index` rewrites the top map and each area map, and deletes an `areas/<name>.txt` left behind
+by a removed area. `docs lint` reports any remaining `area`, `replaces`, `adr-folder`, or `area-size` finding. Close
+with no findings.
 
 ## Rules
 
 - Touch only the `area` and `replaces` front matter lines. Leave the body, title, summary, and other keys alone.
+- Let `set`, `rename`, and `sync` move files and rewrite links; do not move an ADR by hand.
 - Let a person approve the area list and its summaries before you write config or move ADRs.
 - Keep `good-vibes.toml`'s unrelated tables and comments. Add or remove the `[docs.areas.<name>]` tables the plan needs.
 - Work inside a change so the person reviews the config edit and every moved ADR.

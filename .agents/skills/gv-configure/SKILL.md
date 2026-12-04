@@ -55,7 +55,8 @@ flowchart TD
    or empty `paths` mean always run; that is safer than a guessed filter.
 6. Set `fix = true` on every check that may write. Keep fixing checks before reading checks, because fixers run first in
    config order. A fixing check's `paths` must cover every file it reads and every file it may add, change, or delete.
-   Do not mark a read-only check as a fixer.
+   Do not mark a read-only check as a fixer. The gate already runs the built-in `gv-fix` step, which reflows Markdown
+   and rewrites the docs index, so do not add a second docs-index or Markdown fixer.
 7. Validate the result:
    - `good-vibes config show` must load the merged config. It also rejects a bad lens name, title, or stage.
    - Run the per-turn checks with `good-vibes verify`. Use `good-vibes verify --exec -- <command>` when you need a
