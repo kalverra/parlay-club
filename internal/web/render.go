@@ -40,6 +40,7 @@ var partialFiles = map[string]string{
 	"group-list":           partialsFile,
 	"slip-create-games":    partialsFile,
 	"slip-panel":           partialsFile,
+	"highlights-strip":     partialsFile,
 	"slip-share-card":      partialsFile,
 	"slip-export":          partialsFile,
 	"slip-activity":        partialsFile,

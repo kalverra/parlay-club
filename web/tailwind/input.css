@@ -592,6 +592,25 @@
   position: relative;
 }
 
+/* Immediate feedback while a leg delete request is in flight. */
+li.htmx-request {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.leg-delete-busy {
+  display: none;
+}
+
+.htmx-request .leg-delete-label {
+  display: none;
+}
+
+.htmx-request .leg-delete-busy {
+  display: inline;
+}
+
 /* The leg form is a bottom sheet on phones and a centered card from sm up. */
 dialog.leg-sheet {
   margin: auto 0 0;

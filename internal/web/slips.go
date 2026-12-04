@@ -105,6 +105,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/pick/dock", h.pickDock)
 	mux.HandleFunc("GET /slips/{id}/tray", h.pickTray)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
+	mux.HandleFunc("GET /slips/{id}/highlights", h.highlights)
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("POST /slips/{id}/live/refresh", h.liveRefresh)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
@@ -144,6 +145,7 @@ type SlipPage struct {
 	Create         SlipCreateView
 	Next           NextView
 	Highlights     HighlightsView
+	HighlightsURL  string
 	Siblings       []SiblingSlipView
 }
 
@@ -855,6 +857,64 @@ func (h *slipHandlers) panel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.renderPanel(w, r, slip)
+}
+
+// highlights returns the lazy-loaded Good Price / Best fits strip for an open
+// slip during the viewer's pick step. Keeping it off the panel render path
+// keeps leg mutations (like DELETE /legs/{id}) from scanning the whole week's
+// odds and board signals synchronously.
+func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if slip.Status != db.SlipOpen {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	ctx := r.Context()
+	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	allWeekGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	games := slips.FilterGamesForSlip(allWeekGames, slip)
+	if len(games) == 0 {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	now := h.deps.now()
+	next := slips.NextStep(slip, members, legs, games, user.ID, now)
+	if next.Step != slips.StepPick || next.Need <= 0 {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	homeBook := ""
+	if user.HomeBook != nil {
+		homeBook = *user.HomeBook
+	}
+	boardRows, err := h.slipBoardRows(ctx, slip, games, legs, true, user.ID, homeBook, now)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if len(boardRows) == 0 {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	names, _, _ := slipMemberIndex(members, user.ID, true)
+	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need)
+	h.renderPartial(w, "highlights-strip", view)
 }
 
 // liveRefresh triggers a cooldown-guarded manual live ESPN refresh for a slip
@@ -2172,13 +2232,12 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
 	nextKickoffISO := lockedNextKickoff(slip, games, now, liveMode)
-	boardRows, err := h.slipBoardRows(ctx, slip, games, legs, next.Step == slips.StepPick, viewerID, homeBook, now)
-	if err != nil {
-		return SlipPage{}, err
-	}
 	var splitLines map[int64]string
-	if open && len(legs) > 0 && len(boardRows) > 0 {
-		splitLines = slipLegSplitLines(boardRows, legs, homeBook)
+	if open && len(legs) > 0 {
+		splitLines, err = h.slipSplitLinesForLegs(ctx, games, legs, viewerID, homeBook, now)
+		if err != nil {
+			return SlipPage{}, err
+		}
 	}
 	votesByLeg := voteViews(votes, viewerID)
 	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames)
@@ -2274,9 +2333,9 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		Siblings:         siblings,
 	}
 
-	var highlights HighlightsView
-	if open && next.Step == slips.StepPick && len(boardRows) > 0 {
-		highlights = h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need)
+	var highlightsURL string
+	if open && next.Step == slips.StepPick && len(games) > 0 {
+		highlightsURL = fmt.Sprintf("/slips/%d/highlights", slip.ID)
 	}
 	return SlipPage{
 		Page:           h.page(nil, slip.Name),
@@ -2285,7 +2344,7 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		NextKickoffISO: nextKickoffISO,
 		Slip:           view,
 		Next:           nextView(next, slip, viewerID, games),
-		Highlights:     highlights,
+		HighlightsURL:  highlightsURL,
 		Siblings:       siblings,
 	}, nil
 }
@@ -2327,6 +2386,58 @@ func (h *slipHandlers) slipLiveGames(
 		return nil, "", "", err
 	}
 	return liveGames, updatedISO, updatedLabel, nil
+}
+
+// slipSplitLinesForLegs computes split-line badges by loading odds and rosters
+// only for the distinct games referenced by legs, avoiding a full-week board
+// scan on every panel render or leg delete.
+func (h *slipHandlers) slipSplitLinesForLegs(
+	ctx context.Context,
+	games []db.Game,
+	legs []db.Leg,
+	viewerID int64,
+	homeBook string,
+	now time.Time,
+) (map[int64]string, error) {
+	if len(games) == 0 || len(legs) == 0 {
+		return nil, nil
+	}
+	wantGame := make(map[string]bool, len(legs))
+	for _, leg := range legs {
+		if gid := db.StringValue(leg.GameID); gid != "" {
+			wantGame[gid] = true
+		}
+	}
+	if len(wantGame) == 0 {
+		return nil, nil
+	}
+	legGames := make([]db.Game, 0, len(wantGame))
+	for _, g := range games {
+		if wantGame[g.ID] {
+			legGames = append(legGames, g)
+		}
+	}
+	if len(legGames) == 0 {
+		return nil, nil
+	}
+	var odds []db.Odds
+	for _, g := range legGames {
+		gameOdds, err := h.deps.Store.OddsForGame(ctx, g.ID)
+		if err != nil {
+			return nil, err
+		}
+		odds = append(odds, gameOdds...)
+	}
+	if len(odds) == 0 {
+		return nil, nil
+	}
+	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(legGames))
+	if err != nil {
+		return nil, err
+	}
+	mine := legsForUser(legs, viewerID)
+	rows := board.BuildDualBook(legGames, odds, roster, homeBook, mine, now)
+	return slipLegSplitLines(rows, legs, homeBook), nil
 }
 
 func (h *slipHandlers) slipBoardRows(

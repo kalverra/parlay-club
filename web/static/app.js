@@ -1558,6 +1558,45 @@ function swapSlipShell(root, mode) {
   });
 }
 
+// Suppress the redundant GET /slips/{id}/panel triggered by our own SSE
+// slip-updated echo while a #slip-panel mutation (like deleting a leg) is in
+// flight or just finished swapping. Other partials (export, payout, activity)
+// still receive slip-updated normally.
+let slipPanelMutationsInFlight = 0;
+let slipPanelSelfUpdatedUntil = 0;
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const detail = event.detail || {};
+  const verb = String(detail.requestConfig?.verb || "").toLowerCase();
+  const target = detail.target;
+  const elt = detail.elt;
+  if (target && target.id === "slip-panel" && verb && verb !== "get") {
+    slipPanelMutationsInFlight += 1;
+    return;
+  }
+  if (
+    elt &&
+    elt.id === "slip-panel" &&
+    verb === "get" &&
+    detail.requestConfig?.triggeringEvent?.type === "slip-updated" &&
+    (slipPanelMutationsInFlight > 0 || Date.now() < slipPanelSelfUpdatedUntil)
+  ) {
+    event.preventDefault();
+  }
+});
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const detail = event.detail || {};
+  const verb = String(detail.requestConfig?.verb || "").toLowerCase();
+  const target = detail.target;
+  if (target && target.id === "slip-panel" && verb && verb !== "get") {
+    slipPanelMutationsInFlight = Math.max(0, slipPanelMutationsInFlight - 1);
+    if (detail.successful) {
+      slipPanelSelfUpdatedUntil = Date.now() + 1500;
+    }
+  }
+});
+
 function openLive() {
   if (!liveURL || document.hidden || liveSource) {
     return;

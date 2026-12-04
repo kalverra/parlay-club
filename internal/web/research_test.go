@@ -2798,10 +2798,10 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 	assert.Contains(t, passPreviewRec.Body.String(), "data-bet-preview")
 	assert.Contains(t, passPreviewRec.Body.String(), escapeAttrURL(expectedPassOverFull))
 
-	// 2. Slip highlights strip (single legs and parlay legs).
+	// 2. Slip highlights strip (single legs and parlay legs) via lazy endpoint.
 	slipPath := "/slips/" + slipIDText
 	slipRec := httptest.NewRecorder()
-	handler.ServeHTTP(slipRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, slipPath, nil))
+	handler.ServeHTTP(slipRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, slipPath+"/highlights", nil))
 	require.Equal(t, http.StatusOK, slipRec.Code)
 	slipBody := slipRec.Body.String()
 

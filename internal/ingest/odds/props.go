@@ -65,6 +65,7 @@ var propMarketAliases = map[string]string{
 	"player_rushing_receiving_yards":   MarketRushRecYds,
 	"player_rush_rec_yds":              MarketRushRecYds,
 	"player_reception_yds":             MarketRecYds,
+	"player_rec_yds":                   MarketRecYds,
 	"player_receiving_yds":             MarketRecYds,
 	"player_receiving_yards":           MarketRecYds,
 	"player_receptions":                MarketReceptions,

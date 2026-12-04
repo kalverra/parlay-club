@@ -176,6 +176,35 @@ func TestPropsNormalizesRushRecYdsAliases(t *testing.T) {
 	assert.Equal(t, props, merged, "aliases collapse onto one market without duplicating rows")
 }
 
+func TestPropsMapsReceivingYardsAliases(t *testing.T) {
+	t.Parallel()
+
+	const eventID = "evt-1"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Requests-Remaining", "990")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{"event_id":"evt-1","bookmaker":"fanduel","player":"Blake Corum",
+			 "market_key":"player_rec_yds","period":"FULL","line":16.5,
+			 "over_price":-113,"under_price":-113},
+			{"event_id":"evt-1","bookmaker":"draftkings","player":"Blake Corum",
+			 "market_key":"player_receiving_yards","period":"FULL","line":16.5,
+			 "over_price":-110,"under_price":-110}
+		]`))
+	}))
+	t.Cleanup(server.Close)
+
+	props, _, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), eventID)
+	require.NoError(t, err)
+	require.Len(t, props, 4)
+	for _, prop := range props {
+		assert.Equal(t, odds.MarketRecYds, prop.MarketType, prop.Book)
+	}
+	fdOver := findProp(t, props, "fanduel", odds.MarketRecYds, "Blake Corum", odds.SideOver)
+	assert.Equal(t, -113, fdOver.Price)
+	assert.Equal(t, new(16.5), fdOver.Line)
+}
+
 func TestPropsSkipsOtherEventsOtherPeriodsAndUnpricedRows(t *testing.T) {
 	t.Parallel()
 

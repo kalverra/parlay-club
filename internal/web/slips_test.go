@@ -2164,16 +2164,30 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 		return rec
 	}
 
-	// Before any odds are cached, the strip stays hidden.
-	emptyPage := get(fmt.Sprintf("/slips/%d", fixture.slip.ID))
+	highlightsPath := fmt.Sprintf("/slips/%d/highlights", fixture.slip.ID)
+
+	// Before any odds are cached, the lazy-loaded strip stays hidden.
+	emptyPage := get(highlightsPath)
 	require.Equal(t, http.StatusOK, emptyPage.Code)
 	assert.NotContains(t, emptyPage.Body.String(), "Cleanest builds on the board")
 
 	seedAGradeBoardForHubTest(t, fixture, game)
 
+	// Full page and panel emit the lazy loader instead of blocking on highlights.
 	pageResp := get(fmt.Sprintf("/slips/%d", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, pageResp.Code)
-	body := pageResp.Body.String()
+	assert.Contains(t, pageResp.Body.String(), fmt.Sprintf(`hx-get="%s"`, highlightsPath))
+	assert.NotContains(t, pageResp.Body.String(), "Cleanest builds on the board")
+
+	panelResp := get(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, panelResp.Code)
+	assert.Contains(t, panelResp.Body.String(), fmt.Sprintf(`hx-get="%s"`, highlightsPath))
+	assert.NotContains(t, panelResp.Body.String(), "Cleanest builds on the board")
+
+	// The highlights endpoint renders the strip.
+	highlightsResp := get(highlightsPath)
+	require.Equal(t, http.StatusOK, highlightsResp.Code)
+	body := highlightsResp.Body.String()
 	assert.Contains(t, body, "Cleanest builds on the board")
 	assert.Contains(t, body, "data-highlight-leg")
 	assert.Contains(t, body, `data-value-pill="good"`)
@@ -2185,11 +2199,6 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	// the A-grade legs and does not advertise an A-grade SGP combo.
 	assert.NotContains(t, body, "data-highlight-parlay")
 	assert.NotContains(t, body, "Add all 2")
-
-	// Panel partial also renders the strip.
-	panelResp := get(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
-	require.Equal(t, http.StatusOK, panelResp.Code)
-	assert.Contains(t, panelResp.Body.String(), "Cleanest builds on the board")
 }
 
 func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
@@ -2203,8 +2212,16 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 	seedAGradeBoardForHubTest(t, fixture, game)
 	seedAGradeBoardForHubTest(t, fixture, game2)
 
-	// Fill 1 of 2 slots with a gradable leg, so the strip switches to the
-	// best fits for this slip and keeps offering cross-game legs.
+	highlightsPath := fmt.Sprintf("/slips/%d/highlights", fixture.slip.ID)
+	getHighlights := func() *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, highlightsPath, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Fill 1 of 2 slots with a gradable leg, so the panel keeps the lazy
+	// highlights loader and the highlights endpoint switches to best fits.
 	addOne := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
 		"game_id":     {game.ID},
 		"market_type": {"PASS_YDS"},
@@ -2216,11 +2233,14 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 		"odds":        {"-105"},
 	})
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
-	partialBody := addOne.Body.String()
-	assert.Contains(t, partialBody, "Best fits for this slip")
-	assert.Contains(t, partialBody, "data-highlight-leg")
+	assert.Contains(t, addOne.Body.String(), fmt.Sprintf(`hx-get="%s"`, highlightsPath))
 
-	// Fill the 2nd slot -> StepFinalize -> highlights strip disappears.
+	hlOne := getHighlights()
+	require.Equal(t, http.StatusOK, hlOne.Code)
+	assert.Contains(t, hlOne.Body.String(), "Best fits for this slip")
+	assert.Contains(t, hlOne.Body.String(), "data-highlight-leg")
+
+	// Fill the 2nd slot -> StepFinalize -> lazy loader and highlights strip disappear.
 	addTwo := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
 		"game_id":     {game.ID},
 		"market_type": {"TOTAL"},
@@ -2229,14 +2249,56 @@ func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
 		"odds":        {"-110"},
 	})
 	require.Equal(t, http.StatusOK, addTwo.Code, addTwo.Body.String())
-	assert.NotContains(t, addTwo.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, addTwo.Body.String(), `id="slip-highlights"`)
 	assert.NotContains(t, addTwo.Body.String(), "Best fits for this slip")
+	hlTwo := getHighlights()
+	require.Equal(t, http.StatusOK, hlTwo.Code)
+	assert.NotContains(t, hlTwo.Body.String(), "data-highlight-leg")
 
 	// Finalize -> StepExport -> highlights strip stays hidden.
 	lockResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), url.Values{})
 	require.Equal(t, http.StatusOK, lockResp.Code, lockResp.Body.String())
-	assert.NotContains(t, lockResp.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, lockResp.Body.String(), `id="slip-highlights"`)
 	assert.NotContains(t, lockResp.Body.String(), "Best fits for this slip")
+	hlLocked := getHighlights()
+	require.Equal(t, http.StatusOK, hlLocked.Code)
+	assert.NotContains(t, hlLocked.Body.String(), "data-highlight-leg")
+}
+
+func TestDeleteLegPanelUsesLazyHighlightsAndPendingIndicator(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	game := addGame(t, fixture, gameKickoff())
+	seedAGradeBoardForHubTest(t, fixture, game)
+
+	addResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ML"},
+		"team":        {"BUF"},
+		"side":        {"TEAM"},
+		"odds":        {"-110"},
+	})
+	require.Equal(t, http.StatusOK, addResp.Code, addResp.Body.String())
+	assert.Contains(t, addResp.Body.String(), `hx-disabled-elt="find button"`)
+	assert.Contains(t, addResp.Body.String(), `hx-indicator="closest li"`)
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+
+	delRec := httptest.NewRecorder()
+	delReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodDelete, fmt.Sprintf("/legs/%d", legs[0].ID), nil,
+	)
+	fixture.handler.ServeHTTP(delRec, delReq)
+	require.Equal(t, http.StatusOK, delRec.Code, delRec.Body.String())
+
+	// Deleting the leg returns the panel immediately with a lazy highlights
+	// placeholder rather than synchronously rendering the highlights strip.
+	highlightsPath := fmt.Sprintf("/slips/%d/highlights", fixture.slip.ID)
+	assert.Contains(t, delRec.Body.String(), fmt.Sprintf(`hx-get="%s"`, highlightsPath))
+	assert.NotContains(t, delRec.Body.String(), "Cleanest builds on the board")
 }
 
 func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
@@ -2331,7 +2393,9 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	seedAGradeBoardForHubTest(t, fixture, game)
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/highlights", fixture.slip.ID), nil,
+	)
 	fixture.handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 

@@ -70,6 +70,7 @@ func NewShareHandler(deps Dependencies) http.Handler {
 		data.NextKickoffISO = ""
 		data.Export = ExportView{}
 		data.Highlights = HighlightsView{}
+		data.HighlightsURL = ""
 		data.Siblings = nil
 		data.Next = NextView{}
 		if data.Slip != nil {

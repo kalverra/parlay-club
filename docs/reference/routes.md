@@ -71,7 +71,11 @@ CSRF checks, so they are not public.
 | `POST /dev/sandbox/reset`   | Rebuild the fixed week 9 morning, people, and slip                    | 200 with `HX-Refresh`, and reissued session and group cookies for the same persona |
 | `POST /dev/sandbox/reminders` | Send kickoff reminders for the active sandbox slip                  | 200 with `HX-Refresh`. |
 
-When `SUNDAY_SANDBOX=1` and a user is signed in, `web.Page.Sandbox` (`web.SandboxChrome`) renders the header trigger (`#sandbox-drawer-trigger`) and `<dialog id="sandbox-drawer-dialog">` in `web/templates/layout.html`. Opening the trigger fetches `GET /dev/sandbox/drawer` into `#sandbox-drawer-body` so stage and persona switches reload the current page in place via `HX-Refresh`. Outside sandbox mode, `Page.Sandbox` is `nil` and all `/dev/sandbox*` routes are omitted (returning 404).
+When `SUNDAY_SANDBOX=1` and a user is signed in, `web.Page.Sandbox` (`web.SandboxChrome`) renders the header trigger
+(`#sandbox-drawer-trigger`) and `<dialog id="sandbox-drawer-dialog">` in `web/templates/layout.html`. Opening the
+trigger fetches `GET /dev/sandbox/drawer` into `#sandbox-drawer-body` so stage and persona switches reload the current
+page in place via `HX-Refresh`. Outside sandbox mode, `Page.Sandbox` is `nil` and all `/dev/sandbox*` routes are omitted
+(returning 404).
 
 Every stage rebuilds the Sunday morning baseline, then sets its clock and replay snapshot, runs the real refresh, locks
 the shared slip, and calls the normal slip service for that stage's scripted manual grades. It never infers a result
@@ -167,6 +171,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
+| `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an `OPEN` slip in `pick` | `highlights-strip` partial (empty when closed/full/unseeded). Refreshes on `board-updated`. |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
@@ -204,10 +209,10 @@ successful `POST` answers with the `leg-added` partial instead of the slip panel
 
 `POST /slips/{id}/legs/batch` accepts indexed leg fields (`legs[0][game_id]`, `legs[0][market_type]`, `legs[0][team]`,
 `legs[0][player_name]`, `legs[0][player_id]`, `legs[0][side]`, `legs[0][line]`, `legs[0][odds]`, and optional
-`legs[0][selection]`). It validates that the slip is `OPEN`, skips any selection already on
-the viewer's slip (`db.SameSelection`), checks remaining `legs_per_member` capacity, inserts all new legs in one SQLite
-transaction (`slips.Service.AddLegs`), writes activity entries, and publishes `slip:{id}`. Unreadable fields, empty
-batches, locked slips, or insufficient capacity answer 422.
+`legs[0][selection]`). It validates that the slip is `OPEN`, skips any selection already on the viewer's slip
+(`db.SameSelection`), checks remaining `legs_per_member` capacity, inserts all new legs in one SQLite transaction
+(`slips.Service.AddLegs`), writes activity entries, and publishes `slip:{id}`. Unreadable fields, empty batches, locked
+slips, or insufficient capacity answer 422.
 
 `POST /legs/{id}/vote` records an up vote (`1`), a down vote (`-1`), or a clear (`0`) on another member's leg. Voting
 again with the same value changes nothing, and a change publishes `slip:{id}` without writing an activity entry, so the
@@ -241,8 +246,8 @@ and change flash.
 `ForceLiveRefresh(ctx, slip.ID, slip.WeekID)` (spending zero paid odds credits, subject to a 10-second per-slip
 cooldown), and re-renders the `#slip-panel` partial.
 
-`GET /slips/{id}/export` renders the export card on a `LOCKED` slip: the `Placed N of M` bar with member status pills and
-a 1-tap `I placed it` / `Placed ✓` toggle (`POST /slips/{id}/placed`), a one-tap combined DraftKings or FanDuel link
+`GET /slips/{id}/export` renders the export card on a `LOCKED` slip: the `Placed N of M` bar with member status pills
+and a 1-tap `I placed it` / `Placed ✓` toggle (`POST /slips/{id}/placed`), a one-tap combined DraftKings or FanDuel link
 when the book can take several picks, per-leg taps otherwise, the manual list, and the copy text. It reads stored odds
 only and never fetches or writes. The slip page includes it, and the wrapper refreshes on `slip-updated`, so reopening
 hides the card and placed/wager updates refresh the bar. The `finalize`, `reopen`, `placed`, and `wagers/me` responses
@@ -294,8 +299,9 @@ The board's query contract:
 | `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (softest opposing defense EPA rank first). Unknown values resolve to `popular`. |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup, venue, kickoff, spread, total,
-moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either "Explore N props" or "No props
-yet". A game with no stored odds still gets a card, with no lines and no props. The open game is highlighted.
+moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either
+"Explore N props" or "No props yet". A game with no stored odds still gets a card, with no lines and no props. The open
+game is highlighted.
 
 The search input debounces at 250 ms and swaps `GET /slips/{id}/pick/results`. Window chips are Thursday, Sun morning
 (before noon Eastern), Sun early (before 4), Sun late (before 7), Sun night, and Monday. A chip shows how many rows it
@@ -307,8 +313,8 @@ without touching the open detail.
 
 Inside the open game, the detail has a pinned header with the back link, matchup, kickoff, venue, a Research link, and a
 horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is `OPEN` and the viewer has open
-slots—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and 1 same-game `Good Price` combo), followed by the
-`Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`,
+slots—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and 1 same-game `Good Price` combo), followed
+by the `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`,
 `Line`, `Matchup`). Category, `Group by`, and sort chips swap `#pick-detail` and push the full page URL, leaving the
 slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a `#pick-detail` swap out-of-band
 syncs the search form's hidden `group`, `cat`, and `sort` (`#pick-group`, `#pick-cat`, `#pick-sort`). The "All games"
@@ -316,9 +322,13 @@ back link drops `game` and `cat`, keeps `q` and `win`, and swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
-`Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; collapsed when `q == ""` and expanded when `q != ""`).
-Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header above compact `Over`/`Under` buttons.
-`board.ScoreRows` scores every gradable row from cached SQLite signals (even at `remainingSlots == 0`) so options and `"Top plays in this game"` highlight rows render sibling Price tag `<details>` popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, outside the pick `<form>`) that lazy-loads `GET /research/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when `ResearchPreviewURL` is empty). Without an open game the route renders the "Pick a game" placeholder, not the slate.
+`Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; collapsed when
+`q == ""` and expanded when `q != ""`). Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header
+above compact `Over`/`Under` buttons. `board.ScoreRows` scores every gradable row from cached SQLite signals (even at
+`remainingSlots == 0`) so options and `"Top plays in this game"` highlight rows render sibling Price tag `<details>`
+popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, outside the pick `<form>`) that lazy-loads
+`GET /research/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when
+`ResearchPreviewURL` is empty). Without an open game the route renders the "Pick a game" placeholder, not the slate.
 
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
 `DELETE /legs/{id}?from=board`, `PUT /legs/{id}` with `from=board`) and swap `closest .pick-line-group` with the
@@ -378,10 +388,10 @@ opens the same leg form with `game_id` set and `quick=1`.
 | `POST /research/matches`          | Save manual player match from `odds_name`, `team`, and `athlete_id`        | Partial (refreshed game research) |
 
 `GET /research` renders the week's game and player pickers, the explorer, and, when targeted, the deeper sheet. It
-accepts `?q=`, `?game_id=`, `?player_id=`, `?cat=`, `?grade=`, `?sort=`, and `?limit=`, plus the older
-`?leg_id=`, `?market=`, `?line=`, and `?player=` deep links (`?player=` resolves a roster athlete by normalized name).
-Requested with `Hx-Request` and a `player_id` but no `game_id`, it renders the player sheet partial; with a `game_id`,
-it renders the game sheet partial.
+accepts `?q=`, `?game_id=`, `?player_id=`, `?cat=`, `?grade=`, `?sort=`, and `?limit=`, plus the older `?leg_id=`,
+`?market=`, `?line=`, and `?player=` deep links (`?player=` resolves a roster athlete by normalized name). Requested
+with `Hx-Request` and a `player_id` but no `game_id`, it renders the player sheet partial; with a `game_id`, it renders
+the game sheet partial.
 
 The explorer reads one week of cached games, odds, and rosters (`GamesForWeek`, `OddsForWeek`, `RosterForTeams`), folds
 them with `board.BuildDualBook` (requiring both DraftKings and FanDuel quotes, with no median line averaging), and
@@ -397,19 +407,52 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | `sort`    | `grade` (default, highest score then best price), `matchup` (softest opposing defense EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
 | `limit`   | Page size, default 50. Show more adds 50. |
 
-Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market, odds with implied chance, hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>` disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click once"` (keyed by `db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`, never line or price, so links survive drift); subsequent taps toggle locally.
+Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
+odds with implied chance, hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>`
+disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click once"` (keyed by
+`db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`,
+never line or price, so links survive drift); subsequent taps toggle locally.
 
-The search input debounces at 300 ms. A search, chip, or sort calls `GET /research/explore`, swaps `#research-explore` with `outerHTML`, and sets `HX-Push-Url` to the matching `/research?...` URL. Empty states name why: no stored games, no lines, every game started, or nothing matches. A targeted game with lines but no props offers `Load props`, which posts `POST /research/games/{id}/props`, runs `SyncGameProps` for that one game with the usual credit floors, and answers the refreshed explorer partial with `HX-Push-Url`. It is the only paid research route; a non-HTMX post is refused by the CSRF guard.
+The search input debounces at 300 ms. A search, chip, or sort calls `GET /research/explore`, swaps `#research-explore`
+with `outerHTML`, and sets `HX-Push-Url` to the matching `/research?...` URL. Empty states name why: no stored games, no
+lines, every game started, or nothing matches. A targeted game with lines but no props offers `Load props`, which posts
+`POST /research/games/{id}/props`, runs `SyncGameProps` for that one game with the usual credit floors, and answers the
+refreshed explorer partial with `HX-Push-Url`. It is the only paid research route; a non-HTMX post is refused by the
+CSRF guard.
 
-`GET /research/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only (zero paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the one-sentence *"Why this line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK price snapshot (plus fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When the selection is missing or its game has kicked off, it returns an inline empty message.
+`GET /research/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only
+(zero paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the
+one-sentence *"Why this line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK price snapshot (plus
+fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When the
+selection is missing or its game has kicked off, it returns an inline empty message.
 
-`GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `line` and `odds`, and returns HTTP `404` with a `"Bet not found"` state when the game is unknown, kicked off, or absent from the board. It renders: bet summary (`OVER`/`UNDER` badge, grade, odds, implied chance, `+ Add to slip`); 2-column FD vs. DK snapshot (`homeBook` first) and de-vig edge; the shared *"Why this line is here"* thesis and expanded drivers (usage and teammate-injury context for props; team EPA and injury context for game lines) above the visual player L5/opp-defense charts or `TeamBetContextView`; lower-fold 4-pillar breakdown and warnings with a collapsed `"Compare all N books"` `<details>`; and up to 5 related bets with `Research ->` and `+ Add`. Redundant *Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and `GET /research/players/{espnID}` remain mounted.
+`GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `line` and `odds`, and
+returns HTTP `404` with a `"Bet not found"` state when the game is unknown, kicked off, or absent from the board. It
+renders: bet summary (`OVER`/`UNDER` badge, grade, odds, implied chance, `+ Add to slip`); 2-column FD vs. DK snapshot
+(`homeBook` first) and de-vig edge; the shared *"Why this line is here"* thesis and expanded drivers (usage and
+teammate-injury context for props; team EPA and injury context for game lines) above the visual player L5/opp-defense
+charts or `TeamBetContextView`; lower-fold 4-pillar breakdown and warnings with a collapsed `"Compare all N books"`
+`<details>`; and up to 5 related bets with `Research ->` and `+ Add`. Redundant *Full player sheet* and
+*Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and
+`GET /research/players/{espnID}` remain mounted.
 
-`GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`, `odds`, `selection`, and `return` (`safeReturnPath`, default `/research`), returning 404 if `game_id`, `market`, or the game is missing or `market=OTHER`. It renders `bet-add-sheet` into `#bet-add-dialog-body` with eligible `OPEN` slips in `StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`), or an empty state linking to `/slips/new?week={weekID}`.
+`GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
+`odds`, `selection`, and `return` (`safeReturnPath`, default `/research`), returning 404 if `game_id`, `market`, or the
+game is missing or `market=OTHER`. It renders `bet-add-sheet` into `#bet-add-dialog-body` with eligible `OPEN` slips in
+`StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`), or an empty state linking to
+`/slips/new?week={weekID}`.
 
-`GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`, `WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. `POST /research/matches` saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual matches, backfills `player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
+`GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
+`WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete.
+`POST /research/matches` saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual
+matches, backfills `player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
 
-`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, last-5 and season hit rates, the last-5 range and median, and the opposing-defense chart. Both charts share a dotted O/U line when available, with per-bar `Def #N` and `vs POS #N` badges, plus compact per-bar historical `Line` and game weather footers resolved from cached `games` and `odds` rows when present (omitted when missing, with no external API calls), and fresh nflverse data adds L3 usage tiles. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each market's own stored O/U line unless `?line=` is set.
+`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, last-5 and season hit rates,
+the last-5 range and median, and the opposing-defense chart. Both charts share a dotted O/U line when available, with
+per-bar `Def #N` and `vs POS #N` badges, plus compact per-bar historical `Line` and game weather footers resolved from
+cached `games` and `odds` rows when present (omitted when missing, with no external API calls), and fresh nflverse data
+adds L3 usage tiles. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each market's
+own stored O/U line unless `?line=` is set.
 
 ### Record Book
 
@@ -444,8 +487,8 @@ back-link path. `GET /docs/grading` serves the same page as an alias inside Docs
 
 The page renders `web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with.
 It shows the four reads at `#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay
-scoring row with its points, and every construction-lint code at `#lint-<code>`. A scoring or lint code without a catalog entry stays off the page, so the guide cannot drift from the
-live points.
+scoring row with its points, and every construction-lint code at `#lint-<code>`. A scoring or lint code without a
+catalog entry stays off the page, so the guide cannot drift from the live points.
 
 An optional `?from=` query parameter renders a `"← Back"` link when it passes `safeReturnPath`, which accepts only a
 relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the first path
@@ -471,8 +514,8 @@ renders the same switcher and Docs tab with its own section marked current. An o
 link when it passes `safeReturnPath`, the same check the analyzer screen uses.
 
 `GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database. Sections carry
-stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and
-`#sys-export`; other screens deep-link to them, so the IDs stay fixed.
+stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and `#sys-export`; other
+screens deep-link to them, so the IDs stay fixed.
 
 `GET /docs/glossary` filters a static `[]GlossaryEntry` slice in memory by name, category, summary, or example. Each
 entry renders at `#term-<slug>`, such as `#term-implied-prob` or `#term-epa`. Filtering runs no database query and
