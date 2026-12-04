@@ -75,7 +75,10 @@ func TestAppJSKeepsThePickSlateScroll(t *testing.T) {
 	require.NoError(t, err)
 	script := string(source)
 
-	assert.Contains(t, script, `querySelector("[data-keep-scroll]")`)
+	assert.Contains(t, script, `querySelectorAll("[data-keep-scroll]")`)
+	assert.Contains(t, script, "window.scrollY")
+	assert.Contains(t, script, "window.scrollTo")
+	assert.Contains(t, script, `"pick-detail"`)
 	assert.Contains(t, script, "htmx:beforeSwap", "the handler saves the slate's place")
 	assert.Contains(t, script, "htmx:afterSwap", "the handler restores it after the swap")
 }

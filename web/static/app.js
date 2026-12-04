@@ -34,12 +34,53 @@ function formatTimes(root) {
   }
 }
 
-// The pick slate scrolls on its own, and replacing #pick-body would throw it
-// back to the top on every game switch. Save the pane marked for it before an
-// HTMX swap and put the position back after.
-let keptScrollTop = null;
+// The pick slate and game detail each scroll on their own on desktop, and the
+// window scrolls on mobile. Save pane and window scroll positions before an HTMX
+// swap so background board-updated refreshes do not snap the user to the top.
+let keptScrollPanes = new Map();
+let keptWindowScroll = null;
 let keptDetailGame = null;
 let keptDetailOpenKeys = new Set();
+
+function snapshotScrollState(target) {
+  keptScrollPanes = new Map();
+  for (const pane of document.querySelectorAll("[data-keep-scroll]")) {
+    if (pane.id) {
+      keptScrollPanes.set(pane.id, {
+        top: pane.scrollTop,
+        game: pane.getAttribute("data-game") || "",
+      });
+    }
+  }
+
+  if (target && (target.id === "pick-slate" || target.id === "pick-detail")) {
+    keptWindowScroll = { x: window.scrollX, y: window.scrollY };
+  } else {
+    keptWindowScroll = null;
+  }
+}
+
+function restoreScrollState(target) {
+  for (const pane of document.querySelectorAll("[data-keep-scroll]")) {
+    const saved = pane.id ? keptScrollPanes.get(pane.id) : null;
+    if (!saved) {
+      continue;
+    }
+    if (pane.id === "pick-detail") {
+      const gameID = pane.getAttribute("data-game") || "";
+      if (gameID === "" || gameID !== saved.game) {
+        continue;
+      }
+    }
+    pane.scrollTop = saved.top;
+  }
+  keptScrollPanes.clear();
+
+  if (keptWindowScroll !== null && target && (target.id === "pick-slate" || target.id === "pick-detail")) {
+    window.scrollTo(keptWindowScroll.x, keptWindowScroll.y);
+  }
+  keptWindowScroll = null;
+}
 
 function snapshotPickDetailOpenState(target) {
   const detail = document.getElementById("pick-detail");
@@ -157,9 +198,9 @@ function flashLiveChanges(root, before) {
 }
 
 document.addEventListener("htmx:beforeSwap", (event) => {
-  const pane = document.querySelector("[data-keep-scroll]");
-  keptScrollTop = pane ? pane.scrollTop : null;
-  snapshotPickDetailOpenState(event.detail && event.detail.target);
+  const target = event.detail && event.detail.target;
+  snapshotScrollState(target);
+  snapshotPickDetailOpenState(target);
 
   if (!event.detail || event.detail.shouldSwap !== false) {
     rememberLiveValues(event.detail && event.detail.target);
@@ -197,11 +238,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 
   flashLiveChanges(flashRoot, liveValues);
 
-  const pane = document.querySelector("[data-keep-scroll]");
-  if (pane && keptScrollTop !== null) {
-    pane.scrollTop = keptScrollTop;
-  }
-  keptScrollTop = null;
+  restoreScrollState(target);
   restorePickDetailOpenState();
 
   if (target && target.id === "leg-sheet-body") {
