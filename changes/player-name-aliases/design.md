@@ -164,7 +164,7 @@ with no cross-package state transitions)
 
 Risk: low (additive schema migration and optional CSV columns backed by deterministic unit and migration tests)
 
-- [ ] Extend `nflverse.Player` and `parsePlayers` in `internal/ingest/nflverse/players.go` using `parseCSVWithOptional`
+- [x] Extend `nflverse.Player` and `parsePlayers` in `internal/ingest/nflverse/players.go` using `parseCSVWithOptional`
       to read `first_name`, `common_first_name`, `football_name`, and `last_name`, with unit tests against
       `testdata/players.csv` verifying `Chig Okonkwo` / `Chigoziem` fields and backward compatibility when optional
       columns are absent.

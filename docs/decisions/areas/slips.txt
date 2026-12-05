@@ -4,19 +4,19 @@
 
 ## Live
 
-- [Live game UX improvements](../live-game-ux.md) (2026-12-03): Keep the Live View active while any leg game is active, deduplicate probabilities to Before and Now, segment parlay and prop progress bars, and add quartered game timelines with notable play markers.
-- [Share parlay link and screenshot](../share-parlay.md) (2026-12-02): Add a **Share** button to the slip hub that gives members an unguessable public perma-link and a client-captured parlay card screenshot, backed by a read-only public slip route.
-- [Replace per-member lock-in with 1-tap finalize and placed tracking](../slip-finalize-and-placed.md) (2026-12-01): Drop per-member lock-in for a 1-tap slip finalize flow and add visible per-member placed tracking.
-- [Dedicated Live view for locked parlays](../dedicated-live-view.md) (2026-11-28): Dedicated Live view for locked parlays
-- [Account for injury protection in slip math](../injury-protection-math.md) (2026-11-28): Add an optional protection fee percentage to the parlay payout math, payout calculator, personal wager log, and Record Book Dollar P/L, paired with a lightweight protection-value heads-up in the payout calculator.
-- [Dynamic NFL schedule slip management and data loading](../dynamic-nfl-schedule-slips.md): Replace weekday-hardcoded automation with a **game-day-driven** model: the stored NFL scoreboard is the source of truth for when slates exist, when recurring slips should be created, and when morning pre-fill should run.
-- [Auto-grading and Record Book](../grading-record-book.md): Grade legs automatically from ESPN box scores once games end, with hand overrides.
-- [Redesign per-group landing page](../group-landing-overview.md): Turn the per-group entry point into a state-aware group landing page that always renders a coherent overview, elevating active or soon-upcoming slips into a hero spotlight when present.
-- [Implied percentage chances on legs and parlays](../implied-chance-display.md): Compute implied win percentages from displayed leg and combined parlay decimal odds in the math module and show them beside odds across slip and board views.
-- [Live parlay and leg progress bars with live hit probability](../live-parlay-progress.md): Poll live ESPN game clocks and in-progress box scores for active slip legs to render deterministic leg progress bars and live parlay hit probabilities.
-- [Smooth out one-off slip flow](../one-off-slip-flow.md): Keep the single-slip redirect for normal weeks, and expose a clean, optional path to add a one-off slip directly on the slip hub.
-- [Record Book member tags and bet history](../record-book-tags-and-member-history.md): Record Book member tags and bet history
-- [Redesign slip creation UX](../slip-creation-ux.md): Unify slip creation around upcoming weeks and split the scope controls by slip type: recurring slips pick a repeating slate rule, while one-off slips pick exact games with slate shortcuts.
-- [Live shared slips](../slips-live.md): Add shared slips: each week has one or more slips, each slip has members, and every member adds the same number of legs.
-- [Thursday Night Games and Multi-Slip Events](../thursday-and-multi-slips.md): Extend the game slate to ingest Thursday night football games.
-- [Make the weekly pick flow the center of the app](../weekly-pick-flow.md): Land on your groups, see what the week needs on the hub, pick on a searchable board, lock in, vote, and export.
+- [Live game UX improvements](../slips/live-game-ux.md) (2026-12-03): Keep the Live View active while any leg game is active, deduplicate probabilities to Before and Now, segment parlay and prop progress bars, and add quartered game timelines with notable play markers.
+- [Share parlay link and screenshot](../slips/share-parlay.md) (2026-12-02): Add a **Share** button to the slip hub that gives members an unguessable public perma-link and a client-captured parlay card screenshot, backed by a read-only public slip route.
+- [Replace per-member lock-in with 1-tap finalize and placed tracking](../slips/slip-finalize-and-placed.md) (2026-12-01): Drop per-member lock-in for a 1-tap slip finalize flow and add visible per-member placed tracking.
+- [Dedicated Live view for locked parlays](../slips/dedicated-live-view.md) (2026-11-28): Dedicated Live view for locked parlays
+- [Account for injury protection in slip math](../slips/injury-protection-math.md) (2026-11-28): Add an optional protection fee percentage to the parlay payout math, payout calculator, personal wager log, and Record Book Dollar P/L, paired with a lightweight protection-value heads-up in the payout calculator.
+- [Dynamic NFL schedule slip management and data loading](../slips/dynamic-nfl-schedule-slips.md): Replace weekday-hardcoded automation with a **game-day-driven** model: the stored NFL scoreboard is the source of truth for when slates exist, when recurring slips should be created, and when morning pre-fill should run.
+- [Auto-grading and Record Book](../slips/grading-record-book.md): Grade legs automatically from ESPN box scores once games end, with hand overrides.
+- [Redesign per-group landing page](../slips/group-landing-overview.md): Turn the per-group entry point into a state-aware group landing page that always renders a coherent overview, elevating active or soon-upcoming slips into a hero spotlight when present.
+- [Implied percentage chances on legs and parlays](../slips/implied-chance-display.md): Compute implied win percentages from displayed leg and combined parlay decimal odds in the math module and show them beside odds across slip and board views.
+- [Live parlay and leg progress bars with live hit probability](../slips/live-parlay-progress.md): Poll live ESPN game clocks and in-progress box scores for active slip legs to render deterministic leg progress bars and live parlay hit probabilities.
+- [Smooth out one-off slip flow](../slips/one-off-slip-flow.md): Keep the single-slip redirect for normal weeks, and expose a clean, optional path to add a one-off slip directly on the slip hub.
+- [Record Book member tags and bet history](../slips/record-book-tags-and-member-history.md): Record Book member tags and bet history
+- [Redesign slip creation UX](../slips/slip-creation-ux.md): Unify slip creation around upcoming weeks and split the scope controls by slip type: recurring slips pick a repeating slate rule, while one-off slips pick exact games with slate shortcuts.
+- [Live shared slips](../slips/slips-live.md): Add shared slips: each week has one or more slips, each slip has members, and every member adds the same number of legs.
+- [Thursday Night Games and Multi-Slip Events](../slips/thursday-and-multi-slips.md): Extend the game slate to ingest Thursday night football games.
+- [Make the weekly pick flow the center of the app](../slips/weekly-pick-flow.md): Land on your groups, see what the week needs on the hub, pick on a searchable board, lock in, vote, and export.

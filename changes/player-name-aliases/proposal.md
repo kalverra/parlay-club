@@ -1,6 +1,6 @@
 ---
 slug: player-name-aliases
-status: designed
+status: implementing
 created: "2026-12-05"
 summary: Index alternate player names from the nflverse player directory and use them as a collision-safe fallback during player resolution so nickname and legal-name mismatches still link to ESPN stats.
 accepted_by:

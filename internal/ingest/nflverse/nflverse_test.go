@@ -93,6 +93,42 @@ func TestPlayersParsesSavedFixture(t *testing.T) {
 	assert.Equal(t, "AbanIs00", abanikanda.PFRID)
 	assert.Equal(t, "DAL", abanikanda.LatestTeam)
 	assert.Equal(t, "RB", abanikanda.Position)
+
+	// Player with distinct legal/common/football names (Chig Okonkwo, 00-0037809).
+	okonkwo, ok := byGSIS["00-0037809"]
+	require.True(t, ok)
+	assert.Equal(t, "4360635", okonkwo.ESPNID)
+	assert.Equal(t, "Chig Okonkwo", okonkwo.DisplayName)
+	assert.Equal(t, "Chigoziem", okonkwo.FirstName)
+	assert.Equal(t, "Chig", okonkwo.CommonFirstName)
+	assert.Equal(t, "Chigoziem", okonkwo.FootballName)
+	assert.Equal(t, "Okonkwo", okonkwo.LastName)
+	assert.Equal(t, "WSH", okonkwo.LatestTeam)
+	assert.Equal(t, "TE", okonkwo.Position)
+}
+
+func TestPlayersWithoutOptionalNameColumns(t *testing.T) {
+	t.Parallel()
+
+	header := []string{"gsis_id", "pfr_id", "espn_id", "display_name", "latest_team", "position"}
+	body := buildCSV(t, header,
+		[]string{"00-0037809", "OkonCh00", "4360635", "Chig Okonkwo", "WAS", "TE"},
+	)
+	server := csvServer(t, "/players/players.csv", body)
+
+	players, err := nflverse.NewClient(server.URL, server.Client()).Players(t.Context())
+	require.NoError(t, err)
+	require.Len(t, players, 1)
+
+	assert.Equal(t, "00-0037809", players[0].GSISID)
+	assert.Equal(t, "4360635", players[0].ESPNID)
+	assert.Equal(t, "Chig Okonkwo", players[0].DisplayName)
+	assert.Equal(t, "WSH", players[0].LatestTeam)
+	assert.Equal(t, "TE", players[0].Position)
+	assert.Empty(t, players[0].FirstName)
+	assert.Empty(t, players[0].CommonFirstName)
+	assert.Empty(t, players[0].FootballName)
+	assert.Empty(t, players[0].LastName)
 }
 
 func TestTeamStatsParsesSavedFixtureAndMapsAllTeams(t *testing.T) {
