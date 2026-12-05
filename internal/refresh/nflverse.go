@@ -60,6 +60,7 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 	}
 
 	playerIDRows, espnByGSIS, espnByPFR := buildNFLversePlayerIDs(players, now)
+	aliasRows := buildNFLversePlayerAliases(players, now)
 	teamRows := buildNFLverseTeamWeeks(teamStats, week.Season, now)
 	playerWeekRows := buildNFLversePlayerWeeks(
 		playerStats,
@@ -73,8 +74,13 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 	)
 
 	changed := false
+	aliasChanged := false
 	err = s.store.Tx(ctx, func(tx *db.Store) error {
 		idChanged, err := tx.UpsertNFLversePlayerIDs(ctx, playerIDRows)
+		if err != nil {
+			return err
+		}
+		aliasChanged, err = tx.UpsertNFLversePlayerAliases(ctx, aliasRows)
 		if err != nil {
 			return err
 		}
@@ -86,11 +92,16 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 		if err != nil {
 			return err
 		}
-		changed = idChanged || teamChanged || playerChanged
+		changed = idChanged || aliasChanged || teamChanged || playerChanged
 		return tx.RecordSync(ctx, NFLverseSource(week.Season), now, nil)
 	})
 	if err != nil {
 		return changed, err
+	}
+	if aliasChanged {
+		if err := s.store.BackfillCanonicalPlayers(ctx); err != nil {
+			return changed, fmt.Errorf("backfill canonical players: %w", err)
+		}
 	}
 	if changed {
 		s.publishWeek(ctx, week.ID)
@@ -121,6 +132,52 @@ func buildNFLversePlayerIDs(
 		}
 	}
 	return rows, byGSIS, byPFR
+}
+
+func buildNFLversePlayerAliases(players []nflverse.Player, now time.Time) []db.NFLversePlayerAlias {
+	type aliasKey struct {
+		espnID   string
+		normName string
+	}
+	seen := make(map[aliasKey]struct{}, len(players)*2)
+	rows := make([]db.NFLversePlayerAlias, 0, len(players)*2)
+
+	add := func(espnID, raw string) {
+		norm := db.NormalizePlayerName(raw)
+		if norm == "" {
+			return
+		}
+		key := aliasKey{espnID: espnID, normName: norm}
+		if _, ok := seen[key]; ok {
+			return
+		}
+		seen[key] = struct{}{}
+		rows = append(rows, db.NFLversePlayerAlias{
+			ESPNID:    espnID,
+			NormName:  norm,
+			UpdatedAt: now,
+		})
+	}
+
+	for _, p := range players {
+		if p.ESPNID == "" {
+			continue
+		}
+		add(p.ESPNID, p.DisplayName)
+		if p.LastName == "" {
+			continue
+		}
+		if p.FirstName != "" {
+			add(p.ESPNID, p.FirstName+" "+p.LastName)
+		}
+		if p.CommonFirstName != "" {
+			add(p.ESPNID, p.CommonFirstName+" "+p.LastName)
+		}
+		if p.FootballName != "" {
+			add(p.ESPNID, p.FootballName+" "+p.LastName)
+		}
+	}
+	return rows
 }
 
 func buildNFLverseTeamWeeks(

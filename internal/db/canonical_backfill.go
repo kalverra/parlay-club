@@ -62,6 +62,14 @@ func BackfillCanonicalPlayers(ctx context.Context, database *sql.DB) error {
 	return nil
 }
 
+// BackfillCanonicalPlayers runs canonical player backfill against the store's
+// writer database handle.
+func (s *Store) BackfillCanonicalPlayers(ctx context.Context) error {
+	return s.Tx(ctx, func(tx *Store) error {
+		return backfillCanonicalPlayersTx(ctx, tx.tx)
+	})
+}
+
 func backfillCanonicalPlayersTx(ctx context.Context, tx *sql.Tx) error {
 	state, err := loadBackfillState(ctx, tx)
 	if err != nil {

@@ -198,7 +198,7 @@ alias loading in refresh, web, and replay callers)
 Risk: medium (touches live refresh transaction boundaries and multiple resolver call sites; end-to-end refresh and web
 research tests verify unlinked props populate full player research after sync)
 
-- [ ] Derive and upsert `[]db.NFLversePlayerAlias` in `internal/refresh/nflverse.go` (`syncNFLverse`), trigger
+- [x] Derive and upsert `[]db.NFLversePlayerAlias` in `internal/refresh/nflverse.go` (`syncNFLverse`), trigger
       `db.BackfillCanonicalPlayers` when `aliasChanged` is true, and add tests in `internal/refresh/nflverse_test.go`
       verifying an unlinked `Chigoziem Okonkwo` prop reconciles to `Chig Okonkwo` (`4360635`) on sync.
 - [ ] Load aliases for roster athlete IDs in `internal/refresh/research.go`, `internal/web/research.go`, and

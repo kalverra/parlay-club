@@ -579,3 +579,107 @@ func TestSyncNFLverseFFOpportunityFailsSoftAndKeepsCarryShareCPOE(t *testing.T) 
 	require.NoError(t, err)
 	assert.Equal(t, now, state.FetchedAt)
 }
+
+func TestSyncNFLverseUpsertsAliasesAndReconcilesProps(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
+	store := openTestStore(t)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 10)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID:        "2026-w10-nyg-wsh",
+		WeekID:    week.ID,
+		HomeTeam:  "WSH",
+		AwayTeam:  "NYG",
+		Kickoff:   now.Add(2 * time.Hour),
+		Status:    db.GameScheduled,
+		UpdatedAt: now,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID:  "4360635",
+			Team:       "WSH",
+			ESPNTeamID: "28",
+			FullName:   "Chig Okonkwo",
+			Position:   "TE",
+			UpdatedAt:  now,
+		},
+	}))
+
+	line := 32.5
+	_, err = store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "",
+			PlayerName: "Chigoziem Okonkwo",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	publisher := &recordingPublisher{}
+	client := &fakeNFLverseClient{
+		players: []nflverse.Player{
+			{
+				GSISID:          "00-0037272",
+				PFRID:           "OkonCh00",
+				ESPNID:          "4360635",
+				DisplayName:     "Chig Okonkwo",
+				FirstName:       "Chigoziem",
+				CommonFirstName: "Chig",
+				FootballName:    "Chigoziem",
+				LastName:        "Okonkwo",
+				LatestTeam:      "WSH",
+				Position:        "TE",
+			},
+		},
+	}
+
+	service := New(Deps{
+		Store:     store,
+		NFLverse:  client,
+		Publisher: publisher,
+		Logger:    zerolog.Nop(),
+	})
+
+	changed, err := service.syncNFLverse(t.Context(), week, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, []string{fmt.Sprintf("week:%d", week.ID)}, publisher.seen())
+
+	aliases, err := store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{"4360635"})
+	require.NoError(t, err)
+	assert.Equal(t, []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chig okonkwo", UpdatedAt: now},
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: now},
+	}, aliases)
+
+	odds, err := store.OddsForGame(t.Context(), game.ID)
+	require.NoError(t, err)
+	require.Len(t, odds, 1)
+	assert.Equal(t, "Chig Okonkwo", odds[0].PlayerName)
+	assert.Equal(t, "WSH", odds[0].Team)
+
+	matches, err := store.PlayerMatchesForTeams(t.Context(), []string{"WSH"})
+	require.NoError(t, err)
+	assert.Contains(t, matches, db.PlayerMatch{
+		OddsName:      "chigoziem okonkwo",
+		Team:          "WSH",
+		ESPNAthleteID: "4360635",
+		Manual:        false,
+	})
+
+	// Second sync with unchanged players skips backfill and reports no changes.
+	changed, err = service.syncNFLverse(t.Context(), week, now.Add(6*time.Hour))
+	require.NoError(t, err)
+	assert.False(t, changed)
+	assert.Len(t, publisher.seen(), 1)
+}
