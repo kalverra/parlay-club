@@ -459,8 +459,16 @@ func (s *Store) ResolvePlayerMatch(
 	if err != nil {
 		return "", "", fmt.Errorf("resolve player match: %w", err)
 	}
+	espnIDs := make([]string, 0, len(rosters))
+	for _, rp := range rosters {
+		espnIDs = append(espnIDs, rp.AthleteID)
+	}
+	aliases, err := s.NFLversePlayerAliasesForESPNIDs(ctx, espnIDs)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve player match aliases: %w", err)
+	}
 
-	resolver := NewBatchPlayerResolver(rosters, matches)
+	resolver := NewBatchPlayerResolver(rosters, matches).WithAliases(aliases)
 	resolved := resolver.ResolveGamePlayer("", oddsName, "", homeTeam, awayTeam)
 	if newMatches := resolver.NewMatches(); len(newMatches) > 0 {
 		if err := s.UpsertPlayerMatches(ctx, newMatches); err != nil {

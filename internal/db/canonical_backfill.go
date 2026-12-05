@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -89,12 +90,16 @@ func loadBackfillState(ctx context.Context, tx *sql.Tx) (*backfillState, error) 
 	if err != nil {
 		return nil, err
 	}
+	aliases, err := loadNFLversePlayerAliasesTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	games, err := loadGamesTx(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	return &backfillState{
-		resolver:  NewBatchPlayerResolver(rosters, matches),
+		resolver:  NewBatchPlayerResolver(rosters, matches).WithAliases(aliases),
 		gamesByID: games,
 	}, nil
 }
@@ -165,6 +170,38 @@ func loadPlayerMatchesTx(ctx context.Context, tx *sql.Tx) ([]PlayerMatch, error)
 		return nil, fmt.Errorf("iterate player_matches for backfill: %w", err)
 	}
 	return matches, nil
+}
+
+func loadNFLversePlayerAliasesTx(ctx context.Context, tx *sql.Tx) ([]NFLversePlayerAlias, error) {
+	var exists int
+	if err := tx.QueryRowContext(
+		ctx,
+		`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'nflverse_player_aliases'`,
+	).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("check nflverse_player_aliases table: %w", err)
+	}
+
+	rows, err := tx.QueryContext(ctx, `SELECT espn_id, norm_name FROM nflverse_player_aliases`)
+	if err != nil {
+		return nil, fmt.Errorf("load nflverse_player_aliases for backfill: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var aliases []NFLversePlayerAlias
+	for rows.Next() {
+		var a NFLversePlayerAlias
+		if err := rows.Scan(&a.ESPNID, &a.NormName); err != nil {
+			return nil, fmt.Errorf("scan nflverse_player_aliases for backfill: %w", err)
+		}
+		aliases = append(aliases, a)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate nflverse_player_aliases for backfill: %w", err)
+	}
+	return aliases, nil
 }
 
 func loadGamesTx(ctx context.Context, tx *sql.Tx) (map[string]gameMatchup, error) {

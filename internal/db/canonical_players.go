@@ -25,6 +25,7 @@ type gameNormKey struct {
 type BatchPlayerResolver struct {
 	rosterByAthleteID map[string]RosterPlayer
 	rosterByNorm      map[string][]RosterPlayer
+	aliasByNorm       map[string][]RosterPlayer
 	matchesByNorm     map[string][]PlayerMatch
 	existingMatches   map[playerTeamKey]struct{}
 	newMatches        map[playerTeamKey]PlayerMatch
@@ -59,6 +60,48 @@ func NewBatchPlayerResolver(rosters []RosterPlayer, matches []PlayerMatch) *Batc
 			r.matchesByNorm[norm] = append(r.matchesByNorm[norm], m)
 			r.existingMatches[playerTeamKey{normName: norm, team: m.Team}] = struct{}{}
 		}
+	}
+	return r
+}
+
+// WithAliases attaches preloaded nflverse name aliases to the resolver,
+// mapping each normalized alias to the matching preloaded roster player by
+// ESPN athlete ID and ignoring off-roster athletes.
+func (r *BatchPlayerResolver) WithAliases(aliases []NFLversePlayerAlias) *BatchPlayerResolver {
+	if r == nil || len(aliases) == 0 {
+		return r
+	}
+	if r.aliasByNorm == nil {
+		r.aliasByNorm = make(map[string][]RosterPlayer, len(aliases))
+	}
+	type aliasKey struct {
+		norm      string
+		athleteID string
+	}
+	seen := make(map[aliasKey]struct{}, len(aliases))
+	for norm, players := range r.aliasByNorm {
+		for _, p := range players {
+			seen[aliasKey{norm: norm, athleteID: p.AthleteID}] = struct{}{}
+		}
+	}
+	for _, a := range aliases {
+		if a.ESPNID == "" || a.NormName == "" {
+			continue
+		}
+		rp, ok := r.rosterByAthleteID[a.ESPNID]
+		if !ok {
+			continue
+		}
+		norm := NormalizePlayerName(a.NormName)
+		if norm == "" {
+			continue
+		}
+		key := aliasKey{norm: norm, athleteID: rp.AthleteID}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		r.aliasByNorm[norm] = append(r.aliasByNorm[norm], rp)
 	}
 	return r
 }
@@ -115,24 +158,18 @@ func (r *BatchPlayerResolver) ResolvePlayer(
 		// Avoid caching manual=0 rows when multiple roster players share norm,
 		// so a hinted match on one team cannot auto-match untagged rows later.
 		if len(r.rosterByNorm[norm]) <= 1 {
-			key := playerTeamKey{normName: norm, team: rp.Team}
-			if _, exists := r.existingMatches[key]; !exists {
-				r.newMatches[key] = PlayerMatch{
-					OddsName:      norm,
-					Team:          rp.Team,
-					ESPNAthleteID: rp.AthleteID,
-					Manual:        false,
-				}
-			}
+			r.recordNewMatch(norm, rp)
 		}
-		return ResolvedPlayer{
-			Name:        rp.FullName,
-			Team:        rp.Team,
-			AthleteID:   rp.AthleteID,
-			Position:    rp.Position,
-			HeadshotURL: rp.HeadshotURL,
-			Linked:      true,
+		return resolvedFromRoster(rp)
+	}
+
+	if rp, ok := r.matchFromAlias(norm, preferTeam, homeTeam, awayTeam, hasGame); ok {
+		// Avoid caching manual=0 rows when roster or multiple alias players share
+		// norm, so a hinted match on one team cannot auto-match untagged rows later.
+		if len(r.rosterByNorm[norm]) == 0 && len(r.aliasByNorm[norm]) <= 1 {
+			r.recordNewMatch(norm, rp)
 		}
+		return resolvedFromRoster(rp)
 	}
 
 	team := existingTeam
@@ -171,11 +208,34 @@ func preferredTeam(existingTeam, teamHint, homeTeam, awayTeam string, hasGame bo
 	return ""
 }
 
-func (r *BatchPlayerResolver) rosterCandidates(
-	norm, preferTeam, homeTeam, awayTeam string,
+func (r *BatchPlayerResolver) recordNewMatch(norm string, rp RosterPlayer) {
+	key := playerTeamKey{normName: norm, team: rp.Team}
+	if _, exists := r.existingMatches[key]; !exists {
+		r.newMatches[key] = PlayerMatch{
+			OddsName:      norm,
+			Team:          rp.Team,
+			ESPNAthleteID: rp.AthleteID,
+			Manual:        false,
+		}
+	}
+}
+
+func resolvedFromRoster(rp RosterPlayer) ResolvedPlayer {
+	return ResolvedPlayer{
+		Name:        rp.FullName,
+		Team:        rp.Team,
+		AthleteID:   rp.AthleteID,
+		Position:    rp.Position,
+		HeadshotURL: rp.HeadshotURL,
+		Linked:      true,
+	}
+}
+
+func filterRosterCandidates(
+	all []RosterPlayer,
+	preferTeam, homeTeam, awayTeam string,
 	hasGame bool,
 ) []RosterPlayer {
-	all := r.rosterByNorm[norm]
 	if len(all) == 0 {
 		return nil
 	}
@@ -190,6 +250,48 @@ func (r *BatchPlayerResolver) rosterCandidates(
 		}
 	}
 	return candidates
+}
+
+func pickRosterCandidate(candidates []RosterPlayer, preferTeam string) (RosterPlayer, bool) {
+	if len(candidates) == 0 {
+		return RosterPlayer{}, false
+	}
+	if preferTeam != "" {
+		var hinted []RosterPlayer
+		for _, c := range candidates {
+			if c.Team == preferTeam {
+				hinted = append(hinted, c)
+			}
+		}
+		if len(hinted) == 1 {
+			return hinted[0], true
+		}
+		return RosterPlayer{}, false
+	}
+	if len(candidates) == 1 {
+		return candidates[0], true
+	}
+	return RosterPlayer{}, false
+}
+
+func (r *BatchPlayerResolver) hasAmbiguousMatchupCandidates(
+	norm, homeTeam, awayTeam string,
+	hasGame bool,
+) bool {
+	seen := make(map[string]struct{}, 2)
+	for _, p := range filterRosterCandidates(r.rosterByNorm[norm], "", homeTeam, awayTeam, hasGame) {
+		seen[p.AthleteID] = struct{}{}
+		if len(seen) > 1 {
+			return true
+		}
+	}
+	for _, p := range filterRosterCandidates(r.aliasByNorm[norm], "", homeTeam, awayTeam, hasGame) {
+		seen[p.AthleteID] = struct{}{}
+		if len(seen) > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *BatchPlayerResolver) matchFromCache(
@@ -226,8 +328,8 @@ func (r *BatchPlayerResolver) matchFromCache(
 	}
 
 	// Refuse non-manual cache matches when no valid team hint is present and
-	// multiple roster players in the matchup share norm.
-	if preferTeam == "" && len(r.rosterCandidates(norm, "", homeTeam, awayTeam, hasGame)) > 1 {
+	// multiple matchup players share norm across roster and alias candidates.
+	if preferTeam == "" && r.hasAmbiguousMatchupCandidates(norm, homeTeam, awayTeam, hasGame) {
 		return PlayerMatch{}, false
 	}
 	return pickPlayerMatch(candidates, preferTeam, false)
@@ -258,26 +360,26 @@ func (r *BatchPlayerResolver) matchFromRoster(
 	norm, preferTeam, homeTeam, awayTeam string,
 	hasGame bool,
 ) (RosterPlayer, bool) {
-	candidates := r.rosterCandidates(norm, preferTeam, homeTeam, awayTeam, hasGame)
-	if len(candidates) == 0 {
-		return RosterPlayer{}, false
-	}
+	candidates := filterRosterCandidates(r.rosterByNorm[norm], preferTeam, homeTeam, awayTeam, hasGame)
+	return pickRosterCandidate(candidates, preferTeam)
+}
+
+func (r *BatchPlayerResolver) matchFromAlias(
+	norm, preferTeam, homeTeam, awayTeam string,
+	hasGame bool,
+) (RosterPlayer, bool) {
+	rosterCandidates := filterRosterCandidates(r.rosterByNorm[norm], preferTeam, homeTeam, awayTeam, hasGame)
 	if preferTeam != "" {
-		var hinted []RosterPlayer
-		for _, c := range candidates {
+		for _, c := range rosterCandidates {
 			if c.Team == preferTeam {
-				hinted = append(hinted, c)
+				return RosterPlayer{}, false
 			}
 		}
-		if len(hinted) == 1 {
-			return hinted[0], true
-		}
+	} else if len(rosterCandidates) > 0 {
 		return RosterPlayer{}, false
 	}
-	if len(candidates) == 1 {
-		return candidates[0], true
-	}
-	return RosterPlayer{}, false
+	candidates := filterRosterCandidates(r.aliasByNorm[norm], preferTeam, homeTeam, awayTeam, hasGame)
+	return pickRosterCandidate(candidates, preferTeam)
 }
 
 func (r *BatchPlayerResolver) unifySpelling(gameID, norm, cleaned string) string {

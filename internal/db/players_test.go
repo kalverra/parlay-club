@@ -879,3 +879,355 @@ func TestResolvePlayerMatchTeamHint(t *testing.T) {
 	assert.Empty(t, aid)
 	assert.Empty(t, team)
 }
+
+func TestBatchPlayerResolverAliases(t *testing.T) {
+	t.Parallel()
+
+	t.Run("resolves alias to roster player and caches unique manual=0 match", func(t *testing.T) {
+		t.Parallel()
+
+		resolver := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{
+					AthleteID:   "4360635",
+					Team:        "WSH",
+					FullName:    "Chig Okonkwo",
+					Position:    "TE",
+					HeadshotURL: "https://example.com/chig.png",
+				},
+			},
+			nil,
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "4360635", NormName: "chigoziem okonkwo"},
+			{ESPNID: "4360635", NormName: "chigoziem okonkwo"}, // duplicate ignored
+			{ESPNID: "9999999", NormName: "chigoziem okonkwo"}, // off-roster ignored
+			{ESPNID: "", NormName: "chigoziem okonkwo"},
+			{ESPNID: "4360635", NormName: ""},
+		})
+
+		res := resolver.ResolveGamePlayer("g1", "Chigoziem Okonkwo", "", "WSH", "DAL")
+		assert.True(t, res.Linked)
+		assert.Equal(t, "Chig Okonkwo", res.Name)
+		assert.Equal(t, "WSH", res.Team)
+		assert.Equal(t, "4360635", res.AthleteID)
+		assert.Equal(t, "TE", res.Position)
+		assert.Equal(t, "https://example.com/chig.png", res.HeadshotURL)
+
+		require.Len(t, resolver.NewMatches(), 1)
+		assert.Equal(t, db.PlayerMatch{
+			OddsName:      "chigoziem okonkwo",
+			Team:          "WSH",
+			ESPNAthleteID: "4360635",
+			Manual:        false,
+		}, resolver.NewMatches()[0])
+	})
+
+	t.Run("exact roster precedes alias and hinted alias skips unsafe caching", func(t *testing.T) {
+		t.Parallel()
+
+		resolver := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{AthleteID: "1001", Team: "BUF", FullName: "Mike Williams", Position: "WR"},
+				{AthleteID: "2002", Team: "MIA", FullName: "Michael Williams", Position: "WR"},
+			},
+			nil,
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "2002", NormName: "mike williams"},
+		})
+
+		// Untagged lookup resolves to exact roster match on BUF.
+		exact := resolver.ResolveGamePlayer("g1", "Mike Williams", "", "BUF", "MIA")
+		assert.True(t, exact.Linked)
+		assert.Equal(t, "1001", exact.AthleteID)
+		assert.Equal(t, "BUF", exact.Team)
+
+		// Hinted lookup for MIA resolves via alias without writing an unsafe manual=0 match.
+		hinted := resolver.ResolveGamePlayer("g1", "Mike Williams (MIA)", "", "BUF", "MIA")
+		assert.True(t, hinted.Linked)
+		assert.Equal(t, "2002", hinted.AthleteID)
+		assert.Equal(t, "MIA", hinted.Team)
+		assert.Equal(t, "Michael Williams", hinted.Name)
+
+		for _, m := range resolver.NewMatches() {
+			assert.NotEqual(t, "2002", m.ESPNAthleteID, "must not cache manual=0 when rosterByNorm has norm")
+		}
+	})
+
+	t.Run("colliding aliases in matchup stay unlinked unless hinted without unsafe caching", func(t *testing.T) {
+		t.Parallel()
+
+		resolver := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{AthleteID: "1001", Team: "BUF", FullName: "Michael One"},
+				{AthleteID: "2002", Team: "MIA", FullName: "Michael Two"},
+				{AthleteID: "3003", Team: "JAX", FullName: "Michael Three"},
+			},
+			nil,
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "1001", NormName: "mike smith"},
+			{ESPNID: "2002", NormName: "mike smith"},
+			{ESPNID: "3003", NormName: "mike smith"},
+		})
+
+		untagged := resolver.ResolveGamePlayer("g1", "Mike Smith", "", "BUF", "MIA")
+		assert.False(t, untagged.Linked)
+		assert.Empty(t, untagged.AthleteID)
+		assert.Empty(t, untagged.Team)
+
+		hinted := resolver.ResolveGamePlayer("g1", "Mike Smith (MIA)", "", "BUF", "MIA")
+		assert.True(t, hinted.Linked)
+		assert.Equal(t, "2002", hinted.AthleteID)
+		assert.Equal(t, "MIA", hinted.Team)
+		assert.Empty(t, resolver.NewMatches(), "must not cache manual=0 when multiple alias players share norm")
+	})
+
+	t.Run("ambiguous exact roster players do not fall back to alias", func(t *testing.T) {
+		t.Parallel()
+
+		resolver := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{AthleteID: "1001", Team: "BUF", FullName: "Mike Williams"},
+				{AthleteID: "2002", Team: "MIA", FullName: "Mike Williams"},
+			},
+			nil,
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "1001", NormName: "mike williams"},
+		})
+
+		untagged := resolver.ResolveGamePlayer("g1", "Mike Williams", "", "BUF", "MIA")
+		assert.False(t, untagged.Linked)
+		assert.Empty(t, untagged.AthleteID)
+	})
+
+	t.Run("matchup scoping ignores off-game alias collisions", func(t *testing.T) {
+		t.Parallel()
+
+		resolver := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{AthleteID: "1001", Team: "BUF", FullName: "Michael One"},
+				{AthleteID: "3003", Team: "JAX", FullName: "Michael Three"},
+			},
+			nil,
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "1001", NormName: "mike smith"},
+			{ESPNID: "3003", NormName: "mike smith"},
+		})
+
+		// In BUF vs MIA, JAX is not in the matchup so BUF's alias resolves cleanly,
+		// without caching manual=0 because aliasByNorm has 2 league-wide entries.
+		res := resolver.ResolveGamePlayer("g1", "Mike Smith", "", "BUF", "MIA")
+		assert.True(t, res.Linked)
+		assert.Equal(t, "1001", res.AthleteID)
+		assert.Equal(t, "BUF", res.Team)
+		assert.Empty(t, resolver.NewMatches())
+	})
+
+	t.Run("non-manual cache refused on alias collision while manual=1 wins", func(t *testing.T) {
+		t.Parallel()
+
+		nonManual := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{AthleteID: "1001", Team: "BUF", FullName: "Michael One"},
+				{AthleteID: "2002", Team: "MIA", FullName: "Michael Two"},
+			},
+			[]db.PlayerMatch{
+				{OddsName: "mike smith", Team: "BUF", ESPNAthleteID: "1001", Manual: false},
+			},
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "1001", NormName: "mike smith"},
+			{ESPNID: "2002", NormName: "mike smith"},
+		})
+
+		untagged := nonManual.ResolveGamePlayer("g1", "Mike Smith", "", "BUF", "MIA")
+		assert.False(t, untagged.Linked)
+		assert.Empty(t, untagged.AthleteID)
+
+		manual := db.NewBatchPlayerResolver(
+			[]db.RosterPlayer{
+				{AthleteID: "1001", Team: "BUF", FullName: "Michael One"},
+				{AthleteID: "2002", Team: "MIA", FullName: "Michael Two"},
+			},
+			[]db.PlayerMatch{
+				{OddsName: "mike smith", Team: "BUF", ESPNAthleteID: "1001", Manual: true},
+			},
+		).WithAliases([]db.NFLversePlayerAlias{
+			{ESPNID: "1001", NormName: "mike smith"},
+			{ESPNID: "2002", NormName: "mike smith"},
+		})
+
+		forced := manual.ResolveGamePlayer("g1", "Mike Smith", "", "BUF", "MIA")
+		assert.True(t, forced.Linked)
+		assert.Equal(t, "1001", forced.AthleteID)
+		assert.Equal(t, "BUF", forced.Team)
+	})
+}
+
+func TestResolvePlayerMatchWithAliases(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	now := time.Date(2026, time.November, 9, 12, 0, 0, 0, time.UTC)
+
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{AthleteID: "4360635", Team: "WSH", ESPNTeamID: "28", FullName: "Chig Okonkwo", Position: "TE", UpdatedAt: now},
+		{AthleteID: "4241479", Team: "BUF", ESPNTeamID: "2", FullName: "Gabriel Davis", Position: "WR", UpdatedAt: now},
+		{AthleteID: "1001", Team: "BUF", ESPNTeamID: "2", FullName: "Michael One", Position: "WR", UpdatedAt: now},
+		{AthleteID: "2002", Team: "MIA", ESPNTeamID: "15", FullName: "Michael Two", Position: "WR", UpdatedAt: now},
+	}))
+
+	changed, err := store.UpsertNFLversePlayerAliases(t.Context(), []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: now},
+		{ESPNID: "4241479", NormName: "gabe davis", UpdatedAt: now},
+		{ESPNID: "1001", NormName: "mike smith", UpdatedAt: now},
+		{ESPNID: "2002", NormName: "mike smith", UpdatedAt: now},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	athleteID, team, err := store.ResolvePlayerMatch(t.Context(), "Chigoziem Okonkwo", "WSH", "NYG")
+	require.NoError(t, err)
+	assert.Equal(t, "4360635", athleteID)
+	assert.Equal(t, "WSH", team)
+
+	athleteID, team, err = store.ResolvePlayerMatch(t.Context(), "Gabe Davis", "BUF", "MIA")
+	require.NoError(t, err)
+	assert.Equal(t, "4241479", athleteID)
+	assert.Equal(t, "BUF", team)
+
+	// Ambiguous alias across matchup teams refuses to guess.
+	athleteID, team, err = store.ResolvePlayerMatch(t.Context(), "Mike Smith", "BUF", "MIA")
+	require.NoError(t, err)
+	assert.Empty(t, athleteID)
+	assert.Empty(t, team)
+
+	// Team hint resolves the intended player without writing an unsafe manual=0 cache entry.
+	athleteID, team, err = store.ResolvePlayerMatch(t.Context(), "Mike Smith (BUF)", "BUF", "MIA")
+	require.NoError(t, err)
+	assert.Equal(t, "1001", athleteID)
+	assert.Equal(t, "BUF", team)
+
+	athleteID, team, err = store.ResolvePlayerMatch(t.Context(), "Mike Smith", "BUF", "MIA")
+	require.NoError(t, err)
+	assert.Empty(t, athleteID)
+	assert.Empty(t, team)
+}
+
+func TestBackfillCanonicalPlayersWithAliases(t *testing.T) {
+	t.Parallel()
+
+	store, database := openTestStore(t)
+	now := time.Date(2026, time.November, 9, 12, 0, 0, 0, time.UTC)
+
+	week := createTestWeek(t, store, 10)
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID:        "2026-w10-nyg-wsh",
+		WeekID:    week.ID,
+		HomeTeam:  "WSH",
+		AwayTeam:  "NYG",
+		Kickoff:   now.Add(2 * time.Hour),
+		Status:    db.GameScheduled,
+		UpdatedAt: now,
+	})
+	require.NoError(t, err)
+
+	user := createUser(t, store, "Alice")
+	group := createTestGroup(t, store, user)
+	slip := createTestSlip(t, store, group, week, "Week 10", 2, user)
+
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{AthleteID: "4360635", Team: "WSH", ESPNTeamID: "28", FullName: "Chig Okonkwo", Position: "TE", UpdatedAt: now},
+		{
+			AthleteID:  "4241479",
+			Team:       "NYG",
+			ESPNTeamID: "19",
+			FullName:   "Gabriel Davis",
+			Position:   "WR",
+			UpdatedAt:  now,
+		},
+	}))
+
+	changed, err := store.UpsertNFLversePlayerAliases(t.Context(), []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: now},
+		{ESPNID: "4241479", NormName: "gabe davis", UpdatedAt: now},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO odds (
+			game_id, book, market_type, team, player_name, side, line, price, link, fetched_at
+		) VALUES
+			(?, 'draftkings', 'REC_YDS', '', 'Chigoziem Okonkwo', 'OVER', 32.5, -110, 'https://dk.example/chig', ?),
+			(?, 'draftkings', 'REC_YDS', 'WSH', 'Chig Okonkwo', 'OVER', 32.5, -115, NULL, ?),
+			(?, 'fanduel', 'REC_YDS', '', 'Gabe Davis', 'OVER', 44.5, -105, NULL, ?)`,
+		game.ID, now.Format(time.RFC3339),
+		game.ID, now.Add(-time.Hour).Format(time.RFC3339),
+		game.ID, now.Format(time.RFC3339),
+	)
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO legs (id, slip_id, user_id, game_id, market_type, selection, team, player_name, side, line, odds)
+		VALUES
+			(101, ?, ?, ?, 'REC_YDS', 'Chigoziem Okonkwo Over 32.5', NULL, 'Chigoziem Okonkwo', 'OVER', 32.5, -110),
+			(102, ?, ?, ?, 'REC_YDS', 'Gabe Davis Over 44.5', '', 'Gabe Davis', 'OVER', 44.5, -105)`,
+		slip.ID, user.ID, game.ID,
+		slip.ID, user.ID, game.ID,
+	)
+	require.NoError(t, err)
+
+	require.NoError(t, db.BackfillCanonicalPlayers(t.Context(), database))
+
+	var totalOdds int
+	require.NoError(t, database.QueryRowContext(t.Context(), `SELECT count(*) FROM odds`).Scan(&totalOdds))
+	assert.Equal(t, 2, totalOdds)
+
+	var dkTeam, dkPlayer, dkLink string
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		`SELECT team, player_name, COALESCE(link, '') FROM odds WHERE book = 'draftkings' AND market_type = 'REC_YDS'`).
+		Scan(&dkTeam, &dkPlayer, &dkLink))
+	assert.Equal(t, "WSH", dkTeam)
+	assert.Equal(t, "Chig Okonkwo", dkPlayer)
+	assert.Equal(t, "https://dk.example/chig", dkLink)
+
+	var fdTeam, fdPlayer string
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		`SELECT team, player_name FROM odds WHERE book = 'fanduel' AND market_type = 'REC_YDS'`).
+		Scan(&fdTeam, &fdPlayer))
+	assert.Equal(t, "NYG", fdTeam)
+	assert.Equal(t, "Gabriel Davis", fdPlayer)
+
+	type legState struct {
+		team, playerName, playerID string
+	}
+	readLeg := func(id int64) legState {
+		var l legState
+		require.NoError(t, database.QueryRowContext(t.Context(),
+			`SELECT COALESCE(team, ''), COALESCE(player_name, ''), COALESCE(player_id, '') FROM legs WHERE id = ?`, id).
+			Scan(&l.team, &l.playerName, &l.playerID))
+		return l
+	}
+
+	assert.Equal(t, legState{team: "WSH", playerName: "Chig Okonkwo", playerID: "4360635"}, readLeg(101))
+	assert.Equal(t, legState{team: "NYG", playerName: "Gabriel Davis", playerID: "4241479"}, readLeg(102))
+
+	matches, err := store.PlayerMatchesForTeams(t.Context(), []string{"WSH", "NYG"})
+	require.NoError(t, err)
+	assert.Contains(
+		t,
+		matches,
+		db.PlayerMatch{OddsName: "chigoziem okonkwo", Team: "WSH", ESPNAthleteID: "4360635", Manual: false},
+	)
+	assert.Contains(
+		t,
+		matches,
+		db.PlayerMatch{OddsName: "gabe davis", Team: "NYG", ESPNAthleteID: "4241479", Manual: false},
+	)
+
+	// Second run is idempotent.
+	require.NoError(t, db.BackfillCanonicalPlayers(t.Context(), database))
+	require.NoError(t, database.QueryRowContext(t.Context(), `SELECT count(*) FROM odds`).Scan(&totalOdds))
+	assert.Equal(t, 2, totalOdds)
+	assert.Equal(t, legState{team: "WSH", playerName: "Chig Okonkwo", playerID: "4360635"}, readLeg(101))
+	assert.Equal(t, legState{team: "NYG", playerName: "Gabriel Davis", playerID: "4241479"}, readLeg(102))
+}

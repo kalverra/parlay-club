@@ -182,11 +182,11 @@ Complexity: medium (extends `BatchPlayerResolver` precedence, collision checks, 
 Risk: medium (a wrong collision rule could link a prop to the wrong athlete; deterministic unit and backfill tests cover
 nickname linking, matchup collisions, and manual-override precedence)
 
-- [ ] Add `WithAliases([]NFLversePlayerAlias)` and `matchFromAlias` to `db.BatchPlayerResolver` in
+- [x] Add `WithAliases([]NFLversePlayerAlias)` and `matchFromAlias` to `db.BatchPlayerResolver` in
       `internal/db/canonical_players.go` (preserving manual-match and exact-roster precedence, matchup/team-hint
       scoping, unique-candidate collision refusal, and safe `manual = 0` caching), and add unit tests in
       `internal/db/players_test.go`.
-- [ ] Load `nflverse_player_aliases` in `Store.ResolvePlayerMatch` (`internal/db/players.go`) and
+- [x] Load `nflverse_player_aliases` in `Store.ResolvePlayerMatch` (`internal/db/players.go`) and
       `BackfillCanonicalPlayers` (`internal/db/canonical_backfill.go`) and add backfill tests verifying unlinked
       nickname/legal-name odds and slip legs canonicalize cleanly and idempotently.
 
