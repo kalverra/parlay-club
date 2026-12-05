@@ -216,8 +216,8 @@ flowchart LR
 
 - **Easier:** A leg's letter on a slip now answers the question people actually ask when they add a pick. The board,
   eval leg bands, and Process vs. Outcome keep reading the standalone price grade, so those comparisons stay valid.
-- **Easier:** Slip price and leg fit come from the same per-game groups, so the ticket's price and the reasons a leg does
-  or does not fit cannot drift apart. A change to one shows up in the other.
+- **Easier:** Slip price and leg fit come from the same per-game groups, so the ticket's price and the reasons a leg
+  does or does not fit cannot drift apart. A change to one shows up in the other.
 - **Easier:** Same-game stacks no longer collect phantom value. A correlated ticket is priced with an assumed cut, the
   Heavy SGP Tax pill fires off that estimate, and the correlation credit is a single `+3` for a coherent stack instead
   of a second `+4`/`+6` payout bonus on top of the joint.
@@ -234,8 +234,8 @@ flowchart LR
   cross-game legs. That is correct pricing, but it reads as if the app avoids stacks.
 - **Revisit:** `SGPHoldPerLeg = 0.07` is a starting value with no calibration run behind it yet. Too high and honest
   stacks look overpriced; too low and the old free-value bug half-returns.
-- **Revisit:** Reach stayed a label rather than a cap. A slip can still grade well and hit 0.4%; whether that should ever
-  lower the letter is open.
+- **Revisit:** Reach stayed a label rather than a cap. A slip can still grade well and hit 0.4%; whether that should
+  ever lower the letter is open.
 - **Revisit:** The role chip is neutral-toned for every role, including Odd one out, to avoid pointing at a friend. If
   the manual review wants more signal, that is a styling decision, not a math one.
 - **Revisit:** Historical slip bands and Process vs. Outcome labels shift, because grades are not persisted and past
@@ -244,22 +244,22 @@ flowchart LR
 ## Alternatives considered
 
 - **Make `LegGrade.Letter` mean fit.** Rejected: board rows, eval leg bands, and Process vs. Outcome all read that field
-  and mean price. One field with two meanings would mix price and fit calibration in the evals and silently change
-  every existing screen.
+  and mean price. One field with two meanings would mix price and fit calibration in the evals and silently change every
+  existing screen.
 - **Blend price, script, and payout into a weighted fit score.** Rejected: the weights would be tuning knobs with no
   ground truth. The marginal-EV form uses one existing curve and reduces to the standalone price on independent legs,
   which is a property a test can hold.
 - **Shapley-style attribution across leg subsets.** Rejected: exponential in legs and no more explanatory than
   leave-one-out for a single pick.
-- **Let Reach cap the slip letter.** Rejected: that reintroduces a leg-count penalty, which
-  `adr-market-grounded-grades` removed on purpose. Reach states the shot; the letter grades the build.
+- **Let Reach cap the slip letter.** Rejected: that reintroduces a leg-count penalty, which `adr-market-grounded-grades`
+  removed on purpose. Reach states the shot; the letter grades the build.
 - **Keep the SGP tax test and the `+4`/`+6` bonus.** Rejected: the correlation was already inside the joint, so the
   bonus counted it twice. The tax now lives in the price itself.
 - **Buy or scrape real same-game prices.** Rejected: scarce credits and a sportsbook integration the product rules
   exclude. An assumed cut checked offline against the wagers members already log gets most of the honesty for free.
-- **Show parlay combos in the fit strip at their standalone grade.** Rejected after review: a combo never scored
-  against the open slip could still appear under "Best fits for this slip" while fighting the slip's script. The strip
-  now carries single-leg fits only.
+- **Show parlay combos in the fit strip at their standalone grade.** Rejected after review: a combo never scored against
+  the open slip could still appear under "Best fits for this slip" while fighting the slip's script. The strip now
+  carries single-leg fits only.
 
 ## Implementation notes
 
@@ -279,8 +279,9 @@ flowchart LR
 - Limits a maintainer will hit: `LegGrade.Fit` is nil for one-leg slips and for thin legs, so any new slip surface must
   branch before reading it. Thin or fair-joint-less slips have no `Reach`, and the chip hides. A slip whose only graded
   leg is thin hides the fit strip entirely rather than guessing.
-- Limit on the strip: the 24-candidate cap keeps the top standalone grades, so a slate dense with B-or-better legs in the
-  slip's own game can crowd out cross-game fits that would have surfaced. The latency test bounds cost, not that mix.
+- Limit on the strip: the 24-candidate cap keeps the top standalone grades, so a slate dense with B-or-better legs in
+  the slip's own game can crowd out cross-game fits that would have surfaced. The latency test bounds cost, not that
+  mix.
 - `CorrTaxPct` is now on both `SlipGrade` and `BuildDiagnostics`; the web still reads the diagnostics value.
 
 ## Follow-ups

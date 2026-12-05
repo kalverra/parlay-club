@@ -30,8 +30,8 @@ flowchart LR
   Sync --> Analyzer["Analyzer (Warnings Only)"]
 ```
 
-[nfelo signals in the analyzer](replaced/nfelo-signals.md) deferred `nflverse` EPA as a separate change. Now
-that `nfelo` is in place for sides and totals, props and overall slip quality are the missing piece.
+[nfelo signals in the analyzer](replaced/nfelo-signals.md) deferred `nflverse` EPA as a separate change. Now that
+`nfelo` is in place for sides and totals, props and overall slip quality are the missing piece.
 
 ## Goals and non-goals
 

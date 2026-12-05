@@ -168,7 +168,7 @@ Risk: low (additive schema migration and optional CSV columns backed by determin
       to read `first_name`, `common_first_name`, `football_name`, and `last_name`, with unit tests against
       `testdata/players.csv` verifying `Chig Okonkwo` / `Chigoziem` fields and backward compatibility when optional
       columns are absent.
-- [ ] Add migration `internal/db/migrations/0028_player_name_aliases.sql` creating `nflverse_player_aliases` and
+- [x] Add migration `internal/db/migrations/0028_player_name_aliases.sql` creating `nflverse_player_aliases` and
       `idx_nflverse_player_aliases_norm`, implement `NFLversePlayerAlias`, `UpsertNFLversePlayerAliases`, and
       `NFLversePlayerAliasesForESPNIDs` in `internal/db/nflverse.go`, update `internal/db/migrate_test.go`,
       `internal/sandbox/reset.go`, and `docs/reference/schema.md`, and add idempotency and query tests in

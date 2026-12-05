@@ -18,6 +18,14 @@ type NFLversePlayerID struct {
 	UpdatedAt time.Time
 }
 
+// NFLversePlayerAlias maps one normalized nflverse name variant to a player's
+// ESPN athlete ID.
+type NFLversePlayerAlias struct {
+	ESPNID    string
+	NormName  string
+	UpdatedAt time.Time
+}
+
 // NFLverseTeamWeek holds one team's offensive and defensive-allowed efficiency
 // and pace for one week of a season.
 type NFLverseTeamWeek struct {
@@ -164,6 +172,110 @@ func (s *Store) NFLversePlayerIDByESPN(ctx context.Context, espnID string) (NFLv
 	}
 	row.UpdatedAt = parsed
 	return row, true, nil
+}
+
+// UpsertNFLversePlayerAliases writes each player name alias and reports
+// whether any new row was inserted. Existing (espn_id, norm_name) pairs keep
+// their original updated_at.
+func (s *Store) UpsertNFLversePlayerAliases(ctx context.Context, rows []NFLversePlayerAlias) (bool, error) {
+	if len(rows) == 0 {
+		return false, nil
+	}
+	changed := false
+	err := s.Tx(ctx, func(tx *Store) error {
+		stmt, err := tx.conn().PrepareContext(ctx, `
+			INSERT OR IGNORE INTO nflverse_player_aliases (
+				espn_id, norm_name, updated_at
+			) VALUES (?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("prepare upsert nflverse player aliases: %w", err)
+		}
+		defer func() { _ = stmt.Close() }()
+
+		for _, row := range rows {
+			if row.ESPNID == "" || row.NormName == "" {
+				continue
+			}
+			result, err := stmt.ExecContext(ctx,
+				row.ESPNID,
+				row.NormName,
+				formatTimestamp(row.UpdatedAt),
+			)
+			if err != nil {
+				return fmt.Errorf("upsert nflverse player alias %s/%s: %w", row.ESPNID, row.NormName, err)
+			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("upsert nflverse player alias %s/%s: %w", row.ESPNID, row.NormName, err)
+			}
+			if affected > 0 {
+				changed = true
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
+}
+
+// NFLversePlayerAliasesForESPNIDs returns all stored nflverse name aliases for
+// the given ESPN athlete IDs, ordered by ESPN ID then normalized name.
+func (s *Store) NFLversePlayerAliasesForESPNIDs(ctx context.Context, espnIDs []string) ([]NFLversePlayerAlias, error) {
+	if len(espnIDs) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]struct{}, len(espnIDs))
+	args := make([]any, 0, len(espnIDs))
+	for _, id := range espnIDs {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		args = append(args, id)
+	}
+	if len(args) == 0 {
+		return nil, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
+	// #nosec G202 -- placeholders contains only static "?,..." tokens.
+	query := `
+		SELECT espn_id, norm_name, updated_at
+		FROM nflverse_player_aliases
+		WHERE espn_id IN (` + placeholders + `)
+		ORDER BY espn_id, norm_name`
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("nflverse player aliases for espn ids: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []NFLversePlayerAlias
+	for rows.Next() {
+		var (
+			item      NFLversePlayerAlias
+			updatedAt string
+		)
+		if err := rows.Scan(&item.ESPNID, &item.NormName, &updatedAt); err != nil {
+			return nil, fmt.Errorf("scan nflverse player alias: %w", err)
+		}
+		parsed, err := scanTimestamp(updatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("scan nflverse player alias timestamp: %w", err)
+		}
+		item.UpdatedAt = parsed
+		out = append(out, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("nflverse player aliases for espn ids: %w", err)
+	}
+	return out, nil
 }
 
 // UpsertNFLverseTeamWeeks writes each team-week row and reports whether any row

@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 27
+const latestSchemaVersion = 28
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -35,6 +35,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"groups",
 		"leg_votes",
 		"legs",
+		"nflverse_player_aliases",
 		"nflverse_player_ids",
 		"nflverse_player_weeks",
 		"nflverse_team_weeks",
@@ -985,6 +986,50 @@ func TestMigration0027SlipShareToken(t *testing.T) {
 	_, err = database.ExecContext(t.Context(),
 		"UPDATE slips SET share_token = 'abc123' WHERE id = 11")
 	require.Error(t, err)
+}
+
+func TestMigration0028PlayerNameAliases(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0027 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0028" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 27")
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Multiple aliases for one espn_id and shared norm_name across espn_ids are allowed.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO nflverse_player_aliases (espn_id, norm_name, updated_at) VALUES
+			('4360635', 'chig okonkwo', '2026-11-08T12:00:00Z'),
+			('4360635', 'chigoziem okonkwo', '2026-11-08T12:00:00Z'),
+			('9999999', 'chig okonkwo', '2026-11-08T12:00:00Z')`)
+	require.NoError(t, err)
+
+	// Duplicate (espn_id, norm_name) violates primary key.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO nflverse_player_aliases (espn_id, norm_name, updated_at)
+		VALUES ('4360635', 'chig okonkwo', '2026-11-08T12:00:00Z')`)
+	require.Error(t, err)
+
+	// idx_nflverse_player_aliases_norm exists.
+	var indexCount int
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM sqlite_master
+		WHERE type = 'index' AND name = 'idx_nflverse_player_aliases_norm'`).Scan(&indexCount))
+	assert.Equal(t, 1, indexCount)
 }
 
 // schemaVersion reads PRAGMA user_version, the migration runner's record of the

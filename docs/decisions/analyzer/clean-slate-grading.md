@@ -295,8 +295,8 @@ flowchart LR
 
 ## Alternatives considered
 
-- **Patch the old engine instead of rebuilding.** Dropping Reach and relabeling roles would keep the leg-fit coupling and
-  the model, so the same three confusions would grow back. Rewriting in place also meant every caller kept importing
+- **Patch the old engine instead of rebuilding.** Dropping Reach and relabeling roles would keep the leg-fit coupling
+  and the model, so the same three confusions would grow back. Rewriting in place also meant every caller kept importing
   `analyzer`, so imports never churned.
 - **Build the new engine in a new package.** A cleaner import graph, rejected because board and research already share
   `analyzer`'s loaders and the old files could go one at a time instead.
@@ -337,8 +337,8 @@ flowchart LR
 
 - Remove the human implied percentage from the research bet row, the board row, and the slip summary now that the Hit
   chance pill carries the same number, or state in the docs why both stay.
-- Run the 375 px sandbox pass over the slip, tray, board, research page, and Record Book in light and dark themes:
-  open every receipt, tap each banner chip, and confirm the four chance tints stay distinct.
+- Run the 375 px sandbox pass over the slip, tray, board, research page, and Record Book in light and dark themes: open
+  every receipt, tap each banner chip, and confirm the four chance tints stay distinct.
 - Trim the ignored `PlayerStats` parameter from `board.Explore` and update its callers and tests so the signature stops
   advertising a stats map it no longer reads.
 - Give highlights combos a parlay-only path that skips pacing, keeping `TestSelectHighlightsFitLatencyBudget` green as

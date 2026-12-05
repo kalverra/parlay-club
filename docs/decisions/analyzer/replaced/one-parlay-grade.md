@@ -210,12 +210,12 @@ flowchart TB
 - **Easier: one meaning of "grade".** The pill, drawer, board highlights, the fit strip, the Record Book, and Process
   vs. Outcome all read the same `LegGrade`/`SlipGrade`. Removing `SlipGrade.Capped`, `ShownLetter()`, and
   `LegFit.Letter`/`Score` turned every stale reader into a compile error instead of a silent misread.
-- **Easier: a grade can be explained and audited.** `Breakdown` always sums to `Score` because the Cap row absorbs
-  every cap (and any clamp), so a reader can check the arithmetic rather than trust it.
+- **Easier: a grade can be explained and audited.** `Breakdown` always sums to `Score` because the Cap row absorbs every
+  cap (and any clamp), so a reader can check the arithmetic rather than trust it.
 - **Easier: chalk is priced where the cost lives.** Price efficiency charges juice per unit of payout bought, so a
   sharp-priced favorite can still earn an A and a cheap long shot no longer rides the Nth root into a good letter.
-- **Easier: tuning is a config change.** `PayoutDoublingMin/Max` and `ReachPointsPerHalving`/`ReachFreeProb`/`ReachFloor`
-  sit on `V2Config` next to the price anchors.
+- **Easier: tuning is a config change.** `PayoutDoublingMin/Max` and
+  `ReachPointsPerHalving`/`ReachFreeProb`/`ReachFloor` sit on `V2Config` next to the price anchors.
 - **Easier: price quality stays measurable alone.** `Report.PriceBands` buckets legs and slips by the Price efficiency
   component's letter, so the old price-only read survives inside evals.
 - **Harder: almost every favorite letter got worse.** A −1000 leg at −2% EV drops from B to D. Groups may read that as
@@ -260,17 +260,17 @@ flowchart TB
 - The six-leg Week 12 fixture cannot reproduce the design's "A 91 at 4.8%" with cross-game odds. It pins the same shape
   at a 3.8% joint: price 92, Reach −8, score 84 B. The test's point holds, but the design's literal number does not
   exist in the suite.
-- Benchmark reads are a fixture artifact, not a signal: every graded leg carries the same −11% juice, so leg bands
-  track payout length mechanically (before: 32 legs in C at +0.99%; after: B 6 at +84%, C 13 at −40%, D 10 at +23%,
-  F 3 at −61%).
+- Benchmark reads are a fixture artifact, not a signal: every graded leg carries the same −11% juice, so leg bands track
+  payout length mechanically (before: 32 legs in C at +0.99%; after: B 6 at +84%, C 13 at −40%, D 10 at +23%, F 3 at
+  −61%).
 - `analyzer.ScoreLetter` reads `DefaultV2Config` band thresholds, not the active rubric, so eval price-band letters stay
   fixed even when a different rubric is under test.
 - Breakdown rows are buttons inside the grade drawer only, and each scrolls to its `data-diag-row`. A leg's Reach row
   points at `hit_rate`, which renders only for slips, so the tap is a no-op there. The Cap row has the same problem when
   neither the uncertainty badge nor the context radar renders.
 - Script and Cap rows are omitted at zero; Price efficiency and Reach always render. That makes a two-row drawer normal.
-- `attachLegFits` rewrites the leg's `Letter`, `Score`, `Breakdown`, `Diagnostics.DisplayGrade`, and `Descriptor`, so the
-  pill and the drawer cannot show two letters. `FitView` keeps only role, reasons, and the ticket line.
+- `attachLegFits` rewrites the leg's `Letter`, `Score`, `Breakdown`, `Diagnostics.DisplayGrade`, and `Descriptor`, so
+  the pill and the drawer cannot show two letters. `FitView` keeps only role, reasons, and the ticket line.
 - The non-drawer research breakdown still passes `HeaderLabel` values of "Slip build grade" and "Leg build grade". The
   glossary now defines Build grade as the one grade, so the wording is defensible, but it differs from the drawer.
 - `docs/concepts/analyzer.md` sits at 289 counted lines against a 290-line budget, and `analyzer-rules.md` at its

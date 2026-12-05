@@ -222,8 +222,7 @@ lines, and on-pace copy.
   it changes how almost every slip in the app reads.
 - **Harder:** The 10% and 2% cap edges are cliffs. A line move or SGP hold can flip an A 91 to a B 80 on re-render,
   since grades are not persisted and there is no hysteresis.
-- **Revisit:** Whether the group likes seeing C on nearly every long ticket. The fix is a band constant, not a
-  redesign.
+- **Revisit:** Whether the group likes seeing C on nearly every long ticket. The fix is a band constant, not a redesign.
 - **Revisit:** The Record Book showing the build letter while the pre-kickoff card showed the capped one. A slip graded
   C before kickoff shows A after it loses.
 - **Revisit:** The drawer header still says "Slip build grade" above a letter Reach may have capped.
@@ -236,8 +235,8 @@ lines, and on-pace copy.
   the letter would stop telling the group's real tickets apart. The linear squeeze keeps order.
 - **Fold the capped letter into `Letter` and add `BuildLetter`.** Rejected: every price reader would have to move, and
   any forgotten reader would silently get the wrong meaning. Leaving `Letter` alone fails safe.
-- **Keep Reach as a label and add a payout chip.** Rejected as the only fix: an A beside "4.8% to hit" still
-  contradicts itself.
+- **Keep Reach as a label and add a payout chip.** Rejected as the only fix: an A beside "4.8% to hit" still contradicts
+  itself.
 - **Per-leg drag past three legs.** Rejected: it is the old `parlay_drag` by another name and punishes anchors for
   keeping a long ticket alive.
 - **Let the on-pace projection cap the letter.** Rejected: it would grade legs nobody has picked yet.

@@ -114,7 +114,9 @@ live stat bars, auto-grading, and deep-linked sportsbook export.
 
 ```mermaid
 flowchart LR
-  Parlay["Parlay API /props (flat 3 credits/game)"] -->|"FD: player_rush_reception_yds<br/>DK: player_rushing_+_receiving_yards"| Norm["ingest alias normalization"]
+  Parlay["Parlay API /props (flat 3 credits/game)"]
+  Parlay -->|"FD: player_rush_reception_yds<br/>DK: player_rushing_+_receiving_yards"| Norm
+  Norm["ingest alias normalization"]
   TOA["The Odds API (lock-only enrich)"] -->|"player_rush_reception_yds"| Norm
   Norm --> Store[("odds table<br/>no migration")]
   Norm --> Key["apiMarketKeys -> player_rush_reception_yds"]
@@ -131,10 +133,10 @@ flowchart LR
 ```
 
 `RUSH_REC_YDS` (`Rush + Rec Yds`) shipped as a first-class two-sided player prop. DraftKings and FanDuel raw keys
-collapse onto one canonical market at ingest, so the dual-book board pairs their quotes with no extra Parlay API
-credits and no The Odds API spend outside the existing lock-time enrichment. Rush + receiving yard totals come from the
-same ESPN game logs and box scores that already feed the other yardage markets, so research, live bars, grading, and
-replay needed no new provider. Nothing changed in the schema, credit floors, or refresh cadence.
+collapse onto one canonical market at ingest, so the dual-book board pairs their quotes with no extra Parlay API credits
+and no The Odds API spend outside the existing lock-time enrichment. Rush + receiving yard totals come from the same
+ESPN game logs and box scores that already feed the other yardage markets, so research, live bars, grading, and replay
+needed no new provider. Nothing changed in the schema, credit floors, or refresh cadence.
 
 ## Consequences
 
@@ -143,10 +145,10 @@ replay needed no new provider. Nothing changed in the schema, credit floors, or 
 - Easier: browsing cost stays flat. The market rides the existing bulk `/props` call, and The Odds API is only touched
   at lock and only for a leg still missing a DraftKings or `42.*` FanDuel link.
 - Easier: one canonical market key survives four raw book keys. Alias mapping at ingest is what lets DraftKings and
-  FanDuel quotes meet on the board, and tests pin both directions (`propsMarkets`/`propMarketAliases` in, `apiMarketKeys`
-  out).
-- Easier: `espn.GameLog`, the grader, live progress, and eval replay all derive the market from
-  `rushYds + recYds`, with a missing column counted as zero, so one box score feeds every downstream view.
+  FanDuel quotes meet on the board, and tests pin both directions (`propsMarkets`/`propMarketAliases` in,
+  `apiMarketKeys` out).
+- Easier: `espn.GameLog`, the grader, live progress, and eval replay all derive the market from `rushYds + recYds`, with
+  a missing column counted as zero, so one box score feeds every downstream view.
 - Harder: market support is a scattered set of enumerated seams, not one registry. A new market means touching ingest
   aliases, the sandbox mirror, `db`, ESPN, grader, progress, eval, board, analyzer, modelv2, web handlers, the leg-form
   template, and now the seed allowlist. Missing a seam either hides the market silently or rejects a leg loudly.

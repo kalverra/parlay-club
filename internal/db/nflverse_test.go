@@ -359,3 +359,72 @@ func TestUpsertNFLversePlayerWeeksIdempotentAndQuery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, emptySeasonTypes)
 }
+
+func TestUpsertNFLversePlayerAliasesIdempotentAndQuery(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	first := time.Date(2026, time.November, 8, 12, 0, 0, 0, time.UTC)
+	second := first.Add(24 * time.Hour)
+
+	// Empty input reports no changes and returns no aliases.
+	changed, err := store.UpsertNFLversePlayerAliases(t.Context(), nil)
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	got, err := store.NFLversePlayerAliasesForESPNIDs(t.Context(), nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	got, err = store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{""})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	rows := []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: first},
+		{ESPNID: "4360635", NormName: "chig okonkwo", UpdatedAt: first},
+		{ESPNID: "4362628", NormName: "jamarr chase", UpdatedAt: first},
+	}
+	changed, err = store.UpsertNFLversePlayerAliases(t.Context(), rows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	// Querying with duplicate IDs, empty strings, and missing IDs returns sorted aliases.
+	got, err = store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{"", "4360635", "4360635", "missing"})
+	require.NoError(t, err)
+	assert.Equal(t, []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chig okonkwo", UpdatedAt: first},
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: first},
+	}, got)
+
+	// Rerunning with identical pairs at a later timestamp leaves updated_at untouched.
+	again := []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chig okonkwo", UpdatedAt: second},
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: second},
+	}
+	changed, err = store.UpsertNFLversePlayerAliases(t.Context(), again)
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	got, err = store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{"4360635"})
+	require.NoError(t, err)
+	assert.Equal(t, first, got[0].UpdatedAt)
+	assert.Equal(t, first, got[1].UpdatedAt)
+
+	// Adding a new alias alongside an existing one reports changed=true and preserves old updated_at.
+	changed, err = store.UpsertNFLversePlayerAliases(t.Context(), []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "chig okonkwo", UpdatedAt: second},
+		{ESPNID: "4360635", NormName: "c okonkwo", UpdatedAt: second},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	got, err = store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{"4360635", "4362628"})
+	require.NoError(t, err)
+	assert.Equal(t, []db.NFLversePlayerAlias{
+		{ESPNID: "4360635", NormName: "c okonkwo", UpdatedAt: second},
+		{ESPNID: "4360635", NormName: "chig okonkwo", UpdatedAt: first},
+		{ESPNID: "4360635", NormName: "chigoziem okonkwo", UpdatedAt: first},
+		{ESPNID: "4362628", NormName: "jamarr chase", UpdatedAt: first},
+	}, got)
+}

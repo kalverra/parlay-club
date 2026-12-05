@@ -23,6 +23,7 @@ var resetStatements = []string{
 	"DELETE FROM player_matches",
 	"DELETE FROM nflverse_player_weeks",
 	"DELETE FROM nflverse_team_weeks",
+	"DELETE FROM nflverse_player_aliases",
 	"DELETE FROM nflverse_player_ids",
 	"DELETE FROM odds",
 	"DELETE FROM games",
