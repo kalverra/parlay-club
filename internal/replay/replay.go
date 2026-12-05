@@ -386,7 +386,11 @@ func loadArchivedGameOddsAt(
 		}
 		if rawProps, bodyErr := store.APIResponseBody(ctx, resp.BodySHA256); bodyErr == nil {
 			if props, parseErr := odds.ParsePropsJSON(rawProps); parseErr == nil && len(props) > 0 {
-				mapped := mapPropsToArchivedOdds(game, props, rosterPlayers, resp)
+				aliases, aliasErr := store.NFLversePlayerAliasesForESPNIDs(ctx, db.RosterAthleteIDs(rosterPlayers))
+				if aliasErr != nil {
+					aliases = nil
+				}
+				mapped := mapPropsToArchivedOdds(game, props, rosterPlayers, aliases, resp)
 				if propsCache != nil {
 					propsCache[resp.BodySHA256] = mapped
 				}
@@ -478,9 +482,10 @@ func mapPropsToArchivedOdds(
 	game db.Game,
 	props []odds.Prop,
 	rosterPlayers []db.RosterPlayer,
+	aliases []db.NFLversePlayerAlias,
 	resp db.APIResponse,
 ) []db.Odds {
-	resolver := db.NewBatchPlayerResolver(rosterPlayers, nil)
+	resolver := db.NewBatchPlayerResolver(rosterPlayers, nil).WithAliases(aliases)
 
 	type oddsKey struct {
 		book       string

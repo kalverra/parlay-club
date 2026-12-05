@@ -64,6 +64,15 @@ func NewBatchPlayerResolver(rosters []RosterPlayer, matches []PlayerMatch) *Batc
 	return r
 }
 
+// RosterAthleteIDs returns the AthleteID slice for a set of roster players.
+func RosterAthleteIDs(rosters []RosterPlayer) []string {
+	ids := make([]string, 0, len(rosters))
+	for _, rp := range rosters {
+		ids = append(ids, rp.AthleteID)
+	}
+	return ids
+}
+
 // WithAliases attaches preloaded nflverse name aliases to the resolver,
 // mapping each normalized alias to the matching preloaded roster player by
 // ESPN athlete ID and ignoring off-roster athletes.

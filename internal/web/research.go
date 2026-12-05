@@ -2887,7 +2887,14 @@ func (h *researchHandlers) loadGameResearch(ctx context.Context, gameID string) 
 	// Odds and player matches
 	oddsRows, err := h.deps.Store.OddsForGame(ctx, game.ID)
 	if err == nil {
-		resolver := db.NewBatchPlayerResolver(rosterPlayers, playerMatches)
+		aliases, aliasErr := h.deps.Store.NFLversePlayerAliasesForESPNIDs(ctx, db.RosterAthleteIDs(rosterPlayers))
+		if aliasErr != nil {
+			h.deps.Logger.Warn().
+				Err(aliasErr).
+				Str("game_id", game.ID).
+				Msg("load nflverse player aliases for game research")
+		}
+		resolver := db.NewBatchPlayerResolver(rosterPlayers, playerMatches).WithAliases(aliases)
 		seenPlayers := make(map[string]bool)
 		for _, o := range oddsRows {
 			name := strings.TrimSpace(o.PlayerName)

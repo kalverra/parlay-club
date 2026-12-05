@@ -419,8 +419,12 @@ func (s *Service) newBatchPlayerResolver(ctx context.Context, game db.Game) *db.
 	if err != nil {
 		s.logger.Warn().Err(err).Str("game_id", game.ID).Msg("load player matches for prop matching")
 	}
+	aliases, err := s.store.NFLversePlayerAliasesForESPNIDs(ctx, db.RosterAthleteIDs(rosterPlayers))
+	if err != nil {
+		s.logger.Warn().Err(err).Str("game_id", game.ID).Msg("load nflverse player aliases for prop matching")
+	}
 
-	return db.NewBatchPlayerResolver(rosterPlayers, playerMatches)
+	return db.NewBatchPlayerResolver(rosterPlayers, playerMatches).WithAliases(aliases)
 }
 
 // syncOddsProps fetches and writes props for one game.

@@ -3362,3 +3362,146 @@ func TestPickBoardResearchControlFallbackAndHighlights(t *testing.T) {
 	assert.Contains(t, ouPairedHTML, `hx-get="/research/bet/preview?game_id=`+game.ID+`&amp;side=OVER"`)
 	assert.NotContains(t, ouPairedHTML, `side=UNDER`)
 }
+
+func TestResearchBetAliasMatchedPropRendersFullPlayerResearch(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	now := time.Now().UTC()
+	kickoff := gameKickoff()
+	game, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:         "game-dal-wsh",
+		WeekID:     fixture.week.ID,
+		HomeTeam:   "WSH",
+		AwayTeam:   "DAL",
+		HomeName:   "Washington Commanders",
+		AwayName:   "Dallas Cowboys",
+		HomeESPNID: "28",
+		AwayESPNID: "6",
+		Kickoff:    kickoff,
+		Status:     db.GameScheduled,
+		UpdatedAt:  now,
+	})
+	require.NoError(t, err)
+
+	headshotURL := "https://a.espncdn.com/i/headshots/nfl/players/full/4360635.png"
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID:   "4360635",
+			Team:        "WSH",
+			ESPNTeamID:  "28",
+			FullName:    "Chig Okonkwo",
+			Position:    "TE",
+			HeadshotURL: headshotURL,
+			UpdatedAt:   now,
+		},
+	}))
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   "4360635",
+		GamesPlayed: 5,
+		StatsJSON:   `{"REC_YDS":[48,62,31,55,41]}`,
+		UpdatedAt:   now,
+	}))
+
+	// Seed unlinked prop rows using the legal first name ("Chigoziem Okonkwo")
+	// across DraftKings and FanDuel for dual-book matching.
+	_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			PlayerName: "Chigoziem Okonkwo",
+			Side:       "OVER",
+			Line:       new(38.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			PlayerName: "Chigoziem Okonkwo",
+			Side:       "UNDER",
+			Line:       new(38.5),
+			Price:      -105,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "REC_YDS",
+			PlayerName: "Chigoziem Okonkwo",
+			Side:       "OVER",
+			Line:       new(38.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "REC_YDS",
+			PlayerName: "Chigoziem Okonkwo",
+			Side:       "UNDER",
+			Line:       new(38.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	// Sync the nflverse alias and run canonical backfill so the unlinked prop
+	// reconciles to Chig Okonkwo (WSH, 4360635).
+	changed, err := fixture.store.UpsertNFLversePlayerAliases(t.Context(), []db.NFLversePlayerAlias{
+		{
+			ESPNID:    "4360635",
+			NormName:  "chigoziem okonkwo",
+			UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	require.NoError(t, fixture.store.BackfillCanonicalPlayers(t.Context()))
+
+	oddsRows, err := fixture.store.OddsForGame(t.Context(), game.ID)
+	require.NoError(t, err)
+	require.Len(t, oddsRows, 4)
+	assert.Equal(t, "Chig Okonkwo", oddsRows[0].PlayerName)
+	assert.Equal(t, "WSH", oddsRows[0].Team)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	// Verify /research?game_id=... surfaces the canonicalized prop.
+	gameReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research?game_id="+game.ID, nil,
+	)
+	gameRec := httptest.NewRecorder()
+	handler.ServeHTTP(gameRec, gameReq)
+	require.Equal(t, http.StatusOK, gameRec.Code)
+	assert.Contains(t, gameRec.Body.String(), "Chig Okonkwo Over 38.5 Rec Yds")
+
+	// Verify /research/bet renders full player research (portrait, TE position,
+	// and Last 5 Games / line context) for the alias-matched prop.
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"REC_YDS"},
+		"side":      {"OVER"},
+		"team":      {"WSH"},
+		"player_id": {"4360635"},
+		"from":      {"/research?game_id=" + game.ID},
+	}
+	betReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil,
+	)
+	betRec := httptest.NewRecorder()
+	handler.ServeHTTP(betRec, betReq)
+	require.Equal(t, http.StatusOK, betRec.Code)
+
+	body := betRec.Body.String()
+	assert.Contains(t, body, "Chig Okonkwo Over 38.5 Rec Yds")
+	assert.Contains(t, body, headshotURL)
+	assert.Contains(t, body, "TE")
+	assert.Contains(t, body, "Last 5 Games · Rec Yds")
+	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
+	assert.Contains(t, body, "48 vs. 38.5")
+}

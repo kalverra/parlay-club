@@ -201,6 +201,6 @@ research tests verify unlinked props populate full player research after sync)
 - [x] Derive and upsert `[]db.NFLversePlayerAlias` in `internal/refresh/nflverse.go` (`syncNFLverse`), trigger
       `db.BackfillCanonicalPlayers` when `aliasChanged` is true, and add tests in `internal/refresh/nflverse_test.go`
       verifying an unlinked `Chigoziem Okonkwo` prop reconciles to `Chig Okonkwo` (`4360635`) on sync.
-- [ ] Load aliases for roster athlete IDs in `internal/refresh/research.go`, `internal/web/research.go`, and
+- [x] Load aliases for roster athlete IDs in `internal/refresh/research.go`, `internal/web/research.go`, and
       `internal/replay/replay.go`, update `docs/concepts/persistence.md` (if it describes player identity resolution),
       and add an end-to-end test verifying `/research/bet` renders full player research for an alias-matched prop.
