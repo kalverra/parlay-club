@@ -3,6 +3,7 @@ name: gv-close
 description: Write a good-vibes close-out in changes/<slug>/closeout.md before the change closes. Use when every phase of a change is done and the user wants to close it.
 ---
 
+<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
 # Close a change
 
 `good-vibes done` turns the proposal and the close-out into the ADR, then deletes the change folder. The ADR is the only
@@ -36,6 +37,14 @@ the ADR summary ahead of the Decision section's first sentence.
 - Distill; do not copy. Phase-by-phase logs, file lists, and task names stay out.
 - Keep a fact only if it is still true and not already in `docs/`. If it describes how the system works now, update the
   doc instead.
+
+## Docs
+
+A manual change has no run summary, so its doc verdicts live in the close-out. Before you write it, run
+`good-vibes docs impact --base <change base>`. It lists every doc whose `covers` entries the change touched and still
+has not edited. Open each one, update the ones the change made wrong, and add a `## Docs checked` section to the
+close-out with one line per doc, as `updated` or `still true: <why>`. `done` carries the section into the ADR. When a
+run summary exists, skip this: it already holds `## Docs checked`, and `done` carries that instead.
 
 ## Closing
 

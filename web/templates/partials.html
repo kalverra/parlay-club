@@ -141,14 +141,14 @@
         hx-trigger="click once"
         hx-target="next [data-bet-preview-body]"
         hx-swap="innerHTML"
-        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink [&::-webkit-details-marker]:hidden{{end}}"
+        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden{{end}}"
       >
         {{if $pill}}
           <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
             <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
           </svg>
         {{end}}
-        <span>Research</span>
+        <span{{if not $pill}} class="underline decoration-line-strong underline-offset-2"{{end}}><span>Research</span></span>
         <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
@@ -3123,11 +3123,22 @@
         <div class="pick-row min-w-0">{{template "pick-ou-option" (dict "Option" . "SharedLine" $sharedLine)}}</div>
       {{end}}
     </div>
+    {{- $researchPreviewURL := "" -}}
+    {{- $researchURL := "" -}}
+    {{- range .Options -}}
+      {{- if and (not $researchPreviewURL) .ResearchPreviewURL -}}{{- $researchPreviewURL = .ResearchPreviewURL -}}{{- end -}}
+      {{- if and (not $researchURL) .ResearchURL -}}{{- $researchURL = .ResearchURL -}}{{- end -}}
+    {{- end -}}
+    {{if or $researchPreviewURL $researchURL}}
+      <div class="mt-1.5">
+        {{template "bet-research-control" (dict "PreviewURL" $researchPreviewURL "URL" $researchURL "Pill" false)}}
+      </div>
+    {{end}}
   {{else}}
     {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
     <div class="mt-1 grid gap-2 {{if eq (len .Options) 1}}grid-cols-1{{else}}grid-cols-2{{end}}">
       {{range .Options}}
-        <div class="pick-row min-w-0">{{template "pick-option" .}}</div>
+        <div class="pick-row min-w-0 {{if gt (len $.Options) 1}}has-[details[open]]:col-span-2{{end}}">{{template "pick-option" .}}</div>
       {{end}}
     </div>
   {{end}}
@@ -3260,10 +3271,9 @@
       </button>
     </form>
   {{end}}
-  {{if or .Review.Hit.Has .Review.Value.Has .ResearchPreviewURL .ResearchURL}}
+  {{if or .Review.Hit.Has .Review.Value.Has}}
     <div class="flex flex-wrap items-center gap-2 pt-0.5">
       {{template "leg-review-pills" .Review}}
-      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
     </div>
   {{end}}
   {{if .ComboWarning}}

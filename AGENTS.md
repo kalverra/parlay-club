@@ -5,8 +5,8 @@ A friendly way to manage collaboratively building parlays with friends.
 ## Product rules
 
 - Google Cloud in production, easy local testing
-- Funny, never blocking. Analyzer findings read like a sharp friend's heads-up ("Heads up: favorite and the under.
-  Those two want different games"). Every pick stays allowed, and the tone stays free of +EV lectures.
+- Funny, never blocking. Analyzer findings read like a sharp friend's heads-up ("Heads up: favorite and the under. Those
+  two want different games"). Every pick stays allowed, and the tone stays free of +EV lectures.
 - Google OAuth is the only auth model. No custom accounts or permissions.
 - The app tracks bets; people place them. No sportsbook integrations and no money handling. Deterministic logic only.
   The analyzer and every request path run plain Go rules, with no LLM calls.
@@ -29,7 +29,7 @@ A friendly way to manage collaboratively building parlays with friends.
   5, 2, and 1 minutes), and any additional scheduled jobs require a plan change.
 
 <!-- good-vibes:begin -->
-<!-- Managed by `good-vibes init`. Edits inside this block are overwritten. -->
+<!-- Managed by good-vibes v0.0.0-20261204205251-60cfd4f2a41a. Edits inside this block are overwritten. -->
 
 ## good-vibes
 
@@ -58,7 +58,9 @@ The `gv-analyze` skill sits outside the five steps and reads finished run histor
 ### Rules
 
 - Read the change folder before writing code. The design is the contract.
-- Run `good-vibes docs for <path>` before editing unfamiliar code to see the living docs and ADRs that apply.
+- Living docs are for people and planners. A planner reads the high-level docs, the docs map,
+  `good-vibes docs for <path>`, and ADRs, then distills what a worker needs into the design. Workers work from the
+  design.
 - Only the implement flow and the binary tick checkboxes in `design.md`.
 - Leave `design.md` alone while a `good-vibes implement` run is active. The worktree's copy is the truth.
 - `docs/` describes the system as it is now. A change rewrites the docs it invalidates and leaves history to the ADR.

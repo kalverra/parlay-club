@@ -3,6 +3,7 @@ name: gv-docs
 description: Write or update good-vibes living docs in docs/. Use when a change touches behavior, and when the user asks for documentation.
 ---
 
+<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
 # Write living docs
 
 `docs/` describes the system as it is now, not its history. A change updates the docs it invalidates.
@@ -14,14 +15,15 @@ only you can make.
 
 1. **Explain what code cannot.** A doc says why, not what the code already says. `budget-lines` and `budget-spans` flag
    a doc that retells mechanics; move the mechanics to a reference doc or split the concept.
-2. **Generate what can be.** A list of names, keys, or flags is a generator's job. `hand-table` flags a table of three
-   or more names from one configured vocabulary, and a stale generated region is a drift finding; make repeated facts
-   generated regions. Do not edit a region's body by hand.
+2. **Generate what can be.** A list of names, keys, or flags is a generator's job. `hand-table` and `hand-list` flag
+   three or more names from one configured vocabulary, `hand-reference` warns when a generate-first doc has no region,
+   and a stale generated region is a drift finding; make repeated facts generated regions. Do not edit a region's body
+   by hand.
 3. **Little code, tested code.** `budget-fences` keeps a doc to the fence languages its type expects, and the fence
    checks run each sample. Prefer a sample that runs; mark one `good-vibes:unchecked` only when it cannot be made true.
    Then ask whether the sample earns its place at all.
 4. **Stay true.** `names-path` and the vocabulary findings (`names-<vocab>`) catch a name that no longer exists, and
-   `good-vibes check` reports a stale generated region and a stale map. The final reviewer reads the docs a diff leaves
+   `good-vibes check` reports a stale generated region and a stale map. The docs pass reads the docs a diff leaves
    alone. After lint passes, judge whether the prose still matches the code.
 5. **Easy to find.** `summary` keeps the one sentence the map shows, and the ADR map keeps history out of the living
    docs. Judge whether the title and summary use the words a reader would search for.
@@ -29,19 +31,29 @@ only you can make.
    `covers-overlap` flags same-type docs or unlinked cross-type docs that cover the same paths. Keep `reference/` to
    external contracts (flags, schemas, outputs), not internal control flow.
 
+## Readers
+
+Docs serve two readers:
+
+- **People** read the README, guides, and runbooks to use and operate the system.
+- **Planners** read the high-level docs, concepts, reference docs, and ADRs to write proposals and designs.
+
+Workers rarely read docs. The planner distills what a worker needs into the design, and the binary puts the design, the
+handoffs, and the checks into the worker's prompt. A doc that neither reader needs is a pruning candidate.
+
 ## Doc types
 
 The folders are configured in `good-vibes.toml`. The default split follows Diátaxis:
 
-- `concepts/` — how a part of the system works, and why
-- `guides/` — task-oriented steps for a person using the system
-- `runbooks/` — operating procedures, including rollback
-- `reference/` — exact behavior: flags, endpoints, schemas
-- `decisions/` — one ADR per significant decision, written by `good-vibes done`
+- `concepts/` — how a part of the system works, and why. Read by planners.
+- `guides/` — task-oriented steps for a person using the system. Read by people.
+- `runbooks/` — operating procedures, including rollback. Read by people.
+- `reference/` — exact behavior: flags, endpoints, schemas. Read by planners.
+- `decisions/` — one ADR per significant decision, written by `good-vibes done`. Read by planners.
 
-Three single files sit outside `docs/` and are read first: `README.md` is the project's front door, `ARCHITECTURE.md`
-shows the system as diagrams, and `GLOSSARY.md` fixes the words the code and docs use. All three are configured under
-`[docs.high_level.<name>]`.
+Three single files sit outside `docs/` and are read first: `README.md` is the project's front door, read by people,
+`ARCHITECTURE.md` shows the system as diagrams, and `GLOSSARY.md` fixes the words the code and docs use, both read by
+planners. All three are configured under `[docs.high_level.<name>]`.
 
 ## Docs vs. code comments
 
@@ -88,16 +100,39 @@ When a surprising constraint comes from an ADR, add a one-line code comment poin
    layout, including `docs/llms.txt`, so leave those files to it instead of running a second index or Markdown pass. Run
    `good-vibes docs lint` to report anything the fixers cannot.
 
+## Generate first
+
+A reference doc is a promise that its facts match the code. Generate them whenever a tool can print them. A doc type
+with `generate_first = true` warns `hand-reference` when a doc has no generated region and no `generated: true` flag.
+Either register a generator, or record why the doc has no source of truth in a `handwritten` front-matter reason. A
+table or list of names gets the same treatment: `hand-table` and `hand-list` flag three or more names from one
+vocabulary.
+
+Check the repo's own stack before writing a custom printer. An ecosystem tool already prints most facts as Markdown:
+
+| Fact | Native source |
+|---|---|
+| CLI commands and flags | The parser's help or doc output: cobra `doc`, click via `mkdocs-click` or `sphinx-click`, `clap-markdown`, commander or yargs help |
+| Config and data shapes | A JSON Schema from the type: pydantic `model_json_schema`, `schemars`, `zod-to-json-schema`; then `jsonschema2md` |
+| HTTP and RPC APIs | The OpenAPI, GraphQL, or protobuf spec: `redocly` or `widdershins`, `graphql-markdown`, `protoc-gen-doc` |
+| Database schema | The live or migrated schema: `tbls` |
+| Infrastructure | `terraform-docs` |
+| Library API | The language's doc tool: `go doc` or `gomarkdoc`, `pdoc`, TypeDoc with its Markdown plugin, rustdoc |
+
+A generator is any command that prints Markdown to stdout. Register it as `[docs.generated.<name>]` and mark the span
+with its name. When no native tool fits, print the fact from the code that owns it, such as a small command beside the
+code.
+
 ## Generated regions
 
 A generated region is a span whose body a command produces. Two HTML comments on their own lines mark it, so the markers
 vanish when the doc renders:
 
 ```markdown
-<!-- good-vibes:generated commands-setup -->
+<!-- good-vibes:generated commands -->
 | Command | What it does |
 ...
-<!-- good-vibes:end commands-setup -->
+<!-- good-vibes:end commands -->
 ```
 
 The name matches a `[docs.generated.<name>]` table in `good-vibes.toml`. Its `run` argv prints the body and runs from

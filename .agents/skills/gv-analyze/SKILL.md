@@ -3,6 +3,7 @@ name: gv-analyze
 description: Analyze recurring review findings and speed levers across finished good-vibes runs. Use when the user asks for a review analysis, recurring review issues, or how to speed up the implement loop.
 ---
 
+<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
 # Analyze review history
 
 `good-vibes analyze` builds a deterministic digest from the finished run folders. It groups findings, measures where

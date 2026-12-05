@@ -3,6 +3,7 @@ name: gv-areas
 description: Group decision docs into declared ADR areas. Use when docs area reports unsorted or undeclared ADRs, when a decision area grows past the size cap, or when a project's shape changes and its ADR map needs a new area list.
 ---
 
+<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
 # Reorganize ADR areas
 
 Give every decision doc a home in a small, stable area list. The binary reports and applies; you propose the list, and a

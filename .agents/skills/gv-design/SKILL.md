@@ -3,9 +3,13 @@ name: gv-design
 description: Write a good-vibes design in changes/<slug>/design.md, including the TODO phases. Use when a proposal is accepted and the user wants to plan the implementation.
 ---
 
+<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
 # Design a change
 
 The design says how the change works. The TODO section says what to do, in order.
+
+You are the planner, the role that reads docs. Read the high-level docs, the docs map, `good-vibes docs for <path>`, and
+past ADRs, then distill what a worker needs into the design. Workers work from the design and rarely read docs.
 
 ## Steps
 
@@ -32,9 +36,11 @@ The design says how the change works. The TODO section says what to do, in order
      land together.
    - Do not make standalone "add tests" tasks. Do not split one feature into horizontal layers like types, helpers,
      wiring, and tests.
-   - Put doc updates in the task that changes the behavior, including glossary and architecture edits. Add a separate
-     `Docs:` task only when the rewrite is large enough to need its own session, such as restructuring a concept doc. Do
-     not add `Docs: none` placeholders.
+   - Put doc updates in the task that changes the behavior, including glossary and architecture edits, but only when the
+     change alters something a person or planner reads: a command, a config key, a flow step, a concept, or a high-level
+     doc. Never schedule an edit to a generated doc or region, a local why that belongs in a code comment, or a list
+     kept in sync by hand. Add a separate `Docs:` task only when the rewrite is large enough to need its own session,
+     such as restructuring a concept doc. Do not add `Docs: none` placeholders.
    - When the change amends a high-level doc, name the edit in the task that causes it. The glossary only allows
      additions without an amendment, so a change that redefines a term must say so in its proposal.
    - Rate each phase under its `### Phase N` heading, before its first task (alongside `Parallel:` in any order), with
@@ -59,7 +65,9 @@ The design says how the change works. The TODO section says what to do, in order
          external integrations, security, or UI/DOM behavior that tests do not fully exercise.
      - Phrase every `<reason>` in terms of reasoning/context demands (`Complexity`) or blast radius and verification
        coverage (`Risk`).
-6. Run `good-vibes design <slug>` again. It validates the TODO grammar and moves the status to `designed`.
+6. Run `good-vibes design <slug>` again. It validates the TODO grammar and moves the status to `designed`. It refuses
+   and names each one when a proposal or design core section still holds only its comment, a design lens section is
+   empty, or `## TODO` still holds the starter phase.
 7. Run `good-vibes fix` before `good-vibes check <slug>`. Leave `docs/llms.txt` to `fix`.
 
 ## Rules

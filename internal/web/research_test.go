@@ -3326,4 +3326,39 @@ func TestPickBoardResearchControlFallbackAndHighlights(t *testing.T) {
 	ouFallbackHTML := string(ouFallbackBytes)
 	assert.Contains(t, ouFallbackHTML, `href="/research/bet?game_id=`+game.ID+`"`)
 	assert.NotContains(t, ouFallbackHTML, `<details`)
+
+	// Paired Over/Under renders one full-width research disclosure below the 2-col grid,
+	// not duplicated inside each half-width pick-ou-option column.
+	ouPairedBytes, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:         "pick-line-ou-paired",
+		IsOU:       true,
+		SharedLine: "187.5",
+		Options: []webui.PickRowView{
+			{
+				SlipID:             fixture.slip.ID,
+				GameID:             game.ID,
+				Market:             "PASS_YDS",
+				Side:               "OVER",
+				Line:               "187.5",
+				Odds:               -114,
+				Price:              "-114",
+				ResearchPreviewURL: "/research/bet/preview?game_id=" + game.ID + "&side=OVER",
+			},
+			{
+				SlipID:             fixture.slip.ID,
+				GameID:             game.ID,
+				Market:             "PASS_YDS",
+				Side:               "UNDER",
+				Line:               "187.5",
+				Odds:               -114,
+				Price:              "-114",
+				ResearchPreviewURL: "/research/bet/preview?game_id=" + game.ID + "&side=UNDER",
+			},
+		},
+	})
+	require.NoError(t, err)
+	ouPairedHTML := string(ouPairedBytes)
+	assert.Equal(t, 1, strings.Count(ouPairedHTML, "<details"))
+	assert.Contains(t, ouPairedHTML, `hx-get="/research/bet/preview?game_id=`+game.ID+`&amp;side=OVER"`)
+	assert.NotContains(t, ouPairedHTML, `side=UNDER`)
 }
