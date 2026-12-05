@@ -26,19 +26,19 @@ flowchart LR
 ```
 
 `internal/refresh` owns when outside data comes in. Free/unmetered sources (slate, weather, game summaries/injuries,
-unique week-team rosters, nflverse team/player signals, auto-grading, and slip-leg game logs) refresh
-lazily on authenticated full-page `GET`s via `Kick()`, which returns at once and does the work in the background.
-Metered odds calls are reserved for the one-shot per-game-day pre-fill (`RunPrefill`, triggered automatically on the
-first authenticated full-page visit at or after 6:00 AM `America/New_York` on any scheduled game day while upcoming
-games remain on that date, or via the optional `POST /internal/prefill` fallback), synchronous `RunOnce` in sandbox
-bootstrap, pick-time syncs on `OPEN` slips with upcoming games, and on-demand game prop views. Each source has its own
-staleness window, its own single-flight, and its own failure backoff. Parlay API and The Odds API are the metered
-sources, so each free event list runs before its balances gate the paid calls.
+unique week-team rosters, nflverse team/player signals, auto-grading, and slip-leg game logs) refresh lazily on
+authenticated full-page `GET`s via `Kick()`, which returns at once and does the work in the background. Metered odds
+calls are reserved for the one-shot per-game-day pre-fill (`RunPrefill`, triggered automatically on the first
+authenticated full-page visit at or after 6:00 AM `America/New_York` on any scheduled game day while upcoming games
+remain on that date, or via the optional `POST /internal/prefill` fallback), synchronous `RunOnce` in sandbox bootstrap,
+pick-time syncs on `OPEN` slips with upcoming games, and on-demand game prop views. Each source has its own staleness
+window, its own single-flight, and its own failure backoff. Parlay API and The Odds API are the metered sources, so each
+free event list runs before its balances gate the paid calls.
 
 ## What kicks a sync
 
-`kickOnPage` wraps the app inside `auth.RequireUser` and `groups.Scope`, with CSRF outermost. It calls `Kick()` only
-for an authenticated full-page `GET`:
+`kickOnPage` wraps the app inside `auth.RequireUser` and `groups.Scope`, with CSRF outermost. It calls `Kick()` only for
+an authenticated full-page `GET`:
 
 - not an unauthenticated request (redirected to `/login` before reaching `kickOnPage`);
 - not a non-GET request;
@@ -98,25 +98,25 @@ syncs:
   detaches request cancellation (`context.WithoutCancel`), cancels on server shutdown, is tracked in `s.wg`,
   deduplicates via `singleflight` inside `SyncPickLines` / `SyncPickGame` (10-second timeout), and publishes the week
   (`board-updated` on the pick board) when rows change. Once synced, `sync_state.fetched_at` is fresh, so repeated
-  search keystrokes, tab/sort clicks, and `board-updated` SSE reloads short-circuit in SQLite with zero API calls.
-  While an `OPEN` slip's pick-board stream (`?mode=pick`) is open, production calls `KickPickLines` every 60 seconds
-  through the stream's pre-game odds tick; the same staleness window keeps ticks inside it free, and sandbox omits the
-  tick. `GET /slips/{id}/pick/slate` and locked or graded slips stay strictly read-only.
+  search keystrokes, tab/sort clicks, and `board-updated` SSE reloads short-circuit in SQLite with zero API calls. While
+  an `OPEN` slip's pick-board stream (`?mode=pick`) is open, production calls `KickPickLines` every 60 seconds through
+  the stream's pre-game odds tick; the same staleness window keeps ticks inside it free, and sandbox omits the tick.
+  `GET /slips/{id}/pick/slate` and locked or graded slips stay strictly read-only.
 - **Manual pick refresh:** Tapping "Refresh odds" (`POST /slips/{id}/pick/refresh`) on an `OPEN` slip with upcoming
   games calls `ForcePickRefresh(ctx, weekID, gameID)` synchronously, bypassing the normal staleness windows subject to a
   2-minute cooldown (`pickRefreshCooldown`).
 - **Prop load and research:** Tapping "Load them" on the pick board calls `SyncGameProps(ctx, gameID)`. Research sheets,
   the explorer, and `/research/bet` read cached SQLite only and never sync; the `Load props` tap on a targeted game is
   their one paid path.
-- **Slip-lock export enrichment:** When `POST /slips/{id}/finalize` transitions a slip to `LOCKED`, `slipHandlers.finalize`
-  calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`, tracked in `s.wg`,
-  30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel `marketId` prefixes,
-  collecting only the missing markets (`collectMissingExportMarkets`). After one batched free `Events` call and
-  `TheOddsAPIEnrichFloor` (40-credit) check (`fetchEnrichMatches`), it runs market-scoped, `draftkings,fanduel`-only
-  enrichment via `singleflight`: `odds:lines:enrich:{market}` (`LinesForMarkets`) for missing game-line markets and
-  `odds:props:enrich:{gameID}:{market}` (`EventPropsForMarkets`) per affected game for missing prop markets. When
-  enrichment writes new links, `publishWeek` emits `slip-updated` over SSE so `#slip-export` refreshes automatically.
-  (`GET /slips/{id}/export` stays strictly read-only.)
+- **Slip-lock export enrichment:** When `POST /slips/{id}/finalize` transitions a slip to `LOCKED`,
+  `slipHandlers.finalize` calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`,
+  tracked in `s.wg`, 30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel
+  `marketId` prefixes, collecting only the missing markets (`collectMissingExportMarkets`). After one batched free
+  `Events` call and `TheOddsAPIEnrichFloor` (40-credit) check (`fetchEnrichMatches`), it runs market-scoped,
+  `draftkings,fanduel`-only enrichment via `singleflight`: `odds:lines:enrich:{market}` (`LinesForMarkets`) for missing
+  game-line markets and `odds:props:enrich:{gameID}:{market}` (`EventPropsForMarkets`) per affected game for missing
+  prop markets. When enrichment writes new links, `publishWeek` emits `slip-updated` over SSE so `#slip-export`
+  refreshes automatically. (`GET /slips/{id}/export` stays strictly read-only.)
 - **Viewer-driven fast live refresh:** While an active live SSE stream is open (inside the live window, disabled in
   sandbox mode), the stream's live tick calls `KickLive` on connect and every 25 seconds. `KickLive` detaches request
   cancellation, cancels on server shutdown, is tracked in the service `WaitGroup`, and runs `SyncLive` with a 10-second
@@ -137,8 +137,8 @@ syncs:
    Parlay-only bulk props scoped to today's upcoming games, or all upcoming week games when invoked on a non-game day).
    Otherwise `Kick()` runs `freeSourcesFor` only: one weather source per game, one `espn:summary:{gameID}` and deduped
    week-team `espn:roster:{teamID}` per non-`FINAL` game, the `nflverse:season:{year}` source, the `grade` source, and
-   `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs.
-   `RunOnce()` runs `freeSourcesFor` plus `odds:lines`.
+   `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs. `RunOnce()` runs `freeSourcesFor` plus
+   `odds:lines`.
 
 Within a source, `singleflight` keyed by its `sync_state` source key lets concurrent page loads share one fetch. The
 work inside the flight re-reads the staleness state before fetching, so a load that joined after the first run finished
@@ -181,7 +181,7 @@ Each source records its last successful sync in `sync_state.fetched_at`. A sourc
 | `espn:roster:{teamID}`| NFL team roster                      | 2 h on game days; 6 h otherwise                                                                                         | Never (skipped for `FINAL` games in `Kick()`/`RunPrefill()`/`RunOnce()`) |
 | `espn:summary:{gameID}`| Game summary, key injuries, and live box score | 20 s during viewer-driven live sync (live slip games); 2 min while `LIVE` with active slip legs; 15 min on the game's Eastern date or within 4 h before kickoff; 1 h otherwise | Game status is `FINAL` |
 | `espn:gamelog:{athleteID}`| Athlete season game log and stats | 1 h on game days; 4 h otherwise                                                                                         | Never                                                              |
-| `nflverse:season:{year}` | Season player crosswalk, team EPA, player usage, and snap counts | 6 h on Tuesday, Wednesday, and game days; 24 h otherwise                                        | Not a regular or postseason week, or all games are final and last sync ran > 12 h after latest kickoff |
+| `nflverse:season:{year}` | Season player crosswalk, aliases, team EPA, player usage, and snap counts | 6 h on Tuesday, Wednesday, and game days; 24 h otherwise | Not a regular or postseason week, or all games are final and last sync ran > 12 h after latest kickoff |
 | `grade`            | Auto-grade `PENDING` legs on `FINAL` games | Every pass when `PENDING` legs exist on `FINAL` games                                                                   | No `PENDING` legs on `FINAL` games                                 |
 | `prefill:gameday`  | One-shot per-game-day morning pre-fill marker (`RunPrefill`) | Once per `America/New_York` calendar day (`gameDayPrefillStale`)                                     | Outside 06:00+ ET on a date with upcoming non-`FINAL` games (`gameDayPrefillWindow`), or already recorded for today's Eastern date |
 
@@ -202,9 +202,11 @@ forecast. See [Data sources](../reference/data-sources.md) for the endpoint and 
 `TeamStats`, `PlayerStats`, and `SnapCounts` for `week.Season`, plus fail-soft `FFOpportunity` expected-opportunity
 rows, joins player usage (by GSIS ID), snap counts (by PFR ID), team carry share (`carries / team_carries`), CPOE
 (`passing_cpoe`), and expected opportunity onto ESPN `athlete_id`, and upserts `nflverse_player_ids`,
-`nflverse_team_weeks`, and `nflverse_player_weeks` in one transaction. Unmatched players are omitted, an `FFOpportunity`
-error logs a warning without aborting the sync, and any core fetch failure leaves stored rows and `sync_state` untouched
-so the source enters the 5-minute backoff.
+`nflverse_player_aliases`, `nflverse_team_weeks`, and `nflverse_player_weeks` in one transaction. When new or updated
+aliases land (`aliasChanged`), refresh runs `Store.BackfillCanonicalPlayers` after commit to reconcile previously
+unlinked cached odds and open slip legs. Unmatched players are omitted, an `FFOpportunity` error logs a warning without
+aborting the sync, and any core fetch failure leaves stored rows and `sync_state` untouched so the source enters the
+5-minute backoff.
 
 ## Auto-grading
 
@@ -265,8 +267,8 @@ or game selection targets at most that one game.
   returns no props, or sits below 150 credits, it falls back to The Odds API `EventProps` when at least 25 credits
   remain (`TheOddsAPIFallbackFloor`). During `RunPrefill`, bulk props are Parlay-only and scoped to today's upcoming
   non-`FINAL` games in `America/New_York` (falling back to all upcoming week games only when invoked manually with no
-  upcoming games today). Prop players are canonicalized via batch resolution against `player_matches` and
-  `roster_players`.
+  upcoming games today). Prop players are canonicalized via batch resolution against `player_matches`, `roster_players`,
+  and `nflverse_player_aliases`.
 - `odds:props:enrich:{gameID}:{market}` (`OddsPropsMarketEnrichSource`): Lock-only enrichment
   (`enrichGamePropsForMarkets`) triggered by `KickSlipExportEnrich` when a locked slip's upcoming prop leg lacks a
   DraftKings link or a `42.*` FanDuel link and `max(odds:props:enrich:{gameID}:{market}, odds:props:enrich:{gameID})` is
@@ -322,8 +324,8 @@ After a transaction commits and only when it changed rows, refresh publishes liv
 - `week:{weekID}` for the game board;
 - `slip:{id}` for every slip in that week.
 
-The scoreboard, summary, weather, odds, and nflverse syncs all use the same helper. Publishing after commit means
-a listener never refetches a write that might roll back. A no-op rerun publishes nothing. See
+The scoreboard, summary, weather, odds, and nflverse syncs all use the same helper. Publishing after commit means a
+listener never refetches a write that might roll back. A no-op rerun publishes nothing. See
 [Live updates](live-updates.md) for the hub and the client.
 
 ## Live window
@@ -333,8 +335,8 @@ a listener never refetches a write that might roll back. A no-op rerun publishes
 kickoff was recent, and a scheduled game whose kickoff has passed is not either.
 
 The check reads the week's games with a 5 second timeout; a read error returns false, so the stream falls back to the
-idle deadline. A locked slip's kickoff wake-up reconnects at the next kickoff, so the server picks this window and starts
-its 25-second tick. The stream's live deadline is 15 minutes; see [Live updates](live-updates.md).
+idle deadline. A locked slip's kickoff wake-up reconnects at the next kickoff, so the server picks this window and
+starts its 25-second tick. The stream's live deadline is 15 minutes; see [Live updates](live-updates.md).
 
 ## Guardrails
 

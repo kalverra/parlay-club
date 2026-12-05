@@ -2,11 +2,18 @@
 
 ## Done
 
-### Task 3: Add `WithAliases([]NFLversePlayerAlias)` and `matchFromAlias` to `db.BatchPlayerResolver` in `internal/db/canonical_players.go` (preserving manual-match and exact-roster precedence, matchup/team-hint scoping, unique-candidate collision refusal, and safe `manual = 0` caching), and add unit tests in `internal/db/players_test.go`.
+### Task 3: Add `WithAliases` and `matchFromAlias` to `db.BatchPlayerResolver`
 
-- Added `WithAliases([]NFLversePlayerAlias)` to `db.BatchPlayerResolver` in `internal/db/canonical_players.go`, mapping normalized aliases to preloaded roster players by ESPN athlete ID while ignoring off-roster athletes and deduplicating per `(norm, athleteID)`.
-- Added `matchFromAlias` and shared candidate filtering/caching helpers (`filterRosterCandidates`, `pickRosterCandidate`, `hasAmbiguousMatchupCandidates`, `recordNewMatch`, `resolvedFromRoster`) preserving manual-match and exact-roster precedence, matchup/team-hint scoping, unique-candidate collision refusal, and safe `manual = 0` caching.
-- Added `TestBatchPlayerResolverAliases` in `internal/db/players_test.go` covering alias resolution, exact-roster precedence, matchup and same-team collision refusal, off-game scoping, non-manual cache refusal, and `manual = 1` precedence.
+- Added `WithAliases([]NFLversePlayerAlias)` to `db.BatchPlayerResolver` in `internal/db/canonical_players.go`, mapping
+  normalized aliases to preloaded roster players by ESPN athlete ID while ignoring off-roster athletes and deduplicating
+  per `(norm, athleteID)`.
+- Added `matchFromAlias` and shared candidate filtering/caching helpers (`filterRosterCandidates`,
+  `pickRosterCandidate`, `hasAmbiguousMatchupCandidates`, `recordNewMatch`, `resolvedFromRoster`) preserving
+  manual-match and exact-roster precedence, matchup/team-hint scoping, unique-candidate collision refusal, and safe
+  `manual = 0` caching.
+- Added `TestBatchPlayerResolverAliases` in `internal/db/players_test.go` covering alias resolution, exact-roster
+  precedence, matchup and same-team collision refusal, off-game scoping, non-manual cache refusal, and `manual = 1`
+  precedence.
 
 ## Deviations
 
@@ -20,7 +27,8 @@ None.
 
 ### Task 3
 
-`BatchPlayerResolver.WithAliases` is ready for `Store.ResolvePlayerMatch` (`internal/db/players.go`) and `BackfillCanonicalPlayers` (`internal/db/canonical_backfill.go`) in Task 4.
+`BatchPlayerResolver.WithAliases` is ready for `Store.ResolvePlayerMatch` (`internal/db/players.go`) and
+`BackfillCanonicalPlayers` (`internal/db/canonical_backfill.go`) in Task 4.
 
 ## Files touched
 
@@ -31,7 +39,7 @@ None.
 
 ## Run log
 
-- Mode: 
+- Mode:
 - Checkpoints: task-3
 - Verify: verify passed: no checks configured
 - Rounds used: 1 of 2; verify failures: 0

@@ -9,8 +9,8 @@ tags: [sandbox, replay, fixtures, fallbacks, testing, espn, weather, parlay-api,
 # Sandbox replay
 
 `internal/sandbox` replays saved provider responses through the ordinary ESPN, Open-Meteo, Parlay API, and nflverse
-clients. It has two parts: an `http.RoundTripper` that answers only registered requests, and a registry that
-preloads the week 9 response files.
+clients. It has two parts: an `http.RoundTripper` that answers only registered requests, and a registry that preloads
+the week 9 response files.
 
 ## Fail-closed transport
 
@@ -28,7 +28,8 @@ their `*http.Client` changes.
   safe for the concurrent source goroutines.
 - Nothing in the transport touches the response archive. The sandbox client's transport is the replay transport, not an
   `archive.Transport` wrapper, so replayed HTTP calls never enter `api_responses`. (Pre-kickoff archive rows for the
-  Record Book are seeded separately by `SeedHistory`; see [Record Book history and archive seeding](#record-book-history-and-archive-seeding).)
+  Record Book are seeded separately by `SeedHistory`; see
+  [Record Book history and archive seeding](#record-book-history-and-archive-seeding).)
 
 `SetStage` switches the snapshot set for later requests. Four stages are registered: `morning`, `early-loss`,
 `all-clear`, and `sunday-complete`. Each stage has a complete response set, including its own scoreboard snapshot and
@@ -38,14 +39,14 @@ the supporting lines, props, and forecasts that are due at its clock.
 
 `SUNDAY_SANDBOX=1` makes `cmd/server` build `sandbox.Week9` from the checkout root before it mounts any route. One
 `http.Client` with the replay transport becomes the transport for the ordinary ESPN, weather, Parlay API, and nflverse
-clients. The Parlay API client gets a synthetic key and no fallback provider, so a real key from `.env` is never
-passed. Sandbox mode also skips Google provider construction and forces the dev sign-in form.
+clients. The Parlay API client gets a synthetic key and no fallback provider, so a real key from `.env` is never passed.
+Sandbox mode also skips Google provider construction and forces the dev sign-in form.
 
-A fresh sandbox database runs `refresh.Service.RunOnce` before the server listens: the scoreboard first, then
-the weather, lines, and nflverse sources, all synchronously. Startup then writes a `morning` row with the
-scenario clock to the sandbox-only `sandbox_state` table. A later boot reads that row, restores the stage and clock, and
-does not rebuild. The schema migrations stay untouched and ordinary dev keeps its own database file; sandbox mode
-ignores `DB_PATH`. See [Persistence](../concepts/persistence.md).
+A fresh sandbox database runs `refresh.Service.RunOnce` before the server listens: the scoreboard first, then the
+weather, lines, and nflverse sources, all synchronously. Startup then writes a `morning` row with the scenario clock to
+the sandbox-only `sandbox_state` table. A later boot reads that row, restores the stage and clock, and does not rebuild.
+The schema migrations stay untouched and ordinary dev keeps its own database file; sandbox mode ignores `DB_PATH`. See
+[Persistence](../concepts/persistence.md).
 
 The sandbox scenario clock is `2026-11-08T13:00:00Z` on a first boot: the week 9 Sunday morning. Refresh, slips, and the
 web handlers share it; auth cookies and SSE timers stay on real time. See [Data refresh](../concepts/data-refresh.md). A
@@ -55,8 +56,9 @@ later stage moves the same clock to its fixed instant.
 
 The controls page and `POST /dev/sandbox/stage` select one of four situations. Every stage rebuilds the morning baseline
 first, so each control works from any previous state. It then sets the scenario clock and replay stage, saves that
-state, finalizes the shared slip when the stage locks it, runs the real refresh synchronously, and records the manifest's scripted manual grades
-through `slips.Service.SetLegResult`. It never infers a grade from a score or writes a result column directly.
+state, finalizes the shared slip when the stage locks it, runs the real refresh synchronously, and records the
+manifest's scripted manual grades through `slips.Service.SetLegResult`. It never infers a grade from a score or writes a
+result column directly.
 
 | Stage | Clock | Visible state |
 | --- | --- | --- |
@@ -65,7 +67,9 @@ through `slips.Service.SetLegResult`. It never infers a grade from a score or wr
 | `all-clear` | `2026-11-09T05:00:00Z` | Every Thursday and Sunday game final with real scores; Monday night upcoming; slip locked; all six picks scripted `WON`; slip `WON`. |
 | `sunday-complete` | `2026-11-10T04:30:00Z` | Every Sunday and Monday game final with real scores; slip locked; all six picks scripted `WON`. |
 
-The scripted picks (`CIN ML`, `KC -9.5`, `GB ML`, `LAR -4.5`, `Under 52.5` CIN/ATL, `Over 44.5` GB/NE) all align with the real Week 9 final results at `all-clear` and `sunday-complete`. `early-loss` still scripts `LegAdaBengalsML` as `LOST` via `slips.Service.SetLegResult` to demonstrate a settled lost slip while later games remain pending.
+The scripted picks (`CIN ML`, `KC -9.5`, `GB ML`, `LAR -4.5`, `Under 52.5` CIN/ATL, `Over 44.5` GB/NE) all align with
+the real Week 9 final results at `all-clear` and `sunday-complete`. `early-loss` still scripts `LegAdaBengalsML` as
+`LOST` via `slips.Service.SetLegResult` to demonstrate a settled lost slip while later games remain pending.
 
 A stage change removes and recreates the seeded people, so the handler reissues the same browser's real session and
 group cookies. The route answers `HX-Refresh`, and the controller publishes the normal week and slip signals after the
@@ -89,8 +93,8 @@ or personas in place without navigating to `/dev/sandbox`:
   `sandbox-drawer` partial (`Cache-Control: no-store`) with:
   - stage buttons grouped by phase (`Before game` for `morning`, `During game` for `early-loss`, `After games` for
     `all-clear` and `sunday-complete`) posting to `POST /dev/sandbox/stage`;
-  - persona buttons (`Ada`, `Ben`, `Cleo`, `Dex`) posting to `POST /dev/sandbox/persona`, plus the shared outsider invite
-    link (`/join/{token}`) when viewing Dex or when an invite token is active;
+  - persona buttons (`Ada`, `Ben`, `Cleo`, `Dex`) posting to `POST /dev/sandbox/persona`, plus the shared outsider
+    invite link (`/join/{token}`) when viewing Dex or when an invite token is active;
   - `Send reminders` (`POST /dev/sandbox/reminders`), `Reset to morning` (`POST /dev/sandbox/reset`), and a link to
     `/dev/sandbox`.
 
@@ -107,8 +111,8 @@ One reset:
 
 1. sets the scenario to the `morning` stage and saves that stage and clock;
 2. clears every disposable table (`api_responses`, `api_bodies`, activity, wagers, legs, slip members, slips, player
-   research, player matches, `nflverse_player_weeks`, `nflverse_team_weeks`, `nflverse_player_ids`, odds,
-   games, weeks, group members, groups, users, and `sync_state`) in one transaction;
+   research, player matches, `nflverse_player_weeks`, `nflverse_team_weeks`, `nflverse_player_aliases`,
+   `nflverse_player_ids`, odds, games, weeks, group members, groups, users, and `sync_state`) in one transaction;
 3. clears the refresh service's in-memory failure backoff and runs the real morning ingest synchronously;
 4. signs in three fixed `.test` personas through `auth.SignIn`, creates one shared group, and adds the other two through
    the normal invite join;
@@ -137,32 +141,31 @@ pre-kickoff `api_responses` / `api_bodies` rows and completed prior-week data di
 `rebuildMorning` (right after `SeedScenario` and before `replay.Cache.InvalidateAll`). This lets `internal/replay`
 compute `Parlay grade`, leg `Price tag`, and `Process vs. Outcome` stamps through the normal production replay path.
 
-- **Prior completed weeks (Weeks 5–8):** `SeedHistory` creates four completed weeks (`2026`, regular season) with
-  three final games per week (`NYJ @ KC`, `WSH @ LAR`, `NE @ GB`), one `GRADED` slip per week (`Week 5 Sandbox` through
+- **Prior completed weeks (Weeks 5–8):** `SeedHistory` creates four completed weeks (`2026`, regular season) with three
+  final games per week (`NYJ @ KC`, `WSH @ LAR`, `NE @ GB`), one `GRADED` slip per week (`Week 5 Sandbox` through
   `Week 8 Sandbox`), and 6 decided legs per slip (8 decided legs per shared persona `Ada`, `Ben`, and `Cleo`, clearing
   `MinDecidedLegs` of 6). That gives `Sunday Sandbox` a `2-2-0` Record Book on `morning` boot and reset, and `3-2-0`
   once Week 9 settles as `WON` at `all-clear` or `sunday-complete`.
-- **Quadrants, tags, votes, and wagers:** The four prior slips cover all four `Process vs. Outcome` quadrants (`Clean Hit`
-  in Week 5, `Total Bailout` in Week 6, `Tough Beat` in Week 7, and `Book Donation` in Week 8), a sole-loser `Parlay
-  Terrorist` loss on Cleo in Week 7, `leg_votes` exercising `Told You So` and `Fraud`, and personal `wagers` (with
-  stakes, combined odds, optional boosts, and protection fees) exercising Dollar P/L on `/record` and
+- **Quadrants, tags, votes, and wagers:** The four prior slips cover all four `Process vs. Outcome` quadrants
+  (`Clean Hit` in Week 5, `Total Bailout` in Week 6, `Tough Beat` in Week 7, and `Book Donation` in Week 8), a
+  sole-loser `Parlay Terrorist` loss on Cleo in Week 7, `leg_votes` exercising `Told You So` and `Fraud`, and personal
+  `wagers` (with stakes, combined odds, optional boosts, and protection fees) exercising Dollar P/L on `/record` and
   `/record/members/{id}`.
 - **Pre-kickoff archive seeding:** For each prior week (Weeks 5–8), `SeedHistory` calls `store.SaveAPIResponse` with
   `FetchedAt` set to `kickoff - 2h` for synthetic Pinnacle `odds:lines` and the 10 captured `espn:roster:{id}` fixtures
   from the registry. For the active Week 9, it archives `parlay-week-9-lines` (`odds:lines`) and the same 10
   `espn:roster:{id}` fixtures at `MorningTime()` (`2026-11-08T13:00:00Z`), strictly before the Sunday/Monday kickoffs
-  referenced by the active slip. In total, 55 `api_responses` rows are seeded (`1` `odds:lines` + `10` `espn:roster:{id}`
-  rows per week across Weeks 5–9).
+  referenced by the active slip. In total, 55 `api_responses` rows are seeded (`1` `odds:lines` + `10`
+  `espn:roster:{id}` rows per week across Weeks 5–9).
 
 ## Week 9 registry
 
 `sandbox.Week9(fsys)` preloads every fixture from an `fs.FS` rooted at the repository, so the registry references the
 saved source files instead of copying large bodies. The morning set is the full scheduled slate, game lines, every
-outdoor forecast, lazy prop boards across five representative Week 9 games (the featured game plus four early, late,
-and primetime games), and the research answers those boards need: all 10 team rosters, all 5 game summaries, and the
-16 player game logs behind them. Each later stage reuses those supporting
-files with its stage name and swaps in a same-week scoreboard snapshot, so lines, props, and due forecasts still
-replay at that stage's clock.
+outdoor forecast, lazy prop boards across five representative Week 9 games (the featured game plus four early, late, and
+primetime games), and the research answers those boards need: all 10 team rosters, all 5 game summaries, and the 16
+player game logs behind them. Each later stage reuses those supporting files with its stage name and swaps in a
+same-week scoreboard snapshot, so lines, props, and due forecasts still replay at that stage's clock.
 
 | Fixture | Request | File | Provenance |
 | --- | --- | --- | --- |
@@ -189,16 +192,16 @@ The four indoor week 9 venues need no forecast. `forecast_highmark.json` remains
 fixtures: the 53 morning responses plus a 53-response set for each of the three later stages (189 captured and 23
 derived).
 
-Five Week 9 games (`401873038` featured, plus `401873045`, `401873043`, `401873049`, and `401873050`) have full
-prop boards, both team rosters (10 teams total), ESPN game summaries with injury reports (5 games total), and last-5
-player game logs (16 athletes across those prop boards). Opening any of those games resolves real players, injury
-reports, and game logs instead of showing empty states. On the featured game (`401873038`), Joe Mixon has prop lines
-but is not on the captured Bengals roster, so his lines stay unmatched and exercise the manual-match flow.
+Five Week 9 games (`401873038` featured, plus `401873045`, `401873043`, `401873049`, and `401873050`) have full prop
+boards, both team rosters (10 teams total), ESPN game summaries with injury reports (5 games total), and last-5 player
+game logs (16 athletes across those prop boards). Opening any of those games resolves real players, injury reports, and
+game logs instead of showing empty states. On the featured game (`401873038`), Joe Mixon has prop lines but is not on
+the captured Bengals roster, so his lines stay unmatched and exercise the manual-match flow.
 
 ### Deterministic stage derivation
 
-`internal/sandbox/derive.go` exposes `DeriveScoreboard(finalJSON, stage, clock)` so the registry keeps a single
-unedited final ESPN capture (`scoreboard_week9_final.json`, 15 final games) as the source of truth:
+`internal/sandbox/derive.go` exposes `DeriveScoreboard(finalJSON, stage, clock)` so the registry keeps a single unedited
+final ESPN capture (`scoreboard_week9_final.json`, 15 final games) as the source of truth:
 
 - `sunday-complete` returns a byte-identical clone of `scoreboard_week9_final.json` (`Captured`).
 - `morning`, `early-loss`, and `all-clear` preserve top-level provider metadata, teams, venues, broadcasts, and IDs
@@ -243,17 +246,17 @@ and the roster-grounded prop boards fill gaps without pretending a provider sent
 The seven Parlay API fixtures (events, game lines, and the five `/props` boards) carry `X-Requests-Remaining`,
 `X-Requests-Used`, and `X-Requests-Last`. Remaining starts at 620 after the free event list, falls to 617 when the
 3-credit line call is bought, and sits at 614 on each `/props` response. Those balances sit above
-`refresh.OddsLinesFloor` (50) and `refresh.OddsPropsFloor` (150), so the
-normal event, line, and lazy prop paths enforce their floors instead of silently skipping work.
+`refresh.OddsLinesFloor` (50) and `refresh.OddsPropsFloor` (150), so the normal event, line, and lazy prop paths enforce
+their floors instead of silently skipping work.
 
 ## Adding a response
 
 1. Save the real body under the matching `internal/ingest/{source}/testdata/` directory. Trim it only by removing whole
    events or rows, and update that directory's README.
-2. Add a `sandbox.Fixture` to `morningFixtures` or `week9Weather` with the exact method, URL,
-   query, stage, and provenance. A derived file must explain what it was built from in `Note`. Stage scoreboards are
-   derived in `week9Fixtures` via `DeriveScoreboard` from `scoreboard_week9_final.json`, and `stageFixtures` reuses the
-   morning supporting responses under each stage.
+2. Add a `sandbox.Fixture` to `morningFixtures` or `week9Weather` with the exact method, URL, query, stage, and
+   provenance. A derived file must explain what it was built from in `Note`. Stage scoreboards are derived in
+   `week9Fixtures` via `DeriveScoreboard` from `scoreboard_week9_final.json`, and `stageFixtures` reuses the morning
+   supporting responses under each stage.
 3. If the request is an optional surface that most games do not capture, add a `sandbox.Fallback` to `week9Fallbacks`
    instead, with a provider-shaped empty body and a note saying why the scenario leaves it empty.
 4. Run `go test ./internal/sandbox`. The tests drive the real clients, so a changed query, week, team name, or kickoff
@@ -268,10 +271,12 @@ determinism, and invalid input handling.
 `internal/sandbox/sandbox_test.go` covers the replay end to end:
 
 - the ESPN scoreboard parses all 15 Thursday, Sunday, and Monday games for week 9;
-- each later stage parses its own coherent slate: 1 live game, 1 Thursday final, and 13 scheduled at `early-loss`;
-  14 finals with the Monday game still scheduled at `all-clear`; and 15 finals at `sunday-complete`;
-- Parlay API's event list matches all 14 Sunday/Monday games and the 3-credit line board parses every market with its saved credits;
-- all 10 outdoor kickoffs resolve three-hour forecasts from real Open-Meteo captures (`forecast_lumen.json` and 9 archive captures);
+- each later stage parses its own coherent slate: 1 live game, 1 Thursday final, and 13 scheduled at `early-loss`; 14
+  finals with the Monday game still scheduled at `all-clear`; and 15 finals at `sunday-complete`;
+- Parlay API's event list matches all 14 Sunday/Monday games and the 3-credit line board parses every market with its
+  saved credits;
+- all 10 outdoor kickoffs resolve three-hour forecasts from real Open-Meteo captures (`forecast_lumen.json` and 9
+  archive captures);
 - nflverse replays the 2026 player crosswalk, team stats, player stats, snap counts, and expected points;
 - the five covered prop boards parse through Parlay API's flat `/props` shape;
 - the 10 covered teams' rosters parse, the 5 game summaries yield key-position injuries, and the 16 prop-board athletes
@@ -290,13 +295,13 @@ clients and refresh, asserts the whole morning landed offline with only the seed
 without re-fetching. It also resets twice and compares the people, memberships, slip, legs, results, activity, games,
 and sync state; proves the seeded people and slip are real service rows; checks that manual edits and a stale failure
 backoff disappear; shows a sentinel normal dev file is untouched; observes the post-commit week and slip signals; and
-proves the signed-in persona keeps a working session and shared group after reset. `TestSandboxRecordBookReflectsGradedStages`
-verifies `/record` and `/record/members/{id}` render qualified members, earned tags, Dollar P/L, `Sole killer`, and
-replayed `Parlay grade` + `Process vs. Outcome` stamps after boot, stage transitions, and reset. One server test opens
-the featured game the way a browser does: it syncs props, resolves Joe Burrow against the replayed roster, reads the
-injury report, and fetches his game log, so a missing research fixture fails the suite instead of only showing up in the
-logs. Another opens a non-featured game and checks that its props and research land as empty rather than failing the
-sync.
+proves the signed-in persona keeps a working session and shared group after reset.
+`TestSandboxRecordBookReflectsGradedStages` verifies `/record` and `/record/members/{id}` render qualified members,
+earned tags, Dollar P/L, `Sole killer`, and replayed `Parlay grade` + `Process vs. Outcome` stamps after boot, stage
+transitions, and reset. One server test opens the featured game the way a browser does: it syncs props, resolves Joe
+Burrow against the replayed roster, reads the injury report, and fetches his game log, so a missing research fixture
+fails the suite instead of only showing up in the logs. Another opens a non-featured game and checks that its props and
+research land as empty rather than failing the sync.
 
 For stages, the server tests select each target directly and in sequence, reset back to morning, and check that early
 loss settles the slip `LOST` while five legs stay pending, all-clear wins every leg with every Thursday and Sunday game

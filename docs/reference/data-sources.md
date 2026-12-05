@@ -105,9 +105,9 @@ With no params it returns the current week. For a specific week: `?seasontype={2
 - Walks regular-season and postseason event rows for the current season, most recent first.
 - Counts `GamesPlayed`, populates `Markets map[string][]float64` for `PASS_YDS`, `PASS_TDS`, `RUSH_YDS`, `RUSH_ATT`,
   `REC_YDS`, `RECEPTIONS`, `ANYTIME_TD` (rushing + receiving + return TDs), `RUSH_REC_YDS` (rushing + receiving yards,
-  emitted whenever either yard column exists with a missing column counted as zero), and `KICKER_PTS` (`FG made * 3 + XP
-  made`), and decodes the top-level `events` map into `Entries []GameLogEntry` (`EventID`, `Week`, `Opponent`, `AtVs`,
-  `Result`, `Score`) aligned 1:1 with `Markets` and persisted in `player_gamelogs.games_json`.
+  emitted whenever either yard column exists with a missing column counted as zero), and `KICKER_PTS`
+  (`FG made * 3 + XP made`), and decodes the top-level `events` map into `Entries []GameLogEntry` (`EventID`, `Week`,
+  `Opponent`, `AtVs`, `Result`, `Score`) aligned 1:1 with `Markets` and persisted in `player_gamelogs.games_json`.
 
 ## Open-Meteo (free, no auth)
 
@@ -272,12 +272,13 @@ date's upcoming games—or all upcoming week games when invoked manually via the
 fallback on a non-game day—with 15-minute idempotency) and runs on demand when someone opens an upcoming game on an
 `OPEN` slip's pick board, taps "Load them" or "Refresh odds", or opens a research view. Browsing (`RunPrefill`,
 `SyncGameProps`, `SyncPickGame`, `ForcePickRefresh`, and research views) stays Parlay-only whenever Parlay API succeeds
-with props; `KickSlipExportEnrich` runs lock-only, market-scoped enrichment via `odds:props:enrich:{game}:{market}` without
-re-calling Parlay API. `odds:props:{game}` is stale after 30 minutes on the game's Eastern date or within 6 hours of
-kickoff, and 2 hours otherwise (subject to a 2-minute cooldown on manual refresh), and is skipped once kickoff has
-passed. Before matching players, it syncs rosters for both teams (`espn:roster:{team}`). It checks the Parlay API
+with props; `KickSlipExportEnrich` runs lock-only, market-scoped enrichment via `odds:props:enrich:{game}:{market}`
+without re-calling Parlay API. `odds:props:{game}` is stale after 30 minutes on the game's Eastern date or within 6
+hours of kickoff, and 2 hours otherwise (subject to a 2-minute cooldown on manual refresh), and is skipped once kickoff
+has passed. Before matching players, it syncs rosters for both teams (`espn:roster:{team}`). It checks the Parlay API
 150-credit floor (`OddsPropsFloor`), calls `Client.Props`, maps `TEAM_TOTAL` to the game's team abbreviation, and
-canonicalizes player names and teams via batch resolution against `player_matches` and `roster_players`.
+canonicalizes player names and teams via batch resolution against `player_matches`, `roster_players`, and
+`nflverse_player_aliases`.
 
 ## The Odds API (free tier: 500 credits/month)
 
@@ -311,16 +312,17 @@ Refresh keeps browsing, pre-fill, and pick-time syncs Parlay-only whenever Parla
 on lock-time enrichment or as fallback:
 
 - **Enrichment (lock-only, market-scoped).** When `KickSlipExportEnrich` runs on a locked slip, it inspects upcoming
-  legs for missing DraftKings links or non-`42` FanDuel `marketId` prefixes (`odds.PreferredFanDuelMarketPrefix = "42"`),
-  runs one free `/events` check to verify `refresh.TheOddsAPIEnrichFloor` (40 credits) and match all affected games, and
-  calls `LinesForMarkets` (for missing game-line markets) and/or per-game `EventPropsForMarkets` (for missing prop
-  markets) scoped to `draftkings,fanduel`. A primary row with no link—or a FanDuel row with a non-`42` `marketId` prefix
-  when The Odds API carries a `42.*` link—adopts The Odds API's `link`, `sid`, and `event_sid`. If the linked line
-  differs, the row also adopts The Odds API's line and price, so the stored line matches the deep link. A primary row
-  that already has a valid `42.*` link keeps its line, price, and link; a missing sid backfills only when the lines
-  match, and a missing event sid always backfills. Selections only The Odds API quotes are appended, filling missing
-  books and markets. `Store.UpsertOdds` preserves stored `link`, `sid`, and `event_sid` when a later Parlay-only refresh
-  upserts `NULL` on an unchanged line, and clears stale `link`/`sid` (while preserving `event_sid`) if the line moves.
+  legs for missing DraftKings links or non-`42` FanDuel `marketId` prefixes
+  (`odds.PreferredFanDuelMarketPrefix = "42"`), runs one free `/events` check to verify `refresh.TheOddsAPIEnrichFloor`
+  (40 credits) and match all affected games, and calls `LinesForMarkets` (for missing game-line markets) and/or per-game
+  `EventPropsForMarkets` (for missing prop markets) scoped to `draftkings,fanduel`. A primary row with no link—or a
+  FanDuel row with a non-`42` `marketId` prefix when The Odds API carries a `42.*` link—adopts The Odds API's `link`,
+  `sid`, and `event_sid`. If the linked line differs, the row also adopts The Odds API's line and price, so the stored
+  line matches the deep link. A primary row that already has a valid `42.*` link keeps its line, price, and link; a
+  missing sid backfills only when the lines match, and a missing event sid always backfills. Selections only The Odds
+  API quotes are appended, filling missing books and markets. `Store.UpsertOdds` preserves stored `link`, `sid`, and
+  `event_sid` when a later Parlay-only refresh upserts `NULL` on an unchanged line, and clears stale `link`/`sid` (while
+  preserving `event_sid`) if the line moves.
 - **Fallback.** When Parlay API is unconfigured, errors, sits below its floor, or returns zero rows, The Odds API serves
   the whole week (`Lines`, 3 credits) or game (`EventProps`, 10 credits) if it has at least 25 credits
   (`refresh.TheOddsAPIFallbackFloor`). Its event IDs fill `games.odds_event_id` only for games that have no stored ID,
@@ -339,13 +341,13 @@ GET /events/{id}/odds?bookmakers=draftkings,fanduel&markets={missing prop market
 ```
 
 The call costs 1 credit per market returned, unlike Parlay API's flat 3-credit `/props`. `Client.EventProps` fetches all
-10 prop markets across `regions=us` (10 credits) for fallback, while `Client.EventPropsForMarkets(ctx, eventID, markets,
-bookmakers)` fetches only the requested prop markets and `bookmakers=draftkings,fanduel` for lock-time enrichment (1
-credit per missing market). Both map `bookmakers[].markets[].outcomes[]` into `Prop` rows and copy `bookmakers[].sid`
-into `Prop.EventSid`.
+10 prop markets across `regions=us` (10 credits) for fallback, while
+`Client.EventPropsForMarkets(ctx, eventID, markets, bookmakers)` fetches only the requested prop markets and
+`bookmakers=draftkings,fanduel` for lock-time enrichment (1 credit per missing market). Both map
+`bookmakers[].markets[].outcomes[]` into `Prop` rows and copy `bookmakers[].sid` into `Prop.EventSid`.
 
-In `odds:props:{game}` and `odds:props:enrich:{game}:{market}`, `odds.MergeProps` merges a Parlay API board with a per-event
-board from The Odds API, deduplicating any primary collisions on
+In `odds:props:{game}` and `odds:props:enrich:{game}:{market}`, `odds.MergeProps` merges a Parlay API board with a
+per-event board from The Odds API, deduplicating any primary collisions on
 `(book, market_type, team, normalizePropSubject(player_name), side)` (matching punctuation and generational-suffix
 variants such as `"D.J. Moore"` / `"DJ Moore"` and `"Kenneth Walker III"` / `"Kenneth Walker"`, preferring linked rows,
 then prices closest to `-110`):
@@ -353,26 +355,26 @@ then prices closest to `-110`):
 - **Enrichment (lock-only, market-scoped).** When `KickSlipExportEnrich` finds upcoming prop legs on a locked slip
   missing DraftKings links or `42.*` FanDuel links and The Odds API has at least 40 credits (`TheOddsAPIEnrichFloor`),
   refresh calls `EventPropsForMarkets` per affected game for only those missing markets and `draftkings,fanduel`, merges
-  against existing current prop rows at a unified `FetchedAt`, and records
-  `odds:props:enrich:{game}:{market}` in one transaction without bumping `odds:props:{game}`. Unlinked primary rows (and FanDuel rows carrying a non-`42` `marketId`
-  prefix when The Odds API carries `42.*`) gain `link`, `sid`, and `event_sid` (and adopt the linked line and price if
-  they differ).
+  against existing current prop rows at a unified `FetchedAt`, and records `odds:props:enrich:{game}:{market}` in one
+  transaction without bumping `odds:props:{game}`. Unlinked primary rows (and FanDuel rows carrying a non-`42`
+  `marketId` prefix when The Odds API carries `42.*`) gain `link`, `sid`, and `event_sid` (and adopt the linked line and
+  price if they differ).
 - **Fallback.** When Parlay API is unconfigured, errors, returns no props, or sits below 150 credits, The Odds API
   serves the game's props via `EventProps` if it has at least 25 credits (`TheOddsAPIFallbackFloor`).
 
 ## nflverse (free, no auth)
 
 Base: `https://github.com/nflverse/nflverse-data/releases/download` (`DefaultBaseURL`), with `FFOpportunity` reading
-from `https://github.com/ffverse/ffopportunity/releases/download/latest-data` (`DefaultFFOpportunityBaseURL`) when
-using `DefaultBaseURL`. The data comes from public GitHub releases and needs no key or account.
-`nflverse.NewClient(baseURL, httpClient)` defaults an empty base URL to `DefaultBaseURL` and a nil client to a 30
-second timeout, sends `User-Agent: parlay-club`, and parses every CSV by header name. A missing required column or
-non-numeric cell is an error; optional columns (`passing_cpoe` on player stats, `season_type` on `ep_weekly`) are read
-when present.
+from `https://github.com/ffverse/ffopportunity/releases/download/latest-data` (`DefaultFFOpportunityBaseURL`) when using
+`DefaultBaseURL`. The data comes from public GitHub releases and needs no key or account.
+`nflverse.NewClient(baseURL, httpClient)` defaults an empty base URL to `DefaultBaseURL` and a nil client to a 30 second
+timeout, sends `User-Agent: parlay-club`, and parses every CSV by header name. A missing required column or non-numeric
+cell is an error; optional columns (`first_name`, `common_first_name`, `football_name`, and `last_name` on
+`players.csv`, `passing_cpoe` on player stats, `season_type` on `ep_weekly`) are read when present.
 
 | Method | Path | Key columns / behavior |
 | --- | --- | --- |
-| `Players(ctx)` | `GET /players/players.csv` | Maps `gsis_id`, `pfr_id`, and `espn_id` (plus `display_name`, `latest_team`, `position`); skips rows missing `gsis_id` or `espn_id`. |
+| `Players(ctx)` | `GET /players/players.csv` | Maps `gsis_id`, `pfr_id`, and `espn_id` (plus `display_name`, `latest_team`, `position`, and optional `first_name`, `common_first_name`, `football_name`, `last_name`); skips rows missing `gsis_id` or `espn_id`. |
 | `TeamStats(ctx, season)` | `GET /stats_team/stats_team_week_{season}.csv` | Reads `season`, `week`, `season_type`, `team`, `opponent_team`, `passing_epa`, `rushing_epa`, `attempts`, `carries`, `passing_yards`, `rushing_yards`, and joins each game's opponent row onto `OppPassingEPA`, `OppRushingEPA`, `OppAttempts`, `OppCarries`, `OppPassingYards`, and `OppRushingYards`. |
 | `PlayerStats(ctx, season)` | `GET /stats_player/stats_player_week_{season}.csv` | Reads `player_id` (GSIS ID), `player_display_name` (falling back to `player_name`), `position` (`FB`/`HB` normalized to `RB`), `team`, `opponent_team` (mapped via `mapTeam`), `season`, `week`, `season_type`, `target_share`, `air_yards_share`, `wopr`, `passing_epa`, optional `passing_cpoe`, `rushing_epa`, `receiving_epa`, `targets`, `carries`, `attempts`, `receptions`, yard/TD counts (`passing_*`, `rushing_*`, `receiving_*`), `fg_made`, and `pat_made` (stored as `kicker_pts = 3*fg_made + pat_made`); skips rows missing identity cells and defaults blank/`NA` optional stat cells to `0`. |
 | `SnapCounts(ctx, season)` | `GET /snap_counts/snap_counts_{season}.csv` | Reads `pfr_player_id`, `player`, `team`, `season`, `game_type` (`REG`, `POST`, `WC`, `DIV`, `CON`, `SB`, `PRE`), `week`, `offense_snaps`, and `offense_pct`. |
@@ -383,13 +385,16 @@ when present.
   map to `2`.
 - Team abbreviations that differ from ESPN normalize via `mapTeam`: `JAC` → `JAX`, `LA` → `LAR`, `OAK` → `LV`, `SD` →
   `LAC`, `STL` → `LAR`, and `WAS` → `WSH`.
-- Refresh writes regular and postseason rows for the active season into `nflverse_player_ids`, `nflverse_team_weeks`,
-  and `nflverse_player_weeks` under `nflverse:season:{year}`, deriving `carry_share` (`carries / team_carries`),
-  copying `passing_cpoe` to `cpoe`, and merging `FFOpportunity` expected yards, receptions, and touchdowns onto
-  `espn_id` (or logging a warning and continuing without expected opportunity on error); see
+- Refresh writes regular and postseason rows for the active season into `nflverse_player_ids`, `nflverse_player_aliases`
+  (normalized `display_name`, `first_name + last_name`, `common_first_name + last_name`, and `football_name + last_name`
+  variants per `espn_id`), `nflverse_team_weeks`, and `nflverse_player_weeks` under `nflverse:season:{year}`, deriving
+  `carry_share` (`carries / team_carries`), copying `passing_cpoe` to `cpoe`, and merging `FFOpportunity` expected
+  yards, receptions, and touchdowns onto `espn_id` (or logging a warning and continuing without expected opportunity on
+  error). When `nflverse_player_aliases` changes (`aliasChanged`), refresh runs `db.BackfillCanonicalPlayers` after
+  commit to reconcile previously unlinked cached odds and open slip legs; see
   [Data refresh](../concepts/data-refresh.md). Bulk `nflverse` responses are not archived in `api_responses` or
-  `api_bodies`. Real 2026 fixtures saved on 2026-11-15 (and `ep_weekly_2026.csv` saved on
-  2026-11-25) live in `internal/ingest/nflverse/testdata/`.
+  `api_bodies`. Real 2026 fixtures saved on 2026-11-15 (and `ep_weekly_2026.csv` saved on 2026-11-25) live in
+  `internal/ingest/nflverse/testdata/`.
 
 ## Player matching
 
@@ -404,16 +409,21 @@ team:
   Latin accents (`á`→`a`, `é`→`e`, `ñ`→`n`, etc.), lowercases, strips `.`, `'`, `-`, and `,`, collapses spaces, and
   drops a trailing generational suffix (`jr`, `sr`, `ii`, `iii`, `iv`, `v`) when preceded by a space.
 - **Unified batch resolution (`db.BatchPlayerResolver`):** `internal/db/canonical_players.go` is the single
-  player-matching engine shared by prop ingest (`mapPropsToOdds`), game research (`loadGameResearch`), and single-row
-  leg resolution (`Store.ResolvePlayerMatch`). Each caller preloads `roster_players` (`RosterForTeams`) and
-  `player_matches` (`PlayerMatchesForTeams`) once per game:
+  player-matching engine shared by prop ingest (`mapPropsToOdds`), game research (`loadGameResearch`), archive replay,
+  and single-row leg resolution (`Store.ResolvePlayerMatch`). Each caller preloads `roster_players` (`RosterForTeams`),
+  `player_matches` (`PlayerMatchesForTeams`), and `nflverse_player_aliases` (`NFLversePlayerAliasesForESPNIDs` passed
+  via `WithAliases`, joined to preloaded `roster_players` by `athlete_id` while ignoring off-roster athletes):
   1. Strips any `(TEAM)` tag via `StripPlayerTag` and validates `teamHint` against the game's home and away teams.
   2. Checks cached `player_matches` for the normalized name (`manual = 1` wins first, using `teamHint` to disambiguate
-     when valid, and refusing ambiguous non-manual hits).
-  3. On a cache miss, checks cached `roster_players` (disambiguating by `teamHint` when valid) and queues newly
-     discovered `player_matches(odds_name, team, espn_athlete_id, manual=0)` rows for batch upsert via
-     `UpsertPlayerMatches` (preserving existing `manual = 1` overrides). `ResolvedPlayer` carries `AthleteID`,
-     `FullName`, `Team`, `Position`, and `HeadshotURL` from the matched `RosterPlayer`.
+     when valid, and refusing non-manual hits when `teamHint` is absent and multiple matchup players share the name
+     across roster and alias candidates).
+  3. On a cache miss, checks cached `roster_players` (disambiguating by `teamHint` when valid); if no unique exact
+     roster match exists, falls back to `nflverse_player_aliases` (`matchFromAlias`) under the same matchup and
+     `teamHint` scoping, refusing ambiguous multi-candidate collisions. Newly discovered
+     `player_matches(odds_name, team, espn_athlete_id, manual=0)` rows are queued for batch upsert via
+     `UpsertPlayerMatches` (preserving existing `manual = 1` overrides), except team-hinted alias matches when multiple
+     roster or alias candidates share the normalized name. `ResolvedPlayer` carries `AthleteID`, `FullName`, `Team`,
+     `Position`, and `HeadshotURL` from the matched `RosterPlayer`.
   4. On prop ingest (`mapPropsToOdds`), rewrites `odds.player_name` to the canonical `roster_players.full_name`, sets
      `odds.team` to the matched team, preserves a valid `teamHint` on a miss, collapses unmatched casing variants within
      the same game batch by normalized name, and deduplicates same-book collisions on
@@ -462,8 +472,8 @@ Parlay API is healthy.
 - Enrichment runs **only on slip lock** (`KickSlipExportEnrich`) while at least 40 credits remain
   (`refresh.TheOddsAPIEnrichFloor`), using one free `/events` check and market-scoped `LinesForMarkets` /
   `EventPropsForMarkets` (`draftkings,fanduel` only) for missing links—costing 1 credit per missing market instead of 3
-  for all game lines or 10 per game for all props. Below 40 credits, the free `/events` call still refreshes the balance,
-  but no paid enrichment runs, leaving 15 credits of headroom above the 25-credit fallback reserve.
+  for all game lines or 10 per game for all props. Below 40 credits, the free `/events` call still refreshes the
+  balance, but no paid enrichment runs, leaving 15 credits of headroom above the 25-credit fallback reserve.
 - Fallback runs in `odds:lines` (`Lines`, 3 credits) and `odds:props:{game}` (`EventProps`, 10 credits) only when Parlay
   API is unconfigured, errors, sits below its floor, or returns zero rows, provided at least 25 credits remain
   (`refresh.TheOddsAPIFallbackFloor`).

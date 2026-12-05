@@ -459,11 +459,7 @@ func (s *Store) ResolvePlayerMatch(
 	if err != nil {
 		return "", "", fmt.Errorf("resolve player match: %w", err)
 	}
-	espnIDs := make([]string, 0, len(rosters))
-	for _, rp := range rosters {
-		espnIDs = append(espnIDs, rp.AthleteID)
-	}
-	aliases, err := s.NFLversePlayerAliasesForESPNIDs(ctx, espnIDs)
+	aliases, err := s.NFLversePlayerAliasesForESPNIDs(ctx, RosterAthleteIDs(rosters))
 	if err != nil {
 		return "", "", fmt.Errorf("resolve player match aliases: %w", err)
 	}

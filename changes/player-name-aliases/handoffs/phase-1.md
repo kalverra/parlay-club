@@ -2,7 +2,7 @@
 
 ## Done
 
-### Task 1: Extend `nflverse.Player` and `parsePlayers` in `internal/ingest/nflverse/players.go` using `parseCSVWithOptional` to read `first_name`, `common_first_name`, `football_name`, and `last_name`, with unit tests against `testdata/players.csv` verifying `Chig Okonkwo` / `Chigoziem` fields and backward compatibility when optional columns are absent.
+### Task 1: Parse optional nflverse player name fields
 
 - Extended `nflverse.Player` in `internal/ingest/nflverse/players.go` with `FirstName`, `CommonFirstName`,
   `FootballName`, and `LastName`.
@@ -13,7 +13,7 @@
 - Added `TestPlayersWithoutOptionalNameColumns` in `internal/ingest/nflverse/nflverse_test.go` to verify backward
   compatibility when the optional columns are absent.
 
-### Task 2: Add migration `internal/db/migrations/0028_player_name_aliases.sql` creating `nflverse_player_aliases` and `idx_nflverse_player_aliases_norm`, implement `NFLversePlayerAlias`, `UpsertNFLversePlayerAliases`, and `NFLversePlayerAliasesForESPNIDs` in `internal/db/nflverse.go`, update `internal/db/migrate_test.go`, `internal/sandbox/reset.go`, and `docs/reference/schema.md`, and add idempotency and query tests in `internal/db/nflverse_test.go`.
+### Task 2: Add nflverse_player_aliases migration and store methods
 
 - Added `internal/db/migrations/0028_player_name_aliases.sql` creating `nflverse_player_aliases` keyed by
   `(espn_id, norm_name)` and `idx_nflverse_player_aliases_norm` on `norm_name`.
@@ -150,7 +150,7 @@ None.
 
 ## Run log
 
-- Mode: 
+- Mode:
 - Checkpoints: task-1, task-2
 - Verify: verify passed: gv-fix reused, generate reused, lint reused, test 1.3s; skipped: actionlint (no matching files)
 - Rounds used: 1 of 2; verify failures: 1

@@ -204,3 +204,7 @@ research tests verify unlinked props populate full player research after sync)
 - [x] Load aliases for roster athlete IDs in `internal/refresh/research.go`, `internal/web/research.go`, and
       `internal/replay/replay.go`, update `docs/concepts/persistence.md` (if it describes player identity resolution),
       and add an end-to-end test verifying `/research/bet` renders full player research for an alias-matched prop.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
