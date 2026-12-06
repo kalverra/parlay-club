@@ -461,6 +461,12 @@ func TestBuildLiveGamesQuartersNotablePlaysAndKickoff(t *testing.T) {
 	assert.Equal(t, "Q3 8:42", groups[1].NotablePlays[0].ClockLabel)
 	assert.Equal(t, 61, groups[1].NotablePlays[0].GamePct)
 	assert.True(t, groups[1].NotablePlays[0].ScoringPlay)
+	assert.Equal(t, "helps", groups[1].NotablePlays[0].Sentiment)
+	assert.Equal(t, "Helps parlay", groups[1].NotablePlays[0].SentimentLabel)
+	assert.Equal(t, "bg-positive", groups[1].NotablePlays[0].DotClass)
+	assert.Equal(t, "font-medium text-positive-ink", groups[1].NotablePlays[0].TextClass)
+	require.Len(t, groups[1].NotablePlays[0].Impacts, 1)
+	assert.Equal(t, "helps", groups[1].NotablePlays[0].Impacts[0].Sentiment)
 	assert.Equal(t, "p1", groups[1].NotablePlays[1].ID)
 
 	assert.Equal(t, "g-ot-final", groups[2].GameID)
@@ -584,4 +590,117 @@ func TestSlipPageDataEarlyBustLiveMode(t *testing.T) {
 	assert.False(t, pageAfterFinal.LiveMode)
 	assert.False(t, pageAfterFinal.Slip.LiveMode)
 	assert.Empty(t, pageAfterFinal.Slip.LiveGames)
+}
+
+func TestGameNotablePlaysSentimentAndImpacts(t *testing.T) {
+	t.Parallel()
+
+	box := espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:          "p-mixed",
+				Period:      1,
+				Clock:       "10:00",
+				Text:        "J.Allen 15 yd pass TD",
+				TeamAbbrev:  "BUF",
+				Yards:       15,
+				ScoringPlay: true,
+			},
+			{
+				ID:          "p-hurts",
+				Period:      2,
+				Clock:       "08:00",
+				Text:        "T.Tagovailoa 12 yd pass TD",
+				TeamAbbrev:  "MIA",
+				Yards:       12,
+				ScoringPlay: true,
+			},
+			{
+				ID:         "p-helps",
+				Period:     3,
+				Clock:      "05:00",
+				Text:       "T.Tagovailoa pass intercepted by M.Milano",
+				TeamAbbrev: "MIA",
+				Turnover:   true,
+			},
+			{
+				ID:         "p-neutral",
+				Period:     4,
+				Clock:      "02:00",
+				Text:       "BUF timeout / spike for 0 yds",
+				TeamAbbrev: "",
+				Yards:      0,
+			},
+		},
+	}
+	boxJSON, err := json.Marshal(box)
+	require.NoError(t, err)
+
+	g := db.Game{
+		ID:           "g1",
+		AwayTeam:     "MIA",
+		HomeTeam:     "BUF",
+		Status:       db.GameLive,
+		BoxScoreJSON: new(string(boxJSON)),
+	}
+	legs := []db.Leg{
+		{ID: 1, GameID: new("g1"), MarketType: "SPREAD", Team: new("BUF"), Selection: "BUF -3.5"},
+		{ID: 2, GameID: new("g1"), MarketType: "TOTAL", Side: new("UNDER"), Selection: "Under 48.5"},
+	}
+
+	got := gameNotablePlays(g, legs)
+	require.Len(t, got, 3)
+
+	// Most recent first: p-helps (Q3), p-hurts (Q2), p-mixed (Q1).
+	// Wait: p-helps is MIA turnover: helps BUF -3.5 AND helps Under 48.5 -> helps.
+	assert.Equal(t, "p-helps", got[0].ID)
+	assert.Equal(t, "helps", got[0].Sentiment)
+	assert.Equal(t, "Helps parlay", got[0].SentimentLabel)
+	assert.Equal(t, "bg-positive", got[0].DotClass)
+	assert.Equal(t, "font-medium text-positive-ink", got[0].TextClass)
+	assert.Equal(t, "bg-positive-soft text-positive-ink", got[0].SentimentBadgeClass)
+	require.Len(t, got[0].Impacts, 2)
+
+	// p-hurts is MIA TD: hurts BUF -3.5 AND hurts Under 48.5 -> hurts.
+	assert.Equal(t, "p-hurts", got[1].ID)
+	assert.Equal(t, "hurts", got[1].Sentiment)
+	assert.Equal(t, "Hurts parlay", got[1].SentimentLabel)
+	assert.Equal(t, "bg-danger", got[1].DotClass)
+	assert.Equal(t, "font-medium text-danger-ink", got[1].TextClass)
+	assert.Equal(t, "bg-danger-soft text-danger-ink", got[1].SentimentBadgeClass)
+
+	// p-mixed is BUF TD: helps BUF -3.5, hurts Under 48.5 -> mixed.
+	assert.Equal(t, "p-mixed", got[2].ID)
+	assert.Equal(t, "mixed", got[2].Sentiment)
+	assert.Equal(t, "Mixed impact", got[2].SentimentLabel)
+	assert.Equal(t, "bg-warning", got[2].DotClass)
+	assert.Equal(t, "font-medium text-warning-ink", got[2].TextClass)
+	assert.Equal(t, "bg-warning-soft text-warning-ink", got[2].SentimentBadgeClass)
+	require.Len(t, got[2].Impacts, 2)
+	assert.Equal(t, "helps", got[2].Impacts[0].Sentiment)
+	assert.Equal(t, "bg-positive", got[2].Impacts[0].DotClass)
+	assert.Equal(t, "bg-positive-soft text-positive-ink", got[2].Impacts[0].BadgeClass)
+	assert.Equal(t, "hurts", got[2].Impacts[1].Sentiment)
+	assert.Equal(t, "bg-danger", got[2].Impacts[1].DotClass)
+	assert.Equal(t, "bg-danger-soft text-danger-ink", got[2].Impacts[1].BadgeClass)
+
+	// Neutral sentiment style check (e.g., team-dependent play with empty TeamAbbrev).
+	neutralBox := espn.BoxScore{
+		Plays: []espn.Play{
+			{ID: "p-ambig", Period: 1, Clock: "12:00", Text: "Scoring play", ScoringPlay: true, TeamAbbrev: ""},
+		},
+	}
+	neutralJSON, err := json.Marshal(neutralBox)
+	require.NoError(t, err)
+	g.BoxScoreJSON = new(string(neutralJSON))
+	neutralGot := gameNotablePlays(
+		g,
+		[]db.Leg{{ID: 1, GameID: new("g1"), MarketType: "ML", Team: new("BUF"), Selection: "BUF ML"}},
+	)
+	require.Len(t, neutralGot, 1)
+	assert.Equal(t, "neutral", neutralGot[0].Sentiment)
+	assert.Equal(t, "Notable play", neutralGot[0].SentimentLabel)
+	assert.Equal(t, "bg-ink-muted", neutralGot[0].DotClass)
+	assert.Equal(t, "text-ink-muted", neutralGot[0].TextClass)
+	assert.Equal(t, "bg-surface-2 text-ink-muted", neutralGot[0].SentimentBadgeClass)
 }

@@ -3385,3 +3385,161 @@ func TestSlipLiveUXSegmentedBarsQuartersPlaysAndCondensedGraded(t *testing.T) {
 	assert.NotContains(t, settledBody, "implied")
 	assert.NotContains(t, settledBody, "data-chance-pill")
 }
+
+func TestSlipLivePlayMarkersPopoverAndParlayColors(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+
+	box := espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:          "p-mixed",
+				Period:      1,
+				Clock:       "10:00",
+				Text:        "J.Allen 15 yd pass TD",
+				TeamAbbrev:  "BUF",
+				Yards:       15,
+				ScoringPlay: true,
+			},
+			{
+				ID:          "p-hurts",
+				Period:      2,
+				Clock:       "06:00",
+				Text:        "T.Tagovailoa 12 yd pass TD",
+				TeamAbbrev:  "MIA",
+				Yards:       12,
+				ScoringPlay: true,
+			},
+			{
+				ID:         "p-helps",
+				Period:     3,
+				Clock:      "04:00",
+				Text:       "T.Tagovailoa pass intercepted by M.Milano",
+				TeamAbbrev: "MIA",
+				Turnover:   true,
+			},
+		},
+	}
+	boxJSON, err := json.Marshal(box)
+	require.NoError(t, err)
+
+	liveGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:        "impact-live-g1",
+		WeekID:    fixture.week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		Kickoff:   kickoff,
+		Status:    db.GameLive,
+		Period:    new(3),
+		Clock:     new("4:00"),
+		HomeScore: new(7),
+		AwayScore: new(7),
+	})
+	require.NoError(t, err)
+	_, err = fixture.store.SetGameSummary(t.Context(), liveGame.ID, "[]", new(string(boxJSON)))
+	require.NoError(t, err)
+
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(liveGame.ID),
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-3.5),
+		Selection:  "BUF -3.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(liveGame.ID),
+		MarketType: "TOTAL",
+		Side:       new("UNDER"),
+		Line:       new(48.5),
+		Selection:  "Under 48.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+
+	assertHTML := func(t *testing.T, body string) {
+		t.Helper()
+		// Interactive button markers with pointer-events-auto wrapper and server-rendered popovers.
+		assert.Contains(t, body, `data-play-marker-wrap="p-mixed"`)
+		assert.Contains(t, body, `pointer-events-auto`)
+		assert.Contains(t, body, `<button`)
+		assert.Contains(t, body, `data-play-marker="p-mixed"`)
+		assert.Contains(t, body, `data-play-sentiment="mixed"`)
+		assert.Contains(t, body, `aria-expanded="false"`)
+		assert.Contains(t, body, `data-play-popover="p-mixed"`)
+		assert.Contains(t, body, "Mixed impact")
+		assert.Contains(t, body, "Scoring play helps BUF -3.5")
+		assert.Contains(t, body, "Scoring play hurts Under 48.5")
+
+		assert.Contains(t, body, `data-play-marker="p-hurts"`)
+		assert.Contains(t, body, `data-play-sentiment="hurts"`)
+		assert.Contains(t, body, `data-play-popover="p-hurts"`)
+		assert.Contains(t, body, "Hurts parlay")
+		assert.Contains(t, body, "Opponent score hurts BUF -3.5")
+
+		assert.Contains(t, body, `data-play-marker="p-helps"`)
+		assert.Contains(t, body, `data-play-sentiment="helps"`)
+		assert.Contains(t, body, `data-play-popover="p-helps"`)
+		assert.Contains(t, body, "Helps parlay")
+		assert.Contains(t, body, "Opponent turnover helps BUF -3.5")
+
+		// Semantic classes in both timeline dots and notable-plays list.
+		assert.Contains(t, body, "bg-warning")
+		assert.Contains(t, body, "text-warning-ink")
+		assert.Contains(t, body, "bg-danger")
+		assert.Contains(t, body, "text-danger-ink")
+		assert.Contains(t, body, "bg-positive")
+		assert.Contains(t, body, "text-positive-ink")
+	}
+
+	t.Run("slip panel", func(t *testing.T) {
+		t.Parallel()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assertHTML(t, html.UnescapeString(rec.Body.String()))
+	})
+
+	t.Run("share page", func(t *testing.T) {
+		t.Parallel()
+		token, err := fixture.store.EnsureSlipShareToken(t.Context(), fixture.slip.ID)
+		require.NoError(t, err)
+
+		renderer, err := sharedTestRenderer()
+		require.NoError(t, err)
+		mux := http.NewServeMux()
+		mux.Handle("GET /s/{token}", webui.NewShareHandler(webui.Dependencies{
+			Logger:   zerolog.Nop(),
+			Renderer: renderer,
+			Store:    fixture.store,
+			Now:      func() time.Time { return kickoff.Add(time.Hour) },
+		}))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"/s/"+token,
+			nil,
+		)
+		mux.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assertHTML(t, html.UnescapeString(rec.Body.String()))
+	})
+}

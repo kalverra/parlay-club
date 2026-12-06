@@ -250,7 +250,7 @@ and HTMX swap compatibility across `internal/web` and `web/`.)
 Risk: medium (Popover positioning, hover vs. tap ergonomics, and theme contrast rely on DOM behavior only partially
 exercised by Go HTML tests, though mistakes affect display only and cannot corrupt data.)
 
-- [ ] Update `NotablePlayView` and `gameNotablePlays` in `internal/web/slips.go` to carry `Sentiment`, semantic
+- [x] Update `NotablePlayView` and `gameNotablePlays` in `internal/web/slips.go` to carry `Sentiment`, semantic
       `DotClass`/`TextClass`, and `Impacts`, and update `live-game-progress-bar` and `live-game-plays` in
       `web/templates/partials.html` (used by both live slip and share views) to render interactive
       `button[data-play-marker]` dots with server-rendered impact popovers and parlay-accurate coloring, with unit and

@@ -295,15 +295,30 @@ type GameQuarterView struct {
 	FillPct int    // 0..100 fill width within this section
 }
 
+// NotablePlayImpactView describes how a notable play affects one parlay leg.
+type NotablePlayImpactView struct {
+	Selection  string
+	Sentiment  string // "helps", "hurts", "neutral"
+	Summary    string
+	DotClass   string
+	BadgeClass string
+}
+
 // NotablePlayView is one notable play for a live or final game card.
 type NotablePlayView struct {
-	ID          string
-	ClockLabel  string
-	GamePct     int // 0..100 position along the 4-quarter timeline
-	Text        string
-	TeamAbbrev  string
-	ScoringPlay bool
-	Turnover    bool
+	ID                  string
+	ClockLabel          string
+	GamePct             int // 0..100 position along the 4-quarter timeline
+	Text                string
+	TeamAbbrev          string
+	ScoringPlay         bool
+	Turnover            bool
+	Sentiment           string // "helps", "hurts", "mixed", "neutral"
+	SentimentLabel      string
+	SentimentBadgeClass string
+	DotClass            string
+	TextClass           string
+	Impacts             []NotablePlayImpactView
 }
 
 // BarSegmentView is one segment of a segmented progress bar.
@@ -4213,17 +4228,54 @@ func gameNotablePlays(g db.Game, legs []db.Leg) []NotablePlayView {
 	}
 	out := make([]NotablePlayView, len(plays))
 	for i, p := range plays {
+		sentiment, label, dotClass, textClass, badgeClass := playSentimentStyle(p.Sentiment)
+		impacts := make([]NotablePlayImpactView, len(p.Impacts))
+		for j, imp := range p.Impacts {
+			impSentiment, _, impDotClass, _, impBadgeClass := playSentimentStyle(imp.Sentiment)
+			impacts[j] = NotablePlayImpactView{
+				Selection:  imp.Selection,
+				Sentiment:  impSentiment,
+				Summary:    imp.Summary,
+				DotClass:   impDotClass,
+				BadgeClass: impBadgeClass,
+			}
+		}
 		out[len(plays)-1-i] = NotablePlayView{
-			ID:          p.ID,
-			ClockLabel:  p.ClockLabel,
-			GamePct:     roundPct(p.GamePct),
-			Text:        p.Text,
-			TeamAbbrev:  p.TeamAbbrev,
-			ScoringPlay: p.ScoringPlay,
-			Turnover:    p.Turnover,
+			ID:                  p.ID,
+			ClockLabel:          p.ClockLabel,
+			GamePct:             roundPct(p.GamePct),
+			Text:                p.Text,
+			TeamAbbrev:          p.TeamAbbrev,
+			ScoringPlay:         p.ScoringPlay,
+			Turnover:            p.Turnover,
+			Sentiment:           sentiment,
+			SentimentLabel:      label,
+			SentimentBadgeClass: badgeClass,
+			DotClass:            dotClass,
+			TextClass:           textClass,
+			Impacts:             impacts,
 		}
 	}
 	return out
+}
+
+func playSentimentStyle(s progress.PlaySentiment) (sentiment, label, dotClass, textClass, badgeClass string) {
+	switch s {
+	case progress.SentimentHelps:
+		return string(
+			s,
+		), "Helps parlay", "bg-positive", "font-medium text-positive-ink", "bg-positive-soft text-positive-ink"
+	case progress.SentimentHurts:
+		return string(s), "Hurts parlay", "bg-danger", "font-medium text-danger-ink", "bg-danger-soft text-danger-ink"
+	case progress.SentimentMixed:
+		return string(
+			s,
+		), "Mixed impact", "bg-warning", "font-medium text-warning-ink", "bg-warning-soft text-warning-ink"
+	default:
+		return string(
+			progress.SentimentNeutral,
+		), "Notable play", "bg-ink-muted", "text-ink-muted", "bg-surface-2 text-ink-muted"
+	}
 }
 
 func liveGameStatusOrder(status string) int {

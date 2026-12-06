@@ -344,12 +344,46 @@
         {{if .Game.NotablePlays}}
           <div class="pointer-events-none absolute inset-x-0 top-0 h-1.5" data-play-markers>
             {{range .Game.NotablePlays}}
-              <span
-                class="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface {{if .ScoringPlay}}bg-positive{{else if .Turnover}}bg-danger{{else}}bg-ink{{end}}"
+              <div
+                class="pointer-events-auto absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
                 style="left: {{.GamePct}}%"
-                title="{{if .ClockLabel}}{{.ClockLabel}} · {{end}}{{.Text}}"
-                data-play-marker="{{.ID}}"
-              ></span>
+                data-play-marker-wrap="{{.ID}}"
+              >
+                <button
+                  type="button"
+                  class="group relative flex h-6 w-6 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-expanded="false"
+                  aria-label="{{if .ClockLabel}}{{.ClockLabel}} · {{end}}{{if .TeamAbbrev}}{{.TeamAbbrev}} · {{end}}{{.SentimentLabel}}: {{.Text}}"
+                  data-play-marker="{{.ID}}"
+                  data-play-sentiment="{{.Sentiment}}"
+                >
+                  <span class="h-2.5 w-2.5 rounded-full ring-1 ring-surface transition-transform group-hover:scale-125 group-focus-visible:scale-125 {{.DotClass}}"></span>
+                </button>
+                <div
+                  class="hidden absolute bottom-full left-1/2 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-line bg-surface p-2.5 text-left shadow-lg"
+                  role="tooltip"
+                  data-play-popover="{{.ID}}"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 text-[10px]">
+                      {{if .ClockLabel}}<span class="font-mono text-ink-subtle">{{.ClockLabel}}</span>{{end}}
+                      {{if .TeamAbbrev}}<span class="font-semibold text-ink">{{.TeamAbbrev}}</span>{{end}}
+                    </div>
+                    <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium {{.SentimentBadgeClass}}">{{.SentimentLabel}}</span>
+                  </div>
+                  <p class="mt-1 text-[11px] leading-snug text-ink">{{.Text}}</p>
+                  {{if .Impacts}}
+                    <ul class="mt-1.5 space-y-1 border-t border-line pt-1.5">
+                      {{range .Impacts}}
+                        <li class="flex items-center gap-1.5 text-[10px]">
+                          <span class="h-1.5 w-1.5 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
+                          <span class="min-w-0 rounded px-1 py-0.5 font-medium {{.BadgeClass}}">{{.Summary}}</span>
+                        </li>
+                      {{end}}
+                    </ul>
+                  {{end}}
+                </div>
+              </div>
             {{end}}
           </div>
         {{end}}
@@ -358,17 +392,22 @@
   {{end}}
 {{end}}
 
+{{define "live-game-play-row"}}
+  <li class="flex items-center gap-1.5" data-notable-play="{{.ID}}" data-play-sentiment="{{.Sentiment}}">
+    <span class="h-2 w-2 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
+    {{if .ClockLabel}}<span class="shrink-0 font-mono text-[10px] text-ink-subtle">{{.ClockLabel}}</span>{{end}}
+    {{if .TeamAbbrev}}<span class="shrink-0 font-semibold text-ink">{{.TeamAbbrev}}</span>{{end}}
+    <span class="min-w-0 truncate {{.TextClass}}">{{.Text}}</span>
+  </li>
+{{end}}
+
 {{define "live-game-plays"}}
   {{if .NotablePlays}}
     <div class="mt-2.5 space-y-1 border-t border-line pt-2" data-notable-plays>
       <ul class="space-y-1 text-[11px] text-ink-muted">
         {{range $i, $p := .NotablePlays}}
           {{if lt $i 3}}
-            <li class="flex items-baseline gap-1.5" data-notable-play="{{$p.ID}}">
-              {{if $p.ClockLabel}}<span class="shrink-0 font-mono text-[10px] text-ink-subtle">{{$p.ClockLabel}}</span>{{end}}
-              {{if $p.TeamAbbrev}}<span class="shrink-0 font-semibold text-ink">{{$p.TeamAbbrev}}</span>{{end}}
-              <span class="min-w-0 truncate {{if $p.ScoringPlay}}font-medium text-positive-ink{{else if $p.Turnover}}font-medium text-danger-ink{{end}}">{{$p.Text}}</span>
-            </li>
+            {{template "live-game-play-row" $p}}
           {{end}}
         {{end}}
       </ul>
@@ -380,11 +419,7 @@
           <ul class="mt-1 space-y-1">
             {{range $i, $p := .NotablePlays}}
               {{if ge $i 3}}
-                <li class="flex items-baseline gap-1.5" data-notable-play="{{$p.ID}}">
-                  {{if $p.ClockLabel}}<span class="shrink-0 font-mono text-[10px] text-ink-subtle">{{$p.ClockLabel}}</span>{{end}}
-                  {{if $p.TeamAbbrev}}<span class="shrink-0 font-semibold text-ink">{{$p.TeamAbbrev}}</span>{{end}}
-                  <span class="min-w-0 truncate {{if $p.ScoringPlay}}font-medium text-positive-ink{{else if $p.Turnover}}font-medium text-danger-ink{{end}}">{{$p.Text}}</span>
-                </li>
+                {{template "live-game-play-row" $p}}
               {{end}}
             {{end}}
           </ul>
