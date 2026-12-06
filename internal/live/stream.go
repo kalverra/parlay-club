@@ -201,16 +201,16 @@ func (s *Stream) ServeSlipWithOptions(
 		case <-r.Context().Done():
 			return
 		case <-ping.C():
+			ping.Reset(pingEvery)
 			if err := writeFrame(w, flusher, ": ping\n\n"); err != nil {
 				return
 			}
-			ping.Reset(pingEvery)
 		case <-liveTickCh:
-			s.liveTick(slipID, weekID)
 			liveTick.Reset(s.liveTickEvery)
+			s.liveTick(slipID, weekID)
 		case <-preGameTickCh:
-			s.preGameTick(weekID)
 			preGameTick.Reset(s.preGameTickEvery)
+			s.preGameTick(weekID)
 		case <-slipUpdates:
 			if err := writeFrame(w, flusher, "event: slip-updated\ndata: {}\n\n"); err != nil {
 				return
