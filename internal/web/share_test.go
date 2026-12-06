@@ -194,6 +194,9 @@ func TestShareHandlerOpenSlip(t *testing.T) {
 	assert.Contains(t, body, "OPEN")
 	assert.Contains(t, body, `data-leg-review`)
 	assert.Contains(t, body, `data-parlay-grade`)
+	assert.Contains(t, body, `ui-ticket-rows`)
+	assert.Contains(t, body, `ui-ticket-row`)
+	assert.NotContains(t, body, "implied")
 	assertPublicShareIsolation(t, body)
 }
 

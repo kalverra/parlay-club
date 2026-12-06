@@ -585,14 +585,16 @@
     {{end}}
 
     {{range .Slip.LiveGames}}
-      <section class="ui-slip-card p-3.5 sm:p-4" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
-        {{template "live-game-header" (dict "Game" . "IsShare" false)}}
-        {{template "live-game-progress-bar" (dict "Game" . "IsShare" false)}}
+      <section class="ui-slip-card overflow-hidden p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
+        <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
+          {{template "live-game-header" (dict "Game" . "IsShare" false)}}
+          {{template "live-game-progress-bar" (dict "Game" . "IsShare" false)}}
+        </div>
 
-        <ul class="mt-3 space-y-2">
+        <ul class="ui-ticket-rows">
           {{range .Legs}}
             {{$leg := .}}
-            <li id="slip-leg-{{.ID}}" class="rounded-lg border border-line px-3 py-2.5" data-live-leg="{{.ID}}">
+            <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-3.5 py-2.5 sm:px-4" data-live-leg="{{.ID}}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
@@ -661,7 +663,11 @@
             </li>
           {{end}}
         </ul>
-        {{template "live-game-plays" .}}
+        {{if .NotablePlays}}
+          <div class="px-3.5 pb-3.5 sm:px-4 sm:pb-4">
+            {{template "live-game-plays" .}}
+          </div>
+        {{end}}
       </section>
     {{end}}
 
@@ -910,8 +916,8 @@
   {{end}}
 
   {{range .Slip.Members}}
-    <section class="ui-slip-card p-4">
-      <div class="flex items-center justify-between gap-2">
+    <section class="ui-slip-card overflow-hidden p-0">
+      <div class="ui-ticket-header flex items-center justify-between gap-2 px-4 py-3">
         <div class="flex min-w-0 items-center gap-2">
           {{template "avatar" .User}}
           <div class="min-w-0">
@@ -930,10 +936,10 @@
         {{end}}
       </div>
 
-      <ul class="mt-3 space-y-2">
+      <ul class="ui-ticket-rows">
         {{range .Legs}}
           {{$leg := .}}
-          <li id="slip-leg-{{.ID}}" class="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2">
+          <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-4 py-2.5">
             <div class="flex min-w-0 flex-1 items-start gap-2.5">
               {{- if .PlayerHeadshot -}}
                 {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
@@ -951,10 +957,8 @@
                 </div>
                 <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                 {{- $isLiveOrSettled := or .Live (eq $.Slip.Status "GRADED") -}}
-                {{if and (not $isLiveOrSettled) .ImpliedChance}}<span class="font-medium text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span>{{end}}
                 <span class="ui-odds">{{.Odds}}</span>
                 {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                {{if and (not $isLiveOrSettled) .ImpliedChance}}{{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-implied-prob" $.Slip.ID) "Label" "What implied chance means")}}{{end}}
                 {{if .Votes.Has}}
                   <span class="flex items-center gap-1" data-votes>
                     {{if .Votes.CanVote}}
@@ -1077,7 +1081,7 @@
             {{end}}
           </li>
         {{else}}
-          <li class="text-sm text-ink-subtle">No legs yet.</li>
+          <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">No legs yet.</li>
         {{end}}
       </ul>
     </section>
@@ -3393,19 +3397,19 @@
 {{define "pick-tray"}}
 <div
   id="pick-tray"
-  class="ui-card space-y-3 p-4"
+  class="ui-card overflow-hidden p-0"
   hx-get="/slips/{{.SlipID}}/tray"
   hx-trigger="tray-updated from:body, slip-updated from:body"
   hx-swap="outerHTML"
 >
-  <div class="flex items-center justify-between gap-3">
+  <div class="ui-ticket-header flex items-center justify-between gap-3 px-4 py-3">
     <h2 class="text-sm font-semibold text-ink">Your picks</h2>
     <span class="text-xs text-ink-muted">{{.Picked}} of {{.Limit}}</span>
   </div>
 
-  <ul class="space-y-2">
+  <ul class="ui-ticket-rows">
     {{range .Legs}}
-      <li id="slip-leg-{{.ID}}" class="flex items-start justify-between gap-2 rounded-lg border border-line px-3 py-2">
+      <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-2 px-4 py-2.5">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
             {{template "side-badge" .}}
@@ -3458,18 +3462,20 @@
         {{end}}
       </li>
     {{else}}
-      <li class="text-sm text-ink-subtle">No picks yet.</li>
+      <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">No picks yet.</li>
     {{end}}
   </ul>
 
-  {{template "slip-review" .Review}}
+  <div class="space-y-3 border-t border-line p-4">
+    {{template "slip-review" .Review}}
 
-  <a
-    href="{{.ActionHref}}"
-    class="block w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
-  >
-    {{.ActionLabel}}
-  </a>
+    <a
+      href="{{.ActionHref}}"
+      class="block w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
+    >
+      {{.ActionLabel}}
+    </a>
+  </div>
 </div>
 {{end}}
 
@@ -4022,14 +4028,16 @@
     {{end}}
 
     {{range .Slip.LiveGames}}
-      <section class="ui-slip-card p-3.5 sm:p-4" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
-        {{template "live-game-header" (dict "Game" . "IsShare" true)}}
-        {{template "live-game-progress-bar" (dict "Game" . "IsShare" true)}}
+      <section class="ui-slip-card overflow-hidden p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
+        <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
+          {{template "live-game-header" (dict "Game" . "IsShare" true)}}
+          {{template "live-game-progress-bar" (dict "Game" . "IsShare" true)}}
+        </div>
 
-        <ul class="mt-3 space-y-2">
+        <ul class="ui-ticket-rows">
           {{range .Legs}}
             {{$leg := .}}
-            <li class="rounded-lg border border-line px-3 py-2.5" data-share-leg="{{.ID}}">
+            <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4" data-share-leg="{{.ID}}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
@@ -4072,7 +4080,11 @@
             </li>
           {{end}}
         </ul>
-        {{template "live-game-plays" .}}
+        {{if .NotablePlays}}
+          <div class="px-3.5 pb-3.5 sm:px-4 sm:pb-4">
+            {{template "live-game-plays" .}}
+          </div>
+        {{end}}
       </section>
     {{end}}
 
@@ -4181,8 +4193,8 @@
     {{end}}
 
     {{range .Slip.Members}}
-      <section class="ui-slip-card p-4">
-        <div class="flex items-center justify-between gap-2">
+      <section class="ui-slip-card overflow-hidden p-0">
+        <div class="ui-ticket-header flex items-center justify-between gap-2 px-4 py-3">
           <div class="flex min-w-0 items-center gap-2">
             {{template "avatar" .User}}
             <div class="min-w-0">
@@ -4199,9 +4211,9 @@
           {{end}}
         </div>
 
-        <ul class="mt-3 space-y-2">
+        <ul class="ui-ticket-rows">
           {{range .Legs}}
-            <li class="flex items-start justify-between gap-3 rounded-lg border border-line px-3 py-2" data-share-leg="{{.ID}}">
+            <li class="ui-ticket-row flex items-start justify-between gap-3 px-4 py-2.5" data-share-leg="{{.ID}}">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{- if .PlayerHeadshot -}}
                   {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
@@ -4219,7 +4231,6 @@
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     {{- $isLiveOrSettled := or .Live (eq $.Slip.Status "GRADED") -}}
-                    {{if and (not $isLiveOrSettled) .ImpliedChance}}<span class="font-medium text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span>{{end}}
                     <span class="ui-odds">{{.Odds}}</span>
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if $isLiveOrSettled}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
@@ -4234,7 +4245,7 @@
               </div>
             </li>
           {{else}}
-            <li class="text-sm text-ink-subtle">No legs yet.</li>
+            <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">No legs yet.</li>
           {{end}}
         </ul>
       </section>

@@ -4086,6 +4086,8 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	trayResp := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, trayResp.Code)
 	trayBody := html.UnescapeString(trayResp.Body.String())
+	assert.Contains(t, trayBody, "ui-ticket-rows")
+	assert.Contains(t, trayBody, "ui-ticket-row")
 	assert.Contains(t, trayBody, "data-leg-review")
 	assert.Contains(t, trayBody, `data-chance-pill="`)
 	assert.Contains(t, trayBody, "Chance to hit 58%")

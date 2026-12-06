@@ -2346,15 +2346,11 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	hubResp := get(fmt.Sprintf("/slips/%d", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, hubResp.Code)
 	hubBody := hubResp.Body.String()
+	assert.Contains(t, hubBody, `ui-ticket-rows`)
+	assert.Contains(t, hubBody, `ui-ticket-row`)
 	assert.Contains(t, hubBody, `data-provenance="Vegas Implied"`)
-	assert.Contains(t, hubBody, "52% implied")
-	assert.Less(
-		t,
-		strings.Index(hubBody, "52% implied"),
-		strings.Index(hubBody, "-110"),
-		"human implied probability precedes American odds",
-	)
-	assert.Contains(t, hubBody, "40% implied")
+	assert.NotContains(t, hubBody, "52% implied")
+	assert.NotContains(t, hubBody, "40% implied")
 	assert.Contains(t, hubBody, "21% implied")
 
 	// Payout endpoint renders both combined and reference implied chances.

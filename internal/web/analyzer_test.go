@@ -71,6 +71,8 @@ func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
 	assert.Contains(t, text, "Ada · BUF -7.5", "each banner chip lists the legs with their owners")
 	assert.Contains(t, text, "Sam · Josh Allen Over 245.5 Pass Yds")
 	assert.Contains(t, body, `href="#slip-leg-`)
+	assert.Contains(t, body, `ui-ticket-rows`)
+	assert.Contains(t, body, `ui-ticket-row`)
 	assert.NotContains(t, body, "Looks clean")
 }
 

@@ -260,7 +260,7 @@ Risk: medium (Touches active slip management and public share cards; removing pe
 rows requires updating slip tests while preserving combined parlay implied chance, live/settled review pills, and mobile
 ergonomics.)
 
-- [ ] Migrate slip leg lists (`#slip-panel`), pick tray (`#pick-tray`), and public shared slip legs (`data-share-leg`)
+- [x] Migrate slip leg lists (`#slip-panel`), pick tray (`#pick-tray`), and public shared slip legs (`data-share-leg`)
       in `web/templates/partials.html` to `.ui-ticket-rows` divided ticket rows, removing per-leg implied chance from
       primary rows while keeping combined parlay implied chance on slip totals and dock intact; update
       `internal/web/slips_test.go`, `internal/web/analyzer_test.go`, `internal/web/share_test.go`, and
