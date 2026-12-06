@@ -728,3 +728,8 @@ dialog.leg-sheet::backdrop {
     max-width: 32rem;
   }
 }
+
+/* Keep the active timeline play marker and its popover above neighboring dots. */
+[data-play-marker-wrap][data-play-open="true"] {
+  z-index: 30;
+}

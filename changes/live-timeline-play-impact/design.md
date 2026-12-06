@@ -255,7 +255,7 @@ exercised by Go HTML tests, though mistakes affect display only and cannot corru
       `web/templates/partials.html` (used by both live slip and share views) to render interactive
       `button[data-play-marker]` dots with server-rendered impact popovers and parlay-accurate coloring, with unit and
       rendered-HTML tests in `internal/web/slips_unit_test.go` and `internal/web/slips_test.go`.
-- [ ] Add the delegated timeline dot popover controller in `web/static/app.js` (and any needed styles in
+- [x] Add the delegated timeline dot popover controller in `web/static/app.js` (and any needed styles in
       `web/tailwind/input.css`, rebuilt via `go generate ./...`) supporting desktop hover/focus, phone tap toggle,
       Escape and outside-tap dismissal, and horizontal viewport clamping, with static assertions in
       `internal/web/static_test.go`, and update `docs/concepts/slips.md` to document parlay-aware timeline coloring and

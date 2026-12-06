@@ -285,6 +285,45 @@ func TestAppJSSharesSlipCardAndLink(t *testing.T) {
 	}
 }
 
+func TestAppJSControlsTimelinePlayPopovers(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`"[data-play-marker-wrap]"`,
+		`"[data-play-marker]"`,
+		`"[data-play-popover]"`,
+		`"data-play-open"`,
+		`"aria-expanded"`,
+		`"pointerover"`,
+		`"pointerout"`,
+		`"focusin"`,
+		`"focusout"`,
+		`"pointerdown"`,
+		`"Escape"`,
+		`"htmx:beforeSwap"`,
+		"openPlayPopover",
+		"closePlayPopover",
+		"clampPlayPopover",
+		"getBoundingClientRect",
+	} {
+		assert.Contains(t, script, want)
+	}
+}
+
+func TestStaticCSSStacksOpenPlayPopovers(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	assert.Contains(t, style, `[data-play-marker-wrap][data-play-open=true]{z-index:30}`)
+}
+
 func TestStaticCSSFlashesChangedLiveValues(t *testing.T) {
 	t.Parallel()
 

@@ -475,11 +475,13 @@ credits:
     probabilities—omitting `X% implied`, the `implied-prob` bubble, and pre-game Hit chance pills on leg rows.
   - **Game-time ordering, quartered bars & notable plays:** Legs group by game and sort live, scheduled, then final by
     earliest kickoff (unlinked `OTHER` legs last). Each game card shows logos, matchup, localized kickoff `<time>`, live
-    score, clock/quarter badge, and a 4-quarter (Q1–Q4, plus OT from period 5) progress bar with positioned notable-play
-    marker dots (scoring plays, turnovers, or key yardage/reception plays matched deterministically from
-    `games.boxscore_json` via `progress.NotablePlaysForLegs`). Up to 3 recent plays list below (most recent first), with
-    overflow inside an "All N plays" `<details>`. Each leg shows an owner badge, grade menu, segmented prop/game bar,
-    stat/clock label, and **Before → Now** hit-chance row.
+    score, clock/quarter badge, and a 4-quarter (Q1–Q4, plus OT from period 5) progress bar with interactive
+    notable-play marker dots (`progress.NotablePlaysForLegs`). Each dot and play row is colored by net parlay impact
+    (`helps`, `hurts`, `mixed`, or `neutral`) across all matching legs on that game; hovering, focusing, or tapping a
+    dot opens a viewport-clamped popover showing the clock, play text, and per-leg impact summaries (dismissed via
+    outside tap or `Escape`). Up to 3 recent plays list below (most recent first), with overflow inside an "All N plays"
+    `<details>`. Each leg shows an owner badge, grade menu, segmented prop/game bar, stat/clock label, and
+    **Before → Now** hit-chance row.
   - **Segmented prop bars (`internal/progress`):** Counting-stat props split into unit segments (receptions 1;
     receiving, rushing, and combined yards 10; passing yards 25, or 50 at line 250+; passing TDs 1; rush attempts 5;
     kicker points 3); Over fills left-to-right while Under fills as budget used (`on_track`, `trailing` above 75%,

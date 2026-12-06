@@ -2236,3 +2236,201 @@ document.addEventListener("click", (event) => {
   toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
   drawer.hidden = isOpen;
 });
+
+// Interactive timeline play marker popovers on live and settled game cards.
+// Uses delegated listeners so HTMX slip-updated / board-updated swaps keep
+// working without re-binding.
+let activePlayPopoverWrap = null;
+let activePlayPopoverPinned = false;
+
+function playPopoverParts(wrap) {
+  if (!wrap) {
+    return null;
+  }
+  const marker = wrap.querySelector("[data-play-marker]");
+  const popover = wrap.querySelector("[data-play-popover]");
+  if (!marker || !popover) {
+    return null;
+  }
+  return { wrap, marker, popover };
+}
+
+function clampPlayPopover(wrap, popover) {
+  popover.style.marginLeft = "";
+  const rect = popover.getBoundingClientRect();
+  if (!rect.width) {
+    return;
+  }
+
+  const margin = 12;
+  const boundsEl = wrap.closest("[data-game-progress]") || wrap.closest("article, section");
+  const boundsRect = boundsEl ? boundsEl.getBoundingClientRect() : null;
+  let minLeft = margin;
+  let maxRight = window.innerWidth - margin;
+  if (boundsRect && boundsRect.width >= rect.width) {
+    minLeft = Math.max(minLeft, boundsRect.left);
+    maxRight = Math.min(maxRight, boundsRect.right);
+  }
+
+  let shift = 0;
+  if (rect.left < minLeft) {
+    shift = minLeft - rect.left;
+  } else if (rect.right > maxRight) {
+    shift = maxRight - rect.right;
+  }
+  if (shift !== 0) {
+    popover.style.marginLeft = `${Math.round(shift)}px`;
+  }
+}
+
+function closePlayPopover(wrap = activePlayPopoverWrap) {
+  if (!wrap) {
+    activePlayPopoverWrap = null;
+    activePlayPopoverPinned = false;
+    return;
+  }
+  const parts = playPopoverParts(wrap);
+  if (parts) {
+    parts.popover.classList.add("hidden");
+    parts.popover.style.marginLeft = "";
+    parts.marker.setAttribute("aria-expanded", "false");
+    parts.wrap.removeAttribute("data-play-open");
+  }
+  if (activePlayPopoverWrap === wrap) {
+    activePlayPopoverWrap = null;
+    activePlayPopoverPinned = false;
+  }
+}
+
+function openPlayPopover(wrap, { pinned = false } = {}) {
+  const parts = playPopoverParts(wrap);
+  if (!parts) {
+    return;
+  }
+  if (activePlayPopoverWrap && activePlayPopoverWrap !== wrap) {
+    closePlayPopover(activePlayPopoverWrap);
+  }
+  activePlayPopoverWrap = wrap;
+  activePlayPopoverPinned = pinned;
+  parts.wrap.setAttribute("data-play-open", "true");
+  parts.marker.setAttribute("aria-expanded", "true");
+  parts.popover.classList.remove("hidden");
+  clampPlayPopover(parts.wrap, parts.popover);
+}
+
+document.addEventListener("pointerover", (event) => {
+  if (event.pointerType !== "mouse") {
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : null;
+  const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
+  if (!wrap) {
+    return;
+  }
+  const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  if (related && wrap.contains(related)) {
+    return;
+  }
+  if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
+    return;
+  }
+  openPlayPopover(wrap, { pinned: false });
+});
+
+document.addEventListener("pointerout", (event) => {
+  if (event.pointerType !== "mouse") {
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : null;
+  const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
+  if (!wrap || activePlayPopoverWrap !== wrap || activePlayPopoverPinned) {
+    return;
+  }
+  const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  if (related && wrap.contains(related)) {
+    return;
+  }
+  closePlayPopover(wrap);
+});
+
+document.addEventListener("focusin", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const marker = target ? target.closest("[data-play-marker]") : null;
+  const wrap = marker ? marker.closest("[data-play-marker-wrap]") : null;
+  if (!wrap) {
+    return;
+  }
+  if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
+    return;
+  }
+  openPlayPopover(wrap, { pinned: false });
+});
+
+document.addEventListener("focusout", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
+  if (!wrap || activePlayPopoverWrap !== wrap || activePlayPopoverPinned) {
+    return;
+  }
+  const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  if (related && wrap.contains(related)) {
+    return;
+  }
+  closePlayPopover(wrap);
+});
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const marker = target ? target.closest("[data-play-marker]") : null;
+  if (!marker) {
+    return;
+  }
+  const wrap = marker.closest("[data-play-marker-wrap]");
+  if (!wrap) {
+    return;
+  }
+  if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
+    closePlayPopover(wrap);
+  } else {
+    openPlayPopover(wrap, { pinned: true });
+  }
+});
+
+document.addEventListener("pointerdown", (event) => {
+  if (!activePlayPopoverWrap) {
+    return;
+  }
+  const target = event.target instanceof Node ? event.target : null;
+  if (!target || !activePlayPopoverWrap.contains(target)) {
+    closePlayPopover(activePlayPopoverWrap);
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !activePlayPopoverWrap) {
+    return;
+  }
+  const wrap = activePlayPopoverWrap;
+  closePlayPopover(wrap);
+  const parts = playPopoverParts(wrap);
+  if (parts && document.activeElement && wrap.contains(document.activeElement)) {
+    parts.marker.focus();
+  }
+});
+
+document.addEventListener("htmx:beforeSwap", () => {
+  if (activePlayPopoverWrap) {
+    closePlayPopover(activePlayPopoverWrap);
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (!activePlayPopoverWrap || !activePlayPopoverWrap.isConnected) {
+    closePlayPopover();
+    return;
+  }
+  const parts = playPopoverParts(activePlayPopoverWrap);
+  if (parts && !parts.popover.classList.contains("hidden")) {
+    clampPlayPopover(parts.wrap, parts.popover);
+  }
+});
