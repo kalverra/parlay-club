@@ -236,7 +236,7 @@ polarity, Over/Under inversion, and multi-leg conflict aggregation without regre
 Risk: low (Pure deterministic Go logic in `internal/progress` with direct unit-test coverage and zero UI or persistence
 side effects.)
 
-- [ ] Extend `NotablePlay` and `NotablePlaysForLegs` in `internal/progress/plays.go` to collect all matching legs per
+- [x] Extend `NotablePlay` and `NotablePlaysForLegs` in `internal/progress/plays.go` to collect all matching legs per
       play, compute per-leg `PlayLegImpact` (`Sentiment`, `Selection`, `Summary`) across `SPREAD`, `ML`, `TOTAL`,
       `TEAM_TOTAL` (scoped to backed team), and player prop markets (`OVER`/`UNDER`/`ANYTIME_TD`), and aggregate net
       `PlaySentiment` (`helps`, `hurts`, `mixed`, `neutral`) with table-driven tests in

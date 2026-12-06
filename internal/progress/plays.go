@@ -1,12 +1,33 @@
 package progress
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/grader"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 )
+
+// PlaySentiment classifies whether a notable play helps, hurts, has mixed
+// impact on, or is neutral for the parlay legs on that game.
+type PlaySentiment string
+
+// PlaySentiment values for notable plays and per-leg impacts.
+const (
+	SentimentHelps   PlaySentiment = "helps"
+	SentimentHurts   PlaySentiment = "hurts"
+	SentimentMixed   PlaySentiment = "mixed"
+	SentimentNeutral PlaySentiment = "neutral"
+)
+
+// PlayLegImpact describes how a single play affects one matched parlay leg.
+type PlayLegImpact struct {
+	LegID     int64
+	Selection string        // e.g. "BUF -3.5" or "Josh Allen Over 245.5 Pass Yds"
+	Sentiment PlaySentiment // helps, hurts, or neutral
+	Summary   string        // e.g. "Helps BUF -3.5", "+18 yds · Josh Allen Over 245.5 Pass Yds"
+}
 
 // NotablePlay represents a play from BoxScore.Plays that matched one or more
 // parlay legs in the game, positioned on the 4-quarter timeline.
@@ -22,10 +43,15 @@ type NotablePlay struct {
 	Yards       int
 	ScoringPlay bool
 	Turnover    bool
+	Sentiment   PlaySentiment
+	Impacts     []PlayLegImpact
 }
 
 type legPlayMatcher struct {
+	legID      int64
+	selection  string
 	market     string
+	side       string
 	isTeamGame bool
 	team       string
 	patterns   []string
@@ -33,7 +59,7 @@ type legPlayMatcher struct {
 
 // NotablePlaysForLegs returns the subset of box.Plays that match at least one
 // leg in legs, preserving play order and computing each play's GamePct on the
-// 4-quarter timeline.
+// 4-quarter timeline along with per-leg impacts and net parlay sentiment.
 func NotablePlaysForLegs(box *espn.BoxScore, legs []db.Leg) []NotablePlay {
 	if box == nil || len(box.Plays) == 0 || len(legs) == 0 {
 		return nil
@@ -46,7 +72,8 @@ func NotablePlaysForLegs(box *espn.BoxScore, legs []db.Leg) []NotablePlay {
 
 	var out []NotablePlay
 	for _, p := range box.Plays {
-		if !anyMatcherHits(matchers, p) {
+		impacts := matchPlayImpacts(matchers, p)
+		if len(impacts) == 0 {
 			continue
 		}
 		period := p.Period
@@ -64,6 +91,8 @@ func NotablePlaysForLegs(box *espn.BoxScore, legs []db.Leg) []NotablePlay {
 			Yards:       p.Yards,
 			ScoringPlay: p.ScoringPlay,
 			Turnover:    p.Turnover,
+			Sentiment:   aggregateSentiment(impacts),
+			Impacts:     impacts,
 		})
 	}
 	return out
@@ -73,17 +102,24 @@ func buildLegPlayMatchers(box *espn.BoxScore, legs []db.Leg) []legPlayMatcher {
 	matchers := make([]legPlayMatcher, 0, len(legs))
 	for _, leg := range legs {
 		market := strings.ToUpper(strings.TrimSpace(leg.MarketType))
+		selection := strings.TrimSpace(leg.Selection)
+		side := normalizePlaySide(market, derefString(leg.Side))
 		switch market {
 		case "SPREAD", "ML", "TOTAL", "TEAM_TOTAL":
+			team := resolveLegTeam(leg)
 			matchers = append(matchers, legPlayMatcher{
+				legID:      leg.ID,
+				selection:  selection,
 				market:     market,
+				side:       side,
+				team:       team,
 				isTeamGame: true,
 			})
 		default:
 			if !db.IsPlayerMarket(market) {
 				continue
 			}
-			m, ok := buildPlayerPlayMatcher(market, leg, box)
+			m, ok := buildPlayerPlayMatcher(market, side, selection, leg, box)
 			if ok {
 				matchers = append(matchers, m)
 			}
@@ -92,7 +128,52 @@ func buildLegPlayMatchers(box *espn.BoxScore, legs []db.Leg) []legPlayMatcher {
 	return matchers
 }
 
-func buildPlayerPlayMatcher(market string, leg db.Leg, box *espn.BoxScore) (legPlayMatcher, bool) {
+func normalizePlaySide(market, rawSide string) string {
+	side := strings.ToUpper(strings.TrimSpace(rawSide))
+	switch side {
+	case "OVER", "UNDER":
+		return side
+	case "YES":
+		if market == "ANYTIME_TD" {
+			return "OVER"
+		}
+	case "NO":
+		if market == "ANYTIME_TD" {
+			return "UNDER"
+		}
+	case "":
+		if market == "ANYTIME_TD" || db.IsPlayerMarket(market) {
+			return "OVER"
+		}
+	}
+	return ""
+}
+
+func resolveLegTeam(leg db.Leg) string {
+	if team := strings.ToUpper(strings.TrimSpace(derefString(leg.Team))); team != "" {
+		return team
+	}
+	fields := strings.Fields(strings.TrimSpace(leg.Selection))
+	if len(fields) == 0 {
+		return ""
+	}
+	first := strings.ToUpper(fields[0])
+	if len(first) < 2 || len(first) > 3 {
+		return ""
+	}
+	for i := range len(first) {
+		if first[i] < 'A' || first[i] > 'Z' {
+			return ""
+		}
+	}
+	switch first {
+	case "ML", "TT", "NO", "YES", "TD":
+		return ""
+	}
+	return first
+}
+
+func buildPlayerPlayMatcher(market, side, selection string, leg db.Leg, box *espn.BoxScore) (legPlayMatcher, bool) {
 	playerID := strings.TrimSpace(derefString(leg.PlayerID))
 	rawName := derefString(leg.PlayerName)
 	normName := db.NormalizePlayerName(rawName)
@@ -119,22 +200,31 @@ func buildPlayerPlayMatcher(market string, leg db.Leg, box *espn.BoxScore) (legP
 	}
 
 	return legPlayMatcher{
-		market:   market,
-		team:     team,
-		patterns: patterns,
+		legID:     leg.ID,
+		selection: selection,
+		market:    market,
+		side:      side,
+		team:      strings.ToUpper(team),
+		patterns:  patterns,
 	}, true
 }
 
-func anyMatcherHits(matchers []legPlayMatcher, p espn.Play) bool {
+func matchPlayImpacts(matchers []legPlayMatcher, p espn.Play) []PlayLegImpact {
 	lowerType := strings.ToLower(strings.TrimSpace(p.Type))
 	var fullCompact string
 	var compactLoaded bool
+	var impacts []PlayLegImpact
 
 	for _, m := range matchers {
 		if m.isTeamGame {
-			if p.ScoringPlay || p.Turnover {
-				return true
+			if !p.ScoringPlay && !p.Turnover {
+				continue
 			}
+			if m.market == "TEAM_TOTAL" && m.team != "" && p.TeamAbbrev != "" &&
+				!strings.EqualFold(m.team, p.TeamAbbrev) {
+				continue
+			}
+			impacts = append(impacts, evaluateTeamGameImpact(m, p))
 			continue
 		}
 
@@ -150,13 +240,216 @@ func anyMatcherHits(matchers []legPlayMatcher, p espn.Play) bool {
 			compactLoaded = true
 		}
 		targetText := scopedPlayText(m.market, lowerType, p.Text, fullCompact)
+		matched := false
 		for _, pat := range m.patterns {
 			if containsBounded(targetText, pat) {
-				return true
+				matched = true
+				break
 			}
 		}
+		if matched {
+			impacts = append(impacts, evaluatePlayerImpact(m, lowerType, p))
+		}
 	}
-	return false
+	return impacts
+}
+
+func evaluateTeamGameImpact(m legPlayMatcher, p espn.Play) PlayLegImpact {
+	label := legImpactLabel(m)
+	impact := PlayLegImpact{
+		LegID:     m.legID,
+		Selection: m.selection,
+		Sentiment: SentimentNeutral,
+		Summary:   "Notable play · " + label,
+	}
+
+	switch m.market {
+	case "SPREAD", "ML":
+		if m.team == "" || p.TeamAbbrev == "" {
+			return impact
+		}
+		backedTeam := strings.EqualFold(p.TeamAbbrev, m.team)
+		if p.ScoringPlay {
+			if backedTeam {
+				impact.Sentiment = SentimentHelps
+				impact.Summary = "Scoring play helps " + label
+			} else {
+				impact.Sentiment = SentimentHurts
+				impact.Summary = "Opponent score hurts " + label
+			}
+			return impact
+		}
+		if p.Turnover {
+			if backedTeam {
+				impact.Sentiment = SentimentHurts
+				impact.Summary = "Turnover hurts " + label
+			} else {
+				impact.Sentiment = SentimentHelps
+				impact.Summary = "Opponent turnover helps " + label
+			}
+			return impact
+		}
+
+	case "TOTAL", "TEAM_TOTAL":
+		if m.side != "OVER" && m.side != "UNDER" {
+			return impact
+		}
+		if m.market == "TEAM_TOTAL" && (m.team == "" || p.TeamAbbrev == "") {
+			return impact
+		}
+		isOver := m.side == "OVER"
+		if p.ScoringPlay {
+			if isOver {
+				impact.Sentiment = SentimentHelps
+				impact.Summary = "Scoring play helps " + label
+			} else {
+				impact.Sentiment = SentimentHurts
+				impact.Summary = "Scoring play hurts " + label
+			}
+			return impact
+		}
+		if p.Turnover {
+			if isOver {
+				impact.Sentiment = SentimentHurts
+				impact.Summary = "Turnover hurts " + label
+			} else {
+				impact.Sentiment = SentimentHelps
+				impact.Summary = "Turnover helps " + label
+			}
+			return impact
+		}
+	}
+
+	return impact
+}
+
+func evaluatePlayerImpact(m legPlayMatcher, lowerType string, p espn.Play) PlayLegImpact {
+	label := legImpactLabel(m)
+	impact := PlayLegImpact{
+		LegID:     m.legID,
+		Selection: m.selection,
+		Sentiment: SentimentNeutral,
+		Summary:   "Notable play · " + label,
+	}
+
+	if m.side != "OVER" && m.side != "UNDER" {
+		return impact
+	}
+	isOver := m.side == "OVER"
+
+	if p.Turnover {
+		if isOver {
+			impact.Sentiment = SentimentHurts
+			impact.Summary = "Turnover hurts " + label
+		} else {
+			impact.Sentiment = SentimentHelps
+			impact.Summary = "Turnover helps " + label
+		}
+		return impact
+	}
+
+	switch m.market {
+	case "PASS_YDS", "RUSH_YDS", "REC_YDS", "RUSH_REC_YDS":
+		if p.Yards > 0 {
+			impact.Sentiment = sideSentiment(isOver, true)
+			impact.Summary = fmt.Sprintf("+%d yds · %s", p.Yards, label)
+			return impact
+		}
+		if p.Yards < 0 {
+			impact.Sentiment = sideSentiment(isOver, false)
+			impact.Summary = fmt.Sprintf("%d yds · %s", p.Yards, label)
+			return impact
+		}
+		if p.ScoringPlay {
+			impact.Sentiment = sideSentiment(isOver, true)
+			impact.Summary = scoringSummary(isOver, label)
+			return impact
+		}
+		return impact
+
+	case "RECEPTIONS":
+		if isReceptionPlay(lowerType) || p.ScoringPlay || p.Yards > 0 {
+			impact.Sentiment = sideSentiment(isOver, true)
+			impact.Summary = "+1 rec · " + label
+			return impact
+		}
+		if p.Yards < 0 {
+			impact.Sentiment = sideSentiment(isOver, false)
+			impact.Summary = fmt.Sprintf("%d yds · %s", p.Yards, label)
+			return impact
+		}
+		return impact
+
+	case "PASS_TDS", "ANYTIME_TD", "KICKER_PTS":
+		if p.ScoringPlay {
+			impact.Sentiment = sideSentiment(isOver, true)
+			impact.Summary = scoringSummary(isOver, label)
+		}
+		return impact
+
+	default:
+		if p.Yards > 0 || p.ScoringPlay {
+			impact.Sentiment = sideSentiment(isOver, true)
+			if p.Yards > 0 {
+				impact.Summary = fmt.Sprintf("+%d yds · %s", p.Yards, label)
+			} else {
+				impact.Summary = scoringSummary(isOver, label)
+			}
+			return impact
+		}
+		if p.Yards < 0 {
+			impact.Sentiment = sideSentiment(isOver, false)
+			impact.Summary = fmt.Sprintf("%d yds · %s", p.Yards, label)
+			return impact
+		}
+		return impact
+	}
+}
+
+func sideSentiment(isOver, positivePlay bool) PlaySentiment {
+	if isOver == positivePlay {
+		return SentimentHelps
+	}
+	return SentimentHurts
+}
+
+func scoringSummary(isOver bool, label string) string {
+	if isOver {
+		return "Scoring play helps " + label
+	}
+	return "Scoring play hurts " + label
+}
+
+func legImpactLabel(m legPlayMatcher) string {
+	if m.selection != "" {
+		return m.selection
+	}
+	if m.team != "" {
+		return m.team + " " + m.market
+	}
+	return m.market
+}
+
+func aggregateSentiment(impacts []PlayLegImpact) PlaySentiment {
+	var hasHelps, hasHurts bool
+	for _, imp := range impacts {
+		switch imp.Sentiment {
+		case SentimentHelps:
+			hasHelps = true
+		case SentimentHurts:
+			hasHurts = true
+		}
+	}
+	switch {
+	case hasHelps && hasHurts:
+		return SentimentMixed
+	case hasHelps:
+		return SentimentHelps
+	case hasHurts:
+		return SentimentHurts
+	default:
+		return SentimentNeutral
+	}
 }
 
 func playMatchesPlayerMarket(market, lowerType string, p espn.Play) bool {
@@ -165,21 +458,21 @@ func playMatchesPlayerMarket(market, lowerType string, p espn.Play) bool {
 	}
 	switch market {
 	case "KICKER_PTS":
-		return p.ScoringPlay
+		return p.ScoringPlay || p.Turnover
 	case "PASS_TDS":
-		return p.ScoringPlay && (lowerType == "" || strings.Contains(lowerType, "pass"))
+		return (p.ScoringPlay && (lowerType == "" || strings.Contains(lowerType, "pass"))) || p.Turnover
 	case "ANYTIME_TD":
-		return p.ScoringPlay && !strings.Contains(lowerType, "field goal")
+		return (p.ScoringPlay && !strings.Contains(lowerType, "field goal")) || p.Turnover
 	case "RECEPTIONS":
 		if isKickOrPuntPlay(lowerType) {
 			return false
 		}
-		return isReceptionPlay(lowerType) || p.Yards >= 10 || p.ScoringPlay
+		return isReceptionPlay(lowerType) || p.Yards >= 10 || p.Yards < 0 || p.ScoringPlay || p.Turnover
 	default:
 		if isKickOrPuntPlay(lowerType) {
 			return false
 		}
-		return p.Yards >= 10 || p.ScoringPlay
+		return p.Yards >= 10 || p.Yards < 0 || p.ScoringPlay || p.Turnover
 	}
 }
 

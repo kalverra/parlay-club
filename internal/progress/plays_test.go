@@ -372,3 +372,433 @@ func TestNotablePlaysNameEdgeCasesAndTeamIsolation(t *testing.T) {
 		assert.Empty(t, got)
 	})
 }
+
+func TestNotablePlaysSentimentAndImpacts(t *testing.T) {
+	t.Parallel()
+
+	bufTD := espn.Play{
+		ID:          "buf-td",
+		Period:      1,
+		Clock:       "10:00",
+		Type:        "Passing Touchdown",
+		TeamAbbrev:  "BUF",
+		Yards:       25,
+		ScoringPlay: true,
+		Text:        "J.Allen pass deep right to K.Shakir for 25 yards, TOUCHDOWN.",
+	}
+	miaTD := espn.Play{
+		ID:          "mia-td",
+		Period:      2,
+		Clock:       "8:00",
+		Type:        "Rushing Touchdown",
+		TeamAbbrev:  "MIA",
+		Yards:       12,
+		ScoringPlay: true,
+		Text:        "D.Achane 12 yd run, TOUCHDOWN.",
+	}
+	bufTurnover := espn.Play{
+		ID:         "buf-int",
+		Period:     2,
+		Clock:      "3:00",
+		Type:       "Pass Interception Return",
+		TeamAbbrev: "BUF",
+		Turnover:   true,
+		Text:       "J.Allen pass INTERCEPTED by J.Ramsey.",
+	}
+	miaTurnover := espn.Play{
+		ID:         "mia-fumble",
+		Period:     3,
+		Clock:      "11:00",
+		Type:       "Fumble Recovery (Opponent)",
+		TeamAbbrev: "MIA",
+		Turnover:   true,
+		Text:       "T.Tagovailoa FUMBLES, recovered by BUF.",
+	}
+
+	t.Run("team and total markets", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{Plays: []espn.Play{bufTD, miaTD, bufTurnover, miaTurnover}}
+
+		tests := []struct {
+			name      string
+			leg       db.Leg
+			wantIDs   []string
+			wantSents []progress.PlaySentiment
+		}{
+			{
+				name:    "SPREAD BUF",
+				leg:     db.Leg{ID: 1, MarketType: "SPREAD", Selection: "BUF -3.5", Team: new("BUF")},
+				wantIDs: []string{"buf-td", "mia-td", "buf-int", "mia-fumble"},
+				wantSents: []progress.PlaySentiment{
+					progress.SentimentHelps,
+					progress.SentimentHurts,
+					progress.SentimentHurts,
+					progress.SentimentHelps,
+				},
+			},
+			{
+				name:    "ML BUF parsed from selection",
+				leg:     db.Leg{ID: 2, MarketType: "ML", Selection: "BUF ML"},
+				wantIDs: []string{"buf-td", "mia-td", "buf-int", "mia-fumble"},
+				wantSents: []progress.PlaySentiment{
+					progress.SentimentHelps,
+					progress.SentimentHurts,
+					progress.SentimentHurts,
+					progress.SentimentHelps,
+				},
+			},
+			{
+				name:    "TOTAL OVER",
+				leg:     db.Leg{ID: 3, MarketType: "TOTAL", Selection: "Over 48.5", Side: new("OVER")},
+				wantIDs: []string{"buf-td", "mia-td", "buf-int", "mia-fumble"},
+				wantSents: []progress.PlaySentiment{
+					progress.SentimentHelps,
+					progress.SentimentHelps,
+					progress.SentimentHurts,
+					progress.SentimentHurts,
+				},
+			},
+			{
+				name:    "TOTAL UNDER",
+				leg:     db.Leg{ID: 4, MarketType: "TOTAL", Selection: "Under 48.5", Side: new("UNDER")},
+				wantIDs: []string{"buf-td", "mia-td", "buf-int", "mia-fumble"},
+				wantSents: []progress.PlaySentiment{
+					progress.SentimentHurts,
+					progress.SentimentHurts,
+					progress.SentimentHelps,
+					progress.SentimentHelps,
+				},
+			},
+			{
+				name: "TEAM_TOTAL BUF OVER scopes to BUF plays only",
+				leg: db.Leg{
+					ID:         5,
+					MarketType: "TEAM_TOTAL",
+					Selection:  "BUF Over 24.5",
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantIDs:   []string{"buf-td", "buf-int"},
+				wantSents: []progress.PlaySentiment{progress.SentimentHelps, progress.SentimentHurts},
+			},
+			{
+				name: "TEAM_TOTAL BUF UNDER scopes to BUF plays only",
+				leg: db.Leg{
+					ID:         6,
+					MarketType: "TEAM_TOTAL",
+					Selection:  "BUF Under 24.5",
+					Team:       new("BUF"),
+					Side:       new("UNDER"),
+				},
+				wantIDs:   []string{"buf-td", "buf-int"},
+				wantSents: []progress.PlaySentiment{progress.SentimentHurts, progress.SentimentHelps},
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				got := progress.NotablePlaysForLegs(box, []db.Leg{tc.leg})
+				require.Len(t, got, len(tc.wantIDs))
+				for i, p := range got {
+					assert.Equal(t, tc.wantIDs[i], p.ID)
+					assert.Equal(t, tc.wantSents[i], p.Sentiment)
+					require.Len(t, p.Impacts, 1)
+					assert.Equal(t, tc.leg.ID, p.Impacts[0].LegID)
+					assert.Equal(t, tc.leg.Selection, p.Impacts[0].Selection)
+					assert.Equal(t, tc.wantSents[i], p.Impacts[0].Sentiment)
+					assert.NotEmpty(t, p.Impacts[0].Summary)
+				}
+			})
+		}
+	})
+
+	t.Run("player props positive, negative, and turnover polarity", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{
+			Plays: []espn.Play{
+				{
+					ID:         "pass-gain",
+					Period:     1,
+					Clock:      "12:00",
+					Type:       "Pass Reception",
+					TeamAbbrev: "BUF",
+					Yards:      18,
+					Text:       "J.Allen pass short middle to K.Shakir for 18 yards.",
+				},
+				{
+					ID:         "rush-loss",
+					Period:     2,
+					Clock:      "9:00",
+					Type:       "Rush",
+					TeamAbbrev: "BUF",
+					Yards:      -5,
+					Text:       "J.Cook right end for -5 yards.",
+				},
+				{
+					ID:         "short-rec",
+					Period:     2,
+					Clock:      "6:00",
+					Type:       "Pass Reception",
+					TeamAbbrev: "BUF",
+					Yards:      4,
+					Text:       "J.Allen pass short left to K.Shakir for 4 yards.",
+				},
+				{
+					ID:          "fg-good",
+					Period:      3,
+					Clock:       "4:00",
+					Type:        "Field Goal Good",
+					TeamAbbrev:  "BUF",
+					Yards:       42,
+					ScoringPlay: true,
+					Text:        "T.Bass 42 yard field goal is GOOD.",
+				},
+				bufTD,
+				bufTurnover,
+			},
+		}
+
+		tests := []struct {
+			name       string
+			leg        db.Leg
+			wantPlayID string
+			wantSent   progress.PlaySentiment
+			wantSubstr string
+		}{
+			{
+				name: "PASS_YDS OVER positive gain helps",
+				leg: db.Leg{
+					ID:         10,
+					MarketType: "PASS_YDS",
+					Selection:  "Josh Allen Over 245.5 Pass Yds",
+					PlayerName: new("Josh Allen"),
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantPlayID: "pass-gain",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "+18 yds",
+			},
+			{
+				name: "PASS_YDS UNDER positive gain hurts",
+				leg: db.Leg{
+					ID:         11,
+					MarketType: "PASS_YDS",
+					Selection:  "Josh Allen Under 245.5 Pass Yds",
+					PlayerName: new("Josh Allen"),
+					Team:       new("BUF"),
+					Side:       new("UNDER"),
+				},
+				wantPlayID: "pass-gain",
+				wantSent:   progress.SentimentHurts,
+				wantSubstr: "+18 yds",
+			},
+			{
+				name: "PASS_YDS OVER turnover hurts",
+				leg: db.Leg{
+					ID:         12,
+					MarketType: "PASS_YDS",
+					Selection:  "Josh Allen Over 245.5 Pass Yds",
+					PlayerName: new("Josh Allen"),
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantPlayID: "buf-int",
+				wantSent:   progress.SentimentHurts,
+				wantSubstr: "Turnover hurts",
+			},
+			{
+				name: "PASS_YDS UNDER turnover helps",
+				leg: db.Leg{
+					ID:         13,
+					MarketType: "PASS_YDS",
+					Selection:  "Josh Allen Under 245.5 Pass Yds",
+					PlayerName: new("Josh Allen"),
+					Team:       new("BUF"),
+					Side:       new("UNDER"),
+				},
+				wantPlayID: "buf-int",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "Turnover helps",
+			},
+			{
+				name: "RUSH_YDS OVER negative yards hurts",
+				leg: db.Leg{
+					ID:         14,
+					MarketType: "RUSH_YDS",
+					Selection:  "James Cook Over 65.5 Rush Yds",
+					PlayerName: new("James Cook"),
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantPlayID: "rush-loss",
+				wantSent:   progress.SentimentHurts,
+				wantSubstr: "-5 yds",
+			},
+			{
+				name: "RUSH_YDS UNDER negative yards helps",
+				leg: db.Leg{
+					ID:         15,
+					MarketType: "RUSH_YDS",
+					Selection:  "James Cook Under 65.5 Rush Yds",
+					PlayerName: new("James Cook"),
+					Team:       new("BUF"),
+					Side:       new("UNDER"),
+				},
+				wantPlayID: "rush-loss",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "-5 yds",
+			},
+			{
+				name: "RECEPTIONS OVER short reception helps",
+				leg: db.Leg{
+					ID:         16,
+					MarketType: "RECEPTIONS",
+					Selection:  "Khalil Shakir Over 4.5 Rec",
+					PlayerName: new("Khalil Shakir"),
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantPlayID: "short-rec",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "+1 rec",
+			},
+			{
+				name: "RECEPTIONS UNDER short reception hurts",
+				leg: db.Leg{
+					ID:         17,
+					MarketType: "RECEPTIONS",
+					Selection:  "Khalil Shakir Under 4.5 Rec",
+					PlayerName: new("Khalil Shakir"),
+					Team:       new("BUF"),
+					Side:       new("UNDER"),
+				},
+				wantPlayID: "short-rec",
+				wantSent:   progress.SentimentHurts,
+				wantSubstr: "+1 rec",
+			},
+			{
+				name: "PASS_TDS OVER TD helps",
+				leg: db.Leg{
+					ID:         18,
+					MarketType: "PASS_TDS",
+					Selection:  "Josh Allen Over 1.5 Pass TDs",
+					PlayerName: new("Josh Allen"),
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantPlayID: "buf-td",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "Scoring play helps",
+			},
+			{
+				name: "ANYTIME_TD empty side defaults to helps",
+				leg: db.Leg{
+					ID:         19,
+					MarketType: "ANYTIME_TD",
+					Selection:  "Khalil Shakir Anytime TD",
+					PlayerName: new("Khalil Shakir"),
+					Team:       new("BUF"),
+				},
+				wantPlayID: "buf-td",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "Scoring play helps",
+			},
+			{
+				name: "ANYTIME_TD NO hurts on TD",
+				leg: db.Leg{
+					ID:         20,
+					MarketType: "ANYTIME_TD",
+					Selection:  "Khalil Shakir No TD",
+					PlayerName: new("Khalil Shakir"),
+					Team:       new("BUF"),
+					Side:       new("NO"),
+				},
+				wantPlayID: "buf-td",
+				wantSent:   progress.SentimentHurts,
+				wantSubstr: "Scoring play hurts",
+			},
+			{
+				name: "KICKER_PTS OVER made FG helps",
+				leg: db.Leg{
+					ID:         21,
+					MarketType: "KICKER_PTS",
+					Selection:  "Tyler Bass Over 7.5 Kicking Pts",
+					PlayerName: new("Tyler Bass"),
+					Team:       new("BUF"),
+					Side:       new("OVER"),
+				},
+				wantPlayID: "fg-good",
+				wantSent:   progress.SentimentHelps,
+				wantSubstr: "Scoring play helps",
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				got := progress.NotablePlaysForLegs(box, []db.Leg{tc.leg})
+				var found *progress.NotablePlay
+				for i := range got {
+					if got[i].ID == tc.wantPlayID {
+						found = &got[i]
+						break
+					}
+				}
+				require.NotNil(t, found, "expected play %s to match", tc.wantPlayID)
+				assert.Equal(t, tc.wantSent, found.Sentiment)
+				require.Len(t, found.Impacts, 1)
+				assert.Equal(t, tc.wantSent, found.Impacts[0].Sentiment)
+				assert.Contains(t, found.Impacts[0].Summary, tc.wantSubstr)
+			})
+		}
+	})
+
+	t.Run("multi-leg same-game play aggregates mixed and aligned impacts", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{Plays: []espn.Play{bufTD}}
+		legs := []db.Leg{
+			{ID: 101, MarketType: "SPREAD", Selection: "BUF -3.5", Team: new("BUF")},
+			{ID: 102, MarketType: "TOTAL", Selection: "Under 48.5", Side: new("UNDER")},
+			{
+				ID:         103,
+				MarketType: "PASS_YDS",
+				Selection:  "Josh Allen Over 245.5 Pass Yds",
+				PlayerName: new("Josh Allen"),
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+			},
+		}
+		got := progress.NotablePlaysForLegs(box, legs)
+		require.Len(t, got, 1)
+		assert.Equal(t, progress.SentimentMixed, got[0].Sentiment)
+		require.Len(t, got[0].Impacts, 3)
+		assert.Equal(t, progress.SentimentHelps, got[0].Impacts[0].Sentiment)
+		assert.Equal(t, progress.SentimentHurts, got[0].Impacts[1].Sentiment)
+		assert.Equal(t, progress.SentimentHelps, got[0].Impacts[2].Sentiment)
+
+		aligned := progress.NotablePlaysForLegs(box, []db.Leg{legs[0], legs[2]})
+		require.Len(t, aligned, 1)
+		assert.Equal(t, progress.SentimentHelps, aligned[0].Sentiment)
+		require.Len(t, aligned[0].Impacts, 2)
+	})
+
+	t.Run("missing team abbrev or side degrades to neutral", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{
+			Plays: []espn.Play{
+				{ID: "no-team-td", Period: 1, Clock: "5:00", Text: "Touchdown", ScoringPlay: true},
+			},
+		}
+		got := progress.NotablePlaysForLegs(box, []db.Leg{
+			{ID: 201, MarketType: "SPREAD", Selection: "BUF -3.5", Team: new("BUF")},
+			{ID: 202, MarketType: "TOTAL", Selection: "Total 48.5"},
+		})
+		require.Len(t, got, 1)
+		assert.Equal(t, progress.SentimentNeutral, got[0].Sentiment)
+		require.Len(t, got[0].Impacts, 2)
+		assert.Equal(t, progress.SentimentNeutral, got[0].Impacts[0].Sentiment)
+		assert.Equal(t, progress.SentimentNeutral, got[0].Impacts[1].Sentiment)
+	})
+}

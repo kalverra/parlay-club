@@ -1,6 +1,6 @@
 ---
 slug: live-timeline-play-impact
-status: designed
+status: implementing
 created: "2026-12-05"
 summary: Evaluate each live timeline play against the slip's legs so dots and play rows reflect whether the play helped or hurt the parlay, with an interactive hover and tap popover explaining what happened and why.
 accepted_by:
