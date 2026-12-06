@@ -1629,6 +1629,13 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, `data-chance-pill="`)
 	assert.Contains(t, body, `data-value-pill="`)
 	assert.NotContains(t, body, `data-leg-grade`)
+	assert.Contains(t, body, `class="ui-ticket-card"`)
+	assert.Contains(t, body, `class="ui-ticket-row"`)
+	assert.Contains(t, body, `data-research-card`)
+	assert.Contains(t, body, `ui-ticket-cell--`)
+	cardIdx := strings.Index(body, `data-research-card`)
+	require.Greater(t, cardIdx, -1)
+	assert.NotContains(t, body[cardIdx:], "implied")
 
 	// Second tap: lazy-loading the card's preview URL renders the inline
 	// summary and links into /research/bet alongside + Add.

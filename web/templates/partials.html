@@ -1999,75 +1999,85 @@
     {{end}}
   </div>
 
-  <div class="space-y-2">
-    {{range .Cards}}
-      <article class="ui-card p-3">
-        <div class="flex items-start gap-2.5">
-          {{if .HeadshotURL}}
-            {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-9 w-9" "TextSize" "text-[10px]")}}
-          {{else if .TeamLogo}}
-            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-8 w-8")}}
-          {{else}}
-            {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-6 w-6")}}
-          {{end}}
-          <div class="min-w-0 flex-1">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <p class="text-sm font-semibold text-ink">{{.Selection}}</p>
-                <p class="mt-0.5 truncate text-xs text-ink-muted">
-                  {{.Matchup}}{{if .Position}} &middot; {{.Position}}{{end}}{{if .KickoffISO}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
-                </p>
-              </div>
-              <div class="shrink-0 text-right">
-                {{template "leg-review-pills" .Review}}
-                <p class="mt-0.5 text-xs text-ink-muted">
-                  {{if .Implied}}<span class="font-medium text-ink" title="Implied chance from odds">{{.Implied}} implied</span> &middot; {{end}}<span class="font-mono font-semibold tabular-nums text-ink">{{.Odds}}</span>
-                </p>
-              </div>
-            </div>
-            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
-              {{if .SplitLine}}
-                {{template "split-line-badge" .SplitLine}}
-              {{end}}
-              <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">{{.Market}}</span>
-            </div>
-            <div class="mt-2 flow-root">
-              {{if .AddHref}}
-                <button
-                  type="button"
-                  hx-get="{{.AddHref}}"
-                  hx-target="#bet-add-dialog-body"
-                  hx-swap="innerHTML"
-                  class="float-right rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
-                >
-                  + Add
-                </button>
-              {{end}}
-              {{if .PreviewHref}}
-                <details class="group">
-                  <summary
-                    hx-get="{{.PreviewHref}}"
-                    hx-trigger="click once"
-                    hx-target="next [data-bet-preview-body]"
-                    hx-swap="innerHTML"
-                    class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"
-                  >
-                    <span>Why this line?</span>
-                    <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
-                  </summary>
-                  <div class="clear-both" data-bet-preview-body>
-                    <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+  {{if .Cards}}
+    <div class="ui-ticket-card">
+      <div class="ui-ticket-rows">
+        {{range .Cards}}
+          {{- $cellClass := "ui-ticket-cell--fair" -}}
+          {{- if eq .Review.Value.Slug "good" -}}
+            {{- $cellClass = "ui-ticket-cell--good" -}}
+          {{- else if eq .Review.Value.Slug "rip_off" -}}
+            {{- $cellClass = "ui-ticket-cell--ripoff" -}}
+          {{- end -}}
+          <article class="ui-ticket-row" data-research-card>
+            <div class="flex items-stretch">
+              <div class="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5">
+                {{if .HeadshotURL}}
+                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-9 w-9" "TextSize" "text-[10px]")}}
+                {{else if .TeamLogo}}
+                  {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-8 w-8")}}
+                {{else}}
+                  {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-6 w-6")}}
+                {{end}}
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-semibold text-ink">{{.Selection}}</p>
+                  <p class="mt-0.5 truncate text-xs text-ink-muted">
+                    {{.Matchup}}{{if .Position}} &middot; {{.Position}}{{end}}{{if .KickoffISO}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
+                  </p>
+                  <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                    {{if .SplitLine}}
+                      {{template "split-line-badge" .SplitLine}}
+                    {{end}}
+                    <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">{{.Market}}</span>
                   </div>
-                </details>
-              {{else if .BetHref}}
-                <a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research bet &rarr;</a>
-              {{end}}
+                </div>
+              </div>
+              <div class="{{$cellClass}} flex shrink-0 flex-col items-end justify-between gap-1.5 border-l border-line px-2.5 py-2.5 text-right">
+                <div class="flex flex-col items-end gap-1">
+                  <span class="ui-odds text-xs font-semibold text-ink">{{.Odds}}</span>
+                  {{template "leg-review-pills" .Review}}
+                </div>
+                {{if .AddHref}}
+                  <button
+                    type="button"
+                    hx-get="{{.AddHref}}"
+                    hx-target="#bet-add-dialog-body"
+                    hx-swap="innerHTML"
+                    class="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+                  >
+                    + Add
+                  </button>
+                {{end}}
+              </div>
             </div>
-          </div>
-        </div>
-      </article>
-    {{end}}
-  </div>
+            {{if or .PreviewHref .BetHref}}
+              <div class="border-t border-line bg-surface-2/50 px-3 py-1.5">
+                {{if .PreviewHref}}
+                  <details class="group">
+                    <summary
+                      hx-get="{{.PreviewHref}}"
+                      hx-trigger="click once"
+                      hx-target="next [data-bet-preview-body]"
+                      hx-swap="innerHTML"
+                      class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"
+                    >
+                      <span>Why this line?</span>
+                      <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+                    </summary>
+                    <div data-bet-preview-body>
+                      <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+                    </div>
+                  </details>
+                {{else if .BetHref}}
+                  <a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research bet &rarr;</a>
+                {{end}}
+              </div>
+            {{end}}
+          </article>
+        {{end}}
+      </div>
+    </div>
+  {{end}}
 
   {{if .NoGames}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
@@ -3702,6 +3712,50 @@
 </div>
 {{end}}
 
+{{define "highlight-leg-row"}}
+  {{- $leg := .Leg -}}
+  {{- $slipID := .SlipID -}}
+  {{- $fromBoard := .FromBoard -}}
+  {{- $hxTarget := .HxTarget -}}
+  {{- $reason := .Reason -}}
+  {{- $primaryAdd := .PrimaryAdd -}}
+  <li class="ui-ticket-row flex items-stretch justify-between gap-0 bg-surface" {{if $primaryAdd}}data-highlight-leg{{end}}>
+    <div class="min-w-0 flex-1 space-y-1 px-3 py-2">
+      <p class="truncate {{if $primaryAdd}}text-sm{{else}}text-xs{{end}} font-medium text-ink">{{$leg.Text}}</p>
+      {{if $reason}}<p class="text-xs text-ink-muted">{{$reason}}</p>{{end}}
+      <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+        {{template "leg-review-pills" $leg.Review}}
+        <span class="ui-odds" data-live-key="{{pickRowKey $leg}}:price">{{$leg.Price}}</span>
+        {{if $leg.SplitLine}}{{template "split-line-badge" $leg.SplitLine}}{{end}}
+        {{template "bet-research-control" (dict "PreviewURL" $leg.ResearchPreviewURL "URL" $leg.ResearchURL "Pill" false)}}
+      </div>
+    </div>
+    <form
+      class="flex shrink-0 items-center border-l border-line bg-surface-2/40 px-2.5 py-2"
+      hx-post="/slips/{{$slipID}}/legs"
+      {{if $fromBoard}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-game"{{end}}
+      hx-target="{{$hxTarget}}"
+      hx-swap="outerHTML"
+    >
+      {{if $fromBoard}}<input type="hidden" name="from" value="pick">{{end}}
+      <input type="hidden" name="game_id" value="{{$leg.GameID}}">
+      <input type="hidden" name="market_type" value="{{$leg.Market}}">
+      <input type="hidden" name="team" value="{{$leg.Team}}">
+      <input type="hidden" name="side" value="{{$leg.Side}}">
+      <input type="hidden" name="player_name" value="{{$leg.PlayerName}}">
+      {{if $leg.PlayerID}}<input type="hidden" name="player_id" value="{{$leg.PlayerID}}">{{end}}
+      {{if $leg.Line}}<input type="hidden" name="line" value="{{$leg.Line}}">{{end}}
+      <input type="hidden" name="odds" value="{{$leg.Odds}}">
+      <button
+        type="submit"
+        class="{{if $primaryAdd}}rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90{{else}}rounded border border-line-strong bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-accent{{end}}"
+      >
+        + Add
+      </button>
+    </form>
+  </li>
+{{end}}
+
 {{define "highlights-strip"}}
 {{if .Has}}
   {{$slipID := .SlipID}}
@@ -3726,53 +3780,21 @@
       {{end}}
     </div>
     {{if .Legs}}
-      <ul class="mt-3 space-y-2">
-        {{range .Legs}}
-          <li class="rounded-lg border border-line bg-surface-2 px-3 py-2.5" data-highlight-leg>
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0 flex-1 space-y-1">
-                <p class="truncate text-sm font-medium text-ink">{{.Text}}</p>
-                {{if and $.BestFits .Reason}}<p class="text-xs text-ink-muted">{{.Reason}}</p>{{end}}
-                <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                  {{template "leg-review-pills" .Review}}
-                  <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
-                  {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                  {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
-                </div>
-              </div>
-              <form
-                class="shrink-0"
-                hx-post="/slips/{{$slipID}}/legs"
-                {{if $fromBoard}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-game"{{end}}
-                hx-target="{{$hxTarget}}"
-                hx-swap="outerHTML"
-              >
-                {{if $fromBoard}}<input type="hidden" name="from" value="pick">{{end}}
-                <input type="hidden" name="game_id" value="{{.GameID}}">
-                <input type="hidden" name="market_type" value="{{.Market}}">
-                <input type="hidden" name="team" value="{{.Team}}">
-                <input type="hidden" name="side" value="{{.Side}}">
-                <input type="hidden" name="player_name" value="{{.PlayerName}}">
-                {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
-                {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
-                <input type="hidden" name="odds" value="{{.Odds}}">
-                <button
-                  type="submit"
-                  class="rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
-                >
-                  + Add
-                </button>
-              </form>
-            </div>
-          </li>
-        {{end}}
-      </ul>
+      <div class="ui-ticket-card mt-3">
+        <ul class="ui-ticket-rows">
+          {{range .Legs}}
+            {{- $reason := "" -}}
+            {{- if and $.BestFits .Reason -}}{{- $reason = .Reason -}}{{- end -}}
+            {{template "highlight-leg-row" (dict "Leg" . "SlipID" $slipID "FromBoard" $fromBoard "HxTarget" $hxTarget "Reason" $reason "PrimaryAdd" true)}}
+          {{end}}
+        </ul>
+      </div>
     {{end}}
     {{if .Parlays}}
       <div class="mt-3 space-y-2">
         {{range .Parlays}}
-          <div class="rounded-lg border border-line bg-surface-2 p-3" data-highlight-parlay>
-            <div class="flex items-start justify-between gap-2">
+          <div class="ui-ticket-card" data-highlight-parlay>
+            <div class="ui-ticket-header flex items-start justify-between gap-2 bg-surface-2">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   {{template "parlay-grade" .Grade}}
@@ -3818,40 +3840,9 @@
                 </button>
               {{end}}
             </div>
-            <ul class="mt-2 space-y-1.5 border-t border-line pt-2">
+            <ul class="ui-ticket-rows">
               {{range .Legs}}
-                <li class="flex items-center justify-between gap-2 text-xs">
-                  <div class="min-w-0 flex-1 flex flex-wrap items-center gap-1.5">
-                    <span class="truncate font-medium text-ink">{{.Text}}</span>
-                    {{template "leg-review-pills" .Review}}
-                    <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
-                    {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                    {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
-                  </div>
-                  <form
-                    class="shrink-0"
-                    hx-post="/slips/{{$slipID}}/legs"
-                    {{if $fromBoard}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-game"{{end}}
-                    hx-target="{{$hxTarget}}"
-                    hx-swap="outerHTML"
-                  >
-                    {{if $fromBoard}}<input type="hidden" name="from" value="pick">{{end}}
-                    <input type="hidden" name="game_id" value="{{.GameID}}">
-                    <input type="hidden" name="market_type" value="{{.Market}}">
-                    <input type="hidden" name="team" value="{{.Team}}">
-                    <input type="hidden" name="side" value="{{.Side}}">
-                    <input type="hidden" name="player_name" value="{{.PlayerName}}">
-                    {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
-                    {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
-                    <input type="hidden" name="odds" value="{{.Odds}}">
-                    <button
-                      type="submit"
-                      class="rounded border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink hover:border-accent"
-                    >
-                      + Add
-                    </button>
-                  </form>
-                </li>
+                {{template "highlight-leg-row" (dict "Leg" . "SlipID" $slipID "FromBoard" $fromBoard "HxTarget" $hxTarget "Reason" "" "PrimaryAdd" false)}}
               {{end}}
             </ul>
           </div>

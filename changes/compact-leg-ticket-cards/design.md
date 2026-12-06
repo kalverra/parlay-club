@@ -244,7 +244,7 @@ parlays, and Research explorer bet rows without altering handlers or routes.)
 Risk: medium (Updates discovery and one-tap `+ Add` leg cards across mobile and desktop where truncation and preview
 disclosure layout are only partially exercised by automated HTML tests.)
 
-- [ ] Migrate board highlights (`data-highlight-leg`), suggested parlay leg lists (`data-highlight-parlay`), and
+- [x] Migrate board highlights (`data-highlight-leg`), suggested parlay leg lists (`data-highlight-parlay`), and
       Research explorer bet cards in `web/templates/partials.html` to divided ticket-card rows, moving per-leg implied
       chance off the primary row while keeping `+ Add`, split-book badges, combined parlay implied chance, and inline
       Research previews intact; update `internal/web/research_test.go` and `internal/web/pick_test.go` and regenerate

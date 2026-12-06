@@ -3882,6 +3882,9 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.Contains(t, boardBody, "Good Price")
 	assert.Contains(t, boardBody, "Cleanest builds in this game")
 	assert.Contains(t, boardBody, "data-highlight-leg")
+	assert.Contains(t, boardBody, `class="ui-ticket-card mt-3"`)
+	assert.Contains(t, boardBody, `class="ui-ticket-rows"`)
+	assert.Contains(t, boardBody, `ui-ticket-row`)
 	assert.Contains(t, boardBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
 	assert.Contains(t, boardBody, `name="from" value="pick"`)
 	// Same-game partners now price honestly, so no A-grade SGP combo is offered.
@@ -5081,4 +5084,77 @@ func TestPickTicketCardsForNonOULinesAnytimeTDAndGrade(t *testing.T) {
 	require.Greater(t, gradeIdx, -1)
 	assert.NotContains(t, gradeBody[gradeIdx:], "implied")
 	assert.NotContains(t, gradeBody[gradeIdx:], `data-value-receipt`)
+}
+
+func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	leg1 := webui.LegHighlightView{
+		GameID:             "g1",
+		Market:             "PASS_YDS",
+		Team:               "BUF",
+		PlayerName:         "Josh Allen",
+		PlayerID:           "3918298",
+		Side:               "OVER",
+		Line:               "265.5",
+		Odds:               -110,
+		Price:              "-110",
+		Text:               "Josh Allen Over 265.5 Pass Yds",
+		SplitLine:          "Split book line",
+		ResearchPreviewURL: "/research/bet/preview?game_id=g1",
+		Review: webui.LegReviewView{
+			Hit:   webui.HitChanceView{Has: true, Percent: "62%", Band: 3},
+			Value: webui.ValuePillView{Has: true, Tag: "Good Price", Slug: "good", Score: 88},
+		},
+	}
+	leg2 := webui.LegHighlightView{
+		GameID:     "g1",
+		Market:     "RUSH_YDS",
+		Team:       "BUF",
+		PlayerName: "James Cook",
+		PlayerID:   "4429795",
+		Side:       "UNDER",
+		Line:       "65.5",
+		Odds:       -105,
+		Price:      "-105",
+		Text:       "James Cook Under 65.5 Rush Yds",
+	}
+
+	rendered, err := renderer.RenderPartial("highlights-strip", webui.HighlightsView{
+		Has:       true,
+		SlipID:    7,
+		FromBoard: true,
+		Legs:      []webui.LegHighlightView{leg1},
+		Parlays: []webui.ParlayHighlightView{
+			{
+				Label:           "2-leg AFC East stack",
+				CombinedImplied: "28%",
+				CombinedOdds:    "+260",
+				LegCount:        2,
+				CanAddAll:       true,
+				Legs:            []webui.LegHighlightView{leg1, leg2},
+			},
+		},
+	})
+	require.NoError(t, err)
+	out := string(rendered)
+
+	assert.Contains(t, out, `data-highlight-leg`)
+	assert.Contains(t, out, `data-highlight-parlay`)
+	assert.Contains(t, out, `class="ui-ticket-card mt-3"`)
+	assert.Contains(t, out, `class="ui-ticket-rows"`)
+	assert.Contains(t, out, `ui-ticket-row`)
+	assert.Contains(t, out, `28% implied`)
+	assert.Contains(t, out, `Split book line`)
+	assert.Contains(t, out, `Add all 2`)
+
+	// Per-leg rows inside ul.ui-ticket-rows omit per-leg implied chance.
+	parlayLegsIdx := strings.Index(out, `data-highlight-parlay`)
+	require.Greater(t, parlayLegsIdx, -1)
+	parlayULIdx := strings.Index(out[parlayLegsIdx:], `<ul class="ui-ticket-rows">`)
+	require.Greater(t, parlayULIdx, -1)
+	assert.NotContains(t, out[parlayLegsIdx+parlayULIdx:], "implied")
 }
