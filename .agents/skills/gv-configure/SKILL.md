@@ -3,7 +3,7 @@ name: gv-configure
 description: Configure good-vibes for a repository. Use for good-vibes setup, editing the project config, choosing verify and final-gate checks, or adding repo lenses.
 ---
 
-<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
+<!-- good-vibes v0.0.0-20261206014802-94ab2580c2f7 -->
 # Configure good-vibes
 
 Write only the project configuration this repository needs. The full key reference is `docs/reference/config.md` in the
@@ -11,13 +11,13 @@ good-vibes repository.
 
 ```mermaid
 flowchart TD
-  READ[Read project config and merged origins] --> INSPECT[Inspect manifests, scripts, tools, and CI]
+  READ[Choose the config file and read merged origins] --> INSPECT[Inspect manifests, scripts, tools, and CI]
   INSPECT --> GENERATE[Find hand-written reference docs and offer generators]
   GENERATE --> EVIDENCE{Commands and ownership clear?}
   EVIDENCE -->|no| ASK[Ask the person or report the unknown]
   EVIDENCE -->|yes| LENS[Ask whether the repo wants lenses]
   LENS -->|yes| ADDLENS[Write lens tables and guidance files]
-  LENS -->|no| WRITE[Write minimal project overrides]
+  LENS -->|no| WRITE[Write minimal overrides to the chosen file]
   ADDLENS --> WRITE
   WRITE --> FAST[Fast per-turn verify checks]
   WRITE --> FINAL[Slow or thorough final-gate checks]
@@ -29,9 +29,11 @@ flowchart TD
 
 ## Steps
 
-1. Read `good-vibes.toml` and run `good-vibes config show --origin`. The origin view says which layer supplied each
-   value. Preserve unrelated settings and comments, and edit only the project config. Do not copy user, local,
-   environment, or profile values into it, and do not flatten those layers.
+1. Choose where the config goes. Read `good-vibes.toml` and edit it when it exists. When it does not, write
+   `good-vibes.local.toml` instead and do not create `good-vibes.toml`: checks in the private local file gate the repo
+   without adopting it. Run `good-vibes config show --origin` to see which layer supplied each value. Preserve unrelated
+   settings and comments in the file you edit. Do not copy user, environment, or profile values into it, and do not
+   flatten those layers.
 
 2. Inspect the repository before choosing commands. Read manifests, lockfiles, package scripts, tool configuration, and
    CI workflows. Find the commands the project already uses for lint, format, test, type-check, and build. Do not assume
@@ -94,5 +96,12 @@ flowchart TD
      or holds `-->`.
    - Never report a command as tested when you did not run it.
 
-Report the settings you wrote, which checks run per turn versus at the final gate, each generator you wired, and each
-lens with its stages. Leave a real project failure visible instead of weakening or deleting a check to make it pass.
+Report the file you wrote, the settings in it, which checks run per turn versus at the final gate, each generator you
+wired, and each lens with its stages. Leave a real project failure visible instead of weakening or deleting a check to
+make it pass.
+
+## Adopting an existing repo
+
+This skill chooses checks. When the repo already has code or docs, finish by pointing the person at `gv-adopt`
+(`good-vibes guide adopt`): it drafts the high-level docs while they are still starter docs, adds front matter to the
+existing docs, and runs the first `check`.

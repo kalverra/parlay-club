@@ -3,7 +3,7 @@ name: gv-propose
 description: Write a good-vibes proposal in changes/<slug>/proposal.md. Use when the user wants to propose a change, start a new feature, or asks for a proposal.
 ---
 
-<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
+<!-- good-vibes v0.0.0-20261206014802-94ab2580c2f7 -->
 # Propose a change
 
 A proposal explains why a change is worth making and sets the direction. It includes a brief high-level how and why this
@@ -78,3 +78,6 @@ past ADRs, then distill what a worker needs into the design. Workers work from t
 - One change, one problem. If you need two Decisions, write two proposals.
 - Set `area` only when the repo declares `docs.areas`; `check` fails an active proposal without one. Set `replaces` only
   for an ADR this change actually replaces, and never list the change itself.
+- Set `breaking` with `--breaking <note>` or in the front matter when an upgrade needs a person to change something by
+  hand: one sentence naming what broke and the fix, such as a renamed config key. Leave it empty otherwise, because the
+  release notes put every set note under Breaking changes.

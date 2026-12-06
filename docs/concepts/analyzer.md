@@ -77,9 +77,9 @@ A leg with a price and a known market gets a Price tag (`Good Price`, `Fair Pric
 | `price_thin` | Price vs. market | Fewer than 3 books priced the leg | 0 (info row) |
 
 Price tags use three cutpoints: `Good Price` at 88–100, `Fair Price` at 85–87, and `Rip Off` at 84 or below. `Verdict`
-comes from a Go table keyed by the tag and the row with the largest absolute impact, for example "Expensive
-insurance. Pays almost nothing and can still sink you." for a chalk-tax `Rip Off`. `Facts()` returns up to three rows that
-moved the score, largest first, or the informational row when none did; the receipt renders those.
+comes from a Go table keyed by the tag and the row with the largest absolute impact, for example "Expensive insurance.
+Pays almost nothing and can still sink you." for a chalk-tax `Rip Off`. `Facts()` returns up to three rows that moved
+the score, largest first, or the informational row when none did; the receipt renders those.
 
 Win probability is not in the score. A fair `+250` prop at ordinary hold gets `Good Price`, and a `−500` favorite gets
 `Rip Off` on the chalk tax alone. The tag is standalone: it stays the same when the leg joins a slip, and the ticket's
