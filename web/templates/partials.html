@@ -2159,10 +2159,19 @@
             </span>
           {{end}}
         </div>
-        {{if .Pricing.DevigEdge}}
-          <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" title="{{.Pricing.DevigNote}}">
-            Fair {{.Pricing.DevigEdge}}
-          </span>
+        {{if or .ImpliedChance .Pricing.DevigEdge}}
+          <div class="flex flex-wrap items-center gap-1.5">
+            {{if .ImpliedChance}}
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
+                {{.ImpliedChance}} implied
+              </span>
+            {{end}}
+            {{if .Pricing.DevigEdge}}
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" title="{{.Pricing.DevigNote}}">
+                Fair {{.Pricing.DevigEdge}}
+              </span>
+            {{end}}
+          </div>
         {{end}}
       </div>
     {{else if .Pricing.HasPrices}}
@@ -2170,11 +2179,26 @@
         <span class="text-ink-muted">
           Best: <span class="font-mono font-semibold text-ink">{{.Pricing.BestPrice}}</span> ({{.Pricing.BestBook}})
         </span>
-        {{if .Pricing.DevigEdge}}
-          <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink">
-            Fair {{.Pricing.DevigEdge}}
-          </span>
+        {{if or .ImpliedChance .Pricing.DevigEdge}}
+          <div class="flex flex-wrap items-center gap-1.5">
+            {{if .ImpliedChance}}
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
+                {{.ImpliedChance}} implied
+              </span>
+            {{end}}
+            {{if .Pricing.DevigEdge}}
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink">
+                Fair {{.Pricing.DevigEdge}}
+              </span>
+            {{end}}
+          </div>
         {{end}}
+      </div>
+    {{else if .ImpliedChance}}
+      <div class="flex flex-wrap items-center justify-end gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px]">
+        <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
+          {{.ImpliedChance}} implied
+        </span>
       </div>
     {{end}}
 

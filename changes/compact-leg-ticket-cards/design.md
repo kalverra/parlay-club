@@ -214,7 +214,7 @@ them, covered by `web/embed_test.go` and `internal/web/research_test.go`.)
       themes in `web/tailwind/input.css`, add the `leg-review-inline` helper in `web/templates/partials.html` and the
       `data-ticket-research-toggle` handler in `web/static/app.js`, regenerate `web/static/app.css` via
       `go generate ./...`, and verify compiled classes in `web/embed_test.go`.
-- [ ] Populate per-leg `ImpliedChance` on `BetPreviewView` in `internal/web/research.go` and render it in
+- [x] Populate per-leg `ImpliedChance` on `BetPreviewView` in `internal/web/research.go` and render it in
       `research-bet-preview` (`web/templates/partials.html`), with assertions in `internal/web/research_test.go`.
 
 ### Phase 2: Pick board ticket cards (player props, game lines, Anytime TD)

@@ -200,6 +200,7 @@ type BetPreviewView struct {
 	Selection      string
 	Matchup        string
 	Thesis         string
+	ImpliedChance  string
 	PropBar        *BetPreviewPropBarView
 	Drivers        []LineContextView
 	TileDrivers    []LineContextView
@@ -754,15 +755,16 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	}
 	sel := betRowSelection(bet)
 	return BetPreviewView{
-		Selection:   bet.Text,
-		Matchup:     resolved.Game.AwayTeam + " @ " + resolved.Game.HomeTeam,
-		Thesis:      story.Thesis,
-		PropBar:     propBar,
-		Drivers:     story.Drivers,
-		TileDrivers: tileDrivers,
-		Pricing:     resolved.Pricing,
-		DetailHref:  betResearchHref(sel, from, slipID),
-		AddHref:     betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from),
+		Selection:     bet.Text,
+		Matchup:       resolved.Game.AwayTeam + " @ " + resolved.Game.HomeTeam,
+		Thesis:        story.Thesis,
+		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(bet.Odds)),
+		PropBar:       propBar,
+		Drivers:       story.Drivers,
+		TileDrivers:   tileDrivers,
+		Pricing:       resolved.Pricing,
+		DetailHref:    betResearchHref(sel, from, slipID),
+		AddHref:       betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from),
 	}
 }
 

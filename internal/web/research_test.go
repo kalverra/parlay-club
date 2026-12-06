@@ -3139,6 +3139,8 @@ func TestResearchBetPreviewPlayerProp(t *testing.T) {
 	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, body, `data-preview-driver="Weather"`)
 	assert.Contains(t, body, "data-preview-fdk-snapshot")
+	assert.Contains(t, body, "data-preview-implied")
+	assert.Contains(t, body, "52% implied")
 	assert.Less(t,
 		strings.Index(body, `data-snapshot-book="draftkings"`),
 		strings.Index(body, `data-snapshot-book="fanduel"`),
@@ -3225,6 +3227,8 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, body, "MIA defense #2")
 	assert.Contains(t, body, "data-preview-fdk-snapshot")
+	assert.Contains(t, body, "data-preview-implied")
+	assert.Contains(t, body, "implied")
 	assert.Contains(t, body, "Full breakdown &amp; charts")
 }
 
