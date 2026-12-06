@@ -14,6 +14,7 @@ touched:
 related:
     - record-book
     - routes
+closed: "2026-11-28"
 ---
 
 # Record Book member tags and bet history

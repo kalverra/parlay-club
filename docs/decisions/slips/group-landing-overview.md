@@ -14,6 +14,7 @@ related:
     - routes
     - slips
 area: slips
+closed: "2026-11-24"
 ---
 
 # Redesign per-group landing page

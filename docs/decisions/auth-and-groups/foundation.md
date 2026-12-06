@@ -4,6 +4,7 @@ title: Foundation
 type: decision
 summary: Build a bootable web server with a local database, a shared group passcode, and a "who are you?" picker that remembers each friend on their device.
 area: auth-and-groups
+closed: "2026-11-06"
 ---
 
 # Foundation

@@ -4,6 +4,7 @@ title: Deployment readiness and hardening
 type: decision
 summary: Harden the server lifecycle, startup checks, proxy URL handling, and deploy pipeline in one focused pass before the first production launch.
 area: infra-and-dev
+closed: "2026-11-13"
 ---
 
 # Deployment readiness and hardening

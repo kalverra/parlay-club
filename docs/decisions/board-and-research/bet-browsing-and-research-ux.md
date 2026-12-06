@@ -13,6 +13,7 @@ touched:
 related:
     - routes
     - slips
+closed: "2026-11-28"
 ---
 
 # Bet browsing, slip O/U clarity, and research UX

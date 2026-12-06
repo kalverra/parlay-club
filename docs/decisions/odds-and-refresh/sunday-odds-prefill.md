@@ -4,6 +4,7 @@ title: Sunday morning odds pre-fill and smart refresh
 type: decision
 summary: "Warm the slate, game lines, and Parlay API bulk props via a Sunday 9:30 AM ET trigger, sync free sources more often, and refresh odds only during open-slip picking."
 area: odds-and-refresh
+closed: "2026-11-15"
 ---
 
 # Sunday morning odds pre-fill and smart refresh

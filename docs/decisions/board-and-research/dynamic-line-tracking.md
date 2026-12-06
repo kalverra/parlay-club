@@ -4,6 +4,7 @@ title: Track prop selections dynamically when lines move
 type: decision
 summary: Key prop selections by game, canonical player, market, and side rather than quoted odds so board matching, leg updates, and sportsbook export track moved lines dynamically.
 area: board-and-research
+closed: "2026-11-17"
 ---
 
 # Track prop selections dynamically when lines move

@@ -20,6 +20,7 @@ related:
     - schema
     - slips
 area: slips
+closed: "2026-11-25"
 ---
 
 # Live parlay and leg progress bars with live hit probability

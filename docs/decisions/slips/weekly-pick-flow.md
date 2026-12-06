@@ -4,6 +4,7 @@ title: Make the weekly pick flow the center of the app
 type: decision
 summary: Land on your groups, see what the week needs on the hub, pick on a searchable board, lock in, vote, and export.
 area: slips
+closed: "2026-11-11"
 ---
 
 # Make the weekly pick flow the center of the app

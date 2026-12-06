@@ -14,6 +14,7 @@ related:
     - routes
     - slips
 area: board-and-research
+closed: "2026-11-26"
 ---
 
 # Dedicated research view for picking legs

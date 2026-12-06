@@ -4,6 +4,7 @@ title: Props and research
 type: decision
 summary: Load player props for a game when someone opens it, within the Odds API budget.
 area: board-and-research
+closed: "2026-11-10"
 ---
 
 # Props and research

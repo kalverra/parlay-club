@@ -4,6 +4,7 @@ title: Unify player identity across sportsbooks
 type: decision
 summary: Normalize and resolve player names against team rosters once during prop ingest so stored odds, board cards, and saved legs share one canonical player ID, name, and team.
 area: board-and-research
+closed: "2026-11-17"
 ---
 
 # Unify player identity across sportsbooks

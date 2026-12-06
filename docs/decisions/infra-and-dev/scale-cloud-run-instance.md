@@ -11,6 +11,7 @@ related:
     - archive-size
     - deploy
     - gcp-setup
+closed: "2026-11-28"
 ---
 
 # Scale up Cloud Run instance for peak performance

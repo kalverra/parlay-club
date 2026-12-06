@@ -14,6 +14,7 @@ touched:
 related:
     - routes
 area: ui-and-notifications
+closed: "2026-11-24"
 ---
 
 # Semantic theme system and three selectable site styles

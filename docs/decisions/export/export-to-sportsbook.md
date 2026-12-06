@@ -4,6 +4,7 @@ title: Export locked slips to DraftKings and FanDuel
 type: decision
 summary: Once a slip is fully locked in, the slip page shows an export panel with a button for each sportsbook.
 area: export
+closed: "2026-11-08"
 ---
 
 # Export locked slips to DraftKings and FanDuel

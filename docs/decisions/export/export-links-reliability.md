@@ -13,6 +13,7 @@ related:
     - data-refresh
     - data-sources
     - export
+closed: "2026-11-27"
 ---
 
 # Reliable DraftKings and FanDuel export deep links

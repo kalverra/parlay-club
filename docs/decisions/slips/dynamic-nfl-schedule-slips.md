@@ -19,6 +19,7 @@ related:
     - routes
     - slips
 area: slips
+closed: "2026-11-24"
 ---
 
 # Dynamic NFL schedule slip management and data loading

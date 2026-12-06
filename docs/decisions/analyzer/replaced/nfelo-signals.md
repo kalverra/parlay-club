@@ -4,6 +4,7 @@ title: nfelo signals in the analyzer
 type: decision
 summary: Treat nfelo as one more free, lazily synced source, beside ESPN and Open-Meteo.
 area: analyzer
+closed: "2026-11-09"
 ---
 
 # nfelo signals in the analyzer

@@ -12,6 +12,7 @@ related:
     - analyzer-rules
     - odds-math
 area: analyzer
+closed: "2026-11-23"
 ---
 
 # Sharp bookmaker odds comparison

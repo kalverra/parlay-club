@@ -8,6 +8,7 @@ touched:
     - internal/eval
     - internal/web
 area: analyzer
+closed: "2026-11-23"
 ---
 
 # Unify slip analysis and rubric grading

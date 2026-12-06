@@ -11,6 +11,7 @@ related:
     - odds-math
     - slips
 area: slips
+closed: "2026-11-24"
 ---
 
 # Implied percentage chances on legs and parlays

@@ -5,7 +5,7 @@
 ## Live
 
 - [Mobile and desktop notification prompts and alerts](../ui-and-notifications/notifications-prompt-and-alerts.md) (2026-11-28): Mobile and desktop notification prompts and alerts
-- [FAQ and docs primary view](../ui-and-notifications/faq-docs-view.md): Promote a unified FAQ & Docs hub to the primary navigation bar and wire inline help bubbles onto grades and badges to link straight to each explanation.
-- [In-App Bug Reports](../ui-and-notifications/in-app-bug-reports.md): Add a bug report button to the shared app layout so it appears on every screen.
-- [Installable app with push notifications](../ui-and-notifications/pwa-push.md): Make the app a standard PWA (a web manifest, icons, and a tiny service worker) and send standard Web Push straight from the Go server, signed with the server's own VAPID key.
-- [Semantic theme system and three selectable site styles](../ui-and-notifications/site-themes.md): Replace raw Tailwind palette classes with CSS custom-property design tokens and semantic roles across templates and view models, backed by a theme cookie switcher.
+- [FAQ and docs primary view](../ui-and-notifications/faq-docs-view.md) (2026-11-26): Promote a unified FAQ & Docs hub to the primary navigation bar and wire inline help bubbles onto grades and badges to link straight to each explanation.
+- [Installable app with push notifications](../ui-and-notifications/pwa-push.md) (2026-11-26): Make the app a standard PWA (a web manifest, icons, and a tiny service worker) and send standard Web Push straight from the Go server, signed with the server's own VAPID key.
+- [Semantic theme system and three selectable site styles](../ui-and-notifications/site-themes.md) (2026-11-24): Replace raw Tailwind palette classes with CSS custom-property design tokens and semantic roles across templates and view models, backed by a theme cookie switcher.
+- [In-App Bug Reports](../ui-and-notifications/in-app-bug-reports.md) (2026-11-13): Add a bug report button to the shared app layout so it appears on every screen.

@@ -4,6 +4,7 @@ title: nflverse signals for leg suggestions and grading
 type: decision
 summary: Sync weekly nflverse team-defense EPA, player usage, and snap-share CSVs into SQLite and feed them into deterministic analyzer grades and pick-board matchup badges.
 area: analyzer
+closed: "2026-11-17"
 ---
 
 # nflverse signals for leg suggestions and grading

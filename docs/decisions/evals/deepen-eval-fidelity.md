@@ -11,6 +11,7 @@ touched:
 related:
     - analyzer
 area: evals
+closed: "2026-11-23"
 ---
 
 # Deepen eval replay and comparison fidelity

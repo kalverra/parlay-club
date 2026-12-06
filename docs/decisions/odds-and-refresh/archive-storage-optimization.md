@@ -13,6 +13,7 @@ related:
     - archive-size
     - data-sources
     - schema
+closed: "2026-11-27"
 ---
 
 # Trim raw archive bloat from nflverse and nfelo

@@ -5,9 +5,9 @@
 ## Live
 
 - [Real completed-week sandbox data and admin controls](../infra-and-dev/sandbox-real-week-and-controls.md) (2026-12-03): Replace the hand-edited Week 9 sandbox fixtures with real completed-week captures, seed multi-week replayable Record Book history, and expose a collapsible in-app sandbox control drawer on every screen in sandbox mode.
-- [Deployment readiness and hardening](../infra-and-dev/deploy-readiness.md): Harden the server lifecycle, startup checks, proxy URL handling, and deploy pipeline in one focused pass before the first production launch.
-- [Reduce Cloud Run and storage costs](../infra-and-dev/gcp-cost-optimization.md): Cap server and browser SSE stream lifetimes on idle or graded slips, batch Litestream replication intervals, and disable GCS soft-delete retention on the replica bucket.
-- [History, manual grading, and deploy](../infra-and-dev/history-and-deploy.md): Deploy to Cloud Run inside the free tier, with the database backed up to Cloud Storage and deploys blocked during game windows.
-- [Hot reload local dev](../infra-and-dev/hot-reload-dev.md): Add [air](https://github.com/air-verse/air) as the dev runner, pinned in `mise.toml` from the mise registry.
-- [Local Sunday Sandbox](../infra-and-dev/local-sunday-sandbox.md): Add a development-only scenario mode to the existing dev task rather than a separate mock app.
-- [Scale up Cloud Run instance for peak performance](../infra-and-dev/scale-cloud-run-instance.md): Scale up Cloud Run instance for peak performance
+- [Scale up Cloud Run instance for peak performance](../infra-and-dev/scale-cloud-run-instance.md) (2026-11-28): Scale up Cloud Run instance for peak performance
+- [Reduce Cloud Run and storage costs](../infra-and-dev/gcp-cost-optimization.md) (2026-11-17): Cap server and browser SSE stream lifetimes on idle or graded slips, batch Litestream replication intervals, and disable GCS soft-delete retention on the replica bucket.
+- [Deployment readiness and hardening](../infra-and-dev/deploy-readiness.md) (2026-11-13): Harden the server lifecycle, startup checks, proxy URL handling, and deploy pipeline in one focused pass before the first production launch.
+- [Local Sunday Sandbox](../infra-and-dev/local-sunday-sandbox.md) (2026-11-11): Add a development-only scenario mode to the existing dev task rather than a separate mock app.
+- [History, manual grading, and deploy](../infra-and-dev/history-and-deploy.md) (2026-11-09): Deploy to Cloud Run inside the free tier, with the database backed up to Cloud Storage and deploys blocked during game windows.
+- [Hot reload local dev](../infra-and-dev/hot-reload-dev.md) (2026-11-06): Add [air](https://github.com/air-verse/air) as the dev runner, pinned in `mise.toml` from the mise registry.

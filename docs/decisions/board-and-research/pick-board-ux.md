@@ -14,6 +14,7 @@ related:
     - analyzer
     - routes
     - slips
+closed: "2026-11-28"
 ---
 
 # Pick board grouping, pre-pick grades, and grade breakdown

@@ -4,6 +4,6 @@
 
 ## Live
 
-- [Foundation](../auth-and-groups/foundation.md): Build a bootable web server with a local database, a shared group passcode, and a "who are you?" picker that remembers each friend on their device.
-- [Google sign-in](../auth-and-groups/google-oauth.md): Replace the passcode and the name picker with Google's OpenID Connect sign-in.
-- [Groups and solo play](../auth-and-groups/groups.md): Make the group the boundary for everything people share.
+- [Groups and solo play](../auth-and-groups/groups.md) (2026-11-07): Make the group the boundary for everything people share.
+- [Foundation](../auth-and-groups/foundation.md) (2026-11-06): Build a bootable web server with a local database, a shared group passcode, and a "who are you?" picker that remembers each friend on their device.
+- [Google sign-in](../auth-and-groups/google-oauth.md) (2026-11-06): Replace the passcode and the name picker with Google's OpenID Connect sign-in.

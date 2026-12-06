@@ -4,6 +4,6 @@
 
 ## Live
 
-- [Fix DraftKings and FanDuel export links](../export/export-deep-links.md): Separate Odds API deep-link enrichment from pre-fill freshness on picked or locked games and combine multi-leg DraftKings links where the book URL format allows.
-- [Reliable DraftKings and FanDuel export deep links](../export/export-links-reliability.md): Reliable DraftKings and FanDuel export deep links
-- [Export locked slips to DraftKings and FanDuel](../export/export-to-sportsbook.md): Once a slip is fully locked in, the slip page shows an export panel with a button for each sportsbook.
+- [Reliable DraftKings and FanDuel export deep links](../export/export-links-reliability.md) (2026-11-27): Reliable DraftKings and FanDuel export deep links
+- [Fix DraftKings and FanDuel export links](../export/export-deep-links.md) (2026-11-23): Separate Odds API deep-link enrichment from pre-fill freshness on picked or locked games and combine multi-leg DraftKings links where the book URL format allows.
+- [Export locked slips to DraftKings and FanDuel](../export/export-to-sportsbook.md) (2026-11-08): Once a slip is fully locked in, the slip page shows an export panel with a button for each sportsbook.

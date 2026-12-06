@@ -4,6 +4,7 @@ title: Google sign-in
 type: decision
 summary: Replace the passcode and the name picker with Google's OpenID Connect sign-in.
 area: auth-and-groups
+closed: "2026-11-06"
 ---
 
 # Google sign-in

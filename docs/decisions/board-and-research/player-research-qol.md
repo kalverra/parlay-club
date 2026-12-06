@@ -18,6 +18,7 @@ related:
     - routes
     - schema
 area: board-and-research
+closed: "2026-11-24"
 ---
 
 # Player research charts and matchup context

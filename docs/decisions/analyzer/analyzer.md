@@ -4,6 +4,7 @@ title: Sharp-friend analyzer
 type: decision
 summary: Add a deterministic rules engine that reviews the whole slip and shows friendly, non-blocking heads-ups to everyone, including pairings across two people's legs.
 area: analyzer
+closed: "2026-11-08"
 ---
 
 # Sharp-friend analyzer

@@ -4,6 +4,7 @@ title: History, manual grading, and deploy
 type: decision
 summary: Deploy to Cloud Run inside the free tier, with the database backed up to Cloud Storage and deploys blocked during game windows.
 area: infra-and-dev
+closed: "2026-11-09"
 ---
 
 # History, manual grading, and deploy

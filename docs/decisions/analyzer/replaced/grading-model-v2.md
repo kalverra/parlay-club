@@ -38,6 +38,7 @@ related:
     - schema
     - slips
 area: analyzer
+closed: "2026-11-25"
 ---
 
 # Calibrated v2 grading and prediction model

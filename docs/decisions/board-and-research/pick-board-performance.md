@@ -4,6 +4,7 @@ title: Speed up pick board and page loads
 type: decision
 summary: Pre-index roster lookups per board build, move pick-time odds refreshes off the request path via SSE, and enable concurrent SQLite WAL readers so page loads stay fast.
 area: board-and-research
+closed: "2026-11-16"
 ---
 
 # Speed up pick board and page loads

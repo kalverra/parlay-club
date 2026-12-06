@@ -4,6 +4,7 @@ title: Reduce Cloud Run and storage costs
 type: decision
 summary: Cap server and browser SSE stream lifetimes on idle or graded slips, batch Litestream replication intervals, and disable GCS soft-delete retention on the replica bucket.
 area: infra-and-dev
+closed: "2026-11-17"
 ---
 
 # Reduce Cloud Run and storage costs

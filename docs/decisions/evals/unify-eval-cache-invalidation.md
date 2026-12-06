@@ -8,6 +8,7 @@ touched:
     - internal/refresh
     - internal/web
 area: evals
+closed: "2026-11-23"
 ---
 
 # Unify auto-grade and eval-cache invalidation

@@ -12,6 +12,7 @@ touched:
 related:
     - analyzer
     - analyzer-rules
+closed: "2026-11-28"
 ---
 
 # Warn on sportsbook-ineligible parlay combinations

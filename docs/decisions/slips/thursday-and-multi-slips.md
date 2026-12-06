@@ -4,6 +4,7 @@ title: Thursday Night Games and Multi-Slip Events
 type: decision
 summary: Extend the game slate to ingest Thursday night football games.
 area: slips
+closed: "2026-11-12"
 ---
 
 # Thursday Night Games and Multi-Slip Events

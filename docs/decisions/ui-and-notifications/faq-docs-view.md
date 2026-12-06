@@ -14,6 +14,7 @@ related:
     - routes
     - slips
 area: ui-and-notifications
+closed: "2026-11-26"
 ---
 
 # FAQ and docs primary view

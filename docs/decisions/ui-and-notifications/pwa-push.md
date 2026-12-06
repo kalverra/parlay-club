@@ -39,6 +39,7 @@ related:
     - schema
     - slips
 area: ui-and-notifications
+closed: "2026-11-26"
 ---
 
 # Installable app with push notifications

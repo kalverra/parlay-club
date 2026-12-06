@@ -4,6 +4,7 @@ title: Hot reload local dev
 type: decision
 summary: Add [air](https://github.com/air-verse/air) as the dev runner, pinned in `mise.toml` from the mise registry.
 area: infra-and-dev
+closed: "2026-11-06"
 ---
 
 # Hot reload local dev

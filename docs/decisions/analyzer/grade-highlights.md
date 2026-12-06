@@ -15,6 +15,7 @@ related:
     - routes
     - slips
 area: analyzer
+closed: "2026-11-23"
 ---
 
 # A-grade leg and parlay highlights

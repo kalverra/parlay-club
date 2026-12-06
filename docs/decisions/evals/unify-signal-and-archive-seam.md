@@ -9,6 +9,7 @@ touched:
     - internal/eval
     - internal/refresh
 area: evals
+closed: "2026-11-23"
 ---
 
 # Unify live and historical signal loading

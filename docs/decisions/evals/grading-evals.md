@@ -14,6 +14,7 @@ related:
     - analyzer
     - local-dev
 area: evals
+closed: "2026-11-23"
 ---
 
 # Grading evals and calibration

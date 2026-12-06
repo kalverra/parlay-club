@@ -14,6 +14,7 @@ related:
     - export
     - routes
     - slips
+closed: "2026-11-27"
 ---
 
 # DK and FD dual-book board and split-line display

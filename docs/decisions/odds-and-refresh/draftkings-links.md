@@ -4,6 +4,7 @@ title: The Odds API fallback and enrichment
 type: decision
 summary: Wrap Parlay API and The Odds API behind a composite odds provider that coordinates enrichment and fallback while keeping the rest of the refresh and export pipeline unchanged.
 area: odds-and-refresh
+closed: "2026-11-09"
 ---
 
 # The Odds API fallback and enrichment

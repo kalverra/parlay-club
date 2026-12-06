@@ -4,6 +4,7 @@ title: Parlay API for odds and props
 type: decision
 summary: Switch the odds client from The Odds API to Parlay API and add bulk per-game prop fetching on the same client.
 area: odds-and-refresh
+closed: "2026-11-09"
 ---
 
 # Parlay API for odds and props

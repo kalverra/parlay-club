@@ -4,6 +4,7 @@ title: Show one standard line per player prop
 type: decision
 summary: Filter alternate, goblin, and demon prop feeds at ingest to one primary line per book and pair board rows by canonical player, market, and side.
 area: board-and-research
+closed: "2026-11-17"
 ---
 
 # Show one standard line per player prop

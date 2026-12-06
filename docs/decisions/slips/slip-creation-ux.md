@@ -15,6 +15,7 @@ related:
     - schema
     - slips
 area: slips
+closed: "2026-11-24"
 ---
 
 # Redesign slip creation UX

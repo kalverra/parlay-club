@@ -4,6 +4,7 @@ title: In-App Bug Reports
 type: decision
 summary: Add a bug report button to the shared app layout so it appears on every screen.
 area: ui-and-notifications
+closed: "2026-11-13"
 ---
 
 # In-App Bug Reports

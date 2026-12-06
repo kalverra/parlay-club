@@ -4,6 +4,7 @@ title: Live shared slips
 type: decision
 summary: 'Add shared slips: each week has one or more slips, each slip has members, and every member adds the same number of legs.'
 area: slips
+closed: "2026-11-07"
 ---
 
 # Live shared slips

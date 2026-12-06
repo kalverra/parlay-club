@@ -4,6 +4,7 @@ title: Groups and solo play
 type: decision
 summary: Make the group the boundary for everything people share.
 area: auth-and-groups
+closed: "2026-11-07"
 ---
 
 # Groups and solo play

@@ -21,6 +21,7 @@ related:
     - local-dev
     - routes
 area: evals
+closed: "2026-11-23"
 ---
 
 # Automated grading evals and in-app results page

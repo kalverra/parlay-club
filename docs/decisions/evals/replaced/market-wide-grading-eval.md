@@ -20,6 +20,7 @@ related:
     - local-dev
     - routes
 area: evals
+closed: "2026-11-25"
 ---
 
 # Market-wide grading evaluation

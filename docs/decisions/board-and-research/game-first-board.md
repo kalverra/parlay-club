@@ -4,6 +4,7 @@ title: Game-first pick board
 type: decision
 summary: Rebuild the pick board as a game-first master-detail screen with a game slate, category tabs, paired over/under line rows grouped by player, and a pick dock.
 area: board-and-research
+closed: "2026-11-12"
 ---
 
 # Game-first pick board

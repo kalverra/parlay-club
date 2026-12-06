@@ -16,6 +16,7 @@ related:
     - data-sources
     - export
 area: export
+closed: "2026-11-23"
 ---
 
 # Fix DraftKings and FanDuel export links

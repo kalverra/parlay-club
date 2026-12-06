@@ -4,6 +4,7 @@ title: Archive every external response
 type: decision
 summary: Add one append-only archive of raw responses in SQLite, written by a single seam that every outside call passes through.
 area: odds-and-refresh
+closed: "2026-11-08"
 ---
 
 # Archive every external response

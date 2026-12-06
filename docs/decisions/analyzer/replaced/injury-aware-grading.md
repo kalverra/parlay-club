@@ -17,6 +17,7 @@ related:
     - schema
     - slips
 area: analyzer
+closed: "2026-11-23"
 ---
 
 # Include roster injuries in leg grading
