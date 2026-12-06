@@ -242,7 +242,8 @@
 
 @layer components {
   .ui-card,
-  .ui-slip-card {
+  .ui-slip-card,
+  .ui-ticket-card {
     background-color: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line);
@@ -279,7 +280,8 @@
   }
 
   [data-theme="redzone"] .ui-card,
-  [data-theme="redzone"] .ui-slip-card {
+  [data-theme="redzone"] .ui-slip-card,
+  [data-theme="redzone"] .ui-ticket-card {
     border-radius: 0.25rem;
   }
 
@@ -288,10 +290,86 @@
   }
 
   [data-theme="almanac"] .ui-card,
-  [data-theme="almanac"] .ui-slip-card {
+  [data-theme="almanac"] .ui-slip-card,
+  [data-theme="almanac"] .ui-ticket-card {
     border: 2px solid var(--line);
     border-radius: 0.5rem;
     box-shadow: 4px 4px 0 #111111;
+  }
+
+  .ui-ticket-card {
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .ui-ticket-header {
+    padding: 0.5rem 0.75rem;
+  }
+
+  .ui-ticket-rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ui-ticket-row {
+    border-top: 1px solid var(--line);
+  }
+
+  .ui-ticket-card > .ui-ticket-rows:first-child > .ui-ticket-row:first-child,
+  .ui-ticket-rows--flush > .ui-ticket-row:first-child {
+    border-top: 0;
+  }
+
+  .ui-ticket-ou-grid {
+    display: grid;
+    grid-template-columns: minmax(5.75rem, 0.9fr) 1fr 1fr;
+    align-items: stretch;
+  }
+
+  @media (min-width: 640px) {
+    .ui-ticket-ou-grid {
+      grid-template-columns: minmax(8.5rem, 1.1fr) 1fr 1fr;
+    }
+  }
+
+  .ui-ticket-cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+    width: 100%;
+    height: 100%;
+    min-height: 3rem;
+    padding: 0.5rem 0.625rem;
+    text-align: left;
+    border-left: 1px solid var(--line);
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .ui-ticket-cell:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+
+  .ui-ticket-cell--good {
+    background-color: var(--grade-clean-soft);
+  }
+
+  .ui-ticket-cell--fair {
+    background-color: var(--surface);
+  }
+
+  .ui-ticket-cell--ripoff {
+    background-color: var(--danger-soft);
+  }
+
+  .ui-ticket-cell--picked {
+    background-color: var(--positive-soft);
+    color: var(--positive-ink);
+    box-shadow: inset 3px 0 0 var(--positive);
+  }
+
+  .ui-ticket-cell--picked:hover:not(:disabled) {
+    box-shadow: inset 3px 0 0 var(--positive), inset 0 0 0 1px var(--positive);
   }
 
   .ui-next-card {

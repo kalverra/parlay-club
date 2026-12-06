@@ -209,7 +209,7 @@ following established theme and partial patterns.)
 Risk: low (Additive primitives and preview enrichment that do not alter existing leg layouts until later phases adopt
 them, covered by `web/embed_test.go` and `internal/web/research_test.go`.)
 
-- [ ] Add `.ui-ticket-card`, `.ui-ticket-header`, `.ui-ticket-rows`, `.ui-ticket-row`, `.ui-ticket-ou-grid`,
+- [x] Add `.ui-ticket-card`, `.ui-ticket-header`, `.ui-ticket-rows`, `.ui-ticket-row`, `.ui-ticket-ou-grid`,
       `.ui-ticket-cell`, and semantic cell-tint modifiers (`--good`, `--fair`, `--ripoff`, `--picked`) across all three
       themes in `web/tailwind/input.css`, add the `leg-review-inline` helper in `web/templates/partials.html` and the
       `data-ticket-research-toggle` handler in `web/static/app.js`, regenerate `web/static/app.css` via

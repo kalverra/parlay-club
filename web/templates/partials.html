@@ -102,6 +102,29 @@
 {{end}}
 {{end}}
 
+{{define "leg-review-inline"}}
+{{if or .Hit.Has .Value.Has}}
+<span class="inline-flex flex-wrap items-center gap-1 text-[11px] leading-tight" data-leg-review>
+  {{if .Hit.Has}}
+    <span
+      class="inline-flex items-center rounded border px-1 py-px font-semibold tabular-nums chance-{{.Hit.Band}}"
+      data-chance-pill="{{.Hit.Band}}"
+      title="Chance to hit {{.Hit.Percent}}"
+    >{{.Hit.Percent}}</span>
+  {{end}}
+  {{if .Value.Has}}
+    {{- $shortTag := .Value.Tag -}}
+    {{- if eq .Value.Slug "good"}}{{- $shortTag = "Good" -}}{{- else if eq .Value.Slug "fair"}}{{- $shortTag = "Fair" -}}{{- end -}}
+    <span
+      class="inline-flex items-center rounded border px-1 py-px font-semibold {{.Value.Class}}"
+      data-value-pill="{{.Value.Slug}}"
+      title="{{.Value.Tag}} ({{.Value.Score}}/100)"
+    ><span class="sm:hidden">{{$shortTag}}</span><span class="hidden sm:inline">{{.Value.Tag}}</span></span>
+  {{end}}
+</span>
+{{end}}
+{{end}}
+
 {{define "leg-review-pills"}}
 {{if or .Hit.Has .Value.Has}}
 <div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>

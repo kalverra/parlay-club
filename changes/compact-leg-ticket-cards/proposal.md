@@ -1,6 +1,6 @@
 ---
 slug: compact-leg-ticket-cards
-status: designed
+status: implementing
 created: "2026-12-05"
 accepted_by:
     - Adam Hamrick

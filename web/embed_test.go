@@ -210,3 +210,39 @@ func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 		}
 	}
 }
+
+func TestTicketCardClassesCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	classes := []string{
+		"ui-ticket-card",
+		"ui-ticket-header",
+		"ui-ticket-rows",
+		"ui-ticket-row",
+		"ui-ticket-ou-grid",
+		"ui-ticket-cell",
+		"ui-ticket-cell--good",
+		"ui-ticket-cell--fair",
+		"ui-ticket-cell--ripoff",
+		"ui-ticket-cell--picked",
+	}
+
+	for _, class := range classes {
+		assert.Contains(t, inputCSS, "."+class, "input.css missing .%s", class)
+		assert.Contains(t, compiledCSS, "."+class, "app.css missing .%s", class)
+	}
+
+	assert.Contains(t, compiledCSS, "[data-theme=redzone] .ui-ticket-card")
+	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-ticket-card")
+	assert.Contains(t, compiledCSS, "--grade-clean-soft")
+	assert.Contains(t, compiledCSS, "--danger-soft")
+	assert.Contains(t, compiledCSS, "--positive-soft")
+}

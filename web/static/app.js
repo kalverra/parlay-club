@@ -2221,3 +2221,18 @@ document.addEventListener("submit", (event) => {
     closeCombobox(combobox);
   }
 });
+
+document.addEventListener("click", (event) => {
+  const toggle = event.target instanceof Element ? event.target.closest("[data-ticket-research-toggle]") : null;
+  if (!toggle) {
+    return;
+  }
+  const row = toggle.closest(".pick-line-group, .ui-ticket-row");
+  const drawer = row ? row.querySelector("[data-bet-preview-drawer]") : null;
+  if (!drawer) {
+    return;
+  }
+  const isOpen = toggle.getAttribute("aria-expanded") === "true";
+  toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
+  drawer.hidden = isOpen;
+});
