@@ -226,7 +226,7 @@ drift/sync forms, combo warnings, and `data-leg-review` hooks.)
 Risk: medium (Rewrites the primary game-browsing and pick-entry markup on phone and desktop where grid wrapping, tap
 targets, and theme contrast are only partially covered by Go HTML tests.)
 
-- [ ] Migrate `pick-detail` player cards and paired O/U `pick-line-group` / `pick-ou-option` rows in
+- [x] Migrate `pick-detail` player cards and paired O/U `pick-line-group` / `pick-ou-option` rows in
       `web/templates/partials.html` to the 3-column divided ticket-card layout (market/line + Research toggle in Col 1,
       tinted Over/Under button cells with embedded Hit chance and Price tag in Cols 2–3, full-width sub-strips for
       split-book badges, drift notices, combo warnings, and lazy Research drawer), removing per-leg `implied` text from

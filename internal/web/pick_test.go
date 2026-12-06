@@ -1461,9 +1461,9 @@ func TestPickDetailLinesTabShowsGameLinesThenTeamTotals(t *testing.T) {
 	assert.Contains(t, body, `data-category="lines"`, "team totals fold into Lines")
 	spread := strings.Index(body, ">Spread</p>")
 	moneyline := strings.Index(body, ">Moneyline</p>")
-	total := strings.Index(body, ">Total · <span")
-	buffalo := strings.Index(body, ">BUF team total · <span")
-	miami := strings.Index(body, ">MIA team total · <span")
+	total := strings.Index(body, ">Total</span> <span")
+	buffalo := strings.Index(body, ">BUF team total</span> <span")
+	miami := strings.Index(body, ">MIA team total</span> <span")
 	require.GreaterOrEqual(t, spread, 0, "the Lines tab names its spread")
 	require.GreaterOrEqual(t, moneyline, 0, "the Lines tab names its moneyline")
 	require.GreaterOrEqual(t, total, 0, "the Lines tab names its total")
@@ -2597,8 +2597,8 @@ func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
 		assert.Contains(t, body, `Matchup`)
 		assert.NotContains(t, body, `Smash matchup`)
 		assert.NotContains(t, body, `Fits slip`)
-		// Mobile-width layout guard: 2-column grid for options.
-		assert.Contains(t, body, `grid-cols-2`)
+		// Mobile-width layout guard: 3-column ticket grid for paired O/U options.
+		assert.Contains(t, body, `ui-ticket-ou-grid`)
 
 		// 2. HTMX POST /slips/{id}/legs from board returns pick-line-group without suggestion badges.
 		form := url.Values{
@@ -4647,11 +4647,15 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 		t.Helper()
 		for _, chunk := range strings.Split(body, "<form")[1:] {
 			formBody, _, _ := strings.Cut(chunk, "</form>")
-			assert.NotContains(t, formBody, "data-leg-review", "review pills must not nest inside <form>")
+			assert.NotContains(t, formBody, "<details", "interactive receipts must not nest inside <form>")
+			assert.NotContains(t, formBody, "data-chance-receipt", "interactive receipts must not nest inside <form>")
+			assert.NotContains(t, formBody, "data-value-receipt", "interactive receipts must not nest inside <form>")
 		}
 		for _, chunk := range strings.Split(body, "<button")[1:] {
 			btnBody, _, _ := strings.Cut(chunk, "</button>")
-			assert.NotContains(t, btnBody, "data-leg-review", "review pills must not nest inside <button>")
+			assert.NotContains(t, btnBody, "<details", "interactive receipts must not nest inside <button>")
+			assert.NotContains(t, btnBody, "data-chance-receipt", "interactive receipts must not nest inside <button>")
+			assert.NotContains(t, btnBody, "data-value-receipt", "interactive receipts must not nest inside <button>")
 		}
 	}
 
@@ -4841,25 +4845,26 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 1. Unpicked state: shared line + hoisted split line once in header, compact Over/Under add forms.
+	// 1. Unpicked state: shared line + hoisted split line once in sub-strip, compact Over/Under ticket cells.
 	unpicked := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
-	assert.Contains(t, unpicked, "Pass Yds · ")
+	assert.Contains(t, unpicked, "<span>Pass Yds</span>")
 	assert.Contains(t, unpicked, "245.5")
 	assert.Equal(t, 1, strings.Count(unpicked, "DK 245.5 (-110) · FD 242.5 (-115)"),
-		"split line is hoisted once in the header, not duplicated in both buttons")
+		"split line is hoisted once in the sub-strip, not duplicated in both buttons")
 	assert.Contains(t, unpicked, "▲")
 	assert.Contains(t, unpicked, "▼")
 	assert.Contains(t, unpicked, `hx-post="/slips/`)
 	assert.Contains(t, unpicked, `hx-target="#pick-detail"`)
 	assert.NotContains(t, unpicked, "tap to add")
-	// Review pills are a sibling outside <form> and <button> in the O/U group.
+	assert.NotContains(t, unpicked, "implied")
+	// Inline review spans live inside the button without interactive <details> receipts.
 	ouIdx := strings.Index(unpicked, `class="pick-line-group"`)
 	require.Greater(t, ouIdx, -1)
 	ouBlock := unpicked[ouIdx:]
 	formClose := strings.Index(ouBlock, "</form>")
-	reviewOpen := strings.Index(ouBlock, "data-leg-review")
 	require.Positive(t, formClose)
-	require.Greater(t, reviewOpen, formClose, "review pills must be a sibling outside the <form>")
+	assert.Contains(t, ouBlock[:formClose], "data-leg-review")
+	assert.NotContains(t, ouBlock[:formClose], "<details", "interactive receipts must not nest inside <form>")
 
 	// 2. Pick OVER from the board: returns pick-line-group with remove (OVER) and switch (UNDER) + at-limit N/A.
 	addRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
@@ -4891,7 +4896,7 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	atLimitBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines").Body.String())
 	assert.Contains(t, atLimitBody, `hx-target="#pick-swap-body"`)
 	assert.Contains(t, atLimitBody, `title="Swap into slip"`)
-	assert.Contains(t, atLimitBody, "Total · ")
+	assert.Contains(t, atLimitBody, "<span>Total</span>")
 }
 
 func TestPickTrayRendersSideBadgesForOULegs(t *testing.T) {

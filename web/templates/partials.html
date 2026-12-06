@@ -3140,16 +3140,18 @@
       </summary>
 
       {{if .Lines}}
-        <div class="ui-card space-y-3 p-3">
-          {{range .Lines}}
-            {{template "pick-line-group" .}}
-          {{end}}
+        <div class="ui-ticket-card">
+          <div class="ui-ticket-rows">
+            {{range .Lines}}
+              {{template "pick-line-group" .}}
+            {{end}}
+          </div>
         </div>
       {{end}}
 
       {{range .Players}}
-        <section class="ui-card p-3">
-          <header class="flex items-center justify-between gap-3">
+        <section class="ui-ticket-card">
+          <header class="ui-ticket-header flex items-center justify-between gap-3">
             <div class="flex min-w-0 items-center gap-2.5">
               {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-8 w-8")}}
               <h4 class="min-w-0 truncate text-sm font-semibold">{{.Name}}</h4>
@@ -3161,7 +3163,7 @@
               </p>
             {{end}}
           </header>
-          <div class="mt-2 space-y-2">
+          <div class="ui-ticket-rows">
             {{range .Lines}}
               {{template "pick-line-group" .}}
             {{end}}
@@ -3196,47 +3198,135 @@
 {{define "pick-line-group"}}
 <div id="{{.ID}}" class="pick-line-group">
   {{if .IsOU}}
-    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}</p>{{end}}
-      {{if .SplitLine}}
-        {{template "split-line-badge" .SplitLine}}
-      {{end}}
-    </div>
-    <div class="mt-1 grid grid-cols-2 gap-1.5">
-      {{$sharedLine := .SharedLine}}
-      {{range .Options}}
-        <div class="pick-row min-w-0">{{template "pick-ou-option" (dict "Option" . "SharedLine" $sharedLine)}}</div>
-      {{end}}
-    </div>
     {{- $researchPreviewURL := "" -}}
     {{- $researchURL := "" -}}
     {{- range .Options -}}
       {{- if and (not $researchPreviewURL) .ResearchPreviewURL -}}{{- $researchPreviewURL = .ResearchPreviewURL -}}{{- end -}}
       {{- if and (not $researchURL) .ResearchURL -}}{{- $researchURL = .ResearchURL -}}{{- end -}}
     {{- end -}}
-    {{if or $researchPreviewURL $researchURL}}
-      <div class="mt-1.5">
-        {{template "bet-research-control" (dict "PreviewURL" $researchPreviewURL "URL" $researchURL "Pill" false)}}
+    <div class="ui-ticket-ou-grid">
+      <div class="flex min-w-0 flex-col justify-center gap-1 px-2.5 py-2">
+        {{if .Label}}
+          <p class="text-[11px] font-semibold uppercase leading-tight tracking-wide text-ink-muted">
+            <span>{{.Label}}</span>{{if .SharedLine}} <span class="font-mono tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}
+          </p>
+        {{end}}
+        {{if $researchPreviewURL}}
+          <button
+            type="button"
+            data-ticket-research-toggle
+            aria-expanded="false"
+            hx-get="{{$researchPreviewURL}}"
+            hx-trigger="click once"
+            hx-target="#{{.ID}}-preview-body"
+            hx-swap="innerHTML"
+            class="group inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"
+          >
+            <span class="underline decoration-line-strong underline-offset-2">Research</span>
+            <span class="text-ink-muted transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
+          </button>
+        {{else if $researchURL}}
+          <a
+            href="{{$researchURL}}"
+            class="inline-flex w-fit text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+          >Research</a>
+        {{end}}
+      </div>
+      {{$sharedLine := .SharedLine}}
+      {{range .Options}}
+        <div class="pick-row min-w-0">{{template "pick-ou-option" (dict "Option" . "SharedLine" $sharedLine)}}</div>
+      {{end}}
+    </div>
+    {{if .SplitLine}}
+      <div class="border-t border-line bg-surface-2/60 px-2.5 py-1">
+        {{template "split-line-badge" .SplitLine}}
+      </div>
+    {{end}}
+    {{range .Options}}
+      {{if .DriftNote}}
+        <div class="flex items-center justify-between gap-2 border-t border-line bg-warning-soft px-2.5 py-1 text-[11px] text-warning-ink">
+          <span class="truncate">{{.DriftNote}}</span>
+          {{if .CanRefresh}}
+            <form
+              hx-put="/legs/{{.PickID}}"
+              {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
+              hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
+              hx-swap="outerHTML"
+            >
+              <input type="hidden" name="from" value="{{if .FromDetail}}detail{{else}}board{{end}}">
+              <input type="hidden" name="game_id" value="{{.GameID}}">
+              <input type="hidden" name="market_type" value="{{.Market}}">
+              <input type="hidden" name="team" value="{{.Team}}">
+              <input type="hidden" name="side" value="{{.Side}}">
+              <input type="hidden" name="player_name" value="{{.PlayerName}}">
+              {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
+              {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+              <input type="hidden" name="odds" value="{{.Odds}}">
+              <button type="submit" class="shrink-0 font-semibold text-ink underline hover:opacity-75">
+                Sync line
+              </button>
+            </form>
+          {{end}}
+        </div>
+      {{end}}
+    {{end}}
+    {{range .Options}}
+      {{if .ComboWarning}}
+        <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-[11px] leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
+      {{end}}
+    {{end}}
+    {{if $researchPreviewURL}}
+      <div class="border-t border-line bg-surface-2 px-3 pb-2.5" data-bet-preview-drawer hidden>
+        <div id="{{.ID}}-preview-body" data-bet-preview-body>
+          <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+        </div>
       </div>
     {{end}}
   {{else}}
-    {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
-    <div class="mt-1 grid gap-2 {{if eq (len .Options) 1}}grid-cols-1{{else}}grid-cols-2{{end}}">
-      {{range .Options}}
-        <div class="pick-row min-w-0 {{if gt (len $.Options) 1}}has-[details[open]]:col-span-2{{end}}">{{template "pick-option" .}}</div>
-      {{end}}
+    <div class="p-3">
+      {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
+      <div class="mt-1 grid gap-2 {{if eq (len .Options) 1}}grid-cols-1{{else}}grid-cols-2{{end}}">
+        {{range .Options}}
+          <div class="pick-row min-w-0 {{if gt (len $.Options) 1}}has-[details[open]]:col-span-2{{end}}">{{template "pick-option" .}}</div>
+        {{end}}
+      </div>
     </div>
   {{end}}
 </div>
+{{end}}
+
+{{define "pick-ou-cell-body"}}
+  {{$opt := .Option}}
+  {{$sharedLine := .SharedLine}}
+  {{with $opt}}
+    <span class="flex w-full items-center justify-between gap-1 text-xs font-semibold">
+      <span class="inline-flex min-w-0 items-center gap-1 truncate">
+        <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
+        <span class="sr-only">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>
+        {{if and (not $sharedLine) .Line}}<span class="font-mono tabular-nums" data-live-key="{{pickRowKey .}}:line">{{.Line}}</span>{{else}}<span class="sr-only" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>{{end}}
+        <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
+      </span>
+      {{if .PickID}}<span class="shrink-0 text-xs font-semibold" aria-hidden="true">&#10003;</span>{{end}}
+    </span>
+    {{template "leg-review-inline" .Review}}
+  {{end}}
 {{end}}
 
 {{define "pick-ou-option"}}
   {{$opt := .Option}}
   {{$sharedLine := .SharedLine}}
   {{with $opt}}
-  <div class="space-y-1">
+  {{- $cellClass := "ui-ticket-cell--fair" -}}
+  {{- if .PickID -}}
+    {{- $cellClass = "ui-ticket-cell--picked" -}}
+  {{- else if eq .Review.Value.Slug "good" -}}
+    {{- $cellClass = "ui-ticket-cell--good" -}}
+  {{- else if eq .Review.Value.Slug "rip_off" -}}
+    {{- $cellClass = "ui-ticket-cell--ripoff" -}}
+  {{- end -}}
   {{if .PickID}}
     <form
+      class="h-full"
       hx-delete="/legs/{{.PickID}}?from={{if .FromDetail}}detail{{else}}board{{end}}"
       {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
       hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
@@ -3244,48 +3334,16 @@
     >
       <button
         type="submit"
-        class="w-full rounded-lg border border-positive bg-positive-soft px-2.5 py-1.5 text-left text-sm font-medium text-positive-ink hover:opacity-90"
+        class="ui-ticket-cell {{$cellClass}}"
         aria-pressed="true"
         title="Remove {{if eq .Side "OVER"}}Over{{else}}Under{{end}}"
       >
-        <span class="flex items-center justify-between gap-1.5">
-          <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
-            <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-            <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
-          </span>
-          <span class="shrink-0 text-xs font-semibold" aria-hidden="true">&#10003;</span>
-        </span>
-        <span class="mt-0.5 block text-xs font-normal opacity-85">{{if .ImpliedChance}}<span title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span></span>
+        {{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}
       </button>
     </form>
-    {{if .DriftNote}}
-      <div class="flex items-center justify-between gap-2 rounded-md border border-warning bg-warning-soft px-2 py-1 text-[11px] text-warning-ink">
-        <span class="truncate">{{.DriftNote}}</span>
-        {{if .CanRefresh}}
-          <form
-            hx-put="/legs/{{.PickID}}"
-            {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
-            hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
-            hx-swap="outerHTML"
-          >
-            <input type="hidden" name="from" value="{{if .FromDetail}}detail{{else}}board{{end}}">
-            <input type="hidden" name="game_id" value="{{.GameID}}">
-            <input type="hidden" name="market_type" value="{{.Market}}">
-            <input type="hidden" name="team" value="{{.Team}}">
-            <input type="hidden" name="side" value="{{.Side}}">
-            <input type="hidden" name="player_name" value="{{.PlayerName}}">
-            {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
-            {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
-            <input type="hidden" name="odds" value="{{.Odds}}">
-            <button type="submit" class="shrink-0 font-semibold text-ink underline hover:opacity-75">
-              Sync line
-            </button>
-          </form>
-        {{end}}
-      </div>
-    {{end}}
   {{else if .UpdateID}}
     <form
+      class="h-full"
       hx-put="/legs/{{.UpdateID}}"
       {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
       hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
@@ -3302,33 +3360,26 @@
       <input type="hidden" name="odds" value="{{.Odds}}">
       <button
         type="submit"
-        class="w-full rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-left text-sm font-medium text-ink hover:border-accent"
+        class="ui-ticket-cell {{$cellClass}}"
         title="Switch to {{if eq .Side "OVER"}}Over{{else}}Under{{end}}"
       >
-        <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
-          <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-          <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
-        </span>
-        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span></span>
+        {{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}
       </button>
     </form>
   {{else if .AtLimit}}
     <button
       type="button"
-      class="w-full rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-left text-sm font-medium text-ink hover:border-accent"
+      class="ui-ticket-cell {{$cellClass}}"
       hx-get="{{.SwapURL}}"
       hx-target="#pick-swap-body"
       hx-swap="innerHTML"
       title="Swap into slip"
     >
-      <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
-        <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-        <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
-      </span>
-      <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span></span>
+      {{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}
     </button>
   {{else}}
     <form
+      class="h-full"
       hx-post="/slips/{{.SlipID}}/legs"
       {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
       hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
@@ -3346,25 +3397,12 @@
       <input type="hidden" name="odds" value="{{.Odds}}">
       <button
         type="submit"
-        class="w-full rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-left text-sm font-medium text-ink hover:border-accent"
+        class="ui-ticket-cell {{$cellClass}}"
       >
-        <span class="inline-flex min-w-0 items-center gap-1 truncate font-semibold">
-          <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-          <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
-        </span>
-        <span class="mt-0.5 block text-xs font-normal text-ink-muted">{{if .ImpliedChance}}<span class="text-ink" title="Implied chance from odds">{{.ImpliedChance}} implied</span> {{end}}<span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span></span>
+        {{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}
       </button>
     </form>
   {{end}}
-  {{if or .Review.Hit.Has .Review.Value.Has}}
-    <div class="flex flex-wrap items-center gap-2 pt-0.5">
-      {{template "leg-review-pills" .Review}}
-    </div>
-  {{end}}
-  {{if .ComboWarning}}
-    <p class="rounded-md border border-warning bg-warning-soft px-2 py-1 text-[11px] leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
-  {{end}}
-  </div>
   {{end}}
 {{end}}
 

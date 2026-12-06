@@ -311,12 +311,15 @@
     flex-direction: column;
   }
 
-  .ui-ticket-row {
+  .ui-ticket-row,
+  .ui-ticket-rows > .pick-line-group {
     border-top: 1px solid var(--line);
   }
 
   .ui-ticket-card > .ui-ticket-rows:first-child > .ui-ticket-row:first-child,
-  .ui-ticket-rows--flush > .ui-ticket-row:first-child {
+  .ui-ticket-card > .ui-ticket-rows:first-child > .pick-line-group:first-child,
+  .ui-ticket-rows--flush > .ui-ticket-row:first-child,
+  .ui-ticket-rows--flush > .pick-line-group:first-child {
     border-top: 0;
   }
 
