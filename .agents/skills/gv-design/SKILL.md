@@ -3,7 +3,7 @@ name: gv-design
 description: Write a good-vibes design in changes/<slug>/design.md, including the TODO phases. Use when a proposal is accepted and the user wants to plan the implementation.
 ---
 
-<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
+<!-- good-vibes v0.0.0-20261206044318-a996b9e1eebc -->
 # Design a change
 
 The design says how the change works. The TODO section says what to do, in order.
@@ -67,7 +67,8 @@ past ADRs, then distill what a worker needs into the design. Workers work from t
        coverage (`Risk`).
 6. Run `good-vibes design <slug>` again. It validates the TODO grammar and moves the status to `designed`. It refuses
    and names each one when a proposal or design core section still holds only its comment, a design lens section is
-   empty, or `## TODO` still holds the starter phase.
+   empty, or `## TODO` still holds the starter phase. Once the TODO validates, it prints the suggested review cadence
+   per phase; read that plan before settling the ratings and phase split.
 7. Run `good-vibes fix` before `good-vibes check <slug>`. Leave `docs/llms.txt` to `fix`.
 
 ## Rules
