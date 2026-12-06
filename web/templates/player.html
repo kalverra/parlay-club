@@ -1,0 +1,66 @@
+{{define "content"}}
+<section
+  class="space-y-4 {{if .SlipID}}pb-24{{end}}"
+  {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
+>
+  <div class="flex items-center justify-between gap-3">
+    <a
+      href="{{.BackHref}}"
+      class="inline-flex min-h-9 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2.5 py-1 text-sm text-chrome-ink hover:bg-chrome-border/40"
+      >&larr; {{.BackText}}</a
+    >
+    {{if .SlipID}}
+      <div class="flex min-w-0 items-center gap-2">
+        <p class="min-w-0 truncate font-display text-base font-semibold text-page-ink">{{.SlipName}}</p>
+        {{if .LiveURL}}
+          <span
+            class="inline-flex shrink-0 items-center rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+            data-live-status
+            data-live-label="Auto-updating"
+            aria-live="polite"
+          >Auto-updating</span>
+          <button
+            type="button"
+            class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
+            data-live-resume
+            hidden
+          >Paused &middot; Resume</button>
+        {{end}}
+      </div>
+    {{end}}
+  </div>
+
+  {{template "player-lines-body" .Body}}
+
+  {{if .SlipID}}
+    {{if .Dock}}
+      {{template "pick-dock" .Dock}}
+    {{end}}
+
+    <dialog id="pick-swap" class="leg-sheet" aria-label="Swap a pick">
+      <div
+        id="pick-swap-body"
+        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+      ></div>
+    </dialog>
+
+    <dialog id="pick-tray-sheet" class="leg-sheet" aria-label="Your picks">
+      <div
+        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display text-lg font-semibold">Your slip</h2>
+          <button
+            type="button"
+            class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+            data-close-dock
+          >
+            Close
+          </button>
+        </div>
+        <div id="pick-tray-body" class="mt-3"></div>
+      </div>
+    </dialog>
+  {{end}}
+</section>
+{{end}}

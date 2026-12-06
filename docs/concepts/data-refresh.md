@@ -105,9 +105,10 @@ syncs:
 - **Manual pick refresh:** Tapping "Refresh odds" (`POST /slips/{id}/pick/refresh`) on an `OPEN` slip with upcoming
   games calls `ForcePickRefresh(ctx, weekID, gameID)` synchronously, bypassing the normal staleness windows subject to a
   2-minute cooldown (`pickRefreshCooldown`).
-- **Prop load and research:** Tapping "Load them" on the pick board calls `SyncGameProps(ctx, gameID)`. Research sheets,
-  the explorer, and `/research/bet` read cached SQLite only and never sync; the `Load props` tap on a targeted game is
-  their one paid path.
+- **Prop load and research:** Tapping "Load them" on the pick board, "Load props" on a targeted game in Research
+  (`POST /research/games/{id}/props`), or "Load props" on a player lines page (`POST /players/{playerID}/props`) calls
+  `SyncGameProps(ctx, gameID)`. Research sheets, the explorer, `/research/bet`, player lines GET views, and autofill
+  suggest endpoints read cached SQLite only and never sync.
 - **Slip-lock export enrichment:** When `POST /slips/{id}/finalize` transitions a slip to `LOCKED`,
   `slipHandlers.finalize` calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`,
   tracked in `s.wg`, 30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel

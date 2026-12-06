@@ -3505,3 +3505,30 @@ func TestResearchBetAliasMatchedPropRendersFullPlayerResearch(t *testing.T) {
 	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.Contains(t, body, "48 vs. 38.5")
 }
+
+func TestResearchExploreRendersSearchAutofillCombobox(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 5)
+	_ = addGame(t, fixture, gameKickoff())
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil)
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `data-search-combobox`)
+	assert.Contains(t, body, `id="research-q"`)
+	assert.Contains(t, body, `hx-get="/research/suggest"`)
+	assert.Contains(t, body, `hx-target="#research-suggestions"`)
+	assert.Contains(t, body, `hx-trigger="input changed delay:150ms"`)
+	assert.Contains(t, body, `role="combobox"`)
+	assert.Contains(t, body, `aria-autocomplete="list"`)
+	assert.Contains(t, body, `aria-controls="research-suggestions"`)
+	assert.Contains(t, body, `aria-haspopup="listbox"`)
+	assert.Contains(t, body, `id="research-suggestions"`)
+	assert.Contains(t, body, `role="listbox"`)
+	assert.Contains(t, body, `hx-preserve`)
+}

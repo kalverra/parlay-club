@@ -4,6 +4,9 @@ title: Routes
 type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa]
+budget:
+  max_lines: 690
+  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, and theme token in one place.
 ---
 
 # Routes
@@ -269,7 +272,10 @@ bar in the header with links to each sibling slip and their status summaries (`(
 | `GET /slips/{id}/pick/results`  | `#pick-body` for a search, window, or game change                         | `#pick-body` partial |
 | `GET /slips/{id}/pick/slate`    | `#pick-slate` for a live board update                                     | Slate partial |
 | `GET /slips/{id}/pick/detail`   | `#pick-detail` for a group, category, or sort change                      | `#pick-detail` partial, or the "Pick a game" placeholder |
-| `POST /slips/{id}/pick/refresh` | Manual pick-time odds refresh for an `OPEN` slip with upcoming games      | `#pick-body` partial (2m cooldown); 422 when not `OPEN`  |
+| `GET /slips/{id}/pick/suggest`  | Live player/game autofill suggestions (`#pick-suggestions`)               | `search-suggestions` partial (zero paid API calls) |
+| `GET /slips/{id}/pick/players/{playerID}` | Slip-scoped player lines page                              | Full page, no bottom bar |
+| `GET /slips/{id}/pick/players/{playerID}/body` | `#player-lines-body` partial for live/swap refreshes          | `#player-lines-body` partial |
+| `POST /slips/{id}/pick/refresh` | Manual pick-time odds refresh on an `OPEN` slip with upcoming games      | `#pick-body` partial (2m cooldown); 422 when not `OPEN`  |
 | `GET /slips/{id}/pick/swap`     | Swap sheet for one unpicked row                                          | Swap partial |
 | `GET /slips/{id}/pick/dock`     | The fixed dock's count and combined price                                | Dock partial |
 | `GET /slips/{id}/tray`          | The viewer's picks and warnings, loaded into the dock's sheet             | Tray partial |
@@ -303,13 +309,14 @@ moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for un
 "Explore N props" or "No props yet". A game with no stored odds still gets a card, with no lines and no props. The open
 game is highlighted.
 
-The search input debounces at 250 ms and swaps `GET /slips/{id}/pick/results`. Window chips are Thursday, Sun morning
-(before noon Eastern), Sun early (before 4), Sun late (before 7), Sun night, and Monday. A chip shows how many rows it
-covers and appears only when it has rows. A card is a link with a plain `href` to `/slips/{id}/pick?game=` and an
-`hx-get` to the results URL; both swap `#pick-body` and push the full page URL. The results response also carries
-`HX-Push-Url` with the full page URL built from the resolved query, so a search writes `q` into the address bar.
-`#pick-slate` re-fetches itself from `GET /slips/{id}/pick/slate` on `board-updated`, so the cards follow a prop sync
-without touching the open detail.
+The search input debounces at 250 ms and swaps `GET /slips/{id}/pick/results`, while also debouncing at 150 ms to
+`GET /slips/{id}/pick/suggest` (`#pick-suggestions`, `hx-preserve`) to surface offensive skill players first
+(`/slips/{id}/pick/players/{playerID}`) alongside games. Window chips are Thursday, Sun morning (before noon Eastern),
+Sun early (before 4), Sun late (before 7), Sun night, and Monday. A chip shows how many rows it covers and appears only
+when it has rows. A card is a link with a plain `href` to `/slips/{id}/pick?game=` and an `hx-get` to the results URL;
+both swap `#pick-body` and push the full page URL. The results response also carries `HX-Push-Url` with the full page
+URL built from the resolved query, so a search writes `q` into the address bar. `#pick-slate` re-fetches itself from
+`GET /slips/{id}/pick/slate` on `board-updated`, so the cards follow a prop sync without touching the open detail.
 
 Inside the open game, the detail has a pinned header with the back link, matchup, kickoff, venue, a Research link, and a
 horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is `OPEN` and the viewer has open
@@ -379,11 +386,14 @@ opens the same leg form with `game_id` set and `quick=1`.
 | --------------------------------- | -------------------------------------------------------------------------- | -------- |
 | `GET /research`                   | Research tab: the explorer plus a targeted game or player sheet            | Full page, or an HTMX sheet partial |
 | `GET /research/explore`           | `#research-explore` for a search, chip, or sort change                     | Explorer partial with `HX-Push-Url` |
+| `GET /research/suggest`           | Live player/game autofill suggestions (`#research-suggestions`)             | `search-suggestions` partial (zero paid API calls) |
 | `GET /research/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
 | `GET /research/bet`               | Per-bet research: cached prices, grade, shared thesis, and market charts   | Full page; 404 for a selection not on the cached slate or kicked off |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection                            | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
 | `GET /research/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |
 | `GET /research/players/{espnID}`  | Player research: matchup strip, L5 and opp-defense charts, hit rates, usage | Partial |
+| `GET /players/{playerID}`         | Standalone player lines page for the latest week                           | Full page (`TabResearch`); 404 if missing or off-slate |
+| `POST /players/{playerID}/props`  | Load the player's game props on demand (`SyncGameProps`)                   | `#player-lines-body` partial; accepts optional `slip_id` |
 | `POST /research/games/{id}/props` | Load one game's props from an explicit tap                                 | Explorer partial with `HX-Push-Url` |
 | `POST /research/matches`          | Save manual player match from `odds_name`, `team`, and `athlete_id`        | Partial (refreshed game research) |
 
@@ -413,12 +423,14 @@ disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigg
 `db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`,
 never line or price, so links survive drift); subsequent taps toggle locally.
 
-The search input debounces at 300 ms. A search, chip, or sort calls `GET /research/explore`, swaps `#research-explore`
-with `outerHTML`, and sets `HX-Push-Url` to the matching `/research?...` URL. Empty states name why: no stored games, no
-lines, every game started, or nothing matches. A targeted game with lines but no props offers `Load props`, which posts
-`POST /research/games/{id}/props`, runs `SyncGameProps` for that one game with the usual credit floors, and answers the
-refreshed explorer partial with `HX-Push-Url`. It is the only paid research route; a non-HTMX post is refused by the
-CSRF guard.
+The search input debounces at 300 ms for `GET /research/explore` and at 150 ms for `GET /research/suggest`
+(`#research-suggestions`, `hx-preserve`), linking players to `/players/{playerID}` and games to `/research?game_id=`. A
+search, chip, or sort calls `GET /research/explore`, swaps `#research-explore` with `outerHTML`, and sets `HX-Push-Url`
+to the matching `/research?...` URL. Empty states name why: no stored games, no lines, every game started, or nothing
+matches. A targeted game with lines but no props offers `Load props`, which posts `POST /research/games/{id}/props`,
+runs `SyncGameProps` for that one game with the usual credit floors, and answers the refreshed explorer partial with
+`HX-Push-Url`. Together with `POST /players/{playerID}/props`, these are the paid on-demand prop-load routes, both
+guarded by the CSRF check (a non-HTMX post is refused).
 
 `GET /research/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only
 (zero paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the
@@ -453,6 +465,31 @@ per-bar `Def #N` and `vs POS #N` badges, plus compact per-bar historical `Line` 
 cached `games` and `odds` rows when present (omitted when missing, with no external API calls), and fresh nflverse data
 adds L3 usage tiles. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each market's
 own stored O/U line unless `?line=` is set.
+
+### Player lines
+
+`GET /players/{playerID}` and `GET /slips/{id}/pick/players/{playerID}` share `web/templates/player.html` and the
+`#player-lines-body` partial (`player-lines-body`), grouping one canonical ESPN athlete's upcoming dual-book offensive
+props by market category (`Passing`, `Rushing`, `Receiving`, `TDs`, `Kicking`) via `board.BuildPlayerLines`. When the
+game has started, lacks loaded props, or has no props for that player, `#player-lines-body` renders the matching empty
+or **Load props** state. Both GET routes read cached SQLite tables only (zero paid API calls) and return 404 when the
+player is missing from the scoped rosters or has no game in the scoped slate.
+
+- `GET /slips/{id}/pick/players/{playerID}` enforces group and slip membership, scopes games via
+  `slips.FilterGamesForSlip`, renders without the bottom bar, attaches `pick-dock`, `#pick-swap`, `#pick-tray-sheet`,
+  and `LiveURL` (for `OPEN`/`LOCKED` slips), and renders each paired line with `pick-line-group` (`from=board`). An
+  optional `?return=` (`safeReturnPath`) overrides the default back link to `/slips/{id}/pick?game={gameID}`.
+- `GET /slips/{id}/pick/players/{playerID}/body` returns `#player-lines-body` with the same group/slip/game scope;
+  `#player-lines-body` polls this endpoint on `board-updated from:body` in slip context.
+- `GET /players/{playerID}` renders inside the Research tab for the latest week, using `player-line-group` cards with
+  Price tag popovers, lazy `Research ▾` disclosures (`GET /research/bet/preview`), `Research ->` links, and `+ Add`
+  triggers targeting `GET /bets/add-sheet`. An optional `?return=` (`safeReturnPath`) overrides the default `/research`
+  back link.
+- `POST /players/{playerID}/props` is an HTMX-only (CSRF-guarded) on-demand prop load. It accepts an optional `slip_id`
+  (query or form field); when set, it verifies group/slip membership and scopes games via `slips.FilterGamesForSlip`.
+  When the player's game has not kicked off and `Refresher` is configured, it calls `SyncGameProps` for that game and
+  returns the refreshed `#player-lines-body` partial (returning the current partial without syncing if the game has
+  started or `Refresher` is nil).
 
 ### Record Book
 

@@ -1,13 +1,19 @@
 ---
-slug: player-search-and-lines-page
-status: designed
-created: "2026-12-05"
-accepted_by:
-    - Adam Hamrick
-accepted_at: "2026-12-05T18:36:53Z"
+id: adr-player-search-and-lines-page
+title: Offensive player autofill search and player lines page
+type: decision
+summary: Add a server-rendered, offensive-player-first autofill dropdown to both search bars and route player selections to a dedicated player lines page that gathers all of that player's upcoming props, previews, and pick actions in one view.
 area: board-and-research
-complexity: medium
-risk: medium
+touched:
+    - internal/board
+    - internal/web
+    - web/static
+    - web/templates
+related:
+    - data-refresh
+    - routes
+    - slips
+closed: "2026-12-06"
 ---
 
 # Offensive player autofill search and player lines page
@@ -96,3 +102,69 @@ from Research, and gives every player a clean, bookmarkable URL for all of their
 - **Risk (`medium`):** Changes sit directly on the primary pick-board and Research search paths and introduce mobile
   typeahead focus and keyboard/tap interactions that Go tests only partially cover, though a bug disrupts browsing
   rather than risking data loss or paid-API credit leaks.
+
+## Overview
+
+```mermaid
+flowchart LR
+  INPUT["Type in Pick or Research search<br/>(delegated combobox + hx-preserve listbox)"]
+  SUGGEST["150ms debounced HTMX GET<br/>/slips/{id}/pick/suggest or /research/suggest"]
+  RANK["SQLite ranking: 1. Offensive w/ lines<br/>2. Unloaded offensive 3. Other players<br/>4. Matching games"]
+  PLAYER["Dedicated player lines page<br/>(/slips/{id}/pick/players/{id} or /players/{id})"]
+  SLIP["Slip context: pick-line-group (from=board)<br/>+ pick-dock, swap, tray"]
+  RES["Research context: paired line cards<br/>+ /bets/add-sheet"]
+  LOAD["Unloaded game: POST /players/{id}/props<br/>SyncGameProps -> #player-lines-body"]
+  FALLBACK["Game detail or filtered board / explorer"]
+
+  INPUT -->|"zero paid API calls"| SUGGEST
+  SUGGEST --> RANK
+  RANK -->|"tap player"| PLAYER
+  RANK -->|"tap game or submit"| FALLBACK
+  PLAYER --> SLIP
+  PLAYER --> RES
+  PLAYER -->|"Load props"| LOAD
+```
+
+## Consequences
+
+- **Easier:** Reaching all upcoming lines for an offensive player from either Pick or Research in one tap, including
+  `nflverse_player_aliases` matches, with zero paid API calls while typing.
+- **Easier:** Picking, swapping, and adding legs from a player view without new mutation branches, because slip-scoped
+  pages reuse `pick-line-group` (`from=board`) and `pick-dock` while standalone pages reuse `GET /bets/add-sheet`.
+- **Easier:** Keeping suggestion ranking, line counts, and player-page grouping aligned across both surfaces through
+  shared read-only helpers in `internal/board`.
+- **Harder:** Editing the Pick or Research search bars requires keeping `hx-preserve` on the suggestion listboxes and
+  avoiding `blur`-based dismissal in `web/static/app.js` so HTMX swaps and mobile taps do not race.
+- **Revisit:** `docs/reference/routes.md` uses a `max_lines: 690` budget override to fit the new routes and has little
+  headroom left.
+- **Revisit:** Normalized prefix and substring matching over cached names and aliases; revisit if user typos become a
+  frequent miss.
+
+## Alternatives considered
+
+- **Native `<datalist>` autocomplete:** Rejected because mobile browsers render it inconsistently, it cannot show
+  portraits, team/position context, or line counts, and tapping an option cannot navigate directly to a player page.
+- **Client-side JSON roster and prop index:** Rejected because sending the week's rosters, aliases, and prop counts on
+  every page load bloats mobile HTML and duplicates Go normalization and alias matching in JavaScript.
+- **Pre-filtered game page (`?player=` on pick detail):** Rejected because it keeps game-level chrome in the way,
+  overloads `pick-detail` with a second layout mode, and does not give Research or bookmarks a unified player URL.
+
+## Implementation notes
+
+- All three phases shipped without deviations from the design; `docs/reference/routes.md` needed a `max_lines: 690`
+  front-matter override to pass `good-vibes docs lint`.
+- Typing and browsing never call paid odds or prop APIs. Players on games with no cached props appear with a
+  `"Load props"` hint and require an explicit tap on **Load props** (`POST /players/{playerID}/props`) to invoke
+  `SyncGameProps`.
+- `BuildPlayerLines` marks a player `NotFound` when their team has no game in the scoped `Games` slice (such as a bye
+  week or a game outside a slip's schedule), so those URLs return `404`.
+- Player matching checks canonical names and `nflverse_player_aliases` only, never team names, so team queries surface
+  matching games instead of flooding the dropdown with roster players.
+- Go tests verify ranking, alias resolution, scope enforcement, zero-refresher guarantees, and ARIA/`hx-preserve`
+  markup, while real-device touch and keyboard behavior relies on the delegated `[data-search-combobox]` controller in
+  `web/static/app.js`.
+
+## Follow-ups
+
+- Split `docs/reference/routes.md` into surface-focused reference docs (such as Pick, Research, and Slips) and remove
+  its `max_lines: 690` budget override.

@@ -126,7 +126,7 @@ func writeTemplates(t *testing.T, content string) string {
 	)
 	writeTemplate(t, dir, "partials.html", "")
 	pages := []string{
-		"home", "week", "slip", "share", "pick", "research", "research_bet", "record", "record_member",
+		"home", "week", "slip", "share", "pick", "player", "research", "research_bet", "record", "record_member",
 		"login", "dev-login", "join", "groups", "profile", "sandbox", "analyzer_guide", "analyzer_results", "docs",
 	}
 	for _, page := range pages {

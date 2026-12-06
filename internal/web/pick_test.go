@@ -4966,3 +4966,34 @@ func TestPickTrayRendersSideBadgesForOULegs(t *testing.T) {
 	assert.Contains(t, body, "▼")
 	assert.Equal(t, 2, strings.Count(body, "data-side-badge="))
 }
+
+func TestPickSlateRendersSearchAutofillCombobox(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 5)
+	_ = addGame(t, fixture, gameKickoff())
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `data-search-combobox`)
+	assert.Contains(t, body, `id="pick-q"`)
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/suggest"`, fixture.slip.ID))
+	assert.Contains(t, body, `hx-target="#pick-suggestions"`)
+	assert.Contains(t, body, `hx-trigger="input changed delay:150ms"`)
+	assert.Contains(t, body, `role="combobox"`)
+	assert.Contains(t, body, `aria-autocomplete="list"`)
+	assert.Contains(t, body, `aria-controls="pick-suggestions"`)
+	assert.Contains(t, body, `aria-haspopup="listbox"`)
+	assert.Contains(t, body, `id="pick-suggestions"`)
+	assert.Contains(t, body, `role="listbox"`)
+	assert.Equal(t, 2, strings.Count(body, `hx-preserve`))
+}

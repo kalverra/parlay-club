@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Offensive player autofill search and player lines page](../board-and-research/player-search-and-lines-page.md) (2026-12-06): Add a server-rendered, offensive-player-first autofill dropdown to both search bars and route player selections to a dedicated player lines page that gathers all of that player's upcoming props, previews, and pick actions in one view.
 - [Match sportsbook player names via nflverse aliases](../board-and-research/player-name-aliases.md) (2026-12-05): Index alternate player names from the nflverse player directory and use them as a collision-safe fallback during player resolution so nickname and legal-name mismatches still link to ESPN stats.
 - [Add quick research dropdown to game pick board](../board-and-research/board-research-dropdown.md) (2026-12-03): Reuse the existing inline bet-preview endpoint and lazy-loaded disclosure pattern on pick-board rows instead of navigating directly to the full research page.
 - [Show game weather and historical line on last-5 charts](../board-and-research/last-five-chart-context.md) (2026-12-03): Enrich each bar in the last-5 charts with the past game's stored weather summary and recorded historical line from local game and archive records, leaving today's target-line comparison unchanged.

@@ -1785,17 +1785,36 @@
     hx-sync="this:replace"
   >
     <div class="space-y-2">
-      <label for="research-q" class="sr-only">Search bets</label>
-      <input
-        id="research-q"
-        type="search"
-        name="q"
-        value="{{.Search}}"
-        hx-preserve
-        placeholder="Search a player, team, or market"
-        autocomplete="off"
-        class="w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
-      >
+      <div class="relative" data-search-combobox>
+        <label for="research-q" class="sr-only">Search bets</label>
+        <input
+          id="research-q"
+          type="search"
+          name="q"
+          value="{{.Search}}"
+          hx-preserve
+          hx-get="/research/suggest"
+          hx-target="#research-suggestions"
+          hx-swap="innerHTML"
+          hx-trigger="input changed delay:150ms"
+          hx-sync="this:replace"
+          placeholder="Search a player, team, or market"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="false"
+          aria-controls="research-suggestions"
+          aria-haspopup="listbox"
+          class="w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+        >
+        <div
+          id="research-suggestions"
+          role="listbox"
+          aria-label="Player and game suggestions"
+          hx-preserve
+          class="absolute left-0 right-0 top-full z-30"
+        ></div>
+      </div>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label class="block text-[11px] font-medium text-ink-muted">
           Game
@@ -2739,17 +2758,36 @@
       hx-trigger="input changed delay:250ms, submit"
       hx-sync="this:replace"
     >
-      <label for="pick-q" class="sr-only">Search games</label>
-      <input
-        id="pick-q"
-        type="search"
-        name="q"
-        value="{{.Search}}"
-        hx-preserve
-        placeholder="Search a team or player"
-        autocomplete="off"
-        class="w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
-      >
+      <div class="relative" data-search-combobox>
+        <label for="pick-q" class="sr-only">Search games or players</label>
+        <input
+          id="pick-q"
+          type="search"
+          name="q"
+          value="{{.Search}}"
+          hx-preserve
+          hx-get="/slips/{{.SlipID}}/pick/suggest"
+          hx-target="#pick-suggestions"
+          hx-swap="innerHTML"
+          hx-trigger="input changed delay:150ms"
+          hx-sync="this:replace"
+          placeholder="Search a team or player"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="false"
+          aria-controls="pick-suggestions"
+          aria-haspopup="listbox"
+          class="w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle"
+        >
+        <div
+          id="pick-suggestions"
+          role="listbox"
+          aria-label="Player and game suggestions"
+          hx-preserve
+          class="absolute left-0 right-0 top-full z-30"
+        ></div>
+      </div>
       <input id="pick-group" type="hidden" name="group" value="{{.GroupBy}}">
       <input id="pick-cat" type="hidden" name="cat" value="{{.Category}}">
       <input id="pick-win" type="hidden" name="win" value="{{.Window}}">
@@ -4273,4 +4311,268 @@
     <a href="/dev/sandbox" class="text-ink-subtle underline hover:text-ink">Open full sandbox page</a>
   </p>
 </div>
+{{end}}
+
+
+{{define "player-lines-body"}}
+<div
+  id="player-lines-body"
+  class="space-y-4"
+  {{if .RefreshURL}}
+    hx-get="{{.RefreshURL}}"
+    hx-trigger="board-updated from:body"
+    hx-swap="outerHTML"
+  {{end}}
+>
+  <header class="ui-card p-4">
+    <div class="flex items-start gap-3">
+      {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-12 w-12" "TextSize" "text-sm")}}
+      <div class="min-w-0 flex-1">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h1 class="truncate font-display text-xl font-bold text-ink">{{.Name}}</h1>
+            <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
+              {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{end}}
+              <span>{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
+            </p>
+          </div>
+          {{if .LineCount}}
+            <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink">
+              {{.LineCount}} {{if eq .LineCount 1}}line{{else}}lines{{end}}
+            </span>
+          {{end}}
+        </div>
+        {{if .Matchup}}
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-4 w-4")}}
+            <span class="font-medium text-ink">{{.Matchup}}</span>
+            {{if .KickoffISO}}
+              <span>&middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time></span>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+    </div>
+  </header>
+
+  {{if .GameStarted}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted">
+      This game has kicked off, so its lines are closed.
+    </div>
+  {{else if .GameUnloaded}}
+    <div class="ui-card flex flex-wrap items-center justify-between gap-3 p-4">
+      <div class="min-w-0 flex-1 space-y-0.5">
+        <p class="text-sm font-semibold text-ink">Props for this game aren&rsquo;t loaded yet.</p>
+        <p class="text-xs text-ink-muted">Load {{.Matchup}} player props to see lines for {{.Name}}.</p>
+      </div>
+      <button
+        type="button"
+        class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
+        hx-post="/players/{{.PlayerID}}/props{{if .SlipID}}?slip_id={{.SlipID}}{{end}}"
+        hx-target="#player-lines-body"
+        hx-swap="outerHTML"
+      >
+        Load props
+      </button>
+    </div>
+  {{else if .NoProps}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted">
+      No offensive prop lines are posted for {{.Name}} in {{.Matchup}} yet.
+    </div>
+  {{else}}
+    <div class="space-y-4">
+      {{range .Sections}}
+        <section class="space-y-2">
+          <h2 class="px-1 font-display text-sm font-semibold uppercase tracking-wide text-page-muted">{{.Label}}</h2>
+          <div class="ui-card space-y-3 p-3">
+            {{if $.SlipID}}
+              {{range .PickLines}}
+                {{template "pick-line-group" .}}
+              {{end}}
+            {{else}}
+              {{range .ResearchLines}}
+                {{template "player-line-group" .}}
+              {{end}}
+            {{end}}
+          </div>
+        </section>
+      {{end}}
+    </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "player-line-group"}}
+<div id="{{.ID}}" class="player-line-group space-y-1.5">
+  {{if .IsOU}}
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono tabular-nums text-ink">{{.SharedLine}}</span>{{end}}</p>{{end}}
+      {{if .SplitLine}}
+        {{template "split-line-badge" .SplitLine}}
+      {{end}}
+    </div>
+    <div class="grid grid-cols-2 gap-1.5">
+      {{$sharedLine := .SharedLine}}
+      {{range .Options}}
+        <div class="flex flex-col justify-between gap-2 rounded-lg border border-line-strong bg-surface-2 p-2.5">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-1.5">
+              <span class="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-ink">
+                <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
+                <span>{{.Label}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
+              </span>
+              <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
+            </div>
+            {{if .ImpliedChance}}
+              <p class="text-[11px] text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
+            {{end}}
+            {{if or .Review.Hit.Has .Review.Value.Has}}
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {{template "leg-review-pills" .Review}}
+              </div>
+            {{end}}
+          </div>
+          {{if .AddHref}}
+            <button
+              type="button"
+              hx-get="{{.AddHref}}"
+              hx-target="#bet-add-dialog-body"
+              hx-swap="innerHTML"
+              class="inline-flex min-h-9 w-full items-center justify-center rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+            >
+              + Add
+            </button>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+    {{- $researchPreviewURL := "" -}}
+    {{- $researchURL := "" -}}
+    {{- range .Options -}}
+      {{- if and (not $researchPreviewURL) .ResearchPreviewURL -}}{{- $researchPreviewURL = .ResearchPreviewURL -}}{{- end -}}
+      {{- if and (not $researchURL) .ResearchURL -}}{{- $researchURL = .ResearchURL -}}{{- end -}}
+    {{- end -}}
+    {{if or $researchPreviewURL $researchURL}}
+      <div>
+        {{template "bet-research-control" (dict "PreviewURL" $researchPreviewURL "URL" $researchURL "Pill" false)}}
+      </div>
+    {{end}}
+  {{else}}
+    {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
+    <div class="grid gap-2 {{if eq (len .Options) 1}}grid-cols-1{{else}}grid-cols-2{{end}}">
+      {{range .Options}}
+        <div class="flex flex-col justify-between gap-2 rounded-lg border border-line-strong bg-surface-2 p-2.5">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="truncate text-sm font-semibold text-ink">{{.Label}}</span>
+              <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
+            </div>
+            {{if .ImpliedChance}}
+              <p class="text-[11px] text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
+            {{end}}
+            {{if .SplitLine}}
+              <div>{{template "split-line-badge" .SplitLine}}</div>
+            {{end}}
+            {{if or .Review.Hit.Has .Review.Value.Has}}
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {{template "leg-review-pills" .Review}}
+              </div>
+            {{end}}
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            {{if or .ResearchPreviewURL .ResearchURL}}
+              <div>{{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}</div>
+            {{end}}
+            {{if .AddHref}}
+              <button
+                type="button"
+                hx-get="{{.AddHref}}"
+                hx-target="#bet-add-dialog-body"
+                hx-swap="innerHTML"
+                class="inline-flex min-h-9 items-center justify-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+              >
+                + Add
+              </button>
+            {{end}}
+          </div>
+        </div>
+      {{end}}
+    </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "search-suggestions"}}
+{{- if or .Players .Games -}}
+<div class="mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-lg">
+  {{if .Players}}
+    <div class="border-b border-line/70 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted" role="presentation">
+      Players
+    </div>
+    <div class="divide-y divide-line/60">
+      {{range .Players}}
+        <a
+          id="{{.ID}}"
+          href="{{.Href}}"
+          role="option"
+          aria-selected="false"
+          class="flex min-h-12 items-center justify-between gap-2.5 px-3 py-2 text-left transition hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+        >
+          <span class="flex min-w-0 items-center gap-2.5">
+            {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-8 w-8" "TextSize" "text-xs")}}
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-semibold text-ink">{{.Name}}</span>
+              <span class="block truncate text-xs text-ink-muted">
+                {{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}{{if .Matchup}} &middot; {{.Matchup}}{{end}}
+              </span>
+            </span>
+          </span>
+          <span class="shrink-0 font-mono text-xs tabular-nums {{if .LineCount}}font-semibold text-ink{{else}}text-ink-muted{{end}}">
+            {{if .LineCount}}
+              {{.LineCount}} {{if eq .LineCount 1}}line{{else}}lines{{end}}
+            {{else if not .GameHasProps}}
+              Load props
+            {{else}}
+              No lines
+            {{end}}
+          </span>
+        </a>
+      {{end}}
+    </div>
+  {{end}}
+  {{if .Games}}
+    <div class="border-b border-line/70 {{if .Players}}border-t {{end}}px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted" role="presentation">
+      Games
+    </div>
+    <div class="divide-y divide-line/60">
+      {{range .Games}}
+        <a
+          id="{{.ID}}"
+          href="{{.Href}}"
+          role="option"
+          aria-selected="false"
+          class="flex min-h-12 items-center justify-between gap-2.5 px-3 py-2 text-left transition hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+        >
+          <span class="flex min-w-0 items-center gap-2.5">
+            {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-5 w-5")}}
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-semibold text-ink">{{.Matchup}}</span>
+              {{if .KickoffISO}}
+                <time datetime="{{.KickoffISO}}" class="block text-xs text-ink-muted">{{.KickoffFallback}}</time>
+              {{end}}
+            </span>
+          </span>
+          {{if .PropCount}}
+            <span class="shrink-0 font-mono text-xs tabular-nums text-ink-muted">{{.PropCount}} props</span>
+          {{end}}
+        </a>
+      {{end}}
+    </div>
+  {{end}}
+</div>
+{{- else if .Query -}}
+<div class="mt-1 rounded-lg border border-line-strong bg-surface px-3 py-2.5 text-xs text-ink-muted shadow-lg">
+  No matching players or games.
+</div>
+{{- end -}}
 {{end}}

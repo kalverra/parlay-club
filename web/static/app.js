@@ -2078,3 +2078,146 @@ document.addEventListener("change", (event) => {
     updateSelectedGamesCount(form);
   }
 });
+
+// Search autofill combobox controller for Pick board (#pick-q) and Research
+// (#research-q). Uses delegated listeners so HTMX swaps with hx-preserve keep
+// the open suggestion menu intact and never close on input blur (mobile tap).
+function comboboxParts(combobox) {
+  if (!combobox) {
+    return null;
+  }
+  const input = combobox.querySelector('input[role="combobox"]');
+  const listbox = combobox.querySelector('[role="listbox"]');
+  if (!input || !listbox) {
+    return null;
+  }
+  return { input, listbox };
+}
+
+function comboboxOptions(listbox) {
+  return Array.from(listbox.querySelectorAll('a[role="option"]'));
+}
+
+function setActiveComboboxOption(combobox, option) {
+  const parts = comboboxParts(combobox);
+  if (!parts) {
+    return;
+  }
+  const { input, listbox } = parts;
+  for (const item of comboboxOptions(listbox)) {
+    const active = item === option;
+    item.setAttribute("aria-selected", active ? "true" : "false");
+    item.classList.toggle("bg-surface-2", active);
+  }
+  if (option && option.id) {
+    input.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({ block: "nearest" });
+  } else {
+    input.removeAttribute("aria-activedescendant");
+  }
+}
+
+function syncComboboxExpanded(combobox) {
+  const parts = comboboxParts(combobox);
+  if (!parts) {
+    return;
+  }
+  const { input, listbox } = parts;
+  const open = listbox.children.length > 0;
+  input.setAttribute("aria-expanded", open ? "true" : "false");
+  setActiveComboboxOption(combobox, null);
+}
+
+function closeCombobox(combobox) {
+  const parts = comboboxParts(combobox);
+  if (!parts) {
+    return;
+  }
+  const { input, listbox } = parts;
+  if (listbox.children.length > 0) {
+    listbox.replaceChildren();
+  }
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+}
+
+document.addEventListener("htmx:afterSwap", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || !target.matches('[role="listbox"]')) {
+    return;
+  }
+  const combobox = target.closest("[data-search-combobox]");
+  if (combobox) {
+    syncComboboxExpanded(combobox);
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  if (!input || !input.matches('input[role="combobox"]')) {
+    return;
+  }
+  const combobox = input.closest("[data-search-combobox]");
+  const parts = comboboxParts(combobox);
+  if (!parts) {
+    return;
+  }
+  const { listbox } = parts;
+  const options = comboboxOptions(listbox);
+
+  if (event.key === "Escape") {
+    if (listbox.children.length > 0) {
+      event.preventDefault();
+      closeCombobox(combobox);
+    }
+    return;
+  }
+
+  if (options.length === 0) {
+    return;
+  }
+
+  const activeID = input.getAttribute("aria-activedescendant") || "";
+  const activeIdx = options.findIndex((item) => item.id === activeID);
+
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    const nextIdx = activeIdx >= 0 ? (activeIdx + 1) % options.length : 0;
+    setActiveComboboxOption(combobox, options[nextIdx]);
+    return;
+  }
+
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    const prevIdx = activeIdx >= 0 ? (activeIdx - 1 + options.length) % options.length : options.length - 1;
+    setActiveComboboxOption(combobox, options[prevIdx]);
+    return;
+  }
+
+  if (event.key === "Enter" && activeIdx >= 0) {
+    const activeOption = options[activeIdx];
+    if (activeOption && activeOption.href) {
+      event.preventDefault();
+      window.location.assign(activeOption.href);
+    }
+  }
+});
+
+document.addEventListener("pointerdown", (event) => {
+  const target = event.target instanceof Node ? event.target : null;
+  for (const combobox of document.querySelectorAll("[data-search-combobox]")) {
+    if (!target || !combobox.contains(target)) {
+      closeCombobox(combobox);
+    }
+  }
+});
+
+document.addEventListener("submit", (event) => {
+  const form = event.target instanceof Element ? event.target : null;
+  if (!form) {
+    return;
+  }
+  for (const combobox of form.querySelectorAll("[data-search-combobox]")) {
+    closeCombobox(combobox);
+  }
+});

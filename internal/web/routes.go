@@ -116,6 +116,10 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	gameRoutes.Routes(mux)
 	researchRoutes := &researchHandlers{deps: deps}
 	researchRoutes.Routes(mux)
+	playerRoutes := &playerHandlers{deps: deps}
+	playerRoutes.Routes(mux)
+	suggestRoutes := &suggestHandlers{deps: deps}
+	suggestRoutes.Routes(mux)
 	bugRoutes := &bugHandlers{deps: deps}
 	bugRoutes.Routes(mux)
 	pushRoutes := &pushHandlers{deps: deps}
