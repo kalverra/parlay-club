@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Compact divided ticket-card layout for leg displays](../ui-and-notifications/compact-leg-ticket-cards.md) (2026-12-06): Replace nested leg buttons and external pill rows with a unified divided ticket-card layout across every surface that displays legs.
 - [Mobile and desktop notification prompts and alerts](../ui-and-notifications/notifications-prompt-and-alerts.md) (2026-11-28): Mobile and desktop notification prompts and alerts
 - [FAQ and docs primary view](../ui-and-notifications/faq-docs-view.md) (2026-11-26): Promote a unified FAQ & Docs hub to the primary navigation bar and wire inline help bubbles onto grades and badges to link straight to each explanation.
 - [Installable app with push notifications](../ui-and-notifications/pwa-push.md) (2026-11-26): Make the app a standard PWA (a web manifest, icons, and a tiny service worker) and send standard Web Push straight from the Go server, signed with the server's own VAPID key.
