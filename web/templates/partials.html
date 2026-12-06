@@ -620,7 +620,7 @@
     {{end}}
 
     {{range .Slip.LiveGames}}
-      <section class="ui-slip-card overflow-hidden p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
+      <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
         <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
           {{template "live-game-header" (dict "Game" . "IsShare" false)}}
           {{template "live-game-progress-bar" (dict "Game" . "IsShare" false)}}
@@ -4063,7 +4063,7 @@
     {{end}}
 
     {{range .Slip.LiveGames}}
-      <section class="ui-slip-card overflow-hidden p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
+      <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
         <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
           {{template "live-game-header" (dict "Game" . "IsShare" true)}}
           {{template "live-game-progress-bar" (dict "Game" . "IsShare" true)}}

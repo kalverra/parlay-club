@@ -3469,6 +3469,10 @@ func TestSlipLivePlayMarkersPopoverAndParlayColors(t *testing.T) {
 
 	assertHTML := func(t *testing.T, body string) {
 		t.Helper()
+		// Live game cards must not clip upward-opening play popovers.
+		assert.Contains(t, body, `data-live-game="impact-live-g1"`)
+		assert.NotContains(t, body, `ui-slip-card overflow-hidden`)
+
 		// Interactive button markers with pointer-events-auto wrapper and server-rendered popovers.
 		assert.Contains(t, body, `data-play-marker-wrap="p-mixed"`)
 		assert.Contains(t, body, `pointer-events-auto`)

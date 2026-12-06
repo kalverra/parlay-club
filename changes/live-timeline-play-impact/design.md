@@ -260,3 +260,7 @@ exercised by Go HTML tests, though mistakes affect display only and cannot corru
       Escape and outside-tap dismissal, and horizontal viewport clamping, with static assertions in
       `internal/web/static_test.go`, and update `docs/concepts/slips.md` to document parlay-aware timeline coloring and
       play impact popovers.
+
+## Reviews
+
+- [x] Phase 2 review: agy@gemini-4-neon-medium
