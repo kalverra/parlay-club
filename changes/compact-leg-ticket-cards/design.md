@@ -232,7 +232,7 @@ targets, and theme contrast are only partially covered by Go HTML tests.)
       split-book badges, drift notices, combo warnings, and lazy Research drawer), removing per-leg `implied` text from
       primary buttons; update `internal/web/pick_test.go` and `internal/web/research_test.go` and regenerate
       `web/static/app.css`.
-- [ ] Migrate non-O/U game lines (Spread, Moneyline, Team Total) and single-option sections (Anytime TD, `pick-option`)
+- [x] Migrate non-O/U game lines (Spread, Moneyline, Team Total) and single-option sections (Anytime TD, `pick-option`)
       in `web/templates/partials.html` onto divided ticket-card rows with tinted selectable cells and full-width inline
       Research/warning strips; update `internal/web/pick_test.go` and regenerate `web/static/app.css`.
 

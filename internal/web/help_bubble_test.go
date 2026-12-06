@@ -113,11 +113,12 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		return recorder.Body.String()
 	}
 
+	// Pick-detail ticket cells use non-interactive leg-review-inline spans without
+	// nested <details> receipts, so help bubbles appear on slip, tray, and payout.
 	screens := map[string]string{
 		"slip panel":  fetch(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), false),
 		"pick tray":   fetch(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), false),
 		"slip payout": fetch(fmt.Sprintf("/slips/%d/payout", fixture.slip.ID), false),
-		"pick detail": fetch(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID), true),
 	}
 
 	// A live game adds the live hit chance bubble to the slip panel.

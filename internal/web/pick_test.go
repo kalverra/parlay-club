@@ -611,7 +611,8 @@ func TestPickRowTogglesAddAndRemove(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 	assert.Contains(t, body, "BUF ML")
-	assert.Contains(t, body, "tap to remove")
+	assert.Contains(t, body, `aria-pressed="true"`)
+	assert.Contains(t, body, "✓")
 	assert.Contains(t, body, "hx-delete=\"/legs/")
 	assert.Equal(t, "tray-updated", recorder.Header().Get("Hx-Trigger"))
 
@@ -637,7 +638,7 @@ func TestPickRowTogglesAddAndRemove(t *testing.T) {
 	require.Equal(t, http.StatusOK, remove.Code, remove.Body.String())
 	removedBody := html.UnescapeString(remove.Body.String())
 	assert.Contains(t, removedBody, "BUF ML")
-	assert.Contains(t, removedBody, "tap to add")
+	assert.Contains(t, removedBody, `hx-post="/slips/`)
 	assert.NotContains(t, removedBody, "hx-delete=")
 	assert.Equal(t, "tray-updated", remove.Header().Get("Hx-Trigger"))
 }
@@ -677,13 +678,13 @@ func TestPickPairRowAddsOneSideAndUpdatesTheOther(t *testing.T) {
 	require.Len(t, legs, 1)
 
 	assert.Contains(t, body, `class="pick-line-group"`, "the whole pair row comes back")
-	assert.Contains(t, body, "grid-cols-2", "both sides of the line sit in one row")
+	assert.Contains(t, body, "ui-ticket-ou-grid", "both sides of the line sit in one divided row")
 	assert.Contains(t, body, "BUF -3")
 	assert.Contains(t, body, "MIA +3", "the opposite side comes back too")
 	assert.Contains(t, body, fmt.Sprintf(`hx-delete="/legs/%d?from=board"`, legs[0].ID))
 	assert.Contains(t, body, fmt.Sprintf(`hx-put="/legs/%d"`, legs[0].ID),
 		"the opposite side updates the picked leg instead of adding another")
-	assert.Contains(t, body, "tap to switch")
+	assert.Contains(t, body, `title="Switch to MIA`)
 	assert.Contains(t, body, `hx-target="closest .pick-line-group"`)
 	assert.Equal(t, "tray-updated", recorder.Header().Get("Hx-Trigger"))
 }
@@ -729,7 +730,7 @@ func TestPickPairRowSwitchesSidesThroughPUT(t *testing.T) {
 
 	assert.Contains(t, body, `class="pick-line-group"`)
 	assert.Contains(t, body, "MIA +3")
-	assert.Contains(t, body, "tap to remove", "the switched-to side is picked now")
+	assert.Contains(t, body, `aria-pressed="true"`, "the switched-to side is picked now")
 	assert.Contains(t, body, "BUF -3", "the old side stays on the row")
 	assert.Contains(t, body, fmt.Sprintf(`hx-put="/legs/%d"`, leg.ID))
 	assert.Equal(t, "tray-updated", recorder.Header().Get("Hx-Trigger"))
@@ -781,7 +782,7 @@ func TestPickPairRowRefreshesTheBoardWhenTheLegMovesLines(t *testing.T) {
 		"a leg that leaves its line needs the old row refreshed too")
 	body := html.UnescapeString(recorder.Body.String())
 	assert.Contains(t, body, "MIA +3")
-	assert.Contains(t, body, "tap to remove")
+	assert.Contains(t, body, `aria-pressed="true"`)
 }
 
 func TestPickPairRowClearsThePickOnDelete(t *testing.T) {
@@ -814,7 +815,7 @@ func TestPickPairRowClearsThePickOnDelete(t *testing.T) {
 	assert.Contains(t, body, `class="pick-line-group"`)
 	assert.Contains(t, body, "BUF -3")
 	assert.Contains(t, body, "MIA +3", "the pair row survives the delete")
-	assert.Equal(t, 2, strings.Count(body, "tap to add"), "both sides are open again")
+	assert.Equal(t, 2, strings.Count(body, `hx-post="/slips/`), "both sides are open again")
 	assert.NotContains(t, body, "hx-delete=")
 	assert.NotContains(t, body, "hx-put=")
 	assert.Equal(t, "tray-updated", recorder.Header().Get("Hx-Trigger"))
@@ -850,7 +851,7 @@ func TestPickBoardSwapsAtTheLimit(t *testing.T) {
 	fixture.handler.ServeHTTP(httptest.NewRecorder(), request)
 
 	board := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID).Body.String())
-	assert.Contains(t, board, "swap in")
+	assert.Contains(t, board, `title="Swap into slip"`)
 	assert.Contains(t, board, "/pick/swap?")
 
 	swapSheet := url.Values{
@@ -904,7 +905,7 @@ func TestPickBoardSwapsAtTheLimit(t *testing.T) {
 	assert.Equal(t, "tray-updated", recorder.Header().Get("Hx-Trigger"))
 	results := html.UnescapeString(recorder.Body.String())
 	assert.Contains(t, results, "MIA ML", "the swapped-in pick's row comes back")
-	assert.Contains(t, results, "tap to remove", "the swapped-in row is now a picked row")
+	assert.Contains(t, results, `aria-pressed="true"`, "the swapped-in row is now a picked row")
 	assert.Contains(t, results, `id="pick-line-`, "the swap answers with the refreshed pair row")
 
 	stored, err := fixture.store.LegByID(t.Context(), legs[0].ID)
@@ -1344,7 +1345,7 @@ func TestPickOneGameViewPairsBothSides(t *testing.T) {
 	assert.Contains(t, body, "MIA @ BUF")
 	assert.Contains(t, body, "BUF -3")
 	assert.Contains(t, body, "MIA +3")
-	assert.Contains(t, body, "grid-cols-2", "both sides of a line sit in one row")
+	assert.Contains(t, body, "ui-ticket-ou-grid", "both sides of a line sit in one divided row")
 	assert.Contains(t, body, "All games")
 	assert.Contains(t, body, "hidden lg:block", "a phone drilldown hides the slate")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/results"`, fixture.slip.ID))
@@ -1459,8 +1460,8 @@ func TestPickDetailLinesTabShowsGameLinesThenTeamTotals(t *testing.T) {
 	body := html.UnescapeString(recorder.Body.String())
 
 	assert.Contains(t, body, `data-category="lines"`, "team totals fold into Lines")
-	spread := strings.Index(body, ">Spread</p>")
-	moneyline := strings.Index(body, ">Moneyline</p>")
+	spread := strings.Index(body, ">Spread</span>")
+	moneyline := strings.Index(body, ">Moneyline</span>")
 	total := strings.Index(body, ">Total</span> <span")
 	buffalo := strings.Index(body, ">BUF team total</span> <span")
 	miami := strings.Index(body, ">MIA team total</span> <span")
@@ -1475,7 +1476,7 @@ func TestPickDetailLinesTabShowsGameLinesThenTeamTotals(t *testing.T) {
 	assert.Less(t, moneyline, miami, "team totals come after the game lines")
 	assert.Contains(t, body, "24.5")
 	assert.Contains(t, body, "20.5")
-	assert.Contains(t, body, "grid-cols-2", "both sides of a line sit in one row")
+	assert.Contains(t, body, "ui-ticket-ou-grid", "both sides of a line sit in one divided row")
 }
 
 func TestPickDetailPopularSortUsesCachedUsageAndShowsPopularThenGradeFirst(t *testing.T) {
@@ -1772,7 +1773,7 @@ func TestPickDetailShowsRemoveOnAPickedLine(t *testing.T) {
 	})
 
 	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
-	assert.Contains(t, body, "tap to remove")
+	assert.Contains(t, body, `aria-pressed="true"`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-delete="/legs/%d?from=board"`, leg.ID))
 }
 
@@ -4029,19 +4030,19 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, emptyDock.Body.String(), "0 of 2")
 	assert.NotContains(t, emptyDock.Body.String(), "Implied chance from combined odds")
 
-	// Unpicked detail shows implied chances on "tap to add" option buttons.
+	// Unpicked detail omits per-leg implied chances and "tap to add" copy on ticket cells.
 	detailBefore := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, detailBefore.Code)
 	detailBeforeBody := detailBefore.Body.String()
 	assert.Contains(t, detailBeforeBody, `data-leg-review`)
 	assert.Contains(t, detailBeforeBody, `data-chance-pill="`)
 	assert.Contains(t, detailBeforeBody, `data-value-pill="`)
-	assert.Contains(t, detailBeforeBody, "60% implied")
-	assert.Contains(t, detailBeforeBody, "43% implied")
-	assert.Contains(t, detailBeforeBody, "52% implied")
-	assert.Contains(t, detailBeforeBody, "tap to add")
+	assert.NotContains(t, detailBeforeBody, "tap to add")
+	linesIdx := strings.Index(detailBeforeBody, `class="pick-line-group"`)
+	require.Greater(t, linesIdx, -1)
+	assert.NotContains(t, detailBeforeBody[linesIdx:], "implied")
 
-	// Adding one side of a pair row renders "tap to remove" on it and "tap to switch" on the other.
+	// Adding one side of a pair row renders picked state on it and switch on the other.
 	addML := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
 		"quick":       {"1"},
 		"from":        {"board"},
@@ -4053,10 +4054,9 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	})
 	require.Equal(t, http.StatusOK, addML.Code, addML.Body.String())
 	pairBody := addML.Body.String()
-	assert.Contains(t, pairBody, "60% implied")
-	assert.Contains(t, pairBody, "tap to remove")
-	assert.Contains(t, pairBody, "43% implied")
-	assert.Contains(t, pairBody, "tap to switch")
+	assert.Contains(t, pairBody, `aria-pressed="true"`)
+	assert.Contains(t, pairBody, `title="Switch to MIA ML"`)
+	assert.NotContains(t, pairBody, "implied")
 
 	// Add a second leg (-110 -> 52%) to reach the 2-leg limit.
 	addTotal := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
@@ -4070,11 +4070,14 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	})
 	require.Equal(t, http.StatusOK, addTotal.Code, addTotal.Body.String())
 
-	// At the limit, unpicked options show "swap in" with their implied chance.
+	// At the limit, unpicked options show swap button without per-leg implied text.
 	detailAtLimit := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, detailAtLimit.Code)
-	assert.Contains(t, detailAtLimit.Body.String(), "swap in")
-	assert.Contains(t, detailAtLimit.Body.String(), "52% implied")
+	atLimitBody := detailAtLimit.Body.String()
+	assert.Contains(t, atLimitBody, `title="Swap into slip"`)
+	atLimitLinesIdx := strings.Index(atLimitBody, `class="pick-line-group"`)
+	require.Greater(t, atLimitLinesIdx, -1)
+	assert.NotContains(t, atLimitBody[atLimitLinesIdx:], "implied")
 
 	// Tray leg rows render the chance pill and its receipt instead of an implied chip.
 	trayResp := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
@@ -4697,7 +4700,7 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	gradeBody := html.UnescapeString(gradeRec.Body.String())
 
 	assert.Contains(t, gradeBody, `data-group="grade"`)
-	assert.Contains(t, gradeBody, `class="pick-grade-row ui-card relative p-3"`)
+	assert.Contains(t, gradeBody, `class="pick-grade-row ui-ticket-row"`)
 	assert.Contains(t, gradeBody, `name="from" value="detail"`)
 	assert.Contains(t, gradeBody, `hx-target="#pick-detail"`)
 	assert.Contains(t, gradeBody, `hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"`)
@@ -5001,4 +5004,81 @@ func TestPickSlateRendersSearchAutofillCombobox(t *testing.T) {
 	assert.Contains(t, body, `id="pick-suggestions"`)
 	assert.Contains(t, body, `role="listbox"`)
 	assert.Equal(t, 2, strings.Count(body, `hx-preserve`))
+}
+
+func TestPickTicketCardsForNonOULinesAnytimeTDAndGrade(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	fetched := time.Now().UTC()
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID: "cook-1",
+			Team:      "BUF",
+			FullName:  "James Cook",
+			Position:  "RB",
+			UpdatedAt: fetched,
+		},
+	}))
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "James Cook",
+			Side:       "YES",
+			Price:      150,
+			FetchedAt:  fetched,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "James Cook",
+			Side:       "YES",
+			Price:      150,
+			FetchedAt:  fetched,
+		},
+	})
+	require.NoError(t, err)
+
+	// 1. Non-O/U game lines (Spread, Moneyline) use 3-col .ui-ticket-ou-grid with tinted cells and no implied text.
+	linesBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines").Body.String())
+	assert.Contains(t, linesBody, `class="ui-ticket-card"`)
+	assert.Contains(t, linesBody, `class="ui-ticket-ou-grid"`)
+	assert.Contains(t, linesBody, "<span>Spread</span>")
+	assert.Contains(t, linesBody, "<span>Moneyline</span>")
+	assert.Contains(t, linesBody, `data-ticket-research-toggle`)
+	assert.Contains(t, linesBody, `data-bet-preview-drawer`)
+	assert.NotContains(t, linesBody, "tap to add")
+	linesIdx := strings.Index(linesBody, `class="pick-line-group"`)
+	require.Greater(t, linesIdx, -1)
+	assert.NotContains(t, linesBody[linesIdx:], "implied")
+	assert.NotContains(t, linesBody[linesIdx:], `data-value-receipt`)
+
+	// 2. Single-option Anytime TD rows use .ui-ticket-single-grid inside the player's .ui-ticket-card.
+	tdsBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=tds").Body.String())
+	assert.Contains(t, tdsBody, `class="ui-ticket-single-grid"`)
+	assert.Contains(t, tdsBody, "<span>Anytime TD</span>")
+	assert.Contains(t, tdsBody, "Anytime TD")
+	assert.Contains(t, tdsBody, "+150")
+	assert.Contains(t, tdsBody, `data-ticket-research-toggle`)
+	assert.NotContains(t, tdsBody, "tap to add")
+	tdsIdx := strings.Index(tdsBody, `class="pick-line-group"`)
+	require.Greater(t, tdsIdx, -1)
+	assert.NotContains(t, tdsBody[tdsIdx:], `data-value-receipt`)
+
+	// 3. Group by Grade renders pick-option rows inside .ui-ticket-card > .ui-ticket-rows with flush cells.
+	gradeBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&group=grade").Body.String())
+	assert.Contains(t, gradeBody, `class="pick-grade-row ui-ticket-row"`)
+	assert.Contains(t, gradeBody, `ui-ticket-cell--flush`)
+	assert.Contains(t, gradeBody, `data-ticket-research-toggle`)
+	gradeIdx := strings.Index(gradeBody, `class="pick-grade-row ui-ticket-row"`)
+	require.Greater(t, gradeIdx, -1)
+	assert.NotContains(t, gradeBody[gradeIdx:], "implied")
+	assert.NotContains(t, gradeBody[gradeIdx:], `data-value-receipt`)
 }

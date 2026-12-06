@@ -329,9 +329,19 @@
     align-items: stretch;
   }
 
+  .ui-ticket-single-grid {
+    display: grid;
+    grid-template-columns: minmax(5.75rem, 0.9fr) 1fr;
+    align-items: stretch;
+  }
+
   @media (min-width: 640px) {
     .ui-ticket-ou-grid {
       grid-template-columns: minmax(8.5rem, 1.1fr) 1fr 1fr;
+    }
+
+    .ui-ticket-single-grid {
+      grid-template-columns: minmax(8.5rem, 1.1fr) 1fr;
     }
   }
 
@@ -347,6 +357,10 @@
     text-align: left;
     border-left: 1px solid var(--line);
     transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .ui-ticket-cell--flush {
+    border-left: 0;
   }
 
   .ui-ticket-cell:hover:not(:disabled) {

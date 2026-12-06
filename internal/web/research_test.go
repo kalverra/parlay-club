@@ -2752,9 +2752,10 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 	expectedSpreadPreview := "/research/bet/preview?" + spreadQuery
 	expectedSpreadFull := "/research/bet?" + spreadQuery
 	assert.Contains(t, pickBody, `hx-get="`+escapeAttrURL(expectedSpreadPreview)+`"`)
-	assert.Contains(t, pickBody, `open:basis-full`)
+	assert.Contains(t, pickBody, `data-ticket-research-toggle`)
+	assert.Contains(t, pickBody, `data-bet-preview-drawer`)
 	assert.Contains(t, pickBody, `data-bet-preview-body`)
-	assert.Contains(t, pickBody, `<span>Research</span>`)
+	assert.Contains(t, pickBody, `Research`)
 
 	spreadPreviewRec := httptest.NewRecorder()
 	handler.ServeHTTP(
@@ -2786,7 +2787,8 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 	expectedPassOverPreview := "/research/bet/preview?" + passOverQuery
 	expectedPassOverFull := "/research/bet?" + passOverQuery
 	assert.Contains(t, passingBody, `hx-get="`+escapeAttrURL(expectedPassOverPreview)+`"`)
-	assert.Contains(t, passingBody, `open:basis-full`)
+	assert.Contains(t, passingBody, `data-ticket-research-toggle`)
+	assert.Contains(t, passingBody, `data-bet-preview-drawer`)
 	assert.Contains(t, passingBody, `data-bet-preview-body`)
 
 	passPreviewRec := httptest.NewRecorder()
