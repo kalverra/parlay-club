@@ -346,7 +346,7 @@ jobs:
             deadline=$((SECONDS + 240))
             while [ "$SECONDS" -lt "$deadline" ]; do
               if ! lock_json=$(gcloud storage cat "$lock_url" 2>&1); then
-                if grep -qiE 'not found|no urls matched|404' <<<"$lock_json"; then
+                if grep -qiE 'not found|no urls matched|matched no objects|404' <<<"$lock_json"; then
                   echo "writer lease released"
                   sleep 2
                   exit 0
