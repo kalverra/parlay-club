@@ -73,12 +73,14 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
    in GCS (up to 240 seconds, past the 3-minute idle SSE deadline), confirming its final Litestream sync and lease
    release finished before deploying. This prevents two Litestream processes from writing the same replica during the
    rollout.
-9. Runs `gcloud run deploy` with automatic scaling restored, one instance at most, concurrency 80, 2 vCPU, 2 GiB, Gen 2
-   execution environment, a 3600 second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`,
-   `DB_PATH=/data/parlay.db`, `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional
-   `REMINDER_QUEUE` (from a repository variable), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the
-   repo that runs the workflow). It mounts the five required Secret Manager secrets, plus `GITHUB_TOKEN`,
-   `PREFILL_TOKEN`, the VAPID pair, and `REMINDER_TOKEN` when their optional secrets have a version.
+9. Runs `gcloud run deploy` with scaling kept at zero (so the old revision cannot boot and re-acquire `writer.lock`
+   before traffic shifts), one instance at most, concurrency 80, 2 vCPU, 2 GiB, Gen 2 execution environment, a 3600
+   second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`, `DB_PATH=/data/parlay.db`,
+   `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional `REMINDER_QUEUE` (from a repository
+   variable), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the repo that runs the workflow), then
+   restores automatic scaling once traffic points to the new revision. It mounts the five required Secret Manager
+   secrets, plus `GITHUB_TOKEN`, `PREFILL_TOKEN`, the VAPID pair, and `REMINDER_TOKEN` when their optional secrets have
+   a version.
 10. Reads the service URL and retries once with `BASE_URL` set to that URL if the first revision could not boot. That is
     the first-deploy path; later deploys get `BASE_URL` from the repo variable.
 11. Probes `GET /readyz` on the new revision (Google Frontend reserves `/healthz` on `*.run.app`), then writes the image

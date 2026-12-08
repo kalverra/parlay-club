@@ -428,7 +428,7 @@ jobs:
               --execution-environment=gen2 \
               --timeout 3600 \
               --cpu-boost \
-              --scaling=auto \
+              --scaling=0 \
               --allow-unauthenticated \
               --service-account "$RUNTIME_SA" \
               --update-env-vars "$env_vars" \
@@ -453,6 +453,13 @@ jobs:
             BASE_URL="$URL"
             run_deploy "$BASE_URL"
           fi
+
+          # Restore automatic scaling only after traffic has shifted to the new
+          # revision, so the old revision cannot boot and re-acquire writer.lock
+          # during the rollout.
+          gcloud run services update "$SERVICE" \
+            --project "$PROJECT" --region "$REGION" \
+            --scaling=auto
 
           URL=$(service_url)
           if [ -z "$URL" ]; then
