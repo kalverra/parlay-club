@@ -33,11 +33,12 @@ func main() {
 }
 
 type options struct {
-	dbPath   string
-	season   int
-	fromWeek int
-	toWeek   int
-	format   string
+	dbPath     string
+	season     int
+	fromWeek   int
+	toWeek     int
+	minSamples int
+	format     string
 }
 
 func parseFlags(args []string, stderr io.Writer) (options, error) {
@@ -49,6 +50,12 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	fs.IntVar(&opts.season, "season", 0, "filter to season year (0 = all seasons)")
 	fs.IntVar(&opts.fromWeek, "from-week", 0, "filter starting week number (0 = unbounded)")
 	fs.IntVar(&opts.toWeek, "to-week", 0, "filter ending week number (0 = unbounded)")
+	fs.IntVar(
+		&opts.minSamples,
+		"min-samples",
+		eval.DefaultMinPairSamples,
+		"minimum pair samples for correlation discovery",
+	)
 	fs.StringVar(&opts.format, "format", "text", "output format: text or json")
 
 	if err := fs.Parse(args); err != nil {
@@ -63,6 +70,9 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	}
 	if opts.fromWeek > 0 && opts.toWeek > 0 && opts.fromWeek > opts.toWeek {
 		return options{}, fmt.Errorf("--from-week (%d) cannot exceed --to-week (%d)", opts.fromWeek, opts.toWeek)
+	}
+	if opts.minSamples < 1 {
+		return options{}, fmt.Errorf("--min-samples (%d) must be at least 1", opts.minSamples)
 	}
 	return opts, nil
 }
@@ -91,7 +101,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("load market slate: %w", err)
 	}
 
-	report := eval.EvaluateSlate(slate)
+	report := eval.EvaluateSlateWithOptions(slate, eval.Options{
+		MinPairSamples: opts.minSamples,
+	})
 	if opts.format == "json" {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -109,6 +121,7 @@ func writeTextReport(w io.Writer, report eval.Report) error {
 	writeCalibration(w, report.OverallCalibration, report.FamilyCalibrations)
 	writePriceTagEfficiency(w, report.PriceTagEfficiency)
 	writeLinterCorrelations(w, report.LinterCorrelations)
+	writePairDiscovery(w, report.PairDiscovery)
 	return nil
 }
 
@@ -211,6 +224,34 @@ func writeLinterCorrelations(w io.Writer, rows []eval.LinterCorrelationRow) {
 	for _, r := range rows {
 		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\n",
 			r.Code, r.Severity, r.Pairs, r.JointHits, r.EmpiricalJointPct, r.ExpectedJointPct, r.LiftPct)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+}
+
+func writePairDiscovery(w io.Writer, summary eval.PairDiscoverySummary) {
+	_, _ = fmt.Fprintf(w, "PAIR CORRELATION DISCOVERY (min_samples=%d, evaluated=%d archetypes)\n",
+		summary.MinSamples, summary.EvaluatedArchetypes)
+	writePairDiscoveryGroup(w, "Candidate Red Conflicts", summary.RedCandidates)
+	writePairDiscoveryGroup(w, "Candidate Green Stacks", summary.GreenCandidates)
+}
+
+func writePairDiscoveryGroup(w io.Writer, label string, rows []eval.PairCorrelationRow) {
+	_, _ = fmt.Fprintf(w, "  %s:\n", label)
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintln(w, "    (none)")
+		return
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "    Archetype\tRel\tPairs\tJointHits\tEmpJoint%\tExpJoint%\tLift%\t95% CI\tZ\tLinter")
+	for _, r := range rows {
+		linterStatus := "UNCOVERED"
+		if r.CoveredByLinter {
+			linterStatus = fmt.Sprintf("covered (%s)", strings.Join(r.CoveredCodes, ","))
+		}
+		_, _ = fmt.Fprintf(tw, "    %s\t%s\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t[%+.1f%%, %+.1f%%]\t%+.2f\t%s\n",
+			r.Archetype, r.Relationship, r.Pairs, r.JointHits, r.EmpiricalJointPct, r.ExpectedJointPct,
+			r.LiftPct, r.LiftCILowPct, r.LiftCIHighPct, r.ZScore, linterStatus)
 	}
 	_ = tw.Flush()
 }

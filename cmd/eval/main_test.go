@@ -155,10 +155,11 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Contains(t, text, "PRICE TAG PAYOUT EFFICIENCY")
 	assert.Contains(t, text, "LINTER CORRELATIONS (2-LEG SAME-GAME PAIRS)")
 	assert.Contains(t, text, "fav_spread_under")
+	assert.Contains(t, text, "PAIR CORRELATION DISCOVERY")
 
 	var jsonOut bytes.Buffer
 	errOut.Reset()
-	err = run(t.Context(), []string{"--db", dbPath, "--format", "json"}, &jsonOut, &errOut)
+	err = run(t.Context(), []string{"--db", dbPath, "--min-samples", "1", "--format", "json"}, &jsonOut, &errOut)
 	require.NoError(t, err)
 
 	var report eval.Report
@@ -167,6 +168,8 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Equal(t, 4, report.Coverage.SettledLegs)
 	assert.Equal(t, 4, report.OverallCalibration.N)
 	assert.NotEmpty(t, report.PriceTagEfficiency)
+	assert.Equal(t, 1, report.PairDiscovery.MinSamples)
+	assert.Positive(t, report.PairDiscovery.EvaluatedArchetypes)
 	var codes []string
 	for _, row := range report.LinterCorrelations {
 		codes = append(codes, row.Code)
@@ -193,6 +196,7 @@ func TestRunFlagValidation(t *testing.T) {
 		{name: "missing db", args: []string{}},
 		{name: "bad format", args: []string{"--db", dbPath, "--format", "csv"}},
 		{name: "inverted weeks", args: []string{"--db", dbPath, "--from-week", "5", "--to-week", "2"}},
+		{name: "invalid min-samples", args: []string{"--db", dbPath, "--min-samples", "0"}},
 		{name: "missing db file", args: []string{"--db", filepath.Join(t.TempDir(), "missing.db")}},
 	}
 

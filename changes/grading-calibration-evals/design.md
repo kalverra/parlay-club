@@ -252,7 +252,7 @@ bounds and simulates deterministic weekly parlay policies over settled slates)
 Risk: low (strictly offline analytical extension to `internal/eval` and `cmd/eval` with no live-path impact, covered by
 deterministic multi-week fixture tests)
 
-- [ ] Add structural same-game market-pair correlation discovery to `internal/eval` (grouping pairs by market, side,
+- [x] Add structural same-game market-pair correlation discovery to `internal/eval` (grouping pairs by market, side,
       favorite/underdog role, and same-team vs. opponent relationship, computing joint hit rate vs. `P(A)*P(B)` with
       `--min-samples` and 95% confidence filtering, and flagging uncovered Red/Green linter candidates) and expose it in
       `cmd/eval` text and JSON output, with deterministic unit tests.

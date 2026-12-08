@@ -12,19 +12,28 @@ import (
 )
 
 // EvaluateSlate computes Hit-chance calibration (overall and by market family),
-// Price tag payout efficiency, and Red/Green linter correlation metrics over a
-// loaded MarketSlate.
+// Price tag payout efficiency, Red/Green linter correlation metrics, and
+// structural pair-correlation discovery using default options.
 func EvaluateSlate(slate MarketSlate) Report {
+	return EvaluateSlateWithOptions(slate, Options{MinPairSamples: DefaultMinPairSamples})
+}
+
+// EvaluateSlateWithOptions computes the full evaluation report for slate with
+// caller-specified discovery thresholds.
+func EvaluateSlateWithOptions(slate MarketSlate, opts Options) Report {
+	if opts.MinPairSamples <= 0 {
+		opts.MinPairSamples = DefaultMinPairSamples
+	}
 	allLegs := flattenLegs(slate)
 
-	report := Report{
+	return Report{
 		Coverage:           slate.Coverage,
 		OverallCalibration: buildCalibrationSummary(allLegs),
 		FamilyCalibrations: buildFamilyCalibrations(allLegs),
 		PriceTagEfficiency: buildPriceTagEfficiency(allLegs),
 		LinterCorrelations: buildLinterCorrelations(slate),
+		PairDiscovery:      buildPairDiscovery(slate, opts.MinPairSamples),
 	}
-	return report
 }
 
 func flattenLegs(slate MarketSlate) []EvaluatedLeg {
@@ -355,6 +364,12 @@ func severityRank(sev string) int {
 // (player/team, market, side) in markets that participate in analyzer.Lint
 // rules, preventing O(M^2) alternate-line explosion.
 func primaryLinterLegs(legs []EvaluatedLeg) []EvaluatedLeg {
+	return primaryMarketLegs(legs, isLinterMarket)
+}
+
+// primaryMarketLegs filters a game's settled legs to one main line (closest to
+// 50% hit probability) per (player/team, market, side).
+func primaryMarketLegs(legs []EvaluatedLeg, includeMarket func(string) bool) []EvaluatedLeg {
 	type selKey struct {
 		market string
 		team   string
@@ -363,7 +378,7 @@ func primaryLinterLegs(legs []EvaluatedLeg) []EvaluatedLeg {
 	}
 	best := make(map[selKey]EvaluatedLeg, len(legs))
 	for _, leg := range legs {
-		if !isLinterMarket(leg.Leg.Market) {
+		if includeMarket != nil && !includeMarket(leg.Leg.Market) {
 			continue
 		}
 		player := leg.Leg.PlayerID

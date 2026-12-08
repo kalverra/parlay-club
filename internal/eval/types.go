@@ -16,6 +16,15 @@ type Filter struct {
 	ToWeek   int // 0 = unbounded
 }
 
+// DefaultMinPairSamples is the default minimum pair count required before
+// surfacing a structural market-pair correlation candidate.
+const DefaultMinPairSamples = 30
+
+// Options configures optional thresholds for EvaluateSlateWithOptions.
+type Options struct {
+	MinPairSamples int // defaults to DefaultMinPairSamples (30) when <= 0
+}
+
 // MarketFamily groups markets into calibration families.
 type MarketFamily string
 
@@ -149,6 +158,33 @@ type LinterCorrelationRow struct {
 	LiftPct           float64 `json:"lift_pct"`
 }
 
+// PairCorrelationRow summarizes one structural same-game market-pair archetype
+// that met the minimum sample threshold and 95% confidence filter.
+type PairCorrelationRow struct {
+	Archetype         string   `json:"archetype"`
+	Direction         string   `json:"direction"`    // "red" or "green"
+	Relationship      string   `json:"relationship"` // "same_team", "opp", or "game"
+	Pairs             int      `json:"pairs"`
+	JointHits         int      `json:"joint_hits"`
+	EmpiricalJointPct float64  `json:"empirical_joint_pct"`
+	ExpectedJointPct  float64  `json:"expected_joint_pct"`
+	LiftPct           float64  `json:"lift_pct"`
+	LiftCILowPct      float64  `json:"lift_ci_low_pct"`
+	LiftCIHighPct     float64  `json:"lift_ci_high_pct"`
+	ZScore            float64  `json:"z_score"`
+	CoveredByLinter   bool     `json:"covered_by_linter"`
+	CoveredCodes      []string `json:"covered_codes,omitempty"`
+}
+
+// PairDiscoverySummary holds discovered same-game Red conflicts and Green
+// stacks after minimum-sample and 95% confidence filtering.
+type PairDiscoverySummary struct {
+	MinSamples          int                  `json:"min_samples"`
+	EvaluatedArchetypes int                  `json:"evaluated_archetypes"`
+	RedCandidates       []PairCorrelationRow `json:"red_candidates"`
+	GreenCandidates     []PairCorrelationRow `json:"green_candidates"`
+}
+
 // Report is the complete offline evaluation output for a MarketSlate.
 type Report struct {
 	Coverage           DataCoverage            `json:"coverage"`
@@ -156,4 +192,5 @@ type Report struct {
 	FamilyCalibrations []FamilyCalibration     `json:"family_calibrations"`
 	PriceTagEfficiency []PriceTagEfficiencyRow `json:"price_tag_efficiency"`
 	LinterCorrelations []LinterCorrelationRow  `json:"linter_correlations"`
+	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
 }

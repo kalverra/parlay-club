@@ -1,6 +1,7 @@
 package eval_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -574,4 +575,258 @@ func TestEvaluateSlateLinterCorrelations(t *testing.T) {
 	assert.InDelta(t, 100.0, stack.EmpiricalJointPct, 1e-6)
 	assert.InDelta(t, 25.0, stack.ExpectedJointPct, 1e-6)
 	assert.InDelta(t, 75.0, stack.LiftPct, 1e-6)
+}
+
+func TestEvaluateSlatePairDiscovery(t *testing.T) {
+	t.Parallel()
+
+	const numGames = 32
+	games := make([]eval.EvaluatedGame, 0, numGames)
+
+	for i := range numGames {
+		gid := fmt.Sprintf("g-%02d", i)
+		favResult := parlay.Lost
+		dogResult := parlay.Won
+		if i%2 == 0 {
+			favResult = parlay.Won
+			dogResult = parlay.Lost
+		}
+
+		// Covered Red: (fav_spread, total_under) hits 0/32 vs 25% expected.
+		underResult := parlay.Won
+		if favResult == parlay.Won {
+			underResult = parlay.Lost
+		}
+
+		// Covered Green: (pass_yds_over, same_team_rec_yds_over) hits 24/32 (75%) vs 25% expected.
+		passResult := parlay.Lost
+		recResult := parlay.Lost
+		if i < 24 {
+			passResult = parlay.Won
+			recResult = parlay.Won
+		}
+
+		// Uncovered Red: (fav_spread, opp_anytime_td_yes) hits 1/32 vs 25% expected.
+		oppTDResult := parlay.Lost
+		if i == 0 {
+			oppTDResult = parlay.Won
+		}
+
+		// Uncovered Green: (dog_spread, opp_rush_yds_over) hits 24/32 vs 25% expected.
+		// Wait: dog_spread only wins on odd i (16/32). Let's use (pass_yds_over, opp_rush_yds_over)
+		// or (pass_yds_over, total_over) which hits 24/32!
+		// Using opp_rush_yds_over winning whenever i < 24 pairs with pass_yds_over (24/32 joint hits, uncovered).
+		oppRushResult := parlay.Lost
+		if i < 24 {
+			oppRushResult = parlay.Won
+		}
+
+		// Noisy pair: (fav_spread, opp_rush_att_over) hits 8/32 (25%) vs 25% expected -> filtered out.
+		oppRushAttResult := parlay.Lost
+		if i%4 == 0 {
+			// i%4 == 0 has favResult == Won (since i is even), so 8/32 joint hits.
+			oppRushAttResult = parlay.Won
+		}
+
+		games = append(games, eval.EvaluatedGame{
+			Game: analyzer.Game{
+				ID:   gid,
+				Home: "BUF",
+				Away: "MIA",
+			},
+			Season:  2025,
+			WeekNum: 1 + (i % 16),
+			Legs: []eval.EvaluatedLeg{
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:     int64(i*10 + 1),
+						GameID: gid,
+						Market: "SPREAD",
+						Team:   "BUF",
+						Side:   "TEAM",
+						Line:   new(-7.5),
+						Odds:   -110,
+					},
+					Result: favResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:     int64(i*10 + 2),
+						GameID: gid,
+						Market: "SPREAD",
+						Team:   "MIA",
+						Side:   "TEAM",
+						Line:   new(7.5),
+						Odds:   -110,
+					},
+					Result: dogResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:     int64(i*10 + 3),
+						GameID: gid,
+						Market: "TOTAL",
+						Side:   "UNDER",
+						Line:   new(44.5),
+						Odds:   -110,
+					},
+					Result: underResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:         int64(i*10 + 4),
+						GameID:     gid,
+						Market:     "PASS_YDS",
+						Team:       "BUF",
+						PlayerID:   "qb1",
+						PlayerName: "Josh Allen",
+						Position:   "QB",
+						Side:       "OVER",
+						Line:       new(250.5),
+						Odds:       -110,
+					},
+					Result: passResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:         int64(i*10 + 5),
+						GameID:     gid,
+						Market:     "REC_YDS",
+						Team:       "BUF",
+						PlayerID:   "wr1",
+						PlayerName: "Khalil Shakir",
+						Position:   "WR",
+						Side:       "OVER",
+						Line:       new(55.5),
+						Odds:       -110,
+					},
+					Result: recResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:         int64(i*10 + 6),
+						GameID:     gid,
+						Market:     "ANYTIME_TD",
+						Team:       "MIA",
+						PlayerID:   "wr2",
+						PlayerName: "Tyreek Hill",
+						Position:   "WR",
+						Side:       "YES",
+						Odds:       110,
+					},
+					Result: oppTDResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:         int64(i*10 + 7),
+						GameID:     gid,
+						Market:     "RUSH_YDS",
+						Team:       "MIA",
+						PlayerID:   "rb2",
+						PlayerName: "De'Von Achane",
+						Position:   "RB",
+						Side:       "OVER",
+						Line:       new(65.5),
+						Odds:       -110,
+					},
+					Result: oppRushResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID:         int64(i*10 + 8),
+						GameID:     gid,
+						Market:     "RUSH_ATT",
+						Team:       "MIA",
+						PlayerID:   "rb2",
+						PlayerName: "De'Von Achane",
+						Position:   "RB",
+						Side:       "OVER",
+						Line:       new(14.5),
+						Odds:       -110,
+					},
+					Result: oppRushAttResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+			},
+		})
+	}
+
+	slate := eval.MarketSlate{Games: games}
+	report := eval.EvaluateSlate(slate)
+	assert.Equal(t, eval.DefaultMinPairSamples, report.PairDiscovery.MinSamples)
+	assert.Positive(t, report.PairDiscovery.EvaluatedArchetypes)
+
+	redByArch := make(map[string]eval.PairCorrelationRow)
+	for _, r := range report.PairDiscovery.RedCandidates {
+		assert.Equal(t, "red", r.Direction)
+		assert.Less(t, r.LiftCIHighPct, 0.0)
+		assert.Less(t, r.ZScore, 0.0)
+		redByArch[r.Archetype] = r
+	}
+	greenByArch := make(map[string]eval.PairCorrelationRow)
+	for _, r := range report.PairDiscovery.GreenCandidates {
+		assert.Equal(t, "green", r.Direction)
+		assert.Greater(t, r.LiftCILowPct, 0.0)
+		assert.Greater(t, r.ZScore, 0.0)
+		greenByArch[r.Archetype] = r
+	}
+
+	// Covered Red: (fav_spread, total_under)
+	favUnder, ok := redByArch["(fav_spread, total_under)"]
+	require.True(t, ok, "expected (fav_spread, total_under) in red candidates")
+	assert.Equal(t, "game", favUnder.Relationship)
+	assert.Equal(t, 32, favUnder.Pairs)
+	assert.Equal(t, 0, favUnder.JointHits)
+	assert.True(t, favUnder.CoveredByLinter)
+	assert.Contains(t, favUnder.CoveredCodes, "fav_spread_under")
+
+	// Uncovered Red: (fav_spread, opp_anytime_td_yes)
+	oppTD, ok := redByArch["(fav_spread, opp_anytime_td_yes)"]
+	require.True(t, ok, "expected (fav_spread, opp_anytime_td_yes) in red candidates")
+	assert.Equal(t, "opp", oppTD.Relationship)
+	assert.False(t, oppTD.CoveredByLinter)
+	assert.Empty(t, oppTD.CoveredCodes)
+
+	// Covered Green: (pass_yds_over, same_team_rec_yds_over)
+	stack, ok := greenByArch["(pass_yds_over, same_team_rec_yds_over)"]
+	require.True(t, ok, "expected (pass_yds_over, same_team_rec_yds_over) in green candidates")
+	assert.Equal(t, "same_team", stack.Relationship)
+	assert.Equal(t, 32, stack.Pairs)
+	assert.Equal(t, 24, stack.JointHits)
+	assert.True(t, stack.CoveredByLinter)
+	assert.Contains(t, stack.CoveredCodes, "pass_catch_stack")
+
+	// Uncovered Green: (pass_yds_over, opp_rush_yds_over)
+	oppRush, ok := greenByArch["(pass_yds_over, opp_rush_yds_over)"]
+	require.True(t, ok, "expected (pass_yds_over, opp_rush_yds_over) in green candidates")
+	assert.Equal(t, "opp", oppRush.Relationship)
+	assert.False(t, oppRush.CoveredByLinter)
+
+	// Noisy pair (25% vs 25%) must be filtered out by 95% CI.
+	_, noisyRed := redByArch["(fav_spread, opp_rush_att_over)"]
+	_, noisyGreen := greenByArch["(fav_spread, opp_rush_att_over)"]
+	assert.False(t, noisyRed)
+	assert.False(t, noisyGreen)
+
+	// Higher min-samples threshold filters everything out.
+	strict := eval.EvaluateSlateWithOptions(slate, eval.Options{MinPairSamples: 35})
+	assert.Equal(t, 35, strict.PairDiscovery.MinSamples)
+	assert.Equal(t, report.PairDiscovery.EvaluatedArchetypes, strict.PairDiscovery.EvaluatedArchetypes)
+	assert.Empty(t, strict.PairDiscovery.RedCandidates)
+	assert.Empty(t, strict.PairDiscovery.GreenCandidates)
 }
