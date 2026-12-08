@@ -224,6 +224,25 @@ grades yield **Total Bailout** (Won) or **Book Donation** (Lost). `ClassifyProce
 leak-free grades the replay cache rebuilds from the odds archive. Pushed, voided, pending, and ungraded entries stay
 unclassified.
 
+## Offline calibration eval
+
+`cmd/eval` audits `internal/analyzer` against archived pre-kickoff slates without touching live request paths or making
+external API calls. It opens the SQLite database read-only (`db.OpenReadOnly`), loads snapshots with
+`fetched_at < kickoff`, deduplicates each selection to one median-price canonical line, and grades settled outcomes
+against final scores and archived ESPN boxscores (`grader.GradeLeg`).
+
+Run it with `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--format text|json]`:
+
+- **Data coverage**: total and final games, pre-kickoff odds and boxscore counts, raw odds rows, canonical legs, and
+  settled legs by market so partial archive coverage is never silent.
+- **Hit-chance calibration**: expected vs. actual hit %, calibration error (`actual - expected`), and Brier score
+  overall, across the four Hit-chance bands, across 10% deciles, and by market family (`Game Lines`,
+  `Yardage & Receptions`, `Anytime TD`).
+- **Price tag payout efficiency**: decided legs, hit %, average two-way hold %, average odds, flat-stake Units P/L, and
+  ROI % for `Good Price`, `Fair Price`, and `Rip Off`.
+- **Linter correlation**: empirical joint hit % vs. independent `P(A) * P(B)` and directional lift for 2-leg same-game
+  pairs that trigger Red or Green `Lint` codes.
+
 ## Inputs
 
 `GradeLeg` takes one leg, its game, and whether the game exists. `ReviewSlip` takes the slip's analyzer legs and a map

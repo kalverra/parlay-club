@@ -1,0 +1,216 @@
+// Command eval runs an offline, leak-free calibration, payout-efficiency, and
+// construction-linter audit over archived pre-kickoff NFL slates.
+//
+// Usage:
+//
+//	go run ./cmd/eval --db ./data/parlay.db --season 2025 --format text
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/eval"
+)
+
+func main() {
+	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(0)
+		}
+		fmt.Fprintf(os.Stderr, "eval: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+type options struct {
+	dbPath   string
+	season   int
+	fromWeek int
+	toWeek   int
+	format   string
+}
+
+func parseFlags(args []string, stderr io.Writer) (options, error) {
+	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+
+	var opts options
+	fs.StringVar(&opts.dbPath, "db", "", "path to SQLite database (opened read-only)")
+	fs.IntVar(&opts.season, "season", 0, "filter to season year (0 = all seasons)")
+	fs.IntVar(&opts.fromWeek, "from-week", 0, "filter starting week number (0 = unbounded)")
+	fs.IntVar(&opts.toWeek, "to-week", 0, "filter ending week number (0 = unbounded)")
+	fs.StringVar(&opts.format, "format", "text", "output format: text or json")
+
+	if err := fs.Parse(args); err != nil {
+		return options{}, err
+	}
+	if strings.TrimSpace(opts.dbPath) == "" {
+		return options{}, errors.New("--db is required")
+	}
+	opts.format = strings.ToLower(strings.TrimSpace(opts.format))
+	if opts.format != "text" && opts.format != "json" {
+		return options{}, fmt.Errorf("invalid --format %q (want text or json)", opts.format)
+	}
+	if opts.fromWeek > 0 && opts.toWeek > 0 && opts.fromWeek > opts.toWeek {
+		return options{}, fmt.Errorf("--from-week (%d) cannot exceed --to-week (%d)", opts.fromWeek, opts.toWeek)
+	}
+	return opts, nil
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
+	opts, err := parseFlags(args, stderr)
+	if err != nil {
+		return err
+	}
+
+	database, err := db.OpenReadOnly(opts.dbPath)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer func() { _ = database.Close() }()
+
+	store := db.NewStore(database)
+	defer func() { _ = store.Close() }()
+
+	slate, err := eval.LoadMarketSlate(ctx, store, eval.Filter{
+		Season:   opts.season,
+		FromWeek: opts.fromWeek,
+		ToWeek:   opts.toWeek,
+	})
+	if err != nil {
+		return fmt.Errorf("load market slate: %w", err)
+	}
+
+	report := eval.EvaluateSlate(slate)
+	if opts.format == "json" {
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(report); err != nil {
+			return fmt.Errorf("encode json report: %w", err)
+		}
+		return nil
+	}
+
+	return writeTextReport(stdout, report)
+}
+
+func writeTextReport(w io.Writer, report eval.Report) error {
+	writeCoverage(w, report.Coverage)
+	writeCalibration(w, report.OverallCalibration, report.FamilyCalibrations)
+	writePriceTagEfficiency(w, report.PriceTagEfficiency)
+	writeLinterCorrelations(w, report.LinterCorrelations)
+	return nil
+}
+
+func writeCoverage(w io.Writer, cov eval.DataCoverage) {
+	_, _ = fmt.Fprintln(w, "DATA COVERAGE")
+	_, _ = fmt.Fprintf(w, "  Games: %d total, %d final, %d with pre-kickoff odds, %d with boxscore\n",
+		cov.TotalGames, cov.FinalGames, cov.GamesWithPreKickoffOdds, cov.GamesWithBoxscore)
+	_, _ = fmt.Fprintf(
+		w,
+		"  Legs:  %d raw odds rows, %d canonical, %d settled (won=%d lost=%d push=%d void=%d pending=%d needs_grading=%d)\n",
+		cov.RawOddsRows,
+		cov.CanonicalLegs,
+		cov.SettledLegs,
+		cov.WonLegs,
+		cov.LostLegs,
+		cov.PushLegs,
+		cov.VoidLegs,
+		cov.PendingLegs,
+		cov.NeedsGradingLegs,
+	)
+	if len(cov.SettledByMarket) > 0 {
+		markets := make([]string, 0, len(cov.SettledByMarket))
+		for m := range cov.SettledByMarket {
+			markets = append(markets, m)
+		}
+		slices.Sort(markets)
+		parts := make([]string, 0, len(markets))
+		for _, m := range markets {
+			parts = append(parts, fmt.Sprintf("%s=%d", m, cov.SettledByMarket[m]))
+		}
+		_, _ = fmt.Fprintf(w, "  Settled by market: %s\n", strings.Join(parts, ", "))
+	}
+	_, _ = fmt.Fprintln(w)
+}
+
+func writeCalibration(w io.Writer, overall eval.CalibrationSummary, families []eval.FamilyCalibration) {
+	_, _ = fmt.Fprintln(w, "HIT-CHANCE CALIBRATION (OVERALL)")
+	_, _ = fmt.Fprintf(w, "  N=%d  Expected=%.1f%%  Actual=%.1f%%  Error=%+.1f%%  Brier=%.4f\n",
+		overall.N, overall.ExpectedHitPct, overall.ActualHitPct, overall.CalibrationErrorPct, overall.BrierScore)
+
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Band\tN\tExpected\tActual\tError\tBrier")
+	for _, b := range overall.Bands {
+		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t%.4f\n",
+			b.Label, b.N, b.ExpectedHitPct, b.ActualHitPct, b.CalibrationErrorPct, b.BrierScore)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+
+	_, _ = fmt.Fprintln(w, "HIT-CHANCE CALIBRATION (DECILES)")
+	tw = tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Decile\tN\tExpected\tActual\tError\tBrier")
+	for _, d := range overall.Deciles {
+		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t%.4f\n",
+			d.Label, d.N, d.ExpectedHitPct, d.ActualHitPct, d.CalibrationErrorPct, d.BrierScore)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+
+	_, _ = fmt.Fprintln(w, "CALIBRATION BY MARKET FAMILY")
+	tw = tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Family\tN\tExpected\tActual\tError\tBrier")
+	for _, fam := range families {
+		s := fam.Summary
+		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t%.4f\n",
+			fam.Family, s.N, s.ExpectedHitPct, s.ActualHitPct, s.CalibrationErrorPct, s.BrierScore)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+}
+
+func writePriceTagEfficiency(w io.Writer, rows []eval.PriceTagEfficiencyRow) {
+	_, _ = fmt.Fprintln(w, "PRICE TAG PAYOUT EFFICIENCY")
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Tag\tDecided\tWon\tLost\tHit%\tAvgHold%\tAvgOdds\tUnitsP/L\tROI%")
+	for _, r := range rows {
+		holdStr := "-"
+		if r.HoldSamples > 0 {
+			holdStr = fmt.Sprintf("%.2f%%", r.AvgHoldPct)
+		}
+		oddsStr := "-"
+		if r.AvgOdds != 0 {
+			oddsStr = fmt.Sprintf("%+d", r.AvgOdds)
+		}
+		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
+			r.Tag, r.DecidedLegs, r.WonLegs, r.LostLegs, r.HitPct, holdStr, oddsStr, r.UnitsPL, r.ROIPct)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+}
+
+func writeLinterCorrelations(w io.Writer, rows []eval.LinterCorrelationRow) {
+	_, _ = fmt.Fprintln(w, "LINTER CORRELATIONS (2-LEG SAME-GAME PAIRS)")
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintln(w, "  (none)")
+		return
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Code\tSeverity\tPairs\tJointHits\tEmpJoint%\tExpJoint%\tLift%")
+	for _, r := range rows {
+		_, _ = fmt.Fprintf(tw, "  %s\t%s\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\n",
+			r.Code, r.Severity, r.Pairs, r.JointHits, r.EmpiricalJointPct, r.ExpectedJointPct, r.LiftPct)
+	}
+	_ = tw.Flush()
+}

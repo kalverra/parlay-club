@@ -241,7 +241,7 @@ replay fixtures)
       against final scores and archived ESPN boxscores, and compute Hit-chance calibration (overall and by market
       family), Price tag payout efficiency, Red/Green linter correlation vs. independent odds, and `DataCoverage`, with
       deterministic unit tests.
-- [ ] Add the offline `cmd/eval` CLI (`--db`, `--season`, `--from-week`, `--to-week`, `--format text|json`) with smoke
+- [x] Add the offline `cmd/eval` CLI (`--db`, `--season`, `--from-week`, `--to-week`, `--format text|json`) with smoke
       tests, and document its usage and metrics in `docs/concepts/analyzer.md`.
 
 ### Phase 4: Market-pair correlation discovery and construction-policy backtesting
