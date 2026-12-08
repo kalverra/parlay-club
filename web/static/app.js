@@ -1346,6 +1346,7 @@ async function shareSlipCardImage(button) {
       logging: false,
       scale: 2,
       backgroundColor,
+      onclone: hideClosedDetailsInClone,
     });
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
@@ -1877,6 +1878,12 @@ function scaleBugCanvas(canvas) {
   return scaled;
 }
 
+function hideClosedDetailsInClone(clonedDoc) {
+  for (const child of clonedDoc.querySelectorAll("details:not([open]) > :not(summary)")) {
+    child.style.display = "none";
+  }
+}
+
 async function captureBugScreenshot() {
   const capture = await loadHtml2Canvas();
   if (typeof capture !== "function") {
@@ -1891,6 +1898,7 @@ async function captureBugScreenshot() {
       y: window.scrollY,
       width: window.innerWidth,
       height: window.innerHeight,
+      onclone: hideClosedDetailsInClone,
     });
     const output = scaleBugCanvas(canvas);
     let dataURL = output.toDataURL("image/jpeg", 0.8);
@@ -2457,5 +2465,273 @@ window.addEventListener("resize", () => {
   const parts = playPopoverParts(activePlayPopoverWrap);
   if (parts && !parts.popover.classList.contains("hidden")) {
     clampPlayPopover(parts.wrap, parts.popover);
+  }
+});
+
+// Optimistic UI for pick-board / game-detail leg selection. Immediately marks a
+// tapped leg cell as selected (or unselected on remove/switch) while the HTMX
+// request is in flight, preserves pending selections across concurrent swaps,
+// and reverts cleanly if the server rejects the mutation.
+const pendingOptimisticPicks = new Map();
+const optimisticLegFieldNames = ["game_id", "market_type", "team", "side", "player_name", "line"];
+
+function pickFormAction(form) {
+  if (!form || !form.matches("form")) {
+    return null;
+  }
+  const hxPost = form.getAttribute("hx-post") || "";
+  if (/^\/slips\/\d+\/legs$/.test(hxPost)) {
+    return { kind: "pick", attr: "hx-post", url: hxPost };
+  }
+  const hxPut = form.getAttribute("hx-put") || "";
+  if (/^\/legs\/\d+/.test(hxPut)) {
+    return { kind: "switch", attr: "hx-put", url: hxPut };
+  }
+  const hxDelete = form.getAttribute("hx-delete") || "";
+  if (/^\/legs\/\d+/.test(hxDelete)) {
+    return { kind: "unpick", attr: "hx-delete", url: hxDelete };
+  }
+  return null;
+}
+
+function pickFormSignature(form, action) {
+  const fields = optimisticLegFieldNames
+    .map((name) => {
+      const input = form.elements.namedItem(name);
+      return input && "value" in input ? input.value : "";
+    })
+    .join("|");
+  return `${action.kind}:${action.url}:${fields}`;
+}
+
+function findMatchingPickForm(entry) {
+  for (const form of document.querySelectorAll(`form[${entry.action.attr}]`)) {
+    const action = pickFormAction(form);
+    if (action && pickFormSignature(form, action) === entry.signature) {
+      return form;
+    }
+  }
+  return null;
+}
+
+function setOptimisticCellState(cell, picked) {
+  if (!cell) {
+    return;
+  }
+  if (cell.dataset.optimisticPrevClass === undefined) {
+    cell.dataset.optimisticPrevClass = cell.className;
+    cell.dataset.optimisticPrevPressed = cell.getAttribute("aria-pressed") ?? "";
+  }
+
+  const headerRow = cell.firstElementChild;
+  if (picked) {
+    cell.classList.remove("ui-ticket-cell--good", "ui-ticket-cell--fair", "ui-ticket-cell--ripoff");
+    cell.classList.add("ui-ticket-cell--picked");
+    cell.setAttribute("aria-pressed", "true");
+    if (headerRow) {
+      const hiddenCheck = headerRow.querySelector("[data-optimistic-hidden-check]");
+      if (hiddenCheck) {
+        hiddenCheck.hidden = false;
+        hiddenCheck.removeAttribute("data-optimistic-hidden-check");
+      } else if (!headerRow.querySelector("[data-optimistic-check]") && headerRow.children.length < 2) {
+        const check = document.createElement("span");
+        check.className = "shrink-0 text-xs font-semibold";
+        check.setAttribute("aria-hidden", "true");
+        check.setAttribute("data-optimistic-check", "true");
+        check.textContent = "\u2713";
+        headerRow.appendChild(check);
+      }
+    }
+  } else {
+    cell.classList.remove("ui-ticket-cell--picked");
+    cell.classList.add("ui-ticket-cell--fair");
+    cell.setAttribute("aria-pressed", "false");
+    if (headerRow && headerRow.children.length > 1) {
+      const check = headerRow.lastElementChild;
+      if (check) {
+        check.hidden = true;
+        check.setAttribute("data-optimistic-hidden-check", "true");
+      }
+    }
+  }
+
+  cell.setAttribute("aria-busy", "true");
+  cell.disabled = true;
+}
+
+function revertOptimisticCellState(cell) {
+  if (!cell || !cell.isConnected) {
+    return;
+  }
+  if (cell.dataset.optimisticPrevClass !== undefined) {
+    cell.className = cell.dataset.optimisticPrevClass;
+    delete cell.dataset.optimisticPrevClass;
+  }
+  if (cell.dataset.optimisticPrevPressed !== undefined) {
+    if (cell.dataset.optimisticPrevPressed === "") {
+      cell.removeAttribute("aria-pressed");
+    } else {
+      cell.setAttribute("aria-pressed", cell.dataset.optimisticPrevPressed);
+    }
+    delete cell.dataset.optimisticPrevPressed;
+  }
+  cell.removeAttribute("aria-busy");
+  cell.disabled = false;
+
+  for (const check of cell.querySelectorAll("[data-optimistic-check]")) {
+    check.remove();
+  }
+  for (const check of cell.querySelectorAll("[data-optimistic-hidden-check]")) {
+    check.hidden = false;
+    check.removeAttribute("data-optimistic-hidden-check");
+  }
+}
+
+function findSwitchSiblingCell(form, cell, putURL) {
+  const group = form.closest(".pick-line-group");
+  if (group) {
+    for (const candidate of group.querySelectorAll("button.ui-ticket-cell--picked")) {
+      if (candidate !== cell) {
+        return candidate;
+      }
+    }
+  }
+  const match = putURL.match(/^\/legs\/(\d+)/);
+  if (match) {
+    const deleteForm = document.querySelector(`form[hx-delete^="/legs/${match[1]}"]`);
+    const candidate = deleteForm ? deleteForm.querySelector("button.ui-ticket-cell--picked") : null;
+    if (candidate && candidate !== cell) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function applyOptimisticLegButton(form, button) {
+  if (!button) {
+    return null;
+  }
+  button.dataset.optimisticPrevText = button.textContent;
+  button.dataset.optimisticPrevClass = button.className;
+  if (button.textContent.trim() === "+ Add") {
+    button.textContent = "\u2713 Added";
+  }
+  button.classList.add("opacity-75");
+  button.setAttribute("aria-busy", "true");
+  button.disabled = true;
+  return button;
+}
+
+function revertOptimisticLegButton(button) {
+  if (!button || !button.isConnected) {
+    return;
+  }
+  if (button.dataset.optimisticPrevText !== undefined) {
+    button.textContent = button.dataset.optimisticPrevText;
+    delete button.dataset.optimisticPrevText;
+  }
+  if (button.dataset.optimisticPrevClass !== undefined) {
+    button.className = button.dataset.optimisticPrevClass;
+    delete button.dataset.optimisticPrevClass;
+  }
+  button.removeAttribute("aria-busy");
+  button.disabled = false;
+}
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const detail = event.detail || {};
+  const xhr = detail.xhr;
+  const form = formForEvent(event);
+  const action = pickFormAction(form);
+  if (!xhr || !form || !action) {
+    return;
+  }
+
+  const cell = form.querySelector("button.ui-ticket-cell");
+  if (cell) {
+    const picked = action.kind !== "unpick";
+    setOptimisticCellState(cell, picked);
+    const siblingCell = action.kind === "switch" ? findSwitchSiblingCell(form, cell, action.url) : null;
+    if (siblingCell) {
+      setOptimisticCellState(siblingCell, false);
+    }
+    pendingOptimisticPicks.set(xhr, {
+      action,
+      signature: pickFormSignature(form, action),
+      cell,
+      siblingCell,
+      isCell: true,
+    });
+    return;
+  }
+
+  if (action.kind === "pick") {
+    const button = form.querySelector('button[type="submit"]');
+    if (button) {
+      applyOptimisticLegButton(form, button);
+      pendingOptimisticPicks.set(xhr, {
+        action,
+        signature: pickFormSignature(form, action),
+        button,
+        isCell: false,
+      });
+    }
+  }
+});
+
+document.addEventListener("htmx:beforeSwap", (event) => {
+  const detail = event.detail;
+  if (!detail || !detail.target || detail.target.isConnected || !detail.target.id) {
+    return;
+  }
+  const liveTarget = document.getElementById(detail.target.id);
+  if (liveTarget) {
+    detail.target = liveTarget;
+  }
+});
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const detail = event.detail || {};
+  const xhr = detail.xhr;
+  if (!xhr || !pendingOptimisticPicks.has(xhr)) {
+    return;
+  }
+  const entry = pendingOptimisticPicks.get(xhr);
+  pendingOptimisticPicks.delete(xhr);
+
+  if (!detail.successful) {
+    if (entry.isCell) {
+      revertOptimisticCellState(entry.cell);
+      revertOptimisticCellState(entry.siblingCell);
+    } else {
+      revertOptimisticLegButton(entry.button);
+    }
+  }
+});
+
+document.addEventListener("htmx:afterSwap", () => {
+  if (pendingOptimisticPicks.size === 0) {
+    return;
+  }
+  for (const entry of pendingOptimisticPicks.values()) {
+    if (!entry.isCell || entry.cell.isConnected) {
+      continue;
+    }
+    const form = findMatchingPickForm(entry);
+    if (!form) {
+      continue;
+    }
+    const cell = form.querySelector("button.ui-ticket-cell");
+    if (!cell) {
+      continue;
+    }
+    entry.cell = cell;
+    setOptimisticCellState(cell, entry.action.kind !== "unpick");
+    if (entry.action.kind === "switch") {
+      entry.siblingCell = findSwitchSiblingCell(form, cell, entry.action.url);
+      if (entry.siblingCell) {
+        setOptimisticCellState(entry.siblingCell, false);
+      }
+    }
   }
 });

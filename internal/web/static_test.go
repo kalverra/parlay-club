@@ -280,9 +280,15 @@ func TestAppJSSharesSlipCardAndLink(t *testing.T) {
 		`copyText(url)`,
 		`downloadBlob(blob, filename)`,
 		`link.download = filename`,
+		`hideClosedDetailsInClone`,
+		`onclone: hideClosedDetailsInClone`,
 	} {
 		assert.Contains(t, script, want)
 	}
+
+	cssSource, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	assert.Contains(t, string(cssSource), "details:not([open])>:not(summary){display:none}")
 }
 
 func TestAppJSControlsTimelinePlayPopovers(t *testing.T) {
@@ -389,5 +395,27 @@ func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 		handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 
 		assert.NotEqual(t, http.StatusOK, recorder.Code, "path %s escaped the static dir", path)
+	}
+}
+
+func TestAppJSOptimisticLegSelection(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"pendingOptimisticPicks",
+		"ui-ticket-cell--picked",
+		"setOptimisticCellState",
+		"revertOptimisticCellState",
+		"findSwitchSiblingCell",
+		`"htmx:beforeRequest"`,
+		`"htmx:afterRequest"`,
+		`"htmx:beforeSwap"`,
+		`"htmx:afterSwap"`,
+	} {
+		assert.Contains(t, script, want)
 	}
 }
