@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Live situational probabilities](../slips/live-situational-probabilities.md) (2026-12-08): Adjust live leg probabilities for game script, endgame clock bleed, and down-and-distance field position using cached game state and ESPN situation data.
 - [Parlay-aware live timeline dots and play impact](../slips/live-timeline-play-impact.md) (2026-12-06): Evaluate each live timeline play against the slip's legs so dots and play rows reflect whether the play helped or hurt the parlay, with an interactive hover and tap popover explaining what happened and why.
 - [Live game UX improvements](../slips/live-game-ux.md) (2026-12-03): Keep the Live View active while any leg game is active, deduplicate probabilities to Before and Now, segment parlay and prop progress bars, and add quartered game timelines with notable play markers.
 - [Share parlay link and screenshot](../slips/share-parlay.md) (2026-12-02): Add a **Share** button to the slip hub that gives members an unguessable public perma-link and a client-captured parlay card screenshot, backed by a read-only public slip route.
