@@ -7,8 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/record"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func TestBuildEmptyAndIgnoresUngradedSlips(t *testing.T) {
@@ -719,4 +721,227 @@ func findTag(tags []record.Tag, key string) (record.Tag, bool) {
 		}
 	}
 	return record.Tag{}, false
+}
+
+func TestBuildTransparencyEmptyAndIgnoresUngraded(t *testing.T) {
+	t.Parallel()
+
+	empty := record.BuildTransparency(nil, nil, replay.RecordGrades{})
+	assert.False(t, empty.HasData())
+	assert.True(t, empty.LowSample)
+	assert.Zero(t, empty.GradedSlips)
+	assert.Zero(t, empty.DecidedLegs)
+	assert.Empty(t, empty.ParlayGrades)
+	require.Len(t, empty.PriceTags, 3)
+	for _, row := range empty.PriceTags {
+		assert.Zero(t, row.DecidedLegs)
+		assert.Nil(t, row.HitPct)
+		assert.Nil(t, row.ROIPct)
+	}
+	require.Len(t, empty.HitChanceBands, 4)
+	for _, band := range empty.HitChanceBands {
+		assert.Zero(t, band.DecidedLegs)
+		assert.Nil(t, band.ExpectedHitPct)
+		assert.Nil(t, band.ActualHitPct)
+	}
+
+	t0 := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	slips := []record.Slip{
+		{ID: 1, Season: 2026, SeasonType: 2, WeekNum: 1, CreatedAt: t0, Status: "OPEN", Result: parlay.Pending},
+	}
+	legs := []record.Leg{
+		{ID: 10, SlipID: 1, UserID: 1, Odds: -110, Result: parlay.Won},
+	}
+	grades := replay.RecordGrades{
+		SlipSummaries: map[int64]replay.SlipReviewSummary{
+			1: {ParlayLetter: "A", ParlayScore: 90, TicketHoldPct: 0.04},
+		},
+		LegSummaries: map[int64]replay.LegReviewSummary{
+			10: {PriceTag: string(analyzer.PriceTagGood), HitChanceProb: 0.55, HitChanceBand: 2},
+		},
+	}
+	ignored := record.BuildTransparency(slips, legs, grades)
+	assert.False(t, ignored.HasData())
+	assert.True(t, ignored.LowSample)
+}
+
+func TestBuildTransparencyParlayGradesPriceTagsBandsAndLinter(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	slips := []record.Slip{
+		// Slip 1: Grade A, Won, Green stack, 1 Won (+100) + 1 Void (-110) => +1.0u, Clean Hit
+		{ID: 1, Season: 2026, SeasonType: 2, WeekNum: 1, CreatedAt: t0, Status: "GRADED", Result: parlay.Won},
+		// Slip 2: Grade B, Lost, clean lint, 1 Lost (-110) => -1.0u, Tough Beat
+		{ID: 2, Season: 2026, SeasonType: 2, WeekNum: 2, CreatedAt: t0, Status: "GRADED", Result: parlay.Lost},
+		// Slip 3: Grade C, Won, Red lint, 1 Won (+150) => +1.5u, Total Bailout
+		{ID: 3, Season: 2026, SeasonType: 2, WeekNum: 3, CreatedAt: t0, Status: "GRADED", Result: parlay.Won},
+		// Slip 4: Grade F, Lost, Red lint, 1 Lost (-200) => -1.0u, Book Donation
+		{ID: 4, Season: 2026, SeasonType: 2, WeekNum: 4, CreatedAt: t0, Status: "GRADED", Result: parlay.Lost},
+		// Slip 5: Grade B, Push, clean lint, 1 Push (+100) => 0.0u
+		{ID: 5, Season: 2026, SeasonType: 2, WeekNum: 5, CreatedAt: t0, Status: "GRADED", Result: parlay.Push},
+	}
+	legs := []record.Leg{
+		{ID: 11, SlipID: 1, UserID: 1, Odds: 100, Result: parlay.Won},
+		{ID: 12, SlipID: 1, UserID: 2, Odds: -110, Result: parlay.Void},
+		{ID: 21, SlipID: 2, UserID: 1, Odds: -110, Result: parlay.Lost},
+		{ID: 31, SlipID: 3, UserID: 1, Odds: 150, Result: parlay.Won},
+		{ID: 41, SlipID: 4, UserID: 1, Odds: -200, Result: parlay.Lost},
+		{ID: 51, SlipID: 5, UserID: 1, Odds: 100, Result: parlay.Push},
+	}
+	grades := replay.RecordGrades{
+		SlipSummaries: map[int64]replay.SlipReviewSummary{
+			1: {ParlayLetter: "A", ParlayScore: 90, TicketHoldPct: 0.04, GreenCodes: []string{"green_stack"}},
+			2: {ParlayLetter: "B", ParlayScore: 78, TicketHoldPct: 0.05},
+			3: {ParlayLetter: "C", ParlayScore: 65, TicketHoldPct: 0.06, RedCodes: []string{"red_conflict"}},
+			4: {ParlayLetter: "F", ParlayScore: 40, TicketHoldPct: 0.09, RedCodes: []string{"red_chalk"}},
+			5: {ParlayLetter: "B", ParlayScore: 76, TicketHoldPct: 0}, // 0 => unknown hold, excluded from avg
+		},
+		LegSummaries: map[int64]replay.LegReviewSummary{
+			11: {PriceTag: string(analyzer.PriceTagGood), HitChanceProb: 0.50, HitChanceBand: 2, NoVig: true},
+			12: {PriceTag: string(analyzer.PriceTagGood), HitChanceProb: 0.52, HitChanceBand: 2}, // void => excluded
+			21: {PriceTag: string(analyzer.PriceTagFair), HitChanceProb: 0.52, HitChanceBand: 2},
+			31: {PriceTag: string(analyzer.PriceTagGood), HitChanceProb: 0.40, HitChanceBand: 3},
+			41: {PriceTag: string(analyzer.PriceTagRipOff), HitChanceProb: 0.68, HitChanceBand: 0}, // band derived => 1
+			51: {PriceTag: string(analyzer.PriceTagFair), HitChanceProb: 0.50, HitChanceBand: 2},   // push => excluded
+		},
+	}
+
+	got := record.BuildTransparency(slips, legs, grades)
+	assert.True(t, got.HasData())
+	assert.True(t, got.LowSample)
+	assert.Equal(t, 5, got.GradedSlips)
+	assert.Equal(t, 4, got.DecidedLegs)
+	assert.Equal(t, record.ProcessOutcomeCounts{
+		CleanHits:     1,
+		ToughBeats:    1,
+		TotalBailouts: 1,
+		BookDonations: 1,
+	}, got.ProcessOutcome)
+
+	// Parlay grades: A, B, C, F (D omitted because 0 slips).
+	require.Len(t, got.ParlayGrades, 4)
+	assert.Equal(t, "A", got.ParlayGrades[0].Grade)
+	assert.Equal(t, 1, got.ParlayGrades[0].Wins)
+	assert.InDelta(t, 1.0, got.ParlayGrades[0].UnitsPL, 1e-9)
+	require.NotNil(t, got.ParlayGrades[0].AvgTicketHoldPct)
+	assert.InDelta(t, 4.0, *got.ParlayGrades[0].AvgTicketHoldPct, 1e-9)
+	assert.Equal(t, 1, got.ParlayGrades[0].ProcessOutcome.CleanHits)
+
+	assert.Equal(t, "B", got.ParlayGrades[1].Grade)
+	assert.Equal(t, 2, got.ParlayGrades[1].Slips)
+	assert.Equal(t, 1, got.ParlayGrades[1].Losses)
+	assert.Equal(t, 1, got.ParlayGrades[1].Pushes)
+	assert.InDelta(t, -1.0, got.ParlayGrades[1].UnitsPL, 1e-9)
+	require.NotNil(t, got.ParlayGrades[1].AvgTicketHoldPct)
+	assert.InDelta(t, 5.0, *got.ParlayGrades[1].AvgTicketHoldPct, 1e-9)
+	assert.Equal(t, 1, got.ParlayGrades[1].ProcessOutcome.ToughBeats)
+
+	assert.Equal(t, "C", got.ParlayGrades[2].Grade)
+	assert.InDelta(t, 1.5, got.ParlayGrades[2].UnitsPL, 1e-9)
+	assert.Equal(t, 1, got.ParlayGrades[2].ProcessOutcome.TotalBailouts)
+
+	assert.Equal(t, "F", got.ParlayGrades[3].Grade)
+	assert.InDelta(t, -1.0, got.ParlayGrades[3].UnitsPL, 1e-9)
+	assert.Equal(t, 1, got.ParlayGrades[3].ProcessOutcome.BookDonations)
+
+	// Price tags: Good Price (2 decided, 2 won: +1.0u + 1.5u = +2.5u, ROI = +125%), Fair (1 lost: -1.0u), Rip Off (1 lost: -1.0u).
+	require.Len(t, got.PriceTags, 3)
+	good := got.PriceTags[0]
+	assert.Equal(t, analyzer.PriceTagGood, good.Tag)
+	assert.Equal(t, 2, good.DecidedLegs)
+	assert.Equal(t, 2, good.WonLegs)
+	assert.Zero(t, good.LostLegs)
+	require.NotNil(t, good.HitPct)
+	assert.InDelta(t, 100.0, *good.HitPct, 1e-9)
+	assert.InDelta(t, 2.5, good.UnitsPL, 1e-9)
+	require.NotNil(t, good.ROIPct)
+	assert.InDelta(t, 125.0, *good.ROIPct, 1e-9)
+	assert.Equal(t, 125, good.AvgOdds) // avg of 2.0 and 2.5 decimal is 2.25 => +125
+
+	fair := got.PriceTags[1]
+	assert.Equal(t, analyzer.PriceTagFair, fair.Tag)
+	assert.Equal(t, 1, fair.DecidedLegs)
+	assert.Equal(t, 1, fair.LostLegs)
+	require.NotNil(t, fair.HitPct)
+	assert.InDelta(t, 0.0, *fair.HitPct, 1e-9)
+	assert.InDelta(t, -1.0, fair.UnitsPL, 1e-9)
+	require.NotNil(t, fair.ROIPct)
+	assert.InDelta(t, -100.0, *fair.ROIPct, 1e-9)
+	assert.Equal(t, -110, fair.AvgOdds)
+
+	rip := got.PriceTags[2]
+	assert.Equal(t, analyzer.PriceTagRipOff, rip.Tag)
+	assert.Equal(t, 1, rip.DecidedLegs)
+	assert.Equal(t, -200, rip.AvgOdds)
+
+	// Hit-chance bands:
+	// Band 1 (65%+): leg 41 (0.68, Lost)
+	// Band 2 (45-65%): leg 11 (0.50, Won), leg 21 (0.52, Lost) => exp 51%, actual 50%
+	// Band 3 (25-45%): leg 31 (0.40, Won) => exp 40%, actual 100%
+	// Band 4 (<25%): 0 legs
+	require.Len(t, got.HitChanceBands, 4)
+	assert.Equal(t, 1, got.HitChanceBands[0].DecidedLegs)
+	require.NotNil(t, got.HitChanceBands[0].ExpectedHitPct)
+	assert.InDelta(t, 68.0, *got.HitChanceBands[0].ExpectedHitPct, 1e-9)
+	assert.InDelta(t, 0.0, *got.HitChanceBands[0].ActualHitPct, 1e-9)
+
+	assert.Equal(t, 2, got.HitChanceBands[1].DecidedLegs)
+	assert.InDelta(t, 51.0, *got.HitChanceBands[1].ExpectedHitPct, 1e-9)
+	assert.InDelta(t, 50.0, *got.HitChanceBands[1].ActualHitPct, 1e-9)
+
+	assert.Equal(t, 1, got.HitChanceBands[2].DecidedLegs)
+	assert.InDelta(t, 40.0, *got.HitChanceBands[2].ExpectedHitPct, 1e-9)
+	assert.InDelta(t, 100.0, *got.HitChanceBands[2].ActualHitPct, 1e-9)
+
+	assert.Zero(t, got.HitChanceBands[3].DecidedLegs)
+	assert.Nil(t, got.HitChanceBands[3].ExpectedHitPct)
+	assert.Nil(t, got.HitChanceBands[3].ActualHitPct)
+
+	// Linter: RedSlips (slips 3,4 => +0.5u), CleanSlips (slips 1,2,5 => 0.0u), GreenSlips (slip 1 => +1.0u).
+	assert.Equal(t, record.LinterBucket{Slips: 2, Wins: 1, Losses: 1, UnitsPL: 0.5}, got.Linter.RedSlips)
+	assert.Equal(t, record.LinterBucket{Slips: 3, Wins: 1, Losses: 1, Pushes: 1, UnitsPL: 0.0}, got.Linter.CleanSlips)
+	assert.Equal(t, record.LinterBucket{Slips: 1, Wins: 1, UnitsPL: 1.0}, got.Linter.GreenSlips)
+}
+
+func TestBuildTransparencyLowSampleThreshold(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	makeFixture := func(numSlips, numLegs int) ([]record.Slip, []record.Leg, replay.RecordGrades) {
+		slips := make([]record.Slip, numSlips)
+		legs := make([]record.Leg, numLegs)
+		grades := replay.RecordGrades{
+			SlipSummaries: make(map[int64]replay.SlipReviewSummary, numSlips),
+			LegSummaries:  make(map[int64]replay.LegReviewSummary, numLegs),
+		}
+		for i := range numSlips {
+			id := int64(i + 1)
+			slips[i] = record.Slip{
+				ID: id, Season: 2026, SeasonType: 2, WeekNum: i + 1,
+				CreatedAt: t0, Status: "GRADED", Result: parlay.Won,
+			}
+			grades.SlipSummaries[id] = replay.SlipReviewSummary{ParlayLetter: "A", ParlayScore: 88}
+		}
+		for i := range numLegs {
+			id := int64(i + 1)
+			slipID := int64((i % numSlips) + 1)
+			legs[i] = record.Leg{ID: id, SlipID: slipID, UserID: 1, Odds: -110, Result: parlay.Won}
+			grades.LegSummaries[id] = replay.LegReviewSummary{
+				PriceTag:      string(analyzer.PriceTagGood),
+				HitChanceProb: 0.55,
+				HitChanceBand: 2,
+			}
+		}
+		return slips, legs, grades
+	}
+
+	slips, legs, grades := makeFixture(record.MinTransparencySlips, record.MinTransparencyLegs)
+	assert.False(t, record.BuildTransparency(slips, legs, grades).LowSample)
+
+	slips, legs, grades = makeFixture(record.MinTransparencySlips-1, record.MinTransparencyLegs)
+	assert.True(t, record.BuildTransparency(slips, legs, grades).LowSample)
+
+	slips, legs, grades = makeFixture(record.MinTransparencySlips, record.MinTransparencyLegs-1)
+	assert.True(t, record.BuildTransparency(slips, legs, grades).LowSample)
 }

@@ -210,7 +210,7 @@ Risk: low (pure deterministic Go aggregation with comprehensive unit test covera
       score, ticket hold, Red/Green finding codes) and per-leg `LegReviewSummary` (Price tag, Hit chance prob/band,
       NoVig flag) from `analyzer.ReviewSlip`, keeping existing `Slips` and `Legs` maps unchanged, with unit tests in
       `internal/replay/record_test.go`.
-- [ ] Add pure `TransparencySummary` aggregation in `internal/record/` rolling up settled slips and legs by Parlay
+- [x] Add pure `TransparencySummary` aggregation in `internal/record/` rolling up settled slips and legs by Parlay
       grade, Price tag, Hit-chance band, and Red/Green linter findings (counts, Units P/L, average hold, expected vs.
       actual hit %, Process vs. Outcome counts, and `LowSample` flag), with unit tests in
       `internal/record/record_test.go`.
