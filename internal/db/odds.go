@@ -358,11 +358,21 @@ func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 				line = excluded.line,
 				price = excluded.price,
 				link = CASE
+					WHEN odds.book = 'fanduel'
+						AND odds.line IS excluded.line
+						AND odds.link LIKE '%marketId=42.%'
+						AND excluded.link IS NOT NULL
+						AND excluded.link NOT LIKE '%marketId=42.%' THEN odds.link
 					WHEN excluded.link IS NOT NULL THEN excluded.link
 					WHEN odds.line IS excluded.line THEN odds.link
 					ELSE NULL
 				END,
 				sid = CASE
+					WHEN odds.book = 'fanduel'
+						AND odds.line IS excluded.line
+						AND odds.link LIKE '%marketId=42.%'
+						AND excluded.link IS NOT NULL
+						AND excluded.link NOT LIKE '%marketId=42.%' THEN odds.sid
 					WHEN excluded.sid IS NOT NULL THEN excluded.sid
 					WHEN odds.line IS excluded.line THEN odds.sid
 					ELSE NULL

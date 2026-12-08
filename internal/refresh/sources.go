@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -527,7 +528,7 @@ func (s *Service) commitWeekLinesEnrich(
 		}
 	}
 
-	merged := mergeOdds(existingLines, rows)
+	merged := mergeEnrichedOdds(existingLines, rows)
 	for i := range merged {
 		merged[i].FetchedAt = now
 	}
@@ -667,6 +668,86 @@ func mergeOdds(primary, secondary []db.Odds) []db.Odds {
 			if prim.EventSid == nil {
 				prim.EventSid = sec.EventSid
 			}
+		}
+	}
+	return rows
+}
+
+// mergeEnrichedOdds merges freshly fetched lock-time enrichment rows into
+// existing stored rows. Unlike mergeOdds (which prefers primary when both
+// providers are fetched together), incoming enriched rows are fresher than
+// stored rows, so an incoming row with a link updates the stored link, sid,
+// line, and price unless it would downgrade a preferred FanDuel 42.* link on
+// an unchanged line.
+func mergeEnrichedOdds(existing, incoming []db.Odds) []db.Odds {
+	if len(existing) == 0 {
+		return append([]db.Odds(nil), incoming...)
+	}
+	if len(incoming) == 0 {
+		return append([]db.Odds(nil), existing...)
+	}
+
+	rows := append([]db.Odds(nil), existing...)
+	index := make(map[oddsKey]int, len(rows))
+	for i, row := range rows {
+		index[oddsRowKey(row)] = i
+	}
+
+	eventSids := make(map[gameBook]string, len(incoming))
+	for _, row := range incoming {
+		if row.EventSid != nil && *row.EventSid != "" {
+			eventSids[gameBook{gameID: row.GameID, book: row.Book}] = *row.EventSid
+		}
+	}
+	for i := range rows {
+		if eventSid, ok := eventSids[gameBook{gameID: rows[i].GameID, book: rows[i].Book}]; ok {
+			rows[i].EventSid = &eventSid
+		}
+	}
+
+	for _, inc := range incoming {
+		i, ok := index[oddsRowKey(inc)]
+		if !ok {
+			rows = append(rows, inc)
+			index[oddsRowKey(inc)] = len(rows) - 1
+			continue
+		}
+
+		cur := &rows[i]
+		incLink := ""
+		if inc.Link != nil {
+			incLink = strings.TrimSpace(*inc.Link)
+		}
+		if incLink != "" {
+			curLink := ""
+			if cur.Link != nil {
+				curLink = strings.TrimSpace(*cur.Link)
+			}
+			// Keep an existing 42.* FanDuel link only when the line did not move
+			// and the incoming link carries a non-preferred prefix.
+			if cur.Book == "fanduel" &&
+				odds.HasPreferredFanDuelPrefix(curLink) &&
+				!odds.HasPreferredFanDuelPrefix(incLink) &&
+				db.SameLine(cur.Line, inc.Line) {
+				if inc.EventSid != nil {
+					cur.EventSid = inc.EventSid
+				}
+				continue
+			}
+			cur.Link = inc.Link
+			cur.Sid = inc.Sid
+			cur.Line = inc.Line
+			cur.Price = inc.Price
+			if inc.EventSid != nil {
+				cur.EventSid = inc.EventSid
+			}
+			continue
+		}
+		if inc.Sid != nil && strings.TrimSpace(*inc.Sid) != "" && db.SameLine(cur.Line, inc.Line) {
+			cur.Sid = inc.Sid
+		}
+		if inc.EventSid != nil {
+			cur.EventSid = inc.EventSid
 		}
 	}
 	return rows

@@ -580,7 +580,7 @@ func (s *Service) commitGamePropsEnrich(
 	}
 
 	enrichedRows := s.mapPropsToOdds(ctx, game, props, now)
-	merged := mergeOdds(existingProps, enrichedRows)
+	merged := mergeEnrichedOdds(existingProps, enrichedRows)
 	for i := range merged {
 		merged[i].FetchedAt = now
 	}

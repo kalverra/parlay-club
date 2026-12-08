@@ -1266,7 +1266,7 @@ func (s *Service) collectMissingExportMarkets(
 			}
 			oddsByGame[gameID] = oddsRows
 		}
-		if !legNeedsExportEnrich(leg, oddsRows) {
+		if !legNeedsExportEnrich(leg, oddsRows, game, games, now) {
 			continue
 		}
 		marketKey, ok := odds.APIMarketKey(leg.MarketType)
@@ -1492,13 +1492,30 @@ func (s *Service) runFlightEnrich(
 	return nil
 }
 
-func legNeedsExportEnrich(leg db.Leg, oddsRows []db.Odds) bool {
+func legNeedsExportEnrich(
+	leg db.Leg,
+	oddsRows []db.Odds,
+	game db.Game,
+	games []db.Game,
+	now time.Time,
+) bool {
+	isProp := db.IsPropLeg(leg)
 	for _, book := range []string{"draftkings", "fanduel"} {
 		row, ok := db.MatchBookOdds(leg, oddsRows, book)
 		if !ok || row.Link == nil || strings.TrimSpace(*row.Link) == "" {
 			return true
 		}
+		if row.Sid == nil || strings.TrimSpace(*row.Sid) == "" {
+			return true
+		}
 		if book == "fanduel" && !odds.HasPreferredFanDuelPrefix(*row.Link) {
+			return true
+		}
+		if isProp {
+			if oddsPropsStale(row.FetchedAt, now, game) {
+				return true
+			}
+		} else if oddsPickLinesStale(row.FetchedAt, now, games) {
 			return true
 		}
 	}

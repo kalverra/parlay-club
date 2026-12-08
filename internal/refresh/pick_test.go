@@ -2258,3 +2258,221 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 
 	assert.NotEmpty(t, publisher.seen())
 }
+
+func TestKickSlipExportEnrichRefreshesStaleLinksAndMovedLines(t *testing.T) {
+	t.Parallel()
+
+	store, week, slip := publishTestStore(t)
+	t0 := novemberTime(8, 9, 0)
+	tNoon := novemberTime(8, 12, 0)
+	clock := &fakeClock{now: tNoon}
+
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID:        "401772501",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   novemberTime(8, 13, 0),
+		Status:    db.GameScheduled,
+		UpdatedAt: novemberTime(4, 12, 0),
+	})
+	require.NoError(t, err)
+
+	// Seed morning (9:00 AM) odds where DK was already linked and FD already had a 42.* link,
+	// plus a prop row with a Link but missing Sid.
+	require.NoError(t, store.Tx(t.Context(), func(tx *db.Store) error {
+		_, err := tx.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: odds.MarketSpread,
+				Team:       "BUF",
+				Side:       odds.SideTeam,
+				Line:       new(-3.5),
+				Price:      -110,
+				Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-old"),
+				Sid:        new("dk-old"),
+				FetchedAt:  t0,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: odds.MarketSpread,
+				Team:       "BUF",
+				Side:       odds.SideTeam,
+				Line:       new(-3.5),
+				Price:      -110,
+				Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.100&selectionId=fd-old"),
+				Sid:        new("fd-old"),
+				FetchedAt:  t0,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: odds.MarketPassYds,
+				PlayerName: "Josh Allen",
+				Side:       odds.SideOver,
+				Line:       new(250.5),
+				Price:      -110,
+				Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-allen-old"),
+				Sid:        nil, // missing sid must trigger enrich even if fresh
+				FetchedAt:  tNoon,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: odds.MarketPassYds,
+				PlayerName: "Josh Allen",
+				Side:       odds.SideOver,
+				Line:       new(250.5),
+				Price:      -110,
+				Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.200&selectionId=fd-allen-old"),
+				Sid:        new("fd-allen-old"),
+				FetchedAt:  t0,
+			},
+		})
+		if err != nil {
+			return err
+		}
+		if err := tx.RecordSync(t.Context(), OddsLinesSource, t0, nil); err != nil {
+			return err
+		}
+		if err := tx.RecordSync(t.Context(), OddsLinesMarketEnrichSource("spreads"), t0, nil); err != nil {
+			return err
+		}
+		return tx.RecordSync(t.Context(), OddsPropsSource(game.ID), t0, nil)
+	}))
+
+	members, err := store.SlipMembers(t.Context(), slip.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, members)
+	ownerID := members[0].User.ID
+
+	_, err = store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ownerID,
+		GameID:     new(game.ID),
+		MarketType: odds.MarketSpread,
+		Team:       new("BUF"),
+		Side:       new(odds.SideTeam),
+		Line:       new(-3.5),
+		Selection:  "BUF -3.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ownerID,
+		GameID:     new(game.ID),
+		MarketType: odds.MarketPassYds,
+		PlayerName: new("Josh Allen"),
+		Side:       new(odds.SideOver),
+		Line:       new(250.5),
+		Selection:  "Josh Allen Over 250.5 Pass Yds",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
+
+	fallbackLines := &blockingLinesClient{
+		events: []odds.Event{{
+			ID:           "toa-501",
+			CommenceTime: game.Kickoff,
+			HomeTeam:     "Buffalo Bills",
+			AwayTeam:     "Miami Dolphins",
+		}},
+		eventsCredits: odds.Credits{Remaining: 200},
+		lines: []odds.Line{
+			{
+				EventID:    "toa-501",
+				Book:       "draftkings",
+				MarketType: odds.MarketSpread,
+				Side:       odds.SideTeam,
+				Team:       "Buffalo Bills",
+				Line:       new(-4.0),
+				Price:      -112,
+				Link:       "https://sportsbook.draftkings.com/?outcomes=dk-new",
+				Sid:        "dk-new",
+			},
+			{
+				EventID:    "toa-501",
+				Book:       "fanduel",
+				MarketType: odds.MarketSpread,
+				Side:       odds.SideTeam,
+				Team:       "Buffalo Bills",
+				Line:       new(-4.0),
+				Price:      -112,
+				Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.999&selectionId=fd-new",
+				Sid:        "fd-new",
+			},
+		},
+		lineCredits: odds.Credits{Remaining: 198},
+	}
+	fallbackProps := &fakeFallbackPropsClient{
+		eventProps: map[string][]odds.Prop{
+			"toa-501": {
+				{
+					EventID:    "toa-501",
+					Book:       "draftkings",
+					MarketType: odds.MarketPassYds,
+					PlayerName: "Josh Allen",
+					Side:       odds.SideOver,
+					Line:       new(255.5),
+					Price:      -115,
+					Link:       "https://sportsbook.draftkings.com/?outcomes=dk-allen-new",
+					Sid:        "dk-allen-new",
+				},
+				{
+					EventID:    "toa-501",
+					Book:       "fanduel",
+					MarketType: odds.MarketPassYds,
+					PlayerName: "Josh Allen",
+					Side:       odds.SideOver,
+					Line:       new(255.5),
+					Price:      -115,
+					Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.888&selectionId=fd-allen-new",
+					Sid:        "fd-allen-new",
+				},
+			},
+		},
+		eventPropsCredits: odds.Credits{Remaining: 197},
+	}
+
+	svc := New(Deps{
+		Store:         store,
+		Lines:         &blockingLinesClient{},
+		FallbackLines: fallbackLines,
+		Props:         &blockingPropsClient{},
+		FallbackProps: fallbackProps,
+		Now:           clock.Now,
+		Logger:        zerolog.Nop(),
+	})
+
+	svc.KickSlipExportEnrich(t.Context(), slip.ID)
+	svc.wait()
+
+	stored, err := store.OddsForGame(t.Context(), game.ID)
+	require.NoError(t, err)
+
+	byKey := make(map[string]db.Odds, len(stored))
+	for _, row := range stored {
+		byKey[row.Book+"|"+row.MarketType] = row
+	}
+
+	assert.Equal(t, new("dk-new"), byKey["draftkings|SPREAD"].Sid)
+	assert.Equal(t, new(-4.0), byKey["draftkings|SPREAD"].Line)
+	assert.Equal(t, new("fd-new"), byKey["fanduel|SPREAD"].Sid)
+	assert.Equal(t, new(-4.0), byKey["fanduel|SPREAD"].Line)
+	assert.Equal(
+		t,
+		new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.999&selectionId=fd-new"),
+		byKey["fanduel|SPREAD"].Link,
+	)
+
+	assert.Equal(t, new("dk-allen-new"), byKey["draftkings|PASS_YDS"].Sid)
+	assert.Equal(t, new(255.5), byKey["draftkings|PASS_YDS"].Line)
+	assert.Equal(t, new("fd-allen-new"), byKey["fanduel|PASS_YDS"].Sid)
+	assert.Equal(t, new(255.5), byKey["fanduel|PASS_YDS"].Line)
+}

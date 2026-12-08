@@ -911,3 +911,90 @@ func TestOddsForGamesMarketAndPlayerOddsNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, noNames)
 }
+
+func TestUpsertOddsPreservesFanDuel42LinkOnSameLine(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := openTestStore(t)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:        "401772999",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Date(2026, 11, 4, 12, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	t0 := time.Date(2026, 11, 8, 15, 0, 0, 0, time.UTC)
+	t1 := t0.Add(15 * time.Minute)
+	t2 := t1.Add(15 * time.Minute)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "fanduel",
+		MarketType: "SPREAD",
+		Team:       "BUF",
+		Side:       "TEAM",
+		Line:       new(-3.5),
+		Price:      -110,
+		Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.1001&selectionId=fd-42"),
+		Sid:        new("fd-42"),
+		FetchedAt:  t0,
+	}})
+	require.NoError(t, err)
+
+	// Same line with a non-42 link (e.g. 734.* from Parlay API) must keep the 42.* link and sid.
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "fanduel",
+		MarketType: "SPREAD",
+		Team:       "BUF",
+		Side:       "TEAM",
+		Line:       new(-3.5),
+		Price:      -112,
+		Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=734.2002&selectionId=fd-734"),
+		Sid:        new("fd-734"),
+		FetchedAt:  t1,
+	}})
+	require.NoError(t, err)
+
+	rows, err := store.OddsForGame(ctx, game.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.1001&selectionId=fd-42"), rows[0].Link)
+	assert.Equal(t, new("fd-42"), rows[0].Sid)
+	assert.Equal(t, -112, rows[0].Price)
+
+	// Moved line must replace the stale 42.* link with the new line's link and sid.
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "fanduel",
+		MarketType: "SPREAD",
+		Team:       "BUF",
+		Side:       "TEAM",
+		Line:       new(-4.0),
+		Price:      -110,
+		Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=734.3003&selectionId=fd-moved"),
+		Sid:        new("fd-moved"),
+		FetchedAt:  t2,
+	}})
+	require.NoError(t, err)
+
+	rows, err = store.OddsForGame(ctx, game.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, new(-4.0), rows[0].Line)
+	assert.Equal(
+		t,
+		new("https://sportsbook.fanduel.com/addToBetslip?marketId=734.3003&selectionId=fd-moved"),
+		rows[0].Link,
+	)
+	assert.Equal(t, new("fd-moved"), rows[0].Sid)
+}

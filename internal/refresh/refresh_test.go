@@ -495,3 +495,81 @@ func TestSourceKeysMatchArchiveKeys(t *testing.T) {
 	assert.Equal(t, db.ArchiveGameLogKey("3139477"), GameLogSource("3139477"))
 	assert.Equal(t, db.ArchiveSummaryKey("401"), SummarySource("401"))
 }
+
+func TestMergeEnrichedOddsUpdatesStaleLinksAndMovedLines(t *testing.T) {
+	t.Parallel()
+
+	oldTime := novemberTime(8, 9, 0)
+	now := novemberTime(8, 12, 0)
+	existing := []db.Odds{
+		{
+			// Stale FanDuel 42.* link on a moved line must be replaced by fresh 42.* link.
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketSpread,
+			Team: "BUF", Side: odds.SideTeam, Line: new(-3.5), Price: -110,
+			Link: new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.100&selectionId=old-fd"),
+			Sid:  new("old-fd"), FetchedAt: oldTime,
+		},
+		{
+			// Stale DraftKings link on unchanged line number (price/sid rotated) must update.
+			GameID: "401", Book: "draftkings", MarketType: odds.MarketSpread,
+			Team: "BUF", Side: odds.SideTeam, Line: new(-3.5), Price: -110,
+			Link: new("https://sportsbook.draftkings.com/?outcomes=old-dk"),
+			Sid:  new("old-dk"), FetchedAt: oldTime,
+		},
+		{
+			// Preferred 42.* FanDuel link on unchanged line must not be downgraded to 734.*.
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketML,
+			Team: "BUF", Side: odds.SideTeam, Price: -155,
+			Link: new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.200&selectionId=keep-fd"),
+			Sid:  new("keep-fd"), FetchedAt: oldTime,
+		},
+	}
+	incoming := []db.Odds{
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketSpread,
+			Team: "BUF", Side: odds.SideTeam, Line: new(-4.0), Price: -112,
+			Link: new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.999&selectionId=new-fd"),
+			Sid:  new("new-fd"), EventSid: new("fd-ev"), FetchedAt: now,
+		},
+		{
+			GameID: "401", Book: "draftkings", MarketType: odds.MarketSpread,
+			Team: "BUF", Side: odds.SideTeam, Line: new(-3.5), Price: -118,
+			Link: new("https://sportsbook.draftkings.com/?outcomes=new-dk"),
+			Sid:  new("new-dk"), EventSid: new("dk-ev"), FetchedAt: now,
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketML,
+			Team: "BUF", Side: odds.SideTeam, Price: -160,
+			Link: new("https://sportsbook.fanduel.com/addToBetslip?marketId=734.888&selectionId=bad-fd"),
+			Sid:  new("bad-fd"), EventSid: new("fd-ev"), FetchedAt: now,
+		},
+	}
+
+	rows := mergeEnrichedOdds(existing, incoming)
+	require.Len(t, rows, 3)
+
+	byKey := make(map[string]db.Odds, len(rows))
+	for _, row := range rows {
+		byKey[row.Book+"|"+row.MarketType] = row
+	}
+
+	fdSpread := byKey["fanduel|SPREAD"]
+	assert.Equal(t, new(-4.0), fdSpread.Line)
+	assert.Equal(t, -112, fdSpread.Price)
+	assert.Equal(
+		t,
+		new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.999&selectionId=new-fd"),
+		fdSpread.Link,
+	)
+	assert.Equal(t, new("new-fd"), fdSpread.Sid)
+
+	dkSpread := byKey["draftkings|SPREAD"]
+	assert.Equal(t, -118, dkSpread.Price)
+	assert.Equal(t, new("https://sportsbook.draftkings.com/?outcomes=new-dk"), dkSpread.Link)
+	assert.Equal(t, new("new-dk"), dkSpread.Sid)
+
+	fdML := byKey["fanduel|ML"]
+	assert.Equal(t, new("https://sportsbook.fanduel.com/addToBetslip?marketId=42.200&selectionId=keep-fd"), fdML.Link)
+	assert.Equal(t, new("keep-fd"), fdML.Sid)
+	assert.Equal(t, new("fd-ev"), fdML.EventSid)
+}
