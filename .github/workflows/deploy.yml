@@ -327,9 +327,13 @@ jobs:
             exit 0
           fi
 
+          # Use --async so a failed latestCreatedRevisionName from a prior deploy
+          # does not block scaling the active revision to 0; the loop below
+          # waits for writer.lock to be released.
           gcloud run services update "$SERVICE" \
             --project "$PROJECT" --region "$REGION" \
-            --scaling=0
+            --scaling=0 \
+            --async
 
           replica="${REPLICA_URL:-gs://$BUCKET/parlay.db}"
           lock_url="${replica%/}/writer.lock"
@@ -480,4 +484,5 @@ jobs:
         run: |
           gcloud run services update "$SERVICE" \
             --project "$PROJECT" --region "$REGION" \
-            --scaling=auto || true
+            --scaling=auto \
+            --async || true
