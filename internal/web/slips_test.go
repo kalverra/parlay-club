@@ -3620,3 +3620,36 @@ func TestSlipHighlightsRiskModes(t *testing.T) {
 	assert.Contains(t, bogusBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=balanced"`, fixture.slip.ID))
 	assert.Contains(t, bogusBody, "Picks with a Good Price tag: fair prices and clean numbers")
 }
+
+func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -450, FetchedAt: now},
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 300, FetchedAt: now},
+		{GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -460, FetchedAt: now},
+		{GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 295, FetchedAt: now},
+	})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/highlights", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `id="slip-highlights"`)
+	assert.Contains(t, body, `data-highlights-wrap`)
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=balanced"`, fixture.slip.ID))
+	assert.Contains(t, body, `hx-trigger="board-updated from:body"`)
+	assert.Contains(t, body, `hx-swap="outerHTML"`)
+	assert.NotContains(t, body, "Cleanest builds on the board")
+}

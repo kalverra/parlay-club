@@ -3817,14 +3817,14 @@
 {{end}}
 
 {{define "highlights-strip"}}
-{{$showEmptyMode := and (not .Has) .SlipID (ne .RiskMode "") (ne .RiskMode "balanced")}}
+{{$slipID := .SlipID}}
+{{$fromBoard := .FromBoard}}
+{{$riskMode := .RiskMode}}
+{{if not $riskMode}}{{$riskMode = "balanced"}}{{end}}
+{{$baseURL := .HighlightsBaseURL}}
+{{if not $baseURL}}{{$baseURL = printf "/slips/%d/highlights" $slipID}}{{end}}
+{{$showEmptyMode := and (not .Has) $slipID (ne .RiskMode "") (ne .RiskMode "balanced")}}
 {{if or .Has $showEmptyMode}}
-  {{$slipID := .SlipID}}
-  {{$fromBoard := .FromBoard}}
-  {{$riskMode := .RiskMode}}
-  {{if not $riskMode}}{{$riskMode = "balanced"}}{{end}}
-  {{$baseURL := .HighlightsBaseURL}}
-  {{if not $baseURL}}{{$baseURL = printf "/slips/%d/highlights" $slipID}}{{end}}
   {{$gameQuery := ""}}
   {{if .GameID}}{{$gameQuery = printf "&game=%s" (urlquery .GameID)}}{{end}}
   {{$hxTarget := "#slip-panel"}}
@@ -3944,6 +3944,15 @@
     {{end}}
   </section>
   </div>
+{{else if and $slipID (not $fromBoard)}}
+  <div
+    id="slip-highlights"
+    data-highlights-wrap
+    hx-get="{{$baseURL}}?risk={{$riskMode}}"
+    hx-trigger="board-updated from:body"
+    hx-swap="outerHTML"
+    hx-sync="this:drop"
+  ></div>
 {{end}}
 {{end}}
 

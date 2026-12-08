@@ -2814,7 +2814,7 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 	require.Equal(t, http.StatusOK, slipRec.Code)
 	slipBody := slipRec.Body.String()
 
-	if idx := strings.Index(slipBody, "data-highlights"); idx != -1 {
+	if idx := strings.Index(slipBody, "data-highlights "); idx != -1 {
 		highlightsBlock := slipBody[idx:]
 		assert.Contains(t, highlightsBlock, `hx-get="/research/bet/preview?`)
 		assert.Contains(t, highlightsBlock, "slip_id="+slipIDText)
@@ -3283,7 +3283,7 @@ func TestPickBoardResearchControlFallbackAndHighlights(t *testing.T) {
 	handler.ServeHTTP(pickRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, pickPath, nil))
 	require.Equal(t, http.StatusOK, pickRec.Code)
 	pickBody := pickRec.Body.String()
-	if idx := strings.Index(pickBody, "data-highlights"); idx != -1 {
+	if idx := strings.Index(pickBody, "data-highlights "); idx != -1 {
 		endIdx := strings.Index(pickBody[idx:], "</section>")
 		require.Positive(t, endIdx)
 		highlightsBlock := pickBody[idx : idx+endIdx]

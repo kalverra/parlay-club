@@ -178,3 +178,7 @@ Risk: low (read-only HTMX partial swap with fail-soft query parsing and handler 
       `web/templates/partials.html` (`highlights-strip`) preserving the selected mode across `board-updated` refreshes,
       and add handler tests in `internal/web/slips_test.go` and `internal/web/pick_test.go`. Update
       `docs/concepts/analyzer.md` to document the risk-tolerance modes.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

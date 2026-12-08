@@ -931,12 +931,10 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	gameID := strings.TrimSpace(r.URL.Query().Get("game"))
 	if len(boardRows) == 0 {
 		if gameID == "" {
-			_, _ = fmt.Fprintf(
-				w,
-				`<div id="slip-highlights" data-highlights-wrap hx-get="/slips/%d/highlights?risk=%s" hx-trigger="board-updated from:body" hx-swap="outerHTML" hx-sync="this:drop"></div>`,
-				slip.ID,
-				url.QueryEscape(string(riskMode)),
-			)
+			h.renderPartial(w, "highlights-strip", HighlightsView{
+				SlipID:   slip.ID,
+				RiskMode: string(riskMode),
+			})
 			return
 		}
 		w.WriteHeader(http.StatusOK)

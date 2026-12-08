@@ -54,17 +54,14 @@ Docs; the hub's one primary action is the way into picking. The hub stays one co
 holds the standing explanation; a `?` bubble beside an annotation opens the matching section with `?from=`, and
 [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
 
-When the slip is `OPEN` and the viewer is in the `pick` step (has remaining leg slots), `#slip-panel` renders a compact
-**"Cleanest builds on the board"** strip below the step banner ("Picks tagged Good Price: fair prices and clean
-numbers"). It runs `analyzer.LoadBoardSignals` and `board.SelectHighlights` over cached SQLite odds and signals—making
-zero external API calls—to surface up to 3 `Good Price` legs and up to 2 clean 2–3 leg combos that add no Red
-construction finding. As soon as any leg is on the slip, the strip retitles to **"Best fits for this slip"**: it drops
-legs already picked, ranks a 24-candidate pool by Value score, then runs `analyzer.Lint` against the open slip. A
-candidate that adds a Red finding drops, one that adds a Green finding moves to the front with that finding as its
-reason, and the rest re-rank by Value score. Parlay combos stay on the no-slip path because they are not scored against
-the open slip. Each leg card shows the two [review pills](analyzer.md#what-the-slip-panel-shows), human odds, and
-one-tap `+ Add` (or `"Add all N"` via `POST /slips/{id}/legs/batch`, which disables as `"Needs N open slots"` when fewer
-than `N` slots remain). When no clean-build plays exist or the viewer finishes picking, the strip hides cleanly.
+When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
+cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
+2 clean combos. Once any leg is on the slip, it retitles to **"Best fits for this slip"**, dropping picked legs, scoring
+a 24-candidate pool with `analyzer.Lint` (Red drops, Green leads), and hiding combos. Cards show
+[review pills](analyzer.md#what-the-slip-panel-shows), odds, and `+ Add` (or `"Add all N"` via
+`POST /slips/{id}/legs/batch`). A **Safe / Balanced / Longshot** toggle swaps the slip highlights strip via
+`GET /slips/{id}/highlights?risk=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): balanced mode hides
+when empty, non-default modes show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -311,8 +308,10 @@ with open slots—sits **"Cleanest builds in this game"** (up to 3 `Good Price` 
 one-tap `+ Add`), or **"Best fits for this slip"** when the slip already has legs: the same 24-candidate Value
 prefilter, each candidate linted against every leg on the slip, with Red-adding picks dropped, Green-adding picks
 lifted, and the rest ranked by Value score. Legs already picked never appear, and the open slip's legs come from every
-member, not just the viewer. Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The
-header and chips stay below the top bar while rows scroll sideways on a phone with no visible scrollbar.
+member, not just the viewer. The same **Safe / Balanced / Longshot** toggle swaps the game highlights strip via
+`GET /slips/{id}/highlights?risk=&game=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)). Then comes the
+**Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the top bar
+while rows scroll sideways on a phone with no visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, and Kicking.
 Team totals fold into Lines; a category chip appears only when it has rows or is active, and its badge counts its rows.
