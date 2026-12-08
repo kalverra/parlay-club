@@ -173,7 +173,7 @@ to `highlights-strip`)
 
 Risk: low (read-only HTMX partial swap with fail-soft query parsing and handler tests)
 
-- [ ] Thread `?risk=` (and optional `&game=`) through `GET /slips/{id}/highlights` in `internal/web/slips.go` and
+- [x] Thread `?risk=` (and optional `&game=`) through `GET /slips/{id}/highlights` in `internal/web/slips.go` and
       `internal/web/pick.go`, render the phone-first **Safe / Balanced / Longshot** segmented toggle in
       `web/templates/partials.html` (`highlights-strip`) preserving the selected mode across `board-updated` refreshes,
       and add handler tests in `internal/web/slips_test.go` and `internal/web/pick_test.go`. Update

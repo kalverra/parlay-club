@@ -3551,3 +3551,72 @@ func TestSlipLivePlayMarkersPopoverAndParlayColors(t *testing.T) {
 		assertHTML(t, html.UnescapeString(rec.Body.String()))
 	})
 }
+
+func TestSlipHighlightsRiskModes(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game1 := addGame(t, fixture, gameKickoff())
+	game2 := addSecondGameAt(
+		t, fixture, "401772099", "KC", "DEN", "Kansas City Chiefs", "Denver Broncos", gameKickoff().Add(3*time.Hour),
+	)
+	now := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		// Game 1: tight 2-way ML with a Good Price safe favorite (-160) and a Good Price dog (+145).
+		{GameID: game1.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -160, FetchedAt: now},
+		{GameID: game1.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 145, FetchedAt: now},
+		{
+			GameID:     game1.ID,
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -162,
+			FetchedAt:  now,
+		},
+		{GameID: game1.ID, Book: "draftkings", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 144, FetchedAt: now},
+		// Game 2: heavy chalk Rip Off (-450) and a Good Price longshot (+230 on TD).
+		{GameID: game2.ID, Book: "fanduel", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -450, FetchedAt: now},
+		{GameID: game2.ID, Book: "fanduel", MarketType: "ML", Team: "DEN", Side: "TEAM", Price: 340, FetchedAt: now},
+		{
+			GameID: game2.ID, Book: "fanduel", MarketType: "ANYTIME_TD", Team: "KC",
+			PlayerName: "Travis Kelce", Side: "YES", Price: 230, FetchedAt: now,
+		},
+		{
+			GameID: game2.ID, Book: "draftkings", MarketType: "ANYTIME_TD", Team: "KC",
+			PlayerName: "Travis Kelce", Side: "YES", Price: 225, FetchedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	getHighlights := func(query string) string {
+		rec := httptest.NewRecorder()
+		path := fmt.Sprintf("/slips/%d/highlights%s", fixture.slip.ID, query)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+
+	safeBody := getHighlights("?risk=safe")
+	assert.Contains(t, safeBody, `id="slip-highlights"`)
+	assert.Contains(t, safeBody, `data-highlights-wrap`)
+	assert.Contains(t, safeBody, `data-risk-active="safe"`)
+	assert.Contains(t, safeBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=safe"`, fixture.slip.ID))
+	assert.Contains(t, safeBody, `hx-trigger="board-updated from:body"`)
+	assert.Contains(t, safeBody, "Higher-chance legs that still avoid heavy chalk")
+	assert.Contains(t, safeBody, "BUF")
+	assert.NotContains(t, safeBody, "-450")
+
+	longshotBody := getHighlights("?risk=longshot")
+	assert.Contains(t, longshotBody, `data-risk-active="longshot"`)
+	assert.Contains(t, longshotBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=longshot"`, fixture.slip.ID))
+	assert.Contains(t, longshotBody, "Longer payouts with a Good Price tag")
+	assert.Contains(t, longshotBody, "MIA ML")
+	assert.NotContains(t, longshotBody, "BUF ML")
+
+	bogusBody := getHighlights("?risk=bogus")
+	assert.Contains(t, bogusBody, `data-risk-active="balanced"`)
+	assert.Contains(t, bogusBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=balanced"`, fixture.slip.ID))
+	assert.Contains(t, bogusBody, "Picks with a Good Price tag: fair prices and clean numbers")
+}

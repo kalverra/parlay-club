@@ -216,6 +216,16 @@ says the legs move together, and a pass-and-run pair disappears. Parlay combos s
 not scored against the open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the 100 ms
 ceiling.
 
+A stateless **Safe / Balanced / Longshot** toggle in `highlights-strip` swaps the strip in place via
+`GET /slips/{id}/highlights?risk=` (with optional `&game=` on `#pick-detail`) without changing `Price tag` grading or
+adding database state:
+
+- **Balanced** (default) keeps the `Good Price` Value-then-payout ranking and 2- and 3-leg combos.
+- **Safe** prefers `Good Price` legs with at least a 55% Hit chance (widening to 45% and `Fair Price` only as a
+  fallback, never `Rip Off` heavy chalk), ranks higher Hit chance first, and caps combos at 2 legs.
+- **Longshot** targets `Good Price` legs at 40% Hit chance or lower (widening below 50% when scarce) and keeps 2- and
+  3-leg combos.
+
 ## Post-game Process vs. Outcome
 
 Once a slip settles, its pre-kickoff grade pairs with the result on `/slips/{id}`, `/record`, and `/record/members/{id}`

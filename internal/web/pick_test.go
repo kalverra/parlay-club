@@ -5160,3 +5160,31 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 	require.Greater(t, parlayULIdx, -1)
 	assert.NotContains(t, out[parlayLegsIdx+parlayULIdx:], "implied")
 }
+
+func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedAGradeBoardForHubTest(t, fixture, game)
+
+	rec := httptest.NewRecorder()
+	path := fmt.Sprintf("/slips/%d/highlights?risk=safe&game=%s", fixture.slip.ID, url.QueryEscape(game.ID))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	body := rec.Body.String()
+	assert.Contains(t, body, `id="game-highlights"`)
+	assert.Contains(t, body, `data-highlights-wrap`)
+	assert.Contains(t, body, `data-risk-active="safe"`)
+	assert.Contains(t, body, "Cleanest builds in this game")
+	assert.Contains(
+		t,
+		body,
+		fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=longshot&amp;game=%s"`, fixture.slip.ID, game.ID),
+	)
+	assert.Contains(t, body, `hx-target="closest [data-highlights-wrap]"`)
+	assert.Contains(t, body, `hx-target="#pick-body"`)
+	assert.NotContains(t, body, "Full board")
+}

@@ -935,6 +935,7 @@ func (h *slipHandlers) buildPickDetail(
 		boardStats,
 		homeBook,
 		analyzerLegsForSlip(legs, nil),
+		board.RiskBalanced,
 	)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return detail
@@ -2169,6 +2170,7 @@ func gameHighlightsView(
 	boardStats map[string]analyzer.PlayerStats,
 	homeBook string,
 	slipLegs []analyzer.Leg,
+	riskMode board.RiskMode,
 ) HighlightsView {
 	if slip.Status != db.SlipOpen || remainingSlots <= 0 || len(rows) == 0 || len(boardGames) == 0 {
 		return HighlightsView{}
@@ -2187,6 +2189,7 @@ func gameHighlightsView(
 		MaxParlays:    1,
 		SameGameOnly:  true,
 		ExcludePicked: true,
+		RiskMode:      riskMode,
 		SlipLegs:      slipLegs,
 	})
 	view := highlightsView(
@@ -2196,6 +2199,8 @@ func gameHighlightsView(
 		slip.ID,
 		pickFromURL(slip.ID, gameID),
 		len(slipLegs) > 0,
+		riskMode,
+		gameID,
 	)
 	view.SlipID = slip.ID
 	view.FromBoard = true

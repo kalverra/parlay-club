@@ -152,13 +152,16 @@ type SlipPage struct {
 // HighlightsView is the phone-first strip of A-grade single legs and parlay
 // combos shown during the viewer's pick step.
 type HighlightsView struct {
-	Has            bool
-	SlipID         int64
-	FromBoard      bool
-	BestFits       bool
-	RemainingSlots int
-	Legs           []LegHighlightView
-	Parlays        []ParlayHighlightView
+	Has               bool
+	SlipID            int64
+	FromBoard         bool
+	BestFits          bool
+	RiskMode          string
+	GameID            string
+	HighlightsBaseURL string
+	RemainingSlots    int
+	Legs              []LegHighlightView
+	Parlays           []ParlayHighlightView
 }
 
 // LegHighlightView is one cleanly built leg idea with its review pills, reason,
@@ -924,12 +927,49 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
+	riskMode := board.ParseRiskMode(r.URL.Query().Get("risk"))
+	gameID := strings.TrimSpace(r.URL.Query().Get("game"))
 	if len(boardRows) == 0 {
+		if gameID == "" {
+			_, _ = fmt.Fprintf(
+				w,
+				`<div id="slip-highlights" data-highlights-wrap hx-get="/slips/%d/highlights?risk=%s" hx-trigger="board-updated from:body" hx-swap="outerHTML" hx-sync="this:drop"></div>`,
+				slip.ID,
+				url.QueryEscape(string(riskMode)),
+			)
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	names, _, _ := slipMemberIndex(members, user.ID, true)
-	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need)
+	if gameID != "" {
+		gameRows := make([]board.Row, 0, len(boardRows))
+		for _, row := range boardRows {
+			if row.GameID == gameID {
+				gameRows = append(gameRows, row)
+			}
+		}
+		if len(gameRows) == 0 {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, gameRows)
+		view := gameHighlightsView(
+			slip,
+			gameID,
+			gameRows,
+			next.Need,
+			boardGames,
+			boardStats,
+			homeBook,
+			analyzerLegsForSlip(legs, names),
+			riskMode,
+		)
+		h.renderPartial(w, "highlights-strip", view)
+		return
+	}
+	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need, riskMode)
 	h.renderPartial(w, "highlights-strip", view)
 }
 
@@ -2557,6 +2597,7 @@ func (h *slipHandlers) slipHighlights(
 	homeBook string,
 	now time.Time,
 	remainingSlots int,
+	riskMode board.RiskMode,
 ) HighlightsView {
 	if len(games) == 0 || len(rows) == 0 || remainingSlots <= 0 {
 		return HighlightsView{}
@@ -2566,6 +2607,7 @@ func (h *slipHandlers) slipHighlights(
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 	set := board.SelectHighlights(rows, boardGames, boardStats, board.HighlightOptions{
 		ExcludePicked: true,
+		RiskMode:      riskMode,
 		SlipLegs:      slipLegs,
 	})
 	view := highlightsView(
@@ -2575,6 +2617,8 @@ func (h *slipHandlers) slipHighlights(
 		slip.ID,
 		fmt.Sprintf("/slips/%d", slip.ID),
 		len(slipLegs) > 0,
+		riskMode,
+		"",
 	)
 	view.SlipID = slip.ID
 	return view
@@ -2597,9 +2641,24 @@ func highlightsView(
 	slipID int64,
 	from string,
 	bestFits bool,
+	riskMode board.RiskMode,
+	gameID string,
 ) HighlightsView {
+	resolvedMode := board.ParseRiskMode(string(riskMode))
+	baseURL := fmt.Sprintf("/slips/%d/highlights", slipID)
 	if len(set.Legs) == 0 && len(set.Parlays) == 0 {
-		return HighlightsView{}
+		if resolvedMode == board.RiskBalanced {
+			return HighlightsView{}
+		}
+		return HighlightsView{
+			SlipID:            slipID,
+			FromBoard:         gameID != "",
+			BestFits:          bestFits,
+			RiskMode:          string(resolvedMode),
+			GameID:            gameID,
+			HighlightsBaseURL: baseURL,
+			RemainingSlots:    remainingSlots,
+		}
 	}
 	legs := make([]LegHighlightView, 0, len(set.Legs))
 	for _, leg := range set.Legs {
@@ -2624,11 +2683,14 @@ func highlightsView(
 		})
 	}
 	return HighlightsView{
-		Has:            true,
-		BestFits:       bestFits,
-		RemainingSlots: remainingSlots,
-		Legs:           legs,
-		Parlays:        parlays,
+		Has:               true,
+		BestFits:          bestFits,
+		RiskMode:          string(resolvedMode),
+		GameID:            gameID,
+		HighlightsBaseURL: baseURL,
+		RemainingSlots:    remainingSlots,
+		Legs:              legs,
+		Parlays:           parlays,
 	}
 }
 

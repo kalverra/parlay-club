@@ -785,9 +785,10 @@
   {{else if .HighlightsURL}}
     <div
       id="slip-highlights"
+      data-highlights-wrap
       hx-get="{{.HighlightsURL}}"
       hx-trigger="load, board-updated from:body"
-      hx-swap="innerHTML"
+      hx-swap="outerHTML"
       hx-sync="this:drop"
     ></div>
   {{end}}
@@ -3803,29 +3804,74 @@
   </li>
 {{end}}
 
+{{define "highlight-risk-btn"}}
+  <button
+    type="button"
+    data-risk-mode="{{.Value}}"
+    aria-pressed="{{if .Active}}true{{else}}false{{end}}"
+    hx-get="{{.Href}}"
+    hx-target="closest [data-highlights-wrap]"
+    hx-swap="outerHTML"
+    class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {{if .Active}}bg-accent text-accent-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+  >{{.Label}}</button>
+{{end}}
+
 {{define "highlights-strip"}}
-{{if .Has}}
+{{$showEmptyMode := and (not .Has) .SlipID (ne .RiskMode "") (ne .RiskMode "balanced")}}
+{{if or .Has $showEmptyMode}}
   {{$slipID := .SlipID}}
   {{$fromBoard := .FromBoard}}
+  {{$riskMode := .RiskMode}}
+  {{if not $riskMode}}{{$riskMode = "balanced"}}{{end}}
+  {{$baseURL := .HighlightsBaseURL}}
+  {{if not $baseURL}}{{$baseURL = printf "/slips/%d/highlights" $slipID}}{{end}}
+  {{$gameQuery := ""}}
+  {{if .GameID}}{{$gameQuery = printf "&game=%s" (urlquery .GameID)}}{{end}}
   {{$hxTarget := "#slip-panel"}}
   {{if $fromBoard}}{{$hxTarget = "#pick-body"}}{{end}}
-  <section class="ui-card p-4" data-highlights>
+  <div
+    id="{{if $fromBoard}}game-highlights{{else}}slip-highlights{{end}}"
+    data-highlights-wrap
+    {{if not $fromBoard}}
+      hx-get="{{$baseURL}}?risk={{$riskMode}}"
+      hx-trigger="board-updated from:body"
+      hx-swap="outerHTML"
+      hx-sync="this:drop"
+    {{end}}
+  >
+  <section class="ui-card p-4" data-highlights data-risk-active="{{$riskMode}}">
     <div class="flex items-start justify-between gap-2">
       <div>
         <h2 class="text-sm font-semibold text-ink">
           {{if .BestFits}}Best fits for this slip{{else if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}
         </h2>
         <p class="mt-0.5 text-xs text-ink-muted">
-          {{if .BestFits}}Picks that add no red flags, with friendly stacks first{{else}}Picks with a Good Price tag: fair prices and clean numbers{{end}}
+          {{if .BestFits}}
+            {{if eq $riskMode "safe"}}Higher-chance fits that add no red flags, never heavy chalk
+            {{else if eq $riskMode "longshot"}}Longer-payout Good Price fits that add no red flags
+            {{else}}Picks that add no red flags, with friendly stacks first{{end}}
+          {{else}}
+            {{if eq $riskMode "safe"}}Higher-chance legs that still avoid heavy chalk
+            {{else if eq $riskMode "longshot"}}Longer payouts with a Good Price tag
+            {{else}}Picks with a Good Price tag: fair prices and clean numbers{{end}}
+          {{end}}
         </p>
       </div>
       {{if not $fromBoard}}
         <a
           href="/slips/{{$slipID}}/pick"
-          class="text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+          class="shrink-0 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
         >Full board &rarr;</a>
       {{end}}
     </div>
+    <div class="mt-2.5 inline-flex rounded-lg border border-line-strong bg-surface-2 p-0.5" role="group" aria-label="Risk mode">
+      {{template "highlight-risk-btn" (dict "Value" "safe" "Label" "Safe" "Active" (eq $riskMode "safe") "Href" (printf "%s?risk=safe%s" $baseURL $gameQuery))}}
+      {{template "highlight-risk-btn" (dict "Value" "balanced" "Label" "Balanced" "Active" (eq $riskMode "balanced") "Href" (printf "%s?risk=balanced%s" $baseURL $gameQuery))}}
+      {{template "highlight-risk-btn" (dict "Value" "longshot" "Label" "Longshot" "Active" (eq $riskMode "longshot") "Href" (printf "%s?risk=longshot%s" $baseURL $gameQuery))}}
+    </div>
+    {{if not .Has}}
+      <p class="mt-3 text-xs text-ink-muted">No plays match this mode right now.</p>
+    {{end}}
     {{if .Legs}}
       <div class="ui-ticket-card mt-3">
         <ul class="ui-ticket-rows">
@@ -3897,6 +3943,7 @@
       </div>
     {{end}}
   </section>
+  </div>
 {{end}}
 {{end}}
 
