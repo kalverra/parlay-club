@@ -269,6 +269,37 @@ func TestEvaluatePlayerPropsYardageNonMonotonicity(t *testing.T) {
 			assert.GreaterOrEqual(t, got.LiveProb, 0.01)
 		})
 	}
+
+	t.Run("REC_YDS well over line in Q1 reaches 99% cap on OVER and 1% floor on UNDER", func(t *testing.T) {
+		t.Parallel()
+		q1Game := &db.Game{
+			ID:     "g-q1",
+			Status: db.GameLive,
+			Period: new(1),
+			Clock:  new("0:06"),
+		}
+		over := progress.EvaluateLeg(db.Leg{
+			MarketType: "REC_YDS",
+			PlayerID:   new("17"),
+			Side:       new("OVER"),
+			Line:       new(82.5),
+			Odds:       -113,
+			Result:     parlay.Pending,
+		}, q1Game, box)
+		assert.Equal(t, progress.StateLive, over.State)
+		assert.InDelta(t, 0.99, over.LiveProb, 1e-9)
+
+		under := progress.EvaluateLeg(db.Leg{
+			MarketType: "REC_YDS",
+			PlayerID:   new("17"),
+			Side:       new("UNDER"),
+			Line:       new(82.5),
+			Odds:       -113,
+			Result:     parlay.Pending,
+		}, q1Game, box)
+		assert.Equal(t, progress.StateLive, under.State)
+		assert.InDelta(t, 0.01, under.LiveProb, 1e-9)
+	})
 }
 
 func TestEvaluatePlayerPropsRushRecYdsZeroAndNegative(t *testing.T) {

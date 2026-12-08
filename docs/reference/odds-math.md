@@ -317,9 +317,10 @@ pct      = liveProb × 100
 | `KICKER_PTS` | `0.45 × max(line, 1)` | Yes |
 
 For monotonic markets, `cur > line` while `LIVE` settles early: `OVER` becomes `CASHED` (`1.0`, `100%`) and `UNDER`
-becomes `BUSTED` (`0.0`, `0%`). Yardage markets can lose yards on negative plays, so they stay `LIVE` until `FINAL`.
-Otherwise, with `script_mult = 1.0` for game totals and `μ_delta` from `ep_delta` (`TOTAL`/`TEAM_TOTAL`) or
-`scoringPropBoost` (`KICKER_PTS`):
+becomes `BUSTED` (`0.0`, `0%`). Yardage markets can lose yards on negative plays, so they stay `LIVE` until `FINAL`;
+once `cur > line`, `σ_rem` is capped at `5.0 × √remFrac` so the symmetric normal tail does not overstate the chance of
+losing double-digit net yards over the rest of the game. Otherwise, with `script_mult = 1.0` for game totals and
+`μ_delta` from `ep_delta` (`TOTAL`/`TEAM_TOTAL`) or `scoringPropBoost` (`KICKER_PTS`):
 
 ```text
 OVER:

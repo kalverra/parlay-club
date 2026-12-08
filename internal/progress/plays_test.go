@@ -802,3 +802,146 @@ func TestNotablePlaysSentimentAndImpacts(t *testing.T) {
 		assert.Equal(t, progress.SentimentNeutral, got[0].Impacts[1].Sentiment)
 	})
 }
+
+func TestNotablePlaysMarketTypeIsolation(t *testing.T) {
+	t.Parallel()
+
+	box := &espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:         "darnold-pass",
+				Period:     1,
+				Clock:      "4:13",
+				Type:       "Pass Reception",
+				TeamAbbrev: "SEA",
+				Yards:      19,
+				Text:       "S.Darnold pass deep left to R.Shaheed pushed ob at SEA 44 for 19 yards (J.Thompson).",
+			},
+			{
+				ID:         "darnold-pass-empty-type",
+				Period:     1,
+				Clock:      "3:50",
+				TeamAbbrev: "SEA",
+				Yards:      15,
+				Text:       "S.Darnold pass short right to R.Shaheed for 15 yards.",
+			},
+			{
+				ID:         "darnold-sack",
+				Period:     1,
+				Clock:      "3:10",
+				Type:       "Sack",
+				TeamAbbrev: "SEA",
+				Yards:      -8,
+				Text:       "S.Darnold sacked at SEA 36 for -8 yards.",
+			},
+			{
+				ID:         "darnold-int",
+				Period:     2,
+				Clock:      "12:00",
+				Type:       "Pass Interception Return",
+				TeamAbbrev: "SEA",
+				Turnover:   true,
+				Text:       "S.Darnold pass deep middle INTERCEPTED by J.Thompson.",
+			},
+			{
+				ID:         "darnold-rush",
+				Period:     2,
+				Clock:      "8:30",
+				Type:       "Rush",
+				TeamAbbrev: "SEA",
+				Yards:      12,
+				Text:       "S.Darnold scrambles right end for 12 yards.",
+			},
+			{
+				ID:         "walker-rush",
+				Period:     3,
+				Clock:      "10:00",
+				Type:       "Rush",
+				TeamAbbrev: "SEA",
+				Yards:      16,
+				Text:       "K.Walker right tackle for 16 yards.",
+			},
+		},
+	}
+
+	t.Run("RUSH_YDS skips passing plays, sacks, and interceptions", func(t *testing.T) {
+		t.Parallel()
+		got := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         1,
+				MarketType: "RUSH_YDS",
+				Selection:  "Sam Darnold Over 5.5 Rush Yds",
+				PlayerName: new("Sam Darnold"),
+				Team:       new("SEA"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, got, 1)
+		assert.Equal(t, "darnold-rush", got[0].ID)
+	})
+
+	t.Run("PASS_YDS skips rushing plays and sacks", func(t *testing.T) {
+		t.Parallel()
+		got := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         2,
+				MarketType: "PASS_YDS",
+				Selection:  "Sam Darnold Over 225.5 Pass Yds",
+				PlayerName: new("Sam Darnold"),
+				Team:       new("SEA"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, got, 3)
+		assert.Equal(t,
+			[]string{"darnold-pass", "darnold-pass-empty-type", "darnold-int"},
+			[]string{got[0].ID, got[1].ID, got[2].ID},
+		)
+	})
+
+	t.Run("REC_YDS and RECEPTIONS skip rushing plays", func(t *testing.T) {
+		t.Parallel()
+		for _, market := range []string{"REC_YDS", "RECEPTIONS"} {
+			got := progress.NotablePlaysForLegs(box, []db.Leg{
+				{
+					ID:         3,
+					MarketType: market,
+					Selection:  "Kenneth Walker",
+					PlayerName: new("Kenneth Walker"),
+					Team:       new("SEA"),
+					Side:       new("OVER"),
+				},
+			})
+			assert.Empty(t, got, market)
+		}
+	})
+
+	t.Run("RUSH_REC_YDS scopes passing plays to receiver only", func(t *testing.T) {
+		t.Parallel()
+		darnold := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         4,
+				MarketType: "RUSH_REC_YDS",
+				Selection:  "Sam Darnold Over 10.5 Rush + Rec Yds",
+				PlayerName: new("Sam Darnold"),
+				Team:       new("SEA"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, darnold, 1)
+		assert.Equal(t, "darnold-rush", darnold[0].ID)
+
+		shaheed := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         5,
+				MarketType: "RUSH_REC_YDS",
+				Selection:  "Rashid Shaheed Over 45.5 Rush + Rec Yds",
+				PlayerName: new("Rashid Shaheed"),
+				Team:       new("SEA"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, shaheed, 2)
+		assert.Equal(t, []string{"darnold-pass", "darnold-pass-empty-type"}, []string{shaheed[0].ID, shaheed[1].ID})
+	})
+}

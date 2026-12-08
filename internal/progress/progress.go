@@ -32,9 +32,10 @@ const (
 	toneLost     = "lost"
 	toneNeutral  = "neutral"
 
-	sigmaMargin    = 13.5
-	sigmaGameTotal = 13.5
-	sigmaTeamTotal = 9.5
+	sigmaMargin        = 13.5
+	sigmaGameTotal     = 13.5
+	sigmaTeamTotal     = 9.5
+	downsideYardsSigma = 5.0
 
 	probTrendDeadband = 0.005
 	trendUp           = "up"
@@ -416,6 +417,12 @@ func evaluateNormalOverUnder(
 	statLabel, clockLabel string,
 ) LegProgress {
 	sigmaRem := sigmaFull * math.Sqrt(remFrac)
+	if cur > line {
+		// Once a non-monotonic yardage total has already cleared the line,
+		// only net negative remaining yards can pull it back under, so cap
+		// the remaining standard deviation to a realistic negative-play range.
+		sigmaRem = min(sigmaRem, downsideYardsSigma*math.Sqrt(remFrac))
+	}
 	var liveProb float64
 	var progressPct float64
 

@@ -456,23 +456,72 @@ func playMatchesPlayerMarket(market, lowerType string, p espn.Play) bool {
 	if isPenaltyPlay(lowerType) {
 		return false
 	}
+	notableGainOrScore := p.Yards >= 10 || p.Yards < 0 || p.ScoringPlay
+
 	switch market {
 	case "KICKER_PTS":
 		return p.ScoringPlay || p.Turnover
 	case "PASS_TDS":
-		return (p.ScoringPlay && (lowerType == "" || strings.Contains(lowerType, "pass"))) || p.Turnover
+		return (p.ScoringPlay && (lowerType == "" || isPassPlay(lowerType))) || p.Turnover
 	case "ANYTIME_TD":
 		return (p.ScoringPlay && !strings.Contains(lowerType, "field goal")) || p.Turnover
-	case "RECEPTIONS":
-		if isKickOrPuntPlay(lowerType) {
-			return false
-		}
-		return isReceptionPlay(lowerType) || p.Yards >= 10 || p.Yards < 0 || p.ScoringPlay || p.Turnover
+	case "PASS_YDS", "RUSH_YDS", "RUSH_ATT", "REC_YDS", "RECEPTIONS", "RUSH_REC_YDS":
+		return playMatchesStatMarket(market, lowerType, p, notableGainOrScore)
 	default:
-		if isKickOrPuntPlay(lowerType) {
-			return false
-		}
-		return p.Yards >= 10 || p.Yards < 0 || p.ScoringPlay || p.Turnover
+		return !isKickOrPuntPlay(lowerType) && (notableGainOrScore || p.Turnover)
+	}
+}
+
+func playMatchesStatMarket(market, lowerType string, p espn.Play, notableGainOrScore bool) bool {
+	if isKickOrPuntPlay(lowerType) || isSackPlay(lowerType) {
+		return false
+	}
+	if market != "RUSH_REC_YDS" && isExcludedPlayType(market, lowerType) {
+		return false
+	}
+	if p.Turnover {
+		return true
+	}
+	if lowerType == "" {
+		return playMatchesEmptyType(market, p, notableGainOrScore)
+	}
+	switch market {
+	case "PASS_YDS":
+		return isPassPlay(lowerType) && notableGainOrScore
+	case "RUSH_YDS", "RUSH_ATT":
+		return isRushPlay(lowerType) && notableGainOrScore
+	case "REC_YDS":
+		return isReceptionPlay(lowerType) && notableGainOrScore
+	case "RECEPTIONS":
+		return isReceptionPlay(lowerType)
+	case "RUSH_REC_YDS":
+		return (isRushPlay(lowerType) || isReceptionPlay(lowerType)) && notableGainOrScore
+	default:
+		return false
+	}
+}
+
+func isExcludedPlayType(market, lowerType string) bool {
+	switch market {
+	case "PASS_YDS", "REC_YDS", "RECEPTIONS":
+		return isRushPlay(lowerType)
+	case "RUSH_YDS", "RUSH_ATT":
+		return isPassPlay(lowerType)
+	default:
+		return false
+	}
+}
+
+func playMatchesEmptyType(market string, p espn.Play, notableGainOrScore bool) bool {
+	switch market {
+	case "RUSH_YDS", "RUSH_ATT":
+		return !hasPassPhrase(p.Text) && notableGainOrScore
+	case "REC_YDS":
+		return hasPassPhrase(p.Text) && notableGainOrScore
+	case "RECEPTIONS":
+		return hasPassPhrase(p.Text) && (p.Yards != 0 || p.ScoringPlay)
+	default:
+		return notableGainOrScore
 	}
 }
 
@@ -486,15 +535,32 @@ func isKickOrPuntPlay(lowerType string) bool {
 		strings.Contains(lowerType, "field goal")
 }
 
+func isSackPlay(lowerType string) bool {
+	return lowerType == "sack" || strings.HasPrefix(lowerType, "sack ")
+}
+
+func isRushPlay(lowerType string) bool {
+	return lowerType == "rush" || strings.Contains(lowerType, "rushing")
+}
+
+func isPassPlay(lowerType string) bool {
+	return strings.Contains(lowerType, "pass")
+}
+
+func hasPassPhrase(text string) bool {
+	return strings.Contains(strings.ToLower(text), " pass ")
+}
+
 func isReceptionPlay(lowerType string) bool {
 	return strings.Contains(lowerType, "reception") ||
 		strings.Contains(lowerType, "passing touchdown")
 }
 
 // scopedPlayText narrows passing plays to the passer or receiver clause when
-// ESPN's standard " pass ... to " phrasing is present, preventing a QB's
-// Passing Touchdown from matching an ANYTIME_TD leg on the QB or a receiver
-// from matching PASS_YDS.
+// ESPN's standard " pass ... to " or " pass from " phrasing is present,
+// preventing a QB's Passing Touchdown from matching an ANYTIME_TD leg on the
+// QB, a receiver from matching PASS_YDS, or a passer from matching
+// RUSH_YDS / REC_YDS / RUSH_REC_YDS.
 func scopedPlayText(market, lowerType, rawText, fullCompact string) string {
 	lower := strings.ToLower(rawText)
 	passIdx := strings.Index(lower, " pass ")
@@ -502,14 +568,28 @@ func scopedPlayText(market, lowerType, rawText, fullCompact string) string {
 		return fullCompact
 	}
 
+	isPassFrom := strings.HasPrefix(lower[passIdx:], " pass from ")
+
 	switch market {
 	case "PASS_YDS", "PASS_TDS":
+		if isPassFrom {
+			return compactPlayText(rawText[passIdx+len(" pass from "):])
+		}
 		return compactPlayText(rawText[:passIdx])
-	case "REC_YDS", "RECEPTIONS", "ANYTIME_TD":
-		if strings.Contains(lowerType, "pass") || lowerType == "" {
+	case "REC_YDS", "RECEPTIONS", "RUSH_REC_YDS", "ANYTIME_TD":
+		if isPassPlay(lowerType) || lowerType == "" {
+			if isPassFrom {
+				return compactPlayText(rawText[:passIdx])
+			}
 			if toIdx := strings.Index(lower[passIdx:], " to "); toIdx >= 0 {
 				return compactPlayText(rawText[passIdx+toIdx+len(" to "):])
 			}
+			return ""
+		}
+		return fullCompact
+	case "RUSH_YDS", "RUSH_ATT":
+		if isPassPlay(lowerType) || lowerType == "" {
+			return ""
 		}
 		return fullCompact
 	default:
