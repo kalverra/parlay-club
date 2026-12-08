@@ -2496,6 +2496,7 @@ func TestSlipHubLiveProgressStates(t *testing.T) {
 		liveGame.AwayScore = new(17)
 		liveGame.Period = new(3)
 		liveGame.Clock = new("8:42")
+		liveGame.Situation = new("KC · 1st & 10 at BUF 42")
 		_, err = fixture.store.UpsertGame(t.Context(), liveGame)
 		require.NoError(t, err)
 
@@ -3091,6 +3092,7 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		liveGame.AwayScore = new(17)
 		liveGame.Period = new(3)
 		liveGame.Clock = new("8:42")
+		liveGame.Situation = new("KC · 1st & 10 at BUF 42")
 		_, err = fixture.store.UpsertGame(t.Context(), liveGame)
 		require.NoError(t, err)
 
@@ -3154,6 +3156,8 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		// Live values carry stable keys for the client's change flash.
 		assert.Contains(t, body, `data-live-key="score:live-view-g1"`)
 		assert.Contains(t, body, `data-live-key="clock:live-view-g1"`)
+		assert.Contains(t, body, `data-live-key="situation:live-view-g1"`)
+		assert.Contains(t, body, `KC · 1st & 10 at BUF 42`)
 		assert.Contains(t, body, fmt.Sprintf(`data-live-key="parlay-prob:%d"`, fixture.slip.ID))
 		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-stat:`))
 		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-prob:`))

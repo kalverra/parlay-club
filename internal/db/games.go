@@ -66,6 +66,7 @@ type Game struct {
 	AwayScore    *int
 	Period       *int
 	Clock        *string
+	Situation    *string
 	InjuriesJSON *string
 	BoxScoreJSON *string
 	UpdatedAt    time.Time
@@ -76,7 +77,7 @@ const gameColumns = `
 	id, week_id, odds_event_id, home_team, away_team, home_name, away_name,
 	home_espn_id, away_espn_id, home_logo, away_logo, kickoff_utc, status,
 	venue_id, venue_name, is_indoor, temp_f, wind_mph, wind_gust_mph, precip_in,
-	home_score, away_score, period, clock, injuries_json, boxscore_json, updated_at`
+	home_score, away_score, period, clock, situation, injuries_json, boxscore_json, updated_at`
 
 // UpsertGame inserts a game, or updates the fields the slate sync owns when
 // they changed. A rerun with the same data leaves the row and its updated_at
@@ -91,8 +92,8 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 			id, week_id, home_team, away_team, home_name, away_name,
 			home_espn_id, away_espn_id, home_logo, away_logo, kickoff_utc,
 			status, venue_id, venue_name, is_indoor, home_score, away_score,
-			period, clock, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			period, clock, situation, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			week_id = excluded.week_id,
 			home_team = excluded.home_team,
@@ -112,6 +113,7 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 			away_score = excluded.away_score,
 			period = excluded.period,
 			clock = excluded.clock,
+			situation = excluded.situation,
 			updated_at = excluded.updated_at
 		WHERE games.week_id IS NOT excluded.week_id
 			OR games.home_team IS NOT excluded.home_team
@@ -130,7 +132,8 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 			OR games.home_score IS NOT excluded.home_score
 			OR games.away_score IS NOT excluded.away_score
 			OR games.period IS NOT excluded.period
-			OR games.clock IS NOT excluded.clock`,
+			OR games.clock IS NOT excluded.clock
+			OR games.situation IS NOT excluded.situation`,
 		game.ID,
 		game.WeekID,
 		game.HomeTeam,
@@ -150,6 +153,7 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 		nullableInt(game.AwayScore),
 		nullableInt(game.Period),
 		nullableString(game.Clock),
+		nullableString(game.Situation),
 		formatTimestamp(game.UpdatedAt),
 	)
 	if err != nil {
@@ -558,6 +562,7 @@ func scanGame(row rowScanner) (Game, error) {
 		awayScore   sql.NullInt64
 		period      sql.NullInt64
 		clock       sql.NullString
+		situation   sql.NullString
 		injuries    sql.NullString
 		boxscore    sql.NullString
 		updatedAt   string
@@ -587,6 +592,7 @@ func scanGame(row rowScanner) (Game, error) {
 		&awayScore,
 		&period,
 		&clock,
+		&situation,
 		&injuries,
 		&boxscore,
 		&updatedAt,
@@ -618,6 +624,7 @@ func scanGame(row rowScanner) (Game, error) {
 	game.AwayScore = nullableIntPtr(awayScore)
 	game.Period = nullableIntPtr(period)
 	game.Clock = nullableStringPtr(clock)
+	game.Situation = nullableStringPtr(situation)
 	game.InjuriesJSON = nullableStringPtr(injuries)
 	game.BoxScoreJSON = nullableStringPtr(boxscore)
 	game.UpdatedAt = updateTime

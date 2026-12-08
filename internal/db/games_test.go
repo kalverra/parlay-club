@@ -114,6 +114,7 @@ func TestUpsertGameUpdatesOnlyTheSlateFields(t *testing.T) {
 	game.AwayScore = new(7)
 	game.Period = new(2)
 	game.Clock = new("4:15")
+	game.Situation = new("DAL · 2nd & 9 at HOU 44")
 	game.Kickoff = game.Kickoff.Add(10 * time.Minute)
 	game.UpdatedAt = game.UpdatedAt.Add(2 * time.Hour)
 
@@ -124,6 +125,7 @@ func TestUpsertGameUpdatesOnlyTheSlateFields(t *testing.T) {
 	assert.Equal(t, new(7), updated.AwayScore)
 	assert.Equal(t, new(2), updated.Period)
 	assert.Equal(t, new("4:15"), updated.Clock)
+	assert.Equal(t, new("DAL · 2nd & 9 at HOU 44"), updated.Situation)
 	assert.Equal(t, game.Kickoff, updated.Kickoff)
 	assert.Equal(t, game.UpdatedAt, updated.UpdatedAt)
 	assert.Equal(t, new("evt-1"), updated.OddsEventID)
@@ -140,22 +142,26 @@ func TestUpsertGameUpdatesOnlyTheSlateFields(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, updated, again)
 
-	// Changing only period/clock updates the row and updated_at, and clearing them on FINAL works.
+	// Changing only period/clock/situation updates the row and updated_at, and clearing them on FINAL works.
 	game.Clock = new("Halftime")
+	game.Situation = nil
 	game.UpdatedAt = game.UpdatedAt.Add(time.Hour)
 	halftime, err := store.UpsertGame(t.Context(), game)
 	require.NoError(t, err)
 	assert.Equal(t, new("Halftime"), halftime.Clock)
+	assert.Nil(t, halftime.Situation)
 	assert.Equal(t, game.UpdatedAt, halftime.UpdatedAt)
 
 	game.Status = db.GameFinal
 	game.Period = nil
 	game.Clock = nil
+	game.Situation = nil
 	game.UpdatedAt = game.UpdatedAt.Add(time.Hour)
 	finalGame, err := store.UpsertGame(t.Context(), game)
 	require.NoError(t, err)
 	assert.Nil(t, finalGame.Period)
 	assert.Nil(t, finalGame.Clock)
+	assert.Nil(t, finalGame.Situation)
 	assert.Equal(t, game.UpdatedAt, finalGame.UpdatedAt)
 }
 

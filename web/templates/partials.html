@@ -317,6 +317,12 @@
       {{end}}
     </div>
   </div>
+  {{if and (eq .Game.Status "LIVE") .Game.Situation}}
+    <p class="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-ink-muted" {{if not .IsShare}}data-live-key="situation:{{.Game.GameID}}"{{end}}>
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-positive" aria-hidden="true"></span>
+      <span class="truncate">{{.Game.Situation}}</span>
+    </p>
+  {{end}}
 {{end}}
 
 {{define "live-game-progress-bar"}}

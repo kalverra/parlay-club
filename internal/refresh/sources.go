@@ -196,6 +196,7 @@ func slateGame(game espn.Game, weekID int64, now time.Time) db.Game {
 		Status:     db.GameStatus(game.Status),
 		Period:     game.Period,
 		Clock:      game.Clock,
+		Situation:  game.Situation,
 		VenueID:    db.OptionalString(game.Venue.ID),
 		VenueName:  db.OptionalString(game.Venue.Name),
 		Indoor:     game.Venue.Indoor,

@@ -366,6 +366,19 @@ func TestStaticHasTheInstallIcons(t *testing.T) {
 	}
 }
 
+func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	assert.Contains(t, script, `root.matches("time[datetime]")`)
+	assert.Contains(t, script, "function swappedRoot(event)")
+	assert.Contains(t, script, "formatTimes(swapRoot)")
+	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
+}
+
 func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 	t.Parallel()
 

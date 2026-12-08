@@ -281,6 +281,7 @@ type LiveGameGroup struct {
 	ScoreLabel      string // e.g. "21 - 17" (empty when SCHEDULED)
 	Status          string // "LIVE", "SCHEDULED", "FINAL", "UNLINKED"
 	ClockLabel      string // "Q3 8:42", "Halftime", "Final", or ""
+	Situation       string // e.g. "DAL · 2nd & 9 at HOU 44" (only when LIVE)
 	KickoffISO      string // RFC3339 for <time> formatting
 	KickoffLabel    string
 	GameProgressPct int // 0..100
@@ -4151,6 +4152,10 @@ func buildLiveGames(
 			kickoffISO = g.Kickoff.UTC().Format(time.RFC3339)
 			kickoffLabel = g.Kickoff.UTC().Format("Mon 3:04 PM") + " UTC"
 		}
+		var situation string
+		if g.Status == db.GameLive && g.Situation != nil {
+			situation = *g.Situation
+		}
 		remFrac := progress.RemainingFraction(g.Status, g.Period, g.Clock)
 		groups = append(groups, LiveGameGroup{
 			GameID:          g.ID,
@@ -4162,6 +4167,7 @@ func buildLiveGames(
 			ScoreLabel:      scoreLabel,
 			Status:          string(g.Status),
 			ClockLabel:      progress.ClockLabel(g.Status, g.Period, g.Clock),
+			Situation:       situation,
 			KickoffISO:      kickoffISO,
 			KickoffLabel:    kickoffLabel,
 			GameProgressPct: roundPct((1.0 - remFrac) * 100),

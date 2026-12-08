@@ -49,16 +49,17 @@ type Venue struct {
 }
 
 // Game is one game from a scoreboard, in UTC.
-// Period and Clock are populated only when Status is Live.
+// Period, Clock, and Situation are populated only when Status is Live.
 type Game struct {
-	ID      string
-	Kickoff time.Time
-	Status  Status
-	Period  *int
-	Clock   *string
-	Home    Team
-	Away    Team
-	Venue   Venue
+	ID        string
+	Kickoff   time.Time
+	Status    Status
+	Period    *int
+	Clock     *string
+	Situation *string
+	Home      Team
+	Away      Team
+	Venue     Venue
 }
 
 // Scoreboard is one week's slate.
@@ -145,6 +146,15 @@ type statusResponse struct {
 type competitionResponse struct {
 	Competitors []competitorResponse `json:"competitors"`
 	Venue       venueResponse        `json:"venue"`
+	Situation   *situationResponse   `json:"situation"`
+}
+
+// situationResponse is the live on-field situation ESPN attaches to an
+// in-progress competition.
+type situationResponse struct {
+	DownDistanceText string `json:"downDistanceText"`
+	PossessionText   string `json:"possessionText"`
+	Possession       string `json:"possession"`
 }
 
 // competitorResponse is one side of a competition.
@@ -250,6 +260,9 @@ func parseEvent(event eventResponse, kickoff time.Time) (Game, error) {
 	if game.Home.ID == "" || game.Away.ID == "" {
 		return Game{}, fmt.Errorf("event %s: missing home or away team", event.ID)
 	}
+	if status == Live {
+		game.Situation = parseLiveSituation(competition.Situation, game.Home, game.Away)
+	}
 	return game, nil
 }
 
@@ -302,6 +315,40 @@ func parseLiveClock(status statusResponse) (*int, *string) {
 		return periodPtr, nil
 	}
 	return periodPtr, &clockStr
+}
+
+// parseLiveSituation formats the possessing team, down/distance, and yard line
+// for an in-progress game (e.g. "DAL · 2nd & 9 at HOU 44").
+func parseLiveSituation(s *situationResponse, home, away Team) *string {
+	if s == nil {
+		return nil
+	}
+	var team string
+	if s.Possession != "" {
+		switch s.Possession {
+		case home.ID:
+			team = home.Abbreviation
+		case away.ID:
+			team = away.Abbreviation
+		}
+	}
+	downDist := strings.TrimSpace(s.DownDistanceText)
+	possText := strings.TrimSpace(s.PossessionText)
+
+	var text string
+	switch {
+	case downDist != "" && team != "":
+		text = team + " · " + downDist
+	case downDist != "":
+		text = downDist
+	case possText != "" && team != "":
+		text = team + " at " + possText
+	case possText != "":
+		text = possText
+	default:
+		return nil
+	}
+	return &text
 }
 
 func ordinalPeriod(period int) string {

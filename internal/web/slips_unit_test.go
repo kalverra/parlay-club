@@ -162,7 +162,7 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 		{
 			ID: "g-final", AwayTeam: "NYJ", HomeTeam: "NE",
 			Kickoff: base.Add(-4 * time.Hour), Status: db.GameFinal,
-			AwayScore: new(14), HomeScore: new(24),
+			AwayScore: new(14), HomeScore: new(24), Situation: new("stale"),
 		},
 		{
 			ID: "g-sched-late", AwayTeam: "SF", HomeTeam: "SEA",
@@ -172,6 +172,7 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 			ID: "g-live-late", AwayTeam: "KC", HomeTeam: "BUF",
 			Kickoff: base.Add(-30 * time.Minute), Status: db.GameLive,
 			AwayScore: new(17), HomeScore: new(21), Period: new(3), Clock: new("8:42"),
+			Situation: new("KC · 2nd & 7 at BUF 34"),
 		},
 		{
 			ID: "g-live-early", AwayTeam: "BAL", HomeTeam: "CIN",
@@ -222,6 +223,7 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 	assert.Equal(t, "/logo/kc.png", groups[1].AwayLogo)
 	assert.Equal(t, "/logo/buf.png", groups[1].HomeLogo)
 	assert.Equal(t, "Q3 8:42", groups[1].ClockLabel)
+	assert.Equal(t, "KC · 2nd & 7 at BUF 34", groups[1].Situation)
 	require.Len(t, groups[1].Legs, 2)
 	// LIVE leg sorts before BUSTED leg within the same game.
 	assert.Equal(t, int64(4), groups[1].Legs[0].ID)
@@ -236,6 +238,7 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 	assert.Equal(t, "g-final", groups[4].GameID)
 	assert.Equal(t, 100, groups[4].GameProgressPct)
 	assert.Equal(t, "Final", groups[4].ClockLabel)
+	assert.Empty(t, groups[4].Situation)
 
 	assert.Empty(t, groups[5].GameID)
 	assert.Equal(t, "UNLINKED", groups[5].Status)

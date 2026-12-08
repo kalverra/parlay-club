@@ -25,13 +25,38 @@ function formatTimeElement(element) {
 }
 
 function formatTimes(root) {
-  if (!root || !root.querySelectorAll) {
+  if (!root) {
+    return;
+  }
+
+  if (root.matches && root.matches("time[datetime]")) {
+    formatTimeElement(root);
+  }
+
+  if (!root.querySelectorAll) {
     return;
   }
 
   for (const element of root.querySelectorAll("time[datetime]")) {
     formatTimeElement(element);
   }
+}
+
+// Resolve the live element placed in the DOM by an HTMX swap. For outerHTML
+// and OOB swaps, event.detail.target is the detached old node, while
+// event.target is the newly inserted element.
+function swappedRoot(event) {
+  if (event && event.target && event.target.nodeType === 1 && event.target.isConnected) {
+    return event.target;
+  }
+  const target = event && event.detail && event.detail.target;
+  if (target && target.isConnected) {
+    return target;
+  }
+  if (target && target.id) {
+    return document.getElementById(target.id) || document;
+  }
+  return document;
 }
 
 // The pick slate and game detail each scroll on their own on desktop, and the
@@ -220,9 +245,10 @@ document.addEventListener("htmx:beforeSwap", (event) => {
 // before the swap.
 document.addEventListener("htmx:afterSwap", (event) => {
   const target = (event.detail && event.detail.target) || document;
+  const swapRoot = swappedRoot(event);
   const flashRoot = liveSwapRoot(event);
   const liveValues = takeLiveValues(flashRoot);
-  formatTimes(target);
+  formatTimes(swapRoot);
   renderLiveStatus();
 
   const livePageRoot = document.querySelector("section[data-live-mode]");
@@ -256,8 +282,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 });
 
 document.addEventListener("htmx:oobAfterSwap", (event) => {
-  const target = (event.detail && event.detail.target) || document;
-  formatTimes(target);
+  formatTimes(swappedRoot(event));
   renderLiveStatus();
 });
 
