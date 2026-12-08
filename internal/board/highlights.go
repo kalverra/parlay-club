@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -17,7 +18,35 @@ const (
 
 	maxComboPoolA       = 12
 	maxFitCandidatePool = 24
+
+	safePreferredMinProb  = 0.55
+	safeFallbackMinProb   = 0.45
+	longshotPreferredMaxP = 0.40
+	longshotFallbackMaxP  = 0.50
 )
+
+// RiskMode controls how SelectHighlights balances hit chance against payout.
+type RiskMode string
+
+// RiskMode values supported by HighlightOptions and ParseRiskMode.
+const (
+	RiskBalanced RiskMode = "balanced"
+	RiskSafe     RiskMode = "safe"
+	RiskLongshot RiskMode = "longshot"
+)
+
+// ParseRiskMode normalizes a raw risk mode string, falling back to RiskBalanced
+// when empty or unrecognized.
+func ParseRiskMode(raw string) RiskMode {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case string(RiskSafe):
+		return RiskSafe
+	case string(RiskLongshot):
+		return RiskLongshot
+	default:
+		return RiskBalanced
+	}
+}
 
 // LegHighlight is a clean pick-board row paired with its Value grade and a
 // concise reason drawn from the analyzer's own copy.
@@ -48,6 +77,9 @@ type HighlightOptions struct {
 	MaxPerPlayer  int
 	SameGameOnly  bool
 	ExcludePicked bool
+	// RiskMode selects the risk-tolerance filter and ranking ("balanced",
+	// "safe", or "longshot"). Zero value resolves to RiskBalanced.
+	RiskMode RiskMode
 	// SlipLegs are the legs already on the open slip. When set, single-leg
 	// highlights rank by how each candidate fits those legs: a candidate that
 	// adds a Red finding drops, one that adds a Green finding moves up, and the
@@ -100,12 +132,13 @@ func SelectHighlights(
 		maxParlays = 0
 	}
 
+	mode := ParseRiskMode(string(opts.RiskMode))
+
 	if len(rows) == 0 || len(games) == 0 || (maxLegs == 0 && maxParlays == 0) {
 		return HighlightSet{}
 	}
 
-	var goodLegs []LegHighlight
-	var fitCandidates []LegHighlight
+	scored := make([]LegHighlight, 0, len(rows))
 
 	for _, row := range rows {
 		if opts.ExcludePicked && row.Picked != 0 {
@@ -125,40 +158,128 @@ func SelectHighlights(
 		if report.Value.Tag == "" {
 			continue
 		}
-		highlight := LegHighlight{
+		scored = append(scored, LegHighlight{
 			Row:    row,
 			Report: report,
 			Reason: valueReason(report),
-		}
-		if fitRanked {
-			fitCandidates = append(fitCandidates, highlight)
-			continue
-		}
-		if report.Value.Tag == analyzer.PriceTagGood {
-			goodLegs = append(goodLegs, highlight)
-		}
+		})
 	}
+
+	targetCount := maxLegs
+	if !fitRanked && maxParlays > 0 && targetCount < 2 {
+		targetCount = 2
+	}
+	pool := selectModePool(scored, mode, targetCount, fitRanked)
 
 	var selectedLegs []LegHighlight
 	if fitRanked {
-		slices.SortStableFunc(fitCandidates, compareLegHighlights)
-		if len(fitCandidates) > maxFitCandidatePool {
-			fitCandidates = fitCandidates[:maxFitCandidatePool]
+		if len(pool) > maxFitCandidatePool {
+			pool = pool[:maxFitCandidatePool]
 		}
-		selectedLegs = selectTopFitLegs(fitCandidates, opts.SlipLegs, games, maxLegs, maxPerPlayer)
+		selectedLegs = selectTopFitLegs(pool, opts.SlipLegs, games, maxLegs, maxPerPlayer, mode)
 	} else {
-		slices.SortStableFunc(goodLegs, compareLegHighlights)
-		selectedLegs = selectTopLegs(goodLegs, maxLegs, maxPerPlayer)
+		selectedLegs = selectTopLegs(pool, maxLegs, maxPerPlayer)
 	}
 
 	var selectedParlays []ParlayHighlight
 	if maxParlays > 0 {
-		selectedParlays = selectTopParlays(goodLegs, games, opts.SameGameOnly, maxParlays)
+		allow3Leg := mode != RiskSafe
+		selectedParlays = selectTopParlays(pool, games, opts.SameGameOnly, maxParlays, allow3Leg)
 	}
 
 	return HighlightSet{
 		Legs:    selectedLegs,
 		Parlays: selectedParlays,
+	}
+}
+
+func selectModePool(scored []LegHighlight, mode RiskMode, targetCount int, fitRanked bool) []LegHighlight {
+	switch mode {
+	case RiskSafe:
+		return selectSafePool(scored, targetCount)
+	case RiskLongshot:
+		return selectLongshotPool(scored, targetCount)
+	default:
+		var pool []LegHighlight
+		if fitRanked {
+			pool = slices.Clone(scored)
+		} else {
+			pool = filterByTagAndProb(scored, analyzer.PriceTagGood, func(float64) bool { return true })
+		}
+		slices.SortStableFunc(pool, compareLegHighlights)
+		return pool
+	}
+}
+
+func selectSafePool(scored []LegHighlight, targetCount int) []LegHighlight {
+	pool := filterByTagAndProb(scored, analyzer.PriceTagGood, func(p float64) bool {
+		return p >= safePreferredMinProb
+	})
+	if len(pool) < targetCount {
+		pool = filterByTagAndProb(scored, analyzer.PriceTagGood, func(p float64) bool {
+			return p >= safeFallbackMinProb
+		})
+	}
+	if len(pool) < targetCount {
+		fair := filterByTagAndProb(scored, analyzer.PriceTagFair, func(p float64) bool {
+			return p >= safePreferredMinProb
+		})
+		if len(pool)+len(fair) < targetCount {
+			fair = filterByTagAndProb(scored, analyzer.PriceTagFair, func(p float64) bool {
+				return p >= safeFallbackMinProb
+			})
+		}
+		pool = append(pool, fair...)
+	}
+	slices.SortStableFunc(pool, compareSafeLegHighlights)
+	return pool
+}
+
+func selectLongshotPool(scored []LegHighlight, targetCount int) []LegHighlight {
+	pool := filterByTagAndProb(scored, analyzer.PriceTagGood, func(p float64) bool {
+		return p <= longshotPreferredMaxP
+	})
+	if len(pool) < targetCount {
+		pool = filterByTagAndProb(scored, analyzer.PriceTagGood, func(p float64) bool {
+			return p < longshotFallbackMaxP
+		})
+	}
+	slices.SortStableFunc(pool, compareLegHighlights)
+	return pool
+}
+
+func filterByTagAndProb(scored []LegHighlight, tag analyzer.PriceTag, matchProb func(float64) bool) []LegHighlight {
+	var out []LegHighlight
+	for _, leg := range scored {
+		if leg.Report.Value.Tag != tag {
+			continue
+		}
+		if !matchProb(leg.Report.Hit.Prob) {
+			continue
+		}
+		out = append(out, leg)
+	}
+	return out
+}
+
+func compareSafeLegHighlights(a, b LegHighlight) int {
+	if c := cmp.Compare(priceTagRank(a.Report.Value.Tag), priceTagRank(b.Report.Value.Tag)); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(b.Report.Hit.Prob, a.Report.Hit.Prob); c != 0 {
+		return c
+	}
+	return compareLegHighlights(a, b)
+}
+
+func priceTagRank(tag analyzer.PriceTag) int {
+	switch tag {
+	case analyzer.PriceTagGood:
+		return 0
+	case analyzer.PriceTagFair:
+		return 1
+	default:
+		return 2
 	}
 }
 
@@ -242,6 +363,7 @@ func selectTopFitLegs(
 	slipLegs []analyzer.Leg,
 	games map[string]analyzer.Game,
 	maxLegs, maxPerPlayer int,
+	mode RiskMode,
 ) []LegHighlight {
 	if maxLegs == 0 || len(candidates) == 0 || len(slipLegs) == 0 {
 		return nil
@@ -258,7 +380,7 @@ func selectTopFitLegs(
 		}
 		fitLegs = append(fitLegs, cand)
 	}
-	slices.SortStableFunc(fitLegs, compareFitLegs)
+	slices.SortStableFunc(fitLegs, compareFitLegs(mode))
 
 	out := make([]LegHighlight, 0, min(maxLegs, len(fitLegs)))
 	for _, cand := range fitLegs {
@@ -273,14 +395,20 @@ func selectTopFitLegs(
 	return out
 }
 
-func compareFitLegs(a, b LegHighlight) int {
-	if a.green != b.green {
-		if a.green {
-			return -1
-		}
-		return 1
+func compareFitLegs(mode RiskMode) func(a, b LegHighlight) int {
+	base := compareLegHighlights
+	if mode == RiskSafe {
+		base = compareSafeLegHighlights
 	}
-	return compareLegHighlights(a, b)
+	return func(a, b LegHighlight) int {
+		if a.green != b.green {
+			if a.green {
+				return -1
+			}
+			return 1
+		}
+		return base(a, b)
+	}
 }
 
 // candidateLint evaluates the open slip plus one candidate and reports whether
@@ -345,13 +473,14 @@ func selectTopParlays(
 	games map[string]analyzer.Game,
 	sameGameOnly bool,
 	maxParlays int,
+	allow3Leg bool,
 ) []ParlayHighlight {
 	aPool := boundedUniqueLinePool(aLegs, maxComboPoolA)
 	if len(aPool) < 2 {
 		return nil
 	}
 
-	candidates := collectAParlayCandidates(aPool, games, sameGameOnly)
+	candidates := collectAParlayCandidates(aPool, games, sameGameOnly, allow3Leg)
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -375,6 +504,7 @@ func collectAParlayCandidates(
 	aPool []LegHighlight,
 	games map[string]analyzer.Game,
 	sameGameOnly bool,
+	allow3Leg bool,
 ) []parlayCandidate {
 	var candidates []parlayCandidate
 
@@ -389,6 +519,10 @@ func collectAParlayCandidates(
 				candidates = append(candidates, cand)
 			}
 		}
+	}
+
+	if !allow3Leg {
+		return candidates
 	}
 
 	// 3-leg combos from the A Value pool.

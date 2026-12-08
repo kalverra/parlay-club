@@ -185,10 +185,10 @@ func buildFamilyCalibrations(legs []EvaluatedLeg) []FamilyCalibration {
 
 func buildPriceTagEfficiency(legs []EvaluatedLeg) []PriceTagEfficiencyRow {
 	type tagAccum struct {
-		decided     int
-		won         int
-		lost        int
-		unitsPL     float64
+		decided        int
+		won            int
+		lost           int
+		unitsPL        float64
 		holdSum        float64
 		holdSamples    int
 		oddsDecimalSum float64

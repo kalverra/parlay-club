@@ -59,7 +59,7 @@ func TestSelectTopFitLegsDropsRedAndLiftsGreen(t *testing.T) {
 	assert.Less(t, candidates[1].Report.Value.Score, candidates[0].Report.Value.Score,
 		"the green candidate has the lower Value score")
 
-	got := selectTopFitLegs(candidates, slipLegs, games, 3, 1)
+	got := selectTopFitLegs(candidates, slipLegs, games, 3, 1, RiskBalanced)
 	require.Len(t, got, 2, "the Red candidate drops")
 	assert.Equal(t, "REC_YDS", got[0].Row.Market)
 	assert.Equal(t, "BUF", got[0].Row.Team, "the Green addition leads")

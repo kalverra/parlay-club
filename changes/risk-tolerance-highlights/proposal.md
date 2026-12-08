@@ -1,6 +1,6 @@
 ---
 slug: risk-tolerance-highlights
-status: designed
+status: implementing
 created: "2026-12-08"
 summary: Add a Safe, Balanced, and Longshot risk-tolerance toggle to the Cleanest builds highlights strip so members can steer auto-suggestions toward higher Hit chance or higher payout without sacrificing Price tag quality or construction hygiene.
 accepted_by:

@@ -477,17 +477,284 @@ func TestSelectHighlightsFitLatencyBudget(t *testing.T) {
 	if os.Getenv("CI") != "" {
 		budget = 250 * time.Millisecond
 	}
-	var best time.Duration
-	for i := range 3 {
-		start := time.Now()
-		set := board.SelectHighlights(rows, games, stats, opts)
-		elapsed := time.Since(start)
-		assert.LessOrEqual(t, len(set.Legs), 3)
-		if i == 0 || elapsed < best {
-			best = elapsed
+	for _, mode := range []board.RiskMode{board.RiskBalanced, board.RiskSafe, board.RiskLongshot} {
+		modeOpts := opts
+		modeOpts.RiskMode = mode
+		var best time.Duration
+		for i := range 3 {
+			start := time.Now()
+			set := board.SelectHighlights(rows, games, stats, modeOpts)
+			elapsed := time.Since(start)
+			assert.LessOrEqual(t, len(set.Legs), 3)
+			if i == 0 || elapsed < best {
+				best = elapsed
+			}
+		}
+		if !boardRaceDetectorEnabled {
+			assert.Less(t, best, budget, "risk mode %q exceeded latency budget", mode)
 		}
 	}
-	if !boardRaceDetectorEnabled {
-		assert.Less(t, best, budget)
+}
+
+func addQuoteWithImplied(
+	games map[string]analyzer.Game,
+	gameID, market, team, player string,
+	line, medianImplied float64,
+) {
+	game := games[gameID]
+	if game.Quotes == nil {
+		game.Quotes = make(map[analyzer.SharpLineKey]analyzer.MarketQuote)
 	}
+	game.Quotes[analyzer.SharpLineKey{
+		MarketType: market,
+		Team:       team,
+		PlayerName: db.NormalizePlayerName(player),
+		Side:       "OVER",
+		HasLine:    true,
+		LineScaled: int64(math.Round(line * 1e6)),
+	}] = analyzer.MarketQuote{MedianImplied: medianImplied, HoldPct: 0.04, BookCount: 4}
+	games[gameID] = game
+}
+
+func TestParseRiskMode(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, board.RiskSafe, board.ParseRiskMode("safe"))
+	assert.Equal(t, board.RiskSafe, board.ParseRiskMode("  SAFE "))
+	assert.Equal(t, board.RiskLongshot, board.ParseRiskMode("longshot"))
+	assert.Equal(t, board.RiskLongshot, board.ParseRiskMode("LongShot"))
+	assert.Equal(t, board.RiskBalanced, board.ParseRiskMode("balanced"))
+	assert.Equal(t, board.RiskBalanced, board.ParseRiskMode(""))
+	assert.Equal(t, board.RiskBalanced, board.ParseRiskMode("bogus"))
+}
+
+func TestSelectHighlightsRiskModes(t *testing.T) {
+	t.Parallel()
+
+	t.Run("balanced matches zero-value default", func(t *testing.T) {
+		t.Parallel()
+
+		games, rows := highlightFixture()
+		def := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:       3,
+			MaxParlays:    2,
+			ExcludePicked: true,
+		})
+		bal := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:       3,
+			MaxParlays:    2,
+			ExcludePicked: true,
+			RiskMode:      board.RiskBalanced,
+		})
+		assert.Equal(t, def, bal)
+	})
+
+	t.Run("safe prefers higher hit chance good price and caps combos at 2 legs", func(t *testing.T) {
+		t.Parallel()
+
+		games := map[string]analyzer.Game{
+			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+			"g2": {ID: "g2", Home: "KC", Away: "LV"},
+			"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+		}
+		addQuoteWithImplied(games, "g1", "PASS_YDS", "BUF", "Josh Allen", 225.5, 0.67)
+		addQuoteWithImplied(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 42.5, 0.60)
+		addQuoteWithImplied(games, "g3", "RUSH_YDS", "PHI", "Saquon Barkley", 85.5, 0.70)
+		addQuoteWithImplied(games, "g1", "ANYTIME_TD", "BUF", "James Cook", 0.5, 0.38)
+
+		rows := []board.Row{
+			{
+				GameID: "g1", Market: "PASS_YDS", Team: "BUF", PlayerID: "qb1", PlayerName: "Josh Allen",
+				Side: "OVER", Line: new(225.5), Odds: -180,
+			},
+			{
+				GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr1", PlayerName: "Xavier Worthy",
+				Side: "OVER", Line: new(42.5), Odds: -135,
+			},
+			{
+				GameID: "g3", Market: "RUSH_YDS", Team: "PHI", PlayerID: "rb1", PlayerName: "Saquon Barkley",
+				Side: "OVER", Line: new(85.5), Odds: -200,
+			},
+			{
+				GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "rb2", PlayerName: "James Cook",
+				Side: "OVER", Line: new(0.5), Odds: 185,
+			},
+			{
+				GameID: "g2", Market: "PASS_YDS", Team: "KC", PlayerID: "qb2", PlayerName: "Patrick Mahomes",
+				Side: "OVER", Line: new(255.5), Odds: -500,
+			},
+		}
+
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    3,
+			MaxParlays: 2,
+			RiskMode:   board.RiskSafe,
+		})
+
+		require.Len(t, got.Legs, 3)
+		assert.Equal(t, "Saquon Barkley", got.Legs[0].Row.PlayerName)
+		assert.Equal(t, "Josh Allen", got.Legs[1].Row.PlayerName)
+		assert.Equal(t, "Xavier Worthy", got.Legs[2].Row.PlayerName)
+		for _, leg := range got.Legs {
+			assert.Equal(t, analyzer.PriceTagGood, leg.Report.Value.Tag)
+			assert.GreaterOrEqual(t, leg.Report.Hit.Prob, 0.55)
+			assert.NotEqual(t, -500, leg.Row.Odds, "Rip Off chalk never surfaces in Safe mode")
+		}
+
+		require.NotEmpty(t, got.Parlays)
+		for _, p := range got.Parlays {
+			assert.Len(t, p.Legs, 2, "Safe mode caps combos to 2 legs")
+		}
+	})
+
+	t.Run("safe widens to 45% and Fair Price fallback but never admits Rip Off", func(t *testing.T) {
+		t.Parallel()
+
+		games := map[string]analyzer.Game{
+			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+			"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		}
+		addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 48.5, 0.51)
+		addQuoteWithImplied(games, "g2", "RUSH_YDS", "KC", "Isiah Pacheco", 55.5, 0.59)
+
+		rows := []board.Row{
+			{
+				GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "wr1", PlayerName: "Khalil Shakir",
+				Side: "OVER", Line: new(48.5), Odds: 110,
+			},
+			{
+				GameID: "g2", Market: "RUSH_YDS", Team: "KC", PlayerID: "rb1", PlayerName: "Isiah Pacheco",
+				Side: "OVER", Line: new(55.5), Odds: -160,
+			},
+			{
+				GameID: "g2", Market: "PASS_YDS", Team: "KC", PlayerID: "qb2", PlayerName: "Patrick Mahomes",
+				Side: "OVER", Line: new(255.5), Odds: -500,
+			},
+		}
+
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    3,
+			MaxParlays: -1,
+			RiskMode:   board.RiskSafe,
+		})
+
+		require.Len(t, got.Legs, 2, "Good Price >=45% and Fair Price >=55% surface; Rip Off is excluded")
+		assert.Equal(t, "Khalil Shakir", got.Legs[0].Row.PlayerName)
+		assert.Equal(t, analyzer.PriceTagGood, got.Legs[0].Report.Value.Tag)
+		assert.Equal(t, "Isiah Pacheco", got.Legs[1].Row.PlayerName)
+		assert.Equal(t, analyzer.PriceTagFair, got.Legs[1].Report.Value.Tag)
+	})
+
+	t.Run("longshot prefers <=40% Good Price and widens to <50%", func(t *testing.T) {
+		t.Parallel()
+
+		games := map[string]analyzer.Game{
+			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+			"g2": {ID: "g2", Home: "KC", Away: "LV"},
+			"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+		}
+		addQuoteWithImplied(games, "g1", "ANYTIME_TD", "BUF", "James Cook", 0.5, 0.39)
+		addQuoteWithImplied(games, "g2", "ANYTIME_TD", "KC", "Xavier Worthy", 0.5, 0.34)
+		addQuoteWithImplied(games, "g3", "REC_YDS", "PHI", "A.J. Brown", 85.5, 0.51)
+		addQuoteWithImplied(games, "g3", "PASS_YDS", "PHI", "Jalen Hurts", 225.5, 0.67)
+
+		rows := []board.Row{
+			{
+				GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "rb1", PlayerName: "James Cook",
+				Side: "OVER", Line: new(0.5), Odds: 175,
+			},
+			{
+				GameID: "g2", Market: "ANYTIME_TD", Team: "KC", PlayerID: "wr1", PlayerName: "Xavier Worthy",
+				Side: "OVER", Line: new(0.5), Odds: 220,
+			},
+			{
+				GameID: "g3", Market: "REC_YDS", Team: "PHI", PlayerID: "wr2", PlayerName: "A.J. Brown",
+				Side: "OVER", Line: new(85.5), Odds: 110,
+			},
+			{
+				GameID: "g3", Market: "PASS_YDS", Team: "PHI", PlayerID: "qb1", PlayerName: "Jalen Hurts",
+				Side: "OVER", Line: new(225.5), Odds: -180,
+			},
+		}
+
+		// With MaxLegs: 2, both <=40% legs satisfy the target without widening.
+		strict := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    2,
+			MaxParlays: -1,
+			RiskMode:   board.RiskLongshot,
+		})
+		require.Len(t, strict.Legs, 2)
+		for _, leg := range strict.Legs {
+			assert.Equal(t, analyzer.PriceTagGood, leg.Report.Value.Tag)
+			assert.LessOrEqual(t, leg.Report.Hit.Prob, 0.40)
+		}
+
+		// With MaxLegs: 3, it widens to <50% to include A.J. Brown (+110), while
+		// still excluding the -180 favorite Jalen Hurts.
+		widened := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    3,
+			MaxParlays: 2,
+			RiskMode:   board.RiskLongshot,
+		})
+		require.Len(t, widened.Legs, 3)
+		for _, leg := range widened.Legs {
+			assert.Less(t, leg.Report.Hit.Prob, 0.50)
+			assert.NotEqual(t, "Jalen Hurts", leg.Row.PlayerName)
+		}
+		require.NotEmpty(t, widened.Parlays)
+	})
+
+	t.Run("fit path respects RiskMode while dropping Red and lifting Green", func(t *testing.T) {
+		t.Parallel()
+
+		games := map[string]analyzer.Game{
+			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+			"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		}
+		addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 55.5, 0.63)
+		addQuoteWithImplied(games, "g1", "RUSH_YDS", "BUF", "James Cook", 65.5, 0.63)
+		addQuoteWithImplied(games, "g2", "SPREAD", "KC", "", -3.5, 0.63)
+		addQuoteWithImplied(games, "g2", "ANYTIME_TD", "KC", "Travis Kelce", 0.5, 0.38)
+
+		slipLeg := analyzer.Leg{
+			ID: 1, Owner: "Ada", GameID: "g1", Market: "PASS_YDS", Team: "BUF",
+			PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: new(255.5), Odds: -110,
+		}
+
+		rows := []board.Row{
+			{
+				GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "shakir", PlayerName: "Khalil Shakir",
+				Side: "OVER", Line: new(55.5), Odds: -150,
+			},
+			{
+				GameID: "g1", Market: "RUSH_YDS", Team: "BUF", PlayerID: "cook", PlayerName: "James Cook",
+				Side: "OVER", Line: new(65.5), Odds: -150,
+			},
+			{
+				GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.5), Odds: -150,
+			},
+			{
+				GameID: "g2", Market: "ANYTIME_TD", Team: "KC", PlayerID: "kelce", PlayerName: "Travis Kelce",
+				Side: "OVER", Line: new(0.5), Odds: 185,
+			},
+		}
+
+		safeFit := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:  3,
+			RiskMode: board.RiskSafe,
+			SlipLegs: []analyzer.Leg{slipLeg},
+		})
+		require.Len(t, safeFit.Legs, 2, "Red RUSH_YDS drops and longshot Travis Kelce is outside Safe window")
+		assert.Equal(t, "Khalil Shakir", safeFit.Legs[0].Row.PlayerName)
+		assert.Contains(t, safeFit.Legs[0].Reason, "Pass-catch stack")
+		assert.Equal(t, "KC", safeFit.Legs[1].Row.Team)
+
+		longFit := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:  3,
+			RiskMode: board.RiskLongshot,
+			SlipLegs: []analyzer.Leg{slipLeg},
+		})
+		require.Len(t, longFit.Legs, 1)
+		assert.Equal(t, "Travis Kelce", longFit.Legs[0].Row.PlayerName)
+	})
 }

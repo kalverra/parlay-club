@@ -160,7 +160,7 @@ and existing linter guardrails)
 
 Risk: low (pure in-memory selection over cached signals with deterministic unit and latency tests)
 
-- [ ] Add `board.RiskMode` (`RiskBalanced`, `RiskSafe`, `RiskLongshot`), `ParseRiskMode`, and
+- [x] Add `board.RiskMode` (`RiskBalanced`, `RiskSafe`, `RiskLongshot`), `ParseRiskMode`, and
       `HighlightOptions.RiskMode` in `internal/board/highlights.go`, implementing Safe (higher Hit chance, `Fair Price`
       fallback, never `Rip Off`, 2-leg combo cap), Balanced (existing default), and Longshot (longer-payout `Good Price`
       pool) across both standalone and `SlipLegs` fit paths, with unit and latency tests in
