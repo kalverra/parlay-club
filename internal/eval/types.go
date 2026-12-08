@@ -185,6 +185,23 @@ type PairDiscoverySummary struct {
 	GreenCandidates     []PairCorrelationRow `json:"green_candidates"`
 }
 
+// PolicyBacktestRow summarizes simulated weekly parlay outcomes for one
+// deterministic construction policy over archived closing odds.
+type PolicyBacktestRow struct {
+	Policy           string  `json:"policy"`
+	Label            string  `json:"label"`
+	LegCount         int     `json:"leg_count"`
+	Slips            int     `json:"slips"`
+	WonSlips         int     `json:"won_slips"`
+	LostSlips        int     `json:"lost_slips"`
+	HitPct           float64 `json:"hit_pct"`
+	AvgPayoutDecimal float64 `json:"avg_payout_decimal"`
+	AvgTicketHoldPct float64 `json:"avg_ticket_hold_pct"`
+	HoldSamples      int     `json:"hold_samples"`
+	UnitsPL          float64 `json:"units_pl"`
+	ROIPct           float64 `json:"roi_pct"`
+}
+
 // Report is the complete offline evaluation output for a MarketSlate.
 type Report struct {
 	Coverage           DataCoverage            `json:"coverage"`
@@ -193,4 +210,5 @@ type Report struct {
 	PriceTagEfficiency []PriceTagEfficiencyRow `json:"price_tag_efficiency"`
 	LinterCorrelations []LinterCorrelationRow  `json:"linter_correlations"`
 	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
+	PolicyBacktests    []PolicyBacktestRow     `json:"policy_backtests"`
 }

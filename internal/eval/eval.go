@@ -33,6 +33,7 @@ func EvaluateSlateWithOptions(slate MarketSlate, opts Options) Report {
 		PriceTagEfficiency: buildPriceTagEfficiency(allLegs),
 		LinterCorrelations: buildLinterCorrelations(slate),
 		PairDiscovery:      buildPairDiscovery(slate, opts.MinPairSamples),
+		PolicyBacktests:    buildPolicyBacktests(slate),
 	}
 }
 

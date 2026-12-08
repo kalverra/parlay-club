@@ -830,3 +830,194 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 	assert.Empty(t, strict.PairDiscovery.RedCandidates)
 	assert.Empty(t, strict.PairDiscovery.GreenCandidates)
 }
+
+func TestPolicyBacktesting(t *testing.T) {
+	t.Parallel()
+
+	empty := eval.EvaluateSlate(eval.MarketSlate{})
+	require.Len(t, empty.PolicyBacktests, 9)
+	for _, row := range empty.PolicyBacktests {
+		assert.Equal(t, 0, row.Slips, "policy %s should have 0 slips on empty slate", row.Policy)
+	}
+
+	var games []eval.EvaluatedGame
+	nextID := int64(1)
+	newLeg := func(
+		gid string,
+		season, week int,
+		leg analyzer.Leg,
+		prob float64,
+		band int,
+		tag analyzer.PriceTag,
+		score int,
+		hold float64,
+		res parlay.Result,
+	) eval.EvaluatedLeg {
+		leg.ID = nextID
+		nextID++
+		leg.GameID = gid
+		return eval.EvaluatedLeg{
+			GameID:      gid,
+			Season:      season,
+			WeekNum:     week,
+			Leg:         leg,
+			Result:      res,
+			DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
+			HoldPct:     hold,
+			Family:      eval.MarketFamilyFor(leg.Market),
+			Report: analyzer.LegReport{
+				Hit:   analyzer.HitChance{Prob: prob, Band: band},
+				Value: analyzer.ValueGrade{Tag: tag, Score: score},
+			},
+		}
+	}
+
+	// Build 2 weeks x 4 games = 8 games so every policy (including 4-leg chalk_bloat and 3-leg policies)
+	// assembles multiple deterministic slips across weeks.
+	for week := 1; week <= 2; week++ {
+		for gIdx := 1; gIdx <= 4; gIdx++ {
+			gid := fmt.Sprintf("w%d-g%d", week, gIdx)
+			home := fmt.Sprintf("H%d", gIdx)
+			away := fmt.Sprintf("A%d", gIdx)
+
+			// Alternate outcomes so some slips win and some lose.
+			safeRes := parlay.Won
+			if week == 2 && gIdx >= 3 {
+				safeRes = parlay.Lost
+			}
+			balRes := parlay.Lost
+			if week == 1 && gIdx <= 3 {
+				balRes = parlay.Won
+			}
+			longRes := parlay.Lost
+			if week == 2 && gIdx <= 3 {
+				longRes = parlay.Won
+			}
+			chalkRes := parlay.Won
+			if week == 2 && gIdx == 4 {
+				chalkRes = parlay.Lost
+			}
+			greenRes := parlay.Won
+			if gIdx%2 == 0 {
+				greenRes = parlay.Lost
+			}
+
+			legs := []eval.EvaluatedLeg{
+				// Safe Good Price (also triggers fav_spread_under Red conflict with total UNDER below)
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "SPREAD", Team: home, Side: home, Line: new(-7.5), Odds: -180,
+				}, 0.65, 1, analyzer.PriceTagGood, 92, 0.04, safeRes),
+				// Total UNDER (triggers fav_spread_under Red conflict with SPREAD -7.5)
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "TOTAL", Side: "UNDER", Line: new(44.5), Odds: -105,
+				}, 0.50, 2, analyzer.PriceTagGood, 91, 0.045, balRes),
+				// Longshot Good Price (Anytime TD, high hold)
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "ANYTIME_TD", Team: home, PlayerID: "wr-" + gid,
+					PlayerName: "WR One", Position: "WR", Side: "YES", Odds: 240,
+				}, 0.30, 3, analyzer.PriceTagGood, 90, 0.10, longRes),
+				// High-hold yardage prop (Fair Price)
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "RUSH_YDS", Team: away, PlayerID: "rb-" + gid,
+					PlayerName: "RB Away", Position: "RB", Side: "OVER", Line: new(55.5), Odds: -125,
+				}, 0.50, 2, analyzer.PriceTagFair, 85, 0.09, parlay.Lost),
+				// Chalk Bloat Rip Off
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "ML", Team: home, Odds: -350,
+				}, 0.72, 1, analyzer.PriceTagRipOff, 70, 0.05, chalkRes),
+				// Green-stack pair: PASS_YDS OVER + same-team REC_YDS OVER (Fair Price so it doesn't alter Good Price pools)
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "PASS_YDS", Team: home, PlayerID: "qb-" + gid,
+					PlayerName: "QB Home", Position: "QB", Side: "OVER", Line: new(255.5), Odds: -115,
+				}, 0.50, 2, analyzer.PriceTagFair, 86, 0.08, greenRes),
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "REC_YDS", Team: home, PlayerID: "wr2-" + gid,
+					PlayerName: "WR Two", Position: "WR", Side: "OVER", Line: new(65.5), Odds: -115,
+				}, 0.50, 2, analyzer.PriceTagFair, 86, 0.08, greenRes),
+			}
+
+			games = append(games, eval.EvaluatedGame{
+				Game: analyzer.Game{
+					ID:   gid,
+					Home: home,
+					Away: away,
+				},
+				Season:  2025,
+				WeekNum: week,
+				Legs:    legs,
+			})
+		}
+	}
+
+	slate := eval.MarketSlate{Games: games}
+	reportA := eval.EvaluateSlate(slate)
+	reportB := eval.EvaluateSlate(slate)
+	assert.Equal(t, reportA.PolicyBacktests, reportB.PolicyBacktests, "policy backtesting must be deterministic")
+
+	byPolicy := make(map[string]eval.PolicyBacktestRow, len(reportA.PolicyBacktests))
+	for _, row := range reportA.PolicyBacktests {
+		byPolicy[row.Policy] = row
+	}
+
+	// 2-leg Safe: 2 slips per week x 2 weeks = 4 slips; week 1 both win, week 2 g1+g2 win and g3+g4 lose => 3 won, 1 lost.
+	safe := byPolicy["2leg_safe"]
+	assert.Equal(t, 2, safe.LegCount)
+	assert.Equal(t, 4, safe.Slips)
+	assert.Equal(t, 3, safe.WonSlips)
+	assert.Equal(t, 1, safe.LostSlips)
+	assert.InDelta(t, 75.0, safe.HitPct, 1e-6)
+	assert.Greater(t, safe.AvgPayoutDecimal, 2.0)
+	assert.Positive(t, safe.HoldSamples)
+	assert.Positive(t, safe.AvgTicketHoldPct)
+	assert.Greater(t, safe.UnitsPL, 0.0)
+	assert.Greater(t, safe.ROIPct, 0.0)
+
+	// 3-leg Balanced: 1 slip per week x 2 weeks = 2 slips; week 1 g1+g2+g3 win, week 2 all lose => 1 won, 1 lost.
+	bal := byPolicy["3leg_balanced"]
+	assert.Equal(t, 3, bal.LegCount)
+	assert.Equal(t, 2, bal.Slips)
+	assert.Equal(t, 1, bal.WonSlips)
+	assert.Equal(t, 1, bal.LostSlips)
+	assert.InDelta(t, 50.0, bal.HitPct, 1e-6)
+
+	// 3-leg Longshot: 1 slip per week x 2 weeks = 2 slips; week 1 loses, week 2 g1+g2+g3 win => 1 won, 1 lost.
+	long := byPolicy["3leg_longshot"]
+	assert.Equal(t, 3, long.LegCount)
+	assert.Equal(t, 2, long.Slips)
+	assert.Equal(t, 1, long.WonSlips)
+	assert.Equal(t, 1, long.LostSlips)
+	assert.Greater(t, long.AvgPayoutDecimal, 30.0)
+	assert.Greater(t, long.UnitsPL, 30.0)
+
+	// Cross-game 2-leg: 4 slips total.
+	cross := byPolicy["cross_game_2leg"]
+	assert.Equal(t, 2, cross.LegCount)
+	assert.Equal(t, 4, cross.Slips)
+
+	// Green-stack 2-leg: 1 per game x 8 games = 8 slips; odd games win (4), even games lose (4).
+	green := byPolicy["green_stack"]
+	assert.Equal(t, 2, green.LegCount)
+	assert.Equal(t, 8, green.Slips)
+	assert.Equal(t, 4, green.WonSlips)
+	assert.Equal(t, 4, green.LostSlips)
+
+	// Red-conflict 2-leg: 1 per game x 8 games = 8 slips (fav_spread_under).
+	red := byPolicy["red_conflict"]
+	assert.Equal(t, 2, red.LegCount)
+	assert.Equal(t, 8, red.Slips)
+
+	// Low-hold Game Lines vs High-hold Props: 4 slips each, low-hold has lower ticket hold than high-hold.
+	lowHold := byPolicy["low_hold_game_lines"]
+	highHold := byPolicy["high_hold_props"]
+	assert.Equal(t, 4, lowHold.Slips)
+	assert.Equal(t, 4, highHold.Slips)
+	assert.Less(t, lowHold.AvgTicketHoldPct, highHold.AvgTicketHoldPct)
+
+	// Chalk Bloat: 1 4-leg slip per week x 2 weeks = 2 slips; week 1 wins, week 2 loses.
+	chalk := byPolicy["chalk_bloat"]
+	assert.Equal(t, 4, chalk.LegCount)
+	assert.Equal(t, 2, chalk.Slips)
+	assert.Equal(t, 1, chalk.WonSlips)
+	assert.Equal(t, 1, chalk.LostSlips)
+	assert.Less(t, chalk.AvgPayoutDecimal, 3.0)
+}

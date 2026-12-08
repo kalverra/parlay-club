@@ -231,7 +231,8 @@ external API calls. It opens the SQLite database read-only (`db.OpenReadOnly`), 
 `fetched_at < kickoff`, deduplicates each selection to one median-price canonical line, and grades settled outcomes
 against final scores and archived ESPN boxscores (`grader.GradeLeg`).
 
-Run it with `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--format text|json]`:
+Run it with
+`go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N] [--format text|json]`:
 
 - **Data coverage**: total and final games, pre-kickoff odds and boxscore counts, raw odds rows, canonical legs, and
   settled legs by market so partial archive coverage is never silent.
@@ -242,6 +243,11 @@ Run it with `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-we
   ROI % for `Good Price`, `Fair Price`, and `Rip Off`.
 - **Linter correlation**: empirical joint hit % vs. independent `P(A) * P(B)` and directional lift for 2-leg same-game
   pairs that trigger Red or Green `Lint` codes.
+- **Pair correlation discovery**: structural same-game market-pair archetypes meeting `--min-samples` (default `30`)
+  whose 95% Wilson CI excludes zero lift, grouped into candidate Red conflicts and Green stacks with linter coverage.
+- **Weekly policy backtesting**: deterministic closing-odds parlay simulations across 2-leg Safe, 3-leg Balanced, 3-leg
+  Longshot, Cross-game 2-leg, Green-stack, Red-conflict, Low-hold Game Lines, High-hold Props, and Chalk Bloat policies,
+  reporting hit %, average payout, average ticket hold %, Units P/L, and ROI %.
 
 ## Inputs
 

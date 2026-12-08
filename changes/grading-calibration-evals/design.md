@@ -256,7 +256,7 @@ deterministic multi-week fixture tests)
       favorite/underdog role, and same-team vs. opponent relationship, computing joint hit rate vs. `P(A)*P(B)` with
       `--min-samples` and 95% confidence filtering, and flagging uncovered Red/Green linter candidates) and expose it in
       `cmd/eval` text and JSON output, with deterministic unit tests.
-- [ ] Add deterministic weekly construction-policy backtesting to `internal/eval` and `cmd/eval` (simulating and
+- [x] Add deterministic weekly construction-policy backtesting to `internal/eval` and `cmd/eval` (simulating and
       settling 2-leg Safe, 3-leg Balanced, 3-leg Longshot, Red-conflict, Green-stack, low-hold vs. high-hold, and
       chalk-bloat policies over archived closing odds and reporting hit %, payout, hold %, and Units P/L), with unit
       tests and updated CLI docs in `docs/concepts/analyzer.md`.

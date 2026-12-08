@@ -122,6 +122,7 @@ func writeTextReport(w io.Writer, report eval.Report) error {
 	writePriceTagEfficiency(w, report.PriceTagEfficiency)
 	writeLinterCorrelations(w, report.LinterCorrelations)
 	writePairDiscovery(w, report.PairDiscovery)
+	writePolicyBacktests(w, report.PolicyBacktests)
 	return nil
 }
 
@@ -234,6 +235,31 @@ func writePairDiscovery(w io.Writer, summary eval.PairDiscoverySummary) {
 		summary.MinSamples, summary.EvaluatedArchetypes)
 	writePairDiscoveryGroup(w, "Candidate Red Conflicts", summary.RedCandidates)
 	writePairDiscoveryGroup(w, "Candidate Green Stacks", summary.GreenCandidates)
+	_, _ = fmt.Fprintln(w)
+}
+
+func writePolicyBacktests(w io.Writer, rows []eval.PolicyBacktestRow) {
+	_, _ = fmt.Fprintln(w, "POLICY BACKTESTING (WEEKLY CLOSING ODDS)")
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintln(w, "  (none)")
+		return
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Policy\tLegs\tSlips\tWon\tLost\tHit%\tAvgPayout\tAvgHold%\tUnitsP/L\tROI%")
+	for _, r := range rows {
+		payoutStr := "-"
+		if r.Slips > 0 {
+			payoutStr = fmt.Sprintf("%.2fx", r.AvgPayoutDecimal)
+		}
+		holdStr := "-"
+		if r.HoldSamples > 0 {
+			holdStr = fmt.Sprintf("%.2f%%", r.AvgTicketHoldPct)
+		}
+		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
+			r.Label, r.LegCount, r.Slips, r.WonSlips, r.LostSlips, r.HitPct, payoutStr, holdStr, r.UnitsPL, r.ROIPct)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
 }
 
 func writePairDiscoveryGroup(w io.Writer, label string, rows []eval.PairCorrelationRow) {

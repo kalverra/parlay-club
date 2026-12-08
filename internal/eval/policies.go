@@ -1,0 +1,504 @@
+package eval
+
+import (
+	"cmp"
+	"math"
+	"slices"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/parlay"
+)
+
+const (
+	safeMinHitProb     = 0.55
+	balancedMinHitProb = 0.40
+	balancedMaxHitProb = 0.65
+	longshotMaxHitProb = 0.45
+	lowHoldMaxPct      = 0.055
+	highHoldMinPct     = 0.07
+	chalkBloatMaxDec   = 1.55
+	chalkBloatLegCount = 4
+	defaultTwoLegCount = 2
+	defaultThreeLegCnt = 3
+)
+
+type weekKey struct {
+	season  int
+	weekNum int
+}
+
+type weekSlate struct {
+	key      weekKey
+	games    []EvaluatedGame
+	gamesMap map[string]analyzer.Game
+	primary  map[string][]EvaluatedLeg
+	pool     []EvaluatedLeg
+}
+
+type policyAccum struct {
+	policy      string
+	label       string
+	legCount    int
+	slips       int
+	won         int
+	lost        int
+	payoutSum   float64
+	holdSum     float64
+	holdSamples int
+	unitsPL     float64
+}
+
+func (a *policyAccum) addSlip(legs []EvaluatedLeg, gamesMap map[string]analyzer.Game) {
+	if len(legs) == 0 {
+		return
+	}
+	won := true
+	payout := 1.0
+	rawLegs := make([]analyzer.Leg, len(legs))
+	reports := make([]analyzer.LegReport, len(legs))
+	for i, leg := range legs {
+		if leg.Result != parlay.Won {
+			won = false
+		}
+		payout *= leg.DecimalOdds
+		rawLegs[i] = leg.Leg
+		reports[i] = leg.Report
+	}
+
+	res := parlay.Lost
+	if won {
+		res = parlay.Won
+		a.won++
+	} else {
+		a.lost++
+	}
+
+	a.slips++
+	a.payoutSum += payout
+	a.unitsPL += parlay.Units(res, payout)
+
+	if hold := analyzer.TicketHoldPct(rawLegs, reports, gamesMap); hold > 0 {
+		a.holdSum += hold * 100
+		a.holdSamples++
+	}
+}
+
+func (a *policyAccum) finish() PolicyBacktestRow {
+	row := PolicyBacktestRow{
+		Policy:      a.policy,
+		Label:       a.label,
+		LegCount:    a.legCount,
+		Slips:       a.slips,
+		WonSlips:    a.won,
+		LostSlips:   a.lost,
+		HoldSamples: a.holdSamples,
+		UnitsPL:     a.unitsPL,
+	}
+	if a.slips > 0 {
+		n := float64(a.slips)
+		row.HitPct = 100 * float64(a.won) / n
+		row.AvgPayoutDecimal = a.payoutSum / n
+		row.ROIPct = 100 * a.unitsPL / n
+	}
+	if a.holdSamples > 0 {
+		row.AvgTicketHoldPct = a.holdSum / float64(a.holdSamples)
+	}
+	return row
+}
+
+type crossGamePolicySpec struct {
+	policy   string
+	label    string
+	legCount int
+	avoidRed bool
+	match    func(EvaluatedLeg) bool
+	less     func(a, b EvaluatedLeg) int
+}
+
+// buildPolicyBacktests deterministically assembles and settles simulated
+// weekly parlays under named construction policies over archived closing odds.
+func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
+	weeks := groupWeeks(slate)
+
+	crossSpecs := []crossGamePolicySpec{
+		{
+			policy:   "2leg_safe",
+			label:    "2-leg Safe (Good Price)",
+			legCount: defaultTwoLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood && l.Report.Hit.Prob >= safeMinHitProb
+			},
+			less: compareSafe,
+		},
+		{
+			policy:   "3leg_balanced",
+			label:    "3-leg Balanced (Good Price)",
+			legCount: defaultThreeLegCnt,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				p := l.Report.Hit.Prob
+				return l.Report.Value.Tag == analyzer.PriceTagGood && p >= balancedMinHitProb && p < balancedMaxHitProb
+			},
+			less: compareBalanced,
+		},
+		{
+			policy:   "3leg_longshot",
+			label:    "3-leg Longshot (Good Price)",
+			legCount: defaultThreeLegCnt,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood && l.Report.Hit.Prob < longshotMaxHitProb
+			},
+			less: compareLongshot,
+		},
+		{
+			policy:   "cross_game_2leg",
+			label:    "Cross-game 2-leg (Good Price)",
+			legCount: defaultTwoLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood
+			},
+			less: compareByScoreThenHold,
+		},
+		{
+			policy:   "low_hold_game_lines",
+			label:    "Low-hold Game Lines",
+			legCount: defaultTwoLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Family == FamilyGameLines && l.HoldPct > 0 && l.HoldPct <= lowHoldMaxPct
+			},
+			less: compareLowHold,
+		},
+		{
+			policy:   "high_hold_props",
+			label:    "High-hold Props",
+			legCount: defaultTwoLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				isProp := l.Family == FamilyYardageReceptions || l.Family == FamilyAnytimeTD
+				return isProp && l.HoldPct >= highHoldMinPct
+			},
+			less: compareHighHold,
+		},
+		{
+			policy:   "chalk_bloat",
+			label:    "Chalk Bloat (Rip Off)",
+			legCount: chalkBloatLegCount,
+			avoidRed: false,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagRipOff && l.DecimalOdds < chalkBloatMaxDec
+			},
+			less: compareChalkBloat,
+		},
+	}
+
+	accums := make(map[string]*policyAccum, len(crossSpecs)+2)
+	for _, spec := range crossSpecs {
+		accums[spec.policy] = &policyAccum{
+			policy:   spec.policy,
+			label:    spec.label,
+			legCount: spec.legCount,
+		}
+	}
+	accums["green_stack"] = &policyAccum{
+		policy:   "green_stack",
+		label:    "Green-stack 2-leg",
+		legCount: defaultTwoLegCount,
+	}
+	accums["red_conflict"] = &policyAccum{
+		policy:   "red_conflict",
+		label:    "Red-conflict 2-leg",
+		legCount: defaultTwoLegCount,
+	}
+
+	for _, week := range weeks {
+		for _, spec := range crossSpecs {
+			acc := accums[spec.policy]
+			for _, slip := range assembleCrossGameSlips(week, spec) {
+				acc.addSlip(slip, week.gamesMap)
+			}
+		}
+		for _, slip := range assembleSameGameSlips(week, true) {
+			accums["green_stack"].addSlip(slip, week.gamesMap)
+		}
+		for _, slip := range assembleSameGameSlips(week, false) {
+			accums["red_conflict"].addSlip(slip, week.gamesMap)
+		}
+	}
+
+	order := []string{
+		"2leg_safe",
+		"3leg_balanced",
+		"3leg_longshot",
+		"cross_game_2leg",
+		"green_stack",
+		"red_conflict",
+		"low_hold_game_lines",
+		"high_hold_props",
+		"chalk_bloat",
+	}
+	out := make([]PolicyBacktestRow, 0, len(order))
+	for _, key := range order {
+		out = append(out, accums[key].finish())
+	}
+	return out
+}
+
+func groupWeeks(slate MarketSlate) []weekSlate {
+	byWeek := make(map[weekKey][]EvaluatedGame)
+	for _, g := range slate.Games {
+		k := weekKey{season: g.Season, weekNum: g.WeekNum}
+		byWeek[k] = append(byWeek[k], g)
+	}
+
+	keys := make([]weekKey, 0, len(byWeek))
+	for k := range byWeek {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b weekKey) int {
+		if c := cmp.Compare(a.season, b.season); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.weekNum, b.weekNum)
+	})
+
+	out := make([]weekSlate, 0, len(keys))
+	for _, k := range keys {
+		games := slices.Clone(byWeek[k])
+		slices.SortFunc(games, func(a, b EvaluatedGame) int {
+			return cmp.Compare(a.Game.ID, b.Game.ID)
+		})
+
+		gamesMap := make(map[string]analyzer.Game, len(games))
+		primary := make(map[string][]EvaluatedLeg, len(games))
+		var pool []EvaluatedLeg
+		for _, g := range games {
+			gamesMap[g.Game.ID] = g.Game
+			eligible := filterEligiblePrimaryLegs(g.Legs)
+			primary[g.Game.ID] = eligible
+			pool = append(pool, eligible...)
+		}
+		out = append(out, weekSlate{
+			key:      k,
+			games:    games,
+			gamesMap: gamesMap,
+			primary:  primary,
+			pool:     pool,
+		})
+	}
+	return out
+}
+
+func filterEligiblePrimaryLegs(legs []EvaluatedLeg) []EvaluatedLeg {
+	primary := primaryMarketLegs(legs, nil)
+	out := make([]EvaluatedLeg, 0, len(primary))
+	for _, leg := range primary {
+		if leg.Result != parlay.Won && leg.Result != parlay.Lost {
+			continue
+		}
+		if leg.DecimalOdds <= 1 {
+			continue
+		}
+		p := leg.Report.Hit.Prob
+		if !(p > 0 && p < 1) {
+			continue
+		}
+		out = append(out, leg)
+	}
+	return out
+}
+
+func assembleCrossGameSlips(week weekSlate, spec crossGamePolicySpec) [][]EvaluatedLeg {
+	candidates := make([]EvaluatedLeg, 0, len(week.pool))
+	for _, leg := range week.pool {
+		if spec.match(leg) {
+			candidates = append(candidates, leg)
+		}
+	}
+	if len(candidates) < spec.legCount {
+		return nil
+	}
+	slices.SortFunc(candidates, spec.less)
+
+	usedGames := make(map[string]bool, len(week.games))
+	var slips [][]EvaluatedLeg
+	for {
+		slip := make([]EvaluatedLeg, 0, spec.legCount)
+		slipGames := make(map[string]bool, spec.legCount)
+		for _, cand := range candidates {
+			if usedGames[cand.GameID] || slipGames[cand.GameID] {
+				continue
+			}
+			if spec.avoidRed && wouldAddRedLint(slip, cand, week.gamesMap) {
+				continue
+			}
+			slip = append(slip, cand)
+			slipGames[cand.GameID] = true
+			if len(slip) == spec.legCount {
+				break
+			}
+		}
+		if len(slip) < spec.legCount {
+			break
+		}
+		for gid := range slipGames {
+			usedGames[gid] = true
+		}
+		slips = append(slips, slip)
+	}
+	return slips
+}
+
+func wouldAddRedLint(current []EvaluatedLeg, cand EvaluatedLeg, gamesMap map[string]analyzer.Game) bool {
+	if len(current) == 0 {
+		return false
+	}
+	legs := make([]analyzer.Leg, 0, len(current)+1)
+	for _, l := range current {
+		legs = append(legs, l.Leg)
+	}
+	legs = append(legs, cand.Leg)
+	for _, f := range analyzer.Lint(legs, gamesMap) {
+		if f.Severity == analyzer.LintRed {
+			return true
+		}
+	}
+	return false
+}
+
+// assembleSameGameSlips picks at most one best 2-leg pair per game matching
+// either Green-stack (wantGreen=true, zero Red) or Red-conflict (wantGreen=false).
+func assembleSameGameSlips(week weekSlate, wantGreen bool) [][]EvaluatedLeg {
+	var slips [][]EvaluatedLeg
+	for _, g := range week.games {
+		legs := week.primary[g.Game.ID]
+		if len(legs) < 2 {
+			continue
+		}
+		var bestPair []EvaluatedLeg
+		bestScore := math.MinInt
+		bestHold := math.Inf(1)
+
+		for i := range legs {
+			for j := i + 1; j < len(legs); j++ {
+				legI := legs[i]
+				legJ := legs[j]
+				findings := analyzer.Lint([]analyzer.Leg{legI.Leg, legJ.Leg}, week.gamesMap)
+				hasRed, hasGreen := classifyLintFindings(findings)
+				if wantGreen && (!hasGreen || hasRed) {
+					continue
+				}
+				if !wantGreen && !hasRed {
+					continue
+				}
+				score := legI.Report.Value.Score + legJ.Report.Value.Score
+				hold := legI.HoldPct + legJ.HoldPct
+				if bestPair == nil || score > bestScore || (score == bestScore && hold < bestHold) {
+					bestPair = []EvaluatedLeg{legI, legJ}
+					bestScore = score
+					bestHold = hold
+				}
+			}
+		}
+		if bestPair != nil {
+			slips = append(slips, bestPair)
+		}
+	}
+	return slips
+}
+
+func classifyLintFindings(findings []analyzer.LintFinding) (hasRed, hasGreen bool) {
+	for _, f := range findings {
+		switch f.Severity {
+		case analyzer.LintRed:
+			hasRed = true
+		case analyzer.LintGreen:
+			hasGreen = true
+		}
+	}
+	return hasRed, hasGreen
+}
+
+func compareSafe(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(b.Report.Hit.Prob, a.Report.Hit.Prob); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.HoldPct, b.HoldPct); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
+
+func compareBalanced(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
+		return c
+	}
+	distA := math.Abs(a.Report.Hit.Prob - 0.5)
+	distB := math.Abs(b.Report.Hit.Prob - 0.5)
+	if c := cmp.Compare(distA, distB); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.HoldPct, b.HoldPct); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
+
+func compareLongshot(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.Report.Hit.Prob, b.Report.Hit.Prob); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.HoldPct, b.HoldPct); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
+
+func compareByScoreThenHold(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.HoldPct, b.HoldPct); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
+
+func compareLowHold(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(a.HoldPct, b.HoldPct); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
+
+func compareHighHold(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(b.HoldPct, a.HoldPct); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.Report.Value.Score, b.Report.Value.Score); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
+
+func compareChalkBloat(a, b EvaluatedLeg) int {
+	if c := cmp.Compare(a.Report.Value.Score, b.Report.Value.Score); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.DecimalOdds, b.DecimalOdds); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.Leg.ID, b.Leg.ID)
+}
