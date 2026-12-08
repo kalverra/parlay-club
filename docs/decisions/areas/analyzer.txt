@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Risk-tolerance mode for Cleanest builds highlights](../analyzer/risk-tolerance-highlights.md) (2026-12-08): Add a Safe, Balanced, and Longshot risk-tolerance toggle to the Cleanest builds highlights strip so members can steer auto-suggestions toward higher Hit chance or higher payout without sacrificing Price tag quality or construction hygiene.
 - [Clean-slate grading: risk, value, and a construction linter](../analyzer/clean-slate-grading.md) (2026-12-01): Replace Build grades with a colored Hit chance percent and an A–F Value grade per leg, an A–F Parlay grade with sweat pacing, and a separate construction linter, all from odds math that never grades on win probability.
 - [Replace single-leg Value letters with price tags](../analyzer/leg-value-tags.md) (2026-12-01): Replace single-leg A–F Value grades with three data-calibrated price tags (Good Price, Fair Price, Rip Off) while keeping the underlying score and A–F Parlay grades intact.
 - [Warn on sportsbook-ineligible parlay combinations](../analyzer/parlay-combo-warnings.md) (2026-11-28): Add a dedicated deterministic combination-eligibility rule group to the analyzer that inspects same-game leg pairs for hard blocks and common DK/FD SGP restrictions, and surface those warnings both on the slip and while picking.
