@@ -124,23 +124,30 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
 
-	remFrac := RemainingFraction(game.Status, game.Period, game.Clock)
+	baseRemFrac := RemainingFraction(game.Status, game.Period, game.Clock)
+	sit, hasSit := parseSituation(game.Situation, game.HomeTeam, game.AwayTeam)
+	kickoff := isKickoff(game, baseRemFrac)
+	effRemFrac := effectiveRemainingFraction(game, baseRemFrac, sit, hasSit)
 	p0 := anchorProb(preProb)
 
 	switch market {
 	case "SPREAD":
-		return evaluateSpread(leg, game, preProb, p0, remFrac, clockLabel)
+		epOffset := marginEPOffset(sit, hasSit, kickoff, derefString(leg.Team))
+		return evaluateSpread(leg, game, preProb, p0, effRemFrac, epOffset, clockLabel)
 	case "ML":
-		return evaluateMoneyline(leg, game, preProb, p0, remFrac, clockLabel)
+		epOffset := marginEPOffset(sit, hasSit, kickoff, derefString(leg.Team))
+		return evaluateMoneyline(leg, game, preProb, p0, effRemFrac, epOffset, clockLabel)
 	case "TOTAL":
-		return evaluateTotal(leg, game, preProb, p0, remFrac, clockLabel)
+		epDelta := totalEPDelta(sit, hasSit, kickoff)
+		return evaluateTotal(leg, game, preProb, p0, effRemFrac, epDelta, clockLabel)
 	case "TEAM_TOTAL":
-		return evaluateTeamTotal(leg, game, preProb, p0, remFrac, clockLabel)
+		epDelta := teamTotalEPDelta(sit, hasSit, kickoff, derefString(leg.Team))
+		return evaluateTeamTotal(leg, game, preProb, p0, effRemFrac, epDelta, clockLabel)
 	case "OTHER":
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	default:
 		if db.IsPlayerMarket(market) {
-			return evaluatePlayerProp(market, leg, box, preProb, p0, remFrac, clockLabel)
+			return evaluatePlayerProp(market, leg, box, preProb, p0, baseRemFrac, clockLabel)
 		}
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
@@ -213,7 +220,7 @@ func unavailableLeg(market string, line *float64, preProb float64, clockLabel st
 	}
 }
 
-func evaluateSpread(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
+func evaluateSpread(leg db.Leg, game *db.Game, preProb, p0, remFrac, epOffset float64, clockLabel string) LegProgress {
 	if leg.Line == nil {
 		return unavailableLeg("SPREAD", nil, preProb, clockLabel)
 	}
@@ -224,7 +231,7 @@ func evaluateSpread(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clo
 	}
 
 	line := *leg.Line
-	liveProb := marginLiveProb(float64(teamScore-oppScore), line, p0, remFrac)
+	liveProb := marginLiveProb(float64(teamScore-oppScore), line, epOffset, p0, remFrac)
 	tone := liveTone(liveProb, p0)
 	pct := liveProb * 100
 	statLabel := fmt.Sprintf(
@@ -248,14 +255,19 @@ func evaluateSpread(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clo
 	}
 }
 
-func evaluateMoneyline(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
+func evaluateMoneyline(
+	leg db.Leg,
+	game *db.Game,
+	preProb, p0, remFrac, epOffset float64,
+	clockLabel string,
+) LegProgress {
 	team := derefString(leg.Team)
 	teamScore, oppScore, ok := teamScores(team, game)
 	if !ok {
 		return unavailableLeg("ML", leg.Line, preProb, clockLabel)
 	}
 
-	liveProb := marginLiveProb(float64(teamScore-oppScore), 0, p0, remFrac)
+	liveProb := marginLiveProb(float64(teamScore-oppScore), 0, epOffset, p0, remFrac)
 	tone := liveTone(liveProb, p0)
 	pct := liveProb * 100
 	return LegProgress{
@@ -272,15 +284,15 @@ func evaluateMoneyline(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, 
 	}
 }
 
-func marginLiveProb(rawMargin, line, p0, remFrac float64) float64 {
+func marginLiveProb(rawMargin, line, epOffset, p0, remFrac float64) float64 {
 	muFull := -line + sigmaMargin*normInv(p0)
 	muRem := muFull * remFrac
 	sigmaRem := sigmaMargin * math.Sqrt(remFrac)
 	cur := rawMargin + line
-	return clamp(normCDF((cur+muRem)/sigmaRem), minLiveProb, maxLiveProb)
+	return clamp(normCDF((cur+muRem+epOffset)/sigmaRem), minLiveProb, maxLiveProb)
 }
 
-func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
+func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac, epDelta float64, clockLabel string) LegProgress {
 	if leg.Line == nil || game.HomeScore == nil || game.AwayScore == nil {
 		return unavailableLeg("TOTAL", leg.Line, preProb, clockLabel)
 	}
@@ -292,10 +304,26 @@ func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, cloc
 	cur := float64(*game.HomeScore + *game.AwayScore)
 	line := *leg.Line
 	statLabel := fmt.Sprintf("%s / %s pts", formatFloat(cur), formatFloat(line))
-	return evaluateMonotonicNormalTotal(cur, line, side, sigmaGameTotal, preProb, p0, remFrac, statLabel, clockLabel)
+	return evaluateMonotonicNormalTotal(
+		cur,
+		line,
+		side,
+		sigmaGameTotal,
+		preProb,
+		p0,
+		remFrac,
+		epDelta,
+		statLabel,
+		clockLabel,
+	)
 }
 
-func evaluateTeamTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, clockLabel string) LegProgress {
+func evaluateTeamTotal(
+	leg db.Leg,
+	game *db.Game,
+	preProb, p0, remFrac, epDelta float64,
+	clockLabel string,
+) LegProgress {
 	if leg.Line == nil {
 		return unavailableLeg("TEAM_TOTAL", nil, preProb, clockLabel)
 	}
@@ -312,19 +340,30 @@ func evaluateTeamTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac float64, 
 	cur := float64(teamScore)
 	line := *leg.Line
 	statLabel := fmt.Sprintf("%s %d / %s pts", strings.ToUpper(strings.TrimSpace(team)), teamScore, formatFloat(line))
-	return evaluateMonotonicNormalTotal(cur, line, side, sigmaTeamTotal, preProb, p0, remFrac, statLabel, clockLabel)
+	return evaluateMonotonicNormalTotal(
+		cur,
+		line,
+		side,
+		sigmaTeamTotal,
+		preProb,
+		p0,
+		remFrac,
+		epDelta,
+		statLabel,
+		clockLabel,
+	)
 }
 
 func evaluateMonotonicNormalTotal(
 	cur, line float64,
 	side string,
-	sigmaFull, preProb, p0, remFrac float64,
+	sigmaFull, preProb, p0, remFrac, muDelta float64,
 	statLabel, clockLabel string,
 ) LegProgress {
 	if cur > line {
 		return earlyMonotonicResult(side == "OVER", preProb, statLabel, clockLabel)
 	}
-	return evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
+	return evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, muDelta, statLabel, clockLabel)
 }
 
 func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel string) LegProgress {
@@ -359,7 +398,7 @@ func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel strin
 func evaluateNormalOverUnder(
 	cur, line float64,
 	side string,
-	sigmaFull, preProb, p0, remFrac float64,
+	sigmaFull, preProb, p0, remFrac, muDelta float64,
 	statLabel, clockLabel string,
 ) LegProgress {
 	sigmaRem := sigmaFull * math.Sqrt(remFrac)
@@ -368,14 +407,14 @@ func evaluateNormalOverUnder(
 
 	if side == "OVER" {
 		muFull := line + sigmaFull*normInv(p0)
-		muRem := muFull * remFrac
+		muRem := muFull*remFrac + muDelta
 		liveProb = clamp(normCDF((cur+muRem-line)/sigmaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp(cur/line*100, 0, 100)
 		}
 	} else {
 		muFull := line - sigmaFull*normInv(p0)
-		muRem := muFull * remFrac
+		muRem := muFull*remFrac + muDelta
 		liveProb = clamp(normCDF((line-cur-muRem)/sigmaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp((line-cur)/line*100, 0, 100)
@@ -408,14 +447,14 @@ func teamScores(team string, game *db.Game) (teamScore, oppScore int, ok bool) {
 	if game == nil || game.HomeScore == nil || game.AwayScore == nil {
 		return 0, 0, false
 	}
-	t := strings.ToUpper(strings.TrimSpace(team))
+	t := normalizeTeamAbbrev(team)
 	if t == "" {
 		return 0, 0, false
 	}
 	switch t {
-	case strings.ToUpper(strings.TrimSpace(game.HomeTeam)):
+	case normalizeTeamAbbrev(game.HomeTeam):
 		return *game.HomeScore, *game.AwayScore, true
-	case strings.ToUpper(strings.TrimSpace(game.AwayTeam)):
+	case normalizeTeamAbbrev(game.AwayTeam):
 		return *game.AwayScore, *game.HomeScore, true
 	default:
 		return 0, 0, false

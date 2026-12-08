@@ -215,7 +215,7 @@ symmetry, and fallbacks, while real-world ESPN phrasing relies on fixture covera
       `& Goal`, `& Inches`, midfield `50`, and spot-only fallbacks), `expectedPoints`, and `effectiveRemainingFraction`
       (Q4 conservative clock bleed, neutral in Q1–Q3 and OT), along with unit tests in
       `internal/progress/situation_test.go`.
-- [ ] Wire `parseSituation`, zero-sum / neutral-baselined EP offsets (neutralized at `Q1 15:00` 0–0), and `effRemFrac`
+- [x] Wire `parseSituation`, zero-sum / neutral-baselined EP offsets (neutralized at `Q1 15:00` 0–0), and `effRemFrac`
       into `evaluateSpread`, `evaluateMoneyline`, `evaluateTotal`, and `evaluateTeamTotal` in
       `internal/progress/progress.go` while keeping `GameProgressPct` linear, with unit tests verifying kickoff
       anchoring, Over/Under and Home/Away symmetry, red-zone swings, kneel-down convergence, and missing-situation

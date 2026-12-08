@@ -108,9 +108,9 @@ func evaluatePlayerProp(
 	sigmaFull := spec.cv * math.Max(line, 1.0)
 	var lp LegProgress
 	if spec.monotonic {
-		lp = evaluateMonotonicNormalTotal(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
+		lp = evaluateMonotonicNormalTotal(cur, line, side, sigmaFull, preProb, p0, remFrac, 0, statLabel, clockLabel)
 	} else {
-		lp = evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, statLabel, clockLabel)
+		lp = evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, 0, statLabel, clockLabel)
 	}
 	if unit, ok := propSegmentUnit(market, line); ok {
 		lp.Segments = buildPropSegments(cur, line, side, lp.Tone, unit)

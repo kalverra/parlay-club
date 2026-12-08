@@ -706,3 +706,250 @@ func TestEvaluateSlipScheduledCountAndProbDelta(t *testing.T) {
 		assert.Equal(t, "flat", got.ProbTrend)
 	})
 }
+
+func TestEvaluateLegGameMarketsSituational(t *testing.T) {
+	t.Parallel()
+
+	t.Run("kickoff anchoring ignores opening drive situation", func(t *testing.T) {
+		t.Parallel()
+		kickoffWithSit := &db.Game{
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Status:    db.GameLive,
+			HomeScore: new(0),
+			AwayScore: new(0),
+			Period:    new(1),
+			Clock:     new("15:00"),
+			Situation: new("BUF · 1st & 10 at BUF 25"),
+		}
+		legs := []db.Leg{
+			{MarketType: "SPREAD", Team: new("BUF"), Line: new(-3.5), Odds: -110, Result: parlay.Pending},
+			{MarketType: "ML", Team: new("KC"), Odds: 150, Result: parlay.Pending},
+			{MarketType: "TOTAL", Side: new("OVER"), Line: new(48.5), Odds: -110, Result: parlay.Pending},
+			{MarketType: "TOTAL", Side: new("UNDER"), Line: new(48.5), Odds: -110, Result: parlay.Pending},
+			{
+				MarketType: "TEAM_TOTAL",
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+				Line:       new(25.5),
+				Odds:       -115,
+				Result:     parlay.Pending,
+			},
+		}
+		for _, leg := range legs {
+			got := progress.EvaluateLeg(leg, kickoffWithSit, nil)
+			assert.InDelta(t, got.PreGameProb, got.LiveProb, 1e-6, "market %s", leg.MarketType)
+		}
+	})
+
+	t.Run("home away and over under symmetry at p0=0.50", func(t *testing.T) {
+		t.Parallel()
+		states := []struct {
+			name string
+			game *db.Game
+		}{
+			{
+				name: "red zone",
+				game: &db.Game{
+					HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+					HomeScore: new(17), AwayScore: new(17), Period: new(3), Clock: new("6:00"),
+					Situation: new("BUF · 1st & Goal at KC 5"),
+				},
+			},
+			{
+				name: "backed up 4th and long",
+				game: &db.Game{
+					HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+					HomeScore: new(14), AwayScore: new(17), Period: new(3), Clock: new("6:00"),
+					Situation: new("BUF · 4th & 10 at BUF 20"),
+				},
+			},
+			{
+				name: "late Q4 kneel-down",
+				game: &db.Game{
+					HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+					HomeScore: new(24), AwayScore: new(21), Period: new(4), Clock: new("0:45"),
+					Situation: new("BUF · 1st & 10 at KC 35"),
+				},
+			},
+		}
+
+		for _, st := range states {
+			t.Run(st.name, func(t *testing.T) {
+				t.Parallel()
+				mlHome := progress.EvaluateLeg(
+					db.Leg{MarketType: "ML", Team: new("BUF"), Odds: 100, Result: parlay.Pending},
+					st.game,
+					nil,
+				)
+				mlAway := progress.EvaluateLeg(
+					db.Leg{MarketType: "ML", Team: new("KC"), Odds: 100, Result: parlay.Pending},
+					st.game,
+					nil,
+				)
+				assert.InDelta(t, 1.0, mlHome.LiveProb+mlAway.LiveProb, 1e-6)
+
+				spHome := progress.EvaluateLeg(
+					db.Leg{MarketType: "SPREAD", Team: new("BUF"), Line: new(-3.5), Odds: 100, Result: parlay.Pending},
+					st.game,
+					nil,
+				)
+				spAway := progress.EvaluateLeg(
+					db.Leg{MarketType: "SPREAD", Team: new("KC"), Line: new(3.5), Odds: 100, Result: parlay.Pending},
+					st.game,
+					nil,
+				)
+				assert.InDelta(t, 1.0, spHome.LiveProb+spAway.LiveProb, 1e-6)
+
+				totOver := progress.EvaluateLeg(
+					db.Leg{MarketType: "TOTAL", Side: new("OVER"), Line: new(47.5), Odds: 100, Result: parlay.Pending},
+					st.game,
+					nil,
+				)
+				totUnder := progress.EvaluateLeg(
+					db.Leg{MarketType: "TOTAL", Side: new("UNDER"), Line: new(47.5), Odds: 100, Result: parlay.Pending},
+					st.game,
+					nil,
+				)
+				assert.InDelta(t, 1.0, totOver.LiveProb+totUnder.LiveProb, 1e-6)
+
+				ttOver := progress.EvaluateLeg(
+					db.Leg{
+						MarketType: "TEAM_TOTAL",
+						Team:       new("BUF"),
+						Side:       new("OVER"),
+						Line:       new(24.5),
+						Odds:       100,
+						Result:     parlay.Pending,
+					},
+					st.game,
+					nil,
+				)
+				ttUnder := progress.EvaluateLeg(
+					db.Leg{
+						MarketType: "TEAM_TOTAL",
+						Team:       new("BUF"),
+						Side:       new("UNDER"),
+						Line:       new(24.5),
+						Odds:       100,
+						Result:     parlay.Pending,
+					},
+					st.game,
+					nil,
+				)
+				assert.InDelta(t, 1.0, ttOver.LiveProb+ttUnder.LiveProb, 1e-6)
+			})
+		}
+	})
+
+	t.Run("red zone boosts offense and total vs backed up 4th and long", func(t *testing.T) {
+		t.Parallel()
+		rzGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(19), Period: new(3), Clock: new("5:00"),
+			Situation: new("BUF · 1st & Goal at KC 5"),
+		}
+		backedUpGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(19), Period: new(3), Clock: new("5:00"),
+			Situation: new("BUF · 4th & 10 at BUF 20"),
+		}
+
+		bufML := db.Leg{MarketType: "ML", Team: new("BUF"), Odds: -110, Result: parlay.Pending}
+		bufSpread := db.Leg{MarketType: "SPREAD", Team: new("BUF"), Line: new(-2.5), Odds: -110, Result: parlay.Pending}
+		totOver := db.Leg{MarketType: "TOTAL", Side: new("OVER"), Line: new(48.5), Odds: -110, Result: parlay.Pending}
+		bufTT := db.Leg{
+			MarketType: "TEAM_TOTAL",
+			Team:       new("BUF"),
+			Side:       new("OVER"),
+			Line:       new(24.5),
+			Odds:       -110,
+			Result:     parlay.Pending,
+		}
+		kcTT := db.Leg{
+			MarketType: "TEAM_TOTAL",
+			Team:       new("KC"),
+			Side:       new("OVER"),
+			Line:       new(24.5),
+			Odds:       -110,
+			Result:     parlay.Pending,
+		}
+
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(bufML, rzGame, nil).LiveProb,
+			progress.EvaluateLeg(bufML, backedUpGame, nil).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(bufSpread, rzGame, nil).LiveProb,
+			progress.EvaluateLeg(bufSpread, backedUpGame, nil).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(totOver, rzGame, nil).LiveProb,
+			progress.EvaluateLeg(totOver, backedUpGame, nil).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(bufTT, rzGame, nil).LiveProb,
+			progress.EvaluateLeg(bufTT, backedUpGame, nil).LiveProb,
+		)
+		// KC does not have possession in either state, so KC TEAM_TOTAL receives 0 EP delta in both.
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(kcTT, rzGame, nil).LiveProb,
+			progress.EvaluateLeg(kcTT, backedUpGame, nil).LiveProb,
+			1e-9,
+		)
+	})
+
+	t.Run("kneel-down convergence keeps GameProgressPct linear", func(t *testing.T) {
+		t.Parallel()
+		noSit := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(24), AwayScore: new(21), Period: new(4), Clock: new("0:40"),
+		}
+		kneel := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(24), AwayScore: new(21), Period: new(4), Clock: new("0:40"),
+			Situation: new("BUF · 1st & 10 at KC 35"),
+		}
+		leg := db.Leg{MarketType: "ML", Team: new("BUF"), Odds: -110, Result: parlay.Pending}
+
+		gotNoSit := progress.EvaluateLeg(leg, noSit, nil)
+		gotKneel := progress.EvaluateLeg(leg, kneel, nil)
+
+		wantPct := (1.0 - 40.0/3600.0) * 100.0
+		assert.InDelta(t, wantPct, gotNoSit.GameProgressPct, 1e-6)
+		assert.InDelta(t, wantPct, gotKneel.GameProgressPct, 1e-6)
+		assert.Greater(t, gotKneel.LiveProb, gotNoSit.LiveProb)
+		assert.LessOrEqual(t, gotKneel.LiveProb, 0.99)
+	})
+
+	t.Run("missing or invalid situation falls back cleanly and aliases resolve", func(t *testing.T) {
+		t.Parallel()
+		baseGame := &db.Game{
+			HomeTeam: "WSH", AwayTeam: "HOU", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(14), Period: new(2), Clock: new("4:00"),
+		}
+		badSitGame := &db.Game{
+			HomeTeam: "WSH", AwayTeam: "HOU", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(14), Period: new(2), Clock: new("4:00"),
+			Situation: new("NYJ · 1st & 10 at HOU 25"),
+		}
+		aliasSitGame := &db.Game{
+			HomeTeam: "WSH", AwayTeam: "HOU", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(14), Period: new(2), Clock: new("4:00"),
+			Situation: new("WAS · 1st & Goal at HST 5"),
+		}
+
+		leg := db.Leg{MarketType: "ML", Team: new("WAS"), Odds: -110, Result: parlay.Pending}
+		gotBase := progress.EvaluateLeg(leg, baseGame, nil)
+		gotBad := progress.EvaluateLeg(leg, badSitGame, nil)
+		gotAlias := progress.EvaluateLeg(leg, aliasSitGame, nil)
+
+		assert.InDelta(t, gotBase.LiveProb, gotBad.LiveProb, 1e-9)
+		assert.Greater(t, gotAlias.LiveProb, gotBase.LiveProb)
+	})
+}

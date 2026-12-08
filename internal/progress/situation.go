@@ -295,3 +295,50 @@ func effectiveRemainingFraction(game *db.Game, baseRemFrac float64, sit Situatio
 
 	return clamp(baseRemFrac*bleedFactor, minLiveRemFrac, 1.0)
 }
+
+func isKickoff(game *db.Game, baseRemFrac float64) bool {
+	return game != nil &&
+		game.Period != nil && *game.Period == 1 &&
+		baseRemFrac >= 0.999 &&
+		game.HomeScore != nil && *game.HomeScore == 0 &&
+		game.AwayScore != nil && *game.AwayScore == 0
+}
+
+// marginEPOffset returns the zero-sum expected-points offset for SPREAD and ML:
+// +ep when the leg's team has possession, -ep when the opponent has possession,
+// and 0 at kickoff or when situation is unavailable.
+func marginEPOffset(sit Situation, hasSit, kickoff bool, legTeam string) float64 {
+	if !hasSit || kickoff {
+		return 0
+	}
+	teamNorm := normalizeTeamAbbrev(legTeam)
+	if teamNorm == "" {
+		return 0
+	}
+	ep := expectedPoints(sit)
+	if sit.Possession == teamNorm {
+		return ep
+	}
+	return -ep
+}
+
+// totalEPDelta returns the zero-centered expected-points delta for TOTAL markets.
+func totalEPDelta(sit Situation, hasSit, kickoff bool) float64 {
+	if !hasSit || kickoff {
+		return 0
+	}
+	return clamp(expectedPoints(sit)-neutralDriveEP, -2.0, 4.5)
+}
+
+// teamTotalEPDelta returns the zero-centered expected-points delta for TEAM_TOTAL
+// when the leg's team has possession, and 0 otherwise.
+func teamTotalEPDelta(sit Situation, hasSit, kickoff bool, legTeam string) float64 {
+	if !hasSit || kickoff {
+		return 0
+	}
+	teamNorm := normalizeTeamAbbrev(legTeam)
+	if teamNorm == "" || sit.Possession != teamNorm {
+		return 0
+	}
+	return clamp(expectedPoints(sit)-neutralDriveEP, -1.5, 4.5)
+}
