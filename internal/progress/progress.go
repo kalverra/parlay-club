@@ -147,7 +147,7 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	default:
 		if db.IsPlayerMarket(market) {
-			return evaluatePlayerProp(market, leg, box, preProb, p0, baseRemFrac, clockLabel)
+			return evaluatePlayerProp(market, leg, game, box, preProb, p0, effRemFrac, sit, hasSit, kickoff, clockLabel)
 		}
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
@@ -312,6 +312,7 @@ func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac, epDelta floa
 		preProb,
 		p0,
 		remFrac,
+		1.0,
 		epDelta,
 		statLabel,
 		clockLabel,
@@ -348,6 +349,7 @@ func evaluateTeamTotal(
 		preProb,
 		p0,
 		remFrac,
+		1.0,
 		epDelta,
 		statLabel,
 		clockLabel,
@@ -357,13 +359,25 @@ func evaluateTeamTotal(
 func evaluateMonotonicNormalTotal(
 	cur, line float64,
 	side string,
-	sigmaFull, preProb, p0, remFrac, muDelta float64,
+	sigmaFull, preProb, p0, remFrac, scriptMult, muDelta float64,
 	statLabel, clockLabel string,
 ) LegProgress {
 	if cur > line {
 		return earlyMonotonicResult(side == "OVER", preProb, statLabel, clockLabel)
 	}
-	return evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, muDelta, statLabel, clockLabel)
+	return evaluateNormalOverUnder(
+		cur,
+		line,
+		side,
+		sigmaFull,
+		preProb,
+		p0,
+		remFrac,
+		scriptMult,
+		muDelta,
+		statLabel,
+		clockLabel,
+	)
 }
 
 func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel string) LegProgress {
@@ -398,7 +412,7 @@ func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel strin
 func evaluateNormalOverUnder(
 	cur, line float64,
 	side string,
-	sigmaFull, preProb, p0, remFrac, muDelta float64,
+	sigmaFull, preProb, p0, remFrac, scriptMult, muDelta float64,
 	statLabel, clockLabel string,
 ) LegProgress {
 	sigmaRem := sigmaFull * math.Sqrt(remFrac)
@@ -407,14 +421,14 @@ func evaluateNormalOverUnder(
 
 	if side == "OVER" {
 		muFull := line + sigmaFull*normInv(p0)
-		muRem := muFull*remFrac + muDelta
+		muRem := muFull*remFrac*scriptMult + muDelta
 		liveProb = clamp(normCDF((cur+muRem-line)/sigmaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp(cur/line*100, 0, 100)
 		}
 	} else {
 		muFull := line - sigmaFull*normInv(p0)
-		muRem := muFull*remFrac + muDelta
+		muRem := muFull*remFrac*scriptMult + muDelta
 		liveProb = clamp(normCDF((line-cur-muRem)/sigmaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp((line-cur)/line*100, 0, 100)

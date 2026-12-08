@@ -229,7 +229,7 @@ multipliers and proportional red-zone / FG-range boosts across Normal and Poisso
 Risk: medium (alters live hit-chance numbers across all nine player-prop markets; unit tests check directionality,
 bounds, neutral fallbacks, and kickoff anchoring, while calibration depends on synthetic scenarios)
 
-- [ ] Add `scriptMultiplier` and `scoringPropBoost` in `internal/progress/situation.go` and `resolvePlayerTeam` in
+- [x] Add `scriptMultiplier` and `scoringPropBoost` in `internal/progress/situation.go` and `resolvePlayerTeam` in
       `internal/progress/props.go`, wiring `effRemFrac`, bounded script multipliers, and proportional red-zone
       (`ANYTIME_TD`, `PASS_TDS`) plus FG-range (`KICKER_PTS`) boosts into `evaluatePlayerProp`, `evaluateAnytimeTD`, and
       `evaluatePassTDs` with unit tests covering trailing/leading scripts, OT neutrality, red-zone vs. 4th-down FG

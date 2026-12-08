@@ -665,3 +665,271 @@ func TestEvaluateSlip(t *testing.T) {
 		assert.Equal(t, "Push", got.Summary)
 	})
 }
+
+func TestEvaluatePlayerPropsSituational(t *testing.T) {
+	t.Parallel()
+
+	box := &espn.BoxScore{
+		HasStats: true,
+		Players: []espn.PlayerBoxStats{
+			{
+				PlayerID:    "qb1",
+				DisplayName: "Josh Allen",
+				TeamAbbrev:  "BUF",
+				Passing:     espn.PassingStats{PassingYards: 180, PassingTDs: 1},
+			},
+			{
+				PlayerID:    "rb1",
+				DisplayName: "James Cook",
+				TeamAbbrev:  "BUF",
+				Rushing:     espn.RushingStats{RushingAttempts: 12, RushingYards: 55},
+			},
+			{
+				PlayerID:    "k1",
+				DisplayName: "Tyler Bass",
+				TeamAbbrev:  "BUF",
+				Kicking:     espn.KickingStats{FieldGoalsMade: 1, ExtraPointsMade: 2},
+			},
+		},
+	}
+
+	t.Run("kickoff anchoring ignores opening drive situation", func(t *testing.T) {
+		t.Parallel()
+		kickoff := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(0), AwayScore: new(0), Period: new(1), Clock: new("15:00"),
+			Situation: new("BUF · 1st & 10 at BUF 25"),
+		}
+		emptyBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{PlayerID: "qb1", DisplayName: "Josh Allen", TeamAbbrev: "BUF"},
+				{PlayerID: "rb1", DisplayName: "James Cook", TeamAbbrev: "BUF"},
+				{PlayerID: "k1", DisplayName: "Tyler Bass", TeamAbbrev: "BUF"},
+			},
+		}
+		legs := []db.Leg{
+			{
+				MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(255.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "RUSH_YDS", PlayerID: new("rb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(64.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "PASS_TDS", PlayerID: new("qb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "ANYTIME_TD", PlayerID: new("rb1"), Team: new("BUF"),
+				Side: new("YES"), Odds: 120, Result: parlay.Pending,
+			},
+			{
+				MarketType: "KICKER_PTS", PlayerID: new("k1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(7.5), Odds: -110, Result: parlay.Pending,
+			},
+		}
+		for _, leg := range legs {
+			got := progress.EvaluateLeg(leg, kickoff, emptyBox)
+			assert.InDelta(t, got.PreGameProb, got.LiveProb, 1e-4, "market %s", leg.MarketType)
+		}
+	})
+
+	t.Run("trailing vs leading game scripts in Q4", func(t *testing.T) {
+		t.Parallel()
+		trailing := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(28), Period: new(4), Clock: new("10:00"),
+		}
+		tied := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(21), AwayScore: new(21), Period: new(4), Clock: new("10:00"),
+		}
+		leading := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(28), AwayScore: new(14), Period: new(4), Clock: new("10:00"),
+		}
+
+		passYds := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(255.5), Odds: -110, Result: parlay.Pending,
+		}
+		passTDs := db.Leg{
+			MarketType: "PASS_TDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+		}
+		rushAtt := db.Leg{
+			MarketType: "RUSH_ATT", PlayerID: new("rb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(16.5), Odds: -110, Result: parlay.Pending,
+		}
+		rushYds := db.Leg{
+			MarketType: "RUSH_YDS", PlayerID: new("rb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(72.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(passYds, trailing, box).LiveProb,
+			progress.EvaluateLeg(passYds, tied, box).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(passTDs, trailing, box).LiveProb,
+			progress.EvaluateLeg(passTDs, tied, box).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(rushAtt, leading, box).LiveProb,
+			progress.EvaluateLeg(rushAtt, trailing, box).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(rushYds, leading, box).LiveProb,
+			progress.EvaluateLeg(rushYds, trailing, box).LiveProb,
+		)
+	})
+
+	t.Run("OT neutrality", func(t *testing.T) {
+		t.Parallel()
+		otTied := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(24), AwayScore: new(24), Period: new(5), Clock: new("8:00"),
+		}
+		otMargin := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(24), AwayScore: new(30), Period: new(5), Clock: new("8:00"),
+		}
+		passYds := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(255.5), Odds: -110, Result: parlay.Pending,
+		}
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(passYds, otTied, box).LiveProb,
+			progress.EvaluateLeg(passYds, otMargin, box).LiveProb,
+			1e-9,
+		)
+	})
+
+	t.Run("red zone vs 4th down FG range boosts", func(t *testing.T) {
+		t.Parallel()
+		neutralDrive := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(17), Period: new(3), Clock: new("6:00"),
+			Situation: new("BUF · 1st & 10 at BUF 25"),
+		}
+		redZone := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(17), Period: new(3), Clock: new("6:00"),
+			Situation: new("BUF · 1st & Goal at KC 5"),
+		}
+		fgRange4th := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(17), Period: new(3), Clock: new("6:00"),
+			Situation: new("BUF · 4th & 8 at KC 22"),
+		}
+
+		rbTD := db.Leg{
+			MarketType: "ANYTIME_TD", PlayerID: new("rb1"), Team: new("BUF"),
+			Side: new("YES"), Odds: 120, Result: parlay.Pending,
+		}
+		passTDs := db.Leg{
+			MarketType: "PASS_TDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+		}
+		kickerPts := db.Leg{
+			MarketType: "KICKER_PTS", PlayerID: new("k1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(7.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(rbTD, redZone, box).LiveProb,
+			progress.EvaluateLeg(rbTD, neutralDrive, box).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(passTDs, redZone, box).LiveProb,
+			progress.EvaluateLeg(passTDs, neutralDrive, box).LiveProb,
+		)
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(kickerPts, fgRange4th, box).LiveProb,
+			progress.EvaluateLeg(kickerPts, neutralDrive, box).LiveProb,
+		)
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(rbTD, fgRange4th, box).LiveProb,
+			progress.EvaluateLeg(rbTD, neutralDrive, box).LiveProb,
+			1e-9,
+		)
+	})
+
+	t.Run("leg.Team nil resolution and unknown-team fallback", func(t *testing.T) {
+		t.Parallel()
+		trailing := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(28), Period: new(4), Clock: new("10:00"),
+		}
+		tied := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(21), AwayScore: new(21), Period: new(4), Clock: new("10:00"),
+		}
+
+		withTeam := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(255.5), Odds: -110, Result: parlay.Pending,
+		}
+		nilTeamViaBox := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"),
+			Side: new("OVER"), Line: new(255.5), Odds: -110, Result: parlay.Pending,
+		}
+		nilTeamViaTag := db.Leg{
+			MarketType: "PASS_TDS", PlayerName: new("Absent QB (BUF)"),
+			Side: new("OVER"), Line: new(0.5), Odds: -150, Result: parlay.Pending,
+		}
+		unknownTeam := db.Leg{
+			MarketType: "PASS_TDS", PlayerName: new("Absent QB (NYJ)"),
+			Side: new("OVER"), Line: new(0.5), Odds: -150, Result: parlay.Pending,
+		}
+
+		// nil leg.Team resolves via box.Players[i].TeamAbbrev.
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(withTeam, trailing, box).LiveProb,
+			progress.EvaluateLeg(nilTeamViaBox, trailing, box).LiveProb,
+			1e-9,
+		)
+		// Absent player with (BUF) tag resolves via StripPlayerTag and gets trailing boost vs tied.
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(nilTeamViaTag, trailing, box).LiveProb,
+			progress.EvaluateLeg(nilTeamViaTag, tied, box).LiveProb,
+		)
+		// Unknown team falls back neutrally: trailing matches tied.
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(unknownTeam, trailing, box).LiveProb,
+			progress.EvaluateLeg(unknownTeam, tied, box).LiveProb,
+			1e-9,
+		)
+	})
+
+	t.Run("Over/Under symmetry at p0=0.50 under trailing script", func(t *testing.T) {
+		t.Parallel()
+		trailing := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(28), Period: new(4), Clock: new("10:00"),
+		}
+		over := progress.EvaluateLeg(db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(255.5), Odds: 100, Result: parlay.Pending,
+		}, trailing, box)
+		under := progress.EvaluateLeg(db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("UNDER"), Line: new(255.5), Odds: 100, Result: parlay.Pending,
+		}, trailing, box)
+		assert.InDelta(t, 1.0, over.LiveProb+under.LiveProb, 1e-6)
+	})
+}

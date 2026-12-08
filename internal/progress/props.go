@@ -37,8 +37,11 @@ var propSpecs = map[string]propSpec{
 func evaluatePlayerProp(
 	market string,
 	leg db.Leg,
+	game *db.Game,
 	box *espn.BoxScore,
 	preProb, p0, remFrac float64,
+	sit Situation,
+	hasSit, kickoff bool,
 	clockLabel string,
 ) LegProgress {
 	side := strings.ToUpper(strings.TrimSpace(derefString(leg.Side)))
@@ -85,13 +88,22 @@ func evaluatePlayerProp(
 	}
 	// Absent players in a populated live box score evaluate with 0 stats rather
 	// than voiding before the game is final.
-	player, _ := grader.FindPlayer(box.Players, playerID, normName, team)
+	player, found := grader.FindPlayer(box.Players, playerID, normName, team)
+
+	playerTeam := resolvePlayerTeam(leg, player, found, game)
+	scriptMult := 1.0
+	if !kickoff && game != nil && game.Period != nil {
+		if margin, ok := playerTeamMargin(playerTeam, game); ok {
+			scriptMult = scriptMultiplier(market, margin, *game.Period)
+		}
+	}
+	boost := scoringPropBoost(market, sit, hasSit, kickoff, playerTeam)
 
 	if market == "ANYTIME_TD" {
-		return evaluateAnytimeTD(player, side, preProb, p0, remFrac, clockLabel)
+		return evaluateAnytimeTD(player, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
 	}
 	if market == "PASS_TDS" {
-		return evaluatePassTDs(player, *leg.Line, side, preProb, p0, remFrac, clockLabel)
+		return evaluatePassTDs(player, *leg.Line, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
 	}
 
 	spec, ok := propSpecs[market]
@@ -106,11 +118,39 @@ func evaluatePlayerProp(
 	line := *leg.Line
 	statLabel := fmt.Sprintf("%s / %s %s", formatFloat(cur), formatFloat(line), spec.unit)
 	sigmaFull := spec.cv * math.Max(line, 1.0)
+	muDelta := 0.0
+	if market == "KICKER_PTS" {
+		muDelta = boost
+	}
 	var lp LegProgress
 	if spec.monotonic {
-		lp = evaluateMonotonicNormalTotal(cur, line, side, sigmaFull, preProb, p0, remFrac, 0, statLabel, clockLabel)
+		lp = evaluateMonotonicNormalTotal(
+			cur,
+			line,
+			side,
+			sigmaFull,
+			preProb,
+			p0,
+			remFrac,
+			scriptMult,
+			muDelta,
+			statLabel,
+			clockLabel,
+		)
 	} else {
-		lp = evaluateNormalOverUnder(cur, line, side, sigmaFull, preProb, p0, remFrac, 0, statLabel, clockLabel)
+		lp = evaluateNormalOverUnder(
+			cur,
+			line,
+			side,
+			sigmaFull,
+			preProb,
+			p0,
+			remFrac,
+			scriptMult,
+			muDelta,
+			statLabel,
+			clockLabel,
+		)
 	}
 	if unit, ok := propSegmentUnit(market, line); ok {
 		lp.Segments = buildPropSegments(cur, line, side, lp.Tone, unit)
@@ -118,10 +158,50 @@ func evaluatePlayerProp(
 	return lp
 }
 
+func resolvePlayerTeam(leg db.Leg, player espn.PlayerBoxStats, found bool, game *db.Game) string {
+	if game == nil {
+		return ""
+	}
+	homeNorm := normalizeTeamAbbrev(game.HomeTeam)
+	awayNorm := normalizeTeamAbbrev(game.AwayTeam)
+	if homeNorm == "" || awayNorm == "" {
+		return ""
+	}
+
+	_, tagTeam := db.StripPlayerTag(derefString(leg.PlayerName))
+	candidates := []string{derefString(leg.Team)}
+	if found {
+		candidates = append(candidates, player.TeamAbbrev)
+	}
+	candidates = append(candidates, tagTeam)
+
+	for _, c := range candidates {
+		norm := normalizeTeamAbbrev(c)
+		if norm != "" && (norm == homeNorm || norm == awayNorm) {
+			return norm
+		}
+	}
+	return ""
+}
+
+func playerTeamMargin(playerTeam string, game *db.Game) (int, bool) {
+	if playerTeam == "" || game == nil || game.HomeScore == nil || game.AwayScore == nil {
+		return 0, false
+	}
+	switch playerTeam {
+	case normalizeTeamAbbrev(game.HomeTeam):
+		return *game.HomeScore - *game.AwayScore, true
+	case normalizeTeamAbbrev(game.AwayTeam):
+		return *game.AwayScore - *game.HomeScore, true
+	default:
+		return 0, false
+	}
+}
+
 func evaluateAnytimeTD(
 	player espn.PlayerBoxStats,
 	side string,
-	preProb, p0, remFrac float64,
+	preProb, p0, remFrac, scriptMult, rzShare float64,
 	clockLabel string,
 ) LegProgress {
 	curTDs := grader.AnytimeTDCount(player)
@@ -135,7 +215,8 @@ func evaluateAnytimeTD(
 		p0Yes = 1.0 - p0
 	}
 	lambdaFull := -math.Log(1.0 - p0Yes)
-	pYes := 1.0 - math.Exp(-lambdaFull*remFrac)
+	lambdaRem := lambdaFull*remFrac*scriptMult + rzShare*lambdaFull
+	pYes := 1.0 - math.Exp(-lambdaRem)
 
 	var liveProb float64
 	var progressPct float64
@@ -166,7 +247,7 @@ func evaluatePassTDs(
 	player espn.PlayerBoxStats,
 	line float64,
 	side string,
-	preProb, p0, remFrac float64,
+	preProb, p0, remFrac, scriptMult, rzShare float64,
 	clockLabel string,
 ) LegProgress {
 	cur := float64(player.Passing.PassingTDs)
@@ -184,7 +265,8 @@ func evaluatePassTDs(
 		kFull := max(int(math.Floor(line))+1, 1)
 		lambdaFull := solvePoissonLambda(kFull, p0)
 		needed := int(math.Floor(line-cur)) + 1
-		liveProb = clamp(poissonTail(needed, lambdaFull*remFrac), minLiveProb, maxLiveProb)
+		lambdaRem := lambdaFull*remFrac*scriptMult + rzShare*lambdaFull
+		liveProb = clamp(poissonTail(needed, lambdaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp(cur/line*100, 0, 100)
 		}
@@ -192,7 +274,8 @@ func evaluatePassTDs(
 		kFull := max(int(math.Ceil(line)), 1)
 		lambdaFull := solvePoissonLambda(kFull, 1.0-p0)
 		needed := int(math.Ceil(line - cur))
-		liveProb = clamp(1.0-poissonTail(needed, lambdaFull*remFrac), minLiveProb, maxLiveProb)
+		lambdaRem := lambdaFull*remFrac*scriptMult + rzShare*lambdaFull
+		liveProb = clamp(1.0-poissonTail(needed, lambdaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp((line-cur)/line*100, 0, 100)
 		}

@@ -342,3 +342,113 @@ func teamTotalEPDelta(sit Situation, hasSit, kickoff bool, legTeam string) float
 	}
 	return clamp(expectedPoints(sit)-neutralDriveEP, -1.5, 4.5)
 }
+
+const (
+	minScriptMult = 0.75
+	maxScriptMult = 1.25
+)
+
+// scriptMultiplier returns a bounded game-script multiplier in [0.75, 1.25]
+// for player props based on the player's team margin and regulation period.
+// Returns 1.0 in Q1, OT, or for non-scripted markets.
+func scriptMultiplier(market string, teamMargin, period int) float64 {
+	var stageWeight float64
+	switch period {
+	case 1:
+		stageWeight = 0.0
+	case 2:
+		stageWeight = 0.35
+	case 3:
+		stageWeight = 0.75
+	case 4:
+		stageWeight = 1.0
+	default:
+		return 1.0
+	}
+
+	m := clamp(float64(teamMargin)/14.0, -1.0, 1.0)
+	mult := 1.0
+
+	switch market {
+	case "PASS_YDS", "PASS_TDS", "REC_YDS", "RECEPTIONS":
+		mult = 1.0 - 0.22*stageWeight*m
+	case "RUSH_YDS", "RUSH_ATT":
+		mult = 1.0 + 0.22*stageWeight*m
+	case "RUSH_REC_YDS":
+		mult = 1.0
+	case "ANYTIME_TD":
+		if period == 4 && teamMargin >= 14 {
+			mult = 0.85
+		}
+	case "KICKER_PTS":
+		if period == 4 {
+			if teamMargin <= -10 {
+				mult = 0.75
+			} else if teamMargin >= 1 && teamMargin <= 13 {
+				mult = 1.10
+			}
+		}
+	}
+
+	return clamp(mult, minScriptMult, maxScriptMult)
+}
+
+// scoringPropBoost returns the situational scoring boost for a player prop when
+// the player's team has possession outside of kickoff.
+// For ANYTIME_TD and PASS_TDS it returns the proportional red-zone share (rzShare)
+// to multiply by lambdaFull; for KICKER_PTS it returns additive expected points.
+func scoringPropBoost(market string, sit Situation, hasSit, kickoff bool, playerTeam string) float64 {
+	if !hasSit || kickoff || playerTeam == "" || sit.Possession != playerTeam {
+		return 0
+	}
+
+	switch market {
+	case "ANYTIME_TD":
+		if sit.YardsToGoal > 20 {
+			return 0
+		}
+		if sit.Down < 1 || sit.Down > 4 || (sit.Down == 4 && sit.Distance > 2) {
+			return 0
+		}
+		t := clamp(float64(20-sit.YardsToGoal)/17.0, 0, 1)
+		rzShare := 0.08 + t*(0.24-0.08)
+		if sit.Down == 3 {
+			rzShare *= 0.5
+		}
+		return rzShare
+
+	case "PASS_TDS":
+		if sit.YardsToGoal > 20 {
+			return 0
+		}
+		if sit.Down < 1 || sit.Down > 4 || (sit.Down == 4 && sit.Distance > 3) {
+			return 0
+		}
+		t := clamp(float64(20-sit.YardsToGoal)/15.0, 0, 1)
+		rzShare := 0.06 + t*(0.18-0.06)
+		if sit.Down == 3 {
+			rzShare *= 0.5
+		}
+		return rzShare
+
+	case "KICKER_PTS":
+		if sit.YardsToGoal > 35 {
+			return 0
+		}
+		t := clamp(float64(35-sit.YardsToGoal)/30.0, 0, 1)
+		switch sit.Down {
+		case 1, 2, 3:
+			return 0.6 + t*(1.3-0.6)
+		case 4:
+			if sit.Distance >= 2 || sit.YardsToGoal > 5 {
+				return 1.8 + t*(2.5-1.8)
+			}
+			return 0.6 + t*(1.3-0.6)
+		default:
+			return 0
+		}
+
+	default:
+		return 0
+	}
+}

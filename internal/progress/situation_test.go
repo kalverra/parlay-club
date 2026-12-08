@@ -352,3 +352,257 @@ func TestEffectiveRemainingFraction(t *testing.T) {
 		assert.InDelta(t, minLiveRemFrac, effectiveRemainingFraction(g, minLiveRemFrac, Situation{}, false), 1e-9)
 	})
 }
+
+func TestScriptMultiplier(t *testing.T) {
+	t.Parallel()
+
+	t.Run("Q1 and OT are always neutral", func(t *testing.T) {
+		t.Parallel()
+		for _, period := range []int{1, 5, 6} {
+			for _, market := range []string{
+				"PASS_YDS", "PASS_TDS", "REC_YDS", "RECEPTIONS",
+				"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "ANYTIME_TD", "KICKER_PTS",
+			} {
+				assert.InDelta(t, 1.0, scriptMultiplier(market, -21, period), 1e-9)
+				assert.InDelta(t, 1.0, scriptMultiplier(market, 21, period), 1e-9)
+			}
+		}
+	})
+
+	t.Run("trailing vs leading passing and rushing in Q4", func(t *testing.T) {
+		t.Parallel()
+		for _, m := range []string{"PASS_YDS", "PASS_TDS", "REC_YDS", "RECEPTIONS"} {
+			assert.InDelta(t, 1.22, scriptMultiplier(m, -14, 4), 1e-9)
+			assert.InDelta(t, 0.78, scriptMultiplier(m, 14, 4), 1e-9)
+		}
+		for _, m := range []string{"RUSH_YDS", "RUSH_ATT"} {
+			assert.InDelta(t, 0.78, scriptMultiplier(m, -14, 4), 1e-9)
+			assert.InDelta(t, 1.22, scriptMultiplier(m, 14, 4), 1e-9)
+		}
+		assert.InDelta(t, 1.0, scriptMultiplier("RUSH_REC_YDS", -14, 4), 1e-9)
+		assert.InDelta(t, 1.0, scriptMultiplier("RUSH_REC_YDS", 14, 4), 1e-9)
+	})
+
+	t.Run("stage weights scale Q2 and Q3", func(t *testing.T) {
+		t.Parallel()
+		assert.InDelta(t, 1.0+0.22*0.35, scriptMultiplier("PASS_YDS", -14, 2), 1e-9)
+		assert.InDelta(t, 1.0+0.22*0.75, scriptMultiplier("PASS_YDS", -14, 3), 1e-9)
+	})
+
+	t.Run("ANYTIME_TD and KICKER_PTS special rules", func(t *testing.T) {
+		t.Parallel()
+		assert.InDelta(t, 0.85, scriptMultiplier("ANYTIME_TD", 14, 4), 1e-9)
+		assert.InDelta(t, 1.0, scriptMultiplier("ANYTIME_TD", 13, 4), 1e-9)
+		assert.InDelta(t, 1.0, scriptMultiplier("ANYTIME_TD", 14, 3), 1e-9)
+
+		assert.InDelta(t, 0.75, scriptMultiplier("KICKER_PTS", -10, 4), 1e-9)
+		assert.InDelta(t, 1.10, scriptMultiplier("KICKER_PTS", 7, 4), 1e-9)
+		assert.InDelta(t, 1.0, scriptMultiplier("KICKER_PTS", 0, 4), 1e-9)
+		assert.InDelta(t, 1.0, scriptMultiplier("KICKER_PTS", 14, 4), 1e-9)
+	})
+}
+
+func TestScoringPropBoost(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ANYTIME_TD red-zone ramp and 3rd/4th down rules", func(t *testing.T) {
+		t.Parallel()
+		assert.InDelta(
+			t,
+			0.24,
+			scoringPropBoost(
+				"ANYTIME_TD",
+				Situation{Possession: "BUF", Down: 1, Distance: 3, YardsToGoal: 3},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.08,
+			scoringPropBoost(
+				"ANYTIME_TD",
+				Situation{Possession: "BUF", Down: 1, Distance: 10, YardsToGoal: 20},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.12,
+			scoringPropBoost(
+				"ANYTIME_TD",
+				Situation{Possession: "BUF", Down: 3, Distance: 3, YardsToGoal: 3},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.24,
+			scoringPropBoost(
+				"ANYTIME_TD",
+				Situation{Possession: "BUF", Down: 4, Distance: 2, YardsToGoal: 2},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.0,
+			scoringPropBoost(
+				"ANYTIME_TD",
+				Situation{Possession: "BUF", Down: 4, Distance: 3, YardsToGoal: 3},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.0,
+			scoringPropBoost(
+				"ANYTIME_TD",
+				Situation{Possession: "BUF", Down: 1, Distance: 10, YardsToGoal: 21},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+	})
+
+	t.Run("PASS_TDS red-zone ramp", func(t *testing.T) {
+		t.Parallel()
+		assert.InDelta(
+			t,
+			0.18,
+			scoringPropBoost(
+				"PASS_TDS",
+				Situation{Possession: "BUF", Down: 1, Distance: 5, YardsToGoal: 5},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.06,
+			scoringPropBoost(
+				"PASS_TDS",
+				Situation{Possession: "BUF", Down: 1, Distance: 10, YardsToGoal: 20},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.09,
+			scoringPropBoost(
+				"PASS_TDS",
+				Situation{Possession: "BUF", Down: 3, Distance: 5, YardsToGoal: 5},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.18,
+			scoringPropBoost(
+				"PASS_TDS",
+				Situation{Possession: "BUF", Down: 4, Distance: 3, YardsToGoal: 3},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.0,
+			scoringPropBoost(
+				"PASS_TDS",
+				Situation{Possession: "BUF", Down: 4, Distance: 4, YardsToGoal: 4},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+	})
+
+	t.Run("KICKER_PTS FG range 4th down vs early downs", func(t *testing.T) {
+		t.Parallel()
+		assert.InDelta(
+			t,
+			1.8+(13.0/30.0)*0.7,
+			scoringPropBoost(
+				"KICKER_PTS",
+				Situation{Possession: "BUF", Down: 4, Distance: 8, YardsToGoal: 22},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			2.5,
+			scoringPropBoost(
+				"KICKER_PTS",
+				Situation{Possession: "BUF", Down: 4, Distance: 5, YardsToGoal: 5},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.95,
+			scoringPropBoost(
+				"KICKER_PTS",
+				Situation{Possession: "BUF", Down: 1, Distance: 10, YardsToGoal: 20},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			0.0,
+			scoringPropBoost(
+				"KICKER_PTS",
+				Situation{Possession: "BUF", Down: 4, Distance: 8, YardsToGoal: 36},
+				true,
+				false,
+				"BUF",
+			),
+			1e-9,
+		)
+	})
+
+	t.Run("requires matching possession, non-kickoff, and valid situation", func(t *testing.T) {
+		t.Parallel()
+		sit := Situation{Possession: "KC", Down: 1, Distance: 5, YardsToGoal: 5}
+		assert.Zero(t, scoringPropBoost("ANYTIME_TD", sit, true, false, "BUF"))
+		assert.Zero(t, scoringPropBoost("ANYTIME_TD", sit, false, false, "KC"))
+		assert.Zero(t, scoringPropBoost("ANYTIME_TD", sit, true, true, "KC"))
+		assert.Zero(t, scoringPropBoost("ANYTIME_TD", sit, true, false, ""))
+	})
+}
