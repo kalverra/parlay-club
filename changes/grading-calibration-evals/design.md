@@ -130,6 +130,26 @@ flowchart LR
 - **CLI (`cmd/eval`):** Accepts `--db`, `--season`, `--from-week`, `--to-week`, and `--format text|json`. Read-only
   SQLite access; zero network calls.
 
+### 3. Pair-correlation discovery and construction-policy backtesting
+
+To discover new construction best practices without data-mining team- or player-specific noise, `internal/eval` adds two
+deterministic offline passes over the same loaded market slate:
+
+- **Same-game market-pair correlation discovery:** Canonicalize every same-game pair of distinct settled legs into a
+  structural archetype keyed by market, side, favorite/underdog role, and same-team vs. opponent relationship (for
+  example, `(fav_spread, same_team_rush_att_over)` or `(pass_yds_over, same_team_rec_yds_over)`). Aggregate empirical
+  joint hit rate vs. independent expectation `P(A) * P(B)`, compute the z-score / 95% confidence interval, and surface
+  only archetypes meeting `--min-samples` (default `30`) whose interval excludes zero—grouped into candidate Red
+  conflicts (negative lift) and candidate Green stacks (positive lift), noting which ones are already covered by
+  `analyzer.Lint`.
+- **Construction-policy backtesting:** For each archived week, deterministically assemble and settle simulated parlays
+  under named construction policies over the closing-odds slate:
+  - 2-leg Safe `Good Price` vs. 3-leg Balanced `Good Price` vs. 3-leg Longshot `Good Price`
+  - Clean `Good Price` builds vs. builds containing a Red linter conflict
+  - Green-stack builds vs. cross-game builds of the same leg count
+  - Low-hold game lines (spreads/totals/ML) vs. high-hold props vs. heavy-chalk `Rip Off` bloat Report simulated slip
+    count, hit %, average payout, average ticket hold %, and flat-stake Units P/L per policy.
+
 ### Trade-offs and rejected options
 
 - **Running market-wide evals inside `cmd/server`:** Rejected. Scanning full-slate archived payloads on a Cloud Run
@@ -156,6 +176,8 @@ flowchart LR
     Brier score, and Price tag ROI.
   - Linter correlation test: synthetic games verify Red conflict pairs and Green stack pairs are detected via
     `analyzer.Lint` and compared against `P(A)*P(B)`.
+  - Pair-discovery & policy-backtest tests: synthetic multi-week slate verifies structural pair grouping,
+    `--min-samples` gating, confidence-bound filtering, and deterministic simulated-slip settlement across policies.
   - CLI smoke test: `cmd/eval` outputs valid text and JSON reports against a temp SQLite fixture DB.
 
 ## Risks
@@ -170,6 +192,10 @@ flowchart LR
 - **Small-sample misreading in the Record Book:** Friends might misread a 3-slip `Parlay A` sample as proof the grade is
   broken. Mitigation: show exact `(N slips / N legs)` counts next to every row and render a clear variance note whenever
   `LowSample` is true.
+- **Multiple-testing noise in pair discovery:** Testing many market-pair archetypes can produce false positives by
+  chance. Mitigation: restrict grouping to structural football archetypes (never team, player, or kickoff-window
+  mining), enforce `--min-samples` (default `30`), report confidence bounds alongside every lift estimate, and treat
+  output as human-reviewed rule candidates rather than auto-enabled rules.
 
 ## TODO
 
@@ -180,7 +206,7 @@ contracts intact)
 
 Risk: low (pure deterministic Go aggregation with comprehensive unit test coverage and no schema changes)
 
-- [ ] Extend `replay.RecordGrades` in `internal/replay/record.go` to retain per-slip `SlipReviewSummary` (Parlay letter,
+- [x] Extend `replay.RecordGrades` in `internal/replay/record.go` to retain per-slip `SlipReviewSummary` (Parlay letter,
       score, ticket hold, Red/Green finding codes) and per-leg `LegReviewSummary` (Price tag, Hit chance prob/band,
       NoVig flag) from `analyzer.ReviewSlip`, keeping existing `Slips` and `Legs` maps unchanged, with unit tests in
       `internal/replay/record_test.go`.
@@ -217,3 +243,20 @@ replay fixtures)
       deterministic unit tests.
 - [ ] Add the offline `cmd/eval` CLI (`--db`, `--season`, `--from-week`, `--to-week`, `--format text|json`) with smoke
       tests, and document its usage and metrics in `docs/concepts/analyzer.md`.
+
+### Phase 4: Market-pair correlation discovery and construction-policy backtesting
+
+Complexity: medium (canonicalizes same-game market pairs into structural archetypes with sample-size and confidence
+bounds and simulates deterministic weekly parlay policies over settled slates)
+
+Risk: low (strictly offline analytical extension to `internal/eval` and `cmd/eval` with no live-path impact, covered by
+deterministic multi-week fixture tests)
+
+- [ ] Add structural same-game market-pair correlation discovery to `internal/eval` (grouping pairs by market, side,
+      favorite/underdog role, and same-team vs. opponent relationship, computing joint hit rate vs. `P(A)*P(B)` with
+      `--min-samples` and 95% confidence filtering, and flagging uncovered Red/Green linter candidates) and expose it in
+      `cmd/eval` text and JSON output, with deterministic unit tests.
+- [ ] Add deterministic weekly construction-policy backtesting to `internal/eval` and `cmd/eval` (simulating and
+      settling 2-leg Safe, 3-leg Balanced, 3-leg Longshot, Red-conflict, Green-stack, low-hold vs. high-hold, and
+      chalk-bloat policies over archived closing odds and reporting hit %, payout, hold %, and Units P/L), with unit
+      tests and updated CLI docs in `docs/concepts/analyzer.md`.

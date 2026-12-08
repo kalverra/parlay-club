@@ -115,7 +115,173 @@ func TestBuildRecordGradesReadsReviewSlip(t *testing.T) {
 
 	// A leg with no replayed game has no Value grade and no Parlay letter.
 	assert.NotContains(t, grades.Slips, noGameID)
+	assert.NotContains(t, grades.SlipSummaries, noGameID)
 	assert.NotContains(t, grades.Legs, dataset.Weeks[0].Slips[3].Legs[0].Leg.ID)
+	noGameLegSummary := grades.LegSummaries[dataset.Weeks[0].Slips[3].Legs[0].Leg.ID]
+	assert.Empty(t, noGameLegSummary.PriceTag)
+	assert.Greater(t, noGameLegSummary.HitChanceProb, 0.0)
+	assert.InDelta(t, parlay.ImpliedProb(-110), noGameLegSummary.HitChanceProb, 1e-6)
+	assert.False(t, noGameLegSummary.NoVig)
+}
+
+func TestBuildRecordGradesPopulatesSummaries(t *testing.T) {
+	t.Parallel()
+
+	gameID := "g-summary-1"
+	passLeg := analyzer.Leg{
+		ID:         101,
+		GameID:     gameID,
+		Market:     "PASS_YDS",
+		Team:       "BUF",
+		PlayerName: "Josh Allen",
+		Side:       "OVER",
+		Line:       new(255.5),
+		Odds:       -110,
+	}
+	recLeg := analyzer.Leg{
+		ID:         102,
+		GameID:     gameID,
+		Market:     "REC_YDS",
+		Team:       "BUF",
+		PlayerName: "Khalil Shakir",
+		Side:       "OVER",
+		Line:       new(55.5),
+		Odds:       -115,
+	}
+	conflictA := analyzer.Leg{
+		ID:     201,
+		GameID: gameID,
+		Market: "ML",
+		Team:   "BUF",
+		Side:   "TEAM",
+		Odds:   -110,
+	}
+	conflictB := analyzer.Leg{
+		ID:     202,
+		GameID: gameID,
+		Market: "ML",
+		Team:   "MIA",
+		Side:   "TEAM",
+		Odds:   -110,
+	}
+
+	passKey := analyzer.SharpLineKey{
+		MarketType: "PASS_YDS",
+		Team:       "BUF",
+		PlayerName: "josh allen",
+		Side:       "OVER",
+		HasLine:    true,
+		LineScaled: 255_500_000,
+	}
+	recKey := analyzer.SharpLineKey{
+		MarketType: "REC_YDS",
+		Team:       "BUF",
+		PlayerName: "khalil shakir",
+		Side:       "OVER",
+		HasLine:    true,
+		LineScaled: 55_500_000,
+	}
+
+	games := map[string]analyzer.Game{
+		gameID: {
+			ID:   gameID,
+			Home: "BUF",
+			Away: "MIA",
+			SharpByLine: map[analyzer.SharpLineKey]analyzer.SharpQuote{
+				passKey: {
+					FairProb:  0.52,
+					Tier:      1,
+					BookCount: 4,
+				},
+			},
+			Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
+				passKey: {
+					MedianImplied: parlay.ImpliedProb(-110),
+					HoldPct:       0.05,
+					BookCount:     4,
+				},
+				recKey: {
+					MedianImplied: parlay.ImpliedProb(-115),
+					HoldPct:       0.06,
+					BookCount:     4,
+				},
+			},
+		},
+	}
+
+	dataset := replay.ReplayDataset{
+		Weeks: []replay.ReplayedWeek{
+			{
+				Season:  2025,
+				WeekNum: 5,
+				Games:   games,
+				Slips: []replay.ReplayedSlip{
+					{
+						SlipID: 1,
+						Result: parlay.Won,
+						Legs: []replay.ReplayedLeg{
+							{Leg: passLeg, Result: parlay.Won, DecimalOdds: parlay.AmericanToDecimal(passLeg.Odds)},
+							{Leg: recLeg, Result: parlay.Won, DecimalOdds: parlay.AmericanToDecimal(recLeg.Odds)},
+						},
+					},
+					{
+						SlipID: 2,
+						Result: parlay.Lost,
+						Legs: []replay.ReplayedLeg{
+							{Leg: conflictA, Result: parlay.Won, DecimalOdds: parlay.AmericanToDecimal(conflictA.Odds)},
+							{
+								Leg:         conflictB,
+								Result:      parlay.Lost,
+								DecimalOdds: parlay.AmericanToDecimal(conflictB.Odds),
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	grades := replay.BuildRecordGrades(dataset)
+
+	greenReview := analyzer.ReviewSlip([]analyzer.Leg{passLeg, recLeg}, games)
+	assert.Equal(t, greenReview.Parlay.Letter, grades.Slips[1])
+	greenSummary, ok := grades.SlipSummaries[1]
+	require.True(t, ok)
+	assert.Equal(t, greenReview.Parlay.Letter, greenSummary.ParlayLetter)
+	assert.Equal(t, greenReview.Parlay.Score, greenSummary.ParlayScore)
+	assert.InDelta(
+		t,
+		analyzer.TicketHoldPct([]analyzer.Leg{passLeg, recLeg}, greenReview.Legs, games),
+		greenSummary.TicketHoldPct,
+		1e-9,
+	)
+	assert.Greater(t, greenSummary.TicketHoldPct, 0.0)
+	assert.Empty(t, greenSummary.RedCodes)
+	assert.Contains(t, greenSummary.GreenCodes, "pass_catch_stack")
+
+	conflictReview := analyzer.ReviewSlip([]analyzer.Leg{conflictA, conflictB}, games)
+	assert.Equal(t, conflictReview.Parlay.Letter, grades.Slips[2])
+	conflictSummary, ok := grades.SlipSummaries[2]
+	require.True(t, ok)
+	assert.Equal(t, conflictReview.Parlay.Letter, conflictSummary.ParlayLetter)
+	assert.Equal(t, conflictReview.Parlay.Score, conflictSummary.ParlayScore)
+	assert.NotEmpty(t, conflictSummary.RedCodes)
+	assert.Empty(t, conflictSummary.GreenCodes)
+
+	passSummary, ok := grades.LegSummaries[passLeg.ID]
+	require.True(t, ok)
+	assert.Equal(t, string(greenReview.Legs[0].Value.Tag), passSummary.PriceTag)
+	assert.Equal(t, grades.Legs[passLeg.ID], passSummary.PriceTag)
+	assert.InDelta(t, 0.52, passSummary.HitChanceProb, 1e-9)
+	assert.Equal(t, greenReview.Legs[0].Hit.Band, passSummary.HitChanceBand)
+	assert.True(t, passSummary.NoVig)
+
+	recSummary, ok := grades.LegSummaries[recLeg.ID]
+	require.True(t, ok)
+	assert.Equal(t, string(greenReview.Legs[1].Value.Tag), recSummary.PriceTag)
+	assert.InDelta(t, greenReview.Legs[1].Hit.Prob, recSummary.HitChanceProb, 1e-9)
+	assert.Equal(t, greenReview.Legs[1].Hit.Band, recSummary.HitChanceBand)
+	assert.False(t, recSummary.NoVig)
 }
 
 func TestCacheGradesMatchBuildRecordGrades(t *testing.T) {

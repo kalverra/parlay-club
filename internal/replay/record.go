@@ -2,12 +2,35 @@ package replay
 
 import "github.com/kalverra/parlay-club/internal/analyzer"
 
+// SlipReviewSummary retains the slip-level replay grade, implied ticket hold,
+// and Red/Green construction finding codes for Record Book transparency.
+type SlipReviewSummary struct {
+	ParlayLetter  string
+	ParlayScore   int
+	TicketHoldPct float64 // implied ticket hold from vig-stack math, 0 when unknown
+	RedCodes      []string
+	GreenCodes    []string
+}
+
+// LegReviewSummary retains the leg-level price tag and hit-chance snapshot
+// from pre-kickoff replay for Record Book transparency.
+type LegReviewSummary struct {
+	PriceTag      string
+	HitChanceProb float64 // fair-reference or implied chance in [0,1]
+	HitChanceBand int     // 1..4 matching analyzer.HitChance.Band
+	NoVig         bool
+}
+
 // RecordGrades holds the Record Book grades for one group and season. Slips
 // carry the Parlay letter built from the replayed pre-kickoff legs, and Legs
-// carry each leg's price tag. A slip or leg with no grade is absent.
+// carry each leg's price tag. SlipSummaries and LegSummaries carry the fuller
+// review snapshots used by Record Book transparency. A slip or leg with no
+// grade is absent.
 type RecordGrades struct {
-	Slips map[int64]string
-	Legs  map[int64]string
+	Slips         map[int64]string
+	Legs          map[int64]string
+	SlipSummaries map[int64]SlipReviewSummary
+	LegSummaries  map[int64]LegReviewSummary
 }
 
 // BuildRecordGrades grades every settled slip in the dataset with ReviewSlip,
@@ -15,8 +38,10 @@ type RecordGrades struct {
 // showed before kickoff. Slips whose replay never loaded a settled leg are skipped.
 func BuildRecordGrades(dataset ReplayDataset) RecordGrades {
 	grades := RecordGrades{
-		Slips: make(map[int64]string, len(dataset.Weeks)),
-		Legs:  make(map[int64]string),
+		Slips:         make(map[int64]string, len(dataset.Weeks)),
+		Legs:          make(map[int64]string),
+		SlipSummaries: make(map[int64]SlipReviewSummary, len(dataset.Weeks)),
+		LegSummaries:  make(map[int64]LegReviewSummary),
 	}
 	for _, week := range dataset.Weeks {
 		for _, slip := range week.Slips {
@@ -28,12 +53,35 @@ func BuildRecordGrades(dataset ReplayDataset) RecordGrades {
 			review := analyzer.ReviewSlip(legs, week.Games)
 			if review.Parlay.Letter != "" {
 				grades.Slips[slip.SlipID] = review.Parlay.Letter
+				var redCodes, greenCodes []string
+				for _, finding := range review.Lints {
+					switch finding.Severity {
+					case analyzer.LintRed:
+						redCodes = append(redCodes, finding.Code)
+					case analyzer.LintGreen:
+						greenCodes = append(greenCodes, finding.Code)
+					}
+				}
+				grades.SlipSummaries[slip.SlipID] = SlipReviewSummary{
+					ParlayLetter:  review.Parlay.Letter,
+					ParlayScore:   review.Parlay.Score,
+					TicketHoldPct: analyzer.TicketHoldPct(legs, review.Legs, week.Games),
+					RedCodes:      redCodes,
+					GreenCodes:    greenCodes,
+				}
 			}
 			for _, report := range review.Legs {
-				if report.Value.Tag == "" {
-					continue
+				if report.Value.Tag != "" {
+					grades.Legs[report.LegID] = string(report.Value.Tag)
 				}
-				grades.Legs[report.LegID] = string(report.Value.Tag)
+				if report.Value.Tag != "" || report.Hit.Prob > 0 {
+					grades.LegSummaries[report.LegID] = LegReviewSummary{
+						PriceTag:      string(report.Value.Tag),
+						HitChanceProb: report.Hit.Prob,
+						HitChanceBand: report.Hit.Band,
+						NoVig:         report.Hit.NoVig,
+					}
+				}
 			}
 		}
 	}

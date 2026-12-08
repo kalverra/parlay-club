@@ -200,33 +200,25 @@ func standardLegPhrase(ticket float64) string {
 	return fmt.Sprintf("%d standard legs", legs)
 }
 
+// TicketHoldPct returns the implied ticket hold as a decimal fraction from
+// vig-stack math across priced legs, or 0 when no leg has both a price and a
+// fair-chance estimate.
+func TicketHoldPct(legs []Leg, reports []LegReport, games map[string]Game) float64 {
+	hold, _, ok := ticketHoldStats(legs, reports, games)
+	if !ok {
+		return 0
+	}
+	return hold
+}
+
 // vigStackRow charges a ticket whose combined hold passes 25%. The hold is one
 // minus the product of each leg's fair chance times its price, using the fair
 // reference when it exists and a baseline-hold estimate otherwise.
 func vigStackRow(legs []Leg, reports []LegReport, games map[string]Game) (Explanation, bool) {
-	product := 1.0
-	counted := 0
-	highHold := 0
-	for i, leg := range legs {
-		decimal := parlay.AmericanToDecimal(leg.Odds)
-		if decimal <= 1 || i >= len(reports) {
-			continue
-		}
-		hold := legHold(leg, games)
-		fair := fairEstimate(leg, reports[i], hold)
-		if fair <= 0 || fair >= 1 {
-			continue
-		}
-		product *= fair * decimal
-		counted++
-		if hold >= parlayHighHoldPct {
-			highHold++
-		}
-	}
-	if counted == 0 {
+	hold, highHold, ok := ticketHoldStats(legs, reports, games)
+	if !ok {
 		return Explanation{}, false
 	}
-	hold := 1 - product
 	if hold*100 <= parlayVigFreePct {
 		return Explanation{}, false
 	}
@@ -241,6 +233,31 @@ func vigStackRow(legs []Leg, reports []LegReport, games map[string]Game) (Explan
 		Impact: impact,
 		Detail: fmt.Sprintf("The book takes %.0f%% across the ticket. %s.", hold*100, highHoldPhrase(highHold)),
 	}, true
+}
+
+func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (hold float64, highHold int, ok bool) {
+	product := 1.0
+	counted := 0
+	for i, leg := range legs {
+		decimal := parlay.AmericanToDecimal(leg.Odds)
+		if decimal <= 1 || i >= len(reports) {
+			continue
+		}
+		h := legHold(leg, games)
+		fair := fairEstimate(leg, reports[i], h)
+		if fair <= 0 || fair >= 1 {
+			continue
+		}
+		product *= fair * decimal
+		counted++
+		if h >= parlayHighHoldPct {
+			highHold++
+		}
+	}
+	if counted == 0 {
+		return 0, 0, false
+	}
+	return 1 - product, highHold, true
 }
 
 // legHold is the measured two-way hold when the game carries a quote, else the

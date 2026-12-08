@@ -1,6 +1,6 @@
 ---
 slug: grading-calibration-evals
-status: designed
+status: implementing
 created: "2026-12-08"
 summary: Add an offline market-wide calibration and linter eval runner over archived odds and outcomes alongside a Record Book transparency view showing how grades, hit chances, and payouts held up.
 accepted_by:
