@@ -33,7 +33,7 @@ func LoadDataset(ctx context.Context, store *db.Store, filter ReplayFilter) (Rep
 	if err != nil {
 		return ReplayDataset{}, fmt.Errorf("load weeks: %w", err)
 	}
-	weeks := filterWeeks(allWeeks, filter)
+	weeks := FilterWeeks(allWeeks, filter)
 
 	var dataset ReplayDataset
 	for _, week := range weeks {
@@ -71,25 +71,25 @@ func loadSlipsWeek(
 	gamesMap := make(map[string]analyzer.Game, len(weekGames))
 	positionByID := make(map[string]string)
 	referencedGames := referencedGamesFromSlips(slips)
-	matchGames := buildMatchGames(weekGames)
-	linesCache := make(map[string]decodedLinesSnapshot)
+	matchGames := BuildMatchGames(weekGames)
+	archiveCache := NewArchiveCache()
 
 	for _, g := range weekGames {
-		converted := buildBasePreKickoffGame(g)
+		converted := BuildBasePreKickoffGame(g)
 
 		if referencedGames[g.ID] {
-			rosterPositions, rosterPlayers := loadArchivedGameRoster(ctx, store, g)
+			rosterPositions, rosterPlayers := LoadArchivedGameRoster(ctx, store, g)
 			mergePositions(positionByID, rosterPositions)
 
-			preKickoffOdds := loadPreKickoffGameOdds(
+			preKickoffOdds := LoadPreKickoffGameOdds(
 				ctx,
 				store,
 				g,
 				matchGames,
 				rosterPlayers,
-				linesCache,
+				archiveCache,
 			)
-			attachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
+			AttachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
 		}
 		gamesMap[g.ID] = converted
 	}
@@ -102,14 +102,16 @@ func loadSlipsWeek(
 	return ReplayedWeek{
 		Season:   week.Season,
 		WeekNum:  week.WeekNum,
-		WeekType: weekTypeLabel(week.SeasonType),
+		WeekType: WeekTypeLabel(week.SeasonType),
 		Games:    gamesMap,
 		Stats:    statsMap,
 		Slips:    slips,
 	}, true, nil
 }
 
-func buildBasePreKickoffGame(g db.Game) analyzer.Game {
+// BuildBasePreKickoffGame reconstructs a scheduled pre-kickoff analyzer.Game
+// from a database game row without any live odds or final-score leakage.
+func BuildBasePreKickoffGame(g db.Game) analyzer.Game {
 	// Reconstruct pre-kickoff game state as scheduled for a stable snapshot.
 	preKickoffGame := g
 	preKickoffGame.Status = db.GameScheduled
@@ -124,7 +126,9 @@ func mergePositions(dst, src map[string]string) {
 	}
 }
 
-func attachPreKickoffOddsSignals(converted *analyzer.Game, g db.Game, preKickoffOdds []db.Odds) {
+// AttachPreKickoffOddsSignals populates sharp benchmarks and market quotes on
+// converted from pre-kickoff odds rows.
+func AttachPreKickoffOddsSignals(converted *analyzer.Game, g db.Game, preKickoffOdds []db.Odds) {
 	if len(preKickoffOdds) == 0 {
 		return
 	}
@@ -151,7 +155,8 @@ func referencedGamesFromSlips(slips []ReplayedSlip) map[string]bool {
 	return referenced
 }
 
-func filterWeeks(weeks []db.Week, filter ReplayFilter) []db.Week {
+// FilterWeeks narrows weeks according to filter and sorts them chronologically.
+func FilterWeeks(weeks []db.Week, filter ReplayFilter) []db.Week {
 	out := make([]db.Week, 0, len(weeks))
 	for _, w := range weeks {
 		if filter.Season != 0 && w.Season != filter.Season {
@@ -177,7 +182,8 @@ func filterWeeks(weeks []db.Week, filter ReplayFilter) []db.Week {
 	return out
 }
 
-func weekTypeLabel(seasonType int) string {
+// WeekTypeLabel returns "POST" for postseason weeks and "REG" otherwise.
+func WeekTypeLabel(seasonType int) string {
 	if seasonType == nflverse.SeasonTypePostseason {
 		return "POST"
 	}
@@ -247,10 +253,10 @@ func isSettledResult(r parlay.Result) bool {
 	return r == parlay.Won || r == parlay.Lost || r == parlay.Push || r == parlay.Void
 }
 
-// loadArchivedGameRoster reads the pre-kickoff ESPN roster snapshots for a
+// LoadArchivedGameRoster reads the pre-kickoff ESPN roster snapshots for a
 // game's two teams. The returned positions are the only player data the review
 // needs; the roster rows resolve archived prop names back to players.
-func loadArchivedGameRoster(
+func LoadArchivedGameRoster(
 	ctx context.Context,
 	store *db.Store,
 	game db.Game,
@@ -307,13 +313,26 @@ func loadArchivedGameRoster(
 	return positions, rosterPlayers
 }
 
+// ArchiveCache memoizes decoded archive snapshots across games in a week or slate.
+type ArchiveCache struct {
+	lines map[string]decodedLinesSnapshot
+}
+
+// NewArchiveCache returns an initialized ArchiveCache.
+func NewArchiveCache() *ArchiveCache {
+	return &ArchiveCache{
+		lines: make(map[string]decodedLinesSnapshot),
+	}
+}
+
 type decodedLinesSnapshot struct {
 	fetchedAt    time.Time
 	events       []odds.Event
 	linesByEvent map[string][]odds.Line
 }
 
-func buildMatchGames(games []db.Game) []odds.MatchGame {
+// BuildMatchGames converts database games into odds.MatchGame entries for event matching.
+func BuildMatchGames(games []db.Game) []odds.MatchGame {
 	out := make([]odds.MatchGame, 0, len(games))
 	for _, g := range games {
 		out = append(out, odds.MatchGame{
@@ -326,16 +345,27 @@ func buildMatchGames(games []db.Game) []odds.MatchGame {
 	return out
 }
 
-func loadPreKickoffGameOdds(
+// LoadPreKickoffGameOdds loads archived game lines and player props fetched
+// strictly before game.Kickoff.
+func LoadPreKickoffGameOdds(
 	ctx context.Context,
 	store *db.Store,
 	game db.Game,
 	matchGames []odds.MatchGame,
 	rosterPlayers []db.RosterPlayer,
-	linesCache map[string]decodedLinesSnapshot,
+	cache *ArchiveCache,
 ) []db.Odds {
 	if game.Kickoff.IsZero() {
 		return nil
+	}
+	var linesCache map[string]decodedLinesSnapshot
+	if cache != nil {
+		if cache.lines == nil {
+			cache.lines = make(map[string]decodedLinesSnapshot)
+		}
+		linesCache = cache.lines
+	} else {
+		linesCache = make(map[string]decodedLinesSnapshot)
 	}
 	return loadArchivedGameOddsAt(
 		ctx,

@@ -1,0 +1,577 @@
+package eval_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/eval"
+	"github.com/kalverra/parlay-club/internal/ingest/archive"
+	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
+	"github.com/kalverra/parlay-club/internal/parlay"
+)
+
+func newTestStore(t *testing.T) *db.Store {
+	t.Helper()
+	database, err := db.Open(":memory:")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = database.Close() })
+	require.NoError(t, db.Migrate(t.Context(), database))
+	store := db.NewStore(database)
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}
+
+func mustArchiveResponse(
+	t *testing.T,
+	store *db.Store,
+	source, key string,
+	fetchedAt time.Time,
+	body []byte,
+) {
+	t.Helper()
+	require.NoError(t, store.SaveAPIResponse(t.Context(), archive.Record{
+		Source:    source,
+		Key:       key,
+		Method:    "GET",
+		URL:       "https://example.test/" + key,
+		Status:    200,
+		FetchedAt: fetchedAt,
+		Body:      body,
+	}))
+}
+
+func TestLoadMarketSlateLeakFreeAndCoverage(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newTestStore(t)
+
+	week1, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
+
+	// g1: Final BUF 27 - MIA 20 (total 47). Has pre-kickoff odds, post-kickoff poison odds, roster, and boxscore.
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:          "g1",
+		WeekID:      week1.ID,
+		OddsEventID: new("evt-buf-mia"),
+		HomeTeam:    "BUF",
+		AwayTeam:    "MIA",
+		HomeName:    "Buffalo Bills",
+		AwayName:    "Miami Dolphins",
+		HomeESPNID:  "2",
+		AwayESPNID:  "15",
+		Kickoff:     kickoff,
+		Status:      db.GameFinal,
+		HomeScore:   new(27),
+		AwayScore:   new(20),
+	})
+	require.NoError(t, err)
+
+	// g2: Final KC 24 - BAL 21, but ONLY post-kickoff odds exist (must be ignored by leak-free guard).
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:          "g2",
+		WeekID:      week1.ID,
+		OddsEventID: new("evt-kc-bal"),
+		HomeTeam:    "KC",
+		AwayTeam:    "BAL",
+		HomeName:    "Kansas City Chiefs",
+		AwayName:    "Baltimore Ravens",
+		HomeESPNID:  "12",
+		AwayESPNID:  "33",
+		Kickoff:     kickoff,
+		Status:      db.GameFinal,
+		HomeScore:   new(24),
+		AwayScore:   new(21),
+	})
+	require.NoError(t, err)
+
+	// g3: Scheduled game (must be excluded from FinalGames).
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:       "g3",
+		WeekID:   week1.ID,
+		HomeTeam: "PHI",
+		AwayTeam: "DAL",
+		HomeName: "Philadelphia Eagles",
+		AwayName: "Dallas Cowboys",
+		Kickoff:  kickoff.Add(3 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	// Pre-kickoff roster for BUF.
+	bufRoster := `{"athletes":[{"items":[
+		{"id":"espn-allen","fullName":"Josh Allen","position":{"abbreviation":"QB"},"injuries":[]},
+		{"id":"espn-shakir","fullName":"Khalil Shakir","position":{"abbreviation":"WR"},"injuries":[]},
+		{"id":"espn-dnp","fullName":"Inactive Player","position":{"abbreviation":"WR"},"injuries":[]}
+	]}]}`
+	mustArchiveResponse(t, store, "espn", db.ArchiveRosterKey("2"), kickoff.Add(-2*time.Hour), []byte(bufRoster))
+
+	// Pre-kickoff odds:lines with 3 books on g1 spread (-3.5) and total (47.0 -> Push!).
+	preLines := `[
+		{
+			"id": "evt-buf-mia",
+			"commence_time": "2025-09-07T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [
+				{
+					"key": "pinnacle",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "Buffalo Bills", "price": -105, "point": -3.5},
+							{"name": "Miami Dolphins", "price": -115, "point": 3.5}
+						]},
+						{"key": "totals", "outcomes": [
+							{"name": "Over", "price": -110, "point": 47.0},
+							{"name": "Under", "price": -110, "point": 47.0}
+						]}
+					]
+				},
+				{
+					"key": "draftkings",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "Buffalo Bills", "price": -110, "point": -3.5},
+							{"name": "Miami Dolphins", "price": -110, "point": 3.5}
+						]}
+					]
+				},
+				{
+					"key": "fanduel",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "Buffalo Bills", "price": -115, "point": -3.5},
+							{"name": "Miami Dolphins", "price": -105, "point": 3.5}
+						]}
+					]
+				}
+			]
+		}
+	]`
+	mustArchiveResponse(t, store, "odds", db.ArchiveOddsLinesKey, kickoff.Add(-30*time.Minute), []byte(preLines))
+
+	// Post-kickoff poison odds:lines (for both g1 at -10.5 and g2 ML). Must be ignored!
+	postLines := `[
+		{
+			"id": "evt-buf-mia",
+			"commence_time": "2025-09-07T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [{"key": "pinnacle", "markets": [{"key": "spreads", "outcomes": [
+				{"name": "Buffalo Bills", "price": -110, "point": -10.5},
+				{"name": "Miami Dolphins", "price": -110, "point": 10.5}
+			]}]}]
+		},
+		{
+			"id": "evt-kc-bal",
+			"commence_time": "2025-09-07T17:00:00Z",
+			"home_team": "Kansas City Chiefs",
+			"away_team": "Baltimore Ravens",
+			"bookmakers": [{"key": "pinnacle", "markets": [{"key": "h2h", "outcomes": [
+				{"name": "Kansas City Chiefs", "price": -150},
+				{"name": "Baltimore Ravens", "price": 130}
+			]}]}]
+		}
+	]`
+	mustArchiveResponse(t, store, "odds", db.ArchiveOddsLinesKey, kickoff, []byte(postLines))
+	mustArchiveResponse(t, store, "odds", db.ArchiveOddsLinesKey, kickoff.Add(15*time.Minute), []byte(postLines))
+
+	// Pre-kickoff props for g1: Shakir Over/Under 54.5 Rec Yds, Inactive Player Over 24.5 Rec Yds (Void).
+	preProps := `{
+		"id": "evt-buf-mia",
+		"bookmakers": [{
+			"key": "pinnacle",
+			"markets": [{
+				"key": "player_reception_yds",
+				"outcomes": [
+					{"name": "Over", "description": "Khalil Shakir", "price": -115, "point": 54.5},
+					{"name": "Under", "description": "Khalil Shakir", "price": -105, "point": 54.5},
+					{"name": "Over", "description": "Inactive Player", "price": -110, "point": 24.5}
+				]
+			}]
+		}]
+	}`
+	mustArchiveResponse(t, store, "odds", db.ArchiveOddsPropsKey("g1"), kickoff.Add(-20*time.Minute), []byte(preProps))
+
+	// Final ESPN boxscore for g1: Shakir has 72 receiving yards (Over wins, Under loses), Inactive Player absent (Void).
+	boxJSON := `{
+		"header": {"competitions": [{"status": {"type": {"completed": true}}}]},
+		"boxscore": {"players": [{
+			"team": {"abbreviation": "BUF"},
+			"statistics": [{
+				"name": "receiving",
+				"keys": ["receptions", "receivingYards", "receivingTouchdowns"],
+				"athletes": [{
+					"athlete": {"id": "espn-shakir", "displayName": "Khalil Shakir"},
+					"stats": ["6", "72", "1"]
+				}]
+			}]
+		}]}
+	}`
+	mustArchiveResponse(t, store, "espn", db.ArchiveSummaryKey("g1"), kickoff.Add(4*time.Hour), []byte(boxJSON))
+
+	slate, err := eval.LoadMarketSlate(ctx, store, eval.Filter{Season: 2025, FromWeek: 1, ToWeek: 1})
+	require.NoError(t, err)
+
+	assert.Equal(t, 3, slate.Coverage.TotalGames)
+	assert.Equal(t, 2, slate.Coverage.FinalGames)
+	assert.Equal(t, 1, slate.Coverage.GamesWithPreKickoffOdds)
+	assert.Equal(t, 1, slate.Coverage.GamesWithBoxscore)
+	// Canonical legs on g1: BUF -3.5 (Won), MIA +3.5 (Lost), Over 47 (Push), Under 47 (Push),
+	// Shakir Over 54.5 (Won), Shakir Under 54.5 (Lost), Inactive Player Over 24.5 (Void) => 7 canonical, 4 settled.
+	assert.Equal(t, 7, slate.Coverage.CanonicalLegs)
+	assert.Equal(t, 4, slate.Coverage.SettledLegs)
+	assert.Equal(t, 2, slate.Coverage.WonLegs)
+	assert.Equal(t, 2, slate.Coverage.LostLegs)
+	assert.Equal(t, 2, slate.Coverage.PushLegs)
+	assert.Equal(t, 1, slate.Coverage.VoidLegs)
+	assert.Equal(t, 2, slate.Coverage.SettledByMarket["SPREAD"])
+	assert.Equal(t, 2, slate.Coverage.SettledByMarket["REC_YDS"])
+
+	require.Len(t, slate.Games, 1)
+	require.Len(t, slate.Games[0].Legs, 4)
+
+	// Verify BUF -3.5 median price across -105, -110, -115 is -110 (and NOT post-kickoff -10.5).
+	var foundSpread bool
+	for _, leg := range slate.Games[0].Legs {
+		if leg.Leg.Market == "SPREAD" && leg.Leg.Team == "BUF" {
+			foundSpread = true
+			require.NotNil(t, leg.Leg.Line)
+			assert.InDelta(t, -3.5, *leg.Leg.Line, 1e-9)
+			assert.InDelta(t, -110, leg.Leg.Odds, 1)
+			assert.Equal(t, parlay.Won, leg.Result)
+		}
+	}
+	assert.True(t, foundSpread)
+}
+
+func TestEvaluateSlateCalibrationAndPriceTags(t *testing.T) {
+	t.Parallel()
+
+	slate := eval.MarketSlate{
+		Coverage: eval.DataCoverage{
+			TotalGames:  1,
+			FinalGames:  1,
+			SettledLegs: 4,
+			WonLegs:     2,
+			LostLegs:    2,
+		},
+		Games: []eval.EvaluatedGame{
+			{
+				Game:    analyzer.Game{ID: "g1", Home: "BUF", Away: "MIA"},
+				Season:  2025,
+				WeekNum: 1,
+				Legs: []eval.EvaluatedLeg{
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:     1,
+							GameID: "g1",
+							Market: "SPREAD",
+							Team:   "BUF",
+							Side:   "TEAM",
+							Odds:   -105,
+						},
+						Result:      parlay.Won,
+						DecimalOdds: parlay.AmericanToDecimal(-105),
+						HoldPct:     0.04,
+						Family:      eval.FamilyGameLines,
+						Report: analyzer.LegReport{
+							LegID: 1,
+							Hit:   analyzer.HitChance{Prob: 0.50, Band: 2},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood},
+						},
+					},
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:     2,
+							GameID: "g1",
+							Market: "SPREAD",
+							Team:   "MIA",
+							Side:   "TEAM",
+							Odds:   -115,
+						},
+						Result:      parlay.Lost,
+						DecimalOdds: parlay.AmericanToDecimal(-115),
+						HoldPct:     0.05,
+						Family:      eval.FamilyGameLines,
+						Report: analyzer.LegReport{
+							LegID: 2,
+							Hit:   analyzer.HitChance{Prob: 0.50, Band: 2},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagFair},
+						},
+					},
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:         3,
+							GameID:     "g1",
+							Market:     "REC_YDS",
+							PlayerName: "A",
+							Side:       "OVER",
+							Odds:       120,
+						},
+						Result:      parlay.Won,
+						DecimalOdds: parlay.AmericanToDecimal(120),
+						HoldPct:     0.06,
+						Family:      eval.FamilyYardageReceptions,
+						Report: analyzer.LegReport{
+							LegID: 3,
+							Hit:   analyzer.HitChance{Prob: 0.40, Band: 3},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood},
+						},
+					},
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:         4,
+							GameID:     "g1",
+							Market:     "ANYTIME_TD",
+							PlayerName: "B",
+							Side:       "YES",
+							Odds:       -350,
+						},
+						Result:      parlay.Lost,
+						DecimalOdds: parlay.AmericanToDecimal(-350),
+						HoldPct:     0.09,
+						Family:      eval.FamilyAnytimeTD,
+						Report: analyzer.LegReport{
+							LegID: 4,
+							Hit:   analyzer.HitChance{Prob: 0.70, Band: 1},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	report := eval.EvaluateSlate(slate)
+
+	// Overall calibration: probs = [0.50, 0.50, 0.40, 0.70] => avg 0.525 (52.5%).
+	// Outcomes = [1, 0, 1, 0] => avg 0.50 (50.0%).
+	// Error = 50.0 - 52.5 = -2.5%.
+	// Brier = ((0.5-1)^2 + (0.5-0)^2 + (0.4-1)^2 + (0.7-0)^2) / 4 = (0.25 + 0.25 + 0.36 + 0.49) / 4 = 0.3375.
+	assert.Equal(t, 4, report.OverallCalibration.N)
+	assert.InDelta(t, 52.5, report.OverallCalibration.ExpectedHitPct, 1e-6)
+	assert.InDelta(t, 50.0, report.OverallCalibration.ActualHitPct, 1e-6)
+	assert.InDelta(t, -2.5, report.OverallCalibration.CalibrationErrorPct, 1e-6)
+	assert.InDelta(t, 0.3375, report.OverallCalibration.BrierScore, 1e-6)
+
+	require.Len(t, report.FamilyCalibrations, 3)
+	assert.Equal(t, eval.FamilyGameLines, report.FamilyCalibrations[0].Family)
+	assert.Equal(t, 2, report.FamilyCalibrations[0].Summary.N)
+
+	// Price tags: Good Price has 2 wins (+0.9524 + 1.20 = +2.1524 units), Fair has 1 loss (-1.0), Rip Off has 1 loss (-1.0).
+	require.Len(t, report.PriceTagEfficiency, 3)
+	good := report.PriceTagEfficiency[0]
+	assert.Equal(t, analyzer.PriceTagGood, good.Tag)
+	assert.Equal(t, 2, good.DecidedLegs)
+	assert.Equal(t, 2, good.WonLegs)
+	assert.InDelta(t, 100.0, good.HitPct, 1e-6)
+	assert.InDelta(t, 5.0, good.AvgHoldPct, 1e-6)
+	assert.Greater(t, good.UnitsPL, 2.1)
+	assert.Greater(t, good.ROIPct, 105.0)
+
+	ripOff := report.PriceTagEfficiency[2]
+	assert.Equal(t, analyzer.PriceTagRipOff, ripOff.Tag)
+	assert.Equal(t, 1, ripOff.LostLegs)
+	assert.InDelta(t, -1.0, ripOff.UnitsPL, 1e-6)
+	assert.InDelta(t, -100.0, ripOff.ROIPct, 1e-6)
+}
+
+func TestEvaluateSlateLinterCorrelations(t *testing.T) {
+	t.Parallel()
+
+	// Construct 2 games:
+	// - Red conflict (fav_spread_under): BUF -7.5 + Total Under 45.5. In g1 BUF covers and Over hits (joint miss);
+	//   in g2 KC -7.5 loses and Under hits (joint miss) => 0% empirical vs ~25% expected (-25% lift).
+	// - Green stack (pass_catch_stack): QB Pass Yds Over + WR Rec Yds Over on same team. Both hit in g1 and g2
+	//   => 100% empirical vs ~25% expected (+75% lift).
+	//   Also include an alternate line for the WR in g1 to verify primary-line deduplication (only 1 pair per game).
+	slate := eval.MarketSlate{
+		Games: []eval.EvaluatedGame{
+			{
+				Game: analyzer.Game{ID: "g1", Home: "BUF", Away: "MIA"},
+				Legs: []eval.EvaluatedLeg{
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:     1,
+							GameID: "g1",
+							Market: "SPREAD",
+							Team:   "BUF",
+							Side:   "TEAM",
+							Line:   new(-7.5),
+							Odds:   -110,
+						},
+						Result: parlay.Won,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:     2,
+							GameID: "g1",
+							Market: "TOTAL",
+							Side:   "UNDER",
+							Line:   new(45.5),
+							Odds:   -110,
+						},
+						Result: parlay.Lost,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:         3,
+							GameID:     "g1",
+							Market:     "PASS_YDS",
+							Team:       "BUF",
+							PlayerID:   "qb1",
+							PlayerName: "Josh Allen",
+							Position:   "QB",
+							Side:       "OVER",
+							Line:       new(255.5),
+							Odds:       -110,
+						},
+						Result: parlay.Won,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:         4,
+							GameID:     "g1",
+							Market:     "REC_YDS",
+							Team:       "BUF",
+							PlayerID:   "wr1",
+							PlayerName: "Khalil Shakir",
+							Position:   "WR",
+							Side:       "OVER",
+							Line:       new(55.5),
+							Odds:       -110,
+						},
+						Result: parlay.Won,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						// Alternate line further from 0.50; must be deduplicated by primaryLinterLegs.
+						GameID: "g1",
+						Leg: analyzer.Leg{
+							ID:         5,
+							GameID:     "g1",
+							Market:     "REC_YDS",
+							Team:       "BUF",
+							PlayerID:   "wr1",
+							PlayerName: "Khalil Shakir",
+							Position:   "WR",
+							Side:       "OVER",
+							Line:       new(85.5),
+							Odds:       220,
+						},
+						Result: parlay.Lost,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.30}},
+					},
+				},
+			},
+			{
+				Game: analyzer.Game{ID: "g2", Home: "KC", Away: "LV"},
+				Legs: []eval.EvaluatedLeg{
+					{
+						GameID: "g2",
+						Leg: analyzer.Leg{
+							ID:     11,
+							GameID: "g2",
+							Market: "SPREAD",
+							Team:   "KC",
+							Side:   "TEAM",
+							Line:   new(-7.5),
+							Odds:   -110,
+						},
+						Result: parlay.Lost,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						GameID: "g2",
+						Leg: analyzer.Leg{
+							ID:     12,
+							GameID: "g2",
+							Market: "TOTAL",
+							Side:   "UNDER",
+							Line:   new(44.5),
+							Odds:   -110,
+						},
+						Result: parlay.Won,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						GameID: "g2",
+						Leg: analyzer.Leg{
+							ID:         13,
+							GameID:     "g2",
+							Market:     "PASS_YDS",
+							Team:       "KC",
+							PlayerID:   "qb2",
+							PlayerName: "Patrick Mahomes",
+							Position:   "QB",
+							Side:       "OVER",
+							Line:       new(265.5),
+							Odds:       -110,
+						},
+						Result: parlay.Won,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+					{
+						GameID: "g2",
+						Leg: analyzer.Leg{
+							ID:         14,
+							GameID:     "g2",
+							Market:     "REC_YDS",
+							Team:       "KC",
+							PlayerID:   "te2",
+							PlayerName: "Travis Kelce",
+							Position:   "TE",
+							Side:       "OVER",
+							Line:       new(60.5),
+							Odds:       -110,
+						},
+						Result: parlay.Won,
+						Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+					},
+				},
+			},
+		},
+	}
+
+	report := eval.EvaluateSlate(slate)
+	byCode := make(map[string]eval.LinterCorrelationRow, len(report.LinterCorrelations))
+	for _, row := range report.LinterCorrelations {
+		byCode[row.Code] = row
+	}
+
+	favUnder, ok := byCode["fav_spread_under"]
+	require.True(t, ok, "expected fav_spread_under in linter correlations")
+	assert.Equal(t, "red", favUnder.Severity)
+	assert.Equal(t, 2, favUnder.Pairs)
+	assert.Equal(t, 0, favUnder.JointHits)
+	assert.InDelta(t, 0.0, favUnder.EmpiricalJointPct, 1e-6)
+	assert.InDelta(t, 25.0, favUnder.ExpectedJointPct, 1e-6)
+	assert.InDelta(t, -25.0, favUnder.LiftPct, 1e-6)
+
+	stack, ok := byCode["pass_catch_stack"]
+	require.True(t, ok, "expected pass_catch_stack in linter correlations")
+	assert.Equal(t, "green", stack.Severity)
+	assert.Equal(t, 2, stack.Pairs)
+	assert.Equal(t, 2, stack.JointHits)
+	assert.InDelta(t, 100.0, stack.EmpiricalJointPct, 1e-6)
+	assert.InDelta(t, 25.0, stack.ExpectedJointPct, 1e-6)
+	assert.InDelta(t, 75.0, stack.LiftPct, 1e-6)
+}

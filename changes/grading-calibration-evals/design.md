@@ -236,7 +236,7 @@ Complexity: medium (reconstructs leak-free pre-kickoff slates from archived HTTP
 Risk: low (strictly offline CLI and eval package with no live request path or schema impact, verified by deterministic
 replay fixtures)
 
-- [ ] Build `internal/eval` to load leak-free pre-kickoff market slates from `api_responses`/`api_bodies` (reusing
+- [x] Build `internal/eval` to load leak-free pre-kickoff market slates from `api_responses`/`api_bodies` (reusing
       shared archive decoders from `internal/replay`), settle canonical market lines via `internal/grader.GradeLeg`
       against final scores and archived ESPN boxscores, and compute Hit-chance calibration (overall and by market
       family), Price tag payout efficiency, Red/Green linter correlation vs. independent odds, and `DataCoverage`, with

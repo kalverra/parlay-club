@@ -1,0 +1,421 @@
+package eval
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/grader"
+	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
+)
+
+// LoadMarketSlate reconstructs a leak-free pre-kickoff market slate from
+// archived api_responses/api_bodies (fetched_at < kickoff), deduplicates
+// multi-book quotes to one canonical median-price line per selection, and
+// grades each canonical leg against final scores and archived ESPN boxscores.
+func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (MarketSlate, error) {
+	allWeeks, err := store.Weeks(ctx)
+	if err != nil {
+		return MarketSlate{}, fmt.Errorf("load weeks: %w", err)
+	}
+	weeks := replay.FilterWeeks(allWeeks, replay.ReplayFilter{
+		Season:   filter.Season,
+		FromWeek: filter.FromWeek,
+		ToWeek:   filter.ToWeek,
+	})
+
+	slate := MarketSlate{
+		Coverage: DataCoverage{
+			SettledByMarket: make(map[string]int),
+		},
+	}
+
+	var nextLegID int64 = 1
+	for _, week := range weeks {
+		weekGames, gamesErr := store.GamesForWeek(ctx, week.ID)
+		if gamesErr != nil {
+			return MarketSlate{}, fmt.Errorf("load week %d games: %w", week.ID, gamesErr)
+		}
+		slate.Coverage.TotalGames += len(weekGames)
+
+		matchGames := replay.BuildMatchGames(weekGames)
+		archiveCache := replay.NewArchiveCache()
+
+		for _, g := range weekGames {
+			if g.Status != db.GameFinal {
+				continue
+			}
+			slate.Coverage.FinalGames++
+
+			_, rosterPlayers := replay.LoadArchivedGameRoster(ctx, store, g)
+			preKickoffOdds := replay.LoadPreKickoffGameOdds(
+				ctx,
+				store,
+				g,
+				matchGames,
+				rosterPlayers,
+				archiveCache,
+			)
+			slate.Coverage.RawOddsRows += len(preKickoffOdds)
+			if len(preKickoffOdds) > 0 {
+				slate.Coverage.GamesWithPreKickoffOdds++
+			}
+
+			box := loadArchivedBoxScore(ctx, store, g.ID)
+			if box != nil && box.HasStats {
+				slate.Coverage.GamesWithBoxscore++
+			}
+
+			if len(preKickoffOdds) == 0 {
+				continue
+			}
+
+			converted := replay.BuildBasePreKickoffGame(g)
+			replay.AttachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
+
+			score := grader.GameScore{
+				HomeTeam:  g.HomeTeam,
+				AwayTeam:  g.AwayTeam,
+				HomeScore: g.HomeScore,
+				AwayScore: g.AwayScore,
+				Final:     g.Status == db.GameFinal,
+			}
+
+			canonical := buildCanonicalLegs(g, preKickoffOdds, rosterPlayers, &nextLegID)
+			slate.Coverage.CanonicalLegs += len(canonical)
+
+			evalGame := EvaluatedGame{
+				Game:    converted,
+				Season:  week.Season,
+				WeekNum: week.WeekNum,
+			}
+
+			for _, leg := range canonical {
+				res := grader.GradeLeg(grader.LegInput{
+					Market:     leg.Market,
+					Team:       leg.Team,
+					PlayerID:   leg.PlayerID,
+					PlayerName: leg.PlayerName,
+					Side:       leg.Side,
+					Line:       leg.Line,
+				}, score, box)
+
+				switch res {
+				case parlay.Won:
+					slate.Coverage.WonLegs++
+				case parlay.Lost:
+					slate.Coverage.LostLegs++
+				case parlay.Push:
+					slate.Coverage.PushLegs++
+					continue
+				case parlay.Void:
+					slate.Coverage.VoidLegs++
+					continue
+				case parlay.Pending:
+					slate.Coverage.PendingLegs++
+					continue
+				case parlay.NeedsGrading:
+					slate.Coverage.NeedsGradingLegs++
+					continue
+				default:
+					continue
+				}
+
+				slate.Coverage.SettledLegs++
+				slate.Coverage.SettledByMarket[leg.Market]++
+
+				report := analyzer.GradeLeg(leg, converted, true)
+				evalGame.Legs = append(evalGame.Legs, EvaluatedLeg{
+					GameID:      g.ID,
+					Season:      week.Season,
+					WeekNum:     week.WeekNum,
+					Leg:         leg,
+					Report:      report,
+					Result:      res,
+					DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
+					HoldPct:     lookupQuoteHold(converted, leg),
+					Family:      MarketFamilyFor(leg.Market),
+				})
+			}
+
+			if len(evalGame.Legs) > 0 {
+				slate.Games = append(slate.Games, evalGame)
+			}
+		}
+	}
+
+	return slate, nil
+}
+
+func loadArchivedBoxScore(ctx context.Context, store *db.Store, gameID string) *espn.BoxScore {
+	resp, ok, err := store.LatestAPIResponse(ctx, db.ArchiveSummaryKey(gameID))
+	if err != nil || !ok {
+		return nil
+	}
+	body, err := store.APIResponseBody(ctx, resp.BodySHA256)
+	if err != nil {
+		return nil
+	}
+	box, err := espn.ParseBoxScoreJSON(body)
+	if err != nil {
+		return nil
+	}
+	return &box
+}
+
+type canonicalKey struct {
+	market     string
+	team       string
+	playerKey  string
+	side       string
+	hasLine    bool
+	lineScaled int64
+}
+
+type canonicalGroup struct {
+	key        canonicalKey
+	playerName string
+	playerID   string
+	position   string
+	line       *float64
+	byBook     map[string]float64
+	allProbs   []float64
+}
+
+type rosterLookupEntry struct {
+	athleteID string
+	position  string
+}
+
+func buildCanonicalLegs(
+	game db.Game,
+	rows []db.Odds,
+	rosterPlayers []db.RosterPlayer,
+	nextLegID *int64,
+) []analyzer.Leg {
+	rosterIdx := indexRosterPlayers(rosterPlayers)
+	groups := make(map[canonicalKey]*canonicalGroup, len(rows))
+
+	for _, row := range rows {
+		prob := parlay.ImpliedProb(row.Price)
+		if !(prob > 0 && prob < 1) {
+			continue
+		}
+		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
+		if market == "" {
+			continue
+		}
+		team := strings.ToUpper(strings.TrimSpace(row.Team))
+		side := strings.ToUpper(strings.TrimSpace(row.Side))
+		if market == "ANYTIME_TD" && side == "" {
+			side = "YES"
+		}
+		if market == "TOTAL" {
+			team = ""
+		}
+
+		playerName := strings.TrimSpace(row.PlayerName)
+		normPlayer := db.NormalizePlayerName(playerName)
+		var playerID, position string
+		if normPlayer != "" {
+			if entry, ok := lookupRosterPlayer(rosterIdx, normPlayer, team); ok {
+				playerID = entry.athleteID
+				position = entry.position
+			}
+		}
+
+		playerKey := normPlayer
+		if playerID != "" {
+			playerKey = playerID
+		}
+
+		key := canonicalKey{
+			market:    market,
+			team:      team,
+			playerKey: playerKey,
+			side:      side,
+		}
+		if row.Line != nil {
+			key.hasLine = true
+			key.lineScaled = int64(math.Round(*row.Line * 1e6))
+		}
+
+		grp, exists := groups[key]
+		if !exists {
+			var lineCopy *float64
+			if row.Line != nil {
+				v := *row.Line
+				lineCopy = &v
+			}
+			grp = &canonicalGroup{
+				key:        key,
+				playerName: playerName,
+				playerID:   playerID,
+				position:   position,
+				line:       lineCopy,
+				byBook:     make(map[string]float64),
+			}
+			groups[key] = grp
+		} else {
+			if grp.playerID == "" && playerID != "" {
+				grp.playerID = playerID
+			}
+			if grp.position == "" && position != "" {
+				grp.position = position
+			}
+		}
+
+		book := strings.ToLower(strings.TrimSpace(row.Book))
+		if book != "" {
+			if _, seen := grp.byBook[book]; !seen {
+				grp.byBook[book] = prob
+			}
+		} else {
+			grp.allProbs = append(grp.allProbs, prob)
+		}
+	}
+
+	keys := make([]canonicalKey, 0, len(groups))
+	for k := range groups {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, compareCanonicalKeys)
+
+	legs := make([]analyzer.Leg, 0, len(keys))
+	for _, k := range keys {
+		grp := groups[k]
+		probs := make([]float64, 0, len(grp.byBook)+len(grp.allProbs))
+		for _, p := range grp.byBook {
+			probs = append(probs, p)
+		}
+		probs = append(probs, grp.allProbs...)
+		if len(probs) == 0 {
+			continue
+		}
+		medianProb := medianFloat64(probs)
+		if !(medianProb > 0 && medianProb < 1) {
+			continue
+		}
+		american := parlay.DecimalToAmerican(1.0 / medianProb)
+		if american == 0 {
+			continue
+		}
+
+		id := *nextLegID
+		*nextLegID++
+
+		legs = append(legs, analyzer.Leg{
+			ID:         id,
+			GameID:     game.ID,
+			Market:     k.market,
+			Team:       k.team,
+			PlayerID:   grp.playerID,
+			PlayerName: grp.playerName,
+			Position:   grp.position,
+			Side:       k.side,
+			Line:       grp.line,
+			Odds:       american,
+		})
+	}
+	return legs
+}
+
+func compareCanonicalKeys(a, b canonicalKey) int {
+	if c := cmp.Compare(a.market, b.market); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.team, b.team); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.playerKey, b.playerKey); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.side, b.side); c != 0 {
+		return c
+	}
+	if a.hasLine != b.hasLine {
+		if !a.hasLine {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(a.lineScaled, b.lineScaled)
+}
+
+func indexRosterPlayers(players []db.RosterPlayer) map[string]rosterLookupEntry {
+	idx := make(map[string]rosterLookupEntry, len(players)*2)
+	for _, p := range players {
+		norm := p.NormName
+		if norm == "" {
+			norm = db.NormalizePlayerName(p.FullName)
+		}
+		if norm == "" || p.AthleteID == "" {
+			continue
+		}
+		entry := rosterLookupEntry{
+			athleteID: p.AthleteID,
+			position:  p.Position,
+		}
+		team := strings.ToUpper(strings.TrimSpace(p.Team))
+		if team != "" {
+			idx[norm+"|"+team] = entry
+		}
+		if _, exists := idx[norm]; !exists {
+			idx[norm] = entry
+		}
+	}
+	return idx
+}
+
+func lookupRosterPlayer(idx map[string]rosterLookupEntry, normName, team string) (rosterLookupEntry, bool) {
+	if team != "" {
+		if entry, ok := idx[normName+"|"+team]; ok {
+			return entry, true
+		}
+	}
+	entry, ok := idx[normName]
+	return entry, ok
+}
+
+func lookupQuoteHold(game analyzer.Game, leg analyzer.Leg) float64 {
+	if len(game.Quotes) == 0 {
+		return 0
+	}
+	key := analyzer.SharpLineKey{
+		MarketType: strings.ToUpper(strings.TrimSpace(leg.Market)),
+		Team:       strings.ToUpper(strings.TrimSpace(leg.Team)),
+		PlayerName: db.NormalizePlayerName(leg.PlayerName),
+		Side:       strings.ToUpper(strings.TrimSpace(leg.Side)),
+	}
+	if key.MarketType == "TOTAL" {
+		key.Team = ""
+	}
+	if leg.Line != nil {
+		key.HasLine = true
+		key.LineScaled = int64(math.Round(*leg.Line * 1e6))
+	}
+	if q, ok := game.Quotes[key]; ok {
+		return q.HoldPct
+	}
+	return 0
+}
+
+func medianFloat64(vals []float64) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	sorted := slices.Clone(vals)
+	slices.Sort(sorted)
+	mid := len(sorted) / 2
+	if len(sorted)%2 == 1 {
+		return sorted[mid]
+	}
+	return (sorted[mid-1] + sorted[mid]) / 2.0
+}
