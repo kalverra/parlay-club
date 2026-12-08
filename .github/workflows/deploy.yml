@@ -338,11 +338,12 @@ jobs:
           replica="${REPLICA_URL:-gs://$BUCKET/parlay.db}"
           lock_url="${replica%/}/writer.lock"
           if [[ "$lock_url" == gs://* ]]; then
-            # Cloud Run takes ~10s to signal the instance and up to 10s more for
-            # graceful shutdown, final Litestream sync, and -lease-release.
-            # Wait until writer.lock is deleted (or expired) before re-enabling
-            # scaling in Deploy to Cloud Run.
-            deadline=$((SECONDS + 60))
+            # Cloud Run waits for in-flight HTTP requests (such as an open SSE
+            # stream with a 3m idleDeadline) before sending SIGTERM, then takes
+            # up to ~10s for graceful shutdown, final Litestream sync, and
+            # -lease-release. Wait up to 240s until writer.lock is deleted (or
+            # expired) before re-enabling scaling in Deploy to Cloud Run.
+            deadline=$((SECONDS + 240))
             while [ "$SECONDS" -lt "$deadline" ]; do
               if ! lock_json=$(gcloud storage cat "$lock_url" 2>/dev/null); then
                 echo "writer lease released"
@@ -361,7 +362,7 @@ jobs:
               echo "waiting for old revision to release writer lease..."
               sleep 3
             done
-            echo "::error::old revision still holds $lock_url after 60s"
+            echo "::error::old revision still holds $lock_url after 240s"
             exit 1
           else
             sleep 25
