@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Grading calibration evals and Record Book transparency](../evals/grading-calibration-evals.md) (2026-12-08): Add an offline market-wide calibration and linter eval runner over archived odds and outcomes alongside a Record Book transparency view showing how grades, hit chances, and payouts held up.
 - [Deepen eval replay and comparison fidelity](../evals/deepen-eval-fidelity.md) (2026-11-23): Retain all pre-kickoff legs on replayed slips, track slip-level factor attribution against parlay outcomes, and key rubric comparisons by slip and leg identity.
 - [Grading evals and calibration](../evals/grading-evals.md) (2026-11-23): Version the grading rubric in Go and build a leak-free historical replayer and eval runner that compares rubric calibration against settled leg and parlay outcomes.
 - [Unify auto-grade and eval-cache invalidation](../evals/unify-eval-cache-invalidation.md) (2026-11-23): Require one shared slips module across web handlers and background refresh so any auto-grade change reliably invalidates the in-memory eval cache.
