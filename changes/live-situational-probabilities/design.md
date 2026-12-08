@@ -242,6 +242,10 @@ code changes)
 
 Risk: low (doc and test additions only, verified directly by `go test` and `good-vibes docs lint`)
 
-- [ ] Add multi-leg live-slip scenario tests in `internal/progress/progress_test.go` (trailing Q4 QB, kneel-down
+- [x] Add multi-leg live-slip scenario tests in `internal/progress/progress_test.go` (trailing Q4 QB, kneel-down
       blowout, red-zone vs. 4th-and-long, missing situation fallback) and update `docs/reference/odds-math.md` to
       document the situational EP, Q4 clock-bleed, game-script, and red-zone/FG-range adjustments.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

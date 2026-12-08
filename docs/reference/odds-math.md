@@ -289,16 +289,16 @@ or `"Live"` when both period and clock are absent.
 
 ### Normal-model markets
 
-Let `Φ` be the standard normal CDF and `Φ⁻¹` its inverse (Acklam's rational approximation). With
-`σ_rem = σ_full × √remFrac`:
+Let `Φ` be the standard normal CDF and `Φ⁻¹` its inverse (Acklam's rational approximation). With `rem_eff` from
+`effectiveRemainingFraction` and `σ_rem = σ_full × √rem_eff`:
 
 **`SPREAD` and `ML`** (`line = 0` for `ML`, `σ_full = 13.5` points):
 
 ```text
 μ_full   = -line + σ_full × Φ⁻¹(p0)
-μ_rem    = μ_full × remFrac
+μ_rem    = μ_full × rem_eff
 cur      = (teamScore - oppScore) + line
-liveProb = clamp(Φ((cur + μ_rem) / σ_rem), 0.01, 0.99)
+liveProb = clamp(Φ((cur + μ_rem + ep_offset) / σ_rem), 0.01, 0.99)
 pct      = liveProb × 100
 ```
 
@@ -318,16 +318,19 @@ pct      = liveProb × 100
 
 For monotonic markets, `cur > line` while `LIVE` settles early: `OVER` becomes `CASHED` (`1.0`, `100%`) and `UNDER`
 becomes `BUSTED` (`0.0`, `0%`). Yardage markets can lose yards on negative plays, so they stay `LIVE` until `FINAL`.
-Otherwise:
+Otherwise, with `script_mult = 1.0` for game totals and `μ_delta` from `ep_delta` (`TOTAL`/`TEAM_TOTAL`) or
+`scoringPropBoost` (`KICKER_PTS`):
 
 ```text
 OVER:
   μ_full   = line + σ_full × Φ⁻¹(p0)
-  liveProb = clamp(Φ((cur + μ_full×remFrac - line) / σ_rem), 0.01, 0.99)
+  μ_rem    = μ_full × rem_eff × script_mult + μ_delta
+  liveProb = clamp(Φ((cur + μ_rem - line) / σ_rem), 0.01, 0.99)
   pct      = clamp(cur / line × 100, 0, 100)
 UNDER:
   μ_full   = line - σ_full × Φ⁻¹(p0)
-  liveProb = clamp(Φ((line - cur - μ_full×remFrac) / σ_rem), 0.01, 0.99)
+  μ_rem    = μ_full × rem_eff × script_mult + μ_delta
+  liveProb = clamp(Φ((line - cur - μ_rem) / σ_rem), 0.01, 0.99)
   pct      = clamp((line - cur) / line × 100, 0, 100)
 ```
 
@@ -335,13 +338,55 @@ UNDER:
 
 - **`ANYTIME_TD`** (`YES` or `NO`, defaulting to `YES` if side is empty): if `curTDs ≥ 1` while `LIVE`, `YES` becomes
   `CASHED` and `NO` becomes `BUSTED`. While `curTDs == 0`, with `p0_yes = p0` (or `1 - p0` for `NO`):
-  `λ_full = -ln(1 - p0_yes)` and `p_yes = 1 - exp(-λ_full × remFrac)`. `YES` gets `liveProb = clamp(p_yes, 0.01, 0.99)`
-  and `0%` fill; `NO` gets `clamp(1 - p_yes, 0.01, 0.99)` and `100%` fill.
+  `λ_full = -ln(1 - p0_yes)`, `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full`, and
+  `p_yes = 1 - exp(-λ_rem)`. `YES` gets `liveProb = clamp(p_yes, 0.01, 0.99)` and `0%` fill; `NO` gets
+  `clamp(1 - p_yes, 0.01, 0.99)` and `100%` fill.
 - **`PASS_TDS`** (`OVER` or `UNDER`): if `cur > line` while `LIVE`, `OVER` becomes `CASHED` and `UNDER` becomes
   `BUSTED`. Otherwise `solvePoissonLambda` solves `P(Poisson(λ_full) ≥ k_full) = target` over `[0, 20]` via 20-step
   binary search (`k_full = max(floor(line) + 1, 1)` with `target = p0` for `OVER`; `k_full = max(ceil(line), 1)` with
-  `target = 1 - p0` for `UNDER`), then evaluates the remaining Poisson tail at `λ_rem = λ_full × remFrac` for
-  `needed = floor(line - cur) + 1` (`OVER`) or `1 - P(X_rem ≥ ceil(line - cur))` (`UNDER`).
+  `target = 1 - p0` for `UNDER`), then evaluates the remaining Poisson tail at
+  `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full` for `needed = floor(line - cur) + 1` (`OVER`) or
+  `1 - P(X_rem ≥ ceil(line - cur))` (`UNDER`).
+
+### Situational adjustments
+
+`internal/progress/situation.go` layers live field-position, Q4 clock-bleed, and game-script adjustments onto the
+baseline models above without changing `RemainingFraction` or `GameProgressPct` linearity. At kickoff (`period == 1`,
+`remFrac ≥ 0.999`, `0–0`), all EP offsets, script multipliers, and scoring boosts are neutralized so `LiveProb` equals
+`PreGameProb` (clamped to `[0.02, 0.98]`).
+
+- **Situation parsing:** `parseSituation` parses `games.situation` (`"<TEAM> · <down> & <dist> at <SIDE> <YARD>"`,
+  midfield `"50"`, `"& Goal"`, `"& Inches"`, or spot-only `"<TEAM> at <SIDE> <YARD>"`), normalizing ESPN team aliases
+  (`HST`→`HOU`, `WSH`→`WAS`, `LAR`→`LA`, `JAC`→`JAX`, `BLT`→`BAL`, `CLV`→`CLE`, `ARZ`→`ARI`). Missing, empty, or
+  unrecognized strings fail closed and fall back to the baseline model.
+- **Expected points (`expectedPoints`):** Piecewise linear 1st-down EP by `yardsToGoal` (`-1.2` at `99` up to `+6.2` at
+  `1`), penalized on 2nd and 3rd down by distance, floored at expected FG value (`~1.8` to `+2.8`) on 4th down inside
+  `yardsToGoal ≤ 35`, and clamped to `[-2.5, +6.5]`.
+  - `SPREAD` and `ML`: zero-sum `ep_offset` (`+ep` when the leg's team has possession, `-ep` otherwise).
+  - `TOTAL`: zero-centered `ep_delta = clamp(ep - 1.0, -2.0, +4.5)` applied equally to `OVER` and `UNDER`.
+  - `TEAM_TOTAL`: `ep_delta = clamp(ep - 1.0, -1.5, +4.5)` when the leg's team has possession, `0` otherwise.
+- **Q4 clock bleed (`effectiveRemainingFraction`):** Active only in regulation Q4 with `clockSec ≤ 180` and a non-zero
+  score margin (disabled in Q1–Q3 and OT). Multi-score leads (`|margin| ≥ 9`) ramp `bleedFactor` from `1.0` at `180s`
+  down to `0.35` at `≤ 90s` (`0.25` with leader possession); one-score leads (`1..8`) with leader possession ramp from
+  `1.0` at `75s` down to `0.30` at `≤ 40s`. `rem_eff = clamp(remFrac × bleedFactor, 0.005, 1.0)`.
+- **Player-prop game script (`scriptMultiplier`):** Resolves the player's team from `leg.Team`, `player.TeamAbbrev`, or
+  `db.StripPlayerTag(leg.PlayerName)` (neutral `1.0` if unresolved or in OT). Scales remaining rates within
+  `[0.75, 1.25]` using `m = clamp(teamMargin / 14, -1, 1)` and regulation stage weights (`0` in Q1, `0.35` in Q2, `0.75`
+  in Q3, `1.0` in Q4):
+  - `PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS`: `1.0 - 0.22 × stageWeight × m` (up when trailing, down when
+    leading).
+  - `RUSH_YDS`, `RUSH_ATT`: `1.0 + 0.22 × stageWeight × m` (up when leading, down when trailing).
+  - `RUSH_REC_YDS`: `1.0` (pass and rush scripts offset).
+  - `ANYTIME_TD`: `0.85` when leading by `≥ 14` in Q4; `KICKER_PTS`: `0.75` when trailing by `≥ 10` in Q4 and `1.10`
+    when leading `1..13` in Q4.
+- **Red-zone and FG-range boosts (`scoringPropBoost`):** Active only when the player's team has possession outside
+  kickoff:
+  - `ANYTIME_TD`: inside opponent 20 on downs 1–3 (or 4th & `≤ 2`), adds proportional `rz_share ∈ [0.08, 0.24]` (halved
+    on 3rd down).
+  - `PASS_TDS`: inside opponent 20 on downs 1–3 (or 4th & `≤ 3`), adds proportional `rz_share ∈ [0.06, 0.18]` (halved on
+    3rd down).
+  - `KICKER_PTS`: inside opponent 35, adds `1.8..2.5` pts on 4th down (`dist ≥ 2` or `yardsToGoal > 5`) and `0.6..1.3`
+    pts on downs 1–3.
 
 ### Combined parlay aggregation
 

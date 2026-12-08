@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
 )
@@ -951,5 +952,259 @@ func TestEvaluateLegGameMarketsSituational(t *testing.T) {
 
 		assert.InDelta(t, gotBase.LiveProb, gotBad.LiveProb, 1e-9)
 		assert.Greater(t, gotAlias.LiveProb, gotBase.LiveProb)
+	})
+}
+
+func TestEvaluateSlipSituationalScenarios(t *testing.T) {
+	t.Parallel()
+
+	t.Run("trailing Q4 QB", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{
+					PlayerID:    "qb1",
+					DisplayName: "Josh Allen",
+					TeamAbbrev:  "BUF",
+					Passing:     espn.PassingStats{PassingYards: 210, PassingTDs: 1},
+				},
+				{
+					PlayerID:    "wr1",
+					DisplayName: "Khalil Shakir",
+					TeamAbbrev:  "BUF",
+					Receiving:   espn.ReceivingStats{Receptions: 5, ReceivingYards: 62},
+				},
+			},
+		}
+		legs := []db.Leg{
+			{
+				MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(265.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "PASS_TDS", PlayerID: new("qb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "REC_YDS", PlayerID: new("wr1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(74.5), Odds: -110, Result: parlay.Pending,
+			},
+		}
+
+		trailingGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(28), Period: new(4), Clock: new("10:00"),
+			Situation: new("BUF · 1st & 10 at KC 18"),
+		}
+		tiedGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(21), AwayScore: new(21), Period: new(4), Clock: new("10:00"),
+			Situation: new("BUF · 1st & 10 at KC 18"),
+		}
+
+		trailingLegs := make([]progress.LegProgress, len(legs))
+		tiedLegs := make([]progress.LegProgress, len(legs))
+		wantTrailingProd := 1.0
+		for i, leg := range legs {
+			trailingLegs[i] = progress.EvaluateLeg(leg, trailingGame, box)
+			tiedLegs[i] = progress.EvaluateLeg(leg, tiedGame, box)
+			assert.Equal(t, progress.StateLive, trailingLegs[i].State)
+			assert.Greater(t, trailingLegs[i].LiveProb, tiedLegs[i].LiveProb)
+			wantTrailingProd *= trailingLegs[i].LiveProb
+		}
+
+		trailingSlip := progress.EvaluateSlip(trailingLegs)
+		tiedSlip := progress.EvaluateSlip(tiedLegs)
+
+		assert.True(t, trailingSlip.Show)
+		assert.Equal(t, progress.StateLive, trailingSlip.State)
+		assert.Equal(t, 3, trailingSlip.LiveCount)
+		assert.Equal(t, "0/3 hit · 3 live", trailingSlip.Summary)
+		assert.InDelta(t, wantTrailingProd, trailingSlip.LiveProb, 1e-9)
+		assert.Greater(t, trailingSlip.LiveProb, tiedSlip.LiveProb)
+	})
+
+	t.Run("kneel-down blowout", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{
+					PlayerID:    "rb1",
+					DisplayName: "James Cook",
+					TeamAbbrev:  "BUF",
+					Rushing:     espn.RushingStats{RushingAttempts: 16, RushingYards: 70},
+				},
+			},
+		}
+		mlLeg := db.Leg{MarketType: "ML", Team: new("BUF"), Odds: -150, Result: parlay.Pending}
+		spreadLeg := db.Leg{
+			MarketType: "SPREAD", Team: new("BUF"), Line: new(-9.5), Odds: -110, Result: parlay.Pending,
+		}
+		rushLeg := db.Leg{
+			MarketType: "RUSH_YDS", PlayerID: new("rb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(74.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		kneelGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(27), AwayScore: new(17), Period: new(4), Clock: new("2:00"),
+			Situation: new("BUF · 1st & 10 at KC 35"),
+		}
+		noSitGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(27), AwayScore: new(17), Period: new(4), Clock: new("2:00"),
+		}
+
+		kneelML := progress.EvaluateLeg(mlLeg, kneelGame, box)
+		noSitML := progress.EvaluateLeg(mlLeg, noSitGame, box)
+		kneelSpread := progress.EvaluateLeg(spreadLeg, kneelGame, box)
+		noSitSpread := progress.EvaluateLeg(spreadLeg, noSitGame, box)
+		kneelRush := progress.EvaluateLeg(rushLeg, kneelGame, box)
+		noSitRush := progress.EvaluateLeg(rushLeg, noSitGame, box)
+
+		wantPct := (1.0 - 120.0/3600.0) * 100.0
+		assert.InDelta(t, wantPct, kneelML.GameProgressPct, 1e-6)
+		assert.InDelta(t, wantPct, kneelRush.GameProgressPct, 1e-6)
+
+		// Leader possession + tighter kneel-down clock bleed keeps ML near ceiling, pushes
+		// the -9.5 spread higher, and compresses remaining rush-yardage upside.
+		assert.GreaterOrEqual(t, kneelML.LiveProb, noSitML.LiveProb)
+		assert.Greater(t, kneelML.LiveProb, 0.98)
+		assert.Greater(t, kneelSpread.LiveProb, noSitSpread.LiveProb)
+		assert.Less(t, kneelRush.LiveProb, noSitRush.LiveProb)
+
+		slip := progress.EvaluateSlip([]progress.LegProgress{kneelML, kneelSpread, kneelRush})
+		assert.True(t, slip.Show)
+		assert.Equal(t, progress.StateLive, slip.State)
+		assert.Equal(t, "0/3 hit · 3 live", slip.Summary)
+		assert.InDelta(t, kneelML.LiveProb*kneelSpread.LiveProb*kneelRush.LiveProb, slip.LiveProb, 1e-9)
+	})
+
+	t.Run("red-zone vs 4th-and-long", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{
+					PlayerID:    "qb1",
+					DisplayName: "Josh Allen",
+					TeamAbbrev:  "BUF",
+					Passing:     espn.PassingStats{PassingYards: 175, PassingTDs: 1},
+				},
+				{
+					PlayerID:    "rb1",
+					DisplayName: "James Cook",
+					TeamAbbrev:  "BUF",
+					Rushing:     espn.RushingStats{RushingAttempts: 11, RushingYards: 48},
+				},
+			},
+		}
+		legs := []db.Leg{
+			{MarketType: "ML", Team: new("BUF"), Odds: -110, Result: parlay.Pending},
+			{MarketType: "TOTAL", Side: new("OVER"), Line: new(48.5), Odds: -110, Result: parlay.Pending},
+			{
+				MarketType: "PASS_TDS", PlayerID: new("qb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "ANYTIME_TD", PlayerID: new("rb1"), Team: new("BUF"),
+				Side: new("YES"), Odds: 120, Result: parlay.Pending,
+			},
+		}
+
+		rzGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(19), Period: new(3), Clock: new("5:00"),
+			Situation: new("BUF · 1st & Goal at KC 5"),
+		}
+		fourthLongGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(17), AwayScore: new(19), Period: new(3), Clock: new("5:00"),
+			Situation: new("BUF · 4th & 10 at BUF 20"),
+		}
+
+		rzLegs := make([]progress.LegProgress, len(legs))
+		fourthLegs := make([]progress.LegProgress, len(legs))
+		for i, leg := range legs {
+			rzLegs[i] = progress.EvaluateLeg(leg, rzGame, box)
+			fourthLegs[i] = progress.EvaluateLeg(leg, fourthLongGame, box)
+			assert.Greater(t, rzLegs[i].LiveProb, fourthLegs[i].LiveProb, "leg %s", leg.MarketType)
+		}
+
+		rzSlip := progress.EvaluateSlip(rzLegs)
+		fourthSlip := progress.EvaluateSlip(fourthLegs)
+		assert.Equal(t, progress.StateLive, rzSlip.State)
+		assert.Greater(t, rzSlip.LiveProb, fourthSlip.LiveProb)
+	})
+
+	t.Run("missing situation fallback", func(t *testing.T) {
+		t.Parallel()
+		box := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{
+					PlayerID:    "qb1",
+					DisplayName: "Josh Allen",
+					TeamAbbrev:  "BUF",
+					Passing:     espn.PassingStats{PassingYards: 150, PassingTDs: 1},
+				},
+				{
+					PlayerID:    "rb1",
+					DisplayName: "James Cook",
+					TeamAbbrev:  "BUF",
+					Rushing:     espn.RushingStats{RushingAttempts: 10, RushingYards: 42},
+				},
+			},
+		}
+		legs := []db.Leg{
+			{MarketType: "SPREAD", Team: new("BUF"), Line: new(-2.5), Odds: -110, Result: parlay.Pending},
+			{MarketType: "TOTAL", Side: new("OVER"), Line: new(47.5), Odds: -110, Result: parlay.Pending},
+			{
+				MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+				Side: new("OVER"), Line: new(255.5), Odds: -110, Result: parlay.Pending,
+			},
+			{
+				MarketType: "ANYTIME_TD", PlayerID: new("rb1"), Team: new("BUF"),
+				Side: new("YES"), Odds: 125, Result: parlay.Pending,
+			},
+		}
+
+		noSitGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(14), Period: new(2), Clock: new("6:00"),
+		}
+		malformedGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(14), Period: new(2), Clock: new("6:00"),
+			Situation: new("not a valid situation"),
+		}
+		unknownTeamGame := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(14), Period: new(2), Clock: new("6:00"),
+			Situation: new("NYJ · 1st & 10 at BUF 25"),
+		}
+
+		evalSlip := func(g *db.Game) ([]progress.LegProgress, progress.SlipProgress) {
+			lps := make([]progress.LegProgress, len(legs))
+			for i, leg := range legs {
+				lps[i] = progress.EvaluateLeg(leg, g, box)
+			}
+			return lps, progress.EvaluateSlip(lps)
+		}
+
+		baseLegs, baseSlip := evalSlip(noSitGame)
+		malformedLegs, malformedSlip := evalSlip(malformedGame)
+		unknownLegs, unknownSlip := evalSlip(unknownTeamGame)
+
+		for i := range legs {
+			assert.InDelta(t, baseLegs[i].LiveProb, malformedLegs[i].LiveProb, 1e-9)
+			assert.InDelta(t, baseLegs[i].LiveProb, unknownLegs[i].LiveProb, 1e-9)
+		}
+		assert.Equal(t, progress.StateLive, baseSlip.State)
+		assert.True(t, baseSlip.Show)
+		assert.InDelta(t, baseSlip.LiveProb, malformedSlip.LiveProb, 1e-9)
+		assert.InDelta(t, baseSlip.LiveProb, unknownSlip.LiveProb, 1e-9)
 	})
 }
