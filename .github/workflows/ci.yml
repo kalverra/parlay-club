@@ -51,11 +51,11 @@ jobs:
           code=false
           docker=false
 
-          if printf '%s\n' "$files" | grep -qE '^(cmd/|internal/|web/|seed/|go\.mod$|go\.sum$|\.golangci\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)'; then
+          if grep -qE '^(cmd/|internal/|web/|seed/|go\.mod$|go\.sum$|\.golangci\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
             code=true
           fi
 
-          if printf '%s\n' "$files" | grep -qE '^(cmd/|internal/|web/|seed/|deploy/litestream\.yml$|deploy/entrypoint\.sh$|Dockerfile$|\.dockerignore$|go\.mod$|go\.sum$|\.github/workflows/(ci|deploy)\.yml$)'; then
+          if grep -qE '^(cmd/|internal/|web/|seed/|deploy/litestream\.yml$|deploy/entrypoint\.sh$|Dockerfile$|\.dockerignore$|go\.mod$|go\.sum$|\.github/workflows/(ci|deploy)\.yml$)' <<< "$files"; then
             docker=true
           fi
 

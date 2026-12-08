@@ -316,6 +316,8 @@ jobs:
         env:
           PROJECT: ${{ vars.GCP_PROJECT }}
           REGION: ${{ vars.GCP_REGION }}
+          BUCKET: ${{ vars.LITESTREAM_BUCKET }}
+          REPLICA_URL: ${{ vars.LITESTREAM_REPLICA_URL }}
         run: |
           set -euo pipefail
 
@@ -328,9 +330,38 @@ jobs:
           gcloud run services update "$SERVICE" \
             --project "$PROJECT" --region "$REGION" \
             --scaling=0
-          # Cloud Run gives an instance 10 seconds to stop. Wait for the old
-          # Litestream process to finish its final sync before starting one.
-          sleep 15
+
+          replica="${REPLICA_URL:-gs://$BUCKET/parlay.db}"
+          lock_url="${replica%/}/writer.lock"
+          if [[ "$lock_url" == gs://* ]]; then
+            # Cloud Run takes ~10s to signal the instance and up to 10s more for
+            # graceful shutdown, final Litestream sync, and -lease-release.
+            # Wait until writer.lock is deleted (or expired) before re-enabling
+            # scaling in Deploy to Cloud Run.
+            deadline=$((SECONDS + 60))
+            while [ "$SECONDS" -lt "$deadline" ]; do
+              if ! lock_json=$(gcloud storage cat "$lock_url" 2>/dev/null); then
+                echo "writer lease released"
+                sleep 2
+                exit 0
+              fi
+              expires_at=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("expires_at",""))' <<<"$lock_json" 2>/dev/null || true)
+              if [ -n "$expires_at" ] && python3 -c '
+          import datetime, sys
+          exp = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
+          sys.exit(0 if exp <= datetime.datetime.now(datetime.timezone.utc) else 1)
+          ' "$expires_at" 2>/dev/null; then
+                echo "writer lease expired ($expires_at)"
+                exit 0
+              fi
+              echo "waiting for old revision to release writer lease..."
+              sleep 3
+            done
+            echo "::error::old revision still holds $lock_url after 60s"
+            exit 1
+          else
+            sleep 25
+          fi
 
       - name: Deploy to Cloud Run
         if: steps.runtime.outputs.should_deploy == 'true'
