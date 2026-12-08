@@ -222,7 +222,7 @@ handling)
 
 Risk: low (read-only UI section backed by `replay.Cache` and verified by HTTP handler and template tests)
 
-- [ ] Wire `TransparencySummary` into `internal/web/record.go` and render the phone-first **"How the grades held up"**
+- [x] Wire `TransparencySummary` into `internal/web/record.go` and render the phone-first **"How the grades held up"**
       section in `web/templates/record.html` (grade-by-grade payout/hold/Process vs. Outcome summary, Hit-chance
       calibration buckets, linter conflict summary, and low-sample variance note), hiding gracefully when replay grades
       are absent, with handler tests in `internal/web/record_test.go`. Update `docs/concepts/record-book.md` to describe

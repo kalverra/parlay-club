@@ -192,6 +192,29 @@ func TestRecordBookVotesAndGradesFailSoft(t *testing.T) {
 	assert.Contains(t, body, `Won 3 of 3 net-downvoted picks (100.0%).`)
 }
 
+func TestRecordBookTransparencyHiddenWhenReplayEmpty(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	ctx := t.Context()
+
+	wk, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	slip, err := f.store.CreateSlip(
+		ctx, f.group.ID, wk.ID, nil, "No-Leg Slip", db.SlateScopeFullWeek, 1, []int64{f.user.ID},
+	)
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
+
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, "1-0-0")
+	assert.NotContains(t, body, "How the grades held up")
+	assert.NotContains(t, body, `data-transparency-section`)
+}
+
 func TestRecordBookMatchesAppJSTagExplainIDs(t *testing.T) {
 	t.Parallel()
 
@@ -512,6 +535,21 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, recBody, "Good build, didn't land. That's variance.")
 	assert.Contains(t, recBody, "Book Donation")
 	assert.Contains(t, recBody, "Shaky build, and it didn't land.")
+
+	// "How the grades held up" transparency section renders with low-sample note and all 4 rollups.
+	assert.Contains(t, recBody, "How the grades held up")
+	assert.Contains(t, recBody, `data-transparency-section`)
+	assert.Contains(t, recBody, `data-transparency-low-sample`)
+	assert.Contains(t, recBody, "Small sample so far (2 graded slips, 3 decided legs)")
+	assert.Contains(t, recBody, "By Parlay grade")
+	assert.Contains(t, recBody, "By Price tag")
+	assert.Contains(t, recBody, "Hit-chance calibration")
+	assert.Contains(t, recBody, "Construction checks")
+	assert.Contains(t, recBody, "With Red warnings")
+	assert.Contains(t, recBody, "Clean builds")
+	assert.Contains(t, recBody, "With Green stacks")
+	assert.Contains(t, recBody, "45–65%")
+	assert.Contains(t, recBody, "<25%")
 
 	// /record/members/{id} renders Parlay letters and Process vs. Outcome stamps on the member's bet cards.
 	memRec := httptest.NewRecorder()

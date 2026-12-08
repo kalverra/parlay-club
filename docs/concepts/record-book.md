@@ -22,11 +22,12 @@ flowchart LR
   Outcome --> Member
 ```
 
-The Record Book (`GET /record?season=`) turns a group's graded slips for one NFL season into a group summary, a
-member leaderboard with earned tags, a graded slips list with Process vs. Outcome badges, and per-member bet history
-drill-downs (`GET /record/members/{id}?season=`). All aggregation and tag evaluation live in the pure
-`internal/record` package (`record.Build`), with no database, HTTP, or clock dependencies. The settled slip page
-(`GET /slips/{id}`) reads the same replay for its Process vs. Outcome stamp.
+The Record Book (`GET /record?season=`) turns a group's graded slips for one NFL season into a group summary, a member
+leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process vs.
+Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). All aggregation,
+transparency rollups (`record.BuildTransparency`), and tag evaluation live in the pure `internal/record` package
+(`record.Build`), with no database, HTTP, or clock dependencies. The settled slip page (`GET /slips/{id}`) reads the
+same replay for its Process vs. Outcome stamp.
 
 ## Season selection and group scope
 
@@ -43,42 +44,42 @@ Every query (`internal/db/record.go`) is scoped to the active group:
   pre-kickoff games and archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.Slips`
   holds each slip's **Parlay letter** and `RecordGrades.Legs` each priced leg's **Price tag** (`Good Price`,
   `Fair Price`, or `Rip Off`), the same labels the slip showed before kickoff. The Record Book and its Process vs.
-  Outcome stamps read the Parlay letter because this page
-  grades the ticket as built, not the result. The cache is keyed by group and season, and a leg or slip settlement
-  invalidates that group's entries while a sandbox reset clears all of them. If replay fails or no cache is configured,
-  the handler logs a warning and passes nil grades so non-grade stats and tags still render.
+  Outcome stamps read the Parlay letter because this page grades the ticket as built, not the result. The cache is keyed
+  by group and season, and a leg or slip settlement invalidates that group's entries while a sandbox reset clears all of
+  them. If replay fails or no cache is configured, the handler logs a warning and passes nil grades so non-grade stats
+  and tags still render.
 
 ## Group totals and streaks
 
 `record.Build` considers only `GRADED` slips with a WON, LOST, or PUSH result:
 
-- **Group record and Units P/L:** Counts Wins, Losses, and Pushes, and sums `parlay.Units(slip.Result, parlay.CombinedOdds(activeLegs))`
-  across all graded slips. Units P/L uses active leg odds (VOID and PUSH legs drop out), independent of personal
-  wager odds.
+- **Group record and Units P/L:** Counts Wins, Losses, and Pushes, and sums
+  `parlay.Units(slip.Result, parlay.CombinedOdds(activeLegs))` across all graded slips. Units P/L uses active leg odds
+  (VOID and PUSH legs drop out), independent of personal wager odds.
 - **Chronological streaks:** Slips are sorted by (Season, SeasonType, WeekNum, CreatedAt, ID). LongestWin and
-  LongestLoss track the longest consecutive runs of WON and LOST slips. A PUSH slip resets both running streak
-  counters to 0.
+  LongestLoss track the longest consecutive runs of WON and LOST slips. A PUSH slip resets both running streak counters
+  to 0.
 
 ## Member leaderboard
 
 Every user with at least one leg on a graded slip in the season gets a row:
 
-- **Hit% and qualification (`MinDecidedLegs = 6`):** HitPct is WON / (WON + LOST) * 100 once a member reaches 6
-  decided legs. Below 6 decided legs, HitPct renders "–" and the member sorts after all qualified members. Ordering
-  is qualified first by HitPct descending, then WonLegs descending, DecidedLegs descending, Name ascending
-  (case-insensitive), and UserID ascending.
+- **Hit% and qualification (`MinDecidedLegs = 6`):** HitPct is WON / (WON + LOST) * 100 once a member reaches 6 decided
+  legs. Below 6 decided legs, HitPct renders "–" and the member sorts after all qualified members. Ordering is qualified
+  first by HitPct descending, then WonLegs descending, DecidedLegs descending, Name ascending (case-insensitive), and
+  UserID ascending.
 - **Implied-odds lift (`ImpliedLift`):** Once a member reaches 6 decided legs with valid odds, `ImpliedLift` measures
   HitPct minus the mean sportsbook implied win probability across those legs (in percentage points).
-- **Avg leg odds:** Arithmetic mean of `parlay.AmericanToDecimal` over WON, LOST, and PUSH legs
-  (excluding VOID, PENDING, and NEEDS_GRADING), converted back via `parlay.DecimalToAmerican`.
-- **Parlay Terrorist:** Counts graded slips with Result == LOST where *exactly one* leg was LOST, credited to that
-  leg's owner. Multi-loser slips do not count. Every member tied for the highest count (> 0) receives the Parlay
-  Terrorist badge.
+- **Avg leg odds:** Arithmetic mean of `parlay.AmericanToDecimal` over WON, LOST, and PUSH legs (excluding VOID,
+  PENDING, and NEEDS_GRADING), converted back via `parlay.DecimalToAmerican`.
+- **Parlay Terrorist:** Counts graded slips with Result == LOST where *exactly one* leg was LOST, credited to that leg's
+  owner. Multi-loser slips do not count. Every member tied for the highest count (> 0) receives the Parlay Terrorist
+  badge.
 - **Personal Dollar P/L:** Sums net wager outcome via `parlay.WagerPL` across the member's logged wagers on graded
   slips, deducting any non-refundable `protection_fee_pct` surcharge (`WON` adds
-  `parlay.NetProfit(stake, parlay.AmericanToDecimal(w.Odds), w.BoostPct, w.ProtectionFeePct)`, `LOST` subtracts
-  `stake` plus the fee, and `PUSH` subtracts the non-refundable fee, or `0` when `0%`). Members with zero logged wagers
-  show "–", distinct from "$0.00".
+  `parlay.NetProfit(stake, parlay.AmericanToDecimal(w.Odds), w.BoostPct, w.ProtectionFeePct)`, `LOST` subtracts `stake`
+  plus the fee, and `PUSH` subtracts the non-refundable fee, or `0` when `0%`). Members with zero logged wagers show
+  "–", distinct from "$0.00".
 
 On phones (below `sm:`), each member renders as a compact card; at `sm:` and wider, the leaderboard renders as a table.
 Each member links to `/record/members/{id}?season=`.
@@ -111,6 +112,22 @@ tapping a tag never triggers navigation. Tapping any tag opens the shared `#tag-
 (`web/templates/partials.html` and `web/static/app.js`), showing the tone pill, tag name, the member's specific
 qualifying stats (Explanation), and the plain-English Rule.
 
+## How the grades held up
+
+When pre-kickoff replay grades are available, `GET /record?season=` renders a phone-first **How the grades held up**
+section between the leaderboard and the graded slips list. It hides cleanly when no replay grades exist for the season.
+
+- **Low-sample variance note:** Shown whenever the season has fewer than 10 replay-graded slips or fewer than 20 decided
+  replay-graded legs, reminding the group that small samples swing.
+- **By Parlay grade (A–F):** Slip count, W-L(-P) record, active-leg Units P/L, average implied ticket hold %, and
+  Process vs. Outcome counts (Clean Hit / Tough Beat for A–B, Total Bailout / Book Donation for C–F).
+- **By Price tag (Good Price, Fair Price, Rip Off):** Decided leg count, W-L record, hit %, flat-unit Units P/L, ROI %,
+  and average leg odds.
+- **Hit-chance calibration:** Decided legs grouped into the four analyzer Hit-chance buckets (65%+, 45–65%, 25–45%,
+  <25%), comparing average expected Hit chance against actual hit %.
+- **Construction checks:** Compares settled slips that had Red linter warnings, clean builds (no Red warnings), and
+  slips with Green stacks by slip count, record, and Units P/L.
+
 ## Graded slips
 
 Below the member leaderboard, `/record?season=` lists the season's graded slips newest first (`GET /record` reverses the
@@ -137,9 +154,9 @@ oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}
   clickable Tags strip, and a 4-stat summary strip (Legs, Hit % with implied-odds lift, Avg odds, Dollar P/L).
 - **Graded leg log:** Lists every leg authored by the member on graded slips in that season, ordered newest week and
   slip first (Season DESC, SeasonType DESC, WeekNum DESC, CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to
-  `/slips/{id}` and shows the week label, slip name, slip result, slip Parlay grade (`Parlay {Grade}` when present), slip
-  Process vs. Outcome stamp (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`), selection, market label,
-  odds, leg Price tag badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
+  `/slips/{id}` and shows the week label, slip name, slip result, slip Parlay grade (`Parlay {Grade}` when present),
+  slip Process vs. Outcome stamp (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`), selection, market
+  label, odds, leg Price tag badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
   that leg was the sole loser on a lost slip, and the leg result.
 
 ## Related

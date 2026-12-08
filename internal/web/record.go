@@ -13,6 +13,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/record"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 // RecordPage is the season Record Book screen.
@@ -34,7 +35,73 @@ type RecordPage struct {
 	LongestWin    int
 	LongestLoss   int
 	Leaderboard   []RecordMemberView
+	Transparency  RecordTransparencyView
 	Slips         []RecordSlipView
+}
+
+// RecordTransparencyView is the "How the grades held up" section on GET /record.
+type RecordTransparencyView struct {
+	HasData        bool
+	LowSample      bool
+	GradedSlips    int
+	DecidedLegs    int
+	ParlayGrades   []RecordTransparencyGradeView
+	PriceTags      []RecordTransparencyPriceView
+	HitChanceBands []RecordTransparencyBandView
+	HasLinter      bool
+	LinterBuckets  []RecordTransparencyLinterView
+}
+
+// RecordTransparencyGradeView summarizes one Parlay grade row in the transparency section.
+type RecordTransparencyGradeView struct {
+	Grade         string
+	GradeClass    string
+	Slips         int
+	Record        string
+	UnitsPL       string
+	UnitsPositive bool
+	UnitsNegative bool
+	AvgHold       string
+	CleanHits     int
+	ToughBeats    int
+	TotalBailouts int
+	BookDonations int
+}
+
+// RecordTransparencyPriceView summarizes one Price tag row in the transparency section.
+type RecordTransparencyPriceView struct {
+	Tag           string
+	TagClass      string
+	DecidedLegs   int
+	Record        string
+	HitPct        string
+	UnitsPL       string
+	UnitsPositive bool
+	UnitsNegative bool
+	ROIPct        string
+	ROIPositive   bool
+	ROINegative   bool
+	AvgOdds       string
+}
+
+// RecordTransparencyBandView summarizes one Hit-chance calibration bucket.
+type RecordTransparencyBandView struct {
+	Label          string
+	DecidedLegs    int
+	Record         string
+	ExpectedHitPct string
+	ActualHitPct   string
+}
+
+// RecordTransparencyLinterView summarizes one construction-linter bucket.
+type RecordTransparencyLinterView struct {
+	Label         string
+	ToneClass     string
+	Slips         int
+	Record        string
+	UnitsPL       string
+	UnitsPositive bool
+	UnitsNegative bool
 }
 
 // RecordSlipView is one graded slip in the Record Book's season slip list.
@@ -123,15 +190,15 @@ type RecordMemberBetView struct {
 }
 
 type recordSeasonData struct {
-	season     int
-	allSeasons []int
-	slips      []db.GradedSlip
-	legs       []db.Leg
-	users      []db.User
-	legGrades  map[int64]string
-	slipGrades map[int64]string
-	votes      map[int64]int
-	book       record.Book
+	season       int
+	allSeasons   []int
+	slips        []db.GradedSlip
+	legs         []db.Leg
+	users        []db.User
+	grades       replay.RecordGrades
+	votes        map[int64]int
+	book         record.Book
+	transparency record.TransparencySummary
 }
 
 // recordBook renders the active group's season Record Book at GET /record?season=.
@@ -240,18 +307,20 @@ func (h *slipHandlers) loadRecordSeasonData(
 		return nil, false
 	}
 
-	legGrades, slipGrades := h.loadRecordGrades(ctx, groupID, selectedSeason)
-	book := buildRecordBook(selectedSeason, slips, legs, users, wagers, legGrades, votes)
+	grades := h.loadRecordGrades(ctx, groupID, selectedSeason)
+	recSlips, recLegs := toRecordSlipsAndLegs(slips, legs, grades.Legs, votes)
+	book := buildRecordBook(selectedSeason, recSlips, recLegs, users, wagers)
+	transparency := record.BuildTransparency(recSlips, recLegs, grades)
 	return &recordSeasonData{
-		season:     selectedSeason,
-		allSeasons: allSeasons,
-		slips:      slips,
-		legs:       legs,
-		users:      users,
-		legGrades:  legGrades,
-		slipGrades: slipGrades,
-		votes:      votes,
-		book:       book,
+		season:       selectedSeason,
+		allSeasons:   allSeasons,
+		slips:        slips,
+		legs:         legs,
+		users:        users,
+		grades:       grades,
+		votes:        votes,
+		book:         book,
+		transparency: transparency,
 	}, true
 }
 
@@ -259,9 +328,9 @@ func (h *slipHandlers) loadRecordGrades(
 	ctx context.Context,
 	groupID int64,
 	season int,
-) (legGrades, slipGrades map[int64]string) {
+) replay.RecordGrades {
 	if h.deps.ReplayCache == nil || groupID <= 0 || season <= 0 {
-		return nil, nil
+		return replay.RecordGrades{}
 	}
 	grades, err := h.deps.ReplayCache.GetOrCompute(ctx, h.deps.Store, groupID, season)
 	if err != nil {
@@ -270,9 +339,9 @@ func (h *slipHandlers) loadRecordGrades(
 			Int64("group_id", groupID).
 			Int("season", season).
 			Msg("record book: replay grades")
-		return nil, nil
+		return replay.RecordGrades{}
 	}
-	return grades.Legs, grades.Slips
+	return grades
 }
 
 // resolveRecordSeason picks the season to display from ?season=, falling back
@@ -310,15 +379,12 @@ func (h *slipHandlers) resolveRecordSeason(
 	return h.deps.now().Year(), true
 }
 
-func buildRecordBook(
-	season int,
+func toRecordSlipsAndLegs(
 	slips []db.GradedSlip,
 	legs []db.Leg,
-	users []db.User,
-	wagers []db.Wager,
 	legGrades map[int64]string,
 	votes map[int64]int,
-) record.Book {
+) ([]record.Slip, []record.Leg) {
 	recSlips := make([]record.Slip, 0, len(slips))
 	for _, gs := range slips {
 		recSlips = append(recSlips, record.Slip{
@@ -345,6 +411,16 @@ func buildRecordBook(
 		})
 	}
 
+	return recSlips, recLegs
+}
+
+func buildRecordBook(
+	season int,
+	recSlips []record.Slip,
+	recLegs []record.Leg,
+	users []db.User,
+	wagers []db.Wager,
+) record.Book {
 	recMembers := make([]record.Member, 0, len(users))
 	for _, u := range users {
 		recMembers = append(recMembers, record.Member{
@@ -392,7 +468,111 @@ func buildRecordPage(
 		LongestWin:    loaded.book.LongestWin,
 		LongestLoss:   loaded.book.LongestLoss,
 		Leaderboard:   buildLeaderboardViews(loaded.users, loaded.book),
-		Slips:         buildRecordSlips(loaded.slips, loaded.slipGrades),
+		Transparency:  buildRecordTransparencyView(loaded.transparency),
+		Slips:         buildRecordSlips(loaded.slips, loaded.grades.Slips),
+	}
+}
+
+func buildRecordTransparencyView(summary record.TransparencySummary) RecordTransparencyView {
+	if !summary.HasData() {
+		return RecordTransparencyView{}
+	}
+
+	parlayGrades := make([]RecordTransparencyGradeView, 0, len(summary.ParlayGrades))
+	for _, row := range summary.ParlayGrades {
+		pos, neg := unitsSignFlags(row.UnitsPL)
+		parlayGrades = append(parlayGrades, RecordTransparencyGradeView{
+			Grade:         row.Grade,
+			GradeClass:    gradeClass(row.Grade),
+			Slips:         row.Slips,
+			Record:        formatRecordWLP(row.Wins, row.Losses, row.Pushes),
+			UnitsPL:       formatUnits(row.UnitsPL),
+			UnitsPositive: pos,
+			UnitsNegative: neg,
+			AvgHold:       formatPctPtr(row.AvgTicketHoldPct, false),
+			CleanHits:     row.ProcessOutcome.CleanHits,
+			ToughBeats:    row.ProcessOutcome.ToughBeats,
+			TotalBailouts: row.ProcessOutcome.TotalBailouts,
+			BookDonations: row.ProcessOutcome.BookDonations,
+		})
+	}
+
+	priceTags := make([]RecordTransparencyPriceView, 0, len(summary.PriceTags))
+	for _, row := range summary.PriceTags {
+		uPos, uNeg := unitsSignFlags(row.UnitsPL)
+		var rPos, rNeg bool
+		if row.ROIPct != nil {
+			rPos = *row.ROIPct > 0.05
+			rNeg = *row.ROIPct < -0.05
+		}
+		avgOdds := "–"
+		if row.AvgOdds != 0 {
+			avgOdds = formatOdds(row.AvgOdds)
+		}
+		priceTags = append(priceTags, RecordTransparencyPriceView{
+			Tag:           string(row.Tag),
+			TagClass:      priceTagClass(row.Tag),
+			DecidedLegs:   row.DecidedLegs,
+			Record:        formatRecordWLP(row.WonLegs, row.LostLegs, 0),
+			HitPct:        formatPctPtr(row.HitPct, false),
+			UnitsPL:       formatUnits(row.UnitsPL),
+			UnitsPositive: uPos,
+			UnitsNegative: uNeg,
+			ROIPct:        formatPctPtr(row.ROIPct, true),
+			ROIPositive:   rPos,
+			ROINegative:   rNeg,
+			AvgOdds:       avgOdds,
+		})
+	}
+
+	bands := make([]RecordTransparencyBandView, 0, len(summary.HitChanceBands))
+	for _, row := range summary.HitChanceBands {
+		bands = append(bands, RecordTransparencyBandView{
+			Label:          row.Label,
+			DecidedLegs:    row.DecidedLegs,
+			Record:         formatRecordWLP(row.WonLegs, row.LostLegs, 0),
+			ExpectedHitPct: formatPctPtr(row.ExpectedHitPct, false),
+			ActualHitPct:   formatPctPtr(row.ActualHitPct, false),
+		})
+	}
+
+	linterSpecs := []struct {
+		label     string
+		toneClass string
+		bucket    record.LinterBucket
+	}{
+		{"With Red warnings", "lint-red", summary.Linter.RedSlips},
+		{"Clean builds", "grade-neutral", summary.Linter.CleanSlips},
+		{"With Green stacks", "lint-green", summary.Linter.GreenSlips},
+	}
+	var linterBuckets []RecordTransparencyLinterView
+	hasLinter := false
+	for _, spec := range linterSpecs {
+		if spec.bucket.Slips > 0 {
+			hasLinter = true
+		}
+		pos, neg := unitsSignFlags(spec.bucket.UnitsPL)
+		linterBuckets = append(linterBuckets, RecordTransparencyLinterView{
+			Label:         spec.label,
+			ToneClass:     spec.toneClass,
+			Slips:         spec.bucket.Slips,
+			Record:        formatRecordWLP(spec.bucket.Wins, spec.bucket.Losses, spec.bucket.Pushes),
+			UnitsPL:       formatUnits(spec.bucket.UnitsPL),
+			UnitsPositive: pos,
+			UnitsNegative: neg,
+		})
+	}
+
+	return RecordTransparencyView{
+		HasData:        true,
+		LowSample:      summary.LowSample,
+		GradedSlips:    summary.GradedSlips,
+		DecidedLegs:    summary.DecidedLegs,
+		ParlayGrades:   parlayGrades,
+		PriceTags:      priceTags,
+		HitChanceBands: bands,
+		HasLinter:      hasLinter,
+		LinterBuckets:  linterBuckets,
 	}
 }
 
@@ -464,7 +644,7 @@ func buildMemberBets(userID int64, loaded *recordSeasonData) []RecordMemberBetVi
 		slipLegs := legsBySlip[gs.Slip.ID]
 		soleKillerLegID := soleKillerLeg(gs.Slip.Result, slipLegs)
 		wLabel := recordWeekLabel(gs.Week)
-		slipGrade := loaded.slipGrades[gs.Slip.ID]
+		slipGrade := loaded.grades.Slips[gs.Slip.ID]
 		var slipGradeClass string
 		if slipGrade != "" {
 			slipGradeClass = gradeClass(slipGrade)
@@ -475,7 +655,7 @@ func buildMemberBets(userID int64, loaded *recordSeasonData) []RecordMemberBetVi
 			if leg.UserID != userID {
 				continue
 			}
-			grade := loaded.legGrades[leg.ID]
+			grade := loaded.grades.Legs[leg.ID]
 			var gClass string
 			if grade != "" {
 				gClass = priceTagClass(analyzer.PriceTag(grade))
@@ -657,6 +837,27 @@ func recordWeekLabel(week db.Week) string {
 	default:
 		return weekLabel(week)
 	}
+}
+
+func formatRecordWLP(wins, losses, pushes int) string {
+	if pushes > 0 {
+		return fmt.Sprintf("%d-%d-%d", wins, losses, pushes)
+	}
+	return fmt.Sprintf("%d-%d", wins, losses)
+}
+
+func formatPctPtr(p *float64, signed bool) string {
+	if p == nil {
+		return "–"
+	}
+	if signed {
+		return fmt.Sprintf("%+.1f%%", *p)
+	}
+	return fmt.Sprintf("%.1f%%", *p)
+}
+
+func unitsSignFlags(units float64) (pos, neg bool) {
+	return units > 0.005, units < -0.005
 }
 
 func formatUnits(value float64) string {

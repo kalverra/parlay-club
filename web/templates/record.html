@@ -199,6 +199,229 @@
       {{end}}
     </div>
 
+    {{if .Transparency.HasData}}
+      <div class="space-y-4" data-transparency-section>
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold">How the grades held up</h2>
+          <p class="text-xs text-page-muted">
+            Pre-kickoff Parlay grades, Price tags, Hit-chance buckets, and construction checks measured against final results.
+          </p>
+        </div>
+
+        {{if .Transparency.LowSample}}
+          <p class="ui-card border-warning/40 bg-warning-soft px-3.5 py-2.5 text-xs text-warning-ink" data-transparency-low-sample>
+            Small sample so far ({{.Transparency.GradedSlips}} graded slip{{if ne .Transparency.GradedSlips 1}}s{{end}}, {{.Transparency.DecidedLegs}} decided leg{{if ne .Transparency.DecidedLegs 1}}s{{end}}). Numbers will swing until the sample grows.
+          </p>
+        {{end}}
+
+        {{if .Transparency.ParlayGrades}}
+          <div class="space-y-2">
+            <h3 class="text-sm font-semibold text-ink">By Parlay grade</h3>
+
+            <div class="space-y-2.5 sm:hidden">
+              {{range .Transparency.ParlayGrades}}
+                <div class="ui-card p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                      <span class="text-xs text-ink-muted">{{.Slips}} slip{{if ne .Slips 1}}s{{end}} &middot; {{.Record}}</span>
+                    </div>
+                    <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
+                      {{.UnitsPL}}
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 border-t border-line pt-2 text-xs">
+                    <div>
+                      <p class="text-ink-subtle">Avg hold</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.AvgHold}}</p>
+                    </div>
+                    <div>
+                      <p class="text-ink-subtle">Process vs. outcome</p>
+                      <p class="mt-0.5 font-mono tabular-nums text-ink-muted">
+                        {{if or (eq .Grade "A") (eq .Grade "B")}}
+                          Clean {{.CleanHits}} &middot; Beat {{.ToughBeats}}
+                        {{else}}
+                          Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
+                        {{end}}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              {{end}}
+            </div>
+
+            <div class="hidden sm:block overflow-x-auto ui-card">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                  <tr>
+                    <th class="px-4 py-2.5">Grade</th>
+                    <th class="px-3 py-2.5 text-right">Slips</th>
+                    <th class="px-3 py-2.5 text-right">Record</th>
+                    <th class="px-3 py-2.5 text-right">Units P/L</th>
+                    <th class="px-3 py-2.5 text-right">Avg hold</th>
+                    <th class="px-4 py-2.5 text-right">Process vs. outcome</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                  {{range .Transparency.ParlayGrades}}
+                    <tr>
+                      <td class="px-4 py-2.5">
+                        <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                      </td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                        {{.UnitsPL}}
+                      </td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.AvgHold}}</td>
+                      <td class="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-ink-muted">
+                        {{if or (eq .Grade "A") (eq .Grade "B")}}
+                          Clean {{.CleanHits}} &middot; Tough Beat {{.ToughBeats}}
+                        {{else}}
+                          Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
+                        {{end}}
+                      </td>
+                    </tr>
+                  {{end}}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        {{end}}
+
+        {{if .Transparency.PriceTags}}
+          <div class="space-y-2">
+            <h3 class="text-sm font-semibold text-ink">By Price tag</h3>
+
+            <div class="space-y-2.5 sm:hidden">
+              {{range .Transparency.PriceTags}}
+                <div class="ui-card p-3.5 space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.TagClass}}">{{.Tag}}</span>
+                      <span class="text-xs text-ink-muted">{{.DecidedLegs}} leg{{if ne .DecidedLegs 1}}s{{end}} ({{.Record}})</span>
+                    </div>
+                    <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
+                      {{.UnitsPL}}
+                    </span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 border-t border-line pt-2 text-xs">
+                    <div>
+                      <p class="text-ink-subtle">Hit %</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.HitPct}}</p>
+                    </div>
+                    <div>
+                      <p class="text-ink-subtle">ROI</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink{{end}}">{{.ROIPct}}</p>
+                    </div>
+                    <div>
+                      <p class="text-ink-subtle">Avg odds</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.AvgOdds}}</p>
+                    </div>
+                  </div>
+                </div>
+              {{end}}
+            </div>
+
+            <div class="hidden sm:block overflow-x-auto ui-card">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                  <tr>
+                    <th class="px-4 py-2.5">Price tag</th>
+                    <th class="px-3 py-2.5 text-right">Legs</th>
+                    <th class="px-3 py-2.5 text-right">Record</th>
+                    <th class="px-3 py-2.5 text-right">Hit %</th>
+                    <th class="px-3 py-2.5 text-right">Units P/L</th>
+                    <th class="px-3 py-2.5 text-right">ROI</th>
+                    <th class="px-4 py-2.5 text-right">Avg odds</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                  {{range .Transparency.PriceTags}}
+                    <tr>
+                      <td class="px-4 py-2.5">
+                        <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.TagClass}}">{{.Tag}}</span>
+                      </td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                        {{.UnitsPL}}
+                      </td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                        {{.ROIPct}}
+                      </td>
+                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.AvgOdds}}</td>
+                    </tr>
+                  {{end}}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        {{end}}
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          {{if .Transparency.HitChanceBands}}
+            <div class="space-y-2">
+              <h3 class="text-sm font-semibold text-ink">Hit-chance calibration</h3>
+              <div class="overflow-x-auto ui-card">
+                <table class="w-full text-left text-xs sm:text-sm">
+                  <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                    <tr>
+                      <th class="px-3 py-2.5">Bucket</th>
+                      <th class="px-2 py-2.5 text-right">Legs</th>
+                      <th class="px-2 py-2.5 text-right">Exp</th>
+                      <th class="px-3 py-2.5 text-right">Actual</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-line">
+                    {{range .Transparency.HitChanceBands}}
+                      <tr>
+                        <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.ExpectedHitPct}}</td>
+                        <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-ink">{{.ActualHitPct}}</td>
+                      </tr>
+                    {{end}}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {{end}}
+
+          {{if .Transparency.HasLinter}}
+            <div class="space-y-2">
+              <h3 class="text-sm font-semibold text-ink">Construction checks</h3>
+              <div class="overflow-x-auto ui-card">
+                <table class="w-full text-left text-xs sm:text-sm">
+                  <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                    <tr>
+                      <th class="px-3 py-2.5">Build type</th>
+                      <th class="px-2 py-2.5 text-right">Slips</th>
+                      <th class="px-2 py-2.5 text-right">Record</th>
+                      <th class="px-3 py-2.5 text-right">Units P/L</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-line">
+                    {{range .Transparency.LinterBuckets}}
+                      <tr>
+                        <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
+                        <td class="px-3 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                          {{.UnitsPL}}
+                        </td>
+                      </tr>
+                    {{end}}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+
     {{if .Slips}}
       <div class="space-y-3">
         <div class="flex items-baseline justify-between gap-2">

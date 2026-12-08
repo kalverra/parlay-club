@@ -2314,8 +2314,8 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	var processOutcome ProcessOutcomeView
 	if slip.Status == db.SlipGraded && h.deps.Store != nil && h.deps.ReplayCache != nil {
 		if week, weekErr := h.deps.Store.WeekByID(ctx, slip.WeekID); weekErr == nil {
-			_, slipGrades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
-			if grade := slipGrades[slip.ID]; grade != "" {
+			grades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
+			if grade := grades.Slips[slip.ID]; grade != "" {
 				processOutcome = newProcessOutcomeView(analyzer.ClassifyProcessResult(grade, slip.Result))
 			}
 		}

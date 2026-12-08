@@ -9,6 +9,8 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/record"
+	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func TestNewProcessOutcomeView(t *testing.T) {
@@ -125,8 +127,10 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 			{ID: 101, SlipID: 10, UserID: 1, MarketType: "ML", Selection: "BUF ML", Odds: -110, Result: parlay.Won},
 			{ID: 102, SlipID: 20, UserID: 1, MarketType: "ML", Selection: "NYJ ML", Odds: 130, Result: parlay.Lost},
 		},
-		legGrades:  map[int64]string{101: string(analyzer.PriceTagGood), 102: string(analyzer.PriceTagRipOff)},
-		slipGrades: slipGrades,
+		grades: replay.RecordGrades{
+			Legs:  map[int64]string{101: string(analyzer.PriceTagGood), 102: string(analyzer.PriceTagRipOff)},
+			Slips: slipGrades,
+		},
 	}
 	bets := buildMemberBets(1, loaded)
 	require.Len(t, bets, 2)
@@ -140,4 +144,94 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 	assert.Equal(t, "Clean Hit", bets[1].SlipProcessOutcome.Label)
 	assert.Equal(t, "Good Price", bets[1].Grade)
 	assert.Equal(t, "price-good", bets[1].GradeClass)
+}
+
+func TestBuildRecordTransparencyView(t *testing.T) {
+	t.Parallel()
+
+	empty := buildRecordTransparencyView(record.TransparencySummary{})
+	assert.False(t, empty.HasData)
+
+	hold := 4.5
+	hit := 60.0
+	roi := 12.5
+	exp := 55.0
+	act := 60.0
+	view := buildRecordTransparencyView(record.TransparencySummary{
+		GradedSlips: 12,
+		DecidedLegs: 24,
+		LowSample:   false,
+		ParlayGrades: []record.ParlayGradeRow{
+			{
+				Grade:            "A",
+				Slips:            4,
+				Wins:             3,
+				Losses:           1,
+				UnitsPL:          1.85,
+				AvgTicketHoldPct: &hold,
+				ProcessOutcome: record.ProcessOutcomeCounts{
+					CleanHits:  3,
+					ToughBeats: 1,
+				},
+			},
+		},
+		PriceTags: []record.PriceTagRow{
+			{
+				Tag:         analyzer.PriceTagGood,
+				DecidedLegs: 10,
+				WonLegs:     6,
+				LostLegs:    4,
+				HitPct:      &hit,
+				UnitsPL:     1.25,
+				ROIPct:      &roi,
+				AvgOdds:     -105,
+			},
+			{
+				Tag: analyzer.PriceTagRipOff,
+			},
+		},
+		HitChanceBands: []record.HitChanceBandRow{
+			{
+				Band:           2,
+				Label:          "45–65%",
+				DecidedLegs:    10,
+				WonLegs:        6,
+				LostLegs:       4,
+				ExpectedHitPct: &exp,
+				ActualHitPct:   &act,
+			},
+		},
+		Linter: record.LinterSummary{
+			RedSlips:   record.LinterBucket{Slips: 2, Wins: 0, Losses: 2, UnitsPL: -2.0},
+			CleanSlips: record.LinterBucket{Slips: 10, Wins: 6, Losses: 4, UnitsPL: 2.5},
+		},
+	})
+
+	assert.True(t, view.HasData)
+	assert.False(t, view.LowSample)
+	require.Len(t, view.ParlayGrades, 1)
+	assert.Equal(t, "grade-a", view.ParlayGrades[0].GradeClass)
+	assert.Equal(t, "3-1", view.ParlayGrades[0].Record)
+	assert.Equal(t, "+1.85u", view.ParlayGrades[0].UnitsPL)
+	assert.True(t, view.ParlayGrades[0].UnitsPositive)
+	assert.Equal(t, "4.5%", view.ParlayGrades[0].AvgHold)
+
+	require.Len(t, view.PriceTags, 2)
+	assert.Equal(t, "60.0%", view.PriceTags[0].HitPct)
+	assert.Equal(t, "+12.5%", view.PriceTags[0].ROIPct)
+	assert.Equal(t, "-105", view.PriceTags[0].AvgOdds)
+	assert.Equal(t, "–", view.PriceTags[1].HitPct)
+	assert.Equal(t, "–", view.PriceTags[1].ROIPct)
+	assert.Equal(t, "–", view.PriceTags[1].AvgOdds)
+
+	require.Len(t, view.HitChanceBands, 1)
+	assert.Equal(t, "55.0%", view.HitChanceBands[0].ExpectedHitPct)
+	assert.Equal(t, "60.0%", view.HitChanceBands[0].ActualHitPct)
+
+	assert.True(t, view.HasLinter)
+	require.Len(t, view.LinterBuckets, 3)
+	assert.Equal(t, "-2.00u", view.LinterBuckets[0].UnitsPL)
+	assert.True(t, view.LinterBuckets[0].UnitsNegative)
+	assert.Equal(t, "+2.50u", view.LinterBuckets[1].UnitsPL)
+	assert.True(t, view.LinterBuckets[1].UnitsPositive)
 }
