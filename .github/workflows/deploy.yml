@@ -345,10 +345,15 @@ jobs:
             # expired) before re-enabling scaling in Deploy to Cloud Run.
             deadline=$((SECONDS + 240))
             while [ "$SECONDS" -lt "$deadline" ]; do
-              if ! lock_json=$(gcloud storage cat "$lock_url" 2>/dev/null); then
-                echo "writer lease released"
-                sleep 2
-                exit 0
+              if ! lock_json=$(gcloud storage cat "$lock_url" 2>&1); then
+                if grep -qiE 'not found|no urls matched|404' <<<"$lock_json"; then
+                  echo "writer lease released"
+                  sleep 2
+                  exit 0
+                fi
+                echo "warning: failed to read $lock_url: $lock_json"
+                sleep 3
+                continue
               fi
               expires_at=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("expires_at",""))' <<<"$lock_json" 2>/dev/null || true)
               if [ -n "$expires_at" ] && python3 -c '
