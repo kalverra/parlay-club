@@ -179,7 +179,7 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 			avoidRed: true,
 			match: func(l EvaluatedLeg) bool {
 				isProp := l.Family == FamilyYardageReceptions || l.Family == FamilyAnytimeTD
-				return isProp && l.HoldPct >= highHoldMinPct
+				return isProp && effectiveHold(l) >= highHoldMinPct
 			},
 			less: compareHighHold,
 		},
@@ -387,7 +387,10 @@ func assembleSameGameSlips(week weekSlate, wantGreen bool) [][]EvaluatedLeg {
 				legI := legs[i]
 				legJ := legs[j]
 				findings := analyzer.Lint([]analyzer.Leg{legI.Leg, legJ.Leg}, week.gamesMap)
-				hasRed, hasGreen := classifyLintFindings(findings)
+				hasRed, hasGreen, hasBookRefuses := classifyLintFindings(findings)
+				if hasBookRefuses {
+					continue
+				}
 				if wantGreen && (!hasGreen || hasRed) {
 					continue
 				}
@@ -410,8 +413,11 @@ func assembleSameGameSlips(week weekSlate, wantGreen bool) [][]EvaluatedLeg {
 	return slips
 }
 
-func classifyLintFindings(findings []analyzer.LintFinding) (hasRed, hasGreen bool) {
+func classifyLintFindings(findings []analyzer.LintFinding) (hasRed, hasGreen, hasBookRefuses bool) {
 	for _, f := range findings {
+		if f.Code == "book_refuses" {
+			hasBookRefuses = true
+		}
 		switch f.Severity {
 		case analyzer.LintRed:
 			hasRed = true
@@ -419,7 +425,14 @@ func classifyLintFindings(findings []analyzer.LintFinding) (hasRed, hasGreen boo
 			hasGreen = true
 		}
 	}
-	return hasRed, hasGreen
+	return hasRed, hasGreen, hasBookRefuses
+}
+
+func effectiveHold(l EvaluatedLeg) float64 {
+	if l.HoldPct > 0 {
+		return l.HoldPct
+	}
+	return analyzer.LegHold(l.Leg, nil)
 }
 
 func compareSafe(a, b EvaluatedLeg) int {
@@ -484,7 +497,7 @@ func compareLowHold(a, b EvaluatedLeg) int {
 }
 
 func compareHighHold(a, b EvaluatedLeg) int {
-	if c := cmp.Compare(b.HoldPct, a.HoldPct); c != 0 {
+	if c := cmp.Compare(effectiveHold(b), effectiveHold(a)); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(a.Report.Value.Score, b.Report.Value.Score); c != 0 {

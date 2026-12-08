@@ -380,12 +380,19 @@ func TestEvaluateSlateCalibrationAndPriceTags(t *testing.T) {
 	assert.InDelta(t, 5.0, good.AvgHoldPct, 1e-6)
 	assert.Greater(t, good.UnitsPL, 2.1)
 	assert.Greater(t, good.ROIPct, 105.0)
+	wantGoodAvgOdds := parlay.DecimalToAmerican((parlay.AmericanToDecimal(-105) + parlay.AmericanToDecimal(120)) / 2.0)
+	assert.Equal(t, wantGoodAvgOdds, good.AvgOdds)
+
+	fair := report.PriceTagEfficiency[1]
+	assert.Equal(t, analyzer.PriceTagFair, fair.Tag)
+	assert.Equal(t, -115, fair.AvgOdds)
 
 	ripOff := report.PriceTagEfficiency[2]
 	assert.Equal(t, analyzer.PriceTagRipOff, ripOff.Tag)
 	assert.Equal(t, 1, ripOff.LostLegs)
 	assert.InDelta(t, -1.0, ripOff.UnitsPL, 1e-6)
 	assert.InDelta(t, -100.0, ripOff.ROIPct, 1e-6)
+	assert.Equal(t, -350, ripOff.AvgOdds)
 }
 
 func TestEvaluateSlateLinterCorrelations(t *testing.T) {
@@ -831,6 +838,107 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 	assert.Empty(t, strict.PairDiscovery.GreenCandidates)
 }
 
+func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
+	t.Parallel()
+
+	var games []eval.EvaluatedGame
+	for i := 1; i <= 30; i++ {
+		gid := fmt.Sprintf("g-%d", i)
+		// Teammates QB1 PASS_YDS OVER (always wins) + WR1 REC_YDS UNDER (always loses):
+		// 0% joint hit vs 25% expected => Red candidate under same_team, NOT covered by book_refuses.
+		// Same-player opposite-side WR1 REC_YDS OVER + WR1 REC_YDS UNDER triggers book_refuses and must be excluded.
+		// Same-player distinct props RB1 RUSH_YDS OVER (always wins) + RB1 REC_YDS OVER (always wins):
+		// 100% joint hit vs 25% expected => Green candidate under same_player.
+		games = append(games, eval.EvaluatedGame{
+			Game:    analyzer.Game{ID: gid, Home: "BUF", Away: "MIA"},
+			Season:  2025,
+			WeekNum: 1,
+			Legs: []eval.EvaluatedLeg{
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 1), GameID: gid, Market: "PASS_YDS", Team: "BUF",
+						PlayerID: "qb1", PlayerName: "Josh Allen", Position: "QB",
+						Side: "OVER", Line: new(255.5), Odds: -110,
+					},
+					Result: parlay.Won,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 2), GameID: gid, Market: "REC_YDS", Team: "BUF",
+						PlayerID: "wr1", PlayerName: "Khalil Shakir", Position: "WR",
+						Side: "OVER", Line: new(55.5), Odds: -110,
+					},
+					Result: parlay.Won,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 3), GameID: gid, Market: "REC_YDS", Team: "BUF",
+						PlayerID: "wr1", PlayerName: "Khalil Shakir", Position: "WR",
+						Side: "UNDER", Line: new(55.5), Odds: -110,
+					},
+					Result: parlay.Lost,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 4), GameID: gid, Market: "RUSH_YDS", Team: "BUF",
+						PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
+						Side: "OVER", Line: new(65.5), Odds: -110,
+					},
+					Result: parlay.Won,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 5), GameID: gid, Market: "REC_YDS", Team: "BUF",
+						PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
+						Side: "OVER", Line: new(20.5), Odds: -110,
+					},
+					Result: parlay.Won,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+			},
+		})
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
+	redByArch := make(map[string]eval.PairCorrelationRow)
+	for _, r := range report.PairDiscovery.RedCandidates {
+		assert.NotContains(t, r.CoveredCodes, "book_refuses")
+		redByArch[r.Archetype] = r
+	}
+	greenByArch := make(map[string]eval.PairCorrelationRow)
+	for _, r := range report.PairDiscovery.GreenCandidates {
+		greenByArch[r.Archetype] = r
+	}
+
+	// Same-player opposite-side (book_refuses) must be excluded.
+	_, hasOppositeSide := redByArch["(rec_yds_over, same_player_rec_yds_under)"]
+	assert.False(t, hasOppositeSide)
+
+	// Distinct teammates stay under same_team and are not polluted by book_refuses.
+	teammateRed, ok := redByArch["(pass_yds_over, same_team_rec_yds_under)"]
+	require.True(t, ok, "expected (pass_yds_over, same_team_rec_yds_under) in red candidates")
+	assert.Equal(t, "same_team", teammateRed.Relationship)
+	assert.Equal(t, 30, teammateRed.Pairs)
+	assert.Equal(t, 0, teammateRed.JointHits)
+	assert.False(t, teammateRed.CoveredByLinter)
+
+	// Same-player distinct props are grouped under same_player.
+	samePlayerGreen, ok := greenByArch["(rec_yds_over, same_player_rush_yds_over)"]
+	require.True(t, ok, "expected (rec_yds_over, same_player_rush_yds_over) in green candidates")
+	assert.Equal(t, "same_player", samePlayerGreen.Relationship)
+	assert.Equal(t, 30, samePlayerGreen.Pairs)
+	assert.Equal(t, 30, samePlayerGreen.JointHits)
+}
+
 func TestPolicyBacktesting(t *testing.T) {
 	t.Parallel()
 
@@ -907,6 +1015,10 @@ func TestPolicyBacktesting(t *testing.T) {
 				newLeg(gid, 2025, week, analyzer.Leg{
 					Market: "SPREAD", Team: home, Side: home, Line: new(-7.5), Odds: -180,
 				}, 0.65, 1, analyzer.PriceTagGood, 92, 0.04, safeRes),
+				// Opposite-side SPREAD (triggers book_refuses with SPREAD home at higher score 92+95=187; must be skipped by red_conflict)
+				newLeg(gid, 2025, week, analyzer.Leg{
+					Market: "SPREAD", Team: away, Side: away, Line: new(7.5), Odds: -110,
+				}, 0.50, 2, analyzer.PriceTagFair, 95, 0.04, parlay.Lost),
 				// Total UNDER (triggers fav_spread_under Red conflict with SPREAD -7.5)
 				newLeg(gid, 2025, week, analyzer.Leg{
 					Market: "TOTAL", Side: "UNDER", Line: new(44.5), Odds: -105,
@@ -1001,10 +1113,12 @@ func TestPolicyBacktesting(t *testing.T) {
 	assert.Equal(t, 4, green.WonSlips)
 	assert.Equal(t, 4, green.LostSlips)
 
-	// Red-conflict 2-leg: 1 per game x 8 games = 8 slips (fav_spread_under).
+	// Red-conflict 2-leg: 1 per game x 8 games = 8 slips (fav_spread_under, skipping book_refuses opposite spread).
 	red := byPolicy["red_conflict"]
 	assert.Equal(t, 2, red.LegCount)
 	assert.Equal(t, 8, red.Slips)
+	assert.Equal(t, 3, red.WonSlips)
+	assert.Equal(t, 5, red.LostSlips)
 
 	// Low-hold Game Lines vs High-hold Props: 4 slips each, low-hold has lower ticket hold than high-hold.
 	lowHold := byPolicy["low_hold_game_lines"]
@@ -1020,4 +1134,56 @@ func TestPolicyBacktesting(t *testing.T) {
 	assert.Equal(t, 1, chalk.WonSlips)
 	assert.Equal(t, 1, chalk.LostSlips)
 	assert.Less(t, chalk.AvgPayoutDecimal, 3.0)
+}
+
+func TestHighHoldPropsIncludesAnytimeTDWithZeroQuoteHold(t *testing.T) {
+	t.Parallel()
+
+	var games []eval.EvaluatedGame
+	for gIdx := 1; gIdx <= 2; gIdx++ {
+		gid := fmt.Sprintf("g-%d", gIdx)
+		games = append(games, eval.EvaluatedGame{
+			Game:    analyzer.Game{ID: gid, Home: fmt.Sprintf("H%d", gIdx), Away: fmt.Sprintf("A%d", gIdx)},
+			Season:  2025,
+			WeekNum: 1,
+			Legs: []eval.EvaluatedLeg{
+				{
+					GameID:      gid,
+					Season:      2025,
+					WeekNum:     1,
+					Result:      parlay.Won,
+					DecimalOdds: parlay.AmericanToDecimal(220),
+					HoldPct:     0, // One-way ANYTIME_TD has no two-way MarketQuote; baseline hold is 12%.
+					Family:      eval.FamilyAnytimeTD,
+					Leg: analyzer.Leg{
+						ID:         int64(gIdx),
+						GameID:     gid,
+						Market:     "ANYTIME_TD",
+						Team:       fmt.Sprintf("H%d", gIdx),
+						PlayerID:   fmt.Sprintf("wr-%d", gIdx),
+						PlayerName: "WR One",
+						Position:   "WR",
+						Side:       "YES",
+						Odds:       220,
+					},
+					Report: analyzer.LegReport{
+						Hit:   analyzer.HitChance{Prob: 0.30, Band: 3},
+						Value: analyzer.ValueGrade{Tag: analyzer.PriceTagFair, Score: 75},
+					},
+				},
+			},
+		})
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
+	var highHold eval.PolicyBacktestRow
+	for _, row := range report.PolicyBacktests {
+		if row.Policy == "high_hold_props" {
+			highHold = row
+			break
+		}
+	}
+	assert.Equal(t, 1, highHold.Slips)
+	assert.Equal(t, 1, highHold.WonSlips)
+	assert.InDelta(t, 20.28, highHold.AvgTicketHoldPct, 0.1)
 }

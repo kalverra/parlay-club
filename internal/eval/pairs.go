@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -47,6 +48,11 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 					continue
 				}
 
+				findings := analyzer.Lint([]analyzer.Leg{legI.Leg, legJ.Leg}, gameMap)
+				if hasLintCode(findings, "book_refuses") {
+					continue
+				}
+
 				archetype, rel := pairArchetype(legI.Leg, legJ.Leg, favTeam, dogTeam)
 				acc := accums[archetype]
 				if acc == nil {
@@ -64,7 +70,7 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 				}
 				acc.expectedSum += pI * pJ
 
-				for _, f := range analyzer.Lint([]analyzer.Leg{legI.Leg, legJ.Leg}, gameMap) {
+				for _, f := range findings {
 					switch f.Severity {
 					case analyzer.LintRed:
 						acc.redCodes[f.Code] = true
@@ -288,7 +294,34 @@ func pairArchetype(a, b analyzer.Leg, favTeam, dogTeam string) (archetype, relat
 		return fmt.Sprintf("(%s, %s)", da.token, db.token), "game"
 	}
 	if da.team == db.team {
+		if samePlayer(a, b) {
+			return fmt.Sprintf("(%s, same_player_%s)", da.token, db.token), "same_player"
+		}
 		return fmt.Sprintf("(%s, same_team_%s)", da.token, db.token), "same_team"
 	}
 	return fmt.Sprintf("(%s, opp_%s)", da.token, db.token), "opp"
+}
+
+func hasLintCode(findings []analyzer.LintFinding, code string) bool {
+	for _, f := range findings {
+		if f.Code == code {
+			return true
+		}
+	}
+	return false
+}
+
+func legPlayerKey(leg analyzer.Leg) string {
+	if leg.PlayerID != "" {
+		return "id:" + leg.PlayerID
+	}
+	if name := db.NormalizePlayerName(leg.PlayerName); name != "" {
+		return "name:" + name
+	}
+	return ""
+}
+
+func samePlayer(a, b analyzer.Leg) bool {
+	ka := legPlayerKey(a)
+	return ka != "" && ka == legPlayerKey(b)
 }

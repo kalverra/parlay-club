@@ -189,10 +189,10 @@ func buildPriceTagEfficiency(legs []EvaluatedLeg) []PriceTagEfficiencyRow {
 		won         int
 		lost        int
 		unitsPL     float64
-		holdSum     float64
-		holdSamples int
-		oddsSum     int64
-		oddsSamples int
+		holdSum        float64
+		holdSamples    int
+		oddsDecimalSum float64
+		oddsSamples    int
 	}
 
 	accums := make(map[analyzer.PriceTag]*tagAccum, 3)
@@ -217,8 +217,8 @@ func buildPriceTagEfficiency(legs []EvaluatedLeg) []PriceTagEfficiencyRow {
 			acc.holdSum += leg.HoldPct * 100
 			acc.holdSamples++
 		}
-		if leg.Leg.Odds != 0 {
-			acc.oddsSum += int64(leg.Leg.Odds)
+		if leg.DecimalOdds > 1 {
+			acc.oddsDecimalSum += leg.DecimalOdds
 			acc.oddsSamples++
 		}
 	}
@@ -242,7 +242,7 @@ func buildPriceTagEfficiency(legs []EvaluatedLeg) []PriceTagEfficiencyRow {
 			row.AvgHoldPct = acc.holdSum / float64(acc.holdSamples)
 		}
 		if acc.oddsSamples > 0 {
-			row.AvgOdds = int(math.Round(float64(acc.oddsSum) / float64(acc.oddsSamples)))
+			row.AvgOdds = parlay.DecimalToAmerican(acc.oddsDecimalSum / float64(acc.oddsSamples))
 		}
 		rows = append(rows, row)
 	}

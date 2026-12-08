@@ -260,3 +260,7 @@ deterministic multi-week fixture tests)
       settling 2-leg Safe, 3-leg Balanced, 3-leg Longshot, Red-conflict, Green-stack, low-hold vs. high-hold, and
       chalk-bloat policies over archived closing odds and reporting hit %, payout, hold %, and Units P/L), with unit
       tests and updated CLI docs in `docs/concepts/analyzer.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

@@ -243,7 +243,7 @@ func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (ho
 		if decimal <= 1 || i >= len(reports) {
 			continue
 		}
-		h := legHold(leg, games)
+		h := LegHold(leg, games)
 		fair := fairEstimate(leg, reports[i], h)
 		if fair <= 0 || fair >= 1 {
 			continue
@@ -260,9 +260,9 @@ func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (ho
 	return 1 - product, highHold, true
 }
 
-// legHold is the measured two-way hold when the game carries a quote, else the
+// LegHold is the measured two-way hold when the game carries a quote, else the
 // market baseline. Zero means the market has no hold estimate.
-func legHold(leg Leg, games map[string]Game) float64 {
+func LegHold(leg Leg, games map[string]Game) float64 {
 	if game, ok := games[leg.GameID]; ok {
 		if quote, found := marketQuoteForLeg(game, leg); found && quote.HoldPct > 0 {
 			return quote.HoldPct
