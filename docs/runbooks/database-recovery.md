@@ -118,7 +118,7 @@ emergency change that skips the workflow:
 
 ```sh
 gcloud run services update parlay-club \
-  --project PROJECT_ID --region us-east4 \
+  --project PROJECT_ID --region us-east1 \
   --update-env-vars LITESTREAM_REPLICA_URL=gs://BUCKET/parlay-recovered-YYYYMMDD
 ```
 
@@ -135,7 +135,7 @@ If the recovered prefix fails after the switch, send traffic back to the previou
 
 ```sh
 gcloud run services update-traffic parlay-club \
-  --project PROJECT_ID --region us-east4 \
+  --project PROJECT_ID --region us-east1 \
   --to-revisions REVISION=100
 ```
 
@@ -153,7 +153,7 @@ Litestream 0.5 has known restore-corruption bugs in the checkpoint and snapshot 
 guardrails are:
 
 - the deploy workflow verifies the replica and drains the old revision before starting a new one;
-- the entrypoint runs a full integrity check on every restore;
+- the entrypoint runs a quick integrity check (`-integrity-check quick`) on every restore;
 - a nightly workflow verifies the replica and keeps a 30-day set of plain SQLite backups.
 
 See [Persistence](../concepts/persistence.md#verified-backups).

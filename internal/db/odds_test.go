@@ -1187,3 +1187,54 @@ func TestOddsForWeekCacheConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestSaveManualPlayerMatchInvalidatesOddsCache(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	store, _ := openTestStore(t)
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 12)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:        "espn-401999123",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "draftkings",
+		MarketType: "REC_YDS",
+		Team:       "",
+		PlayerName: "Khalil Shakir",
+		Side:       "OVER",
+		Line:       new(52.5),
+		Price:      -110,
+		FetchedAt:  now,
+	}})
+	require.NoError(t, err)
+
+	// Warm the OddsForWeek cache.
+	cached, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, cached, 1)
+	assert.Empty(t, cached[0].Team)
+
+	verBefore := store.OddsVersion()
+	require.NoError(t, store.SaveManualPlayerMatch(ctx, "Khalil Shakir", "BUF", "4373678"))
+	assert.Greater(t, store.OddsVersion(), verBefore)
+
+	fresh, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, fresh, 1)
+	assert.Equal(t, "BUF", fresh[0].Team)
+}

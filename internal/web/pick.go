@@ -761,7 +761,7 @@ func (h *slipHandlers) pickBoardRows(
 			return nil, err
 		}
 		baseRoster := roster
-		if len(games) < len(allGames) {
+		if baseRoster == nil || len(games) < len(allGames) {
 			baseRoster, err = h.deps.Store.RosterForTeams(ctx, weekTeams(allGames))
 			if err != nil {
 				return nil, err
@@ -1465,25 +1465,20 @@ func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDock
 	if err != nil {
 		return PickDockView{}, err
 	}
-	games, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
 	if err != nil {
 		return PickDockView{}, err
 	}
-	games = slips.FilterGamesForSlip(games, slip)
+	games := slips.FilterGamesForSlip(allGames, slip)
 	user, homeBook, q := h.pickViewer(ctx, board.Query{})
 	mine := legsForUser(legs, user.ID)
 
 	var boardRows []board.Row
 	if slip.Status == db.SlipOpen && len(mine) > 0 {
-		odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
+		boardRows, err = h.pickBoardRows(ctx, slip.WeekID, allGames, games, nil, homeBook, mine, q.Now)
 		if err != nil {
 			return PickDockView{}, err
 		}
-		roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
-		if err != nil {
-			return PickDockView{}, err
-		}
-		boardRows = board.BuildDualBook(games, odds, roster, homeBook, mine, q.Now)
 	}
 	return h.dockFrom(ctx, slip, legs, games, mine, boardRows, homeBook)
 }

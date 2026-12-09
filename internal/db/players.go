@@ -518,7 +518,7 @@ func (s *Store) SaveManualPlayerMatch(ctx context.Context, oddsName, team, athle
 			return fmt.Errorf("clean conflicting match: %w", err)
 		}
 
-		_, err = tx.conn().ExecContext(ctx, `
+		oddsResult, err := tx.conn().ExecContext(ctx, `
 			UPDATE OR REPLACE odds
 			SET team = ?
 			WHERE (player_name = ? OR player_name = ? COLLATE NOCASE)
@@ -530,6 +530,15 @@ func (s *Store) SaveManualPlayerMatch(ctx context.Context, oddsName, team, athle
 		)
 		if err != nil {
 			return fmt.Errorf("backfill odds: %w", err)
+		}
+		if tx.txOddsDirty != nil {
+			affected, err := oddsResult.RowsAffected()
+			if err != nil {
+				return fmt.Errorf("backfill odds rows affected: %w", err)
+			}
+			if affected > 0 {
+				tx.txOddsDirty.Store(true)
+			}
 		}
 
 		_, err = tx.conn().ExecContext(ctx, `

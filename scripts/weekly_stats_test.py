@@ -126,8 +126,8 @@ class WeeklyStatsTests(unittest.TestCase):
                 days=7,
                 start_iso=fixture["start"],
                 end_iso=fixture["end"],
-                vcpu=2.0,
-                memory_gib=2.0,
+                vcpu=1.0,
+                memory_gib=1.0,
                 request_logs=fixture["request_logs"],
                 app_logs=fixture["app_logs"],
                 startup_series=fixture["startup_series"],
@@ -145,6 +145,8 @@ class WeeklyStatsTests(unittest.TestCase):
             self.assertEqual(report["app"]["paid_api_calls_total"], 2)
             self.assertEqual(report["app"]["refresh_errors_total"], 1)
             self.assertEqual(report["cold_starts"]["cold_starts"], 2)
+            self.assertEqual(report["spend"]["projected_vcpu_sec"], round(50000 * (30.0 / 7.0)))
+            self.assertEqual(report["spend"]["projected_gib_sec"], round(50000 * (30.0 / 7.0)))
             self.assertGreater(report["spend"]["estimated_monthly_usd"], 0.0)
 
             digest = weekly_stats.format_digest(report)
@@ -152,8 +154,16 @@ class WeeklyStatsTests(unittest.TestCase):
             self.assertIn("/slips/{id}/panel", digest)
             self.assertIn("Estimated monthly spend:", digest)
 
-            rc = weekly_stats.main(["--from-fixture", fixture_path, "--json"])
+            import contextlib
+            import io
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = weekly_stats.main(["--from-fixture", fixture_path, "--json"])
             self.assertEqual(rc, 0)
+            cli_report = json.loads(buf.getvalue())
+            self.assertEqual(cli_report["spend"]["projected_vcpu_sec"], round(50000 * (30.0 / 7.0)))
+            self.assertEqual(cli_report["spend"]["projected_gib_sec"], round(50000 * (30.0 / 7.0)))
         finally:
             os.unlink(fixture_path)
 

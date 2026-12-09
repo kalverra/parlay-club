@@ -628,14 +628,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--vcpu",
         type=float,
-        default=2.0,
-        help="Cloud Run container vCPU count (default: 2.0)",
+        default=1.0,
+        help="Cloud Run container vCPU count (default: 1.0)",
     )
     parser.add_argument(
         "--memory-gib",
         type=float,
-        default=2.0,
-        help="Cloud Run container memory in GiB (default: 2.0)",
+        default=1.0,
+        help="Cloud Run container memory in GiB (default: 1.0)",
     )
     parser.add_argument(
         "--from-fixture",

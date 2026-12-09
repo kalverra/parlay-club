@@ -177,7 +177,9 @@ yourself under **Billing → Account management** if those mails never arrive.
 Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 6-panel Cloud Run & GCS
 dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), an email notification channel,
 three free-tier alerts (container memory > 70% for 5m, HTTP 5xx >= 3 in 5m, and refresh or prefill failures >= 1 in
-15m), and the email link on the $5 monthly billing budget.
+15m), and the email link on the $5 monthly billing budget. Run `mise run stats`
+([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route latencies, 4xx/5xx
+counts, cold starts, Litestream/GCS size, paid API calls, and estimated monthly spend.
 
 ## Troubleshooting
 

@@ -14,3 +14,7 @@ tmp/
 .env
 
 *.test
+
+# Python bytecode
+__pycache__/
+*.pyc

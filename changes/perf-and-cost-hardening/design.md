@@ -298,3 +298,7 @@ cause downtime or data loss; requires manual verification at each step)
 - [x] Run `deploy/monitoring/apply.sh` and `mise run stats` to activate the dashboard/alerts and verify `/readyz`,
       cold-start time, partial latencies, and snapshot size in `us-east1`, then delete the `us-east4` Cloud Run service,
       Artifact Registry repo, and legacy `us-east4` GCS bucket/prefixes once stable.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
