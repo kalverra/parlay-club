@@ -253,7 +253,7 @@ Risk: low (small blast radius and strong unit-test coverage; only SSE-vs-gzip in
       in `internal/live/stream_test.go`, and update `docs/concepts/live-updates.md` to document the cap.
 - [x] Add response gzip middleware (bypassing SSE) and an unauthenticated `GET /robots.txt` (`Disallow: /`) route in
       `cmd/server/main.go` with tests, and update `docs/reference/routes.md`.
-- [ ] Redact `apiKey` query values from `*url.Error` transport errors in `internal/ingest/odds/client.go` with a unit
+- [x] Redact `apiKey` query values from `*url.Error` transport errors in `internal/ingest/odds/client.go` with a unit
       test in `internal/ingest/odds/client_test.go`.
 
 ### Phase 4: Tune Litestream and switch deployment defaults to `us-east1`

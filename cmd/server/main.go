@@ -1073,7 +1073,6 @@ func (w *gzipResponseWriter) close() {
 			w.ResponseWriter.WriteHeader(w.status)
 		}
 		if len(w.buf) > 0 {
-
 			_, _ = w.ResponseWriter.Write(w.buf)
 			w.buf = nil
 		}

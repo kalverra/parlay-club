@@ -1,6 +1,7 @@
 package odds_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -73,4 +74,28 @@ func onlyBook(lines []odds.Line, eventID, book string) []odds.Line {
 		}
 	}
 	return rows
+}
+
+func TestClientRedactsAPIKeyFromTransportErrors(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		t.Fatal("canceled request should not reach server")
+	}))
+	t.Cleanup(server.Close)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	client := odds.NewClient(server.URL, testAPIKey, server.Client())
+	_, _, err := client.Events(ctx)
+	require.Error(t, err)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotContains(t, err.Error(), testAPIKey)
+	assert.Contains(t, err.Error(), "apiKey=REDACTED")
+
+	var ue *url.Error
+	require.ErrorAs(t, err, &ue)
+	assert.NotContains(t, ue.URL, testAPIKey)
+	assert.Contains(t, ue.URL, "apiKey=REDACTED")
 }

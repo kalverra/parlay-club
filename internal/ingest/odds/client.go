@@ -83,13 +83,13 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return Credits{}, fmt.Errorf("build %s request: %w", path, err)
+		return Credits{}, fmt.Errorf("build %s request: %w", path, redactURLError(err))
 	}
 	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Credits{}, fmt.Errorf("get %s: %w", path, err)
+		return Credits{}, fmt.Errorf("get %s: %w", path, redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -152,4 +152,28 @@ func headerInt(header http.Header, key string) int {
 		return 0
 	}
 	return value
+}
+
+// redactURLError strips any apiKey query value from a *url.Error so transport
+// errors never leak credentials into logs.
+func redactURLError(err error) error {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
+		ue.URL = redactAPIKey(ue.URL)
+	}
+	return err
+}
+
+// redactAPIKey replaces the apiKey query parameter in rawURL with REDACTED.
+func redactAPIKey(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	q := parsed.Query()
+	if !q.Has("apiKey") {
+		return rawURL
+	}
+	q.Set("apiKey", "REDACTED")
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
 }
