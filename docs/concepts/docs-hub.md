@@ -26,14 +26,18 @@ The overview and glossary render from static Go structs and read no database. Th
 `analyzer.Catalog()`, the same table the engine scores with.
 
 - **Overview (`GET /docs`)**: quick jumps, six plain-language "How systems work" sections with stable anchors
-  (`#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, `#sys-export`), and
-  common questions.
+  (`#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, `#sys-export`), and common questions.
 - **Glossary (`GET /docs/glossary`)**: a static term list at `#term-<slug>` covering odds, usage, and betting ideas.
   `?q=` filters the terms in memory by name, category, summary, or example.
 - **Grading & Rules (`GET /docs/grading`)**: the catalog-driven guide. It shows the four reads at `#hit-chance`,
   `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points, and every
-  construction-lint code at `#lint-<code>`. Adding a scoring
-  or lint code without a catalog entry leaves it off the page, so the guide cannot drift from live points.
+  construction-lint code at `#lint-<code>`. Adding a scoring or lint code without a catalog entry leaves it off the
+  page, so the guide cannot drift from live points.
+- **Market-Wide Eval (`GET /docs/market-eval`)**: reads `eval.SnapshotCache.Get` (backed by `eval_snapshots`) with no
+  archive scans on the request path. Renders inline SVG hit-chance calibration, Price tag ROI, and synthetic `A`–`F`
+  Parlay grade charts plus policy backtest and linter lift tables, or an empty/warming state when no settled data or
+  cached snapshot exists yet. Reached through contextual `?from=` links from Record Book, Profile, and Grading & Rules
+  rather than a fourth switcher entry.
 
 Every path sets `page.Tab = TabDocs` and renders the switcher, so the Docs tab stays lit and an older `/analyzer/guide`
 bookmark still lands on the grading guide with its section marked.
@@ -41,9 +45,8 @@ bookmark still lands on the grading guide with its section marked.
 ## Retired eval screens
 
 `GET /docs/evals` and `GET /analyzer/results` were the Grading Results screens. Both now answer `301 Moved Permanently`
-to `/docs/grading`. When the old URL carried a safe `?from=` path, the redirect forwards it as
-`/docs/grading?from=...` so the guide keeps its back link; every other query parameter is dropped. No switcher entry
-points at either path.
+to `/docs/grading`. When the old URL carried a safe `?from=` path, the redirect forwards it as `/docs/grading?from=...`
+so the guide keeps its back link; every other query parameter is dropped. No switcher entry points at either path.
 
 ## Help bubbles
 

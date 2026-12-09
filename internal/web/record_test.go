@@ -550,6 +550,9 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, recBody, "With Green stacks")
 	assert.Contains(t, recBody, "45–65%")
 	assert.Contains(t, recBody, "<25%")
+	assert.Contains(t, recBody, "This group")
+	assert.Contains(t, recBody, `href="/docs/market-eval?from=/record"`)
+	assert.Contains(t, recBody, "See how the math held up across the NFL")
 
 	// /record/members/{id} renders Parlay letters and Process vs. Outcome stamps on the member's bet cards.
 	memRec := httptest.NewRecorder()

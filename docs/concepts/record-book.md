@@ -127,6 +127,8 @@ section between the leaderboard and the graded slips list. It hides cleanly when
   <25%), comparing average expected Hit chance against actual hit %.
 - **Construction checks:** Compares settled slips that had Red linter warnings, clean builds (no Red warnings), and
   slips with Green stacks by slip count, record, and Units P/L.
+- **Group scope link:** A footer note keeps the section explicitly scoped to **This group** and links to
+  `/docs/market-eval?from=/record` for full-slate NFL market results.
 
 ## Graded slips
 

@@ -241,7 +241,7 @@ automated HTML/theme tests)
       grade ROI/hold bars), policy backtest and linter lift tables, sample-size/variance notes, and empty/warming
       states, with handler and theme tests covering auth, zero-scan warm reads, empty state, and untouched `301` legacy
       redirects.
-- [ ] Add subtle `?from=` links to `/docs/market-eval` from the Record Book (**How the grades held up**, keeping it
+- [x] Add subtle `?from=` links to `/docs/market-eval` from the Record Book (**How the grades held up**, keeping it
   explicitly scoped to **This group**), Profile, and Grading guide (`web/templates/record.html`,
   `web/templates/profile.html`, `web/templates/docs_grading.html`) with handler tests verifying link rendering and
   `← Back` round-trips; update `docs/concepts/docs-hub.md`, `docs/concepts/record-book.md`, and

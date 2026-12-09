@@ -105,6 +105,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
+| `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter eval charts      |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
@@ -541,14 +542,14 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 
 | Method + path        | Purpose                                                                         | Response |
 | -------------------- | ------------------------------------------------------------------------------- | -------- |
-| `GET /docs`          | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-link path. |
-| `GET /docs/glossary` | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-link path. |
+| `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-link path. |
+| `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-link path. |
+| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.SnapshotCache.Get` (zero archive scans); optional `?from=` back-link path. |
 
-Both routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share a docs section switcher
-(`Overview`, `Glossary`, `Grading & Rules`) rendered from the `docs-nav` partial. The switcher forwards `?from=` to
-every destination. The `Grading & Rules` section links to `/docs/grading`, the alias of `/analyzer/guide`; that screen
-renders the same switcher and Docs tab with its own section marked current. An optional `?from=` renders a `"← Back"`
-link when it passes `safeReturnPath`, the same check the analyzer screen uses.
+All three routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav` switcher
+(`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.
+`GET /docs/market-eval` renders `web/templates/market_eval.html` (inline SVG charts and tables, or warming/empty states)
+and is linked via `?from=` from Record Book, Profile, and Grading & Rules.
 
 `GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database. Sections carry
 stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and `#sys-export`; other

@@ -499,3 +499,54 @@ func sampleMarketEvalReport() eval.Report {
 		},
 	}
 }
+
+func TestMarketEvalCrossPageLinksAndBackRoundTrips(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+
+	for _, tc := range []struct {
+		sourcePath string
+		wantHref   string
+	}{
+		{sourcePath: "/me", wantHref: "/docs/market-eval?from=/me"},
+		{sourcePath: "/docs/grading", wantHref: "/docs/market-eval?from=/docs/grading"},
+	} {
+		t.Run("link from "+tc.sourcePath, func(t *testing.T) {
+			t.Parallel()
+
+			srcRec := httptest.NewRecorder()
+			srcReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.sourcePath, nil)
+			fixture.handler.ServeHTTP(srcRec, srcReq)
+			require.Equal(t, http.StatusOK, srcRec.Code)
+			srcBody := srcRec.Body.String()
+			assert.Contains(t, srcBody, `href="`+tc.wantHref+`"`)
+			assert.Contains(t, srcBody, "See how the math held up across the NFL")
+
+			evalRec := httptest.NewRecorder()
+			evalReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.wantHref, nil)
+			fixture.handler.ServeHTTP(evalRec, evalReq)
+			require.Equal(t, http.StatusOK, evalRec.Code)
+			evalBody := evalRec.Body.String()
+			assert.Contains(t, evalBody, `href="`+tc.sourcePath+`"`)
+			assert.Contains(t, evalBody, "&larr; Back")
+		})
+	}
+
+	t.Run("round trip from /record", func(t *testing.T) {
+		t.Parallel()
+
+		evalRec := httptest.NewRecorder()
+		evalReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval?from=/record", nil)
+		fixture.handler.ServeHTTP(evalRec, evalReq)
+		require.Equal(t, http.StatusOK, evalRec.Code)
+		evalBody := evalRec.Body.String()
+		assert.Contains(t, evalBody, `href="/record"`)
+		assert.Contains(t, evalBody, "&larr; Back")
+
+		backRec := httptest.NewRecorder()
+		backReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record", nil)
+		fixture.handler.ServeHTTP(backRec, backReq)
+		require.Equal(t, http.StatusOK, backRec.Code)
+	})
+}
