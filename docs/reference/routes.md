@@ -19,11 +19,14 @@ One `http.ServeMux` holds every route, using Go 1.22 method patterns. Handlers s
 
 ## Middleware
 
-All routes except `/healthz`, `/readyz`, `/static/`, `/manifest.webmanifest`, `/sw.js`, `/screenshots/{token}.jpg`,
-`/s/{token}`, `/login`, `POST /logout`, the Google sign-in routes, the dev sign-in routes, `POST /internal/prefill`, and
-`POST /internal/reminders` need a signed-in user. Those public/internal routes are registered outside session checks
-(the internal posts also sit on an outer mux outside `CSRF` and use bearer auth instead). Everything else runs through
-three wrappers, outermost first. See [Access](../concepts/access.md) for cookies and sign-in.
+All routes except `/healthz`, `/readyz`, `/static/`, `/manifest.webmanifest`, `/sw.js`, `/robots.txt`,
+`/screenshots/{token}.jpg`, `/s/{token}`, `/login`, `POST /logout`, the Google sign-in routes, the dev sign-in routes,
+`POST /internal/prefill`, and `POST /internal/reminders` need a signed-in user. Those public/internal routes are
+registered outside session checks (the internal posts also sit on an outer mux outside `CSRF` and use bearer auth
+instead). `withGzip` wraps `newMux` to compress eligible responses at or above 1 KB (`gzip.BestSpeed`) when
+`Accept-Encoding` includes `gzip`, bypassing SSE streams, `/static/`, already-encoded responses, and bodyless statuses.
+Everything else runs through three wrappers, outermost first. See [Access](../concepts/access.md) for cookies and
+sign-in.
 
 | Middleware    | Rejects                                                        | Response                          |
 | ------------- | -------------------------------------------------------------- | --------------------------------- |
@@ -45,6 +48,7 @@ of their groups makes that group active instead.
 | `GET /static/{path...}`             | Embedded CSS, JS, icons, and other assets                               | One-year cache. A missing or escaping path is 404. |
 | `GET /manifest.webmanifest`         | Web app manifest for home-screen install                                | `application/manifest+json`, `no-cache`. Icon URLs carry the static content hash, and the list includes 192, 512, and a maskable 512. |
 | `GET /sw.js`                        | Service worker for install and Web Push                                 | `text/javascript`, `no-cache`, `nosniff`. Has `install`, `activate` (`clients.claim`), `push` (`renotify: Boolean(tag)`), `pushsubscriptionchange` (resyncs to `/push/subscription`), and `notificationclick` listeners and no `fetch` handler, so it never intercepts a page load. |
+| `GET /robots.txt`                   | Disallow crawlers across all routes                                     | `text/plain; charset=utf-8`, `public, max-age=86400`, body `User-agent: *\nDisallow: /\n`. |
 | `GET /screenshots/{token}.jpg`      | Capability URL for a bug report screenshot                              | Registered as `GET /screenshots/{file}` and checks the `.jpg` suffix. One-year immutable cache with `nosniff`; unknown token, missing image, or non-`.jpg` suffix is 404. |
 | `GET /s/{token}`                    | Public read-only shared slip page (Pre-live, Live, or Settled)          | Served by `web.NewShareHandler` outside `RequireUser`, `Scope`, and `kickOnPage` (zero paid odds calls). Looks up `slips.share_token` (404 when empty or unknown); sends `Cache-Control: no-store`. Omits nav chrome, SSE `LiveURL`, export, wagers, activity, siblings, nudges, and all edit/vote/reopen forms. |
 | `GET /login`                        | Sign-in page                                                            | Shows the Google button, plus a dev link when Google is off. |

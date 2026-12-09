@@ -2,6 +2,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -295,7 +296,7 @@ func run() error {
 	shell := web.NewWithDeps(deps)
 
 	handler := withPprof(
-		withRequestTiming(logger, !cfg.IsProd())(newMux(
+		withRequestTiming(logger, !cfg.IsProd())(withGzip(newMux(
 			shell,
 			web.StaticHandler(),
 			web.ScreenshotHandler(store, logger),
@@ -308,7 +309,7 @@ func run() error {
 			scope,
 			kick,
 			sandboxApp,
-		)),
+		))),
 		cfg.IsProd(),
 	)
 	if watcher := startLeaseWatcher(ctx, cfg.DBPath, logger); watcher != nil {
@@ -493,6 +494,7 @@ func newMux(
 	mux.Handle("GET /static/{path...}", static)
 	mux.Handle("GET /manifest.webmanifest", web.ManifestHandler())
 	mux.Handle("GET /sw.js", web.ServiceWorkerHandler())
+	mux.Handle("GET /robots.txt", robotsHandler())
 	mux.Handle("GET /screenshots/{file}", screenshots)
 	if share != nil {
 		mux.Handle("GET /s/{token}", share)
@@ -897,6 +899,185 @@ func isSSEStream(r *http.Request) bool {
 		return true
 	}
 	return strings.HasSuffix(r.URL.Path, "/events")
+}
+
+// robotsHandler disallows crawlers on all routes without requiring a session.
+func robotsHandler() http.Handler {
+	const body = "User-agent: *\nDisallow: /\n"
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, body)
+	})
+}
+
+const gzipMinBytes = 1024
+
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		w, err := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		if err != nil {
+			panic(err)
+		}
+		return w
+	},
+}
+
+// withGzip compresses eligible responses >= 1 KB when the client accepts gzip,
+// bypassing SSE streams, static assets, already-encoded responses, and bodyless statuses.
+func withGzip(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead ||
+			!strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") ||
+			isSSEStream(r) ||
+			strings.HasPrefix(r.URL.Path, "/static/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		grw := &gzipResponseWriter{
+			ResponseWriter: w,
+			status:         http.StatusOK,
+		}
+		defer grw.close()
+		next.ServeHTTP(grw, r)
+	})
+}
+
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz          *gzip.Writer
+	buf         []byte
+	status      int
+	wroteHeader bool
+	decided     bool
+}
+
+func (w *gzipResponseWriter) WriteHeader(statusCode int) {
+	if w.wroteHeader {
+		return
+	}
+	w.status = statusCode
+	w.wroteHeader = true
+	if w.decided {
+		w.ResponseWriter.WriteHeader(statusCode)
+	}
+}
+
+func (w *gzipResponseWriter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.status = http.StatusOK
+		w.wroteHeader = true
+	}
+	if w.decided {
+		if w.gz != nil {
+			return w.gz.Write(p)
+		}
+		return w.ResponseWriter.Write(p)
+	}
+	if w.shouldBypassGzip() {
+		if err := w.startRaw(); err != nil {
+			return 0, err
+		}
+		return w.ResponseWriter.Write(p)
+	}
+	if len(w.buf)+len(p) < gzipMinBytes {
+		w.buf = append(w.buf, p...)
+		return len(p), nil
+	}
+	w.startGzip(p)
+	return w.gz.Write(p)
+}
+
+func (w *gzipResponseWriter) Flush() {
+	if !w.decided {
+		if !w.wroteHeader {
+			w.status = http.StatusOK
+			w.wroteHeader = true
+		}
+		_ = w.startRaw()
+	} else if w.gz != nil {
+		_ = w.gz.Flush()
+	}
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (w *gzipResponseWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (w *gzipResponseWriter) shouldBypassGzip() bool {
+	if w.status == http.StatusNoContent || w.status == http.StatusNotModified || (w.status >= 100 && w.status < 200) {
+		return true
+	}
+	if w.Header().Get("Content-Encoding") != "" {
+		return true
+	}
+	return strings.Contains(w.Header().Get("Content-Type"), "text/event-stream")
+}
+
+func (w *gzipResponseWriter) startRaw() error {
+	w.decided = true
+	w.ResponseWriter.WriteHeader(w.status)
+	if len(w.buf) > 0 {
+		//nolint:gosec // G705: middleware flushes the downstream handler's own buffered bytes.
+		_, err := w.ResponseWriter.Write(w.buf)
+		w.buf = nil
+		return err
+	}
+	return nil
+}
+
+func (w *gzipResponseWriter) startGzip(firstChunk []byte) {
+	w.decided = true
+	h := w.Header()
+	if h.Get("Content-Type") == "" {
+		sample := w.buf
+		if len(sample) < 512 {
+			need := min(len(firstChunk), 512-len(sample))
+			combined := make([]byte, len(sample)+need)
+			copy(combined, sample)
+			copy(combined[len(sample):], firstChunk[:need])
+			sample = combined
+		}
+		h.Set("Content-Type", http.DetectContentType(sample))
+	}
+	h.Set("Content-Encoding", "gzip")
+	h.Del("Content-Length")
+	if !strings.Contains(strings.Join(h.Values("Vary"), ","), "Accept-Encoding") {
+		h.Add("Vary", "Accept-Encoding")
+	}
+	w.ResponseWriter.WriteHeader(w.status)
+
+	gz := gzipWriterPool.Get().(*gzip.Writer)
+	gz.Reset(w.ResponseWriter)
+	w.gz = gz
+	if len(w.buf) > 0 {
+		_, _ = w.gz.Write(w.buf)
+		w.buf = nil
+	}
+}
+
+func (w *gzipResponseWriter) close() {
+	if w.gz != nil {
+		_ = w.gz.Close()
+		w.gz.Reset(io.Discard)
+		gzipWriterPool.Put(w.gz)
+		w.gz = nil
+		return
+	}
+	if !w.decided {
+		if w.wroteHeader {
+			w.ResponseWriter.WriteHeader(w.status)
+		}
+		if len(w.buf) > 0 {
+
+			_, _ = w.ResponseWriter.Write(w.buf)
+			w.buf = nil
+		}
+	}
 }
 
 // withPprof exposes net/http/pprof under /debug/pprof/ in non-prod

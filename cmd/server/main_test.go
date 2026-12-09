@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1707,5 +1709,165 @@ func TestMuxServesShareWithoutAuthOrKick(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 		assert.Empty(t, rec.Header().Get("Location"))
 		assert.Zero(t, kicks.Load())
+	})
+}
+
+func TestMuxServesRobotsWithoutAuth(t *testing.T) {
+	t.Parallel()
+
+	mux := newMux(
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		nil,
+		http.NotFoundHandler(),
+		nil,
+		nil,
+		newTestHandlers(),
+		nil,
+		passthrough,
+		nil,
+		nil,
+	)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/robots.txt", nil)
+	mux.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "text/plain; charset=utf-8", rec.Header().Get("Content-Type"))
+	assert.Equal(t, "public, max-age=86400", rec.Header().Get("Cache-Control"))
+	assert.Empty(t, rec.Header().Get("Hx-Redirect"))
+	assert.Empty(t, rec.Header().Get("Set-Cookie"))
+	assert.Equal(t, "User-agent: *\nDisallow: /\n", rec.Body.String())
+}
+
+func TestGzipMiddleware(t *testing.T) {
+	t.Parallel()
+
+	largeHTML := "<!doctype html><html><body>" + strings.Repeat("<p>parlay club</p>", 120) + "</body></html>"
+
+	t.Run("compresses HTML responses at or above 1 KB when client accepts gzip", func(t *testing.T) {
+		t.Parallel()
+
+		handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Content-Length", strconv.Itoa(len(largeHTML)))
+			_, _ = io.WriteString(w, largeHTML)
+		}))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/2", nil)
+		req.Header.Set("Accept-Encoding", "gzip, deflate")
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Equal(t, "gzip", rec.Header().Get("Content-Encoding"))
+		assert.Contains(t, rec.Header().Values("Vary"), "Accept-Encoding")
+		assert.Empty(t, rec.Header().Get("Content-Length"))
+
+		zr, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes()))
+		require.NoError(t, err)
+		defer func() { _ = zr.Close() }()
+		decompressed, err := io.ReadAll(zr)
+		require.NoError(t, err)
+		assert.Equal(t, largeHTML, string(decompressed))
+	})
+
+	t.Run("skips small responses under 1 KB", func(t *testing.T) {
+		t.Parallel()
+
+		const smallBody = "<p>short</p>"
+		handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, smallBody)
+		}))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/2/panel", nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Empty(t, rec.Header().Get("Content-Encoding"))
+		assert.Equal(t, smallBody, rec.Body.String())
+	})
+
+	t.Run("skips when Accept-Encoding omits gzip", func(t *testing.T) {
+		t.Parallel()
+
+		handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = io.WriteString(w, largeHTML)
+		}))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/2", nil)
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.Empty(t, rec.Header().Get("Content-Encoding"))
+		assert.Equal(t, largeHTML, rec.Body.String())
+	})
+
+	t.Run("bypasses SSE streams and preserves Flusher", func(t *testing.T) {
+		t.Parallel()
+
+		var flushed bool
+		handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "event: live-state\ndata: {\"live\":false}\n\n")
+			_, _ = io.WriteString(w, strings.Repeat(": ping\n", 200))
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+				flushed = true
+			}
+		}))
+
+		for _, path := range []string{"/slips/2/events", "/stream"} {
+			flushed = false
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+			req.Header.Set("Accept-Encoding", "gzip")
+			if path == "/stream" {
+				req.Header.Set("Accept", "text/event-stream")
+			}
+			handler.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			assert.True(t, flushed, "SSE stream must preserve http.Flusher")
+			assert.True(t, rec.Flushed)
+			assert.Empty(t, rec.Header().Get("Content-Encoding"))
+			assert.Contains(t, rec.Body.String(), "event: live-state")
+		}
+	})
+
+	t.Run("bypasses static assets, already-encoded responses, and 204", func(t *testing.T) {
+		t.Parallel()
+
+		handler := withGzip(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/static/app.css":
+				_, _ = io.WriteString(w, largeHTML)
+			case "/preencoded":
+				w.Header().Set("Content-Encoding", "br")
+				_, _ = io.WriteString(w, largeHTML)
+			case "/empty":
+				w.WriteHeader(http.StatusNoContent)
+			}
+		}))
+
+		for _, path := range []string{"/static/app.css", "/preencoded", "/empty"} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+			req.Header.Set("Accept-Encoding", "gzip")
+			handler.ServeHTTP(rec, req)
+
+			if path == "/preencoded" {
+				assert.Equal(t, "br", rec.Header().Get("Content-Encoding"))
+			} else {
+				assert.Empty(t, rec.Header().Get("Content-Encoding"))
+			}
+		}
 	})
 }

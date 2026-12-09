@@ -251,7 +251,7 @@ Risk: low (small blast radius and strong unit-test coverage; only SSE-vs-gzip in
 
 - [x] Add a 15-minute `maxIdleLifetime` hard cap on non-live streams in `internal/live/stream.go` with a fake-clock test
       in `internal/live/stream_test.go`, and update `docs/concepts/live-updates.md` to document the cap.
-- [ ] Add response gzip middleware (bypassing SSE) and an unauthenticated `GET /robots.txt` (`Disallow: /`) route in
+- [x] Add response gzip middleware (bypassing SSE) and an unauthenticated `GET /robots.txt` (`Disallow: /`) route in
       `cmd/server/main.go` with tests, and update `docs/reference/routes.md`.
 - [ ] Redact `apiKey` query values from `*url.Error` transport errors in `internal/ingest/odds/client.go` with a unit
       test in `internal/ingest/odds/client_test.go`.
