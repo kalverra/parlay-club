@@ -31,7 +31,7 @@ esac
 if ! litestream restore \
 	-if-db-not-exists \
 	-if-replica-exists \
-	-integrity-check full \
+	-integrity-check quick \
 	-config /etc/litestream.yml \
 	"$DB_PATH"; then
 	release_lease

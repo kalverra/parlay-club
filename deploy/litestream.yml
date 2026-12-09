@@ -3,10 +3,10 @@
 # `entrypoint.sh` defaults the replica URL to gs://$LITESTREAM_BUCKET/parlay.db
 # and lets LITESTREAM_REPLICA_URL override it, which local smoke tests use to
 # replicate to a file instead.
-sync-interval: 10s
+sync-interval: 30s
 
 levels:
-  - interval: 5m
+  - interval: 15m
   - interval: 1h
   - interval: 24h
 

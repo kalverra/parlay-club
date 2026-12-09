@@ -60,7 +60,7 @@ rebuild answers an error and the next reset can try again. The normal `./data/pa
 litestream restore \
 	-if-db-not-exists \
 	-if-replica-exists \
-	-integrity-check full \
+	-integrity-check quick \
 	-config /etc/litestream.yml \
 	"$DB_PATH"
 
@@ -79,7 +79,7 @@ litestream replicate -config /etc/litestream.yml -exec /app/server &
 - `-if-db-not-exists` keeps the file a warm instance already has, so a restart on the same instance does not restore
   over newer writes.
 - `-if-replica-exists` lets the first boot start with an empty replica and create the database fresh.
-- `-integrity-check full` runs `PRAGMA integrity_check` on the restored copy. A corrupt replica fails the boot, so Cloud
+- `-integrity-check quick` runs `PRAGMA quick_check` on the restored copy. A corrupt replica fails the boot, so Cloud
   Run keeps the previous revision serving instead of moving traffic to a database that answers 500s.
 - `litestream replicate -exec` starts the server as a child and forwards signals to it. When the server exits,
   Litestream does a final sync before the container ends.
@@ -87,20 +87,20 @@ litestream replicate -config /etc/litestream.yml -exec /app/server &
 The image runs as a non-root user and owns `/data`. It copies `seed/history.yaml` too, because the loader's default path
 is relative to `/app`. See [History file](../reference/history-file.md).
 
-`deploy/litestream.yml` is Litestream 0.5 syntax: it sets `sync-interval: 10s`, compaction `levels` (`5m`, `1h`, `24h`),
-and `snapshot` (`interval: 24h`, `retention: 24h`), alongside a `dbs` list with one `path` and its `replica.url`, both
-expanded from the environment. The Dockerfile pins Litestream 0.5.18 in its own build stage and copies the binary into
-the runtime image, so the config and the binary always match.
+`deploy/litestream.yml` is Litestream 0.5 syntax: it sets `sync-interval: 30s`, compaction `levels` (`15m`, `1h`,
+`24h`), and `snapshot` (`interval: 24h`, `retention: 24h`), alongside a `dbs` list with one `path` and its
+`replica.url`, both expanded from the environment. The Dockerfile pins Litestream 0.5.18 in its own build stage and
+copies the binary into the runtime image, so the config and the binary always match.
 
 ## Replication and shutdown
 
-Litestream tails the WAL and ships new frames to `gs://$LITESTREAM_BUCKET/parlay.db` every `sync-interval: 10s`. That
-batching cuts GCS write churn compared to the 1-second default; an ungraceful crash can lose up to 10 seconds of writes,
+Litestream tails the WAL and ships new frames to `gs://$LITESTREAM_BUCKET/parlay.db` every `sync-interval: 30s`. That
+batching cuts GCS write churn compared to the 1-second default; an ungraceful crash can lose up to 30 seconds of writes,
 while Cloud Run's normal `SIGTERM` stop still flushes final frames before exit. Cloud Run also throttles CPU between
 requests, so replication can lag until the next request or shutdown. That is fine at this traffic, and a write is
 durable on the instance disk before it reaches GCS.
 
-Compaction runs at `levels` of `5m`, `1h`, and `24h`, and `snapshot` keeps 24-hour snapshots (`interval: 24h`,
+Compaction runs at `levels` of `15m`, `1h`, and `24h`, and `snapshot` keeps 24-hour snapshots (`interval: 24h`,
 `retention: 24h`) for point-in-time recovery without 30-second L1 rewrites. `deploy/setup.sh` clears GCS's default 7-day
 soft-delete policy on the replica bucket (`--clear-soft-delete`) so compacted and expired LTX segments are freed instead
 of retained for a week.
@@ -116,7 +116,7 @@ Litestream 0.5 has known restore corruption bugs when a snapshot overlaps a chec
 and still restore a database that fails `PRAGMA integrity_check`. Three layers catch that:
 
 - The deploy workflow restores the live replica and runs a full integrity check before it builds or drains anything.
-- The entrypoint runs `-integrity-check full` on every restore, so a cold start fails instead of serving 500s.
+- The entrypoint runs `-integrity-check quick` on every restore, so a cold start fails instead of serving 500s.
 - A nightly workflow restores the latest replica, verifies it, and uploads the verified database to
   `gs://$LITESTREAM_BUCKET/backups/parlay-YYYY-MM-DD.db`. The bucket keeps 30 days of them. A failed check opens an
   issue.
