@@ -236,7 +236,7 @@ rollback-safe invalidation, and viewer-specific leg overlays on cached board row
 Risk: medium (cache staleness or data races under concurrent HTMX requests and background refreshes, mitigated by
 `-race` tests covering commit, rollback, and concurrent reads)
 
-- [ ] Add a thread-safe in-memory `OddsForWeek` cache and `OddsVersion()` counter to `internal/db/store.go` and
+- [x] Add a thread-safe in-memory `OddsForWeek` cache and `OddsVersion()` counter to `internal/db/store.go` and
       `internal/db/odds.go` that invalidates on committed `UpsertOdds` writes and bypasses cache inside open
       transactions, with `-race` unit tests for hit, invalidation, and rollback.
 - [ ] Add an in-memory `(weekID, homeBook, oddsVersion)` base board cache in `internal/web/pick.go` that overlays

@@ -1,9 +1,12 @@
 package db_test
 
 import (
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -1009,4 +1012,178 @@ func TestUpsertOddsPreservesFanDuel42LinkOnSameLine(t *testing.T) {
 		rows[0].Link,
 	)
 	assert.Equal(t, new("fd-moved"), rows[0].Sid)
+}
+
+func TestOddsForWeekCacheHitInvalidationAndRollback(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, database := openTestStore(t)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 10)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:        "401773001",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   time.Date(2026, 11, 15, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	t0 := time.Date(2026, 11, 15, 15, 0, 0, 0, time.UTC)
+	initialVer := store.OddsVersion()
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "draftkings",
+		MarketType: "SPREAD",
+		Team:       "BUF",
+		Side:       "TEAM",
+		Line:       new(-3.5),
+		Price:      -110,
+		FetchedAt:  t0,
+	}})
+	require.NoError(t, err)
+	assert.Greater(t, store.OddsVersion(), initialVer)
+
+	// Warm the cache and verify WithLogger shares it.
+	rows, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, -110, rows[0].Price)
+
+	// Mutating the returned slice must not affect cached state.
+	rows[0].Price = 999
+
+	// Rollback inside Tx must not leak uncommitted writes or bump OddsVersion.
+	verBeforeRollback := store.OddsVersion()
+	rollbackErr := errors.New("abort tx")
+	err = store.Tx(ctx, func(tx *db.Store) error {
+		_, err := tx.UpsertOdds(ctx, []db.Odds{{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -125,
+			FetchedAt:  t0.Add(5 * time.Minute),
+		}})
+		require.NoError(t, err)
+
+		// Inside the open tx, OddsForWeek bypasses the cache and sees -125.
+		inTxRows, err := tx.OddsForWeek(ctx, week.ID)
+		require.NoError(t, err)
+		require.Len(t, inTxRows, 1)
+		assert.Equal(t, -125, inTxRows[0].Price)
+
+		// Outside the tx, OddsForWeek still serves the committed cached -110.
+		outsideRows, err := store.OddsForWeek(ctx, week.ID)
+		require.NoError(t, err)
+		require.Len(t, outsideRows, 1)
+		assert.Equal(t, -110, outsideRows[0].Price)
+
+		return rollbackErr
+	})
+	require.ErrorIs(t, err, rollbackErr)
+	assert.Equal(t, verBeforeRollback, store.OddsVersion())
+
+	afterRollback, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, afterRollback, 1)
+	assert.Equal(t, -110, afterRollback[0].Price)
+
+	// Committed UpsertOdds invalidates the cache and bumps OddsVersion.
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "draftkings",
+		MarketType: "SPREAD",
+		Team:       "BUF",
+		Side:       "TEAM",
+		Line:       new(-3.5),
+		Price:      -115,
+		FetchedAt:  t0.Add(10 * time.Minute),
+	}})
+	require.NoError(t, err)
+	assert.Greater(t, store.OddsVersion(), verBeforeRollback)
+
+	fresh, err := store.WithLogger(zerolog.Nop()).OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, fresh, 1)
+	assert.Equal(t, -115, fresh[0].Price)
+
+	// Drop the odds table to prove subsequent OddsForWeek hits the in-memory cache.
+	_, err = database.ExecContext(ctx, `DROP TABLE odds`)
+	require.NoError(t, err)
+
+	cached, err := store.WithLogger(zerolog.Nop()).OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, cached, 1)
+	assert.Equal(t, -115, cached[0].Price)
+}
+
+func TestOddsForWeekCacheConcurrent(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := openTestStore(t)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 11)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:        "401773002",
+		WeekID:    week.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "LAC",
+		HomeName:  "Kansas City Chiefs",
+		AwayName:  "Los Angeles Chargers",
+		Kickoff:   time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	baseTime := time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC)
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "fanduel",
+		MarketType: "ML",
+		Team:       "KC",
+		Side:       "TEAM",
+		Price:      -140,
+		FetchedAt:  baseTime,
+	}})
+	require.NoError(t, err)
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			reader := store.WithLogger(zerolog.Nop())
+			for j := range 20 {
+				if id == 0 {
+					_, err := reader.UpsertOdds(ctx, []db.Odds{{
+						GameID:     game.ID,
+						Book:       "fanduel",
+						MarketType: "ML",
+						Team:       "KC",
+						Side:       "TEAM",
+						Price:      -140 - j,
+						FetchedAt:  baseTime.Add(time.Duration(j+1) * time.Minute),
+					}})
+					assert.NoError(t, err)
+				} else {
+					rows, err := reader.OddsForWeek(ctx, week.ID)
+					assert.NoError(t, err)
+					assert.Len(t, rows, 1)
+					_ = reader.OddsVersion()
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
 }

@@ -419,6 +419,9 @@ func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 				changed = true
 			}
 		}
+		if changed && tx.txOddsDirty != nil {
+			tx.txOddsDirty.Store(true)
+		}
 		return nil
 	})
 	if err != nil {
@@ -561,8 +564,21 @@ func (s *Store) oddsForGames(ctx context.Context, gameIDs []string, market strin
 
 // OddsForWeek returns the current stored prices for one week's games, read in
 // one query so the pick board does not ask per game. Rows are ordered by game,
-// book, market, team, player, and side so callers get a stable list.
+// book, market, team, player, and side so callers get a stable list. Outside an
+// open transaction, results are served from an in-memory per-week cache
+// invalidated on committed UpsertOdds writes.
 func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
+	var cacheVer uint64
+	useCache := s.tx == nil && s.oddsCache != nil
+	if useCache {
+		var cached []Odds
+		var ok bool
+		cached, cacheVer, ok = s.oddsCache.get(weekID)
+		if ok {
+			return cached, nil
+		}
+	}
+
 	start := time.Now()
 	rows, err := s.readConn().QueryContext(ctx, "SELECT"+oddsColumns+`
 		FROM odds
@@ -584,7 +600,11 @@ func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
 			Int("rows", len(odds)).
 			Msg("slow sqlite odds for week")
 	}
-	return CurrentOdds(odds), nil
+	current := CurrentOdds(odds)
+	if useCache {
+		s.oddsCache.set(weekID, cacheVer, current)
+	}
+	return current, nil
 }
 
 func scanOddsRows(rows *sql.Rows) ([]Odds, error) {

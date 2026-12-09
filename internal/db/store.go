@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -21,7 +24,52 @@ type Store struct {
 	readDB      *sql.DB
 	readPoolErr error
 	tx          *sql.Tx
+	txOddsDirty *atomic.Bool
+	oddsCache   *oddsCache
 	logger      zerolog.Logger
+}
+
+type cachedWeekOdds struct {
+	rows []Odds
+}
+
+type oddsCache struct {
+	mu      sync.RWMutex
+	version atomic.Uint64
+	byWeek  map[int64]cachedWeekOdds
+}
+
+func newOddsCache() *oddsCache {
+	return &oddsCache{
+		byWeek: make(map[int64]cachedWeekOdds),
+	}
+}
+
+func (c *oddsCache) get(weekID int64) ([]Odds, uint64, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	ver := c.version.Load()
+	entry, ok := c.byWeek[weekID]
+	if !ok {
+		return nil, ver, false
+	}
+	return slices.Clone(entry.rows), ver, true
+}
+
+func (c *oddsCache) set(weekID int64, ver uint64, rows []Odds) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.version.Load() != ver {
+		return
+	}
+	c.byWeek[weekID] = cachedWeekOdds{rows: slices.Clone(rows)}
+}
+
+func (c *oddsCache) invalidate() {
+	c.mu.Lock()
+	c.version.Add(1)
+	clear(c.byWeek)
+	c.mu.Unlock()
 }
 
 // NewStore wraps database in a Store. For file-backed databases it opens a
@@ -43,6 +91,7 @@ func NewStore(database *sql.DB) *Store {
 		db:          database,
 		readDB:      readDB,
 		readPoolErr: readPoolErr,
+		oddsCache:   newOddsCache(),
 		logger:      zerolog.Nop(),
 	}
 }
@@ -54,11 +103,22 @@ func (s *Store) WithLogger(logger zerolog.Logger) *Store {
 		logger.Warn().Err(s.readPoolErr).Msg("open sqlite read pool; falling back to writer handle")
 	}
 	return &Store{
-		db:     s.db,
-		readDB: s.readDB,
-		tx:     s.tx,
-		logger: logger,
+		db:          s.db,
+		readDB:      s.readDB,
+		tx:          s.tx,
+		txOddsDirty: s.txOddsDirty,
+		oddsCache:   s.oddsCache,
+		logger:      logger,
 	}
+}
+
+// OddsVersion returns a monotonic counter incremented whenever committed odds
+// writes invalidate the in-memory week odds cache.
+func (s *Store) OddsVersion() uint64 {
+	if s.oddsCache == nil {
+		return 0
+	}
+	return s.oddsCache.version.Load()
 }
 
 // Close closes the read pool when the store opened one separate from the
@@ -94,11 +154,22 @@ func (s *Store) Tx(ctx context.Context, fn func(*Store) error) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := fn(&Store{db: s.db, readDB: s.readDB, tx: tx, logger: s.logger}); err != nil {
+	txStore := &Store{
+		db:          s.db,
+		readDB:      s.readDB,
+		tx:          tx,
+		txOddsDirty: &atomic.Bool{},
+		oddsCache:   s.oddsCache,
+		logger:      s.logger,
+	}
+	if err := fn(txStore); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
+	}
+	if txStore.txOddsDirty.Load() && s.oddsCache != nil {
+		s.oddsCache.invalidate()
 	}
 	if elapsed := time.Since(start); elapsed >= slowQueryThreshold {
 		s.logger.Warn().
