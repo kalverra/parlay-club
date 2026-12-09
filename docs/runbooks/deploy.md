@@ -117,7 +117,7 @@ Roll back the app by sending traffic to an earlier revision:
 
 ```sh
 gcloud run services update-traffic parlay-club \
-  --project PROJECT_ID --region us-east4 \
+  --project PROJECT_ID --region us-east1 \
   --to-revisions REVISION=100
 ```
 
@@ -159,7 +159,7 @@ If no group exists, the import waits and logs. Create the first group, then depl
 The $5 monthly budget from setup emails the billing account's administrators and users at 50%, 90%, and 100%. Add
 yourself under **Billing → Account management** if those mails never arrive.
 
-- **Billing → Reports** shows spend by service. In `us-east4` (Tier 1), 2 vCPU / 2 GiB / Gen 2 gets 25 free active
+- **Billing → Reports** shows spend by service. In `us-east1` (Tier 1), 2 vCPU / 2 GiB / Gen 2 gets 25 free active
   hours/month (~$5/month at ~55 active hours/month); the bucket and secrets are pennies.
 - **Billing → Budgets** shows the budget and its thresholds.
 - Artifact Registry keeps only the last 3 images; older ones are deleted by the setup cleanup policy. If the 0.5 GB free

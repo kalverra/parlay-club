@@ -265,7 +265,7 @@ and `actionlint` rather than live GCP)
 
 - [x] Update `deploy/litestream.yml` (`sync-interval: 30s`, L1 compaction `15m`) and `deploy/entrypoint.sh`
       (`-integrity-check quick`), and update `docs/concepts/persistence.md` to match.
-- [ ] Switch default `REGION` to `us-east1` in `deploy/setup.sh`, update `docs/guides/gcp-setup.md` and
+- [x] Switch default `REGION` to `us-east1` in `deploy/setup.sh`, update `docs/guides/gcp-setup.md` and
       `docs/runbooks/deploy.md` for `us-east1`, and verify `actionlint` passes on `.github/`.
 
 ### Phase 5: Minimal free Cloud Monitoring dashboard, alerts, and weekly stats script
