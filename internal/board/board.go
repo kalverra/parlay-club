@@ -510,6 +510,14 @@ func BuildWithOptions(
 		})
 	}
 
+	OverlayMine(rows, mine)
+
+	sortRows(rows)
+	return rows
+}
+
+// OverlayMine marks rows matching any leg in mine with pick and drift metadata.
+func OverlayMine(rows []Row, mine []db.Leg) {
 	for _, leg := range mine {
 		for i := range rows {
 			if rows[i].Picked != 0 {
@@ -531,9 +539,6 @@ func BuildWithOptions(
 			}
 		}
 	}
-
-	sortRows(rows)
-	return rows
 }
 
 // legDrifted reports whether a saved leg's line or odds differ from the current

@@ -239,7 +239,7 @@ Risk: medium (cache staleness or data races under concurrent HTMX requests and b
 - [x] Add a thread-safe in-memory `OddsForWeek` cache and `OddsVersion()` counter to `internal/db/store.go` and
       `internal/db/odds.go` that invalidates on committed `UpsertOdds` writes and bypasses cache inside open
       transactions, with `-race` unit tests for hit, invalidation, and rollback.
-- [ ] Add an in-memory `(weekID, homeBook, oddsVersion)` base board cache in `internal/web/pick.go` that overlays
+- [x] Add an in-memory `(weekID, homeBook, oddsVersion)` base board cache in `internal/web/pick.go` that overlays
       per-viewer `mine` legs in memory across `pickPageData`, `pickSlateData`, and `pickResults`, with tests verifying
       cache reuse and immediate reflection of leg adds/deletes.
 

@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -560,10 +562,6 @@ func (h *slipHandlers) pickPageData(
 		return PickPage{}, err
 	}
 	games := slips.FilterGamesForSlip(allGames, slip)
-	odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
-	if err != nil {
-		return PickPage{}, err
-	}
 	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
 	if err != nil {
 		return PickPage{}, err
@@ -575,7 +573,10 @@ func (h *slipHandlers) pickPageData(
 	now := q.Now
 
 	boardStart := time.Now()
-	rows := board.BuildDualBook(games, odds, roster, homeBook, mine, now)
+	rows, err := h.pickBoardRows(ctx, slip.WeekID, allGames, games, roster, homeBook, mine, now)
+	if err != nil {
+		return PickPage{}, err
+	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 
 	dockStart := time.Now()
@@ -653,10 +654,6 @@ func (h *slipHandlers) pickSlateData(
 		return PickSlateView{}, err
 	}
 	games := slips.FilterGamesForSlip(allGames, slip)
-	odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
-	if err != nil {
-		return PickSlateView{}, err
-	}
 	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
 	if err != nil {
 		return PickSlateView{}, err
@@ -675,7 +672,10 @@ func (h *slipHandlers) pickSlateData(
 	now := q.Now
 
 	boardStart := time.Now()
-	rows := board.BuildDualBook(games, odds, roster, homeBook, mine, now)
+	rows, err := h.pickBoardRows(ctx, slip.WeekID, allGames, games, roster, homeBook, mine, now)
+	if err != nil {
+		return PickSlateView{}, err
+	}
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		sigStart := time.Now()
@@ -687,6 +687,118 @@ func (h *slipHandlers) pickSlateData(
 	slate := buildPickSlate(slip, board.BuildSlate(games, rows, roster, q), rows, homeBook, q, insights)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return slate, nil
+}
+
+type pickBoardCacheKey struct {
+	weekID   int64
+	homeBook string
+}
+
+type pickBoardCacheEntry struct {
+	version uint64
+	rows    []board.Row
+}
+
+// pickBoardCache stores viewer-independent dual-book board rows per
+// (weekID, homeBook) and invalidates automatically when Store.OddsVersion()
+// advances.
+type pickBoardCache struct {
+	mu      sync.RWMutex
+	entries map[pickBoardCacheKey]pickBoardCacheEntry
+	hits    atomic.Uint64
+	misses  atomic.Uint64
+}
+
+func (c *pickBoardCache) get(key pickBoardCacheKey, version uint64) ([]board.Row, bool) {
+	c.mu.RLock()
+	entry, ok := c.entries[key]
+	c.mu.RUnlock()
+	if !ok || entry.version != version {
+		c.misses.Add(1)
+		return nil, false
+	}
+	c.hits.Add(1)
+	return entry.rows, true
+}
+
+func (c *pickBoardCache) set(key pickBoardCacheKey, version uint64, rows []board.Row) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[pickBoardCacheKey]pickBoardCacheEntry)
+	}
+	if existing, ok := c.entries[key]; ok && existing.version == version {
+		return
+	}
+	c.entries[key] = pickBoardCacheEntry{
+		version: version,
+		rows:    rows,
+	}
+}
+
+// pickBoardRows returns dual-book board rows for games at now with mine legs
+// overlaid, reusing cached base rows for (weekID, homeBook, oddsVersion).
+func (h *slipHandlers) pickBoardRows(
+	ctx context.Context,
+	weekID int64,
+	allGames []db.Game,
+	games []db.Game,
+	roster []db.RosterPlayer,
+	homeBook string,
+	mine []db.Leg,
+	now time.Time,
+) ([]board.Row, error) {
+	if len(games) == 0 {
+		return nil, nil
+	}
+	oddsVersion := h.deps.Store.OddsVersion()
+	key := pickBoardCacheKey{weekID: weekID, homeBook: homeBook}
+	baseRows, ok := h.boardCache.get(key, oddsVersion)
+	if !ok {
+		dbStart := time.Now()
+		odds, err := h.deps.Store.OddsForWeek(ctx, weekID)
+		if err != nil {
+			return nil, err
+		}
+		baseRoster := roster
+		if len(games) < len(allGames) {
+			baseRoster, err = h.deps.Store.RosterForTeams(ctx, weekTeams(allGames))
+			if err != nil {
+				return nil, err
+			}
+		}
+		AddDBTiming(ctx, time.Since(dbStart))
+		baseRows = board.BuildDualBook(allGames, odds, baseRoster, homeBook, nil, time.Time{})
+		if h.deps.Store.OddsVersion() == oddsVersion {
+			h.boardCache.set(key, oddsVersion, baseRows)
+		}
+	}
+	rows := filterBoardRows(baseRows, allGames, games, now)
+	board.OverlayMine(rows, mine)
+	return rows, nil
+}
+
+func filterBoardRows(baseRows []board.Row, allGames, games []db.Game, now time.Time) []board.Row {
+	var allowed map[string]struct{}
+	if len(games) < len(allGames) {
+		allowed = make(map[string]struct{}, len(games))
+		for _, g := range games {
+			allowed[g.ID] = struct{}{}
+		}
+	}
+	rows := make([]board.Row, 0, len(baseRows))
+	for _, row := range baseRows {
+		if allowed != nil {
+			if _, ok := allowed[row.GameID]; !ok {
+				continue
+			}
+		}
+		if !now.IsZero() && !now.Before(row.Kickoff) {
+			continue
+		}
+		rows = append(rows, row)
+	}
+	return rows
 }
 
 // pickDetailData loads only the open game's odds and roster for pickDetail.

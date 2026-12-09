@@ -66,7 +66,8 @@ var ruleErrors = []error{
 
 // slipHandlers serves the Slip tab and the profile screen.
 type slipHandlers struct {
-	deps Dependencies
+	deps       Dependencies
+	boardCache pickBoardCache
 }
 
 // Routes mounts every slip route. They sit inside RequireUser and the group

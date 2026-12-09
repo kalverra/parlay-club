@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -859,6 +861,7 @@ func TestShareCardPartialEquivalence(t *testing.T) {
 		MarketType: "ML",
 		Selection:  "BUF ML",
 		Team:       new("BUF"),
+		Side:       new("TEAM"),
 		Odds:       -150,
 	})
 	require.NoError(t, err)
@@ -902,4 +905,195 @@ func TestShareCardPartialEquivalence(t *testing.T) {
 	slip.Status = db.SlipGraded
 	slip.Result = parlay.Won
 	assertMatchesFullPage("graded slip", slip)
+}
+
+func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	store, _ := dbtest.OpenStore(t)
+	ctx := t.Context()
+
+	dk := "draftkings"
+	userA, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	userA, err = store.SetUserHomeBook(ctx, userA.ID, &dk)
+	require.NoError(t, err)
+
+	userB, err := store.CreateUserWithIdentity(ctx, "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	userB, err = store.SetUserHomeBook(ctx, userB.ID, &dk)
+	require.NoError(t, err)
+
+	group, err := store.Create(ctx, userA.ID, "Sunday Parlay Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, userB.ID, group.InviteToken)
+	require.NoError(t, err)
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 6)
+	require.NoError(t, err)
+	slip, err := store.CreateSlip(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Main",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{userA.ID, userB.ID},
+	)
+	require.NoError(t, err)
+
+	game := db.Game{
+		ID:       "2026-w6-buf-mia-cache",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	_, err = store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -150, FetchedAt: now},
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -145, FetchedAt: now},
+		{GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 130, FetchedAt: now},
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 125, FetchedAt: now},
+	})
+	require.NoError(t, err)
+
+	renderer, err := unitTestRenderer()
+	require.NoError(t, err)
+
+	var currentUser atomic.Value
+	currentUser.Store(userA)
+	nowFn := func() time.Time { return now }
+	h := &slipHandlers{deps: Dependencies{
+		Logger:      zerolog.Nop(),
+		Renderer:    renderer,
+		Store:       store,
+		Slips:       slips.New(store, &live.Hub{}, nowFn),
+		ReplayCache: replay.NewCache(),
+		UserFrom: func(context.Context) (db.User, bool) {
+			return currentUser.Load().(db.User), true
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) {
+			return group, true
+		},
+		GroupsFrom: func(context.Context) []GroupOption {
+			return []GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
+		},
+		Now: nowFn,
+	}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slips/{id}/pick/results", h.pickResults)
+
+	q := board.Query{GameID: game.ID, Now: now}
+
+	// 1. Initial pickPageData misses cache and builds base board.
+	page1, err := h.pickPageData(ctx, slip, q)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(0), h.boardCache.hits.Load())
+	assert.Equal(t, 0, page1.Dock.Picked)
+
+	// 2. pickSlateData reuses cached base board.
+	_, err = h.pickSlateData(ctx, slip, q)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(1), h.boardCache.hits.Load())
+
+	// 3. pickResults reuses cached base board.
+	resRec := httptest.NewRecorder()
+	resReq := httptest.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/results?game=%s", slip.ID, game.ID),
+		nil,
+	)
+	mux.ServeHTTP(resRec, resReq)
+	require.Equal(t, http.StatusOK, resRec.Code, resRec.Body.String())
+	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(2), h.boardCache.hits.Load())
+	assert.NotContains(t, resRec.Body.String(), "Picked")
+
+	// 4. Adding a leg for User A reflects immediately in pickPageData and pickResults without a cache miss.
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     userA.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -150,
+	})
+	require.NoError(t, err)
+
+	pageWithLeg, err := h.pickPageData(ctx, slip, q)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(3), h.boardCache.hits.Load())
+	assert.Equal(t, 1, pageWithLeg.Dock.Picked)
+	require.NotNil(t, pageWithLeg.Body.Detail)
+	var foundPicked bool
+	for _, sec := range pageWithLeg.Body.Detail.Sections {
+		for _, opt := range sec.Options {
+			if opt.Team == "BUF" && opt.PickID == leg.ID {
+				foundPicked = true
+			}
+		}
+		for _, lg := range sec.Lines {
+			for _, opt := range lg.Options {
+				if opt.Team == "BUF" && opt.PickID == leg.ID {
+					foundPicked = true
+				}
+			}
+		}
+	}
+	assert.True(t, foundPicked, "added leg must be overlaid as picked on cached board rows")
+
+	// 5. User B shares the same (weekID, homeBook, oddsVersion) base board without seeing User A's pick.
+	currentUser.Store(userB)
+	pageUserB, err := h.pickPageData(ctx, slip, q)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(4), h.boardCache.hits.Load())
+	assert.Equal(t, 0, pageUserB.Dock.Picked)
+
+	// 6. Deleting User A's leg reflects immediately without a cache miss.
+	currentUser.Store(userA)
+	require.NoError(t, store.DeleteLeg(ctx, leg.ID))
+	pageAfterDelete, err := h.pickPageData(ctx, slip, q)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(5), h.boardCache.hits.Load())
+	assert.Equal(t, 0, pageAfterDelete.Dock.Picked)
+
+	// 7. UpsertOdds bumps OddsVersion and invalidates the cached base board.
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -160, FetchedAt: now},
+	})
+	require.NoError(t, err)
+	pageAfterOdds, err := h.pickPageData(ctx, slip, q)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(2), h.boardCache.misses.Load())
+	assert.Equal(t, uint64(5), h.boardCache.hits.Load())
+	require.NotNil(t, pageAfterOdds.Body.Detail)
+	var updatedOdds int
+	for _, sec := range pageAfterOdds.Body.Detail.Sections {
+		for _, opt := range sec.Options {
+			if opt.Team == "BUF" {
+				updatedOdds = opt.Odds
+			}
+		}
+		for _, lg := range sec.Lines {
+			for _, opt := range lg.Options {
+				if opt.Team == "BUF" {
+					updatedOdds = opt.Odds
+				}
+			}
+		}
+	}
+	assert.Equal(t, -160, updatedOdds)
 }
