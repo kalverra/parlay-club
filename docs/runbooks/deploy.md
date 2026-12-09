@@ -172,6 +172,13 @@ yourself under **Billing → Account management** if those mails never arrive.
 - Odds credits are separate from GCP spend. The app tracks them in `sync_state`; see
   [Data refresh](../concepts/data-refresh.md).
 
+## Monitoring and alerts
+
+Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 6-panel Cloud Run & GCS
+dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), an email notification channel,
+three free-tier alerts (container memory > 70% for 5m, HTTP 5xx >= 3 in 5m, and refresh or prefill failures >= 1 in
+15m), and the email link on the $5 monthly billing budget.
+
 ## Troubleshooting
 
 | Symptom                                              | Likely cause and fix                                                                       |
