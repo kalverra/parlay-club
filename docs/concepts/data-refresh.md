@@ -140,6 +140,9 @@ syncs:
    week-team `espn:roster:{teamID}` per non-`FINAL` game, the `nflverse:season:{year}` source, the `grade` source, and
    `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs. `RunOnce()` runs `freeSourcesFor` plus
    `odds:lines`.
+4. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) with a 45-second timeout once the pass's sources
+   finish. It checks the settled-data watermark first and recomputes only when a game becomes `FINAL`, nflverse updates,
+   or an ESPN summary archive row lands.
 
 Within a source, `singleflight` keyed by its `sync_state` source key lets concurrent page loads share one fetch. The
 work inside the flight re-reads the staleness state before fetching, so a load that joined after the first run finished

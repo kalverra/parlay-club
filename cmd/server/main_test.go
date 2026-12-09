@@ -1571,6 +1571,7 @@ func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 		store,
 		&live.Hub{},
 		replayCache,
+		nil,
 		ingestClient,
 		zerolog.Nop(),
 	)

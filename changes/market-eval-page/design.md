@@ -223,7 +223,7 @@ invalidation or shutdown bugs could serve stale data or delay exit)
       `eval.SnapshotCache` (`Get`, `RefreshIfStale`, `Invalidate`, `SnapshotVersion`, `singleflight`) with tests
       covering cold-start SQLite reload, watermark/version invalidation, and concurrent refresh deduplication; update
       `docs/reference/schema.md`.
-- [ ] Hook `eval.SnapshotCache.RefreshIfStale` into `refresh.Service.kick` (guarded by watermark and bounded timeout),
+- [x] Hook `eval.SnapshotCache.RefreshIfStale` into `refresh.Service.kick` (guarded by watermark and bounded timeout),
       wire `eval.SnapshotCache` in `cmd/server` (production and sandbox) and `web.Dependencies`, and add integration
       tests verifying a newly `FINAL` game or `nflverse` update refreshes the snapshot once in the background without
       blocking requests; update `docs/concepts/data-refresh.md`.

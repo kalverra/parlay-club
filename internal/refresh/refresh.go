@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
@@ -139,6 +140,7 @@ const (
 	prefillStartHour        = 6
 	failureBackoff          = 5 * time.Minute
 	syncTimeout             = 30 * time.Second
+	evalSnapshotTimeout     = 45 * time.Second
 	requestTimeout          = 10 * time.Second
 )
 
@@ -258,6 +260,7 @@ type Deps struct {
 	NFLverse      NFLverseClient
 	Slips         SlipGrader
 	Publisher     Publisher
+	EvalCache     *eval.SnapshotCache
 	Now           Clock
 	Logger        zerolog.Logger
 }
@@ -277,6 +280,7 @@ type Service struct {
 	nflverse      NFLverseClient
 	slips         SlipGrader
 	publisher     Publisher
+	evalCache     *eval.SnapshotCache
 	now           Clock
 	logger        zerolog.Logger
 
@@ -353,6 +357,7 @@ func New(deps Deps) *Service {
 		nflverse:      deps.NFLverse,
 		slips:         deps.Slips,
 		publisher:     deps.Publisher,
+		evalCache:     deps.EvalCache,
 		now:           now,
 		logger:        deps.Logger,
 		backoff:       make(map[string]time.Time),
@@ -482,6 +487,7 @@ func (s *Service) kick(ctx context.Context) {
 	}
 
 	if s.maybeRunGameDayPrefill(ctx, games, now) {
+		s.refreshEvalSnapshot(ctx, now)
 		return
 	}
 
@@ -490,7 +496,45 @@ func (s *Service) kick(ctx context.Context) {
 		s.logger.Error().Err(err).Msg("build refresh sources")
 	}
 	sourcesCount = len(sources)
-	s.runSources(ctx, now, sources)
+	var wg sync.WaitGroup
+	for _, src := range sources {
+		wg.Go(func() {
+			s.refresh(ctx, src, now)
+		})
+	}
+	wg.Wait()
+	s.refreshEvalSnapshot(ctx, now)
+}
+
+// refreshEvalSnapshot updates the cached market-wide evaluation snapshot when
+// the settled-data watermark or SnapshotVersion has changed. It runs off the
+// request path with a bounded timeout and stops promptly on Shutdown.
+func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
+	if s.evalCache == nil || s.store == nil || s.stopping() {
+		return
+	}
+
+	evalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), evalSnapshotTimeout)
+	defer cancel()
+	unregister := context.AfterFunc(s.stopCtx, cancel)
+	defer unregister()
+
+	start := time.Now()
+	rebuilt, err := s.evalCache.RefreshIfStale(evalCtx, s.store, now)
+	if err != nil {
+		if !s.stopping() {
+			s.logger.Warn().
+				Err(err).
+				Float64("duration_ms", durationMS(time.Since(start))).
+				Msg("eval snapshot refresh failed")
+		}
+		return
+	}
+	if rebuilt {
+		s.logger.Info().
+			Float64("duration_ms", durationMS(time.Since(start))).
+			Msg("eval snapshot refreshed")
+	}
 }
 
 // maybeRunGameDayPrefill triggers RunPrefill once per Eastern game date when
@@ -593,6 +637,7 @@ func (s *Service) RunOnce(ctx context.Context) error {
 		})
 	}
 	wg.Wait()
+	s.refreshEvalSnapshot(ctx, now)
 	return errors.Join(append(errs, runErr...)...)
 }
 

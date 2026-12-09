@@ -29,6 +29,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -150,6 +151,7 @@ func run() error {
 	var (
 		refresher     *refresh.Service
 		slipService   *slips.Service
+		evalCache     *eval.SnapshotCache
 		sandboxRun    *sandboxRuntime
 		appNow        func() time.Time
 		kick          func()
@@ -169,6 +171,7 @@ func run() error {
 		runtime.cookies = cookies
 		runtime.renderer = renderer
 		runtime.replayCache = replayCache
+		evalCache = runtime.evalCache
 		refresher = runtime.refresher
 		slipService = runtime.slips
 		sandboxRun = runtime
@@ -180,7 +183,16 @@ func run() error {
 		sandboxChrome = runtime.Chrome
 	} else {
 		loadHistory(ctx, logger, store)
-		refresher, slipService = newProdServices(cfg, store, hub, replayCache, newIngestClient(store), logger)
+		evalCache = &eval.SnapshotCache{}
+		refresher, slipService = newProdServices(
+			cfg,
+			store,
+			hub,
+			replayCache,
+			evalCache,
+			newIngestClient(store),
+			logger,
+		)
 		kick = refresher.Kick
 		drain = refresher.Shutdown
 	}
@@ -275,6 +287,7 @@ func run() error {
 		Refresh:       refresher,
 		Reminders:     reminderService,
 		ReplayCache:   replayCache,
+		EvalCache:     evalCache,
 		Push:          pushService,
 		Now:           appNow,
 		SandboxChrome: sandboxChrome,
@@ -375,6 +388,7 @@ func newProdServices(
 	store *db.Store,
 	hub *live.Hub,
 	replayCache *replay.Cache,
+	evalCache *eval.SnapshotCache,
 	ingestClient *http.Client,
 	logger zerolog.Logger,
 ) (*refresh.Service, *slips.Service) {
@@ -392,6 +406,7 @@ func newProdServices(
 		NFLverse:      nflverse.NewClient("", bulkClient),
 		Slips:         slipService,
 		Publisher:     hub,
+		EvalCache:     evalCache,
 		Logger:        logger,
 	})
 	return refresher, slipService

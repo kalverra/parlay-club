@@ -20,6 +20,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
@@ -54,6 +55,7 @@ type sandboxRuntime struct {
 	// replayCache is set by the composition root after construction; stage
 	// transitions and resets invalidate it.
 	replayCache *replay.Cache
+	evalCache   *eval.SnapshotCache
 	logger      zerolog.Logger
 	refresher   *refresh.Service
 	slips       *slips.Service
@@ -111,6 +113,7 @@ func newSandboxRuntimeWithRegistry(
 
 	scenario := sandbox.NewScenario(sandbox.Morning, sandbox.MorningTime())
 	slipService := slips.New(store, hub, scenario.Now)
+	evalCache := &eval.SnapshotCache{}
 	refresher := refresh.New(refresh.Deps{
 		Store:      store,
 		Scoreboard: espn.NewClient("", client),
@@ -119,6 +122,7 @@ func newSandboxRuntimeWithRegistry(
 		NFLverse:   nflverse.NewClient("", client),
 		Slips:      slipService,
 		Publisher:  hub,
+		EvalCache:  evalCache,
 		Now:        scenario.Now,
 		Logger:     logger,
 	})
@@ -132,6 +136,7 @@ func newSandboxRuntimeWithRegistry(
 		database:  database,
 		store:     store,
 		hub:       hub,
+		evalCache: evalCache,
 		logger:    logger,
 		refresher: refresher,
 		slips:     slipService,
@@ -295,6 +300,9 @@ func (r *sandboxRuntime) rebuildMorning(
 
 	if err := sandbox.Clear(ctx, r.database); err != nil {
 		return sandbox.Seed{}, err
+	}
+	if r.evalCache != nil {
+		r.evalCache.Invalidate()
 	}
 	r.refresher.ClearBackoff()
 	if err := r.refresher.RunOnce(ctx); err != nil {
