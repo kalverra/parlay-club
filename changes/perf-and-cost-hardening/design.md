@@ -292,7 +292,7 @@ cause downtime or data loss; requires manual verification at each step)
 - [x] Restore a read-only local copy of the live `parlay-recovered-20261130` replica, measure `page_count`,
       `freelist_count`, and `api_bodies` size per source key, and decide whether `VACUUM` alone brings `parlay.db` well
       under 150 MB or if old `api_responses` should also be pruned.
-- [ ] Provision `us-east1` infrastructure (GCS bucket, Artifact Registry repo, IAM bindings), drain `us-east4`, back up
+- [x] Provision `us-east1` infrastructure (GCS bucket, Artifact Registry repo, IAM bindings), drain `us-east4`, back up
       and `VACUUM` `parlay.db`, seed the `us-east1` Litestream replica, update GitHub vars (`GCP_REGION`,
       `LITESTREAM_BUCKET`, `LITESTREAM_REPLICA_URL`), deploy to `us-east1`, and cut over `parlay.hamricklabs.io`.
 - [ ] Run `deploy/monitoring/apply.sh` and `mise run stats` to activate the dashboard/alerts and verify `/readyz`,
