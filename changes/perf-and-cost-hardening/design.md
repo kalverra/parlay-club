@@ -66,9 +66,12 @@ Split `/slips/{id}/activity` and `/slips/{id}/share-card` off `slipPageData` in 
 
 - `activity(w, r)` loads only `Store.ActivityForSlip(ctx, slip.ID)` and maps rows into
   `SlipPage{Slip: &SlipView{ID: slip.ID, Activity: activity}}` for `slip-activity`.
-- `shareCard(w, r)` loads only `SlipMembers`, `LegsForSlip`, `GamesForWeek`, `EnsureSlipShareToken`, and `payoutView`,
-  skipping `LoadSlipSignals`, `ActivityForSlip`, `VotesForSlip`, `siblingSlips`, and `slipSplitLinesForLegs` (verify
-  every field read by the `slip-share-card` template in `web/templates/partials.html` before trimming).
+- `shareCard(w, r)` loads only the fields `slip-share-card` (`slip-share-view`) renders (`SlipMembers`, `LegsForSlip`,
+  `GamesForWeek`, `LoadSlipSignals`/`ReviewSlip`, `legMedia`, `slipSplitLinesForLegs`, `slipLiveGames`,
+  `loadRecordGrades` when graded, and `payoutView`), skipping `ActivityForSlip`, `VotesForSlip`, `siblingSlips`,
+  `EnsureSlipShareToken`, `lockedNextKickoff`, and `highlightsURL`. Because `slip-share-view` renders `slip-review` and
+  leg review pills, `shareCard` still calls `LoadSlipSignals`, which stops calling `OddsForWeek` once Phase 1 Task 2
+  scopes `LoadSlipSignals` to the slip's `games`.
 - In `internal/analyzer/signals.go`, update `LoadSlipSignals` to load odds only for the distinct game IDs present in
   `games` (using `Store.OddsForGames(ctx, gameIDs)` or `Store.OddsForGame` when `len(games) < weekGames`) instead of
   calling `Store.OddsForWeek(ctx, weekID)` unconditionally.
@@ -219,7 +222,7 @@ preserving exact rendered output)
 Risk: medium (trimming `slipPageData` could drop a template field on `/share-card` or alter analyzer signals if a game
 ID is missed, caught by handler and analyzer tests)
 
-- [ ] Refactor `activity` and `shareCard` in `internal/web/slips.go` to load only the data each template needs instead
+- [x] Refactor `activity` and `shareCard` in `internal/web/slips.go` to load only the data each template needs instead
       of calling `slipPageData`, with handler tests verifying rendered output equivalence and confirming `OddsForWeek`
       is not called.
 - [ ] Update `analyzer.LoadSlipSignals` in `internal/analyzer/signals.go` to load odds only for the slip's `games`

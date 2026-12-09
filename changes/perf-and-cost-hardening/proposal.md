@@ -1,6 +1,6 @@
 ---
 slug: perf-and-cost-hardening
-status: designed
+status: implementing
 created: "2026-12-08"
 summary: Cut slip and pick-board latency by an order of magnitude, cap background SSE and bot wake-ups, shrink and tune Litestream replication, and migrate production from us-east4 to us-east1 for the GCS Always Free tier.
 area: infra-and-dev

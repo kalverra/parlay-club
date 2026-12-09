@@ -1102,10 +1102,16 @@ func (h *slipHandlers) activity(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := h.slipPageData(r.Context(), slip)
+	entries, err := h.deps.Store.ActivityForSlip(r.Context(), slip.ID)
 	if err != nil {
 		h.serverError(w, err)
 		return
+	}
+	page := SlipPage{
+		Slip: &SlipView{
+			ID:       slip.ID,
+			Activity: activityViews(entries),
+		},
 	}
 	h.renderPartial(w, "slip-activity", page)
 }
@@ -1116,7 +1122,7 @@ func (h *slipHandlers) shareCard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := h.slipPageData(r.Context(), slip)
+	page, err := h.shareCardData(r.Context(), slip)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -2242,8 +2248,22 @@ func (h *slipHandlers) slipView(
 	return page, nil
 }
 
+type slipPageOptions struct {
+	includeExtras bool
+}
+
 // slipPageData loads the slip's members, legs, and activity.
 func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage, error) {
+	return h.buildSlipPage(ctx, slip, slipPageOptions{includeExtras: true})
+}
+
+// shareCardData loads only the slip data rendered by the slip-share-card partial,
+// skipping activity, votes, sibling slips, and share-token creation.
+func (h *slipHandlers) shareCardData(ctx context.Context, slip db.Slip) (SlipPage, error) {
+	return h.buildSlipPage(ctx, slip, slipPageOptions{includeExtras: false})
+}
+
+func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts slipPageOptions) (SlipPage, error) {
 	user, hasUser := h.user(ctx)
 	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 	if err != nil {
@@ -2258,13 +2278,18 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		return SlipPage{}, err
 	}
 	games := slips.FilterGamesForSlip(allWeekGames, slip)
-	entries, err := h.deps.Store.ActivityForSlip(ctx, slip.ID)
-	if err != nil {
-		return SlipPage{}, err
-	}
-	votes, err := h.deps.Store.VotesForSlip(ctx, slip.ID)
-	if err != nil {
-		return SlipPage{}, err
+
+	var entries []db.Activity
+	var votes []db.LegVote
+	if opts.includeExtras {
+		entries, err = h.deps.Store.ActivityForSlip(ctx, slip.ID)
+		if err != nil {
+			return SlipPage{}, err
+		}
+		votes, err = h.deps.Store.VotesForSlip(ctx, slip.ID)
+		if err != nil {
+			return SlipPage{}, err
+		}
 	}
 
 	names, owners, viewerIsMember := slipMemberIndex(members, user.ID, hasUser)
@@ -2286,7 +2311,6 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 	}
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
-	nextKickoffISO := lockedNextKickoff(slip, games, now, liveMode)
 	var splitLines map[int64]string
 	if open && len(legs) > 0 {
 		splitLines, err = h.slipSplitLinesForLegs(ctx, games, legs, viewerID, homeBook, now)
@@ -2294,7 +2318,10 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 			return SlipPage{}, err
 		}
 	}
-	votesByLeg := voteViews(votes, viewerID)
+	var votesByLeg map[int64]VoteView
+	if opts.includeExtras {
+		votesByLeg = voteViews(votes, viewerID)
+	}
 	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames)
 	legsByUser := legViews(
 		slip.ID,
@@ -2328,26 +2355,26 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		}
 	}
 
-	activity := make([]ActivityView, 0, len(entries))
-	for _, entry := range entries {
-		activity = append(activity, ActivityView{
-			Message: entry.Message,
-			When:    entry.CreatedAt.Format(time.RFC3339),
-		})
-	}
-
-	siblings, err := h.siblingSlips(ctx, slip, members, legs, viewerID)
-	if err != nil {
-		return SlipPage{}, err
-	}
-
-	shareToken, err := h.deps.Store.EnsureSlipShareToken(ctx, slip.ID)
-	if err != nil {
-		return SlipPage{}, err
-	}
-	var shareURL string
-	if shareToken != "" {
-		shareURL = "/s/" + shareToken
+	var (
+		activity       []ActivityView
+		siblings       []SiblingSlipView
+		shareURL       string
+		nextKickoffISO string
+	)
+	if opts.includeExtras {
+		activity = activityViews(entries)
+		siblings, err = h.siblingSlips(ctx, slip, members, legs, viewerID)
+		if err != nil {
+			return SlipPage{}, err
+		}
+		shareToken, tokenErr := h.deps.Store.EnsureSlipShareToken(ctx, slip.ID)
+		if tokenErr != nil {
+			return SlipPage{}, tokenErr
+		}
+		if shareToken != "" {
+			shareURL = "/s/" + shareToken
+		}
+		nextKickoffISO = lockedNextKickoff(slip, games, now, liveMode)
 	}
 
 	var processOutcome ProcessOutcomeView
@@ -2388,6 +2415,13 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		Siblings:         siblings,
 	}
 
+	if !opts.includeExtras {
+		return SlipPage{
+			LiveMode: liveMode,
+			Slip:     view,
+		}, nil
+	}
+
 	var highlightsURL string
 	if open && next.Step == slips.StepPick && len(games) > 0 {
 		highlightsURL = fmt.Sprintf("/slips/%d/highlights", slip.ID)
@@ -2402,6 +2436,17 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 		HighlightsURL:  highlightsURL,
 		Siblings:       siblings,
 	}, nil
+}
+
+func activityViews(entries []db.Activity) []ActivityView {
+	activity := make([]ActivityView, 0, len(entries))
+	for _, entry := range entries {
+		activity = append(activity, ActivityView{
+			Message: entry.Message,
+			When:    entry.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	return activity
 }
 
 // slipMemberIndex maps each member to their display name and view model, and

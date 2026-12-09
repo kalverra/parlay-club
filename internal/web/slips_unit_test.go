@@ -2,19 +2,29 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
+	"github.com/kalverra/parlay-club/internal/replay"
+	"github.com/kalverra/parlay-club/internal/slips"
+	assets "github.com/kalverra/parlay-club/web"
 )
 
 func TestSiblingSummaryTargetsEveryMemberQuota(t *testing.T) {
@@ -706,4 +716,190 @@ func TestGameNotablePlaysSentimentAndImpacts(t *testing.T) {
 	assert.Equal(t, "bg-ink-muted", neutralGot[0].DotClass)
 	assert.Equal(t, "text-ink-muted", neutralGot[0].TextClass)
 	assert.Equal(t, "bg-surface-2 text-ink-muted", neutralGot[0].SentimentBadgeClass)
+}
+
+var unitTestRenderer = sync.OnceValues(func() (*Renderer, error) {
+	return NewRenderer(assets.Templates, false)
+})
+
+func newPartialEquivalenceHandler(
+	t *testing.T,
+	now time.Time,
+) (*slipHandlers, http.Handler, *db.Store, *sql.DB, db.User, db.Group, db.Week, db.Slip) {
+	t.Helper()
+
+	store, rawDB := dbtest.OpenStore(t)
+	ctx := t.Context()
+	user, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, user.ID, "Sunday Parlay Club")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 6)
+	require.NoError(t, err)
+	slip, err := store.CreateSlip(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Main",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{user.ID},
+	)
+	require.NoError(t, err)
+
+	renderer, err := unitTestRenderer()
+	require.NoError(t, err)
+
+	nowFn := func() time.Time { return now }
+	h := &slipHandlers{deps: Dependencies{
+		Logger:      zerolog.Nop(),
+		Renderer:    renderer,
+		Store:       store,
+		Slips:       slips.New(store, &live.Hub{}, nowFn),
+		ReplayCache: replay.NewCache(),
+		UserFrom: func(context.Context) (db.User, bool) {
+			return user, true
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) {
+			return group, true
+		},
+		GroupsFrom: func(context.Context) []GroupOption {
+			return []GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
+		},
+		Now: nowFn,
+	}}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slips/{id}/activity", h.activity)
+	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
+
+	return h, mux, store, rawDB, user, group, week, slip
+}
+
+func TestActivityPartialEquivalenceAndNoOddsQuery(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, mux, store, rawDB, user, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game := db.Game{
+		ID:       "2026-w6-buf-mia-activity",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	_, err := store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -150, FetchedAt: now},
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 130, FetchedAt: now},
+	})
+	require.NoError(t, err)
+	_, err = store.AddActivity(ctx, slip.ID, &user.ID, "Ada joined the slip")
+	require.NoError(t, err)
+	_, err = store.AddActivity(ctx, slip.ID, &user.ID, "Ada picked BUF ML")
+	require.NoError(t, err)
+
+	fullPage, err := h.slipPageData(ctx, slip)
+	require.NoError(t, err)
+	expectedRec := httptest.NewRecorder()
+	h.renderPartial(expectedRec, "slip-activity", fullPage)
+	require.Equal(t, http.StatusOK, expectedRec.Code)
+
+	actualRec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d/activity", slip.ID), nil)
+	mux.ServeHTTP(actualRec, req)
+	require.Equal(t, http.StatusOK, actualRec.Code)
+	assert.Equal(t, expectedRec.Body.String(), actualRec.Body.String())
+	assert.Contains(t, actualRec.Body.String(), "Ada picked BUF ML")
+
+	// Drop the odds table to prove activity never calls OddsForWeek or touches odds.
+	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
+	require.NoError(t, err)
+
+	noOddsRec := httptest.NewRecorder()
+	noOddsReq := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d/activity", slip.ID), nil)
+	mux.ServeHTTP(noOddsRec, noOddsReq)
+	require.Equal(t, http.StatusOK, noOddsRec.Code)
+	assert.Equal(t, expectedRec.Body.String(), noOddsRec.Body.String())
+}
+
+func TestShareCardPartialEquivalence(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, mux, store, _, user, group, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game := db.Game{
+		ID:       "2026-w6-buf-mia-share",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	_, err := store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -150, FetchedAt: now},
+		{GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 130, FetchedAt: now},
+		{GameID: game.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -140, FetchedAt: now},
+		{GameID: game.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 125, FetchedAt: now},
+	})
+	require.NoError(t, err)
+
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Odds:       -150,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SetLegVote(ctx, leg.ID, user.ID, 1, now))
+	_, err = store.AddActivity(ctx, slip.ID, &user.ID, "Ada picked BUF ML")
+	require.NoError(t, err)
+	_, err = store.CreateSlip(ctx, group.ID, week.ID, nil, "Side Slip", db.SlateScopeFullWeek, 1, []int64{user.ID})
+	require.NoError(t, err)
+
+	assertMatchesFullPage := func(label string, currentSlip db.Slip) {
+		t.Helper()
+		fullPage, fullErr := h.slipPageData(ctx, currentSlip)
+		require.NoError(t, fullErr, label)
+		payout, payoutErr := h.payoutView(ctx, currentSlip, defaultStake, 0, 0)
+		require.NoError(t, payoutErr, label)
+		fullPage.Slip.Payout = payout
+
+		expectedRec := httptest.NewRecorder()
+		h.renderPartial(expectedRec, "slip-share-card", fullPage)
+		require.Equal(t, http.StatusOK, expectedRec.Code, label)
+
+		actualRec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/share-card", currentSlip.ID),
+			nil,
+		)
+		mux.ServeHTTP(actualRec, req)
+		require.Equal(t, http.StatusOK, actualRec.Code, label)
+		assert.Equal(t, expectedRec.Body.String(), actualRec.Body.String(), label)
+	}
+
+	assertMatchesFullPage("open slip", slip)
+
+	require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+	slip.Status = db.SlipLocked
+	assertMatchesFullPage("locked slip", slip)
+
+	require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
+	slip.Status = db.SlipGraded
+	slip.Result = parlay.Won
+	assertMatchesFullPage("graded slip", slip)
 }
