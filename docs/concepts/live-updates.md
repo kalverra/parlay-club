@@ -95,8 +95,8 @@ An open stream keeps the instance billed, so every stream ends itself.
 
 - **Live window:** when a game in the week is live or kicks off soon, the stream may live 15 minutes. The window is
   fixed from the start; events do not extend it.
-- **Otherwise:** the stream closes after 3 minutes without an event. Each `slip-updated` or `board-updated` resets that
-  idle timer.
+- **Otherwise:** the stream closes after 3 minutes without an event, or after a 15-minute hard cap (`maxIdleLifetime`)
+  from connect. Each `slip-updated` or `board-updated` resets the 3-minute idle timer, never the 15-minute hard cap.
 
 At either deadline the server sends `event: bye` and returns. The `bye` tells the client this was planned, not a
 failure, so it pauses and waits for user interaction, window focus, or the tab to become visible instead of reconnecting
@@ -121,17 +121,17 @@ from a `Clock` interface, so tests can fire deadlines by hand. See [Data refresh
 
 ## Client (`web/static/app.js`)
 
-For OPEN and LOCKED slips, the page marks its body with `data-live-url`; `GRADED` slips omit it. An open pick board
-adds `?mode=pick`, the one stream that may run the pre-game odds tick; a locked pick board and the slip page use the
-plain URL. When `data-live-url` is present, the client opens one `EventSource`.
+For OPEN and LOCKED slips, the page marks its body with `data-live-url`; `GRADED` slips omit it. An open pick board adds
+`?mode=pick`, the one stream that may run the pre-game odds tick; a locked pick board and the slip page use the plain
+URL. When `data-live-url` is present, the client opens one `EventSource`.
 
 - `slip-updated` and `board-updated` call `htmx.trigger(document.body, ...)`. Partials listen with
   `hx-trigger="slip-updated from:body"`.
-- The first frame, `live-state`, carries `{"live":<bool>,"deadlineSec":<int>}`. While it reports `live: true`, the client
-  drops its own inactivity timer and keeps the stream open on a visible tab until the tab hides or the server's 15-minute
-  `bye` arrives. When it reports `live: false`, a 3-minute inactivity timer resets on `pointerdown`, `keydown`, `scroll`,
-  `touchstart`, and `htmx:beforeRequest` (captured so non-bubbling container scrolls count). When it fires on a visible
-  tab, the client closes the stream and pauses until the next interaction or focus.
+- The first frame, `live-state`, carries `{"live":<bool>,"deadlineSec":<int>}`. While it reports `live: true`, the
+  client drops its own inactivity timer and keeps the stream open on a visible tab until the tab hides or the server's
+  15-minute `bye` arrives. When it reports `live: false`, a 3-minute inactivity timer resets on `pointerdown`,
+  `keydown`, `scroll`, `touchstart`, and `htmx:beforeRequest` (captured so non-bubbling container scrolls count). When
+  it fires on a visible tab, the client closes the stream and pauses until the next interaction or focus.
 - The slip header and pick board carry a status control: LIVE (or Auto-updating on the pick board) while connected,
   Reconnecting… after a transient drop, and a Paused · Resume button once the stream is paused. Tapping it reopens the
   stream at once. Every HTMX swap re-applies the current state, so a fresh partial never resets the control.

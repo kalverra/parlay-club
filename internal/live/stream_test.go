@@ -103,6 +103,42 @@ func TestStreamSaysByeAtTheIdleDeadline(t *testing.T) {
 	require.ErrorIs(t, err, io.EOF, "the server should close the stream after bye")
 }
 
+func TestStreamSaysByeAtMaxIdleLifetime(t *testing.T) {
+	t.Parallel()
+
+	var hub live.Hub
+	clock := newFakeClock()
+	stream := live.NewStream(&hub, func(int64) bool { return false }, live.WithClock(clock))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream.ServeSlip(w, r, 7, 2026209)
+	}))
+	t.Cleanup(server.Close)
+
+	client := dial(t, server.URL)
+	assert.Equal(t, "live-state", readFrame(t, client.reader).event)
+
+	// Periodic updates reset the 3-minute idle timer, but the 15-minute hard cap
+	// is never reset.
+	for i := range 8 {
+		if i%2 == 0 {
+			hub.Publish("slip:7")
+			assert.Equal(t, "slip-updated", readFrame(t, client.reader).event)
+		} else {
+			hub.Publish("week:2026209")
+			assert.Equal(t, "board-updated", readFrame(t, client.reader).event)
+		}
+	}
+
+	clock.Fire(15 * time.Minute)
+
+	bye := readFrame(t, client.reader)
+	assert.Equal(t, "bye", bye.event)
+	assert.Equal(t, "{}", bye.data)
+
+	_, err := client.reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF, "the server should close the stream after bye")
+}
+
 func TestStreamShutdownEndsOpenStreamsWithoutBye(t *testing.T) {
 	t.Parallel()
 

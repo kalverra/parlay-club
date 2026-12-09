@@ -12,9 +12,10 @@ import (
 // for a week with a game close to kickoff lives longer, because that is when
 // updates matter most.
 const (
-	pingEvery    = 25 * time.Second
-	idleDeadline = 3 * time.Minute
-	liveDeadline = 15 * time.Minute
+	pingEvery       = 25 * time.Second
+	idleDeadline    = 3 * time.Minute
+	liveDeadline    = 15 * time.Minute
+	maxIdleLifetime = 15 * time.Minute
 )
 
 // IsLive reports whether weekID has a game that is live or kicks off soon. The
@@ -154,6 +155,14 @@ func (s *Stream) ServeSlipWithOptions(
 	deadline := s.clock.NewTimer(window)
 	defer deadline.Stop()
 
+	var maxDeadline Timer
+	var maxDeadlineCh <-chan time.Time
+	if !live {
+		maxDeadline = s.clock.NewTimer(maxIdleLifetime)
+		defer maxDeadline.Stop()
+		maxDeadlineCh = maxDeadline.C()
+	}
+
 	var liveTick Timer
 	var liveTickCh <-chan time.Time
 	if live && s.liveTick != nil && s.liveTickEvery > 0 {
@@ -226,6 +235,9 @@ func (s *Stream) ServeSlipWithOptions(
 				deadline.Reset(idleDeadline)
 			}
 		case <-deadline.C():
+			_ = writeFrame(w, flusher, "event: bye\ndata: {}\n\n")
+			return
+		case <-maxDeadlineCh:
 			_ = writeFrame(w, flusher, "event: bye\ndata: {}\n\n")
 			return
 		}
