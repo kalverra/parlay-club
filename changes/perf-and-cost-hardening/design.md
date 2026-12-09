@@ -278,7 +278,7 @@ Risk: low (read-only metrics/logging queries and additive GCP alert config; cann
 - [x] Add `deploy/monitoring/dashboard.json` (6-panel Cloud Run + GCS dashboard) and `deploy/monitoring/apply.sh`
       (idempotent setup for the dashboard, email notification channel, memory >70%, 5xx >=3, refresh-failure log metric
       alert, and billing budget email), and link them from `docs/runbooks/deploy.md`.
-- [ ] Add `scripts/weekly-stats.py` (stdlib-only 7-day digest of slow routes, errors, cold starts, `slow sqlite` counts,
+- [x] Add `scripts/weekly-stats.py` (stdlib-only 7-day digest of slow routes, errors, cold starts, `slow sqlite` counts,
       Litestream snapshot/GCS size, paid API calls, and estimated monthly spend) and wire a `stats` task in `mise.toml`.
 
 ### Phase 6: Production DB vacuum, GCS cleanup, `us-east1` cutover, and alert activation

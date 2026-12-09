@@ -31,3 +31,7 @@ run = "lefthook install"
 [tasks.bench]
 description = "Run prod-scale benchmarks across board, db, and web"
 run = "go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web"
+
+[tasks.stats]
+description = "Print 7-day GCP performance, API usage, and spend digest"
+run = "python3 scripts/weekly-stats.py"
