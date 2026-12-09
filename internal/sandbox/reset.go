@@ -32,6 +32,7 @@ var resetStatements = []string{
 	"DELETE FROM groups",
 	"DELETE FROM users",
 	"DELETE FROM sync_state",
+	"DELETE FROM eval_snapshots",
 }
 
 // Clear deletes every disposable row in one transaction. It keeps the schema,

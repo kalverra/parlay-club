@@ -218,7 +218,7 @@ and `cmd/server`)
 Risk: medium (introduces a new SQLite table and an archive-wide background read path on the single-instance server;
 invalidation or shutdown bugs could serve stale data or delay exit)
 
-- [ ] Add migration `0030_eval_snapshots.sql`, `db.Store` watermark and snapshot methods (`EvalWatermark`,
+- [x] Add migration `0030_eval_snapshots.sql`, `db.Store` watermark and snapshot methods (`EvalWatermark`,
       `EvalSnapshot`, `UpsertEvalSnapshot`), and `eval_snapshots` cleanup in `internal/sandbox` reset; build
       `eval.SnapshotCache` (`Get`, `RefreshIfStale`, `Invalidate`, `SnapshotVersion`, `singleflight`) with tests
       covering cold-start SQLite reload, watermark/version invalidation, and concurrent refresh deduplication; update

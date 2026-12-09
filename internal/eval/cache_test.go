@@ -1,0 +1,229 @@
+package eval
+
+import (
+	"context"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
+)
+
+func openCacheTestStore(t *testing.T) (*db.Store, func()) {
+	t.Helper()
+	database, err := db.Open(":memory:")
+	require.NoError(t, err)
+	require.NoError(t, db.Migrate(t.Context(), database))
+	store := db.NewStore(database)
+	return store, func() {
+		_ = store.Close()
+		_ = database.Close()
+	}
+}
+
+func TestSnapshotCacheColdStartReloadAndWarmHit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	var loadCalls atomic.Int32
+	cache1 := &SnapshotCache{
+		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
+			loadCalls.Add(1)
+			return LoadMarketSlate(ctx, s, f)
+		},
+	}
+
+	// Empty cache and empty DB returns miss without error.
+	snap, ok, err := cache1.Get(ctx, store)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, snap)
+
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+	rebuilt, err := cache1.RefreshIfStale(ctx, store, now)
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+	assert.Equal(t, int32(1), loadCalls.Load())
+
+	// Warm hit does not rescan.
+	rebuilt, err = cache1.RefreshIfStale(ctx, store, now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.False(t, rebuilt)
+	assert.Equal(t, int32(1), loadCalls.Load())
+
+	// Simulate cold start with a fresh SnapshotCache backed by the same SQLite DB.
+	cache2 := &SnapshotCache{
+		loadSlate: func(context.Context, *db.Store, Filter) (MarketSlate, error) {
+			t.Fatal("cold-start Get or matching RefreshIfStale must not scan archive")
+			return MarketSlate{}, nil
+		},
+	}
+
+	got, ok, err := cache2.Get(ctx, store)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, got)
+	assert.Equal(t, SnapshotVersion, got.Version)
+	assert.True(t, now.Equal(got.ComputedAt))
+
+	rebuilt, err = cache2.RefreshIfStale(ctx, store, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.False(t, rebuilt)
+}
+
+func TestSnapshotCacheWatermarkInvalidation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	var loadCalls atomic.Int32
+	cache := &SnapshotCache{
+		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
+			loadCalls.Add(1)
+			return LoadMarketSlate(ctx, s, f)
+		},
+	}
+
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+	assert.Equal(t, int32(1), loadCalls.Load())
+
+	// Transitioning a game to FINAL bumps the watermark and triggers a rebuild.
+	week, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:        "g1",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC),
+		Status:    db.GameFinal,
+		HomeScore: new(27),
+		AwayScore: new(20),
+	})
+	require.NoError(t, err)
+
+	rebuilt, err = cache.RefreshIfStale(ctx, store, now.Add(time.Hour))
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+	assert.Equal(t, int32(2), loadCalls.Load())
+
+	snap, ok, err := cache.Get(ctx, store)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, 1, snap.Report.Coverage.FinalGames)
+}
+
+func TestSnapshotCacheVersionAndCorruptJSONInvalidation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	wm, err := store.EvalWatermark(ctx)
+	require.NoError(t, err)
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+
+	// Persist an older version with the current watermark.
+	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
+		ScopeKey:    MarketScopeKey,
+		Watermark:   wm,
+		Version:     "v0",
+		PayloadJSON: `{}`,
+		ComputedAt:  now,
+	}))
+
+	cache := &SnapshotCache{}
+	snap, ok, err := cache.Get(ctx, store)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, snap)
+
+	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+
+	// Corrupted JSON with matching version must also degrade to a cache miss and rebuild.
+	cache.Invalidate()
+	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
+		ScopeKey:    MarketScopeKey,
+		Watermark:   wm,
+		Version:     SnapshotVersion,
+		PayloadJSON: `{not-valid-json`,
+		ComputedAt:  now,
+	}))
+
+	snap, ok, err = cache.Get(ctx, store)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, snap)
+
+	rebuilt, err = cache.RefreshIfStale(ctx, store, now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+
+	snap, ok, err = cache.Get(ctx, store)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	require.NotNil(t, snap)
+}
+
+func TestSnapshotCacheSingleflightDeduplication(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	var loadCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+
+	cache := &SnapshotCache{
+		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
+			if loadCalls.Add(1) == 1 {
+				close(started)
+				<-release
+			}
+			return LoadMarketSlate(ctx, s, f)
+		},
+	}
+
+	const workers = 8
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	errs := make([]error, workers)
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+
+	for i := range workers {
+		go func(idx int) {
+			defer wg.Done()
+			_, errs[idx] = cache.RefreshIfStale(ctx, store, now)
+		}(i)
+	}
+
+	<-started
+	close(release)
+	wg.Wait()
+
+	for _, err := range errs {
+		require.NoError(t, err)
+	}
+	assert.Equal(t, int32(1), loadCalls.Load())
+
+	snap, ok, err := cache.Get(ctx, store)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	require.NotNil(t, snap)
+}

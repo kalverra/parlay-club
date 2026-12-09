@@ -31,7 +31,8 @@ columns, and `idx_nflverse_player_weeks_opp_pos` to `nflverse_player_weeks`. `00
 by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkpoints (`15m`, `5m`, `2m`, `1m`).
 `0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`. `0026_slip_placed.sql` adds `placed_at` to
 `slip_members`. `0027_slip_share_token.sql` adds `share_token` to `slips`. `0028_player_name_aliases.sql` adds
-`nflverse_player_aliases` for normalized nflverse name variants keyed by ESPN athlete ID.
+`nflverse_player_aliases` for normalized nflverse name variants keyed by ESPN athlete ID. `0030_eval_snapshots.sql` adds
+`eval_snapshots` to persist cached market-wide evaluation reports across cold starts.
 
 ## Connection settings
 
@@ -63,7 +64,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 28 with every table below.
+- A fresh database ends at version 30 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -113,7 +114,9 @@ writer handle.
   `idx_slips_share_token ON slips(share_token) WHERE share_token IS NOT NULL` for public read-only slip sharing.
 - `0028_player_name_aliases.sql` creates `nflverse_player_aliases` (`espn_id`, `norm_name`, `updated_at`) and
   `idx_nflverse_player_aliases_norm` for normalized nflverse player name alias lookups.
-- Never edit an applied file. Add `0029_name.sql` and up.
+- `0030_eval_snapshots.sql` creates `eval_snapshots` (`scope_key`, `watermark`, `version`, `payload_json`,
+  `computed_at`) to persist cached market-wide evaluation reports across cold starts.
+- Never edit an applied file. Add `0031_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -146,6 +149,7 @@ writer handle.
 | `sync_state`      | Last fetch time per outside data source, plus remaining odds credits. |
 | `api_bodies`      | Raw external response bodies, gzipped and keyed by the SHA-256 of the uncompressed bytes. |
 | `api_responses`   | One row per archived external call: source, key, redacted URL, status, time, and body hash. |
+| `eval_snapshots`  | Cached market-wide evaluation report JSON, keyed by scope with settled-data watermark and version. |
 
 ## Users and identity
 
@@ -500,6 +504,14 @@ CREATE TABLE api_responses (
 );
 CREATE INDEX api_responses_key ON api_responses(key, fetched_at);
 CREATE INDEX api_responses_source ON api_responses(source, fetched_at);
+
+CREATE TABLE eval_snapshots (
+  scope_key    TEXT PRIMARY KEY,
+  watermark    TEXT NOT NULL,
+  version      TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  computed_at  TEXT NOT NULL
+);
 ```
 
 ## API archive
