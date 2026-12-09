@@ -295,6 +295,6 @@ cause downtime or data loss; requires manual verification at each step)
 - [x] Provision `us-east1` infrastructure (GCS bucket, Artifact Registry repo, IAM bindings), drain `us-east4`, back up
       and `VACUUM` `parlay.db`, seed the `us-east1` Litestream replica, update GitHub vars (`GCP_REGION`,
       `LITESTREAM_BUCKET`, `LITESTREAM_REPLICA_URL`), deploy to `us-east1`, and cut over `parlay.hamricklabs.io`.
-- [ ] Run `deploy/monitoring/apply.sh` and `mise run stats` to activate the dashboard/alerts and verify `/readyz`,
+- [x] Run `deploy/monitoring/apply.sh` and `mise run stats` to activate the dashboard/alerts and verify `/readyz`,
       cold-start time, partial latencies, and snapshot size in `us-east1`, then delete the `us-east4` Cloud Run service,
       Artifact Registry repo, and legacy `us-east4` GCS bucket/prefixes once stable.

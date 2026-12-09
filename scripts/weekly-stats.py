@@ -620,7 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--bucket",
         default=os.environ.get("LITESTREAM_BUCKET", ""),
-        help="Litestream GCS bucket (default: PROJECT-parlay-litestream)",
+        help="Litestream GCS bucket (default: PROJECT-parlay-litestream-east1)",
     )
     parser.add_argument(
         "--days", type=int, default=7, help="Lookback window in days (default: 7)"
@@ -672,7 +672,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         try:
             project = resolve_project(args.project)
-            bucket = args.bucket or f"{project}-parlay-litestream"
+            bucket = args.bucket or f"{project}-parlay-litestream-east1"
             token = resolve_access_token()
 
             req_filter = (
