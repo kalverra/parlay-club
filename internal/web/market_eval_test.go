@@ -138,6 +138,12 @@ func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
 		assert.Contains(t, body, "Parlay A")
 		assert.Contains(t, body, "Parlay F")
 
+		// Phone-width negative Units P/L must use danger-ink without muted-ink overriding it.
+		assert.NotContains(t, body, "text-ink-muted text-danger-ink")
+		assert.NotContains(t, body, "text-ink-muted text-positive-ink")
+		assert.Contains(t, body, `<p class="text-danger-ink">-4.50u</p>`)
+		assert.Contains(t, body, `<p class="text-danger-ink">-3.00u</p>`)
+
 		// Policy & linter rows
 		assert.Contains(t, body, "2-Leg Good Price")
 		assert.Contains(t, body, "Pass-catch stack")

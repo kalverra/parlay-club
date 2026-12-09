@@ -112,7 +112,8 @@ One reset:
 1. sets the scenario to the `morning` stage and saves that stage and clock;
 2. clears every disposable table (`api_responses`, `api_bodies`, activity, wagers, legs, slip members, slips, player
    research, player matches, `nflverse_player_weeks`, `nflverse_team_weeks`, `nflverse_player_aliases`,
-   `nflverse_player_ids`, odds, games, weeks, group members, groups, users, and `sync_state`) in one transaction;
+   `nflverse_player_ids`, odds, games, weeks, group members, groups, users, `sync_state`, and `eval_snapshots`) in one
+   transaction and invalidates `eval.SnapshotCache`;
 3. clears the refresh service's in-memory failure backoff and runs the real morning ingest synchronously;
 4. signs in three fixed `.test` personas through `auth.SignIn`, creates one shared group, and adds the other two through
    the normal invite join;
@@ -121,7 +122,7 @@ One reset:
 7. runs `sandbox.SeedHistory` to populate four prior completed weeks (Weeks 5–8) and pre-kickoff `api_responses`
    archives for Weeks 5–9;
 8. syncs the featured game's prop board, publishes the final `week:{id}` and `slip:{id}` signals after every write
-   commits, and invalidates the `replay.Cache`.
+   commits, invalidates `replay.Cache`, and refreshes `eval.SnapshotCache` from the seeded history.
 
 The schema, the migration version, and the sandbox-only `sandbox_state` row survive. The seeded people are Ada
 (`ada@sandbox.test`), Ben (`ben@sandbox.test`), and Cleo (`cleo@sandbox.test`) in the shared `Sunday Sandbox` group,

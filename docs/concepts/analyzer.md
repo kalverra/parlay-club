@@ -236,12 +236,13 @@ unclassified.
 
 ## Offline calibration eval
 
-`cmd/eval` audits `internal/analyzer` against archived pre-kickoff slates without touching live request paths or making
-external API calls. It opens the SQLite database read-only (`db.OpenReadOnly`), loads snapshots with
-`fetched_at < kickoff`, deduplicates each selection to one median-price canonical line, and grades settled outcomes
-against final scores and archived ESPN boxscores (`grader.GradeLeg`).
+`internal/eval` and `cmd/eval` audit the analyzer against archived pre-kickoff slates without touching live request
+paths or making external API calls. They load snapshots with `fetched_at < kickoff`, deduplicate each selection to one
+median-price canonical line, and grade settled outcomes against final scores and archived ESPN boxscores
+(`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves the cached
+eval report snapshot refreshed in background `Kick()`.
 
-Run it with
+Run the CLI against a read-only SQLite copy (`db.OpenReadOnly`) with
 `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N] [--format text|json]`:
 
 - **Data coverage**: total and final games, pre-kickoff odds and boxscore counts, raw odds rows, canonical legs, and
@@ -251,6 +252,9 @@ Run it with
   `Yardage & Receptions`, `Anytime TD`).
 - **Price tag payout efficiency**: decided legs, hit %, average two-way hold %, average odds, flat-stake Units P/L, and
   ROI % for `Good Price`, `Fair Price`, and `Rip Off`.
+- **Parlay grades (A–F)**: deterministic per-week PCG-seeded 2–6 leg synthetic parlays (excluding duplicate or
+  opposite-side legs) graded by `ReviewSlip`, reporting slips, hit %, average payout, average ticket hold %, Units P/L,
+  and ROI %.
 - **Linter correlation**: empirical joint hit % vs. independent `P(A) * P(B)` and directional lift for 2-leg same-game
   pairs that trigger Red or Green `Lint` codes.
 - **Pair correlation discovery**: structural same-game market-pair archetypes meeting `--min-samples` (default `30`)

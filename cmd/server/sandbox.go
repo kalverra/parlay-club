@@ -336,6 +336,11 @@ func (r *sandboxRuntime) rebuildMorning(
 	if r.replayCache != nil {
 		r.replayCache.InvalidateAll()
 	}
+	if r.evalCache != nil {
+		if _, err := r.evalCache.RefreshIfStale(ctx, r.store, state.Now); err != nil {
+			return sandbox.Seed{}, fmt.Errorf("sandbox eval snapshot: %w", err)
+		}
+	}
 	return seed, nil
 }
 

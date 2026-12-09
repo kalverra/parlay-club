@@ -246,3 +246,7 @@ automated HTML/theme tests)
   `web/templates/profile.html`, `web/templates/docs_grading.html`) with handler tests verifying link rendering and
   `← Back` round-trips; update `docs/concepts/docs-hub.md`, `docs/concepts/record-book.md`, and
   `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
