@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Performance and GCP cost hardening](../infra-and-dev/perf-and-cost-hardening.md) (2026-12-09): Cut slip and pick-board latency by an order of magnitude, cap background SSE and bot wake-ups, shrink and tune Litestream replication, and migrate production from us-east4 to us-east1 for the GCS Always Free tier.
 - [Real completed-week sandbox data and admin controls](../infra-and-dev/sandbox-real-week-and-controls.md) (2026-12-03): Replace the hand-edited Week 9 sandbox fixtures with real completed-week captures, seed multi-week replayable Record Book history, and expose a collapsible in-app sandbox control drawer on every screen in sandbox mode.
 - [Scale up Cloud Run instance for peak performance](../infra-and-dev/scale-cloud-run-instance.md) (2026-11-28): Scale up Cloud Run instance for peak performance
 - [Reduce Cloud Run and storage costs](../infra-and-dev/gcp-cost-optimization.md) (2026-11-17): Cap server and browser SSE stream lifetimes on idle or graded slips, batch Litestream replication intervals, and disable GCS soft-delete retention on the replica bucket.
