@@ -123,6 +123,7 @@ func writeTextReport(w io.Writer, report eval.Report) error {
 	writeLinterCorrelations(w, report.LinterCorrelations)
 	writePairDiscovery(w, report.PairDiscovery)
 	writePolicyBacktests(w, report.PolicyBacktests)
+	writeParlayGrades(w, report.ParlayGrades)
 	return nil
 }
 
@@ -257,6 +258,31 @@ func writePolicyBacktests(w io.Writer, rows []eval.PolicyBacktestRow) {
 		}
 		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
 			r.Label, r.LegCount, r.Slips, r.WonSlips, r.LostSlips, r.HitPct, payoutStr, holdStr, r.UnitsPL, r.ROIPct)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+}
+
+func writeParlayGrades(w io.Writer, summary eval.ParlayGradeSummary) {
+	_, _ = fmt.Fprintf(w, "PARLAY GRADES (SYNTHETIC 2-6 LEG SLIPS: weeks=%d, games=%d, slips=%d)\n",
+		summary.WeeksEvaluated, summary.UniqueGames, summary.SampledSlips)
+	if len(summary.Rows) == 0 {
+		_, _ = fmt.Fprintln(w, "  (none)")
+		return
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Grade\tSlips\tWon\tLost\tHit%\tAvgPayout\tAvgHold%\tUnitsP/L\tROI%")
+	for _, r := range summary.Rows {
+		payoutStr := "-"
+		if r.Slips > 0 {
+			payoutStr = fmt.Sprintf("%.2fx", r.AvgPayoutDecimal)
+		}
+		holdStr := "-"
+		if r.HoldSamples > 0 {
+			holdStr = fmt.Sprintf("%.2f%%", r.AvgTicketHoldPct)
+		}
+		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
+			r.Grade, r.Slips, r.WonSlips, r.LostSlips, r.HitPct, payoutStr, holdStr, r.UnitsPL, r.ROIPct)
 	}
 	_ = tw.Flush()
 	_, _ = fmt.Fprintln(w)

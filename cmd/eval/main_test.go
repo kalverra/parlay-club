@@ -158,6 +158,7 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Contains(t, text, "PAIR CORRELATION DISCOVERY")
 	assert.Contains(t, text, "POLICY BACKTESTING (WEEKLY CLOSING ODDS)")
 	assert.Contains(t, text, "Red-conflict 2-leg")
+	assert.Contains(t, text, "PARLAY GRADES (SYNTHETIC 2-6 LEG SLIPS:")
 
 	var jsonOut bytes.Buffer
 	errOut.Reset()
@@ -173,6 +174,8 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Equal(t, 1, report.PairDiscovery.MinSamples)
 	assert.Positive(t, report.PairDiscovery.EvaluatedArchetypes)
 	assert.NotEmpty(t, report.PolicyBacktests)
+	assert.Len(t, report.ParlayGrades.Rows, 5)
+	assert.Equal(t, "A", report.ParlayGrades.Rows[0].Grade)
 	var codes []string
 	for _, row := range report.LinterCorrelations {
 		codes = append(codes, row.Code)

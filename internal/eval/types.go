@@ -202,6 +202,30 @@ type PolicyBacktestRow struct {
 	ROIPct           float64 `json:"roi_pct"`
 }
 
+// ParlayGradeRow summarizes settled synthetic 2-6 leg parlays for one
+// analyzer Parlay grade letter (A-F).
+type ParlayGradeRow struct {
+	Grade            string  `json:"grade"`
+	Slips            int     `json:"slips"`
+	WonSlips         int     `json:"won_slips"`
+	LostSlips        int     `json:"lost_slips"`
+	HitPct           float64 `json:"hit_pct"`
+	AvgPayoutDecimal float64 `json:"avg_payout_decimal"`
+	AvgTicketHoldPct float64 `json:"avg_ticket_hold_pct"`
+	HoldSamples      int     `json:"hold_samples"`
+	UnitsPL          float64 `json:"units_pl"`
+	ROIPct           float64 `json:"roi_pct"`
+}
+
+// ParlayGradeSummary holds deterministic seeded synthetic 2-6 leg parlay
+// outcomes grouped by analyzer Parlay grade (A-F) along with sampling context.
+type ParlayGradeSummary struct {
+	WeeksEvaluated int              `json:"weeks_evaluated"`
+	UniqueGames    int              `json:"unique_games"`
+	SampledSlips   int              `json:"sampled_slips"`
+	Rows           []ParlayGradeRow `json:"rows"`
+}
+
 // Report is the complete offline evaluation output for a MarketSlate.
 type Report struct {
 	Coverage           DataCoverage            `json:"coverage"`
@@ -211,4 +235,5 @@ type Report struct {
 	LinterCorrelations []LinterCorrelationRow  `json:"linter_correlations"`
 	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
 	PolicyBacktests    []PolicyBacktestRow     `json:"policy_backtests"`
+	ParlayGrades       ParlayGradeSummary      `json:"parlay_grades"`
 }

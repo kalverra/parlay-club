@@ -34,6 +34,7 @@ func EvaluateSlateWithOptions(slate MarketSlate, opts Options) Report {
 		LinterCorrelations: buildLinterCorrelations(slate),
 		PairDiscovery:      buildPairDiscovery(slate, opts.MinPairSamples),
 		PolicyBacktests:    buildPolicyBacktests(slate),
+		ParlayGrades:       buildParlayGradeSummary(slate),
 	}
 }
 

@@ -1187,3 +1187,226 @@ func TestHighHoldPropsIncludesAnytimeTDWithZeroQuoteHold(t *testing.T) {
 	assert.Equal(t, 1, highHold.WonSlips)
 	assert.InDelta(t, 20.28, highHold.AvgTicketHoldPct, 0.1)
 }
+
+func TestParlayGradeSummaryDeterminismAndOpposingExclusion(t *testing.T) {
+	t.Parallel()
+
+	empty := eval.EvaluateSlate(eval.MarketSlate{})
+	assert.Equal(t, 0, empty.ParlayGrades.WeeksEvaluated)
+	assert.Equal(t, 0, empty.ParlayGrades.UniqueGames)
+	assert.Equal(t, 0, empty.ParlayGrades.SampledSlips)
+	require.Len(t, empty.ParlayGrades.Rows, 5)
+	for i, wantGrade := range []string{"A", "B", "C", "D", "F"} {
+		assert.Equal(t, wantGrade, empty.ParlayGrades.Rows[i].Grade)
+		assert.Equal(t, 0, empty.ParlayGrades.Rows[i].Slips)
+	}
+
+	// Single game with only opposing sides (BUF -3.5 vs MIA +3.5, and Over 45.5 vs Under 45.5)
+	// plus two opposing player props: 3-leg same-game parlays are impossible because at most 1
+	// side per market can be picked from SPREAD and TOTAL, wait: 1 spread + 1 total + 1 prop = 3!
+	// First test ONLY opposing sides of SPREAD and Over/Under of same prop => max 2 valid? No, 1+1=2.
+	// Test ONLY opposing sides of SPREAD (2 legs total): 0 valid 2-leg parlays.
+	opposingOnly := eval.MarketSlate{
+		Games: []eval.EvaluatedGame{
+			{
+				Game: analyzer.Game{
+					ID:   "g-opp",
+					Home: "BUF",
+					Away: "MIA",
+					Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+						{MarketType: "SPREAD", Team: "BUF", Side: "TEAM"}: {FairProb: 0.52, VigPct: 0.04},
+						{MarketType: "SPREAD", Team: "MIA", Side: "TEAM"}: {FairProb: 0.48, VigPct: 0.04},
+					},
+				},
+				Season:  2025,
+				WeekNum: 1,
+				Legs: []eval.EvaluatedLeg{
+					{
+						GameID:      "g-opp",
+						Season:      2025,
+						WeekNum:     1,
+						Result:      parlay.Won,
+						DecimalOdds: parlay.AmericanToDecimal(-110),
+						Leg: analyzer.Leg{
+							ID: 1, GameID: "g-opp", Market: "SPREAD", Team: "BUF", Side: "TEAM",
+							Line: new(-3.5), Odds: -110,
+						},
+						Report: analyzer.LegReport{
+							Hit:   analyzer.HitChance{Prob: 0.52, Band: 2},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 88},
+						},
+					},
+					{
+						GameID:      "g-opp",
+						Season:      2025,
+						WeekNum:     1,
+						Result:      parlay.Lost,
+						DecimalOdds: parlay.AmericanToDecimal(-110),
+						Leg: analyzer.Leg{
+							ID: 2, GameID: "g-opp", Market: "SPREAD", Team: "MIA", Side: "TEAM",
+							Line: new(3.5), Odds: -110,
+						},
+						Report: analyzer.LegReport{
+							Hit:   analyzer.HitChance{Prob: 0.48, Band: 2},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagFair, Score: 75},
+						},
+					},
+				},
+			},
+		},
+	}
+	oppReport := eval.EvaluateSlate(opposingOnly)
+	assert.Equal(t, 0, oppReport.ParlayGrades.SampledSlips, "opposing spread sides must be excluded")
+	assert.Equal(t, 0, oppReport.ParlayGrades.WeeksEvaluated)
+	assert.Equal(t, 0, oppReport.ParlayGrades.UniqueGames)
+
+	// Also verify opposing Over/Under on the same player prop cannot be paired.
+	opposingProp := eval.MarketSlate{
+		Games: []eval.EvaluatedGame{
+			{
+				Game:    analyzer.Game{ID: "g-prop", Home: "BUF", Away: "MIA"},
+				Season:  2025,
+				WeekNum: 1,
+				Legs: []eval.EvaluatedLeg{
+					{
+						GameID:      "g-prop",
+						Season:      2025,
+						WeekNum:     1,
+						Result:      parlay.Won,
+						DecimalOdds: parlay.AmericanToDecimal(-110),
+						Leg: analyzer.Leg{
+							ID: 1, GameID: "g-prop", Market: "PASS_YDS", Team: "BUF",
+							PlayerID: "qb1", PlayerName: "Josh Allen", Side: "OVER",
+							Line: new(265.5), Odds: -110,
+						},
+						Report: analyzer.LegReport{
+							Hit:   analyzer.HitChance{Prob: 0.52, Band: 2},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 86},
+						},
+					},
+					{
+						GameID:      "g-prop",
+						Season:      2025,
+						WeekNum:     1,
+						Result:      parlay.Lost,
+						DecimalOdds: parlay.AmericanToDecimal(-110),
+						Leg: analyzer.Leg{
+							ID: 2, GameID: "g-prop", Market: "PASS_YDS", Team: "BUF",
+							PlayerID: "qb1", PlayerName: "Josh Allen", Side: "UNDER",
+							Line: new(265.5), Odds: -110,
+						},
+						Report: analyzer.LegReport{
+							Hit:   analyzer.HitChance{Prob: 0.48, Band: 2},
+							Value: analyzer.ValueGrade{Tag: analyzer.PriceTagFair, Score: 75},
+						},
+					},
+				},
+			},
+		},
+	}
+	oppPropReport := eval.EvaluateSlate(opposingProp)
+	assert.Equal(t, 0, oppPropReport.ParlayGrades.SampledSlips, "opposing player prop sides must be excluded")
+}
+
+func TestParlayGradeSummaryMathAndDeterminism(t *testing.T) {
+	t.Parallel()
+
+	// Build 2 weeks x 2 games = 4 games, where:
+	// - Week 1: g1 and g2 each have a Good Price (+100, Won) SPREAD leg with 4% hold.
+	//   Only 2-leg cross-game parlays are possible (1 unique 2-leg slip in Week 1),
+	//   scoring A (both legs Good Price +100, 52% fair prob), winning 4.00x (+3.00 units).
+	// - Week 2: g3 and g4 each have a Rip Off (-250, Lost) SPREAD leg with 10% hold.
+	//   Only 1 unique 2-leg slip in Week 2, scoring F/D, losing (-1.00 units).
+	makeGame := func(gid, home, away string, season, week, odds int, fairProb, hold float64, res parlay.Result) eval.EvaluatedGame {
+		return eval.EvaluatedGame{
+			Game: analyzer.Game{
+				ID:   gid,
+				Home: home,
+				Away: away,
+				Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+					{MarketType: "SPREAD", Team: home, Side: "TEAM"}: {FairProb: fairProb, VigPct: hold},
+				},
+				Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
+					{
+						MarketType: "SPREAD", Team: home, Side: "TEAM",
+						HasLine:    true,
+						LineScaled: -3500000,
+					}: {MedianImplied: 0.52, HoldPct: hold, BookCount: 3},
+				},
+			},
+			Season:  season,
+			WeekNum: week,
+			Legs: []eval.EvaluatedLeg{
+				{
+					GameID:      gid,
+					Season:      season,
+					WeekNum:     week,
+					Result:      res,
+					DecimalOdds: parlay.AmericanToDecimal(odds),
+					HoldPct:     hold,
+					Family:      eval.FamilyGameLines,
+					Leg: analyzer.Leg{
+						ID:     1,
+						GameID: gid,
+						Market: "SPREAD",
+						Team:   home,
+						Side:   "TEAM",
+						Line:   new(-3.5),
+						Odds:   odds,
+					},
+					Report: analyzer.LegReport{
+						Hit: analyzer.HitChance{Prob: fairProb, Band: 2},
+					},
+				},
+			},
+		}
+	}
+
+	slate := eval.MarketSlate{
+		Games: []eval.EvaluatedGame{
+			makeGame("w1-g1", "BUF", "MIA", 2025, 1, 105, 0.52, 0.04, parlay.Won),
+			makeGame("w1-g2", "KC", "BAL", 2025, 1, 105, 0.52, 0.04, parlay.Won),
+			makeGame("w2-g1", "SF", "SEA", 2025, 2, -450, 0.35, 0.12, parlay.Lost),
+			makeGame("w2-g2", "DET", "GB", 2025, 2, -450, 0.35, 0.12, parlay.Lost),
+		},
+	}
+
+	reportA := eval.EvaluateSlate(slate)
+	reportB := eval.EvaluateSlate(slate)
+	assert.Equal(t, reportA.ParlayGrades, reportB.ParlayGrades, "parlay grade sampling must be deterministic")
+
+	summary := reportA.ParlayGrades
+	assert.Equal(t, 2, summary.WeeksEvaluated)
+	assert.Equal(t, 4, summary.UniqueGames)
+	assert.Equal(t, 2, summary.SampledSlips)
+	require.Len(t, summary.Rows, 5)
+
+	byGrade := make(map[string]eval.ParlayGradeRow, 5)
+	for _, r := range summary.Rows {
+		byGrade[r.Grade] = r
+	}
+
+	// Week 1 slip: +105 x +105 (2.05 * 2.05 = 4.2025x), Grade A, Won (+3.2025 units).
+	gradeA := byGrade["A"]
+	assert.Equal(t, 1, gradeA.Slips)
+	assert.Equal(t, 1, gradeA.WonSlips)
+	assert.Equal(t, 0, gradeA.LostSlips)
+	assert.InDelta(t, 100.0, gradeA.HitPct, 1e-6)
+	assert.InDelta(t, 4.2025, gradeA.AvgPayoutDecimal, 1e-4)
+	assert.InDelta(t, 3.2025, gradeA.UnitsPL, 1e-4)
+	assert.InDelta(t, 320.25, gradeA.ROIPct, 1e-2)
+	assert.Equal(t, 1, gradeA.HoldSamples)
+	assert.Greater(t, gradeA.AvgTicketHoldPct, 0.0)
+
+	// Week 2 slip: -450 x -450 (1.2222 * 1.2222 = 1.4938x), heavy chalk + high hold => Grade F, Lost (-1.00 units).
+	gradeF := byGrade["F"]
+	assert.Equal(t, 1, gradeF.Slips)
+	assert.Equal(t, 0, gradeF.WonSlips)
+	assert.Equal(t, 1, gradeF.LostSlips)
+	assert.InDelta(t, 0.0, gradeF.HitPct, 1e-6)
+	assert.InDelta(t, 1.4938, gradeF.AvgPayoutDecimal, 1e-3)
+	assert.InDelta(t, -1.0, gradeF.UnitsPL, 1e-6)
+	assert.InDelta(t, -100.0, gradeF.ROIPct, 1e-6)
+	assert.Equal(t, 1, gradeF.HoldSamples)
+	assert.Greater(t, gradeF.AvgTicketHoldPct, gradeA.AvgTicketHoldPct)
+}
