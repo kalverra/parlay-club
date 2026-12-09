@@ -888,6 +888,18 @@ func TestOddsForGamesMarketAndPlayerOddsNames(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	allForG1, err := store.OddsForGames(ctx, []string{"", " " + g1.ID + " ", g1.ID, "missing"})
+	require.NoError(t, err)
+	require.Len(t, allForG1, 2)
+	assert.Equal(t, "ANYTIME_TD", allForG1[0].MarketType)
+	assert.Nil(t, allForG1[0].Line)
+	assert.Equal(t, "PASS_YDS", allForG1[1].MarketType)
+	assert.Equal(t, new(245.5), allForG1[1].Line)
+
+	emptyAll, err := store.OddsForGames(ctx, []string{"", "   "})
+	require.NoError(t, err)
+	assert.Nil(t, emptyAll)
+
 	got, err := store.OddsForGamesMarket(ctx, []string{"", g1.ID, g1.ID, g2.ID, "missing"}, "PASS_YDS")
 	require.NoError(t, err)
 	require.Len(t, got, 2)

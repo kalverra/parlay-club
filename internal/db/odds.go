@@ -497,9 +497,19 @@ func (s *Store) OddsForGame(ctx context.Context, gameID string) ([]Odds, error) 
 	return CurrentOdds(odds), nil
 }
 
+// OddsForGames returns the current stored odds rows for the given game IDs,
+// ordered by game, book, market, team, player, and side.
+func (s *Store) OddsForGames(ctx context.Context, gameIDs []string) ([]Odds, error) {
+	return s.oddsForGames(ctx, gameIDs, "", false)
+}
+
 // OddsForGamesMarket returns the current stored odds rows with a non-null line
 // for the given game IDs, filtered to market when non-empty.
 func (s *Store) OddsForGamesMarket(ctx context.Context, gameIDs []string, market string) ([]Odds, error) {
+	return s.oddsForGames(ctx, gameIDs, market, true)
+}
+
+func (s *Store) oddsForGames(ctx context.Context, gameIDs []string, market string, requireLine bool) ([]Odds, error) {
 	unique := make([]string, 0, len(gameIDs))
 	seen := make(map[string]struct{}, len(gameIDs))
 	for _, id := range gameIDs {
@@ -526,8 +536,10 @@ func (s *Store) OddsForGamesMarket(ctx context.Context, gameIDs []string, market
 
 	query := "SELECT" + oddsColumns + `
 		FROM odds
-		WHERE game_id IN (` + placeholders + `)
-			AND line IS NOT NULL`
+		WHERE game_id IN (` + placeholders + `)`
+	if requireLine {
+		query += " AND line IS NOT NULL"
+	}
 	if market = strings.TrimSpace(market); market != "" {
 		query += " AND market_type = ?"
 		args = append(args, market)

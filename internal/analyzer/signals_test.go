@@ -1203,3 +1203,124 @@ func TestComputeEWMAAndBuildPlayerEWMAUsage(t *testing.T) {
 	assert.Greater(t, fromDesc.CPOE, 2.0)
 	assert.Greater(t, fromDesc.ExpPassYds, 265.0)
 }
+
+func TestLoadSlipSignalsScopesOddsToSlipGames(t *testing.T) {
+	t.Parallel()
+
+	store := openSignalTestStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 6)
+	require.NoError(t, err)
+	g1, err := store.UpsertGame(ctx, db.Game{
+		ID:       "g1",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(48 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	g2, err := store.UpsertGame(ctx, db.Game{
+		ID:       "g2",
+		WeekID:   week.ID,
+		HomeTeam: "KC",
+		AwayTeam: "BAL",
+		Kickoff:  now.Add(51 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	g3, err := store.UpsertGame(ctx, db.Game{
+		ID:       "g3",
+		WeekID:   week.ID,
+		HomeTeam: "SF",
+		AwayTeam: "SEA",
+		Kickoff:  now.Add(55 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -145, FetchedAt: now},
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 125, FetchedAt: now},
+		{GameID: g1.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -140, FetchedAt: now},
+		{GameID: g1.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 120, FetchedAt: now},
+		{
+			GameID:     g2.ID,
+			Book:       "lowvig",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -108,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     g2.ID,
+			Book:       "lowvig",
+			MarketType: "SPREAD",
+			Team:       "BAL",
+			Side:       "TEAM",
+			Line:       new(3.5),
+			Price:      -112,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     g2.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     g2.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BAL",
+			Side:       "TEAM",
+			Line:       new(3.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		// Unrelated third game in the same week.
+		{GameID: g3.ID, Book: "pinnacle", MarketType: "ML", Team: "SF", Side: "TEAM", Price: -180, FetchedAt: now},
+		{GameID: g3.ID, Book: "pinnacle", MarketType: "ML", Team: "SEA", Side: "TEAM", Price: 155, FetchedAt: now},
+	})
+	require.NoError(t, err)
+
+	slipLegs := []db.Leg{
+		{ID: 1, UserID: 1, GameID: new(g1.ID), MarketType: "ML", Team: new("BUF"), Selection: "BUF ML", Odds: -140},
+		{
+			ID:         2,
+			UserID:     2,
+			GameID:     new(g2.ID),
+			MarketType: "SPREAD",
+			Team:       new("KC"),
+			Selection:  "KC -3.5",
+			Line:       new(-3.5),
+			Odds:       -110,
+		},
+	}
+	analyzerLegs := []analyzer.Leg{
+		{ID: 1, Owner: "Ada", GameID: g1.ID, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -140},
+		{ID: 2, Owner: "Bob", GameID: g2.ID, Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.5), Odds: -110},
+	}
+
+	scopedGames, _ := analyzer.LoadSlipSignals(ctx, store, now, week.ID, []db.Game{g1, g2}, slipLegs)
+	require.Len(t, scopedGames, 2)
+	assert.NotContains(t, scopedGames, g3.ID)
+	scopedReview := analyzer.ReviewSlip(analyzerLegs, scopedGames)
+
+	allWeekGames, _ := analyzer.LoadSlipSignals(ctx, store, now, week.ID, []db.Game{g1, g2, g3}, slipLegs)
+	require.Len(t, allWeekGames, 3)
+	fullReview := analyzer.ReviewSlip(analyzerLegs, allWeekGames)
+
+	assert.Equal(t, fullReview, scopedReview)
+	assert.Equal(t, allWeekGames[g1.ID].Sharp, scopedGames[g1.ID].Sharp)
+	assert.Equal(t, allWeekGames[g1.ID].Quotes, scopedGames[g1.ID].Quotes)
+	assert.Equal(t, allWeekGames[g2.ID].SharpByLine, scopedGames[g2.ID].SharpByLine)
+}

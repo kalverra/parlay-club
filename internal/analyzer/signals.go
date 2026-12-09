@@ -741,7 +741,11 @@ func loadSignals(
 	var sharpLineByGame map[string]map[SharpLineKey]SharpQuote
 	var quotesByGame map[string]map[SharpLineKey]MarketQuote
 	if len(games) > 0 {
-		if loaded, err := store.OddsForWeek(ctx, weekID); err == nil {
+		gameIDs := make([]string, 0, len(games))
+		for _, g := range games {
+			gameIDs = append(gameIDs, g.ID)
+		}
+		if loaded, err := store.OddsForGames(ctx, gameIDs); err == nil {
 			sharpByGame = BuildSharpBenchmarks(loaded)
 			sharpLineByGame = BuildSharpLineBenchmarks(loaded)
 			quotesByGame = BuildMarketQuotes(loaded)

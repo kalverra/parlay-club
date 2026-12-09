@@ -225,7 +225,7 @@ ID is missed, caught by handler and analyzer tests)
 - [x] Refactor `activity` and `shareCard` in `internal/web/slips.go` to load only the data each template needs instead
       of calling `slipPageData`, with handler tests verifying rendered output equivalence and confirming `OddsForWeek`
       is not called.
-- [ ] Update `analyzer.LoadSlipSignals` in `internal/analyzer/signals.go` to load odds only for the slip's `games`
+- [x] Update `analyzer.LoadSlipSignals` in `internal/analyzer/signals.go` to load odds only for the slip's `games`
       instead of scanning the full week, with unit tests verifying identical `ReviewSlip` results on multi-game weeks.
 
 ### Phase 2: In-memory week odds and pick-board caching
