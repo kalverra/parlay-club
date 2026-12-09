@@ -1,0 +1,400 @@
+{{define "content"}}
+<section class="space-y-6 pb-8">
+  <div class="space-y-2">
+    {{if .BackURL}}
+      <a href="{{.BackURL}}" class="inline-flex items-center gap-1 text-xs font-medium text-page-muted hover:text-page-ink hover:underline">
+        &larr; Back
+      </a>
+    {{end}}
+    <h1 class="text-xl font-semibold">Market-Wide Eval</h1>
+    <p class="text-sm text-page-muted">
+      Full-slate archived NFL markets&mdash;no private group slips. Every number below comes from pre-kickoff odds and settled outcomes.
+    </p>
+    {{template "docs-nav" .}}
+  </div>
+
+  {{if not .HasSnapshot}}
+    <div class="ui-card border-dashed p-5 space-y-1.5" data-market-eval-warming>
+      <p class="text-sm font-semibold text-ink">Snapshot is building in the background</p>
+      <p class="text-xs text-ink-muted">
+        Check back in a moment. The market-wide evaluation runs off the request path and caches its results once ready.
+      </p>
+    </div>
+  {{else if not .HasData}}
+    <div class="ui-card border-dashed p-5 space-y-1.5" data-market-eval-empty>
+      <p class="text-sm font-semibold text-ink">No settled NFL market legs yet</p>
+      <p class="text-xs text-ink-muted">
+        Once games finish and boxscores settle, archived pre-kickoff odds and calibration charts will appear here.
+      </p>
+    </div>
+  {{else}}
+    <div class="ui-card p-4 space-y-3" data-market-eval-coverage>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Archive scope</span>
+        {{if .ComputedAt}}
+          <span class="text-xs text-ink-subtle">Updated {{.ComputedAt}}</span>
+        {{end}}
+      </div>
+      <div class="grid grid-cols-3 gap-2.5 text-center sm:text-left">
+        <div>
+          <p class="text-xs text-ink-subtle">Final games</p>
+          <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink">{{.Coverage.FinalGames}}</p>
+        </div>
+        <div>
+          <p class="text-xs text-ink-subtle">Settled legs</p>
+          <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink">{{.Coverage.SettledLegs}}</p>
+        </div>
+        <div>
+          <p class="text-xs text-ink-subtle">Weeks evaluated</p>
+          <p class="mt-0.5 font-mono text-base font-semibold tabular-nums text-ink">{{.Coverage.Weeks}}</p>
+        </div>
+      </div>
+    </div>
+
+    <section class="space-y-3" aria-labelledby="eval-calibration-heading">
+      <div class="space-y-1">
+        <h2 id="eval-calibration-heading" class="text-base font-semibold">Hit-chance calibration</h2>
+        <p class="text-xs text-page-muted">
+          De-vigged pre-kickoff implied probabilities compared against actual hit rates across {{.Calibration.OverallN}} legs (expected {{.Calibration.ExpectedHitPct}}, actual {{.Calibration.ActualHitPct}}, error {{.Calibration.ErrorPct}}, Brier {{.Calibration.BrierScore}}).
+        </p>
+      </div>
+
+      <div class="ui-card p-4 space-y-4">
+        <svg
+          viewBox="0 0 320 200"
+          class="w-full h-auto"
+          role="img"
+          aria-label="{{.Calibration.AriaLabel}}"
+        >
+          <line x1="40" y1="16" x2="304" y2="16" class="stroke-line" stroke-width="1" />
+          <line x1="40" y1="55" x2="304" y2="55" class="stroke-line" stroke-width="1" />
+          <line x1="40" y1="94" x2="304" y2="94" class="stroke-line" stroke-width="1" />
+          <line x1="40" y1="133" x2="304" y2="133" class="stroke-line" stroke-width="1" />
+          <line x1="40" y1="172" x2="304" y2="172" class="stroke-line-strong" stroke-width="1" />
+
+          <line x1="40" y1="16" x2="40" y2="172" class="stroke-line-strong" stroke-width="1" />
+          <line x1="106" y1="16" x2="106" y2="172" class="stroke-line" stroke-width="1" />
+          <line x1="172" y1="16" x2="172" y2="172" class="stroke-line" stroke-width="1" />
+          <line x1="238" y1="16" x2="238" y2="172" class="stroke-line" stroke-width="1" />
+          <line x1="304" y1="16" x2="304" y2="172" class="stroke-line" stroke-width="1" />
+
+          <line x1="40" y1="172" x2="304" y2="16" class="stroke-line-strong" stroke-width="1.5" stroke-dasharray="4 4" />
+
+          <text x="34" y="19" text-anchor="end" class="fill-ink-muted text-[9px] font-mono">100%</text>
+          <text x="34" y="97" text-anchor="end" class="fill-ink-muted text-[9px] font-mono">50%</text>
+          <text x="34" y="175" text-anchor="end" class="fill-ink-muted text-[9px] font-mono">0%</text>
+
+          <text x="40" y="186" text-anchor="middle" class="fill-ink-muted text-[9px] font-mono">0%</text>
+          <text x="172" y="186" text-anchor="middle" class="fill-ink-muted text-[9px] font-mono">50%</text>
+          <text x="304" y="186" text-anchor="middle" class="fill-ink-muted text-[9px] font-mono">100%</text>
+          <text x="172" y="198" text-anchor="middle" class="fill-ink-subtle text-[9px]">Expected hit % (dashed line = perfect calibration)</text>
+
+          {{if .Calibration.ShowPolyline}}
+            <polyline
+              points="{{.Calibration.PolylinePoints}}"
+              fill="none"
+              class="stroke-accent"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          {{end}}
+          {{range .Calibration.Points}}
+            <circle cx="{{.CX}}" cy="{{.CY}}" r="4" class="fill-accent stroke-surface" stroke-width="1.5" />
+            <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="{{.TextAnchor}}" class="fill-ink text-[9px] font-mono">{{.Label}}</text>
+          {{end}}
+        </svg>
+
+        {{if .Calibration.Bands}}
+          <div class="overflow-x-auto border-t border-line pt-3">
+            <table class="w-full text-left text-xs">
+              <thead class="text-ink-muted">
+                <tr>
+                  <th class="py-1.5 pr-2 font-medium">Band</th>
+                  <th class="px-2 py-1.5 text-right font-medium">N</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Exp</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Actual</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Err</th>
+                  <th class="py-1.5 pl-2 text-right font-medium">Brier</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line">
+                {{range .Calibration.Bands}}
+                  <tr>
+                    <td class="py-1.5 pr-2 font-medium text-ink">{{.Label}}</td>
+                    <td class="px-2 py-1.5 text-right font-mono tabular-nums text-ink-muted">{{.N}}</td>
+                    <td class="px-2 py-1.5 text-right font-mono tabular-nums text-ink-muted">{{.ExpectedHitPct}}</td>
+                    <td class="px-2 py-1.5 text-right font-mono tabular-nums text-ink">{{.ActualHitPct}}</td>
+                    <td class="px-2 py-1.5 text-right font-mono tabular-nums text-ink-muted">{{.ErrorPct}}</td>
+                    <td class="py-1.5 pl-2 text-right font-mono tabular-nums text-ink-muted">{{.BrierScore}}</td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        {{end}}
+      </div>
+
+      {{if .Families}}
+        <div class="ui-card overflow-x-auto p-4">
+          <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">By market family</h3>
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-line text-ink-muted">
+              <tr>
+                <th class="py-1.5 pr-2 font-medium">Family</th>
+                <th class="px-2 py-1.5 text-right font-medium">N</th>
+                <th class="px-2 py-1.5 text-right font-medium">Exp</th>
+                <th class="px-2 py-1.5 text-right font-medium">Actual</th>
+                <th class="px-2 py-1.5 text-right font-medium">Err</th>
+                <th class="py-1.5 pl-2 text-right font-medium">Brier</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              {{range .Families}}
+                <tr>
+                  <td class="py-2 pr-2 font-medium text-ink">{{.Family}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.N}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.ExpectedHitPct}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.ActualHitPct}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.ErrorPct}}</td>
+                  <td class="py-2 pl-2 text-right font-mono tabular-nums text-ink-muted">{{.BrierScore}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      {{end}}
+    </section>
+
+    {{if .PriceTags}}
+      <section class="space-y-3" aria-labelledby="eval-price-heading">
+        <div class="space-y-1">
+          <h2 id="eval-price-heading" class="text-base font-semibold">Price tag efficiency</h2>
+          <p class="text-xs text-page-muted">
+            Flat-1u single-leg ROI and average bookmaker hold across Good Price, Fair Price, and Rip Off legs.
+          </p>
+        </div>
+
+        <div class="ui-card p-4 space-y-4">
+          <svg
+            viewBox="0 0 320 {{.PriceTagChart.Height}}"
+            class="w-full h-auto"
+            role="img"
+            aria-label="{{.PriceTagChart.AriaLabel}}"
+          >
+            <line x1="{{.PriceTagChart.ZeroX}}" y1="4" x2="{{.PriceTagChart.ZeroX}}" y2="{{.PriceTagChart.LineY2}}" class="stroke-line-strong" stroke-width="1" />
+            {{range .PriceTagChart.Bars}}
+              <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-[11px] font-medium">{{.Label}}</text>
+              {{if ne .Width "0.0"}}
+                <rect x="{{.RectX}}" y="{{.RectY}}" width="{{.Width}}" height="16" rx="3" class="{{.BarClass}}" />
+              {{end}}
+              <text x="316" y="{{.CenterY}}" text-anchor="end" dominant-baseline="middle" class="fill-ink text-[11px] font-mono tabular-nums">{{.Value}}</text>
+            {{end}}
+          </svg>
+
+          <div class="space-y-2.5 border-t border-line pt-3 sm:hidden">
+            {{range .PriceTags}}
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="space-y-0.5">
+                  <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.TagClass}}">{{.Tag}}</span>
+                  <p class="text-ink-muted">{{.DecidedLegs}} legs ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; Avg {{.AvgOdds}}</p>
+                </div>
+                <div class="text-right font-mono tabular-nums">
+                  <p class="font-semibold {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink{{end}}">{{.ROIPct}}</p>
+                  <p class="text-ink-muted {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{end}}">{{.UnitsPL}}</p>
+                </div>
+              </div>
+            {{end}}
+          </div>
+
+          <div class="hidden sm:block overflow-x-auto border-t border-line pt-3">
+            <table class="w-full text-left text-xs">
+              <thead class="text-ink-muted">
+                <tr>
+                  <th class="py-1.5 pr-2 font-medium">Price tag</th>
+                  <th class="px-2 py-1.5 text-right font-medium">N</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Hit %</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Avg hold</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Avg odds</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Units P/L</th>
+                  <th class="py-1.5 pl-2 text-right font-medium">ROI %</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line">
+                {{range .PriceTags}}
+                  <tr>
+                    <td class="py-2 pr-2">
+                      <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.TagClass}}">{{.Tag}}</span>
+                    </td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgHoldPct}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgOdds}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</td>
+                    <td class="py-2 pl-2 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.ROIPct}}</td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    {{end}}
+
+    {{if .ParlayGrades}}
+      <section class="space-y-3" aria-labelledby="eval-parlay-heading">
+        <div class="space-y-1">
+          <h2 id="eval-parlay-heading" class="text-base font-semibold">Parlay grade (A&ndash;F)</h2>
+          <p class="text-xs text-page-muted">
+            Deterministic seeded 2&ndash;6 leg synthetic parlays across {{.ParlayContext.WeeksEvaluated}} weeks ({{.ParlayContext.UniqueGames}} unique games, {{.ParlayContext.SampledSlips}} sampled slips). Overlapping legs across slips mean outcomes are not independent.
+          </p>
+        </div>
+
+        <div class="ui-card p-4 space-y-4">
+          <svg
+            viewBox="0 0 320 {{.ParlayChart.Height}}"
+            class="w-full h-auto"
+            role="img"
+            aria-label="{{.ParlayChart.AriaLabel}}"
+          >
+            <line x1="{{.ParlayChart.ZeroX}}" y1="4" x2="{{.ParlayChart.ZeroX}}" y2="{{.ParlayChart.LineY2}}" class="stroke-line-strong" stroke-width="1" />
+            {{range .ParlayChart.Bars}}
+              <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-[11px] font-medium">{{.Label}}</text>
+              {{if ne .Width "0.0"}}
+                <rect x="{{.RectX}}" y="{{.RectY}}" width="{{.Width}}" height="16" rx="3" class="{{.BarClass}}" />
+              {{end}}
+              <text x="316" y="{{.CenterY}}" text-anchor="end" dominant-baseline="middle" class="fill-ink text-[11px] font-mono tabular-nums">{{.Value}}</text>
+            {{end}}
+          </svg>
+
+          <div class="space-y-2.5 border-t border-line pt-3 sm:hidden">
+            {{range .ParlayGrades}}
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="space-y-0.5">
+                  <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                  <p class="text-ink-muted">{{.Slips}} slips ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; {{.AvgPayout}}</p>
+                </div>
+                <div class="text-right font-mono tabular-nums">
+                  <p class="font-semibold {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink{{end}}">{{.ROIPct}}</p>
+                  <p class="text-ink-muted {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{end}}">{{.UnitsPL}}</p>
+                </div>
+              </div>
+            {{end}}
+          </div>
+
+          <div class="hidden sm:block overflow-x-auto border-t border-line pt-3">
+            <table class="w-full text-left text-xs">
+              <thead class="text-ink-muted">
+                <tr>
+                  <th class="py-1.5 pr-2 font-medium">Grade</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Slips</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Hit %</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Avg payout</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Avg hold</th>
+                  <th class="px-2 py-1.5 text-right font-medium">Units P/L</th>
+                  <th class="py-1.5 pl-2 text-right font-medium">ROI %</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line">
+                {{range .ParlayGrades}}
+                  <tr>
+                    <td class="py-2 pr-2">
+                      <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                    </td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgPayout}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgHoldPct}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</td>
+                    <td class="py-2 pl-2 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.ROIPct}}</td>
+                  </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    {{end}}
+
+    {{if .PolicyBacktests}}
+      <section class="space-y-3" aria-labelledby="eval-policy-heading">
+        <div class="space-y-1">
+          <h2 id="eval-policy-heading" class="text-base font-semibold">Policy backtests</h2>
+          <p class="text-xs text-page-muted">
+            Deterministic weekly parlay construction policies simulated over archived closing odds.
+          </p>
+        </div>
+
+        <div class="ui-card overflow-x-auto p-4">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-line text-ink-muted">
+              <tr>
+                <th class="py-1.5 pr-2 font-medium">Policy</th>
+                <th class="px-2 py-1.5 text-right font-medium">Legs</th>
+                <th class="px-2 py-1.5 text-right font-medium">Slips</th>
+                <th class="px-2 py-1.5 text-right font-medium">Hit %</th>
+                <th class="px-2 py-1.5 text-right font-medium">Avg hold</th>
+                <th class="px-2 py-1.5 text-right font-medium">Units P/L</th>
+                <th class="py-1.5 pl-2 text-right font-medium">ROI %</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              {{range .PolicyBacktests}}
+                <tr>
+                  <td class="py-2 pr-2 font-medium text-ink">{{.Label}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.LegCount}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgHoldPct}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</td>
+                  <td class="py-2 pl-2 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.ROIPct}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {{end}}
+
+    {{if .LinterRows}}
+      <section class="space-y-3" aria-labelledby="eval-linter-heading">
+        <div class="space-y-1">
+          <h2 id="eval-linter-heading" class="text-base font-semibold">Construction linter lift</h2>
+          <p class="text-xs text-page-muted">
+            Empirical 2-leg same-game joint hit rate compared against independent expectation P(A)&times;P(B).
+          </p>
+        </div>
+
+        <div class="ui-card overflow-x-auto p-4">
+          <table class="w-full text-left text-xs">
+            <thead class="border-b border-line text-ink-muted">
+              <tr>
+                <th class="py-1.5 pr-2 font-medium">Rule</th>
+                <th class="px-2 py-1.5 font-medium">Severity</th>
+                <th class="px-2 py-1.5 text-right font-medium">Pairs</th>
+                <th class="px-2 py-1.5 text-right font-medium">Emp %</th>
+                <th class="px-2 py-1.5 text-right font-medium">Exp %</th>
+                <th class="py-1.5 pl-2 text-right font-medium">Lift</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              {{range .LinterRows}}
+                <tr>
+                  <td class="py-2 pr-2 font-medium text-ink">{{.Label}}</td>
+                  <td class="px-2 py-2">
+                    <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide {{.SeverityClass}}">{{.Severity}}</span>
+                  </td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Pairs}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.EmpiricalJoint}}</td>
+                  <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.ExpectedJointPct}}</td>
+                  <td class="py-2 pl-2 text-right font-mono tabular-nums font-medium {{if .LiftPositive}}text-positive-ink{{else if .LiftNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.LiftPct}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    {{end}}
+  {{end}}
+</section>
+{{end}}

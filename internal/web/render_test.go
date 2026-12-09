@@ -128,6 +128,7 @@ func writeTemplates(t *testing.T, content string) string {
 	pages := []string{
 		"home", "week", "slip", "share", "pick", "player", "research", "research_bet", "record", "record_member",
 		"login", "dev-login", "join", "groups", "profile", "sandbox", "analyzer_guide", "analyzer_results", "docs",
+		"market_eval",
 	}
 	for _, page := range pages {
 		writeTemplate(t, dir, page+".html", `{{define "content"}}`+content+`{{end}}`)

@@ -236,7 +236,7 @@ Complexity: medium (builds pure-Go SVG view-model geometry, responsive templates
 Risk: medium (responsive inline SVG layouts and theme-token contrast at phone width are only partially verified by
 automated HTML/theme tests)
 
-- [ ] Implement `GET /docs/market-eval` (`internal/web/market_eval.go` and `web/templates/market_eval.html`) with
+- [x] Implement `GET /docs/market-eval` (`internal/web/market_eval.go` and `web/templates/market_eval.html`) with
       phone-first inline SVG charts (Hit-chance calibration curve, Price tag ROI/hold bars, synthetic `A`–`F` Parlay
       grade ROI/hold bars), policy backtest and linter lift tables, sample-size/variance notes, and empty/warming
       states, with handler and theme tests covering auth, zero-scan warm reads, empty state, and untouched `301` legacy

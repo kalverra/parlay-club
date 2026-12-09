@@ -1,0 +1,501 @@
+package web_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/auth"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/eval"
+	webui "github.com/kalverra/parlay-club/internal/web"
+	"github.com/kalverra/parlay-club/web"
+)
+
+func TestMarketEvalWarmingAndEmptyStates(t *testing.T) {
+	t.Parallel()
+
+	t.Run("no snapshot renders warming card", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
+		fixture.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+		assert.Contains(t, body, "Market-Wide Eval")
+		assert.Contains(t, body, "data-market-eval-warming")
+		assert.Contains(t, body, "Snapshot is building in the background")
+		assert.NotContains(t, body, `viewBox="0 0 320`)
+	})
+
+	t.Run("zero settled legs renders empty card", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		payload, err := json.Marshal(eval.Report{
+			Coverage: eval.DataCoverage{TotalGames: 16, FinalGames: 0, SettledLegs: 0},
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.UpsertEvalSnapshot(t.Context(), db.EvalSnapshotRow{
+			ScopeKey:    eval.MarketScopeKey,
+			Watermark:   "w0",
+			Version:     eval.SnapshotVersion,
+			PayloadJSON: string(payload),
+			ComputedAt:  time.Date(2026, 9, 10, 18, 0, 0, 0, time.UTC),
+		}))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
+		fixture.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+		assert.Contains(t, body, "data-market-eval-empty")
+		assert.Contains(t, body, "No settled NFL market legs yet")
+		assert.NotContains(t, body, `viewBox="0 0 320`)
+	})
+}
+
+func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
+	t.Parallel()
+
+	store, _ := dbtest.OpenStore(t)
+	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
+	require.NoError(t, err)
+
+	report := sampleMarketEvalReport()
+	payload, err := json.Marshal(report)
+	require.NoError(t, err)
+
+	// Persist only the snapshot row—no games or api_responses exist in SQLite,
+	// proving GET /docs/market-eval serves from the snapshot without scanning.
+	require.NoError(t, store.UpsertEvalSnapshot(t.Context(), db.EvalSnapshotRow{
+		ScopeKey:    eval.MarketScopeKey,
+		Watermark:   "w-seeded",
+		Version:     eval.SnapshotVersion,
+		PayloadJSON: string(payload),
+		ComputedAt:  time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
+	}))
+
+	renderer, err := webui.NewRenderer(web.Templates, false)
+	require.NoError(t, err)
+	evalCache := &eval.SnapshotCache{}
+
+	handler := webui.NewWithDeps(webui.Dependencies{
+		Logger:     zerolog.Nop(),
+		Renderer:   renderer,
+		UserFrom:   func(context.Context) (db.User, bool) { return user, true },
+		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
+		Store:      store,
+		EvalCache:  evalCache,
+	})
+
+	// First request loads from SQLite eval_snapshots into memory; second hits memory.
+	for i := range 2 {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
+		handler.ServeHTTP(rec, req)
+
+		require.Equalf(t, http.StatusOK, rec.Code, "attempt %d", i)
+		body := rec.Body.String()
+
+		assert.Contains(t, body, "Full-slate archived NFL markets")
+		assert.Contains(t, body, "data-market-eval-coverage")
+		assert.Contains(t, body, "Nov 22, 2026 3:30 PM ET")
+		assert.Contains(t, body, "Hit-chance calibration")
+		assert.Contains(t, body, "Price tag efficiency")
+		assert.Contains(t, body, "Parlay grade (A&ndash;F)")
+		assert.Contains(t, body, "Overlapping legs across slips mean outcomes are not independent")
+		assert.Contains(t, body, "Policy backtests")
+		assert.Contains(t, body, "Construction linter lift")
+
+		// Calibration SVG + family table
+		assert.Contains(t, body, "<polyline")
+		assert.Contains(t, body, `class="stroke-accent"`)
+		assert.Contains(t, body, `class="fill-accent stroke-surface"`)
+		assert.Contains(t, body, "Game Lines")
+		assert.Contains(t, body, "Yardage &amp; Receptions")
+
+		// Price tag & Parlay grade diverging SVG bars
+		assert.Contains(t, body, `class="fill-positive"`)
+		assert.Contains(t, body, `class="fill-danger"`)
+		assert.Contains(t, body, "Good Price")
+		assert.Contains(t, body, "Fair Price")
+		assert.Contains(t, body, "Rip Off")
+		assert.Contains(t, body, "Parlay A")
+		assert.Contains(t, body, "Parlay F")
+
+		// Policy & linter rows
+		assert.Contains(t, body, "2-Leg Good Price")
+		assert.Contains(t, body, "Pass-catch stack")
+		assert.Contains(t, body, "Favorite and the under")
+		assert.Contains(t, body, "&#43;18.4%")
+	}
+}
+
+func TestMarketEvalBackLinkAndLegacyRedirects(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+
+	t.Run("safe from parameter renders back link and forwards on docs nav", func(t *testing.T) {
+		t.Parallel()
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval?from=/record", nil)
+		fixture.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+		assert.Contains(t, body, `href="/record"`)
+		assert.Contains(t, body, "&larr; Back")
+		assert.Contains(t, body, `href="/docs/grading?from=%2Frecord"`)
+	})
+
+	t.Run("unsafe from parameter is dropped", func(t *testing.T) {
+		t.Parallel()
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"/docs/market-eval?from=https://evil.example/phish",
+			nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+		assert.NotContains(t, body, "evil.example")
+		assert.NotContains(t, body, "&larr; Back")
+	})
+
+	t.Run("legacy eval redirects remain 301 to /docs/grading", func(t *testing.T) {
+		t.Parallel()
+
+		for _, path := range []string{"/docs/evals", "/analyzer/results"} {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+			fixture.handler.ServeHTTP(rec, req)
+
+			assert.Equal(t, http.StatusMovedPermanently, rec.Code)
+			assert.Equal(t, "/docs/grading", rec.Header().Get("Location"))
+		}
+	})
+}
+
+func TestMarketEvalRequiresAuth(t *testing.T) {
+	t.Parallel()
+
+	store, _ := dbtest.OpenStore(t)
+	cookies := auth.NewCookies("test-session-key-long-enough-for-anything", false)
+	authHandlers := auth.NewHandlers(zerolog.Nop(), store, cookies, nil, nil, false)
+
+	renderer, err := webui.NewRenderer(web.Templates, false)
+	require.NoError(t, err)
+	appHandler := webui.NewWithDeps(webui.Dependencies{
+		Logger:     zerolog.Nop(),
+		Renderer:   renderer,
+		UserFrom:   auth.UserFrom,
+		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
+		Store:      store,
+		EvalCache:  &eval.SnapshotCache{},
+	})
+
+	protected := authHandlers.RequireUser(appHandler)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
+	protected.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusFound, rec.Code)
+	assert.Equal(t, "/login", rec.Header().Get("Location"))
+}
+
+func TestMarketEvalSVGUsesSemanticThemeTokensAcrossThemes(t *testing.T) {
+	t.Parallel()
+
+	store, _ := dbtest.OpenStore(t)
+	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
+	require.NoError(t, err)
+
+	payload, err := json.Marshal(sampleMarketEvalReport())
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertEvalSnapshot(t.Context(), db.EvalSnapshotRow{
+		ScopeKey:    eval.MarketScopeKey,
+		Watermark:   "w-theme",
+		Version:     eval.SnapshotVersion,
+		PayloadJSON: string(payload),
+		ComputedAt:  time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
+	}))
+
+	renderer, err := webui.NewRenderer(web.Templates, false)
+	require.NoError(t, err)
+	handler := webui.NewWithDeps(webui.Dependencies{
+		Logger:     zerolog.Nop(),
+		Renderer:   renderer,
+		UserFrom:   func(context.Context) (db.User, bool) { return user, true },
+		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
+		Store:      store,
+		EvalCache:  &eval.SnapshotCache{},
+	})
+
+	svgBlockRe := regexp.MustCompile(`(?s)<svg\b[^>]*viewBox="0 0 320[^"]*"[^>]*>.*?</svg>`)
+	hexColorRe := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)
+
+	for _, theme := range []webui.ThemeID{webui.ThemePaperTurf, webui.ThemeRedZone, webui.ThemeAlmanac} {
+		t.Run(string(theme), func(t *testing.T) {
+			t.Parallel()
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
+			req.AddCookie(&http.Cookie{
+				Name:     webui.ThemeCookie,
+				Value:    string(theme),
+				Secure:   true,
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+			})
+			handler.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			body := rec.Body.String()
+			assert.Contains(t, body, `data-theme="`+string(theme)+`"`)
+
+			svgs := svgBlockRe.FindAllString(body, -1)
+			require.Len(t, svgs, 3, "expected 3 inline SVGs (calibration, price tags, parlay grades)")
+			for _, svg := range svgs {
+				assert.NotRegexp(t, hexColorRe, svg, "SVG must use semantic theme tokens, not hardcoded hex colors")
+			}
+		})
+	}
+}
+
+func sampleMarketEvalReport() eval.Report {
+	return eval.Report{
+		Coverage: eval.DataCoverage{
+			TotalGames:  32,
+			FinalGames:  32,
+			SettledLegs: 240,
+			WonLegs:     124,
+			LostLegs:    116,
+		},
+		OverallCalibration: eval.CalibrationSummary{
+			N:                   240,
+			ExpectedHitPct:      52.0,
+			ActualHitPct:        51.7,
+			CalibrationErrorPct: -0.3,
+			BrierScore:          0.2381,
+			Bands: []eval.CalibrationBucket{
+				{
+					Label:               "0-25%",
+					MinProb:             0,
+					MaxProb:             25,
+					N:                   30,
+					ExpectedHitPct:      18.5,
+					ActualHitPct:        16.7,
+					CalibrationErrorPct: -1.8,
+					BrierScore:          0.1400,
+				},
+				{
+					Label:               "25-50%",
+					MinProb:             25,
+					MaxProb:             50,
+					N:                   80,
+					ExpectedHitPct:      41.2,
+					ActualHitPct:        42.5,
+					CalibrationErrorPct: 1.3,
+					BrierScore:          0.2410,
+				},
+				{
+					Label:               "50-75%",
+					MinProb:             50,
+					MaxProb:             75,
+					N:                   100,
+					ExpectedHitPct:      61.0,
+					ActualHitPct:        60.0,
+					CalibrationErrorPct: -1.0,
+					BrierScore:          0.2390,
+				},
+				{
+					Label:               "75-100%",
+					MinProb:             75,
+					MaxProb:             100,
+					N:                   30,
+					ExpectedHitPct:      84.0,
+					ActualHitPct:        83.3,
+					CalibrationErrorPct: -0.7,
+					BrierScore:          0.1380,
+				},
+			},
+		},
+		FamilyCalibrations: []eval.FamilyCalibration{
+			{
+				Family: eval.FamilyGameLines,
+				Summary: eval.CalibrationSummary{
+					N: 120, ExpectedHitPct: 53.0, ActualHitPct: 52.5, CalibrationErrorPct: -0.5, BrierScore: 0.2412,
+				},
+			},
+			{
+				Family: eval.FamilyYardageReceptions,
+				Summary: eval.CalibrationSummary{
+					N: 120, ExpectedHitPct: 51.0, ActualHitPct: 50.8, CalibrationErrorPct: -0.2, BrierScore: 0.2350,
+				},
+			},
+		},
+		PriceTagEfficiency: []eval.PriceTagEfficiencyRow{
+			{
+				Tag:         analyzer.PriceTagGood,
+				DecidedLegs: 90,
+				WonLegs:     50,
+				LostLegs:    40,
+				HitPct:      55.6,
+				AvgHoldPct:  3.12,
+				HoldSamples: 90,
+				UnitsPL:     6.45,
+				ROIPct:      7.2,
+				AvgOdds:     -102,
+			},
+			{
+				Tag:         analyzer.PriceTagFair,
+				DecidedLegs: 100,
+				WonLegs:     50,
+				LostLegs:    50,
+				HitPct:      50.0,
+				AvgHoldPct:  4.55,
+				HoldSamples: 100,
+				UnitsPL:     -4.50,
+				ROIPct:      -4.5,
+				AvgOdds:     -110,
+			},
+			{
+				Tag:         analyzer.PriceTagRipOff,
+				DecidedLegs: 50,
+				WonLegs:     24,
+				LostLegs:    26,
+				HitPct:      48.0,
+				AvgHoldPct:  7.40,
+				HoldSamples: 50,
+				UnitsPL:     -6.10,
+				ROIPct:      -12.2,
+				AvgOdds:     -125,
+			},
+		},
+		LinterCorrelations: []eval.LinterCorrelationRow{
+			{
+				Code:              "pass_catch_stack",
+				Severity:          "green",
+				Pairs:             42,
+				JointHits:         19,
+				EmpiricalJointPct: 45.2,
+				ExpectedJointPct:  26.8,
+				LiftPct:           18.4,
+			},
+			{
+				Code:              "fav_spread_under",
+				Severity:          "red",
+				Pairs:             35,
+				JointHits:         7,
+				EmpiricalJointPct: 20.0,
+				ExpectedJointPct:  25.4,
+				LiftPct:           -5.4,
+			},
+		},
+		PolicyBacktests: []eval.PolicyBacktestRow{
+			{
+				Policy:           "good_2leg",
+				Label:            "2-Leg Good Price",
+				LegCount:         2,
+				Slips:            16,
+				WonSlips:         5,
+				LostSlips:        11,
+				HitPct:           31.3,
+				AvgPayoutDecimal: 3.60,
+				AvgTicketHoldPct: 6.10,
+				HoldSamples:      16,
+				UnitsPL:          2.00,
+				ROIPct:           12.5,
+			},
+		},
+		ParlayGrades: eval.ParlayGradeSummary{
+			WeeksEvaluated: 4,
+			UniqueGames:    32,
+			SampledSlips:   500,
+			Rows: []eval.ParlayGradeRow{
+				{
+					Grade:            "A",
+					Slips:            60,
+					WonSlips:         18,
+					LostSlips:        42,
+					HitPct:           30.0,
+					AvgPayoutDecimal: 3.70,
+					AvgTicketHoldPct: 5.80,
+					HoldSamples:      60,
+					UnitsPL:          6.60,
+					ROIPct:           11.0,
+				},
+				{
+					Grade:            "B",
+					Slips:            120,
+					WonSlips:         26,
+					LostSlips:        94,
+					HitPct:           21.7,
+					AvgPayoutDecimal: 4.50,
+					AvgTicketHoldPct: 7.20,
+					HoldSamples:      120,
+					UnitsPL:          -3.00,
+					ROIPct:           -2.5,
+				},
+				{
+					Grade:            "C",
+					Slips:            150,
+					WonSlips:         24,
+					LostSlips:        126,
+					HitPct:           16.0,
+					AvgPayoutDecimal: 5.40,
+					AvgTicketHoldPct: 9.10,
+					HoldSamples:      150,
+					UnitsPL:          -20.40,
+					ROIPct:           -13.6,
+				},
+				{
+					Grade:            "D",
+					Slips:            100,
+					WonSlips:         11,
+					LostSlips:        89,
+					HitPct:           11.0,
+					AvgPayoutDecimal: 6.80,
+					AvgTicketHoldPct: 11.40,
+					HoldSamples:      100,
+					UnitsPL:          -25.20,
+					ROIPct:           -25.2,
+				},
+				{
+					Grade:            "F",
+					Slips:            70,
+					WonSlips:         4,
+					LostSlips:        66,
+					HitPct:           5.7,
+					AvgPayoutDecimal: 9.50,
+					AvgTicketHoldPct: 14.80,
+					HoldSamples:      70,
+					UnitsPL:          -32.00,
+					ROIPct:           -45.7,
+				},
+			},
+		},
+	}
+}

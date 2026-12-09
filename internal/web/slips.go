@@ -76,6 +76,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /docs", h.docsHub)
 	mux.HandleFunc("GET /docs/glossary", h.docsGlossary)
 	mux.HandleFunc("GET /docs/grading", h.analyzerGuide)
+	mux.HandleFunc("GET /docs/market-eval", h.marketEval)
 	mux.HandleFunc("GET /docs/evals", h.legacyResultsRedirect)
 	mux.HandleFunc("GET /analyzer/guide", h.analyzerGuide)
 	mux.HandleFunc("GET /analyzer/results", h.legacyResultsRedirect)

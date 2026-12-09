@@ -30,6 +30,7 @@ var pageFiles = map[string]string{
 	"sandbox":        "templates/sandbox.html",
 	"analyzer-guide": "templates/analyzer_guide.html",
 	"docs":           "templates/docs.html",
+	"market-eval":    "templates/market_eval.html",
 }
 
 // partialsFile holds the fragments HTMX swaps into a page. Each fragment is a
