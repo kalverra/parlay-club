@@ -138,9 +138,14 @@ func buildFixableSlumpNudge(streak int, winless bool, stats streakStats, openSli
 	suggestSafe := false
 
 	if stats.redCount > 0 {
+		conflictWord := "conflicts"
+		if stats.redCount == 1 {
+			conflictWord = "conflict"
+		}
 		detail = fmt.Sprintf(
-			"%d Red conflicts across the last %d slips — legs on the same ticket are fighting each other.",
+			"%d Red %s across the last %d slips — legs on the same ticket are fighting each other.",
 			stats.redCount,
+			conflictWord,
 			streak,
 		)
 		levers = append(levers, "Check Construction Review below and drop one side of any Red conflict.")

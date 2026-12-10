@@ -2492,6 +2492,8 @@ func (h *slipHandlers) loadSlumpNudge(
 		if summary, ok := grades.SlipSummaries[gs.Slip.ID]; ok {
 			input.ParlayLetter = summary.ParlayLetter
 			input.RedConflicts = len(summary.RedCodes)
+			input.HasBloat = summary.HasBloat
+			input.HighHoldLegs = summary.HighHoldLegs
 		} else if letter := grades.Slips[gs.Slip.ID]; letter != "" {
 			input.ParlayLetter = letter
 		}

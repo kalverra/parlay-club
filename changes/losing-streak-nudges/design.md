@@ -168,3 +168,7 @@ replay overhead, covered by HTTP handler tests)
       when `currentLoss < MinSlumpStreak`), render the phone-first slump banner with the HTMX Safe-highlights button in
       `web/templates/partials.html`, add handler tests in `internal/web/slips_test.go`, and document the slump heads-up
       in `docs/concepts/analyzer.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

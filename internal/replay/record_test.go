@@ -314,3 +314,101 @@ func TestCacheGradesMatchBuildRecordGrades(t *testing.T) {
 	assert.Equal(t, want, got)
 	assert.NotEmpty(t, got.Slips[slipID])
 }
+
+func TestBuildRecordGradesBloatAndHighHold(t *testing.T) {
+	t.Parallel()
+
+	const gameID = "g-bloat-hold"
+	highHoldKey := analyzer.SharpLineKey{
+		MarketType: "PASS_YDS",
+		PlayerName: "josh allen",
+		Side:       "OVER",
+		HasLine:    true,
+		LineScaled: 250_500_000,
+	}
+	lowHoldKey := analyzer.SharpLineKey{
+		MarketType: "ML",
+		Team:       "BUF",
+		Side:       "TEAM",
+	}
+
+	games := map[string]analyzer.Game{
+		gameID: {
+			ID:   gameID,
+			Home: "BUF",
+			Away: "MIA",
+			Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
+				highHoldKey: {
+					MedianImplied: parlay.ImpliedProb(-120),
+					HoldPct:       0.09,
+					BookCount:     4,
+				},
+				lowHoldKey: {
+					MedianImplied: parlay.ImpliedProb(-350),
+					HoldPct:       0.045,
+					BookCount:     4,
+				},
+			},
+		},
+	}
+
+	bloatedLegs := make([]replay.ReplayedLeg, 0, 7)
+	for i := range 7 {
+		leg := analyzer.Leg{
+			ID:     int64(100 + i),
+			GameID: gameID,
+			Market: "ML",
+			Team:   "BUF",
+			Side:   "TEAM",
+			Odds:   -350,
+		}
+		bloatedLegs = append(bloatedLegs, replay.ReplayedLeg{
+			Leg:         leg,
+			Result:      parlay.Lost,
+			DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
+		})
+	}
+	highHoldLeg := analyzer.Leg{
+		ID:         201,
+		GameID:     gameID,
+		Market:     "PASS_YDS",
+		PlayerName: "Josh Allen",
+		Side:       "OVER",
+		Line:       new(250.5),
+		Odds:       -120,
+	}
+
+	grades := replay.BuildRecordGrades(replay.ReplayDataset{
+		Weeks: []replay.ReplayedWeek{
+			{
+				Season:  2025,
+				WeekNum: 6,
+				Games:   games,
+				Slips: []replay.ReplayedSlip{
+					{
+						SlipID: 10,
+						Result: parlay.Lost,
+						Legs:   bloatedLegs,
+					},
+					{
+						SlipID: 11,
+						Result: parlay.Lost,
+						Legs: []replay.ReplayedLeg{
+							{Leg: highHoldLeg, Result: parlay.Lost, DecimalOdds: parlay.AmericanToDecimal(highHoldLeg.Odds)},
+						},
+					},
+				},
+			},
+		},
+	})
+
+	bloatSummary, ok := grades.SlipSummaries[10]
+	require.True(t, ok)
+	assert.True(t, bloatSummary.HasBloat)
+	assert.Zero(t, bloatSummary.HighHoldLegs)
+
+	holdSummary, ok := grades.SlipSummaries[11]
+	require.True(t, ok)
+	assert.False(t, holdSummary.HasBloat)
+	assert.Equal(t, 1, holdSummary.HighHoldLegs)
+}

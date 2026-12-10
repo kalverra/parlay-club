@@ -3790,4 +3790,116 @@ func TestSlipSlumpNudge(t *testing.T) {
 			assert.NotContains(t, rec.Body.String(), `data-slump-nudge`)
 		}
 	})
+
+	t.Run("replay-populated high-hold props surface vig-drag nudge", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		addGame(t, fixture, gameKickoff())
+
+		pastKickoff := time.Date(2026, time.October, 4, 17, 0, 0, 0, time.UTC)
+		pastWeek, err := fixture.store.UpsertWeek(t.Context(), fixture.week.Season, fixture.week.SeasonType, 1)
+		require.NoError(t, err)
+		pastGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:       "401772099",
+			WeekID:   pastWeek.ID,
+			HomeTeam: "BUF",
+			AwayTeam: "MIA",
+			HomeName: "Buffalo Bills",
+			AwayName: "Miami Dolphins",
+			Kickoff:  pastKickoff,
+			Status:   db.GameFinal,
+		})
+		require.NoError(t, err)
+
+		line := 250.5
+		fetched := pastKickoff.Add(-time.Hour)
+		_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID:     pastGame.ID,
+				Book:       "draftkings",
+				MarketType: "PASS_YDS",
+				PlayerName: "Josh Allen",
+				Side:       "OVER",
+				Line:       &line,
+				Price:      -150,
+				FetchedAt:  fetched,
+			},
+			{
+				GameID:     pastGame.ID,
+				Book:       "draftkings",
+				MarketType: "PASS_YDS",
+				PlayerName: "Josh Allen",
+				Side:       "UNDER",
+				Line:       &line,
+				Price:      -150,
+				FetchedAt:  fetched,
+			},
+			{
+				GameID:     pastGame.ID,
+				Book:       "fanduel",
+				MarketType: "PASS_YDS",
+				PlayerName: "Josh Allen",
+				Side:       "OVER",
+				Line:       &line,
+				Price:      -150,
+				FetchedAt:  fetched,
+			},
+			{
+				GameID:     pastGame.ID,
+				Book:       "fanduel",
+				MarketType: "PASS_YDS",
+				PlayerName: "Josh Allen",
+				Side:       "UNDER",
+				Line:       &line,
+				Price:      -150,
+				FetchedAt:  fetched,
+			},
+		})
+		require.NoError(t, err)
+
+		for i := 1; i <= 3; i++ {
+			lostSlip, err := fixture.store.CreateSlip(
+				t.Context(),
+				fixture.group.ID,
+				pastWeek.ID,
+				nil,
+				fmt.Sprintf("High Hold Lost %d", i),
+				db.SlateScopeFullWeek,
+				2,
+				[]int64{fixture.user.ID},
+			)
+			require.NoError(t, err)
+
+			leg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     lostSlip.ID,
+				UserID:     fixture.user.ID,
+				GameID:     new(pastGame.ID),
+				MarketType: "PASS_YDS",
+				PlayerName: new("Josh Allen"),
+				Side:       new("OVER"),
+				Line:       new(line),
+				Selection:  "Josh Allen Over 250.5 Pass Yds",
+				Odds:       -350,
+			})
+			require.NoError(t, err)
+			require.NoError(t, fixture.store.SetLegResult(t.Context(), leg.ID, parlay.Lost, "auto"))
+			require.NoError(t, fixture.store.SetSlipGrade(t.Context(), lostSlip.ID, parlay.Lost, db.SlipGraded))
+		}
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		body := rec.Body.String()
+		assert.Contains(t, body, `data-slump-nudge`)
+		assert.Contains(t, body, "Vig drag")
+		assert.Contains(t, body, "low-hold")
+	})
 }

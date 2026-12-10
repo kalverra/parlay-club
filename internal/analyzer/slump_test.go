@@ -100,6 +100,20 @@ func TestBuildSlumpNudgeWinlessFraming(t *testing.T) {
 func TestBuildSlumpNudgeFixableHabits(t *testing.T) {
 	t.Parallel()
 
+	t.Run("single red conflict", func(t *testing.T) {
+		t.Parallel()
+		slips := []SlumpSlipInput{
+			{SlipID: 1, Result: parlay.Lost, LegCount: 4, ParlayLetter: "B", RedConflicts: 1},
+			{SlipID: 2, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C", RedConflicts: 0},
+			{SlipID: 3, Result: parlay.Lost, LegCount: 3, ParlayLetter: "D", RedConflicts: 0},
+		}
+		nudge := BuildSlumpNudge(slips, 3)
+		require.NotNil(t, nudge)
+		assert.Contains(t, nudge.Detail, "1 Red conflict across")
+		assert.NotContains(t, nudge.Detail, "1 Red conflicts")
+		assertSlumpNudgeCopy(t, "single red conflict", nudge)
+	})
+
 	t.Run("red conflicts", func(t *testing.T) {
 		t.Parallel()
 		slips := []SlumpSlipInput{

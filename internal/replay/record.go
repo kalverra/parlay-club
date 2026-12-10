@@ -8,6 +8,8 @@ type SlipReviewSummary struct {
 	ParlayLetter  string
 	ParlayScore   int
 	TicketHoldPct float64 // implied ticket hold from vig-stack math, 0 when unknown
+	HasBloat      bool
+	HighHoldLegs  int
 	RedCodes      []string
 	GreenCodes    []string
 }
@@ -62,10 +64,25 @@ func BuildRecordGrades(dataset ReplayDataset) RecordGrades {
 						greenCodes = append(greenCodes, finding.Code)
 					}
 				}
+				var hasBloat bool
+				for _, row := range review.Parlay.Rows {
+					if row.Code == "bloat" {
+						hasBloat = true
+						break
+					}
+				}
+				highHoldLegs := 0
+				for _, leg := range legs {
+					if analyzer.LegHold(leg, week.Games) >= analyzer.HighHoldThreshold {
+						highHoldLegs++
+					}
+				}
 				grades.SlipSummaries[slip.SlipID] = SlipReviewSummary{
 					ParlayLetter:  review.Parlay.Letter,
 					ParlayScore:   review.Parlay.Score,
 					TicketHoldPct: analyzer.TicketHoldPct(legs, review.Legs, week.Games),
+					HasBloat:      hasBloat,
+					HighHoldLegs:  highHoldLegs,
 					RedCodes:      redCodes,
 					GreenCodes:    greenCodes,
 				}

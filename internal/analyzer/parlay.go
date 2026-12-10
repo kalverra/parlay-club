@@ -17,7 +17,9 @@ const (
 	parlayVigCap         = -10
 	parlayRedPenalty     = -8
 	parlayRedCap         = -20
-	parlayHighHoldPct    = 0.08
+	// HighHoldThreshold is the minimum two-way hold (8%) counted as a high-hold leg.
+	HighHoldThreshold = 0.08
+	parlayHighHoldPct = HighHoldThreshold
 	parlayStandardLegDec = 2.0
 )
 

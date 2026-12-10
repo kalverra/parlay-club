@@ -238,9 +238,10 @@ unclassified.
 
 When a group has three or more consecutive settled losses in the current season (`WON` or `PUSH` resets the streak),
 `BuildSlumpNudge` renders a non-blocking banner inside the open slip panel above `#slip-highlights`. It reads the
-trailing losing slips' Process vs. Outcome grades and construction habits from `replay.Cache` (failing soft to leg
-counts when replay grades are absent) to distinguish `Tough Beat` variance from fixable Red conflicts, heavy leg counts,
-or vig drag, and offers a one-tap **Try Safe highlights** button when the highlights strip is shown.
+trailing losing slips' Parlay grades, Red conflicts, bloat, and high-hold leg counts from `replay.Cache` alongside
+stored leg counts (failing soft to leg counts when replay grades are absent) to distinguish `Tough Beat` variance from
+fixable Red conflicts, heavy leg counts, or vig drag, and offers a one-tap **Try Safe highlights** button when Safe mode
+is suggested and the highlights strip is available.
 
 ## Offline calibration eval
 
