@@ -416,14 +416,14 @@ each athlete (with player portrait) and links to game research and player resear
 
 ## Votes
 
-Members can react to each other's picks with an up or down vote. The hub shows `▲ 2 ▼ 1` on a leg, highlights the
-viewer's own vote, and makes the tallies tap targets while the slip is `OPEN`. The owner of a leg sees the tally only,
-and once the slip leaves `OPEN` every leg is read-only: the buttons go and the tally stays.
+Members can react to each other's picks with an up or down vote. The hub shows ▲ 2 ▼ 1 on a leg, highlights the viewer's
+own vote, and makes the tallies tap targets while the slip is open. The owner of a leg sees the tally only, and once the
+slip leaves open every leg is read-only: the buttons go and the tally stays.
 
-`slips.Service.Vote` (`internal/slips`) takes the leg, the member, and `1`, `-1`, or `0` to clear. Only slip members
-vote (`ErrNotMember`), never on their own pick (`ErrOwnVote`), and only while the slip is `OPEN` (`ErrVotesClosed`).
-Kickoff does not close a vote, and reopening sets the slip back to `OPEN` so voting reopens. Voting the same value again
-changes nothing and publishes nothing. A change publishes `slip:{id}` and writes no activity entry.
+`slips.Service.Vote` takes the leg, the member, and 1, -1, or 0 to clear. Only slip members vote (`ErrNotMember`), never
+on their own pick (`ErrOwnVote`), and only while the slip is open (`ErrVotesClosed`). Kickoff does not close a vote, and
+reopening sets the slip back to open so voting reopens. Voting the same value again changes nothing and publishes
+nothing. A change publishes `slip:{id}` and writes no activity entry.
 
 A changed pick loses its votes: `UpdateLeg` deletes them in the same transaction when the canonical selection changes
 (game, market, team, canonical player, or side) or when an `OTHER` pick changes. Odds-only edits and board-synced line
@@ -431,6 +431,13 @@ or price updates on the same canonical selection (`db.SameSelection`) keep votes
 market drift. `DeleteLeg` clears them by cascade, and `RemoveMember` deletes the leaving member's votes on every leg of
 the slip in its own transaction, so the tally drops with them and rejoining starts clean. Votes are kept after the week
 for the Record Book.
+
+Members on an open slip can also vote on the group's risk posture (**Safe**, **Balanced**, or **Longshot**) in the
+**Slip risk vibe** bar above the highlights strip. Risk votes record or clear the member's preference, enforce
+membership and open status, skip no-op repeats, and publish live slip updates without an activity entry. Plurality wins
+(breaking ties toward Balanced, then Safe over Longshot; unvoted slips default to Balanced), setting the default mode
+for slip and game highlights unless an explicit risk query parameter overrides it locally. Locked and graded slips
+freeze the final tally read-only.
 
 ## Research
 
@@ -617,6 +624,7 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrOwnVote`             | The actor votes on their own leg.                         | you can't vote on your own pick               |
 | `ErrVotesClosed`         | A vote after the slip left `OPEN`.                        | votes closed once the slip was finalized      |
 | `ErrVoteInvalid`         | A value other than up, down, or clear.                    | vote must be up, down, or clear               |
+| `ErrInvalidRiskMode`     | A risk vote other than safe, balanced, longshot, or clear. | risk mode must be safe, balanced, longshot, or clear |
 | `ErrWagerStakeInvalid`   | Wager stake is not positive or finite.          | stake must be greater than $0            |
 | `ErrWagerOddsInvalid`    | Wager odds are 0 or between -99 and 99.         | odds must be -100 or lower, or +100 or higher |
 | `ErrWagerBoostInvalid`   | Wager boost is negative or non-finite.          | boost can't be negative                  |

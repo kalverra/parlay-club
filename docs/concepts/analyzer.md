@@ -216,12 +216,13 @@ says the legs move together, and a pass-and-run pair disappears. Parlay combos s
 not scored against the open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the 100 ms
 ceiling.
 
-A stateless **Safe / Balanced / Longshot** toggle and slip-hub **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar in
+A **Safe / Balanced / Longshot** toggle and slip-hub **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar in
 `highlights-strip` swap the strip in place via `GET /slips/{id}/highlights?risk=&legs=` (with optional `&game=` on
-`#pick-detail`) without changing `Price tag` grading or adding database state. When `legs` (`2`–`6`) is set on the slip
-hub, `board.OptimizeParlays` (`internal/board/optimizer.go`) runs a bounded branch-and-bound search over cached rows,
-completing existing open-slip legs without Red findings and returning only the newly suggested legs for one-tap batch
-add:
+`#pick-detail`) without changing `Price tag` grading. When the risk query parameter is omitted, slip and game highlights
+default to the slip's group risk-vote posture (defaulting to **Balanced** when unvoted); explicit risk parameters still
+act as local preview overrides. When `legs` (`2`–`6`) is set on the slip hub, `board.OptimizeParlays`
+(`internal/board/optimizer.go`) runs a bounded branch-and-bound search over cached rows, completing existing open-slip
+legs without Red findings and returning only the newly suggested legs for one-tap batch add:
 
 - **Balanced** (default) keeps the `Good Price` Value-then-payout ranking and 2- and 3-leg combos (or weights
   `ParlayGrade`, joint hit probability, ticket hold, and Green stacks when `legs` is set).

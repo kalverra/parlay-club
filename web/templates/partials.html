@@ -808,6 +808,50 @@
     </section>
   {{end}}
 
+  {{if .RiskVotes.Has}}
+    <section class="ui-card px-3.5 py-2.5 sm:px-4" data-risk-vote data-risk-resolved="{{.RiskVotes.Resolved}}">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Slip risk vibe</span>
+          <span class="text-xs text-ink-muted">
+            {{if .RiskVotes.Voted}}Group: <strong class="font-semibold text-ink">{{.RiskVotes.ResolvedLabel}}</strong>{{else}}Default: <strong class="font-semibold text-ink">{{.RiskVotes.ResolvedLabel}}</strong>{{end}}
+          </span>
+        </div>
+        {{if .RiskVotes.CanVote}}
+          <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Slip risk vote">
+            {{range .RiskVotes.Options}}
+              <form
+                hx-post="/slips/{{$.Slip.ID}}/risk-vote"
+                hx-target="#slip-panel"
+                hx-swap="outerHTML"
+              >
+                <input type="hidden" name="risk_mode" value="{{.Mode}}">
+                <button
+                  type="submit"
+                  aria-pressed="{{if .Mine}}true{{else}}false{{end}}"
+                  title="{{if .Mine}}Clear your {{.Label}} vote{{else}}Vote {{.Label}}{{end}}"
+                  class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition {{if .Mine}}border-accent bg-accent-soft text-ink{{else if .Winner}}border-line-strong bg-surface-2 text-ink{{else}}border-line bg-surface-2 text-ink-muted hover:text-ink{{end}}"
+                >
+                  <span>{{.Label}}</span>
+                  <span class="tabular-nums">{{.Count}}</span>
+                </button>
+              </form>
+            {{end}}
+          </div>
+        {{else}}
+          <div class="flex flex-wrap items-center gap-1.5" aria-label="Final slip risk vote">
+            {{range .RiskVotes.Options}}
+              <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs {{if .Winner}}border-line-strong bg-surface-2 font-semibold text-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}}">
+                <span>{{.Label}}</span>
+                <span class="tabular-nums">{{.Count}}</span>
+              </span>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+    </section>
+  {{end}}
+
   {{if .Highlights.Has}}
     {{template "highlights-strip" .Highlights}}
   {{else if .HighlightsURL}}

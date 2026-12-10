@@ -47,6 +47,7 @@ var ruleErrors = []error{
 	slips.ErrOwnVote,
 	slips.ErrVotesClosed,
 	slips.ErrVoteInvalid,
+	slips.ErrInvalidRiskMode,
 	slips.ErrWagerStakeInvalid,
 	slips.ErrWagerOddsInvalid,
 	slips.ErrWagerBoostInvalid,
@@ -108,6 +109,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/tray", h.pickTray)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
 	mux.HandleFunc("GET /slips/{id}/highlights", h.highlights)
+	mux.HandleFunc("POST /slips/{id}/risk-vote", h.voteSlipRisk)
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("POST /slips/{id}/live/refresh", h.liveRefresh)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
@@ -147,9 +149,34 @@ type SlipPage struct {
 	Create         SlipCreateView
 	Next           NextView
 	SlumpNudge     *SlumpNudgeView
+	RiskVotes      RiskVoteView
 	Highlights     HighlightsView
 	HighlightsURL  string
 	Siblings       []SiblingSlipView
+}
+
+// RiskVoteView holds the slip's group risk-tolerance vote tally and resolved
+// posture for the slip panel.
+type RiskVoteView struct {
+	Has           bool
+	CanVote       bool
+	Voted         bool
+	Resolved      string
+	ResolvedLabel string
+	Mine          string
+	Safe          int
+	Balanced      int
+	Longshot      int
+	Options       []RiskVoteOption
+}
+
+// RiskVoteOption is one selectable risk-tolerance pill in the slip panel.
+type RiskVoteOption struct {
+	Mode   string
+	Label  string
+	Count  int
+	Mine   bool
+	Winner bool
 }
 
 // SlumpNudgeView holds the losing-streak heads-up rendered on open slips.
@@ -939,7 +966,18 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	riskMode := board.ParseRiskMode(r.URL.Query().Get("risk"))
+	rawRisk := strings.TrimSpace(r.URL.Query().Get("risk"))
+	var riskMode board.RiskMode
+	if rawRisk == "" {
+		riskVotes, err := h.deps.Store.RiskVotesForSlip(ctx, slip.ID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		riskMode = slips.ResolveRiskPosture(riskVotes).Mode
+	} else {
+		riskMode = board.ParseRiskMode(rawRisk)
+	}
 	targetLegs := parseTargetLegs(r.URL.Query().Get("legs"))
 	gameID := strings.TrimSpace(r.URL.Query().Get("game"))
 	if len(boardRows) == 0 {
@@ -1498,6 +1536,43 @@ func (h *slipHandlers) voteLeg(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	slip, err := h.deps.Store.SlipByID(r.Context(), leg.SlipID)
+	if err != nil {
+		h.respondError(w, err)
+		return
+	}
+	h.renderPanel(w, r, slip)
+}
+
+// voteSlipRisk records or clears the signed-in member's risk-tolerance vote on
+// an open slip. Tapping the already-selected mode toggles it off.
+func (h *slipHandlers) voteSlipRisk(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if err := readForm(w, r); err != nil {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	mode := strings.TrimSpace(r.PostForm.Get("risk_mode"))
+	if mode != "" {
+		votes, err := h.deps.Store.RiskVotesForSlip(r.Context(), slip.ID)
+		if err != nil {
+			h.respondError(w, err)
+			return
+		}
+		for _, v := range votes {
+			if v.UserID == user.ID && v.RiskMode == mode {
+				mode = ""
+				break
+			}
+		}
+	}
+	if err := h.deps.Slips.SetRiskVote(r.Context(), user.ID, slip.ID, mode); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	slip, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
 	if err != nil {
 		h.respondError(w, err)
 		return
@@ -2292,8 +2367,10 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	}
 	games := slips.FilterGamesForSlip(allWeekGames, slip)
 
-	var entries []db.Activity
-	var votes []db.LegVote
+	var (
+		entries []db.Activity
+		votes   []db.LegVote
+	)
 	if opts.includeExtras {
 		entries, err = h.deps.Store.ActivityForSlip(ctx, slip.ID)
 		if err != nil {
@@ -2306,6 +2383,19 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	}
 
 	names, owners, viewerIsMember := slipMemberIndex(members, user.ID, hasUser)
+
+	riskVotes, err := h.loadRiskVoteView(
+		ctx,
+		slip.ID,
+		user.ID,
+		hasUser,
+		viewerIsMember,
+		slip.Status == db.SlipOpen,
+		opts.includeExtras,
+	)
+	if err != nil {
+		return SlipPage{}, err
+	}
 
 	open := slip.Status == db.SlipOpen
 	now := h.deps.now()
@@ -2447,9 +2537,93 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		Slip:           view,
 		Next:           nextView(next, slip, viewerID, games),
 		SlumpNudge:     h.loadSlumpNudge(ctx, slip, len(legs), highlightsURL != ""),
+		RiskVotes:      riskVotes,
 		HighlightsURL:  highlightsURL,
 		Siblings:       siblings,
 	}, nil
+}
+
+func (h *slipHandlers) loadRiskVoteView(
+	ctx context.Context,
+	slipID, userID int64,
+	hasUser, isMember, open, includeExtras bool,
+) (RiskVoteView, error) {
+	if !includeExtras {
+		return RiskVoteView{}, nil
+	}
+	votes, err := h.deps.Store.RiskVotesForSlip(ctx, slipID)
+	if err != nil {
+		return RiskVoteView{}, err
+	}
+	var viewerID int64
+	if hasUser {
+		viewerID = userID
+	}
+	return buildRiskVoteView(votes, viewerID, hasUser && isMember, open), nil
+}
+
+func buildRiskVoteView(votes []db.SlipRiskVote, viewerID int64, isMember, open bool) RiskVoteView {
+	posture := slips.ResolveRiskPosture(votes)
+	canVote := open && isMember
+	if !canVote && !posture.Voted {
+		return RiskVoteView{}
+	}
+	var mine string
+	if viewerID != 0 {
+		for _, v := range votes {
+			if v.UserID == viewerID {
+				mine = v.RiskMode
+				break
+			}
+		}
+	}
+	resolved := string(posture.Mode)
+	options := []RiskVoteOption{
+		{
+			Mode:   string(board.RiskSafe),
+			Label:  "Safe",
+			Count:  posture.Safe,
+			Mine:   mine == string(board.RiskSafe),
+			Winner: posture.Voted && posture.Mode == board.RiskSafe,
+		},
+		{
+			Mode:   string(board.RiskBalanced),
+			Label:  "Balanced",
+			Count:  posture.Balanced,
+			Mine:   mine == string(board.RiskBalanced),
+			Winner: posture.Voted && posture.Mode == board.RiskBalanced,
+		},
+		{
+			Mode:   string(board.RiskLongshot),
+			Label:  "Longshot",
+			Count:  posture.Longshot,
+			Mine:   mine == string(board.RiskLongshot),
+			Winner: posture.Voted && posture.Mode == board.RiskLongshot,
+		},
+	}
+	return RiskVoteView{
+		Has:           true,
+		CanVote:       canVote,
+		Voted:         posture.Voted,
+		Resolved:      resolved,
+		ResolvedLabel: riskModeLabel(posture.Mode),
+		Mine:          mine,
+		Safe:          posture.Safe,
+		Balanced:      posture.Balanced,
+		Longshot:      posture.Longshot,
+		Options:       options,
+	}
+}
+
+func riskModeLabel(mode board.RiskMode) string {
+	switch mode {
+	case board.RiskSafe:
+		return "Safe"
+	case board.RiskLongshot:
+		return "Longshot"
+	default:
+		return "Balanced"
+	}
 }
 
 func (h *slipHandlers) loadSlumpNudge(

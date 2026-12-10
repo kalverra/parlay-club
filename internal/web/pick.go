@@ -1038,6 +1038,12 @@ func (h *slipHandlers) buildPickDetail(
 		homeBook,
 	)
 	detail.CanRefresh = slip.Status == db.SlipOpen
+	riskMode := board.RiskBalanced
+	if h.deps.Store != nil {
+		if riskVotes, err := h.deps.Store.RiskVotesForSlip(ctx, slip.ID); err == nil {
+			riskMode = slips.ResolveRiskPosture(riskVotes).Mode
+		}
+	}
 	detail.Highlights = gameHighlightsView(
 		slip,
 		game.ID,
@@ -1047,7 +1053,7 @@ func (h *slipHandlers) buildPickDetail(
 		boardStats,
 		homeBook,
 		analyzerLegsForSlip(legs, nil),
-		board.RiskBalanced,
+		riskMode,
 	)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return detail

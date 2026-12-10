@@ -175,7 +175,7 @@ local override, `buildPickDetail`, and phone-first HTMX pill bar)
 Risk: medium (interactive voting UI and SSE/HTMX swap paths have partial automated coverage, verified via handler and
 template tests)
 
-- [ ] Add `POST /slips/{id}/risk-vote` (`h.voteSlipRisk`), `RiskVoteView` in `slipPageData`, default posture resolution
+- [x] Add `POST /slips/{id}/risk-vote` (`h.voteSlipRisk`), `RiskVoteView` in `slipPageData`, default posture resolution
       in `h.highlights` (preserving explicit `?risk=` overrides) and `buildPickDetail` in `internal/web/pick.go`, render
       the phone-first vote bar in `web/templates/partials.html`, add handler tests in `internal/web/slips_test.go` and
       `internal/web/pick_test.go`, and update `docs/concepts/slips.md`, `docs/concepts/analyzer.md`,

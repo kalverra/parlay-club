@@ -179,7 +179,8 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
-| `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an `OPEN` slip in `pick` | Optional `?risk=` (`safe`, `balanced`, `longshot`; default `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), and `&game=` (game-scoped `#pick-detail` strip); `highlights-strip` partial (`outerHTML` swap preserves `?risk=` and `&legs=` on `board-updated`, empty body when closed/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches, empty-mode note when a non-default mode or target leg count has no matches). |
+| `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an `OPEN` slip in `pick` | Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to the slip's resolved risk-vote posture, or `balanced` when unvoted), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), and `&game=` (game-scoped `#pick-detail` strip); `highlights-strip` partial (`outerHTML` swap preserves `?risk=` and `&legs=` on `board-updated`, empty body when closed/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches, empty-mode note when a non-default mode or target leg count has no matches). |
+| `POST /slips/{id}/risk-vote`               | Vote `safe`, `balanced`, or `longshot` (or clear) on the slip's risk posture | Panel partial (`#slip-panel`). Repeating the current vote clears it; closed slips and invalid modes are 422. |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
@@ -225,6 +226,11 @@ slips, or insufficient capacity answer 422.
 `POST /legs/{id}/vote` records an up vote (`1`), a down vote (`-1`), or a clear (`0`) on another member's leg. Voting
 again with the same value changes nothing, and a change publishes `slip:{id}` without writing an activity entry, so the
 actor's panel response and the other browsers' refresh both show the new tally. See [Slips](../concepts/slips.md#votes).
+
+`POST /slips/{id}/risk-vote` records or clears the acting member's `risk_mode` (`safe`, `balanced`, or `longshot`) on an
+`OPEN` slip; repeating the member's current mode toggles it off. Changes publish `slip:{id}` so every open browser
+refreshes `#slip-panel` and `#slip-highlights` with the updated tally and resolved group posture. See
+[Slips](../concepts/slips.md#votes).
 
 `PUT /slips/{id}/wagers/me` saves or updates the signed-in group member's personal wager on the slip (`stake`, `odds`,
 optional `boost`, optional `protection_fee`, and optional `book`), renders the `slip-wager` partial (showing a
