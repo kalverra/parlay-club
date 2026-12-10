@@ -3654,6 +3654,139 @@ func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {
 	assert.NotContains(t, body, "Cleanest builds on the board")
 }
 
+func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 5)
+	now := time.Now().UTC()
+	kickoff := gameKickoff()
+
+	gameSpecs := []struct {
+		id   string
+		home string
+		away string
+	}{
+		{id: "opt-g1", home: "BUF", away: "MIA"},
+		{id: "opt-g2", home: "KC", away: "LV"},
+		{id: "opt-g3", home: "SF", away: "SEA"},
+	}
+
+	totalLine := 44.5
+	var odds []db.Odds
+	for _, g := range gameSpecs {
+		_, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:        g.id,
+			WeekID:    fixture.week.ID,
+			HomeTeam:  g.home,
+			AwayTeam:  g.away,
+			Kickoff:   kickoff,
+			Status:    db.GameScheduled,
+			UpdatedAt: now,
+		})
+		require.NoError(t, err)
+
+		for _, book := range []string{"draftkings", "fanduel", "betmgm"} {
+			odds = append(
+				odds,
+				db.Odds{
+					GameID:     g.id,
+					Book:       book,
+					MarketType: "ML",
+					Team:       g.home,
+					Side:       "TEAM",
+					Price:      -145,
+					FetchedAt:  now,
+				},
+				db.Odds{
+					GameID:     g.id,
+					Book:       book,
+					MarketType: "ML",
+					Team:       g.away,
+					Side:       "TEAM",
+					Price:      135,
+					FetchedAt:  now,
+				},
+				db.Odds{
+					GameID:     g.id,
+					Book:       book,
+					MarketType: "TOTAL",
+					Side:       "OVER",
+					Line:       &totalLine,
+					Price:      -108,
+					FetchedAt:  now,
+				},
+				db.Odds{
+					GameID:     g.id,
+					Book:       book,
+					MarketType: "TOTAL",
+					Side:       "UNDER",
+					Line:       &totalLine,
+					Price:      -108,
+					FetchedAt:  now,
+				},
+			)
+		}
+	}
+	_, err := fixture.store.UpsertOdds(t.Context(), odds)
+	require.NoError(t, err)
+
+	getHighlights := func(query string) string {
+		rec := httptest.NewRecorder()
+		path := fmt.Sprintf("/slips/%d/highlights%s", fixture.slip.ID, query)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+
+	// Empty 5-leg slip with ?risk=safe&legs=5 builds a 5-leg Safe combo and preserves both params.
+	emptyBody := getHighlights("?risk=safe&legs=5")
+	assert.Contains(t, emptyBody, `data-risk-active="safe"`)
+	assert.Contains(t, emptyBody, `data-target-legs="5"`)
+	assert.Contains(t, emptyBody, `data-legs-toggle`)
+	assert.Contains(t, emptyBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=safe&amp;legs=5"`, fixture.slip.ID))
+	assert.Contains(
+		t,
+		emptyBody,
+		fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=longshot&amp;legs=5"`, fixture.slip.ID),
+	)
+	assert.Contains(t, emptyBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=safe"`, fixture.slip.ID))
+	assert.Contains(t, emptyBody, "5-leg Safe build")
+	assert.Contains(t, emptyBody, "Add all 5")
+
+	// Invalid/out-of-range legs falls back to Auto (target-legs 0).
+	invalidBody := getHighlights("?risk=balanced&legs=9")
+	assert.Contains(t, invalidBody, `data-target-legs="0"`)
+
+	// Balanced + impossible legs=6 (only 6 unique line groups with max 2 per game, or if empty) keeps toggle visible.
+	// Add 2 legs to the slip so 3 slots remain; ?risk=safe&legs=5 completes to 5 legs with 3 new legs.
+	addResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID), url.Values{
+		"legs[0][game_id]":     {"opt-g1"},
+		"legs[0][market_type]": {"ML"},
+		"legs[0][team]":        {"BUF"},
+		"legs[0][side]":        {"TEAM"},
+		"legs[0][odds]":        {"-145"},
+		"legs[1][game_id]":     {"opt-g2"},
+		"legs[1][market_type]": {"ML"},
+		"legs[1][team]":        {"KC"},
+		"legs[1][side]":        {"TEAM"},
+		"legs[1][odds]":        {"-145"},
+	})
+	require.Equal(t, http.StatusOK, addResp.Code, addResp.Body.String())
+
+	partialBody := getHighlights("?risk=safe&legs=5")
+	assert.Contains(t, partialBody, `data-target-legs="5"`)
+	assert.Contains(t, partialBody, "Complete to 5 legs")
+	assert.Contains(t, partialBody, "Add all 3")
+	assert.Contains(t, partialBody, `name="legs[2][game_id]"`)
+	assert.NotContains(t, partialBody, `name="legs[3][game_id]"`)
+
+	// Balanced mode with no matching combos for legs=2 (already 2 legs on slip) still renders controls so the user can switch.
+	noMatchBody := getHighlights("?risk=balanced&legs=2")
+	assert.Contains(t, noMatchBody, `data-target-legs="2"`)
+	assert.Contains(t, noMatchBody, "No plays match this mode right now.")
+}
+
 func TestSlipSlumpNudge(t *testing.T) {
 	t.Parallel()
 

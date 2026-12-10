@@ -2307,6 +2307,7 @@ func gameHighlightsView(
 		pickFromURL(slip.ID, gameID),
 		len(slipLegs) > 0,
 		riskMode,
+		0,
 		gameID,
 	)
 	view.SlipID = slip.ID

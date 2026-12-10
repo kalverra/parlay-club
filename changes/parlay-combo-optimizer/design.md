@@ -176,7 +176,7 @@ toggles in `partials.html`)
 Risk: low (read-only highlights swap reusing the existing atomic `POST /slips/{id}/legs/batch` path, covered by handler
 tests)
 
-- [ ] Add `legs` query parsing (`2`–`6`) in `internal/web/slips.go` (`h.highlights` and `h.slipHighlights`) to invoke
+- [x] Add `legs` query parsing (`2`–`6`) in `internal/web/slips.go` (`h.highlights` and `h.slipHighlights`) to invoke
   `board.OptimizeParlays` when requested, add the phone-first `Auto | 2 | 3 | 4 | 5 | 6` toggle bar to
   `"highlights-strip"` in `web/templates/partials.html` preserving `?risk=&legs=`, add handler tests in
   `internal/web/slips_test.go`, and update `docs/concepts/analyzer.md` and `docs/reference/routes.md`.

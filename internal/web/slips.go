@@ -168,6 +168,7 @@ type HighlightsView struct {
 	FromBoard         bool
 	BestFits          bool
 	RiskMode          string
+	TargetLegs        int
 	GameID            string
 	HighlightsBaseURL string
 	RemainingSlots    int
@@ -939,12 +940,14 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	riskMode := board.ParseRiskMode(r.URL.Query().Get("risk"))
+	targetLegs := parseTargetLegs(r.URL.Query().Get("legs"))
 	gameID := strings.TrimSpace(r.URL.Query().Get("game"))
 	if len(boardRows) == 0 {
 		if gameID == "" {
 			h.renderPartial(w, "highlights-strip", HighlightsView{
-				SlipID:   slip.ID,
-				RiskMode: string(riskMode),
+				SlipID:     slip.ID,
+				RiskMode:   string(riskMode),
+				TargetLegs: targetLegs,
 			})
 			return
 		}
@@ -978,7 +981,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		h.renderPartial(w, "highlights-strip", view)
 		return
 	}
-	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need, riskMode)
+	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need, riskMode, targetLegs)
 	h.renderPartial(w, "highlights-strip", view)
 }
 
@@ -2705,6 +2708,14 @@ func slipLegSplitLines(rows []board.Row, legs []db.Leg, homeBook string) map[int
 	return splitLines
 }
 
+func parseTargetLegs(raw string) int {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || n < 2 || n > 6 {
+		return 0
+	}
+	return n
+}
+
 func (h *slipHandlers) slipHighlights(
 	ctx context.Context,
 	slip db.Slip,
@@ -2716,6 +2727,7 @@ func (h *slipHandlers) slipHighlights(
 	now time.Time,
 	remainingSlots int,
 	riskMode board.RiskMode,
+	targetLegs int,
 ) HighlightsView {
 	if len(games) == 0 || len(rows) == 0 || remainingSlots <= 0 {
 		return HighlightsView{}
@@ -2723,11 +2735,23 @@ func (h *slipHandlers) slipHighlights(
 
 	slipLegs := analyzerLegsForSlip(legs, names)
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
-	set := board.SelectHighlights(rows, boardGames, boardStats, board.HighlightOptions{
-		ExcludePicked: true,
-		RiskMode:      riskMode,
-		SlipLegs:      slipLegs,
-	})
+	var set board.HighlightSet
+	if targetLegs > 0 {
+		set = board.HighlightSet{
+			Parlays: board.OptimizeParlays(rows, boardGames, board.OptimizeOptions{
+				TargetLegs:    targetLegs,
+				ExcludePicked: true,
+				RiskMode:      riskMode,
+				SlipLegs:      slipLegs,
+			}),
+		}
+	} else {
+		set = board.SelectHighlights(rows, boardGames, boardStats, board.HighlightOptions{
+			ExcludePicked: true,
+			RiskMode:      riskMode,
+			SlipLegs:      slipLegs,
+		})
+	}
 	view := highlightsView(
 		set,
 		remainingSlots,
@@ -2736,6 +2760,7 @@ func (h *slipHandlers) slipHighlights(
 		fmt.Sprintf("/slips/%d", slip.ID),
 		len(slipLegs) > 0,
 		riskMode,
+		targetLegs,
 		"",
 	)
 	view.SlipID = slip.ID
@@ -2760,12 +2785,13 @@ func highlightsView(
 	from string,
 	bestFits bool,
 	riskMode board.RiskMode,
+	targetLegs int,
 	gameID string,
 ) HighlightsView {
 	resolvedMode := board.ParseRiskMode(string(riskMode))
 	baseURL := fmt.Sprintf("/slips/%d/highlights", slipID)
 	if len(set.Legs) == 0 && len(set.Parlays) == 0 {
-		if resolvedMode == board.RiskBalanced {
+		if resolvedMode == board.RiskBalanced && targetLegs == 0 {
 			return HighlightsView{}
 		}
 		return HighlightsView{
@@ -2773,6 +2799,7 @@ func highlightsView(
 			FromBoard:         gameID != "",
 			BestFits:          bestFits,
 			RiskMode:          string(resolvedMode),
+			TargetLegs:        targetLegs,
 			GameID:            gameID,
 			HighlightsBaseURL: baseURL,
 			RemainingSlots:    remainingSlots,
@@ -2804,6 +2831,7 @@ func highlightsView(
 		Has:               true,
 		BestFits:          bestFits,
 		RiskMode:          string(resolvedMode),
+		TargetLegs:        targetLegs,
 		GameID:            gameID,
 		HighlightsBaseURL: baseURL,
 		RemainingSlots:    remainingSlots,
