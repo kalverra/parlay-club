@@ -1,0 +1,318 @@
+package board_test
+
+import (
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/board"
+	"github.com/kalverra/parlay-club/internal/parlay"
+)
+
+func optimizerFixture() ([]board.Row, map[string]analyzer.Game) {
+	rows := make([]board.Row, 0, 32)
+	games := make(map[string]analyzer.Game, 6)
+
+	for gIdx := range 6 {
+		gid := fmt.Sprintf("g%d", gIdx)
+		home := fmt.Sprintf("H%d", gIdx)
+		away := fmt.Sprintf("A%d", gIdx)
+		games[gid] = analyzer.Game{
+			ID:   gid,
+			Home: home,
+			Away: away,
+		}
+
+		// High-probability safe-friendly legs (-145 -> ~59% implied) with Good value.
+		safePlayer := fmt.Sprintf("Safe WR %d", gIdx)
+		rows = append(rows, board.Row{
+			GameID:     gid,
+			Market:     "RECEPTIONS",
+			Team:       home,
+			PlayerID:   fmt.Sprintf("p_safe_%d", gIdx),
+			PlayerName: safePlayer,
+			Position:   "WR",
+			Side:       "OVER",
+			Line:       new(4.5),
+			Odds:       -145,
+		})
+		addQuoteWithImplied(games, gid, "RECEPTIONS", home, safePlayer, 4.5, 0.65)
+
+		// Balanced / standard legs (-110 -> ~52% implied) with Good value.
+		balPlayer := fmt.Sprintf("Bal WR %d", gIdx)
+		rows = append(rows, board.Row{
+			GameID:     gid,
+			Market:     "REC_YDS",
+			Team:       away,
+			PlayerID:   fmt.Sprintf("p_bal_%d", gIdx),
+			PlayerName: balPlayer,
+			Position:   "WR",
+			Side:       "OVER",
+			Line:       new(55.5),
+			Odds:       -110,
+		})
+		addQuoteWithImplied(games, gid, "REC_YDS", away, balPlayer, 55.5, 0.59)
+
+		// Longshot legs (+220 -> ~31% implied) with Good value.
+		longPlayer := fmt.Sprintf("Long RB %d", gIdx)
+		rows = append(rows, board.Row{
+			GameID:     gid,
+			Market:     "ANYTIME_TD",
+			Team:       home,
+			PlayerID:   fmt.Sprintf("p_long_%d", gIdx),
+			PlayerName: longPlayer,
+			Position:   "RB",
+			Side:       "OVER",
+			Line:       new(0.5),
+			Odds:       220,
+		})
+		addQuoteWithImplied(games, gid, "ANYTIME_TD", home, longPlayer, 0.5, 0.39)
+	}
+
+	return rows, games
+}
+
+func assertNoRedLint(t *testing.T, legs []analyzer.Leg, games map[string]analyzer.Game) {
+	t.Helper()
+	for _, f := range analyzer.Lint(legs, games) {
+		assert.NotEqual(t, analyzer.LintRed, f.Severity, "unexpected Red lint: %s (%s)", f.Title, f.Detail)
+	}
+}
+
+func TestOptimizeParlaysTargetLengthsAndModes(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+	modes := []board.RiskMode{board.RiskSafe, board.RiskBalanced, board.RiskLongshot}
+
+	for _, mode := range modes {
+		for target := 2; target <= 6; target++ {
+			t.Run(fmt.Sprintf("%s/%d-legs", mode, target), func(t *testing.T) {
+				t.Parallel()
+
+				parlays := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+					TargetLegs: target,
+					RiskMode:   mode,
+				})
+				require.NotEmpty(t, parlays, "expected combos for mode=%s target=%d", mode, target)
+				assert.LessOrEqual(t, len(parlays), 2)
+
+				for _, p := range parlays {
+					assert.Len(t, p.Legs, target)
+					assert.NotEmpty(t, p.Grade.Letter)
+					assert.NotEmpty(t, p.Label)
+
+					seenPlayers := make(map[string]bool)
+					analyzerLegs := make([]analyzer.Leg, 0, len(p.Legs))
+					for i, leg := range p.Legs {
+						assert.NotEqual(t, analyzer.PriceTagRipOff, leg.Report.Value.Tag)
+						if leg.Row.PlayerID != "" {
+							assert.False(t, seenPlayers[leg.Row.PlayerID], "duplicate player %s", leg.Row.PlayerID)
+							seenPlayers[leg.Row.PlayerID] = true
+						}
+						al := board.RowToAnalyzerLeg(leg.Row)
+						al.ID = int64(i + 1)
+						analyzerLegs = append(analyzerLegs, al)
+					}
+					assertNoRedLint(t, analyzerLegs, games)
+				}
+			})
+		}
+	}
+}
+
+func TestOptimizeParlaysPartiallyFilledSlip(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+	// Add a favorite -7.5 spread on g0 and a conflicting g0 TOTAL UNDER so the
+	// optimizer must avoid Red conflicts with the open slip.
+	rows = append(rows,
+		board.Row{
+			GameID: "g0",
+			Market: "TOTAL",
+			Side:   "UNDER",
+			Line:   new(44.5),
+			Odds:   -105,
+		},
+	)
+	games["g0"] = analyzer.Game{
+		ID:     "g0",
+		Home:   "H0",
+		Away:   "A0",
+		Quotes: games["g0"].Quotes,
+	}
+
+	slipLegs := []analyzer.Leg{
+		{
+			ID:     1,
+			GameID: "g0",
+			Market: "SPREAD",
+			Team:   "H0",
+			Side:   "TEAM",
+			Line:   new(-7.5),
+			Odds:   -110,
+		},
+		{
+			ID:         2,
+			GameID:     "g1",
+			Market:     "RECEPTIONS",
+			Team:       "H1",
+			PlayerID:   "p_safe_1",
+			PlayerName: "Safe WR 1",
+			Position:   "WR",
+			Side:       "OVER",
+			Line:       new(4.5),
+			Odds:       -145,
+		},
+	}
+
+	parlays := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		TargetLegs: 5,
+		RiskMode:   board.RiskSafe,
+		SlipLegs:   slipLegs,
+	})
+	require.NotEmpty(t, parlays)
+
+	for _, p := range parlays {
+		assert.Len(t, p.Legs, 3, "should return only the 3 newly added legs")
+		assert.Contains(t, p.Label, "Complete to 5 legs")
+		assert.NotEmpty(t, p.Grade.Letter)
+
+		combined := make([]analyzer.Leg, 0, 5)
+		combined = append(combined, slipLegs...)
+		parlayLegs := make([]parlay.Leg, 0, 5)
+		for _, sl := range slipLegs {
+			parlayLegs = append(parlayLegs, parlay.Leg{
+				Decimal: parlay.AmericanToDecimal(sl.Odds),
+				Result:  parlay.Pending,
+			})
+		}
+		for i, added := range p.Legs {
+			assert.NotEqual(t, "p_safe_1", added.Row.PlayerID, "must not duplicate existing slip leg")
+			al := board.RowToAnalyzerLeg(added.Row)
+			al.ID = int64(len(slipLegs) + i + 1)
+			combined = append(combined, al)
+			parlayLegs = append(parlayLegs, parlay.Leg{
+				Decimal: parlay.AmericanToDecimal(added.Row.Odds),
+				Result:  parlay.Pending,
+			})
+		}
+		assertNoRedLint(t, combined, games)
+
+		expectedOdds := parlay.DecimalToAmerican(parlay.CombinedOdds(parlayLegs))
+		assert.Equal(t, expectedOdds, p.CombinedOdds)
+	}
+}
+
+func TestOptimizeParlaysSafeFavorsHitProbAndLowHoldOverLongshot(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+
+	safeBuilds := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		TargetLegs: 4,
+		RiskMode:   board.RiskSafe,
+	})
+	longshotBuilds := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		TargetLegs: 4,
+		RiskMode:   board.RiskLongshot,
+	})
+	require.NotEmpty(t, safeBuilds)
+	require.NotEmpty(t, longshotBuilds)
+
+	jointProb := func(p board.ParlayHighlight) float64 {
+		prob := 1.0
+		for _, leg := range p.Legs {
+			prob *= leg.Report.Hit.Prob
+		}
+		return prob
+	}
+	holdPct := func(p board.ParlayHighlight) float64 {
+		legs := make([]analyzer.Leg, len(p.Legs))
+		reports := make([]analyzer.LegReport, len(p.Legs))
+		for i, l := range p.Legs {
+			legs[i] = board.RowToAnalyzerLeg(l.Row)
+			reports[i] = l.Report
+		}
+		return analyzer.TicketHoldPct(legs, reports, games)
+	}
+
+	assert.Greater(t, jointProb(safeBuilds[0]), jointProb(longshotBuilds[0]))
+	assert.LessOrEqual(t, holdPct(safeBuilds[0]), holdPct(longshotBuilds[0])+0.02)
+	assert.Less(
+		t,
+		parlay.AmericanToDecimal(safeBuilds[0].CombinedOdds),
+		parlay.AmericanToDecimal(longshotBuilds[0].CombinedOdds),
+	)
+}
+
+func TestOptimizeParlaysFailSoftAndDeterminism(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+
+	assert.Nil(t, board.OptimizeParlays(rows, games, board.OptimizeOptions{TargetLegs: 1}))
+	assert.Nil(t, board.OptimizeParlays(rows, games, board.OptimizeOptions{TargetLegs: 7}))
+	assert.Nil(t, board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		TargetLegs: 3,
+		SlipLegs: []analyzer.Leg{
+			{GameID: "g0", Market: "SPREAD", Team: "H0", Side: "TEAM", Odds: -110},
+			{GameID: "g1", Market: "SPREAD", Team: "H1", Side: "TEAM", Odds: -110},
+			{GameID: "g2", Market: "SPREAD", Team: "H2", Side: "TEAM", Odds: -110},
+		},
+	}))
+	assert.Nil(t, board.OptimizeParlays(rows[:1], games, board.OptimizeOptions{TargetLegs: 5}))
+
+	first := board.OptimizeParlays(rows, games, board.OptimizeOptions{TargetLegs: 4, RiskMode: board.RiskBalanced})
+	second := board.OptimizeParlays(rows, games, board.OptimizeOptions{TargetLegs: 4, RiskMode: board.RiskBalanced})
+	assert.Equal(t, first, second)
+}
+
+// TestOptimizeParlaysLatencyBudget verifies 5-leg and 6-leg optimization over
+// a full 16-game NFL slate stays well under the 100ms local budget.
+//
+//nolint:paralleltest // Wall-clock latency budget test must not contend with parallel tests for CPU.
+func TestOptimizeParlaysLatencyBudget(t *testing.T) {
+	rows, games, _ := fullSlateHighlightFixture()
+
+	// Warm lazy loads so they do not land inside the timed runs.
+	board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		TargetLegs:    5,
+		ExcludePicked: true,
+		RiskMode:      board.RiskBalanced,
+	})
+
+	budget := 100 * time.Millisecond
+	if os.Getenv("CI") != "" {
+		budget = 250 * time.Millisecond
+	}
+
+	for _, target := range []int{5, 6} {
+		for _, mode := range []board.RiskMode{board.RiskSafe, board.RiskBalanced, board.RiskLongshot} {
+			opts := board.OptimizeOptions{
+				TargetLegs:    target,
+				ExcludePicked: true,
+				RiskMode:      mode,
+			}
+			var best time.Duration
+			for i := range 3 {
+				start := time.Now()
+				out := board.OptimizeParlays(rows, games, opts)
+				elapsed := time.Since(start)
+				assert.LessOrEqual(t, len(out), 2)
+				if i == 0 || elapsed < best {
+					best = elapsed
+				}
+			}
+			if !boardRaceDetectorEnabled {
+				assert.Less(t, best, budget, "target=%d mode=%q exceeded latency budget", target, mode)
+			}
+		}
+	}
+}

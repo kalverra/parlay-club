@@ -1,6 +1,6 @@
 ---
 slug: parlay-combo-optimizer
-status: designed
+status: implementing
 created: "2026-12-10"
 summary: Add a deterministic plain-Go combinatorial optimizer that builds or completes target-size parlays from cached board signals to balance Hit chance, low ticket hold, and Construction linter fit.
 accepted_by:

@@ -394,7 +394,11 @@ func TestBuildRecordGradesBloatAndHighHold(t *testing.T) {
 						SlipID: 11,
 						Result: parlay.Lost,
 						Legs: []replay.ReplayedLeg{
-							{Leg: highHoldLeg, Result: parlay.Lost, DecimalOdds: parlay.AmericanToDecimal(highHoldLeg.Odds)},
+							{
+								Leg:         highHoldLeg,
+								Result:      parlay.Lost,
+								DecimalOdds: parlay.AmericanToDecimal(highHoldLeg.Odds),
+							},
 						},
 					},
 				},

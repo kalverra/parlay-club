@@ -8,18 +8,18 @@ import (
 )
 
 const (
-	parlayBloatMinLegs   = 4
-	parlayBloatFreeLegs  = 3
-	parlayBloatPerLeg    = -3
-	parlayBloatCap       = -15
-	parlayBloatMaxMult   = 1.55
-	parlayVigFreePct     = 25.0
-	parlayVigCap         = -10
-	parlayRedPenalty     = -8
-	parlayRedCap         = -20
+	parlayBloatMinLegs  = 4
+	parlayBloatFreeLegs = 3
+	parlayBloatPerLeg   = -3
+	parlayBloatCap      = -15
+	parlayBloatMaxMult  = 1.55
+	parlayVigFreePct    = 25.0
+	parlayVigCap        = -10
+	parlayRedPenalty    = -8
+	parlayRedCap        = -20
 	// HighHoldThreshold is the minimum two-way hold (8%) counted as a high-hold leg.
-	HighHoldThreshold = 0.08
-	parlayHighHoldPct = HighHoldThreshold
+	HighHoldThreshold    = 0.08
+	parlayHighHoldPct    = HighHoldThreshold
 	parlayStandardLegDec = 2.0
 )
 

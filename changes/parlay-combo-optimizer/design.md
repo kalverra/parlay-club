@@ -163,7 +163,7 @@ distinct-build deduplication, and strict latency budgets)
 Risk: low (pure function over cached board structs with no I/O or schema impact, verified by deterministic unit and
 latency-budget tests)
 
-- [ ] Implement `OptimizeOptions` and `OptimizeParlays` in `internal/board/optimizer.go` supporting 2–6 target legs on
+- [x] Implement `OptimizeOptions` and `OptimizeParlays` in `internal/board/optimizer.go` supporting 2–6 target legs on
   empty or partially filled open slips across `RiskSafe`, `RiskBalanced`, and `RiskLongshot`, enforcing `LintRed`
   exclusion, per-game/per-player caps, and `maxLeafEvaluations` bounds, with unit tests and
   `TestOptimizeParlaysLatencyBudget` in `internal/board/optimizer_test.go`.
