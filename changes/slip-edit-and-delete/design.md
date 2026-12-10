@@ -232,7 +232,7 @@ Record Book cache invalidation)
       `DeleteSlip` with `push_log` cleanup and recurring-week skip recording, `SkippedScheduleIDsForWeek`, and
       `ErrSlipNameTaken` mapping in `UpdateSlip`), and update `slips.EnsureWeekSlips` to honor skipped weeks, with DB
       and `EnsureWeekSlips` tests covering cascades and same-week vs. next-week generation.
-- [ ] Add `EvaluateManageImpact` and `slips.Service` methods (`RenameSlip`, `UpdateSlipSettings`, `DeleteSlip` with
+- [x] Add `EvaluateManageImpact` and `slips.Service` methods (`RenameSlip`, `UpdateSlipSettings`, `DeleteSlip` with
       server-side `TierHigh` name verification and `onGradeChange` invalidation on graded deletes) in `internal/slips`,
       with unit and integration tests covering all friction tiers, stale-tier races, and leg/member/scope safety
       invariants.

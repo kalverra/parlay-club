@@ -45,6 +45,12 @@ var (
 	ErrVoteInvalid = errors.New("vote must be up, down, or clear")
 	// ErrInvalidRiskMode is returned when a risk vote is not safe, balanced, longshot, or clear.
 	ErrInvalidRiskMode = errors.New("risk mode must be safe, balanced, longshot, or clear")
+	// ErrScopeDropsLegs is returned when a slate scope or custom game change would
+	// exclude a game that already has legs on the slip.
+	ErrScopeDropsLegs = errors.New("remove legs from dropped games first")
+	// ErrDeleteConfirmMismatch is returned when a high-friction delete does not
+	// match the slip's name.
+	ErrDeleteConfirmMismatch = errors.New("type the slip name to confirm deletion")
 )
 
 // Publisher tells live listeners that a slip changed. *live.Hub implements it.
