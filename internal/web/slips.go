@@ -146,9 +146,18 @@ type SlipPage struct {
 	Creating       bool
 	Create         SlipCreateView
 	Next           NextView
+	SlumpNudge     *SlumpNudgeView
 	Highlights     HighlightsView
 	HighlightsURL  string
 	Siblings       []SiblingSlipView
+}
+
+// SlumpNudgeView holds the losing-streak heads-up rendered on open slips.
+type SlumpNudgeView struct {
+	Headline       string
+	Detail         string
+	Levers         []string
+	ShowSafeButton bool
 }
 
 // HighlightsView is the phone-first strip of A-grade single legs and parlay
@@ -2434,9 +2443,71 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		NextKickoffISO: nextKickoffISO,
 		Slip:           view,
 		Next:           nextView(next, slip, viewerID, games),
+		SlumpNudge:     h.loadSlumpNudge(ctx, slip, len(legs), highlightsURL != ""),
 		HighlightsURL:  highlightsURL,
 		Siblings:       siblings,
 	}, nil
+}
+
+func (h *slipHandlers) loadSlumpNudge(
+	ctx context.Context,
+	slip db.Slip,
+	openSlipLegs int,
+	hasHighlights bool,
+) *SlumpNudgeView {
+	if slip.Status != db.SlipOpen || h.deps.Store == nil {
+		return nil
+	}
+	week, err := h.deps.Store.WeekByID(ctx, slip.WeekID)
+	if err != nil {
+		return nil
+	}
+	gradedSlips, err := h.deps.Store.GradedSlipsForGroupSeason(ctx, slip.GroupID, week.Season)
+	if err != nil {
+		return nil
+	}
+	var streakIDs []int64
+	for _, gs := range gradedSlips {
+		switch gs.Slip.Result {
+		case parlay.Won, parlay.Push:
+			streakIDs = streakIDs[:0]
+		case parlay.Lost:
+			streakIDs = append(streakIDs, gs.Slip.ID)
+		}
+	}
+	if len(streakIDs) < analyzer.MinSlumpStreak {
+		return nil
+	}
+
+	legsBySlip, _ := h.deps.Store.LegsForSlips(ctx, streakIDs)
+	grades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
+
+	inputs := make([]analyzer.SlumpSlipInput, 0, len(gradedSlips))
+	for _, gs := range gradedSlips {
+		input := analyzer.SlumpSlipInput{
+			SlipID:   gs.Slip.ID,
+			Result:   gs.Slip.Result,
+			LegCount: len(legsBySlip[gs.Slip.ID]),
+		}
+		if summary, ok := grades.SlipSummaries[gs.Slip.ID]; ok {
+			input.ParlayLetter = summary.ParlayLetter
+			input.RedConflicts = len(summary.RedCodes)
+		} else if letter := grades.Slips[gs.Slip.ID]; letter != "" {
+			input.ParlayLetter = letter
+		}
+		inputs = append(inputs, input)
+	}
+
+	nudge := analyzer.BuildSlumpNudge(inputs, openSlipLegs)
+	if nudge == nil {
+		return nil
+	}
+	return &SlumpNudgeView{
+		Headline:       nudge.Headline,
+		Detail:         nudge.Detail,
+		Levers:         nudge.Levers,
+		ShowSafeButton: nudge.SuggestSafe && hasHighlights,
+	}
 }
 
 func activityViews(entries []db.Activity) []ActivityView {

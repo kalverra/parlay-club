@@ -164,7 +164,7 @@ wiring to `#slip-highlights`)
 Risk: low (read-only derived banner on open slips only, guarded by streak threshold so non-slumping groups incur zero
 replay overhead, covered by HTTP handler tests)
 
-- [ ] Wire `BuildSlumpNudge` into `slipPageData` in `internal/web/slips.go` (open slips only, skipping replay lookup
+- [x] Wire `BuildSlumpNudge` into `slipPageData` in `internal/web/slips.go` (open slips only, skipping replay lookup
       when `currentLoss < MinSlumpStreak`), render the phone-first slump banner with the HTMX Safe-highlights button in
       `web/templates/partials.html`, add handler tests in `internal/web/slips_test.go`, and document the slump heads-up
       in `docs/concepts/analyzer.md`.

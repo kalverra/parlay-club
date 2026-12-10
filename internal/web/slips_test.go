@@ -3653,3 +3653,141 @@ func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {
 	assert.Contains(t, body, `hx-swap="outerHTML"`)
 	assert.NotContains(t, body, "Cleanest builds on the board")
 }
+
+func TestSlipSlumpNudge(t *testing.T) {
+	t.Parallel()
+
+	t.Run("open slip with 3 straight losses renders banner and safe button", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		addGame(t, fixture, gameKickoff())
+
+		for i := 1; i <= 3; i++ {
+			lostSlip, err := fixture.store.CreateSlip(
+				t.Context(),
+				fixture.group.ID,
+				fixture.week.ID,
+				nil,
+				fmt.Sprintf("Lost %d", i),
+				db.SlateScopeFullWeek,
+				2,
+				[]int64{fixture.user.ID},
+			)
+			require.NoError(t, err)
+			require.NoError(t, fixture.store.SetSlipGrade(t.Context(), lostSlip.ID, parlay.Lost, db.SlipGraded))
+		}
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		body := rec.Body.String()
+		assert.Contains(t, body, `data-slump-nudge`)
+		assert.Contains(t, body, "0-3 skid so far")
+		assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=safe"`, fixture.slip.ID))
+		assert.Contains(t, body, `hx-target="#slip-highlights"`)
+		assert.Contains(t, body, "Try Safe highlights")
+	})
+
+	t.Run("locked or graded slip never renders slump banner", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 1)
+		addGame(t, fixture, gameKickoff())
+
+		for i := 1; i <= 3; i++ {
+			lostSlip, err := fixture.store.CreateSlip(
+				t.Context(),
+				fixture.group.ID,
+				fixture.week.ID,
+				nil,
+				fmt.Sprintf("Lost %d", i),
+				db.SlateScopeFullWeek,
+				1,
+				[]int64{fixture.user.ID},
+			)
+			require.NoError(t, err)
+			require.NoError(t, fixture.store.SetSlipGrade(t.Context(), lostSlip.ID, parlay.Lost, db.SlipGraded))
+		}
+
+		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), `data-slump-nudge`)
+
+		require.NoError(t, fixture.store.SetSlipGrade(t.Context(), fixture.slip.ID, parlay.Lost, db.SlipGraded))
+		recGraded := httptest.NewRecorder()
+		reqGraded := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(recGraded, reqGraded)
+		require.Equal(t, http.StatusOK, recGraded.Code, recGraded.Body.String())
+		assert.NotContains(t, recGraded.Body.String(), `data-slump-nudge`)
+	})
+
+	t.Run("recent win or push resets streak and hides banner", func(t *testing.T) {
+		t.Parallel()
+
+		for _, resetResult := range []parlay.Result{parlay.Won, parlay.Push} {
+			fixture := newSlipFixture(t, 2)
+			addGame(t, fixture, gameKickoff())
+
+			for i := 1; i <= 3; i++ {
+				lostSlip, err := fixture.store.CreateSlip(
+					t.Context(),
+					fixture.group.ID,
+					fixture.week.ID,
+					nil,
+					fmt.Sprintf("Lost %d", i),
+					db.SlateScopeFullWeek,
+					2,
+					[]int64{fixture.user.ID},
+				)
+				require.NoError(t, err)
+				require.NoError(t, fixture.store.SetSlipGrade(t.Context(), lostSlip.ID, parlay.Lost, db.SlipGraded))
+			}
+
+			resetSlip, err := fixture.store.CreateSlip(
+				t.Context(),
+				fixture.group.ID,
+				fixture.week.ID,
+				nil,
+				"Reset Slip",
+				db.SlateScopeFullWeek,
+				2,
+				[]int64{fixture.user.ID},
+			)
+			require.NoError(t, err)
+			require.NoError(t, fixture.store.SetSlipGrade(t.Context(), resetSlip.ID, resetResult, db.SlipGraded))
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(
+				t.Context(),
+				http.MethodGet,
+				fmt.Sprintf("/slips/%d", fixture.slip.ID),
+				nil,
+			)
+			fixture.handler.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.NotContains(t, rec.Body.String(), `data-slump-nudge`)
+		}
+	})
+}

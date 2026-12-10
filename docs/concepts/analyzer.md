@@ -5,7 +5,7 @@ type: concept
 summary: How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, and a construction linter across the slip panel, tray, board, research, and highlights.
 tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, board, research, highlights, market, hold, odds, tone, slips, tray]
 budget:
-  max_lines: 290
+  max_lines: 305
   max_spans_per_100_lines: 70
   reason: Covers the five review outputs, the linter table, and every surface that renders them in one concept doc.
 ---
@@ -233,6 +233,14 @@ to separate build quality from variance: `A`–`B` grades yield **Clean Hit** (W
 grades yield **Total Bailout** (Won) or **Book Donation** (Lost). `ClassifyProcessResult` computes this 2×2 from
 leak-free grades the replay cache rebuilds from the odds archive. Pushed, voided, pending, and ungraded entries stay
 unclassified.
+
+## Slump heads-up
+
+When a group has three or more consecutive settled losses in the current season (`WON` or `PUSH` resets the streak),
+`BuildSlumpNudge` renders a non-blocking banner inside the open slip panel above `#slip-highlights`. It reads the
+trailing losing slips' Process vs. Outcome grades and construction habits from `replay.Cache` (failing soft to leg
+counts when replay grades are absent) to distinguish `Tough Beat` variance from fixable Red conflicts, heavy leg counts,
+or vig drag, and offers a one-tap **Try Safe highlights** button when the highlights strip is shown.
 
 ## Offline calibration eval
 
