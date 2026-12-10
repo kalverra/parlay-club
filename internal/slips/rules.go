@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
@@ -42,6 +43,8 @@ var (
 	ErrVotesClosed = errors.New("votes closed once the slip was finalized")
 	// ErrVoteInvalid is returned when a vote is not up, down, or clear.
 	ErrVoteInvalid = errors.New("vote must be up, down, or clear")
+	// ErrInvalidRiskMode is returned when a risk vote is not safe, balanced, longshot, or clear.
+	ErrInvalidRiskMode = errors.New("risk mode must be safe, balanced, longshot, or clear")
 )
 
 // Publisher tells live listeners that a slip changed. *live.Hub implements it.
@@ -210,6 +213,9 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, slipID, userID int6
 			}
 		}
 		if err := tx.DeleteUserVotesForSlip(ctx, slipID, userID); err != nil {
+			return err
+		}
+		if err := tx.DeleteUserRiskVotesForSlip(ctx, slipID, userID); err != nil {
 			return err
 		}
 		if err := tx.RemoveSlipMember(ctx, slipID, userID); err != nil {
@@ -844,6 +850,101 @@ func (s *Service) Vote(ctx context.Context, actorID, legID int64, value int) err
 	})
 	if err != nil {
 		return fmt.Errorf("vote on leg %d: %w", legID, err)
+	}
+	if changed {
+		s.notify(slipID)
+	}
+	return nil
+}
+
+// RiskPosture summarizes a slip's risk-tolerance vote tally and resolved mode.
+type RiskPosture struct {
+	Mode     board.RiskMode
+	Voted    bool
+	Safe     int
+	Balanced int
+	Longshot int
+}
+
+// ResolveRiskPosture resolves the group's active risk posture from member votes.
+// Plurality wins. Ties break toward Balanced when Balanced is among the leaders,
+// and toward Safe over Longshot otherwise. Zero votes default to Balanced.
+func ResolveRiskPosture(votes []db.SlipRiskVote) RiskPosture {
+	var posture RiskPosture
+	for _, v := range votes {
+		switch board.RiskMode(v.RiskMode) {
+		case board.RiskSafe:
+			posture.Safe++
+		case board.RiskBalanced:
+			posture.Balanced++
+		case board.RiskLongshot:
+			posture.Longshot++
+		}
+	}
+	total := posture.Safe + posture.Balanced + posture.Longshot
+	if total == 0 {
+		posture.Mode = board.RiskBalanced
+		return posture
+	}
+	posture.Voted = true
+
+	maxVotes := max(posture.Safe, posture.Balanced, posture.Longshot)
+	switch {
+	case posture.Balanced == maxVotes:
+		posture.Mode = board.RiskBalanced
+	case posture.Safe == maxVotes:
+		posture.Mode = board.RiskSafe
+	default:
+		posture.Mode = board.RiskLongshot
+	}
+	return posture
+}
+
+// SetRiskVote records the acting member's risk-tolerance vote on a slip: "safe",
+// "balanced", "longshot", or "" to clear it. Only slip members can vote, votes
+// stop once the slip leaves OPEN, and repeating the current vote changes nothing.
+func (s *Service) SetRiskVote(ctx context.Context, actorID, slipID int64, mode string) error {
+	switch mode {
+	case "", string(board.RiskSafe), string(board.RiskBalanced), string(board.RiskLongshot):
+	default:
+		return fmt.Errorf("risk vote on slip %d: %w", slipID, ErrInvalidRiskMode)
+	}
+	var changed bool
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, _, _, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status != db.SlipOpen {
+			return ErrVotesClosed
+		}
+
+		votes, err := tx.RiskVotesForSlip(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		var current string
+		for _, v := range votes {
+			if v.UserID == actorID {
+				current = v.RiskMode
+				break
+			}
+		}
+		if current == mode {
+			return nil
+		}
+		if mode == "" {
+			if err := tx.ClearSlipRiskVote(ctx, slipID, actorID); err != nil {
+				return err
+			}
+		} else if err := tx.SetSlipRiskVote(ctx, slipID, actorID, mode); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("risk vote on slip %d: %w", slipID, err)
 	}
 	if changed {
 		s.notify(slipID)

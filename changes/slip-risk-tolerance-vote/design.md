@@ -163,7 +163,7 @@ tests)
 - [x] Add `internal/db/migrations/0031_slip_risk_votes.sql`, CRUD queries in `internal/db/risk_votes.go`, and
       `latestSchemaVersion`/`tableNames` updates in `internal/db/migrate_test.go` with DB tests for constraints,
       cascades, and `DeleteUserRiskVotesForSlip`.
-- [ ] Add `ErrInvalidRiskMode`, `SetRiskVote`, `ResolveRiskPosture`, and `RemoveMember` vote cleanup in
+- [x] Add `ErrInvalidRiskMode`, `SetRiskVote`, `ResolveRiskPosture`, and `RemoveMember` vote cleanup in
   `internal/slips/`, with unit tests covering membership checks, lock enforcement, tie-breaking, and `slip:{id}`
   notifications.
 
