@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Edit and delete slips](../slips/slip-edit-and-delete.md) (2026-12-10): Add risk-tiered slip editing and deletion so renames and unused or unlocked throwaways are quick, while recurring group, live, and settled slips require high-friction confirmation.
 - [Per-slip group risk-tolerance voting](../slips/slip-risk-tolerance-vote.md) (2026-12-10): Let group members vote on a slip's risk tolerance (Safe, Balanced, or Longshot) so open slips establish a shared risk posture that sets the default mode for suggested bets.
 - [Live situational probabilities](../slips/live-situational-probabilities.md) (2026-12-08): Adjust live leg probabilities for game script, endgame clock bleed, and down-and-distance field position using cached game state and ESPN situation data.
 - [Parlay-aware live timeline dots and play impact](../slips/live-timeline-play-impact.md) (2026-12-06): Evaluate each live timeline play against the slip's legs so dots and play rows reflect whether the play helped or hurt the parlay, with an interactive hover and tap popover explaining what happened and why.
