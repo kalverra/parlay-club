@@ -180,3 +180,7 @@ template tests)
       the phone-first vote bar in `web/templates/partials.html`, add handler tests in `internal/web/slips_test.go` and
       `internal/web/pick_test.go`, and update `docs/concepts/slips.md`, `docs/concepts/analyzer.md`,
       `docs/reference/routes.md`, and `docs/reference/schema.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
