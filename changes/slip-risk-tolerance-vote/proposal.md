@@ -1,6 +1,6 @@
 ---
 slug: slip-risk-tolerance-vote
-status: designed
+status: implementing
 created: "2026-12-10"
 summary: Let group members vote on a slip's risk tolerance (Safe, Balanced, or Longshot) so open slips establish a shared risk posture that sets the default mode for suggested bets.
 accepted_by:

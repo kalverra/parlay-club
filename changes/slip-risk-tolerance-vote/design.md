@@ -160,7 +160,7 @@ checks, deterministic tie-breaking, and SSE publish)
 Risk: medium (adds a new SQLite table and migration touching persistent state, verified by migration and service unit
 tests)
 
-- [ ] Add `internal/db/migrations/0031_slip_risk_votes.sql`, CRUD queries in `internal/db/risk_votes.go`, and
+- [x] Add `internal/db/migrations/0031_slip_risk_votes.sql`, CRUD queries in `internal/db/risk_votes.go`, and
       `latestSchemaVersion`/`tableNames` updates in `internal/db/migrate_test.go` with DB tests for constraints,
       cascades, and `DeleteUserRiskVotesForSlip`.
 - [ ] Add `ErrInvalidRiskMode`, `SetRiskVote`, `ResolveRiskPosture`, and `RemoveMember` vote cleanup in
