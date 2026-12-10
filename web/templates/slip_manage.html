@@ -1,0 +1,284 @@
+{{define "content"}}
+<section class="space-y-4">
+  <div class="space-y-1">
+    <a href="/slips/{{.Slip.ID}}" class="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
+      &larr; Back to slip
+    </a>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-xl font-semibold text-ink">Manage {{.Slip.Name}}</h1>
+      <span class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink-muted">
+        {{.Slip.Status}}
+      </span>
+    </div>
+  </div>
+
+  <form
+    method="post"
+    action="/slips/{{.Slip.ID}}/rename"
+    class="ui-card space-y-3 p-4"
+  >
+    <div class="space-y-0.5">
+      <h2 class="text-sm font-semibold text-ink">Rename slip</h2>
+      {{if .Slip.IsRecurring}}
+        <p class="text-xs text-ink-muted">
+          Renames only this week&rsquo;s slip; the recurring schedule stays unchanged.
+        </p>
+      {{end}}
+    </div>
+    {{if .RenameSuccess}}
+      <p class="rounded-lg border border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink" role="status">
+        {{.RenameSuccess}}
+      </p>
+    {{end}}
+    {{if .RenameError}}
+      <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
+        {{.RenameError}}
+      </p>
+    {{end}}
+    <label class="block text-sm text-ink">
+      Name
+      <input
+        type="text"
+        name="name"
+        value="{{.Name}}"
+        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+      >
+    </label>
+    <button
+      type="submit"
+      class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+    >
+      Save name
+    </button>
+  </form>
+
+  {{if .Impact.CanEditSettings}}
+    <form
+      method="post"
+      action="/slips/{{.Slip.ID}}/settings"
+      class="ui-card space-y-4 p-4"
+      data-slip-manage-form
+    >
+      <div class="space-y-0.5">
+        <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
+        <p class="text-xs text-ink-muted">
+          Adjust legs per member, who&rsquo;s picking, or eligible games. Existing legs stay in place.
+        </p>
+      </div>
+      {{if .SettingsSuccess}}
+        <p class="rounded-lg border border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink" role="status">
+          {{.SettingsSuccess}}
+        </p>
+      {{end}}
+      {{if .SettingsError}}
+        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
+          {{.SettingsError}}
+        </p>
+      {{end}}
+      {{if .ShowOtherLegsNote}}
+        <p class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-muted">
+          Other members already have legs on this slip. Changes here affect everyone and log an activity entry.
+        </p>
+      {{end}}
+
+      <input type="hidden" name="name" value="{{.Slip.Name}}">
+
+      <label class="block text-sm text-ink">
+        Legs per member
+        <input
+          type="number"
+          name="legs_per_member"
+          min="1"
+          max="5"
+          value="{{.LegsPerMember}}"
+          class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+        >
+      </label>
+
+      <fieldset class="space-y-2">
+        <legend class="text-sm text-ink">Members</legend>
+        {{range .Members}}
+          <label class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink">
+            <span class="flex items-center gap-2">
+              {{if .Locked}}
+                <input type="hidden" name="member_id" value="{{.ID}}">
+                <input type="checkbox" checked disabled>
+              {{else}}
+                <input type="checkbox" name="member_id" value="{{.ID}}"{{if .Selected}} checked{{end}}>
+              {{end}}
+              <span>{{.Name}}</span>
+            </span>
+            {{if .Locked}}
+              <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                {{.LegCount}} {{if eq .LegCount 1}}leg{{else}}legs{{end}}
+              </span>
+            {{end}}
+          </label>
+        {{end}}
+      </fieldset>
+
+      <label class="block text-sm text-ink">
+        Slate scope
+        <select
+          name="slate_scope"
+          class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+          data-manage-scope-select
+        >
+          {{range .SlateScopes}}
+            <option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+      </label>
+
+      <div class="space-y-2"{{if ne .SlateScope "custom"}} hidden{{end}} data-manage-custom-games>
+        {{if .Shortcuts}}
+          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Game selection shortcuts">
+            {{range .Shortcuts}}
+              <button
+                type="button"
+                data-slate-shortcut="{{.Key}}"
+                class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+              >
+                {{.Label}}
+              </button>
+            {{end}}
+          </div>
+        {{end}}
+        <p class="text-xs text-ink-muted" data-selected-games-count>
+          {{.SelectedGames}} {{if eq .SelectedGames 1}}game{{else}}games{{end}} selected
+        </p>
+        {{if .Games}}
+          <fieldset class="space-y-1.5">
+            <legend class="sr-only">Eligible games</legend>
+            {{range .Games}}
+              <label class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink">
+                <span class="flex items-center gap-2">
+                  {{if .HasLegs}}
+                    <input type="hidden" name="game_id" value="{{.ID}}">
+                    <input type="checkbox" checked disabled data-game-day="{{.Day}}">
+                  {{else}}
+                    <input
+                      type="checkbox"
+                      name="game_id"
+                      value="{{.ID}}"
+                      data-game-day="{{.Day}}"
+                      {{if .Selected}}checked{{end}}
+                    >
+                  {{end}}
+                  <span class="font-medium">{{.AwayTeam}} @ {{.HomeTeam}}</span>
+                </span>
+                <span class="flex items-center gap-2">
+                  {{if .HasLegs}}
+                    <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                      Has legs
+                    </span>
+                  {{end}}
+                  <time datetime="{{.KickoffISO}}" class="text-xs text-ink-muted">{{.KickoffISO}}</time>
+                </span>
+              </label>
+            {{end}}
+          </fieldset>
+        {{else}}
+          <p class="text-sm text-ink-muted">No upcoming games left in this week.</p>
+        {{end}}
+      </div>
+
+      {{if .EditTierHigh}}
+        <div class="space-y-2.5 rounded-lg border border-warning/40 bg-warning-soft p-3 text-warning-ink">
+          <p class="text-xs font-semibold uppercase tracking-wide">Recurring group slip</p>
+          <p class="text-xs">
+            These changes affect everyone in this week&rsquo;s recurring slip. The recurring schedule for future weeks stays unchanged.
+          </p>
+          <label class="flex items-start gap-2 text-xs font-medium">
+            <input
+              type="checkbox"
+              name="ack_recurring"
+              value="1"
+              class="mt-0.5"
+              data-ack-recurring
+              required
+              {{if .AckRecurring}}checked{{end}}
+            >
+            <span>I understand this edits the group&rsquo;s recurring slip for this week only.</span>
+          </label>
+        </div>
+      {{end}}
+
+      <button
+        type="submit"
+        class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        data-manage-settings-submit
+      >
+        Save settings
+      </button>
+    </form>
+  {{else if .IsLocked}}
+    <section class="ui-card space-y-3 p-4">
+      <div class="space-y-0.5">
+        <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
+        <p class="text-xs text-ink-muted">
+          Locked slips cannot change legs per member, members, or slate scope. Reopen the slip to edit settings.
+        </p>
+      </div>
+      <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-3 text-xs">
+        <div>
+          <dt class="text-ink-muted">Scope</dt>
+          <dd class="font-medium text-ink">{{.Slip.ScopeLabel}}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-muted">Legs per member</dt>
+          <dd class="font-medium text-ink">{{.Slip.LegsPerMember}}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-muted">Members</dt>
+          <dd class="font-medium text-ink">{{.Slip.MemberCount}}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-muted">Total legs</dt>
+          <dd class="font-medium text-ink">{{.Slip.TotalLegCount}}</dd>
+        </div>
+      </dl>
+      <form
+        method="post"
+        action="/slips/{{.Slip.ID}}/reopen"
+        {{if .ReopenConfirm}}onsubmit="return confirm('{{.ReopenConfirm}}')"{{end}}
+      >
+        <input type="hidden" name="redirect" value="manage">
+        <button
+          type="submit"
+          class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm font-medium text-chrome-ink hover:bg-chrome-border/40"
+        >
+          Reopen slip
+        </button>
+      </form>
+    </section>
+  {{else}}
+    <section class="ui-card space-y-3 p-4">
+      <div class="space-y-0.5">
+        <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
+        <p class="text-xs text-ink-muted">
+          Settings are locked for Record Book history.
+        </p>
+      </div>
+      <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-3 text-xs">
+        <div>
+          <dt class="text-ink-muted">Scope</dt>
+          <dd class="font-medium text-ink">{{.Slip.ScopeLabel}}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-muted">Legs per member</dt>
+          <dd class="font-medium text-ink">{{.Slip.LegsPerMember}}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-muted">Members</dt>
+          <dd class="font-medium text-ink">{{.Slip.MemberCount}}</dd>
+        </div>
+        <div>
+          <dt class="text-ink-muted">Total legs</dt>
+          <dd class="font-medium text-ink">{{.Slip.TotalLegCount}}</dd>
+        </div>
+      </dl>
+    </section>
+  {{end}}
+</section>
+{{end}}

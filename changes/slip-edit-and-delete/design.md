@@ -245,7 +245,7 @@ progressive-enhancement JS in `internal/web` and `web/templates`)
 Risk: high (UI/DOM confirmation barriers, Danger zone blast-radius rendering, and locked-state controls are only
 partially covered by backend handler tests)
 
-- [ ] Add the secondary Manage slip link to `web/templates/slip.html`, mount `GET /slips/{id}/manage`,
+- [x] Add the secondary Manage slip link to `web/templates/slip.html`, mount `GET /slips/{id}/manage`,
       `POST /slips/{id}/rename`, and `POST /slips/{id}/settings` in `internal/web`, and build the rename and settings
       sections of `web/templates/slip_manage.html` (including locked member/game badges, recurring-group warning
       acknowledgment, and reminder sync on scope changes), with handler and template tests.

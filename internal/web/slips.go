@@ -44,6 +44,8 @@ var ruleErrors = []error{
 	slips.ErrSlipNotOpen,
 	slips.ErrNotLocked,
 	slips.ErrMemberHasLegs,
+	slips.ErrScopeDropsLegs,
+	slips.ErrDeleteConfirmMismatch,
 	slips.ErrOwnVote,
 	slips.ErrVotesClosed,
 	slips.ErrVoteInvalid,
@@ -99,6 +101,9 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/new/games", h.newSlipGames)
 	mux.HandleFunc("POST /slips", h.createSlip)
 	mux.HandleFunc("GET /slips/{id}", h.slipPage)
+	mux.HandleFunc("GET /slips/{id}/manage", h.manageSlipPage)
+	mux.HandleFunc("POST /slips/{id}/rename", h.renameSlip)
+	mux.HandleFunc("POST /slips/{id}/settings", h.updateSlipSettings)
 	mux.HandleFunc("GET /slips/{id}/pick", h.pickBoard)
 	mux.HandleFunc("GET /slips/{id}/pick/results", h.pickResults)
 	mux.HandleFunc("GET /slips/{id}/pick/slate", h.pickSlate)
@@ -1680,6 +1685,10 @@ func (h *slipHandlers) reopen(w http.ResponseWriter, r *http.Request) {
 	updated, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
 	if err != nil {
 		h.serverError(w, err)
+		return
+	}
+	if r.FormValue("redirect") == "manage" {
+		h.redirect(w, r, fmt.Sprintf("/slips/%d/manage", slip.ID))
 		return
 	}
 	// Hide the export card for the person who reopened, without waiting on SSE.

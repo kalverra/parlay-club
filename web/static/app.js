@@ -2035,7 +2035,7 @@ function updateSelectedGamesCount(form) {
   if (!counter) {
     return;
   }
-  const checked = form.querySelectorAll('input[name="game_id"][data-game-day]:checked').length;
+  const checked = form.querySelectorAll('input[type="checkbox"][data-game-day]:checked').length;
   counter.textContent = `${checked} ${checked === 1 ? "game" : "games"} selected`;
 }
 
@@ -2071,13 +2071,16 @@ document.addEventListener("click", (event) => {
 
   const shortcutBtn = target.closest("[data-slate-shortcut]");
   if (shortcutBtn) {
-    const form = shortcutBtn.closest("[data-slip-create-form]");
+    const form = shortcutBtn.closest("[data-slip-create-form], [data-slip-manage-form]");
     if (!form) {
       return;
     }
     const key = shortcutBtn.getAttribute("data-slate-shortcut");
-    const boxes = form.querySelectorAll('input[name="game_id"][data-game-day]');
+    const boxes = form.querySelectorAll('input[type="checkbox"][data-game-day]');
     for (const box of boxes) {
+      if (box.disabled) {
+        continue;
+      }
       if (key === "all") {
         box.checked = true;
       } else if (key === "clear") {
@@ -2101,12 +2104,46 @@ document.addEventListener("click", (event) => {
   }
 });
 
+function syncManageSubmitState(form) {
+  const ack = form.querySelector("[data-ack-recurring]");
+  const submit = form.querySelector("[data-manage-settings-submit]");
+  if (ack && submit) {
+    submit.disabled = !ack.checked;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const manageForm = document.querySelector("[data-slip-manage-form]");
+  if (manageForm) {
+    syncManageSubmitState(manageForm);
+  }
+});
+
 document.addEventListener("change", (event) => {
-  const input = event.target instanceof HTMLInputElement ? event.target : null;
-  if (!input || !input.matches('input[name="game_id"][data-game-day]')) {
+  const target = event.target;
+  if (target instanceof HTMLSelectElement && target.matches("[data-manage-scope-select]")) {
+    const form = target.closest("[data-slip-manage-form]");
+    const panel = form && form.querySelector("[data-manage-custom-games]");
+    if (panel) {
+      panel.hidden = target.value !== "custom";
+    }
     return;
   }
-  const form = input.closest("[data-slip-create-form]");
+  const input = target instanceof HTMLInputElement ? target : null;
+  if (!input) {
+    return;
+  }
+  if (input.matches("[data-ack-recurring]")) {
+    const form = input.closest("[data-slip-manage-form]");
+    if (form) {
+      syncManageSubmitState(form);
+    }
+    return;
+  }
+  if (!input.matches('input[type="checkbox"][data-game-day]')) {
+    return;
+  }
+  const form = input.closest("[data-slip-create-form], [data-slip-manage-form]");
   if (form) {
     updateSelectedGamesCount(form);
   }

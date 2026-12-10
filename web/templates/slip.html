@@ -141,6 +141,9 @@
             {{template "slip-payout" .Slip.Payout}}
             {{template "slip-wager" .Slip.Wager}}
             {{template "slip-activity" .}}
+            <div class="pt-1 text-center">
+              <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
+            </div>
           </div>
         </details>
       {{else}}
@@ -149,6 +152,9 @@
         {{template "slip-payout" .Slip.Payout}}
         {{template "slip-wager" .Slip.Wager}}
         {{template "slip-activity" .}}
+        <div class="pt-1 text-center">
+          <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
+        </div>
       {{end}}
     </div>
     {{template "leg-sheet" .}}
