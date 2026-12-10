@@ -3,7 +3,7 @@ name: gv-close
 description: Write a good-vibes close-out in changes/<slug>/closeout.md before the change closes. Use when every phase of a change is done and the user wants to close it.
 ---
 
-<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
+<!-- good-vibes v0.0.0-20261209185545-75def754b66c+dirty -->
 # Close a change
 
 `good-vibes done` turns the proposal and the close-out into the ADR, then deletes the change folder. The ADR is the only
@@ -15,15 +15,15 @@ the ADR summary ahead of the Decision section's first sentence.
 
 ## Steps
 
-1. Read `changes/<slug>/proposal.md`, `design.md`, `summary.md` when the change ran, and every handoff in
-   `changes/<slug>/handoffs/`.
+1. Read `changes/<slug>/proposal.md`, `design.md`, `summary.md` when the change ran, every handoff in
+   `changes/<slug>/handoffs/`, and every note in `changes/<slug>/consults/`.
 2. Write `changes/<slug>/closeout.md` with a `# Close-out` title and these sections, in order:
    - **Overview** — a high-level `mermaid` diagram (such as a Before/After or component/flow chart) showing what
      actually shipped, informed by `proposal.md`'s `## Decision` diagram when one exists.
    - **Consequences** — concise bullets with clear category leads (`Easier:`, `Harder:`, `Revisit:`) for what got
      easier, what got harder, and what we would revisit.
-   - **Alternatives considered** — rejected options and trade-offs distilled from `proposal.md`, `design.md`, and
-     `handoffs/`, explaining why each was not chosen.
+   - **Alternatives considered** — rejected options and trade-offs distilled from `proposal.md`, `design.md`,
+     `handoffs/`, and `consults/`, explaining why each was not chosen.
    - **Implementation notes** — where the plan was wrong, and limits a user or maintainer will hit.
    - **Follow-ups** — work left open, each item specific enough to propose.
 3. Write "None." in a section with nothing to say (except **Overview**, which requires a `mermaid` diagram). `done`
@@ -48,8 +48,8 @@ run summary exists, skip this: it already holds `## Docs checked`, and `done` ca
 
 ## Closing
 
-1. A run may have written `changes/<slug>/closeout.md` already. Read every section against the proposal, design, and
-   handoffs, and fix what is wrong.
+1. A run may have written `changes/<slug>/closeout.md` already. Read every section against the proposal, design,
+   handoffs, and consults, and fix what is wrong.
 2. When the repo declares `docs.areas`, check the proposal has an `area` from that list and set one if it is missing.
    `done` fails an `area` check, and `--force` skips it only when the missing area is deliberate.
 3. Check every `replaces` slug names a closed change whose ADR is in the decisions folder, and never the change itself.

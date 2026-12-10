@@ -3,7 +3,7 @@ name: gv-docs
 description: Write or update good-vibes living docs in docs/. Use when a change touches behavior, and when the user asks for documentation.
 ---
 
-<!-- good-vibes v0.0.0-20261204205251-60cfd4f2a41a -->
+<!-- good-vibes v0.0.0-20261209185545-75def754b66c+dirty -->
 # Write living docs
 
 `docs/` describes the system as it is now, not its history. A change updates the docs it invalidates.
@@ -90,11 +90,12 @@ When a surprising constraint comes from an ADR, add a one-line code comment poin
 5. Fill in the front matter. `summary` is one sentence, and it is what the docs map shows a reader searching for the
    doc.
 
-6. Update the high-level docs in the same change. Add a domain term to `GLOSSARY.md` as you coin it (not internal helper
-   or struct names). Edit `ARCHITECTURE.md` only when the change alters a module's responsibility, an invariant, or a
-   cross-cutting concern, and only with an accepted change that lists `architecture` in `amends`. Edit `README.md` only
-   when the change alters the project's top-level overview, positioning, or quickstart, and only with an accepted change
-   that lists `readme` in `amends`.
+6. Update the high-level docs in the same change. Add a glossary term only when a reader will meet the word in docs,
+   command output, or config; a name that lives only in code belongs in a code comment. Keep a definition within the
+   default 60-word cap, not counting its `_Avoid:_` line. Edit `ARCHITECTURE.md` only when the change alters a module's
+   responsibility, an invariant, or a cross-cutting concern, and only with an accepted change that lists `architecture`
+   in `amends`. Edit `README.md` only when the change alters the project's top-level overview, positioning, or
+   quickstart, and only with an accepted change that lists `readme` in `amends`.
 
 7. Run `good-vibes fix` before `good-vibes check <slug>`. It rewrites the docs maps, generated regions, and Markdown
    layout, including `docs/llms.txt`, so leave those files to it instead of running a second index or Markdown pass. Run
@@ -185,9 +186,10 @@ fence below it. Mark a sample only when it cannot be made true. A marker that hi
   YAML front matter, and editing it requires an accepted change that lists `readme` in `amends`.
 - `ARCHITECTURE.md` is a map, not an essay: each section leads with a diagram and prose only adds what the diagram
   cannot carry. Keep one idea per diagram and split the code map by layer.
-- `GLOSSARY.md` holds one `##` heading per term: the definition, then an optional `_Avoid:_` line. Scope it to domain
-  terms shared across code and docs, not internal helper or struct names. Adding a term is free. Never reword or remove
-  an existing term without an accepted change that amends `glossary`.
+- `GLOSSARY.md` holds one `##` heading per term: the definition, then an optional `_Avoid:_` line. Add a glossary term
+  only when a reader will meet the word in docs, command output, or config; a name that lives only in code belongs in a
+  code comment. Keep a definition within the default 60-word cap, not counting its `_Avoid:_` line. Adding a term needs
+  no amendment. Never reword or remove an existing term without an accepted change that amends `glossary`.
 - Update the doc in place. Do not append a changelog; history lives in git.
 - Short paragraphs, one idea each. Code samples must run.
 - If a doc describes behavior that no longer exists, delete or rewrite it. A stale doc is worse than no doc.

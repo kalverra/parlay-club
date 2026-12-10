@@ -1,10 +1,14 @@
 ---
 name: gv-propose
-description: Write a good-vibes proposal in changes/<slug>/proposal.md. Use when the user wants to propose a change, start a new feature, or asks for a proposal.
+description: Write or critique a good-vibes proposal in changes/<slug>/proposal.md. Use when the user wants to propose a change, start a new feature, asks for a proposal or a critique, or a consult opens on one.
 ---
 
-<!-- good-vibes v0.0.0-20261206014802-94ab2580c2f7 -->
+<!-- good-vibes v0.0.0-20261209185545-75def754b66c+dirty -->
 # Propose a change
+
+A person owns the proposal. `good-vibes propose <slug>` asks the questions in a plain terminal and writes each answer
+into `changes/<slug>/proposal.md`. You help in three ways: critique a proposal a person wrote, draft one when a person
+asks you to, or answer one bounded question when a consult opens this skill.
 
 A proposal explains why a change is worth making and sets the direction. It includes a brief high-level how and why this
 way, saving detailed mechanics for the design.
@@ -12,17 +16,42 @@ way, saving detailed mechanics for the design.
 You are the planner, the role that reads docs. Read the high-level docs, the docs map, `good-vibes docs for <path>`, and
 past ADRs, then distill what a worker needs into the design. Workers work from the design and rarely read docs.
 
-## Steps
+## Choose the path
+
+- **A person's prose is already in the file.** Real text in Context, Goals and non-goals, or Decision means a person
+  wrote it. Critique it and do not rewrite it.
+- **A person asks you to write the proposal.** Draft it from the scaffold. This is the only path that writes the prose
+  sections for a person.
+- **A consult brief opens this skill.** The prompt names the role, the question, and a notes path, and says to write
+  only that file. Follow the brief's role rules and skip the rest of this skill.
+
+## Critique
+
+Read the proposal, its design when one exists, and every note in `changes/<slug>/consults/`. Do not edit the person's
+words. Reply with the gaps as questions, grouped by the section that should answer them. Look for:
+
+- Context that names no who or how often, or a hurt with no number or link.
+- Goals you could not check, or non-goals that leave scope open.
+- A Decision with no obvious alternative ruled out, or a diagram that disagrees with the text.
+- A lens section that is missing or waves at its guidance.
+- A `summary`, `complexity`, or `risk` that does not match the prose.
+
+Add a Mermaid **Before** and **After** pair to the proposal only when the person asks for one. Never accept the change.
+
+## Draft
+
+Fill the proposal yourself; a person asked for this path. Never run the interactive questions.
 
 1. Read `ARCHITECTURE.md`, `GLOSSARY.md`, and `README.md` before writing. The architecture doc shows where the change
    lands; the glossary fixes the words the code and docs use; the README is the project's front door. If a file does not
    exist, the project turned it off or has not run `good-vibes init`; continue without it.
-2. Choose a slug: lowercase, hyphenated, no number prefix. Run `good-vibes propose <slug> --title "<Title>"`. This
-   writes `changes/<slug>/proposal.md`. When the change edits a guarded high-level doc, pass
-   `--amends architecture,glossary,readme` or edit the `amends` list. When the user names a ticket, pass
-   `--ticket <system>:<key>` (repeatable, comma-separated) or add it to `tickets:`. When the repo declares areas, pass
-   `--area <name>` from `docs.areas`, or edit `area:`. When this change supersedes closed changes, pass
-   `--replaces <slug>,<slug>` or edit `replaces:`; each entry needs an ADR in the decisions folder.
+2. Choose a slug: lowercase, hyphenated, no number prefix. When the change folder is missing, run
+   `good-vibes propose <slug> --title "<Title>" --no-prompt`; when it exists, edit `changes/<slug>/proposal.md` in
+   place. When the change edits a guarded high-level doc, pass `--amends architecture,glossary,readme` or edit the
+   `amends` list. When the user names a ticket, pass `--ticket <system>:<key>` (repeatable, comma-separated) or add it
+   to `tickets:`. When the repo declares areas, pass `--area <name>` from `docs.areas`, or edit `area:`. When this
+   change supersedes closed changes, pass `--replaces <slug>,<slug>` or edit `replaces:`; each entry needs an ADR in the
+   decisions folder.
 3. When the Decision section's first sentence is not the sentence the ADR should lead with, set `summary:` to one plain
    sentence. Leave it out to use the Decision section's first sentence. `check` applies the same rules docs lint applies
    to a doc summary.
@@ -62,6 +91,18 @@ past ADRs, then distill what a worker needs into the design. Workers work from t
 7. Delete the HTML comments once a section is done.
 8. Leave `status: proposed`. A person accepts the change, not an agent.
 9. Run `good-vibes fix` before `good-vibes check <slug>` and fix what it reports. Leave `docs/llms.txt` to `fix`.
+
+## Answer a consult brief
+
+The brief puts its stable content first: the role rules, the high-level docs, the area ADRs, the docs for each path, the
+proposal, the Key decisions, the question, and the notes path. Answer only that question.
+
+- Explore read-only: read files and run safe read commands, and edit nothing.
+- An advisor answers with Findings, Options (each with its trade-offs and a rough cost estimate), Recommendation, and
+  Evidence (project-relative paths). Write only the notes path.
+- A critic lists the gaps as questions and does not rewrite. Add Mermaid diagrams only when the person asks, and only to
+  `proposal.md`.
+- Never edit `design.md`, and never touch the proposal as an advisor.
 
 ## Rules
 

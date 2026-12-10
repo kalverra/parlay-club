@@ -29,7 +29,7 @@ A friendly way to manage collaboratively building parlays with friends.
   5, 2, and 1 minutes), and any additional scheduled jobs require a plan change.
 
 <!-- good-vibes:begin -->
-<!-- Managed by good-vibes v0.0.0-20261204205251-60cfd4f2a41a. Edits inside this block are overwritten. -->
+<!-- Managed by good-vibes v0.0.0-20261209185545-75def754b66c+dirty. Edits inside this block are overwritten. -->
 
 ## good-vibes
 
@@ -67,7 +67,8 @@ The `gv-analyze` skill sits outside the five steps and reads finished run histor
 - `README.md`, `ARCHITECTURE.md`, and `GLOSSARY.md` are high-level docs: read them before a change. A change that alters
   a module's responsibility, an invariant, or a cross-cutting concern amends `architecture`; one that redefines or
   removes a term amends `glossary`; one that alters the project's top-level overview, positioning, or quickstart amends
-  `readme`. Add a glossary term when you coin it. Keep `README.md` a Diátaxis front door (orient and link into `docs/`)
+  `readme`. Add a glossary term only when a reader will meet the word in docs, command output, or config; a name that
+  lives only in code belongs in a code comment. Keep `README.md` a Diátaxis front door (orient and link into `docs/`)
   structured as an inverted pyramid (what it is, why it matters, and a bare-bones quickstart first).
 - Every doc has YAML front matter. Run `good-vibes docs lint` after writing, and `good-vibes docs index` after adding or
   renaming a doc.
