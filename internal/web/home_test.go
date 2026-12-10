@@ -815,7 +815,7 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 
 	now := time.Date(2026, 11, 8, 19, 30, 0, 0, time.UTC)
 
-	setupGroupWeekSlip := func(t *testing.T, gameStatus db.GameStatus, legResult parlay.Result) (string, *landingFixture) {
+	setupGroupWeekSlip := func(t *testing.T, gameStatus db.GameStatus, legResult parlay.Result) string {
 		t.Helper()
 		fixture := newLandingFixture(t)
 		fixture.clock = func() time.Time { return now }
@@ -902,19 +902,19 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 
 		rec := fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.second.ID))
 		require.Equal(t, http.StatusOK, rec.Code)
-		return html.UnescapeString(rec.Body.String()), fixture
+		return html.UnescapeString(rec.Body.String())
 	}
 
 	t.Run("scheduled slip hides live progress bar", func(t *testing.T) {
 		t.Parallel()
-		body, _ := setupGroupWeekSlip(t, db.GameScheduled, parlay.Pending)
+		body := setupGroupWeekSlip(t, db.GameScheduled, parlay.Pending)
 		assert.Contains(t, body, "Sunday Spotlight")
 		assert.NotContains(t, body, "data-spotlight-live-progress")
 	})
 
 	t.Run("live slip renders compact single-row progress bar and phone-width classes", func(t *testing.T) {
 		t.Parallel()
-		body, _ := setupGroupWeekSlip(t, db.GameLive, parlay.Pending)
+		body := setupGroupWeekSlip(t, db.GameLive, parlay.Pending)
 		assert.Contains(t, body, "data-spotlight-live-progress")
 		assert.Contains(t, body, `data-live-state="LIVE"`)
 		assert.Contains(t, body, `role="progressbar"`)
@@ -929,7 +929,7 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 
 	t.Run("busted slip renders danger bar and 0% live chance", func(t *testing.T) {
 		t.Parallel()
-		body, _ := setupGroupWeekSlip(t, db.GameLive, parlay.Lost)
+		body := setupGroupWeekSlip(t, db.GameLive, parlay.Lost)
 		assert.Contains(t, body, `data-live-state="BUSTED"`)
 		assert.Contains(t, body, "Live 0%")
 		assert.Contains(t, body, "bg-danger")
