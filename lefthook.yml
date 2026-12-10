@@ -50,3 +50,15 @@ pre-push:
     test:
       tags: test
       run: go test -short ./...
+
+    hadolint:
+      tags: lint
+      glob: "Dockerfile*"
+      run: hadolint {push_files}
+
+    docker-build:
+      tags: docker
+      glob:
+        - "Dockerfile*"
+        - ".dockerignore"
+      run: docker build -q .

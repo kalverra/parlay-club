@@ -8,6 +8,7 @@ betterleaks = "latest"
 typos = "latest"
 goreleaser = "latest"
 rumdl = "latest"
+hadolint = "latest"
 "aqua:kjanat/actionlint" = "latest"
 
 # Hot-reload runner for `mise run dev`; see .air.toml.

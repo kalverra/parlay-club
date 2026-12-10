@@ -1,0 +1,4 @@
+failure-threshold: warning
+ignored:
+  # ca-certificates is updated in-place in alpine:3.22; pinning a patch version breaks future builds.
+  - DL3018
