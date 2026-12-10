@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"math/bits"
 	"slices"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -21,6 +22,7 @@ const (
 	maxOptPool         = 16
 	maxOptPoolPerGame  = 3
 	maxLeafEvaluations = 2500
+	maxTopOptLeaves    = 64
 
 	optLongshotHoldFreePct = 0.25
 )
@@ -225,6 +227,240 @@ func conflictsWithSlip(row Row, slipLegs []analyzer.Leg, maxPerPlayer, maxPerGam
 	return false
 }
 
+type optPoolItem struct {
+	leg             analyzer.Leg
+	report          analyzer.LegReport
+	decimal         float64
+	hitProb         float64
+	gameIdx         int
+	isPlayer        bool
+	slipPlayerCount int
+	samePlayerMask  uint32
+	redMask         uint32
+}
+
+type optLeaf struct {
+	indices  [maxOptTargetLegs]int
+	preScore float64
+}
+
+type optSearchState struct {
+	items           []optPoolItem
+	ticketLegs      []analyzer.Leg
+	ticketReports   []analyzer.LegReport
+	gameCounts      [maxOptPool + maxOptTargetLegs]int
+	pairGreen       [maxOptPool][maxOptPool]int
+	pairYellow      [maxOptPool][maxOptPool]int
+	slipGreen       [maxOptPool]int
+	slipYellow      [maxOptPool]int
+	slipGradedSum   int
+	slipGradedCount int
+	slipPricedCount int
+	slipDec         float64
+	slipProb        float64
+}
+
+func newOptSearchState(
+	pool []LegHighlight,
+	games map[string]analyzer.Game,
+	slipLegs []analyzer.Leg,
+	need int,
+) *optSearchState {
+	poolLen := len(pool)
+	s := &optSearchState{
+		items:         make([]optPoolItem, poolLen),
+		ticketLegs:    make([]analyzer.Leg, len(slipLegs)+need),
+		ticketReports: make([]analyzer.LegReport, len(slipLegs)+need),
+		slipDec:       1.0,
+		slipProb:      1.0,
+	}
+	gameIndex := make(map[string]int, poolLen+len(slipLegs))
+
+	getGameIdx := func(gameID string) int {
+		if idx, ok := gameIndex[gameID]; ok {
+			return idx
+		}
+		idx := len(gameIndex)
+		gameIndex[gameID] = idx
+		return idx
+	}
+
+	s.initSlipLegs(slipLegs, games, getGameIdx)
+	s.initPoolItems(pool, slipLegs, getGameIdx)
+	s.precomputeLintMasks(slipLegs, games)
+	return s
+}
+
+func (s *optSearchState) initSlipLegs(
+	slipLegs []analyzer.Leg,
+	games map[string]analyzer.Game,
+	getGameIdx func(string) int,
+) {
+	for i, leg := range slipLegs {
+		leg.ID = int64(i + 1)
+		s.ticketLegs[i] = leg
+		game, ok := games[leg.GameID]
+		rep := analyzer.GradeLeg(leg, game, ok && leg.GameID != "")
+		s.ticketReports[i] = rep
+		if rep.Value.Tag != "" {
+			s.slipGradedSum += rep.Value.Score
+			s.slipGradedCount++
+		}
+		if dec := parlay.AmericanToDecimal(leg.Odds); dec > 1 {
+			s.slipDec *= dec
+			s.slipPricedCount++
+		}
+		if rep.Hit.Prob > 0 {
+			s.slipProb *= rep.Hit.Prob
+		}
+		if gIdx := getGameIdx(leg.GameID); gIdx < len(s.gameCounts) {
+			s.gameCounts[gIdx]++
+		}
+	}
+}
+
+func (s *optSearchState) initPoolItems(
+	pool []LegHighlight,
+	slipLegs []analyzer.Leg,
+	getGameIdx func(string) int,
+) {
+	poolKeys := make([]db.SelectionKey, len(pool))
+	slipKeys := make([]db.SelectionKey, len(slipLegs))
+	for i, leg := range slipLegs {
+		slipKeys[i] = analyzerLegSelectionKey(leg)
+	}
+
+	for i, cand := range pool {
+		al := RowToAnalyzerLeg(cand.Row)
+		prob := cand.Report.Hit.Prob
+		if prob <= 0 {
+			prob = 1.0
+		}
+		isPlayer := db.IsPlayerMarket(cand.Row.Market) || cand.Row.PlayerID != "" || cand.Row.PlayerName != ""
+		poolKeys[i] = rowSelectionKey(cand.Row)
+		slipCount := 0
+		if isPlayer {
+			for _, sk := range slipKeys {
+				if db.SamePlayer(poolKeys[i], sk) {
+					slipCount++
+				}
+			}
+		}
+		s.items[i] = optPoolItem{
+			leg:             al,
+			report:          cand.Report,
+			decimal:         parlay.AmericanToDecimal(al.Odds),
+			hitProb:         prob,
+			gameIdx:         getGameIdx(cand.Row.GameID),
+			isPlayer:        isPlayer,
+			slipPlayerCount: slipCount,
+		}
+	}
+
+	for i := range pool {
+		if !s.items[i].isPlayer {
+			continue
+		}
+		for j := i + 1; j < len(pool); j++ {
+			if !s.items[j].isPlayer {
+				continue
+			}
+			if db.SamePlayer(poolKeys[i], poolKeys[j]) {
+				s.items[i].samePlayerMask |= uint32(1) << j
+				s.items[j].samePlayerMask |= uint32(1) << i
+			}
+		}
+	}
+}
+
+func (s *optSearchState) precomputeLintMasks(slipLegs []analyzer.Leg, games map[string]analyzer.Game) {
+	poolLen := len(s.items)
+	var pairLegs [2]analyzer.Leg
+	for i := range poolLen {
+		for j := i + 1; j < poolLen; j++ {
+			if s.items[i].gameIdx != s.items[j].gameIdx {
+				continue
+			}
+			pairLegs[0] = s.items[i].leg
+			pairLegs[0].ID = 1
+			pairLegs[1] = s.items[j].leg
+			pairLegs[1].ID = 2
+			findings := analyzer.Lint(pairLegs[:], games)
+			gCount, yCount := countLintStacksAndYellows(findings)
+			if hasRedLint(findings) {
+				s.items[i].redMask |= uint32(1) << j
+				s.items[j].redMask |= uint32(1) << i
+			}
+			s.pairGreen[i][j] = gCount
+			s.pairGreen[j][i] = gCount
+			s.pairYellow[i][j] = yCount
+			s.pairYellow[j][i] = yCount
+		}
+	}
+
+	if len(slipLegs) == 0 {
+		return
+	}
+	baseG, baseY := countLintStacksAndYellows(analyzer.Lint(s.ticketLegs[:len(slipLegs)], games))
+	buf := make([]analyzer.Leg, len(slipLegs)+1)
+	copy(buf, s.ticketLegs[:len(slipLegs)])
+	for i := range poolLen {
+		buf[len(slipLegs)] = s.items[i].leg
+		buf[len(slipLegs)].ID = int64(len(slipLegs) + 1)
+		g, y := countLintStacksAndYellows(analyzer.Lint(buf, games))
+		if g > baseG {
+			s.slipGreen[i] = g - baseG
+		}
+		if y > baseY {
+			s.slipYellow[i] = y - baseY
+		}
+	}
+}
+
+func (s *optSearchState) leafPairCounts(chosenIdx *[maxOptTargetLegs]int, need int) (greenStacks, yellowCount int) {
+	for a := range need {
+		ia := chosenIdx[a]
+		greenStacks += s.slipGreen[ia]
+		yellowCount += s.slipYellow[ia]
+		for b := a + 1; b < need; b++ {
+			ib := chosenIdx[b]
+			greenStacks += s.pairGreen[ia][ib]
+			yellowCount += s.pairYellow[ia][ib]
+		}
+	}
+	return greenStacks, yellowCount
+}
+
+func recordTopOptLeaf(
+	topLeaves []optLeaf,
+	minIdx *int,
+	minScore *float64,
+	chosenIdx [maxOptTargetLegs]int,
+	preScore float64,
+) []optLeaf {
+	if len(topLeaves) < maxTopOptLeaves {
+		topLeaves = append(topLeaves, optLeaf{indices: chosenIdx, preScore: preScore})
+		if preScore < *minScore {
+			*minScore = preScore
+			*minIdx = len(topLeaves) - 1
+		}
+		return topLeaves
+	}
+	if preScore <= *minScore {
+		return topLeaves
+	}
+	topLeaves[*minIdx] = optLeaf{indices: chosenIdx, preScore: preScore}
+	*minIdx = 0
+	*minScore = topLeaves[0].preScore
+	for k := 1; k < len(topLeaves); k++ {
+		if topLeaves[k].preScore < *minScore {
+			*minScore = topLeaves[k].preScore
+			*minIdx = k
+		}
+	}
+	return topLeaves
+}
+
 func searchOptimizerCombos(
 	pool []LegHighlight,
 	games map[string]analyzer.Game,
@@ -232,100 +468,128 @@ func searchOptimizerCombos(
 	mode RiskMode,
 	need, maxPerPlayer, maxPerGame int,
 ) []optCandidate {
-	ticketLegs := make([]analyzer.Leg, 0, opts.TargetLegs)
-	for i, leg := range opts.SlipLegs {
-		leg.ID = int64(i + 1)
-		ticketLegs = append(ticketLegs, leg)
-	}
-	chosen := make([]LegHighlight, 0, need)
+	s := newOptSearchState(pool, games, opts.SlipLegs, need)
+	poolLen := len(pool)
+	slipLen := len(opts.SlipLegs)
 
-	var candidates []optCandidate
+	topLeaves := make([]optLeaf, 0, maxTopOptLeaves)
+	minLeafIdx := 0
+	minLeafScore := math.Inf(1)
+
+	var chosenIdx [maxOptTargetLegs]int
+	var chosenMask uint32
 	leafEvaluations := 0
 
-	var dfs func(start int)
-	dfs = func(start int) {
-		for i := start; i < len(pool); i++ {
-			if leafEvaluations >= maxLeafEvaluations {
+	var dfs func(
+		start, depth, firstGameIdx, gradedSum, gradedCount, pricedCount int,
+		dec, prob float64,
+	)
+	dfs = func(
+		start, depth, firstGameIdx, gradedSum, gradedCount, pricedCount int,
+		dec, prob float64,
+	) {
+		for i := start; i < poolLen; i++ {
+			if leafEvaluations >= maxLeafEvaluations || depth+(poolLen-i) < need {
 				return
 			}
-			if len(chosen)+(len(pool)-i) < need {
-				return
-			}
-			cand := pool[i]
-			if opts.SameGameOnly && len(chosen) > 0 && cand.Row.GameID != chosen[0].Row.GameID {
+			item := &s.items[i]
+			if chosenMask&item.redMask != 0 {
 				continue
 			}
-			if conflictsWithSelected(cand.Row, chosen, maxPerPlayer) {
+			if opts.SameGameOnly && depth > 0 && item.gameIdx != firstGameIdx {
 				continue
 			}
-			if maxPerPlayer > 0 && playerCountInTicket(cand.Row, opts.SlipLegs, chosen) >= maxPerPlayer {
+			if maxPerPlayer > 0 && item.isPlayer &&
+				(bits.OnesCount32(chosenMask&item.samePlayerMask)+item.slipPlayerCount) >= maxPerPlayer {
 				continue
 			}
-			if !opts.SameGameOnly && maxPerGame > 0 &&
-				gameCountInTicket(cand.Row.GameID, opts.SlipLegs, chosen) >= maxPerGame {
+			if !opts.SameGameOnly && maxPerGame > 0 && s.gameCounts[item.gameIdx] >= maxPerGame {
 				continue
 			}
 
-			al := RowToAnalyzerLeg(cand.Row)
-			al.ID = int64(len(ticketLegs) + 1)
-			ticketLegs = append(ticketLegs, al)
+			chosenMask |= uint32(1) << i
+			chosenIdx[depth] = i
+			s.gameCounts[item.gameIdx]++
 
-			if hasRedLint(analyzer.Lint(ticketLegs, games)) {
-				ticketLegs = ticketLegs[:len(ticketLegs)-1]
-				continue
+			nextLeg := item.leg
+			nextLeg.ID = int64(slipLen + depth + 1)
+			s.ticketLegs[slipLen+depth] = nextLeg
+			s.ticketReports[slipLen+depth] = item.report
+
+			nextGradedSum, nextGradedCount := gradedSum, gradedCount
+			if item.report.Value.Tag != "" {
+				nextGradedSum += item.report.Value.Score
+				nextGradedCount++
+			}
+			nextDec, nextPriced := dec, pricedCount
+			if item.decimal > 1 {
+				nextDec *= item.decimal
+				nextPriced++
+			}
+			nextProb := prob * item.hitProb
+			nextFirstGame := firstGameIdx
+			if depth == 0 {
+				nextFirstGame = item.gameIdx
 			}
 
-			chosen = append(chosen, cand)
-			if len(chosen) == need {
+			if depth+1 == need {
 				leafEvaluations++
-				if scored, ok := scoreOptimizerCombo(chosen, ticketLegs, games, opts, mode); ok {
-					candidates = append(candidates, scored)
-				}
+				greenStacks, yellowCount := s.leafPairCounts(&chosenIdx, need)
+				ticketHold := analyzer.TicketHoldPct(s.ticketLegs, s.ticketReports, games)
+				parlayScore := analyzer.ScoreParlay(
+					nextGradedSum, nextGradedCount, nextPriced,
+					nextDec, ticketHold, 0,
+				)
+				preScore := optimizerObjectiveScore(
+					mode, opts.TargetLegs, parlayScore, nextProb,
+					ticketHold, nextDec, greenStacks, yellowCount,
+				)
+				topLeaves = recordTopOptLeaf(topLeaves, &minLeafIdx, &minLeafScore, chosenIdx, preScore)
 			} else {
-				dfs(i + 1)
+				dfs(
+					i+1, depth+1, nextFirstGame,
+					nextGradedSum, nextGradedCount, nextPriced,
+					nextDec, nextProb,
+				)
 			}
-			chosen = chosen[:len(chosen)-1]
-			ticketLegs = ticketLegs[:len(ticketLegs)-1]
+
+			s.gameCounts[item.gameIdx]--
+			chosenMask &^= uint32(1) << i
 		}
 	}
 
-	dfs(0)
+	dfs(0, 0, -1, s.slipGradedSum, s.slipGradedCount, s.slipPricedCount, s.slipDec, s.slipProb)
+
+	chosen := make([]LegHighlight, need)
+	candidates := make([]optCandidate, 0, len(topLeaves))
+	for _, leaf := range topLeaves {
+		for d := range need {
+			idx := leaf.indices[d]
+			chosen[d] = pool[idx]
+			al := s.items[idx].leg
+			al.ID = int64(slipLen + d + 1)
+			s.ticketLegs[slipLen+d] = al
+		}
+		if scored, ok := scoreOptimizerCombo(chosen, s.ticketLegs, games, opts, mode); ok {
+			candidates = append(candidates, scored)
+		}
+	}
 	return candidates
 }
 
-func playerCountInTicket(row Row, slipLegs []analyzer.Leg, chosen []LegHighlight) int {
-	isPlayer := db.IsPlayerMarket(row.Market) || row.PlayerID != "" || row.PlayerName != ""
-	if !isPlayer {
-		return 0
-	}
-	candKey := rowSelectionKey(row)
-	count := 0
-	for _, leg := range slipLegs {
-		if db.SamePlayer(candKey, analyzerLegSelectionKey(leg)) {
-			count++
+func countLintStacksAndYellows(findings []analyzer.LintFinding) (greenStacks, yellowCount int) {
+	for _, f := range findings {
+		switch f.Severity {
+		case analyzer.LintGreen:
+			switch f.Code {
+			case "shootout_stack", "clock_drain_stack", "pass_catch_stack", "fav_rb_td":
+				greenStacks++
+			}
+		case analyzer.LintYellow:
+			yellowCount++
 		}
 	}
-	for _, leg := range chosen {
-		if db.SamePlayer(candKey, rowSelectionKey(leg.Row)) {
-			count++
-		}
-	}
-	return count
-}
-
-func gameCountInTicket(gameID string, slipLegs []analyzer.Leg, chosen []LegHighlight) int {
-	count := 0
-	for _, leg := range slipLegs {
-		if leg.GameID == gameID {
-			count++
-		}
-	}
-	for _, leg := range chosen {
-		if leg.Row.GameID == gameID {
-			count++
-		}
-	}
-	return count
+	return greenStacks, yellowCount
 }
 
 func hasRedLint(findings []analyzer.LintFinding) bool {
@@ -356,20 +620,7 @@ func scoreOptimizerCombo(
 		}
 	}
 	ticketHold := analyzer.TicketHoldPct(ticketLegs, review.Legs, games)
-
-	greenStacks := 0
-	yellowCount := 0
-	for _, f := range review.Lints {
-		switch f.Severity {
-		case analyzer.LintGreen:
-			switch f.Code {
-			case "shootout_stack", "clock_drain_stack", "pass_catch_stack", "fav_rb_td":
-				greenStacks++
-			}
-		case analyzer.LintYellow:
-			yellowCount++
-		}
-	}
+	greenStacks, yellowCount := countLintStacksAndYellows(review.Lints)
 
 	parlayLegs := make([]parlay.Leg, len(ticketLegs))
 	for i, leg := range ticketLegs {

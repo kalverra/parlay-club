@@ -180,3 +180,7 @@ tests)
   `board.OptimizeParlays` when requested, add the phone-first `Auto | 2 | 3 | 4 | 5 | 6` toggle bar to
   `"highlights-strip"` in `web/templates/partials.html` preserving `?risk=&legs=`, add handler tests in
   `internal/web/slips_test.go`, and update `docs/concepts/analyzer.md` and `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

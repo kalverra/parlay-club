@@ -163,6 +163,40 @@ func legAverageRow(scores []int) Explanation {
 	}
 }
 
+// ScoreParlay computes the numeric parlay grade score from precomputed leg
+// aggregates and ticket hold without allocating explanations or re-grading legs.
+func ScoreParlay(
+	gradedSum, gradedCount, pricedCount int,
+	combinedDecimal, ticketHold float64,
+	redCount int,
+) int {
+	if gradedCount == 0 {
+		return 0
+	}
+	score := int(math.Round(float64(gradedSum) / float64(gradedCount)))
+	if impact, ok := bloatImpact(pricedCount, combinedDecimal); ok {
+		score += impact
+	}
+	if impact, ok := vigStackImpact(ticketHold); ok {
+		score += impact
+	}
+	if impact, ok := conflictsImpact(redCount); ok {
+		score += impact
+	}
+	return max(score, 0)
+}
+
+func bloatImpact(count int, ticket float64) (int, bool) {
+	if count < parlayBloatMinLegs || ticket <= 1 {
+		return 0, false
+	}
+	perLeg := math.Pow(ticket, 1/float64(count))
+	if perLeg >= parlayBloatMaxMult {
+		return 0, false
+	}
+	return max(parlayBloatPerLeg*(count-parlayBloatFreeLegs), parlayBloatCap), true
+}
+
 // bloatRow charges a long ticket whose per-leg multiplier is small. It reads the
 // legs' own prices, never a same-game discount.
 func bloatRow(legs []Leg) (Explanation, bool) {
@@ -176,14 +210,10 @@ func bloatRow(legs []Leg) (Explanation, bool) {
 		ticket *= decimal
 		count++
 	}
-	if count < parlayBloatMinLegs || ticket <= 1 {
+	impact, ok := bloatImpact(count, ticket)
+	if !ok {
 		return Explanation{}, false
 	}
-	perLeg := math.Pow(ticket, 1/float64(count))
-	if perLeg >= parlayBloatMaxMult {
-		return Explanation{}, false
-	}
-	impact := max(parlayBloatPerLeg*(count-parlayBloatFreeLegs), parlayBloatCap)
 	return Explanation{
 		Code:   explanationBloat,
 		Label:  "Bloat",
@@ -213,6 +243,18 @@ func TicketHoldPct(legs []Leg, reports []LegReport, games map[string]Game) float
 	return hold
 }
 
+func vigStackImpact(hold float64) (int, bool) {
+	if hold*100 <= parlayVigFreePct {
+		return 0, false
+	}
+	over := hold*100 - parlayVigFreePct
+	impact := max(-int(math.Ceil(over/2)), parlayVigCap)
+	if impact == 0 {
+		return 0, false
+	}
+	return impact, true
+}
+
 // vigStackRow charges a ticket whose combined hold passes 25%. The hold is one
 // minus the product of each leg's fair chance times its price, using the fair
 // reference when it exists and a baseline-hold estimate otherwise.
@@ -221,12 +263,8 @@ func vigStackRow(legs []Leg, reports []LegReport, games map[string]Game) (Explan
 	if !ok {
 		return Explanation{}, false
 	}
-	if hold*100 <= parlayVigFreePct {
-		return Explanation{}, false
-	}
-	over := hold*100 - parlayVigFreePct
-	impact := max(-int(math.Ceil(over/2)), parlayVigCap)
-	if impact == 0 {
+	impact, ok := vigStackImpact(hold)
+	if !ok {
 		return Explanation{}, false
 	}
 	return Explanation{
@@ -300,6 +338,13 @@ func highHoldPhrase(legs int) string {
 	}
 }
 
+func conflictsImpact(reds int) (int, bool) {
+	if reds == 0 {
+		return 0, false
+	}
+	return max(parlayRedPenalty*reds, parlayRedCap), true
+}
+
 // conflictsRow charges each Red construction finding, capped.
 func conflictsRow(lints []LintFinding) (Explanation, bool) {
 	reds := 0
@@ -308,10 +353,10 @@ func conflictsRow(lints []LintFinding) (Explanation, bool) {
 			reds++
 		}
 	}
-	if reds == 0 {
+	impact, ok := conflictsImpact(reds)
+	if !ok {
 		return Explanation{}, false
 	}
-	impact := max(parlayRedPenalty*reds, parlayRedCap)
 	detail := "1 real conflict in the build."
 	if reds > 1 {
 		detail = fmt.Sprintf("%d real conflicts in the build.", reds)

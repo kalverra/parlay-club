@@ -56,12 +56,13 @@ holds the standing explanation; a `?` bubble beside an annotation opens the matc
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
-2 clean combos. Once any leg is on the slip, it retitles to **"Best fits for this slip"**, dropping picked legs, scoring
-a 24-candidate pool with `analyzer.Lint` (Red drops, Green leads), and hiding combos. Cards show
-[review pills](analyzer.md#what-the-slip-panel-shows), odds, and `+ Add` (or `"Add all N"` via
-`POST /slips/{id}/legs/batch`). A **Safe / Balanced / Longshot** toggle swaps the slip highlights strip via
-`GET /slips/{id}/highlights?risk=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): balanced mode hides
-when empty, non-default modes show an empty-mode note, and the strip hides once picking finishes.
+2 clean combos in Auto mode. Once any leg is on the slip in Auto, it retitles to **"Best fits for this slip"**, scoring
+a 24-candidate pool with `analyzer.Lint` and hiding combos. A **Safe / Balanced / Longshot** toggle and an
+**Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via `GET /slips/{id}/highlights?risk=&legs=`
+(see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a target leg count (2–6) calls
+`board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on the slip, adding only the
+missing legs via `POST /slips/{id}/legs/batch`. Auto balanced mode hides when empty, non-default risk modes or target
+leg counts show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's

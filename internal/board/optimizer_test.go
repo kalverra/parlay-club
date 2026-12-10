@@ -130,8 +130,8 @@ func TestOptimizeParlaysPartiallyFilledSlip(t *testing.T) {
 	t.Parallel()
 
 	rows, games := optimizerFixture()
-	// Add a favorite -7.5 spread on g0 and a conflicting g0 TOTAL UNDER so the
-	// optimizer must avoid Red conflicts with the open slip.
+	// Add a favorite -7.5 spread on g0 and a conflicting Good-Price g0 TOTAL UNDER
+	// so the optimizer must avoid Red conflicts with the open slip.
 	rows = append(rows,
 		board.Row{
 			GameID: "g0",
@@ -141,12 +141,14 @@ func TestOptimizeParlaysPartiallyFilledSlip(t *testing.T) {
 			Odds:   -105,
 		},
 	)
-	games["g0"] = analyzer.Game{
-		ID:     "g0",
-		Home:   "H0",
-		Away:   "A0",
-		Quotes: games["g0"].Quotes,
-	}
+	g0 := games["g0"]
+	g0.Quotes[analyzer.SharpLineKey{
+		MarketType: "TOTAL",
+		Side:       "UNDER",
+		HasLine:    true,
+		LineScaled: 44_500_000,
+	}] = analyzer.MarketQuote{MedianImplied: 0.58, HoldPct: 0.04, BookCount: 4}
+	games["g0"] = g0
 
 	slipLegs := []analyzer.Leg{
 		{
@@ -195,6 +197,11 @@ func TestOptimizeParlaysPartiallyFilledSlip(t *testing.T) {
 		}
 		for i, added := range p.Legs {
 			assert.NotEqual(t, "p_safe_1", added.Row.PlayerID, "must not duplicate existing slip leg")
+			assert.False(
+				t,
+				added.Row.GameID == "g0" && added.Row.Market == "TOTAL",
+				"must reject Red-conflicting g0 TOTAL UNDER",
+			)
 			al := board.RowToAnalyzerLeg(added.Row)
 			al.ID = int64(len(slipLegs) + i + 1)
 			combined = append(combined, al)
