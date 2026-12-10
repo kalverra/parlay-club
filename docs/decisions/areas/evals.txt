@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Higher-leg parlay construction scenarios in market evals](../evals/higher-leg-eval-scenarios.md) (2026-12-10): Expand the offline market eval policy backtests to cover 4-to-6-leg parlay constructions so groups that prefer bigger tickets can see which high-leg shapes hold up best.
 - [Market-wide eval page and calibration charts](../evals/market-eval-page.md) (2026-12-09): Add an authenticated Market-wide eval page backed by a server-cached calibration, price-tag, synthetic parlay-grade, and linter report, linked subtly from the Record Book, Profile, and Grading guide.
 - [Grading calibration evals and Record Book transparency](../evals/grading-calibration-evals.md) (2026-12-08): Add an offline market-wide calibration and linter eval runner over archived odds and outcomes alongside a Record Book transparency view showing how grades, hit chances, and payouts held up.
 - [Deepen eval replay and comparison fidelity](../evals/deepen-eval-fidelity.md) (2026-11-23): Retain all pre-kickoff legs on replayed slips, track slip-level factor attribution against parlay outcomes, and key rubric comparisons by slip and leg identity.
