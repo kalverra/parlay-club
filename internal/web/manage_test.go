@@ -372,9 +372,23 @@ func TestUpdateSlipSettingsHandlerAndReminderSync(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Change legs_per_member and members without changing scope: no reminder sync.
+	// Manage page settings form must not carry a hidden name input that could
+	// overwrite a concurrent rename.
+	getReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/manage", fix.slip.ID), nil,
+	)
+	getRec := httptest.NewRecorder()
+	fix.handler.ServeHTTP(getRec, getReq)
+	require.Equal(t, http.StatusOK, getRec.Code)
+	assert.NotContains(t, getRec.Body.String(), `<input type="hidden" name="name"`)
+
+	// Concurrent rename while the Manage page is open.
+	_, err = fix.store.UpdateSlipName(t.Context(), fix.slip.ID, "Renamed Mid-Edit")
+	require.NoError(t, err)
+
+	// Change legs_per_member and members without changing scope or posting name:
+	// preserves the concurrent rename and triggers no reminder sync.
 	form := url.Values{
-		"name":            {fix.slip.Name},
 		"legs_per_member": {"2"},
 		"member_id":       {strconv.FormatInt(fix.user.ID, 10), strconv.FormatInt(bob.ID, 10)},
 		"slate_scope":     {string(db.SlateScopeFullWeek)},
@@ -390,10 +404,12 @@ func TestUpdateSlipSettingsHandlerAndReminderSync(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "Slip settings saved.")
 	assert.Equal(t, 0, fix.reminders.calls)
+	afterSettings, err := fix.store.SlipByID(t.Context(), fix.slip.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Renamed Mid-Edit", afterSettings.Name)
 
 	// Change scope to custom with g-1: syncs reminders.
 	form = url.Values{
-		"name":            {fix.slip.Name},
 		"legs_per_member": {"2"},
 		"member_id":       {strconv.FormatInt(fix.user.ID, 10), strconv.FormatInt(bob.ID, 10)},
 		"slate_scope":     {string(db.SlateScopeCustom)},

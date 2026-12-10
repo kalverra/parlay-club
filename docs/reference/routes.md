@@ -171,6 +171,10 @@ slip outside every group is 404.
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
 | `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
 | `GET /slips/{id}`                          | Full slip page                                                  | Full page, with the payout form at the default stake. |
+| `GET /slips/{id}/manage`                   | Manage slip page (rename, settings, and risk-tiered delete)     | Full page (`slip-manage`); 404 for non-members. |
+| `POST /slips/{id}/rename`                  | Rename a slip at any status (`name`)                            | Updated Manage slip page; 422 on blank or duplicate name. |
+| `POST /slips/{id}/settings`                | Update `legs_per_member`, `member_id`, `slate_scope`, and `game_id` on an `OPEN` slip (`ack_recurring=1` on active recurring group slips) | Updated Manage slip page (calls `reminders.Sync` when scope changes); 422 on validation or rule errors. |
+| `POST /slips/{id}/delete`                  | Hard-delete a slip (`confirm_name` required for `TierHigh`)     | `HX-Redirect` or 303 to `/groups/{groupID}/week`; 422 on confirmation mismatch. |
 | `GET /slips/{id}/pick`                     | Focused pick board: the game slate, the open game's picks, and the dock | Full page; no bottom bar. |
 | `GET /slips/{id}/pick/results`             | `#pick-body` for a search, window, or game change                | Optional `?q=`, `?group=`, `?cat=`, `?win=`, `?sort=`, and `?game=`; `#pick-body` partial. |
 | `GET /slips/{id}/pick/detail`              | `#pick-detail` for a group, category, or sort change             | Optional `?q=`, `?group=`, `?cat=`, `?sort=`, `?win=`, and `?game=`; `#pick-detail` partial, or the "Pick a game" placeholder without an open game. |
@@ -197,7 +201,7 @@ slip outside every group is 404.
 | `POST /legs/{id}/vote`                     | Vote on someone else's leg with `value` 1, -1, or 0 to clear   | Panel partial. Only slip members vote, not on their own pick; a closed slip is 422. |
 | `DELETE /legs/{id}`                        | Delete the leg                                                  | Panel partial; `?from=board` answers refreshed pair row, `?from=detail` answers OOB `#pick-detail` (`Hx-Trigger: tray-updated, slip-updated`), `?from=tray` answers the tray. |
 | `POST /slips/{id}/finalize`                | Finalize an `OPEN` slip into `LOCKED` once all legs are in      | Panel partial with `Hx-Trigger: slip-updated`; triggers `KickSlipExportEnrich` on `OPEN` -> `LOCKED`. |
-| `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` slip back to `OPEN` for pick edits            | Panel partial with `Hx-Trigger: slip-updated`. |
+| `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` slip back to `OPEN` for pick edits            | Panel partial with `Hx-Trigger: slip-updated`, or redirect to `/slips/{id}/manage` when `redirect=manage` is submitted. |
 | `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated`. |
 | `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial with `Hx-Trigger: slip-updated`; auto-marks placed when non-`OPEN`; invalid inputs answer 422. |
 | `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial. |

@@ -629,7 +629,7 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrKickoffLocked`       | The game has kicked off.                                  | that game already kicked off                  |
 | `ErrGameOutsideScope`    | The game is outside the slip's slate scope.               | that game is outside this slip's slate        |
 | `ErrLegsNotReady`        | Finalize without every member having `legs_per_member`.   | everyone needs all their legs before finalizing |
-| `ErrSlipNotOpen`         | A member, leg, name, limit, or finalize on non-`OPEN`.    | the slip is locked                            |
+| `ErrSlipNotOpen`         | A member, leg, settings/scope/limit (`UpdateSlipSettings` or `PATCH /slips/{id}`), or finalize on non-`OPEN` (`RenameSlip` stays allowed). | the slip is locked |
 | `ErrNotLocked`           | Reopen on non-`LOCKED` or `SetPlaced` on `OPEN`.          | the slip is not finalized                     |
 | `ErrMemberHasLegs`       | Remove a member who still has legs.                       | delete their legs first                       |
 | `ErrScopeDropsLegs`      | Change slate scope or custom games dropping a game with legs. | remove legs from dropped games first      |

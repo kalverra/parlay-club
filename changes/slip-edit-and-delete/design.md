@@ -254,3 +254,7 @@ partially covered by backend handler tests)
       recurring group, shared-active, locked, live, and settled slips; post-delete redirect to
       `/groups/{groupID}/week`), with handler/template tests and doc updates to `docs/concepts/slips.md` and
       `docs/reference/schema.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

@@ -54,11 +54,13 @@ Groups configure recurring slip schedules (`group_slip_schedules`) to automate t
 - Every group starts with a default active schedule: `Main Sunday Slip` (`sunday_main`, 2 legs). Existing groups were
   backfilled with this schedule in migration 0009.
 - When resolving a group's active week, `EnsureWeekSlips` checks for slips matching each active schedule and creates
-  missing ones with all active group members, storing the schedule's `schedule_id`. When the week already has stored
-  games (`GamesForWeek`), `EnsureWeekSlips` skips any missing schedule whose `slate_scope` has no upcoming non-final game
-  (`status != FINAL` and `now < kickoff`)—so playoff weeks without Thursday games or completed weeks do not gain empty
-  or dead slips. Cold weeks with no stored games still create every active schedule, and existing slips are never
-  removed or modified.
+  missing ones with all active group members, storing the schedule's `schedule_id`. It skips any schedule already marked
+  skipped for that week in `group_slip_schedule_skips` (recorded when a member deletes that week's generated recurring
+  slip, while future weeks continue generating normally; see [Slips](slips.md#editing-and-locking)). When the week
+  already has stored games (`GamesForWeek`), `EnsureWeekSlips` also skips any missing schedule whose `slate_scope` has
+  no upcoming non-final game (`status != FINAL` and `now < kickoff`)—so playoff weeks without Thursday games or
+  completed weeks do not gain empty or dead slips. Cold weeks with no stored games still create every active, unskipped
+  schedule, and existing slips are never removed or modified.
 - Members can toggle schedules on or off, edit their slate scope or leg count, add new schedules, or delete them.
   Pausing a schedule stops auto-creation for future weeks without modifying existing slips.
 - Members can also create ad-hoc one-off slips for the current week without a schedule (`schedule_id` is null). These do
@@ -144,8 +146,8 @@ visible.
 section that spotlights active or upcoming slips (ordered by urgency and earliest deadline) or shows a quiet-state
 `"No active slip right now"` card with `+ Start a slip` when none qualify. Below the hero, it always renders the
 3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to `/record`), recent non-spotlight slips across
-weeks, recurring schedules with inline active/leg/delete controls and `+ Add recurring slip` (`/slips/new?mode=recurring`),
-and the members strip linking to `/groups`.
+weeks, recurring schedules with inline active/leg/delete controls and `+ Add recurring slip`
+(`/slips/new?mode=recurring`), and the members strip linking to `/groups`.
 
 `/groups` manages the caller's groups. Each card shows the invite link with copy and reset, a leave button when the
 person has more than one group, and a note when they do not. A create form names and starts a new group.

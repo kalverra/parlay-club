@@ -120,8 +120,8 @@ writer handle.
 - `0031_slip_risk_votes.sql` creates `slip_risk_votes`, one row per member per slip for their risk-tolerance vote
   (`safe`, `balanced`, `longshot`), cascading from `slips`.
 - `0032_schedule_skips.sql` creates `group_slip_schedule_skips` (`schedule_id`, `week_id`, `created_at`) with
-  `PRIMARY KEY (schedule_id, week_id)`, `ON DELETE CASCADE` on both foreign keys, and
-  `idx_group_slip_schedule_skips_week` so deleted recurring slips stay skipped for that week.
+  `PRIMARY KEY (schedule_id, week_id)`, `ON DELETE CASCADE` on both foreign keys, and `idx_schedule_skips_week_id` so
+  deleted recurring slips stay skipped for that week.
 - Never edit an applied file. Add `0033_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
@@ -369,6 +369,14 @@ CREATE TABLE slip_games (
   game_id TEXT NOT NULL REFERENCES games(id),
   PRIMARY KEY (slip_id, game_id)
 );
+
+CREATE TABLE group_slip_schedule_skips (
+  schedule_id INTEGER NOT NULL REFERENCES group_slip_schedules(id) ON DELETE CASCADE,
+  week_id     INTEGER NOT NULL REFERENCES weeks(id) ON DELETE CASCADE,
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  PRIMARY KEY (schedule_id, week_id)
+);
+CREATE INDEX idx_schedule_skips_week_id ON group_slip_schedule_skips(week_id);
 
 CREATE TABLE slip_members (
   slip_id   INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,

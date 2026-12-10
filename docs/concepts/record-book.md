@@ -45,9 +45,9 @@ Every query (`internal/db/record.go`) is scoped to the active group:
   holds each slip's **Parlay letter** and `RecordGrades.Legs` each priced leg's **Price tag** (`Good Price`,
   `Fair Price`, or `Rip Off`), the same labels the slip showed before kickoff. The Record Book and its Process vs.
   Outcome stamps read the Parlay letter because this page grades the ticket as built, not the result. The cache is keyed
-  by group and season, and a leg or slip settlement invalidates that group's entries while a sandbox reset clears all of
-  them. If replay fails or no cache is configured, the handler logs a warning and passes nil grades so non-grade stats
-  and tags still render.
+  by group and season, and a leg or slip settlement or deleting a `GRADED` slip invalidates that group's entries (via
+  `onGradeChange`) while a sandbox reset clears all of them. If replay fails or no cache is configured, the handler logs
+  a warning and passes nil grades so non-grade stats and tags still render.
 
 ## Group totals and streaks
 
