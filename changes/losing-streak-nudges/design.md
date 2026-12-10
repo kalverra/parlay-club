@@ -152,7 +152,7 @@ conventions)
 
 Risk: low (no I/O, no grading mutations, and full deterministic unit test coverage)
 
-- [ ] Implement `SlumpSlipInput`, `SlumpNudge`, and `BuildSlumpNudge` in `internal/analyzer/slump.go` (handling streak
+- [x] Implement `SlumpSlipInput`, `SlumpNudge`, and `BuildSlumpNudge` in `internal/analyzer/slump.go` (handling streak
   counting, `PUSH` resets, `Tough Beat` vs. `Book Donation` / Red-conflict / high-leg / high-hold diagnostics, and
   replay-absent fail-soft) with unit and tone tests in `internal/analyzer/slump_test.go`.
 

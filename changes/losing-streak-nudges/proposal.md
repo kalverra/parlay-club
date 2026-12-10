@@ -1,6 +1,6 @@
 ---
 slug: losing-streak-nudges
-status: designed
+status: implementing
 created: "2026-12-10"
 summary: Show a deterministic sharp-friend slump heads-up on open slips during a group losing streak, pointing to the specific construction habits most likely hurting the group without blocking any pick.
 accepted_by:
