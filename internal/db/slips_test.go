@@ -981,3 +981,235 @@ func TestSlipByShareToken(t *testing.T) {
 	assert.Equal(t, slip, found)
 	assert.Equal(t, []string{"g-wk12"}, found.GameIDs)
 }
+
+func TestUpdateSlipDuplicateNameReturnsErrSlipNameTaken(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	_ = createTestSlip(t, store, group, week, "First Slip", 2, ada)
+	second := createTestSlip(t, store, group, week, "Second Slip", 2, ada)
+
+	_, err := store.UpdateSlip(t.Context(), second.ID, "First Slip", 3)
+	require.ErrorIs(t, err, db.ErrSlipNameTaken)
+}
+
+func TestUpdateSlipName(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	first := createTestSlip(t, store, group, week, "First Slip", 2, ada)
+	second := createTestSlip(t, store, group, week, "Second Slip", 2, ada)
+
+	updated, err := store.UpdateSlipName(t.Context(), first.ID, "  Renamed Slip  ")
+	require.NoError(t, err)
+	assert.Equal(t, "Renamed Slip", updated.Name)
+
+	stored, err := store.SlipByID(t.Context(), first.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "Renamed Slip", stored.Name)
+
+	_, err = store.UpdateSlipName(t.Context(), first.ID, "   ")
+	require.ErrorIs(t, err, db.ErrSlipNameRequired)
+	_, err = store.UpdateSlipName(t.Context(), first.ID, second.Name)
+	require.ErrorIs(t, err, db.ErrSlipNameTaken)
+	_, err = store.UpdateSlipName(t.Context(), 404, "Anything")
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+}
+
+func TestUpdateSlipScope(t *testing.T) {
+	t.Parallel()
+
+	store, sqlDB := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 13)
+	otherWeek := createTestWeek(t, store, 14)
+
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	for _, g := range []struct {
+		id     string
+		weekID int64
+	}{
+		{"g-wk13-a", week.ID},
+		{"g-wk13-b", week.ID},
+		{"g-wk14-a", otherWeek.ID},
+	} {
+		_, err := store.UpsertGame(t.Context(), db.Game{
+			ID:         g.id,
+			WeekID:     g.weekID,
+			HomeTeam:   "BUF",
+			AwayTeam:   "KC",
+			HomeName:   "Buffalo Bills",
+			AwayName:   "Kansas City Chiefs",
+			HomeESPNID: "2",
+			AwayESPNID: "12",
+			Kickoff:    now.Add(24 * time.Hour),
+			Status:     db.GameScheduled,
+			UpdatedAt:  now,
+		})
+		require.NoError(t, err)
+	}
+
+	slip := createTestSlip(t, store, group, week, "Scope Slip", 2, ada)
+
+	// Switch to custom with duplicate game IDs; dedupes and persists slip_games.
+	updated, err := store.UpdateSlipScope(
+		t.Context(), slip.ID, db.SlateScopeCustom, []string{"g-wk13-a", "g-wk13-b", "g-wk13-a"},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlateScopeCustom, updated.SlateScope)
+	assert.Equal(t, []string{"g-wk13-a", "g-wk13-b"}, updated.GameIDs)
+
+	// Switch back to full_week; clears slip_games.
+	updated, err = store.UpdateSlipScope(t.Context(), slip.ID, db.SlateScopeFullWeek, nil)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlateScopeFullWeek, updated.SlateScope)
+	assert.Empty(t, updated.GameIDs)
+
+	var gameCount int
+	require.NoError(t, sqlDB.QueryRowContext(t.Context(),
+		`SELECT COUNT(*) FROM slip_games WHERE slip_id = ?`, slip.ID).Scan(&gameCount))
+	assert.Equal(t, 0, gameCount)
+
+	// Validation errors.
+	_, err = store.UpdateSlipScope(t.Context(), slip.ID, db.SlateScope("bogus"), nil)
+	require.ErrorIs(t, err, db.ErrSlateScopeInvalid)
+	_, err = store.UpdateSlipScope(t.Context(), slip.ID, db.SlateScopeCustom, nil)
+	require.ErrorIs(t, err, db.ErrSlipGamesRequired)
+	_, err = store.UpdateSlipScope(t.Context(), slip.ID, db.SlateScopeCustom, []string{"g-wk14-a"})
+	require.ErrorIs(t, err, db.ErrGameNotFound)
+	_, err = store.UpdateSlipScope(t.Context(), 404, db.SlateScopeFullWeek, nil)
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+}
+
+func TestDeleteSlipCascadesAndRecordsScheduleSkip(t *testing.T) {
+	t.Parallel()
+
+	store, sqlDB := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 15)
+	otherWeek := createTestWeek(t, store, 16)
+
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	_, err := store.UpsertGame(t.Context(), db.Game{
+		ID:         "g-wk15",
+		WeekID:     week.ID,
+		HomeTeam:   "BUF",
+		AwayTeam:   "KC",
+		HomeName:   "Buffalo Bills",
+		AwayName:   "Kansas City Chiefs",
+		HomeESPNID: "2",
+		AwayESPNID: "12",
+		Kickoff:    now.Add(24 * time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  now,
+	})
+	require.NoError(t, err)
+
+	sched, err := store.CreateGroupSlipSchedule(
+		t.Context(), group.ID, "Thursday Night", db.SlateScopeThursday, 2,
+	)
+	require.NoError(t, err)
+
+	slip, err := store.CreateSlipWithGames(
+		t.Context(), group.ID, week.ID, &sched.ID, "Thursday Night",
+		db.SlateScopeCustom, 2, []int64{ada.ID}, []string{"g-wk15"},
+	)
+	require.NoError(t, err)
+
+	// Populate every child table referencing slips (or legs).
+	gameID := "g-wk15"
+	leg, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &gameID,
+		MarketType: "MONEYLINE",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	_, err = sqlDB.ExecContext(t.Context(),
+		`INSERT INTO leg_votes (leg_id, user_id, value, updated_at) VALUES (?, ?, 1, '2026-12-01T12:00:00Z')`,
+		leg.ID, ada.ID)
+	require.NoError(t, err)
+
+	_, err = sqlDB.ExecContext(t.Context(),
+		`INSERT INTO wagers (slip_id, user_id, book, stake, odds, boost_pct) VALUES (?, ?, 'draftkings', 25, 250, 0)`,
+		slip.ID, ada.ID)
+	require.NoError(t, err)
+
+	_, err = sqlDB.ExecContext(t.Context(),
+		`INSERT INTO activity (slip_id, user_id, message) VALUES (?, ?, 'test activity')`,
+		slip.ID, ada.ID)
+	require.NoError(t, err)
+
+	_, err = sqlDB.ExecContext(
+		t.Context(),
+		`INSERT INTO reminder_tasks (slip_id, lead_minutes, start_utc, scheduled_at) VALUES (?, 15, '2026-12-03T01:15:00Z', '2026-12-03T01:00:00Z')`,
+		slip.ID,
+	)
+	require.NoError(t, err)
+
+	_, err = sqlDB.ExecContext(
+		t.Context(),
+		`INSERT INTO slip_risk_votes (slip_id, user_id, risk_mode, updated_at) VALUES (?, ?, 'balanced', '2026-12-01T12:00:00Z')`,
+		slip.ID,
+		ada.ID,
+	)
+	require.NoError(t, err)
+
+	_, err = sqlDB.ExecContext(t.Context(),
+		`INSERT INTO push_log (kind, slip_id, user_id, "key") VALUES ('reminder', ?, 0, '15m')`,
+		slip.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, store.DeleteSlip(t.Context(), slip.ID))
+
+	_, err = store.SlipByID(t.Context(), slip.ID)
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+
+	for _, tc := range []struct {
+		query string
+		arg   int64
+	}{
+		{`SELECT COUNT(*) FROM slip_members WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM legs WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM leg_votes WHERE leg_id = ?`, leg.ID},
+		{`SELECT COUNT(*) FROM wagers WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM activity WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM slip_games WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM reminder_tasks WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM slip_risk_votes WHERE slip_id = ?`, slip.ID},
+		{`SELECT COUNT(*) FROM push_log WHERE slip_id = ?`, slip.ID},
+	} {
+		var count int
+		require.NoError(t, sqlDB.QueryRowContext(t.Context(), tc.query, tc.arg).Scan(&count), tc.query)
+		assert.Equal(t, 0, count, tc.query)
+	}
+
+	skipped, err := store.SkippedScheduleIDsForWeek(t.Context(), group.ID, week.ID)
+	require.NoError(t, err)
+	assert.True(t, skipped[sched.ID])
+
+	otherSkipped, err := store.SkippedScheduleIDsForWeek(t.Context(), group.ID, otherWeek.ID)
+	require.NoError(t, err)
+	assert.Empty(t, otherSkipped)
+
+	// Deleting a one-off slip succeeds and records no schedule skip.
+	oneOff := createTestSlip(t, store, group, otherWeek, "One-off", 2, ada)
+	require.NoError(t, store.DeleteSlip(t.Context(), oneOff.ID))
+	otherSkipped, err = store.SkippedScheduleIDsForWeek(t.Context(), group.ID, otherWeek.ID)
+	require.NoError(t, err)
+	assert.Empty(t, otherSkipped)
+
+	// Missing slip returns ErrSlipNotFound.
+	require.ErrorIs(t, store.DeleteSlip(t.Context(), slip.ID), db.ErrSlipNotFound)
+}

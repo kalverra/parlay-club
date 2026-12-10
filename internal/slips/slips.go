@@ -28,6 +28,7 @@ type Store interface {
 	PreviousSlip(ctx context.Context, groupID, weekID int64) (db.Slip, error)
 	SlipMemberIDs(ctx context.Context, slipID int64) ([]int64, error)
 	ActiveGroupSlipSchedules(ctx context.Context, groupID int64) ([]db.GroupSlipSchedule, error)
+	SkippedScheduleIDsForWeek(ctx context.Context, groupID, weekID int64) (map[int64]bool, error)
 	SlipsForWeek(ctx context.Context, groupID, weekID int64) ([]db.Slip, error)
 	GamesForWeek(ctx context.Context, weekID int64) ([]db.Game, error)
 	Members(ctx context.Context, groupID int64) ([]db.User, error)
@@ -92,8 +93,16 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 		existingSlips = []db.Slip{}
 	}
 
+	skipped, err := store.SkippedScheduleIDsForWeek(ctx, groupID, weekID)
+	if err != nil {
+		return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+	}
+
 	var missing []db.GroupSlipSchedule
 	for _, sched := range schedules {
+		if skipped[sched.ID] {
+			continue
+		}
 		found := false
 		for _, slip := range existingSlips {
 			if slip.ScheduleID != nil && *slip.ScheduleID == sched.ID {

@@ -806,6 +806,9 @@ func (s *Store) UpdateSlip(ctx context.Context, slipID int64, name string, legsP
 		UPDATE slips SET name = ?, legs_per_member = ?
 		WHERE id = ?`, name, legsPerMember, slipID)
 	if err != nil {
+		if isConstraintUnique(err) {
+			return Slip{}, fmt.Errorf("update slip %d: %w", slipID, ErrSlipNameTaken)
+		}
 		return Slip{}, fmt.Errorf("update slip %d: %w", slipID, err)
 	}
 	affected, err := result.RowsAffected()
@@ -816,6 +819,126 @@ func (s *Store) UpdateSlip(ctx context.Context, slipID int64, name string, legsP
 		return Slip{}, fmt.Errorf("update slip %d: %w", slipID, ErrSlipNotFound)
 	}
 	return s.SlipByID(ctx, slipID)
+}
+
+// UpdateSlipName changes a slip's name after trimming whitespace. A blank name
+// returns ErrSlipNameRequired, a duplicate name in the same group and week
+// returns ErrSlipNameTaken, and a missing slip wraps ErrSlipNotFound.
+func (s *Store) UpdateSlipName(ctx context.Context, slipID int64, name string) (Slip, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Slip{}, ErrSlipNameRequired
+	}
+
+	result, err := s.conn().ExecContext(ctx, `
+		UPDATE slips SET name = ?
+		WHERE id = ?`, name, slipID)
+	if err != nil {
+		if isConstraintUnique(err) {
+			return Slip{}, fmt.Errorf("rename slip %d: %w", slipID, ErrSlipNameTaken)
+		}
+		return Slip{}, fmt.Errorf("rename slip %d: %w", slipID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Slip{}, fmt.Errorf("rename slip %d: %w", slipID, err)
+	}
+	if affected == 0 {
+		return Slip{}, fmt.Errorf("rename slip %d: %w", slipID, ErrSlipNotFound)
+	}
+	return s.SlipByID(ctx, slipID)
+}
+
+// UpdateSlipScope updates a slip's slate scope and, for SlateScopeCustom,
+// replaces its eligible games in one transaction. Switching away from
+// SlateScopeCustom clears any existing slip_games rows.
+func (s *Store) UpdateSlipScope(
+	ctx context.Context,
+	slipID int64,
+	slateScope SlateScope,
+	gameIDs []string,
+) (Slip, error) {
+	if !slateScope.Valid() {
+		return Slip{}, ErrSlateScopeInvalid
+	}
+
+	var dedupedGames []string
+	if slateScope == SlateScopeCustom {
+		dedupedGames = dedupeGameIDs(gameIDs)
+		if len(dedupedGames) == 0 {
+			return Slip{}, ErrSlipGamesRequired
+		}
+	}
+
+	var updated Slip
+	err := s.Tx(ctx, func(tx *Store) error {
+		slip, err := tx.SlipByID(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		if slateScope == SlateScopeCustom {
+			if err := tx.verifyGamesInWeek(ctx, slip.WeekID, dedupedGames); err != nil {
+				return err
+			}
+		}
+
+		if _, err := tx.conn().ExecContext(ctx, `
+			UPDATE slips SET slate_scope = ?
+			WHERE id = ?`, string(slateScope), slipID); err != nil {
+			return fmt.Errorf("update slip %d scope: %w", slipID, err)
+		}
+		if _, err := tx.conn().ExecContext(ctx, `
+			DELETE FROM slip_games WHERE slip_id = ?`, slipID); err != nil {
+			return fmt.Errorf("clear games for slip %d: %w", slipID, err)
+		}
+		for _, gameID := range dedupedGames {
+			if _, err := tx.conn().ExecContext(ctx, `
+				INSERT INTO slip_games (slip_id, game_id) VALUES (?, ?)
+				ON CONFLICT (slip_id, game_id) DO NOTHING`, slipID, gameID); err != nil {
+				return fmt.Errorf("add game %q to slip %d: %w", gameID, slipID, err)
+			}
+		}
+
+		updated, err = tx.SlipByID(ctx, slipID)
+		return err
+	})
+	if err != nil {
+		return Slip{}, fmt.Errorf("update slip %d scope: %w", slipID, err)
+	}
+	return updated, nil
+}
+
+// DeleteSlip hard-deletes a slip and its cascaded child rows in one
+// transaction. If the slip came from a recurring schedule, it records a week
+// skip so EnsureWeekSlips does not recreate it for the same week. push_log has
+// no foreign key and is cleared explicitly. A missing slip wraps
+// ErrSlipNotFound.
+func (s *Store) DeleteSlip(ctx context.Context, slipID int64) error {
+	return s.Tx(ctx, func(tx *Store) error {
+		slip, err := tx.SlipByID(ctx, slipID)
+		if err != nil {
+			return err
+		}
+
+		if slip.ScheduleID != nil {
+			if _, err := tx.conn().ExecContext(ctx, `
+				INSERT INTO group_slip_schedule_skips (schedule_id, week_id)
+				VALUES (?, ?)
+				ON CONFLICT (schedule_id, week_id) DO NOTHING`,
+				*slip.ScheduleID, slip.WeekID,
+			); err != nil {
+				return fmt.Errorf("record schedule skip for slip %d: %w", slipID, err)
+			}
+		}
+
+		if _, err := tx.conn().ExecContext(ctx, `DELETE FROM push_log WHERE slip_id = ?`, slipID); err != nil {
+			return fmt.Errorf("delete push_log for slip %d: %w", slipID, err)
+		}
+		if _, err := tx.conn().ExecContext(ctx, `DELETE FROM slips WHERE id = ?`, slipID); err != nil {
+			return fmt.Errorf("delete slip %d: %w", slipID, err)
+		}
+		return nil
+	})
 }
 
 // SetSlipStatus writes a slip's status. An unknown status returns

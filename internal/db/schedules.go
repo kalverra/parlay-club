@@ -251,3 +251,30 @@ func (s *Store) DeleteGroupSlipSchedule(ctx context.Context, id int64) error {
 	}
 	return nil
 }
+
+// SkippedScheduleIDsForWeek returns the IDs of schedules belonging to groupID
+// that were explicitly deleted for weekID.
+func (s *Store) SkippedScheduleIDsForWeek(ctx context.Context, groupID, weekID int64) (map[int64]bool, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT sk.schedule_id
+		FROM group_slip_schedule_skips sk
+		JOIN group_slip_schedules s ON s.id = sk.schedule_id
+		WHERE s.group_id = ? AND sk.week_id = ?`, groupID, weekID)
+	if err != nil {
+		return nil, fmt.Errorf("list skipped schedules for group %d in week %d: %w", groupID, weekID, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	skipped := make(map[int64]bool)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list skipped schedules for group %d in week %d: %w", groupID, weekID, err)
+		}
+		skipped[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list skipped schedules for group %d in week %d: %w", groupID, weekID, err)
+	}
+	return skipped, nil
+}

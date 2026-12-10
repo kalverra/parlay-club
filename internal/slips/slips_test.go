@@ -30,6 +30,8 @@ type fakeStore struct {
 
 	schedules    []db.GroupSlipSchedule
 	schedulesErr error
+	skipped      map[int64]bool
+	skippedErr   error
 	slips        []db.Slip
 	slipsErr     error
 	games        []db.Game
@@ -54,6 +56,12 @@ func (f *fakeStore) SlipMemberIDs(_ context.Context, slipID int64) ([]int64, err
 func (f *fakeStore) ActiveGroupSlipSchedules(_ context.Context, groupID int64) ([]db.GroupSlipSchedule, error) {
 	f.gotGroupID = groupID
 	return f.schedules, f.schedulesErr
+}
+
+func (f *fakeStore) SkippedScheduleIDsForWeek(_ context.Context, groupID, weekID int64) (map[int64]bool, error) {
+	f.gotGroupID = groupID
+	f.gotWeekID = weekID
+	return f.skipped, f.skippedErr
 }
 
 func (f *fakeStore) SlipsForWeek(_ context.Context, groupID, weekID int64) ([]db.Slip, error) {
@@ -391,6 +399,15 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 	store = &fakeStore{
 		schedules: []db.GroupSlipSchedule{{ID: 1, Name: "Main"}},
 		slipsErr:  stop,
+	}
+	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	require.ErrorIs(t, err, stop)
+
+	// Error fetching skipped schedules
+	store = &fakeStore{
+		schedules:  []db.GroupSlipSchedule{{ID: 1, Name: "Main"}},
+		slips:      []db.Slip{},
+		skippedErr: stop,
 	}
 	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
@@ -741,4 +758,53 @@ func TestEnsureWeekSlipsDatabaseIntegration(t *testing.T) {
 	require.Len(t, slipsList2, 2)
 	assert.Equal(t, slipsList[0].ID, slipsList2[0].ID)
 	assert.Equal(t, slipsList[1].ID, slipsList2[1].ID)
+
+	// Deleting Thursday Night skips it for week 9, while Main Sunday Slip remains
+	require.NoError(t, store.DeleteSlip(t.Context(), slipsList[0].ID))
+	slipsList3, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
+	require.NoError(t, err)
+	require.Len(t, slipsList3, 1)
+	assert.Equal(t, "Main Sunday Slip", slipsList3[0].Name)
+
+	// Next week generates both schedules normally
+	week10, err := store.UpsertWeek(t.Context(), 2026, 2, 10)
+	require.NoError(t, err)
+	week10Slips, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week10.ID, ensureTestNow)
+	require.NoError(t, err)
+	require.Len(t, week10Slips, 2)
+	assert.Equal(t, "Thursday Night", week10Slips[0].Name)
+	assert.Equal(t, "Main Sunday Slip", week10Slips[1].Name)
+}
+
+func TestEnsureWeekSlipsHonorsSkippedScheduleIDs(t *testing.T) {
+	t.Parallel()
+
+	store := &fakeStore{
+		schedules: []db.GroupSlipSchedule{
+			{
+				ID:            1,
+				GroupID:       7,
+				Name:          "Main Sunday Slip",
+				SlateScope:    db.SlateScopeSundayMain,
+				LegsPerMember: 2,
+				IsActive:      true,
+			},
+			{
+				ID:            2,
+				GroupID:       7,
+				Name:          "Thursday Night",
+				SlateScope:    db.SlateScopeThursday,
+				LegsPerMember: 2,
+				IsActive:      true,
+			},
+		},
+		skipped: map[int64]bool{2: true},
+		members: []db.User{{ID: 10, Name: "Ada"}},
+	}
+
+	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	require.NoError(t, err)
+	require.Len(t, result, 1)
+	assert.Equal(t, "Main Sunday Slip", result[0].Name)
+	require.Len(t, store.createdSlips, 1)
 }
