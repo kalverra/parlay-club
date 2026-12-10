@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,8 +158,22 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Contains(t, text, "fav_spread_under")
 	assert.Contains(t, text, "PAIR CORRELATION DISCOVERY")
 	assert.Contains(t, text, "POLICY BACKTESTING (WEEKLY CLOSING ODDS)")
+	assert.Contains(t, text, "2-3 LEG POLICIES")
+	assert.Contains(t, text, "4-6 LEG GROUP POLICIES")
 	assert.Contains(t, text, "Red-conflict 2-leg")
+	assert.Contains(t, text, "4-leg Safe (Good Price)")
+	assert.Contains(t, text, "5-leg Green-stack Hybrid")
 	assert.Contains(t, text, "PARLAY GRADES (SYNTHETIC 2-6 LEG SLIPS:")
+
+	// Core <-> higher-leg boundary: the 4-leg Chalk Bloat policy sits with the
+	// 4-6 leg group, not with the 2-3 leg builds.
+	smallIdx := strings.Index(text, "2-3 LEG POLICIES")
+	largeIdx := strings.Index(text, "4-6 LEG GROUP POLICIES")
+	require.Positive(t, smallIdx)
+	require.Greater(t, largeIdx, smallIdx)
+	assert.Less(t, strings.Index(text, "Red-conflict 2-leg"), largeIdx)
+	assert.Greater(t, strings.Index(text, "Chalk Bloat (Rip Off)"), largeIdx)
+	assert.Greater(t, strings.Index(text, "4-leg Safe (Good Price)"), largeIdx)
 
 	var jsonOut bytes.Buffer
 	errOut.Reset()
@@ -173,7 +188,17 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.NotEmpty(t, report.PriceTagEfficiency)
 	assert.Equal(t, 1, report.PairDiscovery.MinSamples)
 	assert.Positive(t, report.PairDiscovery.EvaluatedArchetypes)
-	assert.NotEmpty(t, report.PolicyBacktests)
+	assert.Len(t, report.PolicyBacktests, 17)
+	wantPolicies := []string{
+		"2leg_safe", "3leg_balanced", "3leg_longshot", "cross_game_2leg", "green_stack", "red_conflict",
+		"low_hold_game_lines", "high_hold_props", "chalk_bloat", "4leg_safe", "5leg_safe", "6leg_safe",
+		"5leg_balanced", "5leg_longshot", "5leg_low_hold_game_lines", "5leg_high_hold_props", "5leg_green_hybrid",
+	}
+	gotPolicies := make([]string, 0, len(report.PolicyBacktests))
+	for _, row := range report.PolicyBacktests {
+		gotPolicies = append(gotPolicies, row.Policy)
+	}
+	assert.Equal(t, wantPolicies, gotPolicies)
 	assert.Len(t, report.ParlayGrades.Rows, 5)
 	assert.Equal(t, "A", report.ParlayGrades.Rows[0].Grade)
 	var codes []string
@@ -189,6 +214,37 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	var filteredReport eval.Report
 	require.NoError(t, json.Unmarshal(filteredOut.Bytes(), &filteredReport))
 	assert.Equal(t, 0, filteredReport.Coverage.TotalGames)
+}
+
+func TestPartitionPolicyBacktests(t *testing.T) {
+	t.Parallel()
+
+	rows := []eval.PolicyBacktestRow{
+		{Policy: "2leg_safe", Label: "2-leg Safe", LegCount: 2},
+		{Policy: "3leg_balanced", Label: "3-leg Balanced", LegCount: 3},
+		{Policy: "chalk_bloat", Label: "Chalk Bloat", LegCount: 4},
+		{Policy: "6leg_safe", Label: "6-leg Safe", LegCount: 6},
+	}
+
+	small, large := partitionPolicyBacktests(rows)
+	require.Len(t, small, 2)
+	require.Len(t, large, 2)
+	assert.Equal(t, []string{"2leg_safe", "3leg_balanced"}, []string{small[0].Policy, small[1].Policy})
+	assert.Equal(t, []string{"chalk_bloat", "6leg_safe"}, []string{large[0].Policy, large[1].Policy})
+
+	var buf bytes.Buffer
+	writePolicyBacktests(&buf, rows)
+	out := buf.String()
+	assert.Contains(t, out, "2-3 LEG POLICIES")
+	assert.Contains(t, out, "4-6 LEG GROUP POLICIES")
+	assert.Less(t, strings.Index(out, "2-leg Safe"), strings.Index(out, "4-6 LEG GROUP POLICIES"))
+	assert.Greater(t, strings.Index(out, "Chalk Bloat"), strings.Index(out, "4-6 LEG GROUP POLICIES"))
+
+	// A group with no rows still gets a heading and an explicit "(none)".
+	buf.Reset()
+	writePolicyBacktests(&buf, rows[:2])
+	assert.Contains(t, buf.String(), "4-6 LEG GROUP POLICIES")
+	assert.Contains(t, buf.String(), "(none)")
 }
 
 func TestRunFlagValidation(t *testing.T) {

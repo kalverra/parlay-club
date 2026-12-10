@@ -20,6 +20,11 @@ const (
 	chalkBloatLegCount = 4
 	defaultTwoLegCount = 2
 	defaultThreeLegCnt = 3
+	greenPairLegCount  = 2
+	greenHybridLegCnt  = 5
+	fourLegCount       = 4
+	fiveLegCount       = 5
+	sixLegCount        = 6
 )
 
 type weekKey struct {
@@ -193,9 +198,81 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 			},
 			less: compareChalkBloat,
 		},
+		{
+			policy:   "4leg_safe",
+			label:    "4-leg Safe (Good Price)",
+			legCount: fourLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood && l.Report.Hit.Prob >= safeMinHitProb
+			},
+			less: compareSafe,
+		},
+		{
+			policy:   "5leg_safe",
+			label:    "5-leg Safe (Good Price)",
+			legCount: fiveLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood && l.Report.Hit.Prob >= safeMinHitProb
+			},
+			less: compareSafe,
+		},
+		{
+			policy:   "6leg_safe",
+			label:    "6-leg Safe (Good Price)",
+			legCount: sixLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood && l.Report.Hit.Prob >= safeMinHitProb
+			},
+			less: compareSafe,
+		},
+		{
+			policy:   "5leg_balanced",
+			label:    "5-leg Balanced (Good Price)",
+			legCount: fiveLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				p := l.Report.Hit.Prob
+				return l.Report.Value.Tag == analyzer.PriceTagGood && p >= balancedMinHitProb && p < balancedMaxHitProb
+			},
+			less: compareBalanced,
+		},
+		{
+			policy:   "5leg_longshot",
+			label:    "5-leg Longshot (Good Price)",
+			legCount: fiveLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Report.Value.Tag == analyzer.PriceTagGood && l.Report.Hit.Prob < longshotMaxHitProb
+			},
+			less: compareLongshot,
+		},
+		{
+			policy:   "5leg_low_hold_game_lines",
+			label:    "5-leg Low-hold Game Lines",
+			legCount: fiveLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				return l.Family == FamilyGameLines && l.HoldPct > 0 && l.HoldPct <= lowHoldMaxPct
+			},
+			less: compareLowHold,
+		},
+		{
+			policy:   "5leg_high_hold_props",
+			label:    "5-leg High-hold Props",
+			legCount: fiveLegCount,
+			avoidRed: true,
+			match: func(l EvaluatedLeg) bool {
+				isProp := l.Family == FamilyYardageReceptions || l.Family == FamilyAnytimeTD
+				return isProp && effectiveHold(l) >= highHoldMinPct
+			},
+			less: compareHighHold,
+		},
 	}
 
-	accums := make(map[string]*policyAccum, len(crossSpecs)+2)
+	accums := make(map[string]*policyAccum, len(crossSpecs)+3)
 	for _, spec := range crossSpecs {
 		accums[spec.policy] = &policyAccum{
 			policy:   spec.policy,
@@ -213,6 +290,11 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 		label:    "Red-conflict 2-leg",
 		legCount: defaultTwoLegCount,
 	}
+	accums["5leg_green_hybrid"] = &policyAccum{
+		policy:   "5leg_green_hybrid",
+		label:    "5-leg Green-stack Hybrid",
+		legCount: greenHybridLegCnt,
+	}
 
 	for _, week := range weeks {
 		for _, spec := range crossSpecs {
@@ -227,6 +309,9 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 		for _, slip := range assembleSameGameSlips(week, false) {
 			accums["red_conflict"].addSlip(slip, week.gamesMap)
 		}
+		for _, slip := range assembleGreenHybridSlips(week, greenHybridLegCnt) {
+			accums["5leg_green_hybrid"].addSlip(slip, week.gamesMap)
+		}
 	}
 
 	order := []string{
@@ -239,6 +324,14 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 		"low_hold_game_lines",
 		"high_hold_props",
 		"chalk_bloat",
+		"4leg_safe",
+		"5leg_safe",
+		"6leg_safe",
+		"5leg_balanced",
+		"5leg_longshot",
+		"5leg_low_hold_game_lines",
+		"5leg_high_hold_props",
+		"5leg_green_hybrid",
 	}
 	out := make([]PolicyBacktestRow, 0, len(order))
 	for _, key := range order {
@@ -409,6 +502,68 @@ func assembleSameGameSlips(week weekSlate, wantGreen bool) [][]EvaluatedLeg {
 		if bestPair != nil {
 			slips = append(slips, bestPair)
 		}
+	}
+	return slips
+}
+
+// assembleGreenHybridSlips pairs one best Green same-game 2-leg stack with
+// disjoint-game Good Price legs until the slip reaches totalLegs. It drops
+// incomplete fills and spends each used game once per week, so hybrid slips
+// stay disjoint outside the Green pair.
+func assembleGreenHybridSlips(week weekSlate, totalLegs int) [][]EvaluatedLeg {
+	if totalLegs <= greenPairLegCount {
+		return nil
+	}
+	pairs := assembleSameGameSlips(week, true)
+	if len(pairs) == 0 {
+		return nil
+	}
+
+	candidates := make([]EvaluatedLeg, 0, len(week.pool))
+	for _, leg := range week.pool {
+		if leg.Report.Value.Tag == analyzer.PriceTagGood {
+			candidates = append(candidates, leg)
+		}
+	}
+	slices.SortFunc(candidates, compareByScoreThenHold)
+
+	usedGames := make(map[string]bool, len(week.games))
+	var slips [][]EvaluatedLeg
+	for _, pair := range pairs {
+		slipGames := make(map[string]bool, totalLegs)
+		spent := false
+		for _, leg := range pair {
+			if usedGames[leg.GameID] {
+				spent = true
+				break
+			}
+			slipGames[leg.GameID] = true
+		}
+		if spent {
+			continue
+		}
+
+		slip := slices.Clone(pair)
+		for _, cand := range candidates {
+			if usedGames[cand.GameID] || slipGames[cand.GameID] {
+				continue
+			}
+			if wouldAddRedLint(slip, cand, week.gamesMap) {
+				continue
+			}
+			slip = append(slip, cand)
+			slipGames[cand.GameID] = true
+			if len(slip) == totalLegs {
+				break
+			}
+		}
+		if len(slip) < totalLegs {
+			continue
+		}
+		for gid := range slipGames {
+			usedGames[gid] = true
+		}
+		slips = append(slips, slip)
 	}
 	return slips
 }

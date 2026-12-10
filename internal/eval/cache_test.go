@@ -180,6 +180,45 @@ func TestSnapshotCacheVersionAndCorruptJSONInvalidation(t *testing.T) {
 	require.NotNil(t, snap)
 }
 
+func TestSnapshotCacheV1SnapshotInvalidatedByV2(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	require.Equal(t, "v2", SnapshotVersion)
+
+	wm, err := store.EvalWatermark(ctx)
+	require.NoError(t, err)
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+
+	// The old 9-policy v1 payload must not be served under v2.
+	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
+		ScopeKey:    MarketScopeKey,
+		Watermark:   wm,
+		Version:     "v1",
+		PayloadJSON: `{"policy_backtests":[]}`,
+		ComputedAt:  now,
+	}))
+
+	cache := &SnapshotCache{}
+	snap, ok, err := cache.Get(ctx, store)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, snap)
+
+	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+
+	snap, ok, err = cache.Get(ctx, store)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, snap)
+	assert.Equal(t, "v2", snap.Version)
+	assert.Len(t, snap.Report.PolicyBacktests, 17)
+}
+
 func TestSnapshotCacheSingleflightDeduplication(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

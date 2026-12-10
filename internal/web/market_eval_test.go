@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,6 +147,23 @@ func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
 
 		// Policy & linter rows
 		assert.Contains(t, body, "2-Leg Good Price")
+		assert.Contains(t, body, "5-leg Safe (Good Price)")
+		assert.Contains(t, body, "Core builds (2–3 legs)")
+		assert.Contains(t, body, "Higher-leg group builds (4–6 legs)")
+		assert.Contains(t, body, `data-policy-group="small"`)
+		assert.Contains(t, body, `data-policy-group="large"`)
+		assert.Contains(t, body, "Avg payout")
+		// Phone cards keep payout, hold, and ROI readable without scrolling.
+		assert.Contains(t, body, `data-policy="2-Leg Good Price"`)
+		assert.Contains(t, body, "Payout 3.60x")
+		assert.Contains(t, body, "Payout 18.40x")
+		assert.Less(t, strings.Index(body, "Core builds"), strings.Index(body, "Higher-leg group builds"))
+		assert.Less(t, strings.Index(body, "2-Leg Good Price"), strings.Index(body, "Higher-leg group builds"))
+		assert.Greater(
+			t,
+			strings.Index(body, "5-leg Safe (Good Price)"),
+			strings.Index(body, "Higher-leg group builds"),
+		)
 		assert.Contains(t, body, "Pass-catch stack")
 		assert.Contains(t, body, "Favorite and the under")
 		assert.Contains(t, body, "&#43;18.4%")
@@ -434,6 +452,20 @@ func sampleMarketEvalReport() eval.Report {
 				HoldSamples:      16,
 				UnitsPL:          2.00,
 				ROIPct:           12.5,
+			},
+			{
+				Policy:           "5leg_safe",
+				Label:            "5-leg Safe (Good Price)",
+				LegCount:         5,
+				Slips:            8,
+				WonSlips:         1,
+				LostSlips:        7,
+				HitPct:           12.5,
+				AvgPayoutDecimal: 18.40,
+				AvgTicketHoldPct: 9.30,
+				HoldSamples:      8,
+				UnitsPL:          -2.50,
+				ROIPct:           -31.3,
 			},
 		},
 		ParlayGrades: eval.ParlayGradeSummary{

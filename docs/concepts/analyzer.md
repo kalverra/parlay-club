@@ -259,9 +259,12 @@ Run the CLI against a read-only SQLite copy (`db.OpenReadOnly`) with
   pairs that trigger Red or Green `Lint` codes.
 - **Pair correlation discovery**: structural same-game market-pair archetypes meeting `--min-samples` (default `30`)
   whose 95% Wilson CI excludes zero lift, grouped into candidate Red conflicts and Green stacks with linter coverage.
-- **Weekly policy backtesting**: deterministic closing-odds parlay simulations across 2-leg Safe, 3-leg Balanced, 3-leg
-  Longshot, Cross-game 2-leg, Green-stack, Red-conflict, Low-hold Game Lines, High-hold Props, and Chalk Bloat policies,
-  reporting hit %, average payout, average ticket hold %, Units P/L, and ROI %.
+- **Weekly policy backtesting**: deterministic closing-odds parlay simulations across the core 2–3 leg builds (2-leg
+  Safe, 3-leg Balanced, 3-leg Longshot, Cross-game 2-leg, Green-stack, Red-conflict, Low-hold Game Lines, High-hold
+  Props) and the 4–6 leg group constructions (4/5/6-leg Safe, 5-leg Balanced, 5-leg Longshot, 5-leg Low-hold Game Lines,
+  5-leg High-hold Props, and the 5-leg Green-stack Hybrid that pairs one Green same-game stack with three disjoint-game
+  legs), with 4-leg Chalk Bloat kept as a control. Reports hit %, average payout, average ticket hold %, Units P/L, and
+  ROI %, grouped by ticket size in both the CLI report and the Market-Wide Eval screen.
 
 ## Inputs
 

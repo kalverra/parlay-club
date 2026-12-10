@@ -27,7 +27,12 @@ type MarketEvalPage struct {
 	ParlayChart     MarketEvalBarChartView
 	ParlayContext   MarketEvalParlayContextView
 	PolicyBacktests []MarketEvalPolicyView
-	LinterRows      []MarketEvalLinterView
+	// SmallPolicyBacktests holds core 2-3 leg builds; LargePolicyBacktests
+	// holds the 4-6 leg group constructions. PolicyBacktests stays populated
+	// with the full flat list for callers that want everything at once.
+	SmallPolicyBacktests []MarketEvalPolicyView
+	LargePolicyBacktests []MarketEvalPolicyView
+	LinterRows           []MarketEvalLinterView
 }
 
 // MarketEvalCoverageView summarizes archived market coverage.
@@ -225,6 +230,7 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	}
 	base.ParlayGrades, base.ParlayChart = buildParlayGradeViews(report.ParlayGrades.Rows)
 	base.PolicyBacktests = buildPolicyViews(report.PolicyBacktests)
+	base.SmallPolicyBacktests, base.LargePolicyBacktests = partitionPolicyViews(base.PolicyBacktests)
 	base.LinterRows = buildLinterViews(report.LinterCorrelations)
 	return base
 }
@@ -527,6 +533,23 @@ func buildPolicyViews(rows []eval.PolicyBacktestRow) []MarketEvalPolicyView {
 		})
 	}
 	return out
+}
+
+// corePolicyMaxLegs is the largest leg count in the core group; policies with
+// more legs are higher-leg group builds.
+const corePolicyMaxLegs = 3
+
+// partitionPolicyViews splits policy rows into core 2-3 leg builds and the
+// higher-leg 4-6 leg group so the page can present them separately.
+func partitionPolicyViews(rows []MarketEvalPolicyView) (small, large []MarketEvalPolicyView) {
+	for _, r := range rows {
+		if r.LegCount <= corePolicyMaxLegs {
+			small = append(small, r)
+			continue
+		}
+		large = append(large, r)
+	}
+	return small, large
 }
 
 func buildLinterViews(rows []eval.LinterCorrelationRow) []MarketEvalLinterView {

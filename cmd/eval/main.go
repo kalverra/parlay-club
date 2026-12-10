@@ -22,6 +22,10 @@ import (
 	"github.com/kalverra/parlay-club/internal/eval"
 )
 
+// corePolicyMaxLegs is the largest leg count shown under core builds; every
+// policy above it lands in the higher-leg group section.
+const corePolicyMaxLegs = 3
+
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -245,8 +249,32 @@ func writePolicyBacktests(w io.Writer, rows []eval.PolicyBacktestRow) {
 		_, _ = fmt.Fprintln(w, "  (none)")
 		return
 	}
+	small, large := partitionPolicyBacktests(rows)
+	writePolicyBacktestGroup(w, "2-3 LEG POLICIES", small)
+	writePolicyBacktestGroup(w, "4-6 LEG GROUP POLICIES", large)
+}
+
+// partitionPolicyBacktests splits rows into core 2-3 leg builds and the
+// higher-leg group constructions so readers compare like with like.
+func partitionPolicyBacktests(rows []eval.PolicyBacktestRow) (small, large []eval.PolicyBacktestRow) {
+	for _, r := range rows {
+		if r.LegCount <= corePolicyMaxLegs {
+			small = append(small, r)
+			continue
+		}
+		large = append(large, r)
+	}
+	return small, large
+}
+
+func writePolicyBacktestGroup(w io.Writer, heading string, rows []eval.PolicyBacktestRow) {
+	_, _ = fmt.Fprintf(w, "  %s\n", heading)
+	if len(rows) == 0 {
+		_, _ = fmt.Fprintln(w, "    (none)")
+		return
+	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  Policy\tLegs\tSlips\tWon\tLost\tHit%\tAvgPayout\tAvgHold%\tUnitsP/L\tROI%")
+	_, _ = fmt.Fprintln(tw, "    Policy\tLegs\tSlips\tWon\tLost\tHit%\tAvgPayout\tAvgHold%\tUnitsP/L\tROI%")
 	for _, r := range rows {
 		payoutStr := "-"
 		if r.Slips > 0 {
@@ -256,7 +284,7 @@ func writePolicyBacktests(w io.Writer, rows []eval.PolicyBacktestRow) {
 		if r.HoldSamples > 0 {
 			holdStr = fmt.Sprintf("%.2f%%", r.AvgTicketHoldPct)
 		}
-		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
+		_, _ = fmt.Fprintf(tw, "    %s\t%d\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
 			r.Label, r.LegCount, r.Slips, r.WonSlips, r.LostSlips, r.HitPct, payoutStr, holdStr, r.UnitsPL, r.ROIPct)
 	}
 	_ = tw.Flush()

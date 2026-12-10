@@ -16,7 +16,7 @@ import (
 const (
 	// SnapshotVersion bumps whenever analyzer/eval semantics or the Report
 	// JSON schema change, invalidating older persisted rows.
-	SnapshotVersion = "v1"
+	SnapshotVersion = "v2"
 
 	// MarketScopeKey is the eval_snapshots primary key for the full-slate report.
 	MarketScopeKey = "market:all"

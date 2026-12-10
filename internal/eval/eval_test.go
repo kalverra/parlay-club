@@ -46,6 +46,45 @@ func mustArchiveResponse(
 	}))
 }
 
+func evalTestLeg(
+	id int64,
+	gid string,
+	week int,
+	leg analyzer.Leg,
+	prob float64,
+	band int,
+	tag analyzer.PriceTag,
+	score int,
+	hold float64,
+	res parlay.Result,
+) eval.EvaluatedLeg {
+	leg.ID = id
+	leg.GameID = gid
+	return eval.EvaluatedLeg{
+		GameID:      gid,
+		Season:      2025,
+		WeekNum:     week,
+		Leg:         leg,
+		Result:      res,
+		DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
+		HoldPct:     hold,
+		Family:      eval.MarketFamilyFor(leg.Market),
+		Report: analyzer.LegReport{
+			Hit:   analyzer.HitChance{Prob: prob, Band: band},
+			Value: analyzer.ValueGrade{Tag: tag, Score: score},
+		},
+	}
+}
+
+func evalTestGame(gid, home, away string, week int, legs []eval.EvaluatedLeg) eval.EvaluatedGame {
+	return eval.EvaluatedGame{
+		Game:    analyzer.Game{ID: gid, Home: home, Away: away},
+		Season:  2025,
+		WeekNum: week,
+		Legs:    legs,
+	}
+}
+
 func TestLoadMarketSlateLeakFreeAndCoverage(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -943,7 +982,7 @@ func TestPolicyBacktesting(t *testing.T) {
 	t.Parallel()
 
 	empty := eval.EvaluateSlate(eval.MarketSlate{})
-	require.Len(t, empty.PolicyBacktests, 9)
+	require.Len(t, empty.PolicyBacktests, 17)
 	for _, row := range empty.PolicyBacktests {
 		assert.Equal(t, 0, row.Slips, "policy %s should have 0 slips on empty slate", row.Policy)
 	}
@@ -980,8 +1019,9 @@ func TestPolicyBacktesting(t *testing.T) {
 		}
 	}
 
-	// Build 2 weeks x 4 games = 8 games so every policy (including 4-leg chalk_bloat and 3-leg policies)
-	// assembles multiple deterministic slips across weeks.
+	// Build 2 weeks x 4 games = 8 games so every 2-4 leg policy assembles
+	// deterministic slips across weeks. Higher-leg policies are covered by
+	// TestHigherLegPolicyBacktesting with wider weekly slates.
 	for week := 1; week <= 2; week++ {
 		for gIdx := 1; gIdx <= 4; gIdx++ {
 			gid := fmt.Sprintf("w%d-g%d", week, gIdx)
@@ -1134,6 +1174,235 @@ func TestPolicyBacktesting(t *testing.T) {
 	assert.Equal(t, 1, chalk.WonSlips)
 	assert.Equal(t, 1, chalk.LostSlips)
 	assert.Less(t, chalk.AvgPayoutDecimal, 3.0)
+
+	// 4-leg Safe: 4 good-price safe legs per week => 1 slip per week, 2 slips;
+	// week 1 wins, week 2 loses. Weeks with only 4 games cannot fill 5 or 6 legs.
+	safe4 := byPolicy["4leg_safe"]
+	assert.Equal(t, 4, safe4.LegCount)
+	assert.Equal(t, 2, safe4.Slips)
+	assert.Equal(t, 1, safe4.WonSlips)
+	assert.Equal(t, 1, safe4.LostSlips)
+
+	// 5-leg Green-stack Hybrid: one Green pair plus 3 other games' Good Price
+	// legs per week => 1 slip per week, 2 slips; week 1 wins, week 2 loses.
+	hybrid := byPolicy["5leg_green_hybrid"]
+	assert.Equal(t, 5, hybrid.LegCount)
+	assert.Equal(t, 2, hybrid.Slips)
+	assert.Equal(t, 1, hybrid.WonSlips)
+	assert.Equal(t, 1, hybrid.LostSlips)
+
+	// Every other higher-leg policy needs more disjoint games than this fixture
+	// has (4 per week), so they drop cleanly with zero slips.
+	for _, key := range []string{
+		"5leg_safe",
+		"6leg_safe",
+		"5leg_balanced",
+		"5leg_longshot",
+		"5leg_low_hold_game_lines",
+		"5leg_high_hold_props",
+	} {
+		assert.Zero(t, byPolicy[key].Slips, "policy %s should drop sparse weeks", key)
+	}
+	assert.Equal(t, 5, byPolicy["5leg_safe"].LegCount)
+	assert.Equal(t, 6, byPolicy["6leg_safe"].LegCount)
+	assert.Equal(t, 5, byPolicy["5leg_balanced"].LegCount)
+	assert.Equal(t, 5, byPolicy["5leg_longshot"].LegCount)
+	assert.Equal(t, 5, byPolicy["5leg_low_hold_game_lines"].LegCount)
+	assert.Equal(t, 5, byPolicy["5leg_high_hold_props"].LegCount)
+}
+
+func TestHigherLegPolicyBacktesting(t *testing.T) {
+	t.Parallel()
+
+	// Two full weeks of 6 games each plus a sparse 3-game week. Every higher-leg
+	// policy should assemble exactly one slip per full week and drop the sparse
+	// week, proving disjoint-game fills and incomplete-slip drops.
+	var games []eval.EvaluatedGame
+	nextID := int64(1)
+	for week := 1; week <= 3; week++ {
+		gameCount := 6
+		if week == 3 {
+			gameCount = 3
+		}
+		res := parlay.Won
+		if week == 2 {
+			res = parlay.Lost
+		}
+		for gIdx := 1; gIdx <= gameCount; gIdx++ {
+			gid := fmt.Sprintf("w%d-g%d", week, gIdx)
+			home := fmt.Sprintf("H%d", gIdx)
+			away := fmt.Sprintf("A%d", gIdx)
+			legs := []eval.EvaluatedLeg{
+				// Safe Good Price game line.
+				evalTestLeg(nextID, gid, week, analyzer.Leg{
+					Market: "SPREAD", Team: home, Side: home, Line: new(-7.5), Odds: -120,
+				}, 0.62, 1, analyzer.PriceTagGood, 90, 0.04, res),
+				// Balanced Good Price total.
+				evalTestLeg(nextID+1, gid, week, analyzer.Leg{
+					Market: "TOTAL", Side: "UNDER", Line: new(44.5), Odds: -110,
+				}, 0.50, 2, analyzer.PriceTagGood, 88, 0.05, res),
+				// Longshot Good Price touchdown prop.
+				evalTestLeg(nextID+2, gid, week, analyzer.Leg{
+					Market: "ANYTIME_TD", Team: home, PlayerID: "wr-" + gid,
+					PlayerName: "WR One", Position: "WR", Side: "YES", Odds: 240,
+				}, 0.30, 3, analyzer.PriceTagGood, 85, 0.10, res),
+				// High-hold Fair yardage prop.
+				evalTestLeg(nextID+3, gid, week, analyzer.Leg{
+					Market: "RUSH_YDS", Team: away, PlayerID: "rb-" + gid,
+					PlayerName: "RB Away", Position: "RB", Side: "OVER", Line: new(55.5), Odds: -125,
+				}, 0.50, 2, analyzer.PriceTagFair, 80, 0.09, res),
+				// Green-stack pair (Fair Price so the Good Price pool stays clean).
+				evalTestLeg(nextID+4, gid, week, analyzer.Leg{
+					Market: "PASS_YDS", Team: home, PlayerID: "qb-" + gid,
+					PlayerName: "QB Home", Position: "QB", Side: "OVER", Line: new(255.5), Odds: -115,
+				}, 0.50, 2, analyzer.PriceTagFair, 84, 0.08, res),
+				evalTestLeg(nextID+5, gid, week, analyzer.Leg{
+					Market: "REC_YDS", Team: home, PlayerID: "wr2-" + gid,
+					PlayerName: "WR Two", Position: "WR", Side: "OVER", Line: new(65.5), Odds: -115,
+				}, 0.50, 2, analyzer.PriceTagFair, 84, 0.08, res),
+			}
+			nextID += 6
+			games = append(games, evalTestGame(gid, home, away, week, legs))
+		}
+	}
+
+	slate := eval.MarketSlate{Games: games}
+	reportA := eval.EvaluateSlate(slate)
+	reportB := eval.EvaluateSlate(slate)
+	assert.Equal(t, reportA.PolicyBacktests, reportB.PolicyBacktests, "higher-leg backtesting must be deterministic")
+
+	byPolicy := make(map[string]eval.PolicyBacktestRow, len(reportA.PolicyBacktests))
+	for _, row := range reportA.PolicyBacktests {
+		byPolicy[row.Policy] = row
+	}
+
+	for _, tc := range []struct {
+		key      string
+		legCount int
+	}{
+		{"4leg_safe", 4},
+		{"5leg_safe", 5},
+		{"6leg_safe", 6},
+		{"5leg_balanced", 5},
+		{"5leg_longshot", 5},
+		{"5leg_low_hold_game_lines", 5},
+		{"5leg_high_hold_props", 5},
+		{"5leg_green_hybrid", 5},
+	} {
+		row := byPolicy[tc.key]
+		assert.Equal(t, tc.legCount, row.LegCount, tc.key)
+		assert.Equal(t, 2, row.Slips, "%s should build one slip per full week and drop the sparse week", tc.key)
+		assert.Equal(t, 1, row.WonSlips, tc.key)
+		assert.Equal(t, 1, row.LostSlips, tc.key)
+		assert.Positive(t, row.HoldSamples, tc.key)
+	}
+}
+
+func TestHigherLegPoliciesRequireDisjointGames(t *testing.T) {
+	t.Parallel()
+
+	// Two games carry six qualifying Good Price legs between them: enough
+	// candidates to fill a 4-, 5-, or 6-leg slip only if duplicate games were
+	// allowed. The 2-leg policy still builds one slip from the two games.
+	var games []eval.EvaluatedGame
+	nextID := int64(1)
+	for gIdx := 1; gIdx <= 2; gIdx++ {
+		gid := fmt.Sprintf("g%d", gIdx)
+		home := fmt.Sprintf("H%d", gIdx)
+		away := fmt.Sprintf("A%d", gIdx)
+		legs := []eval.EvaluatedLeg{
+			evalTestLeg(nextID, gid, 1, analyzer.Leg{
+				Market: "SPREAD", Team: home, Side: home, Line: new(-3.5), Odds: -110,
+			}, 0.60, 1, analyzer.PriceTagGood, 90, 0.04, parlay.Won),
+			evalTestLeg(nextID+1, gid, 1, analyzer.Leg{
+				Market: "TOTAL", Side: "OVER", Line: new(44.5), Odds: -110,
+			}, 0.60, 1, analyzer.PriceTagGood, 89, 0.05, parlay.Won),
+			evalTestLeg(nextID+2, gid, 1, analyzer.Leg{
+				Market: "ANYTIME_TD", Team: home, PlayerID: "wr-" + gid,
+				PlayerName: "WR One", Position: "WR", Side: "YES", Odds: 130,
+			}, 0.60, 1, analyzer.PriceTagGood, 88, 0.10, parlay.Won),
+			evalTestLeg(nextID+3, gid, 1, analyzer.Leg{
+				Market: "RUSH_YDS", Team: away, PlayerID: "rb-" + gid,
+				PlayerName: "RB Away", Position: "RB", Side: "OVER", Line: new(55.5), Odds: -125,
+			}, 0.50, 2, analyzer.PriceTagFair, 80, 0.09, parlay.Won),
+		}
+		nextID += 4
+		games = append(games, evalTestGame(gid, home, away, 1, legs))
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
+	byPolicy := make(map[string]eval.PolicyBacktestRow, len(report.PolicyBacktests))
+	for _, row := range report.PolicyBacktests {
+		byPolicy[row.Policy] = row
+	}
+
+	assert.Equal(t, 1, byPolicy["2leg_safe"].Slips, "two disjoint games allow one 2-leg safe slip")
+	for _, key := range []string{
+		"4leg_safe",
+		"5leg_safe",
+		"6leg_safe",
+		"5leg_balanced",
+		"5leg_longshot",
+		"5leg_low_hold_game_lines",
+		"5leg_high_hold_props",
+		"5leg_green_hybrid",
+	} {
+		assert.Zero(t, byPolicy[key].Slips, "%s must not reuse a game within one slip", key)
+	}
+}
+
+func TestGreenHybridPolicyRequiresGreenPair(t *testing.T) {
+	t.Parallel()
+
+	build := func(withPair bool) eval.MarketSlate {
+		var games []eval.EvaluatedGame
+		nextID := int64(1)
+		for gIdx := 1; gIdx <= 6; gIdx++ {
+			gid := fmt.Sprintf("g%d", gIdx)
+			home := fmt.Sprintf("H%d", gIdx)
+			away := fmt.Sprintf("A%d", gIdx)
+			legs := []eval.EvaluatedLeg{
+				evalTestLeg(nextID, gid, 1, analyzer.Leg{
+					Market: "SPREAD", Team: home, Side: home, Line: new(-7.5), Odds: -120,
+				}, 0.62, 1, analyzer.PriceTagGood, 90, 0.04, parlay.Won),
+			}
+			nextID++
+			if withPair && gIdx == 1 {
+				legs = append(legs,
+					evalTestLeg(nextID, gid, 1, analyzer.Leg{
+						Market: "PASS_YDS", Team: home, PlayerID: "qb-" + gid,
+						PlayerName: "QB Home", Position: "QB", Side: "OVER", Line: new(255.5), Odds: -115,
+					}, 0.50, 2, analyzer.PriceTagFair, 84, 0.08, parlay.Won),
+					evalTestLeg(nextID+1, gid, 1, analyzer.Leg{
+						Market: "REC_YDS", Team: home, PlayerID: "wr-" + gid,
+						PlayerName: "WR One", Position: "WR", Side: "OVER", Line: new(65.5), Odds: -115,
+					}, 0.50, 2, analyzer.PriceTagFair, 84, 0.08, parlay.Won),
+				)
+				nextID += 2
+			}
+			games = append(games, evalTestGame(gid, home, away, 1, legs))
+		}
+		return eval.MarketSlate{Games: games}
+	}
+
+	withoutPair := eval.EvaluateSlate(build(false))
+	byPolicy := make(map[string]eval.PolicyBacktestRow, len(withoutPair.PolicyBacktests))
+	for _, row := range withoutPair.PolicyBacktests {
+		byPolicy[row.Policy] = row
+	}
+	assert.Equal(t, 1, byPolicy["5leg_safe"].Slips)
+	assert.Zero(t, byPolicy["5leg_green_hybrid"].Slips, "no Green pair means no hybrid slip")
+
+	withPair := eval.EvaluateSlate(build(true))
+	byPolicy = make(map[string]eval.PolicyBacktestRow, len(withPair.PolicyBacktests))
+	for _, row := range withPair.PolicyBacktests {
+		byPolicy[row.Policy] = row
+	}
+	assert.Equal(t, 1, byPolicy["5leg_safe"].Slips, "Fair-price pair legs must not change the Good Price pool")
+	hybrid := byPolicy["5leg_green_hybrid"]
+	assert.Equal(t, 5, hybrid.LegCount)
+	assert.Equal(t, 1, hybrid.Slips, "a Green pair plus three other games fills one 5-leg hybrid")
+	assert.Equal(t, 1, hybrid.WonSlips)
 }
 
 func TestHighHoldPropsIncludesAnytimeTDWithZeroQuoteHold(t *testing.T) {
