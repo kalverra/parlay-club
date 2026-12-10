@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Losing-streak nudges on open slips](../analyzer/losing-streak-nudges.md) (2026-12-10): Show a deterministic sharp-friend slump heads-up on open slips during a group losing streak, pointing to the specific construction habits most likely hurting the group without blocking any pick.
 - [Risk-tolerance mode for Cleanest builds highlights](../analyzer/risk-tolerance-highlights.md) (2026-12-08): Add a Safe, Balanced, and Longshot risk-tolerance toggle to the Cleanest builds highlights strip so members can steer auto-suggestions toward higher Hit chance or higher payout without sacrificing Price tag quality or construction hygiene.
 - [Clean-slate grading: risk, value, and a construction linter](../analyzer/clean-slate-grading.md) (2026-12-01): Replace Build grades with a colored Hit chance percent and an A–F Value grade per leg, an A–F Parlay grade with sweat pacing, and a separate construction linter, all from odds math that never grades on win probability.
 - [Replace single-leg Value letters with price tags](../analyzer/leg-value-tags.md) (2026-12-01): Replace single-leg A–F Value grades with three data-calibrated price tags (Good Price, Fair Price, Rip Off) while keeping the underlying score and A–F Parlay grades intact.
