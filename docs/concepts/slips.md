@@ -5,9 +5,9 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 665
+  max_lines: 710
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, and the post-commit live and push seams in one concept doc.
+  reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
 ---
 
 # Slips
@@ -599,13 +599,24 @@ slip, the actor (`0` for the auto grader), and the event's counts, selection, or
    slip (else `ErrNotLocked`), publishing `slip:{id}` without an activity entry. Adding a leg, deleting a leg, or
    updating a leg's canonical selection (`!db.SameSelection` or `OTHER` change) on an `OPEN` slip clears every member's
    placed timestamp and raises `slip_changed_after_placed` for any other member who had placed.
-7. Members, name, and `legs_per_member` can change only while the slip is `OPEN`. A new limit cannot drop below a
-   member's current leg count. A member with legs cannot be removed until their legs are deleted.
-8. Slips for past weeks skip rule 3, so history can be entered. A week counts as past once every game in it has kicked
+7. **Manage slip (`GET /slips/{id}/manage`):** Any group member can rename a slip (`RenameSlip`,
+   `POST /slips/{id}/rename`) at any status (`OPEN`, `LOCKED`, or `GRADED`). Members, `legs_per_member`, and
+   `slate_scope` (`UpdateSlipSettings`, `POST /slips/{id}/settings`) can change only while the slip is `OPEN`, keeping
+   existing legs intact: a new limit cannot drop below a member's leg count, a member with legs cannot be removed
+   (`ErrMemberHasLegs`), and a scope change cannot drop a game that already has legs (`ErrScopeDropsLegs`). Active
+   recurring group slips require acknowledging the group-impact warning (`TierHigh`).
+8. **Deleting a slip (`DeleteSlip`, `POST /slips/{id}/delete`):** Any group member can delete a slip.
+   `EvaluateManageImpact` classifies deletion as `TierLow` (single confirmation) for unused closed slips and throwaway
+   `OPEN` one-off slips with no other members' legs, placed marks, or wagers, and `TierHigh` (Danger zone with
+   blast-radius summary and case-insensitive typed slip-name check, else `ErrDeleteConfirmMismatch`) for recurring
+   group, shared-active, `LOCKED`, live, and `GRADED` slips or slips with placed marks or wagers. Deleting a recurring
+   slip records a `group_slip_schedule_skips` row so `EnsureWeekSlips` skips that week while generating future weeks
+   normally; deleting a `GRADED` slip invalidates `ReplayCache` via `onGradeChange`.
+9. Slips for past weeks skip rule 3, so history can be entered. A week counts as past once every game in it has kicked
    off (`db.WeekPast`), so a current week becomes history when its last game starts.
-9. Every mutation writes one activity entry and publishes `slip:{id}` after it commits. An add reads "Adam added BUF
-   ML", a finalize reads "Adam finalized the slip", a reopen reads "reopened by Adam", and a no-op writes nothing.
-   Voting and `SetPlaced` publish a change without writing an activity entry.
+10. Every mutation writes one activity entry and publishes `slip:{id}` after it commits. An add reads "Adam added BUF
+    ML", a finalize reads "Adam finalized the slip", a reopen reads "reopened by Adam", and a no-op writes nothing.
+    Voting and `SetPlaced` publish a change without writing an activity entry.
 
 The service returns typed errors so handlers can answer with a 422 and a short message.
 
@@ -621,6 +632,8 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrSlipNotOpen`         | A member, leg, name, limit, or finalize on non-`OPEN`.    | the slip is locked                            |
 | `ErrNotLocked`           | Reopen on non-`LOCKED` or `SetPlaced` on `OPEN`.          | the slip is not finalized                     |
 | `ErrMemberHasLegs`       | Remove a member who still has legs.                       | delete their legs first                       |
+| `ErrScopeDropsLegs`      | Change slate scope or custom games dropping a game with legs. | remove legs from dropped games first      |
+| `ErrDeleteConfirmMismatch` | `TierHigh` delete without matching typed slip name.     | type the slip name to confirm deletion        |
 | `ErrOwnVote`             | The actor votes on their own leg.                         | you can't vote on your own pick               |
 | `ErrVotesClosed`         | A vote after the slip left `OPEN`.                        | votes closed once the slip was finalized      |
 | `ErrVoteInvalid`         | A value other than up, down, or clear.                    | vote must be up, down, or clear               |

@@ -2112,10 +2112,35 @@ function syncManageSubmitState(form) {
   }
 }
 
+function syncManageDeleteState(form) {
+  const expected = (form.getAttribute("data-slip-name") || "").trim().toLowerCase();
+  const input = form.querySelector("[data-delete-confirm-input]");
+  const submit = form.querySelector("[data-delete-submit]");
+  if (!input || !submit) {
+    return;
+  }
+  submit.disabled = input.value.trim().toLowerCase() !== expected;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const manageForm = document.querySelector("[data-slip-manage-form]");
   if (manageForm) {
     syncManageSubmitState(manageForm);
+  }
+  const deleteForm = document.querySelector("[data-slip-delete-form]");
+  if (deleteForm) {
+    syncManageDeleteState(deleteForm);
+  }
+});
+
+document.addEventListener("input", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.matches("[data-delete-confirm-input]")) {
+    return;
+  }
+  const form = target.closest("[data-slip-delete-form]");
+  if (form) {
+    syncManageDeleteState(form);
   }
 });
 

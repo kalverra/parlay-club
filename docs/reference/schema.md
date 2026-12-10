@@ -32,7 +32,8 @@ by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkp
 `0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`. `0026_slip_placed.sql` adds `placed_at` to
 `slip_members`. `0027_slip_share_token.sql` adds `share_token` to `slips`. `0028_player_name_aliases.sql` adds
 `nflverse_player_aliases` for normalized nflverse name variants keyed by ESPN athlete ID. `0030_eval_snapshots.sql` adds
-`eval_snapshots` to persist cached market-wide evaluation reports across cold starts.
+`eval_snapshots` to persist cached market-wide evaluation reports across cold starts. `0032_schedule_skips.sql` adds
+`group_slip_schedule_skips` to record skipped recurring slip weeks when a recurring slip is deleted.
 
 ## Connection settings
 
@@ -64,7 +65,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 31 with every table below.
+- A fresh database ends at version 32 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -118,7 +119,10 @@ writer handle.
   `computed_at`) to persist cached market-wide evaluation reports across cold starts.
 - `0031_slip_risk_votes.sql` creates `slip_risk_votes`, one row per member per slip for their risk-tolerance vote
   (`safe`, `balanced`, `longshot`), cascading from `slips`.
-- Never edit an applied file. Add `0032_name.sql` and up.
+- `0032_schedule_skips.sql` creates `group_slip_schedule_skips` (`schedule_id`, `week_id`, `created_at`) with
+  `PRIMARY KEY (schedule_id, week_id)`, `ON DELETE CASCADE` on both foreign keys, and
+  `idx_group_slip_schedule_skips_week` so deleted recurring slips stay skipped for that week.
+- Never edit an applied file. Add `0033_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -136,6 +140,7 @@ writer handle.
 | `nflverse_team_weeks`   | Weekly team offensive and defensive-allowed EPA, play volume, and pass rate. |
 | `nflverse_player_weeks` | Weekly player snaps, target/air-yards/carry share, WOPR, volume, total EPA, CPOE, expected opportunity, opponent, position, and box stats. |
 | `slips`           | One shared parlay per group per week, with status, `slate_scope` (`thursday`, `sunday_main`, `weekend`, `full_week`, `custom`), and result. |
+| `group_slip_schedule_skips` | Per-week skip markers for recurring group slip schedules whose generated slip was deleted. |
 | `slip_games`      | Explicit eligible games for `custom` one-off slips.          |
 | `slip_members`    | Who is on a slip and when they marked it placed.             |
 | `legs`            | Picks on a slip, with market, selection, line, odds, and result. |

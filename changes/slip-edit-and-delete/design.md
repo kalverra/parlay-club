@@ -249,7 +249,7 @@ partially covered by backend handler tests)
       `POST /slips/{id}/rename`, and `POST /slips/{id}/settings` in `internal/web`, and build the rename and settings
       sections of `web/templates/slip_manage.html` (including locked member/game badges, recurring-group warning
       acknowledgment, and reminder sync on scope changes), with handler and template tests.
-- [ ] Add `POST /slips/{id}/delete` and the risk-tiered delete section in `web/templates/slip_manage.html` (1-step
+- [x] Add `POST /slips/{id}/delete` and the risk-tiered delete section in `web/templates/slip_manage.html` (1-step
       confirm for unused closed and throwaway open slips; Danger zone blast-radius list + typed slip-name unlock for
       recurring group, shared-active, locked, live, and settled slips; post-delete redirect to
       `/groups/{groupID}/week`), with handler/template tests and doc updates to `docs/concepts/slips.md` and

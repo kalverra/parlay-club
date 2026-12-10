@@ -104,6 +104,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/manage", h.manageSlipPage)
 	mux.HandleFunc("POST /slips/{id}/rename", h.renameSlip)
 	mux.HandleFunc("POST /slips/{id}/settings", h.updateSlipSettings)
+	mux.HandleFunc("POST /slips/{id}/delete", h.deleteSlip)
 	mux.HandleFunc("GET /slips/{id}/pick", h.pickBoard)
 	mux.HandleFunc("GET /slips/{id}/pick/results", h.pickResults)
 	mux.HandleFunc("GET /slips/{id}/pick/slate", h.pickSlate)

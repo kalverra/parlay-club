@@ -16,26 +16,32 @@ import (
 // SlipManagePage is the full Manage slip screen (/slips/{id}/manage).
 type SlipManagePage struct {
 	Page
-	Slip              SlipManageView
-	Impact            slips.SlipImpact
-	Name              string
-	LegsPerMember     int
-	SlateScope        string
-	SlateScopes       []SlateScopeOption
-	Members           []ManageMemberOption
-	Games             []ManageGameOption
-	SelectedGames     int
-	Shortcuts         []SlateShortcut
-	EditTierHigh      bool
-	ShowOtherLegsNote bool
-	IsLocked          bool
-	IsGraded          bool
-	ReopenConfirm     string
-	AckRecurring      bool
-	RenameSuccess     string
-	RenameError       string
-	SettingsSuccess   string
-	SettingsError     string
+	Slip                SlipManageView
+	Impact              slips.SlipImpact
+	Name                string
+	LegsPerMember       int
+	SlateScope          string
+	SlateScopes         []SlateScopeOption
+	Members             []ManageMemberOption
+	Games               []ManageGameOption
+	SelectedGames       int
+	Shortcuts           []SlateShortcut
+	EditTierHigh        bool
+	ShowOtherLegsNote   bool
+	IsLocked            bool
+	IsGraded            bool
+	ReopenConfirm       string
+	AckRecurring        bool
+	RenameSuccess       string
+	RenameError         string
+	SettingsSuccess     string
+	SettingsError       string
+	DeleteTierHigh      bool
+	DeleteSummary       string
+	DeleteConfirmPrompt string
+	DeleteBlastRadius   []string
+	ConfirmName         string
+	DeleteError         string
 }
 
 // SlipManageView carries the slip summary shown on the Manage slip screen.
@@ -85,6 +91,8 @@ type manageFormState struct {
 	OverrideGameIDs    []string
 	HasOverrideGames   bool
 	AckRecurring       bool
+	ConfirmName        string
+	DeleteError        string
 }
 
 // manageSlipPage renders the Manage slip screen for a group member.
@@ -247,6 +255,52 @@ func (h *slipHandlers) updateSlipSettings(w http.ResponseWriter, r *http.Request
 		return
 	}
 	h.renderPageCtx(r.Context(), w, "slip-manage", data)
+}
+
+// deleteSlip hard-deletes a slip after server-side risk-tier verification and
+// redirects to the group's week overview.
+func (h *slipHandlers) deleteSlip(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if err := readForm(w, r); err != nil {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+
+	confirmName := r.PostForm.Get("confirm_name")
+	err := h.deps.Slips.DeleteSlip(r.Context(), user.ID, slip.ID, slips.DeleteSlipInput{
+		ConfirmName: confirmName,
+	})
+	if err != nil {
+		if message, ok := fixableMessage(err); ok {
+			if isHTMX(r) {
+				h.writeFormError(w, message)
+				return
+			}
+			data, buildErr := h.buildManageSlipPage(r, slip, user.ID, manageFormState{
+				ConfirmName: confirmName,
+				DeleteError: message,
+			})
+			if buildErr != nil {
+				h.serverError(w, buildErr)
+				return
+			}
+			h.renderManagePageWithStatus(w, r, http.StatusUnprocessableEntity, data)
+			return
+		}
+		h.serverError(w, err)
+		return
+	}
+
+	target := fmt.Sprintf("/groups/%d/week", slip.GroupID)
+	if isHTMX(r) {
+		w.Header().Set("Hx-Redirect", target)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
 func (h *slipHandlers) renderSettingsError(
@@ -453,26 +507,108 @@ func (h *slipHandlers) buildManageSlipPage(
 			TotalLegCount: len(legs),
 			IsRecurring:   impact.IsRecurring,
 		},
-		Impact:            impact,
-		Name:              name,
-		LegsPerMember:     legsPerMember,
-		SlateScope:        slateScope,
-		SlateScopes:       allSlateScopeOptions(slateScope),
-		Members:           memberOptions,
-		Games:             gameOptions,
-		SelectedGames:     selectedCount,
-		Shortcuts:         shortcuts,
-		EditTierHigh:      impact.EditTier == slips.TierHigh,
-		ShowOtherLegsNote: impact.EditTier == slips.TierLow && impact.OtherMembersLegCount > 0,
-		IsLocked:          slip.Status == db.SlipLocked,
-		IsGraded:          slip.Status == db.SlipGraded,
-		ReopenConfirm:     reopenConfirm,
-		AckRecurring:      state.AckRecurring,
-		RenameSuccess:     state.RenameSuccess,
-		RenameError:       state.RenameError,
-		SettingsSuccess:   state.SettingsSuccess,
-		SettingsError:     state.SettingsError,
+		Impact:              impact,
+		Name:                name,
+		LegsPerMember:       legsPerMember,
+		SlateScope:          slateScope,
+		SlateScopes:         allSlateScopeOptions(slateScope),
+		Members:             memberOptions,
+		Games:               gameOptions,
+		SelectedGames:       selectedCount,
+		Shortcuts:           shortcuts,
+		EditTierHigh:        impact.EditTier == slips.TierHigh,
+		ShowOtherLegsNote:   impact.EditTier == slips.TierLow && impact.OtherMembersLegCount > 0,
+		IsLocked:            slip.Status == db.SlipLocked,
+		IsGraded:            slip.Status == db.SlipGraded,
+		ReopenConfirm:       reopenConfirm,
+		AckRecurring:        state.AckRecurring,
+		RenameSuccess:       state.RenameSuccess,
+		RenameError:         state.RenameError,
+		SettingsSuccess:     state.SettingsSuccess,
+		SettingsError:       state.SettingsError,
+		DeleteTierHigh:      impact.DeleteTier == slips.TierHigh,
+		DeleteSummary:       deleteSummary(slip, impact),
+		DeleteConfirmPrompt: fmt.Sprintf("Delete %s? This cannot be undone.", slip.Name),
+		DeleteBlastRadius:   buildDeleteBlastRadius(slip, impact),
+		ConfirmName:         state.ConfirmName,
+		DeleteError:         state.DeleteError,
 	}, nil
+}
+
+func deleteSummary(slip db.Slip, impact slips.SlipImpact) string {
+	statusLabel := string(slip.Status)
+	if impact.IsClosed {
+		statusLabel = "Closed"
+	}
+	return fmt.Sprintf(
+		"%s slip · %d %s",
+		statusLabel,
+		impact.TotalLegCount,
+		pluralWord(impact.TotalLegCount, "leg", "legs"),
+	)
+}
+
+func buildDeleteBlastRadius(slip db.Slip, impact slips.SlipImpact) []string {
+	var bullets []string
+	switch {
+	case impact.IsLive:
+		bullets = append(bullets, "Live slip: games are already in progress or finished.")
+	case slip.Status == db.SlipGraded:
+		bullets = append(bullets, "Settled slip: removes this slip from group history.")
+	case slip.Status == db.SlipLocked:
+		bullets = append(bullets, "Locked slip: picking has been finalized.")
+	default:
+		bullets = append(bullets, "Open slip: still active for this week.")
+	}
+
+	bullets = append(bullets, fmt.Sprintf(
+		"%d %s across %d %s will be permanently deleted.",
+		impact.TotalLegCount,
+		pluralWord(impact.TotalLegCount, "leg", "legs"),
+		impact.MemberCount,
+		pluralWord(impact.MemberCount, "member", "members"),
+	))
+
+	if impact.OtherMembersLegCount > 0 {
+		bullets = append(bullets, fmt.Sprintf(
+			"Includes %d %s added by other members.",
+			impact.OtherMembersLegCount,
+			pluralWord(impact.OtherMembersLegCount, "leg", "legs"),
+		))
+	}
+
+	if impact.PlacedCount > 0 {
+		bullets = append(bullets, fmt.Sprintf(
+			"%d %s already marked this slip placed.",
+			impact.PlacedCount,
+			pluralWord(impact.PlacedCount, "member has", "members have"),
+		))
+	}
+
+	if impact.WagerCount > 0 {
+		bullets = append(bullets, fmt.Sprintf(
+			"%d logged %s will be removed from Record Book P/L.",
+			impact.WagerCount,
+			pluralWord(impact.WagerCount, "wager", "wagers"),
+		))
+	} else if slip.Status == db.SlipGraded {
+		bullets = append(bullets, "Record Book stats and results for this slip will be removed.")
+	}
+
+	bullets = append(bullets, "Any shared /s/... link for this slip will stop working.")
+
+	if impact.IsRecurring {
+		bullets = append(bullets, "Skips this week's recurring slip; future weeks will still generate.")
+	}
+
+	return bullets
+}
+
+func pluralWord(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
 }
 
 func allSlateScopeOptions(selected string) []SlateScopeOption {

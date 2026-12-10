@@ -280,5 +280,78 @@
       </dl>
     </section>
   {{end}}
+
+  {{if .DeleteTierHigh}}
+    <section class="ui-card border-danger bg-danger-soft/30 space-y-3 p-4" data-danger-zone>
+      <div class="space-y-0.5">
+        <h2 class="text-sm font-semibold text-danger-ink">Danger zone</h2>
+        <p class="text-xs text-ink-muted">
+          Deleting this slip cannot be undone.
+        </p>
+      </div>
+      <ul class="list-disc space-y-1 pl-4 text-xs text-ink">
+        {{range .DeleteBlastRadius}}
+          <li>{{.}}</li>
+        {{end}}
+      </ul>
+      {{if .DeleteError}}
+        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
+          {{.DeleteError}}
+        </p>
+      {{end}}
+      <form
+        method="post"
+        action="/slips/{{.Slip.ID}}/delete"
+        class="space-y-3"
+        data-slip-delete-form
+        data-slip-name="{{.Slip.Name}}"
+      >
+        <label class="block text-sm text-ink">
+          Type <span class="font-semibold">{{.Slip.Name}}</span> to confirm
+          <input
+            type="text"
+            name="confirm_name"
+            value="{{.ConfirmName}}"
+            autocomplete="off"
+            data-delete-confirm-input
+            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+          >
+        </label>
+        <button
+          type="submit"
+          data-delete-submit
+          class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Delete slip permanently
+        </button>
+      </form>
+    </section>
+  {{else}}
+    <section class="ui-card space-y-3 p-4" data-delete-low>
+      <div class="space-y-0.5">
+        <h2 class="text-sm font-semibold text-ink">Delete slip</h2>
+        <p class="text-xs text-ink-muted">
+          {{.DeleteSummary}}.{{if .Slip.IsRecurring}} Skips this week&rsquo;s recurring slip; future weeks stay scheduled.{{else}} Permanently removes this slip.{{end}}
+        </p>
+      </div>
+      {{if .DeleteError}}
+        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
+          {{.DeleteError}}
+        </p>
+      {{end}}
+      <form
+        method="post"
+        action="/slips/{{.Slip.ID}}/delete"
+        onsubmit="return confirm('{{.DeleteConfirmPrompt}}')"
+      >
+        <button
+          type="submit"
+          class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90"
+        >
+          Delete slip
+        </button>
+      </form>
+    </section>
+  {{end}}
 </section>
 {{end}}
