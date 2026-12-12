@@ -170,7 +170,7 @@ slip outside every group is 404.
 | `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page. |
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
 | `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
-| `GET /slips/{id}`                          | Full slip page                                                  | Full page, with the payout form at the default stake. |
+| `GET /slips/{id}`                          | Full slip page                                                  | Full page, with inline combined odds in the slip header. |
 | `GET /slips/{id}/manage`                   | Manage slip page (rename, settings, and risk-tiered delete)     | Full page (`slip-manage`); 404 for non-members. |
 | `POST /slips/{id}/rename`                  | Rename a slip at any status (`name`)                            | Updated Manage slip page; 422 on blank or duplicate name. |
 | `POST /slips/{id}/settings`                | Update `legs_per_member`, `member_id`, `slate_scope`, and `game_id` on an `OPEN` slip (`ack_recurring=1` on active recurring group slips) | Updated Manage slip page (calls `reminders.Sync` when scope changes); 422 on validation or rule errors. |
@@ -188,7 +188,6 @@ slip outside every group is 404.
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
-| `GET /slips/{id}/payout`                   | Payout calculator                                               | Optional `?stake=`, `?boost=`, and `?protection=`; defaults 10, 0, and 0. Payout partial. |
 | `GET /slips/{id}/activity`                 | Activity feed                                                   | Activity partial. Refreshes on `slip-updated`. |
 | `POST /slips/{id}/members`                 | Add a group member from `user_id`                               | Panel partial. |
 | `DELETE /slips/{id}/members/{userID}`      | Remove a member                                                 | Panel partial. |

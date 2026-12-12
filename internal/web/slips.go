@@ -28,9 +28,6 @@ import (
 // maxFormBytes caps a submitted slip form.
 const maxFormBytes = 16 << 10
 
-// defaultStake is the payout calculator's starting stake.
-const defaultStake = 10
-
 // ruleErrors are the refusals a person can fix, so they answer 422 with the
 // service's short message. Anything else is a 500.
 var ruleErrors = []error{
@@ -119,7 +116,6 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("POST /slips/{id}/live/refresh", h.liveRefresh)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
-	mux.HandleFunc("GET /slips/{id}/payout", h.payout)
 	mux.HandleFunc("PUT /slips/{id}/wagers/me", h.setWager)
 	mux.HandleFunc("DELETE /slips/{id}/wagers/me", h.deleteWager)
 	mux.HandleFunc("GET /slips/{id}/activity", h.activity)
@@ -310,7 +306,10 @@ type SlipView struct {
 	Members          []SlipMemberView
 	LiveGames        []LiveGameGroup
 	Live             SlipLiveView
-	Payout           PayoutView
+	HasCombinedOdds  bool
+	CombinedOdds     string
+	CombinedDecimal  string
+	CombinedImplied  string
 	Wager            WagerView
 	Activity         []ActivityView
 	Review           SlipReviewView
@@ -521,31 +520,6 @@ type MemberOption struct {
 	ID       int64
 	Name     string
 	Selected bool
-}
-
-// PayoutView is the payout calculator's rendered values.
-type PayoutView struct {
-	SlipID                int64
-	HasLegs               bool
-	Stake                 string
-	Boost                 string
-	ProtectionChecked     bool
-	ProtectionFeePct      string
-	ProtectionFee         string
-	TotalCost             string
-	Combined              string
-	CombinedAmerican      string
-	CombinedImplied       string
-	CombinedImpliedHuman  string
-	EffectiveCombined     string
-	EffectiveAmerican     string
-	Reference             string
-	ReferenceAmerican     string
-	ReferenceImplied      string
-	ReferenceImpliedHuman string
-	Return                string
-	Profit                string
-	Protection            ProtectionAdviceView
 }
 
 // WagerView is the signed-in user's logged bet form on a slip.
@@ -911,7 +885,7 @@ func (h *slipHandlers) slipPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := h.pageForGroup(r, slip.Name, slip.GroupID)
-	h.renderSlip(w, r, page, slip, defaultStake, 0)
+	h.renderSlip(w, r, page, slip)
 }
 
 // panel returns the slip panel partial for HTMX refreshes.
@@ -1054,26 +1028,6 @@ func (h *slipHandlers) liveRefresh(w http.ResponseWriter, r *http.Request) {
 	h.renderPanel(w, r, slip)
 }
 
-// payout returns the payout calculator partial.
-func (h *slipHandlers) payout(w http.ResponseWriter, r *http.Request) {
-	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
-	if !ok {
-		return
-	}
-	stake := parseFloatDefault(r.URL.Query().Get("stake"), defaultStake)
-	boost := parseFloatDefault(r.URL.Query().Get("boost"), 0)
-	protection := parseFloatDefault(r.URL.Query().Get("protection"), 0)
-	if !(protection >= 0) || math.IsInf(protection, 0) {
-		protection = 0
-	}
-	payout, err := h.payoutView(r.Context(), slip, stake, boost, protection)
-	if err != nil {
-		h.serverError(w, err)
-		return
-	}
-	h.renderPartial(w, "slip-payout", payout)
-}
-
 // setWager saves the signed-in user's personal wager on the slip and renders
 // the updated "My wager" partial.
 func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
@@ -1183,14 +1137,6 @@ func (h *slipHandlers) shareCard(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.serverError(w, err)
 		return
-	}
-	payout, err := h.payoutView(r.Context(), slip, defaultStake, 0, 0)
-	if err != nil {
-		h.serverError(w, err)
-		return
-	}
-	if page.Slip != nil {
-		page.Slip.Payout = payout
 	}
 	h.renderPartial(w, "slip-share-card", page)
 }
@@ -1891,12 +1837,11 @@ func (h *slipHandlers) renderSlip(
 	r *http.Request,
 	page Page,
 	slip db.Slip,
-	stake, boost float64,
 ) {
 	if week, err := h.deps.Store.WeekByID(r.Context(), slip.WeekID); err == nil {
 		page.WeekLabel = weekLabel(week)
 	}
-	data, err := h.slipView(r.Context(), slip, stake, boost)
+	data, err := h.slipView(r.Context(), slip)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -2000,9 +1945,7 @@ func siblingSummary(
 	return fmt.Sprintf("%d/%d Picks", len(legs), totalNeeded)
 }
 
-// renderPanel writes the slip panel partial for slip. The payout calculator is
-// its own partial, so refreshing the panel does not reset the stake a person
-// typed.
+// renderPanel writes the slip panel partial for slip.
 func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip db.Slip) {
 	page, err := h.slipPageData(r.Context(), slip)
 	if err != nil {
@@ -2325,17 +2268,11 @@ func (h *slipHandlers) renderCreateError(
 func (h *slipHandlers) slipView(
 	ctx context.Context,
 	slip db.Slip,
-	stake, boost float64,
 ) (SlipPage, error) {
 	page, err := h.slipPageData(ctx, slip)
 	if err != nil {
 		return SlipPage{}, err
 	}
-	payout, err := h.payoutView(ctx, slip, stake, boost, 0)
-	if err != nil {
-		return SlipPage{}, err
-	}
-	page.Slip.Payout = payout
 	if user, ok := h.user(ctx); ok {
 		wager, err := h.wagerView(ctx, slip, user.ID)
 		if err != nil {
@@ -2500,6 +2437,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		}
 	}
 
+	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
+
 	view := &SlipView{
 		ID:               slip.ID,
 		WeekID:           slip.WeekID,
@@ -2523,6 +2462,10 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		Members:          memberViews,
 		LiveGames:        liveGames,
 		Live:             slipLiveView(slipProg, liveMode),
+		HasCombinedOdds:  hasCombinedOdds,
+		CombinedOdds:     combinedOdds,
+		CombinedDecimal:  combinedDecimal,
+		CombinedImplied:  combinedImplied,
 		Activity:         activity,
 		Review:           review,
 		Siblings:         siblings,
@@ -3426,68 +3369,35 @@ func newDeadlineView(games []db.Game, at time.Time) *DeadlineView {
 	}
 }
 
-// payoutView computes the combined odds and return for the calculator.
-func (h *slipHandlers) payoutView(
-	ctx context.Context,
-	slip db.Slip,
-	stake, boost, protectionPct float64,
-) (PayoutView, error) {
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-	if err != nil {
-		return PayoutView{}, err
-	}
+// slipCombinedOdds computes the combined American odds, decimal multiplier, and
+// implied probability string over priced counting (non-void, non-push) legs.
+func slipCombinedOdds(legs []db.Leg) (odds, decimal, implied string, ok bool) {
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
 	for _, leg := range legs {
+		if !leg.Result.Counts() {
+			continue
+		}
+		dec := parlay.AmericanToDecimal(leg.Odds)
+		if dec <= 1 {
+			continue
+		}
 		combinedLegs = append(combinedLegs, parlay.Leg{
-			Decimal: parlay.AmericanToDecimal(leg.Odds),
+			Decimal: dec,
 			Result:  leg.Result,
 		})
 	}
+	if len(combinedLegs) == 0 {
+		return "", "", "", false
+	}
 	combined := parlay.CombinedOdds(combinedLegs)
-	reference, err := h.referenceOdds(ctx, slip, legs)
-	if err != nil {
-		return PayoutView{}, err
+	american := parlay.DecimalToAmerican(combined)
+	if combined <= 1 || american == 0 {
+		return "", "", "", false
 	}
-	total := parlay.Payout(stake, combined, boost)
-	netProfit := parlay.NetProfit(stake, combined, boost, protectionPct)
-	totalCost := parlay.TotalOutlay(stake, protectionPct)
-	fee := parlay.ProtectionFee(stake, protectionPct)
-	effective := parlay.EffectiveOdds(combined, boost, protectionPct)
-	effectiveCombined := ""
-	effectiveAmerican := ""
-	if effective > 1 {
-		effectiveCombined = fmt.Sprintf("%.2fx", effective)
-		effectiveAmerican = formatOdds(parlay.DecimalToAmerican(effective))
-	}
-	advicePct := protectionPct
-	if advicePct <= 0 {
-		advicePct = parlay.DefaultProtectionFeePct
-	}
-	advice := protectionAdviceView(parlay.EvaluateProtection(protectionLegs(legs), advicePct))
-
-	return PayoutView{
-		SlipID:                slip.ID,
-		HasLegs:               len(legs) > 0,
-		Stake:                 formatFloat(stake),
-		Boost:                 formatFloat(boost),
-		ProtectionChecked:     protectionPct > 0,
-		ProtectionFeePct:      formatFloat(protectionPct),
-		ProtectionFee:         money(fee),
-		TotalCost:             money(totalCost),
-		Combined:              fmt.Sprintf("%.2fx", combined),
-		CombinedAmerican:      formatOdds(parlay.DecimalToAmerican(combined)),
-		CombinedImplied:       parlay.FormatChance(parlay.DecimalImpliedProb(combined)),
-		CombinedImpliedHuman:  formatImpliedHuman(parlay.DecimalImpliedProb(combined)),
-		EffectiveCombined:     effectiveCombined,
-		EffectiveAmerican:     effectiveAmerican,
-		Reference:             fmt.Sprintf("%.2fx", reference),
-		ReferenceAmerican:     formatOdds(parlay.DecimalToAmerican(reference)),
-		ReferenceImplied:      parlay.FormatChance(parlay.DecimalImpliedProb(reference)),
-		ReferenceImpliedHuman: formatImpliedHuman(parlay.DecimalImpliedProb(reference)),
-		Return:                money(total),
-		Profit:                money(netProfit),
-		Protection:            advice,
-	}, nil
+	return formatOdds(american),
+		fmt.Sprintf("%.2fx", combined),
+		parlay.FormatChance(parlay.DecimalImpliedProb(combined)),
+		true
 }
 
 // wagerView builds the "My wager" form for userID on slip, pre-filling any
@@ -3613,74 +3523,6 @@ func (h *slipHandlers) prefillWagerOdds(ctx context.Context, legs []db.Leg, book
 		return strconv.Itoa(american), nil
 	}
 	return "", nil
-}
-
-// referenceOdds is the product of each counting leg's reference decimal. A
-// leg's reference price comes from the prices its slip members' home books
-// carry for the same game, market, player, side, and line, and falls back to
-// the leg's own price when none of them do.
-func (h *slipHandlers) referenceOdds(
-	ctx context.Context,
-	slip db.Slip,
-	legs []db.Leg,
-) (float64, error) {
-	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
-	if err != nil {
-		return 0, err
-	}
-	books := memberBooks(members)
-
-	byGame := make(map[string][]db.Odds, len(legs))
-	referenceLegs := make([]parlay.Leg, 0, len(legs))
-	for _, leg := range legs {
-		own := parlay.AmericanToDecimal(leg.Odds)
-		var candidates []float64
-		if leg.GameID != nil && len(books) > 0 {
-			rows, seen := byGame[*leg.GameID]
-			if !seen {
-				rows, err = h.deps.Store.OddsForGame(ctx, *leg.GameID)
-				if err != nil {
-					return 0, err
-				}
-				byGame[*leg.GameID] = rows
-			}
-			candidates = candidatePrices(rows, leg, books)
-		}
-		referenceLegs = append(referenceLegs, parlay.Leg{
-			Decimal: parlay.ReferencePrice(candidates, own),
-			Result:  leg.Result,
-		})
-	}
-	return parlay.CombinedOdds(referenceLegs), nil
-}
-
-// memberBooks is the set of home books on a slip, keyed the way the odds rows
-// spell a book. A book shared by two members counts once.
-func memberBooks(members []db.SlipMember) map[string]bool {
-	books := make(map[string]bool, len(members))
-	for _, member := range members {
-		if member.User.HomeBook == nil {
-			continue
-		}
-		book := db.NormalizeBook(*member.User.HomeBook)
-		if book != "" {
-			books[book] = true
-		}
-	}
-	return books
-}
-
-// candidatePrices collects one decimal price per member home book for the
-// selection a leg picked, preferring an exact line match and falling back to a
-// moved line for that book. Rows from an older sync are already dropped.
-func candidatePrices(rows []db.Odds, leg db.Leg, books map[string]bool) []float64 {
-	prices := make([]float64, 0, len(books))
-	for book := range books {
-		if row, ok := db.MatchBookOdds(leg, rows, book); ok {
-			prices = append(prices, parlay.AmericanToDecimal(row.Price))
-		}
-	}
-	return prices
 }
 
 // legFormView maps a stored leg to the edit form.
@@ -4143,19 +3985,6 @@ func optionalFloat(w http.ResponseWriter, raw string) (*float64, bool) {
 		return nil, false
 	}
 	return &parsed, true
-}
-
-// parseFloatDefault parses a query value, falling back to fallback.
-func parseFloatDefault(raw string, fallback float64) float64 {
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return fallback
-	}
-	parsed, err := strconv.ParseFloat(value, 64)
-	if err != nil || parsed < 0 {
-		return fallback
-	}
-	return parsed
 }
 
 // parseActive reads a toggle form value. An empty value flips current.

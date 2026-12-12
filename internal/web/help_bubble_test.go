@@ -114,11 +114,10 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 	}
 
 	// Pick-detail ticket cells use non-interactive leg-review-inline spans without
-	// nested <details> receipts, so help bubbles appear on slip, tray, and payout.
+	// nested <details> receipts, so help bubbles appear on slip and tray.
 	screens := map[string]string{
-		"slip panel":  fetch(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), false),
-		"pick tray":   fetch(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), false),
-		"slip payout": fetch(fmt.Sprintf("/slips/%d/payout", fixture.slip.ID), false),
+		"slip panel": fetch(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), false),
+		"pick tray":  fetch(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), false),
 	}
 
 	// A live game adds the live hit chance bubble to the slip panel.
@@ -172,8 +171,6 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		"value-grade",
 		"parlay-grade",
 		"sweat-pacing",
-		"term-implied-prob",
-		"term-reference-odds",
 		"sys-live",
 	} {
 		_, ok := fragments[fragment]

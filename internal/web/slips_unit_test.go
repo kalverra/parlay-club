@@ -875,9 +875,6 @@ func TestShareCardPartialEquivalence(t *testing.T) {
 		t.Helper()
 		fullPage, fullErr := h.slipPageData(ctx, currentSlip)
 		require.NoError(t, fullErr, label)
-		payout, payoutErr := h.payoutView(ctx, currentSlip, defaultStake, 0, 0)
-		require.NoError(t, payoutErr, label)
-		fullPage.Slip.Payout = payout
 
 		expectedRec := httptest.NewRecorder()
 		h.renderPartial(expectedRec, "slip-share-card", fullPage)

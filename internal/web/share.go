@@ -55,13 +55,6 @@ func NewShareHandler(deps Dependencies) http.Handler {
 			return
 		}
 
-		payout, err := h.payoutView(r.Context(), slip, defaultStake, 0, 0)
-		if err != nil {
-			h.deps.Logger.Error().Err(err).Int64("slip_id", slip.ID).Msg("build shared slip payout")
-			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
-			return
-		}
-
 		data.Page = Page{
 			Title: slip.Name,
 			Theme: ThemeFromRequest(r).ID,
@@ -74,7 +67,6 @@ func NewShareHandler(deps Dependencies) http.Handler {
 		data.Siblings = nil
 		data.Next = NextView{}
 		if data.Slip != nil {
-			data.Slip.Payout = payout
 			data.Slip.Wager = WagerView{}
 			data.Slip.Activity = nil
 			data.Slip.Siblings = nil

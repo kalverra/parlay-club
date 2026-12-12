@@ -47,7 +47,6 @@ var partialFiles = map[string]string{
 	"slip-share-card":      partialsFile,
 	"slip-export":          partialsFile,
 	"slip-activity":        partialsFile,
-	"slip-payout":          partialsFile,
 	"slip-wager":           partialsFile,
 	"leg-form":             partialsFile,
 	"leg-added":            partialsFile,

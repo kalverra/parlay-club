@@ -566,6 +566,10 @@
             {{else}}
               Live updates
             {{end}}
+            {{if .Slip.HasCombinedOdds}}
+              <span aria-hidden="true">&middot;</span>
+              <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{.Slip.CombinedOdds}} combined</span>
+            {{end}}
           </p>
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
@@ -879,6 +883,9 @@
                 {{.Slip.ScopeBadge}}
               </span>
             {{end}}
+            {{if .Slip.HasCombinedOdds}}
+              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds{{if and .Slip.CombinedImplied (not .Slip.Live.Show)}} title="{{.Slip.CombinedImplied}} implied"{{end}}>{{.Slip.CombinedOdds}} combined</span>
+            {{end}}
             {{if le (len .Siblings) 1}}
               <a href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}" class="text-xs font-medium text-ink-muted hover:text-ink hover:underline">+ New slip</a>
             {{end}}
@@ -954,6 +961,9 @@
                 {{.Slip.ScopeBadge}}
               </span>
             {{end}}
+            {{if .Slip.HasCombinedOdds}}
+              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds{{if and .Slip.CombinedImplied (not .Slip.Live.Show)}} title="{{.Slip.CombinedImplied}} implied"{{end}}>{{.Slip.CombinedOdds}} combined</span>
+            {{end}}
           </div>
           <p class="mt-1 text-sm text-ink-muted">
             {{if .Slip.Open}}
@@ -963,6 +973,10 @@
             {{end}}
             <span aria-hidden="true">·</span>
             {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} per member
+            {{if .Slip.HasCombinedOdds}}
+              <span aria-hidden="true">&middot;</span>
+              <span class="font-medium text-ink tabular-nums" data-slip-combined-odds{{if .Slip.CombinedImplied}} title="{{.Slip.CombinedImplied}} implied"{{end}}>{{.Slip.CombinedOdds}} combined</span>
+            {{end}}
             {{if le (len .Siblings) 1}}
               <span aria-hidden="true">·</span>
               <a href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}" class="font-medium text-ink hover:underline">+ New slip</a>
@@ -1407,100 +1421,6 @@
     {{end}}
   </ul>
 </details>
-{{end}}
-
-{{define "slip-payout"}}
-<form
-  id="slip-payout"
-  class="ui-card space-y-3 p-4"
-  hx-get="/slips/{{.SlipID}}/payout"
-  hx-trigger="input changed delay:300ms, change, slip-updated from:body"
-  hx-target="#slip-payout"
-  hx-swap="outerHTML"
->
-  <div class="flex items-center justify-between gap-2">
-    <h2 class="text-sm font-semibold text-ink">Payout</h2>
-    <span class="text-xs text-ink-subtle">Updates as you type</span>
-  </div>
-  <div class="grid grid-cols-2 gap-3">
-    <label class="block text-xs text-ink-muted">
-      Stake
-      <input
-        type="number"
-        name="stake"
-        min="0"
-        step="0.01"
-        inputmode="decimal"
-        value="{{.Stake}}"
-        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-ink"
-      >
-    </label>
-    <label class="block text-xs text-ink-muted">
-      Boost %
-      <input
-        type="number"
-        name="boost"
-        min="0"
-        step="1"
-        inputmode="decimal"
-        value="{{.Boost}}"
-        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-ink"
-      >
-    </label>
-  </div>
-  <label class="flex items-center gap-2 text-xs text-ink-muted">
-    <input
-      type="checkbox"
-      name="protection"
-      value="3"
-      {{if .ProtectionChecked}}checked{{end}}
-      class="h-4 w-4 rounded border-line-strong bg-surface-2 text-accent"
-    >
-    <span>Injury protection (+3%)</span>
-  </label>
-  {{if .HasLegs}}
-    {{if .Protection.Show}}
-      <div class="rounded-lg border px-3 py-2 text-xs {{.Protection.BadgeClass}}" data-protection-advice="{{.Protection.Verdict}}">
-        <p class="font-semibold">{{.Protection.Headline}}</p>
-        <p class="mt-0.5 opacity-90">{{.Protection.Summary}}</p>
-      </div>
-    {{end}}
-    <dl class="grid grid-cols-2 gap-2 text-sm">
-      <div>
-        <dt class="text-xs text-ink-muted">Combined</dt>
-        <dd class="font-medium">{{if .CombinedImpliedHuman}}<span class="inline-flex flex-wrap items-center gap-1 text-xs font-normal tabular-nums text-ink-muted" title="Implied chance from combined odds"><span class="rounded border border-line bg-surface-2 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Vegas Implied">Vegas Implied</span> <span class="font-medium text-ink">{{.CombinedImpliedHuman}}</span></span> &middot; {{end}}{{.Combined}} <span class="ui-odds">({{.CombinedAmerican}})</span>{{if .CombinedImplied}} {{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-implied-prob" .SlipID) "Label" "What implied chance means")}}{{end}}</dd>
-      </div>
-      <div>
-        <dt class="text-xs text-ink-muted">Reference</dt>
-        <dd class="font-medium">{{if .ReferenceImpliedHuman}}<span class="inline-flex flex-wrap items-center gap-1 text-xs font-normal tabular-nums text-ink-muted" title="Implied chance from reference odds"><span class="rounded border border-line bg-surface-2 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Vegas Implied">Vegas Implied</span> <span class="font-medium text-ink">{{.ReferenceImpliedHuman}}</span></span> &middot; {{end}}{{.Reference}} <span class="ui-odds">({{.ReferenceAmerican}})</span>{{if .ReferenceImplied}} {{template "help-bubble" (dict "Href" (printf "/docs/glossary?from=/slips/%d#term-reference-odds" .SlipID) "Label" "What reference odds mean")}}{{end}}</dd>
-      </div>
-      {{if .ProtectionChecked}}
-        <div>
-          <dt class="text-xs text-ink-muted">Total cost</dt>
-          <dd class="font-medium">{{.TotalCost}} <span class="text-xs font-normal text-ink-muted">({{.ProtectionFee}} fee)</span></dd>
-        </div>
-        {{if .EffectiveCombined}}
-          <div>
-            <dt class="text-xs text-ink-muted">Effective odds</dt>
-            <dd class="font-medium">{{.EffectiveCombined}} <span class="ui-odds">({{.EffectiveAmerican}})</span></dd>
-          </div>
-        {{end}}
-      {{end}}
-      <div>
-        <dt class="text-xs text-ink-muted">Return</dt>
-        <dd class="font-medium">{{.Return}}</dd>
-      </div>
-      <div>
-        <dt class="text-xs text-ink-muted">{{if .ProtectionChecked}}Net profit{{else}}Profit{{end}}</dt>
-        <dd class="font-medium">{{.Profit}}</dd>
-      </div>
-    </dl>
-  {{else}}
-    <p class="rounded-lg border border-dashed border-line-strong px-3 py-2 text-sm text-ink-subtle">
-      Add a leg to see a payout.
-    </p>
-  {{end}}
-</form>
 {{end}}
 
 {{define "slip-wager"}}
@@ -4208,10 +4128,10 @@
           {{else}}
             Live updates
           {{end}}
-          {{if .Slip.Payout.HasLegs}}
+          {{if .Slip.HasCombinedOdds}}
             <span aria-hidden="true">·</span>
-            <span class="font-medium text-ink">{{.Slip.Payout.Combined}}</span>
-            <span class="ui-odds">({{.Slip.Payout.CombinedAmerican}})</span>
+            <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
+            <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
           {{end}}
         </p>
       </div>
@@ -4300,10 +4220,10 @@
                   {{.Slip.ScopeBadge}}
                 </span>
               {{end}}
-              {{if .Slip.Payout.HasLegs}}
+              {{if .Slip.HasCombinedOdds}}
                 <span class="text-xs text-ink-muted">
-                  <span class="font-medium text-ink">{{.Slip.Payout.Combined}}</span>
-                  <span class="ui-odds">({{.Slip.Payout.CombinedAmerican}})</span>
+                  <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
+                  <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
                 </span>
               {{end}}
             </div>
@@ -4353,10 +4273,10 @@
               {{end}}
               <span aria-hidden="true">·</span>
               {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} per member
-              {{if .Slip.Payout.HasLegs}}
+              {{if .Slip.HasCombinedOdds}}
                 <span aria-hidden="true">·</span>
-                <span class="font-medium text-ink">{{.Slip.Payout.Combined}}</span>
-                <span class="ui-odds">({{.Slip.Payout.CombinedAmerican}})</span>
+                <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
+                <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
               {{end}}
             </p>
             {{if .Slip.ProcessOutcome.Has}}

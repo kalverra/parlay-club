@@ -375,12 +375,11 @@ func TestSlipPageShowsTheSlip(t *testing.T) {
 	assert.Contains(t, body, "BUF ML")
 	assert.Contains(t, body, "-110")
 	assert.Contains(t, body, "PENDING")
-	assert.Contains(t, body, "Reference", "a leg with no odds rows falls back to its own price")
-	assert.Contains(t, body, "1.91x")
+	assert.Contains(t, body, "-110 combined")
+	assert.NotContains(t, body, `id="slip-payout"`)
 	assert.NotContains(t, body, fmt.Sprintf(`hx-get="/slips/%d/legs/new"`, fixture.slip.ID))
 	assert.Contains(t, body, `id="leg-sheet"`)
 	assert.Contains(t, body, `name="stake"`)
-	assert.Contains(t, body, `hx-trigger="input changed delay:300ms, change, slip-updated from:body"`)
 	assert.Contains(t, body, `<details`)
 	assert.Contains(t, body, "Activity")
 }
@@ -441,207 +440,6 @@ func TestAddLegForAKickedOffGameAnswers422(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnprocessableEntity, response.Code)
 	assert.Contains(t, response.Body.String(), "that game already kicked off")
-}
-
-func TestSlipReferenceOddsUseMemberHomeBooks(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	addGameOdds(t, fixture.store, game.ID)
-
-	_, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("draftkings"))
-	require.NoError(t, err)
-	sam, err := fixture.store.CreateUserWithIdentity(
-		t.Context(), "Sam", "sam@example.com", "google-sam", "")
-	require.NoError(t, err)
-	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
-	_, err = fixture.store.SetUserHomeBook(t.Context(), sam.ID, new("fanduel"))
-	require.NoError(t, err)
-
-	form := url.Values{
-		"game_id":     {game.ID},
-		"market_type": {"ML"},
-		"team":        {"BUF"},
-		"side":        {"TEAM"},
-		"odds":        {"-110"},
-	}
-	response := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), form)
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodGet,
-		fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID),
-		nil,
-	)
-	fixture.handler.ServeHTTP(recorder, request)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	body := recorder.Body.String()
-	assert.Contains(t, body, "Combined")
-	assert.Contains(t, body, "1.91x", "the leg's own price still sets the combined odds")
-	assert.Contains(t, body, "Reference")
-	assert.Contains(t, body, "1.68x", "the median of the members' home-book prices")
-	assert.Contains(t, body, "(-147)")
-}
-
-func TestSlipReferenceOddsIncludeMovedMemberBookLine(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	now := time.Now().UTC()
-	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
-		{
-			GameID:     game.ID,
-			Book:       "draftkings",
-			MarketType: "PASS_YDS",
-			Team:       "BUF",
-			PlayerName: "Josh Allen",
-			Side:       "OVER",
-			Line:       new(245.5),
-			Price:      -110,
-			FetchedAt:  now,
-		},
-		{
-			GameID:     game.ID,
-			Book:       "fanduel",
-			MarketType: "PASS_YDS",
-			Team:       "BUF",
-			PlayerName: "Josh Allen",
-			Side:       "OVER",
-			Line:       new(246.0),
-			Price:      -130,
-			FetchedAt:  now,
-		},
-	})
-	require.NoError(t, err)
-
-	_, err = fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("draftkings"))
-	require.NoError(t, err)
-	sam, err := fixture.store.CreateUserWithIdentity(
-		t.Context(), "Sam", "sam-moved@example.com", "google-sam-moved", "")
-	require.NoError(t, err)
-	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
-	_, err = fixture.store.SetUserHomeBook(t.Context(), sam.ID, new("fanduel"))
-	require.NoError(t, err)
-
-	form := url.Values{
-		"game_id":     {game.ID},
-		"market_type": {"PASS_YDS"},
-		"team":        {"BUF"},
-		"player_name": {"Josh Allen"},
-		"side":        {"OVER"},
-		"line":        {"245.5"},
-		"odds":        {"-110"},
-	}
-	response := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), form)
-	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequestWithContext(
-		t.Context(),
-		http.MethodGet,
-		fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID),
-		nil,
-	)
-	fixture.handler.ServeHTTP(recorder, request)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	body := recorder.Body.String()
-	// Mean of -110 (1.9091) and -130 (1.7692) is ~1.839x (-119), not 1.91x.
-	assert.Contains(t, body, "1.84x")
-	assert.Contains(t, body, "(-119)")
-}
-
-func TestSlipPayoutWithInjuryProtection(t *testing.T) {
-	t.Parallel()
-
-	t.Run("game-line slip omits advice and toggles total cost, net profit, and effective odds", func(t *testing.T) {
-		t.Parallel()
-
-		fixture := newSlipFixture(t, 2)
-		_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
-			SlipID:     fixture.slip.ID,
-			UserID:     fixture.user.ID,
-			MarketType: "ML",
-			Selection:  "BUF ML",
-			Odds:       400,
-		})
-		require.NoError(t, err)
-
-		// Unchecked protection keeps compact layout without total cost or effective odds.
-		uncheckedReq := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID),
-			nil,
-		)
-		uncheckedRec := httptest.NewRecorder()
-		fixture.handler.ServeHTTP(uncheckedRec, uncheckedReq)
-		require.Equal(t, http.StatusOK, uncheckedRec.Code)
-		uncheckedBody := uncheckedRec.Body.String()
-		assert.Contains(t, uncheckedBody, `hx-trigger="input changed delay:300ms, change, slip-updated from:body"`)
-		assert.Contains(t, uncheckedBody, `name="protection"`)
-		assert.NotContains(t, uncheckedBody, "Total cost")
-		assert.NotContains(t, uncheckedBody, "Effective odds")
-		assert.NotContains(t, uncheckedBody, "data-protection-advice")
-		assert.Contains(t, uncheckedBody, "$50.00")
-		assert.Contains(t, uncheckedBody, "$40.00")
-
-		// Checked protection (?protection=3) shows total cost, fee, effective odds, and net profit.
-		checkedReq := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/payout?stake=10&boost=0&protection=3", fixture.slip.ID),
-			nil,
-		)
-		checkedRec := httptest.NewRecorder()
-		fixture.handler.ServeHTTP(checkedRec, checkedReq)
-		require.Equal(t, http.StatusOK, checkedRec.Code)
-		checkedBody := checkedRec.Body.String()
-		assert.Contains(t, checkedBody, "checked")
-		assert.Contains(t, checkedBody, "Total cost")
-		assert.Contains(t, checkedBody, "$10.30")
-		assert.Contains(t, checkedBody, "$0.30 fee")
-		assert.Contains(t, checkedBody, "Effective odds")
-		assert.Contains(t, checkedBody, "4.85x")
-		assert.Contains(t, checkedBody, "(&#43;385)")
-		assert.Contains(t, checkedBody, "Net profit")
-		assert.Contains(t, checkedBody, "$39.70")
-		assert.NotContains(t, checkedBody, "data-protection-advice")
-	})
-
-	t.Run("eligible player props surface protection advice in payout calculator", func(t *testing.T) {
-		t.Parallel()
-
-		fixture := newSlipFixture(t, 2)
-		side := "OVER"
-		_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
-			SlipID:     fixture.slip.ID,
-			UserID:     fixture.user.ID,
-			MarketType: "RUSH_YDS",
-			Selection:  "James Cook Over 65.5",
-			Side:       &side,
-			Odds:       -110,
-		})
-		require.NoError(t, err)
-
-		req := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID),
-			nil,
-		)
-		rec := httptest.NewRecorder()
-		fixture.handler.ServeHTTP(rec, req)
-		require.Equal(t, http.StatusOK, rec.Code)
-		body := rec.Body.String()
-		assert.Contains(t, body, `data-protection-advice="skip"`)
-		assert.Contains(t, body, "Skip 3% protection")
-	})
 }
 
 // TestLegResultMenuGradesALeg covers the chip menu on a leg and the PUT behind
@@ -2317,12 +2115,15 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 		return rec
 	}
 
-	// Empty slip omits implied chances.
-	emptyPayout := get(fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID))
-	require.Equal(t, http.StatusOK, emptyPayout.Code)
-	assert.Contains(t, emptyPayout.Body.String(), "Add a leg to see a payout.")
-	assert.NotContains(t, emptyPayout.Body.String(), "Implied chance from combined odds")
-	assert.NotContains(t, emptyPayout.Body.String(), "Implied chance from reference odds")
+	// Payout route is retired and the slip page never embeds id="slip-payout".
+	retiredPayout := get(fmt.Sprintf("/slips/%d/payout", fixture.slip.ID))
+	require.Equal(t, http.StatusNotFound, retiredPayout.Code)
+
+	// Empty slip omits combined odds and implied chances.
+	emptyHub := get(fmt.Sprintf("/slips/%d", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, emptyHub.Code)
+	assert.NotContains(t, emptyHub.Body.String(), `id="slip-payout"`)
+	assert.NotContains(t, emptyHub.Body.String(), `data-slip-combined-odds`)
 
 	// Add two legs: -110 (52%) and +150 (40%).
 	resp1 := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
@@ -2348,20 +2149,14 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	hubBody := hubResp.Body.String()
 	assert.Contains(t, hubBody, `ui-ticket-rows`)
 	assert.Contains(t, hubBody, `ui-ticket-row`)
-	assert.Contains(t, hubBody, `data-provenance="Vegas Implied"`)
 	assert.NotContains(t, hubBody, "52% implied")
 	assert.NotContains(t, hubBody, "40% implied")
 	assert.Contains(t, hubBody, "21% implied")
+	assert.Contains(t, hubBody, `data-slip-combined-odds`)
+	assert.Contains(t, hubBody, "&#43;377 combined")
+	assert.NotContains(t, hubBody, `id="slip-payout"`)
 
-	// Payout endpoint renders both combined and reference implied chances.
-	payoutResp := get(fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID))
-	require.Equal(t, http.StatusOK, payoutResp.Code)
-	payoutBody := payoutResp.Body.String()
-	assert.Contains(t, payoutBody, "Implied chance from combined odds")
-	assert.Contains(t, payoutBody, "21% implied")
-	assert.Contains(t, payoutBody, "Implied chance from reference odds")
-
-	// Voiding all legs drops CombinedOdds to 1.00x and omits payout implied chances.
+	// Voiding all legs drops CombinedOdds and omits combined odds on the slip.
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)
 	require.Len(t, legs, 2)
@@ -2372,13 +2167,9 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 		require.Equal(t, http.StatusOK, voidResp.Code, voidResp.Body.String())
 	}
 
-	voidPayout := get(fmt.Sprintf("/slips/%d/payout?stake=10&boost=0", fixture.slip.ID))
-	require.Equal(t, http.StatusOK, voidPayout.Code)
-	voidBody := voidPayout.Body.String()
-	assert.Contains(t, voidBody, "1.00x")
-	assert.NotContains(t, voidBody, "Implied chance from combined odds")
-	assert.NotContains(t, voidBody, "Implied chance from reference odds")
-	assert.NotContains(t, voidBody, "chance")
+	voidHub := get(fmt.Sprintf("/slips/%d", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, voidHub.Code)
+	assert.NotContains(t, voidHub.Body.String(), `data-slip-combined-odds`)
 }
 
 func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
@@ -3162,18 +2953,17 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-stat:`))
 		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-prob:`))
 
-		// Collapsed secondary <details> below #slip-panel containing export/payout/wager/activity.
+		// Collapsed secondary <details> below #slip-panel containing export/wager/activity.
 		panelIdx := strings.Index(body, `id="slip-panel"`)
 		secondaryIdx := strings.Index(body, `data-live-secondary`)
 		exportIdx := strings.Index(body, `id="slip-export"`)
-		payoutIdx := strings.Index(body, `id="slip-payout"`)
 		wagerIdx := strings.Index(body, `id="slip-wager"`)
 		activityIdx := strings.Index(body, `id="slip-activity"`)
 		assert.Less(t, panelIdx, secondaryIdx, "#slip-panel comes before collapsed secondary drawer")
 		assert.Less(t, secondaryIdx, exportIdx)
-		assert.Less(t, secondaryIdx, payoutIdx)
 		assert.Less(t, secondaryIdx, wagerIdx)
 		assert.Less(t, secondaryIdx, activityIdx)
+		assert.NotContains(t, body, `id="slip-payout"`)
 		assert.NotContains(t, body, `<details class="ui-card" data-live-secondary open`)
 
 		// Panel partial also carries data-live-mode="true".

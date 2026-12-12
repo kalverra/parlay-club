@@ -138,7 +138,6 @@
           </summary>
           <div class="space-y-3 border-t border-line p-4">
             {{template "slip-export" .Export}}
-            {{template "slip-payout" .Slip.Payout}}
             {{template "slip-wager" .Slip.Wager}}
             {{template "slip-activity" .}}
             <div class="pt-1 text-center">
@@ -149,7 +148,6 @@
       {{else}}
         {{template "slip-export" .Export}}
         {{template "slip-panel" .}}
-        {{template "slip-payout" .Slip.Payout}}
         {{template "slip-wager" .Slip.Wager}}
         {{template "slip-activity" .}}
         <div class="pt-1 text-center">
