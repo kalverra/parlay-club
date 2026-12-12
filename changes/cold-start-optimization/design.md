@@ -230,6 +230,6 @@ snapshot cutover, where a live execution mistake could disrupt replication.)
 - [x] Flatten `deploy/litestream.yml` (`levels: [15m, 1h]`, `snapshot.interval: 2h`, `snapshot.retention: 12h`) and
       test/update `deploy/entrypoint.sh` restore/replicate handoff against a local `file://` replica to verify clean
       restore and bounded LTX growth.
-- [ ] Update `docs/concepts/archive.md`, `docs/concepts/persistence.md`, `docs/runbooks/custom-domain.md` (Cloudflare
+- [x] Update `docs/concepts/archive.md`, `docs/concepts/persistence.md`, `docs/runbooks/custom-domain.md` (Cloudflare
       WAF scanner-blocking rule), and `docs/runbooks/deploy.md` (post-deploy `VACUUM` + Litestream snapshot cutover
       checklist).

@@ -5,9 +5,9 @@ type: runbook
 summary: How a commit reaches Cloud Run, how the drain protects writes, and how to verify, roll back, and read the spend.
 tags: [deploy, cloud-run, github-actions, litestream, rollback, runbook, cloud-scheduler]
 budget:
-  max_lines: 220
+  max_lines: 250
   max_spans_per_100_lines: 65
-  reason: Names exact Cloud Run flags, secrets, workflow variables, drain sequence, and verification commands across the deploy runbook.
+  reason: Names exact Cloud Run flags, secrets, workflow variables, drain sequence, verification commands, and the one-time 0033 vacuum and replica cutover across the deploy runbook.
 ---
 
 # Deploy
@@ -110,6 +110,44 @@ Use this when the merge path is blocked, or when you need a revision to rerun bo
 
 To rerun boot without changing code, dispatch the workflow again. A new revision always starts with a fresh `/data`, so
 it restores from GCS instead of reusing a file.
+
+### Compact the database after migration 0033
+
+Migration `0033_compact_archive_and_settled_data.sql` deletes unread archive rows, superseded summaries and rosters,
+prior-week settled odds, and `games.injuries_json`. SQLite cannot `VACUUM` inside the migration transaction, so the
+freed pages stay in the file until one vacuum and replica cutover. Do this once, after the first deploy that applies
+`0033`, in a quiet window. Expect a longer outage than a normal deploy. The live instance has no shell, so vacuum a
+restored copy and point the replica at it.
+
+1. Confirm the deploy applied the migration: restore a copy and check that `PRAGMA user_version` prints `33`.
+
+2. Take a fresh verified backup (the nightly workflow, or restore plus `PRAGMA integrity_check`) and keep it until the
+   cutover has served a clean day.
+
+3. Drain the service to zero instances and wait for `writer.lock` to disappear, as a deploy does. Nothing may write
+   during the restore or the upload.
+
+4. Restore the live replica into a scratch file, vacuum it, and check the size and integrity:
+
+   ```sh
+   litestream restore -o /tmp/parlay-vacuum.db gs://BUCKET/parlay.db
+   sqlite3 /tmp/parlay-vacuum.db 'PRAGMA user_version; PRAGMA integrity_check; VACUUM;'
+   ls -lh /tmp/parlay-vacuum.db
+   ```
+
+   Expect `33`, `ok`, and a file under ~20 MB.
+
+5. Seed a fresh replica from the vacuumed file with the [Database recovery](database-recovery.md#seed-a-fresh-replica)
+   recipe, and upload it under a dated prefix. Keep the old `parlay.db/` prefix for a day.
+
+6. Set `LITESTREAM_REPLICA_URL` to the new prefix in the repository variables, update the service or redeploy, and
+   restore automatic scaling.
+
+7. Check `/readyz`, the boot logs, and one slip. After a clean day, delete the old prefix to reclaim its ~2.5 GiB.
+
+The new prefix has no old 24-hour tiers; the shipped `levels: [15m, 1h]` and `snapshot 2h/12h` govern it from the first
+boot. If you keep the old prefix instead, run
+`litestream replicate -once -force-snapshot -enforce-retention -config /etc/litestream.yml` with no other writer live.
 
 ## Rollback
 
