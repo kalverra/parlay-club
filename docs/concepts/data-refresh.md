@@ -5,9 +5,9 @@ type: concept
 summary: How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
 tags: [refresh, sync, lazy, prefill, staleness, singleflight, backoff, credits, odds, parlay-api, the-odds-api, enrichment, fallback, props, weather, slate, live-window, nflverse, archive, raw-responses, roster, gamelog, injuries, player-matching, grade, auto-grading, sandbox, clock, pick-board, shutdown, drain]
 budget:
-  max_lines: 360
-  max_spans_per_100_lines: 110
-  reason: Covers all refresh triggers, per-source staleness rules, auto-grading, odds credit floors, shutdown drain, and guardrails in one concept doc.
+  max_lines: 375
+  max_spans_per_100_lines: 120
+  reason: Covers all refresh triggers, per-source staleness rules, auto-grading, odds credit floors, pruning guards, shutdown drain, and guardrails in one concept doc.
 ---
 
 # Data refresh
@@ -140,9 +140,11 @@ syncs:
    week-team `espn:roster:{teamID}` per non-`FINAL` game, the `nflverse:season:{year}` source, the `grade` source, and
    `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs. `RunOnce()` runs `freeSourcesFor` plus
    `odds:lines`.
-4. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) with a 45-second timeout once the pass's sources
+4. Prune settled prior weeks (`PruneSettledWeeks`): for weeks before the current week where every game is `FINAL`,
+   delete `odds` rows and clear `games.injuries_json` to `NULL`, leaving `boxscore_json` and the current week intact.
+5. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) with a 45-second timeout once the pass's sources
    finish. It checks the settled-data watermark first and recomputes only when a game becomes `FINAL`, nflverse updates,
-   or an ESPN summary archive row lands.
+   or a newer `espn:summary:*` archive row advances `MAX(id)`.
 
 Within a source, `singleflight` keyed by its `sync_state` source key lets concurrent page loads share one fetch. The
 work inside the flight re-reads the staleness state before fetching, so a load that joined after the first run finished
@@ -163,8 +165,10 @@ clock and does not rerun the morning. See [Sandbox replay](../reference/sandbox-
 ## Archive
 
 Each source labels its requests with `archive.WithKey(ctx, src.key)` in `refresh`, using the same string it writes to
-`sync_state`. The shared ingest client in `cmd/server` wraps its transport with `archive.Transport`, so every successful
-response is saved under that key before the client parses it. See [Response archive](archive.md).
+`sync_state`. The shared ingest client in `cmd/server` wraps its transport with `archive.Transport`, which saves
+successful `odds:*`, `espn:summary:*`, and `espn:roster:*` responses under that key before the client parses them
+(replacing older `espn:summary:*` rows in place), while logging timing only and skipping bodies for `espn:scoreboard`,
+`espn:gamelog:*`, and `weather:*`. See [Response archive](archive.md).
 
 The save sits beside the sync, not inside its transaction. A failed archive write is logged and dropped, so it never
 fails a sync or changes the parsed rows. Parlay API's free `/events` list and paid `/odds` call both use `odds:lines`.
@@ -204,13 +208,14 @@ forecast. See [Data sources](../reference/data-sources.md) for the endpoint and 
 
 `nflverse:season:{year}` is per season, covering both regular-season and postseason weeks. One pass fetches `Players`,
 `TeamStats`, `PlayerStats`, and `SnapCounts` for `week.Season`, plus fail-soft `FFOpportunity` expected-opportunity
-rows, joins player usage (by GSIS ID), snap counts (by PFR ID), team carry share (`carries / team_carries`), CPOE
-(`passing_cpoe`), and expected opportunity onto ESPN `athlete_id`, and upserts `nflverse_player_ids`,
-`nflverse_player_aliases`, `nflverse_team_weeks`, and `nflverse_player_weeks` in one transaction. When new or updated
-aliases land (`aliasChanged`), refresh runs `Store.BackfillCanonicalPlayers` after commit to reconcile previously
-unlinked cached odds and open slip legs. Unmatched players are omitted, an `FFOpportunity` error logs a warning without
-aborting the sync, and any core fetch failure leaves stored rows and `sync_state` untouched so the source enters the
-5-minute backoff.
+rows, filters `Players` to active or recent players (`LastSeason == 0 || LastSeason >= week.Season-1`), joins player
+usage (by GSIS ID), snap counts (by PFR ID), team carry share (`carries / team_carries`), CPOE (`passing_cpoe`), and
+expected opportunity onto ESPN `athlete_id`, upserts `nflverse_player_ids`, `nflverse_player_aliases`,
+`nflverse_team_weeks`, and `nflverse_player_weeks`, and prunes retired players from `nflverse_player_ids` and
+`nflverse_player_aliases` in one transaction. When new or updated aliases land (`aliasChanged`), refresh runs
+`Store.BackfillCanonicalPlayers` after commit to reconcile previously unlinked cached odds and open slip legs. Unmatched
+players are omitted, an `FFOpportunity` error logs a warning without aborting the sync, and any core fetch failure
+leaves stored rows and `sync_state` untouched so the source enters the 5-minute backoff.
 
 ## Auto-grading
 
@@ -247,8 +252,9 @@ as fallback. The budgets are in [Data sources](../reference/data-sources.md). Re
    `EventPropsForMarkets` (`draftkings,fanduel` only), preserving stored links on unchanged lines across later
    Parlay-only refreshes; see [Data sources](../reference/data-sources.md#enrichment-and-fallback).
 
-The paid responses carry every upcoming event, not just the synced week. Refresh writes only lines for matched games and
-drops the rest, so the `odds` table never takes a row for a game that does not exist locally. Team names arrive as
+The paid responses carry every upcoming event, not just the synced week. Refresh writes lines only for matched
+`SCHEDULED` games whose kickoff is still in the future (`rowsForLines`) and drops started or unmatched games, so `odds`
+never churns live lines for in-progress games or stores rows for games outside the local slate. Team names arrive as
 provider display names and are converted to the game's ESPN abbreviation before the write.
 
 A missing or unreadable remaining count is a sync failure, not a guessed balance. `odds.ErrNoAPIKey` means a provider is

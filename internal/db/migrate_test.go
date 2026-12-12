@@ -1093,6 +1093,7 @@ func TestMigration0033CompactArchiveAndSettledData(t *testing.T) {
 			('sha-r99-late', 'gzip', 100, X'1f8b080d'),
 			('sha-r21-pre', 'gzip', 100, X'1f8b080e'),
 			('sha-r21-post', 'gzip', 100, X'1f8b080f'),
+			('sha-r6-pre', 'gzip', 100, X'1f8b0815'),
 			('sha-r6-kickoff', 'gzip', 100, X'1f8b0810'),
 			('sha-r6-late', 'gzip', 100, X'1f8b0811'),
 			('sha-rBUF-pre', 'gzip', 100, X'1f8b0812'),
@@ -1140,7 +1141,10 @@ func TestMigration0033CompactArchiveAndSettledData(t *testing.T) {
 			 '2026-11-01T18:00:00Z', 35, 'sha-r21-pre'),
 			('espn', 'espn:roster:21', 'GET', 'https://site.api.espn.com/roster', 200,
 			 '2026-11-03T18:00:00Z', 35, 'sha-r21-post'),
-			-- A snapshot fetched exactly at kickoff counts as pre-kickoff.
+			-- A snapshot fetched strictly before kickoff survives; an at-kickoff
+			-- snapshot does not satisfy replay's beforeKickoff check and is pruned.
+			('espn', 'espn:roster:6', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-15T17:00:00Z', 35, 'sha-r6-pre'),
 			('espn', 'espn:roster:6', 'GET', 'https://site.api.espn.com/roster', 200,
 			 '2026-11-15T18:00:00Z', 35, 'sha-r6-kickoff'),
 			('espn', 'espn:roster:6', 'GET', 'https://site.api.espn.com/roster', 200,
@@ -1176,7 +1180,7 @@ func TestMigration0033CompactArchiveAndSettledData(t *testing.T) {
 		"espn:roster:99:sha-r99-late",
 		"espn:roster:21:sha-r21-pre",
 		"espn:roster:21:sha-r21-post",
-		"espn:roster:6:sha-r6-kickoff",
+		"espn:roster:6:sha-r6-pre",
 		"espn:roster:6:sha-r6-late",
 		"espn:roster:BUF:sha-rBUF-pre",
 		"espn:roster:BUF:sha-rBUF-post",
@@ -1191,8 +1195,8 @@ func TestMigration0033CompactArchiveAndSettledData(t *testing.T) {
 		"sha-r2-post",
 		"sha-r21-post",
 		"sha-r21-pre",
-		"sha-r6-kickoff",
 		"sha-r6-late",
+		"sha-r6-pre",
 		"sha-r99-late",
 		"sha-rBUF-post",
 		"sha-rBUF-pre",

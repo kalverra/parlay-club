@@ -28,13 +28,13 @@ WHERE key >= 'espn:summary:' AND key < 'espn:summary;'
   );
 
 -- 3. Keep the newest roster snapshot per team, plus the newest snapshot fetched
--- at or before each game's kickoff. The first row keeps pick views working for
--- a team with no upcoming game; the second is what LoadArchivedGameRoster reads
--- when Record Book replay resolves archived prop names. Keys exist under both
--- the ESPN team ID and, for older snapshots, the team abbreviation, and replay
--- falls back to the abbreviation, so both name the same retention rule. The
--- fetched_at bound matches LatestAPIResponseBefore, which treats a snapshot
--- fetched exactly at kickoff as pre-kickoff.
+-- strictly before each game's kickoff. The first row keeps pick views working
+-- for a team with no upcoming game; the second is what LoadArchivedGameRoster
+-- reads when Record Book replay resolves archived prop names. Keys exist under
+-- both the ESPN team ID and, for older snapshots, the team abbreviation, and
+-- replay falls back to the abbreviation, so both name the same retention rule.
+-- The strict fetched_at < kickoff_utc bound matches replay's beforeKickoff
+-- check, which rejects snapshots fetched at or after kickoff.
 WITH wanted(key, kickoff_utc) AS (
   SELECT 'espn:roster:' || home_espn_id, kickoff_utc FROM games WHERE home_espn_id != ''
   UNION
@@ -52,7 +52,7 @@ keep(id) AS (
   SELECT (
     SELECT response.id FROM api_responses AS response
     WHERE response.key = wanted.key
-      AND response.fetched_at <= wanted.kickoff_utc
+      AND response.fetched_at < wanted.kickoff_utc
     ORDER BY response.fetched_at DESC, response.id DESC
     LIMIT 1
   )

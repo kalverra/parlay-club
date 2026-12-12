@@ -233,3 +233,7 @@ snapshot cutover, where a live execution mistake could disrupt replication.)
 - [x] Update `docs/concepts/archive.md`, `docs/concepts/persistence.md`, `docs/runbooks/custom-domain.md` (Cloudflare
       WAF scanner-blocking rule), and `docs/runbooks/deploy.md` (post-deploy `VACUUM` + Litestream snapshot cutover
       checklist).
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

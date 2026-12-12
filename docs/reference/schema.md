@@ -4,6 +4,9 @@ title: Database schema
 type: reference
 summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the API archive.
 tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, reminders, cloud-tasks]
+budget:
+  max_lines: 640
+  reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
 ---
 
 # Database schema
@@ -34,6 +37,8 @@ by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkp
 `nflverse_player_aliases` for normalized nflverse name variants keyed by ESPN athlete ID. `0030_eval_snapshots.sql` adds
 `eval_snapshots` to persist cached market-wide evaluation reports across cold starts. `0032_schedule_skips.sql` adds
 `group_slip_schedule_skips` to record skipped recurring slip weeks when a recurring slip is deleted.
+`0033_compact_archive_and_settled_data.sql` compacts historical archive rows, prunes prior-week `FINAL` `odds` and
+`games.injuries_json`, and drops the leftover `lost_and_found` table.
 
 ## Connection settings
 
@@ -65,7 +70,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 32 with every table below.
+- A fresh database ends at version 33 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -122,7 +127,11 @@ writer handle.
 - `0032_schedule_skips.sql` creates `group_slip_schedule_skips` (`schedule_id`, `week_id`, `created_at`) with
   `PRIMARY KEY (schedule_id, week_id)`, `ON DELETE CASCADE` on both foreign keys, and `idx_schedule_skips_week_id` so
   deleted recurring slips stay skipped for that week.
-- Never edit an applied file. Add `0033_name.sql` and up.
+- `0033_compact_archive_and_settled_data.sql` deletes unread archive rows (`espn:scoreboard`, `espn:gamelog:*`,
+  `weather:*`), retains only `MAX(id)` per `espn:summary:*` key and the newest plus strictly pre-kickoff
+  (`fetched_at < kickoff_utc`) `espn:roster:*` snapshots, prunes orphaned `api_bodies`, deletes `odds` and clears
+  `games.injuries_json` for `FINAL` games before `MAX(weeks.id)`, and drops `lost_and_found`.
+- Never edit an applied file. Add `0034_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -542,7 +551,9 @@ CREATE TABLE eval_snapshots (
 
 `api_responses` holds one row per archived external call. `body_sha256` points at `api_bodies`, where the body is
 gzipped and stored once per distinct uncompressed payload. A source that polls on a schedule and returns the same JSON
-adds a response row but no second body. The app inserts these rows and never updates or deletes them.
+adds a response row but no second body. `odds:*` and `espn:roster:*` rows are append-only; `espn:summary:*` writes
+insert a new row with a larger `id`, delete older rows for the same key, and delete any now-unreferenced `api_bodies`
+row in the same transaction. Unread keys (`espn:scoreboard`, `espn:gamelog:*`, `weather:*`) are not archived.
 
 Both writes happen in one transaction, so a response row never points at a missing body. `status` only ever holds a 2xx
 code, and `url` has The Odds API's `apiKey` value replaced by `REDACTED`. `credits_remaining` and `credits_used` are set
@@ -560,9 +571,10 @@ how to read it.
   bookmaker block's own ID for the event, used by DraftKings' combined event-page link.
 - `nflverse_player_ids`, `nflverse_player_aliases`, `nflverse_team_weeks`, and `nflverse_player_weeks` hold global
   season rows keyed by ESPN IDs and team abbreviations. Syncs upsert them idempotently and move `updated_at` only when a
-  stored value changes (or when a new `(espn_id, norm_name)` alias is inserted). `nflverse_player_weeks` also stores
-  derived `carry_share`, optional `cpoe`, and fail-soft `ff_opportunity` expected volume/TD metrics (all `0` when
-  absent).
+  stored value changes (or when a new `(espn_id, norm_name)` alias is inserted), filtering retired players
+  (`last_season` before `season - 1`) and pruning stale rows from `nflverse_player_ids` and `nflverse_player_aliases` in
+  the same transaction. `nflverse_player_weeks` also stores derived `carry_share`, optional `cpoe`, and fail-soft
+  `ff_opportunity` expected volume/TD metrics (all `0` when absent).
 - A slip's reference odds are not stored; any view that shows them computes them.
 - `leg_votes` holds only cast votes. Clearing one deletes its row, and deleting a leg cascades. A vote changes no slip
   or leg field and writes no activity entry.
@@ -602,7 +614,9 @@ how to read it.
   corrected by a user and is never overwritten by automated matching.
 - `games.period` and `games.clock` are populated only while a game is `LIVE` (`NULL` for `SCHEDULED` and `FINAL`).
 - `games.injuries_json` stores the raw ESPN summary injuries JSON array; `games.boxscore_json` stores the marshaled
-  `espn.BoxScore` JSON for `LIVE` games (preserved when `SetGameSummary` is called with `nil` `boxscoreJSON`).
+  `espn.BoxScore` JSON for `LIVE` games (preserved when `SetGameSummary` is called with `nil` `boxscoreJSON`). Ongoing
+  refresh (`PruneSettledWeeks`) deletes `odds` rows and clears `games.injuries_json` to `NULL` for prior weeks where
+  every game is `FINAL`, leaving `boxscore_json` and the current week intact.
 - An invite token or `slips.share_token` is a bearer secret. Do not log it or echo it in an error.
   `EnsureSlipShareToken` lazily generates a 32-character lowercase hex token (128 random bits) using an atomic
   `WHERE share_token IS NULL` update so concurrent reads never overwrite an existing link.
