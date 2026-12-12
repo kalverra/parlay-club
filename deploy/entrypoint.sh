@@ -28,6 +28,11 @@ esac
 # -if-db-not-exists keeps a warm instance's database. -if-replica-exists lets a
 # first boot start with an empty replica. -integrity-check makes a corrupt
 # restore fail the boot instead of serving a database that answers 500s.
+#
+# A restored database has no local WAL, so Litestream cannot prove WAL
+# continuity and the first replicate pass writes one full-database L0 snapshot.
+# `replicate -restore-if-db-not-exists` does the same and skips the integrity
+# check, so keep this explicit restore.
 if ! litestream restore \
 	-if-db-not-exists \
 	-if-replica-exists \

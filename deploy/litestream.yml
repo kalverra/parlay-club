@@ -3,16 +3,21 @@
 # `entrypoint.sh` defaults the replica URL to gs://$LITESTREAM_BUCKET/parlay.db
 # and lets LITESTREAM_REPLICA_URL override it, which local smoke tests use to
 # replicate to a file instead.
+#
+# Every cold start restores a database with no local WAL, so Litestream cannot
+# prove WAL continuity and writes one full-database L0 snapshot. Keep the file
+# small (migration 0033) and let that snapshot compact up quickly instead of
+# stacking day-long tiers: 15m and 1h levels, a 2h snapshot interval, and 12h of
+# snapshot retention bound the replica to a handful of recent generations.
 sync-interval: 30s
 
 levels:
   - interval: 15m
   - interval: 1h
-  - interval: 24h
 
 snapshot:
-  interval: 24h
-  retention: 24h
+  interval: 2h
+  retention: 12h
 
 dbs:
   - path: ${DB_PATH}

@@ -131,10 +131,11 @@ Add `internal/db/migrations/0033_compact_archive_and_settled_data.sql` (idempote
   - Set `snapshot.interval: 2h` and `snapshot.retention: 12h` so restore chains stay short (at most a few small L1/L2
     deltas over a recent L9 snapshot) and GCS never stacks days of old tiers.
 - **`deploy/entrypoint.sh`:**
-  - Verify locally with `litestream 0.5.20` and a `file://` replica whether
-    `litestream replicate -restore-if-db-not-exists` preserves the restored TXID (eliminating the `db_txid=0` full-DB L0
-    upload on cold start). If it does, switch `entrypoint.sh` to it (or keep `litestream restore -integrity-check quick`
-    if `replicate -restore-if-db-not-exists` skips integrity checks and we confirm whether the L0 re-upload is avoided).
+  - Keep the explicit `litestream restore -integrity-check quick` before `replicate`. Tested with Litestream 0.5.20 and
+    a `file://` replica over two cold starts: `replicate -restore-if-db-not-exists` also writes a full-database L0,
+    because a restored file has no local WAL, Litestream cannot prove WAL continuity ("wal salt reset"), and it
+    snapshots regardless of the restored TXID. The flag also skips the integrity check, so it buys nothing. A comment in
+    `entrypoint.sh` records this so nobody re-tries it as an optimization.
 - **Cloudflare WAF (`docs/runbooks/custom-domain.md`):**
   - Add a concrete free-tier Cloudflare WAF Custom Rule expression blocking scanner paths (`wp-includes`,
     `wp-login.php`, `wp-json`, `xmlrpc.php`, `.env`, `.git`, `service-account.json`, `.php`) at the edge before traffic
@@ -226,7 +227,7 @@ Complexity: low (Local config, entrypoint, and living documentation updates with
 Risk: high (Changes production Litestream compaction/restore settings and documents the one-time production `VACUUM` +
 snapshot cutover, where a live execution mistake could disrupt replication.)
 
-- [ ] Flatten `deploy/litestream.yml` (`levels: [15m, 1h]`, `snapshot.interval: 2h`, `snapshot.retention: 12h`) and
+- [x] Flatten `deploy/litestream.yml` (`levels: [15m, 1h]`, `snapshot.interval: 2h`, `snapshot.retention: 12h`) and
       test/update `deploy/entrypoint.sh` restore/replicate handoff against a local `file://` replica to verify clean
       restore and bounded LTX growth.
 - [ ] Update `docs/concepts/archive.md`, `docs/concepts/persistence.md`, `docs/runbooks/custom-domain.md` (Cloudflare
