@@ -114,8 +114,8 @@ Add `internal/db/migrations/0033_compact_archive_and_settled_data.sql` (idempote
 1. Delete `api_responses` where `key = 'espn:scoreboard' OR key LIKE 'espn:gamelog:%' OR key LIKE 'weather:%'`.
 2. Delete superseded `espn:summary:*` rows, keeping only `MAX(id)` per `key`.
 3. Delete superseded `espn:roster:*` rows, keeping:
-   - for each `games` row and each of its teams (`espn:roster:{home_espn_id}`, `espn:roster:{away_espn_id}`), the latest
-     `api_responses.id` with `fetched_at < games.kickoff`, AND
+   - for each `games` row and each of its teams, the latest `api_responses.id` with `fetched_at <= games.kickoff` under
+     both key shapes replay tries (`espn:roster:{home_espn_id}` / `{away_espn_id}`, then the team abbreviation), AND
    - the single latest `api_responses.id` per `espn:roster:*` key overall.
 4. Delete orphaned `api_bodies` (`WHERE sha256 NOT IN (SELECT body_sha256 FROM api_responses)`).
 5. Delete `odds` rows and set `injuries_json = NULL` for `FINAL` games whose `week_id < (SELECT MAX(id) FROM weeks)`.
@@ -171,8 +171,9 @@ flowchart LR
 ## Risks
 
 - **Migration `0033` accidentally pruning a roster snapshot needed by Record Book replay:** Mitigated by keeping the
-  latest `fetched_at < games.kickoff` roster per team per game plus the latest roster per team overall, verified by both
-  migration tests and a dry-run on a restored production DB copy before deploying.
+  latest `fetched_at <= games.kickoff` roster per team per game (under both the ESPN-ID and abbreviation key shapes)
+  plus the latest roster per team overall, verified by both migration tests and a dry-run on a restored production DB
+  copy before deploying.
 - **Eval cache missing an updated final box score after summary replacement:** Mitigated by switching `EvalWatermark`
   from `COUNT(*)` to `MAX(id)` in the same phase as replace-latest `SaveAPIResponse`, covered by unit tests.
 - **Live production `VACUUM` and Litestream snapshot cutover:** SQLite `VACUUM` rewrites the whole file (~15–20 MB
@@ -213,7 +214,7 @@ migration and replay tests must verify every retained row.)
       `internal/refresh/nflverse.go` to keep players with `LastSeason == 0 || LastSeason >= week.Season-1` (replacing
       stale historical player/alias rows), and prune `odds` rows and `games.injuries_json` for settled prior-week
       `FINAL` games during refresh, with unit tests.
-- [ ] Add `internal/db/migrations/0033_compact_archive_and_settled_data.sql` to prune unread archive sources, superseded
+- [x] Add `internal/db/migrations/0033_compact_archive_and_settled_data.sql` to prune unread archive sources, superseded
       `espn:summary:*` and `espn:roster:*` rows, orphan `api_bodies`, prior-week `FINAL` `odds` and
       `games.injuries_json`, and `DROP TABLE IF EXISTS lost_and_found`, with comprehensive retention tests in
       `internal/db/migrate_test.go`.

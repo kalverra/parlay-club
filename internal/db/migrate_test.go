@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 32
+const latestSchemaVersion = 33
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -694,7 +694,8 @@ func TestMigration0022PruneBulkArchive(t *testing.T) {
 		"SELECT count(*) FROM api_responses WHERE source IN ('nflverse', 'nfelo')").Scan(&prunedCount))
 	assert.Zero(t, prunedCount)
 
-	// Kept sources must survive intact.
+	// Kept sources must survive intact. Weather is absent because migration
+	// 0033 later retires the whole source as unread.
 	var keptSources []string
 	rows, err := database.QueryContext(t.Context(),
 		"SELECT source || ':' || key || ':' || body_sha256 FROM api_responses ORDER BY id")
@@ -710,7 +711,6 @@ func TestMigration0022PruneBulkArchive(t *testing.T) {
 		"espn:espn:summary:401:sha-espn",
 		"espn:espn:roster:buf:sha-shared",
 		"odds:odds:lines:sha-odds",
-		"weather:weather:buf:sha-weather",
 	}, keptSources)
 
 	// Only unreferenced bodies are removed; shared body referenced by espn survives.
@@ -729,7 +729,6 @@ func TestMigration0022PruneBulkArchive(t *testing.T) {
 		"sha-espn",
 		"sha-odds",
 		"sha-shared",
-		"sha-weather",
 	}, keptBodies)
 }
 
@@ -1033,6 +1032,256 @@ func TestMigration0028PlayerNameAliases(t *testing.T) {
 		SELECT count(*) FROM sqlite_master
 		WHERE type = 'index' AND name = 'idx_nflverse_player_aliases_norm'`).Scan(&indexCount))
 	assert.Equal(t, 1, indexCount)
+}
+
+func TestMigration0033CompactArchiveAndSettledData(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0032 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0033" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 32")
+	require.NoError(t, err)
+
+	// Week 2026201 is a prior week holding one FINAL and one open game; 2026209
+	// is the current week, so MAX(weeks.id) marks the line. Kickoffs are RFC 3339
+	// UTC strings, which sort the same as the times they hold.
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES
+			(2026201, 2026, 2, 1),
+			(2026209, 2026, 2, 9);
+
+		INSERT INTO games (
+			id, week_id, home_team, away_team, home_name, away_name,
+			home_espn_id, away_espn_id, kickoff_utc, status, is_indoor,
+			injuries_json, boxscore_json, updated_at
+		) VALUES
+			('g-old-settled', 2026201, 'BUF', 'MIA', 'Buffalo Bills', 'Miami Dolphins',
+			 '2', '15', '2026-11-01T18:00:00Z', 'FINAL', 0,
+			 '[{"team":"BUF"}]', '{"hasStats":true}', '2026-11-01T21:00:00Z'),
+			('g-old-open', 2026201, 'PHI', 'DAL', 'Philadelphia Eagles', 'Dallas Cowboys',
+			 '21', '6', '2026-11-01T21:00:00Z', 'SCHEDULED', 0,
+			 '[{"team":"PHI"}]', NULL, '2026-11-01T12:00:00Z'),
+			('g-new', 2026209, 'CIN', 'DAL', 'Cincinnati Bengals', 'Dallas Cowboys',
+			 '4', '6', '2026-11-15T18:00:00Z', 'SCHEDULED', 0,
+			 '[{"team":"CIN"}]', NULL, '2026-11-14T12:00:00Z');
+
+		INSERT INTO api_bodies (sha256, encoding, size, body) VALUES
+			('sha-scoreboard', 'gzip', 100, X'1f8b0800'),
+			('sha-gamelog', 'gzip', 100, X'1f8b0801'),
+			('sha-weather', 'gzip', 100, X'1f8b0802'),
+			('sha-lines', 'gzip', 100, X'1f8b0803'),
+			('sha-props', 'gzip', 100, X'1f8b0804'),
+			('sha-summary-1', 'gzip', 100, X'1f8b0805'),
+			('sha-summary-2', 'gzip', 100, X'1f8b0806'),
+			('sha-summary-new', 'gzip', 100, X'1f8b0807'),
+			('sha-r2-early', 'gzip', 100, X'1f8b0808'),
+			('sha-r2-late', 'gzip', 100, X'1f8b0809'),
+			('sha-r2-post', 'gzip', 100, X'1f8b080a'),
+			('sha-r15', 'gzip', 100, X'1f8b080b'),
+			('sha-r99-early', 'gzip', 100, X'1f8b080c'),
+			('sha-r99-late', 'gzip', 100, X'1f8b080d'),
+			('sha-r21-pre', 'gzip', 100, X'1f8b080e'),
+			('sha-r21-post', 'gzip', 100, X'1f8b080f'),
+			('sha-r6-kickoff', 'gzip', 100, X'1f8b0810'),
+			('sha-r6-late', 'gzip', 100, X'1f8b0811'),
+			('sha-rBUF-pre', 'gzip', 100, X'1f8b0812'),
+			('sha-rBUF-post', 'gzip', 100, X'1f8b0813'),
+			('sha-orphan', 'gzip', 100, X'1f8b0814');
+
+		INSERT INTO api_responses (
+			source, key, method, url, status, fetched_at, duration_ms, body_sha256
+		) VALUES
+			-- Unread sources: the scoreboard row shares its body with odds:lines.
+			('espn', 'espn:scoreboard', 'GET', 'https://site.api.espn.com/scoreboard', 200,
+			 '2026-11-01T12:00:00Z', 40, 'sha-lines'),
+			('espn', 'espn:gamelog:3918298', 'GET', 'https://site.api.espn.com/gamelog', 200,
+			 '2026-11-01T12:00:00Z', 40, 'sha-gamelog'),
+			('weather', 'weather:40.71,-74.01', 'GET', 'https://api.open-meteo.com/v1/forecast', 200,
+			 '2026-11-01T12:00:00Z', 25, 'sha-weather'),
+			-- Bodies every reader still opens.
+			('odds', 'odds:lines', 'GET', 'https://api.the-odds-api.com/v4/sports/americanfootball_nfl/odds', 200,
+			 '2026-11-01T12:00:00Z', 55, 'sha-lines'),
+			('odds', 'odds:props:g-old-settled', 'GET', 'https://api.the-odds-api.com/v4/sports/americanfootball_nfl/events/1/odds', 200,
+			 '2026-11-01T12:00:00Z', 55, 'sha-props'),
+			-- Summaries: only the newest per game survives.
+			('espn', 'espn:summary:g-old-settled', 'GET', 'https://site.api.espn.com/summary', 200,
+			 '2026-11-01T17:00:00Z', 40, 'sha-summary-1'),
+			('espn', 'espn:summary:g-old-settled', 'GET', 'https://site.api.espn.com/summary', 200,
+			 '2026-11-01T18:30:00Z', 40, 'sha-summary-2'),
+			('espn', 'espn:summary:g-new', 'GET', 'https://site.api.espn.com/summary', 200,
+			 '2026-11-15T17:00:00Z', 40, 'sha-summary-new'),
+			-- Rosters: the newest per team plus the newest pre-kickoff per game.
+			('espn', 'espn:roster:2', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T15:00:00Z', 35, 'sha-r2-early'),
+			('espn', 'espn:roster:2', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T17:00:00Z', 35, 'sha-r2-late'),
+			('espn', 'espn:roster:2', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T19:00:00Z', 35, 'sha-r2-post'),
+			('espn', 'espn:roster:15', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T16:00:00Z', 35, 'sha-r15'),
+			-- A team with no game keeps only its newest snapshot.
+			('espn', 'espn:roster:99', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T00:00:00Z', 35, 'sha-r99-early'),
+			('espn', 'espn:roster:99', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-02T00:00:00Z', 35, 'sha-r99-late'),
+			-- A later game's teams keep their own pre-kickoff snapshot.
+			('espn', 'espn:roster:21', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T18:00:00Z', 35, 'sha-r21-pre'),
+			('espn', 'espn:roster:21', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-03T18:00:00Z', 35, 'sha-r21-post'),
+			-- A snapshot fetched exactly at kickoff counts as pre-kickoff.
+			('espn', 'espn:roster:6', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-15T18:00:00Z', 35, 'sha-r6-kickoff'),
+			('espn', 'espn:roster:6', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-16T00:00:00Z', 35, 'sha-r6-late'),
+			-- Older snapshots keyed by team abbreviation keep the same rule.
+			('espn', 'espn:roster:BUF', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-01T15:00:00Z', 35, 'sha-rBUF-pre'),
+			('espn', 'espn:roster:BUF', 'GET', 'https://site.api.espn.com/roster', 200,
+			 '2026-11-02T00:00:00Z', 35, 'sha-rBUF-post');
+
+		INSERT INTO odds (game_id, book, market_type, team, side, price, fetched_at) VALUES
+			('g-old-settled', 'bovada', 'ML', 'BUF', 'TEAM', -140, '2026-11-01T12:00:00Z'),
+			('g-old-open', 'bovada', 'ML', 'PHI', 'TEAM', -120, '2026-11-01T12:00:00Z'),
+			('g-new', 'bovada', 'ML', 'CIN', 'TEAM', -110, '2026-11-14T12:00:00Z');
+
+		CREATE TABLE lost_and_found (id INTEGER PRIMARY KEY, note TEXT);
+		INSERT INTO lost_and_found (note) VALUES ('Nov 30 recovery row');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Only the rows a reader opens survive, and pruning is by row not by key.
+	assert.Equal(t, []string{
+		"odds:lines:sha-lines",
+		"odds:props:g-old-settled:sha-props",
+		"espn:summary:g-old-settled:sha-summary-2",
+		"espn:summary:g-new:sha-summary-new",
+		"espn:roster:2:sha-r2-late",
+		"espn:roster:2:sha-r2-post",
+		"espn:roster:15:sha-r15",
+		"espn:roster:99:sha-r99-late",
+		"espn:roster:21:sha-r21-pre",
+		"espn:roster:21:sha-r21-post",
+		"espn:roster:6:sha-r6-kickoff",
+		"espn:roster:6:sha-r6-late",
+		"espn:roster:BUF:sha-rBUF-pre",
+		"espn:roster:BUF:sha-rBUF-post",
+	}, archivedResponses(t, database))
+
+	// Bodies no surviving row points at are gone; the shared odds body stays.
+	assert.Equal(t, []string{
+		"sha-lines",
+		"sha-props",
+		"sha-r15",
+		"sha-r2-late",
+		"sha-r2-post",
+		"sha-r21-post",
+		"sha-r21-pre",
+		"sha-r6-kickoff",
+		"sha-r6-late",
+		"sha-r99-late",
+		"sha-rBUF-post",
+		"sha-rBUF-pre",
+		"sha-summary-2",
+		"sha-summary-new",
+	}, archivedBodies(t, database))
+
+	// Settled prices and injury blocks go; an open prior-week game keeps both.
+	var gameIDs []string
+	rows, err := database.QueryContext(t.Context(),
+		"SELECT DISTINCT game_id FROM odds ORDER BY game_id")
+	require.NoError(t, err)
+	for rows.Next() {
+		var id string
+		require.NoError(t, rows.Scan(&id))
+		gameIDs = append(gameIDs, id)
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+	assert.Equal(t, []string{"g-new", "g-old-open"}, gameIDs)
+
+	type injuryRow struct {
+		injuries, boxscore sql.NullString
+	}
+	readGame := func(id string) injuryRow {
+		var row injuryRow
+		require.NoError(t, database.QueryRowContext(t.Context(),
+			"SELECT injuries_json, boxscore_json FROM games WHERE id = ?", id).
+			Scan(&row.injuries, &row.boxscore))
+		return row
+	}
+	assert.False(t, readGame("g-old-settled").injuries.Valid, "settled game loses its injury block")
+	assert.Equal(t, `{"hasStats":true}`, readGame("g-old-settled").boxscore.String,
+		"the box score stays for the Record Book")
+	assert.True(t, readGame("g-old-open").injuries.Valid, "an open game in a prior week keeps its injury block")
+	assert.True(t, readGame("g-new").injuries.Valid, "the current week keeps its injury block")
+
+	var leftover int
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'lost_and_found'").
+		Scan(&leftover))
+	assert.Zero(t, leftover, "the leftover recovery table is gone")
+
+	// Running the script again prunes nothing more.
+	script, err := os.ReadFile(filepath.Join("migrations", "0033_compact_archive_and_settled_data.sql"))
+	require.NoError(t, err)
+	_, err = database.ExecContext(t.Context(), string(script))
+	require.NoError(t, err)
+	assert.Len(t, archivedResponses(t, database), 14)
+	assert.Len(t, archivedBodies(t, database), 14)
+}
+
+// archivedResponses lists the surviving archive rows as key:body pairs in id
+// order, so a test can name exactly which rows a migration kept.
+func archivedResponses(t *testing.T, database *sql.DB) []string {
+	t.Helper()
+
+	rows, err := database.QueryContext(t.Context(),
+		"SELECT key || ':' || body_sha256 FROM api_responses ORDER BY id")
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+
+	var entries []string
+	for rows.Next() {
+		var entry string
+		require.NoError(t, rows.Scan(&entry))
+		entries = append(entries, entry)
+	}
+	require.NoError(t, rows.Err())
+	return entries
+}
+
+// archivedBodies lists the surviving bodies in sha256 order.
+func archivedBodies(t *testing.T, database *sql.DB) []string {
+	t.Helper()
+
+	rows, err := database.QueryContext(t.Context(),
+		"SELECT sha256 FROM api_bodies ORDER BY sha256")
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+
+	var bodies []string
+	for rows.Next() {
+		var sha string
+		require.NoError(t, rows.Scan(&sha))
+		bodies = append(bodies, sha)
+	}
+	require.NoError(t, rows.Err())
+	return bodies
 }
 
 // schemaVersion reads PRAGMA user_version, the migration runner's record of the
