@@ -67,7 +67,6 @@ func NewShareHandler(deps Dependencies) http.Handler {
 		data.Siblings = nil
 		data.Next = NextView{}
 		if data.Slip != nil {
-			data.Slip.Wager = WagerView{}
 			data.Slip.Activity = nil
 			data.Slip.Siblings = nil
 			data.Slip.CanReopen = false

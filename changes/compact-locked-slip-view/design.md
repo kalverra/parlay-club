@@ -242,7 +242,7 @@ views)
 Risk: medium (touches personal wager logging for the Record Book; server tests cover persistence and triggers while
 dialog open/close and error-state retention need careful JS wiring)
 
-- [ ] Add `GET /slips/{id}/wagers/me` (`h.getWager`), add `<dialog id="wager-dialog">` outside `#slip-shell` in
+- [x] Add `GET /slips/{id}/wagers/me` (`h.getWager`), add `<dialog id="wager-dialog">` outside `#slip-shell` in
       `web/templates/slip.html`, remove the permanent `slip-wager` card from the slip page and Live secondary drawer,
       add book quick-select chips and a `Skip`/`Close` button to `slip-wager`, and emit `wager-prompt` from
       `POST /slips/{id}/placed` (when marking placed without a saved wager) and `wager-saved` from

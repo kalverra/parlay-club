@@ -1242,12 +1242,16 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	assert.Contains(t, exportBody, fmt.Sprintf(`hx-post="/slips/%d/placed"`, fixture.slip.ID))
 	assert.Contains(t, exportBody, "I placed it")
 
-	// Mark placed=1.
+	// Mark placed=1 without a saved wager: emits slip-updated + wager-prompt.
 	placedRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID), url.Values{
 		"placed": {"1"},
 	})
 	require.Equal(t, http.StatusOK, placedRec.Code, placedRec.Body.String())
-	assert.Equal(t, "slip-updated", placedRec.Header().Get("Hx-Trigger"))
+	assert.JSONEq(
+		t,
+		fmt.Sprintf(`{"slip-updated":true,"wager-prompt":{"slipId":%d}}`, fixture.slip.ID),
+		placedRec.Header().Get("Hx-Trigger"),
+	)
 	placedBody := html.UnescapeString(placedRec.Body.String())
 	assert.Contains(t, placedBody, "Placed 1 of 2")
 	assert.Contains(t, placedBody, "Ada ✓")
@@ -1271,4 +1275,18 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	unplacedBody := html.UnescapeString(unplacedRec.Body.String())
 	assert.Contains(t, unplacedBody, "Placed 0 of 2")
 	assert.Contains(t, unplacedBody, "I placed it")
+
+	// Mark placed=1 when a wager is already saved: omits wager-prompt.
+	_, err = fixture.store.UpsertWager(t.Context(), db.Wager{
+		SlipID: fixture.slip.ID,
+		UserID: fixture.user.ID,
+		Stake:  10,
+		Odds:   200,
+	})
+	require.NoError(t, err)
+	placedWithWagerRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID), url.Values{
+		"placed": {"1"},
+	})
+	require.Equal(t, http.StatusOK, placedWithWagerRec.Code, placedWithWagerRec.Body.String())
+	assert.Equal(t, "slip-updated", placedWithWagerRec.Header().Get("Hx-Trigger"))
 }

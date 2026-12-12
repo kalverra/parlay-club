@@ -33,16 +33,49 @@ func TestSlipPageRendersMyWagerDefaults(t *testing.T) {
 	f.handler.ServeHTTP(rec, req)
 
 	require.Equal(t, http.StatusOK, rec.Code)
-	body := rec.Body.String()
+	pageBody := rec.Body.String()
+	assert.NotContains(t, pageBody, `id="slip-wager"`)
+	assert.Contains(t, pageBody, `<dialog id="wager-dialog"`)
+
+	wagerReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+		nil,
+	)
+	wagerRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(wagerRec, wagerReq)
+
+	require.Equal(t, http.StatusOK, wagerRec.Code)
+	body := wagerRec.Body.String()
 	assert.Contains(t, body, `id="slip-wager"`)
 	assert.Contains(t, body, "My wager")
 	assert.Contains(t, body, fmt.Sprintf(`hx-put="/slips/%d/wagers/me"`, f.slip.ID))
 	assert.Contains(t, body, `value="150"`)
+	assert.Contains(t, body, `data-book-preset="FanDuel"`)
+	assert.Contains(t, body, `data-book-preset="DraftKings"`)
 	assert.Contains(t, body, `data-boost-preset="0"`)
 	assert.Contains(t, body, `data-boost-preset="25"`)
 	assert.Contains(t, body, `data-boost-preset="30"`)
 	assert.Contains(t, body, `data-boost-preset="50"`)
+	assert.Contains(t, body, `data-close-wager-dialog`)
+	assert.Contains(t, body, "Close")
 	assert.NotContains(t, body, fmt.Sprintf(`hx-delete="/slips/%d/wagers/me"`, f.slip.ID))
+
+	promptReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/wagers/me?prompt=1", f.slip.ID),
+		nil,
+	)
+	promptRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(promptRec, promptReq)
+
+	require.Equal(t, http.StatusOK, promptRec.Code)
+	promptBody := promptRec.Body.String()
+	assert.Contains(t, promptBody, "Marked as placed")
+	assert.Contains(t, promptBody, "Log your wager for the Record Book?")
+	assert.Contains(t, promptBody, "Skip")
 }
 
 func TestPutAndDeleteMyWager(t *testing.T) {
@@ -67,7 +100,7 @@ func TestPutAndDeleteMyWager(t *testing.T) {
 	f.handler.ServeHTTP(putRec, putReq)
 
 	require.Equal(t, http.StatusOK, putRec.Code)
-	assert.Equal(t, "slip-updated", putRec.Header().Get("Hx-Trigger"))
+	assert.JSONEq(t, `{"slip-updated":true,"wager-saved":true}`, putRec.Header().Get("Hx-Trigger"))
 	putBody := putRec.Body.String()
 	assert.Contains(t, putBody, "Saved")
 	assert.Contains(t, putBody, "DraftKings")
@@ -114,6 +147,7 @@ func TestPutAndDeleteMyWager(t *testing.T) {
 	f.handler.ServeHTTP(delRec, delReq)
 
 	require.Equal(t, http.StatusOK, delRec.Code)
+	assert.JSONEq(t, `{"slip-updated":true,"wager-saved":true}`, delRec.Header().Get("Hx-Trigger"))
 	delBody := delRec.Body.String()
 	assert.NotContains(t, delBody, ">Saved<")
 	assert.NotContains(t, delBody, fmt.Sprintf(`hx-delete="/slips/%d/wagers/me"`, f.slip.ID))
@@ -319,7 +353,12 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	_, err = f.store.SetUserHomeBook(t.Context(), f.user.ID, new("fanduel"))
 	require.NoError(t, err)
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", f.slip.ID), nil)
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+		nil,
+	)
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -335,7 +374,12 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	_, err = f.store.SetUserHomeBook(t.Context(), f.user.ID, nil)
 	require.NoError(t, err)
 
-	req2 := httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", f.slip.ID), nil)
+	req2 := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+		nil,
+	)
 	rec2 := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec2, req2)
 	require.Equal(t, http.StatusOK, rec2.Code)
@@ -344,8 +388,8 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	assert.Contains(t, body2, `value="25"`)
 	assert.Contains(t, body2, `value="377"`)
 
-	// 3. On a finalized (LOCKED) slip, saving the wager emits Hx-Trigger: slip-updated
-	//    and auto-marks the member as Placed.
+	// 3. On a finalized (LOCKED) slip, saving the wager emits Hx-Trigger with
+	//    slip-updated and wager-saved, and auto-marks the member as Placed.
 	finalizeReq := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
@@ -372,7 +416,7 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	putRec := httptest.NewRecorder()
 	f.handler.ServeHTTP(putRec, putReq)
 	require.Equal(t, http.StatusOK, putRec.Code)
-	assert.Equal(t, "slip-updated", putRec.Header().Get("Hx-Trigger"))
+	assert.JSONEq(t, `{"slip-updated":true,"wager-saved":true}`, putRec.Header().Get("Hx-Trigger"))
 
 	members, err := f.store.SlipMembers(t.Context(), f.slip.ID)
 	require.NoError(t, err)

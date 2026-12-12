@@ -379,7 +379,8 @@ func TestSlipPageShowsTheSlip(t *testing.T) {
 	assert.NotContains(t, body, `id="slip-payout"`)
 	assert.NotContains(t, body, fmt.Sprintf(`hx-get="/slips/%d/legs/new"`, fixture.slip.ID))
 	assert.Contains(t, body, `id="leg-sheet"`)
-	assert.Contains(t, body, `name="stake"`)
+	assert.Contains(t, body, `id="wager-dialog"`)
+	assert.NotContains(t, body, `id="slip-wager"`)
 	assert.Contains(t, body, `<details`)
 	assert.Contains(t, body, "Activity")
 }
@@ -2953,16 +2954,16 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-stat:`))
 		assert.Equal(t, 3, strings.Count(body, `data-live-key="leg-prob:`))
 
-		// Collapsed secondary <details> below #slip-panel containing export/wager/activity.
+		// Collapsed secondary <details> below #slip-panel containing export/activity.
 		panelIdx := strings.Index(body, `id="slip-panel"`)
 		secondaryIdx := strings.Index(body, `data-live-secondary`)
 		exportIdx := strings.Index(body, `id="slip-export"`)
-		wagerIdx := strings.Index(body, `id="slip-wager"`)
 		activityIdx := strings.Index(body, `id="slip-activity"`)
 		assert.Less(t, panelIdx, secondaryIdx, "#slip-panel comes before collapsed secondary drawer")
 		assert.Less(t, secondaryIdx, exportIdx)
-		assert.Less(t, secondaryIdx, wagerIdx)
 		assert.Less(t, secondaryIdx, activityIdx)
+		assert.NotContains(t, body, `id="slip-wager"`)
+		assert.Contains(t, body, `<dialog id="wager-dialog"`)
 		assert.NotContains(t, body, `id="slip-payout"`)
 		assert.NotContains(t, body, `<details class="ui-card" data-live-secondary open`)
 

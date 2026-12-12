@@ -116,6 +116,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("POST /slips/{id}/live/refresh", h.liveRefresh)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
+	mux.HandleFunc("GET /slips/{id}/wagers/me", h.getWager)
 	mux.HandleFunc("PUT /slips/{id}/wagers/me", h.setWager)
 	mux.HandleFunc("DELETE /slips/{id}/wagers/me", h.deleteWager)
 	mux.HandleFunc("GET /slips/{id}/activity", h.activity)
@@ -310,7 +311,6 @@ type SlipView struct {
 	CombinedOdds     string
 	CombinedDecimal  string
 	CombinedImplied  string
-	Wager            WagerView
 	Activity         []ActivityView
 	Review           SlipReviewView
 	Siblings         []SiblingSlipView
@@ -526,6 +526,7 @@ type MemberOption struct {
 type WagerView struct {
 	SlipID            int64
 	HasWager          bool
+	FromPlacedPrompt  bool
 	Book              string
 	Stake             string
 	Odds              string
@@ -1028,6 +1029,24 @@ func (h *slipHandlers) liveRefresh(w http.ResponseWriter, r *http.Request) {
 	h.renderPanel(w, r, slip)
 }
 
+// getWager renders the signed-in user's "My wager" form partial for the
+// wager modal. Passing ?prompt=1 switches the header to the post-placed prompt.
+func (h *slipHandlers) getWager(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	view, err := h.wagerView(r.Context(), slip, user.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if r.URL.Query().Get("prompt") == "1" {
+		view.FromPlacedPrompt = true
+	}
+	h.renderPartial(w, "slip-wager", view)
+}
+
 // setWager saves the signed-in user's personal wager on the slip and renders
 // the updated "My wager" partial.
 func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
@@ -1083,7 +1102,7 @@ func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	w.Header().Set("Hx-Trigger", "slip-updated")
+	w.Header().Set("Hx-Trigger", `{"slip-updated":true,"wager-saved":true}`)
 	h.renderPartial(w, "slip-wager", view)
 }
 
@@ -1103,7 +1122,7 @@ func (h *slipHandlers) deleteWager(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	w.Header().Set("Hx-Trigger", "slip-updated")
+	w.Header().Set("Hx-Trigger", `{"slip-updated":true,"wager-saved":true}`)
 	h.renderPartial(w, "slip-wager", view)
 }
 
@@ -1660,7 +1679,26 @@ func (h *slipHandlers) setPlaced(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	w.Header().Set("Hx-Trigger", "slip-updated")
+	trigger := "slip-updated"
+	if placed {
+		_, hasWager, err := h.deps.Store.WagerForUser(r.Context(), slip.ID, user.ID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		if !hasWager {
+			b, err := json.Marshal(map[string]any{
+				"slip-updated": true,
+				"wager-prompt": map[string]any{"slipId": slip.ID},
+			})
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			trigger = string(b)
+		}
+	}
+	w.Header().Set("Hx-Trigger", trigger)
 	h.renderPartial(w, "slip-export", view)
 }
 
@@ -2269,18 +2307,7 @@ func (h *slipHandlers) slipView(
 	ctx context.Context,
 	slip db.Slip,
 ) (SlipPage, error) {
-	page, err := h.slipPageData(ctx, slip)
-	if err != nil {
-		return SlipPage{}, err
-	}
-	if user, ok := h.user(ctx); ok {
-		wager, err := h.wagerView(ctx, slip, user.ID)
-		if err != nil {
-			return SlipPage{}, err
-		}
-		page.Slip.Wager = wager
-	}
-	return page, nil
+	return h.slipPageData(ctx, slip)
 }
 
 type slipPageOptions struct {
