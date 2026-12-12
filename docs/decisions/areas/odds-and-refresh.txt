@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Resilient background refresh and bounded concurrency](../odds-and-refresh/resilient-background-refresh.md) (2026-12-12): Resilient background refresh and bounded concurrency
 - [Seamless live score, stat, and pre-game odds updates](../odds-and-refresh/seamless-live-updates.md) (2026-11-28): Keep live score and stat streams alive for hands-free viewing with an explicit pause/resume indicator and automatic kickoff transition, and add a staleness- and credit-floor-gated pre-game odds tick for active open pick boards.
 - [Trim raw archive bloat from nflverse and nfelo](../odds-and-refresh/archive-storage-optimization.md) (2026-11-27): Exclude bulk static/season datasets (`nflverse` and `nfelo`) from `api_bodies` archiving (keeping their parsed tables updated in place) and run a one-time cleanup/vacuum of historical `nflverse` and `nfelo` archive rows.
 - [Cut The Odds API spend with lock-only, market-scoped enrichment](../odds-and-refresh/reduce-odds-api-reliance.md) (2026-11-27): Cut The Odds API spend with lock-only, market-scoped enrichment
