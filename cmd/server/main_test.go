@@ -662,9 +662,9 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 
 	rows, err := store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
 	require.NoError(t, err)
-	require.Len(t, rows, 7, "one row per outside call")
+	require.Len(t, rows, 5, "one row per archived call: summary, two rosters, and two odds calls")
 
-	keyCounts := make(map[string]int, 6)
+	keyCounts := make(map[string]int, 4)
 	var eventsRow, linesRow db.APIResponse
 	for _, row := range rows {
 		keyCounts[row.Key]++
@@ -678,12 +678,8 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 		assert.NotEmpty(t, body)
 
 		switch row.Key {
-		case refresh.ScoreboardSource, summaryKey, homeRosterKey, awayRosterKey:
+		case summaryKey, homeRosterKey, awayRosterKey:
 			assert.Equal(t, archive.SourceESPN, row.Source)
-			assert.Nil(t, row.CreditsRemaining)
-			assert.Nil(t, row.CreditsUsed)
-		case weatherKey:
-			assert.Equal(t, archive.SourceWeather, row.Source)
 			assert.Nil(t, row.CreditsRemaining)
 			assert.Nil(t, row.CreditsUsed)
 		case refresh.OddsLinesSource:
@@ -697,13 +693,13 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]int{
-		refresh.ScoreboardSource: 1,
-		weatherKey:               1,
-		summaryKey:               1,
-		homeRosterKey:            1,
-		awayRosterKey:            1,
-		refresh.OddsLinesSource:  2,
-	}, keyCounts, "ESPN scoreboard/summary/rosters and weather once each, and the Odds API's free event list plus paid lines")
+		summaryKey:              1,
+		homeRosterKey:           1,
+		awayRosterKey:           1,
+		refresh.OddsLinesSource: 2,
+	}, keyCounts, "summary and rosters once each, and the Odds API's free event list plus paid lines; scoreboard and weather bodies are read but not stored")
+	assert.NotContains(t, keyCounts, refresh.ScoreboardSource, "the scoreboard's parsed rows replace its body")
+	assert.NotContains(t, keyCounts, weatherKey, "the forecast's parsed rows replace its body")
 
 	require.NotEmpty(t, eventsRow.BodySHA256, "the free event list is archived")
 	require.NotNil(t, eventsRow.CreditsRemaining)
@@ -763,10 +759,13 @@ func TestGoogleSignInLeavesTheArchiveEmpty(t *testing.T) {
 	t.Cleanup(source.Close)
 
 	client := newIngestClient(store, zerolog.Nop())
+	// The odds lines key is one archive still stores, so it proves the client's
+	// sink is live before the OAuth call can be checked against it.
+	archiveKey := refresh.OddsLinesSource
 	request, err := http.NewRequestWithContext(
-		archive.WithKey(t.Context(), refresh.ScoreboardSource),
+		archive.WithKey(t.Context(), archiveKey),
 		http.MethodGet,
-		source.URL+"/scoreboard",
+		source.URL+"/odds",
 		nil,
 	)
 	require.NoError(t, err)
@@ -779,7 +778,7 @@ func TestGoogleSignInLeavesTheArchiveEmpty(t *testing.T) {
 	rows, err := store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "the ingest client's archive is live")
-	require.Equal(t, refresh.ScoreboardSource, rows[0].Key)
+	require.Equal(t, archiveKey, rows[0].Key)
 
 	server := fakeOIDC(t)
 	provider, err := newProviderForIssuer(t.Context(), config.Config{
@@ -795,7 +794,7 @@ func TestGoogleSignInLeavesTheArchiveEmpty(t *testing.T) {
 	rows, err = store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "OAuth traffic must never reach the archive")
-	assert.Equal(t, refresh.ScoreboardSource, rows[0].Key)
+	assert.Equal(t, archiveKey, rows[0].Key)
 }
 
 // fakeOIDC serves the discovery document, an empty key set, and a token

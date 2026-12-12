@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 )
@@ -15,7 +16,9 @@ import (
 // SaveAPIResponse stores one archived response. The body is hashed and
 // gzipped, then inserted only when that hash is new; the response row always
 // goes in. Both inserts share one transaction, so a body is never recorded
-// without the response that points at it. It satisfies archive.Sink.
+// without the response that points at it. A summary key keeps only its newest
+// row, because eval reads just the current summary and every extra row only
+// grew the archive. It satisfies archive.Sink.
 func (s *Store) SaveAPIResponse(ctx context.Context, record archive.Record) error {
 	sum := sha256.Sum256(record.Body)
 	sha := hex.EncodeToString(sum[:])
@@ -55,10 +58,67 @@ func (s *Store) SaveAPIResponse(ctx context.Context, record archive.Record) erro
 		); err != nil {
 			return fmt.Errorf("insert response: %w", err)
 		}
+
+		if strings.HasPrefix(record.Key, archiveSummaryKeyPrefix) {
+			if err := replaceOlderSummaryResponses(ctx, tx, record.Key); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("save API response %s: %w", record.Key, err)
+	}
+	return nil
+}
+
+// replaceOlderSummaryResponses keeps only the newest archived row for a summary
+// key. Every insert takes a larger INTEGER PRIMARY KEY, so EvalWatermark's
+// MAX(id) still moves on each write even though one row survives. Bodies the
+// deleted rows alone referenced are removed with them.
+func replaceOlderSummaryResponses(ctx context.Context, tx *Store, key string) error {
+	const superseded = `
+		SELECT DISTINCT body_sha256 FROM api_responses
+		WHERE key = ? AND id < (SELECT MAX(id) FROM api_responses WHERE key = ?)`
+
+	rows, err := tx.conn().QueryContext(ctx, superseded, key, key)
+	if err != nil {
+		return fmt.Errorf("list superseded summary bodies: %w", err)
+	}
+	var hashes []string
+	for rows.Next() {
+		var sha string
+		if err := rows.Scan(&sha); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan superseded summary body: %w", err)
+		}
+		hashes = append(hashes, sha)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("list superseded summary bodies: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("list superseded summary bodies: %w", err)
+	}
+
+	if _, err := tx.conn().ExecContext(ctx, `
+		DELETE FROM api_responses
+		WHERE key = ? AND id < (SELECT MAX(id) FROM api_responses WHERE key = ?)`,
+		key, key,
+	); err != nil {
+		return fmt.Errorf("delete superseded summary responses: %w", err)
+	}
+
+	for _, sha := range hashes {
+		if _, err := tx.conn().ExecContext(ctx, `
+			DELETE FROM api_bodies
+			WHERE sha256 = ?
+			  AND NOT EXISTS (SELECT 1 FROM api_responses WHERE body_sha256 = ?)`,
+			sha, sha,
+		); err != nil {
+			return fmt.Errorf("delete superseded summary body: %w", err)
+		}
 	}
 	return nil
 }

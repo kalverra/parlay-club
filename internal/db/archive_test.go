@@ -115,6 +115,74 @@ func archiveRowCount(t *testing.T, database *sql.DB, query string) int {
 	return count
 }
 
+func TestSaveAPIResponseReplacesOlderSummaries(t *testing.T) {
+	t.Parallel()
+
+	store, database := openTestStore(t)
+	save := func(body string) {
+		t.Helper()
+		require.NoError(t, store.SaveAPIResponse(t.Context(), archive.Record{
+			Source:    "espn",
+			Key:       db.ArchiveSummaryKey("401"),
+			Method:    http.MethodGet,
+			URL:       "https://site.api.espn.com/summary",
+			Status:    http.StatusOK,
+			FetchedAt: time.Date(2026, time.November, 7, 13, 0, 0, 0, time.UTC),
+			Body:      []byte(body),
+		}))
+	}
+
+	save(`{"v":1}`)
+	save(`{"v":2}`)
+	save(`{"v":3}`)
+
+	assert.Equal(t, 1, archiveRowCount(t, database, "SELECT count(*) FROM api_responses"),
+		"only the newest summary row survives")
+	assert.Equal(t, 1, archiveRowCount(t, database, "SELECT count(*) FROM api_bodies"),
+		"superseded bodies are pruned with their rows")
+
+	got, ok, err := store.LatestAPIResponse(t.Context(), db.ArchiveSummaryKey("401"))
+	require.NoError(t, err)
+	require.True(t, ok)
+	body, err := store.APIResponseBody(t.Context(), got.BodySHA256)
+	require.NoError(t, err)
+	assert.Equal(t, `{"v":3}`, string(body))
+}
+
+func TestSaveAPIResponseKeepsBodyAnotherKeyUses(t *testing.T) {
+	t.Parallel()
+
+	store, database := openTestStore(t)
+	shared := []byte(`{"shared":true}`)
+	fetchedAt := time.Date(2026, time.November, 7, 13, 0, 0, 0, time.UTC)
+
+	require.NoError(t, store.SaveAPIResponse(t.Context(), archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    http.MethodGet,
+		URL:       "https://api.the-odds-api.com/v4/odds",
+		Status:    http.StatusOK,
+		FetchedAt: fetchedAt,
+		Body:      shared,
+	}))
+	// The first summary shares the odds body, so replacing it must not delete a
+	// body another key still points at.
+	for _, body := range [][]byte{shared, []byte(`{"v":2}`)} {
+		require.NoError(t, store.SaveAPIResponse(t.Context(), archive.Record{
+			Source:    "espn",
+			Key:       db.ArchiveSummaryKey("401"),
+			Method:    http.MethodGet,
+			URL:       "https://site.api.espn.com/summary",
+			Status:    http.StatusOK,
+			FetchedAt: fetchedAt,
+			Body:      body,
+		}))
+	}
+
+	assert.Equal(t, 2, archiveRowCount(t, database, "SELECT count(*) FROM api_responses"))
+	assert.Equal(t, 2, archiveRowCount(t, database, "SELECT count(*) FROM api_bodies"))
+}
+
 func TestAPIResponseBodyRoundTripsBytes(t *testing.T) {
 	t.Parallel()
 
@@ -336,12 +404,12 @@ func TestLatestAPIResponseBefore(t *testing.T) {
 		}))
 	}
 
-	key := db.ArchiveSummaryKey("401")
+	key := db.ArchiveRosterKey("401")
 	save(key, http.StatusOK, base.Add(-2*time.Hour), `{"v":1}`)
 	save(key, http.StatusCreated, base.Add(-1*time.Hour), `{"v":2}`)
 	save(key, http.StatusOK, base.Add(-1*time.Hour), `{"v":3}`) // same timestamp, higher id
 	save(key, http.StatusOK, base.Add(time.Minute), `{"v":4}`)  // after cutoff
-	save(db.ArchiveSummaryKey("402"), http.StatusOK, base, `{"other":true}`)
+	save(db.ArchiveRosterKey("402"), http.StatusOK, base, `{"other":true}`)
 
 	got, ok, err := store.LatestAPIResponseBefore(t.Context(), key, base)
 	require.NoError(t, err)
@@ -388,7 +456,7 @@ func TestLatestAPIResponse(t *testing.T) {
 		}))
 	}
 
-	key := db.ArchiveSummaryKey("401")
+	key := db.ArchiveRosterKey("401")
 	save(key, http.StatusOK, base.Add(-2*time.Hour), `{"v":1}`)
 	save(key, http.StatusCreated, base.Add(-1*time.Hour), `{"v":2}`)
 	save(key, http.StatusOK, base.Add(-1*time.Hour), `{"v":3}`) // same timestamp, higher id
@@ -400,7 +468,7 @@ func TestLatestAPIResponse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, `{"v":3}`, string(body))
 
-	_, ok, err = store.LatestAPIResponse(t.Context(), db.ArchiveSummaryKey("missing"))
+	_, ok, err = store.LatestAPIResponse(t.Context(), db.ArchiveRosterKey("missing"))
 	require.NoError(t, err)
 	assert.False(t, ok)
 }

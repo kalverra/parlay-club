@@ -136,8 +136,8 @@ func TestTransportArchivesSuccessfulResponse(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := archivedClient(store, func() time.Time { return testClock })
-	target := server.URL + "/scoreboard?week=9&seasontype=2"
-	status, body := get(archive.WithKey(t.Context(), "espn:scoreboard"), t, client, target)
+	target := server.URL + "/summary?event=401"
+	status, body := get(archive.WithKey(t.Context(), "espn:summary:401"), t, client, target)
 
 	require.Equal(t, http.StatusOK, status)
 	assert.JSONEq(t, `{"events":[{"id":"401"}]}`, body, "the client sees the full body")
@@ -146,7 +146,7 @@ func TestTransportArchivesSuccessfulResponse(t *testing.T) {
 	require.Len(t, list, 1)
 	row := list[0]
 	assert.Equal(t, "espn", row.Source)
-	assert.Equal(t, "espn:scoreboard", row.Key)
+	assert.Equal(t, "espn:summary:401", row.Key)
 	assert.Equal(t, http.MethodGet, row.Method)
 	assert.Equal(t, target, row.URL)
 	assert.Equal(t, http.StatusOK, row.Status)
@@ -254,9 +254,9 @@ func TestTransportDedupesBodiesAndKeepsResponses(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	client := archivedClient(store, func() time.Time { return testClock })
-	get(archive.WithKey(t.Context(), "espn:scoreboard"), t, client, server.URL+"/scoreboard")
-	get(archive.WithKey(t.Context(), "espn:scoreboard"), t, client, server.URL+"/scoreboard")
-	get(archive.WithKey(t.Context(), "espn:scoreboard"), t, client, server.URL+"/scoreboard?version=2")
+	get(archive.WithKey(t.Context(), "espn:roster:401"), t, client, server.URL+"/roster")
+	get(archive.WithKey(t.Context(), "espn:roster:401"), t, client, server.URL+"/roster")
+	get(archive.WithKey(t.Context(), "espn:roster:401"), t, client, server.URL+"/roster?version=2")
 
 	assert.Equal(t, 2, bodyCount(t, database))
 	assert.Len(t, responses(t, database), 3)
@@ -264,6 +264,74 @@ func TestTransportDedupesBodiesAndKeepsResponses(t *testing.T) {
 	list := responses(t, database)
 	assert.Equal(t, list[0].BodySHA256, list[1].BodySHA256, "the same body reuses one row")
 	assert.NotEqual(t, list[1].BodySHA256, list[2].BodySHA256)
+}
+
+func TestTransportSkipsUnreadSources(t *testing.T) {
+	t.Parallel()
+
+	store, database := openArchiveStore(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"events":[{"id":"401"}]}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := archivedClient(store, func() time.Time { return testClock })
+	for _, key := range []string{"espn:scoreboard", "espn:gamelog:1234", "weather:401"} {
+		status, body := get(archive.WithKey(t.Context(), key), t, client, server.URL+"/"+key)
+		assert.Equal(t, http.StatusOK, status)
+		assert.JSONEq(t, `{"events":[{"id":"401"}]}`, body, "the client still reads the body for %s", key)
+	}
+
+	assert.Empty(t, responses(t, database), "unread sources add no archive rows")
+	assert.Equal(t, 0, bodyCount(t, database))
+
+	// The sources replay and eval do read still archive.
+	for _, key := range []string{"odds:lines", "espn:summary:401", "espn:roster:401"} {
+		get(archive.WithKey(t.Context(), key), t, client, server.URL+"/"+key)
+	}
+	assert.Len(t, responses(t, database), 3)
+}
+
+func TestTransportLogsSkippedRequest(t *testing.T) {
+	t.Parallel()
+
+	store, database := openArchiveStore(t)
+	var logs bytes.Buffer
+	logger := zerolog.New(&logs).Level(zerolog.InfoLevel)
+
+	client := &http.Client{Transport: archive.NewTransport(
+		roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Status:     "200 OK",
+				Body:       io.NopCloser(strings.NewReader(`[]`)),
+				Header:     http.Header{},
+				Request:    req,
+			}, nil
+		}),
+		store,
+		func() time.Time { return testClock },
+	).WithLogger(logger)}
+
+	get(archive.WithKey(t.Context(), "espn:scoreboard"), t, client,
+		"https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard")
+
+	var entry struct {
+		Level      string  `json:"level"`
+		Message    string  `json:"message"`
+		Provider   string  `json:"provider"`
+		Source     string  `json:"source"`
+		Status     int     `json:"status"`
+		DurationMS float64 `json:"duration_ms"`
+	}
+	require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry))
+	assert.Equal(t, "info", entry.Level)
+	assert.Equal(t, "third party request", entry.Message)
+	assert.Equal(t, "espn", entry.Provider)
+	assert.Equal(t, "espn", entry.Source)
+	assert.Equal(t, http.StatusOK, entry.Status)
+	assert.Empty(t, responses(t, database))
+	assert.Equal(t, 0, bodyCount(t, database))
 }
 
 func TestTransportRedactsAPIKeyAndKeepsOtherParams(t *testing.T) {
@@ -322,7 +390,7 @@ func TestTransportRecordsOddsCreditsOnly(t *testing.T) {
 
 	client := archivedClient(store, func() time.Time { return testClock })
 	get(archive.WithKey(t.Context(), "odds:lines"), t, client, server.URL+"/odds")
-	get(archive.WithKey(t.Context(), "espn:scoreboard"), t, client, server.URL+"/scoreboard")
+	get(archive.WithKey(t.Context(), "espn:roster:401"), t, client, server.URL+"/roster")
 
 	list := responses(t, database)
 	require.Len(t, list, 2)

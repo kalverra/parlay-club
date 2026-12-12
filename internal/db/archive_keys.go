@@ -4,6 +4,8 @@ package db
 const (
 	// ArchiveOddsLinesKey is the archive and sync_state key for the week's game lines.
 	ArchiveOddsLinesKey = "odds:lines"
+	// archiveSummaryKeyPrefix is the start of every per-game summary key.
+	archiveSummaryKeyPrefix = "espn:summary:"
 )
 
 // ArchiveOddsPropsKey returns the archive and sync_state key for one game's props.
@@ -23,5 +25,5 @@ func ArchiveGameLogKey(athleteID string) string {
 
 // ArchiveSummaryKey returns the archive and sync_state key for one game's summary.
 func ArchiveSummaryKey(gameID string) string {
-	return "espn:summary:" + gameID
+	return archiveSummaryKeyPrefix + gameID
 }

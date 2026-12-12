@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 )
 
@@ -124,6 +126,45 @@ func TestSnapshotCacheWatermarkInvalidation(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, 1, snap.Report.Coverage.FinalGames)
+}
+
+func TestSnapshotCacheInvalidatesOnSummaryReplacement(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	var loadCalls atomic.Int32
+	cache := &SnapshotCache{
+		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
+			loadCalls.Add(1)
+			return LoadMarketSlate(ctx, s, f)
+		},
+	}
+
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
+	require.NoError(t, err)
+	require.True(t, rebuilt)
+
+	// Every summary write replaces the prior row, so only a row id can tell the
+	// cache that a final box score changed.
+	for range 2 {
+		require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+			Source:    "espn",
+			Key:       db.ArchiveSummaryKey("g1"),
+			Method:    http.MethodGet,
+			URL:       "https://site.api.espn.com/summary",
+			Status:    http.StatusOK,
+			FetchedAt: now,
+			Body:      []byte(`{"boxscore":{"teams":[]}}`),
+		}))
+
+		rebuilt, err = cache.RefreshIfStale(ctx, store, now)
+		require.NoError(t, err)
+		assert.True(t, rebuilt, "a replaced summary row invalidates the snapshot")
+	}
+	assert.Equal(t, int32(3), loadCalls.Load())
 }
 
 func TestSnapshotCacheVersionAndCorruptJSONInvalidation(t *testing.T) {

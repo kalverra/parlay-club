@@ -23,21 +23,24 @@ type EvalSnapshotRow struct {
 // EvalWatermark returns a compact fingerprint of settled game, nflverse, and
 // archived boxscore state so background refreshes can detect stale snapshots
 // without scanning the archive.
+//
+// The ESPN component uses MAX(id), not COUNT(*): a summary row is replaced in
+// place, so its count never moves, while every write takes a larger row id.
 func (s *Store) EvalWatermark(ctx context.Context) (string, error) {
 	var (
-		finalCount       int
-		maxFinalID       string
-		nflverseFetched  string
-		espnSummaryCount int
+		finalCount      int
+		maxFinalID      string
+		nflverseFetched string
+		espnSummaryID   int64
 	)
 	err := s.readConn().QueryRowContext(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM games WHERE status = ?),
 			COALESCE((SELECT MAX(id) FROM games WHERE status = ?), ''),
 			COALESCE((SELECT MAX(fetched_at) FROM sync_state WHERE source LIKE 'nflverse:season:%'), ''),
-			(SELECT COUNT(*) FROM api_responses WHERE key >= 'espn:summary:' AND key < 'espn:summary;')`,
+			COALESCE((SELECT MAX(id) FROM api_responses WHERE key >= 'espn:summary:' AND key < 'espn:summary;'), 0)`,
 		GameFinal, GameFinal,
-	).Scan(&finalCount, &maxFinalID, &nflverseFetched, &espnSummaryCount)
+	).Scan(&finalCount, &maxFinalID, &nflverseFetched, &espnSummaryID)
 	if err != nil {
 		return "", fmt.Errorf("eval watermark: %w", err)
 	}
@@ -46,7 +49,7 @@ func (s *Store) EvalWatermark(ctx context.Context) (string, error) {
 		finalCount,
 		maxFinalID,
 		nflverseFetched,
-		espnSummaryCount,
+		espnSummaryID,
 	), nil
 }
 

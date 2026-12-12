@@ -80,6 +80,38 @@ func TestEvalWatermarkChangesOnSettledInputs(t *testing.T) {
 	assert.NotEqual(t, wmNflverse, wmEspn)
 }
 
+func TestEvalWatermarkAdvancesOnSummaryReplacement(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, database := openTestStore(t)
+
+	save := func(body string) string {
+		t.Helper()
+		require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+			Source:    "espn",
+			Key:       db.ArchiveSummaryKey("401"),
+			Method:    "GET",
+			URL:       "https://site.api.espn.com/summary",
+			Status:    200,
+			FetchedAt: time.Date(2025, 9, 8, 2, 0, 0, 0, time.UTC),
+			Body:      []byte(body),
+		}))
+		watermark, err := store.EvalWatermark(ctx)
+		require.NoError(t, err)
+		return watermark
+	}
+
+	first := save(`{"v":1}`)
+	second := save(`{"v":2}`)
+	third := save(`{"v":3}`)
+
+	assert.NotEqual(t, first, second, "a replaced summary row advances the watermark")
+	assert.NotEqual(t, second, third)
+	assert.Equal(t, 1, archiveRowCount(t, database, "SELECT count(*) FROM api_responses"),
+		"the watermark moves even though one row survives")
+}
+
 func TestEvalSnapshotUpsertAndGet(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

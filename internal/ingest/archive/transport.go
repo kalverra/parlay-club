@@ -1,7 +1,8 @@
-// Package archive records every successful outside HTTP response in the app's
-// SQLite file. A Transport wraps the ingest *http.Client's transport, so a
-// client cannot forget to save a call and the client itself still never touches
-// the database.
+// Package archive records the successful outside HTTP responses the app later
+// replays or evaluates in its SQLite file. A Transport wraps the ingest
+// *http.Client's transport, so a client cannot forget to save a call and the
+// client itself still never touches the database. Sources whose parsed rows
+// are the only consumer still log their timing, but their bodies are skipped.
 package archive
 
 import (
@@ -10,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -21,6 +23,18 @@ const (
 	MaxBodySize = 8 << 20
 	// redacted replaces the API key's value in a stored URL.
 	redacted = "REDACTED"
+)
+
+// Source keys whose bodies replay and eval never read. The transport still logs
+// their calls and passes the response through, but storing the body would only
+// grow the archive: their parsed rows are what the app reads.
+const (
+	// scoreboardKey is the slate's sync_state and archive key.
+	scoreboardKey = "espn:scoreboard"
+	// gameLogKeyPrefix covers per-athlete game logs.
+	gameLogKeyPrefix = "espn:gamelog:"
+	// weatherKeyPrefix covers per-game forecasts.
+	weatherKeyPrefix = "weather:"
 )
 
 // Record is one successful outside response, ready for the sink. Body holds the
@@ -89,7 +103,8 @@ func NewTransport(base http.RoundTripper, sink Sink, now func() time.Time) *Tran
 // RoundTrip sends the request, records a 2xx response, and returns the response
 // unchanged. A failed save is logged and dropped, so the archive never changes
 // what the client sees. Non-2xx responses and transport errors pass through
-// unrecorded.
+// unrecorded. Sources nothing replays still log their timing, but their bodies
+// are not stored.
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	started := t.now()
 
@@ -122,6 +137,11 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			Int("status", resp.StatusCode).
 			Float64("duration_ms", durationMS(t.now().Sub(started))).
 			Msg("third party request")
+		return resp, nil
+	}
+
+	if unarchivedKey(key) {
+		t.logResponse(req.Context(), provider, source, resp.StatusCode, t.now().Sub(started), nil, nil)
 		return resp, nil
 	}
 
@@ -169,18 +189,8 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		record.CreditsUsed = headerInt(resp.Header, "X-Requests-Last")
 	}
 
-	ev := t.logFor(req.Context()).Info().
-		Str("provider", provider).
-		Str("source", source).
-		Int("status", resp.StatusCode).
-		Float64("duration_ms", durationMS(record.Duration))
-	if record.CreditsRemaining != nil {
-		ev = ev.Int("credits_remaining", *record.CreditsRemaining)
-	}
-	if record.CreditsUsed != nil {
-		ev = ev.Int("credits_used", *record.CreditsUsed)
-	}
-	ev.Msg("third party request")
+	t.logResponse(req.Context(), provider, source, resp.StatusCode, record.Duration,
+		record.CreditsRemaining, record.CreditsUsed)
 
 	// A failed save must not change what the client sees, so log and drop it.
 	sinkStarted := t.now()
@@ -196,6 +206,38 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		Str("key", record.Key).
 		Msg("archived API response")
 	return resp, nil
+}
+
+// unarchivedKey reports whether replay and eval never read this source key.
+// The transport still logs the call, but skips storing a body nothing reads.
+func unarchivedKey(key string) bool {
+	return key == scoreboardKey ||
+		strings.HasPrefix(key, gameLogKeyPrefix) ||
+		strings.HasPrefix(key, weatherKeyPrefix)
+}
+
+// logResponse emits the third-party request timing line for one response. The
+// skipped and archived paths share it, so every call still logs its status and
+// duration even when its body is not stored.
+func (t *Transport) logResponse(
+	ctx context.Context,
+	provider, source string,
+	status int,
+	elapsed time.Duration,
+	creditsRemaining, creditsUsed *int,
+) {
+	ev := t.logFor(ctx).Info().
+		Str("provider", provider).
+		Str("source", source).
+		Int("status", status).
+		Float64("duration_ms", durationMS(elapsed))
+	if creditsRemaining != nil {
+		ev = ev.Int("credits_remaining", *creditsRemaining)
+	}
+	if creditsUsed != nil {
+		ev = ev.Int("credits_used", *creditsUsed)
+	}
+	ev.Msg("third party request")
 }
 
 // readCapped reads at most limit+1 bytes and reports whether the body was
