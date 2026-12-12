@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Compact locked slip and wager modal](../slips/compact-locked-slip-view.md) (2026-12-12): Consolidate the pre-kickoff locked slip into a single unified ticket card, retire the slip Payout calculator, and move "My wager" into an optional dialog triggered when a member marks the slip placed.
 - [Edit and delete slips](../slips/slip-edit-and-delete.md) (2026-12-10): Add risk-tiered slip editing and deletion so renames and unused or unlocked throwaways are quick, while recurring group, live, and settled slips require high-friction confirmation.
 - [Per-slip group risk-tolerance voting](../slips/slip-risk-tolerance-vote.md) (2026-12-10): Let group members vote on a slip's risk tolerance (Safe, Balanced, or Longshot) so open slips establish a shared risk posture that sets the default mode for suggested bets.
 - [Live situational probabilities](../slips/live-situational-probabilities.md) (2026-12-08): Adjust live leg probabilities for game script, endgame clock bleed, and down-and-distance field position using cached game state and ESPN situation data.
