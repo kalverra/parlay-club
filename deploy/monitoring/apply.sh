@@ -12,8 +12,8 @@ usage: deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL [BILLING_ACCOUNT]
 
 Creates or updates:
   - Email notification channel for ALERT_EMAIL
-  - 6-panel Cloud Run & GCS dashboard (deploy/monitoring/dashboard.json)
-  - Log-based metric for refresh / game-day prefill failures
+  - 11-panel Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
+  - Log-based metrics for endpoints, 3rd-party APIs, visitors, slow SQLite, and refresh failures
   - Three alert policies: memory > 70%, 5xx >= 3 in 5m, refresh failure >= 1 in 15m
   - Billing budget notification channel attachment (auto-detects BILLING_ACCOUNT if omitted)
 
@@ -138,6 +138,225 @@ else
 		--quiet
 	ok "created: $METRIC_NAME"
 fi
+
+apply_log_metric_file() {
+	local name="$1"
+	local config_file="$2"
+	if gcloud logging metrics describe "$name" --project="$PROJECT_ID" >/dev/null 2>&1; then
+		gcloud logging metrics update "$name" \
+			--project="$PROJECT_ID" \
+			--config-from-file="$config_file" \
+			--quiet
+		ok "updated: $name"
+	else
+		gcloud logging metrics create "$name" \
+			--project="$PROJECT_ID" \
+			--config-from-file="$config_file" \
+			--quiet
+		ok "created: $name"
+	fi
+}
+
+say "Ensuring endpoint, third-party, visitor, and SQLite log-based metrics"
+
+cat >"${TMP_DIR}/metric-endpoint-latency.json" <<JSON
+{
+  "name": "parlay_endpoint_latency_ms",
+  "description": "HTTP endpoint duration in ms by normalized route",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.route:*",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "ms",
+    "labels": [
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Normalized HTTP route pattern"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
+  "labelExtractors": {
+    "route": "EXTRACT(jsonPayload.route)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}
+JSON
+apply_log_metric_file "parlay_endpoint_latency_ms" "${TMP_DIR}/metric-endpoint-latency.json"
+
+cat >"${TMP_DIR}/metric-endpoint-db.json" <<JSON
+{
+  "name": "parlay_endpoint_db_ms",
+  "description": "HTTP endpoint SQLite time in ms by normalized route",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.db_ms>0",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "ms",
+    "labels": [
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Normalized HTTP route pattern"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.db_ms)",
+  "labelExtractors": {
+    "route": "EXTRACT(jsonPayload.route)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}
+JSON
+apply_log_metric_file "parlay_endpoint_db_ms" "${TMP_DIR}/metric-endpoint-db.json"
+
+cat >"${TMP_DIR}/metric-third-party-latency.json" <<JSON
+{
+  "name": "parlay_third_party_latency_ms",
+  "description": "Outbound 3rd-party API request latency in ms by provider",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "ms",
+    "labels": [
+      {
+        "key": "provider",
+        "valueType": "STRING",
+        "description": "Upstream provider (odds, parlay, espn, weather, nflverse)"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
+  "labelExtractors": {
+    "provider": "EXTRACT(jsonPayload.provider)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}
+JSON
+apply_log_metric_file "parlay_third_party_latency_ms" "${TMP_DIR}/metric-third-party-latency.json"
+
+cat >"${TMP_DIR}/metric-third-party-errors.json" <<JSON
+{
+  "name": "parlay_third_party_errors",
+  "description": "Count of 3rd-party HTTP errors (>=400 or transport error) by provider",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\" AND (jsonPayload.status>=400 OR jsonPayload.error:*)",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "labels": [
+      {
+        "key": "provider",
+        "valueType": "STRING",
+        "description": "Upstream provider"
+      }
+    ]
+  },
+  "labelExtractors": {
+    "provider": "EXTRACT(jsonPayload.provider)"
+  }
+}
+JSON
+apply_log_metric_file "parlay_third_party_errors" "${TMP_DIR}/metric-third-party-errors.json"
+
+cat >"${TMP_DIR}/metric-odds-credits.json" <<JSON
+{
+  "name": "parlay_odds_credits_remaining",
+  "description": "Remaining paid API credits reported by upstream headers",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\" AND jsonPayload.credits_remaining:*",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "labels": [
+      {
+        "key": "provider",
+        "valueType": "STRING",
+        "description": "Paid odds provider (odds or parlay)"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.credits_remaining)",
+  "labelExtractors": {
+    "provider": "EXTRACT(jsonPayload.provider)"
+  },
+  "bucketOptions": {
+    "linearBuckets": {
+      "numFiniteBuckets": 50,
+      "width": 25.0,
+      "offset": 0.0
+    }
+  }
+}
+JSON
+apply_log_metric_file "parlay_odds_credits_remaining" "${TMP_DIR}/metric-odds-credits.json"
+
+cat >"${TMP_DIR}/metric-dau.json" <<JSON
+{
+  "name": "parlay_daily_active_users",
+  "description": "Unique signed-in users per Eastern calendar day",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"daily active user\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}
+JSON
+apply_log_metric_file "parlay_daily_active_users" "${TMP_DIR}/metric-dau.json"
+
+cat >"${TMP_DIR}/metric-full-page-visits.json" <<JSON
+{
+  "name": "parlay_full_page_visits",
+  "description": "Full-page GET requests by route",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.full_page=true",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "labels": [
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Normalized HTTP route pattern"
+      }
+    ]
+  },
+  "labelExtractors": {
+    "route": "EXTRACT(jsonPayload.route)"
+  }
+}
+JSON
+apply_log_metric_file "parlay_full_page_visits" "${TMP_DIR}/metric-full-page-visits.json"
+
+cat >"${TMP_DIR}/metric-slow-sqlite.json" <<JSON
+{
+  "name": "parlay_slow_sqlite",
+  "description": "Count of slow SQLite queries",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=~\"^slow sqlite\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}
+JSON
+apply_log_metric_file "parlay_slow_sqlite" "${TMP_DIR}/metric-slow-sqlite.json"
 
 apply_policy() {
 	local display_name="$1"

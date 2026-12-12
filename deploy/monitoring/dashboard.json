@@ -99,6 +99,233 @@
         }
       },
       {
+        "title": "Endpoint Latency p95 by Route (ms)",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "${metric.labels.route}",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "crossSeriesReducer": "REDUCE_MEAN",
+                    "groupByFields": [
+                      "metric.label.route"
+                    ],
+                    "perSeriesAligner": "ALIGN_PERCENTILE_95"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_endpoint_latency_ms\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "yAxis": {
+            "label": "ms",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "Endpoint SQLite Time p95 by Route (ms)",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "${metric.labels.route}",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "crossSeriesReducer": "REDUCE_MEAN",
+                    "groupByFields": [
+                      "metric.label.route"
+                    ],
+                    "perSeriesAligner": "ALIGN_PERCENTILE_95"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_endpoint_db_ms\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "yAxis": {
+            "label": "ms",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "3rd-Party Request Latency p95 by Provider (ms)",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "${metric.labels.provider}",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "crossSeriesReducer": "REDUCE_MEAN",
+                    "groupByFields": [
+                      "metric.label.provider"
+                    ],
+                    "perSeriesAligner": "ALIGN_PERCENTILE_95"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_third_party_latency_ms\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "yAxis": {
+            "label": "ms",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "Paid API Credits Remaining & 3rd-Party Errors",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "Credits (${metric.labels.provider})",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "3600s",
+                    "crossSeriesReducer": "REDUCE_MIN",
+                    "groupByFields": [
+                      "metric.label.provider"
+                    ],
+                    "perSeriesAligner": "ALIGN_MEAN"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_odds_credits_remaining\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            },
+            {
+              "legendTemplate": "Errors (${metric.labels.provider})",
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y2",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "3600s",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "groupByFields": [
+                      "metric.label.provider"
+                    ],
+                    "perSeriesAligner": "ALIGN_SUM"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_third_party_errors\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "y2Axis": {
+            "label": "errors / hour",
+            "scale": "LINEAR"
+          },
+          "yAxis": {
+            "label": "credits",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "Visitors: Daily Active Users & Full-Page Views",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "Daily Active Users",
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "86400s",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "perSeriesAligner": "ALIGN_SUM"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_daily_active_users\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            },
+            {
+              "legendTemplate": "Full-Page Views",
+              "plotType": "LINE",
+              "targetAxis": "Y2",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "86400s",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "perSeriesAligner": "ALIGN_SUM"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_full_page_visits\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "y2Axis": {
+            "label": "page views / day",
+            "scale": "LINEAR"
+          },
+          "yAxis": {
+            "label": "users / day",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "Daily Billable Instance Time",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "Billable seconds / day",
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "86400s",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "perSeriesAligner": "ALIGN_SUM"
+                  },
+                  "filter": "metric.type=\"run.googleapis.com/container/billable_instance_time\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"parlay-club\""
+                }
+              }
+            }
+          ],
+          "yAxis": {
+            "label": "seconds",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
         "title": "Memory & CPU Utilization (p95)",
         "xyChart": {
           "chartOptions": {
@@ -143,36 +370,7 @@
         }
       },
       {
-        "title": "Daily Billable Instance Time",
-        "xyChart": {
-          "chartOptions": {
-            "mode": "COLOR"
-          },
-          "dataSets": [
-            {
-              "legendTemplate": "Billable seconds / day",
-              "plotType": "STACKED_BAR",
-              "targetAxis": "Y1",
-              "timeSeriesQuery": {
-                "timeSeriesFilter": {
-                  "aggregation": {
-                    "alignmentPeriod": "86400s",
-                    "crossSeriesReducer": "REDUCE_SUM",
-                    "perSeriesAligner": "ALIGN_SUM"
-                  },
-                  "filter": "metric.type=\"run.googleapis.com/container/billable_instance_time\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"parlay-club\""
-                }
-              }
-            }
-          ],
-          "yAxis": {
-            "label": "seconds",
-            "scale": "LINEAR"
-          }
-        }
-      },
-      {
-        "title": "HTTP 4xx / 5xx Request Count",
+        "title": "HTTP 4xx / 5xx & Slow SQLite Queries",
         "xyChart": {
           "chartOptions": {
             "mode": "COLOR"
@@ -195,8 +393,27 @@
                   "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"parlay-club\" AND (metric.label.response_code_class=\"4xx\" OR metric.label.response_code_class=\"5xx\")"
                 }
               }
+            },
+            {
+              "legendTemplate": "Slow SQLite",
+              "plotType": "LINE",
+              "targetAxis": "Y2",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "perSeriesAligner": "ALIGN_SUM"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_slow_sqlite\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
             }
           ],
+          "y2Axis": {
+            "label": "slow queries / 5m",
+            "scale": "LINEAR"
+          },
           "yAxis": {
             "label": "requests / 5m",
             "scale": "LINEAR"

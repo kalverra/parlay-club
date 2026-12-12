@@ -625,11 +625,11 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 
 	store, _ := dbtest.OpenStore(t)
 
-	client := newIngestClient(store)
+	client := newIngestClient(store, zerolog.Nop())
 	require.IsType(t, &archive.Transport{}, client.Transport, "the ingest client archives every call")
 	assert.Equal(t, ingestTimeout, client.Timeout)
 
-	bulkClient := newBulkClient(client)
+	bulkClient := newBulkClient(client, zerolog.Nop())
 	_, bulkArchived := bulkClient.Transport.(*archive.Transport)
 	assert.False(t, bulkArchived, "the bulk client does not archive")
 	assert.Equal(t, ingestTimeout, bulkClient.Timeout)
@@ -762,7 +762,7 @@ func TestGoogleSignInLeavesTheArchiveEmpty(t *testing.T) {
 	}))
 	t.Cleanup(source.Close)
 
-	client := newIngestClient(store)
+	client := newIngestClient(store, zerolog.Nop())
 	request, err := http.NewRequestWithContext(
 		archive.WithKey(t.Context(), refresh.ScoreboardSource),
 		http.MethodGet,
@@ -1416,11 +1416,13 @@ func TestRequestTimingMiddleware(t *testing.T) {
 		Message    string  `json:"message"`
 		Method     string  `json:"method"`
 		Path       string  `json:"path"`
+		Route      string  `json:"route"`
 		Status     int     `json:"status"`
 		DurationMS float64 `json:"duration_ms"`
 		DBMS       float64 `json:"db_ms"`
 		BoardMS    float64 `json:"board_ms"`
 		RenderMS   float64 `json:"render_ms"`
+		FullPage   bool    `json:"full_page"`
 	}
 
 	t.Run("slow request logs phase timings and emits Server-Timing in non-prod", func(t *testing.T) {
@@ -1464,17 +1466,20 @@ func TestRequestTimingMiddleware(t *testing.T) {
 		assert.InDelta(t, 3.0, entry.RenderMS, 0.01)
 	})
 
-	t.Run("prod omits Server-Timing and fast requests log at debug", func(t *testing.T) {
+	t.Run("prod omits Server-Timing and logs app routes at info, noise routes at debug", func(t *testing.T) {
 		t.Parallel()
 
 		var logs bytes.Buffer
 		logger := zerolog.New(&logs).Level(zerolog.DebugLevel)
 
-		handler := withRequestTimingThreshold(logger, false, 500*time.Millisecond)(http.HandlerFunc(
-			func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(http.StatusNoContent)
-			},
-		))
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /slips/{id}", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+		mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		})
+		handler := withRequestTimingThreshold(logger, false, 500*time.Millisecond)(mux)
 
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/2", nil)
@@ -1485,8 +1490,21 @@ func TestRequestTimingMiddleware(t *testing.T) {
 
 		var entry logEntry
 		require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry))
-		assert.Equal(t, "debug", entry.Level)
+		assert.Equal(t, "info", entry.Level)
+		assert.Equal(t, "/slips/{id}", entry.Route)
+		assert.True(t, entry.FullPage)
 		assert.Equal(t, http.StatusNoContent, entry.Status)
+
+		logs.Reset()
+		healthRec := httptest.NewRecorder()
+		healthReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil)
+		handler.ServeHTTP(healthRec, healthReq)
+		require.Equal(t, http.StatusOK, healthRec.Code)
+
+		var healthEntry logEntry
+		require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &healthEntry))
+		assert.Equal(t, "debug", healthEntry.Level)
+		assert.Equal(t, "/healthz", healthEntry.Route)
 	})
 
 	t.Run("skips SSE streams", func(t *testing.T) {
@@ -1513,6 +1531,45 @@ func TestRequestTimingMiddleware(t *testing.T) {
 		}
 		assert.Empty(t, logs.String())
 	})
+}
+
+func TestTrackDailyVisitor(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+	logger := zerolog.New(&logs).Level(zerolog.InfoLevel)
+
+	now := time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC)
+	handler := trackDailyVisitor(
+		logger,
+		func() time.Time { return now },
+		func(context.Context) (db.User, bool) { return db.User{ID: 7}, true },
+	)(http.HandlerFunc(
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		},
+	))
+
+	// First full-page visit for user 7 logs once.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, logs.String(), `"message":"daily active user"`)
+	assert.Contains(t, logs.String(), `"user_id":7`)
+
+	// Second full-page visit on the same day does not log again.
+	logs.Reset()
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/1", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Empty(t, logs.String())
+
+	// Next Eastern calendar day logs again.
+	now = now.Add(24 * time.Hour)
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, logs.String(), `"message":"daily active user"`)
 }
 
 func TestPprofRoutes(t *testing.T) {

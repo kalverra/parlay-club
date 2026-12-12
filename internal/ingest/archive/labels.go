@@ -55,3 +55,23 @@ func sourceForHost(host string) string {
 		return host
 	}
 }
+
+// providerForHost maps a host to a distinct upstream provider label for logging
+// and metrics, separating Parlay API from The Odds API.
+func providerForHost(key, host string) string {
+	lowerHost := strings.ToLower(host)
+	switch {
+	case strings.Contains(lowerHost, "parlay-api.com"):
+		return "parlay"
+	case strings.Contains(lowerHost, "the-odds-api.com"):
+		return "odds"
+	case strings.Contains(lowerHost, "espn.com"):
+		return SourceESPN
+	case strings.Contains(lowerHost, "open-meteo.com"):
+		return SourceWeather
+	case strings.Contains(lowerHost, "nflverse"):
+		return "nflverse"
+	default:
+		return sourceForKey(key, host)
+	}
+}

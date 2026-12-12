@@ -47,9 +47,26 @@ type Sink interface {
 // wrap the base transport, not sit beside it, so every client call goes
 // through it.
 type Transport struct {
-	base http.RoundTripper
-	sink Sink
-	now  func() time.Time
+	base      http.RoundTripper
+	sink      Sink
+	now       func() time.Time
+	logger    zerolog.Logger
+	hasLogger bool
+}
+
+// WithLogger sets the logger used for third-party request timing logs. When
+// unset, Transport falls back to zerolog.Ctx(req.Context()).
+func (t *Transport) WithLogger(logger zerolog.Logger) *Transport {
+	t.logger = logger
+	t.hasLogger = true
+	return t
+}
+
+func (t *Transport) logFor(ctx context.Context) *zerolog.Logger {
+	if t.hasLogger {
+		return &t.logger
+	}
+	return zerolog.Ctx(ctx)
 }
 
 // NewTransport wraps base with an archive sink. A nil base means
@@ -76,11 +93,35 @@ func NewTransport(base http.RoundTripper, sink Sink, now func() time.Time) *Tran
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	started := t.now()
 
+	key, ok := KeyFrom(req.Context())
+	if !ok {
+		key = req.URL.Host + req.URL.Path
+	}
+	host := req.URL.Hostname()
+	source := sourceForKey(key, host)
+	provider := providerForHost(key, host)
+
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
+		t.logFor(req.Context()).Warn().
+			Str("provider", provider).
+			Str("source", source).
+			Float64("duration_ms", durationMS(t.now().Sub(started))).
+			Err(err).
+			Msg("third party request")
 		return resp, err
 	}
 	if resp.Body == nil || resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		level := zerolog.InfoLevel
+		if resp.StatusCode >= http.StatusBadRequest {
+			level = zerolog.WarnLevel
+		}
+		t.logFor(req.Context()).WithLevel(level).
+			Str("provider", provider).
+			Str("source", source).
+			Int("status", resp.StatusCode).
+			Float64("duration_ms", durationMS(t.now().Sub(started))).
+			Msg("third party request")
 		return resp, nil
 	}
 
@@ -113,12 +154,8 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	_ = resp.Body.Close()
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 
-	key, ok := KeyFrom(req.Context())
-	if !ok {
-		key = req.URL.Host + req.URL.Path
-	}
 	record := Record{
-		Source:    sourceForKey(key, req.URL.Hostname()),
+		Source:    source,
 		Key:       key,
 		Method:    req.Method,
 		URL:       redactURL(req.URL),
@@ -131,6 +168,19 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		record.CreditsRemaining = headerInt(resp.Header, "X-Requests-Remaining")
 		record.CreditsUsed = headerInt(resp.Header, "X-Requests-Last")
 	}
+
+	ev := t.logFor(req.Context()).Info().
+		Str("provider", provider).
+		Str("source", source).
+		Int("status", resp.StatusCode).
+		Float64("duration_ms", durationMS(record.Duration))
+	if record.CreditsRemaining != nil {
+		ev = ev.Int("credits_remaining", *record.CreditsRemaining)
+	}
+	if record.CreditsUsed != nil {
+		ev = ev.Int("credits_used", *record.CreditsUsed)
+	}
+	ev.Msg("third party request")
 
 	// A failed save must not change what the client sees, so log and drop it.
 	sinkStarted := t.now()
@@ -164,6 +214,10 @@ func readCapped(body io.Reader, limit int) ([]byte, bool, error) {
 type multiReadCloser struct {
 	io.Reader
 	io.Closer
+}
+
+func durationMS(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000.0
 }
 
 // headerInt reads an integer header, returning nil when it is missing or not a

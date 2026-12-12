@@ -191,7 +191,7 @@ func run() error {
 			hub,
 			replayCache,
 			evalCache,
-			newIngestClient(store),
+			newIngestClient(store, logger),
 			logger,
 		)
 		kick = refresher.Kick
@@ -297,7 +297,7 @@ func run() error {
 
 	handler := withPprof(
 		withRequestTiming(logger, !cfg.IsProd())(withGzip(newMux(
-			shell,
+			trackDailyVisitor(logger, appNow, auth.UserFrom)(shell),
 			web.StaticHandler(),
 			web.ScreenshotHandler(store, logger),
 			web.NewShareHandler(deps),
@@ -362,24 +362,56 @@ func loadHistory(ctx context.Context, logger zerolog.Logger, store *db.Store) {
 // transport archives each successful response in the app's database, so the
 // clients stay database-free and cannot forget to record a call. The auth
 // package keeps its own client and never passes through this one.
-func newIngestClient(store *db.Store) *http.Client {
+func newIngestClient(store *db.Store, logger zerolog.Logger) *http.Client {
 	return &http.Client{
 		Timeout:   ingestTimeout,
-		Transport: archive.NewTransport(http.DefaultTransport, store, nil),
+		Transport: archive.NewTransport(http.DefaultTransport, store, nil).WithLogger(logger),
 	}
 }
 
 // newBulkClient builds a non-archiving HTTP client for large season datasets
 // (nflverse) that upsert directly into their parsed tables.
-func newBulkClient(ingestClient *http.Client) *http.Client {
+func newBulkClient(ingestClient *http.Client, logger zerolog.Logger) *http.Client {
 	timeout := ingestTimeout
 	if ingestClient != nil && ingestClient.Timeout > 0 {
 		timeout = ingestClient.Timeout
 	}
 	return &http.Client{
 		Timeout:   timeout,
-		Transport: http.DefaultTransport,
+		Transport: &timingRoundTripper{base: http.DefaultTransport, logger: logger, provider: "nflverse"},
 	}
+}
+
+type timingRoundTripper struct {
+	base     http.RoundTripper
+	logger   zerolog.Logger
+	provider string
+}
+
+func (t *timingRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
+	started := time.Now()
+	resp, err := t.base.RoundTrip(req)
+	durMS := durationMS(time.Since(started))
+	if err != nil {
+		t.logger.Warn().
+			Str("provider", t.provider).
+			Str("source", t.provider).
+			Float64("duration_ms", durMS).
+			Err(err).
+			Msg("third party request")
+		return resp, err
+	}
+	level := zerolog.InfoLevel
+	if resp.StatusCode >= http.StatusBadRequest {
+		level = zerolog.WarnLevel
+	}
+	t.logger.WithLevel(level).
+		Str("provider", t.provider).
+		Str("source", t.provider).
+		Int("status", resp.StatusCode).
+		Float64("duration_ms", durMS).
+		Msg("third party request")
+	return resp, nil
 }
 
 // newProdServices constructs the shared slip service before the refresh service
@@ -397,7 +429,7 @@ func newProdServices(
 	if replayCache != nil {
 		slipService.SetOnGradeChange(replayCache.InvalidateGroup)
 	}
-	bulkClient := newBulkClient(ingestClient)
+	bulkClient := newBulkClient(ingestClient, logger)
 	refresher := refresh.New(refresh.Deps{
 		Store:         store,
 		Scoreboard:    espn.NewClient("", ingestClient),
@@ -689,6 +721,50 @@ func isFullPageGet(r *http.Request) bool {
 	return !strings.HasSuffix(r.URL.Path, "/events")
 }
 
+// trackDailyVisitor logs at most one "daily active user" entry per signed-in
+// user per Eastern calendar day on full-page loads.
+func trackDailyVisitor(
+	logger zerolog.Logger,
+	now func() time.Time,
+	userFrom func(context.Context) (db.User, bool),
+) func(http.Handler) http.Handler {
+	if now == nil {
+		now = time.Now
+	}
+	if userFrom == nil {
+		userFrom = auth.UserFrom
+	}
+	loc, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		loc = time.UTC
+	}
+	var mu sync.Mutex
+	seenDate := make(map[int64]string)
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if isFullPageGet(r) {
+				if user, ok := userFrom(r.Context()); ok {
+					today := now().In(loc).Format(time.DateOnly)
+					mu.Lock()
+					prev := seenDate[user.ID]
+					if prev != today {
+						seenDate[user.ID] = today
+					}
+					mu.Unlock()
+					if prev != today {
+						logger.Info().
+							Int64("user_id", user.ID).
+							Str("date", today).
+							Msg("daily active user")
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // newHealthzHandler answers Cloud Run's startup and liveness probes. It pings
 // SQLite, so a revision whose database is closed or unreachable is replaced
 // instead of serving errors. The body is a fixed word: the SQLite error goes to
@@ -832,23 +908,53 @@ func withRequestTimingThreshold(
 				timings:          timings,
 				emitServerTiming: emitServerTiming,
 			}
-			next.ServeHTTP(rw, r.WithContext(ctx))
+			reqWithCtx := r.WithContext(ctx)
+			next.ServeHTTP(rw, reqWithCtx)
 
 			duration := time.Since(start)
-			level := zerolog.DebugLevel
+			route := routeLabel(reqWithCtx)
+			level := zerolog.InfoLevel
+			if isNoiseRoute(route) && rw.status < http.StatusInternalServerError {
+				level = zerolog.DebugLevel
+			}
 			if duration >= slowThreshold {
 				level = zerolog.WarnLevel
 			}
 			logger.WithLevel(level).
 				Str("method", r.Method).
 				Str("path", r.URL.Path).
+				Str("route", route).
 				Int("status", rw.status).
 				Float64("duration_ms", durationMS(duration)).
 				Float64("db_ms", durationMS(timings.DB())).
 				Float64("board_ms", durationMS(timings.Board())).
 				Float64("render_ms", durationMS(timings.Render())).
+				Bool("full_page", isFullPageGet(r)).
 				Msg("http request")
 		})
+	}
+}
+
+func routeLabel(r *http.Request) string {
+	if r.Pattern != "" {
+		pattern := r.Pattern
+		if _, rest, ok := strings.Cut(pattern, " "); ok && strings.HasPrefix(rest, "/") {
+			pattern = rest
+		}
+		if pattern == "/{$}" {
+			return "/"
+		}
+		return pattern
+	}
+	return r.URL.Path
+}
+
+func isNoiseRoute(route string) bool {
+	switch route {
+	case "/healthz", "/readyz", "/sw.js", "/manifest.webmanifest", "/robots.txt", "/static/{path...}":
+		return true
+	default:
+		return strings.HasPrefix(route, "/static/")
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -413,6 +415,60 @@ func TestTransportLabelsParlayAPIAndKeepsCredits(t *testing.T) {
 	assert.Equal(t, int64(987), row.CreditsRemaining.Int64)
 	require.True(t, row.CreditsUsed.Valid)
 	assert.Equal(t, int64(3), row.CreditsUsed.Int64, "X-Requests-Last records the call's cost")
+}
+
+func TestTransportLogsThirdPartyRequest(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openArchiveStore(t)
+	var logs bytes.Buffer
+	logger := zerolog.New(&logs).Level(zerolog.InfoLevel)
+
+	now := testClock
+	tick := 0
+	client := &http.Client{Transport: archive.NewTransport(
+		roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Status:     "200 OK",
+				Body:       io.NopCloser(strings.NewReader(`[]`)),
+				Header: http.Header{
+					"X-Requests-Remaining": []string{"412"},
+					"X-Requests-Last":      []string{"1"},
+				},
+				Request: req,
+			}, nil
+		}),
+		store,
+		func() time.Time {
+			tick++
+			return now.Add(time.Duration(tick*25) * time.Millisecond)
+		},
+	).WithLogger(logger)}
+
+	get(t.Context(), t, client, "https://parlay-api.com/v1/sports/americanfootball_nfl/props?apiKey=secret")
+
+	var entry struct {
+		Level            string  `json:"level"`
+		Message          string  `json:"message"`
+		Provider         string  `json:"provider"`
+		Source           string  `json:"source"`
+		Status           int     `json:"status"`
+		DurationMS       float64 `json:"duration_ms"`
+		CreditsRemaining *int    `json:"credits_remaining"`
+		CreditsUsed      *int    `json:"credits_used"`
+	}
+	require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry))
+	assert.Equal(t, "info", entry.Level)
+	assert.Equal(t, "third party request", entry.Message)
+	assert.Equal(t, "parlay", entry.Provider)
+	assert.Equal(t, "odds", entry.Source)
+	assert.Equal(t, http.StatusOK, entry.Status)
+	assert.InDelta(t, 25.0, entry.DurationMS, 0.01)
+	require.NotNil(t, entry.CreditsRemaining)
+	assert.Equal(t, 412, *entry.CreditsRemaining)
+	require.NotNil(t, entry.CreditsUsed)
+	assert.Equal(t, 1, *entry.CreditsUsed)
 }
 
 // roundTripFunc adapts a function to http.RoundTripper.
