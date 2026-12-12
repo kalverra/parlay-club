@@ -31,6 +31,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/ingest/retry"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -629,15 +630,20 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 	require.IsType(t, &archive.Transport{}, client.Transport, "the ingest client archives every call")
 	assert.Equal(t, ingestTimeout, client.Timeout)
 
-	bulkClient := newBulkClient(client, zerolog.Nop())
+	freeClient := newFreeIngestClient(client)
+	require.IsType(t, &retry.Transport{}, freeClient.Transport, "the free ingest client wraps archive with retry")
+	assert.Zero(t, freeClient.Timeout, "retrying clients bound per-attempt timeout in retry.Transport")
+
+	bulkClient := newBulkClient(zerolog.Nop())
+	require.IsType(t, &retry.Transport{}, bulkClient.Transport, "the bulk client retries transient errors")
 	_, bulkArchived := bulkClient.Transport.(*archive.Transport)
 	assert.False(t, bulkArchived, "the bulk client does not archive")
-	assert.Equal(t, ingestTimeout, bulkClient.Timeout)
+	assert.Zero(t, bulkClient.Timeout, "retrying clients bound per-attempt timeout in retry.Transport")
 
 	service := refresh.New(refresh.Deps{
 		Store:      store,
-		Scoreboard: espn.NewClient(fakeESPN(t).URL, client),
-		Forecast:   weather.NewClient(fakeWeather(t).URL, client),
+		Scoreboard: espn.NewClient(fakeESPN(t).URL, freeClient),
+		Forecast:   weather.NewClient(fakeWeather(t).URL, freeClient),
 		Lines:      odds.NewClient(fakeOdds(t).URL, archiveTestAPIKey, client),
 		NFLverse:   nflverse.NewClient(fakeNFLverse(t).URL, bulkClient),
 		Now:        func() time.Time { return ingestNow },
@@ -1925,5 +1931,124 @@ func TestGzipMiddleware(t *testing.T) {
 				assert.Empty(t, rec.Header().Get("Content-Encoding"))
 			}
 		}
+	})
+}
+
+func TestIngestClientRetryIsolationAndTimeouts(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, 10*time.Second, ingestTimeout)
+	assert.Equal(t, 45*time.Second, bulkIngestTimeout)
+
+	store, _ := dbtest.OpenStore(t)
+	ingestClient := newIngestClient(store, zerolog.Nop())
+	freeClient := newFreeIngestClient(ingestClient)
+	bulkClient := newBulkClient(zerolog.Nop())
+
+	assert.Equal(t, ingestTimeout, ingestClient.Timeout)
+	assert.Zero(t, freeClient.Timeout)
+	assert.Zero(t, bulkClient.Timeout)
+
+	t.Run("espn retries 500 and archives only final 200", func(t *testing.T) {
+		t.Parallel()
+		var attempts atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if attempts.Add(1) == 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte("upstream error"))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"events":[]}`))
+		}))
+		t.Cleanup(srv.Close)
+
+		ctx := archive.WithKey(t.Context(), refresh.SummarySource("401"))
+		board, err := espn.NewClient(srv.URL, freeClient).Scoreboard(ctx, espn.ScoreboardParams{})
+		require.NoError(t, err)
+		assert.Empty(t, board.Games)
+		assert.Equal(t, int32(2), attempts.Load())
+
+		rows, err := store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
+		require.NoError(t, err)
+		require.Len(t, rows, 1, "archive.Transport must record only the final 200 response")
+		assert.Equal(t, refresh.SummarySource("401"), rows[0].Key)
+		assert.Equal(t, http.StatusOK, rows[0].Status)
+	})
+
+	t.Run("weather retries 429 with Retry-After", func(t *testing.T) {
+		t.Parallel()
+		var attempts atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if attempts.Add(1) == 1 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(
+				[]byte(
+					`{"hourly":{"time":["2026-10-18T17:00","2026-10-18T18:00","2026-10-18T19:00"],"temperature_2m":[55.0,56.0,57.0],"precipitation":[0.0,0.0,0.0],"wind_speed_10m":[8.0,9.0,10.0],"wind_gusts_10m":[12.0,13.0,14.0]}}`,
+				),
+			)
+		}))
+		t.Cleanup(srv.Close)
+
+		venue := weather.Venue{Latitude: 42.7738, Longitude: -78.7870}
+		kickoff := time.Date(2026, 10, 18, 17, 0, 0, 0, time.UTC)
+		forecast, err := weather.NewClient(srv.URL, freeClient).Forecast(t.Context(), venue, kickoff)
+		require.NoError(t, err)
+		assert.InDelta(t, 55.0, forecast.TempF, 1e-9)
+		assert.Equal(t, int32(2), attempts.Load())
+	})
+
+	t.Run("nflverse bulk client retries 503", func(t *testing.T) {
+		t.Parallel()
+		var attempts atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if attempts.Add(1) == 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			w.Header().Set("Content-Type", "text/csv")
+			_, _ = w.Write(
+				[]byte(
+					"season,week,season_type,team,opponent_team,completions,attempts,passing_yards,passing_tds,passing_interceptions,sacks_suffered,sack_yards_lost,passing_air_yards,passing_yards_after_catch,passing_first_downs,passing_epa,carries,rushing_yards,rushing_tds,rushing_fumbles,rushing_fumbles_lost,rushing_first_downs,rushing_epa,receptions,targets,receiving_yards,receiving_tds,receiving_fumbles,receiving_fumbles_lost,receiving_air_yards,receiving_yards_after_catch,receiving_first_downs,receiving_epa,def_sacks,def_interceptions,def_fumbles_forced,penalties,penalty_yards,fg_made,fg_att\n",
+				),
+			)
+		}))
+		t.Cleanup(srv.Close)
+
+		rows, err := nflverse.NewClient(srv.URL, bulkClient).TeamStats(t.Context(), 2026)
+		require.NoError(t, err)
+		assert.Empty(t, rows)
+		assert.Equal(t, int32(2), attempts.Load())
+	})
+
+	t.Run("metered odds clients never retry 429 or 500", func(t *testing.T) {
+		t.Parallel()
+		for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError} {
+			var attempts atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				attempts.Add(1)
+				w.WriteHeader(status)
+			}))
+
+			_, _, err := odds.NewClient(srv.URL, archiveTestAPIKey, ingestClient).Lines(t.Context())
+			srv.Close()
+			require.Error(t, err)
+			assert.Equal(t, int32(1), attempts.Load(), "metered Parlay API client must not retry status %d", status)
+		}
+
+		var fallbackAttempts atomic.Int32
+		fallbackSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fallbackAttempts.Add(1)
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		t.Cleanup(fallbackSrv.Close)
+
+		_, _, err := odds.NewClient(fallbackSrv.URL, archiveTestAPIKey, ingestClient).Lines(t.Context())
+		require.Error(t, err)
+		assert.Equal(t, int32(1), fallbackAttempts.Load(), "metered fallback odds client must not retry")
 	})
 }

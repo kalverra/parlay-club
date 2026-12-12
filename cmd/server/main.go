@@ -36,6 +36,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/ingest/retry"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
 	"github.com/kalverra/parlay-club/internal/lease"
 	"github.com/kalverra/parlay-club/internal/live"
@@ -56,6 +57,10 @@ const shutdownTimeout = 8 * time.Second
 // ingestTimeout bounds one outside API call. It matches the ingest clients'
 // own defaults, which the shared client replaces.
 const ingestTimeout = 10 * time.Second
+
+// bulkIngestTimeout bounds one attempt for large season CSV downloads
+// (nflverse).
+const bulkIngestTimeout = 45 * time.Second
 
 // healthzPingTimeout bounds a probe's database check, so a busy SQLite cannot
 // hold Cloud Run's probe open.
@@ -369,16 +374,35 @@ func newIngestClient(store *db.Store, logger zerolog.Logger) *http.Client {
 	}
 }
 
-// newBulkClient builds a non-archiving HTTP client for large season datasets
-// (nflverse) that upsert directly into their parsed tables.
-func newBulkClient(ingestClient *http.Client, logger zerolog.Logger) *http.Client {
-	timeout := ingestTimeout
-	if ingestClient != nil && ingestClient.Timeout > 0 {
-		timeout = ingestClient.Timeout
+// newFreeIngestClient wraps ingestClient's transport with bounded transient
+// retries for free, idempotent GET sources (ESPN, Open-Meteo). Metered odds
+// clients stay on ingestClient so they never retry automatically.
+func newFreeIngestClient(ingestClient *http.Client) *http.Client {
+	base := http.DefaultTransport
+	attemptTimeout := ingestTimeout
+	if ingestClient != nil {
+		if ingestClient.Transport != nil {
+			base = ingestClient.Transport
+		}
+		if ingestClient.Timeout > 0 {
+			attemptTimeout = ingestClient.Timeout
+		}
 	}
 	return &http.Client{
-		Timeout:   timeout,
-		Transport: &timingRoundTripper{base: http.DefaultTransport, logger: logger, provider: "nflverse"},
+		Transport: retry.NewTransport(base, retry.Config{
+			AttemptTimeout: attemptTimeout,
+		}),
+	}
+}
+
+// newBulkClient builds a non-archiving HTTP client for large season datasets
+// (nflverse) that upsert directly into their parsed tables.
+func newBulkClient(logger zerolog.Logger) *http.Client {
+	return &http.Client{
+		Transport: retry.NewTransport(
+			&timingRoundTripper{base: http.DefaultTransport, logger: logger, provider: "nflverse"},
+			retry.Config{AttemptTimeout: bulkIngestTimeout},
+		),
 	}
 }
 
@@ -429,11 +453,12 @@ func newProdServices(
 	if replayCache != nil {
 		slipService.SetOnGradeChange(replayCache.InvalidateGroup)
 	}
-	bulkClient := newBulkClient(ingestClient, logger)
+	freeIngestClient := newFreeIngestClient(ingestClient)
+	bulkClient := newBulkClient(logger)
 	refresher := refresh.New(refresh.Deps{
 		Store:         store,
-		Scoreboard:    espn.NewClient("", ingestClient),
-		Forecast:      weather.NewClient("", ingestClient),
+		Scoreboard:    espn.NewClient("", freeIngestClient),
+		Forecast:      weather.NewClient("", freeIngestClient),
 		Lines:         odds.NewClient("", cfg.OddsAPIKey, ingestClient),
 		FallbackLines: odds.NewClient(odds.TheOddsAPIBaseURL, cfg.TheOddsAPIKey, ingestClient),
 		NFLverse:      nflverse.NewClient("", bulkClient),

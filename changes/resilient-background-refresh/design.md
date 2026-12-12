@@ -254,7 +254,7 @@ accidentally retry metered odds calls, though `httptest` unit tests cover every 
       network and per-attempt timeouts, `Retry-After` delta-seconds and HTTP-date support capped at `MaxBackoff` and
       remaining parent deadline, `cancelOnCloseReadCloser` for streaming bodies, and immediate abort on parent context
       cancellation) with unit tests covering all retry, backoff, streaming, and cancellation paths.
-- [ ] Wire `freeIngestClient` (`retry.Transport` over `archive.Transport`, 10s per-attempt timeout) for `espn` and
+- [x] Wire `freeIngestClient` (`retry.Transport` over `archive.Transport`, 10s per-attempt timeout) for `espn` and
       `weather`, update `newBulkClient` (`retry.Transport` over `timingRoundTripper`, 45s `bulkIngestTimeout`) for
       `nflverse`, and keep metered `odds` clients on the non-retrying `ingestClient` in `cmd/server/main.go`, updating
       `cmd/server/main_test.go` to verify retry isolation and timeouts.
