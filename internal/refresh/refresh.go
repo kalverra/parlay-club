@@ -485,6 +485,7 @@ func (s *Service) kick(ctx context.Context) {
 		s.logger.Error().Err(err).Msg("read current games")
 		return
 	}
+	s.pruneSettledWeeks(ctx, week)
 
 	if s.maybeRunGameDayPrefill(ctx, games, now) {
 		s.refreshEvalSnapshot(ctx, now)
@@ -616,6 +617,7 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	if err != nil {
 		return errors.Join(append(errs, fmt.Errorf("read current games: %w", err))...)
 	}
+	s.pruneSettledWeeks(ctx, week)
 	sources, err := s.freeSourcesFor(ctx, week, games, now)
 	if err != nil {
 		errs = append(errs, err)
@@ -692,6 +694,7 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 		return report, errors.Join(append(errs, fmt.Errorf("read current games: %w", err))...)
 	}
 	report.WeekID = week.ID
+	s.pruneSettledWeeks(ctx, week)
 
 	if len(games) > 0 && !allKickedOff(games, now) {
 		linesRan := false

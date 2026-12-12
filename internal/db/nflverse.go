@@ -145,6 +145,94 @@ func (s *Store) UpsertNFLversePlayerIDs(ctx context.Context, rows []NFLversePlay
 	return changed, nil
 }
 
+// nflversePruneChunk bounds the ESPN IDs in one delete so the statement stays
+// under SQLite's bound-parameter limit.
+const nflversePruneChunk = 400
+
+// PruneNFLversePlayers deletes player crosswalk and alias rows whose ESPN ID is
+// absent from keepESPNIDs, and reports whether any row was removed. An empty
+// keep list is a no-op so a failed or empty nflverse fetch cannot wipe the
+// tables.
+func (s *Store) PruneNFLversePlayers(ctx context.Context, keepESPNIDs []string) (bool, error) {
+	keep := make(map[string]struct{}, len(keepESPNIDs))
+	for _, id := range keepESPNIDs {
+		if id == "" {
+			continue
+		}
+		keep[id] = struct{}{}
+	}
+	if len(keep) == 0 {
+		return false, nil
+	}
+
+	removed := false
+	err := s.Tx(ctx, func(tx *Store) error {
+		for _, table := range []string{"nflverse_player_ids", "nflverse_player_aliases"} {
+			stale, err := staleESPNIDs(ctx, tx.conn(), table, keep)
+			if err != nil {
+				return err
+			}
+			for start := 0; start < len(stale); start += nflversePruneChunk {
+				end := min(start+nflversePruneChunk, len(stale))
+				chunk := stale[start:end]
+				placeholders := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
+				args := make([]any, 0, len(chunk))
+				for _, id := range chunk {
+					args = append(args, id)
+				}
+				// #nosec G202 -- placeholders contains only static "?,..." tokens.
+				result, err := tx.conn().ExecContext(ctx,
+					`DELETE FROM `+table+` WHERE espn_id IN (`+placeholders+`)`, args...)
+				if err != nil {
+					return fmt.Errorf("prune %s: %w", table, err)
+				}
+				affected, err := result.RowsAffected()
+				if err != nil {
+					return fmt.Errorf("prune %s: %w", table, err)
+				}
+				if affected > 0 {
+					removed = true
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return removed, nil
+}
+
+// staleESPNIDs returns the ESPN IDs stored in table that are absent from keep.
+func staleESPNIDs(
+	ctx context.Context,
+	conn queryer,
+	table string,
+	keep map[string]struct{},
+) ([]string, error) {
+	// #nosec G202 -- table is one of two static table names.
+	rows, err := conn.QueryContext(ctx, `SELECT espn_id FROM `+table)
+	if err != nil {
+		return nil, fmt.Errorf("read %s for prune: %w", table, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var stale []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan %s for prune: %w", table, err)
+		}
+		if _, ok := keep[id]; !ok {
+			stale = append(stale, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read %s for prune: %w", table, err)
+	}
+	return stale, nil
+}
+
 // NFLversePlayerIDByESPN returns the crosswalk row for one ESPN athlete ID.
 func (s *Store) NFLversePlayerIDByESPN(ctx context.Context, espnID string) (NFLversePlayerID, bool, error) {
 	var (

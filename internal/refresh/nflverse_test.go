@@ -342,6 +342,70 @@ func TestSyncNFLverseWritesTablesAndPublishesOnce(t *testing.T) {
 	assert.Len(t, publisher.seen(), 1)
 }
 
+func TestSyncNFLverseDropsRetiredPlayersAndPrunesStaleRows(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
+	store, week, _ := weekTestStore(t, now)
+
+	// A previous sync left a retired player's crosswalk and alias behind.
+	_, err := store.UpsertNFLversePlayerIDs(t.Context(), []db.NFLversePlayerID{{
+		ESPNID: "14856", GSISID: "00-0028830", PFRID: "AaitIs00", UpdatedAt: now.Add(-30 * 24 * time.Hour),
+	}})
+	require.NoError(t, err)
+	_, err = store.UpsertNFLversePlayerAliases(t.Context(), []db.NFLversePlayerAlias{
+		{ESPNID: "14856", NormName: "isaako aaitui", UpdatedAt: now.Add(-30 * 24 * time.Hour)},
+	})
+	require.NoError(t, err)
+
+	client := &fakeNFLverseClient{
+		players: []nflverse.Player{
+			{
+				GSISID: "00-0036900", PFRID: "ChasJa00", ESPNID: "4362628",
+				DisplayName: "Ja'Marr Chase", LastName: "Chase", FirstName: "Ja'Marr",
+				LatestTeam: "CIN", Position: "WR", LastSeason: 2026,
+			},
+			// A player who sat out the current season still belongs in the crosswalk.
+			{
+				GSISID: "00-0036442", PFRID: "BurrJo01", ESPNID: "3915511",
+				DisplayName: "Joe Burrow", LatestTeam: "CIN", Position: "QB", LastSeason: 2025,
+			},
+			// Retired well before last season, so the sync drops the row.
+			{
+				GSISID: "00-0028830", PFRID: "AaitIs00", ESPNID: "14856",
+				DisplayName: "Isaako Aaitui", LastName: "Aaitui", LatestTeam: "WSH",
+				Position: "NT", LastSeason: 2014,
+			},
+		},
+	}
+	service := New(Deps{Store: store, NFLverse: client, Logger: zerolog.Nop()})
+
+	changed, err := service.syncNFLverse(t.Context(), week, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	_, ok, err := store.NFLversePlayerIDByESPN(t.Context(), "4362628")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	_, ok, err = store.NFLversePlayerIDByESPN(t.Context(), "3915511")
+	require.NoError(t, err)
+	assert.True(t, ok, "a player one season back stays in the crosswalk")
+	_, ok, err = store.NFLversePlayerIDByESPN(t.Context(), "14856")
+	require.NoError(t, err)
+	assert.False(t, ok, "a retired player's crosswalk row is pruned")
+
+	aliases, err := store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{"14856", "4362628"})
+	require.NoError(t, err)
+	assert.Equal(t, []db.NFLversePlayerAlias{
+		{ESPNID: "4362628", NormName: "jamarr chase", UpdatedAt: now},
+	}, aliases)
+
+	// The second pass has nothing left to prune.
+	changed, err = service.syncNFLverse(t.Context(), week, now.Add(6*time.Hour))
+	require.NoError(t, err)
+	assert.False(t, changed)
+}
+
 func TestNFLverseStale(t *testing.T) {
 	t.Parallel()
 

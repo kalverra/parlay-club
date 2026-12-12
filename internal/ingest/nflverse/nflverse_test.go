@@ -85,6 +85,7 @@ func TestPlayersParsesSavedFixture(t *testing.T) {
 	assert.Equal(t, "14856", aaitui.ESPNID)
 	assert.Equal(t, "AaitIs00", aaitui.PFRID)
 	assert.Equal(t, "WSH", aaitui.LatestTeam)
+	assert.Equal(t, 2014, aaitui.LastSeason, "last_season marks the retired player")
 
 	// Active player Israel Abanikanda.
 	abanikanda, ok := byGSIS["00-0038389"]
@@ -93,6 +94,7 @@ func TestPlayersParsesSavedFixture(t *testing.T) {
 	assert.Equal(t, "AbanIs00", abanikanda.PFRID)
 	assert.Equal(t, "DAL", abanikanda.LatestTeam)
 	assert.Equal(t, "RB", abanikanda.Position)
+	assert.Equal(t, 2026, abanikanda.LastSeason)
 
 	// Player with distinct legal/common/football names (Chig Okonkwo, 00-0037809).
 	okonkwo, ok := byGSIS["00-0037809"]
@@ -129,6 +131,7 @@ func TestPlayersWithoutOptionalNameColumns(t *testing.T) {
 	assert.Empty(t, players[0].CommonFirstName)
 	assert.Empty(t, players[0].FootballName)
 	assert.Empty(t, players[0].LastName)
+	assert.Zero(t, players[0].LastSeason, "a missing last_season keeps every row")
 }
 
 func TestTeamStatsParsesSavedFixtureAndMapsAllTeams(t *testing.T) {

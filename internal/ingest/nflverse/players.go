@@ -21,6 +21,9 @@ type Player struct {
 	LastName        string
 	LatestTeam      string // ESPN abbreviation, after mapping
 	Position        string
+	// LastSeason is the most recent season the player appears in, or 0 when
+	// players.csv omits the column. Ingest uses it to drop retired players.
+	LastSeason int
 }
 
 var playerColumns = []string{
@@ -37,6 +40,7 @@ var optionalPlayerColumns = []string{
 	"common_first_name",
 	"football_name",
 	"last_name",
+	"last_season",
 }
 
 // Players fetches players.csv and returns one Player per row that carries both
@@ -60,11 +64,19 @@ func parsePlayers(body io.Reader) ([]Player, error) {
 		body,
 		playerColumns,
 		optionalPlayerColumns,
-		func(record []string, cols map[string]int, _ int) (Player, bool, error) {
+		func(record []string, cols map[string]int, line int) (Player, bool, error) {
 			gsisID := cell(record, cols, "gsis_id")
 			espnID := cell(record, cols, "espn_id")
 			if gsisID == "" || espnID == "" {
 				return Player{}, false, nil
+			}
+			lastSeason, err := parseOptionalInt(
+				optionalCell(record, cols, "last_season"),
+				"last_season",
+				line,
+			)
+			if err != nil {
+				return Player{}, false, err
 			}
 			return Player{
 				GSISID:          gsisID,
@@ -77,6 +89,7 @@ func parsePlayers(body io.Reader) ([]Player, error) {
 				LastName:        optionalCell(record, cols, "last_name"),
 				LatestTeam:      mapTeam(cell(record, cols, "latest_team")),
 				Position:        cell(record, cols, "position"),
+				LastSeason:      lastSeason,
 			}, true, nil
 		},
 	)

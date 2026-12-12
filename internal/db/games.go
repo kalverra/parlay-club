@@ -480,6 +480,61 @@ func (s *Store) SetGameSummary(
 	return false, nil
 }
 
+// PruneSettledWeeks deletes stored prices and clears injury blocks for prior
+// weeks whose games are all FINAL, and reports whether any row changed. The
+// current week never qualifies, and box scores stay for the Record Book.
+func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (bool, error) {
+	if currentWeekID == 0 {
+		return false, nil
+	}
+
+	changed := false
+	err := s.Tx(ctx, func(tx *Store) error {
+		const settledWeeks = `
+			SELECT week_id
+			FROM games
+			WHERE week_id < ?
+			GROUP BY week_id
+			HAVING COUNT(*) > 0
+				AND SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) = COUNT(*)`
+
+		result, err := tx.conn().ExecContext(ctx, `
+			DELETE FROM odds
+			WHERE game_id IN (
+				SELECT id FROM games WHERE week_id IN (`+settledWeeks+`)
+			)`, currentWeekID, GameFinal)
+		if err != nil {
+			return fmt.Errorf("prune settled odds: %w", err)
+		}
+		deleted, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("prune settled odds: %w", err)
+		}
+
+		result, err = tx.conn().ExecContext(ctx, `
+			UPDATE games SET injuries_json = NULL
+			WHERE injuries_json IS NOT NULL
+				AND week_id IN (`+settledWeeks+`)`, currentWeekID, GameFinal)
+		if err != nil {
+			return fmt.Errorf("clear settled injuries: %w", err)
+		}
+		cleared, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("clear settled injuries: %w", err)
+		}
+
+		changed = deleted > 0 || cleared > 0
+		if deleted > 0 && tx.txOddsDirty != nil {
+			tx.txOddsDirty.Store(true)
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
+}
+
 // LiveGameIDsWithSlipLegs returns the IDs of LIVE games in weekID that are
 // referenced by at least one slip leg.
 func (s *Store) LiveGameIDsWithSlipLegs(ctx context.Context, weekID int64) (map[string]bool, error) {

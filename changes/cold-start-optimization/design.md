@@ -209,7 +209,7 @@ Risk: high (Migration `0033` deletes historical rows from `api_responses`, `api_
 `games.injuries_json` and drops `lost_and_found`; an over-broad predicate could lose pre-kickoff replay data, so
 migration and replay tests must verify every retained row.)
 
-- [ ] Parse optional `last_season` in `internal/ingest/nflverse/players.go`, filter `syncNFLverse` in
+- [x] Parse optional `last_season` in `internal/ingest/nflverse/players.go`, filter `syncNFLverse` in
       `internal/refresh/nflverse.go` to keep players with `LastSeason == 0 || LastSeason >= week.Season-1` (replacing
       stale historical player/alias rows), and prune `odds` rows and `games.injuries_json` for settled prior-week
       `FINAL` games during refresh, with unit tests.

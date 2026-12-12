@@ -423,3 +423,72 @@ func TestGamesByIDsAndForWeeks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, emptyByWeeks)
 }
+
+func TestPruneSettledWeeksDropsPriorWeekFinalData(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	w7, err := store.UpsertWeek(ctx, 2026, 2, 7)
+	require.NoError(t, err)
+	w8, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+	w9, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+
+	addGame := func(id string, week db.Week, status db.GameStatus) {
+		t.Helper()
+		game, err := store.UpsertGame(ctx, db.Game{
+			ID: id, WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+			Kickoff: time.Date(2026, 11, 1, 18, 0, 0, 0, time.UTC), Status: status,
+		})
+		require.NoError(t, err)
+		changed, err := store.SetGameInjuries(ctx, game.ID, `[{"team":"BUF"}]`)
+		require.NoError(t, err)
+		assert.True(t, changed)
+		_, err = store.UpsertOdds(ctx, []db.Odds{{
+			GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF",
+			Side: "TEAM", Price: -150, FetchedAt: time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC),
+		}})
+		require.NoError(t, err)
+	}
+
+	addGame("settled-final", w7, db.GameFinal)
+	addGame("settled-scheduled", w8, db.GameScheduled)
+	addGame("current-final", w9, db.GameFinal)
+
+	changed, err := store.PruneSettledWeeks(ctx, w9.ID)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	settled, err := store.GameByID(ctx, "settled-final")
+	require.NoError(t, err)
+	assert.Nil(t, settled.InjuriesJSON, "a settled prior week loses its injury block")
+	rows, err := store.OddsForGame(ctx, "settled-final")
+	require.NoError(t, err)
+	assert.Empty(t, rows, "a settled prior week loses its stored prices")
+
+	unsettled, err := store.GameByID(ctx, "settled-scheduled")
+	require.NoError(t, err)
+	assert.NotNil(t, unsettled.InjuriesJSON, "a prior week with any open game keeps its injuries")
+	rows, err = store.OddsForGame(ctx, "settled-scheduled")
+	require.NoError(t, err)
+	assert.Len(t, rows, 1)
+
+	current, err := store.GameByID(ctx, "current-final")
+	require.NoError(t, err)
+	assert.NotNil(t, current.InjuriesJSON, "the current week keeps its injuries")
+	rows, err = store.OddsForGame(ctx, "current-final")
+	require.NoError(t, err)
+	assert.Len(t, rows, 1)
+
+	// Rerunning with nothing left to prune reports no change.
+	changed, err = store.PruneSettledWeeks(ctx, w9.ID)
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	changed, err = store.PruneSettledWeeks(ctx, 0)
+	require.NoError(t, err)
+	assert.False(t, changed)
+}

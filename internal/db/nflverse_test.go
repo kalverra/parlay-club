@@ -360,6 +360,51 @@ func TestUpsertNFLversePlayerWeeksIdempotentAndQuery(t *testing.T) {
 	assert.Empty(t, emptySeasonTypes)
 }
 
+func TestPruneNFLversePlayersRemovesStaleRows(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	now := time.Date(2026, time.November, 8, 12, 0, 0, 0, time.UTC)
+
+	_, err := store.UpsertNFLversePlayerIDs(t.Context(), []db.NFLversePlayerID{
+		{ESPNID: "4362628", GSISID: "00-0036900", PFRID: "ChasJa00", UpdatedAt: now},
+		{ESPNID: "4360635", GSISID: "00-0037809", PFRID: "OkonCh00", UpdatedAt: now},
+		{ESPNID: "14856", GSISID: "00-0028830", PFRID: "AaitIs00", UpdatedAt: now},
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertNFLversePlayerAliases(t.Context(), []db.NFLversePlayerAlias{
+		{ESPNID: "4362628", NormName: "jamarr chase", UpdatedAt: now},
+		{ESPNID: "14856", NormName: "isaako aaitui", UpdatedAt: now},
+	})
+	require.NoError(t, err)
+
+	// An empty keep list never wipes the tables.
+	changed, err := store.PruneNFLversePlayers(t.Context(), nil)
+	require.NoError(t, err)
+	assert.False(t, changed)
+	_, ok, err := store.NFLversePlayerIDByESPN(t.Context(), "14856")
+	require.NoError(t, err)
+	assert.True(t, ok)
+
+	changed, err = store.PruneNFLversePlayers(t.Context(), []string{"4362628", "4360635"})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	_, ok, err = store.NFLversePlayerIDByESPN(t.Context(), "14856")
+	require.NoError(t, err)
+	assert.False(t, ok, "the retired player's crosswalk row is gone")
+	aliases, err := store.NFLversePlayerAliasesForESPNIDs(t.Context(), []string{"14856", "4362628"})
+	require.NoError(t, err)
+	assert.Equal(t, []db.NFLversePlayerAlias{
+		{ESPNID: "4362628", NormName: "jamarr chase", UpdatedAt: now},
+	}, aliases)
+
+	// A second prune with the same keep set changes nothing.
+	changed, err = store.PruneNFLversePlayers(t.Context(), []string{"4362628", "4360635"})
+	require.NoError(t, err)
+	assert.False(t, changed)
+}
+
 func TestUpsertNFLversePlayerAliasesIdempotentAndQuery(t *testing.T) {
 	t.Parallel()
 

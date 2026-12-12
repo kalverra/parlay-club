@@ -38,6 +38,7 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 	if err != nil {
 		return false, fmt.Errorf("nflverse players: %w", err)
 	}
+	players = activeNFLversePlayers(players, week.Season)
 	teamStats, err := s.nflverse.TeamStats(ctx, week.Season)
 	if err != nil {
 		return false, fmt.Errorf("nflverse team stats: %w", err)
@@ -84,6 +85,10 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 		if err != nil {
 			return err
 		}
+		pruned, err := tx.PruneNFLversePlayers(ctx, activePlayerESPNIDs(players))
+		if err != nil {
+			return err
+		}
 		teamChanged, err := tx.UpsertNFLverseTeamWeeks(ctx, teamRows)
 		if err != nil {
 			return err
@@ -92,7 +97,7 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 		if err != nil {
 			return err
 		}
-		changed = idChanged || aliasChanged || teamChanged || playerChanged
+		changed = idChanged || aliasChanged || pruned || teamChanged || playerChanged
 		return tx.RecordSync(ctx, NFLverseSource(week.Season), now, nil)
 	})
 	if err != nil {
@@ -107,6 +112,44 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 		s.publishWeek(ctx, week.ID)
 	}
 	return changed, nil
+}
+
+// nflverseRetiredSeasonGap is how many seasons past the current one a player's
+// last season may fall before the crosswalk drops the row.
+const nflverseRetiredSeasonGap = 1
+
+// activeNFLversePlayers drops players whose last_season is older than the
+// current season minus one. A missing last_season (0) keeps the row, so
+// synthetic fixtures and older CSV shapes stay valid.
+func activeNFLversePlayers(players []nflverse.Player, season int) []nflverse.Player {
+	if season <= 0 {
+		return players
+	}
+	active := make([]nflverse.Player, 0, len(players))
+	for _, p := range players {
+		if p.LastSeason == 0 || p.LastSeason >= season-nflverseRetiredSeasonGap {
+			active = append(active, p)
+		}
+	}
+	return active
+}
+
+// activePlayerESPNIDs returns the distinct ESPN IDs in players, the keep set for
+// pruning stale crosswalk and alias rows.
+func activePlayerESPNIDs(players []nflverse.Player) []string {
+	seen := make(map[string]struct{}, len(players))
+	ids := make([]string, 0, len(players))
+	for _, p := range players {
+		if p.ESPNID == "" {
+			continue
+		}
+		if _, ok := seen[p.ESPNID]; ok {
+			continue
+		}
+		seen[p.ESPNID] = struct{}{}
+		ids = append(ids, p.ESPNID)
+	}
+	return ids
 }
 
 func buildNFLversePlayerIDs(
