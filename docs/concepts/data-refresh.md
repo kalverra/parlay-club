@@ -50,9 +50,9 @@ credits. Health (`/healthz`, `/readyz`), static files, and the sign-in screens (
 and never call `Kick()`.
 
 `Kick()` returns immediately and normally runs **free/unmetered sources only** (omitting `odds:lines` and props). Its
-work detaches from the request with `context.WithoutCancel`, so a finished response does not cancel a sync, and every
-source gets its own 30 second timeout. Tests wait for the background work through a `WaitGroup`; the server waits only
-at shutdown.
+work detaches from the request with `context.WithoutCancel`, so a finished response does not cancel a sync. Fast and
+weather sources get a 30-second timeout, and `nflverse` gets a 90-second bulk timeout. Tests wait for the background
+work through a `WaitGroup`; the server waits only at shutdown.
 
 On the first authenticated full-page `GET` that enters a game-day pre-fill window (`gameDayPrefillWindow`: at or after
 6:00 AM `America/New_York` on a calendar date with at least one upcoming non-`FINAL` game), `Kick()` checks
@@ -75,16 +75,14 @@ followed by all free sources plus `odds:lines`, waits for every source it starts
 `RunPrefill(ctx)` is the game-day pre-fill sweep, invoked automatically once per Eastern game date by `Kick()` or on
 demand via the optional `POST /internal/prefill` endpoint (with a 2-minute timeout linked to server shutdown). It warms
 the scoreboard, `odds:lines` (with a 15-minute idempotency window so retries do not double-spend), all free sources
-(`weather`, `espn:summary`, unique week-team `espn:roster`, `grade`, and slip-leg `espn:gamelog`, bounded to 4
-concurrent workers), and Parlay-only bulk props (`odds:props:{gameID}`) scoped to today's upcoming non-`FINAL` games in
-`America/New_York` (`upcomingGamesOnDate`, bounded to 4 concurrent workers, 15-minute idempotency, skipping kicked-off
-or `FINAL` games and The Odds API `EventProps` enrichment/fallback). Scoping automatic prop warming to the current game
-date avoids spending credits on future game days during multi-day holiday and playoff weeks. When `RunPrefill` is
-invoked on a non-game day with no upcoming games today (for example, manually via `POST /internal/prefill`), it falls
-back to all upcoming non-`FINAL` games in the week. When it completes without shutting down and either succeeds or syncs
-at least some odds (`LinesSynced || PropsSynced > 0`), it records `prefill:gameday` in `sync_state`, so an optional
-Cloud Scheduler hit to `POST /internal/prefill` also marks that Eastern date done for subsequent page loads. It returns
-a `PrefillReport` JSON summary.
+through the three-lane scheduler, and Parlay-only bulk props (`odds:props:{gameID}`) scoped to today's upcoming
+non-`FINAL` games in `America/New_York` (`upcomingGamesOnDate`, 4 workers, 15-minute idempotency, skipping started or
+`FINAL` games and The Odds API fallback). Scoping automatic prop warming to the current game date avoids spending
+credits on future game days during multi-day holiday and playoff weeks. When `RunPrefill` is invoked on a non-game day
+with no upcoming games today (e.g., manually via `POST /internal/prefill`), it falls back to all upcoming non-`FINAL`
+games in the week. When it completes without shutting down and succeeds or syncs odds
+(`LinesSynced || PropsSynced > 0`), it records `prefill:gameday` in `sync_state` and returns a `PrefillReport` JSON
+summary.
 
 Pick-time views on `OPEN` slips trigger refreshes asynchronously, while explicit user actions run synchronously with a
 10-second timeout; both share the same single-flight deduplication, staleness windows, and failure backoff as background
@@ -134,15 +132,20 @@ syncs:
 2. Sync `espn:scoreboard` first, because it may add or change the week's games.
 3. Read the week's games again. Inside `Kick()`, check `maybeRunGameDayPrefill`: on the first visit in a game-day
    pre-fill window (`06:00+ America/New_York` while at least one non-`FINAL` game on today's Eastern date has not yet
-   kicked off) when `prefill:gameday` is stale, `Kick()` runs `RunPrefill()` (which runs `odds:lines`, free sources, and
-   Parlay-only bulk props scoped to today's upcoming games, or all upcoming week games when invoked on a non-game day).
-   Otherwise `Kick()` runs `freeSourcesFor` only: one weather source per game, one `espn:summary:{gameID}` and deduped
-   week-team `espn:roster:{teamID}` per non-`FINAL` game, the `nflverse:season:{year}` source, the `grade` source, and
-   `espn:gamelog:{athleteID}` for any matched athletes on current-week slip legs. `RunOnce()` runs `freeSourcesFor` plus
-   `odds:lines`.
-4. Prune settled prior weeks (`PruneSettledWeeks`): for weeks before the current week where every game is `FINAL`,
+   kicked off) when `prefill:gameday` is stale, `Kick()` runs `RunPrefill()`. Otherwise `Kick()` runs `freeSourcesFor`
+   only (`weather`, `espn:summary:{gameID}`, deduped week-team `espn:roster:{teamID}` for non-`FINAL` games,
+   `nflverse:season:{year}`, `grade`, and `espn:gamelog:{athleteID}` for current-week slip legs). `RunOnce()` runs
+   `freeSourcesFor` plus `odds:lines`.
+4. `Kick()`, `RunPrefill()`, and `RunOnce()` route sources through `runScheduledSources` across three concurrent lanes:
+   - **Fast (`laneFast`):** 4-worker pool (`fastSourceConcurrency`), 30s timeout, for ESPN summaries, rosters, gamelogs,
+     `grade`, and `odds:lines` (`RunOnce`).
+   - **Weather (`laneWeather`):** 1 serialized worker, 30s timeout, with skip-aware Open-Meteo pacing (250ms gap after
+     an executed fetch when another weather source remains; 0ms if indoor, >48h out, or fresh; disabled in sandbox).
+   - **Bulk (`laneBulk`):** 1 isolated worker for `nflverse:season:{year}` with a 90s source timeout
+     (`bulkSyncTimeout`).
+5. Prune settled prior weeks (`PruneSettledWeeks`): for weeks before the current week where every game is `FINAL`,
    delete `odds` rows and clear `games.injuries_json` to `NULL`, leaving `boxscore_json` and the current week intact.
-5. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) with a 45-second timeout once the pass's sources
+6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) with a 45-second timeout once the pass's sources
    finish. It checks the settled-data watermark first and recomputes only when a game becomes `FINAL`, nflverse updates,
    or a newer `espn:summary:*` archive row advances `MAX(id)`.
 
@@ -165,10 +168,11 @@ clock and does not rerun the morning. See [Sandbox replay](../reference/sandbox-
 ## Archive
 
 Each source labels its requests with `archive.WithKey(ctx, src.key)` in `refresh`, using the same string it writes to
-`sync_state`. The shared ingest client in `cmd/server` wraps its transport with `archive.Transport`, which saves
-successful `odds:*`, `espn:summary:*`, and `espn:roster:*` responses under that key before the client parses them
-(replacing older `espn:summary:*` rows in place), while logging timing only and skipping bodies for `espn:scoreboard`,
-`espn:gamelog:*`, and `weather:*`. See [Response archive](archive.md).
+`sync_state`. `ingestClient` wraps its transport with `archive.Transport`, which saves successful `odds:*`,
+`espn:summary:*`, and `espn:roster:*` responses under that key before the client parses them (replacing older
+`espn:summary:*` rows in place), while logging timing only and skipping bodies for `espn:scoreboard`, `espn:gamelog:*`,
+and `weather:*`. On free clients, `retry.Transport` sits outside `archive.Transport`, so only the final 2xx response is
+archived. See [Response archive](archive.md).
 
 The save sits beside the sync, not inside its transaction. A failed archive write is logged and dropped, so it never
 fails a sync or changes the parsed rows. Parlay API's free `/events` list and paid `/odds` call both use `odds:lines`.
@@ -300,9 +304,16 @@ or game selection targets at most that one game.
 
 ## Failure and backoff
 
-A failed fetch or write logs the error, keeps the old rows, leaves `fetched_at` unchanged, and pauses that source for 5
-minutes. The pause lives in memory, keyed by source key, so one bad forecast does not pause the slate or the lines. A
-successful run clears it. The server never records a failure in the database.
+Free ingest clients (`espn`, `weather`, `nflverse`) wrap their transports in `retry.Transport` (`internal/ingest/retry`)
+with per-attempt timeouts (10s on `freeIngestClient`; 45s on `bulkClient` for `nflverse`). Eligible `GET` requests with
+empty bodies retry up to 2 times (3 attempts) on `429`, `5xx`, or transient network/attempt-timeout errors, using
+exponential backoff (250ms–3s) or `Retry-After` on `429`/`503` (capped at 3s). Retries abort at once if the parent
+context cancels or the delay exceeds the remaining deadline. **Metered odds clients (Parlay API and The Odds API) use
+the non-retrying `ingestClient` (10s timeout) and never retry automatically**, preventing duplicate credit spend.
+
+If retries are exhausted (or skipped), a failed fetch or write logs the error, keeps the old rows, leaves `fetched_at`
+unchanged, and pauses that source for 5 minutes. The pause lives in memory, keyed by source key, so one bad forecast
+does not pause the slate or the lines. A successful run clears it. The server never records a failure in the database.
 
 A source's row writes run inside one transaction, so a failure part way through leaves no partial rows. A sync that
 succeeds with no row changes still records `fetched_at`, so a repeated response is not fetched again until the next
@@ -317,8 +328,9 @@ keeps the whole stop inside Cloud Run's 10 second kill window, and no sync can w
 
 - `Kick()` returns at once once a stop has begun, so a page load during the drain starts no new pass. The stop check and
   the goroutine start happen together, so no pass can slip in just after the wait begins.
-- Every source's context cancels on the stop, so a fetch already in flight ends instead of waiting out its 30 second
-  timeout. That counts as a stop, not a failure: it logs no outage and leaves no failure backoff behind.
+- Every source's context cancels on the stop, so an in-flight fetch, retry backoff, or weather pace sleep ends at once
+  instead of waiting out its timeout. That counts as a stop, not a failure: it logs no outage and leaves no failure
+  backoff behind.
 - The drain still runs when the HTTP drain expires, because a sync mid-write is the worst thing to leave open while the
   database closes.
 - A source that ignores its context past the caller's deadline makes `Shutdown` return `context.DeadlineExceeded` and

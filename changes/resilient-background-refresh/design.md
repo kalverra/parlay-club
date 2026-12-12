@@ -275,6 +275,6 @@ pacing, and drain behavior.)
       `runScheduledSources` (4-worker fast pool, serialized weather worker with skip-aware `weatherPace`, isolated bulk
       lane), disable weather pace in `cmd/server/sandbox.go`, and add unit tests for concurrency caps, skip-aware
       weather pacing, bulk timeout isolation, and shutdown cancellation.
-- [ ] Update `docs/concepts/data-refresh.md` to document the three-lane scheduler (`Kick`, `RunPrefill`, `RunOnce`),
+- [x] Update `docs/concepts/data-refresh.md` to document the three-lane scheduler (`Kick`, `RunPrefill`, `RunOnce`),
       Open-Meteo pacing, `nflverse`'s 90s bulk source timeout / 45s per-attempt HTTP timeout, and free-source transient
       retry rules (explicitly excluding metered odds calls).
