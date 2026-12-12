@@ -118,7 +118,7 @@ func TestHubBannerWaitsOnTheRest(t *testing.T) {
 		"a waiting viewer has no finalize action")
 }
 
-func TestHubBannerSaysReadyToPlace(t *testing.T) {
+func TestHubBannerOmittedOnceLockedPreKickoff(t *testing.T) {
 	t.Parallel()
 
 	fixture := hubFixture(t, 2)
@@ -131,8 +131,9 @@ func TestHubBannerSaysReadyToPlace(t *testing.T) {
 
 	body := hubBody(t, fixture, fixture.slip.ID)
 
-	assert.Contains(t, body, "Ready to place")
-	assert.Contains(t, body, "Slip is finalized. Place your bet and mark it placed.")
+	assert.NotContains(t, body, "Ready to place")
+	assert.NotContains(t, body, "ui-next-card")
+	assert.Contains(t, body, `id="slip-export"`)
 }
 
 func TestHubBannerShowsTheGrade(t *testing.T) {
@@ -197,14 +198,14 @@ func TestHubBannerHidesTheDeadlineOnceFinalized(t *testing.T) {
 
 	body := hubBody(t, fixture, fixture.slip.ID)
 
-	assert.Contains(t, body, "Ready to place")
+	assert.NotContains(t, body, "Ready to place")
 	assert.NotContains(t, body, "Picks close for")
 }
 
-// TestHubLeadsWithTheExportCardOnceEveryoneLocks checks that the export step
-// puts the card above the step banner with its prices note, so the hand-off is
-// the first thing the person sees.
-func TestHubLeadsWithTheExportCardOnceEveryoneLocks(t *testing.T) {
+// TestHubEmbedsTheExportFooterOnceEveryoneLocks checks that a pre-kickoff
+// locked slip renders #slip-export inside the unified #slip-panel card with its
+// prices note and no Next banner.
+func TestHubEmbedsTheExportFooterOnceEveryoneLocks(t *testing.T) {
 	t.Parallel()
 
 	fixture := hubFixture(t, 2)
@@ -222,14 +223,14 @@ func TestHubLeadsWithTheExportCardOnceEveryoneLocks(t *testing.T) {
 
 	body := html.UnescapeString(hubBody(t, fixture, fixture.slip.ID))
 
-	assert.Contains(t, body, "Ready to place")
+	assert.NotContains(t, body, "Ready to place")
 	assert.Contains(t, body, "Prices may have moved since")
 	assert.Contains(t, body, exportFetched.Format("3:04 PM")+" UTC")
 	assert.NotContains(t, body, "Links as of")
 	assert.Less(t,
-		strings.Index(body, `id="slip-export"`),
 		strings.Index(body, `id="slip-panel"`),
-		"the export card comes before the step banner")
+		strings.Index(body, `id="slip-export"`),
+		"the export footer sits inside the unified slip panel")
 }
 
 // TestHubNudgesThePeopleStillPicking checks the waiting step's share-sheet

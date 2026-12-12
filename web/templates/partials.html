@@ -756,6 +756,302 @@
         </button>
       </form>
     {{end}}
+  {{else if eq .Slip.Status "LOCKED"}}
+    {{if gt (len .Siblings) 1}}
+      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+        {{range .Siblings}}
+          <a
+            href="/slips/{{.ID}}"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition {{if .Current}}bg-accent text-accent-ink shadow-sm{{else}}border border-line-strong bg-surface-2 text-ink-muted hover:text-ink{{end}}"
+            {{if .Current}}aria-current="page"{{end}}
+          >
+            <span>{{.Name}}</span>
+            <span class="{{if .Current}}opacity-80{{else}}text-ink-subtle{{end}}">({{.Summary}})</span>
+          </a>
+        {{end}}
+        <a
+          href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+          class="inline-flex shrink-0 items-center rounded-lg border border-dashed border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:border-ink-muted hover:text-ink"
+        >
+          + New slip
+        </a>
+      </nav>
+    {{end}}
+
+    <div class="ui-slip-card overflow-hidden p-0">
+      <header class="p-3.5 sm:p-4">
+        <div class="flex items-start justify-between gap-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+              <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-ink">
+                {{.Slip.Status}}
+              </span>
+              {{if .Slip.ScopeBadge}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {{.Slip.ScopeBadge}}
+                </span>
+              {{end}}
+            </div>
+            <p class="mt-1 text-xs text-ink-muted">
+              {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}}/member
+              {{if le (len .Siblings) 1}}
+                <span aria-hidden="true">&middot;</span>
+                <a href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}" class="font-medium text-ink hover:underline">+ New slip</a>
+              {{end}}
+            </p>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            {{if .Slip.ShareURL}}
+              <button
+                type="button"
+                class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                data-share-open
+                data-share-url="{{.Slip.ShareURL}}"
+                data-share-title="{{.Slip.Name}}"
+                aria-haspopup="dialog"
+                aria-controls="slip-share-dialog"
+              >
+                Share
+              </button>
+            {{end}}
+            <details class="relative" data-slip-overflow>
+              <summary
+                aria-label="More slip actions"
+                class="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-ink hover:border-accent"
+              >
+                &#8943;
+              </summary>
+              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
+                {{if .Slip.CanReopen}}
+                  <form
+                    hx-post="/slips/{{.Slip.ID}}/reopen"
+                    hx-target="#slip-panel"
+                    hx-swap="outerHTML"
+                    {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
+                  >
+                    <button
+                      type="submit"
+                      class="block w-full px-3 py-2 text-left text-xs font-medium text-ink hover:bg-surface-2"
+                    >
+                      Reopen to edit
+                    </button>
+                  </form>
+                {{end}}
+                <a
+                  href="/slips/{{.Slip.ID}}/manage"
+                  class="block px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                >
+                  Manage slip
+                </a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+
+      {{if or .Slip.HasCombinedOdds .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
+        <div class="space-y-2.5 border-t border-line px-3.5 py-2.5 sm:px-4" data-slip-review>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              {{if .Slip.HasCombinedOdds}}
+                <span
+                  class="text-sm font-semibold text-ink tabular-nums"
+                  data-slip-combined-odds
+                  {{if .Slip.CombinedImplied}}title="{{.Slip.CombinedImplied}} implied"{{end}}
+                >{{.Slip.CombinedOdds}} combined</span>
+              {{end}}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              {{if .Slip.Review.Parlay.Has}}
+                <details class="relative" data-parlay-grade="{{.Slip.Review.Parlay.Letter}}">
+                  <summary
+                    class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Slip.Review.Parlay.Class}}"
+                    title="Parlay grade"
+                  >
+                    <span>{{.Slip.Review.Parlay.Letter}} &middot; {{.Slip.Review.Parlay.Score}}</span>
+                  </summary>
+                  <div class="absolute right-0 z-20 mt-1.5 w-72 max-w-[calc(100vw-3rem)] rounded-lg border border-line-strong bg-surface px-3 py-2 shadow-xl" data-parlay-receipt>
+                    <div class="flex items-start justify-between gap-2">
+                      {{if .Slip.Review.Parlay.Verdict}}<p class="text-xs font-medium text-ink">{{.Slip.Review.Parlay.Verdict}}</p>{{else}}<span></span>{{end}}
+                      {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
+                    </div>
+                    <ul class="mt-2 space-y-1 text-xs">
+                      {{range .Slip.Review.Parlay.Rows}}
+                        <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
+                          {{template "slip-review-row" .}}
+                        </li>
+                      {{end}}
+                    </ul>
+                  </div>
+                </details>
+              {{end}}
+              {{if .Slip.Review.Pacing.Line}}
+                <div class="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-muted" data-pacing{{if .Slip.Review.Pacing.Note}} title="{{.Slip.Review.Pacing.Note}}"{{end}}>
+                  <span class="font-medium text-ink" data-pacing-line>{{.Slip.Review.Pacing.Line}}</span>
+                  {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
+                </div>
+              {{end}}
+            </div>
+          </div>
+
+          {{if .Slip.Review.Lints}}
+            <section id="construction-review" class="space-y-2" data-construction-review>
+              {{range .Slip.Review.Lints}}
+                <article
+                  class="rounded-lg border px-3 py-2 {{.Class}}"
+                  data-lint="{{.Code}}"
+                  data-lint-severity="{{.SeverityKey}}"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
+                    {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
+                  </div>
+                  <p class="mt-1 text-sm font-medium">{{.Title}}</p>
+                  <p class="mt-0.5 text-xs">{{.Detail}}</p>
+                  {{if .Legs}}
+                    <ul class="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      {{range .Legs}}
+                        <li>
+                          <a
+                            href="#slip-leg-{{.LegID}}"
+                            class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
+                          >
+                            {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
+                          </a>
+                        </li>
+                      {{end}}
+                    </ul>
+                  {{end}}
+                </article>
+              {{end}}
+            </section>
+          {{end}}
+        </div>
+      {{end}}
+
+      {{if .RiskVotes.Has}}
+        <div class="border-t border-line px-3.5 py-2 sm:px-4" data-risk-vote data-risk-resolved="{{.RiskVotes.Resolved}}">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Slip risk vibe</span>
+              <span class="text-xs text-ink-muted">
+                {{if .RiskVotes.Voted}}Group: <strong class="font-semibold text-ink">{{.RiskVotes.ResolvedLabel}}</strong>{{else}}Default: <strong class="font-semibold text-ink">{{.RiskVotes.ResolvedLabel}}</strong>{{end}}
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5" aria-label="Final slip risk vote">
+              {{range .RiskVotes.Options}}
+                <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs {{if .Winner}}border-line-strong bg-surface-2 font-semibold text-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}}">
+                  <span>{{.Label}}</span>
+                  <span class="tabular-nums">{{.Count}}</span>
+                </span>
+              {{end}}
+            </div>
+          </div>
+        </div>
+      {{end}}
+
+      {{range .Slip.Members}}
+        <section class="border-t border-line">
+          <div class="ui-ticket-header flex items-center justify-between gap-2 px-3.5 py-2 sm:px-4">
+            <div class="flex min-w-0 items-center gap-2">
+              {{template "avatar" .User}}
+              <p class="truncate text-sm font-medium text-ink">
+                {{.User.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
+                <span class="text-xs font-normal text-ink-muted">&middot; {{.LegCount}}/{{$.Slip.LegsPerMember}}</span>
+              </p>
+            </div>
+            {{if and (gt (len $.Slip.Members) 1) .Placed}}
+              <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-medium text-positive-ink">
+                Placed &#10003;
+              </span>
+            {{end}}
+          </div>
+
+          <ul class="ui-ticket-rows">
+            {{range .Legs}}
+              {{$leg := .}}
+              <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-2.5 px-3.5 py-2.5 sm:px-4">
+                <div class="flex min-w-0 flex-1 items-start gap-2.5">
+                  {{- if .PlayerHeadshot -}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                  {{- else if .TeamLogo -}}
+                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                  {{- else if .PlayerInitials -}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                  {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
+                    {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
+                  {{- end -}}
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      {{template "side-badge" .}}
+                      <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                    </div>
+                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                      <span class="ui-odds">{{.Odds}}</span>
+                      {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                      {{if .Votes.Has}}
+                        <span class="flex items-center gap-1" data-votes>
+                          <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">
+                            &uarr; {{.Votes.Up}}
+                          </span>
+                          <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">
+                            &darr; {{.Votes.Down}}
+                          </span>
+                        </span>
+                      {{end}}
+                      {{template "leg-review-pills" .Review}}
+                      {{if ne .Result "PENDING"}}
+                        {{if .CanGrade}}
+                          <details class="relative">
+                            <summary
+                              class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
+                              title="Grade this leg"
+                            >
+                              {{resultLabel .Result .GradedBy}}
+                            </summary>
+                            <ul
+                              class="absolute right-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl"
+                            >
+                              {{range list "PENDING" "WON" "LOST" "PUSH" "VOID"}}
+                                <li>
+                                  <form
+                                    hx-put="/legs/{{$leg.ID}}/result"
+                                    hx-target="#slip-panel"
+                                    hx-swap="outerHTML"
+                                  >
+                                    <input type="hidden" name="result" value="{{.}}">
+                                    <button
+                                      type="submit"
+                                      class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-ink{{else}}text-ink{{end}} hover:bg-surface-2"
+                                    >
+                                      {{.}}
+                                    </button>
+                                  </form>
+                                </li>
+                              {{end}}
+                            </ul>
+                          </details>
+                        {{else}}
+                          <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                            {{resultLabel .Result .GradedBy}}
+                          </span>
+                        {{end}}
+                      {{end}}
+                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                    </div>
+                  </div>
+                </div>
+              </li>
+            {{else}}
+              <li class="ui-ticket-row px-3.5 py-2.5 text-sm text-ink-subtle sm:px-4">No legs yet.</li>
+            {{end}}
+          </ul>
+        </section>
+      {{end}}
+
+      {{template "slip-export" .Export}}
+    </div>
   {{else}}
   {{if ne .Slip.Status "GRADED"}}
     <section class="ui-next-card p-4">
@@ -1309,21 +1605,184 @@
 <div
   id="slip-export"
   hx-get="/slips/{{.SlipID}}/export"
-  hx-trigger="slip-updated from:body"
+  {{if or (not .Locked) (not .Inline)}}hx-trigger="slip-updated from:body"{{end}}
   hx-swap="outerHTML"
+  {{if and .Locked .Inline}}class="space-y-2.5 border-t-2 border-line bg-surface-2/60 p-3.5 sm:p-4"{{end}}
 >
   {{if .Locked}}
-    <section class="ui-card space-y-2 p-3">
-      <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-        <h2 class="text-sm font-semibold text-ink">Export</h2>
-        {{if .LinesAtISO}}
-          <p class="text-[11px] text-ink-subtle">
-            Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
-          </p>
-        {{end}}
-      </div>
+    {{if not .Inline}}
+      <section class="ui-card space-y-2 p-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+          <h2 class="text-sm font-semibold text-ink">Export</h2>
+          {{if .LinesAtISO}}
+            <p class="text-[11px] text-ink-subtle">
+              Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
+            </p>
+          {{end}}
+        </div>
+    {{end}}
 
-      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-placed-bar>
+      {{if .Protection.Show}}
+        <div class="rounded-lg border px-2.5 py-1.5 text-xs {{.Protection.BadgeClass}}" data-protection-advice="{{.Protection.Verdict}}">
+          <p class="font-semibold">{{.Protection.Headline}}</p>
+          <p class="mt-0.5 opacity-90">{{.Protection.Summary}}</p>
+        </div>
+      {{end}}
+
+      {{if and .Inline .AllBooksCombined}}
+        <div class="space-y-1.5">
+          <div class="flex flex-wrap items-center gap-1.5">
+            {{range .Books}}
+              <a
+                href="{{.OpenURL}}"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-2.5 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
+              >
+                {{if .LogoAsset}}
+                  <img
+                    src="{{asset .LogoAsset}}"
+                    alt=""
+                    width="16"
+                    height="16"
+                    class="h-4 w-4 shrink-0 rounded-sm"
+                  >
+                {{end}}
+                <span class="truncate">Open in {{.Label}}</span>
+                <span aria-hidden="true" class="shrink-0 opacity-75">↗</span>
+              </a>
+            {{end}}
+            <label for="slip-export-text" class="sr-only">Slip as text</label>
+            <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
+            <button
+              type="button"
+              data-copy-target="#slip-export-text"
+              class="inline-flex shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-xs font-medium text-ink hover:border-accent"
+            >
+              Copy slip as text
+            </button>
+          </div>
+          {{range .Books}}
+            {{range .Linked}}
+              {{if .LineMoved}}
+                <p class="px-1 text-xs text-warning-ink">{{.Selection}}: {{.DriftNote}}</p>
+              {{end}}
+            {{end}}
+            {{if .Manual}}
+              <ul class="space-y-1 text-xs text-ink-muted">
+                {{range .Manual}}
+                  <li class="rounded-md border border-line bg-surface px-2.5 py-1.5">
+                    <span class="font-medium text-ink">{{.Selection}}</span>
+                    <span class="block">{{.Note}}</span>
+                  </li>
+                {{end}}
+              </ul>
+            {{end}}
+          {{end}}
+        </div>
+      {{else}}
+        <div class="space-y-2">
+          {{range .Books}}
+            <div class="space-y-1.5">
+              {{if .OpenURL}}
+                <a
+                  href="{{.OpenURL}}"
+                  target="_blank"
+                  rel="noopener"
+                  class="flex w-full items-center justify-between gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+                >
+                  <span class="flex items-center gap-2">
+                    {{if .LogoAsset}}
+                      <img
+                        src="{{asset .LogoAsset}}"
+                        alt=""
+                        width="20"
+                        height="20"
+                        class="h-5 w-5 shrink-0 rounded"
+                      >
+                    {{end}}
+                    <span>Open in {{.Label}}</span>
+                  </span>
+                  <span aria-hidden="true" class="text-xs opacity-75">↗</span>
+                </a>
+                {{range .Linked}}
+                  {{if .LineMoved}}
+                    <p class="px-1 text-xs text-warning-ink">{{.Selection}}: {{.DriftNote}}</p>
+                  {{end}}
+                {{end}}
+              {{else}}
+                <div class="rounded-lg border border-line bg-surface px-2.5 py-2">
+                  <div class="flex items-center gap-1.5">
+                    {{if .LogoAsset}}
+                      <img
+                        src="{{asset .LogoAsset}}"
+                        alt=""
+                        width="16"
+                        height="16"
+                        class="h-4 w-4 shrink-0 rounded-sm"
+                      >
+                    {{end}}
+                    <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</h3>
+                  </div>
+                  {{if .Linked}}
+                    <ol class="mt-1.5 space-y-1">
+                      {{range $index, $link := .Linked}}
+                        <li>
+                          <a
+                            href="{{$link.URL}}"
+                            target="_blank"
+                            rel="noopener"
+                            class="flex items-center justify-between gap-2 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-ink hover:border-accent"
+                          >
+                            <span class="min-w-0">
+                              <span class="flex min-w-0 items-center gap-1.5">
+                                <span class="shrink-0 text-xs text-ink-muted">{{inc $index}}.</span>
+                                <span class="min-w-0 truncate">{{$link.Selection}}</span>
+                              </span>
+                              {{if $link.LineMoved}}
+                                <span class="mt-0.5 block text-xs text-warning-ink">{{$link.DriftNote}}</span>
+                              {{end}}
+                            </span>
+                            <span class="ui-odds shrink-0">{{$link.Price}}</span>
+                          </a>
+                        </li>
+                      {{end}}
+                    </ol>
+                  {{end}}
+                  {{if and (not .Linked) (not .Manual)}}
+                    <p class="mt-1 text-xs text-ink-subtle">No picks for this book yet.</p>
+                  {{end}}
+                </div>
+              {{end}}
+
+              {{if .Manual}}
+                <ul class="space-y-1 text-xs text-ink-muted">
+                  {{range .Manual}}
+                    <li class="rounded-md border border-line bg-surface px-2.5 py-1.5">
+                      <span class="font-medium text-ink">{{.Selection}}</span>
+                      <span class="block">{{.Note}}</span>
+                    </li>
+                  {{end}}
+                </ul>
+              {{end}}
+            </div>
+          {{end}}
+        </div>
+
+        <div>
+          <label for="slip-export-text" class="sr-only">Slip as text</label>
+          <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
+          <button
+            type="button"
+            data-copy-target="#slip-export-text"
+            class="w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
+          >
+            Copy slip as text
+          </button>
+        </div>
+      {{end}}
+
+      <div class="rounded-lg border border-line bg-surface px-3 py-2" data-placed-bar>
         <div class="flex items-center justify-between gap-2">
           <div class="min-w-0">
             <p class="text-xs font-semibold text-ink">
@@ -1331,7 +1790,7 @@
             </p>
             <div class="mt-1 flex flex-wrap gap-1">
               {{range .PlacedMembers}}
-                <span class="rounded-full border px-2 py-0.5 text-[11px] {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-ink-muted{{end}}">
+                <span class="rounded-full border px-2 py-0.5 text-[11px] {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}}">
                   {{.Name}}{{if .Placed}} ✓{{end}}
                 </span>
               {{end}}
@@ -1362,7 +1821,7 @@
                   hx-target="#wager-dialog-body"
                   hx-swap="innerHTML"
                   data-wager-trigger
-                  class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-accent"
+                  class="rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-ink hover:border-accent"
                 >
                   {{.ViewerWagerSummary}} &#9998;
                 </button>
@@ -1373,7 +1832,7 @@
                   hx-target="#wager-dialog-body"
                   hx-swap="innerHTML"
                   data-wager-trigger
-                  class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
+                  class="rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
                 >
                   Log wager
                 </button>
@@ -1383,113 +1842,15 @@
         </div>
       </div>
 
-      {{if .Protection.Show}}
-        <div class="rounded-lg border px-2.5 py-1.5 text-xs {{.Protection.BadgeClass}}" data-protection-advice="{{.Protection.Verdict}}">
-          <p class="font-semibold">{{.Protection.Headline}}</p>
-          <p class="mt-0.5 opacity-90">{{.Protection.Summary}}</p>
-        </div>
+      {{if and .Inline .LinesAtISO}}
+        <p class="text-[11px] text-ink-subtle">
+          Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
+        </p>
       {{end}}
 
-      <div class="space-y-2">
-        {{range .Books}}
-          <div class="space-y-1.5">
-            {{if .OpenURL}}
-              <a
-                href="{{.OpenURL}}"
-                target="_blank"
-                rel="noopener"
-                class="flex w-full items-center justify-between gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
-              >
-                <span class="flex items-center gap-2">
-                  {{if .LogoAsset}}
-                    <img
-                      src="{{asset .LogoAsset}}"
-                      alt=""
-                      width="20"
-                      height="20"
-                      class="h-5 w-5 shrink-0 rounded"
-                    >
-                  {{end}}
-                  <span>Open in {{.Label}}</span>
-                </span>
-                <span aria-hidden="true" class="text-xs opacity-75">↗</span>
-              </a>
-              {{range .Linked}}
-                {{if .LineMoved}}
-                  <p class="px-1 text-xs text-warning-ink">{{.Selection}}: {{.DriftNote}}</p>
-                {{end}}
-              {{end}}
-            {{else}}
-              <div class="rounded-lg border border-line px-2.5 py-2">
-                <div class="flex items-center gap-1.5">
-                  {{if .LogoAsset}}
-                    <img
-                      src="{{asset .LogoAsset}}"
-                      alt=""
-                      width="16"
-                      height="16"
-                      class="h-4 w-4 shrink-0 rounded-sm"
-                    >
-                  {{end}}
-                  <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</h3>
-                </div>
-                {{if .Linked}}
-                  <ol class="mt-1.5 space-y-1">
-                    {{range $index, $link := .Linked}}
-                      <li>
-                        <a
-                          href="{{$link.URL}}"
-                          target="_blank"
-                          rel="noopener"
-                          class="flex items-center justify-between gap-2 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-ink hover:border-accent"
-                        >
-                          <span class="min-w-0">
-                            <span class="flex min-w-0 items-center gap-1.5">
-                              <span class="shrink-0 text-xs text-ink-muted">{{inc $index}}.</span>
-                              <span class="min-w-0 truncate">{{$link.Selection}}</span>
-                            </span>
-                            {{if $link.LineMoved}}
-                              <span class="mt-0.5 block text-xs text-warning-ink">{{$link.DriftNote}}</span>
-                            {{end}}
-                          </span>
-                          <span class="ui-odds shrink-0">{{$link.Price}}</span>
-                        </a>
-                      </li>
-                    {{end}}
-                  </ol>
-                {{end}}
-                {{if and (not .Linked) (not .Manual)}}
-                  <p class="mt-1 text-xs text-ink-subtle">No picks for this book yet.</p>
-                {{end}}
-              </div>
-            {{end}}
-
-            {{if .Manual}}
-              <ul class="space-y-1 text-xs text-ink-muted">
-                {{range .Manual}}
-                  <li class="rounded-md border border-line px-2.5 py-1.5">
-                    <span class="font-medium text-ink">{{.Selection}}</span>
-                    <span class="block">{{.Note}}</span>
-                  </li>
-                {{end}}
-              </ul>
-            {{end}}
-          </div>
-        {{end}}
-      </div>
-
-      <div>
-        <label for="slip-export-text" class="sr-only">Slip as text</label>
-        <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
-        <button
-          type="button"
-          data-copy-target="#slip-export-text"
-          class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
-        >
-          Copy slip as text
-        </button>
-      </div>
-    </section>
+    {{if not .Inline}}
+      </section>
+    {{end}}
   {{end}}
 </div>
 {{end}}

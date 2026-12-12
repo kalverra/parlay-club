@@ -2981,7 +2981,7 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		assert.Contains(t, panelRec.Body.String(), "data-live-status", "a swapped panel keeps the status control")
 	})
 
-	t.Run("pre_kickoff_locked_keeps_export_first_layout", func(t *testing.T) {
+	t.Run("pre_kickoff_locked_uses_unified_ticket_card", func(t *testing.T) {
 		t.Parallel()
 
 		fixture := newSlipFixture(t, 1)
@@ -2995,6 +2995,19 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 			"odds":        {"-110"},
 		})
 		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+
+		// Create a sibling slip so the sibling switcher renders above the unified card.
+		_, err := fixture.store.CreateSlip(
+			t.Context(),
+			fixture.group.ID,
+			fixture.week.ID,
+			nil,
+			"Backup slip",
+			db.SlateScopeSundayMain,
+			1,
+			[]int64{fixture.user.ID},
+		)
+		require.NoError(t, err)
 
 		lockSlip(t, fixture)
 
@@ -3019,7 +3032,18 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		)
 		assert.NotContains(t, body, `data-live-secondary`)
 		assert.NotContains(t, body, `data-live-hero`)
-		assert.Less(t, strings.Index(body, `id="slip-export"`), strings.Index(body, `id="slip-panel"`))
+		assert.NotContains(t, body, "Ready to place")
+		assert.NotContains(t, body, ">PENDING<")
+		assert.NotContains(t, body, ">+ Add<")
+		assert.Contains(t, body, `data-slip-overflow`)
+		assert.Contains(t, body, "Reopen to edit")
+		assert.Contains(t, body, fmt.Sprintf(`/slips/%d/manage`, fixture.slip.ID))
+		assert.Less(
+			t,
+			strings.Index(body, `data-sibling-switcher`),
+			strings.Index(body, `class="ui-slip-card overflow-hidden p-0"`),
+		)
+		assert.Less(t, strings.Index(body, `id="slip-panel"`), strings.Index(body, `id="slip-export"`))
 	})
 }
 

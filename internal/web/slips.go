@@ -1992,6 +1992,14 @@ func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip 
 		h.serverError(w, err)
 		return
 	}
+	if slip.Status == db.SlipLocked && !page.LiveMode {
+		export, err := h.exportView(r.Context(), slip)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		page.Export = export
+	}
 	h.renderPartial(w, "slip-panel", page)
 }
 

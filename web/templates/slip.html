@@ -144,6 +144,9 @@
             </div>
           </div>
         </details>
+      {{else if eq .Slip.Status "LOCKED"}}
+        {{template "slip-panel" .}}
+        {{template "slip-activity" .}}
       {{else}}
         {{template "slip-export" .Export}}
         {{template "slip-panel" .}}

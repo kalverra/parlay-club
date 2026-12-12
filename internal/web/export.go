@@ -10,6 +10,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/export"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 type exportBookSpec struct {
@@ -48,6 +49,8 @@ type ExportMemberPlacedView struct {
 type ExportView struct {
 	SlipID             int64
 	Locked             bool
+	Inline             bool
+	AllBooksCombined   bool
 	CanPlace           bool
 	ViewerPlaced       bool
 	ViewerHasWager     bool
@@ -199,10 +202,25 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	}
 
 	now := h.deps.now()
+	var viewerID int64
+	if hasViewer {
+		viewerID = viewer.ID
+	}
+	next := slips.NextStep(slip, members, legs, games, viewerID, now)
+	view.Inline = !slipLiveMode(slip, members, legs, games, games, next, hasViewer, now)
+
 	for _, book := range exportBooksForHomeBook(homeBook) {
 		plan := export.Plan(slip, exportLegs, oddsRows, book.key, now)
 		view.Books = append(view.Books, exportBookView(plan, book))
 	}
+	allCombined := len(view.Books) > 0
+	for _, book := range view.Books {
+		if book.OpenURL == "" {
+			allCombined = false
+			break
+		}
+	}
+	view.AllBooksCombined = allCombined
 
 	view.Protection = protectionAdviceView(
 		parlay.EvaluateProtection(protectionLegs(legs), parlay.DefaultProtectionFeePct),

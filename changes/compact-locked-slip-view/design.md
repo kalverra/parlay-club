@@ -261,7 +261,7 @@ transitions intact)
 Risk: medium (changes DOM structure and HTMX swap boundaries on the primary Sunday slip hub; verified by `internal/web`
 tests and 375px phone-width layout checks)
 
-- [ ] Restructure `web/templates/slip.html` and `web/templates/partials.html` for `Status == LOCKED && !LiveMode`: move
+- [x] Restructure `web/templates/slip.html` and `web/templates/partials.html` for `Status == LOCKED && !LiveMode`: move
       the sibling switcher above the card, omit the `NEXT: Ready to place` banner, render one unified `.ui-slip-card`
       with hairline dividers for header (`Share` + `⋯` overflow menu containing `Reopen to edit` and `Manage slip`),
       summary strip (combined odds, compact `Parlay grade`, `Sweat pacing`, and Construction linter rows when present),

@@ -193,13 +193,14 @@ func TestExportCardHidesWhenTheSlipUnlocks(t *testing.T) {
 	locked := getExport(t, fixture.handler, fixture.slip.ID)
 	assert.Equal(t, http.StatusOK, locked.Code)
 	assert.Contains(t, locked.Body.String(), "Copy slip as text")
-	assert.Contains(t, locked.Body.String(), `hx-trigger="slip-updated from:body"`)
+	assert.NotContains(t, locked.Body.String(), `hx-trigger="slip-updated from:body"`)
 
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipOpen))
 
 	unlocked := getExport(t, fixture.handler, fixture.slip.ID)
 	assert.Equal(t, http.StatusOK, unlocked.Code)
 	assert.Contains(t, unlocked.Body.String(), `id="slip-export"`)
+	assert.Contains(t, unlocked.Body.String(), `hx-trigger="slip-updated from:body"`)
 	assert.NotContains(t, unlocked.Body.String(), "Copy slip as text")
 	assert.NotContains(t, unlocked.Body.String(), "DraftKings")
 }
