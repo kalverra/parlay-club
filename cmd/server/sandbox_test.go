@@ -397,6 +397,9 @@ func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 }
 
 func TestSandboxBootstrapAndResetPopulateEvalSnapshot(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	_, store, runtime := openFreshSandbox(t, &live.Hub{}, sandboxCookies())
@@ -493,6 +496,9 @@ func TestSandboxUncapturedGameResearchFallsBackToEmpty(t *testing.T) {
 }
 
 func TestSandboxRestartRestoresStageAndClock(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	store, database := dbtest.OpenStore(t)
@@ -555,6 +561,9 @@ func TestSandboxAuthNeverBuildsGoogle(t *testing.T) {
 }
 
 func TestSandboxResetRebuildsRepeatably(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	database, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
@@ -624,6 +633,9 @@ func TestSandboxResetRebuildsRepeatably(t *testing.T) {
 }
 
 func TestSandboxResetLeavesTheNormalDevDatabaseAlone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	normalPath := filepath.Join(t.TempDir(), "parlay.db")
@@ -643,6 +655,9 @@ func TestSandboxResetLeavesTheNormalDevDatabaseAlone(t *testing.T) {
 }
 
 func TestSandboxResetClearsFailureBackoff(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	database, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
@@ -666,6 +681,9 @@ func TestSandboxResetClearsFailureBackoff(t *testing.T) {
 }
 
 func TestSandboxResetPublishesAfterTheRebuild(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	hub := &live.Hub{}
@@ -691,6 +709,9 @@ func TestSandboxResetPublishesAfterTheRebuild(t *testing.T) {
 }
 
 func TestSandboxResetRecoversTheCurrentSession(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	hub := &live.Hub{}
@@ -1170,6 +1191,9 @@ func TestSandboxStagesApplyDirectly(t *testing.T) {
 }
 
 func TestSandboxStagesApplyInSequenceAndReset(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
@@ -1204,6 +1228,9 @@ func TestSandboxStagesApplyInSequenceAndReset(t *testing.T) {
 }
 
 func TestSandboxStagePublishesCommittedSignals(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	hub := &live.Hub{}
@@ -1266,6 +1293,9 @@ func TestSandboxSendRemindersNow(t *testing.T) {
 }
 
 func TestSandboxStageRouteReissuesSessionAndShowsTheState(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	app := openSandboxApp(t)
@@ -1353,6 +1383,9 @@ func TestSandboxUnknownStageChangesNothing(t *testing.T) {
 }
 
 func TestSandboxStageChangeWinsOverPageLoadKick(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
@@ -1420,6 +1453,9 @@ func TestSandboxShutdownReportsTheDrainDeadline(t *testing.T) {
 }
 
 func TestSandboxRecordBookReflectsGradedStages(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	app := openSandboxApp(t)
@@ -1873,6 +1909,9 @@ func pointerInt(value *int) int {
 }
 
 func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesReplayCache(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	_, store, runtime := openSandbox(t, &live.Hub{}, sandboxCookies())
@@ -1965,6 +2004,9 @@ func TestSandboxDrawerEndpointAndChrome(t *testing.T) {
 }
 
 func TestSandboxInPlaceStageAndPersonaSwitching(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping slow sandbox E2E test in -short mode")
+	}
 	t.Parallel()
 
 	app := openSandboxApp(t)

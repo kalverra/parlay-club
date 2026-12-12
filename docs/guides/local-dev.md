@@ -36,8 +36,8 @@ Dev logs print as readable console lines; prod logs are JSON.
 
 ## Run the Sunday sandbox
 
-The sandbox is the same app running against a fixed week 9 Sunday. It replays saved provider responses instead of calling
-out, so it needs no API keys and spends no Odds API credits.
+The sandbox is the same app running against a fixed week 9 Sunday. It replays saved provider responses instead of
+calling out, so it needs no API keys and spends no Odds API credits.
 
 ```sh
 mise run sandbox
@@ -56,13 +56,17 @@ The hot-reload loop is unchanged. The differences are all in startup:
 - A fresh sandbox runs the morning sync synchronously before it serves, so the slate, lines, and forecasts are there on
   the first page load. Later restarts restore the saved stage and scenario clock instead of rebuilding.
 
-The scenario clock starts on the week 9 Sunday morning. Game pickers, kickoff locks, and the export card all read it,
-so the app agrees with the data it shows. Auth cookies and SSE timers keep real time so sessions and open streams behave
+The scenario clock starts on the week 9 Sunday morning. Game pickers, kickoff locks, and the export card all read it, so
+the app agrees with the data it shows. Auth cookies and SSE timers keep real time so sessions and open streams behave
 normally.
 
 ### Sandbox controls
 
-Sign in, then tap the stage/persona pill in the top bar (or open [http://localhost:8080/dev/sandbox](http://localhost:8080/dev/sandbox) for the full-page view). The header pill opens a bottom-sheet drawer (`GET /dev/sandbox/drawer`) on any screen so you can switch stages or personas in place without leaving `/record`, `/research`, or `/slips/{id}`. Both the drawer and `/dev/sandbox` show the active stage, the scenario time, who the browser is signed in as, and the active group, alongside the four stages and the four seeded people.
+Sign in, then tap the stage/persona pill in the top bar (or open
+[http://localhost:8080/dev/sandbox](http://localhost:8080/dev/sandbox) for the full-page view). The header pill opens a
+bottom-sheet drawer (`GET /dev/sandbox/drawer`) on any screen so you can switch stages or personas in place without
+leaving `/record`, `/research`, or `/slips/{id}`. Both the drawer and `/dev/sandbox` show the active stage, the scenario
+time, who the browser is signed in as, and the active group, alongside the four stages and the four seeded people.
 
 The stage buttons post to `/dev/sandbox/stage`. Each one rebuilds the Sunday morning baseline first, so every button
 works from any previous state, then runs the real refresh at that stage's clock:
@@ -73,9 +77,9 @@ works from any previous state, then runs the real refresh at that stage's clock:
   (Atlanta 17, Cincinnati 31, derived from its real Q1–Q3 linescores). It locks the shared slip and records a scripted
   `LOST` grade on Ada's Bengals pick. The other five picks stay pending, and the normal slip rules settle the slip
   `LOST` at once.
-- **All clear** keeps Thursday and every Sunday game at their real Week 9 final scores and leaves the Monday night
-  game scheduled (derived via `DeriveScoreboard`). Every shared member locks in, and all six picks are scripted `WON`,
-  so the slip settles `WON`.
+- **All clear** keeps Thursday and every Sunday game at their real Week 9 final scores and leaves the Monday night game
+  scheduled (derived via `DeriveScoreboard`). Every shared member locks in, and all six picks are scripted `WON`, so the
+  slip settles `WON`.
 - **Sunday complete** serves the unedited real Week 9 final scoreboard so every Thursday, Sunday, and Monday game is
   final with its real score. The slip keeps its scripted wins, and no upcoming-game flow treats the week as Sunday
   morning.
@@ -96,8 +100,8 @@ reset button is the same operation as the **Sunday morning** stage.
   in as the same persona. It never touches ./data/parlay.db.
 
 The controls page and its forms exist only while `SUNDAY_SANDBOX=1`. They sit inside the ordinary sign-in, group scope,
-and HTMX CSRF checks, so a signed-out browser lands on `/login` and a plain form post is refused. In normal dev the paths
-are not registered.
+and HTMX CSRF checks, so a signed-out browser lands on `/login` and a plain form post is refused. In normal dev the
+paths are not registered.
 
 To start from a clean sandbox, stop the server and delete its file:
 
@@ -173,8 +177,8 @@ Sign-up is open. In dev, `SESSION_KEY` has a fixed value, so a fresh checkout st
 lets any email in. Prod rejects a short session key and missing Google values; see
 [Configuration](../reference/config.md).
 
-Each sign-in starts a session that lasts 30 days. To start fresh, clear the site's cookies, use a private window, or post
-to `/logout` (the shell has no sign-out link yet). Changing `SESSION_KEY` signs every browser out.
+Each sign-in starts a session that lasts 30 days. To start fresh, clear the site's cookies, use a private window, or
+post to `/logout` (the shell has no sign-out link yet). Changing `SESSION_KEY` signs every browser out.
 
 To test invites, sign in as one person, open `/groups`, copy the invite link, then sign in as someone else and open it.
 See [Groups](../concepts/groups.md) for the join, reset, and leave rules.
@@ -207,13 +211,15 @@ rm -rf data
 
 ## Benchmarks and profiling
 
-Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/board`, `internal/db`, and `internal/web`:
+Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/board`,
+`internal/db`, and `internal/web`:
 
 ```sh
 mise run bench
 ```
 
-That runs `go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web`. To focus on a single benchmark, pass `-bench` to `go test` directly:
+That runs `go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web`. To focus on a single
+benchmark, pass `-bench` to `go test` directly:
 
 ```sh
 go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
@@ -221,17 +227,22 @@ go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
 
 ### Request phase timings (`Server-Timing`)
 
-In non-prod (`APP_ENV` other than `prod`), every HTTP response except `/events` SSE streams includes a `Server-Timing` header with `db`, `board`, `render`, and `total` durations in milliseconds. Check it in browser DevTools under **Network > Timing**, or from the terminal:
+In non-prod (`APP_ENV` other than `prod`), every HTTP response except `/events` SSE streams includes a `Server-Timing`
+header with `db`, `board`, `render`, and `total` durations in milliseconds. Check it in browser DevTools under
+**Network > Timing**, or from the terminal:
 
 ```sh
 curl -sI http://localhost:8080/healthz | grep -i server-timing
 ```
 
-The server also logs every request with `duration_ms`, `db_ms`, `board_ms`, and `render_ms` (`WARN` at `>= 250ms`, `DEBUG` otherwise), and logs SQLite operations in `Store.Tx`, `UpsertOdds`, and `OddsForWeek` at `WARN` when they take `>= 100ms`.
+The server also logs every request with `duration_ms`, `db_ms`, `board_ms`, and `render_ms` (`WARN` at `>= 250ms`,
+`DEBUG` otherwise), and logs SQLite operations in `Store.Tx`, `UpsertOdds`, and `OddsForWeek` at `WARN` when they take
+`>= 100ms`.
 
 ### CPU and heap profiling (`pprof`)
 
-`/debug/pprof/` is mounted in non-prod and returns `404` when `APP_ENV=prod`. Capture a 15-second CPU profile or inspect the live heap while reproducing slow requests locally (for example, against `mise run sandbox` or a restored database):
+`/debug/pprof/` is mounted in non-prod and returns `404` when `APP_ENV=prod`. Capture a 15-second CPU profile or inspect
+the live heap while reproducing slow requests locally (for example, against `mise run sandbox` or a restored database):
 
 ```sh
 go tool pprof -http=:6060 "http://localhost:8080/debug/pprof/profile?seconds=15"
@@ -244,7 +255,7 @@ go tool pprof -http=:6060 http://localhost:8080/debug/pprof/heap
 curl -s localhost:8080/healthz   # prints ok
 go generate ./...                # leaves no diff
 golangci-lint run ./...
-go test -short -race ./...
+go test -race ./...
 ```
 
 Every screen loads: after signing in, a person in one group lands on that group's week, which shows the create-slip form

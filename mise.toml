@@ -1,14 +1,14 @@
 [tools]
 go = "1.27.5"
-golangci-lint = "latest"
+golangci-lint = "2.16.0"
 # Standalone Tailwind CLI used by `go generate ./...`; pinned so app.css is stable.
 "aqua:tailwindlabs/tailwindcss" = "4.3.5"
 
 betterleaks = "latest"
 typos = "latest"
-goreleaser = "latest"
 rumdl = "latest"
 hadolint = "latest"
+shellcheck = "latest"
 "aqua:kjanat/actionlint" = "latest"
 
 # Hot-reload runner for `mise run dev`; see .air.toml.
@@ -36,3 +36,7 @@ run = "go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./int
 [tasks.stats]
 description = "Print 7-day GCP performance, API usage, and spend digest"
 run = "python3 scripts/weekly-stats.py"
+
+[tasks.test-live]
+description = "Run live API parser tests against ESPN, Open-Meteo, and Parlay API"
+run = "LIVE_TESTS=1 go test -v ./internal/ingest/..."

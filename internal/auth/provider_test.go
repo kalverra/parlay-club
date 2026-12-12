@@ -105,6 +105,9 @@ func (s *flakyOIDCServer) handle(w http.ResponseWriter, _ *http.Request) {
 }
 
 func TestGoogleProviderRetriesTransientDiscoveryFailures(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping OIDC discovery retry backoff test in -short mode")
+	}
 	t.Parallel()
 
 	server := newFlakyOIDCServer(t, 2, nil)
@@ -119,6 +122,9 @@ func TestGoogleProviderRetriesTransientDiscoveryFailures(t *testing.T) {
 }
 
 func TestGoogleProviderFailsAfterExhaustingDiscoveryAttempts(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping OIDC discovery retry backoff test in -short mode")
+	}
 	t.Parallel()
 
 	server := newFlakyOIDCServer(t, 10, nil)

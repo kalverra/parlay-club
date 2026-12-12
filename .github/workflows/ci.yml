@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      checks: ${{ steps.filter.outputs.checks }}
       code: ${{ steps.filter.outputs.code }}
       docker: ${{ steps.filter.outputs.docker }}
     steps:
@@ -43,13 +44,21 @@ jobs:
             files=$(git diff --name-only "${PUSH_BEFORE}...${HEAD_SHA}")
           else
             # Initial push or unknown base: run everything.
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "docker=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "checks=true"
+              echo "code=true"
+              echo "docker=true"
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
+          checks=false
           code=false
           docker=false
+
+          if grep -qE '^(\.github/|deploy/.*\.sh$|scripts/|Dockerfile|\.hadolint\.yaml$|mise\.toml$)' <<< "$files"; then
+            checks=true
+          fi
 
           if grep -qE '^(cmd/|internal/|web/|seed/|go\.mod$|go\.sum$|\.golangci\.yaml$|mise\.toml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
             code=true
@@ -59,25 +68,41 @@ jobs:
             docker=true
           fi
 
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+          {
+            echo "checks=$checks"
+            echo "code=$code"
+            echo "docker=$docker"
+          } >> "$GITHUB_OUTPUT"
           echo "Changed files:"
           printf '%s\n' "$files"
 
   checks:
     name: Workflow and script checks
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
 
       - uses: jdx/mise-action@v5.6.0
+        with:
+          install: false
+
+      - name: Install check tools
+        run: mise install aqua:kjanat/actionlint hadolint shellcheck
 
       - name: Lint GitHub workflows
         run: actionlint
 
       - name: Lint shell scripts
-        run: shellcheck deploy/*.sh scripts/*.sh
+        run: shellcheck deploy/*.sh deploy/monitoring/*.sh scripts/*.sh
+
+      - name: Lint Dockerfile
+        run: hadolint Dockerfile
+
+      - name: Test helper scripts
+        run: python3 -m unittest scripts/weekly_stats_test.py
 
   lint:
     name: Generate, format, lint
@@ -88,8 +113,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      # Installs Go, golangci-lint, and the pinned Tailwind CLI from mise.toml.
       - uses: jdx/mise-action@v5.6.0
+        with:
+          install: false
+
+      - name: Install Go, golangci-lint, and Tailwind
+        run: mise install go golangci-lint aqua:tailwindlabs/tailwindcss
 
       - name: Cache Go and golangci-lint
         uses: actions/cache@v6.1.0
@@ -123,7 +152,7 @@ jobs:
         run: golangci-lint run ./...
 
   test:
-    name: Test
+    name: Test (race)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -135,29 +164,14 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Run tests
-        run: go test ./...
-
-  race:
-    name: Race tests
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7.0.1
-
-      - uses: actions/setup-go@v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: Run race tests
+      - name: Run tests with race detector
         run: go test -race ./...
 
   docker:
     name: Verify Docker build
     needs: changes
-    if: needs.changes.outputs.docker == 'true'
+    # On push to main, deploy.yml builds and pushes the image immediately after CI.
+    if: github.event_name == 'pull_request' && needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -175,7 +189,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [changes, checks, lint, test, race, docker]
+    needs: [changes, checks, lint, test, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -186,7 +200,6 @@ jobs:
           CHECKS_RESULT: ${{ needs.checks.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
-          RACE_RESULT: ${{ needs.race.result }}
           DOCKER_RESULT: ${{ needs.docker.result }}
         run: |
           set -euo pipefail
@@ -195,7 +208,6 @@ jobs:
             "checks:$CHECKS_RESULT" \
             "lint:$LINT_RESULT" \
             "test:$TEST_RESULT" \
-            "race:$RACE_RESULT" \
             "docker:$DOCKER_RESULT"; do
             name="${pair%%:*}"
             result="${pair#*:}"

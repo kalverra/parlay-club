@@ -1,6 +1,7 @@
 package espn_test
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,11 +11,11 @@ import (
 )
 
 // TestLiveScoreboard hits ESPN's real scoreboard and checks that the parser
-// still recognizes the response. It skips in -short runs and in the offseason,
-// when there is no current slate to check.
+// still recognizes the response. It skips unless LIVE_TESTS is set, and in the
+// offseason when there is no current slate to check.
 func TestLiveScoreboard(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live API test")
+	if os.Getenv("LIVE_TESTS") == "" {
+		t.Skip("set LIVE_TESTS=1 to run live API tests")
 	}
 	t.Parallel()
 
@@ -38,8 +39,8 @@ func TestLiveScoreboard(t *testing.T) {
 
 // TestLiveRoster hits ESPN's real roster endpoint for the Buffalo Bills (team 2).
 func TestLiveRoster(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live API test")
+	if os.Getenv("LIVE_TESTS") == "" {
+		t.Skip("set LIVE_TESTS=1 to run live API tests")
 	}
 	t.Parallel()
 
@@ -55,8 +56,8 @@ func TestLiveRoster(t *testing.T) {
 
 // TestLiveSummaryInjuries hits ESPN's live summary endpoint for a game and parses injuries.
 func TestLiveSummaryInjuries(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live API test")
+	if os.Getenv("LIVE_TESTS") == "" {
+		t.Skip("set LIVE_TESTS=1 to run live API tests")
 	}
 	t.Parallel()
 
@@ -79,8 +80,8 @@ func TestLiveSummaryInjuries(t *testing.T) {
 
 // TestLiveGameLog hits ESPN's live gamelog endpoint for Josh Allen (3918298).
 func TestLiveGameLog(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live API test")
+	if os.Getenv("LIVE_TESTS") == "" {
+		t.Skip("set LIVE_TESTS=1 to run live API tests")
 	}
 	t.Parallel()
 

@@ -26,17 +26,18 @@ env:
   SERVICE: parlay-club
 
 jobs:
-  deploy:
-    name: Build and deploy
+  detect:
+    name: Validate and check for runtime changes
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     # A workflow_run from a pull request must never reach the deployer, even if
     # a fork branch happens to be named main.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success')
-
+    outputs:
+      should_deploy: ${{ steps.runtime.outputs.should_deploy }}
     steps:
       - name: Check out the tested commit
         uses: actions/checkout@v7.0.1
@@ -72,23 +73,16 @@ jobs:
             exit 1
           fi
 
-          # Same rule as config.Load: BASE_URL is optional, but a set value must
-          # be http or https with a host.
           if [ -n "${BASE_URL:-}" ] && ! [[ "$BASE_URL" =~ ^https?://[^/?#[:space:]]+ ]]; then
             echo "::error::BASE_URL must be an http or https URL with a host, got '$BASE_URL'"
             exit 1
           fi
 
-          # Optional. Empty leaves kickoff reminders off. A set value must be the
-          # full queue path the app expects, or it logs one error at boot and
-          # leaves reminders off.
           if [ -n "${REMINDER_QUEUE:-}" ] && ! [[ "$REMINDER_QUEUE" =~ ^projects/[^/]+/locations/[^/]+/queues/[^/]+$ ]]; then
             echo "::error::REMINDER_QUEUE must be projects/{project}/locations/{region}/queues/{queue}, got '$REMINDER_QUEUE'"
             exit 1
           fi
 
-          # Optional. Empty means the entrypoint's default of
-          # gs://$LITESTREAM_BUCKET/parlay.db.
           if [ -n "${LITESTREAM_REPLICA_URL:-}" ] && ! [[ "$LITESTREAM_REPLICA_URL" =~ ^(gs|file):// ]]; then
             echo "::error::LITESTREAM_REPLICA_URL must start with gs:// or file://, got '$LITESTREAM_REPLICA_URL'"
             exit 1
@@ -134,6 +128,7 @@ jobs:
             if git diff --quiet "$deployed_sha" "$TARGET_SHA" -- \
               cmd/ internal/ web/ seed/ \
               deploy/litestream.yml deploy/entrypoint.sh \
+              deploy/preflight.sh deploy/drain.sh deploy/deploy.sh \
               .github/workflows/deploy.yml \
               Dockerfile .dockerignore go.mod go.sum; then
               echo "should_deploy=false" >> "$GITHUB_OUTPUT"
@@ -149,132 +144,55 @@ jobs:
 
           echo "should_deploy=true" >> "$GITHUB_OUTPUT"
 
-      # A corrupted replica must never be handed to a fresh revision. Restore
-      # it here, before the old revision stops serving, and fail the deploy if
-      # SQLite's full integrity check rejects it.
-      - name: Verify the live replica
-        if: steps.runtime.outputs.should_deploy == 'true'
-        env:
-          BUCKET: ${{ vars.LITESTREAM_BUCKET }}
-          REPLICA_URL: ${{ vars.LITESTREAM_REPLICA_URL }}
-          LITESTREAM_VERSION: 0.5.18
-        run: |
-          set -euo pipefail
+  deploy:
+    name: Build and deploy
+    needs: detect
+    if: needs.detect.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-          curl -fsSL \
-            "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz" \
-            | tar -xz -C "$RUNNER_TEMP" litestream
-          export LITESTREAM_BIN="$RUNNER_TEMP/litestream"
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+          project_id: ${{ vars.GCP_PROJECT }}
 
-          deploy/verify_replica.sh "${REPLICA_URL:-gs://$BUCKET/parlay.db}"
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3.0.1
+        with:
+          project_id: ${{ vars.GCP_PROJECT }}
 
-      # Cloud Run rejects a revision that points at a missing resource or an
-      # empty secret, so check everything before spending minutes on a build.
-      - name: Pre-flight the GCP project
-        if: steps.runtime.outputs.should_deploy == 'true'
+      - name: Set up Litestream
+        uses: ./.github/actions/setup-litestream
+
+      # Verify the live replica and pre-flight GCP resources in parallel before
+      # spending minutes on a Docker build.
+      - name: Verify replica and pre-flight GCP project
         env:
           PROJECT: ${{ vars.GCP_PROJECT }}
           REGION: ${{ vars.GCP_REGION }}
           AR_REPO: ${{ vars.AR_REPO }}
           BUCKET: ${{ vars.LITESTREAM_BUCKET }}
+          REPLICA_URL: ${{ vars.LITESTREAM_REPLICA_URL }}
         run: |
           set -euo pipefail
+          deploy/verify_replica.sh "${REPLICA_URL:-gs://$BUCKET/parlay.db}" &
+          pid_replica=$!
+          deploy/preflight.sh &
+          pid_preflight=$!
 
-          tmpdir=$(mktemp -d)
-          trap 'rm -rf "$tmpdir"' EXIT
-
-          (
-            if ! gcloud artifacts repositories describe "$AR_REPO" \
-              --project "$PROJECT" --location "$REGION" >/dev/null 2>&1; then
-              echo "::error::Artifact Registry repo $AR_REPO is missing in $REGION; run deploy/setup.sh" > "$tmpdir/err-ar"
-            fi
-          ) &
-
-          (
-            if ! gcloud storage buckets describe "gs://$BUCKET" --project "$PROJECT" >/dev/null 2>&1; then
-              echo "::error::Litestream bucket gs://$BUCKET is missing; run deploy/setup.sh" > "$tmpdir/err-bucket"
-            fi
-          ) &
-
-          for secret in session-key google-client-id google-client-secret odds-api-key the-odds-api-key; do
-            (
-              if ! versions=$(gcloud secrets versions list "$secret" \
-                --project "$PROJECT" \
-                --filter='state=ENABLED' \
-                --limit=1 \
-                --format='value(name)' 2>&1); then
-                echo "::error::cannot read secret $secret; run deploy/setup.sh to create it and grant roles/secretmanager.viewer: $versions" > "$tmpdir/err-$secret"
-              elif [ -z "$versions" ]; then
-                echo "::error::secret $secret has no ENABLED version; add one (see docs/guides/gcp-setup.md)" > "$tmpdir/err-$secret"
-              fi
-            ) &
-          done
-
-          # These secrets are optional. Mount each only when someone added a
-          # version; an empty secret would fail the revision at boot. The VAPID
-          # pair and reminder-token are mounted here so the keys and bearer
-          # token never sit in plain text in the revision's env config.
-          for secret in github-token prefill-token vapid-public-key vapid-private-key reminder-token; do
-            (
-              if versions=$(gcloud secrets versions list "$secret" \
-                --project "$PROJECT" \
-                --filter='state=ENABLED' \
-                --limit=1 \
-                --format='value(name)' 2>/dev/null) && [ -n "$versions" ]; then
-                echo "true" > "$tmpdir/opt-$secret"
-              fi
-            ) &
-          done
-
-          wait
-
-          for secret in github-token prefill-token vapid-public-key vapid-private-key reminder-token; do
-            if [ -f "$tmpdir/opt-$secret" ]; then
-              name=$(echo "$secret" | tr '[:lower:]-' '[:upper:]_')
-              echo "MOUNT_$name=true" >> "$GITHUB_ENV"
-            fi
-          done
-
-          if [ -f "$tmpdir/opt-github-token" ]; then
-            echo "github-token has an ENABLED version; bug reports will open GitHub issues"
-          else
-            echo "::notice::github-token has no ENABLED version; bug reports stay in SQLite"
-          fi
-
-          if [ -f "$tmpdir/opt-prefill-token" ]; then
-            echo "prefill-token has an ENABLED version; POST /internal/prefill will be enabled"
-          else
-            echo "::notice::prefill-token has no ENABLED version; POST /internal/prefill stays disabled (404)"
-          fi
-
-          if [ -f "$tmpdir/opt-vapid-public-key" ] && [ -f "$tmpdir/opt-vapid-private-key" ]; then
-            echo "the VAPID pair has ENABLED versions; Web Push will be enabled"
-          elif [ -f "$tmpdir/opt-vapid-public-key" ] || [ -f "$tmpdir/opt-vapid-private-key" ]; then
-            echo "::warning::only one VAPID secret has an ENABLED version; Web Push stays off until both do"
-          else
-            echo "::notice::no VAPID secrets with an ENABLED version; Web Push stays off"
-          fi
-
-          if [ -f "$tmpdir/opt-reminder-token" ]; then
-            echo "reminder-token has an ENABLED version; kickoff reminders are on when REMINDER_QUEUE is set"
-          else
-            echo "::notice::reminder-token has no ENABLED version; kickoff reminders stay off"
-          fi
-
-          failed=0
-          for errfile in "$tmpdir"/err-*; do
-            if [ -f "$errfile" ]; then
-              cat "$errfile"
-              failed=1
-            fi
-          done
-
-          if [ "$failed" -ne 0 ]; then
-            exit 1
-          fi
+          rc=0
+          wait "$pid_replica" || rc=1
+          wait "$pid_preflight" || rc=1
+          exit "$rc"
 
       - name: Resolve the image tag
-        if: steps.runtime.outputs.should_deploy == 'true'
         id: image
         env:
           PROJECT: ${{ vars.GCP_PROJECT }}
@@ -287,11 +205,9 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        if: steps.runtime.outputs.should_deploy == 'true'
         uses: docker/setup-buildx-action@v4.4.1
 
       - name: Configure Docker for Artifact Registry
-        if: steps.runtime.outputs.should_deploy == 'true'
         env:
           REGION: ${{ vars.GCP_REGION }}
         run: gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
@@ -299,7 +215,6 @@ jobs:
       # Cache layers in the GitHub Actions cache, not Artifact Registry: the
       # registry's free tier is 0.5 GB and the cache does not count against it.
       - name: Build and push the image
-        if: steps.runtime.outputs.should_deploy == 'true'
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
@@ -308,73 +223,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Two Litestream processes writing one replica can corrupt it. Cloud Run
-      # starts the new revision before it stops the old one, so disable the
-      # service first and let the old instance finish its final sync.
+      # Two Litestream processes writing one replica can corrupt it. Scale the
+      # old revision to zero and wait for writer.lock to release before rollout.
       - name: Drain the old revision
-        if: steps.runtime.outputs.should_deploy == 'true'
+        id: drain
         env:
           PROJECT: ${{ vars.GCP_PROJECT }}
           REGION: ${{ vars.GCP_REGION }}
           BUCKET: ${{ vars.LITESTREAM_BUCKET }}
           REPLICA_URL: ${{ vars.LITESTREAM_REPLICA_URL }}
-        run: |
-          set -euo pipefail
-
-          if ! gcloud run services describe "$SERVICE" \
-            --project "$PROJECT" --region "$REGION" >/dev/null 2>&1; then
-            echo "service does not exist yet; nothing to drain"
-            exit 0
-          fi
-
-          # Use --async so a failed latestCreatedRevisionName from a prior deploy
-          # does not block scaling the active revision to 0; the loop below
-          # waits for writer.lock to be released.
-          gcloud run services update "$SERVICE" \
-            --project "$PROJECT" --region "$REGION" \
-            --scaling=0 \
-            --async
-
-          replica="${REPLICA_URL:-gs://$BUCKET/parlay.db}"
-          lock_url="${replica%/}/writer.lock"
-          if [[ "$lock_url" == gs://* ]]; then
-            # Cloud Run waits for in-flight HTTP requests (such as an open SSE
-            # stream with a 3m idleDeadline) before sending SIGTERM, then takes
-            # up to ~10s for graceful shutdown, final Litestream sync, and
-            # -lease-release. Wait up to 240s until writer.lock is deleted (or
-            # expired) before re-enabling scaling in Deploy to Cloud Run.
-            deadline=$((SECONDS + 240))
-            while [ "$SECONDS" -lt "$deadline" ]; do
-              if ! lock_json=$(gcloud storage cat "$lock_url" 2>&1); then
-                if grep -qiE 'not found|no urls matched|matched no objects|404' <<<"$lock_json"; then
-                  echo "writer lease released"
-                  sleep 2
-                  exit 0
-                fi
-                echo "warning: failed to read $lock_url: $lock_json"
-                sleep 3
-                continue
-              fi
-              expires_at=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("expires_at",""))' <<<"$lock_json" 2>/dev/null || true)
-              if [ -n "$expires_at" ] && python3 -c '
-          import datetime, sys
-          exp = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00"))
-          sys.exit(0 if exp <= datetime.datetime.now(datetime.timezone.utc) else 1)
-          ' "$expires_at" 2>/dev/null; then
-                echo "writer lease expired ($expires_at)"
-                exit 0
-              fi
-              echo "waiting for old revision to release writer lease..."
-              sleep 3
-            done
-            echo "::error::old revision still holds $lock_url after 240s"
-            exit 1
-          else
-            sleep 25
-          fi
+        run: deploy/drain.sh
 
       - name: Deploy to Cloud Run
-        if: steps.runtime.outputs.should_deploy == 'true'
         env:
           PROJECT: ${{ vars.GCP_PROJECT }}
           REGION: ${{ vars.GCP_REGION }}
@@ -384,113 +244,12 @@ jobs:
           BASE_URL_VAR: ${{ vars.BASE_URL }}
           REMINDER_QUEUE: ${{ vars.REMINDER_QUEUE }}
           REPO: ${{ vars.ISSUES_REPO || github.repository }}
-        run: |
-          set -euo pipefail
+        run: deploy/deploy.sh
 
-          service_url() {
-            gcloud run services describe "$SERVICE" \
-              --project "$PROJECT" --region "$REGION" \
-              --format='value(status.url)' 2>/dev/null || true
-          }
-
-          run_deploy() {
-            local base_url="$1"
-            local env_vars="APP_ENV=prod,DB_PATH=/data/parlay.db,LITESTREAM_BUCKET=$BUCKET,GITHUB_REPO=$REPO"
-            if [ -n "$base_url" ]; then
-              env_vars="$env_vars,BASE_URL=$base_url"
-            fi
-            if [ -n "${REPLICA_URL:-}" ]; then
-              env_vars="$env_vars,LITESTREAM_REPLICA_URL=$REPLICA_URL"
-            fi
-            if [ -n "${REMINDER_QUEUE:-}" ]; then
-              env_vars="$env_vars,REMINDER_QUEUE=$REMINDER_QUEUE"
-            fi
-            local secrets="SESSION_KEY=session-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,GOOGLE_CLIENT_SECRET=google-client-secret:latest,ODDS_API_KEY=odds-api-key:latest,THE_ODDS_API_KEY=the-odds-api-key:latest"
-            if [ "${MOUNT_GITHUB_TOKEN:-}" = "true" ]; then
-              secrets="$secrets,GITHUB_TOKEN=github-token:latest"
-            fi
-            if [ "${MOUNT_PREFILL_TOKEN:-}" = "true" ]; then
-              secrets="$secrets,PREFILL_TOKEN=prefill-token:latest"
-            fi
-            if [ "${MOUNT_VAPID_PUBLIC_KEY:-}" = "true" ]; then
-              secrets="$secrets,VAPID_PUBLIC_KEY=vapid-public-key:latest"
-            fi
-            if [ "${MOUNT_VAPID_PRIVATE_KEY:-}" = "true" ]; then
-              secrets="$secrets,VAPID_PRIVATE_KEY=vapid-private-key:latest"
-            fi
-            if [ "${MOUNT_REMINDER_TOKEN:-}" = "true" ]; then
-              secrets="$secrets,REMINDER_TOKEN=reminder-token:latest"
-            fi
-            gcloud run deploy "$SERVICE" \
-              --project "$PROJECT" \
-              --region "$REGION" \
-              --image "$IMAGE" \
-              --min-instances 0 \
-              --max-instances 1 \
-              --concurrency 80 \
-              --cpu 1 \
-              --memory 1Gi \
-              --execution-environment=gen2 \
-              --timeout 3600 \
-              --cpu-boost \
-              --scaling=0 \
-              --allow-unauthenticated \
-              --service-account "$RUNTIME_SA" \
-              --update-env-vars "$env_vars" \
-              --set-secrets "$secrets"
-          }
-
-          # BASE_URL is required in prod and holds the service's own URL. On the
-          # very first deploy neither a repo variable nor a service exists yet.
-          BASE_URL="${BASE_URL_VAR:-}"
-          if [ -z "$BASE_URL" ]; then
-            BASE_URL=$(service_url)
-          fi
-
-          if ! run_deploy "$BASE_URL"; then
-            # The first revision could not boot without BASE_URL, but the
-            # service and its URL now exist. Redeploy once with it.
-            URL=$(service_url)
-            if [ -z "$URL" ] || [ "$URL" = "$BASE_URL" ]; then
-              exit 1
-            fi
-            echo "::warning::first revision had no BASE_URL; retrying with $URL"
-            BASE_URL="$URL"
-            run_deploy "$BASE_URL"
-          fi
-
-          # Restore automatic scaling only after traffic has shifted to the new
-          # revision, so the old revision cannot boot and re-acquire writer.lock
-          # during the rollout.
-          gcloud run services update "$SERVICE" \
-            --project "$PROJECT" --region "$REGION" \
-            --scaling=auto
-
-          URL=$(service_url)
-          if [ -z "$URL" ]; then
-            echo "deploy: cannot read the service URL" >&2
-            exit 1
-          fi
-
-          {
-            echo "### Deployed"
-            echo ""
-            echo "- Image: \`$IMAGE\`"
-            echo "- URL: $URL"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          # Prove the revision boots, not just that Cloud Run accepted it.
-          # Google Frontend reserves /healthz on *.run.app, so probe /readyz.
-          curl -fsS --retry 8 --retry-delay 3 --retry-all-errors "$URL/readyz" >/dev/null
-
-          if [ -z "${BASE_URL_VAR:-}" ]; then
-            echo "::notice::set the BASE_URL repo variable to $URL so future deploys pass it without a retry"
-          fi
-
-      # The drain step stops the service. Never leave it disabled because a
-      # later build or deploy step failed.
+      # Only re-enable scaling if drain actually ran; never mutate Cloud Run on
+      # a pre-flight or build failure.
       - name: Re-enable the service after a failed deploy
-        if: failure()
+        if: failure() && steps.drain.outcome != 'skipped'
         env:
           PROJECT: ${{ vars.GCP_PROJECT }}
           REGION: ${{ vars.GCP_REGION }}

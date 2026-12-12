@@ -5,59 +5,87 @@ output:
 
 pre-commit:
   parallel: true
-  commands:
-    betterleaks:
-      tags: security
+  jobs:
+    - name: betterleaks
+      tags: [security]
       run: betterleaks git . --pre-commit --staged
 
     # Use global typos config if no local config is found
-    typos:
-      tags: lint
-      glob: "!go.mod,!go.sum,!*.lock,!package-lock.json,!yarn.lock,!pnpm-lock.yaml"
+    - name: typos
+      tags: [lint]
+      glob: "!{go.mod,go.sum,*.lock,package-lock.json,yarn.lock,pnpm-lock.yaml}"
       run: typos {staged_files}
 
-    golangci-lint:
-      tags: lint
-      run: golangci-lint run ./... --fix
-      stage_fixed: true
-
-    mod:
-      tags: lint
-      run: go mod tidy
-      stage_fixed: true
-
-    actionlint:
-      tags: lint
+    - name: actionlint
+      tags: [lint]
       glob: ".github/**"
       run: actionlint
 
-    rumdl:
-      tags: lint
-      glob: "*.md"
-      run: rumdl check --fix {staged_files}
-      stage_fixed: true
+    - name: shellcheck
+      tags: [lint]
+      glob: "{deploy/**/*.sh,scripts/*.sh}"
+      run: shellcheck {staged_files}
 
-    generate:
-      tags: generate
-      glob:
-        - "*.go"
-      run: go generate ./...
-      stage_fixed: true
+    - name: hadolint
+      tags: [lint]
+      glob: "Dockerfile*"
+      run: hadolint {staged_files}
+
+    # Mutating fixers run sequentially so they never race on Go files or .git/index.lock.
+    - name: fixers
+      group:
+        parallel: false
+        jobs:
+          - name: generate
+            tags: [generate]
+            glob:
+              - "web/embed.go"
+              - "web/tailwind/**"
+              - "web/templates/**"
+              - "cmd/genicons/**"
+              - "internal/**"
+            run: go generate ./...
+            stage_fixed: true
+
+          - name: mod
+            tags: [lint]
+            glob: "{*.go,go.mod,go.sum}"
+            run: go mod tidy
+            stage_fixed: true
+
+          - name: format
+            tags: [lint]
+            glob: "{*.go,.golangci.yaml}"
+            run: golangci-lint fmt
+            stage_fixed: true
+
+          - name: golangci-lint
+            tags: [lint]
+            glob: "{*.go,go.mod,go.sum,.golangci.yaml}"
+            run: golangci-lint run ./... --fix
+            stage_fixed: true
+
+          - name: rumdl
+            tags: [lint]
+            glob: "*.md"
+            run: rumdl check --fix {staged_files}
+            stage_fixed: true
 
 pre-push:
   parallel: true
-  commands:
-    test:
-      tags: test
+  jobs:
+    - name: test
+      tags: [test]
+      glob:
+        - "*.go"
+        - "go.mod"
+        - "go.sum"
+        - "web/**"
+        - "seed/**"
       run: go test -short ./...
 
-    hadolint:
-      tags: lint
-      glob: "Dockerfile*"
-      run: hadolint {push_files}
-
-    docker-build:
-      tags: docker
+    - name: docker-build
+      tags: [docker]
       glob:
         - "Dockerfile*"
         - ".dockerignore"

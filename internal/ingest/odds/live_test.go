@@ -11,11 +11,11 @@ import (
 )
 
 // TestLiveEvents hits Parlay API's free event list and checks that the parser
-// still recognizes the response. It skips in -short runs and without an API
-// key, and it never spends credits on game lines.
+// still recognizes the response. It skips unless LIVE_TESTS and ODDS_API_KEY
+// are set, and it never spends credits on game lines.
 func TestLiveEvents(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live API test")
+	if os.Getenv("LIVE_TESTS") == "" {
+		t.Skip("set LIVE_TESTS=1 to run live API tests")
 	}
 
 	apiKey := os.Getenv("ODDS_API_KEY")

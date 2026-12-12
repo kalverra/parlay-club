@@ -43,15 +43,8 @@ jobs:
         with:
           project_id: ${{ vars.GCP_PROJECT }}
 
-      - name: Download Litestream
-        env:
-          LITESTREAM_VERSION: 0.5.18
-        run: |
-          set -euo pipefail
-          curl -fsSL \
-            "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz" \
-            | tar -xz -C "$RUNNER_TEMP" litestream
-          echo "LITESTREAM_BIN=$RUNNER_TEMP/litestream" >> "$GITHUB_ENV"
+      - name: Set up Litestream
+        uses: ./.github/actions/setup-litestream
 
       - name: Restore and verify the latest replica
         env:

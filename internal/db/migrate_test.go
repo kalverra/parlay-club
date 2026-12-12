@@ -74,6 +74,9 @@ func TestMigrateRerunKeepsVersionAndData(t *testing.T) {
 }
 
 func TestMigration0009MultiSlipEvents(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -154,6 +157,9 @@ func TestMigration0009MultiSlipEvents(t *testing.T) {
 }
 
 func TestMigrationUpgradePathEnsureWeekSlipsSingleSlip(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -215,6 +221,9 @@ func TestMigrationUpgradePathEnsureWeekSlipsSingleSlip(t *testing.T) {
 }
 
 func TestMigration0010BugReports(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -254,6 +263,9 @@ func TestMigration0010BugReports(t *testing.T) {
 }
 
 func TestMigration0011LogosPortraits(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -297,6 +309,9 @@ func TestMigration0011LogosPortraits(t *testing.T) {
 }
 
 func TestMigration0013CanonicalPlayers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -446,6 +461,9 @@ func TestMigration0013CanonicalPlayers(t *testing.T) {
 }
 
 func TestMigration0014RosterInjuries(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -502,6 +520,9 @@ func TestMigration0014RosterInjuries(t *testing.T) {
 }
 
 func TestMigration0015ResearchContext(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -555,6 +576,9 @@ func TestMigration0015ResearchContext(t *testing.T) {
 }
 
 func TestMigration0018LiveGameState(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -601,6 +625,9 @@ func TestMigration0018LiveGameState(t *testing.T) {
 }
 
 func TestMigration0019V2OpportunitySignals(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -643,6 +670,9 @@ func TestMigration0019V2OpportunitySignals(t *testing.T) {
 }
 
 func TestMigration0022PruneBulkArchive(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -733,6 +763,9 @@ func TestMigration0022PruneBulkArchive(t *testing.T) {
 }
 
 func TestMigration0023ReminderCheckpoints(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -785,6 +818,9 @@ func TestMigration0023ReminderCheckpoints(t *testing.T) {
 }
 
 func TestMigration0025DropNfelo(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -848,6 +884,9 @@ func TestMigration0025DropNfelo(t *testing.T) {
 }
 
 func TestMigration0024WagerProtectionFee(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -896,6 +935,9 @@ func TestMigration0024WagerProtectionFee(t *testing.T) {
 }
 
 func TestMigration0026SlipPlaced(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -944,6 +986,9 @@ func TestMigration0026SlipPlaced(t *testing.T) {
 }
 
 func TestMigration0027SlipShareToken(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)
@@ -991,6 +1036,9 @@ func TestMigration0027SlipShareToken(t *testing.T) {
 }
 
 func TestMigration0028PlayerNameAliases(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping historical migration test in -short mode")
+	}
 	t.Parallel()
 
 	database := openTestDB(t)

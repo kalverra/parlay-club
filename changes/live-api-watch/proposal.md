@@ -18,7 +18,7 @@ Tests use saved responses, so nothing notices when a live API changes shape.
 **Goals:**
 
 - Run the live API tests weekly in CI and on manual dispatch.
-- Run them without `-short` so the real endpoints are exercised.
+- Run them with `LIVE_TESTS=1` so the real endpoints are exercised.
 - Make a format change show up midweek instead of on game day.
 
 **Non-goals:**

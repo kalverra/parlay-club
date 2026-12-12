@@ -70,8 +70,15 @@ paths = [
   "web/tailwind/**",
   "web/templates/**",
   "web/static/app.css",
+  "cmd/genicons/**",
   "internal/**",
 ]
+
+[[implement.verify.checks]]
+name = "format"
+run = "golangci-lint fmt"
+fix = true
+paths = ["**/*.go", ".golangci.yaml"]
 
 [[implement.verify.checks]]
 name = "lint"
@@ -82,17 +89,29 @@ paths = ["**/*.go", "go.mod", "go.sum", ".golangci.yaml"]
 [[implement.verify.checks]]
 name = "test"
 run = "go test -short ./..."
+paths = ["**/*.go", "go.mod", "go.sum", "web/**", "seed/**"]
 
 [[implement.verify.checks]]
 name = "actionlint"
 run = "actionlint"
 paths = [".github/**"]
 
-# Final-gate checks: thorough or slower verification across the whole change.
-[[implement.final.verify.checks]]
-name = "test"
-run = "go test ./..."
+[[implement.verify.checks]]
+name = "shellcheck"
+run = "shellcheck deploy/*.sh deploy/monitoring/*.sh scripts/*.sh"
+paths = ["deploy/**/*.sh", "scripts/*.sh"]
 
+[[implement.verify.checks]]
+name = "hadolint"
+run = "hadolint Dockerfile"
+paths = ["Dockerfile", ".hadolint.yaml"]
+
+[[implement.verify.checks]]
+name = "weekly-stats-test"
+run = "python3 -m unittest scripts/weekly_stats_test.py"
+paths = ["scripts/*.py"]
+
+# Final-gate checks: thorough verification across the whole change.
 [[implement.final.verify.checks]]
 name = "test-race"
-run = "go test -short -race ./..."
+run = "go test -race ./..."

@@ -11,8 +11,9 @@ root = "."
 tmp_dir = "tmp"
 
 [build]
-  # Regenerate app.css so the embedded copy matches the templates.
-  pre_cmd = ["go generate ./..."]
+  # Regenerate app.css so the embedded copy matches the templates without
+  # rebuilding PNG icons via cmd/genicons on every save.
+  pre_cmd = ["tailwindcss -i ./web/tailwind/input.css -o ./web/static/app.css --minify"]
   cmd = "go build -o ./tmp/server ./cmd/server"
   entrypoint = ["./tmp/server"]
   include_ext = ["go", "html", "css", "js"]

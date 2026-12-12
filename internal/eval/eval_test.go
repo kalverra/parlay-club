@@ -979,6 +979,9 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 }
 
 func TestPolicyBacktesting(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping policy backtesting in -short mode")
+	}
 	t.Parallel()
 
 	empty := eval.EvaluateSlate(eval.MarketSlate{})
@@ -1212,6 +1215,9 @@ func TestPolicyBacktesting(t *testing.T) {
 }
 
 func TestHigherLegPolicyBacktesting(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping higher-leg policy backtesting in -short mode")
+	}
 	t.Parallel()
 
 	// Two full weeks of 6 games each plus a sparse 3-game week. Every higher-leg

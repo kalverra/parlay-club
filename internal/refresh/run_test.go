@@ -79,6 +79,9 @@ func TestRunSourcesOnlyRunsDueSources(t *testing.T) {
 }
 
 func TestRunSourcesNeverRunsOneSourceTwiceAtOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping single-flight sleep test in -short mode")
+	}
 	t.Parallel()
 
 	service := testService(openTestStore(t), nil)

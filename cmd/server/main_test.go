@@ -1624,6 +1624,9 @@ func (offlineRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
 }
 
 func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping full prod services replay integration test in -short mode")
+	}
 	t.Parallel()
 
 	store, _ := dbtest.OpenStore(t)

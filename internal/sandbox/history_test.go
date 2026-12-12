@@ -19,6 +19,9 @@ import (
 )
 
 func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping full history seed and replay test in -short mode")
+	}
 	t.Parallel()
 
 	ctx := t.Context()

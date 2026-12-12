@@ -33,8 +33,6 @@ COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY deploy/litestream.yml /etc/litestream.yml
 COPY deploy/entrypoint.sh /app/entrypoint.sh
 COPY seed /app/seed
-# Dev mode reads templates from disk. Prod serves the embedded copies.
-COPY web /app/web
 
 RUN chmod +x /app/entrypoint.sh \
     && mkdir -p /data \

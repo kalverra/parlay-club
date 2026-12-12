@@ -74,7 +74,7 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
    release finished before deploying. This prevents two Litestream processes from writing the same replica during the
    rollout.
 9. Runs `gcloud run deploy` with scaling kept at zero (so the old revision cannot boot and re-acquire `writer.lock`
-   before traffic shifts), one instance at most, concurrency 80, 2 vCPU, 2 GiB, Gen 2 execution environment, a 3600
+   before traffic shifts), one instance at most, concurrency 80, 1 vCPU, 1 GiB, Gen 2 execution environment, a 3600
    second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`, `DB_PATH=/data/parlay.db`,
    `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional `REMINDER_QUEUE` (from a repository
    variable), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the repo that runs the workflow), then

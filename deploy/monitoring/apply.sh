@@ -370,17 +370,19 @@ apply_policy() {
 		--limit=1)
 
 	if [ -n "$existing" ]; then
-		gcloud monitoring policies delete "$existing" \
+		gcloud monitoring policies update "$existing" \
 			--project="$PROJECT_ID" \
-			--quiet
+			--policy-from-file="$policy_file" \
+			--quiet >/dev/null
+		ok "updated ${display_name}: $existing"
+	else
+		local created
+		created=$(gcloud monitoring policies create \
+			--project="$PROJECT_ID" \
+			--policy-from-file="$policy_file" \
+			--format='value(name)')
+		ok "created ${display_name}: $created"
 	fi
-
-	local created
-	created=$(gcloud monitoring policies create \
-		--project="$PROJECT_ID" \
-		--policy-from-file="$policy_file" \
-		--format='value(name)')
-	ok "${display_name}: $created"
 }
 
 say "Applying alert policies"

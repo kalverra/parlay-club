@@ -416,7 +416,7 @@ func TestBulkLaneTimeoutIsolation(t *testing.T) {
 
 	errs := service.runScheduledSources(t.Context(), now, sources)
 	require.Len(t, errs, 1)
-	assert.ErrorIs(t, errs[0], context.DeadlineExceeded)
+	require.ErrorIs(t, errs[0], context.DeadlineExceeded)
 	assert.True(t, bulkCompleted.Load(), "bulk lane should succeed past fast lane timeout")
 }
 

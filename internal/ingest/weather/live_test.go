@@ -3,6 +3,7 @@ package weather_test
 import (
 	"errors"
 	"net/url"
+	"os"
 	"testing"
 	"time"
 
@@ -13,11 +14,11 @@ import (
 )
 
 // TestLiveForecast hits Open-Meteo's real forecast for a known venue and checks
-// that the kickoff window parses into plausible weather. It skips in -short
-// runs.
+// that the kickoff window parses into plausible weather. It skips unless
+// LIVE_TESTS is set.
 func TestLiveForecast(t *testing.T) {
-	if testing.Short() {
-		t.Skip("live API test")
+	if os.Getenv("LIVE_TESTS") == "" {
+		t.Skip("set LIVE_TESTS=1 to run live API tests")
 	}
 	t.Parallel()
 

@@ -1,0 +1,19 @@
+name: Set up Litestream
+description: Download the Litestream release pinned in Dockerfile and expose LITESTREAM_BIN.
+
+runs:
+  using: composite
+  steps:
+    - name: Download pinned Litestream binary
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=$(sed -nE 's/^FROM litestream\/litestream:([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' Dockerfile | head -n 1)
+        if [ -z "$version" ]; then
+          echo "::error::could not parse Litestream version from Dockerfile"
+          exit 1
+        fi
+        curl -fsSL \
+          "https://github.com/benbjohnson/litestream/releases/download/v${version}/litestream-${version}-linux-x86_64.tar.gz" \
+          | tar -xz -C "$RUNNER_TEMP" litestream
+        echo "LITESTREAM_BIN=$RUNNER_TEMP/litestream" >> "$GITHUB_ENV"

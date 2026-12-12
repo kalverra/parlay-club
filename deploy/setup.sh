@@ -56,10 +56,20 @@ DEPLOY_SA_NAME="parlay-deployer"
 RUNTIME_SA="${RUNTIME_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 DEPLOY_SA="${DEPLOY_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
-# github-token and prefill-token are optional: the deploy mounts each only when
-# it has a version. An empty github-token leaves bug reports in SQLite; an empty
-# prefill-token leaves POST /internal/prefill disabled (404).
-SECRETS=(session-key google-client-id google-client-secret odds-api-key the-odds-api-key github-token prefill-token)
+# Optional secrets (github-token, prefill-token, VAPID pair, reminder-token) are
+# mounted by the deploy only when they have an ENABLED version.
+SECRETS=(
+	session-key
+	google-client-id
+	google-client-secret
+	odds-api-key
+	the-odds-api-key
+	github-token
+	prefill-token
+	vapid-public-key
+	vapid-private-key
+	reminder-token
+)
 
 say() { printf '\n==> %s\n' "$*"; }
 ok() { printf '    %s\n' "$*"; }
