@@ -181,7 +181,7 @@ The app formats raw implied probabilities in two ways depending on the surface:
 - **Human-first (`formatImpliedHuman`):** Leads with the implied percentage (`"52% implied"` or `"13% implied"`) ahead
   of secondary American odds on slip leg rows, pick board options, highlights, and research cards.
 - **Compact percentage (`parlay.FormatChance`):** Formats percentages for tight numeric chips, as the prefix inside
-  `formatImpliedHuman`, and in odds copy such as the reference and combined implied lines:
+  `formatImpliedHuman`, and in odds copy such as the slip's inline combined implied tooltip:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |
@@ -409,11 +409,12 @@ baseline models above without changing `RemainingFraction` or `GameProgressPct` 
 
 ## Where it shows up
 
-The Slip tab uses reference odds and `Payout` for its payout calculator, and displays `formatImpliedHuman` (via
-`ImpliedProb` and `DecimalImpliedProb`) on leg rows, payout combined/reference odds, and cleanest-build highlights.
-Quick-add pills prefill the user's home-book price, or the median across all books when the user has no home book or no
-price there. The record book uses the same profit term, `stake × (D − 1) × (1 + boost/100)`, for dollar P/L on slips
-where a person logged a wager.
+The Slip tab displays inline combined odds (`CombinedOdds`, `DecimalToAmerican`, `DecimalImpliedProb`, and
+`FormatChance`) in the slip header or locked summary strip, and displays `formatImpliedHuman` (via `ImpliedProb` and
+`DecimalImpliedProb`) on leg rows and cleanest-build highlights; `Payout` is used by the **My wager** modal
+(`slip-wager`). Quick-add pills prefill the user's home-book price, or the median across all books when the user has no
+home book or no price there. The record book uses the same profit term, `stake × (D − 1) × (1 + boost/100)`, for dollar
+P/L on slips where a person logged a wager.
 
 ## API
 

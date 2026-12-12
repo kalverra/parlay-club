@@ -2154,6 +2154,7 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	assert.NotContains(t, hubBody, "40% implied")
 	assert.Contains(t, hubBody, "21% implied")
 	assert.Contains(t, hubBody, `data-slip-combined-odds`)
+	assert.Equal(t, 1, strings.Count(hubBody, `data-slip-combined-odds`))
 	assert.Contains(t, hubBody, "&#43;377 combined")
 	assert.NotContains(t, hubBody, `id="slip-payout"`)
 

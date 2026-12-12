@@ -94,6 +94,7 @@ func assertPublicShareIsolation(t *testing.T, body string) {
 	assert.NotContains(t, body, `hx-delete=`)
 	assert.NotContains(t, body, `hx-get=`)
 	assert.NotContains(t, body, `Reopen to edit`)
+	assert.NotContains(t, body, `/manage`)
 	assert.NotContains(t, body, `Leaked Viewer`)
 	assert.NotContains(t, body, `Private Group`)
 	assert.Contains(t, body, `Sunday Parlay Club`)

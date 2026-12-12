@@ -187,7 +187,7 @@ slip outside every group is 404.
 | `POST /slips/{id}/risk-vote`               | Vote `safe`, `balanced`, or `longshot` (or clear) on the slip's risk posture | Panel partial (`#slip-panel`). Repeating the current vote clears it; closed slips and invalid modes are 422. |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
-| `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Refreshes on `slip-updated`. |
+| `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Embedded inside `#slip-panel` on pre-kickoff `LOCKED` slips (`Inline: true`, no `slip-updated` trigger); refreshes on `slip-updated` in Live's secondary drawer. |
 | `GET /slips/{id}/activity`                 | Activity feed                                                   | Activity partial. Refreshes on `slip-updated`. |
 | `POST /slips/{id}/members`                 | Add a group member from `user_id`                               | Panel partial. |
 | `DELETE /slips/{id}/members/{userID}`      | Remove a member                                                 | Panel partial. |
@@ -213,9 +213,9 @@ props boards. When a player market leg is saved, the handler automatically resol
 `team` via `ResolvePlayerMatch`. The game picker lists the week's games that have not kicked off; a past week lists them
 all and allows no game. When `selection` is blank, the handler builds the display text from the market fields. Each leg
 row on the slip panel carries an `OVER`/`UNDER` badge on O/U legs, a "Research &rarr;" link (`/research/bet` for
-upcoming non-`OTHER` legs, falling back to `/research` for kicked-off or `OTHER` legs), and `+ Add` to open
-`GET /bets/add-sheet`. An unreadable number is 422 with "Odds need to be a number.", "Line needs to be a number.", or a
-similar short message.
+upcoming non-`OTHER` legs, falling back to `/research` for kicked-off or `OTHER` legs), and `+ Add` on `OPEN` slips to
+open `GET /bets/add-sheet` (pre-kickoff `LOCKED` leg rows omit `+ Add`). An unreadable number is 422 with "Odds need to
+be a number.", "Line needs to be a number.", or a similar short message.
 
 `?quick=1` turns the form into a quick add: the target becomes the game card's `#quick-add-{gameID}` element, and a
 successful `POST` answers with the `leg-added` partial instead of the slip panel.
@@ -267,13 +267,14 @@ cooldown), and re-renders the `#slip-panel` partial.
 `GET /slips/{id}/export` renders the export card on a `LOCKED` slip: the `Placed N of M` bar with member status pills
 and a 1-tap `I placed it` / `Placed ✓` toggle (`POST /slips/{id}/placed`), a one-tap combined DraftKings or FanDuel link
 when the book can take several picks, per-leg taps otherwise, the manual list, and the copy text. It reads stored odds
-only and never fetches or writes. The slip page includes it, and the wrapper refreshes on `slip-updated`, so reopening
-hides the card and placed/wager updates refresh the bar. The `finalize`, `reopen`, `placed`, and `wagers/me` responses
-carry `Hx-Trigger: slip-updated`, so the person who acts sees the card change without waiting for the SSE stream. See
-[Export](../concepts/export.md).
+only and never fetches or writes. Open and graded slips omit `#slip-export`; pre-kickoff `LOCKED` slips embed it inline
+inside `#slip-panel` without `hx-trigger="slip-updated from:body"`, and only Live's secondary drawer renders a
+standalone `slip-updated` wrapper. The `finalize`, `reopen`, `placed`, and `wagers/me` responses carry
+`Hx-Trigger: slip-updated` so the actor sees changes without waiting on SSE. See [Export](../concepts/export.md).
 
 When a week has multiple slips, `GET /slips/{id}` and `GET /slips/{id}/panel` render a horizontal sibling slip switcher
-bar in the header with links to each sibling slip and their status summaries (`(Locked)`, `(1/2 Picks)`, `(Won)`).
+bar (`[data-sibling-switcher]`) in the header on open, live, and graded slips—or above the unified card on pre-kickoff
+`LOCKED` slips—with links to each sibling slip and their status summaries (`(Locked)`, `(1/2 Picks)`, `(Won)`).
 
 `GET /slips/{id}` also ensures a `share_token` via `EnsureSlipShareToken` and renders the header **Share** button,
 `#slip-share-dialog`, and `#slip-share-card` (`slip-share-view`) for link sharing and client-side PNG capture via

@@ -205,12 +205,13 @@ func TestExportCardHidesWhenTheSlipUnlocks(t *testing.T) {
 	assert.NotContains(t, unlocked.Body.String(), "DraftKings")
 }
 
-// TestExportCardOnlyRendersOnALockedSlip checks that a page loaded before the
-// slip locks carries no card, only the wrapper that later refreshes.
+// TestExportCardOnlyRendersOnALockedSlip checks that an open slip page omits
+// #slip-export until finalized, and that finalize/reopen panel swaps toggle
+// #slip-export and Manage slip cleanly without duplicating #slip-export.
 func TestExportCardOnlyRendersOnALockedSlip(t *testing.T) {
 	t.Parallel()
 
-	fixture := newSlipFixture(t, 2)
+	fixture := newSlipFixture(t, 1)
 	addLeg(t, fixture.handler, fixture.slip.ID, "BUF ML")
 
 	recorder := httptest.NewRecorder()
@@ -224,9 +225,28 @@ func TestExportCardOnlyRendersOnALockedSlip(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
-	assert.Contains(t, body, `id="slip-export"`)
+	assert.NotContains(t, body, `id="slip-export"`)
 	assert.NotContains(t, body, "Copy slip as text")
 	assert.NotContains(t, body, "Open in DraftKings")
+	assert.Contains(t, body, fmt.Sprintf(`/slips/%d/manage`, fixture.slip.ID))
+
+	// Finalizing (OPEN -> LOCKED) swaps #slip-panel to the unified card with
+	// embedded #slip-export and Manage slip in the overflow menu.
+	finRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), nil)
+	require.Equal(t, http.StatusOK, finRec.Code, finRec.Body.String())
+	finBody := finRec.Body.String()
+	assert.Equal(t, 1, strings.Count(finBody, `id="slip-export"`))
+	assert.Contains(t, finBody, `data-slip-overflow`)
+	assert.Contains(t, finBody, fmt.Sprintf(`/slips/%d/manage`, fixture.slip.ID))
+	assert.Contains(t, finBody, "Reopen to edit")
+
+	// Reopening (LOCKED -> OPEN) swaps #slip-panel back to OPEN without
+	// #slip-export while keeping the Manage slip link.
+	reopenRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/reopen", fixture.slip.ID), nil)
+	require.Equal(t, http.StatusOK, reopenRec.Code, reopenRec.Body.String())
+	reopenBody := reopenRec.Body.String()
+	assert.NotContains(t, reopenBody, `id="slip-export"`)
+	assert.Contains(t, reopenBody, fmt.Sprintf(`/slips/%d/manage`, fixture.slip.ID))
 }
 
 // TestExportCardEscapesFreeText checks that OTHER legs, which are typed by

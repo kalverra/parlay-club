@@ -525,6 +525,21 @@
 {{end}}
 {{end}}
 
+{{define "wager-trigger"}}
+{{if or .HasWager .ShowLog}}
+  <button
+    type="button"
+    hx-get="/slips/{{.SlipID}}/wagers/me"
+    hx-target="#wager-dialog-body"
+    hx-swap="innerHTML"
+    data-wager-trigger
+    class="{{.Class}} {{if .HasWager}}text-ink hover:border-accent{{else}}text-ink-muted hover:border-accent hover:text-ink{{end}}"
+  >
+    {{if .HasWager}}{{.Summary}} &#9998;{{else}}Log wager{{end}}
+  </button>
+{{end}}
+{{end}}
+
 {{define "slip-panel"}}
 <div
   id="slip-panel"
@@ -586,29 +601,7 @@
               Share
             </button>
           {{end}}
-          {{if .Slip.ViewerHasWager}}
-            <button
-              type="button"
-              hx-get="/slips/{{.Slip.ID}}/wagers/me"
-              hx-target="#wager-dialog-body"
-              hx-swap="innerHTML"
-              data-wager-trigger
-              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
-            >
-              {{.Slip.ViewerWagerSummary}} &#9998;
-            </button>
-          {{else}}
-            <button
-              type="button"
-              hx-get="/slips/{{.Slip.ID}}/wagers/me"
-              hx-target="#wager-dialog-body"
-              hx-swap="innerHTML"
-              data-wager-trigger
-              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
-            >
-              Log wager
-            </button>
-          {{end}}
+          {{template "wager-trigger" (dict "SlipID" .Slip.ID "HasWager" .Slip.ViewerHasWager "Summary" .Slip.ViewerWagerSummary "ShowLog" true "Class" "rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium")}}
           <form
             class="shrink-0"
             hx-post="/slips/{{.Slip.ID}}/live/refresh"
@@ -1227,29 +1220,7 @@
               Share
             </button>
           {{end}}
-          {{if .Slip.ViewerHasWager}}
-            <button
-              type="button"
-              hx-get="/slips/{{.Slip.ID}}/wagers/me"
-              hx-target="#wager-dialog-body"
-              hx-swap="innerHTML"
-              data-wager-trigger
-              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
-            >
-              {{.Slip.ViewerWagerSummary}} &#9998;
-            </button>
-          {{else}}
-            <button
-              type="button"
-              hx-get="/slips/{{.Slip.ID}}/wagers/me"
-              hx-target="#wager-dialog-body"
-              hx-swap="innerHTML"
-              data-wager-trigger
-              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
-            >
-              Log wager
-            </button>
-          {{end}}
+          {{template "wager-trigger" (dict "SlipID" .Slip.ID "HasWager" .Slip.ViewerHasWager "Summary" .Slip.ViewerWagerSummary "ShowLog" true "Class" "rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium")}}
           {{if .Slip.ProcessOutcome.Has}}
             <span
               class="ui-stamp text-[11px] {{.Slip.ProcessOutcome.Class}}"
@@ -1303,9 +1274,6 @@
                 {{.Slip.ScopeBadge}}
               </span>
             {{end}}
-            {{if .Slip.HasCombinedOdds}}
-              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds{{if and .Slip.CombinedImplied (not .Slip.Live.Show)}} title="{{.Slip.CombinedImplied}} implied"{{end}}>{{.Slip.CombinedOdds}} combined</span>
-            {{end}}
           </div>
           <p class="mt-1 text-sm text-ink-muted">
             {{if .Slip.Open}}
@@ -1342,29 +1310,7 @@
               Share
             </button>
           {{end}}
-          {{if .Slip.ViewerHasWager}}
-            <button
-              type="button"
-              hx-get="/slips/{{.Slip.ID}}/wagers/me"
-              hx-target="#wager-dialog-body"
-              hx-swap="innerHTML"
-              data-wager-trigger
-              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
-            >
-              {{.Slip.ViewerWagerSummary}} &#9998;
-            </button>
-          {{else}}
-            <button
-              type="button"
-              hx-get="/slips/{{.Slip.ID}}/wagers/me"
-              hx-target="#wager-dialog-body"
-              hx-swap="innerHTML"
-              data-wager-trigger
-              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
-            >
-              Log wager
-            </button>
-          {{end}}
+          {{template "wager-trigger" (dict "SlipID" .Slip.ID "HasWager" .Slip.ViewerHasWager "Summary" .Slip.ViewerWagerSummary "ShowLog" true "Class" "rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium")}}
           {{if .Slip.ProcessOutcome.Has}}
             <span
               class="ui-stamp text-[11px] {{.Slip.ProcessOutcome.Class}}"
@@ -1597,6 +1543,9 @@
   {{end}}
 
   {{template "slip-review" .Slip.Review}}
+  <div class="pt-1 text-center">
+    <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
+  </div>
   {{end}}
 </div>
 {{end}}
@@ -1814,29 +1763,7 @@
                   </button>
                 </form>
               {{end}}
-              {{if .ViewerHasWager}}
-                <button
-                  type="button"
-                  hx-get="/slips/{{.SlipID}}/wagers/me"
-                  hx-target="#wager-dialog-body"
-                  hx-swap="innerHTML"
-                  data-wager-trigger
-                  class="rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-ink hover:border-accent"
-                >
-                  {{.ViewerWagerSummary}} &#9998;
-                </button>
-              {{else if .ViewerPlaced}}
-                <button
-                  type="button"
-                  hx-get="/slips/{{.SlipID}}/wagers/me"
-                  hx-target="#wager-dialog-body"
-                  hx-swap="innerHTML"
-                  data-wager-trigger
-                  class="rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
-                >
-                  Log wager
-                </button>
-              {{end}}
+              {{template "wager-trigger" (dict "SlipID" .SlipID "HasWager" .ViewerHasWager "Summary" .ViewerWagerSummary "ShowLog" .ViewerPlaced "Class" "rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1.5 text-xs font-medium")}}
             </div>
           {{end}}
         </div>

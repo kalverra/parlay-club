@@ -63,8 +63,6 @@ open on a phone.
 | Parlay grade receipt | `/docs/grading#parlay-grade` |
 | Sweat pacing line | `/docs/grading#sweat-pacing` |
 | Construction finding | `/docs/grading#lint-<code>` |
-| Implied chance | `/docs/glossary#term-implied-prob` |
-| Reference odds | `/docs/glossary#term-reference-odds` |
 | Live hit chance | `/docs#sys-live` |
 
 Bubbles that know the current screen append it as `?from=`. The docs page renders a `← Back` link only when

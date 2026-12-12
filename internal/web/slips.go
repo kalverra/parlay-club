@@ -1634,8 +1634,8 @@ func (h *slipHandlers) finalize(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Refresh != nil && wasOpen && updated.Status == db.SlipLocked {
 		h.deps.Refresh.KickSlipExportEnrich(r.Context(), updated.ID)
 	}
-	// The export card is a sibling of the panel, so it needs its own refresh
-	// signal even when no SSE stream is open.
+	// Refresh sibling partials (#slip-activity, #slip-share-card) when
+	// #slip-panel swaps to the unified locked card, even without an SSE stream.
 	w.Header().Set("Hx-Trigger", "slip-updated")
 	h.renderPanel(w, r, updated)
 }
@@ -1659,7 +1659,8 @@ func (h *slipHandlers) reopen(w http.ResponseWriter, r *http.Request) {
 		h.redirect(w, r, fmt.Sprintf("/slips/%d/manage", slip.ID))
 		return
 	}
-	// Hide the export card for the person who reopened, without waiting on SSE.
+	// Refresh sibling partials (#slip-activity, #slip-share-card) when
+	// #slip-panel returns to OPEN, without waiting on SSE.
 	w.Header().Set("Hx-Trigger", "slip-updated")
 	h.renderPanel(w, r, updated)
 }

@@ -37,16 +37,16 @@ book with their own stake, and no money passes through the app.
 ## The hub
 
 `GET /slips/{id}` is the hub. On open and graded slips, a step banner (when open) leads, then the slip header card (with
-inline combined odds when priced legs exist), the members and their legs, the slip review, the export card, and the
-activity feed. On a pre-kickoff locked slip (`export` step), the hub omits the Ready to place banner and consolidates
-the slip into one hairline-divided ticket card inside `#slip-panel`—header (Share and an overflow menu for Reopen to
-edit and Manage slip), summary strip (combined odds, compact **Parlay grade**, **Sweat pacing**, and
-**Construction review** findings), decluttered member leg rows (omitting pre-kickoff PENDING and cross-slip + Add
-pills), and the shaded `#slip-export` footer—with `[data-sibling-switcher]` above the card when multiple slips exist. A
-`<dialog id="wager-dialog">` sheet outside `#slip-shell` holds the **My wager** form (`slip-wager`) so background
-`slip-updated` refreshes never wipe in-progress wager inputs. Each leg carries a tinted chance pill and a Value pill
-that open their receipts in place; after the member cards (or inside the unified locked summary strip) come the Parlay
-grade, pacing, and **Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
+inline combined odds when priced legs exist), the members and their legs, the slip review, and the activity feed. On a
+pre-kickoff locked slip (`export` step), the hub omits the Ready to place banner and consolidates the slip into one
+hairline-divided ticket card inside `#slip-panel`—header (Share and an overflow menu for Reopen to edit and Manage
+slip), summary strip (combined odds, compact **Parlay grade**, **Sweat pacing**, and **Construction review** findings),
+decluttered member leg rows (omitting pre-kickoff PENDING and cross-slip + Add pills), and the shaded `#slip-export`
+footer—with `[data-sibling-switcher]` above the card when multiple slips exist. A `<dialog id="wager-dialog">` sheet
+outside `#slip-shell` holds the **My wager** form (`slip-wager`) so background `slip-updated` refreshes never wipe
+in-progress wager inputs. Each leg carries a tinted chance pill and a Value pill that open their receipts in place;
+after the member cards (or inside the unified locked summary strip) come the Parlay grade, pacing, and
+**Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
 [Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its scope badge (`Thursday Slate`,
 `Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for custom slips), status, and a `+ New slip` link
 to `/slips/new?week={id}`. On a single-slip week, `+ New slip` sits in the header metadata row. When a group has
@@ -236,19 +236,18 @@ line, American odds, and a display `selection` generated from those fields.
 The slip panel draws each leg as a row: a leading media badge when available, then the selection with an Over/Under
 badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g., `52% implied`
 followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs, falling back to player
-or game research for kicked-off or `OTHER` legs), `+ Add` (opening the eligible-slip chooser on other slips), the leg's
-two grading pills, and the result. The **chance pill** is the tinted chance to hit; its receipt names the source, the
-band's summary, the leg's decimal payout, and its share of the ticket ("Carries 31% of the ticket's payout"). The
-**Price pill** shows the single-leg Price tag (`Good Price`, `Fair Price`, or `Rip Off`) for the price against the
-market; its receipt lists the signed rows that moved it. Each is a `<details>` toggle, so both open in place with no
-JavaScript. A graded leg has no other grading chip. A matched player shows a portrait, a team leg a logo, and a `TOTAL`
-leg paired away and home logos; an unlinked leg stays plain text. `db.Store.CreateLeg` starts every leg `PENDING` and
-treats odds 0 as -110.
+or game research for kicked-off or `OTHER` legs), `+ Add` on open slips (opening the eligible-slip chooser on other
+slips; omitted on pre-kickoff locked slips), the leg's two grading pills, and the result. The **chance pill** is the
+tinted chance to hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of the
+ticket ("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`,
+`Fair Price`, or `Rip Off`) for the price against the market; its receipt lists the signed rows that moved it. Each is a
+`<details>` toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. A matched player
+shows a portrait, a team leg a logo, and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain text.
+`db.Store.CreateLeg` starts every leg `PENDING` and treats odds 0 as -110.
 
-The slip's **reference odds** multiply each leg's reference price: the median of the prices the slip members' home books
-carry for that leg via `db.MatchBookOdds` (one price per book, preferring an exact `Line` match and falling back to the
-book's current line for the same selection). A leg whose members' books do not price it keeps its own price. Each chance
-pairs with a `?` bubble. The formulas are in [Odds math](../reference/odds-math.md).
+When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
+odds, American conversion, and decimal implied probability) and displays them in the slip header or the locked summary
+strip. The formulas are in [Odds math](../reference/odds-math.md).
 
 ### Selection identity
 
@@ -684,9 +683,9 @@ When a week has multiple slips:
   (ordered by urgency and earliest deadline) showing its name, scope badge (Thursday Slate, Sunday Slate, Weekend Slate,
   Full Week, or custom game count), next-step pill, reader-localized deadline, pick/placed progress, and primary action
   button, alongside "+ New slip" in the header.
-- **Single sibling pill switcher (`GET /slips/{id}`):** The slip header card renders one horizontal pill bar below the
-  title with links to each sibling slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` at
-  the end. It updates live on `slip-updated`.
+- **Single sibling pill switcher (`GET /slips/{id}`):** Renders one horizontal pill bar below the title in the header
+  card (or above the unified card when locked pre-kickoff) with links to each sibling slip, their status summary
+  (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` at the end. It updates live on `slip-updated`.
 - **Groups home summary (`GET /`):** Evaluates `slips.NextStep` across every slip in the group's latest week and shows
   the highest-priority label: live > actionable viewer step (pick, finalize, join) > active progress (waiting, export)
   > closed > done, breaking ties by earliest upcoming deadline and then `SlipsForWeek` order.

@@ -10,11 +10,12 @@ tags: [export, sportsbook, fanduel, draftkings, deep-links, links, combined-link
 
 ## Overview
 
-A finalized (`LOCKED`) slip shows an export card. It offers DraftKings and FanDuel. When a book has two or more linked picks, one tap
-opens them all in that book's betslip across any number of games; otherwise it lists one tap per pick. A plain list
-holds every pick that needs adding by hand, and the whole slip copies as text. In the export step the card leads the
-hub, because placing the picks is the one thing left to do. The app still only tracks bets; the person places them at
-their own book. Nothing here places a bet or moves money.
+A finalized (`LOCKED`) slip shows an export section. It offers DraftKings and FanDuel. When a book has two or more
+linked picks, one tap opens them all in that book's betslip across any number of games; otherwise it lists one tap per
+pick. A plain list holds every pick that needs adding by hand, and the whole slip copies as text. On a pre-kickoff
+locked slip, the export section sits as the shaded bottom footer of the unified ticket card inside `#slip-panel`; in
+Live mode it moves inside the collapsed secondary details drawer. The app still only tracks bets; the person places them
+at their own book. Nothing here places a bet or moves money.
 
 ```mermaid
 flowchart LR
@@ -34,9 +35,10 @@ fresh as the price beside it. A book that returns no link stores NULL, which is 
 
 Parlay API populates FanDuel links when a matching native quote is open, though its `marketId` values can carry non-US
 jurisdiction prefixes (such as 734.* or 717.*), while DraftKings and other books omit links on Parlay API. The Odds API
-enrichment runs only when finalizing transitions a slip from `OPEN` to `LOCKED`—fetching only the missing markets for `draftkings` and `fanduel`—to fill DraftKings
-links, supply preferred US 42.* FanDuel links, and preserve stored links on unchanged lines across later Parlay-only
-refreshes; see [Data sources](../reference/data-sources.md#enrichment-and-fallback) for the merge and upsert rules, and
+enrichment runs only when finalizing transitions a slip from `OPEN` to `LOCKED`—fetching only the missing markets for
+`draftkings` and `fanduel`—to fill DraftKings links, supply preferred US 42.* FanDuel links, and preserve stored links
+on unchanged lines across later Parlay-only refreshes; see
+[Data sources](../reference/data-sources.md#enrichment-and-fallback) for the merge and upsert rules, and
 [Data refresh](data-refresh.md) for when enrichment pauses at its credit floor.
 
 FanDuel single and combined links read the market ID from each leg's stored link and pair it with `odds.sid`; DraftKings
@@ -104,9 +106,9 @@ decides.
 one, so a slip with two or more linked legs at a book gets a single "Open in ..." button. Fewer than two linked legs
 keep the per-leg list, because one tap is already one tap.
 
-The Odds API finalize-time enrichment supplies the DraftKings links, so a finalized (`LOCKED`) slip with two or more linked DraftKings
-legs gets a single combined URL in `Combined`, whether the legs are in one game or spread across multiple games. FanDuel
-combined links work across games as well.
+The Odds API finalize-time enrichment supplies the DraftKings links, so a finalized (`LOCKED`) slip with two or more
+linked DraftKings legs gets a single combined URL in `Combined`, whether the legs are in one game or spread across
+multiple games. FanDuel combined links work across games as well.
 
 A `Combiner` returns `ok = false` when it cannot build the whole URL, which leaves `Combined` empty and the per-leg
 links in place. That happens when a linked leg has no stored `sid`, or, for FanDuel, its stored link has no `marketId`
@@ -150,38 +152,34 @@ Verify both DraftKings and FanDuel on iOS and Android across these five cases af
 
 ## The card
 
-Only a `LOCKED` slip draws the card. `GET /slips/{id}/export` returns the same card, and the wrapper listens for
-`slip-updated` and swaps itself, so reopening makes the card disappear on the next event, toggling placed or saving a
-wager updates the placed bar, and background finalize-time link enrichment updates the card in place without a reload
-once its links commit.
+Only a `LOCKED` slip draws the export section. `GET /slips/{id}/export` returns the same partial. On a pre-kickoff
+locked slip, `#slip-export` embeds inline as the shaded bottom footer inside `#slip-panel` without its own
+`slip-updated` trigger—the panel refreshes the whole unified card on `slip-updated`—while `POST /slips/{id}/placed`
+still targets `#slip-export` directly for instant toggle feedback. In Live mode (non-inline), `#slip-export` sits inside
+the collapsed secondary details drawer and listens for `slip-updated` directly.
 
-In the slip's export step the card is the primary action, so the hub draws it above the step banner and the picks. The
-wrapper sits first in the page at every step and renders empty until the slip is finalized, which keeps that order when
-a finalize arrives over `slip-updated` without a reload.
+In the pre-kickoff unified footer, `#slip-export` shows, in order:
 
-The card shows, in order:
-
-- the prices note, "Prices may have moved since [time]", from the newest `odds.fetched_at` among the slip's games;
-- the **Placed** bar (`Placed N of M`) with compact member status pills and, for slip members, a 1-tap **"I placed it"** /
-  **"Placed ✓"** toggle button posting to `POST /slips/{id}/placed` (saving a personal wager on `LOCKED` or `GRADED`
-  slips also marks the member placed automatically);
 - an injury-protection callout when the slip has at least one counting eligible player prop (a pre-game `OVER` on
   passing, rushing, receiving, or kicker props, or `ANYTIME_TD`). `parlay.EvaluateProtection` compares the estimated
   early-exit coverage against the default 3% fee and renders `Consider 3% protection` (`take`),
   `Close call on 3% protection` (`borderline`, noting FanDuel's Q2–Q4 window vs. DraftKings' 2nd-half window), or
   `Skip 3% protection` (`skip`). Game-line-only or `UNDER`-only slips omit the callout;
-- one block per book, ordered with the viewer's `homeBook` first when set on Profile (`GET /me` offers DraftKings,
-  FanDuel, or No preference, defaulting to DraftKings first when unset or legacy-unknown).
-  - With a `Combined` URL it is one "Open in DraftKings" or "Open in FanDuel" button, followed by any `LineMoved` drift
-    callouts ("<Selection>: Book at <live> · slip <saved>").
-  - Without `Combined`, it falls back to a numbered list of per-leg taps, each labeled with the selection, the book's
-    price, and an inline drift note ("Book at <live> · slip <saved>") whenever `LineMoved` is true.
-- under each book, every manual leg by selection, with a friendly note that says why it needs a hand. For `no line` on a
-  prop leg (`TEAM_TOTAL`, player prop, or named player), `PropsSynced` distinguishes an unquoted market from an unsynced
-  game: when the game already has stored prop rows for other markets or books, the note says the book "isn't offering
-  this prop right now, so add it by hand if it appears on their board"; otherwise it says the book "has no line for this
-  pick yet, so add it by hand."
-- "Copy slip as text", always shown.
+- sportsbook links and copy: when every book has a `Combined` URL, a side-by-side row of compact book buttons plus Copy,
+  ordered with the viewer's home book first when set on Profile (DraftKings, FanDuel, or No preference, defaulting to
+  DraftKings first when unset or legacy-unknown), followed by any `LineMoved` drift callouts ("<Selection>: Book at
+  <live> · slip <saved>"). When any book lacks a `Combined` URL, it falls back to stacked book blocks—one combined
+  button or a numbered list of per-leg taps, plus manual notes—followed by "Copy slip as text", always shown.
+  - Under each book in the fallback view, every manual leg appears by selection with a friendly note saying why it needs
+    a hand. For `no line` on a prop leg (`TEAM_TOTAL`, player prop, or named player), `PropsSynced` distinguishes an
+    unquoted market from an unsynced game: when the game already has stored prop rows for other markets or books, the
+    note says the book "isn't offering this prop right now, so add it by hand if it appears on their board"; otherwise
+    it says the book "has no line for this pick yet, so add it by hand."
+- the **Placed** bar (`Placed N of M`) with compact member status pills, a 1-tap **"I placed it"** / **"Placed ✓"**
+  toggle button posting to `POST /slips/{id}/placed` (emitting `wager-prompt` when marking placed without a saved
+  wager), and the Log wager / saved wager (`$10 @ +118 ✎`) modal trigger for `#wager-dialog` (saving a personal wager on
+  locked or graded slips also marks the member placed automatically);
+- the prices note last, "Prices may have moved since [time]", from the newest `odds.fetched_at` among the slip's games.
 
 A moved spread keeps its sign (`-3` or `+3.5`). A moved total or prop prints the bare number (`47.5`), matching how the
 rest of the app writes those lines.

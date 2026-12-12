@@ -269,3 +269,7 @@ tests and 375px phone-width layout checks)
       footer (side-by-side book buttons + `Copy`, placed bar, and timestamp, without duplicate `slip-updated`
       self-triggers). Update `internal/web/slips_test.go`, `internal/web/next_test.go`, `internal/web/export_test.go`,
       and `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
