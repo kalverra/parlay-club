@@ -184,7 +184,7 @@ func TestRunOnceWaitsForEverySource(t *testing.T) {
 
 	rows, err := store.OddsForGame(t.Context(), games[0].ID)
 	require.NoError(t, err)
-	require.NotEmpty(t, rows)
+	assert.Empty(t, rows, "a started game keeps its pre-kickoff lines")
 	assert.Equal(t, 1, lines.lineCalls)
 }
 

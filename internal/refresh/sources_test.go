@@ -131,6 +131,14 @@ func storedGame(weekID int64, now time.Time) db.Game {
 	}
 }
 
+// scheduledGame is storedGame with a scheduled status, the state line writes
+// require.
+func scheduledGame(weekID int64, now time.Time) db.Game {
+	game := storedGame(weekID, now)
+	game.Status = db.GameScheduled
+	return game
+}
+
 func TestSyncScoreboardWritesTheSlateAndRecordsTheFetch(t *testing.T) {
 	t.Parallel()
 
@@ -343,7 +351,7 @@ func TestSyncOddsWritesOnlyMatchedGamesAndRecordsCredits(t *testing.T) {
 	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
 	require.NoError(t, err)
 	now := novemberTime(7, 11, 0)
-	game, err := store.UpsertGame(t.Context(), storedGame(week.ID, now))
+	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
 	kickoff := game.Kickoff
@@ -444,6 +452,127 @@ func TestSyncOddsWritesOnlyMatchedGamesAndRecordsCredits(t *testing.T) {
 	assert.Equal(t, now, state.FetchedAt)
 }
 
+func TestRowsForLinesSkipsGamesThatHaveStarted(t *testing.T) {
+	t.Parallel()
+
+	now := novemberTime(8, 13, 30)
+	games := []db.Game{
+		{
+			ID: "upcoming", HomeTeam: "KC", AwayTeam: "LV",
+			HomeName: "Kansas City Chiefs", AwayName: "Las Vegas Raiders",
+			Kickoff: now.Add(2 * time.Hour), Status: db.GameScheduled,
+		},
+		{
+			ID: "live", HomeTeam: "BUF", AwayTeam: "MIA",
+			HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+			Kickoff: now.Add(-30 * time.Minute), Status: db.GameLive,
+		},
+		{
+			ID: "final", HomeTeam: "DAL", AwayTeam: "PHI",
+			HomeName: "Dallas Cowboys", AwayName: "Philadelphia Eagles",
+			Kickoff: now.Add(-4 * time.Hour), Status: db.GameFinal,
+		},
+		{
+			ID: "at-kickoff", HomeTeam: "DET", AwayTeam: "GB",
+			HomeName: "Detroit Lions", AwayName: "Green Bay Packers",
+			Kickoff: now, Status: db.GameScheduled,
+		},
+	}
+
+	matches := make(map[string]string, len(games))
+	byID := make(map[string]db.Game, len(games))
+	lines := make([]odds.Line, 0, len(games))
+	for _, game := range games {
+		eventID := "evt-" + game.ID
+		matches[game.ID] = eventID
+		byID[game.ID] = game
+		lines = append(lines, odds.Line{
+			EventID: eventID, Book: "draftkings", MarketType: odds.MarketML,
+			Team: game.HomeName, Side: odds.SideTeam, Price: -150,
+		})
+	}
+
+	rows, err := rowsForLines(lines, matches, byID, now)
+	require.NoError(t, err)
+	require.Len(t, rows, 1, "only the game whose kickoff is still ahead gets a line")
+	assert.Equal(t, "upcoming", rows[0].GameID)
+}
+
+func TestSyncOddsDoesNotRewriteStartedGames(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+	now := novemberTime(8, 14, 0)
+
+	started := scheduledGame(week.ID, now)
+	started.ID = "started"
+	started.Status = db.GameLive
+	started.Kickoff = now.Add(-time.Hour)
+	started, err = store.UpsertGame(t.Context(), started)
+	require.NoError(t, err)
+
+	upcoming := scheduledGame(week.ID, now)
+	upcoming.ID = "upcoming"
+	upcoming.Kickoff = now.Add(2 * time.Hour)
+	upcoming, err = store.UpsertGame(t.Context(), upcoming)
+	require.NoError(t, err)
+
+	storedAt := now.Add(-time.Hour)
+	_, err = store.UpsertOdds(t.Context(), []db.Odds{{
+		GameID: started.ID, Book: "draftkings", MarketType: odds.MarketML,
+		Team: "BUF", Side: odds.SideTeam, Price: -150, FetchedAt: storedAt,
+	}})
+	require.NoError(t, err)
+
+	lines := &fakeLines{
+		events: []odds.Event{
+			{
+				ID: "evt-started", HomeTeam: started.HomeName, AwayTeam: started.AwayName,
+				CommenceTime: started.Kickoff,
+			},
+			{
+				ID: "evt-upcoming", HomeTeam: upcoming.HomeName, AwayTeam: upcoming.AwayName,
+				CommenceTime: upcoming.Kickoff,
+			},
+		},
+		eventsCredits: odds.Credits{Remaining: 490},
+		lines: []odds.Line{
+			{
+				EventID: "evt-started", Book: "draftkings", MarketType: odds.MarketML,
+				Team: started.HomeName, Side: odds.SideTeam, Price: -900,
+			},
+			{
+				EventID: "evt-upcoming", Book: "draftkings", MarketType: odds.MarketML,
+				Team: upcoming.HomeName, Side: odds.SideTeam, Price: -155,
+			},
+		},
+		lineCredits: odds.Credits{Remaining: 487},
+	}
+	service := New(Deps{Store: store, Lines: lines, Logger: zerolog.Nop()})
+
+	changed, err := service.syncOdds(t.Context(), []db.Game{started, upcoming}, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	startedRows, err := store.OddsForGame(t.Context(), started.ID)
+	require.NoError(t, err)
+	require.Len(t, startedRows, 1)
+	assert.Equal(t, -150, startedRows[0].Price, "a started game keeps its pre-kickoff line")
+	assert.Equal(t, storedAt, startedRows[0].FetchedAt)
+
+	reloaded, err := store.GameByID(t.Context(), started.ID)
+	require.NoError(t, err)
+	assert.Equal(t, new("evt-started"), reloaded.OddsEventID,
+		"free event matching still runs for a started game")
+
+	upcomingRows, err := store.OddsForGame(t.Context(), upcoming.ID)
+	require.NoError(t, err)
+	require.Len(t, upcomingRows, 1)
+	assert.Equal(t, -155, upcomingRows[0].Price)
+}
+
 func TestSyncOddsSkipsTheLinesCallBelowTheFloor(t *testing.T) {
 	t.Parallel()
 
@@ -451,7 +580,7 @@ func TestSyncOddsSkipsTheLinesCallBelowTheFloor(t *testing.T) {
 	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
 	require.NoError(t, err)
 	now := novemberTime(7, 11, 0)
-	game, err := store.UpsertGame(t.Context(), storedGame(week.ID, now))
+	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
 	lines := &fakeLines{
@@ -551,7 +680,7 @@ func TestOddsSourceBelowTheFloorStillUsesTheFreeEventList(t *testing.T) {
 	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
 	require.NoError(t, err)
 	now := novemberTime(7, 11, 0)
-	game, err := store.UpsertGame(t.Context(), storedGame(week.ID, now))
+	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
 	// A stored balance below the floor and an old fetch: the source is due, so
@@ -686,7 +815,7 @@ func TestSyncOddsSkipsFallbackWhenParlaySucceedsAndFallsBackOnZeroRows(t *testin
 	store := openTestStore(t)
 	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
 	require.NoError(t, err)
-	game, err := store.UpsertGame(t.Context(), storedGame(week.ID, now))
+	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
 	primary := &fakeLines{

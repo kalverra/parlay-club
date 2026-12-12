@@ -196,7 +196,7 @@ replay or leave eval stale, though archive, db, eval, and refresh tests cover ev
       older `espn:summary:*` rows and delete orphaned `api_bodies` in one transaction, and switch `Store.EvalWatermark`
       in `internal/db/eval_snapshots.go` from `COUNT(*)` to `COALESCE(MAX(id), 0)` for `espn:summary:`, with unit tests
       in `internal/ingest/archive`, `internal/db`, and `internal/eval`.
-- [ ] Guard `rowsForLines` in `internal/refresh/sources.go` to skip games where
+- [x] Guard `rowsForLines` in `internal/refresh/sources.go` to skip games where
       `game.Status != db.GameScheduled || !now.Before(game.Kickoff)` so flat-rate slate line fetches never write
       live-line churn for started games, with unit tests in `internal/refresh/sources_test.go`.
 

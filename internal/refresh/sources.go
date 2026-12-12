@@ -327,7 +327,8 @@ func (s *Service) fetchOdds(
 }
 
 // rowsForLines maps one provider's lines onto the week's games. Lines for
-// other weeks are dropped.
+// other weeks are dropped. A game that has kicked off keeps the lines stored
+// before kickoff, so a flat-rate slate fetch never rewrites live prices.
 func rowsForLines(
 	lines []odds.Line,
 	matches map[string]string,
@@ -344,6 +345,9 @@ func rowsForLines(
 		game, ok := eventGames[line.EventID]
 		if !ok {
 			continue // another week's event
+		}
+		if game.Status != db.GameScheduled || !now.Before(game.Kickoff) {
+			continue // started games keep their pre-kickoff lines
 		}
 		row, err := oddsRow(game, line, now)
 		if err != nil {

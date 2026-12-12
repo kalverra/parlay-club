@@ -147,7 +147,7 @@ func TestChangedOddsPublishTheWeek(t *testing.T) {
 
 	store, week, slip := publishTestStore(t)
 	now := novemberTime(7, 11, 0)
-	game, err := store.UpsertGame(t.Context(), storedGame(week.ID, now))
+	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
 	lines := &fakeLines{

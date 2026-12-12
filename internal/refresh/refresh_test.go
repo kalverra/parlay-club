@@ -24,7 +24,7 @@ func oddsTestStore(t *testing.T, now time.Time) (*db.Store, db.Game) {
 	store := openTestStore(t)
 	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
 	require.NoError(t, err)
-	game, err := store.UpsertGame(t.Context(), storedGame(week.ID, now))
+	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 	return store, game
 }
