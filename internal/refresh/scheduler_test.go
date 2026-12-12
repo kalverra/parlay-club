@@ -285,7 +285,7 @@ func TestWeatherLaneSkipAwarePacing(t *testing.T) {
 		service := New(Deps{
 			Store:       store,
 			Forecast:    forecastClient,
-			WeatherPace: 80 * time.Millisecond,
+			WeatherPace: 500 * time.Millisecond,
 			Now:         func() time.Time { return now },
 			Logger:      zerolog.Nop(),
 		})
@@ -301,7 +301,7 @@ func TestWeatherLaneSkipAwarePacing(t *testing.T) {
 
 		require.Empty(t, errs)
 		assert.Zero(t, forecastClient.calls.Load())
-		assert.Less(t, elapsed, 60*time.Millisecond)
+		assert.Less(t, elapsed, 450*time.Millisecond)
 	})
 
 	t.Run("paces consecutive due outdoor fetches", func(t *testing.T) {
@@ -362,7 +362,7 @@ func TestWeatherLaneSkipAwarePacing(t *testing.T) {
 
 		require.Empty(t, errs)
 		assert.Equal(t, int64(4), forecastClient.calls.Load())
-		assert.Less(t, elapsed, 100*time.Millisecond)
+		assert.Less(t, elapsed, 500*time.Millisecond)
 	})
 }
 

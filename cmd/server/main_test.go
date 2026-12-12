@@ -1951,6 +1951,8 @@ func TestIngestClientRetryIsolationAndTimeouts(t *testing.T) {
 
 	t.Run("espn retries 500 and archives only final 200", func(t *testing.T) {
 		t.Parallel()
+		espnStore, _ := dbtest.OpenStore(t)
+		espnFreeClient := newFreeIngestClient(newIngestClient(espnStore, zerolog.Nop()))
 		var attempts atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			if attempts.Add(1) == 1 {
@@ -1964,12 +1966,12 @@ func TestIngestClientRetryIsolationAndTimeouts(t *testing.T) {
 		t.Cleanup(srv.Close)
 
 		ctx := archive.WithKey(t.Context(), refresh.SummarySource("401"))
-		board, err := espn.NewClient(srv.URL, freeClient).Scoreboard(ctx, espn.ScoreboardParams{})
+		board, err := espn.NewClient(srv.URL, espnFreeClient).Scoreboard(ctx, espn.ScoreboardParams{})
 		require.NoError(t, err)
 		assert.Empty(t, board.Games)
 		assert.Equal(t, int32(2), attempts.Load())
 
-		rows, err := store.ListAPIResponses(t.Context(), db.APIResponseFilter{})
+		rows, err := espnStore.ListAPIResponses(t.Context(), db.APIResponseFilter{})
 		require.NoError(t, err)
 		require.Len(t, rows, 1, "archive.Transport must record only the final 200 response")
 		assert.Equal(t, refresh.SummarySource("401"), rows[0].Key)

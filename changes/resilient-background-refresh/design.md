@@ -278,3 +278,7 @@ pacing, and drain behavior.)
 - [x] Update `docs/concepts/data-refresh.md` to document the three-lane scheduler (`Kick`, `RunPrefill`, `RunOnce`),
       Open-Meteo pacing, `nflverse`'s 90s bulk source timeout / 45s per-attempt HTTP timeout, and free-source transient
       retry rules (explicitly excluding metered odds calls).
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
