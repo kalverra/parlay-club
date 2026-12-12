@@ -136,12 +136,18 @@ const (
 	nflversePostFinalWindow = 12 * time.Hour
 	prefillIdempotencyAge   = 15 * time.Minute
 	prefillConcurrency      = 4
+	fastSourceConcurrency   = 4
 	prefillKickTimeout      = 2 * time.Minute
 	prefillStartHour        = 6
 	failureBackoff          = 5 * time.Minute
 	syncTimeout             = 30 * time.Second
+	bulkSyncTimeout         = 90 * time.Second
 	evalSnapshotTimeout     = 45 * time.Second
 	requestTimeout          = 10 * time.Second
+	defaultWeatherPace      = 250 * time.Millisecond
+	// DisableWeatherPace disables inter-request pacing in laneWeather when
+	// passed to Deps.WeatherPace (e.g., offline sandbox replay or tests).
+	DisableWeatherPace time.Duration = -1
 )
 
 // Credit floors. The odds client uses the free event list first, so refresh
@@ -261,8 +267,12 @@ type Deps struct {
 	Slips         SlipGrader
 	Publisher     Publisher
 	EvalCache     *eval.SnapshotCache
-	Now           Clock
-	Logger        zerolog.Logger
+	// WeatherPace is the delay between executed Open-Meteo fetches in
+	// laneWeather. Zero defaults to 250ms; a negative value (such as
+	// DisableWeatherPace) disables pacing.
+	WeatherPace time.Duration
+	Now         Clock
+	Logger      zerolog.Logger
 }
 
 // Service runs background syncs. Its zero value is not usable; build one with
@@ -281,6 +291,7 @@ type Service struct {
 	slips         SlipGrader
 	publisher     Publisher
 	evalCache     *eval.SnapshotCache
+	weatherPace   time.Duration
 	now           Clock
 	logger        zerolog.Logger
 
@@ -302,13 +313,23 @@ type Service struct {
 	wg sync.WaitGroup
 }
 
+type sourceLane int
+
+const (
+	laneFast sourceLane = iota
+	laneWeather
+	laneBulk
+)
+
 // source is one unit of refresh work. due reads the source's sync_state and
 // says whether it needs a fetch. run fetches and writes, and reports whether
 // any row changed.
 type source struct {
-	key string
-	due func(context.Context, db.SyncState) (bool, error)
-	run func(context.Context) (bool, error)
+	key     string
+	lane    sourceLane
+	timeout time.Duration // 0 uses syncTimeout (30s)
+	due     func(context.Context, db.SyncState) (bool, error)
+	run     func(context.Context) (bool, error)
 }
 
 // New builds a refresh service. A nil clock means time.Now.
@@ -343,6 +364,13 @@ func New(deps Deps) *Service {
 			fallbackProps = fpc
 		}
 	}
+	weatherPace := deps.WeatherPace
+	switch {
+	case weatherPace < 0:
+		weatherPace = 0
+	case weatherPace == 0:
+		weatherPace = defaultWeatherPace
+	}
 	stopCtx, stopCancel := context.WithCancel(context.Background())
 	return &Service{
 		store:         deps.Store,
@@ -358,6 +386,7 @@ func New(deps Deps) *Service {
 		slips:         deps.Slips,
 		publisher:     deps.Publisher,
 		evalCache:     deps.EvalCache,
+		weatherPace:   weatherPace,
 		now:           now,
 		logger:        deps.Logger,
 		backoff:       make(map[string]time.Time),
@@ -497,13 +526,7 @@ func (s *Service) kick(ctx context.Context) {
 		s.logger.Error().Err(err).Msg("build refresh sources")
 	}
 	sourcesCount = len(sources)
-	var wg sync.WaitGroup
-	for _, src := range sources {
-		wg.Go(func() {
-			s.refresh(ctx, src, now)
-		})
-	}
-	wg.Wait()
+	_ = s.runScheduledSources(ctx, now, sources)
 	s.refreshEvalSnapshot(ctx, now)
 }
 
@@ -623,24 +646,9 @@ func (s *Service) RunOnce(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	sources = append(sources, s.oddsSource(games, now))
-
-	var (
-		wg     sync.WaitGroup
-		mu     sync.Mutex
-		runErr []error
-	)
-	for _, src := range sources {
-		wg.Go(func() {
-			if err := s.refreshWithTimeout(ctx, src, now); err != nil {
-				mu.Lock()
-				runErr = append(runErr, err)
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
+	errs = append(errs, s.runScheduledSources(ctx, now, sources)...)
 	s.refreshEvalSnapshot(ctx, now)
-	return errors.Join(append(errs, runErr...)...)
+	return errors.Join(errs...)
 }
 
 // PrefillReport summarizes one RunPrefill sweep.
@@ -728,7 +736,7 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 		errs = append(errs, err)
 	}
 	report.FreeSourcesRun = len(freeSources)
-	errs = append(errs, s.runBoundedSources(ctx, now, freeSources, prefillConcurrency)...)
+	errs = append(errs, s.runScheduledSources(ctx, now, freeSources)...)
 
 	upcoming := upcomingGamesOnDate(games, now)
 	if len(upcoming) == 0 {
@@ -769,6 +777,97 @@ func upcomingWeekGames(games []db.Game, now time.Time) []db.Game {
 		}
 	}
 	return upcoming
+}
+
+// runScheduledSources partitions sources into laneFast (bounded 4-worker
+// pool), laneWeather (serialized worker with skip-aware pacing), and laneBulk
+// (isolated sequential worker with bulk timeout), running the non-empty lanes
+// concurrently and returning any errors collected.
+func (s *Service) runScheduledSources(ctx context.Context, now time.Time, sources []source) []error {
+	if len(sources) == 0 {
+		return nil
+	}
+
+	var fastSources, weatherSources, bulkSources []source
+	for _, src := range sources {
+		switch src.lane {
+		case laneWeather:
+			weatherSources = append(weatherSources, src)
+		case laneBulk:
+			bulkSources = append(bulkSources, src)
+		default:
+			fastSources = append(fastSources, src)
+		}
+	}
+
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		errs []error
+	)
+	appendErrs := func(newErrs ...error) {
+		if len(newErrs) == 0 {
+			return
+		}
+		mu.Lock()
+		errs = append(errs, newErrs...)
+		mu.Unlock()
+	}
+
+	if len(fastSources) > 0 {
+		wg.Go(func() {
+			appendErrs(s.runBoundedSources(ctx, now, fastSources, fastSourceConcurrency)...)
+		})
+	}
+	if len(weatherSources) > 0 {
+		wg.Go(func() {
+			for i, src := range weatherSources {
+				if ctx.Err() != nil || s.stopping() {
+					return
+				}
+				ran, err := s.refreshWithTimeoutReport(ctx, src, now)
+				if err != nil {
+					appendErrs(err)
+				}
+				if ran && i < len(weatherSources)-1 && s.weatherPace > 0 {
+					if !s.sleepPace(ctx, s.weatherPace) {
+						return
+					}
+				}
+			}
+		})
+	}
+	if len(bulkSources) > 0 {
+		wg.Go(func() {
+			for _, src := range bulkSources {
+				if ctx.Err() != nil || s.stopping() {
+					return
+				}
+				if err := s.refreshWithTimeout(ctx, src, now); err != nil {
+					appendErrs(err)
+				}
+			}
+		})
+	}
+
+	wg.Wait()
+	return errs
+}
+
+func (s *Service) sleepPace(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return true
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-s.stopCtx.Done():
+		return false
+	}
 }
 
 // runBoundedSources runs sources across at most limit concurrent workers.
@@ -928,14 +1027,23 @@ func (s *Service) refresh(parent context.Context, src source, now time.Time) {
 // forever on a stuck store call or fetch. Shutdown cancels it too, so a stop
 // ends the fetch instead of waiting out the timeout.
 func (s *Service) refreshWithTimeout(parent context.Context, src source, now time.Time) error {
+	_, err := s.refreshWithTimeoutReport(parent, src, now)
+	return err
+}
+
+func (s *Service) refreshWithTimeoutReport(parent context.Context, src source, now time.Time) (bool, error) {
 	if err := parent.Err(); err != nil {
-		return fmt.Errorf("refresh %s: %w", src.key, err)
+		return false, fmt.Errorf("refresh %s: %w", src.key, err)
 	}
 	if s.stopping() {
 		// A pass that outlived the stop starts no further source work.
-		return fmt.Errorf("refresh %s: %w", src.key, context.Canceled)
+		return false, fmt.Errorf("refresh %s: %w", src.key, context.Canceled)
 	}
-	ctx, cancel := context.WithTimeout(parent, syncTimeout)
+	timeout := src.timeout
+	if timeout <= 0 {
+		timeout = syncTimeout
+	}
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	ctx, stopWork := context.WithCancel(ctx)
@@ -943,14 +1051,19 @@ func (s *Service) refreshWithTimeout(parent context.Context, src source, now tim
 	unregister := context.AfterFunc(s.stopCtx, stopWork)
 	defer unregister()
 
-	return s.refreshSync(ctx, src, now)
+	return s.refreshSyncReport(ctx, src, now)
 }
 
 // refreshSync runs one source synchronously when it is due, respecting the failure
 // backoff and single-flight deduplication.
 func (s *Service) refreshSync(parent context.Context, src source, now time.Time) error {
+	_, err := s.refreshSyncReport(parent, src, now)
+	return err
+}
+
+func (s *Service) refreshSyncReport(parent context.Context, src source, now time.Time) (bool, error) {
 	if s.paused(src.key, now) {
-		return nil
+		return false, nil
 	}
 
 	// Label every outside call with the same key sync_state uses, so the
@@ -960,16 +1073,17 @@ func (s *Service) refreshSync(parent context.Context, src source, now time.Time)
 	due, err := s.shouldRun(ctx, src)
 	if err != nil {
 		if s.stopping() {
-			return err // a shutdown cancelled the read; do not pause the source.
+			return false, err // a shutdown cancelled the read; do not pause the source.
 		}
 		s.logger.Error().Err(err).Str("source", src.key).Msg("check refresh source")
 		s.backOff(src.key, now)
-		return err
+		return false, err
 	}
 	if !due {
-		return nil
+		return false, nil
 	}
 
+	executed := false
 	_, err, _ = s.flight.Do(src.key, func() (any, error) {
 		// A second page load may have joined the flight after the first run
 		// finished. Read the state again so only a still-stale source fetches.
@@ -977,20 +1091,21 @@ func (s *Service) refreshSync(parent context.Context, src source, now time.Time)
 		if err != nil || !due {
 			return false, err
 		}
+		executed = true
 		return src.run(ctx)
 	})
 	if err != nil {
 		if s.stopping() {
 			// A shutdown cancelled the fetch. That is not a source failure, so
 			// it neither logs an outage nor pauses a source the next boot retries.
-			return err
+			return executed, err
 		}
 		s.logger.Error().Err(err).Str("source", src.key).Msg("refresh failed")
 		s.backOff(src.key, now)
-		return err
+		return executed, err
 	}
 	s.clearBackoff(src.key)
-	return nil
+	return executed, nil
 }
 
 // SyncGameProps fetches and writes props for one game if stale.

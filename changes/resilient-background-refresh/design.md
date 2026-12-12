@@ -269,7 +269,7 @@ Risk: medium (Modifies the core background refresh runner; a deadlock, uncancele
 stall syncs or exceed Cloud Run's 8-second shutdown budget, though unit, `-race`, and shutdown tests verify concurrency,
 pacing, and drain behavior.)
 
-- [ ] Add `sourceLane` (`laneFast`, `laneWeather`, `laneBulk`) and per-source `timeout` to `source` in
+- [x] Add `sourceLane` (`laneFast`, `laneWeather`, `laneBulk`) and per-source `timeout` to `source` in
       `internal/refresh`, assign `weatherSource` to `laneWeather` and `nflverseSource` to `laneBulk` with
       `bulkSyncTimeout` (90s), replace unbounded loops in `Kick`/`RunOnce` and mixed pooling in `RunPrefill` with
       `runScheduledSources` (4-worker fast pool, serialized weather worker with skip-aware `weatherPace`, isolated bulk

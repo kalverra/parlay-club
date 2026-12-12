@@ -33,7 +33,8 @@ func (s *Service) scoreboardSource(games []db.Game, now time.Time) source {
 // weatherSource syncs one game's kickoff-window forecast.
 func (s *Service) weatherSource(game db.Game, now time.Time) source {
 	return source{
-		key: WeatherSource(game.ID),
+		key:  WeatherSource(game.ID),
+		lane: laneWeather,
 		due: func(_ context.Context, state db.SyncState) (bool, error) {
 			return weatherStale(state.FetchedAt, now, game), nil
 		},

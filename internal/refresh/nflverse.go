@@ -13,7 +13,9 @@ import (
 // efficiency, player usage, and snap counts.
 func (s *Service) nflverseSource(week db.Week, games []db.Game, now time.Time) source {
 	return source{
-		key: NFLverseSource(week.Season),
+		key:     NFLverseSource(week.Season),
+		lane:    laneBulk,
+		timeout: bulkSyncTimeout,
 		due: func(_ context.Context, state db.SyncState) (bool, error) {
 			return nflverseStale(state.FetchedAt, now, week, games), nil
 		},

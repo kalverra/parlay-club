@@ -115,16 +115,17 @@ func newSandboxRuntimeWithRegistry(
 	slipService := slips.New(store, hub, scenario.Now)
 	evalCache := &eval.SnapshotCache{}
 	refresher := refresh.New(refresh.Deps{
-		Store:      store,
-		Scoreboard: espn.NewClient("", client),
-		Forecast:   weather.NewClient("", client),
-		Lines:      odds.NewClient("", sandboxOddsKey, client),
-		NFLverse:   nflverse.NewClient("", client),
-		Slips:      slipService,
-		Publisher:  hub,
-		EvalCache:  evalCache,
-		Now:        scenario.Now,
-		Logger:     logger,
+		Store:       store,
+		Scoreboard:  espn.NewClient("", client),
+		Forecast:    weather.NewClient("", client),
+		Lines:       odds.NewClient("", sandboxOddsKey, client),
+		NFLverse:    nflverse.NewClient("", client),
+		Slips:       slipService,
+		Publisher:   hub,
+		EvalCache:   evalCache,
+		WeatherPace: refresh.DisableWeatherPace,
+		Now:         scenario.Now,
+		Logger:      logger,
 	})
 
 	state := sandbox.NewStateStore(database)
