@@ -36,22 +36,23 @@ book with their own stake, and no money passes through the app.
 
 ## The hub
 
-`GET /slips/{id}` is the hub. A step banner leads, then the slip header card, the members and their legs, the slip
-review, the export card, the payout calculator, the **My wager** form (`slip-wager`), and the activity feed. Each leg
-carries a tinted chance pill and a Value pill that open their receipts in place; after the member cards come the Parlay
-grade, pacing, and **Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
+`GET /slips/{id}` is the hub. A step banner leads, then the slip header card (with inline combined odds when priced legs
+exist), the members and their legs, the slip review, the export card, and the activity feed. A
+`<dialog id="wager-dialog">` sheet outside `#slip-shell` holds the **My wager** form (`slip-wager`) so background
+`slip-updated` refreshes never wipe in-progress wager inputs. Each leg carries a tinted chance pill and a Value pill
+that open their receipts in place; after the member cards come the Parlay grade, pacing, and **Construction review**
+banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
 [Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its scope badge (`Thursday Slate`,
 `Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for custom slips), status, and a `+ New slip` link
 to `/slips/new?week={id}`. On a single-slip week, `+ New slip` sits in the header metadata row. When a group has
 multiple slips in the active week, one horizontal sibling pill switcher bar (`[data-sibling-switcher]`) sits below the
 title with links to each sibling slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` as a
 trailing pill. In the `export` step the export card moves above the banner, because placing the picks is the one thing
-left. In the `live` step, `#slip-panel` leads in a dedicated Live layout while export, payout, `slip-wager`, and
-activity collapse into a secondary drawer below it. `app.js` swaps the slip shell in place when `data-live-mode` flips,
-keeping the live stream connected instead of reloading. `slip-wager` sits outside `#slip-panel`, so live `slip-updated`
-refreshes do not wipe out in-progress wager inputs. The bottom bar keeps Groups, This week, Research, Record Book, and
-Docs; the hub's one primary action is the way into picking. The hub stays one column at every width. Docs (`/docs`)
-holds the standing explanation; a `?` bubble beside an annotation opens the matching section with `?from=`, and
+left. In the `live` step, `#slip-panel` leads in a dedicated Live layout while export and activity collapse into a
+secondary drawer below it. `app.js` swaps the slip shell in place when `data-live-mode` flips, keeping the live stream
+connected instead of reloading. The bottom bar keeps Groups, This week, Research, Record Book, and Docs; the hub's one
+primary action is the way into picking. The hub stays one column at every width. Docs (`/docs`) holds the standing
+explanation; a `?` bubble beside an annotation opens the matching section with `?from=`, and
 [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
@@ -242,10 +243,8 @@ treats odds 0 as -110.
 
 The slip's **reference odds** multiply each leg's reference price: the median of the prices the slip members' home books
 carry for that leg via `db.MatchBookOdds` (one price per book, preferring an exact `Line` match and falling back to the
-book's current line for the same selection). A leg whose members' books do not price it keeps its own price. The payout
-calculator shows human-first `Vegas Implied` percentage copy ahead of both **Combined** and **Reference** odds, omitting
-them when no legs count (empty or all-`PUSH`/`VOID` slips). Each chance pairs with a `?` bubble. The formulas are in
-[Odds math](../reference/odds-math.md).
+book's current line for the same selection). A leg whose members' books do not price it keeps its own price. Each chance
+pairs with a `?` bubble. The formulas are in [Odds math](../reference/odds-math.md).
 
 ### Selection identity
 
@@ -402,13 +401,13 @@ synced. When only some games have started, one line says how many are hidden.
 
 The dock shows "Your picks", `Picked of Limit`, the combined price, and its implied percentage chance (e.g.,
 `1 of 2 · 1.91x (-110) · 52%`), plus a "Slip" button. The combined price uses `parlay.CombinedOdds` and
-`parlay.DecimalToAmerican`, matching the payout card; an empty slip shows only the count and omits the implied chance.
-The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs, each with an Over/Under badge
-when applicable, odds, the chance and Value pills with their receipts, and remove buttons (or "Locked" after kickoff).
-Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the construction banners that name
-one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while waiting
-on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch
-`tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
+`parlay.DecimalToAmerican`, matching the slip's inline combined odds; an empty slip shows only the count and omits the
+implied chance. The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs, each with an
+Over/Under badge when applicable, odds, the chance and Value pills with their receipts, and remove buttons (or "Locked"
+after kickoff). Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the construction
+banners that name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to
+slip" while waiting on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray
+watch `tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -468,10 +467,10 @@ scheduled after another leg's game has started)—the app keeps the dedicated Li
 credits:
 
 - **Dedicated Live view (`live` step and early-bust `GRADED` slips on `/slips/{id}`):**
-  - **Layout and collapsed secondary controls:** `#slip-panel` (`data-live-mode="true"`) renders first, while export,
-    payout, `slip-wager`, and activity collapse below inside "Bet details, export & wager" so SSE swaps never wipe wager
-    edits. When `data-live-mode` flips, `app.js` swaps `#slip-shell` in place without a reload. Pre-kickoff locked slips
-    mark `data-next-kickoff`; see [Live updates](live-updates.md#client-webstaticappjs).
+  - **Layout and collapsed secondary controls:** `#slip-panel` (`data-live-mode="true"`) renders first, while export and
+    activity collapse below inside "Bet details, export & wager". When `data-live-mode` flips, `app.js` swaps
+    `#slip-shell` in place without a reload. Pre-kickoff locked slips mark `data-next-kickoff`; see
+    [Live updates](live-updates.md#client-webstaticappjs).
   - **Compact Live header:** Shows the LIVE pill, slip title, scope badge, sibling switcher (when multiple slips exist),
     updated timestamp from `sync_state`, and Refresh button (`POST /slips/{id}/live/refresh`), omitting the pre-game
     Next banner and highlights strip.
@@ -646,27 +645,29 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 
 ## Wagers
 
-The stateless payout calculator (`GET /slips/{id}/payout`) previews payouts—including an **Injury protection (+3%)**
-toggle (`?protection=`) for **Total cost**, **Effective odds**, **Net profit**, and the protection advice callout—while
-each group member can log their placed bet via **My wager** (`slip-wager`). Saved wagers live in `wagers` keyed by
-`(slip_id, user_id)` (`internal/db/wagers.go`, `internal/slips/wagers.go`) and drive personal Dollar P/L in the Record
-Book.
+Each group member can log their placed bet via the **My wager** modal (`<dialog id="wager-dialog">`, rendering
+`slip-wager` from `GET /slips/{id}/wagers/me`). Saved wagers live in `wagers` keyed by `(slip_id, user_id)`
+(`internal/db/wagers.go`, `internal/slips/wagers.go`) and drive personal Dollar P/L in the Record Book.
 
+- **How it opens:** Tapping `I placed it` (`POST /slips/{id}/placed`) when the member has no saved wager emits
+  `wager-prompt`, which opens `#wager-dialog` with `?prompt=1` ("✓ Marked as placed" / "Log your wager for the Record
+  Book?"). On locked, live, and graded slips, a compact `Log wager` (or `$10 @ +118 ✎` once saved) button opens the same
+  dialog directly.
 - **Who can log:** Any member of the slip's group can save, update (upsert), or clear their own wager at any time via
-  `PUT /slips/{id}/wagers/me` and `DELETE /slips/{id}/wagers/me`, whether or not they have legs on the slip and
-  regardless of whether the slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
+  `PUT` or `DELETE` `/slips/{id}/wagers/me`, whether or not they have legs on the slip and regardless of whether the
+  slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
 - **Validation and defaults:** `stake` must be finite and > 0, `odds` must be <= -100 or >= 100, `boost` must be finite
-  and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` (`protection_fee_pct`) must be
-  finite and in 0–100 (default 0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars). With no
-  saved wager on the slip, `slip-wager` prefills book from `User.HomeBook` (falling back to `LatestWagerForUser`), stake
-  from `LatestWagerForUser`, odds from book-matched combined odds via `db.MatchBookOdds` (falling back to each leg's
-  price when unquoted, or `CombinedOdds` with no book), and boost to 0.
+  and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` must be finite and in 0–100 (default
+  0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars, with 1-tap FanDuel and DraftKings preset
+  chips). With no saved wager on the slip, `slip-wager` prefills book from the user's home book (falling back to their
+  latest wager), stake from their latest wager, odds from book-matched combined odds via `db.MatchBookOdds` (falling
+  back to each leg's price when unquoted, or `CombinedOdds` with no book), and boost to 0.
 - **Display and live updates:** Once saved, the form shows return (`parlay.Payout`), net profit (`parlay.NetProfit`), a
-  `Protected (+3%)` pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, and a Clear button
+  Protected (+3%) pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, and a Clear button
   (`DELETE /slips/{id}/wagers/me`). Saving a wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks the member
   placed if unset (`DeleteWager` leaves placed status untouched). Both `SetWager` and `DeleteWager` publish `slip:{id}`
-  without an activity entry, and `PUT /slips/{id}/wagers/me` emits `Hx-Trigger: slip-updated` so the export card's
-  placed status refreshes live.
+  without an activity entry, and `PUT` and `DELETE` on `/slips/{id}/wagers/me` emit `slip-updated` and `wager-saved` so
+  `#wager-dialog` closes and the placed/wager summary refreshes live.
 
 ## Several slips
 

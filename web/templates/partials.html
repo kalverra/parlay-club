@@ -586,6 +586,29 @@
               Share
             </button>
           {{end}}
+          {{if .Slip.ViewerHasWager}}
+            <button
+              type="button"
+              hx-get="/slips/{{.Slip.ID}}/wagers/me"
+              hx-target="#wager-dialog-body"
+              hx-swap="innerHTML"
+              data-wager-trigger
+              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+            >
+              {{.Slip.ViewerWagerSummary}} &#9998;
+            </button>
+          {{else}}
+            <button
+              type="button"
+              hx-get="/slips/{{.Slip.ID}}/wagers/me"
+              hx-target="#wager-dialog-body"
+              hx-swap="innerHTML"
+              data-wager-trigger
+              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
+            >
+              Log wager
+            </button>
+          {{end}}
           <form
             class="shrink-0"
             hx-post="/slips/{{.Slip.ID}}/live/refresh"
@@ -908,6 +931,29 @@
               Share
             </button>
           {{end}}
+          {{if .Slip.ViewerHasWager}}
+            <button
+              type="button"
+              hx-get="/slips/{{.Slip.ID}}/wagers/me"
+              hx-target="#wager-dialog-body"
+              hx-swap="innerHTML"
+              data-wager-trigger
+              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+            >
+              {{.Slip.ViewerWagerSummary}} &#9998;
+            </button>
+          {{else}}
+            <button
+              type="button"
+              hx-get="/slips/{{.Slip.ID}}/wagers/me"
+              hx-target="#wager-dialog-body"
+              hx-swap="innerHTML"
+              data-wager-trigger
+              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
+            >
+              Log wager
+            </button>
+          {{end}}
           {{if .Slip.ProcessOutcome.Has}}
             <span
               class="ui-stamp text-[11px] {{.Slip.ProcessOutcome.Class}}"
@@ -998,6 +1044,29 @@
               aria-controls="slip-share-dialog"
             >
               Share
+            </button>
+          {{end}}
+          {{if .Slip.ViewerHasWager}}
+            <button
+              type="button"
+              hx-get="/slips/{{.Slip.ID}}/wagers/me"
+              hx-target="#wager-dialog-body"
+              hx-swap="innerHTML"
+              data-wager-trigger
+              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+            >
+              {{.Slip.ViewerWagerSummary}} &#9998;
+            </button>
+          {{else}}
+            <button
+              type="button"
+              hx-get="/slips/{{.Slip.ID}}/wagers/me"
+              hx-target="#wager-dialog-body"
+              hx-swap="innerHTML"
+              data-wager-trigger
+              class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
+            >
+              Log wager
             </button>
           {{end}}
           {{if .Slip.ProcessOutcome.Has}}
@@ -1268,21 +1337,48 @@
               {{end}}
             </div>
           </div>
-          {{if .CanPlace}}
-            <form
-              hx-post="/slips/{{.SlipID}}/placed"
-              hx-target="#slip-export"
-              hx-swap="outerHTML"
-              class="shrink-0"
-            >
-              <input type="hidden" name="placed" value="{{if .ViewerPlaced}}0{{else}}1{{end}}">
-              <button
-                type="submit"
-                class="rounded-lg px-3 py-1.5 text-xs font-semibold {{if .ViewerPlaced}}border border-positive bg-positive-soft text-positive-ink{{else}}bg-accent text-accent-ink hover:opacity-90{{end}}"
-              >
-                {{if .ViewerPlaced}}Placed ✓{{else}}I placed it{{end}}
-              </button>
-            </form>
+          {{if or .CanPlace .ViewerHasWager}}
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+              {{if .CanPlace}}
+                <form
+                  hx-post="/slips/{{.SlipID}}/placed"
+                  hx-target="#slip-export"
+                  hx-swap="outerHTML"
+                  class="shrink-0"
+                >
+                  <input type="hidden" name="placed" value="{{if .ViewerPlaced}}0{{else}}1{{end}}">
+                  <button
+                    type="submit"
+                    class="rounded-lg px-3 py-1.5 text-xs font-semibold {{if .ViewerPlaced}}border border-positive bg-positive-soft text-positive-ink{{else}}bg-accent text-accent-ink hover:opacity-90{{end}}"
+                  >
+                    {{if .ViewerPlaced}}Placed ✓{{else}}I placed it{{end}}
+                  </button>
+                </form>
+              {{end}}
+              {{if .ViewerHasWager}}
+                <button
+                  type="button"
+                  hx-get="/slips/{{.SlipID}}/wagers/me"
+                  hx-target="#wager-dialog-body"
+                  hx-swap="innerHTML"
+                  data-wager-trigger
+                  class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink hover:border-accent"
+                >
+                  {{.ViewerWagerSummary}} &#9998;
+                </button>
+              {{else if .ViewerPlaced}}
+                <button
+                  type="button"
+                  hx-get="/slips/{{.SlipID}}/wagers/me"
+                  hx-target="#wager-dialog-body"
+                  hx-swap="innerHTML"
+                  data-wager-trigger
+                  class="rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink"
+                >
+                  Log wager
+                </button>
+              {{end}}
+            </div>
           {{end}}
         </div>
       </div>

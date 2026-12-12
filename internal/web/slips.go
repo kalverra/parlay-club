@@ -285,35 +285,37 @@ type NextAction struct {
 
 // SlipView is everything the slip panel draws.
 type SlipView struct {
-	ID               int64
-	WeekID           int64
-	Name             string
-	ScopeBadge       string
-	Status           string
-	Result           string
-	ProcessOutcome   ProcessOutcomeView
-	LegsPerMember    int
-	Open             bool
-	LiveMode         bool
-	LiveUpdatedISO   string
-	LiveUpdatedLabel string
-	ShareURL         string
-	PlacedCount      int
-	MemberCount      int
-	PickedCount      int
-	TotalPicks       int
-	CanReopen        bool
-	ReopenConfirm    string
-	Members          []SlipMemberView
-	LiveGames        []LiveGameGroup
-	Live             SlipLiveView
-	HasCombinedOdds  bool
-	CombinedOdds     string
-	CombinedDecimal  string
-	CombinedImplied  string
-	Activity         []ActivityView
-	Review           SlipReviewView
-	Siblings         []SiblingSlipView
+	ID                 int64
+	WeekID             int64
+	Name               string
+	ScopeBadge         string
+	Status             string
+	Result             string
+	ProcessOutcome     ProcessOutcomeView
+	LegsPerMember      int
+	Open               bool
+	LiveMode           bool
+	LiveUpdatedISO     string
+	LiveUpdatedLabel   string
+	ShareURL           string
+	PlacedCount        int
+	MemberCount        int
+	PickedCount        int
+	TotalPicks         int
+	CanReopen          bool
+	ReopenConfirm      string
+	Members            []SlipMemberView
+	LiveGames          []LiveGameGroup
+	Live               SlipLiveView
+	HasCombinedOdds    bool
+	CombinedOdds       string
+	CombinedDecimal    string
+	CombinedImplied    string
+	ViewerHasWager     bool
+	ViewerWagerSummary string
+	Activity           []ActivityView
+	Review             SlipReviewView
+	Siblings           []SiblingSlipView
 }
 
 // LiveGameGroup groups a Live-mode slip's legs under their game card, sorted
@@ -2433,10 +2435,12 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	}
 
 	var (
-		activity       []ActivityView
-		siblings       []SiblingSlipView
-		shareURL       string
-		nextKickoffISO string
+		activity           []ActivityView
+		siblings           []SiblingSlipView
+		shareURL           string
+		nextKickoffISO     string
+		viewerHasWager     bool
+		viewerWagerSummary string
 	)
 	if opts.includeExtras {
 		activity = activityViews(entries)
@@ -2452,50 +2456,49 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 			shareURL = "/s/" + shareToken
 		}
 		nextKickoffISO = lockedNextKickoff(slip, games, now, liveMode)
-	}
-
-	var processOutcome ProcessOutcomeView
-	if slip.Status == db.SlipGraded && h.deps.Store != nil && h.deps.ReplayCache != nil {
-		if week, weekErr := h.deps.Store.WeekByID(ctx, slip.WeekID); weekErr == nil {
-			grades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
-			if grade := grades.Slips[slip.ID]; grade != "" {
-				processOutcome = newProcessOutcomeView(analyzer.ClassifyProcessResult(grade, slip.Result))
-			}
+		var wagerErr error
+		viewerHasWager, viewerWagerSummary, wagerErr = h.viewerWagerSummary(ctx, slip.ID, viewerID)
+		if wagerErr != nil {
+			return SlipPage{}, wagerErr
 		}
 	}
+
+	processOutcome := h.slipProcessOutcome(ctx, slip)
 
 	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
 
 	view := &SlipView{
-		ID:               slip.ID,
-		WeekID:           slip.WeekID,
-		Name:             slip.Name,
-		ScopeBadge:       scopeBadge(slip),
-		Status:           string(slip.Status),
-		Result:           string(slip.Result),
-		ProcessOutcome:   processOutcome,
-		LegsPerMember:    slip.LegsPerMember,
-		Open:             open,
-		LiveMode:         liveMode,
-		LiveUpdatedISO:   liveUpdatedISO,
-		LiveUpdatedLabel: liveUpdatedLabel,
-		ShareURL:         shareURL,
-		PlacedCount:      placedCount,
-		MemberCount:      len(members),
-		PickedCount:      len(legs),
-		TotalPicks:       len(members) * slip.LegsPerMember,
-		CanReopen:        slip.Status == db.SlipLocked,
-		ReopenConfirm:    reopenConfirm,
-		Members:          memberViews,
-		LiveGames:        liveGames,
-		Live:             slipLiveView(slipProg, liveMode),
-		HasCombinedOdds:  hasCombinedOdds,
-		CombinedOdds:     combinedOdds,
-		CombinedDecimal:  combinedDecimal,
-		CombinedImplied:  combinedImplied,
-		Activity:         activity,
-		Review:           review,
-		Siblings:         siblings,
+		ID:                 slip.ID,
+		WeekID:             slip.WeekID,
+		Name:               slip.Name,
+		ScopeBadge:         scopeBadge(slip),
+		Status:             string(slip.Status),
+		Result:             string(slip.Result),
+		ProcessOutcome:     processOutcome,
+		LegsPerMember:      slip.LegsPerMember,
+		Open:               open,
+		LiveMode:           liveMode,
+		LiveUpdatedISO:     liveUpdatedISO,
+		LiveUpdatedLabel:   liveUpdatedLabel,
+		ShareURL:           shareURL,
+		PlacedCount:        placedCount,
+		MemberCount:        len(members),
+		PickedCount:        len(legs),
+		TotalPicks:         len(members) * slip.LegsPerMember,
+		CanReopen:          slip.Status == db.SlipLocked,
+		ReopenConfirm:      reopenConfirm,
+		Members:            memberViews,
+		LiveGames:          liveGames,
+		Live:               slipLiveView(slipProg, liveMode),
+		HasCombinedOdds:    hasCombinedOdds,
+		CombinedOdds:       combinedOdds,
+		CombinedDecimal:    combinedDecimal,
+		CombinedImplied:    combinedImplied,
+		ViewerHasWager:     viewerHasWager,
+		ViewerWagerSummary: viewerWagerSummary,
+		Activity:           activity,
+		Review:             review,
+		Siblings:           siblings,
 	}
 
 	if !opts.includeExtras {
@@ -4087,6 +4090,42 @@ func signedLine(line float64) string {
 // formatFloat prints a float without a trailing zero tail.
 func formatFloat(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
+}
+
+// formatWagerSummary formats a personal wager as a compact trigger label such as "$10 @ +118".
+func formatWagerSummary(wager db.Wager) string {
+	stake := formatFloat(wager.Stake)
+	if wager.Stake != math.Trunc(wager.Stake) {
+		stake = fmt.Sprintf("%.2f", wager.Stake)
+	}
+	return fmt.Sprintf("$%s @ %s", stake, formatOdds(wager.Odds))
+}
+
+func (h *slipHandlers) viewerWagerSummary(ctx context.Context, slipID, viewerID int64) (bool, string, error) {
+	if h.deps.Store == nil || viewerID <= 0 {
+		return false, "", nil
+	}
+	wager, found, err := h.deps.Store.WagerForUser(ctx, slipID, viewerID)
+	if err != nil || !found {
+		return false, "", err
+	}
+	return true, formatWagerSummary(wager), nil
+}
+
+func (h *slipHandlers) slipProcessOutcome(ctx context.Context, slip db.Slip) ProcessOutcomeView {
+	if slip.Status != db.SlipGraded || h.deps.Store == nil || h.deps.ReplayCache == nil {
+		return ProcessOutcomeView{}
+	}
+	week, err := h.deps.Store.WeekByID(ctx, slip.WeekID)
+	if err != nil {
+		return ProcessOutcomeView{}
+	}
+	grades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
+	grade := grades.Slips[slip.ID]
+	if grade == "" {
+		return ProcessOutcomeView{}
+	}
+	return newProcessOutcomeView(analyzer.ClassifyProcessResult(grade, slip.Result))
 }
 
 // formatOdds prints an American price with a plus sign when positive.

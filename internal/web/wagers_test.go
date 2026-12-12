@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -422,4 +423,87 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, members, 1)
 	assert.NotNil(t, members[0].PlacedAt)
+}
+
+func TestWagerTriggerOnLockedLiveAndGradedSlips(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	started := time.Now().UTC().Add(-15 * time.Minute)
+	game := addGame(t, f, started)
+	_, err := f.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     f.slip.ID,
+		UserID:     f.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Selection:  "BUF ML",
+		Odds:       118,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipLocked))
+	placedRec := postForm(t, f.handler, fmt.Sprintf("/slips/%d/placed", f.slip.ID), url.Values{
+		"placed": {"1"},
+	})
+	require.Equal(t, http.StatusOK, placedRec.Code)
+
+	// 1. Live mode renders Log wager inside the secondary drawer's export card.
+	liveRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(liveRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", f.slip.ID), nil))
+	require.Equal(t, http.StatusOK, liveRec.Code)
+	liveBody := html.UnescapeString(liveRec.Body.String())
+	assert.Contains(t, liveBody, `data-live-secondary`)
+	assert.Contains(t, liveBody, `data-wager-trigger`)
+	assert.Contains(t, liveBody, "Log wager")
+
+	// 2. Saving a wager replaces Log wager with "$10 @ +118 ✎" on export and live page.
+	form := url.Values{
+		"stake": {"10"},
+		"odds":  {"118"},
+		"boost": {"0"},
+		"book":  {"FanDuel"},
+	}
+	putReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+		strings.NewReader(form.Encode()),
+	)
+	putReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	putRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(putRec, putReq)
+	require.Equal(t, http.StatusOK, putRec.Code)
+
+	exportRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(exportRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/export", f.slip.ID), nil))
+	require.Equal(t, http.StatusOK, exportRec.Code)
+	exportBody := html.UnescapeString(exportRec.Body.String())
+	assert.Contains(t, exportBody, "$10 @ +118 ✎")
+	assert.NotContains(t, exportBody, "Log wager")
+
+	// 3. Graded mode renders "$10 @ +118 ✎" in the panel header, and reverts to
+	//    Log wager after DELETE /slips/{id}/wagers/me.
+	require.NoError(t, f.store.SetSlipStatus(t.Context(), f.slip.ID, db.SlipGraded))
+	gradedRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(gradedRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", f.slip.ID), nil))
+	require.Equal(t, http.StatusOK, gradedRec.Code)
+	gradedBody := html.UnescapeString(gradedRec.Body.String())
+	assert.Contains(t, gradedBody, "$10 @ +118 ✎")
+	assert.NotContains(t, gradedBody, "Log wager")
+
+	delRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(delRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodDelete, fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID), nil))
+	require.Equal(t, http.StatusOK, delRec.Code)
+
+	gradedAfterDelRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(gradedAfterDelRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", f.slip.ID), nil))
+	require.Equal(t, http.StatusOK, gradedAfterDelRec.Code)
+	gradedAfterDelBody := html.UnescapeString(gradedAfterDelRec.Body.String())
+	assert.Contains(t, gradedAfterDelBody, "Log wager")
+	assert.NotContains(t, gradedAfterDelBody, "$10 @ +118 ✎")
 }

@@ -46,18 +46,20 @@ type ExportMemberPlacedView struct {
 // ExportView is the export card on a locked slip. Locked is false on an open
 // slip, where the card draws only its empty refresh wrapper.
 type ExportView struct {
-	SlipID        int64
-	Locked        bool
-	CanPlace      bool
-	ViewerPlaced  bool
-	PlacedCount   int
-	MemberCount   int
-	PlacedMembers []ExportMemberPlacedView
-	Protection    ProtectionAdviceView
-	Books         []ExportBookView
-	LinesAtISO    string
-	LinesAtLabel  string
-	CopyText      string
+	SlipID             int64
+	Locked             bool
+	CanPlace           bool
+	ViewerPlaced       bool
+	ViewerHasWager     bool
+	ViewerWagerSummary string
+	PlacedCount        int
+	MemberCount        int
+	PlacedMembers      []ExportMemberPlacedView
+	Protection         ProtectionAdviceView
+	Books              []ExportBookView
+	LinesAtISO         string
+	LinesAtLabel       string
+	CopyText           string
 }
 
 // ExportBookView is one sportsbook's part of the card: one combined link when
@@ -169,6 +171,14 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	viewer, hasViewer := h.user(ctx)
 	if hasViewer && viewer.HomeBook != nil {
 		homeBook = *viewer.HomeBook
+	}
+	if hasViewer {
+		hasWager, summary, err := h.viewerWagerSummary(ctx, slip.ID, viewer.ID)
+		if err != nil {
+			return ExportView{}, err
+		}
+		view.ViewerHasWager = hasWager
+		view.ViewerWagerSummary = summary
 	}
 
 	view.MemberCount = len(members)

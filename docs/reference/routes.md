@@ -201,9 +201,10 @@ slip outside every group is 404.
 | `DELETE /legs/{id}`                        | Delete the leg                                                  | Panel partial; `?from=board` answers refreshed pair row, `?from=detail` answers OOB `#pick-detail` (`Hx-Trigger: tray-updated, slip-updated`), `?from=tray` answers the tray. |
 | `POST /slips/{id}/finalize`                | Finalize an `OPEN` slip into `LOCKED` once all legs are in      | Panel partial with `Hx-Trigger: slip-updated`; triggers `KickSlipExportEnrich` on `OPEN` -> `LOCKED`. |
 | `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` slip back to `OPEN` for pick edits            | Panel partial with `Hx-Trigger: slip-updated`, or redirect to `/slips/{id}/manage` when `redirect=manage` is submitted. |
-| `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated`. |
-| `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial with `Hx-Trigger: slip-updated`; auto-marks placed when non-`OPEN`; invalid inputs answer 422. |
-| `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial. |
+| `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated` (plus `wager-prompt` when marking placed without a saved wager). |
+| `GET /slips/{id}/wagers/me`                | Render the signed-in member's personal wager form               | `slip-wager` partial for `#wager-dialog`; `?prompt=1` shows post-placed prompt copy. |
+| `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`; auto-marks placed when non-`OPEN`; invalid inputs answer 422. |
+| `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`. |
 | `GET /slips/{id}/events`                   | Live updates for the slip and its week; optional `?mode=pick` on an `OPEN` pick board | `text/event-stream`; see below. |
 
 The leg form takes `market_type`, `selection`, `team`, `player_name`, `player_id`, `side`, `line`, `odds`, and
@@ -235,17 +236,17 @@ actor's panel response and the other browsers' refresh both show the new tally. 
 refreshes `#slip-panel` and `#slip-highlights` with the updated tally and resolved group posture. See
 [Slips](../concepts/slips.md#votes).
 
-`PUT /slips/{id}/wagers/me` saves or updates the signed-in group member's personal wager on the slip (`stake`, `odds`,
-optional `boost`, optional `protection_fee`, and optional `book`), renders the `slip-wager` partial (showing a
-`Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** net of the fee when `protection_fee > 0`), and
-emits `Hx-Trigger: slip-updated` so the export card's placed status refreshes live. When no wager is saved on the slip,
-`wagerView` prefills `book` from `User.HomeBook` (falling back to `LatestWagerForUser.Book`), `stake` from
-`LatestWagerForUser.Stake`, `odds` from book-matched combined odds via `db.MatchBookOdds` (falling back to each leg's
-own price when unquoted), and `boost` to `0` (with 1-tap `0%`, `25%`, `30%`, `50%` preset chips). Saving a wager on a
-non-`OPEN` slip also marks the member's `placed_at` if unset. `DELETE /slips/{id}/wagers/me` removes the saved wager
-idempotently (leaving `placed_at` untouched) and renders the reset form. Any member of the slip's group can log or clear
-their own wager regardless of slip status. Unreadable numbers, non-positive stakes, American odds between `-99` and `99`
-(including `0`), negative boosts, protection fees outside `0`–`100`, or book names over 40 characters answer 422. See
+`GET /slips/{id}/wagers/me` renders `slip-wager` inside `#wager-dialog` (`?prompt=1` switches the header to
+`"✓ Marked as placed"` / `"Log your wager for the Record Book?"`). `PUT /slips/{id}/wagers/me` saves or updates the
+signed-in member's personal wager (`stake`, `odds`, optional `boost`, `protection_fee`, and `book`), renders
+`slip-wager` (with a `Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** when `protection_fee > 0`),
+and emits `Hx-Trigger: {"slip-updated": true, "wager-saved": true}` so `#wager-dialog` closes and the placed/wager
+summary refreshes live. When no wager is saved, `wagerView` prefills `book` from `User.HomeBook` (or
+`LatestWagerForUser.Book`), `stake` from `LatestWagerForUser.Stake`, `odds` from book-matched combined odds via
+`db.MatchBookOdds`, and `boost` to `0` (with `0%`, `25%`, `30%`, `50%` boost chips and `FanDuel`, `DraftKings` book
+chips). Saving on a non-`OPEN` slip marks `placed_at` if unset; `DELETE /slips/{id}/wagers/me` clears the wager (leaving
+`placed_at` untouched), emits `slip-updated` + `wager-saved`, and resets the form. Invalid numbers, non-positive stakes,
+odds in `-99..99`, negative boosts, fees outside `0..100`, or books over 40 chars answer 422. See
 [Slips](../concepts/slips.md#wagers).
 
 `GET /slips/{id}/events` serves one connection for one slip. If the slip is already `GRADED`, it answers immediately

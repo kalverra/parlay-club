@@ -279,6 +279,9 @@ document.addEventListener("htmx:afterSwap", (event) => {
   if (target && target.id === "bet-add-dialog-body") {
     openBetAddDialog();
   }
+  if (target && target.id === "wager-dialog-body") {
+    openWagerDialog();
+  }
 });
 
 document.addEventListener("htmx:oobAfterSwap", (event) => {
@@ -1009,6 +1012,10 @@ document.addEventListener("click", (event) => {
     closeBetAddDialog();
     return;
   }
+  if (event.target.closest("[data-close-wager-dialog]")) {
+    closeWagerDialog();
+    return;
+  }
   if (event.target.closest("[data-bug-dialog-close]")) {
     closeBugDialog();
     return;
@@ -1061,6 +1068,10 @@ document.addEventListener("click", (event) => {
   }
   if (event.target instanceof HTMLDialogElement && event.target.id === "slip-share-dialog") {
     closeShareSheet();
+    return;
+  }
+  if (event.target instanceof HTMLDialogElement && event.target.id === "wager-dialog") {
+    closeWagerDialog();
     return;
   }
   closeGroupSwitcher(event);
@@ -1167,6 +1178,40 @@ if (betAddDialog) {
     }
   });
   document.body.addEventListener("slip-updated", closeBetAddDialog);
+}
+
+const wagerDialog = document.getElementById("wager-dialog");
+const wagerDialogBody = document.getElementById("wager-dialog-body");
+
+function openWagerDialog() {
+  if (wagerDialog && !wagerDialog.open) {
+    wagerDialog.showModal();
+  }
+}
+
+function closeWagerDialog() {
+  if (wagerDialog && wagerDialog.open) {
+    wagerDialog.close();
+  }
+}
+
+if (wagerDialog) {
+  wagerDialog.addEventListener("close", () => {
+    if (wagerDialogBody) {
+      wagerDialogBody.replaceChildren();
+    }
+  });
+  document.body.addEventListener("wager-saved", closeWagerDialog);
+  document.body.addEventListener("wager-prompt", (event) => {
+    const slipId = event.detail && event.detail.slipId;
+    if (!slipId || !wagerDialogBody || typeof htmx === "undefined") {
+      return;
+    }
+    htmx.ajax("GET", `/slips/${slipId}/wagers/me?prompt=1`, {
+      target: wagerDialogBody,
+      swap: "innerHTML",
+    });
+  });
 }
 
 // The tag dialog lives inside the slip body, which the in-place shell swap
@@ -2090,6 +2135,17 @@ document.addEventListener("click", (event) => {
       }
     }
     updateSelectedGamesCount(form);
+    return;
+  }
+
+  const bookPresetBtn = target.closest("[data-book-preset]");
+  if (bookPresetBtn) {
+    const form = bookPresetBtn.closest("#slip-wager");
+    const input = form && form.querySelector('input[name="book"]');
+    if (input) {
+      input.value = bookPresetBtn.getAttribute("data-book-preset") || "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     return;
   }
 

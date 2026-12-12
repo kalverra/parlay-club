@@ -1256,6 +1256,9 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	assert.Contains(t, placedBody, "Placed 1 of 2")
 	assert.Contains(t, placedBody, "Ada ✓")
 	assert.Contains(t, placedBody, "Placed ✓")
+	assert.Contains(t, placedBody, "Log wager")
+	assert.Contains(t, placedBody, fmt.Sprintf(`hx-get="/slips/%d/wagers/me"`, fixture.slip.ID))
+	assert.Contains(t, placedBody, `hx-target="#wager-dialog-body"`)
 
 	// Panel now shows Ada's Placed pill and hx-confirm on "Reopen to edit".
 	panelRec := httptest.NewRecorder()
@@ -1275,6 +1278,7 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	unplacedBody := html.UnescapeString(unplacedRec.Body.String())
 	assert.Contains(t, unplacedBody, "Placed 0 of 2")
 	assert.Contains(t, unplacedBody, "I placed it")
+	assert.NotContains(t, unplacedBody, "Log wager")
 
 	// Mark placed=1 when a wager is already saved: omits wager-prompt.
 	_, err = fixture.store.UpsertWager(t.Context(), db.Wager{
@@ -1289,4 +1293,7 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	})
 	require.Equal(t, http.StatusOK, placedWithWagerRec.Code, placedWithWagerRec.Body.String())
 	assert.Equal(t, "slip-updated", placedWithWagerRec.Header().Get("Hx-Trigger"))
+	placedWithWagerBody := html.UnescapeString(placedWithWagerRec.Body.String())
+	assert.Contains(t, placedWithWagerBody, "$10 @ +200 ✎")
+	assert.NotContains(t, placedWithWagerBody, "Log wager")
 }

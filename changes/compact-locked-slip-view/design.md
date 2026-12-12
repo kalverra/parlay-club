@@ -247,7 +247,7 @@ dialog open/close and error-state retention need careful JS wiring)
       add book quick-select chips and a `Skip`/`Close` button to `slip-wager`, and emit `wager-prompt` from
       `POST /slips/{id}/placed` (when marking placed without a saved wager) and `wager-saved` from
       `PUT`/`DELETE /slips/{id}/wagers/me`.
-- [ ] Add `ViewerHasWager` and `ViewerWagerSummary` to `ExportView` and `SlipView` to render compact `Log wager` /
+- [x] Add `ViewerHasWager` and `ViewerWagerSummary` to `ExportView` and `SlipView` to render compact `Log wager` /
       `$10 @ +118 ✎` modal triggers on locked, live, and graded slips; wire `#wager-dialog` open, close, backdrop, book
       preset, and boost preset handlers in `web/static/app.js`; update `internal/web/wagers_test.go`,
       `internal/web/export_test.go`, `docs/concepts/slips.md`, and `docs/reference/routes.md`.
