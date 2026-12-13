@@ -266,6 +266,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 
   restoreScrollState(target);
   restorePickDetailOpenState();
+  restoreSlipChartOverlays(document);
 
   if (target && target.id === "leg-sheet-body") {
     openLegSheet();
@@ -2854,5 +2855,121 @@ document.addEventListener("htmx:afterSwap", () => {
         setOptimisticCellState(entry.siblingCell, false);
       }
     }
+  }
+});
+
+// Live hit chance chart leg overlay toggles. Tracks the active leg per slip
+// in memory so 25-second HTMX live swaps keep the selected comparison intact.
+const activeSlipChartOverlays = new Map();
+
+function escapeAttrValue(value) {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(value);
+  }
+  return String(value).replace(/["\\]/g, "\\$&");
+}
+
+function setToggleButtonClasses(button, pressed, isChip) {
+  if (isChip) {
+    button.classList.toggle("border-accent", pressed);
+    button.classList.toggle("bg-accent-soft", pressed);
+    button.classList.toggle("text-ink", pressed);
+    button.classList.toggle("border-line-strong", !pressed);
+    button.classList.toggle("bg-surface", !pressed);
+    button.classList.toggle("text-ink-muted", !pressed);
+    return;
+  }
+  button.classList.toggle("border-accent", pressed);
+  button.classList.toggle("bg-accent-soft", pressed);
+  button.classList.toggle("border-line", !pressed);
+  button.classList.toggle("bg-surface-2", !pressed);
+}
+
+function applySlipChartOverlay(chart) {
+  if (!chart) {
+    return;
+  }
+  const slipID = chart.getAttribute("data-slip-chart");
+  if (!slipID) {
+    return;
+  }
+
+  let selectedLegID = activeSlipChartOverlays.get(slipID) || "";
+  if (selectedLegID !== "") {
+    const legMatch = chart.querySelector(
+      `[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`,
+    );
+    if (!legMatch) {
+      selectedLegID = "";
+      activeSlipChartOverlays.delete(slipID);
+    }
+  }
+
+  const autoGroup = chart.querySelector('[data-chart-mode="auto"]');
+  const overlayGroup = chart.querySelector('[data-chart-mode="overlay"]');
+  if (autoGroup) {
+    autoGroup.hidden = selectedLegID !== "";
+  }
+  if (overlayGroup) {
+    overlayGroup.hidden = selectedLegID === "";
+  }
+
+  for (const legGroup of chart.querySelectorAll("[data-overlay-leg]")) {
+    legGroup.hidden = legGroup.getAttribute("data-overlay-leg") !== selectedLegID;
+  }
+
+  const yMax = chart.querySelector("[data-chart-ymax]");
+  if (yMax) {
+    const autoMax = chart.getAttribute("data-auto-max") || "100";
+    yMax.textContent = selectedLegID !== "" ? "0\u2013100%" : `0\u2013${autoMax}%`;
+  }
+
+  const buttons = document.querySelectorAll(
+    `[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`,
+  );
+  for (const button of buttons) {
+    const buttonLegID = button.getAttribute("data-chart-toggle-leg") || "";
+    const pressed = buttonLegID === selectedLegID;
+    button.setAttribute("aria-pressed", pressed ? "true" : "false");
+    setToggleButtonClasses(button, pressed, chart.contains(button));
+  }
+}
+
+function restoreSlipChartOverlays(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  if (scope.matches && scope.matches("[data-slip-chart]")) {
+    applySlipChartOverlay(scope);
+  }
+  for (const chart of scope.querySelectorAll("[data-slip-chart]")) {
+    applySlipChartOverlay(chart);
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const toggle =
+    event.target && event.target.closest
+      ? event.target.closest("[data-chart-toggle-leg][data-chart-slip]")
+      : null;
+  if (!toggle) {
+    return;
+  }
+
+  const slipID = toggle.getAttribute("data-chart-slip");
+  if (!slipID) {
+    return;
+  }
+  const legID = toggle.getAttribute("data-chart-toggle-leg") || "";
+  const current = activeSlipChartOverlays.get(slipID) || "";
+  const next = legID === "" || current === legID ? "" : legID;
+  if (next === "") {
+    activeSlipChartOverlays.delete(slipID);
+  } else {
+    activeSlipChartOverlays.set(slipID, next);
+  }
+
+  for (const chart of document.querySelectorAll(
+    `[data-slip-chart="${escapeAttrValue(slipID)}"]`,
+  )) {
+    applySlipChartOverlay(chart);
   }
 });

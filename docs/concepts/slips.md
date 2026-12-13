@@ -504,6 +504,11 @@ credits:
   `parlay.ImpliedProb` and update deterministically from ESPN scores/clock and `games.boxscore_json` (with delta and
   0.5% deadband trend). `PUSH`/`VOID` legs drop out, any lost leg sets parlay live chance to 0%, monotonic markets
   settle early on crossing the line, and yardage props stay live until final.
+- **Live hit chance chart & leg sparklines:** Live and grading refreshes record deduplicated probability snapshots (at
+  least 1% or state change, anchored to pre-game implied probability). When at least two slip snapshots exist, the hero
+  renders an auto-scaled 320x112 SVG curve with compressed 20-minute+ window breaks and adds 56x18 per-leg sparklines on
+  live, settled, and share views. Tapping a leg chip or sparkline overlays that leg's dashed curve on a 0–100% axis, and
+  the client preserves the selection across 25-second HTMX swaps.
 
 ## Grading
 

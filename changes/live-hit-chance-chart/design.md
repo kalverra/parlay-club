@@ -285,7 +285,7 @@ where server markup is tested in Go and interactive phone-width behavior require
 - [x] Wire `LiveProbSnapshotsForSlip` and `progress.BuildSlipChart` into `internal/web/slips.go` for live, settled, and
       share views, render the inline SVG hero chart, leg toggle chips, and inline leg sparklines in
       `web/templates/partials.html` using semantic theme tokens, and add handler tests in `internal/web/slips_test.go`.
-- [ ] Add tap-to-overlay toggle handling and `htmx:afterSwap` selection persistence in `web/static/app.js`, seed
+- [x] Add tap-to-overlay toggle handling and `htmx:afterSwap` selection persistence in `web/static/app.js`, seed
       multi-stage snapshots in `internal/sandbox/` so local Sunday sandbox stages render live curves, and update
       `docs/concepts/slips.md` to document the live hit chance chart and leg sparklines.
 

@@ -15,6 +15,7 @@ var resetStatements = []string{
 	"DELETE FROM api_bodies",
 	"DELETE FROM activity",
 	"DELETE FROM wagers",
+	"DELETE FROM live_prob_snapshots",
 	"DELETE FROM legs",
 	"DELETE FROM slip_members",
 	"DELETE FROM slips",

@@ -272,3 +272,12 @@ func (s *Store) LiveProbSnapshotsForSlip(ctx context.Context, slipID int64) ([]L
 	}
 	return out, nil
 }
+
+// DeleteLiveProbSnapshotsForSlip removes all persisted hit-chance snapshots for
+// slipID. Used when re-seeding deterministic sandbox stages.
+func (s *Store) DeleteLiveProbSnapshotsForSlip(ctx context.Context, slipID int64) error {
+	if _, err := s.conn().ExecContext(ctx, `DELETE FROM live_prob_snapshots WHERE slip_id = ?`, slipID); err != nil {
+		return fmt.Errorf("delete live prob snapshots for slip %d: %w", slipID, err)
+	}
+	return nil
+}

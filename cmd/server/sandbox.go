@@ -232,6 +232,9 @@ func (r *sandboxRuntime) Stage(ctx context.Context, stage sandbox.Stage) (sandbo
 	if err := r.applyPlan(ctx, seed, plan); err != nil {
 		return seed, err
 	}
+	if err := sandbox.SeedStageSnapshots(ctx, r.store, seed, stage); err != nil {
+		return seed, err
+	}
 
 	r.publishSeed(seed)
 	if r.replayCache != nil {
