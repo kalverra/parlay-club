@@ -1079,6 +1079,8 @@ func TestExportCardProtectionAdvice(t *testing.T) {
 		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
 		assert.Contains(t, body, `data-protection-advice="skip"`)
 		assert.Contains(t, body, "Skip 3% protection")
+		assert.Contains(t, body, "border-line bg-surface")
+		assert.Contains(t, body, "bg-ink-muted")
 	})
 
 	t.Run("close call for borderline eligible props", func(t *testing.T) {
@@ -1121,6 +1123,8 @@ func TestExportCardProtectionAdvice(t *testing.T) {
 		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
 		assert.Contains(t, body, `data-protection-advice="borderline"`)
 		assert.Contains(t, body, "Close call on 3% protection")
+		assert.Contains(t, body, "border-line bg-surface")
+		assert.Contains(t, body, "bg-warning")
 	})
 
 	t.Run("take for four or more eligible skill props", func(t *testing.T) {
@@ -1164,6 +1168,8 @@ func TestExportCardProtectionAdvice(t *testing.T) {
 		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
 		assert.Contains(t, body, `data-protection-advice="take"`)
 		assert.Contains(t, body, "Consider 3% protection")
+		assert.Contains(t, body, "border-line bg-surface")
+		assert.Contains(t, body, "bg-positive")
 	})
 
 	t.Run("omitted for game lines and under props", func(t *testing.T) {
@@ -1322,4 +1328,132 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	placedWithWagerBody := html.UnescapeString(placedWithWagerRec.Body.String())
 	assert.Contains(t, placedWithWagerBody, "$10 @ +200 ✎")
 	assert.NotContains(t, placedWithWagerBody, "Log wager")
+}
+
+func TestExportCardNonInlineAndFallbackRetainBookDriftAndManualNotes(t *testing.T) {
+	t.Parallel()
+
+	t.Run("non-inline live mode retains book drift and manual notes", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		liveGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:         "401772001",
+			WeekID:     fixture.week.ID,
+			HomeTeam:   "KC",
+			AwayTeam:   "LAC",
+			HomeName:   "Kansas City Chiefs",
+			AwayName:   "Los Angeles Chargers",
+			HomeESPNID: "12",
+			AwayESPNID: "24",
+			Kickoff:    gameKickoff(),
+			Status:     db.GameScheduled,
+		})
+		require.NoError(t, err)
+
+		upcomingGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:         "401772002",
+			WeekID:     fixture.week.ID,
+			HomeTeam:   "MIA",
+			AwayTeam:   "BUF",
+			HomeName:   "Miami Dolphins",
+			AwayName:   "Buffalo Bills",
+			HomeESPNID: "15",
+			AwayESPNID: "2",
+			Kickoff:    gameKickoff(),
+			Status:     db.GameScheduled,
+		})
+		require.NoError(t, err)
+
+		changed, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{{
+			GameID:     upcomingGame.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -110,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-spread"),
+			Sid:        new("dk-spread"),
+			FetchedAt:  exportFetched,
+		}})
+		require.NoError(t, err)
+		require.True(t, changed)
+
+		addExportLeg(t, fixture, url.Values{
+			"game_id":     {liveGame.ID},
+			"market_type": {"ML"},
+			"team":        {"KC"},
+			"side":        {"TEAM"},
+			"selection":   {"KC ML"},
+			"odds":        {"-150"},
+		})
+		addExportLeg(t, fixture, url.Values{
+			"game_id":     {upcomingGame.ID},
+			"market_type": {"SPREAD"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"line":        {"-3.5"},
+			"selection":   {"BUF -3.5"},
+			"odds":        {"-110"},
+		})
+		lockSlip(t, fixture)
+
+		liveGame.Kickoff = time.Now().UTC().Add(-30 * time.Minute)
+		liveGame.Status = db.GameLive
+		_, err = fixture.store.UpsertGame(t.Context(), liveGame)
+		require.NoError(t, err)
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.Contains(t, body, `<section class="ui-card space-y-2 p-3">`)
+		assert.Contains(t, body, `hx-trigger="slip-updated from:body"`)
+		assert.Contains(t, body, "Book at -3 · slip -3.5")
+		assert.Contains(t, body, "this game already started")
+		assert.NotContains(t, body, "data-export-drift-summary")
+	})
+
+	t.Run("fallback non-combined block retains book drift and manual notes", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		changed, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -110,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-spread"),
+			Sid:        new("dk-spread"),
+			FetchedAt:  exportFetched,
+		}})
+		require.NoError(t, err)
+		require.True(t, changed)
+
+		addExportLeg(t, fixture, url.Values{
+			"game_id":     {game.ID},
+			"market_type": {"SPREAD"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"line":        {"-3.5"},
+			"selection":   {"BUF -3.5"},
+			"odds":        {"-110"},
+		})
+		addExportLeg(t, fixture, url.Values{
+			"game_id":     {game.ID},
+			"market_type": {"ML"},
+			"team":        {"MIA"},
+			"side":        {"TEAM"},
+			"selection":   {"MIA ML"},
+			"odds":        {"+130"},
+		})
+		lockSlip(t, fixture)
+
+		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
+		assert.Contains(t, body, "Book at -3 · slip -3.5")
+		assert.Contains(t, body, "DraftKings has no line for this pick yet")
+		assert.NotContains(t, body, "data-export-drift-summary")
+	})
 }

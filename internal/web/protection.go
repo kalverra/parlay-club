@@ -10,11 +10,11 @@ import (
 // ProtectionAdviceView formats parlay.ProtectionAdvice for locked-slip export
 // and payout calculator templates.
 type ProtectionAdviceView struct {
-	Show       bool
-	Verdict    string
-	Headline   string
-	Summary    string
-	BadgeClass string
+	Show     bool
+	Verdict  string
+	Headline string
+	Summary  string
+	DotClass string
 }
 
 func protectionAdviceView(advice parlay.ProtectionAdvice) ProtectionAdviceView {
@@ -22,22 +22,22 @@ func protectionAdviceView(advice parlay.ProtectionAdvice) ProtectionAdviceView {
 		return ProtectionAdviceView{}
 	}
 
-	var badgeClass string
+	var dotClass string
 	switch advice.Verdict {
 	case parlay.ProtectionTake:
-		badgeClass = "border-positive bg-positive-soft text-positive-ink"
+		dotClass = "bg-positive"
 	case parlay.ProtectionBorderline:
-		badgeClass = "border-warning bg-warning-soft text-warning-ink"
+		dotClass = "bg-warning"
 	default:
-		badgeClass = "border-line bg-surface-2 text-ink-muted"
+		dotClass = "bg-ink-muted"
 	}
 
 	return ProtectionAdviceView{
-		Show:       true,
-		Verdict:    string(advice.Verdict),
-		Headline:   advice.Headline,
-		Summary:    advice.Summary,
-		BadgeClass: badgeClass,
+		Show:     true,
+		Verdict:  string(advice.Verdict),
+		Headline: advice.Headline,
+		Summary:  advice.Summary,
+		DotClass: dotClass,
 	}
 }
 

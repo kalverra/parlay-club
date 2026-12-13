@@ -303,7 +303,7 @@ and live directional badges, book attribution, and spread/total formatting while
       leg's selection and a single quiet `N line(s) moved since lock` note in the inline combined `#slip-export` footer
       in `web/templates/partials.html`, and update tests in `internal/web/export_test.go` and
       `internal/web/slips_test.go`.
-- [ ] Calm the inline injury-protection callout in `#slip-export` (`web/templates/partials.html` and
+- [x] Calm the inline injury-protection callout in `#slip-export` (`web/templates/partials.html` and
       `internal/web/protection.go`) to a compact neutral-surface single-line callout with a subtle verdict accent,
       ensure non-inline and fallback export blocks retain book-attributed drift and manual notes, verify with handler
       tests in `internal/web/export_test.go`, and update `docs/concepts/export.md`.

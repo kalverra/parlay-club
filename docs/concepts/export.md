@@ -162,14 +162,17 @@ In the pre-kickoff unified footer, `#slip-export` shows, in order:
 
 - an injury-protection callout when the slip has at least one counting eligible player prop (a pre-game `OVER` on
   passing, rushing, receiving, or kicker props, or `ANYTIME_TD`). `parlay.EvaluateProtection` compares the estimated
-  early-exit coverage against the default 3% fee and renders `Consider 3% protection` (`take`),
-  `Close call on 3% protection` (`borderline`, noting FanDuel's Q2–Q4 window vs. DraftKings' 2nd-half window), or
-  `Skip 3% protection` (`skip`). Game-line-only or `UNDER`-only slips omit the callout;
+  early-exit coverage against the default 3% fee and renders a compact neutral-surface single-row callout with a verdict
+  dot for `Consider 3% protection` (`take`), `Close call on 3% protection` (`borderline`, noting FanDuel's Q2–Q4 window
+  vs. DraftKings' 2nd-half window), or `Skip 3% protection` (`skip`). Game-line-only or `UNDER`-only slips omit the
+  callout;
 - sportsbook links and copy: when every book has a `Combined` URL, a side-by-side row of compact book buttons plus Copy,
   ordered with the viewer's home book first when set on Profile (DraftKings, FanDuel, or No preference, defaulting to
-  DraftKings first when unset or legacy-unknown), followed by any `LineMoved` drift callouts ("<Selection>: Book at
-  <live> · slip <saved>"). When any book lacks a `Combined` URL, it falls back to stacked book blocks—one combined
-  button or a numbered list of per-leg taps, plus manual notes—followed by "Copy slip as text", always shown.
+  DraftKings first when unset or legacy-unknown), followed by a single quiet `N line(s) moved since lock` summary when
+  any leg has persisted (`legs.original_line`) or live (`LineMoved`) drift, plus any manual notes. When any book lacks a
+  `Combined` URL (or in non-inline Live mode), it falls back to stacked book blocks—one combined button or a numbered
+  list of per-leg taps, per-book `LineMoved` drift notes ("<Selection>: Book at <live> · slip <saved>"), and manual
+  notes—followed by "Copy slip as text", always shown.
   - Under each book in the fallback view, every manual leg appears by selection with a friendly note saying why it needs
     a hand. For `no line` on a prop leg (`TEAM_TOTAL`, player prop, or named player), `PropsSynced` distinguishes an
     unquoted market from an unsynced game: when the game already has stored prop rows for other markets or books, the
