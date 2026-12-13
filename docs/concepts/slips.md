@@ -39,25 +39,28 @@ book with their own stake, and no money passes through the app.
 `GET /slips/{id}` is the hub. On open and graded slips, a step banner (when open) leads, then the slip header card (with
 inline combined odds when priced legs exist), the members and their legs, the slip review, and the activity feed. On a
 pre-kickoff locked slip (`export` step), the hub omits the Ready to place banner and consolidates the slip into one
-hairline-divided ticket card inside `#slip-panel`—header (Share and an overflow menu for Reopen to edit and Manage
+hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, optional voted risk-vibe chip,
+`N legs · M members` subline, Share, and an overflow menu for Reopen to edit, single-slip `+ New slip`, and Manage
 slip), summary strip (combined odds, compact **Parlay grade**, **Sweat pacing**, and **Construction review** findings),
-decluttered member leg rows (omitting pre-kickoff PENDING and cross-slip + Add pills), and the shaded `#slip-export`
-footer—with `[data-sibling-switcher]` above the card when multiple slips exist. A `<dialog id="wager-dialog">` sheet
-outside `#slip-shell` holds the **My wager** form (`slip-wager`) so background `slip-updated` refreshes never wipe
-in-progress wager inputs. Each leg carries a tinted chance pill and a Value pill that open their receipts in place;
-after the member cards (or inside the unified locked summary strip) come the Parlay grade, pacing, and
-**Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
-[Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its scope badge (`Thursday Slate`,
-`Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for custom slips), status, and a `+ New slip` link
-to `/slips/new?week={id}`. On a single-slip week, `+ New slip` sits in the header metadata row. When a group has
-multiple slips in the active week, one horizontal sibling pill switcher bar (`[data-sibling-switcher]`) sits below the
-title (or above the unified card when locked pre-kickoff) with links to each sibling slip, their status summary
-(`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` as a trailing pill. In the `live` step, `#slip-panel` leads in a
-dedicated Live layout while export and activity collapse into a secondary drawer below it. `app.js` swaps the slip shell
-in place when `data-live-mode` flips, keeping the live stream connected instead of reloading. The bottom bar keeps
-Groups, This week, Research, Record Book, and Docs; the hub's one primary action is the way into picking. The hub stays
-one column at every width. Docs (`/docs`) holds the standing explanation; a `?` bubble beside an annotation opens the
-matching section with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
+game-grouped leg sections in kickoff order with compact picker attribution and lighter underlined `Research` controls
+(omitting pre-kickoff PENDING and cross-slip + Add pills), and the shaded `#slip-export` footer—with
+`[data-sibling-switcher]` above the card when multiple slips exist. A `<dialog id="wager-dialog">` sheet outside
+`#slip-shell` holds the **My wager** form (`slip-wager`) so background `slip-updated` refreshes never wipe in-progress
+wager inputs. Each leg carries a tinted chance pill and a Value pill that open their receipts in place; after the member
+cards (or inside the unified locked summary strip) come the Parlay grade, pacing, and **Construction review** banners
+that `analyzer.ReviewSlip` computes over the whole shared slip (see [Analyzer](analyzer.md#what-the-slip-panel-shows)).
+The header shows the slip title, its scope badge (`Thursday Slate`, `Sunday Slate`, `Weekend Slate`, `Full Week`, or
+`1 Game` / `N Games` for custom slips), status, and a `+ New slip` link to `/slips/new?week={id}`. On an open
+single-slip week, `+ New slip` sits in the header metadata row; on a pre-kickoff locked single-slip week, it sits inside
+the `⋯` overflow menu. When a group has multiple slips in the active week, one horizontal sibling pill switcher bar
+(`[data-sibling-switcher]`) sits below the title (or above the unified card when locked pre-kickoff) with links to each
+sibling slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` as a trailing pill. In the
+`live` step, `#slip-panel` leads in a dedicated Live layout while export and activity collapse into a secondary drawer
+below it. `app.js` swaps the slip shell in place when `data-live-mode` flips, keeping the live stream connected instead
+of reloading. The bottom bar keeps Groups, This week, Research, Record Book, and Docs; the hub's one primary action is
+the way into picking. The hub stays one column at every width. Docs (`/docs`) holds the standing explanation; a `?`
+bubble beside an annotation opens the matching section with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) maps
+every bubble.
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
@@ -439,7 +442,8 @@ Members on an open slip can also vote on the group's risk posture (**Safe**, **B
 membership and open status, skip no-op repeats, and publish live slip updates without an activity entry. Plurality wins
 (breaking ties toward Balanced, then Safe over Longshot; unvoted slips default to Balanced), setting the default mode
 for slip and game highlights unless an explicit risk query parameter overrides it locally. Locked and graded slips
-freeze the final tally read-only.
+freeze the final tally read-only; on pre-kickoff locked slips, a voted result folds into a compact header badge and is
+omitted when unvoted.
 
 ## Research
 

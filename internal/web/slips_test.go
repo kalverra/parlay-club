@@ -3945,7 +3945,24 @@ func TestSlipRiskVoteAndHighlightsDefault(t *testing.T) {
 		assert.Contains(t, panelBody, `data-risk-vote`)
 		assert.Contains(t, panelBody, `data-risk-resolved="longshot"`)
 		assert.Contains(t, panelBody, `Final slip risk vote`)
+		assert.Contains(t, panelBody, `Longshot`)
+		assert.NotContains(t, panelBody, `Slip risk vibe`)
 		assert.NotContains(t, panelBody, `/risk-vote`)
+
+		unvoted := newSlipFixture(t, 1)
+		addGame(t, unvoted, gameKickoff())
+		require.NoError(t, unvoted.store.SetSlipStatus(t.Context(), unvoted.slip.ID, db.SlipLocked))
+		unvotedReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/panel", unvoted.slip.ID),
+			nil,
+		)
+		unvotedRec := httptest.NewRecorder()
+		unvoted.handler.ServeHTTP(unvotedRec, unvotedReq)
+		require.Equal(t, http.StatusOK, unvotedRec.Code, unvotedRec.Body.String())
+		assert.NotContains(t, unvotedRec.Body.String(), `data-risk-vote`)
+		assert.NotContains(t, unvotedRec.Body.String(), `Slip risk vibe`)
 
 		form := url.Values{"risk_mode": {"safe"}}
 		voteReq := httptest.NewRequestWithContext(
@@ -4269,6 +4286,16 @@ func TestLockedSlipGroupsByGameInKickoffOrder(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
 
+		// Header subline shows N legs · M members, + New slip sits in ⋯ overflow, and unvoted risk vote is omitted.
+		assert.Contains(t, body, "5 legs &middot; 2 members")
+		assert.NotContains(t, body, "legs/member")
+		assert.NotContains(t, body, "data-risk-vote")
+		overflowStart := strings.Index(body, "data-slip-overflow")
+		require.Positive(t, overflowStart)
+		overflowEnd := strings.Index(body[overflowStart:], "</details>")
+		require.Positive(t, overflowEnd)
+		assert.Contains(t, body[overflowStart:overflowStart+overflowEnd], "+ New slip")
+
 		// Kickoff order: early -> late -> SNF -> Other legs.
 		idxEarly := strings.Index(body, `data-locked-game="g-early"`)
 		idxLate := strings.Index(body, `data-locked-game="g-late"`)
@@ -4303,5 +4330,6 @@ func TestLockedSlipGroupsByGameInKickoffOrder(t *testing.T) {
 		assert.NotContains(t, legListHTML, "Bob Vance")
 		assert.NotContains(t, legListHTML, "Placed &#10003;")
 		assert.NotContains(t, legListHTML, "&middot; 2/2")
+		assert.Contains(t, legListHTML, "underline decoration-line-strong underline-offset-2")
 	}
 }

@@ -224,6 +224,7 @@ func TestHubEmbedsTheExportFooterOnceEveryoneLocks(t *testing.T) {
 	body := html.UnescapeString(hubBody(t, fixture, fixture.slip.ID))
 
 	assert.NotContains(t, body, "Ready to place")
+	assert.Contains(t, body, "1 leg · 1 member")
 	assert.Contains(t, body, "Prices may have moved since")
 	assert.Contains(t, body, exportFetched.Format("3:04 PM")+" UTC")
 	assert.NotContains(t, body, "Links as of")

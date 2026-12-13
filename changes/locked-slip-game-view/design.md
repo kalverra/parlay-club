@@ -266,7 +266,7 @@ overflow links, while 375px spacing relies on targeted layout checks)
       `#slip-panel` card in `web/templates/partials.html` to render game sections with matchup/kickoff headers, compact
       picker attribution, and `#slip-leg-{{.ID}}` anchors, and add unit and handler tests in
       `internal/web/slips_test.go`.
-- [ ] Trim pre-lock header and leg chrome on the locked `#slip-panel` in `web/templates/partials.html`: fold a voted
+- [x] Trim pre-lock header and leg chrome on the locked `#slip-panel` in `web/templates/partials.html`: fold a voted
       `RiskVotes` result into a compact header badge (`data-risk-vote` / `data-risk-resolved`) and omit when unvoted,
       show `N legs · M members` in the header subline, move single-slip `+ New slip` into the `⋯` overflow menu, switch
       locked `Research` controls to `"Pill" false`, update affected tests in `internal/web/slips_test.go` and

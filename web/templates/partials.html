@@ -854,13 +854,19 @@
                   {{.Slip.ScopeBadge}}
                 </span>
               {{end}}
+              {{if .RiskVotes.Voted}}
+                <span
+                  class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted"
+                  data-risk-vote
+                  data-risk-resolved="{{.RiskVotes.Resolved}}"
+                  aria-label="Final slip risk vote"
+                >
+                  {{.RiskVotes.ResolvedLabel}}
+                </span>
+              {{end}}
             </div>
             <p class="mt-1 text-xs text-ink-muted">
-              {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}}/member
-              {{if le (len .Siblings) 1}}
-                <span aria-hidden="true">&middot;</span>
-                <a href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}" class="font-medium text-ink hover:underline">+ New slip</a>
-              {{end}}
+              {{.Slip.LegCount}} leg{{if ne .Slip.LegCount 1}}s{{end}} &middot; {{.Slip.MemberCount}} member{{if ne .Slip.MemberCount 1}}s{{end}}
             </p>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
@@ -899,6 +905,14 @@
                       Reopen to edit
                     </button>
                   </form>
+                {{end}}
+                {{if le (len .Siblings) 1}}
+                  <a
+                    href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+                    class="block px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                  >
+                    + New slip
+                  </a>
                 {{end}}
                 <a
                   href="/slips/{{.Slip.ID}}/manage"
@@ -989,27 +1003,6 @@
               {{end}}
             </section>
           {{end}}
-        </div>
-      {{end}}
-
-      {{if .RiskVotes.Has}}
-        <div class="border-t border-line px-3.5 py-2 sm:px-4" data-risk-vote data-risk-resolved="{{.RiskVotes.Resolved}}">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Slip risk vibe</span>
-              <span class="text-xs text-ink-muted">
-                {{if .RiskVotes.Voted}}Group: <strong class="font-semibold text-ink">{{.RiskVotes.ResolvedLabel}}</strong>{{else}}Default: <strong class="font-semibold text-ink">{{.RiskVotes.ResolvedLabel}}</strong>{{end}}
-              </span>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5" aria-label="Final slip risk vote">
-              {{range .RiskVotes.Options}}
-                <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs {{if .Winner}}border-line-strong bg-surface-2 font-semibold text-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}}">
-                  <span>{{.Label}}</span>
-                  <span class="tabular-nums">{{.Count}}</span>
-                </span>
-              {{end}}
-            </div>
-          </div>
         </div>
       {{end}}
 
@@ -1109,7 +1102,7 @@
                           </span>
                         {{end}}
                       {{end}}
-                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                     </div>
                   </div>
                 </div>
