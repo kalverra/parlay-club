@@ -102,17 +102,22 @@ func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
 		Logger:        zerolog.Nop(),
 	})
 
-	// Tick 1: seeds SCHEDULED anchor + first LIVE snapshot for slip, leg1, leg2.
+	// Tick 1: seeds SCHEDULED anchor + first LIVE snapshot for slip and leg1;
+	// unstarted leg2 (SCHEDULED) is omitted until it goes live or settles.
 	require.NoError(t, svc.SyncLive(ctx, liveSlip.ID, week.ID))
 
 	snaps, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
 	require.NoError(t, err)
-	// 3 series (slip, leg1, leg2): slip & leg1 get anchor + LIVE (4 rows),
-	// leg2 (SCHEDULED) gets anchor only (1 row) -> 5 rows total.
-	require.Len(t, snaps, 5)
+	// 2 active series (slip, leg1): each gets anchor + LIVE -> 4 rows total.
+	require.Len(t, snaps, 4)
 	assert.Nil(t, snaps[0].LegID)
 	assert.Equal(t, "SCHEDULED", snaps[0].State)
 	assert.Equal(t, kickoff1.UTC(), snaps[0].RecordedAt)
+	for _, sn := range snaps {
+		if sn.LegID != nil {
+			assert.NotEqual(t, leg2.ID, *sn.LegID, "unstarted leg must not be anchored early")
+		}
+	}
 
 	schedSnaps, err := store.LiveProbSnapshotsForSlip(ctx, schedSlip.ID)
 	require.NoError(t, err)
@@ -128,7 +133,7 @@ func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
 
 	snapsAfterTinyTick, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
 	require.NoError(t, err)
-	assert.Len(t, snapsAfterTinyTick, 5, "sub-1% move in same state must be deduplicated")
+	assert.Len(t, snapsAfterTinyTick, 4, "sub-1% move in same state must be deduplicated")
 
 	// Tick 3 (2m later, BUF scores twice -> >= 1% prob change): writes new LIVE point.
 	curNow = curNow.Add(2 * time.Minute)
@@ -140,9 +145,10 @@ func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
 
 	snapsAfterSwing, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
 	require.NoError(t, err)
-	assert.Greater(t, len(snapsAfterSwing), 5, "meaningful probability swing must write new snapshot")
+	assert.Greater(t, len(snapsAfterSwing), 4, "meaningful probability swing must write new snapshot")
 
-	// Tick 4 (3h later, both games FINAL): SyncLive runs syncGrade and records CASHED snapshots.
+	// Tick 4 (3h later, both games FINAL): SyncLive runs syncGrade, seeds leg2's
+	// SCHEDULED anchor at kickoff2, and records CASHED snapshots.
 	curNow = curNow.Add(3 * time.Hour)
 	g1Final := espnLiveGame("G1", "BUF", "KC", kickoff1, espn.Final, 31, 17)
 	g2Final := espnLiveGame("G2", "MIA", "NYJ", kickoff2, espn.Final, 24, 10)
@@ -153,13 +159,21 @@ func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
 	require.NoError(t, err)
 
 	lastBySeries := make(map[int64]db.LiveProbSnapshot)
+	var leg2Snaps []db.LiveProbSnapshot
 	for _, sn := range snapsFinal {
 		var key int64
 		if sn.LegID != nil {
 			key = *sn.LegID
+			if *sn.LegID == leg2.ID {
+				leg2Snaps = append(leg2Snaps, sn)
+			}
 		}
 		lastBySeries[key] = sn
 	}
+	require.Len(t, leg2Snaps, 2)
+	assert.Equal(t, "SCHEDULED", leg2Snaps[0].State)
+	assert.Equal(t, kickoff2.UTC(), leg2Snaps[0].RecordedAt)
+	assert.Equal(t, "CASHED", leg2Snaps[1].State)
 	assert.Equal(t, "CASHED", lastBySeries[0].State)
 	assert.Equal(t, 10000, lastBySeries[0].ProbBps)
 	assert.Equal(t, "CASHED", lastBySeries[leg1.ID].State)

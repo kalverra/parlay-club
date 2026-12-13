@@ -132,7 +132,10 @@ writer handle.
   `weather:*`), retains only `MAX(id)` per `espn:summary:*` key and the newest plus strictly pre-kickoff
   (`fetched_at < kickoff_utc`) `espn:roster:*` snapshots, prunes orphaned `api_bodies`, deletes `odds` and clears
   `games.injuries_json` for `FINAL` games before `MAX(weeks.id)`, and drops `lost_and_found`.
-- Never edit an applied file. Add `0034_name.sql` and up.
+- `0034_live_prob_snapshots.sql` creates `live_prob_snapshots` (`slip_id`, nullable `leg_id`, `recorded_at`, `prob_bps`,
+  `state`, `clock_label`) with `ON DELETE CASCADE` on both foreign keys and `idx_live_prob_snapshots_slip_time` on
+  `(slip_id, recorded_at, id)`.
+- Never edit an applied file. Add `0035_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -154,6 +157,7 @@ writer handle.
 | `slip_games`      | Explicit eligible games for `custom` one-off slips.          |
 | `slip_members`    | Who is on a slip and when they marked it placed.             |
 | `legs`            | Picks on a slip, with market, selection, line, odds, and result. |
+| `live_prob_snapshots` | Deduplicated live hit-chance snapshots per slip and leg (`prob_bps` 0–10000, state, clock label). |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
 | `slip_risk_votes` | Per-member risk-tolerance votes (`safe`, `balanced`, `longshot`) on a slip. |
 | `wagers`          | Optional stake, odds, boost, and protection fee percentage per member per slip. |

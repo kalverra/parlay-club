@@ -56,9 +56,10 @@ later stage moves the same clock to its fixed instant.
 
 The controls page and `POST /dev/sandbox/stage` select one of four situations. Every stage rebuilds the morning baseline
 first, so each control works from any previous state. It then sets the scenario clock and replay stage, saves that
-state, finalizes the shared slip when the stage locks it, runs the real refresh synchronously, and records the
-manifest's scripted manual grades through `slips.Service.SetLegResult`. It never infers a grade from a score or writes a
-result column directly.
+state, finalizes the shared slip when the stage locks it, runs the real refresh synchronously, records the manifest's
+scripted manual grades through `slips.Service.SetLegResult`, and runs `sandbox.SeedStageSnapshots` to seed multi-point
+`live_prob_snapshots` progressions for `early-loss`, `all-clear`, and `sunday-complete` (clearing them for `morning`).
+It never infers a grade from a score or writes a result column directly.
 
 | Stage | Clock | Visible state |
 | --- | --- | --- |
@@ -110,10 +111,10 @@ response asks HTMX to refresh the page.
 One reset:
 
 1. sets the scenario to the `morning` stage and saves that stage and clock;
-2. clears every disposable table (`api_responses`, `api_bodies`, activity, wagers, legs, slip members, slips, player
-   research, player matches, `nflverse_player_weeks`, `nflverse_team_weeks`, `nflverse_player_aliases`,
-   `nflverse_player_ids`, odds, games, weeks, group members, groups, users, `sync_state`, and `eval_snapshots`) in one
-   transaction and invalidates `eval.SnapshotCache`;
+2. clears every disposable table (`api_responses`, `api_bodies`, activity, wagers, `live_prob_snapshots`, legs, slip
+   members, slips, player research, player matches, `nflverse_player_weeks`, `nflverse_team_weeks`,
+   `nflverse_player_aliases`, `nflverse_player_ids`, odds, games, weeks, group members, groups, users, `sync_state`, and
+   `eval_snapshots`) in one transaction and invalidates `eval.SnapshotCache`;
 3. clears the refresh service's in-memory failure backoff and runs the real morning ingest synchronously;
 4. signs in three fixed `.test` personas through `auth.SignIn`, creates one shared group, and adds the other two through
    the normal invite join;

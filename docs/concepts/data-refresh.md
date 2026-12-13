@@ -122,7 +122,8 @@ syncs:
   timeout. `SyncLive` runs **only** free ESPN sources with zero paid odds calls: `espn:scoreboard` at a 20-second fast
   staleness window, concurrent `espn:summary:{gameID}` (up to 4 workers) for live games on the slip at 20 seconds, and
   immediate auto-grading when any slip game is final with pending legs. Single-flight deduplication shares one fetch per
-  20-second window across concurrent viewers, and changed rows publish `slip:{id}` after commit. Tapping "Refresh"
+  20-second window across concurrent viewers, persists deduplicated `live_prob_snapshots` rows for slips with live legs
+  (see [Database schema](../reference/schema.md)), and changed rows publish `slip:{id}` after commit. Tapping "Refresh"
   (`POST /slips/{id}/live/refresh`) calls `ForceLiveRefresh`, bypassing the 20-second window subject to a 10-second
   per-slip cooldown.
 
@@ -236,8 +237,8 @@ The `grade` source (`GradeSource = "grade"`) runs during each pass when a week e
 4. **Safe writes:** Non-`PENDING` outcomes from `grader.GradeLeg` pass to `slips.Service.AutoGradeLegs`, which updates
    only rows matching `WHERE id = ? AND result = 'PENDING'` with `graded_by = "auto"`. Manual grades and prior
    `NEEDS_GRADING` marks are never overwritten on re-runs. Each slip with at least one updated leg recomputes its
-   result/status, receives a system activity entry (`user_id = NULL`), and publishes `slip:{id}`. See
-   [Slips](slips.md#grading).
+   result/status, receives a system activity entry (`user_id = NULL`), records deduplicated `live_prob_snapshots` rows
+   (see [Database schema](../reference/schema.md)), and publishes `slip:{id}`. See [Slips](slips.md#grading).
 
 ## Odds credits
 

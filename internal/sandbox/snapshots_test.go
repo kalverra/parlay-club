@@ -77,25 +77,35 @@ func TestSeedStageSnapshots(t *testing.T) {
 	assert.Zero(t, slipPoints[len(slipPoints)-1].Prob)
 	assert.GreaterOrEqual(t, len(legPoints[seed.Legs[sandbox.LegAdaBengalsML]]), 4)
 	assert.GreaterOrEqual(t, len(legPoints[seed.Legs[sandbox.LegCleoFeaturedUnder]]), 4)
+	assert.Empty(t, legPoints[seed.Legs[sandbox.LegAdaChiefsSpread]])
+	assert.Empty(t, legPoints[seed.Legs[sandbox.LegBenPackersML]])
+	assert.Empty(t, legPoints[seed.Legs[sandbox.LegCleoPackersOver]])
+	assert.Empty(t, legPoints[seed.Legs[sandbox.LegBenRamsSpread]])
 
 	// AllClear replaces prior snapshots with a multi-window winning progression.
 	require.NoError(t, sandbox.SeedStageSnapshots(ctx, store, seed, sandbox.AllClear))
 	snaps, err = store.LiveProbSnapshotsForSlip(ctx, seed.Slip.ID)
 	require.NoError(t, err)
 	slipPoints = slipPoints[:0]
+	legPoints = make(map[int64][]progress.ProbPoint)
 	for _, snap := range snaps {
+		pt := progress.ProbPoint{
+			RecordedAt: snap.RecordedAt,
+			Prob:       snap.Prob(),
+			State:      progress.State(snap.State),
+			ClockLabel: snap.ClockLabel,
+		}
 		if snap.LegID == nil {
-			slipPoints = append(slipPoints, progress.ProbPoint{
-				RecordedAt: snap.RecordedAt,
-				Prob:       snap.Prob(),
-				State:      progress.State(snap.State),
-				ClockLabel: snap.ClockLabel,
-			})
+			slipPoints = append(slipPoints, pt)
+		} else {
+			legPoints[*snap.LegID] = append(legPoints[*snap.LegID], pt)
 		}
 	}
 	require.GreaterOrEqual(t, len(slipPoints), 7)
 	assert.Equal(t, progress.State("CASHED"), slipPoints[len(slipPoints)-1].State)
 	assert.InDelta(t, 1.0, slipPoints[len(slipPoints)-1].Prob, 0.0001)
+	assert.Equal(t, time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC), legPoints[seed.Legs[sandbox.LegAdaChiefsSpread]][0].RecordedAt)
+	assert.Equal(t, time.Date(2026, time.November, 8, 21, 25, 0, 0, time.UTC), legPoints[seed.Legs[sandbox.LegBenRamsSpread]][0].RecordedAt)
 
 	chart := progress.BuildSlipChart(slipPoints[0].Prob, slipPoints, nil)
 	assert.True(t, chart.Show)

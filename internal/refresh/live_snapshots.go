@@ -156,6 +156,9 @@ func buildLiveProbSamples(
 		if !lp.Counts && lp.State != progress.StatePush && lp.State != progress.StateVoid {
 			continue
 		}
+		if lp.State == progress.StateScheduled {
+			continue
+		}
 		var anchorAt time.Time
 		if leg.GameID != nil && *leg.GameID != "" {
 			if g := gameByID[*leg.GameID]; g != nil && !g.Kickoff.IsZero() {

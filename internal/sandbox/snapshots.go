@@ -50,7 +50,7 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 		slipPreGame *= p
 	}
 
-	anchorAt := time.Date(2026, time.November, 8, 14, 30, 0, 0, time.UTC)
+	slipAnchorAt := time.Date(2026, time.November, 8, 14, 30, 0, 0, time.UTC)
 
 	for _, tick := range ticks {
 		samples := make([]db.LiveProbSeriesSample, 0, len(defs)+1)
@@ -65,10 +65,9 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 			}
 			step, ok := tick.legs[def.ID]
 			if !ok {
-				step = legSnapshotStep{
-					prob:  preGameByLeg[def.ID],
-					state: "SCHEDULED",
-				}
+				slipProb *= preGameByLeg[def.ID]
+				allCashed = false
+				continue
 			}
 			slipProb *= step.prob
 			if step.state != "CASHED" {
@@ -81,7 +80,7 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 			samples = append(samples, db.LiveProbSeriesSample{
 				LegID:       &id,
 				PreGameProb: preGameByLeg[def.ID],
-				AnchorAt:    anchorAt,
+				AnchorAt:    legWindowAnchor(def.ID),
 				Prob:        step.prob,
 				State:       step.state,
 				ClockLabel:  step.clockLabel,
@@ -102,7 +101,7 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 		allSamples = append(allSamples, db.LiveProbSeriesSample{
 			LegID:       nil,
 			PreGameProb: slipPreGame,
-			AnchorAt:    anchorAt,
+			AnchorAt:    slipAnchorAt,
 			Prob:        slipProb,
 			State:       slipState,
 			ClockLabel:  tick.clockLabel,
@@ -115,6 +114,19 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 	}
 
 	return nil
+}
+
+func legWindowAnchor(id LegID) time.Time {
+	switch id {
+	case LegAdaBengalsML, LegCleoFeaturedUnder:
+		return time.Date(2026, time.November, 8, 14, 30, 0, 0, time.UTC)
+	case LegAdaChiefsSpread, LegBenPackersML, LegCleoPackersOver:
+		return time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC)
+	case LegBenRamsSpread:
+		return time.Date(2026, time.November, 8, 21, 25, 0, 0, time.UTC)
+	default:
+		return time.Date(2026, time.November, 8, 14, 30, 0, 0, time.UTC)
+	}
 }
 
 func stageSnapshotTicks(stage Stage) []stageSnapshotTick {
