@@ -506,6 +506,9 @@ func TestManageSlipDeleteTiersAndFlow(t *testing.T) {
 		require.Equal(t, http.StatusOK, getRec.Code)
 		getBody := getRec.Body.String()
 		assert.Contains(t, getBody, `data-delete-low`)
+		assert.Contains(t, getBody, fmt.Sprintf(`hx-post="/slips/%d/rename"`, fix.slip.ID))
+		assert.Contains(t, getBody, fmt.Sprintf(`hx-post="/slips/%d/settings"`, fix.slip.ID))
+		assert.Contains(t, getBody, fmt.Sprintf(`hx-post="/slips/%d/delete"`, fix.slip.ID))
 		assert.NotContains(t, getBody, `data-danger-zone`)
 		assert.NotContains(t, getBody, `name="confirm_name"`)
 
@@ -728,6 +731,8 @@ func TestManageSlipDeleteTiersAndFlow(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
 		assert.Contains(t, body, `data-danger-zone`)
+		assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/reopen"`, fix.slip.ID))
+		assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/delete"`, fix.slip.ID))
 		assert.Contains(t, body, "Live slip:")
 
 		require.NoError(t, fix.store.SetSlipStatus(t.Context(), fix.slip.ID, db.SlipGraded))

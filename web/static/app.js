@@ -2178,16 +2178,19 @@ function syncManageDeleteState(form) {
   submit.disabled = input.value.trim().toLowerCase() !== expected;
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  const manageForm = document.querySelector("[data-slip-manage-form]");
+function initManageForms(root = document) {
+  const manageForm = root.querySelector("[data-slip-manage-form]");
   if (manageForm) {
     syncManageSubmitState(manageForm);
   }
-  const deleteForm = document.querySelector("[data-slip-delete-form]");
+  const deleteForm = root.querySelector("[data-slip-delete-form]");
   if (deleteForm) {
     syncManageDeleteState(deleteForm);
   }
-});
+}
+
+document.addEventListener("DOMContentLoaded", () => initManageForms());
+document.addEventListener("htmx:afterSwap", (event) => initManageForms(event.target || document));
 
 document.addEventListener("input", (event) => {
   const target = event.target;

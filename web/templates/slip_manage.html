@@ -15,6 +15,10 @@
   <form
     method="post"
     action="/slips/{{.Slip.ID}}/rename"
+    hx-post="/slips/{{.Slip.ID}}/rename"
+    hx-target="#content"
+    hx-select="#content"
+    hx-swap="outerHTML"
     class="ui-card space-y-3 p-4"
   >
     <div class="space-y-0.5">
@@ -30,11 +34,9 @@
         {{.RenameSuccess}}
       </p>
     {{end}}
-    {{if .RenameError}}
-      <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
-        {{.RenameError}}
-      </p>
-    {{end}}
+    <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink{{if not .RenameError}} hidden{{end}}" data-form-error role="alert">
+      {{.RenameError}}
+    </p>
     <label class="block text-sm text-ink">
       Name
       <input
@@ -56,6 +58,10 @@
     <form
       method="post"
       action="/slips/{{.Slip.ID}}/settings"
+      hx-post="/slips/{{.Slip.ID}}/settings"
+      hx-target="#content"
+      hx-select="#content"
+      hx-swap="outerHTML"
       class="ui-card space-y-4 p-4"
       data-slip-manage-form
     >
@@ -70,11 +76,9 @@
           {{.SettingsSuccess}}
         </p>
       {{end}}
-      {{if .SettingsError}}
-        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
-          {{.SettingsError}}
-        </p>
-      {{end}}
+      <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink{{if not .SettingsError}} hidden{{end}}" data-form-error role="alert">
+        {{.SettingsError}}
+      </p>
       {{if .ShowOtherLegsNote}}
         <p class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-muted">
           Other members already have legs on this slip. Changes here affect everyone and log an activity entry.
@@ -239,7 +243,9 @@
       <form
         method="post"
         action="/slips/{{.Slip.ID}}/reopen"
-        {{if .ReopenConfirm}}onsubmit="return confirm('{{.ReopenConfirm}}')"{{end}}
+        hx-post="/slips/{{.Slip.ID}}/reopen"
+        hx-swap="none"
+        {{if .ReopenConfirm}}hx-confirm="{{.ReopenConfirm}}"{{end}}
       >
         <input type="hidden" name="redirect" value="manage">
         <button
@@ -292,18 +298,18 @@
           <li>{{.}}</li>
         {{end}}
       </ul>
-      {{if .DeleteError}}
-        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
-          {{.DeleteError}}
-        </p>
-      {{end}}
       <form
         method="post"
         action="/slips/{{.Slip.ID}}/delete"
+        hx-post="/slips/{{.Slip.ID}}/delete"
+        hx-swap="none"
         class="space-y-3"
         data-slip-delete-form
         data-slip-name="{{.Slip.Name}}"
       >
+        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink{{if not .DeleteError}} hidden{{end}}" data-form-error role="alert">
+          {{.DeleteError}}
+        </p>
         <label class="block text-sm text-ink">
           Type <span class="font-semibold">{{.Slip.Name}}</span> to confirm
           <input
@@ -332,16 +338,17 @@
           {{.DeleteSummary}}.{{if .Slip.IsRecurring}} Skips this week&rsquo;s recurring slip; future weeks stay scheduled.{{else}} Permanently removes this slip.{{end}}
         </p>
       </div>
-      {{if .DeleteError}}
-        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink" data-form-error role="alert">
-          {{.DeleteError}}
-        </p>
-      {{end}}
       <form
         method="post"
         action="/slips/{{.Slip.ID}}/delete"
-        onsubmit="return confirm('{{.DeleteConfirmPrompt}}')"
+        hx-post="/slips/{{.Slip.ID}}/delete"
+        hx-swap="none"
+        hx-confirm="{{.DeleteConfirmPrompt}}"
+        class="space-y-3"
       >
+        <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink{{if not .DeleteError}} hidden{{end}}" data-form-error role="alert">
+          {{.DeleteError}}
+        </p>
         <button
           type="submit"
           class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90"
