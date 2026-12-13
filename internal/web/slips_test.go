@@ -3960,3 +3960,223 @@ func TestSlipRiskVoteAndHighlightsDefault(t *testing.T) {
 		assert.Equal(t, http.StatusUnprocessableEntity, voteRec.Code)
 	})
 }
+
+func TestSlipLiveChartAndSparklines(t *testing.T) {
+	t.Parallel()
+
+	t.Run("live slip with snapshots renders hero chart, leg chips, sparklines, and share view", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		kickoff := gameKickoff()
+		liveGame := addGame(t, fixture, kickoff)
+
+		resp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+			"game_id":     {liveGame.ID},
+			"market_type": {"SPREAD"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"line":        {"-3.5"},
+			"odds":        {"-110"},
+		})
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+
+		// Transition game to LIVE.
+		liveGame.Status = db.GameLive
+		liveGame.HomeScore = new(21)
+		liveGame.AwayScore = new(14)
+		liveGame.Period = new(3)
+		liveGame.Clock = new("5:10")
+		_, err := fixture.store.UpsertGame(t.Context(), liveGame)
+		require.NoError(t, err)
+
+		// Before snapshots are recorded, the live hero renders without an empty chart frame.
+		noChartRec := httptest.NewRecorder()
+		noChartReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(noChartRec, noChartReq)
+		require.Equal(t, http.StatusOK, noChartRec.Code)
+		assert.Contains(t, noChartRec.Body.String(), "data-slip-live-progress")
+		assert.NotContains(t, noChartRec.Body.String(), "data-slip-chart")
+
+		// Record pre-game anchor + live snapshot for slip and leg.
+		legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+		require.NoError(t, err)
+		require.Len(t, legs, 1)
+		legID := legs[0].ID
+
+		snapTime := kickoff.Add(45 * time.Minute)
+		require.NoError(
+			t,
+			fixture.store.RecordLiveProbSnapshots(t.Context(), fixture.slip.ID, snapTime, []db.LiveProbSeriesSample{
+				{
+					LegID:       nil,
+					PreGameProb: 0.52,
+					AnchorAt:    kickoff,
+					Prob:        0.74,
+					State:       "LIVE",
+					ClockLabel:  "Q3 5:10",
+				},
+				{
+					LegID:       &legID,
+					PreGameProb: 0.52,
+					AnchorAt:    kickoff,
+					Prob:        0.74,
+					State:       "LIVE",
+					ClockLabel:  "Q3 5:10",
+				},
+			}),
+		)
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", fixture.slip.ID),
+			nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+
+		for _, want := range []string{
+			fmt.Sprintf(`data-slip-chart="%d"`, fixture.slip.ID),
+			`data-chart-mode="auto"`,
+			`data-chart-mode="overlay"`,
+			fmt.Sprintf(`data-overlay-leg="%d"`, legID),
+			`data-chart-toggle-leg=""`,
+			fmt.Sprintf(`data-chart-toggle-leg="%d"`, legID),
+			fmt.Sprintf(`data-chart-slip="%d"`, fixture.slip.ID),
+			`Slip only`,
+			`viewBox="0 0 320 112"`,
+			`viewBox="0 0 56 18"`,
+		} {
+			assert.Contains(t, body, want)
+		}
+
+		// Public share page renders the same chart and sparklines.
+		token, err := fixture.store.EnsureSlipShareToken(t.Context(), fixture.slip.ID)
+		require.NoError(t, err)
+		renderer, err := webui.NewRenderer(assets.Templates, false)
+		require.NoError(t, err)
+
+		shareMux := http.NewServeMux()
+		shareMux.Handle("GET /s/{token}", webui.NewShareHandler(webui.Dependencies{
+			Logger:   zerolog.Nop(),
+			Renderer: renderer,
+			Store:    fixture.store,
+			Now:      func() time.Time { return snapTime },
+		}))
+		shareRec := httptest.NewRecorder()
+		shareReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/s/"+token, nil)
+		shareMux.ServeHTTP(shareRec, shareReq)
+		require.Equal(t, http.StatusOK, shareRec.Code)
+		shareBody := shareRec.Body.String()
+		assert.Contains(t, shareBody, fmt.Sprintf(`data-slip-chart="%d"`, fixture.slip.ID))
+		assert.Contains(t, shareBody, fmt.Sprintf(`data-overlay-leg="%d"`, legID))
+		assert.Contains(t, shareBody, `viewBox="0 0 56 18"`)
+	})
+
+	t.Run("settled slip renders frozen chart with snapshots and omits chart without snapshots", func(t *testing.T) {
+		t.Parallel()
+
+		// Legacy settled slip with no snapshots.
+		legacy := newSlipFixture(t, 1)
+		kickoff := gameKickoff()
+		legacyGame := addGame(t, legacy, kickoff)
+		resp := postForm(t, legacy.handler, fmt.Sprintf("/slips/%d/legs", legacy.slip.ID), url.Values{
+			"game_id":     {legacyGame.ID},
+			"market_type": {"ML"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"odds":        {"-110"},
+		})
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+
+		legacyGame.Status = db.GameFinal
+		legacyGame.HomeScore = new(28)
+		legacyGame.AwayScore = new(17)
+		_, err := legacy.store.UpsertGame(t.Context(), legacyGame)
+		require.NoError(t, err)
+		legacyLegs, err := legacy.store.LegsForSlip(t.Context(), legacy.slip.ID)
+		require.NoError(t, err)
+		require.NoError(t, legacy.store.SetLegResult(t.Context(), legacyLegs[0].ID, parlay.Won, "AUTO"))
+		require.NoError(t, legacy.store.SetSlipGrade(t.Context(), legacy.slip.ID, parlay.Won, db.SlipGraded))
+
+		legacyRec := httptest.NewRecorder()
+		legacyReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", legacy.slip.ID),
+			nil,
+		)
+		legacy.handler.ServeHTTP(legacyRec, legacyReq)
+		require.Equal(t, http.StatusOK, legacyRec.Code)
+		assert.Contains(t, legacyRec.Body.String(), "data-slip-live-progress")
+		assert.NotContains(t, legacyRec.Body.String(), "data-slip-chart")
+
+		// Settled slip with recorded snapshots renders the frozen post-game chart.
+		settled := newSlipFixture(t, 1)
+		settledGame := addGame(t, settled, kickoff)
+		resp = postForm(t, settled.handler, fmt.Sprintf("/slips/%d/legs", settled.slip.ID), url.Values{
+			"game_id":     {settledGame.ID},
+			"market_type": {"ML"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"odds":        {"-110"},
+		})
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+
+		settledGame.Status = db.GameFinal
+		settledGame.HomeScore = new(31)
+		settledGame.AwayScore = new(10)
+		_, err = settled.store.UpsertGame(t.Context(), settledGame)
+		require.NoError(t, err)
+		settledLegs, err := settled.store.LegsForSlip(t.Context(), settled.slip.ID)
+		require.NoError(t, err)
+		settledLegID := settledLegs[0].ID
+		require.NoError(t, settled.store.SetLegResult(t.Context(), settledLegID, parlay.Won, "AUTO"))
+		require.NoError(t, settled.store.SetSlipGrade(t.Context(), settled.slip.ID, parlay.Won, db.SlipGraded))
+
+		finalAt := kickoff.Add(3 * time.Hour)
+		require.NoError(
+			t,
+			settled.store.RecordLiveProbSnapshots(t.Context(), settled.slip.ID, finalAt, []db.LiveProbSeriesSample{
+				{
+					LegID:       nil,
+					PreGameProb: 0.52,
+					AnchorAt:    kickoff,
+					Prob:        1.0,
+					State:       "CASHED",
+					ClockLabel:  "Final",
+				},
+				{
+					LegID:       &settledLegID,
+					PreGameProb: 0.52,
+					AnchorAt:    kickoff,
+					Prob:        1.0,
+					State:       "CASHED",
+					ClockLabel:  "Final",
+				},
+			}),
+		)
+
+		settledRec := httptest.NewRecorder()
+		settledReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d", settled.slip.ID),
+			nil,
+		)
+		settled.handler.ServeHTTP(settledRec, settledReq)
+		require.Equal(t, http.StatusOK, settledRec.Code)
+		settledBody := settledRec.Body.String()
+		assert.Contains(t, settledBody, fmt.Sprintf(`data-slip-chart="%d"`, settled.slip.ID))
+		assert.Contains(t, settledBody, `<span>Final</span>`)
+		assert.Contains(t, settledBody, `viewBox="0 0 56 18"`)
+	})
+}

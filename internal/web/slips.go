@@ -393,6 +393,41 @@ type SlipLiveView struct {
 	ProbTrend      string
 	ScheduledCount int
 	Segments       []BarSegmentView
+	Chart          SlipChartView
+}
+
+// SlipChartView holds precomputed SVG coordinates and overlay options for the
+// slip hit-chance chart.
+type SlipChartView struct {
+	Show         bool
+	AutoMaxPct   int
+	PreGameAutoY float64
+	PreGameFullY float64
+	SlipPathAuto string
+	SlipAreaAuto string
+	SlipEndAutoX float64
+	SlipEndAutoY float64
+	SlipPathFull string
+	SlipEndFullX float64
+	SlipEndFullY float64
+	WindowBreaks []progress.ChartBreak
+	StartLabel   string
+	EndLabel     string
+	StrokeClass  string
+	LegOverlays  []LegOverlayView
+}
+
+// LegOverlayView holds one leg's 0-100% overlay curve and chip metadata.
+type LegOverlayView struct {
+	LegID         int64
+	Label         string
+	Tone          string
+	StrokeClass   string
+	CurrentChance string
+	PreGameFullY  float64
+	PathFull      string
+	EndFullX      float64
+	EndFullY      float64
 }
 
 // SlipMemberView is one member's section of the panel.
@@ -447,6 +482,19 @@ type LegLiveView struct {
 	ProbTrend       string
 	Tone            string
 	Segments        []BarSegmentView
+	Sparkline       LegSparklineView
+}
+
+// LegSparklineView holds precomputed 56x18 SVG geometry for one leg's inline
+// hit-chance sparkline.
+type LegSparklineView struct {
+	Show        bool
+	Path        string
+	BaseY       float64
+	EndX        float64
+	EndY        float64
+	Tone        string
+	StrokeClass string
 }
 
 // VoteView is one leg's tally and the viewer's own vote. UpValue and DownValue
@@ -2423,6 +2471,17 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		votesByLeg = voteViews(votes, viewerID)
 	}
 	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames)
+	var (
+		slipChart     progress.SlipChart
+		legSparklines map[int64]progress.LegSparkline
+	)
+	if slipProg.Show || liveMode {
+		snapshots, snapErr := h.deps.Store.LiveProbSnapshotsForSlip(ctx, slip.ID)
+		if snapErr != nil {
+			return SlipPage{}, snapErr
+		}
+		slipChart, legSparklines = buildSlipLiveChartData(legs, legProgs, slipProg, snapshots)
+	}
 	legsByUser := legViews(
 		slip.ID,
 		legs,
@@ -2437,6 +2496,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		viewerID,
 		votesByLeg,
 		legProgs,
+		legSparklines,
 		splitLines,
 		now,
 	)
@@ -2488,6 +2548,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 
 	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
 
+	liveView := slipLiveView(slipProg, liveMode)
+	liveView.Chart = slipChartView(slipProg, slipChart)
+
 	view := &SlipView{
 		ID:                 slip.ID,
 		WeekID:             slip.WeekID,
@@ -2510,7 +2573,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ReopenConfirm:      reopenConfirm,
 		Members:            memberViews,
 		LiveGames:          liveGames,
-		Live:               slipLiveView(slipProg, liveMode),
+		Live:               liveView,
 		HasCombinedOdds:    hasCombinedOdds,
 		CombinedOdds:       combinedOdds,
 		CombinedDecimal:    combinedDecimal,
@@ -3199,6 +3262,7 @@ func legViews(
 	viewerID int64,
 	votes map[int64]VoteView,
 	legProgs map[int64]progress.LegProgress,
+	legSparklines map[int64]progress.LegSparkline,
 	splitLines map[int64]string,
 	now time.Time,
 ) map[int64][]LegView {
@@ -3217,6 +3281,12 @@ func legViews(
 					leg.Odds,
 					fmt.Sprintf("/slips/%d", slipID),
 				)
+			}
+		}
+		lv := legLiveView(legProgs[leg.ID], liveMode)
+		if lv != nil {
+			if spark, ok := legSparklines[leg.ID]; ok {
+				lv.Sparkline = legSparklineView(spark)
 			}
 		}
 		view := LegView{
@@ -3239,7 +3309,7 @@ func legViews(
 			ResearchPreviewURL: legResearchPreviewURL(leg, media, slipID, now),
 			AddURL:             addURL,
 			Votes:              legVoteView(votes, leg, canVote),
-			Live:               legLiveView(legProgs[leg.ID], liveMode),
+			Live:               lv,
 		}
 		applyLegMedia(&view, leg, media)
 		byUser[leg.UserID] = append(byUser[leg.UserID], view)
@@ -4275,6 +4345,119 @@ func legLiveView(lp progress.LegProgress, liveMode bool) *LegLiveView {
 		ProbTrend:       lp.ProbTrend,
 		Tone:            lp.Tone,
 		Segments:        barSegmentViews(lp.Segments),
+	}
+}
+
+func buildSlipLiveChartData(
+	legs []db.Leg,
+	legProgs map[int64]progress.LegProgress,
+	slipProg progress.SlipProgress,
+	snapshots []db.LiveProbSnapshot,
+) (progress.SlipChart, map[int64]progress.LegSparkline) {
+	if len(snapshots) == 0 {
+		return progress.SlipChart{}, nil
+	}
+
+	var slipPoints []progress.ProbPoint
+	legPoints := make(map[int64][]progress.ProbPoint, len(legs))
+	for _, snap := range snapshots {
+		pt := progress.ProbPoint{
+			RecordedAt: snap.RecordedAt.In(tz.Eastern),
+			Prob:       snap.Prob(),
+			State:      progress.State(snap.State),
+			ClockLabel: snap.ClockLabel,
+		}
+		if snap.LegID == nil {
+			slipPoints = append(slipPoints, pt)
+			continue
+		}
+		legPoints[*snap.LegID] = append(legPoints[*snap.LegID], pt)
+	}
+
+	legInputs := make([]progress.LegChartInput, 0, len(legs))
+	sparklines := make(map[int64]progress.LegSparkline, len(legs))
+	for _, leg := range legs {
+		lp := legProgs[leg.ID]
+		pts := legPoints[leg.ID]
+		sparklines[leg.ID] = progress.BuildLegSparkline(lp.PreGameProb, lp.Tone, pts)
+		label := strings.TrimSpace(leg.Selection)
+		if label == "" {
+			label = fmt.Sprintf("Leg %d", leg.ID)
+		}
+		legInputs = append(legInputs, progress.LegChartInput{
+			LegID:       leg.ID,
+			Label:       label,
+			PreGameProb: lp.PreGameProb,
+			State:       lp.State,
+			Tone:        lp.Tone,
+			Points:      pts,
+		})
+	}
+
+	return progress.BuildSlipChart(slipProg.PreGameProb, slipPoints, legInputs), sparklines
+}
+
+func slipChartView(sp progress.SlipProgress, chart progress.SlipChart) SlipChartView {
+	if !chart.Show {
+		return SlipChartView{}
+	}
+	overlays := make([]LegOverlayView, len(chart.LegOverlays))
+	for i, ov := range chart.LegOverlays {
+		overlays[i] = LegOverlayView{
+			LegID:         ov.LegID,
+			Label:         ov.Label,
+			Tone:          ov.Tone,
+			StrokeClass:   progressStrokeClass(ov.Tone),
+			CurrentChance: parlay.FormatChance(ov.CurrentProb),
+			PreGameFullY:  ov.PreGameFullY,
+			PathFull:      ov.PathFull,
+			EndFullX:      ov.EndFullX,
+			EndFullY:      ov.EndFullY,
+		}
+	}
+	return SlipChartView{
+		Show:         true,
+		AutoMaxPct:   chart.AutoMaxPct,
+		PreGameAutoY: chart.PreGameAutoY,
+		PreGameFullY: chart.PreGameFullY,
+		SlipPathAuto: chart.SlipPathAuto,
+		SlipAreaAuto: chart.SlipAreaAuto,
+		SlipEndAutoX: chart.SlipEndAutoX,
+		SlipEndAutoY: chart.SlipEndAutoY,
+		SlipPathFull: chart.SlipPathFull,
+		SlipEndFullX: chart.SlipEndFullX,
+		SlipEndFullY: chart.SlipEndFullY,
+		WindowBreaks: chart.WindowBreaks,
+		StartLabel:   chart.StartLabel,
+		EndLabel:     chart.EndLabel,
+		StrokeClass:  progressStrokeClass(sp.Tone),
+		LegOverlays:  overlays,
+	}
+}
+
+func legSparklineView(spark progress.LegSparkline) LegSparklineView {
+	if !spark.Show {
+		return LegSparklineView{}
+	}
+	return LegSparklineView{
+		Show:        true,
+		Path:        spark.Path,
+		BaseY:       spark.BaseY,
+		EndX:        spark.EndX,
+		EndY:        spark.EndY,
+		Tone:        spark.Tone,
+		StrokeClass: progressStrokeClass(spark.Tone),
+	}
+}
+
+func progressStrokeClass(tone string) string {
+	switch tone {
+	case "won", "on_track":
+		return "text-positive-ink"
+	case "trailing", "lost":
+		return "text-danger-ink"
+	default:
+		return "text-ink-muted"
 	}
 }
 
