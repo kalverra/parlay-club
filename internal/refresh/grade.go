@@ -119,7 +119,7 @@ func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
 	if err := s.slips.AutoGradeLegs(ctx, grades); err != nil {
 		return false, err
 	}
-	s.recordLiveSnapshotsForSlips(ctx, gradedSlipIDs, now)
+	s.recordLiveSnapshotsForSlips(ctx, gradedSlipIDs, now, false)
 	if err := s.store.RecordSync(ctx, GradeSource, now, nil); err != nil {
 		return true, err
 	}

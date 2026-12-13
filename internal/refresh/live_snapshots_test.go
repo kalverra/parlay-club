@@ -310,3 +310,45 @@ func TestSyncGradeRecordsSettlementSnapshots(t *testing.T) {
 	assert.Zero(t, props.eventsCalls)
 	assert.Zero(t, props.propsCalls)
 }
+
+func TestSyncLiveSkipsSettledSlipWithoutSnapshots(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+	ada, week, settledSlip := seedGradeFixture(t, store)
+
+	now := time.Date(2026, 11, 10, 18, 0, 0, 0, time.UTC)
+	game := liveTestGame(week.ID, "G_FINAL", now.Add(-48*time.Hour), db.GameFinal)
+	game.HomeTeam = "BUF"
+	game.AwayTeam = "KC"
+	game.HomeScore = new(27)
+	game.AwayScore = new(20)
+	_, err := store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: settledSlip.ID, UserID: ada.ID, GameID: &game.ID,
+		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"), Odds: -120,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SetLegResult(ctx, leg.ID, parlay.Won, "auto"))
+	require.NoError(t, store.SetSlipGrade(ctx, settledSlip.ID, parlay.Won, db.SlipGraded))
+
+	svc := New(Deps{
+		Store:  store,
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	// Both slip-scoped and week-scoped SyncLive must leave legacy settled slips untouched.
+	require.NoError(t, svc.SyncLive(ctx, settledSlip.ID, week.ID))
+	snaps, err := store.LiveProbSnapshotsForSlip(ctx, settledSlip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, snaps, "slip-scoped SyncLive must not fabricate snapshots for settled slips")
+
+	require.NoError(t, svc.SyncLive(ctx, 0, week.ID))
+	snaps, err = store.LiveProbSnapshotsForSlip(ctx, settledSlip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, snaps, "week-scoped SyncLive must not fabricate snapshots for settled slips")
+}

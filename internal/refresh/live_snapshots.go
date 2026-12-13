@@ -15,7 +15,7 @@ import (
 // logged as warnings so snapshot capture never fails a live refresh pass.
 func (s *Service) recordLiveSnapshots(ctx context.Context, slipID, weekID int64, now time.Time) {
 	if slipID != 0 {
-		s.recordLiveSnapshotsForSlips(ctx, []int64{slipID}, now)
+		s.recordLiveSnapshotsForSlips(ctx, []int64{slipID}, now, true)
 		return
 	}
 	if weekID == 0 {
@@ -42,13 +42,14 @@ func (s *Service) recordLiveSnapshots(ctx context.Context, slipID, weekID int64,
 		if len(swl.Legs) == 0 {
 			continue
 		}
-		s.recordSlipSnapshots(ctx, swl.Slip.ID, swl.Legs, gameByID, boxByGame, now)
+		s.recordSlipSnapshots(ctx, swl.Slip.ID, swl.Legs, gameByID, boxByGame, now, true)
 	}
 }
 
 // recordLiveSnapshotsForSlips captures deduplicated hit-chance snapshots for
-// the given slip IDs, caching week games across slips in the same week.
-func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int64, now time.Time) {
+// the given slip IDs, caching week games across slips in the same week. When
+// requireLive is true, slips with no currently live legs are skipped.
+func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int64, now time.Time, requireLive bool) {
 	if len(slipIDs) == 0 {
 		return
 	}
@@ -86,7 +87,7 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 			weeks[slip.WeekID] = idx
 		}
 
-		s.recordSlipSnapshots(ctx, slipID, legs, idx.games, idx.boxes, now)
+		s.recordSlipSnapshots(ctx, slipID, legs, idx.games, idx.boxes, now, requireLive)
 	}
 }
 
@@ -97,9 +98,13 @@ func (s *Service) recordSlipSnapshots(
 	gameByID map[string]*db.Game,
 	boxByGame map[string]*espn.BoxScore,
 	now time.Time,
+	requireLive bool,
 ) {
 	sp, samples := buildLiveProbSamples(legs, gameByID, boxByGame)
 	if !sp.Show || len(samples) == 0 {
+		return
+	}
+	if requireLive && sp.LiveCount == 0 {
 		return
 	}
 	if err := s.store.RecordLiveProbSnapshots(ctx, slipID, now, samples); err != nil {

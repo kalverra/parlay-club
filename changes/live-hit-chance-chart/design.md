@@ -288,3 +288,7 @@ where server markup is tested in Go and interactive phone-width behavior require
 - [ ] Add tap-to-overlay toggle handling and `htmx:afterSwap` selection persistence in `web/static/app.js`, seed
       multi-stage snapshots in `internal/sandbox/` so local Sunday sandbox stages render live curves, and update
       `docs/concepts/slips.md` to document the live hit chance chart and leg sparklines.
+
+## Reviews
+
+- [x] Phase 1 review: agy@gemini-4-neon-medium
