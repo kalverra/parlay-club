@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Live hit chance chart and leg sparklines](../slips/live-hit-chance-chart.md) (2026-12-13): Record live hit chance snapshots during free ESPN refreshes and render a slip-level hit chance chart with per-leg sparklines and tap-to-overlay toggles on live and settled slip views.
 - [Compact locked slip and wager modal](../slips/compact-locked-slip-view.md) (2026-12-12): Consolidate the pre-kickoff locked slip into a single unified ticket card, retire the slip Payout calculator, and move "My wager" into an optional dialog triggered when a member marks the slip placed.
 - [Edit and delete slips](../slips/slip-edit-and-delete.md) (2026-12-10): Add risk-tiered slip editing and deletion so renames and unused or unlocked throwaways are quick, while recurring group, live, and settled slips require high-friction confirmation.
 - [Per-slip group risk-tolerance voting](../slips/slip-risk-tolerance-vote.md) (2026-12-10): Let group members vote on a slip's risk tolerance (Safe, Balanced, or Longshot) so open slips establish a shared risk posture that sets the default mode for suggested bets.
