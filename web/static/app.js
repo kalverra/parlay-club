@@ -2908,14 +2908,17 @@ function applySlipChartOverlay(chart) {
   const autoGroup = chart.querySelector('[data-chart-mode="auto"]');
   const overlayGroup = chart.querySelector('[data-chart-mode="overlay"]');
   if (autoGroup) {
-    autoGroup.hidden = selectedLegID !== "";
+    autoGroup.toggleAttribute("hidden", selectedLegID !== "");
   }
   if (overlayGroup) {
-    overlayGroup.hidden = selectedLegID === "";
+    overlayGroup.toggleAttribute("hidden", selectedLegID === "");
   }
 
   for (const legGroup of chart.querySelectorAll("[data-overlay-leg]")) {
-    legGroup.hidden = legGroup.getAttribute("data-overlay-leg") !== selectedLegID;
+    legGroup.toggleAttribute(
+      "hidden",
+      legGroup.getAttribute("data-overlay-leg") !== selectedLegID,
+    );
   }
 
   const yMax = chart.querySelector("[data-chart-ymax]");
