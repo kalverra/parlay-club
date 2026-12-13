@@ -549,6 +549,10 @@ func newMux(
 	mux.Handle("GET /healthz", healthz)
 	mux.Handle("GET /readyz", healthz)
 	mux.Handle("GET /static/{path...}", static)
+	favicon := web.FaviconHandler()
+	mux.Handle("GET /favicon.ico", favicon)
+	mux.Handle("GET /apple-touch-icon.png", favicon)
+	mux.Handle("GET /apple-touch-icon-precomposed.png", favicon)
 	mux.Handle("GET /manifest.webmanifest", web.ManifestHandler())
 	mux.Handle("GET /sw.js", web.ServiceWorkerHandler())
 	mux.Handle("GET /robots.txt", robotsHandler())
@@ -566,9 +570,9 @@ func newMux(
 	if mountExtra != nil {
 		mountExtra(app)
 	}
-	mux.Handle("/", handlers.RequireUser(scope(kickOnPage(kick)(app))))
+	mux.Handle("/", handlers.RequireUser(scope(kickOnPage(kick)(web.RecordMuxRoute(app)))))
 
-	csrfProtected := handlers.CSRF(mux)
+	csrfProtected := handlers.CSRF(web.RecordMuxRoute(mux))
 	outer := http.NewServeMux()
 	mounted := false
 	if prefill != nil {
@@ -583,7 +587,7 @@ func newMux(
 		return csrfProtected
 	}
 	outer.Handle("/", csrfProtected)
-	return outer
+	return web.RecordMuxRoute(outer)
 }
 
 type prefillRunner interface {
@@ -937,7 +941,7 @@ func withRequestTimingThreshold(
 			next.ServeHTTP(rw, reqWithCtx)
 
 			duration := time.Since(start)
-			route := routeLabel(reqWithCtx)
+			route := routeLabel(reqWithCtx, timings.Route())
 			level := zerolog.InfoLevel
 			if isNoiseRoute(route) && rw.status < http.StatusInternalServerError {
 				level = zerolog.DebugLevel
@@ -960,9 +964,12 @@ func withRequestTimingThreshold(
 	}
 }
 
-func routeLabel(r *http.Request) string {
-	if r.Pattern != "" {
-		pattern := r.Pattern
+func routeLabel(r *http.Request, recorded string) string {
+	pattern := recorded
+	if pattern == "" {
+		pattern = r.Pattern
+	}
+	if pattern != "" {
 		if _, rest, ok := strings.Cut(pattern, " "); ok && strings.HasPrefix(rest, "/") {
 			pattern = rest
 		}
@@ -976,7 +983,9 @@ func routeLabel(r *http.Request) string {
 
 func isNoiseRoute(route string) bool {
 	switch route {
-	case "/healthz", "/readyz", "/sw.js", "/manifest.webmanifest", "/robots.txt", "/static/{path...}":
+	case "/healthz", "/readyz", "/sw.js", "/manifest.webmanifest", "/robots.txt",
+		"/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
+		"/static/{path...}":
 		return true
 	default:
 		return strings.HasPrefix(route, "/static/")

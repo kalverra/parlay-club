@@ -134,6 +134,22 @@ func TestSnapshotCacheInvalidatesOnSummaryReplacement(t *testing.T) {
 	store, cleanup := openCacheTestStore(t)
 	defer cleanup()
 
+	week, err := store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:        "g1",
+		WeekID:    week.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "BAL",
+		HomeName:  "Kansas City Chiefs",
+		AwayName:  "Baltimore Ravens",
+		Kickoff:   time.Date(2025, 9, 7, 20, 20, 0, 0, time.UTC),
+		Status:    db.GameFinal,
+		HomeScore: new(27),
+		AwayScore: new(20),
+	})
+	require.NoError(t, err)
+
 	var loadCalls atomic.Int32
 	cache := &SnapshotCache{
 		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {

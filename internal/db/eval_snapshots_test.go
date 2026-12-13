@@ -40,6 +40,21 @@ func TestEvalWatermarkChangesOnSettledInputs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, wm0, wmSched)
 
+	// Archiving an espn:summary:* response for a scheduled (non-final) game
+	// must NOT change the settled watermark.
+	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "espn",
+		Key:       "espn:summary:g-sched",
+		Method:    "GET",
+		URL:       "https://site.api.espn.com/summary",
+		Status:    200,
+		FetchedAt: time.Date(2025, 9, 7, 15, 0, 0, 0, time.UTC),
+		Body:      []byte(`{"upcoming":true}`),
+	}))
+	wmSchedSummary, err := store.EvalWatermark(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, wm0, wmSchedSummary)
+
 	// Transitioning or adding a FINAL game must change the watermark.
 	_, err = store.UpsertGame(ctx, db.Game{
 		ID:        "g-final",
@@ -85,6 +100,22 @@ func TestEvalWatermarkAdvancesOnSummaryReplacement(t *testing.T) {
 
 	ctx := t.Context()
 	store, database := openTestStore(t)
+
+	week, err := store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:        "401",
+		WeekID:    week.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "BAL",
+		HomeName:  "Kansas City Chiefs",
+		AwayName:  "Baltimore Ravens",
+		Kickoff:   time.Date(2025, 9, 7, 20, 20, 0, 0, time.UTC),
+		Status:    db.GameFinal,
+		HomeScore: new(27),
+		AwayScore: new(20),
+	})
+	require.NoError(t, err)
 
 	save := func(body string) string {
 		t.Helper()

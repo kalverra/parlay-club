@@ -130,7 +130,7 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	pushRoutes := &pushHandlers{deps: deps}
 	pushRoutes.Routes(mux)
 
-	return mux
+	return RecordMuxRoute(mux)
 }
 
 // NewUser maps a stored user to the identity the top bar draws.

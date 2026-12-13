@@ -1536,6 +1536,68 @@ func TestRequestTimingMiddleware(t *testing.T) {
 		}
 		assert.Empty(t, logs.String())
 	})
+
+	t.Run("preserves inner route pattern across nested ServeMux and WithContext middleware", func(t *testing.T) {
+		t.Parallel()
+
+		var logs bytes.Buffer
+		logger := zerolog.New(&logs).Level(zerolog.DebugLevel)
+
+		inner := http.NewServeMux()
+		inner.HandleFunc("GET /slips/{id}/panel", func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "29", r.PathValue("id"))
+			w.WriteHeader(http.StatusOK)
+		})
+
+		outer := http.NewServeMux()
+		type ctxKey struct{}
+		outer.Handle("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Simulate auth/scope middleware cloning the request via r.WithContext.
+			webui.RecordMuxRoute(inner).ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, "u1")))
+		}))
+
+		handler := withRequestTimingThreshold(logger, false, 500*time.Millisecond)(webui.RecordMuxRoute(outer))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/29/panel", nil)
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+
+		var entry logEntry
+		require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry))
+		assert.Equal(t, "/slips/{id}/panel", entry.Route)
+	})
+
+	t.Run("serves favicon and apple-touch-icon as debug noise routes", func(t *testing.T) {
+		t.Parallel()
+
+		var logs bytes.Buffer
+		logger := zerolog.New(&logs).Level(zerolog.DebugLevel)
+
+		mux := http.NewServeMux()
+		favicon := webui.FaviconHandler()
+		mux.Handle("GET /favicon.ico", favicon)
+		mux.Handle("GET /apple-touch-icon.png", favicon)
+		mux.Handle("GET /apple-touch-icon-precomposed.png", favicon)
+		handler := withRequestTimingThreshold(logger, false, 500*time.Millisecond)(webui.RecordMuxRoute(mux))
+
+		for _, p := range []string{"/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"} {
+			logs.Reset()
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, p, nil)
+			handler.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			assert.Equal(t, "image/png", rec.Header().Get("Content-Type"))
+			assert.NotEmpty(t, rec.Body.Bytes())
+
+			var entry logEntry
+			require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry))
+			assert.Equal(t, "debug", entry.Level)
+			assert.Equal(t, p, entry.Route)
+		}
+	})
 }
 
 func TestTrackDailyVisitor(t *testing.T) {

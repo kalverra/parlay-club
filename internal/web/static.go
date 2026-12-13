@@ -62,6 +62,21 @@ func StaticHandler() http.Handler {
 	})
 }
 
+// FaviconHandler serves the embedded app icon for /favicon.ico and Apple touch
+// icon probes so browsers and iOS do not generate 404 noise.
+func FaviconHandler() http.Handler {
+	icon, err := fs.ReadFile(assets.Static, "static/icon-180.png")
+	if err != nil {
+		panic(fmt.Sprintf("web: read embedded favicon: %v", err))
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(icon)
+	})
+}
+
 // contentHash returns a short, stable fingerprint of a file.
 func contentHash(content []byte) string {
 	sum := sha256.Sum256(content)
