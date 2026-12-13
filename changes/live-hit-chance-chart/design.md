@@ -269,7 +269,7 @@ network dependencies)
 
 Risk: low (pure functions with no side effects; coordinate, scaling, and gap-compression bugs fail loudly in unit tests)
 
-- [ ] Implement `BuildSlipChart` and `BuildLegSparkline` in `internal/progress/chart.go` supporting compressed
+- [x] Implement `BuildSlipChart` and `BuildLegSparkline` in `internal/progress/chart.go` supporting compressed
       multi-window X-axes with break markers, auto-scaled slip-only paths, 0–100% leg-overlay paths, and compact per-leg
       sparklines, with comprehensive unit tests in `internal/progress/chart_test.go` and formula/behavior notes in
       `docs/reference/odds-math.md`.
