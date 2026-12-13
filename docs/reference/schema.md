@@ -39,7 +39,8 @@ by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkp
 `group_slip_schedule_skips` to record skipped recurring slip weeks when a recurring slip is deleted.
 `0033_compact_archive_and_settled_data.sql` compacts historical archive rows, prunes prior-week `FINAL` `odds` and
 `games.injuries_json`, and drops the leftover `lost_and_found` table. `0034_live_prob_snapshots.sql` adds
-`live_prob_snapshots` for deduplicated live hit-chance history per slip and leg.
+`live_prob_snapshots` for deduplicated live hit-chance history per slip and leg. `0035_leg_original_line.sql` adds
+`original_line` to `legs` to record the prior line before an unplaced line move.
 
 ## Connection settings
 
@@ -71,7 +72,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 34 with every table below.
+- A fresh database ends at version 35 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -135,8 +136,8 @@ writer handle.
 - `0034_live_prob_snapshots.sql` creates `live_prob_snapshots` (`slip_id`, nullable `leg_id`, `recorded_at`, `prob_bps`,
   `state`, `clock_label`) with `ON DELETE CASCADE` on both foreign keys and `idx_live_prob_snapshots_slip_time` on
   `(slip_id, recorded_at, id)`.
-- `0035_leg_original_line.sql` adds nullable `original_line REAL` to `legs` so unplaced consensus line moves can record
-  the line at lock.
+- `0035_leg_original_line.sql` adds nullable `original_line REAL` to `legs` so unplaced open or locked slips can record
+  the prior line before a consensus or single-book move.
 - Never edit an applied file. Add `0036_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
@@ -414,7 +415,7 @@ CREATE TABLE legs (
   player_id   TEXT,                            -- ESPN athlete ID when matched
   side          TEXT,                            -- TEAM, OVER, UNDER, YES
   line          REAL,
-  original_line REAL,                            -- line at lock before an unplaced consensus move
+  original_line REAL,                            -- prior line before an unplaced consensus or single-book move
   odds          INTEGER NOT NULL DEFAULT -110,
   result      TEXT NOT NULL DEFAULT 'PENDING', -- PENDING, NEEDS_GRADING, WON, LOST, PUSH, VOID
   graded_by   TEXT,                            -- 'auto' or a user name

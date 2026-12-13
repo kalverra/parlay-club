@@ -347,9 +347,11 @@ After a transaction commits and only when it changed rows, refresh publishes liv
 - `week:{weekID}` for the game board;
 - `slip:{id}` for every slip in that week.
 
-The scoreboard, summary, weather, odds, and nflverse syncs all use the same helper. Publishing after commit means a
-listener never refetches a write that might roll back. A no-op rerun publishes nothing. See
-[Live updates](live-updates.md) for the hub and the client.
+The scoreboard, summary, weather, odds, and nflverse syncs all use the same helper. Committed odds and prop upserts also
+run `syncUnplacedLegLines` to sync unplaced pre-kickoff leg lines before publishing `slip:{id}` (see
+[Selection identity](slips.md#selection-identity) for freeze rules). Publishing after commit means a listener never
+refetches a write that might roll back. A no-op rerun publishes nothing. See [Live updates](live-updates.md) for the hub
+and the client.
 
 ## Live window
 

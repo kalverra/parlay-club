@@ -191,7 +191,7 @@ func TestUpdateLegChangesOnlyThePick(t *testing.T) {
 	})
 	require.NoError(t, err)
 	_, err = database.ExecContext(t.Context(),
-		"UPDATE legs SET result = 'WON', graded_by = 'auto' WHERE id = ?", leg.ID)
+		"UPDATE legs SET result = 'WON', graded_by = 'auto', original_line = 42.5 WHERE id = ?", leg.ID)
 	require.NoError(t, err)
 
 	updated, err := store.UpdateLeg(t.Context(), db.Leg{
@@ -215,6 +215,7 @@ func TestUpdateLegChangesOnlyThePick(t *testing.T) {
 	assert.Equal(t, "BUF -3.5", updated.Selection)
 	assert.Equal(t, -105, updated.Odds)
 	assert.Equal(t, parlay.Won, updated.Result, "the result and grader stay put")
+	assert.Nil(t, updated.OriginalLine, "editing a pick clears any synced original_line")
 	require.NotNil(t, updated.GradedBy)
 	assert.Equal(t, "auto", *updated.GradedBy)
 
@@ -380,7 +381,7 @@ func TestSyncLegLine(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetLegVote(t.Context(), leg.ID, bob.ID, 1, time.Now().UTC()))
 	_, err = database.ExecContext(t.Context(),
-		"UPDATE legs SET result = 'WON', graded_by = 'auto' WHERE id = ?", leg.ID)
+		"UPDATE legs SET result = 'WON', graded_by = 'auto', original_line = 42.5 WHERE id = ?", leg.ID)
 	require.NoError(t, err)
 
 	orig := 42.5

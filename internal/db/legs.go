@@ -155,13 +155,13 @@ func (s *Store) LegsForSlips(ctx context.Context, slipIDs []int64) (map[int64][]
 	return out, nil
 }
 
-// UpdateLeg changes a leg's pick fields. The owner, slip, result, and graded_by
-// stay put. A missing leg wraps ErrLegNotFound.
+// UpdateLeg changes a leg's pick fields and clears any prior original_line.
+// The owner, slip, result, and graded_by stay put. A missing leg wraps ErrLegNotFound.
 func (s *Store) UpdateLeg(ctx context.Context, leg Leg) (Leg, error) {
 	result, err := s.conn().ExecContext(ctx, `
 		UPDATE legs SET
 			game_id = ?, market_type = ?, selection = ?, team = ?, player_name = ?,
-			player_id = ?, side = ?, line = ?, odds = ?
+			player_id = ?, side = ?, line = ?, original_line = NULL, odds = ?
 		WHERE id = ?`,
 		nullableString(leg.GameID),
 		leg.MarketType,

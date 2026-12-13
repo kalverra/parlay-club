@@ -307,3 +307,7 @@ and live directional badges, book attribution, and spread/total formatting while
       `internal/web/protection.go`) to a compact neutral-surface single-line callout with a subtle verdict accent,
       ensure non-inline and fallback export blocks retain book-attributed drift and manual notes, verify with handler
       tests in `internal/web/export_test.go`, and update `docs/concepts/export.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
