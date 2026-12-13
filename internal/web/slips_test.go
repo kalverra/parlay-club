@@ -4180,3 +4180,128 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 		assert.Contains(t, settledBody, `viewBox="0 0 56 18"`)
 	})
 }
+
+func TestLockedSlipGroupsByGameInKickoffOrder(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 9, 13, 14, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+
+	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob Vance", "bob@example.com", "sub-bob", "")
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, bob.ID))
+
+	earlyKickoff := time.Date(2026, 9, 13, 17, 0, 0, 0, time.UTC)
+	lateKickoff := time.Date(2026, 9, 13, 20, 25, 0, 0, time.UTC)
+	snfKickoff := time.Date(2026, 9, 14, 0, 20, 0, 0, time.UTC)
+
+	for _, g := range []db.Game{
+		{
+			ID: "g-snf", WeekID: fixture.week.ID, AwayTeam: "KC", HomeTeam: "BAL",
+			Kickoff: snfKickoff, Status: db.GameScheduled,
+		},
+		{
+			ID: "g-early", WeekID: fixture.week.ID, AwayTeam: "IND", HomeTeam: "PHI",
+			Kickoff: earlyKickoff, Status: db.GameScheduled,
+		},
+		{
+			ID: "g-late", WeekID: fixture.week.ID, AwayTeam: "BUF", HomeTeam: "MIA",
+			Kickoff: lateKickoff, Status: db.GameScheduled,
+		},
+	} {
+		_, upsertErr := fixture.store.UpsertGame(t.Context(), g)
+		require.NoError(t, upsertErr)
+	}
+
+	// Add prop leg before game-line leg in the same early game to verify game-line-first ordering.
+	propLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID: fixture.slip.ID, UserID: bob.ID, GameID: new("g-early"),
+		MarketType: "PASS_YDS", PlayerName: new("Jalen Hurts"), Side: new("OVER"),
+		Line: new(245.5), Selection: "Jalen Hurts Over 245.5", Odds: -110,
+	})
+	require.NoError(t, err)
+	totalLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID: fixture.slip.ID, UserID: fixture.user.ID, GameID: new("g-early"),
+		MarketType: "TOTAL", Side: new("OVER"), Line: new(47.5),
+		Selection: "Over 47.5", Odds: -110,
+	})
+	require.NoError(t, err)
+	lateLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID: fixture.slip.ID, UserID: bob.ID, GameID: new("g-late"),
+		MarketType: "SPREAD", Team: new("BUF"), Side: new("TEAM"),
+		Line: new(-3.5), Selection: "BUF -3.5", Odds: -110,
+	})
+	require.NoError(t, err)
+	snfLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID: fixture.slip.ID, UserID: fixture.user.ID, GameID: new("g-snf"),
+		MarketType: "ML", Team: new("KC"), Side: new("TEAM"),
+		Selection: "KC ML", Odds: -125,
+	})
+	require.NoError(t, err)
+	otherLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID: fixture.slip.ID, UserID: fixture.user.ID,
+		MarketType: "OTHER", Selection: "First TD Scorer", Odds: 650,
+	})
+	require.NoError(t, err)
+
+	// Open slip still groups by member, not by game.
+	openRec := httptest.NewRecorder()
+	openReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(openRec, openReq)
+	require.Equal(t, http.StatusOK, openRec.Code)
+	assert.NotContains(t, openRec.Body.String(), "data-locked-game")
+
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+	require.NoError(t, fixture.store.SetSlipMemberPlaced(t.Context(), fixture.slip.ID, bob.ID, &now))
+
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d", fixture.slip.ID),
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+
+		// Kickoff order: early -> late -> SNF -> Other legs.
+		idxEarly := strings.Index(body, `data-locked-game="g-early"`)
+		idxLate := strings.Index(body, `data-locked-game="g-late"`)
+		idxSNF := strings.Index(body, `data-locked-game="g-snf"`)
+		idxOther := strings.Index(body, `data-locked-game=""`)
+		require.Positive(t, idxEarly)
+		assert.Less(t, idxEarly, idxLate)
+		assert.Less(t, idxLate, idxSNF)
+		assert.Less(t, idxSNF, idxOther)
+
+		assert.Contains(t, body, "IND @ PHI")
+		assert.Contains(t, body, "BUF @ MIA")
+		assert.Contains(t, body, "KC @ BAL")
+		assert.Contains(t, body, "Other legs")
+		assert.Contains(t, body, fmt.Sprintf(`datetime="%s"`, earlyKickoff.UTC().Format(time.RFC3339)))
+
+		// Within g-early, TOTAL renders before PASS_YDS prop.
+		idxTotal := strings.Index(body, fmt.Sprintf(`id="slip-leg-%d"`, totalLeg.ID))
+		idxProp := strings.Index(body, fmt.Sprintf(`id="slip-leg-%d"`, propLeg.ID))
+		require.Positive(t, idxTotal)
+		assert.Less(t, idxTotal, idxProp)
+
+		// All leg anchors preserved.
+		for _, id := range []int64{propLeg.ID, totalLeg.ID, lateLeg.ID, snfLeg.ID, otherLeg.ID} {
+			assert.Contains(t, body, fmt.Sprintf(`id="slip-leg-%d"`, id))
+		}
+
+		// Compact picker attribution uses first name only, and member-header Placed ✓ / 2/2 are omitted.
+		lockedLegsAndAfter := body[idxEarly:]
+		legListHTML, _, _ := strings.Cut(lockedLegsAndAfter, `id="slip-export"`)
+		assert.Contains(t, legListHTML, "<span>Bob</span>")
+		assert.NotContains(t, legListHTML, "Bob Vance")
+		assert.NotContains(t, legListHTML, "Placed &#10003;")
+		assert.NotContains(t, legListHTML, "&middot; 2/2")
+	}
+}

@@ -300,11 +300,13 @@ type SlipView struct {
 	ShareURL           string
 	PlacedCount        int
 	MemberCount        int
+	LegCount           int
 	PickedCount        int
 	TotalPicks         int
 	CanReopen          bool
 	ReopenConfirm      string
 	Members            []SlipMemberView
+	LockedGames        []LockedGameGroup
 	LiveGames          []LiveGameGroup
 	Live               SlipLiveView
 	HasCombinedOdds    bool
@@ -316,6 +318,19 @@ type SlipView struct {
 	Activity           []ActivityView
 	Review             SlipReviewView
 	Siblings           []SiblingSlipView
+}
+
+// LockedGameGroup groups a pre-kickoff locked slip's legs by game in kickoff order.
+type LockedGameGroup struct {
+	GameID       string // "" for unlinked OTHER legs
+	Matchup      string // e.g. "IND @ PHI" or "Other legs"
+	AwayTeam     string
+	HomeTeam     string
+	AwayLogo     string
+	HomeLogo     string
+	KickoffISO   string // RFC3339 UTC for <time> formatting
+	KickoffLabel string // e.g. "Sun 1:00 PM UTC"
+	Legs         []LegView
 }
 
 // LiveGameGroup groups a Live-mode slip's legs under their game card, sorted
@@ -454,6 +469,7 @@ type LegView struct {
 	GradedBy           string
 	Owner              User
 	OwnerName          string
+	OwnerFirstName     string
 	CanEdit            bool
 	CanGrade           bool
 	ResearchURL        string
@@ -2504,6 +2520,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
 
 	var (
+		lockedGames      []LockedGameGroup
 		liveGames        []LiveGameGroup
 		liveUpdatedISO   string
 		liveUpdatedLabel string
@@ -2513,6 +2530,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		if err != nil {
 			return SlipPage{}, err
 		}
+	} else if slip.Status == db.SlipLocked {
+		lockedGames = buildLockedGames(legs, allWeekGames, media, flattenLegViews(legsByUser, len(legs)))
 	}
 
 	var (
@@ -2567,11 +2586,13 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ShareURL:           shareURL,
 		PlacedCount:        placedCount,
 		MemberCount:        len(members),
+		LegCount:           len(legs),
 		PickedCount:        len(legs),
 		TotalPicks:         len(members) * slip.LegsPerMember,
 		CanReopen:          slip.Status == db.SlipLocked,
 		ReopenConfirm:      reopenConfirm,
 		Members:            memberViews,
+		LockedGames:        lockedGames,
 		LiveGames:          liveGames,
 		Live:               liveView,
 		HasCombinedOdds:    hasCombinedOdds,
@@ -2792,12 +2813,7 @@ func (h *slipHandlers) slipLiveGames(
 	media legMediaIndex,
 	legsByUser map[int64][]LegView,
 ) ([]LiveGameGroup, string, string, error) {
-	legViewByID := make(map[int64]LegView, len(legs))
-	for _, userLegs := range legsByUser {
-		for _, lv := range userLegs {
-			legViewByID[lv.ID] = lv
-		}
-	}
+	legViewByID := flattenLegViews(legsByUser, len(legs))
 	liveGames := buildLiveGames(legs, weekGames, media, legViewByID)
 	updatedISO, updatedLabel, err := h.liveUpdatedStamp(ctx, legs)
 	if err != nil {
@@ -3303,6 +3319,7 @@ func legViews(
 			GradedBy:           legGradedBy(leg.GradedBy),
 			Owner:              owners[leg.UserID],
 			OwnerName:          names[leg.UserID],
+			OwnerFirstName:     firstName(names[leg.UserID]),
 			CanEdit:            canEdit,
 			CanGrade:           viewerIsMember,
 			ResearchURL:        legResearchURL(leg, media, slipID, now),
@@ -4583,6 +4600,117 @@ func (h *slipHandlers) liveUpdatedStamp(ctx context.Context, legs []db.Leg) (iso
 	}
 	u := latest.UTC()
 	return u.Format(time.RFC3339), u.Format("3:04 PM") + " UTC", nil
+}
+
+func flattenLegViews(legsByUser map[int64][]LegView, n int) map[int64]LegView {
+	out := make(map[int64]LegView, n)
+	for _, userLegs := range legsByUser {
+		for _, lv := range userLegs {
+			out[lv.ID] = lv
+		}
+	}
+	return out
+}
+
+func firstName(name string) string {
+	fields := strings.Fields(name)
+	if len(fields) == 0 {
+		return strings.TrimSpace(name)
+	}
+	return fields[0]
+}
+
+func lockedLegMarketOrder(marketType string) int {
+	switch strings.ToUpper(strings.TrimSpace(marketType)) {
+	case "SPREAD", "TOTAL", "MONEYLINE", "ML", "TEAM_TOTAL":
+		return 0
+	default:
+		return 1
+	}
+}
+
+func buildLockedGames(
+	legs []db.Leg,
+	games []db.Game,
+	media legMediaIndex,
+	legViewByID map[int64]LegView,
+) []LockedGameGroup {
+	gameByID := make(map[string]db.Game, len(games))
+	for _, g := range games {
+		gameByID[g.ID] = g
+	}
+	rawLegByID := make(map[int64]db.Leg, len(legs))
+	legsByGame := make(map[string][]LegView)
+	for _, leg := range legs {
+		rawLegByID[leg.ID] = leg
+		lv, ok := legViewByID[leg.ID]
+		if !ok {
+			continue
+		}
+		gid := ""
+		if leg.GameID != nil {
+			gid = *leg.GameID
+		}
+		if gid != "" {
+			if _, found := gameByID[gid]; !found {
+				gid = ""
+			}
+		}
+		legsByGame[gid] = append(legsByGame[gid], lv)
+	}
+
+	groups := make([]LockedGameGroup, 0, len(legsByGame))
+	for gid, groupLegs := range legsByGame {
+		slices.SortFunc(groupLegs, func(a, b LegView) int {
+			if c := cmp.Compare(
+				lockedLegMarketOrder(rawLegByID[a.ID].MarketType),
+				lockedLegMarketOrder(rawLegByID[b.ID].MarketType),
+			); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.ID, b.ID)
+		})
+		if gid == "" {
+			groups = append(groups, LockedGameGroup{
+				Matchup: "Other legs",
+				Legs:    groupLegs,
+			})
+			continue
+		}
+		g := gameByID[gid]
+		var kickoffISO, kickoffLabel string
+		if !g.Kickoff.IsZero() {
+			kickoffISO = g.Kickoff.UTC().Format(time.RFC3339)
+			kickoffLabel = g.Kickoff.UTC().Format("Mon 3:04 PM") + " UTC"
+		}
+		groups = append(groups, LockedGameGroup{
+			GameID:       g.ID,
+			Matchup:      g.AwayTeam + " @ " + g.HomeTeam,
+			AwayTeam:     g.AwayTeam,
+			HomeTeam:     g.HomeTeam,
+			AwayLogo:     media.teamLogos[g.AwayTeam],
+			HomeLogo:     media.teamLogos[g.HomeTeam],
+			KickoffISO:   kickoffISO,
+			KickoffLabel: kickoffLabel,
+			Legs:         groupLegs,
+		})
+	}
+
+	slices.SortFunc(groups, func(a, b LockedGameGroup) int {
+		if (a.GameID == "") != (b.GameID == "") {
+			if a.GameID == "" {
+				return 1
+			}
+			return -1
+		}
+		if a.GameID != "" && b.GameID != "" {
+			if c := gameByID[a.GameID].Kickoff.Compare(gameByID[b.GameID].Kickoff); c != 0 {
+				return c
+			}
+		}
+		return cmp.Compare(a.GameID, b.GameID)
+	})
+	return groups
 }
 
 func buildLiveGames(

@@ -104,8 +104,16 @@ func TestSeedStageSnapshots(t *testing.T) {
 	require.GreaterOrEqual(t, len(slipPoints), 7)
 	assert.Equal(t, progress.State("CASHED"), slipPoints[len(slipPoints)-1].State)
 	assert.InDelta(t, 1.0, slipPoints[len(slipPoints)-1].Prob, 0.0001)
-	assert.Equal(t, time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC), legPoints[seed.Legs[sandbox.LegAdaChiefsSpread]][0].RecordedAt)
-	assert.Equal(t, time.Date(2026, time.November, 8, 21, 25, 0, 0, time.UTC), legPoints[seed.Legs[sandbox.LegBenRamsSpread]][0].RecordedAt)
+	assert.Equal(
+		t,
+		time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
+		legPoints[seed.Legs[sandbox.LegAdaChiefsSpread]][0].RecordedAt,
+	)
+	assert.Equal(
+		t,
+		time.Date(2026, time.November, 8, 21, 25, 0, 0, time.UTC),
+		legPoints[seed.Legs[sandbox.LegBenRamsSpread]][0].RecordedAt,
+	)
 
 	chart := progress.BuildSlipChart(slipPoints[0].Prob, slipPoints, nil)
 	assert.True(t, chart.Show)

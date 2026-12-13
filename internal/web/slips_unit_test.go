@@ -1101,3 +1101,62 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	}
 	assert.Equal(t, -160, updatedOdds)
 }
+
+func TestBuildLockedGamesSortingAndOtherLegs(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, 9, 13, 17, 0, 0, 0, time.UTC)  // 1:00 PM ET
+	t2 := time.Date(2026, 9, 13, 20, 25, 0, 0, time.UTC) // 4:25 PM ET
+	t3 := time.Date(2026, 9, 14, 0, 20, 0, 0, time.UTC)  // SNF
+
+	games := []db.Game{
+		{ID: "g-snf", AwayTeam: "KC", HomeTeam: "BAL", Kickoff: t3, Status: db.GameScheduled},
+		{ID: "g-early", AwayTeam: "IND", HomeTeam: "PHI", Kickoff: t1, Status: db.GameScheduled},
+		{ID: "g-late", AwayTeam: "BUF", HomeTeam: "MIA", Kickoff: t2, Status: db.GameScheduled},
+	}
+	media := legMediaIndex{
+		teamLogos: map[string]string{
+			"IND": "/logos/ind.png",
+			"PHI": "/logos/phi.png",
+		},
+	}
+
+	legs := []db.Leg{
+		{ID: 1, GameID: nil, MarketType: "OTHER", Selection: "Custom prop"},
+		{ID: 2, GameID: new("g-snf"), MarketType: "SPREAD", Selection: "KC -2.5"},
+		{ID: 3, GameID: new("g-early"), MarketType: "PASS_YDS", Selection: "Jalen Hurts Over 245.5"},
+		{ID: 4, GameID: new("g-early"), MarketType: "TOTAL", Selection: "Over 47.5"},
+		{ID: 5, GameID: new("g-late"), MarketType: "ML", Selection: "BUF ML"},
+	}
+	legViewsByID := map[int64]LegView{
+		1: {ID: 1, Selection: "Custom prop", OwnerFirstName: firstName("Adam Hamrick")},
+		2: {ID: 2, Selection: "KC -2.5", OwnerFirstName: firstName("Sam")},
+		3: {ID: 3, Selection: "Jalen Hurts Over 245.5", OwnerFirstName: firstName("Kai Lee")},
+		4: {ID: 4, Selection: "Over 47.5", OwnerFirstName: firstName("Ada")},
+		5: {ID: 5, Selection: "BUF ML", OwnerFirstName: firstName("Noa")},
+	}
+
+	groups := buildLockedGames(legs, games, media, legViewsByID)
+	require.Len(t, groups, 4)
+
+	assert.Equal(t, "g-early", groups[0].GameID)
+	assert.Equal(t, "IND @ PHI", groups[0].Matchup)
+	assert.Equal(t, "/logos/ind.png", groups[0].AwayLogo)
+	assert.Equal(t, "/logos/phi.png", groups[0].HomeLogo)
+	assert.Equal(t, t1.UTC().Format(time.RFC3339), groups[0].KickoffISO)
+	// TOTAL (ID 4) sorts ahead of PASS_YDS (ID 3) within the same game.
+	require.Len(t, groups[0].Legs, 2)
+	assert.Equal(t, int64(4), groups[0].Legs[0].ID)
+	assert.Equal(t, int64(3), groups[0].Legs[1].ID)
+
+	assert.Equal(t, "g-late", groups[1].GameID)
+	assert.Equal(t, "BUF @ MIA", groups[1].Matchup)
+
+	assert.Equal(t, "g-snf", groups[2].GameID)
+	assert.Equal(t, "KC @ BAL", groups[2].Matchup)
+
+	assert.Empty(t, groups[3].GameID)
+	assert.Equal(t, "Other legs", groups[3].Matchup)
+	require.Len(t, groups[3].Legs, 1)
+	assert.Equal(t, "Adam", groups[3].Legs[0].OwnerFirstName)
+}
