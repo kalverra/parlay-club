@@ -1168,7 +1168,7 @@ func pickDetailView(
 			}
 		}
 	}
-	for _, sec := range model.Sections {
+	for i, sec := range model.Sections {
 		isMarketTable := sec.Market != ""
 		secView := PickDetailSectionView{
 			Key:           sec.Key,
@@ -1177,7 +1177,7 @@ func pickDetailView(
 			Count:         sec.Count,
 			IsMarketTable: isMarketTable,
 			IsOU:          isMarketTable && sec.Market != "ANYTIME_TD",
-			OpenByDefault: activeCategory != "" || q.Q != "",
+			OpenByDefault: activeCategory != "" || q.Q != "" || i < 2,
 		}
 		if sec.Badge != "" {
 			secView.BadgeClass = gameGradeBadgeClass(sec.Badge)

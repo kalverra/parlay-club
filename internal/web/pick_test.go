@@ -4469,7 +4469,7 @@ func TestPickDetailGroupByAndSortGradePreserveQueryAndZeroExtraRefresh(t *testin
 	assert.Empty(t, refresher.forceCalls, "detail view should not force refresh")
 	assert.Len(t, refresher.gameCalls, 1, "detail view kicks only the open upcoming game once")
 
-	resultsURL := fmt.Sprintf("/slips/%d/pick/results?game=%s&group=grade&sort=grade", fixture.slip.ID, game.ID)
+	resultsURL := fmt.Sprintf("/slips/%d/pick/results?game=%s&group=grade&sort=hit", fixture.slip.ID, game.ID)
 	resReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, resultsURL, nil)
 	resReq.Header.Set("Hx-Request", "true")
 	resRec := httptest.NewRecorder()
@@ -4477,7 +4477,7 @@ func TestPickDetailGroupByAndSortGradePreserveQueryAndZeroExtraRefresh(t *testin
 	require.Equal(t, http.StatusOK, resRec.Code, resRec.Body.String())
 	assert.Equal(
 		t,
-		fmt.Sprintf("/slips/%d/pick?game=%s&group=grade&sort=grade", fixture.slip.ID, game.ID),
+		fmt.Sprintf("/slips/%d/pick?game=%s&group=grade&sort=hit", fixture.slip.ID, game.ID),
 		resRec.Header().Get("Hx-Push-Url"),
 	)
 	assert.Empty(t, refresher.linesCalls, "results switch should not trigger line refresh")
@@ -4510,7 +4510,7 @@ func TestPickDetailAtLimitPreservesGroupByInSwapURL(t *testing.T) {
 		Odds:       -130,
 	})
 
-	detailURL := fmt.Sprintf("/slips/%d/pick/detail?game=%s&group=grade&sort=grade", fixture.slip.ID, game.ID)
+	detailURL := fmt.Sprintf("/slips/%d/pick/detail?game=%s&group=grade&sort=hit", fixture.slip.ID, game.ID)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, detailURL, nil)
 	req.Header.Set("Hx-Request", "true")
 	rec := httptest.NewRecorder()
@@ -4520,7 +4520,7 @@ func TestPickDetailAtLimitPreservesGroupByInSwapURL(t *testing.T) {
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, fmt.Sprintf("/slips/%d/pick/swap?", fixture.slip.ID))
 	assert.Contains(t, body, "group=grade")
-	assert.Contains(t, body, "sort=grade")
+	assert.Contains(t, body, "sort=hit")
 }
 
 func TestPickFromDetailAddUpdateDeleteSwapsAndZeroExtraRefresh(t *testing.T) {
@@ -4563,7 +4563,7 @@ func TestPickFromDetailAddUpdateDeleteSwapsAndZeroExtraRefresh(t *testing.T) {
 	addBody := html.UnescapeString(addRec.Body.String())
 	assert.Contains(t, addBody, `id="pick-detail"`)
 	assert.Contains(t, addBody, `group=grade`)
-	assert.Contains(t, addBody, `id="pick-sort" type="hidden" name="sort" value="grade" hx-swap-oob="true"`)
+	assert.Contains(t, addBody, `id="pick-sort" type="hidden" name="sort" value="popular" hx-swap-oob="true"`)
 	assert.Zero(t, refresher.totalCalls(), "from=detail add must not trigger external refresh")
 
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
@@ -4768,6 +4768,7 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 	game := addGame(t, fixture, gameKickoff())
 	addGameOdds(t, fixture.store, game.ID)
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
+	addPropOdds(t, fixture.store, game.ID, "RUSH_YDS", "James Cook", 64.5, -110)
 
 	sectionTag := func(t *testing.T, body, key string) string {
 		t.Helper()
@@ -4781,21 +4782,24 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 		return body[start : idx+end+1]
 	}
 
-	// Default (no search): sections render as collapsed <details> with data-keep-open and <summary>.
+	// Default (no search): top 2 sections start open, remaining sections start collapsed.
 	defaultBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
 	assert.Contains(t, defaultBody, fmt.Sprintf(`data-game="%s"`, game.ID))
 	for _, key := range []string{"lines", "pass_yds"} {
 		tag := sectionTag(t, defaultBody, key)
 		assert.Contains(t, tag, fmt.Sprintf(`data-keep-open="%s"`, key))
-		assert.NotContains(t, tag, " open", "section %s should start collapsed when not searching", key)
+		assert.Contains(t, tag, " open", "top section %s should start open by default", key)
 	}
+	rushTag := sectionTag(t, defaultBody, "rush_yds")
+	assert.Contains(t, rushTag, `data-keep-open="rush_yds"`)
+	assert.NotContains(t, rushTag, " open", "sections beyond the top 2 should start collapsed")
 	assert.Contains(t, defaultBody, "<summary")
 
 	// Searching (q != ""): matching sections auto-open.
-	searchBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=allen").Body.String())
-	passingTag := sectionTag(t, searchBody, "pass_yds")
-	assert.Contains(t, passingTag, fmt.Sprintf(`data-keep-open="%s"`, "pass_yds"))
-	assert.Contains(t, passingTag, " open", "section should auto-open when searching")
+	searchBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=cook").Body.String())
+	searchRushTag := sectionTag(t, searchBody, "rush_yds")
+	assert.Contains(t, searchRushTag, `data-keep-open="rush_yds"`)
+	assert.Contains(t, searchRushTag, " open", "matching section should auto-open when searching")
 }
 
 func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {

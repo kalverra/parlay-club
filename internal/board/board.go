@@ -1012,6 +1012,9 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 	narrowCat, narrowed := narrowCategory(q.Category)
 	mode := detailSort(q.Sort)
 	groupBy := detailGroupBy(q.GroupBy)
+	if groupBy == GroupByGrade && mode == SortGrade {
+		mode = SortPopular
+	}
 	breadth := playerMarketBreadth(gameRows)
 	detail := GameDetail{
 		Game:     cardFor(game, gameRows),
@@ -1350,12 +1353,22 @@ func foldCategory(category Category) Category {
 	}
 }
 
-// tabCounts counts the visible rows in each tab, folding team totals into
-// Lines.
+// tabCounts counts the visible paired lines in each tab, folding team totals
+// into Lines so pill counts match the sum of their market cards.
 func tabCounts(rows []Row) map[Category]int {
 	counts := make(map[Category]int, len(tabCategories))
+	seen := make(map[Category]map[string]struct{}, len(tabCategories))
 	for _, row := range rows {
-		counts[foldCategory(row.Category)]++
+		cat := foldCategory(row.Category)
+		if seen[cat] == nil {
+			seen[cat] = make(map[string]struct{})
+		}
+		key := lineKey(row)
+		if _, ok := seen[cat][key]; ok {
+			continue
+		}
+		seen[cat][key] = struct{}{}
+		counts[cat]++
 	}
 	return counts
 }

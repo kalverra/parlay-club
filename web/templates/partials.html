@@ -3483,6 +3483,28 @@
       {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
     </p>
 
+    <form
+      class="mt-1.5 lg:hidden"
+      hx-get="/slips/{{.SlipID}}/pick/detail"
+      hx-target="#pick-detail"
+      hx-swap="outerHTML"
+      hx-trigger="input changed delay:200ms, search, submit"
+      hx-include="#pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"
+      hx-sync="this:replace"
+    >
+      <label for="pick-detail-q" class="sr-only">Filter players or markets in this game</label>
+      <input
+        id="pick-detail-q"
+        type="search"
+        name="q"
+        value="{{.Search}}"
+        hx-preserve
+        placeholder="Filter players in this game"
+        autocomplete="off"
+        class="w-full rounded-md border border-chrome-border bg-surface px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+      >
+    </form>
+
     <nav class="no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets">
       <div class="flex w-max items-center gap-1 px-1">
         {{range .Tabs}}
@@ -3540,20 +3562,26 @@
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
-      <span class="text-[10px] font-semibold uppercase tracking-wide text-page-muted">Sort</span>
-      {{range .Sorts}}
-        <a
-          href="{{.PushURL}}"
-          hx-get="{{.Href}}"
-          hx-target="#pick-detail"
-          hx-swap="outerHTML"
-          hx-push-url="{{.PushURL}}"
-          {{if .Active}}aria-current="true"{{end}}
-          class="inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
-          >{{.Label}}</a
-        >
-      {{end}}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
+        <span class="text-[10px] font-semibold uppercase tracking-wide text-page-muted">Sort</span>
+        {{range .Sorts}}
+          <a
+            href="{{.PushURL}}"
+            hx-get="{{.Href}}"
+            hx-target="#pick-detail"
+            hx-swap="outerHTML"
+            hx-push-url="{{.PushURL}}"
+            {{if .Active}}aria-current="true"{{end}}
+            class="inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+            >{{.Label}}</a
+          >
+        {{end}}
+      </div>
+      <div class="flex items-center gap-2 text-[10px] font-medium text-page-muted" aria-label="Price color key">
+        <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
+        <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
+      </div>
     </div>
   </div>
 
@@ -3667,7 +3695,7 @@
         class="group/section space-y-1.5"
         data-section="{{.Key}}"
         data-keep-open="{{.Key}}"
-        {{if $.Search}}open{{end}}
+        {{if .OpenByDefault}}open{{end}}
       >
         <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 py-0.5 hover:bg-chrome/50 [&::-webkit-details-marker]:hidden">
           <div class="flex items-center gap-2">
