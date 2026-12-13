@@ -96,42 +96,66 @@ const nflversePlayerWeekColumns = `
 	exp_pass_yds, exp_rush_yds, exp_rec_yds, exp_receptions,
 	exp_pass_tds, exp_rush_tds, exp_rec_tds, carry_share, cpoe, updated_at`
 
+// valueTuples builds a multi-row SQL VALUES placeholder list for rows tuples of
+// cols parameters each.
+func valueTuples(cols, rows int) string {
+	tuple := "(" + strings.Repeat("?, ", cols-1) + "?)"
+	return strings.Repeat(tuple+", ", rows-1) + tuple
+}
+
 // UpsertNFLversePlayerIDs writes each player crosswalk row and reports whether
 // any row changed. Identical rows keep their existing updated_at.
 func (s *Store) UpsertNFLversePlayerIDs(ctx context.Context, rows []NFLversePlayerID) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
 	}
+	const (
+		cols      = 4
+		batchSize = 200
+		prefix    = `INSERT INTO nflverse_player_ids (espn_id, gsis_id, pfr_id, updated_at) VALUES `
+		suffix    = ` ON CONFLICT (espn_id) DO UPDATE SET
+			gsis_id = excluded.gsis_id,
+			pfr_id = excluded.pfr_id,
+			updated_at = excluded.updated_at
+		WHERE nflverse_player_ids.gsis_id IS NOT excluded.gsis_id
+			OR nflverse_player_ids.pfr_id IS NOT excluded.pfr_id`
+	)
+
 	changed := false
 	err := s.Tx(ctx, func(tx *Store) error {
-		stmt, err := tx.conn().PrepareContext(ctx, `
-			INSERT INTO nflverse_player_ids (
-				espn_id, gsis_id, pfr_id, updated_at
-			) VALUES (?, ?, ?, ?)
-			ON CONFLICT (espn_id) DO UPDATE SET
-				gsis_id = excluded.gsis_id,
-				pfr_id = excluded.pfr_id,
-				updated_at = excluded.updated_at
-			WHERE nflverse_player_ids.gsis_id IS NOT excluded.gsis_id
-				OR nflverse_player_ids.pfr_id IS NOT excluded.pfr_id`)
-		if err != nil {
-			return fmt.Errorf("prepare upsert nflverse player ids: %w", err)
-		}
-		defer func() { _ = stmt.Close() }()
-
-		for _, row := range rows {
-			result, err := stmt.ExecContext(ctx,
-				row.ESPNID,
-				row.GSISID,
-				row.PFRID,
-				formatTimestamp(row.UpdatedAt),
-			)
+		var fullStmt *sql.Stmt
+		if len(rows) >= batchSize {
+			var err error
+			fullStmt, err = tx.conn().PrepareContext(ctx, prefix+valueTuples(cols, batchSize)+suffix)
 			if err != nil {
-				return fmt.Errorf("upsert nflverse player id %s: %w", row.ESPNID, err)
+				return fmt.Errorf("prepare upsert nflverse player ids: %w", err)
+			}
+			defer func() { _ = fullStmt.Close() }()
+		}
+
+		args := make([]any, 0, min(len(rows), batchSize)*cols)
+		for start := 0; start < len(rows); start += batchSize {
+			batch := rows[start:min(start+batchSize, len(rows))]
+			args = args[:0]
+			for _, row := range batch {
+				args = append(args, row.ESPNID, row.GSISID, row.PFRID, formatTimestamp(row.UpdatedAt))
+			}
+
+			var (
+				result sql.Result
+				err    error
+			)
+			if len(batch) == batchSize && fullStmt != nil {
+				result, err = fullStmt.ExecContext(ctx, args...)
+			} else {
+				result, err = tx.conn().ExecContext(ctx, prefix+valueTuples(cols, len(batch))+suffix, args...)
+			}
+			if err != nil {
+				return fmt.Errorf("upsert nflverse player ids batch: %w", err)
 			}
 			affected, err := result.RowsAffected()
 			if err != nil {
-				return fmt.Errorf("upsert nflverse player id %s: %w", row.ESPNID, err)
+				return fmt.Errorf("upsert nflverse player ids batch: %w", err)
 			}
 			if affected > 0 {
 				changed = true
@@ -266,35 +290,58 @@ func (s *Store) NFLversePlayerIDByESPN(ctx context.Context, espnID string) (NFLv
 // whether any new row was inserted. Existing (espn_id, norm_name) pairs keep
 // their original updated_at.
 func (s *Store) UpsertNFLversePlayerAliases(ctx context.Context, rows []NFLversePlayerAlias) (bool, error) {
-	if len(rows) == 0 {
+	valid := make([]NFLversePlayerAlias, 0, len(rows))
+	for _, row := range rows {
+		if row.ESPNID == "" || row.NormName == "" {
+			continue
+		}
+		valid = append(valid, row)
+	}
+	if len(valid) == 0 {
 		return false, nil
 	}
+
+	const (
+		cols      = 3
+		batchSize = 250
+		prefix    = `INSERT OR IGNORE INTO nflverse_player_aliases (espn_id, norm_name, updated_at) VALUES `
+	)
+
 	changed := false
 	err := s.Tx(ctx, func(tx *Store) error {
-		stmt, err := tx.conn().PrepareContext(ctx, `
-			INSERT OR IGNORE INTO nflverse_player_aliases (
-				espn_id, norm_name, updated_at
-			) VALUES (?, ?, ?)`)
-		if err != nil {
-			return fmt.Errorf("prepare upsert nflverse player aliases: %w", err)
-		}
-		defer func() { _ = stmt.Close() }()
-
-		for _, row := range rows {
-			if row.ESPNID == "" || row.NormName == "" {
-				continue
-			}
-			result, err := stmt.ExecContext(ctx,
-				row.ESPNID,
-				row.NormName,
-				formatTimestamp(row.UpdatedAt),
-			)
+		var fullStmt *sql.Stmt
+		if len(valid) >= batchSize {
+			var err error
+			fullStmt, err = tx.conn().PrepareContext(ctx, prefix+valueTuples(cols, batchSize))
 			if err != nil {
-				return fmt.Errorf("upsert nflverse player alias %s/%s: %w", row.ESPNID, row.NormName, err)
+				return fmt.Errorf("prepare upsert nflverse player aliases: %w", err)
+			}
+			defer func() { _ = fullStmt.Close() }()
+		}
+
+		args := make([]any, 0, min(len(valid), batchSize)*cols)
+		for start := 0; start < len(valid); start += batchSize {
+			batch := valid[start:min(start+batchSize, len(valid))]
+			args = args[:0]
+			for _, row := range batch {
+				args = append(args, row.ESPNID, row.NormName, formatTimestamp(row.UpdatedAt))
+			}
+
+			var (
+				result sql.Result
+				err    error
+			)
+			if len(batch) == batchSize && fullStmt != nil {
+				result, err = fullStmt.ExecContext(ctx, args...)
+			} else {
+				result, err = tx.conn().ExecContext(ctx, prefix+valueTuples(cols, len(batch)), args...)
+			}
+			if err != nil {
+				return fmt.Errorf("upsert nflverse player aliases batch: %w", err)
 			}
 			affected, err := result.RowsAffected()
 			if err != nil {
-				return fmt.Errorf("upsert nflverse player alias %s/%s: %w", row.ESPNID, row.NormName, err)
+				return fmt.Errorf("upsert nflverse player aliases batch: %w", err)
 			}
 			if affected > 0 {
 				changed = true
@@ -520,9 +567,10 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 	if len(rows) == 0 {
 		return false, nil
 	}
-	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
-		stmt, err := tx.conn().PrepareContext(ctx, `
+	const (
+		cols      = 36
+		batchSize = 100
+		prefix    = `
 			INSERT INTO nflverse_player_weeks (
 				espn_id, season, season_type, week_num, team, opponent,
 				player_name, position, offense_snaps, offense_pct,
@@ -532,7 +580,8 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 				rz_opps, exp_pass_yds, exp_rush_yds, exp_rec_yds,
 				exp_receptions, exp_pass_tds, exp_rush_tds, exp_rec_tds,
 				carry_share, cpoe, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES `
+		suffix = `
 			ON CONFLICT (espn_id, season, season_type, week_num) DO UPDATE SET
 				team = excluded.team,
 				opponent = excluded.opponent,
@@ -596,71 +645,81 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 				OR nflverse_player_weeks.exp_rush_tds IS NOT excluded.exp_rush_tds
 				OR nflverse_player_weeks.exp_rec_tds IS NOT excluded.exp_rec_tds
 				OR nflverse_player_weeks.carry_share IS NOT excluded.carry_share
-				OR nflverse_player_weeks.cpoe IS NOT excluded.cpoe`)
-		if err != nil {
-			return fmt.Errorf("prepare upsert nflverse player weeks: %w", err)
-		}
-		defer func() { _ = stmt.Close() }()
+				OR nflverse_player_weeks.cpoe IS NOT excluded.cpoe`
+	)
 
-		for _, row := range rows {
-			result, err := stmt.ExecContext(ctx,
-				row.ESPNID,
-				row.Season,
-				row.SeasonType,
-				row.WeekNum,
-				row.Team,
-				row.Opponent,
-				row.PlayerName,
-				NormalizePosition(row.Position),
-				row.OffenseSnaps,
-				row.OffensePct,
-				row.TargetShare,
-				row.AirYardsShare,
-				row.WOPR,
-				row.PassAtt,
-				row.PassYds,
-				row.PassTDs,
-				row.Carries,
-				row.RushYds,
-				row.RushTDs,
-				row.Targets,
-				row.Receptions,
-				row.RecYds,
-				row.RecTDs,
-				row.KickerPts,
-				row.TotalEPA,
-				row.RZOpps,
-				row.ExpPassYds,
-				row.ExpRushYds,
-				row.ExpRecYds,
-				row.ExpReceptions,
-				row.ExpPassTDs,
-				row.ExpRushTDs,
-				row.ExpRecTDs,
-				row.CarryShare,
-				row.CPOE,
-				formatTimestamp(row.UpdatedAt),
-			)
+	changed := false
+	err := s.Tx(ctx, func(tx *Store) error {
+		var fullStmt *sql.Stmt
+		if len(rows) >= batchSize {
+			var err error
+			fullStmt, err = tx.conn().PrepareContext(ctx, prefix+valueTuples(cols, batchSize)+suffix)
 			if err != nil {
-				return fmt.Errorf(
-					"upsert nflverse player week %s/%d/%d/w%d: %w",
+				return fmt.Errorf("prepare upsert nflverse player weeks: %w", err)
+			}
+			defer func() { _ = fullStmt.Close() }()
+		}
+
+		args := make([]any, 0, min(len(rows), batchSize)*cols)
+		for start := 0; start < len(rows); start += batchSize {
+			batch := rows[start:min(start+batchSize, len(rows))]
+			args = args[:0]
+			for _, row := range batch {
+				args = append(args,
 					row.ESPNID,
 					row.Season,
 					row.SeasonType,
 					row.WeekNum,
-					err,
+					row.Team,
+					row.Opponent,
+					row.PlayerName,
+					NormalizePosition(row.Position),
+					row.OffenseSnaps,
+					row.OffensePct,
+					row.TargetShare,
+					row.AirYardsShare,
+					row.WOPR,
+					row.PassAtt,
+					row.PassYds,
+					row.PassTDs,
+					row.Carries,
+					row.RushYds,
+					row.RushTDs,
+					row.Targets,
+					row.Receptions,
+					row.RecYds,
+					row.RecTDs,
+					row.KickerPts,
+					row.TotalEPA,
+					row.RZOpps,
+					row.ExpPassYds,
+					row.ExpRushYds,
+					row.ExpRecYds,
+					row.ExpReceptions,
+					row.ExpPassTDs,
+					row.ExpRushTDs,
+					row.ExpRecTDs,
+					row.CarryShare,
+					row.CPOE,
+					formatTimestamp(row.UpdatedAt),
 				)
+			}
+
+			var (
+				result sql.Result
+				err    error
+			)
+			if len(batch) == batchSize && fullStmt != nil {
+				result, err = fullStmt.ExecContext(ctx, args...)
+			} else {
+				result, err = tx.conn().ExecContext(ctx, prefix+valueTuples(cols, len(batch))+suffix, args...)
+			}
+			if err != nil {
+				return fmt.Errorf("upsert nflverse player weeks batch: %w", err)
 			}
 			affected, err := result.RowsAffected()
 			if err != nil {
-				return fmt.Errorf(
-					"upsert nflverse player week %s/%d/%d/w%d: %w",
-					row.ESPNID,
-					row.Season,
-					row.SeasonType,
-					row.WeekNum,
-					err,
-				)
+				return fmt.Errorf("upsert nflverse player weeks batch: %w", err)
 			}
 			if affected > 0 {
 				changed = true

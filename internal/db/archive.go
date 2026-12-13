@@ -5,13 +5,26 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 )
+
+var gzipWriterPool = sync.Pool{
+	New: func() any {
+		writer, err := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		if err != nil {
+			panic(err)
+		}
+		return writer
+	},
+}
 
 // SaveAPIResponse stores one archived response. The body is hashed and
 // gzipped, then inserted only when that hash is new; the response row always
@@ -23,20 +36,25 @@ func (s *Store) SaveAPIResponse(ctx context.Context, record archive.Record) erro
 	sum := sha256.Sum256(record.Body)
 	sha := hex.EncodeToString(sum[:])
 
-	compressed, err := gzipBody(record.Body)
-	if err != nil {
-		return fmt.Errorf("save API response %s: %w", record.Key, err)
-	}
-
-	err = s.Tx(ctx, func(tx *Store) error {
-		if _, err := tx.conn().ExecContext(ctx, `
-			INSERT OR IGNORE INTO api_bodies (sha256, encoding, size, body)
-			VALUES (?, 'gzip', ?, ?)`,
-			sha,
-			len(record.Body),
-			compressed,
-		); err != nil {
-			return fmt.Errorf("insert body: %w", err)
+	err := s.Tx(ctx, func(tx *Store) error {
+		var exists int
+		err := tx.conn().QueryRowContext(ctx, `SELECT 1 FROM api_bodies WHERE sha256 = ?`, sha).Scan(&exists)
+		if errors.Is(err, sql.ErrNoRows) {
+			compressed, compErr := gzipBody(record.Body)
+			if compErr != nil {
+				return compErr
+			}
+			if _, err := tx.conn().ExecContext(ctx, `
+				INSERT OR IGNORE INTO api_bodies (sha256, encoding, size, body)
+				VALUES (?, 'gzip', ?, ?)`,
+				sha,
+				len(record.Body),
+				compressed,
+			); err != nil {
+				return fmt.Errorf("insert body: %w", err)
+			}
+		} else if err != nil {
+			return fmt.Errorf("check body: %w", err)
 		}
 
 		if _, err := tx.conn().ExecContext(ctx, `
@@ -127,7 +145,12 @@ func replaceOlderSummaryResponses(ctx context.Context, tx *Store, key string) er
 // the archive keeps the uncompressed size alongside the compressed bytes.
 func gzipBody(body []byte) ([]byte, error) {
 	var buf bytes.Buffer
-	writer := gzip.NewWriter(&buf)
+	writer := gzipWriterPool.Get().(*gzip.Writer)
+	writer.Reset(&buf)
+	defer func() {
+		writer.Reset(io.Discard)
+		gzipWriterPool.Put(writer)
+	}()
 	if _, err := writer.Write(body); err != nil {
 		return nil, fmt.Errorf("gzip body: %w", err)
 	}

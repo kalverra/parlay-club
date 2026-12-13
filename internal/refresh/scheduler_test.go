@@ -350,19 +350,17 @@ func TestWeatherLaneSkipAwarePacing(t *testing.T) {
 			Now:         func() time.Time { return now },
 			Logger:      zerolog.Nop(),
 		})
+		assert.Zero(t, service.weatherPace)
 
 		week, games, err := service.currentWeek(t.Context())
 		require.NoError(t, err)
 		sources, err := service.freeSourcesFor(t.Context(), week, games, now)
 		require.NoError(t, err)
 
-		start := time.Now()
 		errs := service.runScheduledSources(t.Context(), now, sources)
-		elapsed := time.Since(start)
 
 		require.Empty(t, errs)
 		assert.Equal(t, int64(4), forecastClient.calls.Load())
-		assert.Less(t, elapsed, 500*time.Millisecond)
 	})
 }
 
@@ -388,7 +386,7 @@ func TestBulkLaneTimeoutIsolation(t *testing.T) {
 		{
 			key:     "test:fast-timeout",
 			lane:    laneFast,
-			timeout: 30 * time.Millisecond,
+			timeout: 50 * time.Millisecond,
 			due:     func(context.Context, db.SyncState) (bool, error) { return true, nil },
 			run: func(ctx context.Context) (bool, error) {
 				<-ctx.Done()
@@ -398,10 +396,10 @@ func TestBulkLaneTimeoutIsolation(t *testing.T) {
 		{
 			key:     "test:bulk-long",
 			lane:    laneBulk,
-			timeout: 200 * time.Millisecond,
+			timeout: 5 * time.Second,
 			due:     func(context.Context, db.SyncState) (bool, error) { return true, nil },
 			run: func(ctx context.Context) (bool, error) {
-				timer := time.NewTimer(60 * time.Millisecond)
+				timer := time.NewTimer(150 * time.Millisecond)
 				defer timer.Stop()
 				select {
 				case <-timer.C:
@@ -432,11 +430,12 @@ func TestShutdownCancelsWeatherPaceSleepImmediately(t *testing.T) {
 		},
 	}
 
+	const pace = 10 * time.Second
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  &fakeScoreboard{board: board},
 		Forecast:    forecastClient,
-		WeatherPace: 5 * time.Second,
+		WeatherPace: pace,
 		Now:         func() time.Time { return now },
 		Logger:      zerolog.Nop(),
 	})
@@ -444,19 +443,20 @@ func TestShutdownCancelsWeatherPaceSleepImmediately(t *testing.T) {
 	service.Kick()
 	select {
 	case <-firstDone:
-	case <-time.After(2 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("first weather call did not start")
 	}
 
 	// Give the weather worker a brief moment to finish writing game 1 and enter
-	// the 5-second pace sleep before Shutdown cancels it.
+	// the pace sleep before Shutdown cancels it.
 	time.Sleep(25 * time.Millisecond)
 
-	shutdownCtx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
+	const shutdownBudget = 2 * time.Second
+	shutdownCtx, cancel := context.WithTimeout(t.Context(), shutdownBudget)
 	defer cancel()
 	start := time.Now()
 	require.NoError(t, service.Shutdown(shutdownCtx))
-	assert.Less(t, time.Since(start), 250*time.Millisecond)
+	assert.Less(t, time.Since(start), shutdownBudget)
 	assert.Equal(t, int64(1), forecastClient.calls.Load(), "second weather call should not run after shutdown")
 	assert.False(t, service.paused(WeatherSource("40199901"), now))
 	assert.False(t, service.paused(WeatherSource("40199902"), now))

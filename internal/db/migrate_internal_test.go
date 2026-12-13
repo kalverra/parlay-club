@@ -13,13 +13,16 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// openTestDB opens a fresh database file under the test's temp dir.
+// openTestDB opens a fresh database file under the test's temp dir with fsync
+// disabled so migration tests avoid per-transaction disk flushes.
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
 
 	database, err := Open(filepath.Join(t.TempDir(), "parlay.db"))
 	require.NoError(t, err)
 	t.Cleanup(func() { assert.NoError(t, database.Close()) })
+	_, err = database.ExecContext(t.Context(), "PRAGMA synchronous = OFF")
+	require.NoError(t, err)
 
 	return database
 }
