@@ -4333,3 +4333,140 @@ func TestLockedSlipGroupsByGameInKickoffOrder(t *testing.T) {
 		assert.Contains(t, legListHTML, "underline decoration-line-strong underline-offset-2")
 	}
 }
+
+func TestLockedSlipDirectionalDriftAndQuietFooter(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	kickoff := time.Now().UTC().Add(48 * time.Hour).Truncate(time.Second)
+	game, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:        "g-drift",
+		WeekID:    fixture.week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		Kickoff:   kickoff,
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Now().UTC(),
+	})
+	require.NoError(t, err)
+
+	// Both books have combined URLs and agree on 41.5 for the total, while DK
+	// quotes 273.5 for the prop (leg still at 270.5 if added).
+	changed, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -150,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-ml"),
+			Sid:        new("dk-ml"),
+			EventSid:   new("dk-evt"),
+			FetchedAt:  kickoff.Add(-time.Hour),
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -145,
+			Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=2&selectionId=fd-ml"),
+			Sid:        new("fd-ml"),
+			EventSid:   new("fd-evt"),
+			FetchedAt:  kickoff.Add(-time.Hour),
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(41.5),
+			Price:      -110,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-total"),
+			Sid:        new("dk-total"),
+			EventSid:   new("dk-evt"),
+			FetchedAt:  kickoff.Add(-time.Hour),
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(41.5),
+			Price:      -110,
+			Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=1&selectionId=fd-total"),
+			Sid:        new("fd-total"),
+			EventSid:   new("fd-evt"),
+			FetchedAt:  kickoff.Add(-time.Hour),
+		},
+	})
+	require.NoError(t, err)
+	require.True(t, changed)
+
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Selection:  "BUF ML",
+		Odds:       -150,
+	})
+	require.NoError(t, err)
+
+	// Add total leg at 42.5, then sync its line to 41.5 with original_line=42.5.
+	totalLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "TOTAL",
+		Side:       new("OVER"),
+		Line:       new(42.5),
+		Selection:  "Over 42.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.SyncLegLine(
+		t.Context(),
+		totalLeg.ID,
+		41.5,
+		"Over 41.5",
+		-110,
+		new(42.5),
+	))
+
+	// Lock the slip and verify single persisted drift renders on show and panel.
+	lockSlip(t, fixture)
+
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d", fixture.slip.ID),
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, "Over 41.5")
+		assert.Contains(t, body, `data-leg-drift="down"`)
+		assert.Contains(t, body, "↓ 42.5")
+		assert.Contains(t, body, `data-export-drift-summary`)
+		assert.Contains(t, body, "1 line moved since lock")
+		assert.NotContains(t, body, "Book at ")
+	}
+
+	// Mark placed and verify POST /slips/{id}/placed updates #slip-export cleanly.
+	placedRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID), url.Values{
+		"placed": {"1"},
+	})
+	require.Equal(t, http.StatusOK, placedRec.Code)
+	placedBody := html.UnescapeString(placedRec.Body.String())
+	assert.Contains(t, placedBody, `id="slip-export"`)
+	assert.Contains(t, placedBody, "Placed 1 of 1")
+	assert.Contains(t, placedBody, "1 line moved since lock")
+	assert.NotContains(t, placedBody, "Book at ")
+}

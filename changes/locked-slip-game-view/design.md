@@ -297,7 +297,7 @@ and HTMX panel renders while preserving standalone and fallback export paths)
 Risk: medium (alters drift formatting and markup across inline and fallback export paths; server tests cover persisted
 and live directional badges, book attribution, and spread/total formatting while visual hierarchy relies on UI checks)
 
-- [ ] Add `LegDriftView`, `LegDrifts`, `MovedLegCount`, and `mergeExportDrifts` in `internal/web/export.go` plus
+- [x] Add `LegDriftView`, `LegDrifts`, `MovedLegCount`, and `mergeExportDrifts` in `internal/web/export.go` plus
       persisted `OriginalLine` drift construction and `attachExportDrifts` in `internal/web/slips.go` (called in both
       `show` and `renderPanel`), render the compact directional pill (`↑` / `↓`, `data-leg-drift`) right next to the
       leg's selection and a single quiet `N line(s) moved since lock` note in the inline combined `#slip-export` footer

@@ -60,9 +60,20 @@ type ExportView struct {
 	PlacedMembers      []ExportMemberPlacedView
 	Protection         ProtectionAdviceView
 	Books              []ExportBookView
+	LegDrifts          map[int64]LegDriftView
+	MovedLegCount      int
 	LinesAtISO         string
 	LinesAtLabel       string
 	CopyText           string
+}
+
+// LegDriftView is a compact directional line-drift pill shown next to a leg's
+// selection on a pre-kickoff locked slip.
+type LegDriftView struct {
+	Direction string // "up" or "down"
+	Arrow     string // "↑" or "↓"
+	Label     string // e.g. "↓ 42.5", "↑ 70.5", "DK ↑ 73.5", or "FD ↓ 41.5"
+	Title     string // e.g. "Moved down from 42.5" or "DraftKings moved up to 73.5"
 }
 
 // ExportBookView is one sportsbook's part of the card: one combined link when
@@ -209,10 +220,14 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	view.Inline = !slipLiveMode(slip, members, legs, games, games, next, hasViewer, now)
 
+	plans := make([]export.BookPlan, 0, len(exportBooks))
 	for _, book := range exportBooksForHomeBook(homeBook) {
 		plan := export.Plan(slip, exportLegs, oddsRows, book.key, now)
+		plans = append(plans, plan)
 		view.Books = append(view.Books, exportBookView(plan, book))
 	}
+	view.LegDrifts = mergeExportDrifts(plans)
+	view.MovedLegCount = countMovedLegs(legs, view.LegDrifts)
 	allCombined := len(view.Books) > 0
 	for _, book := range view.Books {
 		if book.OpenURL == "" {
@@ -280,6 +295,143 @@ func driftNote(link export.LegLink) string {
 		return "Book at " + bookLine
 	}
 	return "Line moved"
+}
+
+type bookLineDrift struct {
+	bookOrder  int
+	shortLabel string
+	fullLabel  string
+	direction  string
+	arrow      string
+	line       float64
+	lineText   string
+}
+
+// mergeExportDrifts aggregates live book line moves per leg across planned
+// sportsbooks for split-book or post-placement directional indicators.
+func mergeExportDrifts(plans []export.BookPlan) map[int64]LegDriftView {
+	byLeg := make(map[int64][]bookLineDrift)
+	addEntry := func(bookKey string, leg db.Leg, liveLine *float64) {
+		if liveLine == nil || leg.Line == nil || db.SameLine(liveLine, leg.Line) {
+			return
+		}
+		lineText := formatExportLine(leg.MarketType, liveLine)
+		if lineText == "" {
+			return
+		}
+		dir := "down"
+		arrow := "↓"
+		if *liveLine > *leg.Line {
+			dir = "up"
+			arrow = "↑"
+		}
+		order, shortLabel, fullLabel := driftBookMeta(bookKey)
+		byLeg[leg.ID] = append(byLeg[leg.ID], bookLineDrift{
+			bookOrder:  order,
+			shortLabel: shortLabel,
+			fullLabel:  fullLabel,
+			direction:  dir,
+			arrow:      arrow,
+			line:       *liveLine,
+			lineText:   lineText,
+		})
+	}
+
+	for _, plan := range plans {
+		for _, link := range plan.Linked {
+			if link.LineMoved {
+				addEntry(plan.Book, link.Leg.Leg, link.Line)
+			}
+		}
+		for _, manual := range plan.Manual {
+			if manual.Reason == export.ReasonLineMoved {
+				addEntry(plan.Book, manual.Leg.Leg, manual.Line)
+			}
+		}
+	}
+
+	if len(byLeg) == 0 {
+		return nil
+	}
+
+	out := make(map[int64]LegDriftView, len(byLeg))
+	for legID, entries := range byLeg {
+		if len(entries) > 1 && entries[0].bookOrder > entries[1].bookOrder {
+			entries[0], entries[1] = entries[1], entries[0]
+		}
+		if len(entries) == 1 {
+			e := entries[0]
+			out[legID] = LegDriftView{
+				Direction: e.direction,
+				Arrow:     e.arrow,
+				Label:     fmt.Sprintf("%s %s %s", e.shortLabel, e.arrow, e.lineText),
+				Title:     fmt.Sprintf("%s moved %s to %s", e.fullLabel, e.direction, e.lineText),
+			}
+			continue
+		}
+		first, second := entries[0], entries[1]
+		if db.SameLine(&first.line, &second.line) {
+			out[legID] = LegDriftView{
+				Direction: first.direction,
+				Arrow:     first.arrow,
+				Label: fmt.Sprintf(
+					"%s & %s %s %s",
+					first.shortLabel,
+					second.shortLabel,
+					first.arrow,
+					first.lineText,
+				),
+				Title: fmt.Sprintf(
+					"%s & %s moved %s to %s",
+					first.fullLabel,
+					second.fullLabel,
+					first.direction,
+					first.lineText,
+				),
+			}
+			continue
+		}
+		labels := make([]string, 0, len(entries))
+		titles := make([]string, 0, len(entries))
+		for _, e := range entries {
+			labels = append(labels, fmt.Sprintf("%s %s %s", e.shortLabel, e.arrow, e.lineText))
+			titles = append(titles, fmt.Sprintf("%s moved %s to %s", e.fullLabel, e.direction, e.lineText))
+		}
+		out[legID] = LegDriftView{
+			Direction: first.direction,
+			Arrow:     first.arrow,
+			Label:     strings.Join(labels, " · "),
+			Title:     strings.Join(titles, "; "),
+		}
+	}
+	return out
+}
+
+func driftBookMeta(bookKey string) (int, string, string) {
+	switch bookKey {
+	case export.FanDuel:
+		return 0, "FD", "FanDuel"
+	case export.DraftKings:
+		return 1, "DK", "DraftKings"
+	default:
+		return 2, bookKey, bookKey
+	}
+}
+
+func countMovedLegs(legs []db.Leg, liveDrifts map[int64]LegDriftView) int {
+	if len(legs) == 0 && len(liveDrifts) == 0 {
+		return 0
+	}
+	moved := make(map[int64]struct{}, len(liveDrifts))
+	for _, leg := range legs {
+		if leg.OriginalLine != nil && leg.Line != nil && !db.SameLine(leg.Line, leg.OriginalLine) {
+			moved[leg.ID] = struct{}{}
+		}
+	}
+	for legID := range liveDrifts {
+		moved[legID] = struct{}{}
+	}
+	return len(moved)
 }
 
 // formatExportLine formats an optional market line for display, keeping signs on

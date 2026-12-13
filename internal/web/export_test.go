@@ -165,9 +165,14 @@ func TestExportCardLinksSomeLegsAndListsTheRest(t *testing.T) {
 	assert.Contains(t, body, `rel="noopener"`)
 
 	assert.Contains(t, body, "this pick didn't come with a DraftKings link")
-	assert.Contains(t, body, "Book at -3 · slip -3.5")
-	assert.Contains(t, body, "Over 48.5: Book at 47.5 · slip 48.5")
-	assert.NotContains(t, body, "Book at +47.5")
+	assert.Contains(t, body, `data-leg-drift="up"`)
+	assert.Contains(t, body, "DK ↑ -3")
+	assert.Contains(t, body, `data-leg-drift="down"`)
+	assert.Contains(t, body, "FD ↓ 47.5")
+	assert.Contains(t, body, `data-export-drift-summary`)
+	assert.Contains(t, body, "2 lines moved since lock")
+	assert.NotContains(t, body, "Book at ")
+	assert.NotContains(t, body, "+47.5")
 	assert.Contains(t, body, "FanDuel has no line for this pick yet")
 
 	assert.Contains(t, body, "Prices may have moved since")

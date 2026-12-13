@@ -20,6 +20,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/export"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -1159,4 +1160,111 @@ func TestBuildLockedGamesSortingAndOtherLegs(t *testing.T) {
 	assert.Equal(t, "Other legs", groups[3].Matchup)
 	require.Len(t, groups[3].Legs, 1)
 	assert.Equal(t, "Adam", groups[3].Legs[0].OwnerFirstName)
+}
+
+func TestMergeExportDriftsAndAttach(t *testing.T) {
+	t.Parallel()
+
+	plans := []export.BookPlan{
+		{
+			Book: export.DraftKings,
+			Linked: []export.LegLink{
+				{
+					Leg:       export.Leg{Leg: db.Leg{ID: 1, MarketType: "PASS_YDS", Line: new(70.5)}},
+					Line:      new(73.5),
+					LineMoved: true,
+				},
+				{
+					Leg:       export.Leg{Leg: db.Leg{ID: 2, MarketType: "TOTAL", Line: new(42.5)}},
+					Line:      new(41.5),
+					LineMoved: true,
+				},
+				{
+					Leg:       export.Leg{Leg: db.Leg{ID: 3, MarketType: "TOTAL", Line: new(44.5)}},
+					Line:      new(43.5),
+					LineMoved: true,
+				},
+			},
+			Manual: []export.ManualLeg{
+				{
+					Leg:    export.Leg{Leg: db.Leg{ID: 4, MarketType: "SPREAD", Line: new(-3.5)}},
+					Reason: export.ReasonLineMoved,
+					Line:   new(-3.0),
+				},
+			},
+		},
+		{
+			Book: export.FanDuel,
+			Linked: []export.LegLink{
+				{
+					Leg:       export.Leg{Leg: db.Leg{ID: 2, MarketType: "TOTAL", Line: new(42.5)}},
+					Line:      new(41.5),
+					LineMoved: true,
+				},
+				{
+					Leg:       export.Leg{Leg: db.Leg{ID: 3, MarketType: "TOTAL", Line: new(44.5)}},
+					Line:      new(42.5),
+					LineMoved: true,
+				},
+			},
+		},
+	}
+
+	drifts := mergeExportDrifts(plans)
+	require.Len(t, drifts, 4)
+
+	assert.Equal(t, LegDriftView{
+		Direction: "up",
+		Arrow:     "↑",
+		Label:     "DK ↑ 73.5",
+		Title:     "DraftKings moved up to 73.5",
+	}, drifts[1])
+
+	assert.Equal(t, LegDriftView{
+		Direction: "down",
+		Arrow:     "↓",
+		Label:     "FD & DK ↓ 41.5",
+		Title:     "FanDuel & DraftKings moved down to 41.5",
+	}, drifts[2])
+
+	assert.Equal(t, LegDriftView{
+		Direction: "down",
+		Arrow:     "↓",
+		Label:     "FD ↓ 42.5 · DK ↓ 43.5",
+		Title:     "FanDuel moved down to 42.5; DraftKings moved down to 43.5",
+	}, drifts[3])
+
+	assert.Equal(t, LegDriftView{
+		Direction: "up",
+		Arrow:     "↑",
+		Label:     "DK ↑ -3",
+		Title:     "DraftKings moved up to -3",
+	}, drifts[4])
+
+	persisted := buildLegDrift(db.Leg{
+		ID:           10,
+		MarketType:   "TOTAL",
+		Line:         new(41.5),
+		OriginalLine: new(42.5),
+	})
+	require.NotNil(t, persisted)
+	assert.Equal(t, "down", persisted.Direction)
+	assert.Equal(t, "↓ 42.5", persisted.Label)
+
+	slip := &SlipView{
+		LockedGames: []LockedGameGroup{
+			{
+				GameID: "g1",
+				Legs: []LegView{
+					{ID: 1},
+					{ID: 10, Drift: persisted},
+				},
+			},
+		},
+	}
+	attachExportDrifts(slip, drifts)
+	require.NotNil(t, slip.LockedGames[0].Legs[0].Drift)
+	assert.Equal(t, "DK ↑ 73.5", slip.LockedGames[0].Legs[0].Drift.Label)
+	require.NotNil(t, slip.LockedGames[0].Legs[1].Drift)
+	assert.Equal(t, "↓ 42.5", slip.LockedGames[0].Legs[1].Drift.Label)
 }

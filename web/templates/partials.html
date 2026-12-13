@@ -1041,6 +1041,13 @@
                       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                         {{template "side-badge" .}}
                         <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                        {{if .Drift}}
+                          <span
+                            class="inline-flex shrink-0 items-center rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-ink tabular-nums"
+                            data-leg-drift="{{.Drift.Direction}}"
+                            {{if .Drift.Title}}title="{{.Drift.Title}}"{{end}}
+                          >{{.Drift.Label}}</span>
+                        {{end}}
                         <span class="ui-odds text-xs text-ink-muted">{{.Odds}}</span>
                       </div>
                       <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted" data-owner-badge>
@@ -1682,12 +1689,12 @@
               Copy slip as text
             </button>
           </div>
+          {{if gt .MovedLegCount 0}}
+            <p class="px-1 text-xs text-warning-ink" data-export-drift-summary>
+              {{.MovedLegCount}} line{{if ne .MovedLegCount 1}}s{{end}} moved since lock
+            </p>
+          {{end}}
           {{range .Books}}
-            {{range .Linked}}
-              {{if .LineMoved}}
-                <p class="px-1 text-xs text-warning-ink">{{.Selection}}: {{.DriftNote}}</p>
-              {{end}}
-            {{end}}
             {{if .Manual}}
               <ul class="space-y-1 text-xs text-ink-muted">
                 {{range .Manual}}

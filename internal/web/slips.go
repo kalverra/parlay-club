@@ -482,6 +482,7 @@ type LegView struct {
 	MatchupHomeLogo    string
 	Votes              VoteView
 	Live               *LegLiveView
+	Drift              *LegDriftView
 }
 
 // LegLiveView summarizes live or settled progress for one leg row.
@@ -1970,6 +1971,7 @@ func (h *slipHandlers) renderSlip(
 	}
 	data.Page = page
 	data.Export = export
+	attachExportDrifts(data.Slip, export.LegDrifts)
 	h.renderPage(w, "slip", data)
 }
 
@@ -2076,6 +2078,7 @@ func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip 
 			return
 		}
 		page.Export = export
+		attachExportDrifts(page.Slip, export.LegDrifts)
 	}
 	h.renderPartial(w, "slip-panel", page)
 }
@@ -3327,6 +3330,7 @@ func legViews(
 			AddURL:             addURL,
 			Votes:              legVoteView(votes, leg, canVote),
 			Live:               lv,
+			Drift:              buildLegDrift(leg),
 		}
 		applyLegMedia(&view, leg, media)
 		byUser[leg.UserID] = append(byUser[leg.UserID], view)
@@ -4711,6 +4715,63 @@ func buildLockedGames(
 		return cmp.Compare(a.GameID, b.GameID)
 	})
 	return groups
+}
+
+func buildLegDrift(leg db.Leg) *LegDriftView {
+	if leg.OriginalLine == nil || leg.Line == nil || db.SameLine(leg.Line, leg.OriginalLine) {
+		return nil
+	}
+	dir := "down"
+	arrow := "↓"
+	if *leg.Line > *leg.OriginalLine {
+		dir = "up"
+		arrow = "↑"
+	}
+	orig := formatExportLine(leg.MarketType, leg.OriginalLine)
+	if orig == "" {
+		return nil
+	}
+	return &LegDriftView{
+		Direction: dir,
+		Arrow:     arrow,
+		Label:     arrow + " " + orig,
+		Title:     fmt.Sprintf("Moved %s from %s", dir, orig),
+	}
+}
+
+func attachExportDrifts(slip *SlipView, drifts map[int64]LegDriftView) {
+	if slip == nil || len(drifts) == 0 {
+		return
+	}
+	attach := func(leg *LegView) {
+		liveDrift, ok := drifts[leg.ID]
+		if !ok {
+			return
+		}
+		if leg.Drift == nil {
+			driftCopy := liveDrift
+			leg.Drift = &driftCopy
+			return
+		}
+		merged := *leg.Drift
+		merged.Label = merged.Label + " · " + liveDrift.Label
+		if merged.Title != "" && liveDrift.Title != "" {
+			merged.Title = merged.Title + "; " + liveDrift.Title
+		} else if liveDrift.Title != "" {
+			merged.Title = liveDrift.Title
+		}
+		leg.Drift = &merged
+	}
+	for i := range slip.LockedGames {
+		for j := range slip.LockedGames[i].Legs {
+			attach(&slip.LockedGames[i].Legs[j])
+		}
+	}
+	for i := range slip.Members {
+		for j := range slip.Members[i].Legs {
+			attach(&slip.Members[i].Legs[j])
+		}
+	}
 }
 
 func buildLiveGames(
