@@ -75,12 +75,13 @@ func TestParseGCSReplicaURL(t *testing.T) {
 }
 
 type fakeGCS struct {
-	mu         sync.Mutex
-	exists     bool
-	generation int64
-	body       []byte
-	onRead     func(reads int)
-	reads      int
+	mu          sync.Mutex
+	exists      bool
+	generation  int64
+	body        []byte
+	drainExists bool
+	onRead      func(reads int)
+	reads       int
 }
 
 func (f *fakeGCS) handler() http.Handler {
@@ -121,6 +122,15 @@ func (f *fakeGCS) handler() http.Handler {
 
 		// Metadata or media GET: /storage/v1/b/{bucket}/o/{object}
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/storage/v1/b/") {
+			if strings.HasSuffix(r.URL.Path, "drain.req") {
+				if !f.drainExists {
+					http.Error(w, "not found", http.StatusNotFound)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"name": "drain.req"})
+				return
+			}
 			f.reads++
 			if f.onRead != nil {
 				f.onRead(f.reads)
@@ -143,6 +153,15 @@ func (f *fakeGCS) handler() http.Handler {
 
 		// DELETE /storage/v1/b/{bucket}/o/{object}
 		if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/storage/v1/b/") {
+			if strings.HasSuffix(r.URL.Path, "drain.req") {
+				if !f.drainExists {
+					http.Error(w, "not found", http.StatusNotFound)
+					return
+				}
+				f.drainExists = false
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
 			if !f.exists {
 				http.Error(w, "not found", http.StatusNotFound)
 				return
@@ -314,5 +333,87 @@ func TestRenewAndRelease(t *testing.T) {
 		require.NoError(t, mgr.Release(context.Background(), state))
 		assert.True(t, gcs.exists)
 		assert.Equal(t, int64(99), gcs.generation)
+	})
+}
+
+func TestDrainSignal(t *testing.T) {
+	t.Parallel()
+
+	t.Run("consume and clear drain object", func(t *testing.T) {
+		t.Parallel()
+
+		gcs := &fakeGCS{}
+		srv := httptest.NewServer(gcs.handler())
+		defer srv.Close()
+
+		store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+		mgr := lease.NewManager(store, "inst-a", 45*time.Second)
+
+		drained, err := mgr.ConsumeDrain(context.Background())
+		require.NoError(t, err)
+		assert.False(t, drained)
+
+		gcs.mu.Lock()
+		gcs.drainExists = true
+		gcs.mu.Unlock()
+
+		drained, err = mgr.ConsumeDrain(context.Background())
+		require.NoError(t, err)
+		assert.True(t, drained)
+		assert.False(t, gcs.drainExists)
+
+		gcs.mu.Lock()
+		gcs.drainExists = true
+		gcs.mu.Unlock()
+		require.NoError(t, mgr.ClearDrain(context.Background()))
+		assert.False(t, gcs.drainExists)
+	})
+
+	t.Run("watcher invokes onDrain and stops", func(t *testing.T) {
+		t.Parallel()
+
+		gcs := &fakeGCS{}
+		srv := httptest.NewServer(gcs.handler())
+		defer srv.Close()
+
+		store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+		mgr := lease.NewManager(store, "inst-a", 45*time.Second)
+		st, err := mgr.Acquire(context.Background(), 10*time.Millisecond, 2*time.Millisecond)
+		require.NoError(t, err)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		drainedCh := make(chan struct{}, 1)
+		w := lease.NewWatcher(mgr, t.TempDir()+"/.writer.lease", st, 15*time.Millisecond, nil)
+		w.SetOnDrain(func() {
+			select {
+			case drainedCh <- struct{}{}:
+			default:
+			}
+			cancel()
+		})
+
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			w.Run(ctx)
+		}()
+
+		gcs.mu.Lock()
+		gcs.drainExists = true
+		gcs.mu.Unlock()
+
+		select {
+		case <-drainedCh:
+		case <-time.After(time.Second):
+			t.Fatal("expected watcher to invoke onDrain")
+		}
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("expected watcher Run to exit after onDrain")
+		}
+		assert.False(t, gcs.drainExists)
 	})
 }

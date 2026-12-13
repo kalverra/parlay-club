@@ -27,27 +27,42 @@ gcloud run services update "$SERVICE" \
 
 replica="${REPLICA_URL:-gs://$BUCKET/parlay.db}"
 lock_url="${replica%/}/writer.lock"
+drain_url="${replica%/}/drain.req"
 if [[ "$lock_url" != gs://* ]]; then
 	sleep 25
 	exit 0
 fi
 
-# Cloud Run waits for in-flight HTTP requests (such as an open SSE stream with
-# a 3m idleDeadline) before sending SIGTERM, then takes up to ~10s for graceful
-# shutdown, final Litestream sync, and -lease-release. Wait up to 240s until
-# writer.lock is deleted (or expired) before re-enabling scaling in deploy.sh.
+# Cloud Run waits for in-flight HTTP requests (such as an open live SSE stream)
+# before sending SIGTERM. Write drain.req once if writer.lock is held so the
+# active instance closes SSE streams and exits gracefully on its next 15s lease
+# tick instead of waiting up to liveDeadline (15m).
+#
+# Require two consecutive not-found reads before treating writer.lock as
+# released: gcloud storage cat fetches metadata then downloads that generation,
+# which can return a transient 404 if the active instance renews writer.lock
+# between the two calls.
 deadline=$((SECONDS + 240))
+drain_sent=0
+missing_count=0
 while [ "$SECONDS" -lt "$deadline" ]; do
 	if ! lock_json=$(gcloud storage cat "$lock_url" 2>&1); then
 		if grep -qiE 'not found|no urls matched|matched no objects|404' <<<"$lock_json"; then
-			echo "writer lease released"
+			missing_count=$((missing_count + 1))
+			if [ "$missing_count" -ge 2 ]; then
+				echo "writer lease released"
+				sleep 2
+				exit 0
+			fi
 			sleep 2
-			exit 0
+			continue
 		fi
+		missing_count=0
 		echo "warning: failed to read $lock_url: $lock_json"
 		sleep 3
 		continue
 	fi
+	missing_count=0
 
 	if expired=$(python3 -c '
 import datetime, json, sys
@@ -62,6 +77,15 @@ sys.exit(1)
 ' <<<"$lock_json" 2>/dev/null); then
 		echo "writer lease expired ($expired)"
 		exit 0
+	fi
+
+	if [ "$drain_sent" -eq 0 ]; then
+		if ! gcloud storage ls "$drain_url" >/dev/null 2>&1; then
+			echo "requesting graceful drain via $drain_url"
+			printf '{"requested_at":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" |
+				gcloud storage cp - "$drain_url" >/dev/null 2>&1 || true
+		fi
+		drain_sent=1
 	fi
 
 	echo "waiting for old revision to release writer lease..."

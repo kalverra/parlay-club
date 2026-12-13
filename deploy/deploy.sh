@@ -81,9 +81,13 @@ fi
 
 if ! run_deploy "$BASE_URL"; then
 	# The first revision could not boot without BASE_URL, but the service and
-	# its URL now exist. Redeploy once with it.
+	# its URL now exist. Redeploy once with it. Never retry with the .run.app
+	# URL when BASE_URL was already configured (e.g. a custom domain).
+	if [ -n "$BASE_URL" ]; then
+		exit 1
+	fi
 	URL=$(service_url)
-	if [ -z "$URL" ] || [ "$URL" = "$BASE_URL" ]; then
+	if [ -z "$URL" ]; then
 		exit 1
 	fi
 	echo "::warning::first revision had no BASE_URL; retrying with $URL"
@@ -91,8 +95,11 @@ if ! run_deploy "$BASE_URL"; then
 	run_deploy "$BASE_URL"
 fi
 
-# Restore automatic scaling only after traffic has shifted to the new revision,
-# so the old revision cannot boot and re-acquire writer.lock during the rollout.
+# Ensure 100% traffic points to the new revision (even if a prior rollback
+# pinned traffic to an older revision), then restore automatic scaling.
+gcloud run services update-traffic "$SERVICE" \
+	--project "$PROJECT" --region "$REGION" \
+	--to-latest
 gcloud run services update "$SERVICE" \
 	--project "$PROJECT" --region "$REGION" \
 	--scaling=auto

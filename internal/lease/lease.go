@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -60,6 +61,14 @@ type Store interface {
 	Read(ctx context.Context) (Record, int64, bool, error)
 	Write(ctx context.Context, rec Record, ifGenMatch int64) (int64, error)
 	Delete(ctx context.Context, ifGenMatch int64) error
+}
+
+// DrainStore is an optional Store capability for signaling a running writer to
+// shut down gracefully (for example, during a deploy while long-lived SSE
+// streams are open).
+type DrainStore interface {
+	ConsumeDrain(ctx context.Context) (bool, error)
+	ClearDrain(ctx context.Context) error
 }
 
 // GCSStore implements Store against the GCS JSON API using ifGenerationMatch.
@@ -286,6 +295,62 @@ func (s *GCSStore) Delete(ctx context.Context, ifGenMatch int64) error {
 	return fmt.Errorf("gcs delete %s: %s", resp.Status, strings.TrimSpace(string(body)))
 }
 
+func (s *GCSStore) drainObject() string {
+	dir := path.Dir(s.object)
+	if dir == "." || dir == "/" {
+		return "drain.req"
+	}
+	return dir + "/drain.req"
+}
+
+// ConsumeDrain checks whether a drain request object exists alongside the
+// writer lock. If present, it deletes the object and returns true.
+func (s *GCSStore) ConsumeDrain(ctx context.Context) (bool, error) {
+	u := fmt.Sprintf("%s/storage/v1/b/%s/o/%s",
+		s.baseURL, url.PathEscape(s.bucket), url.PathEscape(s.drainObject()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return false, err
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return false, fmt.Errorf("gcs drain check %s: %s", resp.Status, strings.TrimSpace(string(body)))
+	}
+	_ = s.ClearDrain(ctx)
+	return true, nil
+}
+
+// ClearDrain removes any stale drain request object alongside the writer lock.
+func (s *GCSStore) ClearDrain(ctx context.Context) error {
+	u := fmt.Sprintf("%s/storage/v1/b/%s/o/%s",
+		s.baseURL, url.PathEscape(s.bucket), url.PathEscape(s.drainObject()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, u, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusNoContent ||
+		resp.StatusCode == http.StatusOK {
+		return nil
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return fmt.Errorf("gcs drain delete %s: %s", resp.Status, strings.TrimSpace(string(body)))
+}
+
 // Manager acquires, renews, and releases a writer lease.
 type Manager struct {
 	store  Store
@@ -381,6 +446,25 @@ func (m *Manager) Release(ctx context.Context, current State) error {
 	return m.store.Delete(ctx, current.Generation)
 }
 
+// ConsumeDrain reports whether a graceful drain has been requested and clears
+// the signal if so.
+func (m *Manager) ConsumeDrain(ctx context.Context) (bool, error) {
+	ds, ok := m.store.(DrainStore)
+	if !ok {
+		return false, nil
+	}
+	return ds.ConsumeDrain(ctx)
+}
+
+// ClearDrain removes any stale drain request signal.
+func (m *Manager) ClearDrain(ctx context.Context) error {
+	ds, ok := m.store.(DrainStore)
+	if !ok {
+		return nil
+	}
+	return ds.ClearDrain(ctx)
+}
+
 // SaveState writes lease state atomically to a local file for handoff between
 // entrypoint acquire/release and the running server.
 func SaveState(path string, st State) error {
@@ -419,6 +503,7 @@ type Watcher struct {
 	statePath     string
 	renewInterval time.Duration
 	onLost        func(error)
+	onDrain       func()
 
 	mu          sync.Mutex
 	state       State
@@ -476,6 +561,13 @@ func (w *Watcher) EnsureFresh(ctx context.Context) error {
 	return err
 }
 
+// SetOnDrain registers a callback invoked when a graceful drain is requested.
+func (w *Watcher) SetOnDrain(fn func()) {
+	w.mu.Lock()
+	w.onDrain = fn
+	w.mu.Unlock()
+}
+
 // Run renews the lease periodically until ctx is canceled.
 func (w *Watcher) Run(ctx context.Context) {
 	t := time.NewTicker(w.renewInterval)
@@ -486,6 +578,15 @@ func (w *Watcher) Run(ctx context.Context) {
 			return
 		case <-t.C:
 			_ = w.EnsureFresh(ctx)
+			w.mu.Lock()
+			onDrain := w.onDrain
+			w.mu.Unlock()
+			if onDrain != nil {
+				if drained, err := w.mgr.ConsumeDrain(ctx); err == nil && drained {
+					onDrain()
+					return
+				}
+			}
 		}
 	}
 }

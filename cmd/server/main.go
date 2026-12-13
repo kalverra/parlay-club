@@ -119,6 +119,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	database, err := db.Open(cfg.DBPath)
 	if err != nil {
@@ -317,7 +319,7 @@ func run() error {
 		))),
 		cfg.IsProd(),
 	)
-	if watcher := startLeaseWatcher(ctx, cfg.DBPath, logger); watcher != nil {
+	if watcher := startLeaseWatcher(ctx, cfg.DBPath, logger, cancel); watcher != nil {
 		handler = withLeaseCheck(watcher, handler)
 	}
 
@@ -1284,6 +1286,7 @@ func runLeaseAcquire() error {
 	if err != nil {
 		return err
 	}
+	_ = mgr.ClearDrain(ctx)
 	return lease.SaveState(leaseStatePath(os.Getenv("DB_PATH")), st)
 }
 
@@ -1307,7 +1310,7 @@ func runLeaseRelease() error {
 	return mgr.Release(ctx, st)
 }
 
-func startLeaseWatcher(ctx context.Context, dbPath string, logger zerolog.Logger) *lease.Watcher {
+func startLeaseWatcher(ctx context.Context, dbPath string, logger zerolog.Logger, onDrain func()) *lease.Watcher {
 	path := leaseStatePath(dbPath)
 	st, err := lease.LoadState(path)
 	if err != nil {
@@ -1324,6 +1327,12 @@ func startLeaseWatcher(ctx context.Context, dbPath string, logger zerolog.Logger
 		logger.Error().Err(err).Str("holder", st.Holder).Msg("writer lease lost; exiting to prevent split-brain")
 		os.Exit(1)
 	})
+	if onDrain != nil {
+		w.SetOnDrain(func() {
+			logger.Info().Str("holder", st.Holder).Msg("drain requested; shutting down gracefully")
+			onDrain()
+		})
+	}
 	go w.Run(ctx)
 	return w
 }

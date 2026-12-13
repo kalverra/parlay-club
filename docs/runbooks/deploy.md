@@ -69,10 +69,11 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
    corrupt replica fails here, so the old revision keeps serving.
 7. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
    layers from the GitHub Actions cache.
-8. Drains the service: sets manual scaling to zero and waits until the old instance deletes (or expires) `writer.lock`
-   in GCS (up to 240 seconds, past the 3-minute idle SSE deadline), confirming its final Litestream sync and lease
-   release finished before deploying. This prevents two Litestream processes from writing the same replica during the
-   rollout.
+8. Drains the service: sets manual scaling to zero, writes a `drain.req` signal next to `writer.lock` when a live lease
+   is held (so the active instance closes open SSE streams and shuts down gracefully on its next 15-second lease tick
+   instead of waiting up to the 15-minute live SSE deadline), and waits until `writer.lock` is confirmed absent on two
+   consecutive reads (or expired, up to 240 seconds). This prevents two Litestream processes from writing the same
+   replica during the rollout.
 9. Runs `gcloud run deploy` with scaling kept at zero (so the old revision cannot boot and re-acquire `writer.lock`
    before traffic shifts), one instance at most, concurrency 80, 1 vCPU, 1 GiB, Gen 2 execution environment, a 3600
    second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`, `DB_PATH=/data/parlay.db`,
