@@ -1,0 +1,274 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"math"
+	"time"
+)
+
+const liveProbDeadbandBps = 100 // 1.0 percentage point
+
+// LiveProbSnapshot is one persisted hit-chance point for a slip or one of its
+// legs.
+type LiveProbSnapshot struct {
+	ID         int64
+	SlipID     int64
+	LegID      *int64 // nil for the combined slip series
+	RecordedAt time.Time
+	ProbBps    int    // 0..10000 (basis points, 10000 = 100.00%)
+	State      string // SCHEDULED, LIVE, CASHED, BUSTED, PUSH, VOID
+	ClockLabel string
+}
+
+// Prob returns ProbBps normalized to [0, 1].
+func (s LiveProbSnapshot) Prob() float64 {
+	return float64(s.ProbBps) / 10000.0
+}
+
+// LiveProbSeriesSample describes the current evaluated probability and pre-game
+// baseline for either the combined slip (LegID == nil) or one counting leg.
+type LiveProbSeriesSample struct {
+	LegID       *int64
+	PreGameProb float64   // 0..1; used when seeding the initial SCHEDULED anchor
+	AnchorAt    time.Time // optional pre-game anchor timestamp (clamped < now)
+	Prob        float64   // 0..1 current evaluated hit chance
+	State       string    // SCHEDULED, LIVE, CASHED, BUSTED, PUSH, VOID
+	ClockLabel  string
+}
+
+type liveProbSeriesKey struct {
+	hasLeg bool
+	legID  int64
+}
+
+type liveProbLastPoint struct {
+	probBps int
+	state   string
+}
+
+func makeLiveProbSeriesKey(legID *int64) liveProbSeriesKey {
+	if legID == nil {
+		return liveProbSeriesKey{}
+	}
+	return liveProbSeriesKey{hasLeg: true, legID: *legID}
+}
+
+func probToBps(prob float64) int {
+	if math.IsNaN(prob) || prob <= 0 {
+		return 0
+	}
+	if prob >= 1 {
+		return 10000
+	}
+	bps := int(math.Round(prob * 10000))
+	if bps < 0 {
+		return 0
+	}
+	if bps > 10000 {
+		return 10000
+	}
+	return bps
+}
+
+func clampAnchorTime(anchorAt, now time.Time) time.Time {
+	nowSec := now.UTC().Truncate(time.Second)
+	if anchorAt.IsZero() {
+		return nowSec.Add(-time.Second)
+	}
+	anchorSec := anchorAt.UTC().Truncate(time.Second)
+	if !anchorSec.Before(nowSec) {
+		return nowSec.Add(-time.Second)
+	}
+	return anchorAt.UTC()
+}
+
+func isTerminalLiveProbState(state string) bool {
+	switch state {
+	case "CASHED", "BUSTED", "PUSH", "VOID":
+		return true
+	default:
+		return false
+	}
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// RecordLiveProbSnapshots persists deduplicated hit-chance snapshots for a slip
+// and its counting legs in a single transaction.
+//
+// For any series (combined slip or individual leg) with no existing rows, it
+// first seeds a SCHEDULED pre-game anchor row at sample.AnchorAt (clamped to
+// at least 1 second before now). A current snapshot at now is then inserted
+// only when |prob_bps - last_bps| >= 100 (1.0 percentage point) or
+// state != last_state, and terminal settled states are never duplicated.
+func (s *Store) RecordLiveProbSnapshots(
+	ctx context.Context,
+	slipID int64,
+	now time.Time,
+	samples []LiveProbSeriesSample,
+) error {
+	if len(samples) == 0 {
+		return nil
+	}
+
+	return s.Tx(ctx, func(tx *Store) error {
+		latest, err := tx.latestLiveProbBySeries(ctx, slipID)
+		if err != nil {
+			return err
+		}
+
+		stmt, err := tx.conn().PrepareContext(ctx, `
+			INSERT INTO live_prob_snapshots (slip_id, leg_id, recorded_at, prob_bps, state, clock_label)
+			VALUES (?, ?, ?, ?, ?, ?)`)
+		if err != nil {
+			return fmt.Errorf("prepare live prob snapshot insert: %w", err)
+		}
+		defer func() { _ = stmt.Close() }()
+
+		nowUTC := now.UTC()
+		for _, sample := range samples {
+			key := makeLiveProbSeriesKey(sample.LegID)
+			var legArg any
+			if sample.LegID != nil {
+				legArg = *sample.LegID
+			}
+
+			last, exists := latest[key]
+			if !exists {
+				anchorBps := probToBps(sample.PreGameProb)
+				anchorAt := clampAnchorTime(sample.AnchorAt, nowUTC)
+				if _, err := stmt.ExecContext(
+					ctx,
+					slipID,
+					legArg,
+					formatTimestamp(anchorAt),
+					anchorBps,
+					"SCHEDULED",
+					"",
+				); err != nil {
+					return fmt.Errorf("insert live prob anchor for slip %d: %w", slipID, err)
+				}
+				last = liveProbLastPoint{probBps: anchorBps, state: "SCHEDULED"}
+				latest[key] = last
+			}
+
+			if isTerminalLiveProbState(last.state) && sample.State == last.state {
+				continue
+			}
+
+			currBps := probToBps(sample.Prob)
+			if absInt(currBps-last.probBps) < liveProbDeadbandBps && sample.State == last.state {
+				continue
+			}
+
+			if _, err := stmt.ExecContext(
+				ctx,
+				slipID,
+				legArg,
+				formatTimestamp(nowUTC),
+				currBps,
+				sample.State,
+				sample.ClockLabel,
+			); err != nil {
+				return fmt.Errorf("insert live prob snapshot for slip %d: %w", slipID, err)
+			}
+			latest[key] = liveProbLastPoint{probBps: currBps, state: sample.State}
+		}
+		return nil
+	})
+}
+
+func (s *Store) latestLiveProbBySeries(
+	ctx context.Context,
+	slipID int64,
+) (map[liveProbSeriesKey]liveProbLastPoint, error) {
+	rows, err := s.conn().QueryContext(ctx, `
+		SELECT leg_id, prob_bps, state
+		FROM live_prob_snapshots
+		WHERE slip_id = ?
+		ORDER BY recorded_at ASC, id ASC`,
+		slipID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query latest live prob snapshots for slip %d: %w", slipID, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	latest := make(map[liveProbSeriesKey]liveProbLastPoint)
+	for rows.Next() {
+		var (
+			legID   sql.NullInt64
+			probBps int
+			state   string
+		)
+		if err := rows.Scan(&legID, &probBps, &state); err != nil {
+			return nil, fmt.Errorf("scan latest live prob snapshot: %w", err)
+		}
+		var key liveProbSeriesKey
+		if legID.Valid {
+			key = liveProbSeriesKey{hasLeg: true, legID: legID.Int64}
+		}
+		latest[key] = liveProbLastPoint{probBps: probBps, state: state}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate latest live prob snapshots: %w", err)
+	}
+	return latest, nil
+}
+
+// LiveProbSnapshotsForSlip returns all persisted hit-chance snapshots for
+// slipID ordered chronologically by recorded_at and row id.
+func (s *Store) LiveProbSnapshotsForSlip(ctx context.Context, slipID int64) ([]LiveProbSnapshot, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT id, slip_id, leg_id, recorded_at, prob_bps, state, clock_label
+		FROM live_prob_snapshots
+		WHERE slip_id = ?
+		ORDER BY recorded_at ASC, id ASC`,
+		slipID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("live prob snapshots for slip %d: %w", slipID, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []LiveProbSnapshot
+	for rows.Next() {
+		var (
+			snap       LiveProbSnapshot
+			legID      sql.NullInt64
+			recordedAt string
+		)
+		if err := rows.Scan(
+			&snap.ID,
+			&snap.SlipID,
+			&legID,
+			&recordedAt,
+			&snap.ProbBps,
+			&snap.State,
+			&snap.ClockLabel,
+		); err != nil {
+			return nil, fmt.Errorf("scan live prob snapshot: %w", err)
+		}
+		if legID.Valid {
+			id := legID.Int64
+			snap.LegID = &id
+		}
+		parsed, err := scanTimestamp(recordedAt)
+		if err != nil {
+			return nil, fmt.Errorf("parse live prob snapshot recorded_at: %w", err)
+		}
+		snap.RecordedAt = parsed
+		out = append(out, snap)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate live prob snapshots: %w", err)
+	}
+	return out, nil
+}

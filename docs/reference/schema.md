@@ -38,7 +38,8 @@ by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkp
 `eval_snapshots` to persist cached market-wide evaluation reports across cold starts. `0032_schedule_skips.sql` adds
 `group_slip_schedule_skips` to record skipped recurring slip weeks when a recurring slip is deleted.
 `0033_compact_archive_and_settled_data.sql` compacts historical archive rows, prunes prior-week `FINAL` `odds` and
-`games.injuries_json`, and drops the leftover `lost_and_found` table.
+`games.injuries_json`, and drops the leftover `lost_and_found` table. `0034_live_prob_snapshots.sql` adds
+`live_prob_snapshots` for deduplicated live hit-chance history per slip and leg.
 
 ## Connection settings
 
@@ -70,7 +71,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 33 with every table below.
+- A fresh database ends at version 34 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -545,6 +546,17 @@ CREATE TABLE eval_snapshots (
   payload_json TEXT NOT NULL,
   computed_at  TEXT NOT NULL
 );
+
+CREATE TABLE live_prob_snapshots (
+  id          INTEGER PRIMARY KEY,
+  slip_id     INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
+  leg_id      INTEGER REFERENCES legs(id) ON DELETE CASCADE, -- NULL for combined slip
+  recorded_at TEXT NOT NULL,                                 -- RFC 3339 UTC
+  prob_bps    INTEGER NOT NULL CHECK (prob_bps BETWEEN 0 AND 10000),
+  state       TEXT NOT NULL,
+  clock_label TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX idx_live_prob_snapshots_slip_time ON live_prob_snapshots (slip_id, recorded_at, id);
 ```
 
 ## API archive
@@ -620,3 +632,7 @@ how to read it.
 - An invite token or `slips.share_token` is a bearer secret. Do not log it or echo it in an error.
   `EnsureSlipShareToken` lazily generates a 32-character lowercase hex token (128 random bits) using an atomic
   `WHERE share_token IS NULL` update so concurrent reads never overwrite an existing link.
+- `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`), with `leg_id IS NULL` for the combined
+  slip and cascading deletes from `slips` and `legs`. The first write for a series seeds a `SCHEDULED` pre-game anchor,
+  and subsequent writes deduplicate unless probability moves by at least 100 bps (1%) or `state` changes (terminal
+  states write once).

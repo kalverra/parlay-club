@@ -1,0 +1,296 @@
+package db_test
+
+import (
+	"database/sql"
+	"math"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+type liveProbFixture struct {
+	store    *db.Store
+	database *sql.DB
+	slip     db.Slip
+	leg1     db.Leg
+	leg2     db.Leg
+}
+
+func newLiveProbFixture(t *testing.T) liveProbFixture {
+	t.Helper()
+
+	store, database := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada)
+	gameID := createTestGame(t, database, week, "401772001")
+
+	leg1, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &gameID,
+		MarketType: "MONEYLINE",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -130,
+	})
+	require.NoError(t, err)
+
+	leg2, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &gameID,
+		MarketType: "TOTAL",
+		Selection:  "Over 47.5",
+		Side:       new("OVER"),
+		Line:       new(47.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	return liveProbFixture{
+		store:    store,
+		database: database,
+		slip:     slip,
+		leg1:     leg1,
+		leg2:     leg2,
+	}
+}
+
+func filterSeriesSnapshots(snaps []db.LiveProbSnapshot, legID *int64) []db.LiveProbSnapshot {
+	var out []db.LiveProbSnapshot
+	for _, s := range snaps {
+		if legID == nil && s.LegID == nil {
+			out = append(out, s)
+			continue
+		}
+		if legID != nil && s.LegID != nil && *s.LegID == *legID {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func TestRecordLiveProbSnapshotsAnchorAndDeduplication(t *testing.T) {
+	t.Parallel()
+
+	f := newLiveProbFixture(t)
+	ctx := t.Context()
+
+	// Empty sample list and empty read are clean no-ops.
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, time.Now(), nil))
+	empty, err := f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+
+	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+	t1 := kickoff.Add(15 * time.Minute)
+
+	// First live tick: slip and leg1 are LIVE, leg2 is still SCHEDULED.
+	// Slip and leg1 should each get a SCHEDULED anchor + LIVE point;
+	// leg2 should get only its SCHEDULED anchor (no duplicate SCHEDULED row).
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, t1, []db.LiveProbSeriesSample{
+		{
+			LegID:       nil,
+			PreGameProb: 0.28,
+			AnchorAt:    kickoff,
+			Prob:        0.35,
+			State:       "LIVE",
+			ClockLabel:  "Q1 4:12",
+		},
+		{
+			LegID:       &f.leg1.ID,
+			PreGameProb: 0.56,
+			AnchorAt:    kickoff,
+			Prob:        0.64,
+			State:       "LIVE",
+			ClockLabel:  "Q1 4:12",
+		},
+		{
+			LegID:       &f.leg2.ID,
+			PreGameProb: 0.50,
+			AnchorAt:    time.Time{}, // zero AnchorAt clamps to t1 - 1s
+			Prob:        0.50,
+			State:       "SCHEDULED",
+			ClockLabel:  "",
+		},
+	}))
+
+	snaps, err := f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+
+	slipSnaps := filterSeriesSnapshots(snaps, nil)
+	require.Len(t, slipSnaps, 2)
+	assert.Equal(t, kickoff, slipSnaps[0].RecordedAt)
+	assert.Equal(t, 2800, slipSnaps[0].ProbBps)
+	assert.InDelta(t, 0.28, slipSnaps[0].Prob(), 1e-9)
+	assert.Equal(t, "SCHEDULED", slipSnaps[0].State)
+	assert.Empty(t, slipSnaps[0].ClockLabel)
+	assert.Equal(t, t1, slipSnaps[1].RecordedAt)
+	assert.Equal(t, 3500, slipSnaps[1].ProbBps)
+	assert.Equal(t, "LIVE", slipSnaps[1].State)
+	assert.Equal(t, "Q1 4:12", slipSnaps[1].ClockLabel)
+
+	leg1Snaps := filterSeriesSnapshots(snaps, &f.leg1.ID)
+	require.Len(t, leg1Snaps, 2)
+	assert.Equal(t, 5600, leg1Snaps[0].ProbBps)
+	assert.Equal(t, "SCHEDULED", leg1Snaps[0].State)
+	assert.Equal(t, 6400, leg1Snaps[1].ProbBps)
+	assert.Equal(t, "LIVE", leg1Snaps[1].State)
+
+	leg2Snaps := filterSeriesSnapshots(snaps, &f.leg2.ID)
+	require.Len(t, leg2Snaps, 1)
+	assert.Equal(t, t1.Add(-time.Second), leg2Snaps[0].RecordedAt)
+	assert.Equal(t, 5000, leg2Snaps[0].ProbBps)
+	assert.Equal(t, "SCHEDULED", leg2Snaps[0].State)
+
+	// Tick within < 100 bps deadband and same state: must be skipped.
+	t2 := t1.Add(25 * time.Second)
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, t2, []db.LiveProbSeriesSample{
+		{
+			LegID:      nil,
+			Prob:       0.3599, // +99 bps
+			State:      "LIVE",
+			ClockLabel: "Q1 3:47",
+		},
+		{
+			LegID:      &f.leg1.ID,
+			Prob:       0.6301, // -99 bps
+			State:      "LIVE",
+			ClockLabel: "Q1 3:47",
+		},
+		{
+			LegID:      &f.leg2.ID,
+			Prob:       0.50,
+			State:      "LIVE", // state changed SCHEDULED -> LIVE with 0 bps delta
+			ClockLabel: "Q1 0:00",
+		},
+	}))
+
+	snaps, err = f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+	assert.Len(t, filterSeriesSnapshots(snaps, nil), 2)
+	assert.Len(t, filterSeriesSnapshots(snaps, &f.leg1.ID), 2)
+	leg2Snaps = filterSeriesSnapshots(snaps, &f.leg2.ID)
+	require.Len(t, leg2Snaps, 2)
+	assert.Equal(t, "LIVE", leg2Snaps[1].State)
+	assert.Equal(t, t2, leg2Snaps[1].RecordedAt)
+
+	// Tick at exactly +100 bps writes a new point.
+	t3 := t2.Add(5 * time.Minute)
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, t3, []db.LiveProbSeriesSample{
+		{
+			LegID:      nil,
+			Prob:       0.3600, // +100 bps from 3500
+			State:      "LIVE",
+			ClockLabel: "Q2 12:00",
+		},
+	}))
+
+	snaps, err = f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+	slipSnaps = filterSeriesSnapshots(snaps, nil)
+	require.Len(t, slipSnaps, 3)
+	assert.Equal(t, 3600, slipSnaps[2].ProbBps)
+	assert.Equal(t, "Q2 12:00", slipSnaps[2].ClockLabel)
+}
+
+func TestRecordLiveProbSnapshotsTerminalStatesAndClamping(t *testing.T) {
+	t.Parallel()
+
+	f := newLiveProbFixture(t)
+	ctx := t.Context()
+
+	now := time.Date(2026, 11, 8, 21, 0, 0, 0, time.UTC)
+	// AnchorAt in the future relative to now must clamp to now - 1s.
+	futureAnchor := now.Add(10 * time.Minute)
+
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, now, []db.LiveProbSeriesSample{
+		{
+			LegID:       nil,
+			PreGameProb: math.NaN(),
+			AnchorAt:    futureAnchor,
+			Prob:        1.25, // clamps to 10000
+			State:       "CASHED",
+			ClockLabel:  "Final",
+		},
+		{
+			LegID:       &f.leg1.ID,
+			PreGameProb: -0.1, // clamps to 0
+			AnchorAt:    futureAnchor,
+			Prob:        0.0,
+			State:       "BUSTED",
+			ClockLabel:  "Final",
+		},
+	}))
+
+	// Repeating terminal states on a later tick must never insert duplicates.
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, now.Add(time.Minute), []db.LiveProbSeriesSample{
+		{
+			LegID:      nil,
+			Prob:       1.0,
+			State:      "CASHED",
+			ClockLabel: "Final",
+		},
+		{
+			LegID:      &f.leg1.ID,
+			Prob:       0.0,
+			State:      "BUSTED",
+			ClockLabel: "Final",
+		},
+	}))
+
+	snaps, err := f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+
+	slipSnaps := filterSeriesSnapshots(snaps, nil)
+	require.Len(t, slipSnaps, 2)
+	assert.Equal(t, now.Add(-time.Second), slipSnaps[0].RecordedAt)
+	assert.Equal(t, 0, slipSnaps[0].ProbBps)
+	assert.Equal(t, 10000, slipSnaps[1].ProbBps)
+	assert.Equal(t, "CASHED", slipSnaps[1].State)
+
+	leg1Snaps := filterSeriesSnapshots(snaps, &f.leg1.ID)
+	require.Len(t, leg1Snaps, 2)
+	assert.Equal(t, 0, leg1Snaps[0].ProbBps)
+	assert.Equal(t, 0, leg1Snaps[1].ProbBps)
+	assert.Equal(t, "BUSTED", leg1Snaps[1].State)
+}
+
+func TestLiveProbSnapshotsCascadeOnDelete(t *testing.T) {
+	t.Parallel()
+
+	f := newLiveProbFixture(t)
+	ctx := t.Context()
+	now := time.Date(2026, 11, 8, 19, 0, 0, 0, time.UTC)
+
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, now, []db.LiveProbSeriesSample{
+		{LegID: nil, PreGameProb: 0.30, Prob: 0.45, State: "LIVE", ClockLabel: "Q2 5:00"},
+		{LegID: &f.leg1.ID, PreGameProb: 0.55, Prob: 0.70, State: "LIVE", ClockLabel: "Q2 5:00"},
+		{LegID: &f.leg2.ID, PreGameProb: 0.52, Prob: 0.65, State: "LIVE", ClockLabel: "Q2 5:00"},
+	}))
+
+	// Deleting leg1 cascades only leg1 snapshots.
+	_, err := f.database.ExecContext(ctx, `DELETE FROM legs WHERE id = ?`, f.leg1.ID)
+	require.NoError(t, err)
+
+	snaps, err := f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, filterSeriesSnapshots(snaps, &f.leg1.ID))
+	assert.Len(t, filterSeriesSnapshots(snaps, nil), 2)
+	assert.Len(t, filterSeriesSnapshots(snaps, &f.leg2.ID), 2)
+
+	// Deleting the slip cascades all remaining snapshots.
+	_, err = f.database.ExecContext(ctx, `DELETE FROM slips WHERE id = ?`, f.slip.ID)
+	require.NoError(t, err)
+
+	snaps, err = f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, snaps)
+}
