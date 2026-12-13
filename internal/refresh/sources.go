@@ -569,6 +569,9 @@ func (s *Service) commitWeekLinesEnrich(
 		return changed, len(merged), err
 	}
 	if changed {
+		if err := s.syncUnplacedLegLines(ctx, weekID); err != nil {
+			s.logger.Error().Err(err).Int64("week", weekID).Msg("sync unplaced leg lines")
+		}
 		s.publishWeek(ctx, weekID)
 	}
 	return changed, len(merged), nil
@@ -774,6 +777,9 @@ func (s *Service) publishOdds(
 		return changed, err
 	}
 	if changed {
+		if err := s.syncUnplacedLegLines(ctx, weekID); err != nil {
+			s.logger.Error().Err(err).Int64("week", weekID).Msg("sync unplaced leg lines")
+		}
 		s.publishWeek(ctx, weekID)
 	}
 	return changed, nil

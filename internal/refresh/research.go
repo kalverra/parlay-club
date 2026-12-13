@@ -632,6 +632,9 @@ func (s *Service) writeOddsProps(
 		return changed, err
 	}
 	if changed {
+		if err := s.syncUnplacedLegLines(ctx, game.WeekID); err != nil {
+			s.logger.Error().Err(err).Int64("week", game.WeekID).Msg("sync unplaced leg lines")
+		}
 		s.publishWeek(ctx, game.WeekID)
 	}
 	return changed, nil

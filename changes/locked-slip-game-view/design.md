@@ -283,7 +283,7 @@ no-op, placed-freeze, kickoff-freeze, round-trip clear, and downstream grading a
 - [x] Add migration `internal/db/migrations/0035_leg_original_line.sql` (`original_line REAL`), wire `OriginalLine` into
       `db.Leg` queries and `Store.SyncLegLine` in `internal/db/legs.go` with tests in `internal/db/legs_test.go`, and
       update `docs/reference/schema.md`.
-- [ ] Add `syncUnplacedLegLines` (and token-safe selection line replacement) in `internal/refresh/leg_lines.go`, invoke
+- [x] Add `syncUnplacedLegLines` (and token-safe selection line replacement) in `internal/refresh/leg_lines.go`, invoke
       it after odds upserts before `publishWeek` in `internal/refresh/sources.go` and `internal/refresh/research.go`,
       enforcing `Placed == 0`, pre-kickoff, and FD/DK agreement or single-book rules (clearing `original_line` if a line
       returns to its original value), and add tests covering consensus, single-book, split-book, placed freeze, and
