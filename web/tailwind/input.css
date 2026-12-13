@@ -297,6 +297,10 @@
     box-shadow: 4px 4px 0 #111111;
   }
 
+  [data-theme="almanac"] .ui-card .ui-ticket-card {
+    box-shadow: none;
+  }
+
   .ui-ticket-card {
     overflow: hidden;
     padding: 0;

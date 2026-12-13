@@ -103,24 +103,13 @@
 {{end}}
 
 {{define "leg-review-inline"}}
-{{if or .Hit.Has (and .Value.Has (ne .Value.Slug "fair"))}}
+{{if .Hit.Has}}
 <span class="inline-flex flex-wrap items-center gap-1 text-[11px] leading-tight" data-leg-review>
-  {{if .Hit.Has}}
-    <span
-      class="inline-flex items-center rounded border px-1 py-px font-mono text-[10px] font-semibold tabular-nums chance-{{.Hit.Band}}"
-      data-chance-pill="{{.Hit.Band}}"
-      title="Chance to hit {{.Hit.Percent}}"
-    >{{.Hit.Percent}}</span>
-  {{end}}
-  {{if and .Value.Has (ne .Value.Slug "fair")}}
-    {{- $shortTag := .Value.Tag -}}
-    {{- if eq .Value.Slug "good"}}{{- $shortTag = "Good" -}}{{- end -}}
-    <span
-      class="inline-flex items-center rounded border px-1 py-px text-[10px] font-semibold {{.Value.Class}}"
-      data-value-pill="{{.Value.Slug}}"
-      title="{{.Value.Tag}} ({{.Value.Score}}/100)"
-    >{{$shortTag}}</span>
-  {{end}}
+  <span
+    class="inline-flex items-center rounded border px-1 py-px font-mono text-[10px] font-semibold tabular-nums chance-{{.Hit.Band}}"
+    data-chance-pill="{{.Hit.Band}}"
+    title="Chance to hit {{.Hit.Percent}}"
+  >{{.Hit.Percent}}</span>
 </span>
 {{end}}
 {{end}}
@@ -3432,7 +3421,7 @@
   data-category="{{.Category}}"
   data-team="{{.TeamFilter}}"
   data-sort="{{.Sort}}"
-  class="min-w-0 space-y-2 lg:min-h-0 lg:overflow-y-auto lg:pl-1"
+  class="min-w-0 space-y-2 pb-1.5 pr-1.5 lg:min-h-0 lg:overflow-y-auto lg:pl-1"
   hx-get="{{.RefreshURL}}"
   hx-trigger="board-updated from:body"
   hx-sync="this:drop"
@@ -3515,7 +3504,7 @@
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
             {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+            class="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}border border-line bg-accent text-accent-ink{{else}}border border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
             >{{.Label}}{{if .Count}}<span class="font-mono text-[11px] tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
           >
         {{end}}
@@ -3690,6 +3679,55 @@
           </div>
         {{end}}
       </div>
+    {{else if and (not .Players) (or (and .Lines (not .Options)) (and .Options (not .Lines)))}}
+      <details
+        class="group/section ui-ticket-card"
+        data-section="{{.Key}}"
+        data-keep-open="{{.Key}}"
+        {{if .OpenByDefault}}open{{end}}
+      >
+        <summary class="ui-ticket-header flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
+          <div class="flex items-center gap-2">
+            {{if .Badge}}
+              <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold {{.BadgeClass}}">{{.Badge}}</span>
+            {{end}}
+            <h3 class="font-display text-sm font-semibold text-ink">{{.Label}}</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            {{if .Count}}
+              <span class="font-mono text-[11px] tabular-nums text-ink-muted">{{.Count}}</span>
+            {{end}}
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              class="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-open/section:rotate-180"
+            >
+              <path
+                fill-rule="evenodd"
+                d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+                clip-rule="evenodd"
+              />
+            </svg>
+          </div>
+        </summary>
+
+        {{if .Lines}}
+          <div class="ui-ticket-rows">
+            {{range .Lines}}
+              {{template "pick-line-group" .}}
+            {{end}}
+          </div>
+        {{end}}
+
+        {{if .Options}}
+          <div class="ui-ticket-rows">
+            {{range .Options}}
+              <div class="pick-grade-row ui-ticket-row">{{template "pick-option" .}}</div>
+            {{end}}
+          </div>
+        {{end}}
+      </details>
     {{else}}
       <details
         class="group/section space-y-1.5"
@@ -3801,8 +3839,8 @@
         <div class="relative shrink-0">
           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7")}}
           {{if .TeamLogo}}
-            <span class="absolute -bottom-0.5 -right-1 rounded-full bg-surface p-px ring-1 ring-line">
-              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3.5 w-3.5")}}
+            <span class="absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface p-0.5 ring-1 ring-line">
+              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3 w-3")}}
             </span>
           {{end}}
         </div>
@@ -3938,9 +3976,7 @@
   {{with $opt}}
     <span class="flex w-full items-center justify-between gap-1 text-xs font-semibold">
       <span class="inline-flex min-w-0 items-center gap-1 truncate">
-        <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
-        <span class="sr-only">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>
-        {{if and (not $sharedLine) .Line}}<span class="font-mono tabular-nums" data-live-key="{{pickRowKey .}}:line">{{.Line}}</span>{{else}}<span class="sr-only" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>{{end}}
+        <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if .Line}} {{.Line}}{{else if $sharedLine}} {{$sharedLine}}{{end}}</span>
         <span class="ui-odds" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
       </span>
       {{if .PickID}}<span class="shrink-0 text-xs font-semibold" aria-hidden="true">&#10003;</span>{{end}}
