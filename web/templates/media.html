@@ -96,3 +96,23 @@
 </span>
 {{- end -}}
 {{- end -}}
+
+{{- define "split-line-subtle" -}}
+{{- $parsed := parseSplitLine . -}}
+{{- if $parsed.Raw -}}
+<span
+  class="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5 font-mono text-[10px] leading-tight tabular-nums text-ink-muted"
+  title="{{$parsed.Raw}}"
+  data-split-line
+>
+  {{- if $parsed.Items -}}
+    {{- range $i, $item := $parsed.Items -}}
+      {{- if gt $i 0 -}}<span class="text-ink-subtle" aria-hidden="true">&middot;</span>{{- end -}}
+      <span>{{$item.Code}} {{$item.Value}}</span>
+    {{- end -}}
+  {{- else -}}
+    <span>{{$parsed.Raw}}</span>
+  {{- end -}}
+</span>
+{{- end -}}
+{{- end -}}

@@ -1345,6 +1345,10 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Hx-Trigger", "tray-updated")
 		h.renderPartial(w, "pick-line-group", h.pickPairRow(r.Context(), slip, created, true))
 		return
+	case "market":
+		w.Header().Set("Hx-Trigger", "tray-updated")
+		h.renderPartial(w, "pick-line-group", h.pickMarketPairRow(r.Context(), slip, created, true))
+		return
 	case "detail":
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(created.GameID))
 		return
@@ -1440,7 +1444,7 @@ func (h *slipHandlers) updateLeg(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.PostForm.Get("from") {
-	case "board":
+	case "board", "market":
 		trigger := "tray-updated"
 		if !sameBoardLine(existing, updated) {
 			// The swapped-out line is still on screen. Refresh the board so it
@@ -1448,7 +1452,11 @@ func (h *slipHandlers) updateLeg(w http.ResponseWriter, r *http.Request) {
 			trigger = "tray-updated, board-updated"
 		}
 		w.Header().Set("Hx-Trigger", trigger)
-		h.renderPartial(w, "pick-line-group", h.pickPairRow(r.Context(), slip, updated, true))
+		if r.PostForm.Get("from") == "market" {
+			h.renderPartial(w, "pick-line-group", h.pickMarketPairRow(r.Context(), slip, updated, true))
+		} else {
+			h.renderPartial(w, "pick-line-group", h.pickPairRow(r.Context(), slip, updated, true))
+		}
 		return
 	case "detail":
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(updated.GameID))
@@ -1581,6 +1589,10 @@ func (h *slipHandlers) deleteLeg(w http.ResponseWriter, r *http.Request) {
 	case "board":
 		w.Header().Set("Hx-Trigger", "tray-updated")
 		h.renderPartial(w, "pick-line-group", h.pickPairRow(r.Context(), slip, leg, false))
+		return
+	case "market":
+		w.Header().Set("Hx-Trigger", "tray-updated")
+		h.renderPartial(w, "pick-line-group", h.pickMarketPairRow(r.Context(), slip, leg, false))
 		return
 	case "detail":
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(leg.GameID))

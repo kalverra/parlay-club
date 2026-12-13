@@ -227,7 +227,7 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 	assert.Contains(t, body, "Passing")
 	assert.Contains(t, body, "Any time")
 	assert.Contains(t, body, "Group by")
-	assert.Contains(t, body, "Category")
+	assert.Contains(t, body, "Market")
 	assert.Contains(t, body, "Popular", "the open game's sort chips start at popular")
 	assert.Less(
 		t,
@@ -313,7 +313,7 @@ func TestPickBoardLinksGameCardsWithHTMXAndHrefFallback(t *testing.T) {
 	assert.Contains(t, body, `hx-get="`+resultsURL+`"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
 	assert.Contains(t, body, `hx-push-url="`+fullURL+`"`)
-	assert.Contains(t, body, "Explore 1 prop")
+	assert.Contains(t, body, "1 prop")
 	assert.Contains(t, body, "data-keep-scroll")
 	assert.Contains(t, body, "max-w-6xl", "the board uses the wide column")
 	assert.Contains(t, body, ">Spread<")
@@ -421,7 +421,7 @@ func TestPickResultsSearchFilterAndSort(t *testing.T) {
 	addPropOdds(t, fixture.store, game.ID, "REC_YDS", "Ja'Marr Chase", 72.5, -115)
 
 	target := fmt.Sprintf(
-		"/slips/%d/pick/results?game=%s&q=Chase&cat=receiving&sort=odds",
+		"/slips/%d/pick/results?game=%s&q=Chase&cat=receiving&sort=hit",
 		fixture.slip.ID,
 		game.ID,
 	)
@@ -432,12 +432,12 @@ func TestPickResultsSearchFilterAndSort(t *testing.T) {
 
 	assert.Contains(t, body, "Ja'Marr Chase")
 	assert.Contains(t, body, "Over 72.5")
-	assert.Contains(t, body, "Rec Yds", "the player card names the market above its line")
+	assert.Contains(t, body, "Receiving Yards O/U", "the market card names the stat above its rows")
 	assert.NotContains(t, body, "Josh Allen")
 	assert.NotContains(t, body, "BUF -3")
 	assert.Contains(t, body, `value="Chase"`)
 	assert.Contains(t, body, `value="receiving"`)
-	assert.Contains(t, body, `value="odds"`)
+	assert.Contains(t, body, `value="hit"`)
 }
 
 func TestPickBoardKeepsEachGamesProps(t *testing.T) {
@@ -506,8 +506,9 @@ func TestPickResultsNamesAPropGameThatIsNotLoaded(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
-	assert.Contains(t, body, "Props for CIN @ CLE aren’t loaded yet.",
-		"the prompt names the game that matches the roster")
+	assert.Contains(t, body, "CIN @ CLE")
+	assert.Contains(t, body, "Props not loaded yet",
+		"the prompt sits on the game that matches the roster")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/games/%s/props?slip=%d"`, other.ID, fixture.slip.ID))
 	assert.Contains(t, body, "Load them")
 }
@@ -559,7 +560,7 @@ func TestPickLoadPropsPromptSitsOnTheCardAndTheDetail(t *testing.T) {
 	loadHref := fmt.Sprintf(`hx-get="/games/%s/props?slip=%d"`, game.ID, fixture.slip.ID)
 
 	slate := html.UnescapeString(pickBoard(t, fixture, "").Body.String())
-	assert.Contains(t, slate, "Props for MIA @ BUF aren’t loaded yet.",
+	assert.Contains(t, slate, "Props not loaded yet",
 		"the prompt lives on the game card")
 	assert.Contains(t, slate, loadHref)
 	assert.Contains(t, slate, "Load them")
@@ -1346,7 +1347,7 @@ func TestPickOneGameViewPairsBothSides(t *testing.T) {
 	assert.Contains(t, body, "BUF -3")
 	assert.Contains(t, body, "MIA +3")
 	assert.Contains(t, body, "ui-ticket-ou-grid", "both sides of a line sit in one divided row")
-	assert.Contains(t, body, "All games")
+	assert.Contains(t, body, "Games")
 	assert.Contains(t, body, "hidden lg:block", "a phone drilldown hides the slate")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/results"`, fixture.slip.ID))
 	assert.Contains(t, body, `hx-target="#pick-body"`)
@@ -1432,10 +1433,9 @@ func TestPickDetailReturnsOnlyTheOpenGamesDetail(t *testing.T) {
 	assert.Less(t, lines, passing, "the tabs keep the board order")
 	assert.Less(t, passing, receiving)
 
-	assert.Equal(t, 1, strings.Count(body, ">Josh Allen</h4>"),
-		"one player card clusters both of his passing markets")
-	assert.Contains(t, body, "Pass TDs")
-	assert.Contains(t, body, "Pass Yds")
+	assert.Contains(t, body, "Passing Yards O/U")
+	assert.Contains(t, body, "Passing TDs O/U")
+	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "Over 1.5")
 	assert.Contains(t, body, "Over 245.5")
 	assert.NotContains(t, body, "Ja'Marr Chase", "a passing tab leaves receiving rows out")
@@ -1554,18 +1554,18 @@ func TestPickDetailKeepsTheOpenTabAndSortInEveryLink(t *testing.T) {
 	addGameOdds(t, fixture.store, game.ID)
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
 
-	recorder := pickDetail(t, fixture, "game="+game.ID+"&cat=passing&sort=line")
+	recorder := pickDetail(t, fixture, "game="+game.ID+"&cat=passing&sort=hit")
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
 	base := fmt.Sprintf(`/slips/%d/pick`, fixture.slip.ID)
-	assert.Contains(t, body, base+fmt.Sprintf("?cat=passing&game=%s&sort=line", game.ID),
+	assert.Contains(t, body, base+fmt.Sprintf("?cat=passing&game=%s&sort=hit", game.ID),
 		"the active tab link keeps the sort")
-	assert.Contains(t, body, base+fmt.Sprintf("?cat=lines&game=%s&sort=line", game.ID),
+	assert.Contains(t, body, base+fmt.Sprintf("?cat=lines&game=%s&sort=hit", game.ID),
 		"another tab keeps the sort")
-	assert.Contains(t, body, base+fmt.Sprintf("?cat=passing&game=%s&sort=odds", game.ID),
+	assert.Contains(t, body, base+fmt.Sprintf("?cat=passing&game=%s&sort=grade", game.ID),
 		"a sort chip keeps the tab")
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=passing&game=%s&sort=odds"`,
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=passing&game=%s&sort=grade"`,
 		fixture.slip.ID, game.ID))
 }
 
@@ -1578,18 +1578,18 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
 	addPropOdds(t, fixture.store, game.ID, "REC_YDS", "Ja'Marr Chase", 72.5, -115)
 
-	query := "game=" + game.ID + "&cat=passing&sort=odds"
+	query := "game=" + game.ID + "&cat=passing&sort=hit"
 	boardBody := html.UnescapeString(pickBoard(t, fixture, query).Body.String())
 	assert.Contains(t, boardBody, `data-category="passing"`)
-	assert.Contains(t, boardBody, `data-sort="odds"`)
+	assert.Contains(t, boardBody, `data-sort="hit"`)
 	assert.Contains(t, boardBody, `id="pick-cat" type="hidden" name="cat" value="passing"`,
 		"the search form keeps the open tab")
-	assert.Contains(t, boardBody, `id="pick-sort" type="hidden" name="sort" value="odds"`,
+	assert.Contains(t, boardBody, `id="pick-sort" type="hidden" name="sort" value="hit"`,
 		"the search form keeps the open sort")
 	assert.Contains(
 		t,
 		boardBody,
-		fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=passing&game=%s&sort=odds"`, fixture.slip.ID, game.ID),
+		fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=passing&game=%s&sort=hit"`, fixture.slip.ID, game.ID),
 		"the detail refreshes itself from the resolved tab and sort",
 	)
 	assert.Contains(t, boardBody, `hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"`,
@@ -1598,7 +1598,7 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	detailBody := html.UnescapeString(pickDetail(t, fixture, query).Body.String())
 	assert.Contains(t, detailBody, `id="pick-cat" type="hidden" name="cat" value="passing" hx-swap-oob="true"`,
 		"a tab swap syncs the search form out of band")
-	assert.Contains(t, detailBody, `id="pick-sort" type="hidden" name="sort" value="odds" hx-swap-oob="true"`,
+	assert.Contains(t, detailBody, `id="pick-sort" type="hidden" name="sort" value="hit" hx-swap-oob="true"`,
 		"a sort swap syncs the search form out of band")
 
 	slate := httptest.NewRecorder()
@@ -1610,7 +1610,7 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	assert.NotContains(t, slateBody, `id="pick-detail"`, "a slate refresh leaves the detail alone")
 	assert.Contains(t, slateBody, `id="pick-cat" type="hidden" name="cat" value="passing"`,
 		"a slate refresh keeps the open tab")
-	assert.Contains(t, slateBody, `id="pick-sort" type="hidden" name="sort" value="odds"`,
+	assert.Contains(t, slateBody, `id="pick-sort" type="hidden" name="sort" value="hit"`,
 		"a slate refresh keeps the open sort")
 
 	search := httptest.NewRecorder()
@@ -1620,7 +1620,7 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	require.Equal(t, http.StatusOK, search.Code, search.Body.String())
 	searchBody := html.UnescapeString(search.Body.String())
 	assert.Contains(t, searchBody, `data-category="passing"`, "a search keeps the open tab")
-	assert.Contains(t, searchBody, `data-sort="odds"`, "a search keeps the open sort")
+	assert.Contains(t, searchBody, `data-sort="hit"`, "a search keeps the open sort")
 	assert.Contains(t, searchBody, `id="pick-cat" type="hidden" name="cat" value="passing"`)
 }
 
@@ -1633,7 +1633,7 @@ func TestPickSearchPushesTheFullPageURL(t *testing.T) {
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
 
 	target := fmt.Sprintf(
-		"/slips/%d/pick/results?q=Allen&game=%s&cat=passing&sort=odds",
+		"/slips/%d/pick/results?q=Allen&game=%s&cat=passing&sort=hit",
 		fixture.slip.ID,
 		game.ID,
 	)
@@ -1643,7 +1643,7 @@ func TestPickSearchPushesTheFullPageURL(t *testing.T) {
 
 	assert.Equal(
 		t,
-		fmt.Sprintf("/slips/%d/pick?cat=passing&game=%s&q=Allen&sort=odds", fixture.slip.ID, game.ID),
+		fmt.Sprintf("/slips/%d/pick?cat=passing&game=%s&q=Allen&sort=hit", fixture.slip.ID, game.ID),
 		recorder.Header().Get("Hx-Push-Url"),
 		"a search writes the full page URL into the address bar",
 	)
@@ -1661,12 +1661,12 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 
 	assert.Contains(t, body, "inline-flex min-h-12 items-center rounded-full px-2.5 py-1",
 		"the window chips reach 48px")
-	assert.Contains(t, body, "inline-flex min-h-12 shrink-0 items-center rounded-full px-2.5 py-1",
-		"the tab chips reach 48px")
-	assert.Contains(t, body, "inline-flex min-h-12 items-center rounded-full px-2 py-0.5",
-		"the sort chips reach 48px")
-	assert.Contains(t, body, "inline-flex min-h-12 items-center rounded-md border",
-		"the back link reaches 48px")
+	assert.Contains(t, body, "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5",
+		"the compact tab chips keep a clean tap target")
+	assert.Contains(t, body, "inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5",
+		"the compact sort chips keep a clean tap target")
+	assert.Contains(t, body, "inline-flex min-h-9 shrink-0 items-center rounded-md border",
+		"the back link keeps a clean tap target")
 	assert.Contains(t, body, "inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2",
 		"the dock button reaches 48px")
 }
@@ -1704,13 +1704,9 @@ func TestPickDetailSortsByOddsAndLine(t *testing.T) {
 	assert.Less(t, popular[2], popular[1], "popular sort ranks higher primary line first when usage is absent")
 	assert.Less(t, popular[1], popular[0])
 
-	odds := order("odds")
-	assert.Less(t, odds[1], odds[2], "the shortest price comes first")
-	assert.Less(t, odds[2], odds[0])
-
-	line := order("line")
-	assert.Less(t, line[2], line[1], "the highest line comes first")
-	assert.Less(t, line[1], line[0])
+	hit := order("hit")
+	assert.Less(t, hit[1], hit[2], "the highest hit chance comes first")
+	assert.Less(t, hit[2], hit[0])
 }
 
 func TestPickDetailSearchStaysInsideTheOpenGame(t *testing.T) {
@@ -2585,7 +2581,7 @@ func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
 		req := httptest.NewRequestWithContext(
 			t.Context(),
 			http.MethodGet,
-			fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving&sort=matchup", fixture.slip.ID, game.ID),
+			fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving&sort=hit", fixture.slip.ID, game.ID),
 			nil,
 		)
 		req.Header.Set("Hx-Request", "true")
@@ -2594,12 +2590,12 @@ func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
 
 		body := html.UnescapeString(rec.Body.String())
 		assert.Contains(t, body, `id="pick-detail"`)
-		assert.Contains(t, body, `data-sort="matchup"`)
-		assert.Contains(t, body, `Matchup`)
+		assert.Contains(t, body, `data-sort="hit"`)
+		assert.Contains(t, body, `Hit %`)
 		assert.NotContains(t, body, `Smash matchup`)
 		assert.NotContains(t, body, `Fits slip`)
-		// Mobile-width layout guard: 3-column ticket grid for paired O/U options.
-		assert.Contains(t, body, `ui-ticket-ou-grid`)
+		// Mobile-width layout guard: compact market table grid for paired O/U options.
+		assert.Contains(t, body, `ui-market-ou-grid`)
 
 		// 2. HTMX POST /slips/{id}/legs from board returns pick-line-group without suggestion badges.
 		form := url.Values{
@@ -2716,7 +2712,7 @@ func TestPickSlateSkipsDockAndDetail(t *testing.T) {
 	reqOpen := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
-		fmt.Sprintf("/slips/%d/pick/slate?game=%s&cat=passing&sort=line", fixture.slip.ID, game.ID),
+		fmt.Sprintf("/slips/%d/pick/slate?game=%s&cat=passing&sort=hit", fixture.slip.ID, game.ID),
 		nil,
 	)
 	recOpen := httptest.NewRecorder()
@@ -2727,7 +2723,7 @@ func TestPickSlateSkipsDockAndDetail(t *testing.T) {
 	assert.Contains(t, openBody, `id="pick-slate"`)
 	assert.Contains(t, openBody, `hidden lg:block`)
 	assert.Contains(t, openBody, `id="pick-cat" type="hidden" name="cat" value="passing"`)
-	assert.Contains(t, openBody, `id="pick-sort" type="hidden" name="sort" value="line"`)
+	assert.Contains(t, openBody, `id="pick-sort" type="hidden" name="sort" value="hit"`)
 	assert.Contains(t, openBody, "MIA @ BUF")
 	assert.NotContains(t, openBody, `id="pick-detail"`)
 	assert.NotContains(t, openBody, `id="pick-dock"`)
@@ -4677,8 +4673,8 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, catBody, `aria-label="Group by"`)
 	assert.Contains(t, catBody, `>All<span`)
 	assert.Contains(t, catBody, `data-section="lines"`)
-	assert.Contains(t, catBody, `data-section="passing"`)
-	assert.Contains(t, catBody, `data-section="rushing"`)
+	assert.Contains(t, catBody, `data-section="pass_yds"`)
+	assert.Contains(t, catBody, `data-section="rush_yds"`)
 	assert.Contains(t, catBody, `data-leg-review`)
 	assert.Contains(t, catBody, `data-chance-pill="`)
 	assert.Contains(t, catBody, `data-value-pill="`)
@@ -4708,7 +4704,11 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, gradeBody, `class="pick-grade-row ui-ticket-row"`)
 	assert.Contains(t, gradeBody, `name="from" value="detail"`)
 	assert.Contains(t, gradeBody, `hx-target="#pick-detail"`)
-	assert.Contains(t, gradeBody, `hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"`)
+	assert.Contains(
+		t,
+		gradeBody,
+		`hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"`,
+	)
 	assert.Contains(t, gradeBody, `id="pick-group" type="hidden" name="group" value="grade" hx-swap-oob="true"`)
 	assertNoReceiptInFormOrButton(t, gradeBody)
 }
@@ -4784,7 +4784,7 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 	// Default (no search): sections render as collapsed <details> with data-keep-open and <summary>.
 	defaultBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
 	assert.Contains(t, defaultBody, fmt.Sprintf(`data-game="%s"`, game.ID))
-	for _, key := range []string{"lines", "passing"} {
+	for _, key := range []string{"lines", "pass_yds"} {
 		tag := sectionTag(t, defaultBody, key)
 		assert.Contains(t, tag, fmt.Sprintf(`data-keep-open="%s"`, key))
 		assert.NotContains(t, tag, " open", "section %s should start collapsed when not searching", key)
@@ -4793,8 +4793,8 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 
 	// Searching (q != ""): matching sections auto-open.
 	searchBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=allen").Body.String())
-	passingTag := sectionTag(t, searchBody, "passing")
-	assert.Contains(t, passingTag, fmt.Sprintf(`data-keep-open="%s"`, "passing"))
+	passingTag := sectionTag(t, searchBody, "pass_yds")
+	assert.Contains(t, passingTag, fmt.Sprintf(`data-keep-open="%s"`, "pass_yds"))
 	assert.Contains(t, passingTag, " open", "section should auto-open when searching")
 }
 
@@ -4853,14 +4853,14 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 1. Unpicked state: shared line + hoisted split line once in sub-strip, compact Over/Under ticket cells.
+	// 1. Unpicked state: FanDuel-style market card with subtle split line once under player name and compact O/U buttons.
 	unpicked := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
-	assert.Contains(t, unpicked, "<span>Pass Yds</span>")
+	assert.Contains(t, unpicked, "Passing Yards O/U")
 	assert.Contains(t, unpicked, "245.5")
 	assert.Equal(t, 1, strings.Count(unpicked, "DK 245.5 (-110) · FD 242.5 (-115)"),
-		"split line is hoisted once in the sub-strip, not duplicated in both buttons")
-	assert.Contains(t, unpicked, "▲")
-	assert.Contains(t, unpicked, "▼")
+		"split line is hoisted once in the player column, not duplicated in both buttons")
+	assert.Contains(t, unpicked, "O 242.5")
+	assert.Contains(t, unpicked, "U 242.5")
 	assert.Contains(t, unpicked, `hx-post="/slips/`)
 	assert.Contains(t, unpicked, `hx-target="#pick-detail"`)
 	assert.NotContains(t, unpicked, "tap to add")
@@ -4904,7 +4904,7 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	atLimitBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines").Body.String())
 	assert.Contains(t, atLimitBody, `hx-target="#pick-swap-body"`)
 	assert.Contains(t, atLimitBody, `title="Swap into slip"`)
-	assert.Contains(t, atLimitBody, "<span>Total</span>")
+	assert.Contains(t, atLimitBody, `>Total</span>`)
 }
 
 func TestPickTrayRendersSideBadgesForOULegs(t *testing.T) {
@@ -5055,8 +5055,8 @@ func TestPickTicketCardsForNonOULinesAnytimeTDAndGrade(t *testing.T) {
 	linesBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines").Body.String())
 	assert.Contains(t, linesBody, `class="ui-ticket-card"`)
 	assert.Contains(t, linesBody, `class="ui-ticket-ou-grid"`)
-	assert.Contains(t, linesBody, "<span>Spread</span>")
-	assert.Contains(t, linesBody, "<span>Moneyline</span>")
+	assert.Contains(t, linesBody, `>Spread</span>`)
+	assert.Contains(t, linesBody, `>Moneyline</span>`)
 	assert.Contains(t, linesBody, `data-ticket-research-toggle`)
 	assert.Contains(t, linesBody, `data-bet-preview-drawer`)
 	assert.NotContains(t, linesBody, "tap to add")
@@ -5065,11 +5065,11 @@ func TestPickTicketCardsForNonOULinesAnytimeTDAndGrade(t *testing.T) {
 	assert.NotContains(t, linesBody[linesIdx:], "implied")
 	assert.NotContains(t, linesBody[linesIdx:], `data-value-receipt`)
 
-	// 2. Single-option Anytime TD rows use .ui-ticket-single-grid inside the player's .ui-ticket-card.
+	// 2. Single-option Anytime TD rows use .ui-market-single-grid inside the Anytime TD market card.
 	tdsBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=tds").Body.String())
-	assert.Contains(t, tdsBody, `class="ui-ticket-single-grid"`)
-	assert.Contains(t, tdsBody, "<span>Anytime TD</span>")
+	assert.Contains(t, tdsBody, `ui-market-single-grid`)
 	assert.Contains(t, tdsBody, "Anytime TD")
+	assert.Contains(t, tdsBody, "Yes")
 	assert.Contains(t, tdsBody, "+150")
 	assert.Contains(t, tdsBody, `data-ticket-research-toggle`)
 	assert.NotContains(t, tdsBody, "tap to add")

@@ -122,11 +122,11 @@ var DetailGroupBys = []GroupBy{GroupByCategory, GroupByPlayer, GroupByGrade}
 func (g GroupBy) Label() string {
 	switch g {
 	case GroupByCategory:
-		return "Category"
+		return "Market"
 	case GroupByPlayer:
 		return "Player"
 	case GroupByGrade:
-		return "Grade"
+		return "Price"
 	default:
 		return string(g)
 	}
@@ -139,15 +139,15 @@ type Sort string
 const (
 	SortPopular Sort = "popular"
 	SortGrade   Sort = "grade"
+	SortHit     Sort = "hit"
 	SortPlayer  Sort = "player"
 	SortOdds    Sort = "odds"
 	SortLine    Sort = "line"
 	SortMatchup Sort = "matchup"
 )
 
-// DetailSorts lists the open game's sort chips in display order. One game has
-// one kickoff, so kickoff drops out and popular is the default.
-var DetailSorts = []Sort{SortPopular, SortGrade, SortPlayer, SortOdds, SortLine, SortMatchup}
+// DetailSorts lists the open game's sort chips in display order.
+var DetailSorts = []Sort{SortPopular, SortGrade, SortHit, SortPlayer}
 
 // Label is the chip text.
 func (s Sort) Label() string {
@@ -155,9 +155,11 @@ func (s Sort) Label() string {
 	case SortPopular:
 		return "Popular"
 	case SortGrade:
-		return "Grade"
+		return "Best price"
+	case SortHit:
+		return "Hit %"
 	case SortPlayer:
-		return "Player"
+		return "A–Z"
 	case SortOdds:
 		return "Odds"
 	case SortLine:
@@ -282,14 +284,15 @@ type Tab struct {
 // LineGroup is one line and the sides a person can pick from it. Options holds
 // one row when a side is unpriced and two when both sides are stored.
 type LineGroup struct {
-	Market   string
-	Team     string
-	Player   string
-	PlayerID string
-	Position string
-	Label    string
-	Line     *float64
-	Options  []Row
+	Market      string
+	Team        string
+	Player      string
+	PlayerID    string
+	Position    string
+	HeadshotURL string
+	Label       string
+	Line        *float64
+	Options     []Row
 }
 
 // PlayerGroup is one player's card in a prop tab: who they are and the lines
@@ -306,6 +309,7 @@ type PlayerGroup struct {
 // DetailSection is one labeled section in GameDetail.
 type DetailSection struct {
 	Key     string
+	Market  string
 	Label   string
 	Badge   string
 	Count   int
@@ -320,6 +324,7 @@ type GameDetail struct {
 	Game     GameCard
 	GroupBy  GroupBy
 	Category Category
+	Team     string
 	Sort     Sort
 	Tabs     []Tab
 	Sections []DetailSection
@@ -340,6 +345,7 @@ type Query struct {
 	Q        string
 	GroupBy  GroupBy
 	Category Category
+	Team     string
 	Window   Window
 	Sort     Sort
 	GameID   string
@@ -988,9 +994,13 @@ func ScoreRows(rows []Row, games map[string]analyzer.Game) []Row {
 func Detail(game db.Game, rows []Row, q Query) GameDetail {
 	gameRows := rowsForGame(rows, game.ID)
 	needle := normalize(q.Q)
+	team := detailTeam(game, q.Team)
 	visible := make([]Row, 0, len(gameRows))
 	for _, row := range gameRows {
 		if needle != "" && !rowMatches(row, game, needle) {
+			continue
+		}
+		if team != "" && !strings.EqualFold(row.Team, team) {
 			continue
 		}
 		visible = append(visible, row)
@@ -1007,6 +1017,7 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 		Game:     cardFor(game, gameRows),
 		GroupBy:  groupBy,
 		Category: category,
+		Team:     team,
 		Sort:     mode,
 	}
 	for _, known := range tabCategories {
@@ -1041,6 +1052,20 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 		detail.Sections = gradeSections(game, sectionRows, mode, q.Signals, breadth)
 	}
 	return detail
+}
+
+func detailTeam(game db.Game, requested string) string {
+	trimmed := strings.TrimSpace(requested)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.EqualFold(trimmed, game.AwayTeam) {
+		return game.AwayTeam
+	}
+	if strings.EqualFold(trimmed, game.HomeTeam) {
+		return game.HomeTeam
+	}
+	return ""
 }
 
 func detailGroupBy(mode GroupBy) GroupBy {
@@ -1095,23 +1120,82 @@ func categorySections(
 		if len(catRows) == 0 {
 			continue
 		}
-		label := cat.Label()
 		if cat == CategoryLines {
-			label = "Game lines"
+			sections = append(sections, DetailSection{
+				Key:   string(cat),
+				Label: "Game lines",
+				Count: len(catRows),
+				Lines: lineGroups(game, catRows, mode, signals, breadth),
+			})
+			continue
 		}
-		sec := DetailSection{
-			Key:   string(cat),
-			Label: label,
-			Count: len(catRows),
+		byMarket := make(map[string][]Row)
+		markets := make([]string, 0, 4)
+		for _, row := range catRows {
+			if _, ok := byMarket[row.Market]; !ok {
+				markets = append(markets, row.Market)
+			}
+			byMarket[row.Market] = append(byMarket[row.Market], row)
 		}
-		if cat == CategoryLines {
-			sec.Lines = lineGroups(game, catRows, mode, signals, breadth)
-		} else {
-			sec.Players = playerGroups(game, catRows, mode, signals, breadth)
+		sort.SliceStable(markets, func(i, j int) bool {
+			if marketRank(markets[i]) != marketRank(markets[j]) {
+				return marketRank(markets[i]) < marketRank(markets[j])
+			}
+			return markets[i] < markets[j]
+		})
+		for _, market := range markets {
+			mRows := byMarket[market]
+			lines := lineGroups(game, mRows, mode, signals, breadth)
+			sections = append(sections, DetailSection{
+				Key:    strings.ToLower(market),
+				Market: market,
+				Label:  marketSectionHeading(market),
+				Count:  len(lines),
+				Lines:  lines,
+			})
 		}
-		sections = append(sections, sec)
 	}
 	return sections
+}
+
+func marketSectionHeading(market string) string {
+	switch market {
+	case "PASS_YDS":
+		return "Passing Yards O/U"
+	case "PASS_TDS":
+		return "Passing TDs O/U"
+	case "PASS_ATT":
+		return "Passing Attempts O/U"
+	case "PASS_COMP":
+		return "Pass Completions O/U"
+	case "PASS_INT":
+		return "Interceptions O/U"
+	case "RUSH_YDS":
+		return "Rushing Yards O/U"
+	case "RUSH_ATT":
+		return "Rushing Attempts O/U"
+	case "RUSH_REC_YDS":
+		return "Rush + Rec Yards O/U"
+	case "RUSH_TDS":
+		return "Rushing TDs O/U"
+	case "REC_YDS":
+		return "Receiving Yards O/U"
+	case "RECEPTIONS":
+		return "Receptions O/U"
+	case "REC_TDS":
+		return "Receiving TDs O/U"
+	case "ANYTIME_TD":
+		return "Anytime TD"
+	case "KICKER_PTS":
+		return "Kicking Points O/U"
+	case "FG_MADE":
+		return "Field Goals Made O/U"
+	default:
+		if label := db.MarketLabel(market); label != "" {
+			return label
+		}
+		return market
+	}
 }
 
 func playerSections(game db.Game, rows []Row, mode Sort, signals BoardSignals, breadth map[string]int) []DetailSection {
@@ -1194,6 +1278,10 @@ func sortGradeRows(game db.Game, rows []Row, mode Sort, signals BoardSignals, br
 			rightPop := rowPopularityScore(right, signals, breadth)
 			if leftPop != rightPop {
 				return leftPop > rightPop
+			}
+		case SortHit:
+			if a, b := rowHitProb(left), rowHitProb(right); a != b {
+				return a > b
 			}
 		case SortOdds:
 			if a, b := rowDecimalPrice(left), rowDecimalPrice(right); a != b {
@@ -1290,11 +1378,10 @@ func tabCategory(requested Category, counts map[Category]int) Category {
 	return CategoryLines
 }
 
-// detailSort resolves the open game's sort. Kickoff and category drop out, so
-// anything unknown reads as popular.
+// detailSort resolves the open game's sort. Anything unknown reads as popular.
 func detailSort(mode Sort) Sort {
 	switch mode {
-	case SortPopular, SortGrade, SortPlayer, SortOdds, SortLine, SortMatchup:
+	case SortPopular, SortGrade, SortHit, SortPlayer, SortOdds, SortLine, SortMatchup:
 		return mode
 	default:
 		return SortPopular
@@ -1397,13 +1484,14 @@ func LineKey(market, team, player string, line *float64) string {
 // team of its own.
 func newLineGroup(row Row) LineGroup {
 	group := LineGroup{
-		Market:   row.Market,
-		Player:   row.PlayerName,
-		PlayerID: row.PlayerID,
-		Position: row.Position,
-		Label:    marketHeading(row.Market),
-		Line:     row.Line,
-		Options:  []Row{row},
+		Market:      row.Market,
+		Player:      row.PlayerName,
+		PlayerID:    row.PlayerID,
+		Position:    row.Position,
+		HeadshotURL: row.HeadshotURL,
+		Label:       marketHeading(row.Market),
+		Line:        row.Line,
+		Options:     []Row{row},
 	}
 	switch row.Market {
 	case "SPREAD", "ML", "TOTAL":
@@ -1503,6 +1591,13 @@ func sortLineGroups(game db.Game, groups []LineGroup, mode Sort, signals BoardSi
 			if a, b := groupGradeScore(left), groupGradeScore(right); a != b {
 				return a > b
 			}
+		case SortHit:
+			if a, b := groupHitProb(left), groupHitProb(right); a != b {
+				return a > b
+			}
+			if a, b := groupGradeScore(left), groupGradeScore(right); a != b {
+				return a > b
+			}
 		case SortOdds:
 			if a, b := shortestPrice(left), shortestPrice(right); a != b {
 				return a < b
@@ -1510,6 +1605,16 @@ func sortLineGroups(game db.Game, groups []LineGroup, mode Sort, signals BoardSi
 		case SortLine:
 			if a, b := highestLine(left), highestLine(right); a != b {
 				return a > b
+			}
+		case SortPlayer:
+			if left.Player != right.Player {
+				if left.Player == "" {
+					return false
+				}
+				if right.Player == "" {
+					return true
+				}
+				return left.Player < right.Player
 			}
 		case SortMatchup:
 			if a, b := groupSignalScore(game, left, signals), groupSignalScore(game, right, signals); a != b {
@@ -1560,8 +1665,8 @@ func lineGroupLess(left, right LineGroup) bool {
 	return left.PlayerID < right.PlayerID
 }
 
-// marketRank is a market's position inside the Lines tab: the game lines first
-// in display order, then team totals, then every prop.
+// marketRank is a market's canonical display order: game lines first, then
+// player props in a fixed stat order inside each category.
 func marketRank(market string) int {
 	switch market {
 	case "SPREAD":
@@ -1572,9 +1677,69 @@ func marketRank(market string) int {
 		return 2
 	case "TEAM_TOTAL":
 		return 3
+	case "PASS_YDS":
+		return 10
+	case "PASS_TDS":
+		return 11
+	case "PASS_ATT":
+		return 12
+	case "PASS_COMP":
+		return 13
+	case "PASS_INT":
+		return 14
+	case "RUSH_YDS":
+		return 20
+	case "RUSH_ATT":
+		return 21
+	case "RUSH_REC_YDS":
+		return 22
+	case "RUSH_TDS":
+		return 23
+	case "REC_YDS":
+		return 30
+	case "RECEPTIONS":
+		return 31
+	case "REC_TDS":
+		return 32
+	case "ANYTIME_TD":
+		return 40
+	case "KICKER_PTS":
+		return 50
+	case "FG_MADE":
+		return 51
 	default:
-		return 4
+		return 99
 	}
+}
+
+func rowHitProb(row Row) float64 {
+	if row.Report.Hit.Prob > 0 {
+		return row.Report.Hit.Prob
+	}
+	if row.Odds != 0 {
+		return parlay.ImpliedProb(row.Odds)
+	}
+	return -1
+}
+
+func groupHitProb(group LineGroup) float64 {
+	best := -1.0
+	for _, option := range group.Options {
+		if p := rowHitProb(option); p > best {
+			best = p
+		}
+	}
+	return best
+}
+
+func playerHitProb(player PlayerGroup) float64 {
+	best := -1.0
+	for _, line := range player.Lines {
+		if p := groupHitProb(line); p > best {
+			best = p
+		}
+	}
+	return best
 }
 
 // shortestPrice is a line's best price as decimal odds, preferring a priced
@@ -1628,13 +1793,17 @@ func playerGroups(game db.Game, rows []Row, mode Sort, signals BoardSignals, bre
 	for _, key := range order {
 		playerRows := byPlayer[key]
 		first := playerRows[0]
+		lines := Pair(game, playerRows)
+		sort.SliceStable(lines, func(i, j int) bool {
+			return lineGroupLess(lines[i], lines[j])
+		})
 		players = append(players, PlayerGroup{
 			Name:        first.PlayerName,
 			PlayerID:    first.PlayerID,
 			Position:    first.Position,
 			HeadshotURL: first.HeadshotURL,
 			Team:        first.Team,
-			Lines:       lineGroups(game, playerRows, mode, signals, breadth),
+			Lines:       lines,
 		})
 	}
 	sortPlayers(game, players, mode, signals, breadth)
@@ -1673,6 +1842,13 @@ func sortPlayers(game db.Game, players []PlayerGroup, mode Sort, signals BoardSi
 				return a > b
 			}
 		case SortGrade:
+			if a, b := playerGradeScore(left), playerGradeScore(right); a != b {
+				return a > b
+			}
+		case SortHit:
+			if a, b := playerHitProb(left), playerHitProb(right); a != b {
+				return a > b
+			}
 			if a, b := playerGradeScore(left), playerGradeScore(right); a != b {
 				return a > b
 			}

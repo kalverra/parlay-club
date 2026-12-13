@@ -35,15 +35,16 @@ type PickPage struct {
 // PickBodyView is the #pick-body partial: the slate and, when a game is open,
 // its detail.
 type PickBodyView struct {
-	SlipID   int64
-	Search   string
-	GroupBy  string
-	Category string
-	Window   string
-	Sort     string
-	Game     string
-	Slate    PickSlateView
-	Detail   *PickDetailView
+	SlipID     int64
+	Search     string
+	GroupBy    string
+	Category   string
+	TeamFilter string
+	Window     string
+	Sort       string
+	Game       string
+	Slate      PickSlateView
+	Detail     *PickDetailView
 }
 
 // PickSlateView is the game list: the search box, kickoff-window chips, and one
@@ -53,6 +54,7 @@ type PickSlateView struct {
 	Search     string
 	GroupBy    string
 	Category   string
+	TeamFilter string
 	Window     string
 	Sort       string
 	Game       string
@@ -71,6 +73,7 @@ type PickSlateView struct {
 // GameGradeBadge is one non-zero price-tag count pill on a game card.
 type GameGradeBadge struct {
 	Tag       string
+	ShortTag  string
 	Slug      string
 	Count     int
 	Class     string
@@ -123,6 +126,7 @@ type PickDetailView struct {
 	Search          string
 	GroupBy         string
 	Category        string
+	TeamFilter      string
 	Sort            string
 	RefreshURL      string
 	CanRefresh      bool
@@ -130,8 +134,10 @@ type PickDetailView struct {
 	BackHref        string
 	BackPushURL     string
 	Groups          []PickChip
+	Teams           []PickChip
 	Tabs            []PickChip
 	Sorts           []PickChip
+	FlatSection     bool
 	Unloaded        bool
 	Highlights      HighlightsView
 	Sections        []PickDetailSectionView
@@ -140,24 +146,34 @@ type PickDetailView struct {
 
 // PickDetailSectionView is one grouped section in the open game's detail.
 type PickDetailSectionView struct {
-	Key        string
-	Label      string
-	Badge      string
-	BadgeClass string
-	Count      int
-	Lines      []PickLineGroupView
-	Players    []PickPlayerView
-	Options    []PickRowView
+	Key           string
+	Label         string
+	Badge         string
+	BadgeClass    string
+	Count         int
+	IsMarketTable bool
+	IsOU          bool
+	OpenByDefault bool
+	Lines         []PickLineGroupView
+	Players       []PickPlayerView
+	Options       []PickRowView
 }
 
 // PickLineGroupView is one line and the sides a person can pick from it.
 type PickLineGroupView struct {
-	ID         string
-	Label      string
-	IsOU       bool
-	SharedLine string
-	SplitLine  string
-	Options    []PickRowView
+	ID          string
+	Label       string
+	IsOU        bool
+	MarketRow   bool
+	PlayerName  string
+	Initials    string
+	HeadshotURL string
+	Position    string
+	Team        string
+	TeamLogo    string
+	SharedLine  string
+	SplitLine   string
+	Options     []PickRowView
 }
 
 // PickPlayerView is one player's card in a prop tab. A player's markets share
@@ -208,6 +224,7 @@ type PickRowView struct {
 	DriftNote          string
 	CanRefresh         bool
 	FromDetail         bool
+	FromMarket         bool
 	Review             LegReviewView
 }
 
@@ -605,14 +622,15 @@ func (h *slipHandlers) pickPageData(
 	remainingSlots := max(slip.LegsPerMember-len(mine), 0)
 	atLimit := remainingSlots == 0
 	body := PickBodyView{
-		SlipID:   slip.ID,
-		Search:   q.Q,
-		GroupBy:  string(q.GroupBy),
-		Category: string(q.Category),
-		Window:   string(q.Window),
-		Sort:     string(q.Sort),
-		Game:     q.GameID,
-		Slate:    slate,
+		SlipID:     slip.ID,
+		Search:     q.Q,
+		GroupBy:    string(q.GroupBy),
+		Category:   string(q.Category),
+		TeamFilter: q.Team,
+		Window:     string(q.Window),
+		Sort:       string(q.Sort),
+		Game:       q.GameID,
+		Slate:      slate,
 	}
 	if slateModel.OpenGame != nil {
 		gamesByID := make(map[string]db.Game, len(games))
@@ -627,10 +645,12 @@ func (h *slipHandlers) pickPageData(
 		body.Detail = &detail
 		body.GroupBy = detail.GroupBy
 		body.Category = detail.Category
+		body.TeamFilter = detail.TeamFilter
 		body.Sort = detail.Sort
 	}
 	body.Slate.GroupBy = body.GroupBy
 	body.Slate.Category = body.Category
+	body.Slate.TeamFilter = body.TeamFilter
 	body.Slate.Sort = body.Sort
 	body.Slate.Detail = body.Detail != nil
 	return PickPage{
@@ -1024,6 +1044,7 @@ func (h *slipHandlers) buildPickDetail(
 		Q:        q.Q,
 		GroupBy:  q.GroupBy,
 		Category: q.Category,
+		Team:     q.Team,
 		Sort:     q.Sort,
 		Now:      now,
 		Signals:  signals,
@@ -1078,6 +1099,7 @@ func pickDetailView(
 	linkQuery := q
 	linkQuery.GroupBy = q.GroupBy
 	linkQuery.Category = activeCategory
+	linkQuery.Team = model.Team
 	linkQuery.Sort = model.Sort
 
 	view := PickDetailView{
@@ -1094,15 +1116,24 @@ func pickDetailView(
 		Search:          q.Q,
 		GroupBy:         string(model.GroupBy),
 		Category:        string(activeCategory),
+		TeamFilter:      model.Team,
 		Sort:            string(model.Sort),
 		RefreshURL:      detailHref(slipID, linkQuery, "", ""),
 		BackHref:        pickBackHref(slipID, q),
 		BackPushURL:     pickBackPushURL(slipID, q),
+		FlatSection:     model.GroupBy == board.GroupByCategory && activeCategory != "" && len(model.Sections) == 1,
 		Unloaded:        unloaded,
 	}
 	for _, option := range board.DetailGroupBys {
 		view.Groups = append(view.Groups, detailChip(
 			slipID, linkQuery, "group", string(option), option.Label(), 0, option == model.GroupBy))
+	}
+	if model.Game.Away != "" && model.Game.Home != "" {
+		view.Teams = []PickChip{
+			detailChip(slipID, linkQuery, "tf", "", "All", 0, model.Team == ""),
+			detailChip(slipID, linkQuery, "tf", model.Game.Away, model.Game.Away, 0, model.Team == model.Game.Away),
+			detailChip(slipID, linkQuery, "tf", model.Game.Home, model.Game.Home, 0, model.Team == model.Game.Home),
+		}
 	}
 	totalCount := 0
 	for _, tab := range model.Tabs {
@@ -1115,6 +1146,9 @@ func pickDetailView(
 			slipID, linkQuery, "cat", string(tab.Category), tab.Label, tab.Count, tab.Category == activeCategory))
 	}
 	for _, option := range board.DetailSorts {
+		if model.GroupBy == board.GroupByGrade && option == board.SortGrade {
+			continue
+		}
 		view.Sorts = append(view.Sorts, detailChip(
 			slipID, linkQuery, "sort", string(option), option.Label(), 0, option == model.Sort))
 	}
@@ -1135,20 +1169,27 @@ func pickDetailView(
 		}
 	}
 	for _, sec := range model.Sections {
+		isMarketTable := sec.Market != ""
 		secView := PickDetailSectionView{
-			Key:   sec.Key,
-			Label: sec.Label,
-			Badge: sec.Badge,
-			Count: sec.Count,
+			Key:           sec.Key,
+			Label:         sec.Label,
+			Badge:         sec.Badge,
+			Count:         sec.Count,
+			IsMarketTable: isMarketTable,
+			IsOU:          isMarketTable && sec.Market != "ANYTIME_TD",
+			OpenByDefault: activeCategory != "" || q.Q != "",
 		}
 		if sec.Badge != "" {
 			secView.BadgeClass = gameGradeBadgeClass(sec.Badge)
 		}
 		for _, group := range sec.Lines {
-			secView.Lines = append(
-				secView.Lines,
-				pickLineGroupView(slipID, group, atLimit, linkQuery, false, canRefresh, homeBook),
+			lineView := pickLineGroupView(
+				slipID, group, atLimit, linkQuery, isMarketTable, canRefresh, homeBook,
 			)
+			if isMarketTable {
+				attachMarketRowMeta(&lineView, group, model.Game)
+			}
+			secView.Lines = append(secView.Lines, lineView)
 		}
 		for _, player := range sec.Players {
 			secView.Players = append(
@@ -1172,6 +1213,19 @@ func pickDetailView(
 
 	view.Empty = len(view.Sections) == 0
 	return view
+}
+
+func attachMarketRowMeta(view *PickLineGroupView, group board.LineGroup, game board.GameCard) {
+	view.MarketRow = true
+	view.PlayerName = group.Player
+	view.Initials = Initials(group.Player)
+	view.HeadshotURL = group.HeadshotURL
+	view.Position = group.Position
+	view.Team = group.Team
+	view.TeamLogo = teamLogoForGame(group.Team, game)
+	for i := range view.Options {
+		view.Options[i].FromMarket = true
+	}
 }
 
 func pickPlayerView(
@@ -1648,6 +1702,7 @@ func pickHref(slipID int64, q board.Query, key, value string) string {
 	}
 	set("group", string(q.GroupBy))
 	set("cat", string(q.Category))
+	set("tf", q.Team)
 	set("win", string(q.Window))
 	set("sort", string(q.Sort))
 	set("game", q.GameID)
@@ -1689,6 +1744,7 @@ func detailHref(slipID int64, q board.Query, key, value string) string {
 	}
 	set("group", string(q.GroupBy))
 	set("cat", string(q.Category))
+	set("tf", q.Team)
 	set("sort", string(q.Sort))
 	set("win", string(q.Window))
 	set("game", q.GameID)
@@ -1850,6 +1906,9 @@ func swapURL(slipID int64, row PickRowView, q board.Query) string {
 	if q.Category != "" {
 		values.Set("cat", string(q.Category))
 	}
+	if q.Team != "" {
+		values.Set("tf", q.Team)
+	}
 	if q.Window != "" {
 		values.Set("win", string(q.Window))
 	}
@@ -1973,6 +2032,44 @@ func (h *slipHandlers) pickPairRow(
 	return fallback()
 }
 
+func (h *slipHandlers) pickMarketPairRow(ctx context.Context, slip db.Slip, leg db.Leg, picked bool) PickLineGroupView {
+	view := h.pickPairRow(ctx, slip, leg, picked)
+	gameID := db.StringValue(leg.GameID)
+	if gameID != "" {
+		if game, err := h.deps.Store.GameByID(ctx, gameID); err == nil {
+			team := db.StringValue(leg.Team)
+			playerName := db.StringValue(leg.PlayerName)
+			var headshot, position string
+			if roster, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam}); err == nil {
+				for _, rp := range roster {
+					if (leg.PlayerID != nil && *leg.PlayerID != "" && rp.AthleteID == *leg.PlayerID) ||
+						(strings.EqualFold(rp.FullName, playerName) && strings.EqualFold(rp.Team, team)) {
+						headshot = rp.HeadshotURL
+						position = rp.Position
+						break
+					}
+				}
+			}
+			view.MarketRow = true
+			view.PlayerName = playerName
+			view.Initials = Initials(playerName)
+			view.HeadshotURL = headshot
+			view.Position = position
+			view.Team = team
+			view.TeamLogo = teamLogoForGame(team, board.GameCard{
+				Away:     game.AwayTeam,
+				Home:     game.HomeTeam,
+				AwayLogo: db.StringValue(game.AwayLogo),
+				HomeLogo: db.StringValue(game.HomeLogo),
+			})
+			for i := range view.Options {
+				view.Options[i].FromMarket = true
+			}
+		}
+	}
+	return view
+}
+
 // refreshViewFromRow builds the form payload to sync a drifted leg to row.
 func refreshViewFromRow(row board.Row) *LegRefreshView {
 	line := ""
@@ -2013,6 +2110,7 @@ func pickQuery(r *http.Request, now time.Time) board.Query {
 		Q:        strings.TrimSpace(value("q")),
 		GroupBy:  board.GroupBy(value("group")),
 		Category: board.Category(value("cat")),
+		Team:     strings.TrimSpace(value("tf")),
 		Window:   board.Window(value("win")),
 		Sort:     board.Sort(value("sort")),
 		GameID:   strings.TrimSpace(value("game")),
@@ -2234,6 +2332,7 @@ func gameCardInsightsByGame(
 			}
 			badges = append(badges, GameGradeBadge{
 				Tag:       string(tag),
+				ShortTag:  strings.TrimSuffix(string(tag), " Price"),
 				Slug:      tag.Slug(),
 				Count:     count,
 				Class:     priceTagClass(tag),

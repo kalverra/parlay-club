@@ -1638,21 +1638,84 @@ func TestGroupByAndSortGradeLabels(t *testing.T) {
 		board.GroupByPlayer,
 		board.GroupByGrade,
 	}, board.DetailGroupBys)
-	assert.Equal(t, "Category", board.GroupByCategory.Label())
+	assert.Equal(t, "Market", board.GroupByCategory.Label())
 	assert.Equal(t, "Player", board.GroupByPlayer.Label())
-	assert.Equal(t, "Grade", board.GroupByGrade.Label())
+	assert.Equal(t, "Price", board.GroupByGrade.Label())
 	assert.Equal(t, "custom", board.GroupBy("custom").Label())
 
 	assert.Equal(t, []board.Sort{
 		board.SortPopular,
 		board.SortGrade,
+		board.SortHit,
 		board.SortPlayer,
-		board.SortOdds,
-		board.SortLine,
-		board.SortMatchup,
 	}, board.DetailSorts)
 	assert.Equal(t, "Popular", board.SortPopular.Label())
-	assert.Equal(t, "Grade", board.SortGrade.Label())
+	assert.Equal(t, "Best price", board.SortGrade.Label())
+	assert.Equal(t, "Hit %", board.SortHit.Label())
+	assert.Equal(t, "A–Z", board.SortPlayer.Label())
+}
+
+func TestDetailPlayerCardUsesFixedBetTypeOrder(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff)
+	now := kickoff.Add(-time.Hour)
+
+	built := board.Build(
+		[]db.Game{g},
+		[]db.Odds{
+			odds("401", "draftkings", "RUSH_REC_YDS", "HOU", "Woody Marks", "OVER", new(66.5), -115),
+			odds("401", "draftkings", "RUSH_YDS", "HOU", "Woody Marks", "OVER", new(46.5), -113),
+			odds("401", "draftkings", "RUSH_ATT", "HOU", "Woody Marks", "OVER", new(11.5), -108),
+		},
+		nil, "", nil, now,
+	)
+
+	for _, mode := range []board.Sort{board.SortPopular, board.SortGrade, board.SortHit, board.SortPlayer} {
+		detail := board.Detail(g, built, board.Query{
+			Category: board.CategoryRushing,
+			Sort:     mode,
+			Now:      now,
+		})
+		require.Len(t, detail.Players, 1)
+		markets := make([]string, 0, len(detail.Players[0].Lines))
+		for _, line := range detail.Players[0].Lines {
+			markets = append(markets, line.Market)
+		}
+		assert.Equal(t, []string{"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS"}, markets, "sort=%s", mode)
+	}
+}
+
+func TestDetailTeamFilterAndHitSort(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff) // MIA @ BUF
+	now := kickoff.Add(-time.Hour)
+
+	built := board.Build(
+		[]db.Game{g},
+		[]db.Odds{
+			odds("401", "draftkings", "REC_YDS", "MIA", "Tyreek Hill", "OVER", new(75.5), 150),
+			odds("401", "draftkings", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(55.5), -200),
+			odds("401", "draftkings", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(40.5), 120),
+		},
+		nil, "", nil, now,
+	)
+
+	filtered := board.Detail(g, built, board.Query{Team: "BUF", Category: board.CategoryReceiving, Now: now})
+	assert.Equal(t, "BUF", filtered.Team)
+	require.Len(t, filtered.Players, 2)
+	for _, p := range filtered.Players {
+		assert.Equal(t, "BUF", p.Team)
+	}
+
+	byHit := board.Detail(g, built, board.Query{Category: board.CategoryReceiving, Sort: board.SortHit, Now: now})
+	require.Len(t, byHit.Players, 3)
+	assert.Equal(t, "Khalil Shakir", byHit.Players[0].Name, "-200 has highest implied hit %")
+	assert.Equal(t, "Keon Coleman", byHit.Players[1].Name, "+120 beats +150")
+	assert.Equal(t, "Tyreek Hill", byHit.Players[2].Name)
 }
 
 func TestDetailPopularSortRanksByUsageBreadthProminenceAndTieBreakers(t *testing.T) {
@@ -1845,16 +1908,16 @@ func TestDetailGroupByCategoryAcrossAllNonEmptyAndNarrowing(t *testing.T) {
 	assert.Len(t, detail.Sections[0].Lines, 2)
 	assert.Empty(t, detail.Sections[0].Players)
 
-	assert.Equal(t, "passing", detail.Sections[1].Key)
-	assert.Equal(t, "Passing", detail.Sections[1].Label)
+	assert.Equal(t, "pass_yds", detail.Sections[1].Key)
+	assert.Equal(t, "Passing Yards O/U", detail.Sections[1].Label)
 	assert.Equal(t, 1, detail.Sections[1].Count)
-	assert.Len(t, detail.Sections[1].Players, 1)
-	assert.Empty(t, detail.Sections[1].Lines)
+	assert.Len(t, detail.Sections[1].Lines, 1)
+	assert.Empty(t, detail.Sections[1].Players)
 
-	assert.Equal(t, "tds", detail.Sections[2].Key)
-	assert.Equal(t, "TDs", detail.Sections[2].Label)
+	assert.Equal(t, "anytime_td", detail.Sections[2].Key)
+	assert.Equal(t, "Anytime TD", detail.Sections[2].Label)
 	assert.Equal(t, 1, detail.Sections[2].Count)
-	assert.Len(t, detail.Sections[2].Players, 1)
+	assert.Len(t, detail.Sections[2].Lines, 1)
 
 	narrow := board.Detail(g, built, board.Query{
 		GroupBy:  board.GroupBy("unknown"),

@@ -15,7 +15,6 @@ import (
 func TestDetailSortMatchup(t *testing.T) {
 	t.Parallel()
 
-	assert.Contains(t, board.DetailSorts, board.SortMatchup)
 	assert.Equal(t, "Matchup", board.SortMatchup.Label())
 
 	kickoff := at(t, 8, 13, 0)
