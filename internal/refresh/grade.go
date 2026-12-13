@@ -54,6 +54,8 @@ func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
 	}
 
 	var grades []slips.AutoGrade
+	gradedSlipSeen := make(map[int64]bool)
+	var gradedSlipIDs []int64
 	for _, gameID := range gameOrder {
 		items := byGame[gameID]
 		var box *espn.BoxScore
@@ -103,6 +105,10 @@ func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
 					LegID:  item.Leg.ID,
 					Result: result,
 				})
+				if !gradedSlipSeen[item.Leg.SlipID] {
+					gradedSlipSeen[item.Leg.SlipID] = true
+					gradedSlipIDs = append(gradedSlipIDs, item.Leg.SlipID)
+				}
 			}
 		}
 	}
@@ -113,6 +119,7 @@ func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
 	if err := s.slips.AutoGradeLegs(ctx, grades); err != nil {
 		return false, err
 	}
+	s.recordLiveSnapshotsForSlips(ctx, gradedSlipIDs, now)
 	if err := s.store.RecordSync(ctx, GradeSource, now, nil); err != nil {
 		return true, err
 	}

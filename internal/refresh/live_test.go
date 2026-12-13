@@ -104,8 +104,6 @@ func TestServiceLiveWindowReadsTheWeek(t *testing.T) {
 }
 
 // liveTestGame is a stored game with the given kickoff and status.
-//
-//nolint:unparam // helper accepts any status for future test cases.
 func liveTestGame(weekID int64, id string, kickoff time.Time, status db.GameStatus) db.Game {
 	game := storedGame(weekID, kickoff)
 	game.ID = id

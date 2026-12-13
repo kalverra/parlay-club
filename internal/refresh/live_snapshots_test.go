@@ -1,0 +1,312 @@
+package refresh
+
+import (
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/slips"
+)
+
+func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+	ada, week, liveSlip := seedGradeFixture(t, store)
+
+	// Second slip in the same week with only a scheduled game should not record snapshots.
+	schedSlip, err := store.CreateSlip(
+		ctx,
+		liveSlip.GroupID,
+		week.ID,
+		nil,
+		"Scheduled Only",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{ada.ID},
+	)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 11, 8, 18, 30, 0, 0, time.UTC)
+	kickoff1 := now.Add(-45 * time.Minute)
+	kickoff2 := now.Add(2 * time.Hour)
+
+	g1 := liveTestGame(week.ID, "G1", kickoff1, db.GameLive)
+	g1.HomeTeam = "BUF"
+	g1.AwayTeam = "KC"
+	g1.HomeScore = new(14)
+	g1.AwayScore = new(7)
+	g1.Period = new(2)
+	g1.Clock = new("10:00")
+	_, err = store.UpsertGame(ctx, g1)
+	require.NoError(t, err)
+
+	g2 := liveTestGame(week.ID, "G2", kickoff2, db.GameScheduled)
+	g2.HomeTeam = "MIA"
+	g2.AwayTeam = "NYJ"
+	_, err = store.UpsertGame(ctx, g2)
+	require.NoError(t, err)
+
+	leg1, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: liveSlip.ID, UserID: ada.ID, GameID: &g1.ID,
+		MarketType: "SPREAD", Selection: "BUF -3.5", Team: new("BUF"), Line: new(-3.5), Odds: -110,
+	})
+	require.NoError(t, err)
+	leg2, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: liveSlip.ID, UserID: ada.ID, GameID: &g2.ID,
+		MarketType: "ML", Selection: "MIA ML", Team: new("MIA"), Odds: -140,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID: schedSlip.ID, UserID: ada.ID, GameID: &g2.ID,
+		MarketType: "ML", Selection: "MIA ML", Team: new("MIA"), Odds: -140,
+	})
+	require.NoError(t, err)
+
+	g1Live := espnLiveGame("G1", "BUF", "KC", kickoff1, espn.Live, 14, 7)
+	g1Live.Period = new(2)
+	g1Live.Clock = new("10:00")
+	g2Sched := espnLiveGame("G2", "MIA", "NYJ", kickoff2, espn.Scheduled, 0, 0)
+
+	sb := &liveTestScoreboard{
+		board: liveScoreboard(now, g1Live, g2Sched),
+	}
+	espnClient := &liveTestSummaryClient{
+		summaries: map[string]espn.GameSummary{
+			"G1": {InjuriesJSON: `{"live":1}`},
+		},
+	}
+	lines := &fakeLines{}
+	props := &fakePropsClient{}
+	fallbackProps := &fakeFallbackPropsClient{}
+	pub := &syncPublisher{}
+
+	curNow := now
+	svc := New(Deps{
+		Store:         store,
+		Scoreboard:    sb,
+		ESPN:          espnClient,
+		Lines:         lines,
+		FallbackLines: lines,
+		Props:         props,
+		FallbackProps: fallbackProps,
+		Slips:         slips.New(store, pub, func() time.Time { return curNow }),
+		Now:           func() time.Time { return curNow },
+		Logger:        zerolog.Nop(),
+	})
+
+	// Tick 1: seeds SCHEDULED anchor + first LIVE snapshot for slip, leg1, leg2.
+	require.NoError(t, svc.SyncLive(ctx, liveSlip.ID, week.ID))
+
+	snaps, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
+	require.NoError(t, err)
+	// 3 series (slip, leg1, leg2): slip & leg1 get anchor + LIVE (4 rows),
+	// leg2 (SCHEDULED) gets anchor only (1 row) -> 5 rows total.
+	require.Len(t, snaps, 5)
+	assert.Nil(t, snaps[0].LegID)
+	assert.Equal(t, "SCHEDULED", snaps[0].State)
+	assert.Equal(t, kickoff1.UTC(), snaps[0].RecordedAt)
+
+	schedSnaps, err := store.LiveProbSnapshotsForSlip(ctx, schedSlip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, schedSnaps, "scheduled-only slip must not record snapshots")
+
+	// Tick 2 (25s later, same score, tiny clock tick -> < 1% prob change): deduplicated.
+	curNow = curNow.Add(25 * time.Second)
+	g1Tiny := espnLiveGame("G1", "BUF", "KC", kickoff1, espn.Live, 14, 7)
+	g1Tiny.Period = new(2)
+	g1Tiny.Clock = new("9:55")
+	sb.setBoard(liveScoreboard(curNow, g1Tiny, g2Sched))
+	require.NoError(t, svc.SyncLive(ctx, liveSlip.ID, week.ID))
+
+	snapsAfterTinyTick, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
+	require.NoError(t, err)
+	assert.Len(t, snapsAfterTinyTick, 5, "sub-1% move in same state must be deduplicated")
+
+	// Tick 3 (2m later, BUF scores twice -> >= 1% prob change): writes new LIVE point.
+	curNow = curNow.Add(2 * time.Minute)
+	g1Swing := espnLiveGame("G1", "BUF", "KC", kickoff1, espn.Live, 28, 7)
+	g1Swing.Period = new(3)
+	g1Swing.Clock = new("8:00")
+	sb.setBoard(liveScoreboard(curNow, g1Swing, g2Sched))
+	require.NoError(t, svc.SyncLive(ctx, liveSlip.ID, week.ID))
+
+	snapsAfterSwing, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
+	require.NoError(t, err)
+	assert.Greater(t, len(snapsAfterSwing), 5, "meaningful probability swing must write new snapshot")
+
+	// Tick 4 (3h later, both games FINAL): SyncLive runs syncGrade and records CASHED snapshots.
+	curNow = curNow.Add(3 * time.Hour)
+	g1Final := espnLiveGame("G1", "BUF", "KC", kickoff1, espn.Final, 31, 17)
+	g2Final := espnLiveGame("G2", "MIA", "NYJ", kickoff2, espn.Final, 24, 10)
+	sb.setBoard(liveScoreboard(curNow, g1Final, g2Final))
+	require.NoError(t, svc.SyncLive(ctx, liveSlip.ID, week.ID))
+
+	snapsFinal, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
+	require.NoError(t, err)
+
+	lastBySeries := make(map[int64]db.LiveProbSnapshot)
+	for _, sn := range snapsFinal {
+		var key int64
+		if sn.LegID != nil {
+			key = *sn.LegID
+		}
+		lastBySeries[key] = sn
+	}
+	assert.Equal(t, "CASHED", lastBySeries[0].State)
+	assert.Equal(t, 10000, lastBySeries[0].ProbBps)
+	assert.Equal(t, "CASHED", lastBySeries[leg1.ID].State)
+	assert.Equal(t, "CASHED", lastBySeries[leg2.ID].State)
+
+	// Tick 5: another SyncLive must not duplicate terminal CASHED rows.
+	curNow = curNow.Add(time.Minute)
+	require.NoError(t, svc.SyncLive(ctx, liveSlip.ID, week.ID))
+	snapsAfterFinal, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
+	require.NoError(t, err)
+	assert.Len(t, snapsAfterFinal, len(snapsFinal), "terminal states must not be duplicated")
+
+	// Zero paid API calls across the entire live + grading lifecycle.
+	assert.Zero(t, lines.eventsCalls)
+	assert.Zero(t, lines.lineCalls)
+	assert.Zero(t, props.eventsCalls)
+	assert.Zero(t, props.propsCalls)
+	assert.Zero(t, fallbackProps.eventsCalls)
+	assert.Zero(t, fallbackProps.eventPropsCalls)
+	assert.Zero(t, fallbackProps.scopedCalls)
+}
+
+func TestSyncLiveWeekScopeRecordsAllLiveSlips(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+	ada, week, slip1 := seedGradeFixture(t, store)
+
+	slip2, err := store.CreateSlip(
+		ctx,
+		slip1.GroupID,
+		week.ID,
+		nil,
+		"Scheduled Slip",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{ada.ID},
+	)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 11, 8, 18, 30, 0, 0, time.UTC)
+	gLive := liveTestGame(week.ID, "G_LIVE", now.Add(-30*time.Minute), db.GameLive)
+	gLive.HomeTeam = "BUF"
+	gLive.AwayTeam = "KC"
+	gLive.HomeScore = new(10)
+	gLive.AwayScore = new(7)
+	gLive.Period = new(2)
+	gLive.Clock = new("4:00")
+	_, err = store.UpsertGame(ctx, gLive)
+	require.NoError(t, err)
+
+	gSched := liveTestGame(week.ID, "G_SCHED", now.Add(2*time.Hour), db.GameScheduled)
+	gSched.HomeTeam = "MIA"
+	gSched.AwayTeam = "NYJ"
+	_, err = store.UpsertGame(ctx, gSched)
+	require.NoError(t, err)
+
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID: slip1.ID, UserID: ada.ID, GameID: &gLive.ID,
+		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"), Odds: -150,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID: slip2.ID, UserID: ada.ID, GameID: &gSched.ID,
+		MarketType: "ML", Selection: "MIA ML", Team: new("MIA"), Odds: -120,
+	})
+	require.NoError(t, err)
+
+	svc := New(Deps{
+		Store:  store,
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	require.NoError(t, svc.SyncLive(ctx, 0, week.ID))
+
+	slip1Snaps, err := store.LiveProbSnapshotsForSlip(ctx, slip1.ID)
+	require.NoError(t, err)
+	assert.NotEmpty(t, slip1Snaps)
+
+	slip2Snaps, err := store.LiveProbSnapshotsForSlip(ctx, slip2.ID)
+	require.NoError(t, err)
+	assert.Empty(t, slip2Snaps)
+}
+
+func TestSyncGradeRecordsSettlementSnapshots(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+	ada, week, slip := seedGradeFixture(t, store)
+
+	now := time.Date(2026, 11, 8, 21, 0, 0, 0, time.UTC)
+	game := storedGame(week.ID, now.Add(-4*time.Hour))
+	game.Status = db.GameFinal
+	game.HomeTeam = "BUF"
+	game.AwayTeam = "KC"
+	game.HomeScore = new(20)
+	game.AwayScore = new(27)
+	game, err := store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: ada.ID, GameID: &game.ID,
+		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"), Odds: -120,
+	})
+	require.NoError(t, err)
+
+	lines := &fakeLines{}
+	props := &fakePropsClient{}
+	pub := &syncPublisher{}
+	svc := New(Deps{
+		Store:  store,
+		Lines:  lines,
+		Props:  props,
+		Slips:  slips.New(store, pub, func() time.Time { return now }),
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	changed, err := svc.syncGrade(ctx, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	gotLeg, err := store.LegByID(ctx, leg.ID)
+	require.NoError(t, err)
+	assert.Equal(t, parlay.Lost, gotLeg.Result)
+
+	snaps, err := store.LiveProbSnapshotsForSlip(ctx, slip.ID)
+	require.NoError(t, err)
+	// Anchor + BUSTED for both slip and leg -> 4 rows.
+	require.Len(t, snaps, 4)
+
+	var slipBusted, legBusted bool
+	for _, sn := range snaps {
+		if sn.LegID == nil && sn.State == "BUSTED" && sn.ProbBps == 0 {
+			slipBusted = true
+		}
+		if sn.LegID != nil && *sn.LegID == leg.ID && sn.State == "BUSTED" && sn.ProbBps == 0 {
+			legBusted = true
+		}
+	}
+	assert.True(t, slipBusted, "expected combined slip BUSTED snapshot")
+	assert.True(t, legBusted, "expected leg BUSTED snapshot")
+	assert.Zero(t, lines.eventsCalls)
+	assert.Zero(t, lines.lineCalls)
+	assert.Zero(t, props.eventsCalls)
+	assert.Zero(t, props.propsCalls)
+}

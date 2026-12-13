@@ -257,7 +257,7 @@ direct Go store and refresh integration tests)
       `internal/db/live_prob_snapshots.go` (`RecordLiveProbSnapshots` with pre-game anchor seeding and 100 bps /
       state-change deduplication, plus `LiveProbSnapshotsForSlip`), with unit tests in
       `internal/db/live_prob_snapshots_test.go` and schema documentation in `docs/reference/schema.md`.
-- [ ] Hook deduplicated snapshot capture into `internal/refresh/live.go` (`syncLive`) and `internal/refresh/grade.go`
+- [x] Hook deduplicated snapshot capture into `internal/refresh/live.go` (`syncLive`) and `internal/refresh/grade.go`
       (`syncGrade`) via `internal/refresh/live_snapshots.go` using `progress.EvaluateLeg` and `progress.EvaluateSlip`,
       with tests in `internal/refresh/live_snapshots_test.go` proving deduplication, settlement capture, and zero paid
       API calls.

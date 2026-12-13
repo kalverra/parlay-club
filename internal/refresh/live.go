@@ -168,6 +168,8 @@ func (s *Service) syncLive(ctx context.Context, slipID, weekID int64, now time.T
 		}
 	}
 
+	s.recordLiveSnapshots(ctx, slipID, resolvedWeekID, now)
+
 	return errors.Join(errs...)
 }
 
