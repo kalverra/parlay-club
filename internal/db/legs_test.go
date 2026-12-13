@@ -3,6 +3,7 @@ package db_test
 import (
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,17 +38,18 @@ func TestCreateLegStoresEveryField(t *testing.T) {
 	gameID := createTestGame(t, database, week, "401772001")
 
 	want := db.Leg{
-		SlipID:     slip.ID,
-		UserID:     ada.ID,
-		GameID:     &gameID,
-		MarketType: "PASS_YDS",
-		Selection:  "Josh Allen Over 245.5 Pass Yds",
-		Team:       new("BUF"),
-		PlayerName: new("Josh Allen"),
-		PlayerID:   new("3918298"),
-		Side:       new("OVER"),
-		Line:       new(245.5),
-		Odds:       -115,
+		SlipID:       slip.ID,
+		UserID:       ada.ID,
+		GameID:       &gameID,
+		MarketType:   "PASS_YDS",
+		Selection:    "Josh Allen Over 245.5 Pass Yds",
+		Team:         new("BUF"),
+		PlayerName:   new("Josh Allen"),
+		PlayerID:     new("3918298"),
+		Side:         new("OVER"),
+		Line:         new(245.5),
+		OriginalLine: new(240.5),
+		Odds:         -115,
 	}
 	leg, err := store.CreateLeg(t.Context(), want)
 	require.NoError(t, err)
@@ -112,6 +114,7 @@ func TestCreateLegLeavesOptionalFieldsNil(t *testing.T) {
 	assert.Nil(t, leg.PlayerID)
 	assert.Nil(t, leg.Side)
 	assert.Nil(t, leg.Line)
+	assert.Nil(t, leg.OriginalLine)
 }
 
 func TestLegsForSlipReturnsThemInAddedOrder(t *testing.T) {
@@ -351,4 +354,65 @@ func TestSetLegResultIfPendingDoesNotOverwrite(t *testing.T) {
 	assert.Equal(t, parlay.Won, stored.Result)
 	require.NotNil(t, stored.GradedBy)
 	assert.Equal(t, "auto", *stored.GradedBy)
+}
+
+func TestSyncLegLine(t *testing.T) {
+	t.Parallel()
+
+	store, database := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	bob := createUser(t, store, "Bob")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada, bob)
+	gameID := createTestGame(t, database, week, "401772001")
+
+	leg, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &gameID,
+		MarketType: "TOTAL",
+		Selection:  "MIA @ BUF Over 42.5",
+		Side:       new("OVER"),
+		Line:       new(42.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SetLegVote(t.Context(), leg.ID, bob.ID, 1, time.Now().UTC()))
+	_, err = database.ExecContext(t.Context(),
+		"UPDATE legs SET result = 'WON', graded_by = 'auto' WHERE id = ?", leg.ID)
+	require.NoError(t, err)
+
+	orig := 42.5
+	require.NoError(t, store.SyncLegLine(t.Context(), leg.ID, 41.5, "MIA @ BUF Over 41.5", -105, &orig))
+
+	updated, err := store.LegByID(t.Context(), leg.ID)
+	require.NoError(t, err)
+	require.NotNil(t, updated.Line)
+	assert.InDelta(t, 41.5, *updated.Line, 1e-9)
+	assert.Equal(t, "MIA @ BUF Over 41.5", updated.Selection)
+	assert.Equal(t, -105, updated.Odds)
+	require.NotNil(t, updated.OriginalLine)
+	assert.InDelta(t, 42.5, *updated.OriginalLine, 1e-9)
+	assert.Equal(t, parlay.Won, updated.Result, "result stays put")
+	require.NotNil(t, updated.GradedBy)
+	assert.Equal(t, "auto", *updated.GradedBy, "grader stays put")
+
+	votes, err := store.VotesForSlip(t.Context(), slip.ID)
+	require.NoError(t, err)
+	require.Len(t, votes, 1)
+	assert.Equal(t, 1, votes[0].Value, "votes stay put")
+
+	// Clearing original_line back to NULL when the line returns to its original value.
+	require.NoError(t, store.SyncLegLine(t.Context(), leg.ID, 42.5, "MIA @ BUF Over 42.5", -110, nil))
+	reverted, err := store.LegByID(t.Context(), leg.ID)
+	require.NoError(t, err)
+	require.NotNil(t, reverted.Line)
+	assert.InDelta(t, 42.5, *reverted.Line, 1e-9)
+	assert.Equal(t, "MIA @ BUF Over 42.5", reverted.Selection)
+	assert.Equal(t, -110, reverted.Odds)
+	assert.Nil(t, reverted.OriginalLine)
+
+	err = store.SyncLegLine(t.Context(), 404, 41.5, "MIA @ BUF Over 41.5", -110, &orig)
+	require.ErrorIs(t, err, db.ErrLegNotFound)
 }

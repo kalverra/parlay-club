@@ -23,27 +23,28 @@ const DefaultLegOdds = -110
 
 // Leg is one pick on a slip.
 type Leg struct {
-	ID         int64
-	SlipID     int64
-	UserID     int64
-	GameID     *string
-	MarketType string
-	Selection  string
-	Team       *string
-	PlayerName *string
-	PlayerID   *string
-	Side       *string
-	Line       *float64
-	Odds       int
-	Result     parlay.Result
-	GradedBy   *string
-	CreatedAt  time.Time
+	ID           int64
+	SlipID       int64
+	UserID       int64
+	GameID       *string
+	MarketType   string
+	Selection    string
+	Team         *string
+	PlayerName   *string
+	PlayerID     *string
+	Side         *string
+	Line         *float64
+	OriginalLine *float64
+	Odds         int
+	Result       parlay.Result
+	GradedBy     *string
+	CreatedAt    time.Time
 }
 
 // legColumns is the column list every leg query scans, in scanLeg order.
 const legColumns = `
 	id, slip_id, user_id, game_id, market_type, selection, team, player_name,
-	player_id, side, line, odds, result, graded_by, created_at`
+	player_id, side, line, original_line, odds, result, graded_by, created_at`
 
 // CreateLeg adds one pick to a slip. An odds value of 0 takes DefaultLegOdds,
 // and a new leg always starts PENDING. The returned leg has its stored ID and
@@ -57,8 +58,8 @@ func (s *Store) CreateLeg(ctx context.Context, leg Leg) (Leg, error) {
 	result, err := s.conn().ExecContext(ctx, `
 		INSERT INTO legs (
 			slip_id, user_id, game_id, market_type, selection, team, player_name,
-			player_id, side, line, odds
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			player_id, side, line, original_line, odds
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		leg.SlipID,
 		leg.UserID,
 		nullableString(leg.GameID),
@@ -69,6 +70,7 @@ func (s *Store) CreateLeg(ctx context.Context, leg Leg) (Leg, error) {
 		nullableString(leg.PlayerID),
 		nullableString(leg.Side),
 		nullableFloat(leg.Line),
+		nullableFloat(leg.OriginalLine),
 		odds,
 	)
 	if err != nil {
@@ -185,6 +187,40 @@ func (s *Store) UpdateLeg(ctx context.Context, leg Leg) (Leg, error) {
 	return s.LegByID(ctx, leg.ID)
 }
 
+// SyncLegLine updates a leg's line, selection, odds, and original_line after
+// an unplaced consensus line move without touching result, graded_by, or votes.
+// A missing leg wraps ErrLegNotFound.
+func (s *Store) SyncLegLine(
+	ctx context.Context,
+	legID int64,
+	line float64,
+	selection string,
+	odds int,
+	originalLine *float64,
+) error {
+	result, err := s.conn().ExecContext(ctx, `
+		UPDATE legs SET
+			line = ?, selection = ?, odds = ?, original_line = ?
+		WHERE id = ?`,
+		line,
+		selection,
+		odds,
+		nullableFloat(originalLine),
+		legID,
+	)
+	if err != nil {
+		return fmt.Errorf("sync leg line %d: %w", legID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("sync leg line %d: %w", legID, err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("sync leg line %d: %w", legID, ErrLegNotFound)
+	}
+	return nil
+}
+
 // PendingFinalLeg pairs a PENDING leg with the FINAL game it belongs to.
 type PendingFinalLeg struct {
 	Leg       Leg
@@ -201,7 +237,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT
 			l.id, l.slip_id, l.user_id, l.game_id, l.market_type, l.selection, l.team,
-			l.player_name, l.player_id, l.side, l.line, l.odds, l.result, l.graded_by, l.created_at,
+			l.player_name, l.player_id, l.side, l.line, l.original_line, l.odds, l.result, l.graded_by, l.created_at,
 			g.id, g.home_team, g.away_team, g.home_score, g.away_score
 		FROM legs l
 		JOIN games g ON g.id = l.game_id
@@ -217,18 +253,19 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 	out := make([]PendingFinalLeg, 0)
 	for rows.Next() {
 		var (
-			item      PendingFinalLeg
-			gameID    sql.NullString
-			team      sql.NullString
-			player    sql.NullString
-			playerID  sql.NullString
-			side      sql.NullString
-			line      sql.NullFloat64
-			result    string
-			gradedBy  sql.NullString
-			createdAt string
-			homeScore sql.NullInt64
-			awayScore sql.NullInt64
+			item         PendingFinalLeg
+			gameID       sql.NullString
+			team         sql.NullString
+			player       sql.NullString
+			playerID     sql.NullString
+			side         sql.NullString
+			line         sql.NullFloat64
+			originalLine sql.NullFloat64
+			result       string
+			gradedBy     sql.NullString
+			createdAt    string
+			homeScore    sql.NullInt64
+			awayScore    sql.NullInt64
 		)
 		if err := rows.Scan(
 			&item.Leg.ID,
@@ -242,6 +279,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 			&playerID,
 			&side,
 			&line,
+			&originalLine,
 			&item.Leg.Odds,
 			&result,
 			&gradedBy,
@@ -267,6 +305,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 		if line.Valid {
 			item.Leg.Line = &line.Float64
 		}
+		item.Leg.OriginalLine = nullableFloatPtr(originalLine)
 		item.Leg.Result = parlay.Result(result)
 		item.Leg.GradedBy = nullableStringPtr(gradedBy)
 		item.Leg.CreatedAt = parsed
@@ -353,16 +392,17 @@ func (s *Store) DeleteLeg(ctx context.Context, id int64) error {
 // scanLeg reads the columns legColumns selects, in order.
 func scanLeg(row rowScanner) (Leg, error) {
 	var (
-		leg       Leg
-		gameID    sql.NullString
-		team      sql.NullString
-		player    sql.NullString
-		playerID  sql.NullString
-		side      sql.NullString
-		line      sql.NullFloat64
-		result    string
-		gradedBy  sql.NullString
-		createdAt string
+		leg          Leg
+		gameID       sql.NullString
+		team         sql.NullString
+		player       sql.NullString
+		playerID     sql.NullString
+		side         sql.NullString
+		line         sql.NullFloat64
+		originalLine sql.NullFloat64
+		result       string
+		gradedBy     sql.NullString
+		createdAt    string
 	)
 	if err := row.Scan(
 		&leg.ID,
@@ -376,6 +416,7 @@ func scanLeg(row rowScanner) (Leg, error) {
 		&playerID,
 		&side,
 		&line,
+		&originalLine,
 		&leg.Odds,
 		&result,
 		&gradedBy,
@@ -396,6 +437,7 @@ func scanLeg(row rowScanner) (Leg, error) {
 	if line.Valid {
 		leg.Line = &line.Float64
 	}
+	leg.OriginalLine = nullableFloatPtr(originalLine)
 	leg.Result = parlay.Result(result)
 	leg.GradedBy = nullableStringPtr(gradedBy)
 	leg.CreatedAt = parsed

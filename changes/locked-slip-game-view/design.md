@@ -280,7 +280,7 @@ wired into `internal/refresh` odds upserts without altering placed tickets or vo
 Risk: medium (mutates `legs` rows on odds refresh; unit and integration tests verify consensus, single-book, split-book
 no-op, placed-freeze, kickoff-freeze, round-trip clear, and downstream grading against the synced line)
 
-- [ ] Add migration `internal/db/migrations/0035_leg_original_line.sql` (`original_line REAL`), wire `OriginalLine` into
+- [x] Add migration `internal/db/migrations/0035_leg_original_line.sql` (`original_line REAL`), wire `OriginalLine` into
       `db.Leg` queries and `Store.SyncLegLine` in `internal/db/legs.go` with tests in `internal/db/legs_test.go`, and
       update `docs/reference/schema.md`.
 - [ ] Add `syncUnplacedLegLines` (and token-safe selection line replacement) in `internal/refresh/leg_lines.go`, invoke

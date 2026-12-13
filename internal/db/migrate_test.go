@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 34
+const latestSchemaVersion = 35
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()

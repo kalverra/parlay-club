@@ -135,7 +135,9 @@ writer handle.
 - `0034_live_prob_snapshots.sql` creates `live_prob_snapshots` (`slip_id`, nullable `leg_id`, `recorded_at`, `prob_bps`,
   `state`, `clock_label`) with `ON DELETE CASCADE` on both foreign keys and `idx_live_prob_snapshots_slip_time` on
   `(slip_id, recorded_at, id)`.
-- Never edit an applied file. Add `0035_name.sql` and up.
+- `0035_leg_original_line.sql` adds nullable `original_line REAL` to `legs` so unplaced consensus line moves can record
+  the line at lock.
+- Never edit an applied file. Add `0036_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -410,9 +412,10 @@ CREATE TABLE legs (
   team        TEXT,                            -- ESPN abbreviation
   player_name TEXT,
   player_id   TEXT,                            -- ESPN athlete ID when matched
-  side        TEXT,                            -- TEAM, OVER, UNDER, YES
-  line        REAL,
-  odds        INTEGER NOT NULL DEFAULT -110,
+  side          TEXT,                            -- TEAM, OVER, UNDER, YES
+  line          REAL,
+  original_line REAL,                            -- line at lock before an unplaced consensus move
+  odds          INTEGER NOT NULL DEFAULT -110,
   result      TEXT NOT NULL DEFAULT 'PENDING', -- PENDING, NEEDS_GRADING, WON, LOST, PUSH, VOID
   graded_by   TEXT,                            -- 'auto' or a user name
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
