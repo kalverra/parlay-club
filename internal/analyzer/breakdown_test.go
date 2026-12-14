@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,10 +20,13 @@ func TestBuildChanceBreakdownZeroLegs(t *testing.T) {
 	assert.Empty(t, got.Steps)
 	assert.Zero(t, got.FairCombinedProb)
 	assert.Zero(t, got.ImpliedCombinedProb)
+	assert.Zero(t, got.AvgLegProb)
 	assert.Zero(t, got.CombinedBand)
 	assert.False(t, got.HasVigDrag)
 	assert.Empty(t, got.SteepestNote)
 	assert.Empty(t, got.VigNote)
+	assert.Empty(t, got.Compounding)
+	assert.Empty(t, got.Takeaway)
 	assert.Zero(t, got.RedCount)
 	assert.Zero(t, got.GreenCount)
 }
@@ -54,6 +58,12 @@ func TestBuildChanceBreakdownOneLeg(t *testing.T) {
 	assert.Empty(t, got.SteepestNote)
 	assert.False(t, got.HasVigDrag)
 	assert.Empty(t, got.VigNote)
+	assert.InDelta(t, expectedProb, got.AvgLegProb, 1e-9)
+	assert.Empty(t, got.Takeaway)
+	require.Len(t, got.Compounding, 4)
+	assert.True(t, got.Compounding[0].Current)
+	assert.Equal(t, 1, got.Compounding[0].Count)
+	assert.InDelta(t, expectedProb, got.Compounding[0].Prob, 1e-9)
 }
 
 func TestBuildChanceBreakdownTwoLegsFairVsImplied(t *testing.T) {
@@ -93,10 +103,12 @@ func TestBuildChanceBreakdownTwoLegsFairVsImplied(t *testing.T) {
 	assert.InDelta(t, p1, got.Steps[0].LegProb, 1e-9)
 	assert.InDelta(t, p1, got.Steps[0].CumulativeProb, 1e-9)
 	assert.False(t, got.Steps[0].IsSteepest)
+	assert.False(t, got.Steps[0].HasRedLint)
 
 	assert.InDelta(t, p2, got.Steps[1].LegProb, 1e-9)
 	assert.InDelta(t, p1*p2, got.Steps[1].CumulativeProb, 1e-9)
 	assert.True(t, got.Steps[1].IsSteepest)
+	assert.False(t, got.Steps[1].HasRedLint)
 	assert.InDelta(t, 1-p2, got.Steps[1].DropRatio, 1e-9)
 
 	assert.InDelta(t, p1*p2, got.FairCombinedProb, 1e-9)
@@ -218,7 +230,209 @@ func TestBuildChanceBreakdownSixLegsWithLintsAndUnpriced(t *testing.T) {
 	assert.True(t, got.Steps[4].IsSteepest, "Keon Coleman +260 has the steepest relative drop")
 	assert.Positive(t, got.RedCount, "fav spread + under in buf-mia trips a Red lint")
 	assert.Positive(t, got.GreenCount, "pass+rec stack in buf-mia trips a Green lint")
+	assert.True(t, got.Steps[0].HasRedLint, "fav spread leg in Red lint should be flagged")
+	assert.True(t, got.Steps[1].HasRedLint, "under leg in Red lint should be flagged")
+	assert.True(t, got.Steps[5].HasRedLint, "conflicting ML leg in Red lint should be flagged")
+	for i, step := range got.Steps {
+		assert.Equal(t, hitBand(step.LegProb), step.Band, "step %d per-leg band", i)
+		assert.NotZero(t, step.Odds, "step %d odds", i)
+	}
+	assert.Positive(t, got.Steps[4].PayoutShare)
+	assert.Positive(t, got.Steps[0].PriceScore)
+	assert.NotEmpty(t, got.Steps[0].PriceTag)
 	assertValueCopy(t, "6-leg steepest note", got.SteepestNote)
+}
+
+func TestBuildChanceBreakdownCompoundingWindow(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		legs       int
+		wantCounts []int
+	}{
+		{name: "1 leg", legs: 1, wantCounts: []int{1, 2, 3, 4}},
+		{name: "2 legs", legs: 2, wantCounts: []int{1, 2, 3, 4}},
+		{name: "3 legs", legs: 3, wantCounts: []int{1, 2, 3, 4}},
+		{name: "4 legs", legs: 4, wantCounts: []int{1, 2, 3, 4, 5}},
+		{name: "6 legs", legs: 6, wantCounts: []int{3, 4, 5, 6, 7}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			legs := make([]Leg, tc.legs)
+			review := SlipReview{Legs: make([]LegReport, tc.legs)}
+			for i := range tc.legs {
+				legs[i] = Leg{
+					ID:     int64(i + 1),
+					GameID: "g1",
+					Market: marketSpread,
+					Team:   "KC",
+					Side:   "TEAM",
+					Odds:   -110 - i*5,
+				}
+				prob := parlay.ImpliedProb(legs[i].Odds)
+				review.Legs[i] = LegReport{
+					LegID: legs[i].ID,
+					Hit:   HitChance{Prob: prob, Band: hitBand(prob), PayoutShare: 1.0 / float64(tc.legs)},
+				}
+			}
+
+			got := BuildChanceBreakdown(legs, review)
+			require.Len(t, got.Compounding, len(tc.wantCounts))
+			assert.GreaterOrEqual(t, len(got.Compounding), 4)
+			assert.LessOrEqual(t, len(got.Compounding), 5)
+
+			expectedAvg := math.Pow(got.FairCombinedProb, 1.0/float64(tc.legs))
+			assert.InDelta(t, expectedAvg, got.AvgLegProb, 1e-9)
+
+			currentCount := 0
+			for i, step := range got.Compounding {
+				assert.Equal(t, tc.wantCounts[i], step.Count)
+				assert.Equal(t, formatBreakdownPct(step.Prob), step.Percent)
+				assert.Equal(t, hitBand(step.Prob), step.Band)
+				if step.Count == tc.legs {
+					assert.True(t, step.Current)
+					assert.InDelta(t, got.FairCombinedProb, step.Prob, 1e-9)
+					assert.Equal(t, formatBreakdownPct(got.FairCombinedProb), step.Percent)
+					currentCount++
+				} else {
+					assert.False(t, step.Current)
+					assert.InDelta(t, math.Pow(got.AvgLegProb, float64(step.Count)), step.Prob, 1e-9)
+				}
+			}
+			assert.Equal(t, 1, currentCount, "exactly one compounding step should be marked Current")
+		})
+	}
+}
+
+func TestBuildChanceBreakdownTakeawayBranches(t *testing.T) {
+	t.Parallel()
+
+	assertNoOneIn := func(t *testing.T, label, text string) {
+		t.Helper()
+		assert.NotContains(t, strings.ToLower(text), "1 in", "%s must not use 1-in-N phrasing: %q", label, text)
+		assertValueCopy(t, label, text)
+	}
+
+	t.Run("single leg empty", func(t *testing.T) {
+		t.Parallel()
+		legs := []Leg{{ID: 1, GameID: "g1", Market: marketML, Team: "KC", Side: "TEAM", Odds: -200}}
+		review := SlipReview{Legs: []LegReport{{
+			LegID: 1,
+			Hit:   HitChance{Prob: 0.70, PayoutShare: 1.0},
+			Value: ValueGrade{Tag: PriceTagRipOff, Score: 75},
+		}}}
+		got := BuildChanceBreakdown(legs, review)
+		assert.Empty(t, got.Takeaway)
+	})
+
+	t.Run("chalk tax high prob low share", func(t *testing.T) {
+		t.Parallel()
+		legs := []Leg{
+			{ID: 1, GameID: "g1", Market: marketML, Team: "KC", Side: "TEAM", Odds: -400},
+			{ID: 2, GameID: "g2", Market: marketML, Team: "DAL", Side: "TEAM", Odds: 250},
+		}
+		review := SlipReview{Legs: []LegReport{
+			{LegID: 1, Hit: HitChance{Prob: 0.78, PayoutShare: 0.12}, Value: ValueGrade{Tag: PriceTagFair, Score: 86}},
+			{LegID: 2, Hit: HitChance{Prob: 0.28, PayoutShare: 0.88}, Value: ValueGrade{Tag: PriceTagGood, Score: 90}},
+		}}
+		got := BuildChanceBreakdown(legs, review)
+		assert.Contains(t, got.Takeaway, "adds 12% of the payout while still carrying 22% bust risk.")
+		assertNoOneIn(t, "chalk tax", got.Takeaway)
+	})
+
+	t.Run("chalk tax rip off at 65pct+", func(t *testing.T) {
+		t.Parallel()
+		legs := []Leg{
+			{ID: 1, GameID: "g1", Market: marketML, Team: "KC", Side: "TEAM", Odds: -250},
+			{ID: 2, GameID: "g2", Market: marketML, Team: "DAL", Side: "TEAM", Odds: 150},
+		}
+		review := SlipReview{Legs: []LegReport{
+			{
+				LegID: 1,
+				Hit:   HitChance{Prob: 0.66, PayoutShare: 0.28},
+				Value: ValueGrade{Tag: PriceTagRipOff, Score: 80},
+			},
+			{LegID: 2, Hit: HitChance{Prob: 0.40, PayoutShare: 0.72}, Value: ValueGrade{Tag: PriceTagGood, Score: 90}},
+		}}
+		got := BuildChanceBreakdown(legs, review)
+		assert.Contains(t, got.Takeaway, "adds 28% of the payout while still carrying 34% bust risk.")
+		assertNoOneIn(t, "chalk tax rip off", got.Takeaway)
+	})
+
+	t.Run("rip off leg", func(t *testing.T) {
+		t.Parallel()
+		legs := []Leg{
+			{ID: 1, GameID: "g1", Market: marketML, Team: "KC", Side: "TEAM", Odds: -110},
+			{ID: 2, GameID: "g2", Market: marketML, Team: "DAL", Side: "TEAM", Odds: 150},
+		}
+		review := SlipReview{Legs: []LegReport{
+			{LegID: 1, Hit: HitChance{Prob: 0.52, PayoutShare: 0.40}, Value: ValueGrade{Tag: PriceTagFair, Score: 86}},
+			{
+				LegID: 2,
+				Hit:   HitChance{Prob: 0.38, PayoutShare: 0.60},
+				Value: ValueGrade{Tag: PriceTagRipOff, Score: 81},
+			},
+		}}
+		got := BuildChanceBreakdown(legs, review)
+		assert.Contains(t, got.Takeaway, "is priced as a Rip Off — swapping it trims book hold.")
+		assertNoOneIn(t, "rip off leg", got.Takeaway)
+	})
+
+	t.Run("dominant long shot", func(t *testing.T) {
+		t.Parallel()
+		legs := []Leg{
+			{ID: 1, GameID: "g1", Market: marketML, Team: "KC", Side: "TEAM", Odds: -150},
+			{ID: 2, GameID: "g2", Market: marketML, Team: "BUF", Side: "TEAM", Odds: -140},
+			{ID: 3, GameID: "g3", Market: marketAnytimeTD, PlayerName: "CeeDee Lamb", Side: sideYes, Odds: 300},
+		}
+		review := SlipReview{Legs: []LegReport{
+			{LegID: 1, Hit: HitChance{Prob: 0.60, PayoutShare: 0.22}, Value: ValueGrade{Tag: PriceTagFair, Score: 86}},
+			{LegID: 2, Hit: HitChance{Prob: 0.58, PayoutShare: 0.23}, Value: ValueGrade{Tag: PriceTagFair, Score: 86}},
+			{LegID: 3, Hit: HitChance{Prob: 0.24, PayoutShare: 0.55}, Value: ValueGrade{Tag: PriceTagGood, Score: 90}},
+		}}
+		got := BuildChanceBreakdown(legs, review)
+		assert.Contains(
+			t,
+			got.Takeaway,
+			"CeeDee Lamb Anytime TD carries 55% of the payout — without it the ticket jumps from 8% to 35%.",
+		)
+		assertNoOneIn(t, "dominant long shot", got.Takeaway)
+	})
+
+	t.Run("leg count bloat", func(t *testing.T) {
+		t.Parallel()
+		legs := make([]Leg, 4)
+		reports := make([]LegReport, 4)
+		for i := range 4 {
+			legs[i] = Leg{ID: int64(i + 1), GameID: "g1", Market: marketSpread, Team: "KC", Side: "TEAM", Odds: -110}
+			reports[i] = LegReport{
+				LegID: int64(i + 1),
+				Hit:   HitChance{Prob: 0.52, PayoutShare: 0.25},
+				Value: ValueGrade{Tag: PriceTagFair, Score: 86},
+			}
+		}
+		got := BuildChanceBreakdown(legs, SlipReview{Legs: reports})
+		assert.Equal(t, "4 legs averaging 52% each lands at 7% — every extra leg compounds the risk.", got.Takeaway)
+		assertNoOneIn(t, "leg count bloat", got.Takeaway)
+	})
+
+	t.Run("balanced multi-leg", func(t *testing.T) {
+		t.Parallel()
+		legs := []Leg{
+			{ID: 1, GameID: "g1", Market: marketSpread, Team: "KC", Side: "TEAM", Odds: -110},
+			{ID: 2, GameID: "g2", Market: marketSpread, Team: "BUF", Side: "TEAM", Odds: -110},
+		}
+		review := SlipReview{Legs: []LegReport{
+			{LegID: 1, Hit: HitChance{Prob: 0.52, PayoutShare: 0.50}, Value: ValueGrade{Tag: PriceTagFair, Score: 86}},
+			{LegID: 2, Hit: HitChance{Prob: 0.52, PayoutShare: 0.50}, Value: ValueGrade{Tag: PriceTagFair, Score: 86}},
+		}}
+		got := BuildChanceBreakdown(legs, review)
+		assert.Equal(t, "Balanced 2-leg slip (~52% each) — cutting 1 leg lifts hit chance to 52%.", got.Takeaway)
+		assertNoOneIn(t, "balanced multi-leg", got.Takeaway)
+	})
 }
 
 func TestPreviewChanceStep(t *testing.T) {

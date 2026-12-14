@@ -10,29 +10,46 @@ import (
 
 const vigDragMinDiff = 0.015
 
-// ChanceStep is one priced leg's step in the pre-game hit-chance waterfall.
+// ChanceStep is one priced leg's step in the pre-game hit-chance breakdown.
 type ChanceStep struct {
 	LegID          int64
 	Label          string
+	Odds           int
 	LegProb        float64
 	CumulativeProb float64
 	DropRatio      float64
-	Band           int
+	Band           int // per-leg hitBand(LegProb) for dot tinting
+	PriceScore     int // ValueGrade.Score; 0 when ungraded
+	PriceTag       PriceTag
+	PayoutShare    float64 // HitChance.PayoutShare (0..1)
+	HasRedLint     bool    // leg appears in any LintRed finding
 	IsSteepest     bool
 }
 
-// ChanceBreakdown summarizes a slip's cumulative pre-game hit chance,
-// fair-vs-implied divergence, steepest drop-off, and construction drivers.
+// CompoundingStep is one leg-count entry in the compact compounding strip.
+type CompoundingStep struct {
+	Count   int
+	Prob    float64
+	Percent string // whole percent via formatBreakdownPct
+	Band    int
+	Current bool
+}
+
+// ChanceBreakdown summarizes a slip's pre-game hit chance, fair-vs-implied
+// divergence, leg-count compounding, takeaway, and construction drivers.
 type ChanceBreakdown struct {
 	Steps               []ChanceStep
 	FairCombinedProb    float64
 	ImpliedCombinedProb float64
+	AvgLegProb          float64 // geometric mean: FairCombinedProb^(1/N)
 	CombinedBand        int
 	HasVigDrag          bool
 	RedCount            int
 	GreenCount          int
 	SteepestNote        string
 	VigNote             string
+	Compounding         []CompoundingStep
+	Takeaway            string
 }
 
 // ChancePreview is a compact before/after hit-chance comparison for swapping
@@ -47,15 +64,22 @@ type ChancePreview struct {
 	DeltaPP       int
 }
 
-// BuildChanceBreakdown computes cumulative hit-chance steps in pick order,
-// fair vs. book-implied combined probability, steepest drop-off callout, and
+// BuildChanceBreakdown computes per-leg hit-chance and price-tag breakdown
+// steps in display order, fair vs. book-implied combined probability,
+// geometric-mean leg-count compounding, percentage-only takeaway copy, and
 // vig/lint driver counts from an already-computed SlipReview.
 func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 	var out ChanceBreakdown
+	redLegIDs := make(map[int64]bool)
 	for _, lint := range review.Lints {
 		switch lint.Severity {
 		case LintRed:
 			out.RedCount++
+			for _, id := range lint.LegIDs {
+				if id != 0 {
+					redLegIDs[id] = true
+				}
+			}
 		case LintGreen:
 			out.GreenCount++
 		}
@@ -98,10 +122,15 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		step := ChanceStep{
 			LegID:          leg.ID,
 			Label:          label,
+			Odds:           leg.Odds,
 			LegProb:        prob,
 			CumulativeProb: cumulative,
 			DropRatio:      dropRatio,
-			Band:           hitBand(cumulative),
+			Band:           hitBand(prob),
+			PriceScore:     report.Value.Score,
+			PriceTag:       report.Value.Tag,
+			PayoutShare:    report.Hit.PayoutShare,
+			HasRedLint:     leg.ID != 0 && redLegIDs[leg.ID],
 		}
 		out.Steps = append(out.Steps, step)
 
@@ -121,17 +150,19 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		}
 	}
 
-	if len(out.Steps) == 0 {
+	n := len(out.Steps)
+	if n == 0 {
 		return out
 	}
 
 	out.FairCombinedProb = cumulative
+	out.AvgLegProb = math.Pow(cumulative, 1.0/float64(n))
 	out.CombinedBand = hitBand(cumulative)
 	if hasImplied {
 		out.ImpliedCombinedProb = impliedCombined
 	}
 
-	if len(out.Steps) >= 2 && steepestIdx >= 0 {
+	if n >= 2 && steepestIdx >= 0 {
 		out.Steps[steepestIdx].IsSteepest = true
 		s := out.Steps[steepestIdx]
 		out.SteepestNote = formatSteepestNote(s.Label, steepestOdds, steepestPrev, s.CumulativeProb)
@@ -147,7 +178,95 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		)
 	}
 
+	out.Compounding = buildCompoundingSteps(n, out.FairCombinedProb, out.AvgLegProb)
+	out.Takeaway = buildBreakdownTakeaway(out.Steps, out.FairCombinedProb, out.AvgLegProb)
+
 	return out
+}
+
+func buildCompoundingSteps(n int, fairCombined, avgLegProb float64) []CompoundingStep {
+	start, end := 1, 4
+	switch {
+	case n == 4:
+		start, end = 1, 5
+	case n >= 5:
+		start, end = n-3, n+1
+	}
+	steps := make([]CompoundingStep, 0, end-start+1)
+	for count := start; count <= end; count++ {
+		prob := math.Pow(avgLegProb, float64(count))
+		if count == n {
+			prob = fairCombined
+		}
+		steps = append(steps, CompoundingStep{
+			Count:   count,
+			Prob:    prob,
+			Percent: formatBreakdownPct(prob),
+			Band:    hitBand(prob),
+			Current: count == n,
+		})
+	}
+	return steps
+}
+
+func buildBreakdownTakeaway(steps []ChanceStep, fairCombined, avgLegProb float64) string {
+	n := len(steps)
+	if n <= 1 {
+		return ""
+	}
+
+	for _, s := range steps {
+		isChalk := (s.LegProb >= 0.72 && s.PayoutShare > 0 && s.PayoutShare < 0.15) ||
+			(s.PriceTag == PriceTagRipOff && s.LegProb >= 0.65)
+		if isChalk {
+			return fmt.Sprintf(
+				"%s adds %s of the payout while still carrying %s bust risk.",
+				s.Label,
+				formatBreakdownPct(s.PayoutShare),
+				formatBreakdownPct(1.0-s.LegProb),
+			)
+		}
+	}
+
+	for _, s := range steps {
+		if s.PriceTag == PriceTagRipOff {
+			return s.Label + " is priced as a Rip Off — swapping it trims book hold."
+		}
+	}
+
+	lowest := steps[0]
+	for _, s := range steps[1:] {
+		if s.LegProb < lowest.LegProb {
+			lowest = s
+		}
+	}
+	if lowest.LegProb <= 0.35 && lowest.LegProb < avgLegProb-0.12 {
+		withoutProb := fairCombined / lowest.LegProb
+		return fmt.Sprintf(
+			"%s carries %s of the payout — without it the ticket jumps from %s to %s.",
+			lowest.Label,
+			formatBreakdownPct(lowest.PayoutShare),
+			formatBreakdownPct(fairCombined),
+			formatBreakdownPct(withoutProb),
+		)
+	}
+
+	if n >= 4 {
+		return fmt.Sprintf(
+			"%d legs averaging %s each lands at %s — every extra leg compounds the risk.",
+			n,
+			formatBreakdownPct(avgLegProb),
+			formatBreakdownPct(fairCombined),
+		)
+	}
+
+	withoutOne := math.Pow(avgLegProb, float64(n-1))
+	return fmt.Sprintf(
+		"Balanced %d-leg slip (~%s each) — cutting 1 leg lifts hit chance to %s.",
+		n,
+		formatBreakdownPct(avgLegProb),
+		formatBreakdownPct(withoutOne),
+	)
 }
 
 // PreviewChanceStep computes the before/after hit-chance summary when adding
