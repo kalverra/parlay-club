@@ -82,4 +82,15 @@ func TestFairProbsForLegsMatchesReviewSlip(t *testing.T) {
 	assert.Greater(t, fromOdds[1], parlay.ImpliedProb(-140)+0.005)
 	// Leg 4 has no game and falls back to implied prob.
 	assert.InDelta(t, parlay.ImpliedProb(-110), fromOdds[4], 1e-9)
+
+	// Reusing FairProbResolver across multiple leg slices matches FairProbsForLegs.
+	resolver := analyzer.NewFairProbResolver(odds)
+	for _, l := range legs {
+		single := resolver.ForLegs([]db.Leg{l})
+		require.Len(t, single, 1)
+		assert.InDelta(t, fromOdds[l.ID], single[l.ID], 1e-9, "resolver leg %d", l.ID)
+	}
+	assert.Nil(t, resolver.ForLegs(nil))
+	var nilResolver *analyzer.FairProbResolver
+	assert.Nil(t, nilResolver.ForLegs(nil))
 }

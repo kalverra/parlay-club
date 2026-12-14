@@ -175,3 +175,7 @@ Risk: low (bounded adjustments with zero schema or API impact, fully exercised b
       observed-pace blending (`0%–20%` weight, clamped `0.4×–1.8×`) in `internal/progress/progress.go`, update
       `docs/reference/odds-math.md`, and add unit tests in `internal/progress/progress_test.go` and
       `internal/progress/props_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

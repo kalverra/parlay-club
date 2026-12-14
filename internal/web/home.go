@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -132,6 +133,7 @@ type groupOverviewInput struct {
 	NextWeek     *db.Week
 	WeekSlips    []groupOverviewSlip
 	WeekGames    []db.Game
+	WeekOdds     []db.Odds
 	RecentSlips  []db.RecentSlipRow
 	RecordSeason int
 	GradedSlips  []db.GradedSlip
@@ -147,6 +149,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		next slips.Next
 	}
 
+	fairResolver := analyzer.NewFairProbResolver(in.WeekOdds)
 	spotlightItems := make([]spotlightItem, 0, len(in.WeekSlips))
 	spotlightIDs := make(map[int64]bool, len(in.WeekSlips))
 	for _, ws := range in.WeekSlips {
@@ -159,7 +162,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			deadline = newDeadlineView(in.WeekGames, *next.Deadline)
 		}
 		placedCount, progress := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
-		_, slipProg := evaluateSlipProgress(ws.Legs, in.WeekGames, nil)
+		_, slipProg := evaluateSlipProgress(ws.Legs, in.WeekGames, fairResolver.ForLegs(ws.Legs))
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
 		switch next.Step {
@@ -534,6 +537,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var weekGames []db.Game
+	var weekOdds []db.Odds
 	var weekSlips []groupOverviewSlip
 	if activeWeek != nil {
 		page.WeekLabel = weekLabel(*activeWeek)
@@ -548,6 +552,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		weekSlips = make([]groupOverviewSlip, 0, len(groupSlips))
+		hasLegs := false
 		for _, slip := range groupSlips {
 			members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 			if err != nil {
@@ -559,12 +564,22 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 				h.serverError(w, err)
 				return
 			}
+			if len(legs) > 0 {
+				hasLegs = true
+			}
 			weekSlips = append(weekSlips, groupOverviewSlip{
 				Slip:    slip,
 				Week:    *activeWeek,
 				Members: members,
 				Legs:    legs,
 			})
+		}
+		if hasLegs {
+			weekOdds, err = h.deps.Store.OddsForWeek(ctx, activeWeek.ID)
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
 		}
 	}
 
@@ -602,6 +617,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		NextWeek:     nextWeek,
 		WeekSlips:    weekSlips,
 		WeekGames:    weekGames,
+		WeekOdds:     weekOdds,
 		RecentSlips:  recentSlips,
 		RecordSeason: recordSeason,
 		GradedSlips:  gradedSlips,

@@ -423,4 +423,85 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		require.Len(t, page.Schedules, 1)
 		require.Len(t, page.Members, 1)
 	})
+
+	t.Run("spotlight live chance uses de-vigged fair probability when week odds are provided", func(t *testing.T) {
+		t.Parallel()
+
+		gameID := "2026-w10-buf-kc"
+		period := 2
+		clock := "10:00"
+		homeScore := 7
+		awayScore := 7
+		liveGames := []db.Game{
+			{
+				ID:        gameID,
+				WeekID:    10,
+				AwayTeam:  "BUF",
+				HomeTeam:  "KC",
+				Kickoff:   now.Add(-45 * time.Minute),
+				Status:    db.GameLive,
+				Period:    &period,
+				Clock:     &clock,
+				HomeScore: &homeScore,
+				AwayScore: &awayScore,
+			},
+		}
+		liveSlip := db.Slip{
+			ID:            401,
+			GroupID:       1,
+			WeekID:        10,
+			Name:          "Week 10 Live",
+			SlateScope:    db.SlateScopeSundayMain,
+			LegsPerMember: 1,
+			Status:        db.SlipLocked,
+			CreatedAt:     now.Add(-2 * time.Hour),
+		}
+		legs := []db.Leg{
+			{
+				ID:         1,
+				SlipID:     liveSlip.ID,
+				UserID:     ada.ID,
+				GameID:     new(gameID),
+				MarketType: "ML",
+				Team:       new("BUF"),
+				Side:       new("TEAM"),
+				Odds:       -110,
+				Selection:  "BUF ML",
+			},
+		}
+		weekOdds := []db.Odds{
+			{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -180, FetchedAt: now},
+			{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "KC", Side: "TEAM", Price: 160, FetchedAt: now},
+		}
+
+		baseIn := groupOverviewInput{
+			Group:      group,
+			ActiveWeek: &week10,
+			WeekGames:  liveGames,
+			WeekSlips: []groupOverviewSlip{
+				{
+					Slip:    liveSlip,
+					Week:    week10,
+					Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
+					Legs:    legs,
+				},
+			},
+			ViewerID: ada.ID,
+			Now:      now,
+		}
+
+		withoutOdds := buildGroupOverviewPage(baseIn)
+		require.Len(t, withoutOdds.Spotlight, 1)
+		assert.Equal(t, "52%", withoutOdds.Spotlight[0].Live.PreGameChance)
+		assert.Equal(t, "52%", withoutOdds.Spotlight[0].Live.LiveChance)
+
+		withOddsIn := baseIn
+		withOddsIn.WeekOdds = weekOdds
+		withOdds := buildGroupOverviewPage(withOddsIn)
+		require.Len(t, withOdds.Spotlight, 1)
+		assert.True(t, withOdds.Spotlight[0].Live.Show)
+		assert.Equal(t, "63%", withOdds.Spotlight[0].Live.PreGameChance)
+		assert.Equal(t, "61%", withOdds.Spotlight[0].Live.LiveChance)
+		assert.NotEqual(t, withoutOdds.Spotlight[0].Live.LiveChance, withOdds.Spotlight[0].Live.LiveChance)
+	})
 }

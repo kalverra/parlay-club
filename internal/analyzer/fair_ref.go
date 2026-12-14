@@ -213,18 +213,31 @@ func FairProbsFromReview(review SlipReview) map[int64]float64 {
 	return out
 }
 
-// FairProbsForLegs resolves each leg's pre-game HitChance.Prob from cached
-// odds using the same de-vigged FairRef rules as ReviewSlip. Legs without a
-// sharp, consensus, or two-way benchmark fall back to parlay.ImpliedProb(leg.Odds).
-func FairProbsForLegs(legs []db.Leg, odds []db.Odds) map[int64]float64 {
+// FairProbResolver caches pre-built sharp benchmark maps for a week's odds so
+// callers evaluating multiple slips avoid rebuilding benchmarks per slip.
+type FairProbResolver struct {
+	sharpByGame     map[string]map[SharpKey]SharpQuote
+	sharpLineByGame map[string]map[SharpLineKey]SharpQuote
+}
+
+// NewFairProbResolver indexes odds once for resolving leg fair probabilities
+// across multiple slips in the same week.
+func NewFairProbResolver(odds []db.Odds) *FairProbResolver {
+	if len(odds) == 0 {
+		return &FairProbResolver{}
+	}
+	return &FairProbResolver{
+		sharpByGame:     BuildSharpBenchmarks(odds),
+		sharpLineByGame: BuildSharpLineBenchmarks(odds),
+	}
+}
+
+// ForLegs resolves each leg's pre-game HitChance.Prob using the cached sharp
+// benchmarks, falling back to parlay.ImpliedProb(leg.Odds) when no benchmark
+// matches.
+func (r *FairProbResolver) ForLegs(legs []db.Leg) map[int64]float64 {
 	if len(legs) == 0 {
 		return nil
-	}
-	var sharpByGame map[string]map[SharpKey]SharpQuote
-	var sharpLineByGame map[string]map[SharpLineKey]SharpQuote
-	if len(odds) > 0 {
-		sharpByGame = BuildSharpBenchmarks(odds)
-		sharpLineByGame = BuildSharpLineBenchmarks(odds)
 	}
 	out := make(map[int64]float64, len(legs))
 	for _, leg := range legs {
@@ -235,10 +248,10 @@ func FairProbsForLegs(legs []db.Leg, odds []db.Odds) map[int64]float64 {
 		hasGame := gameID != ""
 		var game Game
 		if hasGame {
-			game = Game{
-				ID:          gameID,
-				Sharp:       sharpByGame[gameID],
-				SharpByLine: sharpLineByGame[gameID],
+			game = Game{ID: gameID}
+			if r != nil {
+				game.Sharp = r.sharpByGame[gameID]
+				game.SharpByLine = r.sharpLineByGame[gameID]
 			}
 		}
 		chance := hitChanceFor(LegFromDB(leg, ""), game, hasGame)
@@ -247,4 +260,14 @@ func FairProbsForLegs(legs []db.Leg, odds []db.Odds) map[int64]float64 {
 		}
 	}
 	return out
+}
+
+// FairProbsForLegs resolves each leg's pre-game HitChance.Prob from cached
+// odds using the same de-vigged FairRef rules as ReviewSlip. Legs without a
+// sharp, consensus, or two-way benchmark fall back to parlay.ImpliedProb(leg.Odds).
+func FairProbsForLegs(legs []db.Leg, odds []db.Odds) map[int64]float64 {
+	if len(legs) == 0 {
+		return nil
+	}
+	return NewFairProbResolver(odds).ForLegs(legs)
 }

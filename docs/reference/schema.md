@@ -13,36 +13,10 @@ budget:
 
 ## Summary
 
-One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses. `0001_init.sql` creates the
-tables, including groups, their members, and `slips.group_id`. `0002_google_identity.sql` rebuilds `users` to add Google
-identity columns and drop the unique name rule. `0003_api_archive.sql` adds the raw response archive, `api_bodies` and
-`api_responses`; see [Archive](../concepts/archive.md). `0004_odds_links.sql` adds each book's deep link and selection
-ID to `odds`, and `0005_odds_event_sid.sql` adds the book's own event ID. `0007_props_research.sql` adds
-`roster_players` and `player_gamelogs` for props research. `0008_leg_votes.sql` adds `leg_votes`, the up and down votes
-members cast on each other's legs. `0011_logos_portraits.sql` adds `home_logo` and `away_logo` to `games` and
-`headshot_url` to `roster_players`. `0012_nflverse_signals.sql` adds `nflverse_player_ids`, `nflverse_team_weeks`, and
-`nflverse_player_weeks` for nflverse team efficiency, player usage, and snap-count signals. `0013_canonical_players.sql`
-(paired with the `Migrate` backfill hook) refreshes `roster_players.norm_name`, deduplicates colliding `odds` rows onto
-canonical `player_name` and `team` values, and backfills missing `legs.player_id` and `legs.team` values.
-`0014_roster_injuries.sql` adds `injury_status` and `injury_date` to `roster_players`. `0015_research_context.sql` adds
-`games_json` to `player_gamelogs` and adds opponent, player name, position, passing/rushing/receiving/kicking stat
-columns, and `idx_nflverse_player_weeks_opp_pos` to `nflverse_player_weeks`. `0018_live_game_state.sql` adds nullable
-`period`, `clock`, and `boxscore_json` columns to `games`. `0019_v2_opportunity_signals.sql` adds expected opportunity,
-`carry_share`, and `cpoe` columns to `nflverse_player_weeks`. `0020_push.sql` adds `push_subscriptions` and `push_log`.
-`0021_reminder_tasks.sql` adds `reminder_tasks`. `0022_prune_bulk_archive.sql` deletes historical bulk-dataset rows from
-`api_responses` and prunes orphaned `api_bodies` rows. `0023_reminder_checkpoints.sql` recreates `reminder_tasks` keyed
-by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkpoints (`15m`, `5m`, `2m`, `1m`).
-`0024_wager_protection_fee.sql` adds `protection_fee_pct` to `wagers`. `0026_slip_placed.sql` adds `placed_at` to
-`slip_members`. `0027_slip_share_token.sql` adds `share_token` to `slips`. `0028_player_name_aliases.sql` adds
-`nflverse_player_aliases` for normalized nflverse name variants keyed by ESPN athlete ID. `0030_eval_snapshots.sql` adds
-`eval_snapshots` to persist cached market-wide evaluation reports across cold starts. `0032_schedule_skips.sql` adds
-`group_slip_schedule_skips` to record skipped recurring slip weeks when a recurring slip is deleted.
-`0033_compact_archive_and_settled_data.sql` compacts historical archive rows, prunes prior-week `FINAL` `odds` and
-`games.injuries_json`, and drops the leftover `lost_and_found` table. `0034_live_prob_snapshots.sql` adds
-`live_prob_snapshots` for deduplicated live hit-chance history per slip and leg. `0035_leg_original_line.sql` adds
-`original_line` to `legs` to record the prior line before an unplaced line move. `0036_live_prob_event_note.sql` adds
-nullable `event_note` to `live_prob_snapshots` to record concise movement-cause notes. `0037_game_timeouts.sql` adds
-nullable `home_timeouts` and `away_timeouts` to `games`.
+One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
+nflverse signals, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the raw response archive
+([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/` (versions `0001`
+through `0037`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -74,7 +48,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 36 with every table below.
+- A fresh database ends at version 37 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and

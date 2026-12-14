@@ -62,11 +62,12 @@ With no params it returns the current week. For a specific week: `?seasontype={2
 | `events[].status.type.state`                                     | `pre` → `SCHEDULED`, `in` → `LIVE`, `post` → `FINAL`                     |
 | `events[].status.period`                                         | `period` (live quarter/overtime period, `NULL` unless `LIVE`)            |
 | `events[].status.displayClock`, `status.type.name`, `shortDetail`| `clock` (live clock or break label like `"Halftime"`, `NULL` unless `LIVE`) |
+| `events[].competitions[0].situation.homeTimeouts`, `awayTimeouts`| `home_timeouts`, `away_timeouts` (clamped `0..3`, `NULL` unless `LIVE`)  |
 
 - Keep all events returned on the scoreboard regardless of day of week (Thursday, Black Friday, Saturday, Sunday,
   Monday, Christmas Wednesday, etc.).
-- A scheduled game has no score, even when ESPN sends a placeholder zero. `Period` and `Clock` are populated only for
-  `LIVE` games (`nil` for `SCHEDULED` and `FINAL`).
+- A scheduled game has no score, even when ESPN sends a placeholder zero. `Period`, `Clock`, `HomeTimeouts`, and
+  `AwayTimeouts` are populated only for `LIVE` games (`nil` for `SCHEDULED` and `FINAL`).
 - An unknown event state is an error, not a guess.
 - Upsert the week and each game; never delete them, so a flexed game keeps its ID. Rerunning a sync with the same
   response leaves every row, including `updated_at`, unchanged.

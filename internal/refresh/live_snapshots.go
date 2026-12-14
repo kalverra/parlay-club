@@ -45,12 +45,13 @@ func (s *Service) recordLiveSnapshots(ctx context.Context, slipID, weekID int64,
 	if err != nil {
 		s.logger.Warn().Err(err).Int64("week_id", weekID).Msg("list odds for live prob snapshots")
 	}
+	fairResolver := analyzer.NewFairProbResolver(odds)
 
 	for _, swl := range slipsWithLegs {
 		if len(swl.Legs) == 0 {
 			continue
 		}
-		fairProbs := analyzer.FairProbsForLegs(swl.Legs, odds)
+		fairProbs := fairResolver.ForLegs(swl.Legs)
 		s.recordSlipSnapshots(ctx, swl.Slip.ID, swl.Legs, gameByID, boxByGame, fairProbs, now, true)
 	}
 }
@@ -64,9 +65,9 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 	}
 
 	type weekIndex struct {
-		games map[string]*db.Game
-		boxes map[string]*espn.BoxScore
-		odds  []db.Odds
+		games        map[string]*db.Game
+		boxes        map[string]*espn.BoxScore
+		fairResolver *analyzer.FairProbResolver
 	}
 	weeks := make(map[int64]weekIndex)
 
@@ -97,11 +98,15 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 			if err != nil {
 				s.logger.Warn().Err(err).Int64("week_id", slip.WeekID).Msg("load odds for live prob snapshots")
 			}
-			idx = weekIndex{games: gameByID, boxes: boxByGame, odds: odds}
+			idx = weekIndex{
+				games:        gameByID,
+				boxes:        boxByGame,
+				fairResolver: analyzer.NewFairProbResolver(odds),
+			}
 			weeks[slip.WeekID] = idx
 		}
 
-		fairProbs := analyzer.FairProbsForLegs(legs, idx.odds)
+		fairProbs := idx.fairResolver.ForLegs(legs)
 		s.recordSlipSnapshots(ctx, slipID, legs, idx.games, idx.boxes, fairProbs, now, requireLive)
 	}
 }
