@@ -365,9 +365,10 @@ const (
 	maxScriptMult = 1.25
 )
 
-// scriptMultiplier returns a bounded game-script multiplier in [0.75, 1.25]
-// for player props based on the player's team margin and regulation period.
-// Returns 1.0 in Q1, OT, or for non-scripted markets.
+// scriptMultiplier returns a game-script multiplier for player props based on
+// the player's team margin and regulation period. Base script adjustments are
+// bounded to [0.75, 1.25], and Q4 blowouts (|margin| >= 21) apply a starter-pull
+// dampener. Returns 1.0 in Q1, OT, or for non-scripted markets.
 func scriptMultiplier(market string, teamMargin, period int) float64 {
 	var stageWeight float64
 	switch period {
@@ -407,7 +408,32 @@ func scriptMultiplier(market string, teamMargin, period int) float64 {
 		}
 	}
 
-	return clamp(mult, minScriptMult, maxScriptMult)
+	return clamp(mult, minScriptMult, maxScriptMult) * blowoutDampener(market, teamMargin, period)
+}
+
+// blowoutDampener scales down remaining Q4 production when a lopsided margin
+// makes starter pulls likely. Overtime and Q1-Q3 return 1.0.
+func blowoutDampener(market string, teamMargin, period int) float64 {
+	if period != 4 {
+		return 1.0
+	}
+	if teamMargin <= -24 {
+		return 0.65
+	}
+	if teamMargin < 21 {
+		return 1.0
+	}
+	switch market {
+	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
+		return 0.60
+	case "PASS_YDS", "PASS_TDS", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS":
+		if teamMargin >= 28 {
+			return 0.25
+		}
+		return 0.40
+	default:
+		return 1.0
+	}
 }
 
 // scoringPropBoost returns the situational scoring boost for a player prop when

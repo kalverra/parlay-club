@@ -247,9 +247,11 @@ keeps the median implied price and the median two-way hold instead of the fair p
 ## Live progress and hit probability
 
 `internal/progress` evaluates live leg and parlay progress deterministically without network calls or live odds feeds.
-Every live market anchors to the leg's pre-game implied probability `preProb = parlay.ImpliedProb(leg.Odds)`, clamped to
-`p0 ∈ [0.02, 0.98]` (defaulting to `0.50` when odds are missing or invalid). As remaining game time approaches `0`, live
-probability converges toward `0` or `1`, clamped to `[0.01, 0.99]` while a leg is still `LIVE`.
+Every live market anchors to the leg's pre-game probability `preProb`—either `EvalOptions.FairProb` when strictly in
+`(0, 1)` (passed via `EvaluateLegWithOptions` from the analyzer's de-vigged fair reference) or
+`parlay.ImpliedProb(leg.Odds)` as a fallback—clamped to `p0 ∈ [0.02, 0.98]` (defaulting to `0.50` when odds are missing
+or invalid). As remaining game time approaches `0`, live probability converges toward `0` or `1`, clamped to
+`[0.01, 0.99]` while a leg is still `LIVE`.
 
 ### Time remaining
 
@@ -319,18 +321,27 @@ pct      = liveProb × 100
 For monotonic markets, `cur > line` while `LIVE` settles early: `OVER` becomes `CASHED` (`1.0`, `100%`) and `UNDER`
 becomes `BUSTED` (`0.0`, `0%`). Yardage markets can lose yards on negative plays, so they stay `LIVE` until `FINAL`;
 once `cur > line`, `σ_rem` is capped at `5.0 × √remFrac` so the symmetric normal tail does not overstate the chance of
-losing double-digit net yards over the rest of the game. Otherwise, with `script_mult = 1.0` for game totals and
-`μ_delta` from `ep_delta` (`TOTAL`/`TEAM_TOTAL`) or `scoringPropBoost` (`KICKER_PTS`):
+losing double-digit net yards over the rest of the game. Otherwise, with `elapsed = 1 - remFrac`, `script_mult = 1.0`
+for game totals, and `μ_delta` from `ep_delta` (`TOTAL`/`TEAM_TOTAL`) or `scoringPropBoost` (`KICKER_PTS`),
+`blendObservedPace` blends up to `20%` of the observed pace into `μ_full` after Q1 (`elapsed ≥ 0.25`, ramping linearly
+to `20%` at `elapsed = 0.75`, with observed pace clamped to `[0.4 × μ_full, 1.8 × μ_full]`):
 
 ```text
+pace(μ_full):
+  if elapsed < 0.25 or μ_full ≤ 0: μ_eff = μ_full
+  else:
+    obs_full = clamp(cur / elapsed, 0.4 × μ_full, 1.8 × μ_full)
+    w        = 0.20 × clamp((elapsed - 0.25) / 0.50, 0, 1)
+    μ_eff    = (1 - w) × μ_full + w × obs_full
+
 OVER:
   μ_full   = line + σ_full × Φ⁻¹(p0)
-  μ_rem    = μ_full × rem_eff × script_mult + μ_delta
+  μ_rem    = pace(μ_full) × rem_eff × script_mult + μ_delta
   liveProb = clamp(Φ((cur + μ_rem - line) / σ_rem), 0.01, 0.99)
   pct      = clamp(cur / line × 100, 0, 100)
 UNDER:
   μ_full   = line - σ_full × Φ⁻¹(p0)
-  μ_rem    = μ_full × rem_eff × script_mult + μ_delta
+  μ_rem    = pace(μ_full) × rem_eff × script_mult + μ_delta
   liveProb = clamp(Φ((line - cur - μ_rem) / σ_rem), 0.01, 0.99)
   pct      = clamp((line - cur) / line × 100, 0, 100)
 ```
@@ -368,18 +379,23 @@ baseline models above without changing `RemainingFraction` or `GameProgressPct` 
   - `TEAM_TOTAL`: `ep_delta = clamp(ep - 1.0, -1.5, +4.5)` when the leg's team has possession, `0` otherwise.
 - **Q4 clock bleed (`effectiveRemainingFraction`):** Active only in regulation Q4 with `clockSec ≤ 180` and a non-zero
   score margin (disabled in Q1–Q3 and OT). Multi-score leads (`|margin| ≥ 9`) ramp `bleedFactor` from `1.0` at `180s`
-  down to `0.35` at `≤ 90s` (`0.25` with leader possession); one-score leads (`1..8`) with leader possession ramp from
-  `1.0` at `75s` down to `0.30` at `≤ 40s`. `rem_eff = clamp(remFrac × bleedFactor, 0.005, 1.0)`.
+  down to `0.35` at `≤ 90s` (`0.25` with leader possession); one-score leads (`1..8`) with leader possession ramp down
+  to `0.30` using the trailing defense's remaining timeouts (`120s → 95s` with `0` timeouts, `95s → 65s` with `1`, or
+  `75s → 40s` with `2+` or unknown). `rem_eff = clamp(remFrac × bleedFactor, 0.005, 1.0)`.
 - **Player-prop game script (`scriptMultiplier`):** Resolves the player's team from `leg.Team`, `player.TeamAbbrev`, or
   `db.StripPlayerTag(leg.PlayerName)` (neutral `1.0` if unresolved or in OT). Scales remaining rates within
   `[0.75, 1.25]` using `m = clamp(teamMargin / 14, -1, 1)` and regulation stage weights (`0` in Q1, `0.35` in Q2, `0.75`
-  in Q3, `1.0` in Q4):
+  in Q3, `1.0` in Q4), then applies `blowoutDampener` in Q4 when `|teamMargin| ≥ 21`:
   - `PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS`: `1.0 - 0.22 × stageWeight × m` (up when trailing, down when
     leading).
   - `RUSH_YDS`, `RUSH_ATT`: `1.0 + 0.22 × stageWeight × m` (up when leading, down when trailing).
   - `RUSH_REC_YDS`: `1.0` (pass and rush scripts offset).
   - `ANYTIME_TD`: `0.85` when leading by `≥ 14` in Q4; `KICKER_PTS`: `0.75` when trailing by `≥ 10` in Q4 and `1.10`
     when leading `1..13` in Q4.
+  - **Q4 blowout starter-pull dampener (`blowoutDampener`):** In regulation Q4, leads of `21..27` multiply by `0.40` and
+    leads of `28+` multiply by `0.25` for passing, receiving, and scoring props (`PASS_YDS`, `PASS_TDS`, `REC_YDS`,
+    `RECEPTIONS`, `ANYTIME_TD`, `KICKER_PTS`); leads of `21+` multiply by `0.60` for rushing/scrimmage props
+    (`RUSH_YDS`, `RUSH_ATT`, `RUSH_REC_YDS`); deficits of `24+` multiply by `0.65`. Q1–Q3 and OT stay `1.0`.
 - **Red-zone and FG-range boosts (`scoringPropBoost`):** Active only when the player's team has possession outside
   kickoff:
   - `ANYTIME_TD`: inside opponent 20 on downs 1–3 (or 4th & `≤ 2`), adds proportional `rz_share ∈ [0.08, 0.24]` (halved
@@ -477,6 +493,7 @@ P/L on slips where a person logged a wager.
 | `RemainingFraction(status db.GameStatus, period *int, clock *string) float64` | Fraction of regulation remaining in `[0, 1]` (up to `0.167` in OT). |
 | `ClockLabel(status db.GameStatus, period *int, clock *string) string`     | Compact clock display (`"Q3 8:42"`, `"Halftime"`, `"Final"`, etc.).     |
 | `EvaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress`  | Live or settled progress, `GameProgressPct`, tone, stat/clock labels, hit probability, and `ProbDelta`/`ProbTrend`. |
+| `EvaluateLegWithOptions(leg db.Leg, game *db.Game, box *espn.BoxScore, opts EvalOptions) LegProgress` | Same as `EvaluateLeg`, with `EvalOptions.FairProb` override for pre-game anchor. |
 | `EvaluateSlip(legs []LegProgress) SlipProgress`                           | Combined parlay progress, summary, `ScheduledCount`, hit probability, and `ProbDelta`/`ProbTrend`. |
 | `BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChartInput) SlipChart` | Pure `320×112` clamped monotone cubic `<path>` geometry, annotations, settlement/swing markers, scrub points, compressed window breaks, and `0–100%` leg overlays. |
 | `BuildLegSparkline(preGameProb float64, tone string, points []ProbPoint) LegSparkline` | Pure `56×18` clamped monotone cubic `<path>` `d` string and pre-game baseline on a `0–100%` axis for one leg. |

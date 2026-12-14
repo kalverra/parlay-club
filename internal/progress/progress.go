@@ -41,6 +41,12 @@ const (
 	trendUp           = "up"
 	trendDown         = "down"
 	trendFlat         = "flat"
+
+	paceStartElapsed = 0.25
+	paceRampSpan     = 0.50
+	maxPaceWeight    = 0.20
+	minPaceScale     = 0.40
+	maxPaceScale     = 1.80
 )
 
 // BarSegment represents a single segment in a segmented progress bar.
@@ -142,6 +148,7 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore, opts EvalOptions
 	}
 
 	baseRemFrac := RemainingFraction(game.Status, game.Period, game.Clock)
+	elapsed := 1.0 - baseRemFrac
 	sit, hasSit := parseSituation(game.Situation, game.HomeTeam, game.AwayTeam)
 	kickoff := isKickoff(game, baseRemFrac)
 	effRemFrac := effectiveRemainingFraction(game, baseRemFrac, sit, hasSit)
@@ -156,15 +163,28 @@ func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore, opts EvalOptions
 		return evaluateMoneyline(leg, game, preProb, p0, effRemFrac, epOffset, clockLabel)
 	case "TOTAL":
 		epDelta := totalEPDelta(sit, hasSit, kickoff)
-		return evaluateTotal(leg, game, preProb, p0, effRemFrac, epDelta, clockLabel)
+		return evaluateTotal(leg, game, preProb, p0, effRemFrac, elapsed, epDelta, clockLabel)
 	case "TEAM_TOTAL":
 		epDelta := teamTotalEPDelta(sit, hasSit, kickoff, derefString(leg.Team))
-		return evaluateTeamTotal(leg, game, preProb, p0, effRemFrac, epDelta, clockLabel)
+		return evaluateTeamTotal(leg, game, preProb, p0, effRemFrac, elapsed, epDelta, clockLabel)
 	case "OTHER":
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	default:
 		if db.IsPlayerMarket(market) {
-			return evaluatePlayerProp(market, leg, game, box, preProb, p0, effRemFrac, sit, hasSit, kickoff, clockLabel)
+			return evaluatePlayerProp(
+				market,
+				leg,
+				game,
+				box,
+				preProb,
+				p0,
+				effRemFrac,
+				elapsed,
+				sit,
+				hasSit,
+				kickoff,
+				clockLabel,
+			)
 		}
 		return unavailableLeg(market, leg.Line, preProb, clockLabel)
 	}
@@ -309,7 +329,12 @@ func marginLiveProb(rawMargin, line, epOffset, p0, remFrac float64) float64 {
 	return clamp(normCDF((cur+muRem+epOffset)/sigmaRem), minLiveProb, maxLiveProb)
 }
 
-func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac, epDelta float64, clockLabel string) LegProgress {
+func evaluateTotal(
+	leg db.Leg,
+	game *db.Game,
+	preProb, p0, remFrac, elapsed, epDelta float64,
+	clockLabel string,
+) LegProgress {
 	if leg.Line == nil || game.HomeScore == nil || game.AwayScore == nil {
 		return unavailableLeg("TOTAL", leg.Line, preProb, clockLabel)
 	}
@@ -329,6 +354,7 @@ func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac, epDelta floa
 		preProb,
 		p0,
 		remFrac,
+		elapsed,
 		1.0,
 		epDelta,
 		statLabel,
@@ -339,7 +365,7 @@ func evaluateTotal(leg db.Leg, game *db.Game, preProb, p0, remFrac, epDelta floa
 func evaluateTeamTotal(
 	leg db.Leg,
 	game *db.Game,
-	preProb, p0, remFrac, epDelta float64,
+	preProb, p0, remFrac, elapsed, epDelta float64,
 	clockLabel string,
 ) LegProgress {
 	if leg.Line == nil {
@@ -366,6 +392,7 @@ func evaluateTeamTotal(
 		preProb,
 		p0,
 		remFrac,
+		elapsed,
 		1.0,
 		epDelta,
 		statLabel,
@@ -376,7 +403,7 @@ func evaluateTeamTotal(
 func evaluateMonotonicNormalTotal(
 	cur, line float64,
 	side string,
-	sigmaFull, preProb, p0, remFrac, scriptMult, muDelta float64,
+	sigmaFull, preProb, p0, remFrac, elapsed, scriptMult, muDelta float64,
 	statLabel, clockLabel string,
 ) LegProgress {
 	if cur > line {
@@ -390,6 +417,7 @@ func evaluateMonotonicNormalTotal(
 		preProb,
 		p0,
 		remFrac,
+		elapsed,
 		scriptMult,
 		muDelta,
 		statLabel,
@@ -429,7 +457,7 @@ func earlyMonotonicResult(won bool, preProb float64, statLabel, clockLabel strin
 func evaluateNormalOverUnder(
 	cur, line float64,
 	side string,
-	sigmaFull, preProb, p0, remFrac, scriptMult, muDelta float64,
+	sigmaFull, preProb, p0, remFrac, elapsed, scriptMult, muDelta float64,
 	statLabel, clockLabel string,
 ) LegProgress {
 	sigmaRem := sigmaFull * math.Sqrt(remFrac)
@@ -444,14 +472,16 @@ func evaluateNormalOverUnder(
 
 	if side == "OVER" {
 		muFull := line + sigmaFull*normInv(p0)
-		muRem := muFull*remFrac*scriptMult + muDelta
+		muEff := blendObservedPace(muFull, cur, elapsed)
+		muRem := muEff*remFrac*scriptMult + muDelta
 		liveProb = clamp(normCDF((cur+muRem-line)/sigmaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp(cur/line*100, 0, 100)
 		}
 	} else {
 		muFull := line - sigmaFull*normInv(p0)
-		muRem := muFull*remFrac*scriptMult + muDelta
+		muEff := blendObservedPace(muFull, cur, elapsed)
+		muRem := muEff*remFrac*scriptMult + muDelta
 		liveProb = clamp(normCDF((line-cur-muRem)/sigmaRem), minLiveProb, maxLiveProb)
 		if line > 0 {
 			progressPct = clamp((line-cur)/line*100, 0, 100)
@@ -471,6 +501,17 @@ func evaluateNormalOverUnder(
 		HasLive:     true,
 		Segments:    []BarSegment{{FillPct: clamp(progressPct, 0, 100), Tone: tone}},
 	}
+}
+
+// blendObservedPace blends a bounded 0-20% observed-pace estimate into the
+// pre-game full-game mean once at least 25% of the game has elapsed.
+func blendObservedPace(muFull, cur, elapsed float64) float64 {
+	if elapsed < paceStartElapsed || muFull <= 0 {
+		return muFull
+	}
+	obsFull := clamp(cur/elapsed, minPaceScale*muFull, maxPaceScale*muFull)
+	w := maxPaceWeight * clamp((elapsed-paceStartElapsed)/paceRampSpan, 0, 1)
+	return (1-w)*muFull + w*obsFull
 }
 
 func liveTone(liveProb, p0 float64) string {

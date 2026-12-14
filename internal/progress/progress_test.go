@@ -1256,3 +1256,73 @@ func TestEvaluateLegWithOptionsFairProb(t *testing.T) {
 		assert.InDelta(t, baseline.LiveProb, fallback.LiveProb, 1e-9)
 	}
 }
+
+func TestObservedPaceBlend(t *testing.T) {
+	t.Parallel()
+
+	t.Run("stalled halftime game projects lower than shootout at same remaining gap", func(t *testing.T) {
+		t.Parallel()
+		stalled := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(3), AwayScore: new(0), Period: new(2), Clock: new("0:00"),
+		}
+		shootout := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(24), AwayScore: new(21), Period: new(2), Clock: new("0:00"),
+		}
+
+		// Both legs have the same 22.5-point remaining gap at +100 (p0 = 0.50).
+		stalledOver := db.Leg{
+			MarketType: "TOTAL", Side: new("OVER"), Line: new(25.5), Odds: 100, Result: parlay.Pending,
+		}
+		shootoutOver := db.Leg{
+			MarketType: "TOTAL", Side: new("OVER"), Line: new(67.5), Odds: 100, Result: parlay.Pending,
+		}
+
+		stalledLP := progress.EvaluateLeg(stalledOver, stalled, nil)
+		shootoutLP := progress.EvaluateLeg(shootoutOver, shootout, nil)
+		assert.Less(t, stalledLP.LiveProb, shootoutLP.LiveProb)
+		assert.Less(t, stalledLP.LiveProb, 0.5)
+	})
+
+	t.Run("kickoff and Q1 do not apply observed-pace blending", func(t *testing.T) {
+		t.Parallel()
+		kickoff := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(0), AwayScore: new(0), Period: new(1), Clock: new("15:00"),
+		}
+		leg := db.Leg{
+			MarketType: "TOTAL", Side: new("OVER"), Line: new(45.5), Odds: -110, Result: parlay.Pending,
+		}
+		lp := progress.EvaluateLeg(leg, kickoff, nil)
+		assert.InDelta(t, lp.PreGameProb, lp.LiveProb, 1e-3)
+
+		// At Q1 5:00 (elapsed = 10/60 = 0.167 < 0.25), pace weight is still 0,
+		// so cur=0 uses 100% pre-game muFull (45.5 * 50/60 = 37.92 -> z = -0.615 -> ~0.269).
+		q1 := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(0), AwayScore: new(0), Period: new(1), Clock: new("5:00"),
+		}
+		q1Leg := db.Leg{
+			MarketType: "TOTAL", Side: new("OVER"), Line: new(45.5), Odds: 100, Result: parlay.Pending,
+		}
+		q1LP := progress.EvaluateLeg(q1Leg, q1, nil)
+		assert.InDelta(t, 0.269, q1LP.LiveProb, 0.005)
+	})
+
+	t.Run("pace clamp bounds zero-score Q4 start", func(t *testing.T) {
+		t.Parallel()
+		// At start of Q4 (elapsed = 0.75, w = 0.20) with 0 points, obsFull is clamped
+		// at 0.4 * muFull rather than 0, keeping muEff = 0.88 * muFull.
+		q4Zero := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(0), AwayScore: new(0), Period: new(4), Clock: new("15:00"),
+		}
+		leg := db.Leg{
+			MarketType: "TOTAL", Side: new("OVER"), Line: new(10.5), Odds: 100, Result: parlay.Pending,
+		}
+		lp := progress.EvaluateLeg(leg, q4Zero, nil)
+		assert.Greater(t, lp.LiveProb, 0.01)
+		assert.Less(t, lp.LiveProb, 0.15)
+	})
+}

@@ -171,7 +171,7 @@ Complexity: low (pure-Go bounded math adjustments localized to `internal/progres
 Risk: low (bounded adjustments with zero schema or API impact, fully exercised by deterministic table tests in
 `internal/progress`)
 
-- [ ] Add Q4 blowout starter-pull dampening (`|margin| >= 21`) in `internal/progress/situation.go` and bounded post-Q1
+- [x] Add Q4 blowout starter-pull dampening (`|margin| >= 21`) in `internal/progress/situation.go` and bounded post-Q1
       observed-pace blending (`0%–20%` weight, clamped `0.4×–1.8×`) in `internal/progress/progress.go`, update
       `docs/reference/odds-math.md`, and add unit tests in `internal/progress/progress_test.go` and
       `internal/progress/props_test.go`.

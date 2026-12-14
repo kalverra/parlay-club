@@ -964,3 +964,166 @@ func TestEvaluatePlayerPropsSituational(t *testing.T) {
 		assert.InDelta(t, 1.0, over.LiveProb+under.LiveProb, 1e-6)
 	})
 }
+
+func TestBlowoutStarterPullDampening(t *testing.T) {
+	t.Parallel()
+
+	box := &espn.BoxScore{
+		HasStats: true,
+		Players: []espn.PlayerBoxStats{
+			{
+				PlayerID:    "qb1",
+				DisplayName: "Josh Allen",
+				TeamAbbrev:  "BUF",
+				Passing:     espn.PassingStats{PassingYards: 210, PassingTDs: 1},
+			},
+			{
+				PlayerID:    "wr1",
+				DisplayName: "Khalil Shakir",
+				TeamAbbrev:  "BUF",
+				Receiving:   espn.ReceivingStats{Receptions: 4, ReceivingYards: 55},
+			},
+			{
+				PlayerID:    "rb1",
+				DisplayName: "James Cook",
+				TeamAbbrev:  "BUF",
+				Rushing:     espn.RushingStats{RushingYards: 55},
+			},
+		},
+	}
+
+	makeQ4Game := func(bufScore, kcScore int) *db.Game {
+		return &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(bufScore), AwayScore: new(kcScore),
+			Period: new(4), Clock: new("10:00"),
+		}
+	}
+
+	t.Run("Q4 24-point lead dampens passing, receiving, and TD props below 10-point lead", func(t *testing.T) {
+		t.Parallel()
+		lead10 := makeQ4Game(24, 14)
+		lead24 := makeQ4Game(31, 7)
+
+		passYds := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(275.5), Odds: -110, Result: parlay.Pending,
+		}
+		recYds := db.Leg{
+			MarketType: "REC_YDS", PlayerID: new("wr1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(85.5), Odds: -110, Result: parlay.Pending,
+		}
+		passTDs := db.Leg{
+			MarketType: "PASS_TDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+		}
+		anytimeTD := db.Leg{
+			MarketType: "ANYTIME_TD", PlayerID: new("wr1"), Team: new("BUF"),
+			Side: new("YES"), Odds: 150, Result: parlay.Pending,
+		}
+
+		for _, leg := range []db.Leg{passYds, recYds, passTDs, anytimeTD} {
+			lp10 := progress.EvaluateLeg(leg, lead10, box)
+			lp24 := progress.EvaluateLeg(leg, lead24, box)
+			assert.Less(t, lp24.LiveProb, lp10.LiveProb, "expected 24-pt lead to dampen %s", leg.MarketType)
+		}
+	})
+
+	t.Run("Q4 28-point lead dampens more sharply than 21-point lead", func(t *testing.T) {
+		t.Parallel()
+		lead21 := makeQ4Game(28, 7)
+		lead28 := makeQ4Game(35, 7)
+
+		passYds := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(275.5), Odds: -110, Result: parlay.Pending,
+		}
+		recYds := db.Leg{
+			MarketType: "REC_YDS", PlayerID: new("wr1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(85.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		assert.Less(
+			t,
+			progress.EvaluateLeg(passYds, lead28, box).LiveProb,
+			progress.EvaluateLeg(passYds, lead21, box).LiveProb,
+		)
+		assert.Less(
+			t,
+			progress.EvaluateLeg(recYds, lead28, box).LiveProb,
+			progress.EvaluateLeg(recYds, lead21, box).LiveProb,
+		)
+	})
+
+	t.Run("Q4 24-point lead dampens rushing props below 20-point lead", func(t *testing.T) {
+		t.Parallel()
+		lead20 := makeQ4Game(27, 7)
+		lead24 := makeQ4Game(31, 7)
+
+		rushYds := db.Leg{
+			MarketType: "RUSH_YDS", PlayerID: new("rb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(85.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		assert.Less(
+			t,
+			progress.EvaluateLeg(rushYds, lead24, box).LiveProb,
+			progress.EvaluateLeg(rushYds, lead20, box).LiveProb,
+		)
+	})
+
+	t.Run("Q4 24-point deficit mildly dampens props below 14-point deficit", func(t *testing.T) {
+		t.Parallel()
+		down14 := makeQ4Game(10, 24)
+		down24 := makeQ4Game(10, 34)
+
+		passYds := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(275.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		assert.Less(
+			t,
+			progress.EvaluateLeg(passYds, down24, box).LiveProb,
+			progress.EvaluateLeg(passYds, down14, box).LiveProb,
+		)
+	})
+
+	t.Run("Q3 and OT stay unaffected by blowout dampener", func(t *testing.T) {
+		t.Parallel()
+		q3Lead21 := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(28), AwayScore: new(7), Period: new(3), Clock: new("5:00"),
+		}
+		q3Lead28 := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(35), AwayScore: new(7), Period: new(3), Clock: new("5:00"),
+		}
+		otTie := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(21), AwayScore: new(21), Period: new(5), Clock: new("5:00"),
+		}
+		otBlowout := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(49), AwayScore: new(21), Period: new(5), Clock: new("5:00"),
+		}
+
+		passYds := db.Leg{
+			MarketType: "PASS_YDS", PlayerID: new("qb1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(275.5), Odds: -110, Result: parlay.Pending,
+		}
+
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(passYds, q3Lead21, box).LiveProb,
+			progress.EvaluateLeg(passYds, q3Lead28, box).LiveProb,
+			1e-9,
+		)
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(passYds, otTie, box).LiveProb,
+			progress.EvaluateLeg(passYds, otBlowout, box).LiveProb,
+			1e-9,
+		)
+	})
+}
