@@ -163,6 +163,74 @@
         }
       },
       {
+        "title": "Client Tap Latency p50 by Route (ms)",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "${metric.labels.route} (${metric.labels.kind}, ${metric.labels.basis})",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "crossSeriesReducer": "REDUCE_MEAN",
+                    "groupByFields": [
+                      "metric.label.kind",
+                      "metric.label.route",
+                      "metric.label.basis"
+                    ],
+                    "perSeriesAligner": "ALIGN_PERCENTILE_50"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_client_interaction_ms\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "yAxis": {
+            "label": "ms",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "Client Tap Latency p95 by Route (ms)",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "${metric.labels.route} (${metric.labels.kind}, ${metric.labels.basis})",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "crossSeriesReducer": "REDUCE_MEAN",
+                    "groupByFields": [
+                      "metric.label.kind",
+                      "metric.label.route",
+                      "metric.label.basis"
+                    ],
+                    "perSeriesAligner": "ALIGN_PERCENTILE_95"
+                  },
+                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_client_interaction_ms\" AND resource.type=\"cloud_run_revision\""
+                }
+              }
+            }
+          ],
+          "yAxis": {
+            "label": "ms",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
         "title": "3rd-Party Request Latency p95 by Provider (ms)",
         "xyChart": {
           "chartOptions": {

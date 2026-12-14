@@ -213,7 +213,7 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 ## Monitoring and alerts
 
-Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 11-panel Cloud Run, App &
+Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 13-panel Cloud Run, App &
 GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
 email notification channel, three free-tier alerts (container memory > 70% for 5m, HTTP 5xx >= 3 in 5m, and refresh or
 prefill failures >= 1 in 15m), and the email link on the $5 monthly billing budget. Run `mise run stats`

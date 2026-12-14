@@ -273,7 +273,7 @@ while keeping browser and server latency measures distinct.)
 Risk: medium (Monitoring and production reporting have weaker end-to-end automation than handlers; fixture tests, JSON
 and shell validation, and an explicit post-deploy smoke check limit the blast radius.)
 
-- [ ] Add the labeled `parlay_client_interaction_ms` distribution and client p50/p95 dashboard panels in
+- [x] Add the labeled `parlay_client_interaction_ms` distribution and client p50/p95 dashboard panels in
       `deploy/monitoring/`, with validation of the metric filter, extractor, labels, and dashboard JSON.
 - [ ] Summarize `client timing` logs by kind and normalized route in `scripts/weekly-stats.py` with fixture tests, and
       update `docs/runbooks/deploy.md` plus `docs/guides/local-dev.md` with production lookup and before/after
