@@ -23,7 +23,6 @@ func TestBuildChanceBreakdownZeroLegs(t *testing.T) {
 	assert.Zero(t, got.AvgLegProb)
 	assert.Zero(t, got.CombinedBand)
 	assert.False(t, got.HasVigDrag)
-	assert.Empty(t, got.SteepestNote)
 	assert.Empty(t, got.VigNote)
 	assert.Empty(t, got.Compounding)
 	assert.Empty(t, got.Takeaway)
@@ -48,14 +47,10 @@ func TestBuildChanceBreakdownOneLeg(t *testing.T) {
 	require.Len(t, got.Steps, 1)
 	expectedProb := parlay.ImpliedProb(-110)
 	assert.InDelta(t, expectedProb, got.Steps[0].LegProb, 1e-9)
-	assert.InDelta(t, expectedProb, got.Steps[0].CumulativeProb, 1e-9)
-	assert.InDelta(t, 1-expectedProb, got.Steps[0].DropRatio, 1e-9)
-	assert.False(t, got.Steps[0].IsSteepest)
 	assert.Equal(t, 2, got.Steps[0].Band)
 	assert.Equal(t, 2, got.CombinedBand)
 	assert.InDelta(t, expectedProb, got.FairCombinedProb, 1e-9)
 	assert.InDelta(t, expectedProb, got.ImpliedCombinedProb, 1e-9)
-	assert.Empty(t, got.SteepestNote)
 	assert.False(t, got.HasVigDrag)
 	assert.Empty(t, got.VigNote)
 	assert.InDelta(t, expectedProb, got.AvgLegProb, 1e-9)
@@ -101,15 +96,10 @@ func TestBuildChanceBreakdownTwoLegsFairVsImplied(t *testing.T) {
 	p1 := 0.62
 	p2 := review.Legs[1].Hit.Prob // anytime TD uses estimated fair ref when unquoted or implied
 	assert.InDelta(t, p1, got.Steps[0].LegProb, 1e-9)
-	assert.InDelta(t, p1, got.Steps[0].CumulativeProb, 1e-9)
-	assert.False(t, got.Steps[0].IsSteepest)
 	assert.False(t, got.Steps[0].HasRedLint)
 
 	assert.InDelta(t, p2, got.Steps[1].LegProb, 1e-9)
-	assert.InDelta(t, p1*p2, got.Steps[1].CumulativeProb, 1e-9)
-	assert.True(t, got.Steps[1].IsSteepest)
 	assert.False(t, got.Steps[1].HasRedLint)
-	assert.InDelta(t, 1-p2, got.Steps[1].DropRatio, 1e-9)
 
 	assert.InDelta(t, p1*p2, got.FairCombinedProb, 1e-9)
 	expectedImplied := parlay.ImpliedProb(-200) * parlay.ImpliedProb(240)
@@ -118,8 +108,6 @@ func TestBuildChanceBreakdownTwoLegsFairVsImplied(t *testing.T) {
 	assert.True(t, got.HasVigDrag)
 	assert.Contains(t, got.VigNote, "Fair ")
 	assert.Contains(t, got.VigNote, "Book implied ")
-	assert.Contains(t, got.SteepestNote, "CeeDee Lamb Anytime TD (+240) drops the ticket from 62% to")
-	assertValueCopy(t, "steepest note", got.SteepestNote)
 	assertValueCopy(t, "vig note", got.VigNote)
 }
 
@@ -220,14 +208,12 @@ func TestBuildChanceBreakdownSixLegsWithLintsAndUnpriced(t *testing.T) {
 
 	require.Len(t, got.Steps, 6, "unpriced 7th leg should be excluded from steps")
 	product := 1.0
-	for i, step := range got.Steps {
+	for _, step := range got.Steps {
 		product *= step.LegProb
-		assert.InDelta(t, product, step.CumulativeProb, 1e-9, "step %d cumulative", i)
 	}
 	assert.InDelta(t, product, got.FairCombinedProb, 1e-9)
 	assert.Equal(t, 4, got.CombinedBand)
 	assert.Equal(t, int64(5), got.Steps[4].LegID)
-	assert.True(t, got.Steps[4].IsSteepest, "Keon Coleman +260 has the steepest relative drop")
 	assert.Positive(t, got.RedCount, "fav spread + under in buf-mia trips a Red lint")
 	assert.Positive(t, got.GreenCount, "pass+rec stack in buf-mia trips a Green lint")
 	assert.True(t, got.Steps[0].HasRedLint, "fav spread leg in Red lint should be flagged")
@@ -240,7 +226,6 @@ func TestBuildChanceBreakdownSixLegsWithLintsAndUnpriced(t *testing.T) {
 	assert.Positive(t, got.Steps[4].PayoutShare)
 	assert.Positive(t, got.Steps[0].PriceScore)
 	assert.NotEmpty(t, got.Steps[0].PriceTag)
-	assertValueCopy(t, "6-leg steepest note", got.SteepestNote)
 }
 
 func TestBuildChanceBreakdownCompoundingWindow(t *testing.T) {

@@ -217,7 +217,7 @@ and no schema or grading changes)
 - [x] Extend `internal/analyzer/breakdown.go` with per-leg `PriceScore`, `PriceTag`, `PayoutShare`, `HasRedLint`,
       geometric-mean `AvgLegProb`, compact `Compounding` steps, and percentage-only `Takeaway` copy, with unit tests in
       `internal/analyzer/breakdown_test.go`.
-- [ ] Replace `ChanceWaterfallView` with `SlipQuadrantView` (320×148 inline-SVG quadrant geometry, payout-scaled dot
+- [x] Replace `ChanceWaterfallView` with `SlipQuadrantView` (320×148 inline-SVG quadrant geometry, payout-scaled dot
       radii, Red lint rings, deterministic collision nudging) in `internal/web/review.go`, add reusable
       `slip-quadrant-card` and `leg-chance-bars` partials in `web/templates/partials.html`, wire `pick-tray` numbered
       badges and `pick-dock` in `internal/web/pick.go`, and update tests in `internal/web/review_test.go` and

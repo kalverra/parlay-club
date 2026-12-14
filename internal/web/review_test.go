@@ -2,7 +2,6 @@ package web
 
 import (
 	"math"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -37,72 +36,116 @@ func TestHitChanceViewPercentages(t *testing.T) {
 	assert.InDelta(t, 100.0, clamped.PayoutSharePct, 1e-9)
 }
 
-func TestNewChanceWaterfallViewZeroToSixLegs(t *testing.T) {
+func TestNewSlipQuadrantViewZeroAndOneLeg(t *testing.T) {
 	t.Parallel()
 
-	empty := newChanceWaterfallView(analyzer.ChanceBreakdown{})
+	empty := newSlipQuadrantView(analyzer.ChanceBreakdown{})
 	assert.False(t, empty.Show)
-	assert.Empty(t, empty.Nodes)
+	assert.Empty(t, empty.Dots)
 
-	one := newChanceWaterfallView(analyzer.ChanceBreakdown{
+	one := newSlipQuadrantView(analyzer.ChanceBreakdown{
 		Steps: []analyzer.ChanceStep{
-			{LegID: 1, Label: "KC -3.5", LegProb: 0.55, CumulativeProb: 0.55, DropRatio: 0.45, Band: 2},
+			{LegID: 1, Label: "KC -3.5", LegProb: 0.55, Band: 2, PriceScore: 0, PayoutShare: 1.0},
 		},
 		FairCombinedProb:    0.55,
 		ImpliedCombinedProb: 0.5238,
 		CombinedBand:        2,
+		Compounding: []analyzer.CompoundingStep{
+			{Count: 1, Prob: 0.55, Percent: "55%", Band: 2, Current: true},
+		},
 	})
 	assert.True(t, one.Show)
-	require.Len(t, one.Nodes, 1)
-	assert.InDelta(t, 312.0, one.Nodes[0].X, 1e-9)
-	assert.InDelta(t, 8.0+(1.0-0.55)*72.0, one.Nodes[0].Y, 1e-9)
-	assert.Equal(t, "KC -3.5", one.Nodes[0].ShortLabel)
-	assert.True(t, strings.HasPrefix(one.LinePoints, "8.0,8.0 "))
-	assert.True(t, strings.HasPrefix(one.AreaPoints, "8.0,80.0 8.0,8.0 "))
-	assert.True(t, strings.HasSuffix(one.AreaPoints, "312.0,80.0"))
+	require.Len(t, one.Dots, 1)
+	assert.Equal(t, 1, one.Dots[0].Index)
+	assert.InDelta(t, quadrantSingleR, one.Dots[0].R, 1e-9)
+	assert.InDelta(t, one.MidlineY, one.Dots[0].Y, 1e-9, "ungraded leg should plot on 86 midline")
+	assert.Greater(t, one.Dots[0].X, one.MidlineX, "55% leg should plot right of 50% midline")
+	require.Len(t, one.Compounding, 1)
+	assert.Equal(t, "55%", one.CombinedPercent)
+	assert.Equal(t, "52%", one.ImpliedPercent)
+}
 
-	four := newChanceWaterfallView(analyzer.ChanceBreakdown{
+func TestNewSlipQuadrantViewFourQuadrantsAndScaling(t *testing.T) {
+	t.Parallel()
+
+	view := newSlipQuadrantView(analyzer.ChanceBreakdown{
 		Steps: []analyzer.ChanceStep{
-			{LegID: 1, Label: "Very Long Player Name Over 55.5", LegProb: 0.6, CumulativeProb: 0.6, Band: 2},
-			{LegID: 2, Label: "BUF ML", LegProb: 0.7, CumulativeProb: 0.42, Band: 3},
-			{LegID: 3, Label: "Kelce TD", LegProb: 0.3, CumulativeProb: 0.126, Band: 4, IsSteepest: true},
-			{LegID: 4, Label: "", LegProb: 0.5, CumulativeProb: 0.063, Band: 4},
+			{LegID: 1, Label: "Long shot", LegProb: 0.25, Band: 4, PriceScore: 91, PayoutShare: 0.60, HasRedLint: true},
+			{LegID: 2, Label: "Anchor", LegProb: 0.72, Band: 1, PriceScore: 90, PayoutShare: 0.15},
+			{LegID: 3, Label: "Trap", LegProb: 0.28, Band: 4, PriceScore: 80, PayoutShare: 0.20},
+			{LegID: 4, Label: "Chalk", LegProb: 0.80, Band: 1, PriceScore: 81, PayoutShare: 0.05},
 		},
-		FairCombinedProb:    0.063,
-		ImpliedCombinedProb: 0.081,
+		FairCombinedProb:    0.04,
+		ImpliedCombinedProb: 0.06,
 		CombinedBand:        4,
 		HasVigDrag:          true,
-		VigNote:             "Fair 6% · Book implied 8%",
-		SteepestNote:        "Kelce TD (+230) drops the ticket from 42% to 13%.",
+		VigNote:             "Fair 4% · Book implied 6%",
+		Takeaway:            "Chalk adds 5% of the payout while still carrying 20% bust risk.",
 		RedCount:            1,
 		GreenCount:          2,
 	})
-	require.Len(t, four.Nodes, 4)
-	assert.Equal(t, "Very Long P…", four.Nodes[0].ShortLabel)
-	assert.Equal(t, "L4", four.Nodes[3].ShortLabel)
-	assert.True(t, four.Nodes[2].IsSteepest)
-	assert.Equal(t, "6.3%", four.CombinedPercent)
-	assert.Equal(t, "8.1%", four.ImpliedPercent)
-	assert.True(t, four.HasVigDrag)
-	assert.Equal(t, 1, four.RedCount)
-	assert.Equal(t, 2, four.GreenCount)
+	require.Len(t, view.Dots, 4)
 
-	six := newChanceWaterfallView(analyzer.ChanceBreakdown{
-		Steps: []analyzer.ChanceStep{
-			{LegID: 1, Label: "Leg A", CumulativeProb: 0.65, Band: 1},
-			{LegID: 2, Label: "Leg B", CumulativeProb: 0.42, Band: 3},
-			{LegID: 3, Label: "Leg C", CumulativeProb: 0.25, Band: 3},
-			{LegID: 4, Label: "Leg D", CumulativeProb: 0.14, Band: 4},
-			{LegID: 5, Label: "Leg E", CumulativeProb: 0.08, Band: 4},
-			{LegID: 6, Label: "Leg F", CumulativeProb: 0.04, Band: 4, IsSteepest: true},
-		},
-		FairCombinedProb: 0.04,
-		CombinedBand:     4,
-	})
-	require.Len(t, six.Nodes, 6)
-	for i, node := range six.Nodes {
-		assert.Equal(t, i+1, node.Index)
-		assert.Equal(t, "L"+string(rune('1'+i)), node.ShortLabel)
+	// Top-left: Live long shot.
+	assert.Less(t, view.Dots[0].X, view.MidlineX)
+	assert.Less(t, view.Dots[0].Y, view.MidlineY)
+	assert.True(t, view.Dots[0].HasRedLint)
+	assert.InDelta(t, view.Dots[0].R+quadrantRingOffset, view.Dots[0].RingR, 1e-9)
+
+	// Top-right: Solid anchor.
+	assert.Greater(t, view.Dots[1].X, view.MidlineX)
+	assert.Less(t, view.Dots[1].Y, view.MidlineY)
+
+	// Bottom-left: Trap leg.
+	assert.Less(t, view.Dots[2].X, view.MidlineX)
+	assert.Greater(t, view.Dots[2].Y, view.MidlineY)
+
+	// Bottom-right: Chalk tax.
+	assert.Greater(t, view.Dots[3].X, view.MidlineX)
+	assert.Greater(t, view.Dots[3].Y, view.MidlineY)
+
+	// Radius scales monotonically with PayoutShare.
+	assert.Greater(t, view.Dots[0].R, view.Dots[2].R)
+	assert.Greater(t, view.Dots[2].R, view.Dots[3].R)
+
+	assert.True(t, view.HasVigDrag)
+	assert.Equal(t, 1, view.RedCount)
+	assert.Equal(t, 2, view.GreenCount)
+	assert.Contains(t, view.Takeaway, "Chalk adds 5%")
+}
+
+func TestNewSlipQuadrantViewIdenticalCoordinatesSeparate(t *testing.T) {
+	t.Parallel()
+
+	for _, count := range []int{3, 6} {
+		steps := make([]analyzer.ChanceStep, count)
+		for i := range steps {
+			steps[i] = analyzer.ChanceStep{
+				LegID:       int64(i + 1),
+				Label:       "Leg",
+				LegProb:     0.5238,
+				Band:        2,
+				PriceScore:  86,
+				PayoutShare: 1.0 / float64(count),
+			}
+		}
+		view := newSlipQuadrantView(analyzer.ChanceBreakdown{
+			Steps:            steps,
+			FairCombinedProb: 0.12,
+			CombinedBand:     3,
+		})
+		require.Len(t, view.Dots, count)
+		for i, dot := range view.Dots {
+			assert.Equal(t, i+1, dot.Index)
+			assert.GreaterOrEqual(t, dot.X, quadrantLeft+dot.R-1e-9)
+			assert.LessOrEqual(t, dot.X, quadrantRight-dot.R+1e-9)
+			assert.GreaterOrEqual(t, dot.Y, quadrantTop+dot.R-1e-9)
+			assert.LessOrEqual(t, dot.Y, quadrantBottom-dot.R+1e-9)
+			for j := i + 1; j < len(view.Dots); j++ {
+				other := view.Dots[j]
+				dist := math.Hypot(other.X-dot.X, other.Y-dot.Y)
+				assert.GreaterOrEqual(t, dist, dot.R+other.R-1e-6, "dots %d and %d overlapped (count=%d)", i, j, count)
+			}
+		}
 	}
-	assert.InDelta(t, 312.0, six.Nodes[5].X, 1e-9)
 }

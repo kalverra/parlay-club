@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -254,113 +253,170 @@ func lintSeverity(severity analyzer.LintSeverity) (label, key, class string) {
 }
 
 const (
-	waterfallWidth   = 320.0
-	waterfallPadX    = 8.0
-	waterfallMinX    = waterfallPadX
-	waterfallMaxX    = waterfallWidth - waterfallPadX
-	waterfallTopY    = 8.0
-	waterfallBottomY = 80.0
-	waterfallMaxText = 12
+	quadrantLeft       = 34.0
+	quadrantRight      = 308.0
+	quadrantTop        = 14.0
+	quadrantBottom     = 124.0
+	quadrantProbMin    = 0.05
+	quadrantProbMax    = 0.95
+	quadrantProbMid    = 0.50
+	quadrantScoreMin   = 76.0
+	quadrantScoreMax   = 94.0
+	quadrantScoreMid   = 86.0
+	quadrantSingleR    = 9.0
+	quadrantMinR       = 6.5
+	quadrantMaxR       = 13.0
+	quadrantPayoutGain = 7.5
+	quadrantRingOffset = 2.5
+	quadrantNudgePad   = 2.0
+	quadrantNudgeSteps = 12
 )
 
-// ChanceWaterfallNode is one leg point along the pre-game hit-chance waterfall.
-type ChanceWaterfallNode struct {
+// SlipQuadrantDot is one priced leg plotted on the Hit chance x Price tag
+// quadrant.
+type SlipQuadrantDot struct {
 	LegID      int64
 	Index      int
-	ShortLabel string
-	Percent    string
+	Label      string
 	X          float64
 	Y          float64
+	R          float64
+	RingR      float64
 	Band       int
-	IsSteepest bool
+	HasRedLint bool
 }
 
-// ChanceWaterfallView holds pure-Go inline-SVG geometry (320x96 viewBox) and
-// driver summary fields for the pre-game hit-chance waterfall in pick-tray.
-type ChanceWaterfallView struct {
+// SlipQuadrantView holds pure-Go inline-SVG geometry (320x148 viewBox),
+// leg-count compounding pills, takeaway copy, and dock summary fields for
+// pre-game slip visuals.
+type SlipQuadrantView struct {
 	Show                bool
 	Band                int
 	CombinedPercent     string
 	ImpliedPercent      string
-	LinePoints          string
-	AreaPoints          string
-	BaselineY           float64
-	Nodes               []ChanceWaterfallNode
+	Dots                []SlipQuadrantDot
+	MidlineX            float64
+	MidlineY            float64
 	HasVigDrag          bool
 	VigNote             string
-	SteepestNote        string
 	RedCount            int
 	GreenCount          int
 	FairPct             float64
 	FairCombinedProb    float64
 	ImpliedCombinedProb float64
+	Compounding         []analyzer.CompoundingStep
+	Takeaway            string
 }
 
-// newChanceWaterfallView maps an analyzer.ChanceBreakdown into 320x96 inline-SVG
-// waterfall coordinates and driver labels. Returns Show=false when no priced
-// legs are present.
-func newChanceWaterfallView(breakdown analyzer.ChanceBreakdown) ChanceWaterfallView {
+// newSlipQuadrantView maps an analyzer.ChanceBreakdown into 320x148 inline-SVG
+// quadrant coordinates, compounding pills, and takeaway copy. Returns Show=false
+// when no priced legs are present.
+func newSlipQuadrantView(breakdown analyzer.ChanceBreakdown) SlipQuadrantView {
 	n := len(breakdown.Steps)
 	if n == 0 {
-		return ChanceWaterfallView{}
+		return SlipQuadrantView{}
 	}
 
-	nodes := make([]ChanceWaterfallNode, n)
-	linePts := make([]string, 0, n+1)
-	areaPts := make([]string, 0, n+3)
-
-	linePts = append(linePts, fmt.Sprintf("%.1f,%.1f", waterfallMinX, waterfallTopY))
-	areaPts = append(areaPts, fmt.Sprintf("%.1f,%.1f", waterfallMinX, waterfallBottomY))
-	areaPts = append(areaPts, fmt.Sprintf("%.1f,%.1f", waterfallMinX, waterfallTopY))
-
-	spanX := waterfallMaxX - waterfallMinX
-	spanY := waterfallBottomY - waterfallTopY
-
+	dots := make([]SlipQuadrantDot, n)
 	for i, step := range breakdown.Steps {
-		x := waterfallMinX + float64(i+1)*spanX/float64(n)
-		y := waterfallTopY + (1.0-clampUnitProb(step.CumulativeProb))*spanY
-
-		label := fmt.Sprintf("L%d", i+1)
-		if n <= 4 {
-			label = compactWaterfallLabel(step.Label, i+1)
+		r := quadrantSingleR
+		if n > 1 {
+			r = clampFloat(quadrantMinR+clampUnitProb(step.PayoutShare)*quadrantPayoutGain, quadrantMinR, quadrantMaxR)
 		}
-
-		nodes[i] = ChanceWaterfallNode{
+		score := float64(step.PriceScore)
+		if step.PriceScore == 0 {
+			score = quadrantScoreMid
+		}
+		dots[i] = SlipQuadrantDot{
 			LegID:      step.LegID,
 			Index:      i + 1,
-			ShortLabel: label,
-			Percent:    parlay.FormatChance(step.CumulativeProb),
-			X:          x,
-			Y:          y,
+			Label:      step.Label,
+			X:          quadrantX(step.LegProb),
+			Y:          quadrantY(score),
+			R:          r,
+			RingR:      r + quadrantRingOffset,
 			Band:       step.Band,
-			IsSteepest: step.IsSteepest,
+			HasRedLint: step.HasRedLint,
 		}
-		pt := fmt.Sprintf("%.1f,%.1f", x, y)
-		linePts = append(linePts, pt)
-		areaPts = append(areaPts, pt)
 	}
+	nudgeQuadrantDots(dots)
 
-	lastX := nodes[n-1].X
-	areaPts = append(areaPts, fmt.Sprintf("%.1f,%.1f", lastX, waterfallBottomY))
-
-	return ChanceWaterfallView{
+	return SlipQuadrantView{
 		Show:                true,
 		Band:                breakdown.CombinedBand,
 		CombinedPercent:     parlay.FormatChance(breakdown.FairCombinedProb),
 		ImpliedPercent:      parlay.FormatChance(breakdown.ImpliedCombinedProb),
-		LinePoints:          strings.Join(linePts, " "),
-		AreaPoints:          strings.Join(areaPts, " "),
-		BaselineY:           waterfallBottomY,
-		Nodes:               nodes,
+		Dots:                dots,
+		MidlineX:            quadrantX(quadrantProbMid),
+		MidlineY:            quadrantY(quadrantScoreMid),
 		HasVigDrag:          breakdown.HasVigDrag,
 		VigNote:             breakdown.VigNote,
-		SteepestNote:        breakdown.SteepestNote,
 		RedCount:            breakdown.RedCount,
 		GreenCount:          breakdown.GreenCount,
 		FairPct:             roundClampedPct(breakdown.FairCombinedProb * 100),
 		FairCombinedProb:    breakdown.FairCombinedProb,
 		ImpliedCombinedProb: breakdown.ImpliedCombinedProb,
+		Compounding:         breakdown.Compounding,
+		Takeaway:            breakdown.Takeaway,
 	}
+}
+
+func quadrantX(prob float64) float64 {
+	t := clampUnitProb((prob - quadrantProbMin) / (quadrantProbMax - quadrantProbMin))
+	return quadrantLeft + t*(quadrantRight-quadrantLeft)
+}
+
+func quadrantY(score float64) float64 {
+	t := clampUnitProb((score - quadrantScoreMin) / (quadrantScoreMax - quadrantScoreMin))
+	return quadrantBottom - t*(quadrantBottom-quadrantTop)
+}
+
+func nudgeQuadrantDots(dots []SlipQuadrantDot) {
+	if len(dots) < 2 {
+		return
+	}
+	for range quadrantNudgeSteps {
+		moved := false
+		for i := range dots {
+			for j := i + 1; j < len(dots); j++ {
+				dx := dots[j].X - dots[i].X
+				dy := dots[j].Y - dots[i].Y
+				dist := math.Hypot(dx, dy)
+				minDist := dots[i].R + dots[j].R + quadrantNudgePad
+				if dist >= minDist {
+					continue
+				}
+				if dist < 1e-6 {
+					dx, dy, dist = 1.0, 0.0, 1.0
+				}
+				overlap := (minDist - dist) * 0.5
+				ux, uy := dx/dist, dy/dist
+				dots[i].X -= ux * overlap
+				dots[i].Y -= uy * overlap
+				dots[j].X += ux * overlap
+				dots[j].Y += uy * overlap
+				moved = true
+			}
+		}
+		for i := range dots {
+			r := dots[i].R
+			dots[i].X = clampFloat(dots[i].X, quadrantLeft+r, quadrantRight-r)
+			dots[i].Y = clampFloat(dots[i].Y, quadrantTop+r, quadrantBottom-r)
+		}
+		if !moved {
+			break
+		}
+	}
+}
+
+func clampFloat(v, minVal, maxVal float64) float64 {
+	if math.IsNaN(v) || v < minVal {
+		return minVal
+	}
+	if v > maxVal {
+		return maxVal
+	}
+	return v
 }
 
 func roundClampedPct(pct float64) float64 {
@@ -381,16 +437,4 @@ func clampUnitProb(p float64) float64 {
 		return 1
 	}
 	return p
-}
-
-func compactWaterfallLabel(label string, index int) string {
-	trimmed := strings.TrimSpace(label)
-	if trimmed == "" {
-		return fmt.Sprintf("L%d", index)
-	}
-	runes := []rune(trimmed)
-	if len(runes) <= waterfallMaxText {
-		return trimmed
-	}
-	return string(runes[:waterfallMaxText-1]) + "…"
 }

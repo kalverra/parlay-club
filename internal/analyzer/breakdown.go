@@ -12,18 +12,15 @@ const vigDragMinDiff = 0.015
 
 // ChanceStep is one priced leg's step in the pre-game hit-chance breakdown.
 type ChanceStep struct {
-	LegID          int64
-	Label          string
-	Odds           int
-	LegProb        float64
-	CumulativeProb float64
-	DropRatio      float64
-	Band           int // per-leg hitBand(LegProb) for dot tinting
-	PriceScore     int // ValueGrade.Score; 0 when ungraded
-	PriceTag       PriceTag
-	PayoutShare    float64 // HitChance.PayoutShare (0..1)
-	HasRedLint     bool    // leg appears in any LintRed finding
-	IsSteepest     bool
+	LegID       int64
+	Label       string
+	Odds        int
+	LegProb     float64
+	Band        int // per-leg hitBand(LegProb) for dot tinting
+	PriceScore  int // ValueGrade.Score; 0 when ungraded
+	PriceTag    PriceTag
+	PayoutShare float64 // HitChance.PayoutShare (0..1)
+	HasRedLint  bool    // leg appears in any LintRed finding
 }
 
 // CompoundingStep is one leg-count entry in the compact compounding strip.
@@ -46,7 +43,6 @@ type ChanceBreakdown struct {
 	HasVigDrag          bool
 	RedCount            int
 	GreenCount          int
-	SteepestNote        string
 	VigNote             string
 	Compounding         []CompoundingStep
 	Takeaway            string
@@ -95,10 +91,6 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 	cumulative := 1.0
 	impliedCombined := 1.0
 	hasImplied := false
-	steepestIdx := -1
-	maxDrop := -1.0
-	steepestPrev := 1.0
-	steepestOdds := 0
 
 	for i, leg := range legs {
 		report, ok := matchLegReport(leg, i, reportsByID, review.Legs)
@@ -110,9 +102,7 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 			continue
 		}
 
-		prev := cumulative
 		cumulative *= prob
-		dropRatio := 1.0 - prob
 
 		label := strings.TrimSpace(selection(leg))
 		if label == "" {
@@ -120,26 +110,17 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		}
 
 		step := ChanceStep{
-			LegID:          leg.ID,
-			Label:          label,
-			Odds:           leg.Odds,
-			LegProb:        prob,
-			CumulativeProb: cumulative,
-			DropRatio:      dropRatio,
-			Band:           hitBand(prob),
-			PriceScore:     report.Value.Score,
-			PriceTag:       report.Value.Tag,
-			PayoutShare:    report.Hit.PayoutShare,
-			HasRedLint:     leg.ID != 0 && redLegIDs[leg.ID],
+			LegID:       leg.ID,
+			Label:       label,
+			Odds:        leg.Odds,
+			LegProb:     prob,
+			Band:        hitBand(prob),
+			PriceScore:  report.Value.Score,
+			PriceTag:    report.Value.Tag,
+			PayoutShare: report.Hit.PayoutShare,
+			HasRedLint:  leg.ID != 0 && redLegIDs[leg.ID],
 		}
 		out.Steps = append(out.Steps, step)
-
-		if dropRatio > maxDrop {
-			maxDrop = dropRatio
-			steepestIdx = len(out.Steps) - 1
-			steepestPrev = prev
-			steepestOdds = leg.Odds
-		}
 
 		if leg.Odds != 0 {
 			imp := parlay.ImpliedProb(leg.Odds)
@@ -160,12 +141,6 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 	out.CombinedBand = hitBand(cumulative)
 	if hasImplied {
 		out.ImpliedCombinedProb = impliedCombined
-	}
-
-	if n >= 2 && steepestIdx >= 0 {
-		out.Steps[steepestIdx].IsSteepest = true
-		s := out.Steps[steepestIdx]
-		out.SteepestNote = formatSteepestNote(s.Label, steepestOdds, steepestPrev, s.CumulativeProb)
 	}
 
 	vigStackFired := hasExplanationCode(review.Parlay.Rows, explanationVigStack)
@@ -324,17 +299,4 @@ func formatBreakdownPct(prob float64) string {
 		return "100%"
 	}
 	return formatHitPercent(prob)
-}
-
-func formatSteepestNote(label string, odds int, prevProb, currProb float64) string {
-	subject := label
-	if odds != 0 {
-		subject = fmt.Sprintf("%s (%+d)", label, odds)
-	}
-	return fmt.Sprintf(
-		"%s drops the ticket from %s to %s.",
-		subject,
-		formatBreakdownPct(prevProb),
-		formatBreakdownPct(currProb),
-	)
 }

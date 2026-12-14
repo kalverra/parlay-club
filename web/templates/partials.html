@@ -4323,6 +4323,92 @@
 </section>
 {{end}}
 
+{{define "slip-quadrant-card"}}
+  {{if .Show}}
+    <div class="border-b border-line bg-surface-2/50 px-4 py-3" data-slip-quadrant>
+      <div class="mb-1 flex items-center justify-between text-[11px] font-medium text-ink-muted">
+        <span>Hit chance &times; Price tag</span>
+        <span class="font-mono font-semibold tabular-nums text-ink" data-quadrant-combined>{{.CombinedPercent}}</span>
+      </div>
+      <svg viewBox="0 0 320 148" class="block h-auto w-full overflow-visible" role="img" aria-label="Hit chance by price tag quadrant">
+        <rect x="34" y="14" width="274" height="110" rx="4" fill="none" stroke="currentColor" stroke-width="0.75" class="text-line" />
+        <line x1="{{printf "%.1f" .MidlineX}}" y1="14" x2="{{printf "%.1f" .MidlineX}}" y2="124" stroke="currentColor" stroke-width="0.75" stroke-dasharray="3 3" class="text-line-strong" />
+        <line x1="34" y1="{{printf "%.1f" .MidlineY}}" x2="308" y2="{{printf "%.1f" .MidlineY}}" stroke="currentColor" stroke-width="0.75" stroke-dasharray="3 3" class="text-line-strong" />
+        <text x="38" y="23" text-anchor="start" font-size="8" fill="currentColor" class="text-ink-subtle">Live long shot</text>
+        <text x="304" y="23" text-anchor="end" font-size="8" fill="currentColor" class="text-ink-subtle">Solid anchor</text>
+        <text x="38" y="120" text-anchor="start" font-size="8" fill="currentColor" class="text-ink-subtle">Trap leg</text>
+        <text x="304" y="120" text-anchor="end" font-size="8" fill="currentColor" class="text-ink-subtle">Chalk tax</text>
+        <text x="30" y="21" text-anchor="end" font-size="7.5" fill="currentColor" class="text-ink-subtle">Good</text>
+        <text x="30" y="122" text-anchor="end" font-size="7.5" fill="currentColor" class="text-ink-subtle">Poor</text>
+        <text x="34" y="134" text-anchor="start" font-size="7.5" fill="currentColor" class="text-ink-subtle">5%</text>
+        <text x="{{printf "%.1f" .MidlineX}}" y="134" text-anchor="middle" font-size="7.5" fill="currentColor" class="text-ink-subtle">50%</text>
+        <text x="308" y="134" text-anchor="end" font-size="7.5" fill="currentColor" class="text-ink-subtle">95%</text>
+        <text x="{{printf "%.1f" .MidlineX}}" y="145" text-anchor="middle" font-size="8" fill="currentColor" class="text-ink-subtle">Hit chance &rarr;</text>
+        {{range .Dots}}
+          {{if .HasRedLint}}
+            <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{printf "%.1f" .RingR}}" fill="none" stroke="var(--danger)" stroke-width="1.5" data-quadrant-red-ring="{{.LegID}}" />
+          {{end}}
+          <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{printf "%.1f" .R}}" fill="var(--chance-{{.Band}})" stroke="var(--chance-{{.Band}}-border)" stroke-width="1.5" data-quadrant-dot="{{.LegID}}">
+            <title>{{.Index}}. {{.Label}}</title>
+          </circle>
+          <text x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" dy="0.35em" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--chance-{{.Band}}-ink)" pointer-events="none">{{.Index}}</text>
+        {{end}}
+      </svg>
+      {{if .Compounding}}
+        <div class="mt-2 flex items-center gap-1" data-compounding-strip>
+          {{range .Compounding}}
+            <div class="flex min-w-0 flex-1 flex-col items-center rounded border px-1 py-1 text-center {{if .Current}}chance-{{.Band}} font-semibold{{else}}border-line bg-surface text-ink-muted{{end}}"{{if .Current}} data-compounding-current{{end}}>
+              <span class="text-[9px] leading-none">{{.Count}} {{if eq .Count 1}}leg{{else}}legs{{end}}</span>
+              <span class="mt-0.5 font-mono text-[10px] leading-none tabular-nums">{{.Percent}}</span>
+            </div>
+          {{end}}
+        </div>
+      {{end}}
+      {{if or .VigNote .Takeaway}}
+        <div class="mt-2 space-y-1 text-[11px] text-ink-muted" data-quadrant-drivers>
+          {{if .VigNote}}
+            <span class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-ink" data-quadrant-vig>{{.VigNote}}</span>
+          {{end}}
+          {{if .Takeaway}}
+            <p class="leading-snug" data-quadrant-takeaway>{{.Takeaway}}</p>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  {{end}}
+{{end}}
+
+{{define "leg-chance-bars"}}
+  {{if .Review.Hit.Has}}
+    <div class="mt-1.5 grid grid-cols-2 gap-2 text-[10px] text-ink-muted" data-leg-chance-bars>
+      <div>
+        <div class="flex items-center justify-between gap-1">
+          <span>Hit</span>
+          <span class="font-mono tabular-nums">{{.Review.Hit.Percent}}</span>
+        </div>
+        <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+          <div
+            class="h-full rounded-full"
+            style="width: {{printf "%.1f" .Review.Hit.ProbPct}}%; background-color: var(--chance-{{.Review.Hit.Band}}-border);"
+          ></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex items-center justify-between gap-1">
+          <span>Payout</span>
+          <span class="font-mono tabular-nums">{{printf "%.0f" .Review.Hit.PayoutSharePct}}%</span>
+        </div>
+        <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+          <div
+            class="h-full rounded-full bg-accent"
+            style="width: {{printf "%.1f" .Review.Hit.PayoutSharePct}}%;"
+          ></div>
+        </div>
+      </div>
+    </div>
+  {{end}}
+{{end}}
+
 {{define "pick-tray"}}
 <div
   id="pick-tray"
@@ -4336,44 +4422,16 @@
     <span class="text-xs text-ink-muted">{{.Picked}} of {{.Limit}}</span>
   </div>
 
-  {{if .Waterfall.Show}}
-    <div class="border-b border-line bg-surface-2/50 px-4 py-3" data-chance-waterfall>
-      <div class="mb-1 flex items-center justify-between text-[11px] font-medium text-ink-muted">
-        <span>Hit chance</span>
-        <span class="font-mono font-semibold tabular-nums text-ink" data-waterfall-combined>{{.Waterfall.CombinedPercent}}</span>
-      </div>
-      <svg viewBox="0 0 320 96" class="block h-24 w-full overflow-visible" role="img" aria-label="Pre-game hit chance waterfall">
-        <line x1="8" y1="{{printf "%.1f" .Waterfall.BaselineY}}" x2="312" y2="{{printf "%.1f" .Waterfall.BaselineY}}" stroke="currentColor" stroke-width="0.75" class="text-line-strong" />
-        {{if .Waterfall.AreaPoints}}
-          <polygon points="{{.Waterfall.AreaPoints}}" fill="var(--chance-{{.Waterfall.Band}})" fill-opacity="0.75" />
-        {{end}}
-        <polyline points="{{.Waterfall.LinePoints}}" fill="none" stroke="var(--chance-{{.Waterfall.Band}}-border)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        {{range $i, $n := .Waterfall.Nodes}}
-          {{if $n.IsSteepest}}
-            <circle cx="{{printf "%.1f" $n.X}}" cy="{{printf "%.1f" $n.Y}}" r="5.5" fill="none" stroke="var(--chance-{{$n.Band}}-border)" stroke-width="1.25" stroke-opacity="0.65" data-waterfall-steepest-node />
-          {{end}}
-          <circle cx="{{printf "%.1f" $n.X}}" cy="{{printf "%.1f" $n.Y}}" r="{{if $n.IsSteepest}}3.25{{else}}2.75{{end}}" fill="var(--chance-{{$n.Band}}-border)" data-waterfall-node="{{$n.LegID}}" />
-          <text x="{{printf "%.1f" $n.X}}" y="92" text-anchor="{{if eq $n.Index (len $.Waterfall.Nodes)}}end{{else}}middle{{end}}" font-size="8" fill="currentColor" class="text-ink-subtle">{{$n.ShortLabel}}</text>
-        {{end}}
-      </svg>
-      {{if or .Waterfall.VigNote .Waterfall.SteepestNote}}
-        <div class="mt-1.5 space-y-1 text-[11px] text-ink-muted" data-waterfall-drivers>
-          {{if .Waterfall.VigNote}}
-            <span class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-ink" data-waterfall-vig>{{.Waterfall.VigNote}}</span>
-          {{end}}
-          {{if .Waterfall.SteepestNote}}
-            <p class="leading-snug" data-waterfall-steepest>{{.Waterfall.SteepestNote}}</p>
-          {{end}}
-        </div>
-      {{end}}
-    </div>
-  {{end}}
+  {{template "slip-quadrant-card" .Quadrant}}
 
   <ul class="ui-ticket-rows">
     {{range .Legs}}
       <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-2 px-4 py-2.5">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
+            {{if .QuadrantIndex}}
+              <span class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border px-1 font-mono text-[10px] font-bold tabular-nums chance-{{.Review.Hit.Band}}" data-quadrant-index="{{.QuadrantIndex}}">{{.QuadrantIndex}}</span>
+            {{end}}
             {{template "side-badge" .}}
             <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
           </div>
@@ -4395,34 +4453,7 @@
               {{end}}
             </div>
           {{end}}
-          {{if and $.ShowLegBars .Review.Hit.Has}}
-            <div class="mt-1.5 grid grid-cols-2 gap-2 text-[10px] text-ink-muted" data-leg-chance-bars>
-              <div>
-                <div class="flex items-center justify-between gap-1">
-                  <span>Hit</span>
-                  <span class="font-mono tabular-nums">{{.Review.Hit.Percent}}</span>
-                </div>
-                <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-                  <div
-                    class="h-full rounded-full"
-                    style="width: {{printf "%.1f" .Review.Hit.ProbPct}}%; background-color: var(--chance-{{.Review.Hit.Band}}-border);"
-                  ></div>
-                </div>
-              </div>
-              <div>
-                <div class="flex items-center justify-between gap-1">
-                  <span>Payout</span>
-                  <span class="font-mono tabular-nums">{{printf "%.0f" .Review.Hit.PayoutSharePct}}%</span>
-                </div>
-                <div class="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-                  <div
-                    class="h-full rounded-full bg-accent"
-                    style="width: {{printf "%.1f" .Review.Hit.PayoutSharePct}}%;"
-                  ></div>
-                </div>
-              </div>
-            </div>
-          {{end}}
+          {{if $.ShowLegBars}}{{template "leg-chance-bars" .}}{{end}}
           {{if .DriftNote}}
             <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
               <span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-ink">{{.DriftNote}}</span>
@@ -4496,24 +4527,24 @@
       <p class="truncate font-mono text-xs text-chrome-muted tabular-nums">
         {{.Picked}} of {{.Limit}}{{if .Legs}}{{if .CombinedImpliedHuman}} &middot; <span title="Implied chance from combined odds"><span class="text-[10px] font-sans font-semibold uppercase tracking-wide opacity-80" data-provenance="Vegas Implied">Vegas Implied</span> {{.CombinedImpliedHuman}}</span>{{end}} &middot; {{.Combined}} ({{.CombinedAmerican}}){{end}}
       </p>
-      {{if .Waterfall.Show}}
+      {{if .Quadrant.Show}}
         <div class="mt-1.5 flex items-center gap-2" data-dock-chance-gauge>
           <div class="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-chrome-border/50">
             <div
               class="h-full rounded-full transition-all"
               data-dock-chance-bar
-              style="width: {{printf "%.1f" .Waterfall.FairPct}}%; background-color: var(--chance-{{.Waterfall.Band}}-border);"
+              style="width: {{printf "%.1f" .Quadrant.FairPct}}%; background-color: var(--chance-{{.Quadrant.Band}}-border);"
             ></div>
           </div>
-          {{if or .Waterfall.HasVigDrag (gt .Waterfall.RedCount 0) (gt .Waterfall.GreenCount 0)}}
+          {{if or .Quadrant.HasVigDrag (gt .Quadrant.RedCount 0) (gt .Quadrant.GreenCount 0)}}
             <div class="flex shrink-0 items-center gap-1" data-dock-factor-dots>
-              {{if .Waterfall.HasVigDrag}}
+              {{if .Quadrant.HasVigDrag}}
                 <span class="inline-block h-1.5 w-1.5 rounded-full bg-warning" data-dock-dot="vig" title="Vig drag"></span>
               {{end}}
-              {{if gt .Waterfall.RedCount 0}}
+              {{if gt .Quadrant.RedCount 0}}
                 <span class="inline-block h-1.5 w-1.5 rounded-full bg-danger" data-dock-dot="conflict" title="Conflict"></span>
               {{end}}
-              {{if gt .Waterfall.GreenCount 0}}
+              {{if gt .Quadrant.GreenCount 0}}
                 <span class="inline-block h-1.5 w-1.5 rounded-full bg-positive" data-dock-dot="stack" title="Stack"></span>
               {{end}}
             </div>

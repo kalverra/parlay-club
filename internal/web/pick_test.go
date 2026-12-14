@@ -5214,23 +5214,24 @@ func TestPickBoardGameDetailInheritsSlipRiskVote(t *testing.T) {
 	assert.Contains(t, body, `data-risk-active="safe"`)
 }
 
-func TestPickTrayRendersWaterfallDriversChanceBarsAndLintBadges(t *testing.T) {
+func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
 	game := addGame(t, fixture, gameKickoff())
 
-	// 0-leg tray omits the waterfall and per-leg bars.
+	// 0-leg tray omits the quadrant and per-leg bars.
 	emptyTray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(emptyTray, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, emptyTray.Code, emptyTray.Body.String())
+	assert.NotContains(t, emptyTray.Body.String(), `data-slip-quadrant`)
 	assert.NotContains(t, emptyTray.Body.String(), `data-chance-waterfall`)
 	assert.NotContains(t, emptyTray.Body.String(), `data-leg-chance-bars`)
+	assert.NotContains(t, emptyTray.Body.String(), `data-quadrant-index`)
 
 	// Add three legs in the same game that trigger both a Red contradiction
-	// (blowout_passing) and a Green stack (pass_catch_stack), with a clear
-	// steepest drop-off.
+	// (blowout_passing) and a Green stack (pass_catch_stack).
 	addStoredLeg(t, fixture, db.Leg{
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
@@ -5271,13 +5272,18 @@ func TestPickTrayRendersWaterfallDriversChanceBarsAndLintBadges(t *testing.T) {
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
 	body := html.UnescapeString(tray.Body.String())
 
-	assert.Contains(t, body, `data-chance-waterfall`)
-	assert.Contains(t, body, `viewBox="0 0 320 96"`)
-	assert.Contains(t, body, `<polyline`)
-	assert.Contains(t, body, `<polygon`)
-	assert.Contains(t, body, `data-waterfall-steepest-node`)
-	assert.Contains(t, body, `data-waterfall-steepest`)
-	assert.Contains(t, body, "drops the ticket from")
+	assert.NotContains(t, body, `data-chance-waterfall`)
+	assert.Contains(t, body, `data-slip-quadrant`)
+	assert.Contains(t, body, `viewBox="0 0 320 148"`)
+	assert.Contains(t, body, `data-quadrant-dot`)
+	assert.Contains(t, body, `data-quadrant-red-ring`)
+	assert.Contains(t, body, `data-compounding-strip`)
+	assert.Contains(t, body, `data-compounding-current`)
+	assert.Contains(t, body, `data-quadrant-takeaway`)
+	assert.NotContains(t, body, `1 in `)
+	assert.Contains(t, body, `data-quadrant-index="1"`)
+	assert.Contains(t, body, `data-quadrant-index="2"`)
+	assert.Contains(t, body, `data-quadrant-index="3"`)
 	assert.Contains(t, body, `data-leg-chance-bars`)
 	assert.Contains(t, body, `data-tray-lint-badges`)
 	assert.Contains(t, body, `data-lint-severity="red"`)
@@ -5412,7 +5418,7 @@ func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
 		SlipID: 1,
 		Picked: 2,
 		Limit:  4,
-		Waterfall: webui.ChanceWaterfallView{
+		Quadrant: webui.SlipQuadrantView{
 			Show:       true,
 			Band:       2,
 			FairPct:    28.5,
