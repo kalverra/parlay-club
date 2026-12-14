@@ -134,7 +134,7 @@ Complexity: medium (coordinates split-line, export, wager-prefill, and timing in
 Risk: medium (touches core slip, panel, share-card, and export rendering, verified by existing web integration tests and
 new phase-timing assertions)
 
-- [ ] Replace per-game `OddsForGame` loops in `slipSplitLinesForLegs` and `prefillWagerOdds` (`internal/web/slips.go`)
+- [x] Replace per-game `OddsForGame` loops in `slipSplitLinesForLegs` and `prefillWagerOdds` (`internal/web/slips.go`)
       and `exportView` (`internal/web/export.go`) with cached `store.OddsForWeek(ctx, slip.WeekID)` filtered by leg game
       IDs, and verify identical output with warm-cache tests.
 - [ ] Instrument database load blocks with `AddDBTiming` in `slipPageData`/`renderSlip`, `renderPanel`, `shareCardData`,

@@ -2480,7 +2480,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
 	var splitLines map[int64]string
 	if open && len(legs) > 0 {
-		splitLines, err = h.slipSplitLinesForLegs(ctx, games, legs, viewerID, homeBook, now)
+		splitLines, err = h.slipSplitLinesForLegs(ctx, slip.WeekID, games, legs, viewerID, homeBook, now)
 		if err != nil {
 			return SlipPage{}, err
 		}
@@ -2825,11 +2825,45 @@ func (h *slipHandlers) slipLiveGames(
 	return liveGames, updatedISO, updatedLabel, nil
 }
 
+// weekOddsByGame loads odds for wantGame from the per-week cache when weekID is
+// positive, falling back to per-game queries only when weekID is unset.
+func (h *slipHandlers) weekOddsByGame(
+	ctx context.Context,
+	weekID int64,
+	wantGame map[string]bool,
+) (map[string][]db.Odds, error) {
+	byGame := make(map[string][]db.Odds, len(wantGame))
+	if len(wantGame) == 0 {
+		return byGame, nil
+	}
+	if weekID <= 0 {
+		for gid := range wantGame {
+			rows, err := h.deps.Store.OddsForGame(ctx, gid)
+			if err != nil {
+				return nil, err
+			}
+			byGame[gid] = rows
+		}
+		return byGame, nil
+	}
+	weekOdds, err := h.deps.Store.OddsForWeek(ctx, weekID)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range weekOdds {
+		if wantGame[row.GameID] {
+			byGame[row.GameID] = append(byGame[row.GameID], row)
+		}
+	}
+	return byGame, nil
+}
+
 // slipSplitLinesForLegs computes split-line badges by loading odds and rosters
 // only for the distinct games referenced by legs, avoiding a full-week board
 // scan on every panel render or leg delete.
 func (h *slipHandlers) slipSplitLinesForLegs(
 	ctx context.Context,
+	weekID int64,
 	games []db.Game,
 	legs []db.Leg,
 	viewerID int64,
@@ -2849,21 +2883,23 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 		return nil, nil
 	}
 	legGames := make([]db.Game, 0, len(wantGame))
+	wantOdds := make(map[string]bool, len(wantGame))
 	for _, g := range games {
 		if wantGame[g.ID] {
 			legGames = append(legGames, g)
+			wantOdds[g.ID] = true
 		}
 	}
 	if len(legGames) == 0 {
 		return nil, nil
 	}
+	byGame, err := h.weekOddsByGame(ctx, weekID, wantOdds)
+	if err != nil {
+		return nil, err
+	}
 	var odds []db.Odds
 	for _, g := range legGames {
-		gameOdds, err := h.deps.Store.OddsForGame(ctx, g.ID)
-		if err != nil {
-			return nil, err
-		}
-		odds = append(odds, gameOdds...)
+		odds = append(odds, byGame[g.ID]...)
 	}
 	if len(odds) == 0 {
 		return nil, nil
@@ -3593,7 +3629,7 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 	if err != nil {
 		return WagerView{}, err
 	}
-	oddsStr, err := h.prefillWagerOdds(ctx, legs, book)
+	oddsStr, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, book)
 	if err != nil {
 		return WagerView{}, err
 	}
@@ -3636,23 +3672,27 @@ func wagerBookLabel(raw string) string {
 
 // prefillWagerOdds computes combined American odds for book via db.MatchBookOdds
 // (exact line preferred, falling back to each leg's own price when unquoted).
-func (h *slipHandlers) prefillWagerOdds(ctx context.Context, legs []db.Leg, book string) (string, error) {
+func (h *slipHandlers) prefillWagerOdds(ctx context.Context, weekID int64, legs []db.Leg, book string) (string, error) {
 	bookKey := db.NormalizeBook(book)
-	byGame := make(map[string][]db.Odds, len(legs))
+	var byGame map[string][]db.Odds
+	if bookKey != "" {
+		wantGame := make(map[string]bool, len(legs))
+		for _, leg := range legs {
+			if leg.GameID != nil {
+				wantGame[*leg.GameID] = true
+			}
+		}
+		var err error
+		byGame, err = h.weekOddsByGame(ctx, weekID, wantGame)
+		if err != nil {
+			return "", err
+		}
+	}
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
 	for _, leg := range legs {
 		price := leg.Odds
 		if bookKey != "" && leg.GameID != nil {
-			rows, seen := byGame[*leg.GameID]
-			if !seen {
-				var err error
-				rows, err = h.deps.Store.OddsForGame(ctx, *leg.GameID)
-				if err != nil {
-					return "", err
-				}
-				byGame[*leg.GameID] = rows
-			}
-			if row, ok := db.MatchBookOdds(leg, rows, bookKey); ok {
+			if row, ok := db.MatchBookOdds(leg, byGame[*leg.GameID], bookKey); ok {
 				price = row.Price
 			}
 		}

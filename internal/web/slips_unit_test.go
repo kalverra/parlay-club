@@ -1268,3 +1268,143 @@ func TestMergeExportDriftsAndAttach(t *testing.T) {
 	require.NotNil(t, slip.LockedGames[0].Legs[1].Drift)
 	assert.Equal(t, "↓ 42.5", slip.LockedGames[0].Legs[1].Drift.Label)
 }
+
+func TestSlipAndExportWarmOddsCache(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, rawDB, user, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game1 := db.Game{
+		ID:       "2026-w6-buf-mia-cache",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	game2 := db.Game{
+		ID:       "2026-w6-kc-lac-cache",
+		WeekID:   week.ID,
+		HomeTeam: "KC",
+		AwayTeam: "LAC",
+		Kickoff:  now.Add(3 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	_, err := store.UpsertGame(ctx, game1)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, game2)
+	require.NoError(t, err)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game1.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=1&selectionId=fd-buf"),
+			Sid:        new("fd-buf"),
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game1.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-2.5),
+			Price:      -115,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-buf"),
+			Sid:        new("dk-buf"),
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game2.ID,
+			Book:       "fanduel",
+			MarketType: "ML",
+			Team:       "KC",
+			Side:       "TEAM",
+			Price:      -150,
+			Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=2&selectionId=fd-kc"),
+			Sid:        new("fd-kc"),
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game2.ID,
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "KC",
+			Side:       "TEAM",
+			Price:      -140,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-kc"),
+			Sid:        new("dk-kc"),
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     user.ID,
+		GameID:     &game1.ID,
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Selection:  "BUF -3.5",
+		Side:       new("TEAM"),
+		Line:       new(-3.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     user.ID,
+		GameID:     &game2.ID,
+		MarketType: "ML",
+		Team:       new("KC"),
+		Selection:  "KC ML",
+		Side:       new("TEAM"),
+		Odds:       -150,
+	})
+	require.NoError(t, err)
+
+	games, err := store.GamesForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	legs, err := store.LegsForSlip(ctx, slip.ID)
+	require.NoError(t, err)
+
+	// Warm the per-week odds cache and capture baseline results before dropping odds.
+	wantSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, legs, user.ID, "fanduel", now)
+	require.NoError(t, err)
+	require.NotEmpty(t, wantSplit)
+
+	wantOdds, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, "DraftKings")
+	require.NoError(t, err)
+	require.NotEmpty(t, wantOdds)
+
+	require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+	lockedSlip, err := store.SlipByID(ctx, slip.ID)
+	require.NoError(t, err)
+	wantExport, err := h.exportView(ctx, lockedSlip)
+	require.NoError(t, err)
+	require.NotEmpty(t, wantExport.Books)
+
+	// Drop the odds table to prove all three paths read from the warm OddsForWeek cache.
+	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
+	require.NoError(t, err)
+
+	gotSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, legs, user.ID, "fanduel", now)
+	require.NoError(t, err)
+	assert.Equal(t, wantSplit, gotSplit)
+
+	gotOdds, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, "DraftKings")
+	require.NoError(t, err)
+	assert.Equal(t, wantOdds, gotOdds)
+
+	gotExport, err := h.exportView(ctx, lockedSlip)
+	require.NoError(t, err)
+	assert.Equal(t, wantExport, gotExport)
+}

@@ -143,24 +143,29 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		kickoffs[game.ID] = game.Kickoff
 	}
 
-	oddsByGame := make(map[string][]db.Odds, len(kickoffs))
+	wantGame := make(map[string]bool, len(legs))
+	for _, leg := range legs {
+		if leg.GameID != nil {
+			wantGame[*leg.GameID] = true
+		}
+	}
+	oddsByGame, err := h.weekOddsByGame(ctx, slip.WeekID, wantGame)
+	if err != nil {
+		return ExportView{}, err
+	}
 	oddsRows := make([]db.Odds, 0)
 	var newest time.Time
+	seenGames := make(map[string]bool, len(wantGame))
 	for _, leg := range legs {
-		if leg.GameID == nil {
+		if leg.GameID == nil || seenGames[*leg.GameID] {
 			continue
 		}
-		if _, seen := oddsByGame[*leg.GameID]; !seen {
-			rows, err := h.deps.Store.OddsForGame(ctx, *leg.GameID)
-			if err != nil {
-				return ExportView{}, err
-			}
-			oddsByGame[*leg.GameID] = rows
-			oddsRows = append(oddsRows, rows...)
-			for _, row := range rows {
-				if row.FetchedAt.After(newest) {
-					newest = row.FetchedAt
-				}
+		seenGames[*leg.GameID] = true
+		rows := oddsByGame[*leg.GameID]
+		oddsRows = append(oddsRows, rows...)
+		for _, row := range rows {
+			if row.FetchedAt.After(newest) {
+				newest = row.FetchedAt
 			}
 		}
 	}
