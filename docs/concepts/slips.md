@@ -511,10 +511,12 @@ credits:
   0.5% deadband trend). `PUSH`/`VOID` legs drop out, any lost leg sets parlay live chance to 0%, monotonic markets
   settle early on crossing the line, and yardage props stay live until final.
 - **Live hit chance chart & leg sparklines:** Live and grading refreshes record deduplicated probability snapshots (at
-  least 1% or state change, anchored to pre-game implied probability). When at least two slip snapshots exist, the hero
-  renders an auto-scaled 320x112 SVG curve with compressed 20-minute+ window breaks and adds 56x18 per-leg sparklines on
-  live, settled, and share views. Tapping a leg chip or sparkline overlays that leg's dashed curve on a 0–100% axis, and
-  the client preserves the selection across 25-second HTMX swaps.
+  least 1% or state change, anchored to pre-game implied probability) with optional `event_note` causes from notable
+  plays and leg settlements. When at least two slip snapshots exist, the hero renders a smooth 320x112 monotone cubic
+  SVG curve with a gradient fill, midpoint gridline, inline `Pre XX%` and window-break labels, settlement/swing markers,
+  a pulsing live endpoint halo, and 56x18 per-leg sparklines on live, settled, and share views. Dragging or hovering
+  scrubs clock, hit chance, delta, and `event_note`; tapping a leg chip or sparkline overlays its dashed curve with an
+  inline legend across 25-second HTMX swaps.
 
 ## Grading
 

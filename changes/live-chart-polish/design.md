@@ -212,3 +212,7 @@ handler and static tests cover markup/hooks while touch ergonomics need manual s
       `web/templates/partials.html`, and `web/tailwind/input.css` (rebuilding `web/static/app.css`), and implement
       pointer/hover scrubbing in `web/static/app.js` displaying clock, hit chance, delta, and `EventNote` with coverage
       in `internal/web/slips_test.go` and `internal/web/static_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

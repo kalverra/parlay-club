@@ -4065,6 +4065,7 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 		for _, want := range []string{
 			fmt.Sprintf(`data-slip-chart="%d"`, fixture.slip.ID),
 			fmt.Sprintf(`id="slip-chart-grad-%d"`, fixture.slip.ID),
+			fmt.Sprintf(`<linearGradient id="slip-chart-grad-%d" x1="0" y1="0" x2="0" y2="1" class="text-`, fixture.slip.ID),
 			fmt.Sprintf(`fill="url(#slip-chart-grad-%d)"`, fixture.slip.ID),
 			`data-chart-mode="auto"`,
 			`data-chart-mode="overlay"`,

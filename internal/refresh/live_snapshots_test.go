@@ -436,9 +436,10 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 	assert.Equal(t, "BUF TD · BUF -3.5", samples[0].EventNote)
 	assert.Equal(t, "BUF TD", samples[1].EventNote)
 
-	// 2. Stale repeat on next tick with same play clock & small prob drift is suppressed.
-	prev := map[int64]db.LiveProbSnapshot{
-		spreadLeg.ID: {
+	// 2. Stale repeat on next tick with same play clock is suppressed, and stays suppressed
+	// across a subsequent tick after an empty clock-decay snapshot.
+	prevSnaps := []db.LiveProbSnapshot{
+		{
 			LegID:      &spreadLeg.ID,
 			ProbBps:    int(samples[1].Prob * 10000),
 			State:      "LIVE",
@@ -446,10 +447,59 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 			EventNote:  "BUF TD",
 		},
 	}
+	prev := latestSnapshotBySeries(prevSnaps)
 	_, repeatSamples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, boxByGame, prev)
 	require.Len(t, repeatSamples, 2)
 	assert.Empty(t, repeatSamples[1].EventNote)
 	assert.Empty(t, repeatSamples[0].EventNote)
+
+	// Tick 3: clock moved to Q2 7:30 with empty EventNote; same p1 play at Q2 8:12 must still be suppressed.
+	threeTickPrev := latestSnapshotBySeries(append(prevSnaps, db.LiveProbSnapshot{
+		LegID:      &spreadLeg.ID,
+		ProbBps:    int(samples[1].Prob * 10000),
+		State:      "LIVE",
+		ClockLabel: "Q2 7:30",
+		EventNote:  "",
+	}))
+	clockDecayGame := *game
+	clockDecayGame.Clock = new("6:50")
+	_, thirdTickSamples := buildLiveProbSamples(
+		[]db.Leg{spreadLeg},
+		map[string]*db.Game{gameID: &clockDecayGame},
+		boxByGame,
+		threeTickPrev,
+	)
+	require.Len(t, thirdTickSamples, 2)
+	assert.Empty(t, thirdTickSamples[1].EventNote)
+	assert.Empty(t, thirdTickSamples[0].EventNote)
+
+	// New play at a later clock (Q2 5:10) records the new note.
+	newTDGame := *game
+	newTDGame.Clock = new("5:10")
+	newTDBox := espn.BoxScore{
+		Plays: []espn.Play{
+			box.Plays[0],
+			{
+				ID:          "p1b",
+				Period:      2,
+				Clock:       "5:10",
+				Text:        "James Cook 12 yd run for a TOUCHDOWN",
+				Type:        "Rushing Touchdown",
+				TeamAbbrev:  "BUF",
+				Yards:       12,
+				ScoringPlay: true,
+			},
+		},
+	}
+	_, newTDSamples := buildLiveProbSamples(
+		[]db.Leg{spreadLeg},
+		map[string]*db.Game{gameID: &newTDGame},
+		map[string]*espn.BoxScore{gameID: &newTDBox},
+		threeTickPrev,
+	)
+	require.Len(t, newTDSamples, 2)
+	assert.Equal(t, "BUF TD", newTDSamples[1].EventNote)
+	assert.Equal(t, "BUF TD · BUF -3.5", newTDSamples[0].EventNote)
 
 	// 3. Interception hurting KC -3.5 formats "INT · hurts KC -3.5".
 	kcLeg := db.Leg{

@@ -267,7 +267,7 @@
       <div class="mb-1 h-4 truncate text-[10px] font-medium tabular-nums text-ink-muted" data-chart-readout aria-live="polite"></div>
       <svg viewBox="0 0 320 112" class="block h-28 w-full touch-pan-y select-none overflow-visible" role="img" aria-label="Live hit chance chart">
         <defs>
-          <linearGradient id="slip-chart-grad-{{.SlipID}}" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="slip-chart-grad-{{.SlipID}}" x1="0" y1="0" x2="0" y2="1" class="{{.Live.Chart.StrokeClass}}">
             <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
             <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
           </linearGradient>

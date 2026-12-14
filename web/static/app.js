@@ -3057,7 +3057,7 @@ function showChartScrub(chart, clientX) {
     return;
   }
 
-  const { points, useFullY } = getChartScrubPoints(chart);
+  const { points, useFullY, strokeClass } = getChartScrubPoints(chart);
   if (!points || points.length === 0) {
     return;
   }
@@ -3067,6 +3067,12 @@ function showChartScrub(chart, clientX) {
   if (!pt) {
     return;
   }
+
+  if (!scrubDot.hasAttribute("data-default-class")) {
+    scrubDot.setAttribute("data-default-class", scrubDot.getAttribute("class") || "");
+  }
+  const defaultClass = scrubDot.getAttribute("data-default-class") || "";
+  scrubDot.setAttribute("class", strokeClass || defaultClass);
 
   const y = useFullY
     ? pt.fullY

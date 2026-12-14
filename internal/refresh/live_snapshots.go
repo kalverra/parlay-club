@@ -103,18 +103,23 @@ func (s *Service) recordSlipSnapshots(
 	now time.Time,
 	requireLive bool,
 ) {
-	var prevBySeries map[int64]db.LiveProbSnapshot
+	legProgs, sp, earliestLiveKickoff := evaluateSlipForSnapshots(legs, gameByID, boxByGame)
+	if !sp.Show {
+		return
+	}
+	if requireLive && sp.LiveCount == 0 {
+		return
+	}
+
+	var prevBySeries map[int64]seriesSnapshotHistory
 	if prevSnaps, err := s.store.LiveProbSnapshotsForSlip(ctx, slipID); err != nil {
 		s.logger.Warn().Err(err).Int64("slip_id", slipID).Msg("load prior live prob snapshots")
 	} else {
 		prevBySeries = latestSnapshotBySeries(prevSnaps)
 	}
 
-	sp, samples := buildLiveProbSamples(legs, gameByID, boxByGame, prevBySeries)
-	if !sp.Show || len(samples) == 0 {
-		return
-	}
-	if requireLive && sp.LiveCount == 0 {
+	samples := buildLiveProbSamplesFromEval(legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries)
+	if len(samples) == 0 {
 		return
 	}
 	if err := s.store.RecordLiveProbSnapshots(ctx, slipID, now, samples); err != nil {
@@ -122,17 +127,33 @@ func (s *Service) recordSlipSnapshots(
 	}
 }
 
-func latestSnapshotBySeries(snaps []db.LiveProbSnapshot) map[int64]db.LiveProbSnapshot {
+type seriesSnapshotHistory struct {
+	latest        db.LiveProbSnapshot
+	hasLatest     bool
+	lastNote      string
+	lastNoteClock string
+	hasLastNote   bool
+}
+
+func latestSnapshotBySeries(snaps []db.LiveProbSnapshot) map[int64]seriesSnapshotHistory {
 	if len(snaps) == 0 {
 		return nil
 	}
-	latest := make(map[int64]db.LiveProbSnapshot)
+	latest := make(map[int64]seriesSnapshotHistory)
 	for _, snap := range snaps {
 		var key int64
 		if snap.LegID != nil {
 			key = *snap.LegID
 		}
-		latest[key] = snap
+		entry := latest[key]
+		entry.latest = snap
+		entry.hasLatest = true
+		if snap.EventNote != "" {
+			entry.lastNote = snap.EventNote
+			entry.lastNoteClock = snap.ClockLabel
+			entry.hasLastNote = true
+		}
+		latest[key] = entry
 	}
 	return latest
 }
@@ -147,12 +168,11 @@ type legSnapshotNoteCandidate struct {
 	newlySettled bool
 }
 
-func buildLiveProbSamples(
+func evaluateSlipForSnapshots(
 	legs []db.Leg,
 	gameByID map[string]*db.Game,
 	boxByGame map[string]*espn.BoxScore,
-	prevBySeries map[int64]db.LiveProbSnapshot,
-) (progress.SlipProgress, []db.LiveProbSeriesSample) {
+) ([]progress.LegProgress, progress.SlipProgress, time.Time) {
 	legProgs := make([]progress.LegProgress, len(legs))
 	var earliestLiveKickoff time.Time
 
@@ -173,9 +193,31 @@ func buildLiveProbSamples(
 	}
 
 	sp := progress.EvaluateSlip(legProgs)
+	return legProgs, sp, earliestLiveKickoff
+}
+
+func buildLiveProbSamples(
+	legs []db.Leg,
+	gameByID map[string]*db.Game,
+	boxByGame map[string]*espn.BoxScore,
+	prevBySeries map[int64]seriesSnapshotHistory,
+) (progress.SlipProgress, []db.LiveProbSeriesSample) {
+	legProgs, sp, earliestLiveKickoff := evaluateSlipForSnapshots(legs, gameByID, boxByGame)
 	if !sp.Show {
 		return sp, nil
 	}
+	return sp, buildLiveProbSamplesFromEval(legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries)
+}
+
+func buildLiveProbSamplesFromEval(
+	legs []db.Leg,
+	legProgs []progress.LegProgress,
+	sp progress.SlipProgress,
+	earliestLiveKickoff time.Time,
+	gameByID map[string]*db.Game,
+	boxByGame map[string]*espn.BoxScore,
+	prevBySeries map[int64]seriesSnapshotHistory,
+) []db.LiveProbSeriesSample {
 
 	samples := make([]db.LiveProbSeriesSample, 0, len(legs)+1)
 	samples = append(samples, db.LiveProbSeriesSample{
@@ -208,15 +250,15 @@ func buildLiveProbSamples(
 			anchorAt = earliestLiveKickoff
 		}
 
-		prev, hasPrev := prevBySeries[leg.ID]
+		prev := prevBySeries[leg.ID]
 		prevProb := lp.PreGameProb
-		if hasPrev {
-			prevProb = prev.Prob()
+		if prev.hasLatest {
+			prevProb = prev.latest.Prob()
 		}
 		delta := lp.LiveProb - prevProb
 		stateStr := normalizeSnapshotState(lp.State)
-		newlySettled := isTerminalState(lp.State) && (!hasPrev || prev.State != stateStr)
-		note := legEventNote(leg, lp, box, prev, hasPrev, delta)
+		newlySettled := isTerminalState(lp.State) && (!prev.hasLatest || prev.latest.State != stateStr)
+		note := legEventNote(leg, lp, box, prev, delta)
 
 		if lp.Counts {
 			candidates = append(candidates, legSnapshotNoteCandidate{
@@ -241,7 +283,7 @@ func buildLiveProbSamples(
 	}
 
 	samples[0].EventNote = slipEventNote(sp, candidates)
-	return sp, samples
+	return samples
 }
 
 func isTerminalState(st progress.State) bool {
@@ -257,8 +299,7 @@ func legEventNote(
 	leg db.Leg,
 	lp progress.LegProgress,
 	box *espn.BoxScore,
-	prev db.LiveProbSnapshot,
-	hasPrev bool,
+	prev seriesSnapshotHistory,
 	delta float64,
 ) string {
 	switch lp.State {
@@ -276,10 +317,11 @@ func legEventNote(
 		latest := plays[len(plays)-1]
 		note := formatNotablePlayNote(leg, latest)
 		if note != "" {
-			isStaleRepeat := hasPrev && note == prev.EventNote &&
-				(latest.ClockLabel == "" || latest.ClockLabel == prev.ClockLabel || math.Abs(delta) < 0.03)
+			truncated := truncateEventNote(note, maxEventNoteLen)
+			isStaleRepeat := prev.hasLastNote && truncated == prev.lastNote &&
+				(latest.ClockLabel == "" || latest.ClockLabel == prev.lastNoteClock)
 			if !isStaleRepeat {
-				return truncateEventNote(note, maxEventNoteLen)
+				return truncated
 			}
 		}
 	}

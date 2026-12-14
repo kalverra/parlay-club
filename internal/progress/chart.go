@@ -136,7 +136,7 @@ type SlipChart struct {
 // on a fixed 0..100% Y-axis.
 type LegSparkline struct {
 	Show  bool
-	Path  string  // SVG polyline points in 56x18 viewBox
+	Path  string  // SVG path d string in 56x18 viewBox
 	BaseY float64 // Y coord of PreGameProb baseline
 	EndX  float64
 	EndY  float64
@@ -148,9 +148,10 @@ type chartCoord struct {
 	y float64
 }
 
-// BuildSlipChart computes pure SVG polyline/polygon coordinates for a slip's
-// hit-chance history and any counting legs with at least 2 points. Returns
-// SlipChart{Show: false} when slipPoints has fewer than 2 points.
+// BuildSlipChart computes pure SVG path d geometry, annotations, markers, and
+// scrub metadata for a slip's hit-chance history and any counting legs with at
+// least 2 points. Returns SlipChart{Show: false} when slipPoints has fewer
+// than 2 points.
 func BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChartInput) SlipChart {
 	if len(slipPoints) < 2 {
 		return SlipChart{}
@@ -275,7 +276,7 @@ func BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChart
 	}
 }
 
-// BuildLegSparkline computes pure SVG polyline geometry for a single leg's
+// BuildLegSparkline computes pure SVG path d geometry for a single leg's
 // 56x18 sparkline on a fixed 0..100% Y-axis. Returns Show: false when points
 // has fewer than 2 entries.
 func BuildLegSparkline(preGameProb float64, tone string, points []ProbPoint) LegSparkline {

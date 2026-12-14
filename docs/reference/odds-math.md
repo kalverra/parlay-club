@@ -418,12 +418,22 @@ probability snapshots without touching the database:
   counting legs (`State != PUSH, VOID` with `≥ 2` points) and normalizes X into `[8, 312]` inside
   `viewBox="0 0 320 112"`. Consecutive intervals `dt ≤ 20m` advance proportionally to `dt`; intervals `dt > 20m`
   compress to a fixed virtual span (`min(K × 0.06, 0.40) / K` of total span when active play exists, or equal spacing
-  otherwise) and emit a `ChartBreak` at the gap midpoint.
-- **Dual Y-scales (`[8, 104]`):** Slip-only mode (`SlipPathAuto`, `SlipAreaAuto`) picks the smallest `AutoMaxPct` in
-  `{25, 50, 75, 100}` that is `≥ max(maxSlipProb, preGameProb) × 100 × 1.15` (capping at `100`). Overlay mode
-  (`SlipPathFull` and each `LegOverlay.PathFull`) uses a shared `0–100%` axis so slip and leg curves compare directly.
+  otherwise) and emit a `ChartBreak` at the gap midpoint with a compact `Label` (such as `1p→4p`).
+- **Dual Y-scales (`[8, 104]`) and annotations:** Slip-only mode (`SlipPathAuto`, `SlipAreaAuto`) picks the smallest
+  `AutoMaxPct` in `{25, 50, 75, 100}` that is `≥ max(maxSlipProb, preGameProb) × 100 × 1.15` (capping at `100`),
+  emitting a midpoint gridline/label (`MidAutoY`, `MidAutoLabel`) and an inline `PreGameLabel` (`Pre XX%`) anchored to
+  the pre-game baseline. Overlay mode (`SlipPathFull` and each `LegOverlay.PathFull`) uses a shared `0–100%` axis so
+  slip and leg curves compare directly.
+- **Clamped monotone cubic `<path>` curves:** `BuildSlipChart` and `BuildLegSparkline` compute Fritsch–Carlson monotone
+  cubic Bézier `<path>` `d` strings for 3+ points (straight segments for 2 points) and clamp control points to
+  `[minY, maxY]` so curves never overshoot local extrema or chart bounds.
+- **Markers and scrub metadata:** `ChartMarker` emits all leg-settlement points (`Kind: "settled"`) and major swing
+  points (`Kind: "swing"` when `|Δprob| ≥ 0.05` and `EventNote != ""`), throttled to `≥ 18px` horizontal spacing and
+  capped at 6 markers. `ChartScrubPoint` (`ScrubPoints` on `SlipChart` and `LegOverlay`) provides `X`, `AutoY`, `FullY`,
+  `ProbPct`, `DeltaPct`, `ClockLabel`, `TimeLabel`, and `EventNote` for pointer/touch scrubbing.
 - **Per-leg sparklines (`BuildLegSparkline`):** Maps points linearly in time across `[2, 54]` and `0–100%` probability
-  across `[2, 16]` inside `viewBox="0 0 56 18"`, with `BaseY` at `PreGameProb`.
+  across `[2, 16]` inside `viewBox="0 0 56 18"` as a clamped monotone cubic `<path>` `d` string, with `BaseY` at
+  `PreGameProb`.
 
 ## Where it shows up
 
@@ -468,5 +478,5 @@ P/L on slips where a person logged a wager.
 | `ClockLabel(status db.GameStatus, period *int, clock *string) string`     | Compact clock display (`"Q3 8:42"`, `"Halftime"`, `"Final"`, etc.).     |
 | `EvaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress`  | Live or settled progress, `GameProgressPct`, tone, stat/clock labels, hit probability, and `ProbDelta`/`ProbTrend`. |
 | `EvaluateSlip(legs []LegProgress) SlipProgress`                           | Combined parlay progress, summary, `ScheduledCount`, hit probability, and `ProbDelta`/`ProbTrend`. |
-| `BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChartInput) SlipChart` | Pure `320×112` SVG geometry for the slip hit-chance chart, compressed multi-window breaks, and `0–100%` leg overlays. |
-| `BuildLegSparkline(preGameProb float64, tone string, points []ProbPoint) LegSparkline` | Pure `56×18` SVG polyline and pre-game baseline on a `0–100%` axis for one leg. |
+| `BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChartInput) SlipChart` | Pure `320×112` clamped monotone cubic `<path>` geometry, annotations, settlement/swing markers, scrub points, compressed window breaks, and `0–100%` leg overlays. |
+| `BuildLegSparkline(preGameProb float64, tone string, points []ProbPoint) LegSparkline` | Pure `56×18` clamped monotone cubic `<path>` `d` string and pre-game baseline on a `0–100%` axis for one leg. |
