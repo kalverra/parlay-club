@@ -12,8 +12,8 @@ usage: deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL [BILLING_ACCOUNT]
 
 Creates or updates:
   - Email notification channel for ALERT_EMAIL
-  - 11-panel Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
-  - Log-based metrics for endpoints, 3rd-party APIs, visitors, slow SQLite, and refresh failures
+  - 13-panel Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
+  - Log-based metrics for endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, and refresh failures
   - Three alert policies: memory > 70%, 5xx >= 3 in 5m, refresh failure >= 1 in 15m
   - Billing budget notification channel attachment (auto-detects BILLING_ACCOUNT if omitted)
 
@@ -157,7 +157,7 @@ apply_log_metric_file() {
 	fi
 }
 
-say "Ensuring endpoint, third-party, visitor, and SQLite log-based metrics"
+say "Ensuring endpoint, third-party, client interaction, visitor, and SQLite log-based metrics"
 
 cat >"${TMP_DIR}/metric-endpoint-latency.json" <<JSON
 {
@@ -222,6 +222,50 @@ cat >"${TMP_DIR}/metric-endpoint-db.json" <<JSON
 }
 JSON
 apply_log_metric_file "parlay_endpoint_db_ms" "${TMP_DIR}/metric-endpoint-db.json"
+
+cat >"${TMP_DIR}/metric-client-interaction.json" <<JSON
+{
+  "name": "parlay_client_interaction_ms",
+  "description": "Browser tap-to-paint duration in ms by interaction kind, canonical route, and basis",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"client timing\" AND jsonPayload.duration_ms:*",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "ms",
+    "labels": [
+      {
+        "key": "kind",
+        "valueType": "STRING",
+        "description": "Interaction kind (htmx or navigation)"
+      },
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Canonical destination route pattern"
+      },
+      {
+        "key": "basis",
+        "valueType": "STRING",
+        "description": "Milestone the tap duration ends at (swap-paint, fcp, or dcl)"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
+  "labelExtractors": {
+    "kind": "EXTRACT(jsonPayload.kind)",
+    "route": "EXTRACT(jsonPayload.route)",
+    "basis": "EXTRACT(jsonPayload.basis)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}
+JSON
+apply_log_metric_file "parlay_client_interaction_ms" "${TMP_DIR}/metric-client-interaction.json"
 
 cat >"${TMP_DIR}/metric-third-party-latency.json" <<JSON
 {

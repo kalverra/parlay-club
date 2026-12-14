@@ -3215,3 +3215,471 @@ document.addEventListener("click", (event) => {
     applySlipChartOverlay(chart);
   }
 });
+
+// Client timing telemetry. A tap on a phone is measured here and reported in
+// one small beacon so the server can log where the wait went. This module owns
+// nothing in the app: it reads timestamps, sends numbers, and fails soft. A
+// beacon never blocks navigation or an HTMX swap, and a payload carries only a
+// canonical route label plus durations, never a raw URL, ID, or user detail.
+const clientTimingEndpoint = "/client-timing";
+const clientTimingVersion = 1;
+const clientTimingMaxDurationMs = 120 * 1000;
+const clientTimingMaxPayloadBytes = 4000;
+const clientTimingMaxTapAgeMs = 30 * 1000;
+const clientTimingNavigationKey = "pc_tap_start";
+const clientTimingInteractiveSelector = "[hx-get], a[href]";
+
+// Canonical route labels shared with the beacon handler. Anything that matches
+// no pattern is dropped rather than logged, so a stray page never creates an
+// unbounded label or leaks an ID.
+const clientTimingRoutePatterns = [
+  [/^\/$/, "/"],
+  [/^\/groups\/\d+\/week$/, "/groups/{id}/week"],
+  [/^\/record$/, "/record"],
+  [/^\/record\/members\/\d+$/, "/record/members/{id}"],
+  [/^\/research$/, "/research"],
+  [/^\/games$/, "/games"],
+  [/^\/games\/\d+\/props$/, "/games/{id}/props"],
+  [/^\/players\/\d+$/, "/players/{id}"],
+  [/^\/slips\/new$/, "/slips/new"],
+  [/^\/slips\/new\/games$/, "/slips/new/games"],
+  [/^\/slips\/\d+$/, "/slips/{id}"],
+  [/^\/slips\/\d+\/pick$/, "/slips/{id}/pick"],
+  [/^\/slips\/\d+\/pick\/results$/, "/slips/{id}/pick/results"],
+  [/^\/slips\/\d+\/pick\/slate$/, "/slips/{id}/pick/slate"],
+  [/^\/slips\/\d+\/pick\/detail$/, "/slips/{id}/pick/detail"],
+  [/^\/slips\/\d+\/pick\/swap$/, "/slips/{id}/pick/swap"],
+  [/^\/slips\/\d+\/pick\/dock$/, "/slips/{id}/pick/dock"],
+  [/^\/slips\/\d+\/pick\/players\/\d+$/, "/slips/{id}/pick/players/{id}"],
+  [/^\/slips\/\d+\/tray$/, "/slips/{id}/tray"],
+  [/^\/slips\/\d+\/panel$/, "/slips/{id}/panel"],
+  [/^\/slips\/\d+\/highlights$/, "/slips/{id}/highlights"],
+  [/^\/slips\/\d+\/export$/, "/slips/{id}/export"],
+  [/^\/slips\/\d+\/activity$/, "/slips/{id}/activity"],
+  [/^\/slips\/\d+\/share-card$/, "/slips/{id}/share-card"],
+  [/^\/slips\/\d+\/wagers\/me$/, "/slips/{id}/wagers/me"],
+];
+const clientTimingRoutes = new Set(clientTimingRoutePatterns.map(([, route]) => route));
+
+// Only a request the person started counts as a tap. Every other HTMX trigger
+// is a background refresh — live signals, reveals, history restores, and page
+// loads — so anything missing from this set is dropped before it can borrow a
+// nearby pointer start and report a false duration.
+const clientTimingUserTriggers = new Set([
+  "click",
+  "change",
+  "input",
+  "keydown",
+  "keyup",
+  "search",
+  "submit",
+]);
+
+// clientTimingPath reduces a link or request URL to its same-origin pathname.
+// A cross-origin destination answers empty, so it is never reported.
+function clientTimingPath(value) {
+  if (!value) {
+    return "";
+  }
+  try {
+    const url = new URL(value, window.location.href);
+    if (url.origin !== window.location.origin) {
+      return "";
+    }
+    return url.pathname;
+  } catch {
+    return "";
+  }
+}
+
+// clientTimingRoute maps a pathname onto its canonical label, or empty when the
+// path is not one this change measures.
+function clientTimingRoute(value) {
+  const path = clientTimingPath(value);
+  if (!path) {
+    return "";
+  }
+  for (const [pattern, route] of clientTimingRoutePatterns) {
+    if (pattern.test(path)) {
+      return route;
+    }
+  }
+  return "";
+}
+
+// clientTimingDuration keeps every measurement a bounded, finite millisecond
+// count. Absent, negative, and absurd values become undefined and drop out of
+// the payload instead of logging a misleading number.
+function clientTimingDuration(value) {
+  const ms = Math.round(Number(value));
+  if (!Number.isFinite(ms) || ms < 0 || ms > clientTimingMaxDurationMs) {
+    return undefined;
+  }
+  return ms;
+}
+
+// sendClientTiming makes one nonblocking attempt. There is no retry and no
+// fetch fallback: a duplicate sample is worse than a missing one, and either
+// would add Cloud Run work during a page change.
+function sendClientTiming(payload) {
+  try {
+    if (!payload || payload.v !== clientTimingVersion) {
+      return;
+    }
+    if (typeof payload.route !== "string" || !clientTimingRoutes.has(payload.route)) {
+      return;
+    }
+    if (payload.duration_ms === undefined) {
+      return;
+    }
+    if (typeof navigator.sendBeacon !== "function") {
+      return;
+    }
+    const body = JSON.stringify(payload);
+    if (body.length > clientTimingMaxPayloadBytes) {
+      return;
+    }
+    navigator.sendBeacon(clientTimingEndpoint, new Blob([body], { type: "application/json" }));
+  } catch {
+    // Telemetry never blocks the page.
+  }
+}
+
+// Two frames put the report after the swapped content has had a chance to
+// paint, which is the moment a tap feels finished.
+function afterNextPaint(callback) {
+  if (typeof requestAnimationFrame !== "function") {
+    setTimeout(callback, 0);
+    return;
+  }
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      callback();
+    });
+  });
+}
+
+// A tap start is the pointer or key press that began the interaction. It is
+// held until the request it belongs to claims it, so a concurrent background
+// refresh cannot use it.
+let clientTimingPendingTap = null;
+const clientTimingRequests = new WeakMap();
+
+function rememberClientTimingTap(node) {
+  if (!(node instanceof Element)) {
+    return;
+  }
+  const element = node.closest(clientTimingInteractiveSelector);
+  if (!element) {
+    return;
+  }
+  clientTimingPendingTap = { element, at: performance.now(), wall: Date.now() };
+}
+
+function takeClientTimingTap(owner) {
+  const tap = clientTimingPendingTap;
+  if (!tap) {
+    return null;
+  }
+  if (Date.now() - tap.wall > clientTimingMaxTapAgeMs) {
+    clientTimingPendingTap = null;
+    return null;
+  }
+  // htmx reports the element that owns the request, which may be a form or a
+  // target around the tapped control.
+  const same =
+    tap.element === owner ||
+    (owner instanceof Element && (owner.contains(tap.element) || tap.element.contains(owner)));
+  if (!same) {
+    return null;
+  }
+  clientTimingPendingTap = null;
+  return tap;
+}
+
+function clientTimingIsUserRequest(detail) {
+  const config = detail.requestConfig || {};
+  const verb = String(config.verb || "").toLowerCase();
+  if (verb && verb !== "get") {
+    return false;
+  }
+  const trigger = config.triggeringEvent;
+  const type = trigger && trigger.type ? String(trigger.type).toLowerCase() : "";
+  return clientTimingUserTriggers.has(type);
+}
+
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (typeof event.button === "number" && event.button !== 0) {
+      return;
+    }
+    rememberClientTimingTap(event.target);
+  },
+  { capture: true, passive: true },
+);
+
+// Typing a search is an interaction too, so a plain character counts as the
+// start of the request it eventually sends.
+document.addEventListener(
+  "keydown",
+  (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+    const key = typeof event.key === "string" ? event.key : "";
+    if (key.length !== 1 && key !== "Enter" && key !== " ") {
+      return;
+    }
+    rememberClientTimingTap(event.target);
+  },
+  { capture: true },
+);
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const detail = (event && event.detail) || {};
+  if (!clientTimingIsUserRequest(detail)) {
+    return;
+  }
+  const xhr = detail.xhr;
+  if (!xhr) {
+    return;
+  }
+  const requestAt = performance.now();
+  const tap = takeClientTimingTap(detail.elt);
+  if (!tap) {
+    return;
+  }
+  const route = clientTimingRoute((detail.requestConfig || {}).path || "");
+  if (!route) {
+    return;
+  }
+  clientTimingRequests.set(xhr, { at: tap.at, requestAt, route });
+});
+
+document.addEventListener("htmx:afterSwap", (event) => {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const pending = xhr ? clientTimingRequests.get(xhr) : null;
+  if (!pending) {
+    return;
+  }
+  clientTimingRequests.delete(xhr);
+
+  // htmx dispatches this on each settled element, which is connected even when
+  // an outerHTML swap replaced detail.target with the new node. The request
+  // target itself is usually detached by now, so it cannot decide liveness.
+  const settled = event.target;
+  if (!(settled instanceof Element) || !settled.isConnected) {
+    return;
+  }
+
+  afterNextPaint(() => {
+    sendClientTiming({
+      v: clientTimingVersion,
+      kind: "htmx",
+      route: pending.route,
+      basis: "swap-paint",
+      duration_ms: clientTimingDuration(performance.now() - pending.at),
+      request_ms: clientTimingDuration(performance.now() - pending.requestAt),
+    });
+  });
+});
+
+// A request that never swapped — an error, a 204, or an aborted swap — leaves
+// no sample behind.
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const xhr = event.detail && event.detail.xhr;
+  if (xhr) {
+    clientTimingRequests.delete(xhr);
+  }
+});
+
+// A full-page tap starts here and finishes on the next page, so the start is
+// stored as an absolute timestamp. The next page consumes it once.
+function clientTimingNavigationStart(anchor) {
+  const tap = clientTimingPendingTap;
+  if (tap && tap.element === anchor && Date.now() - tap.wall <= 1500) {
+    clientTimingPendingTap = null;
+    return tap.at;
+  }
+  return performance.now();
+}
+
+document.addEventListener("click", (event) => {
+  // Bubble phase, after the app's own handlers, so a handled control that
+  // cancelled its default is never mistaken for a page load.
+  if (event.defaultPrevented) {
+    return;
+  }
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+  const target = event.target instanceof Element ? event.target : null;
+  const anchor = target ? target.closest("a[href]") : null;
+  if (!anchor || anchor.hasAttribute("download")) {
+    return;
+  }
+  const anchorTarget = anchor.getAttribute("target") || "";
+  if (anchorTarget && anchorTarget !== "_self") {
+    return;
+  }
+  if (anchor.closest("[hx-get], [hx-post], [hx-put], [hx-patch], [hx-delete], [hx-boost]")) {
+    return;
+  }
+
+  const href = anchor.getAttribute("href") || "";
+  const path = clientTimingPath(href);
+  if (!path || path === window.location.pathname) {
+    return;
+  }
+  const route = clientTimingRoute(path);
+  if (!route) {
+    return;
+  }
+
+  const at = clientTimingNavigationStart(anchor);
+  try {
+    sessionStorage.setItem(
+      clientTimingNavigationKey,
+      JSON.stringify({
+        at: performance.timeOrigin + at,
+        wall: Date.now(),
+        path,
+        route,
+      }),
+    );
+  } catch {
+    // A browser that refuses storage simply reports no navigation sample.
+  }
+});
+
+// readClientTimingNavigation takes the stored start exactly once, and only
+// when this page is the destination the tap named.
+function readClientTimingNavigation() {
+  let stored = null;
+  try {
+    const raw = sessionStorage.getItem(clientTimingNavigationKey);
+    if (!raw) {
+      return null;
+    }
+    sessionStorage.removeItem(clientTimingNavigationKey);
+    stored = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!stored || !Number.isFinite(stored.at) || !Number.isFinite(stored.wall)) {
+    return null;
+  }
+  if (stored.path !== window.location.pathname) {
+    return null;
+  }
+  if (stored.route !== clientTimingRoute(window.location.pathname)) {
+    return null;
+  }
+  const age = Date.now() - stored.wall;
+  if (!(age >= 0 && age <= clientTimingMaxTapAgeMs)) {
+    return null;
+  }
+  // The tap happened on the previous page, so its absolute start must sit at
+  // or before this page's time origin, and not so far back that the sample is
+  // really about something else.
+  const sinceTap = performance.timeOrigin - stored.at;
+  if (!(sinceTap >= 0 && sinceTap <= clientTimingMaxDurationMs)) {
+    return null;
+  }
+  return { tap: stored.at, route: stored.route };
+}
+
+function clientTimingPaintEntry() {
+  if (typeof performance.getEntriesByType !== "function") {
+    return null;
+  }
+  for (const entry of performance.getEntriesByType("paint")) {
+    if (entry && entry.name === "first-contentful-paint") {
+      return entry;
+    }
+  }
+  return null;
+}
+
+function clientTimingNavigationEntry() {
+  if (typeof performance.getEntriesByType !== "function") {
+    return null;
+  }
+  const entries = performance.getEntriesByType("navigation");
+  return entries && entries.length > 0 ? entries[0] : null;
+}
+
+// reportClientTimingNavigation turns navigation timing plus a buffered paint
+// entry into tap-relative numbers. A browser without FCP reports DOM content
+// loaded instead and says so in the basis, so the two are never mixed silently.
+function reportClientTimingNavigation(stored, loaded) {
+  const origin = performance.timeOrigin;
+  const nav = clientTimingNavigationEntry();
+  const paint = clientTimingPaintEntry();
+  // Every number is measured from the tap, which happened before this page
+  // began, so phase timestamps add back to the absolute clock.
+  const tapTo = (time) => clientTimingDuration(origin + Number(time) - stored.tap);
+  const fcpMs = paint ? tapTo(paint.startTime) : undefined;
+  const dclMs = nav ? tapTo(nav.domContentLoadedEventEnd) : undefined;
+  const duration = fcpMs === undefined ? dclMs : fcpMs;
+  if (duration === undefined) {
+    return;
+  }
+
+  const sample = {
+    v: clientTimingVersion,
+    kind: "navigation",
+    route: stored.route,
+    basis: fcpMs === undefined ? "dcl" : "fcp",
+    duration_ms: duration,
+  };
+  if (fcpMs !== undefined) {
+    sample.fcp_ms = fcpMs;
+  }
+  if (nav) {
+    if (nav.responseStart > 0) {
+      sample.response_start_ms = tapTo(nav.responseStart);
+      sample.response_download_ms = clientTimingDuration(nav.responseEnd - nav.responseStart);
+    }
+    if (nav.domContentLoadedEventEnd > 0) {
+      sample.dom_content_loaded_ms = tapTo(nav.domContentLoadedEventEnd);
+    }
+    if (loaded && nav.loadEventEnd > 0) {
+      sample.load_ms = tapTo(nav.loadEventEnd);
+    }
+  }
+  sendClientTiming(sample);
+}
+
+function startClientTimingNavigation() {
+  const stored = readClientTimingNavigation();
+  if (!stored) {
+    return;
+  }
+
+  let reported = false;
+  const report = () => {
+    if (reported) {
+      return;
+    }
+    reported = true;
+    reportClientTimingNavigation(stored, document.readyState === "complete");
+  };
+
+  if (document.readyState === "complete") {
+    report();
+    return;
+  }
+  window.addEventListener("load", report, { once: true });
+  // A slow image or an open stream can push load out past the moment the person
+  // cares about, so report what has painted after a few seconds either way.
+  setTimeout(report, 5000);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", startClientTimingNavigation, { once: true });
+} else {
+  startClientTimingNavigation();
+}

@@ -10,65 +10,39 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
-	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 )
 
-type prodScaleBoardSignalsFixture struct {
-	store     *db.Store
-	now       time.Time
-	weekID    int64
-	games     []db.Game
-	playerIDs []string
-}
-
+// BenchmarkLoadBoardSignals measures the public signal loader at production
+// scale: 14 games, 15,500 odds rows, 2,100 roster players, three recent player
+// weeks and one JSON game log per active athlete. Setup stays outside the
+// timed loop.
 func BenchmarkLoadBoardSignals(b *testing.B) {
-	fixture := newProdScaleBoardSignalsFixture(b)
+	const (
+		numGames       = 14
+		playersPerTeam = 75
+		totalOdds      = 15500
+		season         = 2026
+		weekNum        = 9
+	)
 
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		games, players := analyzer.LoadBoardSignals(
-			b.Context(),
-			fixture.store,
-			fixture.now,
-			fixture.weekID,
-			fixture.games,
-			fixture.playerIDs,
-		)
-		if len(games) != len(fixture.games) {
-			b.Fatalf("loaded %d games, want %d", len(games), len(fixture.games))
-		}
-		if len(players) != len(fixture.playerIDs) {
-			b.Fatalf("loaded %d players, want %d", len(players), len(fixture.playerIDs))
-		}
-	}
-}
-
-func newProdScaleBoardSignalsFixture(b *testing.B) *prodScaleBoardSignalsFixture {
-	b.Helper()
-
+	ctx := b.Context()
 	database, err := db.Open(filepath.Join(b.TempDir(), "parlay.db"))
 	require.NoError(b, err)
-	require.NoError(b, db.Migrate(b.Context(), database))
-
+	require.NoError(b, db.Migrate(ctx, database))
 	store := db.NewStore(database)
 	b.Cleanup(func() {
 		_ = store.Close()
 		_ = database.Close()
 	})
 
-	ctx := b.Context()
-	now := time.Date(2026, time.November, 7, 12, 0, 0, 0, time.UTC)
-	week, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 9)
-	require.NoError(b, err)
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	kickoff := now.Add(24 * time.Hour)
+	fetchedAt := now.Add(-2 * time.Hour)
 
-	const (
-		numGames       = 14
-		playersPerTeam = 75
-		totalOdds      = 15500
-	)
+	week, err := store.UpsertWeek(ctx, season, nflverse.SeasonTypeRegular, weekNum)
+	require.NoError(b, err)
 
 	teams := make([]string, numGames*2)
 	for i := range teams {
@@ -77,93 +51,62 @@ func newProdScaleBoardSignalsFixture(b *testing.B) *prodScaleBoardSignalsFixture
 
 	positions := []string{"QB", "RB", "WR", "TE", "K"}
 	roster := make([]db.RosterPlayer, 0, len(teams)*playersPerTeam)
-	rosterByID := make(map[string]db.RosterPlayer, len(teams)*playersPerTeam)
-	for teamIndex, team := range teams {
-		for playerIndex := range playersPerTeam {
-			id := strconv.Itoa(teamIndex*100 + playerIndex + 1)
-			fullName := fmt.Sprintf("Player %s %02d Jr.", team, playerIndex)
-			player := db.RosterPlayer{
-				AthleteID:   id,
-				Team:        team,
-				FullName:    fullName,
-				NormName:    db.NormalizePlayerName(fullName),
-				Position:    positions[playerIndex%len(positions)],
-				HeadshotURL: "https://a.espncdn.com/" + id + ".png",
-				UpdatedAt:   now,
-			}
-			roster = append(roster, player)
-			rosterByID[id] = player
+	for tIdx, team := range teams {
+		for p := range playersPerTeam {
+			fullName := fmt.Sprintf("Player %s %02d Jr.", team, p)
+			roster = append(roster, db.RosterPlayer{
+				AthleteID: strconv.Itoa(tIdx*100 + p + 1),
+				Team:      team,
+				FullName:  fullName,
+				NormName:  db.NormalizePlayerName(fullName),
+				Position:  positions[p%len(positions)],
+				UpdatedAt: kickoff,
+			})
 		}
 	}
-	require.Len(b, roster, 2100)
 	require.NoError(b, store.UpsertRosterPlayers(ctx, roster))
 
 	teamWeeks := make([]db.NFLverseTeamWeek, 0, len(teams)*3)
-	for teamIndex, team := range teams {
-		for weekNum := 6; weekNum <= 8; weekNum++ {
+	for _, team := range teams {
+		for w := weekNum - 3; w < weekNum; w++ {
 			teamWeeks = append(teamWeeks, db.NFLverseTeamWeek{
-				Season:            2026,
-				SeasonType:        nflverse.SeasonTypeRegular,
-				WeekNum:           weekNum,
-				Team:              team,
-				OffPassEPA:        0.08 + float64(teamIndex)*0.005,
-				OffRushEPA:        -0.04 + float64(weekNum)*0.005,
-				DefPassEPAAllowed: -0.06 + float64(teamIndex)*0.004,
-				DefRushEPAAllowed: 0.03 - float64(weekNum)*0.003,
-				PlaysPerGame:      62 + float64(teamIndex%5),
-				PassRate:          0.54 + float64(weekNum-6)*0.01,
-				UpdatedAt:         now,
+				Season: season, SeasonType: nflverse.SeasonTypeRegular, WeekNum: w, Team: team,
+				OffPassEPA: 0.1, OffRushEPA: -0.02, DefPassEPAAllowed: 0.08, DefRushEPAAllowed: -0.01,
+				PlaysPerGame: 62, PassRate: 0.58, UpdatedAt: now,
 			})
 		}
 	}
 	_, err = store.UpsertNFLverseTeamWeeks(ctx, teamWeeks)
 	require.NoError(b, err)
-	require.NoError(b, store.RecordSync(ctx, analyzer.NFLverseSource(2026), now.Add(-time.Hour), nil))
+	require.NoError(b, store.RecordSync(ctx, analyzer.NFLverseSource(season), now.Add(-24*time.Hour), nil))
 
-	fetchedAt := now.Add(-2 * time.Hour)
+	games := make([]db.Game, 0, numGames)
+	var oddsRows []db.Odds
+	activeNames := map[string]struct{}{}
 	books := []string{"draftkings", "fanduel"}
 	markets := []string{"PASS_YDS", "RUSH_YDS", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "PASS_TDS"}
 	perGame := totalOdds / numGames
 	remainder := totalOdds % numGames
-	games := make([]db.Game, 0, numGames)
-	allOdds := make([]db.Odds, 0, totalOdds)
-
-	for gameIndex := range numGames {
-		away := teams[gameIndex*2]
-		home := teams[gameIndex*2+1]
+	for i := range numGames {
+		away, home := teams[i*2], teams[i*2+1]
 		game, err := store.UpsertGame(ctx, db.Game{
-			ID:         fmt.Sprintf("40167%04d", gameIndex),
-			WeekID:     week.ID,
-			HomeTeam:   home,
-			AwayTeam:   away,
-			HomeName:   "Home " + home,
-			AwayName:   "Away " + away,
-			HomeESPNID: strconv.Itoa(gameIndex*2 + 2),
-			AwayESPNID: strconv.Itoa(gameIndex*2 + 1),
-			Kickoff:    now.Add(24*time.Hour + time.Duration(gameIndex%3)*3*time.Hour),
-			Status:     db.GameScheduled,
-			VenueID:    new("1"),
-			VenueName:  new("A stadium"),
-			UpdatedAt:  now,
+			ID:       fmt.Sprintf("40167%04d", i),
+			WeekID:   week.ID,
+			HomeTeam: home, AwayTeam: away,
+			HomeName: "Home " + home, AwayName: "Away " + away,
+			Kickoff: kickoff.Add(time.Duration(i%3) * 3 * time.Hour),
+			Status:  db.GameScheduled, UpdatedAt: kickoff,
 		})
 		require.NoError(b, err)
 		games = append(games, game)
 
 		want := perGame
-		if gameIndex < remainder {
+		if i < remainder {
 			want++
 		}
 		gameOdds := make([]db.Odds, 0, want)
 		for _, book := range books {
 			gameOdds = append(gameOdds,
-				db.Odds{
-					GameID: game.ID, Book: book, MarketType: "ML", Team: away,
-					Side: "TEAM", Price: 120, FetchedAt: fetchedAt,
-				},
-				db.Odds{
-					GameID: game.ID, Book: book, MarketType: "ML", Team: home,
-					Side: "TEAM", Price: -140, FetchedAt: fetchedAt,
-				},
 				db.Odds{
 					GameID: game.ID, Book: book, MarketType: "SPREAD", Team: away,
 					Side: "TEAM", Line: new(2.5), Price: -110, FetchedAt: fetchedAt,
@@ -182,116 +125,64 @@ func newProdScaleBoardSignalsFixture(b *testing.B) *prodScaleBoardSignalsFixture
 				},
 			)
 		}
-	fillGameOdds:
-		for playerIndex := range playersPerTeam {
+	fill:
+		for p := range playersPerTeam {
 			team := away
-			if playerIndex%2 == 1 {
+			if p%2 == 1 {
 				team = home
 			}
-			player := fmt.Sprintf("Player %s %02d Jr.", team, playerIndex)
+			name := fmt.Sprintf("Player %s %02d Jr.", team, p)
 			for _, market := range markets {
 				for _, book := range books {
-					if market == "ANYTIME_TD" {
+					if len(gameOdds) >= want {
+						break fill
+					}
+					activeNames[name] = struct{}{}
+					for _, side := range []string{"OVER", "UNDER"} {
 						gameOdds = append(gameOdds, db.Odds{
 							GameID: game.ID, Book: book, MarketType: market, Team: team,
-							PlayerName: player, Side: "YES", Price: 150, FetchedAt: fetchedAt,
+							PlayerName: name, Side: side, Line: new(45.5), Price: -110, FetchedAt: fetchedAt,
 						})
-					} else {
-						line := new(45.5)
-						gameOdds = append(gameOdds,
-							db.Odds{
-								GameID: game.ID, Book: book, MarketType: market, Team: team,
-								PlayerName: player, Side: "OVER", Line: line, Price: -110, FetchedAt: fetchedAt,
-							},
-							db.Odds{
-								GameID: game.ID, Book: book, MarketType: market, Team: team,
-								PlayerName: player, Side: "UNDER", Line: line, Price: -110, FetchedAt: fetchedAt,
-							},
-						)
-					}
-					if len(gameOdds) >= want {
-						gameOdds = gameOdds[:want]
-						break fillGameOdds
 					}
 				}
 			}
 		}
-		require.Len(b, gameOdds, want)
-		_, err = store.UpsertOdds(ctx, gameOdds)
-		require.NoError(b, err)
-		allOdds = append(allOdds, gameOdds...)
+		oddsRows = append(oddsRows, gameOdds[:min(len(gameOdds), want)]...)
 	}
-	require.Len(b, games, numGames)
-	require.Len(b, allOdds, totalOdds)
+	_, err = store.UpsertOdds(ctx, oddsRows)
+	require.NoError(b, err)
 
-	rows := board.Build(games, allOdds, roster, "fanduel", nil, now)
-	require.NotEmpty(b, rows)
-	seen := make(map[string]struct{})
-	playerIDs := make([]string, 0, len(roster))
-	for _, row := range rows {
-		if row.PlayerID == "" {
+	// Active athletes are the rostered players that have prop lines this week.
+	var playerIDs []string
+	var playerWeeks []db.NFLversePlayerWeek
+	for _, p := range roster {
+		if _, ok := activeNames[p.FullName]; !ok {
 			continue
 		}
-		if _, ok := seen[row.PlayerID]; ok {
-			continue
-		}
-		seen[row.PlayerID] = struct{}{}
-		playerIDs = append(playerIDs, row.PlayerID)
-	}
-	require.NotEmpty(b, playerIDs)
-
-	playerWeeks := make([]db.NFLversePlayerWeek, 0, len(playerIDs)*3)
-	for _, id := range playerIDs {
-		player, ok := rosterByID[id]
-		require.True(b, ok, "board returned unresolved player ID %q", id)
-		for weekNum := 6; weekNum <= 8; weekNum++ {
+		playerIDs = append(playerIDs, p.AthleteID)
+		for w := weekNum - 3; w < weekNum; w++ {
 			playerWeeks = append(playerWeeks, db.NFLversePlayerWeek{
-				ESPNID:        id,
-				Season:        2026,
-				SeasonType:    nflverse.SeasonTypeRegular,
-				WeekNum:       weekNum,
-				Team:          player.Team,
-				PlayerName:    player.FullName,
-				Position:      player.Position,
-				OffenseSnaps:  55 + weekNum,
-				OffensePct:    0.72 + float64(weekNum-6)*0.04,
-				TargetShare:   0.18 + float64(weekNum-6)*0.02,
-				AirYardsShare: 0.20 + float64(weekNum-6)*0.02,
-				WOPR:          0.42 + float64(weekNum-6)*0.04,
-				PassAtt:       28 + weekNum,
-				PassYds:       220 + weekNum*7,
-				PassTDs:       2,
-				Carries:       8 + weekNum,
-				RushYds:       35 + weekNum*3,
-				Targets:       5 + weekNum,
-				Receptions:    4 + weekNum,
-				RecYds:        45 + weekNum*5,
-				UpdatedAt:     now,
+				ESPNID: p.AthleteID, Season: season, SeasonType: nflverse.SeasonTypeRegular,
+				WeekNum: w, Team: p.Team, PlayerName: p.FullName, Position: p.Position,
+				OffensePct: 0.8, TargetShare: 0.22, AirYardsShare: 0.25, WOPR: 0.5, UpdatedAt: now,
 			})
 		}
+		require.NoError(b, store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
+			AthleteID:   p.AthleteID,
+			GamesPlayed: 3,
+			StatsJSON:   `{"PASS_YDS":[251,240,262],"RUSH_YDS":[61,48,70],"REC_YDS":[82,74,61],"RECEPTIONS":[6,5,7]}`,
+			UpdatedAt:   now,
+		}))
 	}
+	require.NotEmpty(b, playerIDs)
 	_, err = store.UpsertNFLversePlayerWeeks(ctx, playerWeeks)
 	require.NoError(b, err)
 
-	require.NoError(b, store.Tx(ctx, func(tx *db.Store) error {
-		for _, id := range playerIDs {
-			if err := tx.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
-				AthleteID:   id,
-				GamesPlayed: 3,
-				StatsJSON:   `{"PASS_YDS":[248,275,261],"RUSH_YDS":[42,55,38],"REC_YDS":[61,74,82],"RECEPTIONS":[6,7,5],"PASS_TDS":[2,1,3]}`,
-				UpdatedAt:   now,
-			}); err != nil {
-				return err
-			}
+	b.ReportAllocs()
+	for b.Loop() {
+		gamesByID, stats := analyzer.LoadBoardSignals(ctx, store, now, week.ID, games, playerIDs)
+		if len(gamesByID) != numGames || len(stats) == 0 {
+			b.Fatalf("LoadBoardSignals: %d games, %d players", len(gamesByID), len(stats))
 		}
-		return nil
-	}))
-
-	return &prodScaleBoardSignalsFixture{
-		store:     store,
-		now:       now,
-		weekID:    week.ID,
-		games:     games,
-		playerIDs: playerIDs,
 	}
 }

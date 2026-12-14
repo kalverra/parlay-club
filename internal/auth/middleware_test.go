@@ -199,11 +199,12 @@ func TestCSRFAllowsSafeAndExemptRequests(t *testing.T) {
 
 	f := newFixture(t)
 	tests := map[string]struct{ method, target string }{
-		"get page":       {http.MethodGet, "/games"},
-		"google start":   {http.MethodGet, "/auth/google/start"},
-		"google return":  {http.MethodGet, "/auth/google/callback"},
-		"post logout":    {http.MethodPost, "/logout"},
-		"post dev login": {http.MethodPost, "/dev/login"},
+		"get page":           {http.MethodGet, "/games"},
+		"google start":       {http.MethodGet, "/auth/google/start"},
+		"google return":      {http.MethodGet, "/auth/google/callback"},
+		"post logout":        {http.MethodPost, "/logout"},
+		"post dev login":     {http.MethodPost, "/dev/login"},
+		"post client timing": {http.MethodPost, "/client-timing"},
 	}
 
 	for name, test := range tests {
@@ -233,6 +234,8 @@ func TestCSRFRejectsUnmarkedWrites(t *testing.T) {
 		"delete":                          {http.MethodDelete, "/legs/1"},
 		"exempt path with another verb":   {http.MethodPut, "/logout"},
 		"exempt path with trailing slash": {http.MethodPost, "/dev/login/"},
+		"client timing trailing slash":    {http.MethodPost, "/client-timing/"},
+		"client timing path prefix":       {http.MethodPost, "/client-timing/x"},
 	}
 
 	for name, test := range tests {

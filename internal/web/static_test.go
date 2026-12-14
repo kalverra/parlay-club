@@ -458,3 +458,171 @@ func TestAppJSOptimisticLegSelection(t *testing.T) {
 		assert.Contains(t, script, want)
 	}
 }
+
+// clientTimingSection isolates the browser telemetry module at the end of
+// app.js, so an assertion about what it sends cannot match unrelated code.
+func clientTimingSection(t *testing.T) string {
+	t.Helper()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	start := strings.Index(script, "// Client timing telemetry.")
+	require.NotEqual(t, -1, start, "the client timing module is present")
+	return script[start:]
+}
+
+func TestAppJSPairsHTMXTapsWithTheirSwap(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, want := range []string{
+		`"htmx:beforeRequest"`,
+		`"htmx:afterSwap"`,
+		"requestConfig",
+		"triggeringEvent",
+		"takeClientTimingTap(detail.elt)",
+		"clientTimingRequests.set(xhr",
+		"const clientTimingRequests = new WeakMap()",
+		"const settled = event.target",
+		"!(settled instanceof Element) || !settled.isConnected",
+		"afterNextPaint(",
+		`kind: "htmx"`,
+		`basis: "swap-paint"`,
+		"navigator.sendBeacon",
+	} {
+		assert.Contains(t, section, want)
+	}
+
+	assert.NotContains(t, section, "detail.target.isConnected",
+		"an outerHTML swap detaches detail.target, so liveness comes from the settled element")
+	assert.GreaterOrEqual(t, strings.Count(section, "requestAnimationFrame("), 2,
+		"the report waits two frames so the swap has painted")
+}
+
+func TestAppJSReportsFullPageNavigationPhases(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, want := range []string{
+		"sessionStorage",
+		`"pc_tap_start"`,
+		"performance.timeOrigin",
+		`"first-contentful-paint"`,
+		`basis: fcpMs === undefined ? "dcl" : "fcp"`,
+		"domContentLoadedEventEnd",
+		"loadEventEnd",
+		`kind: "navigation"`,
+		`"a[href]"`,
+		"defaultPrevented",
+		"event.metaKey",
+		"path === window.location.pathname",
+		"stored.path !== window.location.pathname",
+	} {
+		assert.Contains(t, section, want)
+	}
+
+	assert.Contains(t, section, `window.addEventListener("load", report`, "a slow load still reports")
+	assert.Contains(t, section, "setTimeout(report, 5000)", "the report does not wait on load forever")
+}
+
+func TestAppJSOnlySamplesUserInitiatedRequests(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, want := range []string{
+		"clientTimingUserTriggers",
+		`"pointerdown"`,
+		`"keydown"`,
+		"background refresh",
+		`verb !== "get"`,
+		"if (!clientTimingIsUserRequest(detail))",
+	} {
+		assert.Contains(t, section, want)
+	}
+
+	assert.NotContains(t, section, "clientTimingBackgroundTriggers",
+		"the user-trigger allowlist is the only rule")
+
+	guard := strings.Index(section, "if (!clientTimingIsUserRequest(detail))")
+	claim := strings.Index(section, "clientTimingRequests.set(xhr")
+	require.NotEqual(t, -1, guard, "the user-request guard exists")
+	require.NotEqual(t, -1, claim, "the request claims a tap start")
+	assert.Less(t, guard, claim, "a request is dropped before it can claim a tap start")
+}
+
+func TestAppJSKeepsClientTimingLabelsCanonical(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, want := range []string{
+		"clientTimingRoutePatterns",
+		`"/groups/{id}/week"`,
+		`"/slips/{id}/pick/results"`,
+		"const clientTimingRoutes = new Set(",
+		"!clientTimingRoutes.has(payload.route)",
+		"v: clientTimingVersion",
+		"clientTimingMaxDurationMs",
+	} {
+		assert.Contains(t, section, want)
+	}
+
+	assert.NotRegexp(t, `"/[^"]*\d`, section, "no route label carries a raw ID")
+}
+
+func TestAppJSSendsOneBoundedClientTimingBeacon(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, want := range []string{
+		`const clientTimingEndpoint = "/client-timing"`,
+		`new Blob([body], { type: "application/json" })`,
+		"clientTimingMaxPayloadBytes",
+	} {
+		assert.Contains(t, section, want)
+	}
+
+	assert.NotContains(t, section, "fetch(", "a failed beacon is not retried")
+	assert.NotContains(t, section, "setInterval", "nothing polls for a second attempt")
+}
+
+func TestAppJSDropsStaleClientTimings(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, want := range []string{
+		"clientTimingMaxTapAgeMs",
+		"Date.now() - tap.wall > clientTimingMaxTapAgeMs",
+		"age <= clientTimingMaxTapAgeMs",
+		"performance.timeOrigin - stored.at",
+		"sinceTap >= 0 && sinceTap <= clientTimingMaxDurationMs",
+		"origin + Number(time) - stored.tap",
+	} {
+		assert.Contains(t, section, want)
+	}
+}
+
+func TestAppJSKeepsClientTimingsFreeOfUserData(t *testing.T) {
+	t.Parallel()
+
+	section := clientTimingSection(t)
+
+	for _, unwanted := range []string{
+		"navigator.userAgent",
+		"document.cookie",
+		"localStorage",
+		"location.search",
+		"textContent",
+		"email",
+		"player_name",
+	} {
+		assert.NotContains(t, section, unwanted)
+	}
+}

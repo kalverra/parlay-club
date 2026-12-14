@@ -211,39 +211,48 @@ rm -rf data
 
 ## Benchmarks and profiling
 
-Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/analyzer`,
-`internal/board`, `internal/db`, and `internal/web`:
+Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/board`,
+`internal/db`, `internal/web`, and `internal/analyzer`:
 
 ```sh
 mise run bench
 ```
 
-That runs `go test -run='^$' -bench=. -benchmem ./internal/analyzer ./internal/board ./internal/db ./internal/web`. To
-focus on a single benchmark, pass `-bench` to `go test` directly:
+That runs `go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web ./internal/analyzer`,
+including the board-signal loader (`BenchmarkLoadBoardSignals`). To focus on a single benchmark, pass `-bench` to
+`go test` directly:
 
 ```sh
 go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
 ```
 
-The web benchmarks cover the full pick board, slate, game detail, game-results tap, group list, and group overview. The
-analyzer benchmark isolates board-signal loading. For a stable before/after comparison, run the complete tap set six
-times and compare the raw output with `benchstat` (installed by mise):
+### Compare a change before and after
+
+A benchmark answers "did this change the cost of a request?" not "is this fast enough?". One run is noise, so take the
+baseline before you touch code, rerun the identical commands after, and let `benchstat` compare the two. These cover the
+tap paths (pick board, slate, detail, game tap, group list, group overview) and the signal loader:
 
 ```sh
-go test -run='^$' \
-  -bench='Benchmark(LoadBoardSignals|PickBoard|PickSlate|PickDetail|PickResultsGameTap|Home|GroupWeek)$' \
-  -benchmem -count=6 ./internal/analyzer ./internal/web | tee /tmp/parlay-before.txt
+# Before the change: six runs per benchmark, one line per run.
+{
+  go test -run='^$' -bench='Benchmark(PickBoard|PickSlate|PickDetail|PickResultsGameTap|Home|GroupWeek)$' \
+    -benchmem -count=6 ./internal/web
+  go test -run='^$' -bench='BenchmarkLoadBoardSignals$' -benchmem -count=6 ./internal/analyzer
+} > "$TMPDIR/bench-before.txt"
 
-# Make the change, then repeat with a different output file.
-go test -run='^$' \
-  -bench='Benchmark(LoadBoardSignals|PickBoard|PickSlate|PickDetail|PickResultsGameTap|Home|GroupWeek)$' \
-  -benchmem -count=6 ./internal/analyzer ./internal/web | tee /tmp/parlay-after.txt
+# After the change: the same commands, same machine, same Go toolchain, into bench-after.txt.
 
-benchstat /tmp/parlay-before.txt /tmp/parlay-after.txt
+benchstat "$TMPDIR/bench-before.txt" "$TMPDIR/bench-after.txt"
 ```
 
-Keep the same machine, Go version, benchmark count, and fixture for both runs. Local timings are regression references,
-not predictions of Cloud Run latency.
+`-count=6` gives `benchstat` enough samples to report a median and a variation range; `mise run bench` runs each
+benchmark once, which is right for a quick look. `mise install` provides `benchstat`. Record the commit, `go version`,
+`GOOS/GOARCH`, and CPU model beside any numbers you keep, so a later reader can tell a real change from a different
+machine. Put the summary in the PR description or the ADR.
+
+Do not compare numbers across machines, Go versions, or a laptop on battery versus plugged in. Those move `ns/op` more
+than most changes do. Production tap latency comes from Cloud Logging and the dashboard rather than this harness; see
+[Client tap lookup](../runbooks/deploy.md#client-tap-lookup).
 
 ### Request phase timings (`Server-Timing`)
 

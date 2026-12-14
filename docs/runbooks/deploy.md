@@ -5,9 +5,9 @@ type: runbook
 summary: How a commit reaches Cloud Run, how the drain protects writes, and how to verify, roll back, and read the spend.
 tags: [deploy, cloud-run, github-actions, litestream, rollback, runbook, cloud-scheduler]
 budget:
-  max_lines: 250
+  max_lines: 300
   max_spans_per_100_lines: 65
-  reason: Names exact Cloud Run flags, secrets, workflow variables, drain sequence, verification commands, and the one-time 0033 vacuum and replica cutover across the deploy runbook.
+  reason: Names exact Cloud Run flags, secrets, workflow variables, drain sequence, client tap lookup queries, verification commands, and the one-time 0033 vacuum and replica cutover across the deploy runbook.
 ---
 
 # Deploy
@@ -182,6 +182,8 @@ URL keeps working while you fix the image or a secret.
   skipped, and users created. Before that it logs `history: no group yet, skipping seed/history.yaml`.
 - Write a slip, deploy again, and find the slip after the new revision is live. The revision started with a fresh
   `/data`, so the slip came back from the Litestream replica.
+- Make one HTMX tap and one full-page tap on a phone, then find both samples with
+  [Client tap lookup](#client-tap-lookup). The dashboard and weekly digest pick them up once the first sample lands.
 - The app serves at phone width.
 
 ## History import after a deploy
@@ -213,12 +215,40 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 ## Monitoring and alerts
 
-Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 11-panel Cloud Run, App &
+Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 13-panel Cloud Run, App &
 GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
 email notification channel, three free-tier alerts (container memory > 70% for 5m, HTTP 5xx >= 3 in 5m, and refresh or
 prefill failures >= 1 in 15m), and the email link on the $5 monthly billing budget. Run `mise run stats`
 ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route latencies, 4xx/5xx
-counts, cold starts, Litestream/GCS size, paid API calls, and estimated monthly spend.
+counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated monthly spend.
+
+### Client tap lookup
+
+Every measured tap lands in Cloud Logging as one `client timing` sample. It carries `kind` (`htmx` for an in-place swap
+or `navigation` for a full page), a canonical `route` such as `/slips/{id}/pick/results`, a `basis` naming the milestone
+the duration ends at, and the numeric phases the browser observed.
+
+- **Dashboard:** **Client Tap Latency p50 by Route (ms)** and **Client Tap Latency p95 by Route (ms)** read the
+  `parlay_client_interaction_ms` metric, labeled by `kind`, `route`, and `basis`, and sit beside the server latency
+  panels.
+- **Weekly digest:** `mise run stats` prints a **Client taps** table with count, p50, p95, and max per kind, route, and
+  basis for the last 7 days, plus how many samples it refused.
+- **Raw logs:** filter one kind and read the phases on a line:
+
+```sh
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND jsonPayload.message="client timing" AND jsonPayload.kind="htmx"' \
+  --project PROJECT_ID --limit 20 --format json
+```
+
+`request_ms` is the server round trip, and `response_start_ms`, `response_download_ms`, `dom_content_loaded_ms`,
+`load_ms`, and `fcp_ms` follow the navigation. The beacon's own `POST /client-timing` request logs at Debug and measures
+the beacon call, not the tap, so never fold it into these numbers.
+
+Read `basis=fcp` and `basis=dcl` as separate groups. A browser with no paint entry reports the tap ending at DOM content
+loaded instead, which is a different milestone, so the digest and the dashboard keep the two apart rather than averaging
+them. Prefer the trend to one slow tap: a page left open still reports, and a slow phone network moves every phase at
+once.
 
 ## Troubleshooting
 

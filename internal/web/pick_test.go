@@ -3394,30 +3394,10 @@ func newProdScalePickFixture(b *testing.B) (*slipFixture, string) {
 		require.NoError(b, err)
 	}
 
-	renderer, err := sharedTestRenderer()
-	require.NoError(b, err)
-
 	hub := &live.Hub{}
-	service := slips.New(store, hub, nil)
-	stream := live.NewStream(hub, func(int64) bool { return false })
-
-	handler := webui.NewWithDeps(webui.Dependencies{
-		Logger:   zerolog.Nop(),
-		Renderer: renderer,
-		UserFrom: func(context.Context) (db.User, bool) {
-			return user, true
-		},
-		GroupsFrom: func(context.Context) []webui.GroupOption {
-			return []webui.GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
-		},
-		GroupFrom: func(context.Context) (db.Group, bool) {
-			return group, true
-		},
-		Store:  store,
-		Slips:  service,
-		Stream: stream,
-		Now:    func() time.Time { return kickoff.Add(-24 * time.Hour) },
-	})
+	handler := newProdScaleHandler(b, store, hub, user, group, []webui.GroupOption{
+		{ID: group.ID, Name: group.Name, Current: true},
+	}, kickoff)
 
 	return &slipFixture{
 		handler: handler,
@@ -3428,6 +3408,113 @@ func newProdScalePickFixture(b *testing.B) (*slipFixture, string) {
 		week:    week,
 		slip:    slip,
 	}, firstGameID
+}
+
+// newProdScaleHandler builds the full app handler over a prod-scale store with
+// group as the active group and groups as the user's switcher list.
+func newProdScaleHandler(
+	b *testing.B,
+	store *db.Store,
+	hub *live.Hub,
+	user db.User,
+	group db.Group,
+	groups []webui.GroupOption,
+	kickoff time.Time,
+) http.Handler {
+	b.Helper()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(b, err)
+
+	return webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		UserFrom: func(context.Context) (db.User, bool) {
+			return user, true
+		},
+		GroupsFrom: func(context.Context) []webui.GroupOption {
+			return groups
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) {
+			return group, true
+		},
+		Store:  store,
+		Slips:  slips.New(store, hub, nil),
+		Stream: live.NewStream(hub, func(int64) bool { return false }),
+		Now:    func() time.Time { return kickoff.Add(-24 * time.Hour) },
+	})
+}
+
+// newProdScaleGroupFixture extends the prod-scale pick fixture so the group
+// routes do real work: a second group keeps "/" on the group list instead of
+// the single-group redirect, one current-slip leg makes the group overview load
+// weekly odds, and five graded slips in earlier weeks exercise the recent-slip
+// and group-record queries without adding current-week spotlights.
+func newProdScaleGroupFixture(b *testing.B) (*slipFixture, string) {
+	b.Helper()
+
+	fixture, gameID := newProdScalePickFixture(b)
+	ctx := b.Context()
+
+	other, err := fixture.store.Create(ctx, fixture.user.ID, "Lake House")
+	require.NoError(b, err)
+
+	_, err = fixture.store.CreateLeg(ctx, db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(gameID),
+		MarketType: "SPREAD",
+		Selection:  "T00 +2.5",
+		Team:       new("T00"),
+		Side:       new("TEAM"),
+		Line:       new(2.5),
+		Odds:       -110,
+	})
+	require.NoError(b, err)
+
+	for i := range 5 {
+		prior, err := fixture.store.UpsertWeek(ctx, 2026, 2, 8-i)
+		require.NoError(b, err)
+		slip, err := fixture.store.CreateSlip(
+			ctx,
+			fixture.group.ID,
+			prior.ID,
+			nil,
+			fmt.Sprintf("Week %d", 8-i),
+			db.SlateScopeFullWeek,
+			2,
+			[]int64{fixture.user.ID},
+		)
+		require.NoError(b, err)
+		for j, result := range []parlay.Result{parlay.Won, parlay.Won, parlay.Lost} {
+			leg, err := fixture.store.CreateLeg(ctx, db.Leg{
+				SlipID:     slip.ID,
+				UserID:     fixture.user.ID,
+				MarketType: "SPREAD",
+				Selection:  fmt.Sprintf("T%02d -1.5", j),
+				Team:       new(fmt.Sprintf("T%02d", j)),
+				Side:       new("TEAM"),
+				Line:       new(-1.5),
+				Odds:       -110,
+			})
+			require.NoError(b, err)
+			require.NoError(b, fixture.store.SetLegResult(ctx, leg.ID, result, "manual"))
+		}
+		slipResult := parlay.Lost
+		if i%2 == 0 {
+			slipResult = parlay.Won
+		}
+		require.NoError(b, fixture.store.SetSlipGrade(ctx, slip.ID, slipResult, db.SlipGraded))
+	}
+
+	groups := []webui.GroupOption{
+		{ID: fixture.group.ID, Name: fixture.group.Name, Current: true},
+		{ID: other.ID, Name: other.Name},
+	}
+	fixture.handler = newProdScaleHandler(
+		b, fixture.store, fixture.hub, fixture.user, fixture.group, groups, gameKickoff(),
+	)
+	return fixture, gameID
 }
 
 func benchmarkPickRequest(b *testing.B, fixture *slipFixture, target string) {
@@ -3454,14 +3541,24 @@ func BenchmarkPickDetail(b *testing.B) {
 	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, gameID))
 }
 
+func BenchmarkPickSlate(b *testing.B) {
+	fixture, _ := newProdScalePickFixture(b)
+	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
+}
+
 func BenchmarkPickResultsGameTap(b *testing.B) {
 	fixture, gameID := newProdScalePickFixture(b)
 	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/results?game=%s", fixture.slip.ID, gameID))
 }
 
-func BenchmarkPickSlate(b *testing.B) {
-	fixture, _ := newProdScalePickFixture(b)
-	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
+func BenchmarkHome(b *testing.B) {
+	fixture, _ := newProdScaleGroupFixture(b)
+	benchmarkPickRequest(b, fixture, "/")
+}
+
+func BenchmarkGroupWeek(b *testing.B) {
+	fixture, _ := newProdScaleGroupFixture(b)
+	benchmarkPickRequest(b, fixture, fmt.Sprintf("/groups/%d/week", fixture.group.ID))
 }
 
 func TestPickBoardDeleteAndSwapStayBoundWhenLineMoves(t *testing.T) {

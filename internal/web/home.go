@@ -343,11 +343,14 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 		h.renderHome(w, r, page, nil)
 		return
 	}
-	groupList, err := h.deps.Store.ForUser(r.Context(), user.ID)
+	ctx := r.Context()
+	dbStart := time.Now()
+	groupList, err := h.deps.Store.ForUser(ctx, user.ID)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 
 	cards := make([]HomeCard, 0, len(groupList))
 	now := h.deps.now()
@@ -357,21 +360,25 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 	}
 	var games []db.Game
 	if hasWeek && len(groupList) > 0 {
+		dbStart := time.Now()
 		var err error
-		games, err = h.deps.Store.GamesForWeek(r.Context(), week.ID)
+		games, err = h.deps.Store.GamesForWeek(ctx, week.ID)
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
+		AddDBTiming(ctx, time.Since(dbStart))
 	}
 	for _, group := range groupList {
 		summary := "No slip yet"
 		if hasWeek {
-			groupSlips, err := h.deps.Store.SlipsForWeek(r.Context(), group.ID, week.ID)
+			dbStart := time.Now()
+			groupSlips, err := h.deps.Store.SlipsForWeek(ctx, group.ID, week.ID)
 			if err != nil {
 				h.serverError(w, err)
 				return
 			}
+			AddDBTiming(ctx, time.Since(dbStart))
 			if len(groupSlips) > 0 {
 				var ok bool
 				summary, ok = h.groupWeekSummary(w, r, groupSlips, games, user.ID, now)
@@ -392,13 +399,16 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 
 // latestWeek returns the latest stored week, and whether there is one.
 func (h *slipHandlers) latestWeek(w http.ResponseWriter, r *http.Request) (db.Week, bool, bool) {
-	week, err := h.deps.Store.LatestWeek(r.Context())
-	if errors.Is(err, db.ErrWeekNotFound) {
-		return db.Week{}, false, true
-	}
-	if err != nil {
+	ctx := r.Context()
+	dbStart := time.Now()
+	week, err := h.deps.Store.LatestWeek(ctx)
+	if err != nil && !errors.Is(err, db.ErrWeekNotFound) {
 		h.serverError(w, err)
 		return db.Week{}, false, false
+	}
+	AddDBTiming(ctx, time.Since(dbStart))
+	if errors.Is(err, db.ErrWeekNotFound) {
+		return db.Week{}, false, true
 	}
 	return week, true, true
 }
@@ -416,17 +426,22 @@ func (h *slipHandlers) groupWeekSummary(
 ) (string, bool) {
 	var best slips.Next
 	hasBest := false
+	ctx := r.Context()
 	for _, slip := range groupSlips {
-		members, err := h.deps.Store.SlipMembers(r.Context(), slip.ID)
+		dbStart := time.Now()
+		members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 		if err != nil {
 			h.serverError(w, err)
 			return "", false
 		}
-		legs, err := h.deps.Store.LegsForSlip(r.Context(), slip.ID)
+		AddDBTiming(ctx, time.Since(dbStart))
+		dbStart = time.Now()
+		legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 		if err != nil {
 			h.serverError(w, err)
 			return "", false
 		}
+		AddDBTiming(ctx, time.Since(dbStart))
 		next := slips.NextStep(slip, members, legs, games, viewerID, now)
 		if !hasBest || betterStep(next, best) {
 			best = next
@@ -514,11 +529,13 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	page := h.pageForGroup(r, "This week", groupID)
 	now := h.deps.now()
 
+	dbStart := time.Now()
 	upcoming, err := h.deps.Store.UpcomingWeeks(ctx, now)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 
 	var activeWeek *db.Week
 	var nextWeek *db.Week
@@ -541,29 +558,37 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	var weekSlips []groupOverviewSlip
 	if activeWeek != nil {
 		page.WeekLabel = weekLabel(*activeWeek)
+		dbStart := time.Now()
 		groupSlips, err := slips.EnsureWeekSlips(ctx, h.deps.Store, group.ID, activeWeek.ID, now)
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
+		AddDBTiming(ctx, time.Since(dbStart))
+		dbStart = time.Now()
 		weekGames, err = h.deps.Store.GamesForWeek(ctx, activeWeek.ID)
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
+		AddDBTiming(ctx, time.Since(dbStart))
 		weekSlips = make([]groupOverviewSlip, 0, len(groupSlips))
 		hasLegs := false
 		for _, slip := range groupSlips {
+			dbStart := time.Now()
 			members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 			if err != nil {
 				h.serverError(w, err)
 				return
 			}
+			AddDBTiming(ctx, time.Since(dbStart))
+			dbStart = time.Now()
 			legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 			if err != nil {
 				h.serverError(w, err)
 				return
 			}
+			AddDBTiming(ctx, time.Since(dbStart))
 			if len(legs) > 0 {
 				hasLegs = true
 			}
@@ -575,40 +600,50 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		if hasLegs {
+			dbStart := time.Now()
 			weekOdds, err = h.deps.Store.OddsForWeek(ctx, activeWeek.ID)
 			if err != nil {
 				h.serverError(w, err)
 				return
 			}
+			AddDBTiming(ctx, time.Since(dbStart))
 		}
 	}
 
+	dbStart = time.Now()
 	recentSlips, err := h.deps.Store.RecentSlipsForGroup(ctx, group.ID, recentSlipsLimit+len(weekSlips))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 
 	recordSeason, ok := h.overviewRecordSeason(w, r, group.ID, activeWeek, now)
 	if !ok {
 		return
 	}
+	dbStart = time.Now()
 	gradedSlips, err := h.deps.Store.GradedSlipsForGroupSeason(ctx, group.ID, recordSeason)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 
+	dbStart = time.Now()
 	schedules, err := h.deps.Store.GroupSlipSchedules(ctx, group.ID)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
+	dbStart = time.Now()
 	groupMembers, err := h.deps.Store.Members(ctx, group.ID)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 
 	overview := buildGroupOverviewPage(groupOverviewInput{
 		Page:         page,
@@ -626,7 +661,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		ViewerID:     user.ID,
 		Now:          now,
 	})
-	h.renderPage(w, "week", overview)
+	h.renderPageCtx(ctx, w, "week", overview)
 }
 
 func (h *slipHandlers) overviewRecordSeason(
@@ -637,19 +672,23 @@ func (h *slipHandlers) overviewRecordSeason(
 	now time.Time,
 ) (int, bool) {
 	ctx := r.Context()
+	dbStart := time.Now()
 	gradedSeasons, err := h.deps.Store.GradedSeasonsForGroup(ctx, groupID)
 	if err != nil {
 		h.serverError(w, err)
 		return 0, false
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 	if len(gradedSeasons) > 0 {
 		return gradedSeasons[0], true
 	}
+	dbStart = time.Now()
 	allSeasons, err := h.deps.Store.SeasonsForGroup(ctx, groupID)
 	if err != nil {
 		h.serverError(w, err)
 		return 0, false
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 	if len(allSeasons) > 0 {
 		return allSeasons[0], true
 	}
@@ -664,10 +703,10 @@ func (h *slipHandlers) overviewRecordSeason(
 func (h *slipHandlers) renderHome(w http.ResponseWriter, r *http.Request, page Page, cards []HomeCard) {
 	view := HomePage{Page: page, Cards: cards}
 	if isHTMX(r) {
-		h.renderPartial(w, "group-list", view)
+		h.renderPartialCtx(r.Context(), w, "group-list", view)
 		return
 	}
-	h.renderPage(w, "home", view)
+	h.renderPageCtx(r.Context(), w, "home", view)
 }
 
 // setGroup makes groupID the browser's active group. A nil seam leaves the

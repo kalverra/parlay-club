@@ -1,7 +1,8 @@
 [tools]
 go = "1.27.5"
 golangci-lint = "2.16.0"
-benchstat = "0.0.0-20261209194708-331cfee220ce"
+# Compares before/after benchmark runs; see docs/guides/local-dev.md.
+"go:golang.org/x/perf/cmd/benchstat" = "0.0.0-20261209194708-331cfee220ce"
 # Standalone Tailwind CLI used by `go generate ./...`; pinned so app.css is stable.
 "aqua:tailwindlabs/tailwindcss" = "4.3.5"
 
@@ -31,8 +32,8 @@ description = "Install the git hooks in this clone"
 run = "lefthook install"
 
 [tasks.bench]
-description = "Run prod-scale benchmarks across analyzer, board, db, and web"
-run = "go test -run='^$' -bench=. -benchmem ./internal/analyzer ./internal/board ./internal/db ./internal/web"
+description = "Run prod-scale benchmarks across board, db, web, and analyzer"
+run = "go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web ./internal/analyzer"
 
 [tasks.stats]
 description = "Print 7-day GCP performance, API usage, and spend digest"

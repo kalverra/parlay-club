@@ -186,6 +186,38 @@ func TestLandingRefetchesTheListForHTMX(t *testing.T) {
 	assert.NotContains(t, body, "<title>", "an HTMX refresh returns the list, not the page")
 }
 
+// TestGroupRoutesRecordPhaseTimings proves the group list and group overview
+// report real database and render work, in both the full-page and HTMX shapes.
+func TestGroupRoutesRecordPhaseTimings(t *testing.T) {
+	t.Parallel()
+
+	fixture := newLandingFixture(t)
+
+	assertRouteTiming := func(label, path string, htmx bool) {
+		t.Helper()
+
+		reqCtx, timings := webui.WithPhaseTimings(t.Context())
+		request := httptest.NewRequestWithContext(reqCtx, http.MethodGet, path, nil)
+		if htmx {
+			request.Header.Set("Hx-Request", "true")
+		}
+		recorder := httptest.NewRecorder()
+		start := time.Now()
+		fixture.handler.ServeHTTP(recorder, request)
+		elapsed := time.Since(start)
+
+		require.Equal(t, http.StatusOK, recorder.Code, "%s: %s", label, recorder.Body.String())
+		assert.Greater(t, timings.DB(), time.Duration(0), "%s should record db_ms > 0", label)
+		assert.Greater(t, timings.Render(), time.Duration(0), "%s should record render_ms > 0", label)
+		assert.LessOrEqual(t, timings.DB(), elapsed, "%s db_ms should not exceed total request time", label)
+		assert.LessOrEqual(t, timings.Render(), elapsed, "%s render_ms should not exceed total request time", label)
+	}
+
+	assertRouteTiming("group list full page", "/", false)
+	assertRouteTiming("group list htmx", "/", true)
+	assertRouteTiming("group overview", fmt.Sprintf("/groups/%d/week", fixture.first.ID), false)
+}
+
 func TestGroupWeekSwitchesTheGroupAndRendersSpotlightForSingleSlip(t *testing.T) {
 	t.Parallel()
 
@@ -990,64 +1022,4 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 		assert.Contains(t, body, "Live 100%")
 		assert.Contains(t, body, "bg-positive")
 	})
-}
-
-// newProdScaleGroupBenchmarkFixture adds the group-list and history state that
-// the empty pick fixture deliberately leaves out.
-func newProdScaleGroupBenchmarkFixture(b *testing.B) *slipFixture {
-	b.Helper()
-
-	fixture, gameID := newProdScalePickFixture(b)
-	_, err := fixture.store.Create(b.Context(), fixture.user.ID, "Lake House")
-	require.NoError(b, err)
-
-	_, err = fixture.store.CreateLeg(b.Context(), db.Leg{
-		SlipID:     fixture.slip.ID,
-		UserID:     fixture.user.ID,
-		GameID:     new(gameID),
-		MarketType: "ML",
-		Selection:  "T00 ML",
-		Team:       new("T00"),
-		Side:       new("TEAM"),
-		Odds:       120,
-	})
-	require.NoError(b, err)
-
-	for weekNum := 4; weekNum <= 8; weekNum++ {
-		week, err := fixture.store.UpsertWeek(b.Context(), 2026, 2, weekNum)
-		require.NoError(b, err)
-		slip, err := fixture.store.CreateSlip(
-			b.Context(),
-			fixture.group.ID,
-			week.ID,
-			nil,
-			fmt.Sprintf("Week %d", weekNum),
-			db.SlateScopeFullWeek,
-			2,
-			[]int64{fixture.user.ID},
-		)
-		require.NoError(b, err)
-		leg, err := fixture.store.CreateLeg(b.Context(), db.Leg{
-			SlipID:     slip.ID,
-			UserID:     fixture.user.ID,
-			MarketType: "ML",
-			Selection:  "Historical pick",
-			Odds:       -110,
-		})
-		require.NoError(b, err)
-		require.NoError(b, fixture.store.SetLegResult(b.Context(), leg.ID, parlay.Won, "benchmark"))
-		require.NoError(b, fixture.store.SetSlipGrade(b.Context(), slip.ID, parlay.Won, db.SlipGraded))
-	}
-
-	return fixture
-}
-
-func BenchmarkHome(b *testing.B) {
-	fixture := newProdScaleGroupBenchmarkFixture(b)
-	benchmarkPickRequest(b, fixture, "/")
-}
-
-func BenchmarkGroupWeek(b *testing.B) {
-	fixture := newProdScaleGroupBenchmarkFixture(b)
-	benchmarkPickRequest(b, fixture, fmt.Sprintf("/groups/%d/week", fixture.group.ID))
 }
