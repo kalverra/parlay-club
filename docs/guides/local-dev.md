@@ -225,6 +225,31 @@ benchmark, pass `-bench` to `go test` directly:
 go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
 ```
 
+### Compare a change before and after
+
+A benchmark answers "did this change the cost of a request?" not "is this fast enough?". One run is noise, so take the
+baseline before you touch code, rerun the identical command after, and let `benchstat` compare the two.
+
+```sh
+# Before the change: six runs per benchmark, one line per run.
+go test -run='^$' -bench=. -benchmem -count=6 ./internal/... > /tmp/bench-before.txt
+
+# After the change: same command, same machine, same Go toolchain.
+go test -run='^$' -bench=. -benchmem -count=6 ./internal/... > /tmp/bench-after.txt
+
+benchstat /tmp/bench-before.txt /tmp/bench-after.txt
+```
+
+`-count=6` gives `benchstat` enough samples to report a median and a variation range; `mise run bench` runs each
+benchmark once, which is right for a quick look. If `benchstat` is missing, install it with
+`go install golang.org/x/perf/cmd/benchstat@latest`. Keep the raw output and record the commit, `go version`,
+`GOOS/GOARCH`, and CPU model beside any numbers you keep, so a later reader can tell a real change from a different
+machine. A change that claims a speedup keeps its baseline in `changes/<slug>/benchmark-baseline.txt`.
+
+Do not compare numbers across machines, Go versions, or a laptop on battery versus plugged in. Those move `ns/op` more
+than most changes do. Production tap latency comes from Cloud Logging and the dashboard rather than this harness; see
+[Client tap lookup](../runbooks/deploy.md#client-tap-lookup).
+
 ### Request phase timings (`Server-Timing`)
 
 In non-prod (`APP_ENV` other than `prod`), every HTTP response except `/events` SSE streams includes a `Server-Timing`

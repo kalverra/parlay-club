@@ -55,6 +55,50 @@ REFRESH_ERROR_MESSAGES = (
     "game-day prefill failed",
 )
 
+CLIENT_TIMING_MESSAGE = "client timing"
+CLIENT_TIMING_MAX_MS = 120_000.0
+
+# CLIENT_TIMING_BASES mirrors clientTimingBases in internal/web/client_timing.go.
+# An HTMX tap ends at the swap's paint; a full-page tap ends at FCP, or at DOM
+# content loaded when the browser has no paint entry.
+CLIENT_TIMING_BASES = {
+    "htmx": ("swap-paint",),
+    "navigation": ("fcp", "dcl"),
+}
+
+# CLIENT_TIMING_ROUTES mirrors clientTimingRoutes in internal/web/client_timing.go.
+# The handler already refuses anything else, so a sample outside this list means
+# the two have drifted; the digest drops it rather than inventing a label.
+CLIENT_TIMING_ROUTES = frozenset(
+    {
+        "/",
+        "/groups/{id}/week",
+        "/record",
+        "/record/members/{id}",
+        "/research",
+        "/games",
+        "/games/{id}/props",
+        "/players/{id}",
+        "/slips/new",
+        "/slips/new/games",
+        "/slips/{id}",
+        "/slips/{id}/pick",
+        "/slips/{id}/pick/results",
+        "/slips/{id}/pick/slate",
+        "/slips/{id}/pick/detail",
+        "/slips/{id}/pick/swap",
+        "/slips/{id}/pick/dock",
+        "/slips/{id}/pick/players/{id}",
+        "/slips/{id}/tray",
+        "/slips/{id}/panel",
+        "/slips/{id}/highlights",
+        "/slips/{id}/export",
+        "/slips/{id}/activity",
+        "/slips/{id}/share-card",
+        "/slips/{id}/wagers/me",
+    }
+)
+
 
 def run_gcloud(args: list[str]) -> str:
     """Run a gcloud CLI command and return stripped stdout."""
@@ -329,6 +373,65 @@ def analyze_app_logs(entries: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def parse_client_timing_ms(value: Any) -> float | None:
+    """Parse one beacon measurement, refusing bools, strings, and out-of-range values."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    num = float(value)
+    if not math.isfinite(num) or num < 0 or num > CLIENT_TIMING_MAX_MS:
+        return None
+    return num
+
+
+def analyze_client_timing(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate browser tap samples by kind, canonical route, and basis.
+
+    This stays apart from request latency: the beacon's own HTTP request is a
+    different measurement, and its Debug log never matches the sample message.
+    """
+    durations: dict[tuple[str, str, str], list[float]] = collections.defaultdict(list)
+    rejected = 0
+
+    for entry in entries:
+        payload = entry.get("jsonPayload") or {}
+        if str(payload.get("message") or "") != CLIENT_TIMING_MESSAGE:
+            continue
+        kind = str(payload.get("kind") or "")
+        route = str(payload.get("route") or "")
+        basis = str(payload.get("basis") or "")
+        duration = parse_client_timing_ms(payload.get("duration_ms"))
+        if (
+            duration is None
+            or basis not in CLIENT_TIMING_BASES.get(kind, ())
+            or route not in CLIENT_TIMING_ROUTES
+        ):
+            rejected += 1
+            continue
+        durations[(kind, route, basis)].append(duration)
+
+    rows: list[dict[str, Any]] = []
+    for (kind, route, basis), vals in durations.items():
+        vals_sorted = sorted(vals)
+        rows.append(
+            {
+                "kind": kind,
+                "route": route,
+                "basis": basis,
+                "count": len(vals_sorted),
+                "p50_ms": round(percentile(vals_sorted, 50), 1),
+                "p95_ms": round(percentile(vals_sorted, 95), 1),
+                "max_ms": round(vals_sorted[-1], 1),
+            }
+        )
+
+    rows.sort(key=lambda r: (r["p95_ms"], r["max_ms"], r["route"]), reverse=True)
+    return {
+        "total_samples": sum(r["count"] for r in rows),
+        "rejected_samples": rejected,
+        "by_route": rows,
+    }
+
+
 def sum_time_series_int_or_double(series: list[dict[str, Any]]) -> float:
     """Sum scalar point values across Cloud Monitoring time series."""
     total = 0.0
@@ -455,6 +558,7 @@ def format_digest(report: dict[str, Any]) -> str:
     meta = report["meta"]
     req = report["requests"]
     app = report["app"]
+    client = report["client"]
     gcs = report["gcs"]
     spend = report["spend"]
 
@@ -499,6 +603,25 @@ def format_digest(report: dict[str, Any]) -> str:
             lines.append(
                 f"  {row['route']:<30} {row['count']:>6} {row['p50_ms']:>8.1f} "
                 f"{row['p95_ms']:>8.1f} {row['max_ms']:>8.1f} {row['resp_mb']:>7.3f}"
+            )
+
+    lines.append("")
+    lines.append(
+        f"Client taps: {client['total_samples']} total, "
+        f"{client['rejected_samples']} rejected"
+    )
+    if not client["by_route"]:
+        lines.append("  (no client timing samples)")
+    else:
+        lines.append(
+            f"  {'KIND':<11} {'ROUTE':<30} {'BASIS':<11} {'N':>6} "
+            f"{'P50(ms)':>8} {'P95(ms)':>8} {'MAX(ms)':>8}"
+        )
+        for row in client["by_route"]:
+            lines.append(
+                f"  {row['kind']:<11} {row['route']:<30} {row['basis']:<11} "
+                f"{row['count']:>6} {row['p50_ms']:>8.1f} {row['p95_ms']:>8.1f} "
+                f"{row['max_ms']:>8.1f}"
             )
 
     lines.append("")
@@ -558,6 +681,7 @@ def build_report_from_data(
     """Assemble the full report dictionary from fetched or fixture data."""
     req_summary = analyze_request_logs(request_logs)
     app_summary = analyze_app_logs(app_logs)
+    client_summary = analyze_client_timing(app_logs)
     cold_starts = analyze_startup_series(startup_series)
     billable_sec = sum_time_series_int_or_double(billable_series)
     gcs_bytes = latest_time_series_value(gcs_bytes_series)
@@ -596,6 +720,7 @@ def build_report_from_data(
         },
         "requests": req_summary,
         "app": app_summary,
+        "client": client_summary,
         "cold_starts": cold_starts,
         "gcs": {
             "metric_total_mb": round(gcs_bytes / (1024 * 1024), 2),

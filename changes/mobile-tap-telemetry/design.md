@@ -171,8 +171,8 @@ Add a `parlay_client_interaction_ms` log-based distribution metric filtered on `
 taps beside the existing server latency panels. Navigation phase fields remain queryable in Cloud Logging; no alert is
 added until a real baseline exists.
 
-Extend `scripts/weekly-stats.py` to summarize valid `client timing` entries by kind and normalized route with count,
-p50, p95, and max. Keep this separate from Cloud Run request-latency aggregation so beacon HTTP duration is never
+Extend `scripts/weekly-stats.py` to summarize valid `client timing` entries by kind, normalized route, and basis with
+count, p50, p95, and max. Keep this separate from Cloud Run request-latency aggregation so beacon HTTP duration is never
 mistaken for tap duration. Add fixtures covering normalized labels, missing optional fields, malformed values, and
 exclusion of unrelated logs.
 
@@ -275,6 +275,6 @@ and shell validation, and an explicit post-deploy smoke check limit the blast ra
 
 - [x] Add the labeled `parlay_client_interaction_ms` distribution and client p50/p95 dashboard panels in
       `deploy/monitoring/`, with validation of the metric filter, extractor, labels, and dashboard JSON.
-- [ ] Summarize `client timing` logs by kind and normalized route in `scripts/weekly-stats.py` with fixture tests, and
+- [x] Summarize `client timing` logs by kind and normalized route in `scripts/weekly-stats.py` with fixture tests, and
       update `docs/runbooks/deploy.md` plus `docs/guides/local-dev.md` with production lookup and before/after
       comparison steps.

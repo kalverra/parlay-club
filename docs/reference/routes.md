@@ -629,6 +629,7 @@ the metric or the weekly digest.
 The handler reads no database and changes no application state. Its log line carries the kind, canonical route, basis,
 and the supplied numbers, never the user, a raw URL, a query string, or element text. The beacon's own HTTP request is a
 noise route, so its request log stays at Debug while the sample itself is Info.
+[Deploy](../runbooks/deploy.md#client-tap-lookup) covers production lookup of those samples.
 
 ## Themes
 
