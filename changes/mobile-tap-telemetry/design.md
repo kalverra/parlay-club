@@ -260,7 +260,7 @@ strong handler validation and structured-log tests.)
       pairing, stale-sample handling, canonical route labels, and one-shot nonblocking beacon delivery; extend the
       existing static source tests for the listeners, paint fallback, background-request exclusion, and privacy
       constraints.
-- [ ] Add authenticated `POST /client-timing` with bounded strict JSON decoding, canonical route allowlisting,
+- [x] Add authenticated `POST /client-timing` with bounded strict JSON decoding, canonical route allowlisting,
       structured log output, direct fail-closed user check, exact CSRF exemption, and noise-route logging; cover
       handler, middleware, CSRF, privacy, and log-level behavior in tests and document the contract in
       `docs/reference/routes.md` and `docs/concepts/access.md`.

@@ -987,7 +987,7 @@ func isNoiseRoute(route string) bool {
 	switch route {
 	case "/healthz", "/readyz", "/sw.js", "/manifest.webmanifest", "/robots.txt",
 		"/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
-		"/static/{path...}":
+		"/static/{path...}", "/client-timing":
 		return true
 	default:
 		return strings.HasPrefix(route, "/static/")

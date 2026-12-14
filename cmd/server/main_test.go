@@ -1072,6 +1072,61 @@ func TestMuxProtectsBugReports(t *testing.T) {
 	})
 }
 
+// TestMuxProtectsClientTiming proves the beacon sits inside auth while staying
+// outside the HTMX header check: sendBeacon cannot set HX-Request, so an
+// unauthenticated beacon must reach RequireUser instead of a 403.
+func TestMuxProtectsClientTiming(t *testing.T) {
+	t.Parallel()
+
+	mux := newMux(
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		http.NotFoundHandler(),
+		nil,
+		http.NotFoundHandler(),
+		nil,
+		nil,
+		newTestHandlers(),
+		nil,
+		passthrough,
+		nil,
+		nil,
+	)
+
+	t.Run("signed-out beacon reaches the sign-in redirect", func(t *testing.T) {
+		t.Parallel()
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodPost,
+			"/client-timing",
+			strings.NewReader(`{"v":1}`),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusFound, rec.Code)
+		assert.Equal(t, "/login", rec.Header().Get("Location"))
+	})
+
+	t.Run("a trailing slash still fails CSRF", func(t *testing.T) {
+		t.Parallel()
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodPost,
+			"/client-timing/",
+			strings.NewReader(`{"v":1}`),
+		)
+		req.Header.Set("Content-Type", "application/json")
+		mux.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+	})
+}
+
 type stubPrefillRunner struct {
 	run func(ctx context.Context) (refresh.PrefillReport, error)
 }
@@ -1599,6 +1654,31 @@ func TestRequestTimingMiddleware(t *testing.T) {
 			assert.Equal(t, "debug", entry.Level)
 			assert.Equal(t, p, entry.Route)
 		}
+	})
+
+	t.Run("logs the client timing beacon request as debug noise", func(t *testing.T) {
+		t.Parallel()
+
+		var logs bytes.Buffer
+		logger := zerolog.New(&logs).Level(zerolog.DebugLevel)
+
+		mux := http.NewServeMux()
+		mux.HandleFunc("POST /client-timing", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+		handler := withRequestTimingThreshold(logger, false, 500*time.Millisecond)(webui.RecordMuxRoute(mux))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/client-timing", nil)
+		handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusNoContent, rec.Code)
+
+		var entry logEntry
+		require.NoError(t, json.Unmarshal(bytes.TrimSpace(logs.Bytes()), &entry))
+		assert.Equal(t, "debug", entry.Level, "the beacon's own HTTP request stays out of the info stream")
+		assert.Equal(t, "/client-timing", entry.Route)
+		assert.Equal(t, http.StatusNoContent, entry.Status)
 	})
 }
 

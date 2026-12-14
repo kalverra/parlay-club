@@ -129,6 +129,8 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	bugRoutes.Routes(mux)
 	pushRoutes := &pushHandlers{deps: deps}
 	pushRoutes.Routes(mux)
+	timingRoutes := &clientTimingHandlers{deps: deps}
+	timingRoutes.Routes(mux)
 
 	return RecordMuxRoute(mux)
 }

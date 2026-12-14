@@ -3,10 +3,10 @@ id: routes
 title: Routes
 type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
-tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa]
+tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry]
 budget:
-  max_lines: 690
-  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, and theme token in one place.
+  max_lines: 730
+  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, theme token, and the client timing beacon's payload contract in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -30,11 +30,14 @@ sign-in.
 
 | Middleware    | Rejects                                                        | Response                          |
 | ------------- | -------------------------------------------------------------- | --------------------------------- |
-| `CSRF`        | A non-GET request without `HX-Request: true`                   | 403                               |
+| `CSRF`        | A non-GET request without `HX-Request: true`, outside the exempt writes | 403                               |
 | `RequireUser` | A missing, tampered, expired, inactive, or unknown session      | `/login`, or `HX-Redirect` for HTMX |
 | `Scope`       | Nothing for a valid session; a user with no group gets a 500    | —                                 |
 
-`CSRF` exempts two plain forms, `POST /logout` and `POST /dev/login`. Every other write must come from HTMX.
+`CSRF` exempts three writes: two plain forms, `POST /logout` and `POST /dev/login`, plus `POST /client-timing`. The
+beacon is the one non-form exemption: `navigator.sendBeacon` cannot set `HX-Request`, so the browser tap telemetry posts
+without it. The route still runs through `RequireUser` and `Scope`, reads no store, changes no state, and caps its body,
+so the exemption cannot make anything happen. Every other write must come from HTMX.
 
 `Scope` picks the active group and puts it on the request context. Handlers read it instead of taking a group id in the
 path. A group or slip outside the person's membership answers 404, the same as a missing one. A slip or week in another
@@ -602,6 +605,31 @@ The three push routes require `HX-Request: true` like every other write, and an 
 `screenshot`. It persists the report in SQLite before attempting GitHub issue creation, so the user gets a 200
 confirmation even when GitHub is unconfigured or unreachable.
 
+### Client timing beacon
+
+| Method + path        | Purpose                                              | Response |
+| -------------------- | ---------------------------------------------------- | -------- |
+| `POST /client-timing` | Record one real-device tap as a structured log sample | 204 with no body; 400 for a rejected sample; `/login` (or `HX-Redirect`) when signed out |
+
+`web/static/app.js` sends one small JSON beacon per measured interaction: an HTMX swap-paint tap or a full-page
+navigation tap. The body is capped at 4 KiB, must be `application/json`, and is decoded strictly. Unknown fields,
+trailing documents, another schema version, and values outside the shape below are all refused. A valid sample answers
+204 and writes exactly one `client timing` log line; a refused sample logs nothing, so a malformed beacon cannot pollute
+the metric or the weekly digest.
+
+| Field            | Meaning |
+| ---------------- | ------- |
+| `v`              | Schema version. Only `1` is accepted. |
+| `kind`           | `htmx` for a swap-paint tap, or `navigation` for a full-page tap. |
+| `route`          | A canonical label from the fixed allowlist shared with `app.js`, such as `/slips/{id}/pick/results` or `/groups/{id}/week`. A raw path, a real ID, and an unknown label are refused. |
+| `basis`          | The milestone `duration_ms` names: `swap-paint`, `fcp`, or `dcl`. `htmx` accepts only `swap-paint`; `navigation` accepts `fcp` or `dcl`. |
+| `duration_ms`    | Required. The tap-to-paint measurement. |
+| `request_ms`, `response_start_ms`, `response_download_ms`, `dom_content_loaded_ms`, `load_ms`, `fcp_ms` | Optional phases. Each must be finite, nonnegative, and at most 120000. An absent phase is omitted from the log. |
+
+The handler reads no database and changes no application state. Its log line carries the kind, canonical route, basis,
+and the supplied numbers, never the user, a raw URL, a query string, or element text. The beacon's own HTTP request is a
+noise route, so its request log stays at Debug while the sample itself is Info.
+
 ## Themes
 
 ### `pc_theme` cookie
@@ -651,9 +679,9 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | ---- | ---- |
 | 200  | Pages, partials, and successful HTMX writes. Redirects and refreshes send 200 with an `HX-*` header. |
 | 201  | A created resource for JSON requests, such as adding a recurring schedule. |
-| 204  | A successful write with no content returned, such as deleting a schedule. |
+| 204  | A successful write with no content returned, such as deleting a schedule or recording a client timing sample. |
 | 303  | A plain form redirect or landing redirect, such as create slip, save profile, logout, joining a group, or the one-group landing. |
-| 400  | A malformed form body, a bug report validation error, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
+| 400  | A malformed form body, a bug report validation error, a refused client timing beacon, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
 | 403  | A non-GET request without `HX-Request: true`. |
 | 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/research/bet`; or either internal post when its token is empty. |

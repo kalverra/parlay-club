@@ -95,12 +95,15 @@ The app passes through three wrappers, outermost first:
 
 | Middleware    | Rejects                                                                  | Sends them to |
 | ------------- | ------------------------------------------------------------------------ | ------------- |
-| `CSRF`        | A non-GET request without `HX-Request: true`                              | 403           |
+| `CSRF`        | A non-GET request without `HX-Request: true`, outside the exempt writes  | 403           |
 | `RequireUser` | A missing, tampered, expired, inactive, or unknown session               | `/login`      |
 | `Scope`       | Nothing for a cookie; a signed-in person with no group gets a 500        | —             |
 
-`CSRF` exempts two plain forms: `POST /logout` and `POST /dev/login`. Every other non-GET request must come from HTMX. A
-custom header cannot be sent cross-site without CORS, and `SameSite=Lax` covers the exempt forms.
+`CSRF` exempts three writes: the two plain forms `POST /logout` and `POST /dev/login`, plus `POST /client-timing`. The
+beacon is the only non-form exemption. `navigator.sendBeacon` cannot set `HX-Request`, and tap telemetry has to leave
+the page as it unloads, so the beacon posts without the header. It still runs through `RequireUser` and `Scope`, reads
+no store, changes no state, and caps its body, so the exemption cannot make anything happen server-side. A custom header
+cannot be sent cross-site without CORS, and `SameSite=Lax` covers the exempt forms.
 
 `RequireUser` sends an HTMX request a 200 with `HX-Redirect: /login` instead of a 302, because HTMX would swap a
 redirect's empty body into the page. `Scope` sits inside `RequireUser`, so new authenticated routes inherit the active
