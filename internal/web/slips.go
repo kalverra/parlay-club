@@ -1224,7 +1224,7 @@ func (h *slipHandlers) shareCard(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	h.renderPartial(w, "slip-share-card", page)
+	h.renderPartialCtx(r.Context(), w, "slip-share-card", page)
 }
 
 // addMember puts another group member on the slip.
@@ -1956,9 +1956,11 @@ func (h *slipHandlers) renderSlip(
 	page Page,
 	slip db.Slip,
 ) {
+	dbStart := time.Now()
 	if week, err := h.deps.Store.WeekByID(r.Context(), slip.WeekID); err == nil {
 		page.WeekLabel = weekLabel(week)
 	}
+	AddDBTiming(r.Context(), time.Since(dbStart))
 	data, err := h.slipView(r.Context(), slip)
 	if err != nil {
 		h.serverError(w, err)
@@ -1972,7 +1974,7 @@ func (h *slipHandlers) renderSlip(
 	data.Page = page
 	data.Export = export
 	attachExportDrifts(data.Slip, export.LegDrifts)
-	h.renderPage(w, "slip", data)
+	h.renderPageCtx(r.Context(), w, "slip", data)
 }
 
 // siblingSlips returns the sibling slips for the switcher when a group has multiple
@@ -2080,7 +2082,7 @@ func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip 
 		page.Export = export
 		attachExportDrifts(page.Slip, export.LegDrifts)
 	}
-	h.renderPartial(w, "slip-panel", page)
+	h.renderPartialCtx(r.Context(), w, "slip-panel", page)
 }
 
 // defaultSlateScopeOptions returns the available slate scopes for creating a slip.
@@ -2417,6 +2419,7 @@ func (h *slipHandlers) shareCardData(ctx context.Context, slip db.Slip) (SlipPag
 
 func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts slipPageOptions) (SlipPage, error) {
 	user, hasUser := h.user(ctx)
+	dbStart := time.Now()
 	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 	if err != nil {
 		return SlipPage{}, err
@@ -2460,17 +2463,22 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if err != nil {
 		return SlipPage{}, err
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 
 	open := slip.Status == db.SlipOpen
 	now := h.deps.now()
+	sigStart := time.Now()
 	gamesByID, playerStats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
+	AddDBTiming(ctx, time.Since(sigStart))
 	analyzerLegs := analyzerLegsForSlip(legs, names)
 	analyzer.FillPositions(analyzerLegs, playerStats)
 	review := newSlipReviewView(analyzer.ReviewSlip(analyzerLegs, gamesByID), legs, names)
+	mediaStart := time.Now()
 	media, err := h.legMedia(ctx, legs, allWeekGames)
 	if err != nil {
 		return SlipPage{}, err
 	}
+	AddDBTiming(ctx, time.Since(mediaStart))
 	viewerID := user.ID
 	homeBook := ""
 	if hasUser && user.HomeBook != nil {
@@ -2495,10 +2503,12 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		legSparklines map[int64]progress.LegSparkline
 	)
 	if slipProg.Show || liveMode {
+		snapStart := time.Now()
 		snapshots, snapErr := h.deps.Store.LiveProbSnapshotsForSlip(ctx, slip.ID)
 		if snapErr != nil {
 			return SlipPage{}, snapErr
 		}
+		AddDBTiming(ctx, time.Since(snapStart))
 		slipChart, legSparklines = buildSlipLiveChartData(legs, legProgs, slipProg, snapshots)
 	}
 	legsByUser := legViews(
@@ -2547,6 +2557,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	)
 	if opts.includeExtras {
 		activity = activityViews(entries)
+		extraStart := time.Now()
 		siblings, err = h.siblingSlips(ctx, slip, members, legs, viewerID)
 		if err != nil {
 			return SlipPage{}, err
@@ -2564,9 +2575,12 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		if wagerErr != nil {
 			return SlipPage{}, wagerErr
 		}
+		AddDBTiming(ctx, time.Since(extraStart))
 	}
 
+	procStart := time.Now()
 	processOutcome := h.slipProcessOutcome(ctx, slip)
+	AddDBTiming(ctx, time.Since(procStart))
 
 	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
 
@@ -2620,6 +2634,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if open && next.Step == slips.StepPick && len(games) > 0 {
 		highlightsURL = fmt.Sprintf("/slips/%d/highlights", slip.ID)
 	}
+	nudgeStart := time.Now()
+	slumpNudge := h.loadSlumpNudge(ctx, slip, len(legs), highlightsURL != "")
+	AddDBTiming(ctx, time.Since(nudgeStart))
 	return SlipPage{
 		Page:           h.page(nil, slip.Name),
 		LiveURL:        slipLiveURL(slip),
@@ -2627,7 +2644,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		NextKickoffISO: nextKickoffISO,
 		Slip:           view,
 		Next:           nextView(next, slip, viewerID, games),
-		SlumpNudge:     h.loadSlumpNudge(ctx, slip, len(legs), highlightsURL != ""),
+		SlumpNudge:     slumpNudge,
 		RiskVotes:      riskVotes,
 		HighlightsURL:  highlightsURL,
 		Siblings:       siblings,
@@ -2818,10 +2835,12 @@ func (h *slipHandlers) slipLiveGames(
 ) ([]LiveGameGroup, string, string, error) {
 	legViewByID := flattenLegViews(legsByUser, len(legs))
 	liveGames := buildLiveGames(legs, weekGames, media, legViewByID)
+	liveStart := time.Now()
 	updatedISO, updatedLabel, err := h.liveUpdatedStamp(ctx, legs)
 	if err != nil {
 		return nil, "", "", err
 	}
+	AddDBTiming(ctx, time.Since(liveStart))
 	return liveGames, updatedISO, updatedLabel, nil
 }
 
@@ -2893,6 +2912,7 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 	if len(legGames) == 0 {
 		return nil, nil
 	}
+	dbStart := time.Now()
 	byGame, err := h.weekOddsByGame(ctx, weekID, wantOdds)
 	if err != nil {
 		return nil, err
@@ -2902,12 +2922,14 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 		odds = append(odds, byGame[g.ID]...)
 	}
 	if len(odds) == 0 {
+		AddDBTiming(ctx, time.Since(dbStart))
 		return nil, nil
 	}
 	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(legGames))
 	if err != nil {
 		return nil, err
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 	mine := legsForUser(legs, viewerID)
 	rows := board.BuildDualBook(legGames, odds, roster, homeBook, mine, now)
 	return slipLegSplitLines(rows, legs, homeBook), nil
@@ -3911,6 +3933,7 @@ func (h *slipHandlers) loadSlip(
 		return db.Slip{}, db.User{}, db.Group{}, false
 	}
 
+	dbStart := time.Now()
 	slip, err := h.deps.Store.SlipByID(r.Context(), id)
 	if errors.Is(err, db.ErrSlipNotFound) {
 		http.NotFound(w, r)
@@ -3941,6 +3964,7 @@ func (h *slipHandlers) loadSlip(
 		}
 		h.setGroup(w, slip.GroupID)
 	}
+	AddDBTiming(r.Context(), time.Since(dbStart))
 	return slip, user, group, true
 }
 

@@ -1408,3 +1408,87 @@ func TestSlipAndExportWarmOddsCache(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, wantExport, gotExport)
 }
+
+func TestSlipRoutesRecordDBTiming(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, _, user, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game := db.Game{
+		ID:       "2026-w6-buf-mia-timing",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	_, err := store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -150,
+			Link:       new("https://sportsbook.fanduel.com/addToBetslip?marketId=1&selectionId=fd-buf"),
+			Sid:        new("fd-buf"),
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -145,
+			Link:       new("https://sportsbook.draftkings.com/?outcomes=dk-buf"),
+			Sid:        new("dk-buf"),
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Selection:  "BUF ML",
+		Side:       new("TEAM"),
+		Odds:       -150,
+	})
+	require.NoError(t, err)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /slips/{id}", h.slipPage)
+	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
+	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
+	mux.HandleFunc("GET /slips/{id}/export", h.export)
+
+	assertRouteTiming := func(label, target string) {
+		t.Helper()
+		reqCtx, timings := WithPhaseTimings(ctx)
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+		start := time.Now()
+		mux.ServeHTTP(rec, req)
+		elapsed := time.Since(start)
+		require.Equal(t, http.StatusOK, rec.Code, "%s: %s", label, rec.Body.String())
+		assert.Greater(t, timings.DB(), time.Duration(0), "%s should record db_ms > 0", label)
+		assert.Greater(t, timings.Render(), time.Duration(0), "%s should record render_ms > 0", label)
+		assert.LessOrEqual(t, timings.DB(), elapsed, "%s db_ms should not exceed total request time", label)
+	}
+
+	assertRouteTiming("open slip page", fmt.Sprintf("/slips/%d", slip.ID))
+	assertRouteTiming("open slip panel", fmt.Sprintf("/slips/%d/panel", slip.ID))
+	assertRouteTiming("open slip share-card", fmt.Sprintf("/slips/%d/share-card", slip.ID))
+
+	require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+	assertRouteTiming("locked slip export", fmt.Sprintf("/slips/%d/export", slip.ID))
+	assertRouteTiming("locked slip page", fmt.Sprintf("/slips/%d", slip.ID))
+	assertRouteTiming("locked slip panel", fmt.Sprintf("/slips/%d/panel", slip.ID))
+}

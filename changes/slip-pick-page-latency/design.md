@@ -137,7 +137,11 @@ new phase-timing assertions)
 - [x] Replace per-game `OddsForGame` loops in `slipSplitLinesForLegs` and `prefillWagerOdds` (`internal/web/slips.go`)
       and `exportView` (`internal/web/export.go`) with cached `store.OddsForWeek(ctx, slip.WeekID)` filtered by leg game
       IDs, and verify identical output with warm-cache tests.
-- [ ] Instrument database load blocks with `AddDBTiming` in `slipPageData`/`renderSlip`, `renderPanel`, `shareCardData`,
+- [x] Instrument database load blocks with `AddDBTiming` in `slipPageData`/`renderSlip`, `renderPanel`, `shareCardData`,
       and `export` (`internal/web/slips.go`, `internal/web/export.go`) without double-counting `board_ms` or
       `render_ms`, and add tests verifying `db_ms > 0` on `/slips/{id}`, `/slips/{id}/panel`, `/slips/{id}/share-card`,
       and `/slips/{id}/export`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

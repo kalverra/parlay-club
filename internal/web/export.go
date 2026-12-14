@@ -113,7 +113,7 @@ func (h *slipHandlers) export(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	h.renderPartial(w, "slip-export", view)
+	h.renderPartialCtx(r.Context(), w, "slip-export", view)
 }
 
 // exportView loads the slip's legs, their kickoffs, and the odds rows for each
@@ -125,6 +125,7 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		return view, nil
 	}
 
+	dbStart := time.Now()
 	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 	if err != nil {
 		return ExportView{}, err
@@ -153,6 +154,7 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	if err != nil {
 		return ExportView{}, err
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
 	oddsRows := make([]db.Odds, 0)
 	var newest time.Time
 	seenGames := make(map[string]bool, len(wantGame))
@@ -192,10 +194,12 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		homeBook = *viewer.HomeBook
 	}
 	if hasViewer {
+		wagerStart := time.Now()
 		hasWager, summary, err := h.viewerWagerSummary(ctx, slip.ID, viewer.ID)
 		if err != nil {
 			return ExportView{}, err
 		}
+		AddDBTiming(ctx, time.Since(wagerStart))
 		view.ViewerHasWager = hasWager
 		view.ViewerWagerSummary = summary
 	}
