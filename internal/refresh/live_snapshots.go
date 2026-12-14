@@ -201,12 +201,12 @@ func buildLiveProbSamples(
 	gameByID map[string]*db.Game,
 	boxByGame map[string]*espn.BoxScore,
 	prevBySeries map[int64]seriesSnapshotHistory,
-) (progress.SlipProgress, []db.LiveProbSeriesSample) {
+) []db.LiveProbSeriesSample {
 	legProgs, sp, earliestLiveKickoff := evaluateSlipForSnapshots(legs, gameByID, boxByGame)
 	if !sp.Show {
-		return sp, nil
+		return nil
 	}
-	return sp, buildLiveProbSamplesFromEval(legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries)
+	return buildLiveProbSamplesFromEval(legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries)
 }
 
 func buildLiveProbSamplesFromEval(
@@ -218,7 +218,6 @@ func buildLiveProbSamplesFromEval(
 	boxByGame map[string]*espn.BoxScore,
 	prevBySeries map[int64]seriesSnapshotHistory,
 ) []db.LiveProbSeriesSample {
-
 	samples := make([]db.LiveProbSeriesSample, 0, len(legs)+1)
 	samples = append(samples, db.LiveProbSeriesSample{
 		LegID:       nil,

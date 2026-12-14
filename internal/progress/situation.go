@@ -273,9 +273,11 @@ func effectiveRemainingFraction(game *db.Game, baseRemFrac float64, sit Situatio
 
 	leader := normalizeTeamAbbrev(game.HomeTeam)
 	absMargin := margin
+	defTimeouts := game.AwayTimeouts
 	if margin < 0 {
 		leader = normalizeTeamAbbrev(game.AwayTeam)
 		absMargin = -margin
+		defTimeouts = game.HomeTimeouts
 	}
 	leaderHasBall := hasSit && sit.Possession == leader
 
@@ -288,12 +290,27 @@ func effectiveRemainingFraction(game *db.Game, baseRemFrac float64, sit Situatio
 		}
 		t := clamp((180.0-clockSec)/90.0, 0, 1)
 		bleedFactor = 1.0 - t*(1.0-floor)
-	case leaderHasBall && clockSec <= 75:
-		t := clamp((75.0-clockSec)/35.0, 0, 1)
-		bleedFactor = 1.0 - t*(1.0-0.30)
+	case leaderHasBall:
+		startSec, endSec := oneScoreBleedWindow(defTimeouts)
+		if clockSec <= startSec {
+			t := clamp((startSec-clockSec)/(startSec-endSec), 0, 1)
+			bleedFactor = 1.0 - t*(1.0-0.30)
+		}
 	}
 
 	return clamp(baseRemFrac*bleedFactor, minLiveRemFrac, 1.0)
+}
+
+func oneScoreBleedWindow(defTimeouts *int) (startSec, endSec float64) {
+	if defTimeouts != nil {
+		switch *defTimeouts {
+		case 0:
+			return 120.0, 95.0
+		case 1:
+			return 95.0, 65.0
+		}
+	}
+	return 75.0, 40.0
 }
 
 func isKickoff(game *db.Game, baseRemFrac float64) bool {

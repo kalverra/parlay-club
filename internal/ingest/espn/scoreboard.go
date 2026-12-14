@@ -49,17 +49,20 @@ type Venue struct {
 }
 
 // Game is one game from a scoreboard, in UTC.
-// Period, Clock, and Situation are populated only when Status is Live.
+// Period, Clock, Situation, HomeTimeouts, and AwayTimeouts are populated only
+// when Status is Live.
 type Game struct {
-	ID        string
-	Kickoff   time.Time
-	Status    Status
-	Period    *int
-	Clock     *string
-	Situation *string
-	Home      Team
-	Away      Team
-	Venue     Venue
+	ID           string
+	Kickoff      time.Time
+	Status       Status
+	Period       *int
+	Clock        *string
+	Situation    *string
+	HomeTimeouts *int
+	AwayTimeouts *int
+	Home         Team
+	Away         Team
+	Venue        Venue
 }
 
 // Scoreboard is one week's slate.
@@ -155,6 +158,8 @@ type situationResponse struct {
 	DownDistanceText string `json:"downDistanceText"`
 	PossessionText   string `json:"possessionText"`
 	Possession       string `json:"possession"`
+	HomeTimeouts     *int   `json:"homeTimeouts"`
+	AwayTimeouts     *int   `json:"awayTimeouts"`
 }
 
 // competitorResponse is one side of a competition.
@@ -262,6 +267,7 @@ func parseEvent(event eventResponse, kickoff time.Time) (Game, error) {
 	}
 	if status == Live {
 		game.Situation = parseLiveSituation(competition.Situation, game.Home, game.Away)
+		game.HomeTimeouts, game.AwayTimeouts = parseLiveTimeouts(competition.Situation)
 	}
 	return game, nil
 }
@@ -349,6 +355,23 @@ func parseLiveSituation(s *situationResponse, home, away Team) *string {
 		return nil
 	}
 	return &text
+}
+
+// parseLiveTimeouts extracts remaining timeouts for the home and away teams,
+// clamping valid values to 0..3.
+func parseLiveTimeouts(s *situationResponse) (*int, *int) {
+	if s == nil {
+		return nil, nil
+	}
+	return clampTimeout(s.HomeTimeouts), clampTimeout(s.AwayTimeouts)
+}
+
+func clampTimeout(v *int) *int {
+	if v == nil {
+		return nil
+	}
+	clamped := min(max(*v, 0), 3)
+	return &clamped
 }
 
 func ordinalPeriod(period int) string {

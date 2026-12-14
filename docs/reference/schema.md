@@ -41,7 +41,8 @@ by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkp
 `games.injuries_json`, and drops the leftover `lost_and_found` table. `0034_live_prob_snapshots.sql` adds
 `live_prob_snapshots` for deduplicated live hit-chance history per slip and leg. `0035_leg_original_line.sql` adds
 `original_line` to `legs` to record the prior line before an unplaced line move. `0036_live_prob_event_note.sql` adds
-nullable `event_note` to `live_prob_snapshots` to record concise movement-cause notes.
+nullable `event_note` to `live_prob_snapshots` to record concise movement-cause notes. `0037_game_timeouts.sql` adds
+nullable `home_timeouts` and `away_timeouts` to `games`.
 
 ## Connection settings
 
@@ -141,7 +142,9 @@ writer handle.
   the prior line before a consensus or single-book move.
 - `0036_live_prob_event_note.sql` adds nullable `event_note TEXT` to `live_prob_snapshots` to record a short play or
   settlement cause for a probability change.
-- Never edit an applied file. Add `0037_name.sql` and up.
+- `0037_game_timeouts.sql` adds nullable `home_timeouts INTEGER` and `away_timeouts INTEGER` to `games` for live
+  remaining timeouts.
+- Never edit an applied file. Add `0038_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -277,6 +280,9 @@ CREATE TABLE games (
   away_logo      TEXT,                         -- ESPN team logo URL (https:// only)
   period         INTEGER,                      -- live quarter/OT period; NULL unless LIVE
   clock          TEXT,                         -- live display clock or break label; NULL unless LIVE
+  situation      TEXT,                         -- live possession/down/distance/spot; NULL unless LIVE
+  home_timeouts  INTEGER,                      -- live remaining home timeouts (0..3); NULL unless LIVE
+  away_timeouts  INTEGER,                      -- live remaining away timeouts (0..3); NULL unless LIVE
   boxscore_json  TEXT                          -- marshaled espn.BoxScore JSON while LIVE
 );
 CREATE INDEX games_week ON games(week_id, kickoff_utc);
@@ -630,21 +636,18 @@ how to read it.
   returns no injuries).
 - `odds.player_name` stores the canonical `roster_players.full_name` when matched (with trailing `(TEAM)` tags stripped)
   or a batch-unified spelling when unmatched; `odds.team` stores the matched team or valid `(TEAM)` tag hint.
-- `games.home_logo` and `games.away_logo` store validated `https://` ESPN team logo URLs (`NULL` when missing).
+- `games.home_logo` / `away_logo` store validated `https://` ESPN logo URLs (`NULL` when missing). `games.period`,
+  `clock`, `situation`, `home_timeouts`, and `away_timeouts` are populated only while `LIVE` (`NULL` otherwise).
 - `player_gamelogs.stats_json` stores parsed season market values as a JSON map of float arrays, ordered most recent
-  first. `player_gamelogs.games_json` stores the aligned JSON array of `espn.GameLogEntry` objects (`eventId`, `week`,
-  `opponent`, `atVs`, `result`, `score`) in the same most-recent-first order.
-- `player_matches` maps normalized sportsbook player names and teams to ESPN athlete IDs. A row with `manual = 1` was
-  corrected by a user and is never overwritten by automated matching.
-- `games.period` and `games.clock` are populated only while a game is `LIVE` (`NULL` for `SCHEDULED` and `FINAL`).
-- `games.injuries_json` stores the raw ESPN summary injuries JSON array; `games.boxscore_json` stores the marshaled
-  `espn.BoxScore` JSON for `LIVE` games (preserved when `SetGameSummary` is called with `nil` `boxscoreJSON`). Ongoing
-  refresh (`PruneSettledWeeks`) deletes `odds` rows and clears `games.injuries_json` to `NULL` for prior weeks where
-  every game is `FINAL`, leaving `boxscore_json` and the current week intact.
-- An invite token or `slips.share_token` is a bearer secret. Do not log it or echo it in an error.
-  `EnsureSlipShareToken` lazily generates a 32-character lowercase hex token (128 random bits) using an atomic
-  `WHERE share_token IS NULL` update so concurrent reads never overwrite an existing link.
-- `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`), with `leg_id IS NULL` for the combined
-  slip and cascading deletes from `slips` and `legs`. The first write for a series seeds a `SCHEDULED` pre-game anchor,
-  and subsequent writes deduplicate unless probability moves by at least 100 bps (1%) or `state` changes (terminal
-  states write once). Nullable `event_note` records a short play or settlement note for the move when available.
+  first; `games_json` stores the aligned `espn.GameLogEntry` array (`eventId`, `week`, `opponent`, `atVs`, `result`,
+  `score`).
+- `player_matches` maps normalized sportsbook player names and teams to ESPN athlete IDs (`manual = 1` is never
+  overwritten).
+- `games.injuries_json` stores raw ESPN injuries JSON; `games.boxscore_json` stores marshaled `espn.BoxScore` JSON while
+  `LIVE` (preserved when `SetGameSummary` is called with `nil`). `PruneSettledWeeks` deletes `odds` and clears
+  `injuries_json` for prior all-`FINAL` weeks, leaving `boxscore_json` and the current week intact.
+- An invite token or `slips.share_token` is a bearer secret; do not log or echo it in errors. `EnsureSlipShareToken`
+  lazily generates a 32-char lowercase hex token via an atomic `WHERE share_token IS NULL` update.
+- `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`) with `leg_id IS NULL` for the combined
+  slip and cascading deletes. The first write seeds a `SCHEDULED` pre-game anchor; later writes deduplicate unless
+  probability moves `>= 100` bps or `state` changes. Nullable `event_note` records a short movement cause.

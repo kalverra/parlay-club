@@ -115,6 +115,8 @@ func TestUpsertGameUpdatesOnlyTheSlateFields(t *testing.T) {
 	game.Period = new(2)
 	game.Clock = new("4:15")
 	game.Situation = new("DAL · 2nd & 9 at HOU 44")
+	game.HomeTimeouts = new(2)
+	game.AwayTimeouts = new(1)
 	game.Kickoff = game.Kickoff.Add(10 * time.Minute)
 	game.UpdatedAt = game.UpdatedAt.Add(2 * time.Hour)
 
@@ -126,6 +128,8 @@ func TestUpsertGameUpdatesOnlyTheSlateFields(t *testing.T) {
 	assert.Equal(t, new(2), updated.Period)
 	assert.Equal(t, new("4:15"), updated.Clock)
 	assert.Equal(t, new("DAL · 2nd & 9 at HOU 44"), updated.Situation)
+	assert.Equal(t, new(2), updated.HomeTimeouts)
+	assert.Equal(t, new(1), updated.AwayTimeouts)
 	assert.Equal(t, game.Kickoff, updated.Kickoff)
 	assert.Equal(t, game.UpdatedAt, updated.UpdatedAt)
 	assert.Equal(t, new("evt-1"), updated.OddsEventID)
@@ -156,12 +160,16 @@ func TestUpsertGameUpdatesOnlyTheSlateFields(t *testing.T) {
 	game.Period = nil
 	game.Clock = nil
 	game.Situation = nil
+	game.HomeTimeouts = nil
+	game.AwayTimeouts = nil
 	game.UpdatedAt = game.UpdatedAt.Add(time.Hour)
 	finalGame, err := store.UpsertGame(t.Context(), game)
 	require.NoError(t, err)
 	assert.Nil(t, finalGame.Period)
 	assert.Nil(t, finalGame.Clock)
 	assert.Nil(t, finalGame.Situation)
+	assert.Nil(t, finalGame.HomeTimeouts)
+	assert.Nil(t, finalGame.AwayTimeouts)
 	assert.Equal(t, game.UpdatedAt, finalGame.UpdatedAt)
 }
 

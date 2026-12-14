@@ -101,6 +101,8 @@ func TestScoreboardParsesLiveAndFinalGames(t *testing.T) {
 	assert.Nil(t, thursday.Period)
 	assert.Nil(t, thursday.Clock)
 	assert.Nil(t, thursday.Situation)
+	assert.Nil(t, thursday.HomeTimeouts)
+	assert.Nil(t, thursday.AwayTimeouts)
 	assert.Equal(t, "CLE", thursday.Home.Abbreviation)
 	assert.NotEmpty(t, thursday.Home.Logo)
 	require.NotNil(t, thursday.Home.Score)
@@ -118,6 +120,8 @@ func TestScoreboardParsesLiveAndFinalGames(t *testing.T) {
 	assert.Equal(t, "2:29", *live.Clock)
 	require.NotNil(t, live.Situation)
 	assert.Equal(t, "NE · 1st & 10 at NE 37", *live.Situation)
+	assert.Equal(t, new(3), live.HomeTimeouts)
+	assert.Equal(t, new(3), live.AwayTimeouts)
 	assert.Equal(t, "BUF", live.Home.Abbreviation)
 	require.NotNil(t, live.Home.Score)
 	assert.Equal(t, 17, *live.Home.Score)
@@ -128,6 +132,10 @@ func TestScoreboardParsesLiveAndFinalGames(t *testing.T) {
 	dal := gameByID(t, board.Games, "401872967")
 	require.NotNil(t, dal.Situation)
 	assert.Equal(t, "DAL · 2nd & 9 at HOU 44", *dal.Situation)
+
+	car := gameByID(t, board.Games, "401872969")
+	assert.Equal(t, new(3), car.HomeTimeouts)
+	assert.Equal(t, new(2), car.AwayTimeouts)
 
 	noDownDist := gameByID(t, board.Games, "401872966")
 	assert.Nil(t, noDownDist.Situation)
@@ -148,6 +156,41 @@ func TestScoreboardParsesLiveAndFinalGames(t *testing.T) {
 	assert.Nil(t, scheduled.Clock)
 	assert.Nil(t, scheduled.Home.Score, "a game that has not kicked off has no score")
 	assert.Nil(t, scheduled.Away.Score)
+	assert.Nil(t, scheduled.HomeTimeouts)
+	assert.Nil(t, scheduled.AwayTimeouts)
+}
+
+func TestScoreboardClampsLiveTimeouts(t *testing.T) {
+	t.Parallel()
+
+	fixture := `{
+		"season": {"year": 2026, "type": 2},
+		"week": {"number": 4},
+		"events": [{
+			"id": "live-to",
+			"date": "2026-10-04T17:00Z",
+			"status": {"displayClock": "1:45", "period": 4, "type": {"state": "in"}},
+			"competitions": [{
+				"competitors": [
+					{"homeAway": "home", "score": "24", "team": {"id": "1", "abbreviation": "BUF", "displayName": "Buffalo Bills"}},
+					{"homeAway": "away", "score": "20", "team": {"id": "2", "abbreviation": "NE", "displayName": "New England Patriots"}}
+				],
+				"situation": {"homeTimeouts": 5, "awayTimeouts": -1}
+			}]
+		}]
+	}`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(fixture))
+	}))
+	t.Cleanup(server.Close)
+
+	board, err := espn.NewClient(server.URL, server.Client()).Scoreboard(t.Context(), espn.ScoreboardParams{})
+	require.NoError(t, err)
+	require.Len(t, board.Games, 1)
+	assert.Equal(t, new(3), board.Games[0].HomeTimeouts)
+	assert.Equal(t, new(0), board.Games[0].AwayTimeouts)
 }
 
 func TestScoreboardParsesAllDaysOfWeek(t *testing.T) {

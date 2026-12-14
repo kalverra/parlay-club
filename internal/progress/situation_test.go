@@ -328,6 +328,106 @@ func TestEffectiveRemainingFraction(t *testing.T) {
 		)
 	})
 
+	t.Run("one-score Q4 bleed scales earlier with 0 or 1 defensive timeouts", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			name        string
+			clock       string
+			homeScore   int
+			awayScore   int
+			poss        string
+			homeTO      *int
+			awayTO      *int
+			wantFactor  float64
+			wantClamped bool
+		}{
+			{
+				name:       "0 def timeouts at 1:45 bleeds sharply",
+				clock:      "1:45",
+				homeScore:  24,
+				awayScore:  20,
+				poss:       "HOU",
+				homeTO:     new(2),
+				awayTO:     new(0),
+				wantFactor: 0.58, // t = (120-105)/25 = 0.6 -> 1 - 0.6*0.7
+			},
+			{
+				name:       "0 def timeouts at 1:35 hits full bleed",
+				clock:      "1:35",
+				homeScore:  24,
+				awayScore:  20,
+				poss:       "HOU",
+				homeTO:     new(2),
+				awayTO:     new(0),
+				wantFactor: 0.30,
+			},
+			{
+				name:       "1 def timeout at 1:45 does not bleed yet",
+				clock:      "1:45",
+				homeScore:  24,
+				awayScore:  20,
+				poss:       "HOU",
+				homeTO:     new(2),
+				awayTO:     new(1),
+				wantFactor: 1.0,
+			},
+			{
+				name:       "1 def timeout at 1:20 bleeds moderately",
+				clock:      "1:20",
+				homeScore:  24,
+				awayScore:  20,
+				poss:       "HOU",
+				homeTO:     new(2),
+				awayTO:     new(1),
+				wantFactor: 0.65, // t = (95-80)/30 = 0.5 -> 1 - 0.5*0.7
+			},
+			{
+				name:       "2 def timeouts at 1:20 falls back to baseline",
+				clock:      "1:20",
+				homeScore:  24,
+				awayScore:  20,
+				poss:       "HOU",
+				homeTO:     new(0),
+				awayTO:     new(2),
+				wantFactor: 1.0,
+			},
+			{
+				name:       "nil def timeouts at 1:20 falls back to baseline",
+				clock:      "1:20",
+				homeScore:  24,
+				awayScore:  20,
+				poss:       "HOU",
+				wantFactor: 1.0,
+			},
+			{
+				name:       "away leader uses home timeouts",
+				clock:      "1:45",
+				homeScore:  17,
+				awayScore:  21,
+				poss:       "DAL",
+				homeTO:     new(0),
+				awayTO:     new(3),
+				wantFactor: 0.58,
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				g := makeGame(4, tc.clock, tc.homeScore, tc.awayScore)
+				g.HomeTimeouts = tc.homeTO
+				g.AwayTimeouts = tc.awayTO
+				base := RemainingFraction(g.Status, g.Period, g.Clock)
+				eff := effectiveRemainingFraction(g, base, Situation{Possession: tc.poss}, true)
+				if tc.wantClamped {
+					assert.InDelta(t, minLiveRemFrac, eff, 1e-9)
+				} else {
+					assert.InDelta(t, base*tc.wantFactor, eff, 1e-6)
+				}
+			})
+		}
+	})
+
 	t.Run("tie game never bleeds", func(t *testing.T) {
 		t.Parallel()
 		g := makeGame(4, "0:20", 21, 21)
