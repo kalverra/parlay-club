@@ -294,3 +294,67 @@ func TestLiveProbSnapshotsCascadeOnDelete(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, snaps)
 }
+
+func TestRecordLiveProbSnapshotsEventNotePersistence(t *testing.T) {
+	t.Parallel()
+
+	f := newLiveProbFixture(t)
+	ctx := t.Context()
+	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+	t1 := kickoff.Add(12 * time.Minute)
+	t2 := kickoff.Add(25 * time.Minute)
+
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, t1, []db.LiveProbSeriesSample{
+		{
+			LegID:       nil,
+			PreGameProb: 0.28,
+			AnchorAt:    kickoff,
+			Prob:        0.38,
+			State:       "LIVE",
+			ClockLabel:  "Q1 6:10",
+			EventNote:   "  BUF TD · BUF ML  ",
+		},
+		{
+			LegID:       &f.leg1.ID,
+			PreGameProb: 0.56,
+			AnchorAt:    kickoff,
+			Prob:        0.71,
+			State:       "LIVE",
+			ClockLabel:  "Q1 6:10",
+			EventNote:   "BUF TD",
+		},
+	}))
+
+	require.NoError(t, f.store.RecordLiveProbSnapshots(ctx, f.slip.ID, t2, []db.LiveProbSeriesSample{
+		{
+			LegID:      nil,
+			Prob:       0.32,
+			State:      "LIVE",
+			ClockLabel: "Q2 12:00",
+			EventNote:  "   ",
+		},
+	}))
+
+	snaps, err := f.store.LiveProbSnapshotsForSlip(ctx, f.slip.ID)
+	require.NoError(t, err)
+
+	slipSnaps := filterSeriesSnapshots(snaps, nil)
+	require.Len(t, slipSnaps, 3)
+	assert.Empty(t, slipSnaps[0].EventNote)
+	assert.Equal(t, "BUF TD · BUF ML", slipSnaps[1].EventNote)
+	assert.Empty(t, slipSnaps[2].EventNote)
+
+	leg1Snaps := filterSeriesSnapshots(snaps, &f.leg1.ID)
+	require.Len(t, leg1Snaps, 2)
+	assert.Empty(t, leg1Snaps[0].EventNote)
+	assert.Equal(t, "BUF TD", leg1Snaps[1].EventNote)
+
+	// Verify blank notes are stored as SQL NULL, not empty strings.
+	var nullCount int
+	require.NoError(t, f.database.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM live_prob_snapshots
+		WHERE slip_id = ? AND event_note IS NULL`,
+		f.slip.ID,
+	).Scan(&nullCount))
+	assert.Equal(t, 3, nullCount)
+}

@@ -14,11 +14,13 @@ type legSnapshotStep struct {
 	prob       float64
 	state      string
 	clockLabel string
+	eventNote  string
 }
 
 type stageSnapshotTick struct {
 	at         time.Time
 	clockLabel string
+	eventNote  string
 	legs       map[LegID]legSnapshotStep
 }
 
@@ -84,6 +86,7 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 				Prob:        step.prob,
 				State:       step.state,
 				ClockLabel:  step.clockLabel,
+				EventNote:   step.eventNote,
 			})
 		}
 
@@ -105,6 +108,7 @@ func SeedStageSnapshots(ctx context.Context, store *db.Store, seed Seed, stage S
 			Prob:        slipProb,
 			State:       slipState,
 			ClockLabel:  tick.clockLabel,
+			EventNote:   tick.eventNote,
 		})
 		allSamples = append(allSamples, samples...)
 
@@ -147,32 +151,41 @@ func earlyLossSnapshotTicks() []stageSnapshotTick {
 		{
 			at:         time.Date(2026, time.November, 8, 14, 45, 0, 0, time.UTC),
 			clockLabel: "Q1 6:12",
+			eventNote:  "CIN TD · CIN ML",
 			legs: map[LegID]legSnapshotStep{
-				LegAdaBengalsML:      {prob: 0.69, state: "LIVE", clockLabel: "Q1 6:12"},
+				LegAdaBengalsML:      {prob: 0.69, state: "LIVE", clockLabel: "Q1 6:12", eventNote: "CIN TD"},
 				LegCleoFeaturedUnder: {prob: 0.58, state: "LIVE", clockLabel: "Q1 6:12"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 15, 5, 0, 0, time.UTC),
 			clockLabel: "Q2 8:40",
+			eventNote:  "Opp TD · CIN ML",
 			legs: map[LegID]legSnapshotStep{
-				LegAdaBengalsML:      {prob: 0.48, state: "LIVE", clockLabel: "Q2 8:40"},
-				LegCleoFeaturedUnder: {prob: 0.51, state: "LIVE", clockLabel: "Q2 8:40"},
+				LegAdaBengalsML:      {prob: 0.48, state: "LIVE", clockLabel: "Q2 8:40", eventNote: "Opp TD"},
+				LegCleoFeaturedUnder: {prob: 0.51, state: "LIVE", clockLabel: "Q2 8:40", eventNote: "Pace rising"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 15, 20, 0, 0, time.UTC),
 			clockLabel: "Halftime",
+			eventNote:  "INT · hurts CIN ML",
 			legs: map[LegID]legSnapshotStep{
-				LegAdaBengalsML:      {prob: 0.34, state: "LIVE", clockLabel: "Halftime"},
-				LegCleoFeaturedUnder: {prob: 0.62, state: "LIVE", clockLabel: "Halftime"},
+				LegAdaBengalsML: {
+					prob:       0.34,
+					state:      "LIVE",
+					clockLabel: "Halftime",
+					eventNote:  "INT · hurts CIN ML",
+				},
+				LegCleoFeaturedUnder: {prob: 0.62, state: "LIVE", clockLabel: "Halftime", eventNote: "Defensive 2Q"},
 			},
 		},
 		{
 			at:         EarlyLossTime(),
 			clockLabel: "Q3 4:15",
+			eventNote:  "CIN ML busted",
 			legs: map[LegID]legSnapshotStep{
-				LegAdaBengalsML:      {prob: 0.00, state: "BUSTED", clockLabel: "Final"},
+				LegAdaBengalsML:      {prob: 0.00, state: "BUSTED", clockLabel: "Final", eventNote: "Busted"},
 				LegCleoFeaturedUnder: {prob: 0.66, state: "LIVE", clockLabel: "Q3 4:15"},
 			},
 		},
@@ -184,74 +197,81 @@ func allClearSnapshotTicks() []stageSnapshotTick {
 		{
 			at:         time.Date(2026, time.November, 8, 14, 55, 0, 0, time.UTC),
 			clockLabel: "Q1 4:20",
+			eventNote:  "CIN TD · CIN ML",
 			legs: map[LegID]legSnapshotStep{
-				LegAdaBengalsML:      {prob: 0.70, state: "LIVE", clockLabel: "Q1 4:20"},
+				LegAdaBengalsML:      {prob: 0.70, state: "LIVE", clockLabel: "Q1 4:20", eventNote: "CIN TD"},
 				LegCleoFeaturedUnder: {prob: 0.57, state: "LIVE", clockLabel: "Q1 4:20"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 17, 30, 0, 0, time.UTC),
 			clockLabel: "Final",
+			eventNote:  "CIN ML cashed",
 			legs: map[LegID]legSnapshotStep{
-				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final"},
+				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final", eventNote: "Cashed"},
+				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final", eventNote: "Cashed"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 18, 15, 0, 0, time.UTC),
 			clockLabel: "Q1 10:20",
+			eventNote:  "KC TD · KC -9.5",
 			legs: map[LegID]legSnapshotStep{
 				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegAdaChiefsSpread:   {prob: 0.61, state: "LIVE", clockLabel: "Q1 10:20"},
+				LegAdaChiefsSpread:   {prob: 0.61, state: "LIVE", clockLabel: "Q1 10:20", eventNote: "KC TD"},
 				LegBenPackersML:      {prob: 0.49, state: "LIVE", clockLabel: "Q1 9:10"},
-				LegCleoPackersOver:   {prob: 0.58, state: "LIVE", clockLabel: "Q1 9:10"},
+				LegCleoPackersOver:   {prob: 0.58, state: "LIVE", clockLabel: "Q1 9:10", eventNote: "Early TD"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 19, 45, 0, 0, time.UTC),
 			clockLabel: "Q3 5:10",
+			eventNote:  "GB TD · GB ML",
 			legs: map[LegID]legSnapshotStep{
 				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegAdaChiefsSpread:   {prob: 0.74, state: "LIVE", clockLabel: "Q3 5:10"},
-				LegBenPackersML:      {prob: 0.68, state: "LIVE", clockLabel: "Q3 4:40"},
-				LegCleoPackersOver:   {prob: 0.72, state: "LIVE", clockLabel: "Q3 4:40"},
+				LegAdaChiefsSpread:   {prob: 0.74, state: "LIVE", clockLabel: "Q3 5:10", eventNote: "KC FG"},
+				LegBenPackersML:      {prob: 0.68, state: "LIVE", clockLabel: "Q3 4:40", eventNote: "GB TD"},
+				LegCleoPackersOver:   {prob: 0.72, state: "LIVE", clockLabel: "Q3 4:40", eventNote: "GB TD"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 21, 15, 0, 0, time.UTC),
 			clockLabel: "Final",
+			eventNote:  "KC -9.5 cashed",
 			legs: map[LegID]legSnapshotStep{
 				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegAdaChiefsSpread:   {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegBenPackersML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegCleoPackersOver:   {prob: 1.00, state: "CASHED", clockLabel: "Final"},
+				LegAdaChiefsSpread:   {prob: 1.00, state: "CASHED", clockLabel: "Final", eventNote: "Cashed"},
+				LegBenPackersML:      {prob: 1.00, state: "CASHED", clockLabel: "Final", eventNote: "Cashed"},
+				LegCleoPackersOver:   {prob: 1.00, state: "CASHED", clockLabel: "Final", eventNote: "Cashed"},
 			},
 		},
 		{
 			at:         time.Date(2026, time.November, 8, 22, 0, 0, 0, time.UTC),
 			clockLabel: "Q2 6:30",
+			eventNote:  "LAR TD · LAR -4.5",
 			legs: map[LegID]legSnapshotStep{
 				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegAdaChiefsSpread:   {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegBenPackersML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoPackersOver:   {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegBenRamsSpread:     {prob: 0.67, state: "LIVE", clockLabel: "Q2 6:30"},
+				LegBenRamsSpread:     {prob: 0.67, state: "LIVE", clockLabel: "Q2 6:30", eventNote: "LAR TD"},
 			},
 		},
 		{
 			at:         AllClearTime(),
 			clockLabel: "Final",
+			eventNote:  "LAR -4.5 cashed",
 			legs: map[LegID]legSnapshotStep{
 				LegAdaBengalsML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoFeaturedUnder: {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegAdaChiefsSpread:   {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegBenPackersML:      {prob: 1.00, state: "CASHED", clockLabel: "Final"},
 				LegCleoPackersOver:   {prob: 1.00, state: "CASHED", clockLabel: "Final"},
-				LegBenRamsSpread:     {prob: 1.00, state: "CASHED", clockLabel: "Final"},
+				LegBenRamsSpread:     {prob: 1.00, state: "CASHED", clockLabel: "Final", eventNote: "Cashed"},
 			},
 		},
 	}

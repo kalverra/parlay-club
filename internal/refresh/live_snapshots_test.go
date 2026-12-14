@@ -1,6 +1,7 @@
 package refresh
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -365,4 +366,167 @@ func TestSyncLiveSkipsSettledSlipWithoutSnapshots(t *testing.T) {
 	snaps, err = store.LiveProbSnapshotsForSlip(ctx, settledSlip.ID)
 	require.NoError(t, err)
 	assert.Empty(t, snaps, "week-scoped SyncLive must not fabricate snapshots for settled slips")
+}
+
+func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 19, 15, 0, 0, time.UTC)
+	kickoff := now.Add(-60 * time.Minute)
+	gameID := "G_PLAYS"
+
+	box := espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:          "p1",
+				Period:      2,
+				Clock:       "8:12",
+				Text:        "Josh Allen pass complete to Stefon Diggs for 18 yds for a TOUCHDOWN",
+				Type:        "Passing Touchdown",
+				TeamAbbrev:  "BUF",
+				Yards:       18,
+				ScoringPlay: true,
+			},
+		},
+	}
+	boxJSON, err := json.Marshal(box)
+	require.NoError(t, err)
+	boxStr := string(boxJSON)
+
+	game := &db.Game{
+		ID:           gameID,
+		AwayTeam:     "KC",
+		HomeTeam:     "BUF",
+		Kickoff:      kickoff,
+		Status:       db.GameLive,
+		AwayScore:    new(7),
+		HomeScore:    new(14),
+		Period:       new(2),
+		Clock:        new("8:12"),
+		BoxScoreJSON: &boxStr,
+	}
+
+	spreadLeg := db.Leg{
+		ID:         101,
+		GameID:     &gameID,
+		MarketType: "SPREAD",
+		Selection:  "BUF -3.5",
+		Team:       new("BUF"),
+		Line:       new(-3.5),
+		Odds:       -110,
+	}
+	propLeg := db.Leg{
+		ID:         102,
+		GameID:     &gameID,
+		MarketType: "REC_YDS",
+		Selection:  "Travis Kelce Over 64.5 Rec Yds",
+		PlayerName: new("Travis Kelce"),
+		Team:       new("KC"),
+		Side:       new("OVER"),
+		Line:       new(64.5),
+		Odds:       -115,
+	}
+
+	gameByID := map[string]*db.Game{gameID: game}
+	boxByGame := map[string]*espn.BoxScore{gameID: &box}
+
+	// 1. TD play produces concise BUF TD notes on both leg and slip.
+	_, samples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, boxByGame, nil)
+	require.Len(t, samples, 2)
+	assert.Equal(t, "BUF TD · BUF -3.5", samples[0].EventNote)
+	assert.Equal(t, "BUF TD", samples[1].EventNote)
+
+	// 2. Stale repeat on next tick with same play clock & small prob drift is suppressed.
+	prev := map[int64]db.LiveProbSnapshot{
+		spreadLeg.ID: {
+			LegID:      &spreadLeg.ID,
+			ProbBps:    int(samples[1].Prob * 10000),
+			State:      "LIVE",
+			ClockLabel: "Q2 8:12",
+			EventNote:  "BUF TD",
+		},
+	}
+	_, repeatSamples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, boxByGame, prev)
+	require.Len(t, repeatSamples, 2)
+	assert.Empty(t, repeatSamples[1].EventNote)
+	assert.Empty(t, repeatSamples[0].EventNote)
+
+	// 3. Interception hurting KC -3.5 formats "INT · hurts KC -3.5".
+	kcLeg := db.Leg{
+		ID:         103,
+		GameID:     &gameID,
+		MarketType: "SPREAD",
+		Selection:  "KC -3.5",
+		Team:       new("KC"),
+		Line:       new(-3.5),
+		Odds:       -110,
+	}
+	intBox := espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:         "p2",
+				Period:     3,
+				Clock:      "6:40",
+				Text:       "Patrick Mahomes pass intercepted by Matt Milano",
+				Type:       "Interception",
+				TeamAbbrev: "KC",
+				Turnover:   true,
+			},
+		},
+	}
+	_, intSamples := buildLiveProbSamples([]db.Leg{kcLeg}, gameByID, map[string]*espn.BoxScore{gameID: &intBox}, nil)
+	require.Len(t, intSamples, 2)
+	assert.Equal(t, "INT · hurts KC -3.5", intSamples[1].EventNote)
+	assert.Equal(t, "INT · hurts KC -3.5", intSamples[0].EventNote)
+
+	// 4. Player prop yardage gain formats "+24 yds" on leg and "Kelce +24 yds" on slip.
+	propBox := espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:         "p3",
+				Period:     3,
+				Clock:      "4:10",
+				Text:       "Patrick Mahomes pass short middle to Travis Kelce for 24 yds",
+				Type:       "Pass Reception",
+				TeamAbbrev: "KC",
+				Yards:      24,
+			},
+		},
+	}
+	_, propSamples := buildLiveProbSamples(
+		[]db.Leg{propLeg},
+		gameByID,
+		map[string]*espn.BoxScore{gameID: &propBox},
+		nil,
+	)
+	require.Len(t, propSamples, 2)
+	assert.Equal(t, "+24 yds", propSamples[1].EventNote)
+	assert.Equal(t, "Kelce +24 yds", propSamples[0].EventNote)
+
+	// 5. Settlement transitions take priority over play notes.
+	finalGame := &db.Game{
+		ID:        gameID,
+		AwayTeam:  "KC",
+		HomeTeam:  "BUF",
+		Kickoff:   kickoff,
+		Status:    db.GameFinal,
+		AwayScore: new(17),
+		HomeScore: new(28),
+	}
+	finalLeg := spreadLeg
+	finalLeg.Result = parlay.Won
+	_, settledSamples := buildLiveProbSamples(
+		[]db.Leg{finalLeg},
+		map[string]*db.Game{gameID: finalGame},
+		map[string]*espn.BoxScore{gameID: &box},
+		prev,
+	)
+	require.Len(t, settledSamples, 2)
+	assert.Equal(t, "Cashed", settledSamples[1].EventNote)
+	assert.Equal(t, "BUF -3.5 cashed", settledSamples[0].EventNote)
+
+	// 6. Absent box-score plays stay graceful (no panic, stat fallback only on >=3% move).
+	_, noBoxSamples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, nil, nil)
+	require.Len(t, noBoxSamples, 2)
+	assert.Equal(t, "BUF 14-7 (-3.5)", noBoxSamples[1].EventNote)
 }

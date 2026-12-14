@@ -3,6 +3,9 @@ package refresh
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math"
+	"strings"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -100,7 +103,14 @@ func (s *Service) recordSlipSnapshots(
 	now time.Time,
 	requireLive bool,
 ) {
-	sp, samples := buildLiveProbSamples(legs, gameByID, boxByGame)
+	var prevBySeries map[int64]db.LiveProbSnapshot
+	if prevSnaps, err := s.store.LiveProbSnapshotsForSlip(ctx, slipID); err != nil {
+		s.logger.Warn().Err(err).Int64("slip_id", slipID).Msg("load prior live prob snapshots")
+	} else {
+		prevBySeries = latestSnapshotBySeries(prevSnaps)
+	}
+
+	sp, samples := buildLiveProbSamples(legs, gameByID, boxByGame, prevBySeries)
 	if !sp.Show || len(samples) == 0 {
 		return
 	}
@@ -112,10 +122,36 @@ func (s *Service) recordSlipSnapshots(
 	}
 }
 
+func latestSnapshotBySeries(snaps []db.LiveProbSnapshot) map[int64]db.LiveProbSnapshot {
+	if len(snaps) == 0 {
+		return nil
+	}
+	latest := make(map[int64]db.LiveProbSnapshot)
+	for _, snap := range snaps {
+		var key int64
+		if snap.LegID != nil {
+			key = *snap.LegID
+		}
+		latest[key] = snap
+	}
+	return latest
+}
+
+const maxEventNoteLen = 48
+
+type legSnapshotNoteCandidate struct {
+	leg          db.Leg
+	lp           progress.LegProgress
+	note         string
+	delta        float64
+	newlySettled bool
+}
+
 func buildLiveProbSamples(
 	legs []db.Leg,
 	gameByID map[string]*db.Game,
 	boxByGame map[string]*espn.BoxScore,
+	prevBySeries map[int64]db.LiveProbSnapshot,
 ) (progress.SlipProgress, []db.LiveProbSeriesSample) {
 	legProgs := make([]progress.LegProgress, len(legs))
 	var earliestLiveKickoff time.Time
@@ -151,6 +187,7 @@ func buildLiveProbSamples(
 		ClockLabel:  "",
 	})
 
+	candidates := make([]legSnapshotNoteCandidate, 0, len(legs))
 	for i, leg := range legs {
 		lp := legProgs[i]
 		if !lp.Counts && lp.State != progress.StatePush && lp.State != progress.StateVoid {
@@ -160,26 +197,270 @@ func buildLiveProbSamples(
 			continue
 		}
 		var anchorAt time.Time
+		var box *espn.BoxScore
 		if leg.GameID != nil && *leg.GameID != "" {
 			if g := gameByID[*leg.GameID]; g != nil && !g.Kickoff.IsZero() {
 				anchorAt = g.Kickoff
 			}
+			box = boxByGame[*leg.GameID]
 		}
 		if anchorAt.IsZero() {
 			anchorAt = earliestLiveKickoff
 		}
+
+		prev, hasPrev := prevBySeries[leg.ID]
+		prevProb := lp.PreGameProb
+		if hasPrev {
+			prevProb = prev.Prob()
+		}
+		delta := lp.LiveProb - prevProb
+		stateStr := normalizeSnapshotState(lp.State)
+		newlySettled := isTerminalState(lp.State) && (!hasPrev || prev.State != stateStr)
+		note := legEventNote(leg, lp, box, prev, hasPrev, delta)
+
+		if lp.Counts {
+			candidates = append(candidates, legSnapshotNoteCandidate{
+				leg:          leg,
+				lp:           lp,
+				note:         note,
+				delta:        delta,
+				newlySettled: newlySettled,
+			})
+		}
+
 		legID := leg.ID
 		samples = append(samples, db.LiveProbSeriesSample{
 			LegID:       &legID,
 			PreGameProb: lp.PreGameProb,
 			AnchorAt:    anchorAt,
 			Prob:        lp.LiveProb,
-			State:       normalizeSnapshotState(lp.State),
+			State:       stateStr,
 			ClockLabel:  lp.ClockLabel,
+			EventNote:   note,
 		})
 	}
 
+	samples[0].EventNote = slipEventNote(sp, candidates)
 	return sp, samples
+}
+
+func isTerminalState(st progress.State) bool {
+	switch st {
+	case progress.StateCashed, progress.StateBusted, progress.StatePush, progress.StateVoid:
+		return true
+	default:
+		return false
+	}
+}
+
+func legEventNote(
+	leg db.Leg,
+	lp progress.LegProgress,
+	box *espn.BoxScore,
+	prev db.LiveProbSnapshot,
+	hasPrev bool,
+	delta float64,
+) string {
+	switch lp.State {
+	case progress.StateCashed:
+		return "Cashed"
+	case progress.StateBusted:
+		return "Busted"
+	case progress.StatePush:
+		return "Pushed"
+	case progress.StateVoid:
+		return "Void"
+	}
+
+	if plays := progress.NotablePlaysForLegs(box, []db.Leg{leg}); len(plays) > 0 {
+		latest := plays[len(plays)-1]
+		note := formatNotablePlayNote(leg, latest)
+		if note != "" {
+			isStaleRepeat := hasPrev && note == prev.EventNote &&
+				(latest.ClockLabel == "" || latest.ClockLabel == prev.ClockLabel || math.Abs(delta) < 0.03)
+			if !isStaleRepeat {
+				return truncateEventNote(note, maxEventNoteLen)
+			}
+		}
+	}
+
+	if math.Abs(delta) >= 0.03 && strings.TrimSpace(lp.StatLabel) != "" {
+		return truncateEventNote(lp.StatLabel, maxEventNoteLen)
+	}
+	return ""
+}
+
+func slipEventNote(sp progress.SlipProgress, candidates []legSnapshotNoteCandidate) string {
+	bestIdx := -1
+	for i, c := range candidates {
+		if bestIdx == -1 {
+			bestIdx = i
+			continue
+		}
+		best := candidates[bestIdx]
+		if c.newlySettled != best.newlySettled {
+			if c.newlySettled {
+				bestIdx = i
+			}
+			continue
+		}
+		if c.newlySettled && best.newlySettled {
+			if c.lp.State == progress.StateBusted && best.lp.State != progress.StateBusted {
+				bestIdx = i
+				continue
+			}
+		}
+		cAbs := math.Abs(c.delta)
+		bAbs := math.Abs(best.delta)
+		if cAbs > bAbs {
+			bestIdx = i
+		} else if cAbs == bAbs && c.note != "" && best.note == "" {
+			bestIdx = i
+		}
+	}
+
+	if bestIdx >= 0 {
+		best := candidates[bestIdx]
+		legLabel := shortLegLabel(best.leg)
+		if best.newlySettled && best.note != "" {
+			if legLabel != "" {
+				return truncateEventNote(legLabel+" "+strings.ToLower(best.note), maxEventNoteLen)
+			}
+			return truncateEventNote(best.note, maxEventNoteLen)
+		}
+		if best.note != "" {
+			market := strings.ToUpper(strings.TrimSpace(best.leg.MarketType))
+			if db.IsPlayerMarket(market) && best.leg.PlayerName != nil &&
+				strings.TrimSpace(*best.leg.PlayerName) != "" {
+				return truncateEventNote(shortPlayerName(*best.leg.PlayerName)+" "+best.note, maxEventNoteLen)
+			}
+			if legLabel != "" && !strings.Contains(best.note, legLabel) {
+				return truncateEventNote(best.note+" · "+legLabel, maxEventNoteLen)
+			}
+			return truncateEventNote(best.note, maxEventNoteLen)
+		}
+	}
+
+	switch sp.State {
+	case progress.StateCashed:
+		return "Cashed"
+	case progress.StateBusted:
+		return "Busted"
+	case progress.StatePush:
+		return "Pushed"
+	case progress.StateVoid:
+		return "Void"
+	default:
+		return ""
+	}
+}
+
+func formatNotablePlayNote(leg db.Leg, play progress.NotablePlay) string {
+	var impact progress.PlayLegImpact
+	if len(play.Impacts) > 0 {
+		impact = play.Impacts[0]
+	}
+	lowerType := strings.ToLower(play.Type)
+	lowerText := strings.ToLower(play.Text)
+	team := strings.TrimSpace(play.TeamAbbrev)
+	legLabel := shortLegLabel(leg)
+
+	if play.Turnover {
+		kind := "Turnover"
+		switch {
+		case strings.Contains(lowerType, "interception") || strings.Contains(lowerText, "intercept"):
+			kind = "INT"
+		case strings.Contains(lowerType, "fumble") || strings.Contains(lowerText, "fumble"):
+			kind = "Fumble"
+		}
+		if impact.Sentiment == progress.SentimentHurts && legLabel != "" {
+			return fmt.Sprintf("%s · hurts %s", kind, legLabel)
+		}
+		if impact.Sentiment == progress.SentimentHelps && legLabel != "" {
+			return fmt.Sprintf("%s · helps %s", kind, legLabel)
+		}
+		if team != "" {
+			return team + " " + kind
+		}
+		return kind
+	}
+
+	if play.ScoringPlay {
+		kind := "Score"
+		switch {
+		case strings.Contains(lowerType, "touchdown") || strings.Contains(lowerText, "touchdown"):
+			kind = "TD"
+		case strings.Contains(lowerType, "field goal") || strings.Contains(lowerText, "field goal"):
+			kind = "FG"
+		case strings.Contains(lowerType, "safety") || strings.Contains(lowerText, "safety"):
+			kind = "Safety"
+		}
+		if team != "" {
+			return team + " " + kind
+		}
+		return kind
+	}
+
+	market := strings.ToUpper(strings.TrimSpace(leg.MarketType))
+	if market == "RECEPTIONS" {
+		if play.Yards > 0 {
+			return fmt.Sprintf("+1 rec, +%d yds", play.Yards)
+		}
+		return "+1 rec"
+	}
+	if db.IsPlayerMarket(market) {
+		if play.Yards > 0 {
+			return fmt.Sprintf("+%d yds", play.Yards)
+		}
+		if play.Yards < 0 {
+			return fmt.Sprintf("%d yds", play.Yards)
+		}
+	}
+	if play.Yards >= 15 && team != "" {
+		return fmt.Sprintf("%s +%d yds", team, play.Yards)
+	}
+	return ""
+}
+
+func shortLegLabel(leg db.Leg) string {
+	sel := strings.TrimSpace(leg.Selection)
+	if sel != "" {
+		return truncateEventNote(sel, 20)
+	}
+	if leg.Team != nil {
+		return strings.TrimSpace(*leg.Team)
+	}
+	return ""
+}
+
+func shortPlayerName(full string) string {
+	fields := strings.Fields(full)
+	if len(fields) == 0 {
+		return ""
+	}
+	if len(fields) >= 3 {
+		last := strings.TrimSuffix(strings.ToUpper(fields[len(fields)-1]), ".")
+		switch last {
+		case "JR", "SR", "II", "III", "IV", "V":
+			return fields[len(fields)-2]
+		}
+	}
+	return fields[len(fields)-1]
+}
+
+func truncateEventNote(s string, maxLen int) string {
+	s = strings.TrimSpace(s)
+	if maxLen <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxLen {
+		return s
+	}
+	if maxLen == 1 {
+		return "…"
+	}
+	return strings.TrimSpace(string(runes[:maxLen-1])) + "…"
 }
 
 func indexGamesAndBoxes(games []db.Game) (map[string]*db.Game, map[string]*espn.BoxScore) {

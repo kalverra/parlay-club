@@ -20,6 +20,7 @@ type LiveProbSnapshot struct {
 	ProbBps    int    // 0..10000 (basis points, 10000 = 100.00%)
 	State      string // SCHEDULED, LIVE, CASHED, BUSTED, PUSH, VOID
 	ClockLabel string
+	EventNote  string
 }
 
 // Prob returns ProbBps normalized to [0, 1].
@@ -36,6 +37,7 @@ type LiveProbSeriesSample struct {
 	Prob        float64   // 0..1 current evaluated hit chance
 	State       string    // SCHEDULED, LIVE, CASHED, BUSTED, PUSH, VOID
 	ClockLabel  string
+	EventNote   string
 }
 
 type liveProbSeriesKey struct {
@@ -125,8 +127,8 @@ func (s *Store) RecordLiveProbSnapshots(
 		}
 
 		stmt, err := tx.conn().PrepareContext(ctx, `
-			INSERT INTO live_prob_snapshots (slip_id, leg_id, recorded_at, prob_bps, state, clock_label)
-			VALUES (?, ?, ?, ?, ?, ?)`)
+			INSERT INTO live_prob_snapshots (slip_id, leg_id, recorded_at, prob_bps, state, clock_label, event_note)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			return fmt.Errorf("prepare live prob snapshot insert: %w", err)
 		}
@@ -152,6 +154,7 @@ func (s *Store) RecordLiveProbSnapshots(
 					anchorBps,
 					"SCHEDULED",
 					"",
+					nil,
 				); err != nil {
 					return fmt.Errorf("insert live prob anchor for slip %d: %w", slipID, err)
 				}
@@ -176,6 +179,7 @@ func (s *Store) RecordLiveProbSnapshots(
 				currBps,
 				sample.State,
 				sample.ClockLabel,
+				nullableStringValue(sample.EventNote),
 			); err != nil {
 				return fmt.Errorf("insert live prob snapshot for slip %d: %w", slipID, err)
 			}
@@ -227,7 +231,7 @@ func (s *Store) latestLiveProbBySeries(
 // slipID ordered chronologically by recorded_at and row id.
 func (s *Store) LiveProbSnapshotsForSlip(ctx context.Context, slipID int64) ([]LiveProbSnapshot, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT id, slip_id, leg_id, recorded_at, prob_bps, state, clock_label
+		SELECT id, slip_id, leg_id, recorded_at, prob_bps, state, clock_label, event_note
 		FROM live_prob_snapshots
 		WHERE slip_id = ?
 		ORDER BY recorded_at ASC, id ASC`,
@@ -244,6 +248,7 @@ func (s *Store) LiveProbSnapshotsForSlip(ctx context.Context, slipID int64) ([]L
 			snap       LiveProbSnapshot
 			legID      sql.NullInt64
 			recordedAt string
+			eventNote  sql.NullString
 		)
 		if err := rows.Scan(
 			&snap.ID,
@@ -253,12 +258,16 @@ func (s *Store) LiveProbSnapshotsForSlip(ctx context.Context, slipID int64) ([]L
 			&snap.ProbBps,
 			&snap.State,
 			&snap.ClockLabel,
+			&eventNote,
 		); err != nil {
 			return nil, fmt.Errorf("scan live prob snapshot: %w", err)
 		}
 		if legID.Valid {
 			id := legID.Int64
 			snap.LegID = &id
+		}
+		if eventNote.Valid {
+			snap.EventNote = eventNote.String
 		}
 		parsed, err := scanTimestamp(recordedAt)
 		if err != nil {

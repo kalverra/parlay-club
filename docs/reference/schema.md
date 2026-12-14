@@ -40,7 +40,8 @@ by `(slip_id, lead_minutes)` so each open slip tracks four staged kickoff checkp
 `0033_compact_archive_and_settled_data.sql` compacts historical archive rows, prunes prior-week `FINAL` `odds` and
 `games.injuries_json`, and drops the leftover `lost_and_found` table. `0034_live_prob_snapshots.sql` adds
 `live_prob_snapshots` for deduplicated live hit-chance history per slip and leg. `0035_leg_original_line.sql` adds
-`original_line` to `legs` to record the prior line before an unplaced line move.
+`original_line` to `legs` to record the prior line before an unplaced line move. `0036_live_prob_event_note.sql` adds
+nullable `event_note` to `live_prob_snapshots` to record concise movement-cause notes.
 
 ## Connection settings
 
@@ -72,7 +73,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 35 with every table below.
+- A fresh database ends at version 36 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -138,7 +139,9 @@ writer handle.
   `(slip_id, recorded_at, id)`.
 - `0035_leg_original_line.sql` adds nullable `original_line REAL` to `legs` so unplaced open or locked slips can record
   the prior line before a consensus or single-book move.
-- Never edit an applied file. Add `0036_name.sql` and up.
+- `0036_live_prob_event_note.sql` adds nullable `event_note TEXT` to `live_prob_snapshots` to record a short play or
+  settlement cause for a probability change.
+- Never edit an applied file. Add `0037_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -562,7 +565,8 @@ CREATE TABLE live_prob_snapshots (
   recorded_at TEXT NOT NULL,                                 -- RFC 3339 UTC
   prob_bps    INTEGER NOT NULL CHECK (prob_bps BETWEEN 0 AND 10000),
   state       TEXT NOT NULL,
-  clock_label TEXT NOT NULL DEFAULT ''
+  clock_label TEXT NOT NULL DEFAULT '',
+  event_note  TEXT
 );
 CREATE INDEX idx_live_prob_snapshots_slip_time ON live_prob_snapshots (slip_id, recorded_at, id);
 ```
@@ -643,4 +647,4 @@ how to read it.
 - `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`), with `leg_id IS NULL` for the combined
   slip and cascading deletes from `slips` and `legs`. The first write for a series seeds a `SCHEDULED` pre-game anchor,
   and subsequent writes deduplicate unless probability moves by at least 100 bps (1%) or `state` changes (terminal
-  states write once).
+  states write once). Nullable `event_note` records a short play or settlement note for the move when available.

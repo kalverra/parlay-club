@@ -75,6 +75,14 @@ func TestSeedStageSnapshots(t *testing.T) {
 	assert.Equal(t, progress.State("SCHEDULED"), slipPoints[0].State)
 	assert.Equal(t, progress.State("BUSTED"), slipPoints[len(slipPoints)-1].State)
 	assert.Zero(t, slipPoints[len(slipPoints)-1].Prob)
+	var earlyLossNotes []string
+	for _, snap := range snaps {
+		if snap.LegID == nil && snap.EventNote != "" {
+			earlyLossNotes = append(earlyLossNotes, snap.EventNote)
+		}
+	}
+	assert.Contains(t, earlyLossNotes, "CIN TD · CIN ML")
+	assert.Contains(t, earlyLossNotes, "CIN ML busted")
 	assert.GreaterOrEqual(t, len(legPoints[seed.Legs[sandbox.LegAdaBengalsML]]), 4)
 	assert.GreaterOrEqual(t, len(legPoints[seed.Legs[sandbox.LegCleoFeaturedUnder]]), 4)
 	assert.Empty(t, legPoints[seed.Legs[sandbox.LegAdaChiefsSpread]])
@@ -104,6 +112,14 @@ func TestSeedStageSnapshots(t *testing.T) {
 	require.GreaterOrEqual(t, len(slipPoints), 7)
 	assert.Equal(t, progress.State("CASHED"), slipPoints[len(slipPoints)-1].State)
 	assert.InDelta(t, 1.0, slipPoints[len(slipPoints)-1].Prob, 0.0001)
+	var allClearNotes []string
+	for _, snap := range snaps {
+		if snap.LegID == nil && snap.EventNote != "" {
+			allClearNotes = append(allClearNotes, snap.EventNote)
+		}
+	}
+	assert.Contains(t, allClearNotes, "KC TD · KC -9.5")
+	assert.Contains(t, allClearNotes, "LAR -4.5 cashed")
 	assert.Equal(
 		t,
 		time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC),
