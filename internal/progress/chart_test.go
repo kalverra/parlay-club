@@ -1,6 +1,7 @@
 package progress
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -122,9 +123,14 @@ func TestBuildSlipChartAutoScaleAndGeometry(t *testing.T) {
 			assert.InDelta(t, expectedAutoY, chart.SlipEndAutoY, 0.01)
 			assert.InDelta(t, expectedFullY, chart.SlipEndFullY, 0.01)
 
-			// Area polygon closes along the bottom baseline.
-			assert.True(t, strings.HasPrefix(chart.SlipAreaAuto, chart.SlipPathAuto+" "))
-			assert.True(t, strings.HasSuffix(chart.SlipAreaAuto, "8.0,104.0"))
+			// Area path shares the smooth curve prefix and closes along the bottom baseline.
+			assert.True(t, strings.HasPrefix(chart.SlipAreaAuto, chart.SlipPathAuto+" L "))
+			assert.True(t, strings.HasSuffix(chart.SlipAreaAuto, "L 8.0,104.0 Z"))
+			assertAllPathYsInBounds(t, chart.SlipPathAuto, slipChartTopY, slipChartBottomY)
+			assertAllPathYsInBounds(t, chart.SlipPathFull, slipChartTopY, slipChartBottomY)
+			assert.InDelta(t, (slipChartTopY+slipChartBottomY)/2.0, chart.MidAutoY, 0.01)
+			assert.Equal(t, fmt.Sprintf("Pre %.0f%%", tc.preGame*100), chart.PreGameLabel)
+			assert.Equal(t, tc.wantEndLbl != "Final", chart.IsLive)
 		})
 	}
 }
@@ -145,16 +151,17 @@ func TestBuildSlipChartCompressedMultiWindowAndBreaks(t *testing.T) {
 	require.True(t, chart.Show)
 	require.Len(t, chart.WindowBreaks, 1)
 	assert.Equal(t, 170, chart.WindowBreaks[0].GapMinutes)
+	assert.Equal(t, "1p→4p", chart.WindowBreaks[0].Label)
 
 	// With symmetric active segments (15m each) and 1 compressed gap (~6% of span),
 	// the break should sit right at the horizontal midpoint of the chart.
 	assert.InDelta(t, (slipChartMinX+slipChartMaxX)/2.0, chart.WindowBreaks[0].X, 0.5)
 
 	// Verify the gap width in pixels is ~6% of total drawable X width.
-	coords := strings.Fields(chart.SlipPathFull)
-	require.Len(t, coords, 4)
-	x1 := parseCoordX(t, coords[1])
-	x2 := parseCoordX(t, coords[2])
+	anchors := parsePathAnchors(t, chart.SlipPathFull)
+	require.Len(t, anchors, 4)
+	x1 := anchors[1].x
+	x2 := anchors[2].x
 	gapFrac := (x2 - x1) / (slipChartMaxX - slipChartMinX)
 	assert.InDelta(t, 0.06, gapFrac, 0.005)
 }
@@ -240,12 +247,12 @@ func TestBuildSlipChartLegOverlaysAlignedAndFiltered(t *testing.T) {
 	assert.True(t, legs[0].Points[0].RecordedAt.Equal(t2))
 
 	// SlipPathFull and LegOverlay.PathFull share identical X coordinates at t0, t1, t2.
-	slipFields := strings.Fields(chart.SlipPathFull)
-	legFields := strings.Fields(ov.PathFull)
-	require.Len(t, slipFields, 3)
-	require.Len(t, legFields, 3)
-	for i := range slipFields {
-		assert.InDelta(t, parseCoordX(t, slipFields[i]), parseCoordX(t, legFields[i]), 0.05)
+	slipAnchors := parsePathAnchors(t, chart.SlipPathFull)
+	legAnchors := parsePathAnchors(t, ov.PathFull)
+	require.Len(t, slipAnchors, 3)
+	require.Len(t, legAnchors, 3)
+	for i := range slipAnchors {
+		assert.InDelta(t, slipAnchors[i].x, legAnchors[i].x, 0.05)
 	}
 }
 
@@ -270,18 +277,223 @@ func TestBuildLegSparkline(t *testing.T) {
 	assert.InDelta(t, sparkMaxX, sp.EndX, 0.01)
 	assert.InDelta(t, sparkBottomY-0.90*(sparkBottomY-sparkTopY), sp.EndY, 0.01)
 
-	fields := strings.Fields(sp.Path)
-	require.Len(t, fields, 3)
-	assert.InDelta(t, sparkMinX, parseCoordX(t, fields[0]), 0.01)
-	assert.InDelta(t, (sparkMinX+sparkMaxX)/2.0, parseCoordX(t, fields[1]), 0.01)
-	assert.InDelta(t, sparkMaxX, parseCoordX(t, fields[2]), 0.01)
+	anchors := parsePathAnchors(t, sp.Path)
+	require.Len(t, anchors, 3)
+	assert.InDelta(t, sparkMinX, anchors[0].x, 0.01)
+	assert.InDelta(t, (sparkMinX+sparkMaxX)/2.0, anchors[1].x, 0.01)
+	assert.InDelta(t, sparkMaxX, anchors[2].x, 0.01)
+	assertAllPathYsInBounds(t, sp.Path, sparkTopY, sparkBottomY)
 }
 
-func parseCoordX(t *testing.T, pair string) float64 {
+func TestFormatSmoothPathClampingAndEdgeCases(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 11, 8, 13, 0, 0, 0, time.UTC)
+
+	// 2-point series emits a straight M ... L ... path.
+	twoPt := BuildSlipChart(0.25, []ProbPoint{
+		{RecordedAt: t0, Prob: 0.25, State: StateScheduled},
+		{RecordedAt: t0.Add(15 * time.Minute), Prob: 0.60, State: StateLive},
+	}, nil)
+	require.True(t, twoPt.Show)
+	assert.Contains(t, twoPt.SlipPathAuto, " L ")
+	assert.NotContains(t, twoPt.SlipPathAuto, " C ")
+
+	// Sharp step, local extremum (0 -> 1 -> 0), and flatline all stay strictly clamped.
+	scenarios := []struct {
+		name  string
+		probs []float64
+	}{
+		{name: "sharp step", probs: []float64{0.02, 0.02, 0.98, 0.98}},
+		{name: "spike to 100 then bust to 0", probs: []float64{0.10, 1.0, 0.0}},
+		{name: "flatline", probs: []float64{0.35, 0.35, 0.35, 0.35}},
+	}
+	for _, sc := range scenarios {
+		t.Run(sc.name, func(t *testing.T) {
+			t.Parallel()
+			pts := make([]ProbPoint, len(sc.probs))
+			for i, p := range sc.probs {
+				pts[i] = ProbPoint{
+					RecordedAt: t0.Add(time.Duration(i*10) * time.Minute),
+					Prob:       p,
+					State:      StateLive,
+				}
+			}
+			ch := BuildSlipChart(sc.probs[0], pts, nil)
+			require.True(t, ch.Show)
+			assert.Contains(t, ch.SlipPathAuto, " C ")
+			assertAllPathYsInBounds(t, ch.SlipPathAuto, slipChartTopY, slipChartBottomY)
+			assertAllPathYsInBounds(t, ch.SlipPathFull, slipChartTopY, slipChartBottomY)
+		})
+	}
+}
+
+func TestBuildSlipChartAnnotationsMarkersAndScrubPoints(t *testing.T) {
+	t.Parallel()
+
+	est := time.FixedZone("EST", -5*3600)
+	t0 := time.Date(2026, 11, 8, 13, 0, 0, 0, est)
+
+	slipPts := []ProbPoint{
+		{RecordedAt: t0, Prob: 0.14, State: StateScheduled, ClockLabel: ""},
+		{
+			RecordedAt: t0.Add(10 * time.Minute),
+			Prob:       0.16,
+			State:      StateLive,
+			ClockLabel: "Q1 8:10",
+			EventNote:  "BUF +12 yds",
+		}, // +2% (<5% threshold, no swing marker)
+		{
+			RecordedAt: t0.Add(20 * time.Minute),
+			Prob:       0.25,
+			State:      StateLive,
+			ClockLabel: "Q1 2:45",
+			EventNote:  "BUF TD",
+		}, // +9% swing
+		{
+			RecordedAt: t0.Add(30 * time.Minute),
+			Prob:       0.18,
+			State:      StateLive,
+			ClockLabel: "Q2 11:00",
+			EventNote:  "",
+		}, // -7% but empty note, no swing marker
+		{
+			RecordedAt: t0.Add(40 * time.Minute),
+			Prob:       0.42,
+			State:      StateLive,
+			ClockLabel: "Q4 0:00",
+			EventNote:  "KC -3.5 cashed",
+		},
+	}
+
+	legs := []LegChartInput{
+		{
+			LegID:       1,
+			Label:       "KC -3.5",
+			PreGameProb: 0.52,
+			State:       StateCashed,
+			Tone:        toneWon,
+			Points: []ProbPoint{
+				{RecordedAt: t0, Prob: 0.52, State: StateScheduled},
+				{
+					RecordedAt: t0.Add(20 * time.Minute),
+					Prob:       0.71,
+					State:      StateLive,
+					ClockLabel: "Q1 2:45",
+					EventNote:  "BUF TD",
+				},
+				{
+					RecordedAt: t0.Add(40 * time.Minute),
+					Prob:       1.0,
+					State:      StateCashed,
+					ClockLabel: "Final",
+					EventNote:  "Cashed",
+				},
+			},
+		},
+	}
+
+	chart := BuildSlipChart(0.14, slipPts, legs)
+	require.True(t, chart.Show)
+	assert.Equal(t, 50, chart.AutoMaxPct)
+	assert.Equal(t, "25%", chart.MidAutoLabel)
+	assert.Equal(t, "Pre 14%", chart.PreGameLabel)
+	assert.True(t, chart.IsLive)
+
+	// Expect 2 markers: the +9% BUF TD swing and the KC -3.5 cashed settlement.
+	require.Len(t, chart.Markers, 2)
+	assert.Equal(t, "swing", chart.Markers[0].Kind)
+	assert.Equal(t, toneOnTrack, chart.Markers[0].Tone)
+	assert.Equal(t, "BUF TD", chart.Markers[0].Label)
+	assert.Equal(t, "+9%", chart.Markers[0].DeltaLabel)
+
+	assert.Equal(t, "settled", chart.Markers[1].Kind)
+	assert.Equal(t, toneWon, chart.Markers[1].Tone)
+	assert.Equal(t, "KC -3.5 cashed", chart.Markers[1].Label)
+	assert.Equal(t, "+24%", chart.Markers[1].DeltaLabel)
+
+	// Scrub points preserve clock, probability, delta, and event note.
+	require.Len(t, chart.ScrubPoints, len(slipPts))
+	assert.Equal(t, 14, chart.ScrubPoints[0].ProbPct)
+	assert.Empty(t, chart.ScrubPoints[0].DeltaPct)
+	assert.Equal(t, "1:00p", chart.ScrubPoints[0].TimeLabel)
+
+	assert.Equal(t, 25, chart.ScrubPoints[2].ProbPct)
+	assert.Equal(t, "+9%", chart.ScrubPoints[2].DeltaPct)
+	assert.Equal(t, "Q1 2:45", chart.ScrubPoints[2].ClockLabel)
+	assert.Equal(t, "BUF TD", chart.ScrubPoints[2].EventNote)
+
+	require.Len(t, chart.LegOverlays, 1)
+	require.Len(t, chart.LegOverlays[0].ScrubPoints, 3)
+	assert.Equal(t, "+19%", chart.LegOverlays[0].ScrubPoints[1].DeltaPct)
+	assert.Equal(t, "BUF TD", chart.LegOverlays[0].ScrubPoints[1].EventNote)
+}
+
+func TestBuildSlipChartMarkerSpacingAndCap(t *testing.T) {
+	t.Parallel()
+
+	t0 := time.Date(2026, 11, 8, 13, 0, 0, 0, time.UTC)
+	// 12 rapid 1-minute swings with 100% note coverage -> capped at 6 and >= 18px apart.
+	pts := make([]ProbPoint, 12)
+	for i := range pts {
+		prob := 0.20
+		if i%2 == 1 {
+			prob = 0.65
+		}
+		pts[i] = ProbPoint{
+			RecordedAt: t0.Add(time.Duration(i) * time.Minute),
+			Prob:       prob,
+			State:      StateLive,
+			EventNote:  "Big play",
+		}
+	}
+
+	chart := BuildSlipChart(0.20, pts, nil)
+	require.True(t, chart.Show)
+	assert.LessOrEqual(t, len(chart.Markers), maxChartMarkers)
+	for i := 1; i < len(chart.Markers); i++ {
+		assert.GreaterOrEqual(t, chart.Markers[i].X-chart.Markers[i-1].X, markerMinSpacingX-0.01)
+	}
+}
+
+func parsePathAnchors(t *testing.T, d string) []chartCoord {
+	t.Helper()
+	tokens := strings.Fields(d)
+	var anchors []chartCoord
+	for i := 0; i < len(tokens); i++ {
+		switch tokens[i] {
+		case "M", "L":
+			require.Less(t, i+1, len(tokens))
+			anchors = append(anchors, parseCoordPair(t, tokens[i+1]))
+			i++
+		case "C":
+			require.Less(t, i+3, len(tokens))
+			anchors = append(anchors, parseCoordPair(t, tokens[i+3]))
+			i += 3
+		}
+	}
+	return anchors
+}
+
+func assertAllPathYsInBounds(t *testing.T, d string, minY, maxY float64) {
+	t.Helper()
+	for tok := range strings.FieldsSeq(d) {
+		if !strings.Contains(tok, ",") {
+			continue
+		}
+		c := parseCoordPair(t, tok)
+		assert.GreaterOrEqual(t, c.y, minY-0.05, "y below minY in %s", d)
+		assert.LessOrEqual(t, c.y, maxY+0.05, "y above maxY in %s", d)
+	}
+}
+
+func parseCoordPair(t *testing.T, pair string) chartCoord {
 	t.Helper()
 	parts := strings.Split(pair, ",")
 	require.Len(t, parts, 2)
 	x, err := strconv.ParseFloat(parts[0], 64)
 	require.NoError(t, err)
-	return x
+	y, err := strconv.ParseFloat(parts[1], 64)
+	require.NoError(t, err)
+	return chartCoord{x: x, y: y}
 }

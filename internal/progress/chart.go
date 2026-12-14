@@ -31,6 +31,10 @@ const (
 	singleGapFraction  = 0.06
 	maxTotalGapFrac    = 0.40
 	autoScaleHeadroom  = 1.15
+
+	markerMinSpacingX  = 18.0
+	markerSwingMinProb = 0.05
+	maxChartMarkers    = 6
 )
 
 // ProbPoint is one time-stamped probability snapshot on a slip or leg curve.
@@ -39,6 +43,7 @@ type ProbPoint struct {
 	Prob       float64 // 0..1
 	State      State
 	ClockLabel string
+	EventNote  string
 }
 
 // LegChartInput supplies one leg's metadata and recorded probability points
@@ -57,9 +62,35 @@ type LegChartInput struct {
 type ChartBreak struct {
 	X          float64
 	GapMinutes int
+	Label      string
 }
 
-// LegOverlay holds the 0..100% SVG polyline coordinates for one counting leg
+// ChartMarker highlights a leg settlement or major probability swing on the
+// slip hero curve.
+type ChartMarker struct {
+	X          float64
+	AutoY      float64
+	FullY      float64
+	Tone       string
+	Kind       string // "settled" or "swing"
+	Label      string
+	DeltaLabel string
+}
+
+// ChartScrubPoint holds compact point metadata for pointer/touch scrubbing on
+// the slip hero chart and leg overlays.
+type ChartScrubPoint struct {
+	X          float64 `json:"x"`
+	AutoY      float64 `json:"autoY,omitempty"`
+	FullY      float64 `json:"fullY"`
+	ProbPct    int     `json:"probPct"`
+	DeltaPct   string  `json:"deltaPct,omitempty"`
+	ClockLabel string  `json:"clockLabel,omitempty"`
+	TimeLabel  string  `json:"timeLabel,omitempty"`
+	EventNote  string  `json:"eventNote,omitempty"`
+}
+
+// LegOverlay holds the 0..100% SVG path coordinates for one counting leg
 // aligned to the slip chart's shared X-axis.
 type LegOverlay struct {
 	LegID        int64
@@ -72,26 +103,33 @@ type LegOverlay struct {
 	PathFull     string
 	EndFullX     float64
 	EndFullY     float64
+	ScrubPoints  []ChartScrubPoint
 }
 
 // SlipChart holds pure SVG geometry for the slip hit-chance hero chart and its
 // toggleable per-leg overlays in a 320x112 viewBox.
 type SlipChart struct {
 	Show         bool
-	AutoMaxPct   int          // 25, 50, 75, or 100 for slip-only mode
-	PreGameAutoY float64      // Y coord of pre-game dashed line (auto scale)
-	PreGameFullY float64      // Y coord of pre-game dashed line (0..100 scale)
-	SlipPathAuto string       // SVG polyline points in 320x112 viewBox
-	SlipAreaAuto string       // SVG closed polygon for subtle fill
-	SlipEndAutoX float64      // final point X in auto scale
-	SlipEndAutoY float64      // final point Y in auto scale
-	SlipPathFull string       // SVG polyline points on 0..100 scale
-	SlipEndFullX float64      // final point X on 0..100 scale
-	SlipEndFullY float64      // final point Y on 0..100 scale
-	WindowBreaks []ChartBreak // vertical dividers where >20m gap compressed
-	StartLabel   string       // e.g. "1:00p"
-	EndLabel     string       // e.g. "Now" or "Final"
-	LegOverlays  []LegOverlay // one per counting leg with >= 2 points
+	AutoMaxPct   int               // 25, 50, 75, or 100 for slip-only mode
+	MidAutoY     float64           // Y coord of midpoint gridline (auto scale)
+	MidAutoLabel string            // e.g. "25%" when AutoMaxPct == 50
+	PreGameAutoY float64           // Y coord of pre-game dashed line (auto scale)
+	PreGameFullY float64           // Y coord of pre-game dashed line (0..100 scale)
+	PreGameLabel string            // e.g. "Pre 14%"
+	IsLive       bool              // true when slip is not yet final
+	SlipPathAuto string            // SVG path d in 320x112 viewBox
+	SlipAreaAuto string            // SVG closed area path d for gradient fill
+	SlipEndAutoX float64           // final point X in auto scale
+	SlipEndAutoY float64           // final point Y in auto scale
+	SlipPathFull string            // SVG path d on 0..100 scale
+	SlipEndFullX float64           // final point X on 0..100 scale
+	SlipEndFullY float64           // final point Y on 0..100 scale
+	WindowBreaks []ChartBreak      // vertical dividers where >20m gap compressed
+	StartLabel   string            // e.g. "1:00p"
+	EndLabel     string            // e.g. "Now" or "Final"
+	Markers      []ChartMarker     // settlement and major swing markers
+	ScrubPoints  []ChartScrubPoint // metadata for pointer/touch scrubbing
+	LegOverlays  []LegOverlay      // one per counting leg with >= 2 points
 }
 
 // LegSparkline holds pure SVG geometry for a compact 56x18 per-leg sparkline
@@ -162,9 +200,9 @@ func BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChart
 		fullCoords[i] = chartCoord{x: x, y: chartY(p, 100)}
 	}
 
-	slipPathAuto := formatPoints(autoCoords)
-	slipAreaAuto := formatAreaPolygon(autoCoords, slipChartBottomY)
-	slipPathFull := formatPoints(fullCoords)
+	slipPathAuto := formatSmoothPath(autoCoords, slipChartTopY, slipChartBottomY)
+	slipAreaAuto := formatSmoothArea(autoCoords, slipChartBottomY, slipChartTopY, slipChartBottomY)
+	slipPathFull := formatSmoothPath(fullCoords, slipChartTopY, slipChartBottomY)
 	lastAuto := autoCoords[len(autoCoords)-1]
 	lastFull := fullCoords[len(fullCoords)-1]
 
@@ -190,18 +228,37 @@ func BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChart
 			CurrentProb:  clampProb(lastLegPt.Prob),
 			PreGameProb:  legPre,
 			PreGameFullY: chartY(legPre, 100),
-			PathFull:     formatPoints(legCoords),
+			PathFull:     formatSmoothPath(legCoords, slipChartTopY, slipChartBottomY),
 			EndFullX:     lastLegCoord.x,
 			EndFullY:     lastLegCoord.y,
+			ScrubPoints:  buildScrubPoints(leg.points, nil, legCoords),
 		})
 	}
 
 	lastSlipPt := sortedSlip[len(sortedSlip)-1]
+	endLabel := formatEndLabel(lastSlipPt)
+	midPct := float64(autoMaxPct) / 2.0
+	legInputs := make([]LegChartInput, len(includedLegs))
+	for i, l := range includedLegs {
+		legInputs[i] = LegChartInput{
+			LegID:       l.input.LegID,
+			Label:       l.input.Label,
+			PreGameProb: l.input.PreGameProb,
+			State:       l.input.State,
+			Tone:        l.input.Tone,
+			Points:      l.points,
+		}
+	}
+
 	return SlipChart{
 		Show:         true,
 		AutoMaxPct:   autoMaxPct,
+		MidAutoY:     chartY(midPct/100.0, float64(autoMaxPct)),
+		MidAutoLabel: fmt.Sprintf("%.0f%%", math.Round(midPct)),
 		PreGameAutoY: chartY(preProb, float64(autoMaxPct)),
 		PreGameFullY: chartY(preProb, 100),
+		PreGameLabel: fmt.Sprintf("Pre %.0f%%", preProb*100.0),
+		IsLive:       endLabel != "Final",
 		SlipPathAuto: slipPathAuto,
 		SlipAreaAuto: slipAreaAuto,
 		SlipEndAutoX: lastAuto.x,
@@ -211,7 +268,9 @@ func BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChart
 		SlipEndFullY: lastFull.y,
 		WindowBreaks: breaks,
 		StartLabel:   formatChartTime(firstTime),
-		EndLabel:     formatEndLabel(lastSlipPt),
+		EndLabel:     endLabel,
+		Markers:      buildChartMarkers(sortedSlip, autoCoords, fullCoords, legInputs),
+		ScrubPoints:  buildScrubPoints(sortedSlip, autoCoords, fullCoords),
 		LegOverlays:  overlays,
 	}
 }
@@ -249,7 +308,7 @@ func BuildLegSparkline(preGameProb float64, tone string, points []ProbPoint) Leg
 	lastCoord := coords[len(coords)-1]
 	return LegSparkline{
 		Show:  true,
-		Path:  formatPoints(coords),
+		Path:  formatSmoothPath(coords, sparkTopY, sparkBottomY),
 		BaseY: sparkY(clampProb(preGameProb)),
 		EndX:  lastCoord.x,
 		EndY:  lastCoord.y,
@@ -353,6 +412,7 @@ func buildCompressedTimeAxis(times []time.Time) (map[int64]float64, []ChartBreak
 			breaks = append(breaks, ChartBreak{
 				X:          slipChartMinX + (midVirt/totalVirt)*xSpan,
 				GapMinutes: iv.gapMin,
+				Label:      formatBreakSpan(unique[i], unique[i+1]),
 			})
 		}
 	}
@@ -400,21 +460,305 @@ func clampProb(prob float64) float64 {
 	return clamp(prob, 0, 1)
 }
 
-func formatPoints(coords []chartCoord) string {
-	parts := make([]string, len(coords))
-	for i, c := range coords {
-		parts[i] = fmt.Sprintf("%.1f,%.1f", c.x, c.y)
-	}
-	return strings.Join(parts, " ")
-}
-
-func formatAreaPolygon(coords []chartCoord, bottomY float64) string {
-	if len(coords) == 0 {
+func formatSmoothPath(coords []chartCoord, minY, maxY float64) string {
+	n := len(coords)
+	if n == 0 {
 		return ""
 	}
+	if n == 1 {
+		return fmt.Sprintf("M %.1f,%.1f", coords[0].x, clamp(coords[0].y, minY, maxY))
+	}
+	if n == 2 {
+		return fmt.Sprintf(
+			"M %.1f,%.1f L %.1f,%.1f",
+			coords[0].x, clamp(coords[0].y, minY, maxY),
+			coords[1].x, clamp(coords[1].y, minY, maxY),
+		)
+	}
+
+	ys := make([]float64, n)
+	for i, c := range coords {
+		ys[i] = clamp(c.y, minY, maxY)
+	}
+
+	dx := make([]float64, n-1)
+	slopes := make([]float64, n-1)
+	for i := range n - 1 {
+		dx[i] = coords[i+1].x - coords[i].x
+		if dx[i] > 1e-9 {
+			slopes[i] = (ys[i+1] - ys[i]) / dx[i]
+		}
+	}
+
+	// Fritsch-Carlson monotone cubic tangents prevent overshoot at local extrema.
+	m := make([]float64, n)
+	m[0] = slopes[0]
+	m[n-1] = slopes[n-2]
+	for i := 1; i < n-1; i++ {
+		if slopes[i-1]*slopes[i] <= 0 || dx[i-1] <= 1e-9 || dx[i] <= 1e-9 {
+			m[i] = 0
+		} else {
+			m[i] = (slopes[i-1] + slopes[i]) / 2.0
+		}
+	}
+
+	for i := range n - 1 {
+		if dx[i] <= 1e-9 || math.Abs(slopes[i]) < 1e-12 {
+			m[i] = 0
+			m[i+1] = 0
+			continue
+		}
+		alpha := m[i] / slopes[i]
+		beta := m[i+1] / slopes[i]
+		r2 := alpha*alpha + beta*beta
+		if r2 > 9.0 {
+			tau := 3.0 / math.Sqrt(r2)
+			m[i] = tau * alpha * slopes[i]
+			m[i+1] = tau * beta * slopes[i]
+		}
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "M %.1f,%.1f", coords[0].x, ys[0])
+	for i := range n - 1 {
+		if dx[i] <= 1e-9 {
+			fmt.Fprintf(&b, " L %.1f,%.1f", coords[i+1].x, ys[i+1])
+			continue
+		}
+		third := dx[i] / 3.0
+		cx1 := coords[i].x + third
+		cy1 := clamp(ys[i]+m[i]*third, minY, maxY)
+		cx2 := coords[i+1].x - third
+		cy2 := clamp(ys[i+1]-m[i+1]*third, minY, maxY)
+		fmt.Fprintf(&b, " C %.1f,%.1f %.1f,%.1f %.1f,%.1f", cx1, cy1, cx2, cy2, coords[i+1].x, ys[i+1])
+	}
+	return b.String()
+}
+
+func formatSmoothArea(coords []chartCoord, bottomY, minY, maxY float64) string {
+	if len(coords) < 2 {
+		return ""
+	}
+	path := formatSmoothPath(coords, minY, maxY)
 	first := coords[0]
 	last := coords[len(coords)-1]
-	return fmt.Sprintf("%s %.1f,%.1f %.1f,%.1f", formatPoints(coords), last.x, bottomY, first.x, bottomY)
+	return fmt.Sprintf("%s L %.1f,%.1f L %.1f,%.1f Z", path, last.x, bottomY, first.x, bottomY)
+}
+
+func buildChartMarkers(
+	sortedSlip []ProbPoint,
+	autoCoords []chartCoord,
+	fullCoords []chartCoord,
+	legs []LegChartInput,
+) []ChartMarker {
+	if len(sortedSlip) < 2 {
+		return nil
+	}
+
+	var markers []ChartMarker
+	settledAtIdx := make(map[int]int) // slipIdx -> index in markers
+
+	for _, leg := range legs {
+		var settledPt *ProbPoint
+		for i := range leg.Points {
+			if leg.Points[i].State == StateCashed || leg.Points[i].State == StateBusted {
+				settledPt = &leg.Points[i]
+				break
+			}
+		}
+		if settledPt == nil {
+			continue
+		}
+
+		slipIdx := nearestSlipPointIndex(sortedSlip, settledPt.RecordedAt)
+		verb := "cashed"
+		tone := toneWon
+		if settledPt.State == StateBusted {
+			verb = "busted"
+			tone = toneLost
+		}
+		label := strings.TrimSpace(leg.Label)
+		if label != "" {
+			label = label + " " + verb
+		} else {
+			label = strings.ToUpper(verb[:1]) + verb[1:]
+		}
+
+		if existingPos, ok := settledAtIdx[slipIdx]; ok {
+			markers[existingPos].Label += " · " + label
+			if settledPt.State == StateBusted {
+				markers[existingPos].Tone = toneLost
+			}
+			continue
+		}
+
+		deltaLabel := ""
+		if slipIdx > 0 {
+			curPct := int(math.Round(clampProb(sortedSlip[slipIdx].Prob) * 100.0))
+			prevPct := int(math.Round(clampProb(sortedSlip[slipIdx-1].Prob) * 100.0))
+			deltaLabel = formatSignedPct(curPct - prevPct)
+		}
+
+		settledAtIdx[slipIdx] = len(markers)
+		markers = append(markers, ChartMarker{
+			X:          autoCoords[slipIdx].x,
+			AutoY:      autoCoords[slipIdx].y,
+			FullY:      fullCoords[slipIdx].y,
+			Tone:       tone,
+			Kind:       "settled",
+			Label:      label,
+			DeltaLabel: deltaLabel,
+		})
+	}
+
+	type swingCandidate struct {
+		absDelta float64
+		idx      int
+		marker   ChartMarker
+	}
+	var swings []swingCandidate
+	for i := 1; i < len(sortedSlip); i++ {
+		if _, isSettled := settledAtIdx[i]; isSettled {
+			continue
+		}
+		note := strings.TrimSpace(sortedSlip[i].EventNote)
+		if note == "" {
+			continue
+		}
+		dp := clampProb(sortedSlip[i].Prob) - clampProb(sortedSlip[i-1].Prob)
+		if math.Abs(dp) < markerSwingMinProb {
+			continue
+		}
+		curPct := int(math.Round(clampProb(sortedSlip[i].Prob) * 100.0))
+		prevPct := int(math.Round(clampProb(sortedSlip[i-1].Prob) * 100.0))
+		tone := toneOnTrack
+		if dp < 0 {
+			tone = toneTrailing
+		}
+		swings = append(swings, swingCandidate{
+			absDelta: math.Abs(dp),
+			idx:      i,
+			marker: ChartMarker{
+				X:          autoCoords[i].x,
+				AutoY:      autoCoords[i].y,
+				FullY:      fullCoords[i].y,
+				Tone:       tone,
+				Kind:       "swing",
+				Label:      note,
+				DeltaLabel: formatSignedPct(curPct - prevPct),
+			},
+		})
+	}
+
+	sort.Slice(swings, func(i, j int) bool {
+		if swings[i].absDelta != swings[j].absDelta {
+			return swings[i].absDelta > swings[j].absDelta
+		}
+		return swings[i].idx < swings[j].idx
+	})
+
+	for _, cand := range swings {
+		if len(markers) >= maxChartMarkers {
+			break
+		}
+		tooClose := false
+		for _, m := range markers {
+			if math.Abs(cand.marker.X-m.X) < markerMinSpacingX {
+				tooClose = true
+				break
+			}
+		}
+		if tooClose {
+			continue
+		}
+		markers = append(markers, cand.marker)
+	}
+
+	sort.Slice(markers, func(i, j int) bool {
+		return markers[i].X < markers[j].X
+	})
+	return markers
+}
+
+func nearestSlipPointIndex(pts []ProbPoint, target time.Time) int {
+	bestIdx := 0
+	bestDiff := pts[0].RecordedAt.Sub(target)
+	if bestDiff < 0 {
+		bestDiff = -bestDiff
+	}
+	for i := 1; i < len(pts); i++ {
+		diff := pts[i].RecordedAt.Sub(target)
+		if diff < 0 {
+			diff = -diff
+		}
+		if diff < bestDiff {
+			bestDiff = diff
+			bestIdx = i
+		}
+	}
+	return bestIdx
+}
+
+func buildScrubPoints(pts []ProbPoint, autoCoords, fullCoords []chartCoord) []ChartScrubPoint {
+	out := make([]ChartScrubPoint, len(pts))
+	for i, pt := range pts {
+		probPct := int(math.Round(clampProb(pt.Prob) * 100.0))
+		deltaPct := ""
+		if i > 0 {
+			prevPct := int(math.Round(clampProb(pts[i-1].Prob) * 100.0))
+			deltaPct = formatSignedPct(probPct - prevPct)
+		}
+		autoY := 0.0
+		if i < len(autoCoords) {
+			autoY = roundCoord(autoCoords[i].y)
+		}
+		out[i] = ChartScrubPoint{
+			X:          roundCoord(fullCoords[i].x),
+			AutoY:      autoY,
+			FullY:      roundCoord(fullCoords[i].y),
+			ProbPct:    probPct,
+			DeltaPct:   deltaPct,
+			ClockLabel: strings.TrimSpace(pt.ClockLabel),
+			TimeLabel:  formatChartTime(pt.RecordedAt),
+			EventNote:  strings.TrimSpace(pt.EventNote),
+		}
+	}
+	return out
+}
+
+func formatSignedPct(delta int) string {
+	if delta > 0 {
+		return fmt.Sprintf("+%d%%", delta)
+	}
+	if delta < 0 {
+		return fmt.Sprintf("%d%%", delta)
+	}
+	return ""
+}
+
+func roundCoord(v float64) float64 {
+	return math.Round(v*10.0) / 10.0
+}
+
+func formatBreakSpan(t1, t2 time.Time) string {
+	h1 := formatCompactHour(t1)
+	h2 := formatCompactHour(t2)
+	if h1 != "" && h2 != "" && h1 != h2 {
+		return h1 + "→" + h2
+	}
+	c1 := formatChartTime(t1)
+	c2 := formatChartTime(t2)
+	if c1 == "" || c2 == "" {
+		return ""
+	}
+	return c1 + "→" + c2
+}
+
+func formatCompactHour(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return strings.TrimSuffix(t.Format("3pm"), "m")
 }
 
 func formatChartTime(t time.Time) string {

@@ -193,7 +193,7 @@ marker selection, and scrub point metadata across dual scales in `internal/progr
 Risk: low (pure-Go geometry in `internal/progress` with deterministic unit tests covering clamping, endpoints, marker
 throttling, and multi-window breaks)
 
-- [ ] Replace linear polyline formatting in `internal/progress/chart.go` with clamped monotone cubic `<path>` builders
+- [x] Replace linear polyline formatting in `internal/progress/chart.go` with clamped monotone cubic `<path>` builders
       for the hero slip chart, leg overlays, and leg sparklines; add midpoint gridline geometry, `PreGameLabel`, labeled
       `ChartBreak` spans, spaced `ChartMarker` swing/settlement points, and `ChartScrubPoint` metadata (including
       `DeltaPct` and `EventNote`), with unit tests in `internal/progress/chart_test.go`.
