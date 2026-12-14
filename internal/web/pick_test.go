@@ -3454,6 +3454,11 @@ func BenchmarkPickDetail(b *testing.B) {
 	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, gameID))
 }
 
+func BenchmarkPickResultsGameTap(b *testing.B) {
+	fixture, gameID := newProdScalePickFixture(b)
+	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/results?game=%s", fixture.slip.ID, gameID))
+}
+
 func BenchmarkPickSlate(b *testing.B) {
 	fixture, _ := newProdScalePickFixture(b)
 	benchmarkPickRequest(b, fixture, fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))

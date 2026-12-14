@@ -211,19 +211,39 @@ rm -rf data
 
 ## Benchmarks and profiling
 
-Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/board`,
-`internal/db`, and `internal/web`:
+Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/analyzer`,
+`internal/board`, `internal/db`, and `internal/web`:
 
 ```sh
 mise run bench
 ```
 
-That runs `go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web`. To focus on a single
-benchmark, pass `-bench` to `go test` directly:
+That runs `go test -run='^$' -bench=. -benchmem ./internal/analyzer ./internal/board ./internal/db ./internal/web`. To
+focus on a single benchmark, pass `-bench` to `go test` directly:
 
 ```sh
 go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
 ```
+
+The web benchmarks cover the full pick board, slate, game detail, game-results tap, group list, and group overview. The
+analyzer benchmark isolates board-signal loading. For a stable before/after comparison, run the complete tap set six
+times and compare the raw output with `benchstat` (installed by mise):
+
+```sh
+go test -run='^$' \
+  -bench='Benchmark(LoadBoardSignals|PickBoard|PickSlate|PickDetail|PickResultsGameTap|Home|GroupWeek)$' \
+  -benchmem -count=6 ./internal/analyzer ./internal/web | tee /tmp/parlay-before.txt
+
+# Make the change, then repeat with a different output file.
+go test -run='^$' \
+  -bench='Benchmark(LoadBoardSignals|PickBoard|PickSlate|PickDetail|PickResultsGameTap|Home|GroupWeek)$' \
+  -benchmem -count=6 ./internal/analyzer ./internal/web | tee /tmp/parlay-after.txt
+
+benchstat /tmp/parlay-before.txt /tmp/parlay-after.txt
+```
+
+Keep the same machine, Go version, benchmark count, and fixture for both runs. Local timings are regression references,
+not predictions of Cloud Run latency.
 
 ### Request phase timings (`Server-Timing`)
 
