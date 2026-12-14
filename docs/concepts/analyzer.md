@@ -166,9 +166,14 @@ On open and graded slips, the panel renders the review under the members' legs; 
 mode), the review renders above the members' legs in the unified ticket card's summary strip:
 
 - **Leg row**: on open and pre-kickoff locked slips, two pills side by side, the tinted hit-chance percent and the Price
-  tag. Each is a `<details>` toggle that opens its receipt in place, so it works without JavaScript and at 375 px. Live
-  and settled leg rows (including game-card leg rows) omit the hit-chance pill and keep only the Price tag pill, so only
-  Before and Now probabilities appear. No other grading chip sits on a leg.
+  tag, plus a display-order numbered badge (`1, 2, 3...`) and per-leg **Hit** / **Payout** mini-bars when 2+ priced legs
+  exist. Each pill is a `<details>` toggle that opens its receipt in place, so it works without JavaScript and at 375
+  px. Live and settled leg rows (including game-card leg rows) omit the hit-chance pill, numbered badge, and mini-bars,
+  keeping only the Price tag pill so only Before and Now probabilities appear. No other grading chip sits on a leg.
+- **Pre-game quadrant**: on open and pre-kickoff locked slips with 1+ priced legs, `BuildChanceBreakdown` powers the
+  inline-SVG **Hit chance × Price tag** quadrant (payout-scaled numbered dots, Red lint ring, deterministic collision
+  nudging), a compact geometric-mean leg-count compounding strip (percentage-only), vig note, and a friendly takeaway
+  line (for 2+ legs). Live and settled slips omit the quadrant.
 - **Slip summary**: on open and graded slips, the Parlay grade card with its verdict, score, signed rows, and a link to
   `#construction-review`; the pacing line and note beneath it; then the **Construction review** section with Red,
   Yellow, and Green banners. On pre-kickoff locked slips, the summary strip pairs a compact Parlay grade pill (with
@@ -181,10 +186,12 @@ refreshes on `slip-updated` and `board-updated`.
 
 ## What the pick tray shows
 
-The tray computes the same review over every member's legs, so a leg grades the same in the panel and the tray. It
-attaches each viewer leg's report to that leg, renders the same pills and receipts, and filters the construction banners
-to findings naming at least one of the viewer's legs. The Parlay grade and pacing still describe the whole ticket. The
-tray refreshes on `tray-updated` and `slip-updated`.
+The tray computes the same review over every member's legs, so a leg grades the same in the panel and the tray. Above
+the viewer's legs it renders the same **Hit chance × Price tag** quadrant card, compounding strip, and takeaway line,
+and on each priced leg row it shows the matching numbered badge, the same pills and receipts, and **Hit** / **Payout**
+mini-bars (for 2+ priced legs). It filters the construction banners to findings naming at least one of the viewer's
+legs. The Parlay grade and pacing still describe the whole ticket. The tray refreshes on `tray-updated` and
+`slip-updated`.
 
 A banner chip for a friend's leg points at a row the tray does not show. The finding still renders, and the viewer's own
 chips scroll.

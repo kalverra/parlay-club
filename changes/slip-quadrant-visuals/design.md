@@ -235,6 +235,10 @@ open, locked, live, and graded slip states)
       `internal/web/slips.go` for `OPEN` and pre-kickoff `LOCKED` slips (omitted on live and graded slips), render
       `slip-quadrant-card`, numbered badges, and `leg-chance-bars` in both branches of `slip-panel` in
       `web/templates/partials.html`, and add coverage in `internal/web/slips_test.go`.
-- [ ] Update pre-game visual descriptions in `docs/concepts/slips.md`, `docs/concepts/analyzer.md`, and
+- [x] Update pre-game visual descriptions in `docs/concepts/slips.md`, `docs/concepts/analyzer.md`, and
       `web/templates/analyzer_guide.html` (where applicable) so living docs reflect the quadrant card, leg-count
       compounding strip, and finalize slip screen breakdown.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

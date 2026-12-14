@@ -45,22 +45,26 @@ slip), summary strip (combined odds, compact **Parlay grade**, **Sweat pacing**,
 game-grouped leg sections in kickoff order with compact picker attribution, inline directional drift pills (↑/↓) beside
 selections when persisted or live book drift exists, and lighter underlined `Research` controls (omitting pre-kickoff
 PENDING and cross-slip + Add pills), and the shaded `#slip-export` footer—with `[data-sibling-switcher]` above the card
-when multiple slips exist. A `<dialog id="wager-dialog">` sheet outside `#slip-shell` holds the **My wager** form
-(`slip-wager`) so background `slip-updated` refreshes never wipe in-progress wager inputs. Each leg carries a tinted
-chance pill and a Value pill that open their receipts in place; after the member cards (or inside the unified locked
-summary strip) come the Parlay grade, pacing, and **Construction review** banners that `analyzer.ReviewSlip` computes
-over the whole shared slip (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its
-scope badge (`Thursday Slate`, `Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for custom slips),
-status, and a `+ New slip` link to `/slips/new?week={id}`. On an open single-slip week, `+ New slip` sits in the header
-metadata row; on a pre-kickoff locked single-slip week, it sits inside the `⋯` overflow menu. When a group has multiple
-slips in the active week, one horizontal sibling pill switcher bar (`[data-sibling-switcher]`) sits below the title (or
-above the unified card when locked pre-kickoff) with links to each sibling slip, their status summary (`(Locked)`,
-`(1/2 Picks)`, `(Won)`), and `+ New slip` as a trailing pill. In the `live` step, `#slip-panel` leads in a dedicated
-Live layout while export and activity collapse into a secondary drawer below it. `app.js` swaps the slip shell in place
-when `data-live-mode` flips, keeping the live stream connected instead of reloading. The bottom bar keeps Groups, This
-week, Research, Record Book, and Docs; the hub's one primary action is the way into picking. The hub stays one column at
-every width. Docs (`/docs`) holds the standing explanation; a `?` bubble beside an annotation opens the matching section
-with `?from=`, and [Docs hub](docs-hub.md#help-bubbles) maps every bubble.
+when multiple slips exist. On `OPEN` and pre-kickoff `LOCKED` slips with priced legs, `#slip-panel` also renders the
+**Hit chance × Price tag** quadrant card (numbered dots `1, 2, 3...`, percentage-only leg-count compounding strip, and
+takeaway line) below the header (or between the summary strip and game sections when locked), plus matching numbered
+badges and per-leg **Hit** / **Payout** bars on multi-leg slips; live and settled slips omit these pre-game visuals. A
+`<dialog id="wager-dialog">` sheet outside `#slip-shell` holds the **My wager** form (`slip-wager`) so background
+`slip-updated` refreshes never wipe in-progress wager inputs. Each leg carries a tinted chance pill and a Value pill
+that open their receipts in place; after the member cards (or inside the unified locked summary strip) come the Parlay
+grade, pacing, and **Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
+[Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its scope badge (`Thursday Slate`,
+`Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for custom slips), status, and a `+ New slip` link
+to `/slips/new?week={id}`. On an open single-slip week, `+ New slip` sits in the header metadata row; on a pre-kickoff
+locked single-slip week, it sits inside the `⋯` overflow menu. When a group has multiple slips in the active week, one
+horizontal sibling pill switcher bar (`[data-sibling-switcher]`) sits below the title (or above the unified card when
+locked pre-kickoff) with links to each sibling slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and
+`+ New slip` as a trailing pill. In the `live` step, `#slip-panel` leads in a dedicated Live layout while export and
+activity collapse into a secondary drawer below it. `app.js` swaps the slip shell in place when `data-live-mode` flips,
+keeping the live stream connected instead of reloading. The bottom bar keeps Groups, This week, Research, Record Book,
+and Docs; the hub's one primary action is the way into picking. The hub stays one column at every width. Docs (`/docs`)
+holds the standing explanation; a `?` bubble beside an annotation opens the matching section with `?from=`, and
+[Docs hub](docs-hub.md#help-bubbles) maps every bubble.
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
@@ -410,12 +414,15 @@ synced. When only some games have started, one line says how many are hidden.
 The dock shows "Your picks", `Picked of Limit`, the combined price, and its implied percentage chance (e.g.,
 `1 of 2 · 1.91x (-110) · 52%`), plus a "Slip" button. The combined price uses `parlay.CombinedOdds` and
 `parlay.DecimalToAmerican`, matching the slip's inline combined odds; an empty slip shows only the count and omits the
-implied chance. The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the viewer's legs, each with an
-Over/Under badge when applicable, odds, the chance and Value pills with their receipts, and remove buttons (or "Locked"
-after kickoff). Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the construction
-banners that name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to
-slip" while waiting on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray
-watch `tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
+implied chance. The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the **Hit chance × Price tag**
+quadrant card (when priced legs exist: numbered dots, leg-count compounding strip, vig note, and takeaway line for 2+
+legs) above the viewer's legs, each with a matching numbered badge, an Over/Under badge when applicable, odds, the
+chance and Value pills with their receipts, per-leg **Hit** / **Payout** bars (for 2+ priced legs), and remove buttons
+(or "Locked" after kickoff). Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the
+construction banners that name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with
+"Done", "Back to slip" while waiting on others, or "Review & finalize" at the limit. Both the dock
+(`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count, the
+price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
