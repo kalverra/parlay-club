@@ -138,7 +138,7 @@ Complexity: medium (wires `ChanceBreakdown` and waterfall SVG into `PickDockView
 Risk: low (additive template markup backed by handler tests in `internal/web/pick_test.go`, isolated to open-slip pick
 surfaces)
 
-- [ ] Render the inline-SVG **Hit chance** waterfall, driver summary bridge, per-leg **Hit chance** vs. payout-share
+- [x] Render the inline-SVG **Hit chance** waterfall, driver summary bridge, per-leg **Hit chance** vs. payout-share
   mini-bars, and same-game conflict/stack row badges inside `pick-tray`, plus the dashed before→after hit-chance
   preview inside `pick-swap`; wire view models in `internal/web/pick.go` and `internal/web/slips.go` and add handler
   tests in `internal/web/pick_test.go`.

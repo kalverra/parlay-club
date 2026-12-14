@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -238,6 +239,8 @@ type PickDockView struct {
 	CombinedAmerican     string
 	CombinedImplied      string
 	CombinedImpliedHuman string
+	Waterfall            ChanceWaterfallView
+	ShowLegBars          bool
 	Legs                 []TrayLegView
 	Review               SlipReviewView
 	ActionLabel          string
@@ -246,16 +249,20 @@ type PickDockView struct {
 
 // TrayLegView is one of the viewer's legs in the tray.
 type TrayLegView struct {
-	ID        int64
-	Selection string
-	SideBadge string
-	SideClass string
-	Odds      string
-	Review    LegReviewView
-	Locked    bool
-	SplitLine string
-	DriftNote string
-	Refresh   *LegRefreshView
+	ID          int64
+	Selection   string
+	SideBadge   string
+	SideClass   string
+	Odds        string
+	RawOdds     int
+	Review      LegReviewView
+	FairProb    float64
+	LintBadges  []TrayLintBadgeView
+	SwapPreview *SwapChancePreviewView
+	Locked      bool
+	SplitLine   string
+	DriftNote   string
+	Refresh     *LegRefreshView
 }
 
 // LegRefreshView carries the current board fields needed to sync a drifted leg
@@ -269,6 +276,29 @@ type LegRefreshView struct {
 	Side       string
 	Line       string
 	Odds       int
+}
+
+// TrayLintBadgeView is a compact conflict or stack badge on a tray leg row.
+type TrayLintBadgeView struct {
+	Code        string
+	SeverityKey string
+	Class       string
+	Label       string
+	Title       string
+}
+
+// SwapChancePreviewView is the before/after hit-chance preview when swapping
+// out one leg in the pick-swap sheet.
+type SwapChancePreviewView struct {
+	BeforePercent string
+	AfterPercent  string
+	BeforeBand    int
+	AfterBand     int
+	BeforeProbPct float64
+	AfterProbPct  float64
+	DeltaLeftPct  float64
+	DeltaWidthPct float64
+	Improves      bool
 }
 
 // PickSwapView is the bottom sheet that swaps one leg for a new pick.
@@ -518,11 +548,28 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
+	candidateOdds := intFromString(r.URL.Query().Get("odds"))
+	candidateProb := 0.0
+	if candidateOdds != 0 {
+		candidateProb = parlay.ImpliedProb(candidateOdds)
+	}
+	beforeProb := dock.Waterfall.FairCombinedProb
+	beforePercent := dock.Waterfall.CombinedPercent
+	beforeBand := dock.Waterfall.Band
+
 	// Only unlocked legs can be swapped out. A kicked-off leg stays visible in
 	// the tray, but it is not a choice here.
 	legs := make([]TrayLegView, 0, len(dock.Legs))
 	for _, leg := range dock.Legs {
 		if !leg.Locked {
+			leg.SwapPreview = buildSwapChancePreview(
+				leg.ID,
+				dock.Legs,
+				beforeProb,
+				beforePercent,
+				beforeBand,
+				candidateProb,
+			)
 			legs = append(legs, leg)
 		}
 	}
@@ -1602,6 +1649,7 @@ func (h *slipHandlers) dockFrom(
 			SideBadge: sideBadge,
 			SideClass: sideClass,
 			Odds:      formatOdds(leg.Odds),
+			RawOdds:   leg.Odds,
 			Locked:    locked,
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
@@ -1630,13 +1678,30 @@ func (h *slipHandlers) dockFrom(
 	// are graded against friends' picks too, not just their own.
 	analyzerLegs := analyzerLegsForSlip(legs, names)
 	analyzer.FillPositions(analyzerLegs, stats)
+	rawReview := analyzer.ReviewSlip(analyzerLegs, gamesByID)
 	review := reviewForOwner(
-		newSlipReviewView(analyzer.ReviewSlip(analyzerLegs, gamesByID), legs, names),
+		newSlipReviewView(rawReview, legs, names),
 		viewerID,
 	)
 	view.Review = review
 	for i := range view.Legs {
-		view.Legs[i].Review = review.Legs[view.Legs[i].ID]
+		legID := view.Legs[i].ID
+		view.Legs[i].Review = review.Legs[legID]
+		view.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
+	}
+
+	viewerAnalyzerLegs := filterAnalyzerLegsByMine(analyzerLegs, mine)
+	viewerRawReview := filterRawReviewForBreakdown(rawReview, viewerAnalyzerLegs)
+	breakdown := analyzer.BuildChanceBreakdown(viewerAnalyzerLegs, viewerRawReview)
+	view.Waterfall = newChanceWaterfallView(breakdown)
+	view.ShowLegBars = len(view.Waterfall.Nodes) >= 2
+
+	fairProbByID := make(map[int64]float64, len(breakdown.Steps))
+	for _, step := range breakdown.Steps {
+		fairProbByID[step.LegID] = step.LegProb
+	}
+	for i := range view.Legs {
+		view.Legs[i].FairProb = fairProbByID[view.Legs[i].ID]
 	}
 
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
@@ -1650,6 +1715,113 @@ func (h *slipHandlers) dockFrom(
 		view.ActionLabel = "Done"
 	}
 	return view, nil
+}
+
+func filterAnalyzerLegsByMine(legs []analyzer.Leg, mine []db.Leg) []analyzer.Leg {
+	if len(mine) == 0 || len(legs) == 0 {
+		return nil
+	}
+	mineIDs := make(map[int64]bool, len(mine))
+	for _, m := range mine {
+		if m.ID != 0 {
+			mineIDs[m.ID] = true
+		}
+	}
+	out := make([]analyzer.Leg, 0, len(mine))
+	for _, leg := range legs {
+		if mineIDs[leg.ID] {
+			out = append(out, leg)
+		}
+	}
+	return out
+}
+
+func filterRawReviewForBreakdown(raw analyzer.SlipReview, viewerLegs []analyzer.Leg) analyzer.SlipReview {
+	if len(viewerLegs) == 0 {
+		return analyzer.SlipReview{}
+	}
+	viewerIDs := make(map[int64]bool, len(viewerLegs))
+	for _, leg := range viewerLegs {
+		if leg.ID != 0 {
+			viewerIDs[leg.ID] = true
+		}
+	}
+	filtered := raw
+	filtered.Lints = nil
+	for _, lint := range raw.Lints {
+		for _, id := range lint.LegIDs {
+			if viewerIDs[id] {
+				filtered.Lints = append(filtered.Lints, lint)
+				break
+			}
+		}
+	}
+	return filtered
+}
+
+func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {
+	var badges []TrayLintBadgeView
+	for _, lint := range lints {
+		if lint.SeverityKey != "red" && lint.SeverityKey != "green" {
+			continue
+		}
+		for _, leg := range lint.Legs {
+			if leg.LegID == legID {
+				badges = append(badges, TrayLintBadgeView{
+					Code:        lint.Code,
+					SeverityKey: lint.SeverityKey,
+					Class:       lint.Class,
+					Label:       lint.Title,
+					Title:       lint.Detail,
+				})
+				break
+			}
+		}
+	}
+	return badges
+}
+
+func buildSwapChancePreview(
+	replaceLegID int64,
+	allLegs []TrayLegView,
+	beforeProb float64,
+	beforePercent string,
+	beforeBand int,
+	candidateProb float64,
+) *SwapChancePreviewView {
+	if candidateProb <= 0 || candidateProb >= 1 || beforeProb <= 0 || beforePercent == "" {
+		return nil
+	}
+	remainingProb := 1.0
+	for _, leg := range allLegs {
+		if leg.ID == replaceLegID {
+			continue
+		}
+		p := leg.FairProb
+		if (p <= 0 || p >= 1) && leg.RawOdds != 0 {
+			p = parlay.ImpliedProb(leg.RawOdds)
+		}
+		if p > 0 && p < 1 {
+			remainingProb *= p
+		}
+	}
+	preview := analyzer.PreviewChanceStep(remainingProb, candidateProb)
+	if preview.AfterPercent == "" {
+		return nil
+	}
+	beforePct := roundClampedPct(beforeProb * 100)
+	afterPct := roundClampedPct(preview.AfterProb * 100)
+	return &SwapChancePreviewView{
+		BeforePercent: beforePercent,
+		AfterPercent:  preview.AfterPercent,
+		BeforeBand:    beforeBand,
+		AfterBand:     preview.AfterBand,
+		BeforeProbPct: beforePct,
+		AfterProbPct:  afterPct,
+		DeltaLeftPct:  math.Min(beforePct, afterPct),
+		DeltaWidthPct: math.Abs(afterPct - beforePct),
+		Improves:      afterPct > beforePct,
+	}
 }
 
 // windowChips builds the kickoff-window filter links.

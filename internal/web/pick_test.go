@@ -4088,7 +4088,9 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, trayBody, `data-chance-pill="`)
 	assert.Contains(t, trayBody, "Chance to hit 58%")
 	assert.Contains(t, trayBody, "Chance to hit 50%")
-	assert.NotContains(t, trayBody, "implied", "the tray leg row no longer carries an implied chip")
+	trayRowsIdx := strings.Index(trayBody, `class="ui-ticket-rows"`)
+	require.Greater(t, trayRowsIdx, -1)
+	assert.NotContains(t, trayBody[trayRowsIdx:], "implied", "the tray leg row no longer carries an implied chip")
 
 	// Dock renders combined implied chance: (-150 * -110 = 3.18x -> 31%).
 	dockResp := get(fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID))
@@ -5210,4 +5212,115 @@ func TestPickBoardGameDetailInheritsSlipRiskVote(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, `id="game-highlights"`)
 	assert.Contains(t, body, `data-risk-active="safe"`)
+}
+
+func TestPickTrayRendersWaterfallDriversChanceBarsAndLintBadges(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game := addGame(t, fixture, gameKickoff())
+
+	// 0-leg tray omits the waterfall and per-leg bars.
+	emptyTray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(emptyTray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, emptyTray.Code, emptyTray.Body.String())
+	assert.NotContains(t, emptyTray.Body.String(), `data-chance-waterfall`)
+	assert.NotContains(t, emptyTray.Body.String(), `data-leg-chance-bars`)
+
+	// Add three legs in the same game that trigger both a Red contradiction
+	// (blowout_passing) and a Green stack (pass_catch_stack), with a clear
+	// steepest drop-off.
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -7.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-7.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "REC_YDS",
+		Selection:  "Dawson Knox Over 52.5 Rec Yds",
+		Team:       new("BUF"),
+		PlayerID:   new("4430756"),
+		PlayerName: new("Dawson Knox"),
+		Side:       new("OVER"),
+		Line:       new(52.5),
+		Odds:       240,
+	})
+
+	tray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+	body := html.UnescapeString(tray.Body.String())
+
+	assert.Contains(t, body, `data-chance-waterfall`)
+	assert.Contains(t, body, `viewBox="0 0 320 96"`)
+	assert.Contains(t, body, `<polyline`)
+	assert.Contains(t, body, `<polygon`)
+	assert.Contains(t, body, `data-waterfall-steepest-node`)
+	assert.Contains(t, body, `data-waterfall-steepest`)
+	assert.Contains(t, body, "drops the ticket from")
+	assert.Contains(t, body, `data-leg-chance-bars`)
+	assert.Contains(t, body, `data-tray-lint-badges`)
+	assert.Contains(t, body, `data-lint-severity="red"`)
+	assert.Contains(t, body, `data-lint-severity="green"`)
+}
+
+func TestPickSwapRendersDashedBeforeAfterChancePreview(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -150,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -3.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-3.5),
+		Odds:       -110,
+	})
+
+	rec := httptest.NewRecorder()
+	path := fmt.Sprintf(
+		"/slips/%d/pick/swap?game_id=%s&market=TOTAL&side=OVER&line=47.5&odds=240&text=Over+47.5",
+		fixture.slip.ID,
+		url.QueryEscape(game.ID),
+	)
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, `data-swap-chance-preview`)
+	assert.Contains(t, body, "Before ")
+	assert.Contains(t, body, "After ")
+	assert.Contains(t, body, `data-swap-delta-dashed`)
 }
