@@ -672,6 +672,7 @@ def build_report_from_data(
     memory_gib: float,
     request_logs: list[dict[str, Any]],
     app_logs: list[dict[str, Any]],
+    client_logs: list[dict[str, Any]],
     startup_series: list[dict[str, Any]],
     billable_series: list[dict[str, Any]],
     gcs_bytes_series: list[dict[str, Any]],
@@ -681,7 +682,9 @@ def build_report_from_data(
     """Assemble the full report dictionary from fetched or fixture data."""
     req_summary = analyze_request_logs(request_logs)
     app_summary = analyze_app_logs(app_logs)
-    client_summary = analyze_client_timing(app_logs)
+    # Client samples have their own query and page budget. Sharing the app-log
+    # pool would let high tap counts crowd a full week of samples out of the cap.
+    client_summary = analyze_client_timing(client_logs)
     cold_starts = analyze_startup_series(startup_series)
     billable_sec = sum_time_series_int_or_double(billable_series)
     gcs_bytes = latest_time_series_value(gcs_bytes_series)
@@ -788,6 +791,7 @@ def main(argv: list[str] | None = None) -> int:
             memory_gib=args.memory_gib,
             request_logs=fx.get("request_logs", []),
             app_logs=fx.get("app_logs", []),
+            client_logs=fx.get("client_logs", []),
             startup_series=fx.get("startup_series", []),
             billable_series=fx.get("billable_series", []),
             gcs_bytes_series=fx.get("gcs_bytes_series", []),
@@ -812,9 +816,16 @@ def main(argv: list[str] | None = None) -> int:
                 f'AND jsonPayload.message:* '
                 f'AND timestamp>="{start_iso}"'
             )
+            client_filter = (
+                f'resource.type="cloud_run_revision" '
+                f'AND resource.labels.service_name="{args.service}" '
+                f'AND jsonPayload.message="{CLIENT_TIMING_MESSAGE}" '
+                f'AND timestamp>="{start_iso}"'
+            )
 
             request_logs = fetch_log_entries(project, token, req_filter)
             app_logs = fetch_log_entries(project, token, app_filter)
+            client_logs = fetch_log_entries(project, token, client_filter)
             startup_series = fetch_time_series(
                 project,
                 token,
@@ -872,6 +883,7 @@ def main(argv: list[str] | None = None) -> int:
                 memory_gib=args.memory_gib,
                 request_logs=request_logs,
                 app_logs=app_logs,
+                client_logs=client_logs,
                 startup_series=startup_series,
                 billable_series=billable_series,
                 gcs_bytes_series=gcs_bytes_series,

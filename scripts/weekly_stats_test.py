@@ -83,6 +83,19 @@ class WeeklyStatsTests(unittest.TestCase):
                 {"jsonPayload": {"message": "refresh sync odds"}},
                 {"jsonPayload": {"message": "refresh sync odds props"}},
                 {"jsonPayload": {"message": "refresh failed"}},
+                # A valid-looking sample in the app-log pool must not be counted:
+                # client samples come from their own query and budget.
+                {
+                    "jsonPayload": {
+                        "message": "client timing",
+                        "kind": "htmx",
+                        "route": "/",
+                        "basis": "swap-paint",
+                        "duration_ms": 42.0,
+                    }
+                },
+            ],
+            "client_logs": [
                 {
                     "jsonPayload": {
                         "message": "client timing",
@@ -145,6 +158,7 @@ class WeeklyStatsTests(unittest.TestCase):
                 memory_gib=1.0,
                 request_logs=fixture["request_logs"],
                 app_logs=fixture["app_logs"],
+                client_logs=fixture["client_logs"],
                 startup_series=fixture["startup_series"],
                 billable_series=fixture["billable_series"],
                 gcs_bytes_series=fixture["gcs_bytes_series"],
@@ -257,6 +271,21 @@ class WeeklyStatsTests(unittest.TestCase):
         block = block.split("\n}", 1)[0]
         go_routes = set(re.findall(r'"([^"]+)"\s*:\s*true', block))
         self.assertEqual(go_routes, set(weekly_stats.CLIENT_TIMING_ROUTES))
+
+    def test_client_timing_bases_match_go(self) -> None:
+        source = GO_TIMING_PATH.read_text(encoding="utf-8")
+        block = source.split("var clientTimingBases = map[string]map[string]bool{", 1)[
+            1
+        ]
+        block = block.split("\n}", 1)[0]
+        go_bases = {
+            kind: set(re.findall(r'"([^"]+)"\s*:\s*true', inner))
+            for kind, inner in re.findall(r'"([^"]+)":\s*\{([^}]*)\}', block)
+        }
+        self.assertEqual(
+            go_bases,
+            {kind: set(bases) for kind, bases in weekly_stats.CLIENT_TIMING_BASES.items()},
+        )
 
     @staticmethod
     def _client_entry(

@@ -278,3 +278,7 @@ and shell validation, and an explicit post-deploy smoke check limit the blast ra
 - [x] Summarize `client timing` logs by kind and normalized route in `scripts/weekly-stats.py` with fixture tests, and
       update `docs/runbooks/deploy.md` plus `docs/guides/local-dev.md` with production lookup and before/after
       comparison steps.
+
+## Reviews
+
+- [x] Phase 4 review: claude@claude-sonnet-5-5
