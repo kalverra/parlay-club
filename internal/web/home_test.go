@@ -186,6 +186,38 @@ func TestLandingRefetchesTheListForHTMX(t *testing.T) {
 	assert.NotContains(t, body, "<title>", "an HTMX refresh returns the list, not the page")
 }
 
+// TestGroupRoutesRecordPhaseTimings proves the group list and group overview
+// report real database and render work, in both the full-page and HTMX shapes.
+func TestGroupRoutesRecordPhaseTimings(t *testing.T) {
+	t.Parallel()
+
+	fixture := newLandingFixture(t)
+
+	assertRouteTiming := func(label, path string, htmx bool) {
+		t.Helper()
+
+		reqCtx, timings := webui.WithPhaseTimings(t.Context())
+		request := httptest.NewRequestWithContext(reqCtx, http.MethodGet, path, nil)
+		if htmx {
+			request.Header.Set("Hx-Request", "true")
+		}
+		recorder := httptest.NewRecorder()
+		start := time.Now()
+		fixture.handler.ServeHTTP(recorder, request)
+		elapsed := time.Since(start)
+
+		require.Equal(t, http.StatusOK, recorder.Code, "%s: %s", label, recorder.Body.String())
+		assert.Greater(t, timings.DB(), time.Duration(0), "%s should record db_ms > 0", label)
+		assert.Greater(t, timings.Render(), time.Duration(0), "%s should record render_ms > 0", label)
+		assert.LessOrEqual(t, timings.DB(), elapsed, "%s db_ms should not exceed total request time", label)
+		assert.LessOrEqual(t, timings.Render(), elapsed, "%s render_ms should not exceed total request time", label)
+	}
+
+	assertRouteTiming("group list full page", "/", false)
+	assertRouteTiming("group list htmx", "/", true)
+	assertRouteTiming("group overview", fmt.Sprintf("/groups/%d/week", fixture.first.ID), false)
+}
+
 func TestGroupWeekSwitchesTheGroupAndRendersSpotlightForSingleSlip(t *testing.T) {
 	t.Parallel()
 
