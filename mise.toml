@@ -12,7 +12,7 @@ shellcheck = "latest"
 "aqua:kjanat/actionlint" = "latest"
 
 # Hot-reload runner for `mise run dev`; see .air.toml.
-air = "1.67.5"
+air = "1.67.6"
 
 [env]
 _.file = ".env"
