@@ -470,7 +470,15 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 			},
 		}
 		weekOdds := []db.Odds{
-			{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -180, FetchedAt: now},
+			{
+				GameID:     gameID,
+				Book:       "pinnacle",
+				MarketType: "ML",
+				Team:       "BUF",
+				Side:       "TEAM",
+				Price:      -180,
+				FetchedAt:  now,
+			},
 			{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "KC", Side: "TEAM", Price: 160, FetchedAt: now},
 		}
 
