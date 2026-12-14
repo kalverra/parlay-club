@@ -4119,6 +4119,17 @@
   {{end}}
 {{end}}
 
+{{define "pick-cell-meter"}}
+  {{if .Review.Hit.Has}}
+    <span class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] opacity-65" data-cell-chance-meter aria-hidden="true">
+      <span
+        class="block h-full"
+        style="width: {{printf "%.1f" .Review.Hit.ProbPct}}%; background-color: var(--chance-{{.Review.Hit.Band}}-border);"
+      ></span>
+    </span>
+  {{end}}
+{{end}}
+
 {{define "pick-ticket-cell"}}
   {{$opt := .Option}}
   {{$isOU := .IsOU}}
@@ -4173,6 +4184,7 @@
         title="Remove {{$sideLabel}}"
       >
         {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
+        {{template "pick-cell-meter" .}}
       </button>
     </form>
   {{else if .UpdateID}}
@@ -4198,6 +4210,7 @@
         title="Switch to {{$sideLabel}}"
       >
         {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
+        {{template "pick-cell-meter" .}}
       </button>
     </form>
   {{else if .AtLimit}}
@@ -4210,6 +4223,7 @@
       title="Swap into slip"
     >
       {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
+      {{template "pick-cell-meter" .}}
     </button>
   {{else}}
     <form
@@ -4234,6 +4248,7 @@
         class="{{$btnClass}}"
       >
         {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
+        {{template "pick-cell-meter" .}}
       </button>
     </form>
   {{end}}
@@ -4423,6 +4438,30 @@
       <p class="truncate font-mono text-xs text-chrome-muted tabular-nums">
         {{.Picked}} of {{.Limit}}{{if .Legs}}{{if .CombinedImpliedHuman}} &middot; <span title="Implied chance from combined odds"><span class="text-[10px] font-sans font-semibold uppercase tracking-wide opacity-80" data-provenance="Vegas Implied">Vegas Implied</span> {{.CombinedImpliedHuman}}</span>{{end}} &middot; {{.Combined}} ({{.CombinedAmerican}}){{end}}
       </p>
+      {{if .Waterfall.Show}}
+        <div class="mt-1.5 flex items-center gap-2" data-dock-chance-gauge>
+          <div class="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-chrome-border/50">
+            <div
+              class="h-full rounded-full transition-all"
+              data-dock-chance-bar
+              style="width: {{printf "%.1f" .Waterfall.FairPct}}%; background-color: var(--chance-{{.Waterfall.Band}}-border);"
+            ></div>
+          </div>
+          {{if or .Waterfall.HasVigDrag (gt .Waterfall.RedCount 0) (gt .Waterfall.GreenCount 0)}}
+            <div class="flex shrink-0 items-center gap-1" data-dock-factor-dots>
+              {{if .Waterfall.HasVigDrag}}
+                <span class="inline-block h-1.5 w-1.5 rounded-full bg-warning" data-dock-dot="vig" title="Vig drag"></span>
+              {{end}}
+              {{if gt .Waterfall.RedCount 0}}
+                <span class="inline-block h-1.5 w-1.5 rounded-full bg-danger" data-dock-dot="conflict" title="Conflict"></span>
+              {{end}}
+              {{if gt .Waterfall.GreenCount 0}}
+                <span class="inline-block h-1.5 w-1.5 rounded-full bg-positive" data-dock-dot="stack" title="Stack"></span>
+              {{end}}
+            </div>
+          {{end}}
+        </div>
+      {{end}}
     </div>
     <button
       type="button"

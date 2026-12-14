@@ -350,6 +350,8 @@
   }
 
   .ui-ticket-cell {
+    position: relative;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -420,6 +422,8 @@
   }
 
   .ui-market-btn {
+    position: relative;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     align-items: center;

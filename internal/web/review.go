@@ -291,6 +291,7 @@ type ChanceWaterfallView struct {
 	SteepestNote        string
 	RedCount            int
 	GreenCount          int
+	FairPct             float64
 	FairCombinedProb    float64
 	ImpliedCombinedProb float64
 }
@@ -356,6 +357,7 @@ func newChanceWaterfallView(breakdown analyzer.ChanceBreakdown) ChanceWaterfallV
 		SteepestNote:        breakdown.SteepestNote,
 		RedCount:            breakdown.RedCount,
 		GreenCount:          breakdown.GreenCount,
+		FairPct:             roundClampedPct(breakdown.FairCombinedProb * 100),
 		FairCombinedProb:    breakdown.FairCombinedProb,
 		ImpliedCombinedProb: breakdown.ImpliedCombinedProb,
 	}

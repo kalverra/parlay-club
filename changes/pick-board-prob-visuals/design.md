@@ -150,7 +150,7 @@ Complexity: low (localized CSS/template additions to `pick-dock`, `pick-ticket-c
 
 Risk: low (purely visual enhancement verified by `internal/web/pick_test.go` and trivial to tune or revert)
 
-- [ ] Add the thin hit-chance gauge bar and vig/conflict/stack factor dots to `pick-dock` and the subtle 2px bottom-edge
+- [x] Add the thin hit-chance gauge bar and vig/conflict/stack factor dots to `pick-dock` and the subtle 2px bottom-edge
       hit-chance meter to priced pick-board option cells in `web/templates/partials.html` (updating
       `web/tailwind/input.css` and rebuilding `web/static/app.css` if needed), with assertions in
       `internal/web/pick_test.go`.

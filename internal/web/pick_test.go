@@ -5324,3 +5324,143 @@ func TestPickSwapRendersDashedBeforeAfterChancePreview(t *testing.T) {
 	assert.Contains(t, body, "After ")
 	assert.Contains(t, body, `data-swap-delta-dashed`)
 }
+
+func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game := addGame(t, fixture, gameKickoff())
+
+	// 0-leg dock omits the chance gauge and factor dots.
+	emptyDock := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(emptyDock, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, emptyDock.Code, emptyDock.Body.String())
+	assert.NotContains(t, emptyDock.Body.String(), `data-dock-chance-gauge`)
+	assert.NotContains(t, emptyDock.Body.String(), `data-dock-factor-dots`)
+
+	// Add three legs in the same game that trigger a Red conflict and a Green stack.
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -7.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-7.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "REC_YDS",
+		Selection:  "Dawson Knox Over 52.5 Rec Yds",
+		Team:       new("BUF"),
+		PlayerID:   new("4430756"),
+		PlayerName: new("Dawson Knox"),
+		Side:       new("OVER"),
+		Line:       new(52.5),
+		Odds:       240,
+	})
+
+	dock := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(dock, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, dock.Code, dock.Body.String())
+	body := html.UnescapeString(dock.Body.String())
+
+	assert.Contains(t, body, `data-dock-chance-gauge`)
+	assert.Contains(t, body, `data-dock-chance-bar`)
+	assert.Contains(t, body, `var(--chance-`)
+	assert.Contains(t, body, `data-dock-factor-dots`)
+	assert.Contains(t, body, `data-dock-dot="conflict"`)
+	assert.Contains(t, body, `data-dock-dot="stack"`)
+
+	// Also verify the vig drag factor dot renders when HasVigDrag is active.
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	vigDock, err := renderer.RenderPartial("pick-dock", webui.PickDockView{
+		SlipID: 1,
+		Picked: 2,
+		Limit:  4,
+		Waterfall: webui.ChanceWaterfallView{
+			Show:       true,
+			Band:       2,
+			FairPct:    28.5,
+			HasVigDrag: true,
+			RedCount:   1,
+			GreenCount: 1,
+		},
+	})
+	require.NoError(t, err)
+	vigBody := string(vigDock)
+	assert.Contains(t, vigBody, `width: 28.5%`)
+	assert.Contains(t, vigBody, `var(--chance-2-border)`)
+	assert.Contains(t, vigBody, `data-dock-dot="vig"`)
+	assert.Contains(t, vigBody, `data-dock-dot="conflict"`)
+	assert.Contains(t, vigBody, `data-dock-dot="stack"`)
+}
+
+func TestPickBoardCellsRenderSubtleBottomChanceMeter(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	pricedOut, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID: "priced-group",
+		Options: []webui.PickRowView{
+			{
+				SlipID: 1,
+				GameID: "g1",
+				Market: "SPREAD",
+				Team:   "BUF",
+				Side:   "TEAM",
+				Text:   "BUF -3.5",
+				Price:  "-110",
+				Odds:   -110,
+				Review: webui.LegReviewView{
+					Hit: webui.HitChanceView{
+						Has:     true,
+						Percent: "52%",
+						Band:    2,
+						ProbPct: 52.4,
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	pricedBody := string(pricedOut)
+	assert.Contains(t, pricedBody, `data-cell-chance-meter`)
+	assert.Contains(t, pricedBody, `width: 52.4%`)
+	assert.Contains(t, pricedBody, `var(--chance-2-border)`)
+
+	unpricedOut, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID: "unpriced-group",
+		Options: []webui.PickRowView{
+			{
+				SlipID: 1,
+				GameID: "g1",
+				Market: "SPREAD",
+				Team:   "KC",
+				Side:   "TEAM",
+				Text:   "KC +3.5",
+				Price:  "—",
+			},
+		},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, string(unpricedOut), `data-cell-chance-meter`)
+}
