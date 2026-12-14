@@ -256,7 +256,7 @@ lifecycle handling, while the new authenticated beacon must enforce validation a
 Risk: medium (Browser paint behavior has partial automated coverage, but telemetry is read-only, fails soft, and has
 strong handler validation and structured-log tests.)
 
-- [ ] Add the HTMX, navigation, and paint timing module to `web/static/app.js`, including user-initiated-only request
+- [x] Add the HTMX, navigation, and paint timing module to `web/static/app.js`, including user-initiated-only request
       pairing, stale-sample handling, canonical route labels, and one-shot nonblocking beacon delivery; extend the
       existing static source tests for the listeners, paint fallback, background-request exclusion, and privacy
       constraints.
