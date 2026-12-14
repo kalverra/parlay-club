@@ -159,3 +159,7 @@ targeted concurrency and shutdown tests)
       `evalRunning atomic.Bool`, `s.wg`, and `s.stopCtx` with `evalSnapshotTimeout`, and add tests in
       `internal/refresh/` proving `kick()` and `notifyAfterPass` do not wait for eval replay, concurrent kicks coalesce,
       and `Shutdown()` cancels and drains an in-flight eval cleanly.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
