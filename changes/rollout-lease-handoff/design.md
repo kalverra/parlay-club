@@ -150,3 +150,7 @@ prod, non-prod, and `ALLOW_GCS_LEASE=1` paths)
   unless `ALLOW_GCS_LEASE=1`. Add unit tests in `cmd/server/main_test.go`.
 - [x] Update `docs/concepts/persistence.md` and `docs/runbooks/deploy.md` to reflect the 50-second acquire wait,
   3-second drain poll interval, revision-based holder IDs, and prod-only GCS lease guard.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

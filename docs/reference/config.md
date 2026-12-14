@@ -37,6 +37,8 @@ exits with status 1 when any value is invalid.
 | `SUNDAY_SANDBOX`       | empty                    | `1` runs the offline Sunday sandbox. It fixes the database to `sunday-sandbox.db` in `data` and ignores `DB_PATH`. Rejected in prod. |
 | `LITESTREAM_BUCKET`    | unset                    | Read by Litestream, not by the app. The entrypoint restores and replicates `gs://$LITESTREAM_BUCKET/parlay.db`. |
 | `LITESTREAM_REPLICA_URL` | unset                  | Read by Litestream, not by the app. Overrides the entrypoint's default replica URL. Point it at a fresh prefix after a recovery; see [Database recovery](../runbooks/database-recovery.md). |
+| `ALLOW_GCS_LEASE`      | unset                    | Set to `1` to allow `gs://` writer lease acquisition when `APP_ENV` is not `prod`; otherwise `cmd/server` refuses `gs://` leases outside `prod`. Use only for intentional manual recovery. |
+| `K_REVISION`           | unset                    | Set by Cloud Run to the active revision name. `cmd/server` uses it as the prefix for GCS writer lease holder IDs, falling back to the hostname when unset. |
 
 Dev falls back to `http://localhost:{PORT}` for `BASE_URL` and a fixed `SESSION_KEY`. It never invents Google values. In
 prod, a missing `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BASE_URL`, or `SESSION_KEY` fails startup instead of
@@ -68,13 +70,13 @@ creating a GitHub issue. `GITHUB_REPO` defaults to `kalverra/parlay-club`.
 `POST /internal/prefill` returns `404` fail-closed. When set, callers must send `Authorization: Bearer <PREFILL_TOKEN>`,
 verified with constant-time comparison (`subtle.ConstantTimeCompare`).
 
-`REMINDER_TOKEN` and `REMINDER_QUEUE` drive kickoff reminders, both trimmed of surrounding whitespace. `REMINDER_TOKEN` is
-the bearer value the queue sends to `POST /internal/reminders`; when it is empty the endpoint answers `404` and nothing is
-scheduled. Production also needs `REMINDER_QUEUE`, the full queue path, so the app can enqueue up to four staged
-Cloud Tasks checkpoint tasks per open slip. With both set, a bad queue path or `BASE_URL` logs one error at boot and leaves reminders off; the server
-still starts. A dev server schedules with an in-process timer from `REMINDER_TOKEN` alone. Reminders also stay off while
-push is off, because there is no sender. [Push setup](../runbooks/push-setup.md) creates the queue, stores the token as
-a secret, and sets the `REMINDER_QUEUE` repository variable.
+`REMINDER_TOKEN` and `REMINDER_QUEUE` drive kickoff reminders, both trimmed of surrounding whitespace. `REMINDER_TOKEN`
+is the bearer value the queue sends to `POST /internal/reminders`; when it is empty the endpoint answers `404` and
+nothing is scheduled. Production also needs `REMINDER_QUEUE`, the full queue path, so the app can enqueue up to four
+staged Cloud Tasks checkpoint tasks per open slip. With both set, a bad queue path or `BASE_URL` logs one error at boot
+and leaves reminders off; the server still starts. A dev server schedules with an in-process timer from `REMINDER_TOKEN`
+alone. Reminders also stay off while push is off, because there is no sender. [Push setup](../runbooks/push-setup.md)
+creates the queue, stores the token as a secret, and sets the `REMINDER_QUEUE` repository variable.
 
 `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are the Web Push key pair, trimmed of surrounding whitespace. Push is on only
 when both are set. With either missing, `/me` hides the notifications card and the three push routes answer `404`; a
