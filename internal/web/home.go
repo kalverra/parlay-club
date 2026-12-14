@@ -159,7 +159,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			deadline = newDeadlineView(in.WeekGames, *next.Deadline)
 		}
 		placedCount, progress := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
-		_, slipProg := evaluateSlipProgress(ws.Legs, in.WeekGames)
+		_, slipProg := evaluateSlipProgress(ws.Legs, in.WeekGames, nil)
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
 		switch next.Step {

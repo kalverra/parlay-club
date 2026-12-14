@@ -1208,3 +1208,51 @@ func TestEvaluateSlipSituationalScenarios(t *testing.T) {
 		assert.InDelta(t, baseSlip.LiveProb, unknownSlip.LiveProb, 1e-9)
 	})
 }
+
+func TestEvaluateLegWithOptionsFairProb(t *testing.T) {
+	t.Parallel()
+
+	leg := db.Leg{
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Line:       new(-3.5),
+		Odds:       -110, // ImpliedProb = 0.5238...
+		Result:     parlay.Pending,
+	}
+	kickoff := &db.Game{
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Status:    db.GameLive,
+		HomeScore: new(0),
+		AwayScore: new(0),
+		Period:    new(1),
+		Clock:     new("15:00"),
+	}
+	fair := 0.58
+
+	withFair := progress.EvaluateLegWithOptions(leg, kickoff, nil, progress.EvalOptions{FairProb: fair})
+	assert.InDelta(t, fair, withFair.PreGameProb, 1e-9)
+	assert.InDelta(t, fair, withFair.LiveProb, 1e-3)
+	assert.Equal(t, "flat", withFair.ProbTrend)
+
+	// Scheduled and settled legs also preserve FairProb as PreGameProb.
+	sched := &db.Game{HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameScheduled}
+	schedLP := progress.EvaluateLegWithOptions(leg, sched, nil, progress.EvalOptions{FairProb: fair})
+	assert.InDelta(t, fair, schedLP.PreGameProb, 1e-9)
+	assert.InDelta(t, fair, schedLP.LiveProb, 1e-9)
+
+	wonLeg := leg
+	wonLeg.Result = parlay.Won
+	wonLP := progress.EvaluateLegWithOptions(wonLeg, kickoff, nil, progress.EvalOptions{FairProb: fair})
+	assert.InDelta(t, fair, wonLP.PreGameProb, 1e-9)
+	assert.InDelta(t, 1.0, wonLP.LiveProb, 1e-9)
+	assert.InDelta(t, 1.0-fair, wonLP.ProbDelta, 1e-9)
+
+	// Zero and out-of-range FairProb fall back to parlay.ImpliedProb(leg.Odds).
+	baseline := progress.EvaluateLeg(leg, kickoff, nil)
+	for _, invalid := range []float64{0, -0.1, 1.0, 1.2} {
+		fallback := progress.EvaluateLegWithOptions(leg, kickoff, nil, progress.EvalOptions{FairProb: invalid})
+		assert.InDelta(t, baseline.PreGameProb, fallback.PreGameProb, 1e-9)
+		assert.InDelta(t, baseline.LiveProb, fallback.LiveProb, 1e-9)
+	}
+}

@@ -2494,7 +2494,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	AddDBTiming(ctx, time.Since(sigStart))
 	analyzerLegs := analyzerLegsForSlip(legs, names)
 	analyzer.FillPositions(analyzerLegs, playerStats)
-	review := newSlipReviewView(analyzer.ReviewSlip(analyzerLegs, gamesByID), legs, names)
+	rawReview := analyzer.ReviewSlip(analyzerLegs, gamesByID)
+	review := newSlipReviewView(rawReview, legs, names)
 	mediaStart := time.Now()
 	media, err := h.legMedia(ctx, legs, allWeekGames)
 	if err != nil {
@@ -2519,7 +2520,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if opts.includeExtras {
 		votesByLeg = voteViews(votes, viewerID)
 	}
-	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames)
+	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames, analyzer.FairProbsFromReview(rawReview))
 	var (
 		slipChart     progress.SlipChart
 		legSparklines map[int64]progress.LegSparkline
@@ -4380,6 +4381,7 @@ func resultClass(result string) string {
 func evaluateSlipProgress(
 	legs []db.Leg,
 	allWeekGames []db.Game,
+	fairProbs map[int64]float64,
 ) (map[int64]progress.LegProgress, progress.SlipProgress) {
 	gameByID := make(map[string]*db.Game, len(allWeekGames))
 	boxByGame := make(map[string]*espn.BoxScore)
@@ -4403,7 +4405,9 @@ func evaluateSlipProgress(
 			game = gameByID[*leg.GameID]
 			box = boxByGame[*leg.GameID]
 		}
-		lp := progress.EvaluateLeg(leg, game, box)
+		lp := progress.EvaluateLegWithOptions(leg, game, box, progress.EvalOptions{
+			FairProb: fairProbs[leg.ID],
+		})
 		legProgs[leg.ID] = lp
 		allProgs = append(allProgs, lp)
 	}

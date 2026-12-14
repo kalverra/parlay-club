@@ -1492,3 +1492,110 @@ func TestSlipRoutesRecordDBTiming(t *testing.T) {
 	assertRouteTiming("locked slip page", fmt.Sprintf("/slips/%d", slip.ID))
 	assertRouteTiming("locked slip panel", fmt.Sprintf("/slips/%d/panel", slip.ID))
 }
+
+func TestSlipPageDataUsesDeViggedFairProbForLiveCards(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, 11, 8, 18, 25, 0, 0, time.UTC)
+
+	ada, err := store.CreateUserWithIdentity(ctx, "Ada Lovelace", "ada@example.com", "ada-sub", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, ada.ID, "Sunday Crew")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 10)
+	require.NoError(t, err)
+
+	game := db.Game{
+		ID:        "2026-w10-buf-kc-fair",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Kickoff:   now.Add(-25 * time.Minute),
+		Status:    db.GameLive,
+		HomeScore: new(14),
+		AwayScore: new(7),
+		Period:    new(2),
+		Clock:     new("8:00"),
+	}
+	_, err = store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+
+	// Pinnacle spread de-vigs to ~57% vs leg's -110 implied 52.4%.
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "pinnacle",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -145,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "pinnacle",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "TEAM",
+			Line:       new(3.5),
+			Price:      125,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	slip, err := store.CreateSlip(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Fair Ref Slip",
+		db.SlateScopeSundayMain,
+		1,
+		[]int64{ada.ID},
+	)
+	require.NoError(t, err)
+	require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+	loaded, err := store.SlipByID(ctx, slip.ID)
+	require.NoError(t, err)
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &game.ID,
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Selection:  "BUF -3.5",
+		Side:       new("TEAM"),
+		Line:       new(-3.5),
+		Odds:       -110,
+		Result:     parlay.Pending,
+	})
+	require.NoError(t, err)
+
+	handlers := &slipHandlers{
+		deps: Dependencies{
+			Store: store,
+			Now:   func() time.Time { return now },
+			UserFrom: func(context.Context) (db.User, bool) {
+				return ada, true
+			},
+		},
+	}
+	page, err := handlers.slipPageData(ctx, loaded)
+	require.NoError(t, err)
+
+	require.NotNil(t, page.Slip)
+	require.Len(t, page.Slip.LiveGames, 1)
+	require.Len(t, page.Slip.LiveGames[0].Legs, 1)
+	legLive := page.Slip.LiveGames[0].Legs[0].Live
+	require.NotNil(t, legLive)
+
+	// Both leg card and slip hero PreGameChance match the pre-game Fair reference (58%),
+	// not the -110 implied probability (52%).
+	assert.Equal(t, page.Slip.Review.Legs[leg.ID].Hit.Percent, legLive.PreGameChance)
+	assert.Equal(t, legLive.PreGameChance, page.Slip.Live.PreGameChance)
+	assert.NotEqual(t, "52%", legLive.PreGameChance)
+}

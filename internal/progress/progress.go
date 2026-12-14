@@ -58,7 +58,7 @@ type LegProgress struct {
 	Tone            string  // "won", "on_track", "trailing", "lost", "neutral"
 	StatLabel       string  // e.g. "182 / 245.5 yds", "BUF 21-17 (+7.5)"
 	ClockLabel      string  // e.g. "Q3 8:42", "Halftime", "Final"
-	PreGameProb     float64 // 0..1 from parlay.ImpliedProb(leg.Odds)
+	PreGameProb     float64 // 0..1 from FairProb override or parlay.ImpliedProb(leg.Odds)
 	LiveProb        float64 // 0..1 updated hit probability
 	ProbDelta       float64 // LiveProb - PreGameProb (0 for PUSH/VOID)
 	ProbTrend       string  // "up", "down", "flat"
@@ -87,17 +87,33 @@ type SlipProgress struct {
 	Segments       []BarSegment
 }
 
+// EvalOptions configures optional overrides for EvaluateLegWithOptions.
+type EvalOptions struct {
+	// FairProb overrides the pre-game implied probability anchor when strictly
+	// within (0, 1). Zero (or out of range) falls back to parlay.ImpliedProb(leg.Odds).
+	FairProb float64
+}
+
 // EvaluateLeg computes the live or settled progress and hit probability for a
 // single leg given its game state and optional ESPN box score.
 func EvaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
-	lp := evaluateLeg(leg, game, box)
+	return EvaluateLegWithOptions(leg, game, box, EvalOptions{})
+}
+
+// EvaluateLegWithOptions computes the live or settled progress and hit
+// probability for a single leg using optional evaluation overrides.
+func EvaluateLegWithOptions(leg db.Leg, game *db.Game, box *espn.BoxScore, opts EvalOptions) LegProgress {
+	lp := evaluateLeg(leg, game, box, opts)
 	lp.GameProgressPct = gameProgressPct(game)
 	lp.ProbDelta, lp.ProbTrend = probDeltaAndTrend(lp.PreGameProb, lp.LiveProb, lp.Counts)
 	return lp
 }
 
-func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
+func evaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore, opts EvalOptions) LegProgress {
 	preProb := parlay.ImpliedProb(leg.Odds)
+	if opts.FairProb > 0 && opts.FairProb < 1 {
+		preProb = opts.FairProb
+	}
 	clockLabel := ""
 	if game != nil {
 		clockLabel = ClockLabel(game.Status, game.Period, game.Clock)

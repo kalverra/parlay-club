@@ -9,9 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/progress"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -579,4 +581,99 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 	noBoxSamples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, nil, nil)
 	require.Len(t, noBoxSamples, 2)
 	assert.Equal(t, "BUF 14-7 (-3.5)", noBoxSamples[1].EventNote)
+}
+
+func TestRecordLiveSnapshotsUsesDeViggedFairProbBaseline(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+	ada, week, liveSlip := seedGradeFixture(t, store)
+	now := time.Date(2026, 11, 8, 18, 25, 0, 0, time.UTC)
+
+	g1 := liveTestGame(week.ID, "G1-FAIR", now.Add(-25*time.Minute), db.GameLive)
+	g1.HomeTeam = "BUF"
+	g1.AwayTeam = "KC"
+	g1.HomeScore = new(14)
+	g1.AwayScore = new(7)
+	g1.Period = new(2)
+	g1.Clock = new("10:00")
+	_, err := store.UpsertGame(ctx, g1)
+	require.NoError(t, err)
+
+	leg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     liveSlip.ID,
+		UserID:     ada.ID,
+		GameID:     &g1.ID,
+		MarketType: "SPREAD",
+		Selection:  "BUF -3.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-3.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	// Cache Pinnacle odds whose de-vigged fair probability differs materially
+	// from the leg's own implied probability (-110 -> ~52.4%).
+	odds := []db.Odds{
+		{
+			GameID:     *leg.GameID,
+			Book:       "pinnacle",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -145,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     *leg.GameID,
+			Book:       "pinnacle",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "TEAM",
+			Line:       new(3.5),
+			Price:      125,
+			FetchedAt:  now,
+		},
+	}
+	_, err = store.UpsertOdds(ctx, odds)
+	require.NoError(t, err)
+
+	games, err := store.GamesForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	gamesByID, _ := analyzer.LoadSlipSignals(ctx, store, now, week.ID, games, []db.Leg{leg})
+	review := analyzer.ReviewSlip([]analyzer.Leg{analyzer.LegFromDB(leg, "Ada")}, gamesByID)
+	require.Len(t, review.Legs, 1)
+	wantFair := review.Legs[0].Hit.Prob
+	require.Greater(t, wantFair, parlay.ImpliedProb(leg.Odds)+0.03)
+
+	svc := New(Deps{Store: store, Logger: zerolog.Nop(), Now: func() time.Time { return now }})
+	svc.recordLiveSnapshots(ctx, 0, week.ID, now)
+
+	snaps, err := store.LiveProbSnapshotsForSlip(ctx, liveSlip.ID)
+	require.NoError(t, err)
+	// Initial tick seeds SCHEDULED anchor + LIVE point for both slip and leg1.
+	require.Len(t, snaps, 4)
+
+	var gamePtr *db.Game
+	for i := range games {
+		if games[i].ID == *leg.GameID {
+			gamePtr = &games[i]
+			break
+		}
+	}
+	require.NotNil(t, gamePtr)
+	cardLP := progress.EvaluateLegWithOptions(leg, gamePtr, nil, progress.EvalOptions{FairProb: wantFair})
+
+	for _, snap := range snaps {
+		if snap.State == "SCHEDULED" {
+			assert.InDelta(t, wantFair, snap.Prob(), 5e-4)
+			assert.InDelta(t, cardLP.PreGameProb, snap.Prob(), 5e-4)
+		} else {
+			assert.Equal(t, "LIVE", snap.State)
+			assert.InDelta(t, cardLP.LiveProb, snap.Prob(), 5e-4)
+		}
+	}
 }

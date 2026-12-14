@@ -159,7 +159,7 @@ resolution across both `internal/web/slips.go` and `internal/refresh/live_snapsh
 Risk: medium (shifts live and snapshot hit-chance baselines on active slips; verified by unit tests, snapshot capture
 tests, and slip handler tests with clean fallback when quotes are missing)
 
-- [ ] Add `EvalOptions` and `EvaluateLegWithOptions` in `internal/progress/progress.go`, wire de-vigged `HitChance.Prob`
+- [x] Add `EvalOptions` and `EvaluateLegWithOptions` in `internal/progress/progress.go`, wire de-vigged `HitChance.Prob`
       from cached odds into both `internal/web/slips.go` and `internal/refresh/live_snapshots.go` via a shared helper,
       and add tests proving pre-game review, live cards, and recorded snapshots share the same baseline.
 
