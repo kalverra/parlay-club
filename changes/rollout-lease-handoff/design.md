@@ -148,5 +148,5 @@ prod, non-prod, and `ALLOW_GCS_LEASE=1` paths)
 - [x] Update `cmd/server/main.go` so `newHolderID()` prefers `K_REVISION` over `os.Hostname()`, `runLeaseAcquire` logs
   waiting holder details via `mgr.OnWait`, and `newLeaseManager` rejects `gs://` replicas when `APP_ENV != "prod"`
   unless `ALLOW_GCS_LEASE=1`. Add unit tests in `cmd/server/main_test.go`.
-- [ ] Update `docs/concepts/persistence.md` and `docs/runbooks/deploy.md` to reflect the 50-second acquire wait,
+- [x] Update `docs/concepts/persistence.md` and `docs/runbooks/deploy.md` to reflect the 50-second acquire wait,
   3-second drain poll interval, revision-based holder IDs, and prod-only GCS lease guard.

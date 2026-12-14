@@ -70,10 +70,13 @@ then `litestream replicate -config /etc/litestream.yml -exec /app/server`. When 
 final sync and the entrypoint runs `/app/server -lease-release`.
 
 - For `gs://` replicas, `-lease-acquire` acquires `<replica-url>/writer.lock` in GCS using `ifGenerationMatch` CAS (45s
-  TTL) before `litestream restore`. If another instance holds an unexpired lease, the booting container waits briefly
-  and exits 1 if still held, preventing two Cloud Run instances from writing to the same replica if autoscaling briefly
-  overlaps them. The running server renews the lease every 15s (and on request activity) and exits immediately if it
-  ever loses the lease; `entrypoint.sh` releases it only after `litestream replicate` finishes its final sync.
+  TTL) before `litestream restore`. It identifies the holder with `K_REVISION` (falling back to hostname) and refuses
+  `gs://` lease acquisition when `APP_ENV != "prod"` unless `ALLOW_GCS_LEASE=1` is set. If another instance holds an
+  unexpired lease, the booting container logs the holder and expiry, waits up to 50s (`DefaultAcquireWait`), and exits 1
+  with the holder details if still held, preventing two Cloud Run instances from writing to the same replica during a
+  rollout overlap. The running server renews the lease every 15s (and on request activity), polls for `drain.req` every
+  3s (`DefaultDrainPollInterval`), and exits immediately if it loses the lease; `entrypoint.sh` releases it only after
+  `litestream replicate` finishes its final sync.
 - `DB_PATH` defaults to `/data/parlay.db`.
 - The replica URL is `LITESTREAM_REPLICA_URL` when set, otherwise `gs://$LITESTREAM_BUCKET/parlay.db`. With neither set,
   the entrypoint exits 1 rather than starting without a backup.

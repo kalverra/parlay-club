@@ -70,10 +70,10 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
 7. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
    layers from the GitHub Actions cache.
 8. Drains the service: sets manual scaling to zero, writes a `drain.req` signal next to `writer.lock` when a live lease
-   is held (so the active instance closes open SSE streams and shuts down gracefully on its next 15-second lease tick
+   is held (so the active instance closes open SSE streams and shuts down gracefully on its 3-second drain poll tick
    instead of waiting up to the 15-minute live SSE deadline), and waits until `writer.lock` is confirmed absent on two
    consecutive reads (or expired, up to 240 seconds). This prevents two Litestream processes from writing the same
-   replica during the rollout.
+   replica during the rollout; on boot, the new revision also waits up to 50 seconds for any draining predecessor.
 9. Runs `gcloud run deploy` with scaling kept at zero (so the old revision cannot boot and re-acquire `writer.lock`
    before traffic shifts), one instance at most, concurrency 80, 1 vCPU, 1 GiB, Gen 2 execution environment, a 3600
    second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`, `DB_PATH=/data/parlay.db`,
@@ -242,4 +242,6 @@ counts, cold starts, Litestream/GCS size, paid API calls, and estimated monthly 
 | First boot logs `no matching backups found`          | The replica is empty. Normal. The revision starts a fresh database and replicates it.       |
 | Deploy fails at `Verify the live replica`             | The replica is corrupt. Follow [Database recovery](database-recovery.md) before deploying.  |
 | `database disk image is malformed (11)`               | The running revision restored a corrupt replica. Follow [Database recovery](database-recovery.md). |
+| `refusing GCS writer lease ... when APP_ENV!=prod`   | Non-prod run pointed at a `gs://` replica. Set `APP_ENV=prod`, or `ALLOW_GCS_LEASE=1` for manual recovery. |
+| `writer lease held by another instance`              | Predecessor held `writer.lock` past the 50s wait; check the logged `K_REVISION` holder ID and expiry. |
 | Deploy fails after `Drain the old revision`           | Check the build and boot logs. The failure step sets scaling back to automatic.            |
