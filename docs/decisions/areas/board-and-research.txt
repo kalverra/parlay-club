@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Pre-game hit chance visuals on the pick board](../board-and-research/pick-board-prob-visuals.md) (2026-12-14): Add pre-game hit chance visualizations to the pick board—a tray chance waterfall with add/swap preview, per-leg chance-vs-payout bars, a dock probability gauge, and subtle board cell meters—powered by existing analyzer outputs.
 - [Offensive player autofill search and player lines page](../board-and-research/player-search-and-lines-page.md) (2026-12-06): Add a server-rendered, offensive-player-first autofill dropdown to both search bars and route player selections to a dedicated player lines page that gathers all of that player's upcoming props, previews, and pick actions in one view.
 - [Match sportsbook player names via nflverse aliases](../board-and-research/player-name-aliases.md) (2026-12-05): Index alternate player names from the nflverse player directory and use them as a collision-safe fallback during player resolution so nickname and legal-name mismatches still link to ESPN stats.
 - [Add quick research dropdown to game pick board](../board-and-research/board-research-dropdown.md) (2026-12-03): Reuse the existing inline bet-preview endpoint and lazy-loaded disclosure pattern on pick-board rows instead of navigating directly to the full research page.
