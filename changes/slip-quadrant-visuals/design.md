@@ -231,7 +231,7 @@ open slips and game-grouped pre-kickoff locked slips without leaking into live o
 Risk: low (additive template and view-model wiring over already-computed slip reviews, verified by handler tests across
 open, locked, live, and graded slip states)
 
-- [ ] Populate `Quadrant`, `ShowLegBars`, and display-ordered `QuadrantIndex` on `SlipView` and `LegView` in
+- [x] Populate `Quadrant`, `ShowLegBars`, and display-ordered `QuadrantIndex` on `SlipView` and `LegView` in
       `internal/web/slips.go` for `OPEN` and pre-kickoff `LOCKED` slips (omitted on live and graded slips), render
       `slip-quadrant-card`, numbered badges, and `leg-chance-bars` in both branches of `slip-panel` in
       `web/templates/partials.html`, and add coverage in `internal/web/slips_test.go`.

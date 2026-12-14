@@ -4566,3 +4566,192 @@ func TestLockedSlipDirectionalDriftAndQuietFooter(t *testing.T) {
 	assert.Contains(t, placedBody, "1 line moved since lock")
 	assert.NotContains(t, placedBody, "Book at ")
 }
+
+func TestSlipPanelQuadrantAndLegBars(t *testing.T) {
+	t.Parallel()
+
+	t.Run(
+		"OPEN and pre-kickoff LOCKED slips render quadrant, display-ordered badges, and leg bars",
+		func(t *testing.T) {
+			t.Parallel()
+
+			fixture := newSlipFixture(t, 4)
+			earlyKickoff := gameKickoff()
+			lateKickoff := earlyKickoff.Add(3 * time.Hour)
+
+			lateGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+				ID:       "nfl-late-game",
+				WeekID:   fixture.week.ID,
+				AwayTeam: "KC",
+				HomeTeam: "BAL",
+				Kickoff:  lateKickoff,
+				Status:   db.GameScheduled,
+			})
+			require.NoError(t, err)
+
+			earlyGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+				ID:       "nfl-early-game",
+				WeekID:   fixture.week.ID,
+				AwayTeam: "BUF",
+				HomeTeam: "MIA",
+				Kickoff:  earlyKickoff,
+				Status:   db.GameScheduled,
+			})
+			require.NoError(t, err)
+
+			// Add late-game leg first, early-game leg second so member order differs
+			// from LockedGames kickoff order.
+			lateLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     fixture.slip.ID,
+				UserID:     fixture.user.ID,
+				GameID:     new(lateGame.ID),
+				MarketType: "ML",
+				Team:       new("KC"),
+				Side:       new("TEAM"),
+				Selection:  "KC ML",
+				Odds:       -120,
+			})
+			require.NoError(t, err)
+
+			earlyLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     fixture.slip.ID,
+				UserID:     fixture.user.ID,
+				GameID:     new(earlyGame.ID),
+				MarketType: "ML",
+				Team:       new("BUF"),
+				Side:       new("TEAM"),
+				Selection:  "BUF ML",
+				Odds:       140,
+			})
+			require.NoError(t, err)
+
+			// OPEN slip renders quadrant, numbered badges in member order, and leg bars.
+			openRec := httptest.NewRecorder()
+			fixture.handler.ServeHTTP(openRec, httptest.NewRequestWithContext(
+				t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil))
+			require.Equal(t, http.StatusOK, openRec.Code, openRec.Body.String())
+			openBody := html.UnescapeString(openRec.Body.String())
+			assert.Contains(t, openBody, `data-slip-quadrant`)
+			assert.Contains(t, openBody, `viewBox="0 0 320 148"`)
+			assert.Contains(t, openBody, `data-quadrant-dot`)
+			assert.Contains(t, openBody, `data-compounding-strip`)
+			assert.Contains(t, openBody, `data-quadrant-takeaway`)
+			assert.Contains(t, openBody, `data-quadrant-index="1"`)
+			assert.Contains(t, openBody, `data-quadrant-index="2"`)
+			assert.Contains(t, openBody, `data-leg-chance-bars`)
+
+			// Pre-kickoff LOCKED slip renders quadrant and numbers legs in LockedGames
+			// kickoff order (earlyGame BUF ML = 1, lateGame KC ML = 2).
+			lockSlip(t, fixture)
+
+			for _, path := range []string{
+				fmt.Sprintf("/slips/%d", fixture.slip.ID),
+				fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+			} {
+				lockedRec := httptest.NewRecorder()
+				fixture.handler.ServeHTTP(lockedRec, httptest.NewRequestWithContext(
+					t.Context(), http.MethodGet, path, nil))
+				require.Equal(t, http.StatusOK, lockedRec.Code, lockedRec.Body.String())
+				lockedBody := html.UnescapeString(lockedRec.Body.String())
+
+				assert.Contains(t, lockedBody, `data-slip-quadrant`)
+				assert.Contains(t, lockedBody, `data-compounding-strip`)
+				assert.Contains(t, lockedBody, `data-quadrant-takeaway`)
+				assert.Contains(t, lockedBody, `data-leg-chance-bars`)
+
+				idx1 := strings.Index(lockedBody, `data-quadrant-index="1"`)
+				idx2 := strings.Index(lockedBody, `data-quadrant-index="2"`)
+				require.NotEqual(t, -1, idx1)
+				require.NotEqual(t, -1, idx2)
+				assert.Less(t, idx1, idx2, "quadrant badges should read 1 then 2 down LockedGames")
+
+				earlyRow := strings.Index(lockedBody, fmt.Sprintf(`id="slip-leg-%d"`, earlyLeg.ID))
+				lateRow := strings.Index(lockedBody, fmt.Sprintf(`id="slip-leg-%d"`, lateLeg.ID))
+				require.NotEqual(t, -1, earlyRow)
+				require.NotEqual(t, -1, lateRow)
+				assert.Less(t, earlyRow, lateRow)
+				assert.Less(t, earlyRow, idx1)
+				assert.Less(t, idx1, lateRow)
+				assert.Less(t, lateRow, idx2)
+			}
+		},
+	)
+
+	t.Run("LiveMode and GRADED slips omit pre-game quadrant and leg bars", func(t *testing.T) {
+		t.Parallel()
+
+		// LiveMode slip.
+		liveFixture := newSlipFixture(t, 2)
+		liveGame := addGame(t, liveFixture, gameKickoff())
+		for _, sel := range []struct {
+			team string
+			odds int
+		}{{"BUF", -110}, {"MIA", 110}} {
+			_, err := liveFixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     liveFixture.slip.ID,
+				UserID:     liveFixture.user.ID,
+				GameID:     new(liveGame.ID),
+				MarketType: "ML",
+				Team:       new(sel.team),
+				Side:       new("TEAM"),
+				Selection:  sel.team + " ML",
+				Odds:       sel.odds,
+			})
+			require.NoError(t, err)
+		}
+		lockSlip(t, liveFixture)
+		liveGame.Status = db.GameLive
+		_, err := liveFixture.store.UpsertGame(t.Context(), liveGame)
+		require.NoError(t, err)
+
+		liveRec := httptest.NewRecorder()
+		liveFixture.handler.ServeHTTP(liveRec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", liveFixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, liveRec.Code, liveRec.Body.String())
+		liveBody := liveRec.Body.String()
+		assert.NotContains(t, liveBody, `data-slip-quadrant`)
+		assert.NotContains(t, liveBody, `data-quadrant-index`)
+		assert.NotContains(t, liveBody, `data-leg-chance-bars`)
+
+		// GRADED slip.
+		gradedFixture := newSlipFixture(t, 2)
+		gradedGame := addGame(t, gradedFixture, gameKickoff())
+		for _, sel := range []struct {
+			team string
+			odds int
+		}{{"BUF", -110}, {"MIA", 110}} {
+			_, err := gradedFixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     gradedFixture.slip.ID,
+				UserID:     gradedFixture.user.ID,
+				GameID:     new(gradedGame.ID),
+				MarketType: "ML",
+				Team:       new(sel.team),
+				Side:       new("TEAM"),
+				Selection:  sel.team + " ML",
+				Odds:       sel.odds,
+			})
+			require.NoError(t, err)
+		}
+		gradedGame.Status = db.GameFinal
+		_, err = gradedFixture.store.UpsertGame(t.Context(), gradedGame)
+		require.NoError(t, err)
+		gradedLegs, err := gradedFixture.store.LegsForSlip(t.Context(), gradedFixture.slip.ID)
+		require.NoError(t, err)
+		for _, leg := range gradedLegs {
+			require.NoError(t, gradedFixture.store.SetLegResult(t.Context(), leg.ID, parlay.Won, "AUTO"))
+		}
+		require.NoError(
+			t,
+			gradedFixture.store.SetSlipGrade(t.Context(), gradedFixture.slip.ID, parlay.Won, db.SlipGraded),
+		)
+
+		gradedRec := httptest.NewRecorder()
+		gradedFixture.handler.ServeHTTP(gradedRec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", gradedFixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, gradedRec.Code, gradedRec.Body.String())
+		gradedBody := gradedRec.Body.String()
+		assert.NotContains(t, gradedBody, `data-slip-quadrant`)
+		assert.NotContains(t, gradedBody, `data-quadrant-index`)
+		assert.NotContains(t, gradedBody, `data-leg-chance-bars`)
+	})
+}

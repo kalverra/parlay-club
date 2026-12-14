@@ -317,6 +317,8 @@ type SlipView struct {
 	ViewerWagerSummary string
 	Activity           []ActivityView
 	Review             SlipReviewView
+	Quadrant           SlipQuadrantView
+	ShowLegBars        bool
 	Siblings           []SiblingSlipView
 }
 
@@ -487,6 +489,7 @@ type LegView struct {
 	ImpliedHuman       string
 	SplitLine          string
 	Review             LegReviewView
+	QuadrantIndex      int
 	Result             string
 	GradedBy           string
 	Owner              User
@@ -2606,6 +2609,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	AddDBTiming(ctx, time.Since(procStart))
 
 	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
+	quadrant, showLegBars := attachSlipQuadrant(
+		slip.Status, liveMode, analyzerLegs, rawReview, memberViews, lockedGames,
+	)
 
 	liveView := slipLiveView(slipProg, liveMode)
 	liveView.Chart = slipChartView(slipProg, slipChart)
@@ -2643,6 +2649,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ViewerWagerSummary: viewerWagerSummary,
 		Activity:           activity,
 		Review:             review,
+		Quadrant:           quadrant,
+		ShowLegBars:        showLegBars,
 		Siblings:           siblings,
 	}
 
@@ -4745,6 +4753,82 @@ func flattenLegViews(legsByUser map[int64][]LegView, n int) map[int64]LegView {
 		}
 	}
 	return out
+}
+
+func attachSlipQuadrant(
+	status db.SlipStatus,
+	liveMode bool,
+	analyzerLegs []analyzer.Leg,
+	rawReview analyzer.SlipReview,
+	memberViews []SlipMemberView,
+	lockedGames []LockedGameGroup,
+) (SlipQuadrantView, bool) {
+	if liveMode || (status != db.SlipOpen && status != db.SlipLocked) {
+		return SlipQuadrantView{}, false
+	}
+	orderedLegs := orderedAnalyzerLegsForSlip(analyzerLegs, status, memberViews, lockedGames)
+	breakdown := analyzer.BuildChanceBreakdown(orderedLegs, rawReview)
+	quadrant := newSlipQuadrantView(breakdown)
+	showLegBars := len(quadrant.Dots) >= 2
+	if len(quadrant.Dots) == 0 {
+		return quadrant, showLegBars
+	}
+	quadrantIndexByID := make(map[int64]int, len(quadrant.Dots))
+	for _, dot := range quadrant.Dots {
+		if dot.LegID != 0 {
+			quadrantIndexByID[dot.LegID] = dot.Index
+		}
+	}
+	for i := range memberViews {
+		for j := range memberViews[i].Legs {
+			memberViews[i].Legs[j].QuadrantIndex = quadrantIndexByID[memberViews[i].Legs[j].ID]
+		}
+	}
+	for i := range lockedGames {
+		for j := range lockedGames[i].Legs {
+			lockedGames[i].Legs[j].QuadrantIndex = quadrantIndexByID[lockedGames[i].Legs[j].ID]
+		}
+	}
+	return quadrant, showLegBars
+}
+
+func orderedAnalyzerLegsForSlip(
+	analyzerLegs []analyzer.Leg,
+	status db.SlipStatus,
+	members []SlipMemberView,
+	lockedGames []LockedGameGroup,
+) []analyzer.Leg {
+	if len(analyzerLegs) == 0 {
+		return nil
+	}
+	byID := make(map[int64]analyzer.Leg, len(analyzerLegs))
+	for _, leg := range analyzerLegs {
+		byID[leg.ID] = leg
+	}
+	ordered := make([]analyzer.Leg, 0, len(analyzerLegs))
+	appendID := func(id int64) {
+		if leg, ok := byID[id]; ok {
+			ordered = append(ordered, leg)
+			delete(byID, id)
+		}
+	}
+	if status == db.SlipLocked {
+		for _, group := range lockedGames {
+			for _, lv := range group.Legs {
+				appendID(lv.ID)
+			}
+		}
+	} else {
+		for _, member := range members {
+			for _, lv := range member.Legs {
+				appendID(lv.ID)
+			}
+		}
+	}
+	for _, leg := range analyzerLegs {
+		appendID(leg.ID)
+	}
+	return ordered
 }
 
 func firstName(name string) string {

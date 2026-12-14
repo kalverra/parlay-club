@@ -1064,6 +1064,8 @@
         </div>
       {{end}}
 
+      {{template "slip-quadrant-card" .Slip.Quadrant}}
+
       {{range .Slip.LockedGames}}
         <section class="border-t border-line" data-locked-game="{{.GameID}}">
           <div class="ui-ticket-header flex items-center justify-between gap-2 px-3.5 py-2 sm:px-4">
@@ -1097,6 +1099,9 @@
                   <div class="min-w-0 flex-1">
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                        {{if .QuadrantIndex}}
+                          <span class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border px-1 font-mono text-[10px] font-bold tabular-nums chance-{{.Review.Hit.Band}}" data-quadrant-index="{{.QuadrantIndex}}">{{.QuadrantIndex}}</span>
+                        {{end}}
                         {{template "side-badge" .}}
                         <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                         {{if .Drift}}
@@ -1169,6 +1174,7 @@
                       {{end}}
                       {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                     </div>
+                    {{if $.Slip.ShowLegBars}}{{template "leg-chance-bars" .}}{{end}}
                   </div>
                 </div>
               </li>
@@ -1490,6 +1496,12 @@
     {{end}}
   {{end}}
 
+  {{if .Slip.Quadrant.Show}}
+    <section class="ui-slip-card overflow-hidden p-0">
+      {{template "slip-quadrant-card" .Slip.Quadrant}}
+    </section>
+  {{end}}
+
   {{range .Slip.Members}}
     <section class="ui-slip-card overflow-hidden p-0">
       <div class="ui-ticket-header flex items-center justify-between gap-2 px-4 py-3">
@@ -1527,6 +1539,9 @@
               {{- end -}}
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5">
+                  {{if .QuadrantIndex}}
+                    <span class="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full border px-1 font-mono text-[10px] font-bold tabular-nums chance-{{.Review.Hit.Band}}" data-quadrant-index="{{.QuadrantIndex}}">{{.QuadrantIndex}}</span>
+                  {{end}}
                   {{template "side-badge" .}}
                   <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                 </div>
@@ -1624,6 +1639,7 @@
                 {{end}}
                 {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
               </div>
+              {{if $.Slip.ShowLegBars}}{{template "leg-chance-bars" .}}{{end}}
               {{with .Live}}
                 {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
               {{end}}
