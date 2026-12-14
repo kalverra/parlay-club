@@ -155,7 +155,7 @@ targeted concurrency and shutdown tests)
   week and game boundaries, and sleep with context-aware timer between final games in `internal/eval/loader.go` and
   `internal/eval/cache.go`; wire a small default pace (e.g. `15 * time.Millisecond`) in `cmd/server/main.go` and add
   cancellation/pacing tests in `internal/eval/`.
-- [ ] Switch `refresh.Service` (`internal/refresh/refresh.go`) to trigger `refreshEvalSnapshot` asynchronously using
+- [x] Switch `refresh.Service` (`internal/refresh/refresh.go`) to trigger `refreshEvalSnapshot` asynchronously using
       `evalRunning atomic.Bool`, `s.wg`, and `s.stopCtx` with `evalSnapshotTimeout`, and add tests in
       `internal/refresh/` proving `kick()` and `notifyAfterPass` do not wait for eval replay, concurrent kicks coalesce,
       and `Shutdown()` cancels and drains an in-flight eval cleanly.

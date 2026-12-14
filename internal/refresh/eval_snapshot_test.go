@@ -3,6 +3,7 @@ package refresh
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -173,4 +174,135 @@ func TestKickRefreshesEvalSnapshotOnFinalGameAndNFLverseUpdate(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, snap6.Watermark, snap7.Watermark)
 	assert.Equal(t, snap6.ComputedAt, snap7.ComputedAt)
+}
+
+func TestKickAndNotifyAfterPassDoNotWaitForEvalReplay(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	clock := &fakeClock{now: novemberTime(8, 14, 0)}
+
+	var evalCalls atomic.Int32
+	evalStarted := make(chan struct{})
+	release := make(chan struct{})
+	afterPassCalled := make(chan struct{})
+	var afterPassOnce sync.Once
+
+	service := New(Deps{
+		Store:      store,
+		Scoreboard: &countingScoreboard{board: espnWeek()},
+		Now:        clock.Now,
+		Logger:     zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	service.SetAfterPass(func(context.Context) {
+		afterPassOnce.Do(func() {
+			close(afterPassCalled)
+		})
+	})
+	service.refreshEval = func(ctx context.Context, _ time.Time) (bool, error) {
+		n := evalCalls.Add(1)
+		if n == 1 {
+			deadline, ok := ctx.Deadline()
+			assert.True(t, ok, "async eval context should have a timeout")
+			assert.WithinDuration(t, time.Now().Add(evalSnapshotTimeout), deadline, 5*time.Second)
+			close(evalStarted)
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return false, ctx.Err()
+			}
+		}
+		return false, nil
+	}
+
+	kickDone := make(chan struct{})
+	go func() {
+		service.kick(t.Context())
+		close(kickDone)
+	}()
+
+	select {
+	case <-kickDone:
+	case <-time.After(time.Second):
+		t.Fatal("kick() blocked waiting for eval replay")
+	}
+	select {
+	case <-afterPassCalled:
+	case <-time.After(time.Second):
+		t.Fatal("notifyAfterPass did not run promptly after kick()")
+	}
+	select {
+	case <-evalStarted:
+	case <-time.After(time.Second):
+		t.Fatal("async eval goroutine did not start")
+	}
+
+	// Concurrent kicks while eval is in flight must coalesce.
+	service.kick(t.Context())
+	service.triggerEvalSnapshot(clock.Now())
+	assert.Equal(t, int32(1), evalCalls.Load())
+	assert.True(t, service.evalRunning.Load())
+
+	// Release the first eval and wait for it to drain.
+	close(release)
+	service.wait()
+	assert.False(t, service.evalRunning.Load())
+	assert.Equal(t, int32(1), evalCalls.Load())
+
+	// A subsequent kick after the first eval finishes runs a new eval pass.
+	service.kick(t.Context())
+	service.wait()
+	assert.Equal(t, int32(2), evalCalls.Load())
+}
+
+func TestShutdownCancelsAndDrainsInFlightEval(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	clock := &fakeClock{now: novemberTime(8, 14, 0)}
+
+	var evalCalls atomic.Int32
+	entered := make(chan struct{})
+	left := make(chan struct{})
+
+	service := New(Deps{
+		Store:      store,
+		Scoreboard: &countingScoreboard{board: espnWeek()},
+		Now:        clock.Now,
+		Logger:     zerolog.Nop(),
+	})
+	service.refreshEval = func(ctx context.Context, _ time.Time) (bool, error) {
+		evalCalls.Add(1)
+		close(entered)
+		<-ctx.Done()
+		close(left)
+		return false, ctx.Err()
+	}
+
+	service.Kick()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("async eval did not start")
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, service.Shutdown(shutdownCtx))
+
+	select {
+	case <-left:
+	default:
+		t.Fatal("Shutdown returned while in-flight eval was still running")
+	}
+	assert.False(t, service.evalRunning.Load())
+
+	// Triggering eval after Shutdown must be a no-op.
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(1), evalCalls.Load())
 }

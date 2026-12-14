@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	// Embed the zone database so America/New_York resolves in a container
@@ -291,9 +292,13 @@ type Service struct {
 	slips         SlipGrader
 	publisher     Publisher
 	evalCache     *eval.SnapshotCache
-	weatherPace   time.Duration
-	now           Clock
-	logger        zerolog.Logger
+	evalRunning   atomic.Bool
+	// refreshEval defaults to evalCache.RefreshIfStale; tests override it to
+	// block or count async eval runs.
+	refreshEval func(context.Context, time.Time) (bool, error)
+	weatherPace time.Duration
+	now         Clock
+	logger      zerolog.Logger
 
 	flight singleflight.Group
 
@@ -517,7 +522,7 @@ func (s *Service) kick(ctx context.Context) {
 	s.pruneSettledWeeks(ctx, week)
 
 	if s.maybeRunGameDayPrefill(ctx, games, now) {
-		s.refreshEvalSnapshot(ctx, now)
+		s.triggerEvalSnapshot(now)
 		return
 	}
 
@@ -527,14 +532,41 @@ func (s *Service) kick(ctx context.Context) {
 	}
 	sourcesCount = len(sources)
 	_ = s.runScheduledSources(ctx, now, sources)
-	s.refreshEvalSnapshot(ctx, now)
+	s.triggerEvalSnapshot(now)
+}
+
+func (s *Service) hasEvalRefresher() bool {
+	return s.store != nil && (s.evalCache != nil || s.refreshEval != nil)
+}
+
+// triggerEvalSnapshot launches refreshEvalSnapshot in a background goroutine
+// tracked by s.wg and bounded by s.stopCtx and evalSnapshotTimeout. Concurrent
+// kicks coalesce while a refresh is already running.
+func (s *Service) triggerEvalSnapshot(now time.Time) {
+	if !s.hasEvalRefresher() {
+		return
+	}
+
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+	if s.stopping() {
+		return
+	}
+	if !s.evalRunning.CompareAndSwap(false, true) {
+		return
+	}
+
+	s.wg.Go(func() {
+		defer s.evalRunning.Store(false)
+		s.refreshEvalSnapshot(s.stopCtx, now)
+	})
 }
 
 // refreshEvalSnapshot updates the cached market-wide evaluation snapshot when
 // the settled-data watermark or SnapshotVersion has changed. It runs off the
 // request path with a bounded timeout and stops promptly on Shutdown.
 func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
-	if s.evalCache == nil || s.store == nil || s.stopping() {
+	if !s.hasEvalRefresher() || s.stopping() {
 		return
 	}
 
@@ -544,7 +576,15 @@ func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
 	defer unregister()
 
 	start := time.Now()
-	rebuilt, err := s.evalCache.RefreshIfStale(evalCtx, s.store, now)
+	var (
+		rebuilt bool
+		err     error
+	)
+	if s.refreshEval != nil {
+		rebuilt, err = s.refreshEval(evalCtx, now)
+	} else {
+		rebuilt, err = s.evalCache.RefreshIfStale(evalCtx, s.store, now)
+	}
 	if err != nil {
 		if !s.stopping() {
 			s.logger.Warn().
