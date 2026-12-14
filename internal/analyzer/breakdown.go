@@ -138,15 +138,13 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 	}
 
 	vigStackFired := hasExplanationCode(review.Parlay.Rows, explanationVigStack)
+	out.HasVigDrag = (hasImplied && out.ImpliedCombinedProb-out.FairCombinedProb >= vigDragMinDiff) || vigStackFired
 	if hasImplied && (math.Abs(out.ImpliedCombinedProb-out.FairCombinedProb) >= vigDragMinDiff || vigStackFired) {
-		out.HasVigDrag = true
 		out.VigNote = fmt.Sprintf(
 			"Fair %s · Book implied %s",
 			formatBreakdownPct(out.FairCombinedProb),
 			formatBreakdownPct(out.ImpliedCombinedProb),
 		)
-	} else if vigStackFired {
-		out.HasVigDrag = true
 	}
 
 	return out

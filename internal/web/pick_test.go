@@ -5323,6 +5323,24 @@ func TestPickSwapRendersDashedBeforeAfterChancePreview(t *testing.T) {
 	assert.Contains(t, body, "Before ")
 	assert.Contains(t, body, "After ")
 	assert.Contains(t, body, `data-swap-delta-dashed`)
+
+	// Improving swap: replacing a leg with a heavier favorite (-400, 80%) raises
+	// combined hit chance; the solid bar must stop at Before (DeltaLeftPct) so the
+	// dashed gain segment renders over the empty track.
+	improveRec := httptest.NewRecorder()
+	improvePath := fmt.Sprintf(
+		"/slips/%d/pick/swap?game_id=%s&market=TOTAL&side=OVER&line=47.5&odds=-400&text=Over+47.5",
+		fixture.slip.ID,
+		url.QueryEscape(game.ID),
+	)
+	fixture.handler.ServeHTTP(improveRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, improvePath, nil))
+	require.Equal(t, http.StatusOK, improveRec.Code, improveRec.Body.String())
+	improveBody := html.UnescapeString(improveRec.Body.String())
+
+	assert.Contains(t, improveBody, "Before 31% → After 48%")
+	assert.Contains(t, improveBody, `style="width: 31.4%; background-color: var(--chance-2-border);"`)
+	assert.Contains(t, improveBody, `style="left: 31.4%; width: 16.6%; border-color: var(--chance-2-border);"`)
+	assert.Contains(t, improveBody, `data-swap-delta-dashed`)
 }
 
 func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {

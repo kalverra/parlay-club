@@ -4298,9 +4298,9 @@
           <text x="{{printf "%.1f" $n.X}}" y="92" text-anchor="{{if eq $n.Index (len $.Waterfall.Nodes)}}end{{else}}middle{{end}}" font-size="8" fill="currentColor" class="text-ink-subtle">{{$n.ShortLabel}}</text>
         {{end}}
       </svg>
-      {{if or (and .Waterfall.HasVigDrag .Waterfall.VigNote) .Waterfall.SteepestNote}}
+      {{if or .Waterfall.VigNote .Waterfall.SteepestNote}}
         <div class="mt-1.5 space-y-1 text-[11px] text-ink-muted" data-waterfall-drivers>
-          {{if and .Waterfall.HasVigDrag .Waterfall.VigNote}}
+          {{if .Waterfall.VigNote}}
             <span class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-ink" data-waterfall-vig>{{.Waterfall.VigNote}}</span>
           {{end}}
           {{if .Waterfall.SteepestNote}}
@@ -4591,7 +4591,7 @@
               <span class="relative block h-1.5 w-full overflow-hidden rounded-full bg-surface">
                 <span
                   class="absolute inset-y-0 left-0 rounded-full"
-                  style="width: {{printf "%.1f" .SwapPreview.AfterProbPct}}%; background-color: var(--chance-{{.SwapPreview.AfterBand}}-border);"
+                  style="width: {{printf "%.1f" .SwapPreview.DeltaLeftPct}}%; background-color: var(--chance-{{.SwapPreview.AfterBand}}-border);"
                 ></span>
                 {{if gt .SwapPreview.DeltaWidthPct 0.0}}
                   <span

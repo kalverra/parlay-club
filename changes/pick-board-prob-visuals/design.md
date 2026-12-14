@@ -154,3 +154,7 @@ Risk: low (purely visual enhancement verified by `internal/web/pick_test.go` and
       hit-chance meter to priced pick-board option cells in `web/templates/partials.html` (updating
       `web/tailwind/input.css` and rebuilding `web/static/app.css` if needed), with assertions in
       `internal/web/pick_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

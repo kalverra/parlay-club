@@ -111,6 +111,34 @@ func TestBuildChanceBreakdownTwoLegsFairVsImplied(t *testing.T) {
 	assertValueCopy(t, "vig note", got.VigNote)
 }
 
+func TestBuildChanceBreakdownBetterThanFairLeavesHasVigDragFalse(t *testing.T) {
+	t.Parallel()
+
+	legs := []Leg{
+		{ID: 1, GameID: "kc-buf", Market: marketML, Team: "KC", Side: "TEAM", Odds: -110},
+	}
+	key := sharpKeyForLeg(legs[0])
+	games := map[string]Game{
+		"kc-buf": {
+			ID:   "kc-buf",
+			Home: "KC",
+			Away: "BUF",
+			Sharp: map[SharpKey]SharpQuote{
+				key: {FairProb: 0.60, BookCount: 4, Tier: sharpTier1},
+			},
+		},
+	}
+
+	review := ReviewSlip(legs, games)
+	got := BuildChanceBreakdown(legs, review)
+
+	assert.Greater(t, got.FairCombinedProb, got.ImpliedCombinedProb)
+	assert.False(t, got.HasVigDrag, "better-than-fair price must not flag HasVigDrag")
+	assert.Contains(t, got.VigNote, "Fair ")
+	assert.Contains(t, got.VigNote, "Book implied ")
+	assertValueCopy(t, "better-than-fair vig note", got.VigNote)
+}
+
 func TestBuildChanceBreakdownSixLegsWithLintsAndUnpriced(t *testing.T) {
 	t.Parallel()
 
