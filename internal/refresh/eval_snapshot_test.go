@@ -12,6 +12,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 )
 
 type gatedScoreboard struct {
@@ -131,8 +132,8 @@ func TestKickRefreshesEvalSnapshotOnFinalGameAndNFLverseUpdate(t *testing.T) {
 	assert.Equal(t, snap3.Watermark, snap4.Watermark)
 	assert.Equal(t, snap3.ComputedAt, snap4.ComputedAt)
 
-	// Advance past nflverse game-day staleness (6h) while last sync was before
-	// the post-final cutoff, so nflverse syncs and updates the watermark.
+	// Advance past nflverse game-day staleness (6h) with no alias changes:
+	// nflverse syncs, but the eval watermark and snapshot must stay unchanged.
 	clock.Advance(7 * time.Hour)
 	service.Kick()
 	service.wait()
@@ -141,17 +142,35 @@ func TestKickRefreshesEvalSnapshotOnFinalGameAndNFLverseUpdate(t *testing.T) {
 	snap5, ok, err := evalCache.Get(t.Context(), store)
 	require.NoError(t, err)
 	require.True(t, ok)
-	assert.NotEqual(t, snap4.Watermark, snap5.Watermark)
-	assert.Equal(t, clock.Now().UTC(), snap5.ComputedAt)
+	assert.Equal(t, snap4.Watermark, snap5.Watermark)
+	assert.Equal(t, snap4.ComputedAt, snap5.ComputedAt)
+
+	// Introduce a new player alias and advance past the Tuesday post-final
+	// nflverse cutoff so nflverse syncs again; now the alias addition must
+	// advance the watermark and rebuild.
+	nflv.players = []nflverse.Player{
+		{ESPNID: "3139477", DisplayName: "Patrick Mahomes"},
+	}
+	prevCalls := nflv.calls
+	clock.Advance(48 * time.Hour)
+	service.Kick()
+	service.wait()
+
+	assert.Greater(t, nflv.calls, prevCalls)
+	snap6, ok, err := evalCache.Get(t.Context(), store)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.NotEqual(t, snap5.Watermark, snap6.Watermark)
+	assert.Equal(t, clock.Now().UTC(), snap6.ComputedAt)
 
 	// One more Kick right after nflverse sync must be a no-op for the snapshot.
 	clock.Advance(20 * time.Minute)
 	service.Kick()
 	service.wait()
 
-	snap6, ok, err := evalCache.Get(t.Context(), store)
+	snap7, ok, err := evalCache.Get(t.Context(), store)
 	require.NoError(t, err)
 	require.True(t, ok)
-	assert.Equal(t, snap5.Watermark, snap6.Watermark)
-	assert.Equal(t, snap5.ComputedAt, snap6.ComputedAt)
+	assert.Equal(t, snap6.Watermark, snap7.Watermark)
+	assert.Equal(t, snap6.ComputedAt, snap7.ComputedAt)
 }

@@ -20,26 +20,30 @@ type EvalSnapshotRow struct {
 	ComputedAt  time.Time
 }
 
-// EvalWatermark returns a compact fingerprint of settled game, nflverse, and
-// archived boxscore state so background refreshes can detect stale snapshots
-// without scanning the archive.
+// EvalWatermark returns a compact fingerprint of settled game, player alias,
+// and archived boxscore state so background refreshes can detect stale
+// snapshots without scanning the archive.
 //
-// The ESPN component scopes to final games and uses MAX(id), not COUNT(*):
-// upcoming-game summary refreshes must not invalidate the settled eval
-// snapshot, while a replaced final summary row keeps the same count and takes a
-// larger row id.
+// The alias component fingerprints nflverse_player_aliases by row count and max
+// primary key rather than sync_state timestamps so no-op nflverse syncs do not
+// invalidate the snapshot. The ESPN component scopes to final games and uses
+// MAX(id), not COUNT(*): upcoming-game summary refreshes must not invalidate
+// the settled eval snapshot, while a replaced final summary row keeps the same
+// count and takes a larger row id.
 func (s *Store) EvalWatermark(ctx context.Context) (string, error) {
 	var (
-		finalCount      int
-		maxFinalID      string
-		nflverseFetched string
-		espnSummaryID   int64
+		finalCount    int
+		maxFinalID    string
+		aliasCount    int
+		maxAliasKey   string
+		espnSummaryID int64
 	)
 	err := s.readConn().QueryRowContext(ctx, `
 		SELECT
 			(SELECT COUNT(*) FROM games WHERE status = ?),
 			COALESCE((SELECT MAX(id) FROM games WHERE status = ?), ''),
-			COALESCE((SELECT MAX(fetched_at) FROM sync_state WHERE source LIKE 'nflverse:season:%'), ''),
+			(SELECT COUNT(*) FROM nflverse_player_aliases),
+			COALESCE((SELECT MAX(espn_id || ':' || norm_name) FROM nflverse_player_aliases), ''),
 			COALESCE((
 				SELECT MAX(r.id)
 				FROM api_responses r
@@ -48,15 +52,16 @@ func (s *Store) EvalWatermark(ctx context.Context) (string, error) {
 				  AND r.key >= 'espn:summary:' AND r.key < 'espn:summary;'
 			), 0)`,
 		GameFinal, GameFinal, GameFinal,
-	).Scan(&finalCount, &maxFinalID, &nflverseFetched, &espnSummaryID)
+	).Scan(&finalCount, &maxFinalID, &aliasCount, &maxAliasKey, &espnSummaryID)
 	if err != nil {
 		return "", fmt.Errorf("eval watermark: %w", err)
 	}
 	return fmt.Sprintf(
-		"final=%d:%s|nflverse=%s|espn=%d",
+		"final=%d:%s|aliases=%d:%s|espn=%d",
 		finalCount,
 		maxFinalID,
-		nflverseFetched,
+		aliasCount,
+		maxAliasKey,
 		espnSummaryID,
 	), nil
 }

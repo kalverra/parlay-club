@@ -74,11 +74,48 @@ func TestEvalWatermarkChangesOnSettledInputs(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotEqual(t, wm0, wmFinal)
 
-	// Recording an nflverse season sync must change the watermark.
+	// Recording an nflverse season sync without alias changes must NOT change
+	// the watermark, even when fetched_at advances.
 	require.NoError(t, store.RecordSync(ctx, "nflverse:season:2025", time.Date(2025, 9, 9, 12, 0, 0, 0, time.UTC), nil))
-	wmNflverse, err := store.EvalWatermark(ctx)
+	wmNflverseSync, err := store.EvalWatermark(ctx)
 	require.NoError(t, err)
-	assert.NotEqual(t, wmFinal, wmNflverse)
+	assert.Equal(t, wmFinal, wmNflverseSync)
+
+	require.NoError(
+		t,
+		store.RecordSync(ctx, "nflverse:season:2025", time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC), nil),
+	)
+	wmNflverseSync2, err := store.EvalWatermark(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, wmFinal, wmNflverseSync2)
+
+	// Adding a new player alias must change the watermark; re-upserting the
+	// same alias must leave it unchanged.
+	changed, err := store.UpsertNFLversePlayerAliases(ctx, []db.NFLversePlayerAlias{
+		{
+			ESPNID:    "3139477",
+			NormName:  "patrick mahomes",
+			UpdatedAt: time.Date(2025, 9, 9, 12, 0, 0, 0, time.UTC),
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	wmAlias, err := store.EvalWatermark(ctx)
+	require.NoError(t, err)
+	assert.NotEqual(t, wmFinal, wmAlias)
+
+	changed, err = store.UpsertNFLversePlayerAliases(ctx, []db.NFLversePlayerAlias{
+		{
+			ESPNID:    "3139477",
+			NormName:  "patrick mahomes",
+			UpdatedAt: time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC),
+		},
+	})
+	require.NoError(t, err)
+	assert.False(t, changed)
+	wmAliasRepeat, err := store.EvalWatermark(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, wmAlias, wmAliasRepeat)
 
 	// Archiving an espn:summary:* response must change the watermark.
 	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
@@ -92,7 +129,7 @@ func TestEvalWatermarkChangesOnSettledInputs(t *testing.T) {
 	}))
 	wmEspn, err := store.EvalWatermark(ctx)
 	require.NoError(t, err)
-	assert.NotEqual(t, wmNflverse, wmEspn)
+	assert.NotEqual(t, wmAlias, wmEspn)
 }
 
 func TestEvalWatermarkAdvancesOnSummaryReplacement(t *testing.T) {
