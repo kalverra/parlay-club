@@ -1255,6 +1255,13 @@ func newLeaseManager(ctx context.Context, holder string) (*lease.Manager, bool, 
 	if !strings.HasPrefix(replicaURL, "gs://") {
 		return nil, false, nil
 	}
+	if strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV"))) != "prod" &&
+		strings.TrimSpace(os.Getenv("ALLOW_GCS_LEASE")) != "1" {
+		return nil, false, fmt.Errorf(
+			"refusing GCS writer lease %s when APP_ENV!=prod (set ALLOW_GCS_LEASE=1 to override)",
+			replicaURL,
+		)
+	}
 	bucket, object, err := lease.ParseGCSReplicaURL(replicaURL)
 	if err != nil {
 		return nil, false, err
@@ -1268,10 +1275,28 @@ func newLeaseManager(ctx context.Context, holder string) (*lease.Manager, bool, 
 }
 
 func newHolderID() string {
-	host, _ := os.Hostname()
+	prefix := strings.TrimSpace(os.Getenv("K_REVISION"))
+	if prefix == "" {
+		host, _ := os.Hostname()
+		prefix = strings.TrimSpace(host)
+	}
+	if prefix == "" {
+		prefix = "unknown"
+	}
 	var buf [6]byte
 	_, _ = rand.Read(buf[:])
-	return fmt.Sprintf("%s-%d-%s", host, os.Getpid(), hex.EncodeToString(buf[:]))
+	return fmt.Sprintf("%s-%d-%s", prefix, os.Getpid(), hex.EncodeToString(buf[:]))
+}
+
+func newLeaseWaitLogger(w io.Writer) func(lease.Record) {
+	return func(rec lease.Record) {
+		_, _ = fmt.Fprintf(
+			w,
+			"parlay-club: lease held by %s until %s; waiting\n",
+			rec.Holder,
+			rec.ExpiresAt.UTC().Format(time.RFC3339),
+		)
+	}
 }
 
 func runLeaseAcquire() error {
@@ -1282,6 +1307,7 @@ func runLeaseAcquire() error {
 	if err != nil || !enabled {
 		return err
 	}
+	mgr.OnWait = newLeaseWaitLogger(os.Stderr)
 	st, err := mgr.Acquire(ctx, lease.DefaultAcquireWait, lease.DefaultPollInterval)
 	if err != nil {
 		return err

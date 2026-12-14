@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/retry"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/lease"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
@@ -2118,4 +2120,105 @@ func TestIngestClientRetryIsolationAndTimeouts(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, int32(1), fallbackAttempts.Load(), "metered fallback odds client must not retry")
 	})
+}
+
+func TestNewHolderID(t *testing.T) {
+	t.Run("prefers K_REVISION over hostname", func(t *testing.T) {
+		t.Setenv("K_REVISION", "parlay-club-00042-abc")
+		got := newHolderID()
+		prefix := fmt.Sprintf("parlay-club-00042-abc-%d-", os.Getpid())
+		assert.True(t, strings.HasPrefix(got, prefix), "got %q, want prefix %q", got, prefix)
+		assert.Len(t, strings.TrimPrefix(got, prefix), 12)
+	})
+
+	t.Run("falls back to hostname when K_REVISION is empty", func(t *testing.T) {
+		t.Setenv("K_REVISION", "   ")
+		host, _ := os.Hostname()
+		wantHost := strings.TrimSpace(host)
+		if wantHost == "" {
+			wantHost = "unknown"
+		}
+		got := newHolderID()
+		prefix := fmt.Sprintf("%s-%d-", wantHost, os.Getpid())
+		assert.True(t, strings.HasPrefix(got, prefix), "got %q, want prefix %q", got, prefix)
+		assert.Len(t, strings.TrimPrefix(got, prefix), 12)
+	})
+}
+
+func TestNewLeaseManagerEnvGuard(t *testing.T) {
+	t.Run("disabled when no gs replica configured", func(t *testing.T) {
+		t.Setenv("LITESTREAM_REPLICA_URL", "")
+		t.Setenv("LITESTREAM_BUCKET", "")
+		t.Setenv("APP_ENV", "dev")
+		t.Setenv("ALLOW_GCS_LEASE", "")
+
+		mgr, enabled, err := newLeaseManager(t.Context(), "holder-1")
+		require.NoError(t, err)
+		assert.False(t, enabled)
+		assert.Nil(t, mgr)
+	})
+
+	t.Run("rejects gs replica when APP_ENV is dev without override", func(t *testing.T) {
+		t.Setenv("LITESTREAM_REPLICA_URL", "gs://my-bucket/parlay.db")
+		t.Setenv("LITESTREAM_BUCKET", "")
+		t.Setenv("APP_ENV", "dev")
+		t.Setenv("ALLOW_GCS_LEASE", "")
+
+		mgr, enabled, err := newLeaseManager(t.Context(), "holder-1")
+		require.Error(t, err)
+		assert.False(t, enabled)
+		assert.Nil(t, mgr)
+		assert.Contains(t, err.Error(), "ALLOW_GCS_LEASE=1")
+	})
+
+	t.Run("rejects bucket-derived gs replica when APP_ENV is unset", func(t *testing.T) {
+		t.Setenv("LITESTREAM_REPLICA_URL", "")
+		t.Setenv("LITESTREAM_BUCKET", "my-bucket")
+		t.Setenv("APP_ENV", "")
+		t.Setenv("ALLOW_GCS_LEASE", "")
+
+		mgr, enabled, err := newLeaseManager(t.Context(), "holder-1")
+		require.Error(t, err)
+		assert.False(t, enabled)
+		assert.Nil(t, mgr)
+	})
+
+	t.Run("allows gs replica when APP_ENV is prod", func(t *testing.T) {
+		t.Setenv("LITESTREAM_REPLICA_URL", "gs://my-bucket/parlay.db")
+		t.Setenv("LITESTREAM_BUCKET", "")
+		t.Setenv("APP_ENV", "prod")
+		t.Setenv("ALLOW_GCS_LEASE", "")
+
+		mgr, enabled, err := newLeaseManager(t.Context(), "holder-1")
+		require.NoError(t, err)
+		assert.True(t, enabled)
+		assert.NotNil(t, mgr)
+	})
+
+	t.Run("allows gs replica in non-prod when ALLOW_GCS_LEASE=1", func(t *testing.T) {
+		t.Setenv("LITESTREAM_REPLICA_URL", "gs://my-bucket/parlay.db")
+		t.Setenv("LITESTREAM_BUCKET", "")
+		t.Setenv("APP_ENV", "dev")
+		t.Setenv("ALLOW_GCS_LEASE", "1")
+
+		mgr, enabled, err := newLeaseManager(t.Context(), "holder-1")
+		require.NoError(t, err)
+		assert.True(t, enabled)
+		assert.NotNil(t, mgr)
+	})
+}
+
+func TestNewLeaseWaitLogger(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	fn := newLeaseWaitLogger(&buf)
+	ts := time.Date(2026, 12, 14, 17, 0, 0, 0, time.UTC)
+	fn(lease.Record{
+		Holder:    "parlay-club-00041-xyz-10-abcdef123456",
+		ExpiresAt: ts,
+	})
+	assert.Equal(t,
+		"parlay-club: lease held by parlay-club-00041-xyz-10-abcdef123456 until 2026-12-14T17:00:00Z; waiting\n",
+		buf.String(),
+	)
 }

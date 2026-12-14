@@ -145,7 +145,7 @@ Complexity: low (localized env checks in `cmd/server/main.go` and doc updates)
 Risk: medium (misconfigured `APP_ENV` check could block legitimate prod boots if not tested carefully; unit tests verify
 prod, non-prod, and `ALLOW_GCS_LEASE=1` paths)
 
-- [ ] Update `cmd/server/main.go` so `newHolderID()` prefers `K_REVISION` over `os.Hostname()`, `runLeaseAcquire` logs
+- [x] Update `cmd/server/main.go` so `newHolderID()` prefers `K_REVISION` over `os.Hostname()`, `runLeaseAcquire` logs
   waiting holder details via `mgr.OnWait`, and `newLeaseManager` rejects `gs://` replicas when `APP_ENV != "prod"`
   unless `ALLOW_GCS_LEASE=1`. Add unit tests in `cmd/server/main_test.go`.
 - [ ] Update `docs/concepts/persistence.md` and `docs/runbooks/deploy.md` to reflect the 50-second acquire wait,
