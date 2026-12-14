@@ -1324,3 +1324,190 @@ func TestLoadSlipSignalsScopesOddsToSlipGames(t *testing.T) {
 	assert.Equal(t, allWeekGames[g1.ID].Quotes, scopedGames[g1.ID].Quotes)
 	assert.Equal(t, allWeekGames[g2.ID].SharpByLine, scopedGames[g2.ID].SharpByLine)
 }
+
+func TestLoadSignalsReusesOddsForWeekCache(t *testing.T) {
+	t.Parallel()
+
+	store, database := dbtest.OpenStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 6)
+	require.NoError(t, err)
+	g1, err := store.UpsertGame(ctx, db.Game{
+		ID:       "g1",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(48 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	g2, err := store.UpsertGame(ctx, db.Game{
+		ID:       "g2",
+		WeekID:   week.ID,
+		HomeTeam: "KC",
+		AwayTeam: "BAL",
+		Kickoff:  now.Add(51 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -145, FetchedAt: now},
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 125, FetchedAt: now},
+		{GameID: g1.ID, Book: "fanduel", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -140, FetchedAt: now},
+		{GameID: g1.ID, Book: "fanduel", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 120, FetchedAt: now},
+		{
+			GameID: g2.ID, Book: "lowvig", MarketType: "SPREAD", Team: "KC", Side: "TEAM",
+			Line: new(-3.5), Price: -108, FetchedAt: now,
+		},
+		{
+			GameID: g2.ID, Book: "lowvig", MarketType: "SPREAD", Team: "BAL", Side: "TEAM",
+			Line: new(3.5), Price: -112, FetchedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	// Warm the OddsForWeek cache, then drop the odds table so any uncached SQLite
+	// scan fails.
+	cached, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, cached, 6)
+	_, err = database.ExecContext(ctx, `DROP TABLE odds`)
+	require.NoError(t, err)
+
+	slipLegs := []db.Leg{
+		{ID: 1, UserID: 1, GameID: new(g1.ID), MarketType: "ML", Team: new("BUF"), Selection: "BUF ML", Odds: -140},
+	}
+	slipGames, _ := analyzer.LoadSlipSignals(ctx, store, now, week.ID, []db.Game{g1}, slipLegs)
+	require.Len(t, slipGames, 1)
+	assert.Contains(t, slipGames[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
+	assert.Contains(
+		t,
+		slipGames[g1.ID].Quotes,
+		analyzer.SharpLineKey{MarketType: "ML", Team: "BUF", Side: "TEAM"},
+	)
+
+	boardGames, _ := analyzer.LoadBoardSignals(ctx, store, now, week.ID, []db.Game{g1, g2}, nil)
+	require.Len(t, boardGames, 2)
+	assert.Contains(t, boardGames[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
+	assert.Contains(
+		t,
+		boardGames[g2.ID].SharpByLine,
+		analyzer.SharpLineKey{
+			MarketType: "SPREAD", Team: "KC", Side: "TEAM",
+			HasLine:    true,
+			LineScaled: -3500000,
+		},
+	)
+}
+
+func TestLoadSignalsTargetsActivePlayerWeeksAndCrossWeekFallback(t *testing.T) {
+	t.Parallel()
+
+	store := openSignalTestStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+
+	week6, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 6)
+	require.NoError(t, err)
+	week7, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 7)
+	require.NoError(t, err)
+
+	g1, err := store.UpsertGame(ctx, db.Game{
+		ID: "g1", WeekID: week6.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		Kickoff: now.Add(48 * time.Hour), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+	gOtherWeek, err := store.UpsertGame(ctx, db.Game{
+		ID: "g_w7", WeekID: week7.ID, HomeTeam: "KC", AwayTeam: "BAL",
+		Kickoff: now.Add(7 * 24 * time.Hour), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, store.RecordSync(ctx, analyzer.NFLverseSource(2026), now, nil))
+	_, err = store.UpsertNFLverseTeamWeeks(ctx, []db.NFLverseTeamWeek{
+		{
+			Season:     2026,
+			SeasonType: nflverse.SeasonTypeRegular,
+			WeekNum:    5,
+			Team:       "BUF",
+			OffPassEPA: 0.15,
+			UpdatedAt:  now,
+		},
+		{
+			Season: 2026, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 5, Team: "MIA",
+			DefPassEPAAllowed: 0.10, UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	_, err = store.UpsertNFLversePlayerWeeks(ctx, []db.NFLversePlayerWeek{
+		{
+			ESPNID: "p1", Season: 2026, SeasonType: nflverse.SeasonTypeRegular,
+			WeekNum: 5, Team: "BUF", Position: "WR", OffensePct: 0.90, TargetShare: 0.30, WOPR: 0.60, UpdatedAt: now,
+		},
+		{
+			ESPNID: "p1", Season: 2026, SeasonType: nflverse.SeasonTypeRegular,
+			WeekNum: 4, Team: "BUF", Position: "WR", OffensePct: 0.80, TargetShare: 0.24, WOPR: 0.50, UpdatedAt: now,
+		},
+		{
+			ESPNID: "p1", Season: 2026, SeasonType: nflverse.SeasonTypeRegular,
+			WeekNum: 3, Team: "BUF", Position: "WR", OffensePct: 0.70, TargetShare: 0.21, WOPR: 0.40, UpdatedAt: now,
+		},
+		// Unrelated player in the same season should not appear in stats.
+		{
+			ESPNID: "p_other", Season: 2026, SeasonType: nflverse.SeasonTypeRegular,
+			WeekNum: 5, Team: "KC", Position: "RB", OffensePct: 0.95, TargetShare: 0.15, WOPR: 0.30, UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -140, FetchedAt: now},
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 120, FetchedAt: now},
+		{
+			GameID:     gOtherWeek.ID,
+			Book:       "pinnacle",
+			MarketType: "ML",
+			Team:       "KC",
+			Side:       "TEAM",
+			Price:      -160,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     gOtherWeek.ID,
+			Book:       "pinnacle",
+			MarketType: "ML",
+			Team:       "BAL",
+			Side:       "TEAM",
+			Price:      140,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	playerID := "p1"
+	legs := []db.Leg{{
+		ID: 1, UserID: 1, GameID: new(g1.ID), MarketType: "REC_YDS",
+		PlayerID: &playerID, Selection: "Player O50.5", Odds: -110,
+	}}
+	_, stats := analyzer.LoadSlipSignals(ctx, store, now, week6.ID, []db.Game{g1}, legs)
+	require.Contains(t, stats, "p1")
+	assert.NotContains(t, stats, "p_other")
+	assert.Equal(t, "WR", stats["p1"].Position)
+	expectedUsage := analyzer.LoadPlayerUsageForIDs(ctx, store, []string{"p1"}, 2026, nflverse.SeasonTypeRegular)
+	assert.Equal(t, expectedUsage["p1"], stats["p1"].Usage)
+
+	// Cross-week games fall back to OddsForGames so gOtherWeek still gets sharp benchmarks.
+	crossGames, _ := analyzer.LoadBoardSignals(ctx, store, now, week6.ID, []db.Game{g1, gOtherWeek}, nil)
+	require.Len(t, crossGames, 2)
+	assert.Contains(t, crossGames[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
+	assert.Contains(t, crossGames[gOtherWeek.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "KC", Side: "TEAM"})
+
+	// Non-positive weekID also falls back to OddsForGames.
+	noWeekGames, _ := analyzer.LoadBoardSignals(ctx, store, now, 0, []db.Game{g1}, nil)
+	require.Len(t, noWeekGames, 1)
+	assert.Contains(t, noWeekGames[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
+}

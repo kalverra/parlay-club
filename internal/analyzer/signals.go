@@ -706,10 +706,9 @@ func loadSignals(
 			teamEPA = profiles
 			if len(athleteIDs) > 0 {
 				seasonTypes := NFLverseSeasonTypes(week.SeasonType)
-				if allRows, err := store.NFLversePlayerWeeksForSeasonTypes(
-					ctx, week.Season, seasonTypes...,
-				); err == nil && len(allRows) > 0 {
-					byPlayer := groupNFLverseRowsByPlayer(allRows)
+				if byPlayer, err := store.NFLversePlayerWeeksForPlayersTypes(
+					ctx, athleteIDs, week.Season, seasonTypes...,
+				); err == nil && len(byPlayer) > 0 {
 					usageByPlayer = make(map[string]*PlayerUsage, len(athleteIDs))
 					for _, id := range athleteIDs {
 						ordered := sortPlayerWeeksDesc(byPlayer[id])
@@ -741,11 +740,7 @@ func loadSignals(
 	var sharpLineByGame map[string]map[SharpLineKey]SharpQuote
 	var quotesByGame map[string]map[SharpLineKey]MarketQuote
 	if len(games) > 0 {
-		gameIDs := make([]string, 0, len(games))
-		for _, g := range games {
-			gameIDs = append(gameIDs, g.ID)
-		}
-		if loaded, err := store.OddsForGames(ctx, gameIDs); err == nil {
+		if loaded, err := loadGamesOdds(ctx, store, weekID, games); err == nil {
 			sharpByGame = BuildSharpBenchmarks(loaded)
 			sharpLineByGame = BuildSharpLineBenchmarks(loaded)
 			quotesByGame = BuildMarketQuotes(loaded)
@@ -788,6 +783,42 @@ func loadSignals(
 		}
 	}
 	return gamesByID, stats
+}
+
+func loadGamesOdds(ctx context.Context, store *db.Store, weekID int64, games []db.Game) ([]db.Odds, error) {
+	wantGame := make(map[string]struct{}, len(games))
+	allSameWeek := weekID > 0
+	for _, g := range games {
+		wantGame[g.ID] = struct{}{}
+		if g.WeekID != weekID {
+			allSameWeek = false
+		}
+	}
+	if allSameWeek {
+		weekOdds, err := store.OddsForWeek(ctx, weekID)
+		if err != nil {
+			return nil, err
+		}
+		return filterOddsByGameID(weekOdds, wantGame), nil
+	}
+	gameIDs := make([]string, 0, len(games))
+	for _, g := range games {
+		gameIDs = append(gameIDs, g.ID)
+	}
+	return store.OddsForGames(ctx, gameIDs)
+}
+
+func filterOddsByGameID(rows []db.Odds, wantGame map[string]struct{}) []db.Odds {
+	if len(rows) == 0 || len(wantGame) == 0 {
+		return nil
+	}
+	var filtered []db.Odds
+	for _, row := range rows {
+		if _, ok := wantGame[row.GameID]; ok {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
 }
 
 // LoadGameSignals loads fresh nflverse team defense profiles and player usage
