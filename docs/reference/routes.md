@@ -34,10 +34,7 @@ sign-in.
 | `RequireUser` | A missing, tampered, expired, inactive, or unknown session      | `/login`, or `HX-Redirect` for HTMX |
 | `Scope`       | Nothing for a valid session; a user with no group gets a 500    | —                                 |
 
-`CSRF` exempts three writes: two plain forms, `POST /logout` and `POST /dev/login`, plus `POST /client-timing`. The
-beacon is the one non-form exemption: `navigator.sendBeacon` cannot set `HX-Request`, so the browser tap telemetry posts
-without it. The route still runs through `RequireUser` and `Scope`, reads no store, changes no state, and caps its body,
-so the exemption cannot make anything happen. Every other write must come from HTMX.
+`CSRF` exempts `POST /logout`, `POST /dev/login`, and `POST /client-timing`; [Access](../concepts/access.md) says why.
 
 `Scope` picks the active group and puts it on the request context. Handlers read it instead of taking a group id in the
 path. A group or slip outside the person's membership answers 404, the same as a missing one. A slip or week in another
@@ -626,6 +623,9 @@ the metric or the weekly digest.
 | `duration_ms`    | Required. The tap-to-paint measurement. |
 | `request_ms`, `response_start_ms`, `response_download_ms`, `dom_content_loaded_ms`, `load_ms`, `fcp_ms` | Optional phases. Each must be finite, nonnegative, and at most 120000. An absent phase is omitted from the log. |
 
+The route allowlist lives in `web/static/app.js`, `clientTimingRoutes` in `internal/web/client_timing.go`, and
+`CLIENT_TIMING_ROUTES` in `scripts/weekly-stats.py`. Change all three together; the drift tests fail otherwise.
+
 The handler reads no database and changes no application state. Its log line carries the kind, canonical route, basis,
 and the supplied numbers, never the user, a raw URL, a query string, or element text. The beacon's own HTTP request is a
 noise route, so its request log stays at Debug while the sample itself is Info.
@@ -684,7 +684,7 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | 303  | A plain form redirect or landing redirect, such as create slip, save profile, logout, joining a group, or the one-group landing. |
 | 400  | A malformed form body, a bug report validation error, a refused client timing beacon, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
-| 403  | A non-GET request without `HX-Request: true`. |
+| 403  | A non-GET request without `HX-Request: true`, outside the exempt writes. |
 | 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/research/bet`; or either internal post when its token is empty. |
 | 422  | A fixable rule refusal or form error. The body is the short message shown in the form. |
 | 500  | An unexpected store or render failure, a signed-in user with no group, a failed `RunPrefill` pass, or a failed reminder fire. |

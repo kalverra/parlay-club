@@ -212,14 +212,15 @@ rm -rf data
 ## Benchmarks and profiling
 
 Run the prod-scale benchmarks (`14` games, `15,500` odds rows, `2,100` roster rows) across `internal/board`,
-`internal/db`, and `internal/web`:
+`internal/db`, `internal/web`, and `internal/analyzer`:
 
 ```sh
 mise run bench
 ```
 
-That runs `go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web`. To focus on a single
-benchmark, pass `-bench` to `go test` directly:
+That runs `go test -run='^$' -bench=. -benchmem ./internal/board ./internal/db ./internal/web ./internal/analyzer`,
+including the board-signal loader (`BenchmarkLoadBoardSignals`). To focus on a single benchmark, pass `-bench` to
+`go test` directly:
 
 ```sh
 go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
@@ -228,23 +229,26 @@ go test -run='^$' -bench=BenchmarkBuild -benchmem ./internal/board
 ### Compare a change before and after
 
 A benchmark answers "did this change the cost of a request?" not "is this fast enough?". One run is noise, so take the
-baseline before you touch code, rerun the identical command after, and let `benchstat` compare the two.
+baseline before you touch code, rerun the identical commands after, and let `benchstat` compare the two. These cover the
+tap paths (pick board, slate, detail, game tap, group list, group overview) and the signal loader:
 
 ```sh
 # Before the change: six runs per benchmark, one line per run.
-go test -run='^$' -bench=. -benchmem -count=6 ./internal/... > /tmp/bench-before.txt
+{
+  go test -run='^$' -bench='Benchmark(PickBoard|PickSlate|PickDetail|PickResultsGameTap|Home|GroupWeek)$' \
+    -benchmem -count=6 ./internal/web
+  go test -run='^$' -bench='BenchmarkLoadBoardSignals$' -benchmem -count=6 ./internal/analyzer
+} > "$TMPDIR/bench-before.txt"
 
-# After the change: same command, same machine, same Go toolchain.
-go test -run='^$' -bench=. -benchmem -count=6 ./internal/... > /tmp/bench-after.txt
+# After the change: the same commands, same machine, same Go toolchain, into bench-after.txt.
 
-benchstat /tmp/bench-before.txt /tmp/bench-after.txt
+benchstat "$TMPDIR/bench-before.txt" "$TMPDIR/bench-after.txt"
 ```
 
 `-count=6` gives `benchstat` enough samples to report a median and a variation range; `mise run bench` runs each
-benchmark once, which is right for a quick look. If `benchstat` is missing, install it with
-`go install golang.org/x/perf/cmd/benchstat@latest`. Keep the raw output and record the commit, `go version`,
+benchmark once, which is right for a quick look. `mise install` provides `benchstat`. Record the commit, `go version`,
 `GOOS/GOARCH`, and CPU model beside any numbers you keep, so a later reader can tell a real change from a different
-machine. A change that claims a speedup keeps its baseline in `changes/<slug>/benchmark-baseline.txt`.
+machine. Put the summary in the PR description or the ADR.
 
 Do not compare numbers across machines, Go versions, or a laptop on battery versus plugged in. Those move `ns/op` more
 than most changes do. Production tap latency comes from Cloud Logging and the dashboard rather than this harness; see
