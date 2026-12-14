@@ -266,6 +266,8 @@ func TestAcquire(t *testing.T) {
 			state, err := mgr.Acquire(context.Background(), 25*time.Millisecond, 5*time.Millisecond)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
+				assert.Contains(t, err.Error(), "holder=inst-a")
+				assert.Contains(t, err.Error(), "expires_at=2026-11-30T15:00:30Z")
 				return
 			}
 			require.NoError(t, err)
@@ -273,6 +275,59 @@ func TestAcquire(t *testing.T) {
 			assert.Equal(t, tc.wantGen, state.Generation)
 		})
 	}
+
+	t.Run("OnWait fires once per holder change", func(t *testing.T) {
+		t.Parallel()
+
+		gcs := &fakeGCS{
+			exists:     true,
+			generation: 4,
+		}
+		gcs.body, _ = json.Marshal(lease.Record{
+			Holder:    "inst-a",
+			ExpiresAt: now.Add(30 * time.Second),
+		})
+		gcs.onRead = func(reads int) {
+			switch reads {
+			case 2:
+				// Same holder renews: should not re-trigger OnWait.
+				gcs.generation = 5
+				gcs.body, _ = json.Marshal(lease.Record{
+					Holder:    "inst-a",
+					ExpiresAt: now.Add(45 * time.Second),
+				})
+			case 3:
+				// Different holder takes over: should trigger OnWait once for inst-c.
+				gcs.generation = 6
+				gcs.body, _ = json.Marshal(lease.Record{
+					Holder:    "inst-c",
+					ExpiresAt: now.Add(45 * time.Second),
+				})
+			case 4:
+				gcs.exists = false
+				gcs.body = nil
+			}
+		}
+
+		srv := httptest.NewServer(gcs.handler())
+		defer srv.Close()
+
+		store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+		mgr := lease.NewManager(store, "inst-b", 45*time.Second)
+		mgr.Now = func() time.Time { return now }
+
+		var waited []lease.Record
+		mgr.OnWait = func(rec lease.Record) {
+			waited = append(waited, rec)
+		}
+
+		st, err := mgr.Acquire(context.Background(), 200*time.Millisecond, 5*time.Millisecond)
+		require.NoError(t, err)
+		assert.Equal(t, "inst-b", st.Holder)
+		require.Len(t, waited, 2)
+		assert.Equal(t, "inst-a", waited[0].Holder)
+		assert.Equal(t, "inst-c", waited[1].Holder)
+	})
 }
 
 func TestRenewAndRelease(t *testing.T) {
@@ -386,6 +441,7 @@ func TestDrainSignal(t *testing.T) {
 
 		drainedCh := make(chan struct{}, 1)
 		w := lease.NewWatcher(mgr, t.TempDir()+"/.writer.lease", st, 15*time.Millisecond, nil)
+		w.SetDrainPollInterval(15 * time.Millisecond)
 		w.SetOnDrain(func() {
 			select {
 			case drainedCh <- struct{}{}:
@@ -415,5 +471,61 @@ func TestDrainSignal(t *testing.T) {
 			t.Fatal("expected watcher Run to exit after onDrain")
 		}
 		assert.False(t, gcs.drainExists)
+	})
+
+	t.Run("watcher detects drain faster than renew interval", func(t *testing.T) {
+		t.Parallel()
+
+		gcs := &fakeGCS{}
+		srv := httptest.NewServer(gcs.handler())
+		defer srv.Close()
+
+		store := lease.NewGCSStore(srv.Client(), srv.URL, "test-bucket", "parlay/writer.lock")
+		mgr := lease.NewManager(store, "inst-a", 45*time.Second)
+		st, err := mgr.Acquire(context.Background(), 10*time.Millisecond, 2*time.Millisecond)
+		require.NoError(t, err)
+		require.Equal(t, int64(1), st.Generation)
+
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		drainedCh := make(chan struct{}, 1)
+		w := lease.NewWatcher(mgr, t.TempDir()+"/.writer.lease", st, 500*time.Millisecond, nil)
+		w.SetDrainPollInterval(20 * time.Millisecond)
+		w.SetOnDrain(func() {
+			select {
+			case drainedCh <- struct{}{}:
+			default:
+			}
+			cancel()
+		})
+
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			w.Run(ctx)
+		}()
+
+		gcs.mu.Lock()
+		gcs.drainExists = true
+		gcs.mu.Unlock()
+
+		select {
+		case <-drainedCh:
+		case <-time.After(250 * time.Millisecond):
+			t.Fatal("expected watcher to invoke onDrain before renew interval")
+		}
+		select {
+		case <-done:
+		case <-time.After(250 * time.Millisecond):
+			t.Fatal("expected watcher Run to exit after onDrain")
+		}
+
+		gcs.mu.Lock()
+		gen := gcs.generation
+		drainExists := gcs.drainExists
+		gcs.mu.Unlock()
+		assert.Equal(t, int64(1), gen, "drain should fire before any renewal")
+		assert.False(t, drainExists)
 	})
 }

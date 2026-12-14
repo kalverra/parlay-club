@@ -28,9 +28,11 @@ const (
 	DefaultRenewInterval = 15 * time.Second
 	// DefaultAcquireWait is how long a booting instance waits for a shutting-down
 	// predecessor before failing startup.
-	DefaultAcquireWait = 12 * time.Second
+	DefaultAcquireWait = 50 * time.Second
 	// DefaultPollInterval is the delay between acquire retries while waiting.
 	DefaultPollInterval = 2 * time.Second
+	// DefaultDrainPollInterval is how often the active writer polls for drain requests.
+	DefaultDrainPollInterval = 3 * time.Second
 
 	gcsDefaultBaseURL = "https://storage.googleapis.com"
 	metadataTokenURL  = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
@@ -357,6 +359,9 @@ type Manager struct {
 	holder string
 	ttl    time.Duration
 	Now    func() time.Time
+	// OnWait, if set, is called when Acquire begins waiting on another holder
+	// (once per holder change).
+	OnWait func(Record)
 }
 
 // NewManager creates a Manager for a single instance identity.
@@ -379,6 +384,12 @@ func (m *Manager) Acquire(ctx context.Context, waitTimeout, pollInterval time.Du
 		pollInterval = DefaultPollInterval
 	}
 	deadline := time.Now().Add(waitTimeout)
+	var (
+		last               Record
+		hasLast            bool
+		lastNotifiedHolder string
+		hasNotified        bool
+	)
 
 	for {
 		rec, gen, exists, err := m.store.Read(ctx)
@@ -407,9 +418,25 @@ func (m *Manager) Acquire(ctx context.Context, waitTimeout, pollInterval time.Du
 			if !errors.Is(err, errPreconditionFailed) {
 				return State{}, err
 			}
+		} else {
+			last = rec
+			hasLast = true
+			if m.OnWait != nil && (!hasNotified || rec.Holder != lastNotifiedHolder) {
+				m.OnWait(rec)
+				lastNotifiedHolder = rec.Holder
+				hasNotified = true
+			}
 		}
 
 		if time.Now().After(deadline) {
+			if hasLast {
+				return State{}, fmt.Errorf(
+					"%w (holder=%s expires_at=%s)",
+					ErrLeaseHeld,
+					last.Holder,
+					last.ExpiresAt.UTC().Format(time.RFC3339),
+				)
+			}
 			return State{}, ErrLeaseHeld
 		}
 
@@ -499,11 +526,12 @@ func LoadState(path string) (State, error) {
 // Watcher keeps a lease renewed in the background and on request activity,
 // invoking onLost if another instance takes over the lease.
 type Watcher struct {
-	mgr           *Manager
-	statePath     string
-	renewInterval time.Duration
-	onLost        func(error)
-	onDrain       func()
+	mgr               *Manager
+	statePath         string
+	renewInterval     time.Duration
+	drainPollInterval time.Duration
+	onLost            func(error)
+	onDrain           func()
 
 	mu          sync.Mutex
 	state       State
@@ -523,12 +551,13 @@ func NewWatcher(
 		renewInterval = DefaultRenewInterval
 	}
 	return &Watcher{
-		mgr:           mgr,
-		statePath:     statePath,
-		renewInterval: renewInterval,
-		onLost:        onLost,
-		state:         initial,
-		lastRenewed:   time.Now(),
+		mgr:               mgr,
+		statePath:         statePath,
+		renewInterval:     renewInterval,
+		drainPollInterval: DefaultDrainPollInterval,
+		onLost:            onLost,
+		state:             initial,
+		lastRenewed:       time.Now(),
 	}
 }
 
@@ -568,16 +597,38 @@ func (w *Watcher) SetOnDrain(fn func()) {
 	w.mu.Unlock()
 }
 
-// Run renews the lease periodically until ctx is canceled.
+// SetDrainPollInterval overrides how often Run polls for drain signals.
+// Non-positive values are ignored.
+func (w *Watcher) SetDrainPollInterval(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	w.mu.Lock()
+	w.drainPollInterval = d
+	w.mu.Unlock()
+}
+
+// Run renews the lease periodically and polls for drain requests until ctx is canceled.
 func (w *Watcher) Run(ctx context.Context) {
-	t := time.NewTicker(w.renewInterval)
-	defer t.Stop()
+	w.mu.Lock()
+	drainInterval := w.drainPollInterval
+	w.mu.Unlock()
+	if drainInterval <= 0 {
+		drainInterval = DefaultDrainPollInterval
+	}
+
+	renewTicker := time.NewTicker(w.renewInterval)
+	defer renewTicker.Stop()
+	drainTicker := time.NewTicker(drainInterval)
+	defer drainTicker.Stop()
+
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-t.C:
+		case <-renewTicker.C:
 			_ = w.EnsureFresh(ctx)
+		case <-drainTicker.C:
 			w.mu.Lock()
 			onDrain := w.onDrain
 			w.mu.Unlock()
