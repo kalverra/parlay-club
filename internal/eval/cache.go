@@ -33,13 +33,39 @@ type Snapshot struct {
 // SnapshotCache caches the market-wide eval Report in memory and SQLite so
 // HTTP requests never scan the archive.
 type SnapshotCache struct {
-	mu      sync.RWMutex
-	current *Snapshot
-	group   singleflight.Group
+	mu       sync.RWMutex
+	current  *Snapshot
+	group    singleflight.Group
+	GamePace time.Duration
 
 	// loadSlate defaults to LoadMarketSlate; tests override it to count scans
 	// and exercise concurrent singleflight deduplication.
 	loadSlate func(context.Context, *db.Store, Filter) (MarketSlate, error)
+}
+
+// SnapshotCacheOption configures optional behavior on SnapshotCache.
+type SnapshotCacheOption func(*SnapshotCache)
+
+// WithGamePace configures the per-final-game pause used during background
+// archive replay so concurrent HTTP requests retain CPU and SQLite read-pool
+// slots.
+func WithGamePace(d time.Duration) SnapshotCacheOption {
+	return func(c *SnapshotCache) {
+		if d > 0 {
+			c.GamePace = d
+		}
+	}
+}
+
+// NewSnapshotCache creates a SnapshotCache with the given options.
+func NewSnapshotCache(opts ...SnapshotCacheOption) *SnapshotCache {
+	c := &SnapshotCache{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(c)
+		}
+	}
+	return c
 }
 
 // Get returns the cached snapshot from memory or SQLite without scanning the
@@ -118,7 +144,7 @@ func (c *SnapshotCache) RefreshIfStale(ctx context.Context, store *db.Store, now
 		if loader == nil {
 			loader = LoadMarketSlate
 		}
-		slate, err := loader(ctx, store, Filter{})
+		slate, err := loader(ctx, store, Filter{GamePace: c.GamePace})
 		if err != nil {
 			return false, fmt.Errorf("eval snapshot cache load slate: %w", err)
 		}

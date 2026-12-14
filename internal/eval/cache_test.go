@@ -323,3 +323,26 @@ func TestSnapshotCacheSingleflightDeduplication(t *testing.T) {
 	assert.True(t, ok)
 	require.NotNil(t, snap)
 }
+
+func TestNewSnapshotCacheWithGamePace(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	var seenFilter Filter
+	cache := NewSnapshotCache(WithGamePace(15 * time.Millisecond))
+	assert.Equal(t, 15*time.Millisecond, cache.GamePace)
+	cache.loadSlate = func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
+		seenFilter = f
+		return LoadMarketSlate(ctx, s, f)
+	}
+
+	rebuilt, err := cache.RefreshIfStale(ctx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+	assert.Equal(t, 15*time.Millisecond, seenFilter.GamePace)
+
+	zeroCache := NewSnapshotCache(WithGamePace(0), WithGamePace(-5*time.Millisecond))
+	assert.Zero(t, zeroCache.GamePace)
+}

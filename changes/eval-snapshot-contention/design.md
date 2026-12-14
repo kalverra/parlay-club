@@ -151,7 +151,7 @@ Complexity: medium (coordinates cancellation, pacing, and goroutine lifecycle ac
 Risk: medium (async goroutines must respect `Service.Shutdown` and `s.wg` to avoid races on database close, covered by
 targeted concurrency and shutdown tests)
 
-- [ ] Add `GamePace time.Duration` to `eval.Filter` and `SnapshotCache` (`WithGamePace` option), check `ctx.Err()` at
+- [x] Add `GamePace time.Duration` to `eval.Filter` and `SnapshotCache` (`WithGamePace` option), check `ctx.Err()` at
   week and game boundaries, and sleep with context-aware timer between final games in `internal/eval/loader.go` and
   `internal/eval/cache.go`; wire a small default pace (e.g. `15 * time.Millisecond`) in `cmd/server/main.go` and add
   cancellation/pacing tests in `internal/eval/`.

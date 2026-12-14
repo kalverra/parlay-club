@@ -1,6 +1,7 @@
 package eval_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -1684,4 +1685,79 @@ func TestParlayGradeSummaryMathAndDeterminism(t *testing.T) {
 	assert.InDelta(t, -100.0, gradeF.ROIPct, 1e-6)
 	assert.Equal(t, 1, gradeF.HoldSamples)
 	assert.Greater(t, gradeF.AvgTicketHoldPct, gradeA.AvgTicketHoldPct)
+}
+
+func TestLoadMarketSlatePacingAndCancellation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newTestStore(t)
+
+	week1, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
+	for _, g := range []db.Game{
+		{
+			ID:        "pace-g1",
+			WeekID:    week1.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "MIA",
+			Kickoff:   kickoff,
+			Status:    db.GameFinal,
+			HomeScore: new(27),
+			AwayScore: new(20),
+		},
+		{
+			ID:        "pace-g2",
+			WeekID:    week1.ID,
+			HomeTeam:  "KC",
+			AwayTeam:  "BAL",
+			Kickoff:   kickoff,
+			Status:    db.GameFinal,
+			HomeScore: new(24),
+			AwayScore: new(21),
+		},
+		{
+			ID:       "pace-g3",
+			WeekID:   week1.ID,
+			HomeTeam: "PHI",
+			AwayTeam: "DAL",
+			Kickoff:  kickoff.Add(3 * time.Hour),
+			Status:   db.GameScheduled,
+		},
+	} {
+		_, err = store.UpsertGame(ctx, g)
+		require.NoError(t, err)
+	}
+
+	// Pacing sleeps once per final game (2 final games * 15ms >= 25ms).
+	start := time.Now()
+	slate, err := eval.LoadMarketSlate(ctx, store, eval.Filter{
+		Season:   2025,
+		FromWeek: 1,
+		ToWeek:   1,
+		GamePace: 15 * time.Millisecond,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, slate.Coverage.FinalGames)
+	assert.GreaterOrEqual(t, time.Since(start), 25*time.Millisecond)
+
+	// Canceling context midway through GamePace aborts promptly with context.Canceled.
+	cancelCtx, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	cancelStart := time.Now()
+	_, err = eval.LoadMarketSlate(cancelCtx, store, eval.Filter{
+		Season:   2025,
+		FromWeek: 1,
+		ToWeek:   1,
+		GamePace: 100 * time.Millisecond,
+	})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(cancelStart), 120*time.Millisecond)
+
+	// Pre-canceled context exits immediately at week/game boundary.
+	preCanceled, preCancel := context.WithCancel(ctx)
+	preCancel()
+	_, err = eval.LoadMarketSlate(preCanceled, store, eval.Filter{})
+	require.ErrorIs(t, err, context.Canceled)
 }

@@ -191,7 +191,7 @@ func run() error {
 		sandboxChrome = runtime.Chrome
 	} else {
 		loadHistory(ctx, logger, store)
-		evalCache = &eval.SnapshotCache{}
+		evalCache = eval.NewSnapshotCache(eval.WithGamePace(15 * time.Millisecond))
 		refresher, slipService = newProdServices(
 			cfg,
 			store,

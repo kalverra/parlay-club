@@ -4,6 +4,7 @@ package eval
 
 import (
 	"strings"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -11,9 +12,10 @@ import (
 
 // Filter narrows which seasons and weeks LoadMarketSlate evaluates.
 type Filter struct {
-	Season   int // 0 = all seasons
-	FromWeek int // 0 = unbounded
-	ToWeek   int // 0 = unbounded
+	Season   int           // 0 = all seasons
+	FromWeek int           // 0 = unbounded
+	ToWeek   int           // 0 = unbounded
+	GamePace time.Duration // optional pause after each final game to yield CPU/SQLite
 }
 
 // DefaultMinPairSamples is the default minimum pair count required before
