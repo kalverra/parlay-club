@@ -342,6 +342,45 @@ func TestStaticCSSFlashesChangedLiveValues(t *testing.T) {
 	assert.Contains(t, style, "prefers-reduced-motion")
 }
 
+func TestStaticCSSPulsesLiveChartDot(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	assert.Contains(t, style, "@keyframes slip-chart-pulse")
+	assert.Contains(t, style, ".slip-chart-pulse")
+	assert.Contains(t, style, "prefers-reduced-motion")
+}
+
+func TestAppJSControlsSlipChartScrubbing(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`[data-slip-chart] svg`,
+		`[data-chart-readout]`,
+		`[data-chart-legend]`,
+		`data-chart-points`,
+		`data-leg-points`,
+		`findNearestScrubPoint`,
+		`formatScrubReadout`,
+		`showChartScrub`,
+		`hideChartScrub`,
+		`"pointerdown"`,
+		`"pointermove"`,
+		`"pointerup"`,
+		`"pointercancel"`,
+		`"pointerout"`,
+	} {
+		assert.Contains(t, script, want)
+	}
+}
+
 func TestStaticHasTheInstallIcons(t *testing.T) {
 	t.Parallel()
 

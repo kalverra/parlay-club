@@ -207,7 +207,7 @@ Complexity: medium (wires new `SlipChart` fields into `internal/web/slips.go`, `
 Risk: medium (modifies shared live, settled, and public share templates plus client-side pointer DOM handling; Go
 handler and static tests cover markup/hooks while touch ergonomics need manual sandbox verification)
 
-- [ ] Wire `SlipChart` geometry, slip-scoped `<linearGradient>` fills, inline reference labels, swing/settlement marker
+- [x] Wire `SlipChart` geometry, slip-scoped `<linearGradient>` fills, inline reference labels, swing/settlement marker
       dots, reduced-motion-safe pulsing live end halo, and overlay legend in `internal/web/slips.go`,
       `web/templates/partials.html`, and `web/tailwind/input.css` (rebuilding `web/static/app.css`), and implement
       pointer/hover scrubbing in `web/static/app.js` displaying clock, hit chance, delta, and `EventNote` with coverage

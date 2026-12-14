@@ -4037,6 +4037,7 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 					Prob:        0.74,
 					State:       "LIVE",
 					ClockLabel:  "Q3 5:10",
+					EventNote:   "BUF TD",
 				},
 				{
 					LegID:       &legID,
@@ -4045,6 +4046,7 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 					Prob:        0.74,
 					State:       "LIVE",
 					ClockLabel:  "Q3 5:10",
+					EventNote:   "BUF TD",
 				},
 			}),
 		)
@@ -4062,18 +4064,28 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 
 		for _, want := range []string{
 			fmt.Sprintf(`data-slip-chart="%d"`, fixture.slip.ID),
+			fmt.Sprintf(`id="slip-chart-grad-%d"`, fixture.slip.ID),
+			fmt.Sprintf(`fill="url(#slip-chart-grad-%d)"`, fixture.slip.ID),
 			`data-chart-mode="auto"`,
 			`data-chart-mode="overlay"`,
 			fmt.Sprintf(`data-overlay-leg="%d"`, legID),
 			`data-chart-toggle-leg=""`,
 			fmt.Sprintf(`data-chart-toggle-leg="%d"`, legID),
 			fmt.Sprintf(`data-chart-slip="%d"`, fixture.slip.ID),
+			`data-chart-points="`,
+			`BUF TD`,
+			`data-chart-readout`,
+			`data-chart-legend`,
+			`slip-chart-pulse`,
+			`Pre 52%`,
+			`<path d="`,
 			`Slip only`,
 			`viewBox="0 0 320 112"`,
 			`viewBox="0 0 56 18"`,
 		} {
 			assert.Contains(t, body, want)
 		}
+		assert.NotContains(t, body, "<polyline")
 
 		// Public share page renders the same chart and sparklines.
 		token, err := fixture.store.EnsureSlipShareToken(t.Context(), fixture.slip.ID)
@@ -4193,8 +4205,91 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 		require.Equal(t, http.StatusOK, settledRec.Code)
 		settledBody := settledRec.Body.String()
 		assert.Contains(t, settledBody, fmt.Sprintf(`data-slip-chart="%d"`, settled.slip.ID))
+		assert.Contains(t, settledBody, fmt.Sprintf(`id="slip-chart-grad-%d"`, settled.slip.ID))
 		assert.Contains(t, settledBody, `<span>Final</span>`)
 		assert.Contains(t, settledBody, `viewBox="0 0 56 18"`)
+		assert.NotContains(t, settledBody, `slip-chart-pulse`)
+	})
+
+	t.Run("multiple live slips emit distinct gradient IDs", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 1)
+		secondSlip, err := fixture.store.CreateSlip(
+			t.Context(),
+			fixture.group.ID,
+			fixture.week.ID,
+			nil,
+			"Second Live Slip",
+			db.SlateScopeFullWeek,
+			1,
+			[]int64{fixture.user.ID},
+		)
+		require.NoError(t, err)
+
+		kickoff := gameKickoff()
+		liveGame := addGame(t, fixture, kickoff)
+		for _, slipID := range []int64{fixture.slip.ID, secondSlip.ID} {
+			resp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", slipID), url.Values{
+				"game_id":     {liveGame.ID},
+				"market_type": {"ML"},
+				"team":        {"BUF"},
+				"side":        {"TEAM"},
+				"odds":        {"-110"},
+			})
+			require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+		}
+
+		liveGame.Status = db.GameLive
+		liveGame.HomeScore = new(14)
+		liveGame.AwayScore = new(7)
+		liveGame.Period = new(2)
+		liveGame.Clock = new("4:00")
+		_, err = fixture.store.UpsertGame(t.Context(), liveGame)
+		require.NoError(t, err)
+
+		snapTime := kickoff.Add(30 * time.Minute)
+		for _, slipID := range []int64{fixture.slip.ID, secondSlip.ID} {
+			require.NoError(
+				t,
+				fixture.store.RecordLiveProbSnapshots(t.Context(), slipID, snapTime, []db.LiveProbSeriesSample{
+					{
+						LegID:       nil,
+						PreGameProb: 0.52,
+						AnchorAt:    kickoff,
+						Prob:        0.68,
+						State:       "LIVE",
+						ClockLabel:  "Q2 4:00",
+					},
+				}),
+			)
+		}
+
+		rec1 := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(
+			rec1,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil),
+		)
+		require.Equal(t, http.StatusOK, rec1.Code)
+		body1 := rec1.Body.String()
+
+		rec2 := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(
+			rec2,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", secondSlip.ID), nil),
+		)
+		require.Equal(t, http.StatusOK, rec2.Code)
+		body2 := rec2.Body.String()
+
+		grad1 := fmt.Sprintf(`slip-chart-grad-%d`, fixture.slip.ID)
+		grad2 := fmt.Sprintf(`slip-chart-grad-%d`, secondSlip.ID)
+		assert.NotEqual(t, grad1, grad2)
+		assert.Contains(t, body1, fmt.Sprintf(`id="%s"`, grad1))
+		assert.Contains(t, body1, fmt.Sprintf(`fill="url(#%s)"`, grad1))
+		assert.NotContains(t, body1, grad2)
+		assert.Contains(t, body2, fmt.Sprintf(`id="%s"`, grad2))
+		assert.Contains(t, body2, fmt.Sprintf(`fill="url(#%s)"`, grad2))
+		assert.NotContains(t, body2, grad1)
 	})
 }
 

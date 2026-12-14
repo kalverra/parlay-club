@@ -739,8 +739,30 @@
   animation: live-flash 850ms ease-out;
 }
 
+@keyframes slip-chart-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.slip-chart-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: slip-chart-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .live-flash {
+  .live-flash,
+  .slip-chart-pulse {
     animation: none;
   }
 }

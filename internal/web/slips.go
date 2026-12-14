@@ -414,35 +414,57 @@ type SlipLiveView struct {
 // SlipChartView holds precomputed SVG coordinates and overlay options for the
 // slip hit-chance chart.
 type SlipChartView struct {
-	Show         bool
-	AutoMaxPct   int
-	PreGameAutoY float64
-	PreGameFullY float64
-	SlipPathAuto string
-	SlipAreaAuto string
-	SlipEndAutoX float64
-	SlipEndAutoY float64
-	SlipPathFull string
-	SlipEndFullX float64
-	SlipEndFullY float64
-	WindowBreaks []progress.ChartBreak
-	StartLabel   string
-	EndLabel     string
-	StrokeClass  string
-	LegOverlays  []LegOverlayView
+	Show              bool
+	AutoMaxPct        int
+	MidAutoY          float64
+	MidAutoLabel      string
+	PreGameAutoY      float64
+	PreGameAutoLabelY float64
+	PreGameFullY      float64
+	PreGameFullLabelY float64
+	PreGameLabel      string
+	IsLive            bool
+	SlipPathAuto      string
+	SlipAreaAuto      string
+	SlipEndAutoX      float64
+	SlipEndAutoY      float64
+	SlipPathFull      string
+	SlipEndFullX      float64
+	SlipEndFullY      float64
+	WindowBreaks      []progress.ChartBreak
+	StartLabel        string
+	EndLabel          string
+	StrokeClass       string
+	Markers           []ChartMarkerView
+	ScrubPointsJSON   string
+	LegOverlays       []LegOverlayView
+}
+
+// ChartMarkerView holds precomputed SVG coordinates and styling for one
+// settlement or major probability-swing marker on the slip hero chart.
+type ChartMarkerView struct {
+	X           float64
+	AutoY       float64
+	FullY       float64
+	Tone        string
+	StrokeClass string
+	Kind        string
+	Label       string
+	DeltaLabel  string
 }
 
 // LegOverlayView holds one leg's 0-100% overlay curve and chip metadata.
 type LegOverlayView struct {
-	LegID         int64
-	Label         string
-	Tone          string
-	StrokeClass   string
-	CurrentChance string
-	PreGameFullY  float64
-	PathFull      string
-	EndFullX      float64
-	EndFullY      float64
+	LegID           int64
+	Label           string
+	Tone            string
+	StrokeClass     string
+	CurrentChance   string
+	PreGameFullY    float64
+	PathFull        string
+	EndFullX        float64
+	EndFullY        float64
+	ScrubPointsJSON string
 }
 
 // SlipMemberView is one member's section of the panel.
@@ -4451,6 +4473,7 @@ func buildSlipLiveChartData(
 			Prob:       snap.Prob(),
 			State:      progress.State(snap.State),
 			ClockLabel: snap.ClockLabel,
+			EventNote:  snap.EventNote,
 		}
 		if snap.LegID == nil {
 			slipPoints = append(slipPoints, pt)
@@ -4489,35 +4512,75 @@ func slipChartView(sp progress.SlipProgress, chart progress.SlipChart) SlipChart
 	overlays := make([]LegOverlayView, len(chart.LegOverlays))
 	for i, ov := range chart.LegOverlays {
 		overlays[i] = LegOverlayView{
-			LegID:         ov.LegID,
-			Label:         ov.Label,
-			Tone:          ov.Tone,
-			StrokeClass:   progressStrokeClass(ov.Tone),
-			CurrentChance: parlay.FormatChance(ov.CurrentProb),
-			PreGameFullY:  ov.PreGameFullY,
-			PathFull:      ov.PathFull,
-			EndFullX:      ov.EndFullX,
-			EndFullY:      ov.EndFullY,
+			LegID:           ov.LegID,
+			Label:           ov.Label,
+			Tone:            ov.Tone,
+			StrokeClass:     progressStrokeClass(ov.Tone),
+			CurrentChance:   parlay.FormatChance(ov.CurrentProb),
+			PreGameFullY:    ov.PreGameFullY,
+			PathFull:        ov.PathFull,
+			EndFullX:        ov.EndFullX,
+			EndFullY:        ov.EndFullY,
+			ScrubPointsJSON: marshalScrubPoints(ov.ScrubPoints),
+		}
+	}
+	markers := make([]ChartMarkerView, len(chart.Markers))
+	for i, m := range chart.Markers {
+		markers[i] = ChartMarkerView{
+			X:           m.X,
+			AutoY:       m.AutoY,
+			FullY:       m.FullY,
+			Tone:        m.Tone,
+			StrokeClass: progressStrokeClass(m.Tone),
+			Kind:        m.Kind,
+			Label:       m.Label,
+			DeltaLabel:  m.DeltaLabel,
 		}
 	}
 	return SlipChartView{
-		Show:         true,
-		AutoMaxPct:   chart.AutoMaxPct,
-		PreGameAutoY: chart.PreGameAutoY,
-		PreGameFullY: chart.PreGameFullY,
-		SlipPathAuto: chart.SlipPathAuto,
-		SlipAreaAuto: chart.SlipAreaAuto,
-		SlipEndAutoX: chart.SlipEndAutoX,
-		SlipEndAutoY: chart.SlipEndAutoY,
-		SlipPathFull: chart.SlipPathFull,
-		SlipEndFullX: chart.SlipEndFullX,
-		SlipEndFullY: chart.SlipEndFullY,
-		WindowBreaks: chart.WindowBreaks,
-		StartLabel:   chart.StartLabel,
-		EndLabel:     chart.EndLabel,
-		StrokeClass:  progressStrokeClass(sp.Tone),
-		LegOverlays:  overlays,
+		Show:              true,
+		AutoMaxPct:        chart.AutoMaxPct,
+		MidAutoY:          chart.MidAutoY,
+		MidAutoLabel:      chart.MidAutoLabel,
+		PreGameAutoY:      chart.PreGameAutoY,
+		PreGameAutoLabelY: preGameLabelY(chart.PreGameAutoY),
+		PreGameFullY:      chart.PreGameFullY,
+		PreGameFullLabelY: preGameLabelY(chart.PreGameFullY),
+		PreGameLabel:      chart.PreGameLabel,
+		IsLive:            chart.IsLive,
+		SlipPathAuto:      chart.SlipPathAuto,
+		SlipAreaAuto:      chart.SlipAreaAuto,
+		SlipEndAutoX:      chart.SlipEndAutoX,
+		SlipEndAutoY:      chart.SlipEndAutoY,
+		SlipPathFull:      chart.SlipPathFull,
+		SlipEndFullX:      chart.SlipEndFullX,
+		SlipEndFullY:      chart.SlipEndFullY,
+		WindowBreaks:      chart.WindowBreaks,
+		StartLabel:        chart.StartLabel,
+		EndLabel:          chart.EndLabel,
+		StrokeClass:       progressStrokeClass(sp.Tone),
+		Markers:           markers,
+		ScrubPointsJSON:   marshalScrubPoints(chart.ScrubPoints),
+		LegOverlays:       overlays,
 	}
+}
+
+func preGameLabelY(y float64) float64 {
+	if y < 18 {
+		return y + 9
+	}
+	return y - 3
+}
+
+func marshalScrubPoints(points []progress.ChartScrubPoint) string {
+	if len(points) == 0 {
+		return ""
+	}
+	b, err := json.Marshal(points)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 func legSparklineView(spark progress.LegSparkline) LegSparklineView {

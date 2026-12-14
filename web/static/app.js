@@ -2927,6 +2927,33 @@ function applySlipChartOverlay(chart) {
     yMax.textContent = selectedLegID !== "" ? "0\u2013100%" : `0\u2013${autoMax}%`;
   }
 
+  const legend = chart.querySelector("[data-chart-legend]");
+  if (legend) {
+    const activeLeg = selectedLegID
+      ? chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`)
+      : null;
+    if (activeLeg) {
+      const labelEl = legend.querySelector("[data-chart-legend-label]");
+      const swatchEl = legend.querySelector("[data-chart-legend-swatch]");
+      const legLabel = activeLeg.getAttribute("data-leg-label") || "";
+      const legChance = activeLeg.getAttribute("data-leg-chance") || "";
+      const legStroke = activeLeg.getAttribute("data-leg-stroke") || "";
+      if (labelEl) {
+        labelEl.textContent = legChance ? `${legLabel} ${legChance}` : legLabel;
+      }
+      if (swatchEl) {
+        swatchEl.className = `inline-block w-3 shrink-0 border-t-2 border-dashed border-current ${legStroke}`;
+      }
+      legend.classList.remove("hidden");
+      legend.classList.add("inline-flex");
+    } else {
+      legend.classList.add("hidden");
+      legend.classList.remove("inline-flex");
+    }
+  }
+
+  hideChartScrub(chart);
+
   const buttons = document.querySelectorAll(
     `[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`,
   );
@@ -2938,7 +2965,145 @@ function applySlipChartOverlay(chart) {
   }
 }
 
+let activeScrubChart = null;
+let activeScrubPointerId = null;
+
+function parseScrubPoints(raw) {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function getChartScrubPoints(chart) {
+  const slipID = chart.getAttribute("data-slip-chart") || "";
+  const selectedLegID = activeSlipChartOverlays.get(slipID) || "";
+  if (selectedLegID !== "") {
+    const legGroup = chart.querySelector(
+      `[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`,
+    );
+    if (legGroup) {
+      const legPoints = parseScrubPoints(legGroup.getAttribute("data-leg-points"));
+      if (legPoints.length > 0) {
+        return { points: legPoints, useFullY: true, strokeClass: legGroup.getAttribute("data-leg-stroke") || "" };
+      }
+    }
+  }
+  return {
+    points: parseScrubPoints(chart.getAttribute("data-chart-points")),
+    useFullY: selectedLegID !== "",
+    strokeClass: "",
+  };
+}
+
+function findNearestScrubPoint(points, targetX) {
+  let lo = 0;
+  let hi = points.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (points[mid].x < targetX) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  if (lo > 0 && Math.abs(points[lo - 1].x - targetX) <= Math.abs(points[lo].x - targetX)) {
+    return points[lo - 1];
+  }
+  return points[lo];
+}
+
+function clientXToChartX(svg, clientX) {
+  const rect = svg.getBoundingClientRect();
+  if (!rect || rect.width <= 0) {
+    return 0;
+  }
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  return ratio * 320;
+}
+
+function formatScrubReadout(pt) {
+  const timeOrClock = pt.clockLabel || pt.timeLabel || "";
+  let chance = `${pt.probPct}%`;
+  if (pt.deltaPct) {
+    chance += ` (${pt.deltaPct})`;
+  }
+  const parts = [];
+  if (timeOrClock) {
+    parts.push(timeOrClock);
+  }
+  parts.push(chance);
+  if (pt.eventNote) {
+    parts.push(pt.eventNote);
+  }
+  return parts.join(" \u00b7 ");
+}
+
+function showChartScrub(chart, clientX) {
+  if (!chart) {
+    return;
+  }
+  const svg = chart.querySelector("svg");
+  const scrubGroup = chart.querySelector("[data-chart-scrub]");
+  const scrubLine = chart.querySelector("[data-chart-scrub-line]");
+  const scrubDot = chart.querySelector("[data-chart-scrub-dot]");
+  const readout = chart.querySelector("[data-chart-readout]");
+  if (!svg || !scrubGroup || !scrubLine || !scrubDot) {
+    return;
+  }
+
+  const { points, useFullY } = getChartScrubPoints(chart);
+  if (!points || points.length === 0) {
+    return;
+  }
+
+  const x = clientXToChartX(svg, clientX);
+  const pt = findNearestScrubPoint(points, x);
+  if (!pt) {
+    return;
+  }
+
+  const y = useFullY
+    ? pt.fullY
+    : typeof pt.autoY === "number"
+      ? pt.autoY
+      : pt.fullY;
+
+  const px = pt.x.toFixed(1);
+  const py = y.toFixed(1);
+  scrubLine.setAttribute("x1", px);
+  scrubLine.setAttribute("x2", px);
+  scrubDot.setAttribute("cx", px);
+  scrubDot.setAttribute("cy", py);
+  scrubGroup.removeAttribute("hidden");
+
+  if (readout) {
+    readout.textContent = formatScrubReadout(pt);
+  }
+}
+
+function hideChartScrub(chart) {
+  if (!chart) {
+    return;
+  }
+  const scrubGroup = chart.querySelector("[data-chart-scrub]");
+  if (scrubGroup) {
+    scrubGroup.setAttribute("hidden", "");
+  }
+  const readout = chart.querySelector("[data-chart-readout]");
+  if (readout) {
+    readout.textContent = "";
+  }
+}
+
 function restoreSlipChartOverlays(root) {
+  activeScrubChart = null;
+  activeScrubPointerId = null;
   const scope = root && root.querySelectorAll ? root : document;
   if (scope.matches && scope.matches("[data-slip-chart]")) {
     applySlipChartOverlay(scope);
@@ -2947,6 +3112,74 @@ function restoreSlipChartOverlays(root) {
     applySlipChartOverlay(chart);
   }
 }
+
+document.addEventListener("pointerdown", (event) => {
+  const svg =
+    event.target && event.target.closest
+      ? event.target.closest("[data-slip-chart] svg")
+      : null;
+  if (!svg) {
+    return;
+  }
+  const chart = svg.closest("[data-slip-chart]");
+  if (!chart) {
+    return;
+  }
+  activeScrubChart = chart;
+  activeScrubPointerId = event.pointerId;
+  showChartScrub(chart, event.clientX);
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (activeScrubChart && event.pointerId === activeScrubPointerId) {
+    showChartScrub(activeScrubChart, event.clientX);
+    return;
+  }
+  if (event.pointerType === "mouse" && !activeScrubChart) {
+    const svg =
+      event.target && event.target.closest
+        ? event.target.closest("[data-slip-chart] svg")
+        : null;
+    if (svg) {
+      const chart = svg.closest("[data-slip-chart]");
+      if (chart) {
+        showChartScrub(chart, event.clientX);
+      }
+    }
+  }
+});
+
+function clearActiveScrub(event) {
+  if (!activeScrubChart || event.pointerId !== activeScrubPointerId) {
+    return;
+  }
+  hideChartScrub(activeScrubChart);
+  activeScrubChart = null;
+  activeScrubPointerId = null;
+}
+
+document.addEventListener("pointerup", clearActiveScrub);
+document.addEventListener("pointercancel", clearActiveScrub);
+
+document.addEventListener("pointerout", (event) => {
+  if (event.pointerType !== "mouse" || activeScrubChart) {
+    return;
+  }
+  const svg =
+    event.target && event.target.closest
+      ? event.target.closest("[data-slip-chart] svg")
+      : null;
+  if (!svg) {
+    return;
+  }
+  if (event.relatedTarget && svg.contains(event.relatedTarget)) {
+    return;
+  }
+  const chart = svg.closest("[data-slip-chart]");
+  if (chart) {
+    hideChartScrub(chart);
+  }
+});
 
 document.addEventListener("click", (event) => {
   const toggle =
