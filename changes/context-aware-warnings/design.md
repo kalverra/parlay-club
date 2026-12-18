@@ -337,7 +337,7 @@ deterministic unit and copy tests)
       `lintContext.finish` in `internal/analyzer/lint.go`; update `internal/analyzer/catalog.go`,
       `internal/analyzer/lint_test.go`, `internal/analyzer/lint_copy_test.go`, `GLOSSARY.md` (`## Construction linter`
       same-game note wording), `docs/concepts/analyzer.md`, and `docs/reference/analyzer-rules.md`.
-- [ ] Suppress `"All eggs in the 1 PM basket. Done by 4:30."` in `internal/analyzer/pacing.go` when every game with a
+- [x] Suppress `"All eggs in the 1 PM basket. Done by 4:30."` in `internal/analyzer/pacing.go` when every game with a
   kickoff in `games` sits in the `Early` window; update `internal/analyzer/parlay_test.go`,
   `internal/analyzer/parlay_internal_test.go`, and `## Sweat pacing` in `docs/concepts/analyzer.md` and
   `docs/reference/analyzer-rules.md`.

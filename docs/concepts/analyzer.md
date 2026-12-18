@@ -126,8 +126,8 @@ no Parlay letter; unpriced legs are counted and left out of the average.
 weekday name. `Line` joins the windows in kickoff order, such as "3 Early · 2 Late · 1 SNF".
 
 `Note` picks the first match: one or two legs outside Sunday while three or more sit on Sunday ("1 leg waits for Monday
-night. Long sweat."), or three or more legs all in `Early` ("All eggs in the 1 PM basket. Done by 4:30."). Otherwise it
-is empty. Pacing never moves a grade.
+night. Long sweat."), or three or more legs all in `Early` when the slip includes a game outside `Early` ("All eggs in
+the 1 PM basket. Done by 4:30."). Otherwise it is empty. Pacing never moves a grade.
 
 ## Construction linter
 

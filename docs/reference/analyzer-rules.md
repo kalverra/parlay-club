@@ -166,7 +166,8 @@ with no graded legs gets no Parlay letter and no rows. Letters use the slip band
 `Line` joins the non-empty windows in kickoff order, such as "3 Early · 2 Late · 1 SNF". `Note` picks the first match:
 
 1. One or two legs sit outside Sunday while three or more are on Sunday: "1 leg waits for Monday night. Long sweat."
-2. Three or more legs all sit in `Early`: "All eggs in the 1 PM basket. Done by 4:30."
+2. Three or more legs all sit in `Early` and at least one eligible game with a kickoff sits outside `Early`: "All eggs
+   in the 1 PM basket. Done by 4:30."
 3. Otherwise empty.
 
 Pacing never moves a grade.

@@ -148,8 +148,8 @@ func TestPacingCopyNeverLectures(t *testing.T) {
 		pacingNote([]pacingGroup{
 			{label: "Early", ids: []int64{1, 2, 3}, kickoff: sunday},
 			{label: "MNF", ids: []int64{4}, kickoff: monday},
-		}),
-		pacingNote([]pacingGroup{{label: "Early", ids: []int64{1, 2, 3}, kickoff: sunday}}),
+		}, true),
+		pacingNote([]pacingGroup{{label: "Early", ids: []int64{1, 2, 3}, kickoff: sunday}}, true),
 	}
 	for _, note := range notes {
 		assert.NotEmpty(t, note)

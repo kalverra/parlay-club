@@ -78,7 +78,7 @@ func sweatPacing(legs []Leg, games map[string]Game) SweatPacing {
 	return SweatPacing{
 		Slots: slots,
 		Line:  strings.Join(parts, " · "),
-		Note:  pacingNote(groups),
+		Note:  pacingNote(groups, hasEligibleWindowOutsideEarly(games)),
 	}
 }
 
@@ -110,7 +110,19 @@ func pacingLabel(kickoff time.Time) string {
 	}
 }
 
-func pacingNote(groups []pacingGroup) string {
+func hasEligibleWindowOutsideEarly(games map[string]Game) bool {
+	for _, game := range games {
+		if game.Kickoff.IsZero() {
+			continue
+		}
+		if pacingLabel(game.Kickoff) != "Early" {
+			return true
+		}
+	}
+	return false
+}
+
+func pacingNote(groups []pacingGroup, hasNonEarlyEligible bool) string {
 	sunday := 0
 	outside := 0
 	outsideLabels := make(map[string]int)
@@ -126,7 +138,8 @@ func pacingNote(groups []pacingGroup) string {
 	if (outside == 1 || outside == 2) && sunday >= 3 {
 		return outsideNote(outside, outsideLabels)
 	}
-	if outside == 0 && len(groups) == 1 && groups[0].label == "Early" && len(groups[0].ids) >= 3 {
+	if hasNonEarlyEligible && outside == 0 && len(groups) == 1 && groups[0].label == "Early" &&
+		len(groups[0].ids) >= 3 {
 		return "All eggs in the 1 PM basket. Done by 4:30."
 	}
 	return ""

@@ -210,7 +210,7 @@ func TestPacingNotes(t *testing.T) {
 		assert.Equal(t, "1 leg waits for Monday night. Long sweat.", review.Pacing.Note)
 	})
 
-	t.Run("all legs in the early window", func(t *testing.T) {
+	t.Run("all legs in the early window on an early-only slip has no note", func(t *testing.T) {
 		t.Parallel()
 
 		review := slipWithKickoffs([]time.Time{
@@ -218,6 +218,26 @@ func TestPacingNotes(t *testing.T) {
 			time.Date(2026, time.November, 8, 13, 0, 0, 0, tz.Eastern),
 			time.Date(2026, time.November, 8, 13, 0, 0, 0, tz.Eastern),
 		})
+		assert.Empty(t, review.Pacing.Note)
+	})
+
+	t.Run("all legs in the early window on a multi-window slate", func(t *testing.T) {
+		t.Parallel()
+
+		early := time.Date(2026, time.November, 8, 13, 0, 0, 0, tz.Eastern)
+		late := time.Date(2026, time.November, 8, 16, 25, 0, 0, tz.Eastern)
+		legs := []analyzer.Leg{
+			{ID: 1, GameID: "g0", Market: "ML", Team: "BUF", Side: "TEAM", Odds: -110},
+			{ID: 2, GameID: "g1", Market: "ML", Team: "BUF", Side: "TEAM", Odds: -110},
+			{ID: 3, GameID: "g2", Market: "ML", Team: "BUF", Side: "TEAM", Odds: -110},
+		}
+		games := map[string]analyzer.Game{
+			"g0": {ID: "g0", Kickoff: early},
+			"g1": {ID: "g1", Kickoff: early},
+			"g2": {ID: "g2", Kickoff: early},
+			"g3": {ID: "g3", Kickoff: late},
+		}
+		review := analyzer.ReviewSlip(legs, games)
 		assert.Equal(t, "All eggs in the 1 PM basket. Done by 4:30.", review.Pacing.Note)
 	})
 
