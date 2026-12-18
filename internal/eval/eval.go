@@ -12,7 +12,7 @@ import (
 )
 
 // EvaluateSlate computes Hit-chance calibration (overall and by market family),
-// Price tag payout efficiency, Red/Green linter correlation metrics, and
+// Price tag payout efficiency, Red/Yellow/Green linter correlation metrics, and
 // structural pair-correlation discovery using default options.
 func EvaluateSlate(slate MarketSlate) Report {
 	return EvaluateSlateWithOptions(slate, Options{MinPairSamples: DefaultMinPairSamples})
@@ -257,6 +257,8 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 	}
 	type lintAccum struct {
 		pairs       int
+		wonA        int
+		wonB        int
 		jointHits   int
 		expectedSum float64
 	}
@@ -268,6 +270,7 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 		if len(primary) < 2 {
 			continue
 		}
+		favTeam, dogTeam := gameFavDogTeams(g)
 		gameMap := map[string]analyzer.Game{g.Game.ID: g.Game}
 
 		for i := range primary {
@@ -284,10 +287,18 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 				if len(findings) == 0 {
 					continue
 				}
-				bothWon := legI.Result == parlay.Won && legJ.Result == parlay.Won
+				wonI := legI.Result == parlay.Won
+				wonJ := legJ.Result == parlay.Won
+				_, _, swapped := pairArchetype(legI.Leg, legJ.Leg, favTeam, dogTeam)
+				wonA, wonB := wonI, wonJ
+				if swapped {
+					wonA, wonB = wonJ, wonI
+				}
+				bothWon := wonI && wonJ
 				seenCode := make(map[lintKey]bool, len(findings))
 				for _, f := range findings {
-					if f.Severity != analyzer.LintRed && f.Severity != analyzer.LintGreen {
+					if f.Severity != analyzer.LintRed && f.Severity != analyzer.LintYellow &&
+						f.Severity != analyzer.LintGreen {
 						continue
 					}
 					k := lintKey{code: f.Code, severity: f.Severity}
@@ -302,6 +313,12 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 						accums[k] = acc
 					}
 					acc.pairs++
+					if wonA {
+						acc.wonA++
+					}
+					if wonB {
+						acc.wonB++
+					}
 					if bothWon {
 						acc.jointHits++
 					}
@@ -316,8 +333,15 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 		if acc.pairs == 0 {
 			continue
 		}
-		empPct := 100 * float64(acc.jointHits) / float64(acc.pairs)
-		expPct := 100 * (acc.expectedSum / float64(acc.pairs))
+		n := float64(acc.pairs)
+		pHat := float64(acc.jointHits) / n
+		indep := (float64(acc.wonA) / n) * (float64(acc.wonB) / n)
+		eBar := indep
+		if !(eBar > 0 && eBar < 1) {
+			eBar = acc.expectedSum / n
+		}
+		empPct := 100 * pHat
+		expPct := 100 * eBar
 		rows = append(rows, LinterCorrelationRow{
 			Code:              k.code,
 			Severity:          lintSeverityLabel(k.severity),

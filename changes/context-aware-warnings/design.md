@@ -403,7 +403,7 @@ preserving JSON shapes and falling back safely on degenerate synthetic marginals
       `buildCanonicalLegs` in `internal/eval/loader.go` with empty-team quote-hold fallback in `lookupQuoteHold`, and
       add regression tests in `internal/eval/eval_test.go` verifying Parlay/Odds API prop deduplication and
       `same_team`/`opp` classification.
-- [ ] Switch `buildPairDiscovery` (`internal/eval/pairs.go`) and `buildLinterCorrelations` (`internal/eval/eval.go`,
+- [x] Switch `buildPairDiscovery` (`internal/eval/pairs.go`) and `buildLinterCorrelations` (`internal/eval/eval.go`,
       including `LintYellow`) to measure correlation lift against empirical marginals `HitA * HitB` (falling back to
       `expectedSum / n` when `indep` is `0` or `1`), and add tests in `internal/eval/eval_test.go` verifying skewed
       marginal hit rates do not produce spurious discoveries while true correlations still surface.

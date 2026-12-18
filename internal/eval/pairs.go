@@ -17,10 +17,34 @@ const z95 = 1.959963984540054
 type pairAccum struct {
 	relationship string
 	pairs        int
+	wonA         int
+	wonB         int
 	jointHits    int
 	expectedSum  float64
 	redCodes     map[string]bool
 	greenCodes   map[string]bool
+}
+
+func (acc *pairAccum) record(wonA, wonB bool, pI, pJ float64, findings []analyzer.LintFinding) {
+	acc.pairs++
+	if wonA {
+		acc.wonA++
+	}
+	if wonB {
+		acc.wonB++
+	}
+	if wonA && wonB {
+		acc.jointHits++
+	}
+	acc.expectedSum += pI * pJ
+	for _, f := range findings {
+		switch f.Severity {
+		case analyzer.LintRed:
+			acc.redCodes[f.Code] = true
+		case analyzer.LintGreen:
+			acc.greenCodes[f.Code] = true
+		}
+	}
 }
 
 func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary {
@@ -53,7 +77,7 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 					continue
 				}
 
-				archetype, rel := pairArchetype(legI.Leg, legJ.Leg, favTeam, dogTeam)
+				archetype, rel, swapped := pairArchetype(legI.Leg, legJ.Leg, favTeam, dogTeam)
 				acc := accums[archetype]
 				if acc == nil {
 					acc = &pairAccum{
@@ -64,20 +88,12 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 					accums[archetype] = acc
 				}
 
-				acc.pairs++
-				if legI.Result == parlay.Won && legJ.Result == parlay.Won {
-					acc.jointHits++
+				wonA := legI.Result == parlay.Won
+				wonB := legJ.Result == parlay.Won
+				if swapped {
+					wonA, wonB = wonB, wonA
 				}
-				acc.expectedSum += pI * pJ
-
-				for _, f := range findings {
-					switch f.Severity {
-					case analyzer.LintRed:
-						acc.redCodes[f.Code] = true
-					case analyzer.LintGreen:
-						acc.greenCodes[f.Code] = true
-					}
-				}
+				acc.record(wonA, wonB, pI, pJ, findings)
 			}
 		}
 	}
@@ -91,7 +107,11 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 		}
 		n := float64(acc.pairs)
 		pHat := float64(acc.jointHits) / n
-		eBar := acc.expectedSum / n
+		indep := (float64(acc.wonA) / n) * (float64(acc.wonB) / n)
+		eBar := indep
+		if !(eBar > 0 && eBar < 1) {
+			eBar = acc.expectedSum / n
+		}
 		if !(eBar > 0 && eBar < 1) {
 			continue
 		}
@@ -281,25 +301,26 @@ func describeLegForPair(leg analyzer.Leg, favTeam, dogTeam string) legDescriptor
 	}
 }
 
-func pairArchetype(a, b analyzer.Leg, favTeam, dogTeam string) (archetype, relationship string) {
+func pairArchetype(a, b analyzer.Leg, favTeam, dogTeam string) (archetype, relationship string, swapped bool) {
 	da := describeLegForPair(a, favTeam, dogTeam)
 	db := describeLegForPair(b, favTeam, dogTeam)
 
 	// Canonical order: lower tier first, then lexicographical token.
 	if db.tier < da.tier || (db.tier == da.tier && db.token < da.token) {
 		da, db = db, da
+		swapped = true
 	}
 
 	if da.team == "" || db.team == "" {
-		return fmt.Sprintf("(%s, %s)", da.token, db.token), "game"
+		return fmt.Sprintf("(%s, %s)", da.token, db.token), "game", swapped
 	}
 	if da.team == db.team {
 		if samePlayer(a, b) {
-			return fmt.Sprintf("(%s, same_player_%s)", da.token, db.token), "same_player"
+			return fmt.Sprintf("(%s, same_player_%s)", da.token, db.token), "same_player", swapped
 		}
-		return fmt.Sprintf("(%s, same_team_%s)", da.token, db.token), "same_team"
+		return fmt.Sprintf("(%s, same_team_%s)", da.token, db.token), "same_team", swapped
 	}
-	return fmt.Sprintf("(%s, opp_%s)", da.token, db.token), "opp"
+	return fmt.Sprintf("(%s, opp_%s)", da.token, db.token), "opp", swapped
 }
 
 func hasLintCode(findings []analyzer.LintFinding, code string) bool {

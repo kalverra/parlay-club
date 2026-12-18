@@ -229,7 +229,7 @@ func TestBuildCanonicalLegsPairClassificationSameTeamAndOpp(t *testing.T) {
 	linePass := 225.5
 	lineRec := 55.5
 
-	const numGames = 24
+	const numGames = 32
 	games := make([]EvaluatedGame, 0, numGames)
 	var nextID int64 = 1
 
@@ -260,7 +260,7 @@ func TestBuildCanonicalLegsPairClassificationSameTeamAndOpp(t *testing.T) {
 		evalLegs := make([]EvaluatedLeg, 0, len(canon))
 		for _, leg := range canon {
 			res := parlay.Lost
-			if i < 18 {
+			if i < 24 {
 				res = parlay.Won
 			}
 			evalLegs = append(evalLegs, EvaluatedLeg{

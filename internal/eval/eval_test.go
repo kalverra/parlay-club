@@ -653,9 +653,9 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 			recResult = parlay.Won
 		}
 
-		// Uncovered Red: (fav_spread, opp_anytime_td_yes) hits 1/32 vs 25% expected.
+		// Uncovered Red: (fav_spread, opp_anytime_td_yes) hits 1/32 with balanced 50%/50% marginals (vs 25% indep).
 		oppTDResult := parlay.Lost
-		if i == 0 {
+		if i == 0 || (i%2 == 1 && i != 1) {
 			oppTDResult = parlay.Won
 		}
 
@@ -668,10 +668,10 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 			oppRushResult = parlay.Won
 		}
 
-		// Noisy pair: (fav_spread, opp_rush_att_over) hits 8/32 (25%) vs 25% expected -> filtered out.
+		// Independent noisy pair: (fav_spread, opp_rush_att_over) each hit 16/32 (50%),
+		// with 8/32 (25%) joint hits matching HitA * HitB = 25% -> filtered out.
 		oppRushAttResult := parlay.Lost
-		if i%4 == 0 {
-			// i%4 == 0 has favResult == Won (since i is even), so 8/32 joint hits.
+		if i%4 < 2 {
 			oppRushAttResult = parlay.Won
 		}
 
@@ -1582,6 +1582,205 @@ func TestParlayGradeSummaryDeterminismAndOpposingExclusion(t *testing.T) {
 	}
 	oppPropReport := eval.EvaluateSlate(opposingProp)
 	assert.Equal(t, 0, oppPropReport.ParlayGrades.SampledSlips, "opposing player prop sides must be excluded")
+}
+
+func TestPairDiscoveryMarginalBaselineFiltersSkewAndKeepsTrueCorrelation(t *testing.T) {
+	t.Parallel()
+
+	const numGames = 40
+	games := make([]eval.EvaluatedGame, 0, numGames)
+
+	for i := range numGames {
+		gid := fmt.Sprintf("g-%02d", i)
+
+		// Skewed independent pair: both legs have implied prob 0.50, but each wins 28/40 (70%).
+		// Joint hits = 20/40 (50%), matching empirical independence 0.70*0.70 = 49% (vs 25% naive).
+		underRes := parlay.Lost
+		if i < 28 {
+			underRes = parlay.Won
+		}
+		rushRes := parlay.Lost
+		if i < 20 || (i >= 28 && i < 36) {
+			rushRes = parlay.Won
+		}
+
+		// True positive correlation: QB PASS_YDS OVER + WR REC_YDS OVER each win 28/40 (70%),
+		// hitting together 28/40 (70%) vs empirical independence 49%.
+		passRes := parlay.Lost
+		recRes := parlay.Lost
+		if i < 28 {
+			passRes = parlay.Won
+			recRes = parlay.Won
+		}
+
+		// True negative correlation: FAV SPREAD (even i, 50%) vs OPP REC_YDS OVER (odd i, 50%),
+		// hitting together 0/40 (0%) vs empirical independence 25%.
+		favRes := parlay.Lost
+		oppRecRes := parlay.Won
+		if i%2 == 0 {
+			favRes = parlay.Won
+			oppRecRes = parlay.Lost
+		}
+
+		games = append(games, eval.EvaluatedGame{
+			Game:    analyzer.Game{ID: gid, Home: "BUF", Away: "MIA"},
+			Season:  2025,
+			WeekNum: 1 + (i % 16),
+			Legs: []eval.EvaluatedLeg{
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 1), GameID: gid, Market: "TOTAL",
+						Side: "UNDER", Line: new(44.5), Odds: -110,
+					},
+					Result: underRes,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 2), GameID: gid, Market: "RUSH_YDS", Team: "BUF",
+						PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
+						Side: "OVER", Line: new(65.5), Odds: -110,
+					},
+					Result: rushRes,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 3), GameID: gid, Market: "PASS_YDS", Team: "BUF",
+						PlayerID: "qb1", PlayerName: "Josh Allen", Position: "QB",
+						Side: "OVER", Line: new(255.5), Odds: -110,
+					},
+					Result: passRes,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 4), GameID: gid, Market: "REC_YDS", Team: "BUF",
+						PlayerID: "wr1", PlayerName: "Khalil Shakir", Position: "WR",
+						Side: "OVER", Line: new(55.5), Odds: -110,
+					},
+					Result: recRes,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 5), GameID: gid, Market: "SPREAD", Team: "BUF",
+						Side: "TEAM", Line: new(-3.5), Odds: -110,
+					},
+					Result: favRes,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 6), GameID: gid, Market: "REC_YDS", Team: "MIA",
+						PlayerID: "wr2", PlayerName: "Jaylen Waddle", Position: "WR",
+						Side: "OVER", Line: new(60.5), Odds: -110,
+					},
+					Result: oppRecRes,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+			},
+		})
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
+
+	redByArch := make(map[string]eval.PairCorrelationRow, len(report.PairDiscovery.RedCandidates))
+	for _, r := range report.PairDiscovery.RedCandidates {
+		redByArch[r.Archetype] = r
+	}
+	greenByArch := make(map[string]eval.PairCorrelationRow, len(report.PairDiscovery.GreenCandidates))
+	for _, r := range report.PairDiscovery.GreenCandidates {
+		greenByArch[r.Archetype] = r
+	}
+
+	// Independent skewed pair (50% joint vs 49% marginal baseline) must NOT be flagged.
+	_, skewedRed := redByArch["(rush_yds_over, total_under)"]
+	_, skewedGreen := greenByArch["(rush_yds_over, total_under)"]
+	assert.False(t, skewedRed, "skewed independent pair must not surface as red")
+	assert.False(t, skewedGreen, "skewed independent pair must not surface as green")
+
+	// True positive correlation surfaces with marginal baseline 49% (0.7 * 0.7).
+	stack, ok := greenByArch["(pass_yds_over, same_team_rec_yds_over)"]
+	require.True(t, ok, "expected true positive stack in green candidates")
+	assert.InDelta(t, 70.0, stack.EmpiricalJointPct, 1e-6)
+	assert.InDelta(t, 49.0, stack.ExpectedJointPct, 1e-6)
+	assert.InDelta(t, 21.0, stack.LiftPct, 1e-6)
+
+	// True negative correlation surfaces with marginal baseline 25% (0.5 * 0.5).
+	neg, ok := redByArch["(fav_spread, opp_rec_yds_over)"]
+	require.True(t, ok, "expected true negative pair in red candidates")
+	assert.InDelta(t, 0.0, neg.EmpiricalJointPct, 1e-6)
+	assert.InDelta(t, 25.0, neg.ExpectedJointPct, 1e-6)
+	assert.InDelta(t, -25.0, neg.LiftPct, 1e-6)
+}
+
+func TestEvaluateSlateLinterCorrelationsYellowAndMarginalBaseline(t *testing.T) {
+	t.Parallel()
+
+	// Build 4 games with Yellow pass_vs_rush (same-team QB PASS_YDS OVER + RB RUSH_YDS OVER).
+	// Implied probs are 0.50 each (naive 25%), but empirically:
+	//   QB wins 3/4 (75%), RB wins 2/4 (50%), both win 2/4 (50%).
+	// Empirical baseline = 0.75 * 0.50 = 37.5%, lift = +12.5%.
+	outcomes := [4][2]parlay.Result{
+		{parlay.Won, parlay.Won},
+		{parlay.Won, parlay.Won},
+		{parlay.Won, parlay.Lost},
+		{parlay.Lost, parlay.Lost},
+	}
+	games := make([]eval.EvaluatedGame, 0, len(outcomes))
+	for i, res := range outcomes {
+		gid := fmt.Sprintf("g-%d", i+1)
+		games = append(games, eval.EvaluatedGame{
+			Game: analyzer.Game{ID: gid, Home: "BUF", Away: "MIA"},
+			Legs: []eval.EvaluatedLeg{
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 1), GameID: gid, Market: "PASS_YDS", Team: "BUF",
+						PlayerID: "qb1", PlayerName: "Josh Allen", Position: "QB",
+						Side: "OVER", Line: new(255.5), Odds: -110,
+					},
+					Result: res[0],
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+				{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 2), GameID: gid, Market: "RUSH_YDS", Team: "BUF",
+						PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
+						Side: "OVER", Line: new(65.5), Odds: -110,
+					},
+					Result: res[1],
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				},
+			},
+		})
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
+	var found eval.LinterCorrelationRow
+	var ok bool
+	for _, row := range report.LinterCorrelations {
+		if row.Code == "pass_vs_rush" {
+			found = row
+			ok = true
+			break
+		}
+	}
+	require.True(t, ok, "expected yellow pass_vs_rush in linter correlations")
+	assert.Equal(t, "yellow", found.Severity)
+	assert.Equal(t, 4, found.Pairs)
+	assert.Equal(t, 2, found.JointHits)
+	assert.InDelta(t, 50.0, found.EmpiricalJointPct, 1e-6)
+	assert.InDelta(t, 37.5, found.ExpectedJointPct, 1e-6)
+	assert.InDelta(t, 12.5, found.LiftPct, 1e-6)
 }
 
 func TestParlayGradeSummaryMathAndDeterminism(t *testing.T) {
