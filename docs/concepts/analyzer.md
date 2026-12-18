@@ -149,6 +149,8 @@ by code and leg set drop.
 | Yellow | `one_game_pile` | 3+ legs in one game on a multi-game slate ("Everything in one game" when all legs sit there, else "Heavy on one game") |
 | Yellow | `td_cluster` | 2+ anytime TD bets on one team |
 | Yellow | `receiver_cluster` | 2+ distinct same-team receivers' Overs with no QB passing Over on the slip |
+| Yellow | `injured_player` | Pre-kickoff player leg whose player is listed Out, IR, or Doubtful (grouped per player) |
+| Yellow | `weather_over` | Severe outdoor wind, gusts, rain, or freezing precip beside passing, receiving, kicking, or total Overs (grouped per game) |
 | Yellow | `book_may_refuse` | A combination the books often restrict |
 | Green | `pass_catch_stack` | Passing Over plus a same-team receiving Over |
 | Green | `quiet_game_stack` | Passing Under plus a same-team receiving Under, folding in the game total Under when present |
@@ -157,11 +159,10 @@ by code and leg set drop.
 | Green | `shootout_stack` | Passing Over, same-team receiving Over, and the game total Over |
 | Green | `clock_drain_stack` | Favorite spread or moneyline, same-team rushing Over, and opponent's team total Under |
 
-Red findings cost the Parlay grade. Yellow flags crowded or book-restricted builds. Green marks legs that move together;
-the first Green finding in each game notes that books trim same-game payouts.
-
-The linter skips `OTHER` legs, legs without a game, and missing games. Runners have a rushing prop or roster position
-`RB` (empty fails soft). `CheckComboConflict` keeps its signature for the pick board's inline note.
+Red costs the Parlay grade; Yellow flags crowded, restricted, or pre-kickoff injury and weather heads-ups; Green marks
+legs that move together (the first Green per game notes books trim same-game payouts). The linter skips `OTHER` legs,
+missing games, and started games (`Game.Started`) for injuries and weather. Runners need a rushing prop or `RB`
+position. `CheckComboConflict` stays unchanged for the board.
 
 ## What the slip panel shows
 

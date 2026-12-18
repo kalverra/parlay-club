@@ -251,6 +251,7 @@ type optSearchState struct {
 	gameCounts      [maxOptPool + maxOptTargetLegs]int
 	pairGreen       [maxOptPool][maxOptPool]int
 	pairYellow      [maxOptPool][maxOptPool]int
+	itemYellow      []int
 	slipGreen       [maxOptPool]int
 	slipYellow      [maxOptPool]int
 	slipGradedSum   int
@@ -375,6 +376,15 @@ func (s *optSearchState) initPoolItems(
 
 func (s *optSearchState) precomputeLintMasks(slipLegs []analyzer.Leg, games map[string]analyzer.Game) {
 	poolLen := len(s.items)
+	s.itemYellow = make([]int, poolLen)
+	var singleLeg [1]analyzer.Leg
+	for i := range poolLen {
+		singleLeg[0] = s.items[i].leg
+		singleLeg[0].ID = 1
+		_, yCount := countLintStacksAndYellows(analyzer.Lint(singleLeg[:], games))
+		s.itemYellow[i] = yCount
+	}
+
 	var pairLegs [2]analyzer.Leg
 	for i := range poolLen {
 		for j := i + 1; j < poolLen; j++ {
@@ -393,8 +403,9 @@ func (s *optSearchState) precomputeLintMasks(slipLegs []analyzer.Leg, games map[
 			}
 			s.pairGreen[i][j] = gCount
 			s.pairGreen[j][i] = gCount
-			s.pairYellow[i][j] = yCount
-			s.pairYellow[j][i] = yCount
+			pairY := max(0, yCount-s.itemYellow[i]-s.itemYellow[j])
+			s.pairYellow[i][j] = pairY
+			s.pairYellow[j][i] = pairY
 		}
 	}
 
@@ -411,9 +422,7 @@ func (s *optSearchState) precomputeLintMasks(slipLegs []analyzer.Leg, games map[
 		if g > baseG {
 			s.slipGreen[i] = g - baseG
 		}
-		if y > baseY {
-			s.slipYellow[i] = y - baseY
-		}
+		s.slipYellow[i] = max(0, y-baseY-s.itemYellow[i])
 	}
 }
 
@@ -421,7 +430,7 @@ func (s *optSearchState) leafPairCounts(chosenIdx *[maxOptTargetLegs]int, need i
 	for a := range need {
 		ia := chosenIdx[a]
 		greenStacks += s.slipGreen[ia]
-		yellowCount += s.slipYellow[ia]
+		yellowCount += s.itemYellow[ia] + s.slipYellow[ia]
 		for b := a + 1; b < need; b++ {
 			ib := chosenIdx[b]
 			greenStacks += s.pairGreen[ia][ib]
@@ -582,7 +591,8 @@ func countLintStacksAndYellows(findings []analyzer.LintFinding) (greenStacks, ye
 		switch f.Severity {
 		case analyzer.LintGreen:
 			switch f.Code {
-			case "shootout_stack", "clock_drain_stack", "pass_catch_stack", "fav_rb_td":
+			case "shootout_stack", "clock_drain_stack", "pass_catch_stack",
+				"fav_rb_td", "quiet_game_stack", "dog_passing_stack":
 				greenStacks++
 			}
 		case analyzer.LintYellow:

@@ -716,3 +716,151 @@ func TestLintDogPassingStack(t *testing.T) {
 		assert.False(t, hasLint(analyzer.Lint(legs, games()), "dog_passing_stack"))
 	})
 }
+
+func TestLintInjuredPlayer(t *testing.T) {
+	t.Parallel()
+
+	gameWithInjuries := func(started bool) map[string]analyzer.Game {
+		return map[string]analyzer.Game{
+			"buf-mia": {
+				ID:      "buf-mia",
+				Home:    "MIA",
+				Away:    "BUF",
+				Started: started,
+				Injuries: map[string][]analyzer.Injury{
+					"BUF": {
+						{AthleteID: "coleman", FullName: "Keon Coleman", Position: "WR", Status: "Out"},
+						{AthleteID: "kincaid", FullName: "Dalton Kincaid", Position: "TE", Status: "Questionable"},
+					},
+					"MIA": {
+						{AthleteID: "waddle", FullName: "Jaylen Waddle", Position: "WR", Status: "Doubtful"},
+					},
+				},
+			},
+		}
+	}
+
+	t.Run("groups multiple props on one injured player into one yellow banner", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(45.5), -110),
+				"coleman",
+			),
+			withPlayerID(
+				leg(2, "Sam", "buf-mia", "RECEPTIONS", "BUF", "Keon Coleman", "OVER", new(3.5), -110),
+				"coleman",
+			),
+		}
+		findings := analyzer.Lint(legs, gameWithInjuries(false))
+		finding := findLint(t, findings, "injured_player")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, "Injury check", finding.Title)
+		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		assert.Contains(t, finding.Detail, "Out")
+	})
+
+	t.Run("matches by name when athlete ID missing and skips team fallback", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "REC_YDS", "", "jaylen waddle", "OVER", new(62.5), -110),
+		}
+		finding := findLint(t, analyzer.Lint(legs, gameWithInjuries(false)), "injured_player")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Contains(t, finding.Detail, "Doubtful")
+	})
+
+	t.Run("stays quiet on questionable or started games", func(t *testing.T) {
+		t.Parallel()
+		questionable := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Dalton Kincaid", "OVER", new(38.5), -110),
+				"kincaid",
+			),
+		}
+		assert.False(t, hasLint(analyzer.Lint(questionable, gameWithInjuries(false)), "injured_player"))
+
+		out := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(45.5), -110),
+				"coleman",
+			),
+		}
+		assert.False(t, hasLint(analyzer.Lint(out, gameWithInjuries(true)), "injured_player"))
+	})
+}
+
+func TestLintWeatherOver(t *testing.T) {
+	t.Parallel()
+
+	weatherGames := func(started, indoor bool, w *analyzer.Weather) map[string]analyzer.Game {
+		return map[string]analyzer.Game{
+			"buf-mia": {
+				ID:      "buf-mia",
+				Home:    "MIA",
+				Away:    "BUF",
+				Started: started,
+				Indoor:  indoor,
+				Weather: w,
+			},
+		}
+	}
+
+	t.Run("groups affected overs into one yellow banner per game", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(45.5), -110),
+			withPlayerID(leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			leg(3, "Adam", "buf-mia", "KICKER_PTS", "BUF", "Tyler Bass", "OVER", new(7.5), -110),
+			leg(4, "Adam", "buf-mia", "TOTAL", "", "", "UNDER", new(45.5), -110),
+		}
+		g := weatherGames(false, false, &analyzer.Weather{WindMPH: 22, GustMPH: 31})
+		finding := findLint(t, analyzer.Lint(legs, g), "weather_over")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, "Weather heads-up", finding.Title)
+		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
+		assert.Contains(t, finding.Detail, "22 mph wind, 31 mph gusts")
+	})
+
+	t.Run("fires on heavy rain and freezing precip", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(41.5), -110),
+		}
+		rain := findLint(
+			t,
+			analyzer.Lint(legs, weatherGames(false, false, &analyzer.Weather{PrecipIn: 0.20, TempF: 55})),
+			"weather_over",
+		)
+		assert.Contains(t, rain.Detail, "0.20 in rain")
+
+		snow := findLint(
+			t,
+			analyzer.Lint(legs, weatherGames(false, false, &analyzer.Weather{PrecipIn: 0.05, TempF: 28})),
+			"weather_over",
+		)
+		assert.Contains(t, snow.Detail, "Snow and 28°F")
+	})
+
+	t.Run("stays quiet on mild wind, indoor games, and started games", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(45.5), -110),
+		}
+		assert.False(
+			t,
+			hasLint(
+				analyzer.Lint(legs, weatherGames(false, false, &analyzer.Weather{WindMPH: 14, GustMPH: 20})),
+				"weather_over",
+			),
+		)
+		assert.False(
+			t,
+			hasLint(analyzer.Lint(legs, weatherGames(false, true, &analyzer.Weather{WindMPH: 25})), "weather_over"),
+		)
+		assert.False(
+			t,
+			hasLint(analyzer.Lint(legs, weatherGames(true, false, &analyzer.Weather{WindMPH: 25})), "weather_over"),
+		)
+	})
+}

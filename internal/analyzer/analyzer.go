@@ -59,6 +59,7 @@ type Game struct {
 	Home        string
 	Away        string
 	Kickoff     time.Time // zero when unknown
+	Started     bool      // true once game status leaves scheduled
 	Indoor      bool
 	Weather     *Weather                     // nil when unknown
 	HomeEPA     *TeamDefenseProfile          // nil when unknown or stale (> 7 days)

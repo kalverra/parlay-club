@@ -58,10 +58,10 @@ _Avoid:_ edge, +EV, edge score, value grade
 ## Construction linter
 
 The Red, Yellow, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as a
-favorite spread beside a game total Under. Yellow notes a crowded or book-restricted build, such as three legs in one
-game on a multi-game slate. Green marks legs that move together, such as a passing over beside a same-team receiving
-over. Findings name their legs and never block a pick, and the first Green finding in each game carries a note that
-books price the same-game payout down.
+favorite spread beside a game total Under. Yellow notes a crowded, book-restricted, or pre-kickoff injury or weather
+heads-up, such as three legs in one game on a multi-game slate. Green marks legs that move together, such as a passing
+over beside a same-team receiving over. Findings name their legs and never block a pick, and the first Green finding in
+each game carries a note that books price the same-game payout down.
 
 _Avoid:_ slip checker, conflict engine
 

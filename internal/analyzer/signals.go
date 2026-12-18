@@ -477,6 +477,7 @@ func GameFromDB(game db.Game, teamEPA map[string]*TeamDefenseProfile) Game {
 		Home:    game.HomeTeam,
 		Away:    game.AwayTeam,
 		Kickoff: game.Kickoff,
+		Started: game.Status != "" && game.Status != db.GameScheduled,
 		Indoor:  game.Indoor,
 		HomeEPA: teamEPA[game.HomeTeam],
 		AwayEPA: teamEPA[game.AwayTeam],
@@ -750,7 +751,9 @@ func loadSignals(
 	gamesByID := make(map[string]Game, len(games))
 	for _, game := range games {
 		converted := GameFromDB(game, teamEPA)
-		converted.Injuries = toAnalyzerInjuries(MergeGameInjuries(game, rosters))
+		if !converted.Started {
+			converted.Injuries = toAnalyzerInjuries(MergeGameInjuries(game, rosters))
+		}
 		converted.Sharp = sharpByGame[game.ID]
 		converted.SharpByLine = sharpLineByGame[game.ID]
 		converted.Quotes = quotesByGame[game.ID]

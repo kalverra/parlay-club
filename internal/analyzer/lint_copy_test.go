@@ -13,7 +13,15 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 		"buf-mia": {ID: "buf-mia", Home: "MIA", Away: "BUF"},
 		"dal-phi": {ID: "dal-phi", Home: "PHI", Away: "DAL"},
 		"kc-lv":   {ID: "kc-lv", Home: "LV", Away: "KC"},
-		"cin-bal": {ID: "cin-bal", Home: "BAL", Away: "CIN"},
+		"cin-bal": {
+			ID:      "cin-bal",
+			Home:    "BAL",
+			Away:    "CIN",
+			Weather: &Weather{WindMPH: 22, GustMPH: 31},
+			Injuries: map[string][]Injury{
+				"CIN": {{AthleteID: "chase", FullName: "Ja'Marr Chase", Position: "WR", Status: "Out"}},
+			},
+		},
 	}
 	spread := func(id int64, owner, game, team string, line float64) Leg {
 		return Leg{
@@ -130,8 +138,8 @@ func TestLintCopyNeverLectures(t *testing.T) {
 	for _, code := range []string{
 		"fav_spread_under", "pass_vs_rush", "dog_spread_fav_ml", "dog_spread_fav_ml_middle",
 		"trailing_rb", "total_contradiction", "total_over_contradiction", "blowout_passing", "book_refuses",
-		"one_game_pile", "td_cluster", "receiver_cluster", "book_may_refuse", "pass_catch_stack",
-		"quiet_game_stack", "fav_rb_td", "dog_passing_stack", "shootout_stack", "clock_drain_stack",
+		"one_game_pile", "td_cluster", "receiver_cluster", "injured_player", "weather_over", "book_may_refuse",
+		"pass_catch_stack", "quiet_game_stack", "fav_rb_td", "dog_passing_stack", "shootout_stack", "clock_drain_stack",
 	} {
 		assert.True(t, seen[code], "fixture should trip %s", code)
 	}

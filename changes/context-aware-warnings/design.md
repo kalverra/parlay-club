@@ -382,7 +382,7 @@ replay tests verify each seam)
       passing/receiving yards Over) in `internal/analyzer/correlation.go`, `internal/analyzer/lint.go`, and
       `internal/analyzer/catalog.go` with unit/copy tests and updates to `docs/concepts/analyzer.md` and
       `docs/reference/analyzer-rules.md`.
-- [ ] Add `Game.Started` pre-kickoff gating in `internal/analyzer/analyzer.go` and `internal/analyzer/signals.go`
+- [x] Add `Game.Started` pre-kickoff gating in `internal/analyzer/analyzer.go` and `internal/analyzer/signals.go`
       (skipping live-roster injury merges when started), add pre-kickoff Yellow `injured_player` (Out/IR/Doubtful,
       grouped per player) and `weather_over` (severe outdoor wind/gusts/precip/freezing precip on
       passing/receiving/kicking/total Overs, grouped per game) in `internal/analyzer/lint.go` and

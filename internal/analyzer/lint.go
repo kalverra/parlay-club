@@ -84,6 +84,8 @@ func (c *lintContext) run() []LintFinding {
 	findings = append(findings, c.oneGamePile()...)
 	findings = append(findings, c.tdCluster()...)
 	findings = append(findings, c.receiverCluster()...)
+	findings = append(findings, c.injuredPlayer()...)
+	findings = append(findings, c.weatherOver()...)
 	findings = append(findings, c.bookMayRefuse()...)
 	findings = append(findings, c.passCatchStack()...)
 	findings = append(findings, c.quietGameStack()...)
@@ -481,6 +483,195 @@ func (c *lintContext) receiverCluster() []LintFinding {
 		))
 	}
 	return findings
+}
+
+// injured_player: pre-kickoff Yellow when a player leg matches an Out, IR, or
+// Doubtful injury entry. Multiple props on the same player in a game group into
+// one banner.
+func (c *lintContext) injuredPlayer() []LintFinding {
+	type playerGameKey struct {
+		game   string
+		player string
+	}
+	type groupedInjury struct {
+		legs   []Leg
+		injury Injury
+	}
+	var order []playerGameKey
+	groups := make(map[playerGameKey]*groupedInjury)
+	for _, leg := range c.legs {
+		pk := playerKey(leg)
+		if pk == "" {
+			continue
+		}
+		game, ok := c.games[leg.GameID]
+		if !ok || game.Started || len(game.Injuries) == 0 {
+			continue
+		}
+		entry, found := matchSevereInjury(leg, game.Injuries)
+		if !found {
+			continue
+		}
+		key := playerGameKey{game: leg.GameID, player: pk}
+		grp, exists := groups[key]
+		if !exists {
+			grp = &groupedInjury{injury: entry}
+			groups[key] = grp
+			order = append(order, key)
+		}
+		grp.legs = append(grp.legs, leg)
+	}
+	var findings []LintFinding
+	for _, key := range order {
+		grp := groups[key]
+		name := playerName(grp.legs[0])
+		if name == "" {
+			name = grp.injury.FullName
+		}
+		findings = append(findings, c.finding(
+			lintInjuredPlayer,
+			LintYellow,
+			"Injury check",
+			fmt.Sprintf("%s — %s is listed %s. Worth a quick look before kickoff.",
+				describe(grp.legs, mixedOwners(grp.legs)), name, strings.TrimSpace(grp.injury.Status)),
+			grp.legs,
+		))
+	}
+	return findings
+}
+
+func matchSevereInjury(leg Leg, byTeam map[string][]Injury) (Injury, bool) {
+	if leg.Team != "" {
+		return findSevereInjuryInList(leg, byTeam[leg.Team])
+	}
+	teams := make([]string, 0, len(byTeam))
+	for team := range byTeam {
+		teams = append(teams, team)
+	}
+	slices.Sort(teams)
+	for _, team := range teams {
+		if entry, ok := findSevereInjuryInList(leg, byTeam[team]); ok {
+			return entry, true
+		}
+	}
+	return Injury{}, false
+}
+
+func findSevereInjuryInList(leg Leg, injuries []Injury) (Injury, bool) {
+	legName := strings.ToLower(strings.TrimSpace(leg.PlayerName))
+	for _, entry := range injuries {
+		if !isSevereInjuryStatus(entry.Status) {
+			continue
+		}
+		if leg.PlayerID != "" && entry.AthleteID != "" {
+			if leg.PlayerID == entry.AthleteID {
+				return entry, true
+			}
+			continue
+		}
+		if legName != "" && strings.EqualFold(strings.TrimSpace(entry.FullName), legName) {
+			return entry, true
+		}
+	}
+	return Injury{}, false
+}
+
+func isSevereInjuryStatus(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "out", "ir", "injured reserve", "doubtful":
+		return true
+	default:
+		return false
+	}
+}
+
+const (
+	weatherSevereWindMPH  = 18.0
+	weatherSevereGustMPH  = 28.0
+	weatherSeverePrecipIn = 0.15
+	weatherFreezingTempF  = 32.0
+)
+
+// weather_over: pre-kickoff Yellow when severe outdoor weather pushes against
+// passing, receiving, kicking, or total overs in a game. Grouped one banner per
+// game.
+func (c *lintContext) weatherOver() []LintFinding {
+	var order []string
+	byGame := make(map[string][]Leg)
+	phrases := make(map[string]string)
+	for _, leg := range c.legs {
+		if !isWeatherSensitiveOver(leg) {
+			continue
+		}
+		game, ok := c.games[leg.GameID]
+		if !ok || game.Started || game.Indoor || game.Weather == nil {
+			continue
+		}
+		phrase, exists := phrases[leg.GameID]
+		if !exists {
+			phrase = severeWeatherPhrase(game.Weather)
+			phrases[leg.GameID] = phrase
+		}
+		if phrase == "" {
+			continue
+		}
+		if _, seen := byGame[leg.GameID]; !seen {
+			order = append(order, leg.GameID)
+		}
+		byGame[leg.GameID] = append(byGame[leg.GameID], leg)
+	}
+	var findings []LintFinding
+	for _, gameID := range order {
+		group := byGame[gameID]
+		findings = append(findings, c.finding(
+			lintWeatherOver,
+			LintYellow,
+			"Weather heads-up",
+			fmt.Sprintf("%s forecast works against %s.",
+				phrases[gameID], describe(group, mixedOwners(group))),
+			group,
+		))
+	}
+	return findings
+}
+
+func isWeatherSensitiveOver(leg Leg) bool {
+	if leg.Side != sideOver {
+		return false
+	}
+	switch leg.Market {
+	case marketTotal, marketTeamTotal, marketPassYds, marketPassTDs,
+		marketRecYds, marketReceptions, marketKickerPts:
+		return true
+	default:
+		return false
+	}
+}
+
+func severeWeatherPhrase(w *Weather) string {
+	if w == nil {
+		return ""
+	}
+	var parts []string
+	if w.WindMPH >= weatherSevereWindMPH {
+		parts = append(parts, fmt.Sprintf("%.0f mph wind", w.WindMPH))
+	}
+	if w.GustMPH >= weatherSevereGustMPH {
+		parts = append(parts, fmt.Sprintf("%.0f mph gusts", w.GustMPH))
+	}
+	if w.PrecipIn > 0 && w.TempF > 0 && w.TempF <= weatherFreezingTempF {
+		parts = append(parts, fmt.Sprintf("snow and %.0f°F", w.TempF))
+	} else if w.PrecipIn >= weatherSeverePrecipIn {
+		parts = append(parts, fmt.Sprintf("%.2f in rain", w.PrecipIn))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	phrase := strings.Join(parts, ", ")
+	if phrase[0] >= 'a' && phrase[0] <= 'z' {
+		return strings.ToUpper(phrase[:1]) + phrase[1:]
+	}
+	return phrase
 }
 
 // book_may_refuse: combinations the books often restrict.

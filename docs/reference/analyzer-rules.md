@@ -43,9 +43,11 @@ in `db.CurrentOdds` and the plain Go rules below.
   stay out of consensus.
 - **Market quotes**: `Game.Quotes` maps the same `SharpLineKey` to a `MarketQuote` from `BuildMarketQuotes`, with the
   median raw implied chance across traditional books, the median two-way hold at that line, and the book count.
+- **Pre-kickoff gating**: `Game.Started` is true once `db.Game.Status` leaves `SCHEDULED` (`LIVE` or `FINAL`).
+  Live-roster injury merges and the `injured_player` and `weather_over` Yellow rules skip started games.
 - **Kickoffs**: `Game.Kickoff` sets the pacing window. A zero kickoff is skipped.
-- Weather, injuries, and nflverse EPA stay as facts for research and the board's matchup and injury badges. They do not
-  move a grade.
+- Weather, injuries, and nflverse EPA do not move a Price tag or Parlay grade. Severe outdoor weather and Out, IR, or
+  Doubtful injury listings surface as non-blocking Yellow linter heads-ups before kickoff.
 - When a finding's legs belong to more than one person, the copy names each owner.
 
 ## Hit chance
@@ -191,6 +193,8 @@ whether every named leg is in one game.
 | Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
 | Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
 | Yellow | `receiver_cluster` | Two or more distinct same-team receivers' `OVER`s with no quarterback passing `OVER` on the slip |
+| Yellow | `injured_player` | Pre-kickoff player leg whose player is listed `Out`, `IR`, or `Doubtful` (grouped per player in each game; `Questionable` stays quiet) |
+| Yellow | `weather_over` | Pre-kickoff outdoor game with `18+` mph wind, `28+` mph gusts, `0.15+` in rain, or freezing precip beside `TOTAL`, `TEAM_TOTAL`, `PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS`, or `KICKER_PTS` `OVER`s (grouped per game) |
 | Yellow | `book_may_refuse` | A combination the books often restrict |
 | Green | `pass_catch_stack` | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
 | Green | `quiet_game_stack` | A passing `UNDER` plus a same-team receiving `UNDER`, folding in the game total `UNDER` when present |

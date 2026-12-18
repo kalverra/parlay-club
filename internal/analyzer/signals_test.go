@@ -213,6 +213,7 @@ func TestGameFromDBAndLegFromDB(t *testing.T) {
 		TempF:       &temp,
 	}, teamEPA)
 	require.NotNil(t, scheduled.Weather)
+	assert.False(t, scheduled.Started)
 	assert.InDelta(t, 18.0, scheduled.Weather.WindMPH, 1e-9)
 	assert.Equal(t, teamEPA["BUF"], scheduled.HomeEPA)
 	assert.Equal(t, teamEPA["MIA"], scheduled.AwayEPA)
@@ -223,6 +224,7 @@ func TestGameFromDBAndLegFromDB(t *testing.T) {
 		AwayTeam: "MIA",
 		Status:   db.GameFinal,
 	}, teamEPA)
+	assert.True(t, final.Started)
 	assert.Nil(t, final.Weather)
 
 	gameID := "g1"
@@ -875,6 +877,47 @@ func TestLoadSlipSignalsPopulatesInjuriesAndPositions(t *testing.T) {
 
 	require.Contains(t, stats, "waddle")
 	assert.Equal(t, "WR", stats["waddle"].Position)
+}
+
+func TestLoadSlipSignalsSkipsInjuriesWhenStarted(t *testing.T) {
+	t.Parallel()
+
+	store := openSignalTestStore(t)
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(t.Context(), 2026, nflverse.SeasonTypeRegular, 6)
+	require.NoError(t, err)
+
+	summaryJSON := `[{
+		"team": {"id": "2", "displayName": "Buffalo Bills", "abbreviation": "BUF"},
+		"injuries": [{
+			"status": "Out",
+			"athlete": {"id": "101", "fullName": "Keon Coleman", "position": {"abbreviation": "WR"}},
+			"details": {"type": "Wrist", "detail": "Out"}
+		}]
+	}]`
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID:       "g-final",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(-4 * time.Hour),
+		Status:   db.GameFinal,
+	})
+	require.NoError(t, err)
+	game.InjuriesJSON = &summaryJSON
+
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID: "kincaid", Team: "BUF", ESPNTeamID: "2",
+			FullName: "Dalton Kincaid", NormName: "dalton kincaid", Position: "TE",
+			InjuryStatus: "Out", InjuryDate: "2026-10-14", UpdatedAt: now,
+		},
+	}))
+
+	gamesByID, _ := analyzer.LoadSlipSignals(t.Context(), store, now, week.ID, []db.Game{game}, nil)
+	assert.True(t, gamesByID["g-final"].Started)
+	assert.Nil(t, gamesByID["g-final"].Injuries)
 }
 
 func TestDistinctLegPlayerIDs(t *testing.T) {

@@ -43,6 +43,8 @@ const (
 	lintOneGamePile            = "one_game_pile"
 	lintTDCluster              = "td_cluster"
 	lintReceiverCluster        = "receiver_cluster"
+	lintInjuredPlayer          = "injured_player"
+	lintWeatherOver            = "weather_over"
 	lintBookMayRefuse          = "book_may_refuse"
 	lintPassCatchStack         = "pass_catch_stack"
 	lintQuietGameStack         = "quiet_game_stack"
@@ -329,6 +331,22 @@ var lintCatalog = []CatalogEntry{
 		Label:    "Same passing game",
 		Rule:     "Two or more distinct same-team receivers' Overs with no quarterback passing Over on the slip.",
 		Anchor:   "lint-receiver_cluster",
+	},
+	{
+		Code:     lintInjuredPlayer,
+		Kind:     CatalogLint,
+		Severity: "Yellow",
+		Label:    "Injury check",
+		Rule:     "A scheduled-game player leg whose player is listed Out, IR, or Doubtful.",
+		Anchor:   "lint-injured_player",
+	},
+	{
+		Code:     lintWeatherOver,
+		Kind:     CatalogLint,
+		Severity: "Yellow",
+		Label:    "Weather heads-up",
+		Rule:     "Severe outdoor wind (18+ mph), gusts (28+ mph), rain (0.15+ in), or freezing precipitation beside passing, receiving, kicking, or total Overs.",
+		Anchor:   "lint-weather_over",
 	},
 	{
 		Code:     lintBookMayRefuse,
