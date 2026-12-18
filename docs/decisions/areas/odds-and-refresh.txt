@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Alternate player prop lines and multiple touchdown markets](../odds-and-refresh/alt-lines-and-multi-tds.md) (2026-12-18): Store alternate player prop lines and 2+/3+ touchdown markets from the Parlay API feed, tuck exact-line DK/FD matches behind primary rows, and keep alt legs exact-line bound across sync, review, and export.
 - [Resilient background refresh and bounded concurrency](../odds-and-refresh/resilient-background-refresh.md) (2026-12-12): Resilient background refresh and bounded concurrency
 - [Seamless live score, stat, and pre-game odds updates](../odds-and-refresh/seamless-live-updates.md) (2026-11-28): Keep live score and stat streams alive for hands-free viewing with an explicit pause/resume indicator and automatic kickoff transition, and add a staleness- and credit-floor-gated pre-game odds tick for active open pick boards.
 - [Trim raw archive bloat from nflverse and nfelo](../odds-and-refresh/archive-storage-optimization.md) (2026-11-27): Exclude bulk static/season datasets (`nflverse` and `nfelo`) from `api_bodies` archiving (keeping their parsed tables updated in place) and run a one-time cleanup/vacuum of historical `nflverse` and `nfelo` archive rows.
