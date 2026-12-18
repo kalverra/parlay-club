@@ -74,6 +74,7 @@ type lintContext struct {
 func (c *lintContext) run() []LintFinding {
 	findings := make([]LintFinding, 0, len(c.legs))
 	findings = append(findings, c.totalContradiction()...)
+	findings = append(findings, c.totalOverContradiction()...)
 	findings = append(findings, c.favSpreadUnder()...)
 	findings = append(findings, c.passVsRush()...)
 	findings = append(findings, c.dogSpreadFavML()...)
@@ -82,9 +83,12 @@ func (c *lintContext) run() []LintFinding {
 	findings = append(findings, c.bookRefuses()...)
 	findings = append(findings, c.oneGamePile()...)
 	findings = append(findings, c.tdCluster()...)
+	findings = append(findings, c.receiverCluster()...)
 	findings = append(findings, c.bookMayRefuse()...)
 	findings = append(findings, c.passCatchStack()...)
+	findings = append(findings, c.quietGameStack()...)
 	findings = append(findings, c.favRBTouchdown()...)
+	findings = append(findings, c.dogPassingStack()...)
 	findings = append(findings, c.shootoutStack()...)
 	findings = append(findings, c.clockDrainStack()...)
 	return c.finish(findings)
@@ -248,6 +252,78 @@ func (c *lintContext) totalContradiction() []LintFinding {
 	return findings
 }
 
+// total_over_contradiction: a game total over paired with two or more
+// same-game passing, receiving, or team-total unders. Skips when every
+// qualifying leg is a team total already covered by book_refuses.
+func (c *lintContext) totalOverContradiction() []LintFinding {
+	matches := totalOverContradictionMatches(c.legs)
+	if len(matches) == 0 {
+		return nil
+	}
+	covered := c.coveredTeamTotalOverIDs()
+	var findings []LintFinding
+	for _, match := range matches {
+		if allCoveredByBookRefuses(match.Legs, covered[match.Anchor.ID]) {
+			continue
+		}
+		involved := match.all()
+		owners := mixedOwners(involved)
+		subject := selection(match.Anchor)
+		if owners {
+			subject = ownedSelection(match.Anchor)
+		}
+		findings = append(findings, c.finding(
+			lintTotalOverContradiction,
+			LintRed,
+			"Over and the unders",
+			fmt.Sprintf("%s needs a shootout, but %s want a quiet game. One side is going to lose.",
+				subject, describe(match.Legs, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+func (c *lintContext) coveredTeamTotalOverIDs() map[int64]map[int64]bool {
+	covered := make(map[int64]map[int64]bool)
+	for _, conflict := range teamTotalConflicts(c.legs) {
+		var totalOverIDs, teamUnderIDs []int64
+		for _, leg := range conflict.Legs {
+			switch leg.Market {
+			case marketTotal:
+				if leg.Side == sideOver {
+					totalOverIDs = append(totalOverIDs, leg.ID)
+				}
+			case marketTeamTotal:
+				if leg.Side == sideUnder {
+					teamUnderIDs = append(teamUnderIDs, leg.ID)
+				}
+			}
+		}
+		for _, gtID := range totalOverIDs {
+			if covered[gtID] == nil {
+				covered[gtID] = make(map[int64]bool)
+			}
+			for _, ttID := range teamUnderIDs {
+				covered[gtID][ttID] = true
+			}
+		}
+	}
+	return covered
+}
+
+func allCoveredByBookRefuses(qualifiers []Leg, covered map[int64]bool) bool {
+	if len(covered) == 0 {
+		return false
+	}
+	for _, leg := range qualifiers {
+		if leg.Market != marketTeamTotal || !covered[leg.ID] {
+			return false
+		}
+	}
+	return true
+}
+
 // blowout_passing: the old correlation predicate, now a Red finding.
 func (c *lintContext) blowoutPassing() []LintFinding {
 	var findings []LintFinding
@@ -353,6 +429,60 @@ func (c *lintContext) tdCluster() []LintFinding {
 	return findings
 }
 
+// receiver_cluster: two or more distinct same-team receivers' overs without a
+// quarterback passing over in the same game.
+func (c *lintContext) receiverCluster() []LintFinding {
+	type teamKey struct {
+		game string
+		team string
+	}
+	order := make([]teamKey, 0, len(c.legs))
+	byTeam := make(map[teamKey][]Leg)
+	for _, leg := range c.legs {
+		if !receivingOver(leg) || leg.Team == "" {
+			continue
+		}
+		key := teamKey{game: leg.GameID, team: leg.Team}
+		if _, ok := byTeam[key]; !ok {
+			order = append(order, key)
+		}
+		byTeam[key] = append(byTeam[key], leg)
+	}
+	var findings []LintFinding
+	for _, key := range order {
+		group := byTeam[key]
+		players := make(map[string]bool, len(group))
+		for _, leg := range group {
+			if pk := playerKey(leg); pk != "" {
+				players[pk] = true
+			}
+		}
+		if len(players) < 2 {
+			continue
+		}
+		hasPassOver := slices.ContainsFunc(c.legs, func(leg Leg) bool {
+			return leg.GameID == key.game && leg.Team == key.team &&
+				(leg.Market == marketPassYds || leg.Market == marketPassTDs) &&
+				leg.Side == sideOver
+		})
+		if hasPassOver {
+			continue
+		}
+		findings = append(findings, c.finding(
+			lintReceiverCluster,
+			LintYellow,
+			"Same passing game",
+			fmt.Sprintf(
+				"%d receivers on one team (%s) with no quarterback passing over. One quiet day from the passing game sinks them all.",
+				len(players),
+				describe(group, mixedOwners(group)),
+			),
+			group,
+		))
+	}
+	return findings
+}
+
 // book_may_refuse: combinations the books often restrict.
 func (c *lintContext) bookMayRefuse() []LintFinding {
 	var findings []LintFinding
@@ -391,6 +521,55 @@ func (c *lintContext) passCatchStack() []LintFinding {
 			"Pass-catch stack",
 			fmt.Sprintf("%s and %s feed each other. A big day for one is a big day for both.",
 				describe([]Leg{pass}, owners), describe(receivers, owners)),
+			involved,
+		))
+	}
+	return findings
+}
+
+// quiet_game_stack: a passing under plus a same-team receiving under, folding
+// in any same-game total under when present.
+func (c *lintContext) quietGameStack() []LintFinding {
+	var findings []LintFinding
+	for _, match := range quietGameStackMatches(c.legs) {
+		totals := sameGameMatches(c.legs, match.Anchor, func(leg Leg) bool {
+			return leg.Market == marketTotal && leg.Side == sideUnder
+		})
+		involved := match.all()
+		if len(totals) > 0 {
+			involved = append(involved, totals...)
+		}
+		owners := mixedOwners(involved)
+		detail := fmt.Sprintf("%s and %s move together. If the passing game stalls, both cash.",
+			describe([]Leg{match.Anchor}, owners), describe(match.Legs, owners))
+		if len(totals) > 0 {
+			detail = fmt.Sprintf("%s, %s, and game %s all want a quiet passing day. One stalled offense wins them all.",
+				describe([]Leg{match.Anchor}, owners), describe(match.Legs, owners), describe(totals, owners))
+		}
+		findings = append(findings, c.finding(
+			lintQuietGameStack,
+			LintGreen,
+			"Quiet-game stack",
+			detail,
+			involved,
+		))
+	}
+	return findings
+}
+
+// dog_passing_stack: a big underdog spread (+6.5 or longer) plus a same-team
+// passing or receiving yards over.
+func (c *lintContext) dogPassingStack() []LintFinding {
+	var findings []LintFinding
+	for _, match := range dogPassingMatches(c.legs) {
+		involved := match.all()
+		owners := mixedOwners(involved)
+		findings = append(findings, c.finding(
+			lintDogPassingStack,
+			LintGreen,
+			"Underdog air attack",
+			fmt.Sprintf("%s usually stays inside the number through the air, right where %s wants to live.",
+				describe([]Leg{match.Anchor}, owners), describe(match.Legs, owners)),
 			involved,
 		))
 	}

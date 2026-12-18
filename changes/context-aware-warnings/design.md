@@ -375,7 +375,7 @@ Risk: medium (adds a Red rule affecting Parlay grades and highlight filtering, i
 live-roster injury leakage on settled slips, and changes optimizer DFS Yellow and Green accounting; unit, optimizer, and
 replay tests verify each seam)
 
-- [ ] Add Red `total_over_contradiction` (suppressing double-fires with `book_refuses` mutually exclusive team totals),
+- [x] Add Red `total_over_contradiction` (suppressing double-fires with `book_refuses` mutually exclusive team totals),
       Yellow `receiver_cluster` (2+ distinct same-team receivers' Overs without a same-team QB passing Over, framed
       around shared passing-game exposure), Green `quiet_game_stack` (passing Under + same-team receiving Under, folding
       in `TOTAL UNDER` when present), and Green `dog_passing_stack` (`+6.5+` underdog spread + same-team

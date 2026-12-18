@@ -523,3 +523,196 @@ func TestLintSkipsUnknownGames(t *testing.T) {
 	}
 	assert.False(t, hasLint(analyzer.Lint(legs, games()), "fav_spread_under"))
 }
+
+func TestLintTotalOverContradiction(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fires red on total over plus two passing or receiving unders", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(51.5), -110),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "UNDER", new(245.5), -110),
+				"allen",
+			),
+			withPlayerID(
+				leg(3, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "UNDER", new(41.5), -110),
+				"coleman",
+			),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "total_over_contradiction")
+		assert.Equal(t, analyzer.LintRed, finding.Severity)
+		assert.Equal(t, "Over and the unders", finding.Title)
+		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
+	})
+
+	t.Run("stays quiet on rushing unders", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(51.5), -110),
+			withPlayerID(leg(2, "Adam", "buf-mia", "RUSH_YDS", "BUF", "James Cook", "UNDER", new(64.5), -110), "cook"),
+			withPlayerID(
+				leg(3, "Adam", "buf-mia", "RUSH_YDS", "MIA", "De'Von Achane", "UNDER", new(55.5), -110),
+				"achane",
+			),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, games()), "total_over_contradiction"))
+	})
+
+	t.Run("skips when every qualifying leg is a team total caught by book_refuses", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(49.5), -110),
+			leg(2, "Adam", "buf-mia", "TEAM_TOTAL", "BUF", "", "UNDER", new(24.5), -110),
+			leg(3, "Adam", "buf-mia", "TEAM_TOTAL", "MIA", "", "UNDER", new(24.5), -110),
+		}
+		findings := analyzer.Lint(legs, games())
+		assert.True(t, hasLint(findings, "book_refuses"))
+		assert.False(t, hasLint(findings, "total_over_contradiction"))
+	})
+
+	t.Run("still fires when a non-team-total under joins a book_refuses pair", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(49.5), -110),
+			leg(2, "Adam", "buf-mia", "TEAM_TOTAL", "BUF", "", "UNDER", new(24.5), -110),
+			leg(3, "Adam", "buf-mia", "TEAM_TOTAL", "MIA", "", "UNDER", new(24.5), -110),
+			withPlayerID(
+				leg(4, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "UNDER", new(245.5), -110),
+				"allen",
+			),
+		}
+		findings := analyzer.Lint(legs, games())
+		assert.True(t, hasLint(findings, "book_refuses"))
+		assert.True(t, hasLint(findings, "total_over_contradiction"))
+	})
+}
+
+func TestLintReceiverCluster(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fires yellow on two distinct same-team receivers without qb over", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110),
+				"coleman",
+			),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "RECEPTIONS", "BUF", "Khalil Shakir", "OVER", new(4.5), -110),
+				"shakir",
+			),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "receiver_cluster")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, "Same passing game", finding.Title)
+		assert.Contains(t, finding.Detail, "2 receivers on one team")
+	})
+
+	t.Run("stays quiet on two props for the same receiver", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110),
+				"coleman",
+			),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "RECEPTIONS", "BUF", "Keon Coleman", "OVER", new(3.5), -110),
+				"coleman",
+			),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, games()), "receiver_cluster"))
+	})
+
+	t.Run("stays quiet when a same-team qb passing over is present", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110),
+				"coleman",
+			),
+			withPlayerID(
+				leg(3, "Adam", "buf-mia", "RECEPTIONS", "BUF", "Khalil Shakir", "OVER", new(4.5), -110),
+				"shakir",
+			),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, games()), "receiver_cluster"))
+	})
+}
+
+func TestLintQuietGameStack(t *testing.T) {
+	t.Parallel()
+
+	t.Run("two-leg quiet-game stack", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "UNDER", new(245.5), -110),
+				"allen",
+			),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "UNDER", new(41.5), -110),
+				"coleman",
+			),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "quiet_game_stack")
+		assert.Equal(t, analyzer.LintGreen, finding.Severity)
+		assert.Equal(t, "Quiet-game stack", finding.Title)
+		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		assert.Contains(t, finding.Detail, "If the passing game stalls, both cash.")
+	})
+
+	t.Run("folds in total under when present", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_TDS", "BUF", "Josh Allen", "UNDER", new(1.5), -110), "allen"),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "RECEPTIONS", "BUF", "Keon Coleman", "UNDER", new(3.5), -110),
+				"coleman",
+			),
+			leg(3, "Adam", "buf-mia", "TOTAL", "", "", "UNDER", new(42.5), -110),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "quiet_game_stack")
+		assert.Equal(t, analyzer.LintGreen, finding.Severity)
+		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
+		assert.Contains(t, finding.Detail, "all want a quiet passing day")
+	})
+
+	t.Run("stays quiet when passing and receiving under are the same player", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(
+				leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "UNDER", new(245.5), -110),
+				"allen",
+			),
+			withPlayerID(leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Josh Allen", "UNDER", new(0.5), -110), "allen"),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, games()), "quiet_game_stack"))
+	})
+}
+
+func TestLintDogPassingStack(t *testing.T) {
+	t.Parallel()
+
+	t.Run("fires green at +6.5 or longer with same-team pass or rec yards over", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(6.5), -110),
+			withPlayerID(leg(2, "Adam", "dal-phi", "PASS_YDS", "DAL", "Dak Prescott", "OVER", new(245.5), -110), "dak"),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "dog_passing_stack")
+		assert.Equal(t, analyzer.LintGreen, finding.Severity)
+		assert.Equal(t, "Underdog air attack", finding.Title)
+		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+	})
+
+	t.Run("stays quiet at +3.5", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(3.5), -110),
+			withPlayerID(leg(2, "Adam", "dal-phi", "REC_YDS", "DAL", "CeeDee Lamb", "OVER", new(82.5), -110), "lamb"),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, games()), "dog_passing_stack"))
+	})
+}

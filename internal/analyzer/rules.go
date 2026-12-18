@@ -34,13 +34,14 @@ const (
 
 // Thresholds the construction linter reads.
 const (
-	blowoutSpread   = -9.5
-	trailingSpread  = 4.5
-	trailingML      = 175
-	middleSpreadMax = 3.5
-	clearFavSpread  = -2.5
-	clearFavML      = -140
-	floatEps        = 1e-9
+	blowoutSpread    = -9.5
+	trailingSpread   = 4.5
+	trailingML       = 175
+	middleSpreadMax  = 3.5
+	clearFavSpread   = -2.5
+	clearFavML       = -140
+	dogPassingSpread = 6.5
+	floatEps         = 1e-9
 )
 
 // Median computes the median of values.

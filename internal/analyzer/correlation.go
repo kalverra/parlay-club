@@ -102,6 +102,63 @@ func totalContradictionMatches(legs []Leg) []correlationMatch {
 	return matches
 }
 
+// totalOverContradictionMatches finds a game total over sharing its game with
+// two or more legs that want a quiet passing or scoring game.
+func totalOverContradictionMatches(legs []Leg) []correlationMatch {
+	var matches []correlationMatch
+	for _, over := range legs {
+		if over.Market != marketTotal || over.Side != sideOver {
+			continue
+		}
+		qualifiers := sameGameMatches(legs, over, wantsQuietGame)
+		if len(qualifiers) < 2 {
+			continue
+		}
+		matches = append(matches, correlationMatch{Anchor: over, Legs: qualifiers})
+	}
+	return matches
+}
+
+// quietGameStackMatches finds a passing under paired with one or more same-team
+// receiving unders by a different player.
+func quietGameStackMatches(legs []Leg) []correlationMatch {
+	var matches []correlationMatch
+	for _, pass := range legs {
+		if (pass.Market != marketPassYds && pass.Market != marketPassTDs) || pass.Side != sideUnder {
+			continue
+		}
+		receivers := sameGameMatches(legs, pass, func(leg Leg) bool {
+			return sameTeam(pass, leg) &&
+				(leg.Market == marketRecYds || leg.Market == marketReceptions) &&
+				leg.Side == sideUnder && !samePlayer(pass, leg)
+		})
+		if len(receivers) == 0 {
+			continue
+		}
+		matches = append(matches, correlationMatch{Anchor: pass, Legs: receivers})
+	}
+	return matches
+}
+
+// dogPassingMatches finds big underdog spreads (+6.5 or longer) paired with a
+// same-team passing or receiving yards over.
+func dogPassingMatches(legs []Leg) []correlationMatch {
+	var matches []correlationMatch
+	for _, spread := range legs {
+		if spread.Market != marketSpread || spread.Line == nil || *spread.Line < dogPassingSpread-lineMatchEpsilon {
+			continue
+		}
+		props := sameGameMatches(legs, spread, func(leg Leg) bool {
+			return sameTeam(spread, leg) && passOrRecYardsOver(leg)
+		})
+		if len(props) == 0 {
+			continue
+		}
+		matches = append(matches, correlationMatch{Anchor: spread, Legs: props})
+	}
+	return matches
+}
+
 // clockDrainMatches finds a favorite spread, a same-team rushing over, and the
 // opponent's team total under: one quiet, run-heavy script wins all three.
 func clockDrainMatches(legs []Leg, games map[string]Game) []correlationMatch {
@@ -160,4 +217,19 @@ func shootoutMatches(legs []Leg) []correlationMatch {
 // needsPoints reports a leg that wants a high-scoring game.
 func needsPoints(leg Leg) bool {
 	return leg.Market == marketAnytimeTD || passingOrReceivingOver(leg)
+}
+
+// wantsQuietGame reports an under on passing, receiving, or a team total.
+// Rushing unders are excluded because pass-heavy shootouts often hit overs
+// while rushing goes under.
+func wantsQuietGame(leg Leg) bool {
+	if leg.Side != sideUnder {
+		return false
+	}
+	switch leg.Market {
+	case marketPassYds, marketPassTDs, marketRecYds, marketReceptions, marketTeamTotal:
+		return true
+	default:
+		return false
+	}
 }

@@ -137,29 +137,31 @@ by code and leg set drop.
 
 | Severity | Code | Fires when |
 | -------- | ---- | ---------- |
-| Red | `fav_spread_under` | A favorite spread at −6.5 or shorter plus the game total `UNDER` (folds into `total_contradiction` when both match the same `UNDER`) |
-| Red | `dog_spread_fav_ml` | An underdog spread at +3.5 or shorter plus the opponent's `ML` |
-| Red | `trailing_rb` | An underdog at +4.5 or longer, or a +175 or longer `ML`, plus a same-team rushing `OVER` |
-| Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points (folds in any same-game favorite spread at −6.5 or shorter) |
-| Red | `blowout_passing` | A spread at −9.5 or shorter plus a same-team passing or receiving yards `OVER` |
+| Red | `fav_spread_under` | Favorite spread at −6.5 or shorter plus the game total Under (folds into `total_contradiction` on the same Under) |
+| Red | `dog_spread_fav_ml` | Underdog spread at +3.5 or shorter plus the opponent's moneyline |
+| Red | `trailing_rb` | Underdog at +4.5 or longer, or +175+ moneyline, plus a same-team rushing Over |
+| Red | `total_contradiction` | Total Under plus 2+ same-game legs that need points (folds in any favorite spread at −6.5 or shorter) |
+| Red | `total_over_contradiction` | Total Over plus 2+ same-game passing, receiving, or team-total Unders (skips when `book_refuses` catches every team total) |
+| Red | `blowout_passing` | Spread at −9.5 or shorter plus a same-team passing or receiving yards Over |
 | Red | `book_refuses` | A combination DraftKings and FanDuel reject |
-| Yellow | `pass_vs_rush` | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |
-| Yellow | `dog_spread_fav_ml_middle` | An underdog spread above +3.5 plus the opponent's `ML` |
-| Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
-| Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
+| Yellow | `pass_vs_rush` | Passing yards Over plus a different same-team player's rushing yards or attempts Over |
+| Yellow | `dog_spread_fav_ml_middle` | Underdog spread above +3.5 plus the opponent's moneyline |
+| Yellow | `one_game_pile` | 3+ legs in one game on a multi-game slate ("Everything in one game" when all legs sit there, else "Heavy on one game") |
+| Yellow | `td_cluster` | 2+ anytime TD bets on one team |
+| Yellow | `receiver_cluster` | 2+ distinct same-team receivers' Overs with no QB passing Over on the slip |
 | Yellow | `book_may_refuse` | A combination the books often restrict |
-| Green | `pass_catch_stack` | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
-| Green | `fav_rb_td` | A favorite at −2.5 or shorter, or a −140 or shorter `ML`, plus a same-team runner's `ANYTIME_TD` |
-| Green | `shootout_stack` | A passing `OVER`, a same-team receiving `OVER`, and the game total `OVER` |
-| Green | `clock_drain_stack` | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
+| Green | `pass_catch_stack` | Passing Over plus a same-team receiving Over |
+| Green | `quiet_game_stack` | Passing Under plus a same-team receiving Under, folding in the game total Under when present |
+| Green | `fav_rb_td` | Favorite at −2.5 or shorter, or −140 or shorter moneyline, plus a same-team runner's anytime TD |
+| Green | `dog_passing_stack` | Underdog spread at +6.5 or longer plus a same-team passing or receiving yards Over |
+| Green | `shootout_stack` | Passing Over, same-team receiving Over, and the game total Over |
+| Green | `clock_drain_stack` | Favorite spread or moneyline, same-team rushing Over, and opponent's team total Under |
 
-Red findings cost the Parlay grade. Yellow is a heads-up about a crowded or book-restricted build. Green marks legs that
-move together, and the first Green finding in each game appends "Books know these move together, so same-game payouts
-come in lower than the straight math."
+Red findings cost the Parlay grade. Yellow flags crowded or book-restricted builds. Green marks legs that move together;
+the first Green finding in each game notes that books trim same-game payouts.
 
-The linter skips `OTHER` legs, legs without a game, and legs whose game is missing. A runner is a player with a rushing
-prop on the slip or a roster position of `RB`. An empty position fails soft, so the runner rules stay quiet.
-`CheckComboConflict` keeps its signature for the pick board's inline note.
+The linter skips `OTHER` legs, legs without a game, and missing games. Runners have a rushing prop or roster position
+`RB` (empty fails soft). `CheckComboConflict` keeps its signature for the pick board's inline note.
 
 ## What the slip panel shows
 

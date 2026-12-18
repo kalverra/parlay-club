@@ -31,21 +31,25 @@ const (
 // Construction lint codes. Lint and Catalog read these, so a new rule cannot
 // land in one and miss the other.
 const (
-	lintFavSpreadUnder       = "fav_spread_under"
-	lintPassVsRush           = "pass_vs_rush"
-	lintDogSpreadFavML       = "dog_spread_fav_ml"
-	lintDogSpreadFavMLMiddle = "dog_spread_fav_ml_middle"
-	lintTrailingRB           = "trailing_rb"
-	lintTotalContradiction   = "total_contradiction"
-	lintBlowoutPassing       = "blowout_passing"
-	lintBookRefuses          = "book_refuses"
-	lintOneGamePile          = "one_game_pile"
-	lintTDCluster            = "td_cluster"
-	lintBookMayRefuse        = "book_may_refuse"
-	lintPassCatchStack       = "pass_catch_stack"
-	lintFavRBTD              = "fav_rb_td"
-	lintShootoutStack        = "shootout_stack"
-	lintClockDrainStack      = "clock_drain_stack"
+	lintFavSpreadUnder         = "fav_spread_under"
+	lintPassVsRush             = "pass_vs_rush"
+	lintDogSpreadFavML         = "dog_spread_fav_ml"
+	lintDogSpreadFavMLMiddle   = "dog_spread_fav_ml_middle"
+	lintTrailingRB             = "trailing_rb"
+	lintTotalContradiction     = "total_contradiction"
+	lintTotalOverContradiction = "total_over_contradiction"
+	lintBlowoutPassing         = "blowout_passing"
+	lintBookRefuses            = "book_refuses"
+	lintOneGamePile            = "one_game_pile"
+	lintTDCluster              = "td_cluster"
+	lintReceiverCluster        = "receiver_cluster"
+	lintBookMayRefuse          = "book_may_refuse"
+	lintPassCatchStack         = "pass_catch_stack"
+	lintQuietGameStack         = "quiet_game_stack"
+	lintFavRBTD                = "fav_rb_td"
+	lintDogPassingStack        = "dog_passing_stack"
+	lintShootoutStack          = "shootout_stack"
+	lintClockDrainStack        = "clock_drain_stack"
 )
 
 // CatalogEntry is one row of the in-app grading guide. The guide renders from
@@ -279,6 +283,14 @@ var lintCatalog = []CatalogEntry{
 		Anchor:   "lint-total_contradiction",
 	},
 	{
+		Code:     lintTotalOverContradiction,
+		Kind:     CatalogLint,
+		Severity: "Red",
+		Label:    "Over and the unders",
+		Rule:     "A game total Over plus two or more same-game passing, receiving, or team-total Unders.",
+		Anchor:   "lint-total_over_contradiction",
+	},
+	{
 		Code:     lintBlowoutPassing,
 		Kind:     CatalogLint,
 		Severity: "Red",
@@ -311,6 +323,14 @@ var lintCatalog = []CatalogEntry{
 		Anchor:   "lint-td_cluster",
 	},
 	{
+		Code:     lintReceiverCluster,
+		Kind:     CatalogLint,
+		Severity: "Yellow",
+		Label:    "Same passing game",
+		Rule:     "Two or more distinct same-team receivers' Overs with no quarterback passing Over on the slip.",
+		Anchor:   "lint-receiver_cluster",
+	},
+	{
 		Code:     lintBookMayRefuse,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
@@ -327,12 +347,28 @@ var lintCatalog = []CatalogEntry{
 		Anchor:   "lint-pass_catch_stack",
 	},
 	{
+		Code:     lintQuietGameStack,
+		Kind:     CatalogLint,
+		Severity: "Green",
+		Label:    "Quiet-game stack",
+		Rule:     "A passing Under plus a same-team receiving Under, folding in the game total Under when present.",
+		Anchor:   "lint-quiet_game_stack",
+	},
+	{
 		Code:     lintFavRBTD,
 		Kind:     CatalogLint,
 		Severity: "Green",
 		Label:    "Favorite and his back",
 		Rule:     "A favorite spread at -2.5 or shorter, or a -140 or shorter moneyline, plus a same-team runner's anytime touchdown.",
 		Anchor:   "lint-fav_rb_td",
+	},
+	{
+		Code:     lintDogPassingStack,
+		Kind:     CatalogLint,
+		Severity: "Green",
+		Label:    "Underdog air attack",
+		Rule:     "An underdog spread at +6.5 or longer plus a same-team passing or receiving yards Over.",
+		Anchor:   "lint-dog_passing_stack",
 	},
 	{
 		Code:     lintShootoutStack,

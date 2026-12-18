@@ -13,6 +13,7 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 		"buf-mia": {ID: "buf-mia", Home: "MIA", Away: "BUF"},
 		"dal-phi": {ID: "dal-phi", Home: "PHI", Away: "DAL"},
 		"kc-lv":   {ID: "kc-lv", Home: "LV", Away: "KC"},
+		"cin-bal": {ID: "cin-bal", Home: "BAL", Away: "CIN"},
 	}
 	spread := func(id int64, owner, game, team string, line float64) Leg {
 		return Leg{
@@ -79,6 +80,35 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 		player(13, "Sam", "dal-phi", "DAL", "barkley", "Saquon Barkley", marketRushYds, 72.5),
 		spread(15, "Adam", "kc-lv", "KC", -7.5),
 		{ID: 16, Owner: "Adam", GameID: "kc-lv", Market: marketTotal, Side: sideUnder, Line: new(41.5), Odds: -110},
+		{ID: 17, Owner: "Adam", GameID: "cin-bal", Market: marketTotal, Side: sideOver, Line: new(51.5), Odds: -110},
+		{
+			ID:         18,
+			Owner:      "Adam",
+			GameID:     "cin-bal",
+			Market:     marketPassYds,
+			Team:       "BAL",
+			PlayerID:   "lamar",
+			PlayerName: "Lamar Jackson",
+			Side:       sideUnder,
+			Line:       new(235.5),
+			Odds:       -110,
+		},
+		{
+			ID:         19,
+			Owner:      "Adam",
+			GameID:     "cin-bal",
+			Market:     marketRecYds,
+			Team:       "BAL",
+			PlayerID:   "flowers",
+			PlayerName: "Zay Flowers",
+			Side:       sideUnder,
+			Line:       new(62.5),
+			Odds:       -110,
+		},
+		player(20, "Sam", "cin-bal", "CIN", "chase", "Ja'Marr Chase", marketRecYds, 88.5),
+		player(21, "Sam", "cin-bal", "CIN", "higgins", "Tee Higgins", marketReceptions, 5.5),
+		spread(22, "Sam", "cin-bal", "CIN", 6.5),
+		{ID: 23, Owner: "Sam", GameID: "cin-bal", Market: marketTotal, Side: sideUnder, Line: new(44.5), Odds: -110},
 	}
 	return legs, teams
 }
@@ -99,9 +129,9 @@ func TestLintCopyNeverLectures(t *testing.T) {
 	}
 	for _, code := range []string{
 		"fav_spread_under", "pass_vs_rush", "dog_spread_fav_ml", "dog_spread_fav_ml_middle",
-		"trailing_rb", "total_contradiction", "blowout_passing", "book_refuses",
-		"one_game_pile", "td_cluster", "book_may_refuse", "pass_catch_stack",
-		"fav_rb_td", "shootout_stack", "clock_drain_stack",
+		"trailing_rb", "total_contradiction", "total_over_contradiction", "blowout_passing", "book_refuses",
+		"one_game_pile", "td_cluster", "receiver_cluster", "book_may_refuse", "pass_catch_stack",
+		"quiet_game_stack", "fav_rb_td", "dog_passing_stack", "shootout_stack", "clock_drain_stack",
 	} {
 		assert.True(t, seen[code], "fixture should trip %s", code)
 	}
