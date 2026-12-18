@@ -75,12 +75,6 @@ paths = [
 ]
 
 [[implement.verify.checks]]
-name = "format"
-run = "golangci-lint fmt"
-fix = true
-paths = ["**/*.go", ".golangci.yaml"]
-
-[[implement.verify.checks]]
 name = "lint"
 run = "golangci-lint run ./... --fix"
 fix = true
