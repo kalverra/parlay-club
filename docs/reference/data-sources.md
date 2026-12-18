@@ -176,13 +176,13 @@ shaped like an `odds` row:
   and without them for the three game markets, and at 1 with and without them for one prop market. The outcome fields
   land on each outcome, not on the market or book; `event_sid` comes from the bookmaker block. A book may omit either,
   so a missing link is normal and the row stores NULL.
-- On Parlay API, only FanDuel outcomes currently carry a validated `link` and `sid`, and only while a matching native
-  quote is open; those FanDuel `marketId` values can carry non-US jurisdiction prefixes (such as `734.*` or `717.*`).
-  DraftKings and other books omit them. Lock-time The Odds API enrichment fills DraftKings links, any missing FanDuel
-  link, and preferred `42.*` FanDuel links for missing markets on locked slips; see
-  [Enrichment and fallback](#enrichment-and-fallback). A later Parlay-only refresh with `NULL` links preserves stored
-  links on unchanged lines via `Store.UpsertOdds`. A week whose enrichment has paused keeps the primary rows, and an
-  unlinked leg renders as a manual `no link` entry in export.
+- On Parlay API, FanDuel and DraftKings outcomes carry `link` and `sid` when present on the quote (FanDuel when a
+  matching native quote is open, whose `marketId` values can carry non-US jurisdiction prefixes such as `734.*` or
+  `717.*`; DraftKings via `includeLinks=true&includeSids=true`). Other books omit them. Lock-time The Odds API
+  enrichment fills any remaining missing DraftKings or FanDuel links, and preferred `42.*` FanDuel links for missing
+  markets on locked slips; see [Enrichment and fallback](#enrichment-and-fallback). A later Parlay-only refresh with
+  `NULL` links preserves stored links on unchanged lines via `Store.UpsertOdds`. A week whose enrichment has paused
+  keeps the primary rows, and an unlinked leg renders as a manual `no link` entry in export.
 - A market key the client does not read produces no rows, so the same client can serve prop requests.
 - A book that omits a market produces no rows for it. Some books omit the moneyline on future games.
 - A `regions=us` response includes exchanges and DFS books that may quote only one side of a two-way market. An outcome
@@ -220,8 +220,9 @@ GET /props?eventId={id}
 ```
 
 `/props` costs a flat 3 credits per call, whatever the number of markets or bookmakers returned. The default page is 500
-rows; `limit=10000` fits a whole game's board in one call. Unlike `/odds`, the response is a flat JSON array of quote
-objects, one row per book, player, market, and period:
+rows; `limit=10000` fits most games in one call, and `Client.Props` follows `x-next-offset` while `x-result-has-more` is
+`true` (capped at 5 pages, stopping if the offset does not advance). Unlike `/odds`, the response is a flat JSON array
+of quote objects, one row per book, player, market, and period:
 
 | Field                                                    | Use                                                            |
 | -------------------------------------------------------- | -------------------------------------------------------------- |
@@ -260,7 +261,7 @@ price, or no subject or book is skipped, so unpriced DFS rows never reach `refre
 | `player_rush_yds`                | `player_rushing_yards`, `player_rush_yards`                      | `RUSH_YDS`   |
 | `player_rush_attempts`           | `player_rushing_attempts`                                        | `RUSH_ATT`   |
 | `player_rush_reception_yds`      | `player_rushing_+_receiving_yards`, `player_rushing_receiving_yards`, `player_rush_rec_yds` | `RUSH_REC_YDS` |
-| `player_reception_yds`           | `player_receiving_yds`, `player_receiving_yards`                  | `REC_YDS`    |
+| `player_reception_yds`           | `player_rec_yds`, `player_receiving_yds`, `player_receiving_yards` | `REC_YDS`    |
 | `player_receptions`              |                                                                  | `RECEPTIONS` |
 | `player_anytime_td`              | `player_anytime_touchdown_scorer`, `anytime_td`, `anytime_touchdown_scorer` | `ANYTIME_TD` |
 | `player_kicking_points`          |                                                                  | `KICKER_PTS` |
@@ -269,20 +270,20 @@ FanDuel sends `player_rush_reception_yds` for the combined rushing-and-receiving
 `player_rushing_+_receiving_yards`; the alias map collapses both onto `RUSH_REC_YDS` so the dual-book board can pair
 their quotes.
 
-Parlay API rows carry validated prop links and sids on FanDuel only today. `odds:props:{game}` warms Parlay-only during
-`RunPrefill` (triggered automatically on the first authenticated full-page visit at or after 6:00 AM ET on a scheduled
-game day while upcoming non-`FINAL` games remain on that date via `prefill:gameday` in `sync_state`, scoped to that
-date's upcoming games—or all upcoming week games when invoked manually via the optional `POST /internal/prefill`
-fallback on a non-game day—with 15-minute idempotency) and runs on demand when someone opens an upcoming game on an
-`OPEN` slip's pick board, taps "Load them" or "Refresh odds", or opens a research view. Browsing (`RunPrefill`,
-`SyncGameProps`, `SyncPickGame`, `ForcePickRefresh`, and research views) stays Parlay-only whenever Parlay API succeeds
-with props; `KickSlipExportEnrich` runs lock-only, market-scoped enrichment via `odds:props:enrich:{game}:{market}`
-without re-calling Parlay API. `odds:props:{game}` is stale after 30 minutes on the game's Eastern date or within 6
-hours of kickoff, and 2 hours otherwise (subject to a 2-minute cooldown on manual refresh), and is skipped once kickoff
-has passed. Before matching players, it syncs rosters for both teams (`espn:roster:{team}`). It checks the Parlay API
-150-credit floor (`OddsPropsFloor`), calls `Client.Props`, maps `TEAM_TOTAL` to the game's team abbreviation, and
-canonicalizes player names and teams via batch resolution against `player_matches`, `roster_players`, and
-`nflverse_player_aliases`.
+Parlay API prop rows carry validated links and sids for FanDuel and DraftKings when supplied via
+`includeLinks=true&includeSids=true`. `odds:props:{game}` warms Parlay-only during `RunPrefill` (triggered automatically
+on the first authenticated full-page visit at or after 6:00 AM ET on a scheduled game day while upcoming non-`FINAL`
+games remain on that date via `prefill:gameday` in `sync_state`, scoped to that date's upcoming games—or all upcoming
+week games when invoked manually via the optional `POST /internal/prefill` fallback on a non-game day—with 15-minute
+idempotency) and runs on demand when someone opens an upcoming game on an `OPEN` slip's pick board, taps "Load them" or
+"Refresh odds", or opens a research view. Browsing (`RunPrefill`, `SyncGameProps`, `SyncPickGame`, `ForcePickRefresh`,
+and research views) stays Parlay-only whenever Parlay API succeeds with props; `KickSlipExportEnrich` runs lock-only,
+market-scoped enrichment via `odds:props:enrich:{game}:{market}` without re-calling Parlay API. `odds:props:{game}` is
+stale after 30 minutes on the game's Eastern date or within 6 hours of kickoff, and 2 hours otherwise (subject to a
+2-minute cooldown on manual refresh), and is skipped once kickoff has passed. Before matching players, it syncs rosters
+for both teams (`espn:roster:{team}`). It checks the Parlay API 150-credit floor (`OddsPropsFloor`), calls
+`Client.Props`, maps `TEAM_TOTAL` to the game's team abbreviation, and canonicalizes player names and teams via batch
+resolution against `player_matches`, `roster_players`, and `nflverse_player_aliases`.
 
 ## The Odds API (free tier: 500 credits/month)
 

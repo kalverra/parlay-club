@@ -56,11 +56,11 @@ loopback smoke tests work without TLS. It must match the scheme, host, and port 
 sign-in stops at `redirect_uri_mismatch`. The app builds the redirect URI by appending `/auth/google/callback`.
 
 `ODDS_API_KEY` is the Parlay API key and `THE_ODDS_API_KEY` is the key for The Odds API. Both are optional; an empty key
-disables that provider. Parlay API is the primary game-line feed. The Odds API enriches its rows with DraftKings links
-and missing quotes, and serves the whole week when Parlay API is unconfigured, fails, or falls below its credit floor.
-`internal/ingest/odds` defaults the primary base URL to `https://parlay-api.com/v1/sports/americanfootball_nfl` and the
-fallback base URL to `https://api.the-odds-api.com/v4/sports/americanfootball_nfl`; tests point `NewClient` at a fake
-server instead.
+disables that provider. Parlay API is the primary game-line feed. The Odds API enriches its rows with missing deep links
+(including preferred US `42.*` FanDuel links) and missing quotes, and serves the whole week when Parlay API is
+unconfigured, fails, or falls below its credit floor. `internal/ingest/odds` defaults the primary base URL to
+`https://parlay-api.com/v1/sports/americanfootball_nfl` and the fallback base URL to
+`https://api.the-odds-api.com/v4/sports/americanfootball_nfl`; tests point `NewClient` at a fake server instead.
 
 `GITHUB_TOKEN` and `GITHUB_REPO` configure GitHub issue creation for in-app bug reports. Both are trimmed of surrounding
 whitespace and are optional in both dev and prod. When `GITHUB_TOKEN` is empty, bug reports still save to SQLite without

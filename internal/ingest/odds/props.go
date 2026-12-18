@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -100,27 +102,65 @@ type Prop struct {
 // Props fetches the full-game prop board for one event and maps it into one row
 // per priced selection. Parlay API bills one flat cost per call whatever the
 // number of markets and books, so the request asks for every prop market at
-// once with the largest page the endpoint allows.
+// once with the largest page the endpoint allows, following x-next-offset when
+// x-result-has-more is true (up to maxPropsPages).
 func (c *Client) Props(ctx context.Context, eventID string) ([]Prop, Credits, error) {
 	if strings.TrimSpace(eventID) == "" {
 		return nil, Credits{}, errors.New("props: event ID is empty")
 	}
 
-	query := url.Values{}
-	query.Set("eventId", eventID)
-	query.Set("markets", propsMarkets)
-	query.Set("oddsFormat", "american")
-	query.Set("includeLinks", "true")
-	query.Set("includeSids", "true")
-	query.Set("limit", "10000")
+	const maxPropsPages = 5
+	var (
+		allRaw  []propResponse
+		credits Credits
+		offset  int
+	)
 
-	var raw []propResponse
-	credits, err := c.get(ctx, propsPath, query, &raw)
-	if err != nil {
-		return nil, Credits{}, fmt.Errorf("props: %w", err)
+	for page := range maxPropsPages {
+		query := url.Values{}
+		query.Set("eventId", eventID)
+		query.Set("markets", propsMarkets)
+		query.Set("oddsFormat", "american")
+		query.Set("includeLinks", "true")
+		query.Set("includeSids", "true")
+		query.Set("limit", "10000")
+		if page > 0 {
+			query.Set("offset", strconv.Itoa(offset))
+		}
+
+		var raw []propResponse
+		pageCredits, headers, err := c.getWithHeaders(ctx, propsPath, query, &raw)
+		if err != nil {
+			return nil, Credits{}, fmt.Errorf("props: %w", err)
+		}
+		credits = pageCredits
+		allRaw = append(allRaw, raw...)
+
+		nextOffset, hasMore := nextPropsOffset(headers, offset)
+		if !hasMore {
+			break
+		}
+		offset = nextOffset
 	}
 
-	return parseProps(eventID, raw), credits, nil
+	return parseProps(eventID, allRaw), credits, nil
+}
+
+// nextPropsOffset checks Parlay API's pagination headers and returns the next
+// offset when another page is available and strictly advances past current.
+func nextPropsOffset(headers http.Header, current int) (int, bool) {
+	if !strings.EqualFold(strings.TrimSpace(headers.Get("X-Result-Has-More")), "true") {
+		return 0, false
+	}
+	raw := strings.TrimSpace(headers.Get("X-Next-Offset"))
+	if raw == "" {
+		return 0, false
+	}
+	next, err := strconv.Atoi(raw)
+	if err != nil || next <= current {
+		return 0, false
+	}
+	return next, true
 }
 
 // apiMarketKeys maps each app market type to its canonical Odds API market key.

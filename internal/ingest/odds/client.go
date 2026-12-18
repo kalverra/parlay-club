@@ -68,8 +68,21 @@ func NewClient(baseURL, apiKey string, httpClient *http.Client) *Client {
 // get fetches path under the base URL, adds the API key and query, decodes the
 // JSON body into out, and returns the response's credit headers.
 func (c *Client) get(ctx context.Context, path string, query url.Values, out any) (Credits, error) {
+	credits, _, err := c.getWithHeaders(ctx, path, query, out)
+	return credits, err
+}
+
+// getWithHeaders fetches path under the base URL, adds the API key and query,
+// decodes the JSON body into out, and returns the response's credit headers and
+// HTTP headers.
+func (c *Client) getWithHeaders(
+	ctx context.Context,
+	path string,
+	query url.Values,
+	out any,
+) (Credits, http.Header, error) {
 	if c.apiKey == "" {
-		return Credits{}, ErrNoAPIKey
+		return Credits{}, nil, ErrNoAPIKey
 	}
 	if query == nil {
 		query = url.Values{}
@@ -83,27 +96,27 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return Credits{}, fmt.Errorf("build %s request: %w", path, redactURLError(err))
+		return Credits{}, nil, fmt.Errorf("build %s request: %w", path, redactURLError(err))
 	}
 	req.Header.Set("User-Agent", userAgent)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return Credits{}, fmt.Errorf("get %s: %w", path, redactURLError(err))
+		return Credits{}, nil, fmt.Errorf("get %s: %w", path, redactURLError(err))
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return Credits{}, fmt.Errorf("get %s: unexpected status %s", path, resp.Status)
+		return Credits{}, nil, fmt.Errorf("get %s: unexpected status %s", path, resp.Status)
 	}
 	credits, err := parseCredits(resp.Header)
 	if err != nil {
-		return Credits{}, fmt.Errorf("get %s: %w", path, err)
+		return Credits{}, nil, fmt.Errorf("get %s: %w", path, err)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return Credits{}, fmt.Errorf("decode %s: %w", path, err)
+		return Credits{}, nil, fmt.Errorf("decode %s: %w", path, err)
 	}
-	return credits, nil
+	return credits, resp.Header, nil
 }
 
 // parseCredits reads the credit headers. A missing or unreadable remaining

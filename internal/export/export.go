@@ -140,7 +140,7 @@ const draftKingsLeague = "https://sportsbook.draftkings.com/leagues/football/nfl
 // draftKingsCombiner builds one betslip URL for two or more DraftKings
 // selections from their stored sids, across one or many games. Each sid is
 // escaped on its own so the comma stays the separator and a prop sid's # becomes
-// %23.
+// %23 without double-encoding an already-encoded %23.
 type draftKingsCombiner struct{}
 
 // Combine returns DraftKings' league-page betslip URL, or false when fewer than
@@ -156,6 +156,8 @@ func (draftKingsCombiner) Combine(linked []LegLink) (string, bool) {
 		if sid == "" {
 			return "", false
 		}
+		// Avoid double-encoding %23 when a provider returns a pre-encoded DraftKings sid.
+		sid = strings.ReplaceAll(sid, "%23", "#")
 		sids = append(sids, url.QueryEscape(sid))
 	}
 	return draftKingsLeague + "?outcomes=" + strings.Join(sids, ","), true

@@ -612,6 +612,47 @@ func TestPlanCombinesDraftKingsPropSids(t *testing.T) {
 		plan.Combined)
 }
 
+func TestPlanCombinesDraftKingsPreEncodedPropSidWithoutDoubleEncoding(t *testing.T) {
+	t.Parallel()
+
+	const game = "game-1"
+	ml := makeLeg(73, &upcoming, "ML", "ATL", "", "TEAM", nil)
+	prop := makeLeg(74, &upcoming, "PASS_YDS", "CIN", "Joe Burrow", "OVER", new(278.5))
+	odds := []db.Odds{
+		row(
+			game,
+			export.DraftKings,
+			"ML",
+			"ATL",
+			"",
+			"TEAM",
+			nil,
+			145,
+			"https://sportsbook.draftkings.com/?outcomes=0ML84695561_1",
+			"0ML84695561_1",
+		),
+		row(
+			game,
+			export.DraftKings,
+			"PASS_YDS",
+			"CIN",
+			"Joe Burrow",
+			"OVER",
+			new(278.5),
+			-112,
+			"https://sportsbook.draftkings.com/?outcomes=0QA385017402%232346593166_13L88808Q1466938236Q20",
+			"0QA385017402%232346593166_13L88808Q1466938236Q20",
+		),
+	}
+
+	plan := export.Plan(lockedSlip(), []export.Leg{ml, prop}, odds, export.DraftKings, testNow)
+
+	assert.Equal(t,
+		"https://sportsbook.draftkings.com/leagues/football/nfl?outcomes=0ML84695561_1,"+
+			"0QA385017402%232346593166_13L88808Q1466938236Q20",
+		plan.Combined)
+}
+
 // TestPlanKeepsDraftKingsPerLegWhenACombinedLinkCannotBeBuilt checks the
 // DraftKings fallback for a missing sid and a single linked leg.
 func TestPlanKeepsDraftKingsPerLegWhenACombinedLinkCannotBeBuilt(t *testing.T) {

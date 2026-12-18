@@ -1400,3 +1400,69 @@ func TestEventPropsForMarketsValidatesEventIDAndMarkets(t *testing.T) {
 		assert.Contains(t, err.Error(), "markets")
 	}
 }
+
+func TestPropsFollowsPaginationHeaders(t *testing.T) {
+	t.Parallel()
+
+	var offsets []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		offset := r.URL.Query().Get("offset")
+		offsets = append(offsets, offset)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Requests-Used", "6")
+		w.Header().Set("X-Requests-Last", "3")
+
+		if offset == "" {
+			w.Header().Set("X-Requests-Remaining", "900")
+			w.Header().Set("X-Result-Has-More", "true")
+			w.Header().Set("X-Next-Offset", "1")
+			_, _ = w.Write([]byte(`[
+				{"event_id":"evt-1","bookmaker":"draftkings","player":"Joe Burrow",
+				 "market_key":"player_passing_yards","period":"FULL","line":265.5,
+				 "over_price":-110,"over_link":"https://dk.test/over","over_sid":"dk-over"}
+			]`))
+			return
+		}
+
+		assert.Equal(t, "1", offset)
+		w.Header().Set("X-Requests-Remaining", "897")
+		w.Header().Set("X-Result-Has-More", "false")
+		_, _ = w.Write([]byte(`[
+			{"event_id":"evt-1","bookmaker":"draftkings","player":"Joe Burrow",
+			 "market_key":"player_pass_yds","period":"FULL","line":265.5,
+			 "under_price":-110,"under_link":"https://dk.test/under","under_sid":"dk-under"}
+		]`))
+	}))
+	t.Cleanup(server.Close)
+
+	props, credits, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), "evt-1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"", "1"}, offsets)
+	assert.Equal(t, 897, credits.Remaining)
+	require.Len(t, props, 2)
+
+	over := findProp(t, props, "draftkings", odds.MarketPassYds, "Joe Burrow", odds.SideOver)
+	assert.Equal(t, "dk-over", over.Sid)
+	under := findProp(t, props, "draftkings", odds.MarketPassYds, "Joe Burrow", odds.SideUnder)
+	assert.Equal(t, "dk-under", under.Sid)
+}
+
+func TestPropsStopsPaginationWhenOffsetDoesNotAdvance(t *testing.T) {
+	t.Parallel()
+
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Requests-Remaining", "900")
+		w.Header().Set("X-Result-Has-More", "true")
+		w.Header().Set("X-Next-Offset", "0")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(server.Close)
+
+	props, _, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), "evt-1")
+	require.NoError(t, err)
+	assert.Equal(t, 1, calls)
+	assert.Empty(t, props)
+}

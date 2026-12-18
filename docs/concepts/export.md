@@ -33,11 +33,11 @@ selection ID (`sid`), and each bookmaker block carries its own event ID (`event_
 fresh as the price beside it. A book that returns no link stores NULL, which is normal. See
 [Data sources](../reference/data-sources.md) and [Database schema](../reference/schema.md).
 
-Parlay API populates FanDuel links when a matching native quote is open, though its `marketId` values can carry non-US
-jurisdiction prefixes (such as 734.* or 717.*), while DraftKings and other books omit links on Parlay API. The Odds API
-enrichment runs only when finalizing transitions a slip from `OPEN` to `LOCKED`—fetching only the missing markets for
-`draftkings` and `fanduel`—to fill DraftKings links, supply preferred US 42.* FanDuel links, and preserve stored links
-on unchanged lines across later Parlay-only refreshes; see
+Parlay API populates FanDuel and DraftKings links when present via `includeLinks=true&includeSids=true`, though FanDuel
+`marketId` values can carry non-US jurisdiction prefixes (such as 734.* or 717.*). Other books omit links on Parlay API.
+The Odds API enrichment runs only when finalizing transitions a slip from `OPEN` to `LOCKED`—fetching only the missing
+markets for `draftkings` and `fanduel`—to fill any remaining missing DraftKings links, supply preferred US 42.* FanDuel
+links, and preserve stored links on unchanged lines across later Parlay-only refreshes; see
 [Data sources](../reference/data-sources.md#enrichment-and-fallback) for the merge and upsert rules, and
 [Data refresh](data-refresh.md) for when enrichment pauses at its credit floor.
 
