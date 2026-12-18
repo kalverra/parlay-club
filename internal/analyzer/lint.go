@@ -43,9 +43,10 @@ const lintSameGameNote = "Books know these move together, so same-game payouts c
 // the warning rules.
 func Lint(legs []Leg, games map[string]Game) []LintFinding {
 	ctx := &lintContext{
-		games:    games,
-		position: make(map[int64]int, len(legs)),
-		legGame:  make(map[int64]string, len(legs)),
+		games:          games,
+		position:       make(map[int64]int, len(legs)),
+		legGame:        make(map[int64]string, len(legs)),
+		foldedUnderIDs: make(map[int64]bool),
 	}
 	for i, leg := range legs {
 		ctx.position[leg.ID] = i
@@ -63,19 +64,20 @@ func Lint(legs []Leg, games map[string]Game) []LintFinding {
 
 // lintContext is the filtered input shared by every construction rule.
 type lintContext struct {
-	legs     []Leg
-	games    map[string]Game
-	position map[int64]int
-	legGame  map[int64]string
+	legs           []Leg
+	games          map[string]Game
+	position       map[int64]int
+	legGame        map[int64]string
+	foldedUnderIDs map[int64]bool
 }
 
 func (c *lintContext) run() []LintFinding {
 	findings := make([]LintFinding, 0, len(c.legs))
+	findings = append(findings, c.totalContradiction()...)
 	findings = append(findings, c.favSpreadUnder()...)
 	findings = append(findings, c.passVsRush()...)
 	findings = append(findings, c.dogSpreadFavML()...)
 	findings = append(findings, c.trailingRB()...)
-	findings = append(findings, c.totalContradiction()...)
 	findings = append(findings, c.blowoutPassing()...)
 	findings = append(findings, c.bookRefuses()...)
 	findings = append(findings, c.oneGamePile()...)
@@ -88,16 +90,21 @@ func (c *lintContext) run() []LintFinding {
 	return c.finish(findings)
 }
 
+// isFavRunawaySpread reports a favorite spread at -6.5 or shorter.
+func isFavRunawaySpread(leg Leg) bool {
+	return leg.Market == marketSpread && leg.Line != nil && *leg.Line <= -6.5+lineMatchEpsilon
+}
+
 // fav_spread_under: a favorite spread of -6.5 or shorter plus the game total
 // under needs the favorite to run away while the scoreboard stays quiet.
 func (c *lintContext) favSpreadUnder() []LintFinding {
 	var findings []LintFinding
 	for _, spread := range c.legs {
-		if spread.Market != marketSpread || spread.Line == nil || *spread.Line > -6.5+lineMatchEpsilon {
+		if !isFavRunawaySpread(spread) {
 			continue
 		}
 		unders := sameGameMatches(c.legs, spread, func(leg Leg) bool {
-			return leg.Market == marketTotal && leg.Side == sideUnder
+			return leg.Market == marketTotal && leg.Side == sideUnder && !c.foldedUnderIDs[leg.ID]
 		})
 		if len(unders) == 0 {
 			continue
@@ -211,11 +218,19 @@ func (c *lintContext) trailingRB() []LintFinding {
 	return findings
 }
 
-// total_contradiction: the old correlation predicate, now a Red finding.
+// total_contradiction: the old correlation predicate, now a Red finding. Any
+// same-game favorite spread at -6.5 or shorter folds into this finding so the
+// under only charges the Parlay grade once.
 func (c *lintContext) totalContradiction() []LintFinding {
 	var findings []LintFinding
 	for _, match := range totalContradictionMatches(c.legs) {
-		involved := match.all()
+		conflicting := append([]Leg{}, match.Legs...)
+		favSpreads := sameGameMatches(c.legs, match.Anchor, isFavRunawaySpread)
+		if len(favSpreads) > 0 {
+			c.foldedUnderIDs[match.Anchor.ID] = true
+			conflicting = append(conflicting, favSpreads...)
+		}
+		involved := append([]Leg{match.Anchor}, conflicting...)
 		owners := mixedOwners(involved)
 		subject := selection(match.Anchor)
 		if owners {
@@ -226,7 +241,7 @@ func (c *lintContext) totalContradiction() []LintFinding {
 			LintRed,
 			"Under and the overs",
 			fmt.Sprintf("%s needs a quiet game, but %s need points. One side is going to lose.",
-				subject, describe(match.Legs, owners)),
+				subject, describe(conflicting, owners)),
 			involved,
 		))
 	}

@@ -134,6 +134,35 @@ func TestReviewSlipParlayCases(t *testing.T) {
 		assert.Equal(t, -8, conflicts.Impact)
 		assert.Equal(t, "construction-review", conflicts.Anchor)
 	})
+
+	t.Run("folded under contradiction charges the parlay grade once", func(t *testing.T) {
+		t.Parallel()
+
+		legs := []analyzer.Leg{
+			{ID: 1, GameID: "buf-mia", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-7.5), Odds: -110},
+			{ID: 2, GameID: "buf-mia", Market: "TOTAL", Side: "UNDER", Line: new(44.5), Odds: -110},
+			{
+				ID: 3, GameID: "buf-mia", Market: "PASS_YDS", Team: "BUF",
+				PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: new(245.5), Odds: -110,
+			},
+			{
+				ID: 4, GameID: "buf-mia", Market: "REC_YDS", Team: "BUF",
+				PlayerID: "coleman", PlayerName: "Keon Coleman", Side: "OVER", Line: new(41.5), Odds: -110,
+			},
+		}
+		games := map[string]analyzer.Game{
+			"buf-mia": {ID: "buf-mia", Home: "MIA", Away: "BUF"},
+		}
+
+		review := analyzer.ReviewSlip(legs, games)
+
+		assert.True(t, hasLint(review.Lints, "total_contradiction"))
+		assert.False(t, hasLint(review.Lints, "fav_spread_under"))
+		conflicts, ok := parlayCode(review.Parlay, "conflicts")
+		require.True(t, ok)
+		assert.Equal(t, -8, conflicts.Impact)
+		assert.Equal(t, review.Parlay.Score, parlaySum(review.Parlay))
+	})
 }
 
 func gameID(i int) string {

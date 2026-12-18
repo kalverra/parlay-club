@@ -137,10 +137,10 @@ by code and leg set drop.
 
 | Severity | Code | Fires when |
 | -------- | ---- | ---------- |
-| Red | `fav_spread_under` | A favorite spread at −6.5 or shorter plus the game total `UNDER` |
+| Red | `fav_spread_under` | A favorite spread at −6.5 or shorter plus the game total `UNDER` (folds into `total_contradiction` when both match the same `UNDER`) |
 | Red | `dog_spread_fav_ml` | An underdog spread at +3.5 or shorter plus the opponent's `ML` |
 | Red | `trailing_rb` | An underdog at +4.5 or longer, or a +175 or longer `ML`, plus a same-team rushing `OVER` |
-| Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points |
+| Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points (folds in any same-game favorite spread at −6.5 or shorter) |
 | Red | `blowout_passing` | A spread at −9.5 or shorter plus a same-team passing or receiving yards `OVER` |
 | Red | `book_refuses` | A combination DraftKings and FanDuel reject |
 | Yellow | `pass_vs_rush` | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |

@@ -111,6 +111,46 @@ func TestLintRedRules(t *testing.T) {
 		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
 	})
 
+	t.Run("total_contradiction folds overlapping fav_spread_under", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-7.5), -110),
+			leg(2, "Adam", "buf-mia", "TOTAL", "", "", "UNDER", new(44.5), -110),
+			withPlayerID(leg(3, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(
+				leg(4, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110),
+				"coleman",
+			),
+		}
+		findings := analyzer.Lint(legs, games())
+		finding := findLint(t, findings, "total_contradiction")
+		assert.Equal(t, analyzer.LintRed, finding.Severity)
+		assert.Equal(t, []int64{1, 2, 3, 4}, finding.LegIDs)
+		assert.True(t, finding.SameGame)
+		assert.Contains(t, finding.Detail, "BUF -7.5")
+		assert.False(t, hasLint(findings, "fav_spread_under"))
+	})
+
+	t.Run("folded total_contradiction leaves standalone fav_spread_under in another game", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-7.5), -110),
+			leg(2, "Adam", "buf-mia", "TOTAL", "", "", "UNDER", new(44.5), -110),
+			withPlayerID(leg(3, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(
+				leg(4, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110),
+				"coleman",
+			),
+			leg(5, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(-7.5), -110),
+			leg(6, "Adam", "dal-phi", "TOTAL", "", "", "UNDER", new(41.5), -110),
+		}
+		findings := analyzer.Lint(legs, games())
+		total := findLint(t, findings, "total_contradiction")
+		assert.Equal(t, []int64{1, 2, 3, 4}, total.LegIDs)
+		fav := findLint(t, findings, "fav_spread_under")
+		assert.Equal(t, []int64{5, 6}, fav.LegIDs)
+	})
+
 	t.Run("blowout and passing volume", func(t *testing.T) {
 		t.Parallel()
 		pass := leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110)

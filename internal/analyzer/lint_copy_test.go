@@ -12,6 +12,7 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 	teams := map[string]Game{
 		"buf-mia": {ID: "buf-mia", Home: "MIA", Away: "BUF"},
 		"dal-phi": {ID: "dal-phi", Home: "PHI", Away: "DAL"},
+		"kc-lv":   {ID: "kc-lv", Home: "LV", Away: "KC"},
 	}
 	spread := func(id int64, owner, game, team string, line float64) Leg {
 		return Leg{
@@ -76,6 +77,8 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 		spread(14, "Sam", "dal-phi", "DAL", 3.5),
 		{ID: 12, Owner: "Sam", GameID: "dal-phi", Market: marketML, Team: "PHI", Side: "TEAM", Odds: -250},
 		player(13, "Sam", "dal-phi", "DAL", "barkley", "Saquon Barkley", marketRushYds, 72.5),
+		spread(15, "Adam", "kc-lv", "KC", -7.5),
+		{ID: 16, Owner: "Adam", GameID: "kc-lv", Market: marketTotal, Side: sideUnder, Line: new(41.5), Odds: -110},
 	}
 	return legs, teams
 }

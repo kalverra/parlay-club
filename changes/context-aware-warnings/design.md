@@ -359,7 +359,7 @@ grade math)
       fixture in `internal/board/highlights_test.go`, and `-7.5` `blowout_passing` fixtures in
       `internal/web/analyzer_test.go` and `internal/web/pick_test.go`, plus `docs/concepts/analyzer.md` and
       `docs/reference/analyzer-rules.md`.
-- [ ] Fold overlapping `fav_spread_under` spreads into `total_contradiction` on the same game-total `UNDER` leg in
+- [x] Fold overlapping `fav_spread_under` spreads into `total_contradiction` on the same game-total `UNDER` leg in
   `internal/analyzer/lint.go` so one Red banner names all conflicting legs and `gradeParlay` charges `-8` once; add
   overlap and standalone tests in `internal/analyzer/lint_test.go` and `internal/analyzer/parlay_test.go`, keep
   `lintCopyFixture` exercising both codes, and update `docs/concepts/analyzer.md` and
