@@ -12,9 +12,9 @@ usage: deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL [BILLING_ACCOUNT]
 
 Creates or updates:
   - Email notification channel for ALERT_EMAIL
-  - 13-panel Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
-  - Log-based metrics for endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, and refresh failures
-  - Three alert policies: memory > 70%, 5xx >= 3 in 5m, refresh failure >= 1 in 15m
+  - 14-panel Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
+  - Log-based metrics for endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, credit floors, and refresh failures
+  - Five alert policies: memory > 70%, 5xx >= 3 in 5m, refresh failure >= 1 in 15m, paid API credits low, credit floor hit
   - Billing budget notification channel attachment (auto-detects BILLING_ACCOUNT if omitted)
 
 Environment overrides:
@@ -402,6 +402,19 @@ cat >"${TMP_DIR}/metric-slow-sqlite.json" <<JSON
 JSON
 apply_log_metric_file "parlay_slow_sqlite" "${TMP_DIR}/metric-slow-sqlite.json"
 
+cat >"${TMP_DIR}/metric-credit-floor-hits.json" <<JSON
+{
+  "name": "parlay_credit_floor_hits",
+  "description": "Count of paid API calls paused because remaining credits fell below a floor",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND (jsonPayload.message=\"odds lines paused below credit floor\" OR jsonPayload.message=\"odds props paused below credit floor\" OR jsonPayload.message=\"odds enrich paused below credit floor\" OR jsonPayload.message=\"fallback props paused below credit floor\")",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}
+JSON
+apply_log_metric_file "parlay_credit_floor_hits" "${TMP_DIR}/metric-credit-floor-hits.json"
+
 apply_policy() {
 	local display_name="$1"
 	local policy_file="$2"
@@ -523,6 +536,57 @@ cat >"${TMP_DIR}/policy-refresh.json" <<JSON
 }
 JSON
 apply_policy "Parlay Club — Refresh failures" "${TMP_DIR}/policy-refresh.json"
+
+cat >"${TMP_DIR}/policy-credits-low.json" <<JSON
+{
+  "displayName": "Parlay Club — Paid API Credits Low",
+  "combiner": "OR",
+  "enabled": true,
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40)",
+      "conditionPrometheusQueryLanguage": {
+        "query": "(sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) > 0) < 200) or (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) > 0) < 60)",
+        "duration": "300s",
+        "evaluationInterval": "300s"
+      }
+    }
+  ]
+}
+JSON
+apply_policy "Parlay Club — Paid API Credits Low" "${TMP_DIR}/policy-credits-low.json"
+
+cat >"${TMP_DIR}/policy-credit-floor.json" <<JSON
+{
+  "displayName": "Parlay Club — Credit Floor Hit",
+  "combiner": "OR",
+  "enabled": true,
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "Paid API call paused below credit floor >= 1 in 15m",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/parlay_credit_floor_hits\" AND resource.type=\"cloud_run_revision\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "900s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}
+JSON
+apply_policy "Parlay Club — Credit Floor Hit" "${TMP_DIR}/policy-credit-floor.json"
 
 say "Attaching email channel to billing budget \"$BUDGET_NAME\""
 if [ -z "$BILLING_ACCOUNT" ]; then

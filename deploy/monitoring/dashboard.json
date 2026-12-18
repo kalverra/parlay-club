@@ -231,14 +231,14 @@
         }
       },
       {
-        "title": "3rd-Party Request Latency p95 by Provider (ms)",
+        "title": "3rd-Party Request Latency p95 & Errors",
         "xyChart": {
           "chartOptions": {
             "mode": "COLOR"
           },
           "dataSets": [
             {
-              "legendTemplate": "${metric.labels.provider}",
+              "legendTemplate": "Latency ${metric.labels.provider}",
               "plotType": "LINE",
               "targetAxis": "Y1",
               "timeSeriesQuery": {
@@ -252,38 +252,6 @@
                     "perSeriesAligner": "ALIGN_PERCENTILE_95"
                   },
                   "filter": "metric.type=\"logging.googleapis.com/user/parlay_third_party_latency_ms\" AND resource.type=\"cloud_run_revision\""
-                }
-              }
-            }
-          ],
-          "yAxis": {
-            "label": "ms",
-            "scale": "LINEAR"
-          }
-        }
-      },
-      {
-        "title": "Paid API Credits Remaining & 3rd-Party Errors",
-        "xyChart": {
-          "chartOptions": {
-            "mode": "COLOR"
-          },
-          "dataSets": [
-            {
-              "legendTemplate": "Credits (${metric.labels.provider})",
-              "plotType": "LINE",
-              "targetAxis": "Y1",
-              "timeSeriesQuery": {
-                "timeSeriesFilter": {
-                  "aggregation": {
-                    "alignmentPeriod": "3600s",
-                    "crossSeriesReducer": "REDUCE_MIN",
-                    "groupByFields": [
-                      "metric.label.provider"
-                    ],
-                    "perSeriesAligner": "ALIGN_MEAN"
-                  },
-                  "filter": "metric.type=\"logging.googleapis.com/user/parlay_odds_credits_remaining\" AND resource.type=\"cloud_run_revision\""
                 }
               }
             },
@@ -311,7 +279,75 @@
             "scale": "LINEAR"
           },
           "yAxis": {
-            "label": "credits",
+            "label": "ms",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "Parlay API Credits Remaining",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "Parlay API remaining",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "prometheusQuery": "last_over_time((sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[1h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[1h])) > 0))[14d:1h])"
+              }
+            }
+          ],
+          "thresholds": [
+            {
+              "label": "Props floor (150)",
+              "targetAxis": "Y1",
+              "value": 150
+            },
+            {
+              "label": "Lines floor (50)",
+              "targetAxis": "Y1",
+              "value": 50
+            }
+          ],
+          "yAxis": {
+            "label": "credits (of 1000/mo)",
+            "scale": "LINEAR"
+          }
+        }
+      },
+      {
+        "title": "The Odds API Credits Remaining",
+        "xyChart": {
+          "chartOptions": {
+            "mode": "COLOR"
+          },
+          "dataSets": [
+            {
+              "legendTemplate": "The Odds API remaining",
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "prometheusQuery": "last_over_time((sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[1h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[1h])) > 0))[14d:1h])"
+              }
+            }
+          ],
+          "thresholds": [
+            {
+              "label": "Enrich floor (40)",
+              "targetAxis": "Y1",
+              "value": 40
+            },
+            {
+              "label": "Fallback floor (25)",
+              "targetAxis": "Y1",
+              "value": 25
+            }
+          ],
+          "yAxis": {
+            "label": "credits (of 500/mo)",
             "scale": "LINEAR"
           }
         }

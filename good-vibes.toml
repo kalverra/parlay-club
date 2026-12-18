@@ -75,6 +75,12 @@ paths = [
 ]
 
 [[implement.verify.checks]]
+name = "mod"
+run = "go mod tidy"
+fix = true
+paths = ["**/*.go", "go.mod", "go.sum"]
+
+[[implement.verify.checks]]
 name = "lint"
 run = "golangci-lint run ./... --fix"
 fix = true
@@ -84,6 +90,10 @@ paths = ["**/*.go", "go.mod", "go.sum", ".golangci.yaml"]
 name = "test"
 run = "go test -short ./..."
 paths = ["**/*.go", "go.mod", "go.sum", "web/**", "seed/**"]
+
+[[implement.verify.checks]]
+name = "betterleaks"
+run = "git diff HEAD --diff-filter=ACMR | betterleaks stdin"
 
 [[implement.verify.checks]]
 name = "actionlint"
@@ -109,3 +119,8 @@ paths = ["scripts/*.py"]
 [[implement.final.verify.checks]]
 name = "test-race"
 run = "go test -race ./..."
+
+[[implement.final.verify.checks]]
+name = "docker-build"
+run = "docker build -q ."
+paths = ["Dockerfile*", ".dockerignore"]

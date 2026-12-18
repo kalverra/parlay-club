@@ -59,6 +59,7 @@ type dashboardWidget struct {
 		DataSets []struct {
 			LegendTemplate  string `json:"legendTemplate"`
 			TimeSeriesQuery struct {
+				PrometheusQuery  string `json:"prometheusQuery"`
 				TimeSeriesFilter struct {
 					Filter      string `json:"filter"`
 					Aggregation struct {
@@ -68,6 +69,10 @@ type dashboardWidget struct {
 				} `json:"timeSeriesFilter"`
 			} `json:"timeSeriesQuery"`
 		} `json:"dataSets"`
+		Thresholds []struct {
+			Label string  `json:"label"`
+			Value float64 `json:"value"`
+		} `json:"thresholds"`
 		YAxis struct {
 			Label string `json:"label"`
 		} `json:"yAxis"`
@@ -156,6 +161,63 @@ func TestApplyScriptAppliesClientInteractionMetric(t *testing.T) {
 		script,
 		`apply_log_metric_file "`+clientMetricName+`" "${TMP_DIR}/metric-client-interaction.json"`,
 	)
+}
+
+func TestDashboardHasCreditBurnDownPanels(t *testing.T) {
+	t.Parallel()
+
+	dashboard := readDashboard(t)
+	byTitle := make(map[string]dashboardWidget, len(dashboard.GridLayout.Widgets))
+	for _, widget := range dashboard.GridLayout.Widgets {
+		byTitle[widget.Title] = widget
+	}
+
+	// The old combined panel used ALIGN_MEAN on a DELTA/DISTRIBUTION metric,
+	// which Cloud Monitoring rejects with 400 INVALID_ARGUMENT.
+	assert.NotContains(t, byTitle, "Paid API Credits Remaining & 3rd-Party Errors")
+
+	cases := []struct {
+		title      string
+		provider   string
+		thresholds []float64
+	}{
+		{title: "Parlay API Credits Remaining", provider: `provider="parlay"`, thresholds: []float64{150, 50}},
+		{title: "The Odds API Credits Remaining", provider: `provider="odds"`, thresholds: []float64{40, 25}},
+	}
+	for _, tc := range cases {
+		widget, ok := byTitle[tc.title]
+		require.True(t, ok, "missing widget %q", tc.title)
+		require.Len(t, widget.XYChart.DataSets, 1, tc.title)
+
+		query := widget.XYChart.DataSets[0].TimeSeriesQuery.PrometheusQuery
+		assert.Contains(t, query, "parlay_odds_credits_remaining_sum", tc.title)
+		assert.Contains(t, query, "parlay_odds_credits_remaining_count", tc.title)
+		assert.Contains(t, query, tc.provider, tc.title)
+		assert.Contains(t, query, "last_over_time", tc.title)
+
+		values := make([]float64, 0, len(widget.XYChart.Thresholds))
+		for _, th := range widget.XYChart.Thresholds {
+			values = append(values, th.Value)
+		}
+		assert.ElementsMatch(t, tc.thresholds, values, tc.title)
+	}
+}
+
+func TestApplyScriptDefinesCreditAlerts(t *testing.T) {
+	t.Parallel()
+
+	script := string(readFile(t, applyPath))
+	assert.Contains(
+		t,
+		script,
+		`apply_log_metric_file "parlay_credit_floor_hits" "${TMP_DIR}/metric-credit-floor-hits.json"`,
+	)
+	assert.Contains(t, script, "odds lines paused below credit floor")
+	assert.Contains(t, script, "odds props paused below credit floor")
+	assert.Contains(t, script, "odds enrich paused below credit floor")
+	assert.Contains(t, script, "fallback props paused below credit floor")
+	assert.Contains(t, script, `apply_policy "Parlay Club — Paid API Credits Low"`)
+	assert.Contains(t, script, `apply_policy "Parlay Club — Credit Floor Hit"`)
 }
 
 // readClientMetric extracts the metric JSON straight out of apply.sh, so the
