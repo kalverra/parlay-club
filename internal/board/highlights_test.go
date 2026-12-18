@@ -163,7 +163,7 @@ func TestSelectHighlightsFitRankingDropsRedAndLiftsGreen(t *testing.T) {
 			SlipLegs:      []analyzer.Leg{slipLeg},
 		})
 
-		require.Len(t, got.Legs, 2, "the pass-vs-rush candidate adds a Red finding and drops")
+		require.Len(t, got.Legs, 2, "the blowout-passing candidate adds a Red finding and drops")
 		assert.Equal(t, "REC_YDS", got.Legs[0].Row.Market)
 		assert.Equal(t, "BUF", got.Legs[0].Row.Team)
 		assert.Equal(t, "SPREAD", got.Legs[1].Row.Market)
@@ -202,7 +202,7 @@ func TestSelectHighlightsFitRankingDropsRedAndLiftsGreen(t *testing.T) {
 	})
 }
 
-// fitFixture builds one same-game pass/catch pair, a same-team rush conflict,
+// fitFixture builds one same-game pass/catch pair, a blowout spread conflict,
 // and one cross-game spread.
 func fitFixture() (map[string]analyzer.Game, []board.Row) {
 	games := map[string]analyzer.Game{
@@ -211,7 +211,6 @@ func fitFixture() (map[string]analyzer.Game, []board.Row) {
 	}
 	addAQuote(games, "g1", "PASS_YDS", "BUF", "Josh Allen", 255.5)
 	addAQuote(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 68.5)
-	addAQuote(games, "g1", "RUSH_YDS", "BUF", "James Cook", 65.5)
 	rows := []board.Row{
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "BUF", PlayerID: "allen", PlayerName: "Josh Allen",
@@ -221,10 +220,7 @@ func fitFixture() (map[string]analyzer.Game, []board.Row) {
 			GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "shakir", PlayerName: "Khalil Shakir",
 			Side: "OVER", Line: new(68.5), Odds: -110,
 		},
-		{
-			GameID: "g1", Market: "RUSH_YDS", Team: "BUF", PlayerID: "cook", PlayerName: "James Cook",
-			Side: "OVER", Line: new(65.5), Odds: -110,
-		},
+		{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-10.5), Odds: -110},
 		{GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.0), Odds: -110},
 	}
 	return games, rows
@@ -241,7 +237,7 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 		}
 		addAQuote(games, "g1", "PASS_YDS", "BUF", "Josh Allen", 255.5)
 		rows := []board.Row{
-			{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-7.0), Odds: -110},
+			{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-10.5), Odds: -110},
 			{
 				GameID: "g1", Market: "PASS_YDS", Team: "BUF", PlayerID: "allen", PlayerName: "Josh Allen",
 				Side: "OVER", Line: new(255.5), Odds: -110,
@@ -712,7 +708,7 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 			"g2": {ID: "g2", Home: "KC", Away: "LV"},
 		}
 		addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 55.5, 0.63)
-		addQuoteWithImplied(games, "g1", "RUSH_YDS", "BUF", "James Cook", 65.5, 0.63)
+		addQuoteWithImplied(games, "g1", "SPREAD", "BUF", "", -10.5, 0.63)
 		addQuoteWithImplied(games, "g2", "SPREAD", "KC", "", -3.5, 0.63)
 		addQuoteWithImplied(games, "g2", "ANYTIME_TD", "KC", "Travis Kelce", 0.5, 0.38)
 
@@ -727,8 +723,7 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 				Side: "OVER", Line: new(55.5), Odds: -150,
 			},
 			{
-				GameID: "g1", Market: "RUSH_YDS", Team: "BUF", PlayerID: "cook", PlayerName: "James Cook",
-				Side: "OVER", Line: new(65.5), Odds: -150,
+				GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-10.5), Odds: -150,
 			},
 			{
 				GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.5), Odds: -150,
@@ -744,7 +739,12 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 			RiskMode: board.RiskSafe,
 			SlipLegs: []analyzer.Leg{slipLeg},
 		})
-		require.Len(t, safeFit.Legs, 2, "Red RUSH_YDS drops and longshot Travis Kelce is outside Safe window")
+		require.Len(
+			t,
+			safeFit.Legs,
+			2,
+			"Red blowout_passing spread drops and longshot Travis Kelce is outside Safe window",
+		)
 		assert.Equal(t, "Khalil Shakir", safeFit.Legs[0].Row.PlayerName)
 		assert.Contains(t, safeFit.Legs[0].Reason, "Pass-catch stack")
 		assert.Equal(t, "KC", safeFit.Legs[1].Row.Team)

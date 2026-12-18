@@ -34,9 +34,13 @@ const (
 
 // Thresholds the construction linter reads.
 const (
-	blowoutSpread  = -7.0
-	trailingSpread = 4.5
-	floatEps       = 1e-9
+	blowoutSpread   = -9.5
+	trailingSpread  = 4.5
+	trailingML      = 175
+	middleSpreadMax = 3.5
+	clearFavSpread  = -2.5
+	clearFavML      = -140
+	floatEps        = 1e-9
 )
 
 // Median computes the median of values.
@@ -122,6 +126,19 @@ func favorite(leg Leg) bool {
 	}
 }
 
+// clearFavorite narrows favorite to spreads of -2.5 or shorter or moneylines
+// of -140 or shorter, skipping near-pick'em lines.
+func clearFavorite(leg Leg) bool {
+	switch leg.Market {
+	case marketSpread:
+		return leg.Line != nil && *leg.Line <= clearFavSpread+lineMatchEpsilon
+	case marketML:
+		return leg.Odds <= clearFavML
+	default:
+		return false
+	}
+}
+
 // underdog reports a spread with a positive line or a moneyline with positive
 // odds.
 func underdog(leg Leg) bool {
@@ -136,15 +153,15 @@ func underdog(leg Leg) bool {
 }
 
 // trailingUnderdog narrows underdog to the legs that ask for a trailing script:
-// a spread of +4.5 or more, or any underdog moneyline.
+// a spread of +4.5 or more, or a moneyline of +175 or longer.
 func trailingUnderdog(leg Leg) bool {
 	if !underdog(leg) {
 		return false
 	}
 	if leg.Market == marketSpread {
-		return *leg.Line >= trailingSpread
+		return *leg.Line >= trailingSpread-lineMatchEpsilon
 	}
-	return true
+	return leg.Odds >= trailingML
 }
 
 // passOrRecYardsOver reports an over on passing or receiving yards.

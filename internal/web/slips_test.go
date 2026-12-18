@@ -1994,10 +1994,9 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "James Cook")
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
-	// Same-game partners now price off the correlated joint, so the strip keeps
-	// the A-grade legs and does not advertise an A-grade SGP combo.
-	assert.NotContains(t, body, "data-highlight-parlay")
-	assert.NotContains(t, body, "Add all 2")
+	// pass_vs_rush is Yellow (not Red), so the two Good Price legs now form a 2-leg combo.
+	assert.Contains(t, body, "data-highlight-parlay")
+	assert.Contains(t, body, "Add all 2")
 }
 
 func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
@@ -2198,9 +2197,8 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	assert.Contains(t, body, "data-value-receipt")
 	assert.NotContains(t, body, "51% implied")
 	assert.NotContains(t, body, "data-grade-drawer")
-	// Same-game partners price off the correlated joint, so the strip stays
-	// with A-grade single legs instead of an A-grade SGP combo.
-	assert.NotContains(t, body, "data-highlight-parlay")
+	// pass_vs_rush is Yellow (not Red), so the two Good Price legs now form a 2-leg combo.
+	assert.Contains(t, body, "data-highlight-parlay")
 }
 
 func TestSlipHubLiveProgressStates(t *testing.T) {

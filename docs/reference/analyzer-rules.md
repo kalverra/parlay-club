@@ -180,17 +180,18 @@ whether every named leg is in one game.
 | Severity | Code | Fires when |
 | -------- | ---- | ---------- |
 | Red | `fav_spread_under` | A favorite spread at −6.5 or shorter plus the game total `UNDER` |
-| Red | `pass_vs_rush` | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |
-| Red | `dog_spread_fav_ml` | An underdog spread plus the opponent's `ML` |
-| Red | `trailing_rb` | An underdog at +4.5 or longer, or the dog's `ML`, plus a same-team rushing `OVER` |
+| Red | `dog_spread_fav_ml` | An underdog spread at +3.5 or shorter plus the opponent's `ML` |
+| Red | `trailing_rb` | An underdog at +4.5 or longer, or a +175 or longer `ML`, plus a same-team rushing `OVER` |
 | Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points |
-| Red | `blowout_passing` | A spread at −7 or shorter plus a same-team passing or receiving yards `OVER` |
+| Red | `blowout_passing` | A spread at −9.5 or shorter plus a same-team passing or receiving yards `OVER` |
 | Red | `book_refuses` | A combination DraftKings and FanDuel reject |
+| Yellow | `pass_vs_rush` | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |
+| Yellow | `dog_spread_fav_ml_middle` | An underdog spread above +3.5 plus the opponent's `ML` |
 | Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
 | Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
 | Yellow | `book_may_refuse` | A combination the books often restrict |
 | Green | `pass_catch_stack` | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
-| Green | `fav_rb_td` | A favorite spread or `ML` plus a same-team runner's `ANYTIME_TD` |
+| Green | `fav_rb_td` | A favorite at −2.5 or shorter, or a −140 or shorter `ML`, plus a same-team runner's `ANYTIME_TD` |
 | Green | `shootout_stack` | A passing `OVER`, a same-team receiving `OVER`, and the game total `OVER` |
 | Green | `clock_drain_stack` | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
 

@@ -352,7 +352,7 @@ Risk: medium (downgrading `pass_vs_rush` to Yellow, tightening Red thresholds, a
 Parlay grades, Record Book replays, and highlight Red-filtering; unit, copy, board, and web tests guard boundaries and
 grade math)
 
-- [ ] Downgrade `pass_vs_rush` to Yellow, tighten `trailing_rb` (ML `>= +175`), split `dog_spread_fav_ml` at `+3.5` into
+- [x] Downgrade `pass_vs_rush` to Yellow, tighten `trailing_rb` (ML `>= +175`), split `dog_spread_fav_ml` at `+3.5` into
       Red `dog_spread_fav_ml` and Yellow `dog_spread_fav_ml_middle`, raise `blowout_passing` to `-9.5`, and require
       `clearFavorite` (`<= -2.5` spread or `<= -140` ML) in `fav_rb_td` across `internal/analyzer/rules.go`,
       `internal/analyzer/lint.go`, and `internal/analyzer/catalog.go`; update tests in `internal/analyzer`, Red-fit

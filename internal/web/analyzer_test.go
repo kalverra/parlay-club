@@ -34,10 +34,10 @@ func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
 		MarketType: "SPREAD",
-		Selection:  "BUF -7.5",
+		Selection:  "BUF -10.5",
 		Team:       new("BUF"),
 		Side:       new("TEAM"),
-		Line:       new(-7.5),
+		Line:       new(-10.5),
 		Odds:       -110,
 	})
 	addStoredLeg(t, fixture, db.Leg{
@@ -66,9 +66,9 @@ func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
 	text := html.UnescapeString(body)
 	assert.Contains(t, body, `data-lint="blowout_passing"`)
 	assert.Contains(t, body, `data-lint-severity="red"`)
-	assert.Contains(t, text, "Ada's BUF -7.5")
+	assert.Contains(t, text, "Ada's BUF -10.5")
 	assert.Contains(t, text, "Sam's Josh Allen Over 245.5 Pass Yds")
-	assert.Contains(t, text, "Ada · BUF -7.5", "each banner chip lists the legs with their owners")
+	assert.Contains(t, text, "Ada · BUF -10.5", "each banner chip lists the legs with their owners")
 	assert.Contains(t, text, "Sam · Josh Allen Over 245.5 Pass Yds")
 	assert.Contains(t, body, `href="#slip-leg-`)
 	assert.Contains(t, body, `ui-ticket-rows`)
@@ -89,10 +89,10 @@ func TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners(t *testing.T) {
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
 		MarketType: "SPREAD",
-		Selection:  "BUF -7.5",
+		Selection:  "BUF -10.5",
 		Team:       new("BUF"),
 		Side:       new("TEAM"),
-		Line:       new(-7.5),
+		Line:       new(-10.5),
 		Odds:       -110,
 	})
 	addStoredLeg(t, fixture, db.Leg{

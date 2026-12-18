@@ -57,26 +57,16 @@ func TestLintRedRules(t *testing.T) {
 		assert.NotEmpty(t, finding.Detail)
 	})
 
-	t.Run("passing and rushing on one team", func(t *testing.T) {
+	t.Run("dog spread up to +3.5 and the favorite moneyline", func(t *testing.T) {
 		t.Parallel()
 		legs := []analyzer.Leg{
-			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
-			withPlayerID(leg(2, "Adam", "buf-mia", "RUSH_YDS", "BUF", "James Cook", "OVER", new(64.5), -110), "cook"),
-		}
-		finding := findLint(t, analyzer.Lint(legs, games()), "pass_vs_rush")
-		assert.Equal(t, analyzer.LintRed, finding.Severity)
-		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
-	})
-
-	t.Run("dog spread and the favorite moneyline", func(t *testing.T) {
-		t.Parallel()
-		legs := []analyzer.Leg{
-			leg(1, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(6.5), 110),
-			leg(2, "Adam", "dal-phi", "ML", "PHI", "", "TEAM", nil, -250),
+			leg(1, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(3.5), -110),
+			leg(2, "Adam", "dal-phi", "ML", "PHI", "", "TEAM", nil, -180),
 		}
 		finding := findLint(t, analyzer.Lint(legs, games()), "dog_spread_fav_ml")
 		assert.Equal(t, analyzer.LintRed, finding.Severity)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		assert.False(t, hasLint(analyzer.Lint(legs, games()), "dog_spread_fav_ml_middle"))
 	})
 
 	t.Run("trailing back", func(t *testing.T) {
@@ -88,6 +78,22 @@ func TestLintRedRules(t *testing.T) {
 		finding := findLint(t, analyzer.Lint(legs, games()), "trailing_rb")
 		assert.Equal(t, analyzer.LintRed, finding.Severity)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+	})
+
+	t.Run("trailing back threshold boundaries", func(t *testing.T) {
+		t.Parallel()
+		rb := leg(2, "Adam", "dal-phi", "RUSH_YDS", "DAL", "Saquon Barkley", "OVER", new(72.5), -110)
+		for _, odds := range []int{105, 165} {
+			legs := []analyzer.Leg{leg(1, "Adam", "dal-phi", "ML", "DAL", "", "TEAM", nil, odds), rb}
+			assert.False(t, hasLint(analyzer.Lint(legs, games()), "trailing_rb"), "ML +%d should stay quiet", odds)
+		}
+		for _, anchor := range []analyzer.Leg{
+			leg(1, "Adam", "dal-phi", "ML", "DAL", "", "TEAM", nil, 175),
+			leg(1, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(4.5), -110),
+		} {
+			finding := findLint(t, analyzer.Lint([]analyzer.Leg{anchor, rb}, games()), "trailing_rb")
+			assert.Equal(t, analyzer.LintRed, finding.Severity)
+		}
 	})
 
 	t.Run("total under and the overs", func(t *testing.T) {
@@ -107,13 +113,22 @@ func TestLintRedRules(t *testing.T) {
 
 	t.Run("blowout and passing volume", func(t *testing.T) {
 		t.Parallel()
-		legs := []analyzer.Leg{
-			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-8.5), -110),
-			leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+		pass := leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110)
+		for _, line := range []float64{-7.0, -8.5} {
+			legs := []analyzer.Leg{leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(line), -110), pass}
+			assert.False(
+				t,
+				hasLint(analyzer.Lint(legs, games()), "blowout_passing"),
+				"spread %.1f should stay quiet",
+				line,
+			)
 		}
-		finding := findLint(t, analyzer.Lint(legs, games()), "blowout_passing")
-		assert.Equal(t, analyzer.LintRed, finding.Severity)
-		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		for _, line := range []float64{-9.5, -10.5} {
+			legs := []analyzer.Leg{leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(line), -110), pass}
+			finding := findLint(t, analyzer.Lint(legs, games()), "blowout_passing")
+			assert.Equal(t, analyzer.LintRed, finding.Severity)
+			assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		}
 	})
 
 	t.Run("books refuse a duplicate selection", func(t *testing.T) {
@@ -130,6 +145,41 @@ func TestLintRedRules(t *testing.T) {
 
 func TestLintYellowRules(t *testing.T) {
 	t.Parallel()
+
+	t.Run("passing and rushing on one team", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(leg(2, "Adam", "buf-mia", "RUSH_YDS", "BUF", "James Cook", "OVER", new(64.5), -110), "cook"),
+		}
+		review := analyzer.ReviewSlip(legs, games())
+		finding := findLint(t, review.Lints, "pass_vs_rush")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		assert.Contains(t, finding.Detail, "busy offense")
+		for _, row := range review.Parlay.Rows {
+			assert.NotEqual(t, "conflicts", row.Code, "Yellow pass_vs_rush must not charge Parlay grade")
+		}
+	})
+
+	t.Run("wide dog spread and the favorite moneyline", func(t *testing.T) {
+		t.Parallel()
+		for _, line := range []float64{4.0, 10.5} {
+			legs := []analyzer.Leg{
+				leg(1, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(line), -110),
+				leg(2, "Adam", "dal-phi", "ML", "PHI", "", "TEAM", nil, -250),
+			}
+			review := analyzer.ReviewSlip(legs, games())
+			finding := findLint(t, review.Lints, "dog_spread_fav_ml_middle")
+			assert.Equal(t, analyzer.LintYellow, finding.Severity)
+			assert.Equal(t, "Threading the middle", finding.Title)
+			assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+			assert.False(t, hasLint(review.Lints, "dog_spread_fav_ml"))
+			for _, row := range review.Parlay.Rows {
+				assert.NotEqual(t, "conflicts", row.Code, "Yellow middle must not charge Parlay grade")
+			}
+		}
+	})
 
 	t.Run("three legs in one game on a multi-game slate", func(t *testing.T) {
 		t.Parallel()
@@ -233,6 +283,27 @@ func TestLintGreenRules(t *testing.T) {
 		finding := findLint(t, analyzer.Lint(legs, games()), "fav_rb_td")
 		assert.Equal(t, analyzer.LintGreen, finding.Severity)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+	})
+
+	t.Run("favorite and his back requires clear favorite", func(t *testing.T) {
+		t.Parallel()
+		td := leg(2, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", nil, 130)
+		td.Position = "RB"
+		for _, anchor := range []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "ML", "BUF", "", "TEAM", nil, -110),
+			leg(1, "Adam", "buf-mia", "ML", "BUF", "", "TEAM", nil, -135),
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-1.5), -110),
+		} {
+			assert.False(t, hasLint(analyzer.Lint([]analyzer.Leg{anchor, td}, games()), "fav_rb_td"),
+				"near pick'em %s %d should stay quiet", anchor.Market, anchor.Odds)
+		}
+		for _, anchor := range []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "ML", "BUF", "", "TEAM", nil, -140),
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-2.5), -110),
+		} {
+			finding := findLint(t, analyzer.Lint([]analyzer.Leg{anchor, td}, games()), "fav_rb_td")
+			assert.Equal(t, analyzer.LintGreen, finding.Severity)
+		}
 	})
 
 	t.Run("rushing prop marks a runner without a position", func(t *testing.T) {

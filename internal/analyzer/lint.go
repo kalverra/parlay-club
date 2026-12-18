@@ -135,9 +135,9 @@ func (c *lintContext) passVsRush() []LintFinding {
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
 			lintPassVsRush,
-			LintRed,
+			LintYellow,
 			"Pass and run on one team",
-			fmt.Sprintf("%s needs the ball in the air, while %s keeps handing it off. One script has to give.",
+			fmt.Sprintf("%s wants the ball in the air while %s wants carries. Both need a busy offense to get there.",
 				describe([]Leg{pass}, owners), describe(rush, owners)),
 			involved,
 		))
@@ -164,12 +164,29 @@ func (c *lintContext) dogSpreadFavML() []LintFinding {
 		}
 		involved := append([]Leg{dog}, moneylines...)
 		owners := mixedOwners(involved)
+		if *dog.Line <= middleSpreadMax+lineMatchEpsilon {
+			findings = append(findings, c.finding(
+				lintDogSpreadFavML,
+				LintRed,
+				"Dog points and the favorite's moneyline",
+				fmt.Sprintf(
+					"%s is lining up points, but %s wants the favorite to win outright. The middle has to hold.",
+					describe([]Leg{dog}, owners),
+					describe(moneylines, owners),
+				),
+				involved,
+			))
+			continue
+		}
 		findings = append(findings, c.finding(
-			lintDogSpreadFavML,
-			LintRed,
-			"Dog points and the favorite's moneyline",
-			fmt.Sprintf("%s is lining up points, but %s wants the favorite to win outright. The middle has to hold.",
-				describe([]Leg{dog}, owners), describe(moneylines, owners)),
+			lintDogSpreadFavMLMiddle,
+			LintYellow,
+			"Threading the middle",
+			fmt.Sprintf(
+				"%s wants the underdog close while %s wants the favorite to win outright. There is room in the middle, though both sides need the right margin.",
+				describe([]Leg{dog}, owners),
+				describe(moneylines, owners),
+			),
 			involved,
 		))
 	}
@@ -374,7 +391,7 @@ func (c *lintContext) favRBTouchdown() []LintFinding {
 		if fav.Market != marketSpread && fav.Market != marketML {
 			continue
 		}
-		if !favorite(fav) {
+		if !clearFavorite(fav) {
 			continue
 		}
 		touchdowns := sameGameMatches(c.legs, fav, func(leg Leg) bool {

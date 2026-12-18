@@ -1086,10 +1086,10 @@ func TestPickTrayShowsOnlyConstructionFindingsOnYourLegs(t *testing.T) {
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
 		MarketType: "SPREAD",
-		Selection:  "BUF -7.5",
+		Selection:  "BUF -10.5",
 		Team:       new("BUF"),
 		Side:       new("TEAM"),
-		Line:       new(-7.5),
+		Line:       new(-10.5),
 		Odds:       -110,
 	})
 	addStoredLeg(t, fixture, db.Leg{
@@ -1124,7 +1124,7 @@ func TestPickTrayShowsOnlyConstructionFindingsOnYourLegs(t *testing.T) {
 
 	assert.Contains(t, body, `data-lint="blowout_passing"`,
 		"a construction finding that names the viewer's leg belongs in the tray")
-	assert.Contains(t, body, "Ada's BUF -7.5")
+	assert.Contains(t, body, "Ada's BUF -10.5")
 	assert.Contains(t, body, "Sam's Josh Allen Over 245.5 Pass Yds",
 		"a shared finding keeps the friend's side visible")
 	assert.NotContains(t, body, `data-lint="pass_catch_stack"`,
@@ -3985,9 +3985,9 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.Contains(t, boardBody, `ui-ticket-row`)
 	assert.Contains(t, boardBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
 	assert.Contains(t, boardBody, `name="from" value="pick"`)
-	// Same-game partners now price honestly, so no A-grade SGP combo is offered.
-	assert.NotContains(t, boardBody, "data-highlight-parlay")
-	assert.NotContains(t, boardBody, "Add all 2")
+	// pass_vs_rush is Yellow (not Red), so the two Good Price legs form a 2-leg combo.
+	assert.Contains(t, boardBody, "data-highlight-parlay")
+	assert.Contains(t, boardBody, "Add all 2")
 
 	// Slate partial also carries the Good Price count pill.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
@@ -4021,10 +4021,10 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
 	assert.Contains(t, addOne.Header().Get("Hx-Trigger"), "tray-updated")
 	assert.Contains(t, addOne.Body.String(), `id="pick-body"`)
-	// The picked leg drops from the strip. The remaining same-game Under adds
-	// no Red finding, so it stays as a fit.
+	// The picked leg drops from the strip. James Cook Over is now Yellow
+	// (pass_vs_rush) rather than Red, so it stays as a fit.
 	assert.Contains(t, addOne.Body.String(), "data-highlight-leg")
-	assert.Contains(t, addOne.Body.String(), "James Cook Under 65.5 Rush Yds")
+	assert.Contains(t, addOne.Body.String(), "James Cook Over 65.5 Rush Yds")
 	assert.NotContains(t, addOne.Body.String(), "Josh Allen Over 245.5 Pass Yds")
 	assert.NotContains(t, addOne.Body.String(), "Add all 2")
 
@@ -4098,14 +4098,13 @@ func TestPickDetailHighlightsUseOpenSlipLegs(t *testing.T) {
 	assert.Contains(t, detail2.Body.String(), "data-highlight-leg")
 	assert.NotContains(t, detail2.Body.String(), "Cleanest builds in this game")
 
-	// Game1 keeps its clean same-game Under fit while dropping the leg already
-	// on the slip and the rush Over that adds a Red finding.
+	// Game1 drops the leg already on the slip; James Cook Over stays as a fit
+	// because pass_vs_rush is Yellow, not Red.
 	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, detail1.Code)
 	assert.Contains(t, detail1.Body.String(), "data-highlight-leg")
-	assert.Contains(t, detail1.Body.String(), "James Cook Under 65.5 Rush Yds")
+	assert.Contains(t, detail1.Body.String(), "James Cook Over 65.5 Rush Yds")
 	assert.NotContains(t, detail1.Body.String(), "Josh Allen Over 245.5 Pass Yds")
-	assert.NotContains(t, detail1.Body.String(), "James Cook Over 65.5 Rush Yds")
 }
 
 func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
@@ -5338,10 +5337,10 @@ func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T)
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
 		MarketType: "SPREAD",
-		Selection:  "BUF -7.5",
+		Selection:  "BUF -10.5",
 		Team:       new("BUF"),
 		Side:       new("TEAM"),
-		Line:       new(-7.5),
+		Line:       new(-10.5),
 		Odds:       -110,
 	})
 	addStoredLeg(t, fixture, db.Leg{
@@ -5470,10 +5469,10 @@ func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
 		UserID:     fixture.user.ID,
 		GameID:     new(game.ID),
 		MarketType: "SPREAD",
-		Selection:  "BUF -7.5",
+		Selection:  "BUF -10.5",
 		Team:       new("BUF"),
 		Side:       new("TEAM"),
-		Line:       new(-7.5),
+		Line:       new(-10.5),
 		Odds:       -110,
 	})
 	addStoredLeg(t, fixture, db.Leg{

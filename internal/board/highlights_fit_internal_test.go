@@ -30,8 +30,8 @@ func TestSelectTopFitLegsDropsRedAndLiftsGreen(t *testing.T) {
 		PlayerID: "shakir", PlayerName: "Khalil Shakir", Side: "OVER", Line: new(68.5), Odds: -500,
 	}
 	redRow := Row{
-		GameID: "g1", Market: "RUSH_YDS", Team: "BUF",
-		PlayerID: "cook", PlayerName: "James Cook", Side: "OVER", Line: new(65.5), Odds: -110,
+		GameID: "g1", Market: "SPREAD", Team: "BUF",
+		Side: "TEAM", Line: new(-10.5), Odds: -110,
 	}
 	plainRow := Row{
 		GameID: "g2", Market: "SPREAD", Team: "KC",
@@ -39,7 +39,7 @@ func TestSelectTopFitLegsDropsRedAndLiftsGreen(t *testing.T) {
 	}
 
 	red, green := candidateLint(slipLegs, redRow, games)
-	assert.True(t, red, "pass and run on one team is Red")
+	assert.True(t, red, "blowout spread and passing volume is Red")
 	assert.Empty(t, green)
 
 	red, green = candidateLint(slipLegs, greenRow, games)

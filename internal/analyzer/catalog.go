@@ -31,20 +31,21 @@ const (
 // Construction lint codes. Lint and Catalog read these, so a new rule cannot
 // land in one and miss the other.
 const (
-	lintFavSpreadUnder     = "fav_spread_under"
-	lintPassVsRush         = "pass_vs_rush"
-	lintDogSpreadFavML     = "dog_spread_fav_ml"
-	lintTrailingRB         = "trailing_rb"
-	lintTotalContradiction = "total_contradiction"
-	lintBlowoutPassing     = "blowout_passing"
-	lintBookRefuses        = "book_refuses"
-	lintOneGamePile        = "one_game_pile"
-	lintTDCluster          = "td_cluster"
-	lintBookMayRefuse      = "book_may_refuse"
-	lintPassCatchStack     = "pass_catch_stack"
-	lintFavRBTD            = "fav_rb_td"
-	lintShootoutStack      = "shootout_stack"
-	lintClockDrainStack    = "clock_drain_stack"
+	lintFavSpreadUnder       = "fav_spread_under"
+	lintPassVsRush           = "pass_vs_rush"
+	lintDogSpreadFavML       = "dog_spread_fav_ml"
+	lintDogSpreadFavMLMiddle = "dog_spread_fav_ml_middle"
+	lintTrailingRB           = "trailing_rb"
+	lintTotalContradiction   = "total_contradiction"
+	lintBlowoutPassing       = "blowout_passing"
+	lintBookRefuses          = "book_refuses"
+	lintOneGamePile          = "one_game_pile"
+	lintTDCluster            = "td_cluster"
+	lintBookMayRefuse        = "book_may_refuse"
+	lintPassCatchStack       = "pass_catch_stack"
+	lintFavRBTD              = "fav_rb_td"
+	lintShootoutStack        = "shootout_stack"
+	lintClockDrainStack      = "clock_drain_stack"
 )
 
 // CatalogEntry is one row of the in-app grading guide. The guide renders from
@@ -240,7 +241,7 @@ var lintCatalog = []CatalogEntry{
 	{
 		Code:     lintPassVsRush,
 		Kind:     CatalogLint,
-		Severity: "Red",
+		Severity: "Yellow",
 		Label:    "Pass and run on one team",
 		Rule:     "A passing yards Over plus a different same-team player's rushing Over.",
 		Anchor:   "lint-pass_vs_rush",
@@ -250,15 +251,23 @@ var lintCatalog = []CatalogEntry{
 		Kind:     CatalogLint,
 		Severity: "Red",
 		Label:    "Dog points and the favorite's moneyline",
-		Rule:     "An underdog spread plus the opponent's moneyline.",
+		Rule:     "An underdog spread at +3.5 or shorter plus the opponent's moneyline.",
 		Anchor:   "lint-dog_spread_fav_ml",
+	},
+	{
+		Code:     lintDogSpreadFavMLMiddle,
+		Kind:     CatalogLint,
+		Severity: "Yellow",
+		Label:    "Threading the middle",
+		Rule:     "An underdog spread above +3.5 plus the opponent's moneyline.",
+		Anchor:   "lint-dog_spread_fav_ml_middle",
 	},
 	{
 		Code:     lintTrailingRB,
 		Kind:     CatalogLint,
 		Severity: "Red",
 		Label:    "Trailing back",
-		Rule:     "An underdog at +4.5 or longer, or the dog's moneyline, plus a same-team rushing Over.",
+		Rule:     "An underdog at +4.5 or longer, or a +175 or longer moneyline, plus a same-team rushing Over.",
 		Anchor:   "lint-trailing_rb",
 	},
 	{
@@ -274,7 +283,7 @@ var lintCatalog = []CatalogEntry{
 		Kind:     CatalogLint,
 		Severity: "Red",
 		Label:    "Blowout and passing volume",
-		Rule:     "A spread at -7 or shorter plus a same-team passing or receiving yards Over.",
+		Rule:     "A spread at -9.5 or shorter plus a same-team passing or receiving yards Over.",
 		Anchor:   "lint-blowout_passing",
 	},
 	{
@@ -322,7 +331,7 @@ var lintCatalog = []CatalogEntry{
 		Kind:     CatalogLint,
 		Severity: "Green",
 		Label:    "Favorite and his back",
-		Rule:     "A favorite spread or moneyline plus a same-team runner's anytime touchdown.",
+		Rule:     "A favorite spread at -2.5 or shorter, or a -140 or shorter moneyline, plus a same-team runner's anytime touchdown.",
 		Anchor:   "lint-fav_rb_td",
 	},
 	{

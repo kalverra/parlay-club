@@ -32,7 +32,7 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 		}
 	}
 	legs := []Leg{
-		spread(1, "Adam", "buf-mia", "BUF", -7.5),
+		spread(1, "Adam", "buf-mia", "BUF", -10.5),
 		{ID: 2, Owner: "Adam", GameID: "buf-mia", Market: marketTotal, Side: sideUnder, Line: new(37.5), Odds: -110},
 		player(3, "Adam", "buf-mia", "BUF", "allen", "Josh Allen", marketPassYds, 245.5),
 		player(4, "Sam", "buf-mia", "BUF", "allen", "Josh Allen", marketPassYds, 265.5),
@@ -73,6 +73,7 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 		},
 		{ID: 10, Owner: "Sam", GameID: "buf-mia", Market: marketTotal, Side: sideOver, Line: new(49.5), Odds: -110},
 		spread(11, "Sam", "dal-phi", "DAL", 6.5),
+		spread(14, "Sam", "dal-phi", "DAL", 3.5),
 		{ID: 12, Owner: "Sam", GameID: "dal-phi", Market: marketML, Team: "PHI", Side: "TEAM", Odds: -250},
 		player(13, "Sam", "dal-phi", "DAL", "barkley", "Saquon Barkley", marketRushYds, 72.5),
 	}
@@ -94,10 +95,10 @@ func TestLintCopyNeverLectures(t *testing.T) {
 		assertValueCopy(t, finding.Code+" detail", finding.Detail)
 	}
 	for _, code := range []string{
-		"fav_spread_under", "pass_vs_rush", "dog_spread_fav_ml", "trailing_rb",
-		"total_contradiction", "blowout_passing", "book_refuses", "one_game_pile",
-		"td_cluster", "book_may_refuse", "pass_catch_stack", "fav_rb_td",
-		"shootout_stack", "clock_drain_stack",
+		"fav_spread_under", "pass_vs_rush", "dog_spread_fav_ml", "dog_spread_fav_ml_middle",
+		"trailing_rb", "total_contradiction", "blowout_passing", "book_refuses",
+		"one_game_pile", "td_cluster", "book_may_refuse", "pass_catch_stack",
+		"fav_rb_td", "shootout_stack", "clock_drain_stack",
 	} {
 		assert.True(t, seen[code], "fixture should trip %s", code)
 	}
