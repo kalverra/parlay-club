@@ -94,3 +94,103 @@ func TestFairProbsForLegsMatchesReviewSlip(t *testing.T) {
 	var nilResolver *analyzer.FairProbResolver
 	assert.Nil(t, nilResolver.ForLegs(nil))
 }
+
+func TestResolveFairRefAltLinesAndMultiTDs(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 17, 0, 0, 0, time.UTC)
+	gameID := "2026-w10-buf-kc"
+	odds := []db.Odds{
+		// Primary two-way line at 250.5.
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(250.5), Price: -115, IsAlt: false, FetchedAt: now,
+		},
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "UNDER", Line: new(250.5), Price: -105, IsAlt: false, FetchedAt: now,
+		},
+		// Two-way alt line at 224.5.
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(224.5), Price: -200, IsAlt: true, FetchedAt: now,
+		},
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "UNDER", Line: new(224.5), Price: 165, IsAlt: true, FetchedAt: now,
+		},
+		// One-sided alt line at 199.5 (no UNDER).
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(199.5), Price: -350, IsAlt: true, FetchedAt: now,
+		},
+	}
+
+	game := analyzer.Game{
+		ID:          gameID,
+		Kickoff:     now.Add(time.Hour),
+		Sharp:       analyzer.BuildSharpBenchmarks(odds)[gameID],
+		SharpByLine: analyzer.BuildSharpLineBenchmarks(odds)[gameID],
+		Quotes:      analyzer.BuildMarketQuotes(odds)[gameID],
+	}
+
+	t.Run("two-way alt line resolves exact-line fair ref", func(t *testing.T) {
+		t.Parallel()
+		leg := analyzer.Leg{
+			ID: 1, GameID: gameID, Market: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(224.5), Odds: -190,
+		}
+		ref := analyzer.ResolveFairRef(leg, game)
+		assert.Equal(t, analyzer.FairSourceTwoWay, ref.Source)
+		require.NotNil(t, ref.Line)
+		assert.InDelta(t, 224.5, *ref.Line, 1e-9)
+		wantProb, _, _, ok := parlay.DevigTwoWayPower(-200, 165)
+		require.True(t, ok)
+		assert.InDelta(t, wantProb, ref.Prob, 1e-9)
+	})
+
+	t.Run("one-sided alt line falls back to implied prob", func(t *testing.T) {
+		t.Parallel()
+		leg := analyzer.Leg{
+			ID: 2, GameID: gameID, Market: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(199.5), Odds: -350,
+		}
+		ref := analyzer.ResolveFairRef(leg, game)
+		assert.Equal(t, analyzer.FairSourceNone, ref.Source)
+
+		report := analyzer.GradeLeg(leg, game, true)
+		assert.False(t, report.Hit.NoVig)
+		assert.InDelta(t, parlay.ImpliedProb(-350), report.Hit.Prob, 1e-9)
+	})
+
+	t.Run("primary anytime TD keeps 12% estimate while 2+ and 3+ TDs fall back to implied", func(t *testing.T) {
+		t.Parallel()
+		primaryTD := analyzer.Leg{
+			ID: 3, GameID: gameID, Market: "ANYTIME_TD", Team: "BUF",
+			PlayerName: "James Cook", Side: "YES", Odds: 120,
+		}
+		primaryRef := analyzer.ResolveFairRef(primaryTD, game)
+		assert.Equal(t, analyzer.FairSourceOneWayEst, primaryRef.Source)
+		assert.InDelta(t, parlay.ImpliedProb(120)/1.12, primaryRef.Prob, 1e-9)
+
+		twoTD := analyzer.Leg{
+			ID: 4, GameID: gameID, Market: "ANYTIME_TD", Team: "BUF",
+			PlayerName: "James Cook", Side: "YES", Line: new(1.5), Odds: 450,
+		}
+		twoRef := analyzer.ResolveFairRef(twoTD, game)
+		assert.Equal(t, analyzer.FairSourceNone, twoRef.Source)
+		twoReport := analyzer.GradeLeg(twoTD, game, true)
+		assert.False(t, twoReport.Hit.NoVig)
+		assert.InDelta(t, parlay.ImpliedProb(450), twoReport.Hit.Prob, 1e-9)
+
+		threeTD := analyzer.Leg{
+			ID: 5, GameID: gameID, Market: "ANYTIME_TD", Team: "BUF",
+			PlayerName: "James Cook", Side: "YES", Line: new(2.5), Odds: 1800,
+		}
+		threeRef := analyzer.ResolveFairRef(threeTD, game)
+		assert.Equal(t, analyzer.FairSourceNone, threeRef.Source)
+		threeReport := analyzer.GradeLeg(threeTD, game, true)
+		assert.False(t, threeReport.Hit.NoVig)
+		assert.InDelta(t, parlay.ImpliedProb(1800), threeReport.Hit.Prob, 1e-9)
+	})
+}

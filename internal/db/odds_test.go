@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"errors"
+	"math"
 	"sync"
 	"testing"
 	"time"
@@ -371,6 +372,40 @@ func TestMatchBookOdds(t *testing.T) {
 	assert.False(t, ok)
 
 	_, ok = db.MatchBookOdds(leg, []db.Odds{exact}, "")
+	assert.False(t, ok)
+
+	// Primary leg ignores alt rows even when an alt row has an exact line match.
+	altExact := exact
+	altExact.IsAlt = true
+	altExact.Price = -102
+	got, ok = db.MatchBookOdds(leg, []db.Odds{altExact, moved}, "draftkings")
+	assert.True(t, ok)
+	assert.Equal(t, moved, got)
+
+	_, ok = db.MatchBookOdds(leg, []db.Odds{altExact}, "draftkings")
+	assert.False(t, ok)
+
+	// Alt leg matches exact line across all rows with no fallback.
+	altLeg := leg
+	altLeg.IsAlt = true
+	altLeg.Line = new(24.5)
+	altRung := exact
+	altRung.IsAlt = true
+	altRung.Line = new(24.5)
+	altRung.Price = 140
+	got, ok = db.MatchBookOdds(altLeg, []db.Odds{exact, moved, altRung}, "draftkings")
+	assert.True(t, ok)
+	assert.Equal(t, altRung, got)
+
+	// Alt leg can also match a primary row if it happens to quote the exact line.
+	altLegOnPrim := leg
+	altLegOnPrim.IsAlt = true
+	got, ok = db.MatchBookOdds(altLegOnPrim, []db.Odds{exact, altRung}, "draftkings")
+	assert.True(t, ok)
+	assert.Equal(t, exact, got)
+
+	// Missing alt rung returns false instead of falling back to primary or another rung.
+	_, ok = db.MatchBookOdds(altLeg, []db.Odds{exact, moved}, "draftkings")
 	assert.False(t, ok)
 }
 
@@ -789,8 +824,9 @@ func TestStoreUpsertOddsLinkPreservation(t *testing.T) {
 	assert.Equal(t, new("s1"), got[1].Sid)
 	assert.Equal(t, new("ev1"), got[1].EventSid)
 
-	// Moving the line with NULL link/sid/event_sid clears stale link and sid while
-	// preserving event_sid.
+	// Moving to a new line inserts a distinct line_key row without inheriting
+	// stale link, sid, or event_sid from the old line; CurrentOdds drops the
+	// older fetch timestamp for the prop group.
 	changed, err = store.UpsertOdds(t.Context(), []db.Odds{
 		{
 			GameID:     game.ID,
@@ -812,7 +848,7 @@ func TestStoreUpsertOddsLinkPreservation(t *testing.T) {
 	assert.Equal(t, new(255.5), got[1].Line)
 	assert.Nil(t, got[1].Link)
 	assert.Nil(t, got[1].Sid)
-	assert.Equal(t, new("ev1"), got[1].EventSid)
+	assert.Nil(t, got[1].EventSid)
 
 	// Incoming non-null links overwrite stored values.
 	changed, err = store.UpsertOdds(t.Context(), []db.Odds{
@@ -1237,4 +1273,156 @@ func TestSaveManualPlayerMatchInvalidatesOddsCache(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, fresh, 1)
 	assert.Equal(t, "BUF", fresh[0].Team)
+}
+
+func TestFormatLineKeyAndTDTarget(t *testing.T) {
+	t.Parallel()
+
+	negZero := math.Copysign(0, -1)
+	assert.Empty(t, db.FormatLineKey(nil))
+	assert.Equal(t, "0", db.FormatLineKey(new(0.0)))
+	assert.Equal(t, "0", db.FormatLineKey(&negZero))
+	assert.Equal(t, "-3.5", db.FormatLineKey(new(-3.5)))
+	assert.Equal(t, "250", db.FormatLineKey(new(250.0)))
+	assert.Equal(t, "1.5", db.FormatLineKey(new(1.5)))
+
+	assert.Equal(t, 1, db.TDTarget(nil))
+	assert.Equal(t, 1, db.TDTarget(new(0.5)))
+	assert.Equal(t, 2, db.TDTarget(new(1.5)))
+	assert.Equal(t, 3, db.TDTarget(new(2.5)))
+
+	assert.Equal(t, "Saquon Barkley Anytime TD",
+		db.FormatSelection("ANYTIME_TD", "PHI", "Saquon Barkley", "YES", nil))
+	assert.Equal(t, "Saquon Barkley Anytime TD",
+		db.FormatSelection("ANYTIME_TD", "PHI", "Saquon Barkley", "YES", new(0.5)))
+	assert.Equal(t, "Saquon Barkley 2+ TDs",
+		db.FormatSelection("ANYTIME_TD", "PHI", "Saquon Barkley", "YES", new(1.5)))
+	assert.Equal(t, "Saquon Barkley 3+ TDs",
+		db.FormatSelection("ANYTIME_TD", "PHI", "Saquon Barkley", "YES", new(2.5)))
+	assert.Equal(t, "Saquon Barkley 2+ TDs",
+		db.BuildLegSelection("ANYTIME_TD", "PHI", "Saquon Barkley", "YES", new(1.5)))
+	assert.Equal(t, "Saquon Barkley 3+ TDs",
+		db.BuildLegSelection("ANYTIME_TD", "PHI", "Saquon Barkley", "YES", new(2.5)))
+}
+
+func TestUpsertOddsAltLinesAndLatestProp(t *testing.T) {
+	t.Parallel()
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 12)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID: "g1", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		Kickoff: time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	t1 := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	changed, err := store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(250.5), IsAlt: false,
+			Price: -115, FetchedAt: t1,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(199.5), IsAlt: true,
+			Price: -320, FetchedAt: t1,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "ANYTIME_TD", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "YES", Line: nil, IsAlt: false,
+			Price: 120, FetchedAt: t1,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "ANYTIME_TD", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "YES", Line: new(1.5), IsAlt: true,
+			Price: 650, FetchedAt: t1,
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	got, err := store.OddsForGame(ctx, game.ID)
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+
+	// Flipping is_alt on an existing line_key updates the row and reports changed.
+	changed, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(199.5), IsAlt: false,
+			Price: -320, FetchedAt: t1,
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	// Restore 199.5 as alt with a newer FetchedAt, and verify LatestPropForPlayerMarket
+	// still prefers the primary (is_alt = 0) row.
+	t2 := t1.Add(time.Minute)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(199.5), IsAlt: true,
+			Price: -320, FetchedAt: t2,
+		},
+	})
+	require.NoError(t, err)
+
+	latest, ok, err := store.LatestPropForPlayerMarket(ctx, "", "Josh Allen", "BUF", "PASS_YDS")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.False(t, latest.IsAlt)
+	assert.Equal(t, new(250.5), latest.Line)
+}
+
+func TestBackfillCanonicalPlayersPreservesAltRungs(t *testing.T) {
+	t.Parallel()
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 12)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID: "g1", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+		Kickoff: time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{AthleteID: "3918298", Team: "BUF", ESPNTeamID: "2", FullName: "Josh Allen", Position: "QB"},
+	}))
+	require.NoError(t, store.SaveManualPlayerMatch(ctx, "J. Allen", "BUF", "3918298"))
+
+	t1 := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "",
+			PlayerName: "J. Allen", Side: "OVER", Line: new(250.5), IsAlt: false,
+			Price: -115, FetchedAt: t1,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "",
+			PlayerName: "J. Allen", Side: "OVER", Line: new(199.5), IsAlt: true,
+			Price: -320, FetchedAt: t1,
+		},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, store.BackfillCanonicalPlayers(ctx))
+
+	got, err := store.OddsForGame(ctx, game.ID)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "Josh Allen", got[0].PlayerName)
+	assert.Equal(t, "BUF", got[0].Team)
+	assert.False(t, got[0].IsAlt)
+	assert.Equal(t, new(250.5), got[0].Line)
+
+	assert.Equal(t, "Josh Allen", got[1].PlayerName)
+	assert.Equal(t, "BUF", got[1].Team)
+	assert.True(t, got[1].IsAlt)
+	assert.Equal(t, new(199.5), got[1].Line)
 }

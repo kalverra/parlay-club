@@ -280,3 +280,97 @@ func TestDeleteLegCascadesItsVotes(t *testing.T) {
 	require.NoError(t, f.service.DeleteLeg(t.Context(), f.ada.ID, leg.ID))
 	assert.Empty(t, votesOn(t, f))
 }
+
+func TestUpdateLegVotesForAltLines(t *testing.T) {
+	t.Parallel()
+
+	t.Run("switching primary to alt clears votes", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		leg, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.ada.ID,
+			GameID:     &f.upcoming,
+			MarketType: "PASS_YDS",
+			Selection:  "Josh Allen Over 248.5 Pass Yds",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(248.5),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 1))
+
+		edited := leg
+		edited.IsAlt = true
+		edited.Line = new(199.5)
+		edited.Odds = -240
+		edited.Selection = "Josh Allen Over 199.5 Pass Yds"
+		_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, edited)
+		require.NoError(t, err)
+
+		assert.Empty(t, votesOn(t, f))
+	})
+
+	t.Run("switching alt rungs clears votes", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		leg, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.ada.ID,
+			GameID:     &f.upcoming,
+			MarketType: "PASS_YDS",
+			Selection:  "Josh Allen Over 199.5 Pass Yds",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(199.5),
+			IsAlt:      true,
+			Odds:       -240,
+		})
+		require.NoError(t, err)
+		require.NoError(t, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 1))
+
+		edited := leg
+		edited.Line = new(224.5)
+		edited.Odds = -165
+		edited.Selection = "Josh Allen Over 224.5 Pass Yds"
+		_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, edited)
+		require.NoError(t, err)
+
+		assert.Empty(t, votesOn(t, f))
+	})
+
+	t.Run("odds-only edit on alt leg preserves votes", func(t *testing.T) {
+		t.Parallel()
+
+		f := newFixture(t)
+		leg, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.ada.ID,
+			GameID:     &f.upcoming,
+			MarketType: "PASS_YDS",
+			Selection:  "Josh Allen Over 199.5 Pass Yds",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(199.5),
+			IsAlt:      true,
+			Odds:       -240,
+		})
+		require.NoError(t, err)
+		require.NoError(t, f.service.Vote(t.Context(), f.sam.ID, leg.ID, 1))
+
+		repriced := leg
+		repriced.Odds = -230
+		_, err = f.service.UpdateLeg(t.Context(), f.ada.ID, repriced)
+		require.NoError(t, err)
+
+		votes := votesOn(t, f)
+		require.Len(t, votes, 1)
+		assert.Equal(t, 1, votes[0].Value)
+	})
+}

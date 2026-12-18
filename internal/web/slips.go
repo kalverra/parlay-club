@@ -648,6 +648,8 @@ type LegFormView struct {
 	Odds         string
 	GameID       string
 	GameOptional bool
+	IsAlt        bool
+	TDTier       string
 	Games        []GameOption
 	Players      []string
 }
@@ -3216,8 +3218,8 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		Review:             legReviewView(h.Report),
 		SplitLine:          splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
 		Reason:             h.Reason,
-		ResearchURL:        betResearchHref(sel, from, slipID),
-		ResearchPreviewURL: betPreviewHref(sel, from, slipID),
+		ResearchURL:        betResearchHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),
+		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),
 	}
 }
 
@@ -3388,6 +3390,7 @@ func legViews(
 					researchLineText(leg.Line),
 					leg.Odds,
 					fmt.Sprintf("/slips/%d", slipID),
+					leg.IsAlt,
 				)
 			}
 		}
@@ -3475,14 +3478,20 @@ func legResearchPreviewURL(leg db.Leg, media legMediaIndex, slipID int64, now ti
 	if !legHasBetResearch(leg, media, now) {
 		return ""
 	}
-	return betPreviewHref(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID)
+	return betPreviewHrefWithLine(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID, leg.Line, leg.IsAlt)
 }
 
 // legResearchURL links an active non-OTHER leg to /research/bet and falls back
 // to the player or game research sheet once kicked off or for OTHER legs.
 func legResearchURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time) string {
 	if legHasBetResearch(leg, media, now) {
-		if href := betResearchHref(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID); href != "" {
+		if href := betResearchHrefWithLine(
+			db.LegSelection(leg),
+			fmt.Sprintf("/slips/%d", slipID),
+			slipID,
+			leg.Line,
+			leg.IsAlt,
+		); href != "" {
 			return href
 		}
 	}
@@ -3771,6 +3780,17 @@ func legFormView(leg db.Leg) LegFormView {
 		Market:    leg.MarketType,
 		Selection: leg.Selection,
 		Odds:      strconv.Itoa(leg.Odds),
+		IsAlt:     leg.IsAlt,
+	}
+	if leg.MarketType == "ANYTIME_TD" {
+		switch db.TDTarget(leg.Line) {
+		case 2:
+			view.TDTier = "1.5"
+		case 3:
+			view.TDTier = "2.5"
+		default:
+			view.TDTier = "1"
+		}
 	}
 	if leg.Team != nil {
 		view.Team = *leg.Team
@@ -3881,6 +3901,26 @@ func (h *slipHandlers) legFromValues(
 	if !ok {
 		return db.Leg{}, false
 	}
+	isAlt := parseBoolFormValue(get("is_alt"))
+	if market == "ANYTIME_TD" {
+		switch strings.TrimSpace(get("td_tier")) {
+		case "1":
+			line = nil
+			isAlt = false
+		case "1.5":
+			v := 1.5
+			line = &v
+			isAlt = true
+		case "2.5":
+			v := 2.5
+			line = &v
+			isAlt = true
+		default:
+			if line != nil && db.TDTarget(line) >= 2 {
+				isAlt = true
+			}
+		}
+	}
 
 	selection := strings.TrimSpace(get("selection"))
 	if selection == "" {
@@ -3907,6 +3947,7 @@ func (h *slipHandlers) legFromValues(
 		PlayerID:   db.OptionalString(get("player_id")),
 		Side:       db.OptionalString(strings.ToUpper(strings.TrimSpace(get("side")))),
 		Line:       line,
+		IsAlt:      isAlt,
 		GameID:     db.OptionalString(get("game_id")),
 	}
 	if market == "ANYTIME_TD" && leg.Side == nil {
@@ -4222,6 +4263,15 @@ func optionalFloat(w http.ResponseWriter, raw string) (*float64, bool) {
 		return nil, false
 	}
 	return &parsed, true
+}
+
+func parseBoolFormValue(raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "on", "yes":
+		return true
+	default:
+		return false
+	}
 }
 
 // parseActive reads a toggle form value. An empty value flips current.

@@ -1162,3 +1162,44 @@ func TestPlanManualPropsSynced(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanAltLegExactLineOrManualNoLine(t *testing.T) {
+	t.Parallel()
+
+	kickoff := upcoming
+	altLeg := makeLeg(1, &kickoff, "PASS_YDS", "BUF", "Josh Allen", "OVER", new(199.5))
+	altLeg.IsAlt = true
+
+	primaryRow := row(testGame, export.DraftKings, "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110,
+		"https://dk/prim", "sid-prim")
+	altRow := row(testGame, export.DraftKings, "PASS_YDS", "BUF", "Josh Allen", "OVER", new(199.5), -240,
+		"https://dk/alt", "sid-alt")
+	altRow.IsAlt = true
+
+	t.Run("links exact alt rung when present", func(t *testing.T) {
+		t.Parallel()
+
+		plan := export.Plan(
+			lockedSlip(),
+			[]export.Leg{altLeg},
+			[]db.Odds{primaryRow, altRow},
+			export.DraftKings,
+			testNow,
+		)
+		require.Len(t, plan.Linked, 1)
+		assert.Empty(t, plan.Manual)
+		assert.Equal(t, "https://dk/alt", plan.Linked[0].URL)
+		assert.Equal(t, new(199.5), plan.Linked[0].Line)
+		assert.False(t, plan.Linked[0].LineMoved)
+	})
+
+	t.Run("returns manual no line when alt rung disappears", func(t *testing.T) {
+		t.Parallel()
+
+		plan := export.Plan(lockedSlip(), []export.Leg{altLeg}, []db.Odds{primaryRow}, export.DraftKings, testNow)
+		assert.Empty(t, plan.Linked)
+		require.Len(t, plan.Manual, 1)
+		assert.Equal(t, export.ReasonNoLine, plan.Manual[0].Reason)
+		assert.True(t, plan.Manual[0].PropsSynced)
+	})
+}

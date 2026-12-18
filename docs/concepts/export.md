@@ -36,8 +36,9 @@ fresh as the price beside it. A book that returns no link stores NULL, which is 
 Parlay API populates FanDuel and DraftKings links when present via `includeLinks=true&includeSids=true`, though FanDuel
 `marketId` values can carry non-US jurisdiction prefixes (such as 734.* or 717.*). Other books omit links on Parlay API.
 The Odds API enrichment runs only when finalizing transitions a slip from `OPEN` to `LOCKED`—fetching only the missing
-markets for `draftkings` and `fanduel`—to fill any remaining missing DraftKings links, supply preferred US 42.* FanDuel
-links, and preserve stored links on unchanged lines across later Parlay-only refreshes; see
+markets for draftkings and fanduel on primary (non-alt) legs—to fill any remaining missing DraftKings links, supply
+preferred US 42.* FanDuel links, and preserve stored links on unchanged lines across later Parlay-only refreshes (alt
+legs stay on Parlay API's native links at zero The Odds API credit cost); see
 [Data sources](../reference/data-sources.md#enrichment-and-fallback) for the merge and upsert rules, and
 [Data refresh](data-refresh.md) for when enrichment pauses at its credit floor.
 
@@ -68,7 +69,8 @@ A leg is linked when all of these hold:
   - player props match game, market type, side, and canonical player (athlete ID when both carry one, otherwise
     normalized player name and team);
   - game markets (`SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`) match game, market type, team, and side;
-  - line is ignored for matching, though an exact line match (`db.SameLine`) is preferred when multiple rows match;
+  - primary legs prefer an exact line match and otherwise fall back only to primary rows; alternate and multi-TD legs
+    (`is_alt = true`) require an exact line match (`db.SameLine`) and become manual `no line` if that rung is pulled;
 - the row has a non-empty link.
 
 ```mermaid
@@ -113,7 +115,8 @@ multiple games. FanDuel combined links work across games as well.
 A `Combiner` returns `ok = false` when it cannot build the whole URL, which leaves `Combined` empty and the per-leg
 links in place. That happens when a linked leg has no stored `sid`, or, for FanDuel, its stored link has no `marketId`
 or the legs do not share a single `marketId` jurisdiction prefix (checked via `odds.FanDuelMarketPrefix` so mixed
-42.*/734.*/717.* legs never combine into a broken URL). The card never drops a pick to make a combined link work.
+42.*/734.*/717.* legs—such as an enriched 42.* primary leg alongside a Parlay-native 734.* alt leg—never combine into a
+broken URL). The card never drops a pick to make a combined link work.
 
 ### Verified formats
 

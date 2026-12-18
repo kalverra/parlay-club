@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -482,4 +483,193 @@ func TestPostPlayerPropsLoadsOnDemandAndEnforcesCSRF(t *testing.T) {
 		assert.Empty(t, spyStarted.syncCalls, "started game must not call SyncGameProps")
 		assert.Contains(t, startedRec.Body.String(), "This game has kicked off")
 	})
+}
+
+func TestPlayerLinesTuckedAltDrawer(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addSecondGameAt(
+		t,
+		fixture,
+		"game-player-alt",
+		"KC",
+		"BUF",
+		"Kansas City Chiefs",
+		"Buffalo Bills",
+		gameKickoff(),
+	)
+	now := time.Now().UTC()
+	seedPlayerPageRoster(t, fixture.store, "3139477", "Patrick Mahomes", "KC", "QB")
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(275.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(275.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "UNDER",
+			Line:       new(275.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "UNDER",
+			Line:       new(275.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(224.5),
+			Price:      -240,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(224.5),
+			Price:      -235,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Price:      450,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Price:      460,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      2400,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      2500,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := pickHandlerWithGroupRefresher(
+		t,
+		fixture,
+		fixture.user,
+		fixture.group,
+		&playerPropSpyRefresher{},
+		func() time.Time { return gameKickoff().Add(-2 * time.Hour) },
+	)
+
+	// 1. Standalone player page renders player-line-group with tucked alt drawers.
+	standaloneReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/players/3139477", nil)
+	standaloneRec := httptest.NewRecorder()
+	handler.ServeHTTP(standaloneRec, standaloneReq)
+	require.Equal(t, http.StatusOK, standaloneRec.Code)
+	standaloneBody := html.UnescapeString(standaloneRec.Body.String())
+	assert.Contains(t, standaloneBody, `class="player-line-group`)
+	assert.Contains(t, standaloneBody, `data-alt-drawer`)
+	assert.Contains(t, standaloneBody, "Alt lines (1)")
+	assert.Contains(t, standaloneBody, "224.5")
+	assert.Contains(t, standaloneBody, "2+ / 3+ TDs")
+	assert.Contains(t, standaloneBody, "2+ TDs")
+	assert.NotContains(t, standaloneBody, "2+ TDs 1.5")
+
+	// 2. Slip-scoped player page renders pick-line-group with tucked alt drawers, picked-alt bar, and is_alt=1.
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Team:       new("KC"),
+		PlayerName: new("Patrick Mahomes"),
+		PlayerID:   new("3139477"),
+		Side:       new("OVER"),
+		Line:       new(224.5),
+		IsAlt:      true,
+		Odds:       -235,
+		Selection:  "Patrick Mahomes Over 224.5 Pass Yds",
+	})
+	require.NoError(t, err)
+
+	slipReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/slips/"+strconv.FormatInt(fixture.slip.ID, 10)+"/pick/players/3139477",
+		nil,
+	)
+	slipRec := httptest.NewRecorder()
+	handler.ServeHTTP(slipRec, slipReq)
+	require.Equal(t, http.StatusOK, slipRec.Code)
+	slipBody := html.UnescapeString(slipRec.Body.String())
+	assert.Contains(t, slipBody, `class="pick-line-group"`)
+	assert.Contains(t, slipBody, `data-picked-alt-bar`)
+	assert.Contains(t, slipBody, "Over 224.5")
+	assert.Contains(t, slipBody, `data-alt-drawer`)
+	assert.Contains(t, slipBody, `name="is_alt" value="1"`)
 }

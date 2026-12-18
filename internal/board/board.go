@@ -183,6 +183,9 @@ type BuildOptions struct {
 	// DualBook requires both draftkings and fanduel quotes for a selection to
 	// appear and never averages differing lines into a median.
 	DualBook bool
+	// IncludeAlts includes exact-line DraftKings ∩ FanDuel alternate rungs
+	// and 2+/3+ TDs alongside primary rows (DualBook must be true).
+	IncludeAlts bool
 }
 
 // Row is one selection a person can add to their slip. The fields after Text
@@ -201,6 +204,7 @@ type Row struct {
 	DK             *BookQuote
 	FD             *BookQuote
 	LinesDiffer    bool
+	IsAlt          bool
 	Category       Category
 	Window         Window
 	Kickoff        time.Time
@@ -282,7 +286,8 @@ type Tab struct {
 }
 
 // LineGroup is one line and the sides a person can pick from it. Options holds
-// one row when a side is unpriced and two when both sides are stored.
+// one row when a side is unpriced and two when both sides are stored. Alts
+// holds exact-line alternate rungs and 2+/3+ TDs tucked under the primary line.
 type LineGroup struct {
 	Market      string
 	Team        string
@@ -293,6 +298,8 @@ type LineGroup struct {
 	Label       string
 	Line        *float64
 	Options     []Row
+	Alts        []LineGroup
+	PickedAlt   *Row
 }
 
 // PlayerGroup is one player's card in a prop tab: who they are and the lines
@@ -396,6 +403,19 @@ func BuildDualBook(
 	return BuildWithOptions(games, odds, roster, homeBook, mine, now, BuildOptions{DualBook: true})
 }
 
+// BuildDualBookWithAlts turns one week's games and odds into primary rows plus
+// exact-line DraftKings ∩ FanDuel alternate rungs and 2+/3+ TDs.
+func BuildDualBookWithAlts(
+	games []db.Game,
+	odds []db.Odds,
+	roster []db.RosterPlayer,
+	homeBook string,
+	mine []db.Leg,
+	now time.Time,
+) []Row {
+	return BuildWithOptions(games, odds, roster, homeBook, mine, now, BuildOptions{DualBook: true, IncludeAlts: true})
+}
+
 // BuildWithOptions turns one week's games and odds into rows according to opts.
 func BuildWithOptions(
 	games []db.Game,
@@ -406,28 +426,25 @@ func BuildWithOptions(
 	now time.Time,
 	opts BuildOptions,
 ) []Row {
-	byGame := make(map[string]db.Game, len(games))
-	for _, game := range games {
-		if !now.IsZero() && !now.Before(game.Kickoff) {
-			continue
-		}
-		byGame[game.ID] = game
+	byGame := upcomingGamesByID(games, now)
+	index := newRosterIndex(roster)
+	includeAlts := opts.DualBook && opts.IncludeAlts
+
+	groups := make(map[string]*oddsGroup)
+	order := make([]string, 0, len(odds))
+	var altGroups map[string]*oddsGroup
+	var altOrder []string
+	if includeAlts {
+		altGroups = make(map[string]*oddsGroup)
 	}
 
-	index := newRosterIndex(roster)
-	type group struct {
-		gameID, market, team, player, side string
-		playerID, position, headshotURL    string
-		rows                               []db.Odds
-	}
-	groups := make(map[string]*group)
-	order := make([]string, 0, len(odds))
 	for _, row := range odds {
 		if _, ok := byGame[row.GameID]; !ok {
 			continue
 		}
+		isPlayer := isPlayerMarket(row.MarketType) || row.PlayerName != ""
 		var key, playerID, position, headshotURL string
-		if isPlayerMarket(row.MarketType) || row.PlayerName != "" {
+		if isPlayer {
 			playerID, position, headshotURL = matchPlayer(&index, row.PlayerName, row.Team)
 			key = strings.Join(
 				[]string{row.GameID, row.MarketType, canonicalPlayerKey(playerID, row.PlayerName, row.Team), row.Side},
@@ -439,32 +456,17 @@ func BuildWithOptions(
 				"\x00",
 			)
 		}
-		found, ok := groups[key]
-		if !ok {
-			found = &group{
-				gameID:      row.GameID,
-				market:      row.MarketType,
-				team:        row.Team,
-				player:      row.PlayerName,
-				side:        row.Side,
-				playerID:    playerID,
-				position:    position,
-				headshotURL: headshotURL,
-			}
-			groups[key] = found
-			order = append(order, key)
-		} else {
-			if found.team == "" && row.Team != "" {
-				found.team = row.Team
-			}
-			if found.player == "" && row.PlayerName != "" {
-				found.player = row.PlayerName
-			}
+		if !row.IsAlt {
+			addOddsGroup(groups, &order, key, key, row, playerID, position, headshotURL)
 		}
-		found.rows = append(found.rows, row)
+		if includeAlts && isPlayer && row.MarketType != "TEAM_TOTAL" {
+			altKey := key + "\x00" + db.FormatLineKey(row.Line)
+			addOddsGroup(altGroups, &altOrder, altKey, key, row, playerID, position, headshotURL)
+		}
 	}
 
 	rows := make([]Row, 0, len(groups))
+	primaryByBaseKey := make(map[string]Row, len(groups))
 	for _, key := range order {
 		group := groups[key]
 		game := byGame[group.gameID]
@@ -484,42 +486,146 @@ func BuildWithOptions(
 			primary = homeBookRow(group.rows, homeBook)
 		}
 
-		player := group.player
-		team := group.team
-		if primary != nil {
-			if primary.PlayerName != "" {
-				player = primary.PlayerName
-			}
-			if primary.Team != "" {
-				team = primary.Team
-			}
+		built := buildBoardRow(
+			game, group.market, group.team, group.player, group.side,
+			group.playerID, group.position, group.headshotURL,
+			dkRow, fdRow, primary, line, price, false,
+		)
+		rows = append(rows, built)
+		if includeAlts {
+			primaryByBaseKey[group.baseKey] = built
 		}
+	}
 
-		rows = append(rows, Row{
-			GameID:      group.gameID,
-			Market:      group.market,
-			Team:        team,
-			PlayerName:  player,
-			PlayerID:    group.playerID,
-			Position:    group.position,
-			HeadshotURL: group.headshotURL,
-			Side:        group.side,
-			Line:        line,
-			Odds:        price,
-			DK:          bookQuote("draftkings", dkRow),
-			FD:          bookQuote("fanduel", fdRow),
-			LinesDiffer: dkRow != nil && fdRow != nil && !db.SameLine(dkRow.Line, fdRow.Line),
-			Category:    categoryFor(group.market),
-			Window:      windowFor(game.Kickoff),
-			Kickoff:     game.Kickoff,
-			Text:        db.FormatSelection(group.market, team, player, group.side, line),
-		})
+	if includeAlts {
+		rows = append(rows, buildAltRows(byGame, altGroups, altOrder, primaryByBaseKey, homeBook)...)
 	}
 
 	OverlayMine(rows, mine)
 
 	sortRows(rows)
 	return rows
+}
+
+type oddsGroup struct {
+	gameID, market, team, player, side string
+	playerID, position, headshotURL    string
+	baseKey                            string
+	rows                               []db.Odds
+}
+
+func upcomingGamesByID(games []db.Game, now time.Time) map[string]db.Game {
+	byGame := make(map[string]db.Game, len(games))
+	for _, game := range games {
+		if !now.IsZero() && !now.Before(game.Kickoff) {
+			continue
+		}
+		byGame[game.ID] = game
+	}
+	return byGame
+}
+
+func addOddsGroup(
+	m map[string]*oddsGroup,
+	ord *[]string,
+	key, baseKey string,
+	row db.Odds,
+	playerID, position, headshotURL string,
+) {
+	found, ok := m[key]
+	if !ok {
+		found = &oddsGroup{
+			gameID:      row.GameID,
+			market:      row.MarketType,
+			team:        row.Team,
+			player:      row.PlayerName,
+			side:        row.Side,
+			playerID:    playerID,
+			position:    position,
+			headshotURL: headshotURL,
+			baseKey:     baseKey,
+		}
+		m[key] = found
+		*ord = append(*ord, key)
+	} else {
+		if found.team == "" && row.Team != "" {
+			found.team = row.Team
+		}
+		if found.player == "" && row.PlayerName != "" {
+			found.player = row.PlayerName
+		}
+	}
+	found.rows = append(found.rows, row)
+}
+
+func buildAltRows(
+	byGame map[string]db.Game,
+	altGroups map[string]*oddsGroup,
+	altOrder []string,
+	primaryByBaseKey map[string]Row,
+	homeBook string,
+) []Row {
+	rows := make([]Row, 0, len(altOrder))
+	for _, key := range altOrder {
+		group := altGroups[key]
+		dkRow := homeBookRow(group.rows, "draftkings")
+		fdRow := homeBookRow(group.rows, "fanduel")
+		if dkRow == nil || fdRow == nil {
+			continue
+		}
+		if !dkRow.IsAlt && !fdRow.IsAlt {
+			continue
+		}
+		line, price, primary := dualBookPrice(dkRow, fdRow, homeBook)
+		if prim, ok := primaryByBaseKey[group.baseKey]; ok && !prim.LinesDiffer && db.SameLine(line, prim.Line) {
+			continue
+		}
+		game := byGame[group.gameID]
+		rows = append(rows, buildBoardRow(
+			game, group.market, group.team, group.player, group.side,
+			group.playerID, group.position, group.headshotURL,
+			dkRow, fdRow, primary, line, price, true,
+		))
+	}
+	return rows
+}
+
+func buildBoardRow(
+	game db.Game,
+	market, team, player, side, playerID, position, headshotURL string,
+	dkRow, fdRow, primary *db.Odds,
+	line *float64,
+	price int,
+	isAlt bool,
+) Row {
+	if primary != nil {
+		if primary.PlayerName != "" {
+			player = primary.PlayerName
+		}
+		if primary.Team != "" {
+			team = primary.Team
+		}
+	}
+	return Row{
+		GameID:      game.ID,
+		Market:      market,
+		Team:        team,
+		PlayerName:  player,
+		PlayerID:    playerID,
+		Position:    position,
+		HeadshotURL: headshotURL,
+		Side:        side,
+		Line:        line,
+		Odds:        price,
+		DK:          bookQuote("draftkings", dkRow),
+		FD:          bookQuote("fanduel", fdRow),
+		LinesDiffer: dkRow != nil && fdRow != nil && !db.SameLine(dkRow.Line, fdRow.Line),
+		IsAlt:       isAlt,
+		Category:    categoryFor(market),
+		Window:      windowFor(game.Kickoff),
+		Kickoff:     game.Kickoff,
+		Text:        db.FormatSelection(market, team, player, side, line),
+	}
 }
 
 // OverlayMine marks rows matching any leg in mine with pick and drift metadata.
@@ -604,17 +710,28 @@ func formatOdds(odds int) string {
 	return strconv.Itoa(odds)
 }
 
-// MatchesLeg reports whether the row's selection is the leg's pick, ignoring
-// moved lines so picked legs stay bound on the board.
+// MatchesLeg reports whether the row's selection matches the leg's pick.
+// Primary legs match only primary rows (ignoring moved lines for drift
+// tracking); alternate legs (leg.IsAlt) match only alternate rows at the
+// exact same line.
 func (r Row) MatchesLeg(leg db.Leg) bool {
-	return db.SameSelection(db.SelectionKey{
+	if r.IsAlt != leg.IsAlt {
+		return false
+	}
+	if !db.SameSelection(db.SelectionKey{
 		GameID:     r.GameID,
 		MarketType: r.Market,
 		Team:       r.Team,
 		PlayerName: r.PlayerName,
 		PlayerID:   r.PlayerID,
 		Side:       r.Side,
-	}, db.LegSelection(leg))
+	}, db.LegSelection(leg)) {
+		return false
+	}
+	if leg.IsAlt {
+		return db.SameLine(r.Line, leg.Line)
+	}
+	return true
 }
 
 // categoryFor maps an odds market to a chip category.
@@ -1422,7 +1539,12 @@ func rowsForGame(rows []Row, gameID string) []Row {
 func Pair(game db.Game, rows []Row) []LineGroup {
 	groups := make([]LineGroup, 0, len(rows))
 	index := make(map[string]int, len(rows))
+	var altRows []Row
 	for _, row := range rows {
+		if row.IsAlt {
+			altRows = append(altRows, row)
+			continue
+		}
 		key := lineKey(row)
 		if at, ok := index[key]; ok {
 			groups[at].Options = append(groups[at].Options, row)
@@ -1434,7 +1556,77 @@ func Pair(game db.Game, rows []Row) []LineGroup {
 	for i := range groups {
 		sortOptions(game, groups[i].Options)
 	}
+	if len(altRows) > 0 {
+		attachAltGroups(game, &groups, index, altRows)
+	}
 	return groups
+}
+
+func attachAltGroups(game db.Game, groups *[]LineGroup, parentIndex map[string]int, altRows []Row) {
+	type altEntry struct {
+		parentKey string
+		group     LineGroup
+	}
+	altGroups := make([]altEntry, 0, len(altRows))
+	altIndex := make(map[string]int, len(altRows))
+	for _, row := range altRows {
+		pKey := lineKey(row)
+		aKey := pKey + "|" + db.FormatLineKey(row.Line)
+		if at, ok := altIndex[aKey]; ok {
+			altGroups[at].group.Options = append(altGroups[at].group.Options, row)
+			continue
+		}
+		altIndex[aKey] = len(altGroups)
+		altGroups = append(altGroups, altEntry{
+			parentKey: pKey,
+			group:     newLineGroup(row),
+		})
+	}
+
+	altsByParent := make(map[string][]LineGroup)
+	parentOrder := make([]string, 0, len(altGroups))
+	firstAltByParent := make(map[string]Row)
+	for i := range altGroups {
+		entry := &altGroups[i]
+		sortOptions(game, entry.group.Options)
+		if _, ok := altsByParent[entry.parentKey]; !ok {
+			parentOrder = append(parentOrder, entry.parentKey)
+			firstAltByParent[entry.parentKey] = entry.group.Options[0]
+		}
+		altsByParent[entry.parentKey] = append(altsByParent[entry.parentKey], entry.group)
+	}
+
+	for _, pKey := range parentOrder {
+		alts := altsByParent[pKey]
+		sort.SliceStable(alts, func(i, j int) bool {
+			if a, b := lineValue(alts[i].Line), lineValue(alts[j].Line); a != b {
+				return a < b
+			}
+			return lineGroupLess(alts[i], alts[j])
+		})
+		at, ok := parentIndex[pKey]
+		if !ok {
+			parent := newLineGroup(firstAltByParent[pKey])
+			parent.Line = nil
+			parent.Options = nil
+			at = len(*groups)
+			parentIndex[pKey] = at
+			*groups = append(*groups, parent)
+		}
+		(*groups)[at].Alts = alts
+		for i := range alts {
+			for j := range alts[i].Options {
+				if alts[i].Options[j].Picked != 0 {
+					picked := alts[i].Options[j]
+					(*groups)[at].PickedAlt = &picked
+					break
+				}
+			}
+			if (*groups)[at].PickedAlt != nil {
+				break
+			}
+		}
+	}
 }
 
 // HoldsLeg reports whether the line group carries the leg's selection. A picked
@@ -1442,6 +1634,11 @@ func Pair(game db.Game, rows []Row) []LineGroup {
 func (g LineGroup) HoldsLeg(leg db.Leg) bool {
 	for _, option := range g.Options {
 		if (leg.ID != 0 && option.Picked == leg.ID) || option.MatchesLeg(leg) {
+			return true
+		}
+	}
+	for _, alt := range g.Alts {
+		if alt.HoldsLeg(leg) {
 			return true
 		}
 	}

@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"cmp"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -280,6 +281,24 @@ type pairedSide struct {
 }
 
 func pairBookRows(rows []db.Odds) map[SharpKey]pairedSide {
+	primary := make([]db.Odds, 0, len(rows))
+	hasAlt := false
+	for _, row := range rows {
+		if row.IsAlt {
+			hasAlt = true
+			continue
+		}
+		primary = append(primary, row)
+	}
+	if !hasAlt {
+		return pairBookRowsSingle(rows)
+	}
+	out := pairBookRowsSingle(rows)
+	maps.Copy(out, pairBookRowsSingle(primary))
+	return out
+}
+
+func pairBookRowsSingle(rows []db.Odds) map[SharpKey]pairedSide {
 	mlRows, spreadRows, ouRows := splitBookRows(rows)
 	out := make(map[SharpKey]pairedSide)
 	pairML(mlRows, func(k SharpKey, s pairedSide) { out[k] = s })

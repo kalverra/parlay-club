@@ -864,3 +864,70 @@ func TestLintWeatherOver(t *testing.T) {
 		)
 	})
 }
+
+func TestLintAltLinesAndMultiTDs(t *testing.T) {
+	t.Parallel()
+
+	t.Run("td_cluster fires on Anytime TD plus 2+ TDs for same team", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 120),
+			leg(2, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", new(1.5), 450),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "td_cluster")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+	})
+
+	t.Run("fav_rb_td fires on favorite spread plus same-team runner 2+ TDs", func(t *testing.T) {
+		t.Parallel()
+		td := leg(2, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", new(1.5), 450)
+		td.Position = "RB"
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.5), -110),
+			td,
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "fav_rb_td")
+		assert.Equal(t, analyzer.LintGreen, finding.Severity)
+	})
+
+	t.Run("total_contradiction counts 2+ TDs and alt overs as needing points", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "TOTAL", "", "", "UNDER", new(43.5), -110),
+			leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(199.5), -250),
+			leg(3, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", new(1.5), 450),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "total_contradiction")
+		assert.Equal(t, analyzer.LintRed, finding.Severity)
+	})
+
+	t.Run("book_refuses fires on duplicate alt rungs and duplicate 2+ TDs", func(t *testing.T) {
+		t.Parallel()
+		dupAlt := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(199.5), -250),
+			leg(2, "Ben", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(199.5), -250),
+		}
+		assert.Equal(t, analyzer.LintRed, findLint(t, analyzer.Lint(dupAlt, games()), "book_refuses").Severity)
+
+		dupMultiTD := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", new(1.5), 450),
+			leg(2, "Ben", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", new(1.5), 450),
+		}
+		assert.Equal(t, analyzer.LintRed, findLint(t, analyzer.Lint(dupMultiTD, games()), "book_refuses").Severity)
+	})
+
+	t.Run("book_may_refuse fires on Anytime TD plus 2+ TDs and distinct alt rungs", func(t *testing.T) {
+		t.Parallel()
+		multiTD := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", nil, 120),
+			leg(2, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "James Cook", "YES", new(1.5), 450),
+		}
+		assert.Equal(t, analyzer.LintYellow, findLint(t, analyzer.Lint(multiTD, games()), "book_may_refuse").Severity)
+
+		altRungs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+			leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(199.5), -250),
+		}
+		assert.Equal(t, analyzer.LintYellow, findLint(t, analyzer.Lint(altRungs, games()), "book_may_refuse").Severity)
+	})
+}

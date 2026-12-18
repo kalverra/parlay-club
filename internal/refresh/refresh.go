@@ -1702,6 +1702,9 @@ func legNeedsExportEnrich(
 	games []db.Game,
 	now time.Time,
 ) bool {
+	if leg.IsAlt {
+		return false
+	}
 	isProp := db.IsPropLeg(leg)
 	for _, book := range []string{"draftkings", "fanduel"} {
 		row, ok := db.MatchBookOdds(leg, oddsRows, book)

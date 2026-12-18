@@ -214,8 +214,8 @@ median in [odds math](odds-math.md).
 ```text
 GET /props?eventId={id}
     &markets=team_totals,player_pass_yds,player_pass_tds,player_rush_yds,player_rush_attempts,
-        player_reception_yds,player_receptions,player_anytime_td,player_kicking_points,
-        player_rush_reception_yds
+        player_reception_yds,player_receptions,player_anytime_td,player_touchdowns_scored,
+        player_kicking_points,player_rush_reception_yds
     &oddsFormat=american&includeLinks=true&includeSids=true&limit=10000
 ```
 
@@ -231,27 +231,32 @@ of quote objects, one row per book, player, market, and period:
 | `player`, `player_name`                                  | The subject, with `player_name` as a legacy alias              |
 | `market_key`                                             | Canonical or alias key, mapped to a market type (table below)  |
 | `period`                                                 | Keep empty or `FULL`; skip `1H`, `Q1`, and `UNKNOWN`           |
-| `odds_type`, `projection_type`                           | Keep empty or `standard` (case-insensitive); skip `goblin`, `demon`, `alt`, etc. |
-| `line`                                                   | `Prop.Line`; NULL for an anytime touchdown                     |
+| `odds_type`, `projection_type`                           | Keep empty or `standard` on all books; accept `alt`/`alternate`/`milestone` on traditional sportsbooks; skip `goblin`, `demon`, `discount`, `promo`, and non-standard DFS rows |
+| `line`                                                   | `Prop.Line`; NULL for primary `1+` `ANYTIME_TD` (`1.5`/`2.5` for `2+`/`3+` TDs) |
 | `over_price`, `under_price`                              | `Prop.Price` for the `OVER` and `UNDER` rows                   |
 | `over_link`, `under_link`                                | `Prop.Link` for each side; empty when absent                   |
 | `over_sid`, `under_sid`                                  | `Prop.Sid` for each side; empty when absent                    |
 
-`Client.Props(ctx, eventID)` filters to standard/primary lines and returns at most one `OVER` and one `UNDER` `Prop` per
-book, market, and normalized subject (or one `YES` row with a NULL line for `ANYTIME_TD`, even when the wire sends
-`0.5`). `team_totals` sets `Team` to the full team name; every other market sets `PlayerName`. A row with no line, no
-price, or no subject or book is skipped, so unpriced DFS rows never reach `refresh`.
+`Client.Props(ctx, eventID)` returns each book's primary line (`IsAlt: false`) and traditional sportsbook alternate
+player prop lines (`IsAlt: true`) per book, market, and normalized subject. For `ANYTIME_TD`, `nil`/`0.5` maps to
+primary (`Side: YES`, `Line: NULL`, `IsAlt: false`), `1.5` maps to `2+ TDs` (`Side: YES`, `Line: 1.5`, `IsAlt: true`),
+and `2.5` maps to `3+ TDs` (`Side: YES`, `Line: 2.5`, `IsAlt: true`); `3.5+`, `first_td`, and `last_td` are skipped.
+`team_totals` stays primary-only and sets `Team` to the full team name; every other market sets `PlayerName`. A row with
+no line, no price, or no subject or book is skipped, so unpriced DFS rows never reach `refresh`.
 
-- **Standard-line filtering:** When `odds_type` or `projection_type` is non-empty, only `"standard"` (case-insensitive)
-  is accepted; tagged alternates (`"goblin"`, `"demon"`, `"alt"`, etc.) are dropped so they cannot overwrite standard
-  lines.
-- **Primary-line selection:** For markets with a line (everything except `ANYTIME_TD`), `parseProps` groups each book's
-  remaining quotes by `(book, market_type, normalizePropSubject(subject))`, merging separate over/under items at the
-  same line, and keeps the single most balanced primary line:
-  1. Two-sided quotes beat one-sided quotes.
-  2. Among two-sided quotes, minimize `|impliedProb(over) - impliedProb(under)|`, breaking ties toward `-110`
+- **Projection-type filtering:** DFS gimmick projections (`"goblin"`, `"demon"`, `"discount"`, `"promo"`,
+  case-insensitive) and non-standard `odds_type`/`projection_type` values on DFS books (`prizepicks`, `pick6`,
+  `underdog`, `sleeper`, `betr`) are dropped. Traditional sportsbook `"alt"`, `"alternate"`, and `"milestone"` rows are
+  retained as alternate candidates (`IsAlt: true`).
+- **Primary-line selection and alternate ladders:** For numeric markets, `parseProps` groups each book's quotes by
+  `(book, market_type, normalizePropSubject(subject))`, merging separate over/under items at the same line, and picks
+  the single primary line (`IsAlt: false`):
+  1. Untagged/`standard` quotes beat alt-tagged quotes.
+  2. Two-sided quotes beat one-sided quotes.
+  3. Among two-sided quotes, minimize `|impliedProb(over) - impliedProb(under)|`, breaking ties toward `-110`
      (`|over + 110| + |under + 110|`), then smallest `|over - under|`.
-  3. Among one-sided quotes, pick the price closest to `-110`.
+  4. Among one-sided quotes, pick the price closest to `-110`. For numeric player prop markets (everything except
+     `TEAM_TOTAL` and `ANYTIME_TD`), every remaining distinct line in the group is emitted with `IsAlt: true`.
 
 | Parlay API key                   | Aliases                                                          | Market       |
 | -------------------------------- | ---------------------------------------------------------------- | ------------ |
@@ -263,7 +268,7 @@ price, or no subject or book is skipped, so unpriced DFS rows never reach `refre
 | `player_rush_reception_yds`      | `player_rushing_+_receiving_yards`, `player_rushing_receiving_yards`, `player_rush_rec_yds` | `RUSH_REC_YDS` |
 | `player_reception_yds`           | `player_rec_yds`, `player_receiving_yds`, `player_receiving_yards` | `REC_YDS`    |
 | `player_receptions`              |                                                                  | `RECEPTIONS` |
-| `player_anytime_td`              | `player_anytime_touchdown_scorer`, `anytime_td`, `anytime_touchdown_scorer` | `ANYTIME_TD` |
+| `player_anytime_td`, `player_touchdowns_scored` | `player_anytime_touchdown_scorer`, `anytime_td`, `anytime_touchdown_scorer`, `player_tds_over`, and fixed 2+/3+ TD aliases (`player_2_tds`, `player_2plus_tds`, `player_2_or_more_tds`, `player_2_touchdowns`, `player_two_touchdowns`, `player_3_tds`, `player_3plus_tds`, `player_3_or_more_tds`, `player_3_touchdowns`, `player_three_touchdowns`) | `ANYTIME_TD` |
 | `player_kicking_points`          |                                                                  | `KICKER_PTS` |
 
 FanDuel sends `player_rush_reception_yds` for the combined rushing-and-receiving market while DraftKings sends
@@ -351,11 +356,13 @@ The call costs 1 credit per market returned, unlike Parlay API's flat 3-credit `
 `bookmakers=draftkings,fanduel` for lock-time enrichment (1 credit per missing market). Both map
 `bookmakers[].markets[].outcomes[]` into `Prop` rows and copy `bookmakers[].sid` into `Prop.EventSid`.
 
-In `odds:props:{game}` and `odds:props:enrich:{game}:{market}`, `odds.MergeProps` merges a Parlay API board with a
-per-event board from The Odds API, deduplicating any primary collisions on
-`(book, market_type, team, normalizePropSubject(player_name), side)` (matching punctuation and generational-suffix
+In `odds:props:{game}` and `odds:props:enrich:{game}:{market}`, `odds.MergeProps` (and `mergeEnrichedOdds` on lock-time
+enrichment) partitions primary rows (`!IsAlt`) from alternate rows (`IsAlt`). Primary rows are keyed line-agnostically
+on `(book, market_type, team, normalizePropSubject(player_name), side)` (matching punctuation and generational-suffix
 variants such as `"D.J. Moore"` / `"DJ Moore"` and `"Kenneth Walker III"` / `"Kenneth Walker"`, preferring linked rows,
-then prices closest to `-110`):
+then prices closest to `-110`) so lock-time enrichment can adopt `42.*` links and moved primary lines. Alternate rows
+(`IsAlt: true`) are keyed strictly on `(book, market_type, team, normalizePropSubject(player_name), side, line_key)`, so
+distinct rungs never collide and primary enrichment never overwrites stored alt lines or 2+/3+ TDs:
 
 - **Enrichment (lock-only, market-scoped).** When `KickSlipExportEnrich` finds upcoming prop legs on a locked slip
   missing DraftKings links or `42.*` FanDuel links and The Odds API has at least 40 credits (`TheOddsAPIEnrichFloor`),
@@ -433,7 +440,7 @@ team:
   4. On prop ingest (`mapPropsToOdds`), rewrites `odds.player_name` to the canonical `roster_players.full_name`, sets
      `odds.team` to the matched team, preserves a valid `teamHint` on a miss, collapses unmatched casing variants within
      the same game batch by normalized name, and deduplicates same-book collisions on
-     `(game_id, book, market_type, team, player_name, side)` (preferring linked rows and then rows with more
+     `(game_id, book, market_type, team, player_name, side, line_key)` (preferring linked rows and then rows with more
      `link`/`sid`/`event_sid` fields).
 - **Board and grading alignment:** `board.matchPlayer` (`internal/board/board.go`) extracts `teamHint` via
   `db.StripPlayerTag` when `team` is empty. `grader.GradeLeg` (`internal/grader/grader.go`) uses `db.IsPlayerMarket`,
@@ -464,7 +471,7 @@ The free tier is 1,000 credits a month. Target at most 800, leaving room for tes
   upcoming week games on a non-game-day manual fallback; 15 min idempotency) and runs on demand on `OPEN`-slip pick-time
   views, "Load them", "Refresh odds" (2 min cooldown), or research views (stale after 30 min on the game's Eastern date
   or within 6 h of kickoff, 2 h otherwise), and only while at least 150 credits remain (`refresh.OddsPropsFloor`). Each
-  game is one flat 3-credit `/props` call for all ten markets, not one credit per market.
+  game is one flat 3-credit `/props` call for all eleven configured markets, not one credit per market.
 - `odds:lines` runs only while at least 50 credits remain (`refresh.OddsLinesFloor`).
 - Below a floor, serve cached rows and show "lines paused until the monthly reset".
 - The rough split: lines are about 20 calls × 3 = 60 credits a week, and props about 6 games × 3 = 18 a week, or about

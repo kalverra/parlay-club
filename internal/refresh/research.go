@@ -320,6 +320,7 @@ func (s *Service) mapPropsToOdds(ctx context.Context, game db.Game, props []odds
 		team       string
 		playerName string
 		side       string
+		lineKey    string
 	}
 
 	type mappedOdds struct {
@@ -337,6 +338,7 @@ func (s *Service) mapPropsToOdds(ctx context.Context, game db.Game, props []odds
 			MarketType: prop.MarketType,
 			Side:       prop.Side,
 			Line:       prop.Line,
+			IsAlt:      prop.IsAlt,
 			Price:      prop.Price,
 			Link:       db.OptionalString(prop.Link),
 			Sid:        db.OptionalString(prop.Sid),
@@ -378,6 +380,7 @@ func (s *Service) mapPropsToOdds(ctx context.Context, game db.Game, props []odds
 			team:       row.Team,
 			playerName: row.PlayerName,
 			side:       row.Side,
+			lineKey:    db.FormatLineKey(row.Line),
 		}
 		if idx, exists := indexByKey[key]; exists {
 			if db.PreferOddsCandidate(cand.pref, mapped[idx].pref) {

@@ -641,3 +641,55 @@ func TestLoadDatasetReconstructsSharpAndIsolatesPreKickoff(t *testing.T) {
 	require.NotNil(t, spreadQuote.Line)
 	assert.InDelta(t, -3.5, *spreadQuote.Line, 1e-6)
 }
+
+func TestLoadPreKickoffGameOddsPropagatesIsAltAndLineKey(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := t.Context()
+	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 9)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID: "g1", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+		Kickoff: kickoff, Status: db.GameFinal, UpdatedAt: kickoff,
+	})
+	require.NoError(t, err)
+	rosterPlayers := []db.RosterPlayer{
+		{AthleteID: "3918298", Team: "BUF", FullName: "Josh Allen", Position: "QB", UpdatedAt: kickoff},
+	}
+	require.NoError(t, store.UpsertRosterPlayers(ctx, rosterPlayers))
+
+	preProps := `[
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Josh Allen","market_key":"player_pass_yds","line":245.5,"over_price":-110,"under_price":-110},
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Josh Allen","market_key":"player_pass_yds","odds_type":"alt","line":199.5,"over_price":-280,"over_link":"https://sportsbook.draftkings.com/alt199"},
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Josh Allen (BUF)","market_key":"player_pass_yds","odds_type":"alt","line":199.5,"over_price":-275},
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Josh Allen","market_key":"player_touchdowns_scored","line":1.5,"over_price":650}
+	]`
+	mustArchiveResponse(t, store, "odds", db.ArchiveOddsPropsKey("g1"), kickoff.Add(-20*time.Minute), []byte(preProps))
+
+	rows := replay.LoadPreKickoffGameOdds(ctx, store, game, nil, rosterPlayers, nil)
+	require.Len(t, rows, 4, "2 primary (OVER/UNDER 245.5) + 1 deduped alt (OVER 199.5) + 1 2+ TD")
+
+	var altPass, td2 *db.Odds
+	for i := range rows {
+		r := &rows[i]
+		if r.MarketType == "PASS_YDS" && r.IsAlt && r.Line != nil && *r.Line == 199.5 {
+			altPass = r
+		}
+		if r.MarketType == "ANYTIME_TD" && r.IsAlt && r.Line != nil && *r.Line == 1.5 {
+			td2 = r
+		}
+	}
+	require.NotNil(t, altPass)
+	assert.Equal(t, "Josh Allen", altPass.PlayerName)
+	assert.Equal(t, "BUF", altPass.Team)
+	assert.Equal(t, -280, altPass.Price)
+	require.NotNil(t, altPass.Link)
+
+	require.NotNil(t, td2)
+	assert.Equal(t, "YES", td2.Side)
+	assert.Equal(t, 650, td2.Price)
+}

@@ -72,6 +72,7 @@
           <input type="hidden" name="player_name" value="{{.View.PlayerName}}">
           {{if .View.PlayerID}}<input type="hidden" name="player_id" value="{{.View.PlayerID}}">{{end}}
           {{if .View.LineInput}}<input type="hidden" name="line" value="{{.View.LineInput}}">{{end}}
+          {{if .View.IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
           <input type="hidden" name="odds" value="{{.View.Odds}}">
           <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Add to slip</p>
           <div class="mt-1.5 flex flex-wrap items-center gap-2">
@@ -347,6 +348,7 @@
                               <input type="hidden" name="player_name" value="{{.PlayerName}}">
                               {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
                               {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+                              {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
                               <input type="hidden" name="odds" value="{{.OddsValue}}">
                               <button
                                 type="submit"

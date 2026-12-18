@@ -5589,3 +5589,380 @@ func TestPickBoardCellsRenderSubtleBottomChanceMeter(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(unpricedOut), `data-cell-chance-meter`)
 }
+
+func TestPickBoardTuckedAltDrawerAndPickedAltBar(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		// Primary PASS_YDS (245.5)
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(245.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(245.5),
+			Price:      -112,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "UNDER",
+			Line:       new(245.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "UNDER",
+			Line:       new(245.5),
+			Price:      -108,
+			FetchedAt:  now,
+		},
+		// Exact-line DK ∩ FD alt PASS_YDS (199.5)
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -245,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -240,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "UNDER",
+			Line:       new(199.5),
+			Price:      185,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "UNDER",
+			Line:       new(199.5),
+			Price:      180,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		// FD-only alt PASS_YDS (224.5) must be excluded
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(224.5),
+			Price:      -160,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		// Primary ANYTIME_TD + 2+ TDs (1.5) DK ∩ FD
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "James Cook",
+			Side:       "YES",
+			Price:      -120,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "James Cook",
+			Side:       "YES",
+			Price:      -115,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "James Cook",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      320,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "James Cook",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      340,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	// 1. Category view: tucked alt drawer on PASS_YDS and 2+ / 3+ TDs on ANYTIME_TD; FD-only 224.5 excluded.
+	catPass := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&group=category&cat=passing").Body.String())
+	assert.Contains(t, catPass, `data-alt-drawer`)
+	assert.Contains(t, catPass, "Alt lines (1)")
+	assert.Contains(t, catPass, "O 199.5")
+	assert.Contains(t, catPass, `name="is_alt" value="1"`)
+	assert.NotContains(t, catPass, "224.5")
+
+	catTD := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&group=category&cat=tds").Body.String())
+	assert.Contains(t, catTD, `data-alt-drawer`)
+	assert.Contains(t, catTD, "2+ / 3+ TDs")
+	assert.Contains(t, catTD, "2+ TDs")
+	assert.Contains(t, catTD, "+340")
+
+	// 2. Player view: also includes tucked alt drawers.
+	playerPass := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&group=player&cat=passing").Body.String())
+	assert.Contains(t, playerPass, `data-alt-drawer`)
+	assert.Contains(t, playerPass, "Alt lines (1)")
+
+	// 3. Grade view: remains primary-only.
+	gradeBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&group=grade").Body.String())
+	assert.NotContains(t, gradeBody, `data-alt-drawer`)
+	assert.NotContains(t, gradeBody, "199.5")
+	assert.NotContains(t, gradeBody, "2+ TDs")
+
+	// 4. Picked alt leg: renders always-visible picked-alt bar, PUT swap on other rungs, and clean DELETE partial refresh.
+	altLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(199.5),
+		IsAlt:      true,
+		Odds:       -240,
+		Selection:  "Josh Allen Over 199.5 Pass Yds",
+	})
+	require.NoError(t, err)
+
+	pickedCat := html.UnescapeString(
+		pickDetail(t, fixture, "game="+game.ID+"&group=category&cat=passing").Body.String(),
+	)
+	assert.Contains(t, pickedCat, `data-picked-alt-bar`)
+	assert.Contains(t, pickedCat, "Over 199.5")
+	assert.Contains(t, pickedCat, "-240")
+	assert.Contains(t, pickedCat, fmt.Sprintf(`hx-delete="/legs/%d?from=market"`, altLeg.ID))
+	assert.Contains(t, pickedCat, fmt.Sprintf(`hx-put="/legs/%d"`, altLeg.ID))
+
+	// Single-row HTMX DELETE from market view returns pick-line-group without picked-alt bar, keeping drawer.
+	handler := pickHandlerWithRefresher(t, fixture, fixture.user, nil, func() time.Time { return now })
+	delReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodDelete,
+		fmt.Sprintf("/legs/%d?from=market", altLeg.ID),
+		nil,
+	)
+	delReq.Header.Set("Hx-Request", "true")
+	delRec := httptest.NewRecorder()
+	handler.ServeHTTP(delRec, delReq)
+	require.Equal(t, http.StatusOK, delRec.Code)
+	delBody := html.UnescapeString(delRec.Body.String())
+	assert.Contains(t, delBody, `class="pick-line-group"`)
+	assert.NotContains(t, delBody, `data-picked-alt-bar`)
+	assert.Contains(t, delBody, `data-alt-drawer`)
+	assert.Contains(t, delBody, "Alt lines (1)")
+}
+
+func TestPickSwapPreservesIsAltAtLegLimit(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -150,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ML",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Price:      -145,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(265.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(265.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -245,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -240,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	// Fill the 1-leg slip so adding an alt line uses /pick/swap.
+	existingLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -145,
+		Selection:  "BUF ML",
+	})
+	require.NoError(t, err)
+
+	catPass := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&group=category&cat=passing").Body.String())
+	assert.Contains(t, catPass, `title="Swap into slip"`)
+	assert.Contains(t, catPass, "is_alt=1")
+
+	swapSheet := url.Values{
+		"game":        {game.ID},
+		"game_id":     {game.ID},
+		"market":      {"PASS_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"Josh Allen"},
+		"side":        {"OVER"},
+		"line":        {"199.5"},
+		"odds":        {"-240"},
+		"text":        {"Josh Allen Over 199.5 Pass Yds"},
+		"is_alt":      {"1"},
+	}
+	sheet := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(sheet, httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/swap?%s", fixture.slip.ID, swapSheet.Encode()),
+		nil,
+	))
+	require.Equal(t, http.StatusOK, sheet.Code, sheet.Body.String())
+	sheetBody := html.UnescapeString(sheet.Body.String())
+	assert.Contains(t, sheetBody, `name="is_alt" value="1"`)
+
+	swap := url.Values{
+		"from":        {"board"},
+		"game":        {game.ID},
+		"game_id":     {game.ID},
+		"market_type": {"PASS_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"Josh Allen"},
+		"side":        {"OVER"},
+		"line":        {"199.5"},
+		"odds":        {"-240"},
+		"is_alt":      {"1"},
+	}
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		fmt.Sprintf("/legs/%d", existingLeg.ID),
+		strings.NewReader(swap.Encode()),
+	)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Hx-Request", "true")
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+	assert.True(t, legs[0].IsAlt)
+	require.NotNil(t, legs[0].Line)
+	assert.InDelta(t, 199.5, *legs[0].Line, 0.001)
+}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ type Odds struct {
 	PlayerName string
 	Side       string
 	Line       *float64
+	IsAlt      bool
 	Price      int
 	Link       *string
 	Sid        *string
@@ -104,6 +106,9 @@ func FormatSelection(market, team, player, side string, line *float64) string {
 		}
 		return strings.TrimSpace(text)
 	case "ANYTIME_TD":
+		if target := TDTarget(line); target >= 2 {
+			return strings.TrimSpace(fmt.Sprintf("%s %d+ TDs", player, target))
+		}
 		return strings.TrimSpace(player + " Anytime TD")
 	default:
 		label := MarketLabel(market)
@@ -188,6 +193,27 @@ func formatLine(line float64) string {
 	return strconv.FormatFloat(line, 'f', -1, 64)
 }
 
+// FormatLineKey returns the canonical TEXT primary-key component for an
+// optional line: "" for nil, "0" for 0/-0, and compact decimal text otherwise.
+func FormatLineKey(line *float64) string {
+	if line == nil {
+		return ""
+	}
+	if *line == 0 {
+		return "0"
+	}
+	return strconv.FormatFloat(*line, 'f', -1, 64)
+}
+
+// TDTarget returns the integer touchdown threshold for an ANYTIME_TD line:
+// 1 for nil or < 1.5, else floor(*line)+1 (so 1.5 -> 2 and 2.5 -> 3).
+func TDTarget(line *float64) int {
+	if line == nil || *line < 1.5 {
+		return 1
+	}
+	return int(math.Floor(*line)) + 1
+}
+
 // LegSelection extracts the canonical selection key for a stored or draft leg.
 func LegSelection(leg Leg) SelectionKey {
 	return SelectionKey{
@@ -263,8 +289,9 @@ func SameLineGroup(left, right SelectionKey) bool {
 }
 
 // MatchBookOdds finds the odds row for a leg's selection and book via
-// MatchesSelection, preferring an exact line match when more than one row
-// matches and falling back to the first matching row for that book.
+// MatchesSelection. Alternate legs (leg.IsAlt) match strictly on exact line
+// across all rows with no fallback; primary legs ignore alt rows, prefer an
+// exact line match, and otherwise fall back to the first matching primary row.
 func MatchBookOdds(leg Leg, odds []Odds, book string) (Odds, bool) {
 	book = NormalizeBook(book)
 	if book == "" {
@@ -277,6 +304,15 @@ func MatchBookOdds(leg Leg, odds []Odds, book string) (Odds, bool) {
 			continue
 		}
 		if !row.MatchesSelection(leg) {
+			continue
+		}
+		if leg.IsAlt {
+			if SameLine(row.Line, leg.Line) {
+				return row, true
+			}
+			continue
+		}
+		if row.IsAlt {
 			continue
 		}
 		if SameLine(row.Line, leg.Line) {
@@ -333,14 +369,14 @@ func StringValue(value *string) string {
 
 // oddsColumns is the column list every odds query scans, in scanOdds order.
 const oddsColumns = `
-	game_id, book, market_type, team, player_name, side, line, price, link,
+	game_id, book, market_type, team, player_name, side, line, is_alt, price, link,
 	sid, event_sid, fetched_at`
 
 // UpsertOdds writes each row and reports whether any row changed. A row whose
 // values are identical is left alone; a new fetch time is a real change because
 // the board shows how fresh the lines are. Incoming NULL link/sid/event_sid
-// values preserve stored values when the line has not moved; when the line
-// moves, stale link and sid are cleared while event_sid is preserved.
+// values preserve stored values on the same (selection, line_key) row, and
+// FanDuel 42.* deep links are preserved over non-42.* links on the same line.
 func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
@@ -351,11 +387,12 @@ func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 		stmt, err := tx.conn().PrepareContext(ctx, `
 			INSERT INTO odds (
 				game_id, book, market_type, team, player_name, side,
-				line, price, link, sid, event_sid, fetched_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (game_id, book, market_type, team, player_name, side)
+				line, line_key, is_alt, price, link, sid, event_sid, fetched_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (game_id, book, market_type, team, player_name, side, line_key)
 			DO UPDATE SET
 				line = excluded.line,
+				is_alt = excluded.is_alt,
 				price = excluded.price,
 				link = CASE
 					WHEN odds.book = 'fanduel'
@@ -380,6 +417,7 @@ func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 				event_sid = COALESCE(excluded.event_sid, odds.event_sid),
 				fetched_at = excluded.fetched_at
 			WHERE odds.line IS NOT excluded.line
+				OR odds.is_alt IS NOT excluded.is_alt
 				OR odds.price IS NOT excluded.price
 				OR (excluded.link IS NOT NULL AND odds.link IS NOT excluded.link)
 				OR (excluded.sid IS NOT NULL AND odds.sid IS NOT excluded.sid)
@@ -399,6 +437,8 @@ func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 				row.PlayerName,
 				row.Side,
 				nullableFloat(row.Line),
+				FormatLineKey(row.Line),
+				boolToInt(row.IsAlt),
 				row.Price,
 				nullableString(row.Link),
 				nullableString(row.Sid),
@@ -487,7 +527,7 @@ func (s *Store) OddsForGame(ctx context.Context, gameID string) ([]Odds, error) 
 	rows, err := s.readConn().QueryContext(ctx, "SELECT"+oddsColumns+`
 		FROM odds
 		WHERE game_id = ?
-		ORDER BY book, market_type, team, player_name, side`, gameID)
+		ORDER BY book, market_type, team, player_name, side, is_alt, line`, gameID)
 	if err != nil {
 		return nil, fmt.Errorf("list odds for game %s: %w", gameID, err)
 	}
@@ -547,7 +587,7 @@ func (s *Store) oddsForGames(ctx context.Context, gameIDs []string, market strin
 		query += " AND market_type = ?"
 		args = append(args, market)
 	}
-	query += " ORDER BY game_id, book, market_type, team, player_name, side"
+	query += " ORDER BY game_id, book, market_type, team, player_name, side, is_alt, line"
 
 	rows, err := s.readConn().QueryContext(ctx, query, args...)
 	if err != nil {
@@ -583,7 +623,7 @@ func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
 	rows, err := s.readConn().QueryContext(ctx, "SELECT"+oddsColumns+`
 		FROM odds
 		WHERE game_id IN (SELECT id FROM games WHERE week_id = ?)
-		ORDER BY game_id, book, market_type, team, player_name, side`, weekID)
+		ORDER BY game_id, book, market_type, team, player_name, side, is_alt, line`, weekID)
 	if err != nil {
 		return nil, fmt.Errorf("list odds for week %d: %w", weekID, err)
 	}
@@ -627,6 +667,7 @@ func scanOdds(row rowScanner) (Odds, error) {
 	var (
 		odds      Odds
 		line      sql.NullFloat64
+		isAlt     int
 		link      sql.NullString
 		sid       sql.NullString
 		eventSid  sql.NullString
@@ -640,6 +681,7 @@ func scanOdds(row rowScanner) (Odds, error) {
 		&odds.PlayerName,
 		&odds.Side,
 		&line,
+		&isAlt,
 		&odds.Price,
 		&link,
 		&sid,
@@ -654,6 +696,7 @@ func scanOdds(row rowScanner) (Odds, error) {
 		return Odds{}, err
 	}
 	odds.Line = nullableFloatPtr(line)
+	odds.IsAlt = isAlt != 0
 	odds.Link = nullableStringPtr(link)
 	odds.Sid = nullableStringPtr(sid)
 	odds.EventSid = nullableStringPtr(eventSid)
@@ -735,7 +778,7 @@ func (s *Store) LatestPropForPlayerMarket(
 		query += " AND market_type = ?"
 		args = append(args, market)
 	}
-	query += " ORDER BY fetched_at DESC LIMIT 1"
+	query += " ORDER BY is_alt ASC, fetched_at DESC LIMIT 1"
 
 	row := s.readConn().QueryRowContext(ctx, query, args...)
 	o, err := scanOdds(row)
@@ -746,4 +789,11 @@ func (s *Store) LatestPropForPlayerMarket(
 		return Odds{}, false, fmt.Errorf("latest prop for player %s: %w", playerName, err)
 	}
 	return o, true, nil
+}
+
+func boolToInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }

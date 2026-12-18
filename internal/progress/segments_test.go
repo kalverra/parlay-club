@@ -600,4 +600,73 @@ func TestLegProgressSegmentsEdgeCases(t *testing.T) {
 		}, liveGame, &espn.BoxScore{HasStats: true})
 		require.Len(t, got.Segments, 1)
 	})
+
+	t.Run("2+ and 3+ TDs emit multi-segment bars across scheduled, live, and cashed states", func(t *testing.T) {
+		t.Parallel()
+		twoTDLeg := db.Leg{
+			MarketType: "ANYTIME_TD",
+			PlayerID:   new("1"),
+			Side:       new("YES"),
+			Line:       new(1.5),
+			Odds:       450,
+			Result:     parlay.Pending,
+		}
+		schedTwo := progress.EvaluateLeg(twoTDLeg, schedGame, nil)
+		assert.Equal(t, []progress.BarSegment{
+			{FillPct: 0, Tone: "neutral"},
+			{FillPct: 0, Tone: "neutral"},
+		}, schedTwo.Segments)
+
+		oneOfTwo := progress.EvaluateLeg(twoTDLeg, liveGame, &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{PlayerID: "1", TeamAbbrev: "BUF", Rushing: espn.RushingStats{RushingTDs: 1}},
+			},
+		})
+		require.Len(t, oneOfTwo.Segments, 2)
+		assert.InDelta(t, 100, oneOfTwo.Segments[0].FillPct, 1e-6)
+		assert.InDelta(t, 0, oneOfTwo.Segments[1].FillPct, 1e-6)
+
+		twoOfTwo := progress.EvaluateLeg(twoTDLeg, liveGame, &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{PlayerID: "1", TeamAbbrev: "BUF", Rushing: espn.RushingStats{RushingTDs: 2}},
+			},
+		})
+		assert.Equal(t, []progress.BarSegment{
+			{FillPct: 100, Tone: "won"},
+			{FillPct: 100, Tone: "won"},
+		}, twoOfTwo.Segments)
+
+		threeTDLeg := db.Leg{
+			MarketType: "ANYTIME_TD",
+			PlayerID:   new("1"),
+			Side:       new("YES"),
+			Line:       new(2.5),
+			Odds:       1800,
+			Result:     parlay.Pending,
+		}
+		twoOfThree := progress.EvaluateLeg(threeTDLeg, liveGame, &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{PlayerID: "1", TeamAbbrev: "BUF", Receiving: espn.ReceivingStats{ReceivingTDs: 2}},
+			},
+		})
+		require.Len(t, twoOfThree.Segments, 3)
+		assert.InDelta(t, 100, twoOfThree.Segments[0].FillPct, 1e-6)
+		assert.InDelta(t, 100, twoOfThree.Segments[1].FillPct, 1e-6)
+		assert.InDelta(t, 0, twoOfThree.Segments[2].FillPct, 1e-6)
+
+		threeOfThree := progress.EvaluateLeg(threeTDLeg, liveGame, &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{
+				{PlayerID: "1", TeamAbbrev: "BUF", Receiving: espn.ReceivingStats{ReceivingTDs: 3}},
+			},
+		})
+		assert.Equal(t, []progress.BarSegment{
+			{FillPct: 100, Tone: "won"},
+			{FillPct: 100, Tone: "won"},
+			{FillPct: 100, Tone: "won"},
+		}, threeOfThree.Segments)
+	})
 }

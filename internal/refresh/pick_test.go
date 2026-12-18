@@ -2476,3 +2476,26 @@ func TestKickSlipExportEnrichRefreshesStaleLinksAndMovedLines(t *testing.T) {
 	assert.Equal(t, new("fd-allen-new"), byKey["fanduel|PASS_YDS"].Sid)
 	assert.Equal(t, new(255.5), byKey["fanduel|PASS_YDS"].Line)
 }
+
+func TestLegNeedsExportEnrichSkipsAltLegs(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	game := db.Game{ID: "game-1", Kickoff: now.Add(2 * time.Hour), Status: db.GameScheduled}
+	altLeg := db.Leg{
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(199.5),
+		IsAlt:      true,
+	}
+
+	assert.False(t, legNeedsExportEnrich(altLeg, nil, game, []db.Game{game}, now),
+		"alt legs must never trigger paid The Odds API enrichment")
+
+	primaryLeg := altLeg
+	primaryLeg.IsAlt = false
+	assert.True(t, legNeedsExportEnrich(primaryLeg, nil, game, []db.Game{game}, now))
+}

@@ -129,6 +129,7 @@ type ResearchCardView struct {
 	Review          LegReviewView
 	Reason          string
 	SplitLine       string
+	IsAlt           bool
 	BetHref         string
 	PreviewHref     string
 	AddHref         string
@@ -173,6 +174,7 @@ type BetResearchView struct {
 	Implied         string
 	ImpliedHuman    string
 	LineInput       string
+	IsAlt           bool
 	Reason          string
 	Review          LegReviewView
 	Story           BetLineStory
@@ -284,6 +286,7 @@ type BetAddSheetView struct {
 	PlayerName string
 	Line       string
 	Odds       string
+	IsAlt      bool
 	Selection  string
 	Matchup    string
 	ReturnURL  string
@@ -627,11 +630,24 @@ func selectionFromQuery(query url.Values) db.SelectionKey {
 	}
 }
 
+func lineFromQuery(query url.Values) *float64 {
+	raw := strings.TrimSpace(query.Get("line"))
+	if raw == "" {
+		return nil
+	}
+	parsed, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return nil
+	}
+	return &parsed
+}
+
 // resolveBetContext loads the cached game, dual-book row, analyzer signals,
 // pricing, and player/team context for one selection without syncing.
 func (h *researchHandlers) resolveBetContext(
 	ctx context.Context,
 	selection db.SelectionKey,
+	wantLine *float64,
 	homeBook string,
 ) resolvedBetContext {
 	out := resolvedBetContext{
@@ -664,13 +680,28 @@ func (h *researchHandlers) resolveBetContext(
 		return out
 	}
 	roster, _ := h.deps.Store.RosterForTeams(ctx, []string{game.HomeTeam, game.AwayTeam})
-	rows := board.BuildDualBook([]db.Game{game}, odds, roster, homeBook, nil, now)
-
+	var rows []board.Row
 	var bet *board.Row
-	for i := range rows {
-		if db.SameSelection(selection, betRowSelection(rows[i])) {
-			bet = &rows[i]
-			break
+	if wantLine != nil {
+		allRows := board.BuildDualBookWithAlts([]db.Game{game}, odds, roster, homeBook, nil, now)
+		rows = make([]board.Row, 0, len(allRows))
+		for i := range allRows {
+			if !allRows[i].IsAlt {
+				rows = append(rows, allRows[i])
+			}
+			if bet == nil &&
+				db.SameSelection(selection, betRowSelection(allRows[i])) &&
+				db.SameLine(allRows[i].Line, wantLine) {
+				bet = &allRows[i]
+			}
+		}
+	} else {
+		rows = board.BuildDualBook([]db.Game{game}, odds, roster, homeBook, nil, now)
+		for i := range rows {
+			if db.SameSelection(selection, betRowSelection(rows[i])) {
+				bet = &rows[i]
+				break
+			}
 		}
 	}
 	if bet == nil {
@@ -691,7 +722,17 @@ func (h *researchHandlers) resolveBetContext(
 	out.HasGame = hasGame
 	out.Stats = stats
 	out.Report = report
-	out.Pricing = buildBetPricing(odds, *bet, game, homeBook)
+	pricingOdds := make([]db.Odds, 0, len(odds))
+	for _, o := range odds {
+		if wantLine != nil {
+			if db.SameLine(o.Line, bet.Line) {
+				pricingOdds = append(pricingOdds, o)
+			}
+		} else if !o.IsAlt {
+			pricingOdds = append(pricingOdds, o)
+		}
+	}
+	out.Pricing = buildBetPricing(pricingOdds, *bet, game, homeBook)
 	out.Missing = false
 	out.MissingMessage = ""
 
@@ -718,8 +759,9 @@ func (h *researchHandlers) resolveBetContext(
 func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request) BetPreviewView {
 	query := r.URL.Query()
 	selection := selectionFromQuery(query)
+	wantLine := lineFromQuery(query)
 	homeBook := h.researchViewer(ctx)
-	resolved := h.resolveBetContext(ctx, selection, homeBook)
+	resolved := h.resolveBetContext(ctx, selection, wantLine, homeBook)
 	if resolved.Missing {
 		return BetPreviewView{
 			Missing:        true,
@@ -763,8 +805,8 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		Drivers:       story.Drivers,
 		TileDrivers:   tileDrivers,
 		Pricing:       resolved.Pricing,
-		DetailHref:    betResearchHref(sel, from, slipID),
-		AddHref:       betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from),
+		DetailHref:    betResearchHrefWithLine(sel, from, slipID, bet.Line, bet.IsAlt),
+		AddHref:       betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from, bet.IsAlt),
 	}
 }
 
@@ -790,8 +832,9 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		view.BackHref = "/research"
 	}
 
+	wantLine := lineFromQuery(query)
 	homeBook := h.researchViewer(ctx)
-	resolved := h.resolveBetContext(ctx, selection, homeBook)
+	resolved := h.resolveBetContext(ctx, selection, wantLine, homeBook)
 	if resolved.Missing {
 		view.MissingMessage = resolved.MissingMessage
 		return view
@@ -824,6 +867,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.Implied = parlay.FormatChance(parlay.ImpliedProb(bet.Odds))
 	view.ImpliedHuman = formatImpliedHuman(parlay.ImpliedProb(bet.Odds))
 	view.LineInput = researchLineText(bet.Line)
+	view.IsAlt = bet.IsAlt
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
 	view.Review = legReviewView(resolved.Report)
 	view.Reason = board.ValueReason(resolved.Report.Value)
@@ -2005,7 +2049,7 @@ func relatedBetCards(
 			PlayerID:   cards[i].PlayerID,
 			Side:       cards[i].Side,
 		}
-		cards[i].AddHref = betAddSheetHref(sel, cards[i].Line, cards[i].OddsValue, returnURL)
+		cards[i].AddHref = betAddSheetHref(sel, cards[i].Line, cards[i].OddsValue, returnURL, false)
 	}
 	return cards
 }
@@ -2039,14 +2083,18 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 	playerName := strings.TrimSpace(query.Get("player_name"))
 	lineStr := strings.TrimSpace(query.Get("line"))
 	oddsStr := strings.TrimSpace(query.Get("odds"))
+	isAlt := parseBoolFormValue(query.Get("is_alt"))
+	var lineVal *float64
+	if lineStr != "" {
+		if parsed, err := strconv.ParseFloat(lineStr, 64); err == nil {
+			lineVal = &parsed
+		}
+	}
+	if market == "ANYTIME_TD" && lineVal != nil && db.TDTarget(lineVal) >= 2 {
+		isAlt = true
+	}
 	selection := strings.TrimSpace(query.Get("selection"))
 	if selection == "" {
-		var lineVal *float64
-		if lineStr != "" {
-			if parsed, err := strconv.ParseFloat(lineStr, 64); err == nil {
-				lineVal = &parsed
-			}
-		}
 		selection = db.BuildLegSelection(market, team, playerName, side, lineVal)
 	}
 	returnURL := safeReturnPath(query.Get("return"))
@@ -2067,6 +2115,7 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 		PlayerName: playerName,
 		Line:       lineStr,
 		Odds:       oddsStr,
+		IsAlt:      isAlt,
 		Selection:  selection,
 		Matchup:    matchup,
 		ReturnURL:  returnURL,
@@ -2531,6 +2580,7 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			Review:          legReviewView(scored.Report),
 			Reason:          scored.Reason,
 			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+			IsAlt:           row.IsAlt,
 			AwayLogo:        db.StringValue(game.AwayLogo),
 			HomeLogo:        db.StringValue(game.HomeLogo),
 		}
@@ -2542,9 +2592,9 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			PlayerID:   row.PlayerID,
 			Side:       row.Side,
 		}
-		card.BetHref = betResearchHref(sel, from, slipID)
-		card.PreviewHref = betPreviewHref(sel, from, slipID)
-		card.AddHref = betAddSheetHref(sel, card.Line, row.Odds, from)
+		card.BetHref = betResearchHrefWithLine(sel, from, slipID, row.Line, row.IsAlt)
+		card.PreviewHref = betPreviewHrefWithLine(sel, from, slipID, row.Line, row.IsAlt)
+		card.AddHref = betAddSheetHref(sel, card.Line, row.Odds, from, row.IsAlt)
 		if row.Odds == 0 {
 			card.Odds = "—"
 		}
@@ -2594,7 +2644,14 @@ func researchLineText(line *float64) string {
 
 // betSelectionHref builds a per-bet URL rooted at base from a SelectionKey.
 // Line and price stay out of the URL so a shared link survives line drift.
-func betSelectionHref(base string, sel db.SelectionKey, from string, slipID int64) string {
+func betSelectionHrefWithLine(
+	base string,
+	sel db.SelectionKey,
+	from string,
+	slipID int64,
+	line *float64,
+	isAlt bool,
+) string {
 	if sel.GameID == "" || sel.MarketType == "" || sel.MarketType == "OTHER" {
 		return ""
 	}
@@ -2613,6 +2670,9 @@ func betSelectionHref(base string, sel db.SelectionKey, from string, slipID int6
 	if sel.PlayerName != "" {
 		values.Set("player_name", sel.PlayerName)
 	}
+	if isAlt && line != nil {
+		values.Set("line", researchLineText(line))
+	}
 	if from != "" {
 		values.Set("from", from)
 	}
@@ -2622,20 +2682,21 @@ func betSelectionHref(base string, sel db.SelectionKey, from string, slipID int6
 	return base + "?" + values.Encode()
 }
 
-// betResearchHref builds a per-bet research link from a SelectionKey. Line and
-// price stay out of the URL so a shared link survives line drift.
-func betResearchHref(sel db.SelectionKey, from string, slipID int64) string {
-	return betSelectionHref("/research/bet", sel, from, slipID)
+// betResearchHrefWithLine builds a per-bet research link, attaching exact line
+// when isAlt is true so alternate and multi-TD rows resolve their exact rung.
+func betResearchHrefWithLine(sel db.SelectionKey, from string, slipID int64, line *float64, isAlt bool) string {
+	return betSelectionHrefWithLine("/research/bet", sel, from, slipID, line, isAlt)
 }
 
-// betPreviewHref builds the HTMX lazy-load URL for a bet's inline preview.
-func betPreviewHref(sel db.SelectionKey, from string, slipID int64) string {
-	return betSelectionHref("/research/bet/preview", sel, from, slipID)
+// betPreviewHrefWithLine builds the HTMX lazy-load URL for a bet's inline
+// preview, attaching exact line when isAlt is true.
+func betPreviewHrefWithLine(sel db.SelectionKey, from string, slipID int64, line *float64, isAlt bool) string {
+	return betSelectionHrefWithLine("/research/bet/preview", sel, from, slipID, line, isAlt)
 }
 
 // betAddSheetHref builds the HTMX URL for the eligible-slip chooser dialog.
 // Returns "" when the selection cannot be added to a slip.
-func betAddSheetHref(sel db.SelectionKey, line string, odds int, returnURL string) string {
+func betAddSheetHref(sel db.SelectionKey, line string, odds int, returnURL string, isAlt bool) string {
 	if sel.GameID == "" || sel.MarketType == "" || sel.MarketType == "OTHER" {
 		return ""
 	}
@@ -2659,6 +2720,9 @@ func betAddSheetHref(sel db.SelectionKey, line string, odds int, returnURL strin
 	}
 	if odds != 0 {
 		values.Set("odds", strconv.Itoa(odds))
+	}
+	if isAlt {
+		values.Set("is_alt", "1")
 	}
 	if returnURL != "" {
 		values.Set("return", returnURL)

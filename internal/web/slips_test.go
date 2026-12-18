@@ -4753,3 +4753,159 @@ func TestSlipPanelQuadrantAndLegBars(t *testing.T) {
 		assert.NotContains(t, gradedBody, `data-leg-chance-bars`)
 	})
 }
+
+func TestLegIsAltAndMultiTDPersistenceAcrossForms(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 5)
+	game := addGame(t, fixture, gameKickoff())
+
+	// 1. POST /slips/{id}/legs with is_alt=1 persists IsAlt.
+	altForm := url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"PASS_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"Josh Allen"},
+		"side":        {"OVER"},
+		"line":        {"199.5"},
+		"odds":        {"-240"},
+		"is_alt":      {"1"},
+	}
+	postRec := httptest.NewRecorder()
+	postReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/legs", fixture.slip.ID),
+		strings.NewReader(altForm.Encode()),
+	)
+	postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	fixture.handler.ServeHTTP(postRec, postReq)
+	require.Equal(t, http.StatusOK, postRec.Code, postRec.Body.String())
+
+	// 2. POST /slips/{id}/legs with ANYTIME_TD + td_tier=1.5 persists 2+ TDs and IsAlt.
+	tdForm := url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ANYTIME_TD"},
+		"team":        {"BUF"},
+		"player_name": {"James Cook"},
+		"td_tier":     {"1.5"},
+		"odds":        {"340"},
+	}
+	tdRec := httptest.NewRecorder()
+	tdReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/legs", fixture.slip.ID),
+		strings.NewReader(tdForm.Encode()),
+	)
+	tdReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	fixture.handler.ServeHTTP(tdRec, tdReq)
+	require.Equal(t, http.StatusOK, tdRec.Code, tdRec.Body.String())
+
+	// 3. POST /slips/{id}/legs/batch with legs[0][is_alt]=1 persists IsAlt.
+	batchForm := url.Values{
+		"legs[0][game_id]":     {game.ID},
+		"legs[0][market_type]": {"REC_YDS"},
+		"legs[0][team]":        {"BUF"},
+		"legs[0][player_name]": {"Khalil Shakir"},
+		"legs[0][side]":        {"OVER"},
+		"legs[0][line]":        {"39.5"},
+		"legs[0][odds]":        {"-210"},
+		"legs[0][is_alt]":      {"1"},
+	}
+	batchRec := httptest.NewRecorder()
+	batchReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID),
+		strings.NewReader(batchForm.Encode()),
+	)
+	batchReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	fixture.handler.ServeHTTP(batchRec, batchReq)
+	require.Equal(t, http.StatusOK, batchRec.Code, batchRec.Body.String())
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 3)
+
+	assert.True(t, legs[0].IsAlt)
+	require.NotNil(t, legs[0].Line)
+	assert.InDelta(t, 199.5, *legs[0].Line, 0.001)
+
+	assert.True(t, legs[1].IsAlt)
+	assert.Equal(t, "James Cook 2+ TDs", legs[1].Selection)
+	require.NotNil(t, legs[1].Line)
+	assert.InDelta(t, 1.5, *legs[1].Line, 0.001)
+
+	assert.True(t, legs[2].IsAlt)
+	require.NotNil(t, legs[2].Line)
+	assert.InDelta(t, 39.5, *legs[2].Line, 0.001)
+
+	// 4. GET /legs/{id}/edit renders td_tier options and checked is_alt.
+	editGetRec := httptest.NewRecorder()
+	editGetReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/legs/%d/edit", legs[1].ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(editGetRec, editGetReq)
+	require.Equal(t, http.StatusOK, editGetRec.Code)
+	editBody := editGetRec.Body.String()
+	assert.Contains(t, editBody, `name="td_tier"`)
+	assert.Contains(t, editBody, `value="1.5" selected`)
+	assert.Contains(t, editBody, `2+ TDs`)
+	assert.Contains(t, editBody, `3+ TDs`)
+	assert.Contains(t, editBody, `name="is_alt"`)
+	assert.Contains(t, editBody, `checked`)
+
+	// 5. PUT /legs/{id} switching td_tier to 2.5 updates to 3+ TDs + IsAlt, then back to 1 clears IsAlt.
+	putForm := url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ANYTIME_TD"},
+		"team":        {"BUF"},
+		"player_name": {"James Cook"},
+		"td_tier":     {"2.5"},
+		"odds":        {"950"},
+	}
+	putRec := httptest.NewRecorder()
+	putReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		fmt.Sprintf("/legs/%d", legs[1].ID),
+		strings.NewReader(putForm.Encode()),
+	)
+	putReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	fixture.handler.ServeHTTP(putRec, putReq)
+	require.Equal(t, http.StatusOK, putRec.Code, putRec.Body.String())
+
+	updatedTD, err := fixture.store.LegByID(t.Context(), legs[1].ID)
+	require.NoError(t, err)
+	assert.True(t, updatedTD.IsAlt)
+	require.NotNil(t, updatedTD.Line)
+	assert.InDelta(t, 2.5, *updatedTD.Line, 0.001)
+
+	putPrimaryForm := url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ANYTIME_TD"},
+		"team":        {"BUF"},
+		"player_name": {"James Cook"},
+		"td_tier":     {"1"},
+		"odds":        {"110"},
+	}
+	putPrimRec := httptest.NewRecorder()
+	putPrimReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		fmt.Sprintf("/legs/%d", legs[1].ID),
+		strings.NewReader(putPrimaryForm.Encode()),
+	)
+	putPrimReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	fixture.handler.ServeHTTP(putPrimRec, putPrimReq)
+	require.Equal(t, http.StatusOK, putPrimRec.Code, putPrimRec.Body.String())
+
+	updatedPrimary, err := fixture.store.LegByID(t.Context(), legs[1].ID)
+	require.NoError(t, err)
+	assert.False(t, updatedPrimary.IsAlt)
+	assert.Nil(t, updatedPrimary.Line)
+}

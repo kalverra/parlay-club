@@ -1,6 +1,6 @@
 ---
 slug: alt-lines-and-multi-tds
-status: designed
+status: implementing
 created: "2026-12-18"
 summary: Store alternate player prop lines and 2+/3+ touchdown markets from the Parlay API feed, tuck exact-line DK/FD matches behind primary rows, and keep alt legs exact-line bound across sync, review, and export.
 accepted_by:

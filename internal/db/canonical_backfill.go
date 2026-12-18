@@ -20,6 +20,7 @@ type oddsTargetKey struct {
 	team       string
 	playerName string
 	side       string
+	lineKey    string
 }
 
 type oddsBackfillCandidate struct {
@@ -30,6 +31,7 @@ type oddsBackfillCandidate struct {
 	origTeam   string
 	origName   string
 	side       string
+	lineKey    string
 	canonTeam  string
 	canonName  string
 	pref       OddsCandidate
@@ -234,9 +236,29 @@ func loadGamesTx(ctx context.Context, tx *sql.Tx) (map[string]gameMatchup, error
 	return games, nil
 }
 
+func oddsHasLineKeyTx(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var count int
+	if err := tx.QueryRowContext(
+		ctx,
+		`SELECT count(*) FROM pragma_table_info('odds') WHERE name = 'line_key'`,
+	).Scan(&count); err != nil {
+		return false, fmt.Errorf("check odds.line_key column: %w", err)
+	}
+	return count > 0, nil
+}
+
 func (s *backfillState) backfillOdds(ctx context.Context, tx *sql.Tx) error {
+	hasLineKey, err := oddsHasLineKeyTx(ctx, tx)
+	if err != nil {
+		return err
+	}
+	lineKeyExpr := `''`
+	if hasLineKey {
+		lineKeyExpr = `line_key`
+	}
+	// #nosec G202 -- lineKeyExpr is a static column name or empty string literal.
 	rows, err := tx.QueryContext(ctx, `
-		SELECT rowid, game_id, book, market_type, team, player_name, side,
+		SELECT rowid, game_id, book, market_type, team, player_name, side, `+lineKeyExpr+`,
 			link, sid, event_sid, fetched_at
 		FROM odds
 		WHERE TRIM(player_name) != ''
@@ -256,7 +278,7 @@ func (s *backfillState) backfillOdds(ctx context.Context, tx *sql.Tx) error {
 			fetchedAt     string
 		)
 		if err := rows.Scan(
-			&c.rowID, &c.gameID, &c.book, &c.marketType, &c.origTeam, &c.origName, &c.side,
+			&c.rowID, &c.gameID, &c.book, &c.marketType, &c.origTeam, &c.origName, &c.side, &c.lineKey,
 			&link, &sid, &es, &fetchedAt,
 		); err != nil {
 			return fmt.Errorf("scan odds for backfill: %w", err)
@@ -294,6 +316,7 @@ func (s *backfillState) backfillOdds(ctx context.Context, tx *sql.Tx) error {
 			team:       c.canonTeam,
 			playerName: c.canonName,
 			side:       c.side,
+			lineKey:    c.lineKey,
 		}
 		if _, exists := groups[key]; !exists {
 			groupOrder = append(groupOrder, key)

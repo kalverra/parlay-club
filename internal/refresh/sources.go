@@ -580,6 +580,9 @@ func (s *Service) commitWeekLinesEnrich(
 }
 
 // oddsKey identifies one book's price for one selection across providers.
+// Primary rows (!IsAlt) omit lineKey so lock-time enrichment can adopt linked
+// lines; alternate rows (IsAlt) include the exact lineKey so enrichment never
+// collides with or overwrites stored alternate rungs.
 type oddsKey struct {
 	gameID     string
 	book       string
@@ -587,10 +590,16 @@ type oddsKey struct {
 	team       string
 	playerName string
 	side       string
+	isAlt      bool
+	lineKey    string
 }
 
 // oddsRowKey reads the selection key of a stored odds row.
 func oddsRowKey(row db.Odds) oddsKey {
+	lineKey := ""
+	if row.IsAlt {
+		lineKey = db.FormatLineKey(row.Line)
+	}
 	return oddsKey{
 		gameID:     row.GameID,
 		book:       row.Book,
@@ -598,7 +607,47 @@ func oddsRowKey(row db.Odds) oddsKey {
 		team:       row.Team,
 		playerName: db.NormalizePlayerName(row.PlayerName),
 		side:       row.Side,
+		isAlt:      row.IsAlt,
+		lineKey:    lineKey,
 	}
+}
+
+// oddsExactLineKey builds an oddsKey keyed by exact line regardless of IsAlt.
+func oddsExactLineKey(row db.Odds) oddsKey {
+	return oddsKey{
+		gameID:     row.GameID,
+		book:       row.Book,
+		marketType: row.MarketType,
+		team:       row.Team,
+		playerName: db.NormalizePlayerName(row.PlayerName),
+		side:       row.Side,
+		lineKey:    db.FormatLineKey(row.Line),
+	}
+}
+
+// dropAltRowsMatchingPrimary removes any IsAlt row whose exact line collides
+// with a primary (!IsAlt) row in rows so UpsertOdds (whose PK includes line_key
+// but not is_alt) never lets a stale alt row overwrite a moved primary row.
+func dropAltRowsMatchingPrimary(rows []db.Odds) []db.Odds {
+	primaryLines := make(map[oddsKey]struct{})
+	for _, row := range rows {
+		if !row.IsAlt {
+			primaryLines[oddsExactLineKey(row)] = struct{}{}
+		}
+	}
+	if len(primaryLines) == 0 {
+		return rows
+	}
+	out := make([]db.Odds, 0, len(rows))
+	for _, row := range rows {
+		if row.IsAlt {
+			if _, dup := primaryLines[oddsExactLineKey(row)]; dup {
+				continue
+			}
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 // gameBook identifies one book's board for one game.
@@ -615,10 +664,10 @@ type gameBook struct {
 // its line, price, and link. Secondary-only selections are appended.
 func mergeOdds(primary, secondary []db.Odds) []db.Odds {
 	if len(primary) == 0 {
-		return append([]db.Odds(nil), secondary...)
+		return dropAltRowsMatchingPrimary(append([]db.Odds(nil), secondary...))
 	}
 	if len(secondary) == 0 {
-		return append([]db.Odds(nil), primary...)
+		return dropAltRowsMatchingPrimary(append([]db.Odds(nil), primary...))
 	}
 
 	rows := append([]db.Odds(nil), primary...)
@@ -680,7 +729,7 @@ func mergeOdds(primary, secondary []db.Odds) []db.Odds {
 			}
 		}
 	}
-	return rows
+	return dropAltRowsMatchingPrimary(rows)
 }
 
 // mergeEnrichedOdds merges freshly fetched lock-time enrichment rows into
@@ -691,10 +740,10 @@ func mergeOdds(primary, secondary []db.Odds) []db.Odds {
 // an unchanged line.
 func mergeEnrichedOdds(existing, incoming []db.Odds) []db.Odds {
 	if len(existing) == 0 {
-		return append([]db.Odds(nil), incoming...)
+		return dropAltRowsMatchingPrimary(append([]db.Odds(nil), incoming...))
 	}
 	if len(incoming) == 0 {
-		return append([]db.Odds(nil), existing...)
+		return dropAltRowsMatchingPrimary(append([]db.Odds(nil), existing...))
 	}
 
 	rows := append([]db.Odds(nil), existing...)
@@ -760,7 +809,7 @@ func mergeEnrichedOdds(existing, incoming []db.Odds) []db.Odds {
 			cur.EventSid = inc.EventSid
 		}
 	}
-	return rows
+	return dropAltRowsMatchingPrimary(rows)
 }
 
 // publishOdds writes the odds sync's rows and signals the week when anything

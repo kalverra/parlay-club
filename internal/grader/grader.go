@@ -153,7 +153,7 @@ func gradePlayerProp(market string, leg LegInput, box *espn.BoxScore) parlay.Res
 
 	if market == "ANYTIME_TD" {
 		// Passing TDs do not count toward anytime TD scorer props.
-		scored := AnytimeTDCount(player) >= 1
+		scored := AnytimeTDCount(player) >= db.TDTarget(leg.Line)
 		if side == "NO" {
 			if scored {
 				return parlay.Lost

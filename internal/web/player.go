@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -72,14 +73,25 @@ type PlayerLineSectionView struct {
 	ResearchLines []PlayerResearchLineGroupView
 }
 
-// PlayerResearchLineGroupView is one paired line group on the standalone player page.
-type PlayerResearchLineGroupView struct {
-	ID         string
+// PlayerResearchAltGroupView is one alternate line rung (or 2+/3+ TD tier)
+// tucked under a player's primary line group on the standalone player page.
+type PlayerResearchAltGroupView struct {
 	Label      string
 	IsOU       bool
 	SharedLine string
-	SplitLine  string
 	Options    []PlayerResearchOptionView
+}
+
+// PlayerResearchLineGroupView is one paired line group on the standalone player page.
+type PlayerResearchLineGroupView struct {
+	ID             string
+	Label          string
+	IsOU           bool
+	SharedLine     string
+	SplitLine      string
+	AltToggleLabel string
+	Options        []PlayerResearchOptionView
+	Alts           []PlayerResearchAltGroupView
 }
 
 // PlayerResearchOptionView is one pickable side on the standalone player page.
@@ -321,7 +333,7 @@ func (h *playerHandlers) loadStandaloneBody(
 
 	homeBook := h.viewerHomeBook(ctx)
 	now := h.deps.now()
-	rows := board.BuildDualBook(games, odds, roster, homeBook, nil, now)
+	rows := board.BuildDualBookWithAlts(games, odds, roster, homeBook, nil, now)
 	if len(rows) > 0 {
 		boardGames, _ := sh.loadBoardSignalsForRows(ctx, now, weekID, games, rows)
 		rows = board.ScoreRows(rows, boardGames)
@@ -375,7 +387,7 @@ func (h *playerHandlers) loadSlipPlayer(
 	}
 	mine := legsForUser(legs, user.ID)
 	now := h.deps.now()
-	rows := board.BuildDualBook(games, odds, roster, homeBook, mine, now)
+	rows := board.BuildDualBookWithAlts(games, odds, roster, homeBook, mine, now)
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		boardGames, _ := sh.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 		rows = board.ScoreRows(rows, boardGames)
@@ -525,34 +537,17 @@ func playerResearchLineGroupView(
 			group.Player,
 			group.Line,
 		)
+	} else if len(group.Alts) > 0 && len(group.Alts[0].Options) > 0 {
+		view.ID = pickLineID(
+			group.Alts[0].Options[0].GameID,
+			group.Market,
+			group.Team,
+			group.Player,
+			group.Line,
+		)
 	}
 	for _, row := range group.Options {
-		sel := db.SelectionKey{
-			GameID:     row.GameID,
-			MarketType: row.Market,
-			Team:       row.Team,
-			PlayerName: row.PlayerName,
-			PlayerID:   row.PlayerID,
-			Side:       row.Side,
-		}
-		lineText := ""
-		if row.Line != nil {
-			lineText = formatFloat(*row.Line)
-		}
-		opt := PlayerResearchOptionView{
-			Side:               row.Side,
-			Label:              propOptionSideLabel(row),
-			Line:               lineText,
-			Price:              formatOdds(row.Odds),
-			ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
-			SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
-			AddHref:            betAddSheetHref(sel, lineText, row.Odds, returnURL),
-			ResearchURL:        betResearchHref(sel, returnURL, 0),
-			ResearchPreviewURL: betPreviewHref(sel, returnURL, 0),
-			Review:             legReviewView(row.Report),
-			ComboWarning:       row.ComboWarning,
-		}
-		view.Options = append(view.Options, opt)
+		view.Options = append(view.Options, playerResearchOptionView(row, returnURL, homeBook))
 	}
 	if len(view.Options) == 2 && view.Options[0].Side == "OVER" && view.Options[1].Side == "UNDER" {
 		view.IsOU = true
@@ -566,11 +561,62 @@ func playerResearchLineGroupView(
 			}
 		}
 	}
+	for _, altGroup := range group.Alts {
+		altView := PlayerResearchAltGroupView{Label: lineGroupLabel(altGroup)}
+		for _, row := range altGroup.Options {
+			altView.Options = append(altView.Options, playerResearchOptionView(row, returnURL, homeBook))
+		}
+		if len(altView.Options) == 2 && altView.Options[0].Side == "OVER" && altView.Options[1].Side == "UNDER" {
+			altView.IsOU = true
+			if altView.Options[0].Line != "" && altView.Options[0].Line == altView.Options[1].Line {
+				altView.SharedLine = altView.Options[0].Line
+			}
+		}
+		view.Alts = append(view.Alts, altView)
+	}
+	if len(view.Alts) > 0 {
+		if group.Market == "ANYTIME_TD" {
+			view.AltToggleLabel = "2+ / 3+ TDs"
+		} else {
+			view.AltToggleLabel = fmt.Sprintf("Alt lines (%d)", len(view.Alts))
+		}
+	}
 	return view
+}
+
+func playerResearchOptionView(row board.Row, returnURL, homeBook string) PlayerResearchOptionView {
+	sel := db.SelectionKey{
+		GameID:     row.GameID,
+		MarketType: row.Market,
+		Team:       row.Team,
+		PlayerName: row.PlayerName,
+		PlayerID:   row.PlayerID,
+		Side:       row.Side,
+	}
+	lineText := ""
+	if row.Line != nil {
+		lineText = formatFloat(*row.Line)
+	}
+	return PlayerResearchOptionView{
+		Side:               row.Side,
+		Label:              propOptionSideLabel(row),
+		Line:               lineText,
+		Price:              formatOdds(row.Odds),
+		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
+		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+		AddHref:            betAddSheetHref(sel, lineText, row.Odds, returnURL, row.IsAlt),
+		ResearchURL:        betResearchHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),
+		ResearchPreviewURL: betPreviewHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),
+		Review:             legReviewView(row.Report),
+		ComboWarning:       row.ComboWarning,
+	}
 }
 
 func propOptionSideLabel(row board.Row) string {
 	if row.Market == "ANYTIME_TD" || row.Side == "YES" {
+		if target := db.TDTarget(row.Line); target >= 2 {
+			return strconv.Itoa(target) + "+ TDs"
+		}
 		return "Yes"
 	}
 	return titleSide(row.Side)

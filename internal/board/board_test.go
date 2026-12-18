@@ -2063,3 +2063,481 @@ func TestDetailTabsRetainEmptyNarrowedCategory(t *testing.T) {
 	assert.Equal(t, 1, detail.Tabs[0].Count)
 	assert.Equal(t, 0, detail.Tabs[1].Count)
 }
+
+func altOdds(
+	book, market, player, side string,
+	line *float64,
+	price int,
+) db.Odds {
+	row := odds("401", book, market, "BUF", player, side, line, price)
+	row.IsAlt = true
+	return row
+}
+
+func TestBuildDualBookRemainsPrimaryOnlyWithAltsPresent(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff)
+	rows := []db.Odds{
+		// Alt rows listed first to ensure primary selection never picks an alt row.
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -260),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -250),
+		odds("401", "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+		odds("401", "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -112),
+		odds("401", "draftkings", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 120),
+		odds("401", "fanduel", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 125),
+		altOdds("draftkings", "ANYTIME_TD", "Josh Allen", "YES", new(1.5), 550),
+		altOdds("fanduel", "ANYTIME_TD", "Josh Allen", "YES", new(1.5), 600),
+		altOdds("draftkings", "ANYTIME_TD", "James Cook", "YES", new(1.5), 400),
+		altOdds("fanduel", "ANYTIME_TD", "James Cook", "YES", new(1.5), 410),
+	}
+
+	built := board.BuildDualBook([]db.Game{g}, rows, nil, "", nil, kickoff.Add(-time.Hour))
+	require.Len(t, built, 2)
+	for _, r := range built {
+		assert.False(t, r.IsAlt)
+	}
+	assert.Equal(t, "Josh Allen Over 245.5 Pass Yds", built[0].Text)
+	require.NotNil(t, built[0].Line)
+	assert.InDelta(t, 245.5, *built[0].Line, 1e-9)
+	assert.Equal(t, "Josh Allen Anytime TD", built[1].Text)
+
+	// Slate prop counts on BuildDualBook remain primary-only.
+	slate := board.BuildSlate([]db.Game{g}, built, nil, board.Query{Now: kickoff.Add(-time.Hour)})
+	require.Len(t, slate.Cards, 1)
+	assert.Equal(t, 2, slate.Cards[0].Props)
+
+	// Grade view on BuildDualBook remains primary-only.
+	detail := board.Detail(g, built, board.Query{GroupBy: board.GroupByGrade, Now: kickoff.Add(-time.Hour)})
+	var totalOpts int
+	for _, sec := range detail.Sections {
+		totalOpts += len(sec.Options)
+	}
+	assert.Equal(t, 2, totalOpts)
+
+	// Highlights, Optimizer, and Explorer on BuildDualBook remain primary-only.
+	hl := board.SelectHighlights(built, nil, nil, board.HighlightOptions{})
+	for _, leg := range hl.Legs {
+		assert.False(t, leg.Row.IsAlt)
+	}
+	opt := board.OptimizeParlays(built, nil, board.OptimizeOptions{TargetLegs: 2, MaxParlays: 5})
+	for _, combo := range opt {
+		for _, leg := range combo.Legs {
+			assert.False(t, leg.Row.IsAlt)
+		}
+	}
+	exp := board.Explore(built, nil, nil, board.ExploreQuery{})
+	for _, item := range exp.Rows {
+		assert.False(t, item.Row.IsAlt)
+	}
+}
+
+func TestBuildDualBookWithAltsExactIntersectionAndDedup(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff)
+	rows := []db.Odds{
+		// Split primary: DK 245.5, FD 244.5; FD also quotes 245.5 as an alt.
+		odds("401", "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+		odds("401", "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(244.5), -115),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(245.5), -108),
+		// Exact-line DK ∩ FD alts (two-sided 199.5, one-sided 274.5).
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -260),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -250),
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "UNDER", new(199.5), 200),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "UNDER", new(199.5), 195),
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(274.5), 140),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(274.5), 145),
+		// Single-book FD-only alt must be dropped.
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(299.5), 240),
+		// Non-split primary for RUSH_YDS at 44.5 + duplicate alt at 44.5 must be deduped.
+		odds("401", "draftkings", "RUSH_YDS", "BUF", "Josh Allen", "OVER", new(44.5), -110),
+		odds("401", "fanduel", "RUSH_YDS", "BUF", "Josh Allen", "OVER", new(44.5), -112),
+		altOdds("fanduel", "RUSH_YDS", "Josh Allen", "OVER", new(44.5), -112),
+		// Multi-TDs: Anytime TD primary + 2+ TDs + 3+ TDs.
+		odds("401", "draftkings", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 120),
+		odds("401", "fanduel", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 125),
+		altOdds("draftkings", "ANYTIME_TD", "Josh Allen", "YES", new(2.5), 1800),
+		altOdds("fanduel", "ANYTIME_TD", "Josh Allen", "YES", new(2.5), 1900),
+		altOdds("draftkings", "ANYTIME_TD", "Josh Allen", "YES", new(1.5), 550),
+		altOdds("fanduel", "ANYTIME_TD", "Josh Allen", "YES", new(1.5), 600),
+		// TEAM_TOTAL alt must be ignored.
+		altOdds("draftkings", "TEAM_TOTAL", "", "OVER", new(27.5), 150),
+		altOdds("fanduel", "TEAM_TOTAL", "", "OVER", new(27.5), 155),
+	}
+
+	built := board.BuildDualBookWithAlts([]db.Game{g}, rows, nil, "", nil, kickoff.Add(-time.Hour))
+
+	var primPass, altPass, altRush, altTD []board.Row
+	for _, r := range built {
+		switch {
+		case r.Market == "PASS_YDS" && !r.IsAlt:
+			primPass = append(primPass, r)
+		case r.Market == "PASS_YDS" && r.IsAlt:
+			altPass = append(altPass, r)
+		case r.Market == "RUSH_YDS" && r.IsAlt:
+			altRush = append(altRush, r)
+		case r.Market == "ANYTIME_TD" && r.IsAlt:
+			altTD = append(altTD, r)
+		case r.Market == "TEAM_TOTAL":
+			assert.False(t, r.IsAlt)
+		}
+	}
+
+	require.Len(t, primPass, 1)
+	assert.True(t, primPass[0].LinesDiffer)
+
+	// 199.5 (Over + Under), 245.5 (Over from split primary + FD alt), 274.5 (Over). 299.5 dropped.
+	require.Len(t, altPass, 4)
+	for _, r := range altPass {
+		assert.False(t, r.LinesDiffer)
+		require.NotNil(t, r.DK)
+		require.NotNil(t, r.FD)
+	}
+
+	// 44.5 non-split primary must not be duplicated as alt.
+	assert.Empty(t, altRush)
+
+	require.Len(t, altTD, 2)
+
+	// Verify Pair attaches sorted Alts under each primary LineGroup.
+	groups := board.Pair(g, built)
+	var passGroup, tdGroup board.LineGroup
+	for _, grp := range groups {
+		switch grp.Market {
+		case "PASS_YDS":
+			passGroup = grp
+		case "ANYTIME_TD":
+			tdGroup = grp
+		}
+	}
+	require.Len(t, passGroup.Options, 1)
+	require.Len(t, passGroup.Alts, 3)
+	assert.InDelta(t, 199.5, *passGroup.Alts[0].Line, 1e-9)
+	require.Len(t, passGroup.Alts[0].Options, 2)
+	assert.Equal(t, "OVER", passGroup.Alts[0].Options[0].Side)
+	assert.Equal(t, "UNDER", passGroup.Alts[0].Options[1].Side)
+	assert.InDelta(t, 245.5, *passGroup.Alts[1].Line, 1e-9)
+	assert.InDelta(t, 274.5, *passGroup.Alts[2].Line, 1e-9)
+
+	require.Len(t, tdGroup.Options, 1)
+	assert.Equal(t, "Josh Allen Anytime TD", tdGroup.Options[0].Text)
+	require.Len(t, tdGroup.Alts, 2)
+	assert.InDelta(t, 1.5, *tdGroup.Alts[0].Line, 1e-9)
+	assert.Equal(t, "Josh Allen 2+ TDs", tdGroup.Alts[0].Options[0].Text)
+	assert.InDelta(t, 2.5, *tdGroup.Alts[1].Line, 1e-9)
+	assert.Equal(t, "Josh Allen 3+ TDs", tdGroup.Alts[1].Options[0].Text)
+}
+
+func TestPairAltOnlyPlayerCreatesParentGroupAndScoresSignals(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff)
+	rows := []db.Odds{
+		altOdds("draftkings", "ANYTIME_TD", "James Cook", "YES", new(1.5), 400),
+		altOdds("fanduel", "ANYTIME_TD", "James Cook", "YES", new(1.5), 410),
+	}
+
+	built := board.BuildDualBookWithAlts([]db.Game{g}, rows, nil, "", nil, kickoff.Add(-time.Hour))
+	require.Len(t, built, 1)
+	assert.True(t, built[0].IsAlt)
+
+	// ScoreRows grades alt rows using exact line and price.
+	gamesMap := map[string]analyzer.Game{
+		"401": {ID: "401", Home: "KC", Away: "BUF"},
+	}
+	scored := board.ScoreRows(built, gamesMap)
+	require.Len(t, scored, 1)
+	assert.NotEmpty(t, scored[0].Report.Value.Tag)
+
+	// ApplySignals attaches combo warnings to alt rows.
+	signaled := board.ApplySignals(g, scored, board.BoardSignals{
+		SlipLegs: []analyzer.Leg{
+			{
+				ID:         99,
+				GameID:     "401",
+				Market:     "ANYTIME_TD",
+				Team:       "BUF",
+				PlayerName: "James Cook",
+				Side:       "YES",
+			},
+		},
+	})
+	require.Len(t, signaled, 1)
+	assert.NotEmpty(t, signaled[0].ComboWarning)
+
+	// Pair creates a synthetic parent LineGroup when only alts exist.
+	groups := board.Pair(g, signaled)
+	require.Len(t, groups, 1)
+	assert.Empty(t, groups[0].Options)
+	require.Len(t, groups[0].Alts, 1)
+	assert.Equal(t, "James Cook 2+ TDs", groups[0].Alts[0].Options[0].Text)
+	assert.NotEmpty(t, groups[0].Alts[0].Options[0].ComboWarning)
+}
+
+func TestOverlayMineAndMatchesLegPrimaryVsAlt(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff)
+	altOdds := func(book, market, player, side string, line *float64, price int) db.Odds {
+		o := odds("401", book, market, "BUF", player, side, line, price)
+		o.IsAlt = true
+		return o
+	}
+
+	raw := []db.Odds{
+		// Primary PASS_YDS at 255.5
+		odds("401", "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), -110),
+		odds("401", "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), -112),
+		odds("401", "draftkings", "PASS_YDS", "BUF", "Josh Allen", "UNDER", new(255.5), -110),
+		odds("401", "fanduel", "PASS_YDS", "BUF", "Josh Allen", "UNDER", new(255.5), -108),
+		// Alt PASS_YDS at 199.5 and 249.5
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -350),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -360),
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(249.5), -130),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(249.5), -135),
+		// Primary ANYTIME_TD and 2+ TDs
+		odds("401", "draftkings", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 110),
+		odds("401", "fanduel", "ANYTIME_TD", "BUF", "Josh Allen", "YES", nil, 115),
+		altOdds("draftkings", "ANYTIME_TD", "Josh Allen", "YES", new(1.5), 600),
+		altOdds("fanduel", "ANYTIME_TD", "Josh Allen", "YES", new(1.5), 620),
+	}
+
+	mine := []db.Leg{
+		// Primary leg that drifted from 249.5 -> must bind to primary 255.5, NOT alt 249.5.
+		{
+			ID:         10,
+			GameID:     new("401"),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(249.5),
+			Odds:       -110,
+			IsAlt:      false,
+		},
+		// Alt leg at 199.5 -> must bind strictly to alt 199.5.
+		{
+			ID:         20,
+			GameID:     new("401"),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(199.5),
+			Odds:       -360,
+			IsAlt:      true,
+		},
+		// Alt leg at missing line 174.5 -> must not bind to anything.
+		{
+			ID:         30,
+			GameID:     new("401"),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(174.5),
+			Odds:       -600,
+			IsAlt:      true,
+		},
+		// Alt 2+ TDs leg -> must bind to 2+ TDs, NOT primary Anytime TD.
+		{
+			ID:         40,
+			GameID:     new("401"),
+			MarketType: "ANYTIME_TD",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("YES"),
+			Line:       new(1.5),
+			Odds:       620,
+			IsAlt:      true,
+		},
+	}
+
+	built := board.BuildDualBookWithAlts([]db.Game{g}, raw, nil, "fanduel", mine, kickoff.Add(-time.Hour))
+	groups := board.Pair(g, built)
+	require.Len(t, groups, 2)
+
+	var passGroup, tdGroup board.LineGroup
+	for _, grp := range groups {
+		switch grp.Market {
+		case "PASS_YDS":
+			passGroup = grp
+		case "ANYTIME_TD":
+			tdGroup = grp
+		}
+	}
+
+	// PASS_YDS: primary Over 255.5 picked by leg 10 with drift; alt 199.5 picked by leg 20; alt 249.5 unpicked.
+	require.Len(t, passGroup.Options, 2)
+	assert.Equal(t, int64(10), passGroup.Options[0].Picked)
+	assert.True(t, passGroup.Options[0].Drifted)
+	require.Len(t, passGroup.Alts, 2)
+	assert.Equal(t, int64(20), passGroup.Alts[0].Options[0].Picked)
+	assert.Equal(t, int64(0), passGroup.Alts[1].Options[0].Picked)
+	require.NotNil(t, passGroup.PickedAlt)
+	assert.Equal(t, int64(20), passGroup.PickedAlt.Picked)
+	assert.InDelta(t, 199.5, *passGroup.PickedAlt.Line, 1e-9)
+
+	// ANYTIME_TD: primary Anytime TD unpicked; alt 2+ TDs picked by leg 40.
+	require.Len(t, tdGroup.Options, 1)
+	assert.Equal(t, int64(0), tdGroup.Options[0].Picked)
+	require.Len(t, tdGroup.Alts, 1)
+	assert.Equal(t, int64(40), tdGroup.Alts[0].Options[0].Picked)
+	require.NotNil(t, tdGroup.PickedAlt)
+	assert.Equal(t, int64(40), tdGroup.PickedAlt.Picked)
+
+	// Primary-only BuildDualBook never binds alt legs onto primary rows.
+	primaryOnly := board.BuildDualBook([]db.Game{g}, raw, nil, "fanduel", mine, kickoff.Add(-time.Hour))
+	for _, r := range primaryOnly {
+		if r.Market == "ANYTIME_TD" {
+			assert.Equal(t, int64(0), r.Picked)
+		}
+	}
+}
+
+func TestLineGroupForLegAndHoldsLegWithAlts(t *testing.T) {
+	t.Parallel()
+
+	kickoff := at(t, 8, 13, 0)
+	g := game("401", kickoff)
+	altOdds := func(book, market, player, side string, line *float64, price int) db.Odds {
+		o := odds("401", book, market, "BUF", player, side, line, price)
+		o.IsAlt = true
+		return o
+	}
+
+	raw := []db.Odds{
+		odds("401", "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), -110),
+		odds("401", "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(255.5), -110),
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -350),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(199.5), -360),
+		altOdds("draftkings", "PASS_YDS", "Josh Allen", "OVER", new(249.5), -130),
+		altOdds("fanduel", "PASS_YDS", "Josh Allen", "OVER", new(249.5), -135),
+	}
+
+	pickedAlt := db.Leg{
+		ID:         77,
+		GameID:     new("401"),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(199.5),
+		Odds:       -360,
+		IsAlt:      true,
+	}
+	rows := board.BuildDualBookWithAlts([]db.Game{g}, raw, nil, "fanduel", []db.Leg{pickedAlt}, kickoff.Add(-time.Hour))
+
+	group, ok := board.LineGroupForLeg(g, rows, pickedAlt, board.BoardSignals{})
+	require.True(t, ok)
+	assert.Equal(t, "PASS_YDS", group.Market)
+	require.Len(t, group.Options, 1)
+	require.Len(t, group.Alts, 2)
+	require.NotNil(t, group.PickedAlt)
+	assert.Equal(t, int64(77), group.PickedAlt.Picked)
+	assert.True(t, group.HoldsLeg(pickedAlt))
+
+	// Just-deleted alt leg (not in mine) still locates the parent group via exact line match.
+	deletedAlt := db.Leg{
+		ID:         88,
+		GameID:     new("401"),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(249.5),
+		Odds:       -135,
+		IsAlt:      true,
+	}
+	group, ok = board.LineGroupForLeg(g, rows, deletedAlt, board.BoardSignals{})
+	require.True(t, ok)
+	assert.True(t, group.HoldsLeg(deletedAlt))
+
+	// Missing alt line does not match primary or other alt rungs.
+	missingAlt := db.Leg{
+		ID:         99,
+		GameID:     new("401"),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(174.5),
+		IsAlt:      true,
+	}
+	_, ok = board.LineGroupForLeg(g, rows, missingAlt, board.BoardSignals{})
+	assert.False(t, ok)
+	assert.False(t, group.HoldsLeg(missingAlt))
+}
+
+func BenchmarkBuildDualBookWithAltsProdScale(b *testing.B) {
+	kickoff := time.Date(2026, 10, 18, 13, 0, 0, 0, time.UTC)
+	now := kickoff.Add(-2 * time.Hour)
+
+	const numGames = 14
+	const playersPerGame = 12
+	const altRungs = 6
+
+	games := make([]db.Game, 0, numGames)
+	rawOdds := make([]db.Odds, 0, numGames*playersPerGame*4*(1+altRungs)*2)
+	roster := make([]db.RosterPlayer, 0, numGames*playersPerGame)
+
+	for g := range numGames {
+		gid := fmt.Sprintf("g-%d", g)
+		away := fmt.Sprintf("A%02d", g)
+		home := fmt.Sprintf("H%02d", g)
+		games = append(games, db.Game{
+			ID:       gid,
+			AwayTeam: away,
+			HomeTeam: home,
+			Kickoff:  kickoff,
+			Status:   db.GameScheduled,
+		})
+		for p := range playersPerGame {
+			team := away
+			if p%2 == 1 {
+				team = home
+			}
+			player := fmt.Sprintf("Player %d-%d", g, p)
+			roster = append(roster, db.RosterPlayer{
+				AthleteID: fmt.Sprintf("id-%d-%d", g, p),
+				Team:      team,
+				FullName:  player,
+				NormName:  db.NormalizePlayerName(player),
+				Position:  "WR",
+			})
+			for _, book := range []string{"draftkings", "fanduel"} {
+				// Primary REC_YDS and ANYTIME_TD
+				rawOdds = append(rawOdds,
+					odds(gid, book, "REC_YDS", team, player, "OVER", new(65.5), -110),
+					odds(gid, book, "REC_YDS", team, player, "UNDER", new(65.5), -110),
+					odds(gid, book, "ANYTIME_TD", team, player, "YES", nil, 150),
+				)
+				for r := range altRungs {
+					line := 25.5 + float64(r*15)
+					o := odds(gid, book, "REC_YDS", team, player, "OVER", new(line), -120-r*30)
+					o.IsAlt = true
+					rawOdds = append(rawOdds, o)
+				}
+				for _, tdLine := range []float64{1.5, 2.5} {
+					o := odds(gid, book, "ANYTIME_TD", team, player, "YES", new(tdLine), 500)
+					o.IsAlt = true
+					rawOdds = append(rawOdds, o)
+				}
+			}
+		}
+	}
+
+	b.ResetTimer()
+	for range b.N {
+		rows := board.BuildDualBookWithAlts(games, rawOdds, roster, "fanduel", nil, now)
+		if len(rows) == 0 {
+			b.Fatal("expected rows")
+		}
+		_ = board.Pair(games[0], rows)
+	}
+}

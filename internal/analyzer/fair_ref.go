@@ -36,8 +36,8 @@ type FairRef struct {
 
 // ResolveFairRef resolves the market-grounded fair probability reference for one
 // leg against its pre-kickoff game benchmarks. Sharp and consensus quotes need
-// the leg's exact line; ANYTIME_TD falls back to a typical two-way hold because
-// the feed quotes it one way.
+// the leg's exact line; primary ANYTIME_TD (Line == nil) falls back to a typical
+// two-way hold because the feed quotes it one way.
 func ResolveFairRef(leg Leg, game Game) FairRef {
 	key := sharpKeyForLeg(leg)
 	lineKey := makeSharpLineKey(key, leg.Line)
@@ -100,7 +100,7 @@ func refLabel(sq SharpQuote, source FairSource) string {
 }
 
 func resolveAnytimeTDEstRef(leg Leg, market string) (FairRef, bool) {
-	if market != marketAnytimeTD || leg.Odds == 0 {
+	if market != marketAnytimeTD || leg.Line != nil || leg.Odds == 0 {
 		return FairRef{}, false
 	}
 	raw := parlay.ImpliedProb(leg.Odds)

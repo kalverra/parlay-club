@@ -331,7 +331,10 @@ func TestUpsertOddsStoresAndRefreshesLinksWithPrices(t *testing.T) {
 		}
 	}
 
+	nextFetch := fetchedAt.Add(time.Minute)
 	rows[0].Line = new(-3.5)
+	rows[0].FetchedAt = nextFetch
+	rows[1].FetchedAt = nextFetch
 	changed, err = store.UpsertOdds(t.Context(), rows)
 	require.NoError(t, err)
 	assert.True(t, changed, "moving the line is a change")
@@ -340,9 +343,10 @@ func TestUpsertOddsStoresAndRefreshesLinksWithPrices(t *testing.T) {
 	require.NoError(t, err)
 	for _, row := range stored {
 		if row.Book == "draftkings" {
-			assert.Nil(t, row.Link, "a moved line clears stale link")
-			assert.Nil(t, row.Sid, "a moved line clears stale sid")
-			assert.Equal(t, new("34118129"), row.EventSid, "a moved line preserves event id")
+			assert.Equal(t, new(-3.5), row.Line)
+			assert.Nil(t, row.Link, "a moved line starts without stale link")
+			assert.Nil(t, row.Sid, "a moved line starts without stale sid")
+			assert.Nil(t, row.EventSid, "a moved line starts without stale event id")
 		}
 	}
 }

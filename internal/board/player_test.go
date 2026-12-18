@@ -349,3 +349,199 @@ func TestBuildPlayerLinesGroupsByCategoryAndPreservesScoring(t *testing.T) {
 	require.Len(t, view.Sections[2].Lines, 1)
 	assert.Equal(t, "YES", view.Sections[2].Lines[0].Options[0].Side)
 }
+
+func TestBuildPlayerLinesWithAltsAndPickedAlt(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	games := []db.Game{
+		{
+			ID:       "g_kc_buf",
+			AwayTeam: "BUF",
+			HomeTeam: "KC",
+			Kickoff:  now.Add(3 * time.Hour),
+			Status:   db.GameScheduled,
+		},
+	}
+	roster := []db.RosterPlayer{
+		{
+			AthleteID: "p_mahomes",
+			FullName:  "Patrick Mahomes",
+			NormName:  db.NormalizePlayerName("Patrick Mahomes"),
+			Position:  "QB",
+			Team:      "KC",
+		},
+	}
+
+	raw := []db.Odds{
+		{
+			GameID:     "g_kc_buf",
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(274.5),
+			Price:      -110,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(274.5),
+			Price:      -112,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "UNDER",
+			Line:       new(274.5),
+			Price:      -110,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "UNDER",
+			Line:       new(274.5),
+			Price:      -108,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -350,
+			IsAlt:      true,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -360,
+			IsAlt:      true,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(299.5),
+			Price:      145,
+			IsAlt:      true,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(299.5),
+			Price:      150,
+			IsAlt:      true,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Price:      260,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Price:      265,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      1400,
+			IsAlt:      true,
+		},
+		{
+			GameID:     "g_kc_buf",
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "KC",
+			PlayerName: "Patrick Mahomes",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      1450,
+			IsAlt:      true,
+		},
+	}
+
+	mine := []db.Leg{
+		{
+			ID:         55,
+			GameID:     new("g_kc_buf"),
+			MarketType: "PASS_YDS",
+			Team:       new("KC"),
+			PlayerName: new("Patrick Mahomes"),
+			PlayerID:   new("p_mahomes"),
+			Side:       new("OVER"),
+			Line:       new(199.5),
+			Odds:       -360,
+			IsAlt:      true,
+		},
+	}
+
+	rows := board.BuildDualBookWithAlts(games, raw, roster, "fanduel", mine, now)
+	view := board.BuildPlayerLines(board.PlayerLinesInput{
+		PlayerID: "p_mahomes",
+		Games:    games,
+		Rows:     rows,
+		Roster:   roster,
+		Now:      now,
+	})
+
+	assert.Equal(t, 2, view.LineCount)
+	require.Len(t, view.Sections, 2)
+
+	passGroup := view.Sections[0].Lines[0]
+	assert.Equal(t, "PASS_YDS", passGroup.Market)
+	require.Len(t, passGroup.Options, 2)
+	assert.Equal(t, int64(0), passGroup.Options[0].Picked)
+	require.Len(t, passGroup.Alts, 2)
+	assert.InDelta(t, 199.5, *passGroup.Alts[0].Line, 1e-9)
+	assert.InDelta(t, 299.5, *passGroup.Alts[1].Line, 1e-9)
+	require.NotNil(t, passGroup.PickedAlt)
+	assert.Equal(t, int64(55), passGroup.PickedAlt.Picked)
+	assert.InDelta(t, 199.5, *passGroup.PickedAlt.Line, 1e-9)
+
+	tdGroup := view.Sections[1].Lines[0]
+	assert.Equal(t, "ANYTIME_TD", tdGroup.Market)
+	require.Len(t, tdGroup.Options, 1)
+	require.Len(t, tdGroup.Alts, 1)
+	assert.InDelta(t, 1.5, *tdGroup.Alts[0].Line, 1e-9)
+	assert.Nil(t, tdGroup.PickedAlt)
+}

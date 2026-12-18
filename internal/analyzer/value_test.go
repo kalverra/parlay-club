@@ -560,3 +560,22 @@ func TestPriceTagHelpersAndBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestValueChalkTaxOnJuicedSafeAlt(t *testing.T) {
+	t.Parallel()
+
+	altLine := 174.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: &altLine, Odds: -450,
+	}
+	// Fairly priced relative to market, 4.5% hold (no hold_drag), 4 books.
+	game := withQuote(leg, parlay.ImpliedProb(-450), 0.045, 4)
+	report := analyzer.GradeLeg(leg, game, true)
+
+	assert.Equal(t, analyzer.PriceTagRipOff, report.Value.Tag)
+	assert.Equal(t, 65, report.Value.Score)
+	require.NotEmpty(t, report.Value.Rows)
+	assert.Equal(t, "chalk_tax", report.Value.Rows[0].Code)
+	assert.Equal(t, -25, report.Value.Rows[0].Impact)
+}

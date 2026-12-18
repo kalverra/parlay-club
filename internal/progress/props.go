@@ -100,7 +100,7 @@ func evaluatePlayerProp(
 	boost := scoringPropBoost(market, sit, hasSit, kickoff, playerTeam)
 
 	if market == "ANYTIME_TD" {
-		return evaluateAnytimeTD(player, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
+		return evaluateAnytimeTD(player, leg.Line, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
 	}
 	if market == "PASS_TDS" {
 		return evaluatePassTDs(player, *leg.Line, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
@@ -202,35 +202,61 @@ func playerTeamMargin(playerTeam string, game *db.Game) (int, bool) {
 
 func evaluateAnytimeTD(
 	player espn.PlayerBoxStats,
+	line *float64,
 	side string,
 	preProb, p0, remFrac, scriptMult, rzShare float64,
 	clockLabel string,
 ) LegProgress {
 	curTDs := grader.AnytimeTDCount(player)
+	target := db.TDTarget(line)
 	statLabel := fmt.Sprintf("%d TD", curTDs)
-	if curTDs >= 1 {
-		return earlyMonotonicResult(side == "YES", preProb, statLabel, clockLabel)
+	if target >= 2 {
+		statLabel = fmt.Sprintf("%d / %d TD", curTDs, target)
+	}
+	if curTDs >= target {
+		lp := earlyMonotonicResult(side == "YES", preProb, statLabel, clockLabel)
+		if target >= 2 {
+			lp.Segments = uniformSegments("ANYTIME_TD", line, 100, lp.Tone)
+		}
+		return lp
 	}
 
 	p0Yes := p0
 	if side == "NO" {
 		p0Yes = 1.0 - p0
 	}
-	lambdaFull := -math.Log(1.0 - p0Yes)
-	lambdaRem := lambdaFull*remFrac*scriptMult + rzShare*lambdaFull
-	pYes := 1.0 - math.Exp(-lambdaRem)
+	var pYes float64
+	if target == 1 {
+		lambdaFull := -math.Log(1.0 - p0Yes)
+		lambdaRem := lambdaFull*remFrac*scriptMult + rzShare*lambdaFull
+		pYes = 1.0 - math.Exp(-lambdaRem)
+	} else {
+		lambdaFull := solvePoissonLambda(target, p0Yes)
+		lambdaRem := lambdaFull*remFrac*scriptMult + rzShare*lambdaFull
+		pYes = poissonTail(target-curTDs, lambdaRem)
+	}
 
 	var liveProb float64
 	var progressPct float64
 	if side == "YES" {
 		liveProb = clamp(pYes, minLiveProb, maxLiveProb)
-		progressPct = 0
+		if target >= 2 {
+			progressPct = clamp(float64(curTDs)/float64(target)*100, 0, 100)
+		}
 	} else {
 		liveProb = clamp(1.0-pYes, minLiveProb, maxLiveProb)
-		progressPct = 100
+		if target >= 2 {
+			progressPct = clamp(float64(target-curTDs)/float64(target)*100, 0, 100)
+		} else {
+			progressPct = 100
+		}
 	}
 
 	tone := liveTone(liveProb, p0)
+	segs := []BarSegment{{FillPct: clamp(progressPct, 0, 100), Tone: tone}}
+	if target >= 2 {
+		segs = buildPropSegments(float64(curTDs), float64(target)-0.5, "OVER", tone, 1)
+	}
 	return LegProgress{
 		State:       StateLive,
 		ProgressPct: progressPct,
@@ -241,7 +267,7 @@ func evaluateAnytimeTD(
 		LiveProb:    liveProb,
 		Counts:      true,
 		HasLive:     true,
-		Segments:    []BarSegment{{FillPct: clamp(progressPct, 0, 100), Tone: tone}},
+		Segments:    segs,
 	}
 }
 
@@ -320,7 +346,9 @@ func propSegmentUnit(market string, line float64) (float64, bool) {
 
 func uniformSegments(market string, line *float64, fillPct float64, tone string) []BarSegment {
 	count := 1
-	if line != nil && *line > 0 {
+	if market == "ANYTIME_TD" {
+		count = db.TDTarget(line)
+	} else if line != nil && *line > 0 {
 		if unit, ok := propSegmentUnit(market, *line); ok {
 			count = max(int(math.Ceil(*line/unit)), 1)
 		}

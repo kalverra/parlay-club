@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 37
+const latestSchemaVersion = 38
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1365,6 +1365,121 @@ func tableNames(t *testing.T, database *sql.DB) []string {
 	}
 	require.NoError(t, rows.Err())
 	return names
+}
+
+func TestMigration0038AltLines(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0037 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0038" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 37")
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color) VALUES (10, 'Ada', 'sky');
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok1');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026210, 2026, 2, 10);
+		INSERT INTO games (
+			id, week_id, home_team, away_team, home_name, away_name,
+			home_espn_id, away_espn_id, kickoff_utc, status, is_indoor, updated_at
+		) VALUES (
+			'g1', 2026210, 'BUF', 'MIA', 'Buffalo Bills', 'Miami Dolphins',
+			'2', '15', '2026-11-15T18:00:00Z', 'SCHEDULED', 0, '2026-11-14T12:00:00Z'
+		);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (20, 1, 2026210, 'Week 10');
+		INSERT INTO legs (id, slip_id, user_id, game_id, market_type, selection, team, side, odds)
+		VALUES (30, 20, 10, 'g1', 'ML', 'BUF ML', 'BUF', 'TEAM', -140);
+
+		INSERT INTO odds (
+			game_id, book, market_type, team, player_name, side, line, price, fetched_at, link, sid, event_sid
+		) VALUES
+			('g1', 'draftkings', 'ML', 'BUF', '', 'TEAM', NULL, -140, '2026-11-14T12:00:00Z', 'https://dk/ml', 'ml1', 'ev1'),
+			('g1', 'draftkings', 'ANYTIME_TD', 'BUF', 'Josh Allen', 'YES', NULL, 120, '2026-11-14T12:00:00Z', 'https://dk/atd', 'atd1', 'ev1');
+
+		INSERT INTO odds (
+			game_id, book, market_type, team, player_name, side, line, price, fetched_at
+		) VALUES
+			('g1', 'draftkings', 'SPREAD', 'BUF', '', 'TEAM', -3.5, -110, '2026-11-14T12:00:00Z'),
+			('g1', 'draftkings', 'PASS_YDS', 'BUF', 'Josh Allen', 'OVER', 250.0, -115, '2026-11-14T12:00:00Z'),
+			('g1', 'fanduel', 'PASS_YDS', 'BUF', 'Josh Allen', 'OVER', 250.5, -112, '2026-11-14T12:00:00Z');
+
+		INSERT INTO odds (
+			game_id, book, market_type, side, line, price, fetched_at
+		) VALUES
+			('g1', 'draftkings', 'TOTAL', 'OVER', 0.0, -110, '2026-11-14T12:00:00Z');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	// Existing legs receive is_alt = 0.
+	var legIsAlt int
+	require.NoError(t, database.QueryRowContext(t.Context(), `SELECT is_alt FROM legs WHERE id = 30`).Scan(&legIsAlt))
+	assert.Equal(t, 0, legIsAlt)
+
+	// Existing odds rows receive is_alt = 0 and canonical line_key values.
+	rows, err := database.QueryContext(t.Context(), `
+		SELECT book, market_type, line_key, is_alt, COALESCE(link, '')
+		FROM odds
+		ORDER BY book, market_type`)
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+
+	type rowSummary struct {
+		book, market, lineKey, link string
+		isAlt                       int
+	}
+	var got []rowSummary
+	for rows.Next() {
+		var r rowSummary
+		require.NoError(t, rows.Scan(&r.book, &r.market, &r.lineKey, &r.isAlt, &r.link))
+		got = append(got, r)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []rowSummary{
+		{book: "draftkings", market: "ANYTIME_TD", lineKey: "", isAlt: 0, link: "https://dk/atd"},
+		{book: "draftkings", market: "ML", lineKey: "", isAlt: 0, link: "https://dk/ml"},
+		{book: "draftkings", market: "PASS_YDS", lineKey: "250", isAlt: 0, link: ""},
+		{book: "draftkings", market: "SPREAD", lineKey: "-3.5", isAlt: 0, link: ""},
+		{book: "draftkings", market: "TOTAL", lineKey: "0", isAlt: 0, link: ""},
+		{book: "fanduel", market: "PASS_YDS", lineKey: "250.5", isAlt: 0, link: ""},
+	}, got)
+
+	// Re-upserting NULL-line ML and ANYTIME_TD conflicts cleanly without duplicates.
+	store := db.NewStore(database)
+	tNext := time.Date(2026, 11, 14, 12, 5, 0, 0, time.UTC)
+	changed, err := store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: "g1", Book: "draftkings", MarketType: "ML", Team: "BUF",
+			Side: "TEAM", Price: -145, FetchedAt: tNext,
+		},
+		{
+			GameID: "g1", Book: "draftkings", MarketType: "ANYTIME_TD", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "YES", Price: 125, FetchedAt: tNext,
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	var mlCount, atdCount int
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		`SELECT count(*) FROM odds WHERE book = 'draftkings' AND market_type = 'ML'`).Scan(&mlCount))
+	require.NoError(t, database.QueryRowContext(t.Context(),
+		`SELECT count(*) FROM odds WHERE book = 'draftkings' AND market_type = 'ANYTIME_TD'`).Scan(&atdCount))
+	assert.Equal(t, 1, mlCount)
+	assert.Equal(t, 1, atdCount)
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

@@ -20,7 +20,8 @@ func propsQuery(eventID string) url.Values {
 	query.Set("markets",
 		"team_totals,player_pass_yds,player_pass_tds,player_rush_yds,"+
 			"player_rush_attempts,player_reception_yds,player_receptions,"+
-			"player_anytime_td,player_kicking_points,player_rush_reception_yds")
+			"player_anytime_td,player_kicking_points,player_rush_reception_yds,"+
+			"player_touchdowns_scored")
 	query.Set("oddsFormat", "american")
 	query.Set("includeLinks", "true")
 	query.Set("includeSids", "true")
@@ -859,31 +860,48 @@ func TestPropsFiltersNonStandardDFSAndSelectsPrimaryLines(t *testing.T) {
 
 	props, _, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), eventID)
 	require.NoError(t, err)
-	require.Len(t, props, 8, "one standard OVER + UNDER pair per book")
+	// prizepicks (2) + underdog (2) + novig (1 primary + 5 alt pairs = 12) + bovada (1 primary + 4 alt pairs = 10) = 26.
+	require.Len(t, props, 26, "standard DFS pairs plus primary and alt pairs for traditional books")
 
 	ppOver := findProp(t, props, "prizepicks", odds.MarketRushYds, "Ollie Gordon", odds.SideOver)
 	assert.Equal(t, new(73.5), ppOver.Line)
+	assert.False(t, ppOver.IsAlt)
 	ppUnder := findProp(t, props, "prizepicks", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder)
 	assert.Equal(t, new(73.5), ppUnder.Line)
+	assert.False(t, ppUnder.IsAlt)
 
 	udOver := findProp(t, props, "underdog", odds.MarketRushYds, "Ollie Gordon", odds.SideOver)
 	assert.Equal(t, new(73.5), udOver.Line)
+	assert.False(t, udOver.IsAlt)
 	udUnder := findProp(t, props, "underdog", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder)
 	assert.Equal(t, new(73.5), udUnder.Line)
+	assert.False(t, udUnder.IsAlt)
 
-	novigOver := findProp(t, props, "novig", odds.MarketRushYds, "Ollie Gordon", odds.SideOver)
+	novigOver := findPrimaryProp(t, props, "novig", odds.MarketRushYds, "Ollie Gordon", odds.SideOver)
 	assert.Equal(t, new(73.5), novigOver.Line)
 	assert.Equal(t, -108, novigOver.Price)
-	novigUnder := findProp(t, props, "novig", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder)
+	assert.False(t, novigOver.IsAlt)
+	novigUnder := findPrimaryProp(t, props, "novig", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder)
 	assert.Equal(t, new(73.5), novigUnder.Line)
 	assert.Equal(t, -112, novigUnder.Price)
+	assert.False(t, novigUnder.IsAlt)
 
-	bovadaOver := findProp(t, props, "bovada", odds.MarketRushYds, "Ollie Gordon", odds.SideOver)
+	novigAlt := findPropAtLine(t, props, "novig", odds.MarketRushYds, "Ollie Gordon", odds.SideOver, 59.5)
+	assert.Equal(t, -260, novigAlt.Price)
+	assert.True(t, novigAlt.IsAlt)
+
+	bovadaOver := findPrimaryProp(t, props, "bovada", odds.MarketRushYds, "Ollie Gordon", odds.SideOver)
 	assert.Equal(t, new(75.5), bovadaOver.Line)
 	assert.Equal(t, -115, bovadaOver.Price)
-	bovadaUnder := findProp(t, props, "bovada", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder)
+	assert.False(t, bovadaOver.IsAlt)
+	bovadaUnder := findPrimaryProp(t, props, "bovada", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder)
 	assert.Equal(t, new(75.5), bovadaUnder.Line)
 	assert.Equal(t, -115, bovadaUnder.Price)
+	assert.False(t, bovadaUnder.IsAlt)
+
+	bovadaAlt := findPropAtLine(t, props, "bovada", odds.MarketRushYds, "Ollie Gordon", odds.SideUnder, 95.5)
+	assert.Equal(t, -350, bovadaAlt.Price)
+	assert.True(t, bovadaAlt.IsAlt)
 }
 
 func TestPropsPrimaryLineSelectionEdgeCases(t *testing.T) {
@@ -916,22 +934,30 @@ func TestPropsPrimaryLineSelectionEdgeCases(t *testing.T) {
 	props, _, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), eventID)
 	require.NoError(t, err)
 
-	pA := findProp(t, props, "book-two-vs-one", odds.MarketRushYds, "Player A", odds.SideOver)
+	pA := findPrimaryProp(t, props, "book-two-vs-one", odds.MarketRushYds, "Player A", odds.SideOver)
 	assert.Equal(t, new(72.5), pA.Line, "two-sided quote beats one-sided quote")
+	assert.False(t, pA.IsAlt)
+	pAAlt := findPropAtLine(t, props, "book-two-vs-one", odds.MarketRushYds, "Player A", odds.SideOver, 60.5)
+	assert.True(t, pAAlt.IsAlt)
 
-	pB := findProp(t, props, "book-tiebreak", odds.MarketRushYds, "Player B", odds.SideOver)
+	pB := findPrimaryProp(t, props, "book-tiebreak", odds.MarketRushYds, "Player B", odds.SideOver)
 	assert.Equal(t, new(73.5), pB.Line, "tie in implied-prob diff breaks toward -110")
+	assert.False(t, pB.IsAlt)
 
-	pC := findProp(t, props, "book-onesided", odds.MarketRushYds, "Player C", odds.SideOver)
+	pC := findPrimaryProp(t, props, "book-onesided", odds.MarketRushYds, "Player C", odds.SideOver)
 	assert.Equal(t, new(68.5), pC.Line, "one-sided quotes pick price closest to -110")
+	assert.False(t, pC.IsAlt)
 
-	pDOver := findProp(t, props, "book-split", odds.MarketRushYds, "Player D", odds.SideOver)
+	pDOver := findPrimaryProp(t, props, "book-split", odds.MarketRushYds, "Player D", odds.SideOver)
 	assert.Equal(t, new(74.5), pDOver.Line, "split over/under at same line combine into two-sided quote")
-	pDUnder := findProp(t, props, "book-split", odds.MarketRushYds, "Player D", odds.SideUnder)
+	assert.False(t, pDOver.IsAlt)
+	pDUnder := findPrimaryProp(t, props, "book-split", odds.MarketRushYds, "Player D", odds.SideUnder)
 	assert.Equal(t, new(74.5), pDUnder.Line)
+	assert.False(t, pDUnder.IsAlt)
 
 	pE := findProp(t, props, "book-td", odds.MarketAnytimeTD, "Player E", odds.SideYES)
 	assert.Equal(t, 140, pE.Price, "non-standard anytime TD is dropped")
+	assert.False(t, pE.IsAlt)
 }
 
 func TestMergePropsDeduplicatesPrimaryWhenSecondaryEmpty(t *testing.T) {
@@ -1244,6 +1270,52 @@ func findProp(
 	return found[0]
 }
 
+func findPrimaryProp(
+	t *testing.T,
+	props []odds.Prop,
+	book, marketType, subject, side string,
+) odds.Prop {
+	t.Helper()
+
+	var found []odds.Prop
+	for _, prop := range props {
+		if prop.IsAlt || prop.Book != book || prop.MarketType != marketType || prop.Side != side {
+			continue
+		}
+		if prop.PlayerName != subject && prop.Team != subject {
+			continue
+		}
+		found = append(found, prop)
+	}
+	require.Len(t, found, 1, "primary %s %s %s %s", book, marketType, subject, side)
+	return found[0]
+}
+
+func findPropAtLine(
+	t *testing.T,
+	props []odds.Prop,
+	book, marketType, subject, side string,
+	line float64,
+) odds.Prop {
+	t.Helper()
+
+	var found []odds.Prop
+	for _, prop := range props {
+		if prop.Book != book || prop.MarketType != marketType || prop.Side != side {
+			continue
+		}
+		if prop.PlayerName != subject && prop.Team != subject {
+			continue
+		}
+		if prop.Line == nil || *prop.Line != line {
+			continue
+		}
+		found = append(found, prop)
+	}
+	require.Len(t, found, 1, "%s %s %s %s @ %.1f", book, marketType, subject, side, line)
+	return found[0]
+}
+
 func TestHasPreferredFanDuelPrefix(t *testing.T) {
 	t.Parallel()
 
@@ -1465,4 +1537,347 @@ func TestPropsStopsPaginationWhenOffsetDoesNotAdvance(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, calls)
 	assert.Empty(t, props)
+}
+
+func TestPropsKeepsTraditionalAltsAndMultiTDsAndDropsUnsupported(t *testing.T) {
+	t.Parallel()
+
+	const eventID = "evt-alt-td"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/props", r.URL.Path)
+		assert.Equal(t, propsQuery(eventID), r.URL.Query())
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Requests-Remaining", "950")
+		_, _ = w.Write([]byte(`[
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Josh Allen",
+			 "market_key":"player_pass_yds","period":"FULL","odds_type":"alt","line":224.5,
+			 "over_price":-350,"over_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.100&selectionId=1","over_sid":"1"},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Josh Allen",
+			 "market_key":"player_pass_yds","period":"FULL","odds_type":"standard","line":275.5,
+			 "over_price":-112,"under_price":-112,
+			 "over_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.101&selectionId=2","over_sid":"2",
+			 "under_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.101&selectionId=3","under_sid":"3"},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Josh Allen",
+			 "market_key":"player_pass_yds","period":"FULL","odds_type":"milestone","line":299.5,
+			 "over_price":165,"over_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.102&selectionId=4","over_sid":"4"},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Josh Allen",
+			 "market_key":"player_pass_yds","period":"FULL","odds_type":"goblin","line":199.5,
+			 "over_price":-500},
+			{"event_id":"evt-alt-td","bookmaker":"prizepicks","player":"Josh Allen",
+			 "market_key":"player_pass_yds","period":"FULL","odds_type":"alt","line":249.5,
+			 "over_price":100,"under_price":-100},
+			{"event_id":"evt-alt-td","bookmaker":"pick6","player":"Josh Allen",
+			 "market_key":"player_pass_yds","period":"FULL","projection_type":"discount","line":210.5,
+			 "over_price":-110},
+
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_anytime_td","period":"FULL","line":0.5,
+			 "over_price":-180},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_touchdowns_scored","period":"FULL","line":0.5,
+			 "over_price":-175,"over_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.200&selectionId=10","over_sid":"10"},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_touchdowns_scored","period":"FULL","line":1.5,
+			 "over_price":280,"under_price":-380,"over_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.201&selectionId=11","over_sid":"11"},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_touchdowns_scored","period":"FULL","line":2.5,
+			 "over_price":1100,"over_link":"https://sportsbook.fanduel.com/addToBetslip?marketId=42.202&selectionId=12","over_sid":"12"},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_touchdowns_scored","period":"FULL","line":3.5,
+			 "over_price":3500},
+			{"event_id":"evt-alt-td","bookmaker":"draftkings","player":"Derrick Henry",
+			 "market_key":"player_2plus_tds","period":"FULL",
+			 "over_price":270},
+			{"event_id":"evt-alt-td","bookmaker":"draftkings","player":"Derrick Henry",
+			 "market_key":"player_three_touchdowns","period":"FULL",
+			 "over_price":1050},
+
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_first_td","period":"FULL","over_price":450},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Derrick Henry",
+			 "market_key":"player_anytime_td","period":"1H","line":0.5,"over_price":110},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Josh Allen",
+			 "market_key":"player_pass_attempts","period":"FULL","line":32.5,"over_price":-110},
+
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Buffalo Bills",
+			 "market_key":"team_totals","period":"FULL","line":24.5,"over_price":-115,"under_price":-105},
+			{"event_id":"evt-alt-td","bookmaker":"fanduel","player":"Buffalo Bills",
+			 "market_key":"team_totals","period":"FULL","odds_type":"alt","line":27.5,"over_price":135}
+		]`))
+	}))
+	t.Cleanup(server.Close)
+
+	props, _, err := odds.NewClient(server.URL, testAPIKey, server.Client()).Props(t.Context(), eventID)
+	require.NoError(t, err)
+
+	// Passing yards: 1 primary (275.5 OVER+UNDER) + 2 alts (224.5 OVER, 299.5 OVER).
+	// Goblin, prizepicks alt, pick6 discount are dropped.
+	primaryPassOver := findPrimaryProp(t, props, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver)
+	assert.Equal(t, new(275.5), primaryPassOver.Line)
+	assert.False(t, primaryPassOver.IsAlt)
+
+	altPassLow := findPropAtLine(t, props, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver, 224.5)
+	assert.True(t, altPassLow.IsAlt)
+	assert.Equal(t, -350, altPassLow.Price)
+
+	altPassHigh := findPropAtLine(t, props, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver, 299.5)
+	assert.True(t, altPassHigh.IsAlt)
+	assert.Equal(t, 165, altPassHigh.Price)
+
+	// Multi-TDs: FanDuel has 1+ (deduped to linked row), 2+, 3+ (3.5 dropped).
+	// DraftKings has fixed-alias 2+ and 3+.
+	var fdTDs []odds.Prop
+	for _, p := range props {
+		if p.Book == "fanduel" && p.MarketType == odds.MarketAnytimeTD && p.PlayerName == "Derrick Henry" {
+			fdTDs = append(fdTDs, p)
+		}
+	}
+	require.Len(t, fdTDs, 3, "1+ (deduped), 2+, 3+ TDs; 3.5/first_td/1H dropped")
+	assert.Equal(t, odds.Prop{
+		EventID:    eventID,
+		Book:       "fanduel",
+		MarketType: odds.MarketAnytimeTD,
+		PlayerName: "Derrick Henry",
+		Side:       odds.SideYES,
+		Line:       nil,
+		Price:      -175,
+		Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.200&selectionId=10",
+		Sid:        "10",
+		IsAlt:      false,
+	}, fdTDs[0], "linked 1+ TD beats unlinked duplicate")
+	assert.Equal(t, new(1.5), fdTDs[1].Line)
+	assert.True(t, fdTDs[1].IsAlt)
+	assert.Equal(t, 280, fdTDs[1].Price)
+	assert.Equal(t, new(2.5), fdTDs[2].Line)
+	assert.True(t, fdTDs[2].IsAlt)
+	assert.Equal(t, 1100, fdTDs[2].Price)
+
+	dk2TD := findPropAtLine(t, props, "draftkings", odds.MarketAnytimeTD, "Derrick Henry", odds.SideYES, 1.5)
+	assert.True(t, dk2TD.IsAlt)
+	assert.Equal(t, 270, dk2TD.Price)
+	dk3TD := findPropAtLine(t, props, "draftkings", odds.MarketAnytimeTD, "Derrick Henry", odds.SideYES, 2.5)
+	assert.True(t, dk3TD.IsAlt)
+	assert.Equal(t, 1050, dk3TD.Price)
+
+	// TEAM_TOTAL alts are dropped: only primary 24.5 OVER+UNDER survives.
+	var teamTotals []odds.Prop
+	for _, p := range props {
+		if p.MarketType == odds.MarketTeamTotal {
+			teamTotals = append(teamTotals, p)
+			assert.False(t, p.IsAlt)
+			assert.Equal(t, new(24.5), p.Line)
+		}
+	}
+	assert.Len(t, teamTotals, 2)
+
+	// Ensure no DFS books or unsupported markets leaked through.
+	for _, p := range props {
+		assert.NotEqual(t, "prizepicks", p.Book)
+		assert.NotEqual(t, "pick6", p.Book)
+	}
+}
+
+func TestMergePropsPreservesAltsAndMultiTDsDuringPrimaryEnrichment(t *testing.T) {
+	t.Parallel()
+
+	primary := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(244.5),
+			Price:      -115,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.100&selectionId=1",
+			Sid:        "1",
+			IsAlt:      false,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(199.5),
+			Price:      -280,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2",
+			Sid:        "2",
+			IsAlt:      true,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(224.5),
+			Price:      -165,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.102&selectionId=3",
+			Sid:        "3",
+			IsAlt:      true,
+		},
+		// Duplicate alt rung at 199.5 without link must lose to the linked 199.5 row.
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(199.5),
+			Price:      -275,
+			IsAlt:      true,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketAnytimeTD,
+			PlayerName: "Derrick Henry",
+			Side:       odds.SideYES,
+			Price:      -160,
+			IsAlt:      false,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketAnytimeTD,
+			PlayerName: "Derrick Henry",
+			Side:       odds.SideYES,
+			Line:       new(1.5),
+			Price:      280,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.201&selectionId=21",
+			Sid:        "21",
+			IsAlt:      true,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketAnytimeTD,
+			PlayerName: "Derrick Henry",
+			Side:       odds.SideYES,
+			Line:       new(2.5),
+			Price:      1100,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.202&selectionId=22",
+			Sid:        "22",
+			IsAlt:      true,
+		},
+	}
+
+	secondary := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(245.5),
+			Price:      -110,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50",
+			Sid:        "50",
+			EventSid:   "35601111",
+			IsAlt:      false,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketAnytimeTD,
+			PlayerName: "Derrick Henry",
+			Side:       odds.SideYES,
+			Price:      -155,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.501&selectionId=51",
+			Sid:        "51",
+			EventSid:   "35601111",
+			IsAlt:      false,
+		},
+	}
+
+	merged := odds.MergeProps(primary, secondary)
+	require.Len(t, merged, 6, "1 primary + 2 alt PASS_YDS + 1 primary + 2 multi-TD ANYTIME_TD")
+
+	primPass := findPrimaryProp(t, merged, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver)
+	assert.Equal(t, new(245.5), primPass.Line)
+	assert.Equal(t, -110, primPass.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50", primPass.Link)
+	assert.Equal(t, "35601111", primPass.EventSid)
+
+	alt199 := findPropAtLine(t, merged, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver, 199.5)
+	assert.True(t, alt199.IsAlt)
+	assert.Equal(t, -280, alt199.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2", alt199.Link)
+
+	alt224 := findPropAtLine(t, merged, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver, 224.5)
+	assert.True(t, alt224.IsAlt)
+	assert.Equal(t, -165, alt224.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=734.102&selectionId=3", alt224.Link)
+
+	primTD := findPrimaryProp(t, merged, "fanduel", odds.MarketAnytimeTD, "Derrick Henry", odds.SideYES)
+	assert.Nil(t, primTD.Line)
+	assert.Equal(t, -160, primTD.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=42.501&selectionId=51", primTD.Link)
+
+	td2 := findPropAtLine(t, merged, "fanduel", odds.MarketAnytimeTD, "Derrick Henry", odds.SideYES, 1.5)
+	assert.True(t, td2.IsAlt)
+	assert.Equal(t, 280, td2.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=734.201&selectionId=21", td2.Link)
+
+	td3 := findPropAtLine(t, merged, "fanduel", odds.MarketAnytimeTD, "Derrick Henry", odds.SideYES, 2.5)
+	assert.True(t, td3.IsAlt)
+	assert.Equal(t, 1100, td3.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=734.202&selectionId=22", td3.Link)
+}
+
+func TestMergePropsDropsAltWhenPrimaryMovesOntoSameLine(t *testing.T) {
+	t.Parallel()
+
+	primary := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(244.5),
+			Price:      -115,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.100&selectionId=1",
+			Sid:        "1",
+			IsAlt:      false,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(249.5),
+			Price:      125,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.103&selectionId=4",
+			Sid:        "4",
+			IsAlt:      true,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(199.5),
+			Price:      -280,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2",
+			Sid:        "2",
+			IsAlt:      true,
+		},
+	}
+
+	secondary := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(249.5),
+			Price:      -110,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50",
+			Sid:        "50",
+			IsAlt:      false,
+		},
+	}
+
+	merged := odds.MergeProps(primary, secondary)
+	require.Len(t, merged, 2, "colliding alt at 249.5 must be dropped while 199.5 alt stays")
+
+	prim := findPrimaryProp(t, merged, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver)
+	assert.Equal(t, new(249.5), prim.Line)
+	assert.Equal(t, -110, prim.Price)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50", prim.Link)
+
+	alt199 := findPropAtLine(t, merged, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver, 199.5)
+	assert.True(t, alt199.IsAlt)
 }

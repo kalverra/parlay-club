@@ -679,3 +679,58 @@ func TestBuildSharpBenchmarksPowerVigAndBookCount(t *testing.T) {
 		assert.InDelta(t, wantVig, overQ.VigPct, 1e-9)
 	})
 }
+
+func TestBuildSharpBenchmarksPrefersPrimaryOverBalancedAlt(t *testing.T) {
+	t.Parallel()
+
+	rows := []db.Odds{
+		// Primary line (250.5) is less balanced (-120/+100) than the alt line (224.5 at -110/-110).
+		{
+			GameID: "g1", Book: "pinnacle", MarketType: "PASS_YDS",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "OVER", Line: new(250.5), Price: -120, IsAlt: false,
+		},
+		{
+			GameID: "g1", Book: "pinnacle", MarketType: "PASS_YDS",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "UNDER", Line: new(250.5), Price: 100, IsAlt: false,
+		},
+		{
+			GameID: "g1", Book: "pinnacle", MarketType: "PASS_YDS",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "OVER", Line: new(224.5), Price: -110, IsAlt: true,
+		},
+		{
+			GameID: "g1", Book: "pinnacle", MarketType: "PASS_YDS",
+			Team: "BUF", PlayerName: "Josh Allen", Side: "UNDER", Line: new(224.5), Price: -110, IsAlt: true,
+		},
+	}
+
+	sharp := analyzer.BuildSharpBenchmarks(rows)
+	key := analyzer.SharpKey{
+		MarketType: "PASS_YDS",
+		Team:       "BUF",
+		PlayerName: "josh allen",
+		Side:       "OVER",
+	}
+	primaryQ, ok := sharp["g1"][key]
+	require.True(t, ok)
+	require.NotNil(t, primaryQ.Line)
+	assert.InDelta(t, 250.5, *primaryQ.Line, 1e-9, "Game.Sharp must prefer !IsAlt over a more balanced alt line")
+
+	byLine := analyzer.BuildSharpLineBenchmarks(rows)
+	quotes := analyzer.BuildMarketQuotes(rows)
+	for _, wantLine := range []float64{250.5, 224.5} {
+		lk := analyzer.SharpLineKey{
+			SharpKey:   key,
+			HasLine:    true,
+			LineScaled: int64(wantLine * 1e6),
+		}
+		lq, ok := byLine["g1"][lk]
+		require.True(t, ok, "SharpByLine missing line %.1f", wantLine)
+		require.NotNil(t, lq.Line)
+		assert.InDelta(t, wantLine, *lq.Line, 1e-9)
+
+		mq, ok := quotes["g1"][lk]
+		require.True(t, ok, "Quotes missing line %.1f", wantLine)
+		assert.Equal(t, 1, mq.BookCount)
+		assert.Greater(t, mq.HoldPct, 0.0)
+	}
+}

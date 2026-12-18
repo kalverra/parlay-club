@@ -5,7 +5,7 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 710
+  max_lines: 725
   max_spans_per_100_lines: 105
   reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
 ---
@@ -225,7 +225,7 @@ line, American odds, and a display `selection` generated from those fields.
 | `RUSH_REC_YDS` | player, team, side, line       | `James Cook Over 89.5 Rush + Rec Yds` |
 | `REC_YDS`      | player, team, side, line       | `Khalil Shakir Over 52.5 Rec Yds`     |
 | `RECEPTIONS`   | player, team, side, line       | `Khalil Shakir Over 4.5 Receptions`   |
-| `ANYTIME_TD`   | player, team (side `YES`)      | `James Cook Anytime TD`               |
+| `ANYTIME_TD`   | player, team (side `YES`, opt. `line`/`is_alt`) | `James Cook Anytime TD` / `2+ TDs`    |
 | `KICKER_PTS`   | player, team, side, line       | `Tyler Bass Over 7.5 Kicking Pts`     |
 | `OTHER`        | free-text selection, team opt. | whatever the user typed               |
 
@@ -264,6 +264,10 @@ price, and link:
 - **Player props (`db.SamePlayer`):** Match on `GameID`, `MarketType`, and `Side`, plus ESPN `PlayerID` when both carry
   one, or normalized player name (`db.NormalizePlayerName`) with non-conflicting `Team` otherwise.
 - **Game markets (`SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`):** Match on `GameID`, `MarketType`, `Team`, and `Side`.
+- **Alternate & multi-TD legs (`is_alt = true`):** Bind strictly by `db.SameSelection` plus exact `db.SameLine` on the
+  pick board, Player Lines, `db.MatchBookOdds`, and export; `syncUnplacedLegLines` skips `is_alt` legs, and `UpdateLeg`
+  clears votes when switching rungs or `is_alt` status. Primary legs (`is_alt = false`) still track drift across primary
+  (`!row.IsAlt`) rows.
 
 The pick board (`board.Row.MatchesLeg`), sportsbook export matching and slip reference odds (`db.MatchBookOdds`), and
 open-slip vote preservation all share this rule. `db.SameLineGroup` pairs sides of the same line or player market on the
@@ -287,16 +291,19 @@ page. The dock is only on this screen; the hub keeps its panel and banner.
 `internal/board` turns the week's stored odds into rows. It reads nothing itself. Before building rows and cards, the
 pick board filters the week's games for the active slip using `slips.FilterGamesForSlip`. Games outside the slip's scope
 are omitted from the slate, window chips, and detail drilldowns. `db.CurrentOdds` (applied by `Store.OddsForWeek` and
-`Store.OddsForGame`) drops rows from older odds syncs at the storage seam, then `board.BuildDualBook` folds one row per
-selection, keeping only selections quoted by **both** DraftKings and FanDuel so every pickable line is exportable on
-both books. Rather than averaging differing lines into a median, it populates `DK` and `FD` quotes and sets
-`LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings or FanDuel, defaulting to FanDuel when
-unset) for the primary line and price. When `LinesDiffer` is true, slate cards, option buttons, the pick tray, slip
-legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge ordered with the viewer's `homeBook`
-first (e.g., DK 68.5 (-111) · FD 66.5 (-115)). A game that has kicked off is left out and counted. Each row carries its
-game, market, team, player, the roster athlete ID and position, side, line, price, display text, a category, and a
-kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`, `TrayDriftNote`)
-when bound to a viewer leg.
+`Store.OddsForGame`) drops rows from older odds syncs at the storage seam, then `board.BuildDualBook` folds one primary
+row per selection (keeping Grade view, highlights, optimizer, and Research Explorer primary-only), while
+`board.BuildDualBookWithAlts` tucks exact-line DK ∩ FD alternate ladders and 2+/3+ TDs inside a `<details>` drawer under
+each player's primary row on Category/Player views and Player Lines (with an always-visible picked-alt bar and one-tap
+add/swap/remove with `is_alt=1`), keeping only selections quoted by **both** DraftKings and FanDuel so every pickable
+line is exportable on both books. Rather than averaging differing lines into a median, it populates `DK` and `FD` quotes
+and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings or FanDuel, defaulting to
+FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards, option buttons, the pick
+tray, slip legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge ordered with the viewer's
+`homeBook` first (e.g., DK 68.5 (-111) · FD 66.5 (-115)). A game that has kicked off is left out and counted. Each row
+carries its game, market, team, player, the roster athlete ID and position, side, line, price, display text, a category,
+and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`,
+`TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the search
 text and the kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags
@@ -467,7 +474,9 @@ with a targeted game or player sheet below it when a link names one.
   *"Why this line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK snapshot (plus fair no-vig
   note), `+ Add`, and `"Full breakdown & charts ->"` to `/research/bet`. Filters and sorts are in
   [the routes](../reference/routes.md#research).
-- **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` renders the bet summary (`OVER`/`UNDER` badge, review
+- **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and `/research/bet/preview`) accepts an optional `line`
+  parameter (emitted for `is_alt` rows/legs, omitted on primary links so they survive drift) to plot exact-line L5
+  charts and filter "Compare all N books" to that exact line, and renders the bet summary (`OVER`/`UNDER` badge, review
   pills, `+ Add to slip`), the FD vs. DK snapshot, the shared *"Why this line is here"* thesis and expanded drivers
   (usage and teammate-injury context for props; team EPA and injury context for game lines) above the visual player
   L5/opp-defense charts (with per-bar historical `Line` and game weather from local SQLite when available) or team EPA
@@ -507,7 +516,8 @@ credits:
   - **Segmented prop bars (`internal/progress`):** Counting-stat props split into unit segments (receptions 1;
     receiving, rushing, and combined yards 10; passing yards 25, or 50 at line 250+; passing TDs 1; rush attempts 5;
     kicker points 3); Over fills left-to-right while Under fills as budget used (`on_track`, `trailing` above 75%,
-    `lost` at/over line). Spread, moneyline, and anytime TD legs use one continuous bar.
+    `lost` at/over line). Spread, moneyline, and 1+ anytime TD legs use one continuous bar; 2+ and 3+ TD legs split into
+    2 and 3 unit segments.
 - **Settled and pre-live slips (`#slip-panel`):** When `LiveMode` is false (e.g., all games final on a `GRADED` slip),
   the top section condenses into a single header card (omitting `ui-next-card` and stale "Placed X of Y" metadata) with
   result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows.

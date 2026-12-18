@@ -389,14 +389,14 @@ sync, and export invariants)
 Risk: high (modifies persistent SQLite schema via a 12-step table rebuild and changes live leg auto-sync and export
 matching where fallback mistakes could silently overwrite user picks or mislink betslips)
 
-- [ ] Add migration `internal/db/migrations/0038_alt_lines.sql` rebuilding `odds` with
+- [x] Add migration `internal/db/migrations/0038_alt_lines.sql` rebuilding `odds` with
       `line_key TEXT NOT NULL DEFAULT ''`, `is_alt INTEGER NOT NULL DEFAULT 0`, and
       `PRIMARY KEY (game_id, book, market_type, team, player_name, side, line_key)`, and adding
       `is_alt INTEGER NOT NULL DEFAULT 0` to `legs`. Update `internal/db` (`odds.go`, `legs.go`,
       `canonical_backfill.go`) with `FormatLineKey`, `TDTarget`, `ANYTIME_TD` 2+/3+ selection formatting in
       `FormatSelection`/`BuildLegSelection`, `is_alt`-aware `UpsertOdds`, `LatestPropForPlayerMarket`, and line-keyed
       canonical backfill, with v37→v38 migration and store tests plus `docs/reference/schema.md` updates.
-- [ ] Split primary vs. alternate matching in `db.MatchBookOdds` (primary legs prefer exact line then fallback only to
+- [x] Split primary vs. alternate matching in `db.MatchBookOdds` (primary legs prefer exact line then fallback only to
       `!row.IsAlt`; `leg.IsAlt` legs match exact line only across all rows with no fallback). Guard `syncSlipLegLines`
       (`internal/refresh/leg_lines.go`) and `legNeedsExportEnrich` (`internal/refresh/refresh.go`) to skip `leg.IsAlt`,
       update `pickChanged` (`internal/slips/rules.go`) to clear votes when switching rungs or `is_alt`, and verify
@@ -411,13 +411,13 @@ line-aware cross-provider merging, and archive replay mapping across three packa
 Risk: high (depends on external Parlay API multi-line and multi-TD wire formats and guards The Odds API lock-time
 enrichment merge where collisions could corrupt stored alt rows or spend extra credits)
 
-- [ ] Inspect Parlay API's live market metadata/coverage for 2+ and 3+ TD keys, add confirmed multi-TD key(s) to
+- [x] Inspect Parlay API's live market metadata/coverage for 2+ and 3+ TD keys, add confirmed multi-TD key(s) to
       `propsMarkets` (keeping The Odds API fallback `EventProps` on the 10 standard markets), and extend
       `internal/ingest/odds/props.go` (`Prop.IsAlt`, `propMarketAliases`, `parseProps`) to keep traditional alternate
       player prop lines (`IsAlt: true`) alongside each book's primary line (`IsAlt: false`), map 2+ and 3+ TDs to
       `ANYTIME_TD` (`Side: YES`, `Line: 1.5`/`2.5`, `IsAlt: true`), and continue dropping DFS `goblin`/`demon` rows,
       `TEAM_TOTAL` alts, 4+ TDs, first-TD, and non-`FULL` periods, with unit tests on realistic fixtures.
-- [ ] Make `odds.MergeProps` line-aware for `IsAlt` rows (while keeping primary rows line-agnostic for lock-time link
+- [x] Make `odds.MergeProps` line-aware for `IsAlt` rows (while keeping primary rows line-agnostic for lock-time link
       adoption), update `mapPropsToOdds` (`internal/refresh/research.go`) and `mapPropsToArchivedOdds`
       (`internal/replay/replay.go`) to propagate `IsAlt` and include `line_key` in dedupe keys, verify lock-time primary
       enrichment leaves stored alt rows intact, and update `docs/reference/data-sources.md`.
@@ -432,11 +432,11 @@ fair-ref/sharp/linter behavior across three domain packages without changing exp
 Risk: low (pure functions with strong table-driven test coverage and zero persistent-state, network, or DOM blast
 radius)
 
-- [ ] Update `internal/grader/grader.go` (`gradePlayerProp`) and `internal/progress` (`props.go`, `segments.go`) to
+- [x] Update `internal/grader/grader.go` (`gradePlayerProp`) and `internal/progress` (`props.go`, `segments.go`) to
       grade and track `ANYTIME_TD` at `db.TDTarget(leg.Line)` (`>= 1`, `>= 2`, `>= 3` non-passing TDs), adding
       multi-segment bars (`2` and `3` segments), `"<cur> / <target> TD"` labels, and Poisson tail live hit probabilities
       for 2+ and 3+ TDs, with unit tests and `docs/reference/odds-math.md` updates.
-- [ ] Update `internal/analyzer/fair_ref.go` (`resolveAnytimeTDEstRef` scoped to `leg.Line == nil`) and
+- [x] Update `internal/analyzer/fair_ref.go` (`resolveAnytimeTDEstRef` scoped to `leg.Line == nil`) and
       `internal/analyzer/sharp.go` (`pairBookRows` preferring `!row.IsAlt` for `Game.Sharp` while keeping all lines in
       `Game.SharpByLine` and `Game.Quotes`). Add regression tests covering exact-line alt quotes, chalk tax on juiced
       safe alts, implied-probability fallback for one-sided alts and 2+/3+ TDs, and linter rules (`td_cluster`,
@@ -453,12 +453,12 @@ binding inside `internal/board` while preserving primary-only defaults across hi
 Risk: medium (pure board-layer logic with strong unit test coverage, though mistakes in dual-book pairing or
 `OverlayMine` could affect primary split-line rows or leak alts into highlights and explorer)
 
-- [ ] Extend `internal/board/board.go` (`Row.IsAlt`, `BuildOptions.IncludeAlts`, `BuildDualBookWithAlts`,
+- [x] Extend `internal/board/board.go` (`Row.IsAlt`, `BuildOptions.IncludeAlts`, `BuildDualBookWithAlts`,
       `LineGroup.Alts`, `LineGroup.PickedAlt`) so `BuildDualBook` remains primary-only (keeping Grade view,
       `SelectHighlights`, `OptimizeParlays`, `Explore`, and slate counts primary-only) while `BuildDualBookWithAlts`
       attaches exact-line DK ∩ FD alternate rungs and 2+/3+ TDs sorted by line under each primary `LineGroup`, scoring
       and attaching signals to alt rows cleanly.
-- [ ] Update `board.OverlayMine`, `board.Row.MatchesLeg`, `board.LineGroup.HoldsLeg`, and `board.BuildPlayerLines`
+- [x] Update `board.OverlayMine`, `board.Row.MatchesLeg`, `board.LineGroup.HoldsLeg`, and `board.BuildPlayerLines`
       (`internal/board/player.go`) so primary legs bind only to primary rows with drift tracking, `leg.IsAlt` legs bind
       strictly by exact line to matching alt rows and populate `PickedAlt` on the parent group, and `LineGroupForLeg`
       locates the parent group for alt picks, with unit tests and a prod-scale board benchmark check.
@@ -471,15 +471,22 @@ drawers across web handlers and templates)
 Risk: high (modifies phone-first HTML templates, HTMX row-swap targets, and picked-alt indicators where Go handler tests
 verify contracts and markup but mobile layout and tap ergonomics require manual verification)
 
-- [ ] Wire `BuildDualBookWithAlts` into pick-board Category/Player views, single-row `LineGroupForLeg` HTMX refreshes
+- [x] Wire `BuildDualBookWithAlts` into pick-board Category/Player views, single-row `LineGroupForLeg` HTMX refreshes
       (`internal/web/pick.go`), and Player Lines (`internal/web/player.go`), while keeping Grade grouping, highlights,
       optimizer, and Research Explorer primary-only. Render a phone-first tucked `<details>` alt drawer (`Alt lines (N)`
       / `2+ / 3+ TDs`) and an always-visible picked-alt indicator bar inside `pick-line-group` and `player-line-group`
       (`web/templates/partials.html`), supporting one-tap add, remove, and in-group rung swap with `is_alt=1`, plus
       handler and markup tests.
-- [ ] Persist `is_alt` through `POST /slips/{id}/legs`, `PUT /legs/{id}`, batch add, `/bets/add-sheet`, and the custom
+- [x] Persist `is_alt` through `POST /slips/{id}/legs`, `PUT /legs/{id}`, batch add, `/bets/add-sheet`, and the custom
       leg form (adding 2+ and 3+ TD options under `ANYTIME_TD`), confirm `isProtectionEligibleLeg` covers Over alts and
       multi-TDs, and add optional exact-line `line` query param handling to `/research/bet` and `/research/bet/preview`
       (`internal/web/research.go`, `web/templates/research_bet.html`) so alt and multi-TD research links render
       exact-line L5 charts and exact-line all-book comparisons without affecting line-free primary links. Update
       `docs/concepts/slips.md` and `docs/concepts/export.md` with tests.
+
+## Reviews
+
+- [x] Phase 2 review: agy@gemini-4-neon-medium
+- [x] Phase 4 review: agy@gemini-4-neon-medium
+- [x] Phase 5 review: agy@gemini-4-neon-medium
+- [ ] Final review: claude@claude-opus-5-5

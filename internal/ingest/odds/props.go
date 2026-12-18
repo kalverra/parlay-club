@@ -34,10 +34,9 @@ const SideYES = "YES"
 // propsPath is the bulk prop endpoint under the base URL.
 const propsPath = "/props"
 
-// propsMarkets is the canonical market filter sent to /props. Parlay API may
-// still return rows tagged with book-specific alias keys, which parseProps
-// maps back.
-const propsMarkets = "team_totals," +
+// eventPropsMarkets is the 10-market filter sent to The Odds API's per-event
+// fallback endpoint (billed per market returned).
+const eventPropsMarkets = "team_totals," +
 	"player_pass_yds," +
 	"player_pass_tds," +
 	"player_rush_yds," +
@@ -47,6 +46,12 @@ const propsMarkets = "team_totals," +
 	"player_anytime_td," +
 	"player_kicking_points," +
 	"player_rush_reception_yds"
+
+// propsMarkets is the canonical market filter sent to Parlay API's /props
+// (billed at one flat credit cost regardless of market count). Parlay API may
+// still return rows tagged with book-specific alias keys, which parseProps
+// maps back.
+const propsMarkets = eventPropsMarkets + ",player_touchdowns_scored"
 
 // propMarketAliases maps every canonical and Parlay API alias market key to
 // this client's market name.
@@ -75,16 +80,29 @@ var propMarketAliases = map[string]string{
 	"player_anytime_touchdown_scorer":  MarketAnytimeTD,
 	"anytime_td":                       MarketAnytimeTD,
 	"anytime_touchdown_scorer":         MarketAnytimeTD,
+	"player_touchdowns_scored":         MarketAnytimeTD,
+	"player_tds_over":                  MarketAnytimeTD,
+	"player_2_tds":                     MarketAnytimeTD,
+	"player_2plus_tds":                 MarketAnytimeTD,
+	"player_2_or_more_tds":             MarketAnytimeTD,
+	"player_2_touchdowns":              MarketAnytimeTD,
+	"player_two_touchdowns":            MarketAnytimeTD,
+	"player_3_tds":                     MarketAnytimeTD,
+	"player_3plus_tds":                 MarketAnytimeTD,
+	"player_3_or_more_tds":             MarketAnytimeTD,
+	"player_3_touchdowns":              MarketAnytimeTD,
+	"player_three_touchdowns":          MarketAnytimeTD,
 	"player_kicking_points":            MarketKickerPts,
 	"team_totals":                      MarketTeamTotal,
 }
 
 // Prop is one prop selection from one book, shaped like the odds table. Team is
-// set for TEAM_TOTAL and PlayerName for player props. Line is nil for an
-// anytime touchdown, matching the schema. Side is OVER, UNDER, or YES. Link and
-// Sid are the book's deep link and selection ID for this side, and are empty
-// when the book supplied none. EventSid is the book's own ID for the event,
-// used by books whose combined link needs an event page.
+// set for TEAM_TOTAL and PlayerName for player props. Line is nil for a primary
+// anytime touchdown (1+ TD), or 1.5/2.5 for 2+/3+ TDs. IsAlt is true for
+// alternate player prop lines and 2+/3+ TD thresholds. Side is OVER, UNDER, or
+// YES. Link and Sid are the book's deep link and selection ID for this side,
+// and are empty when the book supplied none. EventSid is the book's own ID for
+// the event, used by books whose combined link needs an event page.
 type Prop struct {
 	EventID    string
 	Book       string
@@ -97,6 +115,7 @@ type Prop struct {
 	Link       string
 	Sid        string
 	EventSid   string
+	IsAlt      bool
 }
 
 // Props fetches the full-game prop board for one event and maps it into one row
@@ -191,7 +210,7 @@ func APIMarketKey(marketType string) (string, bool) {
 // endpoint and maps it into one row per priced selection. The endpoint bills one
 // credit per market returned, so the request asks only for the prop markets.
 func (c *Client) EventProps(ctx context.Context, eventID string) ([]Prop, Credits, error) {
-	return c.EventPropsForMarkets(ctx, eventID, strings.Split(propsMarkets, ","), nil)
+	return c.EventPropsForMarkets(ctx, eventID, strings.Split(eventPropsMarkets, ","), nil)
 }
 
 // EventPropsForMarkets fetches the requested prop markets for one event from
@@ -350,7 +369,7 @@ func PreferFanDuelLink(book, currentLink, candidateLink string) bool {
 // only in secondary are appended.
 func MergeProps(primary, secondary []Prop) []Prop {
 	if len(primary) == 0 {
-		return append([]Prop(nil), secondary...)
+		return dropAltPropsMatchingPrimary(append([]Prop(nil), secondary...))
 	}
 
 	eventSids := make(map[string]string)
@@ -408,31 +427,87 @@ func MergeProps(primary, secondary []Prop) []Prop {
 		}
 		merged[i] = prim
 	}
-	return merged
+	return dropAltPropsMatchingPrimary(merged)
 }
 
-// propKey identifies one selection across providers. The line is deliberately
-// excluded so a book's Over at one number can adopt another provider's linked
-// number instead of leaving an unlinked duplicate.
+// propKey identifies one selection across providers. Primary rows (!IsAlt)
+// exclude the line so a book's Over at one number can adopt another provider's
+// linked number instead of leaving an unlinked duplicate. Alternate rows (IsAlt)
+// include the exact lineKey so distinct rungs never collide or merge with
+// primary enrichment rows.
 type propKey struct {
 	book       string
 	marketType string
 	team       string
 	playerName string
 	side       string
+	isAlt      bool
+	lineKey    string
 }
 
 // propKeyOf builds the merge key for a row. Player names are normalized so
 // cross-provider enrichment matches punctuation and generational-suffix
 // variants.
 func propKeyOf(prop Prop) propKey {
+	lineKey := ""
+	if prop.IsAlt {
+		lineKey = formatPropLineKey(prop.Line)
+	}
 	return propKey{
 		book:       prop.Book,
 		marketType: prop.MarketType,
 		team:       prop.Team,
 		playerName: normalizePropSubject(prop.PlayerName),
 		side:       prop.Side,
+		isAlt:      prop.IsAlt,
+		lineKey:    lineKey,
 	}
+}
+
+func propExactLineKey(prop Prop) propKey {
+	return propKey{
+		book:       prop.Book,
+		marketType: prop.MarketType,
+		team:       prop.Team,
+		playerName: normalizePropSubject(prop.PlayerName),
+		side:       prop.Side,
+		lineKey:    formatPropLineKey(prop.Line),
+	}
+}
+
+// dropAltPropsMatchingPrimary removes any IsAlt prop whose exact line matches
+// a primary (!IsAlt) prop in props so a moved primary line never collides with
+// a stale alt rung on the same line_key.
+func dropAltPropsMatchingPrimary(props []Prop) []Prop {
+	primaryLines := make(map[propKey]struct{})
+	for _, prop := range props {
+		if !prop.IsAlt {
+			primaryLines[propExactLineKey(prop)] = struct{}{}
+		}
+	}
+	if len(primaryLines) == 0 {
+		return props
+	}
+	out := make([]Prop, 0, len(props))
+	for _, prop := range props {
+		if prop.IsAlt {
+			if _, dup := primaryLines[propExactLineKey(prop)]; dup {
+				continue
+			}
+		}
+		out = append(out, prop)
+	}
+	return out
+}
+
+func formatPropLineKey(line *float64) string {
+	if line == nil {
+		return ""
+	}
+	if *line == 0 {
+		return "0"
+	}
+	return strconv.FormatFloat(*line, 'f', -1, 64)
 }
 
 // samePropLine reports whether two optional lines match exactly. Two nil lines
@@ -464,20 +539,30 @@ func ParsePropsJSON(raw []byte) ([]Prop, error) {
 }
 
 // parseProps maps a /props response into rows. Rows for another event, rows
-// outside the full game, rows with an unknown market, non-standard DFS
-// projections (goblin, demon, alt), and rows with no subject or book are
-// skipped. When an unlabeled book returns multiple lines for the same player
-// and market, only the most balanced primary line is kept.
+// outside the full game, rows with an unknown market, DFS gimmick
+// projections (goblin, demon, discount, promo) or non-standard DFS rows, 4+ TD
+// thresholds, and rows with no subject or book are skipped. For TEAM_TOTAL, only
+// the most balanced primary line is kept. For numeric player props, the most
+// balanced primary line gets IsAlt=false and every other distinct line gets
+// IsAlt=true. For ANYTIME_TD, 0.5/nil maps to Line=nil (IsAlt=false) and 1.5/2.5
+// map to Line=1.5/2.5 (IsAlt=true), deduplicated per book, player, and line.
 func parseProps(eventID string, raw []propResponse) []Prop {
 	type outputSlot struct {
 		isDirect bool
 		prop     Prop
 		groupIdx int
 	}
+	type anytimeTDKey struct {
+		book      string
+		subject   string
+		hasLine   bool
+		lineValue float64
+	}
 
 	var slots []outputSlot
 	var groups [][]propQuote
 	groupIndex := make(map[propGroupKey]int)
+	tdIndex := make(map[anytimeTDKey]int)
 
 	for _, item := range raw {
 		if eventID != "" && item.EventID != "" && item.EventID != eventID {
@@ -490,9 +575,6 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 		if item.Period != "" && item.Period != "FULL" {
 			continue
 		}
-		if !isStandardPropType(item.OddsType, item.ProjectionType) {
-			continue
-		}
 
 		subject := strings.TrimSpace(item.Player)
 		if subject == "" {
@@ -502,8 +584,12 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 		if subject == "" || book == "" {
 			continue
 		}
+		if !isAllowedPropType(book, item.OddsType, item.ProjectionType) {
+			continue
+		}
 
-		marketType, ok := propMarketAliases[item.MarketKey]
+		marketKey := strings.ToLower(strings.TrimSpace(item.MarketKey))
+		marketType, ok := propMarketAliases[marketKey]
 		if !ok {
 			continue
 		}
@@ -512,18 +598,40 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 			if item.OverPrice == nil {
 				continue
 			}
+			tdLine, isAlt, validTD := anytimeTDLine(marketKey, item.Line)
+			if !validTD {
+				continue
+			}
+			prop := Prop{
+				EventID:    rowEventID,
+				Book:       book,
+				MarketType: marketType,
+				PlayerName: subject,
+				Side:       SideYES,
+				Line:       tdLine,
+				Price:      *item.OverPrice,
+				Link:       item.OverLink,
+				Sid:        item.OverSid,
+				IsAlt:      isAlt,
+			}
+			tdKey := anytimeTDKey{
+				book:    book,
+				subject: normalizePropSubject(subject),
+			}
+			if tdLine != nil {
+				tdKey.hasLine = true
+				tdKey.lineValue = *tdLine
+			}
+			if slotIdx, exists := tdIndex[tdKey]; exists {
+				if betterSingleSideProp(prop, slots[slotIdx].prop) {
+					slots[slotIdx].prop = prop
+				}
+				continue
+			}
+			tdIndex[tdKey] = len(slots)
 			slots = append(slots, outputSlot{
 				isDirect: true,
-				prop: Prop{
-					EventID:    rowEventID,
-					Book:       book,
-					MarketType: marketType,
-					PlayerName: subject,
-					Side:       SideYES,
-					Price:      *item.OverPrice,
-					Link:       item.OverLink,
-					Sid:        item.OverSid,
-				},
+				prop:     prop,
 			})
 			continue
 		}
@@ -551,6 +659,7 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 			marketType: marketType,
 			subject:    subject,
 			line:       *item.Line,
+			isAltTag:   isAltPropTag(item.OddsType, item.ProjectionType),
 			overPrice:  item.OverPrice,
 			underPrice: item.UnderPrice,
 			overLink:   item.OverLink,
@@ -567,13 +676,54 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 			props = append(props, slot.prop)
 			continue
 		}
-		props = append(props, expandPropQuote(pickPrimaryPropQuote(groups[slot.groupIdx]))...)
+		quotes := groups[slot.groupIdx]
+		primaryIdx := pickPrimaryPropQuote(quotes)
+		props = append(props, expandPropQuote(quotes[primaryIdx], false)...)
+		if quotes[primaryIdx].marketType == MarketTeamTotal {
+			continue
+		}
+		for i, q := range quotes {
+			if i == primaryIdx {
+				continue
+			}
+			props = append(props, expandPropQuote(q, true)...)
+		}
 	}
 	return props
 }
 
+// fixedTDThreshold maps fixed multi-TD alias keys to their ANYTIME_TD line.
+var fixedTDThreshold = map[string]float64{
+	"player_2_tds":            1.5,
+	"player_2plus_tds":        1.5,
+	"player_2_or_more_tds":    1.5,
+	"player_2_touchdowns":     1.5,
+	"player_two_touchdowns":   1.5,
+	"player_3_tds":            2.5,
+	"player_3plus_tds":        2.5,
+	"player_3_or_more_tds":    2.5,
+	"player_3_touchdowns":     2.5,
+	"player_three_touchdowns": 2.5,
+}
+
+// anytimeTDLine normalizes an ANYTIME_TD or multi-TD row's line and IsAlt flag.
+// Primary 1+ TDs (nil or 0.5) map to Line=nil, IsAlt=false; 1.5 and 2.5 map to
+// 2+ and 3+ TDs with IsAlt=true; 4+ TDs and other thresholds are rejected.
+func anytimeTDLine(marketKey string, rawLine *float64) (*float64, bool, bool) {
+	if threshold, fixed := fixedTDThreshold[marketKey]; fixed {
+		return new(threshold), true, true
+	}
+	if rawLine == nil || *rawLine == 0.5 {
+		return nil, false, true
+	}
+	if *rawLine == 1.5 || *rawLine == 2.5 {
+		return new(*rawLine), true, true
+	}
+	return nil, false, false
+}
+
 // propGroupKey groups quotes for the same book, market, and normalized subject
-// so multi-line ladders collapse to one primary line.
+// so primary and alternate lines are partitioned per player and market.
 type propGroupKey struct {
 	book       string
 	marketType string
@@ -588,6 +738,7 @@ type propQuote struct {
 	marketType string
 	subject    string
 	line       float64
+	isAltTag   bool
 	overPrice  *int
 	underPrice *int
 	overLink   string
@@ -596,17 +747,46 @@ type propQuote struct {
 	underSid   string
 }
 
-// isStandardPropType reports whether a prop quote is unlabeled or explicitly
-// tagged "standard". DFS books tag alternate projections as "goblin", "demon",
-// or "alt", which would otherwise overwrite standard lines.
-func isStandardPropType(oddsType, projectionType string) bool {
+// dfsBooks lists DFS pick'em platforms whose non-standard projections (and
+// flat-payout alt ladders) must stay excluded.
+var dfsBooks = map[string]bool{
+	"prizepicks": true,
+	"pick6":      true,
+	"underdog":   true,
+	"sleeper":    true,
+	"betr":       true,
+}
+
+// isAllowedPropType accepts unlabeled or "standard" quotes on all books, and
+// "alt"/"alternate"/"milestone" quotes on traditional sportsbooks. DFS gimmick
+// projections (goblin, demon, discount, promo) and non-standard DFS rows are
+// rejected.
+func isAllowedPropType(book, oddsType, projectionType string) bool {
+	isDFS := dfsBooks[strings.ToLower(strings.TrimSpace(book))]
 	for _, tag := range []string{oddsType, projectionType} {
-		trimmed := strings.TrimSpace(tag)
-		if trimmed != "" && !strings.EqualFold(trimmed, "standard") {
+		switch strings.ToLower(strings.TrimSpace(tag)) {
+		case "", "standard":
+		case "alt", "alternate", "milestone":
+			if isDFS {
+				return false
+			}
+		default:
 			return false
 		}
 	}
 	return true
+}
+
+// isAltPropTag reports whether a quote is explicitly tagged as an alternate or
+// milestone projection.
+func isAltPropTag(oddsType, projectionType string) bool {
+	for _, tag := range []string{oddsType, projectionType} {
+		switch strings.ToLower(strings.TrimSpace(tag)) {
+		case "alt", "alternate", "milestone":
+			return true
+		}
+	}
+	return false
 }
 
 // addPropQuote appends a quote to a group or merges it into an existing quote
@@ -615,6 +795,9 @@ func addPropQuote(quotes []propQuote, incoming propQuote) []propQuote {
 	for i := range quotes {
 		if quotes[i].line != incoming.line {
 			continue
+		}
+		if !incoming.isAltTag {
+			quotes[i].isAltTag = false
 		}
 		if quotes[i].overPrice == nil && incoming.overPrice != nil {
 			quotes[i].overPrice = incoming.overPrice
@@ -631,23 +814,27 @@ func addPropQuote(quotes []propQuote, incoming propQuote) []propQuote {
 	return append(quotes, incoming)
 }
 
-// pickPrimaryPropQuote selects the single most balanced primary line from a
-// book's quotes for one subject and market.
-func pickPrimaryPropQuote(quotes []propQuote) propQuote {
-	best := quotes[0]
-	for _, candidate := range quotes[1:] {
-		if betterPropQuote(candidate, best) {
-			best = candidate
+// pickPrimaryPropQuote returns the index of the single most balanced primary
+// line from a book's quotes for one subject and market.
+func pickPrimaryPropQuote(quotes []propQuote) int {
+	bestIdx := 0
+	for i := 1; i < len(quotes); i++ {
+		if betterPropQuote(quotes[i], quotes[bestIdx]) {
+			bestIdx = i
 		}
 	}
-	return best
+	return bestIdx
 }
 
 // betterPropQuote reports whether a is a better primary-line candidate than b:
-// two-sided quotes beat one-sided quotes; two-sided quotes minimize implied
-// probability skew (breaking ties toward -110, then smallest price spread);
-// one-sided quotes pick the price closest to -110.
+// untagged/standard quotes beat alt-tagged quotes; two-sided quotes beat
+// one-sided quotes; two-sided quotes minimize implied probability skew
+// (breaking ties toward -110, then smallest price spread); one-sided quotes
+// pick the price closest to -110.
 func betterPropQuote(a, b propQuote) bool {
+	if a.isAltTag != b.isAltTag {
+		return !a.isAltTag
+	}
 	aTwoSided := a.overPrice != nil && a.underPrice != nil
 	bTwoSided := b.overPrice != nil && b.underPrice != nil
 	if aTwoSided != bTwoSided {
@@ -682,14 +869,15 @@ func oneSidedPrice(q propQuote) int {
 	return 0
 }
 
-// expandPropQuote turns a winning propQuote into its OVER and/or UNDER Prop rows.
-func expandPropQuote(q propQuote) []Prop {
+// expandPropQuote turns a propQuote into its OVER and/or UNDER Prop rows.
+func expandPropQuote(q propQuote, isAlt bool) []Prop {
 	line := q.line
 	base := Prop{
 		EventID:    q.eventID,
 		Book:       q.book,
 		MarketType: q.marketType,
 		Line:       &line,
+		IsAlt:      isAlt,
 	}
 	if q.marketType == MarketTeamTotal {
 		base.Team = q.subject

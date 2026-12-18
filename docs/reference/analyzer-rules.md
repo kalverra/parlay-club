@@ -36,11 +36,12 @@ in `db.CurrentOdds` and the plain Go rules below.
 - **Rushing over**: an `OVER` on `RUSH_YDS`, `RUSH_REC_YDS`, or `RUSH_ATT`.
 - **Runner**: a player with a rushing prop on the slip, or `Leg.Position` of `RB`. The slip and board loaders fill
   `Position` from `roster_players`; an empty position fails soft and the runner rules stay quiet.
-- **Sharp benchmarks**: `Game.Sharp` maps a `SharpKey` (`MarketType`, `Team`, normalized `PlayerName`, `Side`) and
-  `Game.SharpByLine` maps a `SharpLineKey` (`SharpKey` plus line key) to a de-vigged `SharpQuote`. Books are tiered:
-  **Tier 1** (`Pinnacle`, `Circa`, `Bookmaker`), **Tier 2** (`LowVig`, `BetOnline`), **Tier 3** (consensus across three
-  or more traditional books at the exact line), and **Tier 4** (same-book two-way Power de-vig). DFS apps and exchanges
-  stay out of consensus.
+- **Sharp benchmarks**: `Game.Sharp` maps a `SharpKey` (`MarketType`, `Team`, normalized `PlayerName`, `Side`) to a
+  de-vigged `SharpQuote` (preferring primary `!IsAlt` lines when a book quotes multiple lines), and `Game.SharpByLine`
+  maps a `SharpLineKey` (`SharpKey` plus line key) across every quoted line. Books are tiered: **Tier 1** (`Pinnacle`,
+  `Circa`, `Bookmaker`), **Tier 2** (`LowVig`, `BetOnline`), **Tier 3** (consensus across three or more traditional
+  books at the exact line), and **Tier 4** (same-book two-way Power de-vig). DFS apps and exchanges stay out of
+  consensus.
 - **Market quotes**: `Game.Quotes` maps the same `SharpLineKey` to a `MarketQuote` from `BuildMarketQuotes`, with the
   median raw implied chance across traditional books, the median two-way hold at that line, and the book count.
 - **Pre-kickoff gating**: `Game.Started` is true once `db.Game.Status` leaves `SCHEDULED` (`LIVE` or `FINAL`).
@@ -232,8 +233,8 @@ when it exists.
 | 1 | `sharp` | Tier 1 or Tier 2 book | Exact line first (`Game.SharpByLine`), then `Game.Sharp` when the line matches exactly |
 | 2 | `consensus` | Tier 3, three or more traditional books at the exact line | Exact line match required |
 | 3 | `two_way` | Tier 4, same-book Power de-vig at the exact line | Median across books |
-| 4 | `one_way_est` | `ANYTIME_TD` only | `ImpliedProb(odds) / (1 + 0.12)`, clamped to 1%–99% |
-| 5 | none | No reference | The hit chance falls back to the price's implied chance; the Price tag still uses the market quote when one exists |
+| 4 | `one_way_est` | Primary `ANYTIME_TD` only | `ImpliedProb(odds) / (1 + 0.12)`, clamped to 1%–99% (`Line == nil`; 2+ and 3+ TDs fall through to `none`) |
+| 5 | none | No reference | The hit chance falls back to the price's implied chance (including one-sided alts and 2+/3+ TDs); the Price tag still uses the market quote when one exists |
 
 A two-way quote pairs when its overround falls in `[0.95, 1.25]` and carries multiplicative `FairProb`, Power-devigged
 `PowerFairProb`, `VigPct`, and `BookCount`. One-sided markets and unpaired quotes fail soft. `ResolveFairRef` picks

@@ -96,7 +96,7 @@ func (s *Service) syncSlipLegLines(
 		seenGames  = make(map[string]bool)
 	)
 	for _, leg := range legs {
-		if leg.GameID == nil || leg.MarketType == "OTHER" || leg.Line == nil {
+		if leg.GameID == nil || leg.MarketType == "OTHER" || leg.Line == nil || leg.IsAlt {
 			continue
 		}
 		game, ok := gamesByID[*leg.GameID]

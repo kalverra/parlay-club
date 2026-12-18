@@ -1111,3 +1111,321 @@ func TestLiveSummaryTwoMinuteCadenceScopedToGamesWithSlipLegs(t *testing.T) {
 	assert.Equal(t, 3, espnClient.callsFor("401"))
 	assert.Equal(t, 2, espnClient.callsFor("402"))
 }
+
+func TestMapPropsToOddsPropagatesIsAltAndPreservesDistinctLines(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := novemberTime(8, 10, 0)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID: "401", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+		Kickoff: now.Add(3 * time.Hour), Status: db.GameScheduled, UpdatedAt: now,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{AthleteID: "3918298", Team: "BUF", FullName: "Josh Allen", Position: "QB", UpdatedAt: now},
+	}))
+
+	service := New(Deps{
+		Store:  store,
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	props := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(244.5),
+			Price:      -115,
+			IsAlt:      false,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(199.5),
+			Price:      -280,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2",
+			Sid:        "2",
+			IsAlt:      true,
+		},
+		// Unlinked duplicate at the same alt line (e.g. from alias/tag variant) must dedupe.
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen (BUF)",
+			Side:       odds.SideOver,
+			Line:       new(199.5),
+			Price:      -275,
+			IsAlt:      true,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketAnytimeTD,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideYES,
+			Price:      120,
+			IsAlt:      false,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketAnytimeTD,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideYES,
+			Line:       new(1.5),
+			Price:      650,
+			IsAlt:      true,
+		},
+	}
+
+	rows := service.mapPropsToOdds(t.Context(), game, props, now)
+	require.Len(t, rows, 4)
+
+	assert.False(t, rows[0].IsAlt)
+	assert.Equal(t, new(244.5), rows[0].Line)
+
+	assert.True(t, rows[1].IsAlt)
+	assert.Equal(t, new(199.5), rows[1].Line)
+	require.NotNil(t, rows[1].Link)
+
+	assert.False(t, rows[2].IsAlt)
+	assert.Nil(t, rows[2].Line)
+
+	assert.True(t, rows[3].IsAlt)
+	assert.Equal(t, new(1.5), rows[3].Line)
+}
+
+func TestCommitGamePropsEnrichLeavesStoredAltRowsIntact(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := novemberTime(8, 10, 0)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID: "401", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+		Kickoff: now.Add(30 * time.Minute), Status: db.GameScheduled, UpdatedAt: now,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{AthleteID: "3918298", Team: "BUF", FullName: "Josh Allen", Position: "QB", UpdatedAt: now},
+	}))
+
+	primLink := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.100&selectionId=1"
+	altLink := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2"
+	td2Link := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.201&selectionId=21"
+	_, err = store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(244.5), IsAlt: false,
+			Price: -115, Link: &primLink, Sid: new("1"), FetchedAt: now.Add(-10 * time.Minute),
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(199.5), IsAlt: true,
+			Price: -280, Link: &altLink, Sid: new("2"), FetchedAt: now.Add(-10 * time.Minute),
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketAnytimeTD, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideYES, Line: new(1.5), IsAlt: true,
+			Price: 650, Link: &td2Link, Sid: new("21"), FetchedAt: now.Add(-10 * time.Minute),
+		},
+	})
+	require.NoError(t, err)
+
+	service := New(Deps{
+		Store:  store,
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	enrichedProps := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(245.5),
+			Price:      -110,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50",
+			Sid:        "50",
+			EventSid:   "35601111",
+			IsAlt:      false,
+		},
+	}
+
+	changed, _, err := service.commitGamePropsEnrich(t.Context(), game, enrichedProps, []string{"player_pass_yds"}, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	stored, err := store.OddsForGame(t.Context(), "401")
+	require.NoError(t, err)
+
+	var foundPrim245, foundAlt199, foundTD2 *db.Odds
+	for i := range stored {
+		row := &stored[i]
+		if row.MarketType == odds.MarketPassYds && !row.IsAlt && row.Line != nil && *row.Line == 245.5 {
+			foundPrim245 = row
+		}
+		if row.MarketType == odds.MarketPassYds && row.IsAlt && row.Line != nil && *row.Line == 199.5 {
+			foundAlt199 = row
+		}
+		if row.MarketType == odds.MarketAnytimeTD && row.IsAlt && row.Line != nil && *row.Line == 1.5 {
+			foundTD2 = row
+		}
+	}
+	require.NotNil(t, foundPrim245, "primary row adopts 42.* link and moved line")
+	require.NotNil(t, foundPrim245.Link)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50", *foundPrim245.Link)
+
+	require.NotNil(t, foundAlt199, "stored alt row remains intact")
+	assert.Equal(t, -280, foundAlt199.Price)
+	require.NotNil(t, foundAlt199.Link)
+	assert.Equal(t, altLink, *foundAlt199.Link)
+
+	require.NotNil(t, foundTD2, "stored 2+ TD row remains intact")
+	assert.Equal(t, 650, foundTD2.Price)
+	require.NotNil(t, foundTD2.Link)
+	assert.Equal(t, td2Link, *foundTD2.Link)
+}
+
+func TestCommitGamePropsEnrichDropsCollidingAltWhenPrimaryMovesOntoAltRung(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	now := novemberTime(8, 10, 0)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID: "401", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+		Kickoff: now.Add(30 * time.Minute), Status: db.GameScheduled, UpdatedAt: now,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{AthleteID: "3918298", Team: "BUF", FullName: "Josh Allen", Position: "QB", UpdatedAt: now},
+	}))
+
+	primLink := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.100&selectionId=1"
+	alt249Link := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.103&selectionId=4"
+	alt199Link := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2"
+	_, err = store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(244.5), IsAlt: false,
+			Price: -115, Link: &primLink, Sid: new("1"), FetchedAt: now.Add(-10 * time.Minute),
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(249.5), IsAlt: true,
+			Price: 125, Link: &alt249Link, Sid: new("4"), FetchedAt: now.Add(-10 * time.Minute),
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(199.5), IsAlt: true,
+			Price: -280, Link: &alt199Link, Sid: new("2"), FetchedAt: now.Add(-10 * time.Minute),
+		},
+	})
+	require.NoError(t, err)
+
+	service := New(Deps{
+		Store:  store,
+		Now:    func() time.Time { return now },
+		Logger: zerolog.Nop(),
+	})
+
+	enrichedProps := []odds.Prop{
+		{
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(249.5),
+			Price:      -110,
+			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50",
+			Sid:        "50",
+			EventSid:   "35601111",
+			IsAlt:      false,
+		},
+	}
+
+	changed, _, err := service.commitGamePropsEnrich(t.Context(), game, enrichedProps, []string{"player_pass_yds"}, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	stored, err := store.OddsForGame(t.Context(), "401")
+	require.NoError(t, err)
+
+	var at249 []db.Odds
+	var foundAlt199 *db.Odds
+	for i := range stored {
+		row := stored[i]
+		if row.MarketType == odds.MarketPassYds && row.Line != nil && *row.Line == 249.5 {
+			at249 = append(at249, row)
+		}
+		if row.MarketType == odds.MarketPassYds && row.IsAlt && row.Line != nil && *row.Line == 199.5 {
+			foundAlt199 = &stored[i]
+		}
+	}
+	require.Len(t, at249, 1, "exactly one row at 249.5 after primary moves onto former alt rung")
+	assert.False(t, at249[0].IsAlt, "primary row must not be overwritten by stale alt")
+	assert.Equal(t, -110, at249[0].Price)
+	require.NotNil(t, at249[0].Link)
+	assert.Equal(t, "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50", *at249[0].Link)
+
+	require.NotNil(t, foundAlt199, "unrelated alt row remains intact")
+	assert.Equal(t, -280, foundAlt199.Price)
+}
+
+func TestMergeOddsDropsAltWhenPrimaryMovesOntoSameLine(t *testing.T) {
+	t.Parallel()
+
+	primLink := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.100&selectionId=1"
+	alt249Link := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.103&selectionId=4"
+	alt199Link := "https://sportsbook.fanduel.com/addToBetslip?marketId=734.101&selectionId=2"
+	secLink := "https://sportsbook.fanduel.com/addToBetslip?marketId=42.500&selectionId=50"
+
+	primary := []db.Odds{
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(244.5), IsAlt: false,
+			Price: -115, Link: &primLink, Sid: new("1"),
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(249.5), IsAlt: true,
+			Price: 125, Link: &alt249Link, Sid: new("4"),
+		},
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(199.5), IsAlt: true,
+			Price: -280, Link: &alt199Link, Sid: new("2"),
+		},
+	}
+	secondary := []db.Odds{
+		{
+			GameID: "401", Book: "fanduel", MarketType: odds.MarketPassYds, Team: "BUF",
+			PlayerName: "Josh Allen", Side: odds.SideOver, Line: new(249.5), IsAlt: false,
+			Price: -110, Link: &secLink, Sid: new("50"),
+		},
+	}
+
+	merged := mergeOdds(primary, secondary)
+	require.Len(t, merged, 2, "colliding alt at 249.5 must be dropped while 199.5 alt stays")
+	assert.False(t, merged[0].IsAlt)
+	assert.Equal(t, new(249.5), merged[0].Line)
+	assert.Equal(t, -110, merged[0].Price)
+	require.NotNil(t, merged[0].Link)
+	assert.Equal(t, secLink, *merged[0].Link)
+
+	assert.True(t, merged[1].IsAlt)
+	assert.Equal(t, new(199.5), merged[1].Line)
+}

@@ -417,3 +417,45 @@ func TestSyncLegLine(t *testing.T) {
 	err = store.SyncLegLine(t.Context(), 404, 41.5, "MIA @ BUF Over 41.5", -110, &orig)
 	require.ErrorIs(t, err, db.ErrLegNotFound)
 }
+
+func TestLegIsAltRoundTrip(t *testing.T) {
+	t.Parallel()
+	store, database := openTestStore(t)
+
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada)
+	gameID := createTestGame(t, database, week, "401772009")
+
+	created, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &gameID,
+		MarketType: "ANYTIME_TD",
+		Selection:  db.BuildLegSelection("ANYTIME_TD", "BUF", "Josh Allen", "YES", new(1.5)),
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("YES"),
+		Line:       new(1.5),
+		IsAlt:      true,
+		Odds:       650,
+	})
+	require.NoError(t, err)
+	assert.True(t, created.IsAlt)
+	assert.Equal(t, "Josh Allen 2+ TDs", created.Selection)
+
+	byID, err := store.LegByID(t.Context(), created.ID)
+	require.NoError(t, err)
+	assert.True(t, byID.IsAlt)
+
+	// Switching back to primary clears IsAlt.
+	byID.IsAlt = false
+	byID.Line = nil
+	byID.Selection = db.BuildLegSelection("ANYTIME_TD", "BUF", "Josh Allen", "YES", nil)
+	byID.Odds = 120
+	updated, err := store.UpdateLeg(t.Context(), byID)
+	require.NoError(t, err)
+	assert.False(t, updated.IsAlt)
+	assert.Equal(t, "Josh Allen Anytime TD", updated.Selection)
+}

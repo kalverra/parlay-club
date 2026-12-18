@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the raw response archive
 ([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/` (versions `0001`
-through `0037`; see [Migrations](#migrations)).
+through `0038`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -48,7 +48,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 37 with every table below.
+- A fresh database ends at version 38 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -118,7 +118,9 @@ writer handle.
   settlement cause for a probability change.
 - `0037_game_timeouts.sql` adds nullable `home_timeouts INTEGER` and `away_timeouts INTEGER` to `games` for live
   remaining timeouts.
-- Never edit an applied file. Add `0038_name.sql` and up.
+- `0038_alt_lines.sql` rebuilds `odds` with `line_key` in the primary key and `is_alt` (backfilling canonical `line_key`
+  and `is_alt = 0`), and adds `is_alt INTEGER NOT NULL DEFAULT 0` to `legs`.
+- Never edit an applied file. Add `0039_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -341,13 +343,15 @@ CREATE TABLE odds (
   team        TEXT NOT NULL DEFAULT '',        -- ESPN abbreviation; '' for TOTAL
   player_name TEXT NOT NULL DEFAULT '',        -- '' for game markets
   side        TEXT NOT NULL,                   -- TEAM, OVER, UNDER, YES
-  line        REAL,                            -- NULL for ML and ANYTIME_TD
+  line        REAL,                            -- NULL for ML and primary ANYTIME_TD; 1.5/2.5 for 2+/3+ TDs
+  line_key    TEXT NOT NULL DEFAULT '',        -- canonical line text ('' for NULL, '0' for 0/-0)
+  is_alt      INTEGER NOT NULL DEFAULT 0,      -- 1 for alternate prop lines and 2+/3+ TDs
   price       INTEGER NOT NULL,                -- American odds
   fetched_at  TEXT NOT NULL,
   link        TEXT,                            -- book's deep link for this outcome; NULL when none
   sid         TEXT,                            -- book's selection ID for this outcome; NULL when none
   event_sid   TEXT,                            -- book's own event ID; NULL when none
-  PRIMARY KEY (game_id, book, market_type, team, player_name, side)
+  PRIMARY KEY (game_id, book, market_type, team, player_name, side, line_key)
 );
 
 CREATE TABLE slips (
@@ -399,6 +403,7 @@ CREATE TABLE legs (
   side          TEXT,                            -- TEAM, OVER, UNDER, YES
   line          REAL,
   original_line REAL,                            -- prior line before an unplaced consensus or single-book move
+  is_alt        INTEGER NOT NULL DEFAULT 0,      -- 1 for alternate prop lines and 2+/3+ TDs
   odds          INTEGER NOT NULL DEFAULT -110,
   result      TEXT NOT NULL DEFAULT 'PENDING', -- PENDING, NEEDS_GRADING, WON, LOST, PUSH, VOID
   graded_by   TEXT,                            -- 'auto' or a user name

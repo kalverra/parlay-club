@@ -3547,3 +3547,232 @@ func TestResearchExploreRendersSearchAutofillCombobox(t *testing.T) {
 	assert.Contains(t, body, `role="listbox"`)
 	assert.Contains(t, body, `hx-preserve`)
 }
+
+func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+
+	now := time.Now().UTC()
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   "3918298",
+		GamesPlayed: 5,
+		StatsJSON:   `{"PASS_YDS":[280,310,195,240,265],"ANYTIME_TD":[2,1,0,2,1]}`,
+		UpdatedAt:   now,
+	}))
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		// Alt PASS_YDS 199.5 on DK + FD
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -240,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(199.5),
+			Price:      -230,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		// Third book (BetMGM) only quotes primary 265.5 — must not leak into exact-line comparison for 199.5.
+		{
+			GameID:     game.ID,
+			Book:       "betmgm",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(265.5),
+			Price:      -115,
+			IsAlt:      false,
+			FetchedAt:  now,
+		},
+		// Primary ANYTIME_TD + 2+ TDs (1.5) on DK + FD
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "YES",
+			Line:       nil,
+			Price:      115,
+			IsAlt:      false,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "YES",
+			Line:       nil,
+			Price:      120,
+			IsAlt:      false,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      450,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      425,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+		// Caesars only quotes alt 2+ TDs (1.5) — must not leak into primary Anytime TD pricing.
+		{
+			GameID:     game.ID,
+			Book:       "caesars",
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "YES",
+			Line:       new(1.5),
+			Price:      475,
+			IsAlt:      true,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	// 1. /bets/add-sheet preserves is_alt=1.
+	sheetURL := "/bets/add-sheet?" + url.Values{
+		"game_id":     {game.ID},
+		"market":      {"PASS_YDS"},
+		"side":        {"OVER"},
+		"team":        {"BUF"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+		"line":        {"199.5"},
+		"odds":        {"-240"},
+		"is_alt":      {"1"},
+	}.Encode()
+	sheetRec := httptest.NewRecorder()
+	handler.ServeHTTP(sheetRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL, nil))
+	require.Equal(t, http.StatusOK, sheetRec.Code)
+	assert.Contains(t, sheetRec.Body.String(), `name="is_alt" value="1"`)
+
+	// 2. /research/bet with line=199.5 resolves exact alt row, exact-line L5 comparison, and excludes primary-only betmgm.
+	altBetURL := "/research/bet?" + url.Values{
+		"game_id":     {game.ID},
+		"market":      {"PASS_YDS"},
+		"side":        {"OVER"},
+		"team":        {"BUF"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+		"line":        {"199.5"},
+	}.Encode()
+	altBetRec := httptest.NewRecorder()
+	handler.ServeHTTP(altBetRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, altBetURL, nil))
+	require.Equal(t, http.StatusOK, altBetRec.Code)
+	altBody := altBetRec.Body.String()
+	assert.Contains(t, altBody, "Josh Allen Over 199.5 Pass Yds")
+	assert.Contains(t, altBody, `name="is_alt" value="1"`)
+	assert.Contains(t, altBody, "Book prices (2)")
+	assert.NotContains(t, altBody, "betmgm")
+	assert.Contains(t, altBody, "vs. 199.5")
+
+	// 3. /research/bet/preview with line=199.5 preserves line=199.5 in DetailHref and is_alt=1 in AddHref.
+	altPrevURL := "/research/bet/preview?" + url.Values{
+		"game_id":     {game.ID},
+		"market":      {"PASS_YDS"},
+		"side":        {"OVER"},
+		"team":        {"BUF"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+		"line":        {"199.5"},
+	}.Encode()
+	altPrevRec := httptest.NewRecorder()
+	handler.ServeHTTP(altPrevRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, altPrevURL, nil))
+	require.Equal(t, http.StatusOK, altPrevRec.Code)
+	prevBody := altPrevRec.Body.String()
+	assert.Contains(t, prevBody, "Line 199.5")
+	assert.Contains(t, prevBody, "line=199.5")
+	assert.Contains(t, prevBody, "is_alt=1")
+
+	// 4. /research/bet with line=1.5 for ANYTIME_TD resolves 2+ TDs.
+	tdBetURL := "/research/bet?" + url.Values{
+		"game_id":     {game.ID},
+		"market":      {"ANYTIME_TD"},
+		"side":        {"YES"},
+		"team":        {"BUF"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+		"line":        {"1.5"},
+	}.Encode()
+	tdBetRec := httptest.NewRecorder()
+	handler.ServeHTTP(tdBetRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, tdBetURL, nil))
+	require.Equal(t, http.StatusOK, tdBetRec.Code)
+	tdBody := tdBetRec.Body.String()
+	assert.Contains(t, tdBody, "Josh Allen 2&#43; TDs")
+	assert.Contains(t, tdBody, `name="is_alt" value="1"`)
+	assert.Contains(t, tdBody, "&#43;450")
+	assert.Contains(t, tdBody, "vs. 1.5")
+
+	// 5. Line-free primary /research/bet still resolves the primary row (265.5) and includes betmgm.
+	primBetURL := "/research/bet?" + url.Values{
+		"game_id":     {game.ID},
+		"market":      {"PASS_YDS"},
+		"side":        {"OVER"},
+		"team":        {"BUF"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+	}.Encode()
+	primBetRec := httptest.NewRecorder()
+	handler.ServeHTTP(primBetRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, primBetURL, nil))
+	require.Equal(t, http.StatusOK, primBetRec.Code)
+	primBody := primBetRec.Body.String()
+	assert.Contains(t, primBody, "Josh Allen Over 265.5 Pass Yds")
+	assert.Contains(t, primBody, "Book prices (3)")
+	assert.Contains(t, primBody, "betmgm")
+
+	// 6. Line-free primary ANYTIME_TD excludes Caesars' alt-only 2+ TDs row from all-book pricing.
+	primTDURL := "/research/bet?" + url.Values{
+		"game_id":     {game.ID},
+		"market":      {"ANYTIME_TD"},
+		"side":        {"YES"},
+		"team":        {"BUF"},
+		"player_id":   {"3918298"},
+		"player_name": {"Josh Allen"},
+	}.Encode()
+	primTDRec := httptest.NewRecorder()
+	handler.ServeHTTP(primTDRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, primTDURL, nil))
+	require.Equal(t, http.StatusOK, primTDRec.Code)
+	primTDBody := primTDRec.Body.String()
+	assert.Contains(t, primTDBody, "Josh Allen Anytime TD")
+	assert.Contains(t, primTDBody, "Book prices (2)")
+	assert.NotContains(t, primTDBody, "caesars")
+}

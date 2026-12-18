@@ -348,11 +348,18 @@ UNDER:
 
 ### Poisson touchdown models
 
-- **`ANYTIME_TD`** (`YES` or `NO`, defaulting to `YES` if side is empty): if `curTDs ≥ 1` while `LIVE`, `YES` becomes
-  `CASHED` and `NO` becomes `BUSTED`. While `curTDs == 0`, with `p0_yes = p0` (or `1 - p0` for `NO`):
-  `λ_full = -ln(1 - p0_yes)`, `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full`, and
-  `p_yes = 1 - exp(-λ_rem)`. `YES` gets `liveProb = clamp(p_yes, 0.01, 0.99)` and `0%` fill; `NO` gets
-  `clamp(1 - p_yes, 0.01, 0.99)` and `100%` fill.
+- **`ANYTIME_TD`** (`YES` or `NO`, defaulting to `YES` if side is empty) evaluates non-passing touchdowns (`curTDs`)
+  against `target = db.TDTarget(leg.Line)` (`1` for `nil` or `< 1.5`, `2` for `1.5`, `3` for `2.5`):
+  - If `curTDs ≥ target` while `LIVE`, `YES` becomes `CASHED` and `NO` becomes `BUSTED` (`target` filled segments).
+  - For `target == 1` (`Anytime TD`) while `curTDs == 0`, with `p0_yes = p0` (or `1 - p0` for `NO`):
+    `λ_full = -ln(1 - p0_yes)`, `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full`, and
+    `p_yes = 1 - exp(-λ_rem)`. `YES` gets `liveProb = clamp(p_yes, 0.01, 0.99)` and `0%` fill; `NO` gets
+    `clamp(1 - p_yes, 0.01, 0.99)` and `100%` fill (`1` segment).
+  - For `target ≥ 2` (`2+ TDs`, `3+ TDs`) while `curTDs < target`, `StatLabel` formats `"{curTDs} / {target} TD"` and
+    `Segments` renders `target` unit segments. `solvePoissonLambda` solves `P(Poisson(λ_full) ≥ target) = p0_yes`, then
+    evaluates `p_yes = P(Poisson(λ_rem) ≥ target - curTDs)` at
+    `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full` with
+    `ProgressPct = clamp(curTDs / target × 100, 0, 100)` (`YES`).
 - **`PASS_TDS`** (`OVER` or `UNDER`): if `cur > line` while `LIVE`, `OVER` becomes `CASHED` and `UNDER` becomes
   `BUSTED`. Otherwise `solvePoissonLambda` solves `P(Poisson(λ_full) ≥ k_full) = target` over `[0, 20]` via 20-step
   binary search (`k_full = max(floor(line) + 1, 1)` with `target = p0` for `OVER`; `k_full = max(ceil(line), 1)` with

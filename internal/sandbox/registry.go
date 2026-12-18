@@ -815,7 +815,8 @@ const week9PropMarkets = "team_totals," +
 	"player_receptions," +
 	"player_anytime_td," +
 	"player_kicking_points," +
-	"player_rush_reception_yds"
+	"player_rush_reception_yds," +
+	"player_touchdowns_scored"
 
 // creditHeader builds the Parlay API credit headers. Every balance stays above
 // the refresh floors, so the normal line and prop paths run.

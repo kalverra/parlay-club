@@ -1127,3 +1127,151 @@ func TestBlowoutStarterPullDampening(t *testing.T) {
 		)
 	})
 }
+
+func TestEvaluateMultiTDs(t *testing.T) {
+	t.Parallel()
+
+	kickoffGame := &db.Game{
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Status:    db.GameLive,
+		HomeScore: new(0),
+		AwayScore: new(0),
+		Period:    new(1),
+		Clock:     new("15:00"),
+	}
+	midGame := &db.Game{
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Status:    db.GameLive,
+		HomeScore: new(21),
+		AwayScore: new(17),
+		Period:    new(3),
+		Clock:     new("7:30"),
+	}
+
+	t.Run("kickoff anchor matches pre-game implied probability", func(t *testing.T) {
+		t.Parallel()
+		emptyBox := &espn.BoxScore{
+			HasStats: true,
+			Players:  []espn.PlayerBoxStats{{PlayerID: "rb1", TeamAbbrev: "BUF"}},
+		}
+		for _, tc := range []struct {
+			name string
+			line float64
+			odds int
+		}{
+			{name: "2+ TDs", line: 1.5, odds: 450},
+			{name: "3+ TDs", line: 2.5, odds: 1800},
+		} {
+			leg := db.Leg{
+				MarketType: "ANYTIME_TD",
+				PlayerID:   new("rb1"),
+				Team:       new("BUF"),
+				Side:       new("YES"),
+				Line:       new(tc.line),
+				Odds:       tc.odds,
+				Result:     parlay.Pending,
+			}
+			got := progress.EvaluateLeg(leg, kickoffGame, emptyBox)
+			assert.Equal(t, progress.StateLive, got.State, tc.name)
+			assert.InDelta(t, got.PreGameProb, got.LiveProb, 1e-4, tc.name)
+		}
+	})
+
+	t.Run("2+ TDs tracks progress, excludes passing TDs, and cashes at 2", func(t *testing.T) {
+		t.Parallel()
+		leg := db.Leg{
+			MarketType: "ANYTIME_TD",
+			PlayerID:   new("rb1"),
+			Team:       new("BUF"),
+			Side:       new("YES"),
+			Line:       new(1.5),
+			Odds:       450,
+			Result:     parlay.Pending,
+		}
+
+		zeroBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{{
+				PlayerID:   "rb1",
+				TeamAbbrev: "BUF",
+				Passing:    espn.PassingStats{PassingTDs: 3},
+			}},
+		}
+		zero := progress.EvaluateLeg(leg, midGame, zeroBox)
+		assert.Equal(t, progress.StateLive, zero.State)
+		assert.Equal(t, "0 / 2 TD", zero.StatLabel)
+		assert.InDelta(t, 0.0, zero.ProgressPct, 1e-9)
+
+		oneBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{{
+				PlayerID:   "rb1",
+				TeamAbbrev: "BUF",
+				Rushing:    espn.RushingStats{RushingTDs: 1},
+			}},
+		}
+		one := progress.EvaluateLeg(leg, midGame, oneBox)
+		assert.Equal(t, progress.StateLive, one.State)
+		assert.Equal(t, "1 / 2 TD", one.StatLabel)
+		assert.InDelta(t, 50.0, one.ProgressPct, 1e-9)
+		assert.Greater(t, one.LiveProb, zero.LiveProb)
+
+		twoBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{{
+				PlayerID:   "rb1",
+				TeamAbbrev: "BUF",
+				Rushing:    espn.RushingStats{RushingTDs: 1},
+				Receiving:  espn.ReceivingStats{ReceivingTDs: 1},
+			}},
+		}
+		two := progress.EvaluateLeg(leg, midGame, twoBox)
+		assert.Equal(t, progress.StateCashed, two.State)
+		assert.Equal(t, "2 / 2 TD", two.StatLabel)
+		assert.InDelta(t, 100.0, two.ProgressPct, 1e-9)
+		assert.InDelta(t, 1.0, two.LiveProb, 1e-9)
+	})
+
+	t.Run("3+ TDs tracks progress and cashes at 3", func(t *testing.T) {
+		t.Parallel()
+		leg := db.Leg{
+			MarketType: "ANYTIME_TD",
+			PlayerID:   new("rb1"),
+			Team:       new("BUF"),
+			Side:       new("YES"),
+			Line:       new(2.5),
+			Odds:       1800,
+			Result:     parlay.Pending,
+		}
+
+		twoBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{{
+				PlayerID:   "rb1",
+				TeamAbbrev: "BUF",
+				Rushing:    espn.RushingStats{RushingTDs: 2},
+			}},
+		}
+		two := progress.EvaluateLeg(leg, midGame, twoBox)
+		assert.Equal(t, progress.StateLive, two.State)
+		assert.Equal(t, "2 / 3 TD", two.StatLabel)
+		assert.InDelta(t, 200.0/3.0, two.ProgressPct, 1e-6)
+
+		threeBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{{
+				PlayerID:   "rb1",
+				TeamAbbrev: "BUF",
+				Rushing:    espn.RushingStats{RushingTDs: 2},
+				OtherTDs:   1,
+			}},
+		}
+		three := progress.EvaluateLeg(leg, midGame, threeBox)
+		assert.Equal(t, progress.StateCashed, three.State)
+		assert.Equal(t, "3 / 3 TD", three.StatLabel)
+		assert.InDelta(t, 100.0, three.ProgressPct, 1e-9)
+		assert.InDelta(t, 1.0, three.LiveProb, 1e-9)
+	})
+}

@@ -160,21 +160,33 @@ type PickDetailSectionView struct {
 	Options       []PickRowView
 }
 
+// PickAltGroupView is one alternate line rung (or 2+/3+ TD tier) tucked under
+// a player's primary line group.
+type PickAltGroupView struct {
+	Label      string
+	IsOU       bool
+	SharedLine string
+	Options    []PickRowView
+}
+
 // PickLineGroupView is one line and the sides a person can pick from it.
 type PickLineGroupView struct {
-	ID          string
-	Label       string
-	IsOU        bool
-	MarketRow   bool
-	PlayerName  string
-	Initials    string
-	HeadshotURL string
-	Position    string
-	Team        string
-	TeamLogo    string
-	SharedLine  string
-	SplitLine   string
-	Options     []PickRowView
+	ID             string
+	Label          string
+	IsOU           bool
+	MarketRow      bool
+	PlayerName     string
+	Initials       string
+	HeadshotURL    string
+	Position       string
+	Team           string
+	TeamLogo       string
+	SharedLine     string
+	SplitLine      string
+	AltToggleLabel string
+	Options        []PickRowView
+	Alts           []PickAltGroupView
+	PickedAlt      *PickRowView
 }
 
 // PickPlayerView is one player's card in a prop tab. A player's markets share
@@ -226,6 +238,7 @@ type PickRowView struct {
 	CanRefresh         bool
 	FromDetail         bool
 	FromMarket         bool
+	IsAlt              bool
 	Review             LegReviewView
 }
 
@@ -594,6 +607,7 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 		PlayerID:   r.URL.Query().Get("player_id"),
 		Side:       r.URL.Query().Get("side"),
 		Line:       r.URL.Query().Get("line"),
+		IsAlt:      parseBoolFormValue(r.URL.Query().Get("is_alt")),
 		Odds:       intFromString(r.URL.Query().Get("odds")),
 		Text:       r.URL.Query().Get("text"),
 	}
@@ -910,7 +924,12 @@ func (h *slipHandlers) pickDetailData(
 
 	boardStart := time.Now()
 	gameSlice := []db.Game{game}
-	rows := board.BuildDualBook(gameSlice, odds, roster, homeBook, mine, now)
+	var rows []board.Row
+	if q.GroupBy == board.GroupByGrade {
+		rows = board.BuildDualBook(gameSlice, odds, roster, homeBook, mine, now)
+	} else {
+		rows = board.BuildDualBookWithAlts(gameSlice, odds, roster, homeBook, mine, now)
+	}
 	openCards := board.Slates(gameSlice, rows, roster, board.Query{Window: q.Window, Now: now})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	if len(openCards) == 0 {
@@ -1274,6 +1293,14 @@ func attachMarketRowMeta(view *PickLineGroupView, group board.LineGroup, game bo
 	for i := range view.Options {
 		view.Options[i].FromMarket = true
 	}
+	if view.PickedAlt != nil {
+		view.PickedAlt.FromMarket = true
+	}
+	for i := range view.Alts {
+		for j := range view.Alts[i].Options {
+			view.Alts[i].Options[j].FromMarket = true
+		}
+	}
 }
 
 func pickPlayerView(
@@ -1338,6 +1365,66 @@ func detailChip(
 // short option such as "Over 245.5" because the player card already says whose
 // line it is. When one side is picked, the other side's button updates that leg
 // through PUT instead of adding a second one.
+func countPickedGroupLegs(group board.LineGroup) (int64, int) {
+	var pickedID int64
+	picked := 0
+	for _, row := range group.Options {
+		if row.Picked != 0 {
+			pickedID = row.Picked
+			picked++
+		}
+	}
+	for _, altGroup := range group.Alts {
+		for _, row := range altGroup.Options {
+			if row.Picked != 0 {
+				pickedID = row.Picked
+				picked++
+			}
+		}
+	}
+	return pickedID, picked
+}
+
+func pickAltGroupViews(
+	slipID int64,
+	alts []board.LineGroup,
+	atLimit bool,
+	q board.Query,
+	prop bool,
+	canRefresh bool,
+	homeBook string,
+	pickedID int64,
+	picked int,
+) ([]PickAltGroupView, *PickRowView) {
+	out := make([]PickAltGroupView, 0, len(alts))
+	var pickedAlt *PickRowView
+	for _, altGroup := range alts {
+		altView := PickAltGroupView{Label: lineGroupLabel(altGroup)}
+		for _, row := range altGroup.Options {
+			option := pickRowView(slipID, row, atLimit, q, canRefresh, homeBook)
+			if option.PickID == 0 && picked == 1 {
+				option.UpdateID = pickedID
+			}
+			if prop || row.IsAlt {
+				option.Text = propOptionText(row)
+			}
+			if option.PickID != 0 && pickedAlt == nil {
+				pickedCopy := option
+				pickedAlt = &pickedCopy
+			}
+			altView.Options = append(altView.Options, option)
+		}
+		if len(altView.Options) == 2 && altView.Options[0].Side == "OVER" && altView.Options[1].Side == "UNDER" {
+			altView.IsOU = true
+			if altView.Options[0].Line != "" && altView.Options[0].Line == altView.Options[1].Line {
+				altView.SharedLine = altView.Options[0].Line
+			}
+		}
+		out = append(out, altView)
+	}
+	return out, pickedAlt
+}
+
 func pickLineGroupView(
 	slipID int64,
 	group board.LineGroup,
@@ -1356,15 +1443,16 @@ func pickLineGroupView(
 			group.Player,
 			group.Line,
 		)
+	} else if len(group.Alts) > 0 && len(group.Alts[0].Options) > 0 {
+		view.ID = pickLineID(
+			group.Alts[0].Options[0].GameID,
+			group.Market,
+			group.Team,
+			group.Player,
+			group.Line,
+		)
 	}
-	pickedID := int64(0)
-	picked := 0
-	for _, row := range group.Options {
-		if row.Picked != 0 {
-			pickedID = row.Picked
-			picked++
-		}
-	}
+	pickedID, picked := countPickedGroupLegs(group)
 	for _, row := range group.Options {
 		option := pickRowView(slipID, row, atLimit, q, canRefresh, homeBook)
 		if option.PickID == 0 && picked == 1 {
@@ -1395,6 +1483,16 @@ func pickLineGroupView(
 			}
 		}
 	}
+	view.Alts, view.PickedAlt = pickAltGroupViews(
+		slipID, group.Alts, atLimit, q, prop, canRefresh, homeBook, pickedID, picked,
+	)
+	if len(view.Alts) > 0 {
+		if group.Market == "ANYTIME_TD" {
+			view.AltToggleLabel = "2+ / 3+ TDs"
+		} else {
+			view.AltToggleLabel = fmt.Sprintf("Alt lines (%d)", len(view.Alts))
+		}
+	}
 	return view
 }
 
@@ -1410,6 +1508,9 @@ func lineGroupLabel(group board.LineGroup) string {
 // propOptionText is a prop side's short label inside a player card.
 func propOptionText(row board.Row) string {
 	if row.Market == "ANYTIME_TD" || row.Side == "YES" {
+		if target := db.TDTarget(row.Line); target >= 2 {
+			return strconv.Itoa(target) + "+ TDs"
+		}
 		return "Yes"
 	}
 	text := titleSide(row.Side)
@@ -2016,10 +2117,11 @@ func pickRowView(
 		Text:               row.Text,
 		PickID:             row.Picked,
 		AtLimit:            atLimit,
-		ResearchURL:        betResearchHref(sel, from, slipID),
-		ResearchPreviewURL: betPreviewHref(sel, from, slipID),
+		ResearchURL:        betResearchHrefWithLine(sel, from, slipID, row.Line, row.IsAlt),
+		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slipID, row.Line, row.IsAlt),
 		ComboWarning:       row.ComboWarning,
 		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+		IsAlt:              row.IsAlt,
 		Review:             legReviewView(row.Report),
 	}
 	if row.Line != nil {
@@ -2077,6 +2179,9 @@ func swapURL(slipID int64, row PickRowView, q board.Query) string {
 	values.Set("line", row.Line)
 	values.Set("odds", strconv.Itoa(row.Odds))
 	values.Set("text", row.Text)
+	if row.IsAlt {
+		values.Set("is_alt", "1")
+	}
 	if q.Q != "" {
 		values.Set("q", q.Q)
 	}
@@ -2119,8 +2224,9 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
 		Text:               leg.Selection,
 		PickID:             leg.ID,
-		ResearchURL:        betResearchHref(sel, from, slip.ID),
-		ResearchPreviewURL: betPreviewHref(sel, from, slip.ID),
+		ResearchURL:        betResearchHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),
+		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),
+		IsAlt:              leg.IsAlt,
 	}
 	if leg.Line != nil {
 		view.Line = formatFloat(*leg.Line)
@@ -2187,7 +2293,7 @@ func (h *slipHandlers) pickPairRow(
 	}
 	mine := legsForUser(legs, user.ID)
 	now := h.deps.now()
-	rows := board.BuildDualBook(
+	rows := board.BuildDualBookWithAlts(
 		[]db.Game{game}, odds, roster, homeBook, mine, now)
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, []db.Game{game}, rows)
@@ -2244,6 +2350,14 @@ func (h *slipHandlers) pickMarketPairRow(ctx context.Context, slip db.Slip, leg 
 			})
 			for i := range view.Options {
 				view.Options[i].FromMarket = true
+			}
+			if view.PickedAlt != nil {
+				view.PickedAlt.FromMarket = true
+			}
+			for i := range view.Alts {
+				for j := range view.Alts[i].Options {
+					view.Alts[i].Options[j].FromMarket = true
+				}
 			}
 		}
 	}
@@ -2569,7 +2683,7 @@ func gameHighlightsView(
 	}
 	var gameRows []board.Row
 	for _, row := range rows {
-		if row.GameID == gameID {
+		if row.GameID == gameID && !row.IsAlt {
 			gameRows = append(gameRows, row)
 		}
 	}

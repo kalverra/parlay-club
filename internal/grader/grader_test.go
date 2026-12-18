@@ -818,3 +818,85 @@ func TestIsPlayerMarket(t *testing.T) {
 		assert.False(t, db.IsPlayerMarket(m), m)
 	}
 }
+
+func TestGradeLeg_MultiTDs(t *testing.T) {
+	t.Parallel()
+
+	box := &espn.BoxScore{
+		Completed: true,
+		HasStats:  true,
+		Players: []espn.PlayerBoxStats{
+			{
+				PlayerID:    "qb1",
+				DisplayName: "Josh Allen",
+				TeamAbbrev:  "BUF",
+				Passing:     espn.PassingStats{PassingTDs: 3},
+				Rushing:     espn.RushingStats{RushingTDs: 1},
+			},
+			{
+				PlayerID:    "rb1",
+				DisplayName: "James Cook",
+				TeamAbbrev:  "BUF",
+				Rushing:     espn.RushingStats{RushingTDs: 1},
+				Receiving:   espn.ReceivingStats{ReceivingTDs: 1},
+			},
+			{
+				PlayerID:    "wr1",
+				DisplayName: "Tyreek Hill",
+				TeamAbbrev:  "MIA",
+				Receiving:   espn.ReceivingStats{ReceivingTDs: 2},
+				OtherTDs:    1,
+			},
+		},
+	}
+	game := finalGame(27)
+
+	tests := []struct {
+		name string
+		leg  grader.LegInput
+		want parlay.Result
+	}{
+		{
+			name: "2+ TDs loses when player has 1 rushing TD and 3 passing TDs",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "qb1", Team: "BUF", Side: "YES", Line: new(1.5)},
+			want: parlay.Lost,
+		},
+		{
+			name: "2+ TDs wins when player has 1 rushing + 1 receiving TD",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "rb1", Team: "BUF", Side: "YES", Line: new(1.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "3+ TDs loses when player has 2 non-passing TDs",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "rb1", Team: "BUF", Side: "YES", Line: new(2.5)},
+			want: parlay.Lost,
+		},
+		{
+			name: "3+ TDs wins when player has 2 receiving + 1 return TD",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "wr1", Team: "MIA", Side: "YES", Line: new(2.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "2+ TDs side NO wins with 1 non-passing TD and loses with 2",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "qb1", Team: "BUF", Side: "NO", Line: new(1.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "2+ TDs side NO loses with 2 non-passing TDs",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "rb1", Team: "BUF", Side: "NO", Line: new(1.5)},
+			want: parlay.Lost,
+		},
+		{
+			name: "explicit 0.5 line grades as 1+ TD",
+			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "qb1", Team: "BUF", Side: "YES", Line: new(0.5)},
+			want: parlay.Won,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, grader.GradeLeg(tt.leg, game, box))
+		})
+	}
+}

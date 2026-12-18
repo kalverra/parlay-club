@@ -489,4 +489,152 @@ func TestSyncUnplacedLegLinesPlacedAndKickoffFreeze(t *testing.T) {
 		assert.Equal(t, "Over 42.5", got.Selection)
 		assert.Nil(t, got.OriginalLine)
 	})
+
+	t.Run("skips is_alt legs while syncing primary legs", func(t *testing.T) {
+		t.Parallel()
+		now := time.Date(2026, 11, 8, 11, 0, 0, 0, time.UTC)
+		kickoff := now.Add(2 * time.Hour)
+		store, ada, week, game, slip := seedLockedLegTestFixture(t, now, kickoff)
+		require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipOpen))
+
+		primaryLeg, err := store.CreateLeg(ctx, db.Leg{
+			SlipID:     slip.ID,
+			UserID:     ada.ID,
+			GameID:     &game.ID,
+			MarketType: "TOTAL",
+			Selection:  "Over 42.5",
+			Side:       new("OVER"),
+			Line:       new(42.5),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+
+		altLeg, err := store.CreateLeg(ctx, db.Leg{
+			SlipID:     slip.ID,
+			UserID:     ada.ID,
+			GameID:     &game.ID,
+			MarketType: "PASS_YDS",
+			Selection:  "Josh Allen Over 199.5 Pass Yds",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("OVER"),
+			Line:       new(199.5),
+			IsAlt:      true,
+			Odds:       -240,
+		})
+		require.NoError(t, err)
+
+		multiTDLeg, err := store.CreateLeg(ctx, db.Leg{
+			SlipID:     slip.ID,
+			UserID:     ada.ID,
+			GameID:     &game.ID,
+			MarketType: "ANYTIME_TD",
+			Selection:  "Josh Allen 2+ TDs",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			Side:       new("YES"),
+			Line:       new(1.5),
+			IsAlt:      true,
+			Odds:       350,
+		})
+		require.NoError(t, err)
+
+		svc := New(Deps{
+			Store:  store,
+			Now:    func() time.Time { return now },
+			Logger: zerolog.Nop(),
+		})
+
+		_, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: "TOTAL",
+				Side:       "OVER",
+				Line:       new(44.5),
+				Price:      -108,
+				Link:       new("https://sportsbook.draftkings.com/o/total"),
+				FetchedAt:  now,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: "TOTAL",
+				Side:       "OVER",
+				Line:       new(44.5),
+				Price:      -108,
+				Link:       new("https://sportsbook.fanduel.com/o/total"),
+				FetchedAt:  now,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: "PASS_YDS",
+				Team:       "BUF",
+				PlayerName: "Josh Allen",
+				Side:       "OVER",
+				Line:       new(255.5),
+				Price:      -110,
+				Link:       new("https://sportsbook.draftkings.com/o/pass"),
+				FetchedAt:  now,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: "PASS_YDS",
+				Team:       "BUF",
+				PlayerName: "Josh Allen",
+				Side:       "OVER",
+				Line:       new(255.5),
+				Price:      -110,
+				Link:       new("https://sportsbook.fanduel.com/o/pass"),
+				FetchedAt:  now,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: "ANYTIME_TD",
+				Team:       "BUF",
+				PlayerName: "Josh Allen",
+				Side:       "YES",
+				Line:       nil,
+				Price:      115,
+				Link:       new("https://sportsbook.draftkings.com/o/atd"),
+				FetchedAt:  now,
+			},
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: "ANYTIME_TD",
+				Team:       "BUF",
+				PlayerName: "Josh Allen",
+				Side:       "YES",
+				Line:       nil,
+				Price:      115,
+				Link:       new("https://sportsbook.fanduel.com/o/atd"),
+				FetchedAt:  now,
+			},
+		}, nil, now, false)
+		require.NoError(t, err)
+
+		gotPrimary, err := store.LegByID(ctx, primaryLeg.ID)
+		require.NoError(t, err)
+		require.NotNil(t, gotPrimary.Line)
+		assert.InDelta(t, 44.5, *gotPrimary.Line, 1e-9)
+		assert.Equal(t, "Over 44.5", gotPrimary.Selection)
+
+		gotAlt, err := store.LegByID(ctx, altLeg.ID)
+		require.NoError(t, err)
+		require.NotNil(t, gotAlt.Line)
+		assert.InDelta(t, 199.5, *gotAlt.Line, 1e-9)
+		assert.Equal(t, "Josh Allen Over 199.5 Pass Yds", gotAlt.Selection)
+		assert.True(t, gotAlt.IsAlt)
+
+		gotMultiTD, err := store.LegByID(ctx, multiTDLeg.ID)
+		require.NoError(t, err)
+		require.NotNil(t, gotMultiTD.Line)
+		assert.InDelta(t, 1.5, *gotMultiTD.Line, 1e-9)
+		assert.Equal(t, "Josh Allen 2+ TDs", gotMultiTD.Selection)
+		assert.True(t, gotMultiTD.IsAlt)
+	})
 }

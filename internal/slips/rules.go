@@ -1229,9 +1229,15 @@ func checkKickoff(
 
 // pickChanged reports whether an edit changed the pick itself. Odds-only edits
 // and board-synced line/price updates on the same canonical selection preserve
-// votes; changing the player, team, market, side, or custom OTHER pick clears
-// them.
+// votes; changing the player, team, market, side, is_alt flag, alt rung, or
+// custom OTHER pick clears them.
 func pickChanged(before, after db.Leg) bool {
+	if before.IsAlt != after.IsAlt {
+		return true
+	}
+	if (before.IsAlt || after.IsAlt) && !db.SameLine(before.Line, after.Line) {
+		return true
+	}
 	exactSamePick := sameText(before.GameID, after.GameID) &&
 		before.MarketType == after.MarketType &&
 		before.Selection == after.Selection &&
