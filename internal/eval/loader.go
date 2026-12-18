@@ -218,6 +218,7 @@ type canonicalGroup struct {
 type rosterLookupEntry struct {
 	athleteID string
 	position  string
+	team      string
 }
 
 func buildCanonicalLegs(
@@ -228,6 +229,8 @@ func buildCanonicalLegs(
 ) []analyzer.Leg {
 	rosterIdx := indexRosterPlayers(rosterPlayers)
 	groups := make(map[canonicalKey]*canonicalGroup, len(rows))
+	homeTeam := strings.ToUpper(strings.TrimSpace(game.HomeTeam))
+	awayTeam := strings.ToUpper(strings.TrimSpace(game.AwayTeam))
 
 	for _, row := range rows {
 		prob := parlay.ImpliedProb(row.Price)
@@ -254,6 +257,7 @@ func buildCanonicalLegs(
 			if entry, ok := lookupRosterPlayer(rosterIdx, normPlayer, team); ok {
 				playerID = entry.athleteID
 				position = entry.position
+				team = backfillPropTeam(team, market, entry.team, homeTeam, awayTeam)
 			}
 		}
 
@@ -353,6 +357,16 @@ func buildCanonicalLegs(
 	return legs
 }
 
+func backfillPropTeam(team, market, entryTeam, homeTeam, awayTeam string) string {
+	if team != "" || market == "TOTAL" || entryTeam == "" {
+		return team
+	}
+	if entryTeam == homeTeam || entryTeam == awayTeam {
+		return entryTeam
+	}
+	return team
+}
+
 func compareCanonicalKeys(a, b canonicalKey) int {
 	if c := cmp.Compare(a.market, b.market); c != 0 {
 		return c
@@ -385,11 +399,12 @@ func indexRosterPlayers(players []db.RosterPlayer) map[string]rosterLookupEntry 
 		if norm == "" || p.AthleteID == "" {
 			continue
 		}
+		team := strings.ToUpper(strings.TrimSpace(p.Team))
 		entry := rosterLookupEntry{
 			athleteID: p.AthleteID,
 			position:  p.Position,
+			team:      team,
 		}
-		team := strings.ToUpper(strings.TrimSpace(p.Team))
 		if team != "" {
 			idx[norm+"|"+team] = entry
 		}
@@ -429,6 +444,12 @@ func lookupQuoteHold(game analyzer.Game, leg analyzer.Leg) float64 {
 	}
 	if q, ok := game.Quotes[key]; ok {
 		return q.HoldPct
+	}
+	if key.Team != "" {
+		key.Team = ""
+		if q, ok := game.Quotes[key]; ok {
+			return q.HoldPct
+		}
 	}
 	return 0
 }

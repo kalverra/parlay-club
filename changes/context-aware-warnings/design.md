@@ -399,7 +399,7 @@ clear inputs and no schema or API changes)
 Risk: low (offline read-only CLI and report calculations with strong unit test coverage in `internal/eval/eval_test.go`,
 preserving JSON shapes and falling back safely on degenerate synthetic marginals)
 
-- [ ] Backfill missing `Team` from `rosterLookupEntry` (scoped to the game's home/away teams) inside
+- [x] Backfill missing `Team` from `rosterLookupEntry` (scoped to the game's home/away teams) inside
       `buildCanonicalLegs` in `internal/eval/loader.go` with empty-team quote-hold fallback in `lookupQuoteHold`, and
       add regression tests in `internal/eval/eval_test.go` verifying Parlay/Odds API prop deduplication and
       `same_team`/`opp` classification.
