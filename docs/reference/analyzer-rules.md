@@ -203,9 +203,9 @@ whether every named leg is in one game.
 | Green | `shootout_stack` | A passing `OVER`, a same-team receiving `OVER`, and the game total `OVER` |
 | Green | `clock_drain_stack` | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
 
-Red findings cost the Parlay grade. Yellow is a heads-up about a crowded or book-restricted build. Green marks legs that
-move together, and the first Green finding in each game appends "Books know these move together, so same-game payouts
-come in lower than the straight math."
+Red findings cost the Parlay grade. Yellow is a heads-up about a crowded, book-restricted, or pre-kickoff injury or
+weather build. Green marks legs that move together, and the first Green finding in each game appends "Books know these
+move together, so same-game payouts come in lower than the straight math."
 
 `book_refuses` covers duplicate selections, opposite sides of the same market, same-team `ML` plus `SPREAD`, an `ML`
 beside the opponent's favorite `SPREAD`, and mutually exclusive `TEAM_TOTAL`s against the game `TOTAL`.

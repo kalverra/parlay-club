@@ -297,6 +297,9 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 				bothWon := wonI && wonJ
 				seenCode := make(map[lintKey]bool, len(findings))
 				for _, f := range findings {
+					if len(f.LegIDs) < 2 {
+						continue
+					}
 					if f.Severity != analyzer.LintRed && f.Severity != analyzer.LintYellow &&
 						f.Severity != analyzer.LintGreen {
 						continue

@@ -407,3 +407,7 @@ preserving JSON shapes and falling back safely on degenerate synthetic marginals
       including `LintYellow`) to measure correlation lift against empirical marginals `HitA * HitB` (falling back to
       `expectedSum / n` when `indep` is `0` or `1`), and add tests in `internal/eval/eval_test.go` verifying skewed
       marginal hit rates do not produce spurious discoveries while true correlations still surface.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

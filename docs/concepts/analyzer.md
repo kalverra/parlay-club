@@ -283,8 +283,8 @@ Run the CLI against a read-only SQLite copy (`db.OpenReadOnly`) with
 - **Parlay grades (A–F)**: deterministic per-week PCG-seeded 2–6 leg synthetic parlays (excluding duplicate or
   opposite-side legs) graded by `ReviewSlip`, reporting slips, hit %, average payout, average ticket hold %, Units P/L,
   and ROI %.
-- **Linter correlation**: empirical joint hit % vs. independent `P(A) * P(B)` and directional lift for 2-leg same-game
-  pairs that trigger Red or Green `Lint` codes.
+- **Linter correlation**: empirical joint hit % vs. marginal `HitA * HitB` (fallback `P(A) * P(B)`) and directional lift
+  for 2-leg same-game pairs triggering Red, Yellow, or Green `Lint` codes (skipping single-leg findings).
 - **Pair correlation discovery**: structural same-game market-pair archetypes meeting `--min-samples` (default `30`)
   whose 95% Wilson CI excludes zero lift, grouped into candidate Red conflicts and Green stacks with linter coverage.
 - **Weekly policy backtesting**: deterministic closing-odds parlay simulations across the core 2–3 leg builds (2-leg

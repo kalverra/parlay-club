@@ -1783,6 +1783,61 @@ func TestEvaluateSlateLinterCorrelationsYellowAndMarginalBaseline(t *testing.T) 
 	assert.InDelta(t, 12.5, found.LiftPct, 1e-6)
 }
 
+func TestEvaluateSlateLinterCorrelationsSkipsSingleLegYellow(t *testing.T) {
+	t.Parallel()
+
+	// Severe outdoor wind triggers single-leg Yellow weather_over on TOTAL OVER,
+	// but not on RUSH_YDS OVER. It must not be attributed to the pair in LinterCorrelations.
+	wind := 25.0
+	game := eval.EvaluatedGame{
+		Game: analyzer.Game{
+			ID:      "g-wind",
+			Home:    "BUF",
+			Away:    "MIA",
+			Started: false,
+			Weather: &analyzer.Weather{WindMPH: wind},
+		},
+		Legs: []eval.EvaluatedLeg{
+			{
+				GameID: "g-wind",
+				Leg: analyzer.Leg{
+					ID: 1, GameID: "g-wind", Market: "TOTAL", Side: "OVER",
+					Line: new(44.5), Odds: -110,
+				},
+				Result: parlay.Won,
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			},
+			{
+				GameID: "g-wind",
+				Leg: analyzer.Leg{
+					ID: 2, GameID: "g-wind", Market: "RUSH_YDS", Team: "BUF",
+					PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
+					Side: "OVER", Line: new(65.5), Odds: -110,
+				},
+				Result: parlay.Won,
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			},
+		},
+	}
+
+	// Precondition: Lint actually fires single-leg yellow weather_over on this pair.
+	var sawSingleLegWeather bool
+	for _, f := range analyzer.Lint(
+		[]analyzer.Leg{game.Legs[0].Leg, game.Legs[1].Leg},
+		map[string]analyzer.Game{game.Game.ID: game.Game},
+	) {
+		if f.Code == "weather_over" && f.Severity == analyzer.LintYellow && len(f.LegIDs) == 1 {
+			sawSingleLegWeather = true
+		}
+	}
+	require.True(t, sawSingleLegWeather, "expected single-leg yellow weather_over precondition")
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: []eval.EvaluatedGame{game}})
+	for _, row := range report.LinterCorrelations {
+		assert.NotEqual(t, "weather_over", row.Code, "single-leg yellow weather_over must be skipped")
+	}
+}
+
 func TestParlayGradeSummaryMathAndDeterminism(t *testing.T) {
 	t.Parallel()
 
