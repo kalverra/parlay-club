@@ -2090,9 +2090,7 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 			lineVal = &parsed
 		}
 	}
-	if market == "ANYTIME_TD" && lineVal != nil && db.TDTarget(lineVal) >= 2 {
-		isAlt = true
-	}
+	isAlt = db.NormalizeLegAlt(db.Leg{MarketType: market, Line: lineVal, IsAlt: isAlt}).IsAlt
 	selection := strings.TrimSpace(query.Get("selection"))
 	if selection == "" {
 		selection = db.BuildLegSelection(market, team, playerName, side, lineVal)
@@ -2642,8 +2640,10 @@ func researchLineText(line *float64) string {
 	return formatNumber(*line)
 }
 
-// betSelectionHref builds a per-bet URL rooted at base from a SelectionKey.
-// Line and price stay out of the URL so a shared link survives line drift.
+// betSelectionHrefWithLine builds a per-bet URL rooted at base from a
+// SelectionKey. Primary links leave the line and price out so a shared link
+// survives line drift. Alt and multi-TD links carry the exact line so they
+// resolve their rung.
 func betSelectionHrefWithLine(
 	base string,
 	sel db.SelectionKey,

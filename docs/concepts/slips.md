@@ -7,7 +7,7 @@ tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value,
 budget:
   max_lines: 725
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, the player market table, pick board, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
+  reason: Covers the full slip lifecycle, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
 ---
 
 # Slips
@@ -292,18 +292,18 @@ page. The dock is only on this screen; the hub keeps its panel and banner.
 pick board filters the week's games for the active slip using `slips.FilterGamesForSlip`. Games outside the slip's scope
 are omitted from the slate, window chips, and detail drilldowns. `db.CurrentOdds` (applied by `Store.OddsForWeek` and
 `Store.OddsForGame`) drops rows from older odds syncs at the storage seam, then `board.BuildDualBook` folds one primary
-row per selection (keeping Grade view, highlights, optimizer, and Research Explorer primary-only), while
-`board.BuildDualBookWithAlts` tucks exact-line DK ∩ FD alternate ladders and 2+/3+ TDs inside a `<details>` drawer under
-each player's primary row on Category/Player views and Player Lines (with an always-visible picked-alt bar and one-tap
-add/swap/remove with `is_alt=1`), keeping only selections quoted by **both** DraftKings and FanDuel so every pickable
-line is exportable on both books. Rather than averaging differing lines into a median, it populates `DK` and `FD` quotes
-and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings or FanDuel, defaulting to
-FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards, option buttons, the pick
-tray, slip legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge ordered with the viewer's
-`homeBook` first (e.g., DK 68.5 (-111) · FD 66.5 (-115)). A game that has kicked off is left out and counted. Each row
-carries its game, market, team, player, the roster athlete ID and position, side, line, price, display text, a category,
-and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`,
-`TrayDriftNote`) when bound to a viewer leg.
+row per selection (keeping Grade view, highlights, optimizer, and Research Explorer primary-only). Category and Player
+views and Player Lines also tuck exact-line DK ∩ FD alternate ladders and 2+/3+ TDs in a drawer under each player's
+primary row, with a picked-alt bar that stays visible when the drawer is closed (see
+[the routes](../reference/routes.md#pick-board)). The board keeps only selections quoted by **both** DraftKings and
+FanDuel so every pickable line is exportable on both books. Rather than averaging differing lines into a median, it
+populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
+or FanDuel, defaulting to FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards,
+option buttons, the pick tray, slip legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge
+ordered with the viewer's `homeBook` first (e.g., DK 68.5 (-111) · FD 66.5 (-115)). A game that has kicked off is left
+out and counted. Each row carries its game, market, team, player, the roster athlete ID and position, side, line, price,
+display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`,
+`BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the search
 text and the kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags

@@ -207,15 +207,17 @@ slip outside every group is 404.
 | `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`. |
 | `GET /slips/{id}/events`                   | Live updates for the slip and its week; optional `?mode=pick` on an `OPEN` pick board | `text/event-stream`; see below. |
 
-The leg form takes `market_type`, `selection`, `team`, `player_name`, `player_id`, `side`, `line`, `odds`, and
-`game_id`. The form provides a `<datalist>` of player names (`WeekPlayerNames`) populated from the week's rosters and
-props boards. When a player market leg is saved, the handler automatically resolves `player_id` (ESPN athlete ID) and
-`team` via `ResolvePlayerMatch`. The game picker lists the week's games that have not kicked off; a past week lists them
-all and allows no game. When `selection` is blank, the handler builds the display text from the market fields. Each leg
-row on the slip panel carries an `OVER`/`UNDER` badge on O/U legs, a "Research &rarr;" link (`/research/bet` for
-upcoming non-`OTHER` legs, falling back to `/research` for kicked-off or `OTHER` legs), and `+ Add` on `OPEN` slips to
-open `GET /bets/add-sheet` (pre-kickoff `LOCKED` leg rows omit `+ Add`). An unreadable number is 422 with "Odds need to
-be a number.", "Line needs to be a number.", or a similar short message.
+The leg form takes `market_type`, `selection`, `team`, `player_name`, `player_id`, `side`, `line`, `is_alt`, `odds`, and
+`game_id`. Under `ANYTIME_TD`, a `td_tier` select (`1`, `1.5`, `2.5`) sets `line` and `is_alt`; any `ANYTIME_TD` line of
+1.5 or more is stored as `is_alt`. The binding rules for alt legs are in [Slips](../concepts/slips.md). The form
+provides a `<datalist>` of player names (`WeekPlayerNames`) populated from the week's rosters and props boards. When a
+player market leg is saved, the handler automatically resolves `player_id` (ESPN athlete ID) and `team` via
+`ResolvePlayerMatch`. The game picker lists the week's games that have not kicked off; a past week lists them all and
+allows no game. When `selection` is blank, the handler builds the display text from the market fields. Each leg row on
+the slip panel carries an `OVER`/`UNDER` badge on O/U legs, a "Research &rarr;" link (`/research/bet` for upcoming
+non-`OTHER` legs, falling back to `/research` for kicked-off or `OTHER` legs), and `+ Add` on `OPEN` slips to open
+`GET /bets/add-sheet` (pre-kickoff `LOCKED` leg rows omit `+ Add`). An unreadable number is 422 with "Odds need to be a
+number.", "Line needs to be a number.", or a similar short message.
 
 `?quick=1` turns the form into a quick add: the target becomes the game card's `#quick-add-{gameID}` element, and a
 successful `POST` answers with the `leg-added` partial instead of the slip panel.
@@ -301,13 +303,17 @@ bar (`[data-sibling-switcher]`) in the header on open, live, and graded slips—
 `GET /slips/{id}/pick` is the hub's pick action. It filters the week's games for the slip via
 `slips.FilterGamesForSlip`, so games outside the slip's scope or `slip_games` are omitted from the slate, window chips,
 and detail drilldowns. It reads the filtered games, one `OddsForWeek` read, the week's rosters, and the viewer's legs,
-then hands them to `internal/board`. `board.BuildDualBook` filters to selections quoted by both DraftKings and FanDuel,
-folds one row per selection using the viewer's home book (`draftkings` or `fanduel`, or FanDuel when unset) with no
-median line averaging, and drops games that have kicked off. `board.Slates` turns the same rows into one card per
-upcoming game for the slate, `board.StartedCount` counts the games that already kicked off for the empty state, and
-`board.Detail` shapes the open game's header, tabs, and the active tab's lines or player cards. A card is marked
-unloaded when its game has lines but no prop rows. The handler sets `Page.Wide`, so the header and main use `max-w-6xl`,
-and sets `data-live-url` for `OPEN` and `LOCKED` slips so the page opens one stream, omitting it for `GRADED` slips.
+then hands them to `internal/board`. Category and Player modes build rows with `board.BuildDualBookWithAlts`, which adds
+a tucked alt drawer per player (exact-line DK ∩ FD rungs and 2+/3+ TDs; rungs post `is_alt=1`, and
+`GET /slips/{id}/pick/swap` reads `is_alt` too). Grade mode stays on `board.BuildDualBook`. See
+[Slips](../concepts/slips.md) for the binding rules. `board.BuildDualBook` filters to selections quoted by both
+DraftKings and FanDuel, folds one row per selection using the viewer's home book (`draftkings` or `fanduel`, or FanDuel
+when unset) with no median line averaging, and drops games that have kicked off. `board.Slates` turns the same rows into
+one card per upcoming game for the slate, `board.StartedCount` counts the games that already kicked off for the empty
+state, and `board.Detail` shapes the open game's header, tabs, and the active tab's lines or player cards. A card is
+marked unloaded when its game has lines but no prop rows. The handler sets `Page.Wide`, so the header and main use
+`max-w-6xl`, and sets `data-live-url` for `OPEN` and `LOCKED` slips so the page opens one stream, omitting it for
+`GRADED` slips.
 
 The board's query contract:
 
@@ -454,21 +460,23 @@ one-sentence *"Why this line is here"* thesis, 3–5 compact driver rows, a home
 fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When the
 selection is missing or its game has kicked off, it returns an inline empty message.
 
-`GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `line` and `odds`, and
-returns HTTP `404` with a `"Bet not found"` state when the game is unknown, kicked off, or absent from the board. It
-renders: bet summary (`OVER`/`UNDER` badge, grade, odds, implied chance, `+ Add to slip`); 2-column FD vs. DK snapshot
-(`homeBook` first) and de-vig edge; the shared *"Why this line is here"* thesis and expanded drivers (usage and
-teammate-injury context for props; team EPA and injury context for game lines) above the visual player L5/opp-defense
-charts or `TeamBetContextView`; lower-fold 4-pillar breakdown and warnings with a collapsed `"Compare all N books"`
-`<details>`; and up to 5 related bets with `Research ->` and `+ Add`. Redundant *Full player sheet* and
-*Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and
+`GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `odds`. Without `line`
+(and `/research/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that
+exact rung across primary and alt rows (`board.BuildDualBookWithAlts` plus `db.SameLine`) and narrows the price snapshot
+and "Compare all N books" to that line. It returns HTTP `404` with a `"Bet not found"` state when the game is unknown,
+kicked off, or absent from the board. It renders: bet summary (`OVER`/`UNDER` badge, grade, odds, implied chance,
+`+ Add to slip`); 2-column FD vs. DK snapshot (`homeBook` first) and de-vig edge; the shared *"Why this line is here"*
+thesis and expanded drivers (usage and teammate-injury context for props; team EPA and injury context for game lines)
+above the visual player L5/opp-defense charts or `TeamBetContextView`; lower-fold 4-pillar breakdown and warnings with a
+collapsed `"Compare all N books"` `<details>`; and up to 5 related bets with `Research ->` and `+ Add`. Redundant
+*Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and
 `GET /research/players/{espnID}` remain mounted.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
-`odds`, `selection`, and `return` (`safeReturnPath`, default `/research`), returning 404 if `game_id`, `market`, or the
-game is missing or `market=OTHER`. It renders `bet-add-sheet` into `#bet-add-dialog-body` with eligible `OPEN` slips in
-`StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`), or an empty state linking to
-`/slips/new?week={weekID}`.
+`is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/research`),
+returning 404 if `game_id`, `market`, or the game is missing or `market=OTHER`. It renders `bet-add-sheet` into
+`#bet-add-dialog-body` with eligible `OPEN` slips in `StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`),
+or an empty state linking to `/slips/new?week={weekID}`.
 
 `GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
 `WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete.

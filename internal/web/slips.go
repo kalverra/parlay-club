@@ -3915,10 +3915,6 @@ func (h *slipHandlers) legFromValues(
 			v := 2.5
 			line = &v
 			isAlt = true
-		default:
-			if line != nil && db.TDTarget(line) >= 2 {
-				isAlt = true
-			}
 		}
 	}
 

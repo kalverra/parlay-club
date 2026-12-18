@@ -1361,10 +1361,8 @@ func detailChip(
 	}
 }
 
-// pickLineGroupView maps one line's sides to the template. A prop line shows a
-// short option such as "Over 245.5" because the player card already says whose
-// line it is. When one side is picked, the other side's button updates that leg
-// through PUT instead of adding a second one.
+// countPickedGroupLegs returns the ID of the last picked leg in the group,
+// primary or alt, and how many legs are picked.
 func countPickedGroupLegs(group board.LineGroup) (int64, int) {
 	var pickedID int64
 	picked := 0
@@ -1385,6 +1383,8 @@ func countPickedGroupLegs(group board.LineGroup) (int64, int) {
 	return pickedID, picked
 }
 
+// pickAltGroupViews maps a group's tucked alt rungs to the template. When the
+// slip holds exactly one leg in the group, unpicked rungs swap that leg.
 func pickAltGroupViews(
 	slipID int64,
 	alts []board.LineGroup,
@@ -1395,9 +1395,8 @@ func pickAltGroupViews(
 	homeBook string,
 	pickedID int64,
 	picked int,
-) ([]PickAltGroupView, *PickRowView) {
+) []PickAltGroupView {
 	out := make([]PickAltGroupView, 0, len(alts))
-	var pickedAlt *PickRowView
 	for _, altGroup := range alts {
 		altView := PickAltGroupView{Label: lineGroupLabel(altGroup)}
 		for _, row := range altGroup.Options {
@@ -1408,23 +1407,23 @@ func pickAltGroupViews(
 			if prop || row.IsAlt {
 				option.Text = propOptionText(row)
 			}
-			if option.PickID != 0 && pickedAlt == nil {
-				pickedCopy := option
-				pickedAlt = &pickedCopy
-			}
 			altView.Options = append(altView.Options, option)
 		}
-		if len(altView.Options) == 2 && altView.Options[0].Side == "OVER" && altView.Options[1].Side == "UNDER" {
-			altView.IsOU = true
-			if altView.Options[0].Line != "" && altView.Options[0].Line == altView.Options[1].Line {
-				altView.SharedLine = altView.Options[0].Line
-			}
+		if len(altView.Options) == 2 {
+			altView.IsOU, altView.SharedLine = overUnderPair(
+				altView.Options[0].Side, altView.Options[0].Line,
+				altView.Options[1].Side, altView.Options[1].Line,
+			)
 		}
 		out = append(out, altView)
 	}
-	return out, pickedAlt
+	return out
 }
 
+// pickLineGroupView maps one line's sides to the template. A prop line shows a
+// short option such as "Over 245.5" because the player card already says whose
+// line it is. When one side is picked, the other side's button updates that leg
+// through PUT instead of adding a second one.
 func pickLineGroupView(
 	slipID int64,
 	group board.LineGroup,
@@ -1434,24 +1433,7 @@ func pickLineGroupView(
 	canRefresh bool,
 	homeBook string,
 ) PickLineGroupView {
-	view := PickLineGroupView{Label: lineGroupLabel(group)}
-	if len(group.Options) > 0 {
-		view.ID = pickLineID(
-			group.Options[0].GameID,
-			group.Market,
-			group.Team,
-			group.Player,
-			group.Line,
-		)
-	} else if len(group.Alts) > 0 && len(group.Alts[0].Options) > 0 {
-		view.ID = pickLineID(
-			group.Alts[0].Options[0].GameID,
-			group.Market,
-			group.Team,
-			group.Player,
-			group.Line,
-		)
-	}
+	view := PickLineGroupView{Label: lineGroupLabel(group), ID: lineGroupID(group)}
 	pickedID, picked := countPickedGroupLegs(group)
 	for _, row := range group.Options {
 		option := pickRowView(slipID, row, atLimit, q, canRefresh, homeBook)
@@ -1463,11 +1445,13 @@ func pickLineGroupView(
 		}
 		view.Options = append(view.Options, option)
 	}
-	if len(view.Options) == 2 && view.Options[0].Side == "OVER" && view.Options[1].Side == "UNDER" {
-		view.IsOU = true
-		if view.Options[0].Line != "" && view.Options[0].Line == view.Options[1].Line {
-			view.SharedLine = view.Options[0].Line
-		}
+	if len(view.Options) == 2 {
+		view.IsOU, view.SharedLine = overUnderPair(
+			view.Options[0].Side, view.Options[0].Line,
+			view.Options[1].Side, view.Options[1].Line,
+		)
+	}
+	if view.IsOU {
 		for _, opt := range view.Options {
 			if opt.PickID != 0 && opt.SplitLine != "" {
 				view.SplitLine = opt.SplitLine
@@ -1483,15 +1467,14 @@ func pickLineGroupView(
 			}
 		}
 	}
-	view.Alts, view.PickedAlt = pickAltGroupViews(
+	view.Alts = pickAltGroupViews(
 		slipID, group.Alts, atLimit, q, prop, canRefresh, homeBook, pickedID, picked,
 	)
-	if len(view.Alts) > 0 {
-		if group.Market == "ANYTIME_TD" {
-			view.AltToggleLabel = "2+ / 3+ TDs"
-		} else {
-			view.AltToggleLabel = fmt.Sprintf("Alt lines (%d)", len(view.Alts))
-		}
+	view.AltToggleLabel = altToggleLabel(group.Market, len(view.Alts))
+	if group.PickedAlt != nil {
+		pickedAlt := pickRowView(slipID, *group.PickedAlt, atLimit, q, canRefresh, homeBook)
+		pickedAlt.Text = propOptionText(*group.PickedAlt)
+		view.PickedAlt = &pickedAlt
 	}
 	return view
 }
@@ -1508,8 +1491,8 @@ func lineGroupLabel(group board.LineGroup) string {
 // propOptionText is a prop side's short label inside a player card.
 func propOptionText(row board.Row) string {
 	if row.Market == "ANYTIME_TD" || row.Side == "YES" {
-		if target := db.TDTarget(row.Line); target >= 2 {
-			return strconv.Itoa(target) + "+ TDs"
+		if tier := db.MultiTDLabel(row.Line); tier != "" {
+			return tier
 		}
 		return "Yes"
 	}
@@ -2082,6 +2065,44 @@ func pickLineID(gameID, market, team, player string, line *float64) string {
 		}
 	}, key)
 	return "pick-line-" + slug
+}
+
+// lineGroupID is the DOM id of a line group. A player who only has alt rungs
+// has no primary options, so the id falls back to the first alt's game.
+func lineGroupID(group board.LineGroup) string {
+	var gameID string
+	switch {
+	case len(group.Options) > 0:
+		gameID = group.Options[0].GameID
+	case len(group.Alts) > 0 && len(group.Alts[0].Options) > 0:
+		gameID = group.Alts[0].Options[0].GameID
+	default:
+		return ""
+	}
+	return pickLineID(gameID, group.Market, group.Team, group.Player, group.Line)
+}
+
+// altToggleLabel is the text on the alt drawer's disclosure toggle.
+func altToggleLabel(market string, n int) string {
+	if n == 0 {
+		return ""
+	}
+	if market == "ANYTIME_TD" {
+		return "2+ / 3+ TDs"
+	}
+	return fmt.Sprintf("Alt lines (%d)", n)
+}
+
+// overUnderPair reports whether two sides are an Over/Under pair, and the line
+// they share when both sides read the same one.
+func overUnderPair(overSide, overLine, underSide, underLine string) (bool, string) {
+	if overSide != "OVER" || underSide != "UNDER" {
+		return false, ""
+	}
+	if overLine != "" && overLine == underLine {
+		return true, overLine
+	}
+	return true, ""
 }
 
 // pickRowView maps a built row to the template's fields.

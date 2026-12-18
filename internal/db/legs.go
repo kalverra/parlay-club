@@ -47,10 +47,21 @@ const legColumns = `
 	id, slip_id, user_id, game_id, market_type, selection, team, player_name,
 	player_id, side, line, original_line, is_alt, odds, result, graded_by, created_at`
 
+// NormalizeLegAlt returns the leg with IsAlt forced on when the pick is a
+// multi-touchdown tier (an ANYTIME_TD line that needs 2 or more TDs). Those
+// legs bind to their exact line, so every write path stores them as alt legs.
+func NormalizeLegAlt(leg Leg) Leg {
+	if leg.MarketType == "ANYTIME_TD" && leg.Line != nil && TDTarget(leg.Line) >= 2 {
+		leg.IsAlt = true
+	}
+	return leg
+}
+
 // CreateLeg adds one pick to a slip. An odds value of 0 takes DefaultLegOdds,
 // and a new leg always starts PENDING. The returned leg has its stored ID and
-// creation time.
+// creation time. Multi-TD legs are stored as alt legs (see NormalizeLegAlt).
 func (s *Store) CreateLeg(ctx context.Context, leg Leg) (Leg, error) {
+	leg = NormalizeLegAlt(leg)
 	odds := leg.Odds
 	if odds == 0 {
 		odds = DefaultLegOdds
@@ -160,6 +171,7 @@ func (s *Store) LegsForSlips(ctx context.Context, slipIDs []int64) (map[int64][]
 // UpdateLeg changes a leg's pick fields and clears any prior original_line.
 // The owner, slip, result, and graded_by stay put. A missing leg wraps ErrLegNotFound.
 func (s *Store) UpdateLeg(ctx context.Context, leg Leg) (Leg, error) {
+	leg = NormalizeLegAlt(leg)
 	result, err := s.conn().ExecContext(ctx, `
 		UPDATE legs SET
 			game_id = ?, market_type = ?, selection = ?, team = ?, player_name = ?,

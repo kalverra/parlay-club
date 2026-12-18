@@ -106,8 +106,8 @@ func FormatSelection(market, team, player, side string, line *float64) string {
 		}
 		return strings.TrimSpace(text)
 	case "ANYTIME_TD":
-		if target := TDTarget(line); target >= 2 {
-			return strings.TrimSpace(fmt.Sprintf("%s %d+ TDs", player, target))
+		if tier := MultiTDLabel(line); tier != "" {
+			return strings.TrimSpace(player + " " + tier)
 		}
 		return strings.TrimSpace(player + " Anytime TD")
 	default:
@@ -212,6 +212,16 @@ func TDTarget(line *float64) int {
 		return 1
 	}
 	return int(math.Floor(*line)) + 1
+}
+
+// MultiTDLabel names a multi-touchdown ANYTIME_TD line ("2+ TDs" for 1.5,
+// "3+ TDs" for 2.5). It returns "" for an Anytime TD (nil or low line).
+func MultiTDLabel(line *float64) string {
+	target := TDTarget(line)
+	if target < 2 {
+		return ""
+	}
+	return strconv.Itoa(target) + "+ TDs"
 }
 
 // LegSelection extracts the canonical selection key for a stored or draft leg.

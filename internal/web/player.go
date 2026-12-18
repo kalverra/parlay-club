@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -528,32 +527,18 @@ func playerResearchLineGroupView(
 ) PlayerResearchLineGroupView {
 	view := PlayerResearchLineGroupView{
 		Label: lineGroupLabel(group),
-	}
-	if len(group.Options) > 0 {
-		view.ID = pickLineID(
-			group.Options[0].GameID,
-			group.Market,
-			group.Team,
-			group.Player,
-			group.Line,
-		)
-	} else if len(group.Alts) > 0 && len(group.Alts[0].Options) > 0 {
-		view.ID = pickLineID(
-			group.Alts[0].Options[0].GameID,
-			group.Market,
-			group.Team,
-			group.Player,
-			group.Line,
-		)
+		ID:    lineGroupID(group),
 	}
 	for _, row := range group.Options {
 		view.Options = append(view.Options, playerResearchOptionView(row, returnURL, homeBook))
 	}
-	if len(view.Options) == 2 && view.Options[0].Side == "OVER" && view.Options[1].Side == "UNDER" {
-		view.IsOU = true
-		if view.Options[0].Line != "" && view.Options[0].Line == view.Options[1].Line {
-			view.SharedLine = view.Options[0].Line
-		}
+	if len(view.Options) == 2 {
+		view.IsOU, view.SharedLine = overUnderPair(
+			view.Options[0].Side, view.Options[0].Line,
+			view.Options[1].Side, view.Options[1].Line,
+		)
+	}
+	if view.IsOU {
 		for _, opt := range view.Options {
 			if opt.SplitLine != "" {
 				view.SplitLine = opt.SplitLine
@@ -566,21 +551,15 @@ func playerResearchLineGroupView(
 		for _, row := range altGroup.Options {
 			altView.Options = append(altView.Options, playerResearchOptionView(row, returnURL, homeBook))
 		}
-		if len(altView.Options) == 2 && altView.Options[0].Side == "OVER" && altView.Options[1].Side == "UNDER" {
-			altView.IsOU = true
-			if altView.Options[0].Line != "" && altView.Options[0].Line == altView.Options[1].Line {
-				altView.SharedLine = altView.Options[0].Line
-			}
+		if len(altView.Options) == 2 {
+			altView.IsOU, altView.SharedLine = overUnderPair(
+				altView.Options[0].Side, altView.Options[0].Line,
+				altView.Options[1].Side, altView.Options[1].Line,
+			)
 		}
 		view.Alts = append(view.Alts, altView)
 	}
-	if len(view.Alts) > 0 {
-		if group.Market == "ANYTIME_TD" {
-			view.AltToggleLabel = "2+ / 3+ TDs"
-		} else {
-			view.AltToggleLabel = fmt.Sprintf("Alt lines (%d)", len(view.Alts))
-		}
-	}
+	view.AltToggleLabel = altToggleLabel(group.Market, len(view.Alts))
 	return view
 }
 
@@ -614,8 +593,8 @@ func playerResearchOptionView(row board.Row, returnURL, homeBook string) PlayerR
 
 func propOptionSideLabel(row board.Row) string {
 	if row.Market == "ANYTIME_TD" || row.Side == "YES" {
-		if target := db.TDTarget(row.Line); target >= 2 {
-			return strconv.Itoa(target) + "+ TDs"
+		if tier := db.MultiTDLabel(row.Line); tier != "" {
+			return tier
 		}
 		return "Yes"
 	}
