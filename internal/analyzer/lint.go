@@ -33,8 +33,8 @@ type LintFinding struct {
 	SameGame bool // every named leg is in one game
 }
 
-// lintSameGameNote is appended to every Green finding inside one game, because
-// the books price the correlation down.
+// lintSameGameNote is appended once per game to the first Green finding inside
+// that game, because the books price the correlation down.
 const lintSameGameNote = "Books know these move together, so same-game payouts come in lower than the straight math."
 
 // Lint runs the construction rules over a slip and returns de-duplicated
@@ -45,6 +45,7 @@ func Lint(legs []Leg, games map[string]Game) []LintFinding {
 	ctx := &lintContext{
 		games:    games,
 		position: make(map[int64]int, len(legs)),
+		legGame:  make(map[int64]string, len(legs)),
 	}
 	for i, leg := range legs {
 		ctx.position[leg.ID] = i
@@ -54,6 +55,7 @@ func Lint(legs []Leg, games map[string]Game) []LintFinding {
 		if _, ok := games[leg.GameID]; !ok {
 			continue
 		}
+		ctx.legGame[leg.ID] = leg.GameID
 		ctx.legs = append(ctx.legs, leg)
 	}
 	return ctx.run()
@@ -64,6 +66,7 @@ type lintContext struct {
 	legs     []Leg
 	games    map[string]Game
 	position map[int64]int
+	legGame  map[int64]string
 }
 
 func (c *lintContext) run() []LintFinding {
@@ -250,8 +253,11 @@ func (c *lintContext) bookRefuses() []LintFinding {
 	return findings
 }
 
-// one_game_pile: three or more legs in one game.
+// one_game_pile: three or more legs in one game on a multi-game slate.
 func (c *lintContext) oneGamePile() []LintFinding {
+	if len(c.games) <= 1 {
+		return nil
+	}
 	var findings []LintFinding
 	seen := make(map[string]bool)
 	for _, leg := range c.legs {
@@ -263,10 +269,14 @@ func (c *lintContext) oneGamePile() []LintFinding {
 		if len(group) < 3 {
 			continue
 		}
+		title := "Heavy on one game"
+		if len(group) == len(c.legs) {
+			title = "Everything in one game"
+		}
 		findings = append(findings, c.finding(
 			lintOneGamePile,
 			LintYellow,
-			"Everything in one game",
+			title,
 			fmt.Sprintf("%d legs in one game: %s. One bad quarter takes them all.",
 				len(group), describe(group, mixedOwners(group))),
 			group,
@@ -450,8 +460,8 @@ func (c *lintContext) inGame(gameID string) []Leg {
 	return group
 }
 
-// finding builds one result with its legs in slip order, appends the same-game
-// note to Green findings, and leaves the de-duplication to finish.
+// finding builds one result with its legs in slip order and leaves
+// de-duplication and the per-game Green payout note to finish.
 func (c *lintContext) finding(
 	code string,
 	severity LintSeverity,
@@ -473,9 +483,6 @@ func (c *lintContext) finding(
 			break
 		}
 	}
-	if severity == LintGreen && sameGame {
-		detail += " " + lintSameGameNote
-	}
 	return LintFinding{
 		Code:     code,
 		Severity: severity,
@@ -486,8 +493,9 @@ func (c *lintContext) finding(
 	}
 }
 
-// finish de-duplicates by code and leg set, then sorts Red, Yellow, Green and
-// by first leg in slip order.
+// finish de-duplicates by code and leg set, sorts Red, Yellow, Green and by
+// first leg in slip order, and appends lintSameGameNote to the first Green
+// finding in each game.
 func (c *lintContext) finish(findings []LintFinding) []LintFinding {
 	seen := make(map[string]bool, len(findings))
 	out := findings[:0]
@@ -508,6 +516,18 @@ func (c *lintContext) finish(findings []LintFinding) []LintFinding {
 		}
 		return strings.Compare(left.Code, right.Code)
 	})
+	notedGame := make(map[string]bool)
+	for i := range out {
+		if out[i].Severity != LintGreen || !out[i].SameGame || len(out[i].LegIDs) == 0 {
+			continue
+		}
+		gameID := c.legGame[out[i].LegIDs[0]]
+		if gameID == "" || notedGame[gameID] {
+			continue
+		}
+		out[i].Detail += " " + lintSameGameNote
+		notedGame[gameID] = true
+	}
 	return out
 }
 

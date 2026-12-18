@@ -43,8 +43,24 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 
 	fixture := newSlipFixture(t, 3)
 	game := addGame(t, fixture, gameKickoff())
+	// A second game keeps the slate multi-game so three legs in one game still
+	// trigger one_game_pile and render its #lint- help bubble.
+	_, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:         "401772002",
+		WeekID:     fixture.week.ID,
+		HomeTeam:   "PHI",
+		AwayTeam:   "DAL",
+		HomeName:   "Philadelphia Eagles",
+		AwayName:   "Dallas Cowboys",
+		HomeESPNID: "21",
+		AwayESPNID: "6",
+		Kickoff:    gameKickoff().Add(time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  time.Now().UTC(),
+	})
+	require.NoError(t, err)
 	addGameOdds(t, fixture.store, game.ID)
-	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+	_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
 		{
 			GameID:     game.ID,
 			Book:       "draftkings",

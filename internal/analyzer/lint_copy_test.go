@@ -101,4 +101,6 @@ func TestLintCopyNeverLectures(t *testing.T) {
 	} {
 		assert.True(t, seen[code], "fixture should trip %s", code)
 	}
+	assertValueCopy(t, "one_game_pile all-in title", "Everything in one game")
+	assertValueCopy(t, "one_game_pile heavy title", "Heavy on one game")
 }

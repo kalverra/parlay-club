@@ -57,19 +57,28 @@ _Avoid:_ edge, +EV, edge score, value grade
 
 ## Construction linter
 
-The Red, Yellow, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as a favorite spread beside a game total Under. Yellow notes a crowded or book-restricted build, such as three legs in one game. Green marks legs that move together, such as a passing over beside a same-team receiving over. Findings name their legs and never block a pick, and every Green finding inside one game carries a note that books price the same-game payout down.
+The Red, Yellow, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as a
+favorite spread beside a game total Under. Yellow notes a crowded or book-restricted build, such as three legs in one
+game on a multi-game slate. Green marks legs that move together, such as a passing over beside a same-team receiving
+over. Findings name their legs and never block a pick, and the first Green finding in each game carries a note that
+books price the same-game payout down.
 
 _Avoid:_ slip checker, conflict engine
 
 ## Parlay grade
 
-A letter from `A` to `F`, with no plus or minus, for a whole slip. It starts from the average Price tag score of the graded legs, then moves on bloat (a long build that pays little), a ticket hold above 25%, and each Red construction finding. Unpriced legs are counted and left out of the average; a slip with no priced legs gets no parlay grade. The letter never claims a win chance.
+A letter from `A` to `F`, with no plus or minus, for a whole slip. It starts from the average Price tag score of the
+graded legs, then moves on bloat (a long build that pays little), a ticket hold above 25%, and each Red construction
+finding. Unpriced legs are counted and left out of the average; a slip with no priced legs gets no parlay grade. The
+letter never claims a win chance.
 
 _Avoid:_ ticket edge, slip EV
 
 ## Sweat pacing
 
-The shape of a slip's afternoon: its kickoffs grouped into Eastern-time windows from Thursday night through Monday night, a line counting the legs in each window, and a note for a long wait or an all-in-1-PM build. Pacing never moves a grade.
+The shape of a slip's afternoon: its kickoffs grouped into Eastern-time windows from Thursday night through Monday
+night, a line counting the legs in each window, and a note for a long wait or an all-in-1-PM build. Pacing never moves a
+grade.
 
 _Avoid:_ sweat score, kickoff score
 
@@ -83,8 +92,8 @@ _Avoid:_ model fair value, true probability
 
 ## Process vs. Outcome
 
-A post-game 2x2 classification that pairs a settled slip's one pre-kickoff Parlay grade with its `Won` or `Lost`
-result, so a good build that lost reads as variance instead of a bad pick: an `A`–`B` Parlay grade yields `Clean Hit`
-or `Tough Beat`, and a `C`–`F` Parlay grade yields `Total Bailout` or `Book Donation`. The letter comes from replaying
-the slip's pre-kickoff games and odds through the same review the slip showed before kickoff. Pushed, voided, pending,
-and ungraded entries are left unclassified.
+A post-game 2x2 classification that pairs a settled slip's one pre-kickoff Parlay grade with its `Won` or `Lost` result,
+so a good build that lost reads as variance instead of a bad pick: an `A`–`B` Parlay grade yields `Clean Hit` or
+`Tough Beat`, and a `C`–`F` Parlay grade yields `Total Bailout` or `Book Donation`. The letter comes from replaying the
+slip's pre-kickoff games and odds through the same review the slip showed before kickoff. Pushed, voided, pending, and
+ungraded entries are left unclassified.

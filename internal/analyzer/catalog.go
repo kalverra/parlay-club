@@ -289,8 +289,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintOneGamePile,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
-		Label:    "Everything in one game",
-		Rule:     "Three or more legs in one game.",
+		Label:    "Heavy on one game",
+		Rule:     "Three or more legs in one game on a multi-game slate (reads \"Everything in one game\" when every leg is in that game).",
 		Anchor:   "lint-one_game_pile",
 	},
 	{

@@ -144,7 +144,7 @@ by code and leg set drop.
 | Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points |
 | Red | `blowout_passing` | A spread at −7 or shorter plus a same-team passing or receiving yards `OVER` |
 | Red | `book_refuses` | A combination DraftKings and FanDuel reject |
-| Yellow | `one_game_pile` | Three or more legs in one game |
+| Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
 | Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
 | Yellow | `book_may_refuse` | A combination the books often restrict |
 | Green | `pass_catch_stack` | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
@@ -153,7 +153,7 @@ by code and leg set drop.
 | Green | `clock_drain_stack` | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
 
 Red findings cost the Parlay grade. Yellow is a heads-up about a crowded or book-restricted build. Green marks legs that
-move together, and every Green finding inside one game appends "Books know these move together, so same-game payouts
+move together, and the first Green finding in each game appends "Books know these move together, so same-game payouts
 come in lower than the straight math."
 
 The linter skips `OTHER` legs, legs without a game, and legs whose game is missing. A runner is a player with a rushing

@@ -10,8 +10,8 @@ tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing,
 
 ## Overview
 
-`internal/analyzer` holds the review under a slip. `GradeLeg`, `ReviewSlip`, and `Lint` are pure and deterministic:
-no I/O, no clock, no network, and no LLM calls. The same code runs on the slip panel, the pick tray, the board, the
+`internal/analyzer` holds the review under a slip. `GradeLeg`, `ReviewSlip`, and `Lint` are pure and deterministic: no
+I/O, no clock, no network, and no LLM calls. The same code runs on the slip panel, the pick tray, the board, the
 explorer, research, highlights, and the Record Book replay.
 
 `ReviewSlip` returns a `SlipReview` with one `LegReport` per leg, the `ParlayGrade`, the `SweatPacing`, and the
@@ -22,8 +22,8 @@ or banner shows is written in the analyzer; the web layer only maps fields to te
 and anchor. `/docs/grading` renders that slice, so the guide and the engine cannot drift apart. Anchors are
 `#hit-chance`, `#value-grade`, `#parlay-grade`, `#sweat-pacing`, and `#lint-<code>`.
 
-There is no separate model, grading engine interface, or probability artifact. Every grade comes from the market
-prices in `db.CurrentOdds` and the plain Go rules below.
+There is no separate model, grading engine interface, or probability artifact. Every grade comes from the market prices
+in `db.CurrentOdds` and the plain Go rules below.
 
 ## How the review sees a slip
 
@@ -39,13 +39,13 @@ prices in `db.CurrentOdds` and the plain Go rules below.
 - **Sharp benchmarks**: `Game.Sharp` maps a `SharpKey` (`MarketType`, `Team`, normalized `PlayerName`, `Side`) and
   `Game.SharpByLine` maps a `SharpLineKey` (`SharpKey` plus line key) to a de-vigged `SharpQuote`. Books are tiered:
   **Tier 1** (`Pinnacle`, `Circa`, `Bookmaker`), **Tier 2** (`LowVig`, `BetOnline`), **Tier 3** (consensus across three
-  or more traditional books at the exact line), and **Tier 4** (same-book two-way Power de-vig). DFS apps and
-  exchanges stay out of consensus.
+  or more traditional books at the exact line), and **Tier 4** (same-book two-way Power de-vig). DFS apps and exchanges
+  stay out of consensus.
 - **Market quotes**: `Game.Quotes` maps the same `SharpLineKey` to a `MarketQuote` from `BuildMarketQuotes`, with the
   median raw implied chance across traditional books, the median two-way hold at that line, and the book count.
 - **Kickoffs**: `Game.Kickoff` sets the pacing window. A zero kickoff is skipped.
-- Weather, injuries, and nflverse EPA stay as facts for research and the board's matchup and injury badges. They do
-  not move a grade.
+- Weather, injuries, and nflverse EPA stay as facts for research and the board's matchup and injury badges. They do not
+  move a grade.
 - When a finding's legs belong to more than one person, the copy names each owner.
 
 ## Hit chance
@@ -92,9 +92,9 @@ and a test holds `Score == 90 + Σ Rows.Impact`.
 Price tags use three cutpoints: `Good Price` 88–100, `Fair Price` 85–87, and `Rip Off` 84 or below.
 
 `Verdict` comes from a Go table keyed by the tag and the row with the largest absolute impact. A chalk-driven `Rip Off`
-reads "Expensive insurance. Pays almost nothing and can still sink you." A `key_good_side` `Good Price` reads "Right side
-of the key. Love the number." `Facts()` returns up to three non-zero rows by absolute impact, or the informational row
-when none moved the score; the receipt renders those.
+reads "Expensive insurance. Pays almost nothing and can still sink you." A `key_good_side` `Good Price` reads "Right
+side of the key. Love the number." `Facts()` returns up to three non-zero rows by absolute impact, or the informational
+row when none moved the score; the receipt renders those.
 
 Win probability is not in the score. A fair `+250` prop at 4.5% hold gets `Good Price`, and a `−500` favorite gets
 `Rip Off` on the chalk tax alone. The tag is standalone: it stays the same when the leg joins a slip, and the ticket's
@@ -103,13 +103,13 @@ own read lives in the Parlay grade.
 ### Price against the market
 
 With three or more books, the leg's implied chance is compared with `MedianImplied`. Two or more points better is `+4`,
-one or more is `+2`, one or more worse is `−2`, and two or more worse is `−5`. With fewer than three books, or no
-quote, `price_thin` appears and the price does not move the score.
+one or more is `+2`, one or more worse is `−2`, and two or more worse is `−5`. With fewer than three books, or no quote,
+`price_thin` appears and the price does not move the score.
 
 ### Hold baselines
 
-Measured hold wins when the market quoted both sides at the leg's line. Otherwise the row uses a baseline and labels
-the number "(est.)".
+Measured hold wins when the market quoted both sides at the leg's line. Otherwise the row uses a baseline and labels the
+number "(est.)".
 
 | Markets | Baseline hold |
 | ------- | ------------- |
@@ -141,12 +141,12 @@ Bloat reads the legs' own prices, never a same-game discount: `m = ticket_dec^(1
 standard legs: "7 legs for 3.8×. That pays like 2 standard legs."
 
 Vig stack is `1 − Π(fair_i × dec_i)`, using each leg's no-vig chance or its baseline-hold estimate, and the detail
-counts the legs at 8% hold or more. Same-game pricing is not modeled; the linter's same-game note tells people books
-cut those payouts.
+counts the legs at 8% hold or more. Same-game pricing is not modeled; the linter's same-game note tells people books cut
+those payouts.
 
-`Ungraded` counts legs without a Price tag; the receipt says "1 leg has no price yet" and the rest still grade. A
-slip with no graded legs gets no Parlay letter and no rows. Letters use the slip bands (`A` 85–100, `B` 73–84, `C` 60–72,
-`D` 48–59, and `F` below 48), and `Verdict` keys off the letter and the largest non-average, non-floor row.
+`Ungraded` counts legs without a Price tag; the receipt says "1 leg has no price yet" and the rest still grade. A slip
+with no graded legs gets no Parlay letter and no rows. Letters use the slip bands (`A` 85–100, `B` 73–84, `C` 60–72, `D`
+48–59, and `F` below 48), and `Verdict` keys off the letter and the largest non-average, non-floor row.
 
 ## Sweat pacing
 
@@ -185,7 +185,7 @@ whether every named leg is in one game.
 | Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points |
 | Red | `blowout_passing` | A spread at −7 or shorter plus a same-team passing or receiving yards `OVER` |
 | Red | `book_refuses` | A combination DraftKings and FanDuel reject |
-| Yellow | `one_game_pile` | Three or more legs in one game |
+| Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
 | Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
 | Yellow | `book_may_refuse` | A combination the books often restrict |
 | Green | `pass_catch_stack` | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
@@ -194,13 +194,14 @@ whether every named leg is in one game.
 | Green | `clock_drain_stack` | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
 
 Red findings cost the Parlay grade. Yellow is a heads-up about a crowded or book-restricted build. Green marks legs that
-move together, and every Green finding inside one game appends "Books know these move together, so same-game payouts
+move together, and the first Green finding in each game appends "Books know these move together, so same-game payouts
 come in lower than the straight math."
 
 `book_refuses` covers duplicate selections, opposite sides of the same market, same-team `ML` plus `SPREAD`, an `ML`
-beside the opponent's favorite `SPREAD`, and mutually exclusive `TEAM_TOTAL`s against the game `TOTAL`. `book_may_refuse`
-covers same-player inverse prop pairs on opposite sides, duplicate player-market milestones, and `KICKER_PTS` beside a
-game or team total. `CheckComboConflict` keeps the same predicates and signature for the pick board's inline note.
+beside the opponent's favorite `SPREAD`, and mutually exclusive `TEAM_TOTAL`s against the game `TOTAL`.
+`book_may_refuse` covers same-player inverse prop pairs on opposite sides, duplicate player-market milestones, and
+`KICKER_PTS` beside a game or team total. `CheckComboConflict` keeps the same predicates and signature for the pick
+board's inline note.
 
 > Favorite and the under: BUF −7.5 wants a favorite runaway, but Under 37.5 wants a quiet game. They cannot both be
 > right.
@@ -208,13 +209,13 @@ game or team total. `CheckComboConflict` keeps the same predicates and signature
 > Everything in one game: 3 legs in one game: BUF −3, Josh Allen Over 245.5 Pass Yds, and De'Von Achane Over 55.5 Rush
 > Yds. One bad quarter takes them all.
 
-Findings de-duplicate by code and leg set, then sort Red, Yellow, then Green, and by first leg in slip order. The
-linter skips `OTHER` legs, legs without a game, and legs whose game is missing.
+Findings de-duplicate by code and leg set, then sort Red, Yellow, then Green, and by first leg in slip order. The linter
+skips `OTHER` legs, legs without a game, and legs whose game is missing.
 
 ## Fair reference
 
-`ResolveFairRef` returns the de-vigged market probability for a leg's exact selection and line. Every hit chance uses
-it when it exists.
+`ResolveFairRef` returns the de-vigged market probability for a leg's exact selection and line. Every hit chance uses it
+when it exists.
 
 | Order | `FairSource` | Source | Notes |
 | ----- | ------------ | ------ | ----- |
@@ -245,8 +246,8 @@ Pushed, voided, pending, and ungraded entries return the zero value.
 
 ## Where the codes show up
 
-Every surface reads the same structs. The slip panel and tray render both pills with their receipts, the Parlay
-card with its signed rows, the pacing line, and the Construction review banners. The board, explorer, research, and
+Every surface reads the same structs. The slip panel and tray render both pills with their receipts, the Parlay card
+with its signed rows, the pacing line, and the Construction review banners. The board, explorer, research, and
 highlights render the same leg pills; highlights keep `Good Price` legs and drop candidates that add a Red finding. The
 Record Book replays settled slips through `internal/replay` and reads the Parlay letter for Process vs. Outcome.
 

@@ -1,6 +1,7 @@
 package analyzer_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -130,7 +131,7 @@ func TestLintRedRules(t *testing.T) {
 func TestLintYellowRules(t *testing.T) {
 	t.Parallel()
 
-	t.Run("three legs in one game", func(t *testing.T) {
+	t.Run("three legs in one game on a multi-game slate", func(t *testing.T) {
 		t.Parallel()
 		legs := []analyzer.Leg{
 			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.0), -110),
@@ -142,7 +143,42 @@ func TestLintYellowRules(t *testing.T) {
 		}
 		finding := findLint(t, analyzer.Lint(legs, games()), "one_game_pile")
 		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, "Everything in one game", finding.Title)
 		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
+	})
+
+	t.Run("three legs in one game with legs elsewhere", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.0), -110),
+			withPlayerID(leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(
+				leg(3, "Adam", "buf-mia", "RUSH_YDS", "MIA", "De'Von Achane", "OVER", new(55.5), -110),
+				"achane",
+			),
+			leg(4, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(3.0), -110),
+		}
+		finding := findLint(t, analyzer.Lint(legs, games()), "one_game_pile")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, "Heavy on one game", finding.Title)
+		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
+		assert.Contains(t, finding.Detail, "3 legs in one game:")
+	})
+
+	t.Run("one-game slate skips one_game_pile", func(t *testing.T) {
+		t.Parallel()
+		oneGame := map[string]analyzer.Game{
+			"buf-mia": {ID: "buf-mia", Home: "MIA", Away: "BUF"},
+		}
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.0), -110),
+			withPlayerID(leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(
+				leg(3, "Adam", "buf-mia", "RUSH_YDS", "MIA", "De'Von Achane", "OVER", new(55.5), -110),
+				"achane",
+			),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, oneGame), "one_game_pile"))
 	})
 
 	t.Run("touchdown cluster", func(t *testing.T) {
@@ -217,6 +253,49 @@ func TestLintGreenRules(t *testing.T) {
 			leg(2, "Adam", "buf-mia", "ANYTIME_TD", "BUF", "Keon Coleman", "YES", nil, 180),
 		}
 		assert.False(t, hasLint(analyzer.Lint(legs, games()), "fav_rb_td"))
+	})
+
+	t.Run("same-game note appears once per game on green findings", func(t *testing.T) {
+		t.Parallel()
+		const note = "Books know these move together"
+		legs := []analyzer.Leg{
+			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(275.5), -110), "allen"),
+			withPlayerID(
+				leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(64.5), -110),
+				"coleman",
+			),
+			leg(3, "Adam", "buf-mia", "TOTAL", "", "", "OVER", new(49.5), -110),
+			withPlayerID(leg(4, "Adam", "dal-phi", "PASS_YDS", "DAL", "Dak Prescott", "OVER", new(255.5), -110), "dak"),
+			withPlayerID(
+				leg(5, "Adam", "dal-phi", "REC_YDS", "DAL", "CeeDee Lamb", "OVER", new(84.5), -110),
+				"lamb",
+			),
+		}
+		findings := analyzer.Lint(legs, games())
+		var bufNotes, dalNotes int
+		var bufGreen, dalGreen int
+		for _, finding := range findings {
+			if finding.Severity != analyzer.LintGreen || !finding.SameGame {
+				continue
+			}
+			hasNote := strings.Contains(finding.Detail, note)
+			if finding.LegIDs[0] <= 3 {
+				bufGreen++
+				if hasNote {
+					bufNotes++
+				}
+			}
+			if finding.LegIDs[0] >= 4 {
+				dalGreen++
+				if hasNote {
+					dalNotes++
+				}
+			}
+		}
+		assert.Equal(t, 2, bufGreen, "buf-mia should emit pass_catch_stack and shootout_stack: %v", lintCodes(findings))
+		assert.Equal(t, 1, bufNotes, "buf-mia should carry the same-game note once: %v", lintCodes(findings))
+		assert.Equal(t, 1, dalGreen, "dal-phi should emit pass_catch_stack: %v", lintCodes(findings))
+		assert.Equal(t, 1, dalNotes, "dal-phi should carry its own same-game note: %v", lintCodes(findings))
 	})
 
 	t.Run("shootout stack", func(t *testing.T) {
