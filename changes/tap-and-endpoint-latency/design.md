@@ -296,7 +296,7 @@ well, while production refresh bursts confirm real-world stall reduction)
       `slow sqlite tx` logs, label `internal/db` and `internal/refresh` transaction callers, and chunk standalone
       `Store.UpsertOdds` calls into 250-row batches with unit tests covering batching, outer-tx atomicity, and slow-tx
       log fields.
-- [ ] Add a context-aware write gate (`writeSem` of capacity 1) in `internal/refresh` around background DB write
+- [x] Add a context-aware write gate (`writeSem` of capacity 1) in `internal/refresh` around background DB write
       transactions so concurrent ESPN/odds workers fetch HTTP in parallel but serialize SQLite writes, with a `-race`
       stress test verifying concurrent refreshes and foreground reads succeed without `SQLITE_BUSY` or deadline errors.
 - [ ] Replace global `txOddsDirty` invalidation with week-scoped `oddsCache` invalidation (`invalidateWeeks` for

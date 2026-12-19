@@ -83,19 +83,21 @@ func (s *Service) syncScoreboard(ctx context.Context, now time.Time) (bool, erro
 
 	changed := false
 	var changedWeeks []int64
-	err = s.store.TxNamed(ctx, "sync_scoreboard", func(tx *db.Store) error {
-		for _, b := range boards {
-			weekChanged, weekID, err := upsertScoreboard(ctx, tx, b, now)
-			if err != nil {
-				return err
+	err = s.withWriteLock(ctx, func() error {
+		return s.store.TxNamed(ctx, "sync_scoreboard", func(tx *db.Store) error {
+			for _, b := range boards {
+				weekChanged, weekID, err := upsertScoreboard(ctx, tx, b, now)
+				if err != nil {
+					return err
+				}
+				if weekChanged {
+					changed = true
+					changedWeeks = append(changedWeeks, weekID)
+				}
 			}
-			if weekChanged {
-				changed = true
-				changedWeeks = append(changedWeeks, weekID)
-			}
-		}
 
-		return tx.RecordSync(ctx, ScoreboardSource, now, nil)
+			return tx.RecordSync(ctx, ScoreboardSource, now, nil)
+		})
 	})
 	if err != nil {
 		return changed, err
@@ -229,21 +231,23 @@ func (s *Service) syncWeather(ctx context.Context, game db.Game, now time.Time) 
 	}
 
 	changed := false
-	err = s.store.TxNamed(ctx, "set_game_weather", func(tx *db.Store) error {
-		weatherChanged, err := tx.SetGameWeather(
-			ctx,
-			game.ID,
-			forecast.TempF,
-			forecast.WindMPH,
-			forecast.WindGustMPH,
-			forecast.PrecipIN,
-			now,
-		)
-		if err != nil {
-			return err
-		}
-		changed = weatherChanged
-		return tx.RecordSync(ctx, WeatherSource(game.ID), now, nil)
+	err = s.withWriteLock(ctx, func() error {
+		return s.store.TxNamed(ctx, "set_game_weather", func(tx *db.Store) error {
+			weatherChanged, err := tx.SetGameWeather(
+				ctx,
+				game.ID,
+				forecast.TempF,
+				forecast.WindMPH,
+				forecast.WindGustMPH,
+				forecast.PrecipIN,
+				now,
+			)
+			if err != nil {
+				return err
+			}
+			changed = weatherChanged
+			return tx.RecordSync(ctx, WeatherSource(game.ID), now, nil)
+		})
 	})
 	if err != nil {
 		return changed, err
@@ -541,31 +545,33 @@ func (s *Service) commitWeekLinesEnrich(
 	}
 
 	changed := false
-	err = s.store.TxNamed(ctx, "write_odds_lines_enrich", func(tx *db.Store) error {
-		for gameID, eventID := range matches {
-			game, ok := byID[gameID]
-			if !ok || game.OddsEventID != nil {
-				continue
+	err = s.withWriteLock(ctx, func() error {
+		return s.store.TxNamed(ctx, "write_odds_lines_enrich", func(tx *db.Store) error {
+			for gameID, eventID := range matches {
+				game, ok := byID[gameID]
+				if !ok || game.OddsEventID != nil {
+					continue
+				}
+				matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
+				if err != nil {
+					return err
+				}
+				changed = changed || matchChanged
 			}
-			matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
-			if err != nil {
-				return err
+			if len(merged) > 0 {
+				rowsChanged, err := tx.UpsertOdds(ctx, merged)
+				if err != nil {
+					return err
+				}
+				changed = changed || rowsChanged
 			}
-			changed = changed || matchChanged
-		}
-		if len(merged) > 0 {
-			rowsChanged, err := tx.UpsertOdds(ctx, merged)
-			if err != nil {
-				return err
+			for _, market := range markets {
+				if err := tx.RecordSync(ctx, OddsLinesMarketEnrichSource(market), now, nil); err != nil {
+					return err
+				}
 			}
-			changed = changed || rowsChanged
-		}
-		for _, market := range markets {
-			if err := tx.RecordSync(ctx, OddsLinesMarketEnrichSource(market), now, nil); err != nil {
-				return err
-			}
-		}
-		return nil
+			return nil
+		})
 	})
 	if err != nil {
 		return changed, len(merged), err
@@ -849,28 +855,30 @@ func (s *Service) writeOdds(
 	enriched bool,
 ) (bool, error) {
 	changed := false
-	err := s.store.TxNamed(ctx, "write_odds", func(tx *db.Store) error {
-		for gameID, eventID := range matches {
-			matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
+	err := s.withWriteLock(ctx, func() error {
+		return s.store.TxNamed(ctx, "write_odds", func(tx *db.Store) error {
+			for gameID, eventID := range matches {
+				matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
+				if err != nil {
+					return err
+				}
+				changed = changed || matchChanged
+			}
+
+			rowsChanged, err := tx.UpsertOdds(ctx, rows)
 			if err != nil {
 				return err
 			}
-			changed = changed || matchChanged
-		}
+			changed = changed || rowsChanged
 
-		rowsChanged, err := tx.UpsertOdds(ctx, rows)
-		if err != nil {
-			return err
-		}
-		changed = changed || rowsChanged
-
-		if err := tx.RecordSync(ctx, OddsLinesSource, now, remaining); err != nil {
-			return err
-		}
-		if enriched {
-			return tx.RecordSync(ctx, OddsLinesEnrichSource, now, nil)
-		}
-		return nil
+			if err := tx.RecordSync(ctx, OddsLinesSource, now, remaining); err != nil {
+				return err
+			}
+			if enriched {
+				return tx.RecordSync(ctx, OddsLinesEnrichSource, now, nil)
+			}
+			return nil
+		})
 	})
 	if err != nil {
 		return changed, err
