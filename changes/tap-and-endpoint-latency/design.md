@@ -314,7 +314,7 @@ while real-device SSE delivery confirms end-to-end UX)
 - [x] Add `KickGameProps(ctx, gameID)` on `refresh.Service` (and the web `Refresher` interface) using `kickAsync` +
       singleflight so on-demand prop syncs run in the background, drain cleanly on shutdown, and publish SSE
       `board-updated` for the game's week upon completion, with unit tests covering deduplication and SSE publication.
-- [ ] Update `GET /games/{id}/props` in `internal/web/games.go` and the "Load them" triggers in
+- [x] Update `GET /games/{id}/props` in `internal/web/games.go` and the "Load them" triggers in
       `web/templates/partials.html` to call `KickGameProps` without blocking: return an immediate "Loading props…"
       status fragment (`hx-swap="outerHTML"`, `hx-disabled-elt="this"`) when `?slip=` is set, and return cached props
       immediately when standalone; update `docs/reference/routes.md`, `docs/concepts/slips.md`, and

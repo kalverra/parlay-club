@@ -103,10 +103,12 @@ syncs:
 - **Manual pick refresh:** Tapping "Refresh odds" (`POST /slips/{id}/pick/refresh`) on an `OPEN` slip with upcoming
   games calls `ForcePickRefresh(ctx, weekID, gameID)` synchronously, bypassing the normal staleness windows subject to a
   2-minute cooldown (`pickRefreshCooldown`).
-- **Prop load and research:** Tapping "Load them" on the pick board, "Load props" on a targeted game in Research
-  (`POST /research/games/{id}/props`), or "Load props" on a player lines page (`POST /players/{playerID}/props`) calls
-  `SyncGameProps(ctx, gameID)`. Research sheets, the explorer, `/research/bet`, player lines GET views, and autofill
-  suggest endpoints read cached SQLite only and never sync.
+- **Prop load and research:** Tapping "Load them" on the pick board (or requesting standalone `GET /games/{id}/props`)
+  calls `KickGameProps(ctx, gameID)` off the request path, coalescing duplicate taps via `singleflight` and publishing
+  `board-updated` over SSE for the game's week when `SyncGameProps` finishes. Tapping "Load props" on a targeted game in
+  Research (`POST /research/games/{id}/props`) or "Load props" on a player lines page (`POST /players/{playerID}/props`)
+  still calls `SyncGameProps(ctx, gameID)` synchronously. Research sheets, the explorer, `/research/bet`, player lines
+  GET views, and autofill suggest endpoints read cached SQLite only and never sync.
 - **Slip-lock export enrichment:** When `POST /slips/{id}/finalize` transitions a slip to `LOCKED`,
   `slipHandlers.finalize` calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`,
   tracked in `s.wg`, 30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel
@@ -269,12 +271,13 @@ disabled, not failed. If one provider fails while the other succeeds, refresh lo
 rows, so `odds:lines` does not enter backoff. If every configured provider fails, the sync returns the joined error and
 the source backs off with cached rows still served.
 
-Props run on demand through `SyncGameProps`, `KickPickLines` (`SyncPickLines`), `KickPickGame` (`SyncPickGame`), and
-`ForcePickRefresh`, while `KickSlipExportEnrich` runs in the background when a slip locks with unlinked prop legs, and
-bulk props for that game date's upcoming games warm during `RunPrefill`. Pick-time views on `OPEN` slips and slip-lock
-enrichment kick off refreshes asynchronously off the request path, while the pick board's "Load them" prompt or "Refresh
-odds" button runs synchronously with a short 10-second timeout. The board never loops over games on page load: each tap
-or game selection targets at most that one game.
+Props run on demand through `KickGameProps` / `SyncGameProps`, `KickPickLines` (`SyncPickLines`), `KickPickGame`
+(`SyncPickGame`), and `ForcePickRefresh`, while `KickSlipExportEnrich` runs in the background when a slip locks with
+unlinked prop legs, and bulk props for that game date's upcoming games warm during `RunPrefill`. Pick-time views on
+`OPEN` slips, "Load them" prop triggers (`GET /games/{id}/props`), and slip-lock enrichment kick off refreshes
+asynchronously off the request path, while explicit research/player prop buttons and "Refresh odds" run synchronously
+with a short 10-second timeout. The board never loops over games on page load: each tap or game selection targets at
+most that one game.
 
 - `odds:props:{gameID}`: Stale after 30 minutes on the game's Eastern date or within 6 hours of kickoff, and 2 hours
   otherwise (15-minute idempotency window in `RunPrefill`; 2-minute manual cooldown in `ForcePickRefresh`), skipped once

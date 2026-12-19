@@ -2399,7 +2399,11 @@
   {{end}}
 
   {{if and (not .TeamTotals) (not .Players)}}
-    <p class="mt-2 text-xs text-ink-subtle">No prop lines available yet.</p>
+    {{if .Loading}}
+      <p class="mt-2 text-xs text-ink-muted" role="status" aria-live="polite">No prop lines available yet. Loading props&hellip;</p>
+    {{else}}
+      <p class="mt-2 text-xs text-ink-subtle">No prop lines available yet.</p>
+    {{end}}
   {{end}}
 </div>
 {{end}}
@@ -3562,7 +3566,8 @@
               type="button"
               class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
               hx-get="/games/{{.ID}}/props?slip={{.SlipID}}"
-              hx-swap="none"
+              hx-swap="outerHTML"
+              hx-disabled-elt="this"
             >
               Load them
             </button>
@@ -3771,7 +3776,8 @@
         type="button"
         class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
         hx-get="/games/{{.GameID}}/props?slip={{.SlipID}}"
-        hx-swap="none"
+        hx-swap="outerHTML"
+        hx-disabled-elt="this"
       >
         Load them
       </button>

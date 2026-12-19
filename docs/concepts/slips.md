@@ -379,9 +379,11 @@ one-tap **Sync line** form (`PUT /legs/{id}` with `from=board` or `from=tray`) u
 regenerated `selection` text to match the board.
 
 A game that has stored lines but no prop rows offers "Load them" on its slate card and again in its open detail: "Props
-for BUF @ MIA aren't loaded yet." The button calls `GET /games/{id}/props?slip=`, which runs `SyncGameProps` for that
-one game (credit floors and all) and then fires `board-updated`, so the body refreshes in place and the open game stays
-open. A week with no odds at all keeps the one week-level "No lines" state instead of a button per game.
+for BUF @ MIA aren't loaded yet." The button calls `GET /games/{id}/props?slip=` (`hx-swap="outerHTML"`,
+`hx-disabled-elt="this"`), which kicks off `KickGameProps` in the background (credit floors and singleflight
+deduplication) and swaps in an immediate "Loading props…" status fragment. Once the sync completes, `publishWeek` emits
+`board-updated` over SSE so the body refreshes in place and the open game stays open. A week with no odds at all keeps
+the one week-level "No lines" state instead of a button per game.
 
 While the slip is `OPEN` and upcoming games remain in its slate scope, opening `/slips/{id}/pick` syncs stale week lines
 via `SyncPickLines` (or `SyncPickGame` when an upcoming game is open), and selecting or refreshing an upcoming game in

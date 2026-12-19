@@ -32,6 +32,7 @@ type GamePropsView struct {
 	SlipID     int64
 	HasSlip    bool
 	CanAdd     bool
+	Loading    bool
 	TeamTotals []GameLineView
 	Players    []GamePlayerPropsView
 }
@@ -69,9 +70,10 @@ func (h *gameHandlers) games(w http.ResponseWriter, r *http.Request) {
 	h.redirect(w, r, "/")
 }
 
-// props loads props on demand and either retriggers the pick board's search or
-// renders the standalone prop partial. Passing ?slip= names the slip whose
-// board should refresh.
+// props kicks off an async prop sync for one game and returns immediately.
+// When ?slip= is set it returns an inline loading status fragment and lets SSE
+// board-updated refresh the pick board once sync finishes. Otherwise it renders
+// cached props immediately.
 func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 	gameID := r.PathValue("id")
 	if gameID == "" || h.deps.Store == nil {
@@ -89,19 +91,21 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.deps.Refresh != nil {
-		if err := h.deps.Refresh.SyncGameProps(r.Context(), gameID); err != nil {
-			h.deps.Logger.Warn().Err(err).Str("game_id", gameID).Msg("sync game props on demand")
-		}
+	kicked := h.deps.Refresh != nil
+	if kicked {
+		h.deps.Refresh.KickGameProps(r.Context(), gameID)
 	}
 
 	if rawSlip := strings.TrimSpace(r.URL.Query().Get("slip")); rawSlip != "" {
-		// The board owns the results. Tell it the props changed and let its
-		// own results request re-run the current search.
-		w.Header().Set("Hx-Trigger", "board-updated")
+		// Swap an inline loading status into the button; publishWeek emits
+		// board-updated over SSE once the background sync completes.
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write([]byte(""))
+		_, _ = w.Write(
+			[]byte(
+				`<span class="inline-flex items-center gap-1.5 text-xs text-ink-muted" role="status" aria-live="polite">Loading props&hellip;</span>`,
+			),
+		)
 		return
 	}
 
@@ -117,7 +121,7 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		homeBook = *user.HomeBook
 	}
 
-	view := GamePropsView{GameID: game.ID}
+	view := GamePropsView{GameID: game.ID, Loading: kicked}
 	if group, ok := h.group(r.Context()); ok {
 		slips, err := h.deps.Store.SlipsForWeek(r.Context(), group.ID, game.WeekID)
 		if err == nil && len(slips) > 0 {

@@ -541,14 +541,19 @@ func TestPickBoardNeverSyncsPropsOnItsOwn(t *testing.T) {
 	}
 	assert.Empty(t, refresher.propsSynced,
 		"opening, searching, filtering, sorting, and the tray spend no prop credits")
+	assert.Empty(t, refresher.propsKicked,
+		"opening, searching, filtering, sorting, and the tray kick no prop syncs")
 
 	loadURL := fmt.Sprintf("/games/%s/props?slip=%d", game.ID, fixture.slip.ID)
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, loadURL, nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
-	assert.Equal(t, []string{game.ID}, refresher.propsSynced,
-		"Load them asks for that one game's props")
-	assert.Equal(t, "board-updated", recorder.Header().Get("Hx-Trigger"))
+	assert.Empty(t, refresher.propsSynced, "Load them must not block on SyncGameProps")
+	assert.Equal(t, []string{game.ID}, refresher.propsKicked,
+		"Load them kicks off that one game's props asynchronously")
+	assert.Empty(t, recorder.Header().Get("Hx-Trigger"),
+		"board-updated fires over SSE after background sync, not synchronously")
+	assert.Contains(t, recorder.Body.String(), "Loading props&hellip;")
 }
 
 func TestPickLoadPropsPromptSitsOnTheCardAndTheDetail(t *testing.T) {
@@ -564,6 +569,8 @@ func TestPickLoadPropsPromptSitsOnTheCardAndTheDetail(t *testing.T) {
 		"the prompt lives on the game card")
 	assert.Contains(t, slate, loadHref)
 	assert.Contains(t, slate, "Load them")
+	assert.Contains(t, slate, `hx-swap="outerHTML"`)
+	assert.Contains(t, slate, `hx-disabled-elt="this"`)
 
 	detail := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID).Body.String())
 	assert.Contains(t, detail, "Props for this game aren’t loaded yet.",
@@ -571,6 +578,18 @@ func TestPickLoadPropsPromptSitsOnTheCardAndTheDetail(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(detail, "Load them"),
 		"the card and the detail each carry one button")
 	assert.Equal(t, 2, strings.Count(detail, loadHref))
+	slateParts := strings.Split(slate, loadHref)
+	require.Len(t, slateParts, 2)
+	slateSnippet := slateParts[1][:min(len(slateParts[1]), 80)]
+	assert.Contains(t, slateSnippet, `hx-swap="outerHTML"`)
+	assert.Contains(t, slateSnippet, `hx-disabled-elt="this"`)
+	parts := strings.Split(detail, loadHref)
+	require.Len(t, parts, 3)
+	for _, after := range parts[1:] {
+		snippet := after[:min(len(after), 80)]
+		assert.Contains(t, snippet, `hx-swap="outerHTML"`)
+		assert.Contains(t, snippet, `hx-disabled-elt="this"`)
+	}
 }
 
 func TestPickGameWithNoLinesShowsTheWeekStateInsteadOfAPropPrompt(t *testing.T) {

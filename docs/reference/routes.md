@@ -376,31 +376,34 @@ combined price of the viewer's legs, and refreshes on the same two signals. Remo
 `tray-updated` and `board-updated`, so the dock and the board follow.
 
 A game with stored lines but no prop rows offers "Load them" on its slate card and in its open detail. The button calls
-`GET /games/{id}/props?slip=`, which runs `SyncGameProps` for that one game and answers 200 with
-`Hx-Trigger: board-updated`; `#pick-slate` refetches from `/pick/slate` and `#pick-detail` refetches from its resolved
-tab and sort. When the slip is `OPEN` and upcoming games remain in its slate scope, `GET /slips/{id}/pick` runs
-`SyncPickLines` (or `SyncPickGame` when an upcoming game is open), and `GET /slips/{id}/pick/results` and
-`GET /slips/{id}/pick/detail` run `SyncPickGame` when an upcoming game is selected (`game != ""`). Because `sync_state`
-stays fresh for 15 minutes (lines) and 30 minutes (props) on game days (2 hours otherwise), subsequent typing,
-filtering, sorting, and `board-updated` reloads read SQLite only. `GET /slips/{id}/pick/slate` and locked or graded
-slips never trigger odds syncs. On `OPEN` slips with upcoming games, `pick-slate` and `pick-detail` also show a "Refresh
-odds" button that posts `POST /slips/{id}/pick/refresh`, enforces group scope and `OPEN` status (422 if locked), runs
-`ForcePickRefresh` with a 2-minute cooldown, and returns `#pick-body`. A week with no stored games says the slate has
-not synced. A week with games but no odds says the lines have not synced once, above cards that carry no lines. Once
-every game has kicked off, the slate says picks are closed.
+`GET /games/{id}/props?slip=` with `hx-swap="outerHTML"` and `hx-disabled-elt="this"`, which kicks off `KickGameProps`
+in the background (singleflight-deduplicated) and immediately answers 200 with an inline "Loading props…" status
+fragment (no synchronous `Hx-Trigger`). When the background sync finishes, `publishWeek` emits `board-updated` over SSE
+so `#pick-slate` and `#pick-detail` refresh in place with the new props. When the slip is `OPEN` and upcoming games
+remain in its slate scope, `GET /slips/{id}/pick` runs `SyncPickLines` (or `SyncPickGame` when an upcoming game is
+open), and `GET /slips/{id}/pick/results` and `GET /slips/{id}/pick/detail` run `SyncPickGame` when an upcoming game is
+selected (`game != ""`). Because `sync_state` stays fresh for 15 minutes (lines) and 30 minutes (props) on game days (2
+hours otherwise), subsequent typing, filtering, sorting, and `board-updated` reloads read SQLite only.
+`GET /slips/{id}/pick/slate` and locked or graded slips never trigger odds syncs. On `OPEN` slips with upcoming games,
+`pick-slate` and `pick-detail` also show a "Refresh odds" button that posts `POST /slips/{id}/pick/refresh`, enforces
+group scope and `OPEN` status (422 if locked), runs `ForcePickRefresh` with a 2-minute cooldown, and returns
+`#pick-body`. A week with no stored games says the slate has not synced. A week with games but no odds says the lines
+have not synced once, above cards that carry no lines. Once every game has kicked off, the slate says picks are closed.
 
 `GET /games` uses the old Games link as a 303 to `/groups/{active}/week`, where the week route renders the group's
 overview landing page. Without an active group it redirects to `/`.
 
 ### Game props
 
-`GET /games/{id}/props` without `?slip=` renders the standalone prop partial for one game. It syncs props on demand
-(`odds:props:{game}`) and renders team totals and player prop quick-add pills grouped by player for passing, rushing,
-receiving, anytime TD, kicker, and defense props, alongside links to game research and each player's research view. Each
-pill posts to `POST /slips/{id}/legs` with `quick=1` and the game, market, team, player, side, line, and price
-prefilled, swapping the "Added {selection}" partial into that card. The pills appear only when the newest slip in the
-week is `OPEN`. With no slip, the card links to `/slips/new`; with a locked slip, it says picks cannot be added. "Custom
-leg" opens the same leg form with `game_id` set and `quick=1`.
+`GET /games/{id}/props` without `?slip=` renders the standalone prop partial for one game from cached SQLite immediately
+while kicking off `KickGameProps` (`odds:props:{game}`) in the background. When no props are cached yet it shows an
+inline "Loading props…" notice alongside the empty state. When cached rows exist it renders team totals and player prop
+quick-add pills grouped by player for passing, rushing, receiving, anytime TD, kicker, and defense props, alongside
+links to game research and each player's research view. Each pill posts to `POST /slips/{id}/legs` with `quick=1` and
+the game, market, team, player, side, line, and price prefilled, swapping the "Added {selection}" partial into that
+card. The pills appear only when the newest slip in the week is `OPEN`. With no slip, the card links to `/slips/new`;
+with a locked slip, it says picks cannot be added. "Custom leg" opens the same leg form with `game_id` set and
+`quick=1`.
 
 ### Research
 

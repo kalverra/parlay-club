@@ -221,6 +221,7 @@ func gamesHandlerWithRefresher(
 
 type stubRefresher struct {
 	propsSynced []string
+	propsKicked []string
 }
 
 func (s *stubRefresher) SyncGameProps(_ context.Context, gameID string) error {
@@ -228,7 +229,9 @@ func (s *stubRefresher) SyncGameProps(_ context.Context, gameID string) error {
 	return nil
 }
 
-func (s *stubRefresher) KickGameProps(_ context.Context, _ string) {}
+func (s *stubRefresher) KickGameProps(_ context.Context, gameID string) {
+	s.propsKicked = append(s.propsKicked, gameID)
+}
 
 func (s *stubRefresher) KickPickLines(_ context.Context, _ int64) {}
 
@@ -258,7 +261,7 @@ func TestGamePropsHandler(t *testing.T) {
 	handler.ServeHTTP(rec404, req404)
 	assert.Equal(t, http.StatusNotFound, rec404.Code)
 
-	// 2. Empty props state returns empty message and research link
+	// 2. Empty props state returns empty message, loading notice, and research link without blocking
 	reqEmpty := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
@@ -271,7 +274,10 @@ func TestGamePropsHandler(t *testing.T) {
 	bodyEmpty := recEmpty.Body.String()
 	assert.Contains(t, bodyEmpty, "/research?game_id="+game.ID)
 	assert.Contains(t, bodyEmpty, "No prop lines available yet.")
-	assert.Contains(t, refresher.propsSynced, game.ID)
+	assert.Contains(t, bodyEmpty, "Loading props&hellip;")
+	assert.Contains(t, bodyEmpty, `role="status"`)
+	assert.Empty(t, refresher.propsSynced, "standalone GET must not block on SyncGameProps")
+	assert.Contains(t, refresher.propsKicked, game.ID)
 
 	// Add roster player for BUF
 	now := time.Now().UTC()
@@ -555,4 +561,27 @@ func TestGamePropsRendersPlayerPortraitsAndFallback(t *testing.T) {
 	assert.Contains(t, body, `data-fallback-img`)
 	assert.Contains(t, body, `>JA</span>`)
 	assert.Contains(t, body, `>UP</span>`)
+}
+
+func TestGamePropsWithSlipReturnsLoadingFragmentWithoutBlocking(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	refresher := &stubRefresher{}
+	handler := gamesHandlerWithRefresher(t, fixture, fixture.user, refresher)
+
+	target := fmt.Sprintf("/games/%s/props?slip=%d", game.ID, fixture.slip.ID)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+	assert.Empty(t, rec.Header().Get("Hx-Trigger"), "must not fire board-updated synchronously")
+	assert.Contains(t, rec.Body.String(), `role="status"`)
+	assert.Contains(t, rec.Body.String(), "Loading props&hellip;")
+	assert.Empty(t, refresher.propsSynced, "must not block on SyncGameProps")
+	assert.Equal(t, []string{game.ID}, refresher.propsKicked)
 }
