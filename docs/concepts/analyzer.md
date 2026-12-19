@@ -96,9 +96,8 @@ traditional books, the median two-way hold at that line, and how many books pric
   more is +2, one or more worse is −2, two or more worse is −5.
 - With fewer than 3 books, or no quote, the `price_thin` info row appears and the price does not move the score.
 
-Hold drag uses the measured two-way overround when the market has one, else a baseline: 4.5% for spreads, totals, and
-moneylines; 7% for team totals; 8% for yardage, receptions, and rush attempts; 9% for passing touchdowns and kicker
-points; 12% for anytime touchdowns. A baseline row labels the number "(est.)".
+Hold drag uses the measured two-way overround, else a baseline (labeled "(est.)")—see
+[Hold baselines](../reference/analyzer-rules.md#hold-baselines) for all markets (4.5% game lines to 12% anytime TD).
 
 ## Parlay grade
 

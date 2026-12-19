@@ -228,7 +228,7 @@ func matchPlayImpacts(matchers []legPlayMatcher, p espn.Play) []PlayLegImpact {
 			continue
 		}
 
-		if m.team != "" && p.TeamAbbrev != "" && !strings.EqualFold(m.team, p.TeamAbbrev) {
+		if !isDefensiveMarket(m.market) && m.team != "" && p.TeamAbbrev != "" && !strings.EqualFold(m.team, p.TeamAbbrev) {
 			continue
 		}
 		if !playMatchesPlayerMarket(m.market, lowerType, p) {
@@ -337,6 +337,29 @@ func evaluatePlayerImpact(m legPlayMatcher, lowerType string, p espn.Play) PlayL
 	}
 	isOver := m.side == "OVER"
 
+	switch m.market {
+	case "PASS_INT":
+		if p.Turnover {
+			impact.Sentiment = sideSentiment(isOver, true)
+			if isOver {
+				impact.Summary = "Interception helps " + label
+			} else {
+				impact.Summary = "Interception hurts " + label
+			}
+		}
+		return impact
+	case "SACKS":
+		if isSackPlay(lowerType) {
+			impact.Sentiment = sideSentiment(isOver, true)
+			if isOver {
+				impact.Summary = "Sack helps " + label
+			} else {
+				impact.Summary = "Sack hurts " + label
+			}
+		}
+		return impact
+	}
+
 	if p.Turnover {
 		if isOver {
 			impact.Sentiment = SentimentHurts
@@ -380,7 +403,7 @@ func evaluatePlayerImpact(m legPlayMatcher, lowerType string, p espn.Play) PlayL
 		}
 		return impact
 
-	case "PASS_TDS", "ANYTIME_TD", "KICKER_PTS":
+	case "PASS_TDS", "ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE", "RUSH_TDS", "REC_TDS":
 		if p.ScoringPlay {
 			impact.Sentiment = sideSentiment(isOver, true)
 			impact.Summary = scoringSummary(isOver, label)
@@ -459,8 +482,12 @@ func playMatchesPlayerMarket(market, lowerType string, p espn.Play) bool {
 	notableGainOrScore := p.Yards >= 10 || p.Yards < 0 || p.ScoringPlay
 
 	switch market {
-	case "KICKER_PTS":
+	case "KICKER_PTS", "FG_MADE", "XP_MADE":
 		return p.ScoringPlay || p.Turnover
+	case "PASS_INT":
+		return p.Turnover && (lowerType == "" || strings.Contains(lowerType, "interception") || isPassPlay(lowerType))
+	case "SACKS":
+		return isSackPlay(lowerType)
 	case "PASS_TDS":
 		return (p.ScoringPlay && (lowerType == "" || isPassPlay(lowerType))) || p.Turnover
 	case "ANYTIME_TD":
@@ -525,6 +552,15 @@ func playMatchesEmptyType(market string, p espn.Play, notableGainOrScore bool) b
 	}
 }
 
+func isDefensiveMarket(market string) bool {
+	switch market {
+	case "SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS":
+		return true
+	default:
+		return false
+	}
+}
+
 func isPenaltyPlay(lowerType string) bool {
 	return lowerType == "penalty"
 }
@@ -571,7 +607,7 @@ func scopedPlayText(market, lowerType, rawText, fullCompact string) string {
 	isPassFrom := strings.HasPrefix(lower[passIdx:], " pass from ")
 
 	switch market {
-	case "PASS_YDS", "PASS_TDS":
+	case "PASS_YDS", "PASS_TDS", "PASS_INT":
 		if isPassFrom {
 			return compactPlayText(rawText[passIdx+len(" pass from "):])
 		}

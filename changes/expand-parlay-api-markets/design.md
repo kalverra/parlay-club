@@ -343,3 +343,7 @@ state)
       `internal/eval/picks/evaluate.go` for the 5 markets already present in `nflverse_player_weeks` (`PASS_ATT`,
       `PASS_RUSH_YDS`, `RUSH_TDS`, `TARGETS`, `REC_TDS`), update `docs/reference/external-picks.md`, and add end-to-end
       CSV/backtest tests in `internal/eval/picks/` and `cmd/eval/picks_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

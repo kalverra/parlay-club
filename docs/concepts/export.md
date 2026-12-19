@@ -164,11 +164,11 @@ the collapsed secondary details drawer and listens for `slip-updated` directly.
 In the pre-kickoff unified footer, `#slip-export` shows, in order:
 
 - an injury-protection callout when the slip has at least one counting eligible player prop (a pre-game `OVER` on
-  passing, rushing, receiving, or kicker props, or `ANYTIME_TD`). `parlay.EvaluateProtection` compares the estimated
-  early-exit coverage against the default 3% fee and renders a compact neutral-surface single-row callout with a verdict
-  dot for `Consider 3% protection` (`take`), `Close call on 3% protection` (`borderline`, noting FanDuel's Q2–Q4 window
-  vs. DraftKings' 2nd-half window), or `Skip 3% protection` (`skip`). Game-line-only or `UNDER`-only slips omit the
-  callout;
+  passing, rushing, receiving, kicker, or defense props, or `ANYTIME_TD` — any `db.IsPlayerMarket` `OVER`).
+  `parlay.EvaluateProtection` compares the estimated early-exit coverage against the default 3% fee and renders a
+  compact neutral-surface single-row callout with a verdict dot for `Consider 3% protection` (`take`),
+  `Close call on 3% protection` (`borderline`, noting FanDuel's Q2–Q4 window vs. DraftKings' 2nd-half window), or
+  `Skip 3% protection` (`skip`). Game-line-only or `UNDER`-only slips omit the callout;
 - sportsbook links and copy: when every book has a `Combined` URL, a side-by-side row of compact book buttons plus Copy,
   ordered with the viewer's home book first when set on Profile (DraftKings, FanDuel, or No preference, defaulting to
   DraftKings first when unset or legacy-unknown), followed by a single quiet `N line(s) moved since lock` summary when

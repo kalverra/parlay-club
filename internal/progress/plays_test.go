@@ -945,3 +945,184 @@ func TestNotablePlaysMarketTypeIsolation(t *testing.T) {
 		assert.Equal(t, []string{"darnold-pass", "darnold-pass-empty-type"}, []string{shaheed[0].ID, shaheed[1].ID})
 	})
 }
+
+func TestNotablePlaysExpandedMarkets(t *testing.T) {
+	t.Parallel()
+
+	box := &espn.BoxScore{
+		Plays: []espn.Play{
+			{
+				ID:         "allen-int",
+				Period:     1,
+				Clock:      "9:15",
+				Type:       "Pass Interception Return",
+				TeamAbbrev: "BUF",
+				Turnover:   true,
+				Text:       "J.Allen pass deep middle INTERCEPTED by J.Ramsey at MIA 20.",
+			},
+			{
+				ID:         "chubb-sack",
+				Period:     2,
+				Clock:      "7:40",
+				Type:       "Sack",
+				TeamAbbrev: "BUF",
+				Yards:      -9,
+				Text:       "J.Allen sacked at BUF 22 for -9 yards (B.Chubb).",
+			},
+			{
+				ID:         "chubb-strip-sack",
+				Period:     2,
+				Clock:      "4:05",
+				Type:       "Sack",
+				TeamAbbrev: "BUF",
+				Yards:      -7,
+				Turnover:   true,
+				Text:       "J.Allen sacked at BUF 18 for -7 yards (B.Chubb). FUMBLES, recovered by MIA.",
+			},
+			{
+				ID:          "bass-fg-missed",
+				Period:      3,
+				Clock:       "8:12",
+				Type:        "Field Goal Missed",
+				TeamAbbrev:  "BUF",
+				Yards:       51,
+				ScoringPlay: false,
+				Text:        "T.Bass 51 yard field goal is No Good, Wide Right.",
+			},
+			{
+				ID:          "bass-fg-good",
+				Period:      3,
+				Clock:       "3:30",
+				Type:        "Field Goal Good",
+				TeamAbbrev:  "BUF",
+				Yards:       39,
+				ScoringPlay: true,
+				Text:        "T.Bass 39 yard field goal is GOOD.",
+			},
+			{
+				ID:          "buf-td-xp",
+				Period:      4,
+				Clock:       "1:50",
+				Type:        "Passing Touchdown",
+				TeamAbbrev:  "BUF",
+				Yards:       14,
+				ScoringPlay: true,
+				Text:        "J.Allen pass short right to K.Shakir for 14 yards, TOUCHDOWN. T.Bass extra point is GOOD.",
+			},
+		},
+	}
+
+	t.Run("PASS_INT helps OVER, hurts UNDER, and scopes to passer", func(t *testing.T) {
+		t.Parallel()
+		over := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         1,
+				MarketType: "PASS_INT",
+				Selection:  "Josh Allen Over 0.5 Pass INT",
+				PlayerName: new("Josh Allen"),
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, over, 1)
+		assert.Equal(t, "allen-int", over[0].ID)
+		assert.Equal(t, progress.SentimentHelps, over[0].Sentiment)
+		assert.Contains(t, over[0].Impacts[0].Summary, "Interception helps")
+
+		under := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         2,
+				MarketType: "PASS_INT",
+				Selection:  "Josh Allen Under 0.5 Pass INT",
+				PlayerName: new("Josh Allen"),
+				Team:       new("BUF"),
+				Side:       new("UNDER"),
+			},
+		})
+		require.Len(t, under, 1)
+		assert.Equal(t, "allen-int", under[0].ID)
+		assert.Equal(t, progress.SentimentHurts, under[0].Sentiment)
+		assert.Contains(t, under[0].Impacts[0].Summary, "Interception hurts")
+
+		interceptor := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         3,
+				MarketType: "PASS_INT",
+				Selection:  "Jalen Ramsey Over 0.5 Pass INT",
+				PlayerName: new("Jalen Ramsey"),
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+			},
+		})
+		assert.Empty(t, interceptor)
+	})
+
+	t.Run("SACKS helps OVER and hurts UNDER on sack and strip-sack plays", func(t *testing.T) {
+		t.Parallel()
+		over := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         4,
+				MarketType: "SACKS",
+				Selection:  "Bradley Chubb Over 0.5 Sacks",
+				PlayerName: new("Bradley Chubb"),
+				Team:       new("MIA"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, over, 2)
+		assert.Equal(t, []string{"chubb-sack", "chubb-strip-sack"}, []string{over[0].ID, over[1].ID})
+		assert.Equal(t, progress.SentimentHelps, over[0].Sentiment)
+		assert.Contains(t, over[0].Impacts[0].Summary, "Sack helps")
+		assert.Equal(t, progress.SentimentHelps, over[1].Sentiment)
+		assert.Contains(t, over[1].Impacts[0].Summary, "Sack helps")
+
+		under := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         5,
+				MarketType: "SACKS",
+				Selection:  "Bradley Chubb Under 0.5 Sacks",
+				PlayerName: new("Bradley Chubb"),
+				Team:       new("MIA"),
+				Side:       new("UNDER"),
+			},
+		})
+		require.Len(t, under, 2)
+		assert.Equal(t, progress.SentimentHurts, under[0].Sentiment)
+		assert.Contains(t, under[0].Impacts[0].Summary, "Sack hurts")
+		assert.Equal(t, progress.SentimentHurts, under[1].Sentiment)
+		assert.Contains(t, under[1].Impacts[0].Summary, "Sack hurts")
+	})
+
+	t.Run("FG_MADE and XP_MADE match scoring plays and skip missed FG", func(t *testing.T) {
+		t.Parallel()
+		fg := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         6,
+				MarketType: "FG_MADE",
+				Selection:  "Tyler Bass Over 1.5 FG Made",
+				PlayerName: new("Tyler Bass"),
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+			},
+		})
+		require.Len(t, fg, 2)
+		assert.Equal(t, []string{"bass-fg-good", "buf-td-xp"}, []string{fg[0].ID, fg[1].ID})
+		assert.Equal(t, progress.SentimentHelps, fg[0].Sentiment)
+		assert.Contains(t, fg[0].Impacts[0].Summary, "Scoring play helps")
+
+		xp := progress.NotablePlaysForLegs(box, []db.Leg{
+			{
+				ID:         7,
+				MarketType: "XP_MADE",
+				Selection:  "Tyler Bass Under 2.5 XP Made",
+				PlayerName: new("Tyler Bass"),
+				Team:       new("BUF"),
+				Side:       new("UNDER"),
+			},
+		})
+		require.Len(t, xp, 2)
+		assert.Equal(t, []string{"bass-fg-good", "buf-td-xp"}, []string{xp[0].ID, xp[1].ID})
+		assert.Equal(t, progress.SentimentHurts, xp[1].Sentiment)
+		assert.Contains(t, xp[1].Impacts[0].Summary, "Scoring play hurts")
+	})
+}

@@ -321,7 +321,7 @@ The board's query contract:
 | --------- | ------------- | ------- |
 | `game`    | slate, detail | The open game. Absent shows the slate. An unknown game, a kicked-off game, or a game the window hides is dropped. |
 | `group`   | detail        | Grouping mode: `category` (default), `player`, or `grade`. Empty or unknown values resolve to `category`. |
-| `cat`     | detail        | Optional category filter: empty/`All` (default, shows all non-empty sections), `lines`, `passing`, `rushing`, `receiving`, `tds`, or `kicking`. `team_totals` folds into `lines`. |
+| `cat`     | detail        | Optional category filter: empty/`All` (default, shows all non-empty sections), `lines`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, or `defense`. `team_totals` folds into `lines`. |
 | `q`       | slate, detail | Search text. Matches a matchup, team, venue, or roster player on the slate, and a row in the open game. |
 | `win`     | slate         | Kickoff window: `thursday`, `sun_morning`, `sun_early`, `sun_late`, `sun_night`, or `monday`, in Eastern time. Unknown values fall back to any time. |
 | `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (softest opposing defense EPA rank first). Unknown values resolve to `popular`. |
@@ -396,11 +396,11 @@ overview landing page. Without an active group it redirects to `/`.
 
 `GET /games/{id}/props` without `?slip=` renders the standalone prop partial for one game. It syncs props on demand
 (`odds:props:{game}`) and renders team totals and player prop quick-add pills grouped by player for passing, rushing,
-receiving, anytime TD, and kicker points, alongside links to game research and each player's research view. Each pill
-posts to `POST /slips/{id}/legs` with `quick=1` and the game, market, team, player, side, line, and price prefilled,
-swapping the "Added {selection}" partial into that card. The pills appear only when the newest slip in the week is
-`OPEN`. With no slip, the card links to `/slips/new`; with a locked slip, it says picks cannot be added. "Custom leg"
-opens the same leg form with `game_id` set and `quick=1`.
+receiving, anytime TD, kicker, and defense props, alongside links to game research and each player's research view. Each
+pill posts to `POST /slips/{id}/legs` with `quick=1` and the game, market, team, player, side, line, and price
+prefilled, swapping the "Added {selection}" partial into that card. The pills appear only when the newest slip in the
+week is `OPEN`. With no slip, the card links to `/slips/new`; with a locked slip, it says picks cannot be added. "Custom
+leg" opens the same leg form with `game_id` set and `quick=1`.
 
 ### Research
 
@@ -434,7 +434,7 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | --------- | ------- |
 | `q`       | Case- and accent-insensitive search over player, team, matchup, and market. |
 | `game_id`, `player_id` | Target one game or one ESPN athlete. Unknown ids match nothing. |
-| `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, or `kicking`. An unknown value filters nothing. |
+| `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, or `defense`. An unknown value filters nothing. |
 | `grade`   | Price tag: `good` (`Good Price`), `fair` (`Fair Price`), or `rip_off` (`Rip Off`). An unknown value filters nothing. |
 | `sort`    | `grade` (default, highest score then best price), `matchup` (softest opposing defense EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
 | `limit`   | Page size, default 50. Show more adds 50. |
@@ -493,11 +493,11 @@ own stored O/U line unless `?line=` is set.
 ### Player lines
 
 `GET /players/{playerID}` and `GET /slips/{id}/pick/players/{playerID}` share `web/templates/player.html` and the
-`#player-lines-body` partial (`player-lines-body`), grouping one canonical ESPN athlete's upcoming dual-book offensive
-props by market category (`Passing`, `Rushing`, `Receiving`, `TDs`, `Kicking`) via `board.BuildPlayerLines`. When the
-game has started, lacks loaded props, or has no props for that player, `#player-lines-body` renders the matching empty
-or **Load props** state. Both GET routes read cached SQLite tables only (zero paid API calls) and return 404 when the
-player is missing from the scoped rosters or has no game in the scoped slate.
+`#player-lines-body` partial (`player-lines-body`), grouping one canonical ESPN athlete's upcoming dual-book player
+props by market category (`Passing`, `Rushing`, `Receiving`, `TDs`, `Kicking`, `Defense`) via `board.BuildPlayerLines`.
+When the game has started, lacks loaded props, or has no props for that player, `#player-lines-body` renders the
+matching empty or **Load props** state. Both GET routes read cached SQLite tables only (zero paid API calls) and return
+404 when the player is missing from the scoped rosters or has no game in the scoped slate.
 
 - `GET /slips/{id}/pick/players/{playerID}` enforces group and slip membership, scopes games via
   `slips.FilterGamesForSlip`, renders without the bottom bar, attaches `pick-dock`, `#pick-swap`, `#pick-tray-sheet`,
