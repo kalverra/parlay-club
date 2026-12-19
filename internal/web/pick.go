@@ -548,7 +548,7 @@ func (h *slipHandlers) pickDock(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	h.renderPartial(w, "pick-dock", dock)
+	h.renderPartialCtx(r.Context(), w, "pick-dock", dock)
 }
 
 // pickSwap shows the swap sheet for one unpicked row.
@@ -658,9 +658,7 @@ func (h *slipHandlers) pickPageData(
 	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 
-	dockStart := time.Now()
 	dock, err := h.dockFrom(ctx, slip, legs, allGames, mine, rows, homeBook)
-	AddDBTiming(ctx, time.Since(dockStart))
 	if err != nil {
 		return PickPage{}, err
 	}
@@ -1653,11 +1651,14 @@ func kickoffFallback(kickoff time.Time) string {
 
 // pickDockData loads the dock and tray for a request.
 func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDockView, error) {
+	dbStart := time.Now()
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
+		AddDBTiming(ctx, time.Since(dbStart))
 		return PickDockView{}, err
 	}
 	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return PickDockView{}, err
 	}
@@ -1686,8 +1687,10 @@ func (h *slipHandlers) dockFrom(
 	boardRows []board.Row,
 	homeBook string,
 ) (PickDockView, error) {
+	dbStart := time.Now()
 	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 	if err != nil {
+		AddDBTiming(ctx, time.Since(dbStart))
 		return PickDockView{}, err
 	}
 	names := make(map[int64]string, len(members))
@@ -1698,6 +1701,7 @@ func (h *slipHandlers) dockFrom(
 	viewerID := user.ID
 
 	past, err := h.deps.Store.WeekPast(ctx, slip.WeekID, h.deps.now())
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return PickDockView{}, err
 	}
@@ -1758,9 +1762,12 @@ func (h *slipHandlers) dockFrom(
 	view.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
 	view.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
 
+	sigStart := time.Now()
 	gamesByID, stats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
+	AddDBTiming(ctx, time.Since(sigStart))
 	// Review every member's legs: the ticket is shared, so the viewer's picks
 	// are graded against friends' picks too, not just their own.
+	boardStart := time.Now()
 	analyzerLegs := analyzerLegsForSlip(legs, names)
 	analyzer.FillPositions(analyzerLegs, stats)
 	rawReview := analyzer.ReviewSlip(analyzerLegs, gamesByID)
@@ -1778,6 +1785,7 @@ func (h *slipHandlers) dockFrom(
 	viewerAnalyzerLegs := filterAnalyzerLegsByMine(analyzerLegs, mine)
 	viewerRawReview := filterRawReviewForBreakdown(rawReview, viewerAnalyzerLegs)
 	breakdown := analyzer.BuildChanceBreakdown(viewerAnalyzerLegs, viewerRawReview)
+	AddBoardTiming(ctx, time.Since(boardStart))
 	view.Quadrant = newSlipQuadrantView(breakdown)
 	view.ShowLegBars = len(view.Quadrant.Dots) >= 2
 

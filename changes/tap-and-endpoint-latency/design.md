@@ -328,7 +328,7 @@ render timing helpers across three handlers)
 Risk: low (additive observability only; unit tests verify phase durations and prevent double-counting with no behavior
 change)
 
-- [ ] Instrument `highlights` (`internal/web/slips.go`), `pickDock` / `pickDockData` (`internal/web/pick.go`, removing
+- [x] Instrument `highlights` (`internal/web/slips.go`), `pickDock` / `pickDockData` (`internal/web/pick.go`, removing
       any duplicate outer timing in `pickPageData`), and `games.props` (`internal/web/games.go`) with `AddDBTiming`,
       `AddBoardTiming`, and context-aware `AddRenderTiming`, and add handler tests verifying non-zero `DB()` and
       `Render()` phase timings.

@@ -585,3 +585,24 @@ func TestGamePropsWithSlipReturnsLoadingFragmentWithoutBlocking(t *testing.T) {
 	assert.Empty(t, refresher.propsSynced, "must not block on SyncGameProps")
 	assert.Equal(t, []string{game.ID}, refresher.propsKicked)
 }
+
+func TestGamePropsRecordsPhaseTimings(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	handler := gamesHandlerWithRefresher(t, fixture, fixture.user, &stubRefresher{})
+
+	reqCtx, timings := webui.WithPhaseTimings(t.Context())
+	req := httptest.NewRequestWithContext(reqCtx, http.MethodGet, fmt.Sprintf("/games/%s/props", game.ID), nil)
+	rec := httptest.NewRecorder()
+	start := time.Now()
+	handler.ServeHTTP(rec, req)
+	elapsed := time.Since(start)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Greater(t, timings.DB(), time.Duration(0), "game props should record db_ms > 0")
+	assert.Greater(t, timings.Render(), time.Duration(0), "game props should record render_ms > 0")
+	assert.LessOrEqual(t, timings.DB(), elapsed, "game props db_ms should not exceed total request time")
+	assert.LessOrEqual(t, timings.Render(), elapsed, "game props render_ms should not exceed total request time")
+}

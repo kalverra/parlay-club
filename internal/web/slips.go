@@ -1006,17 +1006,21 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	dbStart := time.Now()
 	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 	if err != nil {
+		AddDBTiming(ctx, time.Since(dbStart))
 		h.serverError(w, err)
 		return
 	}
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
+		AddDBTiming(ctx, time.Since(dbStart))
 		h.serverError(w, err)
 		return
 	}
 	allWeekGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -1044,7 +1048,9 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	rawRisk := strings.TrimSpace(r.URL.Query().Get("risk"))
 	var riskMode board.RiskMode
 	if rawRisk == "" {
+		dbStart = time.Now()
 		riskVotes, err := h.deps.Store.RiskVotesForSlip(ctx, slip.ID)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -1057,7 +1063,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	gameID := strings.TrimSpace(r.URL.Query().Get("game"))
 	if len(boardRows) == 0 {
 		if gameID == "" {
-			h.renderPartial(w, "highlights-strip", HighlightsView{
+			h.renderPartialCtx(ctx, w, "highlights-strip", HighlightsView{
 				SlipID:     slip.ID,
 				RiskMode:   string(riskMode),
 				TargetLegs: targetLegs,
@@ -1079,7 +1085,10 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
+		sigStart := time.Now()
 		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, gameRows)
+		AddDBTiming(ctx, time.Since(sigStart))
+		boardStart := time.Now()
 		view := gameHighlightsView(
 			slip,
 			gameID,
@@ -1091,11 +1100,12 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 			analyzerLegsForSlip(legs, names),
 			riskMode,
 		)
-		h.renderPartial(w, "highlights-strip", view)
+		AddBoardTiming(ctx, time.Since(boardStart))
+		h.renderPartialCtx(ctx, w, "highlights-strip", view)
 		return
 	}
 	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need, riskMode, targetLegs)
-	h.renderPartial(w, "highlights-strip", view)
+	h.renderPartialCtx(ctx, w, "highlights-strip", view)
 }
 
 // liveRefresh triggers a cooldown-guarded manual live ESPN refresh for a slip
@@ -2981,14 +2991,18 @@ func (h *slipHandlers) slipBoardRows(
 	if slip.Status != db.SlipOpen || len(games) == 0 || (len(legs) == 0 && !stepIsPick) {
 		return nil, nil
 	}
+	dbStart := time.Now()
 	odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
 	if err != nil {
+		AddDBTiming(ctx, time.Since(dbStart))
 		return nil, err
 	}
 	if len(odds) == 0 {
+		AddDBTiming(ctx, time.Since(dbStart))
 		return nil, nil
 	}
 	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil, err
 	}
@@ -3085,7 +3099,10 @@ func (h *slipHandlers) slipHighlights(
 	}
 
 	slipLegs := analyzerLegsForSlip(legs, names)
+	sigStart := time.Now()
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
+	AddDBTiming(ctx, time.Since(sigStart))
+	boardStart := time.Now()
 	var set board.HighlightSet
 	if targetLegs > 0 {
 		set = board.HighlightSet{
@@ -3103,6 +3120,7 @@ func (h *slipHandlers) slipHighlights(
 			SlipLegs:      slipLegs,
 		})
 	}
+	AddBoardTiming(ctx, time.Since(boardStart))
 	view := highlightsView(
 		set,
 		remainingSlots,

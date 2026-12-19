@@ -81,7 +81,9 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	dbStart := time.Now()
 	game, err := h.deps.Store.GameByID(r.Context(), gameID)
+	AddDBTiming(r.Context(), time.Since(dbStart))
 	if errors.Is(err, db.ErrGameNotFound) {
 		http.NotFound(w, r)
 		return
@@ -109,8 +111,10 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	dbStart = time.Now()
 	rows, err := h.deps.Store.OddsForGame(r.Context(), gameID)
 	if err != nil {
+		AddDBTiming(r.Context(), time.Since(dbStart))
 		h.serverError(w, err)
 		return
 	}
@@ -132,15 +136,18 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 	}
 
 	roster, err := h.deps.Store.RosterForTeams(r.Context(), []string{game.AwayTeam, game.HomeTeam})
+	AddDBTiming(r.Context(), time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
+	boardStart := time.Now()
 	now := time.Time{}
 	built := board.BuildDualBook([]db.Game{game}, rows, roster, homeBook, nil, now)
 	view.TeamTotals, view.Players = groupProps(game, built)
+	AddBoardTiming(r.Context(), time.Since(boardStart))
 
-	h.renderPartial(w, "game-props", view)
+	h.renderPartialCtx(r.Context(), w, "game-props", view)
 }
 
 // groupProps splits built rows into team totals and per-player pills.
@@ -298,9 +305,11 @@ func (h *gameHandlers) group(ctx context.Context) (db.Group, bool) {
 	return h.deps.GroupFrom(ctx)
 }
 
-// renderPartial writes one HTMX fragment.
-func (h *gameHandlers) renderPartial(w http.ResponseWriter, name string, data any) {
+// renderPartialCtx writes one HTMX fragment and records render phase timing on ctx.
+func (h *gameHandlers) renderPartialCtx(ctx context.Context, w http.ResponseWriter, name string, data any) {
+	start := time.Now()
 	html, err := h.deps.Renderer.RenderPartial(name, data)
+	AddRenderTiming(ctx, time.Since(start))
 	if err != nil {
 		h.deps.Logger.Error().Err(err).Str("partial", name).Msg("render partial")
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

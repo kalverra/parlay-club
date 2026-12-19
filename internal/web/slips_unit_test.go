@@ -1466,6 +1466,8 @@ func TestSlipRoutesRecordDBTiming(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /slips/{id}", h.slipPage)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
+	mux.HandleFunc("GET /slips/{id}/highlights", h.highlights)
+	mux.HandleFunc("GET /slips/{id}/pick/dock", h.pickDock)
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
 
@@ -1485,6 +1487,8 @@ func TestSlipRoutesRecordDBTiming(t *testing.T) {
 
 	assertRouteTiming("open slip page", fmt.Sprintf("/slips/%d", slip.ID))
 	assertRouteTiming("open slip panel", fmt.Sprintf("/slips/%d/panel", slip.ID))
+	assertRouteTiming("open slip highlights", fmt.Sprintf("/slips/%d/highlights", slip.ID))
+	assertRouteTiming("open slip pick dock", fmt.Sprintf("/slips/%d/pick/dock", slip.ID))
 	assertRouteTiming("open slip share-card", fmt.Sprintf("/slips/%d/share-card", slip.ID))
 
 	require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))

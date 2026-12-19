@@ -300,7 +300,8 @@ type Service struct {
 	now         Clock
 	logger      zerolog.Logger
 
-	flight singleflight.Group
+	flight        singleflight.Group
+	inFlightProps sync.Map
 
 	mu           sync.Mutex
 	backoff      map[string]time.Time
@@ -1208,7 +1209,10 @@ func (s *Service) KickGameProps(ctx context.Context, gameID string) {
 	if gameID == "" {
 		return
 	}
-	s.kickAsync(
+	if _, loaded := s.inFlightProps.LoadOrStore(gameID, struct{}{}); loaded {
+		return
+	}
+	started := s.kickAsync(
 		ctx,
 		func(err error) {
 			s.logger.Warn().
@@ -1217,6 +1221,7 @@ func (s *Service) KickGameProps(ctx context.Context, gameID string) {
 				Msg("kick game props")
 		},
 		func(runCtx context.Context) error {
+			defer s.inFlightProps.Delete(gameID)
 			_, err, _ := s.flight.Do("kick:props:"+gameID, func() (any, error) {
 				game, changed, err := s.syncGameProps(runCtx, gameID)
 				if err != nil {
@@ -1230,6 +1235,9 @@ func (s *Service) KickGameProps(ctx context.Context, gameID string) {
 			return err
 		},
 	)
+	if !started {
+		s.inFlightProps.Delete(gameID)
+	}
 }
 
 // SyncGameResearch syncs injuries, rosters, and props for one game if stale.
@@ -1407,12 +1415,12 @@ func (s *Service) kickAsync(
 	ctx context.Context,
 	onErr func(error),
 	run func(context.Context) error,
-) {
+) bool {
 	s.stopMu.Lock()
 	defer s.stopMu.Unlock()
 
 	if s.stopping() {
-		return
+		return false
 	}
 
 	parent := context.WithoutCancel(ctx)
@@ -1426,6 +1434,7 @@ func (s *Service) kickAsync(
 			onErr(err)
 		}
 	})
+	return true
 }
 
 func (s *Service) syncSlipExportEnrich(ctx context.Context, slipID int64) error {
