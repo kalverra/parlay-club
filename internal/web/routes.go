@@ -36,6 +36,7 @@ type SetGroup func(http.ResponseWriter, int64)
 // Refresher describes on-demand sync for game props and pick-time odds.
 type Refresher interface {
 	SyncGameProps(ctx context.Context, gameID string) error
+	KickGameProps(ctx context.Context, gameID string)
 	KickPickLines(ctx context.Context, weekID int64)
 	KickPickGame(ctx context.Context, weekID int64, gameID string)
 	KickSlipExportEnrich(ctx context.Context, slipID int64)

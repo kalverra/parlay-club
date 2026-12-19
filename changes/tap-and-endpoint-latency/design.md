@@ -311,7 +311,7 @@ standalone prop handler responses, and living doc updates)
 Risk: medium (changes user-facing prop-loading HTTP and HTMX swap contracts; handler and refresh tests cover the flow,
 while real-device SSE delivery confirms end-to-end UX)
 
-- [ ] Add `KickGameProps(ctx, gameID)` on `refresh.Service` (and the web `Refresher` interface) using `kickAsync` +
+- [x] Add `KickGameProps(ctx, gameID)` on `refresh.Service` (and the web `Refresher` interface) using `kickAsync` +
       singleflight so on-demand prop syncs run in the background, drain cleanly on shutdown, and publish SSE
       `board-updated` for the game's week upon completion, with unit tests covering deduplication and SSE publication.
 - [ ] Update `GET /games/{id}/props` in `internal/web/games.go` and the "Load them" triggers in

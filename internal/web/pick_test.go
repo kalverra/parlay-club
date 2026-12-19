@@ -2029,6 +2029,8 @@ func (r *pickTestRefresher) SyncGameProps(_ context.Context, _ string) error {
 	return nil
 }
 
+func (r *pickTestRefresher) KickGameProps(_ context.Context, _ string) {}
+
 func (r *pickTestRefresher) KickPickLines(_ context.Context, weekID int64) {
 	r.linesCalls = append(r.linesCalls, weekID)
 }

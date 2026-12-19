@@ -29,6 +29,10 @@ func (s *spyShareRefresher) SyncGameProps(context.Context, string) error {
 	return nil
 }
 
+func (s *spyShareRefresher) KickGameProps(context.Context, string) {
+	s.calls++
+}
+
 func (s *spyShareRefresher) KickPickLines(context.Context, int64) {
 	s.calls++
 }

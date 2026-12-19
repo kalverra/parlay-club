@@ -1174,16 +1174,62 @@ func (s *Service) refreshSyncReport(parent context.Context, src source, now time
 
 // SyncGameProps fetches and writes props for one game if stale.
 func (s *Service) SyncGameProps(ctx context.Context, gameID string) error {
+	_, _, err := s.syncGameProps(ctx, gameID)
+	return err
+}
+
+func (s *Service) syncGameProps(ctx context.Context, gameID string) (db.Game, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 
 	game, err := s.store.GameByID(ctx, gameID)
 	if err != nil {
-		return fmt.Errorf("game %s: %w", gameID, err)
+		return db.Game{}, false, fmt.Errorf("game %s: %w", gameID, err)
 	}
 
 	now := s.now()
-	return s.refreshSync(ctx, s.oddsPropsSource(game, now), now)
+	src := s.oddsPropsSource(game, now)
+	changed := false
+	origRun := src.run
+	src.run = func(runCtx context.Context) (bool, error) {
+		c, err := origRun(runCtx)
+		changed = c
+		return c, err
+	}
+	err = s.refreshSync(ctx, src, now)
+	return game, changed, err
+}
+
+// KickGameProps starts a background prop sync for gameID and returns at once.
+// Concurrent callers share one run via singleflight, Shutdown waits for or
+// cancels in-flight work, and SSE board-updated is published for the game's
+// week on success (whether props changed or were already fresh).
+func (s *Service) KickGameProps(ctx context.Context, gameID string) {
+	if gameID == "" {
+		return
+	}
+	s.kickAsync(
+		ctx,
+		func(err error) {
+			s.logger.Warn().
+				Err(err).
+				Str("game_id", gameID).
+				Msg("kick game props")
+		},
+		func(runCtx context.Context) error {
+			_, err, _ := s.flight.Do("kick:props:"+gameID, func() (any, error) {
+				game, changed, err := s.syncGameProps(runCtx, gameID)
+				if err != nil {
+					return nil, err
+				}
+				if !changed && game.WeekID != 0 {
+					s.publishWeek(runCtx, game.WeekID)
+				}
+				return nil, nil
+			})
+			return err
+		},
+	)
 }
 
 // SyncGameResearch syncs injuries, rosters, and props for one game if stale.

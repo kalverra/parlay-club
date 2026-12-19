@@ -639,6 +639,95 @@ func TestKickPickGameAsyncSingleFlightAndPublish(t *testing.T) {
 	assert.Empty(t, publisher.seen())
 }
 
+func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
+	t.Parallel()
+
+	store, week, slip := publishTestStore(t)
+	kickoff := novemberTime(8, 13, 0)
+	game, err := store.UpsertGame(t.Context(), db.Game{
+		ID:        "401772002",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   kickoff,
+		Status:    db.GameScheduled,
+		UpdatedAt: novemberTime(4, 12, 0),
+	})
+	require.NoError(t, err)
+	_, err = store.SetGameOddsEvent(t.Context(), game.ID, "evt-402")
+	require.NoError(t, err)
+
+	clock := &fakeClock{now: novemberTime(8, 10, 0)}
+	require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, clock.Now().Add(-time.Minute), new(400)))
+
+	props := &blockingPropsClient{
+		props: map[string][]odds.Prop{
+			"evt-402": {{
+				EventID:    "evt-402",
+				Book:       "draftkings",
+				MarketType: odds.MarketPassYds,
+				PlayerName: "Josh Allen",
+				Side:       odds.SideOver,
+				Line:       new(265.5),
+				Price:      -115,
+			}},
+		},
+		propsCredits: odds.Credits{Remaining: 397},
+		started:      make(chan struct{}),
+		release:      make(chan struct{}),
+	}
+	publisher := &recordingPublisher{}
+	svc := New(Deps{
+		Store:     store,
+		Props:     props,
+		Publisher: publisher,
+		Now:       clock.Now,
+		Logger:    zerolog.Nop(),
+	})
+
+	// Empty game ID is a safe no-op.
+	svc.KickGameProps(t.Context(), "")
+	svc.wait()
+	assert.Zero(t, props.calls.Load())
+	assert.Empty(t, publisher.seen())
+
+	// Four concurrent callers with cancelled contexts coalesce into one fetch
+	// and one set of SSE publishes.
+	for range 4 {
+		reqCtx, cancel := context.WithCancel(t.Context())
+		svc.KickGameProps(reqCtx, game.ID)
+		cancel()
+	}
+
+	<-props.started
+	assert.Empty(t, publisher.seen())
+
+	close(props.release)
+	svc.wait()
+
+	assert.Equal(t, int32(1), props.calls.Load())
+	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
+
+	// Fresh props still publish board-updated without refetching upstream.
+	publisher.reset()
+	svc.KickGameProps(t.Context(), game.ID)
+	svc.wait()
+
+	assert.Equal(t, int32(1), props.calls.Load())
+	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
+
+	// Calling KickGameProps after Shutdown starts no new work.
+	publisher.reset()
+	clock.Advance(31 * time.Minute)
+	require.NoError(t, svc.Shutdown(t.Context()))
+	svc.KickGameProps(t.Context(), game.ID)
+	svc.wait()
+	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Empty(t, publisher.seen())
+}
+
 func TestSyncGamePropsSkipsTheOddsAPIWhenPrefilledPropsAreFresh(t *testing.T) {
 	t.Parallel()
 

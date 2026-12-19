@@ -32,6 +32,8 @@ func (r *researchTestRefresher) SyncGameProps(_ context.Context, gameID string) 
 	return nil
 }
 
+func (r *researchTestRefresher) KickGameProps(_ context.Context, _ string) {}
+
 func (r *researchTestRefresher) KickPickLines(_ context.Context, _ int64) {}
 
 func (r *researchTestRefresher) KickPickGame(_ context.Context, _ int64, _ string) {}
