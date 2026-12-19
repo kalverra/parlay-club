@@ -118,8 +118,8 @@ number "(est.)".
 | ------- | ------------- |
 | `SPREAD`, `TOTAL`, `ML` | 4.5% |
 | `TEAM_TOTAL` | 7% |
-| `PASS_YDS`, `RUSH_YDS`, `RUSH_REC_YDS`, `REC_YDS`, `RECEPTIONS`, `RUSH_ATT` | 8% |
-| `PASS_TDS`, `KICKER_PTS` | 9% |
+| `PASS_YDS`, `PASS_COMP`, `PASS_ATT`, `PASS_RUSH_YDS`, `RUSH_YDS`, `RUSH_REC_YDS`, `RUSH_ATT`, `LONGEST_RUSH`, `REC_YDS`, `RECEPTIONS`, `TARGETS`, `LONGEST_REC` | 8% |
+| `PASS_TDS`, `PASS_INT`, `RUSH_TDS`, `REC_TDS`, `KICKER_PTS`, `FG_MADE`, `XP_MADE`, `SACKS`, `SOLO_TACKLES`, `TACKLES_ASSISTS` | 9% |
 | `ANYTIME_TD` | 12% |
 
 > This market holds 8.2%, above the 5% line. — a `hold_drag` row.

@@ -579,3 +579,44 @@ func TestValueChalkTaxOnJuicedSafeAlt(t *testing.T) {
 	assert.Equal(t, "chalk_tax", report.Value.Rows[0].Code)
 	assert.Equal(t, -25, report.Value.Rows[0].Impact)
 }
+
+func TestBaselineHoldForExpandedMarkets(t *testing.T) {
+	t.Parallel()
+
+	line := 1.5
+	cases := []struct {
+		market     string
+		wantImpact int
+		wantDetail string
+	}{
+		{"PASS_COMP", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
+		{"PASS_ATT", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
+		{"PASS_RUSH_YDS", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
+		{"LONGEST_RUSH", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
+		{"TARGETS", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
+		{"LONGEST_REC", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
+		{"PASS_INT", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"RUSH_TDS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"REC_TDS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"FG_MADE", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"XP_MADE", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"SACKS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"SOLO_TACKLES", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{"TACKLES_ASSISTS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.market, func(t *testing.T) {
+			t.Parallel()
+			leg := analyzer.Leg{
+				ID: 1, Market: tc.market, Team: "BUF", PlayerName: "Test Player",
+				Side: "OVER", Line: &line, Odds: -110,
+			}
+			report := analyzer.GradeLeg(leg, analyzer.Game{}, true)
+			require.NotEmpty(t, report.Value.Rows)
+			assert.Equal(t, "hold_drag", report.Value.Rows[0].Code)
+			assert.Equal(t, tc.wantImpact, report.Value.Rows[0].Impact)
+			assert.Equal(t, tc.wantDetail, report.Value.Rows[0].Detail)
+		})
+	}
+}

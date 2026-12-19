@@ -13,6 +13,7 @@ var playerCategories = []Category{
 	CategoryReceiving,
 	CategoryTDs,
 	CategoryKicking,
+	CategoryDefense,
 }
 
 // PlayerLinesInput configures a canonical player's lines page assembly
@@ -114,7 +115,7 @@ func BuildPlayerLines(input PlayerLinesInput) PlayerLinesView {
 
 	playerRows := make([]Row, 0, len(gameRows))
 	for _, row := range gameRows {
-		if !isOffensivePlayerCategory(row.Category) {
+		if !isPlayerCategory(row.Category) {
 			continue
 		}
 		if !rowMatchesPlayer(row, player) {
@@ -179,9 +180,9 @@ func findPlayerGame(games []db.Game, team string, now time.Time) (db.Game, bool)
 	return fallback, hasFallback
 }
 
-func isOffensivePlayerCategory(cat Category) bool {
+func isPlayerCategory(cat Category) bool {
 	switch cat {
-	case CategoryPassing, CategoryRushing, CategoryReceiving, CategoryTDs, CategoryKicking:
+	case CategoryPassing, CategoryRushing, CategoryReceiving, CategoryTDs, CategoryKicking, CategoryDefense:
 		return true
 	default:
 		return false

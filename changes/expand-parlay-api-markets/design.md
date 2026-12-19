@@ -319,7 +319,7 @@ category while keeping `DualBook` filtering and 375px phone-width chip ergonomic
 Risk: medium (touches pick-board rendering, category chips, Research views, and manual leg forms where template and
 layout regressions rely on handler tests and phone-width verification)
 
-- [ ] Add `CategoryDefense` and wire all 14 markets across `internal/board/board.go` and `internal/board/player.go`
+- [x] Add `CategoryDefense` and wire all 14 markets across `internal/board/board.go` and `internal/board/player.go`
       (categories, headings, ranks, prominence scales), add `baselineHold` and `MatchupDefenseRank` support in
       `internal/analyzer/value.go` and `internal/analyzer/rules.go` (delegating `marketLabel` to `db.MarketLabel`),
       update `docs/reference/analyzer-rules.md`, and add unit tests in `internal/board/` and `internal/analyzer/`.

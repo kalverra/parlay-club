@@ -2541,3 +2541,88 @@ func BenchmarkBuildDualBookWithAltsProdScale(b *testing.B) {
 		_ = board.Pair(games[0], rows)
 	}
 }
+
+func TestExpandedMarketsCategoriesHeadingsAndDefense(t *testing.T) {
+	t.Parallel()
+
+	g := game("401", at(t, 8, 13, 0))
+	games := []db.Game{g}
+	now := at(t, 7, 12, 0)
+	roster := []db.RosterPlayer{
+		{AthleteID: "def-1", Team: "BUF", FullName: "Greg Rousseau", NormName: "greg rousseau", Position: "DE"},
+	}
+
+	cases := []struct {
+		market  string
+		player  string
+		line    float64
+		wantCat board.Category
+		wantHdg string
+	}{
+		{"PASS_COMP", "Josh Allen", 21.5, board.CategoryPassing, "Pass Completions O/U"},
+		{"PASS_ATT", "Josh Allen", 33.5, board.CategoryPassing, "Passing Attempts O/U"},
+		{"PASS_INT", "Josh Allen", 0.5, board.CategoryPassing, "Interceptions O/U"},
+		{"PASS_RUSH_YDS", "Josh Allen", 279.5, board.CategoryPassing, "Pass + Rush Yards O/U"},
+		{"LONGEST_RUSH", "James Cook", 15.5, board.CategoryRushing, "Longest Rush O/U"},
+		{"RUSH_TDS", "James Cook", 0.5, board.CategoryRushing, "Rushing TDs O/U"},
+		{"TARGETS", "Khalil Shakir", 6.5, board.CategoryReceiving, "Targets O/U"},
+		{"LONGEST_REC", "Khalil Shakir", 21.5, board.CategoryReceiving, "Longest Reception O/U"},
+		{"REC_TDS", "Khalil Shakir", 0.5, board.CategoryReceiving, "Receiving TDs O/U"},
+		{"FG_MADE", "Tyler Bass", 1.5, board.CategoryKicking, "Field Goals Made O/U"},
+		{"XP_MADE", "Tyler Bass", 2.5, board.CategoryKicking, "Extra Points Made O/U"},
+		{"SACKS", "Greg Rousseau", 0.5, board.CategoryDefense, "Sacks O/U"},
+		{"SOLO_TACKLES", "Greg Rousseau", 3.5, board.CategoryDefense, "Solo Tackles O/U"},
+		{"TACKLES_ASSISTS", "Greg Rousseau", 5.5, board.CategoryDefense, "Tackles + Assists O/U"},
+	}
+
+	var rawOdds []db.Odds
+	for _, tc := range cases {
+		rawOdds = append(rawOdds,
+			odds("401", "draftkings", tc.market, "BUF", tc.player, "OVER", new(tc.line), -110),
+			odds("401", "fanduel", tc.market, "BUF", tc.player, "OVER", new(tc.line), -110),
+		)
+	}
+
+	rows := board.BuildDualBook(games, rawOdds, roster, "fanduel", nil, now)
+	require.Len(t, rows, len(cases))
+
+	catByMarket := make(map[string]board.Category, len(rows))
+	for _, r := range rows {
+		catByMarket[r.Market] = r.Category
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.wantCat, catByMarket[tc.market], "market %s category", tc.market)
+	}
+
+	assert.Equal(t, "Defense", board.CategoryDefense.Label())
+	assert.Contains(t, board.Categories, board.CategoryDefense)
+
+	detail := board.Detail(g, rows, board.Query{Now: now, Category: board.CategoryDefense})
+	require.Len(t, detail.Sections, 3)
+	assert.Equal(t, []string{"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS"},
+		[]string{detail.Sections[0].Market, detail.Sections[1].Market, detail.Sections[2].Market})
+	assert.Equal(t, []string{"Sacks O/U", "Solo Tackles O/U", "Tackles + Assists O/U"},
+		[]string{detail.Sections[0].Label, detail.Sections[1].Label, detail.Sections[2].Label})
+
+	allDetail := board.Detail(g, rows, board.Query{Now: now})
+	headings := make(map[string]string, len(allDetail.Sections))
+	for _, sec := range allDetail.Sections {
+		headings[sec.Market] = sec.Label
+	}
+	for _, tc := range cases {
+		assert.Equal(t, tc.wantHdg, headings[tc.market], "market %s heading", tc.market)
+	}
+
+	playerView := board.BuildPlayerLines(board.PlayerLinesInput{
+		PlayerID: "def-1",
+		Games:    games,
+		Rows:     rows,
+		Roster:   roster,
+		Now:      now,
+	})
+	require.False(t, playerView.NoProps)
+	require.Len(t, playerView.Sections, 1)
+	assert.Equal(t, board.CategoryDefense, playerView.Sections[0].Category)
+	assert.Equal(t, "Defense", playerView.Sections[0].Label)
+	assert.Len(t, playerView.Sections[0].Lines, 3)
+}

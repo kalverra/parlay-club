@@ -27,6 +27,7 @@ const (
 	CategoryReceiving  Category = "receiving"
 	CategoryTDs        Category = "tds"
 	CategoryKicking    Category = "kicking"
+	CategoryDefense    Category = "defense"
 )
 
 // Categories lists the category chips in display order.
@@ -38,6 +39,7 @@ var Categories = []Category{
 	CategoryReceiving,
 	CategoryTDs,
 	CategoryKicking,
+	CategoryDefense,
 }
 
 // Label is the chip text.
@@ -57,6 +59,8 @@ func (c Category) Label() string {
 		return "TDs"
 	case CategoryKicking:
 		return "Kicking"
+	case CategoryDefense:
+		return "Defense"
 	default:
 		return string(c)
 	}
@@ -741,16 +745,18 @@ func categoryFor(market string) Category {
 		return CategoryLines
 	case "TEAM_TOTAL":
 		return CategoryTeamTotals
-	case "PASS_YDS", "PASS_TDS":
+	case "PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT", "PASS_RUSH_YDS":
 		return CategoryPassing
-	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
+	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "LONGEST_RUSH", "RUSH_TDS":
 		return CategoryRushing
-	case "REC_YDS", "RECEPTIONS":
+	case "REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS":
 		return CategoryReceiving
 	case "ANYTIME_TD":
 		return CategoryTDs
-	case "KICKER_PTS":
+	case "KICKER_PTS", "FG_MADE", "XP_MADE":
 		return CategoryKicking
+	case "SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS":
+		return CategoryDefense
 	default:
 		return CategoryLines
 	}
@@ -1205,7 +1211,8 @@ func narrowCategory(requested Category) (Category, bool) {
 		CategoryRushing,
 		CategoryReceiving,
 		CategoryTDs,
-		CategoryKicking:
+		CategoryKicking,
+		CategoryDefense:
 		return foldCategory(requested), true
 	default:
 		return "", false
@@ -1290,18 +1297,26 @@ func marketSectionHeading(market string) string {
 		return "Pass Completions O/U"
 	case "PASS_INT":
 		return "Interceptions O/U"
+	case "PASS_RUSH_YDS":
+		return "Pass + Rush Yards O/U"
 	case "RUSH_YDS":
 		return "Rushing Yards O/U"
 	case "RUSH_ATT":
 		return "Rushing Attempts O/U"
 	case "RUSH_REC_YDS":
 		return "Rush + Rec Yards O/U"
+	case "LONGEST_RUSH":
+		return "Longest Rush O/U"
 	case "RUSH_TDS":
 		return "Rushing TDs O/U"
 	case "REC_YDS":
 		return "Receiving Yards O/U"
 	case "RECEPTIONS":
 		return "Receptions O/U"
+	case "TARGETS":
+		return "Targets O/U"
+	case "LONGEST_REC":
+		return "Longest Reception O/U"
 	case "REC_TDS":
 		return "Receiving TDs O/U"
 	case "ANYTIME_TD":
@@ -1310,6 +1325,14 @@ func marketSectionHeading(market string) string {
 		return "Kicking Points O/U"
 	case "FG_MADE":
 		return "Field Goals Made O/U"
+	case "XP_MADE":
+		return "Extra Points Made O/U"
+	case "SACKS":
+		return "Sacks O/U"
+	case "SOLO_TACKLES":
+		return "Solo Tackles O/U"
+	case "TACKLES_ASSISTS":
+		return "Tackles + Assists O/U"
 	default:
 		if label := db.MarketLabel(market); label != "" {
 			return label
@@ -1455,6 +1478,7 @@ var tabCategories = []Category{
 	CategoryReceiving,
 	CategoryTDs,
 	CategoryKicking,
+	CategoryDefense,
 }
 
 // foldCategory maps a row's category to the tab that shows it. Team totals fold
@@ -1463,7 +1487,7 @@ func foldCategory(category Category) Category {
 	switch category {
 	case CategoryTeamTotals:
 		return CategoryLines
-	case CategoryPassing, CategoryRushing, CategoryReceiving, CategoryTDs, CategoryKicking:
+	case CategoryPassing, CategoryRushing, CategoryReceiving, CategoryTDs, CategoryKicking, CategoryDefense:
 		return category
 	default:
 		return CategoryLines
@@ -1897,6 +1921,8 @@ func marketRank(market string) int {
 		return 13
 	case "PASS_INT":
 		return 14
+	case "PASS_RUSH_YDS":
+		return 15
 	case "RUSH_YDS":
 		return 20
 	case "RUSH_ATT":
@@ -1905,18 +1931,32 @@ func marketRank(market string) int {
 		return 22
 	case "RUSH_TDS":
 		return 23
+	case "LONGEST_RUSH":
+		return 24
 	case "REC_YDS":
 		return 30
 	case "RECEPTIONS":
 		return 31
 	case "REC_TDS":
 		return 32
+	case "TARGETS":
+		return 33
+	case "LONGEST_REC":
+		return 34
 	case "ANYTIME_TD":
 		return 40
 	case "KICKER_PTS":
 		return 50
 	case "FG_MADE":
 		return 51
+	case "XP_MADE":
+		return 52
+	case "SACKS":
+		return 60
+	case "SOLO_TACKLES":
+		return 61
+	case "TACKLES_ASSISTS":
+		return 62
 	default:
 		return 99
 	}
@@ -2148,22 +2188,38 @@ func lineProminenceScore(market string, line *float64, bestImplied float64) int 
 	switch market {
 	case "PASS_YDS":
 		scale = 300.0
+	case "PASS_RUSH_YDS":
+		scale = 350.0
 	case "RUSH_YDS", "REC_YDS":
 		scale = 100.0
 	case "RUSH_REC_YDS":
 		scale = 120.0
+	case "LONGEST_RUSH", "LONGEST_REC":
+		scale = 30.0
 	case "PASS_ATT":
 		scale = 40.0
 	case "PASS_COMP":
 		scale = 28.0
+	case "PASS_INT":
+		scale = 2.0
 	case "RUSH_ATT":
 		scale = 22.0
+	case "TARGETS":
+		scale = 10.0
 	case "RECEPTIONS":
 		scale = 8.0
 	case "PASS_TDS", "RUSH_TDS", "REC_TDS":
 		scale = 3.0
 	case "KICKER_PTS", "FG_MADE":
 		scale = 10.0
+	case "XP_MADE":
+		scale = 5.0
+	case "SACKS":
+		scale = 2.0
+	case "SOLO_TACKLES":
+		scale = 8.0
+	case "TACKLES_ASSISTS":
+		scale = 12.0
 	}
 	return int(math.Round(clamp01(*line/scale) * 15))
 }

@@ -637,6 +637,24 @@ func TestBuildPositionDefenseRanks(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, "rush", split)
 	assert.Equal(t, 4, rank)
+
+	opp := &analyzer.TeamDefenseProfile{DefRushEPAAllowedRank: 6, DefPassEPAAllowedRank: 18}
+	for _, m := range []string{"PASS_COMP", "PASS_ATT", "PASS_INT", "TARGETS", "LONGEST_REC", "REC_TDS"} {
+		s, r, found := analyzer.MatchupDefenseRank(m, opp)
+		assert.True(t, found, "market %s", m)
+		assert.Equal(t, "pass", s, "market %s", m)
+		assert.Equal(t, 18, r, "market %s", m)
+	}
+	for _, m := range []string{"LONGEST_RUSH", "RUSH_TDS", "PASS_RUSH_YDS"} {
+		s, r, found := analyzer.MatchupDefenseRank(m, opp)
+		assert.True(t, found, "market %s", m)
+		assert.Equal(t, "rush", s, "market %s", m)
+		assert.Equal(t, 6, r, "market %s", m)
+	}
+	for _, m := range []string{"FG_MADE", "XP_MADE", "SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS"} {
+		_, _, found := analyzer.MatchupDefenseRank(m, opp)
+		assert.False(t, found, "market %s", m)
+	}
 }
 
 func TestBuildOppDefenseLast5(t *testing.T) {

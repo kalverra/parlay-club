@@ -5,24 +5,40 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kalverra/parlay-club/internal/db"
 )
 
 // Market names, matching docs/concepts/slips.md.
 const (
-	marketSpread     = "SPREAD"
-	marketML         = "ML"
-	marketTotal      = "TOTAL"
-	marketTeamTotal  = "TEAM_TOTAL"
-	marketPassYds    = "PASS_YDS"
-	marketPassTDs    = "PASS_TDS"
-	marketRushYds    = "RUSH_YDS"
-	marketRushRecYds = "RUSH_REC_YDS"
-	marketRushAtt    = "RUSH_ATT"
-	marketRecYds     = "REC_YDS"
-	marketReceptions = "RECEPTIONS"
-	marketAnytimeTD  = "ANYTIME_TD"
-	marketKickerPts  = "KICKER_PTS"
-	marketOther      = "OTHER"
+	marketSpread         = "SPREAD"
+	marketML             = "ML"
+	marketTotal          = "TOTAL"
+	marketTeamTotal      = "TEAM_TOTAL"
+	marketPassYds        = "PASS_YDS"
+	marketPassTDs        = "PASS_TDS"
+	marketPassComp       = "PASS_COMP"
+	marketPassAtt        = "PASS_ATT"
+	marketPassInt        = "PASS_INT"
+	marketPassRushYds    = "PASS_RUSH_YDS"
+	marketRushYds        = "RUSH_YDS"
+	marketRushRecYds     = "RUSH_REC_YDS"
+	marketRushAtt        = "RUSH_ATT"
+	marketLongestRush    = "LONGEST_RUSH"
+	marketRushTDs        = "RUSH_TDS"
+	marketRecYds         = "REC_YDS"
+	marketReceptions     = "RECEPTIONS"
+	marketTargets        = "TARGETS"
+	marketLongestRec     = "LONGEST_REC"
+	marketRecTDs         = "REC_TDS"
+	marketAnytimeTD      = "ANYTIME_TD"
+	marketKickerPts      = "KICKER_PTS"
+	marketFGMade         = "FG_MADE"
+	marketXPMade         = "XP_MADE"
+	marketSacks          = "SACKS"
+	marketSoloTackles    = "SOLO_TACKLES"
+	marketTacklesAssists = "TACKLES_ASSISTS"
+	marketOther          = "OTHER"
 )
 
 // Sides a leg can carry.
@@ -77,12 +93,14 @@ func MatchupDefenseRank(market string, oppEPA *TeamDefenseProfile) (split string
 		return "", 0, false
 	}
 	switch market {
-	case marketPassYds, marketPassTDs, marketRecYds, marketReceptions:
+	case marketPassYds, marketPassTDs, marketPassComp, marketPassAtt, marketPassInt,
+		marketRecYds, marketReceptions, marketTargets, marketLongestRec, marketRecTDs:
 		if oppEPA.DefPassEPAAllowedRank <= 0 {
 			return "", 0, false
 		}
 		return "pass", oppEPA.DefPassEPAAllowedRank, true
-	case marketRushYds, marketRushRecYds, marketRushAtt:
+	case marketRushYds, marketRushRecYds, marketRushAtt,
+		marketLongestRush, marketRushTDs, marketPassRushYds:
 		if oppEPA.DefRushEPAAllowedRank <= 0 {
 			return "", 0, false
 		}
@@ -366,24 +384,8 @@ func sideWord(side string) string {
 
 // marketLabel is the short market suffix a selection shows.
 func marketLabel(market string) string {
-	switch market {
-	case marketPassYds:
-		return "Pass Yds"
-	case marketPassTDs:
-		return "Pass TDs"
-	case marketRushYds:
-		return "Rush Yds"
-	case marketRushRecYds:
-		return "Rush + Rec Yds"
-	case marketRushAtt:
-		return "Rush Att"
-	case marketRecYds:
-		return "Rec Yds"
-	case marketReceptions:
-		return "Receptions"
-	case marketKickerPts:
-		return "Kicking Pts"
-	default:
-		return market
+	if label := db.MarketLabel(market); label != "" {
+		return label
 	}
+	return market
 }

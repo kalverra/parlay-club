@@ -307,9 +307,13 @@ func baselineHold(market string) float64 {
 		return 0.045
 	case marketTeamTotal:
 		return 0.07
-	case marketPassYds, marketRushYds, marketRushRecYds, marketRecYds, marketReceptions, marketRushAtt:
+	case marketPassYds, marketPassComp, marketPassAtt, marketPassRushYds,
+		marketRushYds, marketRushRecYds, marketRushAtt, marketLongestRush,
+		marketRecYds, marketReceptions, marketTargets, marketLongestRec:
 		return 0.08
-	case marketPassTDs, marketKickerPts:
+	case marketPassTDs, marketPassInt, marketRushTDs, marketRecTDs,
+		marketKickerPts, marketFGMade, marketXPMade,
+		marketSacks, marketSoloTackles, marketTacklesAssists:
 		return 0.09
 	case marketAnytimeTD:
 		return 0.12

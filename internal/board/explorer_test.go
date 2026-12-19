@@ -329,6 +329,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryReceiving:  4,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
+			board.CategoryDefense:    0,
 		}, got.CategoryCounts)
 		assert.Equal(t, map[analyzer.PriceTag]int{
 			analyzer.PriceTagGood:   3,
@@ -372,6 +373,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryReceiving:  0,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
+			board.CategoryDefense:    0,
 		}, got.CategoryCounts)
 	})
 
@@ -393,6 +395,7 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryReceiving:  2,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
+			board.CategoryDefense:    0,
 		}, got.CategoryCounts)
 	})
 
