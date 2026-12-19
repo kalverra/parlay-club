@@ -4,6 +4,7 @@
 
 ## Live
 
+- [External picks CSV backtester](../evals/external-picks-backtest.md) (2026-12-19): External picks CSV backtester
 - [Bound eval snapshot refresh so background replay does not stall page loads](../evals/eval-snapshot-contention.md) (2026-12-14): Bound eval snapshot refresh so background replay does not stall page loads
 - [Higher-leg parlay construction scenarios in market evals](../evals/higher-leg-eval-scenarios.md) (2026-12-10): Expand the offline market eval policy backtests to cover 4-to-6-leg parlay constructions so groups that prefer bigger tickets can see which high-leg shapes hold up best.
 - [Market-wide eval page and calibration charts](../evals/market-eval-page.md) (2026-12-09): Add an authenticated Market-wide eval page backed by a server-cached calibration, price-tag, synthetic parlay-grade, and linter report, linked subtly from the Record Book, Profile, and Grading guide.
