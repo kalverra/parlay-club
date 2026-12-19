@@ -36,6 +36,7 @@
 - [Analyzer rules](reference/analyzer-rules.md): Stable codes, triggers, and points for hit chance, price tags, the Parlay grade, sweat pacing, the construction linter, and fair-reference resolution.
 - [Configuration](reference/config.md): Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, and the values it rejects in prod.
 - [Data sources](reference/data-sources.md): ESPN scoreboard, rosters, game logs, and injuries, Open-Meteo weather, Parlay API and The Odds API lines, props, and credits, nflverse, player matching, and the API archive.
+- [External picks backtest](reference/external-picks.md): CLI flags, CSV schema, proxy mapping, payout tables, dual grading, CLV formulas, and report output for backtesting external picks with cmd/eval --picks.
 - [Odds math](reference/odds-math.md): Formulas in internal/parlay for odds, implied probability, de-vigging, payouts, units, and injury protection, plus internal/progress for live progress and hit probability.
 - [Routes](reference/routes.md): Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 - [Sandbox replay](reference/sandbox-replay.md): The fail-closed HTTP transport and named week 9 response registry behind the local Sunday sandbox, including the fixtures they replay, the labeled empty fallbacks, provenance, and how startup, reset, stages, and seeded people work.

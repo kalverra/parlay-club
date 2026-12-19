@@ -43,6 +43,10 @@ type options struct {
 	toWeek     int
 	minSamples int
 	format     string
+	picksPath  string
+	source     string
+	picker     string
+	pickFormat string
 }
 
 func parseFlags(args []string, stderr io.Writer) (options, error) {
@@ -61,12 +65,28 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 		"minimum pair samples for correlation discovery",
 	)
 	fs.StringVar(&opts.format, "format", "text", "output format: text or json")
+	fs.StringVar(
+		&opts.picksPath,
+		"picks",
+		"",
+		"path to external picks CSV (runs picks backtest instead of market eval)",
+	)
+	fs.StringVar(&opts.source, "source", "", "filter picks by source slug (requires --picks)")
+	fs.StringVar(&opts.picker, "picker", "", "filter picks by picker name (requires --picks)")
+	fs.StringVar(&opts.pickFormat, "pick-format", "", "filter picks by format key (requires --picks)")
 
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
 	if strings.TrimSpace(opts.dbPath) == "" {
 		return options{}, errors.New("--db is required")
+	}
+	opts.picksPath = strings.TrimSpace(opts.picksPath)
+	opts.source = strings.TrimSpace(opts.source)
+	opts.picker = strings.TrimSpace(opts.picker)
+	opts.pickFormat = strings.TrimSpace(opts.pickFormat)
+	if opts.picksPath == "" && (opts.source != "" || opts.picker != "" || opts.pickFormat != "") {
+		return options{}, errors.New("--source, --picker, and --pick-format require --picks")
 	}
 	opts.format = strings.ToLower(strings.TrimSpace(opts.format))
 	if opts.format != "text" && opts.format != "json" {
@@ -95,6 +115,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 
 	store := db.NewStore(database)
 	defer func() { _ = store.Close() }()
+
+	if opts.picksPath != "" {
+		return runPicksBacktest(ctx, store, opts, stdout)
+	}
 
 	slate, err := eval.LoadMarketSlate(ctx, store, eval.Filter{
 		Season:   opts.season,

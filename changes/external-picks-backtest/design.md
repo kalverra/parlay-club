@@ -247,6 +247,6 @@ Complexity: low (follows the existing `cmd/eval` flag, tabwriter, and JSON encod
 
 Risk: low (additive `--picks` mode that leaves the default `cmd/eval` market-wide path untouched, verified by CLI tests)
 
-- [ ] Add `--picks`, `--source`, `--picker`, and `--pick-format` flags plus text and JSON report rendering to `cmd/eval`
+- [x] Add `--picks`, `--source`, `--picker`, and `--pick-format` flags plus text and JSON report rendering to `cmd/eval`
       with CLI tests, and document the CSV columns and usage in a reference doc under `docs/reference/` (updating the
       docs index).
