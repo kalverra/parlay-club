@@ -3,6 +3,8 @@ package sandbox_test
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -584,4 +586,36 @@ func byID(games []espn.Game, id string) espn.Game {
 		}
 	}
 	return espn.Game{}
+}
+
+func TestWeek9PropMarketsMatchesOddsClientPropsQuery(t *testing.T) {
+	t.Parallel()
+
+	var gotMarkets string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMarkets = r.URL.Query().Get("markets")
+		w.Header().Set("X-Requests-Remaining", "900")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(server.Close)
+
+	_, _, err := odds.NewClient(server.URL, "synthetic-key", server.Client()).
+		Props(t.Context(), sandbox.FeaturedEventID)
+	require.NoError(t, err)
+	require.NotEmpty(t, gotMarkets)
+
+	var found bool
+	for _, fixture := range week9Registry(t).Fixtures() {
+		if fixture.Name != "parlay-week-9-featured-props" {
+			continue
+		}
+		parsed, err := url.Parse(fixture.URL)
+		require.NoError(t, err)
+		assert.Equal(t, gotMarkets, parsed.Query().Get("markets"),
+			"sandbox week9PropMarkets must match odds.Client.Props markets query")
+		found = true
+		break
+	}
+	assert.True(t, found, "parlay-week-9-featured-props fixture must exist")
 }

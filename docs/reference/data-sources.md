@@ -213,9 +213,7 @@ median in [odds math](odds-math.md).
 
 ```text
 GET /props?eventId={id}
-    &markets=team_totals,player_pass_yds,player_pass_tds,player_rush_yds,player_rush_attempts,
-        player_reception_yds,player_receptions,player_anytime_td,player_touchdowns_scored,
-        player_kicking_points,player_rush_reception_yds
+    &markets={24 canonical + book-specific alias market keys}
     &oddsFormat=american&includeLinks=true&includeSids=true&limit=10000
 ```
 
@@ -247,7 +245,9 @@ no line, no price, or no subject or book is skipped, so unpriced DFS rows never 
 - **Projection-type filtering:** DFS gimmick projections (`"goblin"`, `"demon"`, `"discount"`, `"promo"`,
   case-insensitive) and non-standard `odds_type`/`projection_type` values on DFS books (`prizepicks`, `pick6`,
   `underdog`, `sleeper`, `betr`) are dropped. Traditional sportsbook `"alt"`, `"alternate"`, and `"milestone"` rows are
-  retained as alternate candidates (`IsAlt: true`).
+  retained as alternate candidates (`IsAlt: true`). Market keys ending in `_alternate` or `_milestones` are also marked
+  alt-tagged (`isAltTag = true`) even when `odds_type` is empty, so `pickPrimaryPropQuote` prefers the untagged main
+  line when both exist while still allowing a standalone milestone ladder to normalize cleanly.
 - **Primary-line selection and alternate ladders:** For numeric markets, `parseProps` groups each book's quotes by
   `(book, market_type, normalizePropSubject(subject))`, merging separate over/under items at the same line, and picks
   the single primary line (`IsAlt: false`):
@@ -263,13 +263,27 @@ no line, no price, or no subject or book is skipped, so unpriced DFS rows never 
 | `team_totals`                    |                                                                  | `TEAM_TOTAL` |
 | `player_pass_yds`                | `player_passing_yards`, `player_pass_yards`                      | `PASS_YDS`   |
 | `player_pass_tds`                | `player_passing_tds`, `player_passing_touchdowns`                | `PASS_TDS`   |
+| `player_pass_completions`        | `player_passing_completions`, `exchange_passing_completions`, `player_pass_completions_alternate`, `player_passing_completions_milestones` | `PASS_COMP` |
+| `player_pass_attempts`           | `player_passing_attempts`, `exchange_passing_attempts`, `player_passing_attempts_milestones` | `PASS_ATT` |
+| `player_pass_interceptions`      | `player_interceptions_thrown`, `player_interceptions`, `player_int`, `player_ints_thrown`, `player_passing_interceptions`, `exchange_interceptions_thrown`, `player_interceptions_thrown_milestones` | `PASS_INT` |
+| `player_pass_rush_yds`           | `player_pass_plus_rush_yds`, `player_passing_rushing_yards`, `player_passing_and_rushing_yards`, `player_passing_+_rushing_yards`, `player_pass___rush_yards`, `exchange_passing_and_rushing_yards`, `player_passing_+_rushing_yards_milestones` | `PASS_RUSH_YDS` |
 | `player_rush_yds`                | `player_rushing_yards`, `player_rush_yards`                      | `RUSH_YDS`   |
 | `player_rush_attempts`           | `player_rushing_attempts`                                        | `RUSH_ATT`   |
-| `player_rush_reception_yds`      | `player_rushing_+_receiving_yards`, `player_rushing_receiving_yards`, `player_rush_rec_yds` | `RUSH_REC_YDS` |
+| `player_longest_rush`            | `exchange_longest_rush`, `player_longest_rush_milestones`        | `LONGEST_RUSH` |
+| `player_rush_tds`                |                                                                  | `RUSH_TDS`   |
+| `player_rush_reception_yds`      | `player_rushing_+_receiving_yards`, `player_rushing_receiving_yards`, `player_rush_rec_yds`, `player_rush__rec_yards`, `player_rush_plus_rec_yds`, `player_rushing_and_receiving_yards`, `player_rush___rec_yards`, `exchange_rushing_and_receiving_yards`, `player_rushing_and_receiving_yards_milestones`, `player_rush_rec_yds_alternate` | `RUSH_REC_YDS` |
 | `player_reception_yds`           | `player_rec_yds`, `player_receiving_yds`, `player_receiving_yards` | `REC_YDS`    |
 | `player_receptions`              |                                                                  | `RECEPTIONS` |
+| `player_receiving_targets`       | `player_rec_targets`, `player_targets`                           | `TARGETS`    |
+| `player_longest_reception`       | `player_longest_rec`, `exchange_longest_reception`, `player_longest_reception_milestones` | `LONGEST_REC` |
+| `player_reception_tds`           | `player_rec_tds`                                                 | `REC_TDS`    |
 | `player_anytime_td`, `player_touchdowns_scored` | `player_anytime_touchdown_scorer`, `anytime_td`, `anytime_touchdown_scorer`, `player_tds_over`, and fixed 2+/3+ TD aliases (`player_2_tds`, `player_2plus_tds`, `player_2_or_more_tds`, `player_2_touchdowns`, `player_two_touchdowns`, `player_3_tds`, `player_3plus_tds`, `player_3_or_more_tds`, `player_3_touchdowns`, `player_three_touchdowns`) | `ANYTIME_TD` |
 | `player_kicking_points`          |                                                                  | `KICKER_PTS` |
+| `player_field_goals`             | `player_field_goals_made`, `player_fg_made`, `player_field_goal_made`, `player_total_field_goals_made`, `exchange_field_goals_made`, `player_field_goals_made_milestones` | `FG_MADE` |
+| `player_extra_points_made`       | `player_extra_point_made`, `player_xp_made`, `player_extra_points_made_milestones` | `XP_MADE` |
+| `player_sacks`                   | `player_sacks_milestones`                                        | `SACKS`      |
+| `player_solo_tackles`            | `player_tackles`, `prophetx_player_total_tackles`, `player_tackles_milestones` | `SOLO_TACKLES` |
+| `player_tackles_assists`         | `player_tackles_+_assists`, `player_tackles_plus_ast`, `player_tackles__assists`, `player_tackles_and_assists`, `prophetx_player_total_tackles_assists`, `exchange_tackles_assists`, `player_tackles_+_assists_milestones` | `TACKLES_ASSISTS` |
 
 FanDuel sends `player_rush_reception_yds` for the combined rushing-and-receiving market while DraftKings sends
 `player_rushing_+_receiving_yards`; the alias map collapses both onto `RUSH_REC_YDS` so the dual-book board can pair
@@ -471,7 +485,9 @@ The free tier is 1,000 credits a month. Target at most 800, leaving room for tes
   upcoming week games on a non-game-day manual fallback; 15 min idempotency) and runs on demand on `OPEN`-slip pick-time
   views, "Load them", "Refresh odds" (2 min cooldown), or research views (stale after 30 min on the game's Eastern date
   or within 6 h of kickoff, 2 h otherwise), and only while at least 150 credits remain (`refresh.OddsPropsFloor`). Each
-  game is one flat 3-credit `/props` call for all eleven configured markets, not one credit per market.
+  game is one flat 3-credit `/props` call for all 24 canonical markets (23 player props plus `TEAM_TOTAL`), not one
+  credit per market. The Odds API fallback (`EventProps`) and lock-time enrichment (`APIMarketKey`) remain scoped to the
+  original 10 markets to protect the 500/month balance.
 - `odds:lines` runs only while at least 50 credits remain (`refresh.OddsLinesFloor`).
 - Below a floor, serve cached rows and show "lines paused until the monthly reset".
 - The rough split: lines are about 20 calls × 3 = 60 credits a week, and props about 6 games × 3 = 18 a week, or about

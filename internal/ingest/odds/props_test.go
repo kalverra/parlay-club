@@ -21,7 +21,24 @@ func propsQuery(eventID string) url.Values {
 		"team_totals,player_pass_yds,player_pass_tds,player_rush_yds,"+
 			"player_rush_attempts,player_reception_yds,player_receptions,"+
 			"player_anytime_td,player_kicking_points,player_rush_reception_yds,"+
-			"player_touchdowns_scored")
+			"player_touchdowns_scored,"+
+			"player_pass_completions,player_passing_completions,"+
+			"player_pass_attempts,player_passing_attempts,"+
+			"player_pass_interceptions,player_interceptions_thrown,player_interceptions,"+
+			"player_int,player_ints_thrown,player_passing_interceptions,"+
+			"player_pass_rush_yds,player_pass_plus_rush_yds,player_passing_rushing_yards,"+
+			"player_passing_and_rushing_yards,player_passing_+_rushing_yards,player_pass___rush_yards,"+
+			"player_longest_rush,"+
+			"player_rush_tds,"+
+			"player_receiving_targets,player_rec_targets,player_targets,"+
+			"player_longest_reception,player_longest_rec,"+
+			"player_reception_tds,player_rec_tds,"+
+			"player_field_goals,player_field_goals_made,player_fg_made,player_field_goal_made,"+
+			"player_extra_points_made,player_extra_point_made,player_xp_made,"+
+			"player_sacks,"+
+			"player_solo_tackles,player_tackles,"+
+			"player_tackles_assists,player_tackles_+_assists,player_tackles_plus_ast,"+
+			"player_tackles__assists,player_tackles_and_assists")
 	query.Set("oddsFormat", "american")
 	query.Set("includeLinks", "true")
 	query.Set("includeSids", "true")
@@ -231,7 +248,7 @@ func TestPropsSkipsOtherEventsOtherPeriodsAndUnpricedRows(t *testing.T) {
 			{"event_id":"evt-1","bookmaker":"fanduel","player":"  ",
 			 "market_key":"player_pass_yds","period":"FULL","line":200,"over_price":-110},
 			{"event_id":"evt-1","bookmaker":"fanduel","player":"Unknown Market",
-			 "market_key":"player_sacks","period":"FULL","line":0.5,"over_price":200}
+			 "market_key":"player_fantasy_points","period":"FULL","line":18.5,"over_price":200}
 		]`))
 	}))
 	t.Cleanup(server.Close)
@@ -510,8 +527,8 @@ func TestEventPropsNormalizesPropMarketsAndSkipsIncompleteRows(t *testing.T) {
 						{"name":"Over","description":"Josh Allen","price":-115},
 						{"name":"Under","description":"","price":-105,"point":275.5}
 					]},
-					{"key":"player_sacks","outcomes":[
-						{"name":"Over","description":"Someone","price":200,"point":0.5}
+					{"key":"player_fantasy_points","outcomes":[
+						{"name":"Over","description":"Someone","price":200,"point":18.5}
 					]}
 				]},
 				{"key":"","sid":"no-book","markets":[
@@ -1880,4 +1897,184 @@ func TestMergePropsDropsAltWhenPrimaryMovesOntoSameLine(t *testing.T) {
 
 	alt199 := findPropAtLine(t, merged, "fanduel", odds.MarketPassYds, "Josh Allen", odds.SideOver, 199.5)
 	assert.True(t, alt199.IsAlt)
+}
+
+func TestPropsMapsExpandedMarketsAndAliases(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		key  string
+		want string
+	}{
+		// PASS_COMP
+		{"player_pass_completions", odds.MarketPassComp},
+		{"player_passing_completions", odds.MarketPassComp},
+		{"exchange_passing_completions", odds.MarketPassComp},
+		{"player_pass_completions_alternate", odds.MarketPassComp},
+		{"player_passing_completions_milestones", odds.MarketPassComp},
+		// PASS_ATT
+		{"player_pass_attempts", odds.MarketPassAtt},
+		{"player_passing_attempts", odds.MarketPassAtt},
+		{"exchange_passing_attempts", odds.MarketPassAtt},
+		{"player_passing_attempts_milestones", odds.MarketPassAtt},
+		// PASS_INT
+		{"player_pass_interceptions", odds.MarketPassInt},
+		{"player_interceptions_thrown", odds.MarketPassInt},
+		{"player_interceptions", odds.MarketPassInt},
+		{"player_int", odds.MarketPassInt},
+		{"player_ints_thrown", odds.MarketPassInt},
+		{"player_passing_interceptions", odds.MarketPassInt},
+		{"exchange_interceptions_thrown", odds.MarketPassInt},
+		{"player_interceptions_thrown_milestones", odds.MarketPassInt},
+		// PASS_RUSH_YDS
+		{"player_pass_rush_yds", odds.MarketPassRushYds},
+		{"player_pass_plus_rush_yds", odds.MarketPassRushYds},
+		{"player_passing_rushing_yards", odds.MarketPassRushYds},
+		{"player_passing_and_rushing_yards", odds.MarketPassRushYds},
+		{"player_passing_+_rushing_yards", odds.MarketPassRushYds},
+		{"player_pass___rush_yards", odds.MarketPassRushYds},
+		{"exchange_passing_and_rushing_yards", odds.MarketPassRushYds},
+		{"player_passing_+_rushing_yards_milestones", odds.MarketPassRushYds},
+		// LONGEST_RUSH
+		{"player_longest_rush", odds.MarketLongestRush},
+		{"exchange_longest_rush", odds.MarketLongestRush},
+		{"player_longest_rush_milestones", odds.MarketLongestRush},
+		// RUSH_TDS
+		{"player_rush_tds", odds.MarketRushTds},
+		// RUSH_REC_YDS (newly observed live aliases)
+		{"player_rush__rec_yards", odds.MarketRushRecYds},
+		{"player_rush_plus_rec_yds", odds.MarketRushRecYds},
+		{"player_rushing_and_receiving_yards", odds.MarketRushRecYds},
+		{"player_rush___rec_yards", odds.MarketRushRecYds},
+		{"exchange_rushing_and_receiving_yards", odds.MarketRushRecYds},
+		{"player_rushing_and_receiving_yards_milestones", odds.MarketRushRecYds},
+		{"player_rush_rec_yds_alternate", odds.MarketRushRecYds},
+		// TARGETS
+		{"player_receiving_targets", odds.MarketTargets},
+		{"player_rec_targets", odds.MarketTargets},
+		{"player_targets", odds.MarketTargets},
+		// LONGEST_REC
+		{"player_longest_reception", odds.MarketLongestRec},
+		{"player_longest_rec", odds.MarketLongestRec},
+		{"exchange_longest_reception", odds.MarketLongestRec},
+		{"player_longest_reception_milestones", odds.MarketLongestRec},
+		// REC_TDS
+		{"player_reception_tds", odds.MarketRecTds},
+		{"player_rec_tds", odds.MarketRecTds},
+		// FG_MADE
+		{"player_field_goals", odds.MarketFGMade},
+		{"player_field_goals_made", odds.MarketFGMade},
+		{"player_fg_made", odds.MarketFGMade},
+		{"player_field_goal_made", odds.MarketFGMade},
+		{"player_total_field_goals_made", odds.MarketFGMade},
+		{"exchange_field_goals_made", odds.MarketFGMade},
+		{"player_field_goals_made_milestones", odds.MarketFGMade},
+		// XP_MADE
+		{"player_extra_points_made", odds.MarketXPMade},
+		{"player_extra_point_made", odds.MarketXPMade},
+		{"player_xp_made", odds.MarketXPMade},
+		{"player_extra_points_made_milestones", odds.MarketXPMade},
+		// SACKS
+		{"player_sacks", odds.MarketSacks},
+		{"player_sacks_milestones", odds.MarketSacks},
+		// SOLO_TACKLES
+		{"player_solo_tackles", odds.MarketSoloTackles},
+		{"player_tackles", odds.MarketSoloTackles},
+		{"prophetx_player_total_tackles", odds.MarketSoloTackles},
+		{"player_tackles_milestones", odds.MarketSoloTackles},
+		// TACKLES_ASSISTS
+		{"player_tackles_assists", odds.MarketTacklesAssists},
+		{"player_tackles_+_assists", odds.MarketTacklesAssists},
+		{"player_tackles_plus_ast", odds.MarketTacklesAssists},
+		{"player_tackles__assists", odds.MarketTacklesAssists},
+		{"player_tackles_and_assists", odds.MarketTacklesAssists},
+		{"prophetx_player_total_tackles_assists", odds.MarketTacklesAssists},
+		{"exchange_tackles_assists", odds.MarketTacklesAssists},
+		{"player_tackles_+_assists_milestones", odds.MarketTacklesAssists},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			t.Parallel()
+			raw := `[{"event_id":"evt-1","bookmaker":"draftkings","player":"Test Player",` +
+				`"market_key":"` + tc.key + `","period":"FULL","line":1.5,"over_price":-110}]`
+			props, err := odds.ParsePropsJSON([]byte(raw))
+			require.NoError(t, err)
+			require.Len(t, props, 1, "market_key %q should parse to one row", tc.key)
+			assert.Equal(t, tc.want, props[0].MarketType)
+			assert.False(t, props[0].IsAlt, "standalone line becomes primary")
+		})
+	}
+}
+
+func TestPropsTreatsAlternateAndMilestonesSuffixesAsAlt(t *testing.T) {
+	t.Parallel()
+
+	raw := `[
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Joe Burrow",
+		 "market_key":"player_passing_completions_milestones","period":"FULL","line":20.5,
+		 "over_price":-220,"under_price":170},
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Joe Burrow",
+		 "market_key":"player_passing_completions","period":"FULL","line":24.5,
+		 "over_price":-110,"under_price":-110},
+		{"event_id":"evt-1","bookmaker":"draftkings","player":"Joe Burrow",
+		 "market_key":"player_pass_completions_alternate","period":"FULL","line":28.5,
+		 "over_price":190,"under_price":-260},
+		{"event_id":"evt-1","bookmaker":"prizepicks","player":"Joe Burrow",
+		 "market_key":"player_pass_completions_alternate","period":"FULL","odds_type":"demon","line":29.5,
+		 "over_price":220},
+		{"event_id":"evt-1","bookmaker":"fanduel","player":"Ja'Marr Chase",
+		 "market_key":"player_rushing_and_receiving_yards_milestones","period":"FULL","line":79.5,
+		 "over_price":-180},
+		{"event_id":"evt-1","bookmaker":"fanduel","player":"Ja'Marr Chase",
+		 "market_key":"player_rush_reception_yds","period":"FULL","line":84.5,
+		 "over_price":-115,"under_price":-105}
+	]`
+
+	props, err := odds.ParsePropsJSON([]byte(raw))
+	require.NoError(t, err)
+	require.Len(t, props, 9, "DFS demon row must be dropped while primary and alt/milestone rows survive")
+
+	primComp := findPrimaryProp(t, props, "draftkings", odds.MarketPassComp, "Joe Burrow", odds.SideOver)
+	assert.Equal(t, new(24.5), primComp.Line, "untagged main line beats milestone/alternate suffixes")
+	assert.False(t, primComp.IsAlt)
+
+	milestoneComp := findPropAtLine(t, props, "draftkings", odds.MarketPassComp, "Joe Burrow", odds.SideOver, 20.5)
+	assert.True(t, milestoneComp.IsAlt)
+
+	altComp := findPropAtLine(t, props, "draftkings", odds.MarketPassComp, "Joe Burrow", odds.SideOver, 28.5)
+	assert.True(t, altComp.IsAlt)
+
+	primRushRec := findPrimaryProp(t, props, "fanduel", odds.MarketRushRecYds, "Ja'Marr Chase", odds.SideOver)
+	assert.Equal(t, new(84.5), primRushRec.Line)
+	assert.False(t, primRushRec.IsAlt)
+
+	milestoneRushRec := findPropAtLine(t, props, "fanduel", odds.MarketRushRecYds, "Ja'Marr Chase", odds.SideOver, 79.5)
+	assert.True(t, milestoneRushRec.IsAlt)
+}
+
+func TestAPIMarketKeyExcludesExpandedParlayOnlyMarkets(t *testing.T) {
+	t.Parallel()
+
+	newMarkets := []string{
+		odds.MarketPassComp,
+		odds.MarketPassAtt,
+		odds.MarketPassInt,
+		odds.MarketPassRushYds,
+		odds.MarketLongestRush,
+		odds.MarketRushTds,
+		odds.MarketTargets,
+		odds.MarketLongestRec,
+		odds.MarketRecTds,
+		odds.MarketFGMade,
+		odds.MarketXPMade,
+		odds.MarketSacks,
+		odds.MarketSoloTackles,
+		odds.MarketTacklesAssists,
+	}
+	for _, market := range newMarkets {
+		key, ok := odds.APIMarketKey(market)
+		assert.False(t, ok, "APIMarketKey(%q) must stay false to protect The Odds API credits", market)
+		assert.Empty(t, key)
+	}
 }

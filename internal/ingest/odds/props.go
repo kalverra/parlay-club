@@ -16,16 +16,30 @@ import (
 // Prop market types this client maps into odds rows. The strings match the
 // app's market names.
 const (
-	MarketPassYds    = "PASS_YDS"
-	MarketPassTds    = "PASS_TDS"
-	MarketRushYds    = "RUSH_YDS"
-	MarketRushAtt    = "RUSH_ATT"
-	MarketRushRecYds = "RUSH_REC_YDS"
-	MarketRecYds     = "REC_YDS"
-	MarketReceptions = "RECEPTIONS"
-	MarketAnytimeTD  = "ANYTIME_TD"
-	MarketKickerPts  = "KICKER_PTS"
-	MarketTeamTotal  = "TEAM_TOTAL"
+	MarketPassYds        = "PASS_YDS"
+	MarketPassTds        = "PASS_TDS"
+	MarketPassComp       = "PASS_COMP"
+	MarketPassAtt        = "PASS_ATT"
+	MarketPassInt        = "PASS_INT"
+	MarketPassRushYds    = "PASS_RUSH_YDS"
+	MarketRushYds        = "RUSH_YDS"
+	MarketRushAtt        = "RUSH_ATT"
+	MarketLongestRush    = "LONGEST_RUSH"
+	MarketRushTds        = "RUSH_TDS"
+	MarketRushRecYds     = "RUSH_REC_YDS"
+	MarketRecYds         = "REC_YDS"
+	MarketReceptions     = "RECEPTIONS"
+	MarketTargets        = "TARGETS"
+	MarketLongestRec     = "LONGEST_REC"
+	MarketRecTds         = "REC_TDS"
+	MarketAnytimeTD      = "ANYTIME_TD"
+	MarketKickerPts      = "KICKER_PTS"
+	MarketFGMade         = "FG_MADE"
+	MarketXPMade         = "XP_MADE"
+	MarketSacks          = "SACKS"
+	MarketSoloTackles    = "SOLO_TACKLES"
+	MarketTacklesAssists = "TACKLES_ASSISTS"
+	MarketTeamTotal      = "TEAM_TOTAL"
 )
 
 // SideYES is the only side an anytime touchdown prop carries. It has no line.
@@ -51,49 +65,136 @@ const eventPropsMarkets = "team_totals," +
 // (billed at one flat credit cost regardless of market count). Parlay API may
 // still return rows tagged with book-specific alias keys, which parseProps
 // maps back.
-const propsMarkets = eventPropsMarkets + ",player_touchdowns_scored"
+const propsMarkets = eventPropsMarkets + ",player_touchdowns_scored," +
+	"player_pass_completions,player_passing_completions," +
+	"player_pass_attempts,player_passing_attempts," +
+	"player_pass_interceptions,player_interceptions_thrown,player_interceptions," +
+	"player_int,player_ints_thrown,player_passing_interceptions," +
+	"player_pass_rush_yds,player_pass_plus_rush_yds,player_passing_rushing_yards," +
+	"player_passing_and_rushing_yards,player_passing_+_rushing_yards,player_pass___rush_yards," +
+	"player_longest_rush," +
+	"player_rush_tds," +
+	"player_receiving_targets,player_rec_targets,player_targets," +
+	"player_longest_reception,player_longest_rec," +
+	"player_reception_tds,player_rec_tds," +
+	"player_field_goals,player_field_goals_made,player_fg_made,player_field_goal_made," +
+	"player_extra_points_made,player_extra_point_made,player_xp_made," +
+	"player_sacks," +
+	"player_solo_tackles,player_tackles," +
+	"player_tackles_assists,player_tackles_+_assists,player_tackles_plus_ast," +
+	"player_tackles__assists,player_tackles_and_assists"
 
 // propMarketAliases maps every canonical and Parlay API alias market key to
 // this client's market name.
 var propMarketAliases = map[string]string{
-	"player_pass_yds":                  MarketPassYds,
-	"player_passing_yards":             MarketPassYds,
-	"player_pass_yards":                MarketPassYds,
-	"player_pass_tds":                  MarketPassTds,
-	"player_passing_tds":               MarketPassTds,
-	"player_passing_touchdowns":        MarketPassTds,
-	"player_rush_yds":                  MarketRushYds,
-	"player_rushing_yards":             MarketRushYds,
-	"player_rush_yards":                MarketRushYds,
-	"player_rush_attempts":             MarketRushAtt,
-	"player_rushing_attempts":          MarketRushAtt,
-	"player_rush_reception_yds":        MarketRushRecYds,
-	"player_rushing_+_receiving_yards": MarketRushRecYds,
-	"player_rushing_receiving_yards":   MarketRushRecYds,
-	"player_rush_rec_yds":              MarketRushRecYds,
-	"player_reception_yds":             MarketRecYds,
-	"player_rec_yds":                   MarketRecYds,
-	"player_receiving_yds":             MarketRecYds,
-	"player_receiving_yards":           MarketRecYds,
-	"player_receptions":                MarketReceptions,
-	"player_anytime_td":                MarketAnytimeTD,
-	"player_anytime_touchdown_scorer":  MarketAnytimeTD,
-	"anytime_td":                       MarketAnytimeTD,
-	"anytime_touchdown_scorer":         MarketAnytimeTD,
-	"player_touchdowns_scored":         MarketAnytimeTD,
-	"player_tds_over":                  MarketAnytimeTD,
-	"player_2_tds":                     MarketAnytimeTD,
-	"player_2plus_tds":                 MarketAnytimeTD,
-	"player_2_or_more_tds":             MarketAnytimeTD,
-	"player_2_touchdowns":              MarketAnytimeTD,
-	"player_two_touchdowns":            MarketAnytimeTD,
-	"player_3_tds":                     MarketAnytimeTD,
-	"player_3plus_tds":                 MarketAnytimeTD,
-	"player_3_or_more_tds":             MarketAnytimeTD,
-	"player_3_touchdowns":              MarketAnytimeTD,
-	"player_three_touchdowns":          MarketAnytimeTD,
-	"player_kicking_points":            MarketKickerPts,
-	"team_totals":                      MarketTeamTotal,
+	"player_pass_yds":                               MarketPassYds,
+	"player_passing_yards":                          MarketPassYds,
+	"player_pass_yards":                             MarketPassYds,
+	"player_pass_tds":                               MarketPassTds,
+	"player_passing_tds":                            MarketPassTds,
+	"player_passing_touchdowns":                     MarketPassTds,
+	"player_pass_completions":                       MarketPassComp,
+	"player_passing_completions":                    MarketPassComp,
+	"exchange_passing_completions":                  MarketPassComp,
+	"player_pass_completions_alternate":             MarketPassComp,
+	"player_passing_completions_milestones":         MarketPassComp,
+	"player_pass_attempts":                          MarketPassAtt,
+	"player_passing_attempts":                       MarketPassAtt,
+	"exchange_passing_attempts":                     MarketPassAtt,
+	"player_passing_attempts_milestones":            MarketPassAtt,
+	"player_pass_interceptions":                     MarketPassInt,
+	"player_interceptions_thrown":                   MarketPassInt,
+	"player_interceptions":                          MarketPassInt,
+	"player_int":                                    MarketPassInt,
+	"player_ints_thrown":                            MarketPassInt,
+	"player_passing_interceptions":                  MarketPassInt,
+	"exchange_interceptions_thrown":                 MarketPassInt,
+	"player_interceptions_thrown_milestones":        MarketPassInt,
+	"player_pass_rush_yds":                          MarketPassRushYds,
+	"player_pass_plus_rush_yds":                     MarketPassRushYds,
+	"player_passing_rushing_yards":                  MarketPassRushYds,
+	"player_passing_and_rushing_yards":              MarketPassRushYds,
+	"player_passing_+_rushing_yards":                MarketPassRushYds,
+	"player_pass___rush_yards":                      MarketPassRushYds,
+	"exchange_passing_and_rushing_yards":            MarketPassRushYds,
+	"player_passing_+_rushing_yards_milestones":     MarketPassRushYds,
+	"player_rush_yds":                               MarketRushYds,
+	"player_rushing_yards":                          MarketRushYds,
+	"player_rush_yards":                             MarketRushYds,
+	"player_rush_attempts":                          MarketRushAtt,
+	"player_rushing_attempts":                       MarketRushAtt,
+	"player_longest_rush":                           MarketLongestRush,
+	"exchange_longest_rush":                         MarketLongestRush,
+	"player_longest_rush_milestones":                MarketLongestRush,
+	"player_rush_tds":                               MarketRushTds,
+	"player_rush_reception_yds":                     MarketRushRecYds,
+	"player_rushing_+_receiving_yards":              MarketRushRecYds,
+	"player_rushing_receiving_yards":                MarketRushRecYds,
+	"player_rush_rec_yds":                           MarketRushRecYds,
+	"player_rush__rec_yards":                        MarketRushRecYds,
+	"player_rush_plus_rec_yds":                      MarketRushRecYds,
+	"player_rushing_and_receiving_yards":            MarketRushRecYds,
+	"player_rush___rec_yards":                       MarketRushRecYds,
+	"exchange_rushing_and_receiving_yards":          MarketRushRecYds,
+	"player_rushing_and_receiving_yards_milestones": MarketRushRecYds,
+	"player_rush_rec_yds_alternate":                 MarketRushRecYds,
+	"player_reception_yds":                          MarketRecYds,
+	"player_rec_yds":                                MarketRecYds,
+	"player_receiving_yds":                          MarketRecYds,
+	"player_receiving_yards":                        MarketRecYds,
+	"player_receptions":                             MarketReceptions,
+	"player_receiving_targets":                      MarketTargets,
+	"player_rec_targets":                            MarketTargets,
+	"player_targets":                                MarketTargets,
+	"player_longest_reception":                      MarketLongestRec,
+	"player_longest_rec":                            MarketLongestRec,
+	"exchange_longest_reception":                    MarketLongestRec,
+	"player_longest_reception_milestones":           MarketLongestRec,
+	"player_reception_tds":                          MarketRecTds,
+	"player_rec_tds":                                MarketRecTds,
+	"player_anytime_td":                             MarketAnytimeTD,
+	"player_anytime_touchdown_scorer":               MarketAnytimeTD,
+	"anytime_td":                                    MarketAnytimeTD,
+	"anytime_touchdown_scorer":                      MarketAnytimeTD,
+	"player_touchdowns_scored":                      MarketAnytimeTD,
+	"player_tds_over":                               MarketAnytimeTD,
+	"player_2_tds":                                  MarketAnytimeTD,
+	"player_2plus_tds":                              MarketAnytimeTD,
+	"player_2_or_more_tds":                          MarketAnytimeTD,
+	"player_2_touchdowns":                           MarketAnytimeTD,
+	"player_two_touchdowns":                         MarketAnytimeTD,
+	"player_3_tds":                                  MarketAnytimeTD,
+	"player_3plus_tds":                              MarketAnytimeTD,
+	"player_3_or_more_tds":                          MarketAnytimeTD,
+	"player_3_touchdowns":                           MarketAnytimeTD,
+	"player_three_touchdowns":                       MarketAnytimeTD,
+	"player_kicking_points":                         MarketKickerPts,
+	"player_field_goals":                            MarketFGMade,
+	"player_field_goals_made":                       MarketFGMade,
+	"player_fg_made":                                MarketFGMade,
+	"player_field_goal_made":                        MarketFGMade,
+	"player_total_field_goals_made":                 MarketFGMade,
+	"exchange_field_goals_made":                     MarketFGMade,
+	"player_field_goals_made_milestones":            MarketFGMade,
+	"player_extra_points_made":                      MarketXPMade,
+	"player_extra_point_made":                       MarketXPMade,
+	"player_xp_made":                                MarketXPMade,
+	"player_extra_points_made_milestones":           MarketXPMade,
+	"player_sacks":                                  MarketSacks,
+	"player_sacks_milestones":                       MarketSacks,
+	"player_solo_tackles":                           MarketSoloTackles,
+	"player_tackles":                                MarketSoloTackles,
+	"prophetx_player_total_tackles":                 MarketSoloTackles,
+	"player_tackles_milestones":                     MarketSoloTackles,
+	"player_tackles_assists":                        MarketTacklesAssists,
+	"player_tackles_+_assists":                      MarketTacklesAssists,
+	"player_tackles_plus_ast":                       MarketTacklesAssists,
+	"player_tackles__assists":                       MarketTacklesAssists,
+	"player_tackles_and_assists":                    MarketTacklesAssists,
+	"prophetx_player_total_tackles_assists":         MarketTacklesAssists,
+	"exchange_tackles_assists":                      MarketTacklesAssists,
+	"player_tackles_+_assists_milestones":           MarketTacklesAssists,
+	"team_totals":                                   MarketTeamTotal,
 }
 
 // Prop is one prop selection from one book, shaped like the odds table. Team is
@@ -659,7 +760,7 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 			marketType: marketType,
 			subject:    subject,
 			line:       *item.Line,
-			isAltTag:   isAltPropTag(item.OddsType, item.ProjectionType),
+			isAltTag:   isAltPropTag(item.OddsType, item.ProjectionType) || isAltMarketKey(marketKey),
 			overPrice:  item.OverPrice,
 			underPrice: item.UnderPrice,
 			overLink:   item.OverLink,
@@ -787,6 +888,12 @@ func isAltPropTag(oddsType, projectionType string) bool {
 		}
 	}
 	return false
+}
+
+// isAltMarketKey reports whether a market key carries an alternate or
+// milestone suffix used by traditional sportsbooks for alternate ladders.
+func isAltMarketKey(marketKey string) bool {
+	return strings.HasSuffix(marketKey, "_alternate") || strings.HasSuffix(marketKey, "_milestones")
 }
 
 // addPropQuote appends a quote to a group or merges it into an existing quote

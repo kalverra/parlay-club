@@ -287,7 +287,7 @@ where a key typo silently drops markets or breaks sandbox replay)
 - [x] Expand `internal/db/odds.go` (`IsPlayerMarket` and `MarketLabel`) with the 14 new canonical player prop markets,
       delegate `internal/seed/seed.go`'s `knownMarket` to `db.IsPlayerMarket`, and add unit tests in
       `internal/db/odds_test.go` and `internal/seed/seed_test.go`.
-- [ ] Expand `propsMarkets` and `propMarketAliases` (plus `_alternate`/`_milestones` alt-tag handling and newly observed
+- [x] Expand `propsMarkets` and `propMarketAliases` (plus `_alternate`/`_milestones` alt-tag handling and newly observed
   `RUSH_REC_YDS` aliases) in `internal/ingest/odds/props.go` while leaving `eventPropsMarkets` and `apiMarketKeys`
   unchanged, sync `week9PropMarkets` in `internal/sandbox/registry.go`, update `docs/reference/data-sources.md`, and
   add unit tests in `internal/ingest/odds/props_test.go` and `internal/sandbox/`.
