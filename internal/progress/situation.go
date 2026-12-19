@@ -388,17 +388,18 @@ func scriptMultiplier(market string, teamMargin, period int) float64 {
 	mult := 1.0
 
 	switch market {
-	case "PASS_YDS", "PASS_TDS", "REC_YDS", "RECEPTIONS":
+	case "PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT",
+		"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC":
 		mult = 1.0 - 0.22*stageWeight*m
-	case "RUSH_YDS", "RUSH_ATT":
+	case "RUSH_YDS", "RUSH_ATT", "LONGEST_RUSH":
 		mult = 1.0 + 0.22*stageWeight*m
-	case "RUSH_REC_YDS":
+	case "RUSH_REC_YDS", "PASS_RUSH_YDS":
 		mult = 1.0
-	case "ANYTIME_TD":
+	case "ANYTIME_TD", "RUSH_TDS", "REC_TDS":
 		if period == 4 && teamMargin >= 14 {
 			mult = 0.85
 		}
-	case "KICKER_PTS":
+	case "KICKER_PTS", "FG_MADE", "XP_MADE":
 		if period == 4 {
 			if teamMargin <= -10 {
 				mult = 0.75
@@ -424,9 +425,12 @@ func blowoutDampener(market string, teamMargin, period int) float64 {
 		return 1.0
 	}
 	switch market {
-	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS":
+	case "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "PASS_RUSH_YDS", "LONGEST_RUSH":
 		return 0.60
-	case "PASS_YDS", "PASS_TDS", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS":
+	case "PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT",
+		"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC",
+		"ANYTIME_TD", "RUSH_TDS", "REC_TDS",
+		"KICKER_PTS", "FG_MADE", "XP_MADE":
 		if teamMargin >= 28 {
 			return 0.25
 		}

@@ -311,12 +311,21 @@ pct      = liveProb × 100
 | `TOTAL` | `13.5` pts | Yes |
 | `TEAM_TOTAL` | `9.5` pts | Yes |
 | `PASS_YDS` | `0.30 × max(line, 1)` | No |
+| `PASS_COMP` | `0.25 × max(line, 1)` | Yes |
+| `PASS_ATT` | `0.22 × max(line, 1)` | Yes |
+| `PASS_RUSH_YDS` | `0.28 × max(line, 1)` | No |
 | `RUSH_YDS` | `0.45 × max(line, 1)` | No |
 | `RUSH_REC_YDS` | `0.40 × max(line, 1)` | No |
 | `REC_YDS` | `0.50 × max(line, 1)` | No |
 | `RUSH_ATT` | `0.30 × max(line, 1)` | Yes |
+| `LONGEST_RUSH` | `0.55 × max(line, 1)` | Yes |
 | `RECEPTIONS` | `0.40 × max(line, 1)` | Yes |
+| `TARGETS` | `0.35 × max(line, 1)` | Yes |
+| `LONGEST_REC` | `0.50 × max(line, 1)` | Yes |
 | `KICKER_PTS` | `0.45 × max(line, 1)` | Yes |
+| `SACKS` | `0.70 × max(line, 1)` | Yes |
+| `SOLO_TACKLES` | `0.40 × max(line, 1)` | Yes |
+| `TACKLES_ASSISTS` | `0.35 × max(line, 1)` | Yes |
 
 For monotonic markets, `cur > line` while `LIVE` settles early: `OVER` becomes `CASHED` (`1.0`, `100%`) and `UNDER`
 becomes `BUSTED` (`0.0`, `0%`). Yardage markets can lose yards on negative plays, so they stay `LIVE` until `FINAL`;
@@ -346,7 +355,7 @@ UNDER:
   pct      = clamp((line - cur) / line × 100, 0, 100)
 ```
 
-### Poisson touchdown models
+### Poisson touchdown and discrete count models
 
 - **`ANYTIME_TD`** (`YES` or `NO`, defaulting to `YES` if side is empty) evaluates non-passing touchdowns (`curTDs`)
   against `target = db.TDTarget(leg.Line)` (`1` for `nil` or `< 1.5`, `2` for `1.5`, `3` for `2.5`):
@@ -360,12 +369,13 @@ UNDER:
     evaluates `p_yes = P(Poisson(λ_rem) ≥ target - curTDs)` at
     `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full` with
     `ProgressPct = clamp(curTDs / target × 100, 0, 100)` (`YES`).
-- **`PASS_TDS`** (`OVER` or `UNDER`): if `cur > line` while `LIVE`, `OVER` becomes `CASHED` and `UNDER` becomes
-  `BUSTED`. Otherwise `solvePoissonLambda` solves `P(Poisson(λ_full) ≥ k_full) = target` over `[0, 20]` via 20-step
-  binary search (`k_full = max(floor(line) + 1, 1)` with `target = p0` for `OVER`; `k_full = max(ceil(line), 1)` with
-  `target = 1 - p0` for `UNDER`), then evaluates the remaining Poisson tail at
-  `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full` for `needed = floor(line - cur) + 1` (`OVER`) or
-  `1 - P(X_rem ≥ ceil(line - cur))` (`UNDER`).
+- **Discrete count props** (`PASS_TDS`, `RUSH_TDS`, `REC_TDS`, `PASS_INT`, `FG_MADE`, `XP_MADE`; `OVER` or `UNDER`): if
+  `cur > line` while `LIVE`, `OVER` becomes `CASHED` and `UNDER` becomes `BUSTED`. Otherwise `solvePoissonLambda` solves
+  `P(Poisson(λ_full) ≥ k_full) = target` over `[0, 20]` via 20-step binary search (`k_full = max(floor(line) + 1, 1)`
+  with `target = p0` for `OVER`; `k_full = max(ceil(line), 1)` with `target = 1 - p0` for `UNDER`), then evaluates the
+  remaining Poisson tail at `λ_rem = λ_full × rem_eff × script_mult + rz_share × λ_full` for
+  `needed = floor(line - cur) + 1` (`OVER`) or `1 - P(X_rem ≥ ceil(line - cur))` (`UNDER`). Only `PASS_TDS` receives a
+  non-zero `rz_share` boost.
 
 ### Situational adjustments
 
@@ -393,16 +403,18 @@ baseline models above without changing `RemainingFraction` or `GameProgressPct` 
   `db.StripPlayerTag(leg.PlayerName)` (neutral `1.0` if unresolved or in OT). Scales remaining rates within
   `[0.75, 1.25]` using `m = clamp(teamMargin / 14, -1, 1)` and regulation stage weights (`0` in Q1, `0.35` in Q2, `0.75`
   in Q3, `1.0` in Q4), then applies `blowoutDampener` in Q4 when `|teamMargin| ≥ 21`:
-  - `PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS`: `1.0 - 0.22 × stageWeight × m` (up when trailing, down when
-    leading).
-  - `RUSH_YDS`, `RUSH_ATT`: `1.0 + 0.22 × stageWeight × m` (up when leading, down when trailing).
-  - `RUSH_REC_YDS`: `1.0` (pass and rush scripts offset).
-  - `ANYTIME_TD`: `0.85` when leading by `≥ 14` in Q4; `KICKER_PTS`: `0.75` when trailing by `≥ 10` in Q4 and `1.10`
-    when leading `1..13` in Q4.
+  - `PASS_YDS`, `PASS_TDS`, `PASS_COMP`, `PASS_ATT`, `PASS_INT`, `REC_YDS`, `RECEPTIONS`, `TARGETS`, `LONGEST_REC`:
+    `1.0 - 0.22 × stageWeight × m` (up when trailing, down when leading).
+  - `RUSH_YDS`, `RUSH_ATT`, `LONGEST_RUSH`: `1.0 + 0.22 × stageWeight × m` (up when leading, down when trailing).
+  - `RUSH_REC_YDS`, `PASS_RUSH_YDS`, `SACKS`, `SOLO_TACKLES`, `TACKLES_ASSISTS`: `1.0` (neutral base script).
+  - `ANYTIME_TD`, `RUSH_TDS`, `REC_TDS`: `0.85` when leading by `≥ 14` in Q4; `KICKER_PTS`, `FG_MADE`, `XP_MADE`: `0.75`
+    when trailing by `≥ 10` in Q4 and `1.10` when leading `1..13` in Q4.
   - **Q4 blowout starter-pull dampener (`blowoutDampener`):** In regulation Q4, leads of `21..27` multiply by `0.40` and
-    leads of `28+` multiply by `0.25` for passing, receiving, and scoring props (`PASS_YDS`, `PASS_TDS`, `REC_YDS`,
-    `RECEPTIONS`, `ANYTIME_TD`, `KICKER_PTS`); leads of `21+` multiply by `0.60` for rushing/scrimmage props
-    (`RUSH_YDS`, `RUSH_ATT`, `RUSH_REC_YDS`); deficits of `24+` multiply by `0.65`. Q1–Q3 and OT stay `1.0`.
+    leads of `28+` multiply by `0.25` for passing, receiving, kicking, and scoring props (`PASS_YDS`, `PASS_TDS`,
+    `PASS_COMP`, `PASS_ATT`, `PASS_INT`, `REC_YDS`, `RECEPTIONS`, `TARGETS`, `LONGEST_REC`, `ANYTIME_TD`, `RUSH_TDS`,
+    `REC_TDS`, `KICKER_PTS`, `FG_MADE`, `XP_MADE`); leads of `21+` multiply by `0.60` for rushing/combined props
+    (`RUSH_YDS`, `RUSH_ATT`, `RUSH_REC_YDS`, `PASS_RUSH_YDS`, `LONGEST_RUSH`); defensive props stay `1.0` when leading;
+    deficits of `24+` multiply all markets by `0.65`. Q1–Q3 and OT stay `1.0`.
 - **Red-zone and FG-range boosts (`scoringPropBoost`):** Active only when the player's team has possession outside
   kickoff:
   - `ANYTIME_TD`: inside opponent 20 on downs 1–3 (or 4th & `≤ 2`), adds proportional `rz_share ∈ [0.08, 0.24]` (halved

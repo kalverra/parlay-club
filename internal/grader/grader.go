@@ -186,16 +186,34 @@ func PlayerMarketStat(market string, p espn.PlayerBoxStats) (float64, bool) {
 		return float64(p.Passing.PassingYards), true
 	case "PASS_TDS":
 		return float64(p.Passing.PassingTDs), true
+	case "PASS_COMP":
+		return float64(p.Passing.Completions), true
+	case "PASS_ATT":
+		return float64(p.Passing.PassingAttempts), true
+	case "PASS_INT":
+		return float64(p.Passing.Interceptions), true
+	case "PASS_RUSH_YDS":
+		return float64(p.Passing.PassingYards + p.Rushing.RushingYards), true
 	case "RUSH_YDS":
 		return float64(p.Rushing.RushingYards), true
 	case "RUSH_ATT":
 		return float64(p.Rushing.RushingAttempts), true
+	case "LONGEST_RUSH":
+		return float64(p.Rushing.LongRushing), true
+	case "RUSH_TDS":
+		return float64(p.Rushing.RushingTDs), true
 	case "REC_YDS":
 		return float64(p.Receiving.ReceivingYards), true
 	case "RUSH_REC_YDS":
 		return float64(p.Rushing.RushingYards + p.Receiving.ReceivingYards), true
 	case "RECEPTIONS":
 		return float64(p.Receiving.Receptions), true
+	case "TARGETS":
+		return float64(p.Receiving.Targets), true
+	case "LONGEST_REC":
+		return float64(p.Receiving.LongReception), true
+	case "REC_TDS":
+		return float64(p.Receiving.ReceivingTDs), true
 	case "ANYTIME_TD":
 		return float64(AnytimeTDCount(p)), true
 	case "KICKER_PTS":
@@ -204,6 +222,16 @@ func PlayerMarketStat(market string, p espn.PlayerBoxStats) (float64, bool) {
 			pts = p.Kicking.FieldGoalsMade*3 + p.Kicking.ExtraPointsMade
 		}
 		return float64(pts), true
+	case "FG_MADE":
+		return float64(p.Kicking.FieldGoalsMade), true
+	case "XP_MADE":
+		return float64(p.Kicking.ExtraPointsMade), true
+	case "SACKS":
+		return p.Defense.Sacks, true
+	case "SOLO_TACKLES":
+		return float64(p.Defense.SoloTackles), true
+	case "TACKLES_ASSISTS":
+		return float64(p.Defense.TotalTackles), true
 	default:
 		return 0, false
 	}

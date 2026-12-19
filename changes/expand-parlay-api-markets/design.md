@@ -304,7 +304,7 @@ half-sacks directly misgrade real legs unless verified against real ESPN summary
       receiving targets, longest reception, and defensive float sacks, solo tackles, and total tackles) and
       `internal/ingest/espn/gamelog.go` for matching game-log series, update `docs/reference/data-sources.md`, and add
       real fixture tests in `internal/ingest/espn/boxscore_test.go` and `gamelog_test.go`.
-- [ ] Add all 14 markets to `internal/grader/grader.go` (`PlayerMarketStat`), generalize discrete count tracking and add
+- [x] Add all 14 markets to `internal/grader/grader.go` (`PlayerMarketStat`), generalize discrete count tracking and add
       `propSpecs`, `propSegmentUnit`, `scriptMultiplier`, and `blowoutDampener` entries in `internal/progress/props.go`
       and `internal/progress/situation.go`, update `docs/reference/odds-math.md`, and add unit tests in
       `internal/grader/grader_test.go` and `internal/progress/props_test.go`.

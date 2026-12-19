@@ -806,8 +806,11 @@ func TestIsPlayerMarket(t *testing.T) {
 	t.Parallel()
 
 	playerMarkets := []string{
-		"PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT",
-		"REC_YDS", "RECEPTIONS", "RUSH_REC_YDS", "ANYTIME_TD", "KICKER_PTS",
+		"PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT", "PASS_RUSH_YDS",
+		"RUSH_YDS", "RUSH_ATT", "LONGEST_RUSH", "RUSH_TDS",
+		"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS", "RUSH_REC_YDS",
+		"ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
+		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS",
 	}
 	for _, m := range playerMarkets {
 		assert.True(t, db.IsPlayerMarket(m), m)
@@ -889,6 +892,193 @@ func TestGradeLeg_MultiTDs(t *testing.T) {
 		{
 			name: "explicit 0.5 line grades as 1+ TD",
 			leg:  grader.LegInput{Market: "ANYTIME_TD", PlayerID: "qb1", Team: "BUF", Side: "YES", Line: new(0.5)},
+			want: parlay.Won,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, grader.GradeLeg(tt.leg, game, box))
+		})
+	}
+}
+
+func TestGradeLeg_ExpandedMarkets(t *testing.T) {
+	t.Parallel()
+
+	game := finalGame(27)
+	box := &espn.BoxScore{
+		Completed: true,
+		HasStats:  true,
+		Players: []espn.PlayerBoxStats{
+			{
+				PlayerID:    "qb1",
+				DisplayName: "Joe Burrow",
+				TeamAbbrev:  "BUF",
+				Passing: espn.PassingStats{
+					Completions:     26,
+					PassingAttempts: 43,
+					PassingYards:    310,
+					PassingTDs:      2,
+					Interceptions:   1,
+				},
+				Rushing: espn.RushingStats{
+					RushingAttempts: 4,
+					RushingYards:    22,
+					RushingTDs:      1,
+					LongRushing:     14,
+				},
+			},
+			{
+				PlayerID:    "wr1",
+				DisplayName: "Ja'Marr Chase",
+				TeamAbbrev:  "BUF",
+				Receiving: espn.ReceivingStats{
+					Receptions:     8,
+					Targets:        12,
+					ReceivingYards: 124,
+					ReceivingTDs:   2,
+					LongReception:  42,
+				},
+			},
+			{
+				PlayerID:    "k1",
+				DisplayName: "Tyler Bass",
+				TeamAbbrev:  "BUF",
+				Kicking:     espn.KickingStats{FieldGoalsMade: 2, ExtraPointsMade: 3, TotalKickingPoints: 9},
+			},
+			{
+				PlayerID:    "def1",
+				DisplayName: "Greg Rousseau",
+				TeamAbbrev:  "BUF",
+				Defense:     espn.DefensiveStats{Sacks: 0.5, SoloTackles: 4, TotalTackles: 7},
+			},
+			{
+				PlayerID:    "def2",
+				DisplayName: "Von Miller",
+				TeamAbbrev:  "BUF",
+				Defense:     espn.DefensiveStats{Sacks: 1.5, SoloTackles: 2, TotalTackles: 3},
+			},
+		},
+	}
+
+	tests := []struct {
+		name string
+		leg  grader.LegInput
+		want parlay.Result
+	}{
+		{
+			name: "PASS_COMP over wins",
+			leg:  grader.LegInput{Market: "PASS_COMP", PlayerID: "qb1", Team: "BUF", Side: "OVER", Line: new(25.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "PASS_COMP push",
+			leg:  grader.LegInput{Market: "PASS_COMP", PlayerID: "qb1", Team: "BUF", Side: "OVER", Line: new(26.0)},
+			want: parlay.Push,
+		},
+		{
+			name: "PASS_ATT under wins",
+			leg:  grader.LegInput{Market: "PASS_ATT", PlayerID: "qb1", Team: "BUF", Side: "UNDER", Line: new(43.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "PASS_INT over wins",
+			leg:  grader.LegInput{Market: "PASS_INT", PlayerID: "qb1", Team: "BUF", Side: "OVER", Line: new(0.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "PASS_RUSH_YDS sums pass and rush yards",
+			leg: grader.LegInput{
+				Market:   "PASS_RUSH_YDS",
+				PlayerID: "qb1",
+				Team:     "BUF",
+				Side:     "OVER",
+				Line:     new(331.5),
+			},
+			want: parlay.Won,
+		},
+		{
+			name: "PASS_RUSH_YDS push",
+			leg: grader.LegInput{
+				Market:   "PASS_RUSH_YDS",
+				PlayerID: "qb1",
+				Team:     "BUF",
+				Side:     "UNDER",
+				Line:     new(332.0),
+			},
+			want: parlay.Push,
+		},
+		{
+			name: "LONGEST_RUSH over wins",
+			leg:  grader.LegInput{Market: "LONGEST_RUSH", PlayerID: "qb1", Team: "BUF", Side: "OVER", Line: new(13.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "RUSH_TDS over wins",
+			leg:  grader.LegInput{Market: "RUSH_TDS", PlayerID: "qb1", Team: "BUF", Side: "OVER", Line: new(0.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "TARGETS over wins",
+			leg:  grader.LegInput{Market: "TARGETS", PlayerID: "wr1", Team: "BUF", Side: "OVER", Line: new(11.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "LONGEST_REC under loses",
+			leg:  grader.LegInput{Market: "LONGEST_REC", PlayerID: "wr1", Team: "BUF", Side: "UNDER", Line: new(41.5)},
+			want: parlay.Lost,
+		},
+		{
+			name: "REC_TDS over wins",
+			leg:  grader.LegInput{Market: "REC_TDS", PlayerID: "wr1", Team: "BUF", Side: "OVER", Line: new(1.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "FG_MADE over wins",
+			leg:  grader.LegInput{Market: "FG_MADE", PlayerID: "k1", Team: "BUF", Side: "OVER", Line: new(1.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "XP_MADE push",
+			leg:  grader.LegInput{Market: "XP_MADE", PlayerID: "k1", Team: "BUF", Side: "OVER", Line: new(3.0)},
+			want: parlay.Push,
+		},
+		{
+			name: "SACKS half sack vs 0.5 line pushes",
+			leg:  grader.LegInput{Market: "SACKS", PlayerID: "def1", Team: "BUF", Side: "OVER", Line: new(0.5)},
+			want: parlay.Push,
+		},
+		{
+			name: "SACKS half sack vs 0.25 line wins over",
+			leg:  grader.LegInput{Market: "SACKS", PlayerID: "def1", Team: "BUF", Side: "OVER", Line: new(0.25)},
+			want: parlay.Won,
+		},
+		{
+			name: "SACKS half sack vs 1.5 line loses over",
+			leg:  grader.LegInput{Market: "SACKS", PlayerID: "def1", Team: "BUF", Side: "OVER", Line: new(1.5)},
+			want: parlay.Lost,
+		},
+		{
+			name: "SACKS 1.5 sacks vs 1.25 wins over",
+			leg:  grader.LegInput{Market: "SACKS", PlayerID: "def2", Team: "BUF", Side: "OVER", Line: new(1.25)},
+			want: parlay.Won,
+		},
+		{
+			name: "SOLO_TACKLES over wins",
+			leg:  grader.LegInput{Market: "SOLO_TACKLES", PlayerID: "def1", Team: "BUF", Side: "OVER", Line: new(3.5)},
+			want: parlay.Won,
+		},
+		{
+			name: "TACKLES_ASSISTS over wins",
+			leg: grader.LegInput{
+				Market:   "TACKLES_ASSISTS",
+				PlayerID: "def1",
+				Team:     "BUF",
+				Side:     "OVER",
+				Line:     new(6.5),
+			},
 			want: parlay.Won,
 		},
 	}

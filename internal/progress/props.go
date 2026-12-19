@@ -22,16 +22,36 @@ type propSpec struct {
 }
 
 var propSpecs = map[string]propSpec{
-	"PASS_YDS": {cv: 0.30, monotonic: false, unit: "yds"},
-	"RUSH_YDS": {cv: 0.45, monotonic: false, unit: "yds"},
-	"REC_YDS":  {cv: 0.50, monotonic: false, unit: "yds"},
+	"PASS_YDS":  {cv: 0.30, monotonic: false, unit: "yds"},
+	"PASS_COMP": {cv: 0.25, monotonic: true, unit: "comp"},
+	"PASS_ATT":  {cv: 0.22, monotonic: true, unit: "att"},
+	// Combined pass+rush yards can move down on sacks/negative rushes, so it is
+	// non-monotonic like standalone yardage.
+	"PASS_RUSH_YDS": {cv: 0.28, monotonic: false, unit: "yds"},
+	"RUSH_YDS":      {cv: 0.45, monotonic: false, unit: "yds"},
+	"REC_YDS":       {cv: 0.50, monotonic: false, unit: "yds"},
 	// Combined scrimmage yards move up and down with every snap, so they are
 	// non-monotonic like standalone yardage but carry slightly less relative
 	// variance than either component alone.
-	"RUSH_REC_YDS": {cv: 0.40, monotonic: false, unit: "yds"},
-	"RUSH_ATT":     {cv: 0.30, monotonic: true, unit: "att"},
-	"RECEPTIONS":   {cv: 0.40, monotonic: true, unit: "rec"},
-	"KICKER_PTS":   {cv: 0.45, monotonic: true, unit: "pts"},
+	"RUSH_REC_YDS":    {cv: 0.40, monotonic: false, unit: "yds"},
+	"RUSH_ATT":        {cv: 0.30, monotonic: true, unit: "att"},
+	"LONGEST_RUSH":    {cv: 0.55, monotonic: true, unit: "yds"},
+	"RECEPTIONS":      {cv: 0.40, monotonic: true, unit: "rec"},
+	"TARGETS":         {cv: 0.35, monotonic: true, unit: "tgts"},
+	"LONGEST_REC":     {cv: 0.50, monotonic: true, unit: "yds"},
+	"KICKER_PTS":      {cv: 0.45, monotonic: true, unit: "pts"},
+	"SACKS":           {cv: 0.70, monotonic: true, unit: "sacks"},
+	"SOLO_TACKLES":    {cv: 0.40, monotonic: true, unit: "tkl"},
+	"TACKLES_ASSISTS": {cv: 0.35, monotonic: true, unit: "tkl"},
+}
+
+var discreteCountUnits = map[string]string{
+	"PASS_TDS": "TD",
+	"RUSH_TDS": "TD",
+	"REC_TDS":  "TD",
+	"PASS_INT": "INT",
+	"FG_MADE":  "FG",
+	"XP_MADE":  "XP",
 }
 
 func evaluatePlayerProp(
@@ -102,8 +122,24 @@ func evaluatePlayerProp(
 	if market == "ANYTIME_TD" {
 		return evaluateAnytimeTD(player, leg.Line, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
 	}
-	if market == "PASS_TDS" {
-		return evaluatePassTDs(player, *leg.Line, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
+	if unit, ok := discreteCountUnits[market]; ok {
+		cur, ok := grader.PlayerMarketStat(market, player)
+		if !ok {
+			return unavailableLeg(market, leg.Line, preProb, clockLabel)
+		}
+		return evaluateDiscreteCountProp(
+			market,
+			cur,
+			*leg.Line,
+			unit,
+			side,
+			preProb,
+			p0,
+			remFrac,
+			scriptMult,
+			boost,
+			clockLabel,
+		)
 	}
 
 	spec, ok := propSpecs[market]
@@ -271,18 +307,17 @@ func evaluateAnytimeTD(
 	}
 }
 
-func evaluatePassTDs(
-	player espn.PlayerBoxStats,
-	line float64,
-	side string,
+func evaluateDiscreteCountProp(
+	market string,
+	cur, line float64,
+	unit, side string,
 	preProb, p0, remFrac, scriptMult, rzShare float64,
 	clockLabel string,
 ) LegProgress {
-	cur := float64(player.Passing.PassingTDs)
-	statLabel := fmt.Sprintf("%s / %s TD", formatFloat(cur), formatFloat(line))
+	statLabel := fmt.Sprintf("%s / %s %s", formatFloat(cur), formatFloat(line), unit)
 	if cur > line {
 		lp := earlyMonotonicResult(side == "OVER", preProb, statLabel, clockLabel)
-		lp.Segments = uniformSegments("PASS_TDS", &line, 100, lp.Tone)
+		lp.Segments = uniformSegments(market, &line, 100, lp.Tone)
 		return lp
 	}
 
@@ -326,16 +361,17 @@ func evaluatePassTDs(
 
 func propSegmentUnit(market string, line float64) (float64, bool) {
 	switch market {
-	case "RECEPTIONS", "PASS_TDS":
+	case "RECEPTIONS", "TARGETS", "PASS_TDS", "RUSH_TDS", "REC_TDS",
+		"PASS_INT", "FG_MADE", "XP_MADE", "SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS":
 		return 1, true
 	case "REC_YDS", "RUSH_YDS", "RUSH_REC_YDS":
 		return 10, true
-	case "PASS_YDS":
+	case "PASS_YDS", "PASS_RUSH_YDS":
 		if line >= 250 {
 			return 50, true
 		}
 		return 25, true
-	case "RUSH_ATT":
+	case "RUSH_ATT", "PASS_COMP", "PASS_ATT", "LONGEST_RUSH", "LONGEST_REC":
 		return 5, true
 	case "KICKER_PTS":
 		return 3, true

@@ -1275,3 +1275,238 @@ func TestEvaluateMultiTDs(t *testing.T) {
 		assert.InDelta(t, 1.0, three.LiveProb, 1e-9)
 	})
 }
+
+func TestEvaluateExpandedPlayerProps(t *testing.T) {
+	t.Parallel()
+
+	kickoffGame := &db.Game{
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Status:    db.GameLive,
+		HomeScore: new(0),
+		AwayScore: new(0),
+		Period:    new(1),
+		Clock:     new("15:00"),
+	}
+	emptyBox := &espn.BoxScore{
+		HasStats: true,
+		Players:  []espn.PlayerBoxStats{{PlayerID: "p1", DisplayName: "Test Player", TeamAbbrev: "BUF"}},
+	}
+
+	t.Run("all 14 new markets anchor at kickoff and return StateLive with segments", func(t *testing.T) {
+		t.Parallel()
+		markets := []struct {
+			market string
+			line   float64
+		}{
+			{"PASS_COMP", 22.5},
+			{"PASS_ATT", 33.5},
+			{"PASS_INT", 0.5},
+			{"PASS_RUSH_YDS", 265.5},
+			{"LONGEST_RUSH", 15.5},
+			{"RUSH_TDS", 0.5},
+			{"TARGETS", 7.5},
+			{"LONGEST_REC", 22.5},
+			{"REC_TDS", 0.5},
+			{"FG_MADE", 1.5},
+			{"XP_MADE", 2.5},
+			{"SACKS", 0.5},
+			{"SOLO_TACKLES", 3.5},
+			{"TACKLES_ASSISTS", 6.5},
+		}
+		for _, tc := range markets {
+			leg := db.Leg{
+				MarketType: tc.market,
+				PlayerID:   new("p1"),
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+				Line:       new(tc.line),
+				Odds:       -110,
+				Result:     parlay.Pending,
+			}
+			got := progress.EvaluateLeg(leg, kickoffGame, emptyBox)
+			assert.Equal(t, progress.StateLive, got.State, tc.market)
+			assert.True(t, got.HasLive, tc.market)
+			assert.True(t, got.Counts, tc.market)
+			assert.NotEmpty(t, got.Segments, tc.market)
+			assert.InDelta(t, got.PreGameProb, got.LiveProb, 1e-4, tc.market)
+		}
+	})
+
+	midGame := &db.Game{
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Status:    db.GameLive,
+		HomeScore: new(17),
+		AwayScore: new(14),
+		Period:    new(3),
+		Clock:     new("6:00"),
+	}
+	activeBox := &espn.BoxScore{
+		HasStats: true,
+		Players: []espn.PlayerBoxStats{{
+			PlayerID:    "p1",
+			DisplayName: "Test Player",
+			TeamAbbrev:  "BUF",
+			Passing: espn.PassingStats{
+				Completions:     24,
+				PassingAttempts: 36,
+				PassingYards:    240,
+				Interceptions:   1,
+			},
+			Rushing: espn.RushingStats{
+				RushingYards: 35,
+				RushingTDs:   1,
+				LongRushing:  22,
+			},
+			Receiving: espn.ReceivingStats{
+				Targets:       9,
+				ReceivingTDs:  1,
+				LongReception: 31,
+			},
+			Kicking: espn.KickingStats{
+				FieldGoalsMade:  2,
+				ExtraPointsMade: 3,
+			},
+			Defense: espn.DefensiveStats{
+				Sacks:        1.5,
+				SoloTackles:  5,
+				TotalTackles: 8,
+			},
+		}},
+	}
+
+	t.Run("monotonic new markets settle early when crossed live", func(t *testing.T) {
+		t.Parallel()
+		tests := []struct {
+			market    string
+			side      string
+			line      float64
+			wantState progress.State
+			wantLabel string
+		}{
+			{"PASS_COMP", "OVER", 22.5, progress.StateCashed, "24 / 22.5 comp"},
+			{"PASS_ATT", "UNDER", 33.5, progress.StateBusted, "36 / 33.5 att"},
+			{"PASS_INT", "OVER", 0.5, progress.StateCashed, "1 / 0.5 INT"},
+			{"LONGEST_RUSH", "OVER", 18.5, progress.StateCashed, "22 / 18.5 yds"},
+			{"RUSH_TDS", "UNDER", 0.5, progress.StateBusted, "1 / 0.5 TD"},
+			{"TARGETS", "OVER", 8.5, progress.StateCashed, "9 / 8.5 tgts"},
+			{"LONGEST_REC", "OVER", 29.5, progress.StateCashed, "31 / 29.5 yds"},
+			{"REC_TDS", "OVER", 0.5, progress.StateCashed, "1 / 0.5 TD"},
+			{"FG_MADE", "OVER", 1.5, progress.StateCashed, "2 / 1.5 FG"},
+			{"XP_MADE", "UNDER", 2.5, progress.StateBusted, "3 / 2.5 XP"},
+			{"SACKS", "OVER", 0.5, progress.StateCashed, "1.5 / 0.5 sacks"},
+			{"SOLO_TACKLES", "OVER", 4.5, progress.StateCashed, "5 / 4.5 tkl"},
+			{"TACKLES_ASSISTS", "UNDER", 7.5, progress.StateBusted, "8 / 7.5 tkl"},
+		}
+		for _, tc := range tests {
+			leg := db.Leg{
+				MarketType: tc.market,
+				PlayerID:   new("p1"),
+				Team:       new("BUF"),
+				Side:       new(tc.side),
+				Line:       new(tc.line),
+				Odds:       -110,
+				Result:     parlay.Pending,
+			}
+			got := progress.EvaluateLeg(leg, midGame, activeBox)
+			assert.Equal(t, tc.wantState, got.State, tc.market)
+			assert.Equal(t, tc.wantLabel, got.StatLabel, tc.market)
+			assert.NotEmpty(t, got.Segments, tc.market)
+		}
+	})
+
+	t.Run("PASS_RUSH_YDS stays live when above line", func(t *testing.T) {
+		t.Parallel()
+		leg := db.Leg{
+			MarketType: "PASS_RUSH_YDS",
+			PlayerID:   new("p1"),
+			Team:       new("BUF"),
+			Side:       new("OVER"),
+			Line:       new(260.5),
+			Odds:       -110,
+			Result:     parlay.Pending,
+		}
+		got := progress.EvaluateLeg(leg, midGame, activeBox)
+		assert.Equal(t, progress.StateLive, got.State)
+		assert.Equal(t, "275 / 260.5 yds", got.StatLabel)
+		assert.InDelta(t, 100.0, got.ProgressPct, 1e-6)
+		assert.NotEmpty(t, got.Segments)
+	})
+
+	t.Run("script multiplier and blowout dampener apply to new markets", func(t *testing.T) {
+		t.Parallel()
+		trailing := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(14), AwayScore: new(28), Period: new(4), Clock: new("10:00"),
+		}
+		tied := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(21), AwayScore: new(21), Period: new(4), Clock: new("10:00"),
+		}
+		leading := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(28), AwayScore: new(14), Period: new(4), Clock: new("10:00"),
+		}
+		blowoutLead := &db.Game{
+			HomeTeam: "BUF", AwayTeam: "KC", Status: db.GameLive,
+			HomeScore: new(38), AwayScore: new(7), Period: new(4), Clock: new("10:00"),
+		}
+		partialBox := &espn.BoxScore{
+			HasStats: true,
+			Players: []espn.PlayerBoxStats{{
+				PlayerID: "p1", TeamAbbrev: "BUF",
+				Passing: espn.PassingStats{Completions: 15},
+				Rushing: espn.RushingStats{LongRushing: 10},
+				Kicking: espn.KickingStats{FieldGoalsMade: 1},
+				Defense: espn.DefensiveStats{Sacks: 0},
+			}},
+		}
+
+		passComp := db.Leg{
+			MarketType: "PASS_COMP", PlayerID: new("p1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(22.5), Odds: -110, Result: parlay.Pending,
+		}
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(passComp, trailing, partialBox).LiveProb,
+			progress.EvaluateLeg(passComp, tied, partialBox).LiveProb,
+		)
+		assert.Less(
+			t,
+			progress.EvaluateLeg(passComp, blowoutLead, partialBox).LiveProb,
+			progress.EvaluateLeg(passComp, leading, partialBox).LiveProb,
+		)
+
+		longRush := db.Leg{
+			MarketType: "LONGEST_RUSH", PlayerID: new("p1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(18.5), Odds: -110, Result: parlay.Pending,
+		}
+		assert.Greater(
+			t,
+			progress.EvaluateLeg(longRush, leading, partialBox).LiveProb,
+			progress.EvaluateLeg(longRush, trailing, partialBox).LiveProb,
+		)
+
+		fgMade := db.Leg{
+			MarketType: "FG_MADE", PlayerID: new("p1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(1.5), Odds: -110, Result: parlay.Pending,
+		}
+		assert.Less(
+			t,
+			progress.EvaluateLeg(fgMade, blowoutLead, partialBox).LiveProb,
+			progress.EvaluateLeg(fgMade, leading, partialBox).LiveProb,
+		)
+
+		sacks := db.Leg{
+			MarketType: "SACKS", PlayerID: new("p1"), Team: new("BUF"),
+			Side: new("OVER"), Line: new(0.5), Odds: -110, Result: parlay.Pending,
+		}
+		assert.InDelta(
+			t,
+			progress.EvaluateLeg(sacks, leading, partialBox).LiveProb,
+			progress.EvaluateLeg(sacks, blowoutLead, partialBox).LiveProb,
+			1e-9,
+		)
+	})
+}
