@@ -213,22 +213,50 @@ func propMarketRank(market string) int {
 		return 0
 	case "PASS_TDS":
 		return 1
-	case "RUSH_YDS":
+	case "PASS_ATT":
 		return 2
-	case "RUSH_ATT":
+	case "PASS_COMP":
 		return 3
-	case "RUSH_REC_YDS":
+	case "PASS_INT":
 		return 4
-	case "REC_YDS":
+	case "PASS_RUSH_YDS":
 		return 5
-	case "RECEPTIONS":
+	case "RUSH_YDS":
 		return 6
-	case "ANYTIME_TD":
+	case "RUSH_ATT":
 		return 7
-	case "KICKER_PTS":
+	case "RUSH_REC_YDS":
 		return 8
-	default:
+	case "RUSH_TDS":
 		return 9
+	case "LONGEST_RUSH":
+		return 10
+	case "REC_YDS":
+		return 11
+	case "RECEPTIONS":
+		return 12
+	case "REC_TDS":
+		return 13
+	case "TARGETS":
+		return 14
+	case "LONGEST_REC":
+		return 15
+	case "ANYTIME_TD":
+		return 16
+	case "KICKER_PTS":
+		return 17
+	case "FG_MADE":
+		return 18
+	case "XP_MADE":
+		return 19
+	case "SACKS":
+		return 20
+	case "SOLO_TACKLES":
+		return 21
+	case "TACKLES_ASSISTS":
+		return 22
+	default:
+		return 99
 	}
 }
 

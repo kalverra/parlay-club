@@ -323,7 +323,7 @@ layout regressions rely on handler tests and phone-width verification)
       (categories, headings, ranks, prominence scales), add `baselineHold` and `MatchupDefenseRank` support in
       `internal/analyzer/value.go` and `internal/analyzer/rules.go` (delegating `marketLabel` to `db.MarketLabel`),
       update `docs/reference/analyzer-rules.md`, and add unit tests in `internal/board/` and `internal/analyzer/`.
-- [ ] Wire the 14 markets across `internal/web/games.go` (`propMarketRank`), `internal/web/protection.go` (delegating
+- [x] Wire the 14 markets across `internal/web/games.go` (`propMarketRank`), `internal/web/protection.go` (delegating
   `isProtectionEligibleLeg` to `db.IsPlayerMarket`), `internal/web/research.go` (`buildNFLversePlayerGames`, primary
   market lists, and options), and `web/templates/partials.html` (leg form `<select name="market_type">`), trim and
   update `docs/concepts/slips.md` within its line budget, and add handler tests in `internal/web/`.

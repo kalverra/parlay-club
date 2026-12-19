@@ -3163,29 +3163,39 @@ func buildNFLverseResearchGameLog(
 
 	n := len(rows)
 	all := map[string][]float64{
-		"PASS_YDS":     make([]float64, 0, n),
-		"PASS_TDS":     make([]float64, 0, n),
-		"RUSH_YDS":     make([]float64, 0, n),
-		"RUSH_ATT":     make([]float64, 0, n),
-		"RUSH_REC_YDS": make([]float64, 0, n),
-		"REC_YDS":      make([]float64, 0, n),
-		"RECEPTIONS":   make([]float64, 0, n),
-		"ANYTIME_TD":   make([]float64, 0, n),
-		"KICKER_PTS":   make([]float64, 0, n),
+		"PASS_YDS":      make([]float64, 0, n),
+		"PASS_TDS":      make([]float64, 0, n),
+		"PASS_ATT":      make([]float64, 0, n),
+		"PASS_RUSH_YDS": make([]float64, 0, n),
+		"RUSH_YDS":      make([]float64, 0, n),
+		"RUSH_ATT":      make([]float64, 0, n),
+		"RUSH_REC_YDS":  make([]float64, 0, n),
+		"RUSH_TDS":      make([]float64, 0, n),
+		"REC_YDS":       make([]float64, 0, n),
+		"RECEPTIONS":    make([]float64, 0, n),
+		"REC_TDS":       make([]float64, 0, n),
+		"TARGETS":       make([]float64, 0, n),
+		"ANYTIME_TD":    make([]float64, 0, n),
+		"KICKER_PTS":    make([]float64, 0, n),
 	}
 	entries := make([]espn.GameLogEntry, 0, n)
 	hasNonZero := make(map[string]bool, len(all))
 	for _, r := range rows {
 		vals := map[string]float64{
-			"PASS_YDS":     float64(r.PassYds),
-			"PASS_TDS":     float64(r.PassTDs),
-			"RUSH_YDS":     float64(r.RushYds),
-			"RUSH_ATT":     float64(r.Carries),
-			"RUSH_REC_YDS": float64(r.RushYds + r.RecYds),
-			"REC_YDS":      float64(r.RecYds),
-			"RECEPTIONS":   float64(r.Receptions),
-			"ANYTIME_TD":   float64(r.RushTDs + r.RecTDs),
-			"KICKER_PTS":   float64(r.KickerPts),
+			"PASS_YDS":      float64(r.PassYds),
+			"PASS_TDS":      float64(r.PassTDs),
+			"PASS_ATT":      float64(r.PassAtt),
+			"PASS_RUSH_YDS": float64(r.PassYds + r.RushYds),
+			"RUSH_YDS":      float64(r.RushYds),
+			"RUSH_ATT":      float64(r.Carries),
+			"RUSH_REC_YDS":  float64(r.RushYds + r.RecYds),
+			"RUSH_TDS":      float64(r.RushTDs),
+			"REC_YDS":       float64(r.RecYds),
+			"RECEPTIONS":    float64(r.Receptions),
+			"REC_TDS":       float64(r.RecTDs),
+			"TARGETS":       float64(r.Targets),
+			"ANYTIME_TD":    float64(r.RushTDs + r.RecTDs),
+			"KICKER_PTS":    float64(r.KickerPts),
 		}
 		for m, v := range vals {
 			all[m] = append(all[m], v)
@@ -3201,7 +3211,9 @@ func buildNFLverseResearchGameLog(
 
 	markets := make(map[string][]float64, len(all))
 	for _, m := range positionPrimaryMarkets(normPos) {
-		markets[m] = all[m]
+		if vals, ok := all[m]; ok {
+			markets[m] = vals
+		}
 	}
 	for m, vals := range all {
 		if hasNonZero[m] {
@@ -3217,13 +3229,21 @@ func buildNFLverseResearchGameLog(
 func positionPrimaryMarkets(normPos string) []string {
 	switch normPos {
 	case "QB":
-		return []string{"PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "ANYTIME_TD"}
+		return []string{
+			"PASS_YDS", "PASS_TDS", "PASS_ATT", "PASS_COMP", "PASS_INT", "PASS_RUSH_YDS",
+			"RUSH_YDS", "RUSH_ATT", "RUSH_TDS", "LONGEST_RUSH", "ANYTIME_TD",
+		}
 	case "RB":
-		return []string{"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "REC_YDS", "RECEPTIONS", "ANYTIME_TD"}
+		return []string{
+			"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "RUSH_TDS", "LONGEST_RUSH",
+			"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS", "ANYTIME_TD",
+		}
 	case "WR", "TE":
-		return []string{"REC_YDS", "RECEPTIONS", "ANYTIME_TD"}
+		return []string{"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS", "ANYTIME_TD"}
 	case "K":
-		return []string{"KICKER_PTS"}
+		return []string{"KICKER_PTS", "FG_MADE", "XP_MADE"}
+	case "DE", "DT", "DL", "EDGE", "LB", "ILB", "OLB", "CB", "S", "FS", "SS", "DB", "NT":
+		return []string{"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS"}
 	default:
 		return nil
 	}
@@ -3423,8 +3443,10 @@ func defaultResearchMarket(position string, markets map[string][]float64) string
 		}
 	}
 	standardOrder := []string{
-		"PASS_YDS", "RUSH_YDS", "RUSH_REC_YDS", "REC_YDS", "RECEPTIONS",
-		"PASS_TDS", "RUSH_ATT", "ANYTIME_TD", "KICKER_PTS",
+		"PASS_YDS", "RUSH_YDS", "RUSH_REC_YDS", "PASS_RUSH_YDS", "REC_YDS", "RECEPTIONS",
+		"PASS_TDS", "PASS_ATT", "PASS_COMP", "PASS_INT", "RUSH_ATT", "RUSH_TDS", "LONGEST_RUSH",
+		"REC_TDS", "TARGETS", "LONGEST_REC", "ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
+		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS",
 	}
 	for _, m := range standardOrder {
 		if len(markets[m]) > 0 {
@@ -3445,8 +3467,11 @@ func buildMarketOptions(
 	activeMarket string,
 ) []MarketOptionView {
 	standardMarkets := []string{
-		"PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS",
-		"REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS",
+		"PASS_YDS", "PASS_TDS", "PASS_ATT", "PASS_COMP", "PASS_INT", "PASS_RUSH_YDS",
+		"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "RUSH_TDS", "LONGEST_RUSH",
+		"REC_YDS", "RECEPTIONS", "REC_TDS", "TARGETS", "LONGEST_REC",
+		"ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
+		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS",
 	}
 	var options []MarketOptionView
 	for _, m := range standardMarkets {

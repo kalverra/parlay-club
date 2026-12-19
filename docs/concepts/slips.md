@@ -36,35 +36,23 @@ book with their own stake, and no money passes through the app.
 
 ## The hub
 
-`GET /slips/{id}` is the hub. On open and graded slips, a step banner (when open) leads, then the slip header card (with
-inline combined odds when priced legs exist), the members and their legs, the slip review, and the activity feed. On a
-pre-kickoff locked slip (`export` step), the hub omits the Ready to place banner and consolidates the slip into one
-hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, optional voted risk-vibe chip,
-`N legs · M members` subline, Share, and an overflow menu for Reopen to edit, single-slip `+ New slip`, and Manage
-slip), summary strip (combined odds, compact **Parlay grade**, **Sweat pacing**, and **Construction review** findings),
-game-grouped leg sections in kickoff order with compact picker attribution, inline directional drift pills (↑/↓) beside
-selections when persisted or live book drift exists, and lighter underlined `Research` controls (omitting pre-kickoff
-PENDING and cross-slip + Add pills), and the shaded `#slip-export` footer—with `[data-sibling-switcher]` above the card
-when multiple slips exist. On `OPEN` and pre-kickoff `LOCKED` slips with priced legs, `#slip-panel` also renders the
-**Hit chance × Price tag** quadrant card (numbered dots `1, 2, 3...`, percentage-only leg-count compounding strip, and
-takeaway line) below the header (or between the summary strip and game sections when locked), plus matching numbered
-badges and per-leg **Hit** / **Payout** bars on multi-leg slips; live and settled slips omit these pre-game visuals. A
-`<dialog id="wager-dialog">` sheet outside `#slip-shell` holds the **My wager** form (`slip-wager`) so background
-`slip-updated` refreshes never wipe in-progress wager inputs. Each leg carries a tinted chance pill and a Value pill
-that open their receipts in place; after the member cards (or inside the unified locked summary strip) come the Parlay
-grade, pacing, and **Construction review** banners that `analyzer.ReviewSlip` computes over the whole shared slip (see
-[Analyzer](analyzer.md#what-the-slip-panel-shows)). The header shows the slip title, its scope badge (`Thursday Slate`,
-`Sunday Slate`, `Weekend Slate`, `Full Week`, or `1 Game` / `N Games` for custom slips), status, and a `+ New slip` link
-to `/slips/new?week={id}`. On an open single-slip week, `+ New slip` sits in the header metadata row; on a pre-kickoff
-locked single-slip week, it sits inside the `⋯` overflow menu. When a group has multiple slips in the active week, one
-horizontal sibling pill switcher bar (`[data-sibling-switcher]`) sits below the title (or above the unified card when
-locked pre-kickoff) with links to each sibling slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and
-`+ New slip` as a trailing pill. In the `live` step, `#slip-panel` leads in a dedicated Live layout while export and
-activity collapse into a secondary drawer below it. `app.js` swaps the slip shell in place when `data-live-mode` flips,
-keeping the live stream connected instead of reloading. The bottom bar keeps Groups, This week, Research, Record Book,
-and Docs; the hub's one primary action is the way into picking. The hub stays one column at every width. Docs (`/docs`)
-holds the standing explanation; a `?` bubble beside an annotation opens the matching section with `?from=`, and
-[Docs hub](docs-hub.md#help-bubbles) maps every bubble.
+`GET /slips/{id}` is the hub. On open and graded slips, a step banner (when open) leads, then the header card (with
+inline combined odds), members and legs, slip review, and activity. Pre-kickoff locked slips (`export` step) omit the
+banner and use one hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, optional
+risk-vibe chip, `N legs · M members`, Share, overflow menu for Reopen, single-slip `+ New slip`, and Manage), summary
+strip (combined odds, compact **Parlay grade**, **Sweat pacing**, and **Construction review**), game-grouped legs with
+inline drift pills (↑/↓) and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills),
+and the `#slip-export` footer. `OPEN` and pre-kickoff `LOCKED` slips with priced legs add the **Hit chance × Price tag**
+quadrant card (numbered dots, compounding strip, takeaway) plus matching numbered badges and per-leg **Hit** /
+**Payout** bars on multi-leg slips; live and settled slips omit them. `<dialog id="wager-dialog">` holds **My wager**
+(`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and Price pill with
+in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** banners (see
+[Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
+switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
+switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
+`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Research, Record Book, and Docs. The
+hub stays one column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
+[Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
@@ -134,21 +122,14 @@ preview)—while omitting navigation chrome, export, wagers, activity, siblings,
 ## Creating a slip
 
 Opening a group's week (`GET /groups/{id}/week`) switches the active group, picks the first upcoming week from
-`Store.UpcomingWeeks` (or `LatestWeek`), and runs `slips.EnsureWeekSlips` for active recurring schedules. When games
-already exist, `EnsureWeekSlips` skips missing schedules whose `slate_scope` has no upcoming non-final game
-(`now < kickoff`), avoiding empty or dead slips while leaving existing slips untouched (cold weeks create all active
-schedules). The route always renders the per-group overview page:
+`Store.UpcomingWeeks` (or `LatestWeek`), and runs `slips.EnsureWeekSlips` for active recurring schedules (skipping
+schedules with no upcoming non-final game when games already exist; cold weeks create all). The page shows:
 
-- **Spotlight slips:** Active or upcoming slips from that week appear in the hero spotlight (`isSpotlightSlip`): any
-  non-graded slip whose next step is `pick`, `finalize`, `join`, `waiting`, `export`, or `live`, or a locked slip with
-  an eligible live or upcoming game (`now < kickoff`). Cards sort by urgency (`live` first) and earliest deadline, show
-  a compact live progress bar and `Live X%` hit chance when any leg is live or settled, and offer a primary button
-  ("Pick N more" to `/slips/{id}/pick` when in `pick`, "Watch live" to `/slips/{id}` when in `live`, otherwise "Open
-  slip").
-- **Quiet state & overview sections:** With no spotlight slips, the hero shows "No active slip right now", notes the
-  next upcoming week if loaded, and offers "+ Start a slip" (`/slips/new`). Below it sit the group record snapshot
-  (`/record`), recent non-spotlight slips, recurring schedules (`+ Add recurring slip` to `/slips/new?mode=recurring`),
-  and the members strip (`/groups`).
+- **Spotlight slips:** Non-graded slips in `pick`, `finalize`, `join`, `waiting`, `export`, or `live`, or locked slips
+  with an eligible live or upcoming game, sorted by urgency (`live` first) and deadline. Cards show a compact live bar
+  and `Live X%` once live/settled, with a primary button ("Pick N more", "Watch live", or "Open slip").
+- **Quiet state & overview:** Without spotlight slips, the hero shows "No active slip right now" and "+ Start a slip"
+  (`/slips/new`). Below sit the record snapshot (`/record`), recent slips, recurring schedules, and members (`/groups`).
 
 A member can create either a one-off slip or a recurring schedule at `/slips/new` (with optional `?week=`, `?mode=`, and
 `?slate_scope=` or `?scope=`). `GET /slips/new` queries `Store.UpcomingWeeks` (`kickoff_utc > now`, soonest first) and
@@ -218,15 +199,16 @@ line, American odds, and a display `selection` generated from those fields.
 | `ML`           | team                           | `BUF ML`                              |
 | `TOTAL`        | side (OVER/UNDER), line        | `BUF@MIA Over 47.5`                   |
 | `TEAM_TOTAL`   | team, side, line               | `BUF Team Total Over 27.5`            |
-| `PASS_YDS`     | player, team, side, line       | `Josh Allen Over 245.5 Pass Yds`      |
-| `PASS_TDS`     | player, team, side, line       | `Josh Allen Over 1.5 Pass TDs`        |
-| `RUSH_YDS`     | player, team, side, line       | `James Cook Over 64.5 Rush Yds`       |
-| `RUSH_ATT`     | player, team, side, line       | `James Cook Over 14.5 Rush Att`       |
-| `RUSH_REC_YDS` | player, team, side, line       | `James Cook Over 89.5 Rush + Rec Yds` |
-| `REC_YDS`      | player, team, side, line       | `Khalil Shakir Over 52.5 Rec Yds`     |
-| `RECEPTIONS`   | player, team, side, line       | `Khalil Shakir Over 4.5 Receptions`   |
-| `ANYTIME_TD`   | player, team (side `YES`, opt. `line`/`is_alt`) | `James Cook Anytime TD` / `2+ TDs`    |
-| `KICKER_PTS`   | player, team, side, line       | `Tyler Bass Over 7.5 Kicking Pts`     |
+| `PASS_YDS` / `PASS_TDS` | player, team, side, line | `Josh Allen Over 245.5 Pass Yds` |
+| `PASS_ATT` / `PASS_COMP` | player, team, side, line | `Josh Allen Over 21.5 Pass Comp` |
+| `PASS_INT` / `PASS_RUSH_YDS` | player, team, side, line | `Josh Allen Over 285.5 Pass + Rush Yds` |
+| `RUSH_YDS` / `RUSH_ATT` / `RUSH_TDS` | player, team, side, line | `James Cook Over 64.5 Rush Yds` |
+| `RUSH_REC_YDS` / `LONGEST_RUSH` | player, team, side, line | `James Cook Over 89.5 Rush + Rec Yds` |
+| `REC_YDS` / `RECEPTIONS` / `REC_TDS` | player, team, side, line | `Khalil Shakir Over 52.5 Rec Yds` |
+| `TARGETS` / `LONGEST_REC` | player, team, side, line | `Khalil Shakir Over 6.5 Targets` |
+| `ANYTIME_TD` | player, team (side `YES`, opt. `line`/`is_alt`) | `James Cook Anytime TD` / `2+ TDs` |
+| `KICKER_PTS` / `FG_MADE` / `XP_MADE` | player, team, side, line | `Tyler Bass Over 7.5 Kicking Pts` |
+| `SACKS` / `SOLO_TACKLES` / `TACKLES_ASSISTS` | player, team, side, line | `Greg Rousseau Over 0.5 Sacks` |
 | `OTHER`        | free-text selection, team opt. | whatever the user typed               |
 
 - Team is the ESPN abbreviation of the team the leg is about. For `TOTAL`, team is empty.
@@ -332,10 +314,11 @@ member, not just the viewer. The same **Safe / Balanced / Longshot** toggle swap
 **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the top bar
 while rows scroll sideways on a phone with no visible scrollbar.
 
-Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, and Kicking.
-Team totals fold into Lines; a category chip appears only when it has rows or is active, and its badge counts its rows.
-`RUSH_REC_YDS` sits under Rushing beside rush attempts and rush yards. An unknown game, a kicked-off game, or a game the
-window hides falls back to the slate instead of 404.
+Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, Kicking, and
+Defense. Team totals fold into Lines; a chip appears only when it has rows or is active, and its badge counts its rows.
+Passing includes completions, attempts, interceptions, and pass+rush yards; Rushing adds longest rush, rush TDs, and
+`RUSH_REC_YDS`; Receiving adds targets, longest reception, and rec TDs; Kicking adds FG and XP made; Defense holds
+sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game falls back to the slate instead of 404.
 
 **Group by** (`?group=`) controls how the detail sections are built:
 
@@ -513,11 +496,11 @@ credits:
     outside tap or `Escape`). Up to 3 recent plays list below (most recent first), with overflow inside an "All N plays"
     `<details>`. Each leg shows an owner badge, grade menu, segmented prop/game bar, stat/clock label, and
     **Before → Now** hit-chance row.
-  - **Segmented prop bars (`internal/progress`):** Counting-stat props split into unit segments (receptions 1;
-    receiving, rushing, and combined yards 10; passing yards 25, or 50 at line 250+; passing TDs 1; rush attempts 5;
-    kicker points 3); Over fills left-to-right while Under fills as budget used (`on_track`, `trailing` above 75%,
-    `lost` at/over line). Spread, moneyline, and 1+ anytime TD legs use one continuous bar; 2+ and 3+ TD legs split into
-    2 and 3 unit segments.
+  - **Segmented prop bars (`internal/progress`):** Counting props split into unit segments (1 for receptions, TDs, INTs,
+    FG/XP made, sacks, tackles, and targets; 5 for rush attempts, pass comp/att, and longest rush/rec; 10 for rush/rec
+    yards; 25/50 for pass and pass+rush yards; 3 for kicker points). Over fills left-to-right; Under fills as budget
+    used (`on_track`, `trailing` above 75%, `lost` at/over line). Spread, ML, and 1+ TD use one bar; 2+/3+ TD split into
+    2/3.
 - **Settled and pre-live slips (`#slip-panel`):** When `LiveMode` is false (e.g., all games final on a `GRADED` slip),
   the top section condenses into a single header card (omitting `ui-next-card` and stale "Placed X of Y" metadata) with
   result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows.
