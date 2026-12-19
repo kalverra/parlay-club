@@ -45,8 +45,8 @@ duplicate columns return an error with the 1-based line number.
 | `player` | conditional | Player name (required for player props and line-less player calls). |
 | `team` | conditional | Uppercase ESPN team abbreviation (player disambiguator; required for `SPREAD`, `ML`, `TEAM_TOTAL`). |
 | `season_type` | no | `2` regular (default) or `3` postseason. |
-| `position` | no | `QB`, `RB`, `WR`, `TE`, or `K` (inferred from roster or `nflverse_player_weeks` when blank). |
-| `market` | conditional | Canonical market code: `PASS_YDS`, `RUSH_YDS`, `REC_YDS`, `RECEPTIONS`, `RUSH_REC_YDS`, `PASS_TDS`, `RUSH_ATT`, `ANYTIME_TD`, `KICKER_PTS`, `SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`. Blank for line-less formats. |
+| `position` | no | `QB`, `RB`, `WR`, `TE`, `K`, `DE`, `DT`, `DL`, `EDGE`, `LB`, `ILB`, `OLB`, `CB`, `S`, `FS`, `SS`, `DB`, or `NT` (inferred from roster or `nflverse_player_weeks` when blank). |
+| `market` | conditional | Canonical market code: `PASS_YDS`, `PASS_TDS`, `PASS_COMP`, `PASS_ATT`, `PASS_INT`, `PASS_RUSH_YDS`, `RUSH_YDS`, `RUSH_ATT`, `RUSH_REC_YDS`, `LONGEST_RUSH`, `RUSH_TDS`, `REC_YDS`, `RECEPTIONS`, `TARGETS`, `LONGEST_REC`, `REC_TDS`, `ANYTIME_TD`, `KICKER_PTS`, `FG_MADE`, `XP_MADE`, `SACKS`, `SOLO_TACKLES`, `TACKLES_ASSISTS`, `SPREAD`, `ML`, `TOTAL`, `TEAM_TOTAL`. Blank for line-less formats. |
 | `side` | conditional | `OVER`, `UNDER`, `YES`, `NO`, or `TEAM`. Aliases `MORE` → `OVER` and `LESS` → `UNDER`. |
 | `line` | conditional | Numeric line at post time. Blank for `ML`, primary `ANYTIME_TD`, or line-less formats. |
 | `odds` | no | American odds for sportsbook formats, e.g. `-110`, `+145`. |
@@ -91,9 +91,13 @@ the row is counted under `UnmatchedProxy` and never fabricated.
 ## Grading, CLV, and report sections
 
 1. **Dual grading:** Players are matched against archived pre-kickoff rosters and `nflverse_player_aliases`. Legs on
-   games with an archived ESPN summary are graded via `grader.GradeLeg`; older archive-free weeks fall back to
-   `nflverse_player_weeks` (note: `nflverse_player_weeks` tracks rushing and receiving TDs only, so return TDs are not
-   included in fallback `ANYTIME_TD` grading).
+   games with an archived ESPN summary are graded via `grader.GradeLeg` for all 23 player prop markets; older
+   archive-free weeks fall back to `nflverse_player_weeks` for the 14 markets backed by its columns (`PASS_YDS`,
+   `PASS_TDS`, `PASS_ATT`, `PASS_RUSH_YDS`, `RUSH_YDS`, `RUSH_ATT`, `RUSH_TDS`, `REC_YDS`, `RECEPTIONS`, `TARGETS`,
+   `REC_TDS`, `RUSH_REC_YDS`, `KICKER_PTS`, and `ANYTIME_TD` using rushing and receiving TDs only, excluding return
+   TDs). The remaining 9 player markets (`PASS_COMP`, `PASS_INT`, `LONGEST_RUSH`, `LONGEST_REC`, `FG_MADE`, `XP_MADE`,
+   `SACKS`, `SOLO_TACKLES`, `TACKLES_ASSISTS`) have no column in `nflverse_player_weeks` (`LONGEST_RUSH` and
+   `LONGEST_REC` are absent from nflverse weekly CSVs too) and report `NeedsGrading` on archive-free weeks.
 2. **Line CLV:** `closingLine - pickLine` for `OVER`, `pickLine - closingLine` for `UNDER`. Positive values mean the
    market moved in favor of the pick after posting.
 3. **Fair-probability CLV:** `fairProb - breakEvenProb`, using the archived leg's de-vigged fair probability and the

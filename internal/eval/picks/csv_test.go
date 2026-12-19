@@ -85,6 +85,41 @@ func TestParseCSV_AnytimeTDWithoutLine(t *testing.T) {
 	assert.Equal(t, picks.SideYes, got[0].Side)
 }
 
+func TestParseCSV_NewMarketsAndDefensivePositions(t *testing.T) {
+	t.Parallel()
+	rows := []string{
+		"source,picker,format,season,week,player,team,position,market,side,line",
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_COMP,OVER,22.5",
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_ATT,OVER,34.5",
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_INT,UNDER,0.5",
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_RUSH_YDS,OVER,285.5",
+		"club,Adam,straight,2025,1,James Cook,BUF,RB,LONGEST_RUSH,OVER,15.5",
+		"club,Adam,straight,2025,1,James Cook,BUF,RB,RUSH_TDS,OVER,0.5",
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,TARGETS,OVER,6.5",
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,LONGEST_REC,OVER,21.5",
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,REC_TDS,OVER,0.5",
+		"club,Adam,straight,2025,1,Tyler Bass,BUF,K,FG_MADE,OVER,1.5",
+		"club,Adam,straight,2025,1,Tyler Bass,BUF,K,XP_MADE,OVER,2.5",
+		"club,Adam,straight,2025,1,Greg Rousseau,BUF,DE,SACKS,OVER,0.5",
+		"club,Adam,straight,2025,1,Terrel Bernard,BUF,LB,SOLO_TACKLES,OVER,4.5",
+		"club,Adam,straight,2025,1,Damar Hamlin,BUF,S,TACKLES_ASSISTS,OVER,7.5",
+	}
+
+	got, err := picks.ParseCSV(strings.NewReader(strings.Join(rows, "\n") + "\n"))
+	require.NoError(t, err)
+	require.Len(t, got, 14)
+
+	defPositions := []string{"DE", "DT", "DL", "EDGE", "LB", "ILB", "OLB", "CB", "S", "FS", "SS", "DB", "NT"}
+	var posLines []string
+	posLines = append(posLines, "source,picker,format,season,week,player,team,position,market,side,line")
+	for _, pos := range defPositions {
+		posLines = append(posLines, "club,Adam,straight,2025,1,Def Player,BUF,"+pos+",SOLO_TACKLES,OVER,3.5")
+	}
+	parsedPos, err := picks.ParseCSV(strings.NewReader(strings.Join(posLines, "\n") + "\n"))
+	require.NoError(t, err)
+	require.Len(t, parsedPos, len(defPositions))
+}
+
 func TestParseCSV_ErrorsWithLineNumbers(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

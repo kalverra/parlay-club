@@ -231,6 +231,173 @@ func TestEvaluateIncompleteSlipsAndRefunds(t *testing.T) {
 	assert.Equal(t, 1, sowSummary.Won)
 }
 
+func TestEvaluateExpandedMarketsArchiveAndNFLverse(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+
+	week1, err := store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
+	homeScore, awayScore := 28, 17
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:         "g-exp",
+		WeekID:     week1.ID,
+		HomeTeam:   "BUF",
+		HomeESPNID: "2",
+		AwayTeam:   "MIA",
+		HomeName:   "Buffalo Bills",
+		AwayName:   "Miami Dolphins",
+		Kickoff:    kickoff,
+		Status:     db.GameFinal,
+		HomeScore:  &homeScore,
+		AwayScore:  &awayScore,
+	})
+	require.NoError(t, err)
+
+	rosterJSON := `{"athletes":[{"items":[
+		{"id":"espn-allen","fullName":"Josh Allen","position":{"abbreviation":"QB"},"injuries":[]},
+		{"id":"espn-cook","fullName":"James Cook","position":{"abbreviation":"RB"},"injuries":[]},
+		{"id":"espn-shakir","fullName":"Khalil Shakir","position":{"abbreviation":"WR"},"injuries":[]},
+		{"id":"espn-bass","fullName":"Tyler Bass","position":{"abbreviation":"K"},"injuries":[]},
+		{"id":"espn-rousseau","fullName":"Greg Rousseau","position":{"abbreviation":"DE"},"injuries":[]},
+		{"id":"espn-bernard","fullName":"Terrel Bernard","position":{"abbreviation":"LB"},"injuries":[]}
+	]}]}`
+	mustArchive(t, store, "espn", db.ArchiveRosterKey("2"), kickoff.Add(-2*time.Hour), []byte(rosterJSON))
+
+	// Pre-kickoff Parlay-style props so CLV can be checked on new markets.
+	preProps := `{
+		"id":"evt-exp",
+		"bookmakers":[{
+			"key":"draftkings",
+			"markets":[
+				{"key":"player_passing_completions","outcomes":[
+					{"name":"Over","description":"Josh Allen","price":-110,"point":21.5},
+					{"name":"Under","description":"Josh Allen","price":-110,"point":21.5}
+				]},
+				{"key":"player_sacks","outcomes":[
+					{"name":"Over","description":"Greg Rousseau","price":-110,"point":0.5},
+					{"name":"Under","description":"Greg Rousseau","price":-110,"point":0.5}
+				]}
+			]
+		}]
+	}`
+	mustArchive(t, store, "odds", db.ArchiveOddsPropsKey("g-exp"), kickoff.Add(-20*time.Minute), []byte(preProps))
+
+	// Real-shaped ESPN box score including passing vs. defensive interceptions and half-sacks.
+	boxJSON := `{
+		"header":{"competitions":[{"status":{"type":{"completed":true}}}]},
+		"boxscore":{"players":[{
+			"team":{"abbreviation":"BUF"},
+			"statistics":[
+				{"name":"passing","keys":["completions/passingAttempts","passingYards","passingTouchdowns","interceptions"],"athletes":[
+					{"athlete":{"id":"espn-allen","displayName":"Josh Allen"},"stats":["24/36","275","2","1"]}
+				]},
+				{"name":"rushing","keys":["rushingAttempts","rushingYards","rushingTouchdowns","longRushing"],"athletes":[
+					{"athlete":{"id":"espn-allen","displayName":"Josh Allen"},"stats":["6","42","0","14"]},
+					{"athlete":{"id":"espn-cook","displayName":"James Cook"},"stats":["16","78","2","23"]}
+				]},
+				{"name":"receiving","keys":["receptions","receivingYards","receivingTouchdowns","longReception","receivingTargets"],"athletes":[
+					{"athlete":{"id":"espn-shakir","displayName":"Khalil Shakir"},"stats":["7","84","1","28","9"]}
+				]},
+				{"name":"kicking","keys":["fieldGoalsMade/fieldGoalAttempts","extraPointsMade/extraPointAttempts","totalKickingPoints"],"athletes":[
+					{"athlete":{"id":"espn-bass","displayName":"Tyler Bass"},"stats":["2/2","4/4","10"]}
+				]},
+				{"name":"defensive","keys":["totalTackles","soloTackles","sacks"],"athletes":[
+					{"athlete":{"id":"espn-rousseau","displayName":"Greg Rousseau"},"stats":["5","3","0.5"]},
+					{"athlete":{"id":"espn-bernard","displayName":"Terrel Bernard"},"stats":["9","6","1.5"]}
+				]},
+				{"name":"interceptions","keys":["interceptions"],"athletes":[
+					{"athlete":{"id":"espn-bernard","displayName":"Terrel Bernard"},"stats":["1"]}
+				]}
+			]
+		}]}
+	}`
+	mustArchive(t, store, "espn", db.ArchiveSummaryKey("g-exp"), kickoff.Add(4*time.Hour), []byte(boxJSON))
+
+	// Archive-free 2024 W1 rows for nflverse fallback checks (5 supported + 9 NeedsGrading).
+	now := time.Now().UTC()
+	_, err = store.UpsertNFLversePlayerWeeks(ctx, []db.NFLversePlayerWeek{
+		{
+			ESPNID:     "espn-old-qb",
+			Season:     2024,
+			SeasonType: 2,
+			WeekNum:    1,
+			Team:       "KC",
+			Opponent:   "BAL",
+			PlayerName: "Old QB",
+			Position:   "QB",
+			PassAtt:    38,
+			PassYds:    260,
+			RushYds:    35,
+			UpdatedAt:  now,
+		},
+		{
+			ESPNID:     "espn-old-rb",
+			Season:     2024,
+			SeasonType: 2,
+			WeekNum:    1,
+			Team:       "KC",
+			Opponent:   "BAL",
+			PlayerName: "Old RB",
+			Position:   "RB",
+			RushTDs:    1,
+			Targets:    6,
+			RecTDs:     1,
+			UpdatedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	csvData := strings.Join([]string{
+		"source,picker,format,season,week,player,team,position,market,side,line,odds,modifier",
+		// All 14 new markets graded from archived ESPN box score.
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_COMP,OVER,20.5,-110,standard",          // 24 > 20.5 -> W (lineCLV +1.0)
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_ATT,OVER,34.5,-110,standard",           // 36 > 34.5 -> W
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_INT,OVER,0.5,-110,standard",            // 1 > 0.5 -> W
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_RUSH_YDS,OVER,310.5,-110,standard",     // 275+42=317 > 310.5 -> W
+		"club,Adam,straight,2025,1,James Cook,BUF,RB,LONGEST_RUSH,OVER,19.5,-110,standard",       // 23 > 19.5 -> W
+		"club,Adam,straight,2025,1,James Cook,BUF,RB,RUSH_TDS,OVER,1.5,-110,standard",            // 2 > 1.5 -> W
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,TARGETS,OVER,8.5,-110,standard",          // 9 > 8.5 -> W
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,LONGEST_REC,OVER,25.5,-110,standard",     // 28 > 25.5 -> W
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,REC_TDS,OVER,0.5,-110,standard",          // 1 > 0.5 -> W
+		"club,Adam,straight,2025,1,Tyler Bass,BUF,K,FG_MADE,OVER,1.5,-110,standard",              // 2 > 1.5 -> W
+		"club,Adam,straight,2025,1,Tyler Bass,BUF,K,XP_MADE,OVER,3.5,-110,standard",              // 4 > 3.5 -> W
+		"club,Adam,straight,2025,1,Greg Rousseau,BUF,DE,SACKS,OVER,0.5,-110,standard",            // 0.5 == 0.5 -> Push (lineCLV 0.0)
+		"club,Adam,straight,2025,1,Terrel Bernard,BUF,LB,SOLO_TACKLES,OVER,5.5,-110,standard",    // 6 > 5.5 -> W
+		"club,Adam,straight,2025,1,Terrel Bernard,BUF,LB,TACKLES_ASSISTS,OVER,8.5,-110,standard", // 9 > 8.5 -> W
+		// Defensive interception must NOT bleed into Terrel Bernard's passing interceptions.
+		"club,Adam,straight,2025,1,Terrel Bernard,BUF,LB,PASS_INT,UNDER,0.5,-110,standard", // 0 < 0.5 -> W
+		// 5 reusable nflverse fallback markets on archive-free 2024 W1.
+		"club,Adam,straight,2024,1,Old QB,KC,QB,PASS_ATT,OVER,35.5,-110,standard",       // 38 > 35.5 -> W
+		"club,Adam,straight,2024,1,Old QB,KC,QB,PASS_RUSH_YDS,OVER,290.5,-110,standard", // 295 > 290.5 -> W
+		"club,Adam,straight,2024,1,Old RB,KC,RB,RUSH_TDS,OVER,0.5,-110,standard",        // 1 > 0.5 -> W
+		"club,Adam,straight,2024,1,Old RB,KC,RB,TARGETS,OVER,5.5,-110,standard",         // 6 > 5.5 -> W
+		"club,Adam,straight,2024,1,Old RB,KC,RB,REC_TDS,OVER,0.5,-110,standard",         // 1 > 0.5 -> W
+		// Archive-only markets on archive-free 2024 W1 -> NeedsGrading.
+		"club,Adam,straight,2024,1,Old QB,KC,QB,PASS_COMP,OVER,20.5,-110,standard",
+		"club,Adam,straight,2024,1,Old RB,KC,RB,LONGEST_RUSH,OVER,15.5,-110,standard",
+		"club,Adam,straight,2024,1,Old RB,KC,RB,SACKS,OVER,0.5,-110,standard",
+	}, "\n")
+
+	parsed, err := picks.ParseCSV(strings.NewReader(csvData))
+	require.NoError(t, err)
+
+	report, err := picks.Evaluate(ctx, store, parsed, picks.Options{})
+	require.NoError(t, err)
+
+	assert.Equal(t, len(parsed), report.Coverage.RowsParsed)
+	assert.Equal(t, 15, report.Coverage.GradedArchive)
+	assert.Equal(t, 5, report.Coverage.GradedNFLverse)
+	assert.Equal(t, 3, report.Coverage.NeedsGrading)
+	assert.Equal(t, 0, report.Coverage.UnmatchedPlayer)
+	assert.Equal(t, 19, report.Overall.Won)
+	assert.Equal(t, 1, report.Overall.Push)
+	assert.Equal(t, 0, report.Overall.Lost)
+	assert.Equal(t, 2, report.Coverage.CLVLineSamples)
+}
+
 func seedDualGradingFixture(t *testing.T, store *db.Store) {
 	t.Helper()
 	ctx := t.Context()

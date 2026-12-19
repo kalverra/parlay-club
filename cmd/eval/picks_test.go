@@ -246,3 +246,104 @@ func TestRunPicksFlagValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestRunPicksExpandedMarkets(t *testing.T) {
+	t.Parallel()
+	dbPath := filepath.Join(t.TempDir(), "picks-expanded.db")
+	database, err := db.Open(dbPath)
+	require.NoError(t, err)
+	ctx := t.Context()
+	require.NoError(t, db.Migrate(ctx, database))
+
+	store := db.NewStore(database)
+	week1, err := store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
+	homeScore, awayScore := 28, 17
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:        "g1",
+		WeekID:    week1.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   kickoff,
+		Status:    db.GameFinal,
+		HomeScore: &homeScore,
+		AwayScore: &awayScore,
+	})
+	require.NoError(t, err)
+
+	bufRoster := `{"athletes":[{"items":[
+		{"id":"espn-allen","fullName":"Josh Allen","position":{"abbreviation":"QB"},"injuries":[]},
+		{"id":"espn-cook","fullName":"James Cook","position":{"abbreviation":"RB"},"injuries":[]},
+		{"id":"espn-shakir","fullName":"Khalil Shakir","position":{"abbreviation":"WR"},"injuries":[]},
+		{"id":"espn-rousseau","fullName":"Greg Rousseau","position":{"abbreviation":"DE"},"injuries":[]}
+	]}]}`
+	saveArchive(t, store, "espn", db.ArchiveRosterKey("2"), kickoff.Add(-2*time.Hour), []byte(bufRoster))
+
+	boxJSON := `{
+		"header":{"competitions":[{"status":{"type":{"completed":true}}}]},
+		"boxscore":{"players":[{
+			"team":{"abbreviation":"BUF"},
+			"statistics":[
+				{"name":"passing","keys":["completions/passingAttempts","passingYards","passingTouchdowns","interceptions"],"athletes":[
+					{"athlete":{"id":"espn-allen","displayName":"Josh Allen"},"stats":["24/36","275","2","1"]}
+				]},
+				{"name":"rushing","keys":["rushingAttempts","rushingYards","rushingTouchdowns","longRushing"],"athletes":[
+					{"athlete":{"id":"espn-cook","displayName":"James Cook"},"stats":["16","78","1","23"]}
+				]},
+				{"name":"receiving","keys":["receptions","receivingYards","receivingTouchdowns","longReception","receivingTargets"],"athletes":[
+					{"athlete":{"id":"espn-shakir","displayName":"Khalil Shakir"},"stats":["7","84","1","28","9"]}
+				]},
+				{"name":"defensive","keys":["totalTackles","soloTackles","sacks"],"athletes":[
+					{"athlete":{"id":"espn-rousseau","displayName":"Greg Rousseau"},"stats":["5","3","0.5"]}
+				]}
+			]
+		}]}
+	}`
+	saveArchive(t, store, "espn", db.ArchiveSummaryKey("g1"), kickoff.Add(4*time.Hour), []byte(boxJSON))
+
+	_, err = store.UpsertNFLversePlayerWeeks(ctx, []db.NFLversePlayerWeek{
+		{
+			ESPNID:     "espn-old-wr",
+			Season:     2024,
+			SeasonType: 2,
+			WeekNum:    1,
+			Team:       "KC",
+			Opponent:   "BAL",
+			PlayerName: "Old WR",
+			Position:   "WR",
+			Targets:    8,
+			RecTDs:     1,
+			UpdatedAt:  time.Now().UTC(),
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.Close())
+	require.NoError(t, database.Close())
+
+	csvPath := writePicksCSV(t, strings.Join([]string{
+		"source,picker,format,season,week,player,team,position,market,side,line,odds,modifier",
+		"club,Adam,straight,2025,1,Josh Allen,BUF,QB,PASS_COMP,OVER,21.5,-110,standard",
+		"club,Adam,straight,2025,1,James Cook,BUF,RB,LONGEST_RUSH,OVER,19.5,-110,standard",
+		"club,Adam,straight,2025,1,Khalil Shakir,BUF,WR,TARGETS,OVER,7.5,-110,standard",
+		"club,Adam,straight,2025,1,Greg Rousseau,BUF,DE,SACKS,OVER,0.5,-110,standard",
+		"club,Adam,straight,2024,1,Old WR,KC,WR,TARGETS,OVER,6.5,-110,standard",
+		"club,Adam,straight,2024,1,Old WR,KC,WR,REC_TDS,OVER,0.5,-110,standard",
+	}, "\n")+"\n")
+
+	var out, errOut bytes.Buffer
+	err = run(t.Context(), []string{"--db", dbPath, "--picks", csvPath, "--format", "json"}, &out, &errOut)
+	require.NoError(t, err)
+
+	var report picks.Report
+	require.NoError(t, json.Unmarshal(out.Bytes(), &report))
+	assert.Equal(t, 6, report.Coverage.RowsParsed)
+	assert.Equal(t, 4, report.Coverage.GradedArchive)
+	assert.Equal(t, 2, report.Coverage.GradedNFLverse)
+	assert.Equal(t, 5, report.Overall.Won)
+	assert.Equal(t, 1, report.Overall.Push)
+	assert.Equal(t, 0, report.Overall.Lost)
+}

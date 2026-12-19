@@ -5,6 +5,7 @@ package picks
 import (
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -47,19 +48,33 @@ const (
 
 // Canonical market codes accepted in CSV input.
 const (
-	MarketPassYds    = "PASS_YDS"
-	MarketRushYds    = "RUSH_YDS"
-	MarketRecYds     = "REC_YDS"
-	MarketReceptions = "RECEPTIONS"
-	MarketRushRecYds = "RUSH_REC_YDS"
-	MarketPassTDs    = "PASS_TDS"
-	MarketRushAtt    = "RUSH_ATT"
-	MarketAnytimeTD  = "ANYTIME_TD"
-	MarketKickerPts  = "KICKER_PTS"
-	MarketSpread     = "SPREAD"
-	MarketMoneyline  = "ML"
-	MarketTotal      = "TOTAL"
-	MarketTeamTotal  = "TEAM_TOTAL"
+	MarketPassYds        = "PASS_YDS"
+	MarketPassTDs        = "PASS_TDS"
+	MarketPassComp       = "PASS_COMP"
+	MarketPassAtt        = "PASS_ATT"
+	MarketPassINT        = "PASS_INT"
+	MarketPassRushYds    = "PASS_RUSH_YDS"
+	MarketRushYds        = "RUSH_YDS"
+	MarketRushAtt        = "RUSH_ATT"
+	MarketRushRecYds     = "RUSH_REC_YDS"
+	MarketLongestRush    = "LONGEST_RUSH"
+	MarketRushTDs        = "RUSH_TDS"
+	MarketRecYds         = "REC_YDS"
+	MarketReceptions     = "RECEPTIONS"
+	MarketTargets        = "TARGETS"
+	MarketLongestRec     = "LONGEST_REC"
+	MarketRecTDs         = "REC_TDS"
+	MarketAnytimeTD      = "ANYTIME_TD"
+	MarketKickerPts      = "KICKER_PTS"
+	MarketFGMade         = "FG_MADE"
+	MarketXPMade         = "XP_MADE"
+	MarketSacks          = "SACKS"
+	MarketSoloTackles    = "SOLO_TACKLES"
+	MarketTacklesAssists = "TACKLES_ASSISTS"
+	MarketSpread         = "SPREAD"
+	MarketMoneyline      = "ML"
+	MarketTotal          = "TOTAL"
+	MarketTeamTotal      = "TEAM_TOTAL"
 )
 
 // Canonical pick sides accepted in CSV input.
@@ -82,7 +97,7 @@ type Pick struct {
 	SeasonType int       // 2 (regular) or 3 (postseason)
 	Player     string    // Player name for player props or line-less calls
 	Team       string    // Uppercase team abbreviation
-	Position   string    // Optional normalized position (QB, RB, WR, TE, K)
+	Position   string    // Optional normalized position (offense, K, or defense)
 	Market     string    // Canonical market code; blank for line-less formats
 	Side       string    // Canonical side; blank for line-less formats
 	Line       *float64  // Numeric line at post time; nil when omitted
@@ -148,25 +163,11 @@ type PayoutModel interface {
 }
 
 func isValidMarket(market string) bool {
-	switch market {
-	case MarketPassYds, MarketRushYds, MarketRecYds, MarketReceptions,
-		MarketRushRecYds, MarketPassTDs, MarketRushAtt, MarketAnytimeTD,
-		MarketKickerPts, MarketSpread, MarketMoneyline, MarketTotal, MarketTeamTotal:
-		return true
-	default:
-		return false
-	}
+	return isPlayerPropMarket(market) || isTeamMarket(market) || market == MarketTotal
 }
 
 func isPlayerPropMarket(market string) bool {
-	switch market {
-	case MarketPassYds, MarketRushYds, MarketRecYds, MarketReceptions,
-		MarketRushRecYds, MarketPassTDs, MarketRushAtt, MarketAnytimeTD,
-		MarketKickerPts:
-		return true
-	default:
-		return false
-	}
+	return db.IsPlayerMarket(market)
 }
 
 func isTeamMarket(market string) bool {
@@ -197,7 +198,8 @@ func normalizeSide(raw string) (string, bool) {
 
 func isValidPosition(pos string) bool {
 	switch pos {
-	case "QB", "RB", "WR", "TE", "K":
+	case "QB", "RB", "WR", "TE", "K",
+		"DE", "DT", "DL", "EDGE", "LB", "ILB", "OLB", "CB", "S", "FS", "SS", "DB", "NT":
 		return true
 	default:
 		return false

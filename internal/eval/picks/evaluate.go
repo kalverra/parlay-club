@@ -1065,14 +1065,24 @@ func gradeNFLversePlayerProp(market, side string, line *float64, row db.NFLverse
 		stat = float64(row.PassYds)
 	case MarketPassTDs:
 		stat = float64(row.PassTDs)
+	case MarketPassAtt:
+		stat = float64(row.PassAtt)
+	case MarketPassRushYds:
+		stat = float64(row.PassYds + row.RushYds)
 	case MarketRushYds:
 		stat = float64(row.RushYds)
 	case MarketRushAtt:
 		stat = float64(row.Carries)
+	case MarketRushTDs:
+		stat = float64(row.RushTDs)
 	case MarketRecYds:
 		stat = float64(row.RecYds)
 	case MarketReceptions:
 		stat = float64(row.Receptions)
+	case MarketTargets:
+		stat = float64(row.Targets)
+	case MarketRecTDs:
+		stat = float64(row.RecTDs)
 	case MarketRushRecYds:
 		stat = float64(row.RushYds + row.RecYds)
 	case MarketKickerPts:

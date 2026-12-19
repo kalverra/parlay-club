@@ -338,7 +338,7 @@ Complexity: low (local, pattern-following expansion inside `internal/eval/picks`
 Risk: low (read-only offline CLI evaluation path with comprehensive fixture test coverage and zero impact on live server
 state)
 
-- [ ] Add the 14 canonical markets and defensive position codes to `internal/eval/picks/types.go` (delegating
+- [x] Add the 14 canonical markets and defensive position codes to `internal/eval/picks/types.go` (delegating
       `isPlayerPropMarket` to `db.IsPlayerMarket`), extend `gradeNFLversePlayerProp` in
       `internal/eval/picks/evaluate.go` for the 5 markets already present in `nflverse_player_weeks` (`PASS_ATT`,
       `PASS_RUSH_YDS`, `RUSH_TDS`, `TARGETS`, `REC_TDS`), update `docs/reference/external-picks.md`, and add end-to-end
