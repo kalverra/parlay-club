@@ -531,13 +531,13 @@ func (s *Store) SaveManualPlayerMatch(ctx context.Context, oddsName, team, athle
 		if err != nil {
 			return fmt.Errorf("backfill odds: %w", err)
 		}
-		if tx.txOddsDirty != nil {
+		if tx.txOddsInv != nil {
 			affected, err := oddsResult.RowsAffected()
 			if err != nil {
 				return fmt.Errorf("backfill odds rows affected: %w", err)
 			}
 			if affected > 0 {
-				tx.txOddsDirty.Store(true)
+				tx.markOddsAllDirty()
 			}
 		}
 

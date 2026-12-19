@@ -283,6 +283,3 @@ func TestConcurrentRefreshFetchesParallelSerializesWrites(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, oddsRows, len(games))
 }
-
-//go:fix inline
-func floatPtr(v float64) *float64 { return new(v) }

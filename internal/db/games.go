@@ -533,8 +533,8 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 		}
 
 		changed = deleted > 0 || cleared > 0
-		if deleted > 0 && tx.txOddsDirty != nil {
-			tx.txOddsDirty.Store(true)
+		if deleted > 0 && tx.txOddsInv != nil {
+			tx.markOddsAllDirty()
 		}
 		return nil
 	})

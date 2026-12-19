@@ -24,50 +24,127 @@ type Store struct {
 	readDB      *sql.DB
 	readPoolErr error
 	tx          *sql.Tx
-	txOddsDirty *atomic.Bool
+	txOddsInv   *txOddsInvalidation
 	oddsCache   *oddsCache
 	logger      zerolog.Logger
+}
+
+type txOddsInvalidation struct {
+	mu      sync.Mutex
+	all     bool
+	weekIDs map[int64]struct{}
+}
+
+func (i *txOddsInvalidation) apply(c *oddsCache) {
+	i.mu.Lock()
+	all := i.all
+	var weeks []int64
+	if !all && len(i.weekIDs) > 0 {
+		weeks = make([]int64, 0, len(i.weekIDs))
+		for w := range i.weekIDs {
+			weeks = append(weeks, w)
+		}
+	}
+	i.mu.Unlock()
+
+	if all {
+		c.invalidateAll()
+	} else if len(weeks) > 0 {
+		c.invalidateWeeks(weeks)
+	}
+}
+
+func (s *Store) markOddsWeeksDirty(weekIDs ...int64) {
+	if s.txOddsInv == nil || len(weekIDs) == 0 {
+		return
+	}
+	s.txOddsInv.mu.Lock()
+	defer s.txOddsInv.mu.Unlock()
+	if s.txOddsInv.all {
+		return
+	}
+	if s.txOddsInv.weekIDs == nil {
+		s.txOddsInv.weekIDs = make(map[int64]struct{}, len(weekIDs))
+	}
+	for _, id := range weekIDs {
+		s.txOddsInv.weekIDs[id] = struct{}{}
+	}
+}
+
+func (s *Store) markOddsAllDirty() {
+	if s.txOddsInv == nil {
+		return
+	}
+	s.txOddsInv.mu.Lock()
+	s.txOddsInv.all = true
+	s.txOddsInv.weekIDs = nil
+	s.txOddsInv.mu.Unlock()
 }
 
 type cachedWeekOdds struct {
 	rows []Odds
 }
 
+type oddsCacheToken struct {
+	globalEpoch uint64
+	weekVer     uint64
+}
+
 type oddsCache struct {
-	mu      sync.RWMutex
-	version atomic.Uint64
-	byWeek  map[int64]cachedWeekOdds
+	mu          sync.RWMutex
+	version     atomic.Uint64
+	globalEpoch uint64
+	weekVer     map[int64]uint64
+	byWeek      map[int64]cachedWeekOdds
 }
 
 func newOddsCache() *oddsCache {
 	return &oddsCache{
-		byWeek: make(map[int64]cachedWeekOdds),
+		weekVer: make(map[int64]uint64),
+		byWeek:  make(map[int64]cachedWeekOdds),
 	}
 }
 
-func (c *oddsCache) get(weekID int64) ([]Odds, uint64, bool) {
+func (c *oddsCache) get(weekID int64) ([]Odds, oddsCacheToken, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	ver := c.version.Load()
+	token := oddsCacheToken{
+		globalEpoch: c.globalEpoch,
+		weekVer:     c.weekVer[weekID],
+	}
 	entry, ok := c.byWeek[weekID]
 	if !ok {
-		return nil, ver, false
+		return nil, token, false
 	}
-	return slices.Clone(entry.rows), ver, true
+	return slices.Clone(entry.rows), token, true
 }
 
-func (c *oddsCache) set(weekID int64, ver uint64, rows []Odds) {
+func (c *oddsCache) set(weekID int64, token oddsCacheToken, rows []Odds) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.version.Load() != ver {
+	if c.globalEpoch != token.globalEpoch || c.weekVer[weekID] != token.weekVer {
 		return
 	}
 	c.byWeek[weekID] = cachedWeekOdds{rows: slices.Clone(rows)}
 }
 
-func (c *oddsCache) invalidate() {
+func (c *oddsCache) invalidateWeeks(weekIDs []int64) {
+	if len(weekIDs) == 0 {
+		return
+	}
 	c.mu.Lock()
 	c.version.Add(1)
+	for _, id := range weekIDs {
+		c.weekVer[id]++
+		delete(c.byWeek, id)
+	}
+	c.mu.Unlock()
+}
+
+func (c *oddsCache) invalidateAll() {
+	c.mu.Lock()
+	c.version.Add(1)
+	c.globalEpoch++
 	clear(c.byWeek)
 	c.mu.Unlock()
 }
@@ -103,12 +180,12 @@ func (s *Store) WithLogger(logger zerolog.Logger) *Store {
 		logger.Warn().Err(s.readPoolErr).Msg("open sqlite read pool; falling back to writer handle")
 	}
 	return &Store{
-		db:          s.db,
-		readDB:      s.readDB,
-		tx:          s.tx,
-		txOddsDirty: s.txOddsDirty,
-		oddsCache:   s.oddsCache,
-		logger:      logger,
+		db:        s.db,
+		readDB:    s.readDB,
+		tx:        s.tx,
+		txOddsInv: s.txOddsInv,
+		oddsCache: s.oddsCache,
+		logger:    logger,
 	}
 }
 
@@ -168,12 +245,12 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 
 	execStart := time.Now()
 	txStore := &Store{
-		db:          s.db,
-		readDB:      s.readDB,
-		tx:          tx,
-		txOddsDirty: &atomic.Bool{},
-		oddsCache:   s.oddsCache,
-		logger:      s.logger,
+		db:        s.db,
+		readDB:    s.readDB,
+		tx:        tx,
+		txOddsInv: &txOddsInvalidation{},
+		oddsCache: s.oddsCache,
+		logger:    s.logger,
 	}
 	if err := fn(txStore); err != nil {
 		return err
@@ -182,8 +259,8 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	execElapsed := time.Since(execStart)
-	if txStore.txOddsDirty.Load() && s.oddsCache != nil {
-		s.oddsCache.invalidate()
+	if s.oddsCache != nil && txStore.txOddsInv != nil {
+		txStore.txOddsInv.apply(s.oddsCache)
 	}
 	if total := waitElapsed + execElapsed; total >= slowQueryThreshold {
 		s.logger.Warn().

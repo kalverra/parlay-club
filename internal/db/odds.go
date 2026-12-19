@@ -534,8 +534,20 @@ func (s *Store) upsertOddsBatch(ctx context.Context, rows []Odds) (bool, error) 
 				changed = true
 			}
 		}
-		if changed && tx.txOddsDirty != nil {
-			tx.txOddsDirty.Store(true)
+		if changed && tx.txOddsInv != nil {
+			gameIDs := make([]string, 0, len(rows))
+			for _, row := range rows {
+				gameIDs = append(gameIDs, row.GameID)
+			}
+			weekIDs, err := tx.weekIDsForGames(ctx, gameIDs)
+			if err != nil {
+				return err
+			}
+			if len(weekIDs) > 0 {
+				tx.markOddsWeeksDirty(weekIDs...)
+			} else {
+				tx.markOddsAllDirty()
+			}
 		}
 		return nil
 	})
@@ -543,6 +555,49 @@ func (s *Store) upsertOddsBatch(ctx context.Context, rows []Odds) (bool, error) 
 		return false, err
 	}
 	return changed, nil
+}
+
+func (s *Store) weekIDsForGames(ctx context.Context, gameIDs []string) ([]int64, error) {
+	unique := make([]string, 0, len(gameIDs))
+	seen := make(map[string]struct{}, len(gameIDs))
+	for _, id := range gameIDs {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return nil, nil
+	}
+	placeholders := strings.Repeat("?,", len(unique))
+	placeholders = placeholders[:len(placeholders)-1]
+	args := make([]any, len(unique))
+	for i, id := range unique {
+		args[i] = id
+	}
+	rows, err := s.conn().QueryContext(ctx,
+		`SELECT DISTINCT week_id FROM games WHERE id IN (`+placeholders+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("lookup week ids for odds games: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var weekIDs []int64
+	for rows.Next() {
+		var weekID int64
+		if err := rows.Scan(&weekID); err != nil {
+			return nil, fmt.Errorf("scan week id for odds games: %w", err)
+		}
+		weekIDs = append(weekIDs, weekID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate week ids for odds games: %w", err)
+	}
+	return weekIDs, nil
 }
 
 // IsPropRow reports whether an odds row belongs to the prop sync group.
@@ -674,14 +729,15 @@ func (s *Store) oddsForGames(ctx context.Context, gameIDs []string, market strin
 // one query so the pick board does not ask per game. Rows are ordered by game,
 // book, market, team, player, and side so callers get a stable list. Outside an
 // open transaction, results are served from an in-memory per-week cache
-// invalidated on committed UpsertOdds writes.
+// invalidated for affected weeks on committed UpsertOdds writes (or globally
+// on player-match backfills and settled-week pruning).
 func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
-	var cacheVer uint64
+	var cacheToken oddsCacheToken
 	useCache := s.tx == nil && s.oddsCache != nil
 	if useCache {
 		var cached []Odds
 		var ok bool
-		cached, cacheVer, ok = s.oddsCache.get(weekID)
+		cached, cacheToken, ok = s.oddsCache.get(weekID)
 		if ok {
 			return cached, nil
 		}
@@ -710,7 +766,7 @@ func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
 	}
 	current := CurrentOdds(odds)
 	if useCache {
-		s.oddsCache.set(weekID, cacheVer, current)
+		s.oddsCache.set(weekID, cacheToken, current)
 	}
 	return current, nil
 }

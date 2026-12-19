@@ -299,7 +299,7 @@ well, while production refresh bursts confirm real-world stall reduction)
 - [x] Add a context-aware write gate (`writeSem` of capacity 1) in `internal/refresh` around background DB write
       transactions so concurrent ESPN/odds workers fetch HTTP in parallel but serialize SQLite writes, with a `-race`
       stress test verifying concurrent refreshes and foreground reads succeed without `SQLITE_BUSY` or deadline errors.
-- [ ] Replace global `txOddsDirty` invalidation with week-scoped `oddsCache` invalidation (`invalidateWeeks` for
+- [x] Replace global `txOddsDirty` invalidation with week-scoped `oddsCache` invalidation (`invalidateWeeks` for
       `UpsertOdds` via `game_id -> week_id` lookup, `invalidateAll` fallback for `SaveManualPlayerMatch` and game
       deletion) while preserving `Store.OddsVersion()`, with unit tests proving week A writes leave week B cached.
 

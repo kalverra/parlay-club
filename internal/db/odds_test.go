@@ -1514,3 +1514,153 @@ func TestUpsertOddsChunkingAndOuterTxAtomicity(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, afterRollback, 550)
 }
+
+func TestOddsCacheWeekScopedInvalidation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	store, database := openTestStore(t)
+	weekA, err := store.UpsertWeek(ctx, 2026, 2, 13)
+	require.NoError(t, err)
+	weekB, err := store.UpsertWeek(ctx, 2026, 2, 14)
+	require.NoError(t, err)
+
+	updatedAt := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
+	gameA, err := store.UpsertGame(ctx, db.Game{
+		ID:        "espn-week-a-1",
+		WeekID:    weekA.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   time.Date(2026, 12, 6, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameFinal,
+		UpdatedAt: updatedAt,
+	})
+	require.NoError(t, err)
+	gameB, err := store.UpsertGame(ctx, db.Game{
+		ID:        "espn-week-b-1",
+		WeekID:    weekB.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "LAC",
+		HomeName:  "Kansas City Chiefs",
+		AwayName:  "Los Angeles Chargers",
+		Kickoff:   time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameScheduled,
+		UpdatedAt: updatedAt,
+	})
+	require.NoError(t, err)
+
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     gameA.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  t0,
+		},
+		{
+			GameID:     gameA.ID,
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "",
+			PlayerName: "Khalil Shakir",
+			Side:       "OVER",
+			Line:       new(52.5),
+			Price:      -110,
+			FetchedAt:  t0,
+		},
+		{
+			GameID:     gameB.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "TEAM",
+			Line:       new(-6.5),
+			Price:      -115,
+			FetchedAt:  t0,
+		},
+	})
+	require.NoError(t, err)
+
+	// Warm both week A and week B caches.
+	rowsA, err := store.OddsForWeek(ctx, weekA.ID)
+	require.NoError(t, err)
+	require.Len(t, rowsA, 2)
+	rowsB, err := store.OddsForWeek(ctx, weekB.ID)
+	require.NoError(t, err)
+	require.Len(t, rowsB, 1)
+	assert.Equal(t, -115, rowsB[0].Price)
+
+	// Mutate week B directly in SQLite (bypassing Store cache) so any cache
+	// hit on week B continues returning -115 while a reload observes -999.
+	_, err = database.ExecContext(ctx, `UPDATE odds SET price = -999 WHERE game_id = ?`, gameB.ID)
+	require.NoError(t, err)
+
+	// Updating week A via UpsertOdds invalidates only week A and bumps OddsVersion.
+	verBeforeWeekA := store.OddsVersion()
+	changed, err := store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     gameA.ID,
+		Book:       "draftkings",
+		MarketType: "SPREAD",
+		Team:       "BUF",
+		Side:       "TEAM",
+		Line:       new(-3.5),
+		Price:      -120,
+		FetchedAt:  t0.Add(5 * time.Minute),
+	}})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Greater(t, store.OddsVersion(), verBeforeWeekA)
+
+	// Week A reloads from SQLite with the new price.
+	rowsA, err = store.OddsForWeek(ctx, weekA.ID)
+	require.NoError(t, err)
+	var spreadA db.Odds
+	for _, r := range rowsA {
+		if r.MarketType == "SPREAD" {
+			spreadA = r
+		}
+	}
+	assert.Equal(t, -120, spreadA.Price)
+
+	// Week B stays warm in cache and still returns -115.
+	rowsB, err = store.OddsForWeek(ctx, weekB.ID)
+	require.NoError(t, err)
+	require.Len(t, rowsB, 1)
+	assert.Equal(t, -115, rowsB[0].Price)
+
+	// SaveManualPlayerMatch falls back to invalidateAll, forcing week B to reload.
+	verBeforeMatch := store.OddsVersion()
+	require.NoError(t, store.SaveManualPlayerMatch(ctx, "Khalil Shakir", "BUF", "4373678"))
+	assert.Greater(t, store.OddsVersion(), verBeforeMatch)
+
+	rowsB, err = store.OddsForWeek(ctx, weekB.ID)
+	require.NoError(t, err)
+	require.Len(t, rowsB, 1)
+	assert.Equal(t, -999, rowsB[0].Price)
+
+	// Mutate week B directly in SQLite again and verify PruneSettledWeeks
+	// also invalidates all weeks.
+	_, err = database.ExecContext(ctx, `UPDATE odds SET price = -777 WHERE game_id = ?`, gameB.ID)
+	require.NoError(t, err)
+
+	verBeforePrune := store.OddsVersion()
+	pruned, err := store.PruneSettledWeeks(ctx, weekB.ID)
+	require.NoError(t, err)
+	assert.True(t, pruned)
+	assert.Greater(t, store.OddsVersion(), verBeforePrune)
+
+	rowsA, err = store.OddsForWeek(ctx, weekA.ID)
+	require.NoError(t, err)
+	assert.Empty(t, rowsA)
+
+	rowsB, err = store.OddsForWeek(ctx, weekB.ID)
+	require.NoError(t, err)
+	require.Len(t, rowsB, 1)
+	assert.Equal(t, -777, rowsB[0].Price)
+}
