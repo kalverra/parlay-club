@@ -413,18 +413,52 @@ const oddsColumns = `
 	game_id, book, market_type, team, player_name, side, line, is_alt, price, link,
 	sid, event_sid, fetched_at`
 
+const upsertOddsBatchSize = 250
+
 // UpsertOdds writes each row and reports whether any row changed. A row whose
 // values are identical is left alone; a new fetch time is a real change because
 // the board shows how fresh the lines are. Incoming NULL link/sid/event_sid
 // values preserve stored values on the same (selection, line_key) row, and
 // FanDuel 42.* deep links are preserved over non-42.* links on the same line.
+// Outside an existing transaction, writes are chunked into batches of up to
+// upsertOddsBatchSize rows to avoid holding the single SQLite writer long.
 func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 	if len(rows) == 0 {
 		return false, nil
 	}
 	start := time.Now()
 	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	if s.tx != nil {
+		var err error
+		changed, err = s.upsertOddsBatch(ctx, rows)
+		if err != nil {
+			return false, err
+		}
+	} else {
+		for offset := 0; offset < len(rows); offset += upsertOddsBatchSize {
+			end := min(offset+upsertOddsBatchSize, len(rows))
+			batchChanged, err := s.upsertOddsBatch(ctx, rows[offset:end])
+			if err != nil {
+				return false, err
+			}
+			if batchChanged {
+				changed = true
+			}
+		}
+	}
+	if elapsed := time.Since(start); elapsed >= slowQueryThreshold {
+		s.logger.Warn().
+			Float64("duration_ms", durationMS(elapsed)).
+			Int("rows", len(rows)).
+			Bool("changed", changed).
+			Msg("slow sqlite upsert odds")
+	}
+	return changed, nil
+}
+
+func (s *Store) upsertOddsBatch(ctx context.Context, rows []Odds) (bool, error) {
+	changed := false
+	err := s.TxNamed(ctx, "upsert_odds", func(tx *Store) error {
 		stmt, err := tx.conn().PrepareContext(ctx, `
 			INSERT INTO odds (
 				game_id, book, market_type, team, player_name, side,
@@ -507,13 +541,6 @@ func (s *Store) UpsertOdds(ctx context.Context, rows []Odds) (bool, error) {
 	})
 	if err != nil {
 		return false, err
-	}
-	if elapsed := time.Since(start); elapsed >= slowQueryThreshold {
-		s.logger.Warn().
-			Float64("duration_ms", durationMS(elapsed)).
-			Int("rows", len(rows)).
-			Bool("changed", changed).
-			Msg("slow sqlite upsert odds")
 	}
 	return changed, nil
 }

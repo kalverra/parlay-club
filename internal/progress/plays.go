@@ -228,7 +228,8 @@ func matchPlayImpacts(matchers []legPlayMatcher, p espn.Play) []PlayLegImpact {
 			continue
 		}
 
-		if !isDefensiveMarket(m.market) && m.team != "" && p.TeamAbbrev != "" && !strings.EqualFold(m.team, p.TeamAbbrev) {
+		if !isDefensiveMarket(m.market) && m.team != "" && p.TeamAbbrev != "" &&
+			!strings.EqualFold(m.team, p.TeamAbbrev) {
 			continue
 		}
 		if !playMatchesPlayerMarket(m.market, lowerType, p) {

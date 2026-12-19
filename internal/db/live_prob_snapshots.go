@@ -120,7 +120,7 @@ func (s *Store) RecordLiveProbSnapshots(
 		return nil
 	}
 
-	return s.Tx(ctx, func(tx *Store) error {
+	return s.TxNamed(ctx, "record_live_prob_snapshots", func(tx *Store) error {
 		latest, err := tx.latestLiveProbBySeries(ctx, slipID)
 		if err != nil {
 			return err

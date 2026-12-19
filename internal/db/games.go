@@ -498,7 +498,7 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 	}
 
 	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "prune_settled_weeks", func(tx *Store) error {
 		const settledWeeks = `
 			SELECT week_id
 			FROM games

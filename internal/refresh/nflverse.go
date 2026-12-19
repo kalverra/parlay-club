@@ -78,7 +78,7 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 
 	changed := false
 	aliasChanged := false
-	err = s.store.Tx(ctx, func(tx *db.Store) error {
+	err = s.store.TxNamed(ctx, "sync_nflverse", func(tx *db.Store) error {
 		idChanged, err := tx.UpsertNFLversePlayerIDs(ctx, playerIDRows)
 		if err != nil {
 			return err

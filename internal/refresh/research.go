@@ -52,7 +52,7 @@ func (s *Service) syncRoster(ctx context.Context, teamAbbr, espnTeamID string, n
 		})
 	}
 
-	err = s.store.Tx(ctx, func(tx *db.Store) error {
+	err = s.store.TxNamed(ctx, "upsert_roster", func(tx *db.Store) error {
 		if err := tx.UpsertRosterPlayers(ctx, dbPlayers); err != nil {
 			return err
 		}
@@ -111,7 +111,7 @@ func (s *Service) syncSummary(ctx context.Context, game db.Game, now time.Time) 
 	}
 
 	changed := false
-	err := s.store.Tx(ctx, func(tx *db.Store) error {
+	err := s.store.TxNamed(ctx, "set_game_summary", func(tx *db.Store) error {
 		summaryChanged, err := tx.SetGameSummary(ctx, game.ID, rawInjuries, boxscoreJSON)
 		if err != nil {
 			return err
@@ -173,7 +173,7 @@ func (s *Service) syncGameLog(ctx context.Context, athleteID string, now time.Ti
 		UpdatedAt:   now,
 	}
 
-	err = s.store.Tx(ctx, func(tx *db.Store) error {
+	err = s.store.TxNamed(ctx, "upsert_game_log", func(tx *db.Store) error {
 		if err := tx.UpsertPlayerGameLog(ctx, dbLog); err != nil {
 			return err
 		}
@@ -606,7 +606,7 @@ func (s *Service) writeOddsProps(
 	enrichMarkets ...string,
 ) (bool, error) {
 	changed := false
-	err := s.store.Tx(ctx, func(tx *db.Store) error {
+	err := s.store.TxNamed(ctx, "write_odds_props", func(tx *db.Store) error {
 		if len(rows) > 0 {
 			rowsChanged, err := tx.UpsertOdds(ctx, rows)
 			if err != nil {

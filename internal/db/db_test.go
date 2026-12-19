@@ -1,14 +1,18 @@
 package db_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -276,4 +280,81 @@ func TestConcurrentReadsDuringWrite(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, after, 1)
 	assert.Equal(t, -115, after[0].Price, "readers must see the new price once committed")
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestTxNamedLogsSlowWaitAndExec(t *testing.T) {
+	t.Parallel()
+
+	var logBuf syncBuffer
+	logger := zerolog.New(&logBuf)
+	store := db.NewStore(openTestDB(t)).WithLogger(logger)
+	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+
+	holderStarted := make(chan struct{})
+	holderDone := make(chan error, 1)
+	go func() {
+		holderDone <- store.TxNamed(t.Context(), "holder_op", func(_ *db.Store) error {
+			close(holderStarted)
+			time.Sleep(140 * time.Millisecond)
+			return nil
+		})
+	}()
+
+	<-holderStarted
+	require.NoError(t, store.TxNamed(t.Context(), "waiter_op", func(_ *db.Store) error {
+		return nil
+	}))
+	require.NoError(t, <-holderDone)
+
+	type logEntry struct {
+		Level      string  `json:"level"`
+		Msg        string  `json:"message"`
+		Op         string  `json:"op"`
+		DurationMS float64 `json:"duration_ms"`
+		WaitMS     float64 `json:"wait_ms"`
+		ExecMS     float64 `json:"exec_ms"`
+	}
+
+	entries := make(map[string]logEntry)
+	for line := range strings.SplitSeq(strings.TrimSpace(logBuf.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var e logEntry
+		require.NoError(t, json.Unmarshal([]byte(line), &e))
+		if e.Msg == "slow sqlite tx" {
+			entries[e.Op] = e
+		}
+	}
+
+	holder, ok := entries["holder_op"]
+	require.True(t, ok, "expected slow sqlite tx log for holder_op, got: %s", logBuf.String())
+	assert.Equal(t, "warn", holder.Level)
+	assert.GreaterOrEqual(t, holder.ExecMS, 100.0)
+	assert.Less(t, holder.WaitMS, holder.ExecMS)
+	assert.InDelta(t, holder.WaitMS+holder.ExecMS, holder.DurationMS, 0.01)
+
+	waiter, ok := entries["waiter_op"]
+	require.True(t, ok, "expected slow sqlite tx log for waiter_op, got: %s", logBuf.String())
+	assert.Equal(t, "warn", waiter.Level)
+	assert.GreaterOrEqual(t, waiter.WaitMS, 80.0)
+	assert.Less(t, waiter.ExecMS, waiter.WaitMS)
+	assert.InDelta(t, waiter.WaitMS+waiter.ExecMS, waiter.DurationMS, 0.01)
 }

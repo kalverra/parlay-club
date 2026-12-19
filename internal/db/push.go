@@ -42,7 +42,7 @@ const (
 // than limit endpoints, the oldest ones are deleted. A non-positive limit
 // leaves every row in place.
 func (s *Store) SavePushSubscription(ctx context.Context, sub PushSubscription, limit int) error {
-	return s.Tx(ctx, func(tx *Store) error {
+	return s.TxNamed(ctx, "save_push_subscription", func(tx *Store) error {
 		if _, err := tx.conn().ExecContext(ctx, `
 			INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
 			VALUES (?, ?, ?, ?)

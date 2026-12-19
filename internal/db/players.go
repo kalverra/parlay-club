@@ -149,7 +149,7 @@ func (s *Store) UpsertRosterPlayers(ctx context.Context, players []RosterPlayer)
 	if len(players) == 0 {
 		return nil
 	}
-	return s.Tx(ctx, func(tx *Store) error {
+	return s.TxNamed(ctx, "upsert_roster", func(tx *Store) error {
 		for _, p := range players {
 			norm := p.NormName
 			if norm == "" {
@@ -486,7 +486,7 @@ func (s *Store) SaveManualPlayerMatch(ctx context.Context, oddsName, team, athle
 		return errors.New("empty player name")
 	}
 
-	return s.Tx(ctx, func(tx *Store) error {
+	return s.TxNamed(ctx, "save_player_match", func(tx *Store) error {
 		_, err := tx.conn().ExecContext(ctx, `
 			INSERT INTO player_matches (odds_name, team, espn_athlete_id, manual)
 			VALUES (?, ?, ?, 1)
@@ -566,7 +566,7 @@ func (s *Store) UpsertPlayerMatches(ctx context.Context, matches []PlayerMatch) 
 	if len(matches) == 0 {
 		return nil
 	}
-	return s.Tx(ctx, func(tx *Store) error {
+	return s.TxNamed(ctx, "upsert_player_matches", func(tx *Store) error {
 		stmt, err := tx.conn().PrepareContext(ctx, `
 			INSERT INTO player_matches (odds_name, team, espn_athlete_id, manual)
 			VALUES (?, ?, ?, ?)

@@ -3,6 +3,7 @@ package db_test
 import (
 	"errors"
 	"math"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -1442,4 +1443,74 @@ func TestBackfillCanonicalPlayersPreservesAltRungs(t *testing.T) {
 	assert.Equal(t, "BUF", got[1].Team)
 	assert.True(t, got[1].IsAlt)
 	assert.Equal(t, new(199.5), got[1].Line)
+}
+
+func TestUpsertOddsChunkingAndOuterTxAtomicity(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 13)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID: "chunk-game", WeekID: week.ID, HomeTeam: "BUF", AwayTeam: "KC",
+		Kickoff: time.Date(2026, 11, 29, 18, 0, 0, 0, time.UTC), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	fetchedAt := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	makeRows := func(prefix string, count, price int) []db.Odds {
+		rows := make([]db.Odds, count)
+		for i := range count {
+			line := float64(i) + 0.5
+			rows[i] = db.Odds{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: "PASS_YDS",
+				Team:       "BUF",
+				PlayerName: prefix + "-" + strconv.Itoa(i),
+				Side:       "OVER",
+				Line:       &line,
+				Price:      price,
+				FetchedAt:  fetchedAt,
+			}
+		}
+		return rows
+	}
+
+	// 550 rows span 3 standalone batches (250 + 250 + 50).
+	rows := makeRows("player", 550, -110)
+	changed, err := store.UpsertOdds(ctx, rows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	stored, err := store.OddsForGame(ctx, game.ID)
+	require.NoError(t, err)
+	assert.Len(t, stored, 550)
+
+	// Re-upserting identical rows across all batches reports changed=false.
+	changed, err = store.UpsertOdds(ctx, rows)
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	// Changing a single row in the final batch (index 549) reports changed=true.
+	rows[549].Price = -125
+	changed, err = store.UpsertOdds(ctx, rows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	// Inside an outer transaction, >500 rows stay atomic: rolling back drops all of them.
+	abortErr := errors.New("abort outer tx")
+	err = store.Tx(ctx, func(tx *db.Store) error {
+		txChanged, txErr := tx.UpsertOdds(ctx, makeRows("tx-player", 550, -105))
+		require.NoError(t, txErr)
+		assert.True(t, txChanged)
+		return abortErr
+	})
+	require.ErrorIs(t, err, abortErr)
+
+	afterRollback, err := store.OddsForGame(ctx, game.ID)
+	require.NoError(t, err)
+	assert.Len(t, afterRollback, 550)
 }

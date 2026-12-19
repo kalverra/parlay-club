@@ -143,17 +143,30 @@ func (s *Store) ReadDB() *sql.DB {
 // passed to fn uses that transaction, and it must not outlive fn. Calling Tx on
 // a store already inside a transaction reuses it.
 func (s *Store) Tx(ctx context.Context, fn func(*Store) error) error {
+	return s.TxNamed(ctx, "tx", fn)
+}
+
+// TxNamed runs fn in one transaction labeled with op for slow-transaction
+// logs, and commits when fn returns nil. It records lock-wait time (BeginTx)
+// separately from execution time (fn + Commit). Calling TxNamed on a store
+// already inside a transaction reuses it.
+func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) error {
 	if s.tx != nil {
 		return fn(s)
 	}
+	if op == "" {
+		op = "tx"
+	}
 
-	start := time.Now()
+	waitStart := time.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
+	waitElapsed := time.Since(waitStart)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	execStart := time.Now()
 	txStore := &Store{
 		db:          s.db,
 		readDB:      s.readDB,
@@ -168,12 +181,16 @@ func (s *Store) Tx(ctx context.Context, fn func(*Store) error) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
 	}
+	execElapsed := time.Since(execStart)
 	if txStore.txOddsDirty.Load() && s.oddsCache != nil {
 		s.oddsCache.invalidate()
 	}
-	if elapsed := time.Since(start); elapsed >= slowQueryThreshold {
+	if total := waitElapsed + execElapsed; total >= slowQueryThreshold {
 		s.logger.Warn().
-			Float64("duration_ms", durationMS(elapsed)).
+			Str("op", op).
+			Float64("duration_ms", durationMS(total)).
+			Float64("wait_ms", durationMS(waitElapsed)).
+			Float64("exec_ms", durationMS(execElapsed)).
 			Msg("slow sqlite tx")
 	}
 	return nil

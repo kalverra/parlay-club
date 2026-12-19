@@ -212,7 +212,7 @@ func (s *Store) CreateSlipWithGames(
 	}
 
 	var slip Slip
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "create_slip", func(tx *Store) error {
 		if slateScope == SlateScopeCustom {
 			if err := tx.verifyGamesInWeek(ctx, weekID, dedupedGames); err != nil {
 				return err
@@ -749,7 +749,7 @@ func (s *Store) SetSlipMemberPlaced(ctx context.Context, slipID, userID int64, a
 // user IDs whose placed_at was non-NULL, ordered by user ID.
 func (s *Store) ClearSlipPlaced(ctx context.Context, slipID int64) ([]int64, error) {
 	var userIDs []int64
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "clear_slip_placed", func(tx *Store) error {
 		rows, err := tx.conn().QueryContext(ctx, `
 			SELECT user_id
 			FROM slip_members
@@ -871,7 +871,7 @@ func (s *Store) UpdateSlipScope(
 	}
 
 	var updated Slip
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "update_slip_slate_scope", func(tx *Store) error {
 		slip, err := tx.SlipByID(ctx, slipID)
 		if err != nil {
 			return err
@@ -914,7 +914,7 @@ func (s *Store) UpdateSlipScope(
 // no foreign key and is cleared explicitly. A missing slip wraps
 // ErrSlipNotFound.
 func (s *Store) DeleteSlip(ctx context.Context, slipID int64) error {
-	return s.Tx(ctx, func(tx *Store) error {
+	return s.TxNamed(ctx, "delete_slip", func(tx *Store) error {
 		slip, err := tx.SlipByID(ctx, slipID)
 		if err != nil {
 			return err

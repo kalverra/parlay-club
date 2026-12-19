@@ -122,7 +122,7 @@ func (s *Store) UpsertNFLversePlayerIDs(ctx context.Context, rows []NFLversePlay
 	)
 
 	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "upsert_nflverse_player_ids", func(tx *Store) error {
 		var fullStmt *sql.Stmt
 		if len(rows) >= batchSize {
 			var err error
@@ -190,7 +190,7 @@ func (s *Store) PruneNFLversePlayers(ctx context.Context, keepESPNIDs []string) 
 	}
 
 	removed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "prune_nflverse_players", func(tx *Store) error {
 		for _, table := range []string{"nflverse_player_ids", "nflverse_player_aliases"} {
 			stale, err := staleESPNIDs(ctx, tx.conn(), table, keep)
 			if err != nil {
@@ -308,7 +308,7 @@ func (s *Store) UpsertNFLversePlayerAliases(ctx context.Context, rows []NFLverse
 	)
 
 	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "upsert_nflverse_player_aliases", func(tx *Store) error {
 		var fullStmt *sql.Stmt
 		if len(valid) >= batchSize {
 			var err error
@@ -420,7 +420,7 @@ func (s *Store) UpsertNFLverseTeamWeeks(ctx context.Context, rows []NFLverseTeam
 		return false, nil
 	}
 	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "upsert_nflverse_team_weeks", func(tx *Store) error {
 		stmt, err := tx.conn().PrepareContext(ctx, `
 			INSERT INTO nflverse_team_weeks (
 				season, season_type, week_num, team, off_pass_epa, off_rush_epa,
@@ -649,7 +649,7 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 	)
 
 	changed := false
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "upsert_nflverse_player_weeks", func(tx *Store) error {
 		var fullStmt *sql.Stmt
 		if len(rows) >= batchSize {
 			var err error

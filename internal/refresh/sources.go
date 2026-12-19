@@ -83,7 +83,7 @@ func (s *Service) syncScoreboard(ctx context.Context, now time.Time) (bool, erro
 
 	changed := false
 	var changedWeeks []int64
-	err = s.store.Tx(ctx, func(tx *db.Store) error {
+	err = s.store.TxNamed(ctx, "sync_scoreboard", func(tx *db.Store) error {
 		for _, b := range boards {
 			weekChanged, weekID, err := upsertScoreboard(ctx, tx, b, now)
 			if err != nil {
@@ -229,7 +229,7 @@ func (s *Service) syncWeather(ctx context.Context, game db.Game, now time.Time) 
 	}
 
 	changed := false
-	err = s.store.Tx(ctx, func(tx *db.Store) error {
+	err = s.store.TxNamed(ctx, "set_game_weather", func(tx *db.Store) error {
 		weatherChanged, err := tx.SetGameWeather(
 			ctx,
 			game.ID,
@@ -541,7 +541,7 @@ func (s *Service) commitWeekLinesEnrich(
 	}
 
 	changed := false
-	err = s.store.Tx(ctx, func(tx *db.Store) error {
+	err = s.store.TxNamed(ctx, "write_odds_lines_enrich", func(tx *db.Store) error {
 		for gameID, eventID := range matches {
 			game, ok := byID[gameID]
 			if !ok || game.OddsEventID != nil {
@@ -849,7 +849,7 @@ func (s *Service) writeOdds(
 	enriched bool,
 ) (bool, error) {
 	changed := false
-	err := s.store.Tx(ctx, func(tx *db.Store) error {
+	err := s.store.TxNamed(ctx, "write_odds", func(tx *db.Store) error {
 		for gameID, eventID := range matches {
 			matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
 			if err != nil {

@@ -94,7 +94,7 @@ func (s *Store) CreateUserWithIdentity(
 	name, email, googleSub, picture string,
 ) (User, error) {
 	var user User
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "create_user", func(tx *Store) error {
 		var err error
 		user, err = tx.insertUser(ctx, name, email, googleSub, picture)
 		return err

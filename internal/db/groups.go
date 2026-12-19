@@ -48,7 +48,7 @@ func (s *Store) Create(ctx context.Context, userID int64, name string) (Group, e
 	}
 
 	var group Group
-	err = s.Tx(ctx, func(tx *Store) error {
+	err = s.TxNamed(ctx, "create_group", func(tx *Store) error {
 		result, err := tx.conn().ExecContext(ctx,
 			"INSERT INTO groups (name, invite_token) VALUES (?, ?)", name, token)
 		if err != nil {
@@ -201,7 +201,7 @@ func (s *Store) ByToken(ctx context.Context, token string) (Group, error) {
 // token wraps ErrInviteNotFound.
 func (s *Store) JoinByToken(ctx context.Context, userID int64, token string) (Group, error) {
 	var group Group
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "join_group", func(tx *Store) error {
 		found, err := tx.ByToken(ctx, token)
 		if err != nil {
 			return err
@@ -247,7 +247,7 @@ func (s *Store) ResetInvite(ctx context.Context, groupID int64) (string, error) 
 // stay on the group's slips. It refuses to remove someone's last group and
 // reports ErrNotMember when they are not in it.
 func (s *Store) Leave(ctx context.Context, groupID, userID int64) error {
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "leave_group", func(tx *Store) error {
 		member, err := tx.IsMember(ctx, groupID, userID)
 		if err != nil {
 			return err

@@ -36,7 +36,7 @@ func (s *Store) SaveAPIResponse(ctx context.Context, record archive.Record) erro
 	sum := sha256.Sum256(record.Body)
 	sha := hex.EncodeToString(sum[:])
 
-	err := s.Tx(ctx, func(tx *Store) error {
+	err := s.TxNamed(ctx, "save_api_response", func(tx *Store) error {
 		var exists int
 		err := tx.conn().QueryRowContext(ctx, `SELECT 1 FROM api_bodies WHERE sha256 = ?`, sha).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
