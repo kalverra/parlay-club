@@ -14,6 +14,7 @@ A friendly way to manage collaboratively building parlays with friends.
 
 ## Free-tier guardrails
 
+- Parlay API docs: <https://parlay-api.com/docs> (live market inventory at `/v1/meta/markets`).
 - Odds API (500/month) and The Parlay API (1,000/month) credits are scarce. Fetch game lines on the per-game-day morning
   pre-fill (first authenticated full-page visit at or after 6:00 AM ET on a scheduled game day while upcoming games
   remain on that date, tracked via `prefill:gameday` in `sync_state`, or the optional `POST /internal/prefill` fallback)
