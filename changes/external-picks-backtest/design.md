@@ -237,7 +237,7 @@ fallback, `db.BatchPlayerResolver`, `grader.GradeLeg`, and `analyzer.GradeLeg` f
 Risk: low (strictly read-only offline evaluation with no effect on live slips or cached market evals, verified by
 end-to-end in-memory SQLite fixture tests)
 
-- [ ] Implement the built-in `start_of_week` position `ProxyMapper`, dual grader (archived ESPN box score primary +
+- [x] Implement the built-in `start_of_week` position `ProxyMapper`, dual grader (archived ESPN box score primary +
       `nflverse_player_weeks` fallback), line and fair-probability CLV calculation, non-standard modifier exclusion, and
       grouped report aggregation (`Evaluate`) in `internal/eval/picks` with in-memory SQLite integration tests.
 

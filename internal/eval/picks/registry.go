@@ -16,10 +16,12 @@ func NewRegistry() *Registry {
 	}
 }
 
-// DefaultRegistry returns a Registry populated with the built-in payout
-// models (prizepicks, straight, parlay, and start_of_week).
+// DefaultRegistry returns a Registry populated with the built-in proxy mappers
+// (start_of_week) and payout models (prizepicks, straight, parlay, and
+// start_of_week).
 func DefaultRegistry() *Registry {
 	r := NewRegistry()
+	r.RegisterProxyMapper(FormatStartOfWeek, StartOfWeekProxyMapper{})
 	r.RegisterPayoutModel(FormatPrizePicks, PrizePicksPayout{})
 	r.RegisterPayoutModel(FormatStraight, StraightPayout{})
 	r.RegisterPayoutModel(FormatStartOfWeek, StraightPayout{})
