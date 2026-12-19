@@ -47,8 +47,11 @@ type SelectionKey struct {
 // a game or team.
 func IsPlayerMarket(market string) bool {
 	switch market {
-	case "PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS",
-		"REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS":
+	case "PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT", "PASS_RUSH_YDS",
+		"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "LONGEST_RUSH", "RUSH_TDS",
+		"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS",
+		"ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
+		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS":
 		return true
 	default:
 		return false
@@ -63,20 +66,48 @@ func MarketLabel(market string) string {
 		return "Pass Yds"
 	case "PASS_TDS":
 		return "Pass TDs"
+	case "PASS_COMP":
+		return "Pass Comp"
+	case "PASS_ATT":
+		return "Pass Att"
+	case "PASS_INT":
+		return "Pass INT"
+	case "PASS_RUSH_YDS":
+		return "Pass + Rush Yds"
 	case "RUSH_YDS":
 		return "Rush Yds"
 	case "RUSH_ATT":
 		return "Rush Att"
 	case "RUSH_REC_YDS":
 		return "Rush + Rec Yds"
+	case "LONGEST_RUSH":
+		return "Longest Rush"
+	case "RUSH_TDS":
+		return "Rush TDs"
 	case "REC_YDS":
 		return "Rec Yds"
 	case "RECEPTIONS":
 		return "Receptions"
+	case "TARGETS":
+		return "Targets"
+	case "LONGEST_REC":
+		return "Longest Rec"
+	case "REC_TDS":
+		return "Rec TDs"
 	case "ANYTIME_TD":
 		return "Anytime TD"
 	case "KICKER_PTS":
 		return "Kicking Pts"
+	case "FG_MADE":
+		return "FG Made"
+	case "XP_MADE":
+		return "XP Made"
+	case "SACKS":
+		return "Sacks"
+	case "SOLO_TACKLES":
+		return "Solo Tackles"
+	case "TACKLES_ASSISTS":
+		return "Tackles + Ast"
 	default:
 		return ""
 	}

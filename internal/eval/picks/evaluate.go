@@ -917,47 +917,7 @@ func resolvePlayer(
 	pos = strings.ToUpper(strings.TrimSpace(p.Position))
 
 	// First try archived games in the week.
-	for _, g := range games {
-		if team != "" && !strings.EqualFold(g.game.HomeTeam, team) && !strings.EqualFold(g.game.AwayTeam, team) {
-			continue
-		}
-		if g.resolver != nil && normName != "" {
-			if rp := g.resolver.ResolveGamePlayer(
-				g.game.ID,
-				p.Player,
-				team,
-				g.game.HomeTeam,
-				g.game.AwayTeam,
-			); rp.AthleteID != "" {
-				playerID = rp.AthleteID
-				if rp.Name != "" {
-					playerName = rp.Name
-				}
-				if team == "" {
-					team = strings.ToUpper(strings.TrimSpace(rp.Team))
-				}
-				if pos == "" {
-					pos = strings.ToUpper(strings.TrimSpace(rp.Position))
-				}
-				gd = g
-				break
-			}
-		}
-		// Also check archived box score players if roster was empty.
-		if g.box != nil && normName != "" {
-			if bp, ok := grader.FindPlayer(g.box.Players, "", normName, team); ok {
-				playerID = bp.PlayerID
-				if bp.DisplayName != "" {
-					playerName = bp.DisplayName
-				}
-				if team == "" {
-					team = strings.ToUpper(strings.TrimSpace(bp.TeamAbbrev))
-				}
-				gd = g
-				break
-			}
-		}
-	}
+	gd, playerID, playerName, team, pos = resolveArchivedGamePlayer(games, p.Player, normName, playerName, team, pos)
 
 	// Look up matching nflverse_player_weeks row (used as fallback grader or for position inference).
 	if nflv != nil {
@@ -994,6 +954,54 @@ func resolvePlayer(
 	}
 
 	return gd, nw, playerID, playerName, team, pos
+}
+
+func resolveArchivedGamePlayer(
+	games []*gameData,
+	rawName, normName, playerName, team, pos string,
+) (gd *gameData, playerID, outName, outTeam, outPos string) {
+	outName, outTeam, outPos = playerName, team, pos
+	for _, g := range games {
+		if outTeam != "" && !strings.EqualFold(g.game.HomeTeam, outTeam) &&
+			!strings.EqualFold(g.game.AwayTeam, outTeam) {
+			continue
+		}
+		if g.resolver != nil && normName != "" {
+			if rp := g.resolver.ResolveGamePlayer(
+				g.game.ID,
+				rawName,
+				outTeam,
+				g.game.HomeTeam,
+				g.game.AwayTeam,
+			); rp.AthleteID != "" {
+				playerID = rp.AthleteID
+				if rp.Name != "" {
+					outName = rp.Name
+				}
+				if outTeam == "" {
+					outTeam = strings.ToUpper(strings.TrimSpace(rp.Team))
+				}
+				if outPos == "" {
+					outPos = strings.ToUpper(strings.TrimSpace(rp.Position))
+				}
+				return g, playerID, outName, outTeam, outPos
+			}
+		}
+		// Also check archived box score players if roster was empty.
+		if g.box != nil && normName != "" {
+			if bp, ok := grader.FindPlayer(g.box.Players, "", normName, outTeam); ok {
+				playerID = bp.PlayerID
+				if bp.DisplayName != "" {
+					outName = bp.DisplayName
+				}
+				if outTeam == "" {
+					outTeam = strings.ToUpper(strings.TrimSpace(bp.TeamAbbrev))
+				}
+				return g, playerID, outName, outTeam, outPos
+			}
+		}
+	}
+	return nil, "", outName, outTeam, outPos
 }
 
 func findNFLverseByName(

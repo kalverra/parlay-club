@@ -413,8 +413,11 @@ func TestIsPlayerMarket(t *testing.T) {
 	t.Parallel()
 
 	for _, market := range []string{
-		"PASS_YDS", "PASS_TDS", "RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS",
-		"REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS",
+		"PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT", "PASS_RUSH_YDS",
+		"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "LONGEST_RUSH", "RUSH_TDS",
+		"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS",
+		"ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
+		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS",
 	} {
 		assert.True(t, db.IsPlayerMarket(market), market)
 	}
@@ -433,13 +436,27 @@ func TestMarketLabel(t *testing.T) {
 	}{
 		{"PASS_YDS", "Pass Yds"},
 		{"PASS_TDS", "Pass TDs"},
+		{"PASS_COMP", "Pass Comp"},
+		{"PASS_ATT", "Pass Att"},
+		{"PASS_INT", "Pass INT"},
+		{"PASS_RUSH_YDS", "Pass + Rush Yds"},
 		{"RUSH_YDS", "Rush Yds"},
 		{"RUSH_ATT", "Rush Att"},
 		{"RUSH_REC_YDS", "Rush + Rec Yds"},
+		{"LONGEST_RUSH", "Longest Rush"},
+		{"RUSH_TDS", "Rush TDs"},
 		{"REC_YDS", "Rec Yds"},
 		{"RECEPTIONS", "Receptions"},
+		{"TARGETS", "Targets"},
+		{"LONGEST_REC", "Longest Rec"},
+		{"REC_TDS", "Rec TDs"},
 		{"ANYTIME_TD", "Anytime TD"},
 		{"KICKER_PTS", "Kicking Pts"},
+		{"FG_MADE", "FG Made"},
+		{"XP_MADE", "XP Made"},
+		{"SACKS", "Sacks"},
+		{"SOLO_TACKLES", "Solo Tackles"},
+		{"TACKLES_ASSISTS", "Tackles + Ast"},
 		{"SPREAD", ""},
 		{"OTHER", ""},
 		{"", ""},

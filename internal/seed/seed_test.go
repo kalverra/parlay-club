@@ -209,6 +209,63 @@ slips:
 	assert.Equal(t, parlay.Won, week.Result)
 }
 
+func TestLoadAcceptsExpandedPlayerPropMarkets(t *testing.T) {
+	t.Parallel()
+
+	markets := []struct {
+		market string
+		player string
+		line   string
+	}{
+		{"PASS_COMP", "Josh Allen", "21.5"},
+		{"PASS_ATT", "Josh Allen", "33.5"},
+		{"PASS_INT", "Josh Allen", "0.5"},
+		{"PASS_RUSH_YDS", "Josh Allen", "275.5"},
+		{"LONGEST_RUSH", "James Cook", "14.5"},
+		{"RUSH_TDS", "James Cook", "0.5"},
+		{"TARGETS", "Khalil Shakir", "6.5"},
+		{"LONGEST_REC", "Khalil Shakir", "21.5"},
+		{"REC_TDS", "Khalil Shakir", "0.5"},
+		{"FG_MADE", "Tyler Bass", "1.5"},
+		{"XP_MADE", "Tyler Bass", "2.5"},
+		{"SACKS", "Greg Rousseau", "0.5"},
+		{"SOLO_TACKLES", "Terrel Bernard", "5.5"},
+		{"TACKLES_ASSISTS", "Terrel Bernard", "8.5"},
+	}
+
+	for _, tc := range markets {
+		t.Run(tc.market, func(t *testing.T) {
+			t.Parallel()
+
+			store := newStore(t)
+			group := newGroup(t, store)
+			body := "slips:\n" +
+				"  - season: 2026\n" +
+				"    season_type: 2\n" +
+				"    week: 10\n" +
+				"    name: Week " + tc.market + "\n" +
+				"    legs:\n" +
+				"      - user: Ada\n" +
+				"        selection: " + tc.player + " Over " + tc.line + "\n" +
+				"        market: " + tc.market + "\n" +
+				"        player: " + tc.player + "\n" +
+				"        side: OVER\n" +
+				"        line: " + tc.line + "\n" +
+				"        result: WON\n"
+
+			report, err := seed.Load(t.Context(), store, group.ID, writeHistory(t, body))
+			require.NoError(t, err)
+			assert.Equal(t, seed.Report{Slips: 1, Users: 1}, report)
+
+			week := slipNamed(t, store, group.ID, db.WeekID(2026, 2, 10), "Week "+tc.market)
+			legs, err := store.LegsForSlip(t.Context(), week.ID)
+			require.NoError(t, err)
+			require.Len(t, legs, 1)
+			assert.Equal(t, tc.market, legs[0].MarketType)
+		})
+	}
+}
+
 func TestLoadTwiceCreatesEachSlipOnce(t *testing.T) {
 	t.Parallel()
 

@@ -374,13 +374,12 @@ func marketName(leg fileLeg) string {
 
 // knownMarket reports whether the leg's market is one the app supports.
 func knownMarket(leg fileLeg) bool {
-	switch marketName(leg) {
-	case "SPREAD", "ML", "TOTAL", "TEAM_TOTAL", "PASS_YDS", "PASS_TDS",
-		"RUSH_YDS", "RUSH_ATT", "REC_YDS", "RECEPTIONS", "ANYTIME_TD", "KICKER_PTS",
-		"RUSH_REC_YDS", "OTHER":
+	market := marketName(leg)
+	switch market {
+	case "SPREAD", "ML", "TOTAL", "TEAM_TOTAL", "OTHER":
 		return true
 	default:
-		return false
+		return db.IsPlayerMarket(market)
 	}
 }
 
