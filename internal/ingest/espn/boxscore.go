@@ -44,12 +44,16 @@ type PlayerBoxStats struct {
 	Receiving   ReceivingStats
 	OtherTDs    int
 	Kicking     KickingStats
+	Defense     DefensiveStats
 }
 
 // PassingStats holds passing box score totals for one player.
 type PassingStats struct {
-	PassingYards int
-	PassingTDs   int
+	Completions     int
+	PassingAttempts int
+	PassingYards    int
+	PassingTDs      int
+	Interceptions   int
 }
 
 // RushingStats holds rushing box score totals for one player.
@@ -57,13 +61,23 @@ type RushingStats struct {
 	RushingAttempts int
 	RushingYards    int
 	RushingTDs      int
+	LongRushing     int
 }
 
 // ReceivingStats holds receiving box score totals for one player.
 type ReceivingStats struct {
 	Receptions     int
+	Targets        int
 	ReceivingYards int
 	ReceivingTDs   int
+	LongReception  int
+}
+
+// DefensiveStats holds defensive box score totals for one player.
+type DefensiveStats struct {
+	Sacks        float64
+	SoloTackles  int
+	TotalTackles int
 }
 
 // KickingStats holds kicking box score totals for one player.
@@ -285,8 +299,9 @@ func parsePlays(drives rawSummaryDrives) []Play {
 }
 
 func applyStatGroup(group rawBoxStatGroup, teamAbbrev string, getOrCreate func(id, name, team string) *PlayerBoxStats) {
+	groupName := strings.ToLower(strings.TrimSpace(group.Name))
 	hasTotalKickingPts := false
-	isKickingGroup := strings.EqualFold(group.Name, "kicking")
+	isKickingGroup := groupName == "kicking"
 	for _, k := range group.Keys {
 		if k == "totalKickingPoints" {
 			hasTotalKickingPts = true
@@ -309,7 +324,7 @@ func applyStatGroup(group rawBoxStatGroup, teamAbbrev string, getOrCreate func(i
 			if i >= len(row.Stats) {
 				break
 			}
-			applyBoxKey(p, key, row.Stats[i])
+			applyBoxKey(p, groupName, key, row.Stats[i])
 		}
 		if isKickingGroup && !hasTotalKickingPts {
 			p.Kicking.TotalKickingPoints = p.Kicking.FieldGoalsMade*3 + p.Kicking.ExtraPointsMade
@@ -317,24 +332,48 @@ func applyStatGroup(group rawBoxStatGroup, teamAbbrev string, getOrCreate func(i
 	}
 }
 
-func applyBoxKey(p *PlayerBoxStats, key, val string) {
+func applyBoxKey(p *PlayerBoxStats, groupName, key, val string) {
 	switch key {
+	case "completions/passingAttempts", "completions-passingAttempts":
+		p.Passing.Completions, p.Passing.PassingAttempts = parseSlashPair(val)
 	case "passingYards":
 		p.Passing.PassingYards = parseBoxInt(val)
 	case "passingTouchdowns":
 		p.Passing.PassingTDs = parseBoxInt(val)
+	case "interceptions":
+		if groupName == "passing" {
+			p.Passing.Interceptions = parseBoxInt(val)
+		}
 	case "rushingAttempts":
 		p.Rushing.RushingAttempts = parseBoxInt(val)
 	case "rushingYards":
 		p.Rushing.RushingYards = parseBoxInt(val)
 	case "rushingTouchdowns":
 		p.Rushing.RushingTDs = parseBoxInt(val)
+	case "longRushing":
+		p.Rushing.LongRushing = parseBoxInt(val)
 	case "receptions":
 		p.Receiving.Receptions = parseBoxInt(val)
+	case "receivingTargets":
+		p.Receiving.Targets = parseBoxInt(val)
 	case "receivingYards":
 		p.Receiving.ReceivingYards = parseBoxInt(val)
 	case "receivingTouchdowns":
 		p.Receiving.ReceivingTDs = parseBoxInt(val)
+	case "longReception":
+		p.Receiving.LongReception = parseBoxInt(val)
+	case "sacks":
+		if groupName == "defensive" {
+			p.Defense.Sacks = parseStat(val)
+		}
+	case "soloTackles":
+		if groupName == "defensive" {
+			p.Defense.SoloTackles = parseBoxInt(val)
+		}
+	case "totalTackles":
+		if groupName == "defensive" {
+			p.Defense.TotalTackles = parseBoxInt(val)
+		}
 	case "kickReturnTouchdowns", "puntReturnTouchdowns", "returnTouchdowns",
 		"interceptionTouchdowns", "defensiveTouchdowns":
 		p.OtherTDs += parseBoxInt(val)
@@ -345,6 +384,18 @@ func applyBoxKey(p *PlayerBoxStats, key, val string) {
 	case "totalKickingPoints":
 		p.Kicking.TotalKickingPoints = parseBoxInt(val)
 	}
+}
+
+func parseSlashPair(s string) (int, int) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, ",", ""))
+	if s == "" || s == "-" {
+		return 0, 0
+	}
+	idx := strings.IndexAny(s, "/-")
+	if idx < 0 {
+		return parseBoxInt(s), 0
+	}
+	return parseBoxInt(s[:idx]), parseBoxInt(s[idx+1:])
 }
 
 func parseBoxInt(s string) int {

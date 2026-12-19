@@ -86,12 +86,18 @@ func ParseGameLogJSON(raw []byte) (map[string][]float64, error) {
 }
 
 type colIndices struct {
+	passComp   int
+	passAtt    int
 	passYds    int
 	passTDs    int
+	passInt    int
 	rushYds    int
 	rushAtt    int
+	longRush   int
 	recYds     int
 	rec        int
+	targets    int
+	longRec    int
 	rushTDs    int
 	recTDs     int
 	retTDs     int
@@ -102,12 +108,18 @@ type colIndices struct {
 
 func newColIndices() colIndices {
 	return colIndices{
+		passComp:   -1,
+		passAtt:    -1,
 		passYds:    -1,
 		passTDs:    -1,
+		passInt:    -1,
 		rushYds:    -1,
 		rushAtt:    -1,
+		longRush:   -1,
 		recYds:     -1,
 		rec:        -1,
+		targets:    -1,
+		longRec:    -1,
 		rushTDs:    -1,
 		recTDs:     -1,
 		retTDs:     -1,
@@ -119,17 +131,33 @@ func newColIndices() colIndices {
 
 func initMarkets(cols colIndices) map[string][]float64 {
 	m := make(map[string][]float64)
+	if cols.passComp != -1 {
+		m["PASS_COMP"] = make([]float64, 0)
+	}
+	if cols.passAtt != -1 {
+		m["PASS_ATT"] = make([]float64, 0)
+	}
 	if cols.passYds != -1 {
 		m["PASS_YDS"] = make([]float64, 0)
+		m["PASS_RUSH_YDS"] = make([]float64, 0)
 	}
 	if cols.passTDs != -1 {
 		m["PASS_TDS"] = make([]float64, 0)
+	}
+	if cols.passInt != -1 {
+		m["PASS_INT"] = make([]float64, 0)
 	}
 	if cols.rushYds != -1 {
 		m["RUSH_YDS"] = make([]float64, 0)
 	}
 	if cols.rushAtt != -1 {
 		m["RUSH_ATT"] = make([]float64, 0)
+	}
+	if cols.longRush != -1 {
+		m["LONGEST_RUSH"] = make([]float64, 0)
+	}
+	if cols.rushTDs != -1 {
+		m["RUSH_TDS"] = make([]float64, 0)
 	}
 	if cols.recYds != -1 {
 		m["REC_YDS"] = make([]float64, 0)
@@ -140,8 +168,23 @@ func initMarkets(cols colIndices) map[string][]float64 {
 	if cols.rec != -1 {
 		m["RECEPTIONS"] = make([]float64, 0)
 	}
+	if cols.targets != -1 {
+		m["TARGETS"] = make([]float64, 0)
+	}
+	if cols.longRec != -1 {
+		m["LONGEST_REC"] = make([]float64, 0)
+	}
+	if cols.recTDs != -1 {
+		m["REC_TDS"] = make([]float64, 0)
+	}
 	if cols.rushTDs != -1 || cols.recTDs != -1 || cols.retTDs != -1 {
 		m["ANYTIME_TD"] = make([]float64, 0)
+	}
+	if cols.fgMade != -1 {
+		m["FG_MADE"] = make([]float64, 0)
+	}
+	if cols.xpMade != -1 {
+		m["XP_MADE"] = make([]float64, 0)
 	}
 	if (cols.fgMade != -1 && cols.xpMade != -1) || cols.kickingPts != -1 {
 		m["KICKER_PTS"] = make([]float64, 0)
@@ -199,17 +242,34 @@ func buildGameLogEntry(eventID string, events map[string]rawGamelogEvent) GameLo
 }
 
 func recordEventStats(stats []string, cols colIndices, markets map[string][]float64) {
+	if cols.passComp != -1 {
+		markets["PASS_COMP"] = append(markets["PASS_COMP"], parseStat(getStat(stats, cols.passComp)))
+	}
+	if cols.passAtt != -1 {
+		markets["PASS_ATT"] = append(markets["PASS_ATT"], parseStat(getStat(stats, cols.passAtt)))
+	}
 	if cols.passYds != -1 {
-		markets["PASS_YDS"] = append(markets["PASS_YDS"], parseStat(getStat(stats, cols.passYds)))
+		passYds := parseStat(getStat(stats, cols.passYds))
+		markets["PASS_YDS"] = append(markets["PASS_YDS"], passYds)
+		markets["PASS_RUSH_YDS"] = append(markets["PASS_RUSH_YDS"], passYds+statOrZero(stats, cols.rushYds))
 	}
 	if cols.passTDs != -1 {
 		markets["PASS_TDS"] = append(markets["PASS_TDS"], parseStat(getStat(stats, cols.passTDs)))
+	}
+	if cols.passInt != -1 {
+		markets["PASS_INT"] = append(markets["PASS_INT"], parseStat(getStat(stats, cols.passInt)))
 	}
 	if cols.rushYds != -1 {
 		markets["RUSH_YDS"] = append(markets["RUSH_YDS"], parseStat(getStat(stats, cols.rushYds)))
 	}
 	if cols.rushAtt != -1 {
 		markets["RUSH_ATT"] = append(markets["RUSH_ATT"], parseStat(getStat(stats, cols.rushAtt)))
+	}
+	if cols.longRush != -1 {
+		markets["LONGEST_RUSH"] = append(markets["LONGEST_RUSH"], parseStat(getStat(stats, cols.longRush)))
+	}
+	if cols.rushTDs != -1 {
+		markets["RUSH_TDS"] = append(markets["RUSH_TDS"], parseStat(getStat(stats, cols.rushTDs)))
 	}
 	if cols.recYds != -1 {
 		markets["REC_YDS"] = append(markets["REC_YDS"], parseStat(getStat(stats, cols.recYds)))
@@ -222,11 +282,26 @@ func recordEventStats(stats []string, cols colIndices, markets map[string][]floa
 	if cols.rec != -1 {
 		markets["RECEPTIONS"] = append(markets["RECEPTIONS"], parseStat(getStat(stats, cols.rec)))
 	}
+	if cols.targets != -1 {
+		markets["TARGETS"] = append(markets["TARGETS"], parseStat(getStat(stats, cols.targets)))
+	}
+	if cols.longRec != -1 {
+		markets["LONGEST_REC"] = append(markets["LONGEST_REC"], parseStat(getStat(stats, cols.longRec)))
+	}
+	if cols.recTDs != -1 {
+		markets["REC_TDS"] = append(markets["REC_TDS"], parseStat(getStat(stats, cols.recTDs)))
+	}
 	if _, ok := markets["ANYTIME_TD"]; ok {
 		rush := statOrZero(stats, cols.rushTDs)
 		rec := statOrZero(stats, cols.recTDs)
 		ret := statOrZero(stats, cols.retTDs)
 		markets["ANYTIME_TD"] = append(markets["ANYTIME_TD"], rush+rec+ret)
+	}
+	if cols.fgMade != -1 {
+		markets["FG_MADE"] = append(markets["FG_MADE"], parseMadeAttempts(getStat(stats, cols.fgMade)))
+	}
+	if cols.xpMade != -1 {
+		markets["XP_MADE"] = append(markets["XP_MADE"], parseMadeAttempts(getStat(stats, cols.xpMade)))
 	}
 	if _, ok := markets["KICKER_PTS"]; ok {
 		markets["KICKER_PTS"] = append(markets["KICKER_PTS"], kickerPoints(stats, cols))
@@ -276,27 +351,41 @@ func resolveColumnIndices(raw rawGamelogResponse) colIndices {
 		}
 		cat := catForCol[i]
 
-		matchColumnByName(name, i, &cols)
+		matchColumnByName(cat, name, i, &cols)
 		matchColumnByCatLabel(cat, label, i, &cols)
 	}
 
 	return cols
 }
 
-func matchColumnByName(name string, i int, cols *colIndices) {
+func matchColumnByName(cat, name string, i int, cols *colIndices) {
 	switch name {
+	case "completions":
+		cols.passComp = i
+	case "passingAttempts":
+		cols.passAtt = i
 	case "passingYards":
 		cols.passYds = i
 	case "passingTouchdowns":
 		cols.passTDs = i
+	case "interceptions":
+		if cat == "" || cat == "passing" {
+			cols.passInt = i
+		}
 	case "rushingYards":
 		cols.rushYds = i
 	case "rushingAttempts":
 		cols.rushAtt = i
+	case "longRushing":
+		cols.longRush = i
 	case "receivingYards":
 		cols.recYds = i
 	case "receptions":
 		cols.rec = i
+	case "receivingTargets":
+		cols.targets = i
+	case "longReception":
+		cols.longRec = i
 	case "rushingTouchdowns":
 		cols.rushTDs = i
 	case "receivingTouchdowns":
@@ -312,63 +401,59 @@ func matchColumnByName(name string, i int, cols *colIndices) {
 	}
 }
 
+func setIfUnset(dst *int, i int) {
+	if *dst == -1 {
+		*dst = i
+	}
+}
+
 func matchColumnByCatLabel(cat, label string, i int, cols *colIndices) {
 	switch cat {
 	case "passing":
 		switch label {
+		case "CMP":
+			setIfUnset(&cols.passComp, i)
+		case "ATT":
+			setIfUnset(&cols.passAtt, i)
 		case "YDS":
-			if cols.passYds == -1 {
-				cols.passYds = i
-			}
+			setIfUnset(&cols.passYds, i)
 		case "TD":
-			if cols.passTDs == -1 {
-				cols.passTDs = i
-			}
+			setIfUnset(&cols.passTDs, i)
+		case "INT":
+			setIfUnset(&cols.passInt, i)
 		}
 	case "rushing":
 		switch label {
 		case "YDS":
-			if cols.rushYds == -1 {
-				cols.rushYds = i
-			}
+			setIfUnset(&cols.rushYds, i)
 		case "CAR", "ATT":
-			if cols.rushAtt == -1 {
-				cols.rushAtt = i
-			}
+			setIfUnset(&cols.rushAtt, i)
+		case "LNG":
+			setIfUnset(&cols.longRush, i)
 		case "TD":
-			if cols.rushTDs == -1 {
-				cols.rushTDs = i
-			}
+			setIfUnset(&cols.rushTDs, i)
 		}
 	case "receiving":
 		switch label {
 		case "YDS":
-			if cols.recYds == -1 {
-				cols.recYds = i
-			}
+			setIfUnset(&cols.recYds, i)
 		case "REC":
-			if cols.rec == -1 {
-				cols.rec = i
-			}
+			setIfUnset(&cols.rec, i)
+		case "TGTS", "TGT":
+			setIfUnset(&cols.targets, i)
+		case "LNG":
+			setIfUnset(&cols.longRec, i)
 		case "TD":
-			if cols.recTDs == -1 {
-				cols.recTDs = i
-			}
+			setIfUnset(&cols.recTDs, i)
 		}
 	case "kicking":
 		switch label {
 		case "FG":
-			if cols.fgMade == -1 {
-				cols.fgMade = i
-			}
+			setIfUnset(&cols.fgMade, i)
 		case "XP":
-			if cols.xpMade == -1 {
-				cols.xpMade = i
-			}
+			setIfUnset(&cols.xpMade, i)
 		case "PTS":
-			if cols.kickingPts == -1 {
-				cols.kickingPts = i
-			}
+			setIfUnset(&cols.kickingPts, i)
 		}
 	}
 }

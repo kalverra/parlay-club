@@ -51,15 +51,32 @@ func TestBoxScoreFromWeek9FeaturedFixture(t *testing.T) {
 	require.True(t, ok, "expected Joe Burrow in boxscore")
 	assert.Equal(t, "Joe Burrow", burrow.DisplayName)
 	assert.Equal(t, "CIN", burrow.TeamAbbrev)
-	assert.Equal(t, espn.PassingStats{PassingYards: 271, PassingTDs: 3}, burrow.Passing)
-	assert.Equal(t, espn.RushingStats{RushingAttempts: 3, RushingYards: 7, RushingTDs: 1}, burrow.Rushing)
+	assert.Equal(t, espn.PassingStats{
+		Completions:     24,
+		PassingAttempts: 29,
+		PassingYards:    271,
+		PassingTDs:      3,
+		Interceptions:   0,
+	}, burrow.Passing)
+	assert.Equal(t, espn.RushingStats{
+		RushingAttempts: 3,
+		RushingYards:    7,
+		RushingTDs:      1,
+		LongRushing:     7,
+	}, burrow.Rushing)
 	assert.Equal(t, espn.ReceivingStats{}, burrow.Receiving)
 
 	// Ja'Marr Chase: receiving only; rushing defaults to 0.
 	chase, ok := findBoxPlayer(box.Players, "4362628")
 	require.True(t, ok, "expected Ja'Marr Chase in boxscore")
 	assert.Equal(t, "CIN", chase.TeamAbbrev)
-	assert.Equal(t, espn.ReceivingStats{Receptions: 10, ReceivingYards: 155, ReceivingTDs: 1}, chase.Receiving)
+	assert.Equal(t, espn.ReceivingStats{
+		Receptions:     10,
+		Targets:        12,
+		ReceivingYards: 155,
+		ReceivingTDs:   1,
+		LongReception:  47,
+	}, chase.Receiving)
 	assert.Equal(t, espn.RushingStats{}, chase.Rushing)
 
 	// Evan McPherson: kicking slash format (2/2, 4/4) and totalKickingPoints.
@@ -71,8 +88,19 @@ func TestBoxScoreFromWeek9FeaturedFixture(t *testing.T) {
 	bijan, ok := findBoxPlayer(box.Players, "4430807")
 	require.True(t, ok, "expected Bijan Robinson in boxscore")
 	assert.Equal(t, "ATL", bijan.TeamAbbrev)
-	assert.Equal(t, espn.RushingStats{RushingAttempts: 19, RushingYards: 100, RushingTDs: 1}, bijan.Rushing)
-	assert.Equal(t, espn.ReceivingStats{Receptions: 6, ReceivingYards: 47, ReceivingTDs: 0}, bijan.Receiving)
+	assert.Equal(t, espn.RushingStats{
+		RushingAttempts: 19,
+		RushingYards:    100,
+		RushingTDs:      1,
+		LongRushing:     21,
+	}, bijan.Rushing)
+	assert.Equal(t, espn.ReceivingStats{
+		Receptions:     6,
+		Targets:        7,
+		ReceivingYards: 47,
+		ReceivingTDs:   0,
+		LongReception:  28,
+	}, bijan.Receiving)
 
 	// Nick Folk: 1/2 FG + 2/2 XP = 5 pts.
 	folk, ok := findBoxPlayer(box.Players, "10621")
@@ -425,4 +453,71 @@ func TestParsePlaysIncludesCurrentDriveAndFiltersAdmin(t *testing.T) {
 		ScoringPlay: true,
 		Turnover:    false,
 	}, box.Plays[1])
+}
+
+func TestBoxScoreExpandedStatsFromRealFixtures(t *testing.T) {
+	t.Parallel()
+
+	raw43, err := os.ReadFile(filepath.Join("testdata", "summary_401873043.json"))
+	require.NoError(t, err)
+	box43, err := espn.ParseBoxScoreJSON(raw43)
+	require.NoError(t, err)
+	require.True(t, box43.HasStats)
+
+	// Passing completions/attempts split and passing-scoped interceptions.
+	stafford, ok := findBoxPlayer(box43.Players, "12483")
+	require.True(t, ok)
+	assert.Equal(t, 26, stafford.Passing.Completions)
+	assert.Equal(t, 43, stafford.Passing.PassingAttempts)
+	assert.Equal(t, 228, stafford.Passing.PassingYards)
+	assert.Equal(t, 1, stafford.Passing.PassingTDs)
+	assert.Equal(t, 1, stafford.Passing.Interceptions)
+
+	// Defensive interceptions must not populate Passing.Interceptions.
+	cross, ok := findBoxPlayer(box43.Players, "4426403")
+	require.True(t, ok)
+	assert.Equal(t, 0, cross.Passing.Interceptions)
+
+	// Longest rush.
+	corum, ok := findBoxPlayer(box43.Players, "4429096")
+	require.True(t, ok)
+	assert.Equal(t, 15, corum.Rushing.LongRushing)
+
+	// Receiving targets and longest reception.
+	nacua, ok := findBoxPlayer(box43.Players, "4426515")
+	require.True(t, ok)
+	assert.Equal(t, 19, nacua.Receiving.Targets)
+	assert.Equal(t, 21, nacua.Receiving.LongReception)
+
+	// Defensive solo tackles, total tackles, and half-sacks.
+	curl, ok := findBoxPlayer(box43.Players, "4242154")
+	require.True(t, ok)
+	assert.Equal(t, espn.DefensiveStats{Sacks: 0, SoloTackles: 4, TotalTackles: 8}, curl.Defense)
+
+	fiske, ok := findBoxPlayer(box43.Players, "4362245")
+	require.True(t, ok)
+	assert.Equal(t, espn.DefensiveStats{Sacks: 0.5, SoloTackles: 3, TotalTackles: 5}, fiske.Defense)
+
+	// Multi-sack game and high-INT QB in another real fixture.
+	raw45, err := os.ReadFile(filepath.Join("testdata", "summary_401873045.json"))
+	require.NoError(t, err)
+	box45, err := espn.ParseBoxScoreJSON(raw45)
+	require.NoError(t, err)
+	bailey, ok := findBoxPlayer(box45.Players, "4685248")
+	require.True(t, ok)
+	assert.Equal(t, espn.DefensiveStats{Sacks: 2, SoloTackles: 5, TotalTackles: 9}, bailey.Defense)
+
+	raw50, err := os.ReadFile(filepath.Join("testdata", "summary_401873050.json"))
+	require.NoError(t, err)
+	box50, err := espn.ParseBoxScoreJSON(raw50)
+	require.NoError(t, err)
+	williams, ok := findBoxPlayer(box50.Players, "4431611")
+	require.True(t, ok)
+	assert.Equal(t, 22, williams.Passing.Completions)
+	assert.Equal(t, 37, williams.Passing.PassingAttempts)
+	assert.Equal(t, 4, williams.Passing.Interceptions)
+	johnson, ok := findBoxPlayer(box50.Players, "4243253")
+	require.True(t, ok)
+	assert.Equal(t, 0, johnson.Passing.Interceptions)
+	assert.Equal(t, 2, johnson.OtherTDs)
 }

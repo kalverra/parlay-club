@@ -300,7 +300,7 @@ fractional float sacks, and live probability models across counting, yardage, an
 Risk: medium (modifies final settlement math and live box-score parsing where mis-scoped interceptions or rounded
 half-sacks directly misgrade real legs unless verified against real ESPN summary fixtures)
 
-- [ ] Expand `internal/ingest/espn/boxscore.go` (completions/attempts, passing-scoped interceptions, longest rush,
+- [x] Expand `internal/ingest/espn/boxscore.go` (completions/attempts, passing-scoped interceptions, longest rush,
       receiving targets, longest reception, and defensive float sacks, solo tackles, and total tackles) and
       `internal/ingest/espn/gamelog.go` for matching game-log series, update `docs/reference/data-sources.md`, and add
       real fixture tests in `internal/ingest/espn/boxscore_test.go` and `gamelog_test.go`.

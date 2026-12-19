@@ -336,3 +336,84 @@ func TestGameLogEntriesFromFixtures(t *testing.T) {
 		})
 	}
 }
+
+func TestGameLogExpandedMarketsFromFixtures(t *testing.T) {
+	t.Parallel()
+
+	load := func(t *testing.T, fixture, athleteID string) espn.GameLog {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join("testdata", fixture)) //nolint:gosec // test fixture under testdata
+		require.NoError(t, err)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(raw)
+		}))
+		t.Cleanup(server.Close)
+		log, err := espn.NewClient(server.URL, server.Client()).GameLog(t.Context(), athleteID)
+		require.NoError(t, err)
+		return log
+	}
+
+	t.Run("burrow passing and rush combo", func(t *testing.T) {
+		t.Parallel()
+		log := load(t, "gamelog_burrow.json", "3915511")
+		assert.Equal(t, []float64{24, 38, 22, 23, 39, 28, 20, 25}, log.Markets["PASS_COMP"])
+		assert.Equal(t, []float64{29, 48, 30, 32, 54, 37, 31, 35}, log.Markets["PASS_ATT"])
+		assert.Equal(t, []float64{0, 3, 0, 0, 2, 0, 0, 1}, log.Markets["PASS_INT"])
+		assert.Equal(t, []float64{278, 472, 304, 200, 434, 295, 206, 274}, log.Markets["PASS_RUSH_YDS"])
+		assert.Equal(t, []float64{7, 9, 9, 11, 3, 8, -1, 12}, log.Markets["LONGEST_RUSH"])
+		assert.Equal(t, []float64{1, 1, 0, 0, 1, 0, 0, 0}, log.Markets["RUSH_TDS"])
+	})
+
+	t.Run("chase receiving and rushing", func(t *testing.T) {
+		t.Parallel()
+		log := load(t, "gamelog_chase.json", "4362628")
+		assert.Equal(t, []float64{12, 16, 7, 10, 3, 12, 9, 4}, log.Markets["TARGETS"])
+		assert.Equal(t, []float64{47, 30, 30, 45, 17, 21, 32, 16}, log.Markets["LONGEST_REC"])
+		assert.Equal(t, []float64{1, 1, 1, 1, 0, 1, 2, 0}, log.Markets["REC_TDS"])
+		assert.Equal(t, []float64{0, 0, 0, 0, 0, 0, 0, 0}, log.Markets["LONGEST_RUSH"])
+		assert.Equal(t, []float64{0, 0, 0, 0, 0, 0, 0, 0}, log.Markets["RUSH_TDS"])
+		assert.NotContains(t, log.Markets, "PASS_RUSH_YDS")
+	})
+
+	t.Run("hall rushing and receiving", func(t *testing.T) {
+		t.Parallel()
+		log := load(t, "gamelog_hall.json", "4427366")
+		assert.Equal(t, []float64{9, 26, 9, 16, 12, 14, 13}, log.Markets["LONGEST_RUSH"])
+		assert.Equal(t, []float64{0, 0, 0, 0, 0, 0, 1}, log.Markets["RUSH_TDS"])
+		assert.Equal(t, []float64{2, 3, 4, 4, 3, 5, 2}, log.Markets["TARGETS"])
+		assert.Equal(t, []float64{0, 7, 24, 14, 12, 43, 8}, log.Markets["LONGEST_REC"])
+		assert.Equal(t, []float64{0, 1, 0, 0, 0, 0, 0}, log.Markets["REC_TDS"])
+		assert.NotContains(t, log.Markets, "PASS_RUSH_YDS")
+	})
+
+	t.Run("kicker fg and xp made", func(t *testing.T) {
+		t.Parallel()
+		log := load(t, "gamelog_kicker.json", "3917232")
+		assert.Equal(t, []float64{3, 4, 3, 2, 1, 0, 3}, log.Markets["FG_MADE"])
+		assert.Equal(t, []float64{3, 3, 2, 2, 3, 5, 3}, log.Markets["XP_MADE"])
+		assert.NotContains(t, log.Markets, "PASS_INT")
+	})
+}
+
+func TestGameLogIgnoresDefensiveInterceptions(t *testing.T) {
+	t.Parallel()
+
+	fixture := `{
+		"names": ["interceptions", "interceptionYards"],
+		"labels": ["INT", "YDS"],
+		"categories": [{"name": "interceptions", "displayName": "Interceptions", "count": 2}],
+		"seasonTypes": [{
+			"displayName": "2026 Regular Season",
+			"categories": [{
+				"displayName": "Regular Season Stats",
+				"splitType": "2",
+				"events": [{"eventId": "1", "stats": ["2", "45"]}]
+			}]
+		}]
+	}`
+
+	markets, err := espn.ParseGameLogJSON([]byte(fixture))
+	require.NoError(t, err)
+	assert.NotContains(t, markets, "PASS_INT")
+}

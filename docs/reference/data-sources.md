@@ -85,6 +85,11 @@ With no params it returns the current week. For a specific week: `?seasontype={2
   `HeadshotURL` (from `athlete.headshot.href`), and a formatted `Detail` string.
 - For `LIVE` games, `refresh` persists the marshaled `BoxScore` into `games.boxscore_json` alongside
   `games.injuries_json`.
+- `BoxScore` parses per-player passing (`completions/passingAttempts`, yards, TDs, and passing-scoped `interceptions`),
+  rushing (attempts, yards, TDs, `longRushing`), receiving (receptions, `receivingTargets`, yards, TDs,
+  `longReception`), kicking (`fieldGoalsMade`, `extraPointsMade`, `totalKickingPoints`), return/defensive TDs
+  (`OtherTDs`), and defensive (`sacks` as `float64` preserving half-sacks, `soloTackles`, and `totalTackles`) stats by
+  group-scoped key name.
 
 ### Roster
 
@@ -107,9 +112,11 @@ With no params it returns the current week. For a specific week: `?seasontype={2
   `https://site.web.api.espn.com/apis/common/v3/sports/football/nfl`).
 - The parser matches header names dynamically (`names` and category-scoped `labels`, never positional indices).
 - Walks regular-season and postseason event rows for the current season, most recent first.
-- Counts `GamesPlayed`, populates `Markets map[string][]float64` for `PASS_YDS`, `PASS_TDS`, `RUSH_YDS`, `RUSH_ATT`,
-  `REC_YDS`, `RECEPTIONS`, `ANYTIME_TD` (rushing + receiving + return TDs), `RUSH_REC_YDS` (rushing + receiving yards,
-  emitted whenever either yard column exists with a missing column counted as zero), and `KICKER_PTS`
+- Counts `GamesPlayed`, populates `Markets map[string][]float64` for `PASS_COMP`, `PASS_ATT`, `PASS_YDS`, `PASS_TDS`,
+  `PASS_INT` (passing-scoped), `PASS_RUSH_YDS` (passing + rushing yards whenever a passing-yards column exists),
+  `RUSH_YDS`, `RUSH_ATT`, `LONGEST_RUSH`, `RUSH_TDS`, `REC_YDS`, `RECEPTIONS`, `TARGETS`, `LONGEST_REC`, `REC_TDS`,
+  `ANYTIME_TD` (rushing + receiving + return TDs), `RUSH_REC_YDS` (rushing + receiving yards, emitted whenever either
+  yard column exists with a missing column counted as zero), `FG_MADE`, `XP_MADE`, and `KICKER_PTS`
   (`FG made * 3 + XP made`), and decodes the top-level `events` map into `Entries []GameLogEntry` (`EventID`, `Week`,
   `Opponent`, `AtVs`, `Result`, `Score`) aligned 1:1 with `Markets` and persisted in `player_gamelogs.games_json`.
 
