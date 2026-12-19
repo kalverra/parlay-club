@@ -164,6 +164,73 @@ func TestEvaluateWorksOnReadOnlySQLite(t *testing.T) {
 	assert.Equal(t, 1, report.Coverage.GradedArchive)
 }
 
+func TestEvaluateIncompleteSlipsAndRefunds(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	seedDualGradingFixture(t, store)
+
+	// Add an alias for Josh Allen so an aliased start_of_week pick maps to his prop proxy.
+	_, err := store.UpsertNFLversePlayerAliases(ctx, []db.NFLversePlayerAlias{
+		{
+			ESPNID:    "espn-allen",
+			NormName:  db.NormalizePlayerName("J. Allen"),
+			UpdatedAt: time.Now().UTC(),
+		},
+	})
+	require.NoError(t, err)
+
+	csvData := strings.Join([]string{
+		"source,picker,format,season,week,player,team,position,market,side,line,odds,modifier,slip_id,slip_type",
+		// Incomplete PrizePicks power_3: 2 settled wins + 1 unmatched player -> must NOT settle as power_2 win.
+		"club,Adam,prizepicks,2025,1,Josh Allen,BUF,QB,PASS_YDS,OVER,240.5,,standard,inc_pp3,power_3",
+		"club,Adam,prizepicks,2025,1,James Cook,BUF,RB,RUSH_YDS,OVER,64.5,,standard,inc_pp3,power_3",
+		"club,Adam,prizepicks,2025,1,Ghost Player,BUF,WR,REC_YDS,OVER,10.5,,standard,inc_pp3,power_3",
+		// Incomplete PrizePicks power_2: 1 settled win + 1 unmatched proxy -> must NOT settle as refund.
+		"club,Adam,prizepicks,2025,1,Josh Allen,BUF,QB,PASS_YDS,OVER,240.5,,standard,inc_pp2,power_2",
+		"club,Adam,prizepicks,2024,1,Old QB,KC,QB,,,,,standard,inc_pp2,power_2",
+		// Incomplete 2-leg parlay: 1 settled win + 1 unmatched player -> must NOT settle as 1-leg win.
+		"action,Sam,parlay,2025,1,Josh Allen,BUF,QB,PASS_YDS,OVER,240.5,-110,standard,inc_parlay,parlay",
+		"action,Sam,parlay,2025,1,Ghost Player,BUF,WR,REC_YDS,OVER,10.5,-110,standard,inc_parlay,parlay",
+		// Stepped-down 1-active-leg PrizePicks refund: 1 Won + 1 Void -> Refund (not Won).
+		"club,Bob,prizepicks,2025,1,Josh Allen,BUF,QB,PASS_YDS,OVER,240.5,,standard,ref_win,power_2",
+		"club,Bob,prizepicks,2025,1,Khalil Shakir,BUF,WR,REC_YDS,OVER,72.0,,standard,ref_win,power_2",
+		// Stepped-down 1-active-leg PrizePicks refund: 1 Lost + 1 Void -> Refund (not Partial).
+		"club,Bob,prizepicks,2025,1,Dalton Kincaid,BUF,TE,RECEPTIONS,OVER,4.5,,standard,ref_loss,power_2",
+		"club,Bob,prizepicks,2025,1,Khalil Shakir,BUF,WR,REC_YDS,OVER,72.0,,standard,ref_loss,power_2",
+		// Aliased start_of_week pick -> resolves to Josh Allen and maps to PASS_YDS OVER 245.5.
+		"ffballers,Andy,start_of_week,2025,1,J. Allen,BUF,QB,,,,,,,",
+	}, "\n")
+
+	parsed, err := picks.ParseCSV(strings.NewReader(csvData))
+	require.NoError(t, err)
+
+	report, err := picks.Evaluate(ctx, store, parsed, picks.Options{})
+	require.NoError(t, err)
+
+	// None of the incomplete slips should appear in slip summaries.
+	for _, s := range report.SlipsBySourceFormatType {
+		if s.Format == picks.FormatParlay || (s.Format == picks.FormatPrizePicks && s.SlipType == "power_3") {
+			t.Fatalf("unexpected settled incomplete slip summary: %+v", s)
+		}
+	}
+
+	// Only the two stepped-down 1-active-leg refunds should be settled for club/prizepicks power_2.
+	ppSlips := findSlipSummary(t, report.SlipsBySourceFormatType, "club", "", "prizepicks", "power_2")
+	assert.Equal(t, 2, ppSlips.Slips)
+	assert.Equal(t, 2, ppSlips.Refund)
+	assert.Equal(t, 0, ppSlips.Won)
+	assert.Equal(t, 0, ppSlips.Partial)
+	assert.Equal(t, 0, ppSlips.Lost)
+	assert.InDelta(t, 1.0, ppSlips.AvgReturn, 1e-9)
+	assert.InDelta(t, 0.0, ppSlips.UnitsPL, 1e-9)
+
+	// Aliased start_of_week pick should resolve and win (Josh Allen 275 > 245.5).
+	sowSummary := findLegSummary(t, report.BySourceFormat, "ffballers", "", "start_of_week")
+	assert.Equal(t, 1, sowSummary.Decided)
+	assert.Equal(t, 1, sowSummary.Won)
+}
+
 func seedDualGradingFixture(t *testing.T, store *db.Store) {
 	t.Helper()
 	ctx := t.Context()
@@ -174,16 +241,17 @@ func seedDualGradingFixture(t *testing.T, store *db.Store) {
 	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
 	homeScore, awayScore := 31, 24
 	_, err = store.UpsertGame(ctx, db.Game{
-		ID:        "g1",
-		WeekID:    week1.ID,
-		HomeTeam:  "BUF",
-		AwayTeam:  "MIA",
-		HomeName:  "Buffalo Bills",
-		AwayName:  "Miami Dolphins",
-		Kickoff:   kickoff,
-		Status:    db.GameFinal,
-		HomeScore: &homeScore,
-		AwayScore: &awayScore,
+		ID:         "g1",
+		WeekID:     week1.ID,
+		HomeTeam:   "BUF",
+		HomeESPNID: "2",
+		AwayTeam:   "MIA",
+		HomeName:   "Buffalo Bills",
+		AwayName:   "Miami Dolphins",
+		Kickoff:    kickoff,
+		Status:     db.GameFinal,
+		HomeScore:  &homeScore,
+		AwayScore:  &awayScore,
 	})
 	require.NoError(t, err)
 

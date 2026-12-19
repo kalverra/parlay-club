@@ -110,6 +110,12 @@ func TestPrizePicksPayout_PushAndPending(t *testing.T) {
 
 	_, ok = model.Settle("power_7", makeResults(7, 0, 0), nil)
 	assert.False(t, ok)
+
+	_, ok = model.Settle("power_3", []parlay.Result{parlay.Won, parlay.Won}, nil)
+	assert.False(t, ok)
+
+	_, ok = model.Settle("power_2", []parlay.Result{parlay.Won}, nil)
+	assert.False(t, ok)
 }
 
 func TestPrizePicksPayout_BreakEvenProb(t *testing.T) {

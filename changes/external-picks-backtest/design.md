@@ -250,3 +250,7 @@ Risk: low (additive `--picks` mode that leaves the default `cmd/eval` market-wid
 - [x] Add `--picks`, `--source`, `--picker`, and `--pick-format` flags plus text and JSON report rendering to `cmd/eval`
       with CLI tests, and document the CSV columns and usage in a reference doc under `docs/reference/` (updating the
       docs index).
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

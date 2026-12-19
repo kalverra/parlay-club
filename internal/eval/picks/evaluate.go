@@ -55,22 +55,30 @@ func Evaluate(ctx context.Context, store *db.Store, picks []Pick, opts Options) 
 	var evalLegs []evaluatedLeg
 	slipOrder := make([]slipKey, 0)
 	slipLegs := make(map[slipKey][]evaluatedLeg)
+	incompleteSlips := make(map[slipKey]bool)
 
 	for _, p := range filtered {
 		if p.Modifier.IsExcludedDFS() {
 			continue
 		}
 
+		sk, hasSlip := slipKeyForPick(p)
 		el, status := evaluatePick(p, reg, idx, &coverage)
 		if !status.includeLeg {
+			if hasSlip {
+				incompleteSlips[sk] = true
+			}
 			continue
 		}
 		if status.hasResult {
 			evalLegs = append(evalLegs, el)
 		}
 
-		sk, hasSlip := slipKeyForPick(p)
 		if !hasSlip || excludedSlips[sk] {
+			continue
+		}
+		if !status.hasResult {
+			incompleteSlips[sk] = true
 			continue
 		}
 		if _, seen := slipLegs[sk]; !seen {
@@ -81,6 +89,9 @@ func Evaluate(ctx context.Context, store *db.Store, picks []Pick, opts Options) 
 
 	var evalSlips []evaluatedSlip
 	for _, sk := range slipOrder {
+		if incompleteSlips[sk] {
+			continue
+		}
 		legs := slipLegs[sk]
 		if es, ok := settleSlip(sk, legs, reg); ok {
 			evalSlips = append(evalSlips, es)
@@ -209,7 +220,6 @@ func loadBacktestIndex(ctx context.Context, store *db.Store, picks []Pick) (*bac
 	}
 
 	allESPNIDs := make(map[string]bool)
-	nflvRowsBySeason := make(map[seasonTypeKey][]db.NFLversePlayerWeek)
 	for st := range neededSeasons {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -218,7 +228,6 @@ func loadBacktestIndex(ctx context.Context, store *db.Store, picks []Pick) (*bac
 		if err != nil {
 			return nil, err
 		}
-		nflvRowsBySeason[st] = rows
 		for _, row := range rows {
 			if row.ESPNID != "" {
 				allESPNIDs[row.ESPNID] = true
@@ -554,6 +563,10 @@ func buildSlateLegs(
 			Line:       grp.line,
 			Odds:       american,
 		}, preGame, true)
+		var fairProb float64
+		if rep.Hit.NoVig {
+			fairProb = rep.Hit.Prob
+		}
 		legs = append(legs, SlateLeg{
 			PlayerID:   grp.playerID,
 			PlayerName: grp.playerName,
@@ -563,7 +576,7 @@ func buildSlateLegs(
 			Side:       grp.side,
 			Line:       grp.line,
 			Odds:       american,
-			FairProb:   rep.Hit.Prob,
+			FairProb:   fairProb,
 			IsAlt:      grp.isAlt,
 		})
 	}
@@ -717,7 +730,7 @@ func resolvePickTarget(p Pick, reg *Registry, idx *backtestIndex, cov *Coverage)
 			return resolvedLeg{}, false
 		}
 	} else {
-		rl.game, rl.nflv, rl.playerID, rl.team, rl.pos = resolvePlayer(
+		rl.game, rl.nflv, rl.playerID, rl.playerName, rl.team, rl.pos = resolvePlayer(
 			p,
 			idx.gamesByWeek[wk],
 			idx.nflvByWeek[wk],
@@ -735,6 +748,9 @@ func resolvePickTarget(p Pick, reg *Registry, idx *backtestIndex, cov *Coverage)
 			return resolvedLeg{}, false
 		}
 		proxyPick := p
+		if rl.playerName != "" {
+			proxyPick.Player = rl.playerName
+		}
 		proxyPick.Team = rl.team
 		proxyPick.Position = rl.pos
 		mapped, ok := mapper.Map(proxyPick, rl.game.slate)
@@ -894,8 +910,9 @@ func resolvePlayer(
 	games []*gameData,
 	nflv *nflverseWeekData,
 	aliasByNorm map[string][]string,
-) (gd *gameData, nw *db.NFLversePlayerWeek, playerID, team, pos string) {
+) (gd *gameData, nw *db.NFLversePlayerWeek, playerID, playerName, team, pos string) {
 	normName := db.NormalizePlayerName(p.Player)
+	playerName = p.Player
 	team = strings.ToUpper(strings.TrimSpace(p.Team))
 	pos = strings.ToUpper(strings.TrimSpace(p.Position))
 
@@ -913,6 +930,9 @@ func resolvePlayer(
 				g.game.AwayTeam,
 			); rp.AthleteID != "" {
 				playerID = rp.AthleteID
+				if rp.Name != "" {
+					playerName = rp.Name
+				}
 				if team == "" {
 					team = strings.ToUpper(strings.TrimSpace(rp.Team))
 				}
@@ -927,6 +947,9 @@ func resolvePlayer(
 		if g.box != nil && normName != "" {
 			if bp, ok := grader.FindPlayer(g.box.Players, "", normName, team); ok {
 				playerID = bp.PlayerID
+				if bp.DisplayName != "" {
+					playerName = bp.DisplayName
+				}
 				if team == "" {
 					team = strings.ToUpper(strings.TrimSpace(bp.TeamAbbrev))
 				}
@@ -942,6 +965,9 @@ func resolvePlayer(
 			if row, ok := nflv.byESPNID[playerID]; ok {
 				r := row
 				nw = &r
+				if playerName == p.Player && row.PlayerName != "" {
+					playerName = row.PlayerName
+				}
 			}
 		}
 		if nw == nil && normName != "" {
@@ -950,6 +976,9 @@ func resolvePlayer(
 				nw = &r
 				if playerID == "" {
 					playerID = row.ESPNID
+				}
+				if row.PlayerName != "" {
+					playerName = row.PlayerName
 				}
 				if team == "" {
 					team = strings.ToUpper(strings.TrimSpace(row.Team))
@@ -964,7 +993,7 @@ func resolvePlayer(
 		}
 	}
 
-	return gd, nw, playerID, team, pos
+	return gd, nw, playerID, playerName, team, pos
 }
 
 func findNFLverseByName(
@@ -1140,7 +1169,7 @@ func settleSlip(sk slipKey, legs []evaluatedLeg, reg *Registry) (evaluatedSlip, 
 
 	var outcome slipOutcome
 	switch {
-	case active == 0:
+	case active == 0 || math.Abs(ret-1.0) < floatEpsilon:
 		outcome = slipOutcomeRefund
 	case wins == active:
 		outcome = slipOutcomeWon

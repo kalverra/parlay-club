@@ -33,8 +33,8 @@ type PrizePicksPayout struct{}
 // smaller tier; a slip with fewer than 2 active legs refunds 1.0x. A flex_3
 // with 1 Void/Push steps down to power_2.
 func (PrizePicksPayout) Settle(slipType string, results []parlay.Result, _ []float64) (float64, bool) {
-	family, _, ok := parsePrizePicksTier(slipType)
-	if !ok {
+	family, n, ok := parsePrizePicksTier(slipType)
+	if !ok || len(results) != n {
 		return 0, false
 	}
 
