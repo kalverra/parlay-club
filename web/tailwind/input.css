@@ -762,9 +762,76 @@
 
 @media (prefers-reduced-motion: reduce) {
   .live-flash,
-  .slip-chart-pulse {
+  .slip-chart-pulse,
+  #pick-body.htmx-request::after,
+  #pick-detail.htmx-request::after,
+  #pick-slate.htmx-request::after,
+  .ui-tap-pending::after {
     animation: none;
   }
+}
+
+/* Immediate tap press feedback on HTMX controls. */
+a[hx-get],
+button[hx-get],
+button[hx-post],
+button[hx-put],
+button[hx-delete] {
+  transition: transform 80ms ease, opacity 80ms ease;
+}
+
+a[hx-get]:active:not(:disabled),
+button[hx-get]:active:not(:disabled),
+button[hx-post]:active:not(:disabled),
+button[hx-put]:active:not(:disabled),
+button[hx-delete]:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.85;
+}
+
+/* Stable-height loading state while pick board HTMX requests are in flight. */
+@keyframes ui-loading-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+#pick-body,
+#pick-detail,
+#pick-slate,
+.ui-tap-pending {
+  position: relative;
+}
+
+#pick-body.htmx-request,
+#pick-detail.htmx-request,
+#pick-slate.htmx-request,
+.ui-tap-pending {
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+#pick-body.htmx-request::after,
+#pick-detail.htmx-request::after,
+#pick-slate.htmx-request::after,
+.ui-tap-pending::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent-soft) 35%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: ui-loading-shimmer 1.1s ease-in-out infinite;
 }
 
 /* The detail tab bar scrolls sideways on a phone without a visible bar. */

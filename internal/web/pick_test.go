@@ -269,6 +269,63 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 	assert.NotContains(t, body, "1.00x", "an empty slip shows no combined price")
 }
 
+func TestPickBoardWiresHTMXIndicators(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
+
+	recorder := pickBoard(t, fixture, "game="+game.ID)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	body := html.UnescapeString(recorder.Body.String())
+
+	// Every /pick/results control (excluding #pick-slate's own board-updated trigger)
+	// carries hx-indicator="#pick-body".
+	resultsPrefix := fmt.Sprintf(`hx-get="/slips/%d/pick/results`, fixture.slip.ID)
+	resultsParts := strings.Split(body, resultsPrefix)
+	require.Greater(t, len(resultsParts), 1, "expected /pick/results controls on the pick board")
+	for _, after := range resultsParts[1:] {
+		snippet := after[:min(len(after), 180)]
+		if strings.Contains(snippet, `hx-trigger="board-updated from:body"`) {
+			continue
+		}
+		assert.Contains(
+			t,
+			snippet,
+			`hx-indicator="#pick-body"`,
+			"every /pick/results control should wire hx-indicator=#pick-body",
+		)
+	}
+
+	// Every /pick/detail control (excluding #pick-detail's own board-updated trigger)
+	// carries hx-indicator="#pick-detail".
+	detailPrefix := fmt.Sprintf(`hx-get="/slips/%d/pick/detail`, fixture.slip.ID)
+	detailParts := strings.Split(body, detailPrefix)
+	require.Greater(t, len(detailParts), 1, "expected /pick/detail controls on the pick board")
+	for _, after := range detailParts[1:] {
+		snippet := after[:min(len(after), 180)]
+		if strings.Contains(snippet, `hx-trigger="board-updated from:body"`) {
+			continue
+		}
+		assert.Contains(
+			t,
+			snippet,
+			`hx-indicator="#pick-detail"`,
+			"every /pick/detail control should wire hx-indicator=#pick-detail",
+		)
+	}
+
+	// Every hx-target="#pick-detail" control on the board also carries hx-indicator="#pick-detail".
+	assert.Equal(
+		t,
+		strings.Count(body, `hx-target="#pick-detail"`),
+		strings.Count(body, `hx-indicator="#pick-detail"`),
+		"every #pick-detail target should wire hx-indicator=#pick-detail",
+	)
+}
+
 func TestPickBoardOmitsLiveStreamWhenGraded(t *testing.T) {
 	t.Parallel()
 

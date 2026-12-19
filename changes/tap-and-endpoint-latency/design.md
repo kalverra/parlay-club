@@ -341,7 +341,7 @@ and existing semantic design tokens)
 Risk: low (visual feedback only with no server API changes; template tests verify indicator wiring and
 `go generate ./...` regenerates `app.css`)
 
-- [ ] Add `.htmx-request` loading-state styles (subtle shimmer/opacity preserving container height and active tap press
+- [x] Add `.htmx-request` loading-state styles (subtle shimmer/opacity preserving container height and active tap press
       feedback) in `web/tailwind/input.css`, regenerate `web/static/app.css` via `go generate ./...`, wire
       `hx-indicator="#pick-body"` on `/pick/results` controls and `hx-indicator="#pick-detail"` on `/pick/detail`
       tabs/search in `web/templates/partials.html`, and add template assertions in `internal/web/pick_test.go`.
