@@ -1355,19 +1355,32 @@ func TestAPIMarketKey(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		odds.MarketML:         "h2h",
-		odds.MarketSpread:     "spreads",
-		odds.MarketTotal:      "totals",
-		odds.MarketTeamTotal:  "team_totals",
-		odds.MarketPassYds:    "player_pass_yds",
-		odds.MarketPassTds:    "player_pass_tds",
-		odds.MarketRushYds:    "player_rush_yds",
-		odds.MarketRushAtt:    "player_rush_attempts",
-		odds.MarketRushRecYds: "player_rush_reception_yds",
-		odds.MarketRecYds:     "player_reception_yds",
-		odds.MarketReceptions: "player_receptions",
-		odds.MarketAnytimeTD:  "player_anytime_td",
-		odds.MarketKickerPts:  "player_kicking_points",
+		odds.MarketML:             "h2h",
+		odds.MarketSpread:         "spreads",
+		odds.MarketTotal:          "totals",
+		odds.MarketTeamTotal:      "team_totals",
+		odds.MarketPassYds:        "player_pass_yds",
+		odds.MarketPassTds:        "player_pass_tds",
+		odds.MarketPassComp:       "player_pass_completions",
+		odds.MarketPassAtt:        "player_pass_attempts",
+		odds.MarketPassInt:        "player_pass_interceptions",
+		odds.MarketPassRushYds:    "player_pass_rush_yds",
+		odds.MarketRushYds:        "player_rush_yds",
+		odds.MarketRushAtt:        "player_rush_attempts",
+		odds.MarketLongestRush:    "player_rush_longest",
+		odds.MarketRushTds:        "player_rush_tds",
+		odds.MarketRushRecYds:     "player_rush_reception_yds",
+		odds.MarketRecYds:         "player_reception_yds",
+		odds.MarketReceptions:     "player_receptions",
+		odds.MarketLongestRec:     "player_reception_longest",
+		odds.MarketRecTds:         "player_reception_tds",
+		odds.MarketAnytimeTD:      "player_anytime_td",
+		odds.MarketKickerPts:      "player_kicking_points",
+		odds.MarketFGMade:         "player_field_goals",
+		odds.MarketXPMade:         "player_pats",
+		odds.MarketSacks:          "player_sacks",
+		odds.MarketSoloTackles:    "player_solo_tackles",
+		odds.MarketTacklesAssists: "player_tackles_assists",
 	}
 	for marketType, want := range cases {
 		got, ok := odds.APIMarketKey(marketType)
@@ -2053,28 +2066,66 @@ func TestPropsTreatsAlternateAndMilestonesSuffixesAsAlt(t *testing.T) {
 	assert.True(t, milestoneRushRec.IsAlt)
 }
 
-func TestAPIMarketKeyExcludesExpandedParlayOnlyMarkets(t *testing.T) {
+func TestAPIMarketKeyExcludesUnsupportedTargets(t *testing.T) {
 	t.Parallel()
 
-	newMarkets := []string{
-		odds.MarketPassComp,
-		odds.MarketPassAtt,
-		odds.MarketPassInt,
-		odds.MarketPassRushYds,
-		odds.MarketLongestRush,
-		odds.MarketRushTds,
-		odds.MarketTargets,
-		odds.MarketLongestRec,
-		odds.MarketRecTds,
-		odds.MarketFGMade,
-		odds.MarketXPMade,
-		odds.MarketSacks,
-		odds.MarketSoloTackles,
-		odds.MarketTacklesAssists,
+	key, ok := odds.APIMarketKey(odds.MarketTargets)
+	assert.False(t, ok, "The Odds API does not support player_targets")
+	assert.Empty(t, key)
+}
+
+func TestEventPropsForMarketsParsesExpandedOddsAPIKeys(t *testing.T) {
+	t.Parallel()
+
+	const eventID = "evt-expanded"
+	wantMarkets := []string{
+		"player_rush_longest",
+		"player_reception_longest",
+		"player_pats",
 	}
-	for _, market := range newMarkets {
-		key, ok := odds.APIMarketKey(market)
-		assert.False(t, ok, "APIMarketKey(%q) must stay false to protect The Odds API credits", market)
-		assert.Empty(t, key)
-	}
+	wantQuery := apiKeyQuery()
+	wantQuery.Set("bookmakers", "draftkings,fanduel")
+	wantQuery.Set("markets", "player_rush_longest,player_reception_longest,player_pats")
+	wantQuery.Set("oddsFormat", "american")
+	wantQuery.Set("includeLinks", "true")
+	wantQuery.Set("includeSids", "true")
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/events/"+eventID+"/odds", r.URL.Path)
+		assert.Equal(t, wantQuery, r.URL.Query())
+		w.Header().Set("X-Requests-Remaining", "400")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"id":"evt-expanded",
+			"bookmakers":[{
+				"key":"draftkings",
+				"sid":"dk-ev",
+				"markets":[
+					{"key":"player_rush_longest","outcomes":[
+						{"name":"Over","description":"Saquon Barkley","price":-110,"point":14.5,"link":"https://dk/rl","sid":"s1"}
+					]},
+					{"key":"player_reception_longest","outcomes":[
+						{"name":"Over","description":"A.J. Brown","price":-115,"point":24.5,"link":"https://dk/recl","sid":"s2"}
+					]},
+					{"key":"player_pats","outcomes":[
+						{"name":"Over","description":"Jake Elliott","price":-120,"point":2.5,"link":"https://dk/pat","sid":"s3"}
+					]}
+				]
+			}]
+		}`))
+	}))
+	t.Cleanup(server.Close)
+
+	props, credits, err := odds.NewClient(server.URL, testAPIKey, server.Client()).
+		EventPropsForMarkets(t.Context(), eventID, wantMarkets, []string{"draftkings", "fanduel"})
+	require.NoError(t, err)
+	assert.Equal(t, 400, credits.Remaining)
+	require.Len(t, props, 3)
+
+	assert.Equal(t, odds.MarketLongestRush, props[0].MarketType)
+	assert.Equal(t, "https://dk/rl", props[0].Link)
+	assert.Equal(t, odds.MarketLongestRec, props[1].MarketType)
+	assert.Equal(t, "https://dk/recl", props[1].Link)
+	assert.Equal(t, odds.MarketXPMade, props[2].MarketType)
+	assert.Equal(t, "https://dk/pat", props[2].Link)
 }

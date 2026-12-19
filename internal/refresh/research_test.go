@@ -1429,3 +1429,36 @@ func TestMergeOddsDropsAltWhenPrimaryMovesOntoSameLine(t *testing.T) {
 	assert.True(t, merged[1].IsAlt)
 	assert.Equal(t, new(199.5), merged[1].Line)
 }
+
+func TestMatchTeamTotalSubject(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		HomeTeam: "PHI",
+		HomeName: "Philadelphia Eagles",
+		AwayTeam: "SEA",
+		AwayName: "Seattle Seahawks",
+	}
+
+	cases := []struct {
+		subject string
+		want    string
+		wantOK  bool
+	}{
+		{subject: "Philadelphia Eagles", want: "PHI", wantOK: true},
+		{subject: "Seattle Seahawks", want: "SEA", wantOK: true},
+		{subject: "PHI", want: "PHI", wantOK: true},
+		{subject: "sea", want: "SEA", wantOK: true},
+		{subject: "PHI Eagles", want: "PHI", wantOK: true},
+		{subject: "SEA Seahawks", want: "SEA", wantOK: true},
+		{subject: "phi eagles", want: "PHI", wantOK: true},
+		{subject: "", want: "", wantOK: false},
+		{subject: "DAL Cowboys", want: "", wantOK: false},
+	}
+
+	for _, tc := range cases {
+		got, ok := matchTeamTotalSubject(tc.subject, game)
+		assert.Equal(t, tc.wantOK, ok, "subject=%q", tc.subject)
+		assert.Equal(t, tc.want, got, "subject=%q", tc.subject)
+	}
+}

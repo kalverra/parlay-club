@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -270,6 +271,40 @@ func (s *Service) fetchParlayProps(ctx context.Context, game *db.Game) propsFetc
 	}
 }
 
+// matchTeamTotalSubject resolves a book's team-total subject (such as
+// "Philadelphia Eagles", "PHI", or DraftKings' "PHI Eagles") to the game's
+// home or away team abbreviation.
+func matchTeamTotalSubject(subject string, game db.Game) (string, bool) {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		return "", false
+	}
+	homeMatch := matchesGameTeam(subject, game.HomeTeam, game.HomeName)
+	awayMatch := matchesGameTeam(subject, game.AwayTeam, game.AwayName)
+	switch {
+	case homeMatch && !awayMatch:
+		return game.HomeTeam, true
+	case awayMatch && !homeMatch:
+		return game.AwayTeam, true
+	default:
+		return "", false
+	}
+}
+
+func matchesGameTeam(subject, abbr, fullName string) bool {
+	if abbr != "" && strings.EqualFold(subject, abbr) {
+		return true
+	}
+	if fullName != "" && strings.EqualFold(subject, fullName) {
+		return true
+	}
+	tokens := strings.Fields(subject)
+	if len(tokens) >= 2 && abbr != "" && strings.EqualFold(tokens[0], abbr) {
+		return true
+	}
+	return false
+}
+
 // fetchFallbackProps fetches per-event props from The Odds API if configured and balance permits.
 func (s *Service) fetchFallbackProps(ctx context.Context, game db.Game, floor int, now time.Time) propsFetch {
 	if s.fallbackProps == nil {
@@ -353,18 +388,15 @@ func (s *Service) mapPropsToOdds(ctx context.Context, game db.Game, props []odds
 		}
 		linked := false
 		if prop.MarketType == odds.MarketTeamTotal {
-			switch prop.Team {
-			case game.HomeName, game.HomeTeam:
-				row.Team = game.HomeTeam
-			case game.AwayName, game.AwayTeam:
-				row.Team = game.AwayTeam
-			default:
+			team, ok := matchTeamTotalSubject(prop.Team, game)
+			if !ok {
 				s.logger.Warn().
 					Str("game_id", game.ID).
 					Str("team", prop.Team).
 					Msg("team total subject matches neither home nor away team")
 				continue
 			}
+			row.Team = team
 		} else {
 			resolved := resolver.ResolveGamePlayer(game.ID, prop.PlayerName, "", game.HomeTeam, game.AwayTeam)
 			row.PlayerName = resolved.Name

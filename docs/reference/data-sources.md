@@ -493,8 +493,10 @@ The free tier is 1,000 credits a month. Target at most 800, leaving room for tes
   views, "Load them", "Refresh odds" (2 min cooldown), or research views (stale after 30 min on the game's Eastern date
   or within 6 h of kickoff, 2 h otherwise), and only while at least 150 credits remain (`refresh.OddsPropsFloor`). Each
   game is one flat 3-credit `/props` call for all 24 canonical markets (23 player props plus `TEAM_TOTAL`), not one
-  credit per market. The Odds API fallback (`EventProps`) and lock-time enrichment (`APIMarketKey`) remain scoped to the
-  original 10 markets to protect the 500/month balance.
+  credit per market. The Odds API broad fallback (`EventProps`) remains scoped to the original 10 markets to protect the
+  500/month balance; lock-time enrichment (`APIMarketKey`) covers every supported Odds API market (all canonical markets
+  except `TARGETS`, which The Odds API does not offer), fetching only markets that appear on unlinked or stale primary
+  slip legs.
 - `odds:lines` runs only while at least 50 credits remain (`refresh.OddsLinesFloor`).
 - Below a floor, serve cached rows and show "lines paused until the monthly reset".
 - The rough split: lines are about 20 calls × 3 = 60 credits a week, and props about 6 games × 3 = 18 a week, or about
