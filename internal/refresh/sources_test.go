@@ -3,6 +3,7 @@ package refresh
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -862,4 +863,66 @@ func TestSyncOddsSkipsFallbackWhenParlaySucceedsAndFallsBackOnZeroRows(t *testin
 	assert.True(t, changed)
 	assert.Equal(t, 1, fallback.eventsCalls)
 	assert.Equal(t, 1, fallback.lineCalls)
+}
+
+func TestOddsWritersChunkLargeBatches(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+	now := novemberTime(7, 11, 0)
+	game, err := store.UpsertGame(ctx, scheduledGame(week.ID, now))
+	require.NoError(t, err)
+
+	service := New(Deps{Store: store, Logger: zerolog.Nop()})
+
+	makeRows := func(prefix string, n int) []db.Odds {
+		rows := make([]db.Odds, n)
+		for i := range n {
+			line := float64(i) + 0.5
+			rows[i] = db.Odds{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: odds.MarketPassYds,
+				PlayerName: fmt.Sprintf("%s-%d", prefix, i),
+				Side:       odds.SideOver,
+				Line:       &line,
+				Price:      -110,
+				FetchedAt:  now,
+			}
+		}
+		return rows
+	}
+
+	// 550 rows split across 3 upsert_odds transactions (250 + 250 + 50),
+	// each bumping store.OddsVersion() once.
+	before := store.OddsVersion()
+	remaining := 400
+	changed, err := service.writeOdds(
+		ctx,
+		map[string]string{game.ID: "evt-1"},
+		makeRows("lines", 550),
+		&remaining,
+		now,
+		false,
+	)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, uint64(3), store.OddsVersion()-before, "writeOdds must chunk outside an outer tx")
+
+	synced, err := store.SyncState(ctx, OddsLinesSource)
+	require.NoError(t, err)
+	assert.Equal(t, now, synced.FetchedAt)
+
+	before = store.OddsVersion()
+	changed, err = service.writeOddsProps(ctx, game, makeRows("props", 550), now, false)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, uint64(3), store.OddsVersion()-before, "writeOddsProps must chunk outside an outer tx")
+
+	synced, err = store.SyncState(ctx, OddsPropsSource(game.ID))
+	require.NoError(t, err)
+	assert.Equal(t, now, synced.FetchedAt)
 }

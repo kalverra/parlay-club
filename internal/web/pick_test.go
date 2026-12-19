@@ -324,6 +324,18 @@ func TestPickBoardWiresHTMXIndicators(t *testing.T) {
 		strings.Count(body, `hx-indicator="#pick-detail"`),
 		"every #pick-detail target should wire hx-indicator=#pick-detail",
 	)
+
+	// The /pick/results search form must not pass hx-indicator="#pick-body"
+	// down to #pick-q's /pick/suggest autocomplete request.
+	formStart := strings.Index(body, resultsPrefix)
+	require.GreaterOrEqual(t, formStart, 0)
+	formOpen := body[formStart:min(len(body), formStart+260)]
+	assert.Contains(
+		t,
+		formOpen,
+		`hx-disinherit="hx-indicator"`,
+		"the /pick/results form should disinherit hx-indicator so #pick-q autocomplete does not lock #pick-body",
+	)
 }
 
 func TestPickBoardOmitsLiveStreamWhenGraded(t *testing.T) {

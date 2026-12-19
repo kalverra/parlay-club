@@ -546,32 +546,44 @@ func (s *Service) commitWeekLinesEnrich(
 
 	changed := false
 	err = s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "write_odds_lines_enrich", func(tx *db.Store) error {
-			for gameID, eventID := range matches {
-				game, ok := byID[gameID]
-				if !ok || game.OddsEventID != nil {
-					continue
+		if len(matches) > 0 {
+			if err := s.store.TxNamed(ctx, "set_game_odds_events", func(tx *db.Store) error {
+				for gameID, eventID := range matches {
+					game, ok := byID[gameID]
+					if !ok || game.OddsEventID != nil {
+						continue
+					}
+					matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
+					if err != nil {
+						return err
+					}
+					changed = changed || matchChanged
 				}
-				matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
-				if err != nil {
-					return err
-				}
-				changed = changed || matchChanged
+				return nil
+			}); err != nil {
+				return err
 			}
-			if len(merged) > 0 {
-				rowsChanged, err := tx.UpsertOdds(ctx, merged)
-				if err != nil {
-					return err
-				}
-				changed = changed || rowsChanged
+		}
+		if len(merged) > 0 {
+			rowsChanged, err := s.store.UpsertOdds(ctx, merged)
+			if err != nil {
+				return err
 			}
-			for _, market := range markets {
-				if err := tx.RecordSync(ctx, OddsLinesMarketEnrichSource(market), now, nil); err != nil {
-					return err
+			changed = changed || rowsChanged
+		}
+		if len(markets) > 0 {
+			if err := s.store.TxNamed(ctx, "record_odds_lines_enrich", func(tx *db.Store) error {
+				for _, market := range markets {
+					if err := tx.RecordSync(ctx, OddsLinesMarketEnrichSource(market), now, nil); err != nil {
+						return err
+					}
 				}
+				return nil
+			}); err != nil {
+				return err
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 	if err != nil {
 		return changed, len(merged), err
@@ -842,10 +854,12 @@ func (s *Service) publishOdds(
 	return changed, nil
 }
 
-// writeOdds records the event matches, the priced rows, and the fetch in one
-// transaction. A nil rows slice is the below-floor case: matches are free and
-// still stored, but no lines were bought. When enriched is true, it also
-// records OddsLinesEnrichSource in the same transaction.
+// writeOdds records the event matches, chunked odds upserts, and sync state
+// under the background write lock. UpsertOdds runs outside an outer transaction
+// so large batches split into 250-row commits; sync state is recorded only after
+// UpsertOdds succeeds. A nil rows slice is the below-floor case: matches are
+// free and still stored, but no lines were bought. When enriched is true, it
+// also records OddsLinesEnrichSource.
 func (s *Service) writeOdds(
 	ctx context.Context,
 	matches map[string]string,
@@ -856,21 +870,28 @@ func (s *Service) writeOdds(
 ) (bool, error) {
 	changed := false
 	err := s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "write_odds", func(tx *db.Store) error {
-			for gameID, eventID := range matches {
-				matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
-				if err != nil {
-					return err
+		if len(matches) > 0 {
+			if err := s.store.TxNamed(ctx, "set_game_odds_events", func(tx *db.Store) error {
+				for gameID, eventID := range matches {
+					matchChanged, err := tx.SetGameOddsEvent(ctx, gameID, eventID)
+					if err != nil {
+						return err
+					}
+					changed = changed || matchChanged
 				}
-				changed = changed || matchChanged
-			}
-
-			rowsChanged, err := tx.UpsertOdds(ctx, rows)
-			if err != nil {
+				return nil
+			}); err != nil {
 				return err
 			}
-			changed = changed || rowsChanged
+		}
 
+		rowsChanged, err := s.store.UpsertOdds(ctx, rows)
+		if err != nil {
+			return err
+		}
+		changed = changed || rowsChanged
+
+		return s.store.TxNamed(ctx, "record_odds_sync", func(tx *db.Store) error {
 			if err := tx.RecordSync(ctx, OddsLinesSource, now, remaining); err != nil {
 				return err
 			}

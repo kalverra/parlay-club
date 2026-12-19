@@ -598,11 +598,14 @@ func (s *Service) commitGamePropsEnrich(
 	return changed, len(merged), err
 }
 
-// writeOddsProps writes prop rows and records sync state in one transaction.
-// When enrichMarkets is empty (syncOddsProps), it records OddsPropsSource(game.ID)
-// and, if enriched is true, OddsPropsEnrichSource(game.ID) for a full-game fallback.
-// When enrichMarkets is non-empty (lock-time enrichment), it records only the
-// per-market enrichment keys without bumping OddsPropsSource(game.ID).
+// writeOddsProps writes prop rows and records sync state under the background
+// write lock. UpsertOdds runs outside an outer transaction so large prop sets
+// chunk into 250-row commits; sync state is recorded only after UpsertOdds
+// succeeds. When enrichMarkets is empty (syncOddsProps), it records
+// OddsPropsSource(game.ID) and, if enriched is true,
+// OddsPropsEnrichSource(game.ID) for a full-game fallback. When enrichMarkets
+// is non-empty (lock-time enrichment), it records only the per-market
+// enrichment keys without bumping OddsPropsSource(game.ID).
 func (s *Service) writeOddsProps(
 	ctx context.Context,
 	game db.Game,
@@ -613,14 +616,14 @@ func (s *Service) writeOddsProps(
 ) (bool, error) {
 	changed := false
 	err := s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "write_odds_props", func(tx *db.Store) error {
-			if len(rows) > 0 {
-				rowsChanged, err := tx.UpsertOdds(ctx, rows)
-				if err != nil {
-					return err
-				}
-				changed = rowsChanged
+		if len(rows) > 0 {
+			rowsChanged, err := s.store.UpsertOdds(ctx, rows)
+			if err != nil {
+				return err
 			}
+			changed = rowsChanged
+		}
+		return s.store.TxNamed(ctx, "record_odds_props_sync", func(tx *db.Store) error {
 			if len(enrichMarkets) == 0 {
 				if err := tx.RecordSync(ctx, OddsPropsSource(game.ID), now, nil); err != nil {
 					return err

@@ -345,3 +345,7 @@ Risk: low (visual feedback only with no server API changes; template tests verif
       feedback) in `web/tailwind/input.css`, regenerate `web/static/app.css` via `go generate ./...`, wire
       `hx-indicator="#pick-body"` on `/pick/results` controls and `hx-indicator="#pick-detail"` on `/pick/detail`
       tabs/search in `web/templates/partials.html`, and add template assertions in `internal/web/pick_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

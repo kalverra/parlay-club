@@ -3409,6 +3409,7 @@
       hx-get="/slips/{{.SlipID}}/pick/results"
       hx-target="#pick-body"
       hx-indicator="#pick-body"
+      hx-disinherit="hx-indicator"
       hx-swap="outerHTML"
       hx-trigger="input changed delay:250ms, submit"
       hx-sync="this:replace"

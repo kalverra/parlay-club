@@ -298,7 +298,7 @@ bar (`[data-sibling-switcher]`) in the header on open, live, and graded slips—
 | `GET /slips/{id}/pick/dock`     | The fixed dock's count and combined price                                | Dock partial |
 | `GET /slips/{id}/tray`          | The viewer's picks and warnings, loaded into the dock's sheet             | Tray partial |
 | `GET /games`                    | 303 to the active group's week                                           | Redirect |
-| `GET /games/{id}/props`         | Load one game's props on demand, or render its prop partial               | 200 with `Hx-Trigger: board-updated` when `?slip=`, otherwise a partial |
+| `GET /games/{id}/props`         | Load one game's props on demand, or render its prop partial               | 200 inline `"Loading props…"` fragment (no sync `Hx-Trigger`; SSE `board-updated` on completion) when `?slip=`, otherwise cached props partial + loading notice |
 
 `GET /slips/{id}/pick` is the hub's pick action. It filters the week's games for the slip via
 `slips.FilterGamesForSlip`, so games outside the slip's scope or `slip_games` are omitted from the slate, window chips,
