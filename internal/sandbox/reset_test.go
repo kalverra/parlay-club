@@ -22,6 +22,13 @@ func TestClearDeletesEvalSnapshots(t *testing.T) {
 	store := db.NewStore(database)
 	defer func() { _ = store.Close() }()
 
+	require.NoError(t, store.UpsertEvalGameCache(ctx, db.EvalGameCacheRow{
+		GameID:      "g1",
+		Version:     "v1",
+		Fingerprint: "fp-1",
+		PayloadGzip: []byte{0x1f, 0x8b},
+		UpdatedAt:   time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC),
+	}))
 	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
 		ScopeKey:    "market:all",
 		Watermark:   "wm-1",
@@ -31,6 +38,10 @@ func TestClearDeletesEvalSnapshots(t *testing.T) {
 	}))
 
 	require.NoError(t, sandbox.Clear(ctx, database))
+
+	entries, err := store.EvalGameCacheEntries(ctx)
+	require.NoError(t, err)
+	require.Empty(t, entries)
 
 	_, err = store.EvalSnapshot(ctx, "market:all")
 	require.ErrorIs(t, err, db.ErrEvalSnapshotNotFound)

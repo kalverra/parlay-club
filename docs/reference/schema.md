@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the raw response archive
 ([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/` (versions `0001`
-through `0038`; see [Migrations](#migrations)).
+through `0039`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -48,7 +48,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 38 with every table below.
+- A fresh database ends at version 39 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -120,7 +120,9 @@ writer handle.
   remaining timeouts.
 - `0038_alt_lines.sql` rebuilds `odds` with `line_key` in the primary key and `is_alt` (backfilling canonical `line_key`
   and `is_alt = 0`), and adds `is_alt INTEGER NOT NULL DEFAULT 0` to `legs`.
-- Never edit an applied file. Add `0039_name.sql` and up.
+- `0039_eval_game_cache.sql` creates `eval_game_cache` (`game_id`, `version`, `fingerprint`, `payload_gzip`,
+  `updated_at`) to cache gzipped per-game evaluation payloads for incremental snapshot rebuilds.
+- Never edit an applied file. Add `0040_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -156,6 +158,7 @@ writer handle.
 | `sync_state`      | Last fetch time per outside data source, plus remaining odds credits. |
 | `api_bodies`      | Raw external response bodies, gzipped and keyed by the SHA-256 of the uncompressed bytes. |
 | `api_responses`   | One row per archived external call: source, key, redacted URL, status, time, and body hash. |
+| `eval_game_cache` | Gzipped per-game evaluation payloads keyed by `game_id`, with version and invalidation fingerprint. |
 | `eval_snapshots`  | Cached market-wide evaluation report JSON, keyed by scope with settled-data watermark and version. |
 
 ## Users and identity
@@ -534,6 +537,14 @@ CREATE TABLE api_responses (
 );
 CREATE INDEX api_responses_key ON api_responses(key, fetched_at);
 CREATE INDEX api_responses_source ON api_responses(source, fetched_at);
+
+CREATE TABLE eval_game_cache (
+  game_id      TEXT PRIMARY KEY,
+  version      TEXT NOT NULL,
+  fingerprint  TEXT NOT NULL,
+  payload_gzip BLOB NOT NULL,
+  updated_at   TEXT NOT NULL
+);
 
 CREATE TABLE eval_snapshots (
   scope_key    TEXT PRIMARY KEY,
