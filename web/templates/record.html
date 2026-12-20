@@ -12,6 +12,7 @@
 
     {{if .Seasons}}
       <form method="get" action="/record" class="flex items-center gap-2">
+        {{if .IsPickEm}}<input type="hidden" name="mode" value="pickem">{{end}}
         <label for="record-season" class="sr-only">Season</label>
         <select
           id="record-season"
@@ -36,10 +37,181 @@
     {{end}}
   </div>
 
+  {{if .HasGroup}}
+    <nav
+      class="inline-flex rounded-lg border border-line bg-surface-2 p-0.5 text-xs font-medium"
+      aria-label="Record Book mode"
+      data-record-mode-toggle
+    >
+      <a
+        href="/record{{if gt .Season 0}}?season={{.Season}}{{end}}"
+        class="rounded-md px-3 py-1.5 transition {{if not .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+        {{if not .IsPickEm}}aria-current="true"{{end}}
+      >Parlays</a>
+      <a
+        href="/record?mode=pickem{{if gt .Season 0}}&season={{.Season}}{{end}}"
+        class="rounded-md px-3 py-1.5 transition {{if .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+        {{if .IsPickEm}}aria-current="true"{{end}}
+      >Pick-Em</a>
+    </nav>
+  {{end}}
+
   {{if not .HasGroup}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
       Join or create a group to see its Record Book.
     </p>
+  {{else if .IsPickEm}}
+    {{if not .HasPickEm}}
+      <div class="ui-card border-dashed p-4 text-sm text-ink-muted space-y-2">
+        <p>No graded Pick-Em picks yet for the {{.Season}} season. Once games go final, standings and streaks will show up here.</p>
+        <a
+          href="/pickem"
+          class="inline-flex rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
+        >Make your picks</a>
+      </div>
+    {{else}}
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="ui-card p-3.5">
+          <p class="text-xs font-medium text-ink-muted">Group record</p>
+          <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEm.Record}}</p>
+          <p class="mt-0.5 text-xs text-ink-subtle">
+            {{.PickEm.TotalPicks}} graded pick{{if ne .PickEm.TotalPicks 1}}s{{end}}
+          </p>
+        </div>
+
+        <div class="ui-card p-3.5">
+          <p class="text-xs font-medium text-ink-muted">Accuracy</p>
+          <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEm.WinPct}}</p>
+          <p class="mt-0.5 text-xs text-ink-subtle">Across decided picks</p>
+        </div>
+
+        <div class="ui-card p-3.5">
+          <p class="text-xs font-medium text-ink-muted">Weeks played</p>
+          <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEm.WeeksPlayed}}</p>
+          <p class="mt-0.5 text-xs text-ink-subtle">Graded slates</p>
+        </div>
+
+        <div class="ui-card p-3.5">
+          <p class="text-xs font-medium text-ink-muted">Pickers</p>
+          <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEm.Members}}</p>
+          <p class="mt-0.5 text-xs text-ink-subtle">On the board</p>
+        </div>
+      </div>
+
+      <div class="space-y-3" data-pickem-leaderboard>
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold">Pick-Em leaderboard</h2>
+          <p class="text-xs text-page-muted">
+            Ranked by Win% (6+ decided picks to qualify). Straight-up picks only — no odds or payouts.
+          </p>
+        </div>
+
+        <div class="space-y-3 sm:hidden">
+          {{range .PickEm.Leaderboard}}
+            <a
+              href="/record/members/{{.UserID}}?mode=pickem&season={{$.Season}}"
+              class="ui-card block p-4 space-y-3 transition hover:border-line-strong hover:bg-surface-2"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  {{template "avatar" .Avatar}}
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-ink">{{.Name}}</p>
+                    <p class="font-mono text-xs text-ink-muted tabular-nums">{{.Record}} &middot; {{.WeeksPlayed}} wk{{if ne .WeeksPlayed 1}}s{{end}}</p>
+                  </div>
+                </div>
+                <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-ink-muted">#{{.Rank}}</span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 border-t border-line pt-3 text-xs">
+                <div>
+                  <p class="text-ink-subtle">Win %</p>
+                  <p class="mt-0.5 font-mono font-semibold tabular-nums {{if .Qualified}}text-ink{{else}}text-ink-muted{{end}}">{{.WinPct}}</p>
+                </div>
+                <div>
+                  <p class="text-ink-subtle">Streak</p>
+                  <p class="mt-0.5 font-mono font-semibold tabular-nums {{if .StreakPos}}text-positive-ink{{else if .StreakNeg}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.Streak}}</p>
+                </div>
+                <div>
+                  <p class="text-ink-subtle">Best / Worst</p>
+                  <p class="mt-0.5 font-mono font-semibold tabular-nums text-ink">W{{.LongestWin}} / L{{.LongestLoss}}</p>
+                </div>
+              </div>
+            </a>
+          {{end}}
+        </div>
+
+        <div class="hidden sm:block overflow-x-auto ui-card">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-line text-xs font-medium text-ink-muted">
+              <tr>
+                <th class="px-4 py-3">Member</th>
+                <th class="px-3 py-3 text-right">Record</th>
+                <th class="px-3 py-3 text-right">Win %</th>
+                <th class="px-3 py-3 text-right">Streak</th>
+                <th class="px-3 py-3 text-right">Best / Worst</th>
+                <th class="px-4 py-3 text-right">Weeks</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+              {{range .PickEm.Leaderboard}}
+                <tr>
+                  <td class="px-4 py-3">
+                    <a
+                      href="/record/members/{{.UserID}}?mode=pickem&season={{$.Season}}"
+                      class="flex items-center gap-2.5 min-w-0 group"
+                    >
+                      {{template "avatar" .Avatar}}
+                      <span class="truncate font-medium text-ink group-hover:underline">{{.Name}}</span>
+                    </a>
+                  </td>
+                  <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
+                  <td class="px-3 py-3 text-right font-mono tabular-nums font-medium {{if .Qualified}}text-ink{{else}}text-ink-muted{{end}}">{{.WinPct}}</td>
+                  <td class="px-3 py-3 text-right font-mono tabular-nums font-medium {{if .StreakPos}}text-positive-ink{{else if .StreakNeg}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.Streak}}</td>
+                  <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">W{{.LongestWin}} / L{{.LongestLoss}}</td>
+                  <td class="px-4 py-3 text-right font-mono tabular-nums text-ink-muted">{{.WeeksPlayed}}</td>
+                </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {{if .PickEm.WeeklyRows}}
+        <div class="space-y-3" data-pickem-weekly>
+          <div class="flex items-baseline justify-between gap-2">
+            <h2 class="text-base font-semibold">Weekly breakdown</h2>
+            <p class="text-xs text-page-muted">Newest graded weeks first</p>
+          </div>
+
+          <div class="space-y-2.5">
+            {{range .PickEm.WeeklyRows}}
+              <div class="ui-card p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-semibold text-ink">{{.Label}}</span>
+                    <span class="font-mono text-xs tabular-nums text-ink-muted">{{.Record}} ({{.WinPct}})</span>
+                  </div>
+                  {{if .TopPickers}}
+                    <span class="ui-stamp bg-positive-soft text-positive-ink text-[11px]">Top: {{.TopPickers}}</span>
+                  {{end}}
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  {{range .Members}}
+                    <a
+                      href="/record/members/{{.UserID}}?mode=pickem&season={{$.Season}}"
+                      class="rounded-full border px-2 py-0.5 text-xs transition {{if .TopPicker}}border-positive bg-positive-soft text-positive-ink font-medium{{else}}border-line bg-surface-2 text-ink-muted hover:border-line-strong hover:text-ink{{end}}"
+                    >
+                      {{.Name}} <span class="font-mono tabular-nums">{{.Record}}</span>
+                    </a>
+                  {{end}}
+                </div>
+              </div>
+            {{end}}
+          </div>
+        </div>
+      {{end}}
+    {{end}}
   {{else if not .HasSlips}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
       No graded slips yet for the {{.Season}} season. Once a slip finishes grading, your group&rsquo;s record and leaderboard will show up here.

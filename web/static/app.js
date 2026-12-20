@@ -1034,6 +1034,20 @@ document.addEventListener("click", (event) => {
     closeTagExplainDialog();
     return;
   }
+  if (event.target.closest("[data-open-pickem-slip]")) {
+    const dialog = document.getElementById("pickem-to-slip-dialog");
+    if (dialog && typeof dialog.showModal === "function" && !dialog.open) {
+      dialog.showModal();
+    }
+    return;
+  }
+  if (event.target.closest("[data-close-pickem-slip]")) {
+    const dialog = document.getElementById("pickem-to-slip-dialog");
+    if (dialog && dialog.open) {
+      dialog.close();
+    }
+    return;
+  }
   const gradeDrawerTrigger = event.target.closest("[data-grade-drawer-trigger]");
   if (gradeDrawerTrigger) {
     openGradeDrawer(gradeDrawerTrigger);
@@ -1444,6 +1458,9 @@ async function shareSlipCardImage(button) {
 document.addEventListener("click", (event) => {
   if (event.target instanceof HTMLDialogElement && event.target.id === "tag-explain-dialog") {
     closeTagExplainDialog();
+  }
+  if (event.target instanceof HTMLDialogElement && event.target.id === "pickem-to-slip-dialog") {
+    event.target.close();
   }
 });
 

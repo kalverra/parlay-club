@@ -97,3 +97,11 @@ so a good build that lost reads as variance instead of a bad pick: an `A`–`B` 
 `Tough Beat`, and a `C`–`F` Parlay grade yields `Total Bailout` or `Book Donation`. The letter comes from replaying the
 slip's pre-kickoff games and odds through the same review the slip showed before kickoff. Pushed, voided, pending, and
 ungraded entries are left unclassified.
+
+## Pick-Em
+
+A weekly straight-up game picking mode scoped to a group, separate from shared parlay slips. Each member picks one
+winner per NFL game before kickoff using cached lines and weather. Picks lock at kickoff, reveal groupmates' choices
+afterward, and auto-grade from final scores with no sportsbook wagers or payout math.
+
+_Avoid:_ confidence pool, pick'em slip

@@ -24,10 +24,11 @@ flowchart LR
 
 The Record Book (`GET /record?season=`) turns a group's graded slips for one NFL season into a group summary, a member
 leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process vs.
-Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). All aggregation,
-transparency rollups (`record.BuildTransparency`), and tag evaluation live in the pure `internal/record` package
-(`record.Build`), with no database, HTTP, or clock dependencies. The settled slip page (`GET /slips/{id}`) reads the
-same replay for its Process vs. Outcome stamp.
+Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Parlays | Pick-Em**
+toggle switches the same routes to `?mode=pickem` for straight-up Pick-Em standings and pick history. All parlay
+aggregation, transparency rollups (`record.BuildTransparency`), and tag evaluation live in the pure `internal/record`
+package (`record.Build`), with no database, HTTP, or clock dependencies. The settled slip page (`GET /slips/{id}`) reads
+the same replay for its Process vs. Outcome stamp.
 
 ## Season selection and group scope
 
@@ -161,8 +162,25 @@ oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}
   label, odds, leg Price tag badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
   that leg was the sole loser on a lost slip, and the leg result.
 
+## Pick-Em mode (`?mode=pickem`)
+
+Passing `?mode=pickem` to `GET /record` or `GET /record/members/{id}` switches the Record Book to straight-up Pick-Em
+standings computed by pure `pickem.BuildRecord` (`internal/pickem`). The **Parlays | Pick-Em** toggle preserves the
+active `?season=` parameter, and the season selector keeps the active mode.
+
+- **Complete isolation:** Pick-Em reads only `pickem_picks` and `games`. It never alters parlay group totals, Units P/L,
+  Dollar P/L, tags, or transparency rollups, and parlay slips never appear in Pick-Em mode.
+- **Standings and streaks:** `GET /record?mode=pickem&season=` shows group accuracy, a member leaderboard ranked by Win%
+  (6+ decided picks to qualify, unqualified members sorted below by wins), current and longest win/loss streaks, weeks
+  played, and a newest-first weekly breakdown highlighting each week's top picker(s).
+- **Member pick history:** `GET /record/members/{id}?mode=pickem&season=` shows that member's Pick-Em summary and graded
+  picks grouped newest week first, with team logos, final scores, picked team, and `WON`/`LOST`/`PUSH` pills.
+  Non-members return 404 Not Found.
+- **Zero metered API spend:** Both Pick-Em Record Book views read SQLite only and never kick odds refreshes.
+
 ## Related
 
+- [Pick-Em](pick-em.md): straight-up weekly game picks, kickoff lock, and auto-grading.
 - [Slips](slips.md): auto-grading, manual overrides, votes, and personal wagers.
 - [Groups](groups.md): how the active group scopes the Record Book.
 - [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, `NetProfit`, `WagerPL`, and `Units` formulas.

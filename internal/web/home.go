@@ -48,10 +48,23 @@ type GroupOverviewPage struct {
 	Week          *db.Week
 	NextWeekLabel string
 	Spotlight     []SpotlightSlipCard
+	PickEm        PickEmOverviewCard
 	Record        GroupRecordSnapshot
 	RecentSlips   []RecentSlipCard
 	Schedules     []ScheduleView
 	Members       []User
+}
+
+// PickEmOverviewCard is the compact weekly Pick-Em status card on the group
+// overview page.
+type PickEmOverviewCard struct {
+	Show        bool
+	WeekLabel   string
+	PickedCount int
+	TotalGames  int
+	Summary     string
+	ActionLabel string
+	Href        string
 }
 
 // SpotlightSlipCard is an active or upcoming slip featured in the group
@@ -134,6 +147,7 @@ type groupOverviewInput struct {
 	WeekSlips    []groupOverviewSlip
 	WeekGames    []db.Game
 	WeekOdds     []db.Odds
+	PickEmPicks  []db.PickEmPick
 	RecentSlips  []db.RecentSlipRow
 	RecordSeason int
 	GradedSlips  []db.GradedSlip
@@ -247,10 +261,49 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		Week:          in.ActiveWeek,
 		NextWeekLabel: nextWeekLabel,
 		Spotlight:     spotlight,
+		PickEm:        buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
 		Record:        buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
 		RecentSlips:   recent,
 		Schedules:     buildScheduleViews(in.Schedules),
 		Members:       members,
+	}
+}
+
+func buildPickEmOverviewCard(
+	activeWeek *db.Week,
+	weekGames []db.Game,
+	picks []db.PickEmPick,
+	viewerID int64,
+) PickEmOverviewCard {
+	if activeWeek == nil || len(weekGames) == 0 {
+		return PickEmOverviewCard{}
+	}
+	picked := 0
+	for _, p := range picks {
+		if p.UserID == viewerID {
+			picked++
+		}
+	}
+	total := len(weekGames)
+	label := weekLabel(*activeWeek)
+	summary := fmt.Sprintf("Make your %s picks", label)
+	actionLabel := "Pick games"
+	if picked > 0 {
+		summary = fmt.Sprintf("%d of %d picked", picked, total)
+		if picked >= total {
+			actionLabel = "View picks"
+		} else {
+			actionLabel = "Finish picks"
+		}
+	}
+	return PickEmOverviewCard{
+		Show:        true,
+		WeekLabel:   label,
+		PickedCount: picked,
+		TotalGames:  total,
+		Summary:     summary,
+		ActionLabel: actionLabel,
+		Href:        fmt.Sprintf("/pickem?week=%d", activeWeek.ID),
 	}
 }
 
@@ -556,6 +609,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	var weekGames []db.Game
 	var weekOdds []db.Odds
 	var weekSlips []groupOverviewSlip
+	var pickEmPicks []db.PickEmPick
 	if activeWeek != nil {
 		page.WeekLabel = weekLabel(*activeWeek)
 		dbStart := time.Now()
@@ -572,6 +626,15 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		AddDBTiming(ctx, time.Since(dbStart))
+		if len(weekGames) > 0 {
+			dbStart = time.Now()
+			pickEmPicks, err = h.deps.Store.PickEmPicksForGroupWeek(ctx, group.ID, activeWeek.ID)
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			AddDBTiming(ctx, time.Since(dbStart))
+		}
 		weekSlips = make([]groupOverviewSlip, 0, len(groupSlips))
 		hasLegs := false
 		for _, slip := range groupSlips {
@@ -653,6 +716,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		WeekSlips:    weekSlips,
 		WeekGames:    weekGames,
 		WeekOdds:     weekOdds,
+		PickEmPicks:  pickEmPicks,
 		RecentSlips:  recentSlips,
 		RecordSeason: recordSeason,
 		GradedSlips:  gradedSlips,

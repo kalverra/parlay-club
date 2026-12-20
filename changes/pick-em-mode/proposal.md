@@ -1,6 +1,6 @@
 ---
 slug: pick-em-mode
-status: designed
+status: implementing
 created: "2026-12-20"
 accepted_by:
     - Adam Hamrick

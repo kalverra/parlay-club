@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -12,13 +13,23 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/pickem"
 	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/replay"
+)
+
+const (
+	recordModeParlays = "parlays"
+	recordModePickEm  = "pickem"
 )
 
 // RecordPage is the season Record Book screen.
 type RecordPage struct {
 	Page
+	Mode          string
+	IsPickEm      bool
+	HasPickEm     bool
+	PickEm        PickEmRecordView
 	GroupName     string
 	Season        int
 	Seasons       []SeasonOption
@@ -37,6 +48,82 @@ type RecordPage struct {
 	Leaderboard   []RecordMemberView
 	Transparency  RecordTransparencyView
 	Slips         []RecordSlipView
+}
+
+// PickEmRecordView holds the Pick-Em season Record Book section rendered when
+// GET /record?mode=pickem is active.
+type PickEmRecordView struct {
+	Record      string
+	TotalPicks  int
+	WinPct      string
+	WeeksPlayed int
+	Members     int
+	Leaderboard []PickEmMemberView
+	WeeklyRows  []PickEmWeekView
+}
+
+// PickEmMemberView is one member's row on the Pick-Em leaderboard or profile.
+type PickEmMemberView struct {
+	UserID      int64
+	Rank        int
+	Name        string
+	Avatar      User
+	Record      string
+	TotalPicks  int
+	Decided     int
+	WinPct      string
+	Qualified   bool
+	WeeksPlayed int
+	Streak      string
+	StreakPos   bool
+	StreakNeg   bool
+	LongestWin  int
+	LongestLoss int
+}
+
+// PickEmWeekView is one week's Pick-Em breakdown across group members.
+type PickEmWeekView struct {
+	Label      string
+	Record     string
+	WinPct     string
+	TopPickers string
+	Members    []PickEmWeekMemberView
+}
+
+// PickEmWeekMemberView is one member's graded record in a single Pick-Em week.
+type PickEmWeekMemberView struct {
+	UserID    int64
+	Name      string
+	Record    string
+	TopPicker bool
+}
+
+// PickEmMemberWeekView groups one member's graded Pick-Em picks for a week.
+type PickEmMemberWeekView struct {
+	Label  string
+	Record string
+	WinPct string
+	Picks  []PickEmMemberPickView
+}
+
+// PickEmMemberPickView is one graded Pick-Em pick in a member's pick history.
+type PickEmMemberPickView struct {
+	GameID       string
+	AwayTeam     string
+	HomeTeam     string
+	AwayLogo     string
+	HomeLogo     string
+	HasGame      bool
+	HasScore     bool
+	AwayScore    *int
+	HomeScore    *int
+	KickoffISO   string
+	KickoffLabel string
+	PickedTeam   string
+	PickedAway   bool
+	PickedHome   bool
+	Result       string
+	ResultClass  string
 }
 
 // RecordTransparencyView is the "How the grades held up" section on GET /record.
@@ -157,12 +244,16 @@ type RecordTagView struct {
 // RecordMemberPage is the member bet history screen at GET /record/members/{id}.
 type RecordMemberPage struct {
 	Page
-	GroupName string
-	Season    int
-	Seasons   []SeasonOption
-	HasGroup  bool
-	Member    RecordMemberView
-	Bets      []RecordMemberBetView
+	Mode         string
+	IsPickEm     bool
+	GroupName    string
+	Season       int
+	Seasons      []SeasonOption
+	HasGroup     bool
+	Member       RecordMemberView
+	Bets         []RecordMemberBetView
+	PickEmMember PickEmMemberView
+	PickEmWeeks  []PickEmMemberWeekView
 }
 
 // RecordMemberBetView is one graded leg in a member's season bet history.
@@ -201,17 +292,43 @@ type recordSeasonData struct {
 	transparency record.TransparencySummary
 }
 
+type pickEmRecordSeasonData struct {
+	season     int
+	allSeasons []int
+	users      []db.User
+	rec        pickem.Record
+}
+
+func resolveRecordMode(r *http.Request) string {
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("mode")), recordModePickEm) {
+		return recordModePickEm
+	}
+	return recordModeParlays
+}
+
 // recordBook renders the active group's season Record Book at GET /record?season=.
+// Pass ?mode=pickem to view the straight-up Pick-Em standings instead of parlays.
 func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
+	mode := resolveRecordMode(r)
+	isPickEm := mode == recordModePickEm
 	page := h.pageWithTab(r, "Record Book", TabRecord)
 	if h.deps.Store == nil {
-		h.renderPage(w, "record", RecordPage{Page: page})
+		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsPickEm: isPickEm})
 		return
 	}
 
 	group, ok := h.group(r.Context())
 	if !ok {
-		h.renderPage(w, "record", RecordPage{Page: page})
+		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsPickEm: isPickEm})
+		return
+	}
+
+	if isPickEm {
+		loaded, ok := h.loadPickEmRecordSeasonData(w, r, group.ID)
+		if !ok {
+			return
+		}
+		h.renderPage(w, "record", buildPickEmRecordPage(page, group, loaded))
 		return
 	}
 
@@ -221,11 +338,13 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := buildRecordPage(page, group, loaded)
+	data.Mode = mode
 	h.renderPage(w, "record", data)
 }
 
 // recordMember renders one group member's season summary, tags, and newest-first
-// graded leg history at GET /record/members/{id}?season=.
+// graded leg history (or Pick-Em pick history when ?mode=pickem) at
+// GET /record/members/{id}?season=.
 func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	userID, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -243,6 +362,22 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	mode := resolveRecordMode(r)
+	if mode == recordModePickEm {
+		loaded, ok := h.loadPickEmRecordSeasonData(w, r, group.ID)
+		if !ok {
+			return
+		}
+		targetUser, found := findUserByID(loaded.users, userID)
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		page := h.pageWithTab(r, targetUser.Name+" · Pick-Em Record", TabRecord)
+		h.renderPage(w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, loaded))
+		return
+	}
+
 	loaded, ok := h.loadRecordSeasonData(w, r, group.ID)
 	if !ok {
 		return
@@ -256,7 +391,93 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 
 	page := h.pageWithTab(r, targetUser.Name+" · Record Book", TabRecord)
 	data := buildRecordMemberPage(page, group, targetUser, loaded)
+	data.Mode = mode
 	h.renderPage(w, "record-member", data)
+}
+
+func (h *slipHandlers) loadPickEmRecordSeasonData(
+	w http.ResponseWriter,
+	r *http.Request,
+	groupID int64,
+) (*pickEmRecordSeasonData, bool) {
+	ctx := r.Context()
+	allSeasons, err := h.deps.Store.PickEmSeasonsForGroup(ctx, groupID)
+	if err != nil {
+		h.serverError(w, err)
+		return nil, false
+	}
+
+	selectedSeason, ok := h.resolveRecordSeason(w, r, allSeasons, allSeasons)
+	if !ok {
+		return nil, false
+	}
+
+	picks, err := h.deps.Store.PickEmPicksForGroupSeason(ctx, groupID, selectedSeason)
+	if err != nil {
+		h.serverError(w, err)
+		return nil, false
+	}
+
+	users, err := h.deps.Store.Members(ctx, groupID)
+	if err != nil {
+		h.serverError(w, err)
+		return nil, false
+	}
+	userSeen := make(map[int64]struct{}, len(users))
+	for _, u := range users {
+		userSeen[u.ID] = struct{}{}
+	}
+
+	gameIDSet := make(map[string]struct{}, len(picks))
+	gameIDs := make([]string, 0, len(picks))
+	for _, item := range picks {
+		if _, exists := gameIDSet[item.Pick.GameID]; !exists {
+			gameIDSet[item.Pick.GameID] = struct{}{}
+			gameIDs = append(gameIDs, item.Pick.GameID)
+		}
+		if _, exists := userSeen[item.Pick.UserID]; !exists {
+			userSeen[item.Pick.UserID] = struct{}{}
+			u, err := h.deps.Store.UserByID(ctx, item.Pick.UserID)
+			if err != nil {
+				if !errors.Is(err, db.ErrUserNotFound) {
+					h.serverError(w, err)
+					return nil, false
+				}
+				continue
+			}
+			users = append(users, u)
+		}
+	}
+
+	var games []db.Game
+	if len(gameIDs) > 0 {
+		gamesMap, err := h.deps.Store.GamesByIDs(ctx, gameIDs)
+		if err != nil {
+			h.serverError(w, err)
+			return nil, false
+		}
+		games = make([]db.Game, 0, len(gamesMap))
+		for _, g := range gamesMap {
+			games = append(games, g)
+		}
+	}
+
+	pickEmMembers := make([]pickem.Member, 0, len(users))
+	for _, u := range users {
+		pickEmMembers = append(pickEmMembers, pickem.Member{
+			ID:          u.ID,
+			Name:        u.Name,
+			AvatarColor: string(u.AvatarColor),
+		})
+	}
+
+	rec := pickem.BuildRecord(selectedSeason, picks, games, pickEmMembers)
+	return &pickEmRecordSeasonData{
+		season:     selectedSeason,
+		allSeasons: allSeasons,
+		users:      users,
+		rec:        rec,
+	}, true
 }
 
 func (h *slipHandlers) loadRecordSeasonData(
@@ -865,6 +1086,172 @@ func formatUnits(value float64) string {
 		return "0.00u"
 	}
 	return fmt.Sprintf("%+.2fu", value)
+}
+
+func buildPickEmRecordPage(
+	page Page,
+	group db.Group,
+	loaded *pickEmRecordSeasonData,
+) RecordPage {
+	view := buildPickEmRecordView(loaded.rec, loaded.users)
+	return RecordPage{
+		Page:      page,
+		Mode:      recordModePickEm,
+		IsPickEm:  true,
+		HasPickEm: loaded.rec.GroupTotals.TotalPicks > 0,
+		PickEm:    view,
+		GroupName: group.Name,
+		Season:    loaded.season,
+		Seasons:   buildSeasonOptions(loaded.allSeasons, loaded.season),
+		HasGroup:  true,
+	}
+}
+
+func buildPickEmRecordView(rec pickem.Record, users []db.User) PickEmRecordView {
+	userByID := make(map[int64]db.User, len(users))
+	for _, u := range users {
+		userByID[u.ID] = u
+	}
+
+	leaderboard := make([]PickEmMemberView, 0, len(rec.Leaderboard))
+	for i, row := range rec.Leaderboard {
+		u, ok := userByID[row.UserID]
+		if !ok {
+			u = db.User{ID: row.UserID, Name: row.Name, AvatarColor: db.AvatarColor(row.AvatarColor)}
+		}
+		leaderboard = append(leaderboard, buildPickEmMemberView(i+1, u, row))
+	}
+
+	weeklyRows := make([]PickEmWeekView, 0, len(rec.WeeklyRows))
+	for _, wk := range rec.WeeklyRows {
+		memberRows := make([]PickEmWeekMemberView, 0, len(wk.Members))
+		for _, m := range wk.Members {
+			memberRows = append(memberRows, PickEmWeekMemberView{
+				UserID:    m.UserID,
+				Name:      m.Name,
+				Record:    formatRecordWLP(m.Wins, m.Losses, m.Pushes),
+				TopPicker: m.TopPicker,
+			})
+		}
+		weeklyRows = append(weeklyRows, PickEmWeekView{
+			Label:      wk.Label,
+			Record:     formatRecordWLP(wk.Totals.Wins, wk.Totals.Losses, wk.Totals.Pushes),
+			WinPct:     formatPctPtr(wk.Totals.WinPct, false),
+			TopPickers: strings.Join(wk.TopPickers, ", "),
+			Members:    memberRows,
+		})
+	}
+
+	return PickEmRecordView{
+		Record:      formatRecordWLP(rec.GroupTotals.Wins, rec.GroupTotals.Losses, rec.GroupTotals.Pushes),
+		TotalPicks:  rec.GroupTotals.TotalPicks,
+		WinPct:      formatPctPtr(rec.GroupTotals.WinPct, false),
+		WeeksPlayed: len(rec.WeeklyRows),
+		Members:     len(rec.Leaderboard),
+		Leaderboard: leaderboard,
+		WeeklyRows:  weeklyRows,
+	}
+}
+
+func buildPickEmMemberView(rank int, u db.User, row pickem.MemberRow) PickEmMemberView {
+	return PickEmMemberView{
+		UserID:      row.UserID,
+		Rank:        rank,
+		Name:        row.Name,
+		Avatar:      NewUser(u),
+		Record:      formatRecordWLP(row.Wins, row.Losses, row.Pushes),
+		TotalPicks:  row.TotalPicks,
+		Decided:     row.Decided,
+		WinPct:      formatPctPtr(row.WinPct, false),
+		Qualified:   row.WinPct != nil,
+		WeeksPlayed: row.WeeksPlayed,
+		Streak:      formatPickEmStreak(row.CurrentStreak),
+		StreakPos:   row.CurrentStreak > 0,
+		StreakNeg:   row.CurrentStreak < 0,
+		LongestWin:  row.LongestWin,
+		LongestLoss: row.LongestLoss,
+	}
+}
+
+func buildPickEmRecordMemberPage(
+	page Page,
+	group db.Group,
+	targetUser db.User,
+	loaded *pickEmRecordSeasonData,
+) RecordMemberPage {
+	memberView := PickEmMemberView{
+		UserID: targetUser.ID,
+		Name:   targetUser.Name,
+		Avatar: NewUser(targetUser),
+		Record: "0-0",
+		WinPct: "–",
+		Streak: "–",
+	}
+	for i, row := range loaded.rec.Leaderboard {
+		if row.UserID == targetUser.ID {
+			memberView = buildPickEmMemberView(i+1, targetUser, row)
+			break
+		}
+	}
+
+	history := loaded.rec.MemberHistory[targetUser.ID]
+	weeks := make([]PickEmMemberWeekView, 0, len(history))
+	for _, wk := range history {
+		picks := make([]PickEmMemberPickView, 0, len(wk.Picks))
+		for _, item := range wk.Picks {
+			pv := PickEmMemberPickView{
+				GameID:      item.Pick.GameID,
+				HasGame:     item.HasGame,
+				PickedTeam:  item.PickedTeam,
+				Result:      string(item.Result),
+				ResultClass: resultClass(string(item.Result)),
+			}
+			if item.HasGame {
+				pv.AwayTeam = item.Game.AwayTeam
+				pv.HomeTeam = item.Game.HomeTeam
+				pv.AwayLogo = db.StringValue(item.Game.AwayLogo)
+				pv.HomeLogo = db.StringValue(item.Game.HomeLogo)
+				pv.AwayScore = item.Game.AwayScore
+				pv.HomeScore = item.Game.HomeScore
+				pv.HasScore = item.Game.AwayScore != nil && item.Game.HomeScore != nil
+				pv.KickoffISO = item.Game.Kickoff.UTC().Format("2006-01-02T15:04:05Z")
+				pv.KickoffLabel = item.Game.Kickoff.In(eastern).Format("Mon Jan 2, 3:04 PM") + " ET"
+				pv.PickedAway = item.PickedTeam == item.Game.AwayTeam
+				pv.PickedHome = item.PickedTeam == item.Game.HomeTeam
+			}
+			picks = append(picks, pv)
+		}
+		weeks = append(weeks, PickEmMemberWeekView{
+			Label:  wk.Label,
+			Record: formatRecordWLP(wk.Totals.Wins, wk.Totals.Losses, wk.Totals.Pushes),
+			WinPct: formatPctPtr(wk.Totals.WinPct, false),
+			Picks:  picks,
+		})
+	}
+
+	return RecordMemberPage{
+		Page:         page,
+		Mode:         recordModePickEm,
+		IsPickEm:     true,
+		GroupName:    group.Name,
+		Season:       loaded.season,
+		Seasons:      buildSeasonOptions(loaded.allSeasons, loaded.season),
+		HasGroup:     true,
+		Member:       RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
+		PickEmMember: memberView,
+		PickEmWeeks:  weeks,
+	}
+}
+
+func formatPickEmStreak(streak int) string {
+	switch {
+	case streak > 0:
+		return fmt.Sprintf("W%d", streak)
+	case streak < 0:
+		return fmt.Sprintf("L%d", -streak)
+	default:
+		return "–"
+	}
 }
 
 func formatSignedMoney(value float64) string {

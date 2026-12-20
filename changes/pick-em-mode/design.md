@@ -8,7 +8,7 @@
   explicit opt-in `POST /pickem/to-slip` bridge that turns chosen upcoming picks into a one-off custom slip. Reusing
   `slips` and `legs` with a Pick-Em flag was ruled out because slips carry leg caps, group-wide finalization, combined
   odds, export, and Record Book payout accounting that do not apply to casual straight-up picks.
-- **Touches:** `internal/db` (migration `0039_pickem.sql` and `pickem.go`), `internal/pickem` (new package),
+- **Touches:** `internal/db` (migration `0040_pickem.sql` and `pickem.go`), `internal/pickem` (new package),
   `internal/refresh/grade.go` (auto-grade pending Pick-Em picks on `FINAL` games), `internal/web` (`page.go`,
   `routes.go`, `home.go`, `record.go`, new `pickem.go`), `web/templates` (`pickem.html`, `week.html`, `record.html`,
   `record_member.html`), `GLOSSARY.md`, and `docs/` (`concepts/pick-em.md`, `concepts/record-book.md`,
@@ -104,7 +104,7 @@ flowchart LR
 
 ### Data model
 
-Migration `0039_pickem.sql` adds one table, `pickem_picks`, scoped to `(group_id, game_id, user_id)`:
+Migration `0040_pickem.sql` adds one table, `pickem_picks`, scoped to `(group_id, game_id, user_id)`:
 
 ```mermaid
 erDiagram
@@ -217,7 +217,7 @@ sequenceDiagram
 ## Verification
 
 - Standard unit, race, and lint checks: `go test -race ./...` and `golangci-lint run ./...`.
-- **Store & grading integration:** Migration `0039_pickem.sql` applies cleanly on fresh and migrated SQLite databases;
+- **Store & grading integration:** Migration `0040_pickem.sql` applies cleanly on fresh and migrated SQLite databases;
   upserting, switching, and deleting picks respects `(group_id, game_id, user_id)` uniqueness; `syncGrade` grades `WON`,
   `LOST`, and tied `PUSH` picks on `FINAL` games without issuing any HTTP calls and leaves `SCHEDULED`/`LIVE` picks
   `PENDING`.
@@ -257,11 +257,11 @@ Complexity: low (pattern-following SQLite migration, store CRUD, pure grading lo
 Risk: medium (adds a persistent SQLite table and modifies `refresh.syncGrade`, though isolated from parlay tables and
 verified by store and refresh tests)
 
-- [ ] Add migration `internal/db/migrations/0039_pickem.sql` (`pickem_picks` table and indexes) and
+- [x] Add migration `internal/db/migrations/0039_pickem.sql` (`pickem_picks` table and indexes) and
       `internal/db/pickem.go` store methods (`UpsertPickEmPick`, `DeletePickEmPick`, `PickEmPicksForGroupWeek`,
       `PickEmPicksForGroupSeason`, `PickEmSeasonsForGroup`, `PendingPickEmOnFinalGames`, `GradePickEmPicks`) with store
       tests. Update `docs/reference/schema.md`.
-- [ ] Create `internal/pickem` with pure kickoff-lock checks (`CanEdit`, `ErrPickLocked`) and straight-up grading
+- [x] Create `internal/pickem` with pure kickoff-lock checks (`CanEdit`, `ErrPickLocked`) and straight-up grading
   (`GradePick`), and extend `internal/refresh/grade.go` (`gradeSource` / `syncGrade`) to auto-grade pending
   `pickem_picks` on `FINAL` games with zero external API calls, covered by unit and refresh tests.
 
@@ -273,11 +273,11 @@ post-kickoff group pick reveal, and navigation)
 Risk: medium (introduces new interactive HTML/HTMX routes and access/lock boundaries whose visual layout is only
 partially exercised by handler tests)
 
-- [ ] Add `TabPickEm` (`Pick-Em`, `/pickem`) to `internal/web/page.go` and implement `internal/web/pickem.go` +
+- [x] Add `TabPickEm` (`Pick-Em`, `/pickem`) to `internal/web/page.go` and implement `internal/web/pickem.go` +
       `web/templates/pickem.html` for `GET /pickem`, `PUT /pickem/picks`, and `DELETE /pickem/picks/{gameID}` with
       inline cached game lines, weather badges, one-tap Away/Home selection, per-game kickoff lock, post-kickoff group
       pick reveals, and zero odds API calls, with handler tests.
-- [ ] Add a compact Pick-Em summary card to `/groups/{id}/week` (`internal/web/home.go`, `web/templates/week.html`)
+- [x] Add a compact Pick-Em summary card to `/groups/{id}/week` (`internal/web/home.go`, `web/templates/week.html`)
   linking to `/pickem`, with overview handler tests. Add `Pick-Em` to `GLOSSARY.md` and document the flow in
   `docs/concepts/pick-em.md` and `docs/reference/routes.md`.
 
@@ -289,10 +289,10 @@ Complexity: medium (pure season leaderboard, streak, and weekly aggregation in `
 Risk: low (read-only queries and pure aggregation with thorough unit and handler tests; parlay Record Book calculations
 remain untouched)
 
-- [ ] Implement pure `pickem.BuildRecord` in `internal/pickem` computing group totals, member leaderboard (`Wins`,
+- [x] Implement pure `pickem.BuildRecord` in `internal/pickem` computing group totals, member leaderboard (`Wins`,
   `Losses`, `Pushes`, `WinPct`, streaks, weeks played), weekly breakdowns, and per-member pick history, with
   table-driven unit tests.
-- [ ] Add a **Parlays | Pick-Em** toggle (`?mode=pickem`) to `GET /record` and `GET /record/members/{id}`
+- [x] Add a **Parlays | Pick-Em** toggle (`?mode=pickem`) to `GET /record` and `GET /record/members/{id}`
   (`internal/web/record.go`, `web/templates/record.html`, `web/templates/record_member.html`) and link to it from
   `/pickem`, with handler tests verifying parlay Record Book isolation. Update `docs/concepts/record-book.md`.
 
@@ -304,8 +304,23 @@ ML odds while keeping betting opt-in)
 Risk: medium (writes to `slips` and `legs` tables via the slip service; edge cases around kicked-off games, leg caps,
 and duplicate slip names require handler integration tests)
 
-- [ ] Add the opt-in **"Build parlay slip"** dialog on `/pickem` and `POST /pickem/to-slip` in `internal/web/pickem.go`
+- [x] Add the opt-in **"Build parlay slip"** dialog on `/pickem` and `POST /pickem/to-slip` in `internal/web/pickem.go`
       to create an `OPEN` one-off custom slip with `ML` legs for 1–5 selected upcoming Pick-Em picks priced from cached
       odds (defaulting to `-110` when unpriced) and redirect to `/slips/{id}`, with handler tests for valid creation,
       duplicate naming, kicked-off game rejection, and invalid counts. Update `docs/concepts/pick-em.md` and
       `docs/reference/routes.md`.
+
+## Reviews
+
+- [ ] Final review: agy@gemini-4-neon-medium ||||||| ed4e4afd8f0b8c76eda78c98076bd720909dc644 =======
+- **Touches:** `internal/db` (migration `0039_pickem.sql` and `pickem.go`), `internal/pickem` (new package),
+  `internal/refresh/grade.go` (auto-grade pending Pick-Em picks on `FINAL` games), `internal/web` (`page.go`,
+  `routes.go`, `home.go`, `record.go`, new `pickem.go`), `web/templates` (`pickem.html`, `week.html`, `record.html`,
+  `record_member.html`), `GLOSSARY.md`, and `docs/` (`concepts/pick-em.md`, `concepts/record-book.md`,
+  `reference/routes.md`, `reference/schema.md`). Existing parlay slip math, analyzer grading, replay cache, live
+  progress, parlay Record Book stats, and metered odds sync paths must not change.
+- **Done when:** A group member can open `/pickem` on a phone, see cached spread/total/moneyline and weather on every
+  game card, tap to pick/switch/clear straight-up winners with instant HTMX swaps, see picks lock per game at kickoff
+  and reveal groupmates' picks, watch `FINAL` games auto-grade picks with zero external API calls, track season
+  standings and streaks under `/record?mode=pickem`, and optionally turn 1–5 upcoming picks into an open parlay slip
+  without affecting casual play.

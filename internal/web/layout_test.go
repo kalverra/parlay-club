@@ -22,11 +22,12 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 		Groups: []webui.GroupOption{{ID: 7, Name: "Sunday Parlay Club", Current: true}},
 	})
 
-	for _, label := range []string{"Groups", "This week", "Research", "Record Book"} {
+	for _, label := range []string{"Groups", "This week", "Pick-Em", "Research", "Record Book"} {
 		assert.Contains(t, out, ">"+label+"</a")
 	}
 	assert.NotContains(t, out, ">Docs</a")
 
+	assert.Contains(t, out, `href="/pickem"`, "the Pick-Em tab links to /pickem")
 	assert.Contains(t, out, `href="/research"`, "the Research tab links to the explorer")
 
 	assert.Contains(t, out, "grid-flow-col auto-cols-fr", "the bar shares width across however many tabs exist")

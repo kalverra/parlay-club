@@ -466,3 +466,145 @@ func TestGradeSourceInvalidatesReplayCache(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, reportAfter.Slips, 1)
 }
+
+func TestGradeSourcePickEmAutoGradeZeroAPI(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 11, 8, 21, 0, 0, 0, time.UTC)
+	store := openTestStore(t)
+
+	ada, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	bob, err := store.CreateUserWithIdentity(ctx, "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, ada.ID, "Sunday Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, bob.ID, group.InviteToken)
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+
+	finalWin := storedGame(week.ID, now.Add(-4*time.Hour))
+	finalWin.ID = "401773001"
+	finalWin.Status = db.GameFinal
+	finalWin.HomeScore = new(27)
+	finalWin.AwayScore = new(20)
+	finalWin, err = store.UpsertGame(ctx, finalWin)
+	require.NoError(t, err)
+
+	finalTie := storedGame(week.ID, now.Add(-4*time.Hour))
+	finalTie.ID = "401773002"
+	finalTie.HomeTeam = "KC"
+	finalTie.AwayTeam = "LAC"
+	finalTie.Status = db.GameFinal
+	finalTie.HomeScore = new(20)
+	finalTie.AwayScore = new(20)
+	finalTie, err = store.UpsertGame(ctx, finalTie)
+	require.NoError(t, err)
+
+	liveGame := storedGame(week.ID, now.Add(-time.Hour))
+	liveGame.ID = "401773003"
+	liveGame.HomeTeam = "SF"
+	liveGame.AwayTeam = "SEA"
+	liveGame.Status = db.GameLive
+	liveGame.HomeScore = new(14)
+	liveGame.AwayScore = new(7)
+	liveGame, err = store.UpsertGame(ctx, liveGame)
+	require.NoError(t, err)
+
+	schedGame := storedGame(week.ID, now.Add(2*time.Hour))
+	schedGame.ID = "401773004"
+	schedGame.HomeTeam = "DAL"
+	schedGame.AwayTeam = "PHI"
+	schedGame.Status = db.GameScheduled
+	schedGame, err = store.UpsertGame(ctx, schedGame)
+	require.NoError(t, err)
+
+	// Ada picks BUF (WIN), KC (PUSH), SF (LIVE -> PENDING), DAL (SCHEDULED -> PENDING).
+	// Bob picks MIA (LOST).
+	_, err = store.UpsertPickEmPick(
+		ctx,
+		group.ID,
+		week.ID,
+		finalWin.ID,
+		ada.ID,
+		finalWin.HomeTeam,
+		now.Add(-5*time.Hour),
+	)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(
+		ctx,
+		group.ID,
+		week.ID,
+		finalWin.ID,
+		bob.ID,
+		finalWin.AwayTeam,
+		now.Add(-5*time.Hour),
+	)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(
+		ctx,
+		group.ID,
+		week.ID,
+		finalTie.ID,
+		ada.ID,
+		finalTie.HomeTeam,
+		now.Add(-5*time.Hour),
+	)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(
+		ctx,
+		group.ID,
+		week.ID,
+		liveGame.ID,
+		ada.ID,
+		liveGame.HomeTeam,
+		now.Add(-2*time.Hour),
+	)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(
+		ctx,
+		group.ID,
+		week.ID,
+		schedGame.ID,
+		ada.ID,
+		schedGame.HomeTeam,
+		now.Add(-time.Hour),
+	)
+	require.NoError(t, err)
+
+	box := &fakeBoxScoreClient{
+		fn: func(string) (espn.BoxScore, error) {
+			return espn.BoxScore{}, errors.New("unexpected boxscore call")
+		},
+	}
+	svc := New(Deps{
+		Store:    store,
+		BoxScore: box,
+		Now:      func() time.Time { return now },
+		Logger:   zerolog.Nop(),
+	})
+
+	require.NoError(t, svc.RunOnce(ctx))
+	assert.Equal(t, int32(0), box.calls.Load(), "pick-em auto-grading must not fetch box scores")
+
+	picks, err := store.PickEmPicksForGroupWeek(ctx, group.ID, week.ID)
+	require.NoError(t, err)
+	require.Len(t, picks, 5)
+
+	got := make(map[string]parlay.Result, len(picks))
+	for _, p := range picks {
+		key := fmt.Sprintf("%s:%d", p.GameID, p.UserID)
+		got[key] = p.Result
+	}
+	assert.Equal(t, parlay.Won, got[fmt.Sprintf("%s:%d", finalWin.ID, ada.ID)])
+	assert.Equal(t, parlay.Lost, got[fmt.Sprintf("%s:%d", finalWin.ID, bob.ID)])
+	assert.Equal(t, parlay.Push, got[fmt.Sprintf("%s:%d", finalTie.ID, ada.ID)])
+	assert.Equal(t, parlay.Pending, got[fmt.Sprintf("%s:%d", liveGame.ID, ada.ID)])
+	assert.Equal(t, parlay.Pending, got[fmt.Sprintf("%s:%d", schedGame.ID, ada.ID)])
+
+	// Re-run does zero work and hits no external clients.
+	require.NoError(t, svc.RunOnce(ctx))
+	assert.Equal(t, int32(0), box.calls.Load())
+}

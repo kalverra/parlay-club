@@ -2,12 +2,13 @@
 <section class="space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <a
-      href="/record?season={{.Season}}"
+      href="/record?{{if .IsPickEm}}mode=pickem&{{end}}season={{.Season}}"
       class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
     >&larr; Record Book</a>
 
     {{if .Seasons}}
       <form method="get" action="/record/members/{{.Member.UserID}}" class="flex items-center gap-2">
+        {{if .IsPickEm}}<input type="hidden" name="mode" value="pickem">{{end}}
         <label for="record-member-season" class="sr-only">Season</label>
         <select
           id="record-member-season"
@@ -31,6 +32,134 @@
       </form>
     {{end}}
   </div>
+
+  <nav
+    class="inline-flex rounded-lg border border-line bg-surface-2 p-0.5 text-xs font-medium"
+    aria-label="Record Book mode"
+    data-record-mode-toggle
+  >
+    <a
+      href="/record/members/{{.Member.UserID}}{{if gt .Season 0}}?season={{.Season}}{{end}}"
+      class="rounded-md px-3 py-1.5 transition {{if not .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+      {{if not .IsPickEm}}aria-current="true"{{end}}
+    >Parlays</a>
+    <a
+      href="/record/members/{{.Member.UserID}}?mode=pickem{{if gt .Season 0}}&season={{.Season}}{{end}}"
+      class="rounded-md px-3 py-1.5 transition {{if .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+      {{if .IsPickEm}}aria-current="true"{{end}}
+    >Pick-Em</a>
+  </nav>
+
+  {{if .IsPickEm}}
+    <div class="ui-card p-4 space-y-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          {{template "avatar" .PickEmMember.Avatar}}
+          <div class="min-w-0">
+            <h1 class="truncate text-xl font-semibold text-ink">{{.PickEmMember.Name}}</h1>
+            {{if .HasGroup}}
+              <p class="text-sm text-ink-muted">
+                {{.GroupName}} &middot; {{.Season}} Pick-Em
+              </p>
+            {{end}}
+          </div>
+        </div>
+        {{if gt .PickEmMember.Rank 0}}
+          <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink-muted">
+            #{{.PickEmMember.Rank}}
+          </span>
+        {{end}}
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Record</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEmMember.Record}}</p>
+        <p class="mt-0.5 text-xs text-ink-subtle">
+          {{.PickEmMember.TotalPicks}} graded pick{{if ne .PickEmMember.TotalPicks 1}}s{{end}}
+        </p>
+      </div>
+
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Win %</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums {{if .PickEmMember.Qualified}}text-ink{{else}}text-ink-muted{{end}}">
+          {{.PickEmMember.WinPct}}
+        </p>
+        <p class="mt-0.5 text-xs text-ink-subtle">6+ decided to qualify</p>
+      </div>
+
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Streak</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums {{if .PickEmMember.StreakPos}}text-positive-ink{{else if .PickEmMember.StreakNeg}}text-danger-ink{{else}}text-ink-muted{{end}}">
+          {{.PickEmMember.Streak}}
+        </p>
+        <p class="mt-0.5 text-xs text-ink-subtle">Best W{{.PickEmMember.LongestWin}} / L{{.PickEmMember.LongestLoss}}</p>
+      </div>
+
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Weeks</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEmMember.WeeksPlayed}}</p>
+        <p class="mt-0.5 text-xs text-ink-subtle">Played this season</p>
+      </div>
+    </div>
+
+    <div class="space-y-3" data-pickem-history>
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 class="text-base font-semibold">Pick-Em history</h2>
+        <p class="text-xs text-page-muted">Newest graded weeks first</p>
+      </div>
+
+      {{if not .PickEmWeeks}}
+        <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+          No graded Pick-Em picks for {{.PickEmMember.Name}} in the {{.Season}} season.
+        </p>
+      {{else}}
+        <div class="space-y-4">
+          {{range .PickEmWeeks}}
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
+                <span class="font-mono text-xs tabular-nums text-ink-muted">{{.Record}} ({{.WinPct}})</span>
+              </div>
+              <div class="space-y-2">
+                {{range .Picks}}
+                  <div class="ui-card p-3 flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0 space-y-1">
+                      {{if .HasGame}}
+                        <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
+                          <span class="inline-flex items-center gap-1.5 {{if .PickedAway}}text-accent{{end}}">
+                            {{template "team-logo" (dict "URL" .AwayLogo "Fallback" .AwayTeam "Size" "h-5 w-5")}}
+                            <span>{{.AwayTeam}}</span>
+                            {{if .HasScore}}<span class="font-mono tabular-nums">{{.AwayScore}}</span>{{end}}
+                          </span>
+                          <span class="text-xs font-normal text-ink-subtle">@</span>
+                          <span class="inline-flex items-center gap-1.5 {{if .PickedHome}}text-accent{{end}}">
+                            {{template "team-logo" (dict "URL" .HomeLogo "Fallback" .HomeTeam "Size" "h-5 w-5")}}
+                            <span>{{.HomeTeam}}</span>
+                            {{if .HasScore}}<span class="font-mono tabular-nums">{{.HomeScore}}</span>{{end}}
+                          </span>
+                        </div>
+                        <p class="text-xs text-ink-muted">
+                          Picked <span class="font-semibold text-ink">{{.PickedTeam}}</span>
+                          {{if .KickoffLabel}}
+                            &middot; <time datetime="{{.KickoffISO}}" data-local-time>{{.KickoffLabel}}</time>
+                          {{end}}
+                        </p>
+                      {{else}}
+                        <p class="text-sm font-semibold text-ink">Picked {{.PickedTeam}}</p>
+                      {{end}}
+                    </div>
+                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{.ResultClass}}">{{.Result}}</span>
+                  </div>
+                {{end}}
+              </div>
+            </div>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  {{else}}
 
   <div class="ui-card p-4 space-y-3">
     <div class="flex items-center justify-between gap-3">
@@ -169,6 +298,8 @@
       </div>
     {{end}}
   </div>
+
+  {{end}}
 
   {{template "tag-explain-dialog"}}
 </section>

@@ -5,7 +5,7 @@ type: reference
 summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the API archive.
 tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, reminders, cloud-tasks]
 budget:
-  max_lines: 640
+  max_lines: 660
   reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
 ---
 
@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the raw response archive
 ([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/` (versions `0001`
-through `0039`; see [Migrations](#migrations)).
+through `0040`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -48,7 +48,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 39 with every table below.
+- A fresh database ends at version 40 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -122,7 +122,9 @@ writer handle.
   and `is_alt = 0`), and adds `is_alt INTEGER NOT NULL DEFAULT 0` to `legs`.
 - `0039_eval_game_cache.sql` creates `eval_game_cache` (`game_id`, `version`, `fingerprint`, `payload_gzip`,
   `updated_at`) to cache gzipped per-game evaluation payloads for incremental snapshot rebuilds.
-- Never edit an applied file. Add `0040_name.sql` and up.
+- `0040_pickem.sql` creates `pickem_picks` (one straight-up winner pick per group, game, and user, cascading from
+  `groups`) with `(group_id, week_id)` and `(group_id, result)` indexes.
+- Never edit an applied file. Add `0041_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -160,6 +162,7 @@ writer handle.
 | `api_responses`   | One row per archived external call: source, key, redacted URL, status, time, and body hash. |
 | `eval_game_cache` | Gzipped per-game evaluation payloads keyed by `game_id`, with version and invalidation fingerprint. |
 | `eval_snapshots`  | Cached market-wide evaluation report JSON, keyed by scope with settled-data watermark and version. |
+| `pickem_picks`    | Straight-up weekly Pick-Em winner picks scoped to `(group_id, game_id, user_id)`. |
 
 ## Users and identity
 
@@ -565,6 +568,21 @@ CREATE TABLE live_prob_snapshots (
   event_note  TEXT
 );
 CREATE INDEX idx_live_prob_snapshots_slip_time ON live_prob_snapshots (slip_id, recorded_at, id);
+
+CREATE TABLE pickem_picks (
+  id          INTEGER PRIMARY KEY,
+  group_id    INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  week_id     INTEGER NOT NULL REFERENCES weeks(id),
+  game_id     TEXT NOT NULL REFERENCES games(id),
+  user_id     INTEGER NOT NULL REFERENCES users(id),
+  picked_team TEXT NOT NULL,
+  result      TEXT NOT NULL DEFAULT 'PENDING' CHECK (result IN ('PENDING', 'WON', 'LOST', 'PUSH')),
+  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  UNIQUE (group_id, game_id, user_id)
+);
+CREATE INDEX idx_pickem_picks_group_week ON pickem_picks(group_id, week_id);
+CREATE INDEX idx_pickem_picks_group_result ON pickem_picks(group_id, result);
 ```
 
 ## API archive

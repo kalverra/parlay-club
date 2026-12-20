@@ -665,3 +665,191 @@ func TestRecordBookDollarPLWithAndWithoutProtectionFee(t *testing.T) {
 		})
 	}
 }
+
+func TestRecordBookPickEmEmptyStateAndInvalidSeason(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=pickem", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `data-record-mode-toggle`)
+	assert.Contains(t, body, `href="/record?season=2026"`)
+	assert.Contains(t, body, `href="/record?mode=pickem&season=2026"`)
+	assert.Contains(t, body, "No graded Pick-Em picks yet for the 2026 season.")
+	assert.Contains(t, body, `href="/pickem"`)
+
+	bad := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		bad,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=pickem&season=abc", nil),
+	)
+	assert.Equal(t, http.StatusBadRequest, bad.Code)
+}
+
+func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	ctx := t.Context()
+
+	bob, err := f.store.CreateUserWithIdentity(ctx, "Bob", "bob-pickem-rec@example.com", "google-bob-pickem-rec", "")
+	require.NoError(t, err)
+	_, err = f.store.JoinByToken(ctx, bob.ID, f.group.InviteToken)
+	require.NoError(t, err)
+
+	outsider, err := f.store.CreateUserWithIdentity(
+		ctx,
+		"Eve",
+		"eve-pickem-rec@example.com",
+		"google-eve-pickem-rec",
+		"",
+	)
+	require.NoError(t, err)
+
+	// Graded 2025 parlay slip: 1-0-0, +1.00u.
+	wk1, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	wk2, err := f.store.UpsertWeek(ctx, 2025, 2, 2)
+	require.NoError(t, err)
+
+	slip, err := f.store.CreateSlip(
+		ctx, f.group.ID, wk1.ID, nil, "Parlay Week 1", db.SlateScopeFullWeek, 1, []int64{f.user.ID},
+	)
+	require.NoError(t, err)
+	leg, err := f.store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: f.user.ID, MarketType: "ML", Selection: "BUF ML", Odds: 100,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetLegResult(ctx, leg.ID, parlay.Won, f.user.Name))
+	require.NoError(t, f.store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
+
+	// Seed 6 final games across two weeks for Pick-Em qualification.
+	score24, score17, score20 := 24, 17, 20
+	kickoffBase := time.Date(2025, time.September, 7, 17, 0, 0, 0, time.UTC)
+	games := make([]db.Game, 0, 6)
+	for i := range 6 {
+		wk := wk1
+		if i >= 3 {
+			wk = wk2
+		}
+		homeScore, awayScore := &score24, &score17
+		if i == 5 {
+			homeScore, awayScore = &score20, &score20
+		}
+		g := db.Game{
+			ID:        fmt.Sprintf("pk-rec-g%d", i+1),
+			WeekID:    wk.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   kickoffBase.Add(time.Duration(i) * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: homeScore,
+			AwayScore: awayScore,
+		}
+		_, err = f.store.UpsertGame(ctx, g)
+		require.NoError(t, err)
+		games = append(games, g)
+	}
+
+	// Ada: 5 WON, 1 PUSH (not qualified, 5 decided). Bob: 4 WON, 2 LOST (Wait: g6 is PUSH so 3W/2L).
+	// Make Ada pick BUF on g1-g6; Bob picks KC on g1-g2, BUF on g3-g5.
+	var updates []db.PickEmGradeUpdate
+	for i, g := range games {
+		adaPick, err := f.store.UpsertPickEmPick(
+			ctx,
+			f.group.ID,
+			g.WeekID,
+			g.ID,
+			f.user.ID,
+			"BUF",
+			g.Kickoff.Add(-time.Hour),
+		)
+		require.NoError(t, err)
+		adaRes := parlay.Won
+		if i == 5 {
+			adaRes = parlay.Push
+		}
+		updates = append(updates, db.PickEmGradeUpdate{ID: adaPick.ID, Result: adaRes})
+
+		bobTeam := "BUF"
+		bobRes := parlay.Won
+		if i < 2 {
+			bobTeam = "KC"
+			bobRes = parlay.Lost
+		} else if i == 5 {
+			bobRes = parlay.Push
+		}
+		bobPick, err := f.store.UpsertPickEmPick(
+			ctx,
+			f.group.ID,
+			g.WeekID,
+			g.ID,
+			bob.ID,
+			bobTeam,
+			g.Kickoff.Add(-time.Hour),
+		)
+		require.NoError(t, err)
+		updates = append(updates, db.PickEmGradeUpdate{ID: bobPick.ID, Result: bobRes})
+	}
+	_, err = f.store.GradePickEmPicks(ctx, updates)
+	require.NoError(t, err)
+
+	// 1. Parlay Record Book must remain completely isolated from Pick-Em picks.
+	parlayRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(parlayRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
+	require.Equal(t, http.StatusOK, parlayRec.Code)
+	parlayBody := html.UnescapeString(parlayRec.Body.String())
+	assert.Contains(t, parlayBody, "1-0-0")
+	assert.Contains(t, parlayBody, "1 graded slip")
+	assert.Contains(t, parlayBody, "+1.00u")
+	assert.NotContains(t, parlayBody, "data-pickem-leaderboard")
+	assert.NotContains(t, parlayBody, "Pick-Em leaderboard")
+
+	// 2. Pick-Em Record Book shows Pick-Em stats, weekly breakdown, and no parlay slip info.
+	spy := &spyOddsRefresher{}
+	pickEmH := pickEmHandler(t, f.store, f.user, &f.group, kickoffBase.Add(48*time.Hour), spy)
+	pickEmRec := httptest.NewRecorder()
+	pickEmH.ServeHTTP(
+		pickEmRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?mode=pickem&season=2025", nil),
+	)
+	require.Equal(t, http.StatusOK, pickEmRec.Code)
+	pickEmBody := html.UnescapeString(pickEmRec.Body.String())
+	assert.Contains(t, pickEmBody, "data-pickem-leaderboard")
+	assert.Contains(t, pickEmBody, "data-pickem-weekly")
+	assert.Contains(t, pickEmBody, "8-2-2")
+	assert.Contains(t, pickEmBody, "12 graded picks")
+	assert.Contains(t, pickEmBody, "80.0%")
+	assert.Contains(t, pickEmBody, "5-0-1")
+	assert.Contains(t, pickEmBody, "3-2-1")
+	assert.Contains(t, pickEmBody, "Week 2")
+	assert.Contains(t, pickEmBody, "Week 1")
+	assert.Contains(t, pickEmBody, fmt.Sprintf(`href="/record/members/%d?mode=pickem&season=2025"`, f.user.ID))
+	assert.NotContains(t, pickEmBody, "Parlay Week 1")
+	assert.NotContains(t, pickEmBody, "Units P/L")
+	assert.Empty(t, spy.calls, "Pick-Em Record Book must not trigger metered odds calls")
+
+	// 3. Member Pick-Em history page renders member's graded picks and scores.
+	memRec := httptest.NewRecorder()
+	memURL := fmt.Sprintf("/record/members/%d?mode=pickem&season=2025", f.user.ID)
+	pickEmH.ServeHTTP(memRec, httptest.NewRequestWithContext(ctx, http.MethodGet, memURL, nil))
+	require.Equal(t, http.StatusOK, memRec.Code)
+	memBody := html.UnescapeString(memRec.Body.String())
+	assert.Contains(t, memBody, `data-pickem-history`)
+	assert.Contains(t, memBody, `href="/record?mode=pickem&season=2025"`)
+	assert.Contains(t, memBody, "5-0-1")
+	assert.Contains(t, memBody, "Picked")
+	assert.Contains(t, memBody, "BUF")
+	assert.Contains(t, memBody, "WON")
+	assert.Contains(t, memBody, "PUSH")
+	assert.Empty(t, spy.calls)
+
+	// 4. Non-member returns 404.
+	outsiderRec := httptest.NewRecorder()
+	outsiderURL := fmt.Sprintf("/record/members/%d?mode=pickem&season=2025", outsider.ID)
+	pickEmH.ServeHTTP(outsiderRec, httptest.NewRequestWithContext(ctx, http.MethodGet, outsiderURL, nil))
+	assert.Equal(t, http.StatusNotFound, outsiderRec.Code)
+}

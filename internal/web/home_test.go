@@ -1023,3 +1023,98 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 		assert.Contains(t, body, "bg-positive")
 	})
 }
+
+func TestGroupWeekShowsPickEmSummaryCard(t *testing.T) {
+	t.Parallel()
+
+	t.Run("omitted when no games exist", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newLandingFixture(t)
+		rec := fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.first.ID))
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "data-pickem-summary")
+	})
+
+	t.Run("shows prompt, partial count, and complete count for viewer only", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newLandingFixture(t)
+		now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
+		fixture.clock = func() time.Time { return now }
+		fixture.handler = fixture.build()
+
+		other, err := fixture.store.CreateUserWithIdentity(
+			t.Context(), "Ben", "ben@example.com", "google-ben", "")
+		require.NoError(t, err)
+		_, err = fixture.store.JoinByToken(t.Context(), other.ID, fixture.first.InviteToken)
+		require.NoError(t, err)
+
+		for _, g := range []db.Game{
+			{
+				ID:         "401875001",
+				WeekID:     fixture.week.ID,
+				HomeTeam:   "KC",
+				AwayTeam:   "BUF",
+				HomeName:   "Kansas City Chiefs",
+				AwayName:   "Buffalo Bills",
+				HomeESPNID: "12",
+				AwayESPNID: "2",
+				Kickoff:    now.Add(24 * time.Hour),
+				Status:     db.GameScheduled,
+				UpdatedAt:  now,
+			},
+			{
+				ID:         "401875002",
+				WeekID:     fixture.week.ID,
+				HomeTeam:   "DAL",
+				AwayTeam:   "PHI",
+				HomeName:   "Dallas Cowboys",
+				AwayName:   "Philadelphia Eagles",
+				HomeESPNID: "6",
+				AwayESPNID: "21",
+				Kickoff:    now.Add(48 * time.Hour),
+				Status:     db.GameScheduled,
+				UpdatedAt:  now,
+			},
+		} {
+			_, err := fixture.store.UpsertGame(t.Context(), g)
+			require.NoError(t, err)
+		}
+
+		// Another member's pick must not count toward the viewer's progress.
+		_, err = fixture.store.UpsertPickEmPick(
+			t.Context(), fixture.first.ID, fixture.week.ID, "401875001", other.ID, "KC", now)
+		require.NoError(t, err)
+
+		rec := fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.first.ID))
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := html.UnescapeString(rec.Body.String())
+		assert.Contains(t, body, "data-pickem-summary")
+		assert.Contains(t, body, "Make your Week 9 picks")
+		assert.Contains(t, body, "Pick games")
+		assert.Contains(t, body, fmt.Sprintf(`href="/pickem?week=%d"`, fixture.week.ID))
+
+		// One pick by the viewer.
+		_, err = fixture.store.UpsertPickEmPick(
+			t.Context(), fixture.first.ID, fixture.week.ID, "401875001", fixture.user.ID, "BUF", now)
+		require.NoError(t, err)
+
+		rec = fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.first.ID))
+		require.Equal(t, http.StatusOK, rec.Code)
+		body = html.UnescapeString(rec.Body.String())
+		assert.Contains(t, body, "1 of 2 picked")
+		assert.Contains(t, body, "Finish picks")
+
+		// Both games picked by the viewer.
+		_, err = fixture.store.UpsertPickEmPick(
+			t.Context(), fixture.first.ID, fixture.week.ID, "401875002", fixture.user.ID, "PHI", now)
+		require.NoError(t, err)
+
+		rec = fixture.get(t, fmt.Sprintf("/groups/%d/week", fixture.first.ID))
+		require.Equal(t, http.StatusOK, rec.Code)
+		body = html.UnescapeString(rec.Body.String())
+		assert.Contains(t, body, "2 of 2 picked")
+		assert.Contains(t, body, "View picks")
+	})
+}

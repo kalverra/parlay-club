@@ -5,7 +5,7 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry]
 budget:
-  max_lines: 730
+  max_lines: 760
   reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, theme token, and the client timing beacon's payload contract in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
@@ -103,6 +103,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | ------------------------- | ------------------------------------------------------------------------------------------------ |
 | `GET /{$}`                | Landing page: one card per group; a person with one group is sent to that group's week            |
 | `GET /groups/{id}/week`   | Make the group active, ensure scheduled slips exist, and render the per-group overview landing page |
+| `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
 | `GET /research`           | Research tab: slate-wide bet explorer, targeted game and player search, and research sheets       |
 | `GET /record`             | Season Record Book for the active group (optional `?season=`)                                    |
@@ -114,9 +115,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
-The bottom bar has five destinations: Groups (`/`), This week (`/groups/{active}/week`), Research (`/research`), Record
-Book (`/record`), and Docs (`/docs`). Research is the bet explorer; the hub links to the pick board, and pick rows link
-to Research.
+The bottom bar has five destinations: Groups (`/`), This week (`/groups/{active}/week`), Pick-Em (`/pickem`), Research
+(`/research`), and Record Book (`/record`). Research is the bet explorer; the hub links to the pick board, and pick rows
+link to Research.
 
 `GET /{$}` lists every group oldest first and carries `data-refresh-on-visible`, so the browser refetches the list when
 the tab becomes visible instead of holding a stream. A person in one group gets a 303 to `/groups/{id}/week`.
@@ -124,9 +125,9 @@ the tab becomes visible instead of holding a stream. A person in one group gets 
 `GET /groups/{id}/week` answers 404 for a group the person does not belong to, sets `pc_group`, and calls
 `slips.EnsureWeekSlips` when an upcoming week exists to auto-generate slips for active recurring schedules. It always
 renders the per-group overview landing page (`week.html`): a hero with conditional spotlight cards for active or
-upcoming slips (ordered by urgency and deadline) or a quiet-state CTA to `/slips/new`, followed by the group record
-snapshot, recent slips, recurring schedules, and members strip. It uses the same group-switch seam as a slip link from
-another group.
+upcoming slips (ordered by urgency and deadline) or a quiet-state CTA to `/slips/new`, followed by the compact Pick-Em
+summary card (when the active week has games, linking to `/pickem?week={id}`), the group record snapshot, recent slips,
+recurring schedules, and members strip. It uses the same group-switch seam as a slip link from another group.
 
 The slip handler file also serves `/me`, `/record`, and the slip and leg routes below. The pick board, Research, and
 Record Book are described below.
@@ -404,6 +405,18 @@ the game, market, team, player, side, line, and price prefilled, swapping the "A
 card. The pills appear only when the newest slip in the week is `OPEN`. With no slip, the card links to `/slips/new`;
 with a locked slip, it says picks cannot be added. "Custom leg" opens the same leg form with `game_id` set and
 `quick=1`.
+
+### Pick-Em
+
+Pick-Em routes require membership in the active group resolved by `Scope`. They read cached `games` and `odds` from
+SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em.md).
+
+| Method + path                   | Purpose                                                                      | Response |
+| ------------------------------- | ---------------------------------------------------------------------------- | -------- |
+| `GET /pickem`                   | Render the weekly straight-up picking slate (optional `?week=`)              | Full page |
+| `PUT /pickem/picks`             | Pick or switch a game winner (`game_id`, `team`)                             | Updated card partial + OOB `#pickem-progress` and `#pickem-to-slip` for HTMX, or 303 to `/pickem?week=`; 409 when locked, 422 on invalid team |
+| `DELETE /pickem/picks/{gameID}` | Clear the viewer's pick for an unlocked game                                 | Updated card partial + OOB `#pickem-progress` and `#pickem-to-slip` for HTMX, or 303 to `/pickem?week=`; 409 when locked |
+| `POST /pickem/to-slip`          | Create an `OPEN` custom slip with `ML` legs from 1–5 upcoming Pick-Em picks (`week_id`, `game_id`) | `HX-Redirect` or 303 to `/slips/{id}`; 422 on invalid count, unpicked game, or kicked-off game |
 
 ### Research
 

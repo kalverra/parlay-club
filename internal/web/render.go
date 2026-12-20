@@ -18,6 +18,7 @@ var pageFiles = map[string]string{
 	"slip-manage":    "templates/slip_manage.html",
 	"share":          "templates/share.html",
 	"pick":           "templates/pick.html",
+	"pickem":         "templates/pickem.html",
 	"player":         "templates/player.html",
 	"research":       "templates/research.html",
 	"research-bet":   "templates/research_bet.html",
@@ -70,6 +71,7 @@ var partialFiles = map[string]string{
 	"bug-report-success":   partialsFile,
 	"bug-report-error":     partialsFile,
 	"sandbox-drawer":       partialsFile,
+	"pickem-card-swap":     "templates/pickem.html",
 }
 
 // Renderer parses and runs the page templates. It is safe to use from several

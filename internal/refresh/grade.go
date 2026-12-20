@@ -2,6 +2,7 @@ package refresh
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -9,10 +10,11 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/pickem"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
-// gradeSource auto-grades any PENDING legs on FINAL games.
+// gradeSource auto-grades any PENDING legs and Pick-Em picks on FINAL games.
 func (s *Service) gradeSource(now time.Time) source {
 	return source{
 		key: GradeSource,
@@ -21,7 +23,14 @@ func (s *Service) gradeSource(now time.Time) source {
 			if err != nil {
 				return false, err
 			}
-			return len(pending) > 0, nil
+			if len(pending) > 0 {
+				return true, nil
+			}
+			pickEmPending, err := s.store.PendingPickEmOnFinalGames(ctx)
+			if err != nil {
+				return false, err
+			}
+			return len(pickEmPending) > 0, nil
 		},
 		run: func(ctx context.Context) (bool, error) {
 			return s.syncGrade(ctx, now)
@@ -29,9 +38,60 @@ func (s *Service) gradeSource(now time.Time) source {
 	}
 }
 
-// syncGrade grades all pending legs on final games, fetching ESPN box scores
-// only for games that have at least one pending player-prop leg.
+// syncGrade grades pending legs and pending Pick-Em picks on final games,
+// fetching ESPN box scores only for games that have at least one pending
+// player-prop leg.
 func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
+	legsChanged, legsErr := s.syncGradeLegs(ctx, now)
+	pickEmChanged, pickEmErr := s.syncGradePickEm(ctx)
+	changed := legsChanged || pickEmChanged
+	if changed {
+		if err := s.store.RecordSync(ctx, GradeSource, now, nil); err != nil {
+			return true, errors.Join(legsErr, pickEmErr, err)
+		}
+	}
+	return changed, errors.Join(legsErr, pickEmErr)
+}
+
+func (s *Service) syncGradePickEm(ctx context.Context) (bool, error) {
+	pending, err := s.store.PendingPickEmOnFinalGames(ctx)
+	if err != nil {
+		return false, err
+	}
+	if len(pending) == 0 {
+		return false, nil
+	}
+
+	var updates []db.PickEmGradeUpdate
+	for _, item := range pending {
+		game := db.Game{
+			ID:        item.Pick.GameID,
+			HomeTeam:  item.HomeTeam,
+			AwayTeam:  item.AwayTeam,
+			HomeScore: item.HomeScore,
+			AwayScore: item.AwayScore,
+			Status:    db.GameFinal,
+		}
+		result := pickem.GradePick(item.Pick.PickedTeam, game)
+		if result != parlay.Pending {
+			updates = append(updates, db.PickEmGradeUpdate{
+				ID:     item.Pick.ID,
+				Result: result,
+			})
+		}
+	}
+	if len(updates) == 0 {
+		return false, nil
+	}
+
+	graded, err := s.store.GradePickEmPicks(ctx, updates)
+	if err != nil {
+		return false, err
+	}
+	return graded > 0, nil
+}
+
+func (s *Service) syncGradeLegs(ctx context.Context, now time.Time) (bool, error) {
 	if s.slips == nil {
 		return false, nil
 	}
@@ -120,9 +180,6 @@ func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
 		return false, err
 	}
 	s.recordLiveSnapshotsForSlips(ctx, gradedSlipIDs, now, false)
-	if err := s.store.RecordSync(ctx, GradeSource, now, nil); err != nil {
-		return true, err
-	}
 	return true, nil
 }
 
