@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Cache evaluated games incrementally for market eval snapshots](../evals/eval-per-game-cache.md) (2026-12-20): Persist evaluated per-game results so market eval rebuilds only re-replay games whose boxscore, aliases, or snapshot version changed.
 - [Stop eval snapshot retry loops from saturating Cloud Run](../evals/eval-snapshot-backoff.md) (2026-12-20): Back off failed eval snapshot rebuilds, give persistence its own timeout, raise the replay deadline, and alert on HTTP 429s and snapshot failures.
 - [External picks CSV backtester](../evals/external-picks-backtest.md) (2026-12-19): External picks CSV backtester
 - [Bound eval snapshot refresh so background replay does not stall page loads](../evals/eval-snapshot-contention.md) (2026-12-14): Bound eval snapshot refresh so background replay does not stall page loads
