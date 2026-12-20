@@ -476,7 +476,7 @@ func (h *pickEmHandlers) toSlip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	target := fmt.Sprintf("/slips/%d", created.ID)
-	if strings.EqualFold(r.Header.Get("Hx-Request"), "true") {
+	if isHTMX(r) {
 		w.Header().Set("Hx-Redirect", target)
 		w.WriteHeader(http.StatusOK)
 		return
@@ -669,7 +669,7 @@ func buildPickEmLines(games []db.Game, odds []db.Odds, homeBook string) map[stri
 			if row.Odds == 0 {
 				continue
 			}
-			price := formatAmericanOdds(row.Odds)
+			price := formatOdds(row.Odds)
 			switch row.Team {
 			case game.AwayTeam:
 				raw.awayML = price
@@ -728,7 +728,7 @@ func buildPickEmToSlipView(
 			AwayTeam:   game.AwayTeam,
 			HomeTeam:   game.HomeTeam,
 			PickedTeam: pick.PickedTeam,
-			OddsText:   formatAmericanOdds(price),
+			OddsText:   formatOdds(price),
 			Checked:    len(options) < pickEmToSlipMaxLegs,
 		})
 	}
@@ -795,13 +795,6 @@ func formatSignedSpread(v float64) string {
 		return "+" + s
 	}
 	return s
-}
-
-func formatAmericanOdds(odds int) string {
-	if odds > 0 {
-		return fmt.Sprintf("+%d", odds)
-	}
-	return strconv.Itoa(odds)
 }
 
 func buildPickEmCard(

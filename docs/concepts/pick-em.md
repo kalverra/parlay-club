@@ -55,8 +55,8 @@ On `/pickem`:
 - Each game card shows cached spread, total, and moneyline values (when already synced) plus the weather badge.
 - Missing odds never block picking; the card simply omits the line strip.
 - Tapping a team calls `PUT /pickem/picks`, and tapping the selected team again calls `DELETE /pickem/picks/{gameID}`.
-  HTMX requests swap only the updated card plus an out-of-band progress strip update (`#pickem-progress`). Non-HTMX
-  requests redirect with `303 See Other`.
+  HTMX requests swap only the updated card plus out-of-band updates for the progress strip (`#pickem-progress`) and the
+  slip hand-off trigger (`#pickem-to-slip`). Non-HTMX requests redirect with `303 See Other`.
 
 ## Optional parlay slip hand-off
 
@@ -81,4 +81,4 @@ request is made.
   `POST /pickem/to-slip`.
 - [Database schema](../reference/schema.md): the `pickem_picks` table and indexes.
 - [Groups](groups.md): how the active group scopes picks.
-- [Live updates](live-updates.md): background refresh and `syncGrade` scheduling.
+- [Data refresh](data-refresh.md#auto-grading): background refresh and `syncGrade` scheduling.

@@ -1214,8 +1214,10 @@ func buildPickEmRecordMemberPage(
 				pv.AwayScore = item.Game.AwayScore
 				pv.HomeScore = item.Game.HomeScore
 				pv.HasScore = item.Game.AwayScore != nil && item.Game.HomeScore != nil
-				pv.KickoffISO = item.Game.Kickoff.UTC().Format("2006-01-02T15:04:05Z")
-				pv.KickoffLabel = item.Game.Kickoff.In(eastern).Format("Mon Jan 2, 3:04 PM") + " ET"
+				pv.KickoffISO = kickoffISO(item.Game.Kickoff)
+				if !item.Game.Kickoff.IsZero() {
+					pv.KickoffLabel = item.Game.Kickoff.In(eastern).Format("Mon Jan 2, 3:04 PM") + " ET"
+				}
 				pv.PickedAway = item.PickedTeam == item.Game.AwayTeam
 				pv.PickedHome = item.PickedTeam == item.Game.HomeTeam
 			}

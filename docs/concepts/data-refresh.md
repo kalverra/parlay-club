@@ -5,7 +5,7 @@ type: concept
 summary: How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
 tags: [refresh, sync, lazy, prefill, staleness, singleflight, backoff, credits, odds, parlay-api, the-odds-api, enrichment, fallback, props, weather, slate, live-window, nflverse, archive, raw-responses, roster, gamelog, injuries, player-matching, grade, auto-grading, sandbox, clock, pick-board, shutdown, drain]
 budget:
-  max_lines: 375
+  max_lines: 380
   max_spans_per_100_lines: 120
   reason: Covers all refresh triggers, per-source staleness rules, auto-grading, odds credit floors, pruning guards, shutdown drain, and guardrails in one concept doc.
 ---
@@ -199,7 +199,7 @@ Each source records its last successful sync in `sync_state.fetched_at`. A sourc
 | `espn:summary:{gameID}`| Game summary, key injuries, and live box score | 20 s during viewer-driven live sync (live slip games); 2 min while `LIVE` with active slip legs; 15 min on the game's Eastern date or within 4 h before kickoff; 1 h otherwise | Game status is `FINAL` |
 | `espn:gamelog:{athleteID}`| Athlete season game log and stats | 1 h on game days; 4 h otherwise                                                                                         | Never                                                              |
 | `nflverse:season:{year}` | Season player crosswalk, aliases, team EPA, player usage, and snap counts | 6 h on Tuesday, Wednesday, and game days; 24 h otherwise | Not a regular or postseason week, or all games are final and last sync ran > 12 h after latest kickoff |
-| `grade`            | Auto-grade `PENDING` legs on `FINAL` games | Every pass when `PENDING` legs exist on `FINAL` games                                                                   | No `PENDING` legs on `FINAL` games                                 |
+| `grade`            | Auto-grade `PENDING` legs and Pick-Em picks on `FINAL` games | Every pass when `PENDING` legs or Pick-Em picks exist on `FINAL` games                                                  | No `PENDING` legs or Pick-Em picks on `FINAL` games                |
 | `prefill:gameday`  | One-shot per-game-day morning pre-fill marker (`RunPrefill`) | Once per `America/New_York` calendar day (`gameDayPrefillStale`)                                     | Outside 06:00+ ET on a date with upcoming non-`FINAL` games (`gameDayPrefillWindow`), or already recorded for today's Eastern date |
 
 Game days (`isGameDay`) are derived from stored kickoff dates in `America/New_York` (falling back to Thursday, Sunday,
@@ -230,10 +230,13 @@ leaves stored rows and `sync_state` untouched so the source enters the 5-minute 
 
 The `grade` source (`GradeSource = "grade"`) runs during each pass when a week exists:
 
-1. **Zero wasted fetches:** `due` calls `PendingLegsOnFinalGames()`. Once every leg on `FINAL` games has left `PENDING`
-   (including `NEEDS_GRADING` or `VOID`), the query returns zero rows and the source is skipped.
+1. **Zero wasted fetches:** `due` calls `PendingLegsOnFinalGames()` and `PendingPickEmOnFinalGames()`. Once every slip
+   leg and Pick-Em pick on `FINAL` games has left `PENDING` (including `NEEDS_GRADING` or `VOID`), the queries return
+   zero rows and the source is skipped.
 2. **Game-only optimization:** `syncGrade` groups pending legs by `FINAL` game. If a game has only game/team/other legs
-   (no `db.IsPlayerMarket` legs), it grades directly from the stored `games` scores without calling ESPN.
+   (no `db.IsPlayerMarket` legs), it grades directly from the stored `games` scores without calling ESPN. Pending
+   Pick-Em picks on `FINAL` games are also graded directly from stored `games` scores via `pickem.GradePick` and
+   `GradePickEmPicks` with zero external API calls. See [Pick-Em](pick-em.md).
 3. **Player props and backoff:** If a `FINAL` game has at least one pending player-prop leg, `syncGrade` fetches
    `BoxScore(ctx, gameID)` through `singleflight` keyed by `SummarySource(gameID)` (`espn:summary:{gameID}`), tagging
    the request with `archive.WithKey`. A failed `BoxScore` fetch records a 5-minute in-memory backoff under

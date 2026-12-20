@@ -535,8 +535,12 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 
 | Method + path                        | Purpose                                           | Response |
 | ------------------------------------ | ------------------------------------------------- | -------- |
-| `GET /record?season=`                | Season Record Book for the active group           | Full page; invalid or non-positive `season` is 400. |
-| `GET /record/members/{id}?season=`   | Member bet history and earned tags for a season   | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
+| `GET /record?season=&mode=`             | Season Record Book (`parlays` default, or `pickem`) | Full page; invalid or non-positive `season` is 400. |
+| `GET /record/members/{id}?season=&mode=` | Member bet or Pick-Em history for a season          | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
+
+`GET /record` and `GET /record/members/{id}` accept `?mode=pickem` (default `parlays`) to switch to graded Pick-Em
+standings, streaks, weekly totals, and member pick history sourced solely from `pickem_picks` and `games`. See
+[Pick-Em](../concepts/pick-em.md) and [Record Book](../concepts/record-book.md).
 
 `GET /record` reads the active group from `Scope` and resolves the season in order: explicit `?season=` query parameter,
 latest season with `GRADED` slips, latest season with any slip, latest loaded week's season, or the current calendar
@@ -710,6 +714,7 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
 | 403  | A non-GET request without `HX-Request: true`, outside the exempt writes. |
 | 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/research/bet`; or either internal post when its token is empty. |
+| 409  | A locked Pick-Em pick mutation (`PUT /pickem/picks` or `DELETE /pickem/picks/{gameID}`) after kickoff or once the game leaves `SCHEDULED`. |
 | 422  | A fixable rule refusal or form error. The body is the short message shown in the form. |
 | 500  | An unexpected store or render failure, a signed-in user with no group, a failed `RunPrefill` pass, or a failed reminder fire. |
 | 503  | `POST /internal/prefill` in sandbox mode, or `/healthz` when SQLite is unreachable. |

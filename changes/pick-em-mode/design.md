@@ -312,15 +312,4 @@ and duplicate slip names require handler integration tests)
 
 ## Reviews
 
-- [ ] Final review: agy@gemini-4-neon-medium ||||||| ed4e4afd8f0b8c76eda78c98076bd720909dc644 =======
-- **Touches:** `internal/db` (migration `0039_pickem.sql` and `pickem.go`), `internal/pickem` (new package),
-  `internal/refresh/grade.go` (auto-grade pending Pick-Em picks on `FINAL` games), `internal/web` (`page.go`,
-  `routes.go`, `home.go`, `record.go`, new `pickem.go`), `web/templates` (`pickem.html`, `week.html`, `record.html`,
-  `record_member.html`), `GLOSSARY.md`, and `docs/` (`concepts/pick-em.md`, `concepts/record-book.md`,
-  `reference/routes.md`, `reference/schema.md`). Existing parlay slip math, analyzer grading, replay cache, live
-  progress, parlay Record Book stats, and metered odds sync paths must not change.
-- **Done when:** A group member can open `/pickem` on a phone, see cached spread/total/moneyline and weather on every
-  game card, tap to pick/switch/clear straight-up winners with instant HTMX swaps, see picks lock per game at kickoff
-  and reveal groupmates' picks, watch `FINAL` games auto-grade picks with zero external API calls, track season
-  standings and streaks under `/record?mode=pickem`, and optionally turn 1–5 upcoming picks into an open parlay slip
-  without affecting casual play.
+- [x] Final review: agy@gemini-4-neon-medium

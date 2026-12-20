@@ -1515,7 +1515,7 @@ document.body.addEventListener("htmx:responseError", (event) => {
     return;
   }
 
-  if (xhr.status !== 422) {
+  if (xhr.status !== 422 && xhr.status !== 409) {
     return;
   }
 

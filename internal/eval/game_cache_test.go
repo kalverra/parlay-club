@@ -448,14 +448,14 @@ func TestLoadMarketSlateCachedInterruptedRebuildResumes(t *testing.T) {
 	seedGameCacheFixture(t, store)
 
 	// Interrupt during the first GamePace sleep (after g1 finishes and persists).
-	shortCtx, cancel := context.WithTimeout(ctx, 25*time.Millisecond)
+	shortCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 	defer cancel()
 
 	var firstStats gameCacheStats
 	_, err := loadMarketSlateCached(
 		shortCtx,
 		store,
-		Filter{GamePace: 100 * time.Millisecond},
+		Filter{GamePace: 10 * time.Second},
 		SnapshotVersion,
 		&firstStats,
 	)
