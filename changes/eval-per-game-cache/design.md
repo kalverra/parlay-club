@@ -241,3 +241,7 @@ direct full-replay parity, invalidation, and interrupted-resume tests)
 - [x] Switch `eval.SnapshotCache` in `internal/eval/cache.go` to default to `LoadMarketSlateCached` (keeping
   `LoadMarketSlate` read-only for `cmd/eval`), verify `internal/eval/cache_test.go` passes, and update
   `docs/concepts/data-refresh.md` to describe incremental per-game eval caching.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
