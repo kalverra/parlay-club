@@ -13,6 +13,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/grader"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/replay"
 )
@@ -38,7 +39,6 @@ func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (Marke
 		},
 	}
 
-	var nextLegID int64 = 1
 	for _, week := range weeks {
 		if err := ctx.Err(); err != nil {
 			return MarketSlate{}, err
@@ -61,97 +61,10 @@ func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (Marke
 			}
 			slate.Coverage.FinalGames++
 
-			_, rosterPlayers := replay.LoadArchivedGameRoster(ctx, store, g)
-			preKickoffOdds := replay.LoadPreKickoffGameOdds(
-				ctx,
-				store,
-				g,
-				matchGames,
-				rosterPlayers,
-				archiveCache,
-			)
-			slate.Coverage.RawOddsRows += len(preKickoffOdds)
-			if len(preKickoffOdds) > 0 {
-				slate.Coverage.GamesWithPreKickoffOdds++
-			}
-
-			box := loadArchivedBoxScore(ctx, store, g.ID)
-			if box != nil && box.HasStats {
-				slate.Coverage.GamesWithBoxscore++
-			}
-
-			if len(preKickoffOdds) > 0 {
-				converted := replay.BuildBasePreKickoffGame(g)
-				replay.AttachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
-
-				score := grader.GameScore{
-					HomeTeam:  g.HomeTeam,
-					AwayTeam:  g.AwayTeam,
-					HomeScore: g.HomeScore,
-					AwayScore: g.AwayScore,
-					Final:     g.Status == db.GameFinal,
-				}
-
-				canonical := buildCanonicalLegs(g, preKickoffOdds, rosterPlayers, &nextLegID)
-				slate.Coverage.CanonicalLegs += len(canonical)
-
-				evalGame := EvaluatedGame{
-					Game:    converted,
-					Season:  week.Season,
-					WeekNum: week.WeekNum,
-				}
-
-				for _, leg := range canonical {
-					res := grader.GradeLeg(grader.LegInput{
-						Market:     leg.Market,
-						Team:       leg.Team,
-						PlayerID:   leg.PlayerID,
-						PlayerName: leg.PlayerName,
-						Side:       leg.Side,
-						Line:       leg.Line,
-					}, score, box)
-
-					switch res {
-					case parlay.Won:
-						slate.Coverage.WonLegs++
-					case parlay.Lost:
-						slate.Coverage.LostLegs++
-					case parlay.Push:
-						slate.Coverage.PushLegs++
-						continue
-					case parlay.Void:
-						slate.Coverage.VoidLegs++
-						continue
-					case parlay.Pending:
-						slate.Coverage.PendingLegs++
-						continue
-					case parlay.NeedsGrading:
-						slate.Coverage.NeedsGradingLegs++
-						continue
-					default:
-						continue
-					}
-
-					slate.Coverage.SettledLegs++
-					slate.Coverage.SettledByMarket[leg.Market]++
-
-					report := analyzer.GradeLeg(leg, converted, true)
-					evalGame.Legs = append(evalGame.Legs, EvaluatedLeg{
-						GameID:      g.ID,
-						Season:      week.Season,
-						WeekNum:     week.WeekNum,
-						Leg:         leg,
-						Report:      report,
-						Result:      res,
-						DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
-						HoldPct:     lookupQuoteHold(converted, leg),
-						Family:      MarketFamilyFor(leg.Market),
-					})
-				}
-
-				if len(evalGame.Legs) > 0 {
-					slate.Games = append(slate.Games, evalGame)
-				}
+			cov, evalGame := evaluateFinalGame(ctx, store, week, g, matchGames, archiveCache)
+			slate.Coverage.addGame(cov)
+			if evalGame != nil {
+				slate.Games = append(slate.Games, *evalGame)
 			}
 
 			if err := sleepGamePace(ctx, filter.GamePace); err != nil {
@@ -160,7 +73,133 @@ func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (Marke
 		}
 	}
 
+	assignSlateLegIDs(slate.Games)
 	return slate, nil
+}
+
+// evaluateFinalGame reconstructs pre-kickoff odds, builds canonical legs, and
+// grades one final game against its final score and archived ESPN boxscore.
+func evaluateFinalGame(
+	ctx context.Context,
+	store *db.Store,
+	week db.Week,
+	g db.Game,
+	matchGames []odds.MatchGame,
+	archiveCache *replay.ArchiveCache,
+) (gameCoverage, *EvaluatedGame) {
+	cov := gameCoverage{
+		SettledByMarket: make(map[string]int),
+	}
+
+	_, rosterPlayers := replay.LoadArchivedGameRoster(ctx, store, g)
+	preKickoffOdds := replay.LoadPreKickoffGameOdds(
+		ctx,
+		store,
+		g,
+		matchGames,
+		rosterPlayers,
+		archiveCache,
+	)
+	cov.RawOddsRows = len(preKickoffOdds)
+	if len(preKickoffOdds) > 0 {
+		cov.GamesWithPreKickoffOdds = 1
+	}
+
+	box := loadArchivedBoxScore(ctx, store, g.ID)
+	if box != nil && box.HasStats {
+		cov.GamesWithBoxscore = 1
+	}
+
+	if len(preKickoffOdds) == 0 {
+		return cov, nil
+	}
+
+	converted := replay.BuildBasePreKickoffGame(g)
+	replay.AttachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
+
+	score := grader.GameScore{
+		HomeTeam:  g.HomeTeam,
+		AwayTeam:  g.AwayTeam,
+		HomeScore: g.HomeScore,
+		AwayScore: g.AwayScore,
+		Final:     g.Status == db.GameFinal,
+	}
+
+	var localLegID int64 = 1
+	canonical := buildCanonicalLegs(g, preKickoffOdds, rosterPlayers, &localLegID)
+	cov.CanonicalLegs = len(canonical)
+
+	evalGame := EvaluatedGame{
+		Game:    converted,
+		Season:  week.Season,
+		WeekNum: week.WeekNum,
+	}
+
+	for _, leg := range canonical {
+		res := grader.GradeLeg(grader.LegInput{
+			Market:     leg.Market,
+			Team:       leg.Team,
+			PlayerID:   leg.PlayerID,
+			PlayerName: leg.PlayerName,
+			Side:       leg.Side,
+			Line:       leg.Line,
+		}, score, box)
+
+		switch res {
+		case parlay.Won:
+			cov.WonLegs++
+		case parlay.Lost:
+			cov.LostLegs++
+		case parlay.Push:
+			cov.PushLegs++
+			continue
+		case parlay.Void:
+			cov.VoidLegs++
+			continue
+		case parlay.Pending:
+			cov.PendingLegs++
+			continue
+		case parlay.NeedsGrading:
+			cov.NeedsGradingLegs++
+			continue
+		default:
+			continue
+		}
+
+		cov.SettledLegs++
+		cov.SettledByMarket[leg.Market]++
+
+		report := analyzer.GradeLeg(leg, converted, true)
+		evalGame.Legs = append(evalGame.Legs, EvaluatedLeg{
+			GameID:      g.ID,
+			Season:      week.Season,
+			WeekNum:     week.WeekNum,
+			Leg:         leg,
+			Report:      report,
+			Result:      res,
+			DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
+			HoldPct:     lookupQuoteHold(converted, leg),
+			Family:      MarketFamilyFor(leg.Market),
+		})
+	}
+
+	if len(evalGame.Legs) == 0 {
+		return cov, nil
+	}
+	return cov, &evalGame
+}
+
+// assignSlateLegIDs assigns dense, globally unique Leg.ID and Report.LegID
+// values (1..N) across assembled games so cached and uncached slates match.
+func assignSlateLegIDs(games []EvaluatedGame) {
+	var nextID int64 = 1
+	for gi := range games {
+		for li := range games[gi].Legs {
+			games[gi].Legs[li].Leg.ID = nextID
+			games[gi].Legs[li].Report.LegID = nextID
+			nextID++
+		}
+	}
 }
 
 func sleepGamePace(ctx context.Context, pace time.Duration) error {

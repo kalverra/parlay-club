@@ -233,7 +233,7 @@ incremental persistence on miss, deterministic `Leg.ID` reassignment, and `Snaps
 Risk: medium (subtle drift in quote serialization, coverage deltas, or leg IDs would alter `Report` output, mitigated by
 direct full-replay parity, invalidation, and interrupted-resume tests)
 
-- [ ] Factor `evaluateFinalGame` in `internal/eval/loader.go`, add gzipped `cachedGamePayload` encoding/decoding
+- [x] Factor `evaluateFinalGame` in `internal/eval/loader.go`, add gzipped `cachedGamePayload` encoding/decoding
       (including `Sharp`, `SharpByLine`, `Quotes`, and `gameCoverage`) and `LoadMarketSlateCached` in
       `internal/eval/game_cache.go` with sequential `Leg.ID` / `Report.LegID` reassignment and per-game incremental
       persistence, and add parity, single-game invalidation, zero-odds game, corrupt-row, and interrupted-resume tests
