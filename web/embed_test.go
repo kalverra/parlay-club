@@ -246,3 +246,22 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 	assert.Contains(t, compiledCSS, "--danger-soft")
 	assert.Contains(t, compiledCSS, "--positive-soft")
 }
+
+func TestLegDeleteBusyScopedToListItem(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	assert.Contains(t, inputCSS, "li.htmx-request .leg-delete-label")
+	assert.Contains(t, inputCSS, "li.htmx-request .leg-delete-busy")
+	assert.Contains(t, compiledCSS, "li.htmx-request .leg-delete-label")
+	assert.Contains(t, compiledCSS, "li.htmx-request .leg-delete-busy")
+	assert.NotContains(t, compiledCSS, ",.htmx-request .leg-delete-label")
+	assert.NotContains(t, compiledCSS, "}.htmx-request .leg-delete-busy")
+}

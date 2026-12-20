@@ -859,11 +859,11 @@ li.htmx-request {
   display: none;
 }
 
-.htmx-request .leg-delete-label {
+li.htmx-request .leg-delete-label {
   display: none;
 }
 
-.htmx-request .leg-delete-busy {
+li.htmx-request .leg-delete-busy {
   display: inline;
 }
 
