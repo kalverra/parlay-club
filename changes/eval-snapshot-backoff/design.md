@@ -188,6 +188,6 @@ Complexity: low (mirrors existing log-based metrics and threshold policies in `d
 
 Risk: low (additive monitoring config verified by Go manifest tests and `shellcheck`, zero runtime impact)
 
-- [ ] Add `parlay_eval_snapshot_failures` log-based metric and the `"Parlay Club — HTTP 429s"` (`response_code="429"`,
+- [x] Add `parlay_eval_snapshot_failures` log-based metric and the `"Parlay Club — HTTP 429s"` (`response_code="429"`,
   `>= 1` in 5m) and `"Parlay Club — Eval Snapshot Failures"` (`>= 2` in 15m) alert policies to
   `deploy/monitoring/apply.sh`, with manifest validation tests in `deploy/monitoring/monitoring_test.go`.

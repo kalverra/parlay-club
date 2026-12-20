@@ -13,8 +13,8 @@ usage: deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL [BILLING_ACCOUNT]
 Creates or updates:
   - Email notification channel for ALERT_EMAIL
   - 14-panel Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
-  - Log-based metrics for endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, credit floors, and refresh failures
-  - Five alert policies: memory > 70%, 5xx >= 3 in 5m, refresh failure >= 1 in 15m, paid API credits low, credit floor hit
+  - Log-based metrics for endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, credit floors, refresh failures, and eval snapshot failures
+  - Seven alert policies: memory > 70%, 5xx >= 3 in 5m, HTTP 429 >= 1 in 5m, refresh failure >= 1 in 15m, eval snapshot failure >= 2 in 15m, paid API credits low, credit floor hit
   - Billing budget notification channel attachment (auto-detects BILLING_ACCOUNT if omitted)
 
 Environment overrides:
@@ -415,6 +415,19 @@ cat >"${TMP_DIR}/metric-credit-floor-hits.json" <<JSON
 JSON
 apply_log_metric_file "parlay_credit_floor_hits" "${TMP_DIR}/metric-credit-floor-hits.json"
 
+cat >"${TMP_DIR}/metric-eval-snapshot-failures.json" <<JSON
+{
+  "name": "parlay_eval_snapshot_failures",
+  "description": "Count of eval snapshot refresh failures",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"eval snapshot refresh failed\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}
+JSON
+apply_log_metric_file "parlay_eval_snapshot_failures" "${TMP_DIR}/metric-eval-snapshot-failures.json"
+
 apply_policy() {
 	local display_name="$1"
 	local policy_file="$2"
@@ -587,6 +600,68 @@ cat >"${TMP_DIR}/policy-credit-floor.json" <<JSON
 }
 JSON
 apply_policy "Parlay Club — Credit Floor Hit" "${TMP_DIR}/policy-credit-floor.json"
+
+cat >"${TMP_DIR}/policy-http-429.json" <<JSON
+{
+  "displayName": "Parlay Club — HTTP 429s",
+  "combiner": "OR",
+  "enabled": true,
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "HTTP 429 count >= 1 in 5m",
+      "conditionThreshold": {
+        "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${SERVICE}\" AND metric.label.response_code=\"429\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "300s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}
+JSON
+apply_policy "Parlay Club — HTTP 429s" "${TMP_DIR}/policy-http-429.json"
+
+cat >"${TMP_DIR}/policy-eval-snapshot-failures.json" <<JSON
+{
+  "displayName": "Parlay Club — Eval Snapshot Failures",
+  "combiner": "OR",
+  "enabled": true,
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "Eval snapshot refresh failure >= 2 in 15m",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/parlay_eval_snapshot_failures\" AND resource.type=\"cloud_run_revision\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "900s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 1,
+        "duration": "0s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}
+JSON
+apply_policy "Parlay Club — Eval Snapshot Failures" "${TMP_DIR}/policy-eval-snapshot-failures.json"
 
 say "Attaching email channel to billing budget \"$BUDGET_NAME\""
 if [ -z "$BILLING_ACCOUNT" ]; then

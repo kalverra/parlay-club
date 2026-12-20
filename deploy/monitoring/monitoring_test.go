@@ -11,12 +11,17 @@ import (
 )
 
 const (
-	dashboardPath     = "dashboard.json"
-	applyPath         = "apply.sh"
-	clientMetricName  = "parlay_client_interaction_ms"
-	clientMetricType  = "logging.googleapis.com/user/" + clientMetricName
-	clientMetricBlock = `cat >"${TMP_DIR}/metric-client-interaction.json" <<JSON`
-	heredocEnd        = "JSON"
+	dashboardPath          = "dashboard.json"
+	applyPath              = "apply.sh"
+	clientMetricName       = "parlay_client_interaction_ms"
+	clientMetricType       = "logging.googleapis.com/user/" + clientMetricName
+	clientMetricBlock      = `cat >"${TMP_DIR}/metric-client-interaction.json" <<JSON`
+	evalFailureMetricName  = "parlay_eval_snapshot_failures"
+	evalFailureMetricType  = "logging.googleapis.com/user/" + evalFailureMetricName
+	evalFailureMetricBlock = `cat >"${TMP_DIR}/metric-eval-snapshot-failures.json" <<JSON`
+	http429PolicyBlock     = `cat >"${TMP_DIR}/policy-http-429.json" <<JSON`
+	evalFailurePolicyBlock = `cat >"${TMP_DIR}/policy-eval-snapshot-failures.json" <<JSON`
+	heredocEnd             = "JSON"
 )
 
 // logMetric is the part of a Cloud Logging metric definition these tests check.
@@ -43,6 +48,30 @@ type logMetric struct {
 			Scale            float64 `json:"scale"`
 		} `json:"exponentialBuckets"`
 	} `json:"bucketOptions"`
+}
+
+// alertPolicy is the part of a Cloud Monitoring alert policy these tests check.
+type alertPolicy struct {
+	DisplayName string `json:"displayName"`
+	Combiner    string `json:"combiner"`
+	Enabled     bool   `json:"enabled"`
+	Conditions  []struct {
+		DisplayName        string `json:"displayName"`
+		ConditionThreshold struct {
+			Filter       string `json:"filter"`
+			Aggregations []struct {
+				AlignmentPeriod    string `json:"alignmentPeriod"`
+				PerSeriesAligner   string `json:"perSeriesAligner"`
+				CrossSeriesReducer string `json:"crossSeriesReducer"`
+			} `json:"aggregations"`
+			Comparison     string  `json:"comparison"`
+			ThresholdValue float64 `json:"thresholdValue"`
+			Duration       string  `json:"duration"`
+			Trigger        struct {
+				Count int `json:"count"`
+			} `json:"trigger"`
+		} `json:"conditionThreshold"`
+	} `json:"conditions"`
 }
 
 // monitoringDashboard is the part of the dashboard manifest these tests check.
@@ -220,23 +249,89 @@ func TestApplyScriptDefinesCreditAlerts(t *testing.T) {
 	assert.Contains(t, script, `apply_policy "Parlay Club — Credit Floor Hit"`)
 }
 
+func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
+	t.Parallel()
+
+	script := string(readFile(t, applyPath))
+
+	metric := readJSONHeredoc[logMetric](t, script, evalFailureMetricBlock)
+	assert.Equal(t, evalFailureMetricName, metric.Name)
+	assert.Equal(t, "DELTA", metric.MetricDescriptor.MetricKind)
+	assert.Equal(t, "INT64", metric.MetricDescriptor.ValueType)
+	assert.Contains(t, metric.Filter, `resource.type="cloud_run_revision"`)
+	assert.Contains(t, metric.Filter, `resource.labels.service_name="${SERVICE}"`)
+	assert.Contains(t, metric.Filter, `jsonPayload.message="eval snapshot refresh failed"`)
+	assert.Contains(
+		t,
+		script,
+		`apply_log_metric_file "`+evalFailureMetricName+`" "${TMP_DIR}/metric-eval-snapshot-failures.json"`,
+	)
+
+	http429 := readJSONHeredoc[alertPolicy](t, script, http429PolicyBlock)
+	assert.Equal(t, "Parlay Club — HTTP 429s", http429.DisplayName)
+	assert.True(t, http429.Enabled)
+	require.Len(t, http429.Conditions, 1)
+	cond429 := http429.Conditions[0].ConditionThreshold
+	assert.Contains(t, cond429.Filter, `metric.type="run.googleapis.com/request_count"`)
+	assert.Contains(t, cond429.Filter, `resource.type="cloud_run_revision"`)
+	assert.Contains(t, cond429.Filter, `resource.label.service_name="${SERVICE}"`)
+	assert.Contains(t, cond429.Filter, `metric.label.response_code="429"`)
+	assert.NotContains(t, cond429.Filter, `response_code_class="4xx"`)
+	require.Len(t, cond429.Aggregations, 1)
+	assert.Equal(t, "300s", cond429.Aggregations[0].AlignmentPeriod)
+	assert.Equal(t, "ALIGN_SUM", cond429.Aggregations[0].PerSeriesAligner)
+	assert.Equal(t, "REDUCE_SUM", cond429.Aggregations[0].CrossSeriesReducer)
+	assert.Equal(t, "COMPARISON_GT", cond429.Comparison)
+	assert.InDelta(t, 0, cond429.ThresholdValue, 0.0001)
+	assert.Equal(t, "0s", cond429.Duration)
+	assert.Equal(t, 1, cond429.Trigger.Count)
+	assert.Contains(t, script, `apply_policy "Parlay Club — HTTP 429s" "${TMP_DIR}/policy-http-429.json"`)
+
+	evalPolicy := readJSONHeredoc[alertPolicy](t, script, evalFailurePolicyBlock)
+	assert.Equal(t, "Parlay Club — Eval Snapshot Failures", evalPolicy.DisplayName)
+	assert.True(t, evalPolicy.Enabled)
+	require.Len(t, evalPolicy.Conditions, 1)
+	condEval := evalPolicy.Conditions[0].ConditionThreshold
+	assert.Contains(t, condEval.Filter, `metric.type="`+evalFailureMetricType+`"`)
+	assert.Contains(t, condEval.Filter, `resource.type="cloud_run_revision"`)
+	require.Len(t, condEval.Aggregations, 1)
+	assert.Equal(t, "900s", condEval.Aggregations[0].AlignmentPeriod)
+	assert.Equal(t, "ALIGN_SUM", condEval.Aggregations[0].PerSeriesAligner)
+	assert.Equal(t, "REDUCE_SUM", condEval.Aggregations[0].CrossSeriesReducer)
+	assert.Equal(t, "COMPARISON_GT", condEval.Comparison)
+	assert.InDelta(t, 1, condEval.ThresholdValue, 0.0001)
+	assert.Equal(t, "0s", condEval.Duration)
+	assert.Equal(t, 1, condEval.Trigger.Count)
+	assert.Contains(
+		t,
+		script,
+		`apply_policy "Parlay Club — Eval Snapshot Failures" "${TMP_DIR}/policy-eval-snapshot-failures.json"`,
+	)
+}
+
 // readClientMetric extracts the metric JSON straight out of apply.sh, so the
 // test checks the definition deploy actually applies instead of a copy.
 func readClientMetric(t *testing.T) logMetric {
 	t.Helper()
 
-	block, ok := metricJSONBlock(string(readFile(t, applyPath)))
-	require.True(t, ok, "apply.sh must define the %s metric in a JSON heredoc", clientMetricName)
-
-	var metric logMetric
-	require.NoError(t, json.Unmarshal([]byte(block), &metric))
-	return metric
+	return readJSONHeredoc[logMetric](t, string(readFile(t, applyPath)), clientMetricBlock)
 }
 
-func metricJSONBlock(script string) (string, bool) {
+func readJSONHeredoc[T any](t *testing.T, script, header string) T {
+	t.Helper()
+
+	block, ok := heredocJSONBlock(script, header)
+	require.True(t, ok, "apply.sh must define %s in a JSON heredoc", header)
+
+	var out T
+	require.NoError(t, json.Unmarshal([]byte(block), &out))
+	return out
+}
+
+func heredocJSONBlock(script, header string) (string, bool) {
 	lines := strings.Split(script, "\n")
 	for i, line := range lines {
-		if strings.TrimSpace(line) != clientMetricBlock {
+		if strings.TrimSpace(line) != header {
 			continue
 		}
 		for j := i + 1; j < len(lines); j++ {
