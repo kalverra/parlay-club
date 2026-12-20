@@ -215,12 +215,24 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 ## Monitoring and alerts
 
-Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 13-panel Cloud Run, App &
-GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
-email notification channel, three free-tier alerts (container memory > 70% for 5m, HTTP 5xx >= 3 in 5m, and refresh or
-prefill failures >= 1 in 15m), and the email link on the $5 monthly billing budget. Run `mise run stats`
-([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route latencies, 4xx/5xx
-counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated monthly spend.
+Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 14-panel Cloud Run, App &
+GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics
+(endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, credit floors, refresh failures, and eval snapshot
+failures), an email notification channel, seven free-tier alerts, and the email link on the $5 monthly billing budget:
+
+- **Parlay Club — Memory > 70%:** container memory utilization p95 > 70% for 5m.
+- **Parlay Club — 5xx >= 3 in 5m:** HTTP 5xx count >= 3 in 5m.
+- **Parlay Club — HTTP 429s:** HTTP 429 count >= 1 in 5m (Cloud Run saturation aborts).
+- **Parlay Club — Refresh failures:** refresh or game-day prefill partial failure >= 1 in 15m
+  (`parlay_refresh_failures`).
+- **Parlay Club — Eval Snapshot Failures:** eval snapshot refresh failure >= 2 in 15m (`parlay_eval_snapshot_failures`).
+- **Parlay Club — Paid API Credits Low:** Parlay API remaining credits < 200 (floor 150) or The Odds API < 60 (floor
+  40).
+- **Parlay Club — Credit Floor Hit:** paid API call paused below credit floor >= 1 in 15m (`parlay_credit_floor_hits`).
+
+Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route
+latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated
+monthly spend.
 
 ### Client tap lookup
 

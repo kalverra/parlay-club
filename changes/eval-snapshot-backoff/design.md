@@ -191,3 +191,7 @@ Risk: low (additive monitoring config verified by Go manifest tests and `shellch
 - [x] Add `parlay_eval_snapshot_failures` log-based metric and the `"Parlay Club — HTTP 429s"` (`response_code="429"`,
   `>= 1` in 5m) and `"Parlay Club — Eval Snapshot Failures"` (`>= 2` in 15m) alert policies to
   `deploy/monitoring/apply.sh`, with manifest validation tests in `deploy/monitoring/monitoring_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
