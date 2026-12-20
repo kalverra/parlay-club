@@ -405,6 +405,9 @@
         {{end}}
       </div>
     </div>
+    {{if .Live.PlayerStatLine}}
+      <p class="text-[11px] leading-snug tabular-nums text-ink-subtle" {{if not .IsShare}}data-live-key="leg-player-stat:{{.LegID}}"{{end}}>{{.Live.PlayerStatLine}}</p>
+    {{end}}
   </div>
 {{end}}
 

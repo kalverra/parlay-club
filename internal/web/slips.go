@@ -517,6 +517,7 @@ type LegLiveView struct {
 	GameProgressPct int
 	BarClass        string
 	StatLabel       string
+	PlayerStatLine  string
 	ClockLabel      string
 	LiveChance      string
 	PreGameChance   string
@@ -4521,6 +4522,7 @@ func legLiveView(lp progress.LegProgress, liveMode bool) *LegLiveView {
 		GameProgressPct: roundPct(lp.GameProgressPct),
 		BarClass:        progressBarClass(lp.Tone),
 		StatLabel:       statLabel,
+		PlayerStatLine:  lp.PlayerStatLine,
 		ClockLabel:      lp.ClockLabel,
 		LiveChance:      formatLiveChance(lp.State, lp.LiveProb),
 		PreGameChance:   parlay.FormatChance(lp.PreGameProb),

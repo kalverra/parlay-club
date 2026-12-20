@@ -63,6 +63,7 @@ type LegProgress struct {
 	GameProgressPct float64 // 0 (SCHEDULED), (1-remFrac)*100 (LIVE), 100 (FINAL)
 	Tone            string  // "won", "on_track", "trailing", "lost", "neutral"
 	StatLabel       string  // e.g. "182 / 245.5 yds", "BUF 21-17 (+7.5)"
+	PlayerStatLine  string  // e.g. "5 rec, 7 tgt, 68 rec yds · 1 rush, 4 rush yds"
 	ClockLabel      string  // e.g. "Q3 8:42", "Halftime", "Final"
 	PreGameProb     float64 // 0..1 from FairProb override or parlay.ImpliedProb(leg.Odds)
 	LiveProb        float64 // 0..1 updated hit probability
@@ -110,6 +111,7 @@ func EvaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress {
 // probability for a single leg using optional evaluation overrides.
 func EvaluateLegWithOptions(leg db.Leg, game *db.Game, box *espn.BoxScore, opts EvalOptions) LegProgress {
 	lp := evaluateLeg(leg, game, box, opts)
+	lp.PlayerStatLine = playerStatLineForLeg(leg, box)
 	lp.GameProgressPct = gameProgressPct(game)
 	lp.ProbDelta, lp.ProbTrend = probDeltaAndTrend(lp.PreGameProb, lp.LiveProb, lp.Counts)
 	return lp

@@ -93,6 +93,7 @@ func TestLegLiveViewModes(t *testing.T) {
 		GameProgressPct: 62.5,
 		Tone:            "on_track",
 		StatLabel:       "210 / 245.5 yds",
+		PlayerStatLine:  "18/26, 210 pass yds · 3 rush, 24 rush yds",
 		ClockLabel:      "Q3 8:42",
 		PreGameProb:     0.52,
 		LiveProb:        0.66,
@@ -113,6 +114,7 @@ func TestLegLiveViewModes(t *testing.T) {
 	assert.Equal(t, "+14%", lvLive.ProbDelta)
 	assert.Equal(t, "up", lvLive.ProbTrend)
 	assert.Equal(t, 63, lvLive.GameProgressPct)
+	assert.Equal(t, "18/26, 210 pass yds · 3 rush, 24 rush yds", lvLive.PlayerStatLine)
 	require.Len(t, lvLive.Segments, 3)
 	assert.Equal(t, BarSegmentView{FillPct: 100, BarClass: "bg-positive", Tone: "on_track"}, lvLive.Segments[0])
 	assert.Equal(t, BarSegmentView{FillPct: 56, BarClass: "bg-positive", Tone: "on_track"}, lvLive.Segments[1])
