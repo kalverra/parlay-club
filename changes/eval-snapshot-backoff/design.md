@@ -176,7 +176,7 @@ Risk: low (bounded to background eval refresh timing and shutdown-safe save cont
       `internal/eval/cache.go` so replay and `UpsertEvalSnapshot` use separate timeouts derived from the caller's
       shutdown-aware context, with unit tests in `internal/eval/cache_test.go` covering save-after-replay-near-deadline
       and parent-context shutdown cancellation.
-- [ ] Add `EvalSnapshotSource = "eval:snapshot"` and 5-minute failure backoff to `triggerEvalSnapshot` /
+- [x] Add `EvalSnapshotSource = "eval:snapshot"` and 5-minute failure backoff to `triggerEvalSnapshot` /
       `refreshEvalSnapshot` in `internal/refresh/refresh.go` (using `s.now()` at failure time, skipping backoff on
       shutdown, clearing on success and `ClearBackoff()`), update `internal/refresh/eval_snapshot_test.go` to cover
       cooldown, recovery, and shutdown behavior, and update `docs/concepts/data-refresh.md` (step 6 under `## One pass`)

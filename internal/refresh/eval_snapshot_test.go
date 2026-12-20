@@ -2,6 +2,7 @@ package refresh
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -305,4 +306,110 @@ func TestShutdownCancelsAndDrainsInFlightEval(t *testing.T) {
 	service.triggerEvalSnapshot(clock.Now())
 	service.wait()
 	assert.Equal(t, int32(1), evalCalls.Load())
+	assert.False(t, service.paused(EvalSnapshotSource, clock.Now()), "shutdown cancellation must not record backoff")
+}
+
+func TestEvalSnapshotFailureBackoffAndRecovery(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	clock := &fakeClock{now: novemberTime(8, 14, 0)}
+
+	var evalCalls atomic.Int32
+	var shouldFail atomic.Bool
+	var advanceOnFail time.Duration
+	shouldFail.Store(true)
+
+	service := New(Deps{
+		Store:      store,
+		Scoreboard: &countingScoreboard{board: espnWeek()},
+		Now:        clock.Now,
+		Logger:     zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
+		evalCalls.Add(1)
+		if shouldFail.Load() {
+			if advanceOnFail > 0 {
+				clock.Advance(advanceOnFail)
+			}
+			return false, errors.New("replay failed")
+		}
+		return true, nil
+	}
+
+	// Simulate a slow failure (1 minute elapsed before returning error) so we
+	// verify backoff is measured from failure time, not kick start time.
+	advanceOnFail = time.Minute
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(1), evalCalls.Load())
+	assert.True(t, service.paused(EvalSnapshotSource, clock.Now()))
+
+	// Immediate retry and retry at failure+4m59s must both be skipped.
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	clock.Advance(failureBackoff - time.Second)
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(1), evalCalls.Load())
+
+	// At failure+5m, the cooldown expires and a retry runs. Success clears backoff.
+	shouldFail.Store(false)
+	advanceOnFail = 0
+	clock.Advance(time.Second)
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(2), evalCalls.Load())
+	assert.False(t, service.paused(EvalSnapshotSource, clock.Now()))
+
+	// Next trigger runs immediately without waiting for another cooldown.
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(3), evalCalls.Load())
+}
+
+func TestEvalSnapshotClearBackoff(t *testing.T) {
+	t.Parallel()
+
+	store := openTestStore(t)
+	clock := &fakeClock{now: novemberTime(8, 14, 0)}
+
+	var evalCalls atomic.Int32
+	shouldFail := true
+
+	service := New(Deps{
+		Store:      store,
+		Scoreboard: &countingScoreboard{board: espnWeek()},
+		Now:        clock.Now,
+		Logger:     zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
+		evalCalls.Add(1)
+		if shouldFail {
+			return false, errors.New("replay failed")
+		}
+		return true, nil
+	}
+
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(1), evalCalls.Load())
+	assert.True(t, service.paused(EvalSnapshotSource, clock.Now()))
+
+	// Still inside the 5-minute window, ClearBackoff lifts the pause immediately.
+	shouldFail = false
+	service.ClearBackoff()
+	assert.False(t, service.paused(EvalSnapshotSource, clock.Now()))
+
+	service.triggerEvalSnapshot(clock.Now())
+	service.wait()
+	assert.Equal(t, int32(2), evalCalls.Load())
 }

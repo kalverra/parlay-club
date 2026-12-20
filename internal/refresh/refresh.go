@@ -48,6 +48,9 @@ const (
 	GradeSource = "grade"
 	// GameDayPrefillSource is the sync_state key for the one-shot per-game-day pre-fill.
 	GameDayPrefillSource = "prefill:gameday"
+	// EvalSnapshotSource is the in-memory backoff key for background market
+	// eval snapshot refreshes.
+	EvalSnapshotSource = "eval:snapshot"
 	// weatherSourcePrefix keys per-game forecasts.
 	weatherSourcePrefix = "weather:"
 	// oddsPropsEnrichSourcePrefix keys per-game prop link enrichment from The Odds API.
@@ -143,7 +146,7 @@ const (
 	failureBackoff          = 5 * time.Minute
 	syncTimeout             = 30 * time.Second
 	bulkSyncTimeout         = 90 * time.Second
-	evalSnapshotTimeout     = 45 * time.Second
+	evalSnapshotTimeout     = 90 * time.Second
 	requestTimeout          = 10 * time.Second
 	defaultWeatherPace      = 250 * time.Millisecond
 	// DisableWeatherPace disables inter-request pacing in laneWeather when
@@ -565,10 +568,11 @@ func (s *Service) hasEvalRefresher() bool {
 }
 
 // triggerEvalSnapshot launches refreshEvalSnapshot in a background goroutine
-// tracked by s.wg and bounded by s.stopCtx and evalSnapshotTimeout. Concurrent
-// kicks coalesce while a refresh is already running.
+// tracked by s.wg and bounded by s.stopCtx. Concurrent kicks coalesce while a
+// refresh is already running, and recent failures pause retries for
+// failureBackoff.
 func (s *Service) triggerEvalSnapshot(now time.Time) {
-	if !s.hasEvalRefresher() {
+	if !s.hasEvalRefresher() || s.paused(EvalSnapshotSource, now) {
 		return
 	}
 
@@ -589,15 +593,16 @@ func (s *Service) triggerEvalSnapshot(now time.Time) {
 
 // refreshEvalSnapshot updates the cached market-wide evaluation snapshot when
 // the settled-data watermark or SnapshotVersion has changed. It runs off the
-// request path with a bounded timeout and stops promptly on Shutdown.
+// request path with a shutdown-aware context (SnapshotCache applies separate
+// replay and save timeouts) and pauses background retries after failures.
 func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
 	if !s.hasEvalRefresher() || s.stopping() {
 		return
 	}
 
-	evalCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), evalSnapshotTimeout)
-	defer cancel()
-	unregister := context.AfterFunc(s.stopCtx, cancel)
+	baseCtx, cancelBase := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelBase()
+	unregister := context.AfterFunc(s.stopCtx, cancelBase)
 	defer unregister()
 
 	start := time.Now()
@@ -606,9 +611,11 @@ func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
 		err     error
 	)
 	if s.refreshEval != nil {
+		evalCtx, cancel := context.WithTimeout(baseCtx, evalSnapshotTimeout)
+		defer cancel()
 		rebuilt, err = s.refreshEval(evalCtx, now)
 	} else {
-		rebuilt, err = s.evalCache.RefreshIfStale(evalCtx, s.store, now)
+		rebuilt, err = s.evalCache.RefreshIfStale(baseCtx, s.store, now)
 	}
 	if err != nil {
 		if !s.stopping() {
@@ -616,9 +623,11 @@ func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
 				Err(err).
 				Float64("duration_ms", durationMS(time.Since(start))).
 				Msg("eval snapshot refresh failed")
+			s.backOff(EvalSnapshotSource, s.now())
 		}
 		return
 	}
+	s.clearBackoff(EvalSnapshotSource)
 	if rebuilt {
 		s.logger.Info().
 			Float64("duration_ms", durationMS(time.Since(start))).

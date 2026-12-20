@@ -148,11 +148,11 @@ syncs:
      (`bulkSyncTimeout`).
 5. Prune settled prior weeks (`PruneSettledWeeks`): for weeks before the current week where every game is `FINAL`,
    delete `odds` rows and clear `games.injuries_json` to `NULL`, leaving `boxscore_json` and the current week intact.
-6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) with a 45-second timeout once the pass's sources
-   finish. It checks the settled-data watermark first and recomputes only when a game becomes `FINAL`,
-   `nflverse_player_aliases` changes (not on every nflverse sync), or a newer `espn:summary:*` archive row advances
-   `MAX(id)`. `Kick()` launches this paced refresh asynchronously off the pass (coalesced so concurrent kicks do not
-   stack, tracked in the service `WaitGroup`, and cancelled on `Shutdown`), while `RunOnce()` runs it synchronously.
+6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) once the pass finishes (90s replay / 10s save
+   timeouts, shutdown-aware). It checks the watermark first and recomputes only when a game becomes `FINAL`,
+   `nflverse_player_aliases` changes, or a newer `espn:summary:*` archive row advances `MAX(id)`. `Kick()` runs this
+   asynchronously (coalesced, tracked in `s.wg`, cancelled on `Shutdown`) and pauses `eval:snapshot` retries for 5
+   minutes from failure time (cleared on success or `ClearBackoff()`, skipped on shutdown). `RunOnce()` runs it inline.
 
 Within a source, `singleflight` keyed by its `sync_state` source key lets concurrent page loads share one fetch. The
 work inside the flight re-reads the staleness state before fetching, so a load that joined after the first run finished
