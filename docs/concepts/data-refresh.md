@@ -144,19 +144,19 @@ syncs:
      `grade`, and `odds:lines` (`RunOnce`).
    - **Weather (`laneWeather`):** 1 serialized worker, 30s timeout, with skip-aware Open-Meteo pacing (250ms gap after
      an executed fetch when another weather source remains; 0ms if indoor, >48h out, or fresh; disabled in sandbox).
-   - **Bulk (`laneBulk`):** 1 isolated worker for `nflverse:season:{year}` with a 90s source timeout
-     (`bulkSyncTimeout`).
+   - **Bulk (`laneBulk`):** 1 isolated worker for `nflverse:season:{year}`, 90s timeout (`bulkSyncTimeout`).
 5. Prune settled prior weeks (`PruneSettledWeeks`): for weeks before the current week where every game is `FINAL`,
    delete `odds` rows and clear `games.injuries_json` to `NULL`, leaving `boxscore_json` and the current week intact.
-6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`) once the pass finishes (90s replay / 10s save
-   timeouts, shutdown-aware). It checks the watermark first and recomputes only when a game becomes `FINAL`,
-   `nflverse_player_aliases` changes, or a newer `espn:summary:*` archive row advances `MAX(id)`. `Kick()` runs this
-   asynchronously (coalesced, tracked in `s.wg`, cancelled on `Shutdown`) and pauses `eval:snapshot` retries for 5
-   minutes from failure time (cleared on success or `ClearBackoff()`, skipped on shutdown). `RunOnce()` runs it inline.
+6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`, 90s replay / 10s save, shutdown-aware). It checks the
+   watermark and recomputes only when a game turns final, `nflverse_player_aliases` changes, or a newer espn:summary
+   archive row advances `MAX(id)`. Rebuilds use `LoadMarketSlateCached`, caching each final game's gzipped coverage,
+   sharp/quote maps, and graded legs in `eval_game_cache` keyed by SnapshotVersion plus scores, teams, kickoff, latest
+   summary row id, and alias state; only misses replay and persist incrementally so interrupted cold rebuilds resume.
+   `Kick()` runs it asynchronously (`s.wg`, cancelled on Shutdown) with a 5-minute failure backoff on `eval:snapshot`
+   (cleared on success or `ClearBackoff()`); `RunOnce()` runs it inline.
 
-Within a source, `singleflight` keyed by its `sync_state` source key lets concurrent page loads share one fetch. The
-work inside the flight re-reads the staleness state before fetching, so a load that joined after the first run finished
-does not fetch stale data twice.
+Within a source, `singleflight` keyed by `sync_state` shares one fetch across concurrent loads and re-checks staleness
+inside the flight so late joiners never double-fetch.
 
 ## Sandbox clock and replay
 

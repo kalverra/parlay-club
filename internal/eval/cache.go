@@ -43,8 +43,8 @@ type SnapshotCache struct {
 	ReplayTimeout time.Duration
 	SaveTimeout   time.Duration
 
-	// loadSlate defaults to LoadMarketSlate; tests override it to count scans
-	// and exercise concurrent singleflight deduplication.
+	// loadSlate defaults to LoadMarketSlateCached; tests override it to count
+	// scans and exercise concurrent singleflight deduplication.
 	loadSlate func(context.Context, *db.Store, Filter) (MarketSlate, error)
 
 	// saveSnapshot defaults to store.UpsertEvalSnapshot; tests override it to
@@ -177,7 +177,7 @@ func (c *SnapshotCache) RefreshIfStale(ctx context.Context, store *db.Store, now
 
 		loader := c.loadSlate
 		if loader == nil {
-			loader = LoadMarketSlate
+			loader = LoadMarketSlateCached
 		}
 		slate, err := loader(replayCtx, store, Filter{GamePace: c.GamePace})
 		replayCancel()

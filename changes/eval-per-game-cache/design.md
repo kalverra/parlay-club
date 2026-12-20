@@ -238,6 +238,6 @@ direct full-replay parity, invalidation, and interrupted-resume tests)
       `internal/eval/game_cache.go` with sequential `Leg.ID` / `Report.LegID` reassignment and per-game incremental
       persistence, and add parity, single-game invalidation, zero-odds game, corrupt-row, and interrupted-resume tests
       in `internal/eval/game_cache_test.go`.
-- [ ] Switch `eval.SnapshotCache` in `internal/eval/cache.go` to default to `LoadMarketSlateCached` (keeping
+- [x] Switch `eval.SnapshotCache` in `internal/eval/cache.go` to default to `LoadMarketSlateCached` (keeping
   `LoadMarketSlate` read-only for `cmd/eval`), verify `internal/eval/cache_test.go` passes, and update
   `docs/concepts/data-refresh.md` to describe incremental per-game eval caching.
