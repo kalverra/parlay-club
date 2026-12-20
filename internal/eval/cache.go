@@ -20,6 +20,9 @@ const (
 
 	// MarketScopeKey is the eval_snapshots primary key for the full-slate report.
 	MarketScopeKey = "market:all"
+
+	defaultReplayTimeout = 90 * time.Second
+	defaultSaveTimeout   = 10 * time.Second
 )
 
 // Snapshot holds one cached market-wide evaluation report and its provenance.
@@ -33,14 +36,20 @@ type Snapshot struct {
 // SnapshotCache caches the market-wide eval Report in memory and SQLite so
 // HTTP requests never scan the archive.
 type SnapshotCache struct {
-	mu       sync.RWMutex
-	current  *Snapshot
-	group    singleflight.Group
-	GamePace time.Duration
+	mu            sync.RWMutex
+	current       *Snapshot
+	group         singleflight.Group
+	GamePace      time.Duration
+	ReplayTimeout time.Duration
+	SaveTimeout   time.Duration
 
 	// loadSlate defaults to LoadMarketSlate; tests override it to count scans
 	// and exercise concurrent singleflight deduplication.
 	loadSlate func(context.Context, *db.Store, Filter) (MarketSlate, error)
+
+	// saveSnapshot defaults to store.UpsertEvalSnapshot; tests override it to
+	// verify save timeout isolation and parent-context cancellation.
+	saveSnapshot func(context.Context, *db.Store, db.EvalSnapshotRow) error
 }
 
 // SnapshotCacheOption configures optional behavior on SnapshotCache.
@@ -53,6 +62,26 @@ func WithGamePace(d time.Duration) SnapshotCacheOption {
 	return func(c *SnapshotCache) {
 		if d > 0 {
 			c.GamePace = d
+		}
+	}
+}
+
+// WithReplayTimeout configures the timeout for reading the watermark and
+// replaying the archived market slate.
+func WithReplayTimeout(d time.Duration) SnapshotCacheOption {
+	return func(c *SnapshotCache) {
+		if d > 0 {
+			c.ReplayTimeout = d
+		}
+	}
+}
+
+// WithSaveTimeout configures the separate timeout for persisting a computed
+// snapshot after replay finishes.
+func WithSaveTimeout(d time.Duration) SnapshotCacheOption {
+	return func(c *SnapshotCache) {
+		if d > 0 {
+			c.SaveTimeout = d
 		}
 	}
 }
@@ -118,25 +147,31 @@ func (c *SnapshotCache) Get(ctx context.Context, store *db.Store) (*Snapshot, bo
 
 // RefreshIfStale checks the settled-data watermark and recomputes the market
 // snapshot in SQLite and memory when the watermark or SnapshotVersion changed.
-// Concurrent callers coalesce via singleflight.
+// Replay and persistence use separate timeouts derived from ctx so a slow
+// replay that completes near its deadline still gets a full save window while
+// parent-context cancellation aborts both phases promptly. Concurrent callers
+// coalesce via singleflight.
 func (c *SnapshotCache) RefreshIfStale(ctx context.Context, store *db.Store, now time.Time) (bool, error) {
 	if store == nil {
 		return false, errors.New("eval snapshot cache: nil store")
 	}
-	watermark, err := store.EvalWatermark(ctx)
+	replayCtx, replayCancel := context.WithTimeout(ctx, c.replayTimeout())
+	defer replayCancel()
+
+	watermark, err := store.EvalWatermark(replayCtx)
 	if err != nil {
 		return false, fmt.Errorf("eval snapshot cache watermark: %w", err)
 	}
-	if c.isFresh(ctx, store, watermark) {
+	if c.isFresh(replayCtx, store, watermark) {
 		return false, nil
 	}
 
 	res, err, _ := c.group.Do(MarketScopeKey, func() (any, error) {
-		wm, err := store.EvalWatermark(ctx)
+		wm, err := store.EvalWatermark(replayCtx)
 		if err != nil {
 			return false, fmt.Errorf("eval snapshot cache watermark: %w", err)
 		}
-		if c.isFresh(ctx, store, wm) {
+		if c.isFresh(replayCtx, store, wm) {
 			return false, nil
 		}
 
@@ -144,7 +179,8 @@ func (c *SnapshotCache) RefreshIfStale(ctx context.Context, store *db.Store, now
 		if loader == nil {
 			loader = LoadMarketSlate
 		}
-		slate, err := loader(ctx, store, Filter{GamePace: c.GamePace})
+		slate, err := loader(replayCtx, store, Filter{GamePace: c.GamePace})
+		replayCancel()
 		if err != nil {
 			return false, fmt.Errorf("eval snapshot cache load slate: %w", err)
 		}
@@ -153,12 +189,23 @@ func (c *SnapshotCache) RefreshIfStale(ctx context.Context, store *db.Store, now
 		if err != nil {
 			return false, fmt.Errorf("eval snapshot cache marshal: %w", err)
 		}
+		if err := ctx.Err(); err != nil {
+			return false, fmt.Errorf("eval snapshot cache upsert: %w", err)
+		}
 
 		computedAt := now.UTC()
 		if now.IsZero() {
 			computedAt = time.Now().UTC()
 		}
-		if err := store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
+		saveCtx, saveCancel := context.WithTimeout(ctx, c.saveTimeout())
+		defer saveCancel()
+		saver := c.saveSnapshot
+		if saver == nil {
+			saver = func(sctx context.Context, s *db.Store, row db.EvalSnapshotRow) error {
+				return s.UpsertEvalSnapshot(sctx, row)
+			}
+		}
+		if err := saver(saveCtx, store, db.EvalSnapshotRow{
 			ScopeKey:    MarketScopeKey,
 			Watermark:   wm,
 			Version:     SnapshotVersion,
@@ -192,6 +239,20 @@ func (c *SnapshotCache) Invalidate() {
 	c.mu.Lock()
 	c.current = nil
 	c.mu.Unlock()
+}
+
+func (c *SnapshotCache) replayTimeout() time.Duration {
+	if c.ReplayTimeout > 0 {
+		return c.ReplayTimeout
+	}
+	return defaultReplayTimeout
+}
+
+func (c *SnapshotCache) saveTimeout() time.Duration {
+	if c.SaveTimeout > 0 {
+		return c.SaveTimeout
+	}
+	return defaultSaveTimeout
 }
 
 func (c *SnapshotCache) isFresh(ctx context.Context, store *db.Store, watermark string) bool {

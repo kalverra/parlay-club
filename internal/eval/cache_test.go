@@ -346,3 +346,137 @@ func TestNewSnapshotCacheWithGamePace(t *testing.T) {
 	zeroCache := NewSnapshotCache(WithGamePace(0), WithGamePace(-5*time.Millisecond))
 	assert.Zero(t, zeroCache.GamePace)
 }
+
+func TestSnapshotCacheDefaultTimeoutsAndOptions(t *testing.T) {
+	t.Parallel()
+
+	defaults := NewSnapshotCache()
+	assert.Equal(t, 90*time.Second, defaults.replayTimeout())
+	assert.Equal(t, 10*time.Second, defaults.saveTimeout())
+
+	configured := NewSnapshotCache(
+		WithReplayTimeout(250*time.Millisecond),
+		WithSaveTimeout(75*time.Millisecond),
+	)
+	assert.Equal(t, 250*time.Millisecond, configured.replayTimeout())
+	assert.Equal(t, 75*time.Millisecond, configured.saveTimeout())
+
+	ignored := NewSnapshotCache(
+		WithReplayTimeout(0),
+		WithReplayTimeout(-time.Second),
+		WithSaveTimeout(0),
+		WithSaveTimeout(-time.Second),
+	)
+	assert.Equal(t, 90*time.Second, ignored.replayTimeout())
+	assert.Equal(t, 10*time.Second, ignored.saveTimeout())
+}
+
+func TestSnapshotCacheSaveSurvivesReplayNearDeadline(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	var (
+		replayDeadline time.Time
+		saveCalled     bool
+	)
+	cache := NewSnapshotCache(
+		WithReplayTimeout(100*time.Millisecond),
+		WithSaveTimeout(2*time.Second),
+	)
+	cache.loadSlate = func(rctx context.Context, _ *db.Store, _ Filter) (MarketSlate, error) {
+		var ok bool
+		replayDeadline, ok = rctx.Deadline()
+		require.True(t, ok, "replay context must have a deadline")
+		require.NoError(t, rctx.Err())
+		return MarketSlate{}, nil
+	}
+	cache.saveSnapshot = func(sctx context.Context, s *db.Store, row db.EvalSnapshotRow) error {
+		saveCalled = true
+		if wait := time.Until(replayDeadline) + 15*time.Millisecond; wait > 0 {
+			time.Sleep(wait)
+		}
+		saveDeadline, ok := sctx.Deadline()
+		require.True(t, ok, "save context must have a deadline")
+		assert.True(t, saveDeadline.After(replayDeadline), "save deadline must be independent of replay deadline")
+		require.NoError(t, sctx.Err(), "save context must still be live after replay deadline elapses")
+		return s.UpsertEvalSnapshot(sctx, row)
+	}
+
+	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
+	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
+	require.NoError(t, err)
+	assert.True(t, rebuilt)
+	assert.True(t, saveCalled)
+
+	snap, ok, err := cache.Get(ctx, store)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, snap)
+	assert.True(t, now.Equal(snap.ComputedAt))
+}
+
+func TestSnapshotCacheParentCancelAbortsSave(t *testing.T) {
+	t.Parallel()
+
+	t.Run("during save", func(t *testing.T) {
+		t.Parallel()
+		store, cleanup := openCacheTestStore(t)
+		defer cleanup()
+
+		parentCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		cache := NewSnapshotCache(
+			WithReplayTimeout(2*time.Second),
+			WithSaveTimeout(5*time.Second),
+		)
+		cache.loadSlate = func(context.Context, *db.Store, Filter) (MarketSlate, error) {
+			return MarketSlate{}, nil
+		}
+		cache.saveSnapshot = func(sctx context.Context, s *db.Store, row db.EvalSnapshotRow) error {
+			cancel()
+			<-sctx.Done()
+			require.ErrorIs(t, sctx.Err(), context.Canceled)
+			return s.UpsertEvalSnapshot(sctx, row)
+		}
+
+		rebuilt, err := cache.RefreshIfStale(parentCtx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
+		assert.False(t, rebuilt)
+		require.ErrorIs(t, err, context.Canceled)
+
+		snap, ok, getErr := cache.Get(t.Context(), store)
+		require.NoError(t, getErr)
+		assert.False(t, ok)
+		assert.Nil(t, snap)
+	})
+
+	t.Run("before save", func(t *testing.T) {
+		t.Parallel()
+		store, cleanup := openCacheTestStore(t)
+		defer cleanup()
+
+		parentCtx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		var saveCalled bool
+		cache := NewSnapshotCache(
+			WithReplayTimeout(2*time.Second),
+			WithSaveTimeout(5*time.Second),
+		)
+		cache.loadSlate = func(context.Context, *db.Store, Filter) (MarketSlate, error) {
+			cancel()
+			return MarketSlate{}, nil
+		}
+		cache.saveSnapshot = func(context.Context, *db.Store, db.EvalSnapshotRow) error {
+			saveCalled = true
+			return nil
+		}
+
+		rebuilt, err := cache.RefreshIfStale(parentCtx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
+		assert.False(t, rebuilt)
+		require.ErrorIs(t, err, context.Canceled)
+		assert.False(t, saveCalled)
+	})
+}
