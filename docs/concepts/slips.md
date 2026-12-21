@@ -56,8 +56,10 @@ hub stays one column at every width; `?` bubbles open matching `/docs` sections 
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
-2 clean combos in Auto mode. Once any leg is on the slip in Auto, it retitles to **"Best fits for this slip"**, scoring
-a 24-candidate pool with `analyzer.Lint` and hiding combos. A **Safe / Balanced / Longshot** toggle and an
+2 clean combos in Auto mode (cross-game on multi-game slates). Once any leg is on the slip in Auto, it retitles to
+**"Best fits for this slip"**, scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates,
+cross-game legs rank ahead of same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle and
+an
 **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via `GET /slips/{id}/highlights?risk=&legs=`
 (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a target leg count (2–6) calls
 `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on the slip, adding only the

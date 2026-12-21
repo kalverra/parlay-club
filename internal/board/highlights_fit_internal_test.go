@@ -59,10 +59,19 @@ func TestSelectTopFitLegsDropsRedAndLiftsGreen(t *testing.T) {
 	assert.Less(t, candidates[1].Report.Value.Score, candidates[0].Report.Value.Score,
 		"the green candidate has the lower Value score")
 
-	got := selectTopFitLegs(candidates, slipLegs, games, 3, 1, RiskBalanced)
-	require.Len(t, got, 2, "the Red candidate drops")
-	assert.Equal(t, "REC_YDS", got[0].Row.Market)
-	assert.Equal(t, "BUF", got[0].Row.Team, "the Green addition leads")
-	assert.Contains(t, got[0].Reason, "Pass-catch stack")
-	assert.Equal(t, "KC", got[1].Row.Team)
+	// Single-game / SameGameOnly mode keeps Green additions first even at a lower Value score.
+	single := selectTopFitLegs(candidates, slipLegs, games, false, 3, 1, RiskBalanced)
+	require.Len(t, single, 2, "the Red candidate drops")
+	assert.Equal(t, "REC_YDS", single[0].Row.Market)
+	assert.Equal(t, "BUF", single[0].Row.Team, "the Green addition leads")
+	assert.Contains(t, single[0].Reason, "Pass-catch stack")
+	assert.Equal(t, "KC", single[1].Row.Team)
+
+	// Multi-game mode drops Red, ranks cross-game ahead of same-game, and skips Green promotion.
+	multi := selectTopFitLegs(candidates, slipLegs, games, true, 3, 1, RiskBalanced)
+	require.Len(t, multi, 2, "the Red candidate drops")
+	assert.Equal(t, "KC", multi[0].Row.Team, "cross-game leg leads on multi-game slates")
+	assert.Equal(t, "REC_YDS", multi[1].Row.Market)
+	assert.Equal(t, "BUF", multi[1].Row.Team)
+	assert.Equal(t, "green", multi[1].Reason, "Green stack title does not overwrite price reason")
 }

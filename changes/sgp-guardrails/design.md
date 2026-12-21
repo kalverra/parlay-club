@@ -167,7 +167,7 @@ fallback)
 
 Risk: low (read-only selection logic over cached rows covered by deterministic unit and latency-budget tests)
 
-- [ ] Update `internal/board/highlights.go` (`selectTopFitLegs`, `selectTopParlays`) so multi-game slates rank
+- [x] Update `internal/board/highlights.go` (`selectTopFitLegs`, `selectTopParlays`) so multi-game slates rank
       cross-game `Good Price` fits ahead of same-game legs and keep Auto combos cross-game while preserving Green fits
       on single-game slates and `#pick-detail`, with tests and doc updates in `docs/concepts/analyzer.md` and
       `docs/concepts/slips.md`.

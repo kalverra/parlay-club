@@ -152,7 +152,7 @@ func TestSelectHighlightsFitRankingDropsRedAndLiftsGreen(t *testing.T) {
 		PlayerID: "allen", PlayerName: "Josh Allen", Side: "OVER", Line: new(255.5), Odds: -110,
 	}
 
-	t.Run("red additions drop and green additions lead", func(t *testing.T) {
+	t.Run("multi-game drops red and ranks cross-game ahead of same-game green", func(t *testing.T) {
 		t.Parallel()
 
 		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
@@ -164,12 +164,12 @@ func TestSelectHighlightsFitRankingDropsRedAndLiftsGreen(t *testing.T) {
 		})
 
 		require.Len(t, got.Legs, 2, "the blowout-passing candidate adds a Red finding and drops")
-		assert.Equal(t, "REC_YDS", got.Legs[0].Row.Market)
-		assert.Equal(t, "BUF", got.Legs[0].Row.Team)
-		assert.Equal(t, "SPREAD", got.Legs[1].Row.Market)
-		assert.Equal(t, "KC", got.Legs[1].Row.Team)
-		assert.Contains(t, got.Legs[0].Reason, "Pass-catch stack",
-			"a Green addition leads and names its stack")
+		assert.Equal(t, "SPREAD", got.Legs[0].Row.Market)
+		assert.Equal(t, "KC", got.Legs[0].Row.Team, "cross-game leg ranks ahead of same-game leg")
+		assert.Equal(t, "REC_YDS", got.Legs[1].Row.Market)
+		assert.Equal(t, "BUF", got.Legs[1].Row.Team)
+		assert.NotContains(t, got.Legs[1].Reason, "Pass-catch stack",
+			"multi-game fit mode keeps the standalone price reason")
 		assert.Empty(t, got.Parlays, "combos are not scored against the open slip")
 		for _, leg := range got.Legs {
 			assert.False(t, board.RowToAnalyzerLeg(leg.Row).GameID == slipLeg.GameID &&
@@ -177,6 +177,28 @@ func TestSelectHighlightsFitRankingDropsRedAndLiftsGreen(t *testing.T) {
 				leg.Row.PlayerID == slipLeg.PlayerID,
 				"the leg already on the slip must not surface")
 		}
+	})
+
+	t.Run("SameGameOnly drops red and lifts green stack", func(t *testing.T) {
+		t.Parallel()
+
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:       3,
+			MaxParlays:    2,
+			MaxPerPlayer:  1,
+			SameGameOnly:  true,
+			ExcludePicked: true,
+			SlipLegs:      []analyzer.Leg{slipLeg},
+		})
+
+		require.Len(t, got.Legs, 2, "the blowout-passing candidate adds a Red finding and drops")
+		assert.Equal(t, "REC_YDS", got.Legs[0].Row.Market)
+		assert.Equal(t, "BUF", got.Legs[0].Row.Team)
+		assert.Contains(t, got.Legs[0].Reason, "Pass-catch stack",
+			"a Green addition leads and names its stack on SameGameOnly")
+		assert.Equal(t, "SPREAD", got.Legs[1].Row.Market)
+		assert.Equal(t, "KC", got.Legs[1].Row.Team)
+		assert.Empty(t, got.Parlays, "combos are not scored against the open slip")
 	})
 
 	t.Run("no slip legs keeps the standalone A path and builds combos", func(t *testing.T) {
@@ -317,6 +339,59 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 		crossGame := board.SelectHighlights(rows, games, nil, board.HighlightOptions{SameGameOnly: false})
 		require.Len(t, crossGame.Parlays, 1)
 		assert.Equal(t, "2-leg combo", crossGame.Parlays[0].Label)
+	})
+
+	t.Run("multi-game Auto combos stay cross-game", func(t *testing.T) {
+		t.Parallel()
+
+		games := map[string]analyzer.Game{
+			"g1": {ID: "g1", Home: "CIN", Away: "BAL"},
+			"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		}
+		addAQuote(games, "g1", "PASS_YDS", "CIN", "Joe Burrow", 245.5)
+		addAQuote(games, "g1", "REC_YDS", "CIN", "Ja'Marr Chase", 42.5)
+		addAQuote(games, "g1", "TOTAL", "", "", 48.5)
+		rows := []board.Row{
+			{
+				GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb", PlayerName: "Joe Burrow",
+				Side: "OVER", Line: new(245.5), Odds: -110,
+			},
+			{
+				GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr", PlayerName: "Ja'Marr Chase",
+				Side: "OVER", Line: new(42.5), Odds: -110,
+			},
+			{
+				GameID: "g1", Market: "TOTAL", Side: "OVER", Line: new(48.5), Odds: -110,
+			},
+		}
+
+		// Multi-game slate with all Good Price legs in one game yields no same-game Auto combo.
+		multi := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:      3,
+			MaxParlays:   2,
+			SameGameOnly: false,
+		})
+		assert.Empty(t, multi.Parlays)
+
+		// Adding one Good Price leg in g2 produces only cross-game combos.
+		addAQuote(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 44.5)
+		rows = append(rows, board.Row{
+			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
+			Side: "OVER", Line: new(44.5), Odds: -110,
+		})
+		withCross := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:      3,
+			MaxParlays:   2,
+			SameGameOnly: false,
+		})
+		require.NotEmpty(t, withCross.Parlays)
+		for _, p := range withCross.Parlays {
+			seen := make(map[string]bool, len(p.Legs))
+			for _, leg := range p.Legs {
+				assert.False(t, seen[leg.Row.GameID], "Auto multi-game combo must not repeat a game")
+				seen[leg.Row.GameID] = true
+			}
+		}
 	})
 }
 
@@ -745,9 +820,20 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 			2,
 			"Red blowout_passing spread drops and longshot Travis Kelce is outside Safe window",
 		)
-		assert.Equal(t, "Khalil Shakir", safeFit.Legs[0].Row.PlayerName)
-		assert.Contains(t, safeFit.Legs[0].Reason, "Pass-catch stack")
-		assert.Equal(t, "KC", safeFit.Legs[1].Row.Team)
+		assert.Equal(t, "KC", safeFit.Legs[0].Row.Team, "cross-game leg ranks ahead on multi-game slate")
+		assert.Equal(t, "Khalil Shakir", safeFit.Legs[1].Row.PlayerName)
+		assert.NotContains(t, safeFit.Legs[1].Reason, "Pass-catch stack")
+
+		sameGameSafeFit := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:      3,
+			RiskMode:     board.RiskSafe,
+			SameGameOnly: true,
+			SlipLegs:     []analyzer.Leg{slipLeg},
+		})
+		require.Len(t, sameGameSafeFit.Legs, 2)
+		assert.Equal(t, "Khalil Shakir", sameGameSafeFit.Legs[0].Row.PlayerName)
+		assert.Contains(t, sameGameSafeFit.Legs[0].Reason, "Pass-catch stack")
+		assert.Equal(t, "KC", sameGameSafeFit.Legs[1].Row.Team)
 
 		longFit := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
 			MaxLegs:  3,

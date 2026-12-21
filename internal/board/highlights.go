@@ -51,10 +51,11 @@ func ParseRiskMode(raw string) RiskMode {
 // LegHighlight is a clean pick-board row paired with its Value grade and a
 // concise reason drawn from the analyzer's own copy.
 type LegHighlight struct {
-	Row    Row
-	Report analyzer.LegReport
-	Reason string
-	green  bool // the candidate adds a Green lint finding to the open slip
+	Row      Row
+	Report   analyzer.LegReport
+	Reason   string
+	green    bool // the candidate adds a Green lint finding to the open slip
+	sameGame bool // the candidate is in a game already on the open slip
 }
 
 // ParlayHighlight is a 2- or 3-leg combo built from A Value legs that adds no
@@ -111,10 +112,12 @@ func RowToAnalyzerLeg(row Row) analyzer.Leg {
 
 // SelectHighlights scores cached board rows with analyzer.GradeLeg and
 // analyzer.Lint, returning top Good Price (analyzer.PriceTagGood) legs and
-// conflict-free 2- and 3-leg combos built from those legs. With SlipLegs set,
-// single legs rank by how they fit the open slip: Red-adding candidates drop,
-// Green-adding candidates lead, and the rest sort by Value score. Combos are
-// skipped on the fit path because they are not scored against the open slip.
+// conflict-free 2- and 3-leg combos built from those legs. On multi-game slates
+// (!opts.SameGameOnly && len(games) > 1), Auto combos stay cross-game and
+// SlipLegs fit ranking puts cross-game legs ahead of same-game legs without
+// promoting Green stacks. On single-game slates and SameGameOnly, Green-adding
+// candidates lead. Combos are skipped on the fit path because they are not
+// scored against the open slip.
 func SelectHighlights(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -171,12 +174,14 @@ func SelectHighlights(
 	}
 	pool := selectModePool(scored, mode, targetCount, fitRanked)
 
+	multiGame := !opts.SameGameOnly && len(games) > 1
+
 	var selectedLegs []LegHighlight
 	if fitRanked {
 		if len(pool) > maxFitCandidatePool {
 			pool = pool[:maxFitCandidatePool]
 		}
-		selectedLegs = selectTopFitLegs(pool, opts.SlipLegs, games, maxLegs, maxPerPlayer, mode)
+		selectedLegs = selectTopFitLegs(pool, opts.SlipLegs, games, multiGame, maxLegs, maxPerPlayer, mode)
 	} else {
 		selectedLegs = selectTopLegs(pool, maxLegs, maxPerPlayer)
 	}
@@ -184,7 +189,7 @@ func SelectHighlights(
 	var selectedParlays []ParlayHighlight
 	if maxParlays > 0 {
 		allow3Leg := mode != RiskSafe
-		selectedParlays = selectTopParlays(pool, games, opts.SameGameOnly, maxParlays, allow3Leg)
+		selectedParlays = selectTopParlays(pool, games, opts.SameGameOnly, multiGame, maxParlays, allow3Leg)
 	}
 
 	return HighlightSet{
@@ -357,16 +362,25 @@ func matchesSlipLeg(row Row, slipLegs []analyzer.Leg) bool {
 }
 
 // selectTopFitLegs checks each prefiltered candidate against the open slip and
-// keeps the candidates that add no Red finding, with Green additions first.
+// keeps the candidates that add no Red finding. On multi-game slates it ranks
+// cross-game legs ahead of same-game legs without Green promotion; on
+// single-game slates and SameGameOnly it puts Green additions first.
 func selectTopFitLegs(
 	candidates []LegHighlight,
 	slipLegs []analyzer.Leg,
 	games map[string]analyzer.Game,
+	multiGame bool,
 	maxLegs, maxPerPlayer int,
 	mode RiskMode,
 ) []LegHighlight {
 	if maxLegs == 0 || len(candidates) == 0 || len(slipLegs) == 0 {
 		return nil
+	}
+	slipGames := make(map[string]struct{}, len(slipLegs))
+	for _, leg := range slipLegs {
+		if leg.GameID != "" {
+			slipGames[leg.GameID] = struct{}{}
+		}
 	}
 	fitLegs := make([]LegHighlight, 0, len(candidates))
 	for _, cand := range candidates {
@@ -374,13 +388,17 @@ func selectTopFitLegs(
 		if red {
 			continue
 		}
-		cand.green = greenTitle != ""
-		if greenTitle != "" {
-			cand.Reason = greenTitle
+		if multiGame {
+			_, cand.sameGame = slipGames[cand.Row.GameID]
+		} else {
+			cand.green = greenTitle != ""
+			if greenTitle != "" {
+				cand.Reason = greenTitle
+			}
 		}
 		fitLegs = append(fitLegs, cand)
 	}
-	slices.SortStableFunc(fitLegs, compareFitLegs(mode))
+	slices.SortStableFunc(fitLegs, compareFitLegs(mode, multiGame))
 
 	out := make([]LegHighlight, 0, min(maxLegs, len(fitLegs)))
 	for _, cand := range fitLegs {
@@ -395,13 +413,20 @@ func selectTopFitLegs(
 	return out
 }
 
-func compareFitLegs(mode RiskMode) func(a, b LegHighlight) int {
+func compareFitLegs(mode RiskMode, multiGame bool) func(a, b LegHighlight) int {
 	base := compareLegHighlights
 	if mode == RiskSafe {
 		base = compareSafeLegHighlights
 	}
 	return func(a, b LegHighlight) int {
-		if a.green != b.green {
+		if multiGame {
+			if a.sameGame != b.sameGame {
+				if !a.sameGame {
+					return -1
+				}
+				return 1
+			}
+		} else if a.green != b.green {
 			if a.green {
 				return -1
 			}
@@ -471,7 +496,7 @@ type parlayCandidate struct {
 func selectTopParlays(
 	aLegs []LegHighlight,
 	games map[string]analyzer.Game,
-	sameGameOnly bool,
+	sameGameOnly, multiGame bool,
 	maxParlays int,
 	allow3Leg bool,
 ) []ParlayHighlight {
@@ -480,7 +505,7 @@ func selectTopParlays(
 		return nil
 	}
 
-	candidates := collectAParlayCandidates(aPool, games, sameGameOnly, allow3Leg)
+	candidates := collectAParlayCandidates(aPool, games, sameGameOnly, multiGame, allow3Leg)
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -503,7 +528,7 @@ func selectTopParlays(
 func collectAParlayCandidates(
 	aPool []LegHighlight,
 	games map[string]analyzer.Game,
-	sameGameOnly bool,
+	sameGameOnly, multiGame bool,
 	allow3Leg bool,
 ) []parlayCandidate {
 	var candidates []parlayCandidate
@@ -512,7 +537,7 @@ func collectAParlayCandidates(
 	for i := range aPool {
 		for j := i + 1; j < len(aPool); j++ {
 			legs := []LegHighlight{aPool[i], aPool[j]}
-			if !validCombo(legs, sameGameOnly) {
+			if !validCombo(legs, sameGameOnly, multiGame) {
 				continue
 			}
 			if cand, ok := scoreCombo(legs, games); ok {
@@ -531,12 +556,15 @@ func collectAParlayCandidates(
 			if sameGameOnly && aPool[i].Row.GameID != aPool[j].Row.GameID {
 				continue
 			}
+			if multiGame && aPool[i].Row.GameID == aPool[j].Row.GameID {
+				continue
+			}
 			if db.SameLineGroup(rowSelectionKey(aPool[i].Row), rowSelectionKey(aPool[j].Row)) {
 				continue
 			}
 			for k := j + 1; k < len(aPool); k++ {
 				legs := []LegHighlight{aPool[i], aPool[j], aPool[k]}
-				if !validCombo(legs, sameGameOnly) {
+				if !validCombo(legs, sameGameOnly, multiGame) {
 					continue
 				}
 				if cand, ok := scoreCombo(legs, games); ok {
@@ -574,7 +602,7 @@ func boundedUniqueLinePool(legs []LegHighlight, limit int) []LegHighlight {
 	return pool
 }
 
-func validCombo(legs []LegHighlight, sameGameOnly bool) bool {
+func validCombo(legs []LegHighlight, sameGameOnly, multiGame bool) bool {
 	if len(legs) < 2 {
 		return false
 	}
@@ -585,6 +613,9 @@ func validCombo(legs []LegHighlight, sameGameOnly bool) bool {
 		}
 		ki := rowSelectionKey(legs[i].Row)
 		for j := i + 1; j < len(legs); j++ {
+			if multiGame && legs[i].Row.GameID == legs[j].Row.GameID {
+				return false
+			}
 			if db.SameLineGroup(ki, rowSelectionKey(legs[j].Row)) {
 				return false
 			}

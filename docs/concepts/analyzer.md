@@ -219,16 +219,15 @@ vs. Outcome.
 While a slip is open and the viewer still needs picks, `board.SelectHighlights` (`internal/board/highlights.go`)
 surfaces clean `Good Price` plays from cached SQLite odds using `LoadBoardSignals`, with no external API calls. With no
 legs on the slip, the strip reads **"Cleanest builds on the board"** (or **"Cleanest builds in this game"** in
-`#pick-detail`) and keeps up to 3 `Good Price` legs, ranked by Value score then payout. Two- and three-leg combos are
-built from those `Good Price` legs and keep only sets with no Red construction finding, ranked by Parlay grade.
+`#pick-detail`) and keeps up to 3 `Good Price` legs, ranked by Value score then payout. Two- and three-leg combos keep
+only sets with no Red construction finding, ranked by Parlay grade. Multi-game Auto combos stay cross-game (one leg per
+game); single-game slates and `#pick-detail` still allow same-game stacks.
 
-Once the slip has legs, `HighlightOptions.SlipLegs` switches it to **"Best fits for this slip"**. The strip drops legs
-already picked, prefilters to a 24-candidate pool ranked by Value score, then checks each candidate with `Lint` against
-the open slip: a candidate that adds a Red finding drops, one that adds a Green finding moves to the front with that
-finding's title as its reason, and the rest re-rank by Value score. A same-game add therefore leads only when the linter
-says the legs move together, and a Red conflict disappears. Parlay combos stay on the no-slip path because they are not
-scored against the open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under the 100 ms
-ceiling.
+Once the slip has legs, `HighlightOptions.SlipLegs` switches it to **"Best fits for this slip"**: it drops picked legs,
+prefilters 24 candidates by Value score, and drops Red findings from `Lint`. On multi-game slates, cross-game legs lead
+by Value score without promoting Green stacks. On single-game slates and `#pick-detail` (`SameGameOnly`), Green stacks
+lead with the finding's title as their reason. Combos stay on the no-slip path because they are not scored against the
+open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under 100 ms.
 
 A **Safe / Balanced / Longshot** toggle and slip-hub **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar in
 `highlights-strip` swap the strip in place via `GET /slips/{id}/highlights?risk=&legs=` (with optional `&game=` on
