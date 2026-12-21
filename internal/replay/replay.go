@@ -12,6 +12,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -397,8 +398,7 @@ func loadArchivedGameOddsAt(
 		eventID := resolveOddsEventID(game, snap, matchGames)
 		if eventID != "" {
 			for _, line := range snap.linesByEvent[eventID] {
-				if row, ok := mapLineToDBOdds(game, line); ok {
-					row.FetchedAt = snap.fetchedAt
+				if row, err := oddsync.MapLine(game, line, snap.fetchedAt); err == nil {
 					rows = append(rows, row)
 				}
 			}
@@ -420,7 +420,8 @@ func loadArchivedGameOddsAt(
 				if aliasErr != nil {
 					aliases = nil
 				}
-				mapped := mapPropsToArchivedOdds(game, props, rosterPlayers, aliases, resp)
+				resolver := db.NewBatchPlayerResolver(rosterPlayers, nil).WithAliases(aliases)
+				mapped := oddsync.MapProps(game, props, resolver, resp.FetchedAt, nil)
 				if propsCache != nil {
 					propsCache[resp.BodySHA256] = mapped
 				}
@@ -475,125 +476,6 @@ func resolveOddsEventID(game db.Game, snap decodedLinesSnapshot, matchGames []od
 	}
 	matches, _ := odds.MatchEvents(snap.events, matchGames)
 	return matches[game.ID]
-}
-
-func mapLineToDBOdds(game db.Game, line odds.Line) (db.Odds, bool) {
-	team := ""
-	switch line.MarketType {
-	case odds.MarketML, odds.MarketSpread:
-		switch line.Team {
-		case game.HomeName, game.HomeTeam:
-			team = game.HomeTeam
-		case game.AwayName, game.AwayTeam:
-			team = game.AwayTeam
-		default:
-			return db.Odds{}, false
-		}
-	case odds.MarketTotal:
-		if line.Team != "" {
-			return db.Odds{}, false
-		}
-	default:
-		return db.Odds{}, false
-	}
-
-	return db.Odds{
-		GameID:     game.ID,
-		Book:       line.Book,
-		MarketType: line.MarketType,
-		Team:       team,
-		Side:       line.Side,
-		Line:       line.Line,
-		Price:      line.Price,
-	}, true
-}
-
-func mapPropsToArchivedOdds(
-	game db.Game,
-	props []odds.Prop,
-	rosterPlayers []db.RosterPlayer,
-	aliases []db.NFLversePlayerAlias,
-	resp db.APIResponse,
-) []db.Odds {
-	resolver := db.NewBatchPlayerResolver(rosterPlayers, nil).WithAliases(aliases)
-
-	type oddsKey struct {
-		book       string
-		marketType string
-		team       string
-		playerName string
-		side       string
-		lineKey    string
-	}
-	type mappedOdds struct {
-		row  db.Odds
-		pref db.OddsCandidate
-	}
-
-	mapped := make([]mappedOdds, 0, len(props))
-	indexByKey := make(map[oddsKey]int, len(props))
-
-	for _, prop := range props {
-		row := db.Odds{
-			GameID:     game.ID,
-			Book:       prop.Book,
-			MarketType: prop.MarketType,
-			Side:       prop.Side,
-			Line:       prop.Line,
-			IsAlt:      prop.IsAlt,
-			Price:      prop.Price,
-			Link:       db.OptionalString(prop.Link),
-			Sid:        db.OptionalString(prop.Sid),
-			EventSid:   db.OptionalString(prop.EventSid),
-			FetchedAt:  resp.FetchedAt,
-		}
-		linked := false
-		if prop.MarketType == odds.MarketTeamTotal {
-			switch prop.Team {
-			case game.HomeName, game.HomeTeam:
-				row.Team = game.HomeTeam
-			case game.AwayName, game.AwayTeam:
-				row.Team = game.AwayTeam
-			default:
-				continue
-			}
-		} else {
-			resolved := resolver.ResolveGamePlayer(game.ID, prop.PlayerName, "", game.HomeTeam, game.AwayTeam)
-			row.PlayerName = resolved.Name
-			row.Team = resolved.Team
-			linked = resolved.Linked
-		}
-
-		cand := mappedOdds{
-			row: row,
-			pref: db.OddsCandidate{
-				Linked:   linked,
-				Richness: db.OddsRichness(row),
-			},
-		}
-		key := oddsKey{
-			book:       row.Book,
-			marketType: row.MarketType,
-			team:       row.Team,
-			playerName: row.PlayerName,
-			side:       row.Side,
-			lineKey:    db.FormatLineKey(row.Line),
-		}
-		if idx, exists := indexByKey[key]; exists {
-			if db.PreferOddsCandidate(cand.pref, mapped[idx].pref) {
-				mapped[idx] = cand
-			}
-			continue
-		}
-		indexByKey[key] = len(mapped)
-		mapped = append(mapped, cand)
-	}
-
-	out := make([]db.Odds, len(mapped))
-	for i, m := range mapped {
-		out[i] = m.row
-	}
-	return out
 }
 
 func beforeKickoff(kickoff time.Time) time.Time {

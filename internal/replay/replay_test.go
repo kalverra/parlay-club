@@ -11,6 +11,8 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
+	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/replay"
 )
@@ -692,4 +694,51 @@ func TestLoadPreKickoffGameOddsPropagatesIsAltAndLineKey(t *testing.T) {
 	require.NotNil(t, td2)
 	assert.Equal(t, "YES", td2.Side)
 	assert.Equal(t, 650, td2.Price)
+}
+
+func TestLoadPreKickoffGameOddsMapsDraftKingsTeamTotalsLikeLiveSync(t *testing.T) {
+	t.Parallel()
+
+	store := newTestStore(t)
+	ctx := t.Context()
+	kickoff := time.Date(2026, 11, 8, 21, 25, 0, 0, time.UTC)
+	fetchedAt := kickoff.Add(-20 * time.Minute)
+
+	week, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 9)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID: "g-phi-dal", WeekID: week.ID, HomeTeam: "PHI", AwayTeam: "DAL",
+		HomeName: "Philadelphia Eagles", AwayName: "Dallas Cowboys",
+		Kickoff: kickoff, Status: db.GameFinal, UpdatedAt: kickoff,
+	})
+	require.NoError(t, err)
+
+	rawProps := `{
+		"id": "evt-phi-dal",
+		"bookmakers": [{
+			"key": "draftkings",
+			"markets": [{
+				"key": "team_totals",
+				"outcomes": [
+					{"name": "Over", "description": "PHI Eagles", "price": -115, "point": 24.5},
+					{"name": "Under", "description": "PHI Eagles", "price": -105, "point": 24.5},
+					{"name": "Over", "description": "DAL Cowboys", "price": -110, "point": 20.5},
+					{"name": "Over", "description": "NYG Giants", "price": -110, "point": 17.5}
+				]
+			}]
+		}]
+	}`
+	mustArchiveResponse(t, store, "odds", db.ArchiveOddsPropsKey(game.ID), fetchedAt, []byte(rawProps))
+
+	replayed := replay.LoadPreKickoffGameOdds(ctx, store, game, nil, nil, nil)
+
+	parsed, err := odds.ParsePropsJSON([]byte(rawProps))
+	require.NoError(t, err)
+	live := oddsync.MapProps(game, parsed, db.NewBatchPlayerResolver(nil, nil), fetchedAt, nil)
+
+	require.Len(t, replayed, 3, "PHI Eagles over/under + DAL Cowboys over; unmatched NYG Giants dropped")
+	assert.Equal(t, live, replayed)
+	assert.Equal(t, "PHI", replayed[0].Team)
+	assert.Equal(t, odds.MarketTeamTotal, replayed[0].MarketType)
+	assert.Equal(t, "DAL", replayed[2].Team)
 }

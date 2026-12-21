@@ -301,6 +301,6 @@ Complexity: low (replacing two local helper functions in `internal/replay/replay
 
 Risk: low (pure mapping swap with direct replay regression tests and no external side effects)
 
-- [ ] Replace `mapLineToDBOdds` and `mapPropsToArchivedOdds` in `internal/replay/replay.go` with `oddsync.MapLine` and
+- [x] Replace `mapLineToDBOdds` and `mapPropsToArchivedOdds` in `internal/replay/replay.go` with `oddsync.MapLine` and
       `oddsync.MapProps`, and add a replay test confirming DraftKings team-total subjects (such as `"PHI Eagles"`) map
       identically to live sync.
