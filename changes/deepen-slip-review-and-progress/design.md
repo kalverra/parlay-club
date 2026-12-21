@@ -315,6 +315,10 @@ display and rely on handler tests to catch view regressions)
 - [x] Add `QuarterProgress`, `LiveGameGroup`, `NotablePlaysForGame`, and `GroupLiveGames` in `internal/progress` with
       unit tests covering status/kickoff/leg sorting, unlinked legs, regular and overtime quarter fills,
       most-recent-first notable plays, and malformed `BoxScoreJSON` fail-soft.
-- [ ] Rewire `buildLiveGames` in `internal/web/slips.go` to map `progress.GroupLiveGames` into `LiveGameGroup` view
+- [x] Rewire `buildLiveGames` in `internal/web/slips.go` to map `progress.GroupLiveGames` into `LiveGameGroup` view
   structs, remove `gameQuarters`, `gameNotablePlays`, `liveGameStatusOrder`, and `legLiveSortOrder` from
   `internal/web/slips.go`, and update `internal/web/slips_unit_test.go`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

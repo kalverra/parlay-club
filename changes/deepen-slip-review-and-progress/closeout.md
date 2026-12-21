@@ -1,0 +1,56 @@
+# Close-out
+
+## Overview
+
+### Before
+
+```mermaid
+flowchart LR
+  WEB["Web handlers<br/>(slip, pick tray, home)"]
+  AN["Analyzer<br/>(pure primitives)"]
+  PROG["Live progress<br/>(per-leg & chart primitives)"]
+  WEB -->|"load signals, convert legs,<br/>fill positions, review, filter"| AN
+  WEB -->|"decode box scores, evaluate legs,<br/>group snapshots, sort live games"| PROG
+  WEB --> STORE[("Store")]
+```
+
+### After
+
+```mermaid
+flowchart LR
+  WEB["Web handlers<br/>(thin view mappers)"]
+  AN["Analyzer<br/>(ReviewSlipFromStore,<br/>ForViewer, ChanceBreakdown)"]
+  PROG["Live progress<br/>(EvaluateSlipFromGames,<br/>BuildSlipChartsFromSnapshots,<br/>GroupLiveGames)"]
+  WEB -->|"one review call +<br/>viewer filter"| AN
+  WEB -->|"evaluate slip, build charts,<br/>group live games"| PROG
+  AN --> STORE[("Store")]
+  WEB --> STORE
+```
+
+## Consequences
+
+- Easier: New surfaces that show a slip review, hit-chance breakdown, live chart, or live-game list call a single entry point on `internal/analyzer` or `internal/progress` instead of re-stitching primitives in HTTP handlers.
+- Easier: Unit tests in `internal/analyzer` and `internal/progress` cover viewer filtering, fail-soft box-score decoding, Eastern-time snapshot conversion, overtime quarter fills, and tie-breaking sort orders without HTTP harnesses.
+- Easier: Box-score decoding and overtime math live in one place: `indexGamesAndBoxes` is shared by `EvaluateSlipFromGames` and `GroupLiveGames`, and `computeQuarters` reuses `maxOTRemFrac` from `clock.go`.
+- Harder: Request timing on `buildSlipPage` and `pickDockData` now folds the in-memory `FillPositions` and `ReviewSlip` steps into the `AddDBTiming` span around `ReviewSlipFromStore`. That work takes microseconds, so `db_ms` stays accurate; `pickDockData` keeps `AddBoardTiming` around `ForViewer` and `ChanceBreakdown`.
+- Revisit: `reviewForOwner` stays in `internal/web/review.go` to keep shared `Parlay` and `Pacing` banners visible when a viewer has no picks yet. If a second caller needs that empty-viewer behavior, move it into `internal/analyzer`.
+
+## Alternatives considered
+
+- **Split `internal/web/slips.go` into more web helper files.** Not chosen because it leaves domain orchestration inside the HTTP layer instead of the domain packages.
+- **Add a new middle orchestration package.** Not chosen because `internal/analyzer` and `internal/progress` already own these models and types; another package would only add indirection.
+- **Replace the existing pure primitives.** Not chosen because `internal/replay`, `internal/eval`, `internal/board`, and `internal/refresh` still call them directly.
+- **Add a separate `otMaxRemFrac` constant for live-game grouping.** Not chosen because `internal/progress/clock.go` already defines `maxOTRemFrac`.
+
+## Implementation notes
+
+- `ReviewedSlip.ForViewer` returns a zero `ReviewedSlip` when no legs match the viewer, so `pickDockData` still relies on `reviewForOwner` in `internal/web/review.go` to keep shared ticket banners when `mine` is empty.
+- `slipLiveGames` passes `legProgs` (`map[int64]progress.LegProgress`) into `buildLiveGames` because `progress.GroupLiveGames` sorts legs using progress state instead of view structs.
+- `notablePlayViews` stays in `internal/web/slips.go` as a thin sentiment-to-CSS-class mapper over pre-ordered `progress.NotablePlay` slices so existing style tests stay intact.
+- In `internal/web/home.go`, `buildGroupOverviewPage` renamed its local `progress` variable to `progressSummary` to avoid shadowing the `progress` package import.
+- Malformed `BoxScoreJSON` fails soft in both `EvaluateSlipFromGames` and `GroupLiveGames`, and legs missing from `legProgs` default to scheduled sort order.
+- Existing pure primitives in `internal/analyzer` and `internal/progress` remain exported and unchanged.
+
+## Follow-ups
+
+None.

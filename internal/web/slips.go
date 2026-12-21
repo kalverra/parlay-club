@@ -17,7 +17,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
@@ -2586,7 +2585,14 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		liveUpdatedLabel string
 	)
 	if liveMode {
-		liveGames, liveUpdatedISO, liveUpdatedLabel, err = h.slipLiveGames(ctx, legs, allWeekGames, media, legsByUser)
+		liveGames, liveUpdatedISO, liveUpdatedLabel, err = h.slipLiveGames(
+			ctx,
+			legs,
+			allWeekGames,
+			media,
+			legsByUser,
+			legProgs,
+		)
 		if err != nil {
 			return SlipPage{}, err
 		}
@@ -2846,9 +2852,10 @@ func (h *slipHandlers) slipLiveGames(
 	weekGames []db.Game,
 	media legMediaIndex,
 	legsByUser map[int64][]LegView,
+	legProgs map[int64]progress.LegProgress,
 ) ([]LiveGameGroup, string, string, error) {
 	legViewByID := flattenLegViews(legsByUser, len(legs))
-	liveGames := buildLiveGames(legs, weekGames, media, legViewByID)
+	liveGames := buildLiveGames(legs, weekGames, media, legViewByID, legProgs)
 	liveStart := time.Now()
 	updatedISO, updatedLabel, err := h.liveUpdatedStamp(ctx, legs)
 	if err != nil {
@@ -5028,42 +5035,21 @@ func buildLiveGames(
 	games []db.Game,
 	media legMediaIndex,
 	legViewByID map[int64]LegView,
+	legProgs map[int64]progress.LegProgress,
 ) []LiveGameGroup {
-	gameByID := make(map[string]db.Game, len(games))
-	for _, g := range games {
-		gameByID[g.ID] = g
-	}
-	legsByGame := make(map[string][]LegView)
-	rawLegsByGame := make(map[string][]db.Leg)
-	for _, leg := range legs {
-		lv, ok := legViewByID[leg.ID]
-		if !ok {
+	grouped := progress.GroupLiveGames(legs, games, legProgs)
+	groups := make([]LiveGameGroup, 0, len(grouped))
+	for _, grp := range grouped {
+		groupLegs := make([]LegView, 0, len(grp.LegIDs))
+		for _, id := range grp.LegIDs {
+			if lv, ok := legViewByID[id]; ok {
+				groupLegs = append(groupLegs, lv)
+			}
+		}
+		if len(groupLegs) == 0 {
 			continue
 		}
-		gid := ""
-		if leg.GameID != nil {
-			gid = *leg.GameID
-		}
-		if gid != "" {
-			if _, found := gameByID[gid]; !found {
-				gid = ""
-			}
-		}
-		legsByGame[gid] = append(legsByGame[gid], lv)
-		if gid != "" {
-			rawLegsByGame[gid] = append(rawLegsByGame[gid], leg)
-		}
-	}
-
-	groups := make([]LiveGameGroup, 0, len(legsByGame))
-	for gid, groupLegs := range legsByGame {
-		slices.SortFunc(groupLegs, func(a, b LegView) int {
-			if c := cmp.Compare(legLiveSortOrder(a.Live), legLiveSortOrder(b.Live)); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.ID, b.ID)
-		})
-		if gid == "" {
+		if grp.Status == "UNLINKED" || grp.Game == nil {
 			groups = append(groups, LiveGameGroup{
 				Matchup: "Other legs",
 				Status:  "UNLINKED",
@@ -5071,7 +5057,7 @@ func buildLiveGames(
 			})
 			continue
 		}
-		g := gameByID[gid]
+		g := *grp.Game
 		scoreLabel := ""
 		if g.Status != db.GameScheduled && g.AwayScore != nil && g.HomeScore != nil {
 			scoreLabel = fmt.Sprintf("%d - %d", *g.AwayScore, *g.HomeScore)
@@ -5085,79 +5071,36 @@ func buildLiveGames(
 		if g.Status == db.GameLive && g.Situation != nil {
 			situation = *g.Situation
 		}
-		remFrac := progress.RemainingFraction(g.Status, g.Period, g.Clock)
+		quarters := make([]GameQuarterView, len(grp.Quarters))
+		for i, q := range grp.Quarters {
+			quarters[i] = GameQuarterView{
+				Label:   q.Label,
+				FillPct: q.FillPct,
+			}
+		}
 		groups = append(groups, LiveGameGroup{
-			GameID:          g.ID,
+			GameID:          grp.GameID,
 			Matchup:         g.AwayTeam + " @ " + g.HomeTeam,
 			AwayTeam:        g.AwayTeam,
 			HomeTeam:        g.HomeTeam,
 			AwayLogo:        media.teamLogos[g.AwayTeam],
 			HomeLogo:        media.teamLogos[g.HomeTeam],
 			ScoreLabel:      scoreLabel,
-			Status:          string(g.Status),
-			ClockLabel:      progress.ClockLabel(g.Status, g.Period, g.Clock),
+			Status:          grp.Status,
+			ClockLabel:      grp.ClockLabel,
 			Situation:       situation,
 			KickoffISO:      kickoffISO,
 			KickoffLabel:    kickoffLabel,
-			GameProgressPct: roundPct((1.0 - remFrac) * 100),
-			Quarters:        gameQuarters(g, remFrac),
-			NotablePlays:    gameNotablePlays(g, rawLegsByGame[gid]),
+			GameProgressPct: grp.GameProgressPct,
+			Quarters:        quarters,
+			NotablePlays:    notablePlayViews(grp.NotablePlays),
 			Legs:            groupLegs,
 		})
 	}
-
-	slices.SortFunc(groups, func(a, b LiveGameGroup) int {
-		if c := cmp.Compare(liveGameStatusOrder(a.Status), liveGameStatusOrder(b.Status)); c != 0 {
-			return c
-		}
-		if a.GameID != "" && b.GameID != "" {
-			if c := gameByID[a.GameID].Kickoff.Compare(gameByID[b.GameID].Kickoff); c != 0 {
-				return c
-			}
-		}
-		return cmp.Compare(a.GameID, b.GameID)
-	})
 	return groups
 }
 
-const otMaxRemFrac = 0.167
-
-func gameQuarters(g db.Game, remFrac float64) []GameQuarterView {
-	inOT := g.Period != nil && *g.Period >= 5 && (g.Status == db.GameLive || g.Status == db.GameFinal)
-	if inOT {
-		otFill := 100
-		if g.Status == db.GameLive {
-			otFill = roundPct((1.0 - remFrac/otMaxRemFrac) * 100)
-		}
-		return []GameQuarterView{
-			{Label: "Q1", FillPct: 100},
-			{Label: "Q2", FillPct: 100},
-			{Label: "Q3", FillPct: 100},
-			{Label: "Q4", FillPct: 100},
-			{Label: "OT", FillPct: otFill},
-		}
-	}
-	elapsedPct := (1.0 - remFrac) * 100
-	quarters := make([]GameQuarterView, 4)
-	for i := range quarters {
-		quarters[i] = GameQuarterView{
-			Label:   fmt.Sprintf("Q%d", i+1),
-			FillPct: roundPct((elapsedPct - float64(i)*25.0) / 25.0 * 100.0),
-		}
-	}
-	return quarters
-}
-
-func gameNotablePlays(g db.Game, legs []db.Leg) []NotablePlayView {
-	if (g.Status != db.GameLive && g.Status != db.GameFinal) ||
-		g.BoxScoreJSON == nil || *g.BoxScoreJSON == "" || len(legs) == 0 {
-		return nil
-	}
-	var box espn.BoxScore
-	if err := json.Unmarshal([]byte(*g.BoxScoreJSON), &box); err != nil {
-		return nil
-	}
-	plays := progress.NotablePlaysForLegs(&box, legs)
+func notablePlayViews(plays []progress.NotablePlay) []NotablePlayView {
 	if len(plays) == 0 {
 		return nil
 	}
@@ -5175,7 +5118,7 @@ func gameNotablePlays(g db.Game, legs []db.Leg) []NotablePlayView {
 				BadgeClass: impBadgeClass,
 			}
 		}
-		out[len(plays)-1-i] = NotablePlayView{
+		out[i] = NotablePlayView{
 			ID:                  p.ID,
 			ClockLabel:          p.ClockLabel,
 			GamePct:             roundPct(p.GamePct),
@@ -5210,41 +5153,6 @@ func playSentimentStyle(s progress.PlaySentiment) (sentiment, label, dotClass, t
 		return string(
 			progress.SentimentNeutral,
 		), "Notable play", "bg-ink-muted", "text-ink-muted", "bg-surface-2 text-ink-muted"
-	}
-}
-
-func liveGameStatusOrder(status string) int {
-	switch status {
-	case string(db.GameLive):
-		return 0
-	case string(db.GameScheduled):
-		return 1
-	case string(db.GameFinal):
-		return 2
-	default:
-		return 3
-	}
-}
-
-func legLiveSortOrder(lv *LegLiveView) int {
-	if lv == nil {
-		return 1
-	}
-	switch lv.State {
-	case string(progress.StateLive):
-		return 0
-	case string(progress.StateScheduled):
-		return 1
-	case string(progress.StateUnavailable):
-		return 2
-	case string(progress.StateCashed):
-		return 3
-	case string(progress.StateBusted):
-		return 4
-	case string(progress.StatePush), string(progress.StateVoid):
-		return 5
-	default:
-		return 6
 	}
 }
 

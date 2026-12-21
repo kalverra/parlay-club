@@ -220,6 +220,16 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 		7: {ID: 7, Live: &LegLiveView{State: string(progress.StateScheduled)}},
 	}
 
+	legProgs := map[int64]progress.LegProgress{
+		1: {State: progress.StateCashed},
+		2: {State: progress.StateScheduled},
+		3: {State: progress.StateBusted},
+		4: {State: progress.StateLive},
+		5: {State: progress.StateLive},
+		6: {State: progress.StateScheduled},
+		7: {State: progress.StateScheduled},
+	}
+
 	media := legMediaIndex{
 		teamLogos: map[string]string{
 			"KC":  "/logo/kc.png",
@@ -227,7 +237,7 @@ func TestBuildLiveGamesOrdering(t *testing.T) {
 		},
 	}
 
-	groups := buildLiveGames(legs, games, media, legViewByID)
+	groups := buildLiveGames(legs, games, media, legViewByID, legProgs)
 	require.Len(t, groups, 6)
 
 	assert.Equal(t, "g-live-early", groups[0].GameID)
@@ -453,7 +463,13 @@ func TestBuildLiveGamesQuartersNotablePlaysAndKickoff(t *testing.T) {
 		3: {ID: 3, Live: &LegLiveView{State: string(progress.StateCashed)}},
 	}
 
-	groups := buildLiveGames(legs, games, legMediaIndex{}, legViewByID)
+	legProgs := map[int64]progress.LegProgress{
+		1: {State: progress.StateLive},
+		2: {State: progress.StateLive},
+		3: {State: progress.StateCashed},
+	}
+
+	groups := buildLiveGames(legs, games, legMediaIndex{}, legViewByID, legProgs)
 	require.Len(t, groups, 3)
 
 	// g-ot-live sorts before g-live (earlier kickoff), g-ot-final is last.
@@ -666,7 +682,7 @@ func TestGameNotablePlaysSentimentAndImpacts(t *testing.T) {
 		{ID: 2, GameID: new("g1"), MarketType: "TOTAL", Side: new("UNDER"), Selection: "Under 48.5"},
 	}
 
-	got := gameNotablePlays(g, legs)
+	got := notablePlayViews(progress.NotablePlaysForGame(g, legs))
 	require.Len(t, got, 3)
 
 	// Most recent first: p-helps (Q3), p-hurts (Q2), p-mixed (Q1).
@@ -711,10 +727,10 @@ func TestGameNotablePlaysSentimentAndImpacts(t *testing.T) {
 	neutralJSON, err := json.Marshal(neutralBox)
 	require.NoError(t, err)
 	g.BoxScoreJSON = new(string(neutralJSON))
-	neutralGot := gameNotablePlays(
+	neutralGot := notablePlayViews(progress.NotablePlaysForGame(
 		g,
 		[]db.Leg{{ID: 1, GameID: new("g1"), MarketType: "ML", Team: new("BUF"), Selection: "BUF ML"}},
-	)
+	))
 	require.Len(t, neutralGot, 1)
 	assert.Equal(t, "neutral", neutralGot[0].Sentiment)
 	assert.Equal(t, "Notable play", neutralGot[0].SentimentLabel)
