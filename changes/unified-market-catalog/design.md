@@ -324,7 +324,7 @@ are verified primarily through unit tests and mock payloads.)
 - [x] Migrate `internal/ingest/odds/lines.go` and `internal/ingest/odds/props.go` (`Market*` constants,
       `eventPropsMarkets`, `propsMarkets`, `propMarketAliases`, `APIMarketKey`) to `internal/market`, keeping the
       10-market Odds API fallback and `TARGETS` exclusion exact, and verify with `internal/ingest/odds` tests.
-- [ ] Migrate `internal/grader/grader.go` (`GradeLeg`, `PlayerMarketStat`, `AnytimeTDCount`) to adapt
+- [x] Migrate `internal/grader/grader.go` (`GradeLeg`, `PlayerMarketStat`, `AnytimeTDCount`) to adapt
       `espn.PlayerBoxStats` to `market.BoxStats` and delegate to `internal/market`, verifying with `internal/grader`
       tests.
 

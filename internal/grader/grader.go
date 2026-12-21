@@ -8,6 +8,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -42,21 +43,21 @@ func GradeLeg(leg LegInput, game GameScore, box *espn.BoxScore) parlay.Result {
 		return parlay.Pending
 	}
 
-	market := strings.ToUpper(strings.TrimSpace(leg.Market))
-	switch market {
-	case "SPREAD":
+	mkt := strings.ToUpper(strings.TrimSpace(leg.Market))
+	switch mkt {
+	case market.Spread:
 		return gradeSpread(leg, game)
-	case "ML":
+	case market.ML:
 		return gradeMoneyline(leg, game)
-	case "TOTAL":
+	case market.Total:
 		return gradeTotal(leg, game)
-	case "TEAM_TOTAL":
+	case market.TeamTotal:
 		return gradeTeamTotal(leg, game)
-	case "OTHER":
+	case market.Other:
 		return parlay.NeedsGrading
 	default:
-		if db.IsPlayerMarket(market) {
-			return gradePlayerProp(market, leg, box)
+		if market.IsPlayer(mkt) {
+			return gradePlayerProp(mkt, leg, box)
 		}
 		return parlay.NeedsGrading
 	}
@@ -115,9 +116,9 @@ func gradeTeamTotal(leg LegInput, game GameScore) parlay.Result {
 	return gradeOverUnder(float64(teamScore), *leg.Line, leg.Side)
 }
 
-func gradePlayerProp(market string, leg LegInput, box *espn.BoxScore) parlay.Result {
+func gradePlayerProp(mkt string, leg LegInput, box *espn.BoxScore) parlay.Result {
 	side := strings.ToUpper(strings.TrimSpace(leg.Side))
-	if market == "ANYTIME_TD" {
+	if mkt == market.AnytimeTD {
 		if side == "" {
 			side = "YES"
 		}
@@ -151,7 +152,7 @@ func gradePlayerProp(market string, leg LegInput, box *espn.BoxScore) parlay.Res
 		return parlay.Void
 	}
 
-	if market == "ANYTIME_TD" {
+	if mkt == market.AnytimeTD {
 		// Passing TDs do not count toward anytime TD scorer props.
 		scored := AnytimeTDCount(player) >= db.TDTarget(leg.Line)
 		if side == "NO" {
@@ -166,75 +167,48 @@ func gradePlayerProp(market string, leg LegInput, box *espn.BoxScore) parlay.Res
 		return parlay.Lost
 	}
 
-	stat, ok := PlayerMarketStat(market, player)
+	stat, ok := PlayerMarketStat(mkt, player)
 	if !ok {
 		return parlay.NeedsGrading
 	}
 	return gradeOverUnder(stat, *leg.Line, side)
 }
 
+func toMarketBoxStats(p espn.PlayerBoxStats) market.BoxStats {
+	return market.BoxStats{
+		PassingYards:       p.Passing.PassingYards,
+		PassingTDs:         p.Passing.PassingTDs,
+		Completions:        p.Passing.Completions,
+		PassingAttempts:    p.Passing.PassingAttempts,
+		Interceptions:      p.Passing.Interceptions,
+		RushingYards:       p.Rushing.RushingYards,
+		RushingAttempts:    p.Rushing.RushingAttempts,
+		LongRushing:        p.Rushing.LongRushing,
+		RushingTDs:         p.Rushing.RushingTDs,
+		ReceivingYards:     p.Receiving.ReceivingYards,
+		Receptions:         p.Receiving.Receptions,
+		Targets:            p.Receiving.Targets,
+		LongReception:      p.Receiving.LongReception,
+		ReceivingTDs:       p.Receiving.ReceivingTDs,
+		OtherTDs:           p.OtherTDs,
+		TotalKickingPoints: p.Kicking.TotalKickingPoints,
+		FieldGoalsMade:     p.Kicking.FieldGoalsMade,
+		ExtraPointsMade:    p.Kicking.ExtraPointsMade,
+		Sacks:              p.Defense.Sacks,
+		SoloTackles:        p.Defense.SoloTackles,
+		TotalTackles:       p.Defense.TotalTackles,
+	}
+}
+
 // AnytimeTDCount returns the total non-passing touchdowns scored by p.
 // Passing TDs do not count toward anytime TD scorer props.
 func AnytimeTDCount(p espn.PlayerBoxStats) int {
-	return p.Rushing.RushingTDs + p.Receiving.ReceivingTDs + p.OtherTDs
+	return market.AnytimeTDCount(toMarketBoxStats(p))
 }
 
-// PlayerMarketStat extracts the box-score stat corresponding to market for p.
-func PlayerMarketStat(market string, p espn.PlayerBoxStats) (float64, bool) {
-	switch strings.ToUpper(strings.TrimSpace(market)) {
-	case "PASS_YDS":
-		return float64(p.Passing.PassingYards), true
-	case "PASS_TDS":
-		return float64(p.Passing.PassingTDs), true
-	case "PASS_COMP":
-		return float64(p.Passing.Completions), true
-	case "PASS_ATT":
-		return float64(p.Passing.PassingAttempts), true
-	case "PASS_INT":
-		return float64(p.Passing.Interceptions), true
-	case "PASS_RUSH_YDS":
-		return float64(p.Passing.PassingYards + p.Rushing.RushingYards), true
-	case "RUSH_YDS":
-		return float64(p.Rushing.RushingYards), true
-	case "RUSH_ATT":
-		return float64(p.Rushing.RushingAttempts), true
-	case "LONGEST_RUSH":
-		return float64(p.Rushing.LongRushing), true
-	case "RUSH_TDS":
-		return float64(p.Rushing.RushingTDs), true
-	case "REC_YDS":
-		return float64(p.Receiving.ReceivingYards), true
-	case "RUSH_REC_YDS":
-		return float64(p.Rushing.RushingYards + p.Receiving.ReceivingYards), true
-	case "RECEPTIONS":
-		return float64(p.Receiving.Receptions), true
-	case "TARGETS":
-		return float64(p.Receiving.Targets), true
-	case "LONGEST_REC":
-		return float64(p.Receiving.LongReception), true
-	case "REC_TDS":
-		return float64(p.Receiving.ReceivingTDs), true
-	case "ANYTIME_TD":
-		return float64(AnytimeTDCount(p)), true
-	case "KICKER_PTS":
-		pts := p.Kicking.TotalKickingPoints
-		if pts == 0 {
-			pts = p.Kicking.FieldGoalsMade*3 + p.Kicking.ExtraPointsMade
-		}
-		return float64(pts), true
-	case "FG_MADE":
-		return float64(p.Kicking.FieldGoalsMade), true
-	case "XP_MADE":
-		return float64(p.Kicking.ExtraPointsMade), true
-	case "SACKS":
-		return p.Defense.Sacks, true
-	case "SOLO_TACKLES":
-		return float64(p.Defense.SoloTackles), true
-	case "TACKLES_ASSISTS":
-		return float64(p.Defense.TotalTackles), true
-	default:
-		return 0, false
-	}
+// PlayerMarketStat extracts the box-score stat corresponding to mkt for p.
+func PlayerMarketStat(mkt string, p espn.PlayerBoxStats) (float64, bool) {
+	return market.PlayerStat(mkt, toMarketBoxStats(p))
 }
 
 func gradeOverUnder(stat, line float64, side string) parlay.Result {
