@@ -14,6 +14,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/push"
 	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/replay"
+	"github.com/kalverra/parlay-club/internal/research"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -69,6 +70,7 @@ type Dependencies struct {
 	Reminders   ReminderScheduler
 	ReplayCache *replay.Cache
 	Record      *record.Service
+	Research    *research.Service
 	EvalCache   *eval.SnapshotCache
 	// Push stores browser subscriptions and sends notifications. A nil or
 	// disabled service leaves the profile card hidden and the push routes 404.
@@ -113,6 +115,9 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	}
 	if deps.Record == nil && deps.Store != nil {
 		deps.Record = record.New(deps.Store, deps.ReplayCache, deps.Logger, deps.Now)
+	}
+	if deps.Research == nil && deps.Store != nil {
+		deps.Research = research.New(deps.Store, deps.Now, deps.Logger)
 	}
 	if deps.EvalCache == nil {
 		deps.EvalCache = &eval.SnapshotCache{}
