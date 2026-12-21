@@ -243,3 +243,62 @@ func TestPickEmGroupCascadeDelete(t *testing.T) {
 	require.NoError(t, database.QueryRowContext(ctx, "SELECT count(*) FROM pickem_picks").Scan(&count))
 	assert.Zero(t, count)
 }
+
+func TestPickEmUsersForGroupSeason(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := openTestStore(t)
+	g1, g2, u1, u2, wk2025, wk2026a, _ := seedPickEmFixtures(t, store)
+
+	u3, err := store.CreateUserWithIdentity(ctx, "Cam", "cam@example.com", "sub-cam", "")
+	require.NoError(t, err)
+	u4, err := store.CreateUserWithIdentity(ctx, "Dee", "dee@example.com", "sub-dee", "")
+	require.NoError(t, err)
+
+	// u1 is creator of g1 (active member, no 2026 pick in g1).
+	// u2 joins g1, picks in 2026, then leaves (departed 2026 picker).
+	_, err = store.JoinByToken(ctx, u2.ID, g1.InviteToken)
+	require.NoError(t, err)
+	// u3 joins g1, picks in 2025 only, then leaves (cross-season isolation).
+	_, err = store.JoinByToken(ctx, u3.ID, g1.InviteToken)
+	require.NoError(t, err)
+	// u4 joins g2 only and picks in 2026 (cross-group isolation).
+	_, err = store.JoinByToken(ctx, u4.ID, g2.InviteToken)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
+	_, err = store.UpsertPickEmPick(ctx, g1.ID, wk2026a.ID, "g-2026-1a", u2.ID, "BUF", now)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(ctx, g1.ID, wk2026a.ID, "g-2026-1b", u2.ID, "SF", now)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(ctx, g1.ID, wk2025.ID, "g-2025-1", u3.ID, "KC", now)
+	require.NoError(t, err)
+	_, err = store.UpsertPickEmPick(ctx, g2.ID, wk2026a.ID, "g-2026-1a", u4.ID, "MIA", now)
+	require.NoError(t, err)
+
+	// Users must belong to another group before leaving g1.
+	_, err = store.JoinByToken(ctx, u2.ID, g2.InviteToken)
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, u3.ID, g2.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, store.Leave(ctx, g1.ID, u2.ID))
+	require.NoError(t, store.Leave(ctx, g1.ID, u3.ID))
+
+	users2026, err := store.PickEmUsersForGroupSeason(ctx, g1.ID, 2026)
+	require.NoError(t, err)
+	require.Len(t, users2026, 2)
+	assert.Equal(t, []int64{u1.ID, u2.ID}, []int64{users2026[0].ID, users2026[1].ID})
+
+	users2025, err := store.PickEmUsersForGroupSeason(ctx, g1.ID, 2025)
+	require.NoError(t, err)
+	require.Len(t, users2025, 2)
+	assert.Equal(t, []int64{u1.ID, u3.ID}, []int64{users2025[0].ID, users2025[1].ID})
+
+	// g2 has u1 (creator), u2, u3, and u4 (all active members).
+	g2Users2026, err := store.PickEmUsersForGroupSeason(ctx, g2.ID, 2026)
+	require.NoError(t, err)
+	require.Len(t, g2Users2026, 4)
+	assert.Equal(t, []int64{u1.ID, u2.ID, u3.ID, u4.ID}, []int64{
+		g2Users2026[0].ID, g2Users2026[1].ID, g2Users2026[2].ID, g2Users2026[3].ID,
+	})
+}

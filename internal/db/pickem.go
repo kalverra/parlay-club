@@ -233,6 +233,43 @@ func (s *Store) PickEmSeasonsForGroup(ctx context.Context, groupID int64) ([]int
 	return seasons, nil
 }
 
+// PickEmUsersForGroupSeason returns every user who is a current member of
+// groupID or who made a Pick-Em pick in groupID during season, ordered by user
+// ID.
+func (s *Store) PickEmUsersForGroupSeason(ctx context.Context, groupID int64, season int) ([]User, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url
+		FROM users u
+		WHERE u.id IN (
+			SELECT user_id FROM group_members WHERE group_id = ?
+			UNION
+			SELECT p.user_id
+			FROM pickem_picks p
+			JOIN weeks wk ON wk.id = p.week_id
+			WHERE p.group_id = ? AND wk.season = ?
+		)
+		ORDER BY u.id`,
+		groupID, groupID, season,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list pick-em users for group %d season %d: %w", groupID, season, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	users := make([]User, 0)
+	for rows.Next() {
+		user, err := scanUser(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list pick-em users for group %d season %d: %w", groupID, season, err)
+		}
+		users = append(users, user)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list pick-em users for group %d season %d: %w", groupID, season, err)
+	}
+	return users, nil
+}
+
 // PendingPickEmOnFinalGames returns every PENDING Pick-Em pick whose game is
 // FINAL, ordered by game ID then pick ID.
 func (s *Store) PendingPickEmOnFinalGames(ctx context.Context) ([]PendingFinalPickEm, error) {
