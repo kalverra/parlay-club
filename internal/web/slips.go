@@ -2542,7 +2542,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if opts.includeExtras {
 		votesByLeg = voteViews(votes, viewerID)
 	}
-	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
+	slipEval := progress.EvaluateSlipFromGames(legs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
+	legProgs, slipProg := slipEval.Legs, slipEval.Slip
 	var (
 		slipChart     progress.SlipChart
 		legSparklines map[int64]progress.LegSparkline
@@ -4501,42 +4502,6 @@ func resultClass(result string) string {
 	default:
 		return "badge-pending"
 	}
-}
-
-func evaluateSlipProgress(
-	legs []db.Leg,
-	allWeekGames []db.Game,
-	fairProbs map[int64]float64,
-) (map[int64]progress.LegProgress, progress.SlipProgress) {
-	gameByID := make(map[string]*db.Game, len(allWeekGames))
-	boxByGame := make(map[string]*espn.BoxScore)
-	for i := range allWeekGames {
-		g := &allWeekGames[i]
-		gameByID[g.ID] = g
-		if (g.Status == db.GameLive || g.Status == db.GameFinal) && g.BoxScoreJSON != nil && *g.BoxScoreJSON != "" {
-			var box espn.BoxScore
-			if err := json.Unmarshal([]byte(*g.BoxScoreJSON), &box); err == nil {
-				boxByGame[g.ID] = &box
-			}
-		}
-	}
-
-	legProgs := make(map[int64]progress.LegProgress, len(legs))
-	allProgs := make([]progress.LegProgress, 0, len(legs))
-	for _, leg := range legs {
-		var game *db.Game
-		var box *espn.BoxScore
-		if leg.GameID != nil && *leg.GameID != "" {
-			game = gameByID[*leg.GameID]
-			box = boxByGame[*leg.GameID]
-		}
-		lp := progress.EvaluateLegWithOptions(leg, game, box, progress.EvalOptions{
-			FairProb: fairProbs[leg.ID],
-		})
-		legProgs[leg.ID] = lp
-		allProgs = append(allProgs, lp)
-	}
-	return legProgs, progress.EvaluateSlip(allProgs)
 }
 
 func slipLiveView(sp progress.SlipProgress, liveMode bool) SlipLiveView {

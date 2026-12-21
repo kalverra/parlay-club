@@ -297,7 +297,7 @@ while preserving Eastern-time chart geometry and FairProb overrides)
 Risk: medium (touches live slip pages, chart rendering, and home spotlight cards across multiple handlers where
 regressions surface in cross-package integration)
 
-- [ ] Add `SlipEvaluation` and `EvaluateSlipFromGames` in `internal/progress` with unit tests for live/final box-score
+- [x] Add `SlipEvaluation` and `EvaluateSlipFromGames` in `internal/progress` with unit tests for live/final box-score
       decoding, malformed JSON fail-soft, `FairProb` overrides, and unlinked legs, then replace `evaluateSlipProgress`
       in `internal/web/slips.go` and its caller in `internal/web/home.go`.
 - [ ] Add `SlipCharts` and `BuildSlipChartsFromSnapshots` in `internal/progress` with unit tests for empty snapshots,

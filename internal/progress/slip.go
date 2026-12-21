@@ -1,9 +1,68 @@
 package progress
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/espn"
 )
+
+// SlipEvaluation holds per-leg and aggregate live progress for a slip.
+type SlipEvaluation struct {
+	Legs map[int64]LegProgress
+	Slip SlipProgress
+}
+
+// EvaluateSlipFromGames indexes games, decodes BoxScoreJSON once per live or
+// final game (failing soft on invalid JSON), evaluates each leg with optional
+// FairProb overrides, and aggregates slip-level progress.
+func EvaluateSlipFromGames(
+	legs []db.Leg,
+	games []db.Game,
+	fairProbs map[int64]float64,
+) SlipEvaluation {
+	gameByID, boxByGame := indexGamesAndBoxes(games)
+
+	legProgs := make(map[int64]LegProgress, len(legs))
+	allProgs := make([]LegProgress, 0, len(legs))
+	for _, leg := range legs {
+		var game *db.Game
+		var box *espn.BoxScore
+		if leg.GameID != nil && *leg.GameID != "" {
+			game = gameByID[*leg.GameID]
+			box = boxByGame[*leg.GameID]
+		}
+		lp := EvaluateLegWithOptions(leg, game, box, EvalOptions{
+			FairProb: fairProbs[leg.ID],
+		})
+		legProgs[leg.ID] = lp
+		allProgs = append(allProgs, lp)
+	}
+	return SlipEvaluation{
+		Legs: legProgs,
+		Slip: EvaluateSlip(allProgs),
+	}
+}
+
+// indexGamesAndBoxes builds lookup maps by game ID and decodes BoxScoreJSON
+// once per live or final game, failing soft on malformed JSON.
+func indexGamesAndBoxes(games []db.Game) (map[string]*db.Game, map[string]*espn.BoxScore) {
+	gameByID := make(map[string]*db.Game, len(games))
+	boxByGame := make(map[string]*espn.BoxScore)
+	for i := range games {
+		g := &games[i]
+		gameByID[g.ID] = g
+		if (g.Status == db.GameLive || g.Status == db.GameFinal) && g.BoxScoreJSON != nil && *g.BoxScoreJSON != "" {
+			var box espn.BoxScore
+			if err := json.Unmarshal([]byte(*g.BoxScoreJSON), &box); err == nil {
+				boxByGame[g.ID] = &box
+			}
+		}
+	}
+	return gameByID, boxByGame
+}
 
 // EvaluateSlip aggregates individual leg evaluations into a combined parlay
 // progress summary. Pushed and voided legs (Counts == false) are excluded from

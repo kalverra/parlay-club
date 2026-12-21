@@ -11,6 +11,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/progress"
 	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -176,8 +177,8 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		if next.Deadline != nil {
 			deadline = newDeadlineView(in.WeekGames, *next.Deadline)
 		}
-		placedCount, progress := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
-		_, slipProg := evaluateSlipProgress(ws.Legs, in.WeekGames, fairResolver.ForLegs(ws.Legs))
+		placedCount, progressSummary := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
+		slipEval := progress.EvaluateSlipFromGames(ws.Legs, in.WeekGames, fairResolver.ForLegs(ws.Legs))
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
 		switch next.Step {
@@ -202,8 +203,8 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 				PicksCount:  len(ws.Legs),
 				TotalPicks:  len(ws.Members) * ws.Slip.LegsPerMember,
 				PlacedCount: placedCount,
-				Progress:    progress,
-				Live:        slipLiveView(slipProg, false),
+				Progress:    progressSummary,
+				Live:        slipLiveView(slipEval.Slip, false),
 				ActionLabel: actionLabel,
 				ActionHref:  actionHref,
 			},
