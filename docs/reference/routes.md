@@ -472,9 +472,9 @@ guarded by the CSRF check (a non-HTMX post is refused).
 
 `GET /research/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only
 (zero paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the
-one-sentence *"Why this line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK price snapshot (plus
-fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When the
-selection is missing or its game has kicked off, it returns an inline empty message.
+one-sentence *"Why this line is here"* thesis, up to 6 compact driver rows, a home-book-first FD vs. DK price snapshot
+(plus fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When
+the selection is missing or its game has kicked off, it returns an inline empty message.
 
 `GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `odds`. Without `line`
 (and `/research/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that

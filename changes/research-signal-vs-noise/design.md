@@ -122,3 +122,7 @@ Risk: low (read-only display logic with zero schema or grading impact, failing s
 - [x] Wire `lineContextSignalVsNoise` into `buildBetLineStory` so both `GET /research/bet/preview` and
       `GET /research/bet` render it without crowding out matchup/weather drivers, add handler tests in
       `internal/web/research_test.go`, and update `docs/concepts/slips.md` and `docs/concepts/analyzer.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
