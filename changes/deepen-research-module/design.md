@@ -384,7 +384,7 @@ player-versus-game thesis/driver branching across `board`, `parlay`, and `analyz
 Risk: medium (rewires bet research and inline preview across all player-prop and game markets; behavioral parity is
 verified by migrated domain tests and the full `research_test.go` HTTP suite)
 
-- [ ] Move bet context resolution, multi-book pricing/de-vigging, team bet context, prop bar geometry, and deterministic
+- [x] Move bet context resolution, multi-book pricing/de-vigging, team bet context, prop bar geometry, and deterministic
       thesis/driver synthesis (including Signal vs. noise, role/usage, out teammates, weather, injury, L5 median, and
       matchup rank) into `internal/research/bet.go`, `internal/research/pricing.go`, and `internal/research/story.go`,
       with unit tests in `internal/research/bet_test.go`, `internal/research/pricing_test.go`, and
