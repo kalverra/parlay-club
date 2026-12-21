@@ -677,3 +677,288 @@ func TestLastFiveChartWeatherAndHistoricalLines(t *testing.T) {
 
 	_ = w10
 }
+
+func TestLineContextSignalVsNoise(t *testing.T) {
+	t.Parallel()
+
+	const (
+		hotYardCopy  = "Running above expected opportunity—recent box scores ran hot."
+		coldYardCopy = "Trailing expected opportunity—volume sits ahead of recent box scores."
+		evenYardCopy = "Tracking expected opportunity closely."
+		hotTDCopy    = "Scoring above expected TD rate—short-term touchdown variance ran hot."
+		coldTDCopy   = "Scoring below expected TD rate—red-zone volume sits ahead of box scores."
+		evenTDCopy   = "Tracking expected TD opportunity closely."
+	)
+
+	cases := []struct {
+		name       string
+		market     string
+		ewma       *analyzer.PlayerEWMAUsage
+		wantOK     bool
+		wantValue  string
+		wantDetail string
+	}{
+		{
+			name:   "nil EWMA fails soft",
+			market: "REC_YDS",
+			ewma:   nil,
+			wantOK: false,
+		},
+		{
+			name:   "fewer than 3 games fails soft",
+			market: "REC_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 2,
+				RecYds:      90,
+				ExpRecYds:   60,
+			},
+			wantOK: false,
+		},
+		{
+			name:   "zero expected yards fails soft",
+			market: "REC_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RecYds:      55,
+				ExpRecYds:   0,
+			},
+			wantOK: false,
+		},
+		{
+			name:   "zero combined expected rush+rec yards fails soft",
+			market: "RUSH_REC_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RushYds:     60,
+				RecYds:      25,
+				ExpRushYds:  0,
+				ExpRecYds:   0,
+			},
+			wantOK: false,
+		},
+		{
+			name:   "zero expected TDs fails soft",
+			market: "ANYTIME_TD",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RushTDs:     1.0,
+				ExpRushTDs:  0,
+				ExpRecTDs:   0,
+			},
+			wantOK: false,
+		},
+		{
+			name:   "PASS_YDS hot with positive CPOE",
+			market: "PASS_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassYds:     268,
+				ExpPassYds:  220,
+				CPOE:        3.4,
+			},
+			wantOK:     true,
+			wantValue:  "268 vs 220 exp yds/g · +3.4% CPOE",
+			wantDetail: hotYardCopy,
+		},
+		{
+			name:   "PASS_YDS cold with negative CPOE",
+			market: "PASS_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassYds:     190,
+				ExpPassYds:  240,
+				CPOE:        -2.1,
+			},
+			wantOK:     true,
+			wantValue:  "190 vs 240 exp yds/g · -2.1% CPOE",
+			wantDetail: coldYardCopy,
+		},
+		{
+			name:   "PASS_YDS in-line without CPOE when zero",
+			market: "PASS_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassYds:     245,
+				ExpPassYds:  240,
+				CPOE:        0,
+			},
+			wantOK:     true,
+			wantValue:  "245 vs 240 exp yds/g",
+			wantDetail: evenYardCopy,
+		},
+		{
+			name:   "RUSH_YDS hot at exact threshold",
+			market: "RUSH_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 3,
+				RushYds:     92,
+				ExpRushYds:  80,
+			},
+			wantOK:     true,
+			wantValue:  "92 vs 80 exp rush yds/g",
+			wantDetail: hotYardCopy,
+		},
+		{
+			name:   "REC_YDS hot",
+			market: "REC_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RecYds:      84,
+				ExpRecYds:   69,
+			},
+			wantOK:     true,
+			wantValue:  "84 vs 69 exp rec yds/g",
+			wantDetail: hotYardCopy,
+		},
+		{
+			name:   "RUSH_REC_YDS cold at exact threshold",
+			market: "RUSH_REC_YDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RushYds:     51,
+				RecYds:      34,
+				ExpRushYds:  60,
+				ExpRecYds:   40,
+			},
+			wantOK:     true,
+			wantValue:  "85 vs 100 exp yds/g",
+			wantDetail: coldYardCopy,
+		},
+		{
+			name:   "RECEPTIONS in-line",
+			market: "RECEPTIONS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed:   4,
+				Receptions:    6.2,
+				ExpReceptions: 5.8,
+			},
+			wantOK:     true,
+			wantValue:  "6.2 vs 5.8 exp rec/g",
+			wantDetail: evenYardCopy,
+		},
+		{
+			name:   "PASS_TDS hot with CPOE",
+			market: "PASS_TDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassTDs:     2.2,
+				ExpPassTDs:  1.5,
+				CPOE:        4.0,
+			},
+			wantOK:     true,
+			wantValue:  "2.2 vs 1.5 exp TD/g · +4.0% CPOE",
+			wantDetail: hotTDCopy,
+		},
+		{
+			name:   "PASS_TDS cold without CPOE when zero",
+			market: "PASS_TDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassTDs:     1.0,
+				ExpPassTDs:  1.5,
+				CPOE:        0,
+			},
+			wantOK:     true,
+			wantValue:  "1.0 vs 1.5 exp TD/g",
+			wantDetail: coldTDCopy,
+		},
+		{
+			name:   "RUSH_TDS in-line",
+			market: "RUSH_TDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RushTDs:     0.8,
+				ExpRushTDs:  0.6,
+			},
+			wantOK:     true,
+			wantValue:  "0.8 vs 0.6 exp TD/g",
+			wantDetail: evenTDCopy,
+		},
+		{
+			name:   "REC_TDS hot at exact threshold",
+			market: "REC_TDS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 4,
+				RecTDs:      0.85,
+				ExpRecTDs:   0.50,
+			},
+			wantOK:     true,
+			wantValue:  "0.8 vs 0.5 exp TD/g",
+			wantDetail: hotTDCopy,
+		},
+		{
+			name:   "ANYTIME_TD hot combines rush and rec TDs",
+			market: "ANYTIME_TD",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				RushTDs:     0.8,
+				RecTDs:      0.4,
+				ExpRushTDs:  0.4,
+				ExpRecTDs:   0.2,
+			},
+			wantOK:     true,
+			wantValue:  "1.2 vs 0.6 exp TD/g",
+			wantDetail: hotTDCopy,
+		},
+		{
+			name:   "ANYTIME_TD cold",
+			market: "ANYTIME_TD",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				RushTDs:     0.1,
+				RecTDs:      0.1,
+				ExpRushTDs:  0.4,
+				ExpRecTDs:   0.2,
+			},
+			wantOK:     true,
+			wantValue:  "0.2 vs 0.6 exp TD/g",
+			wantDetail: coldTDCopy,
+		},
+		{
+			name:   "unsupported KICKER_PTS omitted",
+			market: "KICKER_PTS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				RecYds:      80,
+				ExpRecYds:   60,
+			},
+			wantOK: false,
+		},
+		{
+			name:   "unsupported SACKS omitted",
+			market: "SACKS",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassYds:     250,
+				ExpPassYds:  220,
+			},
+			wantOK: false,
+		},
+		{
+			name:   "unsupported SPREAD omitted",
+			market: "SPREAD",
+			ewma: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				PassYds:     250,
+				ExpPassYds:  220,
+			},
+			wantOK: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := lineContextSignalVsNoise(board.Row{Market: tc.market}, analyzer.PlayerStats{EWMA: tc.ewma})
+			assert.Equal(t, tc.wantOK, ok)
+			if !tc.wantOK {
+				assert.Equal(t, LineContextView{}, got)
+				return
+			}
+			assert.Equal(t, "Signal vs. noise", got.Label)
+			assert.Equal(t, tc.wantValue, got.Value)
+			assert.Equal(t, tc.wantDetail, got.Detail)
+			assert.Empty(t, got.Tone)
+		})
+	}
+}

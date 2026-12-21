@@ -700,6 +700,7 @@ func loadSignals(
 ) (map[string]Game, map[string]PlayerStats) {
 	var teamEPA map[string]*TeamDefenseProfile
 	var usageByPlayer map[string]*PlayerUsage
+	var ewmaByPlayer map[string]*PlayerEWMAUsage
 	posByID := make(map[string]string, len(athleteIDs))
 
 	if week, err := store.WeekByID(ctx, weekID); err == nil {
@@ -711,10 +712,14 @@ func loadSignals(
 					ctx, athleteIDs, week.Season, seasonTypes...,
 				); err == nil && len(byPlayer) > 0 {
 					usageByPlayer = make(map[string]*PlayerUsage, len(athleteIDs))
+					ewmaByPlayer = make(map[string]*PlayerEWMAUsage, len(athleteIDs))
 					for _, id := range athleteIDs {
 						ordered := sortPlayerWeeksDesc(byPlayer[id])
 						if usage := BuildPlayerUsage(ordered); usage != nil {
 							usageByPlayer[id] = usage
+						}
+						if ewma := BuildPlayerEWMAUsage(ordered); ewma != nil {
+							ewmaByPlayer[id] = ewma
 						}
 						if pos := latestNormalizedPosition(ordered); pos != "" {
 							posByID[id] = pos
@@ -775,14 +780,16 @@ func loadSignals(
 			_ = json.Unmarshal([]byte(log.StatsJSON), &markets)
 		}
 		usage := usageByPlayer[id]
+		ewma := ewmaByPlayer[id]
 		pos := posByID[id]
-		if len(markets) == 0 && usage == nil && pos == "" {
+		if len(markets) == 0 && usage == nil && ewma == nil && pos == "" {
 			continue
 		}
 		stats[id] = PlayerStats{
 			Position: pos,
 			Games:    markets,
 			Usage:    usage,
+			EWMA:     ewma,
 		}
 	}
 	return gamesByID, stats

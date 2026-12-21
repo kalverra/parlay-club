@@ -1008,6 +1008,84 @@ func buildBetLineStory(
 	}
 }
 
+func lineContextSignalVsNoise(bet board.Row, signals analyzer.PlayerStats) (LineContextView, bool) {
+	ewma := signals.EWMA
+	if ewma == nil || ewma.GamesPlayed < 3 {
+		return LineContextView{}, false
+	}
+
+	var actual, exp float64
+	var unit string
+	var isTD, includeCPOE bool
+
+	switch strings.ToUpper(strings.TrimSpace(bet.Market)) {
+	case "PASS_YDS":
+		actual, exp, unit, includeCPOE = ewma.PassYds, ewma.ExpPassYds, "yds/g", true
+	case "RUSH_YDS":
+		actual, exp, unit = ewma.RushYds, ewma.ExpRushYds, "rush yds/g"
+	case "REC_YDS":
+		actual, exp, unit = ewma.RecYds, ewma.ExpRecYds, "rec yds/g"
+	case "RUSH_REC_YDS":
+		actual, exp, unit = ewma.RushYds+ewma.RecYds, ewma.ExpRushYds+ewma.ExpRecYds, "yds/g"
+	case "RECEPTIONS":
+		actual, exp, unit = ewma.Receptions, ewma.ExpReceptions, "rec/g"
+	case "PASS_TDS":
+		actual, exp, unit, isTD, includeCPOE = ewma.PassTDs, ewma.ExpPassTDs, "TD/g", true, true
+	case "RUSH_TDS":
+		actual, exp, unit, isTD = ewma.RushTDs, ewma.ExpRushTDs, "TD/g", true
+	case "REC_TDS":
+		actual, exp, unit, isTD = ewma.RecTDs, ewma.ExpRecTDs, "TD/g", true
+	case "ANYTIME_TD":
+		actual, exp, unit, isTD = ewma.RushTDs+ewma.RecTDs, ewma.ExpRushTDs+ewma.ExpRecTDs, "TD/g", true
+	default:
+		return LineContextView{}, false
+	}
+
+	if exp <= 0 {
+		return LineContextView{}, false
+	}
+
+	var value, detail string
+	if isTD {
+		value = fmt.Sprintf("%.1f vs %.1f exp %s", actual, exp, unit)
+		diff := actual - exp
+		switch {
+		case diff >= 0.35:
+			detail = "Scoring above expected TD rate—short-term touchdown variance ran hot."
+		case diff <= -0.35:
+			detail = "Scoring below expected TD rate—red-zone volume sits ahead of box scores."
+		default:
+			detail = "Tracking expected TD opportunity closely."
+		}
+	} else {
+		if unit == "rec/g" {
+			value = fmt.Sprintf("%.1f vs %.1f exp %s", actual, exp, unit)
+		} else {
+			value = fmt.Sprintf("%.0f vs %.0f exp %s", actual, exp, unit)
+		}
+		relDiff := (actual - exp) / exp
+		switch {
+		case relDiff >= 0.15:
+			detail = "Running above expected opportunity—recent box scores ran hot."
+		case relDiff <= -0.15:
+			detail = "Trailing expected opportunity—volume sits ahead of recent box scores."
+		default:
+			detail = "Tracking expected opportunity closely."
+		}
+	}
+
+	if includeCPOE && ewma.CPOE != 0 {
+		value += fmt.Sprintf(" · %+.1f%% CPOE", ewma.CPOE)
+	}
+
+	return LineContextView{
+		Label:  "Signal vs. noise",
+		Value:  value,
+		Detail: detail,
+		Tone:   "",
+	}, true
+}
+
 func lineContextRoleAndUsage(
 	bet board.Row,
 	player *PlayerResearchView,

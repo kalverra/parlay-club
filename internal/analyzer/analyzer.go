@@ -265,4 +265,5 @@ type PlayerStats struct {
 	Position string // ESPN position abbreviation (e.g. "TE", "WR", "RB")
 	Games    map[string][]float64
 	Usage    *PlayerUsage
+	EWMA     *PlayerEWMAUsage
 }
