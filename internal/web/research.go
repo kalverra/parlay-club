@@ -19,6 +19,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -3557,13 +3558,7 @@ func buildMarketOptions(
 	markets map[string][]float64,
 	activeMarket string,
 ) []MarketOptionView {
-	standardMarkets := []string{
-		"PASS_YDS", "PASS_TDS", "PASS_ATT", "PASS_COMP", "PASS_INT", "PASS_RUSH_YDS",
-		"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "RUSH_TDS", "LONGEST_RUSH",
-		"REC_YDS", "RECEPTIONS", "REC_TDS", "TARGETS", "LONGEST_REC",
-		"ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
-		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS",
-	}
+	standardMarkets := market.PlayerPropIDs()
 	var options []MarketOptionView
 	for _, m := range standardMarkets {
 		if len(markets[m]) == 0 {

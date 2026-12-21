@@ -11,6 +11,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 // gameHandlers serves the one props-loading route. The old Games board is a
@@ -218,57 +219,8 @@ func groupProps(game db.Game, rows []board.Row) ([]GameLineView, []GamePlayerPro
 }
 
 // propMarketRank orders one player's pills the way the card reads.
-func propMarketRank(market string) int {
-	switch market {
-	case "PASS_YDS":
-		return 0
-	case "PASS_TDS":
-		return 1
-	case "PASS_ATT":
-		return 2
-	case "PASS_COMP":
-		return 3
-	case "PASS_INT":
-		return 4
-	case "PASS_RUSH_YDS":
-		return 5
-	case "RUSH_YDS":
-		return 6
-	case "RUSH_ATT":
-		return 7
-	case "RUSH_REC_YDS":
-		return 8
-	case "RUSH_TDS":
-		return 9
-	case "LONGEST_RUSH":
-		return 10
-	case "REC_YDS":
-		return 11
-	case "RECEPTIONS":
-		return 12
-	case "REC_TDS":
-		return 13
-	case "TARGETS":
-		return 14
-	case "LONGEST_REC":
-		return 15
-	case "ANYTIME_TD":
-		return 16
-	case "KICKER_PTS":
-		return 17
-	case "FG_MADE":
-		return 18
-	case "XP_MADE":
-		return 19
-	case "SACKS":
-		return 20
-	case "SOLO_TACKLES":
-		return 21
-	case "TACKLES_ASSISTS":
-		return 22
-	default:
-		return 99
-	}
+func propMarketRank(m string) int {
+	return market.DisplayRank(m)
 }
 
 // gameLineView maps a built row to the quick-add pill's fields.
