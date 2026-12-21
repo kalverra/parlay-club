@@ -366,7 +366,7 @@ week/event game matching, and home-book line preference across `db`, `analyzer`,
 Risk: medium (fallback precedence or L5 chronological bar alignment bugs could subtly alter charts or hit rates;
 verified by migrated unit tests and `research_test.go` HTML assertions)
 
-- [ ] Move player research assembly (`LoadPlayer`, NFLverse game-log fallback, market/line resolution using the unified
+- [x] Move player research assembly (`LoadPlayer`, NFLverse game-log fallback, market/line resolution using the unified
   market catalog, matchup context, usage tiles, and opponent-defense signals) and historical L5 game/weather/line
   matching (`BarChart`, `loadPlayerChartContext`, `loadOppDefenseChartContext`, `resolvePlayerGameLine`) into
   `internal/research/player.go` and `internal/research/charts.go`.
