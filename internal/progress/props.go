@@ -8,6 +8,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/grader"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 const (
@@ -22,40 +23,40 @@ type propSpec struct {
 }
 
 var propSpecs = map[string]propSpec{
-	"PASS_YDS":  {cv: 0.30, monotonic: false, unit: "yds"},
-	"PASS_COMP": {cv: 0.25, monotonic: true, unit: "comp"},
-	"PASS_ATT":  {cv: 0.22, monotonic: true, unit: "att"},
+	market.PassYds:  {cv: 0.30, monotonic: false, unit: "yds"},
+	market.PassComp: {cv: 0.25, monotonic: true, unit: "comp"},
+	market.PassAtt:  {cv: 0.22, monotonic: true, unit: "att"},
 	// Combined pass+rush yards can move down on sacks/negative rushes, so it is
 	// non-monotonic like standalone yardage.
-	"PASS_RUSH_YDS": {cv: 0.28, monotonic: false, unit: "yds"},
-	"RUSH_YDS":      {cv: 0.45, monotonic: false, unit: "yds"},
-	"REC_YDS":       {cv: 0.50, monotonic: false, unit: "yds"},
+	market.PassRushYds: {cv: 0.28, monotonic: false, unit: "yds"},
+	market.RushYds:     {cv: 0.45, monotonic: false, unit: "yds"},
+	market.RecYds:      {cv: 0.50, monotonic: false, unit: "yds"},
 	// Combined scrimmage yards move up and down with every snap, so they are
 	// non-monotonic like standalone yardage but carry slightly less relative
 	// variance than either component alone.
-	"RUSH_REC_YDS":    {cv: 0.40, monotonic: false, unit: "yds"},
-	"RUSH_ATT":        {cv: 0.30, monotonic: true, unit: "att"},
-	"LONGEST_RUSH":    {cv: 0.55, monotonic: true, unit: "yds"},
-	"RECEPTIONS":      {cv: 0.40, monotonic: true, unit: "rec"},
-	"TARGETS":         {cv: 0.35, monotonic: true, unit: "tgts"},
-	"LONGEST_REC":     {cv: 0.50, monotonic: true, unit: "yds"},
-	"KICKER_PTS":      {cv: 0.45, monotonic: true, unit: "pts"},
-	"SACKS":           {cv: 0.70, monotonic: true, unit: "sacks"},
-	"SOLO_TACKLES":    {cv: 0.40, monotonic: true, unit: "tkl"},
-	"TACKLES_ASSISTS": {cv: 0.35, monotonic: true, unit: "tkl"},
+	market.RushRecYds:     {cv: 0.40, monotonic: false, unit: "yds"},
+	market.RushAtt:        {cv: 0.30, monotonic: true, unit: "att"},
+	market.LongestRush:    {cv: 0.55, monotonic: true, unit: "yds"},
+	market.Receptions:     {cv: 0.40, monotonic: true, unit: "rec"},
+	market.Targets:        {cv: 0.35, monotonic: true, unit: "tgts"},
+	market.LongestRec:     {cv: 0.50, monotonic: true, unit: "yds"},
+	market.KickerPts:      {cv: 0.45, monotonic: true, unit: "pts"},
+	market.Sacks:          {cv: 0.70, monotonic: true, unit: "sacks"},
+	market.SoloTackles:    {cv: 0.40, monotonic: true, unit: "tkl"},
+	market.TacklesAssists: {cv: 0.35, monotonic: true, unit: "tkl"},
 }
 
 var discreteCountUnits = map[string]string{
-	"PASS_TDS": "TD",
-	"RUSH_TDS": "TD",
-	"REC_TDS":  "TD",
-	"PASS_INT": "INT",
-	"FG_MADE":  "FG",
-	"XP_MADE":  "XP",
+	market.PassTDs: "TD",
+	market.RushTDs: "TD",
+	market.RecTDs:  "TD",
+	market.PassInt: "INT",
+	market.FGMade:  "FG",
+	market.XPMade:  "XP",
 }
 
 func evaluatePlayerProp(
-	market string,
+	marketID string,
 	leg db.Leg,
 	game *db.Game,
 	box *espn.BoxScore,
@@ -65,26 +66,26 @@ func evaluatePlayerProp(
 	clockLabel string,
 ) LegProgress {
 	side := strings.ToUpper(strings.TrimSpace(derefString(leg.Side)))
-	if market == "ANYTIME_TD" {
+	if marketID == market.AnytimeTD {
 		if side == "" {
 			side = "YES"
 		}
 		if side != "YES" && side != "NO" {
-			return unavailableLeg(market, leg.Line, preProb, clockLabel)
+			return unavailableLeg(marketID, leg.Line, preProb, clockLabel)
 		}
 	} else {
 		if leg.Line == nil {
-			return unavailableLeg(market, nil, preProb, clockLabel)
+			return unavailableLeg(marketID, nil, preProb, clockLabel)
 		}
 		if side != "OVER" && side != "UNDER" {
-			return unavailableLeg(market, leg.Line, preProb, clockLabel)
+			return unavailableLeg(marketID, leg.Line, preProb, clockLabel)
 		}
 	}
 
 	playerID := strings.TrimSpace(derefString(leg.PlayerID))
 	normName := db.NormalizePlayerName(derefString(leg.PlayerName))
 	if playerID == "" && normName == "" {
-		return unavailableLeg(market, leg.Line, preProb, clockLabel)
+		return unavailableLeg(marketID, leg.Line, preProb, clockLabel)
 	}
 
 	if box == nil || !box.HasStats {
@@ -98,7 +99,7 @@ func evaluatePlayerProp(
 			LiveProb:    preProb,
 			Counts:      true,
 			HasLive:     true,
-			Segments:    uniformSegments(market, leg.Line, 0, toneNeutral),
+			Segments:    uniformSegments(marketID, leg.Line, 0, toneNeutral),
 		}
 	}
 
@@ -114,21 +115,21 @@ func evaluatePlayerProp(
 	scriptMult := 1.0
 	if !kickoff && game != nil && game.Period != nil {
 		if margin, ok := playerTeamMargin(playerTeam, game); ok {
-			scriptMult = scriptMultiplier(market, margin, *game.Period)
+			scriptMult = scriptMultiplier(marketID, margin, *game.Period)
 		}
 	}
-	boost := scoringPropBoost(market, sit, hasSit, kickoff, playerTeam)
+	boost := scoringPropBoost(marketID, sit, hasSit, kickoff, playerTeam)
 
-	if market == "ANYTIME_TD" {
+	if marketID == market.AnytimeTD {
 		return evaluateAnytimeTD(player, leg.Line, side, preProb, p0, remFrac, scriptMult, boost, clockLabel)
 	}
-	if unit, ok := discreteCountUnits[market]; ok {
-		cur, ok := grader.PlayerMarketStat(market, player)
+	if unit, ok := discreteCountUnits[marketID]; ok {
+		cur, ok := grader.PlayerMarketStat(marketID, player)
 		if !ok {
-			return unavailableLeg(market, leg.Line, preProb, clockLabel)
+			return unavailableLeg(marketID, leg.Line, preProb, clockLabel)
 		}
 		return evaluateDiscreteCountProp(
-			market,
+			marketID,
 			cur,
 			*leg.Line,
 			unit,
@@ -142,20 +143,20 @@ func evaluatePlayerProp(
 		)
 	}
 
-	spec, ok := propSpecs[market]
+	spec, ok := propSpecs[marketID]
 	if !ok {
-		return unavailableLeg(market, leg.Line, preProb, clockLabel)
+		return unavailableLeg(marketID, leg.Line, preProb, clockLabel)
 	}
-	cur, ok := grader.PlayerMarketStat(market, player)
+	cur, ok := grader.PlayerMarketStat(marketID, player)
 	if !ok {
-		return unavailableLeg(market, leg.Line, preProb, clockLabel)
+		return unavailableLeg(marketID, leg.Line, preProb, clockLabel)
 	}
 
 	line := *leg.Line
 	statLabel := fmt.Sprintf("%s / %s %s", formatFloat(cur), formatFloat(line), spec.unit)
 	sigmaFull := spec.cv * math.Max(line, 1.0)
 	muDelta := 0.0
-	if market == "KICKER_PTS" {
+	if marketID == market.KickerPts {
 		muDelta = boost
 	}
 	var lp LegProgress
@@ -190,7 +191,7 @@ func evaluatePlayerProp(
 			clockLabel,
 		)
 	}
-	if unit, ok := propSegmentUnit(market, line); ok {
+	if unit, ok := market.ProgressSegmentUnit(marketID, line); ok {
 		lp.Segments = buildPropSegments(cur, line, side, lp.Tone, unit)
 	}
 	return lp
@@ -252,7 +253,7 @@ func evaluateAnytimeTD(
 	if curTDs >= target {
 		lp := earlyMonotonicResult(side == "YES", preProb, statLabel, clockLabel)
 		if target >= 2 {
-			lp.Segments = uniformSegments("ANYTIME_TD", line, 100, lp.Tone)
+			lp.Segments = uniformSegments(market.AnytimeTD, line, 100, lp.Tone)
 		}
 		return lp
 	}
@@ -308,7 +309,7 @@ func evaluateAnytimeTD(
 }
 
 func evaluateDiscreteCountProp(
-	market string,
+	marketID string,
 	cur, line float64,
 	unit, side string,
 	preProb, p0, remFrac, scriptMult, rzShare float64,
@@ -317,7 +318,7 @@ func evaluateDiscreteCountProp(
 	statLabel := fmt.Sprintf("%s / %s %s", formatFloat(cur), formatFloat(line), unit)
 	if cur > line {
 		lp := earlyMonotonicResult(side == "OVER", preProb, statLabel, clockLabel)
-		lp.Segments = uniformSegments(market, &line, 100, lp.Tone)
+		lp.Segments = uniformSegments(marketID, &line, 100, lp.Tone)
 		return lp
 	}
 
@@ -359,33 +360,12 @@ func evaluateDiscreteCountProp(
 	}
 }
 
-func propSegmentUnit(market string, line float64) (float64, bool) {
-	switch market {
-	case "RECEPTIONS", "TARGETS", "PASS_TDS", "RUSH_TDS", "REC_TDS",
-		"PASS_INT", "FG_MADE", "XP_MADE", "SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS":
-		return 1, true
-	case "REC_YDS", "RUSH_YDS", "RUSH_REC_YDS":
-		return 10, true
-	case "PASS_YDS", "PASS_RUSH_YDS":
-		if line >= 250 {
-			return 50, true
-		}
-		return 25, true
-	case "RUSH_ATT", "PASS_COMP", "PASS_ATT", "LONGEST_RUSH", "LONGEST_REC":
-		return 5, true
-	case "KICKER_PTS":
-		return 3, true
-	default:
-		return 0, false
-	}
-}
-
-func uniformSegments(market string, line *float64, fillPct float64, tone string) []BarSegment {
+func uniformSegments(marketID string, line *float64, fillPct float64, tone string) []BarSegment {
 	count := 1
-	if market == "ANYTIME_TD" {
+	if marketID == market.AnytimeTD {
 		count = db.TDTarget(line)
 	} else if line != nil && *line > 0 {
-		if unit, ok := propSegmentUnit(market, *line); ok {
+		if unit, ok := market.ProgressSegmentUnit(marketID, *line); ok {
 			count = max(int(math.Ceil(*line/unit)), 1)
 		}
 	}

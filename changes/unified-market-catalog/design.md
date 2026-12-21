@@ -340,7 +340,7 @@ Construction linter behavior for 14 markets and requires verifying all combo rul
       (`MatchupDefenseRank`, constants, and replacing `isPlayerPropMarket` / `isComboPlayerPropMarket` with
       `market.IsPlayer`), adding regression tests in `internal/analyzer/combo_rules_test.go` covering duplicate
       selection, duplicate milestone, and opposite-side findings on the 14 previously missed prop markets.
-- [ ] Migrate `propSegmentUnit` and market checks in `internal/progress/props.go` to `internal/market` (keeping
+- [x] Migrate `propSegmentUnit` and market checks in `internal/progress/props.go` to `internal/market` (keeping
       live-probability `propSpecs` and situational multipliers in `internal/progress`) and verify with
       `internal/progress` tests.
 
