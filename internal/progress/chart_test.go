@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
 )
 
 func TestBuildSlipChartMinimumPoints(t *testing.T) {
@@ -454,6 +456,78 @@ func TestBuildSlipChartMarkerSpacingAndCap(t *testing.T) {
 	for i := 1; i < len(chart.Markers); i++ {
 		assert.GreaterOrEqual(t, chart.Markers[i].X-chart.Markers[i-1].X, markerMinSpacingX-0.01)
 	}
+}
+
+func TestBuildSlipChartsFromSnapshots(t *testing.T) {
+	t.Parallel()
+
+	t.Run("empty snapshots returns zero SlipCharts", func(t *testing.T) {
+		t.Parallel()
+
+		legs := []db.Leg{{ID: 1, Selection: "KC -3.5"}}
+		eval := SlipEvaluation{
+			Legs: map[int64]LegProgress{1: {PreGameProb: 0.5, State: StateLive, Tone: toneOnTrack}},
+			Slip: SlipProgress{PreGameProb: 0.5},
+		}
+
+		got := BuildSlipChartsFromSnapshots(legs, eval, nil)
+		assert.False(t, got.Chart.Show)
+		assert.Nil(t, got.Sparklines)
+	})
+
+	t.Run("partitions slip and leg snapshots in Eastern time with blank selection fallback", func(t *testing.T) {
+		t.Parallel()
+
+		leg1ID := int64(10)
+		leg2ID := int64(20)
+		legs := []db.Leg{
+			{ID: leg1ID, Selection: "KC -3.5"},
+			{ID: leg2ID, Selection: "   "},
+		}
+		eval := SlipEvaluation{
+			Legs: map[int64]LegProgress{
+				leg1ID: {PreGameProb: 0.5, State: StateLive, Tone: toneOnTrack},
+				leg2ID: {PreGameProb: 0.4, State: StateLive, Tone: toneTrailing},
+			},
+			Slip: SlipProgress{PreGameProb: 0.2},
+		}
+
+		// 18:00 UTC in November (EST, UTC-5) -> 1:00p
+		t0 := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+		t1 := t0.Add(15 * time.Minute)
+		snapshots := []db.LiveProbSnapshot{
+			{RecordedAt: t0, LegID: nil, ProbBps: 2000, State: string(StateLive), ClockLabel: "Q1 15:00"},
+			{
+				RecordedAt: t1,
+				LegID:      nil,
+				ProbBps:    3000,
+				State:      string(StateLive),
+				ClockLabel: "Q1 5:00",
+				EventNote:  "KC TD",
+			},
+			{RecordedAt: t0, LegID: &leg1ID, ProbBps: 5000, State: string(StateLive), ClockLabel: "Q1 15:00"},
+			{RecordedAt: t1, LegID: &leg1ID, ProbBps: 6500, State: string(StateLive), ClockLabel: "Q1 5:00"},
+			{RecordedAt: t0, LegID: &leg2ID, ProbBps: 4000, State: string(StateLive), ClockLabel: "Q1 15:00"},
+			{RecordedAt: t1, LegID: &leg2ID, ProbBps: 3500, State: string(StateLive), ClockLabel: "Q1 5:00"},
+		}
+
+		got := BuildSlipChartsFromSnapshots(legs, eval, snapshots)
+		require.True(t, got.Chart.Show)
+		assert.Equal(t, "1:00p", got.Chart.StartLabel)
+		assert.Equal(t, "Pre 20%", got.Chart.PreGameLabel)
+		require.Len(t, got.Chart.ScrubPoints, 2)
+		assert.Equal(t, "1:00p", got.Chart.ScrubPoints[0].TimeLabel)
+		assert.Equal(t, "1:15p", got.Chart.ScrubPoints[1].TimeLabel)
+
+		require.Len(t, got.Chart.LegOverlays, 2)
+		assert.Equal(t, "KC -3.5", got.Chart.LegOverlays[0].Label)
+		assert.Equal(t, "Leg 20", got.Chart.LegOverlays[1].Label)
+
+		assert.True(t, got.Sparklines[leg1ID].Show)
+		assert.Equal(t, toneOnTrack, got.Sparklines[leg1ID].Tone)
+		assert.True(t, got.Sparklines[leg2ID].Show)
+		assert.Equal(t, toneTrailing, got.Sparklines[leg2ID].Tone)
+	})
 }
 
 func parsePathAnchors(t *testing.T, d string) []chartCoord {

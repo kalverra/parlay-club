@@ -300,7 +300,7 @@ regressions surface in cross-package integration)
 - [x] Add `SlipEvaluation` and `EvaluateSlipFromGames` in `internal/progress` with unit tests for live/final box-score
       decoding, malformed JSON fail-soft, `FairProb` overrides, and unlinked legs, then replace `evaluateSlipProgress`
       in `internal/web/slips.go` and its caller in `internal/web/home.go`.
-- [ ] Add `SlipCharts` and `BuildSlipChartsFromSnapshots` in `internal/progress` with unit tests for empty snapshots,
+- [x] Add `SlipCharts` and `BuildSlipChartsFromSnapshots` in `internal/progress` with unit tests for empty snapshots,
   slip/leg partitioning, Eastern timezone conversion, and blank-selection fallback, then replace
   `buildSlipLiveChartData` in `internal/web/slips.go`.
 

@@ -6,6 +6,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/tz"
 )
 
 const (
@@ -146,6 +149,67 @@ type LegSparkline struct {
 type chartCoord struct {
 	x float64
 	y float64
+}
+
+// SlipCharts holds the assembled slip hero chart and per-leg sparklines.
+type SlipCharts struct {
+	Chart      SlipChart
+	Sparklines map[int64]LegSparkline
+}
+
+// BuildSlipChartsFromSnapshots partitions recorded snapshots into slip and
+// per-leg Eastern-time series, builds each leg's sparkline, and assembles the
+// slip hero chart. Returns zero SlipCharts when snapshots is empty.
+func BuildSlipChartsFromSnapshots(
+	legs []db.Leg,
+	eval SlipEvaluation,
+	snapshots []db.LiveProbSnapshot,
+) SlipCharts {
+	if len(snapshots) == 0 {
+		return SlipCharts{}
+	}
+
+	var slipPoints []ProbPoint
+	legPoints := make(map[int64][]ProbPoint, len(legs))
+	for _, snap := range snapshots {
+		pt := ProbPoint{
+			RecordedAt: snap.RecordedAt.In(tz.Eastern),
+			Prob:       snap.Prob(),
+			State:      State(snap.State),
+			ClockLabel: snap.ClockLabel,
+			EventNote:  snap.EventNote,
+		}
+		if snap.LegID == nil {
+			slipPoints = append(slipPoints, pt)
+			continue
+		}
+		legPoints[*snap.LegID] = append(legPoints[*snap.LegID], pt)
+	}
+
+	legInputs := make([]LegChartInput, 0, len(legs))
+	sparklines := make(map[int64]LegSparkline, len(legs))
+	for _, leg := range legs {
+		lp := eval.Legs[leg.ID]
+		pts := legPoints[leg.ID]
+		sparklines[leg.ID] = BuildLegSparkline(lp.PreGameProb, lp.Tone, pts)
+		label := strings.TrimSpace(leg.Selection)
+		if label == "" {
+			label = fmt.Sprintf("Leg %d", leg.ID)
+		}
+		legInputs = append(legInputs, LegChartInput{
+			LegID:       leg.ID,
+			Label:       label,
+			PreGameProb: lp.PreGameProb,
+			State:       lp.State,
+			Tone:        lp.Tone,
+			Points:      pts,
+		})
+	}
+
+	return SlipCharts{
+		Chart:      BuildSlipChart(eval.Slip.PreGameProb, slipPoints, legInputs),
+		Sparklines: sparklines,
+	}
 }
 
 // BuildSlipChart computes pure SVG path d geometry, annotations, markers, and

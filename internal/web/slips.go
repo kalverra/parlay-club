@@ -2555,7 +2555,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 			return SlipPage{}, snapErr
 		}
 		AddDBTiming(ctx, time.Since(snapStart))
-		slipChart, legSparklines = buildSlipLiveChartData(legs, legProgs, slipProg, snapshots)
+		charts := progress.BuildSlipChartsFromSnapshots(legs, slipEval, snapshots)
+		slipChart, legSparklines = charts.Chart, charts.Sparklines
 	}
 	legsByUser := legViews(
 		slip.ID,
@@ -4548,56 +4549,6 @@ func legLiveView(lp progress.LegProgress, liveMode bool) *LegLiveView {
 		Tone:            lp.Tone,
 		Segments:        barSegmentViews(lp.Segments),
 	}
-}
-
-func buildSlipLiveChartData(
-	legs []db.Leg,
-	legProgs map[int64]progress.LegProgress,
-	slipProg progress.SlipProgress,
-	snapshots []db.LiveProbSnapshot,
-) (progress.SlipChart, map[int64]progress.LegSparkline) {
-	if len(snapshots) == 0 {
-		return progress.SlipChart{}, nil
-	}
-
-	var slipPoints []progress.ProbPoint
-	legPoints := make(map[int64][]progress.ProbPoint, len(legs))
-	for _, snap := range snapshots {
-		pt := progress.ProbPoint{
-			RecordedAt: snap.RecordedAt.In(tz.Eastern),
-			Prob:       snap.Prob(),
-			State:      progress.State(snap.State),
-			ClockLabel: snap.ClockLabel,
-			EventNote:  snap.EventNote,
-		}
-		if snap.LegID == nil {
-			slipPoints = append(slipPoints, pt)
-			continue
-		}
-		legPoints[*snap.LegID] = append(legPoints[*snap.LegID], pt)
-	}
-
-	legInputs := make([]progress.LegChartInput, 0, len(legs))
-	sparklines := make(map[int64]progress.LegSparkline, len(legs))
-	for _, leg := range legs {
-		lp := legProgs[leg.ID]
-		pts := legPoints[leg.ID]
-		sparklines[leg.ID] = progress.BuildLegSparkline(lp.PreGameProb, lp.Tone, pts)
-		label := strings.TrimSpace(leg.Selection)
-		if label == "" {
-			label = fmt.Sprintf("Leg %d", leg.ID)
-		}
-		legInputs = append(legInputs, progress.LegChartInput{
-			LegID:       leg.ID,
-			Label:       label,
-			PreGameProb: lp.PreGameProb,
-			State:       lp.State,
-			Tone:        lp.Tone,
-			Points:      pts,
-		})
-	}
-
-	return progress.BuildSlipChart(slipProg.PreGameProb, slipPoints, legInputs), sparklines
 }
 
 func slipChartView(sp progress.SlipProgress, chart progress.SlipChart) SlipChartView {
