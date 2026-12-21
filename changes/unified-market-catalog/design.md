@@ -357,5 +357,5 @@ Risk: low (Changes are strictly mechanical with strong existing unit coverage in
 - [x] Migrate `propMarketRank` (`internal/web/games.go`), `isProtectionEligibleLeg` and `inferLegPosition`
       (`internal/web/protection.go`), and `buildMarketOptions` (`internal/web/research.go`) to `internal/market`,
       verifying `internal/web` tests pass unchanged.
-- [ ] Migrate `knownMarket` in `internal/seed/seed.go` and market constants/validators in `internal/eval/picks/types.go`
+- [x] Migrate `knownMarket` in `internal/seed/seed.go` and market constants/validators in `internal/eval/picks/types.go`
       to `internal/market`, verifying `internal/seed` and `internal/eval/picks` tests pass unchanged.

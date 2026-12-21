@@ -5,7 +5,7 @@ package picks
 import (
 	"time"
 
-	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -48,33 +48,33 @@ const (
 
 // Canonical market codes accepted in CSV input.
 const (
-	MarketPassYds        = "PASS_YDS"
-	MarketPassTDs        = "PASS_TDS"
-	MarketPassComp       = "PASS_COMP"
-	MarketPassAtt        = "PASS_ATT"
-	MarketPassINT        = "PASS_INT"
-	MarketPassRushYds    = "PASS_RUSH_YDS"
-	MarketRushYds        = "RUSH_YDS"
-	MarketRushAtt        = "RUSH_ATT"
-	MarketRushRecYds     = "RUSH_REC_YDS"
-	MarketLongestRush    = "LONGEST_RUSH"
-	MarketRushTDs        = "RUSH_TDS"
-	MarketRecYds         = "REC_YDS"
-	MarketReceptions     = "RECEPTIONS"
-	MarketTargets        = "TARGETS"
-	MarketLongestRec     = "LONGEST_REC"
-	MarketRecTDs         = "REC_TDS"
-	MarketAnytimeTD      = "ANYTIME_TD"
-	MarketKickerPts      = "KICKER_PTS"
-	MarketFGMade         = "FG_MADE"
-	MarketXPMade         = "XP_MADE"
-	MarketSacks          = "SACKS"
-	MarketSoloTackles    = "SOLO_TACKLES"
-	MarketTacklesAssists = "TACKLES_ASSISTS"
-	MarketSpread         = "SPREAD"
-	MarketMoneyline      = "ML"
-	MarketTotal          = "TOTAL"
-	MarketTeamTotal      = "TEAM_TOTAL"
+	MarketPassYds        = market.PassYds
+	MarketPassTDs        = market.PassTDs
+	MarketPassComp       = market.PassComp
+	MarketPassAtt        = market.PassAtt
+	MarketPassINT        = market.PassInt
+	MarketPassRushYds    = market.PassRushYds
+	MarketRushYds        = market.RushYds
+	MarketRushAtt        = market.RushAtt
+	MarketRushRecYds     = market.RushRecYds
+	MarketLongestRush    = market.LongestRush
+	MarketRushTDs        = market.RushTDs
+	MarketRecYds         = market.RecYds
+	MarketReceptions     = market.Receptions
+	MarketTargets        = market.Targets
+	MarketLongestRec     = market.LongestRec
+	MarketRecTDs         = market.RecTDs
+	MarketAnytimeTD      = market.AnytimeTD
+	MarketKickerPts      = market.KickerPts
+	MarketFGMade         = market.FGMade
+	MarketXPMade         = market.XPMade
+	MarketSacks          = market.Sacks
+	MarketSoloTackles    = market.SoloTackles
+	MarketTacklesAssists = market.TacklesAssists
+	MarketSpread         = market.Spread
+	MarketMoneyline      = market.ML
+	MarketTotal          = market.Total
+	MarketTeamTotal      = market.TeamTotal
 )
 
 // Canonical pick sides accepted in CSV input.
@@ -162,21 +162,17 @@ type PayoutModel interface {
 	BreakEvenProb(slipType string) (prob float64, ok bool)
 }
 
-func isValidMarket(market string) bool {
-	return isPlayerPropMarket(market) || isTeamMarket(market) || market == MarketTotal
+func isValidMarket(m string) bool {
+	spec, ok := market.Lookup(m)
+	return ok && spec.ID != market.Other
 }
 
-func isPlayerPropMarket(market string) bool {
-	return db.IsPlayerMarket(market)
+func isPlayerPropMarket(m string) bool {
+	return market.IsPlayer(m)
 }
 
-func isTeamMarket(market string) bool {
-	switch market {
-	case MarketSpread, MarketMoneyline, MarketTeamTotal:
-		return true
-	default:
-		return false
-	}
+func isTeamMarket(m string) bool {
+	return market.IsTeam(m)
 }
 
 func normalizeSide(raw string) (string, bool) {

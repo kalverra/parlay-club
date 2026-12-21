@@ -17,6 +17,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -374,13 +375,7 @@ func marketName(leg fileLeg) string {
 
 // knownMarket reports whether the leg's market is one the app supports.
 func knownMarket(leg fileLeg) bool {
-	market := marketName(leg)
-	switch market {
-	case "SPREAD", "ML", "TOTAL", "TEAM_TOTAL", "OTHER":
-		return true
-	default:
-		return db.IsPlayerMarket(market)
-	}
+	return market.IsKnown(marketName(leg))
 }
 
 // userKey identifies a person in the file, ignoring case and surrounding space
