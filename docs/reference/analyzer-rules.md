@@ -192,6 +192,7 @@ whether every named leg is in one game.
 | Yellow | `pass_vs_rush` | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |
 | Yellow | `dog_spread_fav_ml_middle` | An underdog spread above +3.5 plus the opponent's `ML` |
 | Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
+| Yellow | `same_game_parlay` | Exactly two legs in one game on a multi-game slate (hands off to `one_game_pile` at three or more legs) |
 | Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
 | Yellow | `receiver_cluster` | Two or more distinct same-team receivers' `OVER`s with no quarterback passing `OVER` on the slip |
 | Yellow | `injured_player` | Pre-kickoff player leg whose player is listed `Out`, `IR`, or `Doubtful` (grouped per player in each game; `Questionable` stays quiet) |

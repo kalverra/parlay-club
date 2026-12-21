@@ -82,6 +82,7 @@ func (c *lintContext) run() []LintFinding {
 	findings = append(findings, c.blowoutPassing()...)
 	findings = append(findings, c.bookRefuses()...)
 	findings = append(findings, c.oneGamePile()...)
+	findings = append(findings, c.sameGameParlay()...)
 	findings = append(findings, c.tdCluster()...)
 	findings = append(findings, c.receiverCluster()...)
 	findings = append(findings, c.injuredPlayer()...)
@@ -389,6 +390,37 @@ func (c *lintContext) oneGamePile() []LintFinding {
 			title,
 			fmt.Sprintf("%d legs in one game: %s. One bad quarter takes them all.",
 				len(group), describe(group, mixedOwners(group))),
+			group,
+		))
+	}
+	return findings
+}
+
+// same_game_parlay: exactly two legs in one game on a multi-game slate. Games
+// with three or more legs hand off to one_game_pile.
+func (c *lintContext) sameGameParlay() []LintFinding {
+	if len(c.games) <= 1 {
+		return nil
+	}
+	var findings []LintFinding
+	seen := make(map[string]bool)
+	for _, leg := range c.legs {
+		if seen[leg.GameID] {
+			continue
+		}
+		seen[leg.GameID] = true
+		group := c.inGame(leg.GameID)
+		if len(group) != 2 {
+			continue
+		}
+		findings = append(findings, c.finding(
+			lintSameGameParlay,
+			LintYellow,
+			"Same-game parlay tax",
+			fmt.Sprintf(
+				"2 legs in one game: %s. Books tack extra juice onto same-game combos and cut the payout—split across games to keep the straight math.",
+				describe(group, mixedOwners(group)),
+			),
 			group,
 		))
 	}

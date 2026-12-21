@@ -41,6 +41,7 @@ const (
 	lintBlowoutPassing         = "blowout_passing"
 	lintBookRefuses            = "book_refuses"
 	lintOneGamePile            = "one_game_pile"
+	lintSameGameParlay         = "same_game_parlay"
 	lintTDCluster              = "td_cluster"
 	lintReceiverCluster        = "receiver_cluster"
 	lintInjuredPlayer          = "injured_player"
@@ -315,6 +316,14 @@ var lintCatalog = []CatalogEntry{
 		Label:    "Heavy on one game",
 		Rule:     "Three or more legs in one game on a multi-game slate (reads \"Everything in one game\" when every leg is in that game).",
 		Anchor:   "lint-one_game_pile",
+	},
+	{
+		Code:     lintSameGameParlay,
+		Kind:     CatalogLint,
+		Severity: "Yellow",
+		Label:    "Same-game parlay tax",
+		Rule:     "Two legs in one game on a multi-game slate (hands off to Heavy on one game at three or more legs).",
+		Anchor:   "lint-same_game_parlay",
 	},
 	{
 		Code:     lintTDCluster,

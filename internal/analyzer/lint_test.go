@@ -269,6 +269,69 @@ func TestLintYellowRules(t *testing.T) {
 			),
 		}
 		assert.False(t, hasLint(analyzer.Lint(legs, oneGame), "one_game_pile"))
+		assert.False(t, hasLint(analyzer.Lint(legs, oneGame), "same_game_parlay"))
+	})
+
+	t.Run("two legs in one game on a multi-game slate", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.0), -110),
+			withPlayerID(leg(2, "Sam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+		}
+		review := analyzer.ReviewSlip(legs, games())
+		finding := findLint(t, review.Lints, "same_game_parlay")
+		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, "Same-game parlay tax", finding.Title)
+		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
+		assert.True(t, finding.SameGame)
+		assert.Contains(t, finding.Detail, "2 legs in one game:")
+		assert.Contains(t, finding.Detail, "Adam's")
+		assert.Contains(t, finding.Detail, "Sam's")
+		assert.False(t, hasLint(review.Lints, "one_game_pile"))
+		for _, row := range review.Parlay.Rows {
+			assert.NotEqual(t, "conflicts", row.Code, "Yellow same_game_parlay must not charge Parlay grade")
+		}
+	})
+
+	t.Run("three legs in one game skips same_game_parlay", func(t *testing.T) {
+		t.Parallel()
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.0), -110),
+			withPlayerID(leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+			withPlayerID(
+				leg(3, "Adam", "buf-mia", "RUSH_YDS", "MIA", "De'Von Achane", "OVER", new(55.5), -110),
+				"achane",
+			),
+		}
+		findings := analyzer.Lint(legs, games())
+		assert.True(t, hasLint(findings, "one_game_pile"))
+		assert.False(t, hasLint(findings, "same_game_parlay"))
+	})
+
+	t.Run("one-game slate skips same_game_parlay", func(t *testing.T) {
+		t.Parallel()
+		oneGame := map[string]analyzer.Game{
+			"buf-mia": {ID: "buf-mia", Home: "MIA", Away: "BUF"},
+		}
+		legs := []analyzer.Leg{
+			leg(1, "Adam", "buf-mia", "SPREAD", "BUF", "", "TEAM", new(-3.0), -110),
+			withPlayerID(leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+		}
+		assert.False(t, hasLint(analyzer.Lint(legs, oneGame), "same_game_parlay"))
+	})
+
+	t.Run("same_game_parlay is registered in Catalog", func(t *testing.T) {
+		t.Parallel()
+		var found bool
+		for _, entry := range analyzer.Catalog() {
+			if entry.Code == "same_game_parlay" {
+				found = true
+				assert.Equal(t, analyzer.CatalogLint, entry.Kind)
+				assert.Equal(t, "Yellow", entry.Severity)
+				assert.Equal(t, "lint-same_game_parlay", entry.Anchor)
+			}
+		}
+		assert.True(t, found, "same_game_parlay must appear in Catalog()")
 	})
 
 	t.Run("touchdown cluster", func(t *testing.T) {
@@ -468,6 +531,7 @@ func TestLintStaysQuietAcrossGamesAndTeams(t *testing.T) {
 			withPlayerID(leg(2, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
 		}
 		assert.False(t, hasLint(analyzer.Lint(legs, games()), "one_game_pile"))
+		assert.True(t, hasLint(analyzer.Lint(legs, games()), "same_game_parlay"))
 	})
 }
 
