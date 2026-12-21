@@ -365,3 +365,7 @@ drift.)
 - [x] Migrate `loadStandaloneBody` and `loadSlipPlayer` in `internal/web/player.go` (`IncludeAlts: true`,
   `WithSignals: true`) and `pickSuggest` / `researchSuggest` in `internal/web/suggest.go` to `Loader.LoadWeek`,
   removing redundant odds/roster/signal glue and verifying player-line and suggest handler tests pass.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

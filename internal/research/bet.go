@@ -97,7 +97,7 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 		return out
 	}
 
-	loaded, err := board.NewLoader(s.store).LoadGame(ctx, board.GameRequest{
+	loaded, err := s.boardLoader().LoadGame(ctx, board.GameRequest{
 		Game:        &game,
 		HomeBook:    req.HomeBook,
 		Now:         now,
