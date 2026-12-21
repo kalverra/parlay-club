@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Deepen Record Book season loading and Process vs. Outcome](../slips/deepen-record-book-loading.md) (2026-12-21): Deepen the record module with a store-backed service that wraps its existing pure aggregation functions and owns replay cache lookups, Pick-Em season assembly, member history, and slump-nudge preparation.
 - [Pick-Em mode for straight-up weekly game picks](../slips/pick-em-mode.md) (2026-12-20): Add a dedicated Pick-Em mode alongside shared parlay slips, using the app's existing cached slate, game lines, weather, and auto-grading while keeping betting strictly optional.
 - [Live hit chance chart polish and scrubbing](../slips/live-chart-polish.md) (2026-12-14): Upgrade the live slip hit chance chart with smooth curves, gradient fill, inline reference labels, movement-event markers and notes, and touch-to-scrub inspection while keeping server-rendered SVG.
 - [More accurate live hit chances](../slips/live-prob-accuracy.md) (2026-12-14): Improve live hit chance accuracy using de-vigged fair-reference anchors, ESPN remaining timeouts for late-game clock bleed, blowout starter-pull dampening, and light observed-pace blending.
