@@ -181,7 +181,7 @@ Complexity: low (pure math helper in `internal/parlay` wired into `wagerView` an
 
 Risk: low (read-only display addition on saved wagers with zero schema changes and direct handler test coverage)
 
-- [ ] Add `parlay.EvaluateSGPHaircut` in `internal/parlay` with unit tests, wire it into `slipHandlers.wagerView` using
+- [x] Add `parlay.EvaluateSGPHaircut` in `internal/parlay` with unit tests, wire it into `slipHandlers.wagerView` using
       shared straight combined odds for slips with 2+ counting legs in one game, render the `data-sgp-haircut` callout
       in `web/templates/partials.html`, add handler tests in `internal/web/wagers_test.go`, and document the formula in
       `docs/reference/odds-math.md`.

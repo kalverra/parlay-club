@@ -156,6 +156,26 @@ Verdict thresholds against `feePct`:
 | `EstGainPct >= feePct - 0.5`  | `ProtectionBorderline` (`"borderline"`) | `"Close call on {fee}% protection"`. |
 | Otherwise                     | `ProtectionSkip` (`"skip"`) | `"Skip {fee}% protection"`.            |
 
+## SGP haircut
+
+`EvaluateSGPHaircut(enteredDec, straightDec, boostPct)` measures how much a sportsbook trimmed a same-game parlay
+relative to the straight combined decimal odds of its counting legs. Inputs must be finite with `enteredDec > 1`,
+`straightDec > 1`, and `enteredDec < straightDec`.
+
+```text
+cutPct     = (1 - enteredDec / straightDec) × 100
+show       = cutPct >= 2.0
+boostedDec = 1 + (enteredDec - 1) × (1 + boostPct / 100)   (when boostPct > 0)
+covered    = boostedDec >= straightDec
+```
+
+Cuts smaller than `2.0%` return `Show = false` so minor rounding differences between books do not trigger a receipt.
+When `boostPct > 0`, `BoostedAmerican` converts `boostedDec` via `DecimalToAmerican` and `BoostCovered` reports whether
+the boost brings the effective return back to or above straight math.
+
+In **My wager** (`slip-wager`), the receipt appears only for saved wagers on slips with at least 2 counting legs in the
+same game. Straight odds use the entered book's matched quotes when available and fall back to each leg's stored price.
+
 ## Implied probability and de-vigging
 
 ### Implied probability
@@ -502,6 +522,7 @@ P/L on slips where a person logged a wager.
 | `EffectiveOdds(decimal, boostPct, feePct float64) float64`  | True return multiple per dollar risked, or `0` for `d ≤ 1`. |
 | `WagerPL(result Result, stake, decimal, boostPct, feePct float64) float64` | Settled personal wager dollar P/L after protection fee. |
 | `EvaluateProtection(legs []ProtectionLeg, feePct float64) ProtectionAdvice` | Deterministic protection recommendation (`take`, `borderline`, `skip`, or `none`). |
+| `EvaluateSGPHaircut(enteredDec, straightDec, boostPct float64) SGPHaircut` | SGP payout cut percentage vs. straight math and profit-boost coverage receipt. |
 | `Units(result Result, decimal float64) float64`             | Profit in units for a graded slip.                      |
 | `Result.Counts() bool`                                      | False for `PUSH` and `VOID`.                            |
 

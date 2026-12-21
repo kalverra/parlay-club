@@ -615,6 +615,14 @@ type MemberOption struct {
 	Selected bool
 }
 
+// SGPHaircutView holds the SGP payout haircut receipt shown in My wager.
+type SGPHaircutView struct {
+	Has       bool
+	Summary   string
+	BoostNote string
+	Tone      string // "warning" or "positive"
+}
+
 // WagerView is the signed-in user's logged bet form on a slip.
 type WagerView struct {
 	SlipID            int64
@@ -630,6 +638,7 @@ type WagerView struct {
 	TotalCost         string
 	Return            string
 	Profit            string
+	SGPHaircut        SGPHaircutView
 }
 
 // LegFormView is the add or edit leg form.
@@ -3676,6 +3685,18 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 		netProfit := parlay.NetProfit(wager.Stake, decimal, wager.BoostPct, wager.ProtectionFeePct)
 		totalCost := parlay.TotalOutlay(wager.Stake, wager.ProtectionFeePct)
 		fee := parlay.ProtectionFee(wager.Stake, wager.ProtectionFeePct)
+		legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
+		if err != nil {
+			return WagerView{}, err
+		}
+		var haircut SGPHaircutView
+		if hasSameGameCountingLegs(legs) {
+			straightDec, err := h.straightCombinedDecimal(ctx, slip.WeekID, legs, book)
+			if err != nil {
+				return WagerView{}, err
+			}
+			haircut = newSGPHaircutView(book, wager.Odds, decimal, straightDec, wager.BoostPct)
+		}
 		return WagerView{
 			SlipID:            slip.ID,
 			HasWager:          true,
@@ -3689,6 +3710,7 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 			TotalCost:         money(totalCost),
 			Return:            money(total),
 			Profit:            money(netProfit),
+			SGPHaircut:        haircut,
 		}, nil
 	}
 
@@ -3754,6 +3776,24 @@ func wagerBookLabel(raw string) string {
 // prefillWagerOdds computes combined American odds for book via db.MatchBookOdds
 // (exact line preferred, falling back to each leg's own price when unquoted).
 func (h *slipHandlers) prefillWagerOdds(ctx context.Context, weekID int64, legs []db.Leg, book string) (string, error) {
+	combined, err := h.straightCombinedDecimal(ctx, weekID, legs, book)
+	if err != nil {
+		return "", err
+	}
+	if american := parlay.DecimalToAmerican(combined); american != 0 {
+		return strconv.Itoa(american), nil
+	}
+	return "", nil
+}
+
+// straightCombinedDecimal returns the straight combined decimal odds of legs,
+// matching book quotes when available and falling back to each leg's stored price.
+func (h *slipHandlers) straightCombinedDecimal(
+	ctx context.Context,
+	weekID int64,
+	legs []db.Leg,
+	book string,
+) (float64, error) {
 	bookKey := db.NormalizeBook(book)
 	var byGame map[string][]db.Odds
 	if bookKey != "" {
@@ -3766,7 +3806,7 @@ func (h *slipHandlers) prefillWagerOdds(ctx context.Context, weekID int64, legs 
 		var err error
 		byGame, err = h.weekOddsByGame(ctx, weekID, wantGame)
 		if err != nil {
-			return "", err
+			return 0, err
 		}
 	}
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
@@ -3782,10 +3822,67 @@ func (h *slipHandlers) prefillWagerOdds(ctx context.Context, weekID int64, legs 
 			Result:  leg.Result,
 		})
 	}
-	if american := parlay.DecimalToAmerican(parlay.CombinedOdds(combinedLegs)); american != 0 {
-		return strconv.Itoa(american), nil
+	return parlay.CombinedOdds(combinedLegs), nil
+}
+
+func hasSameGameCountingLegs(legs []db.Leg) bool {
+	seen := make(map[string]bool, len(legs))
+	for _, leg := range legs {
+		if !leg.Result.Counts() || leg.GameID == nil {
+			continue
+		}
+		gameID := strings.TrimSpace(*leg.GameID)
+		if gameID == "" {
+			continue
+		}
+		if seen[gameID] {
+			return true
+		}
+		seen[gameID] = true
 	}
-	return "", nil
+	return false
+}
+
+func newSGPHaircutView(book string, enteredAm int, enteredDec, straightDec, boostPct float64) SGPHaircutView {
+	hc := parlay.EvaluateSGPHaircut(enteredDec, straightDec, boostPct)
+	if !hc.Show {
+		return SGPHaircutView{}
+	}
+	pct := int(math.Round(hc.CutPct))
+	enteredStr := formatOdds(enteredAm)
+	straightStr := formatOdds(parlay.DecimalToAmerican(straightDec))
+	trimmedBook := strings.TrimSpace(book)
+	summary := fmt.Sprintf("Trimmed this SGP by %d%% vs. straight math (%s vs. %s).", pct, enteredStr, straightStr)
+	if trimmedBook != "" {
+		summary = fmt.Sprintf(
+			"%s trimmed this SGP by %d%% vs. straight math (%s vs. %s).",
+			trimmedBook,
+			pct,
+			enteredStr,
+			straightStr,
+		)
+	}
+	view := SGPHaircutView{
+		Has:     true,
+		Summary: summary,
+		Tone:    "warning",
+	}
+	if boostPct > 0 {
+		boostStr := formatFloat(boostPct)
+		boostedStr := formatOdds(hc.BoostedAmerican)
+		if hc.BoostCovered {
+			view.BoostNote = fmt.Sprintf("Your %s%% boost covered the cut (%s effective).", boostStr, boostedStr)
+			view.Tone = "positive"
+		} else {
+			view.BoostNote = fmt.Sprintf(
+				"Even with your %s%% boost, it trails straight math (%s vs. %s).",
+				boostStr,
+				boostedStr,
+				straightStr,
+			)
+		}
+	}
+	return view
 }
 
 // legFormView maps a stored leg to the edit form.

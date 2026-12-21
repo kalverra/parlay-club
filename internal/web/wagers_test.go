@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 func TestSlipPageRendersMyWagerDefaults(t *testing.T) {
@@ -506,4 +507,167 @@ func TestWagerTriggerOnLockedLiveAndGradedSlips(t *testing.T) {
 	gradedAfterDelBody := html.UnescapeString(gradedAfterDelRec.Body.String())
 	assert.Contains(t, gradedAfterDelBody, "Log wager")
 	assert.NotContains(t, gradedAfterDelBody, "$10 @ +118 ✎")
+}
+
+func TestMyWagerSGPHaircutReceipt(t *testing.T) {
+	t.Parallel()
+
+	t.Run("same-game cut without boost, trailing boost, and covering boost", func(t *testing.T) {
+		t.Parallel()
+
+		f := newSlipFixture(t, 2)
+		game := addGame(t, f, gameKickoff())
+		// Straight combined decimal: 2.00 * 2.75 = 5.50 (+450).
+		_, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Team:       new("BUF"),
+			Selection:  "BUF ML",
+			Odds:       100,
+		})
+		require.NoError(t, err)
+		_, err = f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &game.ID,
+			MarketType: "TOTAL",
+			Side:       new("OVER"),
+			Line:       new(47.5),
+			Selection:  "Over 47.5",
+			Odds:       175,
+		})
+		require.NoError(t, err)
+
+		put := func(odds, boost, book string) string {
+			form := url.Values{
+				"stake": {"20"},
+				"odds":  {odds},
+				"boost": {boost},
+				"book":  {book},
+			}
+			req := httptest.NewRequestWithContext(
+				t.Context(),
+				http.MethodPut,
+				fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+				strings.NewReader(form.Encode()),
+			)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rec := httptest.NewRecorder()
+			f.handler.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			return html.UnescapeString(rec.Body.String())
+		}
+
+		// +300 (4.0) vs +450 (5.5) => 27.3% cut (rounds to 27%).
+		body := put("300", "0", "FanDuel")
+		assert.Contains(t, body, `data-sgp-haircut`)
+		assert.Contains(t, body, "FanDuel trimmed this SGP by 27% vs. straight math (+300 vs. +450).")
+		assert.NotContains(t, body, "boost covered")
+		assert.NotContains(t, body, "trails straight math")
+
+		// Empty book omits book prefix.
+		noBookBody := put("300", "0", "")
+		assert.Contains(t, noBookBody, "Trimmed this SGP by 27% vs. straight math (+300 vs. +450).")
+
+		// 25% boost on +300 => +375 effective (trails +450).
+		trailBody := put("300", "25", "FanDuel")
+		assert.Contains(t, trailBody, `data-sgp-haircut`)
+		assert.Contains(t, trailBody, "Even with your 25% boost, it trails straight math (+375 vs. +450).")
+
+		// 50% boost on +300 => +450 effective (covers +450).
+		coverBody := put("300", "50", "FanDuel")
+		assert.Contains(t, coverBody, `data-sgp-haircut`)
+		assert.Contains(t, coverBody, "Your 50% boost covered the cut (+450 effective).")
+
+		// Within 2% of straight math omits the callout (+445 vs +450 => 0.9% cut).
+		smallCutBody := put("445", "0", "FanDuel")
+		assert.NotContains(t, smallCutBody, `data-sgp-haircut`)
+	})
+
+	t.Run("cross-game slip and voided duplicate leg omit callout", func(t *testing.T) {
+		t.Parallel()
+
+		f := newSlipFixture(t, 2)
+		gameA := addGame(t, f, gameKickoff())
+		gameB, err := f.store.UpsertGame(t.Context(), db.Game{
+			ID:         "401772002",
+			WeekID:     f.week.ID,
+			HomeTeam:   "KC",
+			AwayTeam:   "CIN",
+			HomeName:   "Kansas City Chiefs",
+			AwayName:   "Cincinnati Bengals",
+			HomeESPNID: "12",
+			AwayESPNID: "4",
+			Kickoff:    gameKickoff().Add(3 * time.Hour),
+			Status:     db.GameScheduled,
+		})
+		require.NoError(t, err)
+
+		_, err = f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &gameA.ID,
+			MarketType: "ML",
+			Team:       new("BUF"),
+			Selection:  "BUF ML",
+			Odds:       100,
+		})
+		require.NoError(t, err)
+		legB, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &gameB.ID,
+			MarketType: "ML",
+			Team:       new("KC"),
+			Selection:  "KC ML",
+			Odds:       175,
+		})
+		require.NoError(t, err)
+
+		form := url.Values{
+			"stake": {"20"},
+			"odds":  {"300"},
+			"boost": {"0"},
+			"book":  {"FanDuel"},
+		}
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodPut,
+			fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+			strings.NewReader(form.Encode()),
+		)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), `data-sgp-haircut`)
+
+		// Add a second leg in gameA, then void it and legB: only 1 counting leg remains in gameA.
+		voidLeg, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &gameA.ID,
+			MarketType: "TOTAL",
+			Side:       new("OVER"),
+			Line:       new(44.5),
+			Selection:  "Over 44.5",
+			Odds:       150,
+		})
+		require.NoError(t, err)
+		require.NoError(t, f.store.SetLegResult(t.Context(), voidLeg.ID, parlay.Void, "test"))
+		require.NoError(t, f.store.SetLegResult(t.Context(), legB.ID, parlay.Void, "test"))
+
+		getReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+			nil,
+		)
+		getRec := httptest.NewRecorder()
+		f.handler.ServeHTTP(getRec, getReq)
+		require.Equal(t, http.StatusOK, getRec.Code)
+		assert.NotContains(t, getRec.Body.String(), `data-sgp-haircut`)
+	})
 }

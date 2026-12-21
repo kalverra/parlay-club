@@ -2112,6 +2112,17 @@
         <dd class="font-medium">{{.Profit}}</dd>
       </div>
     </dl>
+    {{if .SGPHaircut.Has}}
+      <div
+        data-sgp-haircut
+        class="rounded-lg border px-3 py-2 text-xs {{if eq .SGPHaircut.Tone "positive"}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
+      >
+        <p class="font-medium">{{.SGPHaircut.Summary}}</p>
+        {{if .SGPHaircut.BoostNote}}
+          <p class="mt-0.5">{{.SGPHaircut.BoostNote}}</p>
+        {{end}}
+      </div>
+    {{end}}
   {{end}}
   <div class="flex items-center gap-2">
     <button
