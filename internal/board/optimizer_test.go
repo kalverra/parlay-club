@@ -281,6 +281,150 @@ func TestOptimizeParlaysFailSoftAndDeterminism(t *testing.T) {
 	assert.Equal(t, first, second)
 }
 
+func maxLegsInOneGame(p board.ParlayHighlight, slipLegs []analyzer.Leg) int {
+	counts := make(map[string]int)
+	for _, sl := range slipLegs {
+		counts[sl.GameID]++
+	}
+	for _, leg := range p.Legs {
+		counts[leg.Row.GameID]++
+	}
+	best := 0
+	for _, n := range counts {
+		if n > best {
+			best = n
+		}
+	}
+	return best
+}
+
+func TestOptimizeParlaysMultiGameDefaultsCrossGame(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+	// Make g0 strictly stronger than other games with two good-value legs that
+	// could tempt a 2-per-game builder if maxPerGame weren't 1.
+	g0 := games["g0"]
+	g0.Quotes[analyzer.SharpLineKey{
+		MarketType: "TOTAL",
+		Side:       "OVER",
+		HasLine:    true,
+		LineScaled: 48_500_000,
+	}] = analyzer.MarketQuote{MedianImplied: 0.65, HoldPct: 0.03, BookCount: 4}
+	g0.Quotes[analyzer.SharpLineKey{
+		MarketType: "SPREAD",
+		Team:       "H0",
+		Side:       "TEAM",
+		HasLine:    true,
+		LineScaled: -3_500_000,
+	}] = analyzer.MarketQuote{MedianImplied: 0.65, HoldPct: 0.03, BookCount: 4}
+	games["g0"] = g0
+	rows = append(rows,
+		board.Row{GameID: "g0", Market: "TOTAL", Side: "OVER", Line: new(48.5), Odds: -110},
+		board.Row{GameID: "g0", Market: "SPREAD", Team: "H0", Side: "TEAM", Line: new(-3.5), Odds: -110},
+	)
+
+	for target := 2; target <= 6; target++ {
+		t.Run(fmt.Sprintf("%d-legs", target), func(t *testing.T) {
+			t.Parallel()
+
+			parlays := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+				TargetLegs: target,
+				RiskMode:   board.RiskBalanced,
+			})
+			require.NotEmpty(t, parlays)
+			for _, p := range parlays {
+				assert.Len(t, p.Legs, target)
+				assert.Equal(t, 1, maxLegsInOneGame(p, nil), "expected cross-game default (1 leg/game)")
+			}
+		})
+	}
+}
+
+func TestOptimizeParlaysShortSlateFallback(t *testing.T) {
+	t.Parallel()
+
+	allRows, allGames := optimizerFixture()
+	shortGames := map[string]analyzer.Game{
+		"g0": allGames["g0"],
+		"g1": allGames["g1"],
+	}
+	var shortRows []board.Row
+	for _, r := range allRows {
+		if r.GameID == "g0" || r.GameID == "g1" {
+			shortRows = append(shortRows, r)
+		}
+	}
+
+	t.Run("empty slip 4 legs on 2 games", func(t *testing.T) {
+		t.Parallel()
+
+		parlays := board.OptimizeParlays(shortRows, shortGames, board.OptimizeOptions{
+			TargetLegs: 4,
+			RiskMode:   board.RiskBalanced,
+		})
+		require.NotEmpty(t, parlays, "expected fallback to 2 legs/game on 2-game slate")
+		for _, p := range parlays {
+			assert.Len(t, p.Legs, 4)
+			assert.LessOrEqual(t, maxLegsInOneGame(p, nil), 2)
+		}
+	})
+
+	t.Run("partial slip 4 legs on 2 games", func(t *testing.T) {
+		t.Parallel()
+
+		slipLegs := []analyzer.Leg{
+			{
+				ID:         1,
+				GameID:     "g0",
+				Market:     "RECEPTIONS",
+				Team:       "H0",
+				PlayerID:   "p_safe_0",
+				PlayerName: "Safe WR 0",
+				Position:   "WR",
+				Side:       "OVER",
+				Line:       new(4.5),
+				Odds:       -145,
+			},
+		}
+		parlays := board.OptimizeParlays(shortRows, shortGames, board.OptimizeOptions{
+			TargetLegs: 4,
+			RiskMode:   board.RiskBalanced,
+			SlipLegs:   slipLegs,
+		})
+		require.NotEmpty(t, parlays, "expected fallback to 2 legs/game when pool alone looks large enough")
+		for _, p := range parlays {
+			assert.Len(t, p.Legs, 3)
+			assert.LessOrEqual(t, maxLegsInOneGame(p, slipLegs), 2)
+		}
+	})
+}
+
+func TestOptimizeParlaysSingleGameSlate(t *testing.T) {
+	t.Parallel()
+
+	allRows, allGames := optimizerFixture()
+	singleGames := map[string]analyzer.Game{"g0": allGames["g0"]}
+	var singleRows []board.Row
+	for _, r := range allRows {
+		if r.GameID == "g0" {
+			singleRows = append(singleRows, r)
+		}
+	}
+
+	parlays := board.OptimizeParlays(singleRows, singleGames, board.OptimizeOptions{
+		TargetLegs: 3,
+		RiskMode:   board.RiskBalanced,
+	})
+	require.NotEmpty(t, parlays, "single-game slate should disable maxPerGame cap")
+	for _, p := range parlays {
+		assert.Len(t, p.Legs, 3)
+		for _, leg := range p.Legs {
+			assert.Equal(t, "g0", leg.Row.GameID)
+		}
+	}
+}
+
 // TestOptimizeParlaysLatencyBudget verifies 5-leg and 6-leg optimization over
 // a full 16-game NFL slate stays well under the 100ms local budget.
 //

@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	defaultOptMaxParlays   = 2
-	defaultOptMaxPerPlayer = 1
-	defaultOptMaxPerGame   = 2
+	defaultOptMaxParlays          = 2
+	defaultOptMaxPerPlayer        = 1
+	defaultOptMaxPerGame          = 2
+	defaultOptMultiGameMaxPerGame = 1
 
 	minOptTargetLegs   = 2
 	maxOptTargetLegs   = 6
@@ -28,14 +29,16 @@ const (
 )
 
 // OptimizeOptions configures how OptimizeParlays builds multi-leg combos
-// around optional existing open-slip legs. Zero values for MaxParlays,
-// MaxPerPlayer, and MaxPerGame select defaults (2 parlays, 1 per player, 2 per
-// game); negative values disable that cap.
+// around optional existing open-slip legs. Zero values for MaxParlays and
+// MaxPerPlayer select defaults (2 parlays, 1 per player); MaxPerGame == 0
+// defaults to 1 per game on multi-game slates (falling back to 2 when the
+// slate cannot fill TargetLegs) and disables the cap on single-game slates or
+// when SameGameOnly is true. Negative values disable that cap.
 type OptimizeOptions struct {
 	TargetLegs    int // valid range [2, 6]; total legs including SlipLegs
 	MaxParlays    int // default 2
 	MaxPerPlayer  int // default 1
-	MaxPerGame    int // default 2 (prevents Yellow one_game_pile unless SameGameOnly)
+	MaxPerGame    int // default 1 on multi-game slates (fallback 2); 0 disables on single-game/SameGameOnly
 	SameGameOnly  bool
 	ExcludePicked bool
 	RiskMode      RiskMode
@@ -65,13 +68,12 @@ func OptimizeParlays(
 
 	maxParlays := resolveLimit(opts.MaxParlays, defaultOptMaxParlays)
 	maxPerPlayer := resolveLimit(opts.MaxPerPlayer, defaultOptMaxPerPlayer)
-	maxPerGame := resolveLimit(opts.MaxPerGame, defaultOptMaxPerGame)
-	if opts.SameGameOnly {
-		maxPerGame = 0
-	}
 	if maxParlays == 0 || len(rows) == 0 || len(games) == 0 {
 		return nil
 	}
+
+	multiGame := !opts.SameGameOnly && len(games) > 1
+	maxPerGame := resolveOptimizerMaxPerGame(opts.MaxPerGame, opts.SameGameOnly, multiGame)
 
 	lockedGameID := ""
 	if opts.SameGameOnly && len(opts.SlipLegs) > 0 {
@@ -90,12 +92,10 @@ func OptimizeParlays(
 	}
 
 	modePool := selectModePool(scored, mode, need, false)
-	pool := buildOptimizerPool(modePool, opts.SlipLegs, games, opts.SameGameOnly, maxPerPlayer, maxPerGame)
-	if len(pool) < need {
-		return nil
+	candidates := runOptimizerSearch(modePool, games, opts, mode, need, maxPerPlayer, maxPerGame)
+	if len(candidates) == 0 && opts.MaxPerGame == 0 && multiGame {
+		candidates = runOptimizerSearch(modePool, games, opts, mode, need, maxPerPlayer, defaultOptMaxPerGame)
 	}
-
-	candidates := searchOptimizerCombos(pool, games, opts, mode, need, maxPerPlayer, maxPerGame)
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -113,6 +113,33 @@ func OptimizeParlays(
 		}
 	}
 	return out
+}
+
+func resolveOptimizerMaxPerGame(requested int, sameGameOnly, multiGame bool) int {
+	if sameGameOnly {
+		return 0
+	}
+	if requested == 0 {
+		if multiGame {
+			return defaultOptMultiGameMaxPerGame
+		}
+		return 0
+	}
+	return resolveLimit(requested, 0)
+}
+
+func runOptimizerSearch(
+	modePool []LegHighlight,
+	games map[string]analyzer.Game,
+	opts OptimizeOptions,
+	mode RiskMode,
+	need, maxPerPlayer, maxPerGame int,
+) []optCandidate {
+	pool := buildOptimizerPool(modePool, opts.SlipLegs, games, opts.SameGameOnly, maxPerPlayer, maxPerGame)
+	if len(pool) < need {
+		return nil
+	}
+	return searchOptimizerCombos(pool, games, opts, mode, need, maxPerPlayer, maxPerGame)
 }
 
 func scoreOptimizerRows(

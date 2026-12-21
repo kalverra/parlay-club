@@ -171,7 +171,7 @@ Risk: low (read-only selection logic over cached rows covered by deterministic u
       cross-game `Good Price` fits ahead of same-game legs and keep Auto combos cross-game while preserving Green fits
       on single-game slates and `#pick-detail`, with tests and doc updates in `docs/concepts/analyzer.md` and
       `docs/concepts/slips.md`.
-- [ ] Update `internal/board/optimizer.go` (`OptimizeParlays`) to default multi-game builds to `1` leg per game (with
+- [x] Update `internal/board/optimizer.go` (`OptimizeParlays`) to default multi-game builds to `1` leg per game (with
       fallback to `2` when `TargetLegs` exceeds eligible game count), with unit tests covering multi-game, short-slate,
       and single-game builds.
 
