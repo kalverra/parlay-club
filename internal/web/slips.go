@@ -21,7 +21,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
-	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	"github.com/kalverra/parlay-club/internal/tz"
 )
@@ -2794,53 +2793,15 @@ func (h *slipHandlers) loadSlumpNudge(
 	openSlipLegs int,
 	hasHighlights bool,
 ) *SlumpNudgeView {
-	if slip.Status != db.SlipOpen || h.deps.Store == nil {
+	if slip.Status != db.SlipOpen {
 		return nil
 	}
-	week, err := h.deps.Store.WeekByID(ctx, slip.WeekID)
-	if err != nil {
+	recSvc := h.recordService()
+	if recSvc == nil {
 		return nil
 	}
-	gradedSlips, err := h.deps.Store.GradedSlipsForGroupSeason(ctx, slip.GroupID, week.Season)
-	if err != nil {
-		return nil
-	}
-	var streakIDs []int64
-	for _, gs := range gradedSlips {
-		switch gs.Slip.Result {
-		case parlay.Won, parlay.Push:
-			streakIDs = streakIDs[:0]
-		case parlay.Lost:
-			streakIDs = append(streakIDs, gs.Slip.ID)
-		}
-	}
-	if len(streakIDs) < analyzer.MinSlumpStreak {
-		return nil
-	}
-
-	legsBySlip, _ := h.deps.Store.LegsForSlips(ctx, streakIDs)
-	grades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
-
-	inputs := make([]analyzer.SlumpSlipInput, 0, len(gradedSlips))
-	for _, gs := range gradedSlips {
-		input := analyzer.SlumpSlipInput{
-			SlipID:   gs.Slip.ID,
-			Result:   gs.Slip.Result,
-			LegCount: len(legsBySlip[gs.Slip.ID]),
-		}
-		if summary, ok := grades.SlipSummaries[gs.Slip.ID]; ok {
-			input.ParlayLetter = summary.ParlayLetter
-			input.RedConflicts = len(summary.RedCodes)
-			input.HasBloat = summary.HasBloat
-			input.HighHoldLegs = summary.HighHoldLegs
-		} else if letter := grades.Slips[gs.Slip.ID]; letter != "" {
-			input.ParlayLetter = letter
-		}
-		inputs = append(inputs, input)
-	}
-
-	nudge := analyzer.BuildSlumpNudge(inputs, openSlipLegs)
-	if nudge == nil {
+	nudge, err := recSvc.SlumpNudge(ctx, slip.GroupID, slip.WeekID, openSlipLegs)
+	if err != nil || nudge == nil {
 		return nil
 	}
 	return &SlumpNudgeView{
@@ -4482,40 +4443,16 @@ func (h *slipHandlers) viewerWagerSummary(ctx context.Context, slipID, viewerID 
 	return true, formatWagerSummary(wager), nil
 }
 
-func (h *slipHandlers) loadRecordGrades(
-	ctx context.Context,
-	groupID int64,
-	season int,
-) replay.RecordGrades {
-	if h.deps.ReplayCache == nil || groupID <= 0 || season <= 0 {
-		return replay.RecordGrades{}
-	}
-	grades, err := h.deps.ReplayCache.GetOrCompute(ctx, h.deps.Store, groupID, season)
-	if err != nil {
-		h.deps.Logger.Warn().
-			Err(err).
-			Int64("group_id", groupID).
-			Int("season", season).
-			Msg("record book: replay grades")
-		return replay.RecordGrades{}
-	}
-	return grades
-}
-
 func (h *slipHandlers) slipProcessOutcome(ctx context.Context, slip db.Slip) ProcessOutcomeView {
-	if slip.Status != db.SlipGraded || h.deps.Store == nil || h.deps.ReplayCache == nil {
+	recSvc := h.recordService()
+	if recSvc == nil {
 		return ProcessOutcomeView{}
 	}
-	week, err := h.deps.Store.WeekByID(ctx, slip.WeekID)
+	outcome, err := recSvc.SlipProcessOutcome(ctx, slip)
 	if err != nil {
 		return ProcessOutcomeView{}
 	}
-	grades := h.loadRecordGrades(ctx, slip.GroupID, week.Season)
-	grade := grades.Slips[slip.ID]
-	if grade == "" {
-		return ProcessOutcomeView{}
-	}
-	return newProcessOutcomeView(analyzer.ClassifyProcessResult(grade, slip.Result))
+	return newProcessOutcomeView(outcome)
 }
 
 // formatOdds prints an American price with a plus sign when positive.

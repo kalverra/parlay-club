@@ -304,6 +304,6 @@ view-model edge cases depend on handler tests)
       call `LoadSeason` and `LoadPickEmSeason`, deleting `loadRecordSeasonData`, `loadPickEmRecordSeasonData`,
       `loadRecordGrades`, `resolveRecordSeason`, `toRecordSlipsAndLegs`, `buildRecordBook`, `soleKillerLeg`, and
       `findUserByID`; update `internal/web/record_unit_test.go` to match the simplified view builders.
-- [ ] Refactor `loadSlumpNudge` and `slipProcessOutcome` in `internal/web/slips.go` to delegate to
+- [x] Refactor `loadSlumpNudge` and `slipProcessOutcome` in `internal/web/slips.go` to delegate to
   `record.Service.SlumpNudge` and `record.Service.SlipProcessOutcome`, verifying all `internal/web` and
   `internal/sandbox` tests pass and no `ReplayCache.GetOrCompute` calls remain in `internal/web`.
