@@ -21,12 +21,20 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/research"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 // researchHandlers serves the Research tab and partials.
 type researchHandlers struct {
 	deps Dependencies
+}
+
+func (h *researchHandlers) researchService() *research.Service {
+	if h.deps.Research != nil {
+		return h.deps.Research
+	}
+	return research.New(h.deps.Store, h.deps.Now, h.deps.Logger)
 }
 
 // Routes mounts the Research tab and endpoints.
@@ -2995,116 +3003,78 @@ func (h *researchHandlers) saveMatch(w http.ResponseWriter, r *http.Request) {
 
 // loadGameResearch builds the GameResearchView for one game from cached data.
 func (h *researchHandlers) loadGameResearch(ctx context.Context, gameID string) (*GameResearchView, error) {
-	game, err := h.deps.Store.GameByID(ctx, gameID)
+	report, err := h.researchService().LoadGame(ctx, gameID)
 	if err != nil {
 		return nil, err
 	}
+	return gameResearchViewFromReport(report), nil
+}
 
+func gameResearchViewFromReport(report *research.GameReport) *GameResearchView {
+	if report == nil {
+		return nil
+	}
 	view := &GameResearchView{
-		GameID:    game.ID,
-		GameTitle: fmt.Sprintf("%s @ %s", game.AwayTeam, game.HomeTeam),
-		HomeTeam:  game.HomeTeam,
-		AwayTeam:  game.AwayTeam,
-		HomeLogo:  db.StringValue(game.HomeLogo),
-		AwayLogo:  db.StringValue(game.AwayLogo),
+		GameID:        report.Game.ID,
+		GameTitle:     report.GameTitle,
+		HomeTeam:      report.Game.HomeTeam,
+		AwayTeam:      report.Game.AwayTeam,
+		HomeLogo:      report.HomeLogo,
+		AwayLogo:      report.AwayLogo,
+		HasProps:      report.HasProps,
+		RosterOptions: make([]RosterOptionView, 0, len(report.RosterOptions)),
+		Injuries:      make([]TeamInjuriesView, 0, len(report.Injuries)),
+		Matches:       make([]PropMatchView, 0, len(report.Matches)),
 	}
-	if game.AwayTeam == "" || game.HomeTeam == "" {
-		view.GameTitle = game.ID
+	for _, opt := range report.RosterOptions {
+		view.RosterOptions = append(view.RosterOptions, RosterOptionView{
+			AthleteID: opt.AthleteID,
+			FullName:  opt.FullName,
+			Team:      opt.Team,
+			Position:  opt.Position,
+		})
 	}
-
-	// Roster options
-	teams := []string{game.HomeTeam, game.AwayTeam}
-	rosterPlayers, err := h.deps.Store.RosterForTeams(ctx, teams)
-	rosterMap := make(map[string]db.RosterPlayer, len(rosterPlayers))
-	if err == nil {
-		for _, p := range rosterPlayers {
-			rosterMap[p.AthleteID] = p
-			view.RosterOptions = append(view.RosterOptions, RosterOptionView{
-				AthleteID: p.AthleteID,
-				FullName:  p.FullName,
-				Team:      p.Team,
-				Position:  p.Position,
+	for _, ti := range report.Injuries {
+		injuries := make([]InjuryView, 0, len(ti.Injuries))
+		for _, inj := range ti.Injuries {
+			injuries = append(injuries, InjuryView{
+				AthleteID:   inj.AthleteID,
+				FullName:    inj.FullName,
+				Position:    inj.Position,
+				HeadshotURL: inj.HeadshotURL,
+				Initials:    Initials(inj.FullName),
+				Status:      inj.Status,
+				Detail:      inj.Detail,
 			})
 		}
-		slices.SortFunc(view.RosterOptions, func(a, b RosterOptionView) int {
-			return strings.Compare(a.FullName, b.FullName)
+		view.Injuries = append(view.Injuries, TeamInjuriesView{
+			Team:         ti.Team,
+			Abbreviation: ti.Abbreviation,
+			LogoURL:      ti.LogoURL,
+			Injuries:     injuries,
 		})
 	}
-
-	// Parse injuries
-	view.Injuries = buildInjuryViews(game, rosterPlayers, rosterMap)
-
-	playerMatches, err := h.deps.Store.PlayerMatchesForTeams(ctx, teams)
-	matchesByNormTeam := make(map[string]db.PlayerMatch)
-	if err == nil {
-		for _, m := range playerMatches {
-			matchesByNormTeam[m.OddsName+"|"+m.Team] = m
-		}
-	}
-
-	// Odds and player matches
-	oddsRows, err := h.deps.Store.OddsForGame(ctx, game.ID)
-	if err == nil {
-		aliases, aliasErr := h.deps.Store.NFLversePlayerAliasesForESPNIDs(ctx, db.RosterAthleteIDs(rosterPlayers))
-		if aliasErr != nil {
-			h.deps.Logger.Warn().
-				Err(aliasErr).
-				Str("game_id", game.ID).
-				Msg("load nflverse player aliases for game research")
-		}
-		resolver := db.NewBatchPlayerResolver(rosterPlayers, playerMatches).WithAliases(aliases)
-		seenPlayers := make(map[string]bool)
-		for _, o := range oddsRows {
-			name := strings.TrimSpace(o.PlayerName)
-			if name == "" || seenPlayers[name] {
-				continue
-			}
-			seenPlayers[name] = true
-			view.HasProps = true
-
-			resolved := resolver.ResolveGamePlayer(game.ID, name, o.Team, game.HomeTeam, game.AwayTeam)
-			mv := PropMatchView{
-				OddsName: name,
-				Team:     resolved.Team,
-			}
-			if mv.Team == "" {
-				mv.Team = o.Team
-			}
-			if resolved.Linked {
-				mv.Matched = true
-				mv.ESPNAthleteID = resolved.AthleteID
-				mv.AthleteName = resolved.Name
-				mv.Position = resolved.Position
-				mv.HeadshotURL = resolved.HeadshotURL
-				mv.Initials = Initials(name)
-				if resolved.Name != "" {
-					mv.Initials = Initials(resolved.Name)
-				}
-			}
-			norm := db.NormalizePlayerName(name)
-			if m, ok := matchesByNormTeam[norm+"|"+mv.Team]; ok {
-				mv.Manual = m.Manual
-			} else {
-				for _, m := range playerMatches {
-					if m.OddsName == norm && (m.Team == mv.Team || m.ESPNAthleteID == resolved.AthleteID) {
-						mv.Manual = m.Manual
-						break
-					}
-				}
-			}
-			view.Matches = append(view.Matches, mv)
-		}
-		if newMatches := resolver.NewMatches(); len(newMatches) > 0 {
-			if err := h.deps.Store.UpsertPlayerMatches(ctx, newMatches); err != nil {
-				h.deps.Logger.Warn().Err(err).Str("game_id", gameID).Msg("upsert research player matches")
+	for _, m := range report.Matches {
+		initials := ""
+		if m.Matched {
+			initials = Initials(m.OddsName)
+			if m.AthleteName != "" {
+				initials = Initials(m.AthleteName)
 			}
 		}
-		slices.SortFunc(view.Matches, func(a, b PropMatchView) int {
-			return strings.Compare(a.OddsName, b.OddsName)
+		view.Matches = append(view.Matches, PropMatchView{
+			OddsName:      m.OddsName,
+			Team:          m.Team,
+			ESPNAthleteID: m.ESPNAthleteID,
+			AthleteName:   m.AthleteName,
+			Position:      m.Position,
+			HeadshotURL:   m.HeadshotURL,
+			Initials:      initials,
+			Manual:        m.Manual,
+			Matched:       m.Matched,
 		})
 	}
-
-	return view, nil
+	return view
 }
 
 // loadPlayerResearch builds the PlayerResearchView for one athlete from cached
@@ -4220,115 +4190,6 @@ func (h *researchHandlers) renderPartial(w http.ResponseWriter, name string, dat
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(html)
-}
-
-func buildInjuryViews(
-	game db.Game,
-	rosterPlayers []db.RosterPlayer,
-	rosterMap map[string]db.RosterPlayer,
-) []TeamInjuriesView {
-	mergedByTeam := analyzer.MergeGameInjuries(game, rosterPlayers)
-	rawInjuries := ""
-	if game.InjuriesJSON != nil {
-		rawInjuries = *game.InjuriesJSON
-	}
-	teamInjuries, err := espn.ParseInjuries(rawInjuries)
-	if err != nil {
-		teamInjuries = nil
-	}
-
-	toInjuryViews := func(injuries []espn.Injury) []InjuryView {
-		out := make([]InjuryView, 0, len(injuries))
-		for _, inj := range injuries {
-			headshotURL := inj.HeadshotURL
-			if headshotURL == "" {
-				if rp, ok := rosterMap[inj.AthleteID]; ok {
-					headshotURL = rp.HeadshotURL
-				}
-			}
-			out = append(out, InjuryView{
-				AthleteID:   inj.AthleteID,
-				FullName:    inj.FullName,
-				Position:    inj.Position,
-				HeadshotURL: headshotURL,
-				Initials:    Initials(inj.FullName),
-				Status:      inj.Status,
-				Detail:      inj.Detail,
-			})
-		}
-		return out
-	}
-
-	views := make([]TeamInjuriesView, 0, len(teamInjuries)+len(mergedByTeam))
-	seenTeams := make(map[string]struct{}, len(teamInjuries)+len(mergedByTeam))
-	for _, ti := range teamInjuries {
-		if ti.Abbreviation != "" {
-			seenTeams[ti.Abbreviation] = struct{}{}
-		}
-		logoURL := ti.LogoURL
-		if logoURL == "" {
-			logoURL = gameTeamLogo(game, ti.Abbreviation, ti.Team)
-		}
-		injuries := ti.Injuries
-		if merged, ok := mergedByTeam[ti.Abbreviation]; ok {
-			injuries = merged
-		}
-		views = append(views, TeamInjuriesView{
-			Team:         ti.Team,
-			Abbreviation: ti.Abbreviation,
-			LogoURL:      logoURL,
-			Injuries:     toInjuryViews(injuries),
-		})
-	}
-
-	for _, abbr := range []string{game.AwayTeam, game.HomeTeam} {
-		if abbr == "" {
-			continue
-		}
-		if _, ok := seenTeams[abbr]; ok {
-			continue
-		}
-		injuries := mergedByTeam[abbr]
-		if len(injuries) == 0 {
-			continue
-		}
-		seenTeams[abbr] = struct{}{}
-		teamName := gameTeamName(game, abbr)
-		views = append(views, TeamInjuriesView{
-			Team:         teamName,
-			Abbreviation: abbr,
-			LogoURL:      gameTeamLogo(game, abbr, teamName),
-			Injuries:     toInjuryViews(injuries),
-		})
-	}
-
-	return views
-}
-
-func gameTeamName(game db.Game, abbr string) string {
-	switch {
-	case abbr != "" && abbr == game.AwayTeam && game.AwayName != "":
-		return game.AwayName
-	case abbr != "" && abbr == game.HomeTeam && game.HomeName != "":
-		return game.HomeName
-	default:
-		return abbr
-	}
-}
-
-func gameTeamLogo(game db.Game, abbr, teamName string) string {
-	switch {
-	case abbr != "" && abbr == game.AwayTeam:
-		return db.StringValue(game.AwayLogo)
-	case abbr != "" && abbr == game.HomeTeam:
-		return db.StringValue(game.HomeLogo)
-	case teamName != "" && teamName == game.AwayName:
-		return db.StringValue(game.AwayLogo)
-	case teamName != "" && teamName == game.HomeName:
-		return db.StringValue(game.HomeLogo)
-	default:
-		return ""
-	}
 }
 
 func formatNumber(val float64) string {

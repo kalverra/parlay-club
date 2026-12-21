@@ -6,17 +6,22 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
-	"github.com/kalverra/parlay-club/internal/slips"
+	"github.com/kalverra/parlay-club/internal/research"
 )
 
 type playerHandlers struct {
 	deps Dependencies
+}
+
+func (h *playerHandlers) researchService() *research.Service {
+	if h.deps.Research != nil {
+		return h.deps.Research
+	}
+	return research.New(h.deps.Store, h.deps.Now, h.deps.Logger)
 }
 
 // Routes registers the standalone and slip-scoped player lines routes.
@@ -230,23 +235,11 @@ func (h *playerHandlers) loadProps(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return
 		}
-		allGames, err := h.deps.Store.GamesForWeek(r.Context(), slip.WeekID)
+		probe, err := h.researchService().ProbePlayerGame(r.Context(), slip.WeekID, &slip, playerID)
 		if err != nil {
 			sh.serverError(w, err)
 			return
 		}
-		games := slips.FilterGamesForSlip(allGames, slip)
-		roster, err := h.deps.Store.RosterForTeams(r.Context(), weekTeams(games))
-		if err != nil {
-			sh.serverError(w, err)
-			return
-		}
-		probe := board.BuildPlayerLines(board.PlayerLinesInput{
-			PlayerID: playerID,
-			Games:    games,
-			Roster:   roster,
-			Now:      h.deps.now(),
-		})
 		if probe.NotFound {
 			http.NotFound(w, r)
 			return
@@ -274,22 +267,11 @@ func (h *playerHandlers) loadProps(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	games, err := h.deps.Store.GamesForWeek(r.Context(), week.ID)
+	probe, err := h.researchService().ProbePlayerGame(r.Context(), week.ID, nil, playerID)
 	if err != nil {
 		h.slip().serverError(w, err)
 		return
 	}
-	roster, err := h.deps.Store.RosterForTeams(r.Context(), weekTeams(games))
-	if err != nil {
-		h.slip().serverError(w, err)
-		return
-	}
-	probe := board.BuildPlayerLines(board.PlayerLinesInput{
-		PlayerID: playerID,
-		Games:    games,
-		Roster:   roster,
-		Now:      h.deps.now(),
-	})
 	if probe.NotFound {
 		http.NotFound(w, r)
 		return
@@ -316,42 +298,21 @@ func (h *playerHandlers) loadStandaloneBody(
 	weekID int64,
 	playerID string,
 ) (PlayerLinesBodyView, bool, error) {
-	sh := h.slip()
-	games, err := h.deps.Store.GamesForWeek(ctx, weekID)
-	if err != nil {
-		return PlayerLinesBodyView{}, false, err
-	}
-	odds, err := h.deps.Store.OddsForWeek(ctx, weekID)
-	if err != nil {
-		return PlayerLinesBodyView{}, false, err
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
-	if err != nil {
-		return PlayerLinesBodyView{}, false, err
-	}
-
 	homeBook := h.viewerHomeBook(ctx)
-	now := h.deps.now()
-	rows := board.BuildDualBookWithAlts(games, odds, roster, homeBook, nil, now)
-	if len(rows) > 0 {
-		boardGames, _ := sh.loadBoardSignalsForRows(ctx, now, weekID, games, rows)
-		rows = board.ScoreRows(rows, boardGames)
-	}
-	signals := h.boardSignalsForPlayer(ctx, weekID, playerID, roster, nil, now)
-
-	model := board.BuildPlayerLines(board.PlayerLinesInput{
-		PlayerID: playerID,
-		Games:    games,
-		Rows:     rows,
-		Roster:   roster,
-		Signals:  signals,
-		Now:      now,
+	report, err := h.researchService().LoadPlayerLines(ctx, research.PlayerLinesRequest{
+		WeekID:    weekID,
+		PlayerID:  playerID,
+		HomeBook:  homeBook,
+		ScoreRows: true,
 	})
-	if model.NotFound {
+	if err != nil {
+		return PlayerLinesBodyView{}, false, err
+	}
+	if report.NotFound {
 		return PlayerLinesBodyView{}, false, nil
 	}
 
-	return buildPlayerLinesBodyView(0, model, false, false, homeBook), true, nil
+	return buildPlayerLinesBodyView(0, report.Model, false, false, homeBook), true, nil
 }
 
 func (h *playerHandlers) loadSlipPlayer(
@@ -366,88 +327,37 @@ func (h *playerHandlers) loadSlipPlayer(
 	if err != nil {
 		return PlayerLinesBodyView{}, PickDockView{}, false, err
 	}
-	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
-	if err != nil {
-		return PlayerLinesBodyView{}, PickDockView{}, false, err
-	}
-	games := slips.FilterGamesForSlip(allGames, slip)
-	odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
-	if err != nil {
-		return PlayerLinesBodyView{}, PickDockView{}, false, err
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
-	if err != nil {
-		return PlayerLinesBodyView{}, PickDockView{}, false, err
-	}
-
 	homeBook := ""
 	if user.HomeBook != nil {
 		homeBook = *user.HomeBook
 	}
 	mine := legsForUser(legs, user.ID)
-	now := h.deps.now()
-	rows := board.BuildDualBookWithAlts(games, odds, roster, homeBook, mine, now)
-	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		boardGames, _ := sh.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
-		rows = board.ScoreRows(rows, boardGames)
-	}
-	signals := h.boardSignalsForPlayer(ctx, slip.WeekID, playerID, roster, legs, now)
-
-	model := board.BuildPlayerLines(board.PlayerLinesInput{
-		PlayerID: playerID,
-		Games:    games,
-		Rows:     rows,
-		Roster:   roster,
-		Signals:  signals,
-		Now:      now,
+	report, err := h.researchService().LoadPlayerLines(ctx, research.PlayerLinesRequest{
+		WeekID:      slip.WeekID,
+		PlayerID:    playerID,
+		HomeBook:    homeBook,
+		Slip:        &slip,
+		Mine:        mine,
+		AllSlipLegs: legs,
+		ScoreRows:   slip.Status == db.SlipOpen,
 	})
-	if model.NotFound {
+	if err != nil {
+		return PlayerLinesBodyView{}, PickDockView{}, false, err
+	}
+	if report.NotFound {
 		return PlayerLinesBodyView{}, PickDockView{}, false, nil
 	}
 
 	atLimit := max(slip.LegsPerMember-len(mine), 0) == 0
-	body := buildPlayerLinesBodyView(slip.ID, model, atLimit, slip.Status == db.SlipOpen, homeBook)
+	body := buildPlayerLinesBodyView(slip.ID, report.Model, atLimit, slip.Status == db.SlipOpen, homeBook)
 	var dock PickDockView
 	if includeDock {
-		dock, err = sh.dockFrom(ctx, slip, legs, allGames, mine, rows, homeBook)
+		dock, err = sh.dockFrom(ctx, slip, legs, report.AllGames, mine, report.Rows, homeBook)
 		if err != nil {
 			return PlayerLinesBodyView{}, PickDockView{}, false, err
 		}
 	}
 	return body, dock, true, nil
-}
-
-func (h *playerHandlers) boardSignalsForPlayer(
-	ctx context.Context,
-	weekID int64,
-	playerID string,
-	roster []db.RosterPlayer,
-	legs []db.Leg,
-	now time.Time,
-) board.BoardSignals {
-	positionByID := make(map[string]string, len(roster))
-	for _, player := range roster {
-		if player.Position != "" {
-			positionByID[player.AthleteID] = db.NormalizePosition(player.Position)
-		}
-	}
-	slipLegs := make([]analyzer.Leg, 0, len(legs))
-	for _, leg := range legs {
-		aLeg := analyzer.LegFromDB(leg, "")
-		if aLeg.Position == "" && aLeg.PlayerID != "" {
-			aLeg.Position = positionByID[aLeg.PlayerID]
-		}
-		slipLegs = append(slipLegs, aLeg)
-	}
-	teamEPA, playerUsage := analyzer.LoadGameSignals(ctx, h.deps.Store, now, weekID, []string{playerID})
-	signals := board.BoardSignals{
-		TeamEPA:  teamEPA,
-		SlipLegs: slipLegs,
-	}
-	if len(playerUsage) > 0 {
-		signals.PlayerUsage = playerUsage
-	}
-	return signals
 }
 
 func (h *playerHandlers) viewerHomeBook(ctx context.Context) string {

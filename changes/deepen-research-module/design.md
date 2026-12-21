@@ -354,7 +354,7 @@ Risk: low (small blast radius limited to game sheet and player lines; mistakes f
   `LoadPlayerLines`, and `ProbePlayerGame`, wire `Research *research.Service` into `web.Dependencies` in
   `internal/web/routes.go`, and add unit tests in `internal/research/game_test.go` and
   `internal/research/player_lines_test.go`.
-- [ ] Switch `loadGameResearch` in `internal/web/research.go` and `loadStandaloneBody`, `loadSlipPlayer`, and
+- [x] Switch `loadGameResearch` in `internal/web/research.go` and `loadStandaloneBody`, `loadSlipPlayer`, and
       `loadProps` in `internal/web/player.go` to delegate to `research.Service` and map domain structs to template
       views, keeping all `internal/web/player_test.go` and game-research tests in `internal/web/research_test.go` green.
 
