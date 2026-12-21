@@ -352,7 +352,7 @@ established `internal/market` helpers with clear existing patterns.)
 Risk: low (Changes are strictly mechanical with strong existing unit coverage in `board_test.go`,
 `market_wiring_unit_test.go`, `seed_test.go`, and `eval/picks` tests.)
 
-- [ ] Migrate `categoryFor`, `marketSectionHeading`, `marketRank`, and `lineProminenceScore` in
+- [x] Migrate `categoryFor`, `marketSectionHeading`, `marketRank`, and `lineProminenceScore` in
       `internal/board/board.go` to `internal/market` and verify `internal/board` tests pass unchanged.
 - [ ] Migrate `propMarketRank` (`internal/web/games.go`), `isProtectionEligibleLeg` and `inferLegPosition`
       (`internal/web/protection.go`), and `buildMarketOptions` (`internal/web/research.go`) to `internal/market`,
