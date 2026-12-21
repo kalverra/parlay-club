@@ -10,7 +10,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/record"
-	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 func TestNewProcessOutcomeView(t *testing.T) {
@@ -91,22 +90,22 @@ func TestNewProcessOutcomeView(t *testing.T) {
 func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 	t.Parallel()
 
-	slips := []db.GradedSlip{
+	entries := []record.SlipEntry{
 		{
-			Slip: db.Slip{ID: 10, Name: "Week 1", Status: db.SlipGraded, Result: parlay.Won},
-			Week: db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
+			Slip:           db.Slip{ID: 20, Name: "Week 2", Status: db.SlipGraded, Result: parlay.Lost},
+			Week:           db.Week{Season: 2025, SeasonType: 2, WeekNum: 2},
+			ParlayGrade:    "D",
+			ProcessOutcome: analyzer.ClassifyProcessResult("D", parlay.Lost),
 		},
 		{
-			Slip: db.Slip{ID: 20, Name: "Week 2", Status: db.SlipGraded, Result: parlay.Lost},
-			Week: db.Week{Season: 2025, SeasonType: 2, WeekNum: 2},
+			Slip:           db.Slip{ID: 10, Name: "Week 1", Status: db.SlipGraded, Result: parlay.Won},
+			Week:           db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
+			ParlayGrade:    "A",
+			ProcessOutcome: analyzer.ClassifyProcessResult("A", parlay.Won),
 		},
-	}
-	slipGrades := map[int64]string{
-		10: "A",
-		20: "D",
 	}
 
-	views := buildRecordSlips(slips, slipGrades)
+	views := buildRecordSlips(entries)
 	require.Len(t, views, 2)
 
 	// Newest first: Week 2 (ID 20) then Week 1 (ID 10).
@@ -120,19 +119,41 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 	assert.Equal(t, "grade-a", views[1].GradeClass)
 	assert.Equal(t, "Clean Hit", views[1].ProcessOutcome.Label)
 
-	loaded := &recordSeasonData{
-		season: 2025,
-		slips:  slips,
-		legs: []db.Leg{
-			{ID: 101, SlipID: 10, UserID: 1, MarketType: "ML", Selection: "BUF ML", Odds: -110, Result: parlay.Won},
-			{ID: 102, SlipID: 20, UserID: 1, MarketType: "ML", Selection: "NYJ ML", Odds: 130, Result: parlay.Lost},
+	memberBets := []record.MemberBet{
+		{
+			Week:               db.Week{Season: 2025, SeasonType: 2, WeekNum: 2},
+			Slip:               db.Slip{ID: 20, Name: "Week 2", Status: db.SlipGraded, Result: parlay.Lost},
+			SlipGrade:          "D",
+			SlipProcessOutcome: analyzer.ClassifyProcessResult("D", parlay.Lost),
+			Leg: db.Leg{
+				ID:         102,
+				SlipID:     20,
+				UserID:     1,
+				MarketType: "ML",
+				Selection:  "NYJ ML",
+				Odds:       130,
+				Result:     parlay.Lost,
+			},
+			LegGrade: string(analyzer.PriceTagRipOff),
 		},
-		grades: replay.RecordGrades{
-			Legs:  map[int64]string{101: string(analyzer.PriceTagGood), 102: string(analyzer.PriceTagRipOff)},
-			Slips: slipGrades,
+		{
+			Week:               db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
+			Slip:               db.Slip{ID: 10, Name: "Week 1", Status: db.SlipGraded, Result: parlay.Won},
+			SlipGrade:          "A",
+			SlipProcessOutcome: analyzer.ClassifyProcessResult("A", parlay.Won),
+			Leg: db.Leg{
+				ID:         101,
+				SlipID:     10,
+				UserID:     1,
+				MarketType: "ML",
+				Selection:  "BUF ML",
+				Odds:       -110,
+				Result:     parlay.Won,
+			},
+			LegGrade: string(analyzer.PriceTagGood),
 		},
 	}
-	bets := buildMemberBets(1, loaded)
+	bets := buildMemberBets(memberBets)
 	require.Len(t, bets, 2)
 	assert.Equal(t, "D", bets[0].SlipGrade)
 	assert.Equal(t, "grade-d", bets[0].SlipGradeClass)

@@ -21,6 +21,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	"github.com/kalverra/parlay-club/internal/tz"
 )
@@ -4479,6 +4480,26 @@ func (h *slipHandlers) viewerWagerSummary(ctx context.Context, slipID, viewerID 
 		return false, "", err
 	}
 	return true, formatWagerSummary(wager), nil
+}
+
+func (h *slipHandlers) loadRecordGrades(
+	ctx context.Context,
+	groupID int64,
+	season int,
+) replay.RecordGrades {
+	if h.deps.ReplayCache == nil || groupID <= 0 || season <= 0 {
+		return replay.RecordGrades{}
+	}
+	grades, err := h.deps.ReplayCache.GetOrCompute(ctx, h.deps.Store, groupID, season)
+	if err != nil {
+		h.deps.Logger.Warn().
+			Err(err).
+			Int64("group_id", groupID).
+			Int("season", season).
+			Msg("record book: replay grades")
+		return replay.RecordGrades{}
+	}
+	return grades
 }
 
 func (h *slipHandlers) slipProcessOutcome(ctx context.Context, slip db.Slip) ProcessOutcomeView {

@@ -11,6 +11,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -308,8 +309,19 @@ func buildPickEmOverviewCard(
 }
 
 func buildGroupRecordSnapshot(season int, gradedSlips []db.GradedSlip) GroupRecordSnapshot {
-	recSlips, _ := toRecordSlipsAndLegs(gradedSlips, nil, nil, nil)
-	book := buildRecordBook(season, recSlips, nil, nil, nil)
+	recSlips := make([]record.Slip, 0, len(gradedSlips))
+	for _, gs := range gradedSlips {
+		recSlips = append(recSlips, record.Slip{
+			ID:         gs.Slip.ID,
+			Season:     gs.Week.Season,
+			SeasonType: gs.Week.SeasonType,
+			WeekNum:    gs.Week.WeekNum,
+			CreatedAt:  gs.Slip.CreatedAt,
+			Status:     string(gs.Slip.Status),
+			Result:     gs.Slip.Result,
+		})
+	}
+	book := record.Build(season, recSlips, nil, nil, nil)
 	rec := fmt.Sprintf("%d-%d", book.Wins, book.Losses)
 	if book.Pushes > 0 {
 		rec = fmt.Sprintf("%d-%d-%d", book.Wins, book.Losses, book.Pushes)

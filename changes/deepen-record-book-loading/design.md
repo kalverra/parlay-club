@@ -299,7 +299,7 @@ keeping nil-store placeholders, `?season=` validation, and shared `ReplayCache` 
 Risk: medium (touches live Record Book, Pick-Em Record Book, member history, and slip slump/outcome rendering where
 view-model edge cases depend on handler tests)
 
-- [ ] Wire `Dependencies.Record` in `internal/web/routes.go` and `internal/web/share.go` (defaulting from `Store`,
+- [x] Wire `Dependencies.Record` in `internal/web/routes.go` and `internal/web/share.go` (defaulting from `Store`,
       `ReplayCache`, `Logger`, and `Now`), add `slipHandlers.recordService()`, and refactor `internal/web/record.go` to
       call `LoadSeason` and `LoadPickEmSeason`, deleting `loadRecordSeasonData`, `loadPickEmRecordSeasonData`,
       `loadRecordGrades`, `resolveRecordSeason`, `toRecordSlipsAndLegs`, `buildRecordBook`, `soleKillerLeg`, and

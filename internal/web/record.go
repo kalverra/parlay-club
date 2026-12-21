@@ -1,8 +1,6 @@
 package web
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -12,10 +10,8 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/pickem"
 	"github.com/kalverra/parlay-club/internal/record"
-	"github.com/kalverra/parlay-club/internal/replay"
 )
 
 const (
@@ -280,23 +276,27 @@ type RecordMemberBetView struct {
 	NetVotesNegative   bool
 }
 
-type recordSeasonData struct {
-	season       int
-	allSeasons   []int
-	slips        []db.GradedSlip
-	legs         []db.Leg
-	users        []db.User
-	grades       replay.RecordGrades
-	votes        map[int64]int
-	book         record.Book
-	transparency record.TransparencySummary
+func (h *slipHandlers) recordService() *record.Service {
+	if h.deps.Record != nil {
+		return h.deps.Record
+	}
+	if h.deps.Store == nil {
+		return nil
+	}
+	return record.New(h.deps.Store, h.deps.ReplayCache, h.deps.Logger, h.deps.Now)
 }
 
-type pickEmRecordSeasonData struct {
-	season     int
-	allSeasons []int
-	users      []db.User
-	rec        pickem.Record
+func parseRequestedSeason(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get("season"))
+	if raw == "" {
+		return 0, true
+	}
+	season, err := strconv.Atoi(raw)
+	if err != nil || season <= 0 {
+		http.Error(w, "invalid season", http.StatusBadRequest)
+		return 0, false
+	}
+	return season, true
 }
 
 func resolveRecordMode(r *http.Request) string {
@@ -312,7 +312,8 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	mode := resolveRecordMode(r)
 	isPickEm := mode == recordModePickEm
 	page := h.pageWithTab(r, "Record Book", TabRecord)
-	if h.deps.Store == nil {
+	recSvc := h.recordService()
+	if recSvc == nil {
 		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsPickEm: isPickEm})
 		return
 	}
@@ -323,21 +324,28 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if isPickEm {
-		loaded, ok := h.loadPickEmRecordSeasonData(w, r, group.ID)
-		if !ok {
-			return
-		}
-		h.renderPage(w, "record", buildPickEmRecordPage(page, group, loaded))
-		return
-	}
-
-	loaded, ok := h.loadRecordSeasonData(w, r, group.ID)
+	requestedSeason, ok := parseRequestedSeason(w, r)
 	if !ok {
 		return
 	}
 
-	data := buildRecordPage(page, group, loaded)
+	if isPickEm {
+		report, err := recSvc.LoadPickEmSeason(r.Context(), group.ID, requestedSeason)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		h.renderPage(w, "record", buildPickEmRecordPage(page, group, report))
+		return
+	}
+
+	report, err := recSvc.LoadSeason(r.Context(), group.ID, requestedSeason)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+
+	data := buildRecordPage(page, group, report)
 	data.Mode = mode
 	h.renderPage(w, "record", data)
 }
@@ -351,7 +359,8 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid member id", http.StatusBadRequest)
 		return
 	}
-	if h.deps.Store == nil {
+	recSvc := h.recordService()
+	if recSvc == nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -362,335 +371,71 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	requestedSeason, ok := parseRequestedSeason(w, r)
+	if !ok {
+		return
+	}
+
 	mode := resolveRecordMode(r)
 	if mode == recordModePickEm {
-		loaded, ok := h.loadPickEmRecordSeasonData(w, r, group.ID)
-		if !ok {
+		report, err := recSvc.LoadPickEmSeason(r.Context(), group.ID, requestedSeason)
+		if err != nil {
+			h.serverError(w, err)
 			return
 		}
-		targetUser, found := findUserByID(loaded.users, userID)
+		targetUser, found := report.UserByID(userID)
 		if !found {
 			http.NotFound(w, r)
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Pick-Em Record", TabRecord)
-		h.renderPage(w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, loaded))
+		h.renderPage(w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, report))
 		return
 	}
 
-	loaded, ok := h.loadRecordSeasonData(w, r, group.ID)
-	if !ok {
+	report, err := recSvc.LoadSeason(r.Context(), group.ID, requestedSeason)
+	if err != nil {
+		h.serverError(w, err)
 		return
 	}
 
-	targetUser, found := findUserByID(loaded.users, userID)
+	targetUser, found := report.UserByID(userID)
 	if !found {
 		http.NotFound(w, r)
 		return
 	}
 
 	page := h.pageWithTab(r, targetUser.Name+" · Record Book", TabRecord)
-	data := buildRecordMemberPage(page, group, targetUser, loaded)
+	data := buildRecordMemberPage(page, group, targetUser, report)
 	data.Mode = mode
 	h.renderPage(w, "record-member", data)
-}
-
-func (h *slipHandlers) loadPickEmRecordSeasonData(
-	w http.ResponseWriter,
-	r *http.Request,
-	groupID int64,
-) (*pickEmRecordSeasonData, bool) {
-	ctx := r.Context()
-	allSeasons, err := h.deps.Store.PickEmSeasonsForGroup(ctx, groupID)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-
-	selectedSeason, ok := h.resolveRecordSeason(w, r, allSeasons, allSeasons)
-	if !ok {
-		return nil, false
-	}
-
-	picks, err := h.deps.Store.PickEmPicksForGroupSeason(ctx, groupID, selectedSeason)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-
-	users, err := h.deps.Store.Members(ctx, groupID)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-	userSeen := make(map[int64]struct{}, len(users))
-	for _, u := range users {
-		userSeen[u.ID] = struct{}{}
-	}
-
-	gameIDSet := make(map[string]struct{}, len(picks))
-	gameIDs := make([]string, 0, len(picks))
-	for _, item := range picks {
-		if _, exists := gameIDSet[item.Pick.GameID]; !exists {
-			gameIDSet[item.Pick.GameID] = struct{}{}
-			gameIDs = append(gameIDs, item.Pick.GameID)
-		}
-		if _, exists := userSeen[item.Pick.UserID]; !exists {
-			userSeen[item.Pick.UserID] = struct{}{}
-			u, err := h.deps.Store.UserByID(ctx, item.Pick.UserID)
-			if err != nil {
-				if !errors.Is(err, db.ErrUserNotFound) {
-					h.serverError(w, err)
-					return nil, false
-				}
-				continue
-			}
-			users = append(users, u)
-		}
-	}
-
-	var games []db.Game
-	if len(gameIDs) > 0 {
-		gamesMap, err := h.deps.Store.GamesByIDs(ctx, gameIDs)
-		if err != nil {
-			h.serverError(w, err)
-			return nil, false
-		}
-		games = make([]db.Game, 0, len(gamesMap))
-		for _, g := range gamesMap {
-			games = append(games, g)
-		}
-	}
-
-	pickEmMembers := make([]pickem.Member, 0, len(users))
-	for _, u := range users {
-		pickEmMembers = append(pickEmMembers, pickem.Member{
-			ID:          u.ID,
-			Name:        u.Name,
-			AvatarColor: string(u.AvatarColor),
-		})
-	}
-
-	rec := pickem.BuildRecord(selectedSeason, picks, games, pickEmMembers)
-	return &pickEmRecordSeasonData{
-		season:     selectedSeason,
-		allSeasons: allSeasons,
-		users:      users,
-		rec:        rec,
-	}, true
-}
-
-func (h *slipHandlers) loadRecordSeasonData(
-	w http.ResponseWriter,
-	r *http.Request,
-	groupID int64,
-) (*recordSeasonData, bool) {
-	ctx := r.Context()
-	allSeasons, err := h.deps.Store.SeasonsForGroup(ctx, groupID)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-	gradedSeasons, err := h.deps.Store.GradedSeasonsForGroup(ctx, groupID)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-
-	selectedSeason, ok := h.resolveRecordSeason(w, r, allSeasons, gradedSeasons)
-	if !ok {
-		return nil, false
-	}
-
-	slips, err := h.deps.Store.GradedSlipsForGroupSeason(ctx, groupID, selectedSeason)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-	legs, err := h.deps.Store.GradedLegsForGroupSeason(ctx, groupID, selectedSeason)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-	users, err := h.deps.Store.RecordUsersForGroupSeason(ctx, groupID, selectedSeason)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-	wagers, err := h.deps.Store.WagersForGroupSeason(ctx, groupID, selectedSeason)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-	votes, err := h.deps.Store.VotesForGroupSeason(ctx, groupID, selectedSeason)
-	if err != nil {
-		h.serverError(w, err)
-		return nil, false
-	}
-
-	grades := h.loadRecordGrades(ctx, groupID, selectedSeason)
-	recSlips, recLegs := toRecordSlipsAndLegs(slips, legs, grades.Legs, votes)
-	book := buildRecordBook(selectedSeason, recSlips, recLegs, users, wagers)
-	transparency := record.BuildTransparency(recSlips, recLegs, grades)
-	return &recordSeasonData{
-		season:       selectedSeason,
-		allSeasons:   allSeasons,
-		slips:        slips,
-		legs:         legs,
-		users:        users,
-		grades:       grades,
-		votes:        votes,
-		book:         book,
-		transparency: transparency,
-	}, true
-}
-
-func (h *slipHandlers) loadRecordGrades(
-	ctx context.Context,
-	groupID int64,
-	season int,
-) replay.RecordGrades {
-	if h.deps.ReplayCache == nil || groupID <= 0 || season <= 0 {
-		return replay.RecordGrades{}
-	}
-	grades, err := h.deps.ReplayCache.GetOrCompute(ctx, h.deps.Store, groupID, season)
-	if err != nil {
-		h.deps.Logger.Warn().
-			Err(err).
-			Int64("group_id", groupID).
-			Int("season", season).
-			Msg("record book: replay grades")
-		return replay.RecordGrades{}
-	}
-	return grades
-}
-
-// resolveRecordSeason picks the season to display from ?season=, falling back
-// to the latest season with GRADED slips, any season with slips, the latest
-// loaded week, or the current year.
-func (h *slipHandlers) resolveRecordSeason(
-	w http.ResponseWriter,
-	r *http.Request,
-	allSeasons []int,
-	gradedSeasons []int,
-) (int, bool) {
-	if raw := strings.TrimSpace(r.URL.Query().Get("season")); raw != "" {
-		season, err := strconv.Atoi(raw)
-		if err != nil || season <= 0 {
-			http.Error(w, "invalid season", http.StatusBadRequest)
-			return 0, false
-		}
-		return season, true
-	}
-
-	if len(gradedSeasons) > 0 {
-		return gradedSeasons[0], true
-	}
-	if len(allSeasons) > 0 {
-		return allSeasons[0], true
-	}
-
-	week, hasWeek, ok := h.latestWeek(w, r)
-	if !ok {
-		return 0, false
-	}
-	if hasWeek {
-		return week.Season, true
-	}
-	return h.deps.now().Year(), true
-}
-
-func toRecordSlipsAndLegs(
-	slips []db.GradedSlip,
-	legs []db.Leg,
-	legGrades map[int64]string,
-	votes map[int64]int,
-) ([]record.Slip, []record.Leg) {
-	recSlips := make([]record.Slip, 0, len(slips))
-	for _, gs := range slips {
-		recSlips = append(recSlips, record.Slip{
-			ID:         gs.Slip.ID,
-			Season:     gs.Week.Season,
-			SeasonType: gs.Week.SeasonType,
-			WeekNum:    gs.Week.WeekNum,
-			CreatedAt:  gs.Slip.CreatedAt,
-			Status:     string(gs.Slip.Status),
-			Result:     gs.Slip.Result,
-		})
-	}
-
-	recLegs := make([]record.Leg, 0, len(legs))
-	for _, leg := range legs {
-		recLegs = append(recLegs, record.Leg{
-			ID:       leg.ID,
-			SlipID:   leg.SlipID,
-			UserID:   leg.UserID,
-			Odds:     leg.Odds,
-			Result:   leg.Result,
-			Grade:    legGrades[leg.ID],
-			NetVotes: votes[leg.ID],
-		})
-	}
-
-	return recSlips, recLegs
-}
-
-func buildRecordBook(
-	season int,
-	recSlips []record.Slip,
-	recLegs []record.Leg,
-	users []db.User,
-	wagers []db.Wager,
-) record.Book {
-	recMembers := make([]record.Member, 0, len(users))
-	for _, u := range users {
-		recMembers = append(recMembers, record.Member{
-			ID:          u.ID,
-			Name:        u.Name,
-			AvatarColor: string(u.AvatarColor),
-		})
-	}
-
-	recWagers := make([]record.Wager, 0, len(wagers))
-	for _, wager := range wagers {
-		recWagers = append(recWagers, record.Wager{
-			SlipID:           wager.SlipID,
-			UserID:           wager.UserID,
-			Stake:            wager.Stake,
-			Odds:             wager.Odds,
-			BoostPct:         wager.BoostPct,
-			ProtectionFeePct: wager.ProtectionFeePct,
-		})
-	}
-
-	return record.Build(season, recSlips, recLegs, recMembers, recWagers)
 }
 
 func buildRecordPage(
 	page Page,
 	group db.Group,
-	loaded *recordSeasonData,
+	report record.SeasonReport,
 ) RecordPage {
 	return RecordPage{
 		Page:          page,
 		GroupName:     group.Name,
-		Season:        loaded.season,
-		Seasons:       buildSeasonOptions(loaded.allSeasons, loaded.season),
+		Season:        report.Season,
+		Seasons:       buildSeasonOptions(report.AllSeasons, report.Season),
 		HasGroup:      true,
-		HasSlips:      loaded.book.TotalSlips > 0,
-		Record:        fmt.Sprintf("%d-%d-%d", loaded.book.Wins, loaded.book.Losses, loaded.book.Pushes),
-		Wins:          loaded.book.Wins,
-		Losses:        loaded.book.Losses,
-		Pushes:        loaded.book.Pushes,
-		TotalSlips:    loaded.book.TotalSlips,
-		UnitsPL:       formatUnits(loaded.book.UnitsPL),
-		UnitsPositive: loaded.book.UnitsPL > 0.005,
-		UnitsNegative: loaded.book.UnitsPL < -0.005,
-		LongestWin:    loaded.book.LongestWin,
-		LongestLoss:   loaded.book.LongestLoss,
-		Leaderboard:   buildLeaderboardViews(loaded.users, loaded.book),
-		Transparency:  buildRecordTransparencyView(loaded.transparency),
-		Slips:         buildRecordSlips(loaded.slips, loaded.grades.Slips),
+		HasSlips:      report.Book.TotalSlips > 0,
+		Record:        fmt.Sprintf("%d-%d-%d", report.Book.Wins, report.Book.Losses, report.Book.Pushes),
+		Wins:          report.Book.Wins,
+		Losses:        report.Book.Losses,
+		Pushes:        report.Book.Pushes,
+		TotalSlips:    report.Book.TotalSlips,
+		UnitsPL:       formatUnits(report.Book.UnitsPL),
+		UnitsPositive: report.Book.UnitsPL > 0.005,
+		UnitsNegative: report.Book.UnitsPL < -0.005,
+		LongestWin:    report.Book.LongestWin,
+		LongestLoss:   report.Book.LongestLoss,
+		Leaderboard:   buildLeaderboardViews(report.Users, report.Book),
+		Transparency:  buildRecordTransparencyView(report.Transparency),
+		Slips:         buildRecordSlips(report.Slips),
 	}
 }
 
@@ -797,23 +542,22 @@ func buildRecordTransparencyView(summary record.TransparencySummary) RecordTrans
 	}
 }
 
-func buildRecordSlips(slips []db.GradedSlip, slipGrades map[int64]string) []RecordSlipView {
+func buildRecordSlips(slips []record.SlipEntry) []RecordSlipView {
 	views := make([]RecordSlipView, 0, len(slips))
-	for _, gs := range slices.Backward(slips) {
-		grade := slipGrades[gs.Slip.ID]
+	for _, entry := range slips {
 		var gClass string
-		if grade != "" {
-			gClass = gradeClass(grade)
+		if entry.ParlayGrade != "" {
+			gClass = gradeClass(entry.ParlayGrade)
 		}
 		views = append(views, RecordSlipView{
-			SlipID:         gs.Slip.ID,
-			WeekLabel:      recordWeekLabel(gs.Week),
-			SlipName:       gs.Slip.Name,
-			Result:         string(gs.Slip.Result),
-			ResultClass:    resultClass(string(gs.Slip.Result)),
-			Grade:          grade,
+			SlipID:         entry.Slip.ID,
+			WeekLabel:      recordWeekLabel(entry.Week),
+			SlipName:       entry.Slip.Name,
+			Result:         string(entry.Slip.Result),
+			ResultClass:    resultClass(string(entry.Slip.Result)),
+			Grade:          entry.ParlayGrade,
 			GradeClass:     gClass,
-			ProcessOutcome: newProcessOutcomeView(analyzer.ClassifyProcessResult(grade, gs.Slip.Result)),
+			ProcessOutcome: newProcessOutcomeView(entry.ProcessOutcome),
 		})
 	}
 	return views
@@ -823,9 +567,9 @@ func buildRecordMemberPage(
 	page Page,
 	group db.Group,
 	targetUser db.User,
-	loaded *recordSeasonData,
+	report record.SeasonReport,
 ) RecordMemberPage {
-	leaderboard := buildLeaderboardViews(loaded.users, loaded.book)
+	leaderboard := buildLeaderboardViews(report.Users, report.Book)
 	member := RecordMemberView{
 		UserID:     targetUser.ID,
 		Name:       targetUser.Name,
@@ -845,94 +589,54 @@ func buildRecordMemberPage(
 	return RecordMemberPage{
 		Page:      page,
 		GroupName: group.Name,
-		Season:    loaded.season,
-		Seasons:   buildSeasonOptions(loaded.allSeasons, loaded.season),
+		Season:    report.Season,
+		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
 		HasGroup:  true,
 		Member:    member,
-		Bets:      buildMemberBets(targetUser.ID, loaded),
+		Bets:      buildMemberBets(report.MemberBets(targetUser.ID)),
 	}
 }
 
-func buildMemberBets(userID int64, loaded *recordSeasonData) []RecordMemberBetView {
-	legsBySlip := make(map[int64][]db.Leg, len(loaded.slips))
-	for _, leg := range loaded.legs {
-		legsBySlip[leg.SlipID] = append(legsBySlip[leg.SlipID], leg)
-	}
-
-	bets := make([]RecordMemberBetView, 0)
-	// GradedSlipsForGroupSeason returns oldest first; iterate in reverse for newest first.
-	for _, gs := range slices.Backward(loaded.slips) {
-		slipLegs := legsBySlip[gs.Slip.ID]
-		soleKillerLegID := soleKillerLeg(gs.Slip.Result, slipLegs)
-		wLabel := recordWeekLabel(gs.Week)
-		slipGrade := loaded.grades.Slips[gs.Slip.ID]
+func buildMemberBets(memberBets []record.MemberBet) []RecordMemberBetView {
+	bets := make([]RecordMemberBetView, 0, len(memberBets))
+	for _, bet := range memberBets {
 		var slipGradeClass string
-		if slipGrade != "" {
-			slipGradeClass = gradeClass(slipGrade)
+		if bet.SlipGrade != "" {
+			slipGradeClass = gradeClass(bet.SlipGrade)
 		}
-		slipOutcome := newProcessOutcomeView(analyzer.ClassifyProcessResult(slipGrade, gs.Slip.Result))
-
-		for _, leg := range slipLegs {
-			if leg.UserID != userID {
-				continue
-			}
-			grade := loaded.grades.Legs[leg.ID]
-			var gClass string
-			if grade != "" {
-				gClass = priceTagClass(analyzer.PriceTag(grade))
-			}
-			netVotes := loaded.votes[leg.ID]
-			var netVotesText string
-			if netVotes != 0 {
-				netVotesText = fmt.Sprintf("%+d", netVotes)
-			}
-
-			bets = append(bets, RecordMemberBetView{
-				WeekLabel:          wLabel,
-				SlipID:             gs.Slip.ID,
-				SlipName:           gs.Slip.Name,
-				SlipResult:         string(gs.Slip.Result),
-				SlipResultClass:    resultClass(string(gs.Slip.Result)),
-				SlipGrade:          slipGrade,
-				SlipGradeClass:     slipGradeClass,
-				SlipProcessOutcome: slipOutcome,
-				Selection:          leg.Selection,
-				MarketLabel:        researchMarketLabel(leg.MarketType),
-				Odds:               formatOdds(leg.Odds),
-				Grade:              grade,
-				GradeClass:         gClass,
-				Result:             string(leg.Result),
-				ResultClass:        resultClass(string(leg.Result)),
-				SoleKiller:         leg.ID == soleKillerLegID,
-				NetVotes:           netVotes,
-				NetVotesText:       netVotesText,
-				NetVotesPositive:   netVotes > 0,
-				NetVotesNegative:   netVotes < 0,
-			})
+		var gClass string
+		if bet.LegGrade != "" {
+			gClass = priceTagClass(analyzer.PriceTag(bet.LegGrade))
 		}
+		var netVotesText string
+		if bet.NetVotes != 0 {
+			netVotesText = fmt.Sprintf("%+d", bet.NetVotes)
+		}
+
+		bets = append(bets, RecordMemberBetView{
+			WeekLabel:          recordWeekLabel(bet.Week),
+			SlipID:             bet.Slip.ID,
+			SlipName:           bet.Slip.Name,
+			SlipResult:         string(bet.Slip.Result),
+			SlipResultClass:    resultClass(string(bet.Slip.Result)),
+			SlipGrade:          bet.SlipGrade,
+			SlipGradeClass:     slipGradeClass,
+			SlipProcessOutcome: newProcessOutcomeView(bet.SlipProcessOutcome),
+			Selection:          bet.Leg.Selection,
+			MarketLabel:        researchMarketLabel(bet.Leg.MarketType),
+			Odds:               formatOdds(bet.Leg.Odds),
+			Grade:              bet.LegGrade,
+			GradeClass:         gClass,
+			Result:             string(bet.Leg.Result),
+			ResultClass:        resultClass(string(bet.Leg.Result)),
+			SoleKiller:         bet.SoleKiller,
+			NetVotes:           bet.NetVotes,
+			NetVotesText:       netVotesText,
+			NetVotesPositive:   bet.NetVotes > 0,
+			NetVotesNegative:   bet.NetVotes < 0,
+		})
 	}
 	return bets
-}
-
-func soleKillerLeg(slipResult parlay.Result, slipLegs []db.Leg) int64 {
-	if slipResult != parlay.Lost {
-		return 0
-	}
-	var lostID int64
-	lostCount := 0
-	for _, leg := range slipLegs {
-		if leg.Result == parlay.Lost {
-			lostID = leg.ID
-			lostCount++
-			if lostCount > 1 {
-				return 0
-			}
-		}
-	}
-	if lostCount == 1 {
-		return lostID
-	}
-	return 0
 }
 
 func buildSeasonOptions(allSeasons []int, selectedSeason int) []SeasonOption {
@@ -1029,15 +733,6 @@ func buildLeaderboardViews(users []db.User, book record.Book) []RecordMemberView
 	return leaderboard
 }
 
-func findUserByID(users []db.User, userID int64) (db.User, bool) {
-	for _, u := range users {
-		if u.ID == userID {
-			return u, true
-		}
-	}
-	return db.User{}, false
-}
-
 func recordWeekLabel(week db.Week) string {
 	switch week.SeasonType {
 	case 1:
@@ -1091,18 +786,18 @@ func formatUnits(value float64) string {
 func buildPickEmRecordPage(
 	page Page,
 	group db.Group,
-	loaded *pickEmRecordSeasonData,
+	report record.PickEmSeasonReport,
 ) RecordPage {
-	view := buildPickEmRecordView(loaded.rec, loaded.users)
+	view := buildPickEmRecordView(report.Record, report.Users)
 	return RecordPage{
 		Page:      page,
 		Mode:      recordModePickEm,
 		IsPickEm:  true,
-		HasPickEm: loaded.rec.GroupTotals.TotalPicks > 0,
+		HasPickEm: report.Record.GroupTotals.TotalPicks > 0,
 		PickEm:    view,
 		GroupName: group.Name,
-		Season:    loaded.season,
-		Seasons:   buildSeasonOptions(loaded.allSeasons, loaded.season),
+		Season:    report.Season,
+		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
 		HasGroup:  true,
 	}
 }
@@ -1177,7 +872,7 @@ func buildPickEmRecordMemberPage(
 	page Page,
 	group db.Group,
 	targetUser db.User,
-	loaded *pickEmRecordSeasonData,
+	report record.PickEmSeasonReport,
 ) RecordMemberPage {
 	memberView := PickEmMemberView{
 		UserID: targetUser.ID,
@@ -1187,14 +882,14 @@ func buildPickEmRecordMemberPage(
 		WinPct: "–",
 		Streak: "–",
 	}
-	for i, row := range loaded.rec.Leaderboard {
+	for i, row := range report.Record.Leaderboard {
 		if row.UserID == targetUser.ID {
 			memberView = buildPickEmMemberView(i+1, targetUser, row)
 			break
 		}
 	}
 
-	history := loaded.rec.MemberHistory[targetUser.ID]
+	history := report.Record.MemberHistory[targetUser.ID]
 	weeks := make([]PickEmMemberWeekView, 0, len(history))
 	for _, wk := range history {
 		picks := make([]PickEmMemberPickView, 0, len(wk.Picks))
@@ -1236,8 +931,8 @@ func buildPickEmRecordMemberPage(
 		Mode:         recordModePickEm,
 		IsPickEm:     true,
 		GroupName:    group.Name,
-		Season:       loaded.season,
-		Seasons:      buildSeasonOptions(loaded.allSeasons, loaded.season),
+		Season:       report.Season,
+		Seasons:      buildSeasonOptions(report.AllSeasons, report.Season),
 		HasGroup:     true,
 		Member:       RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
 		PickEmMember: memberView,

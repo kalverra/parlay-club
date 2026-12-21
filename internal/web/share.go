@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/replay"
 )
 
@@ -22,6 +23,9 @@ func NewShareHandler(deps Dependencies) http.Handler {
 	publicDeps.Stream = nil
 	if publicDeps.ReplayCache == nil {
 		publicDeps.ReplayCache = replay.NewCache()
+	}
+	if publicDeps.Record == nil && publicDeps.Store != nil {
+		publicDeps.Record = record.New(publicDeps.Store, publicDeps.ReplayCache, publicDeps.Logger, publicDeps.Now)
 	}
 
 	h := &slipHandlers{deps: publicDeps}
