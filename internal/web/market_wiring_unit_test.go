@@ -111,55 +111,6 @@ func TestExpandedMarketsProtectionAndRank(t *testing.T) {
 	}
 }
 
-func TestExpandedMarketsResearchNFLverseAndOptions(t *testing.T) {
-	t.Parallel()
-
-	rows := []db.NFLversePlayerWeek{
-		{
-			WeekNum:    9,
-			Opponent:   "MIA",
-			Position:   "QB",
-			PassYds:    250,
-			PassAtt:    34,
-			RushYds:    42,
-			RushTDs:    1,
-			Targets:    0,
-			RecTDs:     0,
-			KickerPts:  0,
-			Receptions: 0,
-		},
-	}
-
-	markets, _ := buildNFLverseResearchGameLog(rows, "QB")
-	assert.Equal(t, []float64{34}, markets["PASS_ATT"])
-	assert.Equal(t, []float64{292}, markets["PASS_RUSH_YDS"])
-	assert.Equal(t, []float64{1}, markets["RUSH_TDS"])
-
-	wrRows := []db.NFLversePlayerWeek{
-		{WeekNum: 9, Opponent: "MIA", Position: "WR", Targets: 9, RecTDs: 2, RecYds: 112},
-	}
-	wrMarkets, _ := buildNFLverseResearchGameLog(wrRows, "WR")
-	assert.Equal(t, []float64{9}, wrMarkets["TARGETS"])
-	assert.Equal(t, []float64{2}, wrMarkets["REC_TDS"])
-
-	defMarkets := positionPrimaryMarkets("LB")
-	assert.Equal(t, []string{"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS"}, defMarkets)
-
-	sample := map[string][]float64{
-		"SACKS":           {0.5, 1.0},
-		"SOLO_TACKLES":    {5, 6},
-		"TACKLES_ASSISTS": {8, 9},
-	}
-	assert.Equal(t, "SACKS", defaultResearchMarket("DE", sample))
-
-	opts := buildMarketOptions("123", sample, "SACKS")
-	require.Len(t, opts, 3)
-	assert.Equal(t, "SACKS", opts[0].Market)
-	assert.True(t, opts[0].Active)
-	assert.Equal(t, "SOLO_TACKLES", opts[1].Market)
-	assert.Equal(t, "TACKLES_ASSISTS", opts[2].Market)
-}
-
 func TestLegFormRendersAllNewMarkets(t *testing.T) {
 	t.Parallel()
 

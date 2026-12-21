@@ -370,7 +370,7 @@ verified by migrated unit tests and `research_test.go` HTML assertions)
   market catalog, matchup context, usage tiles, and opponent-defense signals) and historical L5 game/weather/line
   matching (`BarChart`, `loadPlayerChartContext`, `loadOppDefenseChartContext`, `resolvePlayerGameLine`) into
   `internal/research/player.go` and `internal/research/charts.go`.
-- [ ] Update `loadPlayerResearch` in `internal/web/research.go` to call `research.Service.LoadPlayer` and map
+- [x] Update `loadPlayerResearch` in `internal/web/research.go` to call `research.Service.LoadPlayer` and map
       `research.PlayerReport` to `PlayerResearchView` (attaching market tab URLs and rank badge CSS classes), and
       migrate the player research, NFLverse fallback, usage-tile, and L5 chart tests from
       `internal/web/research_unit_test.go` into `internal/research/player_test.go` and

@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
@@ -2694,6 +2695,18 @@ func gameCardInsightsByGame(
 		}
 	}
 	return insights
+}
+
+func abbreviatePlayerName(name string) string {
+	parts := strings.Fields(name)
+	if len(parts) == 0 {
+		return ""
+	}
+	if len(parts) == 1 {
+		return parts[0]
+	}
+	r, _ := utf8.DecodeRuneInString(parts[0])
+	return fmt.Sprintf("%c. %s", r, strings.Join(parts[1:], " "))
 }
 
 func gameHighlightsView(
