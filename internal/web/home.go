@@ -309,19 +309,7 @@ func buildPickEmOverviewCard(
 }
 
 func buildGroupRecordSnapshot(season int, gradedSlips []db.GradedSlip) GroupRecordSnapshot {
-	recSlips := make([]record.Slip, 0, len(gradedSlips))
-	for _, gs := range gradedSlips {
-		recSlips = append(recSlips, record.Slip{
-			ID:         gs.Slip.ID,
-			Season:     gs.Week.Season,
-			SeasonType: gs.Week.SeasonType,
-			WeekNum:    gs.Week.WeekNum,
-			CreatedAt:  gs.Slip.CreatedAt,
-			Status:     string(gs.Slip.Status),
-			Result:     gs.Slip.Result,
-		})
-	}
-	book := record.Build(season, recSlips, nil, nil, nil)
+	book := record.BuildFromGradedSlips(season, gradedSlips)
 	rec := fmt.Sprintf("%d-%d", book.Wins, book.Losses)
 	if book.Pushes > 0 {
 		rec = fmt.Sprintf("%d-%d-%d", book.Wins, book.Losses, book.Pushes)

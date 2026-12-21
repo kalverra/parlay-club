@@ -12,23 +12,27 @@ tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terroris
 
 ```mermaid
 flowchart LR
-  DB[("SQLite: slips, legs, leg_votes, wagers")] --> Web["internal/web/record.go"]
-  Replay["replay.Cache: replayed Parlay and Value grades"] -. "fail-soft" .-> Web
-  Web --> Build["record.Build (pure stats & 14 tags)"]
-  Web --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
-  Build --> Board["GET /record?season="]
-  Outcome --> Board
-  Build --> Member["GET /record/members/{id}?season="]
-  Outcome --> Member
+  DB[("SQLite: slips, legs, leg_votes, wagers, pickem_picks")] --> Svc["record.Service (internal/record)"]
+  Replay["replay.Cache: replayed Parlay and Value grades"] -. "fail-soft" .-> Svc
+  Svc --> Build["record.Build & BuildTransparency (pure core)"]
+  Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
+  Svc --> PickEm["pickem.BuildRecord (batched users)"]
+  Svc --> Web["internal/web/record.go"]
+  Web --> Board["GET /record?season="]
+  Web --> Member["GET /record/members/{id}?season="]
 ```
 
 The Record Book (`GET /record?season=`) turns a group's graded slips for one NFL season into a group summary, a member
 leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process vs.
 Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Parlays | Pick-Em**
-toggle switches the same routes to `?mode=pickem` for straight-up Pick-Em standings and pick history. All parlay
-aggregation, transparency rollups (`record.BuildTransparency`), and tag evaluation live in the pure `internal/record`
-package (`record.Build`), with no database, HTTP, or clock dependencies. The settled slip page (`GET /slips/{id}`) reads
-the same replay for its Process vs. Outcome stamp.
+toggle switches the same routes to `?mode=pickem` for straight-up Pick-Em standings and pick history.
+
+`record.Service` (`internal/record/service.go`) owns season resolution, SQLite loading, replay grade lookups, batched
+Pick-Em user loading, precomputed member bet history (including sole-killer and Process vs. Outcome classification),
+slump nudges, and single-slip Process vs. Outcome lookups. The web handler parses HTTP query params and formats the
+returned season reports into view models. The aggregation core—pure `record.Build`, transparency rollups, and tag
+evaluation—stays database-, HTTP-, and clock-free inside `internal/record`. The settled slip page (`GET /slips/{id}`)
+reads the same service for its Process vs. Outcome stamp and slump nudge.
 
 ## Season selection and group scope
 
@@ -41,14 +45,15 @@ Every query (`internal/db/record.go`) is scoped to the active group:
 - `RecordUsersForGroupSeason` includes every current group member and any user who authored a leg on a graded slip in
   that group and season, so members who leave a group keep their historical stats on the leaderboard.
 - `VotesForGroupSeason` sums net vote tallies per leg on graded slips in that group and season.
-- Pre-kickoff grades come from `replay.Cache.GetOrCompute` (`internal/replay`), which rebuilds each settled slip's
-  pre-kickoff games and archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.Slips`
-  holds each slip's **Parlay letter** and `RecordGrades.Legs` each priced leg's **Price tag** (`Good Price`,
-  `Fair Price`, or `Rip Off`), the same labels the slip showed before kickoff. The Record Book and its Process vs.
-  Outcome stamps read the Parlay letter because this page grades the ticket as built, not the result. The cache is keyed
-  by group and season, and a leg or slip settlement or deleting a `GRADED` slip invalidates that group's entries (via
-  `onGradeChange`) while a sandbox reset clears all of them. If replay fails or no cache is configured, the handler logs
-  a warning and passes nil grades so non-grade stats and tags still render.
+- Pre-kickoff grades come from `replay.Cache.GetOrCompute` (`internal/replay`), called by `record.Service`, which
+  rebuilds each settled slip's pre-kickoff games and archived odds, fills player positions, and calls
+  `analyzer.ReviewSlip`. `RecordGrades.Slips` holds each slip's **Parlay letter** and `RecordGrades.Legs` each priced
+  leg's **Price tag** (`Good Price`, `Fair Price`, or `Rip Off`), the same labels the slip showed before kickoff. The
+  Record Book and its Process vs. Outcome stamps read the Parlay letter because this page grades the ticket as built,
+  not the result. The cache is keyed by group and season, and a leg or slip settlement or deleting a `GRADED` slip
+  invalidates that group's entries (via `onGradeChange`) while a sandbox reset clears all of them. If replay fails or no
+  cache is configured, `record.Service` logs a warning and returns empty grades so non-grade stats and tags still
+  render.
 
 ## Group totals and streaks
 
@@ -133,8 +138,8 @@ section between the leaderboard and the graded slips list. It hides cleanly when
 
 ## Graded slips
 
-Below the member leaderboard, `/record?season=` lists the season's graded slips newest first (`GET /record` reverses the
-oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}` and shows:
+Below the member leaderboard, `/record?season=` lists the season's graded slips newest first (`record.Service` reverses
+the oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}` and shows:
 
 - **Week and slip name**
 - **Parlay grade pill** (`Parlay A`–`Parlay F`, omitted when the replayed slip has no Parlay letter; the slip's one
@@ -168,8 +173,9 @@ Passing `?mode=pickem` to `GET /record` or `GET /record/members/{id}` switches t
 standings computed by pure `pickem.BuildRecord` (`internal/pickem`). The **Parlays | Pick-Em** toggle preserves the
 active `?season=` parameter, and the season selector keeps the active mode.
 
-- **Complete isolation:** Pick-Em reads only `pickem_picks` and `games`. It never alters parlay group totals, Units P/L,
-  Dollar P/L, tags, or transparency rollups, and parlay slips never appear in Pick-Em mode.
+- **Complete isolation:** Pick-Em reads only the Pick-Em picks, games, and batched Pick-Em user query (fetching current
+  members and departed season pickers in one query). It never alters parlay group totals, Units P/L, Dollar P/L, tags,
+  or transparency rollups, and parlay slips never appear in Pick-Em mode.
 - **Standings and streaks:** `GET /record?mode=pickem&season=` shows group accuracy, a member leaderboard ranked by Win%
   (6+ decided picks to qualify, unqualified members sorted below by wins), current and longest win/loss streaks, weeks
   played, and a newest-first weekly breakdown highlighting each week's top picker(s).

@@ -546,20 +546,23 @@ standings, streaks, weekly totals, and member pick history sourced solely from `
 latest season with `GRADED` slips, latest season with any slip, latest loaded week's season, or the current calendar
 year. An unreadable or non-positive `?season=` answers `400 Bad Request`.
 
-The handler loads the group's `GRADED` slips, their legs, participating users (including former members who authored a
-leg on a graded slip), logged wagers, net leg votes (`VotesForGroupSeason`), and cached pre-kickoff Parlay and Value
-grades (`ReplayCache.GetOrCompute`, failing soft if replay errors) for that season, computes `record.Build`, and renders
-`web/templates/record.html`. When no group is active or the selected season has no graded slips, it renders an empty
+The handler delegates to `record.Service.LoadSeason`, which loads the group's `GRADED` slips, their legs, participating
+users (including former members who authored a leg on a graded slip), logged wagers, net leg votes
+(`VotesForGroupSeason`), and cached pre-kickoff Parlay and Value grades (`replay.Cache.GetOrCompute`, failing soft if
+replay errors) for that season, then computes the pure `record.Build` and `record.BuildTransparency` summaries along
+with precomputed Process vs. Outcome and member bet history. The handler renders `web/templates/record.html`. In Pick-Em
+mode, it delegates to `record.Service.LoadPickEmSeason`, which batches current and former pickers via
+`PickEmUsersForGroupSeason`. When no group is active or the selected season has no graded slips, it renders an empty
 state. Otherwise it shows the season selector, four summary cards (Group record, Units P/L, Win streak, Loss streak),
 and the member leaderboard (stacked cards below `sm:` and a table at `sm:+`). Each leaderboard member links to
 `/record/members/{id}?season=` and displays clickable `data-tag-explain` chips that open `#tag-explain-dialog`.
 
-`GET /record/members/{id}?season=` parses `{id}` (400 on invalid ID), resolves `?season=` with the same rules, and
-verifies `{id}` appears in `RecordUsersForGroupSeason` for the active group and season (returning `404 Not Found` if no
-group is active or the user is outside the group). It renders `web/templates/record_member.html` with a back link to
-`/record?season=`, season selector, member header and rank, 4-stat summary strip (`Legs`, `Hit %` with implied-odds
-lift, `Avg odds`, `Dollar P/L`), clickable `data-tag-explain` tags opening `#tag-explain-dialog`, and newest-first
-graded leg cards linking to `/slips/{id}`. See [Record Book](../concepts/record-book.md).
+`GET /record/members/{id}?season=` parses `{id}` (400 on invalid ID), delegates season loading to `record.Service`, and
+verifies `{id}` appears in the loaded season report (`UserByID`, returning `404 Not Found` if no group is active or the
+user is outside the group). It renders `web/templates/record_member.html` with a back link to `/record?season=`, season
+selector, member header and rank, 4-stat summary strip (`Legs`, `Hit %` with implied-odds lift, `Avg odds`,
+`Dollar P/L`), clickable `data-tag-explain` tags opening `#tag-explain-dialog`, and newest-first graded leg cards
+linking to `/slips/{id}`. See [Record Book](../concepts/record-book.md).
 
 ### Analyzer guide
 

@@ -343,12 +343,13 @@ func (s *Service) loadGrades(ctx context.Context, groupID int64, season int) rep
 	return grades
 }
 
-func toRecordSlipsAndLegs(
-	slips []db.GradedSlip,
-	legs []db.Leg,
-	legGrades map[int64]string,
-	votes map[int64]int,
-) ([]Slip, []Leg) {
+// BuildFromGradedSlips builds a season Book containing only slip-level totals
+// and streaks from graded slips.
+func BuildFromGradedSlips(season int, slips []db.GradedSlip) Book {
+	return Build(season, toRecordSlips(slips), nil, nil, nil)
+}
+
+func toRecordSlips(slips []db.GradedSlip) []Slip {
 	recSlips := make([]Slip, 0, len(slips))
 	for _, gs := range slips {
 		recSlips = append(recSlips, Slip{
@@ -361,6 +362,16 @@ func toRecordSlipsAndLegs(
 			Result:     gs.Slip.Result,
 		})
 	}
+	return recSlips
+}
+
+func toRecordSlipsAndLegs(
+	slips []db.GradedSlip,
+	legs []db.Leg,
+	legGrades map[int64]string,
+	votes map[int64]int,
+) ([]Slip, []Leg) {
+	recSlips := toRecordSlips(slips)
 
 	recLegs := make([]Leg, 0, len(legs))
 	for _, leg := range legs {
