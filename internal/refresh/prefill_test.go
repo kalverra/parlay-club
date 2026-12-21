@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 func prefillBoard(upcomingKickoff, pastKickoff time.Time) espn.Scoreboard {
@@ -61,47 +63,58 @@ func TestRunPrefillOrchestrationAndIdempotency(t *testing.T) {
 			"402": `[]`,
 		},
 	}
-	linesClient := &fakeLines{
-		events: []odds.Event{{
-			ID:           "evt-401",
-			CommenceTime: upcomingKickoff,
-			HomeTeam:     "Buffalo Bills",
-			AwayTeam:     "Miami Dolphins",
-		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
+	var linesCalls, propsCalls, eventsCalls atomic.Int32
+	primaryEvents := []odds.Event{{
+		ID:           "evt-401",
+		CommenceTime: upcomingKickoff,
+		HomeTeam:     "Buffalo Bills",
+		AwayTeam:     "Miami Dolphins",
+	}}
+	primaryLines := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketML,
+		Team:       "Buffalo Bills",
+		Side:       odds.SideTeam,
+		Price:      -150,
+	}}
+	primaryProps := map[string][]odds.Prop{
+		"evt-401": {{
 			EventID:    "evt-401",
 			Book:       "draftkings",
-			MarketType: odds.MarketML,
-			Team:       "Buffalo Bills",
-			Side:       odds.SideTeam,
-			Price:      -150,
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(265.5),
+			Price:      -110,
 		}},
-		lineCredits: odds.Credits{Remaining: 397},
 	}
-	propsClient := &fakePropsClient{
-		props: map[string][]odds.Prop{
-			"evt-401": {{
-				EventID:    "evt-401",
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(265.5),
-				Price:      -110,
-			}},
+	primary := &oddsync.MemoryProvider{
+		EventsData:   primaryEvents,
+		LinesData:    primaryLines,
+		PropsByEvent: primaryProps,
+		OnEvents: func(context.Context) ([]odds.Event, odds.Credits, error) {
+			eventsCalls.Add(1)
+			return primaryEvents, odds.Credits{Remaining: 400}, nil
 		},
-		propsCredits: odds.Credits{Remaining: 394},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			linesCalls.Add(1)
+			return primaryLines, odds.Credits{Remaining: 397}, nil
+		},
+		OnProps: func(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			propsCalls.Add(1)
+			return primaryProps[eventID], odds.Credits{Remaining: 394}, nil
+		},
 	}
-	fallbackProps := &fakeFallbackPropsClient{}
+	fallback := &oddsync.MemoryProvider{}
 
 	service := New(Deps{
 		Store:        store,
 		Scoreboard:   &countingScoreboard{board: board},
 		ESPN:         espnClient,
 		Forecast:     fakeForecast{},
-		PrimaryOdds:  adaptPrimary(linesClient, propsClient),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -117,11 +130,10 @@ func TestRunPrefillOrchestrationAndIdempotency(t *testing.T) {
 	require.NotNil(t, report.ParlayRemaining)
 	assert.Equal(t, 394, *report.ParlayRemaining)
 
-	assert.Equal(t, 1, linesClient.lineCalls)
-	assert.Equal(t, 1, propsClient.propsCalls, "only upcoming game 401 should fetch props")
-	assert.Equal(t, 0, propsClient.eventsCalls, "odds:lines already warmed odds_event_id and balance")
-	assert.Equal(t, 0, fallbackProps.eventsCalls, "prefill never calls fallback events")
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls, "prefill never calls fallback EventProps")
+	assert.Equal(t, int32(1), linesCalls.Load())
+	assert.Equal(t, int32(1), propsCalls.Load(), "only upcoming game 401 should fetch props")
+	assert.Equal(t, int32(1), eventsCalls.Load(), "odds:lines already warmed odds_event_id and balance")
+	assert.Empty(t, fallback.Calls, "prefill never calls fallback")
 
 	storedGame, err := store.GameByID(t.Context(), "401")
 	require.NoError(t, err)
@@ -139,8 +151,8 @@ func TestRunPrefillOrchestrationAndIdempotency(t *testing.T) {
 	assert.False(t, retryReport.LinesSynced)
 	assert.Equal(t, 0, retryReport.PropsSynced)
 	assert.Equal(t, 1, retryReport.PropsSkipped)
-	assert.Equal(t, 1, linesClient.lineCalls)
-	assert.Equal(t, 1, propsClient.propsCalls)
+	assert.Equal(t, int32(1), linesCalls.Load())
+	assert.Equal(t, int32(1), propsCalls.Load())
 
 	// One minute later (15 minutes total): idempotency window expires.
 	clock.Advance(time.Minute)
@@ -148,8 +160,8 @@ func TestRunPrefillOrchestrationAndIdempotency(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, refreshReport.LinesSynced)
 	assert.Equal(t, 1, refreshReport.PropsSynced)
-	assert.Equal(t, 2, linesClient.lineCalls)
-	assert.Equal(t, 2, propsClient.propsCalls)
+	assert.Equal(t, int32(2), linesCalls.Load())
+	assert.Equal(t, int32(2), propsCalls.Load())
 }
 
 func TestRunPrefillSkipsPropsBelowCreditFloor(t *testing.T) {
@@ -170,30 +182,33 @@ func TestRunPrefillSkipsPropsBelowCreditFloor(t *testing.T) {
 			Away:    espn.Team{ID: "15", Abbreviation: "MIA", Name: "Miami Dolphins"},
 		}},
 	}
-	linesClient := &fakeLines{
-		events: []odds.Event{{
-			ID:           "evt-401",
-			CommenceTime: upcomingKickoff,
-			HomeTeam:     "Buffalo Bills",
-			AwayTeam:     "Miami Dolphins",
-		}},
-		eventsCredits: odds.Credits{Remaining: OddsPropsFloor},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketML,
-			Team:       "Buffalo Bills",
-			Side:       odds.SideTeam,
-			Price:      -150,
-		}},
-		lineCredits: odds.Credits{Remaining: OddsPropsFloor - 1},
+	primaryEvents := []odds.Event{{
+		ID:           "evt-401",
+		CommenceTime: upcomingKickoff,
+		HomeTeam:     "Buffalo Bills",
+		AwayTeam:     "Miami Dolphins",
+	}}
+	primaryLines := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketML,
+		Team:       "Buffalo Bills",
+		Side:       odds.SideTeam,
+		Price:      -150,
+	}}
+	primary := &oddsync.MemoryProvider{
+		EventsData: primaryEvents,
+		LinesData:  primaryLines,
+		Credits:    odds.Credits{Remaining: OddsPropsFloor},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			return primaryLines, odds.Credits{Remaining: OddsPropsFloor - 1}, nil
+		},
 	}
-	propsClient := &fakePropsClient{}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: board},
-		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		PrimaryOdds: primary,
 		Now:         func() time.Time { return t0 },
 		Logger:      zerolog.Nop(),
 	})
@@ -203,7 +218,7 @@ func TestRunPrefillSkipsPropsBelowCreditFloor(t *testing.T) {
 	assert.True(t, report.LinesSynced)
 	assert.Equal(t, 0, report.PropsSynced)
 	assert.Equal(t, 1, report.PropsSkipped)
-	assert.Equal(t, 0, propsClient.propsCalls)
+	assert.NotContains(t, primary.Calls, "Props")
 }
 
 func TestRunPrefillRespectsShutdown(t *testing.T) {
@@ -261,16 +276,15 @@ func TestKickSyncsSummariesAndUniqueRostersWithoutOddsLines(t *testing.T) {
 		summaries: map[string]string{"401": `[]`, "402": `[]`},
 		rosters:   map[string][]espn.RosterPlayer{},
 	}
-	linesClient := &fakeLines{
-		eventsCredits: odds.Credits{Remaining: 400},
-		lineCredits:   odds.Credits{Remaining: 397},
+	primary := &oddsync.MemoryProvider{
+		Credits: odds.Credits{Remaining: 400},
 	}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: board},
 		ESPN:        espnClient,
-		PrimaryOdds: adaptPrimary(linesClient, nil),
+		PrimaryOdds: primary,
 		Now:         func() time.Time { return now },
 		Logger:      zerolog.Nop(),
 	})
@@ -282,49 +296,11 @@ func TestKickSyncsSummariesAndUniqueRostersWithoutOddsLines(t *testing.T) {
 	assert.Equal(t, 2, espnClient.summaryCalls, "Kick syncs summaries for non-final games only")
 	assert.Equal(t, 3, espnClient.rosterCalls, "Kick syncs unique week teams for non-final games (BUF, MIA, NE)")
 	espnClient.mu.Unlock()
-	assert.Zero(t, linesClient.lineCalls, "Kick omits odds:lines")
+	assert.NotContains(t, primary.Calls, "Lines", "Kick omits odds:lines")
 
 	// RunOnce retains odds:lines for sandbox and full-pass callers.
 	require.NoError(t, service.RunOnce(t.Context()))
-	assert.Equal(t, 1, linesClient.lineCalls, "RunOnce still runs odds:lines")
-}
-
-type blockingLines struct {
-	inner   *fakeLines
-	started chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func (b *blockingLines) Events(ctx context.Context) ([]odds.Event, odds.Credits, error) {
-	return b.inner.Events(ctx)
-}
-
-func (b *blockingLines) Lines(ctx context.Context) ([]odds.Line, odds.Credits, error) {
-	b.once.Do(func() { close(b.started) })
-	select {
-	case <-b.release:
-	case <-ctx.Done():
-		return nil, odds.Credits{}, ctx.Err()
-	}
-	return b.inner.Lines(ctx)
-}
-
-type partialErrPropsClient struct {
-	inner     *fakePropsClient
-	failEvent string
-	err       error
-}
-
-func (p *partialErrPropsClient) Events(ctx context.Context) ([]odds.Event, odds.Credits, error) {
-	return p.inner.Events(ctx)
-}
-
-func (p *partialErrPropsClient) Props(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-	if eventID == p.failEvent {
-		return nil, odds.Credits{}, p.err
-	}
-	return p.inner.Props(ctx, eventID)
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"), "RunOnce still runs odds:lines")
 }
 
 func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
@@ -347,15 +323,14 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 			"402": `[]`,
 		},
 	}
-	linesClient := &fakeLines{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			CommenceTime: upcomingKickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID:    "evt-401",
 			Book:       "draftkings",
 			MarketType: odds.MarketML,
@@ -363,10 +338,7 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 			Side:       odds.SideTeam,
 			Price:      -150,
 		}},
-		lineCredits: odds.Credits{Remaining: 397},
-	}
-	propsClient := &fakePropsClient{
-		props: map[string][]odds.Prop{
+		PropsByEvent: map[string][]odds.Prop{
 			"evt-401": {{
 				EventID:    "evt-401",
 				Book:       "draftkings",
@@ -377,9 +349,9 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 				Price:      -110,
 			}},
 		},
-		propsCredits: odds.Credits{Remaining: 394},
+		Credits: odds.Credits{Remaining: 400},
 	}
-	fallbackProps := &fakeFallbackPropsClient{}
+	fallback := &oddsync.MemoryProvider{}
 
 	newService := func() *Service {
 		return New(Deps{
@@ -387,8 +359,8 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 			Scoreboard:   fakeScoreboard{board: board},
 			ESPN:         espnClient,
 			Forecast:     fakeForecast{},
-			PrimaryOdds:  adaptPrimary(linesClient, propsClient),
-			FallbackOdds: adaptFallback(nil, fallbackProps),
+			PrimaryOdds:  primary,
+			FallbackOdds: fallback,
 			Now:          clock.Now,
 			Logger:       zerolog.Nop(),
 		})
@@ -398,9 +370,9 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 	service1.KickContext(t.Context())
 	service1.wait()
 
-	assert.Equal(t, 1, linesClient.lineCalls, "first game-day morning Kick runs odds:lines")
-	assert.Equal(t, 1, propsClient.propsCalls, "first game-day morning Kick runs Parlay props")
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls, "game-day prefill never calls fallback EventProps")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"), "first game-day morning Kick runs odds:lines")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Props"), "first game-day morning Kick runs Parlay props")
+	assert.Empty(t, fallback.Calls, "game-day prefill never calls fallback")
 
 	state, err := store.SyncState(t.Context(), GameDayPrefillSource)
 	require.NoError(t, err)
@@ -419,8 +391,8 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 	service2.KickContext(t.Context())
 	service2.wait()
 
-	assert.Equal(t, 1, linesClient.lineCalls, "cold-start Kick on same game day omits odds:lines")
-	assert.Equal(t, 1, propsClient.propsCalls, "cold-start Kick on same game day omits props")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"), "cold-start Kick on same game day omits odds:lines")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Props"), "cold-start Kick on same game day omits props")
 
 	espnClient.mu.Lock()
 	summariesAfterSecond := espnClient.summaryCalls
@@ -436,31 +408,26 @@ func TestKickGameDayPrefillSingleflightConcurrency(t *testing.T) {
 	upcomingKickoff := novemberTime(8, 13, 0)
 	pastKickoff := novemberTime(8, 8, 30)
 
-	innerLines := &fakeLines{
-		events: []odds.Event{{
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var linesOnce sync.Once
+	primaryLines := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketML,
+		Team:       "Buffalo Bills",
+		Side:       odds.SideTeam,
+		Price:      -150,
+	}}
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			CommenceTime: upcomingKickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketML,
-			Team:       "Buffalo Bills",
-			Side:       odds.SideTeam,
-			Price:      -150,
-		}},
-		lineCredits: odds.Credits{Remaining: 397},
-	}
-	lines := &blockingLines{
-		inner:   innerLines,
-		started: make(chan struct{}),
-		release: make(chan struct{}),
-	}
-	propsClient := &fakePropsClient{
-		props: map[string][]odds.Prop{
+		LinesData: primaryLines,
+		PropsByEvent: map[string][]odds.Prop{
 			"evt-401": {{
 				EventID:    "evt-401",
 				Book:       "draftkings",
@@ -471,28 +438,37 @@ func TestKickGameDayPrefillSingleflightConcurrency(t *testing.T) {
 				Price:      -110,
 			}},
 		},
-		propsCredits: odds.Credits{Remaining: 394},
+		Credits: odds.Credits{Remaining: 400},
+		OnLines: func(ctx context.Context) ([]odds.Line, odds.Credits, error) {
+			linesOnce.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, odds.Credits{}, ctx.Err()
+			}
+			return primaryLines, odds.Credits{Remaining: 397}, nil
+		},
 	}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
-		PrimaryOdds: adaptPrimary(lines, propsClient),
+		PrimaryOdds: primary,
 		Now:         func() time.Time { return now },
 		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())
-	<-lines.started
+	<-started
 
 	for range 5 {
 		service.KickContext(t.Context())
 	}
-	close(lines.release)
+	close(release)
 	service.wait()
 
-	assert.Equal(t, 1, innerLines.lineCalls, "concurrent game-day Kick calls share one prefill flight")
-	assert.Equal(t, 1, propsClient.propsCalls, "concurrent game-day Kick calls warm props once")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"), "concurrent game-day Kick calls share one prefill flight")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Props"), "concurrent game-day Kick calls warm props once")
 }
 
 func TestKickGameDayPrefillZeroProgressBackoffAndFallback(t *testing.T) {
@@ -507,22 +483,23 @@ func TestKickGameDayPrefillZeroProgressBackoffAndFallback(t *testing.T) {
 		rosters:   map[string][]espn.RosterPlayer{},
 		summaries: map[string]string{"401": `[]`, "402": `[]`},
 	}
-	linesClient := &fakeLines{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			CommenceTime: upcomingKickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		linesErr:      errors.New("odds outage"),
+		Credits:  odds.Credits{Remaining: 400},
+		LinesErr: errors.New("odds outage"),
+		PropsErr: odds.ErrNoAPIKey,
 	}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
 		ESPN:        espnClient,
-		PrimaryOdds: adaptPrimary(linesClient, nil),
+		PrimaryOdds: primary,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -530,7 +507,7 @@ func TestKickGameDayPrefillZeroProgressBackoffAndFallback(t *testing.T) {
 	service.KickContext(t.Context())
 	service.wait()
 
-	assert.Equal(t, 1, linesClient.lineCalls)
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
 	_, err := store.SyncState(t.Context(), GameDayPrefillSource)
 	require.ErrorIs(t, err, db.ErrSyncStateNotFound, "zero-progress failure does not record prefill:gameday")
 
@@ -543,12 +520,12 @@ func TestKickGameDayPrefillZeroProgressBackoffAndFallback(t *testing.T) {
 	clock.Advance(2 * time.Minute)
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 1, linesClient.lineCalls, "5m failure backoff suppresses immediate retry")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"), "5m failure backoff suppresses immediate retry")
 
 	// After 5-minute backoff expires and lines recover: Kick retries and records GameDayPrefillSource.
 	clock.Advance(3 * time.Minute)
-	linesClient.linesErr = nil
-	linesClient.lines = []odds.Line{{
+	primary.LinesErr = nil
+	primary.LinesData = []odds.Line{{
 		EventID:    "evt-401",
 		Book:       "draftkings",
 		MarketType: odds.MarketML,
@@ -556,11 +533,10 @@ func TestKickGameDayPrefillZeroProgressBackoffAndFallback(t *testing.T) {
 		Side:       odds.SideTeam,
 		Price:      -150,
 	}}
-	linesClient.lineCredits = odds.Credits{Remaining: 397}
 
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 2, linesClient.lineCalls, "Kick retries prefill after 5m backoff expires")
+	assert.Equal(t, 2, countCalls(primary.Calls, "Lines"), "Kick retries prefill after 5m backoff expires")
 
 	_, err = store.SyncState(t.Context(), GameDayPrefillSource)
 	require.NoError(t, err, "recovered prefill records prefill:gameday")
@@ -594,13 +570,23 @@ func TestKickGameDayPrefillPartialFailureRecordsCompletion(t *testing.T) {
 			},
 		},
 	}
-	linesClient := &fakeLines{
-		events: []odds.Event{
+	propsData := map[string][]odds.Prop{
+		"evt-401": {{
+			EventID:    "evt-401",
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(265.5),
+			Price:      -110,
+		}},
+	}
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "evt-401", CommenceTime: kickoff1, HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins"},
 			{ID: "evt-402", CommenceTime: kickoff2, HomeTeam: "New England Patriots", AwayTeam: "New York Jets"},
 		},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID:    "evt-401",
 			Book:       "draftkings",
 			MarketType: odds.MarketML,
@@ -608,31 +594,20 @@ func TestKickGameDayPrefillPartialFailureRecordsCompletion(t *testing.T) {
 			Side:       odds.SideTeam,
 			Price:      -150,
 		}},
-		lineCredits: odds.Credits{Remaining: 397},
-	}
-	propsClient := &partialErrPropsClient{
-		inner: &fakePropsClient{
-			props: map[string][]odds.Prop{
-				"evt-401": {{
-					EventID:    "evt-401",
-					Book:       "draftkings",
-					MarketType: odds.MarketPassYds,
-					PlayerName: "Josh Allen",
-					Side:       odds.SideOver,
-					Line:       new(265.5),
-					Price:      -110,
-				}},
-			},
-			propsCredits: odds.Credits{Remaining: 394},
+		PropsByEvent: propsData,
+		Credits:      odds.Credits{Remaining: 400},
+		OnProps: func(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			if eventID == "evt-402" {
+				return nil, odds.Credits{}, errors.New("prop timeout")
+			}
+			return propsData[eventID], odds.Credits{Remaining: 394}, nil
 		},
-		failEvent: "evt-402",
-		err:       errors.New("prop timeout"),
 	}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: board},
-		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		PrimaryOdds: primary,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -646,7 +621,12 @@ func TestKickGameDayPrefillPartialFailureRecordsCompletion(t *testing.T) {
 	clock.Advance(20 * time.Minute)
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 1, linesClient.lineCalls, "later Kick on same game day does not re-spend lines credits")
+	assert.Equal(
+		t,
+		1,
+		countCalls(primary.Calls, "Lines"),
+		"later Kick on same game day does not re-spend lines credits",
+	)
 }
 
 func TestRunPrefillIgnoresMissingOddsAPIKeyAndMarksGameDayDone(t *testing.T) {
@@ -657,14 +637,14 @@ func TestRunPrefillIgnoresMissingOddsAPIKeyAndMarksGameDayDone(t *testing.T) {
 	upcomingKickoff := novemberTime(8, 13, 0)
 	pastKickoff := novemberTime(8, 8, 30)
 
-	linesClient := &fakeLines{
-		eventsErr: odds.ErrNoAPIKey,
+	primary := &oddsync.MemoryProvider{
+		EventsErr: odds.ErrNoAPIKey,
 	}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
-		PrimaryOdds: adaptPrimary(linesClient, nil),
+		PrimaryOdds: primary,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -678,18 +658,18 @@ func TestRunPrefillIgnoresMissingOddsAPIKeyAndMarksGameDayDone(t *testing.T) {
 
 	// A later KickContext on the same game day does not re-run RunPrefill.
 	clock.Advance(20 * time.Minute)
-	linesClient.eventsErr = nil
-	linesClient.events = []odds.Event{{
+	primary.EventsErr = nil
+	primary.EventsData = []odds.Event{{
 		ID:           "evt-401",
 		CommenceTime: upcomingKickoff,
 		HomeTeam:     "Buffalo Bills",
 		AwayTeam:     "Miami Dolphins",
 	}}
-	linesClient.eventsCredits = odds.Credits{Remaining: 400}
+	primary.Credits = odds.Credits{Remaining: 400}
 
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Zero(t, linesClient.lineCalls, "Kick after RunPrefill on same game day does not re-run odds:lines")
+	assert.NotContains(t, primary.Calls, "Lines", "Kick after RunPrefill on same game day does not re-run odds:lines")
 }
 
 func TestRunPrefillThenPickEnrichment(t *testing.T) {
@@ -702,15 +682,14 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 	pastKickoff := novemberTime(8, 8, 30)
 
 	board := prefillBoard(upcomingKickoff, pastKickoff)
-	linesClient := &fakeLines{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			CommenceTime: upcomingKickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID:    "evt-401",
 			Book:       "draftkings",
 			MarketType: odds.MarketML,
@@ -718,10 +697,7 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 			Side:       odds.SideTeam,
 			Price:      -150,
 		}},
-		lineCredits: odds.Credits{Remaining: 397},
-	}
-	propsClient := &fakePropsClient{
-		props: map[string][]odds.Prop{
+		PropsByEvent: map[string][]odds.Prop{
 			"evt-401": {
 				{
 					EventID:    "evt-401",
@@ -743,17 +719,16 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 				},
 			},
 		},
-		propsCredits: odds.Credits{Remaining: 394},
+		Credits: odds.Credits{Remaining: 400},
 	}
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "toa-401",
 			CommenceTime: upcomingKickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 250},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {
 				{
 					EventID:    "toa-401",
@@ -781,15 +756,15 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 249},
+		Credits: odds.Credits{Remaining: 250},
 	}
 
 	service := New(Deps{
 		Store:        store,
 		Scoreboard:   &countingScoreboard{board: board},
 		Forecast:     fakeForecast{},
-		PrimaryOdds:  adaptPrimary(linesClient, propsClient),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -797,8 +772,8 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 	report, err := service.RunPrefill(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.PropsSynced)
-	assert.Equal(t, 1, propsClient.propsCalls)
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls, "RunPrefill must remain Parlay-only")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Props"))
+	assert.Empty(t, fallback.Calls, "RunPrefill must remain Parlay-only")
 
 	_, err = store.SyncState(t.Context(), OddsPropsSource("401"))
 	require.NoError(t, err)
@@ -810,9 +785,8 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 	clock.Advance(5 * time.Minute)
 	require.NoError(t, service.SyncPickGame(t.Context(), report.WeekID, "401"))
 
-	assert.Equal(t, 1, propsClient.propsCalls, "Parlay API Props() must not be called again")
-	assert.Equal(t, 0, fallbackProps.eventsCalls, "The Odds API Events() must not run on browse")
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls, "The Odds API EventProps() must not run on browse")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Props"), "Parlay API Props() must not be called again")
+	assert.Empty(t, fallback.Calls, "The Odds API must not run on browse")
 
 	_, err = store.SyncState(t.Context(), OddsPropsEnrichSource("401"))
 	require.ErrorIs(t, err, db.ErrSyncStateNotFound)
@@ -822,30 +796,34 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 	assert.Len(t, storedOdds, 3, "Parlay-only line and prop rows remain intact")
 }
 
-type recordingPropsClient struct {
-	mu           sync.Mutex
-	props        map[string][]odds.Prop
-	propsCredits odds.Credits
-	calledEvents []string
-}
-
-func (r *recordingPropsClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return nil, odds.Credits{}, nil
-}
-
-func (r *recordingPropsClient) Props(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.calledEvents = append(r.calledEvents, eventID)
-	return r.props[eventID], r.propsCredits, nil
-}
-
-func (r *recordingPropsClient) eventsCalled() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := make([]string, len(r.calledEvents))
-	copy(out, r.calledEvents)
-	return out
+func recordingMemoryProvider(
+	events []odds.Event,
+	lines []odds.Line,
+	props map[string][]odds.Prop,
+	credits odds.Credits,
+	propsCredits odds.Credits,
+) (*oddsync.MemoryProvider, func() []string) {
+	var mu sync.Mutex
+	var called []string
+	p := &oddsync.MemoryProvider{
+		EventsData:   events,
+		LinesData:    lines,
+		PropsByEvent: props,
+		Credits:      credits,
+		OnProps: func(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			mu.Lock()
+			called = append(called, eventID)
+			mu.Unlock()
+			return props[eventID], propsCredits, nil
+		},
+	}
+	return p, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := make([]string, len(called))
+		copy(out, called)
+		return out
+	}
 }
 
 func buildMultiDayTestBoard(
@@ -939,10 +917,9 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 		thanksgivingTestGames(),
 	)
 
-	linesClient := &fakeLines{
-		events:        events,
-		eventsCredits: odds.Credits{Remaining: 450},
-		lines: []odds.Line{
+	primary, eventsCalled := recordingMemoryProvider(
+		events,
+		[]odds.Line{
 			{
 				EventID:    "evt-tg-1",
 				Book:       "draftkings",
@@ -968,19 +945,17 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 				Price:      -150,
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 447},
-	}
-	propsClient := &recordingPropsClient{
-		props:        propsMap,
-		propsCredits: odds.Credits{Remaining: 440},
-	}
-	fallbackProps := &fakeFallbackPropsClient{}
+		propsMap,
+		odds.Credits{Remaining: 450},
+		odds.Credits{Remaining: 440},
+	)
+	fallback := &oddsync.MemoryProvider{}
 
 	service := New(Deps{
 		Store:        store,
 		Scoreboard:   fakeScoreboard{board: board},
-		PrimaryOdds:  adaptPrimary(linesClient, propsClient),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -988,8 +963,8 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	// 1. Tuesday (non-game day): Kick must not trigger RunPrefill.
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Zero(t, linesClient.lineCalls)
-	assert.Empty(t, propsClient.eventsCalled())
+	assert.NotContains(t, primary.Calls, "Lines")
+	assert.Empty(t, eventsCalled())
 	_, err := store.SyncState(t.Context(), GameDayPrefillSource)
 	require.ErrorIs(t, err, db.ErrSyncStateNotFound)
 
@@ -997,8 +972,8 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	clock.Advance(novemberTime(26, 5, 55).Sub(clock.Now()))
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Zero(t, linesClient.lineCalls)
-	assert.Empty(t, propsClient.eventsCalled())
+	assert.NotContains(t, primary.Calls, "Lines")
+	assert.Empty(t, eventsCalled())
 
 	// 3. Thanksgiving Thursday 6:05 AM ET: runs prefill, warms ONLY Thursday's 3 games.
 	tThu := novemberTime(26, 6, 5)
@@ -1006,8 +981,8 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	service.KickContext(t.Context())
 	service.wait()
 
-	assert.Equal(t, 1, linesClient.lineCalls)
-	calledAfterThu := propsClient.eventsCalled()
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+	calledAfterThu := eventsCalled()
 	assert.ElementsMatch(t, []string{"evt-tg-1", "evt-tg-2", "evt-tg-3"}, calledAfterThu)
 	state, err := store.SyncState(t.Context(), GameDayPrefillSource)
 	require.NoError(t, err)
@@ -1017,8 +992,8 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	clock.Advance(novemberTime(26, 10, 0).Sub(clock.Now()))
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 1, linesClient.lineCalls)
-	assert.Len(t, propsClient.eventsCalled(), 3)
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+	assert.Len(t, eventsCalled(), 3)
 
 	// 5. Black Friday 6:05 AM ET: new ET game date triggers prefill, warms ONLY Friday's game.
 	tFri := novemberTime(27, 6, 5)
@@ -1026,8 +1001,8 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	service.KickContext(t.Context())
 	service.wait()
 
-	assert.Equal(t, 2, linesClient.lineCalls)
-	calledAfterFri := propsClient.eventsCalled()
+	assert.Equal(t, 2, countCalls(primary.Calls, "Lines"))
+	calledAfterFri := eventsCalled()
 	require.Len(t, calledAfterFri, 4)
 	assert.Equal(t, []string{"evt-bf-1"}, calledAfterFri[3:])
 	state, err = store.SyncState(t.Context(), GameDayPrefillSource)
@@ -1038,15 +1013,15 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	clock.Advance(novemberTime(27, 11, 0).Sub(clock.Now()))
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 2, linesClient.lineCalls)
-	assert.Len(t, propsClient.eventsCalled(), 4)
+	assert.Equal(t, 2, countCalls(primary.Calls, "Lines"))
+	assert.Len(t, eventsCalled(), 4)
 
 	// 7. Saturday (non-game day): skipped.
 	clock.Advance(novemberTime(28, 10, 0).Sub(clock.Now()))
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 2, linesClient.lineCalls)
-	assert.Len(t, propsClient.eventsCalled(), 4)
+	assert.Equal(t, 2, countCalls(primary.Calls, "Lines"))
+	assert.Len(t, eventsCalled(), 4)
 
 	// 8. Sunday 6:05 AM ET: triggers prefill, warms ONLY Sunday's 2 games.
 	tSun := novemberTime(29, 6, 5)
@@ -1054,12 +1029,11 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	service.KickContext(t.Context())
 	service.wait()
 
-	assert.Equal(t, 3, linesClient.lineCalls)
-	calledAfterSun := propsClient.eventsCalled()
+	assert.Equal(t, 3, countCalls(primary.Calls, "Lines"))
+	calledAfterSun := eventsCalled()
 	require.Len(t, calledAfterSun, 6)
 	assert.ElementsMatch(t, []string{"evt-sun-1", "evt-sun-2"}, calledAfterSun[4:])
-	assert.Zero(t, fallbackProps.eventsCalls, "automatic prefill must stay Parlay-only")
-	assert.Zero(t, fallbackProps.eventPropsCalls, "automatic prefill never calls fallback EventProps")
+	assert.Empty(t, fallback.Calls, "automatic prefill must stay Parlay-only")
 }
 
 func TestKickIrregularGameDaysPrefill(t *testing.T) {
@@ -1098,10 +1072,9 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 		)
 
 		clock := &fakeClock{now: easternTime(2026, time.January, 10, 6, 5)}
-		linesClient := &fakeLines{
-			events:        events,
-			eventsCredits: odds.Credits{Remaining: 400},
-			lines: []odds.Line{{
+		primary, eventsCalled := recordingMemoryProvider(
+			events,
+			[]odds.Line{{
 				EventID:    "evt-sat-1",
 				Book:       "draftkings",
 				MarketType: odds.MarketML,
@@ -1109,48 +1082,51 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 				Side:       odds.SideTeam,
 				Price:      -150,
 			}},
-			lineCredits: odds.Credits{Remaining: 397},
-		}
-		propsClient := &recordingPropsClient{
-			props:        propsMap,
-			propsCredits: odds.Credits{Remaining: 394},
-		}
+			propsMap,
+			odds.Credits{Remaining: 400},
+			odds.Credits{Remaining: 394},
+		)
 
 		service := New(Deps{
 			Store:       store,
 			Scoreboard:  fakeScoreboard{board: board},
-			PrimaryOdds: adaptPrimary(linesClient, propsClient),
+			PrimaryOdds: primary,
 			Now:         clock.Now,
 			Logger:      zerolog.Nop(),
 		})
 
 		service.KickContext(t.Context())
 		service.wait()
-		assert.Equal(t, 1, linesClient.lineCalls)
-		assert.ElementsMatch(t, []string{"evt-sat-1", "evt-sat-2"}, propsClient.eventsCalled())
+		assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+		assert.ElementsMatch(t, []string{"evt-sat-1", "evt-sat-2"}, eventsCalled())
 
 		// Repeat Saturday visit skips prefill.
 		clock.Advance(2 * time.Hour)
 		service.KickContext(t.Context())
 		service.wait()
-		assert.Equal(t, 1, linesClient.lineCalls)
-		assert.Len(t, propsClient.eventsCalled(), 2)
+		assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+		assert.Len(t, eventsCalled(), 2)
 
 		// Fresh store after Saturday's last kickoff does not trigger prefill.
 		lateStore := openTestStore(t)
-		lateLines := &fakeLines{events: events, eventsCredits: odds.Credits{Remaining: 400}}
-		lateProps := &recordingPropsClient{props: propsMap, propsCredits: odds.Credits{Remaining: 394}}
+		latePrimary, lateEventsCalled := recordingMemoryProvider(
+			events,
+			nil,
+			propsMap,
+			odds.Credits{Remaining: 400},
+			odds.Credits{Remaining: 394},
+		)
 		lateService := New(Deps{
 			Store:       lateStore,
 			Scoreboard:  fakeScoreboard{board: board},
-			PrimaryOdds: adaptPrimary(lateLines, lateProps),
+			PrimaryOdds: latePrimary,
 			Now:         func() time.Time { return easternTime(2026, time.January, 10, 20, 5) },
 			Logger:      zerolog.Nop(),
 		})
 		lateService.KickContext(t.Context())
 		lateService.wait()
-		assert.Zero(t, lateLines.lineCalls)
-		assert.Empty(t, lateProps.eventsCalled())
+		assert.NotContains(t, latePrimary.Calls, "Lines")
+		assert.Empty(t, lateEventsCalled())
 	})
 
 	t.Run("christmas wednesday triggers once for wednesday games", func(t *testing.T) {
@@ -1186,10 +1162,9 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 		)
 
 		clock := &fakeClock{now: easternTime(2024, time.December, 25, 6, 5)}
-		linesClient := &fakeLines{
-			events:        events,
-			eventsCredits: odds.Credits{Remaining: 400},
-			lines: []odds.Line{{
+		primary, eventsCalled := recordingMemoryProvider(
+			events,
+			[]odds.Line{{
 				EventID:    "evt-xmas-1",
 				Book:       "draftkings",
 				MarketType: odds.MarketML,
@@ -1197,25 +1172,23 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 				Side:       odds.SideTeam,
 				Price:      120,
 			}},
-			lineCredits: odds.Credits{Remaining: 397},
-		}
-		propsClient := &recordingPropsClient{
-			props:        propsMap,
-			propsCredits: odds.Credits{Remaining: 394},
-		}
+			propsMap,
+			odds.Credits{Remaining: 400},
+			odds.Credits{Remaining: 394},
+		)
 
 		service := New(Deps{
 			Store:       store,
 			Scoreboard:  fakeScoreboard{board: board},
-			PrimaryOdds: adaptPrimary(linesClient, propsClient),
+			PrimaryOdds: primary,
 			Now:         clock.Now,
 			Logger:      zerolog.Nop(),
 		})
 
 		service.KickContext(t.Context())
 		service.wait()
-		assert.Equal(t, 1, linesClient.lineCalls)
-		assert.ElementsMatch(t, []string{"evt-xmas-1", "evt-xmas-2"}, propsClient.eventsCalled())
+		assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+		assert.ElementsMatch(t, []string{"evt-xmas-1", "evt-xmas-2"}, eventsCalled())
 
 		_, err := store.SyncState(t.Context(), GameDayPrefillSource)
 		require.NoError(t, err)
@@ -1224,8 +1197,8 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 		clock.Advance(3 * time.Hour)
 		service.KickContext(t.Context())
 		service.wait()
-		assert.Equal(t, 1, linesClient.lineCalls)
-		assert.Len(t, propsClient.eventsCalled(), 2)
+		assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+		assert.Len(t, eventsCalled(), 2)
 	})
 }
 
@@ -1239,10 +1212,9 @@ func TestRunPrefillNonGameDayFallsBackToAllUpcomingWeekGames(t *testing.T) {
 		thanksgivingTestGames(),
 	)
 
-	linesClient := &fakeLines{
-		events:        events,
-		eventsCredits: odds.Credits{Remaining: 450},
-		lines: []odds.Line{
+	primary, eventsCalled := recordingMemoryProvider(
+		events,
+		[]odds.Line{
 			{
 				EventID:    "evt-tg-1",
 				Book:       "draftkings",
@@ -1268,17 +1240,15 @@ func TestRunPrefillNonGameDayFallsBackToAllUpcomingWeekGames(t *testing.T) {
 				Price:      -150,
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 447},
-	}
-	propsClient := &recordingPropsClient{
-		props:        propsMap,
-		propsCredits: odds.Credits{Remaining: 440},
-	}
+		propsMap,
+		odds.Credits{Remaining: 450},
+		odds.Credits{Remaining: 440},
+	)
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: board},
-		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		PrimaryOdds: primary,
 		Now:         func() time.Time { return novemberTime(24, 10, 0) }, // Tuesday
 		Logger:      zerolog.Nop(),
 	})
@@ -1290,7 +1260,7 @@ func TestRunPrefillNonGameDayFallsBackToAllUpcomingWeekGames(t *testing.T) {
 	assert.ElementsMatch(
 		t,
 		[]string{"evt-tg-1", "evt-tg-2", "evt-tg-3", "evt-bf-1", "evt-sun-1", "evt-sun-2"},
-		propsClient.eventsCalled(),
+		eventsCalled(),
 	)
 }
 
@@ -1305,46 +1275,47 @@ func TestKickGameDayPrefillHaltsPropsBelowCreditFloor(t *testing.T) {
 	)
 
 	clock := &fakeClock{now: novemberTime(26, 6, 5)}
-	linesClient := &fakeLines{
-		events:        events,
-		eventsCredits: odds.Credits{Remaining: OddsPropsFloor},
-		lines: []odds.Line{
-			{
-				EventID:    "evt-tg-1",
-				Book:       "draftkings",
-				MarketType: odds.MarketML,
-				Team:       "Detroit Lions",
-				Side:       odds.SideTeam,
-				Price:      -140,
-			},
-			{
-				EventID:    "evt-bf-1",
-				Book:       "draftkings",
-				MarketType: odds.MarketML,
-				Team:       "Kansas City Chiefs",
-				Side:       odds.SideTeam,
-				Price:      -130,
-			},
-			{
-				EventID:    "evt-sun-1",
-				Book:       "draftkings",
-				MarketType: odds.MarketML,
-				Team:       "Buffalo Bills",
-				Side:       odds.SideTeam,
-				Price:      -150,
-			},
+	primaryLines := []odds.Line{
+		{
+			EventID:    "evt-tg-1",
+			Book:       "draftkings",
+			MarketType: odds.MarketML,
+			Team:       "Detroit Lions",
+			Side:       odds.SideTeam,
+			Price:      -140,
 		},
-		lineCredits: odds.Credits{Remaining: OddsPropsFloor - 1},
+		{
+			EventID:    "evt-bf-1",
+			Book:       "draftkings",
+			MarketType: odds.MarketML,
+			Team:       "Kansas City Chiefs",
+			Side:       odds.SideTeam,
+			Price:      -130,
+		},
+		{
+			EventID:    "evt-sun-1",
+			Book:       "draftkings",
+			MarketType: odds.MarketML,
+			Team:       "Buffalo Bills",
+			Side:       odds.SideTeam,
+			Price:      -150,
+		},
 	}
-	propsClient := &recordingPropsClient{
-		props:        propsMap,
-		propsCredits: odds.Credits{Remaining: OddsPropsFloor - 2},
+	primary, eventsCalled := recordingMemoryProvider(
+		events,
+		primaryLines,
+		propsMap,
+		odds.Credits{Remaining: OddsPropsFloor},
+		odds.Credits{Remaining: OddsPropsFloor - 2},
+	)
+	primary.OnLines = func(context.Context) ([]odds.Line, odds.Credits, error) {
+		return primaryLines, odds.Credits{Remaining: OddsPropsFloor - 1}, nil
 	}
 
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: board},
-		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		PrimaryOdds: primary,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -1352,14 +1323,14 @@ func TestKickGameDayPrefillHaltsPropsBelowCreditFloor(t *testing.T) {
 	service.KickContext(t.Context())
 	service.wait()
 
-	assert.Equal(t, 1, linesClient.lineCalls)
-	assert.Empty(t, propsClient.eventsCalled(), "Parlay props must halt below credit floor")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+	assert.Empty(t, eventsCalled(), "Parlay props must halt below credit floor")
 	_, err := store.SyncState(t.Context(), GameDayPrefillSource)
 	require.NoError(t, err, "lines progress still marks game-day prefill done")
 
 	clock.Advance(30 * time.Minute)
 	service.KickContext(t.Context())
 	service.wait()
-	assert.Equal(t, 1, linesClient.lineCalls)
-	assert.Empty(t, propsClient.eventsCalled())
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+	assert.Empty(t, eventsCalled())
 }

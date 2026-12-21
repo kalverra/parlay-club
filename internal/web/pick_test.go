@@ -2375,36 +2375,6 @@ func TestPickRefreshHandlerAndGuards(t *testing.T) {
 	assert.Len(t, refresher.forceCalls, 2)
 }
 
-type fakePickLinesClient struct {
-	calls atomic.Int32
-	event odds.Event
-	lines []odds.Line
-}
-
-func (c *fakePickLinesClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return []odds.Event{c.event}, odds.Credits{Remaining: 400}, nil
-}
-
-func (c *fakePickLinesClient) Lines(context.Context) ([]odds.Line, odds.Credits, error) {
-	c.calls.Add(1)
-	return c.lines, odds.Credits{Remaining: 397}, nil
-}
-
-type fakePickPropsClient struct {
-	calls atomic.Int32
-	event odds.Event
-	props []odds.Prop
-}
-
-func (c *fakePickPropsClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return []odds.Event{c.event}, odds.Credits{Remaining: 800}, nil
-}
-
-func (c *fakePickPropsClient) Props(context.Context, string) ([]odds.Prop, odds.Credits, error) {
-	c.calls.Add(1)
-	return c.props, odds.Credits{Remaining: 797}, nil
-}
-
 func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 	t.Parallel()
 
@@ -2424,64 +2394,59 @@ func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 		AwayTeam:     game.AwayName,
 		CommenceTime: game.Kickoff,
 	}
-	linesClient := &fakePickLinesClient{
-		event: event,
-		lines: []odds.Line{
-			{
-				EventID:    event.ID,
-				Book:       "draftkings",
-				MarketType: odds.MarketSpread,
-				Side:       odds.SideTeam,
-				Team:       game.AwayName,
-				Line:       new(-2.5),
-				Price:      -110,
-			},
-			{
-				EventID:    event.ID,
-				Book:       "fanduel",
-				MarketType: odds.MarketSpread,
-				Side:       odds.SideTeam,
-				Team:       game.AwayName,
-				Line:       new(-2.5),
-				Price:      -110,
-			},
+	lines := []odds.Line{
+		{
+			EventID:    event.ID,
+			Book:       "draftkings",
+			MarketType: odds.MarketSpread,
+			Side:       odds.SideTeam,
+			Team:       game.AwayName,
+			Line:       new(-2.5),
+			Price:      -110,
+		},
+		{
+			EventID:    event.ID,
+			Book:       "fanduel",
+			MarketType: odds.MarketSpread,
+			Side:       odds.SideTeam,
+			Team:       game.AwayName,
+			Line:       new(-2.5),
+			Price:      -110,
 		},
 	}
-	propsClient := &fakePickPropsClient{
-		event: event,
-		props: []odds.Prop{
-			{
-				EventID:    event.ID,
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(265.5),
-				Price:      -115,
-			},
-			{
-				EventID:    event.ID,
-				Book:       "fanduel",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(265.5),
-				Price:      -115,
-			},
+	props := []odds.Prop{
+		{
+			EventID:    event.ID,
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(265.5),
+			Price:      -115,
+		},
+		{
+			EventID:    event.ID,
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(265.5),
+			Price:      -115,
 		},
 	}
+	var lineCalls, propCalls atomic.Int32
 	svc := refresh.New(refresh.Deps{
 		Store: fixture.store,
 		PrimaryOdds: &oddsync.MemoryProvider{
 			EventsData: []odds.Event{event},
 			Credits:    odds.Credits{Remaining: 800},
 			OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
-				linesClient.calls.Add(1)
-				return linesClient.lines, odds.Credits{Remaining: 397}, nil
+				lineCalls.Add(1)
+				return lines, odds.Credits{Remaining: 397}, nil
 			},
 			OnProps: func(context.Context, string) ([]odds.Prop, odds.Credits, error) {
-				propsClient.calls.Add(1)
-				return propsClient.props, odds.Credits{Remaining: 797}, nil
+				propCalls.Add(1)
+				return props, odds.Credits{Remaining: 797}, nil
 			},
 		},
 		Now:    now,
@@ -2499,7 +2464,7 @@ func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 	))
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Eventually(t, func() bool {
-		return linesClient.calls.Load() == 1 && propsClient.calls.Load() == 1
+		return lineCalls.Load() == 1 && propCalls.Load() == 1
 	}, 2*time.Second, 5*time.Millisecond)
 
 	// 2. Repeated search queries on that game spend 0 extra API calls.
@@ -2514,8 +2479,8 @@ func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 	}
 	require.NoError(t, svc.Shutdown(t.Context()))
-	assert.Equal(t, int32(1), linesClient.calls.Load())
-	assert.Equal(t, int32(1), propsClient.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// 3. Immediate POST /pick/refresh within 2m cooldown is blocked (0 extra calls).
 	form := url.Values{"game": {game.ID}}
@@ -2527,8 +2492,8 @@ func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, int32(1), linesClient.calls.Load())
-	assert.Equal(t, int32(1), propsClient.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// 4. After 2m cooldown expires, POST /pick/refresh refreshes both lines and props.
 	clockMu.Lock()
@@ -2542,8 +2507,8 @@ func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, int32(2), linesClient.calls.Load())
-	assert.Equal(t, int32(2), propsClient.calls.Load())
+	assert.Equal(t, int32(2), lineCalls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 }
 
 func TestPickBoardWiresSignalsBadgesSortAndHTMXSwaps(t *testing.T) {
@@ -2961,50 +2926,6 @@ func TestPickPageDataSingleSlatesPassWhenSearchEmpty(t *testing.T) {
 	assert.Contains(t, detailHTML, "Nothing matches that search.")
 }
 
-type blockingPickLinesClient struct {
-	event   odds.Event
-	lines   []odds.Line
-	started chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func (c *blockingPickLinesClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return []odds.Event{c.event}, odds.Credits{Remaining: 400}, nil
-}
-
-func (c *blockingPickLinesClient) Lines(ctx context.Context) ([]odds.Line, odds.Credits, error) {
-	c.once.Do(func() { close(c.started) })
-	select {
-	case <-c.release:
-	case <-ctx.Done():
-		return nil, odds.Credits{}, ctx.Err()
-	}
-	return c.lines, odds.Credits{Remaining: 397}, nil
-}
-
-type blockingPickPropsClient struct {
-	event   odds.Event
-	props   []odds.Prop
-	started chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func (c *blockingPickPropsClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return []odds.Event{c.event}, odds.Credits{Remaining: 800}, nil
-}
-
-func (c *blockingPickPropsClient) Props(ctx context.Context, _ string) ([]odds.Prop, odds.Credits, error) {
-	c.once.Do(func() { close(c.started) })
-	select {
-	case <-c.release:
-	case <-ctx.Done():
-		return nil, odds.Credits{}, ctx.Err()
-	}
-	return c.props, odds.Credits{Remaining: 797}, nil
-}
-
 func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing.T) {
 	t.Parallel()
 
@@ -3066,56 +2987,51 @@ func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing
 		AwayTeam:     game.AwayName,
 		CommenceTime: game.Kickoff,
 	}
-	linesClient := &blockingPickLinesClient{
-		event: event,
-		lines: []odds.Line{
-			{
-				EventID:    event.ID,
-				Book:       "draftkings",
-				MarketType: odds.MarketSpread,
-				Side:       odds.SideTeam,
-				Team:       game.HomeName,
-				Line:       new(-4.5),
-				Price:      -110,
-			},
-			{
-				EventID:    event.ID,
-				Book:       "fanduel",
-				MarketType: odds.MarketSpread,
-				Side:       odds.SideTeam,
-				Team:       game.HomeName,
-				Line:       new(-4.5),
-				Price:      -110,
-			},
+	lines := []odds.Line{
+		{
+			EventID:    event.ID,
+			Book:       "draftkings",
+			MarketType: odds.MarketSpread,
+			Side:       odds.SideTeam,
+			Team:       game.HomeName,
+			Line:       new(-4.5),
+			Price:      -110,
 		},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
-	}
-	propsClient := &blockingPickPropsClient{
-		event: event,
-		props: []odds.Prop{
-			{
-				EventID:    event.ID,
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(275.5),
-				Price:      -115,
-			},
-			{
-				EventID:    event.ID,
-				Book:       "fanduel",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(275.5),
-				Price:      -115,
-			},
+		{
+			EventID:    event.ID,
+			Book:       "fanduel",
+			MarketType: odds.MarketSpread,
+			Side:       odds.SideTeam,
+			Team:       game.HomeName,
+			Line:       new(-4.5),
+			Price:      -110,
 		},
-		started: make(chan struct{}),
-		release: make(chan struct{}),
 	}
+	props := []odds.Prop{
+		{
+			EventID:    event.ID,
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(275.5),
+			Price:      -115,
+		},
+		{
+			EventID:    event.ID,
+			Book:       "fanduel",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(275.5),
+			Price:      -115,
+		},
+	}
+	linesStarted := make(chan struct{})
+	linesRelease := make(chan struct{})
+	propsStarted := make(chan struct{})
+	propsRelease := make(chan struct{})
+	var linesOnce, propsOnce sync.Once
 
 	hub := &live.Hub{}
 	slipCh, unsubSlip := hub.Subscribe(fmt.Sprintf("slip:%d", fixture.slip.ID))
@@ -3129,10 +3045,22 @@ func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing
 			EventsData: []odds.Event{event},
 			Credits:    odds.Credits{Remaining: 800},
 			OnLines: func(ctx context.Context) ([]odds.Line, odds.Credits, error) {
-				return linesClient.Lines(ctx)
+				linesOnce.Do(func() { close(linesStarted) })
+				select {
+				case <-linesRelease:
+				case <-ctx.Done():
+					return nil, odds.Credits{}, ctx.Err()
+				}
+				return lines, odds.Credits{Remaining: 397}, nil
 			},
-			OnProps: func(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-				return propsClient.Props(ctx, eventID)
+			OnProps: func(ctx context.Context, _ string) ([]odds.Prop, odds.Credits, error) {
+				propsOnce.Do(func() { close(propsStarted) })
+				select {
+				case <-propsRelease:
+				case <-ctx.Done():
+					return nil, odds.Credits{}, ctx.Err()
+				}
+				return props, odds.Credits{Remaining: 797}, nil
 			},
 		},
 		Publisher: hub,
@@ -3172,8 +3100,8 @@ func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "-3.5")
 
-	<-linesClient.started
-	close(linesClient.release)
+	<-linesStarted
+	close(linesRelease)
 
 	select {
 	case <-slipCh:
@@ -3197,8 +3125,8 @@ func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "265.5")
 
-	<-propsClient.started
-	close(propsClient.release)
+	<-propsStarted
+	close(propsRelease)
 
 	select {
 	case <-slipCh:

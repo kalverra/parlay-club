@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -54,84 +55,6 @@ func (f *fakeESPNResearch) GameLog(_ context.Context, athleteID string) (espn.Ga
 	return f.gamelogs[athleteID], nil
 }
 
-type fakePropsClient struct {
-	mu            sync.Mutex
-	events        []odds.Event
-	eventsCredits odds.Credits
-	eventsCalls   int
-	props         map[string][]odds.Prop
-	propsCredits  odds.Credits
-	propsErr      error
-	propsCalls    int
-}
-
-func (f *fakePropsClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.eventsCalls++
-	return f.events, f.eventsCredits, nil
-}
-
-func (f *fakePropsClient) Props(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.propsCalls++
-	if f.propsErr != nil {
-		return nil, odds.Credits{}, f.propsErr
-	}
-	return f.props[eventID], f.propsCredits, nil
-}
-
-type scopedPropReq struct {
-	eventID    string
-	markets    []string
-	bookmakers []string
-}
-
-type fakeFallbackPropsClient struct {
-	mu                sync.Mutex
-	events            []odds.Event
-	eventsCredits     odds.Credits
-	eventsCalls       int
-	eventProps        map[string][]odds.Prop
-	eventPropsCredits odds.Credits
-	eventPropsCalls   int
-	scopedCalls       int
-	propMarketReqs    []scopedPropReq
-}
-
-func (f *fakeFallbackPropsClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.eventsCalls++
-	return f.events, f.eventsCredits, nil
-}
-
-func (f *fakeFallbackPropsClient) EventProps(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.eventPropsCalls++
-	return f.eventProps[eventID], f.eventPropsCredits, nil
-}
-
-func (f *fakeFallbackPropsClient) EventPropsForMarkets(
-	_ context.Context,
-	eventID string,
-	markets []string,
-	bookmakers []string,
-) ([]odds.Prop, odds.Credits, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.eventPropsCalls++
-	f.scopedCalls++
-	f.propMarketReqs = append(f.propMarketReqs, scopedPropReq{
-		eventID:    eventID,
-		markets:    append([]string(nil), markets...),
-		bookmakers: append([]string(nil), bookmakers...),
-	})
-	return f.eventProps[eventID], f.eventPropsCredits, nil
-}
-
 func setupTestGame(t *testing.T, store *db.Store, kickoff time.Time, status db.GameStatus) db.Game {
 	t.Helper()
 	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
@@ -174,12 +97,13 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 			"15": {{ID: "4241479", FullName: "Tua Tagovailoa", Position: "QB"}},
 		},
 	}
-	propsClient := &fakePropsClient{
-		events: []odds.Event{
-			{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
-		},
-		eventsCredits: odds.Credits{Remaining: 200},
-		props: map[string][]odds.Prop{
+	events := []odds.Event{
+		{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
+	}
+	var eventsCalls, propsCalls atomic.Int32
+	propsProvider := &oddsync.MemoryProvider{
+		EventsData: events,
+		PropsByEvent: map[string][]odds.Prop{
 			"parlay-401": {
 				{
 					EventID:    "parlay-401",
@@ -192,13 +116,31 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 				},
 			},
 		},
-		propsCredits: odds.Credits{Remaining: 197},
+		OnEvents: func(context.Context) ([]odds.Event, odds.Credits, error) {
+			eventsCalls.Add(1)
+			return events, odds.Credits{Remaining: 200}, nil
+		},
+		OnProps: func(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			propsCalls.Add(1)
+			if eventID == "parlay-401" {
+				return []odds.Prop{{
+					EventID:    "parlay-401",
+					Book:       "fanduel",
+					MarketType: odds.MarketPassYds,
+					PlayerName: "Josh Allen",
+					Side:       odds.SideOver,
+					Line:       new(250.5),
+					Price:      -110,
+				}}, odds.Credits{Remaining: 197}, nil
+			}
+			return nil, odds.Credits{Remaining: 197}, nil
+		},
 	}
 
 	service := New(Deps{
 		Store:       store,
 		ESPN:        espnClient,
-		PrimaryOdds: adaptPrimary(nil, propsClient),
+		PrimaryOdds: propsProvider,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -207,10 +149,8 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 	err := service.SyncGameProps(t.Context(), "401")
 	require.NoError(t, err)
 
-	propsClient.mu.Lock()
-	assert.Equal(t, 1, propsClient.eventsCalls)
-	assert.Equal(t, 1, propsClient.propsCalls)
-	propsClient.mu.Unlock()
+	assert.Equal(t, int32(1), eventsCalls.Load())
+	assert.Equal(t, int32(1), propsCalls.Load())
 
 	oddsRows, err := store.OddsForGame(t.Context(), "401")
 	require.NoError(t, err)
@@ -227,18 +167,14 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 	err = service.SyncGameProps(t.Context(), "401")
 	require.NoError(t, err)
 
-	propsClient.mu.Lock()
-	assert.Equal(t, 1, propsClient.propsCalls, "within 30m game-day window, no second props call was made")
-	propsClient.mu.Unlock()
+	assert.Equal(t, int32(1), propsCalls.Load(), "within 30m game-day window, no second props call was made")
 
 	// 3. Open after the 30-minute cache window expires (another 11 minutes later = 31m total).
 	clock.Advance(11 * time.Minute)
 	err = service.SyncGameProps(t.Context(), "401")
 	require.NoError(t, err)
 
-	propsClient.mu.Lock()
-	assert.Equal(t, 2, propsClient.propsCalls, "after 30m game-day window, a second props call was made")
-	propsClient.mu.Unlock()
+	assert.Equal(t, int32(2), propsCalls.Load(), "after 30m game-day window, a second props call was made")
 }
 
 func TestPropsSkippedAfterKickoff(t *testing.T) {
@@ -249,15 +185,15 @@ func TestPropsSkippedAfterKickoff(t *testing.T) {
 	clock := &fakeClock{now: kickoff.Add(5 * time.Minute)} // 5 min after kickoff
 	setupTestGame(t, store, kickoff, db.GameLive)
 
-	propsClient := &fakePropsClient{
-		events: []odds.Event{
+	propsProvider := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 		},
-		eventsCredits: odds.Credits{Remaining: 200},
+		Credits: odds.Credits{Remaining: 200},
 	}
 	service := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(nil, propsClient),
+		PrimaryOdds: propsProvider,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -265,9 +201,7 @@ func TestPropsSkippedAfterKickoff(t *testing.T) {
 	err := service.SyncGameProps(t.Context(), "401")
 	require.NoError(t, err)
 
-	propsClient.mu.Lock()
-	assert.Equal(t, 0, propsClient.propsCalls, "props skipped after kickoff")
-	propsClient.mu.Unlock()
+	assert.NotContains(t, propsProvider.Calls, "Props", "props skipped after kickoff")
 }
 
 func TestParlayAPICreditFloorAndFallback(t *testing.T) {
@@ -280,19 +214,19 @@ func TestParlayAPICreditFloorAndFallback(t *testing.T) {
 	setupTestGame(t, store, kickoff, db.GameScheduled)
 
 	// Parlay API sits below the 150-credit floor (140 remaining).
-	propsClient := &fakePropsClient{
-		events: []odds.Event{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 		},
-		eventsCredits: odds.Credits{Remaining: 140},
+		Credits: odds.Credits{Remaining: 140},
 	}
 	// The Odds API has 50 credits (>= 25 fallback floor).
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "toa-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 		},
-		eventsCredits: odds.Credits{Remaining: 50},
-		eventProps: map[string][]odds.Prop{
+		Credits: odds.Credits{Remaining: 50},
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {
 				{
 					EventID:    "toa-401",
@@ -306,13 +240,12 @@ func TestParlayAPICreditFloorAndFallback(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 49},
 	}
 
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(nil, propsClient),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -320,13 +253,8 @@ func TestParlayAPICreditFloorAndFallback(t *testing.T) {
 	err := service.SyncGameProps(t.Context(), "401")
 	require.NoError(t, err)
 
-	propsClient.mu.Lock()
-	assert.Equal(t, 0, propsClient.propsCalls, "parlay API skipped below 150 credit floor")
-	propsClient.mu.Unlock()
-
-	fallbackProps.mu.Lock()
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls, "fallback to The Odds API occurred")
-	fallbackProps.mu.Unlock()
+	assert.NotContains(t, primary.Calls, "Props", "parlay API skipped below 150 credit floor")
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventProps"), "fallback to The Odds API occurred")
 
 	oddsRows, err := store.OddsForGame(t.Context(), "401")
 	require.NoError(t, err)
@@ -345,12 +273,12 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 	setupTestGame(t, store, kickoff, db.GameScheduled)
 
 	// Parlay API succeeds (200 credits remaining).
-	propsClient := &fakePropsClient{
-		events: []odds.Event{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 		},
-		eventsCredits: odds.Credits{Remaining: 200},
-		props: map[string][]odds.Prop{
+		Credits: odds.Credits{Remaining: 200},
+		PropsByEvent: map[string][]odds.Prop{
 			"parlay-401": {
 				{
 					EventID:    "parlay-401",
@@ -363,15 +291,14 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 				},
 			},
 		},
-		propsCredits: odds.Credits{Remaining: 197},
 	}
 	// The Odds API has plenty of credits, but must not be called when Parlay succeeds.
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "toa-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 		},
-		eventsCredits: odds.Credits{Remaining: 150},
-		eventProps: map[string][]odds.Prop{
+		Credits: odds.Credits{Remaining: 150},
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {
 				{
 					EventID:    "toa-401",
@@ -386,13 +313,12 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 149},
 	}
 
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(nil, propsClient),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -400,14 +326,8 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 	err := service.SyncGameProps(t.Context(), "401")
 	require.NoError(t, err)
 
-	propsClient.mu.Lock()
-	assert.Equal(t, 1, propsClient.propsCalls)
-	propsClient.mu.Unlock()
-
-	fallbackProps.mu.Lock()
-	assert.Equal(t, 0, fallbackProps.eventsCalls, "The Odds API Events must not be called when Parlay succeeds")
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls, "The Odds API EventProps must not be called when Parlay succeeds")
-	fallbackProps.mu.Unlock()
+	assert.Equal(t, 1, countCalls(primary.Calls, "Props"))
+	assert.Empty(t, fallback.Calls, "The Odds API must not be called when Parlay succeeds")
 
 	oddsRows, err := store.OddsForGame(t.Context(), "401")
 	require.NoError(t, err)
@@ -435,23 +355,22 @@ func TestSyncOddsPropsFallsBackOnParlayErrorAndZeroProps(t *testing.T) {
 			kickoff := novemberTime(8, 13, 0)
 			game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-			propsClient := &fakePropsClient{
-				events: []odds.Event{
+			primary := &oddsync.MemoryProvider{
+				EventsData: []odds.Event{
 					{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 				},
-				eventsCredits: odds.Credits{Remaining: 200},
-				propsErr:      tc.propsErr,
-				props: map[string][]odds.Prop{
+				Credits:  odds.Credits{Remaining: 200},
+				PropsErr: tc.propsErr,
+				PropsByEvent: map[string][]odds.Prop{
 					"parlay-401": tc.propsList,
 				},
-				propsCredits: odds.Credits{Remaining: 197},
 			}
-			fallbackProps := &fakeFallbackPropsClient{
-				events: []odds.Event{
+			fallback := &oddsync.MemoryProvider{
+				EventsData: []odds.Event{
 					{ID: "toa-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 				},
-				eventsCredits: odds.Credits{Remaining: 50},
-				eventProps: map[string][]odds.Prop{
+				Credits: odds.Credits{Remaining: 50},
+				EventPropsByEvent: map[string][]odds.Prop{
 					"toa-401": {{
 						EventID:    "toa-401",
 						Book:       "draftkings",
@@ -463,13 +382,12 @@ func TestSyncOddsPropsFallsBackOnParlayErrorAndZeroProps(t *testing.T) {
 						Link:       "https://sportsbook.draftkings.com/event/toa-401",
 					}},
 				},
-				eventPropsCredits: odds.Credits{Remaining: 49},
 			}
 
 			service := New(Deps{
 				Store:        store,
-				PrimaryOdds:  adaptPrimary(nil, propsClient),
-				FallbackOdds: adaptFallback(nil, fallbackProps),
+				PrimaryOdds:  primary,
+				FallbackOdds: fallback,
 				Now:          clock.Now,
 				Logger:       zerolog.Nop(),
 			})
@@ -478,9 +396,7 @@ func TestSyncOddsPropsFallsBackOnParlayErrorAndZeroProps(t *testing.T) {
 			require.NoError(t, err)
 			assert.True(t, changed)
 
-			fallbackProps.mu.Lock()
-			assert.Equal(t, 1, fallbackProps.eventPropsCalls)
-			fallbackProps.mu.Unlock()
+			assert.Equal(t, 1, countCalls(fallback.Calls, "EventProps"))
 
 			oddsRows, err := store.OddsForGame(t.Context(), "401")
 			require.NoError(t, err)
@@ -684,12 +600,12 @@ func TestSyncPropsCanonicalizesOllieGordonVariants(t *testing.T) {
 		},
 	}
 
-	propsClient := &fakePropsClient{
-		events: []odds.Event{
+	propsProvider := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{ID: "parlay-401", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins", CommenceTime: kickoff},
 		},
-		eventsCredits: odds.Credits{Remaining: 200},
-		props: map[string][]odds.Prop{
+		Credits: odds.Credits{Remaining: 200},
+		PropsByEvent: map[string][]odds.Prop{
 			"parlay-401": {
 				{
 					EventID:    "parlay-401",
@@ -730,13 +646,12 @@ func TestSyncPropsCanonicalizesOllieGordonVariants(t *testing.T) {
 				},
 			},
 		},
-		propsCredits: odds.Credits{Remaining: 199},
 	}
 
 	service := New(Deps{
 		Store:       store,
 		ESPN:        espnClient,
-		PrimaryOdds: adaptPrimary(nil, propsClient),
+		PrimaryOdds: propsProvider,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})

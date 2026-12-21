@@ -36,67 +36,77 @@ func oddsTestStore(t *testing.T, now time.Time) (*db.Store, db.Game) {
 
 // primaryOdds is Parlay API's usual board: FanDuel rows carry links, DraftKings
 // rows do not, and no row has a useful event ID for DraftKings.
-func primaryOdds(game db.Game) *fakeLines {
-	return &fakeLines{
-		events: []odds.Event{{
-			ID: "evt-primary", HomeTeam: game.HomeName, AwayTeam: game.AwayName,
-			CommenceTime: game.Kickoff,
-		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{
-			{
-				EventID: "evt-primary", Book: "fanduel", MarketType: odds.MarketML,
-				Team: game.HomeName, Side: odds.SideTeam, Price: -155,
-				Link: "https://sportsbook.fanduel.com/buf", Sid: "fd-buf", EventSid: "fd-event",
-			},
-			{
-				EventID: "evt-primary", Book: "draftkings", MarketType: odds.MarketML,
-				Team: game.HomeName, Side: odds.SideTeam, Price: -150,
-			},
-			{
-				EventID: "evt-primary", Book: "draftkings", MarketType: odds.MarketTotal,
-				Side: odds.SideOver, Line: new(45.5), Price: -108,
-			},
+func primaryOdds(game db.Game) *oddsync.MemoryProvider {
+	events := []odds.Event{{
+		ID: "evt-primary", HomeTeam: game.HomeName, AwayTeam: game.AwayName,
+		CommenceTime: game.Kickoff,
+	}}
+	lines := []odds.Line{
+		{
+			EventID: "evt-primary", Book: "fanduel", MarketType: odds.MarketML,
+			Team: game.HomeName, Side: odds.SideTeam, Price: -155,
+			Link: "https://sportsbook.fanduel.com/buf", Sid: "fd-buf", EventSid: "fd-event",
 		},
-		lineCredits: odds.Credits{Remaining: 397},
+		{
+			EventID: "evt-primary", Book: "draftkings", MarketType: odds.MarketML,
+			Team: game.HomeName, Side: odds.SideTeam, Price: -150,
+		},
+		{
+			EventID: "evt-primary", Book: "draftkings", MarketType: odds.MarketTotal,
+			Side: odds.SideOver, Line: new(45.5), Price: -108,
+		},
 	}
+	p := &oddsync.MemoryProvider{
+		EventsData: events,
+		LinesData:  lines,
+		Credits:    odds.Credits{Remaining: 400},
+	}
+	p.OnLines = func(context.Context) ([]odds.Line, odds.Credits, error) {
+		return p.LinesData, odds.Credits{Remaining: 397}, p.LinesErr
+	}
+	return p
 }
 
 // secondaryOdds is The Odds API board, carrying DraftKings links, a different
 // total number, and a book Parlay API did not quote.
-func secondaryOdds(game db.Game) *fakeLines {
-	return &fakeLines{
-		events: []odds.Event{{
-			ID: "evt-secondary", HomeTeam: game.HomeName, AwayTeam: game.AwayName,
-			CommenceTime: game.Kickoff,
-		}},
-		eventsCredits: odds.Credits{Remaining: 320},
-		lines: []odds.Line{
-			{
-				EventID: "evt-secondary", Book: "draftkings", MarketType: odds.MarketML,
-				Team: game.HomeName, Side: odds.SideTeam, Price: -148,
-				Link: "https://sportsbook.draftkings.com/?outcomes=dk-buf", Sid: "dk-buf",
-				EventSid: "34118128",
-			},
-			{
-				EventID: "evt-secondary", Book: "draftkings", MarketType: odds.MarketTotal,
-				Side: odds.SideOver, Line: new(46.0), Price: -105,
-				Link: "https://sportsbook.draftkings.com/?outcomes=dk-over", Sid: "dk-over",
-				EventSid: "34118128",
-			},
-			{
-				EventID: "evt-secondary", Book: "fanduel", MarketType: odds.MarketML,
-				Team: game.HomeName, Side: odds.SideTeam, Price: -160,
-				Link: "https://sportsbook.fanduel.com/other", Sid: "fd-other", EventSid: "fd-event",
-			},
-			{
-				EventID: "evt-secondary", Book: "betmgm", MarketType: odds.MarketML,
-				Team: game.AwayName, Side: odds.SideTeam, Price: 130,
-				Link: "https://sports.betmgm.com/mia", Sid: "mgm-mia", EventSid: "mgm-event",
-			},
+func secondaryOdds(game db.Game) *oddsync.MemoryProvider {
+	events := []odds.Event{{
+		ID: "evt-secondary", HomeTeam: game.HomeName, AwayTeam: game.AwayName,
+		CommenceTime: game.Kickoff,
+	}}
+	lines := []odds.Line{
+		{
+			EventID: "evt-secondary", Book: "draftkings", MarketType: odds.MarketML,
+			Team: game.HomeName, Side: odds.SideTeam, Price: -148,
+			Link: "https://sportsbook.draftkings.com/?outcomes=dk-buf", Sid: "dk-buf",
+			EventSid: "34118128",
 		},
-		lineCredits: odds.Credits{Remaining: 317},
+		{
+			EventID: "evt-secondary", Book: "draftkings", MarketType: odds.MarketTotal,
+			Side: odds.SideOver, Line: new(46.0), Price: -105,
+			Link: "https://sportsbook.draftkings.com/?outcomes=dk-over", Sid: "dk-over",
+			EventSid: "34118128",
+		},
+		{
+			EventID: "evt-secondary", Book: "fanduel", MarketType: odds.MarketML,
+			Team: game.HomeName, Side: odds.SideTeam, Price: -160,
+			Link: "https://sportsbook.fanduel.com/other", Sid: "fd-other", EventSid: "fd-event",
+		},
+		{
+			EventID: "evt-secondary", Book: "betmgm", MarketType: odds.MarketML,
+			Team: game.AwayName, Side: odds.SideTeam, Price: 130,
+			Link: "https://sports.betmgm.com/mia", Sid: "mgm-mia", EventSid: "mgm-event",
+		},
 	}
+	p := &oddsync.MemoryProvider{
+		EventsData: events,
+		LinesData:  lines,
+		Credits:    odds.Credits{Remaining: 320},
+	}
+	p.OnLines = func(context.Context) ([]odds.Line, odds.Credits, error) {
+		return p.LinesData, odds.Credits{Remaining: 317}, p.LinesErr
+	}
+	return p
 }
 
 func TestMergeOddsEnrichesUnlinkedRowsAndKeepsLinkedPrimary(t *testing.T) {
@@ -199,16 +209,15 @@ func TestSyncOddsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 	fallback := secondaryOdds(game)
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primary, nil),
-		FallbackOdds: adaptFallback(fallback, nil),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Logger:       zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Zero(t, fallback.eventsCalls, "healthy primary skips The Odds API events")
-	assert.Zero(t, fallback.lineCalls, "healthy primary skips The Odds API lines")
+	assert.Empty(t, fallback.Calls, "healthy primary skips The Odds API")
 
 	stored, err := store.GameByID(t.Context(), game.ID)
 	require.NoError(t, err)
@@ -301,20 +310,20 @@ func TestSyncOddsSkipsFallbackBelowTheOddsAPIFallbackFloor(t *testing.T) {
 	now := novemberTime(7, 11, 0)
 	store, game := oddsTestStore(t, now)
 	primary := primaryOdds(game)
-	primary.eventsCredits = odds.Credits{Remaining: OddsLinesFloor - 1}
+	primary.Credits = odds.Credits{Remaining: OddsLinesFloor - 1}
 	fallback := secondaryOdds(game)
-	fallback.eventsCredits = odds.Credits{Remaining: TheOddsAPIFallbackFloor - 1}
+	fallback.Credits = odds.Credits{Remaining: TheOddsAPIFallbackFloor - 1}
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primary, nil),
-		FallbackOdds: adaptFallback(fallback, nil),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Logger:       zerolog.Nop(),
 	})
 
 	_, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
-	assert.Zero(t, primary.lineCalls, "primary stays under its floor")
-	assert.Zero(t, fallback.lineCalls, "fallback waits for a healthy reserve")
+	assert.NotContains(t, primary.Calls, "Lines", "primary stays under its floor")
+	assert.NotContains(t, fallback.Calls, "Lines", "fallback waits for a healthy reserve")
 
 	rows, err := store.OddsForGame(t.Context(), game.ID)
 	require.NoError(t, err)
@@ -334,21 +343,21 @@ func TestSyncOddsFallsBackBelowTheParlayCreditFloor(t *testing.T) {
 	now := novemberTime(7, 11, 0)
 	store, game := oddsTestStore(t, now)
 	primary := primaryOdds(game)
-	primary.eventsCredits = odds.Credits{Remaining: OddsLinesFloor - 1}
+	primary.Credits = odds.Credits{Remaining: OddsLinesFloor - 1}
 	fallback := secondaryOdds(game)
-	fallback.eventsCredits = odds.Credits{Remaining: TheOddsAPIFallbackFloor + 55}
+	fallback.Credits = odds.Credits{Remaining: TheOddsAPIFallbackFloor + 55}
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primary, nil),
-		FallbackOdds: adaptFallback(fallback, nil),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Logger:       zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Zero(t, primary.lineCalls, "the primary stays under its floor")
-	assert.Equal(t, 1, fallback.lineCalls, "the fallback buys the week's lines")
+	assert.NotContains(t, primary.Calls, "Lines", "the primary stays under its floor")
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Lines"), "the fallback buys the week's lines")
 
 	stored, err := store.GameByID(t.Context(), game.ID)
 	require.NoError(t, err)
@@ -386,11 +395,11 @@ func TestSyncOddsCommitsPrimaryWhenFallbackFails(t *testing.T) {
 			store, game := oddsTestStore(t, now)
 			primary := primaryOdds(game)
 			fallback := secondaryOdds(game)
-			fallback.eventsErr = fallbackErr
+			fallback.EventsErr = fallbackErr
 			service := New(Deps{
 				Store:        store,
-				PrimaryOdds:  adaptPrimary(primary, nil),
-				FallbackOdds: adaptFallback(fallback, nil),
+				PrimaryOdds:  primary,
+				FallbackOdds: fallback,
 				Logger:       zerolog.Nop(),
 			})
 
@@ -428,7 +437,7 @@ func TestSyncOddsCommitsFallbackWhenPrimaryFails(t *testing.T) {
 			require.NoError(t, err)
 
 			primary := primaryOdds(game)
-			primary.eventsErr = primaryErr
+			primary.EventsErr = primaryErr
 			fallback := secondaryOdds(game)
 
 			// A known balance should survive a sync that never reached the
@@ -438,8 +447,8 @@ func TestSyncOddsCommitsFallbackWhenPrimaryFails(t *testing.T) {
 
 			service := New(Deps{
 				Store:        store,
-				PrimaryOdds:  adaptPrimary(primary, nil),
-				FallbackOdds: adaptFallback(fallback, nil),
+				PrimaryOdds:  primary,
+				FallbackOdds: fallback,
 				Logger:       zerolog.Nop(),
 			})
 
@@ -471,13 +480,13 @@ func TestSyncOddsReturnsTheErrorWhenEveryConfiguredProviderFails(t *testing.T) {
 	now := novemberTime(7, 11, 0)
 	store, game := oddsTestStore(t, now)
 	primary := primaryOdds(game)
-	primary.eventsErr = errors.New("primary is down")
+	primary.EventsErr = errors.New("primary is down")
 	fallback := secondaryOdds(game)
-	fallback.eventsErr = errors.New("fallback is down")
+	fallback.EventsErr = errors.New("fallback is down")
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primary, nil),
-		FallbackOdds: adaptFallback(fallback, nil),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Logger:       zerolog.Nop(),
 	})
 
@@ -501,11 +510,11 @@ func TestSyncOddsReturnsErrNoAPIKeyWhenEveryProviderIsDisabled(t *testing.T) {
 	_, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.ErrorIs(t, err, odds.ErrNoAPIKey)
 
-	disabled := &fakeLines{eventsErr: odds.ErrNoAPIKey}
+	disabled := &oddsync.MemoryProvider{EventsErr: odds.ErrNoAPIKey}
 	service = New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(disabled, nil),
-		FallbackOdds: adaptFallback(disabled, nil),
+		PrimaryOdds:  disabled,
+		FallbackOdds: disabled,
 		Logger:       zerolog.Nop(),
 	})
 	_, err = service.syncOdds(t.Context(), []db.Game{game}, now)

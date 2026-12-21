@@ -13,94 +13,8 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
-
-type scopedLineReq struct {
-	markets    []string
-	bookmakers []string
-}
-
-type blockingLinesClient struct {
-	events        []odds.Event
-	eventsCredits odds.Credits
-	lines         []odds.Line
-	lineCredits   odds.Credits
-
-	eventsCalls atomic.Int32
-	calls       atomic.Int32
-	scopedCalls atomic.Int32
-	mu          sync.Mutex
-	lineReqs    []scopedLineReq
-	started     chan struct{}
-	release     chan struct{}
-	once        sync.Once
-}
-
-func (c *blockingLinesClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	c.eventsCalls.Add(1)
-	return c.events, c.eventsCredits, nil
-}
-
-func (c *blockingLinesClient) Lines(ctx context.Context) ([]odds.Line, odds.Credits, error) {
-	c.calls.Add(1)
-	if c.started != nil {
-		c.once.Do(func() { close(c.started) })
-	}
-	if c.release != nil {
-		select {
-		case <-c.release:
-		case <-ctx.Done():
-			return nil, odds.Credits{}, ctx.Err()
-		}
-	}
-	return c.lines, c.lineCredits, nil
-}
-
-func (c *blockingLinesClient) LinesForMarkets(
-	ctx context.Context,
-	markets []string,
-	bookmakers []string,
-) ([]odds.Line, odds.Credits, error) {
-	c.mu.Lock()
-	c.lineReqs = append(c.lineReqs, scopedLineReq{
-		markets:    append([]string(nil), markets...),
-		bookmakers: append([]string(nil), bookmakers...),
-	})
-	c.mu.Unlock()
-	c.scopedCalls.Add(1)
-	return c.Lines(ctx)
-}
-
-type blockingPropsClient struct {
-	events        []odds.Event
-	eventsCredits odds.Credits
-	props         map[string][]odds.Prop
-	propsCredits  odds.Credits
-
-	calls   atomic.Int32
-	started chan struct{}
-	release chan struct{}
-	once    sync.Once
-}
-
-func (c *blockingPropsClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return c.events, c.eventsCredits, nil
-}
-
-func (c *blockingPropsClient) Props(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-	c.calls.Add(1)
-	if c.started != nil {
-		c.once.Do(func() { close(c.started) })
-	}
-	if c.release != nil {
-		select {
-		case <-c.release:
-		case <-ctx.Done():
-			return nil, odds.Credits{}, ctx.Err()
-		}
-	}
-	return c.props[eventID], c.propsCredits, nil
-}
 
 func TestSyncPickLinesCadenceAndGuards(t *testing.T) {
 	t.Parallel()
@@ -109,69 +23,74 @@ func TestSyncPickLinesCadenceAndGuards(t *testing.T) {
 	kickoff := novemberTime(8, 13, 0)
 	game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-	lines := &blockingLinesClient{
-		events: []odds.Event{{
+	var lineCalls atomic.Int32
+	lineData := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketSpread,
+		Side:       odds.SideTeam,
+		Team:       "Buffalo Bills",
+		Line:       new(-3.5),
+		Price:      -110,
+	}}
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 			CommenceTime: kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketSpread,
-			Side:       odds.SideTeam,
-			Team:       "Buffalo Bills",
-			Line:       new(-3.5),
-			Price:      -110,
-		}},
-		lineCredits: odds.Credits{Remaining: 397},
+		LinesData: lineData,
+		Credits:   odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			lineCalls.Add(1)
+			return lineData, odds.Credits{Remaining: 397}, nil
+		},
 	}
 
 	// Wednesday: 2h window.
 	clock := &fakeClock{now: novemberTime(4, 12, 0)}
 	svc := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(lines, nil),
+		PrimaryOdds: lines,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
 
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(1), lines.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
 
 	// 1h59m later on Wednesday: still fresh.
 	clock.Advance(2*time.Hour - time.Minute)
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(1), lines.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
 
 	// At 2h on Wednesday: stale, fetches again.
 	clock.Advance(time.Minute)
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(2), lines.calls.Load())
+	assert.Equal(t, int32(2), lineCalls.Load())
 
 	// Sunday before kickoff: 15m window.
 	clock.mu.Lock()
 	clock.now = novemberTime(8, 10, 0)
 	clock.mu.Unlock()
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(3), lines.calls.Load())
+	assert.Equal(t, int32(3), lineCalls.Load())
 
 	clock.Advance(14 * time.Minute)
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(3), lines.calls.Load())
+	assert.Equal(t, int32(3), lineCalls.Load())
 
 	clock.Advance(time.Minute)
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(4), lines.calls.Load())
+	assert.Equal(t, int32(4), lineCalls.Load())
 
 	// After kickoff: skipped.
 	clock.mu.Lock()
 	clock.now = kickoff.Add(5 * time.Minute)
 	clock.mu.Unlock()
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(4), lines.calls.Load())
+	assert.Equal(t, int32(4), lineCalls.Load())
 }
 
 func TestSyncPickGameRefreshesPropsAndSkipsKickedOff(t *testing.T) {
@@ -181,82 +100,88 @@ func TestSyncPickGameRefreshesPropsAndSkipsKickedOff(t *testing.T) {
 	kickoff := novemberTime(8, 13, 0)
 	game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-	lines := &blockingLinesClient{
-		events: []odds.Event{{
+	var lineCalls, propCalls atomic.Int32
+	lineData := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketSpread,
+		Side:       odds.SideTeam,
+		Team:       "Buffalo Bills",
+		Line:       new(-3.5),
+		Price:      -110,
+	}}
+	propData := map[string][]odds.Prop{
+		"evt-401": {{
+			EventID:    "evt-401",
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(255.5),
+			Price:      -115,
+		}},
+	}
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 			CommenceTime: kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketSpread,
-			Side:       odds.SideTeam,
-			Team:       "Buffalo Bills",
-			Line:       new(-3.5),
-			Price:      -110,
-		}},
-		lineCredits: odds.Credits{Remaining: 397},
-	}
-	props := &blockingPropsClient{
-		eventsCredits: odds.Credits{Remaining: 400},
-		props: map[string][]odds.Prop{
-			"evt-401": {{
-				EventID:    "evt-401",
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(255.5),
-				Price:      -115,
-			}},
+		LinesData:    lineData,
+		PropsByEvent: propData,
+		Credits:      odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			lineCalls.Add(1)
+			return lineData, odds.Credits{Remaining: 397}, nil
 		},
-		propsCredits: odds.Credits{Remaining: 394},
+		OnProps: func(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			propCalls.Add(1)
+			return propData[eventID], odds.Credits{Remaining: 394}, nil
+		},
 	}
 
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	svc := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(lines, props),
+		PrimaryOdds: primary,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
 
 	// First SyncPickGame syncs lines (populating odds_event_id) and props.
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(1), lines.calls.Load())
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// Repeated calls (e.g., search typing) within 15m/30m make 0 extra API calls.
 	clock.Advance(10 * time.Minute)
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(1), lines.calls.Load())
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// At 15m, lines refresh (15m game-day window) while props stay fresh (<30m).
 	clock.Advance(5 * time.Minute)
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(2), lines.calls.Load())
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(2), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// At 30m, props refresh (30m game-day window) too.
 	clock.Advance(15 * time.Minute)
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(3), lines.calls.Load())
-	assert.Equal(t, int32(2), props.calls.Load())
+	assert.Equal(t, int32(3), lineCalls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 
 	// Mismatched weekID skips props.
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID+99, game.ID))
-	assert.Equal(t, int32(2), props.calls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 
 	// After kickoff, props are skipped.
 	clock.mu.Lock()
 	clock.now = kickoff.Add(time.Minute)
 	clock.mu.Unlock()
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(2), props.calls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 }
 
 func TestForcePickRefreshCooldown(t *testing.T) {
@@ -266,83 +191,89 @@ func TestForcePickRefreshCooldown(t *testing.T) {
 	kickoff := novemberTime(8, 13, 0)
 	game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-	lines := &blockingLinesClient{
-		events: []odds.Event{{
+	var lineCalls, propCalls atomic.Int32
+	lineData := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketSpread,
+		Side:       odds.SideTeam,
+		Team:       "Buffalo Bills",
+		Line:       new(-3.5),
+		Price:      -110,
+	}}
+	propData := map[string][]odds.Prop{
+		"evt-401": {{
+			EventID:    "evt-401",
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(255.5),
+			Price:      -115,
+		}},
+	}
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 			CommenceTime: kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketSpread,
-			Side:       odds.SideTeam,
-			Team:       "Buffalo Bills",
-			Line:       new(-3.5),
-			Price:      -110,
-		}},
-		lineCredits: odds.Credits{Remaining: 397},
-	}
-	props := &blockingPropsClient{
-		eventsCredits: odds.Credits{Remaining: 400},
-		props: map[string][]odds.Prop{
-			"evt-401": {{
-				EventID:    "evt-401",
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(255.5),
-				Price:      -115,
-			}},
+		LinesData:    lineData,
+		PropsByEvent: propData,
+		Credits:      odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			lineCalls.Add(1)
+			return lineData, odds.Credits{Remaining: 397}, nil
 		},
-		propsCredits: odds.Credits{Remaining: 394},
+		OnProps: func(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			propCalls.Add(1)
+			return propData[eventID], odds.Credits{Remaining: 394}, nil
+		},
 	}
 
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	svc := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(lines, props),
+		PrimaryOdds: primary,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
 
 	// Initial pick-board load syncs lines only.
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
-	assert.Equal(t, int32(1), lines.calls.Load())
-	assert.Equal(t, int32(0), props.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(0), propCalls.Load())
 
 	// Immediate ForcePickRefresh with gameID: lines are in 2m cooldown, props are never fetched so they run.
 	clock.Advance(30 * time.Second)
 	require.NoError(t, svc.ForcePickRefresh(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(1), lines.calls.Load())
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// Double-click 10 seconds later: both lines and props are inside 2m cooldown.
 	clock.Advance(10 * time.Second)
 	require.NoError(t, svc.ForcePickRefresh(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(1), lines.calls.Load())
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// At 2m after initial lines fetch (1m30s after props fetch): lines refresh, props still in cooldown.
 	clock.Advance(80 * time.Second)
 	require.NoError(t, svc.ForcePickRefresh(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(2), lines.calls.Load())
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(2), lineCalls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 
 	// 30s later (2m after props fetch): props refresh, lines in cooldown.
 	clock.Advance(30 * time.Second)
 	require.NoError(t, svc.ForcePickRefresh(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(2), lines.calls.Load())
-	assert.Equal(t, int32(2), props.calls.Load())
+	assert.Equal(t, int32(2), lineCalls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 
 	// With empty gameID after 2m: refreshes lines only.
 	clock.Advance(2 * time.Minute)
 	require.NoError(t, svc.ForcePickRefresh(t.Context(), game.WeekID, ""))
-	assert.Equal(t, int32(3), lines.calls.Load())
-	assert.Equal(t, int32(2), props.calls.Load())
+	assert.Equal(t, int32(3), lineCalls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 }
 
 func TestPickSyncSingleFlight(t *testing.T) {
@@ -355,21 +286,32 @@ func TestPickSyncSingleFlight(t *testing.T) {
 		kickoff := novemberTime(8, 13, 0)
 		game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-		lines := &blockingLinesClient{
-			events: []odds.Event{{
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
+		var lineCalls atomic.Int32
+		lines := &oddsync.MemoryProvider{
+			EventsData: []odds.Event{{
 				ID:           "evt-401",
 				HomeTeam:     "Buffalo Bills",
 				AwayTeam:     "Miami Dolphins",
 				CommenceTime: kickoff,
 			}},
-			eventsCredits: odds.Credits{Remaining: 400},
-			lineCredits:   odds.Credits{Remaining: 397},
-			started:       make(chan struct{}),
-			release:       make(chan struct{}),
+			Credits: odds.Credits{Remaining: 400},
+			OnLines: func(ctx context.Context) ([]odds.Line, odds.Credits, error) {
+				lineCalls.Add(1)
+				once.Do(func() { close(started) })
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return nil, odds.Credits{}, ctx.Err()
+				}
+				return nil, odds.Credits{Remaining: 397}, nil
+			},
 		}
 		svc := New(Deps{
 			Store:       store,
-			PrimaryOdds: adaptPrimary(lines, nil),
+			PrimaryOdds: lines,
 			Now:         func() time.Time { return novemberTime(8, 10, 0) },
 			Logger:      zerolog.Nop(),
 		})
@@ -383,15 +325,15 @@ func TestPickSyncSingleFlight(t *testing.T) {
 			})
 		}
 
-		<-lines.started
-		close(lines.release)
+		<-started
+		close(release)
 		wg.Wait()
 		close(errs)
 
 		for err := range errs {
 			require.NoError(t, err)
 		}
-		assert.Equal(t, int32(1), lines.calls.Load())
+		assert.Equal(t, int32(1), lineCalls.Load())
 	})
 
 	t.Run("SyncPickGame coalesces concurrent callers", func(t *testing.T) {
@@ -404,14 +346,25 @@ func TestPickSyncSingleFlight(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, novemberTime(8, 9, 55), new(400)))
 
-		props := &blockingPropsClient{
-			propsCredits: odds.Credits{Remaining: 397},
-			started:      make(chan struct{}),
-			release:      make(chan struct{}),
+		started := make(chan struct{})
+		release := make(chan struct{})
+		var once sync.Once
+		var propCalls atomic.Int32
+		props := &oddsync.MemoryProvider{
+			OnProps: func(ctx context.Context, _ string) ([]odds.Prop, odds.Credits, error) {
+				propCalls.Add(1)
+				once.Do(func() { close(started) })
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return nil, odds.Credits{}, ctx.Err()
+				}
+				return nil, odds.Credits{Remaining: 397}, nil
+			},
 		}
 		svc := New(Deps{
 			Store:       store,
-			PrimaryOdds: adaptPrimary(nil, props),
+			PrimaryOdds: props,
 			Now:         func() time.Time { return novemberTime(8, 10, 0) },
 			Logger:      zerolog.Nop(),
 		})
@@ -425,15 +378,15 @@ func TestPickSyncSingleFlight(t *testing.T) {
 			})
 		}
 
-		<-props.started
-		close(props.release)
+		<-started
+		close(release)
 		wg.Wait()
 		close(errs)
 
 		for err := range errs {
 			require.NoError(t, err)
 		}
-		assert.Equal(t, int32(1), props.calls.Load())
+		assert.Equal(t, int32(1), propCalls.Load())
 	})
 
 	t.Run("ForcePickRefresh coalesces concurrent callers", func(t *testing.T) {
@@ -443,26 +396,44 @@ func TestPickSyncSingleFlight(t *testing.T) {
 		kickoff := novemberTime(8, 13, 0)
 		game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-		lines := &blockingLinesClient{
-			events: []odds.Event{{
+		linesStarted := make(chan struct{})
+		linesRelease := make(chan struct{})
+		propsStarted := make(chan struct{})
+		propsRelease := make(chan struct{})
+		var linesOnce, propsOnce sync.Once
+		var lineCalls, propCalls atomic.Int32
+		primary := &oddsync.MemoryProvider{
+			EventsData: []odds.Event{{
 				ID:           "evt-401",
 				HomeTeam:     "Buffalo Bills",
 				AwayTeam:     "Miami Dolphins",
 				CommenceTime: kickoff,
 			}},
-			eventsCredits: odds.Credits{Remaining: 400},
-			lineCredits:   odds.Credits{Remaining: 397},
-			started:       make(chan struct{}),
-			release:       make(chan struct{}),
-		}
-		props := &blockingPropsClient{
-			propsCredits: odds.Credits{Remaining: 394},
-			started:      make(chan struct{}),
-			release:      make(chan struct{}),
+			Credits: odds.Credits{Remaining: 400},
+			OnLines: func(ctx context.Context) ([]odds.Line, odds.Credits, error) {
+				lineCalls.Add(1)
+				linesOnce.Do(func() { close(linesStarted) })
+				select {
+				case <-linesRelease:
+				case <-ctx.Done():
+					return nil, odds.Credits{}, ctx.Err()
+				}
+				return nil, odds.Credits{Remaining: 397}, nil
+			},
+			OnProps: func(ctx context.Context, _ string) ([]odds.Prop, odds.Credits, error) {
+				propCalls.Add(1)
+				propsOnce.Do(func() { close(propsStarted) })
+				select {
+				case <-propsRelease:
+				case <-ctx.Done():
+					return nil, odds.Credits{}, ctx.Err()
+				}
+				return nil, odds.Credits{Remaining: 394}, nil
+			},
 		}
 		svc := New(Deps{
 			Store:       store,
-			PrimaryOdds: adaptPrimary(lines, props),
+			PrimaryOdds: primary,
 			Now:         func() time.Time { return novemberTime(8, 10, 0) },
 			Logger:      zerolog.Nop(),
 		})
@@ -476,18 +447,18 @@ func TestPickSyncSingleFlight(t *testing.T) {
 			})
 		}
 
-		<-lines.started
-		close(lines.release)
-		<-props.started
-		close(props.release)
+		<-linesStarted
+		close(linesRelease)
+		<-propsStarted
+		close(propsRelease)
 		wg.Wait()
 		close(errs)
 
 		for err := range errs {
 			require.NoError(t, err)
 		}
-		assert.Equal(t, int32(1), lines.calls.Load())
-		assert.Equal(t, int32(1), props.calls.Load())
+		assert.Equal(t, int32(1), lineCalls.Load())
+		assert.Equal(t, int32(1), propCalls.Load())
 	})
 }
 
@@ -509,31 +480,43 @@ func TestKickPickLinesAsyncSingleFlightAndPublish(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	lines := &blockingLinesClient{
-		events: []odds.Event{{
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var lineCalls atomic.Int32
+	lineData := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketSpread,
+		Side:       odds.SideTeam,
+		Team:       "Buffalo Bills",
+		Line:       new(-3.5),
+		Price:      -110,
+	}}
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 			CommenceTime: kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketSpread,
-			Side:       odds.SideTeam,
-			Team:       "Buffalo Bills",
-			Line:       new(-3.5),
-			Price:      -110,
-		}},
-		lineCredits: odds.Credits{Remaining: 397},
-		started:     make(chan struct{}),
-		release:     make(chan struct{}),
+		LinesData: lineData,
+		Credits:   odds.Credits{Remaining: 400},
+		OnLines: func(ctx context.Context) ([]odds.Line, odds.Credits, error) {
+			lineCalls.Add(1)
+			once.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, odds.Credits{}, ctx.Err()
+			}
+			return lineData, odds.Credits{Remaining: 397}, nil
+		},
 	}
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(lines, nil),
+		PrimaryOdds: lines,
 		Publisher:   publisher,
 		Now:         func() time.Time { return novemberTime(8, 10, 0) },
 		Logger:      zerolog.Nop(),
@@ -548,20 +531,20 @@ func TestKickPickLinesAsyncSingleFlightAndPublish(t *testing.T) {
 	}
 
 	// Upstream fetch should be in flight without blocking KickPickLines.
-	<-lines.started
+	<-started
 	assert.Empty(t, publisher.seen())
 
-	close(lines.release)
+	close(release)
 	svc.wait()
 
-	assert.Equal(t, int32(1), lines.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
 	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
 
 	// Calling KickPickLines after Shutdown does not start new work.
 	require.NoError(t, svc.Shutdown(t.Context()))
 	svc.KickPickLines(t.Context(), week.ID)
 	svc.wait()
-	assert.Equal(t, int32(1), lines.calls.Load())
+	assert.Equal(t, int32(1), lineCalls.Load())
 }
 
 func TestKickPickGameAsyncSingleFlightAndPublish(t *testing.T) {
@@ -587,27 +570,42 @@ func TestKickPickGameAsyncSingleFlightAndPublish(t *testing.T) {
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, clock.Now().Add(-time.Minute), new(400)))
 
-	props := &blockingPropsClient{
-		eventsCredits: odds.Credits{Remaining: 400},
-		props: map[string][]odds.Prop{
-			"evt-401": {{
-				EventID:    "evt-401",
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(265.5),
-				Price:      -115,
-			}},
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var propCalls atomic.Int32
+	var propMu sync.Mutex
+	propData := map[string][]odds.Prop{
+		"evt-401": {{
+			EventID:    "evt-401",
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(265.5),
+			Price:      -115,
+		}},
+	}
+	props := &oddsync.MemoryProvider{
+		Credits: odds.Credits{Remaining: 400},
+		OnProps: func(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			propCalls.Add(1)
+			once.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, odds.Credits{}, ctx.Err()
+			}
+			propMu.Lock()
+			rows := propData[eventID]
+			propMu.Unlock()
+			return rows, odds.Credits{Remaining: 397}, nil
 		},
-		propsCredits: odds.Credits{Remaining: 397},
-		started:      make(chan struct{}),
-		release:      make(chan struct{}),
 	}
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(nil, props),
+		PrimaryOdds: props,
 		Publisher:   publisher,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
@@ -619,23 +617,25 @@ func TestKickPickGameAsyncSingleFlightAndPublish(t *testing.T) {
 		cancel()
 	}
 
-	<-props.started
+	<-started
 	assert.Empty(t, publisher.seen())
 
-	close(props.release)
+	close(release)
 	svc.wait()
 
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
 
 	// Subsequent stale refresh with no prop rows does not republish.
 	publisher.reset()
-	props.props = nil
+	propMu.Lock()
+	propData = nil
+	propMu.Unlock()
 	clock.Advance(31 * time.Minute)
 	svc.KickPickGame(t.Context(), week.ID, game.ID)
 	svc.wait()
 
-	assert.Equal(t, int32(2), props.calls.Load())
+	assert.Equal(t, int32(2), propCalls.Load())
 	assert.Empty(t, publisher.seen())
 }
 
@@ -662,27 +662,38 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, clock.Now().Add(-time.Minute), new(400)))
 
-	props := &blockingPropsClient{
-		eventsCredits: odds.Credits{Remaining: 400},
-		props: map[string][]odds.Prop{
-			"evt-402": {{
-				EventID:    "evt-402",
-				Book:       "draftkings",
-				MarketType: odds.MarketPassYds,
-				PlayerName: "Josh Allen",
-				Side:       odds.SideOver,
-				Line:       new(265.5),
-				Price:      -115,
-			}},
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	var propCalls atomic.Int32
+	propData := map[string][]odds.Prop{
+		"evt-402": {{
+			EventID:    "evt-402",
+			Book:       "draftkings",
+			MarketType: odds.MarketPassYds,
+			PlayerName: "Josh Allen",
+			Side:       odds.SideOver,
+			Line:       new(265.5),
+			Price:      -115,
+		}},
+	}
+	props := &oddsync.MemoryProvider{
+		Credits: odds.Credits{Remaining: 400},
+		OnProps: func(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+			propCalls.Add(1)
+			once.Do(func() { close(started) })
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil, odds.Credits{}, ctx.Err()
+			}
+			return propData[eventID], odds.Credits{Remaining: 397}, nil
 		},
-		propsCredits: odds.Credits{Remaining: 397},
-		started:      make(chan struct{}),
-		release:      make(chan struct{}),
 	}
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(nil, props),
+		PrimaryOdds: props,
 		Publisher:   publisher,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
@@ -691,7 +702,7 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 	// Empty game ID is a safe no-op.
 	svc.KickGameProps(t.Context(), "")
 	svc.wait()
-	assert.Zero(t, props.calls.Load())
+	assert.Zero(t, propCalls.Load())
 	assert.Empty(t, publisher.seen())
 
 	// Four concurrent callers with cancelled contexts coalesce into one fetch
@@ -702,13 +713,13 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 		cancel()
 	}
 
-	<-props.started
+	<-started
 	assert.Empty(t, publisher.seen())
 
-	close(props.release)
+	close(release)
 	svc.wait()
 
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
 
 	// Fresh props still publish board-updated without refetching upstream.
@@ -716,7 +727,7 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 	svc.KickGameProps(t.Context(), game.ID)
 	svc.wait()
 
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
 
 	// Calling KickGameProps after Shutdown starts no new work.
@@ -725,7 +736,7 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 	require.NoError(t, svc.Shutdown(t.Context()))
 	svc.KickGameProps(t.Context(), game.ID)
 	svc.wait()
-	assert.Equal(t, int32(1), props.calls.Load())
+	assert.Equal(t, int32(1), propCalls.Load())
 	assert.Empty(t, publisher.seen())
 }
 
@@ -769,16 +780,15 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenPrefilledPropsAreFresh(t *testing.T) {
 		return tx.RecordSync(t.Context(), OddsPropsSource(game.ID), t0, nil)
 	}))
 
-	props := &blockingPropsClient{}
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{}
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "toa-401",
 			CommenceTime: kickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 250},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {{
 				EventID:    "toa-401",
 				Book:       "draftkings",
@@ -792,13 +802,13 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenPrefilledPropsAreFresh(t *testing.T) {
 				EventSid:   "dk-evt-401",
 			}},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 249},
+		Credits: odds.Credits{Remaining: 250},
 	}
 
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(nil, props),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -807,9 +817,8 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenPrefilledPropsAreFresh(t *testing.T) {
 	// to either Parlay API or The Odds API.
 	clock.Advance(5 * time.Minute)
 	require.NoError(t, svc.SyncGameProps(t.Context(), game.ID))
-	assert.Equal(t, int32(0), props.calls.Load())
-	assert.Equal(t, 0, fallbackProps.eventsCalls)
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls)
+	assert.Empty(t, primary.Calls)
+	assert.Empty(t, fallback.Calls)
 
 	_, err := store.SyncState(t.Context(), OddsPropsEnrichSource(game.ID))
 	require.ErrorIs(t, err, db.ErrSyncStateNotFound)
@@ -822,44 +831,37 @@ func TestSyncOddsPropsRecordsEnrichFreshnessWhenFallbackBought(t *testing.T) {
 	kickoff := novemberTime(8, 13, 0)
 	game := setupTestGame(t, store, kickoff, db.GameScheduled)
 
-	lines := &blockingLinesClient{
-		events: []odds.Event{{
-			ID:           "evt-401",
-			HomeTeam:     "Buffalo Bills",
-			AwayTeam:     "Miami Dolphins",
-			CommenceTime: kickoff,
-		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketSpread,
-			Side:       odds.SideTeam,
-			Team:       "Buffalo Bills",
-			Line:       new(-3.5),
-			Price:      -110,
-		}},
-		lineCredits: odds.Credits{Remaining: OddsPropsFloor - 1},
-	}
+	lineData := []odds.Line{{
+		EventID:    "evt-401",
+		Book:       "draftkings",
+		MarketType: odds.MarketSpread,
+		Side:       odds.SideTeam,
+		Team:       "Buffalo Bills",
+		Line:       new(-3.5),
+		Price:      -110,
+	}}
 	// Parlay sits below OddsPropsFloor so SyncPickGame falls back to The Odds API.
-	props := &blockingPropsClient{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 			CommenceTime: kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: OddsPropsFloor - 1},
+		LinesData: lineData,
+		Credits:   odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			return lineData, odds.Credits{Remaining: OddsPropsFloor - 1}, nil
+		},
 	}
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "toa-401",
 			CommenceTime: kickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 250},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {{
 				EventID:    "toa-401",
 				Book:       "draftkings",
@@ -873,21 +875,21 @@ func TestSyncOddsPropsRecordsEnrichFreshnessWhenFallbackBought(t *testing.T) {
 				EventSid:   "dk-evt-401",
 			}},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 249},
+		Credits: odds.Credits{Remaining: 250},
 	}
 
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(lines, props),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
 
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, int32(0), props.calls.Load())
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
+	assert.NotContains(t, primary.Calls, "Props")
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventProps"))
 
 	enrichState, err := store.SyncState(t.Context(), OddsPropsEnrichSource(game.ID))
 	require.NoError(t, err)
@@ -896,7 +898,7 @@ func TestSyncOddsPropsRecordsEnrichFreshnessWhenFallbackBought(t *testing.T) {
 	// Subsequent call within freshness window does not re-run enrichment.
 	clock.Advance(5 * time.Minute)
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventProps"))
 }
 
 func TestKickSlipExportEnrich(t *testing.T) {
@@ -1047,9 +1049,9 @@ func TestKickSlipExportEnrich(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
-	props := &blockingPropsClient{}
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{
+	primary := &oddsync.MemoryProvider{}
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{
 				ID:           "toa-101",
 				CommenceTime: unlinkedGame.Kickoff,
@@ -1069,8 +1071,7 @@ func TestKickSlipExportEnrich(t *testing.T) {
 				AwayTeam:     "Cincinnati Bengals",
 			},
 		},
-		eventsCredits: odds.Credits{Remaining: 300},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-101": {
 				{
 					EventID:    "toa-101",
@@ -1097,14 +1098,15 @@ func TestKickSlipExportEnrich(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 299},
+		Credits:            odds.Credits{Remaining: 300},
+		LinesForMarketsErr: odds.ErrNoAPIKey,
 	}
 
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(nil, props),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Publisher:    publisher,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
@@ -1115,15 +1117,14 @@ func TestKickSlipExportEnrich(t *testing.T) {
 	cancel()
 	svc.wait()
 
-	assert.Equal(t, int32(0), props.calls.Load())
-	assert.Equal(t, 1, fallbackProps.eventsCalls)
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
-	assert.Equal(t, 1, fallbackProps.scopedCalls)
-	assert.Equal(t, []scopedPropReq{{
-		eventID:    "toa-101",
-		markets:    []string{"player_pass_yds"},
-		bookmakers: []string{"draftkings", "fanduel"},
-	}}, fallbackProps.propMarketReqs)
+	assert.Empty(t, primary.Calls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Events"))
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventPropsForMarkets"))
+	assert.Equal(t, []oddsync.ScopedPropRequest{{
+		EventID:    "toa-101",
+		Markets:    []string{"player_pass_yds"},
+		Bookmakers: []string{"draftkings", "fanduel"},
+	}}, fallback.ScopedPropReqs)
 	assert.ElementsMatch(t, weekTopics(week.ID, slip.ID), publisher.seen())
 
 	_, err = store.SyncState(t.Context(), OddsPropsMarketEnrichSource(unlinkedGame.ID, "player_pass_yds"))
@@ -1147,8 +1148,8 @@ func TestKickSlipExportEnrich(t *testing.T) {
 	publisher.reset()
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)
 	svc.wait()
-	assert.Equal(t, 1, fallbackProps.eventsCalls)
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Events"))
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventPropsForMarkets"))
 	assert.Empty(t, publisher.seen())
 }
 
@@ -1181,15 +1182,14 @@ func TestEnrichGamePropsMergesUnresolvedVariantPlayerName(t *testing.T) {
 		return tx.RecordSync(t.Context(), OddsPropsSource(game.ID), t0, nil)
 	}))
 
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "toa-401",
 			CommenceTime: kickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 250},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {{
 				EventID:    "toa-401",
 				Book:       "draftkings",
@@ -1203,13 +1203,13 @@ func TestEnrichGamePropsMergesUnresolvedVariantPlayerName(t *testing.T) {
 				EventSid:   "dk-evt-401",
 			}},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 249},
+		Credits: odds.Credits{Remaining: 250},
 	}
 
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(nil, &blockingPropsClient{}),
-		FallbackOdds: adaptFallback(nil, fallbackProps),
+		PrimaryOdds:  &oddsync.MemoryProvider{},
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -1224,7 +1224,7 @@ func TestEnrichGamePropsMergesUnresolvedVariantPlayerName(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventPropsForMarkets"))
 
 	stored, err := store.OddsForGame(t.Context(), game.ID)
 	require.NoError(t, err)
@@ -1372,9 +1372,9 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
-	primaryLines := &blockingLinesClient{}
-	fallbackLines := &blockingLinesClient{
-		events: []odds.Event{
+	primary := &oddsync.MemoryProvider{}
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{
 				ID:           "toa-201",
 				CommenceTime: lineGame.Kickoff,
@@ -1388,8 +1388,7 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 				AwayTeam:     "Denver Broncos",
 			},
 		},
-		eventsCredits: odds.Credits{Remaining: TheOddsAPIEnrichFloor - 1},
-		lines: []odds.Line{
+		LinesData: []odds.Line{
 			{
 				EventID:    "toa-201",
 				Book:       "draftkings",
@@ -1414,19 +1413,7 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 				Sid:        "fd-buf-42",
 			},
 		},
-		lineCredits: odds.Credits{Remaining: TheOddsAPIEnrichFloor - 4},
-	}
-
-	primaryProps := &blockingPropsClient{}
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{{
-			ID:           "toa-202",
-			CommenceTime: propGame.Kickoff,
-			HomeTeam:     "Kansas City Chiefs",
-			AwayTeam:     "Denver Broncos",
-		}},
-		eventsCredits: odds.Credits{Remaining: TheOddsAPIEnrichFloor - 1},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-202": {
 				{
 					EventID:    "toa-202",
@@ -1441,14 +1428,14 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: TheOddsAPIEnrichFloor - 2},
+		Credits: odds.Credits{Remaining: TheOddsAPIEnrichFloor - 1},
 	}
 
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primaryLines, primaryProps),
-		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Publisher:    publisher,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
@@ -1459,38 +1446,32 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 	clock.Advance(time.Minute)
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)
 	svc.wait()
-	assert.Equal(t, int32(0), primaryLines.calls.Load())
-	assert.Equal(t, int32(0), fallbackLines.calls.Load())
-	assert.Equal(t, int32(0), primaryProps.calls.Load())
-	assert.Equal(t, 0, fallbackProps.eventPropsCalls)
+	assert.Empty(t, primary.Calls)
+	assert.NotContains(t, fallback.Calls, "LinesForMarkets")
+	assert.NotContains(t, fallback.Calls, "EventPropsForMarkets")
 	_, err = store.SyncState(t.Context(), OddsLinesMarketEnrichSource("spreads"))
 	require.ErrorIs(t, err, db.ErrSyncStateNotFound)
 	_, err = store.SyncState(t.Context(), OddsPropsMarketEnrichSource(propGame.ID, "player_pass_yds"))
 	require.ErrorIs(t, err, db.ErrSyncStateNotFound)
 
 	// At TheOddsAPIEnrichFloor (40): both game-line and prop legs are enriched.
-	fallbackLines.eventsCredits = odds.Credits{Remaining: TheOddsAPIEnrichFloor}
-	fallbackProps.eventsCredits = odds.Credits{Remaining: TheOddsAPIEnrichFloor}
+	fallback.Credits = odds.Credits{Remaining: TheOddsAPIEnrichFloor}
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)
 	svc.wait()
 
-	assert.Equal(t, int32(0), primaryLines.calls.Load())
-	assert.Equal(t, int32(1), fallbackLines.calls.Load())
-	assert.Equal(t, int32(1), fallbackLines.scopedCalls.Load())
-	assert.Equal(t, int32(2), fallbackLines.eventsCalls.Load())
-	assert.Equal(t, []scopedLineReq{{
-		markets:    []string{"spreads"},
-		bookmakers: []string{"draftkings", "fanduel"},
-	}}, fallbackLines.lineReqs)
-	assert.Equal(t, int32(0), primaryProps.calls.Load())
-	assert.Equal(t, 0, fallbackProps.eventsCalls)
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
-	assert.Equal(t, 1, fallbackProps.scopedCalls)
-	assert.Equal(t, []scopedPropReq{{
-		eventID:    "toa-202",
-		markets:    []string{"player_pass_yds"},
-		bookmakers: []string{"draftkings", "fanduel"},
-	}}, fallbackProps.propMarketReqs)
+	assert.Empty(t, primary.Calls)
+	assert.Equal(t, 2, countCalls(fallback.Calls, "Events"))
+	assert.Equal(t, 1, countCalls(fallback.Calls, "LinesForMarkets"))
+	assert.Equal(t, []oddsync.ScopedLineRequest{{
+		Markets:    []string{"spreads"},
+		Bookmakers: []string{"draftkings", "fanduel"},
+	}}, fallback.ScopedLineReqs)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventPropsForMarkets"))
+	assert.Equal(t, []oddsync.ScopedPropRequest{{
+		EventID:    "toa-202",
+		Markets:    []string{"player_pass_yds"},
+		Bookmakers: []string{"draftkings", "fanduel"},
+	}}, fallback.ScopedPropReqs)
 	wantTopics := append(weekTopics(week.ID, slip.ID), weekTopics(week.ID, slip.ID)...)
 	assert.ElementsMatch(t, wantTopics, publisher.seen())
 
@@ -1540,8 +1521,8 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 	publisher.reset()
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)
 	svc.wait()
-	assert.Equal(t, int32(1), fallbackLines.calls.Load())
-	assert.Equal(t, 1, fallbackProps.eventPropsCalls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "LinesForMarkets"))
+	assert.Equal(t, 1, countCalls(fallback.Calls, "EventPropsForMarkets"))
 	assert.Empty(t, publisher.seen())
 }
 
@@ -1690,8 +1671,8 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip2.ID, db.SlipLocked))
 
-	fallbackLines := &blockingLinesClient{
-		events: []odds.Event{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{
 				ID:           "toa-211",
 				CommenceTime: lineGame.Kickoff,
@@ -1705,8 +1686,7 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 				AwayTeam:     "Denver Broncos",
 			},
 		},
-		eventsCredits: odds.Credits{Remaining: 200},
-		lines: []odds.Line{
+		LinesData: []odds.Line{
 			{
 				EventID:    "toa-211",
 				Book:       "draftkings",
@@ -1731,18 +1711,7 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 				EventSid:   "dk-buf",
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 199},
-	}
-
-	fallbackProps := &fakeFallbackPropsClient{
-		events: []odds.Event{{
-			ID:           "toa-212",
-			CommenceTime: propGame.Kickoff,
-			HomeTeam:     "Kansas City Chiefs",
-			AwayTeam:     "Denver Broncos",
-		}},
-		eventsCredits: odds.Credits{Remaining: 200},
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-212": {
 				{
 					EventID:    "toa-212",
@@ -1770,13 +1739,13 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 198},
+		Credits: odds.Credits{Remaining: 200},
 	}
 
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(&blockingLinesClient{}, &blockingPropsClient{}),
-		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		PrimaryOdds:  &oddsync.MemoryProvider{},
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -1786,15 +1755,15 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 	svc.KickSlipExportEnrich(t.Context(), slip1.ID)
 	svc.wait()
 
-	assert.Equal(t, []scopedLineReq{{
-		markets:    []string{"spreads"},
-		bookmakers: []string{"draftkings", "fanduel"},
-	}}, fallbackLines.lineReqs)
-	assert.Equal(t, []scopedPropReq{{
-		eventID:    "toa-212",
-		markets:    []string{"player_pass_yds"},
-		bookmakers: []string{"draftkings", "fanduel"},
-	}}, fallbackProps.propMarketReqs)
+	assert.Equal(t, []oddsync.ScopedLineRequest{{
+		Markets:    []string{"spreads"},
+		Bookmakers: []string{"draftkings", "fanduel"},
+	}}, fallback.ScopedLineReqs)
+	assert.Equal(t, []oddsync.ScopedPropRequest{{
+		EventID:    "toa-212",
+		Markets:    []string{"player_pass_yds"},
+		Bookmakers: []string{"draftkings", "fanduel"},
+	}}, fallback.ScopedPropReqs)
 
 	_, err = store.SyncState(t.Context(), OddsLinesMarketEnrichSource("spreads"))
 	require.NoError(t, err)
@@ -1811,14 +1780,14 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 	svc.KickSlipExportEnrich(t.Context(), slip2.ID)
 	svc.wait()
 
-	assert.Equal(t, []scopedLineReq{
-		{markets: []string{"spreads"}, bookmakers: []string{"draftkings", "fanduel"}},
-		{markets: []string{"totals"}, bookmakers: []string{"draftkings", "fanduel"}},
-	}, fallbackLines.lineReqs)
-	assert.Equal(t, []scopedPropReq{
-		{eventID: "toa-212", markets: []string{"player_pass_yds"}, bookmakers: []string{"draftkings", "fanduel"}},
-		{eventID: "toa-212", markets: []string{"player_rush_yds"}, bookmakers: []string{"draftkings", "fanduel"}},
-	}, fallbackProps.propMarketReqs)
+	assert.Equal(t, []oddsync.ScopedLineRequest{
+		{Markets: []string{"spreads"}, Bookmakers: []string{"draftkings", "fanduel"}},
+		{Markets: []string{"totals"}, Bookmakers: []string{"draftkings", "fanduel"}},
+	}, fallback.ScopedLineReqs)
+	assert.Equal(t, []oddsync.ScopedPropRequest{
+		{EventID: "toa-212", Markets: []string{"player_pass_yds"}, Bookmakers: []string{"draftkings", "fanduel"}},
+		{EventID: "toa-212", Markets: []string{"player_rush_yds"}, Bookmakers: []string{"draftkings", "fanduel"}},
+	}, fallback.ScopedPropReqs)
 
 	_, err = store.SyncState(t.Context(), OddsLinesMarketEnrichSource("totals"))
 	require.NoError(t, err)
@@ -1863,8 +1832,8 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 	svc.KickSlipExportEnrich(t.Context(), slip1.ID)
 	svc.wait()
 
-	assert.Len(t, fallbackLines.lineReqs, 2)
-	assert.Len(t, fallbackProps.propMarketReqs, 2)
+	assert.Len(t, fallback.ScopedLineReqs, 2)
+	assert.Len(t, fallback.ScopedPropReqs, 2)
 }
 
 func TestKickSlipExportEnrichSkipsAfterEnrichedSyncOdds(t *testing.T) {
@@ -1905,24 +1874,23 @@ func TestKickSlipExportEnrichSkipsAfterEnrichedSyncOdds(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
-	primaryLines := &blockingLinesClient{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "parlay-301",
 			CommenceTime: game.Kickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: OddsLinesFloor - 1},
+		Credits: odds.Credits{Remaining: OddsLinesFloor - 1},
 	}
-	fallbackLines := &blockingLinesClient{
-		events: []odds.Event{{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "toa-301",
 			CommenceTime: game.Kickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 100},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID:    "toa-301",
 			Book:       "fanduel",
 			MarketType: odds.MarketSpread,
@@ -1933,13 +1901,13 @@ func TestKickSlipExportEnrichSkipsAfterEnrichedSyncOdds(t *testing.T) {
 			Link:       "https://sportsbook.fanduel.com/addToBetslip?marketId=42.3001&selectionId=fd-buf",
 			Sid:        "fd-buf",
 		}},
-		lineCredits: odds.Credits{Remaining: 97},
+		Credits: odds.Credits{Remaining: 100},
 	}
 
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primaryLines, nil),
-		FallbackOdds: adaptFallback(fallbackLines, nil),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})
@@ -1948,8 +1916,8 @@ func TestKickSlipExportEnrichSkipsAfterEnrichedSyncOdds(t *testing.T) {
 	changed, err := svc.syncOdds(t.Context(), []db.Game{game}, clock.Now())
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, int32(0), primaryLines.calls.Load())
-	assert.Equal(t, int32(1), fallbackLines.calls.Load())
+	assert.NotContains(t, primary.Calls, "Lines")
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Lines"))
 
 	enrichState, err := store.SyncState(t.Context(), OddsLinesEnrichSource)
 	require.NoError(t, err)
@@ -1960,8 +1928,8 @@ func TestKickSlipExportEnrichSkipsAfterEnrichedSyncOdds(t *testing.T) {
 	clock.Advance(time.Minute)
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)
 	svc.wait()
-	assert.Equal(t, int32(1), fallbackLines.calls.Load())
-	assert.Equal(t, int32(1), fallbackLines.eventsCalls.Load())
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Lines"))
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Events"))
 }
 
 func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
@@ -2214,8 +2182,8 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 	}
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
-	fallbackLines := &blockingLinesClient{
-		events: []odds.Event{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{
 				ID:           "toa-401",
 				CommenceTime: game1.Kickoff,
@@ -2229,8 +2197,7 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 				AwayTeam:     "Denver Broncos",
 			},
 		},
-		eventsCredits: odds.Credits{Remaining: 200},
-		lines: []odds.Line{
+		LinesData: []odds.Line{
 			{
 				EventID:    "toa-401",
 				Book:       "draftkings",
@@ -2254,10 +2221,7 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 				Sid:        "fd-total",
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 198},
-	}
-	fallbackProps := &fakeFallbackPropsClient{
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-401": {
 				{
 					EventID:    "toa-401",
@@ -2299,13 +2263,13 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 195},
+		Credits: odds.Credits{Remaining: 200},
 	}
 
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
 		Store:        store,
-		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		FallbackOdds: fallback,
 		Publisher:    publisher,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
@@ -2315,30 +2279,29 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 	svc.wait()
 
 	// Exactly one free Events call across lines + both prop games.
-	assert.Equal(t, int32(1), fallbackLines.eventsCalls.Load())
-	assert.Equal(t, 0, fallbackProps.eventsCalls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Events"))
 
 	// One market-scoped LinesForMarkets call for spreads + totals only (not h2h).
-	assert.Equal(t, int32(1), fallbackLines.scopedCalls.Load())
-	assert.Equal(t, []scopedLineReq{{
-		markets:    []string{"spreads", "totals"},
-		bookmakers: []string{"draftkings", "fanduel"},
-	}}, fallbackLines.lineReqs)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "LinesForMarkets"))
+	assert.Equal(t, []oddsync.ScopedLineRequest{{
+		Markets:    []string{"spreads", "totals"},
+		Bookmakers: []string{"draftkings", "fanduel"},
+	}}, fallback.ScopedLineReqs)
 
 	// Two per-game EventPropsForMarkets calls scoped to each game's missing markets.
-	assert.Equal(t, 2, fallbackProps.scopedCalls)
-	assert.Equal(t, []scopedPropReq{
+	assert.Equal(t, 2, countCalls(fallback.Calls, "EventPropsForMarkets"))
+	assert.Equal(t, []oddsync.ScopedPropRequest{
 		{
-			eventID:    "toa-401",
-			markets:    []string{"player_pass_yds", "player_rush_yds"},
-			bookmakers: []string{"draftkings", "fanduel"},
+			EventID:    "toa-401",
+			Markets:    []string{"player_pass_yds", "player_rush_yds"},
+			Bookmakers: []string{"draftkings", "fanduel"},
 		},
 		{
-			eventID:    "toa-402",
-			markets:    []string{"player_reception_yds"},
-			bookmakers: []string{"draftkings", "fanduel"},
+			EventID:    "toa-402",
+			Markets:    []string{"player_reception_yds"},
+			Bookmakers: []string{"draftkings", "fanduel"},
 		},
-	}, fallbackProps.propMarketReqs)
+	}, fallback.ScopedPropReqs)
 
 	assert.NotEmpty(t, publisher.seen())
 }
@@ -2460,15 +2423,14 @@ func TestKickSlipExportEnrichRefreshesStaleLinksAndMovedLines(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
 
-	fallbackLines := &blockingLinesClient{
-		events: []odds.Event{{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "toa-501",
 			CommenceTime: game.Kickoff,
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 		}},
-		eventsCredits: odds.Credits{Remaining: 200},
-		lines: []odds.Line{
+		LinesData: []odds.Line{
 			{
 				EventID:    "toa-501",
 				Book:       "draftkings",
@@ -2492,10 +2454,7 @@ func TestKickSlipExportEnrichRefreshesStaleLinksAndMovedLines(t *testing.T) {
 				Sid:        "fd-new",
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 198},
-	}
-	fallbackProps := &fakeFallbackPropsClient{
-		eventProps: map[string][]odds.Prop{
+		EventPropsByEvent: map[string][]odds.Prop{
 			"toa-501": {
 				{
 					EventID:    "toa-501",
@@ -2521,13 +2480,13 @@ func TestKickSlipExportEnrichRefreshesStaleLinksAndMovedLines(t *testing.T) {
 				},
 			},
 		},
-		eventPropsCredits: odds.Credits{Remaining: 197},
+		Credits: odds.Credits{Remaining: 200},
 	}
 
 	svc := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(&blockingLinesClient{}, &blockingPropsClient{}),
-		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		PrimaryOdds:  &oddsync.MemoryProvider{},
+		FallbackOdds: fallback,
 		Now:          clock.Now,
 		Logger:       zerolog.Nop(),
 	})

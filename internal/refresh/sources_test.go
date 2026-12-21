@@ -53,28 +53,15 @@ func (f fakeForecast) Forecast(context.Context, weather.Venue, time.Time) (weath
 	return f.forecast, f.err
 }
 
-// fakeLines serves event and line lists and counts the paid calls.
-type fakeLines struct {
-	events        []odds.Event
-	eventsCredits odds.Credits
-	eventsErr     error
-	eventsCalls   int
-	lines         []odds.Line
-	lineCredits   odds.Credits
-	linesErr      error
-	lineCalls     int
-}
-
-// Events returns the prepared event list.
-func (f *fakeLines) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	f.eventsCalls++
-	return f.events, f.eventsCredits, f.eventsErr
-}
-
-// Lines returns the prepared line list and counts the call.
-func (f *fakeLines) Lines(context.Context) ([]odds.Line, odds.Credits, error) {
-	f.lineCalls++
-	return f.lines, f.lineCredits, f.linesErr
+// countCalls counts how many times method appeared in MemoryProvider.Calls.
+func countCalls(calls []string, method string) int {
+	n := 0
+	for _, call := range calls {
+		if call == method {
+			n++
+		}
+	}
+	return n
 }
 
 // espnWeek is one game's board, with a Sunday kickoff in week 9.
@@ -358,8 +345,8 @@ func TestSyncOddsWritesOnlyMatchedGamesAndRecordsCredits(t *testing.T) {
 
 	kickoff := game.Kickoff
 	extra := novemberTime(15, 13, 0)
-	lines := &fakeLines{
-		events: []odds.Event{
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{
 				ID: "evt-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
 				CommenceTime: kickoff,
@@ -369,8 +356,7 @@ func TestSyncOddsWritesOnlyMatchedGamesAndRecordsCredits(t *testing.T) {
 				CommenceTime: extra,
 			},
 		},
-		eventsCredits: odds.Credits{Remaining: 490},
-		lines: []odds.Line{
+		LinesData: []odds.Line{
 			{
 				EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketML,
 				Team: "Buffalo Bills", Side: odds.SideTeam, Price: -155,
@@ -393,9 +379,45 @@ func TestSyncOddsWritesOnlyMatchedGamesAndRecordsCredits(t *testing.T) {
 				EventSid: "99",
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 487},
+		OnEvents: func(context.Context) ([]odds.Event, odds.Credits, error) {
+			return []odds.Event{
+				{
+					ID: "evt-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
+					CommenceTime: kickoff,
+				},
+				{
+					ID: "evt-next", HomeTeam: "Dallas Cowboys", AwayTeam: "Philadelphia Eagles",
+					CommenceTime: extra,
+				},
+			}, odds.Credits{Remaining: 490}, nil
+		},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			return []odds.Line{
+				{
+					EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketML,
+					Team: "Buffalo Bills", Side: odds.SideTeam, Price: -155,
+					Link: "https://sportsbook.draftkings.com/?outcomes=0ML1_1", Sid: "0ML1_1",
+					EventSid: "34118128",
+				},
+				{
+					EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketSpread,
+					Team: "Miami Dolphins", Side: odds.SideTeam, Line: new(2.5), Price: -110,
+					EventSid: "34118128",
+				},
+				{
+					EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketTotal,
+					Side: odds.SideOver, Line: new(45.5), Price: -108,
+					EventSid: "34118128",
+				},
+				{
+					EventID: "evt-next", Book: "draftkings", MarketType: odds.MarketML,
+					Team: "Dallas Cowboys", Side: odds.SideTeam, Price: 120,
+					EventSid: "99",
+				},
+			}, odds.Credits{Remaining: 487}, nil
+		},
 	}
-	service := New(Deps{Store: store, PrimaryOdds: adaptPrimary(lines, nil), Logger: zerolog.Nop()})
+	service := New(Deps{Store: store, PrimaryOdds: lines, Logger: zerolog.Nop()})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
@@ -528,8 +550,8 @@ func TestSyncOddsDoesNotRewriteStartedGames(t *testing.T) {
 	}})
 	require.NoError(t, err)
 
-	lines := &fakeLines{
-		events: []odds.Event{
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{
 			{
 				ID: "evt-started", HomeTeam: started.HomeName, AwayTeam: started.AwayName,
 				CommenceTime: started.Kickoff,
@@ -539,8 +561,7 @@ func TestSyncOddsDoesNotRewriteStartedGames(t *testing.T) {
 				CommenceTime: upcoming.Kickoff,
 			},
 		},
-		eventsCredits: odds.Credits{Remaining: 490},
-		lines: []odds.Line{
+		LinesData: []odds.Line{
 			{
 				EventID: "evt-started", Book: "draftkings", MarketType: odds.MarketML,
 				Team: started.HomeName, Side: odds.SideTeam, Price: -900,
@@ -550,9 +571,9 @@ func TestSyncOddsDoesNotRewriteStartedGames(t *testing.T) {
 				Team: upcoming.HomeName, Side: odds.SideTeam, Price: -155,
 			},
 		},
-		lineCredits: odds.Credits{Remaining: 487},
+		Credits: odds.Credits{Remaining: 490},
 	}
-	service := New(Deps{Store: store, PrimaryOdds: adaptPrimary(lines, nil), Logger: zerolog.Nop()})
+	service := New(Deps{Store: store, PrimaryOdds: lines, Logger: zerolog.Nop()})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{started, upcoming}, now)
 	require.NoError(t, err)
@@ -585,19 +606,18 @@ func TestSyncOddsSkipsTheLinesCallBelowTheFloor(t *testing.T) {
 	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
-	lines := &fakeLines{
-		events: []odds.Event{{
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID: "evt-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
 			CommenceTime: game.Kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: OddsLinesFloor - 1},
-		lineCredits:   odds.Credits{Remaining: OddsLinesFloor - 4},
+		Credits: odds.Credits{Remaining: OddsLinesFloor - 1},
 	}
-	service := New(Deps{Store: store, PrimaryOdds: adaptPrimary(lines, nil), Logger: zerolog.Nop()})
+	service := New(Deps{Store: store, PrimaryOdds: lines, Logger: zerolog.Nop()})
 
 	_, err = service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
-	assert.Zero(t, lines.lineCalls, "the paid lines call must not run below the floor")
+	assert.NotContains(t, lines.Calls, "Lines", "the paid lines call must not run below the floor")
 
 	stored, err := store.GameByID(t.Context(), game.ID)
 	require.NoError(t, err)
@@ -615,11 +635,11 @@ func TestKickUsesTheScoreboardStalenessClock(t *testing.T) {
 	store := openTestStore(t)
 	clock := &fakeClock{now: novemberTime(4, 12, 0)}
 	scoreboard := &countingScoreboard{board: espnWeek()}
-	lines := &fakeLines{eventsCredits: odds.Credits{Remaining: 10}}
+	lines := &oddsync.MemoryProvider{Credits: odds.Credits{Remaining: 10}}
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  scoreboard,
-		PrimaryOdds: adaptPrimary(lines, nil),
+		PrimaryOdds: lines,
 		Now:         clock.Now,
 		Logger:      zerolog.Nop(),
 	})
@@ -638,7 +658,7 @@ func TestKickUsesTheScoreboardStalenessClock(t *testing.T) {
 	service.KickContext(t.Context())
 	service.wait()
 	assert.Equal(t, int32(2), scoreboard.calls.Load())
-	assert.Zero(t, lines.lineCalls, "Kick() omits odds:lines")
+	assert.NotContains(t, lines.Calls, "Lines", "Kick() omits odds:lines")
 }
 
 // TestFreeSourcesRunAfterTheRetiredSourceTableIsDropped proves the migration
@@ -691,17 +711,16 @@ func TestOddsSourceBelowTheFloorStillUsesTheFreeEventList(t *testing.T) {
 	low := 10
 	require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, now.Add(-48*time.Hour), &low))
 
-	lines := &fakeLines{
-		events: []odds.Event{{
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID: "evt-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
 			CommenceTime: game.Kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: low},
-		lineCredits:   odds.Credits{Remaining: low - 3},
+		Credits: odds.Credits{Remaining: low},
 	}
 	service := New(Deps{
 		Store:       store,
-		PrimaryOdds: adaptPrimary(lines, nil),
+		PrimaryOdds: lines,
 		Now:         func() time.Time { return now },
 		Logger:      zerolog.Nop(),
 	})
@@ -709,7 +728,7 @@ func TestOddsSourceBelowTheFloorStillUsesTheFreeEventList(t *testing.T) {
 	service.runSources(t.Context(), now, []source{service.oddsSource([]db.Game{game}, now)})
 	service.wait()
 
-	assert.Zero(t, lines.lineCalls, "the paid lines call must not run below the floor")
+	assert.NotContains(t, lines.Calls, "Lines", "the paid lines call must not run below the floor")
 
 	state, err := store.SyncState(t.Context(), OddsLinesSource)
 	require.NoError(t, err)
@@ -820,53 +839,50 @@ func TestSyncOddsSkipsFallbackWhenParlaySucceedsAndFallsBackOnZeroRows(t *testin
 	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
-	primary := &fakeLines{
-		events: []odds.Event{{
+	primary := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID: "parlay-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
 			CommenceTime: game.Kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID: "parlay-1", Book: "draftkings", MarketType: odds.MarketML,
 			Team: "Buffalo Bills", Side: odds.SideTeam, Price: -150,
 		}},
-		lineCredits: odds.Credits{Remaining: 397},
+		Credits: odds.Credits{Remaining: 400},
 	}
-	fallback := &fakeLines{
-		events: []odds.Event{{
+	fallback := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID: "toa-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
 			CommenceTime: game.Kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 320},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID: "toa-1", Book: "draftkings", MarketType: odds.MarketML,
 			Team: "Buffalo Bills", Side: odds.SideTeam, Price: -155,
 			Link: "https://sportsbook.draftkings.com/?outcomes=dk-buf",
 		}},
-		lineCredits: odds.Credits{Remaining: 317},
+		Credits: odds.Credits{Remaining: 320},
 	}
 
 	service := New(Deps{
 		Store:        store,
-		PrimaryOdds:  adaptPrimary(primary, nil),
-		FallbackOdds: adaptFallback(fallback, nil),
+		PrimaryOdds:  primary,
+		FallbackOdds: fallback,
 		Logger:       zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, 1, primary.lineCalls)
-	assert.Zero(t, fallback.eventsCalls, "The Odds API Events must not be called when Parlay succeeds")
-	assert.Zero(t, fallback.lineCalls, "The Odds API Lines must not be called when Parlay succeeds")
+	assert.Equal(t, 1, countCalls(primary.Calls, "Lines"))
+	assert.Empty(t, fallback.Calls, "The Odds API must not be called when Parlay succeeds")
 
 	// If Parlay returns zero rows for the week's games, The Odds API fallback runs.
-	primary.lines = nil
+	primary.LinesData = nil
 	changed, err = service.syncOdds(t.Context(), []db.Game{game}, now.Add(time.Minute))
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, 1, fallback.eventsCalls)
-	assert.Equal(t, 1, fallback.lineCalls)
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Events"))
+	assert.Equal(t, 1, countCalls(fallback.Calls, "Lines"))
 }
 
 func TestOddsWritersChunkLargeBatches(t *testing.T) {

@@ -291,7 +291,7 @@ Risk: medium (touches live odds sync, credit-floor guards, and lock-time enrichm
 - [x] Replace the six odds interfaces and runtime type assertions in `internal/refresh` (`Deps`, `New`, `sources.go`,
       `research.go`, `refresh.go`) with `PrimaryOdds`/`FallbackOdds` (`oddsync.Provider`) delegating to
       `*oddsync.Coordinator`, and update `cmd/server/main.go` and `cmd/server/sandbox.go`.
-- [ ] Migrate `internal/refresh/*_test.go` and `internal/web/*_test.go` odds stubs to `oddsync.MemoryProvider`, keeping
+- [x] Migrate `internal/refresh/*_test.go` and `internal/web/*_test.go` odds stubs to `oddsync.MemoryProvider`, keeping
       all concurrency, pre-fill, pick-refresh, and export-enrichment assertions passing.
 
 ### Phase 3: Share pure row mapping with `internal/replay`
