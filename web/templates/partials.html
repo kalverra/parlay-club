@@ -1022,82 +1022,17 @@
       </header>
 
       {{if or .Slip.HasCombinedOdds .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
-        <div class="space-y-2.5 border-t border-line px-3.5 py-2.5 sm:px-4" data-slip-review>
-          <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="space-y-2 border-t border-line px-3.5 py-2.5 sm:px-4" data-slip-review>
+          {{if .Slip.HasCombinedOdds}}
             <div class="min-w-0">
-              {{if .Slip.HasCombinedOdds}}
-                <span
-                  class="text-sm font-semibold text-ink tabular-nums"
-                  data-slip-combined-odds
-                  {{if .Slip.CombinedImplied}}title="{{.Slip.CombinedImplied}} implied"{{end}}
-                >{{.Slip.CombinedOdds}} combined</span>
-              {{end}}
+              <span
+                class="text-sm font-semibold text-ink tabular-nums"
+                data-slip-combined-odds
+                {{if .Slip.CombinedImplied}}title="{{.Slip.CombinedImplied}} implied"{{end}}
+              >{{.Slip.CombinedOdds}} combined</span>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              {{if .Slip.Review.Parlay.Has}}
-                <details class="relative" data-parlay-grade="{{.Slip.Review.Parlay.Letter}}">
-                  <summary
-                    class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Slip.Review.Parlay.Class}}"
-                    title="Parlay grade"
-                  >
-                    <span>{{.Slip.Review.Parlay.Letter}} &middot; {{.Slip.Review.Parlay.Score}}</span>
-                  </summary>
-                  <div class="absolute right-0 z-20 mt-1.5 w-72 max-w-[calc(100vw-3rem)] rounded-lg border border-line-strong bg-surface px-3 py-2 shadow-xl" data-parlay-receipt>
-                    <div class="flex items-start justify-between gap-2">
-                      {{if .Slip.Review.Parlay.Verdict}}<p class="text-xs font-medium text-ink">{{.Slip.Review.Parlay.Verdict}}</p>{{else}}<span></span>{{end}}
-                      {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
-                    </div>
-                    <ul class="mt-2 space-y-1 text-xs">
-                      {{range .Slip.Review.Parlay.Rows}}
-                        <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
-                          {{template "slip-review-row" .}}
-                        </li>
-                      {{end}}
-                    </ul>
-                  </div>
-                </details>
-              {{end}}
-              {{if .Slip.Review.Pacing.Line}}
-                <div class="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-xs text-ink-muted" data-pacing{{if .Slip.Review.Pacing.Note}} title="{{.Slip.Review.Pacing.Note}}"{{end}}>
-                  <span class="font-medium text-ink" data-pacing-line>{{.Slip.Review.Pacing.Line}}</span>
-                  {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
-                </div>
-              {{end}}
-            </div>
-          </div>
-
-          {{if .Slip.Review.Lints}}
-            <section id="construction-review" class="space-y-2" data-construction-review>
-              {{range .Slip.Review.Lints}}
-                <article
-                  class="rounded-lg border px-3 py-2 {{.Class}}"
-                  data-lint="{{.Code}}"
-                  data-lint-severity="{{.SeverityKey}}"
-                >
-                  <div class="flex items-center justify-between gap-2">
-                    <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
-                    {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
-                  </div>
-                  <p class="mt-1 text-sm font-medium">{{.Title}}</p>
-                  <p class="mt-0.5 text-xs">{{.Detail}}</p>
-                  {{if .Legs}}
-                    <ul class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      {{range .Legs}}
-                        <li>
-                          <a
-                            href="#slip-leg-{{.LegID}}"
-                            class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
-                          >
-                            {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
-                          </a>
-                        </li>
-                      {{end}}
-                    </ul>
-                  {{end}}
-                </article>
-              {{end}}
-            </section>
           {{end}}
+          {{template "slip-review-tags" .Slip.Review}}
         </div>
       {{end}}
 
@@ -1524,6 +1459,11 @@
           </a>
         </nav>
       {{end}}
+      {{if and .Slip.Open (or .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints)}}
+        <div class="mt-3 border-t border-line pt-2.5" data-slip-review>
+          {{template "slip-review-tags" .Slip.Review}}
+        </div>
+      {{end}}
     </header>
 
     {{if .Slip.Live.Show}}
@@ -1731,7 +1671,7 @@
     </form>
   {{end}}
 
-  {{template "slip-review" .Slip.Review}}
+  {{if not .Slip.Open}}{{template "slip-review" .Slip.Review}}{{end}}
   <div class="pt-1 text-center">
     <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
   </div>

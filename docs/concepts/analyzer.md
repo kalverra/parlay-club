@@ -164,8 +164,9 @@ position. `CheckComboConflict` stays unchanged for the board.
 
 ## What the slip panel shows
 
-On open and graded slips, the panel renders the review under the members' legs; on pre-kickoff locked slips (not in Live
-mode), the review renders above the members' legs in the unified ticket card's summary strip:
+On open and pre-kickoff locked slips, the panel renders the slip review above the members' legs inside the header or
+unified ticket card's summary strip. On live and settled slips, it renders the same compact strip below the game cards
+or legs:
 
 - **Leg row**: on open and pre-kickoff locked slips, two pills side by side (tinted hit-chance percent and Price tag), a
   display-order numbered badge (`1, 2, 3...`), and per-leg **Hit** / **Payout** mini-bars when 2+ priced legs exist.
@@ -175,14 +176,14 @@ mode), the review renders above the members' legs in the unified ticket card's s
   inline-SVG **Hit chance × Price tag** quadrant (payout-scaled numbered dots, Red lint ring, collision nudging), a
   geometric-mean leg-count compounding strip (percentage-only), vig note, and takeaway line (2+ legs). Live and settled
   slips omit it.
-- **Slip summary**: open and graded slips show the Parlay grade card (verdict, score, signed rows, link to
-  `#construction-review`), pacing line and note, and **Construction review** banners (Red, Yellow, Green). Pre-kickoff
-  locked slips pair compact Parlay grade and Sweat pacing pills beside combined odds above the banners. Each banner
-  shows severity, title, detail, and leg chips that scroll to the leg row. With no graded leg, pacing, or finding, it
-  hides.
+- **Slip summary**: one compact wrapping strip of colored `<details>` tags (`slip-review-tags`) for **Parlay grade**,
+  **Sweat pacing**, and Red/Yellow/Green **Construction review** flags. Each tag expands its full receipt inline below
+  the row with zero JS: Parlay grade shows its verdict, score, signed rows, and `#construction-review` link; pacing
+  shows its note when present; and each construction flag shows severity, title, detail, and leg chips that scroll to
+  the leg row. With no graded leg, pacing, or finding, it hides.
 
-Live slips render the Price tag pill on their game-card leg rows and the same review beneath the game cards. The panel
-refreshes on `slip-updated` and `board-updated`.
+Live slips render the Price tag pill on their game-card leg rows and the same tag strip beneath the game cards. The
+panel refreshes on `slip-updated` and `board-updated`.
 
 ## What the pick tray shows
 

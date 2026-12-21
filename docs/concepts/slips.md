@@ -36,17 +36,18 @@ book with their own stake, and no money passes through the app.
 
 ## The hub
 
-`GET /slips/{id}` is the hub. On open and graded slips, a step banner (when open) leads, then the header card (with
-inline combined odds), members and legs, slip review, and activity. Pre-kickoff locked slips (`export` step) omit the
-banner and use one hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, optional
-risk-vibe chip, `N legs · M members`, Share, overflow menu for Reopen, single-slip `+ New slip`, and Manage), summary
-strip (combined odds, compact **Parlay grade**, **Sweat pacing**, and **Construction review**), game-grouped legs with
+`GET /slips/{id}` is the hub. On open slips, a step banner leads, then the header card (with inline combined odds and
+the compact wrapping tag strip for **Parlay grade**, **Sweat pacing**, and **Construction review** flags above the
+legs), members and legs, and activity. Graded slips place the same compact tag strip below the legs. Pre-kickoff locked
+slips (`export` step) omit the banner and use one hairline-divided ticket card inside `#slip-panel`—header (title,
+status, scope badge, optional risk-vibe chip, `N legs · M members`, Share, overflow menu for Reopen, single-slip
+`+ New slip`, and Manage), summary strip (combined odds plus the same shared compact tag strip), game-grouped legs with
 inline drift pills (↑/↓) and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills),
 and the `#slip-export` footer. `OPEN` and pre-kickoff `LOCKED` slips with priced legs add the **Hit chance × Price tag**
 quadrant card (numbered dots, compounding strip, takeaway) plus matching numbered badges and per-leg **Hit** /
 **Payout** bars on multi-leg slips; live and settled slips omit them. `<dialog id="wager-dialog">` holds **My wager**
 (`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and Price pill with
-in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** banners (see
+in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** flags (see
 [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
 switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
 switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when

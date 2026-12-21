@@ -149,6 +149,6 @@ Complexity: low (replaces duplicate locked-slip markup and moves open-slip `slip
 Risk: medium (changes open and pre-kickoff locked slip layout order on mobile; requires verifying no duplicate review
 sections and clean 375 px spacing)
 
-- [ ] Move the compact tag strip into the open-slip header card above the legs (removing the duplicate bottom review on
+- [x] Move the compact tag strip into the open-slip header card above the legs (removing the duplicate bottom review on
       open slips), replace the duplicated pre-kickoff locked slip review block with `slip-review-tags`, update
       `internal/web/slips_test.go`, and update `docs/concepts/analyzer.md` and `docs/concepts/slips.md`.

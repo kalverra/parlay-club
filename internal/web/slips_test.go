@@ -2530,16 +2530,41 @@ func TestSlipPanelRendersReviewPillsParlayGradeAndConstructionReview(t *testing.
 	assert.Contains(t, body, "data-chance-receipt")
 	assert.Contains(t, body, `data-value-pill="`)
 	assert.Contains(t, body, "data-value-receipt")
+	assert.Contains(t, body, "data-slip-review-tags")
+	assert.Equal(t, 1, strings.Count(body, "data-slip-review>"), "open slip should not duplicate bottom review")
+	assert.Less(t, strings.Index(body, "data-slip-review>"), strings.Index(body, `id="slip-leg-`),
+		"open slip should mount review tags above member legs")
 	assert.Contains(t, body, `data-parlay-grade="`)
 	assert.Contains(t, body, "data-parlay-receipt")
 	assert.Contains(t, body, "data-pacing-line")
 	assert.Contains(t, body, "data-construction-review")
 	assert.Contains(t, body, `data-lint="pass_vs_rush"`)
+	assert.NotContains(t, body, "<article", "construction flags render as details tags, not article cards")
 	assert.NotContains(t, body, "data-market-reality")
 	assert.NotContains(t, body, "data-slip-diagnostics")
 	assert.NotContains(t, body, "data-grade-drawer")
 	assert.NotContains(t, body, "data-rule=")
 	assert.NotContains(t, body, "+EV")
+
+	// Pre-kickoff locked slip reuses the same compact tag strip without stacked article cards.
+	lockSlip(t, fixture)
+	lockedRec := httptest.NewRecorder()
+	lockedReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(lockedRec, lockedReq)
+	require.Equal(t, http.StatusOK, lockedRec.Code)
+	lockedBody := html.UnescapeString(lockedRec.Body.String())
+	assert.Contains(t, lockedBody, "data-slip-review-tags")
+	assert.Equal(t, 1, strings.Count(lockedBody, "data-slip-review>"))
+	assert.Contains(t, lockedBody, `data-parlay-grade="`)
+	assert.Contains(t, lockedBody, "data-pacing-line")
+	assert.Contains(t, lockedBody, "data-construction-review")
+	assert.Contains(t, lockedBody, `data-lint="pass_vs_rush"`)
+	assert.NotContains(t, lockedBody, "<article", "locked slip lint flags should render as details pills")
 }
 
 func TestSlipPanelRendersSideBadgesForOULegs(t *testing.T) {
