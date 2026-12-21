@@ -1,0 +1,428 @@
+package board_test
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/board"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
+)
+
+func seedLoaderFixture(t *testing.T) (*db.Store, db.Week, db.Game, db.Game, time.Time) {
+	t.Helper()
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 10)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 11, 15, 16, 0, 0, 0, time.UTC)
+	startedKickoff := now.Add(-30 * time.Minute)
+	futureKickoff := now.Add(2 * time.Hour)
+
+	g1, err := store.UpsertGame(ctx, db.Game{
+		ID:        "g1",
+		WeekID:    week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		HomeName:  "Buffalo Bills",
+		AwayName:  "Miami Dolphins",
+		Kickoff:   futureKickoff,
+		Status:    db.GameScheduled,
+		UpdatedAt: now,
+	})
+	require.NoError(t, err)
+
+	g2, err := store.UpsertGame(ctx, db.Game{
+		ID:        "g2",
+		WeekID:    week.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "LAC",
+		HomeName:  "Kansas City Chiefs",
+		AwayName:  "Los Angeles Chargers",
+		Kickoff:   startedKickoff,
+		Status:    db.GameScheduled,
+		UpdatedAt: now,
+	})
+	require.NoError(t, err)
+
+	err = store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{AthleteID: "p_allen", FullName: "Josh Allen", Team: "BUF", Position: "QB"},
+		{AthleteID: "p_mahomes", FullName: "Patrick Mahomes", Team: "KC", Position: "QB"},
+	})
+	require.NoError(t, err)
+
+	fetchedAt := now.Add(-15 * time.Minute)
+	spreadLine := -3.5
+	altLine := 249.5
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       &spreadLine,
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       &spreadLine,
+			Price:      -108,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       &altLine,
+			Price:      -120,
+			IsAlt:      true,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       &altLine,
+			Price:      -118,
+			IsAlt:      true,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     g2.ID,
+			Book:       "draftkings",
+			MarketType: "ML",
+			Team:       "KC",
+			Side:       "TEAM",
+			Price:      -150,
+			FetchedAt:  fetchedAt,
+		},
+		{GameID: g2.ID, Book: "fanduel", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -145, FetchedAt: fetchedAt},
+	})
+	require.NoError(t, err)
+
+	return store, week, g1, g2, now
+}
+
+func TestLoaderLoadWeekCacheSharingAndInvalidation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, week, g1, g2, now := seedLoaderFixture(t)
+	loader := board.NewLoader(store)
+
+	// First call misses.
+	first, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "draftkings",
+		Now:      now,
+	})
+	require.NoError(t, err)
+	require.Len(t, first.Rows, 1)
+	assert.Equal(t, g1.ID, first.Rows[0].GameID)
+	hits, misses := loader.CacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(1), misses)
+
+	// Identical key hits even with different Now (zero keeps started g2).
+	second, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "draftkings",
+	})
+	require.NoError(t, err)
+	assert.Len(t, second.Rows, 2)
+	hits, misses = loader.CacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(1), misses)
+
+	// Different homeBook misses independently.
+	fdBoard, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "fanduel",
+		Now:      now,
+	})
+	require.NoError(t, err)
+	require.Len(t, fdBoard.Rows, 1)
+	hits, misses = loader.CacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(2), misses)
+
+	// IncludeAlts uses a separate cache key and includes alt rungs.
+	altBoard, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		HomeBook:    "draftkings",
+		Now:         now,
+		IncludeAlts: true,
+	})
+	require.NoError(t, err)
+	assert.Len(t, altBoard.Rows, 2)
+	hits, misses = loader.CacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(3), misses)
+
+	// Empty scoped subset returns empty without hitting the cache.
+	emptyBoard, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		AllGames: []db.Game{g1, g2},
+		Games:    []db.Game{},
+		HomeBook: "draftkings",
+		Now:      now,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, emptyBoard.Rows)
+	hits, misses = loader.CacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(3), misses)
+
+	// Updating odds bumps OddsVersion and invalidates the cached week board.
+	line := -3.5
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       &line,
+			Price:      -125,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       &line,
+			Price:      -122,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	refreshed, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "draftkings",
+		Now:      now,
+	})
+	require.NoError(t, err)
+	require.Len(t, refreshed.Rows, 1)
+	assert.Equal(t, -125, refreshed.Rows[0].Odds)
+	hits, misses = loader.CacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(4), misses)
+}
+
+func TestLoaderLoadWeekViewerIsolationAndSubsetFiltering(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, week, g1, g2, now := seedLoaderFixture(t)
+	loader := board.NewLoader(store)
+
+	gameID := g1.ID
+	line := -3.5
+	viewer1Mine := []db.Leg{{
+		ID:         101,
+		GameID:     &gameID,
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       &line,
+		Odds:       -105, // drifted from current -110
+	}}
+
+	b1, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		AllGames:    []db.Game{g1, g2},
+		Games:       []db.Game{g1},
+		HomeBook:    "draftkings",
+		Mine:        viewer1Mine,
+		Now:         now,
+		WithSignals: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, b1.Rows, 1)
+	assert.Equal(t, int64(101), b1.Rows[0].Picked)
+	assert.True(t, b1.Rows[0].Drifted)
+
+	// Second viewer with no legs must see clean unpicked rows on cache hit.
+	b2, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		AllGames: []db.Game{g1, g2},
+		HomeBook: "draftkings",
+	})
+	require.NoError(t, err)
+	require.Len(t, b2.Rows, 2)
+	for _, row := range b2.Rows {
+		assert.Equal(t, int64(0), row.Picked)
+		assert.False(t, row.Drifted)
+		assert.Nil(t, row.PickedLine)
+		assert.Zero(t, row.Report)
+	}
+}
+
+func TestLoaderLoadGameScopedAndCrossGameSignals(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _, g1, g2, now := seedLoaderFixture(t)
+	loader := board.NewLoader(store)
+
+	// LoadGame never touches the week cache.
+	gb, err := loader.LoadGame(ctx, board.GameRequest{
+		GameID:   g2.ID,
+		HomeBook: "draftkings",
+		Now:      time.Time{}, // zero preserves started game
+	})
+	require.NoError(t, err)
+	assert.Equal(t, g2.ID, gb.Game.ID)
+	assert.Len(t, gb.Odds, 2)
+	assert.Len(t, gb.Roster, 1) // KC only (MIA/BUF excluded)
+	require.Len(t, gb.Rows, 1)
+	assert.Equal(t, "ML", gb.Rows[0].Market)
+	hits, misses := loader.CacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(0), misses)
+
+	// Pre-loaded Game skips GameByID; cross-game SlipLegs and SignalGames load signals for both games.
+	g2ID := g2.ID
+	pMahomes := "p_mahomes"
+	withSignals, err := loader.LoadGame(ctx, board.GameRequest{
+		Game:        &g1,
+		HomeBook:    "draftkings",
+		Now:         now,
+		WithSignals: true,
+		SignalGames: []db.Game{g1, g2},
+		SlipLegs: []db.Leg{{
+			ID:         55,
+			GameID:     &g2ID,
+			PlayerID:   &pMahomes,
+			MarketType: "ML",
+			Team:       new("KC"),
+			Side:       new("TEAM"),
+			Odds:       -150,
+		}},
+	})
+	require.NoError(t, err)
+	require.Len(t, withSignals.Rows, 1)
+	assert.Contains(t, withSignals.Games, g1.ID)
+	assert.Contains(t, withSignals.Games, g2.ID)
+	hits, misses = loader.CacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(0), misses)
+
+	// Missing game returns db.ErrGameNotFound.
+	_, err = loader.LoadGame(ctx, board.GameRequest{GameID: "missing"})
+	require.ErrorIs(t, err, db.ErrGameNotFound)
+}
+
+func TestLoaderConcurrentRefreshRace(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, week, g1, g2, now := seedLoaderFixture(t)
+	loader := board.NewLoader(store)
+
+	const readers = 6
+	const iterations = 15
+	var wg sync.WaitGroup
+	wg.Add(readers + 1)
+
+	// Writer repeatedly updates odds price so OddsVersion advances during reads.
+	finalPrice := -135
+	go func() {
+		defer wg.Done()
+		line := -3.5
+		for i := range iterations {
+			price := -110 - i
+			if i == iterations-1 {
+				price = finalPrice
+			}
+			fetchedAt := now.Add(time.Duration(i) * time.Second)
+			_, err := store.UpsertOdds(ctx, []db.Odds{
+				{
+					GameID:     g1.ID,
+					Book:       "draftkings",
+					MarketType: "SPREAD",
+					Team:       "BUF",
+					Side:       "TEAM",
+					Line:       &line,
+					Price:      price,
+					FetchedAt:  fetchedAt,
+				},
+				{
+					GameID:     g1.ID,
+					Book:       "fanduel",
+					MarketType: "SPREAD",
+					Team:       "BUF",
+					Side:       "TEAM",
+					Line:       &line,
+					Price:      price,
+					FetchedAt:  fetchedAt,
+				},
+			})
+			assert.NoError(t, err)
+		}
+	}()
+
+	g1ID := g1.ID
+	line := -3.5
+	for r := range readers {
+		go func(id int) {
+			defer wg.Done()
+			var mine []db.Leg
+			if id%2 == 0 {
+				mine = []db.Leg{{
+					ID:         int64(id + 1),
+					GameID:     &g1ID,
+					MarketType: "SPREAD",
+					Team:       new("BUF"),
+					Side:       new("TEAM"),
+					Line:       &line,
+					Odds:       -100,
+				}}
+			}
+			for range iterations {
+				wb, err := loader.LoadWeek(ctx, board.WeekRequest{
+					WeekID:      week.ID,
+					AllGames:    []db.Game{g1, g2},
+					Games:       []db.Game{g1},
+					HomeBook:    "draftkings",
+					Mine:        mine,
+					Now:         now,
+					WithSignals: id%3 == 0,
+				})
+				assert.NoError(t, err)
+				assert.Len(t, wb.Rows, 1)
+				if len(mine) == 0 && len(wb.Rows) == 1 {
+					assert.Equal(t, int64(0), wb.Rows[0].Picked)
+				}
+			}
+		}(r)
+	}
+	wg.Wait()
+
+	// After all updates complete, LoadWeek must reflect the final odds price.
+	settled, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "draftkings",
+		Now:      now,
+	})
+	require.NoError(t, err)
+	require.Len(t, settled.Rows, 1)
+	assert.Equal(t, finalPrice, settled.Rows[0].Odds)
+}
