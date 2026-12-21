@@ -258,10 +258,11 @@ Pushed, voided, pending, and ungraded entries return the zero value.
 
 ## Where the codes show up
 
-Every surface reads the same structs. The slip panel and tray render both pills with their receipts, the Parlay card
-with its signed rows, the pacing line, and the Construction review banners. The board, explorer, research, and
-highlights render the same leg pills; highlights keep `Good Price` legs and drop candidates that add a Red finding. The
-Record Book replays settled slips through `internal/replay` and reads the Parlay letter for Process vs. Outcome.
+Every surface reads the same structs. The slip panel and tray render both leg pills with their receipts plus the compact
+wrapping strip of clickable tags (`slip-review-tags`) for the Parlay grade (with its signed rows), Sweat pacing, and
+Construction review flags, each expanding its receipt inline. The board, explorer, research, and highlights render the
+same leg pills; highlights keep `Good Price` legs and drop candidates that add a Red finding. The Record Book replays
+settled slips through `internal/replay` and reads the Parlay letter for Process vs. Outcome.
 
 ## Related
 

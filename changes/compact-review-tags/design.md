@@ -152,3 +152,7 @@ sections and clean 375 px spacing)
 - [x] Move the compact tag strip into the open-slip header card above the legs (removing the duplicate bottom review on
       open slips), replace the duplicated pre-kickoff locked slip review block with `slip-review-tags`, update
       `internal/web/slips_test.go`, and update `docs/concepts/analyzer.md` and `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

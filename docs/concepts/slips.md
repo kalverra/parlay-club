@@ -413,11 +413,11 @@ implied chance. The button loads `GET /slips/{id}/tray` into a `dialog` sheet sh
 quadrant card (when priced legs exist: numbered dots, leg-count compounding strip, vig note, and takeaway line for 2+
 legs) above the viewer's legs, each with a matching numbered badge, an Over/Under badge when applicable, odds, the
 chance and Value pills with their receipts, per-leg **Hit** / **Payout** bars (for 2+ priced legs), and remove buttons
-(or "Locked" after kickoff). Below the legs sit progress ("1 of 2"), the Parlay grade card, the pacing line, and the
-construction banners that name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with
-"Done", "Back to slip" while waiting on others, or "Review & finalize" at the limit. Both the dock
-(`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count, the
-price, and the review without a reload.
+(or "Locked" after kickoff). Below the legs sit progress ("1 of 2") and the same compact wrapping tag strip
+(`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and **Construction review** flags that name one of the
+viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while waiting on others,
+or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and
+`slip-updated` so any leg change updates the count, the price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -526,10 +526,11 @@ credits:
 ## Grading
 
 Every leg carries a result: `PENDING`, `NEEDS_GRADING`, `WON`, `LOST`, `PUSH`, or `VOID`. New legs are `PENDING`. The
-pre-kickoff read sits above results: each leg's chance and Value pills, the slip's Parlay grade, and the Construction
-review banners show the build, while the result chip records what happened. On settled slips (`WON` or `LOST`) with a
-replayed pre-kickoff slip grade, the header also stamps a **Process vs. Outcome** badge (`Clean Hit`, `Tough Beat`,
-`Total Bailout`, or `Book Donation` via `analyzer.ClassifyProcessResult`); see
+pre-kickoff read sits above results: each leg's chance and Value pills, plus the compact tag strip for the slip's
+**Parlay grade**, **Sweat pacing**, and **Construction review** flags, show the build, while the result chip records
+what happened. On settled slips (`WON` or `LOST`) with a replayed pre-kickoff slip grade, the header also stamps a
+**Process vs. Outcome** badge (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation` via
+`analyzer.ClassifyProcessResult`); see
 [Analyzer](analyzer.md#what-the-slip-panel-shows).
 
 A slip also says how its afternoon is shaped. `analyzer.SweatPacing` groups legs by Eastern kickoff window, and the

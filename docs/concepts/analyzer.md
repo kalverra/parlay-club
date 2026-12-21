@@ -189,8 +189,9 @@ panel refreshes on `slip-updated` and `board-updated`.
 
 The tray computes the same review over all legs. Above the viewer's legs it renders the **Hit chance × Price tag**
 quadrant, compounding strip, and takeaway; each priced leg row shows its numbered badge, pills/receipts, and **Hit** /
-**Payout** bars (2+ priced legs). Construction banners filter to findings naming a viewer leg (friend chips do not
-scroll here), while Parlay grade and pacing describe the whole ticket. Refreshes on `tray-updated` and `slip-updated`.
+**Payout** bars (2+ priced legs). Below the legs sits the same compact `slip-review-tags` strip as the slip panel:
+Construction review flags filter to findings naming a viewer leg (friend chips do not scroll here), while Parlay grade
+and pacing describe the whole ticket. Refreshes on `tray-updated` and `slip-updated`.
 
 ## Surfaces
 
