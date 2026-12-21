@@ -71,7 +71,10 @@ func (s *Store) UpsertPickEmPick(
 	now time.Time,
 ) (PickEmPick, error) {
 	ts := formatTimestamp(now.UTC())
-	pick, err := scanPickEmPick(s.conn().QueryRowContext(ctx, `
+	var pick PickEmPick
+	err := s.withWriteLock(ctx, func() error {
+		var scanErr error
+		pick, scanErr = scanPickEmPick(s.conn().QueryRowContext(ctx, `
 		INSERT INTO pickem_picks (
 			group_id, week_id, game_id, user_id, picked_team, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -79,8 +82,10 @@ func (s *Store) UpsertPickEmPick(
 			picked_team = excluded.picked_team,
 			updated_at  = excluded.updated_at
 		RETURNING `+pickEmColumns,
-		groupID, weekID, gameID, userID, pickedTeam, ts, ts,
-	))
+			groupID, weekID, gameID, userID, pickedTeam, ts, ts,
+		))
+		return scanErr
+	})
 	if err != nil {
 		return PickEmPick{}, fmt.Errorf("upsert pick-em pick (group %d, game %s, user %d): %w",
 			groupID, gameID, userID, err)

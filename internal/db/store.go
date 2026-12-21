@@ -26,6 +26,7 @@ type Store struct {
 	tx          *sql.Tx
 	txOddsInv   *txOddsInvalidation
 	oddsCache   *oddsCache
+	writeSem    chan struct{}
 	logger      zerolog.Logger
 }
 
@@ -169,6 +170,7 @@ func NewStore(database *sql.DB) *Store {
 		readDB:      readDB,
 		readPoolErr: readPoolErr,
 		oddsCache:   newOddsCache(),
+		writeSem:    make(chan struct{}, 1),
 		logger:      zerolog.Nop(),
 	}
 }
@@ -185,6 +187,7 @@ func (s *Store) WithLogger(logger zerolog.Logger) *Store {
 		tx:        s.tx,
 		txOddsInv: s.txOddsInv,
 		oddsCache: s.oddsCache,
+		writeSem:  s.writeSem,
 		logger:    logger,
 	}
 }
@@ -236,6 +239,12 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 	}
 
 	waitStart := time.Now()
+	release, err := s.acquireWrite(ctx)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	defer release()
+
 	tx, err := s.db.BeginTx(ctx, nil)
 	waitElapsed := time.Since(waitStart)
 	if err != nil {
@@ -250,6 +259,7 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 		tx:        tx,
 		txOddsInv: &txOddsInvalidation{},
 		oddsCache: s.oddsCache,
+		writeSem:  s.writeSem,
 		logger:    s.logger,
 	}
 	if err := fn(txStore); err != nil {
@@ -273,12 +283,68 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 	return nil
 }
 
-// conn returns the transaction in progress, or the writer database when there is none.
+// acquireWrite claims the Store's single-writer semaphore so SQLite writers
+// wait in FIFO order with context cancellation. Calls already inside a
+// transaction (s.tx != nil) are re-entrant and return a no-op release.
+func (s *Store) acquireWrite(ctx context.Context) (func(), error) {
+	if s.tx != nil || s.writeSem == nil {
+		return func() {}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case s.writeSem <- struct{}{}:
+		return func() { <-s.writeSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// withWriteLock runs fn while holding the Store's single-writer semaphore.
+func (s *Store) withWriteLock(ctx context.Context, fn func() error) error {
+	release, err := s.acquireWrite(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return fn()
+}
+
+// conn returns the transaction in progress, or a write-gated wrapper over the
+// writer database when there is none.
 func (s *Store) conn() queryer {
 	if s.tx != nil {
 		return s.tx
 	}
-	return s.db
+	return gatedDB{store: s}
+}
+
+// gatedDB wraps the writer *sql.DB so non-transactional ExecContext writes
+// serialize through Store.writeSem. Reads and PrepareContext delegate directly.
+type gatedDB struct {
+	store *Store
+}
+
+func (g gatedDB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	release, err := g.store.acquireWrite(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return g.store.db.ExecContext(ctx, query, args...)
+}
+
+func (g gatedDB) PrepareContext(ctx context.Context, query string) (*sql.Stmt, error) {
+	return g.store.db.PrepareContext(ctx, query)
+}
+
+func (g gatedDB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return g.store.db.QueryContext(ctx, query, args...)
+}
+
+func (g gatedDB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return g.store.db.QueryRowContext(ctx, query, args...)
 }
 
 // readConn returns the transaction in progress, or the read pool when there is none.
