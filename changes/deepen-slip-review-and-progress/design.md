@@ -312,7 +312,7 @@ internal/web while keeping presentation mapping thin)
 Risk: medium (sorting order, overtime quarter math, and reverse-chronological notable plays directly affect live slip
 display and rely on handler tests to catch view regressions)
 
-- [ ] Add `QuarterProgress`, `LiveGameGroup`, `NotablePlaysForGame`, and `GroupLiveGames` in `internal/progress` with
+- [x] Add `QuarterProgress`, `LiveGameGroup`, `NotablePlaysForGame`, and `GroupLiveGames` in `internal/progress` with
       unit tests covering status/kickoff/leg sorting, unlinked legs, regular and overtime quarter fills,
       most-recent-first notable plays, and malformed `BoxScoreJSON` fail-soft.
 - [ ] Rewire `buildLiveGames` in `internal/web/slips.go` to map `progress.GroupLiveGames` into `LiveGameGroup` view
