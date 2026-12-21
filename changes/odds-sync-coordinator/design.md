@@ -273,7 +273,7 @@ Risk: low (no live callers switched yet; fully covered by deterministic unit tes
 - [x] Create `internal/oddsync` with the unified `Provider` interface (plus compile-time `*odds.Client` check), exported
       credit-floor and source-key constants, and the shared `MemoryProvider` test adapter with call recording and hook
       callbacks, verified by unit tests.
-- [ ] Implement `MatchGames`, `MapLine`, `MapLines`, `MatchTeamTotalSubject`, `MapProps`, `MergeOdds`, and
+- [x] Implement `MatchGames`, `MapLine`, `MapLines`, `MatchTeamTotalSubject`, `MapProps`, `MergeOdds`, and
       `MergeEnrichedOdds` in `internal/oddsync` with unit tests covering ML/spread/total mapping, DraftKings team-total
       subjects, player-candidate deduplication, FanDuel `42.*` link priority, and `IsAlt` collision dropping.
 
