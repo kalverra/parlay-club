@@ -310,7 +310,7 @@ catching any mismatch immediately.)
 - [x] Create `internal/market` with canonical IDs, `Kind`, `Category`, `EPASplit`, `BoxStats`, `Spec` registry,
       lookup/query helpers, provider alias/enrichment helpers, segment unit & protection helpers, and comprehensive
       completeness/invariant tests in `internal/market/catalog_test.go`.
-- [ ] Delegate `IsPlayerMarket`, `MarketLabel`, `IsPropRow`, and `IsPropLeg` in `internal/db/odds.go` to
+- [x] Delegate `IsPlayerMarket`, `MarketLabel`, `IsPropRow`, and `IsPropLeg` in `internal/db/odds.go` to
       `internal/market` and verify `internal/db` tests pass unchanged.
 
 ### Phase 2: Migrate `internal/ingest/odds` and `internal/grader`

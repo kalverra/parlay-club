@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 // Odds is one book's price for one selection, shaped like a row of the odds
@@ -45,72 +47,14 @@ type SelectionKey struct {
 
 // IsPlayerMarket reports whether a market type targets an athlete rather than
 // a game or team.
-func IsPlayerMarket(market string) bool {
-	switch market {
-	case "PASS_YDS", "PASS_TDS", "PASS_COMP", "PASS_ATT", "PASS_INT", "PASS_RUSH_YDS",
-		"RUSH_YDS", "RUSH_ATT", "RUSH_REC_YDS", "LONGEST_RUSH", "RUSH_TDS",
-		"REC_YDS", "RECEPTIONS", "TARGETS", "LONGEST_REC", "REC_TDS",
-		"ANYTIME_TD", "KICKER_PTS", "FG_MADE", "XP_MADE",
-		"SACKS", "SOLO_TACKLES", "TACKLES_ASSISTS":
-		return true
-	default:
-		return false
-	}
+func IsPlayerMarket(marketType string) bool {
+	return market.IsPlayer(marketType)
 }
 
 // MarketLabel returns the short display label for a player prop market type,
 // or "" when the market has no stat label.
-func MarketLabel(market string) string {
-	switch market {
-	case "PASS_YDS":
-		return "Pass Yds"
-	case "PASS_TDS":
-		return "Pass TDs"
-	case "PASS_COMP":
-		return "Pass Comp"
-	case "PASS_ATT":
-		return "Pass Att"
-	case "PASS_INT":
-		return "Pass INT"
-	case "PASS_RUSH_YDS":
-		return "Pass + Rush Yds"
-	case "RUSH_YDS":
-		return "Rush Yds"
-	case "RUSH_ATT":
-		return "Rush Att"
-	case "RUSH_REC_YDS":
-		return "Rush + Rec Yds"
-	case "LONGEST_RUSH":
-		return "Longest Rush"
-	case "RUSH_TDS":
-		return "Rush TDs"
-	case "REC_YDS":
-		return "Rec Yds"
-	case "RECEPTIONS":
-		return "Receptions"
-	case "TARGETS":
-		return "Targets"
-	case "LONGEST_REC":
-		return "Longest Rec"
-	case "REC_TDS":
-		return "Rec TDs"
-	case "ANYTIME_TD":
-		return "Anytime TD"
-	case "KICKER_PTS":
-		return "Kicking Pts"
-	case "FG_MADE":
-		return "FG Made"
-	case "XP_MADE":
-		return "XP Made"
-	case "SACKS":
-		return "Sacks"
-	case "SOLO_TACKLES":
-		return "Solo Tackles"
-	case "TACKLES_ASSISTS":
-		return "Tackles + Ast"
-	default:
-		return ""
-	}
+func MarketLabel(marketType string) string {
+	return market.ShortLabel(marketType)
 }
 
 // FormatSelection formats a selection's display label for board rows and legs,
@@ -602,12 +546,12 @@ func (s *Store) weekIDsForGames(ctx context.Context, gameIDs []string) ([]int64,
 
 // IsPropRow reports whether an odds row belongs to the prop sync group.
 func IsPropRow(row Odds) bool {
-	return row.MarketType == "TEAM_TOTAL" || row.PlayerName != "" || IsPlayerMarket(row.MarketType)
+	return market.IsProp(row.MarketType) || row.PlayerName != ""
 }
 
 // IsPropLeg reports whether a slip leg belongs to the prop sync group.
 func IsPropLeg(leg Leg) bool {
-	return leg.MarketType == "TEAM_TOTAL" || IsPlayerMarket(leg.MarketType) ||
+	return market.IsProp(leg.MarketType) ||
 		(leg.PlayerName != nil && strings.TrimSpace(*leg.PlayerName) != "")
 }
 
