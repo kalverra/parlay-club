@@ -1,6 +1,7 @@
 // Package record computes the season Record Book for a group from its graded
-// slips, legs, members, and logged wagers. It is pure and deterministic: no
-// database, HTTP, or clock access.
+// slips, legs, members, and logged wagers. It provides both a pure,
+// deterministic aggregation core (Build, BuildTransparency) and a store-backed
+// Service that loads season data and replay grades.
 package record
 
 import (
@@ -189,7 +190,6 @@ func accumulateSlips(
 
 		slipLegs := legsBySlip[s.ID]
 		parlayLegs := make([]parlay.Leg, 0, len(slipLegs))
-		var lostLegUsers []int64
 		for _, leg := range slipLegs {
 			parlayLegs = append(parlayLegs, parlay.Leg{
 				Decimal: parlay.AmericanToDecimal(leg.Odds),
@@ -211,7 +211,6 @@ func accumulateSlips(
 				st.recordDecidedLeg(leg, false)
 				st.currentLossStreak++
 				st.currentWinStreak = 0
-				lostLegUsers = append(lostLegUsers, leg.UserID)
 			case parlay.Push:
 				st.pushLegs++
 				st.addOdds(leg.Odds)
@@ -222,10 +221,42 @@ func accumulateSlips(
 
 		book.UnitsPL += parlay.Units(s.Result, parlay.CombinedOdds(parlayLegs))
 
-		if s.Result == parlay.Lost && len(lostLegUsers) == 1 {
-			ensureMember(lostLegUsers[0]).terroristCount++
+		if killer, ok := soleKillerLeg(s.Result, slipLegs); ok {
+			ensureMember(killer.UserID).terroristCount++
 		}
 	}
+}
+
+// soleKillerLeg returns the single losing leg on a LOST slip, if any.
+func soleKillerLeg(result parlay.Result, legs []Leg) (Leg, bool) {
+	if result != parlay.Lost {
+		return Leg{}, false
+	}
+	var lost Leg
+	lostCount := 0
+	for _, leg := range legs {
+		if leg.Result == parlay.Lost {
+			lost = leg
+			lostCount++
+			if lostCount > 1 {
+				return Leg{}, false
+			}
+		}
+	}
+	if lostCount == 1 {
+		return lost, true
+	}
+	return Leg{}, false
+}
+
+// soleKillerLegID returns the ID of the single losing leg on a LOST slip, or 0
+// when the slip did not lose or had multiple losing legs.
+func soleKillerLegID(result parlay.Result, legs []Leg) int64 {
+	killer, ok := soleKillerLeg(result, legs)
+	if !ok {
+		return 0
+	}
+	return killer.ID
 }
 
 func accumulateWagers(wagers []Wager, gradedByID map[int64]Slip, stats map[int64]*memberStats) {

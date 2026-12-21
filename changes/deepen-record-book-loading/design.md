@@ -286,7 +286,7 @@ web handler switches over)
 - [x] Add `Store.PickEmUsersForGroupSeason` in `internal/db/pickem.go` using a `UNION` of `group_members` and
   `pickem_picks` for the group and season, with SQLite unit tests covering active members, departed pickers, and
   cross-season isolation.
-- [ ] Add `record.Service` in `internal/record/service.go` (`LoadSeason`, `LoadPickEmSeason`, `SlumpNudge`,
+- [x] Add `record.Service` in `internal/record/service.go` (`LoadSeason`, `LoadPickEmSeason`, `SlumpNudge`,
   `SlipProcessOutcome`, `SeasonReport`, `SlipEntry`, `MemberBet`, `PickEmSeasonReport`), share one `soleKillerLegID`
   helper with `record.go`, update the package comment in `internal/record/record.go`, and add SQLite tests in
   `internal/record/service_test.go`.
