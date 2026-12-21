@@ -1763,17 +1763,14 @@ func (h *slipHandlers) dockFrom(
 	view.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
 	view.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
 
-	sigStart := time.Now()
-	gamesByID, stats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
-	AddDBTiming(ctx, time.Since(sigStart))
 	// Review every member's legs: the ticket is shared, so the viewer's picks
 	// are graded against friends' picks too, not just their own.
+	sigStart := time.Now()
+	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, legs, names)
+	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
-	analyzerLegs := analyzerLegsForSlip(legs, names)
-	analyzer.FillPositions(analyzerLegs, stats)
-	rawReview := analyzer.ReviewSlip(analyzerLegs, gamesByID)
 	review := reviewForOwner(
-		newSlipReviewView(rawReview, legs, names),
+		newSlipReviewView(reviewed.Review, legs, names),
 		viewerID,
 	)
 	view.Review = review
@@ -1783,9 +1780,7 @@ func (h *slipHandlers) dockFrom(
 		view.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
 	}
 
-	viewerAnalyzerLegs := filterAnalyzerLegsByMine(analyzerLegs, mine)
-	viewerRawReview := filterRawReviewForBreakdown(rawReview, viewerAnalyzerLegs)
-	breakdown := analyzer.BuildChanceBreakdown(viewerAnalyzerLegs, viewerRawReview)
+	breakdown := reviewed.ForViewer(mine).ChanceBreakdown()
 	AddBoardTiming(ctx, time.Since(boardStart))
 	view.Quadrant = newSlipQuadrantView(breakdown)
 	view.ShowLegBars = len(view.Quadrant.Dots) >= 2
@@ -1816,48 +1811,6 @@ func (h *slipHandlers) dockFrom(
 		view.ActionLabel = "Done"
 	}
 	return view, nil
-}
-
-func filterAnalyzerLegsByMine(legs []analyzer.Leg, mine []db.Leg) []analyzer.Leg {
-	if len(mine) == 0 || len(legs) == 0 {
-		return nil
-	}
-	mineIDs := make(map[int64]bool, len(mine))
-	for _, m := range mine {
-		if m.ID != 0 {
-			mineIDs[m.ID] = true
-		}
-	}
-	out := make([]analyzer.Leg, 0, len(mine))
-	for _, leg := range legs {
-		if mineIDs[leg.ID] {
-			out = append(out, leg)
-		}
-	}
-	return out
-}
-
-func filterRawReviewForBreakdown(raw analyzer.SlipReview, viewerLegs []analyzer.Leg) analyzer.SlipReview {
-	if len(viewerLegs) == 0 {
-		return analyzer.SlipReview{}
-	}
-	viewerIDs := make(map[int64]bool, len(viewerLegs))
-	for _, leg := range viewerLegs {
-		if leg.ID != 0 {
-			viewerIDs[leg.ID] = true
-		}
-	}
-	filtered := raw
-	filtered.Lints = nil
-	for _, lint := range raw.Lints {
-		for _, id := range lint.LegIDs {
-			if viewerIDs[id] {
-				filtered.Lints = append(filtered.Lints, lint)
-				break
-			}
-		}
-	}
-	return filtered
 }
 
 func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {

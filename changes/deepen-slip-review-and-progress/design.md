@@ -285,7 +285,7 @@ or external side effects)
 - [x] Add `ReviewedSlip`, `ReviewSlipFromStore`, `ReviewedSlip.ForViewer`, and `ReviewedSlip.ChanceBreakdown` in
   `internal/analyzer` with unit tests covering multi-member slips, roster position filling, viewer-scoped filtering,
   and empty or disjoint viewer subsets.
-- [ ] Rewire `buildSlipPage` in `internal/web/slips.go` and `pickDockData` in `internal/web/pick.go` to call
+- [x] Rewire `buildSlipPage` in `internal/web/slips.go` and `pickDockData` in `internal/web/pick.go` to call
       `analyzer.ReviewSlipFromStore` and `ForViewer`, remove `filterAnalyzerLegsByMine` and
       `filterRawReviewForBreakdown` from `internal/web/pick.go`, and verify existing web tests pass.
 

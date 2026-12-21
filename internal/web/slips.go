@@ -2515,12 +2515,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	open := slip.Status == db.SlipOpen
 	now := h.deps.now()
 	sigStart := time.Now()
-	gamesByID, playerStats := analyzer.LoadSlipSignals(ctx, h.deps.Store, now, slip.WeekID, games, legs)
+	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, legs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
-	analyzerLegs := analyzerLegsForSlip(legs, names)
-	analyzer.FillPositions(analyzerLegs, playerStats)
-	rawReview := analyzer.ReviewSlip(analyzerLegs, gamesByID)
-	review := newSlipReviewView(rawReview, legs, names)
+	review := newSlipReviewView(reviewed.Review, legs, names)
 	mediaStart := time.Now()
 	media, err := h.legMedia(ctx, legs, allWeekGames)
 	if err != nil {
@@ -2545,7 +2542,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if opts.includeExtras {
 		votesByLeg = voteViews(votes, viewerID)
 	}
-	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames, analyzer.FairProbsFromReview(rawReview))
+	legProgs, slipProg := evaluateSlipProgress(legs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
 	var (
 		slipChart     progress.SlipChart
 		legSparklines map[int64]progress.LegSparkline
@@ -2632,7 +2629,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 
 	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
 	quadrant, showLegBars := attachSlipQuadrant(
-		slip.Status, liveMode, analyzerLegs, rawReview, memberViews, lockedGames,
+		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames,
 	)
 
 	liveView := slipLiveView(slipProg, liveMode)
