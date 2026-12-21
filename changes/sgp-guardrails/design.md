@@ -185,3 +185,7 @@ Risk: low (read-only display addition on saved wagers with zero schema changes a
       shared straight combined odds for slips with 2+ counting legs in one game, render the `data-sgp-haircut` callout
       in `web/templates/partials.html`, add handler tests in `internal/web/wagers_test.go`, and document the formula in
       `docs/reference/odds-math.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

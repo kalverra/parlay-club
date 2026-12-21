@@ -683,11 +683,13 @@ Each group member can log their placed bet via the **My wager** modal (`<dialog 
   latest wager), stake from their latest wager, odds from book-matched combined odds via `db.MatchBookOdds` (falling
   back to each leg's price when unquoted, or `CombinedOdds` with no book), and boost to 0.
 - **Display and live updates:** Once saved, the form shows return (`parlay.Payout`), net profit (`parlay.NetProfit`), a
-  Protected (+3%) pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, and a Clear button
-  (`DELETE /slips/{id}/wagers/me`). Saving a wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks the member
-  placed if unset (`DeleteWager` leaves placed status untouched). Both `SetWager` and `DeleteWager` publish `slip:{id}`
-  without an activity entry, and `PUT` and `DELETE` on `/slips/{id}/wagers/me` emit `slip-updated` and `wager-saved` so
-  `#wager-dialog` closes and the placed/wager summary refreshes live.
+  Protected (+3%) pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut
+  receipt (`data-sgp-haircut`) with a profit-boost offset note when the slip has 2+ counting legs in one game and the
+  entered odds trail straight math by at least 2% (see [SGP haircut](../reference/odds-math.md#sgp-haircut)), and a
+  Clear button (`DELETE /slips/{id}/wagers/me`). Saving a wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks
+  the member placed if unset (`DeleteWager` leaves placed status untouched). Both `SetWager` and `DeleteWager` publish
+  `slip:{id}` without an activity entry, and `PUT` and `DELETE` on `/slips/{id}/wagers/me` emit `slip-updated` and
+  `wager-saved` so `#wager-dialog` closes and the placed/wager summary refreshes live.
 
 ## Several slips
 

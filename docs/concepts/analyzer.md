@@ -14,14 +14,12 @@ budget:
 
 ## Overview
 
-The analyzer is the sharp-friend layer on a slip. It says how often each leg hits, what each price is worth against the
-market, how the whole ticket reads, when the afternoon gets long, and where legs fight each other. It never blocks a
-pick: every leg stays allowed.
+The analyzer is the sharp-friend layer on a slip: hit chance, price value vs. the market, ticket read, afternoon pacing,
+and conflicting legs. Every pick stays allowed.
 
-`internal/analyzer`'s review functions are pure Go: `GradeLeg`, `ReviewSlip`, and `Lint`. No I/O, clock, network, or
-LLM. The slip panel and the pick tray call `ReviewSlip` once per request over cached SQLite signals, so every pill,
-receipt, and banner on both surfaces comes from the same review. The pick board, explorer, research bet page, and
-highlights strip call `GradeLeg` and `Lint` over the same cached rows.
+`internal/analyzer`'s `GradeLeg`, `ReviewSlip`, and `Lint` are pure Go (no I/O, clock, network, or LLM). The slip panel
+and pick tray call `ReviewSlip` once per request over cached SQLite signals; the pick board, explorer, research bet
+page, and highlights strip call `GradeLeg` and `Lint` over the same rows.
 
 ```mermaid
 flowchart LR
@@ -40,9 +38,9 @@ flowchart LR
   Review --> Panel["Slip panel, tray, board, research, highlights"]
 ```
 
-`SlipReview` carries one `LegReport` per leg, the `ParlayGrade`, the `SweatPacing`, and the `LintFinding` list. The web
-view models in `internal/web/review.go` only map fields to template slots and CSS classes. Every number and sentence a
-pill, receipt, or banner shows is written in the analyzer, and a test keeps literal grading copy out of the templates.
+`SlipReview` carries one `LegReport` per leg, `ParlayGrade`, `SweatPacing`, and `LintFinding` items. Web view models in
+`internal/web/review.go` only map fields to template slots and CSS classes. Every number and sentence a pill, receipt,
+or banner shows comes from the analyzer, and a test keeps literal grading copy out of the templates.
 
 ## Hit chance
 
@@ -169,36 +167,29 @@ position. `CheckComboConflict` stays unchanged for the board.
 On open and graded slips, the panel renders the review under the members' legs; on pre-kickoff locked slips (not in Live
 mode), the review renders above the members' legs in the unified ticket card's summary strip:
 
-- **Leg row**: on open and pre-kickoff locked slips, two pills side by side, the tinted hit-chance percent and the Price
-  tag, plus a display-order numbered badge (`1, 2, 3...`) and per-leg **Hit** / **Payout** mini-bars when 2+ priced legs
-  exist. Each pill is a `<details>` toggle that opens its receipt in place, so it works without JavaScript and at 375
-  px. Live and settled leg rows (including game-card leg rows) omit the hit-chance pill, numbered badge, and mini-bars,
-  keeping only the Price tag pill so only Before and Now probabilities appear. No other grading chip sits on a leg.
+- **Leg row**: on open and pre-kickoff locked slips, two pills side by side (tinted hit-chance percent and Price tag), a
+  display-order numbered badge (`1, 2, 3...`), and per-leg **Hit** / **Payout** mini-bars when 2+ priced legs exist.
+  Each pill is a `<details>` toggle opening its receipt in place with no JS at 375 px. Live and settled leg rows
+  (including game-card rows) keep only the Price tag pill so only Before and Now probabilities appear.
 - **Pre-game quadrant**: on open and pre-kickoff locked slips with 1+ priced legs, `BuildChanceBreakdown` powers the
-  inline-SVG **Hit chance × Price tag** quadrant (payout-scaled numbered dots, Red lint ring, deterministic collision
-  nudging), a compact geometric-mean leg-count compounding strip (percentage-only), vig note, and a friendly takeaway
-  line (for 2+ legs). Live and settled slips omit the quadrant.
-- **Slip summary**: on open and graded slips, the Parlay grade card with its verdict, score, signed rows, and a link to
-  `#construction-review`; the pacing line and note beneath it; then the **Construction review** section with Red,
-  Yellow, and Green banners. On pre-kickoff locked slips, the summary strip pairs a compact Parlay grade pill (with
-  expandable receipt) and Sweat pacing pill beside combined odds, with any Construction review banners directly
-  underneath. Each banner shows its severity, title, detail, and leg chips that scroll to the leg row.
-- With no graded leg, no pacing, and no finding, the section hides.
+  inline-SVG **Hit chance × Price tag** quadrant (payout-scaled numbered dots, Red lint ring, collision nudging), a
+  geometric-mean leg-count compounding strip (percentage-only), vig note, and takeaway line (2+ legs). Live and settled
+  slips omit it.
+- **Slip summary**: open and graded slips show the Parlay grade card (verdict, score, signed rows, link to
+  `#construction-review`), pacing line and note, and **Construction review** banners (Red, Yellow, Green). Pre-kickoff
+  locked slips pair compact Parlay grade and Sweat pacing pills beside combined odds above the banners. Each banner
+  shows severity, title, detail, and leg chips that scroll to the leg row. With no graded leg, pacing, or finding, it
+  hides.
 
 Live slips render the Price tag pill on their game-card leg rows and the same review beneath the game cards. The panel
 refreshes on `slip-updated` and `board-updated`.
 
 ## What the pick tray shows
 
-The tray computes the same review over every member's legs, so a leg grades the same in the panel and the tray. Above
-the viewer's legs it renders the same **Hit chance × Price tag** quadrant card, compounding strip, and takeaway line,
-and on each priced leg row it shows the matching numbered badge, the same pills and receipts, and **Hit** / **Payout**
-mini-bars (for 2+ priced legs). It filters the construction banners to findings naming at least one of the viewer's
-legs. The Parlay grade and pacing still describe the whole ticket. The tray refreshes on `tray-updated` and
-`slip-updated`.
-
-A banner chip for a friend's leg points at a row the tray does not show. The finding still renders, and the viewer's own
-chips scroll.
+The tray computes the same review over all legs. Above the viewer's legs it renders the **Hit chance × Price tag**
+quadrant, compounding strip, and takeaway; each priced leg row shows its numbered badge, pills/receipts, and **Hit** /
+**Payout** bars (2+ priced legs). Construction banners filter to findings naming a viewer leg (friend chips do not
+scroll here), while Parlay grade and pacing describe the whole ticket. Refreshes on `tray-updated` and `slip-updated`.
 
 ## Surfaces
 
@@ -229,20 +220,20 @@ by Value score without promoting Green stacks. On single-game slates and `#pick-
 lead with the finding's title as their reason. Combos stay on the no-slip path because they are not scored against the
 open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under 100 ms.
 
-A **Safe / Balanced / Longshot** toggle and slip-hub **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar in
-`highlights-strip` swap the strip in place via `GET /slips/{id}/highlights?risk=&legs=` (with optional `&game=` on
-`#pick-detail`) without changing `Price tag` grading. When the risk query parameter is omitted, slip and game highlights
-default to the slip's group risk-vote posture (defaulting to **Balanced** when unvoted); explicit risk parameters still
-act as local preview overrides. When `legs` (`2`–`6`) is set on the slip hub, `board.OptimizeParlays`
-(`internal/board/optimizer.go`) runs a bounded branch-and-bound search over cached rows, completing existing open-slip
-legs without Red findings and returning only the newly suggested legs for one-tap batch add:
+A **Safe / Balanced / Longshot** toggle and slip-hub **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar in `highlights-strip` swap
+via `GET /slips/{id}/highlights?risk=&legs=` (optional `&game=` on `#pick-detail`) without changing `Price tag` grading.
+Omitted `risk` defaults to the slip's risk-vote posture (**Balanced** when unvoted); explicit `risk` overrides locally.
+When `legs` (`2`–`6`) is set on the slip hub, `board.OptimizeParlays` (`internal/board/optimizer.go`) runs a bounded
+branch-and-bound search completing open-slip legs without Red findings and returning only newly suggested legs for
+one-tap batch add. Multi-game builds (`!SameGameOnly && len(games) > 1`) default to cross-game (`1` leg per game,
+falling back to `2` when a short slate cannot fill `TargetLegs`); single-game slates disable the per-game cap.
 
-- **Balanced** (default) keeps the `Good Price` Value-then-payout ranking and 2- and 3-leg combos (or weights
-  `ParlayGrade`, joint hit probability, ticket hold, and Green stacks when `legs` is set).
-- **Safe** prefers `Good Price` legs with at least a 55% Hit chance (widening to 45% and `Fair Price` only as a
-  fallback, never `Rip Off` heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs.
+- **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos (or weights `ParlayGrade`,
+  joint hit probability, ticket hold, and Green stacks on single-game slates when `legs` is set).
+- **Safe** prefers `Good Price` legs with 55%+ Hit chance (widening to 45% and `Fair Price` as fallback, never `Rip Off`
+  heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs.
 - **Longshot** targets `Good Price` legs at 40% Hit chance or lower (widening below 50% when scarce) and keeps 2- and
-  3-leg combos (or weights higher combined odds and Green stacks when `legs` is set).
+  3-leg combos (or weights higher combined odds, plus Green stacks on single-game slates, when `legs` is set).
 
 ## Post-game Process vs. Outcome
 
@@ -254,12 +245,10 @@ unclassified.
 
 ## Slump heads-up
 
-When a group has three or more consecutive settled losses in the current season (`WON` or `PUSH` resets the streak),
-`BuildSlumpNudge` renders a non-blocking banner inside the open slip panel above `#slip-highlights`. It reads the
-trailing losing slips' Parlay grades, Red conflicts, bloat, and high-hold leg counts from `replay.Cache` alongside
-stored leg counts (failing soft to leg counts when replay grades are absent) to distinguish `Tough Beat` variance from
-fixable Red conflicts, heavy leg counts, or vig drag, and offers a one-tap **Try Safe highlights** button when Safe mode
-is suggested and the highlights strip is available.
+When a group hits 3+ consecutive settled losses in the current season (`WON`/`PUSH` resets), `BuildSlumpNudge` renders a
+non-blocking banner above `#slip-highlights`. It reads trailing losing slips' Parlay grades, Red conflicts, bloat, and
+high-hold legs from `replay.Cache` alongside stored leg counts to separate `Tough Beat` variance from fixable issues,
+and offers **Try Safe highlights** when Safe mode is suggested.
 
 ## Offline calibration eval
 
@@ -269,37 +258,32 @@ median-price canonical line, and grade settled outcomes against final scores and
 (`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves the cached
 eval report snapshot refreshed in background `Kick()`.
 
-Run the CLI against a read-only SQLite copy (`db.OpenReadOnly`) with
-`go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N] [--format text|json]`:
+Run `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N] [--format text|json]`
+against a read-only copy (`db.OpenReadOnly`):
 
-- **Data coverage**: total and final games, pre-kickoff odds and boxscore counts, raw odds rows, canonical legs, and
-  settled legs by market so partial archive coverage is never silent.
-- **Hit-chance calibration**: expected vs. actual hit %, calibration error (`actual - expected`), and Brier score
-  overall, across the four Hit-chance bands, across 10% deciles, and by market family (`Game Lines`,
-  `Yardage & Receptions`, `Anytime TD`).
-- **Price tag payout efficiency**: decided legs, hit %, average two-way hold %, average odds, flat-stake Units P/L, and
-  ROI % for `Good Price`, `Fair Price`, and `Rip Off`.
-- **Parlay grades (A–F)**: deterministic per-week PCG-seeded 2–6 leg synthetic parlays (excluding duplicate or
-  opposite-side legs) graded by `ReviewSlip`, reporting slips, hit %, average payout, average ticket hold %, Units P/L,
-  and ROI %.
+- **Data coverage**: total/final games, pre-kickoff odds and boxscore counts, raw odds, canonical legs, and settled legs
+  by market so partial archive coverage is never silent.
+- **Hit-chance calibration**: expected vs. actual hit %, calibration error, and Brier score overall, by Hit-chance band,
+  10% decile, and market family (`Game Lines`, `Yardage & Receptions`, `Anytime TD`).
+- **Price tag payout efficiency**: decided legs, hit %, average hold %, average odds, flat-stake Units P/L, and ROI %
+  for `Good Price`, `Fair Price`, and `Rip Off`.
+- **Parlay grades (A–F)**: PCG-seeded 2–6 leg synthetic parlays (no duplicate or opposite-side legs) graded by
+  `ReviewSlip`, reporting slips, hit %, average payout, ticket hold %, Units P/L, and ROI %.
 - **Linter correlation**: empirical joint hit % vs. marginal `HitA * HitB` (fallback `P(A) * P(B)`) and directional lift
-  for 2-leg same-game pairs triggering Red, Yellow, or Green `Lint` codes (skipping single-leg findings).
-- **Pair correlation discovery**: structural same-game market-pair archetypes meeting `--min-samples` (default `30`)
-  whose 95% Wilson CI excludes zero lift, grouped into candidate Red conflicts and Green stacks with linter coverage.
-- **Weekly policy backtesting**: deterministic closing-odds parlay simulations across the core 2–3 leg builds (2-leg
-  Safe, 3-leg Balanced, 3-leg Longshot, Cross-game 2-leg, Green-stack, Red-conflict, Low-hold Game Lines, High-hold
-  Props) and the 4–6 leg group constructions (4/5/6-leg Safe, 5-leg Balanced, 5-leg Longshot, 5-leg Low-hold Game Lines,
-  5-leg High-hold Props, and the 5-leg Green-stack Hybrid that pairs one Green same-game stack with three disjoint-game
-  legs), with 4-leg Chalk Bloat kept as a control. Reports hit %, average payout, average ticket hold %, Units P/L, and
-  ROI %, grouped by ticket size in both the CLI report and the Market-Wide Eval screen.
+  for 2-leg same-game pairs triggering Red, Yellow, or Green `Lint` codes.
+- **Pair correlation discovery**: same-game market-pair archetypes meeting `--min-samples` (default `30`) whose 95%
+  Wilson CI excludes zero lift, grouped into candidate Red conflicts and Green stacks with linter coverage.
+- **Weekly policy backtesting**: closing-odds simulations across 2–3 leg builds (2-leg Safe, 3-leg Balanced/Longshot,
+  Cross-game 2-leg, Green-stack, Red-conflict, Low-hold Game Lines, High-hold Props) and 4–6 leg builds (4/5/6-leg Safe,
+  5-leg Balanced/Longshot/Low-hold Game Lines/High-hold Props, and 5-leg Green-stack Hybrid), with 4-leg Chalk Bloat as
+  control, reporting hit %, payout, hold %, Units P/L, and ROI % by ticket size.
 
 ## Inputs
 
-`GradeLeg` takes one leg, its game, and whether the game exists. `ReviewSlip` takes the slip's analyzer legs and a map
-of games keyed by game ID. `LoadSlipSignals` loads games (with kickoffs, market quotes, weather, injuries, and sharp
-lines) and player stats in batched SQLite queries and fails soft when a feed is stale. Callers build legs with
-`analyzerLegsForSlip` and call `FillPositions` before grading, so the runner rules see roster positions. A leg whose
-game is missing still gets a hit chance from its price and no Price tag.
+`GradeLeg` takes a leg, its game, and whether the game exists. `ReviewSlip` takes analyzer legs and a game map keyed by
+ID. `LoadSlipSignals` loads games (kickoffs, quotes, weather, injuries, sharp lines) and player stats in batched SQLite
+queries, failing soft when stale. Callers run `analyzerLegsForSlip` and `FillPositions` so runner rules see positions. A
+missing game still yields a hit chance from its price with no Price tag.
 
 ## Tone
 
