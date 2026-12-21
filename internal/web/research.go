@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
@@ -833,19 +832,6 @@ func betRowSelection(row board.Row) db.SelectionKey {
 	}
 }
 
-// rowPlayerIDs lists the distinct player IDs the analyzer can use for a set of
-// rows.
-func rowPlayerIDs(rows []board.Row) []string {
-	ids := make([]string, 0, len(rows))
-	for _, row := range rows {
-		if row.PlayerID == "" || slices.Contains(ids, row.PlayerID) {
-			continue
-		}
-		ids = append(ids, row.PlayerID)
-	}
-	return ids
-}
-
 func mapBetPricingView(p research.BetPricing) BetPricingView {
 	if !p.HasPrices {
 		return BetPricingView{}
@@ -1438,15 +1424,23 @@ func (h *researchHandlers) buildExplore(
 
 	now := h.deps.now()
 	homeBook := h.researchViewer(ctx)
-	odds, err := h.deps.Store.OddsForWeek(ctx, week.ID)
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		AllGames:    games,
+		Games:       games,
+		Roster:      roster,
+		HomeBook:    homeBook,
+		Now:         now,
+		WithSignals: true,
+	})
 	if err != nil {
 		view.NoLines = !view.NoGames
 		finishResearchExplore(&view, result)
 		return view
 	}
 
-	rows := board.BuildDualBook(games, odds, roster, homeBook, nil, now)
-	boardGames, boardStats := h.loadResearchBoardSignals(ctx, week.ID, now, games, rows)
+	rows := loaded.Rows
+	boardGames, boardStats := loaded.Games, loaded.Stats
 
 	result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
 		Q:         view.Search,
@@ -1531,18 +1525,6 @@ func (h *researchHandlers) researchViewer(ctx context.Context) string {
 		return ""
 	}
 	return *user.HomeBook
-}
-
-// loadResearchBoardSignals loads the EPA and player-stat context the
-// analyzer scores rows with.
-func (h *researchHandlers) loadResearchBoardSignals(
-	ctx context.Context,
-	weekID int64,
-	now time.Time,
-	games []db.Game,
-	rows []board.Row,
-) (map[string]analyzer.Game, map[string]analyzer.PlayerStats) {
-	return analyzer.LoadBoardSignals(ctx, h.deps.Store, now, weekID, games, rowPlayerIDs(rows))
 }
 
 // researchCards maps one explorer page to the candidate cards. from is the

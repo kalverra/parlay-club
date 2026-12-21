@@ -97,29 +97,33 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 		return out
 	}
 
-	odds, err := s.store.OddsForGame(ctx, game.ID)
+	loaded, err := board.NewLoader(s.store).LoadGame(ctx, board.GameRequest{
+		Game:        &game,
+		HomeBook:    req.HomeBook,
+		Now:         now,
+		IncludeAlts: req.WantLine != nil,
+	})
 	if err != nil {
 		s.logger.Error().Err(err).Str("game_id", game.ID).Msg("load odds for bet research")
 		return out
 	}
-	roster, _ := s.store.RosterForTeams(ctx, []string{game.HomeTeam, game.AwayTeam})
+	odds := loaded.Odds
 	var rows []board.Row
 	var bet *board.Row
 	if req.WantLine != nil {
-		allRows := board.BuildDualBookWithAlts([]db.Game{game}, odds, roster, req.HomeBook, nil, now)
-		rows = make([]board.Row, 0, len(allRows))
-		for i := range allRows {
-			if !allRows[i].IsAlt {
-				rows = append(rows, allRows[i])
+		rows = make([]board.Row, 0, len(loaded.Rows))
+		for i := range loaded.Rows {
+			if !loaded.Rows[i].IsAlt {
+				rows = append(rows, loaded.Rows[i])
 			}
 			if bet == nil &&
-				db.SameSelection(req.Selection, betRowSelection(allRows[i])) &&
-				db.SameLine(allRows[i].Line, req.WantLine) {
-				bet = &allRows[i]
+				db.SameSelection(req.Selection, betRowSelection(loaded.Rows[i])) &&
+				db.SameLine(loaded.Rows[i].Line, req.WantLine) {
+				bet = &loaded.Rows[i]
 			}
 		}
 	} else {
-		rows = board.BuildDualBook([]db.Game{game}, odds, roster, req.HomeBook, nil, now)
+		rows = loaded.Rows
 		for i := range rows {
 			if db.SameSelection(req.Selection, betRowSelection(rows[i])) {
 				bet = &rows[i]

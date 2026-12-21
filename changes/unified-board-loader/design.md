@@ -359,7 +359,7 @@ Complexity: low (Pattern-following migration of four remaining web handlers onto
 Risk: low (Localized handler swaps with clear behavioral parity; existing route tests and compiler checks catch contract
 drift.)
 
-- [ ] Migrate `buildExplore` and `loadBetResearch` in `internal/web/research.go` and `props` in `internal/web/games.go`
+- [x] Migrate `buildExplore` and `loadBetResearch` in `internal/web/research.go` and `props` in `internal/web/games.go`
       to `Loader.LoadWeek` and `Loader.LoadGame` (preserving zero-time started-game props in `props` and scoped
       single-game reads in `loadBetResearch`), with handler tests verifying shared cache hits and single-game scoping.
 - [ ] Migrate `loadStandaloneBody` and `loadSlipPlayer` in `internal/web/player.go` (`IncludeAlts: true`,

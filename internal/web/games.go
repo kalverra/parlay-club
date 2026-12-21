@@ -112,14 +112,6 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dbStart = time.Now()
-	rows, err := h.deps.Store.OddsForGame(r.Context(), gameID)
-	if err != nil {
-		AddDBTiming(r.Context(), time.Since(dbStart))
-		h.serverError(w, err)
-		return
-	}
-
 	user, hasUser := h.user(r.Context())
 	homeBook := ""
 	if hasUser && user.HomeBook != nil {
@@ -128,7 +120,9 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 
 	view := GamePropsView{GameID: game.ID, Loading: kicked}
 	if group, ok := h.group(r.Context()); ok {
+		dbStart = time.Now()
 		slips, err := h.deps.Store.SlipsForWeek(r.Context(), group.ID, game.WeekID)
+		AddDBTiming(r.Context(), time.Since(dbStart))
 		if err == nil && len(slips) > 0 {
 			view.SlipID = slips[0].ID
 			view.HasSlip = true
@@ -136,16 +130,18 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	roster, err := h.deps.Store.RosterForTeams(r.Context(), []string{game.AwayTeam, game.HomeTeam})
-	AddDBTiming(r.Context(), time.Since(dbStart))
+	boardStart := time.Now()
+	loaded, err := h.deps.Board.LoadGame(r.Context(), board.GameRequest{
+		Game:     &game,
+		HomeBook: homeBook,
+		Now:      time.Time{},
+	})
 	if err != nil {
+		AddBoardTiming(r.Context(), time.Since(boardStart))
 		h.serverError(w, err)
 		return
 	}
-	boardStart := time.Now()
-	now := time.Time{}
-	built := board.BuildDualBook([]db.Game{game}, rows, roster, homeBook, nil, now)
-	view.TeamTotals, view.Players = groupProps(game, built)
+	view.TeamTotals, view.Players = groupProps(game, loaded.Rows)
 	AddBoardTiming(r.Context(), time.Since(boardStart))
 
 	h.renderPartialCtx(r.Context(), w, "game-props", view)

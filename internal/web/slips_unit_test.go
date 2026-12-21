@@ -1736,3 +1736,187 @@ func TestSlipPageDataUsesDeViggedFairProbForLiveCards(t *testing.T) {
 	assert.Equal(t, legLive.PreGameChance, page.Slip.Live.PreGameChance)
 	assert.NotEqual(t, "52%", legLive.PreGameChance)
 }
+
+func TestResearchExploreReusesSharedBoardCache(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, rawDB, user, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	dk := "draftkings"
+	_, err := store.SetUserHomeBook(ctx, user.ID, &dk)
+	require.NoError(t, err)
+	user.HomeBook = &dk
+
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "2026-w6-buf-mia-explore",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	// 1. Pick Board warms the shared week board cache once.
+	_, err = h.pickPageData(ctx, slip, board.Query{Now: now})
+	require.NoError(t, err)
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(0), hits)
+
+	// 2. Drop odds to prove buildExplore hits the shared cache without querying OddsForWeek.
+	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
+	require.NoError(t, err)
+
+	rh := &researchHandlers{deps: h.deps}
+	explore := rh.buildExplore(ctx, researchQuery{}, "")
+	assert.NotEmpty(t, explore.Cards)
+	assert.False(t, explore.NoLines)
+
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(1), hits)
+}
+
+func TestPropsUsesScopedLoadGameAndKeepsStartedGames(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, _, _, _, week, _ := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	startedGame, err := store.UpsertGame(ctx, db.Game{
+		ID:       "2026-w6-buf-mia-started",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(-1 * time.Hour),
+		Status:   db.GameLive,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{AthleteID: "p-allen", FullName: "Josh Allen", Team: "BUF", Position: "QB"},
+	}))
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     startedGame.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(255.5),
+			Price:      -110,
+			FetchedAt:  now.Add(-2 * time.Hour),
+		},
+		{
+			GameID:     startedGame.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(255.5),
+			Price:      -115,
+			FetchedAt:  now.Add(-2 * time.Hour),
+		},
+	})
+	require.NoError(t, err)
+
+	handler := NewWithDeps(h.deps)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/games/"+startedGame.ID+"/props", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Josh Allen")
+	assert.Contains(t, rec.Body.String(), "255.5")
+
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(0), misses)
+}
+
+func TestResearchBetUsesScopedLoadGame(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, _, _, _, week, _ := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "2026-w6-buf-mia-bet",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := NewWithDeps(h.deps)
+	req := httptest.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		"/research/bet?game_id="+game.ID+"&market=SPREAD&team=BUF&side=TEAM",
+		nil,
+	)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "BUF -3.5")
+
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(0), misses)
+}
