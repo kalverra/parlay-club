@@ -359,3 +359,7 @@ Risk: low (Changes are strictly mechanical with strong existing unit coverage in
       verifying `internal/web` tests pass unchanged.
 - [x] Migrate `knownMarket` in `internal/seed/seed.go` and market constants/validators in `internal/eval/picks/types.go`
       to `internal/market`, verifying `internal/seed` and `internal/eval/picks` tests pass unchanged.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
