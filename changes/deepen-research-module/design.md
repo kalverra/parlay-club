@@ -389,7 +389,7 @@ verified by migrated domain tests and the full `research_test.go` HTTP suite)
       matchup rank) into `internal/research/bet.go`, `internal/research/pricing.go`, and `internal/research/story.go`,
       with unit tests in `internal/research/bet_test.go`, `internal/research/pricing_test.go`, and
       `internal/research/story_test.go`.
-- [ ] Update `buildBetResearch` and `buildBetPreview` in `internal/web/research.go` to call `research.Service.LoadBet`
+- [x] Update `buildBetResearch` and `buildBetPreview` in `internal/web/research.go` to call `research.Service.LoadBet`
       and map `research.BetReport` to `BetResearchView` and `BetPreviewView` (keeping URL/href builders, slip
       preference, and related card links in `internal/web`), migrate the remaining tests out of
       `internal/web/research_unit_test.go` and remove that file, and verify the full test suite passes.
