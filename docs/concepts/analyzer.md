@@ -202,7 +202,8 @@ as `<details>` toggles, so both receipts open in place with no JavaScript. No ot
 The board sorts, groups, and falls back to the Price tag and Value score. In [Research](slips.md#research), the inline
 preview (`GET /research/bet/preview`) and detailed bet page (`GET /research/bet`) share a **"Why this line is here"**
 thesis and neutral driver list built from cached SQLite data: recent form vs. the line, role and usage (including
-same-position `Out` teammates), injury status, matchup rank, and weather. Those are facts, not scores.
+same-position `Out` teammates), **Signal vs. noise** (recency-weighted actual vs. expected opportunity and QB `CPOE`
+when 3+ `nflverse` weeks exist), injury status, matchup rank, and weather. Those are facts, not scores.
 
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.

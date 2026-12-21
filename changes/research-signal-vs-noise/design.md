@@ -119,6 +119,6 @@ Risk: low (read-only display logic with zero schema or grading impact, failing s
 - [x] Add `lineContextSignalVsNoise` in `internal/web/research.go` covering yardage, reception, TD, and QB `CPOE`
       markets with neutral hot/cold/in-line copy and fail-soft guards (`GamesPlayed >= 3`, `exp > 0`), with unit tests
       in `internal/web/research_unit_test.go`.
-- [ ] Wire `lineContextSignalVsNoise` into `buildBetLineStory` so both `GET /research/bet/preview` and
+- [x] Wire `lineContextSignalVsNoise` into `buildBetLineStory` so both `GET /research/bet/preview` and
       `GET /research/bet` render it without crowding out matchup/weather drivers, add handler tests in
       `internal/web/research_test.go`, and update `docs/concepts/slips.md` and `docs/concepts/analyzer.md`.

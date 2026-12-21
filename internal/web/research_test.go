@@ -3778,3 +3778,154 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.Contains(t, primTDBody, "Book prices (2)")
 	assert.NotContains(t, primTDBody, "caesars")
 }
+
+func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+
+	now := time.Now().UTC()
+	_, err := fixture.store.SetGameWeather(t.Context(), game.ID, 55, 14, 22, 0.18, now)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "BUF",
+			DefPassEPAAllowed: 0.03,
+			DefRushEPAAllowed: 0.08,
+			UpdatedAt:         now,
+		},
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           1,
+			Team:              "MIA",
+			DefPassEPAAllowed: 0.14,
+			DefRushEPAAllowed: 0.11,
+			UpdatedAt:         now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+		"from":      {"/research"},
+	}
+
+	// 1. Without nflverse_player_weeks, both preview and detail omit Signal vs. noise.
+	prevEmpty := httptest.NewRecorder()
+	handler.ServeHTTP(
+		prevEmpty,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/bet/preview?"+values.Encode(), nil),
+	)
+	require.Equal(t, http.StatusOK, prevEmpty.Code)
+	assert.NotContains(t, prevEmpty.Body.String(), "Signal vs. noise")
+
+	betEmpty := httptest.NewRecorder()
+	handler.ServeHTTP(
+		betEmpty,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil),
+	)
+	require.Equal(t, http.StatusOK, betEmpty.Code)
+	assert.NotContains(t, betEmpty.Body.String(), "Signal vs. noise")
+
+	// 2. With 3 nflverse_player_weeks carrying FFOpportunity and CPOE, both endpoints render it
+	// alongside Matchup rank and Weather while omitting healthy "No designation" injury rows
+	// when >5 drivers exist.
+	var weeks []db.NFLversePlayerWeek
+	for wk := 1; wk <= 3; wk++ {
+		weeks = append(weeks, db.NFLversePlayerWeek{
+			ESPNID:     "3918298",
+			Season:     2026,
+			SeasonType: 2,
+			WeekNum:    wk,
+			Team:       "BUF",
+			Opponent:   "MIA",
+			PlayerName: "Josh Allen",
+			Position:   "QB",
+			OffensePct: 1.0,
+			PassAtt:    34,
+			PassYds:    285,
+			PassTDs:    2,
+			ExpPassYds: 235,
+			ExpPassTDs: 1.5,
+			CPOE:       4.2,
+			UpdatedAt:  now,
+		})
+	}
+	_, err = fixture.store.UpsertNFLversePlayerWeeks(t.Context(), weeks)
+	require.NoError(t, err)
+
+	prevRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		prevRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/bet/preview?"+values.Encode(), nil),
+	)
+	require.Equal(t, http.StatusOK, prevRec.Code)
+	prevBody := prevRec.Body.String()
+	assert.Contains(t, prevBody, `data-preview-driver="Signal vs. noise"`)
+	assert.Contains(t, prevBody, "285 vs 235 exp yds/g")
+	assert.Contains(t, prevBody, "&#43;4.2% CPOE")
+	assert.Contains(t, prevBody, `data-preview-driver="Matchup rank"`)
+	assert.Contains(t, prevBody, `data-preview-driver="Weather"`)
+	assert.NotContains(t, prevBody, `data-preview-driver="Injury report"`)
+
+	betRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		betRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil),
+	)
+	require.Equal(t, http.StatusOK, betRec.Code)
+	betBody := betRec.Body.String()
+	assert.Contains(t, betBody, `data-line-context-row="Signal vs. noise"`)
+	assert.Contains(t, betBody, "285 vs 235 exp yds/g")
+	assert.Contains(t, betBody, "&#43;4.2% CPOE")
+	assert.Contains(t, betBody, "Running above expected opportunity")
+	assert.Contains(t, betBody, `data-line-context-row="Matchup rank"`)
+	assert.Contains(t, betBody, `data-line-context-row="Weather"`)
+	assert.NotContains(t, betBody, `data-line-context-row="Injury report"`)
+
+	// 3. When the player carries an active injury designation, all 6 drivers render
+	// so Signal vs. noise never crowds out Matchup rank or Weather.
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID:    "3918298",
+			Team:         "BUF",
+			ESPNTeamID:   "2",
+			FullName:     "Josh Allen",
+			Position:     "QB",
+			InjuryStatus: "Questionable",
+			UpdatedAt:    now,
+		},
+	}))
+	injuredRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		injuredRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil),
+	)
+	require.Equal(t, http.StatusOK, injuredRec.Code)
+	injuredBody := injuredRec.Body.String()
+	assert.Contains(t, injuredBody, `data-line-context-row="Signal vs. noise"`)
+	assert.Contains(t, injuredBody, `data-line-context-row="Injury report"`)
+	assert.Contains(t, injuredBody, `data-line-context-row="Matchup rank"`)
+	assert.Contains(t, injuredBody, `data-line-context-row="Weather"`)
+
+	// 4. Explorer cards (/research) do not gain Signal vs. noise badges.
+	exploreRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		exploreRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil),
+	)
+	require.Equal(t, http.StatusOK, exploreRec.Code)
+	assert.NotContains(t, exploreRec.Body.String(), "Signal vs. noise")
+}

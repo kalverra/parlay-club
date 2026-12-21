@@ -964,7 +964,7 @@ func rowPlayerIDs(rows []board.Row) []string {
 }
 
 // buildBetLineStory collects the deterministic "Why this line is here" thesis
-// and up to five neutral drivers behind the bet's number from cached SQLite
+// and up to six neutral drivers behind the bet's number from cached SQLite
 // context. It never scores anything.
 func buildBetLineStory(
 	game db.Game,
@@ -974,12 +974,15 @@ func buildBetLineStory(
 	analyzed analyzer.Game,
 	signals analyzer.PlayerStats,
 ) BetLineStory {
-	drivers := make([]LineContextView, 0, 5)
+	drivers := make([]LineContextView, 0, 6)
 	if db.IsPlayerMarket(bet.Market) || player != nil {
 		if row, ok := lineContextMedian(player); ok {
 			drivers = append(drivers, row)
 		}
 		if row, ok := lineContextRoleAndUsage(bet, player, analyzed, signals); ok {
+			drivers = append(drivers, row)
+		}
+		if row, ok := lineContextSignalVsNoise(bet, signals); ok {
 			drivers = append(drivers, row)
 		}
 		if player != nil {
@@ -1000,7 +1003,17 @@ func buildBetLineStory(
 		drivers = append(drivers, row)
 	}
 	if len(drivers) > 5 {
-		drivers = drivers[:5]
+		filtered := make([]LineContextView, 0, len(drivers))
+		for _, d := range drivers {
+			if d.Label == "Injury report" && d.Value == "No designation" {
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		drivers = filtered
+	}
+	if len(drivers) > 6 {
+		drivers = drivers[:6]
 	}
 	return BetLineStory{
 		Thesis:  buildBetThesis(game, bet, player, team, analyzed, signals),

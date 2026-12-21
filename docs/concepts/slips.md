@@ -459,8 +459,9 @@ with a targeted game or player sheet below it when a link names one.
   paid API credits. Each card offers `+ Add` (`GET /bets/add-sheet` into `#bet-add-dialog`) and a native `<details>`
   `"Why this line?"` toggle that lazy-loads `GET /research/bet/preview` on first tap (`click once`, keyed by
   `db.SelectionKey` so links survive drift). The preview reads cached SQLite tables to show the one-sentence
-  *"Why this line is here"* thesis, 3–5 compact driver rows, a home-book-first FD vs. DK snapshot (plus fair no-vig
-  note), `+ Add`, and `"Full breakdown & charts ->"` to `/research/bet`. Filters and sorts are in
+  *"Why this line is here"* thesis, compact driver rows (including neutral **Signal vs. noise** actual vs. expected
+  opportunity and QB `CPOE` from 3+ `nflverse` weeks), a home-book-first FD vs. DK snapshot (plus fair no-vig note),
+  `+ Add`, and `"Full breakdown & charts ->"` to `/research/bet`. Filters and sorts are in
   [the routes](../reference/routes.md#research).
 - **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and `/research/bet/preview`) accepts an optional `line`
   parameter (emitted for `is_alt` rows/legs, omitted on primary links so they survive drift) to plot exact-line L5
