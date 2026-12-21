@@ -113,11 +113,11 @@ syncs:
   `slipHandlers.finalize` calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`,
   tracked in `s.wg`, 30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel
   `marketId` prefixes, collecting only the missing markets (`collectMissingExportMarkets`). After one batched free
-  `Events` call and `TheOddsAPIEnrichFloor` (40-credit) check (`fetchEnrichMatches`), it runs market-scoped,
-  `draftkings,fanduel`-only enrichment via `singleflight`: `odds:lines:enrich:{market}` (`LinesForMarkets`) for missing
-  game-line markets and `odds:props:enrich:{gameID}:{market}` (`EventPropsForMarkets`) per affected game for missing
+  `Events` call and `TheOddsAPIEnrichFloor` (40-credit) check (`oddsync.Coordinator.FetchEnrichMatches`), it runs
+  market-scoped, `draftkings,fanduel`-only enrichment via `singleflight`: `odds:lines:enrich:{market}`
+  (`EnrichWeekLines`) for game-line markets and `odds:props:enrich:{gameID}:{market}` (`EnrichGameProps`) per game for
   prop markets. When enrichment writes new links, `publishWeek` emits `slip-updated` over SSE so `#slip-export`
-  refreshes automatically. (`GET /slips/{id}/export` stays strictly read-only.)
+  refreshes. (`GET /slips/{id}/export` stays read-only.)
 - **Viewer-driven fast live refresh:** While an active live SSE stream is open (inside the live window, disabled in
   sandbox mode), the stream's live tick calls `KickLive` on connect and every 25 seconds. `KickLive` detaches request
   cancellation, cancels on server shutdown, is tracked in the service `WaitGroup`, and runs `SyncLive` with a 10-second
@@ -250,7 +250,8 @@ The `grade` source (`GradeSource = "grade"`) runs during each pass when a week e
 ## Odds credits
 
 Parlay API serves all browsing, pre-fill, and pick-time syncs; The Odds API runs only for lock-time link enrichment or
-as fallback. The budgets are in [Data sources](../reference/data-sources.md). Refresh enforces them in this order:
+as fallback. The budgets are in [Data sources](../reference/data-sources.md). `oddsync.Coordinator` enforces them in
+this order:
 
 1. Call Parlay API's free `/events` list, match it to the week's games, and store its balance under `odds:lines`.
 2. Below 50 Parlay API credits (`OddsLinesFloor`), skip its paid `/odds` call and log a warning. Cached rows keep
@@ -265,9 +266,9 @@ as fallback. The budgets are in [Data sources](../reference/data-sources.md). Re
    Parlay-only refreshes; see [Data sources](../reference/data-sources.md#enrichment-and-fallback).
 
 The paid responses carry every upcoming event, not just the synced week. Refresh writes lines only for matched
-`SCHEDULED` games whose kickoff is still in the future (`rowsForLines`) and drops started or unmatched games, so `odds`
-never churns live lines for in-progress games or stores rows for games outside the local slate. Team names arrive as
-provider display names and are converted to the game's ESPN abbreviation before the write.
+`SCHEDULED` games whose kickoff is still in the future (`oddsync.MapLines`) and drops started or unmatched games, so
+`odds` never churns live lines for in-progress games or stores rows for games outside the local slate. Team names arrive
+as provider display names and are converted to the game's ESPN abbreviation before the write.
 
 A missing or unreadable remaining count is a sync failure, not a guessed balance. `odds.ErrNoAPIKey` means a provider is
 disabled, not failed. If one provider fails while the other succeeds, refresh logs a warning and commits the surviving
@@ -293,12 +294,13 @@ most that one game.
   upcoming games today). Prop players are canonicalized via batch resolution against `player_matches`, `roster_players`,
   and `nflverse_player_aliases`.
 - `odds:props:enrich:{gameID}:{market}` (`OddsPropsMarketEnrichSource`): Lock-only enrichment
-  (`enrichGamePropsForMarkets`) triggered by `KickSlipExportEnrich` when a locked slip's upcoming prop leg lacks a
-  DraftKings link or a `42.*` FanDuel link and `max(odds:props:enrich:{gameID}:{market}, odds:props:enrich:{gameID})` is
-  missing, older than `odds:props:{gameID}`, or stale. After one batched `Events` check at or above
-  `TheOddsAPIEnrichFloor` (40 credits), it calls `EventPropsForMarkets` for only that game's missing prop markets and
-  `draftkings,fanduel`, merges against existing current prop rows at a unified `FetchedAt = now`, and records each
-  fetched `odds:props:enrich:{gameID}:{market}` in one transaction without bumping `odds:props:{gameID}`.
+  (`oddsync.Coordinator.EnrichGameProps`) triggered by `KickSlipExportEnrich` when a locked slip's upcoming prop leg
+  lacks a DraftKings link or a `42.*` FanDuel link and
+  `max(odds:props:enrich:{gameID}:{market}, odds:props:enrich:{gameID})` is missing, older than `odds:props:{gameID}`,
+  or stale. After one batched `Events` check at or above `TheOddsAPIEnrichFloor` (40 credits), it calls
+  `EventPropsForMarkets` for only that game's missing prop markets and `draftkings,fanduel`, merges against existing
+  current prop rows at a unified `FetchedAt = now`, and records each fetched `odds:props:enrich:{gameID}:{market}` in
+  one transaction without bumping `odds:props:{gameID}`.
 - `espn:roster:{teamID}`: Stale after 2 hours on game days and 6 hours otherwise. Upserts team roster players into
   `roster_players` with normalized names. Promoted into `Kick()`, `RunPrefill()`, and `RunOnce()` (deduped per week team
   for non-`FINAL` games).
@@ -325,11 +327,11 @@ unchanged, and pauses that source for 5 minutes. The pause lives in memory, keye
 does not pause the slate or the lines. A successful run clears it. The server never records a failure in the database.
 
 Most sources write their rows inside one transaction, so a failure part way through leaves no partial rows. Large odds
-and prop writes (`UpsertOdds` in `writeOdds`, `writeOddsProps`, and `commitWeekLinesEnrich`) run in chunked 250-row
-batches so each batch releases `db.Store`'s single-writer gate between chunks and interactive writes can interleave;
-they record `fetched_at` in a short follow-up transaction only after every batch succeeds, so a mid-run failure leaves
-`fetched_at` unchanged for the next attempt. A sync that succeeds with no row changes still records `fetched_at`, so a
-repeated response is not fetched again until the next window.
+and prop writes (`UpsertOdds` in `writeOdds`, `writeOddsProps`, and `EnrichWeekLines` on the odds coordinator) run in
+chunked 250-row batches so each batch releases `db.Store`'s single-writer gate between chunks and interactive writes
+interleave; they record `fetched_at` in a short follow-up transaction only after every batch succeeds, so a mid-run
+failure leaves `fetched_at` unchanged for the next attempt. A sync that succeeds with no row changes still records
+`fetched_at`, so a repeated response is not fetched again until the next window.
 
 ## Shutdown
 

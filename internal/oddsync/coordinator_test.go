@@ -3,6 +3,7 @@ package oddsync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -501,6 +502,97 @@ func TestPrefillGamePropsIsParlayOnly(t *testing.T) {
 	}
 	if _, err := store.SyncState(ctx, OddsPropsEnrichSource(game.ID)); !errors.Is(err, db.ErrSyncStateNotFound) {
 		t.Fatalf("expected no %s entry after prefill, got %v", OddsPropsEnrichSource(game.ID), err)
+	}
+}
+
+func TestPrefillGamePropsSkipsStartedGame(t *testing.T) {
+	t.Parallel()
+	store, _ := dbtest.OpenStore(t)
+	ctx := context.Background()
+	kickoff := time.Date(2025, 9, 4, 20, 0, 0, 0, time.UTC)
+	eventID := "parlay-evt"
+	game := seedTestGame(t, store, kickoff, &eventID)
+
+	prim := &MemoryProvider{}
+	fall := &MemoryProvider{}
+	coord := New(Config{Store: store, Primary: prim, Fallback: fall, Logger: zerolog.Nop()})
+
+	for _, now := range []time.Time{kickoff, kickoff.Add(time.Minute)} {
+		bought, changed, err := coord.PrefillGameProps(ctx, game, now)
+		if err != nil || bought || changed {
+			t.Fatalf("started game at %v = (bought=%v, changed=%v, err=%v)", now, bought, changed, err)
+		}
+	}
+	if len(prim.Calls) != 0 || len(fall.Calls) != 0 {
+		t.Fatalf("expected zero provider calls for started game, got primary=%v fallback=%v", prim.Calls, fall.Calls)
+	}
+}
+
+func TestCoordinatorWritersChunkLargeBatches(t *testing.T) {
+	t.Parallel()
+	store, _ := dbtest.OpenStore(t)
+	ctx := context.Background()
+	now := time.Date(2025, 9, 4, 11, 0, 0, 0, time.UTC)
+	game := seedTestGame(t, store, now.Add(6*time.Hour), nil)
+	coord := New(Config{Store: store, Logger: zerolog.Nop()})
+
+	makeRows := func(prefix string, n int) []db.Odds {
+		rows := make([]db.Odds, n)
+		for i := range n {
+			line := float64(i) + 0.5
+			rows[i] = db.Odds{
+				GameID:     game.ID,
+				Book:       "draftkings",
+				MarketType: odds.MarketPassYds,
+				PlayerName: fmt.Sprintf("%s-%d", prefix, i),
+				Side:       odds.SideOver,
+				Line:       &line,
+				Price:      -110,
+				FetchedAt:  now,
+			}
+		}
+		return rows
+	}
+
+	// 550 rows split across 3 upsert_odds transactions (250 + 250 + 50),
+	// each bumping store.OddsVersion() once.
+	before := store.OddsVersion()
+	remaining := 400
+	changed, err := coord.writeOdds(ctx, nil, makeRows("lines", 550), &remaining, now, false)
+	if err != nil {
+		t.Fatalf("writeOdds: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected writeOdds changed=true")
+	}
+	if got := store.OddsVersion() - before; got != 3 {
+		t.Fatalf("writeOdds OddsVersion delta = %d, want 3 (must chunk outside an outer tx)", got)
+	}
+	synced, err := store.SyncState(ctx, OddsLinesSource)
+	if err != nil {
+		t.Fatalf("SyncState(%s): %v", OddsLinesSource, err)
+	}
+	if !synced.FetchedAt.Equal(now) {
+		t.Fatalf("SyncState(%s).FetchedAt = %v, want %v", OddsLinesSource, synced.FetchedAt, now)
+	}
+
+	before = store.OddsVersion()
+	changed, err = coord.writeOddsProps(ctx, game, makeRows("props", 550), now, false)
+	if err != nil {
+		t.Fatalf("writeOddsProps: %v", err)
+	}
+	if !changed {
+		t.Fatal("expected writeOddsProps changed=true")
+	}
+	if got := store.OddsVersion() - before; got != 3 {
+		t.Fatalf("writeOddsProps OddsVersion delta = %d, want 3 (must chunk outside an outer tx)", got)
+	}
+	synced, err = store.SyncState(ctx, OddsPropsSource(game.ID))
+	if err != nil {
+		t.Fatalf("SyncState(%s): %v", OddsPropsSource(game.ID), err)
+	}
+	if !synced.FetchedAt.Equal(now) {
+		t.Fatalf("SyncState(%s).FetchedAt = %v, want %v", OddsPropsSource(game.ID), synced.FetchedAt, now)
 	}
 }
 

@@ -472,6 +472,9 @@ func (c *Coordinator) PrefillGameProps(
 	game db.Game,
 	now time.Time,
 ) (bought, changed bool, err error) {
+	if !now.Before(game.Kickoff) {
+		return false, false, nil
+	}
 	primary := c.fetchParlayProps(ctx, &game)
 	if primary.disabled || !primary.bought {
 		return false, false, primary.err

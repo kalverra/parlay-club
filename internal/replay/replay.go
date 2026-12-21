@@ -334,16 +334,7 @@ type decodedLinesSnapshot struct {
 
 // BuildMatchGames converts database games into odds.MatchGame entries for event matching.
 func BuildMatchGames(games []db.Game) []odds.MatchGame {
-	out := make([]odds.MatchGame, 0, len(games))
-	for _, g := range games {
-		out = append(out, odds.MatchGame{
-			ID:       g.ID,
-			HomeName: g.HomeName,
-			AwayName: g.AwayName,
-			Kickoff:  g.Kickoff,
-		})
-	}
-	return out
+	return oddsync.MatchGames(games)
 }
 
 // LoadPreKickoffGameOdds loads archived game lines and player props fetched
