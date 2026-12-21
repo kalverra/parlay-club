@@ -778,8 +778,12 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 			}
 		}
 	}
+	var analyzedGames map[string]analyzer.Game
+	if report.HasGame {
+		analyzedGames = map[string]analyzer.Game{game.ID: report.AnalyzedGame}
+	}
 	view.Related = relatedBetCards(
-		game, report.Rows, map[string]analyzer.Game{game.ID: report.AnalyzedGame},
+		game, report.Rows, analyzedGames,
 		report.Stats, bet, view.BackHref, view.ReturnURL, homeBook, slipID, activeAddURL,
 	)
 	return view
@@ -2025,12 +2029,11 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		view.L5MinMax = fmt.Sprintf("%s–%s", formatNumber(*r.L5Min), formatNumber(*r.L5Max))
 	}
 
-	normPos := db.NormalizePosition(r.Position)
-	if r.OppOverallRank > 0 {
-		view.OppOverallBadge = newDefRankBadge(r.OppOverallRank, fmt.Sprintf("Def #%d", r.OppOverallRank))
+	if r.OppOverallDef != nil {
+		view.OppOverallBadge = mapDefRankBadge(r.OppOverallDef)
 	}
-	if r.OppPosRank > 0 && normPos != "" {
-		view.OppPosBadge = newDefRankBadge(r.OppPosRank, fmt.Sprintf("vs %s #%d", normPos, r.OppPosRank))
+	if r.OppPosDef != nil {
+		view.OppPosBadge = mapDefRankBadge(r.OppPosDef)
 	}
 	if r.OppDefenseChart != nil {
 		chart := mapBarChartView(*r.OppDefenseChart)
@@ -2141,24 +2144,6 @@ func mapDefRankBadge(d *research.DefRank) *DefRankBadge {
 	return &DefRankBadge{
 		Rank:       d.Rank,
 		Label:      d.Label,
-		BadgeClass: badgeClass,
-	}
-}
-
-func newDefRankBadge(rank int, label string) *DefRankBadge {
-	if rank <= 0 {
-		return nil
-	}
-	badgeClass := "badge-void"
-	switch {
-	case rank <= 10:
-		badgeClass = "badge-lost"
-	case rank >= 23:
-		badgeClass = "badge-won"
-	}
-	return &DefRankBadge{
-		Rank:       rank,
-		Label:      label,
 		BadgeClass: badgeClass,
 	}
 }

@@ -393,3 +393,7 @@ verified by migrated domain tests and the full `research_test.go` HTTP suite)
       and map `research.BetReport` to `BetResearchView` and `BetPreviewView` (keeping URL/href builders, slip
       preference, and related card links in `internal/web`), migrate the remaining tests out of
       `internal/web/research_unit_test.go` and remove that file, and verify the full test suite passes.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

@@ -199,6 +199,9 @@ func TestLoadPlayerDetails(t *testing.T) {
 	// Opposing defense L5 chart.
 	assert.Equal(t, "BAL Defense · Last 5 vs WR1 · Rec Yds", report.OppDefenseTitle)
 	assert.Equal(t, 1, report.OppOverallRank)
+	require.NotNil(t, report.OppOverallDef)
+	assert.Equal(t, "Def #1", report.OppOverallDef.Label)
+	assert.Equal(t, RankTierTough, report.OppOverallDef.Tier)
 	require.NotNil(t, report.OppDefenseChart)
 	assert.True(t, report.OppDefenseChart.HasLine)
 	require.Len(t, report.OppDefenseChart.Bars, 2)

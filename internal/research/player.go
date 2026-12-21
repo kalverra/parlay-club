@@ -48,6 +48,8 @@ type PlayerReport struct {
 	OppDefenseTitle  string
 	OppOverallRank   int
 	OppPosRank       int
+	OppOverallDef    *DefRank
+	OppPosDef        *DefRank
 	OppDefenseChart  *BarChart
 	Matchup          *MatchupContext
 	UsageTiles       []UsageTile
@@ -431,9 +433,11 @@ func (s *Service) populateNFLverseResearch(
 	}
 	if sig.OppOverallDefRank > 0 {
 		report.OppOverallRank = sig.OppOverallDefRank
+		report.OppOverallDef = newDefRank(sig.OppOverallDefRank, fmt.Sprintf("Def #%d", sig.OppOverallDefRank))
 	}
 	if sig.OppPosDefRank > 0 && normPos != "" {
 		report.OppPosRank = sig.OppPosDefRank
+		report.OppPosDef = newDefRank(sig.OppPosDefRank, fmt.Sprintf("vs %s #%d", normPos, sig.OppPosDefRank))
 	}
 	if len(sig.OppDefenseL5) > 0 {
 		oppCtx := s.loadOppDefenseChartContext(ctx, sig.Opponent, sig.OppDefenseL5, activeMarket, homeBook)
