@@ -336,7 +336,7 @@ active 14-market Construction linter drift across combo rules.)
 Risk: medium (Broadening `isPlayerPropMarket` / `isComboPlayerPropMarket` from 9 to all 23 player props changes live
 Construction linter behavior for 14 markets and requires verifying all combo rules and existing test fixtures.)
 
-- [ ] Migrate `internal/analyzer/rules.go` and `internal/analyzer/combo_rules.go` to `internal/market`
+- [x] Migrate `internal/analyzer/rules.go` and `internal/analyzer/combo_rules.go` to `internal/market`
       (`MatchupDefenseRank`, constants, and replacing `isPlayerPropMarket` / `isComboPlayerPropMarket` with
       `market.IsPlayer`), adding regression tests in `internal/analyzer/combo_rules_test.go` covering duplicate
       selection, duplicate milestone, and opposite-side findings on the 14 previously missed prop markets.

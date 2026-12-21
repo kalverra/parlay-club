@@ -6,39 +6,39 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 // Market names, matching docs/concepts/slips.md.
 const (
-	marketSpread         = "SPREAD"
-	marketML             = "ML"
-	marketTotal          = "TOTAL"
-	marketTeamTotal      = "TEAM_TOTAL"
-	marketPassYds        = "PASS_YDS"
-	marketPassTDs        = "PASS_TDS"
-	marketPassComp       = "PASS_COMP"
-	marketPassAtt        = "PASS_ATT"
-	marketPassInt        = "PASS_INT"
-	marketPassRushYds    = "PASS_RUSH_YDS"
-	marketRushYds        = "RUSH_YDS"
-	marketRushRecYds     = "RUSH_REC_YDS"
-	marketRushAtt        = "RUSH_ATT"
-	marketLongestRush    = "LONGEST_RUSH"
-	marketRushTDs        = "RUSH_TDS"
-	marketRecYds         = "REC_YDS"
-	marketReceptions     = "RECEPTIONS"
-	marketTargets        = "TARGETS"
-	marketLongestRec     = "LONGEST_REC"
-	marketRecTDs         = "REC_TDS"
-	marketAnytimeTD      = "ANYTIME_TD"
-	marketKickerPts      = "KICKER_PTS"
-	marketFGMade         = "FG_MADE"
-	marketXPMade         = "XP_MADE"
-	marketSacks          = "SACKS"
-	marketSoloTackles    = "SOLO_TACKLES"
-	marketTacklesAssists = "TACKLES_ASSISTS"
-	marketOther          = "OTHER"
+	marketSpread         = market.Spread
+	marketML             = market.ML
+	marketTotal          = market.Total
+	marketTeamTotal      = market.TeamTotal
+	marketPassYds        = market.PassYds
+	marketPassTDs        = market.PassTDs
+	marketPassComp       = market.PassComp
+	marketPassAtt        = market.PassAtt
+	marketPassInt        = market.PassInt
+	marketPassRushYds    = market.PassRushYds
+	marketRushYds        = market.RushYds
+	marketRushRecYds     = market.RushRecYds
+	marketRushAtt        = market.RushAtt
+	marketLongestRush    = market.LongestRush
+	marketRushTDs        = market.RushTDs
+	marketRecYds         = market.RecYds
+	marketReceptions     = market.Receptions
+	marketTargets        = market.Targets
+	marketLongestRec     = market.LongestRec
+	marketRecTDs         = market.RecTDs
+	marketAnytimeTD      = market.AnytimeTD
+	marketKickerPts      = market.KickerPts
+	marketFGMade         = market.FGMade
+	marketXPMade         = market.XPMade
+	marketSacks          = market.Sacks
+	marketSoloTackles    = market.SoloTackles
+	marketTacklesAssists = market.TacklesAssists
+	marketOther          = market.Other
 )
 
 // Sides a leg can carry.
@@ -88,23 +88,21 @@ func Mean(values []float64) float64 {
 
 // MatchupDefenseRank returns the opposing defense's EPA-allowed split ("pass"
 // or "rush") and league rank (1..32) for a yardage, TD, or reception market.
-func MatchupDefenseRank(market string, oppEPA *TeamDefenseProfile) (split string, rank int, ok bool) {
+func MatchupDefenseRank(m string, oppEPA *TeamDefenseProfile) (split string, rank int, ok bool) {
 	if oppEPA == nil {
 		return "", 0, false
 	}
-	switch market {
-	case marketPassYds, marketPassTDs, marketPassComp, marketPassAtt, marketPassInt,
-		marketRecYds, marketReceptions, marketTargets, marketLongestRec, marketRecTDs:
+	switch market.DefenseEPASplit(m) {
+	case market.EPASplitPass:
 		if oppEPA.DefPassEPAAllowedRank <= 0 {
 			return "", 0, false
 		}
-		return "pass", oppEPA.DefPassEPAAllowedRank, true
-	case marketRushYds, marketRushRecYds, marketRushAtt,
-		marketLongestRush, marketRushTDs, marketPassRushYds:
+		return string(market.EPASplitPass), oppEPA.DefPassEPAAllowedRank, true
+	case market.EPASplitRush:
 		if oppEPA.DefRushEPAAllowedRank <= 0 {
 			return "", 0, false
 		}
-		return "rush", oppEPA.DefRushEPAAllowedRank, true
+		return string(market.EPASplitRush), oppEPA.DefRushEPAAllowedRank, true
 	default:
 		return "", 0, false
 	}
@@ -218,17 +216,6 @@ func rushOver(leg Leg) bool {
 		return false
 	}
 	return leg.Market == marketRushYds || leg.Market == marketRushRecYds || leg.Market == marketRushAtt
-}
-
-// isPlayerPropMarket reports a market tied to one player's stat line.
-func isPlayerPropMarket(market string) bool {
-	switch market {
-	case marketPassYds, marketPassTDs, marketRushYds, marketRushRecYds, marketRushAtt,
-		marketRecYds, marketReceptions:
-		return true
-	default:
-		return false
-	}
 }
 
 // selection spells a leg the way the slip shows it.
@@ -383,9 +370,9 @@ func sideWord(side string) string {
 }
 
 // marketLabel is the short market suffix a selection shows.
-func marketLabel(market string) string {
-	if label := db.MarketLabel(market); label != "" {
+func marketLabel(m string) string {
+	if label := market.ShortLabel(m); label != "" {
 		return label
 	}
-	return market
+	return m
 }

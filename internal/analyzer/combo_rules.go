@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 // Rule IDs for sportsbook combination-eligibility checks.
@@ -204,7 +206,7 @@ func isDuplicateSelection(left, right Leg) bool {
 	case marketSpread, marketML, marketTeamTotal:
 		return sameTeam(left, right)
 	default:
-		if !isComboPlayerPropMarket(left.Market) {
+		if !market.IsPlayer(left.Market) {
 			return false
 		}
 		return samePlayer(left, right) && linesEqual(left.Line, right.Line)
@@ -212,7 +214,7 @@ func isDuplicateSelection(left, right Leg) bool {
 }
 
 func isDuplicatePlayerMilestone(left, right Leg) bool {
-	if left.Market != right.Market || !isComboPlayerPropMarket(left.Market) {
+	if left.Market != right.Market || !market.IsPlayer(left.Market) {
 		return false
 	}
 	if left.Side == "" || left.Side != right.Side {
@@ -233,7 +235,7 @@ func isOppositeSameMarket(left, right Leg) bool {
 	case marketTeamTotal:
 		return sameTeam(left, right) && oppositeOverUnder(left.Side, right.Side)
 	default:
-		return isComboPlayerPropMarket(left.Market) &&
+		return market.IsPlayer(left.Market) &&
 			samePlayer(left, right) &&
 			oppositeOverUnder(left.Side, right.Side)
 	}
@@ -302,12 +304,8 @@ func isKickerWithTotal(left, right Leg) bool {
 		(right.Market == marketKickerPts && isGameOrTeamTotal(left.Market))
 }
 
-func isGameOrTeamTotal(market string) bool {
-	return market == marketTotal || market == marketTeamTotal
-}
-
-func isComboPlayerPropMarket(market string) bool {
-	return isPlayerPropMarket(market) || market == marketAnytimeTD || market == marketKickerPts
+func isGameOrTeamTotal(m string) bool {
+	return m == marketTotal || m == marketTeamTotal
 }
 
 func oppositeOverUnder(leftSide, rightSide string) bool {

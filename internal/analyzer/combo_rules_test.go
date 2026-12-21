@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 func TestCheckComboConflict(t *testing.T) {
@@ -102,6 +103,76 @@ func TestCheckComboConflict(t *testing.T) {
 				assert.NotEmpty(t, got.Message)
 				assert.NotContains(t, got.Message, "don't")
 			}
+		})
+	}
+}
+
+func TestCheckComboConflict_PreviouslyMissedPlayerProps(t *testing.T) {
+	t.Parallel()
+
+	// All 14 player prop markets that were missing from the old analyzer
+	// isPlayerPropMarket switch (and not added back by isComboPlayerPropMarket).
+	missedMarkets := []string{
+		market.PassComp,
+		market.PassAtt,
+		market.PassInt,
+		market.PassRushYds,
+		market.LongestRush,
+		market.RushTDs,
+		market.Targets,
+		market.LongestRec,
+		market.RecTDs,
+		market.FGMade,
+		market.XPMade,
+		market.Sacks,
+		market.SoloTackles,
+		market.TacklesAssists,
+	}
+
+	for _, m := range missedMarkets {
+		t.Run(m, func(t *testing.T) {
+			t.Parallel()
+			line1 := 1.5
+			line2 := 2.5
+
+			t.Run("duplicate selection", func(t *testing.T) {
+				t.Parallel()
+				cand := withPlayerID(leg(0, "Ben", "buf-mia", m, "BUF", "Test Player", "OVER", &line1, -110), "p1")
+				existing := []analyzer.Leg{
+					withPlayerID(leg(10, "Adam", "buf-mia", m, "BUF", "Test Player", "OVER", &line1, -110), "p1"),
+				}
+				got, ok := analyzer.CheckComboConflict(cand, existing)
+				assert.True(t, ok, "expected duplicate selection conflict for %s", m)
+				assert.Equal(t, "book_combo_ineligible", got.Rule)
+				assert.Equal(t, analyzer.Danger, got.Severity)
+				assert.Contains(t, got.Message, "same selection")
+			})
+
+			t.Run("duplicate player milestone", func(t *testing.T) {
+				t.Parallel()
+				cand := withPlayerID(leg(0, "Ben", "buf-mia", m, "BUF", "Test Player", "OVER", &line2, -110), "p1")
+				existing := []analyzer.Leg{
+					withPlayerID(leg(10, "Adam", "buf-mia", m, "BUF", "Test Player", "OVER", &line1, -110), "p1"),
+				}
+				got, ok := analyzer.CheckComboConflict(cand, existing)
+				assert.True(t, ok, "expected duplicate milestone conflict for %s", m)
+				assert.Equal(t, "book_combo_restricted", got.Rule)
+				assert.Equal(t, analyzer.Warn, got.Severity)
+				assert.Contains(t, got.Message, "combining two")
+			})
+
+			t.Run("opposite sides", func(t *testing.T) {
+				t.Parallel()
+				cand := withPlayerID(leg(0, "Ben", "buf-mia", m, "BUF", "Test Player", "UNDER", &line1, -110), "p1")
+				existing := []analyzer.Leg{
+					withPlayerID(leg(10, "Adam", "buf-mia", m, "BUF", "Test Player", "OVER", &line1, -110), "p1"),
+				}
+				got, ok := analyzer.CheckComboConflict(cand, existing)
+				assert.True(t, ok, "expected opposite-side conflict for %s", m)
+				assert.Equal(t, "book_combo_ineligible", got.Rule)
+				assert.Equal(t, analyzer.Danger, got.Severity)
+				assert.Contains(t, got.Message, "opposite sides")
+			})
 		})
 	}
 }
