@@ -281,7 +281,7 @@ across three files, plus moving one test and updating two doc paragraphs)
 Risk: low (small blast radius once `db.Store` owns the gate; compiler, race tests, and the retained parallel-fetch
 concurrency test verify behavior)
 
-- [ ] Delete `Service.writeSem` and `Service.withWriteLock` from `internal/refresh/refresh.go`, unwrap the 10 manual
+- [x] Delete `Service.writeSem` and `Service.withWriteLock` from `internal/refresh/refresh.go`, unwrap the 10 manual
   `withWriteLock` closures in `internal/refresh/sources.go`, `internal/refresh/research.go`, and
   `internal/refresh/nflverse.go`, remove `internal/refresh/write_gate_test.go` while retaining
   `TestConcurrentRefreshFetchesParallelSerializesWrites` in `internal/refresh/refresh_test.go`, and update

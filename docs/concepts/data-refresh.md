@@ -325,11 +325,11 @@ unchanged, and pauses that source for 5 minutes. The pause lives in memory, keye
 does not pause the slate or the lines. A successful run clears it. The server never records a failure in the database.
 
 Most sources write their rows inside one transaction, so a failure part way through leaves no partial rows. Large odds
-and prop writes (`UpsertOdds` in `writeOdds`, `writeOddsProps`, and `commitWeekLinesEnrich`) run under the background
-write lock in chunked 250-row batches so they do not stall the single SQLite writer; they record `fetched_at` in a short
-follow-up transaction only after every batch succeeds, so a mid-run failure leaves `fetched_at` unchanged for the next
-attempt. A sync that succeeds with no row changes still records `fetched_at`, so a repeated response is not fetched
-again until the next window.
+and prop writes (`UpsertOdds` in `writeOdds`, `writeOddsProps`, and `commitWeekLinesEnrich`) run in chunked 250-row
+batches so each batch releases `db.Store`'s single-writer gate between chunks and interactive writes can interleave;
+they record `fetched_at` in a short follow-up transaction only after every batch succeeds, so a mid-run failure leaves
+`fetched_at` unchanged for the next attempt. A sync that succeeds with no row changes still records `fetched_at`, so a
+repeated response is not fetched again until the next window.
 
 ## Shutdown
 

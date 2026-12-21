@@ -32,9 +32,13 @@ these pragmas on every connection:
 
 For file-backed databases, `db.NewStore` opens a separate read-only pool (`SetMaxOpenConns(4)`, `SetMaxIdleConns(4)`)
 with `busy_timeout(5000)`, `foreign_keys(1)`, and `query_only(ON)`. Non-transactional read queries use this read pool,
-while writes and `Store.Tx` transactions use the single-writer handle. Splitting the pools lets page reads proceed
-concurrently under WAL instead of queueing behind background writes (`Kick`, `UpsertOdds`), while keeping a single
-writer so writers never hit `SQLITE_BUSY`.
+while writes and `Store.Tx` transactions use the single-writer handle. `db.Store` owns a capacity-1, context-cancellable
+write gate (`writeSem`) shared across `WithLogger` and transaction copies: `TxNamed` acquires it before `BeginTx`
+(recording wait time in `wait_ms` and releasing after rollback or commit), non-transactional `ExecContext` writes
+acquire it via `gatedDB`, `UpsertPickEmPick` (`INSERT ... RETURNING`) acquires it via `withWriteLock`, and calls inside
+an active transaction (`s.tx != nil`) are re-entrant. Splitting the pools and gating writes inside `db.Store` lets page
+reads proceed concurrently under WAL and lets interactive writes interleave between chunked 250-row `UpsertOdds`
+batches, while keeping a single serialized writer across `refresh`, `web`, and `eval`.
 
 `:memory:` databases share the single writer handle for both reads and writes because a second pool would open a
 separate empty database. `Store.Close` closes the read pool when one was opened; the caller keeps ownership of the

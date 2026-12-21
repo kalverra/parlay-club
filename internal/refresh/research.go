@@ -53,13 +53,11 @@ func (s *Service) syncRoster(ctx context.Context, teamAbbr, espnTeamID string, n
 		})
 	}
 
-	err = s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "upsert_roster", func(tx *db.Store) error {
-			if err := tx.UpsertRosterPlayers(ctx, dbPlayers); err != nil {
-				return err
-			}
-			return tx.RecordSync(ctx, RosterSource(espnTeamID), now, nil)
-		})
+	err = s.store.TxNamed(ctx, "upsert_roster", func(tx *db.Store) error {
+		if err := tx.UpsertRosterPlayers(ctx, dbPlayers); err != nil {
+			return err
+		}
+		return tx.RecordSync(ctx, RosterSource(espnTeamID), now, nil)
 	})
 	if err != nil {
 		return false, err
@@ -114,15 +112,13 @@ func (s *Service) syncSummary(ctx context.Context, game db.Game, now time.Time) 
 	}
 
 	changed := false
-	err := s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "set_game_summary", func(tx *db.Store) error {
-			summaryChanged, err := tx.SetGameSummary(ctx, game.ID, rawInjuries, boxscoreJSON)
-			if err != nil {
-				return err
-			}
-			changed = summaryChanged
-			return tx.RecordSync(ctx, SummarySource(game.ID), now, nil)
-		})
+	err := s.store.TxNamed(ctx, "set_game_summary", func(tx *db.Store) error {
+		summaryChanged, err := tx.SetGameSummary(ctx, game.ID, rawInjuries, boxscoreJSON)
+		if err != nil {
+			return err
+		}
+		changed = summaryChanged
+		return tx.RecordSync(ctx, SummarySource(game.ID), now, nil)
 	})
 	if err != nil {
 		return changed, err
@@ -178,13 +174,11 @@ func (s *Service) syncGameLog(ctx context.Context, athleteID string, now time.Ti
 		UpdatedAt:   now,
 	}
 
-	err = s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "upsert_game_log", func(tx *db.Store) error {
-			if err := tx.UpsertPlayerGameLog(ctx, dbLog); err != nil {
-				return err
-			}
-			return tx.RecordSync(ctx, GameLogSource(athleteID), now, nil)
-		})
+	err = s.store.TxNamed(ctx, "upsert_game_log", func(tx *db.Store) error {
+		if err := tx.UpsertPlayerGameLog(ctx, dbLog); err != nil {
+			return err
+		}
+		return tx.RecordSync(ctx, GameLogSource(athleteID), now, nil)
 	})
 	if err != nil {
 		return false, err
@@ -647,32 +641,30 @@ func (s *Service) writeOddsProps(
 	enrichMarkets ...string,
 ) (bool, error) {
 	changed := false
-	err := s.withWriteLock(ctx, func() error {
-		if len(rows) > 0 {
-			rowsChanged, err := s.store.UpsertOdds(ctx, rows)
-			if err != nil {
+	if len(rows) > 0 {
+		rowsChanged, err := s.store.UpsertOdds(ctx, rows)
+		if err != nil {
+			return changed, err
+		}
+		changed = rowsChanged
+	}
+	err := s.store.TxNamed(ctx, "record_odds_props_sync", func(tx *db.Store) error {
+		if len(enrichMarkets) == 0 {
+			if err := tx.RecordSync(ctx, OddsPropsSource(game.ID), now, nil); err != nil {
 				return err
 			}
-			changed = rowsChanged
 		}
-		return s.store.TxNamed(ctx, "record_odds_props_sync", func(tx *db.Store) error {
-			if len(enrichMarkets) == 0 {
-				if err := tx.RecordSync(ctx, OddsPropsSource(game.ID), now, nil); err != nil {
-					return err
-				}
+		if enriched {
+			if err := tx.RecordSync(ctx, OddsPropsEnrichSource(game.ID), now, nil); err != nil {
+				return err
 			}
-			if enriched {
-				if err := tx.RecordSync(ctx, OddsPropsEnrichSource(game.ID), now, nil); err != nil {
-					return err
-				}
+		}
+		for _, market := range enrichMarkets {
+			if err := tx.RecordSync(ctx, OddsPropsMarketEnrichSource(game.ID, market), now, nil); err != nil {
+				return err
 			}
-			for _, market := range enrichMarkets {
-				if err := tx.RecordSync(ctx, OddsPropsMarketEnrichSource(game.ID, market), now, nil); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
+		}
+		return nil
 	})
 	if err != nil {
 		return changed, err

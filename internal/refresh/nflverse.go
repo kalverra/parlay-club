@@ -78,39 +78,35 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 
 	changed := false
 	aliasChanged := false
-	err = s.withWriteLock(ctx, func() error {
-		return s.store.TxNamed(ctx, "sync_nflverse", func(tx *db.Store) error {
-			idChanged, err := tx.UpsertNFLversePlayerIDs(ctx, playerIDRows)
-			if err != nil {
-				return err
-			}
-			aliasChanged, err = tx.UpsertNFLversePlayerAliases(ctx, aliasRows)
-			if err != nil {
-				return err
-			}
-			pruned, err := tx.PruneNFLversePlayers(ctx, activePlayerESPNIDs(players))
-			if err != nil {
-				return err
-			}
-			teamChanged, err := tx.UpsertNFLverseTeamWeeks(ctx, teamRows)
-			if err != nil {
-				return err
-			}
-			playerChanged, err := tx.UpsertNFLversePlayerWeeks(ctx, playerWeekRows)
-			if err != nil {
-				return err
-			}
-			changed = idChanged || aliasChanged || pruned || teamChanged || playerChanged
-			return tx.RecordSync(ctx, NFLverseSource(week.Season), now, nil)
-		})
+	err = s.store.TxNamed(ctx, "sync_nflverse", func(tx *db.Store) error {
+		idChanged, err := tx.UpsertNFLversePlayerIDs(ctx, playerIDRows)
+		if err != nil {
+			return err
+		}
+		aliasChanged, err = tx.UpsertNFLversePlayerAliases(ctx, aliasRows)
+		if err != nil {
+			return err
+		}
+		pruned, err := tx.PruneNFLversePlayers(ctx, activePlayerESPNIDs(players))
+		if err != nil {
+			return err
+		}
+		teamChanged, err := tx.UpsertNFLverseTeamWeeks(ctx, teamRows)
+		if err != nil {
+			return err
+		}
+		playerChanged, err := tx.UpsertNFLversePlayerWeeks(ctx, playerWeekRows)
+		if err != nil {
+			return err
+		}
+		changed = idChanged || aliasChanged || pruned || teamChanged || playerChanged
+		return tx.RecordSync(ctx, NFLverseSource(week.Season), now, nil)
 	})
 	if err != nil {
 		return changed, err
 	}
 	if aliasChanged {
-		if err := s.withWriteLock(ctx, func() error {
-			return s.store.BackfillCanonicalPlayers(ctx)
-		}); err != nil {
+		if err := s.store.BackfillCanonicalPlayers(ctx); err != nil {
 			return changed, fmt.Errorf("backfill canonical players: %w", err)
 		}
 	}

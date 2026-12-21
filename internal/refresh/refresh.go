@@ -319,10 +319,6 @@ type Service struct {
 	stopCancel context.CancelFunc
 	stopMu     sync.Mutex
 
-	// writeSem serializes background DB write transactions across concurrent
-	// refresh workers while letting upstream HTTP fetches run in parallel.
-	writeSem chan struct{}
-
 	wg sync.WaitGroup
 }
 
@@ -406,27 +402,7 @@ func New(deps Deps) *Service {
 		liveCooldown:  make(map[int64]time.Time),
 		stopCtx:       stopCtx,
 		stopCancel:    stopCancel,
-		writeSem:      make(chan struct{}, 1),
 	}
-}
-
-// withWriteLock runs fn while holding writeSem so concurrent refresh workers
-// serialize their SQLite write transactions without blocking upstream HTTP
-// fetches. Returns ctx.Err() if ctx expires before the gate is acquired.
-func (s *Service) withWriteLock(ctx context.Context, fn func() error) error {
-	if s.writeSem == nil {
-		return fn()
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	select {
-	case s.writeSem <- struct{}{}:
-		defer func() { <-s.writeSem }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	return fn()
 }
 
 // SetAfterPass registers a callback that runs after a refresh pass has read and
