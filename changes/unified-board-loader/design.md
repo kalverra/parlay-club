@@ -342,7 +342,7 @@ signals.)
 Risk: medium (Pick Board and Slip views are the primary interactive surfaces; regressions in drift overlay, partial
 swaps, or cache invalidation affect every pick flow, verified by migrated cache and handler tests.)
 
-- [ ] Add `Board *board.Loader` to `web.Dependencies` (auto-initialized in `NewWithDeps` when `Store != nil`), remove
+- [x] Add `Board *board.Loader` to `web.Dependencies` (auto-initialized in `NewWithDeps` when `Store != nil`), remove
       `pickBoardCache` from `internal/web/slips.go` and `internal/web/pick.go`, and migrate `pickPageData`,
       `pickSlateData`, `pickResults`, `pickDockData`, `pickDetailData`, `pickPairRow`, and `gameHighlightsView` to
       `Loader.LoadWeek`, `Loader.LoadGame`, and `board.Suggestions`, updating the cache hit/miss/invalidation tests in

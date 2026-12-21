@@ -7,6 +7,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/eval"
@@ -63,6 +64,7 @@ type Dependencies struct {
 	GroupFrom   GroupFrom
 	SetGroup    SetGroup
 	Store       *db.Store
+	Board       *board.Loader
 	Slips       *slips.Service
 	Bugs        *bugs.Service
 	Stream      *live.Stream
@@ -110,6 +112,9 @@ func New(
 // NewWithDeps returns the app's routes: the tab pages, the slip screen, and
 // /static. Handlers stay thin; rules live in internal/slips.
 func NewWithDeps(deps Dependencies) http.Handler {
+	if deps.Board == nil && deps.Store != nil {
+		deps.Board = board.NewLoader(deps.Store)
+	}
 	if deps.ReplayCache == nil {
 		deps.ReplayCache = replay.NewCache()
 	}

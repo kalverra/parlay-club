@@ -777,6 +777,7 @@ func newPartialEquivalenceHandler(
 		Logger:      zerolog.Nop(),
 		Renderer:    renderer,
 		Store:       store,
+		Board:       board.NewLoader(store),
 		Slips:       slips.New(store, &live.Hub{}, nowFn),
 		ReplayCache: replay.NewCache(),
 		UserFrom: func(context.Context) (db.User, bool) {
@@ -988,6 +989,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 		Logger:      zerolog.Nop(),
 		Renderer:    renderer,
 		Store:       store,
+		Board:       board.NewLoader(store),
 		Slips:       slips.New(store, &live.Hub{}, nowFn),
 		ReplayCache: replay.NewCache(),
 		UserFrom: func(context.Context) (db.User, bool) {
@@ -1009,15 +1011,17 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	// 1. Initial pickPageData misses cache and builds base board.
 	page1, err := h.pickPageData(ctx, slip, q)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(0), h.boardCache.hits.Load())
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(0), hits)
 	assert.Equal(t, 0, page1.Dock.Picked)
 
 	// 2. pickSlateData reuses cached base board.
 	_, err = h.pickSlateData(ctx, slip, q)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(1), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(1), hits)
 
 	// 3. pickResults reuses cached base board.
 	resRec := httptest.NewRecorder()
@@ -1029,8 +1033,9 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	)
 	mux.ServeHTTP(resRec, resReq)
 	require.Equal(t, http.StatusOK, resRec.Code, resRec.Body.String())
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(2), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(2), hits)
 	assert.NotContains(t, resRec.Body.String(), "Picked")
 
 	// 4. Adding a leg for User A reflects immediately in pickPageData and pickResults without a cache miss.
@@ -1048,8 +1053,9 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 
 	pageWithLeg, err := h.pickPageData(ctx, slip, q)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(3), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(3), hits)
 	assert.Equal(t, 1, pageWithLeg.Dock.Picked)
 	require.NotNil(t, pageWithLeg.Body.Detail)
 	var foundPicked bool
@@ -1072,16 +1078,18 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	// 4b. pickDockData reuses the cached base board when the viewer has legs.
 	dockWithLeg, err := h.pickDockData(ctx, slip)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(4), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(4), hits)
 	assert.Equal(t, 1, dockWithLeg.Picked)
 
 	// 5. User B shares the same (weekID, homeBook, oddsVersion) base board without seeing User A's pick.
 	currentUser.Store(userB)
 	pageUserB, err := h.pickPageData(ctx, slip, q)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(5), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(5), hits)
 	assert.Equal(t, 0, pageUserB.Dock.Picked)
 
 	// 6. Deleting User A's leg reflects immediately without a cache miss.
@@ -1089,8 +1097,9 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	require.NoError(t, store.DeleteLeg(ctx, leg.ID))
 	pageAfterDelete, err := h.pickPageData(ctx, slip, q)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(1), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(6), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(6), hits)
 	assert.Equal(t, 0, pageAfterDelete.Dock.Picked)
 
 	// 7. UpsertOdds bumps OddsVersion and invalidates the cached base board.
@@ -1100,8 +1109,9 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	require.NoError(t, err)
 	pageAfterOdds, err := h.pickPageData(ctx, slip, q)
 	require.NoError(t, err)
-	assert.Equal(t, uint64(2), h.boardCache.misses.Load())
-	assert.Equal(t, uint64(6), h.boardCache.hits.Load())
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(2), misses)
+	assert.Equal(t, uint64(6), hits)
 	require.NotNil(t, pageAfterOdds.Body.Detail)
 	var updatedOdds int
 	for _, sec := range pageAfterOdds.Body.Detail.Sections {

@@ -11,8 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -653,10 +651,22 @@ func (h *slipHandlers) pickPageData(
 	now := q.Now
 
 	boardStart := time.Now()
-	rows, err := h.pickBoardRows(ctx, slip.WeekID, allGames, games, roster, homeBook, mine, now)
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      slip.WeekID,
+		AllGames:    allGames,
+		Games:       games,
+		Roster:      roster,
+		HomeBook:    homeBook,
+		Mine:        mine,
+		Now:         now,
+		WithSignals: slip.Status == db.SlipOpen,
+	})
 	if err != nil {
 		return PickPage{}, err
 	}
+	rows := loaded.Rows
+	boardGames := loaded.Games
+	boardStats := loaded.Stats
 	AddBoardTiming(ctx, time.Since(boardStart))
 
 	dock, err := h.dockFrom(ctx, slip, legs, allGames, mine, rows, homeBook)
@@ -666,14 +676,8 @@ func (h *slipHandlers) pickPageData(
 
 	slateStart := time.Now()
 	slateModel := board.BuildSlate(games, rows, roster, q)
-	var boardGames map[string]analyzer.Game
-	var boardStats map[string]analyzer.PlayerStats
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		sigStart := time.Now()
-		boardGames, boardStats = h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
-		AddDBTiming(ctx, time.Since(sigStart))
-		rows = board.ScoreRows(rows, boardGames)
 		insights = gameCardInsightsByGame(games, rows, boardGames)
 	}
 	slate := buildPickSlate(slip, slateModel, rows, homeBook, q, insights)
@@ -753,133 +757,27 @@ func (h *slipHandlers) pickSlateData(
 	now := q.Now
 
 	boardStart := time.Now()
-	rows, err := h.pickBoardRows(ctx, slip.WeekID, allGames, games, roster, homeBook, mine, now)
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      slip.WeekID,
+		AllGames:    allGames,
+		Games:       games,
+		Roster:      roster,
+		HomeBook:    homeBook,
+		Mine:        mine,
+		Now:         now,
+		WithSignals: slip.Status == db.SlipOpen,
+	})
 	if err != nil {
 		return PickSlateView{}, err
 	}
+	rows := loaded.Rows
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		sigStart := time.Now()
-		boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
-		AddDBTiming(ctx, time.Since(sigStart))
-		rows = board.ScoreRows(rows, boardGames)
-		insights = gameCardInsightsByGame(games, rows, boardGames)
+		insights = gameCardInsightsByGame(games, rows, loaded.Games)
 	}
 	slate := buildPickSlate(slip, board.BuildSlate(games, rows, roster, q), rows, homeBook, q, insights)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return slate, nil
-}
-
-type pickBoardCacheKey struct {
-	weekID   int64
-	homeBook string
-}
-
-type pickBoardCacheEntry struct {
-	version uint64
-	rows    []board.Row
-}
-
-// pickBoardCache stores viewer-independent dual-book board rows per
-// (weekID, homeBook) and invalidates automatically when Store.OddsVersion()
-// advances.
-type pickBoardCache struct {
-	mu      sync.RWMutex
-	entries map[pickBoardCacheKey]pickBoardCacheEntry
-	hits    atomic.Uint64
-	misses  atomic.Uint64
-}
-
-func (c *pickBoardCache) get(key pickBoardCacheKey, version uint64) ([]board.Row, bool) {
-	c.mu.RLock()
-	entry, ok := c.entries[key]
-	c.mu.RUnlock()
-	if !ok || entry.version != version {
-		c.misses.Add(1)
-		return nil, false
-	}
-	c.hits.Add(1)
-	return entry.rows, true
-}
-
-func (c *pickBoardCache) set(key pickBoardCacheKey, version uint64, rows []board.Row) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = make(map[pickBoardCacheKey]pickBoardCacheEntry)
-	}
-	if existing, ok := c.entries[key]; ok && existing.version == version {
-		return
-	}
-	c.entries[key] = pickBoardCacheEntry{
-		version: version,
-		rows:    rows,
-	}
-}
-
-// pickBoardRows returns dual-book board rows for games at now with mine legs
-// overlaid, reusing cached base rows for (weekID, homeBook, oddsVersion).
-func (h *slipHandlers) pickBoardRows(
-	ctx context.Context,
-	weekID int64,
-	allGames []db.Game,
-	games []db.Game,
-	roster []db.RosterPlayer,
-	homeBook string,
-	mine []db.Leg,
-	now time.Time,
-) ([]board.Row, error) {
-	if len(games) == 0 {
-		return nil, nil
-	}
-	oddsVersion := h.deps.Store.OddsVersion()
-	key := pickBoardCacheKey{weekID: weekID, homeBook: homeBook}
-	baseRows, ok := h.boardCache.get(key, oddsVersion)
-	if !ok {
-		dbStart := time.Now()
-		odds, err := h.deps.Store.OddsForWeek(ctx, weekID)
-		if err != nil {
-			return nil, err
-		}
-		baseRoster := roster
-		if baseRoster == nil || len(games) < len(allGames) {
-			baseRoster, err = h.deps.Store.RosterForTeams(ctx, weekTeams(allGames))
-			if err != nil {
-				return nil, err
-			}
-		}
-		AddDBTiming(ctx, time.Since(dbStart))
-		baseRows = board.BuildDualBook(allGames, odds, baseRoster, homeBook, nil, time.Time{})
-		if h.deps.Store.OddsVersion() == oddsVersion {
-			h.boardCache.set(key, oddsVersion, baseRows)
-		}
-	}
-	rows := filterBoardRows(baseRows, allGames, games, now)
-	board.OverlayMine(rows, mine)
-	return rows, nil
-}
-
-func filterBoardRows(baseRows []board.Row, allGames, games []db.Game, now time.Time) []board.Row {
-	var allowed map[string]struct{}
-	if len(games) < len(allGames) {
-		allowed = make(map[string]struct{}, len(games))
-		for _, g := range games {
-			allowed[g.ID] = struct{}{}
-		}
-	}
-	rows := make([]board.Row, 0, len(baseRows))
-	for _, row := range baseRows {
-		if allowed != nil {
-			if _, ok := allowed[row.GameID]; !ok {
-				continue
-			}
-		}
-		if !now.IsZero() && !now.Before(row.Kickoff) {
-			continue
-		}
-		rows = append(rows, row)
-	}
-	return rows
 }
 
 // pickDetailData loads only the open game's odds and roster for pickDetail.
@@ -907,13 +805,13 @@ func (h *slipHandlers) pickDetailData(
 	if err != nil {
 		return PickDetailView{}, false, err
 	}
-	odds, err := h.deps.Store.OddsForGame(ctx, game.ID)
-	if err != nil {
-		return PickDetailView{}, false, err
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam})
-	if err != nil {
-		return PickDetailView{}, false, err
+	var signalGames []db.Game
+	if slip.Status == db.SlipOpen && len(legs) > 0 {
+		// Slip legs live in other games too, so fit ranking needs every
+		// slip game and their players, not just the open detail's game.
+		if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
+			signalGames = slips.FilterGamesForSlip(weekGames, slip)
+		}
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
 
@@ -922,14 +820,21 @@ func (h *slipHandlers) pickDetailData(
 	now := q.Now
 
 	boardStart := time.Now()
-	gameSlice := []db.Game{game}
-	var rows []board.Row
-	if q.GroupBy == board.GroupByGrade {
-		rows = board.BuildDualBook(gameSlice, odds, roster, homeBook, mine, now)
-	} else {
-		rows = board.BuildDualBookWithAlts(gameSlice, odds, roster, homeBook, mine, now)
+	loaded, err := h.deps.Board.LoadGame(ctx, board.GameRequest{
+		Game:        &game,
+		HomeBook:    homeBook,
+		Mine:        mine,
+		Now:         now,
+		IncludeAlts: q.GroupBy != board.GroupByGrade,
+		WithSignals: slip.Status == db.SlipOpen,
+		SignalGames: signalGames,
+		SlipLegs:    legs,
+	})
+	if err != nil {
+		return PickDetailView{}, false, err
 	}
-	openCards := board.Slates(gameSlice, rows, roster, board.Query{Window: q.Window, Now: now})
+	rows := loaded.Rows
+	openCards := board.Slates([]db.Game{game}, rows, loaded.Roster, board.Query{Window: q.Window, Now: now})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	if len(openCards) == 0 {
 		return PickDetailView{}, false, nil
@@ -937,31 +842,9 @@ func (h *slipHandlers) pickDetailData(
 
 	remainingSlots := max(slip.LegsPerMember-len(mine), 0)
 	atLimit := remainingSlots == 0
-	var boardGames map[string]analyzer.Game
-	var boardStats map[string]analyzer.PlayerStats
-	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		sigStart := time.Now()
-		signalGames := gameSlice
-		playerIDs := boardRowPlayerIDs(game.ID, rows)
-		if len(legs) > 0 {
-			// Slip legs live in other games too, so fit ranking needs every
-			// slip game and their players, not just the open detail's game.
-			if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
-				signalGames = slips.FilterGamesForSlip(weekGames, slip)
-			}
-			for _, leg := range legs {
-				if leg.PlayerID != nil {
-					playerIDs = append(playerIDs, *leg.PlayerID)
-				}
-			}
-		}
-		boardGames, boardStats = analyzer.LoadBoardSignals(ctx, h.deps.Store, now, slip.WeekID, signalGames, playerIDs)
-		AddDBTiming(ctx, time.Since(sigStart))
-		rows = board.ScoreRows(rows, boardGames)
-	}
 	detail := h.buildPickDetail(
 		ctx, slip, game, openCards[0], rows, legs, q, now,
-		atLimit, remainingSlots, boardGames, boardStats, homeBook,
+		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook,
 	)
 	return detail, true, nil
 }
@@ -1669,10 +1552,20 @@ func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDock
 
 	var boardRows []board.Row
 	if slip.Status == db.SlipOpen && len(mine) > 0 {
-		boardRows, err = h.pickBoardRows(ctx, slip.WeekID, allGames, games, nil, homeBook, mine, q.Now)
+		boardStart := time.Now()
+		loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+			WeekID:   slip.WeekID,
+			AllGames: allGames,
+			Games:    games,
+			HomeBook: homeBook,
+			Mine:     mine,
+			Now:      q.Now,
+		})
+		AddBoardTiming(ctx, time.Since(boardStart))
 		if err != nil {
 			return PickDockView{}, err
 		}
+		boardRows = loaded.Rows
 	}
 	return h.dockFrom(ctx, slip, legs, games, mine, boardRows, homeBook)
 }
@@ -2253,18 +2146,6 @@ func (h *slipHandlers) pickPairRow(
 	if gameID == "" {
 		return fallback()
 	}
-	game, err := h.deps.Store.GameByID(ctx, gameID)
-	if err != nil {
-		return fallback()
-	}
-	odds, err := h.deps.Store.OddsForGame(ctx, gameID)
-	if err != nil {
-		return fallback()
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam})
-	if err != nil {
-		return fallback()
-	}
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
 		return fallback()
@@ -2276,18 +2157,23 @@ func (h *slipHandlers) pickPairRow(
 	}
 	mine := legsForUser(legs, user.ID)
 	now := h.deps.now()
-	rows := board.BuildDualBookWithAlts(
-		[]db.Game{game}, odds, roster, homeBook, mine, now)
-	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, []db.Game{game}, rows)
-		rows = board.ScoreRows(rows, boardGames)
+	loaded, err := h.deps.Board.LoadGame(ctx, board.GameRequest{
+		GameID:      gameID,
+		HomeBook:    homeBook,
+		Mine:        mine,
+		Now:         now,
+		IncludeAlts: true,
+		WithSignals: slip.Status == db.SlipOpen,
+	})
+	if err != nil {
+		return fallback()
 	}
 	var playerIDs []string
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
 		playerIDs = []string{*leg.PlayerID}
 	}
-	signals := h.boardSignalsForGame(ctx, slip.WeekID, game, legs, playerIDs)
-	if group, ok := board.LineGroupForLeg(game, rows, leg, signals); ok {
+	signals := h.boardSignalsForGame(ctx, slip.WeekID, loaded.Game, legs, playerIDs)
+	if group, ok := board.LineGroupForLeg(loaded.Game, loaded.Rows, leg, signals); ok {
 		return pickLineGroupView(
 			slip.ID,
 			group,
@@ -2685,7 +2571,7 @@ func gameHighlightsView(
 	if len(gameRows) == 0 {
 		return HighlightsView{}
 	}
-	set := board.SelectHighlights(gameRows, boardGames, boardStats, board.HighlightOptions{
+	set := board.Suggestions(gameRows, boardGames, boardStats, board.SuggestionOptions{
 		MaxLegs:       3,
 		MaxParlays:    1,
 		SameGameOnly:  true,
