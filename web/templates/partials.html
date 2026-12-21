@@ -576,22 +576,20 @@
 
 {{define "parlay-grade"}}
 {{if .Has}}
-<details class="space-y-2" data-parlay-grade="{{.Letter}}">
-  <summary class="flex cursor-pointer list-none items-center justify-between gap-2">
-    <span class="flex min-w-0 items-center gap-2">
-      <span class="inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold {{.Class}}">
-        {{.Letter}}
-      </span>
-      <span class="truncate text-sm font-semibold text-ink">Parlay grade</span>
-    </span>
-    <span class="shrink-0 font-mono text-xs font-medium tabular-nums text-ink-muted">{{.Score}}/100</span>
+<details class="group max-w-full open:basis-full" data-parlay-grade="{{.Letter}}">
+  <summary
+    class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-opacity hover:opacity-90 [&::-webkit-details-marker]:hidden {{.Class}}"
+    title="Parlay grade"
+  >
+    <span>Parlay {{.Letter}} &middot; {{.Score}}</span>
+    <span class="shrink-0 text-[10px] leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
   </summary>
-  <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-parlay-receipt>
+  <div class="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt>
     <div class="flex items-start justify-between gap-2">
-      {{if .Verdict}}<p class="text-sm font-medium text-ink">{{.Verdict}}</p>{{else}}<span></span>{{end}}
+      {{if .Verdict}}<p class="font-medium text-ink">{{.Verdict}}</p>{{else}}<span></span>{{end}}
       {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
     </div>
-    <ul class="mt-2 space-y-1 text-xs">
+    <ul class="mt-2 space-y-1">
       {{range .Rows}}
         <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
           {{template "slip-review-row" .}}
@@ -603,54 +601,90 @@
 {{end}}
 {{end}}
 
-{{define "slip-review"}}
+{{define "slip-review-tags"}}
 {{if or .Parlay.Has .Pacing.Line .Lints}}
-<section class="ui-card space-y-3 p-4" data-slip-review>
+<div
+  {{if .Lints}}id="construction-review" data-construction-review{{end}}
+  class="flex max-w-full flex-wrap items-start gap-1.5"
+  data-slip-review-tags
+>
   {{template "parlay-grade" .Parlay}}
 
   {{if .Pacing.Line}}
-    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-pacing>
-      <div class="flex flex-wrap items-center gap-1">
-        <p class="text-sm font-medium text-ink" data-pacing-line>{{.Pacing.Line}}</p>
+    {{if .Pacing.Note}}
+      <details class="group max-w-full open:basis-full" data-pacing>
+        <summary
+          class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink transition-colors hover:border-accent [&::-webkit-details-marker]:hidden"
+          title="Sweat pacing"
+        >
+          <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
+          <span class="shrink-0 text-[10px] leading-none text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div class="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-ink-muted" data-pacing-note>{{.Pacing.Note}}</p>
+            {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
+          </div>
+        </div>
+      </details>
+    {{else}}
+      <div
+        class="inline-flex max-w-full items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink"
+        data-pacing
+      >
+        <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
         {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
       </div>
-      {{if .Pacing.Note}}<p class="mt-0.5 text-xs text-ink-muted" data-pacing-note>{{.Pacing.Note}}</p>{{end}}
-    </div>
+    {{end}}
   {{end}}
 
-  {{if .Lints}}
-    <section id="construction-review" class="space-y-2" data-construction-review>
-      <h2 class="text-sm font-semibold text-ink">Construction review</h2>
-      {{range .Lints}}
-        <article
-          class="rounded-lg border px-3 py-2 {{.Class}}"
-          data-lint="{{.Code}}"
-          data-lint-severity="{{.SeverityKey}}"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
-            {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
-          </div>
-          <p class="mt-1 text-sm font-medium">{{.Title}}</p>
-          <p class="mt-0.5 text-xs">{{.Detail}}</p>
-          {{if .Legs}}
-            <ul class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-              {{range .Legs}}
-                <li>
-                  <a
-                    href="#slip-leg-{{.LegID}}"
-                    class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
-                  >
-                    {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
-                  </a>
-                </li>
-              {{end}}
-            </ul>
-          {{end}}
-        </article>
-      {{end}}
-    </section>
+  {{range .Lints}}
+    <details
+      class="group max-w-full open:basis-full"
+      data-lint="{{.Code}}"
+      data-lint-severity="{{.SeverityKey}}"
+    >
+      <summary
+        class="inline-flex max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold transition-opacity hover:opacity-90 [&::-webkit-details-marker]:hidden {{.Class}}"
+        title="{{.SeverityLabel}}: {{.Title}}"
+      >
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
+        <span class="sr-only">{{.SeverityLabel}}: </span>
+        <span class="truncate">{{.Title}}</span>
+        <span class="shrink-0 text-[10px] leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
+          {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
+        </div>
+        <p class="mt-1 text-sm font-medium">{{.Title}}</p>
+        <p class="mt-0.5">{{.Detail}}</p>
+        {{if .Legs}}
+          <ul class="mt-2 flex flex-wrap items-center gap-1.5">
+            {{range .Legs}}
+              <li>
+                <a
+                  href="#slip-leg-{{.LegID}}"
+                  class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
+                >
+                  {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
+                </a>
+              </li>
+            {{end}}
+          </ul>
+        {{end}}
+      </div>
+    </details>
   {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "slip-review"}}
+{{if or .Parlay.Has .Pacing.Line .Lints}}
+<section class="ui-card px-3.5 py-2.5" data-slip-review>
+  {{template "slip-review-tags" .}}
 </section>
 {{end}}
 {{end}}

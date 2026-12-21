@@ -1347,6 +1347,8 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	assert.Contains(t, tray, "data-chance-receipt")
 	assert.Contains(t, tray, `data-value-pill="`)
 	assert.Contains(t, tray, "data-value-receipt")
+	assert.Contains(t, tray, `data-slip-review-tags`)
+	assert.Contains(t, tray, `open:basis-full`)
 	assert.Contains(t, tray, `data-parlay-grade="`)
 	assert.Contains(t, tray, "data-parlay-receipt")
 	assert.Contains(t, tray, "data-pacing-line")
@@ -1362,6 +1364,8 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	assert.Contains(t, tray, "James Cook Over 65.5 Rush Yds")
 	assert.Contains(t, tray, `data-lint="pass_vs_rush"`,
 		"the tray-updated refresh recomputes the review against both legs")
+	assert.Contains(t, tray, `href="/docs/grading#lint-pass_vs_rush"`)
+	assert.NotContains(t, tray, `<article`, "tray findings render as compact details pills")
 	assert.Contains(t, tray, "2 of 3")
 }
 

@@ -64,8 +64,17 @@ func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
 	text := html.UnescapeString(body)
+	assert.Contains(t, body, `data-slip-review-tags`)
+	assert.Contains(t, body, `open:basis-full`)
 	assert.Contains(t, body, `data-lint="blowout_passing"`)
 	assert.Contains(t, body, `data-lint-severity="red"`)
+	assert.Contains(t, body, `href="/docs/grading#lint-blowout_passing"`)
+	assert.NotContains(
+		t,
+		body,
+		`<article`,
+		"construction findings render as expandable details pills, not stacked articles",
+	)
 	assert.Contains(t, text, "Ada's BUF -10.5")
 	assert.Contains(t, text, "Sam's Josh Allen Over 245.5 Pass Yds")
 	assert.Contains(t, text, "Ada · BUF -10.5", "each banner chip lists the legs with their owners")
@@ -133,9 +142,11 @@ func TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners(t *testing.T) {
 		"data-chance-receipt",
 		`data-value-pill="`,
 		"data-value-receipt",
+		`data-slip-review-tags`,
 		`data-parlay-grade="`,
 		"data-parlay-receipt",
 		`data-parlay-row="`,
+		"data-pacing",
 		"data-pacing-line",
 		"data-construction-review",
 		`data-lint="`,
@@ -178,6 +189,8 @@ func TestSlipPanelConstructionReviewStaysQuietWithNoFindings(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
+	assert.NotContains(t, body, "data-slip-review")
+	assert.NotContains(t, body, "data-slip-review-tags")
 	assert.NotContains(t, body, "data-construction-review")
 	assert.NotContains(t, body, "data-lint=")
 	assert.NotContains(t, body, "data-rule=")

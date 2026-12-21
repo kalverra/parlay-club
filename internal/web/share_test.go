@@ -198,6 +198,8 @@ func TestShareHandlerOpenSlip(t *testing.T) {
 	assert.Contains(t, body, `data-slip-status`)
 	assert.Contains(t, body, "OPEN")
 	assert.Contains(t, body, `data-leg-review`)
+	assert.Contains(t, body, `data-slip-review-tags`)
+	assert.Contains(t, body, `open:basis-full`)
 	assert.Contains(t, body, `data-parlay-grade`)
 	assert.Contains(t, body, `ui-ticket-rows`)
 	assert.Contains(t, body, `ui-ticket-row`)
@@ -348,6 +350,7 @@ func TestShareHandlerSettledSlip(t *testing.T) {
 	assert.Contains(t, body, `data-process-outcome-summary`)
 	assert.Contains(t, body, "BUF ML")
 	assert.Contains(t, body, `data-slip-review`)
+	assert.Contains(t, body, `data-slip-review-tags`)
 	assertPublicShareIsolation(t, body)
 }
 
