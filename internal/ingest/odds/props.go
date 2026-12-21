@@ -11,35 +11,37 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 // Prop market types this client maps into odds rows. The strings match the
 // app's market names.
 const (
-	MarketPassYds        = "PASS_YDS"
-	MarketPassTds        = "PASS_TDS"
-	MarketPassComp       = "PASS_COMP"
-	MarketPassAtt        = "PASS_ATT"
-	MarketPassInt        = "PASS_INT"
-	MarketPassRushYds    = "PASS_RUSH_YDS"
-	MarketRushYds        = "RUSH_YDS"
-	MarketRushAtt        = "RUSH_ATT"
-	MarketLongestRush    = "LONGEST_RUSH"
-	MarketRushTds        = "RUSH_TDS"
-	MarketRushRecYds     = "RUSH_REC_YDS"
-	MarketRecYds         = "REC_YDS"
-	MarketReceptions     = "RECEPTIONS"
-	MarketTargets        = "TARGETS"
-	MarketLongestRec     = "LONGEST_REC"
-	MarketRecTds         = "REC_TDS"
-	MarketAnytimeTD      = "ANYTIME_TD"
-	MarketKickerPts      = "KICKER_PTS"
-	MarketFGMade         = "FG_MADE"
-	MarketXPMade         = "XP_MADE"
-	MarketSacks          = "SACKS"
-	MarketSoloTackles    = "SOLO_TACKLES"
-	MarketTacklesAssists = "TACKLES_ASSISTS"
-	MarketTeamTotal      = "TEAM_TOTAL"
+	MarketPassYds        = market.PassYds
+	MarketPassTds        = market.PassTDs
+	MarketPassComp       = market.PassComp
+	MarketPassAtt        = market.PassAtt
+	MarketPassInt        = market.PassInt
+	MarketPassRushYds    = market.PassRushYds
+	MarketRushYds        = market.RushYds
+	MarketRushAtt        = market.RushAtt
+	MarketLongestRush    = market.LongestRush
+	MarketRushTds        = market.RushTDs
+	MarketRushRecYds     = market.RushRecYds
+	MarketRecYds         = market.RecYds
+	MarketReceptions     = market.Receptions
+	MarketTargets        = market.Targets
+	MarketLongestRec     = market.LongestRec
+	MarketRecTds         = market.RecTDs
+	MarketAnytimeTD      = market.AnytimeTD
+	MarketKickerPts      = market.KickerPts
+	MarketFGMade         = market.FGMade
+	MarketXPMade         = market.XPMade
+	MarketSacks          = market.Sacks
+	MarketSoloTackles    = market.SoloTackles
+	MarketTacklesAssists = market.TacklesAssists
+	MarketTeamTotal      = market.TeamTotal
 )
 
 // SideYES is the only side an anytime touchdown prop carries. It has no line.
@@ -47,158 +49,6 @@ const SideYES = "YES"
 
 // propsPath is the bulk prop endpoint under the base URL.
 const propsPath = "/props"
-
-// eventPropsMarkets is the 10-market filter sent to The Odds API's per-event
-// fallback endpoint (billed per market returned).
-const eventPropsMarkets = "team_totals," +
-	"player_pass_yds," +
-	"player_pass_tds," +
-	"player_rush_yds," +
-	"player_rush_attempts," +
-	"player_reception_yds," +
-	"player_receptions," +
-	"player_anytime_td," +
-	"player_kicking_points," +
-	"player_rush_reception_yds"
-
-// propsMarkets is the canonical market filter sent to Parlay API's /props
-// (billed at one flat credit cost regardless of market count). Parlay API may
-// still return rows tagged with book-specific alias keys, which parseProps
-// maps back.
-const propsMarkets = eventPropsMarkets + ",player_touchdowns_scored," +
-	"player_pass_completions,player_passing_completions," +
-	"player_pass_attempts,player_passing_attempts," +
-	"player_pass_interceptions,player_interceptions_thrown,player_interceptions," +
-	"player_int,player_ints_thrown,player_passing_interceptions," +
-	"player_pass_rush_yds,player_pass_plus_rush_yds,player_passing_rushing_yards," +
-	"player_passing_and_rushing_yards,player_passing_+_rushing_yards,player_pass___rush_yards," +
-	"player_longest_rush," +
-	"player_rush_tds," +
-	"player_receiving_targets,player_rec_targets,player_targets," +
-	"player_longest_reception,player_longest_rec," +
-	"player_reception_tds,player_rec_tds," +
-	"player_field_goals,player_field_goals_made,player_fg_made,player_field_goal_made," +
-	"player_extra_points_made,player_extra_point_made,player_xp_made," +
-	"player_sacks," +
-	"player_solo_tackles,player_tackles," +
-	"player_tackles_assists,player_tackles_+_assists,player_tackles_plus_ast," +
-	"player_tackles__assists,player_tackles_and_assists"
-
-// propMarketAliases maps every canonical and Parlay API alias market key to
-// this client's market name.
-var propMarketAliases = map[string]string{
-	"player_pass_yds":                               MarketPassYds,
-	"player_passing_yards":                          MarketPassYds,
-	"player_pass_yards":                             MarketPassYds,
-	"player_pass_tds":                               MarketPassTds,
-	"player_passing_tds":                            MarketPassTds,
-	"player_passing_touchdowns":                     MarketPassTds,
-	"player_pass_completions":                       MarketPassComp,
-	"player_passing_completions":                    MarketPassComp,
-	"exchange_passing_completions":                  MarketPassComp,
-	"player_pass_completions_alternate":             MarketPassComp,
-	"player_passing_completions_milestones":         MarketPassComp,
-	"player_pass_attempts":                          MarketPassAtt,
-	"player_passing_attempts":                       MarketPassAtt,
-	"exchange_passing_attempts":                     MarketPassAtt,
-	"player_passing_attempts_milestones":            MarketPassAtt,
-	"player_pass_interceptions":                     MarketPassInt,
-	"player_interceptions_thrown":                   MarketPassInt,
-	"player_interceptions":                          MarketPassInt,
-	"player_int":                                    MarketPassInt,
-	"player_ints_thrown":                            MarketPassInt,
-	"player_passing_interceptions":                  MarketPassInt,
-	"exchange_interceptions_thrown":                 MarketPassInt,
-	"player_interceptions_thrown_milestones":        MarketPassInt,
-	"player_pass_rush_yds":                          MarketPassRushYds,
-	"player_pass_plus_rush_yds":                     MarketPassRushYds,
-	"player_passing_rushing_yards":                  MarketPassRushYds,
-	"player_passing_and_rushing_yards":              MarketPassRushYds,
-	"player_passing_+_rushing_yards":                MarketPassRushYds,
-	"player_pass___rush_yards":                      MarketPassRushYds,
-	"exchange_passing_and_rushing_yards":            MarketPassRushYds,
-	"player_passing_+_rushing_yards_milestones":     MarketPassRushYds,
-	"player_rush_yds":                               MarketRushYds,
-	"player_rushing_yards":                          MarketRushYds,
-	"player_rush_yards":                             MarketRushYds,
-	"player_rush_attempts":                          MarketRushAtt,
-	"player_rushing_attempts":                       MarketRushAtt,
-	"player_longest_rush":                           MarketLongestRush,
-	"player_rush_longest":                           MarketLongestRush,
-	"exchange_longest_rush":                         MarketLongestRush,
-	"player_longest_rush_milestones":                MarketLongestRush,
-	"player_rush_tds":                               MarketRushTds,
-	"player_rush_reception_yds":                     MarketRushRecYds,
-	"player_rushing_+_receiving_yards":              MarketRushRecYds,
-	"player_rushing_receiving_yards":                MarketRushRecYds,
-	"player_rush_rec_yds":                           MarketRushRecYds,
-	"player_rush__rec_yards":                        MarketRushRecYds,
-	"player_rush_plus_rec_yds":                      MarketRushRecYds,
-	"player_rushing_and_receiving_yards":            MarketRushRecYds,
-	"player_rush___rec_yards":                       MarketRushRecYds,
-	"exchange_rushing_and_receiving_yards":          MarketRushRecYds,
-	"player_rushing_and_receiving_yards_milestones": MarketRushRecYds,
-	"player_rush_rec_yds_alternate":                 MarketRushRecYds,
-	"player_reception_yds":                          MarketRecYds,
-	"player_rec_yds":                                MarketRecYds,
-	"player_receiving_yds":                          MarketRecYds,
-	"player_receiving_yards":                        MarketRecYds,
-	"player_receptions":                             MarketReceptions,
-	"player_receiving_targets":                      MarketTargets,
-	"player_rec_targets":                            MarketTargets,
-	"player_targets":                                MarketTargets,
-	"player_longest_reception":                      MarketLongestRec,
-	"player_longest_rec":                            MarketLongestRec,
-	"player_reception_longest":                      MarketLongestRec,
-	"exchange_longest_reception":                    MarketLongestRec,
-	"player_longest_reception_milestones":           MarketLongestRec,
-	"player_reception_tds":                          MarketRecTds,
-	"player_rec_tds":                                MarketRecTds,
-	"player_anytime_td":                             MarketAnytimeTD,
-	"player_anytime_touchdown_scorer":               MarketAnytimeTD,
-	"anytime_td":                                    MarketAnytimeTD,
-	"anytime_touchdown_scorer":                      MarketAnytimeTD,
-	"player_touchdowns_scored":                      MarketAnytimeTD,
-	"player_tds_over":                               MarketAnytimeTD,
-	"player_2_tds":                                  MarketAnytimeTD,
-	"player_2plus_tds":                              MarketAnytimeTD,
-	"player_2_or_more_tds":                          MarketAnytimeTD,
-	"player_2_touchdowns":                           MarketAnytimeTD,
-	"player_two_touchdowns":                         MarketAnytimeTD,
-	"player_3_tds":                                  MarketAnytimeTD,
-	"player_3plus_tds":                              MarketAnytimeTD,
-	"player_3_or_more_tds":                          MarketAnytimeTD,
-	"player_3_touchdowns":                           MarketAnytimeTD,
-	"player_three_touchdowns":                       MarketAnytimeTD,
-	"player_kicking_points":                         MarketKickerPts,
-	"player_field_goals":                            MarketFGMade,
-	"player_field_goals_made":                       MarketFGMade,
-	"player_fg_made":                                MarketFGMade,
-	"player_field_goal_made":                        MarketFGMade,
-	"player_total_field_goals_made":                 MarketFGMade,
-	"exchange_field_goals_made":                     MarketFGMade,
-	"player_field_goals_made_milestones":            MarketFGMade,
-	"player_extra_points_made":                      MarketXPMade,
-	"player_extra_point_made":                       MarketXPMade,
-	"player_xp_made":                                MarketXPMade,
-	"player_pats":                                   MarketXPMade,
-	"player_extra_points_made_milestones":           MarketXPMade,
-	"player_sacks":                                  MarketSacks,
-	"player_sacks_milestones":                       MarketSacks,
-	"player_solo_tackles":                           MarketSoloTackles,
-	"player_tackles":                                MarketSoloTackles,
-	"prophetx_player_total_tackles":                 MarketSoloTackles,
-	"player_tackles_milestones":                     MarketSoloTackles,
-	"player_tackles_assists":                        MarketTacklesAssists,
-	"player_tackles_+_assists":                      MarketTacklesAssists,
-	"player_tackles_plus_ast":                       MarketTacklesAssists,
-	"player_tackles__assists":                       MarketTacklesAssists,
-	"player_tackles_and_assists":                    MarketTacklesAssists,
-	"prophetx_player_total_tackles_assists":         MarketTacklesAssists,
-	"exchange_tackles_assists":                      MarketTacklesAssists,
-	"player_tackles_+_assists_milestones":           MarketTacklesAssists,
-	"team_totals":                                   MarketTeamTotal,
-}
 
 // Prop is one prop selection from one book, shaped like the odds table. Team is
 // set for TEAM_TOTAL and PlayerName for player props. Line is nil for a primary
@@ -242,7 +92,7 @@ func (c *Client) Props(ctx context.Context, eventID string) ([]Prop, Credits, er
 	for page := range maxPropsPages {
 		query := url.Values{}
 		query.Set("eventId", eventID)
-		query.Set("markets", propsMarkets)
+		query.Set("markets", market.ParlayPropsRequestParam())
 		query.Set("oddsFormat", "american")
 		query.Set("includeLinks", "true")
 		query.Set("includeSids", "true")
@@ -286,49 +136,17 @@ func nextPropsOffset(headers http.Header, current int) (int, bool) {
 	return next, true
 }
 
-// apiMarketKeys maps each app market type to its canonical Odds API market key.
-// TARGETS is omitted because The Odds API does not offer a player_targets market.
-var apiMarketKeys = map[string]string{
-	MarketML:             marketH2H,
-	MarketSpread:         marketSpreads,
-	MarketTotal:          marketTotals,
-	MarketTeamTotal:      "team_totals",
-	MarketPassYds:        "player_pass_yds",
-	MarketPassTds:        "player_pass_tds",
-	MarketPassComp:       "player_pass_completions",
-	MarketPassAtt:        "player_pass_attempts",
-	MarketPassInt:        "player_pass_interceptions",
-	MarketPassRushYds:    "player_pass_rush_yds",
-	MarketRushYds:        "player_rush_yds",
-	MarketRushAtt:        "player_rush_attempts",
-	MarketLongestRush:    "player_rush_longest",
-	MarketRushTds:        "player_rush_tds",
-	MarketRushRecYds:     "player_rush_reception_yds",
-	MarketRecYds:         "player_reception_yds",
-	MarketReceptions:     "player_receptions",
-	MarketLongestRec:     "player_reception_longest",
-	MarketRecTds:         "player_reception_tds",
-	MarketAnytimeTD:      "player_anytime_td",
-	MarketKickerPts:      "player_kicking_points",
-	MarketFGMade:         "player_field_goals",
-	MarketXPMade:         "player_pats",
-	MarketSacks:          "player_sacks",
-	MarketSoloTackles:    "player_solo_tackles",
-	MarketTacklesAssists: "player_tackles_assists",
-}
-
 // APIMarketKey translates an app market type (e.g. "SPREAD", "PASS_YDS") to
 // its Odds API market key (e.g. "spreads", "player_pass_yds").
 func APIMarketKey(marketType string) (string, bool) {
-	key, ok := apiMarketKeys[strings.TrimSpace(marketType)]
-	return key, ok
+	return market.OddsAPIKey(marketType)
 }
 
 // EventProps fetches one event's prop board from The Odds API's per-event odds
 // endpoint and maps it into one row per priced selection. The endpoint bills one
 // credit per market returned, so the request asks only for the prop markets.
 func (c *Client) EventProps(ctx context.Context, eventID string) ([]Prop, Credits, error) {
-	return c.EventPropsForMarkets(ctx, eventID, strings.Split(eventPropsMarkets, ","), nil)
+	return c.EventPropsForMarkets(ctx, eventID, market.OddsAPIFallbackKeys(), nil)
 }
 
 // EventPropsForMarkets fetches the requested prop markets for one event from
@@ -371,12 +189,12 @@ func parseEventProps(eventID string, event eventResponse) []Prop {
 		if bookKey == "" {
 			continue
 		}
-		for _, market := range book.Markets {
-			marketType, ok := propMarketAliases[market.Key]
+		for _, mkt := range book.Markets {
+			marketType, ok := market.ResolvePropAlias(mkt.Key)
 			if !ok {
 				continue
 			}
-			for _, outcome := range market.Outcomes {
+			for _, outcome := range mkt.Outcomes {
 				prop, ok := mapPropOutcome(eventID, bookKey, book.Sid, marketType, outcome)
 				if !ok {
 					continue
@@ -707,7 +525,7 @@ func parseProps(eventID string, raw []propResponse) []Prop {
 		}
 
 		marketKey := strings.ToLower(strings.TrimSpace(item.MarketKey))
-		marketType, ok := propMarketAliases[marketKey]
+		marketType, ok := market.ResolvePropAlias(marketKey)
 		if !ok {
 			continue
 		}

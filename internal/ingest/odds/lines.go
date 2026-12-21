@@ -7,14 +7,16 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/kalverra/parlay-club/internal/market"
 )
 
 // Market types this client maps into odds rows. The strings match the app's
 // market names.
 const (
-	MarketML     = "ML"
-	MarketSpread = "SPREAD"
-	MarketTotal  = "TOTAL"
+	MarketML     = market.ML
+	MarketSpread = market.Spread
+	MarketTotal  = market.Total
 )
 
 // Sides a game-line row can carry. TEAM means the outcome names a team; OVER

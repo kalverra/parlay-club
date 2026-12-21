@@ -321,7 +321,7 @@ while preserving credit-cap invariants and `espn.PlayerBoxStats` adaptation.)
 Risk: medium (Mistakes in alias keys or Odds API fallback filtering can silently drop props or spend extra credits and
 are verified primarily through unit tests and mock payloads.)
 
-- [ ] Migrate `internal/ingest/odds/lines.go` and `internal/ingest/odds/props.go` (`Market*` constants,
+- [x] Migrate `internal/ingest/odds/lines.go` and `internal/ingest/odds/props.go` (`Market*` constants,
       `eventPropsMarkets`, `propsMarkets`, `propMarketAliases`, `APIMarketKey`) to `internal/market`, keeping the
       10-market Odds API fallback and `TARGETS` exclusion exact, and verify with `internal/ingest/odds` tests.
 - [ ] Migrate `internal/grader/grader.go` (`GradeLeg`, `PlayerMarketStat`, `AnytimeTDCount`) to adapt

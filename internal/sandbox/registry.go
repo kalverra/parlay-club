@@ -811,23 +811,23 @@ const week9PropMarkets = "team_totals," +
 	"player_pass_tds," +
 	"player_rush_yds," +
 	"player_rush_attempts," +
+	"player_rush_reception_yds," +
 	"player_reception_yds," +
 	"player_receptions," +
 	"player_anytime_td," +
 	"player_kicking_points," +
-	"player_rush_reception_yds," +
-	"player_touchdowns_scored," +
-	"player_pass_completions,player_passing_completions," +
 	"player_pass_attempts,player_passing_attempts," +
+	"player_pass_completions,player_passing_completions," +
 	"player_pass_interceptions,player_interceptions_thrown,player_interceptions," +
 	"player_int,player_ints_thrown,player_passing_interceptions," +
 	"player_pass_rush_yds,player_pass_plus_rush_yds,player_passing_rushing_yards," +
 	"player_passing_and_rushing_yards,player_passing_+_rushing_yards,player_pass___rush_yards," +
-	"player_longest_rush," +
 	"player_rush_tds," +
+	"player_longest_rush," +
+	"player_reception_tds,player_rec_tds," +
 	"player_receiving_targets,player_rec_targets,player_targets," +
 	"player_longest_reception,player_longest_rec," +
-	"player_reception_tds,player_rec_tds," +
+	"player_touchdowns_scored," +
 	"player_field_goals,player_field_goals_made,player_fg_made,player_field_goal_made," +
 	"player_extra_points_made,player_extra_point_made,player_xp_made," +
 	"player_sacks," +
