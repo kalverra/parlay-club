@@ -328,7 +328,7 @@ covered by direct unit and `-race` tests against in-memory SQLite.)
       `OddsVersion`-keyed week caching `(weekID, homeBook, includeAlts)`, viewer-independent row isolation, scoped
       single-game queries (`GameByID`, `OddsForGame`, two-team `RosterForTeams`), and cross-game `SignalGames` +
       `SlipLegs` signal loading, plus unit and `-race` tests in `internal/board/loader_test.go`.
-- [ ] Implement `board.Suggestions` and `SuggestionOptions` in `internal/board/suggestions.go` dispatching between
+- [x] Implement `board.Suggestions` and `SuggestionOptions` in `internal/board/suggestions.go` dispatching between
       `SelectHighlights` (`TargetLegs == 0`) and `OptimizeParlays` (`TargetLegs > 0`), with unit tests in
       `internal/board/suggestions_test.go` covering auto highlights, fit-ranked highlights, same-game highlights, and
       2–6 leg parlay optimization.
