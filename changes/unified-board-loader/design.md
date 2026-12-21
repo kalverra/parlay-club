@@ -347,7 +347,7 @@ swaps, or cache invalidation affect every pick flow, verified by migrated cache 
       `pickSlateData`, `pickResults`, `pickDockData`, `pickDetailData`, `pickPairRow`, and `gameHighlightsView` to
       `Loader.LoadWeek`, `Loader.LoadGame`, and `board.Suggestions`, updating the cache hit/miss/invalidation tests in
       `internal/web/slips_unit_test.go`.
-- [ ] Migrate `slipBoardRows`, `slipSplitLinesForLegs`, and `slipHighlights` in `internal/web/slips.go` to
+- [x] Migrate `slipBoardRows`, `slipSplitLinesForLegs`, and `slipHighlights` in `internal/web/slips.go` to
       `Loader.LoadWeek` and `board.Suggestions`, adding a test in `internal/web/slips_unit_test.go` confirming Slip
       views reuse the week board cached by Pick Board without extra `OddsForWeek` reads.
 

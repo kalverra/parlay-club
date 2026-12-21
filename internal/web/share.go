@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/record"
 	"github.com/kalverra/parlay-club/internal/replay"
@@ -21,6 +22,9 @@ func NewShareHandler(deps Dependencies) http.Handler {
 	publicDeps.Reminders = nil
 	publicDeps.Push = nil
 	publicDeps.Stream = nil
+	if publicDeps.Board == nil && publicDeps.Store != nil {
+		publicDeps.Board = board.NewLoader(publicDeps.Store)
+	}
 	if publicDeps.ReplayCache == nil {
 		publicDeps.ReplayCache = replay.NewCache()
 	}

@@ -1048,7 +1048,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	if user.HomeBook != nil {
 		homeBook = *user.HomeBook
 	}
-	boardRows, err := h.slipBoardRows(ctx, slip, games, legs, true, user.ID, homeBook, now)
+	boardRows, err := h.slipBoardRows(ctx, slip, allWeekGames, games, legs, true, user.ID, homeBook, now)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -2531,7 +2531,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
 	var splitLines map[int64]string
 	if open && len(legs) > 0 {
-		splitLines, err = h.slipSplitLinesForLegs(ctx, slip.WeekID, games, legs, viewerID, homeBook, now)
+		splitLines, err = h.slipSplitLinesForLegs(ctx, slip.WeekID, allWeekGames, games, legs, viewerID, homeBook, now)
 		if err != nil {
 			return SlipPage{}, err
 		}
@@ -2897,12 +2897,12 @@ func (h *slipHandlers) weekOddsByGame(
 	return byGame, nil
 }
 
-// slipSplitLinesForLegs computes split-line badges by loading odds and rosters
-// only for the distinct games referenced by legs, avoiding a full-week board
-// scan on every panel render or leg delete.
+// slipSplitLinesForLegs computes split-line badges from the shared week board
+// cache, scoped to the games referenced by legs.
 func (h *slipHandlers) slipSplitLinesForLegs(
 	ctx context.Context,
 	weekID int64,
+	allWeekGames []db.Game,
 	games []db.Game,
 	legs []db.Leg,
 	viewerID int64,
@@ -2922,42 +2922,34 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 		return nil, nil
 	}
 	legGames := make([]db.Game, 0, len(wantGame))
-	wantOdds := make(map[string]bool, len(wantGame))
 	for _, g := range games {
 		if wantGame[g.ID] {
 			legGames = append(legGames, g)
-			wantOdds[g.ID] = true
 		}
 	}
 	if len(legGames) == 0 {
 		return nil, nil
 	}
-	dbStart := time.Now()
-	byGame, err := h.weekOddsByGame(ctx, weekID, wantOdds)
+	boardStart := time.Now()
+	wb, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   weekID,
+		AllGames: allWeekGames,
+		Games:    legGames,
+		HomeBook: homeBook,
+		Mine:     legsForUser(legs, viewerID),
+		Now:      now,
+	})
+	AddBoardTiming(ctx, time.Since(boardStart))
 	if err != nil {
 		return nil, err
 	}
-	var odds []db.Odds
-	for _, g := range legGames {
-		odds = append(odds, byGame[g.ID]...)
-	}
-	if len(odds) == 0 {
-		AddDBTiming(ctx, time.Since(dbStart))
-		return nil, nil
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(legGames))
-	if err != nil {
-		return nil, err
-	}
-	AddDBTiming(ctx, time.Since(dbStart))
-	mine := legsForUser(legs, viewerID)
-	rows := board.BuildDualBook(legGames, odds, roster, homeBook, mine, now)
-	return slipLegSplitLines(rows, legs, homeBook), nil
+	return slipLegSplitLines(wb.Rows, legs, homeBook), nil
 }
 
 func (h *slipHandlers) slipBoardRows(
 	ctx context.Context,
 	slip db.Slip,
+	allWeekGames []db.Game,
 	games []db.Game,
 	legs []db.Leg,
 	stepIsPick bool,
@@ -2968,26 +2960,20 @@ func (h *slipHandlers) slipBoardRows(
 	if slip.Status != db.SlipOpen || len(games) == 0 || (len(legs) == 0 && !stepIsPick) {
 		return nil, nil
 	}
-	dbStart := time.Now()
-	odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
-	if err != nil {
-		AddDBTiming(ctx, time.Since(dbStart))
-		return nil, err
-	}
-	if len(odds) == 0 {
-		AddDBTiming(ctx, time.Since(dbStart))
-		return nil, nil
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
-	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
-		return nil, err
-	}
-	mine := legsForUser(legs, viewerID)
 	boardStart := time.Now()
-	boardRows := board.BuildDualBook(games, odds, roster, homeBook, mine, now)
+	wb, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   slip.WeekID,
+		AllGames: allWeekGames,
+		Games:    games,
+		HomeBook: homeBook,
+		Mine:     legsForUser(legs, viewerID),
+		Now:      now,
+	})
 	AddBoardTiming(ctx, time.Since(boardStart))
-	return boardRows, nil
+	if err != nil {
+		return nil, err
+	}
+	return wb.Rows, nil
 }
 
 func buildSlipMemberViews(
@@ -3080,23 +3066,12 @@ func (h *slipHandlers) slipHighlights(
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
-	var set board.HighlightSet
-	if targetLegs > 0 {
-		set = board.HighlightSet{
-			Parlays: board.OptimizeParlays(rows, boardGames, board.OptimizeOptions{
-				TargetLegs:    targetLegs,
-				ExcludePicked: true,
-				RiskMode:      riskMode,
-				SlipLegs:      slipLegs,
-			}),
-		}
-	} else {
-		set = board.SelectHighlights(rows, boardGames, boardStats, board.HighlightOptions{
-			ExcludePicked: true,
-			RiskMode:      riskMode,
-			SlipLegs:      slipLegs,
-		})
-	}
+	set := board.Suggestions(rows, boardGames, boardStats, board.SuggestionOptions{
+		TargetLegs:    targetLegs,
+		ExcludePicked: true,
+		RiskMode:      riskMode,
+		SlipLegs:      slipLegs,
+	})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	view := highlightsView(
 		set,

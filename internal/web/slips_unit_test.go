@@ -1404,8 +1404,9 @@ func TestSlipAndExportWarmOddsCache(t *testing.T) {
 	legs, err := store.LegsForSlip(ctx, slip.ID)
 	require.NoError(t, err)
 
-	// Warm the per-week odds cache and capture baseline results before dropping odds.
-	wantSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, legs, user.ID, "fanduel", now)
+	// Warm the board cache (slipSplitLinesForLegs) and per-week odds cache
+	// (prefillWagerOdds, exportView) and capture baseline results before dropping odds.
+	wantSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, games, legs, user.ID, "fanduel", now)
 	require.NoError(t, err)
 	require.NotEmpty(t, wantSplit)
 
@@ -1420,11 +1421,11 @@ func TestSlipAndExportWarmOddsCache(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, wantExport.Books)
 
-	// Drop the odds table to prove all three paths read from the warm OddsForWeek cache.
+	// Drop the odds table to prove all three paths read from their warm caches.
 	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
 	require.NoError(t, err)
 
-	gotSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, legs, user.ID, "fanduel", now)
+	gotSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, games, legs, user.ID, "fanduel", now)
 	require.NoError(t, err)
 	assert.Equal(t, wantSplit, gotSplit)
 
@@ -1435,6 +1436,110 @@ func TestSlipAndExportWarmOddsCache(t *testing.T) {
 	gotExport, err := h.exportView(ctx, lockedSlip)
 	require.NoError(t, err)
 	assert.Equal(t, wantExport, gotExport)
+}
+
+func TestSlipViewsReusePickBoardCacheWithoutExtraOddsReads(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, rawDB, user, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	dk := "draftkings"
+	user, err := store.SetUserHomeBook(ctx, user.ID, &dk)
+	require.NoError(t, err)
+	h.deps.UserFrom = func(context.Context) (db.User, bool) {
+		return user, true
+	}
+
+	game1 := db.Game{
+		ID:       "2026-w6-buf-mia-shared",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	game2 := db.Game{
+		ID:       "2026-w6-kc-lac-shared",
+		WeekID:   week.ID,
+		HomeTeam: "KC",
+		AwayTeam: "LAC",
+		Kickoff:  now.Add(3 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	_, err = store.UpsertGame(ctx, game1)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, game2)
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game1.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-2.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game1.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{GameID: game2.ID, Book: "draftkings", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -140, FetchedAt: now},
+		{GameID: game2.ID, Book: "fanduel", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -150, FetchedAt: now},
+	})
+	require.NoError(t, err)
+
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     user.ID,
+		GameID:     &game1.ID,
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Selection:  "BUF -2.5",
+		Side:       new("TEAM"),
+		Line:       new(-2.5),
+		Odds:       -115,
+	})
+	require.NoError(t, err)
+
+	allGames, err := store.GamesForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	legs, err := store.LegsForSlip(ctx, slip.ID)
+	require.NoError(t, err)
+
+	// 1. Pick Board warms the shared week board cache once.
+	_, err = h.pickPageData(ctx, slip, board.Query{Now: now})
+	require.NoError(t, err)
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(0), hits)
+
+	// 2. Drop odds to prove subsequent Slip board loads do not execute OddsForWeek.
+	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
+	require.NoError(t, err)
+
+	rows, err := h.slipBoardRows(ctx, slip, allGames, allGames, legs, true, user.ID, dk, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, rows)
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(1), hits)
+
+	splitLines, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, allGames, allGames, legs, user.ID, dk, now)
+	require.NoError(t, err)
+	require.NotEmpty(t, splitLines)
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(2), hits)
 }
 
 func TestSlipRoutesRecordDBTiming(t *testing.T) {
