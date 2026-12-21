@@ -76,11 +76,6 @@ func (h *suggestHandlers) pickSuggest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	games := slips.FilterGamesForSlip(allGames, slip)
-	odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
-	if err != nil {
-		sh.serverError(w, err)
-		return
-	}
 	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
 	if err != nil {
 		sh.serverError(w, err)
@@ -92,13 +87,24 @@ func (h *suggestHandlers) pickSuggest(w http.ResponseWriter, r *http.Request) {
 		homeBook = *user.HomeBook
 	}
 	now := h.deps.now()
-	rows := board.BuildDualBook(games, odds, roster, homeBook, nil, now)
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   slip.WeekID,
+		AllGames: allGames,
+		Games:    games,
+		Roster:   roster,
+		HomeBook: homeBook,
+		Now:      now,
+	})
+	if err != nil {
+		sh.serverError(w, err)
+		return
+	}
 	aliases := h.loadAliasesByESPNID(ctx, roster)
 
 	result := board.Suggest(board.SuggestInput{
 		Query:   query,
 		Games:   games,
-		Rows:    rows,
+		Rows:    loaded.Rows,
 		Roster:  roster,
 		Aliases: aliases,
 		Now:     now,
@@ -139,11 +145,6 @@ func (h *suggestHandlers) researchSuggest(w http.ResponseWriter, r *http.Request
 		sh.serverError(w, err)
 		return
 	}
-	odds, err := h.deps.Store.OddsForWeek(ctx, week.ID)
-	if err != nil {
-		sh.serverError(w, err)
-		return
-	}
 	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
 	if err != nil {
 		sh.serverError(w, err)
@@ -155,13 +156,24 @@ func (h *suggestHandlers) researchSuggest(w http.ResponseWriter, r *http.Request
 		homeBook = *user.HomeBook
 	}
 	now := h.deps.now()
-	rows := board.BuildDualBook(games, odds, roster, homeBook, nil, now)
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		AllGames: games,
+		Games:    games,
+		Roster:   roster,
+		HomeBook: homeBook,
+		Now:      now,
+	})
+	if err != nil {
+		sh.serverError(w, err)
+		return
+	}
 	aliases := h.loadAliasesByESPNID(ctx, roster)
 
 	result := board.Suggest(board.SuggestInput{
 		Query:   query,
 		Games:   games,
-		Rows:    rows,
+		Rows:    loaded.Rows,
 		Roster:  roster,
 		Aliases: aliases,
 		Now:     now,

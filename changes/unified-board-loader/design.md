@@ -362,6 +362,6 @@ drift.)
 - [x] Migrate `buildExplore` and `loadBetResearch` in `internal/web/research.go` and `props` in `internal/web/games.go`
       to `Loader.LoadWeek` and `Loader.LoadGame` (preserving zero-time started-game props in `props` and scoped
       single-game reads in `loadBetResearch`), with handler tests verifying shared cache hits and single-game scoping.
-- [ ] Migrate `loadStandaloneBody` and `loadSlipPlayer` in `internal/web/player.go` (`IncludeAlts: true`,
+- [x] Migrate `loadStandaloneBody` and `loadSlipPlayer` in `internal/web/player.go` (`IncludeAlts: true`,
   `WithSignals: true`) and `pickSuggest` / `researchSuggest` in `internal/web/suggest.go` to `Loader.LoadWeek`,
   removing redundant odds/roster/signal glue and verifying player-line and suggest handler tests pass.

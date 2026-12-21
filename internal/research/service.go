@@ -8,6 +8,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
@@ -15,6 +16,7 @@ import (
 // Every read path queries SQLite only and never triggers paid sportsbook syncs.
 type Service struct {
 	store  *db.Store
+	board  *board.Loader
 	now    func() time.Time
 	logger zerolog.Logger
 }
@@ -24,11 +26,32 @@ func New(store *db.Store, now func() time.Time, logger zerolog.Logger) *Service 
 	if now == nil {
 		now = time.Now
 	}
+	var loader *board.Loader
+	if store != nil {
+		loader = board.NewLoader(store)
+	}
 	return &Service{
 		store:  store,
+		board:  loader,
 		now:    now,
 		logger: logger,
 	}
+}
+
+// WithBoard configures the shared board.Loader used by LoadPlayerLines and
+// LoadBet. A nil loader keeps the existing loader.
+func (s *Service) WithBoard(loader *board.Loader) *Service {
+	if s != nil && loader != nil {
+		s.board = loader
+	}
+	return s
+}
+
+func (s *Service) boardLoader() *board.Loader {
+	if s != nil && s.board != nil {
+		return s.board
+	}
+	return board.NewLoader(s.store)
 }
 
 func (s *Service) currentTime() time.Time {

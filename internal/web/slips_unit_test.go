@@ -1920,3 +1920,152 @@ func TestResearchBetUsesScopedLoadGame(t *testing.T) {
 	assert.Equal(t, uint64(0), hits)
 	assert.Equal(t, uint64(0), misses)
 }
+
+func TestSuggestReusesSharedBoardCache(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, rawDB, _, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "2026-w6-buf-mia-suggest",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{AthleteID: "p-allen", FullName: "Josh Allen", Team: "BUF", Position: "QB"},
+	}))
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(255.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(255.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	// 1. Pick Board warms the shared primary-only week board cache once.
+	_, err = h.pickPageData(ctx, slip, board.Query{Now: now})
+	require.NoError(t, err)
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(0), hits)
+
+	// 2. Drop odds to prove both suggest endpoints hit the shared cache.
+	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
+	require.NoError(t, err)
+
+	handler := NewWithDeps(h.deps)
+	pickReq := httptest.NewRequestWithContext(
+		ctx,
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/suggest?q=allen", slip.ID),
+		nil,
+	)
+	pickRec := httptest.NewRecorder()
+	handler.ServeHTTP(pickRec, pickReq)
+	require.Equal(t, http.StatusOK, pickRec.Code)
+	assert.Contains(t, pickRec.Body.String(), "Josh Allen")
+
+	researchReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/suggest?q=allen", nil)
+	researchRec := httptest.NewRecorder()
+	handler.ServeHTTP(researchRec, researchReq)
+	require.Equal(t, http.StatusOK, researchRec.Code)
+	assert.Contains(t, researchRec.Body.String(), "Josh Allen")
+
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(2), hits)
+}
+
+func TestPlayerLinesReusesSharedAltsBoardCache(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
+	h, _, store, rawDB, user, _, week, slip := newPartialEquivalenceHandler(t, now)
+	ctx := t.Context()
+
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "2026-w6-buf-mia-player",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{AthleteID: "p-allen", FullName: "Josh Allen", Team: "BUF", Position: "QB"},
+	}))
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(255.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(255.5),
+			Price:      -115,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	ph := &playerHandlers{deps: h.deps}
+
+	// 1. Standalone player lines warms the includeAlts=true cache entry once.
+	body, ok, err := ph.loadStandaloneBody(ctx, week.ID, "p-allen")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "Josh Allen", body.Name)
+	hits, misses := h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(0), hits)
+
+	// 2. Drop odds to prove slip player view hits the shared includeAlts=true cache.
+	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
+	require.NoError(t, err)
+
+	slipBody, _, found, err := ph.loadSlipPlayer(ctx, slip, user, "p-allen", false)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "Josh Allen", slipBody.Name)
+
+	hits, misses = h.deps.Board.CacheStats()
+	assert.Equal(t, uint64(1), misses)
+	assert.Equal(t, uint64(1), hits)
+}

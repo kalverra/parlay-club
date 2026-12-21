@@ -21,7 +21,7 @@ func (h *playerHandlers) researchService() *research.Service {
 	if h.deps.Research != nil {
 		return h.deps.Research
 	}
-	return research.New(h.deps.Store, h.deps.Now, h.deps.Logger)
+	return research.New(h.deps.Store, h.deps.Now, h.deps.Logger).WithBoard(h.deps.Board)
 }
 
 // Routes registers the standalone and slip-scoped player lines routes.

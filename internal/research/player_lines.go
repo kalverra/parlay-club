@@ -49,27 +49,27 @@ func (s *Service) LoadPlayerLines(ctx context.Context, req PlayerLinesRequest) (
 	if req.Slip != nil {
 		games = slips.FilterGamesForSlip(allGames, *req.Slip)
 	}
-	odds, err := s.store.OddsForWeek(ctx, req.WeekID)
-	if err != nil {
-		return PlayerLinesReport{}, err
-	}
 	roster, err := s.store.RosterForTeams(ctx, uniqueTeams(games))
 	if err != nil {
 		return PlayerLinesReport{}, err
 	}
 
 	now := s.currentTime()
-	rows := board.BuildDualBookWithAlts(games, odds, roster, req.HomeBook, req.Mine, now)
-	if req.ScoreRows && len(rows) > 0 {
-		playerIDs := make([]string, 0, len(rows))
-		for _, row := range rows {
-			if row.PlayerID != "" {
-				playerIDs = append(playerIDs, row.PlayerID)
-			}
-		}
-		boardGames, _ := analyzer.LoadBoardSignals(ctx, s.store, now, req.WeekID, games, playerIDs)
-		rows = board.ScoreRows(rows, boardGames)
+	loaded, err := s.boardLoader().LoadWeek(ctx, board.WeekRequest{
+		WeekID:      req.WeekID,
+		AllGames:    allGames,
+		Games:       games,
+		Roster:      roster,
+		HomeBook:    req.HomeBook,
+		Mine:        req.Mine,
+		Now:         now,
+		IncludeAlts: true,
+		WithSignals: req.ScoreRows,
+	})
+	if err != nil {
+		return PlayerLinesReport{}, err
 	}
+	rows := loaded.Rows
 	signals := s.boardSignalsForPlayer(ctx, req.WeekID, req.PlayerID, roster, req.AllSlipLegs, now)
 
 	model := board.BuildPlayerLines(board.PlayerLinesInput{
