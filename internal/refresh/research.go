@@ -624,10 +624,11 @@ func (s *Service) commitGamePropsEnrich(
 	return changed, len(merged), err
 }
 
-// writeOddsProps writes prop rows and records sync state under the background
-// write lock. UpsertOdds runs outside an outer transaction so large prop sets
-// chunk into 250-row commits; sync state is recorded only after UpsertOdds
-// succeeds. When enrichMarkets is empty (syncOddsProps), it records
+// writeOddsProps writes prop rows and records sync state, with each step
+// serialized through db.Store's write gate. UpsertOdds runs outside an outer
+// transaction so large prop sets chunk into 250-row commits and release the
+// gate between chunks; sync state is recorded only after UpsertOdds succeeds.
+// When enrichMarkets is empty (syncOddsProps), it records
 // OddsPropsSource(game.ID) and, if enriched is true,
 // OddsPropsEnrichSource(game.ID) for a full-game fallback. When enrichMarkets
 // is non-empty (lock-time enrichment), it records only the per-market

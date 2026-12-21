@@ -287,3 +287,7 @@ concurrency test verify behavior)
   `TestConcurrentRefreshFetchesParallelSerializesWrites` in `internal/refresh/refresh_test.go`, and update
   `docs/concepts/data-refresh.md` and `docs/reference/schema.md` to document that `db.Store` owns the single-writer
   gate.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

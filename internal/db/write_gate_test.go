@@ -23,6 +23,23 @@ func TestWriteGateRespectsContextTimeout(t *testing.T) {
 	store := db.NewStore(database)
 	t.Cleanup(func() { assert.NoError(t, store.Close()) })
 
+	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "sub-ada", "")
+	require.NoError(t, err)
+	group, err := store.Create(t.Context(), user.ID, "Sunday Club")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 1)
+	require.NoError(t, err)
+	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
+	_, err = store.UpsertGame(t.Context(), db.Game{
+		ID:       "timeout-game-1",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "KC",
+		Kickoff:  now.Add(5 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
@@ -41,7 +58,7 @@ func TestWriteGateRespectsContextTimeout(t *testing.T) {
 	defer txCancel()
 
 	var ran atomic.Bool
-	err := store.TxNamed(txCtx, "waiter_tx", func(_ *db.Store) error {
+	err = store.TxNamed(txCtx, "waiter_tx", func(_ *db.Store) error {
 		ran.Store(true)
 		return nil
 	})
@@ -52,7 +69,15 @@ func TestWriteGateRespectsContextTimeout(t *testing.T) {
 	execCtx, execCancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer execCancel()
 
-	err = store.RecordSync(execCtx, "espn", time.Now().UTC(), nil)
+	err = store.RecordSync(execCtx, "espn", now, nil)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+
+	// A non-transactional UpsertPickEmPick (INSERT ... RETURNING via withWriteLock)
+	// must also block on the gate and time out.
+	pickCtx, pickCancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer pickCancel()
+
+	_, err = store.UpsertPickEmPick(pickCtx, group.ID, week.ID, "timeout-game-1", user.ID, "BUF", now)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 
 	close(release)
@@ -64,7 +89,9 @@ func TestWriteGateRespectsContextTimeout(t *testing.T) {
 		return nil
 	}))
 	assert.True(t, ran.Load())
-	require.NoError(t, store.RecordSync(t.Context(), "espn", time.Now().UTC(), nil))
+	require.NoError(t, store.RecordSync(t.Context(), "espn", now, nil))
+	_, err = store.UpsertPickEmPick(t.Context(), group.ID, week.ID, "timeout-game-1", user.ID, "BUF", now)
+	require.NoError(t, err)
 }
 
 func TestWriteGateAlreadyCanceled(t *testing.T) {

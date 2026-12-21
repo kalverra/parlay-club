@@ -844,12 +844,13 @@ func (s *Service) publishOdds(
 	return changed, nil
 }
 
-// writeOdds records the event matches, chunked odds upserts, and sync state
-// under the background write lock. UpsertOdds runs outside an outer transaction
-// so large batches split into 250-row commits; sync state is recorded only after
-// UpsertOdds succeeds. A nil rows slice is the below-floor case: matches are
-// free and still stored, but no lines were bought. When enriched is true, it
-// also records OddsLinesEnrichSource.
+// writeOdds records the event matches, chunked odds upserts, and sync state,
+// with each step serialized through db.Store's write gate. UpsertOdds runs
+// outside an outer transaction so large batches split into 250-row commits and
+// release the gate between chunks; sync state is recorded only after UpsertOdds
+// succeeds. A nil rows slice is the below-floor case: matches are free and
+// still stored, but no lines were bought. When enriched is true, it also
+// records OddsLinesEnrichSource.
 func (s *Service) writeOdds(
 	ctx context.Context,
 	matches map[string]string,
