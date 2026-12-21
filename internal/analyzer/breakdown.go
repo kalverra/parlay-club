@@ -159,6 +159,11 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 	return out
 }
 
+// ChanceBreakdown builds the pre-game hit-chance breakdown for this review.
+func (r ReviewedSlip) ChanceBreakdown() ChanceBreakdown {
+	return BuildChanceBreakdown(r.Legs, r.Review)
+}
+
 func buildCompoundingSteps(n int, fairCombined, avgLegProb float64) []CompoundingStep {
 	start, end := 1, 4
 	switch {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -41,6 +42,53 @@ type SlipReview struct {
 	Parlay ParlayGrade
 	Pacing SweatPacing
 	Lints  []LintFinding
+}
+
+// ReviewedSlip pairs the position-enriched analyzer legs with their computed
+// SlipReview so callers do not repeat signal loading, conversion, or filtering.
+type ReviewedSlip struct {
+	Legs   []Leg
+	Review SlipReview
+}
+
+// ForViewer returns a ReviewedSlip scoped to viewerLegs: Legs keeps only the
+// matching leg IDs in slip order, and Review.Lints keeps findings that mention
+// at least one of those legs. Parlay grade, Sweat pacing, and LegReports stay
+// attached to the shared slip context. Returns zero ReviewedSlip when no legs
+// match.
+func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
+	if len(viewerLegs) == 0 || len(r.Legs) == 0 {
+		return ReviewedSlip{}
+	}
+	viewerIDs := make(map[int64]bool, len(viewerLegs))
+	for _, m := range viewerLegs {
+		if m.ID != 0 {
+			viewerIDs[m.ID] = true
+		}
+	}
+	outLegs := make([]Leg, 0, len(viewerLegs))
+	for _, leg := range r.Legs {
+		if viewerIDs[leg.ID] {
+			outLegs = append(outLegs, leg)
+		}
+	}
+	if len(outLegs) == 0 {
+		return ReviewedSlip{}
+	}
+	filtered := r.Review
+	filtered.Lints = nil
+	for _, lint := range r.Review.Lints {
+		for _, id := range lint.LegIDs {
+			if viewerIDs[id] {
+				filtered.Lints = append(filtered.Lints, lint)
+				break
+			}
+		}
+	}
+	return ReviewedSlip{
+		Legs:   outLegs,
+		Review: filtered,
+	}
 }
 
 // ReviewSlip grades every leg, builds the parlay grade, paces the kickoffs, and

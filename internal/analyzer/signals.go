@@ -675,6 +675,30 @@ func LoadSlipSignals(
 	return loadSignals(ctx, store, now, weekID, games, DistinctLegPlayerIDs(legs))
 }
 
+// ReviewSlipFromStore loads fresh signals for games and legs, converts db.Leg
+// values using ownerNames, fills roster positions, and returns the full
+// ReviewedSlip. Missing or stale sources fail soft.
+func ReviewSlipFromStore(
+	ctx context.Context,
+	store *db.Store,
+	now time.Time,
+	weekID int64,
+	games []db.Game,
+	legs []db.Leg,
+	ownerNames map[int64]string,
+) ReviewedSlip {
+	gamesByID, stats := LoadSlipSignals(ctx, store, now, weekID, games, legs)
+	analyzerLegs := make([]Leg, 0, len(legs))
+	for _, leg := range legs {
+		analyzerLegs = append(analyzerLegs, LegFromDB(leg, ownerNames[leg.UserID]))
+	}
+	FillPositions(analyzerLegs, stats)
+	return ReviewedSlip{
+		Legs:   analyzerLegs,
+		Review: ReviewSlip(analyzerLegs, gamesByID),
+	}
+}
+
 // LoadBoardSignals loads fresh nflverse team EPA/pace
 // profiles, nflverse player usage, merged team injuries, roster positions,
 // player_gamelogs, and sharp bookmaker benchmarks from stored odds for a
