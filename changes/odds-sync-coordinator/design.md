@@ -285,7 +285,7 @@ Complexity: medium (multi-seam refactor moving lines, props, pre-fill, and lock-
 Risk: medium (touches live odds sync, credit-floor guards, and lock-time enrichment; verified by deterministic
 `MemoryProvider` integration tests)
 
-- [ ] Implement `oddsync.Coordinator` (`SyncWeekLines`, `SyncGameProps`, `PrefillGameProps`, `FetchEnrichMatches`,
+- [x] Implement `oddsync.Coordinator` (`SyncWeekLines`, `SyncGameProps`, `PrefillGameProps`, `FetchEnrichMatches`,
       `EnrichWeekLines`, `EnrichGameProps`) with unit tests verifying all four credit floors, fallback triggers,
       Parlay-only pre-fill, `OddsEventID` preservation, and `sync_state`/archive key writes.
 - [ ] Replace the six odds interfaces and runtime type assertions in `internal/refresh` (`Deps`, `New`, `sources.go`,
