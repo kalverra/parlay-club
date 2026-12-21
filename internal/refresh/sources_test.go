@@ -16,6 +16,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 // fakeScoreboard serves a saved board or an error.
@@ -394,7 +395,7 @@ func TestSyncOddsWritesOnlyMatchedGamesAndRecordsCredits(t *testing.T) {
 		},
 		lineCredits: odds.Credits{Remaining: 487},
 	}
-	service := New(Deps{Store: store, Lines: lines, Logger: zerolog.Nop()})
+	service := New(Deps{Store: store, PrimaryOdds: adaptPrimary(lines, nil), Logger: zerolog.Nop()})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
@@ -493,7 +494,7 @@ func TestRowsForLinesSkipsGamesThatHaveStarted(t *testing.T) {
 		})
 	}
 
-	rows, err := rowsForLines(lines, matches, byID, now)
+	rows, err := oddsync.MapLines(lines, matches, byID, now)
 	require.NoError(t, err)
 	require.Len(t, rows, 1, "only the game whose kickoff is still ahead gets a line")
 	assert.Equal(t, "upcoming", rows[0].GameID)
@@ -551,7 +552,7 @@ func TestSyncOddsDoesNotRewriteStartedGames(t *testing.T) {
 		},
 		lineCredits: odds.Credits{Remaining: 487},
 	}
-	service := New(Deps{Store: store, Lines: lines, Logger: zerolog.Nop()})
+	service := New(Deps{Store: store, PrimaryOdds: adaptPrimary(lines, nil), Logger: zerolog.Nop()})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{started, upcoming}, now)
 	require.NoError(t, err)
@@ -592,7 +593,7 @@ func TestSyncOddsSkipsTheLinesCallBelowTheFloor(t *testing.T) {
 		eventsCredits: odds.Credits{Remaining: OddsLinesFloor - 1},
 		lineCredits:   odds.Credits{Remaining: OddsLinesFloor - 4},
 	}
-	service := New(Deps{Store: store, Lines: lines, Logger: zerolog.Nop()})
+	service := New(Deps{Store: store, PrimaryOdds: adaptPrimary(lines, nil), Logger: zerolog.Nop()})
 
 	_, err = service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.NoError(t, err)
@@ -616,11 +617,11 @@ func TestKickUsesTheScoreboardStalenessClock(t *testing.T) {
 	scoreboard := &countingScoreboard{board: espnWeek()}
 	lines := &fakeLines{eventsCredits: odds.Credits{Remaining: 10}}
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: scoreboard,
-		Lines:      lines,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  scoreboard,
+		PrimaryOdds: adaptPrimary(lines, nil),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())
@@ -668,7 +669,7 @@ func TestOddsRowRejectsATeamOutsideTheGame(t *testing.T) {
 
 	game := storedGame(1, time.Now())
 
-	_, err := oddsRow(game, odds.Line{
+	_, err := oddsync.MapLine(game, odds.Line{
 		EventID: "evt-1", MarketType: odds.MarketML, Team: "Dallas Cowboys", Side: odds.SideTeam, Price: 120,
 	}, time.Now())
 	require.Error(t, err)
@@ -699,10 +700,10 @@ func TestOddsSourceBelowTheFloorStillUsesTheFreeEventList(t *testing.T) {
 		lineCredits:   odds.Credits{Remaining: low - 3},
 	}
 	service := New(Deps{
-		Store:  store,
-		Lines:  lines,
-		Now:    func() time.Time { return now },
-		Logger: zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(lines, nil),
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	service.runSources(t.Context(), now, []source{service.oddsSource([]db.Game{game}, now)})
@@ -772,7 +773,7 @@ func TestMergeOddsPrefersFanDuel42OverNon42Week12(t *testing.T) {
 		},
 	}
 
-	rows := mergeOdds(primary, secondary)
+	rows := oddsync.MergeOdds(primary, secondary)
 	require.Len(t, rows, 3)
 
 	byKey := make(map[string]db.Odds, len(rows))
@@ -846,7 +847,10 @@ func TestSyncOddsSkipsFallbackWhenParlaySucceedsAndFallsBackOnZeroRows(t *testin
 	}
 
 	service := New(Deps{
-		Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primary, nil),
+		FallbackOdds: adaptFallback(fallback, nil),
+		Logger:       zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -899,28 +903,23 @@ func TestOddsWritersChunkLargeBatches(t *testing.T) {
 	// 550 rows split across 3 upsert_odds transactions (250 + 250 + 50),
 	// each bumping store.OddsVersion() once.
 	before := store.OddsVersion()
-	remaining := 400
-	changed, err := service.writeOdds(
-		ctx,
-		map[string]string{game.ID: "evt-1"},
-		makeRows("lines", 550),
-		&remaining,
-		now,
-		false,
-	)
+	rows := makeRows("lines", 550)
+	changed, err := store.UpsertOdds(ctx, rows)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, uint64(3), store.OddsVersion()-before, "writeOdds must chunk outside an outer tx")
+	assert.Equal(t, uint64(3), store.OddsVersion()-before, "UpsertOdds must chunk outside an outer tx")
+	require.NoError(t, service.store.RecordSync(ctx, OddsLinesSource, now, new(400)))
 
 	synced, err := store.SyncState(ctx, OddsLinesSource)
 	require.NoError(t, err)
 	assert.Equal(t, now, synced.FetchedAt)
 
 	before = store.OddsVersion()
-	changed, err = service.writeOddsProps(ctx, game, makeRows("props", 550), now, false)
+	changed, err = store.UpsertOdds(ctx, makeRows("props", 550))
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, uint64(3), store.OddsVersion()-before, "writeOddsProps must chunk outside an outer tx")
+	assert.Equal(t, uint64(3), store.OddsVersion()-before, "UpsertOdds must chunk outside an outer tx")
+	require.NoError(t, service.store.RecordSync(ctx, OddsPropsSource(game.ID), now, nil))
 
 	synced, err = store.SyncState(ctx, OddsPropsSource(game.ID))
 	require.NoError(t, err)

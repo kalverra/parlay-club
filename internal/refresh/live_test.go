@@ -16,6 +16,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -306,24 +307,20 @@ func TestSyncLiveScopingAndZeroPaidCalls(t *testing.T) {
 			"G3": {InjuriesJSON: `{"other":1}`},
 		},
 	}
-	lines := &fakeLines{}
-	props := &fakePropsClient{}
-	fallbackProps := &fakeFallbackPropsClient{}
+	provider := &oddsync.MemoryProvider{}
 	forecast := &countingForecast{}
 	nflv := &fakeNFLverseClient{}
 
 	svc := New(Deps{
-		Store:         store,
-		Scoreboard:    sb,
-		ESPN:          espnClient,
-		Forecast:      forecast,
-		Lines:         lines,
-		FallbackLines: lines,
-		Props:         props,
-		FallbackProps: fallbackProps,
-		NFLverse:      nflv,
-		Now:           func() time.Time { return now },
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		Scoreboard:   sb,
+		ESPN:         espnClient,
+		Forecast:     forecast,
+		PrimaryOdds:  provider,
+		FallbackOdds: provider,
+		NFLverse:     nflv,
+		Now:          func() time.Time { return now },
+		Logger:       zerolog.Nop(),
 	})
 
 	require.NoError(t, svc.SyncLive(t.Context(), slip.ID, week.ID))
@@ -335,13 +332,7 @@ func TestSyncLiveScopingAndZeroPaidCalls(t *testing.T) {
 	assert.Zero(t, espnClient.rosterCalls, "SyncLive must not fetch rosters")
 	assert.Zero(t, espnClient.gamelogCalls, "SyncLive must not fetch game logs")
 	assert.Zero(t, forecast.calls.Load(), "SyncLive must not fetch weather")
-	assert.Zero(t, lines.eventsCalls, "SyncLive must not call paid odds events")
-	assert.Zero(t, lines.lineCalls, "SyncLive must not call paid odds lines")
-	assert.Zero(t, props.eventsCalls, "SyncLive must not call paid props events")
-	assert.Zero(t, props.propsCalls, "SyncLive must not call paid props")
-	assert.Zero(t, fallbackProps.eventsCalls, "SyncLive must not call fallback props events")
-	assert.Zero(t, fallbackProps.eventPropsCalls, "SyncLive must not call fallback paid props")
-	assert.Zero(t, fallbackProps.scopedCalls, "SyncLive must not call fallback scoped props")
+	assert.Empty(t, provider.Calls, "SyncLive must not call odds provider")
 	assert.Zero(t, nflv.calls, "SyncLive must not call nflverse")
 }
 

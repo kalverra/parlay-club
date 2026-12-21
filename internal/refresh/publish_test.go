@@ -14,6 +14,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 // recordingPublisher collects the topics a service publishes.
@@ -150,21 +151,20 @@ func TestChangedOddsPublishTheWeek(t *testing.T) {
 	game, err := store.UpsertGame(t.Context(), scheduledGame(week.ID, now))
 	require.NoError(t, err)
 
-	lines := &fakeLines{
-		events: []odds.Event{{
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID: "evt-1", HomeTeam: "Buffalo Bills", AwayTeam: "Miami Dolphins",
 			CommenceTime: game.Kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 490},
-		lines: []odds.Line{{
+		LinesData: []odds.Line{{
 			EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketML,
 			Team: "Buffalo Bills", Side: odds.SideTeam, Price: -155,
 		}},
-		lineCredits: odds.Credits{Remaining: 487},
+		Credits: odds.Credits{Remaining: 487},
 	}
 	publisher := &recordingPublisher{}
 	service := New(Deps{
-		Store: store, Lines: lines, Publisher: publisher, Logger: zerolog.Nop(),
+		Store: store, PrimaryOdds: lines, Publisher: publisher, Logger: zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)

@@ -118,7 +118,7 @@ func newSandboxRuntimeWithRegistry(
 		Store:       store,
 		Scoreboard:  espn.NewClient("", client),
 		Forecast:    weather.NewClient("", client),
-		Lines:       odds.NewClient("", sandboxOddsKey, client),
+		PrimaryOdds: odds.NewClient("", sandboxOddsKey, client),
 		NFLverse:    nflverse.NewClient("", client),
 		Slips:       slipService,
 		Publisher:   hub,

@@ -20,6 +20,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
@@ -494,19 +495,6 @@ func (r *exportSpyRefresher) KickSlipExportEnrich(_ context.Context, slipID int6
 	r.enrichCalls = append(r.enrichCalls, slipID)
 }
 
-type exportFakeFallbackProps struct {
-	events []odds.Event
-	props  map[string][]odds.Prop
-}
-
-func (f *exportFakeFallbackProps) Events(_ context.Context) ([]odds.Event, odds.Credits, error) {
-	return f.events, odds.Credits{Remaining: 300}, nil
-}
-
-func (f *exportFakeFallbackProps) EventProps(_ context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
-	return f.props[eventID], odds.Credits{Remaining: 299}, nil
-}
-
 // TestFinalizeKicksExportEnrichOnlyWhenSlipTransitionsToLocked checks that
 // finalizing an OPEN slip kicks export enrichment once, and a repeat finalize
 // on an already-LOCKED slip does not kick it again.
@@ -640,14 +628,14 @@ func TestFinalizeEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 	hub := &live.Hub{}
 	svc := refresh.New(refresh.Deps{
 		Store: store,
-		FallbackProps: &exportFakeFallbackProps{
-			events: []odds.Event{{
+		FallbackOdds: &oddsync.MemoryProvider{
+			EventsData: []odds.Event{{
 				ID:           "toa-99",
 				CommenceTime: kickoff,
 				HomeTeam:     "Buffalo Bills",
 				AwayTeam:     "Miami Dolphins",
 			}},
-			props: map[string][]odds.Prop{
+			EventPropsByEvent: map[string][]odds.Prop{
 				"toa-99": {{
 					EventID:    "toa-99",
 					Book:       "draftkings",
@@ -661,6 +649,7 @@ func TestFinalizeEnrichesUnlinkedPropInBackgroundAndPushesSSE(t *testing.T) {
 					EventSid:   "dk-evt-99",
 				}},
 			},
+			Credits: odds.Credits{Remaining: 400},
 		},
 		Publisher: hub,
 		Now:       func() time.Time { return now },

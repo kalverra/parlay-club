@@ -29,6 +29,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -37,13 +38,13 @@ const (
 	// ScoreboardSource is the current week's slate, scores, and status.
 	ScoreboardSource = "espn:scoreboard"
 	// OddsLinesSource is the week's game lines.
-	OddsLinesSource = db.ArchiveOddsLinesKey
+	OddsLinesSource = oddsync.OddsLinesSource
 	// TheOddsAPISource is The Odds API's event list, lines, and props. Its
 	// "odds:" prefix makes the archive label its responses as odds.
-	TheOddsAPISource = "odds:theoddsapi"
+	TheOddsAPISource = oddsync.TheOddsAPISource
 	// OddsLinesEnrichSource is the sync_state key for game-line link enrichment
 	// from The Odds API.
-	OddsLinesEnrichSource = "odds:lines:enrich"
+	OddsLinesEnrichSource = oddsync.OddsLinesEnrichSource
 	// GradeSource is the sync_state key for auto-grading pending legs on final games.
 	GradeSource = "grade"
 	// GameDayPrefillSource is the sync_state key for the one-shot per-game-day pre-fill.
@@ -53,8 +54,6 @@ const (
 	EvalSnapshotSource = "eval:snapshot"
 	// weatherSourcePrefix keys per-game forecasts.
 	weatherSourcePrefix = "weather:"
-	// oddsPropsEnrichSourcePrefix keys per-game prop link enrichment from The Odds API.
-	oddsPropsEnrichSourcePrefix = "odds:props:enrich:"
 	// nflverseSourcePrefix keys per-season nflverse efficiency and usage syncs.
 	nflverseSourcePrefix = "nflverse:season:"
 )
@@ -66,24 +65,24 @@ func WeatherSource(gameID string) string {
 
 // OddsPropsSource returns the sync_state key for one game's props.
 func OddsPropsSource(gameID string) string {
-	return db.ArchiveOddsPropsKey(gameID)
+	return oddsync.OddsPropsSource(gameID)
 }
 
 // OddsPropsEnrichSource returns the sync_state key for one game's prop link enrichment.
 func OddsPropsEnrichSource(gameID string) string {
-	return oddsPropsEnrichSourcePrefix + gameID
+	return oddsync.OddsPropsEnrichSource(gameID)
 }
 
 // OddsLinesMarketEnrichSource returns the sync_state key for one game-line
 // market's lock-time link enrichment.
 func OddsLinesMarketEnrichSource(market string) string {
-	return OddsLinesEnrichSource + ":" + market
+	return oddsync.OddsLinesMarketEnrichSource(market)
 }
 
 // OddsPropsMarketEnrichSource returns the sync_state key for one game's
 // per-market lock-time prop link enrichment.
 func OddsPropsMarketEnrichSource(gameID, market string) string {
-	return OddsPropsEnrichSource(gameID) + ":" + market
+	return oddsync.OddsPropsMarketEnrichSource(gameID, market)
 }
 
 // RosterSource returns the sync_state key for one team's roster.
@@ -158,15 +157,15 @@ const (
 // can check a fresh balance before spending on game lines.
 const (
 	// OddsLinesFloor is the least remaining balance that permits the lines call.
-	OddsLinesFloor = 50
+	OddsLinesFloor = oddsync.LinesFloor
 	// OddsPropsFloor is the least remaining balance that permits the props call.
-	OddsPropsFloor = 150
+	OddsPropsFloor = oddsync.PropsFloor
 	// TheOddsAPIEnrichFloor is the least remaining The Odds API balance that
 	// permits enrichment while Parlay API supplied the week's lines or game props.
-	TheOddsAPIEnrichFloor = 40
+	TheOddsAPIEnrichFloor = oddsync.EnrichFloor
 	// TheOddsAPIFallbackFloor is the least remaining The Odds API balance that
 	// lets it serve the week's lines or game props when Parlay API is unavailable.
-	TheOddsAPIFallbackFloor = 25
+	TheOddsAPIFallbackFloor = oddsync.FallbackFloor
 )
 
 // Clock returns the current time. The server passes time.Now; tests pass a
@@ -207,41 +206,6 @@ type ForecastClient interface {
 	Forecast(ctx context.Context, venue weather.Venue, kickoff time.Time) (weather.Forecast, error)
 }
 
-// LinesClient is the slice of *odds.Client refresh needs.
-type LinesClient interface {
-	Events(ctx context.Context) ([]odds.Event, odds.Credits, error)
-	Lines(ctx context.Context) ([]odds.Line, odds.Credits, error)
-}
-
-// PropsClient is the slice of *odds.Client refresh needs for Parlay API bulk props.
-type PropsClient interface {
-	Events(ctx context.Context) ([]odds.Event, odds.Credits, error)
-	Props(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error)
-}
-
-// FallbackPropsClient is the slice of *odds.Client refresh needs for The Odds API per-event props.
-type FallbackPropsClient interface {
-	Events(ctx context.Context) ([]odds.Event, odds.Credits, error)
-	EventProps(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error)
-}
-
-type marketLinesClient interface {
-	LinesForMarkets(ctx context.Context, markets, bookmakers []string) ([]odds.Line, odds.Credits, error)
-}
-
-type marketPropsClient interface {
-	EventPropsForMarkets(
-		ctx context.Context,
-		eventID string,
-		markets []string,
-		bookmakers []string,
-	) ([]odds.Prop, odds.Credits, error)
-}
-
-// enrichBookmakers scopes lock-time Odds API enrichment to the two books
-// whose deep links are needed for slip export.
-var enrichBookmakers = []string{"draftkings", "fanduel"}
-
 // NFLverseClient is the slice of *nflverse.Client refresh needs.
 type NFLverseClient interface {
 	Players(ctx context.Context) ([]nflverse.Player, error)
@@ -258,19 +222,17 @@ type Publisher interface {
 
 // Deps are the services refresh works with.
 type Deps struct {
-	Store         *db.Store
-	Scoreboard    ScoreboardClient
-	ESPN          ESPNResearchClient
-	BoxScore      BoxScoreClient
-	Forecast      ForecastClient
-	Lines         LinesClient
-	FallbackLines LinesClient
-	Props         PropsClient
-	FallbackProps FallbackPropsClient
-	NFLverse      NFLverseClient
-	Slips         SlipGrader
-	Publisher     Publisher
-	EvalCache     *eval.SnapshotCache
+	Store        *db.Store
+	Scoreboard   ScoreboardClient
+	ESPN         ESPNResearchClient
+	BoxScore     BoxScoreClient
+	Forecast     ForecastClient
+	PrimaryOdds  oddsync.Provider
+	FallbackOdds oddsync.Provider
+	NFLverse     NFLverseClient
+	Slips        SlipGrader
+	Publisher    Publisher
+	EvalCache    *eval.SnapshotCache
 	// WeatherPace is the delay between executed Open-Meteo fetches in
 	// laneWeather. Zero defaults to 250ms; a negative value (such as
 	// DisableWeatherPace) disables pacing.
@@ -282,20 +244,17 @@ type Deps struct {
 // Service runs background syncs. Its zero value is not usable; build one with
 // New.
 type Service struct {
-	store         *db.Store
-	scoreboard    ScoreboardClient
-	espn          ESPNResearchClient
-	boxScore      BoxScoreClient
-	forecast      ForecastClient
-	lines         LinesClient
-	fallbackLines LinesClient
-	props         PropsClient
-	fallbackProps FallbackPropsClient
-	nflverse      NFLverseClient
-	slips         SlipGrader
-	publisher     Publisher
-	evalCache     *eval.SnapshotCache
-	evalRunning   atomic.Bool
+	store       *db.Store
+	scoreboard  ScoreboardClient
+	espn        ESPNResearchClient
+	boxScore    BoxScoreClient
+	forecast    ForecastClient
+	odds        *oddsync.Coordinator
+	nflverse    NFLverseClient
+	slips       SlipGrader
+	publisher   Publisher
+	evalCache   *eval.SnapshotCache
+	evalRunning atomic.Bool
 	// refreshEval defaults to evalCache.RefreshIfStale; tests override it to
 	// block or count async eval runs.
 	refreshEval func(context.Context, time.Time) (bool, error)
@@ -361,18 +320,12 @@ func New(deps Deps) *Service {
 			boxScore = bc
 		}
 	}
-	props := deps.Props
-	if props == nil {
-		if pc, ok := deps.Lines.(PropsClient); ok {
-			props = pc
-		}
-	}
-	fallbackProps := deps.FallbackProps
-	if fallbackProps == nil {
-		if fpc, ok := deps.FallbackLines.(FallbackPropsClient); ok {
-			fallbackProps = fpc
-		}
-	}
+	oddsCoord := oddsync.New(oddsync.Config{
+		Store:    deps.Store,
+		Primary:  deps.PrimaryOdds,
+		Fallback: deps.FallbackOdds,
+		Logger:   deps.Logger,
+	})
 	weatherPace := deps.WeatherPace
 	switch {
 	case weatherPace < 0:
@@ -382,26 +335,23 @@ func New(deps Deps) *Service {
 	}
 	stopCtx, stopCancel := context.WithCancel(context.Background())
 	return &Service{
-		store:         deps.Store,
-		scoreboard:    deps.Scoreboard,
-		espn:          espn,
-		boxScore:      boxScore,
-		forecast:      deps.Forecast,
-		lines:         deps.Lines,
-		fallbackLines: deps.FallbackLines,
-		props:         props,
-		fallbackProps: fallbackProps,
-		nflverse:      deps.NFLverse,
-		slips:         deps.Slips,
-		publisher:     deps.Publisher,
-		evalCache:     deps.EvalCache,
-		weatherPace:   weatherPace,
-		now:           now,
-		logger:        deps.Logger,
-		backoff:       make(map[string]time.Time),
-		liveCooldown:  make(map[int64]time.Time),
-		stopCtx:       stopCtx,
-		stopCancel:    stopCancel,
+		store:        deps.Store,
+		scoreboard:   deps.Scoreboard,
+		espn:         espn,
+		boxScore:     boxScore,
+		forecast:     deps.Forecast,
+		odds:         oddsCoord,
+		nflverse:     deps.NFLverse,
+		slips:        deps.Slips,
+		publisher:    deps.Publisher,
+		evalCache:    deps.EvalCache,
+		weatherPace:  weatherPace,
+		now:          now,
+		logger:       deps.Logger,
+		backoff:      make(map[string]time.Time),
+		liveCooldown: make(map[int64]time.Time),
+		stopCtx:      stopCtx,
+		stopCancel:   stopCancel,
 	}
 }
 
@@ -794,7 +744,7 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 	}
 	report.UpcomingGames = len(upcoming)
 
-	if s.props != nil && len(upcoming) > 0 {
+	if s.odds.HasPropsProvider() && len(upcoming) > 0 {
 		synced, skipped, failed, propErrs := s.prefillProps(ctx, upcoming, now)
 		report.PropsSynced = synced
 		report.PropsSkipped = skipped
@@ -1331,7 +1281,7 @@ func (s *Service) SyncPickGame(ctx context.Context, weekID int64, gameID string)
 // and returns immediately. Concurrent callers share one upstream fetch via
 // singleflight, and Shutdown waits for or cancels in-flight work.
 func (s *Service) KickPickLines(ctx context.Context, weekID int64) {
-	if weekID == 0 || (s.lines == nil && s.fallbackLines == nil) {
+	if weekID == 0 || !s.odds.HasLinesProvider() {
 		return
 	}
 	s.kickPick(ctx, "kick pick lines", weekID, "", func(runCtx context.Context) error {
@@ -1357,7 +1307,7 @@ func (s *Service) KickPickGame(ctx context.Context, weekID int64, gameID string)
 // carry non-42 FanDuel marketId prefixes. Concurrent callers share upstream
 // fetches via singleflight, and Shutdown waits for or cancels in-flight work.
 func (s *Service) KickSlipExportEnrich(ctx context.Context, slipID int64) {
-	if slipID == 0 || (s.fallbackProps == nil && s.fallbackLines == nil) {
+	if slipID == 0 || !s.odds.HasFallback() {
 		return
 	}
 	s.kickAsync(
@@ -1454,7 +1404,7 @@ func (s *Service) syncSlipExportEnrich(ctx context.Context, slipID int64) error 
 		return err
 	}
 
-	matches, ok, err := s.fetchEnrichMatches(ctx, games, runLines, now)
+	matches, ok, err := s.odds.FetchEnrichMatches(ctx, games, now)
 	if err != nil || !ok {
 		return err
 	}
@@ -1467,7 +1417,11 @@ func (s *Service) syncSlipExportEnrich(ctx context.Context, slipID int64) error 
 			if err != nil || len(stillDue) == 0 {
 				return false, err
 			}
-			return s.enrichWeekLinesForMarkets(runCtx, slip.WeekID, games, matches, stillDue, now)
+			changed, err := s.odds.EnrichWeekLines(runCtx, slip.WeekID, games, matches, stillDue, now)
+			if err == nil && changed {
+				s.afterOddsChange(runCtx, slip.WeekID)
+			}
+			return changed, err
 		})
 		if err != nil && !errors.Is(err, odds.ErrNoAPIKey) {
 			errs = append(errs, err)
@@ -1488,7 +1442,11 @@ func (s *Service) syncSlipExportEnrich(ctx context.Context, slipID int64) error 
 			if err != nil || len(stillDue) == 0 {
 				return false, err
 			}
-			return s.enrichGamePropsForMarkets(runCtx, game, toaEventID, stillDue, now)
+			changed, err := s.odds.EnrichGameProps(runCtx, game, toaEventID, stillDue, now)
+			if err == nil && changed {
+				s.afterOddsChange(runCtx, game.WeekID)
+			}
+			return changed, err
 		})
 		if err != nil && !errors.Is(err, odds.ErrNoAPIKey) {
 			errs = append(errs, err)
@@ -1597,7 +1555,7 @@ func (s *Service) dueLineEnrichMarkets(
 	markets []string,
 	now time.Time,
 ) ([]string, error) {
-	if s.fallbackLines == nil || len(games) == 0 || len(markets) == 0 || allKickedOff(games, now) {
+	if !s.odds.HasFallback() || len(games) == 0 || len(markets) == 0 || allKickedOff(games, now) {
 		return nil, nil
 	}
 	coarseFetchedAt, err := s.syncStateTime(ctx, OddsLinesEnrichSource)
@@ -1631,7 +1589,7 @@ func (s *Service) duePropEnrichMarkets(
 	markets []string,
 	now time.Time,
 ) ([]string, error) {
-	if !now.Before(game.Kickoff) || s.fallbackProps == nil || len(markets) == 0 {
+	if !now.Before(game.Kickoff) || !s.odds.HasFallback() || len(markets) == 0 {
 		return nil, nil
 	}
 	propsFetchedAt, err := s.syncStateTime(ctx, OddsPropsSource(game.ID))
@@ -1690,51 +1648,6 @@ func enrichPropsFlightKey(gameID string, markets []string) string {
 	sorted := slices.Clone(markets)
 	slices.Sort(sorted)
 	return OddsPropsEnrichSource(gameID) + ":" + strings.Join(sorted, ",")
-}
-
-func (s *Service) fetchEnrichMatches(
-	ctx context.Context,
-	games []db.Game,
-	runLines bool,
-	now time.Time,
-) (map[string]string, bool, error) {
-	eventsClient := s.enrichEventsClient(runLines)
-	if eventsClient == nil {
-		return nil, false, nil
-	}
-	fallbackCtx := archive.WithKey(ctx, TheOddsAPISource)
-	events, credits, err := eventsClient.Events(fallbackCtx)
-	if errors.Is(err, odds.ErrNoAPIKey) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("fallback events: %w", err)
-	}
-	remaining := credits.Remaining
-	if err := s.store.RecordSync(fallbackCtx, TheOddsAPISource, now, &remaining); err != nil {
-		return nil, false, err
-	}
-	if credits.Remaining < TheOddsAPIEnrichFloor {
-		s.logger.Warn().
-			Int("remaining", credits.Remaining).
-			Int("floor", TheOddsAPIEnrichFloor).
-			Msg("odds enrich paused below credit floor")
-		return nil, false, nil
-	}
-	matches, _ := odds.MatchEvents(events, matchGames(games))
-	return matches, true, nil
-}
-
-func (s *Service) enrichEventsClient(runLines bool) interface {
-	Events(context.Context) ([]odds.Event, odds.Credits, error)
-} {
-	if runLines && s.fallbackLines != nil {
-		return s.fallbackLines
-	}
-	if s.fallbackProps != nil {
-		return s.fallbackProps
-	}
-	return s.fallbackLines
 }
 
 func (s *Service) runFlightEnrich(
@@ -1815,7 +1728,7 @@ func (s *Service) ForcePickRefresh(ctx context.Context, weekID int64, gameID str
 }
 
 func (s *Service) syncPickLines(ctx context.Context, weekID int64, now time.Time, force bool) error {
-	if weekID == 0 || (s.lines == nil && s.fallbackLines == nil) {
+	if weekID == 0 || !s.odds.HasLinesProvider() {
 		return nil
 	}
 	games, err := s.store.GamesForWeek(ctx, weekID)

@@ -12,6 +12,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -86,23 +87,19 @@ func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
 			"G1": {InjuriesJSON: `{"live":1}`},
 		},
 	}
-	lines := &fakeLines{}
-	props := &fakePropsClient{}
-	fallbackProps := &fakeFallbackPropsClient{}
+	provider := &oddsync.MemoryProvider{}
 	pub := &syncPublisher{}
 
 	curNow := now
 	svc := New(Deps{
-		Store:         store,
-		Scoreboard:    sb,
-		ESPN:          espnClient,
-		Lines:         lines,
-		FallbackLines: lines,
-		Props:         props,
-		FallbackProps: fallbackProps,
-		Slips:         slips.New(store, pub, func() time.Time { return curNow }),
-		Now:           func() time.Time { return curNow },
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		Scoreboard:   sb,
+		ESPN:         espnClient,
+		PrimaryOdds:  provider,
+		FallbackOdds: provider,
+		Slips:        slips.New(store, pub, func() time.Time { return curNow }),
+		Now:          func() time.Time { return curNow },
+		Logger:       zerolog.Nop(),
 	})
 
 	// Tick 1: seeds SCHEDULED anchor + first LIVE snapshot for slip and leg1;
@@ -190,13 +187,7 @@ func TestSyncLiveRecordsDeduplicatedSnapshotsAndZeroPaidAPICalls(t *testing.T) {
 	assert.Len(t, snapsAfterFinal, len(snapsFinal), "terminal states must not be duplicated")
 
 	// Zero paid API calls across the entire live + grading lifecycle.
-	assert.Zero(t, lines.eventsCalls)
-	assert.Zero(t, lines.lineCalls)
-	assert.Zero(t, props.eventsCalls)
-	assert.Zero(t, props.propsCalls)
-	assert.Zero(t, fallbackProps.eventsCalls)
-	assert.Zero(t, fallbackProps.eventPropsCalls)
-	assert.Zero(t, fallbackProps.scopedCalls)
+	assert.Empty(t, provider.Calls)
 }
 
 func TestSyncLiveWeekScopeRecordsAllLiveSlips(t *testing.T) {
@@ -286,16 +277,14 @@ func TestSyncGradeRecordsSettlementSnapshots(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	lines := &fakeLines{}
-	props := &fakePropsClient{}
+	provider := &oddsync.MemoryProvider{}
 	pub := &syncPublisher{}
 	svc := New(Deps{
-		Store:  store,
-		Lines:  lines,
-		Props:  props,
-		Slips:  slips.New(store, pub, func() time.Time { return now }),
-		Now:    func() time.Time { return now },
-		Logger: zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: provider,
+		Slips:       slips.New(store, pub, func() time.Time { return now }),
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	changed, err := svc.syncGrade(ctx, now)
@@ -322,10 +311,7 @@ func TestSyncGradeRecordsSettlementSnapshots(t *testing.T) {
 	}
 	assert.True(t, slipBusted, "expected combined slip BUSTED snapshot")
 	assert.True(t, legBusted, "expected leg BUSTED snapshot")
-	assert.Zero(t, lines.eventsCalls)
-	assert.Zero(t, lines.lineCalls)
-	assert.Zero(t, props.eventsCalls)
-	assert.Zero(t, props.propsCalls)
+	assert.Empty(t, provider.Calls)
 }
 
 func TestSyncLiveSkipsSettledSlipWithoutSnapshots(t *testing.T) {

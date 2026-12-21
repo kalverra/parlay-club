@@ -10,6 +10,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 func TestRunOncePrunesSettledPriorWeekData(t *testing.T) {
@@ -50,9 +51,8 @@ func TestRunOncePrunesSettledPriorWeekData(t *testing.T) {
 	service := New(Deps{
 		Store:      store,
 		Scoreboard: fakeScoreboard{board: espnWeek()},
-		Lines: &fakeLines{
-			eventsCredits: odds.Credits{Remaining: 400},
-			lineCredits:   odds.Credits{Remaining: 397},
+		PrimaryOdds: &oddsync.MemoryProvider{
+			Credits: odds.Credits{Remaining: 397},
 		},
 		Now:    func() time.Time { return now },
 		Logger: zerolog.Nop(),

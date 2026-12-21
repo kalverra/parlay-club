@@ -1,6 +1,7 @@
 package refresh
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -152,8 +153,8 @@ func TestSyncUnplacedLegLinesConsensusRevertAndAutoGrade(t *testing.T) {
 		Logger:    zerolog.Nop(),
 	})
 
-	// Consensus FD + DK move from 42.5 to 41.5 via publishOdds.
-	changed, err := svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+	// Consensus FD + DK move from 42.5 to 41.5.
+	changed, err := publishTestOdds(ctx, svc, week.ID, []db.Odds{
 		{
 			GameID:     game.ID,
 			Book:       "draftkings",
@@ -189,7 +190,7 @@ func TestSyncUnplacedLegLinesConsensusRevertAndAutoGrade(t *testing.T) {
 	assert.InDelta(t, 42.5, *got.OriginalLine, 1e-9)
 
 	// Consensus move back to 42.5 clears original_line to NULL.
-	changed, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+	changed, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
 		{
 			GameID:     game.ID,
 			Book:       "draftkings",
@@ -223,7 +224,7 @@ func TestSyncUnplacedLegLinesConsensusRevertAndAutoGrade(t *testing.T) {
 
 	// Move back to 41.5, then finish the game 21-21 (42 total) and auto-grade.
 	// Against the original 42.5 line, 42 would lose; against the synced 41.5 line, it wins.
-	_, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+	_, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
 		{
 			GameID:     game.ID,
 			Book:       "draftkings",
@@ -289,7 +290,7 @@ func TestSyncUnplacedLegLinesSingleBookProp(t *testing.T) {
 		Logger: zerolog.Nop(),
 	})
 
-	changed, err := svc.writeOddsProps(ctx, game, []db.Odds{
+	changed, err := writeTestOddsProps(ctx, svc, game, []db.Odds{
 		{
 			GameID:     game.ID,
 			Book:       "draftkings",
@@ -341,7 +342,7 @@ func TestSyncUnplacedLegLinesSplitBookDoesNotMutate(t *testing.T) {
 		Logger: zerolog.Nop(),
 	})
 
-	_, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+	_, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
 		{
 			GameID:     game.ID,
 			Book:       "fanduel",
@@ -402,7 +403,7 @@ func TestSyncUnplacedLegLinesPlacedAndKickoffFreeze(t *testing.T) {
 			Logger: zerolog.Nop(),
 		})
 
-		_, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+		_, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
 			{
 				GameID:     game.ID,
 				Book:       "draftkings",
@@ -458,7 +459,7 @@ func TestSyncUnplacedLegLinesPlacedAndKickoffFreeze(t *testing.T) {
 			Logger: zerolog.Nop(),
 		})
 
-		_, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+		_, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
 			{
 				GameID:     game.ID,
 				Book:       "draftkings",
@@ -545,7 +546,7 @@ func TestSyncUnplacedLegLinesPlacedAndKickoffFreeze(t *testing.T) {
 			Logger: zerolog.Nop(),
 		})
 
-		_, err = svc.publishOdds(ctx, week.ID, nil, []db.Odds{
+		_, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
 			{
 				GameID:     game.ID,
 				Book:       "draftkings",
@@ -637,4 +638,47 @@ func TestSyncUnplacedLegLinesPlacedAndKickoffFreeze(t *testing.T) {
 		assert.Equal(t, "Josh Allen 2+ TDs", gotMultiTD.Selection)
 		assert.True(t, gotMultiTD.IsAlt)
 	})
+}
+
+func publishTestOdds(
+	ctx context.Context,
+	svc *Service,
+	weekID int64,
+	rows []db.Odds,
+	_ *int,
+	now time.Time,
+	_ bool,
+) (bool, error) {
+	changed, err := svc.store.UpsertOdds(ctx, rows)
+	if err != nil {
+		return changed, err
+	}
+	if err := svc.store.RecordSync(ctx, OddsLinesSource, now, nil); err != nil {
+		return changed, err
+	}
+	if changed {
+		svc.afterOddsChange(ctx, weekID)
+	}
+	return changed, nil
+}
+
+func writeTestOddsProps(
+	ctx context.Context,
+	svc *Service,
+	game db.Game,
+	rows []db.Odds,
+	now time.Time,
+	_ bool,
+) (bool, error) {
+	changed, err := svc.store.UpsertOdds(ctx, rows)
+	if err != nil {
+		return changed, err
+	}
+	if err := svc.store.RecordSync(ctx, OddsPropsSource(game.ID), now, nil); err != nil {
+		return changed, err
+	}
+	if changed {
+		svc.afterOddsChange(ctx, game.WeekID)
+	}
+	return changed, nil
 }

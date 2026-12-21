@@ -16,6 +16,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 // openTestStore opens a migrated database in a temp dir.
@@ -147,25 +148,28 @@ func TestRunOnceWaitsForEverySource(t *testing.T) {
 	now := novemberTime(7, 11, 0)
 	store := openTestStore(t)
 	game := storedGame(0, now)
-	lines := &fakeLines{
-		events: []odds.Event{{
+	var lineCalls atomic.Int32
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID: "evt-1", HomeTeam: game.HomeName, AwayTeam: game.AwayName,
 			CommenceTime: game.Kickoff,
 		}},
-		eventsCredits: odds.Credits{Remaining: 400},
-		lines: []odds.Line{{
-			EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketML,
-			Team: game.HomeName, Side: odds.SideTeam, Price: -155,
-		}},
-		lineCredits: odds.Credits{Remaining: 397},
+		Credits: odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			lineCalls.Add(1)
+			return []odds.Line{{
+				EventID: "evt-1", Book: "draftkings", MarketType: odds.MarketML,
+				Team: game.HomeName, Side: odds.SideTeam, Price: -155,
+			}}, odds.Credits{Remaining: 397}, nil
+		},
 	}
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: espnWeek()},
-		Forecast:   fakeForecast{forecast: weather.Forecast{TempF: 40, WindMPH: 8}},
-		Lines:      lines,
-		Now:        func() time.Time { return now },
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: espnWeek()},
+		Forecast:    fakeForecast{forecast: weather.Forecast{TempF: 40, WindMPH: 8}},
+		PrimaryOdds: lines,
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	require.NoError(t, service.RunOnce(t.Context()), "the pass returns after every source finishes")
@@ -188,7 +192,7 @@ func TestRunOnceWaitsForEverySource(t *testing.T) {
 	rows, err := store.OddsForGame(t.Context(), games[0].ID)
 	require.NoError(t, err)
 	assert.Empty(t, rows, "a started game keeps its pre-kickoff lines")
-	assert.Equal(t, 1, lines.lineCalls)
+	assert.Equal(t, int32(1), lineCalls.Load())
 }
 
 func TestSetAfterPassRunsAfterAPass(t *testing.T) {
@@ -218,12 +222,12 @@ func TestRunOnceReturnsJoinedFailures(t *testing.T) {
 	now := novemberTime(7, 11, 0)
 	store := openTestStore(t)
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: espnWeek()},
-		Forecast:   fakeForecast{err: errors.New("forecast is down")},
-		Lines:      &fakeLines{eventsErr: errors.New("odds are down")},
-		Now:        func() time.Time { return now },
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: espnWeek()},
+		Forecast:    fakeForecast{err: errors.New("forecast is down")},
+		PrimaryOdds: &oddsync.MemoryProvider{EventsErr: errors.New("odds are down")},
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	err := service.RunOnce(t.Context())

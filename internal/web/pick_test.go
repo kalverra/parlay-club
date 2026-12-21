@@ -22,6 +22,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -2470,9 +2471,19 @@ func TestPickRefreshCooldownAndRepeatedSearchWithService(t *testing.T) {
 		},
 	}
 	svc := refresh.New(refresh.Deps{
-		Store:  fixture.store,
-		Lines:  linesClient,
-		Props:  propsClient,
+		Store: fixture.store,
+		PrimaryOdds: &oddsync.MemoryProvider{
+			EventsData: []odds.Event{event},
+			Credits:    odds.Credits{Remaining: 800},
+			OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+				linesClient.calls.Add(1)
+				return linesClient.lines, odds.Credits{Remaining: 397}, nil
+			},
+			OnProps: func(context.Context, string) ([]odds.Prop, odds.Credits, error) {
+				propsClient.calls.Add(1)
+				return propsClient.props, odds.Credits{Remaining: 797}, nil
+			},
+		},
 		Now:    now,
 		Logger: zerolog.Nop(),
 	})
@@ -3113,9 +3124,17 @@ func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing
 	defer unsubWeek()
 
 	svc := refresh.New(refresh.Deps{
-		Store:     fixture.store,
-		Lines:     linesClient,
-		Props:     propsClient,
+		Store: fixture.store,
+		PrimaryOdds: &oddsync.MemoryProvider{
+			EventsData: []odds.Event{event},
+			Credits:    odds.Credits{Remaining: 800},
+			OnLines: func(ctx context.Context) ([]odds.Line, odds.Credits, error) {
+				return linesClient.Lines(ctx)
+			},
+			OnProps: func(ctx context.Context, eventID string) ([]odds.Prop, odds.Credits, error) {
+				return propsClient.Props(ctx, eventID)
+			},
+		},
 		Publisher: hub,
 		Now:       now,
 		Logger:    zerolog.Nop(),

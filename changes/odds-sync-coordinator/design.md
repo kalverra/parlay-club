@@ -288,7 +288,7 @@ Risk: medium (touches live odds sync, credit-floor guards, and lock-time enrichm
 - [x] Implement `oddsync.Coordinator` (`SyncWeekLines`, `SyncGameProps`, `PrefillGameProps`, `FetchEnrichMatches`,
       `EnrichWeekLines`, `EnrichGameProps`) with unit tests verifying all four credit floors, fallback triggers,
       Parlay-only pre-fill, `OddsEventID` preservation, and `sync_state`/archive key writes.
-- [ ] Replace the six odds interfaces and runtime type assertions in `internal/refresh` (`Deps`, `New`, `sources.go`,
+- [x] Replace the six odds interfaces and runtime type assertions in `internal/refresh` (`Deps`, `New`, `sources.go`,
       `research.go`, `refresh.go`) with `PrimaryOdds`/`FallbackOdds` (`oddsync.Provider`) delegating to
       `*oddsync.Coordinator`, and update `cmd/server/main.go` and `cmd/server/sandbox.go`.
 - [ ] Migrate `internal/refresh/*_test.go` and `internal/web/*_test.go` odds stubs to `oddsync.MemoryProvider`, keeping

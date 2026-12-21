@@ -19,6 +19,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
 )
@@ -107,22 +108,27 @@ func TestPickStreamPreGameTickSpendsNoCreditsInsideTheStalenessWindow(t *testing
 
 	kickoff := time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC)
 	now := kickoff.Add(-3 * time.Hour)
-	lines := &countingLinesClient{
-		events: []odds.Event{{
+	var calls atomic.Int32
+	lines := &oddsync.MemoryProvider{
+		EventsData: []odds.Event{{
 			ID:           "evt-401",
 			HomeTeam:     "Buffalo Bills",
 			AwayTeam:     "Miami Dolphins",
 			CommenceTime: kickoff,
 		}},
-		lines: []odds.Line{{
-			EventID:    "evt-401",
-			Book:       "draftkings",
-			MarketType: odds.MarketSpread,
-			Side:       odds.SideTeam,
-			Team:       "Buffalo Bills",
-			Line:       new(-3.5),
-			Price:      -110,
-		}},
+		Credits: odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			calls.Add(1)
+			return []odds.Line{{
+				EventID:    "evt-401",
+				Book:       "draftkings",
+				MarketType: odds.MarketSpread,
+				Side:       odds.SideTeam,
+				Team:       "Buffalo Bills",
+				Line:       new(-3.5),
+				Price:      -110,
+			}}, odds.Credits{Remaining: 97}, nil
+		},
 	}
 
 	clock := newWebClock()
@@ -139,10 +145,10 @@ func TestPickStreamPreGameTickSpendsNoCreditsInsideTheStalenessWindow(t *testing
 	)
 	addGame(t, fixture, kickoff)
 	refresher = refresh.New(refresh.Deps{
-		Store:  fixture.store,
-		Lines:  lines,
-		Now:    func() time.Time { return now },
-		Logger: zerolog.Nop(),
+		Store:       fixture.store,
+		PrimaryOdds: lines,
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	server := httptest.NewServer(fixture.handler)
@@ -157,31 +163,14 @@ func TestPickStreamPreGameTickSpendsNoCreditsInsideTheStalenessWindow(t *testing
 	clock.Fire(time.Minute)
 	assert.Equal(t, fixture.week.ID, awaitPreGameTick(t, ticks))
 	awaitFreshLines(t, fixture.store)
-	assert.Equal(t, int32(1), lines.calls.Load())
+	assert.Equal(t, int32(1), calls.Load())
 
 	// The same stream asks again inside the 15-minute window: the cached lines
 	// stay fresh, so no upstream call happens.
 	clock.Fire(time.Minute)
 	assert.Equal(t, fixture.week.ID, awaitPreGameTick(t, ticks))
 	require.NoError(t, refresher.Shutdown(context.Background()))
-	assert.Equal(t, int32(1), lines.calls.Load(), "the staleness window must stop a second buy")
-}
-
-// countingLinesClient counts Parlay API game-line fetches so a test can prove a
-// tick made no upstream call.
-type countingLinesClient struct {
-	events []odds.Event
-	lines  []odds.Line
-	calls  atomic.Int32
-}
-
-func (c *countingLinesClient) Events(context.Context) ([]odds.Event, odds.Credits, error) {
-	return c.events, odds.Credits{Remaining: 400}, nil
-}
-
-func (c *countingLinesClient) Lines(context.Context) ([]odds.Line, odds.Credits, error) {
-	c.calls.Add(1)
-	return c.lines, odds.Credits{Remaining: 97}, nil
+	assert.Equal(t, int32(1), calls.Load(), "the staleness window must stop a second buy")
 }
 
 // openSSEStream dials an events endpoint and checks the stream headers.

@@ -643,13 +643,13 @@ func TestRefreshArchivesEveryIngestCall(t *testing.T) {
 	assert.Zero(t, bulkClient.Timeout, "retrying clients bound per-attempt timeout in retry.Transport")
 
 	service := refresh.New(refresh.Deps{
-		Store:      store,
-		Scoreboard: espn.NewClient(fakeESPN(t).URL, freeClient),
-		Forecast:   weather.NewClient(fakeWeather(t).URL, freeClient),
-		Lines:      odds.NewClient(fakeOdds(t).URL, archiveTestAPIKey, client),
-		NFLverse:   nflverse.NewClient(fakeNFLverse(t).URL, bulkClient),
-		Now:        func() time.Time { return ingestNow },
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  espn.NewClient(fakeESPN(t).URL, freeClient),
+		Forecast:    weather.NewClient(fakeWeather(t).URL, freeClient),
+		PrimaryOdds: odds.NewClient(fakeOdds(t).URL, archiveTestAPIKey, client),
+		NFLverse:    nflverse.NewClient(fakeNFLverse(t).URL, bulkClient),
+		Now:         func() time.Time { return ingestNow },
+		Logger:      zerolog.Nop(),
 	})
 	require.NoError(t, service.RunOnce(t.Context()))
 

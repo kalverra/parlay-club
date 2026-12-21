@@ -96,15 +96,14 @@ func TestRunPrefillOrchestrationAndIdempotency(t *testing.T) {
 	fallbackProps := &fakeFallbackPropsClient{}
 
 	service := New(Deps{
-		Store:         store,
-		Scoreboard:    &countingScoreboard{board: board},
-		ESPN:          espnClient,
-		Forecast:      fakeForecast{},
-		Lines:         linesClient,
-		Props:         propsClient,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		Scoreboard:   &countingScoreboard{board: board},
+		ESPN:         espnClient,
+		Forecast:     fakeForecast{},
+		PrimaryOdds:  adaptPrimary(linesClient, propsClient),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	report, err := service.RunPrefill(t.Context())
@@ -192,12 +191,11 @@ func TestRunPrefillSkipsPropsBelowCreditFloor(t *testing.T) {
 	propsClient := &fakePropsClient{}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: board},
-		Lines:      linesClient,
-		Props:      propsClient,
-		Now:        func() time.Time { return t0 },
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: board},
+		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		Now:         func() time.Time { return t0 },
+		Logger:      zerolog.Nop(),
 	})
 
 	report, err := service.RunPrefill(t.Context())
@@ -269,12 +267,12 @@ func TestKickSyncsSummariesAndUniqueRostersWithoutOddsLines(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: board},
-		ESPN:       espnClient,
-		Lines:      linesClient,
-		Now:        func() time.Time { return now },
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: board},
+		ESPN:        espnClient,
+		PrimaryOdds: adaptPrimary(linesClient, nil),
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())
@@ -385,15 +383,14 @@ func TestKickRunsGameDayPrefillOnceAndPersistsAcrossRestart(t *testing.T) {
 
 	newService := func() *Service {
 		return New(Deps{
-			Store:         store,
-			Scoreboard:    fakeScoreboard{board: board},
-			ESPN:          espnClient,
-			Forecast:      fakeForecast{},
-			Lines:         linesClient,
-			Props:         propsClient,
-			FallbackProps: fallbackProps,
-			Now:           clock.Now,
-			Logger:        zerolog.Nop(),
+			Store:        store,
+			Scoreboard:   fakeScoreboard{board: board},
+			ESPN:         espnClient,
+			Forecast:     fakeForecast{},
+			PrimaryOdds:  adaptPrimary(linesClient, propsClient),
+			FallbackOdds: adaptFallback(nil, fallbackProps),
+			Now:          clock.Now,
+			Logger:       zerolog.Nop(),
 		})
 	}
 
@@ -478,12 +475,11 @@ func TestKickGameDayPrefillSingleflightConcurrency(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
-		Lines:      lines,
-		Props:      propsClient,
-		Now:        func() time.Time { return now },
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
+		PrimaryOdds: adaptPrimary(lines, propsClient),
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())
@@ -523,12 +519,12 @@ func TestKickGameDayPrefillZeroProgressBackoffAndFallback(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
-		ESPN:       espnClient,
-		Lines:      linesClient,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
+		ESPN:        espnClient,
+		PrimaryOdds: adaptPrimary(linesClient, nil),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())
@@ -634,12 +630,11 @@ func TestKickGameDayPrefillPartialFailureRecordsCompletion(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: board},
-		Lines:      linesClient,
-		Props:      propsClient,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: board},
+		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())
@@ -667,11 +662,11 @@ func TestRunPrefillIgnoresMissingOddsAPIKeyAndMarksGameDayDone(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
-		Lines:      linesClient,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: prefillBoard(upcomingKickoff, pastKickoff)},
+		PrimaryOdds: adaptPrimary(linesClient, nil),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	report, err := service.RunPrefill(t.Context())
@@ -790,14 +785,13 @@ func TestRunPrefillThenPickEnrichment(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:         store,
-		Scoreboard:    &countingScoreboard{board: board},
-		Forecast:      fakeForecast{},
-		Lines:         linesClient,
-		Props:         propsClient,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		Scoreboard:   &countingScoreboard{board: board},
+		Forecast:     fakeForecast{},
+		PrimaryOdds:  adaptPrimary(linesClient, propsClient),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	report, err := service.RunPrefill(t.Context())
@@ -948,14 +942,32 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	linesClient := &fakeLines{
 		events:        events,
 		eventsCredits: odds.Credits{Remaining: 450},
-		lines: []odds.Line{{
-			EventID:    "evt-tg-1",
-			Book:       "draftkings",
-			MarketType: odds.MarketML,
-			Team:       "Detroit Lions",
-			Side:       odds.SideTeam,
-			Price:      -140,
-		}},
+		lines: []odds.Line{
+			{
+				EventID:    "evt-tg-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Detroit Lions",
+				Side:       odds.SideTeam,
+				Price:      -140,
+			},
+			{
+				EventID:    "evt-bf-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Kansas City Chiefs",
+				Side:       odds.SideTeam,
+				Price:      -130,
+			},
+			{
+				EventID:    "evt-sun-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Buffalo Bills",
+				Side:       odds.SideTeam,
+				Price:      -150,
+			},
+		},
 		lineCredits: odds.Credits{Remaining: 447},
 	}
 	propsClient := &recordingPropsClient{
@@ -965,13 +977,12 @@ func TestKickMultiDayHolidayPrefillIdempotencyAndCreditConservation(t *testing.T
 	fallbackProps := &fakeFallbackPropsClient{}
 
 	service := New(Deps{
-		Store:         store,
-		Scoreboard:    fakeScoreboard{board: board},
-		Lines:         linesClient,
-		Props:         propsClient,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		Scoreboard:   fakeScoreboard{board: board},
+		PrimaryOdds:  adaptPrimary(linesClient, propsClient),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	// 1. Tuesday (non-game day): Kick must not trigger RunPrefill.
@@ -1106,12 +1117,11 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 		}
 
 		service := New(Deps{
-			Store:      store,
-			Scoreboard: fakeScoreboard{board: board},
-			Lines:      linesClient,
-			Props:      propsClient,
-			Now:        clock.Now,
-			Logger:     zerolog.Nop(),
+			Store:       store,
+			Scoreboard:  fakeScoreboard{board: board},
+			PrimaryOdds: adaptPrimary(linesClient, propsClient),
+			Now:         clock.Now,
+			Logger:      zerolog.Nop(),
 		})
 
 		service.KickContext(t.Context())
@@ -1131,12 +1141,11 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 		lateLines := &fakeLines{events: events, eventsCredits: odds.Credits{Remaining: 400}}
 		lateProps := &recordingPropsClient{props: propsMap, propsCredits: odds.Credits{Remaining: 394}}
 		lateService := New(Deps{
-			Store:      lateStore,
-			Scoreboard: fakeScoreboard{board: board},
-			Lines:      lateLines,
-			Props:      lateProps,
-			Now:        func() time.Time { return easternTime(2026, time.January, 10, 20, 5) },
-			Logger:     zerolog.Nop(),
+			Store:       lateStore,
+			Scoreboard:  fakeScoreboard{board: board},
+			PrimaryOdds: adaptPrimary(lateLines, lateProps),
+			Now:         func() time.Time { return easternTime(2026, time.January, 10, 20, 5) },
+			Logger:      zerolog.Nop(),
 		})
 		lateService.KickContext(t.Context())
 		lateService.wait()
@@ -1196,12 +1205,11 @@ func TestKickIrregularGameDaysPrefill(t *testing.T) {
 		}
 
 		service := New(Deps{
-			Store:      store,
-			Scoreboard: fakeScoreboard{board: board},
-			Lines:      linesClient,
-			Props:      propsClient,
-			Now:        clock.Now,
-			Logger:     zerolog.Nop(),
+			Store:       store,
+			Scoreboard:  fakeScoreboard{board: board},
+			PrimaryOdds: adaptPrimary(linesClient, propsClient),
+			Now:         clock.Now,
+			Logger:      zerolog.Nop(),
 		})
 
 		service.KickContext(t.Context())
@@ -1234,14 +1242,32 @@ func TestRunPrefillNonGameDayFallsBackToAllUpcomingWeekGames(t *testing.T) {
 	linesClient := &fakeLines{
 		events:        events,
 		eventsCredits: odds.Credits{Remaining: 450},
-		lines: []odds.Line{{
-			EventID:    "evt-tg-1",
-			Book:       "draftkings",
-			MarketType: odds.MarketML,
-			Team:       "Detroit Lions",
-			Side:       odds.SideTeam,
-			Price:      -140,
-		}},
+		lines: []odds.Line{
+			{
+				EventID:    "evt-tg-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Detroit Lions",
+				Side:       odds.SideTeam,
+				Price:      -140,
+			},
+			{
+				EventID:    "evt-bf-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Kansas City Chiefs",
+				Side:       odds.SideTeam,
+				Price:      -130,
+			},
+			{
+				EventID:    "evt-sun-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Buffalo Bills",
+				Side:       odds.SideTeam,
+				Price:      -150,
+			},
+		},
 		lineCredits: odds.Credits{Remaining: 447},
 	}
 	propsClient := &recordingPropsClient{
@@ -1250,12 +1276,11 @@ func TestRunPrefillNonGameDayFallsBackToAllUpcomingWeekGames(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: board},
-		Lines:      linesClient,
-		Props:      propsClient,
-		Now:        func() time.Time { return novemberTime(24, 10, 0) }, // Tuesday
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: board},
+		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		Now:         func() time.Time { return novemberTime(24, 10, 0) }, // Tuesday
+		Logger:      zerolog.Nop(),
 	})
 
 	report, err := service.RunPrefill(t.Context())
@@ -1283,14 +1308,32 @@ func TestKickGameDayPrefillHaltsPropsBelowCreditFloor(t *testing.T) {
 	linesClient := &fakeLines{
 		events:        events,
 		eventsCredits: odds.Credits{Remaining: OddsPropsFloor},
-		lines: []odds.Line{{
-			EventID:    "evt-tg-1",
-			Book:       "draftkings",
-			MarketType: odds.MarketML,
-			Team:       "Detroit Lions",
-			Side:       odds.SideTeam,
-			Price:      -140,
-		}},
+		lines: []odds.Line{
+			{
+				EventID:    "evt-tg-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Detroit Lions",
+				Side:       odds.SideTeam,
+				Price:      -140,
+			},
+			{
+				EventID:    "evt-bf-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Kansas City Chiefs",
+				Side:       odds.SideTeam,
+				Price:      -130,
+			},
+			{
+				EventID:    "evt-sun-1",
+				Book:       "draftkings",
+				MarketType: odds.MarketML,
+				Team:       "Buffalo Bills",
+				Side:       odds.SideTeam,
+				Price:      -150,
+			},
+		},
 		lineCredits: odds.Credits{Remaining: OddsPropsFloor - 1},
 	}
 	propsClient := &recordingPropsClient{
@@ -1299,12 +1342,11 @@ func TestKickGameDayPrefillHaltsPropsBelowCreditFloor(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: board},
-		Lines:      linesClient,
-		Props:      propsClient,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: board},
+		PrimaryOdds: adaptPrimary(linesClient, propsClient),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	service.KickContext(t.Context())

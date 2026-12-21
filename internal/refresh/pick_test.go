@@ -132,10 +132,10 @@ func TestSyncPickLinesCadenceAndGuards(t *testing.T) {
 	// Wednesday: 2h window.
 	clock := &fakeClock{now: novemberTime(4, 12, 0)}
 	svc := New(Deps{
-		Store:  store,
-		Lines:  lines,
-		Now:    clock.Now,
-		Logger: zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(lines, nil),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	require.NoError(t, svc.SyncPickLines(t.Context(), game.WeekID))
@@ -201,6 +201,7 @@ func TestSyncPickGameRefreshesPropsAndSkipsKickedOff(t *testing.T) {
 		lineCredits: odds.Credits{Remaining: 397},
 	}
 	props := &blockingPropsClient{
+		eventsCredits: odds.Credits{Remaining: 400},
 		props: map[string][]odds.Prop{
 			"evt-401": {{
 				EventID:    "evt-401",
@@ -217,11 +218,10 @@ func TestSyncPickGameRefreshesPropsAndSkipsKickedOff(t *testing.T) {
 
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	svc := New(Deps{
-		Store:  store,
-		Lines:  lines,
-		Props:  props,
-		Now:    clock.Now,
-		Logger: zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(lines, props),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	// First SyncPickGame syncs lines (populating odds_event_id) and props.
@@ -286,6 +286,7 @@ func TestForcePickRefreshCooldown(t *testing.T) {
 		lineCredits: odds.Credits{Remaining: 397},
 	}
 	props := &blockingPropsClient{
+		eventsCredits: odds.Credits{Remaining: 400},
 		props: map[string][]odds.Prop{
 			"evt-401": {{
 				EventID:    "evt-401",
@@ -302,11 +303,10 @@ func TestForcePickRefreshCooldown(t *testing.T) {
 
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	svc := New(Deps{
-		Store:  store,
-		Lines:  lines,
-		Props:  props,
-		Now:    clock.Now,
-		Logger: zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(lines, props),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	// Initial pick-board load syncs lines only.
@@ -368,10 +368,10 @@ func TestPickSyncSingleFlight(t *testing.T) {
 			release:       make(chan struct{}),
 		}
 		svc := New(Deps{
-			Store:  store,
-			Lines:  lines,
-			Now:    func() time.Time { return novemberTime(8, 10, 0) },
-			Logger: zerolog.Nop(),
+			Store:       store,
+			PrimaryOdds: adaptPrimary(lines, nil),
+			Now:         func() time.Time { return novemberTime(8, 10, 0) },
+			Logger:      zerolog.Nop(),
 		})
 
 		const callers = 6
@@ -410,10 +410,10 @@ func TestPickSyncSingleFlight(t *testing.T) {
 			release:      make(chan struct{}),
 		}
 		svc := New(Deps{
-			Store:  store,
-			Props:  props,
-			Now:    func() time.Time { return novemberTime(8, 10, 0) },
-			Logger: zerolog.Nop(),
+			Store:       store,
+			PrimaryOdds: adaptPrimary(nil, props),
+			Now:         func() time.Time { return novemberTime(8, 10, 0) },
+			Logger:      zerolog.Nop(),
 		})
 
 		const callers = 6
@@ -461,11 +461,10 @@ func TestPickSyncSingleFlight(t *testing.T) {
 			release:      make(chan struct{}),
 		}
 		svc := New(Deps{
-			Store:  store,
-			Lines:  lines,
-			Props:  props,
-			Now:    func() time.Time { return novemberTime(8, 10, 0) },
-			Logger: zerolog.Nop(),
+			Store:       store,
+			PrimaryOdds: adaptPrimary(lines, props),
+			Now:         func() time.Time { return novemberTime(8, 10, 0) },
+			Logger:      zerolog.Nop(),
 		})
 
 		const callers = 6
@@ -533,11 +532,11 @@ func TestKickPickLinesAsyncSingleFlightAndPublish(t *testing.T) {
 	}
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
-		Store:     store,
-		Lines:     lines,
-		Publisher: publisher,
-		Now:       func() time.Time { return novemberTime(8, 10, 0) },
-		Logger:    zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(lines, nil),
+		Publisher:   publisher,
+		Now:         func() time.Time { return novemberTime(8, 10, 0) },
+		Logger:      zerolog.Nop(),
 	})
 
 	// Cancel caller context immediately after kicking to verify request
@@ -589,6 +588,7 @@ func TestKickPickGameAsyncSingleFlightAndPublish(t *testing.T) {
 	require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, clock.Now().Add(-time.Minute), new(400)))
 
 	props := &blockingPropsClient{
+		eventsCredits: odds.Credits{Remaining: 400},
 		props: map[string][]odds.Prop{
 			"evt-401": {{
 				EventID:    "evt-401",
@@ -606,11 +606,11 @@ func TestKickPickGameAsyncSingleFlightAndPublish(t *testing.T) {
 	}
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
-		Store:     store,
-		Props:     props,
-		Publisher: publisher,
-		Now:       clock.Now,
-		Logger:    zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(nil, props),
+		Publisher:   publisher,
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	for range 4 {
@@ -663,6 +663,7 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 	require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, clock.Now().Add(-time.Minute), new(400)))
 
 	props := &blockingPropsClient{
+		eventsCredits: odds.Credits{Remaining: 400},
 		props: map[string][]odds.Prop{
 			"evt-402": {{
 				EventID:    "evt-402",
@@ -680,11 +681,11 @@ func TestKickGamePropsAsyncSingleFlightAndPublish(t *testing.T) {
 	}
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
-		Store:     store,
-		Props:     props,
-		Publisher: publisher,
-		Now:       clock.Now,
-		Logger:    zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(nil, props),
+		Publisher:   publisher,
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	// Empty game ID is a safe no-op.
@@ -795,11 +796,11 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenPrefilledPropsAreFresh(t *testing.T) {
 	}
 
 	svc := New(Deps{
-		Store:         store,
-		Props:         props,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(nil, props),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	// While odds:props:{gameID} is fresh, SyncGameProps makes zero upstream calls
@@ -877,12 +878,11 @@ func TestSyncOddsPropsRecordsEnrichFreshnessWhenFallbackBought(t *testing.T) {
 
 	clock := &fakeClock{now: novemberTime(8, 10, 0)}
 	svc := New(Deps{
-		Store:         store,
-		Lines:         lines,
-		Props:         props,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(lines, props),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	require.NoError(t, svc.SyncPickGame(t.Context(), game.WeekID, game.ID))
@@ -1102,12 +1102,12 @@ func TestKickSlipExportEnrich(t *testing.T) {
 
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
-		Store:         store,
-		Props:         props,
-		FallbackProps: fallbackProps,
-		Publisher:     publisher,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(nil, props),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Publisher:    publisher,
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	reqCtx, cancel := context.WithCancel(t.Context())
@@ -1207,15 +1207,15 @@ func TestEnrichGamePropsMergesUnresolvedVariantPlayerName(t *testing.T) {
 	}
 
 	svc := New(Deps{
-		Store:         store,
-		Props:         &blockingPropsClient{},
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(nil, &blockingPropsClient{}),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	clock.Advance(5 * time.Minute)
-	changed, err := svc.enrichGamePropsForMarkets(
+	changed, err := svc.odds.EnrichGameProps(
 		t.Context(),
 		game,
 		"toa-401",
@@ -1446,14 +1446,12 @@ func TestKickSlipExportEnrichNonPreferredFanDuelAndGameLines(t *testing.T) {
 
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
-		Store:         store,
-		Lines:         primaryLines,
-		FallbackLines: fallbackLines,
-		Props:         primaryProps,
-		FallbackProps: fallbackProps,
-		Publisher:     publisher,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primaryLines, primaryProps),
+		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		Publisher:    publisher,
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	// Below TheOddsAPIEnrichFloor (39 < 40): neither lines nor props are bought,
@@ -1776,13 +1774,11 @@ func TestKickSlipExportEnrichDisjointMarketsBackToBack(t *testing.T) {
 	}
 
 	svc := New(Deps{
-		Store:         store,
-		Lines:         &blockingLinesClient{},
-		FallbackLines: fallbackLines,
-		Props:         &blockingPropsClient{},
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(&blockingLinesClient{}, &blockingPropsClient{}),
+		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	// Lock-time enrichment for slip 1 fetches only spreads and player_pass_yds.
@@ -1941,11 +1937,11 @@ func TestKickSlipExportEnrichSkipsAfterEnrichedSyncOdds(t *testing.T) {
 	}
 
 	svc := New(Deps{
-		Store:         store,
-		Lines:         primaryLines,
-		FallbackLines: fallbackLines,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primaryLines, nil),
+		FallbackOdds: adaptFallback(fallbackLines, nil),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	// Fallback syncOdds buys The Odds API and must stamp OddsLinesEnrichSource.
@@ -2308,12 +2304,11 @@ func TestKickSlipExportEnrichBatchesEventsAndScopesMarkets(t *testing.T) {
 
 	publisher := &recordingPublisher{}
 	svc := New(Deps{
-		Store:         store,
-		FallbackLines: fallbackLines,
-		FallbackProps: fallbackProps,
-		Publisher:     publisher,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		Publisher:    publisher,
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)
@@ -2530,13 +2525,11 @@ func TestKickSlipExportEnrichRefreshesStaleLinksAndMovedLines(t *testing.T) {
 	}
 
 	svc := New(Deps{
-		Store:         store,
-		Lines:         &blockingLinesClient{},
-		FallbackLines: fallbackLines,
-		Props:         &blockingPropsClient{},
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(&blockingLinesClient{}, &blockingPropsClient{}),
+		FallbackOdds: adaptFallback(fallbackLines, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	svc.KickSlipExportEnrich(t.Context(), slip.ID)

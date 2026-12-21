@@ -19,6 +19,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 // oddsTestStore writes the week and the one stored game the odds tests use.
@@ -147,7 +148,7 @@ func TestMergeOddsEnrichesUnlinkedRowsAndKeepsLinkedPrimary(t *testing.T) {
 		},
 	}
 
-	rows := mergeOdds(primary, secondary)
+	rows := oddsync.MergeOdds(primary, secondary)
 	require.Len(t, rows, 5, "secondary-only markets are appended")
 
 	bySelection := make(map[string]db.Odds, len(rows))
@@ -184,9 +185,9 @@ func TestMergeOddsReturnsTheProviderThatHasRows(t *testing.T) {
 
 	row := db.Odds{GameID: "401", Book: "draftkings", MarketType: odds.MarketML, Team: "BUF"}
 
-	assert.Equal(t, []db.Odds{row}, mergeOdds(nil, []db.Odds{row}))
-	assert.Equal(t, []db.Odds{row}, mergeOdds([]db.Odds{row}, nil))
-	assert.Empty(t, mergeOdds(nil, nil))
+	assert.Equal(t, []db.Odds{row}, oddsync.MergeOdds(nil, []db.Odds{row}))
+	assert.Equal(t, []db.Odds{row}, oddsync.MergeOdds([]db.Odds{row}, nil))
+	assert.Empty(t, oddsync.MergeOdds(nil, nil))
 }
 
 func TestSyncOddsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
@@ -197,7 +198,10 @@ func TestSyncOddsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 	primary := primaryOdds(game)
 	fallback := secondaryOdds(game)
 	service := New(Deps{
-		Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primary, nil),
+		FallbackOdds: adaptFallback(fallback, nil),
+		Logger:       zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -269,10 +273,10 @@ func TestSyncOddsArchivesEachProvidersCallsUnderItsOwnKey(t *testing.T) {
 
 	httpClient := &http.Client{Transport: archive.NewTransport(http.DefaultTransport, store, nil)}
 	service := New(Deps{
-		Store:         store,
-		Lines:         odds.NewClient(primaryServer.URL, "primary-key", httpClient),
-		FallbackLines: odds.NewClient(fallbackServer.URL, "fallback-key", httpClient),
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  odds.NewClient(primaryServer.URL, "primary-key", httpClient),
+		FallbackOdds: odds.NewClient(fallbackServer.URL, "fallback-key", httpClient),
+		Logger:       zerolog.Nop(),
 	})
 
 	ctx := archive.WithKey(t.Context(), OddsLinesSource)
@@ -301,7 +305,10 @@ func TestSyncOddsSkipsFallbackBelowTheOddsAPIFallbackFloor(t *testing.T) {
 	fallback := secondaryOdds(game)
 	fallback.eventsCredits = odds.Credits{Remaining: TheOddsAPIFallbackFloor - 1}
 	service := New(Deps{
-		Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primary, nil),
+		FallbackOdds: adaptFallback(fallback, nil),
+		Logger:       zerolog.Nop(),
 	})
 
 	_, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -331,7 +338,10 @@ func TestSyncOddsFallsBackBelowTheParlayCreditFloor(t *testing.T) {
 	fallback := secondaryOdds(game)
 	fallback.eventsCredits = odds.Credits{Remaining: TheOddsAPIFallbackFloor + 55}
 	service := New(Deps{
-		Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primary, nil),
+		FallbackOdds: adaptFallback(fallback, nil),
+		Logger:       zerolog.Nop(),
 	})
 
 	changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -378,7 +388,10 @@ func TestSyncOddsCommitsPrimaryWhenFallbackFails(t *testing.T) {
 			fallback := secondaryOdds(game)
 			fallback.eventsErr = fallbackErr
 			service := New(Deps{
-				Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+				Store:        store,
+				PrimaryOdds:  adaptPrimary(primary, nil),
+				FallbackOdds: adaptFallback(fallback, nil),
+				Logger:       zerolog.Nop(),
 			})
 
 			changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -424,7 +437,10 @@ func TestSyncOddsCommitsFallbackWhenPrimaryFails(t *testing.T) {
 			require.NoError(t, store.RecordSync(t.Context(), OddsLinesSource, now.Add(-48*time.Hour), &seeded))
 
 			service := New(Deps{
-				Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+				Store:        store,
+				PrimaryOdds:  adaptPrimary(primary, nil),
+				FallbackOdds: adaptFallback(fallback, nil),
+				Logger:       zerolog.Nop(),
 			})
 
 			changed, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -459,7 +475,10 @@ func TestSyncOddsReturnsTheErrorWhenEveryConfiguredProviderFails(t *testing.T) {
 	fallback := secondaryOdds(game)
 	fallback.eventsErr = errors.New("fallback is down")
 	service := New(Deps{
-		Store: store, Lines: primary, FallbackLines: fallback, Logger: zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(primary, nil),
+		FallbackOdds: adaptFallback(fallback, nil),
+		Logger:       zerolog.Nop(),
 	})
 
 	_, err := service.syncOdds(t.Context(), []db.Game{game}, now)
@@ -484,7 +503,10 @@ func TestSyncOddsReturnsErrNoAPIKeyWhenEveryProviderIsDisabled(t *testing.T) {
 
 	disabled := &fakeLines{eventsErr: odds.ErrNoAPIKey}
 	service = New(Deps{
-		Store: store, Lines: disabled, FallbackLines: disabled, Logger: zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(disabled, nil),
+		FallbackOdds: adaptFallback(disabled, nil),
+		Logger:       zerolog.Nop(),
 	})
 	_, err = service.syncOdds(t.Context(), []db.Game{game}, now)
 	require.ErrorIs(t, err, odds.ErrNoAPIKey)
@@ -549,7 +571,7 @@ func TestMergeEnrichedOddsUpdatesStaleLinksAndMovedLines(t *testing.T) {
 		},
 	}
 
-	rows := mergeEnrichedOdds(existing, incoming)
+	rows := oddsync.MergeEnrichedOdds(existing, incoming)
 	require.Len(t, rows, 3)
 
 	byKey := make(map[string]db.Odds, len(rows))
@@ -733,12 +755,15 @@ func TestConcurrentRefreshFetchesParallelSerializesWrites(t *testing.T) {
 						FetchedAt:  now.Add(time.Duration(j) * time.Second),
 					},
 				}
-				if _, err := svc.writeOddsProps(
+				if _, err := svc.store.UpsertOdds(ctx, rows); err != nil {
+					errs <- fmt.Errorf("odds %d-%d: %w", idx, j, err)
+					return
+				}
+				if err := svc.store.RecordSync(
 					ctx,
-					game,
-					rows,
+					OddsPropsSource(game.ID),
 					now.Add(time.Duration(j)*time.Second),
-					false,
+					nil,
 				); err != nil {
 					errs <- fmt.Errorf("odds %d-%d: %w", idx, j, err)
 					return

@@ -16,6 +16,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 )
 
 type fakeESPNResearch struct {
@@ -195,11 +196,11 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:  store,
-		ESPN:   espnClient,
-		Props:  propsClient,
-		Now:    clock.Now,
-		Logger: zerolog.Nop(),
+		Store:       store,
+		ESPN:        espnClient,
+		PrimaryOdds: adaptPrimary(nil, propsClient),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	// 1. First open: cache is empty, fetches props and spends credits.
@@ -255,10 +256,10 @@ func TestPropsSkippedAfterKickoff(t *testing.T) {
 		eventsCredits: odds.Credits{Remaining: 200},
 	}
 	service := New(Deps{
-		Store:  store,
-		Props:  propsClient,
-		Now:    clock.Now,
-		Logger: zerolog.Nop(),
+		Store:       store,
+		PrimaryOdds: adaptPrimary(nil, propsClient),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	err := service.SyncGameProps(t.Context(), "401")
@@ -309,11 +310,11 @@ func TestParlayAPICreditFloorAndFallback(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:         store,
-		Props:         propsClient,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(nil, propsClient),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	err := service.SyncGameProps(t.Context(), "401")
@@ -389,11 +390,11 @@ func TestSyncGamePropsSkipsTheOddsAPIWhenParlaySucceeds(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:         store,
-		Props:         propsClient,
-		FallbackProps: fallbackProps,
-		Now:           clock.Now,
-		Logger:        zerolog.Nop(),
+		Store:        store,
+		PrimaryOdds:  adaptPrimary(nil, propsClient),
+		FallbackOdds: adaptFallback(nil, fallbackProps),
+		Now:          clock.Now,
+		Logger:       zerolog.Nop(),
 	})
 
 	err := service.SyncGameProps(t.Context(), "401")
@@ -466,11 +467,11 @@ func TestSyncOddsPropsFallsBackOnParlayErrorAndZeroProps(t *testing.T) {
 			}
 
 			service := New(Deps{
-				Store:         store,
-				Props:         propsClient,
-				FallbackProps: fallbackProps,
-				Now:           clock.Now,
-				Logger:        zerolog.Nop(),
+				Store:        store,
+				PrimaryOdds:  adaptPrimary(nil, propsClient),
+				FallbackOdds: adaptFallback(nil, fallbackProps),
+				Now:          clock.Now,
+				Logger:       zerolog.Nop(),
 			})
 
 			changed, err := service.syncOddsProps(t.Context(), game, t0)
@@ -733,11 +734,11 @@ func TestSyncPropsCanonicalizesOllieGordonVariants(t *testing.T) {
 	}
 
 	service := New(Deps{
-		Store:  store,
-		ESPN:   espnClient,
-		Props:  propsClient,
-		Now:    clock.Now,
-		Logger: zerolog.Nop(),
+		Store:       store,
+		ESPN:        espnClient,
+		PrimaryOdds: adaptPrimary(nil, propsClient),
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
 	})
 
 	require.NoError(t, service.SyncGameProps(t.Context(), "401"))
@@ -839,7 +840,7 @@ func TestMapPropsToOddsUnmatchedCasingAndCollisions(t *testing.T) {
 		},
 	}
 
-	rows := service.mapPropsToOdds(t.Context(), game, props, now)
+	rows := mapTestProps(t, service.store, game, props, now)
 	require.Len(t, rows, 5)
 
 	// Unmatched casing unified to first-seen spelling "DeMario Douglas".
@@ -860,7 +861,7 @@ func TestMapPropsToOddsUnmatchedCasingAndCollisions(t *testing.T) {
 
 	// A second mapPropsToOdds call must keep untagged "Josh Allen" unmatched
 	// even after "Josh Allen (MIA)" resolved on the first call.
-	rows2 := service.mapPropsToOdds(t.Context(), game, props, now)
+	rows2 := mapTestProps(t, service.store, game, props, now)
 	require.Len(t, rows2, 5)
 	assert.Equal(t, "Josh Allen", rows2[2].PlayerName)
 	assert.Equal(t, "MIA", rows2[2].Team)
@@ -1185,7 +1186,7 @@ func TestMapPropsToOddsPropagatesIsAltAndPreservesDistinctLines(t *testing.T) {
 		},
 	}
 
-	rows := service.mapPropsToOdds(t.Context(), game, props, now)
+	rows := mapTestProps(t, service.store, game, props, now)
 	require.Len(t, rows, 4)
 
 	assert.False(t, rows[0].IsAlt)
@@ -1262,7 +1263,7 @@ func TestCommitGamePropsEnrichLeavesStoredAltRowsIntact(t *testing.T) {
 		},
 	}
 
-	changed, _, err := service.commitGamePropsEnrich(t.Context(), game, enrichedProps, []string{"player_pass_yds"}, now)
+	changed, err := commitTestGamePropsEnrich(t, service.store, game, enrichedProps, []string{"player_pass_yds"}, now)
 	require.NoError(t, err)
 	assert.True(t, changed)
 
@@ -1357,7 +1358,7 @@ func TestCommitGamePropsEnrichDropsCollidingAltWhenPrimaryMovesOntoAltRung(t *te
 		},
 	}
 
-	changed, _, err := service.commitGamePropsEnrich(t.Context(), game, enrichedProps, []string{"player_pass_yds"}, now)
+	changed, err := commitTestGamePropsEnrich(t, service.store, game, enrichedProps, []string{"player_pass_yds"}, now)
 	require.NoError(t, err)
 	assert.True(t, changed)
 
@@ -1418,7 +1419,7 @@ func TestMergeOddsDropsAltWhenPrimaryMovesOntoSameLine(t *testing.T) {
 		},
 	}
 
-	merged := mergeOdds(primary, secondary)
+	merged := oddsync.MergeOdds(primary, secondary)
 	require.Len(t, merged, 2, "colliding alt at 249.5 must be dropped while 199.5 alt stays")
 	assert.False(t, merged[0].IsAlt)
 	assert.Equal(t, new(249.5), merged[0].Line)
@@ -1457,8 +1458,59 @@ func TestMatchTeamTotalSubject(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		got, ok := matchTeamTotalSubject(tc.subject, game)
+		got, ok := oddsync.MatchTeamTotalSubject(tc.subject, game)
 		assert.Equal(t, tc.wantOK, ok, "subject=%q", tc.subject)
 		assert.Equal(t, tc.want, got, "subject=%q", tc.subject)
 	}
+}
+
+func mapTestProps(
+	t *testing.T,
+	store *db.Store,
+	game db.Game,
+	props []odds.Prop,
+	now time.Time,
+) []db.Odds {
+	t.Helper()
+	ctx := t.Context()
+	var teams []string
+	if game.HomeTeam != "" {
+		teams = append(teams, game.HomeTeam)
+	}
+	if game.AwayTeam != "" && game.AwayTeam != game.HomeTeam {
+		teams = append(teams, game.AwayTeam)
+	}
+	rosterPlayers, err := store.RosterForTeams(ctx, teams)
+	require.NoError(t, err)
+	playerMatches, err := store.PlayerMatchesForTeams(ctx, teams)
+	require.NoError(t, err)
+	aliases, err := store.NFLversePlayerAliasesForESPNIDs(ctx, db.RosterAthleteIDs(rosterPlayers))
+	require.NoError(t, err)
+	resolver := db.NewBatchPlayerResolver(rosterPlayers, playerMatches).WithAliases(aliases)
+	rows := oddsync.MapProps(game, props, resolver, now, nil)
+	if matches := resolver.NewMatches(); len(matches) > 0 {
+		require.NoError(t, store.UpsertPlayerMatches(ctx, matches))
+	}
+	return rows
+}
+
+func commitTestGamePropsEnrich(
+	t *testing.T,
+	store *db.Store,
+	game db.Game,
+	props []odds.Prop,
+	markets []string,
+	now time.Time,
+) (bool, error) {
+	t.Helper()
+	coord := oddsync.New(oddsync.Config{
+		Store: store,
+		Fallback: &oddsync.MemoryProvider{
+			OnEventPropsForMarkets: func(context.Context, string, []string, []string) ([]odds.Prop, odds.Credits, error) {
+				return props, odds.Credits{Remaining: 100}, nil
+			},
+		},
+		Logger: zerolog.Nop(),
+	})
+	return coord.EnrichGameProps(t.Context(), game, "evt-test", markets, now)
 }

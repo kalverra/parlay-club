@@ -458,16 +458,16 @@ func newProdServices(
 	freeIngestClient := newFreeIngestClient(ingestClient)
 	bulkClient := newBulkClient(logger)
 	refresher := refresh.New(refresh.Deps{
-		Store:         store,
-		Scoreboard:    espn.NewClient("", freeIngestClient),
-		Forecast:      weather.NewClient("", freeIngestClient),
-		Lines:         odds.NewClient("", cfg.OddsAPIKey, ingestClient),
-		FallbackLines: odds.NewClient(odds.TheOddsAPIBaseURL, cfg.TheOddsAPIKey, ingestClient),
-		NFLverse:      nflverse.NewClient("", bulkClient),
-		Slips:         slipService,
-		Publisher:     hub,
-		EvalCache:     evalCache,
-		Logger:        logger,
+		Store:        store,
+		Scoreboard:   espn.NewClient("", freeIngestClient),
+		Forecast:     weather.NewClient("", freeIngestClient),
+		PrimaryOdds:  odds.NewClient("", cfg.OddsAPIKey, ingestClient),
+		FallbackOdds: odds.NewClient(odds.TheOddsAPIBaseURL, cfg.TheOddsAPIKey, ingestClient),
+		NFLverse:     nflverse.NewClient("", bulkClient),
+		Slips:        slipService,
+		Publisher:    hub,
+		EvalCache:    evalCache,
+		Logger:       logger,
 	})
 	return refresher, slipService
 }
