@@ -15,9 +15,11 @@ flowchart LR
   DB[("SQLite: slips, legs, leg_votes, wagers, pickem_picks")] --> Svc["record.Service (internal/record)"]
   Replay["replay.Cache: replayed Parlay and Value grades"] -. "fail-soft" .-> Svc
   Svc --> Build["record.Build & BuildTransparency (pure core)"]
+  Svc --> Charts["internal/record/charts.go (inline SVGs)"]
   Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
   Svc --> PickEm["pickem.BuildRecord (batched users)"]
   Svc --> Web["internal/web/record.go"]
+  Charts --> Web
   Web --> Board["GET /record?season="]
   Web --> Member["GET /record/members/{id}?season="]
 ```
@@ -206,6 +208,39 @@ the active `?season=` parameter, and the season selector keeps the active mode.
   picks grouped newest week first, with team logos, final scores, picked team, and `WON`/`LOST`/`PUSH` pills.
   Non-members return 404 Not Found.
 - **Zero metered API spend:** Both Pick-Em Record Book views read SQLite only and never kick odds refreshes.
+
+## Season charts and point inspection
+
+Pure Go builders in `internal/record/charts.go` render inline SVG charts from the same season reports shown in the
+tables below—no JS charting library, extra table, or API call. Charts use a fixed 320-wide viewBox and semantic theme
+tokens.
+
+### Minimum-point thresholds
+
+Each chart checks its threshold independently and hides cleanly when fewer than 2 qualifying points exist. If replay
+grades are missing, Season Units P/L still renders with neutral dots while Process vs. outcome hides.
+
+| Chart | Threshold | What it plots |
+| --- | --- | --- |
+| Co-Op Season Units P/L | 2+ settled Co-Op slips | Cumulative active-leg Units P/L vs. dashed 0u line, dots colored by Process vs. Outcome stamp. |
+| Co-Op Skill vs. Chalk | 2+ qualified members | Actual Hit % vs. mean implied probability with dashed break-even diagonal and initials. |
+| Co-Op Process vs. outcome | 2+ replay-graded decided slips | Parlay score (B/C cutpoint 73, letter midpoint fallback) vs. Won/Lost, with quadrant counts. |
+| Versus Club vs. House | 2+ graded Versus matches | Cumulative score (+1 club cash, −1 House win) vs. dashed 0 line. |
+| Pick-Em Weekly accuracy | 2+ graded weeks | Weekly group Win % vs. dashed 50% line. |
+| Member Co-Op Leg Units P/L | 2+ decided legs | Cumulative flat-unit P/L across decided legs (+dec−1 on Won, −1 on Lost). |
+| Member Versus Units P/L | 2+ entered Versus matches | Cumulative flat-unit P/L (1u per match) vs. dashed 0u line. |
+| Member Pick-Em Weekly accuracy | 2+ graded weeks | Member's weekly Win % vs. dashed 50% line. |
+
+### Point inspection
+
+One delegated handler in `web/static/app.js` serves every chart card across page loads and HTMX swaps:
+
+- **Touch and click:** Tapping or clicking a point pins its popover inside the card with title, details, and a
+  same-origin View → drill-down link when present. Tapping the same point again closes it.
+- **Hover and keyboard:** Fine-pointer hover previews without pinning. Focusing opens the popover, and Enter/Space
+  toggles pinning. Each point uses an invisible 12 px outer touch ring and an accent focus/active ring.
+- **Dismissal and clamping:** Outside clicks, Escape, and HTMX swaps close the popover; window resizes clamp it inside
+  the chart card bounds.
 
 ## Related
 
