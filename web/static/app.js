@@ -1302,9 +1302,24 @@ function closeGradeDrawer(drawer) {
   }
 }
 
-function setShareFeedback(message) {
+function resolveShareFeedback(button) {
+  const selector = button?.getAttribute("data-share-feedback");
+  if (selector) {
+    return document.querySelector(selector);
+  }
+  return (
+    document.getElementById("slip-share-feedback") ||
+    document.getElementById("slip-share-dialog")?.querySelector("[data-share-feedback]") ||
+    null
+  );
+}
+
+function setShareFeedback(message, feedbackElement) {
   const dialog = document.getElementById("slip-share-dialog");
-  const feedback = dialog?.querySelector("[data-share-feedback]");
+  const feedback =
+    feedbackElement ||
+    document.getElementById("slip-share-feedback") ||
+    dialog?.querySelector("[data-share-feedback]");
   if (!feedback) {
     return;
   }
@@ -1385,18 +1400,22 @@ function downloadBlob(blob, filename) {
 }
 
 async function shareSlipCardImage(button) {
-  const card = document.getElementById("slip-share-card");
+  const targetSelector = button.getAttribute("data-share-target");
+  const card = targetSelector
+    ? document.querySelector(targetSelector)
+    : document.getElementById("slip-share-card");
   if (!card || button.disabled) {
     return;
   }
 
+  const feedback = resolveShareFeedback(button);
   button.disabled = true;
-  setShareFeedback("Rendering card…");
+  setShareFeedback("Rendering card…", feedback);
 
   try {
     const capture = await loadHtml2Canvas();
     if (typeof capture !== "function") {
-      setShareFeedback("Screenshot tool unavailable. Copy the link instead.");
+      setShareFeedback("Screenshot tool unavailable. Copy the link instead.", feedback);
       return;
     }
 
@@ -1410,13 +1429,16 @@ async function shareSlipCardImage(button) {
     });
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
-      setShareFeedback("Could not render card image.");
+      setShareFeedback("Could not render card image.", feedback);
       return;
     }
 
     const filename = button.getAttribute("data-share-filename") || "slip.png";
     const dialog = document.getElementById("slip-share-dialog");
-    const title = dialog?.dataset.shareTitle || "Sunday Parlay Club";
+    const title =
+      button.getAttribute("data-share-title") ||
+      dialog?.dataset.shareTitle ||
+      "Sunday Parlay Club";
     const url = resolveShareURL(button);
 
     if (
@@ -1435,11 +1457,11 @@ async function shareSlipCardImage(button) {
       if (payload) {
         try {
           await navigator.share(payload);
-          setShareFeedback("Shared card image.");
+          setShareFeedback("Shared card image.", feedback);
           return;
         } catch (err) {
           if (err && err.name === "AbortError") {
-            setShareFeedback("");
+            setShareFeedback("", feedback);
             return;
           }
         }
@@ -1447,9 +1469,9 @@ async function shareSlipCardImage(button) {
     }
 
     downloadBlob(blob, filename);
-    setShareFeedback("Downloaded card PNG.");
+    setShareFeedback("Downloaded card PNG.", feedback);
   } catch {
-    setShareFeedback("Could not render card image.");
+    setShareFeedback("Could not render card image.", feedback);
   } finally {
     button.disabled = false;
   }
