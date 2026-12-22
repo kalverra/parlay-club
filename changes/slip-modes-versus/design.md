@@ -476,3 +476,7 @@ verify strict metric isolation and exact House/crown/unit math.)
       `web/templates/record.html`, and `web/templates/record_member.html` (group vs. House summary, member Versus
       leaderboard with crowns/cashes/podiums/units/dollars, graded Versus slip list, and per-member Versus slip
       history), with handler tests and updates to `docs/concepts/record-book.md` and `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Phase 1 review: agy@gemini-4-neon-medium

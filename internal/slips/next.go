@@ -125,6 +125,9 @@ func NextStep(
 func (n Next) Label() string {
 	switch n.Step {
 	case StepPick:
+		if n.Need <= 0 {
+			return "Adjust picks"
+		}
 		return fmt.Sprintf("Pick %d more", n.Need)
 	case StepFinalize:
 		return "Ready to finalize"

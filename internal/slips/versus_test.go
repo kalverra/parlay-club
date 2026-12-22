@@ -421,3 +421,47 @@ func TestRankVersusPushAndAllPush(t *testing.T) {
 		}
 	})
 }
+
+func TestRankVersusAllBustedWithPendingLegsNotSettled(t *testing.T) {
+	t.Parallel()
+
+	alice := db.SlipMember{User: db.User{ID: 1, Name: "Alice"}}
+	ben := db.SlipMember{User: db.User{ID: 2, Name: "Ben"}}
+
+	tests := []struct {
+		name           string
+		remainingState parlay.Result
+	}{
+		{name: "pending leg", remainingState: parlay.Pending},
+		{name: "needs grading leg", remainingState: parlay.NeedsGrading},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			legs := []db.Leg{
+				{UserID: 1, Odds: -110, Result: parlay.Lost},
+				{UserID: 1, Odds: 120, Result: tc.remainingState},
+				{UserID: 2, Odds: -110, Result: parlay.Lost},
+				{UserID: 2, Odds: -110, Result: parlay.Won},
+			}
+			got := slips.RankVersus(versusTestSlip(), []db.SlipMember{alice, ben}, legs, nil)
+			if got.AllSettled {
+				t.Fatal("expected AllSettled=false while an entered player still has undecided legs")
+			}
+			if got.HouseWon {
+				t.Fatal("expected HouseWon=false while AllSettled is false")
+			}
+			if !got.Rows[0].IsHouse || got.Rows[0].Rank != 1 {
+				t.Fatalf("row 0 = %+v, want The House #1", got.Rows[0])
+			}
+			if got.Rows[1].Name != "Ben" || got.Rows[1].Status != slips.VersusStatusLost {
+				t.Fatalf("row 1 = %+v, want Ben Lost", got.Rows[1])
+			}
+			if got.Rows[2].Name != "Alice" || got.Rows[2].Status != slips.VersusStatusLost {
+				t.Fatalf("row 2 = %+v, want Alice Lost", got.Rows[2])
+			}
+		})
+	}
+}

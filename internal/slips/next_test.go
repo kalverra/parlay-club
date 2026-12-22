@@ -806,7 +806,7 @@ func TestNextStepVersus(t *testing.T) {
 			games:     []db.Game{sunEarly},
 			viewerID:  ada.ID,
 			wantStep:  slips.StepPick,
-			wantLabel: "Pick 0 more",
+			wantLabel: "Adjust picks",
 		},
 		{
 			name:      "empty game list stays pre-reveal ready for valid entry",

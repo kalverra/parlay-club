@@ -386,11 +386,12 @@ func RankVersus(
 	}
 
 	var (
-		cashers []VersusStandingRow
-		alive   []VersusStandingRow
-		pushes  []VersusStandingRow
-		busted  []VersusStandingRow
-		dns     []db.SlipMember
+		cashers    []VersusStandingRow
+		alive      []VersusStandingRow
+		pushes     []VersusStandingRow
+		busted     []VersusStandingRow
+		dns        []db.SlipMember
+		anyPending bool
 	)
 
 	for _, member := range members {
@@ -400,7 +401,10 @@ func RankVersus(
 			continue
 		}
 
-		row := evaluateVersusEntry(member, mLegs, liveEvalByUser[member.User.ID])
+		row, hasPending := evaluateVersusEntry(member, mLegs, liveEvalByUser[member.User.ID])
+		if hasPending {
+			anyPending = true
+		}
 		switch row.Status {
 		case VersusStatusWon:
 			cashers = append(cashers, row)
@@ -470,7 +474,7 @@ func RankVersus(
 	}
 
 	enteredCount := len(cashers) + len(alive) + len(pushes) + len(busted)
-	allSettled := enteredCount > 0 && len(alive) == 0
+	allSettled := enteredCount > 0 && !anyPending
 
 	rows := make([]VersusStandingRow, 0, enteredCount+1)
 	rows = append(rows, cashers...)
@@ -487,7 +491,7 @@ func RankVersus(
 	}
 }
 
-func evaluateVersusEntry(member db.SlipMember, memberLegs []db.Leg, liveHitProb float64) VersusStandingRow {
+func evaluateVersusEntry(member db.SlipMember, memberLegs []db.Leg, liveHitProb float64) (VersusStandingRow, bool) {
 	parlayLegs := make([]parlay.Leg, 0, len(memberLegs))
 	hitLegs := make([]parlay.Leg, 0, len(memberLegs))
 	var won, lost, pending int
@@ -530,7 +534,7 @@ func evaluateVersusEntry(member db.SlipMember, memberLegs []db.Leg, liveHitProb 
 		LegsHit:         won,
 		LegsTotal:       len(memberLegs),
 		LiveHitProb:     liveHitProb,
-	}
+	}, pending > 0
 }
 
 func compareNameUser(a, b VersusStandingRow) bool {
