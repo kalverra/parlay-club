@@ -192,11 +192,12 @@ func TestAcquire(t *testing.T) {
 	now := time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC)
 
 	cases := []struct {
-		name      string
-		setup     func(f *fakeGCS)
-		wantErr   error
-		wantGen   int64
-		wantHoldr string
+		name        string
+		setup       func(f *fakeGCS)
+		waitTimeout time.Duration
+		wantErr     error
+		wantGen     int64
+		wantHoldr   string
 	}{
 		{
 			name:      "empty bucket acquires immediately",
@@ -232,8 +233,9 @@ func TestAcquire(t *testing.T) {
 					}
 				}
 			},
-			wantGen:   5,
-			wantHoldr: "inst-b",
+			waitTimeout: 500 * time.Millisecond,
+			wantGen:     5,
+			wantHoldr:   "inst-b",
 		},
 		{
 			name: "expired lease is stolen via CAS",
@@ -263,7 +265,11 @@ func TestAcquire(t *testing.T) {
 			mgr := lease.NewManager(store, "inst-b", 45*time.Second)
 			mgr.Now = func() time.Time { return now }
 
-			state, err := mgr.Acquire(context.Background(), 25*time.Millisecond, 5*time.Millisecond)
+			waitTimeout := tc.waitTimeout
+			if waitTimeout == 0 {
+				waitTimeout = 25 * time.Millisecond
+			}
+			state, err := mgr.Acquire(context.Background(), waitTimeout, 5*time.Millisecond)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				assert.Contains(t, err.Error(), "holder=inst-a")

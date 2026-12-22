@@ -264,3 +264,41 @@ func TestBuildSweatAutopsyZeroSnapshotDegradation(t *testing.T) {
 	assert.Equal(t, "One leg short.", gotLost.Headline)
 	assert.Equal(t, "Sole killer", gotLost.DecidingLabel)
 }
+
+func TestBuildSweatAutopsyAnchorAndTerminalOnlyDegradation(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)
+
+	wonSlip := db.Slip{ID: 106, Status: db.SlipGraded, Mode: db.SlipModeCoOp, Result: parlay.Won}
+	wonLegs := []db.Leg{
+		{ID: 1, UserID: 10, Selection: "KC -3.5", Odds: +120, Result: parlay.Won},
+		{ID: 2, UserID: 20, Selection: "BUF ML", Odds: +150, Result: parlay.Won},
+	}
+	cashedPair := []db.LiveProbSnapshot{
+		{ID: 1, RecordedAt: t0, ProbBps: 1800, State: string(StateScheduled)},
+		{ID: 2, RecordedAt: t0.Add(3 * time.Hour), ProbBps: 10000, State: string(StateCashed), ClockLabel: "Final"},
+	}
+	gotWon := BuildSweatAutopsy(wonSlip, wonLegs, map[int64]string{10: "Adam", 20: "Ben"}, cashedPair)
+	require.True(t, gotWon.Show)
+	assert.False(t, gotWon.HasSnapshots)
+	assert.False(t, gotWon.HasSwing)
+	assert.Empty(t, gotWon.ExtremeLabel)
+	assert.Zero(t, gotWon.ExtremePct)
+	assert.Equal(t, "Clean cash.", gotWon.Headline)
+
+	lostSlip := db.Slip{ID: 107, Status: db.SlipGraded, Mode: db.SlipModeCoOp, Result: parlay.Lost}
+	lostLegs := []db.Leg{
+		{ID: 1, UserID: 10, Selection: "SF -7", Odds: -150, Result: parlay.Lost},
+	}
+	bustedPair := []db.LiveProbSnapshot{
+		{ID: 1, RecordedAt: t0, ProbBps: 6000, State: string(StateScheduled)},
+		{ID: 2, RecordedAt: t0.Add(3 * time.Hour), ProbBps: 0, State: string(StateBusted), ClockLabel: "Final"},
+	}
+	gotLost := BuildSweatAutopsy(lostSlip, lostLegs, map[int64]string{10: "Adam"}, bustedPair)
+	require.True(t, gotLost.Show)
+	assert.False(t, gotLost.HasSnapshots)
+	assert.False(t, gotLost.HasSwing)
+	assert.Empty(t, gotLost.ExtremeLabel)
+	assert.Zero(t, gotLost.ExtremePct)
+	assert.Equal(t, "One leg short.", gotLost.Headline)
+}

@@ -102,7 +102,7 @@ func hasUsableAutopsySnapshots(snaps []db.LiveProbSnapshot) bool {
 		return false
 	}
 	for _, s := range snaps {
-		if s.State != string(StateScheduled) {
+		if s.State != string(StateScheduled) && !isTerminalSnapshotState(s.State) {
 			return true
 		}
 	}
@@ -119,22 +119,14 @@ func isTerminalSnapshotState(state string) bool {
 }
 
 func populateExtreme(out *SweatAutopsy, snaps []db.LiveProbSnapshot) {
-	// Prefer non-SCHEDULED, non-terminal live snapshots for peak/trough.
+	// Only use non-SCHEDULED, non-terminal live snapshots for peak/trough so
+	// unwatched slips never report pre-game odds or terminal 0%/100% points.
 	var candidates []db.LiveProbSnapshot
 	for _, s := range snaps {
 		if s.State == string(StateScheduled) || isTerminalSnapshotState(s.State) {
 			continue
 		}
 		candidates = append(candidates, s)
-	}
-	// If no LIVE snapshot exists (e.g., only anchor + terminal), fall back to
-	// non-terminal snapshots so we never report a terminal 0% peak or 100% dip.
-	if len(candidates) == 0 {
-		for _, s := range snaps {
-			if !isTerminalSnapshotState(s.State) {
-				candidates = append(candidates, s)
-			}
-		}
 	}
 	if len(candidates) == 0 {
 		return

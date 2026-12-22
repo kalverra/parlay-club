@@ -285,3 +285,7 @@ automated coverage)
 - [x] Add `#recap-share-card` with **Share Recap** on `web/templates/recap.html` and `#slip-autopsy-share-card` with
       **Share Autopsy** on settled slip partials, verifying via handler tests that private wagers and admin controls are
       absent from both capture targets and updating `docs/concepts/slips.md` and `docs/concepts/record-book.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
