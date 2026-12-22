@@ -733,6 +733,16 @@
               hidden
             >Paused &middot; Resume</button>
             <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+            {{if .Slip.ModeBadge}}
+              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+                {{.Slip.ModeBadge}}
+              </span>
+            {{end}}
+            {{if and .Slip.IsVersus .Slip.RulesSummary}}
+              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                {{.Slip.RulesSummary}}
+              </span>
+            {{end}}
             {{if .Slip.ScopeBadge}}
               <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
                 {{.Slip.ScopeBadge}}
@@ -944,6 +954,16 @@
               <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-ink">
                 {{.Slip.Status}}
               </span>
+              {{if .Slip.ModeBadge}}
+                <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+                  {{.Slip.ModeBadge}}
+                </span>
+              {{end}}
+              {{if and .Slip.IsVersus .Slip.RulesSummary}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {{.Slip.RulesSummary}}
+                </span>
+              {{end}}
               {{if .Slip.ScopeBadge}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
                   {{.Slip.ScopeBadge}}
@@ -951,7 +971,7 @@
               {{end}}
             </div>
             <p class="mt-1 text-xs text-ink-muted">
-              {{.Slip.LegCount}} leg{{if ne .Slip.LegCount 1}}s{{end}} &middot; {{.Slip.MemberCount}} member{{if ne .Slip.MemberCount 1}}s{{end}}
+              {{.Slip.LegCount}} leg{{if ne .Slip.LegCount 1}}s{{end}}{{if gt .Slip.MemberCount 1}} &middot; {{.Slip.MemberCount}} members{{end}}
             </p>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
@@ -1158,6 +1178,16 @@
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="truncate font-display text-xl font-semibold">{{.Slip.Name}}</h1>
+            {{if .Slip.ModeBadge}}
+              <span class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium {{.Slip.ModeClass}}" data-mode-badge>
+                {{.Slip.ModeBadge}}
+              </span>
+            {{end}}
+            {{if and .Slip.IsVersus .Slip.RulesSummary}}
+              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                {{.Slip.RulesSummary}}
+              </span>
+            {{end}}
             {{if .Slip.ScopeBadge}}
               <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
                 {{.Slip.ScopeBadge}}
@@ -1409,6 +1439,16 @@
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+              {{if .Slip.ModeBadge}}
+                <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+                  {{.Slip.ModeBadge}}
+                </span>
+              {{end}}
+              {{if and .Slip.IsVersus .Slip.RulesSummary}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {{.Slip.RulesSummary}}
+                </span>
+              {{end}}
               {{if .Slip.ScopeBadge}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
                   {{.Slip.ScopeBadge}}

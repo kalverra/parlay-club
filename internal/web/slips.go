@@ -60,6 +60,17 @@ var ruleErrors = []error{
 	db.ErrSlipGamesRequired,
 	db.ErrGameNotFound,
 	db.ErrLegResultInvalid,
+	db.ErrSlipModeInvalid,
+	db.ErrChanceRuleInvalid,
+	db.ErrChanceBoundsInvalid,
+	ErrVersusNeedsGroup,
+	slips.ErrVersusLocked,
+	slips.ErrVersusOnly,
+	slips.ErrVersusNoVotes,
+	slips.ErrVersusNoManualLock,
+	slips.ErrVersusPricedPickRequired,
+	slips.ErrChanceOutOfRange,
+	slips.ErrTicketChanceOutOfRange,
 }
 
 // slipHandlers serves the Slip tab and the profile screen.
@@ -260,6 +271,12 @@ type SlipView struct {
 	WeekID             int64
 	Name               string
 	ScopeBadge         string
+	DisplayMode        string
+	ModeBadge          string
+	ModeClass          string
+	IsVersus           bool
+	IsSinglePlayer     bool
+	RulesSummary       string
 	Status             string
 	Result             string
 	ProcessOutcome     ProcessOutcomeView
@@ -534,6 +551,11 @@ type SlipCreateView struct {
 	WeekID           int64
 	HasExistingSlips bool
 	Mode             string // "one_off" or "recurring"
+	SlipMode         string // "coop" or "versus"
+	ChanceRule       string // "none", "per_leg", or "ticket"
+	ChanceMinPct     string
+	ChanceMaxPct     string
+	VersusPresets    []VersusPresetOption
 	Name             string
 	SlateScope       string
 	SlateScopes      []SlateScopeOption
@@ -789,6 +811,33 @@ func (h *slipHandlers) createSlip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	slipMode, err := parseSlipMode(r.PostForm.Get("slip_mode"))
+	if err != nil {
+		h.renderCreateError(w, r, user, group, err.Error())
+		return
+	}
+	var rules db.VersusRules
+	if slipMode.IsVersus() {
+		groupMembers, err := h.deps.Store.Members(r.Context(), group.ID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		if len(groupMembers) <= 1 {
+			h.renderCreateError(w, r, user, group, ErrVersusNeedsGroup.Error())
+			return
+		}
+		rules, err = parseVersusFormRules(
+			r.PostForm.Get("chance_rule"),
+			r.PostForm.Get("chance_min_pct"),
+			r.PostForm.Get("chance_max_pct"),
+		)
+		if err != nil {
+			h.renderCreateError(w, r, user, group, err.Error())
+			return
+		}
+	}
+
 	now := h.deps.now()
 	upcoming, err := h.deps.Store.UpcomingWeeks(r.Context(), now)
 	if err != nil {
@@ -797,7 +846,7 @@ func (h *slipHandlers) createSlip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if mode == "recurring" {
-		h.createRecurringFromForm(w, r, user, group, upcoming, legsPerMember, now)
+		h.createRecurringFromForm(w, r, user, group, upcoming, legsPerMember, slipMode, rules, now)
 		return
 	}
 
@@ -837,7 +886,7 @@ func (h *slipHandlers) createSlip(w http.ResponseWriter, r *http.Request) {
 		gameIDs = append(gameIDs, id)
 	}
 
-	created, err := h.deps.Store.CreateSlipWithGames(
+	created, err := h.deps.Store.CreateSlipWithOptions(
 		r.Context(),
 		group.ID,
 		weekID,
@@ -846,7 +895,11 @@ func (h *slipHandlers) createSlip(w http.ResponseWriter, r *http.Request) {
 		db.SlateScopeCustom,
 		legsPerMember,
 		memberIDs,
-		gameIDs,
+		db.SlipCreateOptions{
+			Mode:    slipMode,
+			Rules:   rules,
+			GameIDs: gameIDs,
+		},
 	)
 	if err != nil {
 		if message, ok := fixableMessage(err); ok {
@@ -868,6 +921,8 @@ func (h *slipHandlers) createRecurringFromForm(
 	group db.Group,
 	upcoming []db.Week,
 	legsPerMember int,
+	slipMode db.SlipMode,
+	rules db.VersusRules,
 	now time.Time,
 ) {
 	scope := strings.TrimSpace(r.PostForm.Get("slate_scope"))
@@ -878,12 +933,14 @@ func (h *slipHandlers) createRecurringFromForm(
 		scope = string(db.SlateScopeSundayMain)
 	}
 
-	sched, err := h.deps.Store.CreateGroupSlipSchedule(
+	sched, err := h.deps.Store.CreateGroupSlipScheduleWithOptions(
 		r.Context(),
 		group.ID,
 		r.PostForm.Get("name"),
 		db.SlateScope(scope),
 		legsPerMember,
+		slipMode,
+		rules,
 	)
 	if err != nil {
 		if message, ok := fixableMessage(err); ok {
@@ -2107,6 +2164,14 @@ func (h *slipHandlers) renderCreate(
 		if form.Mode != "" {
 			create.Mode = form.Mode
 		}
+		if form.SlipMode != "" {
+			create.SlipMode = form.SlipMode
+		}
+		if form.ChanceRule != "" {
+			create.ChanceRule = form.ChanceRule
+		}
+		create.ChanceMinPct = form.ChanceMinPct
+		create.ChanceMaxPct = form.ChanceMaxPct
 		create.WeekID = form.WeekID
 		create.Name = form.Name
 		if form.SlateScope != "" {
@@ -2127,6 +2192,9 @@ func (h *slipHandlers) renderCreate(
 		if r.URL.Query().Get("mode") == "recurring" {
 			create.Mode = "recurring"
 		}
+		if r.URL.Query().Get("slip_mode") == "versus" && !create.Solo {
+			create.SlipMode = string(db.SlipModeVersus)
+		}
 		reqScope := r.URL.Query().Get("slate_scope")
 		if reqScope == "" {
 			reqScope = r.URL.Query().Get("scope")
@@ -2135,6 +2203,19 @@ func (h *slipHandlers) renderCreate(
 			create.SlateScope = reqScope
 		}
 	}
+	if create.Solo {
+		create.SlipMode = string(db.SlipModeCoOp)
+		create.ChanceRule = string(db.ChanceRuleNone)
+		create.ChanceMinPct = ""
+		create.ChanceMaxPct = ""
+	}
+	var currentRules db.VersusRules
+	if parsed, err := parseVersusFormRules(create.ChanceRule, create.ChanceMinPct, create.ChanceMaxPct); err == nil {
+		currentRules = parsed
+	} else {
+		currentRules.ChanceRule = db.ChanceRule(create.ChanceRule)
+	}
+	create.VersusPresets = versusPresetOptions(currentRules)
 	create.SlateScopes = defaultSlateScopeOptions(create.SlateScope)
 	if form != nil && form.Error != "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -2181,6 +2262,8 @@ func (h *slipHandlers) createView(
 	view := SlipCreateView{
 		Weeks:         options,
 		Mode:          "one_off",
+		SlipMode:      string(db.SlipModeCoOp),
+		ChanceRule:    string(db.ChanceRuleNone),
 		SlateScope:    string(db.SlateScopeSundayMain),
 		LegsPerMember: slips.DefaultLegsPerMember,
 		Members:       memberOptions,
@@ -2341,6 +2424,10 @@ func (h *slipHandlers) renderCreateError(
 	}
 	form := &SlipCreateView{
 		Mode:            mode,
+		SlipMode:        strings.TrimSpace(r.PostForm.Get("slip_mode")),
+		ChanceRule:      strings.TrimSpace(r.PostForm.Get("chance_rule")),
+		ChanceMinPct:    strings.TrimSpace(r.PostForm.Get("chance_min_pct")),
+		ChanceMaxPct:    strings.TrimSpace(r.PostForm.Get("chance_max_pct")),
 		WeekID:          weekIDFromForm(r),
 		Name:            r.PostForm.Get("name"),
 		SlateScope:      r.PostForm.Get("slate_scope"),
@@ -2394,6 +2481,11 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if err != nil {
 		return SlipPage{}, err
 	}
+	groupMembers, err := h.deps.Store.Members(ctx, slip.GroupID)
+	if err != nil {
+		return SlipPage{}, err
+	}
+	displayMode, rulesSummary := slipModePresentation(slip, len(groupMembers), len(members))
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
 		return SlipPage{}, err
@@ -2559,6 +2651,12 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		WeekID:             slip.WeekID,
 		Name:               slip.Name,
 		ScopeBadge:         scopeBadge(slip),
+		DisplayMode:        string(displayMode),
+		ModeBadge:          displayMode.Label(),
+		ModeClass:          modeBadgeClass(displayMode),
+		IsVersus:           displayMode == slips.DisplayModeVersus,
+		IsSinglePlayer:     displayMode == slips.DisplayModeSinglePlayer,
+		RulesSummary:       rulesSummary,
 		Status:             string(slip.Status),
 		Result:             string(slip.Result),
 		ProcessOutcome:     processOutcome,

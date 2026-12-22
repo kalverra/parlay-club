@@ -46,15 +46,20 @@ type SlipManagePage struct {
 
 // SlipManageView carries the slip summary shown on the Manage slip screen.
 type SlipManageView struct {
-	ID            int64
-	GroupID       int64
-	Name          string
-	Status        string
-	ScopeLabel    string
-	LegsPerMember int
-	MemberCount   int
-	TotalLegCount int
-	IsRecurring   bool
+	ID             int64
+	GroupID        int64
+	Name           string
+	Status         string
+	ScopeLabel     string
+	ModeBadge      string
+	ModeClass      string
+	IsVersus       bool
+	IsSinglePlayer bool
+	RulesSummary   string
+	LegsPerMember  int
+	MemberCount    int
+	TotalLegCount  int
+	IsRecurring    bool
 }
 
 // ManageMemberOption is one group member checkbox on the Manage slip screen.
@@ -493,19 +498,29 @@ func (h *slipHandlers) buildManageSlipPage(
 	}
 
 	page := h.pageForGroup(r, "Manage "+slip.Name, slip.GroupID)
+	displayMode := slips.EffectiveDisplayMode(slip, len(groupMembers), len(members))
+	var rulesSummary string
+	if slip.Mode.IsVersus() {
+		rulesSummary = slips.VersusRuleSummary(slip.Rules)
+	}
 
 	return SlipManagePage{
 		Page: page,
 		Slip: SlipManageView{
-			ID:            slip.ID,
-			GroupID:       slip.GroupID,
-			Name:          slip.Name,
-			Status:        string(slip.Status),
-			ScopeLabel:    slip.SlateScope.Label(),
-			LegsPerMember: slip.LegsPerMember,
-			MemberCount:   len(members),
-			TotalLegCount: len(legs),
-			IsRecurring:   impact.IsRecurring,
+			ID:             slip.ID,
+			GroupID:        slip.GroupID,
+			Name:           slip.Name,
+			Status:         string(slip.Status),
+			ScopeLabel:     slip.SlateScope.Label(),
+			ModeBadge:      displayMode.Label(),
+			ModeClass:      modeBadgeClass(displayMode),
+			IsVersus:       displayMode == slips.DisplayModeVersus,
+			IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
+			RulesSummary:   rulesSummary,
+			LegsPerMember:  slip.LegsPerMember,
+			MemberCount:    len(members),
+			TotalLegCount:  len(legs),
+			IsRecurring:    impact.IsRecurring,
 		},
 		Impact:              impact,
 		Name:                name,

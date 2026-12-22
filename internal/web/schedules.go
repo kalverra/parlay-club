@@ -68,25 +68,73 @@ type scheduleInput struct {
 	Name          string
 	SlateScope    db.SlateScope
 	LegsPerMember int
+	Mode          db.SlipMode
+	HasMode       bool
+	ChanceRule    db.ChanceRule
+	HasChanceRule bool
+	MinPct        *int
+	HasMinPct     bool
+	MaxPct        *int
+	HasMaxPct     bool
 }
 
 func decodeScheduleInput(w http.ResponseWriter, r *http.Request) (scheduleInput, bool) {
 	var input scheduleInput
 	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		var payload struct {
-			Name          string `json:"name"`
-			SlateScope    string `json:"slate_scope"`
-			LegsPerMember int    `json:"legs_per_member"`
+			Name          string  `json:"name"`
+			SlateScope    string  `json:"slate_scope"`
+			LegsPerMember int     `json:"legs_per_member"`
+			Mode          *string `json:"mode"`
+			ChanceRule    *string `json:"chance_rule"`
+			ChanceMinPct  *int    `json:"chance_min_pct"`
+			ChanceMaxPct  *int    `json:"chance_max_pct"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxFormBytes)).
-			Decode(&payload); err != nil &&
-			!errors.Is(err, io.EOF) {
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxFormBytes))
+		if err != nil {
 			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
 			return scheduleInput{}, false
+		}
+		if len(strings.TrimSpace(string(raw))) > 0 {
+			if err := json.Unmarshal(raw, &payload); err != nil {
+				http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+				return scheduleInput{}, false
+			}
+			var rawKeys map[string]json.RawMessage
+			_ = json.Unmarshal(raw, &rawKeys)
+			if _, ok := rawKeys["chance_min_pct"]; ok {
+				input.HasMinPct = true
+				input.MinPct = payload.ChanceMinPct
+			}
+			if _, ok := rawKeys["chance_max_pct"]; ok {
+				input.HasMaxPct = true
+				input.MaxPct = payload.ChanceMaxPct
+			}
 		}
 		input.Name = payload.Name
 		input.SlateScope = db.SlateScope(payload.SlateScope)
 		input.LegsPerMember = payload.LegsPerMember
+		if payload.Mode != nil {
+			mode, err := parseSlipMode(*payload.Mode)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+				return scheduleInput{}, false
+			}
+			input.Mode = mode
+			input.HasMode = true
+		}
+		if payload.ChanceRule != nil {
+			rule := db.ChanceRule(strings.ToLower(strings.TrimSpace(*payload.ChanceRule)))
+			if rule == "" {
+				rule = db.ChanceRuleNone
+			}
+			if !rule.Valid() {
+				http.Error(w, db.ErrChanceRuleInvalid.Error(), http.StatusUnprocessableEntity)
+				return scheduleInput{}, false
+			}
+			input.ChanceRule = rule
+			input.HasChanceRule = true
+		}
 		return input, true
 	}
 
@@ -103,6 +151,45 @@ func decodeScheduleInput(w http.ResponseWriter, r *http.Request) (scheduleInput,
 			return scheduleInput{}, false
 		}
 		input.LegsPerMember = parsed
+	}
+	if r.PostForm.Has("mode") {
+		mode, err := parseSlipMode(r.PostForm.Get("mode"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return scheduleInput{}, false
+		}
+		input.Mode = mode
+		input.HasMode = true
+	}
+	if r.PostForm.Has("chance_rule") {
+		rule := db.ChanceRule(strings.ToLower(strings.TrimSpace(r.PostForm.Get("chance_rule"))))
+		if rule == "" {
+			rule = db.ChanceRuleNone
+		}
+		if !rule.Valid() {
+			http.Error(w, db.ErrChanceRuleInvalid.Error(), http.StatusUnprocessableEntity)
+			return scheduleInput{}, false
+		}
+		input.ChanceRule = rule
+		input.HasChanceRule = true
+	}
+	if r.PostForm.Has("chance_min_pct") {
+		minPct, err := parseOptionalPctPtr(r.PostForm.Get("chance_min_pct"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return scheduleInput{}, false
+		}
+		input.MinPct = minPct
+		input.HasMinPct = true
+	}
+	if r.PostForm.Has("chance_max_pct") {
+		maxPct, err := parseOptionalPctPtr(r.PostForm.Get("chance_max_pct"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			return scheduleInput{}, false
+		}
+		input.MaxPct = maxPct
+		input.HasMaxPct = true
 	}
 	return input, true
 }
@@ -143,12 +230,43 @@ func (h *slipHandlers) createSchedule(w http.ResponseWriter, r *http.Request) {
 		input.LegsPerMember = slips.DefaultLegsPerMember
 	}
 
-	sched, err := h.deps.Store.CreateGroupSlipSchedule(
+	mode := db.SlipModeCoOp
+	if input.HasMode {
+		mode = input.Mode
+	}
+	var rules db.VersusRules
+	if mode.IsVersus() {
+		groupMembers, err := h.deps.Store.Members(r.Context(), groupID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		if len(groupMembers) <= 1 {
+			h.respondError(w, ErrVersusNeedsGroup)
+			return
+		}
+		rules = db.VersusRules{
+			ChanceRule: input.ChanceRule,
+			MinPct:     input.MinPct,
+			MaxPct:     input.MaxPct,
+		}
+		if rules.ChanceRule == "" {
+			rules.ChanceRule = db.ChanceRuleNone
+		}
+		if err := rules.Validate(); err != nil {
+			h.respondError(w, err)
+			return
+		}
+	}
+
+	sched, err := h.deps.Store.CreateGroupSlipScheduleWithOptions(
 		r.Context(),
 		groupID,
 		input.Name,
 		input.SlateScope,
 		input.LegsPerMember,
+		mode,
+		rules,
 	)
 	if err != nil {
 		h.respondError(w, err)
@@ -291,7 +409,44 @@ func (h *slipHandlers) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		legsPerMember = sched.LegsPerMember
 	}
 
-	updated, err := h.deps.Store.UpdateGroupSlipSchedule(r.Context(), sched.ID, name, slateScope, legsPerMember)
+	mode := sched.Mode
+	if input.HasMode {
+		mode = input.Mode
+	}
+	rules := sched.Rules
+	if input.HasChanceRule {
+		rules.ChanceRule = input.ChanceRule
+	}
+	if input.HasMinPct {
+		rules.MinPct = input.MinPct
+	}
+	if input.HasMaxPct {
+		rules.MaxPct = input.MaxPct
+	}
+	if mode.IsVersus() {
+		groupMembers, err := h.deps.Store.Members(r.Context(), sched.GroupID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		if len(groupMembers) <= 1 {
+			h.respondError(w, ErrVersusNeedsGroup)
+			return
+		}
+		if rules.ChanceRule == "" {
+			rules.ChanceRule = db.ChanceRuleNone
+		}
+		if err := rules.Validate(); err != nil {
+			h.respondError(w, err)
+			return
+		}
+	} else {
+		rules = db.VersusRules{ChanceRule: db.ChanceRuleNone}
+	}
+
+	updated, err := h.deps.Store.UpdateGroupSlipScheduleWithOptions(
+		r.Context(), sched.ID, name, slateScope, legsPerMember, mode, rules,
+	)
 	if err != nil {
 		h.respondError(w, err)
 		return

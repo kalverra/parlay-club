@@ -35,6 +35,11 @@ type ScheduleView struct {
 	Name          string
 	SlateScope    db.SlateScope
 	ScopeBadge    string
+	Mode          db.SlipMode
+	ModeBadge     string
+	ModeClass     string
+	IsVersus      bool
+	RulesSummary  string
 	LegsPerMember int
 	IsActive      bool
 }
@@ -72,21 +77,26 @@ type PickEmOverviewCard struct {
 // SpotlightSlipCard is an active or upcoming slip featured in the group
 // overview hero.
 type SpotlightSlipCard struct {
-	ID          int64
-	Name        string
-	WeekLabel   string
-	ScopeBadge  string
-	NextStep    string
-	Step        slips.Step
-	Deadline    *DeadlineView
-	MemberCount int
-	PicksCount  int
-	TotalPicks  int
-	PlacedCount int
-	Progress    string
-	Live        SlipLiveView
-	ActionLabel string
-	ActionHref  string
+	ID             int64
+	Name           string
+	WeekLabel      string
+	ScopeBadge     string
+	ModeBadge      string
+	ModeClass      string
+	IsVersus       bool
+	IsSinglePlayer bool
+	RulesSummary   string
+	NextStep       string
+	Step           slips.Step
+	Deadline       *DeadlineView
+	MemberCount    int
+	PicksCount     int
+	TotalPicks     int
+	PlacedCount    int
+	Progress       string
+	Live           SlipLiveView
+	ActionLabel    string
+	ActionHref     string
 }
 
 // GroupRecordSnapshot is the compact 3-metric record summary on the group
@@ -105,13 +115,17 @@ type GroupRecordSnapshot struct {
 // RecentSlipCard is one completed or closed slip in the group overview's
 // recent slips list.
 type RecentSlipCard struct {
-	ID          int64
-	Name        string
-	WeekLabel   string
-	ScopeBadge  string
-	ResultLabel string
-	ResultTone  string
-	Href        string
+	ID             int64
+	Name           string
+	WeekLabel      string
+	ScopeBadge     string
+	ModeBadge      string
+	ModeClass      string
+	IsVersus       bool
+	IsSinglePlayer bool
+	ResultLabel    string
+	ResultTone     string
+	Href           string
 }
 
 // isSpotlightSlip reports whether a slip in the current or upcoming week
@@ -177,7 +191,12 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		if next.Deadline != nil {
 			deadline = newDeadlineView(in.WeekGames, *next.Deadline)
 		}
-		placedCount, progressSummary := slipProgressSummary(ws.Members, ws.Legs, ws.Slip.LegsPerMember)
+		displayMode := slips.EffectiveDisplayMode(ws.Slip, len(in.GroupMembers), len(ws.Members))
+		var rulesSummary string
+		if ws.Slip.Mode.IsVersus() {
+			rulesSummary = slips.VersusRuleSummary(ws.Slip.Rules)
+		}
+		placedCount, progressSummary := slipProgressSummary(displayMode, ws.Members, ws.Legs, ws.Slip.LegsPerMember)
 		slipEval := progress.EvaluateSlipFromGames(ws.Legs, in.WeekGames, fairResolver.ForLegs(ws.Legs))
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
@@ -192,21 +211,26 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		spotlightIDs[ws.Slip.ID] = true
 		spotlightItems = append(spotlightItems, spotlightItem{
 			card: SpotlightSlipCard{
-				ID:          ws.Slip.ID,
-				Name:        ws.Slip.Name,
-				WeekLabel:   weekLabel(ws.Week),
-				ScopeBadge:  scopeBadge(ws.Slip),
-				NextStep:    next.Label(),
-				Step:        next.Step,
-				Deadline:    deadline,
-				MemberCount: len(ws.Members),
-				PicksCount:  len(ws.Legs),
-				TotalPicks:  len(ws.Members) * ws.Slip.LegsPerMember,
-				PlacedCount: placedCount,
-				Progress:    progressSummary,
-				Live:        slipLiveView(slipEval.Slip, false),
-				ActionLabel: actionLabel,
-				ActionHref:  actionHref,
+				ID:             ws.Slip.ID,
+				Name:           ws.Slip.Name,
+				WeekLabel:      weekLabel(ws.Week),
+				ScopeBadge:     scopeBadge(ws.Slip),
+				ModeBadge:      displayMode.Label(),
+				ModeClass:      modeBadgeClass(displayMode),
+				IsVersus:       displayMode == slips.DisplayModeVersus,
+				IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
+				RulesSummary:   rulesSummary,
+				NextStep:       next.Label(),
+				Step:           next.Step,
+				Deadline:       deadline,
+				MemberCount:    len(ws.Members),
+				PicksCount:     len(ws.Legs),
+				TotalPicks:     len(ws.Members) * ws.Slip.LegsPerMember,
+				PlacedCount:    placedCount,
+				Progress:       progressSummary,
+				Live:           slipLiveView(slipEval.Slip, false),
+				ActionLabel:    actionLabel,
+				ActionHref:     actionHref,
 			},
 			next: next,
 		})
@@ -233,14 +257,19 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			continue
 		}
 		label, tone := recentSlipResult(row.Slip)
+		displayMode := slips.EffectiveDisplayMode(row.Slip, len(in.GroupMembers), len(in.GroupMembers))
 		recent = append(recent, RecentSlipCard{
-			ID:          row.Slip.ID,
-			Name:        row.Slip.Name,
-			WeekLabel:   weekLabel(row.Week),
-			ScopeBadge:  scopeBadge(row.Slip),
-			ResultLabel: label,
-			ResultTone:  tone,
-			Href:        fmt.Sprintf("/slips/%d", row.Slip.ID),
+			ID:             row.Slip.ID,
+			Name:           row.Slip.Name,
+			WeekLabel:      weekLabel(row.Week),
+			ScopeBadge:     scopeBadge(row.Slip),
+			ModeBadge:      displayMode.Label(),
+			ModeClass:      modeBadgeClass(displayMode),
+			IsVersus:       displayMode == slips.DisplayModeVersus,
+			IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
+			ResultLabel:    label,
+			ResultTone:     tone,
+			Href:           fmt.Sprintf("/slips/%d", row.Slip.ID),
 		})
 		if len(recent) >= recentSlipsLimit {
 			break
@@ -266,7 +295,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		PickEm:        buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
 		Record:        buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
 		RecentSlips:   recent,
-		Schedules:     buildScheduleViews(in.Schedules),
+		Schedules:     buildScheduleViews(in.Schedules, len(in.GroupMembers)),
 		Members:       members,
 	}
 }
@@ -349,11 +378,19 @@ func recentSlipResult(slip db.Slip) (label, tone string) {
 	}
 }
 
-func slipProgressSummary(members []db.SlipMember, legs []db.Leg, legsPerMember int) (placedCount int, progress string) {
+func slipProgressSummary(
+	displayMode slips.DisplayMode,
+	members []db.SlipMember,
+	legs []db.Leg,
+	legsPerMember int,
+) (placedCount int, progress string) {
 	for _, m := range members {
 		if m.PlacedAt != nil {
 			placedCount++
 		}
+	}
+	if displayMode == slips.DisplayModeSinglePlayer {
+		return placedCount, fmt.Sprintf("Solo · %d/%d picks", len(legs), len(members)*legsPerMember)
 	}
 	memberLabel := fmt.Sprintf("%d members", len(members))
 	if len(members) == 1 {
@@ -362,14 +399,28 @@ func slipProgressSummary(members []db.SlipMember, legs []db.Leg, legsPerMember i
 	return placedCount, fmt.Sprintf("%s · %d/%d picks", memberLabel, len(legs), len(members)*legsPerMember)
 }
 
-func buildScheduleViews(schedules []db.GroupSlipSchedule) []ScheduleView {
+func buildScheduleViews(schedules []db.GroupSlipSchedule, groupMemberCount int) []ScheduleView {
 	views := make([]ScheduleView, 0, len(schedules))
 	for _, s := range schedules {
+		displayMode := slips.EffectiveDisplayMode(
+			db.Slip{Mode: s.Mode, Rules: s.Rules},
+			groupMemberCount,
+			groupMemberCount,
+		)
+		var rulesSummary string
+		if s.Mode.IsVersus() {
+			rulesSummary = slips.VersusRuleSummary(s.Rules)
+		}
 		views = append(views, ScheduleView{
 			ID:            s.ID,
 			Name:          s.Name,
 			SlateScope:    s.SlateScope,
 			ScopeBadge:    s.SlateScope.Label(),
+			Mode:          s.Mode,
+			ModeBadge:     displayMode.Label(),
+			ModeClass:     modeBadgeClass(displayMode),
+			IsVersus:      displayMode == slips.DisplayModeVersus,
+			RulesSummary:  rulesSummary,
 			LegsPerMember: s.LegsPerMember,
 			IsActive:      s.IsActive,
 		})

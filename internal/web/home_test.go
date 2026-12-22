@@ -321,7 +321,7 @@ func TestGroupWeekRendersMultiSlipViewWhenMultipleSlipsExist(t *testing.T) {
 	assert.Contains(t, body, "+ New slip")
 	assert.Contains(t, body, fmt.Sprintf(`/slips/new?week=%d`, fixture.week.ID))
 	assert.Contains(t, body, "Pick 2 more")
-	assert.Contains(t, body, "1 member · 0/2 picks")
+	assert.Contains(t, body, "Solo · 0/2 picks")
 	assert.Contains(t, body, thuKick.Format(time.RFC3339))
 	assert.Equal(t, []int64{fixture.second.ID}, fixture.selections)
 }

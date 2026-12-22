@@ -23,9 +23,17 @@
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <a href="/slips/{{.ID}}" class="truncate text-base font-semibold text-ink hover:underline">{{.Name}}</a>
+                <span class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium {{.ModeClass}}" data-mode-badge>
+                  {{.ModeBadge}}
+                </span>
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
                   {{.ScopeBadge}}
                 </span>
+                {{if and .IsVersus .RulesSummary}}
+                  <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                    {{.RulesSummary}}
+                  </span>
+                {{end}}
               </div>
               <p class="text-xs text-ink-muted">{{.Progress}}</p>
             </div>
@@ -164,8 +172,11 @@
               class="ui-card flex items-center justify-between gap-3 p-3.5 transition hover:border-line-strong hover:bg-surface-2"
             >
               <div class="min-w-0 space-y-0.5">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
                   <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
+                  <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.ModeClass}}" data-mode-badge>
+                    {{.ModeBadge}}
+                  </span>
                   <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
                     {{.ScopeBadge}}
                   </span>
@@ -209,11 +220,19 @@
         {{range .Schedules}}
           <li class="ui-card space-y-3 p-4">
             <div class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2 min-w-0">
+              <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="truncate text-sm font-semibold">{{.Name}}</span>
+                <span class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium {{.ModeClass}}" data-mode-badge>
+                  {{.ModeBadge}}
+                </span>
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
                   {{.ScopeBadge}}
                 </span>
+                {{if and .IsVersus .RulesSummary}}
+                  <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                    {{.RulesSummary}}
+                  </span>
+                {{end}}
               </div>
               <form hx-post="/groups/{{$.Group.ID}}/schedules/{{.ID}}/active" hx-swap="none">
                 <input type="hidden" name="active" value="{{if .IsActive}}false{{else}}true{{end}}">

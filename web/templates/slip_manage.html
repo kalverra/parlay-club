@@ -5,7 +5,17 @@
       &larr; Back to slip
     </a>
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-xl font-semibold text-ink">Manage {{.Slip.Name}}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-xl font-semibold text-ink">Manage {{.Slip.Name}}</h1>
+        <span class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium {{.Slip.ModeClass}}" data-mode-badge>
+          {{.Slip.ModeBadge}}
+        </span>
+        {{if and .Slip.IsVersus .Slip.RulesSummary}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+            {{.Slip.RulesSummary}}
+          </span>
+        {{end}}
+      </div>
       <span class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink-muted">
         {{.Slip.Status}}
       </span>

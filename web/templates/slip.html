@@ -64,6 +64,95 @@
             class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
           >
         </label>
+        {{if not .Create.Solo}}
+          <div class="space-y-2">
+            <span class="block text-sm text-ink">Slip mode</span>
+            <input type="hidden" name="slip_mode" value="{{if eq .Create.SlipMode "versus"}}versus{{else}}coop{{end}}" data-slip-play-mode-input>
+            <div class="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1" role="group" aria-label="Slip mode">
+              <button
+                type="button"
+                data-slip-play-mode-btn="coop"
+                aria-pressed="{{if ne .Create.SlipMode "versus"}}true{{else}}false{{end}}"
+                class="rounded-md px-3 py-1.5 text-sm font-medium {{if ne .Create.SlipMode "versus"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+              >
+                Co-Op
+              </button>
+              <button
+                type="button"
+                data-slip-play-mode-btn="versus"
+                aria-pressed="{{if eq .Create.SlipMode "versus"}}true{{else}}false{{end}}"
+                class="rounded-md px-3 py-1.5 text-sm font-medium {{if eq .Create.SlipMode "versus"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+              >
+                Versus
+              </button>
+            </div>
+            <p class="text-xs text-ink-muted">
+              Co-Op builds one shared parlay. Versus pits every member&rsquo;s ticket against each other and The House.
+            </p>
+          </div>
+
+          <fieldset
+            class="space-y-3 rounded-lg border border-line bg-surface-2/60 p-3"{{if ne .Create.SlipMode "versus"}} hidden{{end}}
+            data-slip-versus-panel
+          >
+            <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Versus rules</legend>
+            <div class="flex flex-wrap gap-1.5" role="group" aria-label="Versus rule presets">
+              {{range .Create.VersusPresets}}
+                <button
+                  type="button"
+                  data-versus-preset-btn
+                  data-chance-rule="{{.ChanceRule}}"
+                  data-chance-min="{{.MinPct}}"
+                  data-chance-max="{{.MaxPct}}"
+                  aria-pressed="{{if .Active}}true{{else}}false{{end}}"
+                  class="rounded-full border px-2.5 py-1 text-xs font-medium {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-accent hover:text-ink{{end}}"
+                >
+                  {{.Name}} &middot; {{.Description}}
+                </button>
+              {{end}}
+            </div>
+            <label class="block text-sm text-ink">
+              Hit chance rule
+              <select
+                name="chance_rule"
+                data-versus-rule-select
+                class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-ink"
+              >
+                <option value="none"{{if or (eq .Create.ChanceRule "") (eq .Create.ChanceRule "none")}} selected{{end}}>Open (no limit)</option>
+                <option value="per_leg"{{if eq .Create.ChanceRule "per_leg"}} selected{{end}}>Per leg %</option>
+                <option value="ticket"{{if eq .Create.ChanceRule "ticket"}} selected{{end}}>Whole ticket %</option>
+              </select>
+            </label>
+            <div class="grid grid-cols-2 gap-3"{{if or (eq .Create.ChanceRule "") (eq .Create.ChanceRule "none")}} hidden{{end}} data-versus-bounds>
+              <label class="block text-xs font-medium text-ink">
+                Min Hit chance %
+                <input
+                  type="number"
+                  name="chance_min_pct"
+                  min="1"
+                  max="99"
+                  placeholder="Any"
+                  value="{{.Create.ChanceMinPct}}"
+                  data-versus-min-input
+                  class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink"
+                >
+              </label>
+              <label class="block text-xs font-medium text-ink">
+                Max Hit chance %
+                <input
+                  type="number"
+                  name="chance_max_pct"
+                  min="1"
+                  max="99"
+                  placeholder="Any"
+                  value="{{.Create.ChanceMaxPct}}"
+                  data-versus-max-input
+                  class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink"
+                >
+              </label>
+            </div>
+          </fieldset>
+        {{end}}
         <label class="block text-sm text-ink">
           Legs per member
           <input

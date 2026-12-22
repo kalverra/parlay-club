@@ -2108,6 +2108,69 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const playModeBtn = target.closest("[data-slip-play-mode-btn]");
+  if (playModeBtn) {
+    const form = playModeBtn.closest("[data-slip-create-form]");
+    if (!form) {
+      return;
+    }
+    const slipMode = playModeBtn.getAttribute("data-slip-play-mode-btn");
+    const input = form.querySelector("[data-slip-play-mode-input]");
+    if (input && slipMode) {
+      input.value = slipMode;
+    }
+    for (const btn of form.querySelectorAll("[data-slip-play-mode-btn]")) {
+      const active = btn.getAttribute("data-slip-play-mode-btn") === slipMode;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.classList.toggle("bg-accent", active);
+      btn.classList.toggle("text-accent-ink", active);
+      btn.classList.toggle("text-ink-muted", !active);
+    }
+    const versusPanel = form.querySelector("[data-slip-versus-panel]");
+    if (versusPanel) {
+      versusPanel.hidden = slipMode !== "versus";
+    }
+    return;
+  }
+
+  const presetBtn = target.closest("[data-versus-preset-btn]");
+  if (presetBtn) {
+    const form = presetBtn.closest("[data-slip-create-form]");
+    if (!form) {
+      return;
+    }
+    const rule = presetBtn.getAttribute("data-chance-rule") || "none";
+    const minVal = presetBtn.getAttribute("data-chance-min") || "";
+    const maxVal = presetBtn.getAttribute("data-chance-max") || "";
+    const ruleSelect = form.querySelector("[data-versus-rule-select]");
+    const minInput = form.querySelector("[data-versus-min-input]");
+    const maxInput = form.querySelector("[data-versus-max-input]");
+    const bounds = form.querySelector("[data-versus-bounds]");
+    if (ruleSelect) {
+      ruleSelect.value = rule;
+    }
+    if (minInput) {
+      minInput.value = minVal;
+    }
+    if (maxInput) {
+      maxInput.value = maxVal;
+    }
+    if (bounds) {
+      bounds.hidden = rule === "none";
+    }
+    for (const btn of form.querySelectorAll("[data-versus-preset-btn]")) {
+      const active = btn === presetBtn;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.classList.toggle("border-accent", active);
+      btn.classList.toggle("bg-accent-soft", active);
+      btn.classList.toggle("text-ink", active);
+      btn.classList.toggle("border-line-strong", !active);
+      btn.classList.toggle("bg-surface", !active);
+      btn.classList.toggle("text-ink-muted", !active);
+    }
+    return;
+  }
+
   const modeBtn = target.closest("[data-slip-mode-btn]");
   if (modeBtn) {
     const form = modeBtn.closest("[data-slip-create-form]");
@@ -2175,6 +2238,18 @@ document.addEventListener("click", (event) => {
       input.value = boostPresetBtn.getAttribute("data-boost-preset") || "0";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
+  }
+});
+
+document.addEventListener("change", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || !target.matches("[data-versus-rule-select]")) {
+    return;
+  }
+  const form = target.closest("[data-slip-create-form]");
+  const bounds = form && form.querySelector("[data-versus-bounds]");
+  if (bounds) {
+    bounds.hidden = target.value === "none";
   }
 });
 

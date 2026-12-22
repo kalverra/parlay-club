@@ -429,7 +429,7 @@ progress.)
 Risk: medium (Touches shared slip-creation, schedule, and pick-board handlers and templates; handler tests verify HTML
 and rule enforcement while phone-first layout density relies partially on visual check.)
 
-- [ ] Wire `mode`, `chance_rule`, `chance_min_pct`, and `chance_max_pct` (with one-tap rule presets) into slip creation
+- [x] Wire `mode`, `chance_rule`, `chance_min_pct`, and `chance_max_pct` (with one-tap rule presets) into slip creation
       (`internal/web/slips.go`, `web/templates/slip_manage.html` / new-slip form) and recurring schedules
       (`internal/web/schedules.go`, `web/templates/week.html`), hiding the Versus option for 1-person groups, and render
       automatic `Single-Player`, `Co-Op`, and `Versus` badges and streamlined Single-Player copy across week cards and
