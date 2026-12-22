@@ -1,6 +1,7 @@
 package record_test
 
 import (
+	"fmt"
 	"math"
 	"testing"
 	"time"
@@ -14,7 +15,9 @@ import (
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/pickem"
 	"github.com/kalverra/parlay-club/internal/record"
+	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 func makeSlipEntry(
@@ -298,4 +301,311 @@ func TestServiceLoadSeasonExposesUnitsPLOnSlipEntry(t *testing.T) {
 	assert.InDelta(t, report.Book.UnitsPL, report.Slips[0].UnitsPL, 1e-9)
 	assert.InDelta(t, 2.0, report.Slips[0].UnitsPL, 1e-9)
 	assert.Equal(t, 0, report.Slips[0].ParlayScore)
+}
+
+func TestBuildVersusTrend(t *testing.T) {
+	t.Parallel()
+
+	makeVersus := func(id int64, weekNum int, name, winner string, cashers int, houseWon bool) record.VersusSlipEntry {
+		return record.VersusSlipEntry{
+			Slip: db.Slip{
+				ID:        id,
+				Name:      name,
+				Mode:      db.SlipModeVersus,
+				Status:    db.SlipGraded,
+				CreatedAt: time.Date(2025, 9, 1+weekNum, 17, 0, 0, 0, time.UTC),
+			},
+			Week: db.Week{
+				Season:     2025,
+				SeasonType: nflverse.SeasonTypeRegular,
+				WeekNum:    weekNum,
+			},
+			WinnerName:    winner,
+			WinnerIsHouse: houseWon,
+			CasherCount:   cashers,
+			HouseWon:      houseWon,
+		}
+	}
+
+	t.Run("suppresses fewer than two graded matches", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, record.BuildVersusTrend(nil).Show)
+		assert.False(t, record.BuildVersusTrend([]record.VersusSlipEntry{
+			makeVersus(1, 1, "Only Match", "Ada", 1, false),
+		}).Show)
+	})
+
+	t.Run("accumulates club vs house score chronologically with zero line", func(t *testing.T) {
+		t.Parallel()
+		// Newest-first like VersusBook.Slips.
+		entries := []record.VersusSlipEntry{
+			makeVersus(4, 4, "Match 4", "Ben", 1, false),      // +1 -> cum +1
+			makeVersus(3, 3, "Match 3", "Push", 0, false),     //  0 -> cum  0
+			makeVersus(2, 2, "Match 2", "The House", 0, true), // -1 -> cum  0
+			makeVersus(1, 1, "Match 1", "Ada", 2, false),      // +1 -> cum +1
+		}
+
+		chart := record.BuildVersusTrend(entries)
+		require.True(t, chart.Show)
+		assert.Equal(t, "0 0 320 124", chart.ViewBox)
+		assert.True(t, chart.HasZeroLine)
+		assert.Equal(t, "Wk 1", chart.StartLabel)
+		assert.Equal(t, "Wk 4", chart.EndLabel)
+		assert.Contains(t, chart.PathD, " C ")
+		assert.Contains(t, chart.AreaPathD, " Z")
+		require.Len(t, chart.Points, 4)
+
+		assert.Equal(t, "/slips/1", chart.Points[0].Href)
+		assert.Equal(t, "positive", chart.Points[0].Tone)
+		assert.Contains(t, chart.Points[0].Subtitle, "Ada won (2 cashed) · cum +1")
+		assert.Less(t, chart.Points[0].Y, chart.ZeroY)
+
+		assert.Equal(t, "/slips/2", chart.Points[1].Href)
+		assert.Equal(t, "danger", chart.Points[1].Tone)
+		assert.Contains(t, chart.Points[1].Subtitle, "The House won (0 cashed) · cum 0")
+		assert.InDelta(t, chart.ZeroY, chart.Points[1].Y, 0.2)
+
+		assert.Equal(t, "/slips/3", chart.Points[2].Href)
+		assert.Equal(t, "neutral", chart.Points[2].Tone)
+		assert.Contains(t, chart.Points[2].Subtitle, "Push (0 cashed) · cum 0")
+
+		assert.Equal(t, "/slips/4", chart.Points[3].Href)
+		assert.Equal(t, "positive", chart.Points[3].Tone)
+		// GroupBeatsHouse (2) - HouseWins (1) = +1.
+		assert.Contains(t, chart.Points[3].Subtitle, "cum +1")
+	})
+}
+
+func TestBuildPickEmTrend(t *testing.T) {
+	t.Parallel()
+
+	f := func(v float64) *float64 { return &v }
+	makeWeek := func(weekNum, wins, losses, pushes int, pct *float64, top ...string) pickem.WeekRow {
+		return pickem.WeekRow{
+			Week: db.Week{
+				Season:     2025,
+				SeasonType: nflverse.SeasonTypeRegular,
+				WeekNum:    weekNum,
+			},
+			Label: fmt.Sprintf("Week %d", weekNum),
+			Totals: pickem.Totals{
+				Wins:    wins,
+				Losses:  losses,
+				Pushes:  pushes,
+				Decided: wins + losses,
+				WinPct:  pct,
+			},
+			TopPickers: top,
+		}
+	}
+
+	t.Run("suppresses fewer than two graded weeks", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, record.BuildPickEmTrend(nil).Show)
+		assert.False(t, record.BuildPickEmTrend([]pickem.WeekRow{
+			makeWeek(1, 5, 3, 0, f(62.5), "Ada"),
+			makeWeek(2, 0, 0, 1, nil),
+		}).Show)
+	})
+
+	t.Run("plots weekly win pct chronologically with 50% reference line", func(t *testing.T) {
+		t.Parallel()
+		// Newest-first like pickem.Record.WeeklyRows.
+		weeks := []pickem.WeekRow{
+			makeWeek(3, 6, 2, 1, f(75), "Ada", "Ben"),
+			makeWeek(2, 4, 4, 0, f(50), "Ben"),
+			makeWeek(1, 2, 6, 0, f(25), "Ada"),
+		}
+
+		chart := record.BuildPickEmTrend(weeks)
+		require.True(t, chart.Show)
+		assert.Equal(t, "0 0 320 124", chart.ViewBox)
+		assert.True(t, chart.HasZeroLine)
+		assert.Equal(t, "0%", chart.YMinLabel)
+		assert.Equal(t, "100%", chart.YMaxLabel)
+		assert.Equal(t, "Wk 1", chart.StartLabel)
+		assert.Equal(t, "Wk 3", chart.EndLabel)
+		// Midpoint of plot area [14, 102] is 58.
+		assert.InDelta(t, 58.0, chart.ZeroY, 0.2)
+		require.Len(t, chart.Points, 3)
+
+		assert.Equal(t, "danger", chart.Points[0].Tone)
+		assert.Greater(t, chart.Points[0].Y, chart.ZeroY)
+		assert.Contains(t, chart.Points[0].Subtitle, "25% (2-6) · Top: Ada")
+
+		assert.Equal(t, "neutral", chart.Points[1].Tone)
+		assert.InDelta(t, chart.ZeroY, chart.Points[1].Y, 0.2)
+		assert.Contains(t, chart.Points[1].Subtitle, "50% (4-4) · Top: Ben")
+
+		assert.Equal(t, "positive", chart.Points[2].Tone)
+		assert.Less(t, chart.Points[2].Y, chart.ZeroY)
+		assert.Contains(t, chart.Points[2].Subtitle, "75% (6-2-1) · Top: Ada, Ben")
+	})
+}
+
+func TestBuildMemberTrend(t *testing.T) {
+	t.Parallel()
+
+	f := func(v float64) *float64 { return &v }
+
+	t.Run("suppresses unknown mode and enforces mode isolation", func(t *testing.T) {
+		t.Parallel()
+		bets := []record.MemberBet{
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1},
+				Slip: db.Slip{ID: 1},
+				Leg:  db.Leg{ID: 1, Odds: 100, Result: parlay.Won},
+			},
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 2},
+				Slip: db.Slip{ID: 2},
+				Leg:  db.Leg{ID: 2, Odds: -110, Result: parlay.Lost},
+			},
+		}
+		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{Mode: "unknown", CoOpBets: bets}).Show)
+		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{Mode: "versus", CoOpBets: bets}).Show)
+		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{Mode: "pickem", CoOpBets: bets}).Show)
+	})
+
+	t.Run("co-op mode accumulates flat-unit decided leg P/L", func(t *testing.T) {
+		t.Parallel()
+		bets := []record.MemberBet{
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 3},
+				Slip: db.Slip{ID: 3, CreatedAt: time.Date(2025, 9, 21, 17, 0, 0, 0, time.UTC)},
+				Leg:  db.Leg{ID: 3, Selection: "KC ML", Odds: 100, Result: parlay.Push}, // ignored
+			},
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 2},
+				Slip: db.Slip{ID: 2, CreatedAt: time.Date(2025, 9, 14, 17, 0, 0, 0, time.UTC)},
+				Leg:  db.Leg{ID: 2, Selection: "SF -3", Odds: -110, Result: parlay.Lost}, // -1.0u -> cum +1.0u
+			},
+			{
+				Week:     db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1},
+				Slip:     db.Slip{ID: 1, CreatedAt: time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)},
+				Leg:      db.Leg{ID: 1, Selection: "BUF ML", Odds: 200, Result: parlay.Won}, // +2.0u -> cum +2.0u
+				LegGrade: "A",
+			},
+		}
+
+		// Single decided leg suppresses.
+		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{
+			Mode:     "parlays",
+			CoOpBets: []record.MemberBet{bets[0], bets[2]},
+		}).Show)
+
+		chart := record.BuildMemberTrend(record.MemberTrendInput{
+			Mode:     "parlays",
+			CoOpBets: bets,
+		})
+		require.True(t, chart.Show)
+		assert.True(t, chart.HasZeroLine)
+		require.Len(t, chart.Points, 2)
+		assert.Equal(t, "/slips/1", chart.Points[0].Href)
+		assert.Equal(t, "positive", chart.Points[0].Tone)
+		assert.Contains(t, chart.Points[0].Subtitle, "+2.0u (cum +2.0u) · Grade A · Won")
+		assert.Equal(t, "/slips/2", chart.Points[1].Href)
+		assert.Equal(t, "danger", chart.Points[1].Tone)
+		assert.Contains(t, chart.Points[1].Subtitle, "-1.0u (cum +1.0u) · Lost")
+	})
+
+	t.Run("versus mode matches BuildVersus UnitsPL", func(t *testing.T) {
+		t.Parallel()
+		matches := []record.VersusMemberMatch{
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 3},
+				Slip: db.Slip{
+					ID:        30,
+					Name:      "Week 3 Versus",
+					CreatedAt: time.Date(2025, 9, 21, 17, 0, 0, 0, time.UTC),
+				},
+				Rank:            2,
+				Status:          slips.VersusStatusPush,
+				CombinedDecimal: 3.0,
+			},
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 2},
+				Slip: db.Slip{
+					ID:        20,
+					Name:      "Week 2 Versus",
+					CreatedAt: time.Date(2025, 9, 14, 17, 0, 0, 0, time.UTC),
+				},
+				Rank:            3,
+				Status:          slips.VersusStatusLost,
+				CombinedDecimal: 4.0, // -1.0u -> cum +2.5u
+			},
+			{
+				Week: db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1},
+				Slip: db.Slip{
+					ID:        10,
+					Name:      "Week 1 Versus",
+					CreatedAt: time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC),
+				},
+				Rank:            1,
+				Status:          slips.VersusStatusWon,
+				CombinedDecimal: 4.5, // +3.5u -> cum +3.5u
+			},
+		}
+
+		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{
+			Mode:          "versus",
+			VersusMatches: matches[:1],
+		}).Show)
+
+		chart := record.BuildMemberTrend(record.MemberTrendInput{
+			Mode:          "versus",
+			VersusMatches: matches,
+		})
+		require.True(t, chart.Show)
+		assert.True(t, chart.HasZeroLine)
+		require.Len(t, chart.Points, 3)
+
+		assert.Equal(t, "/slips/10", chart.Points[0].Href)
+		assert.Equal(t, "positive", chart.Points[0].Tone)
+		assert.Contains(t, chart.Points[0].Subtitle, "+3.5u (cum +3.5u) · Cashed · #1")
+
+		assert.Equal(t, "/slips/20", chart.Points[1].Href)
+		assert.Equal(t, "danger", chart.Points[1].Tone)
+		assert.Contains(t, chart.Points[1].Subtitle, "-1.0u (cum +2.5u) · Bust · #3")
+
+		assert.Equal(t, "/slips/30", chart.Points[2].Href)
+		assert.Equal(t, "neutral", chart.Points[2].Tone)
+		assert.Contains(t, chart.Points[2].Subtitle, "0.0u (cum +2.5u) · Push · #2")
+	})
+
+	t.Run("pickem mode plots weekly win pct with 50% line", func(t *testing.T) {
+		t.Parallel()
+		weeks := []pickem.MemberWeekHistory{
+			{
+				Week:   db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 2},
+				Label:  "Week 2",
+				Totals: pickem.Totals{Wins: 3, Losses: 1, Decided: 4, WinPct: f(75)},
+			},
+			{
+				Week:   db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1},
+				Label:  "Week 1",
+				Totals: pickem.Totals{Wins: 1, Losses: 3, Decided: 4, WinPct: f(25)},
+			},
+		}
+
+		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{
+			Mode:        "pickem",
+			PickEmWeeks: weeks[:1],
+		}).Show)
+
+		chart := record.BuildMemberTrend(record.MemberTrendInput{
+			Mode:        "pickem",
+			PickEmWeeks: weeks,
+		})
+		require.True(t, chart.Show)
+		assert.True(t, chart.HasZeroLine)
+		assert.Equal(t, "0%", chart.YMinLabel)
+		assert.Equal(t, "100%", chart.YMaxLabel)
+		assert.InDelta(t, 58.0, chart.ZeroY, 0.2)
+		require.Len(t, chart.Points, 2)
+		assert.Equal(t, "danger", chart.Points[0].Tone)
+		assert.Contains(t, chart.Points[0].Subtitle, "25% (1-3)")
+		assert.Equal(t, "positive", chart.Points[1].Tone)
+		assert.Contains(t, chart.Points[1].Subtitle, "75% (3-1)")
+	})
 }
