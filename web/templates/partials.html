@@ -4377,7 +4377,7 @@
               <span class="w-12 shrink-0 text-[11px] tabular-nums {{if .Current}}font-semibold text-ink{{else}}text-ink-muted{{end}}">{{.Label}}</span>
               <div class="flex min-w-0 flex-1 items-center gap-1.5">
                 <div
-                  class="h-2.5 shrink-0 rounded-full {{if not .Current}}bg-line-strong/60{{end}}"
+                  class="h-2.5 min-w-[4px] rounded-full {{if not .Current}}bg-line-strong/60{{end}}"
                   style="width: {{printf "%.1f" .WidthPct}}%;{{if .Current}} background-color: var(--chance-{{.Band}}-border);{{end}}"
                 ></div>
                 <span class="shrink-0 font-mono text-[11px] tabular-nums {{if .Current}}font-bold text-ink{{else}}text-ink-muted{{end}}">{{.Percent}}{{if .Current}} <span class="font-sans text-[10px] font-medium text-ink-muted">&larr; now</span>{{end}}</span>

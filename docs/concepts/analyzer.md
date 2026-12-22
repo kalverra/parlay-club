@@ -168,14 +168,12 @@ On open and pre-kickoff locked slips, the panel renders the slip review above th
 unified ticket card's summary strip. On live and settled slips, it renders the same compact strip below the game cards
 or legs:
 
-- **Leg row**: on open and pre-kickoff locked slips, two pills side by side (tinted hit-chance percent and Price tag), a
-  display-order numbered badge (`1, 2, 3...`), and per-leg **Hit** / **Payout** mini-bars when 2+ priced legs exist.
+- **Leg row**: on open and pre-kickoff locked slips, two pills side by side (tinted hit-chance percent and Price tag).
   Each pill is a `<details>` toggle opening its receipt in place with no JS at 375 px. Live and settled leg rows
   (including game-card rows) keep only the Price tag pill so only Before and Now probabilities appear.
-- **Pre-game quadrant**: on open and pre-kickoff locked slips with 1+ priced legs, `BuildChanceBreakdown` powers the
-  inline-SVG **Hit chance × Price tag** quadrant (payout-scaled numbered dots, Red lint ring, collision nudging), a
-  geometric-mean leg-count compounding strip (percentage-only), vig note, and takeaway line (2+ legs). Live and settled
-  slips omit it.
+- **Hit-chance staircase**: on open and pre-kickoff locked slips with 1+ priced legs, `BuildChanceBreakdown` powers a
+  compact horizontal **Hit chance by legs** staircase (proportional bars, a current-leg marker, vig note or combined
+  percent, and takeaway line). Live and settled slips omit it.
 - **Slip summary**: one compact wrapping strip of colored `<details>` tags (`slip-review-tags`) for **Parlay grade**,
   **Sweat pacing**, and Red/Yellow/Green **Construction review** flags. Each tag expands its full receipt inline below
   the row with zero JS: Parlay grade shows its verdict, score, signed rows, and `#construction-review` link; pacing
@@ -187,11 +185,11 @@ panel refreshes on `slip-updated` and `board-updated`.
 
 ## What the pick tray shows
 
-The tray computes the same review over all legs. Above the viewer's legs it renders the **Hit chance × Price tag**
-quadrant, compounding strip, and takeaway; each priced leg row shows its numbered badge, pills/receipts, and **Hit** /
-**Payout** bars (2+ priced legs). Below the legs sits the same compact `slip-review-tags` strip as the slip panel:
-Construction review flags filter to findings naming a viewer leg (friend chips do not scroll here), while Parlay grade
-and pacing describe the whole ticket. Refreshes on `tray-updated` and `slip-updated`.
+The tray computes the same review over all legs. Above the viewer's legs it renders the **Hit chance by legs**
+staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Below the legs sits the same
+compact `slip-review-tags` strip as the slip panel: Construction review flags filter to findings naming a viewer leg
+(friend chips do not scroll here), while Parlay grade and pacing describe the whole ticket. Refreshes on `tray-updated`
+and `slip-updated`.
 
 ## Surfaces
 
@@ -225,11 +223,11 @@ open slip. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip und
 
 A **Safe / Balanced / Longshot** toggle and slip-hub **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar in `highlights-strip` swap
 via `GET /slips/{id}/highlights?risk=&legs=` (optional `&game=` on `#pick-detail`) without changing `Price tag` grading.
-Omitted `risk` defaults to the slip's risk-vote posture (**Balanced** when unvoted); explicit `risk` overrides locally.
-When `legs` (`2`–`6`) is set on the slip hub, `board.OptimizeParlays` (`internal/board/optimizer.go`) runs a bounded
-branch-and-bound search completing open-slip legs without Red findings and returning only newly suggested legs for
-one-tap batch add. Multi-game builds (`!SameGameOnly && len(games) > 1`) default to cross-game (`1` leg per game,
-falling back to `2` when a short slate cannot fill `TargetLegs`); single-game slates disable the per-game cap.
+Omitted `risk` defaults to **Balanced**; explicit `risk` overrides locally. When `legs` (`2`–`6`) is set on the slip
+hub, `board.OptimizeParlays` (`internal/board/optimizer.go`) runs a bounded branch-and-bound search completing open-slip
+legs without Red findings and returning only newly suggested legs for one-tap batch add. Multi-game builds
+(`!SameGameOnly && len(games) > 1`) default to cross-game (`1` leg per game, falling back to `2` when a short slate
+cannot fill `TargetLegs`); single-game slates disable the per-game cap.
 
 - **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos (or weights `ParlayGrade`,
   joint hit probability, ticket hold, and Green stacks on single-game slates when `legs` is set).

@@ -232,7 +232,7 @@ handler tests)
       `SlipCompoundingView` and `CompoundingBarView` (proportional bar widths clamped to `[4, 100]`, labels, current-leg
       marker, vig note, takeaway, and dock summary fields), remove `QuadrantIndex` and `ShowLegBars` from
       `internal/web/slips.go` and `internal/web/pick.go`, and update `internal/web/review_test.go`.
-- [ ] Replace `slip-quadrant-card` and `leg-chance-bars` in `web/templates/partials.html` with `slip-compounding-card`
+- [x] Replace `slip-quadrant-card` and `leg-chance-bars` in `web/templates/partials.html` with `slip-compounding-card`
       (Tight Staircase horizontal stacked bars + vig note + takeaway) across open slips, pre-kickoff locked slips, and
       `pick-tray`; update `pick-dock` to read `.Breakdown`; update `internal/web/pick_test.go`,
       `internal/web/slips_test.go`, `docs/concepts/analyzer.md`, and `docs/concepts/slips.md`.
