@@ -105,3 +105,20 @@ winner per NFL game before kickoff using cached lines and weather. Picks lock at
 afterward, and auto-grade from final scores with no sportsbook wagers or payout math.
 
 _Avoid:_ confidence pool, pick'em slip
+
+## Slip mode
+
+How a slip is played and shown. SQLite stores `Co-Op` (one shared parlay ticket built together) or `Versus` (each member
+submits a private ticket to race against each other and The House). `Single-Player` is never stored; it appears
+automatically whenever a `Co-Op` slip belongs to a one-person group or has one member.
+
+_Avoid:_ game type, group mode
+
+## Versus slip
+
+A head-to-head slip where each member builds a private ticket of the same length under optional Hit chance rules.
+Opponent picks stay hidden until first kickoff, when complete valid entries lock and reveal together and incomplete
+members sit out as DNS. Leaderboards place The House between cashers and busted entries, breaking busted ties by hit
+odds.
+
+_Avoid:_ solo duel, versus mode, tournament slip

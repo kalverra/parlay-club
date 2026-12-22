@@ -393,7 +393,7 @@ rules; strong unit and DB tests cover state transitions, while schema correctnes
       `chance_max_pct` to `slips` and `group_slip_schedules`, `ready_at` to `slip_members`, and `pick_hit_pct` to
       `legs`, and extend `internal/db/slips.go`, `internal/db/schedules.go`, and `internal/db/legs.go` (CRUD, validation
       errors, `SetSlipMemberReady`, `ClearSlipMemberPlaced`) with DB tests and `docs/reference/schema.md` updates.
-- [ ] Add `internal/slips/mode.go` (`EffectiveDisplayMode` for automatic `Single-Player` vs. `Co-Op` vs. `Versus`) and
+- [x] Add `internal/slips/mode.go` (`EffectiveDisplayMode` for automatic `Single-Player` vs. `Co-Op` vs. `Versus`) and
       `internal/slips/versus.go` (presets, pick-time Hit chance validation for `per_leg` and `ticket` rules,
       `RevealTime`, `IsVersusRevealed`, `VisibleLegsForViewer`, `RankVersus` with permanent **The House** row and
       longer-odds hit-leg tiebreakers), plus unit tests and new `Slip mode` and `Versus slip` entries in `GLOSSARY.md`.

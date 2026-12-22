@@ -10,9 +10,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
-//go:fix inline
-func intPtr(v int) *int { return new(v) }
-
 func TestSlipModeAndVersusRulesValidation(t *testing.T) {
 	t.Parallel()
 
