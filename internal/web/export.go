@@ -526,7 +526,7 @@ func scopeExportLegs(
 	if !slips.IsVersusRevealed(slip, games, now) {
 		return viewerLegs, slips.IsVersusEntryValid(slip, viewerLegs)
 	}
-	return viewerLegs, slip.Status != db.SlipOpen
+	return viewerLegs, slip.Status != db.SlipOpen && slips.IsVersusEntryValid(slip, viewerLegs)
 }
 
 func collectExportOdds(legs []db.Leg, oddsByGame map[string][]db.Odds) ([]db.Odds, time.Time) {

@@ -814,7 +814,7 @@
 
       {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" false "LegsPerMember" .Slip.LegsPerMember)}}
 
-      {{if and .Export.Locked .Slip.ViewerCanReady}}
+      {{if and (not .Slip.LiveMode) .Export.Locked .Slip.ViewerCanReady}}
         <details class="ui-slip-card overflow-hidden p-0">
           <summary class="cursor-pointer px-3.5 py-2.5 text-sm font-medium text-ink sm:px-4">
             My export &amp; wager

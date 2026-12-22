@@ -188,6 +188,11 @@ func TestVersusRevealedLiveAndSettledHub(t *testing.T) {
 	assert.Contains(t, body, adaOpen)
 	assert.NotContains(t, body, fmt.Sprintf("data-versus-ticket=\"%d\"\n          open", f.ben.ID))
 
+	// Live revealed Versus slip must render #slip-export once (no duplicate inside slip-panel).
+	assert.Equal(t, 1, strings.Count(body, `id="slip-export"`))
+	assert.Equal(t, 1, strings.Count(body, `id="slip-export-text"`))
+	assert.NotContains(t, body, `My export &amp; wager`)
+
 	// Now settle remaining legs: Ada cashes (1st), The House is 2nd, Ben busted with 1/2 legs (3rd).
 	f.game2.Status = db.GameFinal
 	_, err = f.store.UpsertGame(ctx, f.game2)
@@ -214,6 +219,14 @@ func TestVersusRevealedLiveAndSettledHub(t *testing.T) {
 	houseIdx := strings.Index(settled, `data-versus-house="true"`)
 	benIdx := strings.Index(settled, `data-versus-status="lost"`)
 	require.True(t, adaIdx > 0 && houseIdx > adaIdx && benIdx > houseIdx, "expected Ada -> House -> Ben order")
+
+	// Settled Versus slip panel refresh keeps "My export & wager".
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d/panel", slip.ID), nil)
+	adaHandler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `My export &amp; wager`)
+	assert.Contains(t, rec.Body.String(), `id="slip-export"`)
 }
 
 func TestVersusSettledHouseWins(t *testing.T) {
@@ -311,4 +324,41 @@ func TestVersusSharePreAndPostReveal(t *testing.T) {
 	assert.Contains(t, postBody, `Ben Secret KC ML`)
 	assert.Contains(t, postBody, `data-versus-dns`)
 	assert.Contains(t, postBody, cal.Name)
+}
+
+func TestVersusDNSExportLockedPostReveal(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusLobbyFixture(t)
+	ctx := t.Context()
+	slip, cal, _, _, _, _ := f.createThreePlayerVersusSlip(t)
+
+	// Advance clock past first kickoff so the slip auto-locks and reveals.
+	f.now = f.game1.Kickoff.Add(30 * time.Minute)
+	f.game1.Status = db.GameLive
+	_, err := f.store.UpsertGame(ctx, f.game1)
+	require.NoError(t, err)
+	require.NoError(t, f.svc.AutoLockVersusIfDue(ctx, slip.ID))
+
+	// Cal only picked 1 of 2 legs (DNS): export must stay locked post-reveal.
+	calHandler := f.handlerAs(cal)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d/export", slip.ID), nil)
+	calHandler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	calExport := rec.Body.String()
+	assert.NotContains(t, calExport, `id="slip-export-text"`)
+	assert.NotContains(t, calExport, `data-copy-target="#slip-export-text"`)
+
+	// Ada completed both legs: export stays unlocked post-reveal.
+	adaHandler := f.handlerAs(f.ada)
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d/export", slip.ID), nil)
+	adaHandler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	adaExport := rec.Body.String()
+	assert.Contains(t, adaExport, `id="slip-export-text"`)
+	assert.Contains(t, adaExport, `Ada Secret BUF ML`)
 }

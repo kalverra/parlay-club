@@ -2164,7 +2164,7 @@ func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip 
 		h.serverError(w, err)
 		return
 	}
-	if (slip.Status == db.SlipLocked || (slip.Mode.IsVersus() && slip.Status == db.SlipOpen)) && !page.LiveMode {
+	if (slip.Status == db.SlipLocked || slip.Mode.IsVersus()) && !page.LiveMode {
 		export, err := h.exportView(r.Context(), slip)
 		if err != nil {
 			h.serverError(w, err)

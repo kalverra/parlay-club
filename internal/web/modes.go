@@ -594,16 +594,16 @@ func (h *slipHandlers) buildVersusBoard(
 				continue
 			}
 			mLegsByUser := map[int64][]LegView{row.User.ID: legsByUser[row.User.ID]}
-			groups, iso, label, err := h.slipLiveGames(ctx, mLegs, allWeekGames, media, mLegsByUser, legProgs)
-			if err != nil {
-				return nil, "", "", err
-			}
-			liveGamesByUser[row.User.ID] = groups
-			if iso > updatedISO {
-				updatedISO = iso
-				updatedLabel = label
-			}
+			legViewByID := flattenLegViews(mLegsByUser, len(mLegs))
+			liveGamesByUser[row.User.ID] = buildLiveGames(mLegs, allWeekGames, media, legViewByID, legProgs)
 		}
+		liveStart := time.Now()
+		var err error
+		updatedISO, updatedLabel, err = h.liveUpdatedStamp(ctx, legs)
+		if err != nil {
+			return nil, "", "", err
+		}
+		AddDBTiming(ctx, time.Since(liveStart))
 	} else if slip.Status == db.SlipLocked || slip.Status == db.SlipOpen {
 		lockedGamesByUser = make(map[int64][]LockedGameGroup, len(members))
 		for _, row := range standings.Rows {
