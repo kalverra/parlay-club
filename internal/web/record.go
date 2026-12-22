@@ -25,31 +25,91 @@ const (
 // RecordPage is the season Record Book screen.
 type RecordPage struct {
 	Page
-	Mode          string
-	IsVersus      bool
-	HasVersus     bool
-	Versus        VersusRecordView
-	IsPickEm      bool
-	HasPickEm     bool
-	PickEm        PickEmRecordView
-	GroupName     string
-	Season        int
-	Seasons       []SeasonOption
-	HasGroup      bool
-	HasSlips      bool
-	Record        string
-	Wins          int
-	Losses        int
-	Pushes        int
-	TotalSlips    int
-	UnitsPL       string
-	UnitsPositive bool
-	UnitsNegative bool
-	LongestWin    int
-	LongestLoss   int
-	Leaderboard   []RecordMemberView
-	Transparency  RecordTransparencyView
-	Slips         []RecordSlipView
+	Mode               string
+	IsVersus           bool
+	HasVersus          bool
+	Versus             VersusRecordView
+	IsPickEm           bool
+	HasPickEm          bool
+	PickEm             PickEmRecordView
+	GroupName          string
+	Season             int
+	Seasons            []SeasonOption
+	HasGroup           bool
+	HasSlips           bool
+	Record             string
+	Wins               int
+	Losses             int
+	Pushes             int
+	TotalSlips         int
+	UnitsPL            string
+	UnitsPositive      bool
+	UnitsNegative      bool
+	LongestWin         int
+	LongestLoss        int
+	Leaderboard        []RecordMemberView
+	Transparency       RecordTransparencyView
+	Slips              []RecordSlipView
+	UnitsCurveChart    RecordCurveChartView
+	ProcessMatrixChart RecordMatrixChartView
+	SkillChalkChart    RecordScatterChartView
+}
+
+// RecordChartPointView is one interactive SVG point on a Record Book chart.
+type RecordChartPointView struct {
+	X        float64
+	Y        float64
+	Tone     string
+	DotClass string
+	Label    string
+	LabelX   float64
+	LabelY   float64
+	Title    string
+	Subtitle string
+	Href     string
+}
+
+// RecordCurveChartView is a template-ready chronological trend line chart.
+type RecordCurveChartView struct {
+	Show        bool
+	ViewBox     string
+	PathD       string
+	AreaPathD   string
+	ZeroY       float64
+	HasZeroLine bool
+	YMaxLabel   string
+	YMinLabel   string
+	StartLabel  string
+	EndLabel    string
+	Points      []RecordChartPointView
+}
+
+// RecordMatrixChartView is a template-ready Process vs. Outcome 2x2 scatter.
+type RecordMatrixChartView struct {
+	Show          bool
+	ViewBox       string
+	DividerX      float64
+	DividerY      float64
+	CleanHits     int
+	ToughBeats    int
+	TotalBailouts int
+	BookDonations int
+	Points        []RecordChartPointView
+}
+
+// RecordScatterChartView is a template-ready Skill vs. Chalk member scatter.
+type RecordScatterChartView struct {
+	Show        bool
+	ViewBox     string
+	BreakEvenX1 float64
+	BreakEvenY1 float64
+	BreakEvenX2 float64
+	BreakEvenY2 float64
+	XMinLabel   string
+	XMaxLabel   string
+	YMinLabel   string
+	YMaxLabel   string
+	Points      []RecordChartPointView
 }
 
 // PickEmRecordView holds the Pick-Em season Record Book section rendered when
@@ -537,25 +597,119 @@ func buildRecordPage(
 	report record.SeasonReport,
 ) RecordPage {
 	return RecordPage{
-		Page:          page,
-		GroupName:     group.Name,
-		Season:        report.Season,
-		Seasons:       buildSeasonOptions(report.AllSeasons, report.Season),
-		HasGroup:      true,
-		HasSlips:      report.Book.TotalSlips > 0,
-		Record:        fmt.Sprintf("%d-%d-%d", report.Book.Wins, report.Book.Losses, report.Book.Pushes),
-		Wins:          report.Book.Wins,
-		Losses:        report.Book.Losses,
-		Pushes:        report.Book.Pushes,
-		TotalSlips:    report.Book.TotalSlips,
-		UnitsPL:       formatUnits(report.Book.UnitsPL),
-		UnitsPositive: report.Book.UnitsPL > 0.005,
-		UnitsNegative: report.Book.UnitsPL < -0.005,
-		LongestWin:    report.Book.LongestWin,
-		LongestLoss:   report.Book.LongestLoss,
-		Leaderboard:   buildLeaderboardViews(report.Users, report.Book),
-		Transparency:  buildRecordTransparencyView(report.Transparency),
-		Slips:         buildRecordSlips(report.Slips),
+		Page:               page,
+		GroupName:          group.Name,
+		Season:             report.Season,
+		Seasons:            buildSeasonOptions(report.AllSeasons, report.Season),
+		HasGroup:           true,
+		HasSlips:           report.Book.TotalSlips > 0,
+		Record:             fmt.Sprintf("%d-%d-%d", report.Book.Wins, report.Book.Losses, report.Book.Pushes),
+		Wins:               report.Book.Wins,
+		Losses:             report.Book.Losses,
+		Pushes:             report.Book.Pushes,
+		TotalSlips:         report.Book.TotalSlips,
+		UnitsPL:            formatUnits(report.Book.UnitsPL),
+		UnitsPositive:      report.Book.UnitsPL > 0.005,
+		UnitsNegative:      report.Book.UnitsPL < -0.005,
+		LongestWin:         report.Book.LongestWin,
+		LongestLoss:        report.Book.LongestLoss,
+		Leaderboard:        buildLeaderboardViews(report.Users, report.Book),
+		Transparency:       buildRecordTransparencyView(report.Transparency),
+		Slips:              buildRecordSlips(report.Slips),
+		UnitsCurveChart:    buildCurveChartView(record.BuildUnitsCurve(report.Slips)),
+		ProcessMatrixChart: buildMatrixChartView(record.BuildProcessMatrix(report.Slips)),
+		SkillChalkChart: buildScatterChartView(
+			record.BuildSkillChalkScatter(report.Book.Leaderboard, report.Season),
+		),
+	}
+}
+
+func buildCurveChartView(c record.CurveChart) RecordCurveChartView {
+	if !c.Show {
+		return RecordCurveChartView{}
+	}
+	return RecordCurveChartView{
+		Show:        true,
+		ViewBox:     c.ViewBox,
+		PathD:       c.PathD,
+		AreaPathD:   c.AreaPathD,
+		ZeroY:       c.ZeroY,
+		HasZeroLine: c.HasZeroLine,
+		YMaxLabel:   c.YMaxLabel,
+		YMinLabel:   c.YMinLabel,
+		StartLabel:  c.StartLabel,
+		EndLabel:    c.EndLabel,
+		Points:      buildChartPointViews(c.Points),
+	}
+}
+
+func buildMatrixChartView(c record.MatrixChart) RecordMatrixChartView {
+	if !c.Show {
+		return RecordMatrixChartView{}
+	}
+	return RecordMatrixChartView{
+		Show:          true,
+		ViewBox:       c.ViewBox,
+		DividerX:      c.DividerX,
+		DividerY:      c.DividerY,
+		CleanHits:     c.CleanHits,
+		ToughBeats:    c.ToughBeats,
+		TotalBailouts: c.TotalBailouts,
+		BookDonations: c.BookDonations,
+		Points:        buildChartPointViews(c.Points),
+	}
+}
+
+func buildScatterChartView(c record.ScatterChart) RecordScatterChartView {
+	if !c.Show {
+		return RecordScatterChartView{}
+	}
+	return RecordScatterChartView{
+		Show:        true,
+		ViewBox:     c.ViewBox,
+		BreakEvenX1: c.BreakEvenX1,
+		BreakEvenY1: c.BreakEvenY1,
+		BreakEvenX2: c.BreakEvenX2,
+		BreakEvenY2: c.BreakEvenY2,
+		XMinLabel:   c.XMinLabel,
+		XMaxLabel:   c.XMaxLabel,
+		YMinLabel:   c.YMinLabel,
+		YMaxLabel:   c.YMaxLabel,
+		Points:      buildChartPointViews(c.Points),
+	}
+}
+
+func buildChartPointViews(points []record.ChartPoint) []RecordChartPointView {
+	views := make([]RecordChartPointView, 0, len(points))
+	for _, p := range points {
+		views = append(views, RecordChartPointView{
+			X:        p.X,
+			Y:        p.Y,
+			Tone:     p.Tone,
+			DotClass: chartDotClass(p.Tone),
+			Label:    p.Label,
+			LabelX:   p.X + p.LabelDX,
+			LabelY:   p.Y + p.LabelDY,
+			Title:    p.Title,
+			Subtitle: p.Subtitle,
+			Href:     p.Href,
+		})
+	}
+	return views
+}
+
+func chartDotClass(tone string) string {
+	switch tone {
+	case "positive":
+		return "fill-positive stroke-surface"
+	case "danger":
+		return "fill-danger stroke-surface"
+	case "warning":
+		return "fill-warning stroke-surface"
+	case "accent":
+		return "fill-accent stroke-surface"
+	default:
+		return "fill-ink-muted stroke-surface"
 	}
 }
 

@@ -1054,3 +1054,190 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	f.handler.ServeHTTP(outsiderRec, httptest.NewRequestWithContext(ctx, http.MethodGet, outsiderURL, nil))
 	assert.Equal(t, http.StatusNotFound, outsiderRec.Code)
 }
+
+func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	ctx := t.Context()
+
+	bob, err := f.store.CreateUserWithIdentity(ctx, "Bob", "bob-coop-charts@example.com", "google-bob-coop-charts", "")
+	require.NoError(t, err)
+	_, err = f.store.JoinByToken(ctx, bob.ID, f.group.InviteToken)
+	require.NoError(t, err)
+
+	wk1, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	wk2, err := f.store.UpsertWeek(ctx, 2025, 2, 2)
+	require.NoError(t, err)
+	wkLow, err := f.store.UpsertWeek(ctx, 2024, 2, 1)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
+	kickoff2 := time.Date(2025, 9, 14, 17, 0, 0, 0, time.UTC)
+	_, err = f.store.UpsertGame(ctx, db.Game{
+		ID:       "g-charts-2025-1",
+		WeekID:   wk1.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		HomeName: "Buffalo Bills",
+		AwayName: "Miami Dolphins",
+		Kickoff:  kickoff,
+		Status:   db.GameFinal,
+		Indoor:   true,
+	})
+	require.NoError(t, err)
+	_, err = f.store.UpsertGame(ctx, db.Game{
+		ID:       "g-charts-2025-2",
+		WeekID:   wk2.ID,
+		HomeTeam: "KC",
+		AwayTeam: "NYJ",
+		HomeName: "Kansas City Chiefs",
+		AwayName: "New York Jets",
+		Kickoff:  kickoff2,
+		Status:   db.GameFinal,
+		Indoor:   true,
+	})
+	require.NoError(t, err)
+	linesBody := `[
+		{
+			"id": "g-charts-2025-1",
+			"commence_time": "2025-09-07T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [
+				{
+					"key": "pinnacle",
+					"markets": [{
+						"key": "h2h",
+						"outcomes": [
+							{"name": "Buffalo Bills", "price": -110},
+							{"name": "Miami Dolphins", "price": -110}
+						]
+					}]
+				}
+			]
+		},
+		{
+			"id": "g-charts-2025-2",
+			"commence_time": "2025-09-14T17:00:00Z",
+			"home_team": "Kansas City Chiefs",
+			"away_team": "New York Jets",
+			"bookmakers": [
+				{
+					"key": "pinnacle",
+					"markets": [{
+						"key": "h2h",
+						"outcomes": [
+							{"name": "Kansas City Chiefs", "price": -110},
+							{"name": "New York Jets", "price": -110}
+						]
+					}]
+				}
+			]
+		}
+	]`
+	require.NoError(t, f.store.SaveAPIResponse(ctx, archive.Record{
+		Source:    "odds",
+		Key:       db.ArchiveOddsLinesKey,
+		Method:    "GET",
+		URL:       "https://example.test/odds",
+		Status:    200,
+		FetchedAt: kickoff.Add(-30 * time.Minute),
+		Body:      []byte(linesBody),
+	}))
+
+	// Populated 2025 season: 2 replay-graded slips and 2 qualified members (6+ decided legs each).
+	slipWin, err := f.store.CreateSlip(
+		ctx, f.group.ID, wk1.ID, nil, "Charts Win", db.SlateScopeFullWeek, 5, []int64{f.user.ID, bob.ID},
+	)
+	require.NoError(t, err)
+	for i := range 6 {
+		legAda, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID:     slipWin.ID,
+			UserID:     f.user.ID,
+			GameID:     new("g-charts-2025-1"),
+			MarketType: "ML",
+			Team:       new("BUF"),
+			Side:       new("TEAM"),
+			Selection:  fmt.Sprintf("BUF ML %d", i+1),
+			Odds:       -110,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, legAda.ID, parlay.Won, f.user.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, slipWin.ID, parlay.Won, db.SlipGraded))
+
+	slipLoss, err := f.store.CreateSlip(
+		ctx, f.group.ID, wk2.ID, nil, "Charts Loss", db.SlateScopeFullWeek, 5, []int64{f.user.ID, bob.ID},
+	)
+	require.NoError(t, err)
+	for i := range 6 {
+		res := parlay.Lost
+		if i < 2 {
+			res = parlay.Won
+		}
+		legBob, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID:     slipLoss.ID,
+			UserID:     bob.ID,
+			GameID:     new("g-charts-2025-2"),
+			MarketType: "ML",
+			Team:       new("NYJ"),
+			Side:       new("TEAM"),
+			Selection:  fmt.Sprintf("NYJ ML %d", i+1),
+			Odds:       110,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, legBob.ID, res, bob.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, slipLoss.ID, parlay.Lost, db.SlipGraded))
+
+	// Low-sample 2024 season: 1 graded slip and 1 member -> all charts must stay hidden.
+	slipLow, err := f.store.CreateSlip(
+		ctx, f.group.ID, wkLow.ID, nil, "Solo Slip", db.SlateScopeFullWeek, 1, []int64{f.user.ID},
+	)
+	require.NoError(t, err)
+	legLow, err := f.store.CreateLeg(ctx, db.Leg{
+		SlipID:     slipLow.ID,
+		UserID:     f.user.ID,
+		MarketType: "ML",
+		Selection:  "KC ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetLegResult(ctx, legLow.ID, parlay.Won, f.user.Name))
+	require.NoError(t, f.store.SetSlipGrade(ctx, slipLow.ID, parlay.Won, db.SlipGraded))
+
+	// 1. Populated season renders all three inline SVG charts with drill-down links.
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, `data-record-chart="units-curve"`)
+	assert.Contains(t, body, `data-record-chart="skill-chalk"`)
+	assert.Contains(t, body, `data-record-chart="process-matrix"`)
+	assert.Contains(t, body, `data-chart-point`)
+	assert.Contains(t, body, `data-chart-popover`)
+	assert.Contains(t, body, `viewBox="0 0 320 124"`)
+	assert.Contains(t, body, `viewBox="0 0 320 160"`)
+	assert.Contains(t, body, `viewBox="0 0 320 168"`)
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slipWin.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slipLoss.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/record/members/%d?season=2025"`, f.user.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/record/members/%d?season=2025"`, bob.ID))
+	assert.Contains(t, body, "Beating Vegas")
+	assert.Contains(t, body, "Donating")
+
+	// 2. Low-sample season hides all three charts cleanly with no empty chart boxes.
+	recLow := httptest.NewRecorder()
+	f.handler.ServeHTTP(recLow, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2024", nil))
+	require.Equal(t, http.StatusOK, recLow.Code)
+	bodyLow := html.UnescapeString(recLow.Body.String())
+
+	assert.Contains(t, bodyLow, "1-0-0")
+	assert.NotContains(t, bodyLow, `data-record-chart="units-curve"`)
+	assert.NotContains(t, bodyLow, `data-record-chart="skill-chalk"`)
+	assert.NotContains(t, bodyLow, `data-record-chart="process-matrix"`)
+	assert.NotContains(t, bodyLow, `data-chart-popover`)
+}

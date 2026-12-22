@@ -225,7 +225,7 @@ Risk: low (pure-Go read-only geometry over existing Record Book data with direct
 - [x] Expose `ParlayScore` and `UnitsPL` on `record.SlipEntry` in `internal/record/service.go` and implement
       `BuildUnitsCurve`, `BuildProcessMatrix`, and `BuildSkillChalkScatter` in `internal/record/charts.go` with unit
       tests covering scaling, zero/break-even baselines, overlap offsets, and `< 2` point suppression.
-- [ ] Map the three Co-Op charts into `RecordPage` in `internal/web/record.go` and render them as responsive inline SVGs
+- [x] Map the three Co-Op charts into `RecordPage` in `internal/web/record.go` and render them as responsive inline SVGs
       in `web/templates/record.html` using semantic theme tokens, with handler tests verifying populated and low-sample
       seasons.
 

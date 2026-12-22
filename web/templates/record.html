@@ -432,6 +432,60 @@
       </div>
     </div>
 
+    {{if .UnitsCurveChart.Show}}
+      <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="units-curve">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div class="space-y-0.5">
+            <h2 class="text-sm font-semibold text-ink">Season Units P/L</h2>
+            <p class="text-xs text-ink-muted">Cumulative profit/loss across settled slips</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>Clean Hit</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>Tough Beat</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-warning"></span>Bailout</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>Donation</span>
+          </div>
+        </div>
+        <svg
+          viewBox="{{.UnitsCurveChart.ViewBox}}"
+          class="w-full h-auto overflow-visible"
+          role="img"
+          aria-label="Season cumulative Units P/L curve"
+        >
+          {{if .UnitsCurveChart.HasZeroLine}}
+            <line x1="36" y1="{{.UnitsCurveChart.ZeroY}}" x2="308" y2="{{.UnitsCurveChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+            <text x="32" y="{{.UnitsCurveChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">0u</text>
+          {{end}}
+          <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.UnitsCurveChart.YMaxLabel}}</text>
+          <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.UnitsCurveChart.YMinLabel}}</text>
+          <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.UnitsCurveChart.StartLabel}}</text>
+          <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.UnitsCurveChart.EndLabel}}</text>
+          {{if .UnitsCurveChart.AreaPathD}}
+            <path d="{{.UnitsCurveChart.AreaPathD}}" class="fill-accent/15" />
+          {{end}}
+          {{if .UnitsCurveChart.PathD}}
+            <path d="{{.UnitsCurveChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          {{end}}
+          {{range .UnitsCurveChart.Points}}
+            <g
+              tabindex="0"
+              role="button"
+              aria-label="{{.Title}}: {{.Subtitle}}"
+              data-chart-point
+              data-title="{{.Title}}"
+              data-subtitle="{{.Subtitle}}"
+              data-href="{{.Href}}"
+              class="cursor-pointer focus:outline-none"
+            >
+              <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+              <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
+            </g>
+          {{end}}
+        </svg>
+        <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+      </div>
+    {{end}}
+
     <div class="space-y-3">
       <div class="space-y-1">
         <h2 class="text-base font-semibold">Leaderboard</h2>
@@ -445,6 +499,64 @@
           No member legs on graded slips yet.
         </p>
       {{else}}
+        {{if .SkillChalkChart.Show}}
+          <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="skill-chalk">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="space-y-0.5">
+                <h3 class="text-sm font-semibold text-ink">Skill vs. Chalk</h3>
+                <p class="text-xs text-ink-muted">Qualified members: actual hit % vs. implied probability (longshots &larr; &rarr; chalk)</p>
+              </div>
+              <div class="flex items-center gap-2 text-[10px] text-ink-muted">
+                <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>+lift</span>
+                <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>-lift</span>
+              </div>
+            </div>
+            <svg
+              viewBox="{{.SkillChalkChart.ViewBox}}"
+              class="w-full h-auto overflow-visible"
+              role="img"
+              aria-label="Skill versus chalk scatter chart"
+            >
+              <rect x="36" y="16" width="266" height="126" rx="4" fill="none" class="stroke-line" stroke-width="1" />
+              <line
+                x1="{{.SkillChalkChart.BreakEvenX1}}"
+                y1="{{.SkillChalkChart.BreakEvenY1}}"
+                x2="{{.SkillChalkChart.BreakEvenX2}}"
+                y2="{{.SkillChalkChart.BreakEvenY2}}"
+                class="stroke-line-strong"
+                stroke-width="1"
+                stroke-dasharray="4 3"
+              />
+              <text x="42" y="27" text-anchor="start" class="fill-positive text-[8px] font-medium">Beating Vegas</text>
+              <text x="296" y="137" text-anchor="end" class="fill-danger text-[8px] font-medium">Donating</text>
+              <text x="32" y="20" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.YMaxLabel}}</text>
+              <text x="32" y="142" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.YMinLabel}}</text>
+              <text x="36" y="155" text-anchor="start" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.XMinLabel}}</text>
+              <text x="302" y="155" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.XMaxLabel}}</text>
+              <text x="169" y="164" text-anchor="middle" class="fill-ink-subtle text-[8px]">Avg implied % (Longshots &larr; &rarr; Chalk)</text>
+              {{range .SkillChalkChart.Points}}
+                <g
+                  tabindex="0"
+                  role="button"
+                  aria-label="{{.Title}}: {{.Subtitle}}"
+                  data-chart-point
+                  data-title="{{.Title}}"
+                  data-subtitle="{{.Subtitle}}"
+                  data-href="{{.Href}}"
+                  class="cursor-pointer focus:outline-none"
+                >
+                  <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+                  <circle cx="{{.X}}" cy="{{.Y}}" r="5" class="{{.DotClass}}" stroke-width="1.5" />
+                  {{if .Label}}
+                    <text x="{{.LabelX}}" y="{{.LabelY}}" dy="-7" text-anchor="middle" class="fill-ink text-[8px] font-mono font-semibold">{{.Label}}</text>
+                  {{end}}
+                </g>
+              {{end}}
+            </svg>
+            <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+          </div>
+        {{end}}
+
         <div class="space-y-3 sm:hidden">
           {{range .Leaderboard}}
             <div class="ui-card p-4 space-y-3">
@@ -569,6 +681,50 @@
           <p class="ui-card border-warning/40 bg-warning-soft px-3.5 py-2.5 text-xs text-warning-ink" data-transparency-low-sample>
             Small sample so far ({{.Transparency.GradedSlips}} graded slip{{if ne .Transparency.GradedSlips 1}}s{{end}}, {{.Transparency.DecidedLegs}} decided leg{{if ne .Transparency.DecidedLegs 1}}s{{end}}). Numbers will swing until the sample grows.
           </p>
+        {{end}}
+
+        {{if .ProcessMatrixChart.Show}}
+          <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="process-matrix">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Process vs. outcome</h3>
+              <p class="text-xs text-ink-muted">Pre-kickoff Parlay score (B/C cutpoint at 73) vs. final slip result</p>
+            </div>
+            <svg
+              viewBox="{{.ProcessMatrixChart.ViewBox}}"
+              class="w-full h-auto overflow-visible"
+              role="img"
+              aria-label="Process versus outcome 2 by 2 scatter matrix"
+            >
+              <rect x="18" y="22" width="284" height="116" rx="4" fill="none" class="stroke-line" stroke-width="1" />
+              <line x1="{{.ProcessMatrixChart.DividerX}}" y1="22" x2="{{.ProcessMatrixChart.DividerX}}" y2="138" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+              <line x1="18" y1="{{.ProcessMatrixChart.DividerY}}" x2="302" y2="{{.ProcessMatrixChart.DividerY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="24" y="34" text-anchor="start" class="fill-warning text-[8px] font-medium">Total Bailout ({{.ProcessMatrixChart.TotalBailouts}})</text>
+              <text x="296" y="34" text-anchor="end" class="fill-positive text-[8px] font-medium">Clean Hit ({{.ProcessMatrixChart.CleanHits}})</text>
+              <text x="24" y="132" text-anchor="start" class="fill-danger text-[8px] font-medium">Book Donation ({{.ProcessMatrixChart.BookDonations}})</text>
+              <text x="296" y="132" text-anchor="end" class="fill-accent text-[8px] font-medium">Tough Beat ({{.ProcessMatrixChart.ToughBeats}})</text>
+              <text x="14" y="54" text-anchor="end" class="fill-ink-subtle text-[8px] font-medium">W</text>
+              <text x="14" y="112" text-anchor="end" class="fill-ink-subtle text-[8px] font-medium">L</text>
+              <text x="18" y="151" text-anchor="start" class="fill-ink-subtle text-[8px]">Lower grade</text>
+              <text x="{{.ProcessMatrixChart.DividerX}}" y="151" text-anchor="middle" class="fill-ink-muted text-[8px] font-mono">B/C (73)</text>
+              <text x="302" y="151" text-anchor="end" class="fill-ink-subtle text-[8px]">Higher grade</text>
+              {{range .ProcessMatrixChart.Points}}
+                <g
+                  tabindex="0"
+                  role="button"
+                  aria-label="{{.Title}}: {{.Subtitle}}"
+                  data-chart-point
+                  data-title="{{.Title}}"
+                  data-subtitle="{{.Subtitle}}"
+                  data-href="{{.Href}}"
+                  class="cursor-pointer focus:outline-none"
+                >
+                  <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+                  <circle cx="{{.X}}" cy="{{.Y}}" r="4" class="{{.DotClass}}" stroke-width="1.5" />
+                </g>
+              {{end}}
+            </svg>
+            <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+          </div>
         {{end}}
 
         {{if .Transparency.ParlayGrades}}
