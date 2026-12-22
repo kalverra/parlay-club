@@ -121,7 +121,7 @@ func (h *slipHandlers) export(w http.ResponseWriter, r *http.Request) {
 // never writes.
 func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView, error) {
 	view := ExportView{SlipID: slip.ID, Locked: slip.Status == db.SlipLocked}
-	if !view.Locked {
+	if !slip.Mode.IsVersus() && !view.Locked {
 		return view, nil
 	}
 
@@ -137,6 +137,20 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	games, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
 	if err != nil {
 		return ExportView{}, err
+	}
+
+	viewer, hasViewer := h.user(ctx)
+	var viewerID int64
+	if hasViewer {
+		viewerID = viewer.ID
+	}
+	now := h.deps.now()
+	var locked bool
+	legs, locked = scopeExportLegs(slip, legs, games, viewerID, now)
+	view.Locked = locked
+	if !view.Locked {
+		AddDBTiming(ctx, time.Since(dbStart))
+		return view, nil
 	}
 
 	kickoffs := make(map[string]time.Time, len(games))
@@ -155,22 +169,7 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		return ExportView{}, err
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
-	oddsRows := make([]db.Odds, 0)
-	var newest time.Time
-	seenGames := make(map[string]bool, len(wantGame))
-	for _, leg := range legs {
-		if leg.GameID == nil || seenGames[*leg.GameID] {
-			continue
-		}
-		seenGames[*leg.GameID] = true
-		rows := oddsByGame[*leg.GameID]
-		oddsRows = append(oddsRows, rows...)
-		for _, row := range rows {
-			if row.FetchedAt.After(newest) {
-				newest = row.FetchedAt
-			}
-		}
-	}
+	oddsRows, newest := collectExportOdds(legs, oddsByGame)
 
 	names := make(map[int64]string, len(members))
 	for _, member := range members {
@@ -189,7 +188,6 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	}
 
 	homeBook := ""
-	viewer, hasViewer := h.user(ctx)
 	if hasViewer && viewer.HomeBook != nil {
 		homeBook = *viewer.HomeBook
 	}
@@ -221,11 +219,6 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		})
 	}
 
-	now := h.deps.now()
-	var viewerID int64
-	if hasViewer {
-		viewerID = viewer.ID
-	}
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	view.Inline = !slipLiveMode(slip, members, legs, games, games, next, hasViewer, now)
 
@@ -517,4 +510,41 @@ func linksNote(newest time.Time) (string, string) {
 	}
 	newest = newest.UTC()
 	return newest.Format(time.RFC3339), newest.Format("3:04 PM") + " UTC"
+}
+
+func scopeExportLegs(
+	slip db.Slip,
+	legs []db.Leg,
+	games []db.Game,
+	viewerID int64,
+	now time.Time,
+) ([]db.Leg, bool) {
+	if !slip.Mode.IsVersus() {
+		return legs, slip.Status == db.SlipLocked
+	}
+	viewerLegs := filterLegsByUser(legs, viewerID)
+	if !slips.IsVersusRevealed(slip, games, now) {
+		return viewerLegs, slips.IsVersusEntryValid(slip, viewerLegs)
+	}
+	return viewerLegs, slip.Status != db.SlipOpen
+}
+
+func collectExportOdds(legs []db.Leg, oddsByGame map[string][]db.Odds) ([]db.Odds, time.Time) {
+	oddsRows := make([]db.Odds, 0)
+	var newest time.Time
+	seenGames := make(map[string]bool)
+	for _, leg := range legs {
+		if leg.GameID == nil || seenGames[*leg.GameID] {
+			continue
+		}
+		seenGames[*leg.GameID] = true
+		rows := oddsByGame[*leg.GameID]
+		oddsRows = append(oddsRows, rows...)
+		for _, row := range rows {
+			if row.FetchedAt.After(newest) {
+				newest = row.FetchedAt
+			}
+		}
+	}
+	return oddsRows, newest
 }

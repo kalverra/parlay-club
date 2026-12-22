@@ -66,6 +66,7 @@ var ruleErrors = []error{
 	ErrVersusNeedsGroup,
 	slips.ErrVersusLocked,
 	slips.ErrVersusOnly,
+	slips.ErrVersusNotReady,
 	slips.ErrVersusNoVotes,
 	slips.ErrVersusNoManualLock,
 	slips.ErrVersusPricedPickRequired,
@@ -139,6 +140,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /legs/{id}", h.deleteLeg)
 	mux.HandleFunc("POST /slips/{id}/finalize", h.finalize)
 	mux.HandleFunc("POST /slips/{id}/reopen", h.reopen)
+	mux.HandleFunc("POST /slips/{id}/ready", h.setReady)
 	mux.HandleFunc("POST /slips/{id}/placed", h.setPlaced)
 	mux.HandleFunc("GET /slips/{id}/events", h.events)
 }
@@ -275,8 +277,16 @@ type SlipView struct {
 	ModeBadge          string
 	ModeClass          string
 	IsVersus           bool
+	IsVersusLobby      bool
 	IsSinglePlayer     bool
+	Revealed           bool
 	RulesSummary       string
+	RevealISO          string
+	RevealLabel        string
+	ViewerReady        bool
+	ViewerCanReady     bool
+	ViewerLegCount     int
+	ViewerIsMember     bool
 	Status             string
 	Result             string
 	ProcessOutcome     ProcessOutcomeView
@@ -458,11 +468,13 @@ type LegOverlayView struct {
 
 // SlipMemberView is one member's section of the panel.
 type SlipMemberView struct {
-	User      User
-	Placed    bool
-	IsCurrent bool
-	Legs      []LegView
-	LegCount  int
+	User       User
+	Placed     bool
+	Ready      bool
+	EntryValid bool
+	IsCurrent  bool
+	Legs       []LegView
+	LegCount   int
 }
 
 // LegView is one leg row.
@@ -1272,7 +1284,7 @@ func (h *slipHandlers) deleteWager(w http.ResponseWriter, r *http.Request) {
 
 // activity returns the activity feed partial.
 func (h *slipHandlers) activity(w http.ResponseWriter, r *http.Request) {
-	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
@@ -1280,6 +1292,21 @@ func (h *slipHandlers) activity(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.serverError(w, err)
 		return
+	}
+	if slip.Mode.IsVersus() {
+		games, err := h.deps.Store.GamesForWeek(r.Context(), slip.WeekID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		if !slips.IsVersusRevealed(slip, games, h.deps.now()) {
+			members, err := h.deps.Store.SlipMembers(r.Context(), slip.ID)
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			entries = filterVersusActivity(entries, members, user.ID)
+		}
 	}
 	page := SlipPage{
 		Slip: &SlipView{
@@ -1782,6 +1809,28 @@ func (h *slipHandlers) reopen(w http.ResponseWriter, r *http.Request) {
 	h.renderPanel(w, r, updated)
 }
 
+// setReady toggles whether the signed-in member is ready on an unrevealed
+// Versus slip.
+func (h *slipHandlers) setReady(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	readyVal := strings.TrimSpace(r.FormValue("ready"))
+	ready := readyVal == "1" || strings.EqualFold(readyVal, "true")
+	if err := h.deps.Slips.SetReady(r.Context(), user.ID, slip.ID, ready); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	updated, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "slip-updated")
+	h.renderPanel(w, r, updated)
+}
+
 // setPlaced toggles whether the signed-in member has placed the finalized slip.
 func (h *slipHandlers) setPlaced(w http.ResponseWriter, r *http.Request) {
 	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
@@ -2113,7 +2162,7 @@ func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip 
 		h.serverError(w, err)
 		return
 	}
-	if slip.Status == db.SlipLocked && !page.LiveMode {
+	if (slip.Status == db.SlipLocked || (slip.Mode.IsVersus() && slip.Status == db.SlipOpen)) && !page.LiveMode {
 		export, err := h.exportView(r.Context(), slip)
 		if err != nil {
 			h.serverError(w, err)
@@ -2487,6 +2536,82 @@ func (h *slipHandlers) shareCardData(ctx context.Context, slip db.Slip) (SlipPag
 	return h.buildSlipPage(ctx, slip, slipPageOptions{includeExtras: false})
 }
 
+type slipPageExtras struct {
+	activity           []ActivityView
+	siblings           []SiblingSlipView
+	shareURL           string
+	nextKickoffISO     string
+	viewerHasWager     bool
+	viewerWagerSummary string
+}
+
+func (h *slipHandlers) loadSlipPageExtras(
+	ctx context.Context,
+	include bool,
+	slip db.Slip,
+	members []db.SlipMember,
+	legs []db.Leg,
+	games []db.Game,
+	entries []db.Activity,
+	viewerID int64,
+	revealed, liveMode bool,
+	now time.Time,
+) (slipPageExtras, error) {
+	if !include {
+		return slipPageExtras{}, nil
+	}
+	filteredEntries := entries
+	if slip.Mode.IsVersus() && !revealed {
+		filteredEntries = filterVersusActivity(entries, members, viewerID)
+	}
+	extraStart := time.Now()
+	siblings, err := h.siblingSlips(ctx, slip, members, legs, viewerID)
+	if err != nil {
+		return slipPageExtras{}, err
+	}
+	shareToken, err := h.deps.Store.EnsureSlipShareToken(ctx, slip.ID)
+	if err != nil {
+		return slipPageExtras{}, err
+	}
+	shareURL := ""
+	if shareToken != "" {
+		shareURL = "/s/" + shareToken
+	}
+	viewerHasWager, viewerWagerSummary, err := h.viewerWagerSummary(ctx, slip.ID, viewerID)
+	if err != nil {
+		return slipPageExtras{}, err
+	}
+	AddDBTiming(ctx, time.Since(extraStart))
+	return slipPageExtras{
+		activity:           activityViews(filteredEntries),
+		siblings:           siblings,
+		shareURL:           shareURL,
+		nextKickoffISO:     lockedNextKickoff(slip, games, now, liveMode),
+		viewerHasWager:     viewerHasWager,
+		viewerWagerSummary: viewerWagerSummary,
+	}, nil
+}
+
+func (h *slipHandlers) loadSlipCharts(
+	ctx context.Context,
+	slipID int64,
+	legs []db.Leg,
+	eval progress.SlipEvaluation,
+	show bool,
+) (progress.SlipChart, map[int64]progress.LegSparkline, error) {
+	if !show {
+		return progress.SlipChart{}, nil, nil
+	}
+	snapStart := time.Now()
+	snapshots, err := h.deps.Store.LiveProbSnapshotsForSlip(ctx, slipID)
+	if err != nil {
+		return progress.SlipChart{}, nil, err
+	}
+	AddDBTiming(ctx, time.Since(snapStart))
+	charts := progress.BuildSlipChartsFromSnapshots(legs, eval, snapshots)
+	return charts.Chart, charts.Sparklines, nil
+}
+
 func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts slipPageOptions) (SlipPage, error) {
 	user, hasUser := h.user(ctx)
 	dbStart := time.Now()
@@ -2529,17 +2654,21 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 
 	open := slip.Status == db.SlipOpen
 	now := h.deps.now()
+	revealed := slips.IsVersusRevealed(slip, allWeekGames, now)
+	isVersusLobby := slip.Mode.IsVersus() && open && !revealed
+	viewerID := user.ID
+	visibleLegs := slips.VisibleLegsForViewer(slip, legs, allWeekGames, viewerID, now)
+
 	sigStart := time.Now()
-	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, legs, names)
+	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
-	review := newSlipReviewView(reviewed.Review, legs, names)
+	review := newSlipReviewView(reviewed.Review, visibleLegs, names)
 	mediaStart := time.Now()
-	media, err := h.legMedia(ctx, legs, allWeekGames)
+	media, err := h.legMedia(ctx, visibleLegs, allWeekGames)
 	if err != nil {
 		return SlipPage{}, err
 	}
 	AddDBTiming(ctx, time.Since(mediaStart))
-	viewerID := user.ID
 	homeBook := ""
 	if hasUser && user.HomeBook != nil {
 		homeBook = *user.HomeBook
@@ -2547,35 +2676,40 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
 	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
 	var splitLines map[int64]string
-	if open && len(legs) > 0 {
-		splitLines, err = h.slipSplitLinesForLegs(ctx, slip.WeekID, allWeekGames, games, legs, viewerID, homeBook, now)
+	if open && len(visibleLegs) > 0 {
+		splitLines, err = h.slipSplitLinesForLegs(
+			ctx,
+			slip.WeekID,
+			allWeekGames,
+			games,
+			visibleLegs,
+			viewerID,
+			homeBook,
+			now,
+		)
 		if err != nil {
 			return SlipPage{}, err
 		}
 	}
 	var votesByLeg map[int64]VoteView
-	if opts.includeExtras {
+	if opts.includeExtras && !slip.Mode.IsVersus() {
 		votesByLeg = voteViews(votes, viewerID)
 	}
-	slipEval := progress.EvaluateSlipFromGames(legs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
+	slipEval := progress.EvaluateSlipFromGames(visibleLegs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
 	legProgs, slipProg := slipEval.Legs, slipEval.Slip
-	var (
-		slipChart     progress.SlipChart
-		legSparklines map[int64]progress.LegSparkline
+	slipChart, legSparklines, err := h.loadSlipCharts(
+		ctx,
+		slip.ID,
+		visibleLegs,
+		slipEval,
+		!isVersusLobby && (slipProg.Show || liveMode),
 	)
-	if slipProg.Show || liveMode {
-		snapStart := time.Now()
-		snapshots, snapErr := h.deps.Store.LiveProbSnapshotsForSlip(ctx, slip.ID)
-		if snapErr != nil {
-			return SlipPage{}, snapErr
-		}
-		AddDBTiming(ctx, time.Since(snapStart))
-		charts := progress.BuildSlipChartsFromSnapshots(legs, slipEval, snapshots)
-		slipChart, legSparklines = charts.Chart, charts.Sparklines
+	if err != nil {
+		return SlipPage{}, err
 	}
 	legsByUser := legViews(
 		slip.ID,
-		legs,
+		visibleLegs,
 		names,
 		owners,
 		review.Legs,
@@ -2593,6 +2727,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	)
 
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
+	viewerReady, viewerCanReady, viewerLegCount := applyVersusMemberState(slip, members, legs, memberViews)
+	revealISO, revealLabel := slipRevealTime(slip, allWeekGames)
 
 	var (
 		lockedGames      []LockedGameGroup
@@ -2603,7 +2739,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if liveMode {
 		liveGames, liveUpdatedISO, liveUpdatedLabel, err = h.slipLiveGames(
 			ctx,
-			legs,
+			visibleLegs,
 			allWeekGames,
 			media,
 			legsByUser,
@@ -2613,45 +2749,37 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 			return SlipPage{}, err
 		}
 	} else if slip.Status == db.SlipLocked {
-		lockedGames = buildLockedGames(legs, allWeekGames, media, flattenLegViews(legsByUser, len(legs)))
+		lockedGames = buildLockedGames(visibleLegs, allWeekGames, media, flattenLegViews(legsByUser, len(visibleLegs)))
 	}
 
-	var (
-		activity           []ActivityView
-		siblings           []SiblingSlipView
-		shareURL           string
-		nextKickoffISO     string
-		viewerHasWager     bool
-		viewerWagerSummary string
+	extras, err := h.loadSlipPageExtras(
+		ctx,
+		opts.includeExtras,
+		slip,
+		members,
+		legs,
+		games,
+		entries,
+		viewerID,
+		revealed,
+		liveMode,
+		now,
 	)
-	if opts.includeExtras {
-		activity = activityViews(entries)
-		extraStart := time.Now()
-		siblings, err = h.siblingSlips(ctx, slip, members, legs, viewerID)
-		if err != nil {
-			return SlipPage{}, err
-		}
-		shareToken, tokenErr := h.deps.Store.EnsureSlipShareToken(ctx, slip.ID)
-		if tokenErr != nil {
-			return SlipPage{}, tokenErr
-		}
-		if shareToken != "" {
-			shareURL = "/s/" + shareToken
-		}
-		nextKickoffISO = lockedNextKickoff(slip, games, now, liveMode)
-		var wagerErr error
-		viewerHasWager, viewerWagerSummary, wagerErr = h.viewerWagerSummary(ctx, slip.ID, viewerID)
-		if wagerErr != nil {
-			return SlipPage{}, wagerErr
-		}
-		AddDBTiming(ctx, time.Since(extraStart))
+	if err != nil {
+		return SlipPage{}, err
 	}
+	activity := extras.activity
+	siblings := extras.siblings
+	shareURL := extras.shareURL
+	nextKickoffISO := extras.nextKickoffISO
+	viewerHasWager := extras.viewerHasWager
+	viewerWagerSummary := extras.viewerWagerSummary
 
 	procStart := time.Now()
 	processOutcome := h.slipProcessOutcome(ctx, slip)
 	AddDBTiming(ctx, time.Since(procStart))
 
-	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(legs)
+	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(visibleLegs)
 	breakdown := buildSlipCompounding(
 		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames,
 	)
@@ -2668,8 +2796,16 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ModeBadge:          displayMode.Label(),
 		ModeClass:          modeBadgeClass(displayMode),
 		IsVersus:           displayMode == slips.DisplayModeVersus,
+		IsVersusLobby:      isVersusLobby,
 		IsSinglePlayer:     displayMode == slips.DisplayModeSinglePlayer,
+		Revealed:           revealed,
 		RulesSummary:       rulesSummary,
+		RevealISO:          revealISO,
+		RevealLabel:        revealLabel,
+		ViewerReady:        viewerReady,
+		ViewerCanReady:     viewerCanReady,
+		ViewerLegCount:     viewerLegCount,
+		ViewerIsMember:     viewerIsMember,
 		Status:             string(slip.Status),
 		Result:             string(slip.Result),
 		ProcessOutcome:     processOutcome,
@@ -2681,10 +2817,10 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ShareURL:           shareURL,
 		PlacedCount:        placedCount,
 		MemberCount:        len(members),
-		LegCount:           len(legs),
-		PickedCount:        len(legs),
+		LegCount:           len(visibleLegs),
+		PickedCount:        len(visibleLegs),
 		TotalPicks:         len(members) * slip.LegsPerMember,
-		CanReopen:          slip.Status == db.SlipLocked,
+		CanReopen:          slip.Status == db.SlipLocked && !slip.Mode.IsVersus(),
 		ReopenConfirm:      reopenConfirm,
 		Members:            memberViews,
 		LockedGames:        lockedGames,
@@ -3463,6 +3599,8 @@ func nextView(next slips.Next, slip db.Slip, viewerID int64, games []db.Game) Ne
 			Label:   "Finalize slip",
 			PostURL: fmt.Sprintf("/slips/%d/finalize", slip.ID),
 		}
+	case slips.StepReady:
+		view.Detail = "Your picks are in and stay hidden until kickoff."
 	case slips.StepWaiting:
 		view.Detail = "Your picks are in — still editable until someone finalizes."
 		for _, name := range next.WaitingOn {
@@ -3496,7 +3634,7 @@ func nextView(next slips.Next, slip db.Slip, viewerID int64, games []db.Game) Ne
 		}
 	}
 	switch next.Step {
-	case slips.StepPick, slips.StepFinalize, slips.StepWaiting, slips.StepJoin:
+	case slips.StepPick, slips.StepFinalize, slips.StepReady, slips.StepWaiting, slips.StepJoin:
 		if next.Deadline != nil {
 			view.Deadline = newDeadlineView(games, *next.Deadline)
 		}
@@ -3572,6 +3710,9 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 		if err != nil {
 			return WagerView{}, err
 		}
+		if slip.Mode.IsVersus() {
+			legs = filterLegsByUser(legs, userID)
+		}
 		var haircut SGPHaircutView
 		if hasSameGameCountingLegs(legs) {
 			straightDec, err := h.straightCombinedDecimal(ctx, slip.WeekID, legs, book)
@@ -3614,6 +3755,9 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 	if err != nil {
 		return WagerView{}, err
+	}
+	if slip.Mode.IsVersus() {
+		legs = filterLegsByUser(legs, userID)
 	}
 	oddsStr, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, book)
 	if err != nil {
@@ -4030,6 +4174,18 @@ func (h *slipHandlers) loadSlip(
 			return db.Slip{}, db.User{}, db.Group{}, false
 		}
 		h.setGroup(w, slip.GroupID)
+	}
+	if slip.Mode.IsVersus() && slip.Status == db.SlipOpen && h.deps.Slips != nil {
+		if err := h.deps.Slips.AutoLockVersusIfDue(r.Context(), slip.ID); err != nil {
+			h.serverError(w, err)
+			return db.Slip{}, db.User{}, db.Group{}, false
+		}
+		refreshed, err := h.deps.Store.SlipByID(r.Context(), slip.ID)
+		if err != nil {
+			h.serverError(w, err)
+			return db.Slip{}, db.User{}, db.Group{}, false
+		}
+		slip = refreshed
 	}
 	AddDBTiming(r.Context(), time.Since(dbStart))
 	return slip, user, group, true

@@ -1411,6 +1411,261 @@
     <div class="pt-1 text-center">
       <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
     </div>
+  {{else if .Slip.IsVersusLobby}}
+    {{if gt (len .Siblings) 1}}
+      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+        {{range .Siblings}}
+          <a
+            href="/slips/{{.ID}}"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition {{if .Current}}bg-accent text-accent-ink shadow-sm{{else}}border border-line-strong bg-surface-2 text-ink-muted hover:text-ink{{end}}"
+            {{if .Current}}aria-current="page"{{end}}
+          >
+            <span>{{.Name}}</span>
+            <span class="{{if .Current}}opacity-80{{else}}text-ink-subtle{{end}}">({{.Summary}})</span>
+          </a>
+        {{end}}
+        <a
+          href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+          class="inline-flex shrink-0 items-center rounded-lg border border-dashed border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:border-ink-muted hover:text-ink"
+        >
+          + New slip
+        </a>
+      </nav>
+    {{end}}
+
+    <div class="space-y-3" data-versus-lobby>
+      <header class="ui-slip-card p-3.5 sm:p-4">
+        <div class="flex items-start justify-between gap-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+                {{.Slip.ModeBadge}}
+              </span>
+              <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+              {{if .Slip.RulesSummary}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+                  {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+                </span>
+              {{end}}
+              {{if .Slip.ScopeBadge}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {{.Slip.ScopeBadge}}
+                </span>
+              {{end}}
+            </div>
+            <p class="mt-1 text-xs text-ink-muted">
+              {{if .Slip.RevealISO}}
+                Picks reveal at kickoff (<time datetime="{{.Slip.RevealISO}}">{{.Slip.RevealLabel}}</time>)
+              {{else}}
+                Picks stay hidden until kickoff.
+              {{end}}
+            </p>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            {{if .Slip.ShareURL}}
+              <button
+                type="button"
+                class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                data-share-open
+                data-share-url="{{.Slip.ShareURL}}"
+                data-share-title="{{.Slip.Name}}"
+                aria-haspopup="dialog"
+                aria-controls="slip-share-dialog"
+              >
+                Share
+              </button>
+            {{end}}
+            <details class="relative" data-slip-overflow>
+              <summary
+                aria-label="More slip actions"
+                class="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-ink hover:border-accent"
+              >
+                &#8943;
+              </summary>
+              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
+                {{if le (len .Siblings) 1}}
+                  <a
+                    href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+                    class="block px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                  >
+                    + New slip
+                  </a>
+                {{end}}
+                <a
+                  href="/slips/{{.Slip.ID}}/manage"
+                  class="block px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                >
+                  Manage slip
+                </a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+
+      <section class="ui-slip-card overflow-hidden p-0" data-versus-own-ticket>
+        {{if eq .Next.Step "join"}}
+          <div class="space-y-2 p-4">
+            <h2 class="font-display text-sm font-semibold text-ink">Join this Versus slip</h2>
+            <p class="text-xs text-ink-muted">{{.Next.Detail}}</p>
+            {{with .Next.Action}}
+              <form hx-post="{{.PostURL}}" hx-target="#slip-panel" hx-swap="outerHTML">
+                {{if .UserID}}<input type="hidden" name="user_id" value="{{.UserID}}">{{end}}
+                <button
+                  type="submit"
+                  class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+                >
+                  {{.Label}}
+                </button>
+              </form>
+            {{end}}
+          </div>
+        {{else}}
+          <div class="ui-ticket-header flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+            <div class="flex min-w-0 items-center gap-2">
+              <h2 class="font-display text-sm font-semibold text-ink">Your ticket</h2>
+              <span class="text-xs text-ink-muted tabular-nums">{{.Slip.ViewerLegCount}}/{{.Slip.LegsPerMember}} picks</span>
+              {{if .Slip.HasCombinedOdds}}
+                <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds>{{.Slip.CombinedOdds}}</span>
+              {{end}}
+            </div>
+            {{if .Slip.ViewerReady}}
+              <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold text-positive-ink" data-viewer-ready-badge>
+                Ready &#10003;
+              </span>
+            {{end}}
+          </div>
+
+          {{if or .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
+            <div class="border-t border-line px-3.5 py-2 sm:px-4" data-slip-review>
+              {{template "slip-review-tags" .Slip.Review}}
+            </div>
+          {{end}}
+
+          {{range .Slip.Members}}
+            {{if .IsCurrent}}
+              <ul class="ui-ticket-rows border-t border-line">
+                {{range .Legs}}
+                  {{$leg := .}}
+                  <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-3.5 py-2.5 sm:px-4">
+                    <div class="flex min-w-0 flex-1 items-start gap-2.5">
+                      {{- if .PlayerHeadshot -}}
+                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                      {{- else if .TeamLogo -}}
+                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                      {{- else if .PlayerInitials -}}
+                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                      {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
+                        {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
+                      {{- end -}}
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          {{template "side-badge" .}}
+                          <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                          <span class="ui-odds">{{.Odds}}</span>
+                          {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                          {{template "leg-review-pills" .Review}}
+                          {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                        </div>
+                      </div>
+                    </div>
+                    {{if .CanEdit}}
+                      <span class="flex shrink-0 items-center gap-2 text-xs">
+                        <button
+                          type="button"
+                          class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+                          hx-get="/legs/{{.ID}}/edit"
+                          hx-target="#leg-sheet-body"
+                          hx-swap="innerHTML"
+                        >
+                          Edit
+                        </button>
+                        <form
+                          hx-delete="/legs/{{.ID}}"
+                          hx-target="#slip-panel"
+                          hx-swap="outerHTML"
+                          hx-disabled-elt="find button"
+                          hx-indicator="closest li"
+                        >
+                          <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn>
+                            <span class="leg-delete-label">Delete</span>
+                            <span class="leg-delete-busy">Removing&hellip;</span>
+                          </button>
+                        </form>
+                      </span>
+                    {{end}}
+                  </li>
+                {{else}}
+                  <li class="ui-ticket-row px-3.5 py-3 text-sm text-ink-subtle sm:px-4">
+                    No picks yet. Build your private ticket before kickoff.
+                  </li>
+                {{end}}
+              </ul>
+            {{end}}
+          {{end}}
+
+          <div class="flex flex-wrap items-center gap-2 border-t border-line px-3.5 py-3 sm:px-4">
+            <a
+              href="/slips/{{.Slip.ID}}/pick"
+              class="flex-1 rounded-lg {{if .Slip.ViewerCanReady}}border border-line-strong bg-surface-2 text-ink hover:border-accent{{else}}bg-accent text-accent-ink hover:opacity-90{{end}} px-3 py-2 text-center text-sm font-semibold"
+            >
+              {{if lt .Slip.ViewerLegCount .Slip.LegsPerMember}}Pick your legs{{else}}Edit on board{{end}}
+            </a>
+            {{if or .Slip.ViewerCanReady .Slip.ViewerReady}}
+              <form
+                class="flex-1"
+                hx-post="/slips/{{.Slip.ID}}/ready"
+                hx-target="#slip-panel"
+                hx-swap="outerHTML"
+                data-versus-ready-form
+              >
+                <input type="hidden" name="ready" value="{{if .Slip.ViewerReady}}0{{else}}1{{end}}">
+                <button
+                  type="submit"
+                  class="w-full rounded-lg px-3 py-2 text-sm font-semibold {{if .Slip.ViewerReady}}border border-positive bg-positive-soft text-positive-ink hover:opacity-90{{else}}bg-accent text-accent-ink hover:opacity-90{{end}}"
+                  data-versus-ready-btn
+                >
+                  {{if .Slip.ViewerReady}}Ready &#10003;{{else}}Mark Ready{{end}}
+                </button>
+              </form>
+            {{end}}
+          </div>
+
+          {{if .Export.Locked}}
+            {{template "slip-export" .Export}}
+          {{end}}
+        {{end}}
+      </section>
+
+      <section class="ui-slip-card overflow-hidden p-0" data-versus-opponents>
+        <div class="ui-ticket-header px-3.5 py-2 sm:px-4">
+          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Opponents</h2>
+        </div>
+        <ul class="ui-ticket-rows border-t border-line">
+          {{range .Slip.Members}}
+            {{if not .IsCurrent}}
+              <li class="ui-ticket-row flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4" data-versus-opponent>
+                <div class="flex min-w-0 items-center gap-2">
+                  {{template "avatar" .User}}
+                  <span class="truncate text-sm font-medium text-ink">{{.User.Name}}</span>
+                </div>
+                {{if .Ready}}
+                  <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-medium text-positive-ink">
+                    Ready &#10003; &middot; Hidden until kickoff
+                  </span>
+                {{else}}
+                  <span class="shrink-0 text-xs text-ink-muted tabular-nums">
+                    Picking {{.LegCount}}/{{$.Slip.LegsPerMember}} &middot; Hidden until kickoff
+                  </span>
+                {{end}}
+              </li>
+            {{end}}
+          {{end}}
+        </ul>
+      </section>
+    </div>
   {{else}}
     {{if gt (len .Siblings) 1}}
       <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>

@@ -448,7 +448,7 @@ tickets—plus public share redaction and live progress evaluation per player.)
 Risk: high (Core multi-player UX surface and public `/s/{token}` privacy boundary; every endpoint must enforce
 pre-reveal redaction and cleanly handle SSE refreshes across the kickoff reveal transition.)
 
-- [ ] Implement the Versus pre-reveal lobby and `POST /slips/{id}/ready` in `internal/web/slips.go`,
+- [x] Implement the Versus pre-reveal lobby and `POST /slips/{id}/ready` in `internal/web/slips.go`,
       `internal/web/export.go`, and `web/templates/slip.html`: viewer's own editable ticket, personal pre-kickoff export
       and wager logging, Ready toggle, opponent mystery cards, filtered activity feed, and `AutoLockVersusIfDue` on slip
       load, with handler and pre-reveal privacy leak tests.
