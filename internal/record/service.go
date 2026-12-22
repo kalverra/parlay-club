@@ -271,6 +271,104 @@ func (s *Service) LoadPickEmSeason(
 	}, nil
 }
 
+// LoadWeeklyRecap resolves the requested settled week (defaulting to the
+// newest settled week for groupID) and computes a cross-mode Weekly Club Recap
+// using batched SQLite reads and cached replay grades. It never triggers
+// metered syncs.
+func (s *Service) LoadWeeklyRecap(
+	ctx context.Context,
+	groupID int64,
+	requestedWeekID int64,
+) (WeeklyRecap, error) {
+	settledWeeks, err := s.store.SettledWeeksForGroup(ctx, groupID)
+	if err != nil {
+		return WeeklyRecap{}, err
+	}
+	if len(settledWeeks) == 0 {
+		return WeeklyRecap{SettledWeeks: settledWeeks}, nil
+	}
+
+	var target db.Week
+	found := false
+	if requestedWeekID > 0 {
+		for _, wk := range settledWeeks {
+			if wk.ID == requestedWeekID {
+				target = wk
+				found = true
+				break
+			}
+		}
+		if !found {
+			return WeeklyRecap{SettledWeeks: settledWeeks}, nil
+		}
+	} else {
+		target = settledWeeks[0]
+	}
+
+	slipsWithLegs, err := s.store.SlipsWithLegsForWeek(ctx, target.ID, groupID, db.SlipGraded)
+	if err != nil {
+		return WeeklyRecap{}, err
+	}
+
+	coopSlipIDs := make([]int64, 0, len(slipsWithLegs))
+	for _, sw := range slipsWithLegs {
+		if !sw.Slip.Mode.IsVersus() {
+			coopSlipIDs = append(coopSlipIDs, sw.Slip.ID)
+		}
+	}
+
+	snapshotsBySlip, err := s.store.LiveProbSnapshotsForSlips(ctx, coopSlipIDs)
+	if err != nil {
+		return WeeklyRecap{}, err
+	}
+
+	pickEmPicks, err := s.store.PickEmPicksForGroupWeek(ctx, groupID, target.ID)
+	if err != nil {
+		return WeeklyRecap{}, err
+	}
+
+	users, err := s.loadRecapUsers(ctx, groupID, target.Season)
+	if err != nil {
+		return WeeklyRecap{}, err
+	}
+
+	grades := s.loadGrades(ctx, groupID, target.Season)
+	return BuildWeeklyRecap(target, settledWeeks, slipsWithLegs, snapshotsBySlip, pickEmPicks, users, grades), nil
+}
+
+func (s *Service) loadRecapUsers(ctx context.Context, groupID int64, season int) ([]db.User, error) {
+	byID := make(map[int64]db.User)
+	add := func(list []db.User) {
+		for _, u := range list {
+			byID[u.ID] = u
+		}
+	}
+
+	coopUsers, err := s.store.RecordUsersForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return nil, err
+	}
+	add(coopUsers)
+
+	versusUsers, err := s.store.VersusRecordUsersForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return nil, err
+	}
+	add(versusUsers)
+
+	pickEmUsers, err := s.store.PickEmUsersForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return nil, err
+	}
+	add(pickEmUsers)
+
+	users := make([]db.User, 0, len(byID))
+	for _, u := range byID {
+		users = append(users, u)
+	}
+	return users, nil
+}
+
 // SlumpNudge inspects a group's graded slips in the week's season and returns
 // a sharp-friend slump heads-up when the trailing losing streak is at least
 // analyzer.MinSlumpStreak.

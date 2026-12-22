@@ -265,7 +265,7 @@ contracts)
 
 - [x] Add `LiveProbSnapshotsForSlips` in `internal/db/live_prob_snapshots.go` and `SettledWeeksForGroup` in
       `internal/db/record.go` with SQLite tests verifying ordering, empty-slice safety, and strict group scoping.
-- [ ] Implement pure `record.BuildWeeklyRecap` (Co-Op, Versus, and Pick-Em rollups plus deterministic Weekly
+- [x] Implement pure `record.BuildWeeklyRecap` (Co-Op, Versus, and Pick-Em rollups plus deterministic Weekly
       Superlatives) in `internal/record/recap.go` and `Service.LoadWeeklyRecap` in `internal/record/service.go`, with
       unit and service tests covering award thresholds, ties, missing snapshots, and empty modes.
 - [ ] Mount authenticated `GET /recap` (`?week=`) in `internal/web/recap.go` and `web/templates/recap.html`, add entry

@@ -486,3 +486,112 @@ func TestServiceSlipProcessOutcome(t *testing.T) {
 	assert.NotEmpty(t, got.Key)
 	assert.NotEmpty(t, got.Label)
 }
+
+func TestServiceLoadWeeklyRecap(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+
+	ada, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "sub-ada", "")
+	require.NoError(t, err)
+	ben, err := store.CreateUserWithIdentity(ctx, "Ben", "ben@example.com", "sub-ben", "")
+	require.NoError(t, err)
+
+	g1, err := store.Create(ctx, ada.ID, "Sunday Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, ben.ID, g1.InviteToken)
+	require.NoError(t, err)
+
+	g2, err := store.Create(ctx, ada.ID, "Other Club")
+	require.NoError(t, err)
+
+	svc := record.New(store, replay.NewCache(), zerolog.Nop(), nil)
+
+	// No settled weeks yet -> empty recap.
+	empty, err := svc.LoadWeeklyRecap(ctx, g1.ID, 0)
+	require.NoError(t, err)
+	assert.Zero(t, empty.Week.ID)
+	assert.Empty(t, empty.SettledWeeks)
+
+	wk1, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
+	require.NoError(t, err)
+	wk2, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 2)
+	require.NoError(t, err)
+
+	g1Game := "g-recap-1"
+	seedGameWithOdds(t, store, wk1.ID, g1Game, time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC))
+	g2Game := "g-recap-2"
+	seedGameWithOdds(t, store, wk2.ID, g2Game, time.Date(2025, 9, 14, 17, 0, 0, 0, time.UTC))
+
+	// Settled Co-Op slip in g1 wk1 with live snapshots (peaked at 82%, then lost).
+	coopSlip := seedGradedSlip(t, store, g1.ID, wk1.ID, "Week 1 Heartbreaker", parlay.Lost, []db.Leg{
+		{
+			UserID:     ada.ID,
+			GameID:     &g1Game,
+			MarketType: "ML",
+			Team:       new("BUF"),
+			Odds:       -110,
+			Selection:  "BUF ML",
+			Result:     parlay.Won,
+		},
+		{
+			UserID:     ben.ID,
+			GameID:     &g1Game,
+			MarketType: "ML",
+			Team:       new("MIA"),
+			Odds:       -110,
+			Selection:  "MIA ML",
+			Result:     parlay.Lost,
+		},
+	})
+	base := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
+	require.NoError(t, store.RecordLiveProbSnapshots(ctx, coopSlip.ID, base.Add(time.Hour), []db.LiveProbSeriesSample{
+		{PreGameProb: 0.48, AnchorAt: base, Prob: 0.82, State: "LIVE", ClockLabel: "Q4 3:00"},
+	}))
+	require.NoError(t, store.RecordLiveProbSnapshots(ctx, coopSlip.ID, base.Add(2*time.Hour), []db.LiveProbSeriesSample{
+		{Prob: 0.0, State: "BUSTED", ClockLabel: "FINAL", EventNote: "Missed FG"},
+	}))
+
+	// Settled Pick-Em pick in g1 wk1.
+	pick, err := store.UpsertPickEmPick(ctx, g1.ID, wk1.ID, g1Game, ada.ID, "BUF", base)
+	require.NoError(t, err)
+	_, err = store.GradePickEmPicks(ctx, []db.PickEmGradeUpdate{{ID: pick.ID, Result: parlay.Won}})
+	require.NoError(t, err)
+
+	// Ben joins g2 and leaves g1; his name should still resolve in the recap.
+	_, err = store.JoinByToken(ctx, ben.ID, g2.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, store.Leave(ctx, g1.ID, ben.ID))
+
+	// g2 has a graded slip in wk2 that must NOT leak into g1.
+	seedGradedSlip(t, store, g2.ID, wk2.ID, "Other Group Slip", parlay.Won, []db.Leg{
+		{
+			UserID:     ada.ID,
+			GameID:     &g2Game,
+			MarketType: "ML",
+			Team:       new("BUF"),
+			Odds:       -110,
+			Selection:  "BUF ML",
+			Result:     parlay.Won,
+		},
+	})
+
+	// Default resolves newest settled week for g1 (wk1, NOT wk2).
+	recap, err := svc.LoadWeeklyRecap(ctx, g1.ID, 0)
+	require.NoError(t, err)
+	assert.Equal(t, wk1.ID, recap.Week.ID)
+	require.Len(t, recap.SettledWeeks, 1)
+	assert.Equal(t, 1, recap.CoOp.TotalSlips)
+	assert.Equal(t, 1, recap.CoOp.Losses)
+	assert.Equal(t, 1, recap.PickEm.TotalPicks)
+	assert.Equal(t, 1, recap.PickEm.Wins)
+	assert.True(t, recap.CoOp.Slips[0].Autopsy.HasSnapshots)
+	assert.Equal(t, 82, recap.CoOp.Slips[0].Autopsy.ExtremePct)
+	assert.Equal(t, "Ben", recap.CoOp.Slips[0].Autopsy.DecidingOwner)
+
+	// Requesting another group's settled week returns zero Week.
+	foreign, err := svc.LoadWeeklyRecap(ctx, g1.ID, wk2.ID)
+	require.NoError(t, err)
+	assert.Zero(t, foreign.Week.ID)
+	require.Len(t, foreign.SettledWeeks, 1)
+}
