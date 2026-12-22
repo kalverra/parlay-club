@@ -26,6 +26,8 @@ const (
 	StepFinalize Step = "finalize"
 	// StepWaiting means the viewer has every leg and someone else does not.
 	StepWaiting Step = "waiting"
+	// StepReady means a Versus member has a complete valid entry before kickoff.
+	StepReady Step = "ready"
 	// StepExport means the slip is finalized and the picks can be placed.
 	StepExport Step = "export"
 	// StepLive means the slip is finalized and at least one leg's game has
@@ -83,6 +85,10 @@ func NextStep(
 		return next
 	}
 
+	if slip.Mode.IsVersus() {
+		return nextVersusStep(slip, members, legs, games, viewerID, now, next)
+	}
+
 	if slip.Status == db.SlipLocked {
 		if legGamesStarted(legs, games, now) {
 			next.Step = StepLive
@@ -124,6 +130,8 @@ func (n Next) Label() string {
 		return "Ready to finalize"
 	case StepWaiting:
 		return "Waiting on " + NameList(n.WaitingOn)
+	case StepReady:
+		return "Ready · Waiting for kickoff"
 	case StepExport:
 		return "Ready to place"
 	case StepLive:
@@ -199,6 +207,58 @@ func membersShort(members []db.SlipMember, legs []db.Leg, limit int) []string {
 		}
 	}
 	return names
+}
+
+// nextVersusStep computes Next for a Versus slip after membership and graded
+// checks. Versus members never block one another: complete valid entries wait
+// in StepReady until FirstKickoff reveals and auto-locks everyone at once.
+func nextVersusStep(
+	slip db.Slip,
+	members []db.SlipMember,
+	legs []db.Leg,
+	games []db.Game,
+	viewerID int64,
+	now time.Time,
+	next Next,
+) Next {
+	if IsVersusRevealed(slip, games, now) {
+		if slip.Status == db.SlipLocked || hasValidVersusEntry(slip, members, legs) {
+			next.Step = StepLive
+		} else {
+			next.Step = StepClosed
+		}
+		return next
+	}
+
+	if IsVersusEntryValid(slip, legsForUser(legs, viewerID)) {
+		next.Step = StepReady
+	} else {
+		next.Step = StepPick
+	}
+	return next
+}
+
+func legsForUser(legs []db.Leg, userID int64) []db.Leg {
+	var out []db.Leg
+	for _, leg := range legs {
+		if leg.UserID == userID {
+			out = append(out, leg)
+		}
+	}
+	return out
+}
+
+func hasValidVersusEntry(slip db.Slip, members []db.SlipMember, legs []db.Leg) bool {
+	legsByUser := make(map[int64][]db.Leg, len(members))
+	for _, leg := range legs {
+		legsByUser[leg.UserID] = append(legsByUser[leg.UserID], leg)
+	}
+	for _, member := range members {
+		if IsVersusEntryValid(slip, legsByUser[member.User.ID]) {
+			return true
+		}
+	}
+	return false
 }
 
 // FilterGamesForSlip retains only games eligible for slip. Custom slips keep

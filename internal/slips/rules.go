@@ -692,6 +692,9 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 
 // gradeSlip recomputes a slip's result and status from its legs and members.
 func gradeSlip(slip db.Slip, legs []db.Leg, members []db.SlipMember) (parlay.Result, db.SlipStatus) {
+	if slip.Mode.IsVersus() {
+		return gradeVersusSlip(slip, legs, members)
+	}
 	result := slipResult(legs)
 	if result != parlay.Pending {
 		return result, db.SlipGraded
@@ -703,6 +706,60 @@ func gradeSlip(slip db.Slip, legs []db.Leg, members []db.SlipMember) (parlay.Res
 		return result, db.SlipOpen
 	}
 	return result, db.SlipLocked
+}
+
+// gradeVersusSlip waits until every leg of every entered player (complete and
+// rule-valid) has a decided result so busted players keep accumulating legs hit
+// for podium tiebreaks. Incomplete (DNS) members are ignored.
+// Once settled: WON if any player cashed, PUSH if every entered player pushed,
+// and LOST if nobody cashed (The House won).
+func gradeVersusSlip(slip db.Slip, legs []db.Leg, members []db.SlipMember) (parlay.Result, db.SlipStatus) {
+	legsByUser := make(map[int64][]db.Leg, len(members))
+	for _, leg := range legs {
+		legsByUser[leg.UserID] = append(legsByUser[leg.UserID], leg)
+	}
+
+	var (
+		entered  int
+		anyWon   bool
+		anyLost  bool
+		anyUndec bool
+	)
+	for _, member := range members {
+		mLegs := legsByUser[member.User.ID]
+		if !IsVersusEntryValid(slip, mLegs) {
+			continue
+		}
+		entered++
+		for _, leg := range mLegs {
+			if leg.Result == parlay.Pending || leg.Result == parlay.NeedsGrading {
+				anyUndec = true
+			}
+		}
+		switch slipResult(mLegs) {
+		case parlay.Won:
+			anyWon = true
+		case parlay.Lost:
+			anyLost = true
+		}
+	}
+
+	if entered == 0 {
+		return parlay.Pending, db.SlipOpen
+	}
+	if anyUndec {
+		if slip.Status == db.SlipOpen {
+			return parlay.Pending, db.SlipOpen
+		}
+		return parlay.Pending, db.SlipLocked
+	}
+	if anyWon {
+		return parlay.Won, db.SlipGraded
+	}
+	if !anyLost {
+		return parlay.Push, db.SlipGraded
+	}
+	return parlay.Lost, db.SlipGraded
 }
 
 // slipResult grades a slip from its legs: any LOST busts it, a PENDING or

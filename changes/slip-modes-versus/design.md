@@ -397,7 +397,7 @@ rules; strong unit and DB tests cover state transitions, while schema correctnes
       `internal/slips/versus.go` (presets, pick-time Hit chance validation for `per_leg` and `ticket` rules,
       `RevealTime`, `IsVersusRevealed`, `VisibleLegsForViewer`, `RankVersus` with permanent **The House** row and
       longer-odds hit-leg tiebreakers), plus unit tests and new `Slip mode` and `Versus slip` entries in `GLOSSARY.md`.
-- [ ] Update `internal/slips/next.go` (`StepReady`, kickoff reveal/auto-lock transitions, non-blocking Versus states)
+- [x] Update `internal/slips/next.go` (`StepReady`, kickoff reveal/auto-lock transitions, non-blocking Versus states)
       and `gradeSlip` in `internal/slips/rules.go` (wait for all legs of all entered players on Versus slips before
       grading, setting `WON`/`LOST`/`PUSH` relative to The House) with comprehensive tests.
 

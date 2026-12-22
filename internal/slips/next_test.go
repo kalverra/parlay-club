@@ -713,3 +713,226 @@ func TestStepFinalizeLabelAndFinalizedSlipSteps(t *testing.T) {
 	)
 	assert.Equal(t, slips.StepLive, liveStep.Step)
 }
+
+func TestNextStepVersus(t *testing.T) {
+	t.Parallel()
+
+	ada := nextUser(1, "Ada")
+	sam := nextUser(2, "Sam")
+	kim := nextUser(3, "Kim")
+	twoMembers := []db.SlipMember{nextMember(ada, false), nextMember(sam, false)}
+
+	thu := nextGame("thu", time.Date(2026, 11, 6, 1, 15, 0, 0, time.UTC)) // Thursday 20:15 ET
+	sunEarly := nextGame("sun-early", nextNow.Add(time.Hour))
+	sunLate := nextGame("sun-late", nextNow.Add(4*time.Hour))
+	atNow := nextGame("at-now", nextNow)
+
+	openVersus := db.Slip{
+		Mode:          db.SlipModeVersus,
+		LegsPerMember: 2,
+		Status:        db.SlipOpen,
+		Result:        parlay.Pending,
+	}
+	ruleVersus := db.Slip{
+		Mode:          db.SlipModeVersus,
+		Rules:         db.VersusRules{ChanceRule: db.ChanceRulePerLeg, MinPct: new(40), MaxPct: new(60)},
+		LegsPerMember: 2,
+		Status:        db.SlipOpen,
+		Result:        parlay.Pending,
+	}
+
+	pct50 := 50
+	pct20 := 20
+	leg := func(userID int64, pct *int) db.Leg {
+		return db.Leg{UserID: userID, Selection: "BUF ML", Odds: -110, PickHitPct: pct}
+	}
+
+	tests := []struct {
+		name      string
+		slip      db.Slip
+		members   []db.SlipMember
+		legs      []db.Leg
+		games     []db.Game
+		viewerID  int64
+		wantStep  slips.Step
+		wantNeed  int
+		wantLabel string
+	}{
+		{
+			name:      "non-member gets join",
+			slip:      openVersus,
+			members:   twoMembers,
+			games:     []db.Game{sunEarly},
+			viewerID:  kim.ID,
+			wantStep:  slips.StepJoin,
+			wantLabel: "Join this slip",
+		},
+		{
+			name:      "incomplete viewer before kickoff picks",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID)},
+			games:     []db.Game{sunEarly},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepPick,
+			wantNeed:  1,
+			wantLabel: "Pick 1 more",
+		},
+		{
+			name:      "complete viewer before kickoff is ready even when opponent is short",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     []db.Game{sunEarly},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepReady,
+			wantLabel: "Ready · Waiting for kickoff",
+		},
+		{
+			name:      "complete viewer when everyone is complete stays ready, not finalize",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID), nextLeg(sam.ID), nextLeg(sam.ID)},
+			games:     []db.Game{sunEarly},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepReady,
+			wantLabel: "Ready · Waiting for kickoff",
+		},
+		{
+			name:      "complete viewer with invalid rule leg gets pick, not ready",
+			slip:      ruleVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{leg(ada.ID, &pct50), leg(ada.ID, &pct20)},
+			games:     []db.Game{sunEarly},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepPick,
+			wantLabel: "Pick 0 more",
+		},
+		{
+			name:      "empty game list stays pre-reveal ready for valid entry",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     nil,
+			viewerID:  ada.ID,
+			wantStep:  slips.StepReady,
+			wantLabel: "Ready · Waiting for kickoff",
+		},
+		{
+			name:      "exact first kickoff with valid entry transitions to live",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     []db.Game{atNow, sunLate},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepLive,
+			wantLabel: "Live",
+		},
+		{
+			name:      "incomplete viewer after first kickoff sees live when another player entered",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(sam.ID), nextLeg(sam.ID)},
+			games:     []db.Game{atNow},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepLive,
+			wantNeed:  2,
+			wantLabel: "Live",
+		},
+		{
+			name:      "open slip after first kickoff with zero valid entries closes",
+			slip:      openVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID)},
+			games:     []db.Game{atNow},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepClosed,
+			wantNeed:  1,
+			wantLabel: "Picks are closed",
+		},
+		{
+			name:      "open slip after first kickoff with only rule-invalid entry closes",
+			slip:      ruleVersus,
+			members:   twoMembers,
+			legs:      []db.Leg{leg(ada.ID, &pct50), leg(ada.ID, &pct20)},
+			games:     []db.Game{atNow},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepClosed,
+			wantLabel: "Picks are closed",
+		},
+		{
+			name: "locked versus slip is live",
+			slip: db.Slip{
+				Mode:          db.SlipModeVersus,
+				LegsPerMember: 2,
+				Status:        db.SlipLocked,
+				Result:        parlay.Pending,
+			},
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     []db.Game{sunEarly},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepLive,
+			wantLabel: "Live",
+		},
+		{
+			name: "graded versus slip is done",
+			slip: db.Slip{
+				Mode:          db.SlipModeVersus,
+				LegsPerMember: 2,
+				Status:        db.SlipGraded,
+				Result:        parlay.Lost,
+			},
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     []db.Game{thu},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepDone,
+			wantLabel: "Lost",
+		},
+		{
+			name: "sunday slate ignores earlier thursday game for reveal",
+			slip: db.Slip{
+				Mode:          db.SlipModeVersus,
+				LegsPerMember: 2,
+				SlateScope:    db.SlateScopeSundayMain,
+				Status:        db.SlipOpen,
+				Result:        parlay.Pending,
+			},
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     []db.Game{thu, sunEarly},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepReady,
+			wantLabel: "Ready · Waiting for kickoff",
+		},
+		{
+			name: "custom slate uses selected games for reveal",
+			slip: db.Slip{
+				Mode:          db.SlipModeVersus,
+				LegsPerMember: 2,
+				SlateScope:    db.SlateScopeCustom,
+				GameIDs:       []string{"sun-late"},
+				Status:        db.SlipOpen,
+				Result:        parlay.Pending,
+			},
+			members:   twoMembers,
+			legs:      []db.Leg{nextLeg(ada.ID), nextLeg(ada.ID)},
+			games:     []db.Game{thu, sunEarly, sunLate},
+			viewerID:  ada.ID,
+			wantStep:  slips.StepReady,
+			wantLabel: "Ready · Waiting for kickoff",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := slips.NextStep(tc.slip, tc.members, tc.legs, tc.games, tc.viewerID, nextNow)
+			assert.Equal(t, tc.wantStep, got.Step)
+			assert.Equal(t, tc.wantNeed, got.Need)
+			assert.Equal(t, tc.wantLabel, got.Label())
+		})
+	}
+}
