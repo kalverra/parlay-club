@@ -250,7 +250,7 @@ popover pattern)
 
 Risk: low (progressive enhancement over static server-rendered SVGs with zero data-mutation blast radius)
 
-- [ ] Add delegated `[data-record-chart]` tap/focus/hover popover handling in `web/static/app.js` and responsive SVG
+- [x] Add delegated `[data-record-chart]` tap/focus/hover popover handling in `web/static/app.js` and responsive SVG
       focus/halo styles in `web/static/app.css` (running `go generate ./...` as needed) so every chart point inspects
       cleanly at 375 px and desktop widths.
 - [ ] Update `docs/concepts/record-book.md` to document the Co-Op, Versus, Pick-Em, and member detail SVG charts, their

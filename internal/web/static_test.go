@@ -381,6 +381,48 @@ func TestAppJSControlsSlipChartScrubbing(t *testing.T) {
 	}
 }
 
+func TestAppJSAndCSSSupportRecordChartInspection(t *testing.T) {
+	t.Parallel()
+
+	jsRaw, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(jsRaw)
+
+	for _, want := range []string{
+		`[data-record-chart]`,
+		`[data-chart-point]`,
+		`[data-chart-popover]`,
+		`is-active`,
+		`pointerenter`,
+		`pointerleave`,
+		`focusin`,
+		`focusout`,
+		`Escape`,
+		`View \u2192`,
+		`positionRecordChartPopover`,
+		`closeRecordChartPopover`,
+		`htmx:beforeSwap`,
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(cssRaw)
+
+	for _, want := range []string{
+		`[data-record-chart]`,
+		`[data-chart-point]`,
+		`.is-active`,
+		`:focus-visible`,
+		`[data-chart-popover]`,
+		`var(--accent)`,
+		`prefers-reduced-motion`,
+	} {
+		assert.Contains(t, style, want)
+	}
+}
+
 func TestStaticHasTheInstallIcons(t *testing.T) {
 	t.Parallel()
 

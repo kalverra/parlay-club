@@ -895,6 +895,53 @@ dialog.leg-sheet::backdrop {
   z-index: 30;
 }
 
+/* Record Book inline SVG charts: responsive framing, active/focus halo, and
+   mobile-safe point inspection popovers. */
+[data-record-chart] svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+[data-record-chart] [data-chart-point] {
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-record-chart] [data-chart-point] circle:nth-of-type(2) {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 120ms ease, stroke-width 120ms ease;
+}
+
+[data-record-chart] [data-chart-point].is-active circle:nth-of-type(2),
+[data-record-chart] [data-chart-point]:focus-visible circle:nth-of-type(2) {
+  transform: scale(1.35);
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+
+[data-record-chart] [data-chart-point].is-active circle:first-of-type,
+[data-record-chart] [data-chart-point]:focus-visible circle:first-of-type {
+  fill: var(--accent);
+  fill-opacity: 0.18;
+  stroke: var(--accent);
+  stroke-width: 1px;
+  stroke-opacity: 0.6;
+}
+
+[data-record-chart] [data-chart-popover] {
+  pointer-events: auto;
+  overflow-wrap: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-record-chart] [data-chart-point] circle:nth-of-type(2) {
+    transition: none;
+  }
+}
+
 /* Explicitly hide closed <details> body elements in light DOM so html2canvas
    does not paint them overlapping neighboring rows. */
 details:not([open]) > :not(summary) {

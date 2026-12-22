@@ -3308,6 +3308,262 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// Record Book inline SVG chart point inspector. One delegated handler serves
+// every [data-record-chart] card on /record and /record/members/{id} so
+// full-page loads and HTMX swaps work without per-chart init hooks.
+let activeRecordChart = null;
+let activeRecordChartPoint = null;
+let activeRecordChartPinned = false;
+
+function recordChartPopover(chart) {
+  return chart ? chart.querySelector("[data-chart-popover]") : null;
+}
+
+function recordChartFinePointer(event) {
+  if (event.pointerType !== "mouse") {
+    return false;
+  }
+  if (typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+function renderRecordChartPopover(popover, point) {
+  const title = (point.getAttribute("data-title") || "").trim();
+  const subtitle = (point.getAttribute("data-subtitle") || "").trim();
+  const href = (point.getAttribute("data-href") || "").trim();
+
+  popover.replaceChildren();
+
+  if (title) {
+    const heading = document.createElement("p");
+    heading.className = "font-semibold text-ink leading-snug";
+    heading.textContent = title;
+    popover.appendChild(heading);
+  }
+
+  if (subtitle) {
+    const detail = document.createElement("p");
+    detail.className = title ? "mt-0.5 text-ink-muted leading-snug" : "text-ink-muted leading-snug";
+    detail.textContent = subtitle;
+    popover.appendChild(detail);
+  }
+
+  if (href && href.startsWith("/")) {
+    const link = document.createElement("a");
+    link.href = href;
+    link.className = "mt-1.5 inline-flex items-center font-medium text-ink underline decoration-accent decoration-2 underline-offset-2 hover:text-ink-muted";
+    link.textContent = "View \u2192";
+    popover.appendChild(link);
+  }
+}
+
+function positionRecordChartPopover(chart, popover, point) {
+  const chartRect = chart.getBoundingClientRect();
+  const target = point.querySelector("circle:nth-of-type(2)") || point;
+  const dotRect = target.getBoundingClientRect();
+  if (!chartRect.width || !chartRect.height) {
+    return;
+  }
+
+  popover.style.left = "0px";
+  popover.style.top = "0px";
+  const popWidth = popover.offsetWidth || 0;
+  const popHeight = popover.offsetHeight || 0;
+  const pad = 8;
+  const gap = 10;
+
+  const dotCenterX = dotRect.left - chartRect.left + dotRect.width / 2;
+  const dotTop = dotRect.top - chartRect.top;
+  const dotBottom = dotRect.bottom - chartRect.top;
+
+  let left = dotCenterX - popWidth / 2;
+  const maxLeft = Math.max(pad, chartRect.width - popWidth - pad);
+  left = Math.max(pad, Math.min(left, maxLeft));
+
+  let top = dotTop - popHeight - gap;
+  if (top < pad) {
+    top = dotBottom + gap;
+  }
+  const maxTop = Math.max(pad, chartRect.height - popHeight - pad);
+  top = Math.max(pad, Math.min(top, maxTop));
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+}
+
+function closeRecordChartPopover(chart = activeRecordChart) {
+  if (activeRecordChartPoint && (!chart || chart === activeRecordChart)) {
+    activeRecordChartPoint.classList.remove("is-active");
+    activeRecordChartPoint.setAttribute("aria-expanded", "false");
+  }
+  const popover = recordChartPopover(chart);
+  if (popover) {
+    popover.hidden = true;
+    popover.style.left = "";
+    popover.style.top = "";
+  }
+  if (!chart || chart === activeRecordChart) {
+    activeRecordChart = null;
+    activeRecordChartPoint = null;
+    activeRecordChartPinned = false;
+  }
+}
+
+function openRecordChartPoint(chart, point, { pinned = false } = {}) {
+  const popover = recordChartPopover(chart);
+  if (!popover || !point) {
+    return;
+  }
+  if (activeRecordChartPoint && activeRecordChartPoint !== point) {
+    activeRecordChartPoint.classList.remove("is-active");
+    activeRecordChartPoint.setAttribute("aria-expanded", "false");
+  }
+  if (activeRecordChart && activeRecordChart !== chart) {
+    closeRecordChartPopover(activeRecordChart);
+  }
+
+  activeRecordChart = chart;
+  activeRecordChartPoint = point;
+  activeRecordChartPinned = pinned;
+  point.classList.add("is-active");
+  point.setAttribute("aria-expanded", "true");
+
+  renderRecordChartPopover(popover, point);
+  popover.hidden = false;
+  positionRecordChartPopover(chart, popover, point);
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (target && target.closest("[data-chart-popover]")) {
+    return;
+  }
+
+  const point = target ? target.closest("[data-chart-point]") : null;
+  const chart = point ? point.closest("[data-record-chart]") : null;
+  if (chart && point) {
+    if (activeRecordChartPoint === point && activeRecordChartPinned) {
+      closeRecordChartPopover(chart);
+    } else {
+      openRecordChartPoint(chart, point, { pinned: true });
+    }
+    return;
+  }
+
+  if (activeRecordChart) {
+    closeRecordChartPopover(activeRecordChart);
+  }
+});
+
+document.addEventListener(
+  "pointerenter",
+  (event) => {
+    if (!recordChartFinePointer(event)) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    const point = target ? target.closest("[data-chart-point]") : null;
+    const chart = point ? point.closest("[data-record-chart]") : null;
+    if (!chart || !point) {
+      return;
+    }
+    if (activeRecordChartPoint === point && activeRecordChartPinned) {
+      return;
+    }
+    openRecordChartPoint(chart, point, { pinned: false });
+  },
+  { capture: true },
+);
+
+document.addEventListener(
+  "pointerleave",
+  (event) => {
+    if (!recordChartFinePointer(event) || !activeRecordChart || activeRecordChartPinned) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    if (target !== activeRecordChart) {
+      return;
+    }
+    const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+    if (related && activeRecordChart.contains(related)) {
+      return;
+    }
+    closeRecordChartPopover(activeRecordChart);
+  },
+  { capture: true },
+);
+
+document.addEventListener("focusin", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const point = target ? target.closest("[data-chart-point]") : null;
+  const chart = point ? point.closest("[data-record-chart]") : null;
+  if (!chart || !point) {
+    return;
+  }
+  const keepPinned = activeRecordChartPoint === point && activeRecordChartPinned;
+  openRecordChartPoint(chart, point, { pinned: keepPinned });
+});
+
+document.addEventListener("focusout", (event) => {
+  if (!activeRecordChart || activeRecordChartPinned) {
+    return;
+  }
+  const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  if (related && activeRecordChart.contains(related)) {
+    return;
+  }
+  closeRecordChartPopover(activeRecordChart);
+});
+
+document.addEventListener("keydown", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (event.key === "Escape" && activeRecordChart) {
+    const point = activeRecordChartPoint;
+    const chart = activeRecordChart;
+    closeRecordChartPopover(chart);
+    if (point && document.activeElement && chart.contains(document.activeElement)) {
+      point.focus();
+    }
+    return;
+  }
+
+  if (event.key === "Enter" || event.key === " ") {
+    const point = target ? target.closest("[data-chart-point]") : null;
+    const chart = point ? point.closest("[data-record-chart]") : null;
+    if (!chart || !point) {
+      return;
+    }
+    event.preventDefault();
+    if (activeRecordChartPoint === point && activeRecordChartPinned) {
+      closeRecordChartPopover(chart);
+    } else {
+      openRecordChartPoint(chart, point, { pinned: true });
+    }
+  }
+});
+
+document.addEventListener("htmx:beforeSwap", () => {
+  if (activeRecordChart) {
+    closeRecordChartPopover(activeRecordChart);
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (!activeRecordChart || !activeRecordChart.isConnected || !activeRecordChartPoint) {
+    if (activeRecordChart) {
+      closeRecordChartPopover();
+    }
+    return;
+  }
+  const popover = recordChartPopover(activeRecordChart);
+  if (popover && !popover.hidden) {
+    positionRecordChartPopover(activeRecordChart, popover, activeRecordChartPoint);
+  }
+});
+
 // Client timing telemetry. A tap on a phone is measured here and reported in
 // one small beacon so the server can log where the wait went. This module owns
 // nothing in the app: it reads timestamps, sends numbers, and fails soft. A
