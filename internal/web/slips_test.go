@@ -374,8 +374,13 @@ func TestSlipPageShowsTheSlip(t *testing.T) {
 	assert.Contains(t, body, "1/2 picks")
 	assert.Contains(t, body, "BUF ML")
 	assert.Contains(t, body, "-110")
-	assert.Contains(t, body, "PENDING")
+	assert.NotContains(t, body, ">PENDING<")
 	assert.Contains(t, body, "-110 combined")
+	assert.Contains(t, body, `data-slip-hit-chance`)
+	assert.Contains(t, body, `data-next-strip`)
+	assert.Contains(t, body, `data-slip-overflow`)
+	assert.NotContains(t, body, "ui-next-card")
+	assert.NotContains(t, body, `data-wager-trigger`)
 	assert.NotContains(t, body, `id="slip-payout"`)
 	assert.NotContains(t, body, fmt.Sprintf(`hx-get="/slips/%d/legs/new"`, fixture.slip.ID))
 	assert.Contains(t, body, `id="leg-sheet"`)
@@ -466,10 +471,9 @@ func TestLegResultMenuGradesALeg(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
-	assert.Contains(t, body, fmt.Sprintf(`hx-put="/legs/%d/result"`, legs[0].ID))
-	for _, result := range []string{"PENDING", "WON", "LOST", "PUSH", "VOID"} {
-		assert.Contains(t, body, fmt.Sprintf(`name="result" value="%s"`, result))
-	}
+	// Ungraded OPEN legs hide the PENDING pill and its grading menu, matching LOCKED.
+	assert.NotContains(t, body, ">PENDING<")
+	assert.NotContains(t, body, fmt.Sprintf(`hx-put="/legs/%d/result"`, legs[0].ID))
 
 	graded := putForm(t,
 		fixture.handler,
@@ -4890,4 +4894,125 @@ func TestLegIsAltAndMultiTDPersistenceAcrossForms(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, updatedPrimary.IsAlt)
 	assert.Nil(t, updatedPrimary.Line)
+}
+
+func TestOpenSlipUnifiedTicketCard(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	carol, err := fixture.store.CreateUserWithIdentity(t.Context(), "Carol", "carol@example.com", "google-carol", "")
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), carol.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, bob.ID))
+
+	// Add one leg for Ada so the slip is in the `pick` state for Ada.
+	leg1 := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ML"},
+		"team":        {"BUF"},
+		"side":        {"TEAM"},
+		"odds":        {"-110"},
+	})
+	require.Equal(t, http.StatusOK, leg1.Code, leg1.Body.String())
+
+	assertSingleCard := func(t *testing.T, body string) {
+		t.Helper()
+		panel := body
+		if start := strings.Index(body, `id="slip-panel"`); start != -1 {
+			if end := strings.Index(body[start:], `<dialog id="slip-share-dialog"`); end != -1 {
+				panel = body[start : start+end]
+			} else {
+				panel = body[start:]
+			}
+		}
+		assert.Equal(t, 1, strings.Count(panel, `class="ui-slip-card overflow-hidden p-0"`))
+		assert.NotContains(t, panel, "ui-next-card")
+		assert.NotContains(t, panel, ">OPEN<")
+		assert.NotContains(t, panel, `data-wager-trigger`)
+		assert.NotContains(t, panel, "Log wager")
+		assert.NotContains(t, panel, ">PENDING<")
+		assert.NotContains(t, panel, `data-quadrant-index`)
+		assert.NotContains(t, panel, `data-leg-chance-bars`)
+		assert.Contains(t, panel, `data-slip-overflow`)
+		assert.Contains(t, panel, "Manage slip")
+		assert.Contains(t, panel, "+ New slip")
+		assert.Contains(t, panel, `data-next-strip`)
+		assert.Contains(t, panel, `data-slip-hit-chance`)
+
+		// Staircase footer appears after the leg rows inside the card.
+		legIdx := strings.Index(panel, "BUF ML")
+		compIdx := strings.Index(panel, `data-slip-compounding`)
+		require.NotEqual(t, -1, legIdx)
+		require.NotEqual(t, -1, compIdx)
+		assert.Less(t, legIdx, compIdx, "compounding staircase should sit in the footer after legs")
+	}
+
+	// 1. pick state: #slip-highlights renders below the ticket card.
+	pickRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(pickRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, pickRec.Code, pickRec.Body.String())
+	pickBody := pickRec.Body.String()
+	assertSingleCard(t, pickBody)
+	assert.Contains(t, pickBody, "Pick 1 more")
+	assert.Contains(t, pickBody, "id=\"slip-highlights\"")
+	assert.Less(
+		t,
+		strings.Index(pickBody, `data-slip-compounding`),
+		strings.Index(pickBody, `id="slip-highlights"`),
+		"highlights should render below the ticket card",
+	)
+
+	// 2. waiting state: Ada finishes her picks while Bob still needs legs.
+	leg2 := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"TOTAL"},
+		"side":        {"OVER"},
+		"line":        {"47.5"},
+		"odds":        {"-110"},
+	})
+	require.Equal(t, http.StatusOK, leg2.Code, leg2.Body.String())
+
+	waitRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(waitRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, waitRec.Code, waitRec.Body.String())
+	waitBody := waitRec.Body.String()
+	assertSingleCard(t, waitBody)
+	assert.Contains(t, waitBody, "Waiting on Bob")
+	assert.Contains(t, waitBody, "Nudge Bob")
+
+	// 3. join state: Carol is in the group but not on the slip yet.
+	fixture.as(carol)
+	joinRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(joinRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, joinRec.Code, joinRec.Body.String())
+	joinBody := joinRec.Body.String()
+	assertSingleCard(t, joinBody)
+	assert.Contains(t, joinBody, "Join this slip")
+	assert.Contains(t, joinBody, "You&#39;re in this group, but not on this slip yet.")
+
+	// 4. finalize state: Bob finishes his picks.
+	fixture.as(bob)
+	for _, form := range []url.Values{
+		{"game_id": {game.ID}, "market_type": {"ML"}, "team": {"MIA"}, "side": {"TEAM"}, "odds": {"110"}},
+		{"game_id": {game.ID}, "market_type": {"TOTAL"}, "side": {"UNDER"}, "line": {"47.5"}, "odds": {"-110"}},
+	} {
+		resp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), form)
+		require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	}
+	finRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(finRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, finRec.Code, finRec.Body.String())
+	finBody := finRec.Body.String()
+	assertSingleCard(t, finBody)
+	assert.Contains(t, finBody, "Finalize slip")
 }

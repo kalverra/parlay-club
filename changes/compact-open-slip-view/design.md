@@ -246,7 +246,7 @@ card while preserving sibling switcher, inline next-step states, HTMX swaps, hig
 Risk: low (template layout restructuring with no backend state or schema changes, verified by slip handler tests and
 Tailwind CSS generation)
 
-- [ ] Restructure the `OPEN` branch of `slip-panel` in `web/templates/partials.html` into a unified `.ui-slip-card`:
+- [x] Restructure the `OPEN` branch of `slip-panel` in `web/templates/partials.html` into a unified `.ui-slip-card`:
       compact header (`Name`, `ScopeBadge`, `Share`, `⋯` menu with `+ New slip` and `Manage slip`, combined odds + hit
       % + pick count, `slip-review-tags`; no `OPEN` pill or `Log wager`), slim inline `data-next-strip` (title,
       deadline, primary CTA, nudge buttons), member pick sections with `PENDING` hidden on ungraded open legs, and

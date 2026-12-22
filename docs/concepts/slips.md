@@ -36,26 +36,29 @@ book with their own stake, and no money passes through the app.
 
 ## The hub
 
-`GET /slips/{id}` is the hub. On open slips, a step banner leads, then the header card (with inline combined odds and
-the compact wrapping tag strip for **Parlay grade**, **Sweat pacing**, and **Construction review** flags above the
-legs), members and legs, and activity. Graded slips place the same compact tag strip below the legs. Pre-kickoff locked
-slips (`export` step) omit the banner and use one hairline-divided ticket card inside `#slip-panel`—header (title,
-status, scope badge, `N legs · M members`, Share, overflow menu for Reopen, single-slip `+ New slip`, and Manage),
-summary strip (combined odds plus the same shared compact tag strip), game-grouped legs with inline drift pills (↑/↓)
-and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills), and the `#slip-export`
-footer. Open and pre-kickoff locked slips with priced legs add the **Hit chance by legs** staircase card (horizontal
-proportional bars, current-leg marker, vig note, and takeaway); live and settled slips omit it.
-`<dialog id="wager-dialog">` holds **My wager** (`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact.
-Each leg has a chance pill and Price pill with in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade,
-pacing, and **Construction review** flags (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the
-active week show one horizontal sibling pill switcher (`[data-sibling-switcher]`) with status summaries and a trailing
-`+ New slip` pill. In `live`, `#slip-panel` switches to the Live layout while export and activity collapse below;
-`app.js` swaps the shell in place when `data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week,
-Research, Record Book, and Docs. The hub stays one column at every width; `?` bubbles open matching `/docs` sections
-with `?from=` (see
+`GET /slips/{id}` is the hub. Open slips use one hairline-divided ticket card inside `#slip-panel`: a compact header
+(title, scope badge, Share, `⋯` overflow menu for single-slip `+ New slip` and Manage, one subtitle line with combined
+odds, hit chance, and pick count, plus the wrapping tag strip for **Parlay grade**, **Sweat pacing**, and
+**Construction review** flags), a slim inline Next action strip (title, deadline, primary action, and nudge buttons),
+member sections with ungraded `PENDING` pills hidden, and the **Hit chance by legs** staircase in the footer when priced
+legs exist (horizontal proportional bars, current-leg marker, vig note, and takeaway). Slump nudges and
+`#slip-highlights` sit below the ticket card. Open slips omit the `OPEN` pill and `Log wager` button. Graded slips place
+the same compact tag strip below the legs. Pre-kickoff locked slips (`export` step) omit the banner and use one
+hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, `N legs · M members`, Share,
+overflow menu for Reopen, single-slip `+ New slip`, and Manage), summary strip (combined odds plus the same shared
+compact tag strip), the **Hit chance by legs** staircase card when priced legs exist, game-grouped legs with inline
+drift pills (↑/↓) and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills), and the
+`#slip-export` footer. Live and settled slips omit the staircase card. `<dialog id="wager-dialog">` holds **My wager**
+(`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and Price pill with
+in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** flags (see
+[Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
+switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
+switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
+`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Research, Record Book, and Docs. The
+hub stays one column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
-When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the banner using
+When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the ticket card using
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
 2 clean combos in Auto mode (cross-game on multi-game slates). Once any leg is on the slip in Auto, it retitles to
 **"Best fits for this slip"**, scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates,
