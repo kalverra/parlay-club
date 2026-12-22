@@ -53,6 +53,8 @@ type RecordPage struct {
 	UnitsCurveChart    RecordCurveChartView
 	ProcessMatrixChart RecordMatrixChartView
 	SkillChalkChart    RecordScatterChartView
+	VersusTrendChart   RecordCurveChartView
+	PickEmTrendChart   RecordCurveChartView
 }
 
 // RecordChartPointView is one interactive SVG point on a Record Book chart.
@@ -77,6 +79,7 @@ type RecordCurveChartView struct {
 	AreaPathD   string
 	ZeroY       float64
 	HasZeroLine bool
+	ZeroLabel   string
 	YMaxLabel   string
 	YMinLabel   string
 	StartLabel  string
@@ -399,6 +402,7 @@ type RecordMemberPage struct {
 	VersusMatches []VersusMemberMatchView
 	PickEmMember  PickEmMemberView
 	PickEmWeeks   []PickEmMemberWeekView
+	TrendChart    RecordCurveChartView
 }
 
 // RecordMemberBetView is one graded leg in a member's season bet history.
@@ -616,7 +620,7 @@ func buildRecordPage(
 		Leaderboard:        buildLeaderboardViews(report.Users, report.Book),
 		Transparency:       buildRecordTransparencyView(report.Transparency),
 		Slips:              buildRecordSlips(report.Slips),
-		UnitsCurveChart:    buildCurveChartView(record.BuildUnitsCurve(report.Slips)),
+		UnitsCurveChart:    buildCurveChartView(record.BuildUnitsCurve(report.Slips), "0u"),
 		ProcessMatrixChart: buildMatrixChartView(record.BuildProcessMatrix(report.Slips)),
 		SkillChalkChart: buildScatterChartView(
 			record.BuildSkillChalkScatter(report.Book.Leaderboard, report.Season),
@@ -624,7 +628,7 @@ func buildRecordPage(
 	}
 }
 
-func buildCurveChartView(c record.CurveChart) RecordCurveChartView {
+func buildCurveChartView(c record.CurveChart, zeroLabel string) RecordCurveChartView {
 	if !c.Show {
 		return RecordCurveChartView{}
 	}
@@ -635,6 +639,7 @@ func buildCurveChartView(c record.CurveChart) RecordCurveChartView {
 		AreaPathD:   c.AreaPathD,
 		ZeroY:       c.ZeroY,
 		HasZeroLine: c.HasZeroLine,
+		ZeroLabel:   zeroLabel,
 		YMaxLabel:   c.YMaxLabel,
 		YMinLabel:   c.YMinLabel,
 		StartLabel:  c.StartLabel,
@@ -860,6 +865,7 @@ func buildRecordMemberPage(
 		}
 	}
 
+	memberBets := report.MemberBets(targetUser.ID)
 	return RecordMemberPage{
 		Page:      page,
 		GroupName: group.Name,
@@ -867,7 +873,14 @@ func buildRecordMemberPage(
 		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
 		HasGroup:  true,
 		Member:    member,
-		Bets:      buildMemberBets(report.MemberBets(targetUser.ID)),
+		Bets:      buildMemberBets(memberBets),
+		TrendChart: buildCurveChartView(
+			record.BuildMemberTrend(record.MemberTrendInput{
+				Mode:     recordModeParlays,
+				CoOpBets: memberBets,
+			}),
+			"0u",
+		),
 	}
 }
 
@@ -1064,15 +1077,16 @@ func buildPickEmRecordPage(
 ) RecordPage {
 	view := buildPickEmRecordView(report.Record, report.Users)
 	return RecordPage{
-		Page:      page,
-		Mode:      recordModePickEm,
-		IsPickEm:  true,
-		HasPickEm: report.Record.GroupTotals.TotalPicks > 0,
-		PickEm:    view,
-		GroupName: group.Name,
-		Season:    report.Season,
-		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
-		HasGroup:  true,
+		Page:             page,
+		Mode:             recordModePickEm,
+		IsPickEm:         true,
+		HasPickEm:        report.Record.GroupTotals.TotalPicks > 0,
+		PickEm:           view,
+		PickEmTrendChart: buildCurveChartView(record.BuildPickEmTrend(report.Record.WeeklyRows), "50%"),
+		GroupName:        group.Name,
+		Season:           report.Season,
+		Seasons:          buildSeasonOptions(report.AllSeasons, report.Season),
+		HasGroup:         true,
 	}
 }
 
@@ -1211,6 +1225,13 @@ func buildPickEmRecordMemberPage(
 		Member:       RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
 		PickEmMember: memberView,
 		PickEmWeeks:  weeks,
+		TrendChart: buildCurveChartView(
+			record.BuildMemberTrend(record.MemberTrendInput{
+				Mode:        recordModePickEm,
+				PickEmWeeks: history,
+			}),
+			"50%",
+		),
 	}
 }
 
@@ -1231,15 +1252,16 @@ func buildVersusRecordPage(
 	report record.VersusSeasonReport,
 ) RecordPage {
 	return RecordPage{
-		Page:      page,
-		Mode:      recordModeVersus,
-		IsVersus:  true,
-		HasVersus: report.Book.TotalMatches > 0,
-		Versus:    buildVersusRecordView(report.Book, report.Users),
-		GroupName: group.Name,
-		Season:    report.Season,
-		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
-		HasGroup:  true,
+		Page:             page,
+		Mode:             recordModeVersus,
+		IsVersus:         true,
+		HasVersus:        report.Book.TotalMatches > 0,
+		Versus:           buildVersusRecordView(report.Book, report.Users),
+		VersusTrendChart: buildCurveChartView(record.BuildVersusTrend(report.Book.Slips), "0"),
+		GroupName:        group.Name,
+		Season:           report.Season,
+		Seasons:          buildSeasonOptions(report.AllSeasons, report.Season),
+		HasGroup:         true,
 	}
 }
 
@@ -1355,6 +1377,7 @@ func buildVersusRecordMemberPage(
 		}
 	}
 
+	matches := report.MemberMatches(targetUser.ID)
 	return RecordMemberPage{
 		Page:          page,
 		Mode:          recordModeVersus,
@@ -1365,7 +1388,14 @@ func buildVersusRecordMemberPage(
 		HasGroup:      true,
 		Member:        RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
 		VersusMember:  memberView,
-		VersusMatches: buildVersusMemberMatches(report.MemberMatches(targetUser.ID)),
+		VersusMatches: buildVersusMemberMatches(matches),
+		TrendChart: buildCurveChartView(
+			record.BuildMemberTrend(record.MemberTrendInput{
+				Mode:          recordModeVersus,
+				VersusMatches: matches,
+			}),
+			"0u",
+		),
 	}
 }
 

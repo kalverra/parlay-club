@@ -101,6 +101,58 @@
         </div>
       </div>
 
+      {{if .VersusTrendChart.Show}}
+        <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="versus-trend">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="space-y-0.5">
+              <h2 class="text-sm font-semibold text-ink">Club vs. House</h2>
+              <p class="text-xs text-ink-muted">Cumulative score (+1 club cash, &minus;1 House win)</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>Club</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>House</span>
+            </div>
+          </div>
+          <svg
+            viewBox="{{.VersusTrendChart.ViewBox}}"
+            class="w-full h-auto overflow-visible"
+            role="img"
+            aria-label="Versus cumulative Club versus House score curve"
+          >
+            {{if .VersusTrendChart.HasZeroLine}}
+              <line x1="36" y1="{{.VersusTrendChart.ZeroY}}" x2="308" y2="{{.VersusTrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="32" y="{{.VersusTrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.VersusTrendChart.ZeroLabel}}</text>
+            {{end}}
+            <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.VersusTrendChart.YMaxLabel}}</text>
+            <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.VersusTrendChart.YMinLabel}}</text>
+            <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.VersusTrendChart.StartLabel}}</text>
+            <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.VersusTrendChart.EndLabel}}</text>
+            {{if .VersusTrendChart.AreaPathD}}
+              <path d="{{.VersusTrendChart.AreaPathD}}" class="fill-accent/15" />
+            {{end}}
+            {{if .VersusTrendChart.PathD}}
+              <path d="{{.VersusTrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            {{end}}
+            {{range .VersusTrendChart.Points}}
+              <g
+                tabindex="0"
+                role="button"
+                aria-label="{{.Title}}: {{.Subtitle}}"
+                data-chart-point
+                data-title="{{.Title}}"
+                data-subtitle="{{.Subtitle}}"
+                data-href="{{.Href}}"
+                class="cursor-pointer focus:outline-none"
+              >
+                <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+                <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
+              </g>
+            {{end}}
+          </svg>
+          <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+        </div>
+      {{end}}
+
       <div class="space-y-3" data-versus-leaderboard>
         <div class="space-y-1">
           <h2 class="text-base font-semibold">Versus leaderboard</h2>
@@ -282,6 +334,58 @@
           <p class="mt-0.5 text-xs text-ink-subtle">On the board</p>
         </div>
       </div>
+
+      {{if .PickEmTrendChart.Show}}
+        <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="pickem-trend">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="space-y-0.5">
+              <h2 class="text-sm font-semibold text-ink">Weekly accuracy</h2>
+              <p class="text-xs text-ink-muted">Group Win % by graded week (50% line)</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>&gt;50%</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>&lt;50%</span>
+            </div>
+          </div>
+          <svg
+            viewBox="{{.PickEmTrendChart.ViewBox}}"
+            class="w-full h-auto overflow-visible"
+            role="img"
+            aria-label="Pick-Em weekly group win percentage curve"
+          >
+            {{if .PickEmTrendChart.HasZeroLine}}
+              <line x1="36" y1="{{.PickEmTrendChart.ZeroY}}" x2="308" y2="{{.PickEmTrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+              <text x="32" y="{{.PickEmTrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.PickEmTrendChart.ZeroLabel}}</text>
+            {{end}}
+            <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.PickEmTrendChart.YMaxLabel}}</text>
+            <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.PickEmTrendChart.YMinLabel}}</text>
+            <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.PickEmTrendChart.StartLabel}}</text>
+            <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.PickEmTrendChart.EndLabel}}</text>
+            {{if .PickEmTrendChart.AreaPathD}}
+              <path d="{{.PickEmTrendChart.AreaPathD}}" class="fill-accent/15" />
+            {{end}}
+            {{if .PickEmTrendChart.PathD}}
+              <path d="{{.PickEmTrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            {{end}}
+            {{range .PickEmTrendChart.Points}}
+              <g
+                tabindex="0"
+                role="button"
+                aria-label="{{.Title}}: {{.Subtitle}}"
+                data-chart-point
+                data-title="{{.Title}}"
+                data-subtitle="{{.Subtitle}}"
+                data-href="{{.Href}}"
+                class="cursor-pointer focus:outline-none"
+              >
+                <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+                <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
+              </g>
+            {{end}}
+          </svg>
+          <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+        </div>
+      {{end}}
 
       <div class="space-y-3" data-pickem-leaderboard>
         <div class="space-y-1">

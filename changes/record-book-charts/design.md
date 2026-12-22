@@ -239,7 +239,7 @@ Risk: low (reuses Phase 1 SVG curve primitives with read-only mode data and full
 - [x] Add `BuildVersusTrend`, `BuildPickEmTrend`, and `BuildMemberTrend` (Co-Op, Versus, and Pick-Em) in
       `internal/record/charts.go` with unit tests verifying totals parity, 50%/zero reference lines, and `< 2` point
       suppression.
-- [ ] Wire the Versus, Pick-Em, and Member trend charts into `internal/web/record.go`, `web/templates/record.html`, and
+- [x] Wire the Versus, Pick-Em, and Member trend charts into `internal/web/record.go`, `web/templates/record.html`, and
       `web/templates/record_member.html`, verifying mode isolation and drill-down links in
       `internal/web/record_test.go`.
 

@@ -364,13 +364,22 @@ func TestRecordMemberHistoryScopingAndRendering(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, slip1.ID))
 	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, slip2.ID))
 	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, slip3.ID))
+	assert.Contains(t, body, `data-record-chart="member-coop-trend"`)
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slip1.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slip2.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slip3.ID))
+	assert.NotContains(t, body, `data-record-chart="member-versus-trend"`)
+	assert.NotContains(t, body, `data-record-chart="member-pickem-trend"`)
 	assert.NotContains(t, body, "Secret Slip")
 	assert.NotContains(t, body, "KC -3.5")
 
-	// Verify newest-first ordering: Wild Card (slip3) -> Week 2 (slip2) -> Week 1 (slip1).
-	idx3 := strings.Index(body, "Over 47.5")
-	idx2 := strings.Index(body, "Josh Allen Over 255.5")
-	idx1 := strings.Index(body, "BUF ML")
+	// Verify newest-first ordering inside the bet history list: Wild Card (slip3) -> Week 2 (slip2) -> Week 1 (slip1).
+	listStart := strings.Index(body, "Bet history")
+	require.Positive(t, listStart)
+	listBody := body[listStart:]
+	idx3 := strings.Index(listBody, "Over 47.5")
+	idx2 := strings.Index(listBody, "Josh Allen Over 255.5")
+	idx1 := strings.Index(listBody, "BUF ML")
 	require.Positive(t, idx3)
 	require.Positive(t, idx2)
 	require.Positive(t, idx1)
@@ -384,7 +393,9 @@ func TestRecordMemberHistoryScopingAndRendering(t *testing.T) {
 		httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/record/members/%d?season=2026", bob.ID), nil),
 	)
 	require.Equal(t, http.StatusOK, rec2026.Code)
-	assert.Contains(t, html.UnescapeString(rec2026.Body.String()), "No graded legs for Bob in the 2026 season.")
+	body2026 := html.UnescapeString(rec2026.Body.String())
+	assert.Contains(t, body2026, "No graded legs for Bob in the 2026 season.")
+	assert.NotContains(t, body2026, `data-record-chart=`)
 }
 
 func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
@@ -828,6 +839,11 @@ func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
 	assert.Contains(t, pickEmBody, "Week 2")
 	assert.Contains(t, pickEmBody, "Week 1")
 	assert.Contains(t, pickEmBody, fmt.Sprintf(`href="/record/members/%d?mode=pickem&season=2025"`, f.user.ID))
+	assert.Contains(t, pickEmBody, `data-record-chart="pickem-trend"`)
+	assert.Contains(t, pickEmBody, `viewBox="0 0 320 124"`)
+	assert.Contains(t, pickEmBody, `>50%</text>`)
+	assert.NotContains(t, pickEmBody, `data-record-chart="units-curve"`)
+	assert.NotContains(t, pickEmBody, `data-record-chart="versus-trend"`)
 	assert.NotContains(t, pickEmBody, "Parlay Week 1")
 	assert.NotContains(t, pickEmBody, "Units P/L")
 	assert.Empty(t, spy.calls, "Pick-Em Record Book must not trigger metered odds calls")
@@ -845,6 +861,10 @@ func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
 	assert.Contains(t, memBody, "BUF")
 	assert.Contains(t, memBody, "WON")
 	assert.Contains(t, memBody, "PUSH")
+	assert.Contains(t, memBody, `data-record-chart="member-pickem-trend"`)
+	assert.Contains(t, memBody, `>50%</text>`)
+	assert.NotContains(t, memBody, `data-record-chart="member-coop-trend"`)
+	assert.NotContains(t, memBody, `data-record-chart="member-versus-trend"`)
 	assert.Empty(t, spy.calls)
 
 	// 4. Non-member returns 404.
@@ -1023,12 +1043,21 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	assert.Contains(t, vBody, "+$30.00")
 	assert.Contains(t, vBody, "+2.00u")
 	assert.Contains(t, vBody, fmt.Sprintf(`href="/record/members/%d?mode=versus&season=2025"`, f.user.ID))
+	assert.Contains(t, vBody, `data-record-chart="versus-trend"`)
+	assert.Contains(t, vBody, `viewBox="0 0 320 124"`)
+	assert.Contains(t, vBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip1.ID))
+	assert.Contains(t, vBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip2.ID))
+	assert.NotContains(t, vBody, `data-record-chart="units-curve"`)
+	assert.NotContains(t, vBody, `data-record-chart="pickem-trend"`)
 	assert.NotContains(t, vBody, "Co-Op Week 1")
 	assert.NotContains(t, vBody, "PHI ML")
 
-	// Newest graded match appears first.
-	idx2 := strings.Index(vBody, "Versus Duel 2")
-	idx1 := strings.Index(vBody, "Versus Duel 1")
+	// Newest graded match appears first inside the slip list.
+	slipsStart := strings.Index(vBody, "data-versus-slips")
+	require.Positive(t, slipsStart)
+	slipsBody := vBody[slipsStart:]
+	idx2 := strings.Index(slipsBody, "Versus Duel 2")
+	idx1 := strings.Index(slipsBody, "Versus Duel 1")
 	require.Positive(t, idx2)
 	require.Positive(t, idx1)
 	assert.Less(t, idx2, idx1)
@@ -1046,6 +1075,11 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	assert.Contains(t, memBody, "BUF ML")
 	assert.Contains(t, memBody, "SF ML")
 	assert.Contains(t, memBody, "+$30.00")
+	assert.Contains(t, memBody, `data-record-chart="member-versus-trend"`)
+	assert.Contains(t, memBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip1.ID))
+	assert.Contains(t, memBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip2.ID))
+	assert.NotContains(t, memBody, `data-record-chart="member-coop-trend"`)
+	assert.NotContains(t, memBody, `data-record-chart="member-pickem-trend"`)
 	assert.NotContains(t, memBody, "PHI ML")
 
 	// 4. Non-member returns 404 on Versus member history.
@@ -1240,4 +1274,87 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 	assert.NotContains(t, bodyLow, `data-record-chart="skill-chalk"`)
 	assert.NotContains(t, bodyLow, `data-record-chart="process-matrix"`)
 	assert.NotContains(t, bodyLow, `data-chart-popover`)
+}
+
+func TestRecordBookModeAndMemberTrendChartsLowSample(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	ctx := t.Context()
+
+	wk, err := f.store.UpsertWeek(ctx, 2024, 2, 1)
+	require.NoError(t, err)
+
+	// 1 graded Versus match -> both versus-trend and member-versus-trend stay hidden.
+	vSlip, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		wk.ID,
+		nil,
+		"Solo Versus",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{f.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	vLeg, err := f.store.CreateLeg(ctx, db.Leg{
+		SlipID: vSlip.ID, UserID: f.user.ID, MarketType: "ML", Selection: "BUF ML", Odds: 100,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetLegResult(ctx, vLeg.ID, parlay.Won, f.user.Name))
+	require.NoError(t, f.store.SetSlipGrade(ctx, vSlip.ID, parlay.Won, db.SlipGraded))
+
+	// 1 graded Pick-Em week -> both pickem-trend and member-pickem-trend stay hidden.
+	score24, score17 := 24, 17
+	kickoff := time.Date(2024, time.September, 8, 17, 0, 0, 0, time.UTC)
+	_, err = f.store.UpsertGame(ctx, db.Game{
+		ID:        "pk-low-g1",
+		WeekID:    wk.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "KC",
+		Kickoff:   kickoff,
+		Status:    db.GameFinal,
+		HomeScore: &score24,
+		AwayScore: &score17,
+	})
+	require.NoError(t, err)
+	pick, err := f.store.UpsertPickEmPick(
+		ctx,
+		f.group.ID,
+		wk.ID,
+		"pk-low-g1",
+		f.user.ID,
+		"BUF",
+		kickoff.Add(-time.Hour),
+	)
+	require.NoError(t, err)
+	_, err = f.store.GradePickEmPicks(ctx, []db.PickEmGradeUpdate{{ID: pick.ID, Result: parlay.Won}})
+	require.NoError(t, err)
+
+	vRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		vRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?mode=versus&season=2024", nil),
+	)
+	require.Equal(t, http.StatusOK, vRec.Code)
+	assert.NotContains(t, html.UnescapeString(vRec.Body.String()), `data-record-chart=`)
+
+	vMemRec := httptest.NewRecorder()
+	vMemURL := fmt.Sprintf("/record/members/%d?mode=versus&season=2024", f.user.ID)
+	f.handler.ServeHTTP(vMemRec, httptest.NewRequestWithContext(ctx, http.MethodGet, vMemURL, nil))
+	require.Equal(t, http.StatusOK, vMemRec.Code)
+	assert.NotContains(t, html.UnescapeString(vMemRec.Body.String()), `data-record-chart=`)
+
+	pickEmH := pickEmHandler(t, f.store, f.user, &f.group, kickoff.Add(24*time.Hour), &spyOddsRefresher{})
+	pRec := httptest.NewRecorder()
+	pickEmH.ServeHTTP(pRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?mode=pickem&season=2024", nil))
+	require.Equal(t, http.StatusOK, pRec.Code)
+	assert.NotContains(t, html.UnescapeString(pRec.Body.String()), `data-record-chart=`)
+
+	pMemRec := httptest.NewRecorder()
+	pMemURL := fmt.Sprintf("/record/members/%d?mode=pickem&season=2024", f.user.ID)
+	pickEmH.ServeHTTP(pMemRec, httptest.NewRequestWithContext(ctx, http.MethodGet, pMemURL, nil))
+	require.Equal(t, http.StatusOK, pMemRec.Code)
+	assert.NotContains(t, html.UnescapeString(pMemRec.Body.String()), `data-record-chart=`)
 }
