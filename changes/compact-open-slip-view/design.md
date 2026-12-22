@@ -252,3 +252,7 @@ Tailwind CSS generation)
       deadline, primary CTA, nudge buttons), member pick sections with `PENDING` hidden on ungraded open legs, and
       `slip-compounding-card` in the ticket footer; place slump nudge and `#slip-highlights` below the ticket card;
       update `internal/web/slips_test.go` and `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

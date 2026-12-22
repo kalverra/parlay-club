@@ -697,9 +697,10 @@ When a week has multiple slips:
   (ordered by urgency and earliest deadline) showing its name, scope badge (Thursday Slate, Sunday Slate, Weekend Slate,
   Full Week, or custom game count), next-step pill, reader-localized deadline, pick/placed progress, and primary action
   button, alongside "+ New slip" in the header.
-- **Single sibling pill switcher (`GET /slips/{id}`):** Renders one horizontal pill bar below the title in the header
-  card (or above the unified card when locked pre-kickoff) with links to each sibling slip, their status summary
-  (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` at the end. It updates live on `slip-updated`.
+- **Single sibling pill switcher (`GET /slips/{id}`):** Renders one horizontal pill bar above the unified card on open
+  and pre-kickoff locked slips, and below the title in the header on live and graded slips, with links to each sibling
+  slip, their status summary (`(Locked)`, `(1/2 Picks)`, `(Won)`), and `+ New slip` at the end. It updates live on
+  `slip-updated`.
 - **Groups home summary (`GET /`):** Evaluates `slips.NextStep` across every slip in the group's latest week and shows
   the highest-priority label: live > actionable viewer step (pick, finalize, join) > active progress (waiting, export)
   > closed > done, breaking ties by earliest upcoming deadline and then `SlipsForWeek` order.

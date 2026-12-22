@@ -1150,19 +1150,6 @@
       {{template "slip-export" .Export}}
     </div>
   {{else if eq .Slip.Status "GRADED"}}
-    {{if .Highlights.Has}}
-      {{template "highlights-strip" .Highlights}}
-    {{else if .HighlightsURL}}
-      <div
-        id="slip-highlights"
-        data-highlights-wrap
-        hx-get="{{.HighlightsURL}}"
-        hx-trigger="load, board-updated from:body"
-        hx-swap="outerHTML"
-        hx-sync="this:drop"
-      ></div>
-    {{end}}
-
     <header
       class="ui-slip-card p-4"
       {{if .Slip.Live.Show}}data-slip-live-progress data-live-state="{{.Slip.Live.State}}" data-live-hero{{end}}

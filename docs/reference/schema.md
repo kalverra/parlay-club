@@ -103,7 +103,7 @@ writer handle.
 - `0030_eval_snapshots.sql` creates `eval_snapshots` (`scope_key`, `watermark`, `version`, `payload_json`,
   `computed_at`) to persist cached market-wide evaluation reports across cold starts.
 - `0031_slip_risk_votes.sql` creates `slip_risk_votes`, one row per member per slip for their risk-tolerance vote
-  (`safe`, `balanced`, `longshot`), cascading from `slips`.
+  (`safe`, `balanced`, `longshot`), cascading from `slips` (now an unused legacy table).
 - `0032_schedule_skips.sql` creates `group_slip_schedule_skips` (`schedule_id`, `week_id`, `created_at`) with
   `PRIMARY KEY (schedule_id, week_id)`, `ON DELETE CASCADE` on both foreign keys, and `idx_schedule_skips_week_id` so
   deleted recurring slips stay skipped for that week.
@@ -150,7 +150,7 @@ writer handle.
 | `legs`            | Picks on a slip, with market, selection, line, odds, and result. |
 | `live_prob_snapshots` | Deduplicated live hit-chance snapshots per slip and leg (`prob_bps` 0–10000, state, clock label). |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
-| `slip_risk_votes` | Per-member risk-tolerance votes (`safe`, `balanced`, `longshot`) on a slip. |
+| `slip_risk_votes` | Legacy unused table (previously per-member risk-tolerance votes on a slip). |
 | `wagers`          | Optional stake, odds, boost, and protection fee percentage per member per slip. |
 | `player_matches`  | Odds player name to ESPN athlete ID, per team.                |
 | `roster_players`  | ESPN NFL team rosters by athlete ID with normalized names and injury status. |
@@ -427,6 +427,7 @@ CREATE TABLE leg_votes (
   PRIMARY KEY (leg_id, user_id)
 );
 
+-- legacy unused table; existing rows only cascade on slip deletion
 CREATE TABLE slip_risk_votes (
   slip_id    INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
   user_id    INTEGER NOT NULL REFERENCES users(id),
@@ -618,8 +619,8 @@ how to read it.
 - A slip's reference odds are not stored; any view that shows them computes them.
 - `leg_votes` holds only cast votes. Clearing one deletes its row, and deleting a leg cascades. A vote changes no slip
   or leg field and writes no activity entry.
-- `slip_risk_votes` holds only cast risk-tolerance votes (`safe`, `balanced`, `longshot`). Clearing one or removing the
-  member deletes the row, and deleting a slip cascades.
+- `slip_risk_votes` remains in SQLite as an inert legacy table (matching `slip_members.locked_at`). The risk-vote routes
+  and handlers are removed; existing rows only cascade on slip deletion.
 - `push_subscriptions.endpoint` is unique. Saving an endpoint that exists reassigns it to the caller and refreshes its
   keys and `created_at`; each person keeps at most 10, and older rows are dropped past the cap. Rows cascade with their
   user, and a push service's `404` or `410` deletes one.

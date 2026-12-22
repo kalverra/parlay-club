@@ -270,8 +270,8 @@ standalone `slip-updated` wrapper. The `finalize`, `reopen`, `placed`, and `wage
 `Hx-Trigger: slip-updated` so the actor sees changes without waiting on SSE. See [Export](../concepts/export.md).
 
 When a week has multiple slips, `GET /slips/{id}` and `GET /slips/{id}/panel` render a horizontal sibling slip switcher
-bar (`[data-sibling-switcher]`) in the header on open, live, and graded slips—or above the unified card on pre-kickoff
-`LOCKED` slips—with links to each sibling slip and their status summaries (`(Locked)`, `(1/2 Picks)`, `(Won)`).
+bar (`[data-sibling-switcher]`) above the unified card on open and pre-kickoff `LOCKED` slips, and in the header on live
+and graded slips, with links to each sibling slip and their status summaries (`(Locked)`, `(1/2 Picks)`, `(Won)`).
 
 `GET /slips/{id}` also ensures a `share_token` via `EnsureSlipShareToken` and renders the header **Share** button,
 `#slip-share-dialog`, and `#slip-share-card` (`slip-share-view`) for link sharing and client-side PNG capture via
