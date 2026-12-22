@@ -5,7 +5,7 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry]
 budget:
-  max_lines: 760
+  max_lines: 775
   reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, theme token, and the client timing beacon's payload contract in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
@@ -50,7 +50,7 @@ of their groups makes that group active instead.
 | `GET /sw.js`                        | Service worker for install and Web Push                                 | `text/javascript`, `no-cache`, `nosniff`. Has `install`, `activate` (`clients.claim`), `push` (`renotify: Boolean(tag)`), `pushsubscriptionchange` (resyncs to `/push/subscription`), and `notificationclick` listeners and no `fetch` handler, so it never intercepts a page load. |
 | `GET /robots.txt`                   | Disallow crawlers across all routes                                     | `text/plain; charset=utf-8`, `public, max-age=86400`, body `User-agent: *\nDisallow: /\n`. |
 | `GET /screenshots/{token}.jpg`      | Capability URL for a bug report screenshot                              | Registered as `GET /screenshots/{file}` and checks the `.jpg` suffix. One-year immutable cache with `nosniff`; unknown token, missing image, or non-`.jpg` suffix is 404. |
-| `GET /s/{token}`                    | Public read-only shared slip page (Pre-live, Live, or Settled)          | Served by `web.NewShareHandler` outside `RequireUser`, `Scope`, and `kickOnPage` (zero paid odds calls). Looks up `slips.share_token` (404 when empty or unknown); sends `Cache-Control: no-store`. Omits nav chrome, SSE `LiveURL`, export, wagers, activity, siblings, nudges, and all edit/vote/reopen forms. |
+| `GET /s/{token}`                    | Public read-only shared slip page (Pre-live, Live, or Settled)          | Served by `web.NewShareHandler` outside `RequireUser`, `Scope`, and `kickOnPage` (zero paid odds calls). Looks up `slips.share_token` (404 when empty or unknown); sends `Cache-Control: no-store`. Omits nav chrome, SSE `LiveURL`, export, wagers, activity, siblings, nudges, and all edit/vote/reopen forms. Redacts pre-reveal Versus slips to a lobby card (rules, reveal time, readiness counts, zero picks) and renders the full House leaderboard post-reveal. |
 | `GET /login`                        | Sign-in page                                                            | Shows the Google button, plus a dev link when Google is off. |
 | `POST /logout`                      | Clear the session and active-group cookies                              | 303 to `/login`. |
 | `GET /auth/google/start`            | Start the Google round trip                                             | Registered only when a Google client is configured. Redirects to Google. |
@@ -144,9 +144,9 @@ Record Book are described below.
 | `GET /join/{token}`                               | Join page naming the group and its active members                               | Full page; unknown token 404 |
 | `POST /join/{token}`                              | Join the group idempotently and make it active                                  | 303 to `/` |
 | `GET /groups/{id}/schedules`                      | List recurring slip schedules for the group                                    | JSON array of schedules |
-| `POST /groups/{id}/schedules`                     | Add a recurring slip schedule from `name`, `slate_scope`, and `legs_per_member` | `HX-Refresh`, 201 JSON, or 303 to `/groups/{id}/week` |
+| `POST /groups/{id}/schedules`                     | Add a recurring slip schedule from `name`, `slate_scope`, `legs_per_member`, optional `mode` (`coop`/`versus`), and Versus rule fields (`chance_rule`, `chance_min_pct`, `chance_max_pct`) | `HX-Refresh`, 201 JSON, or 303 to `/groups/{id}/week` |
 | `POST /groups/{id}/schedules/{scheduleID}/active` | Set or toggle schedule active status (`active` on/off)                          | `HX-Refresh`, 200 JSON, or 303 to `/groups/{id}/week` |
-| `PATCH /groups/{id}/schedules/{scheduleID}`       | Update `name`, `slate_scope`, or `legs_per_member`                              | `HX-Refresh`, 200 JSON, or 303 to `/groups/{id}/week` |
+| `PATCH /groups/{id}/schedules/{scheduleID}`       | Update `name`, `slate_scope`, `legs_per_member`, optional `mode`, and Versus rule fields (`chance_rule`, `chance_min_pct`, `chance_max_pct`) | `HX-Refresh`, 200 JSON, or 303 to `/groups/{id}/week` |
 | `DELETE /groups/{id}/schedules/{scheduleID}`      | Delete a recurring slip schedule                                               | `HX-Refresh`, 204 No Content, or 303 to `/groups/{id}/week` |
 
 A signed-out visitor is sent to `/login` with the invite path kept in `pc_oauth`, so sign-in returns them to the join
@@ -170,8 +170,8 @@ slip outside every group is 404.
 | ------------------------------------------ | --------------------------------------------------------------- | -------------------- |
 | `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page. |
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
-| `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
-| `GET /slips/{id}`                          | Full slip page                                                  | Full page, with inline combined odds in the slip header. |
+| `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`); accepts `slip_mode` (`coop`/`versus`) and Versus rule fields (`chance_rule`, `chance_min_pct`, `chance_max_pct`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
+| `GET /slips/{id}`                          | Full slip page (runs `AutoLockVersusIfDue` on due Versus slips) | Full page, with inline combined odds (or Versus lobby / House leaderboard). |
 | `GET /slips/{id}/manage`                   | Manage slip page (rename, settings, and risk-tiered delete)     | Full page (`slip-manage`); 404 for non-members. |
 | `POST /slips/{id}/rename`                  | Rename a slip at any status (`name`)                            | Updated Manage slip page; 422 on blank or duplicate name. |
 | `POST /slips/{id}/settings`                | Update `legs_per_member`, `member_id`, `slate_scope`, and `game_id` on an `OPEN` slip (`ack_recurring=1` on active recurring group slips) | Updated Manage slip page (calls `reminders.Sync` when scope changes); 422 on validation or rule errors. |
@@ -187,8 +187,8 @@ slip outside every group is 404.
 | `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an `OPEN` slip in `pick` | Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), and `&game=` (game-scoped `#pick-detail` strip); `highlights-strip` partial (`outerHTML` swap preserves `?risk=` and `&legs=` on `board-updated`, empty body when closed/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches, empty-mode note when a non-default mode or target leg count has no matches). |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
-| `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip                                 | Export partial (with injury-protection callout when eligible props are present). Embedded inside `#slip-panel` on pre-kickoff `LOCKED` slips (`Inline: true`, no `slip-updated` trigger); refreshes on `slip-updated` in Live's secondary drawer. |
-| `GET /slips/{id}/activity`                 | Activity feed                                                   | Activity partial. Refreshes on `slip-updated`. |
+| `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip or a viewer's complete pre-kickoff Versus entry | Export partial scoped to the viewer on Versus slips (with injury-protection callout when eligible props are present). Embedded inside `#slip-panel` on pre-kickoff `LOCKED` slips (`Inline: true`, no `slip-updated` trigger) and Versus lobbies; refreshes on `slip-updated` in Live's secondary drawer. |
+| `GET /slips/{id}/activity`                 | Activity feed (filters out opponent leg mutations on pre-reveal Versus slips) | Activity partial. Refreshes on `slip-updated`. |
 | `POST /slips/{id}/members`                 | Add a group member from `user_id`                               | Panel partial. |
 | `DELETE /slips/{id}/members/{userID}`      | Remove a member                                                 | Panel partial. |
 | `PATCH /slips/{id}`                        | Change `name` or `legs_per_member`                              | Panel partial. |
@@ -197,11 +197,12 @@ slip outside every group is 404.
 | `GET /legs/{id}/edit`                      | Edit form filled from the leg with player autocomplete          | Leg form partial. |
 | `PUT /legs/{id}`                           | Save the leg's pick fields                                      | Panel partial with `Hx-Trigger: leg-saved`, refreshed pair row with `Hx-Trigger: tray-updated` for `from=board` (plus `board-updated` when moving lines), or OOB `#pick-detail` with `Hx-Trigger: tray-updated, slip-updated` for `from=detail`. |
 | `PUT /legs/{id}/result`                    | Grade the leg from an upper-case `result`                       | Panel partial. Any member may grade any leg; an unknown result is 422. |
-| `POST /legs/{id}/vote`                     | Vote on someone else's leg with `value` 1, -1, or 0 to clear   | Panel partial. Only slip members vote, not on their own pick; a closed slip is 422. |
+| `POST /legs/{id}/vote`                     | Vote on someone else's leg with `value` 1, -1, or 0 to clear   | Panel partial. Only slip members vote, not on their own pick; a closed or Versus slip is 422. |
 | `DELETE /legs/{id}`                        | Delete the leg                                                  | Panel partial; `?from=board` answers refreshed pair row, `?from=detail` answers OOB `#pick-detail` (`Hx-Trigger: tray-updated, slip-updated`), `?from=tray` answers the tray. |
-| `POST /slips/{id}/finalize`                | Finalize an `OPEN` slip into `LOCKED` once all legs are in      | Panel partial with `Hx-Trigger: slip-updated`; triggers `KickSlipExportEnrich` on `OPEN` -> `LOCKED`. |
-| `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` slip back to `OPEN` for pick edits            | Panel partial with `Hx-Trigger: slip-updated`, or redirect to `/slips/{id}/manage` when `redirect=manage` is submitted. |
-| `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated` (plus `wager-prompt` when marking placed without a saved wager). |
+| `POST /slips/{id}/finalize`                | Finalize an `OPEN` Co-Op slip into `LOCKED` once all legs are in | Panel partial with `Hx-Trigger: slip-updated`; triggers `KickSlipExportEnrich` on `OPEN` -> `LOCKED`. 422 on Versus slips (`ErrVersusNoManualLock`). |
+| `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` Co-Op slip back to `OPEN` for pick edits      | Panel partial with `Hx-Trigger: slip-updated`, or redirect to `/slips/{id}/manage` when `redirect=manage` is submitted. 422 on Versus slips (`ErrVersusNoManualLock`). |
+| `POST /slips/{id}/ready`                   | Toggle the signed-in member's `ready_at` on an unrevealed Versus slip (`ready=1|0`) | Panel partial with `Hx-Trigger: slip-updated`; 422 on non-Versus slips, incomplete/invalid entries, or after kickoff reveal. |
+| `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated` (plus `wager-prompt` when marking placed without a saved wager). Allowed pre-kickoff on Versus once the viewer's own entry is complete and valid. |
 | `GET /slips/{id}/wagers/me`                | Render the signed-in member's personal wager form               | `slip-wager` partial for `#wager-dialog`; `?prompt=1` shows post-placed prompt copy. |
 | `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`; auto-marks placed when non-`OPEN`; invalid inputs answer 422. |
 | `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`. |
@@ -320,6 +321,7 @@ The board's query contract:
 | `q`       | slate, detail | Search text. Matches a matchup, team, venue, or roster player on the slate, and a row in the open game. |
 | `win`     | slate         | Kickoff window: `thursday`, `sun_morning`, `sun_early`, `sun_late`, `sun_night`, or `monday`, in Eastern time. Unknown values fall back to any time. |
 | `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (softest opposing defense EPA rank first). Unknown values resolve to `popular`. |
+| `eligible` | detail       | On Versus slips with `per_leg` Hit chance rules, `eligible=1` hides out-of-range options (off by default so ineligible rows render muted). |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup, venue, kickoff, spread, total,
 moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either

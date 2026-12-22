@@ -33,8 +33,9 @@ Three tables hold the boundary:
 - `groups` holds the name, the invite token, and when the group was created. Names are not unique, so two clubs can both
   call themselves "Sunday Parlay Club".
 - `group_members` pairs a group with a user and records when they joined. The pair is the primary key.
-- `group_slip_schedules` holds recurring slip schedules for the group, defining the name, slate scope, legs per member,
-  and active status. Schedule names are unique per group.
+- `group_slip_schedules` holds recurring slip schedules for the group, defining the name, slip mode (`coop` or
+  `versus`), optional Versus Hit chance rules (`chance_rule`, `chance_min_pct`, `chance_max_pct`), slate scope, legs per
+  member, and active status. Schedule names are unique per group.
 
 `auth.SignIn` creates a new user and a group named "Just me" in one transaction. A known Google subject or email keeps
 the user and the groups they already have. Anyone with a Google account can sign up; an invite is what adds someone to a
@@ -47,20 +48,24 @@ week in two groups succeeds in both. Each person's legs stay theirs after they l
 
 Groups configure recurring slip schedules (`group_slip_schedules`) to automate their weekly rituals:
 
-- Each schedule defines a name, a slate scope (`thursday`, `sunday_main`, `weekend`, or `full_week`), a leg limit per
-  member (1–5, defaulting to 2), and an active toggle (`is_active`). Names are unique within a group. `weekend`
-  (`Weekend Slate`) matches Saturday, Sunday, and Monday kickoffs in Eastern time, fitting late-season Saturday slates
-  and NFL playoff weekends without opening Thursday games.
+- Each schedule defines a name, a mode (`coop` or `versus`, defaulting to `coop`), optional Versus Hit chance rules
+  (`chance_rule`, `chance_min_pct`, `chance_max_pct`), a slate scope (`thursday`, `sunday_main`, `weekend`, or
+  `full_week`), a leg limit per member (1–5, defaulting to 2), and an active toggle (`is_active`). Names are unique
+  within a group. Solo groups (1 member) hide the Versus option and automatically display Co-Op slips as
+  **Single-Player** (see [Slips](slips.md#slip-modes-and-versus-slips)). `weekend` (`Weekend Slate`) matches Saturday,
+  Sunday, and Monday kickoffs in Eastern time, fitting late-season Saturday slates and NFL playoff weekends without
+  opening Thursday games.
 - Every group starts with a default active schedule: `Main Sunday Slip` (`sunday_main`, 2 legs). Existing groups were
   backfilled with this schedule in migration 0009.
 - When resolving a group's active week, `EnsureWeekSlips` checks for slips matching each active schedule and creates
-  missing ones with all active group members, storing the schedule's `schedule_id`. It skips any schedule already marked
-  skipped for that week in `group_slip_schedule_skips` (recorded when a member deletes that week's generated recurring
-  slip, while future weeks continue generating normally; see [Slips](slips.md#editing-and-locking)). When the week
-  already has stored games (`GamesForWeek`), `EnsureWeekSlips` also skips any missing schedule whose `slate_scope` has
-  no upcoming non-final game (`status != FINAL` and `now < kickoff`)—so playoff weeks without Thursday games or
-  completed weeks do not gain empty or dead slips. Cold weeks with no stored games still create every active, unskipped
-  schedule, and existing slips are never removed or modified.
+  missing ones with all active group members, copying the schedule's `mode`, Versus rules, and `schedule_id`. It skips
+  any schedule already marked skipped for that week in `group_slip_schedule_skips` (recorded when a member deletes that
+  week's generated recurring slip, while future weeks continue generating normally; see
+  [Slips](slips.md#editing-and-locking)). When the week already has stored games (`GamesForWeek`), `EnsureWeekSlips`
+  also skips any missing schedule whose `slate_scope` has no upcoming non-final game (`status != FINAL` and
+  `now < kickoff`)—so playoff weeks without Thursday games or completed weeks do not gain empty or dead slips. Cold
+  weeks with no stored games still create every active, unskipped schedule, and existing slips are never removed or
+  modified.
 - Members can toggle schedules on or off, edit their slate scope or leg count, add new schedules, or delete them.
   Pausing a schedule stops auto-creation for future weeks without modifying existing slips.
 - Members can also create ad-hoc one-off slips for the current week without a schedule (`schedule_id` is null). These do

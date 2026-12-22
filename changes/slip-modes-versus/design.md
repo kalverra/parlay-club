@@ -456,7 +456,7 @@ pre-reveal redaction and cleanly handle SSE refreshes across the kickoff reveal 
       `progress.EvaluateSlip` live hit %, expandable per-player tickets with game cards and live bars, DNS section) and
       update `internal/web/share.go` + `web/templates/share.html` to redact pre-reveal Versus shares and render the
       revealed leaderboard post-kickoff, with handler tests.
-- [ ] Update `docs/concepts/slips.md`, `docs/concepts/groups.md`, and `docs/reference/routes.md` to document slip modes,
+- [x] Update `docs/concepts/slips.md`, `docs/concepts/groups.md`, and `docs/reference/routes.md` to document slip modes,
       Versus rules, kickoff reveal/auto-lock, `POST /slips/{id}/ready`, and share privacy.
 
 ### Phase 5: Versus Record Book and member history

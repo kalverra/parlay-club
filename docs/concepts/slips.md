@@ -5,9 +5,9 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 725
+  max_lines: 790
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
+  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
 ---
 
 # Slips
@@ -77,6 +77,7 @@ result. The hub banner and each group card read its label, so the two always agr
 | ---------- | ---------------------------------------------------------- | ------------------ | --------------------------------------------------- |
 | `join`     | The viewer is in the group but not on the slip.            | Join this slip     | Adds the viewer through `POST /slips/{id}/members`. |
 | `pick`     | The viewer has fewer legs than `legs_per_member`.          | Pick N more        | Opens `/slips/{id}/pick`.                           |
+| `ready`    | Versus member has a complete valid entry before kickoff.   | Ready · Waiting for kickoff | Toggle Ready via `POST /slips/{id}/ready`. |
 | `closed`   | The week's picks are over before the slip could finish.    | Picks are closed   | None; the slip stays visible.                       |
 | `finalize` | Everyone has every leg and the slip is `OPEN`.             | Ready to finalize  | Posts `/slips/{id}/finalize`.                       |
 | `waiting`  | The viewer has every leg and someone else does not.        | Waiting on {names} | Nudge {name} shares or copies the message.          |
@@ -123,6 +124,9 @@ with two actions:
 slip's current state—**Live** (cached game progress and hit chances, no Refresh button or SSE), **Settled** (result
 badge, **Process vs. Outcome**, and leg outcomes), or **Pre-live** (legs, pills, **Parlay grade**, and payout
 preview)—while omitting navigation chrome, export, wagers, activity, siblings, nudges, and all edit or vote controls.
+Before kickoff on a **Versus slip**, `GET /s/{token}` renders a redacted lobby card showing only the rules summary,
+kickoff reveal time, and player readiness counts—zero picks are exposed until reveal, when the full House-anchored
+leaderboard appears.
 
 ## Creating a slip
 
@@ -162,6 +166,45 @@ A mode toggle switches between **One-off** (default) and **Recurring**:
   redirects to the materialized slip (or `/groups/{id}/week` if no matching game is upcoming).
 - Name defaults to the week label, `Week 9`, then `Week 9 #2`. `legs_per_member` defaults to 2 and allows 1–5. Members
   default to the previous slip's members via `slips.CreateDefaults`.
+- **Slip mode (`slip_mode`):** Multi-person groups pick **Co-Op** (default) or **Versus** (`coop` or `versus`). Solo
+  groups hide the selector and always render Co-Op slips as **Single-Player**. Choosing **Versus** reveals rule presets
+  and `chance_rule` / min / max inputs; recurring schedules store the same fields directly as `mode`.
+
+## Slip modes and Versus slips
+
+SQLite stores two modes on slips and recurring schedules: Co-Op (`coop`, one shared parlay) and Versus (`versus`, each
+member builds a private ticket of the same length). `slips.EffectiveDisplayMode` derives **Single-Player** automatically
+for presentation whenever a Co-Op slip belongs to a one-person group or has at most one member—it is never stored in
+SQLite. Every week card, sibling switcher pill, and slip header carries its mode badge (Single-Player, Co-Op, or
+Versus).
+
+- **Hit chance rules (`ValidateVersusLegs`):** Creators choose no limit (`none`), per-leg (`per_leg`), or whole-ticket
+  (`ticket`) rules with optional inclusive 1–99% min/max bounds, or tap a preset (*Open*, *Coin-Flip Duel* 40–60% per
+  leg, *No Heavy Chalk* ≤55% per leg, *Longshot Shootout* 5–20% ticket). Pick-time checks read cached odds via
+  `analyzer.FairProbResolver` (falling back to `parlay.ImpliedProb`), store `legs.pick_hit_pct` so later line drift
+  never invalidates earlier picks, and reject unpriced OTHER legs when a rule is active (`ErrVersusPricedPickRequired`).
+  Per-leg checks every pick against the bounds; ticket allows intermediate legs and checks the combined product once the
+  entry reaches `legs_per_member`.
+- **Pre-reveal privacy and lobby:** Before `RevealTime` (the earliest kickoff in the slip's slate scope),
+  `slips.VisibleLegsForViewer` restricts the hub, pick board, highlights, tray, dock, export, and analyzer review to the
+  viewer's own legs. Opponents appear as mystery cards (picked count or Ready). The activity feed hides opponent leg
+  mutations while keeping joins and Ready updates (`filterVersusActivity`), and voting is disabled (`ErrVersusNoVotes`).
+  Players with a complete valid entry can toggle **Ready** (`POST /slips/{id}/ready`), export their own ticket, and log
+  a personal wager before kickoff; placed marks and edit clears act per member. On the pick board, per-leg rules badge
+  out-of-range options (`?eligible=1` hides them), and ticket rules display the live combined chance target in the dock
+  and tray.
+- **Kickoff reveal and auto-lock:** Once `IsVersusRevealed` is true (at or after kickoff reveal, or once the slip leaves
+  open status), all edits and roster changes return `ErrVersusLocked`. Manual finalize and reopen are disabled
+  (`ErrVersusNoManualLock`). `AutoLockVersusIfDue` runs idempotently on slip load, live refresh, and grading: if at
+  least one member has a complete valid entry it locks the slip, marks auto-locked members ready, writes one system
+  activity line, and reveals all entries together; with zero valid entries the slip stays open and reads closed.
+  Incomplete members sit out unranked as **DNS**.
+- **House leaderboard and grading:** `RankVersus` places **The House** permanently on live and settled leaderboards:
+  cashers rank 1 through K by combined decimal odds descending, alive entries sit above The House during live play, The
+  House takes rank K + 1 (1st whenever nobody cashes), pushes rank K + 2, and busted entries rank below by legs hit
+  descending then combined decimal odds across hit legs, sharing ranks on exact ties (1, 2, 2, 4). Expandable player
+  tickets default the viewer's own ticket open. `gradeVersusSlip` waits until every leg of every entered player is
+  decided before grading the slip WON (any casher), PUSH (all pushed), or LOST (House won).
 
 ## Slate scopes
 
@@ -657,6 +700,14 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrWagerBoostInvalid`   | Wager boost is negative or non-finite.          | boost can't be negative                  |
 | `ErrWagerProtectionFeeInvalid` | Wager protection fee is outside `[0, 100]` or non-finite. | protection fee must be between 0% and 100% |
 | `ErrWagerBookTooLong`    | Wager sportsbook name exceeds 40 characters.    | book name must be 40 characters or fewer |
+| `ErrVersusLocked`        | Any Versus edit, Ready toggle, or member change at/after kickoff reveal. | kickoff reveal has happened; edits are locked |
+| `ErrVersusNoManualLock`  | `Finalize` or `Reopen` on a Versus slip. | versus slips lock automatically at kickoff |
+| `ErrVersusNoVotes`       | Voting on a Versus slip. | voting is disabled on Versus slips |
+| `ErrVersusNotReady`      | Marking Ready or placed on an open Versus slip without a valid complete entry. | finish all your valid picks before marking Ready |
+| `ErrVersusOnly`          | `SetReady` on a non-Versus slip. | only Versus slips have a Ready toggle |
+| `ErrVersusPricedPickRequired` | Unpriced `OTHER` leg when a Versus Hit chance rule is active. | this Versus slip needs a priced pick to check Hit chance |
+| `ErrChanceOutOfRange`    | `per_leg` Versus pick falls outside configured bounds. | that pick's Hit chance is outside this Versus slip's rules |
+| `ErrTicketChanceOutOfRange` | Completed `ticket` Versus entry falls outside configured bounds. | your ticket's combined Hit chance is outside this Versus slip's rules |
 
 ## Wagers
 
