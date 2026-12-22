@@ -282,6 +282,6 @@ automated coverage)
 
 - [x] Generalize `[data-share-card-image]` in `web/static/app.js` to accept `data-share-target`, `data-share-filename`,
       `data-share-title`, and `data-share-feedback` while keeping `#slip-share-card` behavior intact.
-- [ ] Add `#recap-share-card` with **Share Recap** on `web/templates/recap.html` and `#slip-autopsy-share-card` with
+- [x] Add `#recap-share-card` with **Share Recap** on `web/templates/recap.html` and `#slip-autopsy-share-card` with
       **Share Autopsy** on settled slip partials, verifying via handler tests that private wagers and admin controls are
       absent from both capture targets and updating `docs/concepts/slips.md` and `docs/concepts/record-book.md`.

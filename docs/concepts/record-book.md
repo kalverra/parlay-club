@@ -234,28 +234,25 @@ grades are missing, Season Units P/L still renders with neutral dots while Proce
 One delegated handler in `web/static/app.js` serves every chart card across page loads and HTMX swaps:
 
 - **Touch and click:** Tapping or clicking a point pins its popover inside the card with title, details, and a
-  same-origin View → drill-down link when present; tapping again closes it.
-- **Hover and keyboard:** Fine-pointer hover previews without pinning. Focus opens the popover and Enter/Space toggles
-  pinning; each point uses a 12 px outer touch ring and accent focus ring.
-- **Dismissal and clamping:** Outside clicks, Escape, and HTMX swaps close the popover; resizes clamp it inside the
-  card.
+  same-origin View → link when present; tapping again closes it.
+- **Hover and keyboard:** Fine-pointer hover previews; focus opens and Enter/Space toggles pinning (12 px touch ring).
+- **Dismissal and clamping:** Outside clicks, Escape, and HTMX swaps close it; resizes clamp it inside the card.
 
 ## Weekly Club Recap
 
-`GET /recap?week=` renders an on-demand summary for any settled week via `record.Service.LoadWeeklyRecap` and
-`record.BuildWeeklyRecap`, combining Co-Op slips (with [Sweat Autopsy](slips.md)), Versus matches, and Pick-Em results
-with zero metered spend or personal dollar wagers. Superlatives: **Weekly MVP** (Hit %, min 2 legs or `+120`),
-**Cardiologist's Nightmare** (won Co-Op dip `<= 35%`), **Brutal Beat** (lost Co-Op peak `>= 50%`),
-**Terrorist of the Week** (most sole killers, shared on ties), and **House Slayer** (highest-odds Versus winner vs. The
-House). Slim `"Week N Recap →"` links appear on `/groups/{id}/week` and `/record` when settled weeks exist; foreign
-weeks return 404.
+`GET /recap?week=` renders an on-demand summary via `record.Service.LoadWeeklyRecap` and `record.BuildWeeklyRecap`
+across Co-Op slips (with [Sweat Autopsy](slips.md)), Versus matches, and Pick-Em results with zero metered spend or
+personal wagers. Superlatives: **Weekly MVP** (Hit %, min 2 legs or `+120`), **Cardiologist's Nightmare** (won Co-Op dip
+`<= 35%`), **Brutal Beat** (lost Co-Op peak `>= 50%`), **Terrorist of the Week** (most sole killers, shared on ties),
+and **House Slayer** (highest-odds Versus winner vs. The House). **Share Recap** captures `#recap-share-card` with zero
+wagers or admin controls via `data-share-card-image`. Slim `"Week N Recap →"` links show on `/groups/{id}/week` and
+`/record` when settled weeks exist; foreign weeks return 404.
 
 ## Related
 
-- [Pick-Em](pick-em.md): straight-up weekly game picks, kickoff lock, and auto-grading.
-- [Slips](slips.md): auto-grading, manual overrides, votes, and personal wagers.
+- [Pick-Em](pick-em.md): straight-up picks, kickoff lock, and auto-grading.
+- [Slips](slips.md): auto-grading, manual overrides, votes, and wagers.
 - [Groups](groups.md): how the active group scopes the Record Book.
-- [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, `NetProfit`, `WagerPL`, and `Units` formulas.
-- [Routes](../reference/routes.md#record-book): `GET /record?season=`, `GET /record/members/{id}?season=`, and
-  `GET /recap?week=` behavior.
+- [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, `NetProfit`, `WagerPL`, and `Units`.
+- [Routes](../reference/routes.md#record-book): `/record`, `/record/members/{id}`, and `/recap?week=`.
 - [Database schema](../reference/schema.md): `slips`, `legs`, `leg_votes`, and `wagers` tables.

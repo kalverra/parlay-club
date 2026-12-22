@@ -735,6 +735,42 @@ func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
 		assert.Contains(t, body, `BUF ML`)
 		assert.Contains(t, body, friend.Name)
 
+		// Verify #slip-autopsy-share-card and Share Autopsy button.
+		assert.Contains(t, body, `data-share-target="#slip-autopsy-share-card"`)
+		assert.Contains(t, body, fmt.Sprintf(`data-share-filename="autopsy-slip-%d.png"`, fixture.slip.ID))
+		assert.Contains(t, body, `data-share-feedback="#slip-autopsy-share-feedback"`)
+		assert.Contains(t, body, `id="slip-autopsy-share-feedback"`)
+		assert.Contains(t, body, `Share Autopsy`)
+
+		autopsyStart := strings.Index(body, `id="slip-autopsy-share-card"`)
+		require.NotEqual(t, -1, autopsyStart, "expected #slip-autopsy-share-card in response")
+		autopsyEnd := strings.Index(body[autopsyStart:], `id="slip-autopsy-share-feedback"`)
+		require.NotEqual(t, -1, autopsyEnd, "expected #slip-autopsy-share-feedback after #slip-autopsy-share-card")
+		autopsyCard := body[autopsyStart : autopsyStart+autopsyEnd]
+		assert.Contains(t, autopsyCard, `Sweat Autopsy`)
+		assert.Contains(t, autopsyCard, fixture.slip.Name)
+		assert.Contains(t, autopsyCard, `Sunday Parlay Club`)
+		assert.Contains(t, autopsyCard, `Peak live chance`)
+		assert.Contains(t, autopsyCard, `84%`)
+		assert.Contains(t, autopsyCard, `Sole killer:`)
+		assert.NotContains(t, autopsyCard, `123.45`, "personal wagers must not appear in #slip-autopsy-share-card")
+		assert.NotContains(t, autopsyCard, `$123`, "personal wagers must not appear in #slip-autopsy-share-card")
+		assert.NotContains(t, autopsyCard, `<form`, "admin/edit forms must not appear in #slip-autopsy-share-card")
+		assert.NotContains(t, autopsyCard, `/manage`, "admin links must not appear in #slip-autopsy-share-card")
+		assert.NotContains(
+			t,
+			autopsyCard,
+			`Reopen to edit`,
+			"admin controls must not appear in #slip-autopsy-share-card",
+		)
+		assert.NotContains(t, autopsyCard, `hx-post=`, "mutation controls must not appear in #slip-autopsy-share-card")
+		assert.NotContains(
+			t,
+			autopsyCard,
+			`data-share-card-image`,
+			"capture button must sit outside #slip-autopsy-share-card",
+		)
+
 		card := assertSlipShareMarkup(t, body, shareURL)
 		assert.Contains(t, card, `data-slip-autopsy`)
 		assert.Contains(t, card, `Peak live chance`)

@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -200,6 +201,33 @@ func TestWeeklyRecapCrossModeAwardsIsolationAndEntryLinks(t *testing.T) {
 	assert.NotContains(t, body, "Secret Foreign Slip")
 	assert.NotContains(t, body, "420.69", "personal wagers must not render on /recap")
 	assert.NotContains(t, body, "$420", "personal wagers must not render on /recap")
+
+	// Verify #recap-share-card and Share Recap button.
+	assert.Contains(t, body, `data-share-card-image`)
+	assert.Contains(t, body, `data-share-target="#recap-share-card"`)
+	assert.Contains(t, body, fmt.Sprintf(`data-share-filename="recap-week-%d.png"`, wk2.ID))
+	assert.Contains(t, body, `data-share-feedback="#recap-share-feedback"`)
+	assert.Contains(t, body, `id="recap-share-feedback"`)
+	assert.Contains(t, body, "Share Recap")
+
+	recapCardStart := strings.Index(body, `id="recap-share-card"`)
+	require.NotEqual(t, -1, recapCardStart, "expected #recap-share-card in response")
+	// Grab the full #recap-share-card block up to the closing </section> of the page.
+	pageEnd := strings.LastIndex(body, `</section>`)
+	require.Greater(t, pageEnd, recapCardStart)
+	recapCard := body[recapCardStart:pageEnd]
+	assert.Contains(t, recapCard, "Sunday Parlay Club")
+	assert.Contains(t, recapCard, "Week 2 Recap")
+	assert.Contains(t, recapCard, "Brutal Beat")
+	assert.Contains(t, recapCard, "House Slayer")
+	assert.NotContains(t, recapCard, "420.69", "personal wagers must not appear in #recap-share-card")
+	assert.NotContains(t, recapCard, "$420", "personal wagers must not appear in #recap-share-card")
+	assert.NotContains(t, recapCard, `<form`, "admin/navigation forms must not appear in #recap-share-card")
+	assert.NotContains(t, recapCard, `/manage`, "admin links must not appear in #recap-share-card")
+	assert.NotContains(t, recapCard, `Reopen to edit`, "admin controls must not appear in #recap-share-card")
+	assert.NotContains(t, recapCard, `hx-post=`, "mutation controls must not appear in #recap-share-card")
+	assert.NotContains(t, recapCard, `data-share-card-image`, "capture button must sit outside #recap-share-card")
+
 	assert.Empty(t, spy.calls, "GET /recap must not trigger metered refresh calls")
 
 	// Switching to wk1 shows Week 1 recap.

@@ -563,8 +563,9 @@ credits:
   (`#slip-autopsy`), `#slip-share-card`, and public `/s/{token}` view render a compact post-game card below the hero
   header using the same `live_prob_snapshots` read. It shows the peak live Hit chance (`LOST`) or lowest survival dip
   (`WON`), the largest single probability swing and play note, and the deciding leg (`Sole killer`, `Clutch leg`, or
-  `Legs missed`), with zero personal wagers or admin controls. Without snapshots, peak/dip and swing rows hide and the
-  card keeps the headline and deciding leg; `PUSH`, open, locked, and Versus slips omit it.
+  `Legs missed`), with zero personal wagers or admin controls. On the hub, **Share Autopsy** captures
+  `#slip-autopsy-share-card` via the shared `data-share-card-image` PNG handler. Without snapshots, peak/dip and swing
+  rows hide and the card keeps the headline and deciding leg; `PUSH`, open, locked, and Versus slips omit it.
 
 ## Grading
 

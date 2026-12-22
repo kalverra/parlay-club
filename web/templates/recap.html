@@ -13,31 +13,52 @@
       {{end}}
     </div>
 
-    {{if .Weeks}}
-      <form method="get" action="/recap" class="flex items-center gap-2">
-        <label for="recap-week" class="sr-only">Week</label>
-        <select
-          id="recap-week"
-          name="week"
-          aria-label="Settled week"
-          onchange="this.form.submit()"
-          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink focus:border-accent focus:outline-none"
-        >
-          {{range .Weeks}}
-            <option value="{{.ID}}"{{if .Current}} selected{{end}}>{{.Label}}</option>
-          {{end}}
-        </select>
-        <noscript>
+    {{if or .Weeks .HasRecap}}
+      <div class="flex flex-wrap items-center gap-2">
+        {{if .Weeks}}
+          <form method="get" action="/recap" class="flex items-center gap-2">
+            <label for="recap-week" class="sr-only">Week</label>
+            <select
+              id="recap-week"
+              name="week"
+              aria-label="Settled week"
+              onchange="this.form.submit()"
+              class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink focus:border-accent focus:outline-none"
+            >
+              {{range .Weeks}}
+                <option value="{{.ID}}"{{if .Current}} selected{{end}}>{{.Label}}</option>
+              {{end}}
+            </select>
+            <noscript>
+              <button
+                type="submit"
+                class="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-sm font-medium text-ink"
+              >
+                Go
+              </button>
+            </noscript>
+          </form>
+        {{end}}
+        {{if .HasRecap}}
           <button
-            type="submit"
-            class="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-sm font-medium text-ink"
+            type="button"
+            class="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink hover:opacity-90"
+            data-share-card-image
+            data-share-target="#recap-share-card"
+            data-share-filename="recap-week-{{.WeekID}}.png"
+            data-share-title="{{if .GroupName}}{{.GroupName}} · {{end}}{{.WeekLabel}} Recap"
+            data-share-feedback="#recap-share-feedback"
           >
-            Go
+            Share Recap
           </button>
-        </noscript>
-      </form>
+        {{end}}
+      </div>
     {{end}}
   </div>
+
+  {{if .HasRecap}}
+    <p id="recap-share-feedback" class="hidden text-xs text-ink-muted" data-share-feedback role="status" aria-live="polite"></p>
+  {{end}}
 
   {{if not .HasGroup}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
@@ -52,7 +73,13 @@
       >Open Record Book</a>
     </div>
   {{else}}
-    <div class="space-y-4" data-weekly-recap>
+    <div id="recap-share-card" class="space-y-4 rounded-xl bg-page p-3 text-ink" data-share-card data-weekly-recap>
+      <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
+        <p class="font-display text-sm font-semibold text-ink">
+          {{if .GroupName}}{{.GroupName}} &middot; {{end}}{{.WeekLabel}} Recap
+        </p>
+        <p class="text-[11px] font-medium text-ink-subtle">Sunday Parlay Club</p>
+      </div>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3" data-recap-strips>
         {{if .CoOp.Has}}
           <div class="ui-card p-3.5" data-recap-coop-strip>
