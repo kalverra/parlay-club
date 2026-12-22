@@ -480,3 +480,4 @@ verify strict metric isolation and exact House/crown/unit math.)
 ## Reviews
 
 - [x] Phase 1 review: agy@gemini-4-neon-medium
+- [x] Phase 2 review: agy@gemini-4-neon-medium

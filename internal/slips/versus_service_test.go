@@ -398,3 +398,42 @@ func TestVersusAutoLockLeavesZeroValidEntriesOpen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, db.SlipOpen, got.Status, "zero-entry Versus slip stays OPEN for StepClosed")
 }
+
+func TestVersusUpdateSlipIncreasingLegsClearsReady(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusServiceFixture(t)
+	slip := f.createVersusSlip(t, 1, db.VersusRules{ChanceRule: db.ChanceRuleNone}, f.ada, f.ben)
+
+	_, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID:     slip.ID,
+		GameID:     new(f.game.ID),
+		MarketType: "SPREAD",
+		Selection:  "KC -2.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.svc.SetReady(t.Context(), f.ada.ID, slip.ID, true))
+
+	// Same legs_per_member keeps ReadyAt intact.
+	_, err = f.svc.UpdateSlip(t.Context(), f.ada.ID, slip.ID, "Renamed Duel", 1)
+	require.NoError(t, err)
+	members, err := f.store.SlipMembers(t.Context(), slip.ID)
+	require.NoError(t, err)
+	for _, m := range members {
+		if m.User.ID == f.ada.ID {
+			assert.NotNil(t, m.ReadyAt, "renaming without increasing legs_per_member must keep ReadyAt")
+		}
+	}
+
+	// Increasing legs_per_member invalidates completeness and clears ReadyAt.
+	_, err = f.svc.UpdateSlip(t.Context(), f.ada.ID, slip.ID, "Renamed Duel", 2)
+	require.NoError(t, err)
+	members, err = f.store.SlipMembers(t.Context(), slip.ID)
+	require.NoError(t, err)
+	for _, m := range members {
+		if m.User.ID == f.ada.ID {
+			assert.Nil(t, m.ReadyAt, "increasing legs_per_member must clear ReadyAt")
+		}
+	}
+}

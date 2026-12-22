@@ -271,7 +271,7 @@ func (s *Service) UpdateSlip(
 		changed bool
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
-		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
+		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
 		}
@@ -301,6 +301,16 @@ func (s *Service) UpdateSlip(
 		updated, err = tx.UpdateSlip(ctx, slipID, name, legsPerMember)
 		if err != nil {
 			return err
+		}
+		if slip.Mode.IsVersus() && updated.LegsPerMember > slip.LegsPerMember {
+			for _, m := range members {
+				if m.ReadyAt == nil {
+					continue
+				}
+				if err := tx.SetSlipMemberReady(ctx, slipID, m.User.ID, nil); err != nil {
+					return err
+				}
+			}
 		}
 		message := slipChange(actor.User.Name, slip, updated)
 		if message == "" {
