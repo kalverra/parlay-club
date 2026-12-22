@@ -26,17 +26,23 @@ type GroupSlipSchedule struct {
 	Name          string
 	SlateScope    SlateScope
 	LegsPerMember int
+	Mode          SlipMode
+	Rules         VersusRules
 	IsActive      bool
 	CreatedAt     time.Time
 }
 
-const scheduleColumns = ` id, group_id, name, slate_scope, legs_per_member, is_active, created_at `
+const scheduleColumns = ` id, group_id, name, slate_scope, legs_per_member, mode, chance_rule, chance_min_pct, chance_max_pct, is_active, created_at `
 
 // scanSchedule reads one schedule row from a query result.
 func scanSchedule(row rowScanner) (GroupSlipSchedule, error) {
 	var (
 		sched      GroupSlipSchedule
 		slateScope string
+		mode       string
+		chanceRule string
+		minPct     sql.NullInt64
+		maxPct     sql.NullInt64
 		createdAt  string
 	)
 	if err := row.Scan(
@@ -45,6 +51,10 @@ func scanSchedule(row rowScanner) (GroupSlipSchedule, error) {
 		&sched.Name,
 		&slateScope,
 		&sched.LegsPerMember,
+		&mode,
+		&chanceRule,
+		&minPct,
+		&maxPct,
 		&sched.IsActive,
 		&createdAt,
 	); err != nil {
@@ -56,6 +66,12 @@ func scanSchedule(row rowScanner) (GroupSlipSchedule, error) {
 		return GroupSlipSchedule{}, err
 	}
 	sched.SlateScope = SlateScope(slateScope)
+	sched.Mode = SlipMode(mode)
+	sched.Rules = VersusRules{
+		ChanceRule: ChanceRule(chanceRule),
+		MinPct:     nullableIntPtr(minPct),
+		MaxPct:     nullableIntPtr(maxPct),
+	}
 	sched.CreatedAt = parsed
 	return sched, nil
 }
@@ -123,6 +139,22 @@ func (s *Store) CreateGroupSlipSchedule(
 	slateScope SlateScope,
 	legsPerMember int,
 ) (GroupSlipSchedule, error) {
+	return s.CreateGroupSlipScheduleWithOptions(
+		ctx, groupID, name, slateScope, legsPerMember, SlipModeCoOp, VersusRules{},
+	)
+}
+
+// CreateGroupSlipScheduleWithOptions adds an active recurring slip schedule
+// with mode and Versus Hit chance rules. Empty mode defaults to SlipModeCoOp.
+func (s *Store) CreateGroupSlipScheduleWithOptions(
+	ctx context.Context,
+	groupID int64,
+	name string,
+	slateScope SlateScope,
+	legsPerMember int,
+	mode SlipMode,
+	rules VersusRules,
+) (GroupSlipSchedule, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return GroupSlipSchedule{}, ErrScheduleNameRequired
@@ -136,11 +168,18 @@ func (s *Store) CreateGroupSlipSchedule(
 	if legsPerMember < 1 || legsPerMember > 5 {
 		return GroupSlipSchedule{}, ErrLegsPerMemberRange
 	}
+	mode, rules, err := normalizeModeAndRules(mode, rules)
+	if err != nil {
+		return GroupSlipSchedule{}, err
+	}
 
 	result, err := s.conn().ExecContext(ctx, `
-		INSERT INTO group_slip_schedules (group_id, name, slate_scope, legs_per_member, is_active)
-		VALUES (?, ?, ?, ?, 1)`,
+		INSERT INTO group_slip_schedules (
+			group_id, name, slate_scope, legs_per_member,
+			mode, chance_rule, chance_min_pct, chance_max_pct, is_active
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`,
 		groupID, name, string(slateScope), legsPerMember,
+		string(mode), string(rules.ChanceRule), nullableInt(rules.MinPct), nullableInt(rules.MaxPct),
 	)
 	if err != nil {
 		if isConstraintUnique(err) {
@@ -171,6 +210,21 @@ func (s *Store) UpdateGroupSlipSchedule(
 	slateScope SlateScope,
 	legsPerMember int,
 ) (GroupSlipSchedule, error) {
+	return s.UpdateGroupSlipScheduleWithOptions(ctx, id, name, slateScope, legsPerMember, SlipModeCoOp, VersusRules{})
+}
+
+// UpdateGroupSlipScheduleWithOptions updates a schedule's name, slate scope,
+// legs per member, mode, and Versus Hit chance rules. A missing schedule wraps
+// ErrScheduleNotFound.
+func (s *Store) UpdateGroupSlipScheduleWithOptions(
+	ctx context.Context,
+	id int64,
+	name string,
+	slateScope SlateScope,
+	legsPerMember int,
+	mode SlipMode,
+	rules VersusRules,
+) (GroupSlipSchedule, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return GroupSlipSchedule{}, ErrScheduleNameRequired
@@ -184,12 +238,18 @@ func (s *Store) UpdateGroupSlipSchedule(
 	if legsPerMember < 1 || legsPerMember > 5 {
 		return GroupSlipSchedule{}, ErrLegsPerMemberRange
 	}
+	mode, rules, err := normalizeModeAndRules(mode, rules)
+	if err != nil {
+		return GroupSlipSchedule{}, err
+	}
 
 	result, err := s.conn().ExecContext(ctx, `
 		UPDATE group_slip_schedules
-		SET name = ?, slate_scope = ?, legs_per_member = ?
+		SET name = ?, slate_scope = ?, legs_per_member = ?,
+			mode = ?, chance_rule = ?, chance_min_pct = ?, chance_max_pct = ?
 		WHERE id = ?`,
-		name, string(slateScope), legsPerMember, id,
+		name, string(slateScope), legsPerMember,
+		string(mode), string(rules.ChanceRule), nullableInt(rules.MinPct), nullableInt(rules.MaxPct), id,
 	)
 	if err != nil {
 		if isConstraintUnique(err) {

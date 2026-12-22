@@ -37,6 +37,7 @@ type Leg struct {
 	OriginalLine *float64
 	IsAlt        bool
 	Odds         int
+	PickHitPct   *int
 	Result       parlay.Result
 	GradedBy     *string
 	CreatedAt    time.Time
@@ -45,7 +46,7 @@ type Leg struct {
 // legColumns is the column list every leg query scans, in scanLeg order.
 const legColumns = `
 	id, slip_id, user_id, game_id, market_type, selection, team, player_name,
-	player_id, side, line, original_line, is_alt, odds, result, graded_by, created_at`
+	player_id, side, line, original_line, is_alt, odds, pick_hit_pct, result, graded_by, created_at`
 
 // NormalizeLegAlt returns the leg with IsAlt forced on when the pick is a
 // multi-touchdown tier (an ANYTIME_TD line that needs 2 or more TDs). Those
@@ -70,8 +71,8 @@ func (s *Store) CreateLeg(ctx context.Context, leg Leg) (Leg, error) {
 	result, err := s.conn().ExecContext(ctx, `
 		INSERT INTO legs (
 			slip_id, user_id, game_id, market_type, selection, team, player_name,
-			player_id, side, line, original_line, is_alt, odds
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			player_id, side, line, original_line, is_alt, odds, pick_hit_pct
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		leg.SlipID,
 		leg.UserID,
 		nullableString(leg.GameID),
@@ -85,6 +86,7 @@ func (s *Store) CreateLeg(ctx context.Context, leg Leg) (Leg, error) {
 		nullableFloat(leg.OriginalLine),
 		boolToInt(leg.IsAlt),
 		odds,
+		nullableInt(leg.PickHitPct),
 	)
 	if err != nil {
 		return Leg{}, fmt.Errorf("insert leg on slip %d: %w", leg.SlipID, err)
@@ -175,7 +177,7 @@ func (s *Store) UpdateLeg(ctx context.Context, leg Leg) (Leg, error) {
 	result, err := s.conn().ExecContext(ctx, `
 		UPDATE legs SET
 			game_id = ?, market_type = ?, selection = ?, team = ?, player_name = ?,
-			player_id = ?, side = ?, line = ?, original_line = NULL, is_alt = ?, odds = ?
+			player_id = ?, side = ?, line = ?, original_line = NULL, is_alt = ?, odds = ?, pick_hit_pct = ?
 		WHERE id = ?`,
 		nullableString(leg.GameID),
 		leg.MarketType,
@@ -187,6 +189,7 @@ func (s *Store) UpdateLeg(ctx context.Context, leg Leg) (Leg, error) {
 		nullableFloat(leg.Line),
 		boolToInt(leg.IsAlt),
 		leg.Odds,
+		nullableInt(leg.PickHitPct),
 		leg.ID,
 	)
 	if err != nil {
@@ -252,7 +255,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT
 			l.id, l.slip_id, l.user_id, l.game_id, l.market_type, l.selection, l.team,
-			l.player_name, l.player_id, l.side, l.line, l.original_line, l.is_alt, l.odds, l.result, l.graded_by, l.created_at,
+			l.player_name, l.player_id, l.side, l.line, l.original_line, l.is_alt, l.odds, l.pick_hit_pct, l.result, l.graded_by, l.created_at,
 			g.id, g.home_team, g.away_team, g.home_score, g.away_score
 		FROM legs l
 		JOIN games g ON g.id = l.game_id
@@ -277,6 +280,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 			line         sql.NullFloat64
 			originalLine sql.NullFloat64
 			isAlt        int
+			pickHitPct   sql.NullInt64
 			result       string
 			gradedBy     sql.NullString
 			createdAt    string
@@ -298,6 +302,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 			&originalLine,
 			&isAlt,
 			&item.Leg.Odds,
+			&pickHitPct,
 			&result,
 			&gradedBy,
 			&createdAt,
@@ -324,6 +329,7 @@ func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg,
 		}
 		item.Leg.OriginalLine = nullableFloatPtr(originalLine)
 		item.Leg.IsAlt = isAlt != 0
+		item.Leg.PickHitPct = nullableIntPtr(pickHitPct)
 		item.Leg.Result = parlay.Result(result)
 		item.Leg.GradedBy = nullableStringPtr(gradedBy)
 		item.Leg.CreatedAt = parsed
@@ -419,6 +425,7 @@ func scanLeg(row rowScanner) (Leg, error) {
 		line         sql.NullFloat64
 		originalLine sql.NullFloat64
 		isAlt        int
+		pickHitPct   sql.NullInt64
 		result       string
 		gradedBy     sql.NullString
 		createdAt    string
@@ -438,6 +445,7 @@ func scanLeg(row rowScanner) (Leg, error) {
 		&originalLine,
 		&isAlt,
 		&leg.Odds,
+		&pickHitPct,
 		&result,
 		&gradedBy,
 		&createdAt,
@@ -459,6 +467,7 @@ func scanLeg(row rowScanner) (Leg, error) {
 	}
 	leg.OriginalLine = nullableFloatPtr(originalLine)
 	leg.IsAlt = isAlt != 0
+	leg.PickHitPct = nullableIntPtr(pickHitPct)
 	leg.Result = parlay.Result(result)
 	leg.GradedBy = nullableStringPtr(gradedBy)
 	leg.CreatedAt = parsed

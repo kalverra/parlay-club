@@ -37,7 +37,123 @@ var (
 	ErrSlipStatusInvalid = errors.New("invalid slip status")
 	// ErrSlipResultInvalid is returned when a result is not one a slip can carry.
 	ErrSlipResultInvalid = errors.New("invalid slip result")
+	// ErrSlipModeInvalid is returned when a slip mode is not one the schema allows.
+	ErrSlipModeInvalid = errors.New("invalid slip mode")
+	// ErrChanceRuleInvalid is returned when a Versus chance rule is not one the schema allows.
+	ErrChanceRuleInvalid = errors.New("invalid chance rule")
+	// ErrChanceBoundsInvalid is returned when Versus Hit chance bounds are missing, out of 1-99, or inverted.
+	ErrChanceBoundsInvalid = errors.New("invalid hit chance bounds")
 )
+
+// SlipMode identifies whether a slip is a shared Co-Op ticket or a head-to-head Versus match.
+type SlipMode string
+
+// The slip modes a slip or recurring schedule can carry.
+const (
+	SlipModeCoOp   SlipMode = "coop"
+	SlipModeVersus SlipMode = "versus"
+)
+
+// Valid reports whether the mode is SlipModeCoOp or SlipModeVersus.
+func (m SlipMode) Valid() bool {
+	return m == SlipModeCoOp || m == SlipModeVersus
+}
+
+// IsVersus reports whether the mode is SlipModeVersus.
+func (m SlipMode) IsVersus() bool {
+	return m == SlipModeVersus
+}
+
+// Label returns the human-readable name for the slip mode.
+func (m SlipMode) Label() string {
+	if m == SlipModeVersus {
+		return "Versus"
+	}
+	return "Co-Op"
+}
+
+// ChanceRule controls how Versus Hit chance bounds are enforced at pick time.
+type ChanceRule string
+
+// The Hit chance rules a Versus slip or recurring schedule can carry.
+const (
+	ChanceRuleNone   ChanceRule = "none"
+	ChanceRulePerLeg ChanceRule = "per_leg"
+	ChanceRuleTicket ChanceRule = "ticket"
+)
+
+// Valid reports whether the rule is ChanceRuleNone, ChanceRulePerLeg, or ChanceRuleTicket.
+func (r ChanceRule) Valid() bool {
+	return r == ChanceRuleNone || r == ChanceRulePerLeg || r == ChanceRuleTicket
+}
+
+// VersusRules holds the creator-chosen Hit chance constraint for a Versus slip.
+type VersusRules struct {
+	ChanceRule ChanceRule
+	MinPct     *int
+	MaxPct     *int
+}
+
+// Validate checks that the chance rule is known and its bounds are valid
+// (between 1 and 99, min <= max, and at least one bound when ChanceRule != none).
+func (r VersusRules) Validate() error {
+	rule := r.ChanceRule
+	if rule == "" {
+		rule = ChanceRuleNone
+	}
+	if !rule.Valid() {
+		return ErrChanceRuleInvalid
+	}
+	if rule == ChanceRuleNone {
+		return nil
+	}
+	if r.MinPct == nil && r.MaxPct == nil {
+		return ErrChanceBoundsInvalid
+	}
+	if r.MinPct != nil && (*r.MinPct < 1 || *r.MinPct > 99) {
+		return ErrChanceBoundsInvalid
+	}
+	if r.MaxPct != nil && (*r.MaxPct < 1 || *r.MaxPct > 99) {
+		return ErrChanceBoundsInvalid
+	}
+	if r.MinPct != nil && r.MaxPct != nil && *r.MinPct > *r.MaxPct {
+		return ErrChanceBoundsInvalid
+	}
+	return nil
+}
+
+// normalizeModeAndRules defaults empty mode/rule, validates both, and clears
+// chance bounds when mode is Co-Op or chance_rule is none.
+func normalizeModeAndRules(mode SlipMode, rules VersusRules) (SlipMode, VersusRules, error) {
+	if mode == "" {
+		mode = SlipModeCoOp
+	}
+	if !mode.Valid() {
+		return "", VersusRules{}, ErrSlipModeInvalid
+	}
+	if mode != SlipModeVersus {
+		return mode, VersusRules{ChanceRule: ChanceRuleNone}, nil
+	}
+	if rules.ChanceRule == "" {
+		rules.ChanceRule = ChanceRuleNone
+	}
+	if err := rules.Validate(); err != nil {
+		return "", VersusRules{}, err
+	}
+	if rules.ChanceRule == ChanceRuleNone {
+		return mode, VersusRules{ChanceRule: ChanceRuleNone}, nil
+	}
+	var minPct, maxPct *int
+	if rules.MinPct != nil {
+		v := *rules.MinPct
+		minPct = &v
+	}
+	if rules.MaxPct != nil {
+		v := *rules.MaxPct
+		maxPct = &v
+	}
+	return mode, VersusRules{ChanceRule: rules.ChanceRule, MinPct: minPct, MaxPct: maxPct}, nil
+}
 
 // SlateScope identifies which games in a week belong on a slip.
 type SlateScope string
@@ -141,21 +257,33 @@ type Slip struct {
 	SlateScope    SlateScope
 	GameIDs       []string // populated when SlateScope == SlateScopeCustom
 	LegsPerMember int
+	Mode          SlipMode
+	Rules         VersusRules
 	Status        SlipStatus
 	Result        parlay.Result
 	CreatedAt     time.Time
 }
 
-// SlipMember is one person on a slip, with the time they marked the bet
-// placed if they have.
+// SlipCreateOptions holds optional mode, Versus rules, and custom game IDs for
+// CreateSlipWithOptions.
+type SlipCreateOptions struct {
+	Mode    SlipMode
+	Rules   VersusRules
+	GameIDs []string
+}
+
+// SlipMember is one person on a slip, with the times they marked the bet
+// placed or ready if they have.
 type SlipMember struct {
 	User     User
 	PlacedAt *time.Time
+	ReadyAt  *time.Time
 }
 
 // slipColumns is the column list every slip query scans, in scanSlip order.
 const slipColumns = `
-	id, group_id, week_id, schedule_id, name, slate_scope, legs_per_member, status, result, created_at`
+	id, group_id, week_id, schedule_id, name, slate_scope, legs_per_member,
+	mode, chance_rule, chance_min_pct, chance_max_pct, status, result, created_at`
 
 // CreateSlip adds a slip and its members in one transaction. The name is
 // trimmed, and a blank one is refused. If slateScope is empty, it defaults to
@@ -186,6 +314,25 @@ func (s *Store) CreateSlipWithGames(
 	memberIDs []int64,
 	gameIDs []string,
 ) (Slip, error) {
+	return s.CreateSlipWithOptions(
+		ctx, groupID, weekID, scheduleID, name, slateScope, legsPerMember, memberIDs,
+		SlipCreateOptions{GameIDs: gameIDs},
+	)
+}
+
+// CreateSlipWithOptions adds a slip, its members, and optional mode, Versus
+// rules, and custom game IDs in one transaction. An empty Mode defaults to
+// SlipModeCoOp, and bounds are cleared for Co-Op or ChanceRuleNone.
+func (s *Store) CreateSlipWithOptions(
+	ctx context.Context,
+	groupID, weekID int64,
+	scheduleID *int64,
+	name string,
+	slateScope SlateScope,
+	legsPerMember int,
+	memberIDs []int64,
+	opts SlipCreateOptions,
+) (Slip, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Slip{}, ErrSlipNameRequired
@@ -202,17 +349,21 @@ func (s *Store) CreateSlipWithGames(
 	if len(memberIDs) == 0 {
 		return Slip{}, ErrSlipMembersRequired
 	}
+	mode, rules, err := normalizeModeAndRules(opts.Mode, opts.Rules)
+	if err != nil {
+		return Slip{}, err
+	}
 
 	var dedupedGames []string
 	if slateScope == SlateScopeCustom {
-		dedupedGames = dedupeGameIDs(gameIDs)
+		dedupedGames = dedupeGameIDs(opts.GameIDs)
 		if len(dedupedGames) == 0 {
 			return Slip{}, ErrSlipGamesRequired
 		}
 	}
 
 	var slip Slip
-	err := s.TxNamed(ctx, "create_slip", func(tx *Store) error {
+	err = s.TxNamed(ctx, "create_slip", func(tx *Store) error {
 		if slateScope == SlateScopeCustom {
 			if err := tx.verifyGamesInWeek(ctx, weekID, dedupedGames); err != nil {
 				return err
@@ -220,8 +371,13 @@ func (s *Store) CreateSlipWithGames(
 		}
 
 		result, err := tx.conn().ExecContext(ctx, `
-			INSERT INTO slips (group_id, week_id, schedule_id, name, slate_scope, legs_per_member)
-			VALUES (?, ?, ?, ?, ?, ?)`, groupID, weekID, scheduleID, name, string(slateScope), legsPerMember)
+			INSERT INTO slips (
+				group_id, week_id, schedule_id, name, slate_scope, legs_per_member,
+				mode, chance_rule, chance_min_pct, chance_max_pct
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			groupID, weekID, scheduleID, name, string(slateScope), legsPerMember,
+			string(mode), string(rules.ChanceRule), nullableInt(rules.MinPct), nullableInt(rules.MaxPct),
+		)
 		if err != nil {
 			if isConstraintUnique(err) {
 				return fmt.Errorf("insert slip: %w", ErrSlipNameTaken)
@@ -605,10 +761,10 @@ func (s *Store) PreviousSlip(ctx context.Context, groupID, weekID int64) (Slip, 
 	return slip, nil
 }
 
-// SlipMembers returns a slip's people and their placed times, ordered by user ID.
+// SlipMembers returns a slip's people and their placed/ready times, ordered by user ID.
 func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url, m.placed_at
+		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url, m.placed_at, m.ready_at
 		FROM users u
 		JOIN slip_members m ON m.user_id = u.id
 		WHERE m.slip_id = ?
@@ -627,6 +783,7 @@ func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, er
 			email    sql.NullString
 			picture  sql.NullString
 			placedAt sql.NullString
+			readyAt  sql.NullString
 		)
 		if err := rows.Scan(
 			&member.User.ID,
@@ -637,6 +794,7 @@ func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, er
 			&email,
 			&picture,
 			&placedAt,
+			&readyAt,
 		); err != nil {
 			return nil, fmt.Errorf("list members of slip %d: %w", slipID, err)
 		}
@@ -656,6 +814,13 @@ func (s *Store) SlipMembers(ctx context.Context, slipID int64) ([]SlipMember, er
 				return nil, fmt.Errorf("list members of slip %d: %w", slipID, err)
 			}
 			member.PlacedAt = &placed
+		}
+		if readyAt.Valid {
+			ready, err := scanTimestamp(readyAt.String)
+			if err != nil {
+				return nil, fmt.Errorf("list members of slip %d: %w", slipID, err)
+			}
+			member.ReadyAt = &ready
 		}
 		members = append(members, member)
 	}
@@ -743,6 +908,53 @@ func (s *Store) SetSlipMemberPlaced(ctx context.Context, slipID, userID int64, a
 		return fmt.Errorf("set placed for user %d on slip %d: %w", userID, slipID, ErrSlipMemberNotFound)
 	}
 	return nil
+}
+
+// SetSlipMemberReady sets or clears one member's ready_at. A nil time clears
+// it. A person who is not on the slip wraps ErrSlipMemberNotFound.
+func (s *Store) SetSlipMemberReady(ctx context.Context, slipID, userID int64, at *time.Time) error {
+	var value any
+	if at != nil {
+		value = at.UTC().Format(time.RFC3339)
+	}
+
+	result, err := s.conn().ExecContext(
+		ctx,
+		"UPDATE slip_members SET ready_at = ? WHERE slip_id = ? AND user_id = ?",
+		value,
+		slipID,
+		userID,
+	)
+	if err != nil {
+		return fmt.Errorf("set ready for user %d on slip %d: %w", userID, slipID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("set ready for user %d on slip %d: %w", userID, slipID, err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("set ready for user %d on slip %d: %w", userID, slipID, ErrSlipMemberNotFound)
+	}
+	return nil
+}
+
+// ClearSlipMemberPlaced clears placed_at for one member of slipID if it was
+// non-NULL, returning true when a timestamp was cleared.
+func (s *Store) ClearSlipMemberPlaced(ctx context.Context, slipID, userID int64) (bool, error) {
+	result, err := s.conn().ExecContext(
+		ctx,
+		"UPDATE slip_members SET placed_at = NULL WHERE slip_id = ? AND user_id = ? AND placed_at IS NOT NULL",
+		slipID,
+		userID,
+	)
+	if err != nil {
+		return false, fmt.Errorf("clear placed for user %d on slip %d: %w", userID, slipID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("clear placed for user %d on slip %d: %w", userID, slipID, err)
+	}
+	return affected > 0, nil
 }
 
 // ClearSlipPlaced clears placed_at for every member of slipID and returns the
@@ -1000,6 +1212,10 @@ func scanSlip(row rowScanner) (Slip, error) {
 		slip       Slip
 		scheduleID sql.NullInt64
 		slateScope string
+		mode       string
+		chanceRule string
+		minPct     sql.NullInt64
+		maxPct     sql.NullInt64
 		status     string
 		result     string
 		createdAt  string
@@ -1012,6 +1228,10 @@ func scanSlip(row rowScanner) (Slip, error) {
 		&slip.Name,
 		&slateScope,
 		&slip.LegsPerMember,
+		&mode,
+		&chanceRule,
+		&minPct,
+		&maxPct,
 		&status,
 		&result,
 		&createdAt,
@@ -1028,6 +1248,12 @@ func scanSlip(row rowScanner) (Slip, error) {
 		return Slip{}, err
 	}
 	slip.SlateScope = SlateScope(slateScope)
+	slip.Mode = SlipMode(mode)
+	slip.Rules = VersusRules{
+		ChanceRule: ChanceRule(chanceRule),
+		MinPct:     nullableIntPtr(minPct),
+		MaxPct:     nullableIntPtr(maxPct),
+	}
 	slip.Status = SlipStatus(status)
 	slip.Result = parlay.Result(result)
 	slip.CreatedAt = parsed

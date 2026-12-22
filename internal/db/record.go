@@ -242,6 +242,10 @@ func scanGradedSlip(row rowScanner) (GradedSlip, error) {
 		gs         GradedSlip
 		scheduleID sql.NullInt64
 		slateScope string
+		mode       string
+		chanceRule string
+		minPct     sql.NullInt64
+		maxPct     sql.NullInt64
 		status     string
 		result     string
 		createdAt  string
@@ -254,6 +258,10 @@ func scanGradedSlip(row rowScanner) (GradedSlip, error) {
 		&gs.Slip.Name,
 		&slateScope,
 		&gs.Slip.LegsPerMember,
+		&mode,
+		&chanceRule,
+		&minPct,
+		&maxPct,
 		&status,
 		&result,
 		&createdAt,
@@ -272,6 +280,12 @@ func scanGradedSlip(row rowScanner) (GradedSlip, error) {
 		return GradedSlip{}, err
 	}
 	gs.Slip.SlateScope = SlateScope(slateScope)
+	gs.Slip.Mode = SlipMode(mode)
+	gs.Slip.Rules = VersusRules{
+		ChanceRule: ChanceRule(chanceRule),
+		MinPct:     nullableIntPtr(minPct),
+		MaxPct:     nullableIntPtr(maxPct),
+	}
 	gs.Slip.Status = SlipStatus(status)
 	gs.Slip.Result = parlay.Result(result)
 	gs.Slip.CreatedAt = parsed

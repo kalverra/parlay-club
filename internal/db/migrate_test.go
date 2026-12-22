@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 40
+const latestSchemaVersion = 41
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1482,6 +1482,84 @@ func TestMigration0038AltLines(t *testing.T) {
 		`SELECT count(*) FROM odds WHERE book = 'draftkings' AND market_type = 'ANYTIME_TD'`).Scan(&atdCount))
 	assert.Equal(t, 1, mlCount)
 	assert.Equal(t, 1, atdCount)
+}
+
+func TestMigration0041SlipModesVersus(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0040 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0041" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 40")
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color, active) VALUES (10, 'Ada', 'sky', 1);
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok-41');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026210, 2026, 2, 10);
+		INSERT INTO group_slip_schedules (id, group_id, name, slate_scope, legs_per_member, is_active)
+		VALUES (5, 1, 'Main Sunday', 'sunday_main', 2, 1);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (20, 1, 2026210, 'Week 10');
+		INSERT INTO slip_members (slip_id, user_id) VALUES (20, 10);
+		INSERT INTO legs (id, slip_id, user_id, market_type, selection, odds)
+		VALUES (30, 20, 10, 'OTHER', 'Bills ML', -140);
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	store := db.NewStore(database)
+	t.Cleanup(func() { assert.NoError(t, store.Close()) })
+
+	slip, err := store.SlipByID(t.Context(), 20)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipModeCoOp, slip.Mode)
+	assert.Equal(t, db.ChanceRuleNone, slip.Rules.ChanceRule)
+	assert.Nil(t, slip.Rules.MinPct)
+	assert.Nil(t, slip.Rules.MaxPct)
+
+	sched, err := store.GroupSlipScheduleByID(t.Context(), 5)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipModeCoOp, sched.Mode)
+	assert.Equal(t, db.ChanceRuleNone, sched.Rules.ChanceRule)
+	assert.Nil(t, sched.Rules.MinPct)
+	assert.Nil(t, sched.Rules.MaxPct)
+
+	members, err := store.SlipMembers(t.Context(), 20)
+	require.NoError(t, err)
+	require.Len(t, members, 1)
+	assert.Nil(t, members[0].ReadyAt)
+
+	leg, err := store.LegByID(t.Context(), 30)
+	require.NoError(t, err)
+	assert.Nil(t, leg.PickHitPct)
+
+	// CHECK constraints reject invalid mode, chance_rule, and out-of-range pct.
+	_, err = database.ExecContext(t.Context(),
+		`INSERT INTO slips (group_id, week_id, name, mode) VALUES (1, 2026210, 'Bad Mode', 'ffa')`)
+	require.Error(t, err)
+	_, err = database.ExecContext(t.Context(),
+		`INSERT INTO slips (group_id, week_id, name, chance_rule) VALUES (1, 2026210, 'Bad Rule', 'exact')`)
+	require.Error(t, err)
+	_, err = database.ExecContext(t.Context(),
+		`INSERT INTO slips (group_id, week_id, name, chance_min_pct) VALUES (1, 2026210, 'Bad Min', 0)`)
+	require.Error(t, err)
+	_, err = database.ExecContext(
+		t.Context(),
+		`INSERT INTO legs (slip_id, user_id, market_type, selection, odds, pick_hit_pct) VALUES (20, 10, 'OTHER', 'X', -110, 100)`,
+	)
+	require.Error(t, err)
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

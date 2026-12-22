@@ -5,7 +5,7 @@ type: reference
 summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the API archive.
 tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, reminders, cloud-tasks]
 budget:
-  max_lines: 660
+  max_lines: 670
   reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
 ---
 
@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the raw response archive
 ([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/` (versions `0001`
-through `0040`; see [Migrations](#migrations)).
+through `0041`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 40 with every table below.
+- A fresh database ends at version 41 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -126,7 +126,9 @@ writer handle.
   `updated_at`) to cache gzipped per-game evaluation payloads for incremental snapshot rebuilds.
 - `0040_pickem.sql` creates `pickem_picks` (one straight-up winner pick per group, game, and user, cascading from
   `groups`) with `(group_id, week_id)` and `(group_id, result)` indexes.
-- Never edit an applied file. Add `0041_name.sql` and up.
+- `0041_slip_modes_versus.sql` adds `mode`, `chance_rule`, `chance_min_pct`, and `chance_max_pct` to `slips` and
+  `group_slip_schedules`, `ready_at` to `slip_members`, and `pick_hit_pct` to `legs`.
+- Never edit an applied file. Add `0042_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -368,6 +370,10 @@ CREATE TABLE slips (
   week_id         INTEGER NOT NULL REFERENCES weeks(id),
   name            TEXT NOT NULL,
   legs_per_member INTEGER NOT NULL DEFAULT 2 CHECK (legs_per_member BETWEEN 1 AND 5),
+  mode            TEXT NOT NULL DEFAULT 'coop' CHECK (mode IN ('coop', 'versus')),
+  chance_rule     TEXT NOT NULL DEFAULT 'none' CHECK (chance_rule IN ('none', 'per_leg', 'ticket')),
+  chance_min_pct  INTEGER CHECK (chance_min_pct IS NULL OR (chance_min_pct BETWEEN 1 AND 99)),
+  chance_max_pct  INTEGER CHECK (chance_max_pct IS NULL OR (chance_max_pct BETWEEN 1 AND 99)),
   status          TEXT NOT NULL DEFAULT 'OPEN',     -- OPEN, LOCKED, GRADED
   result          TEXT NOT NULL DEFAULT 'PENDING',  -- PENDING, WON, LOST, PUSH
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
@@ -395,6 +401,7 @@ CREATE TABLE slip_members (
   user_id   INTEGER NOT NULL REFERENCES users(id),
   locked_at TEXT,                              -- legacy unused column
   placed_at TEXT,                              -- RFC 3339 UTC; set when placed or wager saved
+  ready_at  TEXT,                              -- RFC 3339 UTC; Versus pre-kickoff readiness
   PRIMARY KEY (slip_id, user_id)
 );
 
@@ -413,7 +420,8 @@ CREATE TABLE legs (
   original_line REAL,                            -- prior line before an unplaced consensus or single-book move
   is_alt        INTEGER NOT NULL DEFAULT 0,      -- 1 for alternate prop lines and 2+/3+ TDs
   odds          INTEGER NOT NULL DEFAULT -110,
-  result      TEXT NOT NULL DEFAULT 'PENDING', -- PENDING, NEEDS_GRADING, WON, LOST, PUSH, VOID
+  pick_hit_pct  INTEGER CHECK (pick_hit_pct IS NULL OR (pick_hit_pct BETWEEN 1 AND 99)),
+  result        TEXT NOT NULL DEFAULT 'PENDING', -- PENDING, NEEDS_GRADING, WON, LOST, PUSH, VOID
   graded_by   TEXT,                            -- 'auto' or a user name
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
