@@ -287,6 +287,8 @@ type SlipView struct {
 	ViewerCanReady     bool
 	ViewerLegCount     int
 	ViewerIsMember     bool
+	ReadyCount         int
+	Versus             *VersusBoardView
 	Status             string
 	Result             string
 	ProcessOutcome     ProcessOutcomeView
@@ -2728,29 +2730,33 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
 	viewerReady, viewerCanReady, viewerLegCount := applyVersusMemberState(slip, members, legs, memberViews)
+	readyCount := countReadyMembers(memberViews)
 	revealISO, revealLabel := slipRevealTime(slip, allWeekGames)
 
-	var (
-		lockedGames      []LockedGameGroup
-		liveGames        []LiveGameGroup
-		liveUpdatedISO   string
-		liveUpdatedLabel string
+	boardGroups, err := h.loadSlipBoardGroups(
+		ctx,
+		slip,
+		members,
+		memberViews,
+		legs,
+		visibleLegs,
+		allWeekGames,
+		media,
+		legsByUser,
+		legProgs,
+		viewerID,
+		hasUser,
+		revealed,
+		liveMode,
 	)
-	if liveMode {
-		liveGames, liveUpdatedISO, liveUpdatedLabel, err = h.slipLiveGames(
-			ctx,
-			visibleLegs,
-			allWeekGames,
-			media,
-			legsByUser,
-			legProgs,
-		)
-		if err != nil {
-			return SlipPage{}, err
-		}
-	} else if slip.Status == db.SlipLocked {
-		lockedGames = buildLockedGames(visibleLegs, allWeekGames, media, flattenLegViews(legsByUser, len(visibleLegs)))
+	if err != nil {
+		return SlipPage{}, err
 	}
+	lockedGames := boardGroups.lockedGames
+	liveGames := boardGroups.liveGames
+	liveUpdatedISO := boardGroups.liveUpdatedISO
+	liveUpdatedLabel := boardGroups.liveUpdatedLabel
+	versusBoard := boardGroups.versusBoard
 
 	extras, err := h.loadSlipPageExtras(
 		ctx,
@@ -2806,6 +2812,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ViewerCanReady:     viewerCanReady,
 		ViewerLegCount:     viewerLegCount,
 		ViewerIsMember:     viewerIsMember,
+		ReadyCount:         readyCount,
+		Versus:             versusBoard,
 		Status:             string(slip.Status),
 		Result:             string(slip.Result),
 		ProcessOutcome:     processOutcome,

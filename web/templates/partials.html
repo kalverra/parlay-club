@@ -715,7 +715,119 @@
   hx-disinherit="hx-sync"
   hx-swap="outerHTML"
 >
-  {{if .Slip.LiveMode}}
+  {{if and .Slip.IsVersus .Slip.Revealed .Slip.Versus}}
+    {{if gt (len .Siblings) 1}}
+      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+        {{range .Siblings}}
+          <a
+            href="/slips/{{.ID}}"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition {{if .Current}}bg-accent text-accent-ink shadow-sm{{else}}border border-line-strong bg-surface-2 text-ink-muted hover:text-ink{{end}}"
+            {{if .Current}}aria-current="page"{{end}}
+          >
+            <span>{{.Name}}</span>
+            <span class="{{if .Current}}opacity-80{{else}}text-ink-subtle{{end}}">({{.Summary}})</span>
+          </a>
+        {{end}}
+        <a
+          href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+          class="inline-flex shrink-0 items-center rounded-lg border border-dashed border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink-muted transition hover:border-ink-muted hover:text-ink"
+        >
+          + New slip
+        </a>
+      </nav>
+    {{end}}
+
+    <div class="space-y-3" data-versus-revealed>
+      <header class="ui-slip-card p-3.5 sm:p-4"{{if .Slip.LiveMode}} data-live-header{{end}}>
+        <div class="flex items-start justify-between gap-2.5">
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              {{if .Slip.LiveMode}}
+                <span
+                  class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+                  data-live-status
+                  data-live-label="LIVE"
+                  aria-live="polite"
+                >LIVE</span>
+              {{else if eq .Slip.Status "GRADED"}}
+                <span
+                  data-slip-status
+                  class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+                >
+                  {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
+                </span>
+              {{end}}
+              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+                {{.Slip.ModeBadge}}
+              </span>
+              <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+              {{if .Slip.RulesSummary}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+                  {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+                </span>
+              {{end}}
+              {{if .Slip.ScopeBadge}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {{.Slip.ScopeBadge}}
+                </span>
+              {{end}}
+            </div>
+            {{if .Slip.LiveUpdatedISO}}
+              <p class="mt-1 text-xs text-ink-muted">
+                Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
+              </p>
+            {{end}}
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            {{if .Slip.ShareURL}}
+              <button
+                type="button"
+                class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                data-share-open
+                data-share-url="{{.Slip.ShareURL}}"
+                data-share-title="{{.Slip.Name}}"
+                aria-haspopup="dialog"
+                aria-controls="slip-share-dialog"
+              >
+                Share
+              </button>
+            {{end}}
+            <details class="relative" data-slip-overflow>
+              <summary
+                aria-label="More slip actions"
+                class="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-ink hover:border-accent"
+              >
+                &#8943;
+              </summary>
+              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
+                <a
+                  href="/slips/{{.Slip.ID}}/manage"
+                  class="block px-3 py-2 text-xs font-medium text-ink hover:bg-surface-2"
+                >
+                  Manage slip
+                </a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+
+      {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" false "LegsPerMember" .Slip.LegsPerMember)}}
+
+      {{if and .Export.Locked .Slip.ViewerCanReady}}
+        <details class="ui-slip-card overflow-hidden p-0">
+          <summary class="cursor-pointer px-3.5 py-2.5 text-sm font-medium text-ink sm:px-4">
+            My export &amp; wager
+          </summary>
+          {{template "slip-export" .Export}}
+        </details>
+      {{end}}
+
+      <div class="pt-1 text-center">
+        <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
+      </div>
+    </div>
+  {{else if .Slip.LiveMode}}
     <header class="ui-slip-card p-3.5 sm:p-4" data-live-header>
       <div class="flex items-start justify-between gap-2.5">
         <div class="min-w-0">
@@ -5615,9 +5727,291 @@
 </div>
 {{end}}
 
+{{define "versus-board"}}
+{{$versus := .Versus}}
+{{$slipID := .SlipID}}
+{{$isShare := .IsShare}}
+{{$legsPerMember := .LegsPerMember}}
+<div class="space-y-3">
+  <section class="ui-slip-card overflow-hidden p-0" data-versus-leaderboard>
+    <div class="ui-ticket-header flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+      <h2 class="font-display text-sm font-semibold text-ink">Leaderboard</h2>
+      <span class="text-xs font-medium text-ink-muted" data-versus-headline>{{$versus.Headline}}</span>
+    </div>
+    <ul class="divide-y divide-line border-t border-line">
+      {{range $versus.Rows}}
+        <li
+          class="flex items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4 {{.RowClass}}"
+          data-versus-row
+          data-versus-status="{{.Status}}"
+          {{if .IsHouse}}data-versus-house="true"{{end}}
+        >
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span class="w-10 shrink-0 text-center text-xs font-semibold tabular-nums {{if .IsHouse}}text-warning-ink{{else if eq .Status "won"}}text-positive-ink{{else}}text-ink-muted{{end}}" data-versus-rank>
+              {{.RankLabel}}
+            </span>
+            {{if .IsHouse}}
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-warning bg-warning-soft text-[11px] font-bold text-warning-ink" aria-hidden="true">H</span>
+              <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
+            {{else}}
+              {{template "avatar" .User}}
+              <div class="min-w-0">
+                <a href="#versus-ticket-{{.UserID}}" class="block truncate text-sm font-medium text-ink hover:underline">
+                  {{.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
+                </a>
+                <p class="flex flex-wrap items-center gap-x-1.5 text-[11px] text-ink-muted tabular-nums">
+                  {{if .CombinedOdds}}<span>{{.CombinedOdds}}</span>{{end}}
+                  {{if .HitOdds}}
+                    <span aria-hidden="true">&middot;</span>
+                    <span>Hit {{.HitOdds}}</span>
+                  {{end}}
+                </p>
+              </div>
+            {{end}}
+          </div>
+          <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap {{.StatusClass}}" data-versus-status-label>
+            {{.StatusLabel}}
+          </span>
+        </li>
+      {{end}}
+    </ul>
+  </section>
+
+  <div class="space-y-2.5" data-versus-tickets>
+    {{range $versus.Rows}}
+      {{if not .IsHouse}}
+        <details
+          id="versus-ticket-{{.UserID}}"
+          class="ui-slip-card overflow-hidden p-0"
+          data-versus-ticket="{{.UserID}}"
+          {{if .DefaultOpen}}open{{end}}
+        >
+          <summary class="ui-ticket-header flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
+            <div class="flex min-w-0 items-center gap-2">
+              {{template "avatar" .User}}
+              <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
+              {{if .CombinedOdds}}
+                <span class="shrink-0 text-xs text-ink-muted tabular-nums">{{.CombinedOdds}}</span>
+              {{end}}
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <span class="rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap {{.StatusClass}}">
+                {{.StatusLabel}}
+              </span>
+              <span class="text-xs text-ink-subtle" aria-hidden="true">&#9662;</span>
+            </div>
+          </summary>
+
+          <div class="border-t border-line">
+            {{if .LiveGames}}
+              <div class="divide-y divide-line">
+                {{range .LiveGames}}
+                  <div class="p-3 sm:p-3.5" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
+                    {{template "live-game-header" (dict "Game" . "IsShare" $isShare)}}
+                    {{template "live-game-progress-bar" (dict "Game" . "IsShare" $isShare)}}
+                    <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
+                      {{range .Legs}}
+                        {{$leg := .}}
+                        <li class="px-3 py-2"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
+                          <div class="flex min-w-0 items-start gap-2">
+                            {{- if .PlayerHeadshot -}}
+                              {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                            {{- else if .TeamLogo -}}
+                              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                            {{- else if .PlayerInitials -}}
+                              {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                            {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
+                              {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
+                            {{- end -}}
+                            <div class="min-w-0 flex-1">
+                              <div class="flex flex-wrap items-center gap-1.5">
+                                {{template "side-badge" .}}
+                                <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                              </div>
+                              <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                                <span class="ui-odds">{{.Odds}}</span>
+                                <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                                  {{resultLabel .Result .GradedBy}}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          {{with .Live}}
+                            {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" $isShare)}}
+                          {{end}}
+                        </li>
+                      {{end}}
+                    </ul>
+                    {{if .NotablePlays}}
+                      <div class="mt-2">
+                        {{template "live-game-plays" .}}
+                      </div>
+                    {{end}}
+                  </div>
+                {{end}}
+              </div>
+            {{else if .LockedGames}}
+              <div class="divide-y divide-line">
+                {{range .LockedGames}}
+                  <div class="px-3.5 py-2.5 sm:px-4">
+                    <div class="mb-1.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span class="font-medium text-ink">{{.Matchup}}</span>
+                      {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffLabel}}</time>{{end}}
+                    </div>
+                    <ul class="divide-y divide-line rounded-lg border border-line bg-surface">
+                      {{range .Legs}}
+                        <li class="px-3 py-2"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
+                          <div class="flex flex-wrap items-center gap-1.5">
+                            {{template "side-badge" .}}
+                            <span class="min-w-0 truncate text-sm font-medium">{{.Selection}}</span>
+                          </div>
+                          <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                            <span class="ui-odds">{{.Odds}}</span>
+                            <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                              {{resultLabel .Result .GradedBy}}
+                            </span>
+                          </div>
+                        </li>
+                      {{end}}
+                    </ul>
+                  </div>
+                {{end}}
+              </div>
+            {{else}}
+              <ul class="ui-ticket-rows">
+                {{range .Legs}}
+                  {{$leg := .}}
+                  <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
+                    <div class="flex min-w-0 items-start gap-2">
+                      {{- if .PlayerHeadshot -}}
+                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                      {{- else if .TeamLogo -}}
+                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                      {{- else if .PlayerInitials -}}
+                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                      {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
+                        {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
+                      {{- end -}}
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          {{template "side-badge" .}}
+                          <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                        </div>
+                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                          <span class="ui-odds">{{.Odds}}</span>
+                          <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                            {{resultLabel .Result .GradedBy}}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    {{with .Live}}
+                      {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" $isShare)}}
+                    {{end}}
+                  </li>
+                {{else}}
+                  <li class="px-3.5 py-2.5 text-xs text-ink-subtle sm:px-4">No picks.</li>
+                {{end}}
+              </ul>
+            {{end}}
+          </div>
+        </details>
+      {{end}}
+    {{end}}
+  </div>
+
+  {{if $versus.DNS}}
+    <section class="ui-slip-card overflow-hidden p-0" data-versus-dns>
+      <div class="ui-ticket-header px-3.5 py-2 sm:px-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Did not finish (DNS)</h2>
+      </div>
+      <ul class="divide-y divide-line border-t border-line">
+        {{range $versus.DNS}}
+          <li class="flex items-center justify-between gap-2 px-3.5 py-2 text-xs text-ink-muted sm:px-4" data-versus-dns-member>
+            <div class="flex min-w-0 items-center gap-2">
+              {{template "avatar" .User}}
+              <span class="truncate font-medium text-ink">{{.User.Name}}</span>
+            </div>
+            <span class="shrink-0 tabular-nums">{{.LegCount}}/{{$legsPerMember}} picks</span>
+          </li>
+        {{end}}
+      </ul>
+    </section>
+  {{end}}
+</div>
+{{end}}
+
 {{define "slip-share-view"}}
 <div class="space-y-3" data-share-slip="{{.Slip.ID}}">
-  {{if .Slip.LiveMode}}
+  {{if .Slip.IsVersusLobby}}
+    <header class="ui-slip-card p-4" data-versus-share-lobby>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+          {{.Slip.ModeBadge}}
+        </span>
+        <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+        {{if .Slip.RulesSummary}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+            {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+          </span>
+        {{end}}
+        {{if .Slip.ScopeBadge}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+            {{.Slip.ScopeBadge}}
+          </span>
+        {{end}}
+      </div>
+      <p class="mt-2 text-sm text-ink-muted">
+        {{if .Slip.RevealISO}}
+          Picks reveal at kickoff (<time datetime="{{.Slip.RevealISO}}">{{.Slip.RevealLabel}}</time>).
+        {{else}}
+          Picks stay hidden until kickoff.
+        {{end}}
+      </p>
+      <p class="mt-1 text-xs text-ink-muted tabular-nums" data-versus-share-readiness>
+        {{.Slip.ReadyCount}} of {{.Slip.MemberCount}} ready &middot; {{.Slip.MemberCount}} player{{if ne .Slip.MemberCount 1}}s{{end}}
+      </p>
+    </header>
+  {{else if and .Slip.IsVersus .Slip.Revealed .Slip.Versus}}
+    <header class="ui-slip-card p-3.5 sm:p-4" data-versus-share-revealed{{if .Slip.LiveMode}} data-live-header{{end}}>
+      <div class="flex flex-wrap items-center gap-1.5">
+        {{if .Slip.LiveMode}}
+          <span
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+            data-live-status
+            data-live-label="LIVE"
+          >LIVE</span>
+        {{else if eq .Slip.Status "GRADED"}}
+          <span
+            data-slip-status
+            class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+          >
+            {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
+          </span>
+        {{end}}
+        <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
+          {{.Slip.ModeBadge}}
+        </span>
+        <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
+        {{if .Slip.RulesSummary}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+            {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+          </span>
+        {{end}}
+        {{if .Slip.ScopeBadge}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+            {{.Slip.ScopeBadge}}
+          </span>
+        {{end}}
+      </div>
+      {{if .Slip.LiveUpdatedISO}}
+        <p class="mt-1 text-xs text-ink-muted">
+          Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
+        </p>
+      {{end}}
+    </header>
+    {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" true "LegsPerMember" .Slip.LegsPerMember)}}
+  {{else if .Slip.LiveMode}}
     <header class="ui-slip-card p-3.5 sm:p-4" data-live-header>
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-1.5">

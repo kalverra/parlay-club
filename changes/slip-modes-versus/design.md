@@ -452,7 +452,7 @@ pre-reveal redaction and cleanly handle SSE refreshes across the kickoff reveal 
       `internal/web/export.go`, and `web/templates/slip.html`: viewer's own editable ticket, personal pre-kickoff export
       and wager logging, Ready toggle, opponent mystery cards, filtered activity feed, and `AutoLockVersusIfDue` on slip
       load, with handler and pre-reveal privacy leak tests.
-- [ ] Implement the post-reveal Versus live and settled hub (pinned House-anchored leaderboard with per-player
+- [x] Implement the post-reveal Versus live and settled hub (pinned House-anchored leaderboard with per-player
       `progress.EvaluateSlip` live hit %, expandable per-player tickets with game cards and live bars, DNS section) and
       update `internal/web/share.go` + `web/templates/share.html` to redact pre-reveal Versus shares and render the
       revealed leaderboard post-kickoff, with handler tests.

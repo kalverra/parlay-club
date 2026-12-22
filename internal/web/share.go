@@ -79,6 +79,16 @@ func NewShareHandler(deps Dependencies) http.Handler {
 			data.Slip.Siblings = nil
 			data.Slip.CanReopen = false
 			data.Slip.ReopenConfirm = ""
+			if data.Slip.IsVersusLobby {
+				data.Slip.Members = nil
+				data.Slip.Review = SlipReviewView{}
+				data.Slip.Breakdown = SlipCompoundingView{}
+				data.Slip.HasCombinedOdds = false
+				data.Slip.CombinedOdds = ""
+				data.Slip.CombinedDecimal = ""
+				data.Slip.CombinedImplied = ""
+				data.Slip.Versus = nil
+			}
 		}
 
 		h.renderPageCtx(r.Context(), w, "share", data)
