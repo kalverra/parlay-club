@@ -228,7 +228,7 @@ preserving `pick-dock` gauge and swap preview)
 Risk: low (purely presentational over unchanged `analyzer.BuildChanceBreakdown` math, directly covered by unit and HTTP
 handler tests)
 
-- [ ] Replace `SlipQuadrantView`, `SlipQuadrantDot`, and SVG geometry in `internal/web/review.go` with
+- [x] Replace `SlipQuadrantView`, `SlipQuadrantDot`, and SVG geometry in `internal/web/review.go` with
       `SlipCompoundingView` and `CompoundingBarView` (proportional bar widths clamped to `[4, 100]`, labels, current-leg
       marker, vig note, takeaway, and dock summary fields), remove `QuadrantIndex` and `ShowLegBars` from
       `internal/web/slips.go` and `internal/web/pick.go`, and update `internal/web/review_test.go`.

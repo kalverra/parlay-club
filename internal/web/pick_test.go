@@ -5366,7 +5366,7 @@ func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T)
 	fixture.handler.ServeHTTP(emptyTray, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, emptyTray.Code, emptyTray.Body.String())
-	assert.NotContains(t, emptyTray.Body.String(), `data-slip-quadrant`)
+	assert.NotContains(t, emptyTray.Body.String(), `data-slip-compounding`)
 	assert.NotContains(t, emptyTray.Body.String(), `data-chance-waterfall`)
 	assert.NotContains(t, emptyTray.Body.String(), `data-leg-chance-bars`)
 	assert.NotContains(t, emptyTray.Body.String(), `data-quadrant-index`)
@@ -5414,18 +5414,16 @@ func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T)
 	body := html.UnescapeString(tray.Body.String())
 
 	assert.NotContains(t, body, `data-chance-waterfall`)
-	assert.Contains(t, body, `data-slip-quadrant`)
-	assert.Contains(t, body, `viewBox="0 0 320 148"`)
-	assert.Contains(t, body, `data-quadrant-dot`)
-	assert.Contains(t, body, `data-quadrant-red-ring`)
-	assert.Contains(t, body, `data-compounding-strip`)
+	assert.NotContains(t, body, `data-slip-quadrant`)
+	assert.NotContains(t, body, `viewBox="0 0 320 148"`)
+	assert.NotContains(t, body, `data-quadrant-dot`)
+	assert.NotContains(t, body, `data-quadrant-index`)
+	assert.NotContains(t, body, `data-leg-chance-bars`)
+	assert.Contains(t, body, `data-slip-compounding`)
+	assert.Contains(t, body, `data-compounding-staircase`)
 	assert.Contains(t, body, `data-compounding-current`)
-	assert.Contains(t, body, `data-quadrant-takeaway`)
+	assert.Contains(t, body, `data-compounding-takeaway`)
 	assert.NotContains(t, body, `1 in `)
-	assert.Contains(t, body, `data-quadrant-index="1"`)
-	assert.Contains(t, body, `data-quadrant-index="2"`)
-	assert.Contains(t, body, `data-quadrant-index="3"`)
-	assert.Contains(t, body, `data-leg-chance-bars`)
 	assert.Contains(t, body, `data-tray-lint-badges`)
 	assert.Contains(t, body, `data-lint-severity="red"`)
 	assert.Contains(t, body, `data-lint-severity="green"`)
@@ -5559,7 +5557,7 @@ func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
 		SlipID: 1,
 		Picked: 2,
 		Limit:  4,
-		Quadrant: webui.SlipQuadrantView{
+		Breakdown: webui.SlipCompoundingView{
 			Show:       true,
 			Band:       2,
 			FairPct:    28.5,

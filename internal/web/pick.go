@@ -251,8 +251,7 @@ type PickDockView struct {
 	CombinedAmerican     string
 	CombinedImplied      string
 	CombinedImpliedHuman string
-	Quadrant             SlipQuadrantView
-	ShowLegBars          bool
+	Breakdown            SlipCompoundingView
 	Legs                 []TrayLegView
 	Review               SlipReviewView
 	ActionLabel          string
@@ -261,21 +260,20 @@ type PickDockView struct {
 
 // TrayLegView is one of the viewer's legs in the tray.
 type TrayLegView struct {
-	ID            int64
-	Selection     string
-	SideBadge     string
-	SideClass     string
-	Odds          string
-	RawOdds       int
-	QuadrantIndex int
-	Review        LegReviewView
-	FairProb      float64
-	LintBadges    []TrayLintBadgeView
-	SwapPreview   *SwapChancePreviewView
-	Locked        bool
-	SplitLine     string
-	DriftNote     string
-	Refresh       *LegRefreshView
+	ID          int64
+	Selection   string
+	SideBadge   string
+	SideClass   string
+	Odds        string
+	RawOdds     int
+	Review      LegReviewView
+	FairProb    float64
+	LintBadges  []TrayLintBadgeView
+	SwapPreview *SwapChancePreviewView
+	Locked      bool
+	SplitLine   string
+	DriftNote   string
+	Refresh     *LegRefreshView
 }
 
 // LegRefreshView carries the current board fields needed to sync a drifted leg
@@ -566,9 +564,9 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 	if candidateOdds != 0 {
 		candidateProb = parlay.ImpliedProb(candidateOdds)
 	}
-	beforeProb := dock.Quadrant.FairCombinedProb
-	beforePercent := dock.Quadrant.CombinedPercent
-	beforeBand := dock.Quadrant.Band
+	beforeProb := dock.Breakdown.FairCombinedProb
+	beforePercent := dock.Breakdown.CombinedPercent
+	beforeBand := dock.Breakdown.Band
 
 	// Only unlocked legs can be swapped out. A kicked-off leg stays visible in
 	// the tray, but it is not a choice here.
@@ -1670,22 +1668,14 @@ func (h *slipHandlers) dockFrom(
 
 	breakdown := reviewed.ForViewer(mine).ChanceBreakdown()
 	AddBoardTiming(ctx, time.Since(boardStart))
-	view.Quadrant = newSlipQuadrantView(breakdown)
-	view.ShowLegBars = len(view.Quadrant.Dots) >= 2
+	view.Breakdown = newSlipCompoundingView(breakdown)
 
-	quadrantIndexByID := make(map[int64]int, len(view.Quadrant.Dots))
-	for _, dot := range view.Quadrant.Dots {
-		if dot.LegID != 0 {
-			quadrantIndexByID[dot.LegID] = dot.Index
-		}
-	}
 	fairProbByID := make(map[int64]float64, len(breakdown.Steps))
 	for _, step := range breakdown.Steps {
 		fairProbByID[step.LegID] = step.LegProb
 	}
 	for i := range view.Legs {
 		view.Legs[i].FairProb = fairProbByID[view.Legs[i].ID]
-		view.Legs[i].QuadrantIndex = quadrantIndexByID[view.Legs[i].ID]
 	}
 
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)

@@ -4609,23 +4609,24 @@ func TestSlipPanelQuadrantAndLegBars(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			// OPEN slip renders quadrant, numbered badges in member order, and leg bars.
+			// OPEN slip renders the horizontal hit-chance staircase without SVG quadrant, badges, or leg bars.
 			openRec := httptest.NewRecorder()
 			fixture.handler.ServeHTTP(openRec, httptest.NewRequestWithContext(
 				t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil))
 			require.Equal(t, http.StatusOK, openRec.Code, openRec.Body.String())
 			openBody := html.UnescapeString(openRec.Body.String())
-			assert.Contains(t, openBody, `data-slip-quadrant`)
-			assert.Contains(t, openBody, `viewBox="0 0 320 148"`)
-			assert.Contains(t, openBody, `data-quadrant-dot`)
-			assert.Contains(t, openBody, `data-compounding-strip`)
-			assert.Contains(t, openBody, `data-quadrant-takeaway`)
-			assert.Contains(t, openBody, `data-quadrant-index="1"`)
-			assert.Contains(t, openBody, `data-quadrant-index="2"`)
-			assert.Contains(t, openBody, `data-leg-chance-bars`)
+			assert.Contains(t, openBody, `data-slip-compounding`)
+			assert.Contains(t, openBody, `data-compounding-staircase`)
+			assert.Contains(t, openBody, `data-compounding-current`)
+			assert.Contains(t, openBody, `data-compounding-takeaway`)
+			assert.NotContains(t, openBody, `data-slip-quadrant`)
+			assert.NotContains(t, openBody, `viewBox="0 0 320 148"`)
+			assert.NotContains(t, openBody, `data-quadrant-dot`)
+			assert.NotContains(t, openBody, `data-quadrant-index`)
+			assert.NotContains(t, openBody, `data-leg-chance-bars`)
 
-			// Pre-kickoff LOCKED slip renders quadrant and numbers legs in LockedGames
-			// kickoff order (earlyGame BUF ML = 1, lateGame KC ML = 2).
+			// Pre-kickoff LOCKED slip renders the staircase without SVG quadrant, badges, or leg bars,
+			// and still orders legs by kickoff time (earlyGame BUF ML before lateGame KC ML).
 			lockSlip(t, fixture)
 
 			for _, path := range []string{
@@ -4638,25 +4639,18 @@ func TestSlipPanelQuadrantAndLegBars(t *testing.T) {
 				require.Equal(t, http.StatusOK, lockedRec.Code, lockedRec.Body.String())
 				lockedBody := html.UnescapeString(lockedRec.Body.String())
 
-				assert.Contains(t, lockedBody, `data-slip-quadrant`)
-				assert.Contains(t, lockedBody, `data-compounding-strip`)
-				assert.Contains(t, lockedBody, `data-quadrant-takeaway`)
-				assert.Contains(t, lockedBody, `data-leg-chance-bars`)
-
-				idx1 := strings.Index(lockedBody, `data-quadrant-index="1"`)
-				idx2 := strings.Index(lockedBody, `data-quadrant-index="2"`)
-				require.NotEqual(t, -1, idx1)
-				require.NotEqual(t, -1, idx2)
-				assert.Less(t, idx1, idx2, "quadrant badges should read 1 then 2 down LockedGames")
+				assert.Contains(t, lockedBody, `data-slip-compounding`)
+				assert.Contains(t, lockedBody, `data-compounding-staircase`)
+				assert.Contains(t, lockedBody, `data-compounding-takeaway`)
+				assert.NotContains(t, lockedBody, `data-slip-quadrant`)
+				assert.NotContains(t, lockedBody, `data-quadrant-index`)
+				assert.NotContains(t, lockedBody, `data-leg-chance-bars`)
 
 				earlyRow := strings.Index(lockedBody, fmt.Sprintf(`id="slip-leg-%d"`, earlyLeg.ID))
 				lateRow := strings.Index(lockedBody, fmt.Sprintf(`id="slip-leg-%d"`, lateLeg.ID))
 				require.NotEqual(t, -1, earlyRow)
 				require.NotEqual(t, -1, lateRow)
 				assert.Less(t, earlyRow, lateRow)
-				assert.Less(t, earlyRow, idx1)
-				assert.Less(t, idx1, lateRow)
-				assert.Less(t, lateRow, idx2)
 			}
 		},
 	)
@@ -4693,6 +4687,7 @@ func TestSlipPanelQuadrantAndLegBars(t *testing.T) {
 			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", liveFixture.slip.ID), nil))
 		require.Equal(t, http.StatusOK, liveRec.Code, liveRec.Body.String())
 		liveBody := liveRec.Body.String()
+		assert.NotContains(t, liveBody, `data-slip-compounding`)
 		assert.NotContains(t, liveBody, `data-slip-quadrant`)
 		assert.NotContains(t, liveBody, `data-quadrant-index`)
 		assert.NotContains(t, liveBody, `data-leg-chance-bars`)
@@ -4734,6 +4729,7 @@ func TestSlipPanelQuadrantAndLegBars(t *testing.T) {
 			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", gradedFixture.slip.ID), nil))
 		require.Equal(t, http.StatusOK, gradedRec.Code, gradedRec.Body.String())
 		gradedBody := gradedRec.Body.String()
+		assert.NotContains(t, gradedBody, `data-slip-compounding`)
 		assert.NotContains(t, gradedBody, `data-slip-quadrant`)
 		assert.NotContains(t, gradedBody, `data-quadrant-index`)
 		assert.NotContains(t, gradedBody, `data-leg-chance-bars`)

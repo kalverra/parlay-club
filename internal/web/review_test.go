@@ -36,14 +36,14 @@ func TestHitChanceViewPercentages(t *testing.T) {
 	assert.InDelta(t, 100.0, clamped.PayoutSharePct, 1e-9)
 }
 
-func TestNewSlipQuadrantViewZeroAndOneLeg(t *testing.T) {
+func TestNewSlipCompoundingViewEmptyAndOneLeg(t *testing.T) {
 	t.Parallel()
 
-	empty := newSlipQuadrantView(analyzer.ChanceBreakdown{})
+	empty := newSlipCompoundingView(analyzer.ChanceBreakdown{})
 	assert.False(t, empty.Show)
-	assert.Empty(t, empty.Dots)
+	assert.Empty(t, empty.Bars)
 
-	one := newSlipQuadrantView(analyzer.ChanceBreakdown{
+	one := newSlipCompoundingView(analyzer.ChanceBreakdown{
 		Steps: []analyzer.ChanceStep{
 			{LegID: 1, Label: "KC -3.5", LegProb: 0.55, Band: 2, PriceScore: 0, PayoutShare: 1.0},
 		},
@@ -55,97 +55,70 @@ func TestNewSlipQuadrantViewZeroAndOneLeg(t *testing.T) {
 		},
 	})
 	assert.True(t, one.Show)
-	require.Len(t, one.Dots, 1)
-	assert.Equal(t, 1, one.Dots[0].Index)
-	assert.InDelta(t, quadrantSingleR, one.Dots[0].R, 1e-9)
-	assert.InDelta(t, one.MidlineY, one.Dots[0].Y, 1e-9, "ungraded leg should plot on 86 midline")
-	assert.Greater(t, one.Dots[0].X, one.MidlineX, "55% leg should plot right of 50% midline")
-	require.Len(t, one.Compounding, 1)
+	assert.Equal(t, 2, one.Band)
 	assert.Equal(t, "55%", one.CombinedPercent)
 	assert.Equal(t, "52%", one.ImpliedPercent)
+	assert.InDelta(t, 55.0, one.FairPct, 1e-9)
+	assert.InDelta(t, 0.55, one.FairCombinedProb, 1e-9)
+	assert.InDelta(t, 0.5238, one.ImpliedCombinedProb, 1e-9)
+	require.Len(t, one.Bars, 1)
+	assert.Equal(t, CompoundingBarView{
+		Count:    1,
+		Label:    "1 leg",
+		Percent:  "55%",
+		WidthPct: 55.0,
+		Band:     2,
+		Current:  true,
+	}, one.Bars[0])
 }
 
-func TestNewSlipQuadrantViewFourQuadrantsAndScaling(t *testing.T) {
+func TestNewSlipCompoundingViewSixLegsClampsAndPreservesSummary(t *testing.T) {
 	t.Parallel()
 
-	view := newSlipQuadrantView(analyzer.ChanceBreakdown{
+	view := newSlipCompoundingView(analyzer.ChanceBreakdown{
 		Steps: []analyzer.ChanceStep{
-			{LegID: 1, Label: "Long shot", LegProb: 0.25, Band: 4, PriceScore: 91, PayoutShare: 0.60, HasRedLint: true},
-			{LegID: 2, Label: "Anchor", LegProb: 0.72, Band: 1, PriceScore: 90, PayoutShare: 0.15},
-			{LegID: 3, Label: "Trap", LegProb: 0.28, Band: 4, PriceScore: 80, PayoutShare: 0.20},
-			{LegID: 4, Label: "Chalk", LegProb: 0.80, Band: 1, PriceScore: 81, PayoutShare: 0.05},
+			{LegID: 1, Label: "Leg 1", LegProb: 0.52, Band: 2},
+			{LegID: 2, Label: "Leg 2", LegProb: 0.52, Band: 2},
+			{LegID: 3, Label: "Leg 3", LegProb: 0.52, Band: 2},
+			{LegID: 4, Label: "Leg 4", LegProb: 0.52, Band: 2},
+			{LegID: 5, Label: "Leg 5", LegProb: 0.52, Band: 2},
+			{LegID: 6, Label: "Leg 6", LegProb: 0.52, Band: 2},
 		},
-		FairCombinedProb:    0.04,
-		ImpliedCombinedProb: 0.06,
+		FairCombinedProb:    0.0198,
+		ImpliedCombinedProb: 0.015,
 		CombinedBand:        4,
 		HasVigDrag:          true,
-		VigNote:             "Fair 4% · Book implied 6%",
-		Takeaway:            "Chalk adds 5% of the payout while still carrying 20% bust risk.",
+		VigNote:             "Fair 2% · Book implied 2%",
+		Takeaway:            "Each leg trims the chance by nearly half.",
 		RedCount:            1,
 		GreenCount:          2,
+		Compounding: []analyzer.CompoundingStep{
+			{Count: 1, Prob: 1.2, Percent: "100%", Band: 1},
+			{Count: 2, Prob: 0.52, Percent: "52%", Band: 2},
+			{Count: 3, Prob: 0.27, Percent: "27%", Band: 3},
+			{Count: 4, Prob: 0.14, Percent: "14%", Band: 3},
+			{Count: 5, Prob: 0.02, Percent: "2%", Band: 4},
+			{Count: 6, Prob: 0.008, Percent: "1%", Band: 4, Current: true},
+		},
 	})
-	require.Len(t, view.Dots, 4)
-
-	// Top-left: Live long shot.
-	assert.Less(t, view.Dots[0].X, view.MidlineX)
-	assert.Less(t, view.Dots[0].Y, view.MidlineY)
-	assert.True(t, view.Dots[0].HasRedLint)
-	assert.InDelta(t, view.Dots[0].R+quadrantRingOffset, view.Dots[0].RingR, 1e-9)
-
-	// Top-right: Solid anchor.
-	assert.Greater(t, view.Dots[1].X, view.MidlineX)
-	assert.Less(t, view.Dots[1].Y, view.MidlineY)
-
-	// Bottom-left: Trap leg.
-	assert.Less(t, view.Dots[2].X, view.MidlineX)
-	assert.Greater(t, view.Dots[2].Y, view.MidlineY)
-
-	// Bottom-right: Chalk tax.
-	assert.Greater(t, view.Dots[3].X, view.MidlineX)
-	assert.Greater(t, view.Dots[3].Y, view.MidlineY)
-
-	// Radius scales monotonically with PayoutShare.
-	assert.Greater(t, view.Dots[0].R, view.Dots[2].R)
-	assert.Greater(t, view.Dots[2].R, view.Dots[3].R)
-
+	assert.True(t, view.Show)
 	assert.True(t, view.HasVigDrag)
+	assert.Equal(t, "Fair 2% · Book implied 2%", view.VigNote)
+	assert.Equal(t, "Each leg trims the chance by nearly half.", view.Takeaway)
 	assert.Equal(t, 1, view.RedCount)
 	assert.Equal(t, 2, view.GreenCount)
-	assert.Contains(t, view.Takeaway, "Chalk adds 5%")
-}
+	assert.InDelta(t, 2.0, view.FairPct, 1e-9)
 
-func TestNewSlipQuadrantViewIdenticalCoordinatesSeparate(t *testing.T) {
-	t.Parallel()
-
-	for _, count := range []int{3, 6} {
-		steps := make([]analyzer.ChanceStep, count)
-		for i := range steps {
-			steps[i] = analyzer.ChanceStep{
-				LegID:       int64(i + 1),
-				Label:       "Leg",
-				LegProb:     0.5238,
-				Band:        2,
-				PriceScore:  86,
-				PayoutShare: 1.0 / float64(count),
-			}
-		}
-		view := newSlipQuadrantView(analyzer.ChanceBreakdown{
-			Steps:            steps,
-			FairCombinedProb: 0.12,
-			CombinedBand:     3,
-		})
-		require.Len(t, view.Dots, count)
-		for i, dot := range view.Dots {
-			assert.Equal(t, i+1, dot.Index)
-			assert.GreaterOrEqual(t, dot.X, quadrantLeft+dot.R-1e-9)
-			assert.LessOrEqual(t, dot.X, quadrantRight-dot.R+1e-9)
-			assert.GreaterOrEqual(t, dot.Y, quadrantTop+dot.R-1e-9)
-			assert.LessOrEqual(t, dot.Y, quadrantBottom-dot.R+1e-9)
-			for j := i + 1; j < len(view.Dots); j++ {
-				other := view.Dots[j]
-				dist := math.Hypot(other.X-dot.X, other.Y-dot.Y)
-				assert.GreaterOrEqual(t, dist, dot.R+other.R-1e-6, "dots %d and %d overlapped (count=%d)", i, j, count)
-			}
-		}
+	require.Len(t, view.Bars, 6)
+	assert.Equal(t, "1 leg", view.Bars[0].Label)
+	assert.InDelta(t, 100.0, view.Bars[0].WidthPct, 1e-9, "width should clamp at 100")
+	assert.Equal(t, "2 legs", view.Bars[1].Label)
+	assert.InDelta(t, 52.0, view.Bars[1].WidthPct, 1e-9)
+	assert.InDelta(t, 4.0, view.Bars[4].WidthPct, 1e-9, "tiny tail bar should clamp to 4%")
+	assert.InDelta(t, 4.0, view.Bars[5].WidthPct, 1e-9, "sub-1% bar should clamp to 4%")
+	for i, bar := range view.Bars {
+		assert.Equal(t, i == 5, bar.Current, "only the 6th bar should be marked current")
+		assert.GreaterOrEqual(t, bar.WidthPct, minCompoundingBarWidthPct)
+		assert.LessOrEqual(t, bar.WidthPct, 100.0)
 	}
 }
