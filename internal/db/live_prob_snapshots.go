@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -244,42 +245,93 @@ func (s *Store) LiveProbSnapshotsForSlip(ctx context.Context, slipID int64) ([]L
 
 	var out []LiveProbSnapshot
 	for rows.Next() {
-		var (
-			snap       LiveProbSnapshot
-			legID      sql.NullInt64
-			recordedAt string
-			eventNote  sql.NullString
-		)
-		if err := rows.Scan(
-			&snap.ID,
-			&snap.SlipID,
-			&legID,
-			&recordedAt,
-			&snap.ProbBps,
-			&snap.State,
-			&snap.ClockLabel,
-			&eventNote,
-		); err != nil {
-			return nil, fmt.Errorf("scan live prob snapshot: %w", err)
-		}
-		if legID.Valid {
-			id := legID.Int64
-			snap.LegID = &id
-		}
-		if eventNote.Valid {
-			snap.EventNote = eventNote.String
-		}
-		parsed, err := scanTimestamp(recordedAt)
+		snap, err := scanLiveProbSnapshot(rows)
 		if err != nil {
-			return nil, fmt.Errorf("parse live prob snapshot recorded_at: %w", err)
+			return nil, err
 		}
-		snap.RecordedAt = parsed
 		out = append(out, snap)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate live prob snapshots: %w", err)
 	}
 	return out, nil
+}
+
+// LiveProbSnapshotsForSlips returns all persisted hit-chance snapshots for the
+// given slipIDs grouped by slip ID, with each slice ordered by
+// (recorded_at ASC, id ASC).
+func (s *Store) LiveProbSnapshotsForSlips(
+	ctx context.Context,
+	slipIDs []int64,
+) (map[int64][]LiveProbSnapshot, error) {
+	out := make(map[int64][]LiveProbSnapshot)
+	if len(slipIDs) == 0 {
+		return out, nil
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(slipIDs)), ",")
+	args := make([]any, len(slipIDs))
+	for i, id := range slipIDs {
+		args[i] = id
+	}
+
+	query := `
+		SELECT id, slip_id, leg_id, recorded_at, prob_bps, state, clock_label, event_note
+		FROM live_prob_snapshots
+		WHERE slip_id IN (` + placeholders + `)
+		ORDER BY slip_id ASC, recorded_at ASC, id ASC`
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("live prob snapshots for slips: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		snap, err := scanLiveProbSnapshot(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[snap.SlipID] = append(out[snap.SlipID], snap)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate live prob snapshots for slips: %w", err)
+	}
+	return out, nil
+}
+
+func scanLiveProbSnapshot(row rowScanner) (LiveProbSnapshot, error) {
+	var (
+		snap       LiveProbSnapshot
+		legID      sql.NullInt64
+		recordedAt string
+		eventNote  sql.NullString
+	)
+	if err := row.Scan(
+		&snap.ID,
+		&snap.SlipID,
+		&legID,
+		&recordedAt,
+		&snap.ProbBps,
+		&snap.State,
+		&snap.ClockLabel,
+		&eventNote,
+	); err != nil {
+		return LiveProbSnapshot{}, fmt.Errorf("scan live prob snapshot: %w", err)
+	}
+	if legID.Valid {
+		id := legID.Int64
+		snap.LegID = &id
+	}
+	if eventNote.Valid {
+		snap.EventNote = eventNote.String
+	}
+	parsed, err := scanTimestamp(recordedAt)
+	if err != nil {
+		return LiveProbSnapshot{}, fmt.Errorf("parse live prob snapshot recorded_at: %w", err)
+	}
+	snap.RecordedAt = parsed
+	return snap, nil
 }
 
 // DeleteLiveProbSnapshotsForSlip removes all persisted hit-chance snapshots for

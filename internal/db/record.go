@@ -52,6 +52,45 @@ func (s *Store) GradedVersusSeasonsForGroup(ctx context.Context, groupID int64) 
 	return s.seasons(ctx, groupID, true, SlipModeVersus)
 }
 
+// SettledWeeksForGroup returns weeks (newest first) that have at least one
+// GRADED slip (Co-Op or Versus) or at least one decided pickem_picks row in
+// groupID.
+func (s *Store) SettledWeeksForGroup(ctx context.Context, groupID int64) ([]Week, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT wk.id, wk.season, wk.season_type, wk.week_num
+		FROM weeks wk
+		WHERE wk.id IN (
+			SELECT s.week_id
+			FROM slips s
+			WHERE s.group_id = ? AND s.status = ?
+			UNION
+			SELECT p.week_id
+			FROM pickem_picks p
+			WHERE p.group_id = ? AND p.result IN (?, ?, ?)
+		)
+		ORDER BY wk.season DESC, wk.season_type DESC, wk.week_num DESC, wk.id DESC`,
+		groupID, string(SlipGraded),
+		groupID, string(parlay.Won), string(parlay.Lost), string(parlay.Push),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list settled weeks for group %d: %w", groupID, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	weeks := make([]Week, 0)
+	for rows.Next() {
+		var wk Week
+		if err := rows.Scan(&wk.ID, &wk.Season, &wk.SeasonType, &wk.WeekNum); err != nil {
+			return nil, fmt.Errorf("list settled weeks for group %d: %w", groupID, err)
+		}
+		weeks = append(weeks, wk)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list settled weeks for group %d: %w", groupID, err)
+	}
+	return weeks, nil
+}
+
 // FinalSeasons returns every NFL season that has at least one FINAL game,
 // newest first.
 func (s *Store) FinalSeasons(ctx context.Context) ([]int, error) {

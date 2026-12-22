@@ -263,7 +263,7 @@ deterministic superlative tie-breaking across packages)
 Risk: medium (touches group-scoped routing across three game modes and relies on `slip-modes-versus` Versus ranking
 contracts)
 
-- [ ] Add `LiveProbSnapshotsForSlips` in `internal/db/live_prob_snapshots.go` and `SettledWeeksForGroup` in
+- [x] Add `LiveProbSnapshotsForSlips` in `internal/db/live_prob_snapshots.go` and `SettledWeeksForGroup` in
       `internal/db/record.go` with SQLite tests verifying ordering, empty-slice safety, and strict group scoping.
 - [ ] Implement pure `record.BuildWeeklyRecap` (Co-Op, Versus, and Pick-Em rollups plus deterministic Weekly
       Superlatives) in `internal/record/recap.go` and `Service.LoadWeeklyRecap` in `internal/record/service.go`, with

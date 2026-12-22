@@ -358,3 +358,68 @@ func TestRecordLiveProbSnapshotsEventNotePersistence(t *testing.T) {
 	).Scan(&nullCount))
 	assert.Equal(t, 3, nullCount)
 }
+
+func TestLiveProbSnapshotsForSlipsBatchingAndOrdering(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ctx := t.Context()
+
+	// Empty and nil slices return an empty non-nil map with no error.
+	emptyNil, err := store.LiveProbSnapshotsForSlips(ctx, nil)
+	require.NoError(t, err)
+	assert.NotNil(t, emptyNil)
+	assert.Empty(t, emptyNil)
+
+	emptySlice, err := store.LiveProbSnapshotsForSlips(ctx, []int64{})
+	require.NoError(t, err)
+	assert.NotNil(t, emptySlice)
+	assert.Empty(t, emptySlice)
+
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slipA := createTestSlip(t, store, group, week, "Slip A", 1, ada)
+	slipB := createTestSlip(t, store, group, week, "Slip B", 1, ada)
+	slipEmpty := createTestSlip(t, store, group, week, "Slip Empty", 1, ada)
+	slipOther := createTestSlip(t, store, group, week, "Slip Other", 1, ada)
+
+	t0 := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+	t1 := t0.Add(10 * time.Minute)
+	t2 := t0.Add(20 * time.Minute)
+
+	// Record slipB points out of chronological order relative to slipA to verify ordering per slip.
+	require.NoError(t, store.RecordLiveProbSnapshots(ctx, slipB.ID, t2, []db.LiveProbSeriesSample{
+		{LegID: nil, PreGameProb: 0.40, AnchorAt: t0, Prob: 0.15, State: "LIVE", ClockLabel: "Q3 5:00"},
+	}))
+	require.NoError(t, store.RecordLiveProbSnapshots(ctx, slipA.ID, t1, []db.LiveProbSeriesSample{
+		{LegID: nil, PreGameProb: 0.30, AnchorAt: t0, Prob: 0.55, State: "LIVE", ClockLabel: "Q2 8:00"},
+	}))
+	require.NoError(t, store.RecordLiveProbSnapshots(ctx, slipA.ID, t2, []db.LiveProbSeriesSample{
+		{LegID: nil, Prob: 0.80, State: "LIVE", ClockLabel: "Q4 2:00"},
+	}))
+	require.NoError(t, store.RecordLiveProbSnapshots(ctx, slipOther.ID, t1, []db.LiveProbSeriesSample{
+		{LegID: nil, PreGameProb: 0.50, AnchorAt: t0, Prob: 0.90, State: "LIVE", ClockLabel: "Q2 1:00"},
+	}))
+
+	got, err := store.LiveProbSnapshotsForSlips(ctx, []int64{slipB.ID, slipA.ID, slipEmpty.ID})
+	require.NoError(t, err)
+
+	assert.NotContains(t, got, slipOther.ID)
+	assert.Empty(t, got[slipEmpty.ID])
+
+	require.Len(t, got[slipA.ID], 3)
+	assert.Equal(t, []int{3000, 5500, 8000}, []int{
+		got[slipA.ID][0].ProbBps,
+		got[slipA.ID][1].ProbBps,
+		got[slipA.ID][2].ProbBps,
+	})
+	assert.False(t, got[slipA.ID][0].RecordedAt.After(got[slipA.ID][1].RecordedAt))
+	assert.False(t, got[slipA.ID][1].RecordedAt.After(got[slipA.ID][2].RecordedAt))
+
+	require.Len(t, got[slipB.ID], 2)
+	assert.Equal(t, []int{4000, 1500}, []int{
+		got[slipB.ID][0].ProbBps,
+		got[slipB.ID][1].ProbBps,
+	})
+}

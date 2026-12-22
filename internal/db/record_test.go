@@ -188,3 +188,81 @@ func TestVotesForGroupSeasonScopesAndSums(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, emptyVotes)
 }
+
+func TestSettledWeeksForGroupScopesModesPickEmAndOrder(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, database := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	ben := createUser(t, store, "Ben")
+
+	groupA := createTestGroup(t, store, ada)
+	groupB := createTestGroup(t, store, ben)
+
+	emptyGroup := createTestGroup(t, store, ada)
+	none, err := store.SettledWeeksForGroup(ctx, emptyGroup.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, none)
+	assert.Empty(t, none)
+
+	wk2025CoOp := createSeasonWeek(t, store, 2025, 2)
+	wk2025Versus := createSeasonWeek(t, store, 2025, 5)
+	wk2025PickEm := createSeasonWeek(t, store, 2025, 6)
+	wk2025Open := createSeasonWeek(t, store, 2025, 7)
+	wk2025PendingPick := createSeasonWeek(t, store, 2025, 8)
+	wk2026OtherGroup := createSeasonWeek(t, store, 2026, 1)
+
+	// Co-Op graded slip (plus a second settled slip in the same week to confirm dedup).
+	coop := createTestSlip(t, store, groupA, wk2025CoOp, "Co-Op W2", 1, ada)
+	require.NoError(t, store.SetSlipGrade(ctx, coop.ID, parlay.Won, db.SlipGraded))
+	coop2 := createTestSlip(t, store, groupA, wk2025CoOp, "Co-Op W2 #2", 1, ada)
+	require.NoError(t, store.SetSlipGrade(ctx, coop2.ID, parlay.Lost, db.SlipGraded))
+
+	// Versus graded slip only.
+	versus, err := store.CreateSlipWithOptions(
+		ctx, groupA.ID, wk2025Versus.ID, nil, "Versus W5", db.SlateScopeSundayMain, 1,
+		[]int64{ada.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	require.NoError(t, store.SetSlipGrade(ctx, versus.ID, parlay.Won, db.SlipGraded))
+
+	// Decided Pick-Em pick only.
+	gamePickEm := createTestGame(t, database, wk2025PickEm, "401779001")
+	now := time.Date(2025, 10, 12, 18, 0, 0, 0, time.UTC)
+	pickDecided, err := store.UpsertPickEmPick(ctx, groupA.ID, wk2025PickEm.ID, gamePickEm, ada.ID, "BUF", now)
+	require.NoError(t, err)
+	_, err = store.GradePickEmPicks(ctx, []db.PickEmGradeUpdate{
+		{ID: pickDecided.ID, Result: parlay.Won},
+	})
+	require.NoError(t, err)
+
+	// Unsettled week with locked slip only.
+	locked := createTestSlip(t, store, groupA, wk2025Open, "Locked W7", 1, ada)
+	require.NoError(t, store.SetSlipStatus(ctx, locked.ID, db.SlipLocked))
+
+	// Unsettled week with PENDING Pick-Em pick only.
+	gamePending := createTestGame(t, database, wk2025PendingPick, "401779002")
+	_, err = store.UpsertPickEmPick(ctx, groupA.ID, wk2025PendingPick.ID, gamePending, ada.ID, "KC", now)
+	require.NoError(t, err)
+
+	// Other group settled slip and decided Pick-Em pick must never leak into groupA.
+	otherSlip := createTestSlip(t, store, groupB, wk2026OtherGroup, "Other W1", 1, ben)
+	require.NoError(t, store.SetSlipGrade(ctx, otherSlip.ID, parlay.Won, db.SlipGraded))
+	gameOther := createTestGame(t, database, wk2026OtherGroup, "401779003")
+	pickOther, err := store.UpsertPickEmPick(ctx, groupB.ID, wk2026OtherGroup.ID, gameOther, ben.ID, "DET", now)
+	require.NoError(t, err)
+	_, err = store.GradePickEmPicks(ctx, []db.PickEmGradeUpdate{
+		{ID: pickOther.ID, Result: parlay.Lost},
+	})
+	require.NoError(t, err)
+
+	weeksA, err := store.SettledWeeksForGroup(ctx, groupA.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []db.Week{wk2025PickEm, wk2025Versus, wk2025CoOp}, weeksA)
+
+	weeksB, err := store.SettledWeeksForGroup(ctx, groupB.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []db.Week{wk2026OtherGroup}, weeksB)
+}
