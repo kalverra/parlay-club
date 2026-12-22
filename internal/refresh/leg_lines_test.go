@@ -640,6 +640,115 @@ func TestSyncUnplacedLegLinesPlacedAndKickoffFreeze(t *testing.T) {
 	})
 }
 
+func TestSyncSlipLegLinesVersusPerMemberPlacedPreservesPickHitPct(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 11, 8, 15, 0, 0, 0, time.UTC)
+	kickoff := now.Add(3 * time.Hour)
+
+	store := openTestStore(t)
+	ada, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	bob, err := store.CreateUserWithIdentity(ctx, "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, ada.ID, "Versus Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, bob.ID, group.InviteToken)
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 12)
+	require.NoError(t, err)
+
+	game := storedGame(week.ID, kickoff)
+	game.Kickoff = kickoff
+	game.Status = db.GameScheduled
+	game, err = store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+
+	slip, err := store.CreateSlipWithOptions(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Versus Line Sync",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{ada.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	adaPct := 52
+	bobPct := 51
+	adaLeg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     ada.ID,
+		GameID:     &game.ID,
+		MarketType: "TOTAL",
+		Selection:  "Over 42.5",
+		Side:       new("OVER"),
+		Line:       new(42.5),
+		Odds:       -110,
+		PickHitPct: &adaPct,
+	})
+	require.NoError(t, err)
+	bobLeg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     bob.ID,
+		GameID:     &game.ID,
+		MarketType: "TOTAL",
+		Selection:  "Over 42.5",
+		Side:       new("OVER"),
+		Line:       new(42.5),
+		Odds:       -110,
+		PickHitPct: &bobPct,
+	})
+	require.NoError(t, err)
+
+	// Ada has already placed her ticket; Bob has not.
+	require.NoError(t, store.SetSlipMemberPlaced(ctx, slip.ID, ada.ID, &now))
+
+	svc := New(Deps{Store: store, Now: func() time.Time { return now }, Logger: zerolog.Nop()})
+	_, err = publishTestOdds(ctx, svc, week.ID, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(44.5),
+			Price:      -108,
+			Link:       new("https://sportsbook.draftkings.com/o/1"),
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(44.5),
+			Price:      -108,
+			Link:       new("https://sportsbook.fanduel.com/o/1"),
+			FetchedAt:  now,
+		},
+	}, nil, now, false)
+	require.NoError(t, err)
+
+	gotAda, err := store.LegByID(ctx, adaLeg.ID)
+	require.NoError(t, err)
+	require.NotNil(t, gotAda.Line)
+	assert.InDelta(t, 42.5, *gotAda.Line, 1e-9, "placed member's leg must stay frozen")
+	require.NotNil(t, gotAda.PickHitPct)
+	assert.Equal(t, 52, *gotAda.PickHitPct)
+
+	gotBob, err := store.LegByID(ctx, bobLeg.ID)
+	require.NoError(t, err)
+	require.NotNil(t, gotBob.Line)
+	assert.InDelta(t, 44.5, *gotBob.Line, 1e-9, "unplaced member's leg should sync")
+	assert.Equal(t, "Over 44.5", gotBob.Selection)
+	require.NotNil(t, gotBob.PickHitPct)
+	assert.Equal(t, 51, *gotBob.PickHitPct, "pick_hit_pct must be preserved across line sync")
+}
+
 func publishTestOdds(
 	ctx context.Context,
 	svc *Service,

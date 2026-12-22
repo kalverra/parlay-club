@@ -12,6 +12,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/progress"
+	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 // recordLiveSnapshots captures deduplicated hit-chance snapshots for either a
@@ -51,8 +52,21 @@ func (s *Service) recordLiveSnapshots(ctx context.Context, slipID, weekID int64,
 		if len(swl.Legs) == 0 {
 			continue
 		}
+		if swl.Slip.Mode.IsVersus() && !slips.IsVersusRevealed(swl.Slip, games, now) {
+			continue
+		}
 		fairProbs := fairResolver.ForLegs(swl.Legs)
-		s.recordSlipSnapshots(ctx, swl.Slip.ID, swl.Legs, gameByID, boxByGame, fairProbs, now, true)
+		s.recordSlipSnapshots(
+			ctx,
+			swl.Slip.ID,
+			swl.Slip.Mode.IsVersus(),
+			swl.Legs,
+			gameByID,
+			boxByGame,
+			fairProbs,
+			now,
+			true,
+		)
 	}
 }
 
@@ -65,6 +79,7 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 	}
 
 	type weekIndex struct {
+		rawGames     []db.Game
 		games        map[string]*db.Game
 		boxes        map[string]*espn.BoxScore
 		fairResolver *analyzer.FairProbResolver
@@ -99,6 +114,7 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 				s.logger.Warn().Err(err).Int64("week_id", slip.WeekID).Msg("load odds for live prob snapshots")
 			}
 			idx = weekIndex{
+				rawGames:     games,
 				games:        gameByID,
 				boxes:        boxByGame,
 				fairResolver: analyzer.NewFairProbResolver(odds),
@@ -106,14 +122,28 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 			weeks[slip.WeekID] = idx
 		}
 
+		if slip.Mode.IsVersus() && !slips.IsVersusRevealed(slip, idx.rawGames, now) {
+			continue
+		}
 		fairProbs := idx.fairResolver.ForLegs(legs)
-		s.recordSlipSnapshots(ctx, slipID, legs, idx.games, idx.boxes, fairProbs, now, requireLive)
+		s.recordSlipSnapshots(
+			ctx,
+			slipID,
+			slip.Mode.IsVersus(),
+			legs,
+			idx.games,
+			idx.boxes,
+			fairProbs,
+			now,
+			requireLive,
+		)
 	}
 }
 
 func (s *Service) recordSlipSnapshots(
 	ctx context.Context,
 	slipID int64,
+	isVersus bool,
 	legs []db.Leg,
 	gameByID map[string]*db.Game,
 	boxByGame map[string]*espn.BoxScore,
@@ -136,7 +166,9 @@ func (s *Service) recordSlipSnapshots(
 		prevBySeries = latestSnapshotBySeries(prevSnaps)
 	}
 
-	samples := buildLiveProbSamplesFromEval(legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries)
+	samples := buildLiveProbSamplesFromEval(
+		legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries, !isVersus,
+	)
 	if len(samples) == 0 {
 		return
 	}
@@ -237,7 +269,16 @@ func buildLiveProbSamplesWithFairProbs(
 	if !sp.Show {
 		return nil
 	}
-	return buildLiveProbSamplesFromEval(legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries)
+	return buildLiveProbSamplesFromEval(
+		legs,
+		legProgs,
+		sp,
+		earliestLiveKickoff,
+		gameByID,
+		boxByGame,
+		prevBySeries,
+		true,
+	)
 }
 
 func buildLiveProbSamplesFromEval(
@@ -248,16 +289,23 @@ func buildLiveProbSamplesFromEval(
 	gameByID map[string]*db.Game,
 	boxByGame map[string]*espn.BoxScore,
 	prevBySeries map[int64]seriesSnapshotHistory,
+	includeSlipSeries bool,
 ) []db.LiveProbSeriesSample {
-	samples := make([]db.LiveProbSeriesSample, 0, len(legs)+1)
-	samples = append(samples, db.LiveProbSeriesSample{
-		LegID:       nil,
-		PreGameProb: sp.PreGameProb,
-		AnchorAt:    earliestLiveKickoff,
-		Prob:        sp.LiveProb,
-		State:       normalizeSnapshotState(sp.State),
-		ClockLabel:  "",
-	})
+	capHint := len(legs)
+	if includeSlipSeries {
+		capHint++
+	}
+	samples := make([]db.LiveProbSeriesSample, 0, capHint)
+	if includeSlipSeries {
+		samples = append(samples, db.LiveProbSeriesSample{
+			LegID:       nil,
+			PreGameProb: sp.PreGameProb,
+			AnchorAt:    earliestLiveKickoff,
+			Prob:        sp.LiveProb,
+			State:       normalizeSnapshotState(sp.State),
+			ClockLabel:  "",
+		})
+	}
 
 	candidates := make([]legSnapshotNoteCandidate, 0, len(legs))
 	for i, leg := range legs {
@@ -312,7 +360,9 @@ func buildLiveProbSamplesFromEval(
 		})
 	}
 
-	samples[0].EventNote = slipEventNote(sp, candidates)
+	if includeSlipSeries {
+		samples[0].EventNote = slipEventNote(sp, candidates)
+	}
 	return samples
 }
 

@@ -176,6 +176,11 @@ func (s *Service) syncGradeLegs(ctx context.Context, now time.Time) (bool, error
 	if len(grades) == 0 {
 		return false, nil
 	}
+	for _, slipID := range gradedSlipIDs {
+		if err := s.slips.AutoLockVersusIfDue(ctx, slipID); err != nil {
+			s.logger.Warn().Err(err).Int64("slip_id", slipID).Msg("auto-lock versus slip before grade")
+		}
+	}
 	if err := s.slips.AutoGradeLegs(ctx, grades); err != nil {
 		return false, err
 	}

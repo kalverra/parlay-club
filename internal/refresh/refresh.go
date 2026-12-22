@@ -200,6 +200,7 @@ type BoxScoreClient interface {
 // SlipGrader applies automatic leg grades through the slip service.
 type SlipGrader interface {
 	AutoGradeLegs(ctx context.Context, grades []slips.AutoGrade) error
+	AutoLockVersusIfDue(ctx context.Context, slipID int64) error
 }
 
 // ForecastClient is the slice of *weather.Client refresh needs.

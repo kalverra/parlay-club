@@ -37,13 +37,14 @@ func (s *Service) Notify(ctx context.Context, e slips.Event) {
 	}
 }
 
-// notifyLegsAdded tells the other members what the actor picked.
+// notifyLegsAdded tells the other members what the actor picked. Versus slips
+// suppress this event so opponent picks never leak before kickoff.
 func (s *Service) notifyLegsAdded(ctx context.Context, e slips.Event) {
 	if e.Count <= 0 {
 		return
 	}
 	slip, actor, ok := s.loadSlipAndActor(ctx, e.SlipID, e.ActorID)
-	if !ok {
+	if !ok || slip.Mode.IsVersus() {
 		return
 	}
 	m := legsAddedMessage(slip, actor.Name, e.Count, e.Selection)
@@ -61,7 +62,8 @@ func (s *Service) notifySlipLocked(ctx context.Context, e slips.Event) {
 }
 
 // notifySlipChangedAfterPlaced warns members who had already marked the slip
-// placed that a pick changed.
+// placed that a pick changed. Versus slips suppress cross-member alerts so
+// opponent edits stay private before kickoff.
 func (s *Service) notifySlipChangedAfterPlaced(ctx context.Context, e slips.Event) {
 	recipients := make([]int64, 0, len(e.RecipientIDs))
 	for _, id := range e.RecipientIDs {
@@ -73,7 +75,7 @@ func (s *Service) notifySlipChangedAfterPlaced(ctx context.Context, e slips.Even
 		return
 	}
 	slip, actor, ok := s.loadSlipAndActor(ctx, e.SlipID, e.ActorID)
-	if !ok {
+	if !ok || slip.Mode.IsVersus() {
 		return
 	}
 	s.SendToUsers(ctx, recipients, slipChangedAfterPlacedMessage(slip, actor.Name))
@@ -253,16 +255,22 @@ func legCountLabel(n int) string {
 // slipGradedMessage announces the slip's final result. It reports false for a
 // slip that has not been graded.
 func slipGradedMessage(slip db.Slip) (Message, bool) {
-	var body string
-	switch slip.Result {
-	case parlay.Won:
-		body = slip.Name + " cashed!"
-	case parlay.Lost:
-		body = slip.Name + " came up short."
-	case parlay.Push, parlay.Void:
-		body = slip.Name + " pushed. Stakes back."
-	default:
+	if slip.Result != parlay.Won && slip.Result != parlay.Lost &&
+		slip.Result != parlay.Push && slip.Result != parlay.Void {
 		return Message{}, false
+	}
+	var body string
+	if slip.Mode.IsVersus() {
+		body = "Results are in for " + slip.Name
+	} else {
+		switch slip.Result {
+		case parlay.Won:
+			body = slip.Name + " cashed!"
+		case parlay.Lost:
+			body = slip.Name + " came up short."
+		case parlay.Push, parlay.Void:
+			body = slip.Name + " pushed. Stakes back."
+		}
 	}
 	m := slipMessage(slip, body)
 	m.Tag = fmt.Sprintf("slip-%d-graded", slip.ID)

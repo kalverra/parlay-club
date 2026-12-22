@@ -79,10 +79,9 @@ func (s *Service) syncSlipLegLines(
 	if err != nil {
 		return fmt.Errorf("load slip %d members: %w", slipID, err)
 	}
-	for _, m := range members {
-		if m.PlacedAt != nil {
-			return nil
-		}
+	placedByUser, skipSlip := placedUsersForSlip(slip, members)
+	if skipSlip {
+		return nil
 	}
 
 	legs, err := s.store.LegsForSlip(ctx, slipID)
@@ -90,28 +89,7 @@ func (s *Service) syncSlipLegLines(
 		return fmt.Errorf("load slip %d legs: %w", slipID, err)
 	}
 
-	var (
-		exportLegs []export.Leg
-		slipOdds   []db.Odds
-		seenGames  = make(map[string]bool)
-	)
-	for _, leg := range legs {
-		if leg.GameID == nil || leg.MarketType == "OTHER" || leg.Line == nil || leg.IsAlt {
-			continue
-		}
-		game, ok := gamesByID[*leg.GameID]
-		if !ok || game.Status != db.GameScheduled || !now.Before(game.Kickoff) {
-			continue
-		}
-		exportLegs = append(exportLegs, export.Leg{
-			Leg:     leg,
-			Kickoff: &game.Kickoff,
-		})
-		if !seenGames[game.ID] {
-			seenGames[game.ID] = true
-			slipOdds = append(slipOdds, oddsByGame[game.ID]...)
-		}
-	}
+	exportLegs, slipOdds := collectSyncableLegs(slip, legs, placedByUser, gamesByID, oddsByGame, now)
 	if len(exportLegs) == 0 || len(slipOdds) == 0 {
 		return nil
 	}
@@ -164,6 +142,56 @@ func (s *Service) syncSlipLegLines(
 		}
 	}
 	return nil
+}
+
+func placedUsersForSlip(slip db.Slip, members []db.SlipMember) (map[int64]bool, bool) {
+	placedByUser := make(map[int64]bool, len(members))
+	for _, m := range members {
+		if m.PlacedAt == nil {
+			continue
+		}
+		if !slip.Mode.IsVersus() {
+			return nil, true
+		}
+		placedByUser[m.User.ID] = true
+	}
+	return placedByUser, false
+}
+
+func collectSyncableLegs(
+	slip db.Slip,
+	legs []db.Leg,
+	placedByUser map[int64]bool,
+	gamesByID map[string]db.Game,
+	oddsByGame map[string][]db.Odds,
+	now time.Time,
+) ([]export.Leg, []db.Odds) {
+	var (
+		exportLegs []export.Leg
+		slipOdds   []db.Odds
+		seenGames  = make(map[string]bool)
+	)
+	for _, leg := range legs {
+		if slip.Mode.IsVersus() && placedByUser[leg.UserID] {
+			continue
+		}
+		if leg.GameID == nil || leg.MarketType == "OTHER" || leg.Line == nil || leg.IsAlt {
+			continue
+		}
+		game, ok := gamesByID[*leg.GameID]
+		if !ok || game.Status != db.GameScheduled || !now.Before(game.Kickoff) {
+			continue
+		}
+		exportLegs = append(exportLegs, export.Leg{
+			Leg:     leg,
+			Kickoff: &game.Kickoff,
+		})
+		if !seenGames[game.ID] {
+			seenGames[game.ID] = true
+			slipOdds = append(slipOdds, oddsByGame[game.ID]...)
+		}
+	}
+	return exportLegs, slipOdds
 }
 
 func allSameLine(links []export.LegLink, target float64) bool {

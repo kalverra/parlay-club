@@ -312,3 +312,72 @@ func TestNotifyLegGradedAutoNotifiesAllAndUsesDistinctTags(t *testing.T) {
 	assert.Equal(t, 2, topics[fmt.Sprintf("slip-%d-legs", slip.ID)])
 	assert.Equal(t, 2, topics[fmt.Sprintf("slip-%d-graded", slip.ID)])
 }
+
+func newVersusSlip(t *testing.T, store *db.Store, members ...db.User) db.Slip {
+	t.Helper()
+
+	group, err := store.Create(t.Context(), members[0].ID, "Sunday Versus Club")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 10)
+	require.NoError(t, err)
+
+	memberIDs := make([]int64, 0, len(members))
+	for _, member := range members {
+		memberIDs = append(memberIDs, member.ID)
+	}
+	slip, err := store.CreateSlipWithOptions(
+		t.Context(),
+		group.ID,
+		week.ID,
+		nil,
+		"Versus Duel",
+		db.SlateScopeSundayMain,
+		2,
+		memberIDs,
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	return slip
+}
+
+func TestNotifyVersusSuppressesPickAndChangeEvents(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newVersusSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	service := serviceForServer(t, store, 0)
+
+	service.Notify(t.Context(), slips.Event{
+		Kind:      slips.EventLegsAdded,
+		SlipID:    slip.ID,
+		ActorID:   ada.ID,
+		Count:     1,
+		Selection: "Bills -3.5",
+	})
+	service.Notify(t.Context(), slips.Event{
+		Kind:         slips.EventSlipChangedAfterPlaced,
+		SlipID:       slip.ID,
+		ActorID:      ada.ID,
+		RecipientIDs: []int64{sam.ID},
+	})
+
+	assert.Empty(t, recorder.snapshot(), "Versus slips must suppress pick-add and cross-member change pushes")
+
+	require.NoError(t, store.SetSlipGrade(t.Context(), slip.ID, parlay.Won, db.SlipGraded))
+	service.Notify(t.Context(), slips.Event{Kind: slips.EventSlipGraded, SlipID: slip.ID})
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 2)
+	assert.ElementsMatch(t, []string{"/ada", "/sam"}, sentPaths(recorder))
+	for _, req := range requests {
+		assert.Equal(t, fmt.Sprintf("slip-%d-graded", slip.ID), req.Header.Get("Topic"))
+	}
+}

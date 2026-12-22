@@ -414,7 +414,7 @@ Co-Op mutation, push, reminder, and refresh contract.)
       `AutoLockVersusIfDue`, per-member `SetPlaced` and `clearPlacedForEdit`, rejecting `Vote`/`Finalize`/`Reopen` on
       Versus, and rejecting edits after `RevealTime`) and `EnsureWeekSlips` in `internal/slips/slips.go` (copying
       schedule `Mode` and `Rules`), with full service tests.
-- [ ] Update `internal/push/notify.go` (suppress `EventLegsAdded` and cross-member `EventSlipChangedAfterPlaced` on
+- [x] Update `internal/push/notify.go` (suppress `EventLegsAdded` and cross-member `EventSlipChangedAfterPlaced` on
       Versus; Versus copy for `EventSlipGraded`), `internal/refresh/grade.go` (auto-lock due Versus slips before
       grading), `internal/refresh/leg_lines.go` (per-member `placed_at` check preserving `pick_hit_pct`), and
       `internal/refresh/live_snapshots.go` (skip pre-reveal Versus slips, record per-leg snapshots post-reveal), with

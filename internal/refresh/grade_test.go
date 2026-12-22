@@ -608,3 +608,87 @@ func TestGradeSourcePickEmAutoGradeZeroAPI(t *testing.T) {
 	require.NoError(t, svc.RunOnce(ctx))
 	assert.Equal(t, int32(0), box.calls.Load())
 }
+
+func TestGradeSourceAutoLocksDueVersusSlipBeforeGrading(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 11, 8, 21, 0, 0, 0, time.UTC)
+	store := openTestStore(t)
+
+	ada, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	bob, err := store.CreateUserWithIdentity(ctx, "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, ada.ID, "Versus Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, bob.ID, group.InviteToken)
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 11)
+	require.NoError(t, err)
+
+	game := storedGame(week.ID, now.Add(-4*time.Hour))
+	game.Status = db.GameFinal
+	game.HomeScore = new(27)
+	game.AwayScore = new(20)
+	game, err = store.UpsertGame(ctx, game)
+	require.NoError(t, err)
+
+	slip, err := store.CreateSlipWithOptions(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Versus Week 11",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{ada.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	// Ada has a winning complete entry; Bob has a losing complete entry.
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: ada.ID, GameID: &game.ID,
+		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"), Odds: -110,
+	})
+	require.NoError(t, err)
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: bob.ID, GameID: &game.ID,
+		MarketType: "ML", Selection: "MIA ML", Team: new("MIA"), Odds: +120,
+	})
+	require.NoError(t, err)
+
+	pub := &fakePublisher{}
+	nowFn := func() time.Time { return now }
+	svc := New(Deps{
+		Store:     store,
+		Slips:     slips.New(store, pub, nowFn),
+		Publisher: pub,
+		Now:       nowFn,
+		Logger:    zerolog.Nop(),
+	})
+
+	require.NoError(t, svc.RunOnce(ctx))
+
+	gotSlip, err := store.SlipByID(ctx, slip.ID)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipGraded, gotSlip.Status)
+	assert.Equal(t, parlay.Won, gotSlip.Result)
+
+	members, err := store.SlipMembers(ctx, slip.ID)
+	require.NoError(t, err)
+	for _, m := range members {
+		assert.NotNil(t, m.ReadyAt, "auto-lock before grading should set ready_at for valid Versus entries")
+	}
+
+	activity, err := store.ActivityForSlip(ctx, slip.ID)
+	require.NoError(t, err)
+	var sawReveal bool
+	for _, a := range activity {
+		if a.Message == "Kickoff reveal: 2 players locked in" {
+			sawReveal = true
+		}
+	}
+	assert.True(t, sawReveal, "auto-lock should record kickoff reveal activity entry")
+}

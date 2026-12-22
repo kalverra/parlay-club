@@ -663,3 +663,85 @@ func TestRecordLiveSnapshotsUsesDeViggedFairProbBaseline(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveSnapshotsVersusSkipsPreRevealAndRecordsPerLegPostReveal(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store := openTestStore(t)
+
+	ada, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	bob, err := store.CreateUserWithIdentity(ctx, "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	group, err := store.Create(ctx, ada.ID, "Versus Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, bob.ID, group.InviteToken)
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 13)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 11, 8, 18, 30, 0, 0, time.UTC)
+	futureKickoff := now.Add(2 * time.Hour)
+	gPre := liveTestGame(week.ID, "GPRE", futureKickoff, db.GameScheduled)
+	gPre.HomeTeam = "BUF"
+	gPre.AwayTeam = "KC"
+	_, err = store.UpsertGame(ctx, gPre)
+	require.NoError(t, err)
+
+	slip, err := store.CreateSlipWithOptions(
+		ctx,
+		group.ID,
+		week.ID,
+		nil,
+		"Versus Live",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{ada.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	leg1, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: ada.ID, GameID: &gPre.ID,
+		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"), Odds: -120,
+	})
+	require.NoError(t, err)
+	leg2, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: bob.ID, GameID: &gPre.ID,
+		MarketType: "ML", Selection: "KC ML", Team: new("KC"), Odds: +105,
+	})
+	require.NoError(t, err)
+
+	svc := New(Deps{Store: store, Logger: zerolog.Nop(), Now: func() time.Time { return now }})
+
+	// Pre-reveal OPEN Versus slip must produce zero snapshots on both paths.
+	svc.recordLiveSnapshots(ctx, 0, week.ID, now)
+	svc.recordLiveSnapshotsForSlips(ctx, []int64{slip.ID}, now, false)
+	snaps, err := store.LiveProbSnapshotsForSlip(ctx, slip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, snaps)
+
+	// Once revealed (game started / past kickoff), record per-leg snapshots only (no LegID == nil series).
+	gPre.Kickoff = now.Add(-30 * time.Minute)
+	gPre.Status = db.GameLive
+	gPre.HomeScore = new(14)
+	gPre.AwayScore = new(7)
+	gPre.Period = new(2)
+	gPre.Clock = new("10:00")
+	_, err = store.UpsertGame(ctx, gPre)
+	require.NoError(t, err)
+
+	svc.recordLiveSnapshots(ctx, 0, week.ID, now)
+	snaps, err = store.LiveProbSnapshotsForSlip(ctx, slip.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, snaps)
+
+	seenLegs := make(map[int64]bool)
+	for _, sn := range snaps {
+		require.NotNil(t, sn.LegID, "Versus snapshots must not collapse players into a shared slip-level series")
+		seenLegs[*sn.LegID] = true
+	}
+	assert.True(t, seenLegs[leg1.ID])
+	assert.True(t, seenLegs[leg2.ID])
+}
