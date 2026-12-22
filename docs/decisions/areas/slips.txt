@@ -5,6 +5,7 @@
 ## Live
 
 - [Compact picks-first open slip screen](../slips/compact-open-slip-view.md) (2026-12-22): Redesign the open slip into a picks-first ticket card by removing risk-vibe voting, folding the next-step banner into a slim action strip, and replacing the quadrant SVG with a horizontal hit-chance staircase.
+- [Slip modes and Versus parlays](../slips/slip-modes-versus.md) (2026-12-22): Add video-game slip modes (auto-styled Single-Player, Co-Op, and competitive Versus) with creator-chosen leg and hit-chance rules, simultaneous kickoff reveals, House-anchored podium rankings, and a Versus Record Book tab.
 - [Deepen Record Book season loading and Process vs. Outcome](../slips/deepen-record-book-loading.md) (2026-12-21): Deepen the record module with a store-backed service that wraps its existing pure aggregation functions and owns replay cache lookups, Pick-Em season assembly, member history, and slump-nudge preparation.
 - [Collapse slip review and live progress assembly out of web handlers](../slips/deepen-slip-review-and-progress.md) (2026-12-21): Collapse slip review and live progress assembly out of web handlers
 - [Pick-Em mode for straight-up weekly game picks](../slips/pick-em-mode.md) (2026-12-20): Add a dedicated Pick-Em mode alongside shared parlay slips, using the app's existing cached slate, game lines, weather, and auto-grading while keeping betting strictly optional.
