@@ -38,7 +38,16 @@ type fakeStore struct {
 	gamesErr     error
 	members      []db.User
 	membersErr   error
-	createSlipFn func(ctx context.Context, groupID, weekID int64, scheduleID *int64, name string, slateScope db.SlateScope, legsPerMember int, memberIDs []int64) (db.Slip, error)
+	createSlipFn func(
+		ctx context.Context,
+		groupID, weekID int64,
+		scheduleID *int64,
+		name string,
+		slateScope db.SlateScope,
+		legsPerMember int,
+		memberIDs []int64,
+		opts db.SlipCreateOptions,
+	) (db.Slip, error)
 	createdSlips []db.Slip
 }
 
@@ -80,7 +89,7 @@ func (f *fakeStore) Members(_ context.Context, groupID int64) ([]db.User, error)
 	return f.members, f.membersErr
 }
 
-func (f *fakeStore) CreateSlip(
+func (f *fakeStore) CreateSlipWithOptions(
 	ctx context.Context,
 	groupID, weekID int64,
 	scheduleID *int64,
@@ -88,9 +97,10 @@ func (f *fakeStore) CreateSlip(
 	slateScope db.SlateScope,
 	legsPerMember int,
 	memberIDs []int64,
+	opts db.SlipCreateOptions,
 ) (db.Slip, error) {
 	if f.createSlipFn != nil {
-		return f.createSlipFn(ctx, groupID, weekID, scheduleID, name, slateScope, legsPerMember, memberIDs)
+		return f.createSlipFn(ctx, groupID, weekID, scheduleID, name, slateScope, legsPerMember, memberIDs, opts)
 	}
 	slip := db.Slip{
 		ID:            int64(len(f.createdSlips) + 100),
@@ -100,6 +110,8 @@ func (f *fakeStore) CreateSlip(
 		Name:          name,
 		SlateScope:    slateScope,
 		LegsPerMember: legsPerMember,
+		Mode:          opts.Mode,
+		Rules:         opts.Rules,
 		Status:        db.SlipOpen,
 	}
 	f.createdSlips = append(f.createdSlips, slip)
@@ -435,7 +447,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 		schedules: []db.GroupSlipSchedule{{ID: 1, Name: "Main"}},
 		slips:     []db.Slip{},
 		members:   []db.User{{ID: 1}},
-		createSlipFn: func(context.Context, int64, int64, *int64, string, db.SlateScope, int, []int64) (db.Slip, error) {
+		createSlipFn: func(context.Context, int64, int64, *int64, string, db.SlateScope, int, []int64, db.SlipCreateOptions) (db.Slip, error) {
 			return db.Slip{}, stop
 		},
 	}
@@ -473,7 +485,7 @@ func TestEnsureWeekSlipsHandlesConcurrentCreationConflict(t *testing.T) {
 		members: []db.User{
 			{ID: 10, Name: "Alice", Active: true},
 		},
-		createSlipFn: func(context.Context, int64, int64, *int64, string, db.SlateScope, int, []int64) (db.Slip, error) {
+		createSlipFn: func(context.Context, int64, int64, *int64, string, db.SlateScope, int, []int64, db.SlipCreateOptions) (db.Slip, error) {
 			// Simulate unique constraint collision from concurrent creation
 			store.slips = []db.Slip{concurrentSlip}
 			return db.Slip{}, db.ErrSlipNameTaken
@@ -807,4 +819,39 @@ func TestEnsureWeekSlipsHonorsSkippedScheduleIDs(t *testing.T) {
 	require.Len(t, result, 1)
 	assert.Equal(t, "Main Sunday Slip", result[0].Name)
 	require.Len(t, store.createdSlips, 1)
+}
+
+func TestEnsureWeekSlipsCopiesVersusModeAndRules(t *testing.T) {
+	t.Parallel()
+
+	rules := db.VersusRules{
+		ChanceRule: db.ChanceRulePerLeg,
+		MinPct:     new(40),
+		MaxPct:     new(60),
+	}
+	store := &fakeStore{
+		schedules: []db.GroupSlipSchedule{
+			{
+				ID:            1,
+				GroupID:       7,
+				Name:          "Coin-Flip Duel",
+				SlateScope:    db.SlateScopeSundayMain,
+				LegsPerMember: 3,
+				Mode:          db.SlipModeVersus,
+				Rules:         rules,
+				IsActive:      true,
+			},
+		},
+		slips:   []db.Slip{},
+		members: []db.User{{ID: 10, Name: "Ada"}, {ID: 20, Name: "Ben"}},
+	}
+
+	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	require.NoError(t, err)
+	require.Len(t, result, 1)
+	assert.Equal(t, db.SlipModeVersus, result[0].Mode)
+	assert.Equal(t, rules, result[0].Rules)
+	require.Len(t, store.createdSlips, 1)
+	assert.Equal(t, db.SlipModeVersus, store.createdSlips[0].Mode)
+	assert.Equal(t, rules, store.createdSlips[0].Rules)
 }

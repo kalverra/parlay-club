@@ -410,7 +410,7 @@ line-sync / live-snapshot interactions across four packages.)
 Risk: high (Enforces the server-side privacy boundary and mutation invariants for Versus slips while preserving every
 Co-Op mutation, push, reminder, and refresh contract.)
 
-- [ ] Extend `internal/slips/rules.go` (`AddLeg`, `AddLegs`, `UpdateLeg`, `DeleteLeg`, `SetReady`,
+- [x] Extend `internal/slips/rules.go` (`AddLeg`, `AddLegs`, `UpdateLeg`, `DeleteLeg`, `SetReady`,
       `AutoLockVersusIfDue`, per-member `SetPlaced` and `clearPlacedForEdit`, rejecting `Vote`/`Finalize`/`Reopen` on
       Versus, and rejecting edits after `RevealTime`) and `EnsureWeekSlips` in `internal/slips/slips.go` (copying
       schedule `Mode` and `Rules`), with full service tests.

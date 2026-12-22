@@ -32,7 +32,7 @@ type Store interface {
 	SlipsForWeek(ctx context.Context, groupID, weekID int64) ([]db.Slip, error)
 	GamesForWeek(ctx context.Context, weekID int64) ([]db.Game, error)
 	Members(ctx context.Context, groupID int64) ([]db.User, error)
-	CreateSlip(
+	CreateSlipWithOptions(
 		ctx context.Context,
 		groupID, weekID int64,
 		scheduleID *int64,
@@ -40,6 +40,7 @@ type Store interface {
 		slateScope db.SlateScope,
 		legsPerMember int,
 		memberIDs []int64,
+		opts db.SlipCreateOptions,
 	) (db.Slip, error)
 }
 
@@ -156,7 +157,7 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 
 	for _, sched := range missing {
 		schedID := sched.ID
-		_, err := store.CreateSlip(
+		_, err := store.CreateSlipWithOptions(
 			ctx,
 			groupID,
 			weekID,
@@ -165,6 +166,10 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 			sched.SlateScope,
 			sched.LegsPerMember,
 			memberIDs,
+			db.SlipCreateOptions{
+				Mode:  sched.Mode,
+				Rules: sched.Rules,
+			},
 		)
 		if err != nil && !errors.Is(err, db.ErrSlipNameTaken) {
 			return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
@@ -48,6 +49,19 @@ var (
 	// ErrDeleteConfirmMismatch is returned when a high-friction delete does not
 	// match the slip's name.
 	ErrDeleteConfirmMismatch = errors.New("type the slip name to confirm deletion")
+	// ErrVersusLocked is returned when a Versus slip is mutated at or after its
+	// kickoff reveal time (or once it has left OPEN).
+	ErrVersusLocked = errors.New("kickoff reveal has happened; edits are locked")
+	// ErrVersusNoManualLock is returned when Finalize or Reopen is called on a
+	// Versus slip.
+	ErrVersusNoManualLock = errors.New("versus slips lock automatically at kickoff")
+	// ErrVersusNoVotes is returned when Vote is called on a Versus slip.
+	ErrVersusNoVotes = errors.New("voting is disabled on Versus slips")
+	// ErrVersusNotReady is returned when a player marks Ready or placed on an
+	// open Versus slip without a complete, rule-valid entry.
+	ErrVersusNotReady = errors.New("finish all your valid picks before marking Ready")
+	// ErrVersusOnly is returned when SetReady is called on a non-Versus slip.
+	ErrVersusOnly = errors.New("only Versus slips have a Ready toggle")
 )
 
 // Publisher tells live listeners that a slip changed. *live.Hub implements it.
@@ -138,6 +152,7 @@ func (s *Service) SetOnGradeChange(fn func(groupID int64)) {
 // OPEN, adding someone already there changes nothing, and a slip member or
 // group member adding themselves is allowed. Everyone else gets ErrNotMember.
 func (s *Service) AddMember(ctx context.Context, actorID, slipID, userID int64) error {
+	now := s.now()
 	changed := false
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
@@ -148,7 +163,11 @@ func (s *Service) AddMember(ctx context.Context, actorID, slipID, userID int64) 
 		if err != nil {
 			return err
 		}
-		if slip.Status != db.SlipOpen {
+		if slip.Mode.IsVersus() {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status != db.SlipOpen {
 			return ErrSlipNotOpen
 		}
 		for _, member := range members {
@@ -186,12 +205,17 @@ func (s *Service) AddMember(ctx context.Context, actorID, slipID, userID int64) 
 // RemoveMember takes userID off the slip. Members can change only while the
 // slip is OPEN, and a member who still has legs must have them deleted first.
 func (s *Service) RemoveMember(ctx context.Context, actorID, slipID, userID int64) error {
+	now := s.now()
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
 		}
-		if slip.Status != db.SlipOpen {
+		if slip.Mode.IsVersus() {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status != db.SlipOpen {
 			return ErrSlipNotOpen
 		}
 
@@ -241,6 +265,7 @@ func (s *Service) UpdateSlip(
 	name string,
 	legsPerMember int,
 ) (db.Slip, error) {
+	now := s.now()
 	var (
 		updated db.Slip
 		changed bool
@@ -250,7 +275,11 @@ func (s *Service) UpdateSlip(
 		if err != nil {
 			return err
 		}
-		if slip.Status != db.SlipOpen {
+		if slip.Mode.IsVersus() {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status != db.SlipOpen {
 			return ErrSlipNotOpen
 		}
 		if legsPerMember < slip.LegsPerMember {
@@ -299,13 +328,19 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 	var (
 		created        db.Leg
 		placedNotifyID []int64
+		isVersus       bool
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, _, err := loadSlip(ctx, tx, leg.SlipID, actorID)
 		if err != nil {
 			return err
 		}
-		if slip.Status == db.SlipLocked {
+		isVersus = slip.Mode.IsVersus()
+		if isVersus {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status == db.SlipLocked {
 			return ErrSlipNotOpen
 		}
 
@@ -313,17 +348,24 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		if err != nil {
 			return err
 		}
-		count := 0
-		for _, existing := range legs {
-			if existing.UserID == actorID {
-				count++
-			}
-		}
-		if count >= slip.LegsPerMember {
+		mine := legsForUser(legs, actorID)
+		if len(mine) >= slip.LegsPerMember {
 			return ErrLegLimit
 		}
 		if err := checkKickoff(ctx, tx, slip, leg.GameID, now); err != nil {
 			return err
+		}
+
+		if isVersus {
+			resolver, err := loadVersusFairProbResolver(ctx, tx, append(slices.Clone(mine), leg))
+			if err != nil {
+				return err
+			}
+			pcts, err := ValidateVersusLegs(slip, mine, []db.Leg{leg}, resolver)
+			if err != nil {
+				return err
+			}
+			leg.PickHitPct = pcts[0]
 		}
 
 		leg.UserID = actorID
@@ -331,7 +373,7 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		if err != nil {
 			return err
 		}
-		placedNotifyID, err = clearPlacedForEdit(ctx, tx, leg.SlipID, actorID)
+		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
 		if err != nil {
 			return err
 		}
@@ -343,13 +385,15 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		return db.Leg{}, fmt.Errorf("add leg to slip %d: %w", leg.SlipID, err)
 	}
 	s.notify(leg.SlipID)
-	s.notifyEvent(ctx, Event{
-		Kind:      EventLegsAdded,
-		SlipID:    leg.SlipID,
-		ActorID:   actorID,
-		Count:     1,
-		Selection: created.Selection,
-	})
+	if !isVersus {
+		s.notifyEvent(ctx, Event{
+			Kind:      EventLegsAdded,
+			SlipID:    leg.SlipID,
+			ActorID:   actorID,
+			Count:     1,
+			Selection: created.Selection,
+		})
+	}
 	if len(placedNotifyID) > 0 {
 		s.notifyEvent(ctx, Event{
 			Kind:         EventSlipChangedAfterPlaced,
@@ -378,13 +422,19 @@ func (s *Service) AddLegs(
 	var (
 		created        []db.Leg
 		placedNotifyID []int64
+		isVersus       bool
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
 		}
-		if slip.Status != db.SlipOpen {
+		isVersus = slip.Mode.IsVersus()
+		if isVersus {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status != db.SlipOpen {
 			return ErrSlipNotOpen
 		}
 
@@ -392,12 +442,7 @@ func (s *Service) AddLegs(
 		if err != nil {
 			return err
 		}
-		var mine []db.Leg
-		for _, leg := range existing {
-			if leg.UserID == actorID {
-				mine = append(mine, leg)
-			}
-		}
+		mine := legsForUser(existing, actorID)
 
 		toInsert := make([]db.Leg, 0, len(legs))
 		for _, candidate := range legs {
@@ -413,11 +458,28 @@ func (s *Service) AddLegs(
 			return ErrLegLimit
 		}
 
-		created = make([]db.Leg, 0, len(toInsert))
 		for _, leg := range toInsert {
 			if err := checkKickoff(ctx, tx, slip, leg.GameID, now); err != nil {
 				return err
 			}
+		}
+		if isVersus {
+			allLegs := append(slices.Clone(mine), toInsert...)
+			resolver, err := loadVersusFairProbResolver(ctx, tx, allLegs)
+			if err != nil {
+				return err
+			}
+			pcts, err := ValidateVersusLegs(slip, mine, toInsert, resolver)
+			if err != nil {
+				return err
+			}
+			for i := range toInsert {
+				toInsert[i].PickHitPct = pcts[i]
+			}
+		}
+
+		created = make([]db.Leg, 0, len(toInsert))
+		for _, leg := range toInsert {
 			leg.SlipID = slipID
 			leg.UserID = actorID
 			inserted, err := tx.CreateLeg(ctx, leg)
@@ -430,7 +492,7 @@ func (s *Service) AddLegs(
 				return err
 			}
 		}
-		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slipID, actorID)
+		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
 		return err
 	})
 	if err != nil {
@@ -438,16 +500,18 @@ func (s *Service) AddLegs(
 	}
 	if len(created) > 0 {
 		s.notify(slipID)
-		event := Event{
-			Kind:    EventLegsAdded,
-			SlipID:  slipID,
-			ActorID: actorID,
-			Count:   len(created),
+		if !isVersus {
+			event := Event{
+				Kind:    EventLegsAdded,
+				SlipID:  slipID,
+				ActorID: actorID,
+				Count:   len(created),
+			}
+			if len(created) == 1 {
+				event.Selection = created[0].Selection
+			}
+			s.notifyEvent(ctx, event)
 		}
-		if len(created) == 1 {
-			event.Selection = created[0].Selection
-		}
-		s.notifyEvent(ctx, event)
 		if len(placedNotifyID) > 0 {
 			s.notifyEvent(ctx, Event{
 				Kind:         EventSlipChangedAfterPlaced,
@@ -807,7 +871,11 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		if existing.UserID != actorID {
 			return ErrNotOwner
 		}
-		if slip.Status == db.SlipLocked {
+		if slip.Mode.IsVersus() {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status == db.SlipLocked {
 			return ErrSlipNotOpen
 		}
 		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
@@ -815,6 +883,28 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		}
 		if err := checkKickoff(ctx, tx, slip, leg.GameID, now); err != nil {
 			return err
+		}
+
+		if slip.Mode.IsVersus() {
+			allLegs, err := tx.LegsForSlip(ctx, existing.SlipID)
+			if err != nil {
+				return err
+			}
+			others := make([]db.Leg, 0, slip.LegsPerMember)
+			for _, candidate := range allLegs {
+				if candidate.UserID == actorID && candidate.ID != existing.ID {
+					others = append(others, candidate)
+				}
+			}
+			resolver, err := loadVersusFairProbResolver(ctx, tx, append(slices.Clone(others), leg))
+			if err != nil {
+				return err
+			}
+			pcts, err := ValidateVersusLegs(slip, others, []db.Leg{leg}, resolver)
+			if err != nil {
+				return err
+			}
+			leg.PickHitPct = pcts[0]
 		}
 
 		leg.ID = existing.ID
@@ -830,7 +920,7 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 			if err := tx.DeleteLegVotes(ctx, updated.ID); err != nil {
 				return err
 			}
-			placedNotifyID, err = clearPlacedForEdit(ctx, tx, updated.SlipID, actorID)
+			placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
 			if err != nil {
 				return err
 			}
@@ -880,6 +970,9 @@ func (s *Service) Vote(ctx context.Context, actorID, legID int64, value int) err
 		slip, _, _, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Mode.IsVersus() {
+			return ErrVersusNoVotes
 		}
 		if leg.UserID == actorID {
 			return ErrOwnVote
@@ -935,7 +1028,11 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		if existing.UserID != actorID {
 			return ErrNotOwner
 		}
-		if slip.Status == db.SlipLocked {
+		if slip.Mode.IsVersus() {
+			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+				return err
+			}
+		} else if slip.Status == db.SlipLocked {
 			return ErrSlipNotOpen
 		}
 		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
@@ -944,7 +1041,12 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		if err := tx.DeleteLeg(ctx, legID); err != nil {
 			return err
 		}
-		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slipID, actorID)
+		if slip.Mode.IsVersus() && actor.ReadyAt != nil {
+			if err := tx.SetSlipMemberReady(ctx, slipID, actorID, nil); err != nil {
+				return err
+			}
+		}
+		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
 		if err != nil {
 			return err
 		}
@@ -975,6 +1077,9 @@ func (s *Service) Finalize(ctx context.Context, actorID, slipID int64) error {
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Mode.IsVersus() {
+			return ErrVersusNoManualLock
 		}
 		if slip.Status == db.SlipLocked {
 			return nil
@@ -1025,6 +1130,9 @@ func (s *Service) Reopen(ctx context.Context, actorID, slipID int64) error {
 		if err != nil {
 			return err
 		}
+		if slip.Mode.IsVersus() {
+			return ErrVersusNoManualLock
+		}
 		if slip.Status != db.SlipLocked {
 			return ErrNotLocked
 		}
@@ -1042,9 +1150,10 @@ func (s *Service) Reopen(ctx context.Context, actorID, slipID int64) error {
 	return nil
 }
 
-// SetPlaced marks or unmarks actorID as having placed the finalized slip. It
-// requires the slip to be non-OPEN, no-ops when the state is unchanged, and
-// publishes slip:{id} without writing an activity entry.
+// SetPlaced marks or unmarks actorID as having placed the slip. Co-Op slips
+// must be non-OPEN. Versus slips allow a member to mark placed before kickoff
+// once their own entry is complete and rule-valid. It no-ops when the state is
+// unchanged and publishes slip:{id} without writing an activity entry.
 func (s *Service) SetPlaced(ctx context.Context, actorID, slipID int64, placed bool) error {
 	now := s.now()
 	var changed bool
@@ -1053,7 +1162,17 @@ func (s *Service) SetPlaced(ctx context.Context, actorID, slipID int64, placed b
 		if err != nil {
 			return err
 		}
-		if slip.Status == db.SlipOpen {
+		if slip.Mode.IsVersus() {
+			if slip.Status == db.SlipOpen && placed {
+				legs, err := tx.LegsForSlip(ctx, slipID)
+				if err != nil {
+					return err
+				}
+				if !IsVersusEntryValid(slip, legsForUser(legs, actorID)) {
+					return ErrVersusNotReady
+				}
+			}
+		} else if slip.Status == db.SlipOpen {
 			return ErrNotLocked
 		}
 		if (actor.PlacedAt != nil) == placed {
@@ -1078,8 +1197,181 @@ func (s *Service) SetPlaced(ctx context.Context, actorID, slipID int64, placed b
 	return nil
 }
 
-func clearPlacedForEdit(ctx context.Context, tx *db.Store, slipID, actorID int64) ([]int64, error) {
-	cleared, err := tx.ClearSlipPlaced(ctx, slipID)
+// SetReady toggles actorID's ready_at state on an unrevealed Versus slip.
+// Marking Ready requires a complete, rule-valid entry; un-readying is always
+// allowed before the kickoff reveal.
+func (s *Service) SetReady(ctx context.Context, actorID, slipID int64, ready bool) error {
+	now := s.now()
+	var changed bool
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if !slip.Mode.IsVersus() {
+			return ErrVersusOnly
+		}
+		if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
+			return err
+		}
+		if (actor.ReadyAt != nil) == ready {
+			return nil
+		}
+		if ready {
+			legs, err := tx.LegsForSlip(ctx, slipID)
+			if err != nil {
+				return err
+			}
+			if !IsVersusEntryValid(slip, legsForUser(legs, actorID)) {
+				return ErrVersusNotReady
+			}
+		}
+		var at *time.Time
+		if ready {
+			at = &now
+		}
+		if err := tx.SetSlipMemberReady(ctx, slipID, actorID, at); err != nil {
+			return err
+		}
+		message := actor.User.Name + " is still picking"
+		if ready {
+			message = actor.User.Name + " is ready"
+		}
+		if _, err := tx.AddActivity(ctx, slipID, &actorID, message); err != nil {
+			return err
+		}
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("set ready on slip %d: %w", slipID, err)
+	}
+	if changed {
+		s.notify(slipID)
+	}
+	return nil
+}
+
+// AutoLockVersusIfDue transitions an OPEN Versus slip to LOCKED once its
+// kickoff reveal time has passed and at least one member has a complete,
+// rule-valid entry. It is idempotent and leaves zero-entry slips OPEN so
+// NextStep shows StepClosed.
+func (s *Service) AutoLockVersusIfDue(ctx context.Context, slipID int64) error {
+	now := s.now()
+	var locked bool
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, err := tx.SlipByID(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		if !slip.Mode.IsVersus() || slip.Status != db.SlipOpen {
+			return nil
+		}
+		games, err := tx.GamesForWeek(ctx, slip.WeekID)
+		if err != nil {
+			return err
+		}
+		if !IsVersusRevealed(slip, games, now) {
+			return nil
+		}
+		members, err := tx.SlipMembers(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		legs, err := tx.LegsForSlip(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		legsByUser := make(map[int64][]db.Leg, len(members))
+		for _, leg := range legs {
+			legsByUser[leg.UserID] = append(legsByUser[leg.UserID], leg)
+		}
+		var validMembers []db.SlipMember
+		for _, member := range members {
+			if IsVersusEntryValid(slip, legsByUser[member.User.ID]) {
+				validMembers = append(validMembers, member)
+			}
+		}
+		if len(validMembers) == 0 {
+			return nil
+		}
+		if err := tx.SetSlipStatus(ctx, slipID, db.SlipLocked); err != nil {
+			return err
+		}
+		for _, member := range validMembers {
+			if member.ReadyAt == nil {
+				if err := tx.SetSlipMemberReady(ctx, slipID, member.User.ID, &now); err != nil {
+					return err
+				}
+			}
+		}
+		message := fmt.Sprintf("Kickoff reveal: %d players locked in", len(validMembers))
+		if len(validMembers) == 1 {
+			message = "Kickoff reveal: 1 player locked in"
+		}
+		if _, err := tx.AddActivity(ctx, slipID, nil, message); err != nil {
+			return err
+		}
+		locked = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("auto-lock versus slip %d: %w", slipID, err)
+	}
+	if locked {
+		s.notify(slipID)
+	}
+	return nil
+}
+
+func checkVersusOpen(ctx context.Context, tx *db.Store, slip db.Slip, now time.Time) error {
+	if slip.Status != db.SlipOpen {
+		return ErrVersusLocked
+	}
+	games, err := tx.GamesForWeek(ctx, slip.WeekID)
+	if err != nil {
+		return err
+	}
+	if IsVersusRevealed(slip, games, now) {
+		return ErrVersusLocked
+	}
+	return nil
+}
+
+func loadVersusFairProbResolver(
+	ctx context.Context,
+	tx *db.Store,
+	legs []db.Leg,
+) (*analyzer.FairProbResolver, error) {
+	seen := make(map[string]struct{}, len(legs))
+	gameIDs := make([]string, 0, len(legs))
+	for _, leg := range legs {
+		id := db.StringValue(leg.GameID)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		gameIDs = append(gameIDs, id)
+	}
+	if len(gameIDs) == 0 {
+		return nil, nil
+	}
+	odds, err := tx.OddsForGames(ctx, gameIDs)
+	if err != nil {
+		return nil, err
+	}
+	return analyzer.NewFairProbResolver(odds), nil
+}
+
+func clearPlacedForEdit(ctx context.Context, tx *db.Store, slip db.Slip, actorID int64) ([]int64, error) {
+	if slip.Mode.IsVersus() {
+		_, err := tx.ClearSlipMemberPlaced(ctx, slip.ID, actorID)
+		return nil, err
+	}
+	cleared, err := tx.ClearSlipPlaced(ctx, slip.ID)
 	if err != nil {
 		return nil, err
 	}
