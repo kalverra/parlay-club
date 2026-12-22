@@ -255,3 +255,7 @@ Risk: low (progressive enhancement over static server-rendered SVGs with zero da
       cleanly at 375 px and desktop widths.
 - [x] Update `docs/concepts/record-book.md` to document the Co-Op, Versus, Pick-Em, and member detail SVG charts, their
       minimum-point thresholds, and point inspection behavior.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

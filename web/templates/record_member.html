@@ -123,42 +123,7 @@
             <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>Bust</span>
           </div>
         </div>
-        <svg
-          viewBox="{{.TrendChart.ViewBox}}"
-          class="w-full h-auto overflow-visible"
-          role="img"
-          aria-label="Member Versus cumulative flat-unit profit and loss curve"
-        >
-          {{if .TrendChart.HasZeroLine}}
-            <line x1="36" y1="{{.TrendChart.ZeroY}}" x2="308" y2="{{.TrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-            <text x="32" y="{{.TrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.TrendChart.ZeroLabel}}</text>
-          {{end}}
-          <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.TrendChart.YMaxLabel}}</text>
-          <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.TrendChart.YMinLabel}}</text>
-          <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.TrendChart.StartLabel}}</text>
-          <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.TrendChart.EndLabel}}</text>
-          {{if .TrendChart.AreaPathD}}
-            <path d="{{.TrendChart.AreaPathD}}" class="fill-accent/15" />
-          {{end}}
-          {{if .TrendChart.PathD}}
-            <path d="{{.TrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          {{end}}
-          {{range .TrendChart.Points}}
-            <g
-              tabindex="0"
-              role="button"
-              aria-label="{{.Title}}: {{.Subtitle}}"
-              data-chart-point
-              data-title="{{.Title}}"
-              data-subtitle="{{.Subtitle}}"
-              data-href="{{.Href}}"
-              class="cursor-pointer focus:outline-none"
-            >
-              <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-              <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-            </g>
-          {{end}}
-        </svg>
+        {{template "record-curve-svg" .TrendChart}}
         <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
       </div>
     {{end}}
@@ -285,42 +250,7 @@
             <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>&lt;50%</span>
           </div>
         </div>
-        <svg
-          viewBox="{{.TrendChart.ViewBox}}"
-          class="w-full h-auto overflow-visible"
-          role="img"
-          aria-label="Member Pick-Em weekly win percentage curve"
-        >
-          {{if .TrendChart.HasZeroLine}}
-            <line x1="36" y1="{{.TrendChart.ZeroY}}" x2="308" y2="{{.TrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-            <text x="32" y="{{.TrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.TrendChart.ZeroLabel}}</text>
-          {{end}}
-          <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.TrendChart.YMaxLabel}}</text>
-          <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.TrendChart.YMinLabel}}</text>
-          <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.TrendChart.StartLabel}}</text>
-          <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.TrendChart.EndLabel}}</text>
-          {{if .TrendChart.AreaPathD}}
-            <path d="{{.TrendChart.AreaPathD}}" class="fill-accent/15" />
-          {{end}}
-          {{if .TrendChart.PathD}}
-            <path d="{{.TrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          {{end}}
-          {{range .TrendChart.Points}}
-            <g
-              tabindex="0"
-              role="button"
-              aria-label="{{.Title}}: {{.Subtitle}}"
-              data-chart-point
-              data-title="{{.Title}}"
-              data-subtitle="{{.Subtitle}}"
-              data-href="{{.Href}}"
-              class="cursor-pointer focus:outline-none"
-            >
-              <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-              <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-            </g>
-          {{end}}
-        </svg>
+        {{template "record-curve-svg" .TrendChart}}
         <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
       </div>
     {{end}}
@@ -467,42 +397,7 @@
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>Lost</span>
         </div>
       </div>
-      <svg
-        viewBox="{{.TrendChart.ViewBox}}"
-        class="w-full h-auto overflow-visible"
-        role="img"
-        aria-label="Member Co-Op cumulative flat-unit profit and loss curve"
-      >
-        {{if .TrendChart.HasZeroLine}}
-          <line x1="36" y1="{{.TrendChart.ZeroY}}" x2="308" y2="{{.TrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-          <text x="32" y="{{.TrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.TrendChart.ZeroLabel}}</text>
-        {{end}}
-        <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.TrendChart.YMaxLabel}}</text>
-        <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.TrendChart.YMinLabel}}</text>
-        <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.TrendChart.StartLabel}}</text>
-        <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.TrendChart.EndLabel}}</text>
-        {{if .TrendChart.AreaPathD}}
-          <path d="{{.TrendChart.AreaPathD}}" class="fill-accent/15" />
-        {{end}}
-        {{if .TrendChart.PathD}}
-          <path d="{{.TrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        {{end}}
-        {{range .TrendChart.Points}}
-          <g
-            tabindex="0"
-            role="button"
-            aria-label="{{.Title}}: {{.Subtitle}}"
-            data-chart-point
-            data-title="{{.Title}}"
-            data-subtitle="{{.Subtitle}}"
-            data-href="{{.Href}}"
-            class="cursor-pointer focus:outline-none"
-          >
-            <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-            <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-          </g>
-        {{end}}
-      </svg>
+      {{template "record-curve-svg" .TrendChart}}
       <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
     </div>
   {{end}}

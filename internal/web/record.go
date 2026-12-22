@@ -80,6 +80,7 @@ type RecordCurveChartView struct {
 	ZeroY       float64
 	HasZeroLine bool
 	ZeroLabel   string
+	AriaLabel   string
 	YMaxLabel   string
 	YMinLabel   string
 	StartLabel  string
@@ -620,7 +621,11 @@ func buildRecordPage(
 		Leaderboard:        buildLeaderboardViews(report.Users, report.Book),
 		Transparency:       buildRecordTransparencyView(report.Transparency),
 		Slips:              buildRecordSlips(report.Slips),
-		UnitsCurveChart:    buildCurveChartView(record.BuildUnitsCurve(report.Slips), "0u"),
+		UnitsCurveChart: buildCurveChartView(
+			record.BuildUnitsCurve(report.Slips),
+			"0u",
+			"Season cumulative Units P/L curve",
+		),
 		ProcessMatrixChart: buildMatrixChartView(record.BuildProcessMatrix(report.Slips)),
 		SkillChalkChart: buildScatterChartView(
 			record.BuildSkillChalkScatter(report.Book.Leaderboard, report.Season),
@@ -628,7 +633,7 @@ func buildRecordPage(
 	}
 }
 
-func buildCurveChartView(c record.CurveChart, zeroLabel string) RecordCurveChartView {
+func buildCurveChartView(c record.CurveChart, zeroLabel, ariaLabel string) RecordCurveChartView {
 	if !c.Show {
 		return RecordCurveChartView{}
 	}
@@ -640,6 +645,7 @@ func buildCurveChartView(c record.CurveChart, zeroLabel string) RecordCurveChart
 		ZeroY:       c.ZeroY,
 		HasZeroLine: c.HasZeroLine,
 		ZeroLabel:   zeroLabel,
+		AriaLabel:   ariaLabel,
 		YMaxLabel:   c.YMaxLabel,
 		YMinLabel:   c.YMinLabel,
 		StartLabel:  c.StartLabel,
@@ -880,6 +886,7 @@ func buildRecordMemberPage(
 				CoOpBets: memberBets,
 			}),
 			"0u",
+			"Member Co-Op cumulative flat-unit profit and loss curve",
 		),
 	}
 }
@@ -1082,7 +1089,11 @@ func buildPickEmRecordPage(
 		IsPickEm:         true,
 		HasPickEm:        report.Record.GroupTotals.TotalPicks > 0,
 		PickEm:           view,
-		PickEmTrendChart: buildCurveChartView(record.BuildPickEmTrend(report.Record.WeeklyRows), "50%"),
+		PickEmTrendChart: buildCurveChartView(
+			record.BuildPickEmTrend(report.Record.WeeklyRows),
+			"50%",
+			"Pick-Em weekly group win percentage curve",
+		),
 		GroupName:        group.Name,
 		Season:           report.Season,
 		Seasons:          buildSeasonOptions(report.AllSeasons, report.Season),
@@ -1231,6 +1242,7 @@ func buildPickEmRecordMemberPage(
 				PickEmWeeks: history,
 			}),
 			"50%",
+			"Member Pick-Em weekly win percentage curve",
 		),
 	}
 }
@@ -1257,7 +1269,11 @@ func buildVersusRecordPage(
 		IsVersus:         true,
 		HasVersus:        report.Book.TotalMatches > 0,
 		Versus:           buildVersusRecordView(report.Book, report.Users),
-		VersusTrendChart: buildCurveChartView(record.BuildVersusTrend(report.Book.Slips), "0"),
+		VersusTrendChart: buildCurveChartView(
+			record.BuildVersusTrend(report.Book.Slips),
+			"0",
+			"Versus cumulative Club versus House score curve",
+		),
 		GroupName:        group.Name,
 		Season:           report.Season,
 		Seasons:          buildSeasonOptions(report.AllSeasons, report.Season),
@@ -1395,6 +1411,7 @@ func buildVersusRecordMemberPage(
 				VersusMatches: matches,
 			}),
 			"0u",
+			"Member Versus cumulative flat-unit profit and loss curve",
 		),
 	}
 }

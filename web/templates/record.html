@@ -113,42 +113,7 @@
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>House</span>
             </div>
           </div>
-          <svg
-            viewBox="{{.VersusTrendChart.ViewBox}}"
-            class="w-full h-auto overflow-visible"
-            role="img"
-            aria-label="Versus cumulative Club versus House score curve"
-          >
-            {{if .VersusTrendChart.HasZeroLine}}
-              <line x1="36" y1="{{.VersusTrendChart.ZeroY}}" x2="308" y2="{{.VersusTrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-              <text x="32" y="{{.VersusTrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.VersusTrendChart.ZeroLabel}}</text>
-            {{end}}
-            <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.VersusTrendChart.YMaxLabel}}</text>
-            <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.VersusTrendChart.YMinLabel}}</text>
-            <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.VersusTrendChart.StartLabel}}</text>
-            <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.VersusTrendChart.EndLabel}}</text>
-            {{if .VersusTrendChart.AreaPathD}}
-              <path d="{{.VersusTrendChart.AreaPathD}}" class="fill-accent/15" />
-            {{end}}
-            {{if .VersusTrendChart.PathD}}
-              <path d="{{.VersusTrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            {{end}}
-            {{range .VersusTrendChart.Points}}
-              <g
-                tabindex="0"
-                role="button"
-                aria-label="{{.Title}}: {{.Subtitle}}"
-                data-chart-point
-                data-title="{{.Title}}"
-                data-subtitle="{{.Subtitle}}"
-                data-href="{{.Href}}"
-                class="cursor-pointer focus:outline-none"
-              >
-                <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-                <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-              </g>
-            {{end}}
-          </svg>
+          {{template "record-curve-svg" .VersusTrendChart}}
           <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
         </div>
       {{end}}
@@ -347,42 +312,7 @@
               <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>&lt;50%</span>
             </div>
           </div>
-          <svg
-            viewBox="{{.PickEmTrendChart.ViewBox}}"
-            class="w-full h-auto overflow-visible"
-            role="img"
-            aria-label="Pick-Em weekly group win percentage curve"
-          >
-            {{if .PickEmTrendChart.HasZeroLine}}
-              <line x1="36" y1="{{.PickEmTrendChart.ZeroY}}" x2="308" y2="{{.PickEmTrendChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-              <text x="32" y="{{.PickEmTrendChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.PickEmTrendChart.ZeroLabel}}</text>
-            {{end}}
-            <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.PickEmTrendChart.YMaxLabel}}</text>
-            <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.PickEmTrendChart.YMinLabel}}</text>
-            <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.PickEmTrendChart.StartLabel}}</text>
-            <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.PickEmTrendChart.EndLabel}}</text>
-            {{if .PickEmTrendChart.AreaPathD}}
-              <path d="{{.PickEmTrendChart.AreaPathD}}" class="fill-accent/15" />
-            {{end}}
-            {{if .PickEmTrendChart.PathD}}
-              <path d="{{.PickEmTrendChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            {{end}}
-            {{range .PickEmTrendChart.Points}}
-              <g
-                tabindex="0"
-                role="button"
-                aria-label="{{.Title}}: {{.Subtitle}}"
-                data-chart-point
-                data-title="{{.Title}}"
-                data-subtitle="{{.Subtitle}}"
-                data-href="{{.Href}}"
-                class="cursor-pointer focus:outline-none"
-              >
-                <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-                <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-              </g>
-            {{end}}
-          </svg>
+          {{template "record-curve-svg" .PickEmTrendChart}}
           <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
         </div>
       {{end}}
@@ -550,42 +480,7 @@
             <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>Donation</span>
           </div>
         </div>
-        <svg
-          viewBox="{{.UnitsCurveChart.ViewBox}}"
-          class="w-full h-auto overflow-visible"
-          role="img"
-          aria-label="Season cumulative Units P/L curve"
-        >
-          {{if .UnitsCurveChart.HasZeroLine}}
-            <line x1="36" y1="{{.UnitsCurveChart.ZeroY}}" x2="308" y2="{{.UnitsCurveChart.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-            <text x="32" y="{{.UnitsCurveChart.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">0u</text>
-          {{end}}
-          <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.UnitsCurveChart.YMaxLabel}}</text>
-          <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.UnitsCurveChart.YMinLabel}}</text>
-          <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.UnitsCurveChart.StartLabel}}</text>
-          <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.UnitsCurveChart.EndLabel}}</text>
-          {{if .UnitsCurveChart.AreaPathD}}
-            <path d="{{.UnitsCurveChart.AreaPathD}}" class="fill-accent/15" />
-          {{end}}
-          {{if .UnitsCurveChart.PathD}}
-            <path d="{{.UnitsCurveChart.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          {{end}}
-          {{range .UnitsCurveChart.Points}}
-            <g
-              tabindex="0"
-              role="button"
-              aria-label="{{.Title}}: {{.Subtitle}}"
-              data-chart-point
-              data-title="{{.Title}}"
-              data-subtitle="{{.Subtitle}}"
-              data-href="{{.Href}}"
-              class="cursor-pointer focus:outline-none"
-            >
-              <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-              <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-            </g>
-          {{end}}
-        </svg>
+        {{template "record-curve-svg" .UnitsCurveChart}}
         <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
       </div>
     {{end}}
@@ -652,7 +547,7 @@
                   <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
                   <circle cx="{{.X}}" cy="{{.Y}}" r="5" class="{{.DotClass}}" stroke-width="1.5" />
                   {{if .Label}}
-                    <text x="{{.LabelX}}" y="{{.LabelY}}" dy="-7" text-anchor="middle" class="fill-ink text-[8px] font-mono font-semibold">{{.Label}}</text>
+                    <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle" class="fill-ink text-[8px] font-mono font-semibold">{{.Label}}</text>
                   {{end}}
                 </g>
               {{end}}

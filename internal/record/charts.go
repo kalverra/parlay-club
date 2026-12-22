@@ -146,7 +146,7 @@ func BuildUnitsCurve(entries []SlipEntry) CurveChart {
 
 		points[i] = ChartPoint{
 			Tone:     processOutcomeTone(e.ProcessOutcome.Key),
-			Title:    slipChartTitle(e),
+			Title:    formatWeekAndName(e.Week, e.Slip.Name, e.Slip.ID),
 			Subtitle: unitsCurveSubtitle(e, cum),
 			Href:     fmt.Sprintf("/slips/%d", e.Slip.ID),
 		}
@@ -604,7 +604,7 @@ func BuildProcessMatrix(entries []SlipEntry) MatrixChart {
 			X:        roundCoord(pos.x),
 			Y:        roundCoord(pos.y),
 			Tone:     processOutcomeTone(it.outcome.Key),
-			Title:    slipChartTitle(it.entry),
+			Title:    formatWeekAndName(it.entry.Week, it.entry.Slip.Name, it.entry.Slip.ID),
 			Subtitle: matrixSubtitle(it.entry, int(math.Round(it.score)), it.outcome),
 			Href:     fmt.Sprintf("/slips/%d", it.entry.Slip.ID),
 		})
@@ -883,13 +883,7 @@ func filterAndSortSlipEntries(entries []SlipEntry) []SlipEntry {
 		out = append(out, e)
 	}
 	slices.SortFunc(out, func(a, b SlipEntry) int {
-		if c := cmp.Compare(a.Week.Season, b.Week.Season); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.Week.SeasonType, b.Week.SeasonType); c != 0 {
-			return c
-		}
-		if c := cmp.Compare(a.Week.WeekNum, b.Week.WeekNum); c != 0 {
+		if c := compareChartWeeksAsc(a.Week, b.Week); c != 0 {
 			return c
 		}
 		if c := a.Slip.CreatedAt.Compare(b.Slip.CreatedAt); c != 0 {
@@ -1041,21 +1035,6 @@ func processOutcomeTone(key string) string {
 	default:
 		return "neutral"
 	}
-}
-
-func slipChartTitle(e SlipEntry) string {
-	wk := weekLabel(e.Week)
-	name := strings.TrimSpace(e.Slip.Name)
-	if wk != "" && name != "" {
-		return wk + " · " + name
-	}
-	if name != "" {
-		return name
-	}
-	if wk != "" {
-		return wk
-	}
-	return fmt.Sprintf("Slip #%d", e.Slip.ID)
 }
 
 func unitsCurveSubtitle(e SlipEntry, cum float64) string {

@@ -6693,3 +6693,42 @@
 </div>
 {{- end -}}
 {{end}}
+
+{{define "record-curve-svg"}}
+<svg
+  viewBox="{{.ViewBox}}"
+  class="w-full h-auto overflow-visible"
+  role="img"
+  aria-label="{{.AriaLabel}}"
+>
+  {{if .HasZeroLine}}
+    <line x1="36" y1="{{.ZeroY}}" x2="308" y2="{{.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+    <text x="32" y="{{.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.ZeroLabel}}</text>
+  {{end}}
+  <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.YMaxLabel}}</text>
+  <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.YMinLabel}}</text>
+  <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.StartLabel}}</text>
+  <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.EndLabel}}</text>
+  {{if .AreaPathD}}
+    <path d="{{.AreaPathD}}" class="fill-accent/15" />
+  {{end}}
+  {{if .PathD}}
+    <path d="{{.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  {{end}}
+  {{range .Points}}
+    <g
+      tabindex="0"
+      role="button"
+      aria-label="{{.Title}}: {{.Subtitle}}"
+      data-chart-point
+      data-title="{{.Title}}"
+      data-subtitle="{{.Subtitle}}"
+      data-href="{{.Href}}"
+      class="cursor-pointer focus:outline-none"
+    >
+      <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+      <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
+    </g>
+  {{end}}
+</svg>
+{{end}}
