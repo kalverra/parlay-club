@@ -62,12 +62,14 @@ func (r SeasonReport) UserByID(userID int64) (db.User, bool) {
 	return u, ok
 }
 
-// SlipEntry is one graded slip in a season report with its replay grade and
-// Process vs. Outcome classification.
+// SlipEntry is one graded slip in a season report with its replay grade,
+// score, unit P/L, and Process vs. Outcome classification.
 type SlipEntry struct {
 	Slip           db.Slip
 	Week           db.Week
 	ParlayGrade    string
+	ParlayScore    int
+	UnitsPL        float64
 	ProcessOutcome analyzer.ProcessOutcome
 }
 
@@ -491,11 +493,14 @@ func buildSeasonEntries(
 	// GradedSlipsForGroupSeason returns oldest first; iterate in reverse for newest first.
 	for _, gs := range slices.Backward(slips) {
 		slipGrade := grades.Slips[gs.Slip.ID]
+		parlayScore := grades.SlipSummaries[gs.Slip.ID].ParlayScore
 		outcome := analyzer.ClassifyProcessResult(slipGrade, gs.Slip.Result)
 		entries = append(entries, SlipEntry{
 			Slip:           gs.Slip,
 			Week:           gs.Week,
 			ParlayGrade:    slipGrade,
+			ParlayScore:    parlayScore,
+			UnitsPL:        slipUnitsPL(gs.Slip.Result, recLegsBySlip[gs.Slip.ID]),
 			ProcessOutcome: outcome,
 		})
 
