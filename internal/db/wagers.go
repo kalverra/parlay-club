@@ -148,16 +148,26 @@ func (s *Store) WagersForSlips(ctx context.Context, slipIDs []int64) (map[int64]
 	return out, nil
 }
 
-// WagersForGroupSeason returns every logged wager on slips in groupID during
-// season, ordered by slip ID and user ID.
+// WagersForGroupSeason returns every logged wager on Co-Op slips in groupID
+// during season, ordered by slip ID and user ID.
 func (s *Store) WagersForGroupSeason(ctx context.Context, groupID int64, season int) ([]Wager, error) {
+	return s.wagersForGroupSeason(ctx, groupID, season, SlipModeCoOp)
+}
+
+// VersusWagersForGroupSeason returns every logged wager on Versus slips in
+// groupID during season, ordered by slip ID and user ID.
+func (s *Store) VersusWagersForGroupSeason(ctx context.Context, groupID int64, season int) ([]Wager, error) {
+	return s.wagersForGroupSeason(ctx, groupID, season, SlipModeVersus)
+}
+
+func (s *Store) wagersForGroupSeason(ctx context.Context, groupID int64, season int, mode SlipMode) ([]Wager, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT w.slip_id, w.user_id, w.book, w.stake, w.odds, w.boost_pct, w.protection_fee_pct
 		FROM wagers w
 		JOIN slips s ON s.id = w.slip_id
 		JOIN weeks wk ON wk.id = s.week_id
-		WHERE s.group_id = ? AND wk.season = ?
-		ORDER BY w.slip_id, w.user_id`, groupID, season)
+		WHERE s.group_id = ? AND wk.season = ? AND s.mode = ?
+		ORDER BY w.slip_id, w.user_id`, groupID, season, string(mode))
 	if err != nil {
 		return nil, fmt.Errorf("list wagers for group %d season %d: %w", groupID, season, err)
 	}

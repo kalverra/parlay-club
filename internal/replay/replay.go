@@ -205,6 +205,9 @@ func loadWeekSlips(
 	var slips []ReplayedSlip
 	for _, row := range rows {
 		slip := row.Slip
+		if slip.Mode.IsVersus() {
+			continue
+		}
 		dbLegs := row.Legs
 
 		replayedLegs := make([]ReplayedLeg, 0, len(dbLegs))

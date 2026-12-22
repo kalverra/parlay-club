@@ -155,6 +155,55 @@ func (s *Service) LoadSeason(ctx context.Context, groupID int64, requestedSeason
 	}, nil
 }
 
+// LoadVersusSeason resolves the target season and loads a group's Versus
+// Record Book and per-member Versus match history.
+func (s *Service) LoadVersusSeason(
+	ctx context.Context,
+	groupID int64,
+	requestedSeason int,
+) (VersusSeasonReport, error) {
+	allSeasons, err := s.store.VersusSeasonsForGroup(ctx, groupID)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	gradedSeasons, err := s.store.GradedVersusSeasonsForGroup(ctx, groupID)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+
+	season, err := s.resolveSeason(ctx, requestedSeason, allSeasons, gradedSeasons)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+
+	slipsList, err := s.store.GradedVersusSlipsForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	legs, err := s.store.GradedVersusLegsForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	users, err := s.store.VersusRecordUsersForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	wagers, err := s.store.VersusWagersForGroupSeason(ctx, groupID, season)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+
+	book, memberMatches := BuildVersus(season, slipsList, legs, users, wagers)
+	return VersusSeasonReport{
+		Season:        season,
+		AllSeasons:    allSeasons,
+		Users:         users,
+		Book:          book,
+		memberMatches: memberMatches,
+		usersByID:     indexUsers(users),
+	}, nil
+}
+
 // LoadPickEmSeason resolves the target season and loads a group's Pick-Em
 // Record Book using a single batched user query.
 func (s *Service) LoadPickEmSeason(

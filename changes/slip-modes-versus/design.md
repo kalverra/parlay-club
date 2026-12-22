@@ -468,7 +468,7 @@ Record Book UI.)
 Risk: medium (Touches Record Book queries, replay caching, and group overview snapshots; mixed Co-Op + Versus tests
 verify strict metric isolation and exact House/crown/unit math.)
 
-- [ ] Isolate Co-Op Record Book queries (`mode = 'coop'`) in `internal/db/record.go`, `internal/db/wagers.go`, and
+- [x] Isolate Co-Op Record Book queries (`mode = 'coop'`) in `internal/db/record.go`, `internal/db/wagers.go`, and
       `internal/replay/replay.go`, add Versus Record Book queries, and implement pure `record.BuildVersus` plus
       `record.Service.LoadVersusSeason` in `internal/record/versus.go` and `internal/record/service.go`, with mixed-mode
       isolation tests.

@@ -16,28 +16,40 @@ type GradedSlip struct {
 	Week Week
 }
 
-// Seasons returns every NFL season that has at least one slip across all
+// Seasons returns every NFL season that has at least one Co-Op slip across all
 // groups, newest first.
 func (s *Store) Seasons(ctx context.Context) ([]int, error) {
-	return s.seasons(ctx, 0, false)
+	return s.seasons(ctx, 0, false, SlipModeCoOp)
 }
 
-// GradedSeasons returns every NFL season that has at least one GRADED slip
-// across all groups, newest first.
+// GradedSeasons returns every NFL season that has at least one GRADED Co-Op
+// slip across all groups, newest first.
 func (s *Store) GradedSeasons(ctx context.Context) ([]int, error) {
-	return s.seasons(ctx, 0, true)
+	return s.seasons(ctx, 0, true, SlipModeCoOp)
 }
 
-// SeasonsForGroup returns every NFL season that has at least one slip in
+// SeasonsForGroup returns every NFL season that has at least one Co-Op slip in
 // groupID, newest first.
 func (s *Store) SeasonsForGroup(ctx context.Context, groupID int64) ([]int, error) {
-	return s.seasons(ctx, groupID, false)
+	return s.seasons(ctx, groupID, false, SlipModeCoOp)
 }
 
 // GradedSeasonsForGroup returns every NFL season that has at least one GRADED
-// slip in groupID, newest first.
+// Co-Op slip in groupID, newest first.
 func (s *Store) GradedSeasonsForGroup(ctx context.Context, groupID int64) ([]int, error) {
-	return s.seasons(ctx, groupID, true)
+	return s.seasons(ctx, groupID, true, SlipModeCoOp)
+}
+
+// VersusSeasonsForGroup returns every NFL season that has at least one Versus
+// slip in groupID, newest first.
+func (s *Store) VersusSeasonsForGroup(ctx context.Context, groupID int64) ([]int, error) {
+	return s.seasons(ctx, groupID, false, SlipModeVersus)
+}
+
+// GradedVersusSeasonsForGroup returns every NFL season that has at least one
+// GRADED Versus slip in groupID, newest first.
+func (s *Store) GradedVersusSeasonsForGroup(ctx context.Context, groupID int64) ([]int, error) {
+	return s.seasons(ctx, groupID, true, SlipModeVersus)
 }
 
 // FinalSeasons returns every NFL season that has at least one FINAL game,
@@ -69,13 +81,13 @@ func (s *Store) FinalSeasons(ctx context.Context) ([]int, error) {
 	return seasons, nil
 }
 
-func (s *Store) seasons(ctx context.Context, groupID int64, gradedOnly bool) ([]int, error) {
+func (s *Store) seasons(ctx context.Context, groupID int64, gradedOnly bool, mode SlipMode) ([]int, error) {
 	query := `
 		SELECT DISTINCT wk.season
 		FROM slips s
 		JOIN weeks wk ON wk.id = s.week_id`
-	var clauses []string
-	var args []any
+	clauses := []string{"s.mode = ?"}
+	args := []any{string(mode)}
 	if groupID > 0 {
 		clauses = append(clauses, "s.group_id = ?")
 		args = append(args, groupID)
@@ -84,9 +96,7 @@ func (s *Store) seasons(ctx context.Context, groupID int64, gradedOnly bool) ([]
 		clauses = append(clauses, "s.status = ?")
 		args = append(args, string(SlipGraded))
 	}
-	if len(clauses) > 0 {
-		query += "\n\t\tWHERE " + strings.Join(clauses, " AND ")
-	}
+	query += "\n\t\tWHERE " + strings.Join(clauses, " AND ")
 	query += " ORDER BY wk.season DESC"
 
 	rows, err := s.readConn().QueryContext(ctx, query, args...)
@@ -109,17 +119,32 @@ func (s *Store) seasons(ctx context.Context, groupID int64, gradedOnly bool) ([]
 	return seasons, nil
 }
 
-// GradedSlipsForGroupSeason returns every GRADED slip in groupID for season,
-// ordered chronologically by week, creation time, and slip ID.
+// GradedSlipsForGroupSeason returns every GRADED Co-Op slip in groupID for
+// season, ordered chronologically by week, creation time, and slip ID.
 func (s *Store) GradedSlipsForGroupSeason(ctx context.Context, groupID int64, season int) ([]GradedSlip, error) {
+	return s.gradedSlipsForGroupSeason(ctx, groupID, season, SlipModeCoOp)
+}
+
+// GradedVersusSlipsForGroupSeason returns every GRADED Versus slip in groupID
+// for season, ordered chronologically by week, creation time, and slip ID.
+func (s *Store) GradedVersusSlipsForGroupSeason(ctx context.Context, groupID int64, season int) ([]GradedSlip, error) {
+	return s.gradedSlipsForGroupSeason(ctx, groupID, season, SlipModeVersus)
+}
+
+func (s *Store) gradedSlipsForGroupSeason(
+	ctx context.Context,
+	groupID int64,
+	season int,
+	mode SlipMode,
+) ([]GradedSlip, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT `+prefixedSlipColumns("s")+`,
 			wk.id, wk.season, wk.season_type, wk.week_num
 		FROM slips s
 		JOIN weeks wk ON wk.id = s.week_id
-		WHERE s.group_id = ? AND wk.season = ? AND s.status = ?
+		WHERE s.group_id = ? AND wk.season = ? AND s.status = ? AND s.mode = ?
 		ORDER BY wk.season ASC, wk.season_type ASC, wk.week_num ASC, s.created_at ASC, s.id ASC`,
-		groupID, season, string(SlipGraded))
+		groupID, season, string(SlipGraded), string(mode))
 	if err != nil {
 		return nil, fmt.Errorf("list graded slips for group %d season %d: %w", groupID, season, err)
 	}
@@ -139,17 +164,32 @@ func (s *Store) GradedSlipsForGroupSeason(ctx context.Context, groupID int64, se
 	return out, nil
 }
 
-// GradedLegsForGroupSeason returns every leg on GRADED slips in groupID for
-// season, ordered by slip ID and leg ID.
+// GradedLegsForGroupSeason returns every leg on GRADED Co-Op slips in groupID
+// for season, ordered by slip ID and leg ID.
 func (s *Store) GradedLegsForGroupSeason(ctx context.Context, groupID int64, season int) ([]Leg, error) {
+	return s.gradedLegsForGroupSeason(ctx, groupID, season, SlipModeCoOp)
+}
+
+// GradedVersusLegsForGroupSeason returns every leg on GRADED Versus slips in
+// groupID for season, ordered by slip ID and leg ID.
+func (s *Store) GradedVersusLegsForGroupSeason(ctx context.Context, groupID int64, season int) ([]Leg, error) {
+	return s.gradedLegsForGroupSeason(ctx, groupID, season, SlipModeVersus)
+}
+
+func (s *Store) gradedLegsForGroupSeason(
+	ctx context.Context,
+	groupID int64,
+	season int,
+	mode SlipMode,
+) ([]Leg, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT `+prefixedLegColumns("l")+`
 		FROM legs l
 		JOIN slips s ON s.id = l.slip_id
 		JOIN weeks wk ON wk.id = s.week_id
-		WHERE s.group_id = ? AND wk.season = ? AND s.status = ?
+		WHERE s.group_id = ? AND wk.season = ? AND s.status = ? AND s.mode = ?
 		ORDER BY l.slip_id ASC, l.id ASC`,
-		groupID, season, string(SlipGraded))
+		groupID, season, string(SlipGraded), string(mode))
 	if err != nil {
 		return nil, fmt.Errorf("list graded legs for group %d season %d: %w", groupID, season, err)
 	}
@@ -170,7 +210,7 @@ func (s *Store) GradedLegsForGroupSeason(ctx context.Context, groupID int64, sea
 }
 
 // VotesForGroupSeason returns the net vote tally (sum of +1/-1 votes) per
-// leg ID for every leg on a GRADED slip in groupID during season.
+// leg ID for every leg on a GRADED Co-Op slip in groupID during season.
 func (s *Store) VotesForGroupSeason(ctx context.Context, groupID int64, season int) (map[int64]int, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT v.leg_id, COALESCE(SUM(v.value), 0)
@@ -178,9 +218,9 @@ func (s *Store) VotesForGroupSeason(ctx context.Context, groupID int64, season i
 		JOIN legs l ON l.id = v.leg_id
 		JOIN slips s ON s.id = l.slip_id
 		JOIN weeks wk ON wk.id = s.week_id
-		WHERE s.group_id = ? AND wk.season = ? AND s.status = ?
+		WHERE s.group_id = ? AND wk.season = ? AND s.status = ? AND s.mode = ?
 		GROUP BY v.leg_id`,
-		groupID, season, string(SlipGraded))
+		groupID, season, string(SlipGraded), string(SlipModeCoOp))
 	if err != nil {
 		return nil, fmt.Errorf("sum votes for group %d season %d: %w", groupID, season, err)
 	}
@@ -202,8 +242,24 @@ func (s *Store) VotesForGroupSeason(ctx context.Context, groupID int64, season i
 }
 
 // RecordUsersForGroupSeason returns every user who is a member of groupID or
-// who authored a leg on a GRADED slip in groupID during season.
+// who authored a leg on a GRADED Co-Op slip in groupID during season.
 func (s *Store) RecordUsersForGroupSeason(ctx context.Context, groupID int64, season int) ([]User, error) {
+	return s.recordUsersForGroupSeason(ctx, groupID, season, SlipModeCoOp)
+}
+
+// VersusRecordUsersForGroupSeason returns every user who is a member of
+// groupID or who authored a leg on a GRADED Versus slip in groupID during
+// season.
+func (s *Store) VersusRecordUsersForGroupSeason(ctx context.Context, groupID int64, season int) ([]User, error) {
+	return s.recordUsersForGroupSeason(ctx, groupID, season, SlipModeVersus)
+}
+
+func (s *Store) recordUsersForGroupSeason(
+	ctx context.Context,
+	groupID int64,
+	season int,
+	mode SlipMode,
+) ([]User, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url
 		FROM users u
@@ -214,10 +270,10 @@ func (s *Store) RecordUsersForGroupSeason(ctx context.Context, groupID int64, se
 			FROM legs l
 			JOIN slips s ON s.id = l.slip_id
 			JOIN weeks wk ON wk.id = s.week_id
-			WHERE s.group_id = ? AND wk.season = ? AND s.status = ?
+			WHERE s.group_id = ? AND wk.season = ? AND s.status = ? AND s.mode = ?
 		)
 		ORDER BY u.id`,
-		groupID, groupID, season, string(SlipGraded))
+		groupID, groupID, season, string(SlipGraded), string(mode))
 	if err != nil {
 		return nil, fmt.Errorf("list record users for group %d season %d: %w", groupID, season, err)
 	}
