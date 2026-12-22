@@ -486,9 +486,6 @@ func applySlipSettings(
 		if err := tx.DeleteUserVotesForSlip(ctx, slipID, userID); err != nil {
 			return db.Slip{}, err
 		}
-		if err := tx.DeleteUserRiskVotesForSlip(ctx, slipID, userID); err != nil {
-			return db.Slip{}, err
-		}
 		if err := tx.RemoveSlipMember(ctx, slipID, userID); err != nil {
 			return db.Slip{}, err
 		}

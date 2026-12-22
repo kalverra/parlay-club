@@ -337,9 +337,8 @@ func TestUpdateSlipSettings(t *testing.T) {
 	// Ada adds one leg on f.upcoming (Sunday).
 	adaLeg := addLeg(t, f.store, f.slip, f.ada, &f.upcoming, "Bills -3.5")
 
-	// Sam votes on Ada's leg and sets a risk vote before being removed.
+	// Sam votes on Ada's leg before being removed.
 	require.NoError(t, f.service.Vote(ctx, f.sam.ID, adaLeg.ID, 1))
-	require.NoError(t, f.service.SetRiskVote(ctx, f.sam.ID, f.slip.ID, "safe"))
 	f.clearHistory(t)
 
 	// Add a second leg for Ada to test ErrLegsPerMemberTooLow when lowering from 2 to 1.
@@ -417,10 +416,6 @@ func TestUpdateSlipSettings(t *testing.T) {
 	require.Len(t, members, 2)
 	assert.Equal(t, f.ada.ID, members[0].User.ID)
 	assert.Equal(t, f.kim.ID, members[1].User.ID)
-
-	riskSummary, err := f.store.RiskVotesForSlip(ctx, f.slip.ID)
-	require.NoError(t, err)
-	assert.Empty(t, riskSummary)
 
 	// Locked slip rejects UpdateSlipSettings.
 	require.NoError(t, f.store.SetSlipStatus(ctx, f.slip.ID, db.SlipLocked))

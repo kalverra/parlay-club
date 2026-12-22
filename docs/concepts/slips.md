@@ -40,14 +40,14 @@ book with their own stake, and no money passes through the app.
 the compact wrapping tag strip for **Parlay grade**, **Sweat pacing**, and **Construction review** flags above the
 legs), members and legs, and activity. Graded slips place the same compact tag strip below the legs. Pre-kickoff locked
 slips (`export` step) omit the banner and use one hairline-divided ticket card inside `#slip-panel`—header (title,
-status, scope badge, optional risk-vibe chip, `N legs · M members`, Share, overflow menu for Reopen, single-slip
-`+ New slip`, and Manage), summary strip (combined odds plus the same shared compact tag strip), game-grouped legs with
-inline drift pills (↑/↓) and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills),
-and the `#slip-export` footer. `OPEN` and pre-kickoff `LOCKED` slips with priced legs add the **Hit chance × Price tag**
-quadrant card (numbered dots, compounding strip, takeaway) plus matching numbered badges and per-leg **Hit** /
-**Payout** bars on multi-leg slips; live and settled slips omit them. `<dialog id="wager-dialog">` holds **My wager**
-(`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and Price pill with
-in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** flags (see
+status, scope badge, `N legs · M members`, Share, overflow menu for Reopen, single-slip `+ New slip`, and Manage),
+summary strip (combined odds plus the same shared compact tag strip), game-grouped legs with inline drift pills (↑/↓)
+and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills), and the `#slip-export`
+footer. `OPEN` and pre-kickoff `LOCKED` slips with priced legs add the **Hit chance × Price tag** quadrant card
+(numbered dots, compounding strip, takeaway) plus matching numbered badges and per-leg **Hit** / **Payout** bars on
+multi-leg slips; live and settled slips omit them. `<dialog id="wager-dialog">` holds **My wager** (`slip-wager`)
+outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and Price pill with in-place receipts;
+`analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** flags (see
 [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
 switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
 switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
@@ -59,13 +59,12 @@ When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on t
 cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
 2 clean combos in Auto mode (cross-game on multi-game slates). Once any leg is on the slip in Auto, it retitles to
 **"Best fits for this slip"**, scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates,
-cross-game legs rank ahead of same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle and
-an
-**Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via `GET /slips/{id}/highlights?risk=&legs=`
-(see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a target leg count (2–6) calls
-`board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on the slip, adding only the
-missing legs via `POST /slips/{id}/legs/batch`. Auto balanced mode hides when empty, non-default risk modes or target
-leg counts show an empty-mode note, and the strip hides once picking finishes.
+cross-game legs rank ahead of same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle
+(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via
+`GET /slips/{id}/highlights?risk=&legs=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a
+target leg count (2–6) calls `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on
+the slip, adding only the missing legs via `POST /slips/{id}/legs/batch`. Auto balanced mode hides when empty,
+non-default risk modes or target leg counts show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -82,15 +81,15 @@ result. The hub banner and each group card read its label, so the two always agr
 | `live`     | The slip is `LOCKED` and at least one leg's game started.  | Live               | Track live progress on the slip.                    |
 | `done`     | The slip is `GRADED`.                                      | Won, Lost, or Push | None.                                               |
 
-A finalized (`LOCKED`), non-graded slip moves from `export` to `live` when at least one leg references a live, final, or
-at/past-kickoff game in its scope; pre-kickoff and unlinked-only slips stay in `export`.
+A finalized (LOCKED), non-graded slip moves from export to live when at least one leg references a live, final, or
+at/past-kickoff game in its scope; pre-kickoff and unlinked-only slips stay in export.
 
 The deadline is the earliest game in the slip's slate scope whose kickoff is still ahead of `now`. It renders as
 `Picks close for BUF @ MIA at <time>`, and `app.js` formats the time in the reader's zone. Scoping isolates deadlines: a
 Thursday slip's deadline is Thursday kickoff, while a Sunday Main slip ignores Thursday kickoffs and sets its deadline
 to the earliest Sunday game. A past week or a scope with no games left has no deadline. Reopening a finalized slip
-(`POST /slips/{id}/reopen`) sets it back to `OPEN`, so members can edit picks; if everyone still has every leg, the
-banner shows `Ready to finalize`.
+(`POST /slips/{id}/reopen`) sets it back to OPEN, so members can edit picks; if everyone still has every leg, the banner
+shows Ready to finalize.
 
 `closed` is the empty state when picking ends before the slip could be finalized. `slips.NextStep` evaluates games
 within the slip's slate scope. A Thursday slip closes when Thursday kicks off without full picks, even while Sunday
@@ -441,14 +440,6 @@ market drift. `DeleteLeg` clears them by cascade, and `RemoveMember` deletes the
 the slip in its own transaction, so the tally drops with them and rejoining starts clean. Votes are kept after the week
 for the Record Book.
 
-Members on an open slip can also vote on the group's risk posture (**Safe**, **Balanced**, or **Longshot**) in the
-**Slip risk vibe** bar above the highlights strip. Risk votes record or clear the member's preference, enforce
-membership and open status, skip no-op repeats, and publish live slip updates without an activity entry. Plurality wins
-(breaking ties toward Balanced, then Safe over Longshot; unvoted slips default to Balanced), setting the default mode
-for slip and game highlights unless an explicit risk query parameter overrides it locally. Locked and graded slips
-freeze the final tally read-only; on pre-kickoff locked slips, a voted result folds into a compact header badge and is
-omitted when unvoted.
-
 ## Research
 
 Research (`GET /research`) is a primary tab: a slate-wide explorer of every cached bet this week in a two-tier flow,
@@ -659,7 +650,6 @@ The service returns typed errors so handlers can answer with a 422 and a short m
 | `ErrOwnVote`             | The actor votes on their own leg.                         | you can't vote on your own pick               |
 | `ErrVotesClosed`         | A vote after the slip left `OPEN`.                        | votes closed once the slip was finalized      |
 | `ErrVoteInvalid`         | A value other than up, down, or clear.                    | vote must be up, down, or clear               |
-| `ErrInvalidRiskMode`     | A risk vote other than safe, balanced, longshot, or clear. | risk mode must be safe, balanced, longshot, or clear |
 | `ErrWagerStakeInvalid`   | Wager stake is not positive or finite.          | stake must be greater than $0            |
 | `ErrWagerOddsInvalid`    | Wager odds are 0 or between -99 and 99.         | odds must be -100 or lower, or +100 or higher |
 | `ErrWagerBoostInvalid`   | Wager boost is negative or non-finite.          | boost can't be negative                  |

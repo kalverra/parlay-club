@@ -5337,13 +5337,12 @@ func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {
 	assert.NotContains(t, body, "Full board")
 }
 
-func TestPickBoardGameDetailInheritsSlipRiskVote(t *testing.T) {
+func TestPickBoardGameDetailDefaultsToBalancedRisk(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
 	seedAGradeBoardForHubTest(t, fixture, game)
-	require.NoError(t, fixture.store.SetSlipRiskVote(t.Context(), fixture.slip.ID, fixture.user.ID, "safe"))
 
 	rec := httptest.NewRecorder()
 	path := fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, url.QueryEscape(game.ID))
@@ -5353,7 +5352,7 @@ func TestPickBoardGameDetailInheritsSlipRiskVote(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, `id="game-highlights"`)
-	assert.Contains(t, body, `data-risk-active="safe"`)
+	assert.Contains(t, body, `data-risk-active="balanced"`)
 }
 
 func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T) {

@@ -1009,11 +1009,6 @@ func (h *slipHandlers) buildPickDetail(
 	)
 	detail.CanRefresh = slip.Status == db.SlipOpen
 	riskMode := board.RiskBalanced
-	if h.deps.Store != nil {
-		if riskVotes, err := h.deps.Store.RiskVotesForSlip(ctx, slip.ID); err == nil {
-			riskMode = slips.ResolveRiskPosture(riskVotes).Mode
-		}
-	}
 	detail.Highlights = gameHighlightsView(
 		slip,
 		game.ID,

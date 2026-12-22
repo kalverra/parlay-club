@@ -3876,41 +3876,44 @@ func TestSlipSlumpNudge(t *testing.T) {
 	})
 }
 
-func TestSlipRiskVoteAndHighlightsDefault(t *testing.T) {
+func TestSlipRiskVoteRemovedAndHighlightsDefaultToBalanced(t *testing.T) {
 	t.Parallel()
 
-	t.Run("vote updates panel, toggles off on repeat click, and defaults highlights", func(t *testing.T) {
+	t.Run("risk-vote endpoint is gone and highlights default to balanced", func(t *testing.T) {
 		t.Parallel()
 
 		fixture := newSlipFixture(t, 2)
 		game := addGame(t, fixture, gameKickoff())
 		seedAGradeBoardForHubTest(t, fixture, game)
 
-		postVote := func(mode string) *httptest.ResponseRecorder {
-			form := url.Values{"risk_mode": {mode}}
-			req := httptest.NewRequestWithContext(
-				t.Context(),
-				http.MethodPost,
-				fmt.Sprintf("/slips/%d/risk-vote", fixture.slip.ID),
-				strings.NewReader(form.Encode()),
-			)
-			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			rec := httptest.NewRecorder()
-			fixture.handler.ServeHTTP(rec, req)
-			return rec
-		}
+		// Route is removed.
+		form := url.Values{"risk_mode": {"safe"}}
+		voteReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodPost,
+			fmt.Sprintf("/slips/%d/risk-vote", fixture.slip.ID),
+			strings.NewReader(form.Encode()),
+		)
+		voteReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		voteRec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(voteRec, voteReq)
+		assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, voteRec.Code)
 
-		// Vote Safe -> resolves to Safe and marks viewer's vote.
-		voteResp := postVote("safe")
-		require.Equal(t, http.StatusOK, voteResp.Code, voteResp.Body.String())
-		voteBody := voteResp.Body.String()
-		assert.Contains(t, voteBody, `id="slip-panel"`)
-		assert.Contains(t, voteBody, `data-risk-vote`)
-		assert.Contains(t, voteBody, `data-risk-resolved="safe"`)
-		assert.Contains(t, voteBody, `Group: <strong class="font-semibold text-ink">Safe</strong>`)
-		assert.Contains(t, voteBody, `aria-pressed="true"`)
+		// Open slip panel renders no risk-vibe UI.
+		panelReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
+			nil,
+		)
+		panelRec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(panelRec, panelReq)
+		require.Equal(t, http.StatusOK, panelRec.Code, panelRec.Body.String())
+		assert.NotContains(t, panelRec.Body.String(), `data-risk-vote`)
+		assert.NotContains(t, panelRec.Body.String(), `Slip risk vibe`)
+		assert.NotContains(t, panelRec.Body.String(), `/risk-vote`)
 
-		// Highlights without ?risk= use the group's voted Safe posture.
+		// Highlights without ?risk= default to balanced.
 		hlReq := httptest.NewRequestWithContext(
 			t.Context(),
 			http.MethodGet,
@@ -3920,39 +3923,28 @@ func TestSlipRiskVoteAndHighlightsDefault(t *testing.T) {
 		hlRec := httptest.NewRecorder()
 		fixture.handler.ServeHTTP(hlRec, hlReq)
 		require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
-		assert.Contains(t, hlRec.Body.String(), `data-risk-active="safe"`)
+		assert.Contains(t, hlRec.Body.String(), `data-risk-active="balanced"`)
 
-		// Explicit ?risk=longshot overrides locally without changing the DB vote.
-		overrideReq := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/highlights?risk=longshot", fixture.slip.ID),
-			nil,
-		)
-		overrideRec := httptest.NewRecorder()
-		fixture.handler.ServeHTTP(overrideRec, overrideReq)
-		require.Equal(t, http.StatusOK, overrideRec.Code, overrideRec.Body.String())
-		assert.Contains(t, overrideRec.Body.String(), `data-risk-active="longshot"`)
-
-		// Repeat Safe vote toggles it off and reverts default to Balanced.
-		clearResp := postVote("safe")
-		require.Equal(t, http.StatusOK, clearResp.Code, clearResp.Body.String())
-		clearBody := clearResp.Body.String()
-		assert.Contains(t, clearBody, `data-risk-resolved="balanced"`)
-		assert.Contains(t, clearBody, `Default: <strong class="font-semibold text-ink">Balanced</strong>`)
-		assert.NotContains(t, clearBody, `aria-pressed="true"`)
-
-		// Invalid risk mode returns 422.
-		badResp := postVote("yolo")
-		assert.Equal(t, http.StatusUnprocessableEntity, badResp.Code)
+		// Explicit ?risk=safe and ?risk=longshot are still honored locally.
+		for _, mode := range []string{"safe", "longshot"} {
+			overrideReq := httptest.NewRequestWithContext(
+				t.Context(),
+				http.MethodGet,
+				fmt.Sprintf("/slips/%d/highlights?risk=%s", fixture.slip.ID, mode),
+				nil,
+			)
+			overrideRec := httptest.NewRecorder()
+			fixture.handler.ServeHTTP(overrideRec, overrideReq)
+			require.Equal(t, http.StatusOK, overrideRec.Code, overrideRec.Body.String())
+			assert.Contains(t, overrideRec.Body.String(), fmt.Sprintf(`data-risk-active="%s"`, mode))
+		}
 	})
 
-	t.Run("locked slip freezes risk vote tally read-only and rejects new votes", func(t *testing.T) {
+	t.Run("locked slip renders no risk vote UI", func(t *testing.T) {
 		t.Parallel()
 
 		fixture := newSlipFixture(t, 1)
 		addGame(t, fixture, gameKickoff())
-		require.NoError(t, fixture.store.SetSlipRiskVote(t.Context(), fixture.slip.ID, fixture.user.ID, "longshot"))
 		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 
 		panelReq := httptest.NewRequestWithContext(
@@ -3964,40 +3956,9 @@ func TestSlipRiskVoteAndHighlightsDefault(t *testing.T) {
 		panelRec := httptest.NewRecorder()
 		fixture.handler.ServeHTTP(panelRec, panelReq)
 		require.Equal(t, http.StatusOK, panelRec.Code, panelRec.Body.String())
-		panelBody := panelRec.Body.String()
-		assert.Contains(t, panelBody, `data-risk-vote`)
-		assert.Contains(t, panelBody, `data-risk-resolved="longshot"`)
-		assert.Contains(t, panelBody, `Final slip risk vote`)
-		assert.Contains(t, panelBody, `Longshot`)
-		assert.NotContains(t, panelBody, `Slip risk vibe`)
-		assert.NotContains(t, panelBody, `/risk-vote`)
-
-		unvoted := newSlipFixture(t, 1)
-		addGame(t, unvoted, gameKickoff())
-		require.NoError(t, unvoted.store.SetSlipStatus(t.Context(), unvoted.slip.ID, db.SlipLocked))
-		unvotedReq := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodGet,
-			fmt.Sprintf("/slips/%d/panel", unvoted.slip.ID),
-			nil,
-		)
-		unvotedRec := httptest.NewRecorder()
-		unvoted.handler.ServeHTTP(unvotedRec, unvotedReq)
-		require.Equal(t, http.StatusOK, unvotedRec.Code, unvotedRec.Body.String())
-		assert.NotContains(t, unvotedRec.Body.String(), `data-risk-vote`)
-		assert.NotContains(t, unvotedRec.Body.String(), `Slip risk vibe`)
-
-		form := url.Values{"risk_mode": {"safe"}}
-		voteReq := httptest.NewRequestWithContext(
-			t.Context(),
-			http.MethodPost,
-			fmt.Sprintf("/slips/%d/risk-vote", fixture.slip.ID),
-			strings.NewReader(form.Encode()),
-		)
-		voteReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		voteRec := httptest.NewRecorder()
-		fixture.handler.ServeHTTP(voteRec, voteReq)
-		assert.Equal(t, http.StatusUnprocessableEntity, voteRec.Code)
+		assert.NotContains(t, panelRec.Body.String(), `data-risk-vote`)
+		assert.NotContains(t, panelRec.Body.String(), `Slip risk vibe`)
+		assert.NotContains(t, panelRec.Body.String(), `/risk-vote`)
 	})
 }
 
