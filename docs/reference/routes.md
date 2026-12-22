@@ -107,6 +107,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
 | `GET /research`           | Research tab: slate-wide bet explorer, targeted game and player search, and research sheets       |
 | `GET /record`             | Season Record Book for the active group (optional `?season=`)                                    |
+| `GET /recap`              | Weekly Club Recap for the active group's newest or selected settled week (`?week=`)              |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
@@ -533,6 +534,7 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 | ------------------------------------ | ------------------------------------------------- | -------- |
 | `GET /record?season=&mode=`             | Season Record Book (`parlays` default, `versus`, or `pickem`) | Full page; invalid or non-positive `season` is 400. |
 | `GET /record/members/{id}?season=&mode=` | Member Co-Op, Versus, or Pick-Em history for a season          | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
+| `GET /recap?week=`                       | Weekly Club Recap across Co-Op, Versus, and Pick-Em for one settled week | Full page; invalid/non-positive `week` is 400, another group's or unsettled `week` is 404. |
 
 `GET /record` and `GET /record/members/{id}` accept `?mode=versus` for graded Versus match standings and history
 (`record.Service.LoadVersusSeason` / `record.BuildVersus`) or `?mode=pickem` for graded Pick-Em standings and pick
@@ -560,6 +562,11 @@ user is outside the group). It renders `web/templates/record_member.html` with a
 selector, member header and rank, 4-stat summary strip (`Legs`, `Hit %` with implied-odds lift, `Avg odds`,
 `Dollar P/L`), clickable `data-tag-explain` tags opening `#tag-explain-dialog`, and newest-first graded leg cards
 linking to `/slips/{id}`. See [Record Book](../concepts/record-book.md).
+
+`GET /recap?week=` requires authentication and an active group, calls `record.Service.LoadWeeklyRecap`, and renders
+`web/templates/recap.html` with zero metered syncs and no personal dollar wagers. Without `?week=`, it defaults to the
+newest settled week for the active group (or an empty state if none exist). Passing an invalid or non-positive `week`
+answers `400 Bad Request`; requesting a week that is not settled for the active group answers `404 Not Found`.
 
 ### Analyzer guide
 

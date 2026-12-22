@@ -268,7 +268,7 @@ contracts)
 - [x] Implement pure `record.BuildWeeklyRecap` (Co-Op, Versus, and Pick-Em rollups plus deterministic Weekly
       Superlatives) in `internal/record/recap.go` and `Service.LoadWeeklyRecap` in `internal/record/service.go`, with
       unit and service tests covering award thresholds, ties, missing snapshots, and empty modes.
-- [ ] Mount authenticated `GET /recap` (`?week=`) in `internal/web/recap.go` and `web/templates/recap.html`, add entry
+- [x] Mount authenticated `GET /recap` (`?week=`) in `internal/web/recap.go` and `web/templates/recap.html`, add entry
       links on `/groups/{id}/week` and `/record` when settled weeks exist, verify auth/group isolation and zero metered
       sync in handler tests, and update `docs/concepts/record-book.md`, `docs/reference/routes.md`, and `GLOSSARY.md`.
 

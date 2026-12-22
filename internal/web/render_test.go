@@ -138,6 +138,7 @@ func writeTemplates(t *testing.T, content string) string {
 		"research_bet",
 		"record",
 		"record_member",
+		"recap",
 		"login",
 		"dev-login",
 		"join",

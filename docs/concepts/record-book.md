@@ -26,10 +26,9 @@ flowchart LR
 
 The Record Book (`GET /record?season=`) turns a group's graded Co-Op slips for one NFL season into a group summary, a
 member leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process
-vs.
-Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Co-Op | Versus |
-Pick-Em** toggle switches the same routes to `?mode=versus` for Versus match standings vs. The House or `?mode=pickem`
-for straight-up Pick-Em standings and pick history.
+vs. Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Co-Op | Versus |
+Pick-Em** toggle switches the same routes to `?mode=versus` (Versus standings vs. The House) or `?mode=pickem`
+(straight-up Pick-Em standings).
 
 `record.Service` (`internal/record/service.go`) owns season resolution, SQLite loading, replay grade lookups, batched
 Pick-Em user loading, precomputed member bet history (including sole-killer and Process vs. Outcome classification),
@@ -64,11 +63,10 @@ Every query (`internal/db/record.go`) is scoped to the active group:
 `record.Build` considers only `GRADED` slips with a WON, LOST, or PUSH result:
 
 - **Group record and Units P/L:** Counts Wins, Losses, and Pushes, and sums
-  `parlay.Units(slip.Result, parlay.CombinedOdds(activeLegs))` across all graded slips. Units P/L uses active leg odds
-  (VOID and PUSH legs drop out), independent of personal wager odds.
-- **Chronological streaks:** Slips are sorted by (Season, SeasonType, WeekNum, CreatedAt, ID). LongestWin and
-  LongestLoss track the longest consecutive runs of WON and LOST slips. A PUSH slip resets both running streak counters
-  to 0.
+  `parlay.Units(slip.Result, parlay.CombinedOdds(activeLegs))` across graded slips using active leg odds (VOID/PUSH drop
+  out), independent of personal wager odds.
+- **Chronological streaks:** Slips are sorted by (Season, SeasonType, WeekNum, CreatedAt, ID). LongestWin/LongestLoss
+  track consecutive WON/LOST runs; a PUSH resets both counters to 0.
 
 ## Member leaderboard
 
@@ -137,7 +135,7 @@ section between the leaderboard and the graded slips list. It hides cleanly when
   <25%), comparing average expected Hit chance against actual hit %.
 - **Construction checks:** Compares settled slips that had Red linter warnings, clean builds (no Red warnings), and
   slips with Green stacks by slip count, record, and Units P/L.
-- **Group scope link:** A footer note keeps the section explicitly scoped to **This group** and links to
+- **Group scope link:** A footer note keeps the section scoped to **This group** and links to
   `/docs/market-eval?from=/record` for full-slate NFL market results.
 
 ## Graded slips
@@ -236,11 +234,21 @@ grades are missing, Season Units P/L still renders with neutral dots while Proce
 One delegated handler in `web/static/app.js` serves every chart card across page loads and HTMX swaps:
 
 - **Touch and click:** Tapping or clicking a point pins its popover inside the card with title, details, and a
-  same-origin View → drill-down link when present. Tapping the same point again closes it.
-- **Hover and keyboard:** Fine-pointer hover previews without pinning. Focusing opens the popover, and Enter/Space
-  toggles pinning. Each point uses an invisible 12 px outer touch ring and an accent focus/active ring.
-- **Dismissal and clamping:** Outside clicks, Escape, and HTMX swaps close the popover; window resizes clamp it inside
-  the chart card bounds.
+  same-origin View → drill-down link when present; tapping again closes it.
+- **Hover and keyboard:** Fine-pointer hover previews without pinning. Focus opens the popover and Enter/Space toggles
+  pinning; each point uses a 12 px outer touch ring and accent focus ring.
+- **Dismissal and clamping:** Outside clicks, Escape, and HTMX swaps close the popover; resizes clamp it inside the
+  card.
+
+## Weekly Club Recap
+
+`GET /recap?week=` renders an on-demand summary for any settled week via `record.Service.LoadWeeklyRecap` and
+`record.BuildWeeklyRecap`, combining Co-Op slips (with [Sweat Autopsy](slips.md)), Versus matches, and Pick-Em results
+with zero metered spend or personal dollar wagers. Superlatives: **Weekly MVP** (Hit %, min 2 legs or `+120`),
+**Cardiologist's Nightmare** (won Co-Op dip `<= 35%`), **Brutal Beat** (lost Co-Op peak `>= 50%`),
+**Terrorist of the Week** (most sole killers, shared on ties), and **House Slayer** (highest-odds Versus winner vs. The
+House). Slim `"Week N Recap →"` links appear on `/groups/{id}/week` and `/record` when settled weeks exist; foreign
+weeks return 404.
 
 ## Related
 
@@ -248,5 +256,6 @@ One delegated handler in `web/static/app.js` serves every chart card across page
 - [Slips](slips.md): auto-grading, manual overrides, votes, and personal wagers.
 - [Groups](groups.md): how the active group scopes the Record Book.
 - [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, `NetProfit`, `WagerPL`, and `Units` formulas.
-- [Routes](../reference/routes.md#record-book): `GET /record?season=` and `GET /record/members/{id}?season=` behavior.
+- [Routes](../reference/routes.md#record-book): `GET /record?season=`, `GET /record/members/{id}?season=`, and
+  `GET /recap?week=` behavior.
 - [Database schema](../reference/schema.md): `slips`, `legs`, `leg_votes`, and `wagers` tables.

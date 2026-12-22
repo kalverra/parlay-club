@@ -38,27 +38,39 @@
   </div>
 
   {{if .HasGroup}}
-    <nav
-      class="inline-flex rounded-lg border border-line bg-surface-2 p-0.5 text-xs font-medium"
-      aria-label="Record Book mode"
-      data-record-mode-toggle
-    >
-      <a
-        href="/record{{if gt .Season 0}}?season={{.Season}}{{end}}"
-        class="rounded-md px-3 py-1.5 transition {{if and (not .IsVersus) (not .IsPickEm)}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
-        {{if and (not .IsVersus) (not .IsPickEm)}}aria-current="true"{{end}}
-      >Co-Op</a>
-      <a
-        href="/record?mode=versus{{if gt .Season 0}}&season={{.Season}}{{end}}"
-        class="rounded-md px-3 py-1.5 transition {{if .IsVersus}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
-        {{if .IsVersus}}aria-current="true"{{end}}
-      >Versus</a>
-      <a
-        href="/record?mode=pickem{{if gt .Season 0}}&season={{.Season}}{{end}}"
-        class="rounded-md px-3 py-1.5 transition {{if .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
-        {{if .IsPickEm}}aria-current="true"{{end}}
-      >Pick-Em</a>
-    </nav>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <nav
+        class="inline-flex rounded-lg border border-line bg-surface-2 p-0.5 text-xs font-medium"
+        aria-label="Record Book mode"
+        data-record-mode-toggle
+      >
+        <a
+          href="/record{{if gt .Season 0}}?season={{.Season}}{{end}}"
+          class="rounded-md px-3 py-1.5 transition {{if and (not .IsVersus) (not .IsPickEm)}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+          {{if and (not .IsVersus) (not .IsPickEm)}}aria-current="true"{{end}}
+        >Co-Op</a>
+        <a
+          href="/record?mode=versus{{if gt .Season 0}}&season={{.Season}}{{end}}"
+          class="rounded-md px-3 py-1.5 transition {{if .IsVersus}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+          {{if .IsVersus}}aria-current="true"{{end}}
+        >Versus</a>
+        <a
+          href="/record?mode=pickem{{if gt .Season 0}}&season={{.Season}}{{end}}"
+          class="rounded-md px-3 py-1.5 transition {{if .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+          {{if .IsPickEm}}aria-current="true"{{end}}
+        >Pick-Em</a>
+      </nav>
+
+      {{if .LatestRecap}}
+        <a
+          href="{{.LatestRecap.Href}}"
+          class="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface"
+          data-recap-link
+        >
+          {{.LatestRecap.Label}} &rarr;
+        </a>
+      {{end}}
+    </div>
   {{end}}
 
   {{if not .HasGroup}}

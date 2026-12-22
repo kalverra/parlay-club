@@ -131,3 +131,12 @@ survival dip), largest single probability swing with its play note when snapshot
 and a short headline.
 
 _Avoid:_ post-mortem, AI recap
+
+## Weekly Club Recap
+
+A phone-first, on-demand summary of one settled week across a group's Co-Op slips, Versus matches, and Pick-Em picks,
+paired with deterministic superlatives (`Weekly MVP`, `Cardiologist's Nightmare`, `Brutal Beat`,
+`Terrorist of the Week`, and `House Slayer`). Computed from SQLite with no personal dollar wagers or extra scheduled
+jobs.
+
+_Avoid:_ Monday newsletter, AI recap

@@ -37,6 +37,7 @@ type RecordPage struct {
 	Seasons            []SeasonOption
 	HasGroup           bool
 	HasSlips           bool
+	LatestRecap        *RecapLinkView
 	Record             string
 	Wins               int
 	Losses             int
@@ -488,13 +489,21 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	latestRecap, err := h.latestRecapLink(r.Context(), group.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+
 	if isVersus {
 		report, err := recSvc.LoadVersusSeason(r.Context(), group.ID, requestedSeason)
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
-		h.renderPage(w, "record", buildVersusRecordPage(page, group, report))
+		data := buildVersusRecordPage(page, group, report)
+		data.LatestRecap = latestRecap
+		h.renderPage(w, "record", data)
 		return
 	}
 
@@ -504,7 +513,9 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 			h.serverError(w, err)
 			return
 		}
-		h.renderPage(w, "record", buildPickEmRecordPage(page, group, report))
+		data := buildPickEmRecordPage(page, group, report)
+		data.LatestRecap = latestRecap
+		h.renderPage(w, "record", data)
 		return
 	}
 
@@ -516,6 +527,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 
 	data := buildRecordPage(page, group, report)
 	data.Mode = mode
+	data.LatestRecap = latestRecap
 	h.renderPage(w, "record", data)
 }
 

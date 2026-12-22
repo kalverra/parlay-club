@@ -57,6 +57,7 @@ type GroupOverviewPage struct {
 	Spotlight     []SpotlightSlipCard
 	PickEm        PickEmOverviewCard
 	Record        GroupRecordSnapshot
+	LatestRecap   *RecapLinkView
 	RecentSlips   []RecentSlipCard
 	Schedules     []ScheduleView
 	Members       []User
@@ -167,6 +168,7 @@ type groupOverviewInput struct {
 	RecentSlips  []db.RecentSlipRow
 	RecordSeason int
 	GradedSlips  []db.GradedSlip
+	LatestRecap  *RecapLinkView
 	Schedules    []db.GroupSlipSchedule
 	GroupMembers []db.User
 	ViewerID     int64
@@ -294,6 +296,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		Spotlight:     spotlight,
 		PickEm:        buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
 		Record:        buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
+		LatestRecap:   in.LatestRecap,
 		RecentSlips:   recent,
 		Schedules:     buildScheduleViews(in.Schedules, len(in.GroupMembers)),
 		Members:       members,
@@ -760,6 +763,14 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
 
+	dbStart = time.Now()
+	latestRecap, err := h.latestRecapLink(ctx, group.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	AddDBTiming(ctx, time.Since(dbStart))
+
 	overview := buildGroupOverviewPage(groupOverviewInput{
 		Page:         page,
 		Group:        group,
@@ -772,6 +783,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		RecentSlips:  recentSlips,
 		RecordSeason: recordSeason,
 		GradedSlips:  gradedSlips,
+		LatestRecap:  latestRecap,
 		Schedules:    schedules,
 		GroupMembers: groupMembers,
 		ViewerID:     user.ID,

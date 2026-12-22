@@ -1,0 +1,216 @@
+{{define "content"}}
+<section class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="min-w-0 space-y-0.5">
+      <div class="flex items-center gap-2 text-xs text-page-muted">
+        <a href="/record" class="hover:text-page-ink hover:underline">&larr; Record Book</a>
+      </div>
+      <h1 class="text-xl font-semibold">
+        {{if .HasRecap}}{{.WeekLabel}} Recap{{else}}Weekly Club Recap{{end}}
+      </h1>
+      {{if .HasGroup}}
+        <p class="text-sm text-page-muted">{{.GroupName}}</p>
+      {{end}}
+    </div>
+
+    {{if .Weeks}}
+      <form method="get" action="/recap" class="flex items-center gap-2">
+        <label for="recap-week" class="sr-only">Week</label>
+        <select
+          id="recap-week"
+          name="week"
+          aria-label="Settled week"
+          onchange="this.form.submit()"
+          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink focus:border-accent focus:outline-none"
+        >
+          {{range .Weeks}}
+            <option value="{{.ID}}"{{if .Current}} selected{{end}}>{{.Label}}</option>
+          {{end}}
+        </select>
+        <noscript>
+          <button
+            type="submit"
+            class="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-sm font-medium text-ink"
+          >
+            Go
+          </button>
+        </noscript>
+      </form>
+    {{end}}
+  </div>
+
+  {{if not .HasGroup}}
+    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+      Join or create a group to see its Weekly Club Recap.
+    </p>
+  {{else if not .HasRecap}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted space-y-2">
+      <p>No settled weeks yet. Once a Co-Op slip, Versus match, or Pick-Em slate finishes grading, the recap will land here.</p>
+      <a
+        href="/record"
+        class="inline-flex rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
+      >Open Record Book</a>
+    </div>
+  {{else}}
+    <div class="space-y-4" data-weekly-recap>
+      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3" data-recap-strips>
+        {{if .CoOp.Has}}
+          <div class="ui-card p-3.5" data-recap-coop-strip>
+            <p class="text-xs font-medium text-ink-muted">Co-Op</p>
+            <div class="mt-1 flex items-baseline justify-between gap-2">
+              <p class="font-mono text-xl font-semibold tabular-nums text-ink">{{.CoOp.Record}}</p>
+              <span class="font-mono text-sm font-semibold tabular-nums {{if .CoOp.UnitsPositive}}text-positive-ink{{else if .CoOp.UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                {{.CoOp.UnitsPL}}
+              </span>
+            </div>
+            <p class="mt-0.5 text-xs text-ink-subtle">
+              {{.CoOp.TotalSlips}} graded slip{{if ne .CoOp.TotalSlips 1}}s{{end}}
+            </p>
+          </div>
+        {{end}}
+
+        {{if .Versus.Has}}
+          <div class="ui-card p-3.5" data-recap-versus-strip>
+            <p class="text-xs font-medium text-ink-muted">Versus</p>
+            <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
+              {{.Versus.GroupBeatsHouse}}&ndash;{{.Versus.HouseWins}}
+            </p>
+            <p class="mt-0.5 text-xs text-ink-subtle">
+              Club vs. House &middot; {{.Versus.TotalCashers}} casher{{if ne .Versus.TotalCashers 1}}s{{end}}
+            </p>
+          </div>
+        {{end}}
+
+        {{if .PickEm.Has}}
+          <div class="ui-card p-3.5" data-recap-pickem-strip>
+            <p class="text-xs font-medium text-ink-muted">Pick-Em</p>
+            <div class="mt-1 flex items-baseline justify-between gap-2">
+              <p class="font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEm.Record}}</p>
+              <span class="font-mono text-sm font-semibold tabular-nums text-ink-muted">{{.PickEm.HitPct}}</span>
+            </div>
+            <p class="mt-0.5 truncate text-xs text-ink-subtle">
+              {{if .PickEm.TopPickers}}
+                Top: {{.PickEm.TopPickers}}{{if .PickEm.TopRecord}} ({{.PickEm.TopRecord}}){{end}}
+              {{else}}
+                {{.PickEm.TotalPicks}} graded pick{{if ne .PickEm.TotalPicks 1}}s{{end}}
+              {{end}}
+            </p>
+          </div>
+        {{end}}
+      </div>
+
+      {{if .Awards}}
+        <section class="space-y-2.5" data-recap-awards>
+          <h2 class="text-base font-semibold">Weekly Superlatives</h2>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {{range .Awards}}
+              <article class="ui-card p-3.5 space-y-1.5" data-recap-award="{{.Code}}">
+                <div class="flex items-start justify-between gap-2">
+                  <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.ToneClass}}">
+                    {{.Title}}
+                  </span>
+                  {{if gt .SlipID 0}}
+                    <a
+                      href="/slips/{{.SlipID}}"
+                      class="shrink-0 text-xs font-medium text-ink-muted hover:text-ink hover:underline"
+                    >Slip &rarr;</a>
+                  {{end}}
+                </div>
+                <p class="text-sm font-semibold text-ink">{{.WinnerName}}</p>
+                <p class="text-xs text-ink-muted">{{.StatLine}}</p>
+                {{if .Detail}}
+                  <p class="text-[11px] text-ink-subtle">{{.Detail}}</p>
+                {{end}}
+              </article>
+            {{end}}
+          </div>
+        </section>
+      {{end}}
+
+      {{if .CoOp.Slips}}
+        <section class="space-y-2.5" data-recap-coop-slips>
+          <h2 class="text-base font-semibold">Co-Op slips</h2>
+          <div class="space-y-2.5">
+            {{range .CoOp.Slips}}
+              <article class="ui-card p-3.5 space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0 space-y-1">
+                    <a href="/slips/{{.SlipID}}" class="block truncate text-sm font-semibold text-ink hover:underline">
+                      {{.Name}}
+                    </a>
+                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {{if .CombinedOdds}}
+                        <span class="ui-odds text-ink-muted">{{.CombinedOdds}}</span>
+                      {{end}}
+                      {{if .ParlayGrade}}
+                        <span class="rounded-full border px-2 py-0.5 font-semibold {{.GradeClass}}">Parlay {{.ParlayGrade}}</span>
+                      {{end}}
+                      {{if .ProcessOutcome.Has}}
+                        <span class="ui-stamp {{.ProcessOutcome.Class}}">{{.ProcessOutcome.Label}}</span>
+                      {{end}}
+                    </div>
+                  </div>
+                  <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.ResultClass}}">
+                    {{.Result}}
+                  </span>
+                </div>
+
+                {{if .Autopsy.Show}}
+                  <div class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs space-y-1" data-recap-autopsy>
+                    <p class="font-medium text-ink">{{.Autopsy.Headline}}</p>
+                    {{if .Autopsy.HasSnapshots}}
+                      <p class="text-[11px] text-ink-muted tabular-nums">
+                        {{.Autopsy.ExtremeLabel}}: {{.Autopsy.ExtremePct}}%{{if .Autopsy.ExtremeClock}} ({{.Autopsy.ExtremeClock}}){{end}}
+                        {{if .Autopsy.HasSwing}}
+                          &middot; Swing: {{if gt .Autopsy.SwingDeltaPct 0}}+{{end}}{{.Autopsy.SwingDeltaPct}} pts
+                        {{end}}
+                      </p>
+                    {{end}}
+                    {{if .Autopsy.DecidingLabel}}
+                      <p class="text-[11px] text-ink-subtle">
+                        <span class="font-semibold text-ink-muted">{{.Autopsy.DecidingLabel}}:</span>
+                        {{.Autopsy.DecidingLeg}}{{if .Autopsy.DecidingOwner}} ({{.Autopsy.DecidingOwner}}){{end}}
+                      </p>
+                    {{end}}
+                  </div>
+                {{end}}
+              </article>
+            {{end}}
+          </div>
+        </section>
+      {{end}}
+
+      {{if .Versus.Matches}}
+        <section class="space-y-2.5" data-recap-versus-matches>
+          <h2 class="text-base font-semibold">Versus matches</h2>
+          <div class="space-y-2.5">
+            {{range .Versus.Matches}}
+              <a
+                href="/slips/{{.SlipID}}"
+                class="ui-card block p-3.5 transition hover:border-line-strong hover:bg-surface-2"
+              >
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="min-w-0 space-y-0.5">
+                    <p class="truncate text-sm font-semibold text-ink">{{.Name}}</p>
+                    <p class="text-xs text-ink-muted">
+                      {{if .RulesSummary}}{{.RulesSummary}} &middot; {{end}}{{.EnteredCount}} entered
+                    </p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    {{if .WinningOdds}}
+                      <span class="ui-odds text-xs text-ink-muted">{{.WinningOdds}}</span>
+                    {{end}}
+                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{if .WinnerIsHouse}}border-danger bg-danger-soft text-danger-ink{{else if gt .CasherCount 0}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
+                      Winner: {{.WinnerName}}
+                    </span>
+                  </div>
+                </div>
+              </a>
+            {{end}}
+          </div>
+        </section>
+      {{end}}
+    </div>
+  {{end}}
+</section>
+{{end}}
