@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -397,4 +399,194 @@ func TestVersusPickDockAndTrayShowTicketChanceTarget(t *testing.T) {
 		assert.Contains(t, body, `data-in-bounds="true"`, path)
 		assert.Contains(t, body, "✓", path)
 	}
+}
+
+func TestVersusPickBoardOutsideRulesBeatsUpdateID(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	// Add a second spread line where one side is in range and the opposite side is out of range.
+	_, err := f.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     f.game.ID,
+			Book:       "draftkings",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(44.5),
+			Price:      -110,
+			FetchedAt:  f.now,
+		},
+		{
+			GameID:     f.game.ID,
+			Book:       "fanduel",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(44.5),
+			Price:      -110,
+			FetchedAt:  f.now,
+		},
+		{
+			GameID:     f.game.ID,
+			Book:       "draftkings",
+			MarketType: "TOTAL",
+			Side:       "UNDER",
+			Line:       new(44.5),
+			Price:      -350,
+			FetchedAt:  f.now,
+		},
+		{
+			GameID:     f.game.ID,
+			Book:       "fanduel",
+			MarketType: "TOTAL",
+			Side:       "UNDER",
+			Line:       new(44.5),
+			Price:      -350,
+			FetchedAt:  f.now,
+		},
+	})
+	require.NoError(t, err)
+
+	slip, err := f.store.CreateSlipWithOptions(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		&f.ada.ID,
+		"Coin-Flip Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(40),
+				MaxPct:     new(60),
+			},
+		},
+	)
+	require.NoError(t, err)
+
+	// Pick the in-range OVER 44.5 leg so the board sets UpdateID on its UNDER 44.5 sibling.
+	picked, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     f.ada.ID,
+		GameID:     new(f.game.ID),
+		MarketType: "TOTAL",
+		Side:       new("OVER"),
+		Line:       new(44.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	adaHandler := f.handlerAs(f.ada)
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/detail?game=%s", slip.ID, f.game.ID),
+		nil,
+	)
+	rec := httptest.NewRecorder()
+	adaHandler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	// The out-of-range UNDER 44.5 sibling must render disabled with data-outside-rules,
+	// not as an enabled hx-put switch form.
+	assert.Contains(t, body, `data-outside-rules`)
+	assert.Contains(t, body, `Outside rules`)
+	assert.NotContains(t, body, fmt.Sprintf(`hx-put="/legs/%d"`, picked.ID))
+}
+
+func TestVersusPickBoardEligibleFilterPersistence(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	slip, err := f.store.CreateSlipWithOptions(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		&f.ada.ID,
+		"Coin-Flip Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(40),
+				MaxPct:     new(60),
+			},
+		},
+	)
+	require.NoError(t, err)
+
+	adaHandler := f.handlerAs(f.ada)
+
+	// 1. Detail with ?eligible=1 preserves eligible=1 on Tabs, Teams, Groups, Sorts, and RefreshURL.
+	detailReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/detail?game=%s&eligible=1", slip.ID, f.game.ID),
+		nil,
+	)
+	detailRec := httptest.NewRecorder()
+	adaHandler.ServeHTTP(detailRec, detailReq)
+	require.Equal(t, http.StatusOK, detailRec.Code)
+	detailBody := detailRec.Body.String()
+
+	assert.Contains(t, detailBody, `hx-get="/slips/`)
+	assert.Contains(t, detailBody, "eligible=1")
+	assert.Contains(t, detailBody, fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=lines&amp;eligible=1`, slip.ID))
+	assert.Contains(
+		t,
+		detailBody,
+		fmt.Sprintf(`hx-get="/slips/%d/pick/detail?eligible=1&amp;game=%s&amp;group=`, slip.ID, f.game.ID),
+	)
+	assert.Contains(
+		t,
+		detailBody,
+		fmt.Sprintf(`hx-get="/slips/%d/pick/detail?eligible=1&amp;game=%s&amp;sort=`, slip.ID, f.game.ID),
+	)
+	assert.Contains(
+		t,
+		detailBody,
+		fmt.Sprintf(
+			`hx-get="/slips/%d/pick/detail?eligible=1&amp;game=%s&amp;sort=popular&amp;tf=`,
+			slip.ID,
+			f.game.ID,
+		),
+	)
+
+	// 2. pickResults preserves eligible=1 in Hx-Push-Url.
+	resultsReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/results?game=%s&eligible=1", slip.ID, f.game.ID),
+		nil,
+	)
+	resultsRec := httptest.NewRecorder()
+	adaHandler.ServeHTTP(resultsRec, resultsReq)
+	require.Equal(t, http.StatusOK, resultsRec.Code)
+	assert.Contains(t, resultsRec.Header().Get("Hx-Push-Url"), "eligible=1")
+	assert.NotContains(t, resultsRec.Body.String(), `data-outside-rules`)
+
+	// 3. pickRefresh preserves eligible=1 from POST form.
+	form := url.Values{
+		"game":     {f.game.ID},
+		"eligible": {"1"},
+	}
+	refreshReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/pick/refresh", slip.ID),
+		strings.NewReader(form.Encode()),
+	)
+	refreshReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	refreshRec := httptest.NewRecorder()
+	adaHandler.ServeHTTP(refreshRec, refreshReq)
+	require.Equal(t, http.StatusOK, refreshRec.Code)
+	refreshBody := refreshRec.Body.String()
+	assert.Contains(t, refreshBody, "Showing eligible only")
+	assert.NotContains(t, refreshBody, `data-outside-rules`)
 }

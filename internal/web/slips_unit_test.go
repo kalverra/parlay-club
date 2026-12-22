@@ -1009,7 +1009,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	q := board.Query{GameID: game.ID, Now: now}
 
 	// 1. Initial pickPageData misses cache and builds base board.
-	page1, err := h.pickPageData(ctx, slip, q)
+	page1, err := h.pickPageData(ctx, slip, q, false)
 	require.NoError(t, err)
 	hits, misses := h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1051,7 +1051,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	pageWithLeg, err := h.pickPageData(ctx, slip, q)
+	pageWithLeg, err := h.pickPageData(ctx, slip, q, false)
 	require.NoError(t, err)
 	hits, misses = h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1085,7 +1085,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 
 	// 5. User B shares the same (weekID, homeBook, oddsVersion) base board without seeing User A's pick.
 	currentUser.Store(userB)
-	pageUserB, err := h.pickPageData(ctx, slip, q)
+	pageUserB, err := h.pickPageData(ctx, slip, q, false)
 	require.NoError(t, err)
 	hits, misses = h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1095,7 +1095,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	// 6. Deleting User A's leg reflects immediately without a cache miss.
 	currentUser.Store(userA)
 	require.NoError(t, store.DeleteLeg(ctx, leg.ID))
-	pageAfterDelete, err := h.pickPageData(ctx, slip, q)
+	pageAfterDelete, err := h.pickPageData(ctx, slip, q, false)
 	require.NoError(t, err)
 	hits, misses = h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1107,7 +1107,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 		{GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -160, FetchedAt: now},
 	})
 	require.NoError(t, err)
-	pageAfterOdds, err := h.pickPageData(ctx, slip, q)
+	pageAfterOdds, err := h.pickPageData(ctx, slip, q, false)
 	require.NoError(t, err)
 	hits, misses = h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(2), misses)
@@ -1517,7 +1517,7 @@ func TestSlipViewsReusePickBoardCacheWithoutExtraOddsReads(t *testing.T) {
 	require.NoError(t, err)
 
 	// 1. Pick Board warms the shared week board cache once.
-	_, err = h.pickPageData(ctx, slip, board.Query{Now: now})
+	_, err = h.pickPageData(ctx, slip, board.Query{Now: now}, false)
 	require.NoError(t, err)
 	hits, misses := h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1784,7 +1784,7 @@ func TestResearchExploreReusesSharedBoardCache(t *testing.T) {
 	require.NoError(t, err)
 
 	// 1. Pick Board warms the shared week board cache once.
-	_, err = h.pickPageData(ctx, slip, board.Query{Now: now})
+	_, err = h.pickPageData(ctx, slip, board.Query{Now: now}, false)
 	require.NoError(t, err)
 	hits, misses := h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1967,7 +1967,7 @@ func TestSuggestReusesSharedBoardCache(t *testing.T) {
 	require.NoError(t, err)
 
 	// 1. Pick Board warms the shared primary-only week board cache once.
-	_, err = h.pickPageData(ctx, slip, board.Query{Now: now})
+	_, err = h.pickPageData(ctx, slip, board.Query{Now: now}, false)
 	require.NoError(t, err)
 	hits, misses := h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)

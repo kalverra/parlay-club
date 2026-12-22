@@ -360,12 +360,12 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := pickQuery(r, h.deps.now())
-	ctx := withHideIneligible(r.Context(), pickHideIneligible(r))
-	if err := h.kickPickIfOpen(ctx, slip, q, true); err != nil {
+	hideIneligible := pickHideIneligible(r)
+	if err := h.kickPickIfOpen(r.Context(), slip, q, true); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(ctx, slip, q)
+	data, err := h.pickPageData(r.Context(), slip, q, hideIneligible)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -374,7 +374,7 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 	page.Tab = ""
 	page.Wide = true
 	data.Page = page
-	h.renderPageCtx(ctx, w, "pick", data)
+	h.renderPageCtx(r.Context(), w, "pick", data)
 }
 
 // pickResults returns the #pick-body partial for HTMX searches, filters, game
@@ -385,12 +385,12 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := pickQuery(r, h.deps.now())
-	ctx := withHideIneligible(r.Context(), pickHideIneligible(r))
-	if err := h.kickPickIfOpen(ctx, slip, q, false); err != nil {
+	hideIneligible := pickHideIneligible(r)
+	if err := h.kickPickIfOpen(r.Context(), slip, q, false); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(ctx, slip, q)
+	data, err := h.pickPageData(r.Context(), slip, q, hideIneligible)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -405,8 +405,12 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 		Sort:     board.Sort(data.Body.Sort),
 		GameID:   data.Body.Game,
 	}
-	w.Header().Set("Hx-Push-Url", pickPushURL(slip.ID, self, "", ""))
-	h.renderPartialCtx(ctx, w, "pick-body", data.Body)
+	pushURL := pickPushURL(slip.ID, self, "", "")
+	if hideIneligible && slip.Mode.IsVersus() && slip.Rules.ChanceRule == db.ChanceRulePerLeg {
+		pushURL = setEligibleParam(pushURL, true)
+	}
+	w.Header().Set("Hx-Push-Url", pushURL)
+	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
 }
 
 // pickSlate returns the slate alone, so a live board signal refreshes the game
@@ -432,24 +436,24 @@ func (h *slipHandlers) pickDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := pickQuery(r, h.deps.now())
-	ctx := withHideIneligible(r.Context(), pickHideIneligible(r))
-	if err := h.kickPickIfOpen(ctx, slip, q, false); err != nil {
+	hideIneligible := pickHideIneligible(r)
+	if err := h.kickPickIfOpen(r.Context(), slip, q, false); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	detail, ok, err := h.pickDetailData(ctx, slip, q)
+	detail, ok, err := h.pickDetailData(r.Context(), slip, q, hideIneligible)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 	if !ok {
-		h.renderPartialCtx(ctx, w, "pick-detail-empty", nil)
+		h.renderPartialCtx(r.Context(), w, "pick-detail-empty", nil)
 		return
 	}
 	// The tab and sort live in the detail's URL, but the search form still posts
 	// hidden copies. Swap them out of band so the next search keeps the tab.
 	detail.OOB = true
-	h.renderPartialCtx(ctx, w, "pick-detail", detail)
+	h.renderPartialCtx(r.Context(), w, "pick-detail", detail)
 }
 
 // pickRefresh triggers a manual pick-time odds refresh on an open slip and
@@ -488,7 +492,8 @@ func (h *slipHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data, err := h.pickPageData(r.Context(), slip, q)
+	hideIneligible := pickHideIneligible(r)
+	data, err := h.pickPageData(r.Context(), slip, q, hideIneligible)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -656,6 +661,7 @@ func (h *slipHandlers) pickPageData(
 	ctx context.Context,
 	slip db.Slip,
 	q board.Query,
+	hideIneligible bool,
 ) (PickPage, error) {
 	dbStart := time.Now()
 	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
@@ -733,7 +739,7 @@ func (h *slipHandlers) pickPageData(
 		game := gamesByID[slateModel.OpenGame.ID]
 		detail := h.buildPickDetail(
 			ctx, slip, game, *slateModel.OpenGame, rows, visibleLegs, q, now,
-			atLimit, remainingSlots, boardGames, boardStats, homeBook,
+			atLimit, remainingSlots, boardGames, boardStats, homeBook, hideIneligible,
 		)
 		body.Detail = &detail
 		body.GroupBy = detail.GroupBy
@@ -817,6 +823,7 @@ func (h *slipHandlers) pickDetailData(
 	ctx context.Context,
 	slip db.Slip,
 	q board.Query,
+	hideIneligible bool,
 ) (PickDetailView, bool, error) {
 	if q.GameID == "" {
 		return PickDetailView{}, false, nil
@@ -878,7 +885,7 @@ func (h *slipHandlers) pickDetailData(
 	atLimit := remainingSlots == 0
 	detail := h.buildPickDetail(
 		ctx, slip, game, openCards[0], rows, visibleLegs, q, now,
-		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook,
+		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook, hideIneligible,
 	)
 	return detail, true, nil
 }
@@ -1017,13 +1024,13 @@ func (h *slipHandlers) buildPickDetail(
 	boardGames map[string]analyzer.Game,
 	boardStats map[string]analyzer.PlayerStats,
 	homeBook string,
+	hideIneligible bool,
 ) PickDetailView {
 	dbStart := time.Now()
 	signals := h.boardSignalsForGame(ctx, slip.WeekID, game, legs, boardRowPlayerIDs(game.ID, rows))
 	AddDBTiming(ctx, time.Since(dbStart))
 
 	boardStart := time.Now()
-	hideIneligible := hideIneligibleFromCtx(ctx)
 	detailRows := rows
 	if hideIneligible && slip.Mode.IsVersus() && slip.Rules.ChanceRule == db.ChanceRulePerLeg {
 		detailRows = filterIneligibleRows(rows, slip)
@@ -2639,17 +2646,6 @@ func gameHighlightsView(
 	return view
 }
 
-type hideIneligibleCtxKey struct{}
-
-func withHideIneligible(ctx context.Context, hide bool) context.Context {
-	return context.WithValue(ctx, hideIneligibleCtxKey{}, hide)
-}
-
-func hideIneligibleFromCtx(ctx context.Context) bool {
-	hide, _ := ctx.Value(hideIneligibleCtxKey{}).(bool)
-	return hide
-}
-
 func pickHideIneligible(r *http.Request) bool {
 	raw := strings.TrimSpace(r.URL.Query().Get("eligible"))
 	if raw == "" && r.PostForm != nil {
@@ -2714,14 +2710,15 @@ func applyVersusDetailMeta(
 		return
 	}
 	detail.HideIneligible = hideIneligible
-	toggleVal := "1"
-	if hideIneligible {
-		toggleVal = "0"
-	}
-	detail.HideIneligibleHref = appendQueryParam(detailHref(slip.ID, q, "", ""), "eligible", toggleVal)
-	detail.HideIneligiblePushURL = appendQueryParam(detailPushURL(slip.ID, q, "", ""), "eligible", toggleVal)
+	detail.HideIneligibleHref = setEligibleParam(detailHref(slip.ID, q, "", ""), !hideIneligible)
+	detail.HideIneligiblePushURL = setEligibleParam(detailPushURL(slip.ID, q, "", ""), !hideIneligible)
 
 	if hideIneligible {
+		detail.RefreshURL = setEligibleParam(detail.RefreshURL, true)
+		preserveEligibleParam(detail.Tabs)
+		preserveEligibleParam(detail.Groups)
+		preserveEligibleParam(detail.Teams)
+		preserveEligibleParam(detail.Sorts)
 		return
 	}
 	outsideByKey := make(map[string]bool, len(rows))
@@ -2796,16 +2793,23 @@ func versusRowKey(gameID, market, team, playerName, side string, line *float64) 
 	return gameID + "|" + market + "|" + team + "|" + playerName + "|" + side + "|" + lineStr
 }
 
-func appendQueryParam(rawURL, key, val string) string {
+func preserveEligibleParam(chips []PickChip) {
+	for i := range chips {
+		chips[i].Href = setEligibleParam(chips[i].Href, true)
+		chips[i].PushURL = setEligibleParam(chips[i].PushURL, true)
+	}
+}
+
+func setEligibleParam(rawURL string, enabled bool) string {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return rawURL
 	}
 	q := parsed.Query()
-	if val == "" || val == "0" {
-		q.Del(key)
+	if !enabled {
+		q.Del("eligible")
 	} else {
-		q.Set(key, val)
+		q.Set("eligible", "1")
 	}
 	parsed.RawQuery = q.Encode()
 	return parsed.String()

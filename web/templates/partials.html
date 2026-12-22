@@ -4473,6 +4473,18 @@
         {{template "pick-cell-meter" .}}
       </button>
     </form>
+  {{else if .OutsideRules}}
+    <button
+      type="button"
+      class="{{$btnClass}} cursor-not-allowed opacity-50"
+      disabled
+      data-outside-rules
+      title="Outside Versus rules"
+    >
+      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
+      <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+      {{template "pick-cell-meter" .}}
+    </button>
   {{else if .UpdateID}}
     <form
       class="h-full"
@@ -4500,18 +4512,6 @@
         {{template "pick-cell-meter" .}}
       </button>
     </form>
-  {{else if .OutsideRules}}
-    <button
-      type="button"
-      class="{{$btnClass}} cursor-not-allowed opacity-50"
-      disabled
-      data-outside-rules
-      title="Outside Versus rules"
-    >
-      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
-      <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
-      {{template "pick-cell-meter" .}}
-    </button>
   {{else if .AtLimit}}
     <button
       type="button"
