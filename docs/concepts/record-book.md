@@ -22,10 +22,12 @@ flowchart LR
   Web --> Member["GET /record/members/{id}?season="]
 ```
 
-The Record Book (`GET /record?season=`) turns a group's graded slips for one NFL season into a group summary, a member
-leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process vs.
-Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Parlays | Pick-Em**
-toggle switches the same routes to `?mode=pickem` for straight-up Pick-Em standings and pick history.
+The Record Book (`GET /record?season=`) turns a group's graded Co-Op slips for one NFL season into a group summary, a
+member leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process
+vs.
+Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Co-Op | Versus |
+Pick-Em** toggle switches the same routes to `?mode=versus` for Versus match standings vs. The House or `?mode=pickem`
+for straight-up Pick-Em standings and pick history.
 
 `record.Service` (`internal/record/service.go`) owns season resolution, SQLite loading, replay grade lookups, batched
 Pick-Em user loading, precomputed member bet history (including sole-killer and Process vs. Outcome classification),
@@ -167,11 +169,32 @@ the oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/
   label, odds, leg Price tag badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
   that leg was the sole loser on a lost slip, and the leg result.
 
+## Versus mode (`?mode=versus`)
+
+Passing `?mode=versus` to `GET /record` or `GET /record/members/{id}` switches the Record Book to graded Versus match
+standings computed by pure `record.BuildVersus` (`internal/record/versus.go`) on top of `slips.RankVersus`. The **Co-Op
+| Versus | Pick-Em** toggle preserves the active `?season=` parameter, and the season selector keeps the active mode.
+
+- **Strict Co-Op isolation:** Co-Op Record Book queries (`internal/db/record.go`, `internal/db/wagers.go`) and
+  `internal/replay` filter to `mode = 'coop'`, so Versus slips never alter Co-Op W-L, Units P/L, Parlay Terrorist
+  badges, tags, or slump nudges. Versus queries load only `mode = 'versus'` graded slips, legs, users, and wagers.
+- **Group vs. House summary:** `GET /record?mode=versus&season=` shows total graded Versus matches, rounds where the
+  group beat **The House** (at least one casher), rounds **The House** won (1st place), and total cashers.
+- **Member leaderboard:** Ranked by **Crowns** (1st-place finishes) DESC, then **Cashes** (Beat-the-House tickets) DESC,
+  then flat-unit **Units P/L** (`1u` per entered match) DESC, then **Avg legs hit** DESC. Also displays **Podiums** (top
+  3), **Matches entered**, **Legs hit / total**, and personal **Dollar P/L** from logged Versus wagers. DNS
+  (incomplete/rule-invalid) entries are ignored.
+- **Graded Versus slips list:** Newest graded matches first, showing week, slip name, rules summary, entered count,
+  winner pill (or `The House`), and top-3 podium pills linking to `/slips/{id}`.
+- **Member Versus history:** `GET /record/members/{id}?mode=versus&season=` shows that member's Versus summary and
+  entered matches newest first with rank, `Beat The House` / `Lost to House` / `Push` pill, legs hit, combined odds, and
+  individual leg results. Non-members return 404 Not Found.
+
 ## Pick-Em mode (`?mode=pickem`)
 
 Passing `?mode=pickem` to `GET /record` or `GET /record/members/{id}` switches the Record Book to straight-up Pick-Em
-standings computed by pure `pickem.BuildRecord` (`internal/pickem`). The **Parlays | Pick-Em** toggle preserves the
-active `?season=` parameter, and the season selector keeps the active mode.
+standings computed by pure `pickem.BuildRecord` (`internal/pickem`). The **Co-Op | Versus | Pick-Em** toggle preserves
+the active `?season=` parameter, and the season selector keeps the active mode.
 
 - **Complete isolation:** Pick-Em reads only the Pick-Em picks, games, and batched Pick-Em user query (fetching current
   members and departed season pickers in one query). It never alters parlay group totals, Units P/L, Dollar P/L, tags,

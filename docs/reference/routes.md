@@ -531,11 +531,12 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 
 | Method + path                        | Purpose                                           | Response |
 | ------------------------------------ | ------------------------------------------------- | -------- |
-| `GET /record?season=&mode=`             | Season Record Book (`parlays` default, or `pickem`) | Full page; invalid or non-positive `season` is 400. |
-| `GET /record/members/{id}?season=&mode=` | Member bet or Pick-Em history for a season          | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
+| `GET /record?season=&mode=`             | Season Record Book (`parlays` default, `versus`, or `pickem`) | Full page; invalid or non-positive `season` is 400. |
+| `GET /record/members/{id}?season=&mode=` | Member Co-Op, Versus, or Pick-Em history for a season          | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
 
-`GET /record` and `GET /record/members/{id}` accept `?mode=pickem` (default `parlays`) to switch to graded Pick-Em
-standings, streaks, weekly totals, and member pick history sourced solely from `pickem_picks` and `games`. See
+`GET /record` and `GET /record/members/{id}` accept `?mode=versus` for graded Versus match standings and history
+(`record.Service.LoadVersusSeason` / `record.BuildVersus`) or `?mode=pickem` for graded Pick-Em standings and pick
+history (`record.Service.LoadPickEmSeason`), defaulting to Co-Op parlays (`parlays`). See
 [Pick-Em](../concepts/pick-em.md) and [Record Book](../concepts/record-book.md).
 
 `GET /record` reads the active group from `Scope` and resolves the season in order: explicit `?season=` query parameter,

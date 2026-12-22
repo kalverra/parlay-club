@@ -472,7 +472,7 @@ verify strict metric isolation and exact House/crown/unit math.)
       `internal/replay/replay.go`, add Versus Record Book queries, and implement pure `record.BuildVersus` plus
       `record.Service.LoadVersusSeason` in `internal/record/versus.go` and `internal/record/service.go`, with mixed-mode
       isolation tests.
-- [ ] Add the `Co-Op | Versus | Pick-Em` toggle (`?mode=versus`) to `internal/web/record.go`,
+- [x] Add the `Co-Op | Versus | Pick-Em` toggle (`?mode=versus`) to `internal/web/record.go`,
       `web/templates/record.html`, and `web/templates/record_member.html` (group vs. House summary, member Versus
       leaderboard with crowns/cashes/podiums/units/dollars, graded Versus slip list, and per-member Versus slip
       history), with handler tests and updates to `docs/concepts/record-book.md` and `docs/reference/routes.md`.
@@ -483,3 +483,4 @@ verify strict metric isolation and exact House/crown/unit math.)
 - [x] Phase 2 review: agy@gemini-4-neon-medium
 - [x] Phase 3 review: agy@gemini-4-neon-medium
 - [x] Phase 4 review: agy@gemini-4-neon-medium
+- [x] Phase 5 review: agy@gemini-4-neon-medium

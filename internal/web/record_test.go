@@ -853,3 +853,204 @@ func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
 	pickEmH.ServeHTTP(outsiderRec, httptest.NewRequestWithContext(ctx, http.MethodGet, outsiderURL, nil))
 	assert.Equal(t, http.StatusNotFound, outsiderRec.Code)
 }
+
+func TestRecordBookVersusEmptyStateAndInvalidSeason(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=versus", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `data-record-mode-toggle`)
+	assert.Contains(t, body, `>Co-Op</a>`)
+	assert.Contains(t, body, `>Versus</a>`)
+	assert.Contains(t, body, `>Pick-Em</a>`)
+	assert.Contains(t, body, `href="/record?season=2026"`)
+	assert.Contains(t, body, `href="/record?mode=versus&season=2026"`)
+	assert.Contains(t, body, `href="/record?mode=pickem&season=2026"`)
+	assert.Contains(t, body, "No graded Versus matches yet for the 2026 season.")
+	assert.Contains(t, body, `href="/slips/new"`)
+
+	bad := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		bad,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=versus&season=abc", nil),
+	)
+	assert.Equal(t, http.StatusBadRequest, bad.Code)
+}
+
+func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	ctx := t.Context()
+
+	bob, err := f.store.CreateUserWithIdentity(ctx, "Bob", "bob-versus-rec@example.com", "google-bob-versus-rec", "")
+	require.NoError(t, err)
+	_, err = f.store.JoinByToken(ctx, bob.ID, f.group.InviteToken)
+	require.NoError(t, err)
+
+	outsider, err := f.store.CreateUserWithIdentity(
+		ctx,
+		"Eve",
+		"eve-versus-rec@example.com",
+		"google-eve-versus-rec",
+		"",
+	)
+	require.NoError(t, err)
+
+	wk1, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	wk2, err := f.store.UpsertWeek(ctx, 2025, 2, 2)
+	require.NoError(t, err)
+
+	// Graded Co-Op slip in Week 1: must not leak into Versus.
+	coopSlip, err := f.store.CreateSlip(
+		ctx, f.group.ID, wk1.ID, nil, "Co-Op Week 1", db.SlateScopeFullWeek, 1, []int64{f.user.ID, bob.ID},
+	)
+	require.NoError(t, err)
+	coopLeg, err := f.store.CreateLeg(ctx, db.Leg{
+		SlipID: coopSlip.ID, UserID: f.user.ID, MarketType: "ML", Selection: "PHI ML", Odds: 100,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetLegResult(ctx, coopLeg.ID, parlay.Won, f.user.Name))
+	require.NoError(t, f.store.SetSlipGrade(ctx, coopSlip.ID, parlay.Won, db.SlipGraded))
+
+	// Graded Versus slip 1 (Week 1): Ada cashes (2/2) -> beats The House; Bob busts (1/2).
+	vSlip1, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		wk1.ID,
+		nil,
+		"Versus Duel 1",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.user.ID, bob.ID},
+		db.SlipCreateOptions{
+			Mode:  db.SlipModeVersus,
+			Rules: db.VersusRules{ChanceRule: db.ChanceRulePerLeg, MinPct: new(40), MaxPct: new(60)},
+		},
+	)
+	require.NoError(t, err)
+	for _, spec := range []struct {
+		userID int64
+		sel    string
+		odds   int
+		res    parlay.Result
+	}{
+		{f.user.ID, "BUF ML", 100, parlay.Won},
+		{f.user.ID, "KC ML", 100, parlay.Won},
+		{bob.ID, "DET ML", 100, parlay.Won},
+		{bob.ID, "NYJ ML", 100, parlay.Lost},
+	} {
+		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID: vSlip1.ID, UserID: spec.userID, MarketType: "ML", Selection: spec.sel, Odds: spec.odds,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, leg.ID, spec.res, f.user.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, vSlip1.ID, parlay.Won, db.SlipGraded))
+
+	// Ada logs a wager on Versus Duel 1 (+$30.00 net profit at +300).
+	_, err = f.store.UpsertWager(ctx, db.Wager{
+		SlipID: vSlip1.ID, UserID: f.user.ID, Stake: 10, Odds: 300,
+	})
+	require.NoError(t, err)
+
+	// Graded Versus slip 2 (Week 2): nobody cashes -> The House wins 1st.
+	vSlip2, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		wk2.ID,
+		nil,
+		"Versus Duel 2",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{f.user.ID, bob.ID},
+		db.SlipCreateOptions{
+			Mode:  db.SlipModeVersus,
+			Rules: db.VersusRules{ChanceRule: db.ChanceRuleNone},
+		},
+	)
+	require.NoError(t, err)
+	for _, spec := range []struct {
+		userID int64
+		sel    string
+		odds   int
+		res    parlay.Result
+	}{
+		{f.user.ID, "SF ML", -110, parlay.Lost},
+		{bob.ID, "DAL ML", 120, parlay.Lost},
+	} {
+		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID: vSlip2.ID, UserID: spec.userID, MarketType: "ML", Selection: spec.sel, Odds: spec.odds,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, leg.ID, spec.res, f.user.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, vSlip2.ID, parlay.Lost, db.SlipGraded))
+
+	// 1. Co-Op Record Book must ignore both Versus slips.
+	coopRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(coopRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
+	require.Equal(t, http.StatusOK, coopRec.Code)
+	coopBody := html.UnescapeString(coopRec.Body.String())
+	assert.Contains(t, coopBody, "1-0-0")
+	assert.Contains(t, coopBody, "1 graded slip")
+	assert.NotContains(t, coopBody, "data-versus-leaderboard")
+	assert.NotContains(t, coopBody, "Versus Duel 1")
+
+	// 2. Versus Record Book shows House summary, leaderboard, and newest-first slip list.
+	vRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		vRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?mode=versus&season=2025", nil),
+	)
+	require.Equal(t, http.StatusOK, vRec.Code)
+	vBody := html.UnescapeString(vRec.Body.String())
+	assert.Contains(t, vBody, "data-versus-summary")
+	assert.Contains(t, vBody, "data-versus-leaderboard")
+	assert.Contains(t, vBody, "data-versus-slips")
+	assert.Contains(t, vBody, "Group beat House")
+	assert.Contains(t, vBody, "The House wins")
+	assert.Contains(t, vBody, "Total cashers")
+	assert.Contains(t, vBody, "Versus Duel 1")
+	assert.Contains(t, vBody, "Versus Duel 2")
+	assert.Contains(t, vBody, "Winner: The House")
+	assert.Contains(t, vBody, "Winner: "+f.user.Name)
+	assert.Contains(t, vBody, "+$30.00")
+	assert.Contains(t, vBody, "+2.00u")
+	assert.Contains(t, vBody, fmt.Sprintf(`href="/record/members/%d?mode=versus&season=2025"`, f.user.ID))
+	assert.NotContains(t, vBody, "Co-Op Week 1")
+	assert.NotContains(t, vBody, "PHI ML")
+
+	// Newest graded match appears first.
+	idx2 := strings.Index(vBody, "Versus Duel 2")
+	idx1 := strings.Index(vBody, "Versus Duel 1")
+	require.Positive(t, idx2)
+	require.Positive(t, idx1)
+	assert.Less(t, idx2, idx1)
+
+	// 3. Member Versus history page renders entered matches, legs, and House badges.
+	memRec := httptest.NewRecorder()
+	memURL := fmt.Sprintf("/record/members/%d?mode=versus&season=2025", f.user.ID)
+	f.handler.ServeHTTP(memRec, httptest.NewRequestWithContext(ctx, http.MethodGet, memURL, nil))
+	require.Equal(t, http.StatusOK, memRec.Code)
+	memBody := html.UnescapeString(memRec.Body.String())
+	assert.Contains(t, memBody, `data-versus-history`)
+	assert.Contains(t, memBody, `href="/record?mode=versus&season=2025"`)
+	assert.Contains(t, memBody, "Beat The House")
+	assert.Contains(t, memBody, "Lost to House")
+	assert.Contains(t, memBody, "BUF ML")
+	assert.Contains(t, memBody, "SF ML")
+	assert.Contains(t, memBody, "+$30.00")
+	assert.NotContains(t, memBody, "PHI ML")
+
+	// 4. Non-member returns 404 on Versus member history.
+	outsiderRec := httptest.NewRecorder()
+	outsiderURL := fmt.Sprintf("/record/members/%d?mode=versus&season=2025", outsider.ID)
+	f.handler.ServeHTTP(outsiderRec, httptest.NewRequestWithContext(ctx, http.MethodGet, outsiderURL, nil))
+	assert.Equal(t, http.StatusNotFound, outsiderRec.Code)
+}

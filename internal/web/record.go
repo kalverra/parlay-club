@@ -10,12 +10,15 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/pickem"
 	"github.com/kalverra/parlay-club/internal/record"
+	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 const (
 	recordModeParlays = "parlays"
+	recordModeVersus  = "versus"
 	recordModePickEm  = "pickem"
 )
 
@@ -23,6 +26,9 @@ const (
 type RecordPage struct {
 	Page
 	Mode          string
+	IsVersus      bool
+	HasVersus     bool
+	Versus        VersusRecordView
 	IsPickEm      bool
 	HasPickEm     bool
 	PickEm        PickEmRecordView
@@ -237,19 +243,102 @@ type RecordTagView struct {
 	Explanation string
 }
 
+// VersusRecordView holds the Versus season Record Book section rendered when
+// GET /record?mode=versus is active.
+type VersusRecordView struct {
+	TotalMatches    int
+	GroupBeatsHouse int
+	HouseWins       int
+	TotalCashers    int
+	Leaderboard     []VersusRecordMemberView
+	Slips           []VersusRecordSlipView
+}
+
+// VersusRecordMemberView is one member's row on the Versus leaderboard or profile.
+type VersusRecordMemberView struct {
+	UserID         int64
+	Rank           int
+	Name           string
+	Avatar         User
+	MatchesEntered int
+	Crowns         int
+	Cashes         int
+	Podiums        int
+	LegsRecord     string
+	AvgLegsHit     string
+	UnitsPL        string
+	UnitsPositive  bool
+	UnitsNegative  bool
+	WagerCount     int
+	DollarPL       string
+	DollarPositive bool
+	DollarNegative bool
+}
+
+// VersusRecordSlipView is one graded Versus slip in the season match list.
+type VersusRecordSlipView struct {
+	SlipID        int64
+	WeekLabel     string
+	SlipName      string
+	RulesSummary  string
+	WinnerName    string
+	WinnerIsHouse bool
+	HouseWon      bool
+	EnteredCount  int
+	CasherCount   int
+	Podium        []VersusRecordPodiumPillView
+}
+
+// VersusRecordPodiumPillView is one compact podium badge on a Versus slip row.
+type VersusRecordPodiumPillView struct {
+	Rank    int
+	Name    string
+	IsHouse bool
+	UserID  int64
+	Class   string
+}
+
+// VersusMemberMatchView is one graded Versus match in a member's season history.
+type VersusMemberMatchView struct {
+	SlipID       int64
+	WeekLabel    string
+	SlipName     string
+	RulesSummary string
+	Rank         int
+	StatusLabel  string
+	StatusClass  string
+	LegsHit      int
+	LegsTotal    int
+	CombinedOdds string
+	HitOdds      string
+	Legs         []VersusMemberLegView
+}
+
+// VersusMemberLegView is one leg inside a member's Versus match history card.
+type VersusMemberLegView struct {
+	Selection   string
+	MarketLabel string
+	Odds        string
+	Result      string
+	ResultClass string
+}
+
 // RecordMemberPage is the member bet history screen at GET /record/members/{id}.
 type RecordMemberPage struct {
 	Page
-	Mode         string
-	IsPickEm     bool
-	GroupName    string
-	Season       int
-	Seasons      []SeasonOption
-	HasGroup     bool
-	Member       RecordMemberView
-	Bets         []RecordMemberBetView
-	PickEmMember PickEmMemberView
-	PickEmWeeks  []PickEmMemberWeekView
+	Mode          string
+	IsVersus      bool
+	IsPickEm      bool
+	GroupName     string
+	Season        int
+	Seasons       []SeasonOption
+	HasGroup      bool
+	Member        RecordMemberView
+	Bets          []RecordMemberBetView
+	VersusMember  VersusRecordMemberView
+	VersusMatches []VersusMemberMatchView
+	PickEmMember  PickEmMemberView
+	PickEmWeeks   []PickEmMemberWeekView
 }
 
 // RecordMemberBetView is one graded leg in a member's season bet history.
@@ -300,32 +389,47 @@ func parseRequestedSeason(w http.ResponseWriter, r *http.Request) (int, bool) {
 }
 
 func resolveRecordMode(r *http.Request) string {
-	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("mode")), recordModePickEm) {
+	switch strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mode"))) {
+	case recordModeVersus:
+		return recordModeVersus
+	case recordModePickEm:
 		return recordModePickEm
+	default:
+		return recordModeParlays
 	}
-	return recordModeParlays
 }
 
 // recordBook renders the active group's season Record Book at GET /record?season=.
-// Pass ?mode=pickem to view the straight-up Pick-Em standings instead of parlays.
+// Pass ?mode=versus for Versus standings or ?mode=pickem for straight-up Pick-Em standings.
 func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	mode := resolveRecordMode(r)
+	isVersus := mode == recordModeVersus
 	isPickEm := mode == recordModePickEm
 	page := h.pageWithTab(r, "Record Book", TabRecord)
 	recSvc := h.recordService()
 	if recSvc == nil {
-		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsPickEm: isPickEm})
+		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
 		return
 	}
 
 	group, ok := h.group(r.Context())
 	if !ok {
-		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsPickEm: isPickEm})
+		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
 		return
 	}
 
 	requestedSeason, ok := parseRequestedSeason(w, r)
 	if !ok {
+		return
+	}
+
+	if isVersus {
+		report, err := recSvc.LoadVersusSeason(r.Context(), group.ID, requestedSeason)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		h.renderPage(w, "record", buildVersusRecordPage(page, group, report))
 		return
 	}
 
@@ -351,8 +455,8 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 }
 
 // recordMember renders one group member's season summary, tags, and newest-first
-// graded leg history (or Pick-Em pick history when ?mode=pickem) at
-// GET /record/members/{id}?season=.
+// graded leg history (or Versus match history / Pick-Em pick history when
+// ?mode=versus or ?mode=pickem) at GET /record/members/{id}?season=.
 func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	userID, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -377,6 +481,22 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	mode := resolveRecordMode(r)
+	if mode == recordModeVersus {
+		report, err := recSvc.LoadVersusSeason(r.Context(), group.ID, requestedSeason)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		targetUser, found := report.UserByID(userID)
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		page := h.pageWithTab(r, targetUser.Name+" · Versus Record", TabRecord)
+		h.renderPage(w, "record-member", buildVersusRecordMemberPage(page, group, targetUser, report))
+		return
+	}
+
 	if mode == recordModePickEm {
 		report, err := recSvc.LoadPickEmSeason(r.Context(), group.ID, requestedSeason)
 		if err != nil {
@@ -949,6 +1069,202 @@ func formatPickEmStreak(streak int) string {
 	default:
 		return "–"
 	}
+}
+
+func buildVersusRecordPage(
+	page Page,
+	group db.Group,
+	report record.VersusSeasonReport,
+) RecordPage {
+	return RecordPage{
+		Page:      page,
+		Mode:      recordModeVersus,
+		IsVersus:  true,
+		HasVersus: report.Book.TotalMatches > 0,
+		Versus:    buildVersusRecordView(report.Book, report.Users),
+		GroupName: group.Name,
+		Season:    report.Season,
+		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
+		HasGroup:  true,
+	}
+}
+
+func buildVersusRecordView(book record.VersusBook, users []db.User) VersusRecordView {
+	userByID := make(map[int64]db.User, len(users))
+	for _, u := range users {
+		userByID[u.ID] = u
+	}
+
+	leaderboard := make([]VersusRecordMemberView, 0, len(book.Leaderboard))
+	for i, row := range book.Leaderboard {
+		u, ok := userByID[row.UserID]
+		if !ok {
+			u = db.User{ID: row.UserID, Name: row.Name, AvatarColor: db.AvatarColor(row.AvatarColor)}
+		}
+		leaderboard = append(leaderboard, buildVersusMemberView(i+1, u, row))
+	}
+
+	slipViews := make([]VersusRecordSlipView, 0, len(book.Slips))
+	for _, entry := range book.Slips {
+		podium := make([]VersusRecordPodiumPillView, 0, len(entry.Podium))
+		for _, p := range entry.Podium {
+			class := "border-line bg-surface-2 text-ink-muted"
+			switch {
+			case p.IsHouse && entry.HouseWon:
+				class = "border-danger bg-danger-soft text-danger-ink font-semibold"
+			case p.IsHouse:
+				class = "border-line-strong bg-surface-2 text-ink font-semibold"
+			case p.Status == slips.VersusStatusWon:
+				class = "border-positive bg-positive-soft text-positive-ink font-medium"
+			}
+			podium = append(podium, VersusRecordPodiumPillView{
+				Rank:    p.Rank,
+				Name:    p.Name,
+				IsHouse: p.IsHouse,
+				UserID:  p.UserID,
+				Class:   class,
+			})
+		}
+		slipViews = append(slipViews, VersusRecordSlipView{
+			SlipID:        entry.Slip.ID,
+			WeekLabel:     recordWeekLabel(entry.Week),
+			SlipName:      entry.Slip.Name,
+			RulesSummary:  entry.RulesSummary,
+			WinnerName:    entry.WinnerName,
+			WinnerIsHouse: entry.WinnerIsHouse,
+			HouseWon:      entry.HouseWon,
+			EnteredCount:  entry.EnteredCount,
+			CasherCount:   entry.CasherCount,
+			Podium:        podium,
+		})
+	}
+
+	return VersusRecordView{
+		TotalMatches:    book.TotalMatches,
+		GroupBeatsHouse: book.GroupBeatsHouse,
+		HouseWins:       book.HouseWins,
+		TotalCashers:    book.TotalCashers,
+		Leaderboard:     leaderboard,
+		Slips:           slipViews,
+	}
+}
+
+func buildVersusMemberView(rank int, u db.User, row record.VersusMemberRow) VersusRecordMemberView {
+	uPos, uNeg := unitsSignFlags(row.UnitsPL)
+	dollarPL := "–"
+	var dollarPos, dollarNeg bool
+	if row.DollarPL != nil {
+		dollarPL = formatSignedMoney(*row.DollarPL)
+		dollarPos = *row.DollarPL > 0.005
+		dollarNeg = *row.DollarPL < -0.005
+	}
+	return VersusRecordMemberView{
+		UserID:         row.UserID,
+		Rank:           rank,
+		Name:           row.Name,
+		Avatar:         NewUser(u),
+		MatchesEntered: row.MatchesEntered,
+		Crowns:         row.Crowns,
+		Cashes:         row.Cashes,
+		Podiums:        row.Podiums,
+		LegsRecord:     fmt.Sprintf("%d/%d", row.LegsHit, row.LegsTotal),
+		AvgLegsHit:     fmt.Sprintf("%.1f", row.AvgLegsHit),
+		UnitsPL:        formatUnits(row.UnitsPL),
+		UnitsPositive:  uPos,
+		UnitsNegative:  uNeg,
+		WagerCount:     row.WagerCount,
+		DollarPL:       dollarPL,
+		DollarPositive: dollarPos,
+		DollarNegative: dollarNeg,
+	}
+}
+
+func buildVersusRecordMemberPage(
+	page Page,
+	group db.Group,
+	targetUser db.User,
+	report record.VersusSeasonReport,
+) RecordMemberPage {
+	memberView := VersusRecordMemberView{
+		UserID:     targetUser.ID,
+		Name:       targetUser.Name,
+		Avatar:     NewUser(targetUser),
+		LegsRecord: "0/0",
+		AvgLegsHit: "0.0",
+		UnitsPL:    "0.00u",
+		DollarPL:   "–",
+	}
+	for i, row := range report.Book.Leaderboard {
+		if row.UserID == targetUser.ID {
+			memberView = buildVersusMemberView(i+1, targetUser, row)
+			break
+		}
+	}
+
+	return RecordMemberPage{
+		Page:          page,
+		Mode:          recordModeVersus,
+		IsVersus:      true,
+		GroupName:     group.Name,
+		Season:        report.Season,
+		Seasons:       buildSeasonOptions(report.AllSeasons, report.Season),
+		HasGroup:      true,
+		Member:        RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
+		VersusMember:  memberView,
+		VersusMatches: buildVersusMemberMatches(report.MemberMatches(targetUser.ID)),
+	}
+}
+
+func buildVersusMemberMatches(matches []record.VersusMemberMatch) []VersusMemberMatchView {
+	views := make([]VersusMemberMatchView, 0, len(matches))
+	for _, m := range matches {
+		statusLabel := "Lost to House"
+		statusClass := resultClass(string(parlay.Lost))
+		switch {
+		case m.BeatHouse:
+			statusLabel = "Beat The House"
+			statusClass = resultClass(string(parlay.Won))
+		case m.Pushed:
+			statusLabel = "Push"
+			statusClass = resultClass(string(parlay.Push))
+		}
+
+		combinedOdds := ""
+		if m.CombinedDecimal > 1.0001 {
+			combinedOdds = formatOdds(parlay.DecimalToAmerican(m.CombinedDecimal))
+		}
+		hitOdds := ""
+		if !m.BeatHouse && !m.Pushed && m.LegsHit > 0 && m.HitDecimal > 1.0001 {
+			hitOdds = formatOdds(parlay.DecimalToAmerican(m.HitDecimal))
+		}
+
+		legs := make([]VersusMemberLegView, 0, len(m.Legs))
+		for _, leg := range m.Legs {
+			legs = append(legs, VersusMemberLegView{
+				Selection:   leg.Selection,
+				MarketLabel: researchMarketLabel(leg.MarketType),
+				Odds:        formatOdds(leg.Odds),
+				Result:      string(leg.Result),
+				ResultClass: resultClass(string(leg.Result)),
+			})
+		}
+
+		views = append(views, VersusMemberMatchView{
+			SlipID:       m.Slip.ID,
+			WeekLabel:    recordWeekLabel(m.Week),
+			SlipName:     m.Slip.Name,
+			RulesSummary: m.RulesSummary,
+			Rank:         m.Rank,
+			StatusLabel:  statusLabel,
+			StatusClass:  statusClass,
+			LegsHit:      m.LegsHit,
+			LegsTotal:    m.LegsTotal,
+			CombinedOdds: combinedOdds,
+			HitOdds:      hitOdds,
+			Legs:         legs,
+		})
+	}
+	return views
 }
 
 func formatSignedMoney(value float64) string {
