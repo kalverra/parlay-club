@@ -588,7 +588,269 @@ func TestAuthenticatedSlipShareCardPartial(t *testing.T) {
 	updatedBody := updatedRec.Body.String()
 	assert.Contains(t, updatedBody, `id="slip-share-card"`)
 	assert.Contains(t, updatedBody, "BUF ML")
-	assert.Contains(t, updatedBody, "LOCKED")
-	assert.Contains(t, updatedBody, "-110")
-	assert.NotContains(t, updatedBody, "OPEN")
+	assert.Contains(t, updatedBody, `LOCKED`)
+	assert.Contains(t, updatedBody, `-110`)
+	assert.NotContains(t, updatedBody, `OPEN`)
+}
+
+func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
+	t.Parallel()
+
+	t.Run("lost_with_snapshots_and_sole_killer_hides_wager", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 23, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		ctx := t.Context()
+
+		friend, err := fixture.store.CreateUserWithIdentity(ctx, "Sam", "sam@example.com", "google-sam", "")
+		require.NoError(t, err)
+		_, err = fixture.store.JoinByToken(ctx, friend.ID, fixture.group.InviteToken)
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.AddSlipMember(ctx, fixture.slip.ID, friend.ID))
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-kc-autopsy-lost",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(-4 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(20),
+			AwayScore: new(24),
+		})
+		require.NoError(t, err)
+
+		leg1, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "TOTAL",
+			Selection:  "KC@BUF Over 41.5",
+			Side:       new("OVER"),
+			Line:       new(41.5),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		leg2, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     friend.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Team:       new("BUF"),
+			Odds:       +140,
+		})
+		require.NoError(t, err)
+
+		require.NoError(t, fixture.store.SetLegResult(ctx, leg1.ID, parlay.Won, "auto"))
+		require.NoError(t, fixture.store.SetLegResult(ctx, leg2.ID, parlay.Lost, "auto"))
+		require.NoError(t, fixture.store.SetSlipGrade(ctx, fixture.slip.ID, parlay.Lost, db.SlipGraded))
+
+		// Private wager that must never leak into autopsy or share cards.
+		_, err = fixture.store.UpsertWager(ctx, db.Wager{
+			SlipID: fixture.slip.ID,
+			UserID: fixture.user.ID,
+			Stake:  123.45,
+			Odds:   358,
+		})
+		require.NoError(t, err)
+
+		require.NoError(
+			t,
+			fixture.store.RecordLiveProbSnapshots(
+				ctx,
+				fixture.slip.ID,
+				now.Add(-30*time.Minute),
+				[]db.LiveProbSeriesSample{
+					{
+						PreGameProb: 0.22,
+						AnchorAt:    now.Add(-4 * time.Hour),
+						Prob:        0.84,
+						State:       "LIVE",
+						ClockLabel:  "Q4 2:10",
+					},
+				},
+			),
+		)
+		require.NoError(
+			t,
+			fixture.store.RecordLiveProbSnapshots(
+				ctx,
+				fixture.slip.ID,
+				now.Add(-20*time.Minute),
+				[]db.LiveProbSeriesSample{
+					{
+						PreGameProb: 0.22,
+						AnchorAt:    now.Add(-4 * time.Hour),
+						Prob:        0.23,
+						State:       "LIVE",
+						ClockLabel:  "Q4 0:42",
+						EventNote:   "3rd & 8 sack pushed BUF out of FG range",
+					},
+				},
+			),
+		)
+		require.NoError(
+			t,
+			fixture.store.RecordLiveProbSnapshots(
+				ctx,
+				fixture.slip.ID,
+				now.Add(-10*time.Minute),
+				[]db.LiveProbSeriesSample{
+					{
+						PreGameProb: 0.22,
+						AnchorAt:    now.Add(-4 * time.Hour),
+						Prob:        0,
+						State:       "BUSTED",
+						ClockLabel:  "Final",
+					},
+				},
+			),
+		)
+
+		token, err := fixture.store.EnsureSlipShareToken(ctx, fixture.slip.ID)
+		require.NoError(t, err)
+		shareURL := "/s/" + token
+
+		// 1. Authenticated slip page renders #slip-autopsy and #slip-share-card.
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+
+		assert.Equal(
+			t,
+			1,
+			strings.Count(body, `id="slip-autopsy"`),
+			"expected exactly one #slip-autopsy ID on /slips/{id}",
+		)
+		assert.Contains(t, body, `Sweat Autopsy`)
+		assert.Contains(t, body, `Peak live chance`)
+		assert.Contains(t, body, `84%`)
+		assert.Contains(t, body, `-61 pts`)
+		assert.Contains(t, body, `3rd &amp; 8 sack pushed BUF out of FG range`)
+		assert.Contains(t, body, `Sole killer:`)
+		assert.Contains(t, body, `BUF ML`)
+		assert.Contains(t, body, friend.Name)
+
+		card := assertSlipShareMarkup(t, body, shareURL)
+		assert.Contains(t, card, `data-slip-autopsy`)
+		assert.Contains(t, card, `Peak live chance`)
+		assert.Contains(t, card, `84%`)
+		assert.Contains(t, card, `Sole killer:`)
+		assert.NotContains(t, card, `123.45`)
+
+		// 2. Public /s/{token} renders autopsy with no private wager or admin controls.
+		renderer, err := sharedTestRenderer()
+		require.NoError(t, err)
+		pubMux := http.NewServeMux()
+		pubMux.Handle("GET /s/{token}", webui.NewShareHandler(webui.Dependencies{
+			Store:    fixture.store,
+			Renderer: renderer,
+			Now:      func() time.Time { return now },
+		}))
+		pubRec := httptest.NewRecorder()
+		pubReq := httptest.NewRequestWithContext(ctx, http.MethodGet, shareURL, nil)
+		pubMux.ServeHTTP(pubRec, pubReq)
+		require.Equal(t, http.StatusOK, pubRec.Code)
+		pubBody := pubRec.Body.String()
+
+		assert.Contains(t, pubBody, `data-slip-autopsy`)
+		assert.Contains(t, pubBody, `Sweat Autopsy`)
+		assert.Contains(t, pubBody, `Peak live chance`)
+		assert.Contains(t, pubBody, `84%`)
+		assert.Contains(t, pubBody, `-61 pts`)
+		assert.Contains(t, pubBody, `Sole killer:`)
+		assert.Contains(t, pubBody, friend.Name)
+		assert.NotContains(t, pubBody, `123.45`)
+		assertPublicShareIsolation(t, pubBody)
+	})
+
+	t.Run("won_without_snapshots_degrades_cleanly", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 23, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-kc-autopsy-won",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(-4 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(27),
+			AwayScore: new(20),
+		})
+		require.NoError(t, err)
+
+		leg, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Team:       new("BUF"),
+			Odds:       +135,
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.SetLegResult(ctx, leg.ID, parlay.Won, "auto"))
+		require.NoError(t, fixture.store.SetSlipGrade(ctx, fixture.slip.ID, parlay.Won, db.SlipGraded))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+
+		assert.Contains(t, body, `id="slip-autopsy"`)
+		assert.Contains(t, body, `Clean cash.`)
+		assert.Contains(t, body, `Clutch leg:`)
+		assert.Contains(t, body, `BUF ML`)
+		assert.NotContains(t, body, `data-autopsy-extreme`)
+		assert.NotContains(t, body, `data-autopsy-swing`)
+	})
+
+	t.Run("push_omits_autopsy", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 23, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-kc-autopsy-push",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(-4 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(24),
+			AwayScore: new(20),
+		})
+		require.NoError(t, err)
+
+		leg, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "SPREAD",
+			Selection:  "BUF -4",
+			Team:       new("BUF"),
+			Line:       new(-4.0),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.SetLegResult(ctx, leg.ID, parlay.Push, "auto"))
+		require.NoError(t, fixture.store.SetSlipGrade(ctx, fixture.slip.ID, parlay.Push, db.SlipGraded))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), `data-slip-autopsy`)
+	})
 }

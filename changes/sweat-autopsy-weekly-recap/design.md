@@ -251,7 +251,7 @@ Risk: low (read-only over existing `live_prob_snapshots` and legs, with direct G
 - [x] Implement pure `progress.BuildSweatAutopsy` in `internal/progress/autopsy.go` with unit tests covering
       `WON`/`LOST` peak/trough extraction, biggest swing with play notes, sole-killer and clutch-leg attribution,
       snapshot-free degradation, and non-settled/push suppression.
-- [ ] Wire `Autopsy` into settled Co-Op/Single-Player views in `internal/web/slips.go` and `internal/web/share.go`,
+- [x] Wire `Autopsy` into settled Co-Op/Single-Player views in `internal/web/slips.go` and `internal/web/share.go`,
       render the phone-first `#slip-autopsy` card on settled `/slips/{id}`, `#slip-share-card`, and `/s/{token}` with
       handler tests, and document **Sweat Autopsy** in `GLOSSARY.md` and `docs/concepts/slips.md`.
 

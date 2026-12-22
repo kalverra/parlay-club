@@ -292,6 +292,7 @@ type SlipView struct {
 	Status             string
 	Result             string
 	ProcessOutcome     ProcessOutcomeView
+	Autopsy            progress.SweatAutopsy
 	LegsPerMember      int
 	Open               bool
 	LiveMode           bool
@@ -2594,24 +2595,42 @@ func (h *slipHandlers) loadSlipPageExtras(
 	}, nil
 }
 
-func (h *slipHandlers) loadSlipCharts(
+type slipSnapshotArtifacts struct {
+	chart      progress.SlipChart
+	sparklines map[int64]progress.LegSparkline
+	autopsy    progress.SweatAutopsy
+}
+
+func (h *slipHandlers) loadSlipChartsAndAutopsy(
 	ctx context.Context,
-	slipID int64,
+	slip db.Slip,
 	legs []db.Leg,
+	names map[int64]string,
 	eval progress.SlipEvaluation,
-	show bool,
-) (progress.SlipChart, map[int64]progress.LegSparkline, error) {
-	if !show {
-		return progress.SlipChart{}, nil, nil
+	showCharts bool,
+) (slipSnapshotArtifacts, error) {
+	wantAutopsy := slip.Status == db.SlipGraded && !slip.Mode.IsVersus() &&
+		(slip.Result == parlay.Won || slip.Result == parlay.Lost) && len(legs) > 0
+	if !showCharts && !wantAutopsy {
+		return slipSnapshotArtifacts{}, nil
 	}
 	snapStart := time.Now()
-	snapshots, err := h.deps.Store.LiveProbSnapshotsForSlip(ctx, slipID)
+	snapshots, err := h.deps.Store.LiveProbSnapshotsForSlip(ctx, slip.ID)
 	if err != nil {
-		return progress.SlipChart{}, nil, err
+		return slipSnapshotArtifacts{}, err
 	}
 	AddDBTiming(ctx, time.Since(snapStart))
-	charts := progress.BuildSlipChartsFromSnapshots(legs, eval, snapshots)
-	return charts.Chart, charts.Sparklines, nil
+
+	var out slipSnapshotArtifacts
+	if showCharts {
+		charts := progress.BuildSlipChartsFromSnapshots(legs, eval, snapshots)
+		out.chart = charts.Chart
+		out.sparklines = charts.Sparklines
+	}
+	if wantAutopsy {
+		out.autopsy = progress.BuildSweatAutopsy(slip, legs, names, snapshots)
+	}
+	return out, nil
 }
 
 func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts slipPageOptions) (SlipPage, error) {
@@ -2699,16 +2718,18 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	}
 	slipEval := progress.EvaluateSlipFromGames(visibleLegs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
 	legProgs, slipProg := slipEval.Legs, slipEval.Slip
-	slipChart, legSparklines, err := h.loadSlipCharts(
+	snapArtifacts, err := h.loadSlipChartsAndAutopsy(
 		ctx,
-		slip.ID,
+		slip,
 		visibleLegs,
+		names,
 		slipEval,
 		!isVersusLobby && (slipProg.Show || liveMode),
 	)
 	if err != nil {
 		return SlipPage{}, err
 	}
+	slipChart, legSparklines, autopsy := snapArtifacts.chart, snapArtifacts.sparklines, snapArtifacts.autopsy
 	legsByUser := legViews(
 		slip.ID,
 		visibleLegs,
@@ -2817,6 +2838,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		Status:             string(slip.Status),
 		Result:             string(slip.Result),
 		ProcessOutcome:     processOutcome,
+		Autopsy:            autopsy,
 		LegsPerMember:      slip.LegsPerMember,
 		Open:               open,
 		LiveMode:           liveMode,

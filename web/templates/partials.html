@@ -931,6 +931,10 @@
       </section>
     {{end}}
 
+    {{if .Slip.Autopsy.Show}}
+      {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" false)}}
+    {{end}}
+
     {{range .Slip.LiveGames}}
       <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
         <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
@@ -1373,6 +1377,10 @@
         </div>
       {{end}}
     </header>
+
+    {{if .Slip.Autopsy.Show}}
+      {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" false)}}
+    {{end}}
 
     {{range .Slip.Members}}
       <section class="ui-slip-card overflow-hidden p-0">
@@ -5714,6 +5722,80 @@
 </dialog>
 {{end}}
 
+{{define "slip-autopsy"}}
+{{$a := .Autopsy}}
+{{$inShare := .InShare}}
+{{if $a.Show}}
+<section
+  {{if not $inShare}}id="slip-autopsy"{{end}}
+  class="ui-slip-card p-3.5 sm:p-4"
+  data-slip-autopsy
+  data-autopsy-result="{{$a.Result}}"
+>
+  <div class="flex items-start justify-between gap-2">
+    <div class="min-w-0">
+      <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Sweat Autopsy</p>
+      <p class="mt-1 font-display text-sm font-semibold leading-snug text-ink sm:text-base" data-autopsy-headline>
+        {{$a.Headline}}
+      </p>
+    </div>
+    <span
+      class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{if eq $a.Result "LOST"}}badge-lost{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+    >
+      {{$a.Result}}
+    </span>
+  </div>
+
+  {{if $a.HasSnapshots}}
+    <div class="mt-3 grid {{if $a.HasSwing}}grid-cols-2{{else}}grid-cols-1{{end}} gap-2">
+      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-autopsy-extreme>
+        <p class="text-[11px] font-medium text-ink-muted">{{$a.ExtremeLabel}}</p>
+        <p class="mt-0.5 text-lg font-bold leading-none tabular-nums text-ink">{{$a.ExtremePct}}%</p>
+        <p class="mt-1 text-[11px] text-ink-subtle tabular-nums">
+          Pre-game {{$a.PreGamePct}}%{{if $a.ExtremeClock}} &middot; {{$a.ExtremeClock}}{{end}}
+        </p>
+      </div>
+
+      {{if $a.HasSwing}}
+        <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-autopsy-swing>
+          <p class="text-[11px] font-medium text-ink-muted">Biggest swing</p>
+          <p class="mt-0.5 text-lg font-bold leading-none tabular-nums {{if lt $a.SwingDeltaPct 0}}text-negative-ink{{else if gt $a.SwingDeltaPct 0}}text-positive-ink{{else}}text-ink{{end}}">
+            {{if gt $a.SwingDeltaPct 0}}+{{end}}{{$a.SwingDeltaPct}} pts
+          </p>
+          <p class="mt-1 text-[11px] text-ink-subtle tabular-nums">
+            {{$a.SwingFromPct}}% &rarr; {{$a.SwingToPct}}%{{if $a.SwingClock}} &middot; {{$a.SwingClock}}{{end}}
+          </p>
+        </div>
+      {{end}}
+    </div>
+
+    {{if $a.SwingNote}}
+      <p class="mt-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-muted" data-autopsy-swing-note>
+        {{$a.SwingNote}}
+      </p>
+    {{end}}
+  {{end}}
+
+  {{if $a.DecidingLabel}}
+    <div class="{{if $a.HasSnapshots}}mt-3 border-t border-line pt-2.5{{else}}mt-2.5 border-t border-line pt-2.5{{end}} flex flex-wrap items-center justify-between gap-2 text-xs" data-autopsy-deciding>
+      <div class="min-w-0">
+        <span class="font-semibold text-ink-muted">{{$a.DecidingLabel}}:</span>
+        <span class="ml-1 font-medium text-ink">{{$a.DecidingLeg}}</span>
+        {{if $a.DecidingOdds}}
+          <span class="ui-odds ml-1 text-ink-muted">{{$a.DecidingOdds}}</span>
+        {{end}}
+      </div>
+      {{if $a.DecidingOwner}}
+        <span class="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-muted" data-autopsy-owner>
+          {{$a.DecidingOwner}}
+        </span>
+      {{end}}
+    </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+
 {{define "slip-share-card"}}
 <div
   id="slip-share-card"
@@ -6048,6 +6130,10 @@
       </section>
     {{end}}
 
+    {{if .Slip.Autopsy.Show}}
+      {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true)}}
+    {{end}}
+
     {{range .Slip.LiveGames}}
       <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
         <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
@@ -6158,6 +6244,9 @@
           </div>
         {{end}}
       </header>
+      {{if .Slip.Autopsy.Show}}
+        {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true)}}
+      {{end}}
     {{else}}
       <header class="ui-slip-card p-4">
         <div class="flex items-start justify-between gap-3">

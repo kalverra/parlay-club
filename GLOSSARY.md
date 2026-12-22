@@ -122,3 +122,12 @@ members sit out as DNS. Leaderboards place The House between cashers and busted 
 odds.
 
 _Avoid:_ solo duel, versus mode, tournament slip
+
+## Sweat Autopsy
+
+A deterministic post-game breakdown of a settled Co-Op or Single-Player slip showing its peak live Hit chance (or lowest
+survival dip), largest single probability swing with its play note when snapshots exist, and the deciding leg
+(`Sole killer`, `Clutch leg`, or `Legs missed`). When no live snapshots were recorded, it degrades to the deciding leg
+and a short headline.
+
+_Avoid:_ post-mortem, AI recap

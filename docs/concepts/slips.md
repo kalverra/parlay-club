@@ -559,6 +559,12 @@ credits:
   a pulsing live endpoint halo, and 56x18 per-leg sparklines on live, settled, and share views. Dragging or hovering
   scrubs clock, hit chance, delta, and `event_note`; tapping a leg chip or sparkline overlays its dashed curve with an
   inline legend across 25-second HTMX swaps.
+- **Sweat Autopsy (`progress.BuildSweatAutopsy`):** On settled `WON` or `LOST` Co-Op and Single-Player slips, the hub
+  (`#slip-autopsy`), `#slip-share-card`, and public `/s/{token}` view render a compact post-game card below the hero
+  header using the same `live_prob_snapshots` read. It shows the peak live Hit chance (`LOST`) or lowest survival dip
+  (`WON`), the largest single probability swing and play note, and the deciding leg (`Sole killer`, `Clutch leg`, or
+  `Legs missed`), with zero personal wagers or admin controls. Without snapshots, peak/dip and swing rows hide and the
+  card keeps the headline and deciding leg; `PUSH`, open, locked, and Versus slips omit it.
 
 ## Grading
 
