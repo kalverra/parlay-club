@@ -434,7 +434,7 @@ and rule enforcement while phone-first layout density relies partially on visual
       (`internal/web/schedules.go`, `web/templates/week.html`), hiding the Versus option for 1-person groups, and render
       automatic `Single-Player`, `Co-Op`, and `Versus` badges and streamlined Single-Player copy across week cards and
       slip headers, with handler tests.
-- [ ] Scope `internal/web/pick.go` and `internal/board/` highlights/signals/tray/dock strictly to `VisibleLegsForViewer`
+- [x] Scope `internal/web/pick.go` and `internal/board/` highlights/signals/tray/dock strictly to `VisibleLegsForViewer`
       on Versus slips, filter/badge out-of-range options for `per_leg` rules (including Cleanest Builds / Best Fits),
       and show the live ticket Hit chance target indicator in the dock and tray for `ticket` rules, with board and
       handler privacy tests.

@@ -1101,6 +1101,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	names, _, _ := slipMemberIndex(members, user.ID, true)
+	visibleLegs := slips.VisibleLegsForViewer(slip, legs, games, user.ID, now)
 	if gameID != "" {
 		gameRows := make([]board.Row, 0, len(boardRows))
 		for _, row := range boardRows {
@@ -1124,14 +1125,26 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 			boardGames,
 			boardStats,
 			homeBook,
-			analyzerLegsForSlip(legs, names),
+			analyzerLegsForSlip(visibleLegs, names),
 			riskMode,
 		)
 		AddBoardTiming(ctx, time.Since(boardStart))
 		h.renderPartialCtx(ctx, w, "highlights-strip", view)
 		return
 	}
-	view := h.slipHighlights(ctx, slip, games, boardRows, legs, names, homeBook, now, next.Need, riskMode, targetLegs)
+	view := h.slipHighlights(
+		ctx,
+		slip,
+		games,
+		boardRows,
+		visibleLegs,
+		names,
+		homeBook,
+		now,
+		next.Need,
+		riskMode,
+		targetLegs,
+	)
 	h.renderPartialCtx(ctx, w, "highlights-strip", view)
 }
 
@@ -2991,11 +3004,14 @@ func (h *slipHandlers) slipHighlights(
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
+	minHitPct, maxHitPct := versusRuleBounds(slip)
 	set := board.Suggestions(rows, boardGames, boardStats, board.SuggestionOptions{
 		TargetLegs:    targetLegs,
 		ExcludePicked: true,
 		RiskMode:      riskMode,
 		SlipLegs:      slipLegs,
+		MinHitPct:     minHitPct,
+		MaxHitPct:     maxHitPct,
 	})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	view := highlightsView(

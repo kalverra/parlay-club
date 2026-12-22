@@ -25,11 +25,15 @@ import (
 // and the dock with its tray sheet.
 type PickPage struct {
 	Page
-	LiveURL  string
-	SlipID   int64
-	SlipName string
-	Body     PickBodyView
-	Dock     PickDockView
+	LiveURL       string
+	SlipID        int64
+	SlipName      string
+	IsVersus      bool
+	LegsPerMember int
+	RulesSummary  string
+	ChanceRule    string
+	Body          PickBodyView
+	Dock          PickDockView
 }
 
 // PickBodyView is the #pick-body partial: the slate and, when a game is open,
@@ -113,35 +117,42 @@ type PickGameCardView struct {
 // of the active tab. The Lines tab holds the game lines and the team totals; a
 // prop tab holds one card per player with that player's lines.
 type PickDetailView struct {
-	SlipID          int64
-	GameID          string
-	Matchup         string
-	Away            string
-	Home            string
-	AwayLogo        string
-	HomeLogo        string
-	Venue           string
-	KickoffISO      string
-	KickoffFallback string
-	Search          string
-	GroupBy         string
-	Category        string
-	TeamFilter      string
-	Sort            string
-	RefreshURL      string
-	CanRefresh      bool
-	OOB             bool
-	BackHref        string
-	BackPushURL     string
-	Groups          []PickChip
-	Teams           []PickChip
-	Tabs            []PickChip
-	Sorts           []PickChip
-	FlatSection     bool
-	Unloaded        bool
-	Highlights      HighlightsView
-	Sections        []PickDetailSectionView
-	Empty           bool
+	SlipID                int64
+	GameID                string
+	Matchup               string
+	Away                  string
+	Home                  string
+	AwayLogo              string
+	HomeLogo              string
+	Venue                 string
+	KickoffISO            string
+	KickoffFallback       string
+	Search                string
+	GroupBy               string
+	Category              string
+	TeamFilter            string
+	Sort                  string
+	RefreshURL            string
+	CanRefresh            bool
+	OOB                   bool
+	BackHref              string
+	BackPushURL           string
+	Groups                []PickChip
+	Teams                 []PickChip
+	Tabs                  []PickChip
+	Sorts                 []PickChip
+	FlatSection           bool
+	Unloaded              bool
+	IsVersus              bool
+	LegsPerMember         int
+	RulesSummary          string
+	ChanceRule            string
+	HideIneligible        bool
+	HideIneligibleHref    string
+	HideIneligiblePushURL string
+	Highlights            HighlightsView
+	Sections              []PickDetailSectionView
+	Empty                 bool
 }
 
 // PickDetailSectionView is one grouped section in the open game's detail.
@@ -238,7 +249,21 @@ type PickRowView struct {
 	FromDetail         bool
 	FromMarket         bool
 	IsAlt              bool
+	OutsideRules       bool
+	OutsideRulesLabel  string
 	Review             LegReviewView
+}
+
+// VersusTicketChanceView tracks a player's combined Hit chance against a
+// Versus ticket-rule target band in the dock and tray.
+type VersusTicketChanceView struct {
+	Show         bool
+	CurrentPct   int
+	HasCurrent   bool
+	RulesSummary string
+	InBounds     bool
+	Complete     bool
+	Label        string
 }
 
 // PickDockView is the viewer's own picks: the fixed dock's count and combined
@@ -251,6 +276,7 @@ type PickDockView struct {
 	CombinedAmerican     string
 	CombinedImplied      string
 	CombinedImpliedHuman string
+	VersusTicket         VersusTicketChanceView
 	Breakdown            SlipCompoundingView
 	Legs                 []TrayLegView
 	Review               SlipReviewView
@@ -334,11 +360,12 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := pickQuery(r, h.deps.now())
-	if err := h.kickPickIfOpen(r.Context(), slip, q, true); err != nil {
+	ctx := withHideIneligible(r.Context(), pickHideIneligible(r))
+	if err := h.kickPickIfOpen(ctx, slip, q, true); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(r.Context(), slip, q)
+	data, err := h.pickPageData(ctx, slip, q)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -347,7 +374,7 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 	page.Tab = ""
 	page.Wide = true
 	data.Page = page
-	h.renderPageCtx(r.Context(), w, "pick", data)
+	h.renderPageCtx(ctx, w, "pick", data)
 }
 
 // pickResults returns the #pick-body partial for HTMX searches, filters, game
@@ -358,11 +385,12 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := pickQuery(r, h.deps.now())
-	if err := h.kickPickIfOpen(r.Context(), slip, q, false); err != nil {
+	ctx := withHideIneligible(r.Context(), pickHideIneligible(r))
+	if err := h.kickPickIfOpen(ctx, slip, q, false); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(r.Context(), slip, q)
+	data, err := h.pickPageData(ctx, slip, q)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -378,7 +406,7 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 		GameID:   data.Body.Game,
 	}
 	w.Header().Set("Hx-Push-Url", pickPushURL(slip.ID, self, "", ""))
-	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
+	h.renderPartialCtx(ctx, w, "pick-body", data.Body)
 }
 
 // pickSlate returns the slate alone, so a live board signal refreshes the game
@@ -404,23 +432,24 @@ func (h *slipHandlers) pickDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := pickQuery(r, h.deps.now())
-	if err := h.kickPickIfOpen(r.Context(), slip, q, false); err != nil {
+	ctx := withHideIneligible(r.Context(), pickHideIneligible(r))
+	if err := h.kickPickIfOpen(ctx, slip, q, false); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	detail, ok, err := h.pickDetailData(r.Context(), slip, q)
+	detail, ok, err := h.pickDetailData(ctx, slip, q)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 	if !ok {
-		h.renderPartialCtx(r.Context(), w, "pick-detail-empty", nil)
+		h.renderPartialCtx(ctx, w, "pick-detail-empty", nil)
 		return
 	}
 	// The tab and sort live in the detail's URL, but the search form still posts
 	// hidden copies. Swap them out of band so the next search keeps the tab.
 	detail.OOB = true
-	h.renderPartialCtx(r.Context(), w, "pick-detail", detail)
+	h.renderPartialCtx(ctx, w, "pick-detail", detail)
 }
 
 // pickRefresh triggers a manual pick-time odds refresh on an open slip and
@@ -647,6 +676,7 @@ func (h *slipHandlers) pickPageData(
 	user, homeBook, q := h.pickViewer(ctx, q)
 	mine := legsForUser(legs, user.ID)
 	now := q.Now
+	visibleLegs := slips.VisibleLegsForViewer(slip, legs, games, user.ID, now)
 
 	boardStart := time.Now()
 	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
@@ -702,7 +732,7 @@ func (h *slipHandlers) pickPageData(
 		}
 		game := gamesByID[slateModel.OpenGame.ID]
 		detail := h.buildPickDetail(
-			ctx, slip, game, *slateModel.OpenGame, rows, legs, q, now,
+			ctx, slip, game, *slateModel.OpenGame, rows, visibleLegs, q, now,
 			atLimit, remainingSlots, boardGames, boardStats, homeBook,
 		)
 		body.Detail = &detail
@@ -717,11 +747,15 @@ func (h *slipHandlers) pickPageData(
 	body.Slate.Sort = body.Sort
 	body.Slate.Detail = body.Detail != nil
 	return PickPage{
-		LiveURL:  pickLiveURL(slip),
-		SlipID:   slip.ID,
-		SlipName: slip.Name,
-		Body:     body,
-		Dock:     dock,
+		LiveURL:       pickLiveURL(slip),
+		SlipID:        slip.ID,
+		SlipName:      slip.Name,
+		IsVersus:      slip.Mode.IsVersus(),
+		LegsPerMember: slip.LegsPerMember,
+		RulesSummary:  slips.VersusRuleSummary(slip.Rules),
+		ChanceRule:    string(slip.Rules.ChanceRule),
+		Body:          body,
+		Dock:          dock,
 	}, nil
 }
 
@@ -804,9 +838,10 @@ func (h *slipHandlers) pickDetailData(
 		return PickDetailView{}, false, err
 	}
 	var signalGames []db.Game
-	if slip.Status == db.SlipOpen && len(legs) > 0 {
+	if slip.Mode.IsVersus() || (slip.Status == db.SlipOpen && len(legs) > 0) {
 		// Slip legs live in other games too, so fit ranking needs every
 		// slip game and their players, not just the open detail's game.
+		// Versus slips also need scoped games to evaluate kickoff reveal.
 		if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
 			signalGames = slips.FilterGamesForSlip(weekGames, slip)
 		}
@@ -816,6 +851,7 @@ func (h *slipHandlers) pickDetailData(
 	user, homeBook, q := h.pickViewer(ctx, q)
 	mine := legsForUser(legs, user.ID)
 	now := q.Now
+	visibleLegs := slips.VisibleLegsForViewer(slip, legs, signalGames, user.ID, now)
 
 	boardStart := time.Now()
 	loaded, err := h.deps.Board.LoadGame(ctx, board.GameRequest{
@@ -826,7 +862,7 @@ func (h *slipHandlers) pickDetailData(
 		IncludeAlts: q.GroupBy != board.GroupByGrade,
 		WithSignals: slip.Status == db.SlipOpen,
 		SignalGames: signalGames,
-		SlipLegs:    legs,
+		SlipLegs:    visibleLegs,
 	})
 	if err != nil {
 		return PickDetailView{}, false, err
@@ -841,7 +877,7 @@ func (h *slipHandlers) pickDetailData(
 	remainingSlots := max(slip.LegsPerMember-len(mine), 0)
 	atLimit := remainingSlots == 0
 	detail := h.buildPickDetail(
-		ctx, slip, game, openCards[0], rows, legs, q, now,
+		ctx, slip, game, openCards[0], rows, visibleLegs, q, now,
 		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook,
 	)
 	return detail, true, nil
@@ -987,7 +1023,12 @@ func (h *slipHandlers) buildPickDetail(
 	AddDBTiming(ctx, time.Since(dbStart))
 
 	boardStart := time.Now()
-	model := board.Detail(game, rows, board.Query{
+	hideIneligible := hideIneligibleFromCtx(ctx)
+	detailRows := rows
+	if hideIneligible && slip.Mode.IsVersus() && slip.Rules.ChanceRule == db.ChanceRulePerLeg {
+		detailRows = filterIneligibleRows(rows, slip)
+	}
+	model := board.Detail(game, detailRows, board.Query{
 		Q:        q.Q,
 		GroupBy:  q.GroupBy,
 		Category: q.Category,
@@ -1006,6 +1047,7 @@ func (h *slipHandlers) buildPickDetail(
 		homeBook,
 	)
 	detail.CanRefresh = slip.Status == db.SlipOpen
+	applyVersusDetailMeta(&detail, slip, rows, q, hideIneligible)
 	riskMode := board.RiskBalanced
 	detail.Highlights = gameHighlightsView(
 		slip,
@@ -1608,9 +1650,10 @@ func (h *slipHandlers) dockFrom(
 	}
 
 	view := PickDockView{
-		SlipID: slip.ID,
-		Picked: len(mine),
-		Limit:  slip.LegsPerMember,
+		SlipID:       slip.ID,
+		Picked:       len(mine),
+		Limit:        slip.LegsPerMember,
+		VersusTicket: buildVersusTicketChance(slip, mine),
 	}
 	combinedLegs := make([]parlay.Leg, 0, len(mine))
 	for _, leg := range mine {
@@ -1649,14 +1692,16 @@ func (h *slipHandlers) dockFrom(
 	view.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
 	view.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
 
-	// Review every member's legs: the ticket is shared, so the viewer's picks
-	// are graded against friends' picks too, not just their own.
+	// On Co-Op slips, review every member's legs because the ticket is shared.
+	// On unrevealed Versus slips, scope strictly to VisibleLegsForViewer so
+	// opponent picks never leak through analyzer findings.
+	visibleLegs := slips.VisibleLegsForViewer(slip, legs, games, viewerID, now)
 	sigStart := time.Now()
-	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, legs, names)
+	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
 	review := reviewForOwner(
-		newSlipReviewView(reviewed.Review, legs, names),
+		newSlipReviewView(reviewed.Review, visibleLegs, names),
 		viewerID,
 	)
 	view.Review = review
@@ -1683,6 +1728,8 @@ func (h *slipHandlers) dockFrom(
 	switch next.Step {
 	case slips.StepFinalize:
 		view.ActionLabel = "Review & finalize"
+	case slips.StepReady:
+		view.ActionLabel = "Ready up · Back to slip"
 	case slips.StepWaiting:
 		view.ActionLabel = "Back to slip"
 	default:
@@ -2157,9 +2204,16 @@ func (h *slipHandlers) pickPairRow(
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
 		playerIDs = []string{*leg.PlayerID}
 	}
-	signals := h.boardSignalsForGame(ctx, slip.WeekID, loaded.Game, legs, playerIDs)
+	var signalGames []db.Game
+	if slip.Mode.IsVersus() {
+		if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
+			signalGames = slips.FilterGamesForSlip(weekGames, slip)
+		}
+	}
+	visibleLegs := slips.VisibleLegsForViewer(slip, legs, signalGames, user.ID, now)
+	signals := h.boardSignalsForGame(ctx, slip.WeekID, loaded.Game, visibleLegs, playerIDs)
 	if group, ok := board.LineGroupForLeg(loaded.Game, loaded.Rows, leg, signals); ok {
-		return pickLineGroupView(
+		groupView := pickLineGroupView(
 			slip.ID,
 			group,
 			len(mine) >= slip.LegsPerMember,
@@ -2168,6 +2222,8 @@ func (h *slipHandlers) pickPairRow(
 			slip.Status == db.SlipOpen,
 			homeBook,
 		)
+		applyVersusLineGroupRules(&groupView, group, slip)
+		return groupView
 	}
 	return fallback()
 }
@@ -2556,6 +2612,7 @@ func gameHighlightsView(
 	if len(gameRows) == 0 {
 		return HighlightsView{}
 	}
+	minHitPct, maxHitPct := versusRuleBounds(slip)
 	set := board.Suggestions(gameRows, boardGames, boardStats, board.SuggestionOptions{
 		MaxLegs:       3,
 		MaxParlays:    1,
@@ -2563,6 +2620,8 @@ func gameHighlightsView(
 		ExcludePicked: true,
 		RiskMode:      riskMode,
 		SlipLegs:      slipLegs,
+		MinHitPct:     minHitPct,
+		MaxHitPct:     maxHitPct,
 	})
 	view := highlightsView(
 		set,
@@ -2578,4 +2637,203 @@ func gameHighlightsView(
 	view.SlipID = slip.ID
 	view.FromBoard = true
 	return view
+}
+
+type hideIneligibleCtxKey struct{}
+
+func withHideIneligible(ctx context.Context, hide bool) context.Context {
+	return context.WithValue(ctx, hideIneligibleCtxKey{}, hide)
+}
+
+func hideIneligibleFromCtx(ctx context.Context) bool {
+	hide, _ := ctx.Value(hideIneligibleCtxKey{}).(bool)
+	return hide
+}
+
+func pickHideIneligible(r *http.Request) bool {
+	raw := strings.TrimSpace(r.URL.Query().Get("eligible"))
+	if raw == "" && r.PostForm != nil {
+		raw = strings.TrimSpace(r.PostForm.Get("eligible"))
+	}
+	return raw == "1" || strings.EqualFold(raw, "true")
+}
+
+func versusRuleBounds(slip db.Slip) (minPct, maxPct int) {
+	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+		return 0, 0
+	}
+	if slip.Rules.MinPct != nil {
+		minPct = *slip.Rules.MinPct
+	}
+	if slip.Rules.MaxPct != nil {
+		maxPct = *slip.Rules.MaxPct
+	}
+	return minPct, maxPct
+}
+
+func rowOutsideVersusRules(row board.Row, slip db.Slip) bool {
+	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+		return false
+	}
+	if row.Picked != 0 {
+		return false
+	}
+	pct, ok := board.RowHitPct(row)
+	if !ok {
+		return true
+	}
+	return !slips.PctInBounds(pct, slip.Rules)
+}
+
+func filterIneligibleRows(rows []board.Row, slip db.Slip) []board.Row {
+	out := make([]board.Row, 0, len(rows))
+	for _, row := range rows {
+		if rowOutsideVersusRules(row, slip) {
+			continue
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+func applyVersusDetailMeta(
+	detail *PickDetailView,
+	slip db.Slip,
+	rows []board.Row,
+	q board.Query,
+	hideIneligible bool,
+) {
+	if !slip.Mode.IsVersus() {
+		return
+	}
+	detail.IsVersus = true
+	detail.LegsPerMember = slip.LegsPerMember
+	detail.RulesSummary = slips.VersusRuleSummary(slip.Rules)
+	detail.ChanceRule = string(slip.Rules.ChanceRule)
+	if slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+		return
+	}
+	detail.HideIneligible = hideIneligible
+	toggleVal := "1"
+	if hideIneligible {
+		toggleVal = "0"
+	}
+	detail.HideIneligibleHref = appendQueryParam(detailHref(slip.ID, q, "", ""), "eligible", toggleVal)
+	detail.HideIneligiblePushURL = appendQueryParam(detailPushURL(slip.ID, q, "", ""), "eligible", toggleVal)
+
+	if hideIneligible {
+		return
+	}
+	outsideByKey := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		if rowOutsideVersusRules(row, slip) {
+			outsideByKey[versusRowKey(row.GameID, row.Market, row.Team, row.PlayerName, row.Side, row.Line)] = true
+		}
+	}
+	for si := range detail.Sections {
+		sec := &detail.Sections[si]
+		for li := range sec.Lines {
+			markVersusLineGroup(&sec.Lines[li], outsideByKey)
+		}
+		for pi := range sec.Players {
+			for li := range sec.Players[pi].Lines {
+				markVersusLineGroup(&sec.Players[pi].Lines[li], outsideByKey)
+			}
+		}
+		for oi := range sec.Options {
+			markVersusRowView(&sec.Options[oi], outsideByKey)
+		}
+	}
+}
+
+func applyVersusLineGroupRules(groupView *PickLineGroupView, group board.LineGroup, slip db.Slip) {
+	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+		return
+	}
+	outsideByKey := make(map[string]bool)
+	for _, row := range group.Options {
+		if rowOutsideVersusRules(row, slip) {
+			outsideByKey[versusRowKey(row.GameID, row.Market, row.Team, row.PlayerName, row.Side, row.Line)] = true
+		}
+	}
+	for _, alt := range group.Alts {
+		for _, row := range alt.Options {
+			if rowOutsideVersusRules(row, slip) {
+				outsideByKey[versusRowKey(row.GameID, row.Market, row.Team, row.PlayerName, row.Side, row.Line)] = true
+			}
+		}
+	}
+	markVersusLineGroup(groupView, outsideByKey)
+}
+
+func markVersusLineGroup(group *PickLineGroupView, outsideByKey map[string]bool) {
+	for i := range group.Options {
+		markVersusRowView(&group.Options[i], outsideByKey)
+	}
+	for ai := range group.Alts {
+		for oi := range group.Alts[ai].Options {
+			markVersusRowView(&group.Alts[ai].Options[oi], outsideByKey)
+		}
+	}
+}
+
+func markVersusRowView(opt *PickRowView, outsideByKey map[string]bool) {
+	if opt.PickID != 0 {
+		return
+	}
+	key := opt.GameID + "|" + opt.Market + "|" + opt.Team + "|" + opt.PlayerName + "|" + opt.Side + "|" + opt.Line
+	if outsideByKey[key] {
+		opt.OutsideRules = true
+		opt.OutsideRulesLabel = "Outside rules"
+	}
+}
+
+func versusRowKey(gameID, market, team, playerName, side string, line *float64) string {
+	lineStr := ""
+	if line != nil {
+		lineStr = formatFloat(*line)
+	}
+	return gameID + "|" + market + "|" + team + "|" + playerName + "|" + side + "|" + lineStr
+}
+
+func appendQueryParam(rawURL, key, val string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	q := parsed.Query()
+	if val == "" || val == "0" {
+		q.Del(key)
+	} else {
+		q.Set(key, val)
+	}
+	parsed.RawQuery = q.Encode()
+	return parsed.String()
+}
+
+func buildVersusTicketChance(slip db.Slip, mine []db.Leg) VersusTicketChanceView {
+	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRuleTicket {
+		return VersusTicketChanceView{}
+	}
+	summary := slips.VersusRuleSummary(slip.Rules)
+	targetRange := strings.TrimSuffix(summary, " ticket")
+	pct, hasCurrent := slips.TicketHitPct(mine)
+	inBounds := hasCurrent && slips.PctInBounds(pct, slip.Rules)
+	label := "Target " + targetRange
+	if hasCurrent {
+		if inBounds {
+			label = fmt.Sprintf("Ticket: %d%% · Target %s ✓", pct, targetRange)
+		} else {
+			label = fmt.Sprintf("Ticket: %d%% · Target %s", pct, targetRange)
+		}
+	}
+	return VersusTicketChanceView{
+		Show:         true,
+		CurrentPct:   pct,
+		HasCurrent:   hasCurrent,
+		RulesSummary: summary,
+		InBounds:     inBounds,
+		Complete:     len(mine) == slip.LegsPerMember,
+		Label:        label,
+	}
 }

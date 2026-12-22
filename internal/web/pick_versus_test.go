@@ -1,0 +1,400 @@
+package web_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/slips"
+	webui "github.com/kalverra/parlay-club/internal/web"
+)
+
+type versusPickFixture struct {
+	store    *db.Store
+	svc      *slips.Service
+	ada      db.User
+	ben      db.User
+	group    db.Group
+	week     db.Week
+	game     db.Game
+	now      time.Time
+	renderer *webui.Renderer
+}
+
+func newVersusPickFixture(t *testing.T) *versusPickFixture {
+	t.Helper()
+
+	store, _ := dbtest.OpenStore(t)
+	ada, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+	ben, err := store.CreateUserWithIdentity(t.Context(), "Ben", "ben@example.com", "google-ben", "")
+	require.NoError(t, err)
+
+	group, err := store.Create(t.Context(), ada.ID, "Versus Pick Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(t.Context(), ben.ID, group.InviteToken)
+	require.NoError(t, err)
+
+	now := time.Date(2026, 11, 5, 16, 0, 0, 0, time.UTC)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+	game := db.Game{
+		ID:       "2026-wk9-buf-kc",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "KC",
+		Kickoff:  time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC),
+		Status:   db.GameScheduled,
+	}
+	_, err = store.UpsertGame(t.Context(), game)
+	require.NoError(t, err)
+
+	// Dual-book odds with both an in-range coin-flip spread (-110 / ~52%) and
+	// an out-of-range heavy favorite moneyline (-350 / ~78%) and dog (+300 / ~25%).
+	fetchedAt := now
+	odds := []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "SPREAD",
+			Line:       new(-2.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "SPREAD",
+			Line:       new(-2.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "SPREAD",
+			Line:       new(2.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "KC",
+			Side:       "SPREAD",
+			Line:       new(2.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(47.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "TOTAL",
+			Side:       "OVER",
+			Line:       new(47.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "TOTAL",
+			Side:       "UNDER",
+			Line:       new(47.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "TOTAL",
+			Side:       "UNDER",
+			Line:       new(47.5),
+			Price:      -110,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "MONEYLINE",
+			Team:       "BUF",
+			Side:       "MONEYLINE",
+			Price:      -350,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "MONEYLINE",
+			Team:       "BUF",
+			Side:       "MONEYLINE",
+			Price:      -350,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "MONEYLINE",
+			Team:       "KC",
+			Side:       "MONEYLINE",
+			Price:      300,
+			FetchedAt:  fetchedAt,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "MONEYLINE",
+			Team:       "KC",
+			Side:       "MONEYLINE",
+			Price:      300,
+			FetchedAt:  fetchedAt,
+		},
+	}
+	_, err = store.UpsertOdds(t.Context(), odds)
+	require.NoError(t, err)
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	hub := &live.Hub{}
+	svc := slips.New(store, hub, func() time.Time { return now })
+
+	return &versusPickFixture{
+		store:    store,
+		svc:      svc,
+		ada:      ada,
+		ben:      ben,
+		group:    group,
+		week:     week,
+		game:     game,
+		now:      now,
+		renderer: renderer,
+	}
+}
+
+func (f *versusPickFixture) handlerAs(user db.User) http.Handler {
+	hub := &live.Hub{}
+	stream := live.NewStream(hub, func(int64) bool { return false })
+	return webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: f.renderer,
+		UserFrom: func(context.Context) (db.User, bool) { return user, true },
+		GroupsFrom: func(context.Context) []webui.GroupOption {
+			return []webui.GroupOption{{ID: f.group.ID, Name: f.group.Name, Current: true}}
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) { return f.group, true },
+		Store:     f.store,
+		Slips:     f.svc,
+		Stream:    stream,
+		Now:       func() time.Time { return f.now },
+	})
+}
+
+func TestVersusPickBoardPreRevealPrivacyAndPerLegRules(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	slip, err := f.store.CreateSlipWithOptions(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		&f.ada.ID,
+		"Coin-Flip Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(40),
+				MaxPct:     new(60),
+			},
+		},
+	)
+	require.NoError(t, err)
+	require.NoError(t, f.svc.AddMember(t.Context(), f.ben.ID, slip.ID, f.ben.ID))
+
+	// Ada picks BUF -2.5 (in-range coin flip).
+	_, err = f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     f.ada.ID,
+		GameID:     new(f.game.ID),
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Side:       new("SPREAD"),
+		Line:       new(-2.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	benHandler := f.handlerAs(f.ben)
+
+	// 1. Pick board shows rules bar, badges out-of-range options, and never leaks
+	// Ada's leg in combo warnings, tray, dock, or highlights.
+	pickReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick?game=%s", slip.ID, f.game.ID),
+		nil,
+	)
+	pickRec := httptest.NewRecorder()
+	benHandler.ServeHTTP(pickRec, pickReq)
+	require.Equal(t, http.StatusOK, pickRec.Code)
+	pickBody := pickRec.Body.String()
+	assert.Contains(t, pickBody, `data-versus-rules-bar`)
+	assert.Contains(t, pickBody, "2 legs")
+	assert.Contains(t, pickBody, "40–60% per leg")
+	assert.Contains(t, pickBody, `data-outside-rules`)
+	assert.Contains(t, pickBody, "Outside rules")
+	assert.Contains(t, pickBody, `data-hide-ineligible-toggle`)
+	assert.NotContains(t, pickBody, `data-combo-warning`)
+	assert.NotContains(t, pickBody, "Ada")
+
+	// 2. Detail with ?eligible=1 hides out-of-range options.
+	eligReq := httptest.NewRequestWithContext(t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/detail?game=%s&eligible=1", slip.ID, f.game.ID),
+		nil,
+	)
+	eligRec := httptest.NewRecorder()
+	benHandler.ServeHTTP(eligRec, eligReq)
+	require.Equal(t, http.StatusOK, eligRec.Code)
+	eligBody := eligRec.Body.String()
+	assert.NotContains(t, eligBody, `data-outside-rules`)
+	assert.Contains(t, eligBody, "Showing eligible only")
+	assert.Contains(t, eligBody, "BUF -2.5")
+
+	// 3. Tray, dock, and highlights stay strictly scoped to Ben's own legs.
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/tray", slip.ID),
+		fmt.Sprintf("/slips/%d/pick/dock", slip.ID),
+		fmt.Sprintf("/slips/%d/highlights?game=%s", slip.ID, f.game.ID),
+		fmt.Sprintf("/slips/%d/highlights", slip.ID),
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		benHandler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		body := rec.Body.String()
+		assert.NotContains(t, body, "Ada", "owner name leaked on %s", path)
+		assert.NotContains(t, body, "Best fits for this slip", "opponent leg triggered fit-ranking on %s", path)
+		assert.NotContains(t, body, `data-combo-warning`, "opponent leg triggered combo warning on %s", path)
+	}
+	// On tray and dock specifically, Ben has zero picks so BUF -2.5 must not appear.
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/tray", slip.ID),
+		fmt.Sprintf("/slips/%d/pick/dock", slip.ID),
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		benHandler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		assert.NotContains(t, rec.Body.String(), "BUF -2.5", "opponent leg leaked on %s", path)
+	}
+}
+
+func TestVersusPickDockAndTrayShowTicketChanceTarget(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	slip, err := f.store.CreateSlipWithOptions(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		&f.ada.ID,
+		"Longshot Shootout",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRuleTicket,
+				MinPct:     new(15),
+				MaxPct:     new(35),
+			},
+		},
+	)
+	require.NoError(t, err)
+
+	// One leg at -110 (~52% Hit chance) is above the 15–35% target band.
+	_, err = f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     f.ada.ID,
+		GameID:     new(f.game.ID),
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Side:       new("SPREAD"),
+		Line:       new(-2.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	adaHandler := f.handlerAs(f.ada)
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/pick/dock", slip.ID),
+		fmt.Sprintf("/slips/%d/tray", slip.ID),
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		adaHandler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		body := rec.Body.String()
+		assert.Contains(t, body, `data-versus-ticket-target`, path)
+		assert.Contains(t, body, `data-in-bounds="false"`, path)
+		assert.Contains(t, body, "Target 15–35%", path)
+	}
+
+	// Second leg at -110 brings combined chance to ~27%, inside 15–35%.
+	_, err = f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     f.ada.ID,
+		GameID:     new(f.game.ID),
+		MarketType: "TOTAL",
+		Side:       new("OVER"),
+		Line:       new(47.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/pick/dock", slip.ID),
+		fmt.Sprintf("/slips/%d/tray", slip.ID),
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		adaHandler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		body := rec.Body.String()
+		assert.Contains(t, body, `data-versus-ticket-target`, path)
+		assert.Contains(t, body, `data-in-bounds="true"`, path)
+		assert.Contains(t, body, "✓", path)
+	}
+}

@@ -43,6 +43,10 @@ type OptimizeOptions struct {
 	ExcludePicked bool
 	RiskMode      RiskMode
 	SlipLegs      []analyzer.Leg // existing open-slip legs to build around
+	// MinHitPct and MaxHitPct optionally filter candidate rows by whole-percent
+	// Hit chance (1..99 inclusive). Zero leaves that side unbounded.
+	MinHitPct int
+	MaxHitPct int
 }
 
 type optCandidate struct {
@@ -169,6 +173,9 @@ func scoreOptimizerRows(
 		}
 		report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, true)
 		if report.Value.Tag == "" || report.Value.Tag == analyzer.PriceTagRipOff {
+			continue
+		}
+		if !hitPctInBounds(report.Hit.Prob, row.Odds, opts.MinHitPct, opts.MaxHitPct) {
 			continue
 		}
 		scored = append(scored, LegHighlight{

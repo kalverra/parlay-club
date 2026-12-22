@@ -3,6 +3,7 @@ package board
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -86,6 +87,10 @@ type HighlightOptions struct {
 	// adds a Red finding drops, one that adds a Green finding moves up, and the
 	// rest rank by Value score. Legs already on the slip never surface.
 	SlipLegs []analyzer.Leg
+	// MinHitPct and MaxHitPct optionally filter candidate rows by whole-percent
+	// Hit chance (1..99 inclusive). Zero leaves that side unbounded.
+	MinHitPct int
+	MaxHitPct int
 }
 
 // HighlightSet holds the top single legs and parlay combos for a board slice.
@@ -159,6 +164,9 @@ func SelectHighlights(
 		}
 		report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, true)
 		if report.Value.Tag == "" {
+			continue
+		}
+		if !hitPctInBounds(report.Hit.Prob, row.Odds, opts.MinHitPct, opts.MaxHitPct) {
 			continue
 		}
 		scored = append(scored, LegHighlight{
@@ -727,4 +735,45 @@ func sharesMoreThanOneLeg(legs []LegHighlight, selected []ParlayHighlight) bool 
 		}
 	}
 	return false
+}
+
+// RowHitPct returns a board row's whole-percent Hit chance (1..99), preferring
+// its analyzer fair probability and falling back to implied odds. Unpriced
+// OTHER rows return (0, false).
+func RowHitPct(row Row) (int, bool) {
+	if row.Market == "OTHER" && row.Odds == 0 {
+		return 0, false
+	}
+	return probToHitPct(row.Report.Hit.Prob, row.Odds)
+}
+
+func probToHitPct(prob float64, odds int) (int, bool) {
+	if !(prob > 0 && prob < 1) || math.IsNaN(prob) || math.IsInf(prob, 0) {
+		if odds == 0 {
+			return 0, false
+		}
+		prob = parlay.ImpliedProb(odds)
+	}
+	if !(prob > 0 && prob < 1) || math.IsNaN(prob) || math.IsInf(prob, 0) {
+		return 0, false
+	}
+	pct := min(max(int(math.Round(prob*100)), 1), 99)
+	return pct, true
+}
+
+func hitPctInBounds(prob float64, odds, minPct, maxPct int) bool {
+	if minPct <= 0 && maxPct <= 0 {
+		return true
+	}
+	pct, ok := probToHitPct(prob, odds)
+	if !ok {
+		return false
+	}
+	if minPct > 0 && pct < minPct {
+		return false
+	}
+	if maxPct > 0 && pct > maxPct {
+		return false
+	}
+	return true
 }

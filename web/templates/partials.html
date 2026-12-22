@@ -3774,6 +3774,23 @@
     <p class="mt-0.5 text-[11px] text-page-muted">
       {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
     </p>
+    {{if and .IsVersus (eq .ChanceRule "per_leg")}}
+      <div class="mt-1.5 flex flex-wrap items-center gap-2" data-versus-detail-filter>
+        <a
+          href="{{.HideIneligiblePushURL}}"
+          hx-get="{{.HideIneligibleHref}}"
+          hx-target="#pick-detail"
+          hx-swap="outerHTML"
+          hx-push-url="{{.HideIneligiblePushURL}}"
+          data-hide-ineligible-toggle
+          aria-pressed="{{if .HideIneligible}}true{{else}}false{{end}}"
+          class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+        >
+          {{if .HideIneligible}}Showing eligible only &times;{{else}}Hide ineligible{{end}}
+        </a>
+        <span class="text-[11px] text-page-muted">{{.RulesSummary}}</span>
+      </div>
+    {{end}}
 
     <form
       class="mt-1.5 lg:hidden"
@@ -4483,6 +4500,18 @@
         {{template "pick-cell-meter" .}}
       </button>
     </form>
+  {{else if .OutsideRules}}
+    <button
+      type="button"
+      class="{{$btnClass}} cursor-not-allowed opacity-50"
+      disabled
+      data-outside-rules
+      title="Outside Versus rules"
+    >
+      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
+      <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+      {{template "pick-cell-meter" .}}
+    </button>
   {{else if .AtLimit}}
     <button
       type="button"
@@ -4582,6 +4611,16 @@
     <h2 class="text-sm font-semibold text-ink">Your picks</h2>
     <span class="text-xs text-ink-muted">{{.Picked}} of {{.Limit}}</span>
   </div>
+
+  {{if .VersusTicket.Show}}
+    <div
+      class="border-b border-line px-4 py-2 text-xs font-medium {{if .VersusTicket.InBounds}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}"
+      data-versus-ticket-target
+      data-in-bounds="{{if .VersusTicket.InBounds}}true{{else}}false{{end}}"
+    >
+      {{.VersusTicket.Label}}
+    </div>
+  {{end}}
 
   {{if .Breakdown.Show}}
     <div class="border-b border-line">
@@ -4688,6 +4727,15 @@
       <p class="truncate font-mono text-xs text-chrome-muted tabular-nums">
         {{.Picked}} of {{.Limit}}{{if .Legs}}{{if .CombinedImpliedHuman}} &middot; <span title="Implied chance from combined odds"><span class="text-[10px] font-sans font-semibold uppercase tracking-wide opacity-80" data-provenance="Vegas Implied">Vegas Implied</span> {{.CombinedImpliedHuman}}</span>{{end}} &middot; {{.Combined}} ({{.CombinedAmerican}}){{end}}
       </p>
+      {{if .VersusTicket.Show}}
+        <p
+          class="mt-0.5 truncate text-[11px] font-semibold {{if .VersusTicket.InBounds}}text-positive-ink{{else}}text-warning-ink{{end}}"
+          data-versus-ticket-target
+          data-in-bounds="{{if .VersusTicket.InBounds}}true{{else}}false{{end}}"
+        >
+          {{.VersusTicket.Label}}
+        </p>
+      {{end}}
       {{if .Breakdown.Show}}
         <div class="mt-1.5 flex items-center gap-2" data-dock-chance-gauge>
           <div class="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-chrome-border/50">

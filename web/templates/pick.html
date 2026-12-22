@@ -28,6 +28,20 @@
     </div>
   </div>
 
+  {{if .IsVersus}}
+    <div
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-1.5 text-xs text-ink"
+      data-versus-rules-bar
+    >
+      <p class="font-medium">
+        <span class="font-semibold uppercase tracking-wide">Versus</span>
+        &middot; {{.LegsPerMember}} {{if eq .LegsPerMember 1}}leg{{else}}legs{{end}}
+        &middot; {{.RulesSummary}}
+      </p>
+      <span class="text-[11px] text-ink-muted">Picks hidden until kickoff</span>
+    </div>
+  {{end}}
+
   <div class="min-h-0 lg:flex-1">{{template "pick-body" .Body}}</div>
 
   {{template "pick-dock" .Dock}}

@@ -16,6 +16,10 @@ type SuggestionOptions struct {
 	ExcludePicked bool
 	RiskMode      RiskMode
 	SlipLegs      []analyzer.Leg
+	// MinHitPct and MaxHitPct optionally filter candidate rows by whole-percent
+	// Hit chance (1..99 inclusive). Zero leaves that side unbounded.
+	MinHitPct int
+	MaxHitPct int
 }
 
 // Suggestions dispatches between SelectHighlights (TargetLegs == 0) and
@@ -37,6 +41,8 @@ func Suggestions(
 				ExcludePicked: opts.ExcludePicked,
 				RiskMode:      opts.RiskMode,
 				SlipLegs:      opts.SlipLegs,
+				MinHitPct:     opts.MinHitPct,
+				MaxHitPct:     opts.MaxHitPct,
 			}),
 		}
 	}
@@ -49,5 +55,7 @@ func Suggestions(
 		ExcludePicked: opts.ExcludePicked,
 		RiskMode:      opts.RiskMode,
 		SlipLegs:      opts.SlipLegs,
+		MinHitPct:     opts.MinHitPct,
+		MaxHitPct:     opts.MaxHitPct,
 	})
 }
