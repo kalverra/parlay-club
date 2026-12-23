@@ -1,13 +1,16 @@
 package refresh
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -821,4 +824,136 @@ func TestConcurrentRefreshFetchesParallelSerializesWrites(t *testing.T) {
 	oddsRows, err := store.OddsForWeek(t.Context(), week.ID)
 	require.NoError(t, err)
 	assert.Len(t, oddsRows, len(games))
+}
+
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestSingleflightFailureLogsOnce(t *testing.T) {
+	t.Parallel()
+
+	t.Run("refreshSyncReport", func(t *testing.T) {
+		t.Parallel()
+
+		var logs syncBuffer
+		now := novemberTime(7, 11, 0)
+		store := openTestStore(t)
+		svc := New(Deps{
+			Store:  store,
+			Logger: zerolog.New(&logs),
+		})
+
+		const callers = 3
+		wantErr := errors.New("boom")
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		allDue := make(chan struct{})
+		var dueCalls atomic.Int32
+		var calls atomic.Int32
+		src := source{
+			key: "test:fail",
+			due: func(context.Context, db.SyncState) (bool, error) {
+				// Caller 1 calls due twice (pre-flight and inside flight.Do);
+				// callers 2 and 3 each call it once before blocking in flight.Do.
+				if dueCalls.Add(1) == callers+1 {
+					close(allDue)
+				}
+				return true, nil
+			},
+			run: func(context.Context) (bool, error) {
+				if calls.Add(1) == 1 {
+					close(entered)
+				}
+				<-release
+				return false, wantErr
+			},
+		}
+
+		errs := make([]error, callers)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			_, errs[0] = svc.refreshSyncReport(t.Context(), src, now)
+		})
+		<-entered
+		for i := 1; i < callers; i++ {
+			wg.Go(func() {
+				_, errs[i] = svc.refreshSyncReport(t.Context(), src, now)
+			})
+		}
+		<-allDue
+		// Let callers 2 and 3 step from due() into flight.Do before failing.
+		time.Sleep(20 * time.Millisecond)
+		close(release)
+		wg.Wait()
+
+		for i, err := range errs {
+			require.ErrorIs(t, err, wantErr, "caller %d", i)
+		}
+		assert.Equal(t, int32(1), calls.Load())
+		assert.Equal(t, 1, strings.Count(logs.String(), `"message":"refresh failed"`), logs.String())
+		assert.True(t, svc.paused(src.key, now))
+	})
+
+	t.Run("runFlightEnrich", func(t *testing.T) {
+		t.Parallel()
+
+		var logs syncBuffer
+		now := novemberTime(7, 11, 0)
+		store := openTestStore(t)
+		svc := New(Deps{
+			Store:  store,
+			Logger: zerolog.New(&logs),
+		})
+
+		const callers = 3
+		const key = "test:enrich-fail"
+		wantErr := errors.New("enrich boom")
+		entered := make(chan struct{})
+		release := make(chan struct{})
+		var calls atomic.Int32
+
+		run := func(context.Context) (bool, error) {
+			if calls.Add(1) == 1 {
+				close(entered)
+			}
+			<-release
+			return false, wantErr
+		}
+
+		errs := make([]error, callers)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			errs[0] = svc.runFlightEnrich(t.Context(), key, now, run)
+		})
+		<-entered
+		for i := 1; i < callers; i++ {
+			wg.Go(func() {
+				errs[i] = svc.runFlightEnrich(t.Context(), key, now, run)
+			})
+		}
+		time.Sleep(25 * time.Millisecond)
+		close(release)
+		wg.Wait()
+
+		for i, err := range errs {
+			require.ErrorIs(t, err, wantErr, "caller %d", i)
+		}
+		assert.Equal(t, int32(1), calls.Load())
+		assert.Equal(t, 1, strings.Count(logs.String(), `"message":"refresh failed"`), logs.String())
+		assert.True(t, svc.paused(key, now))
+	})
 }

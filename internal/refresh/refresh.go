@@ -1090,24 +1090,23 @@ func (s *Service) refreshSyncReport(parent context.Context, src source, now time
 		// A second page load may have joined the flight after the first run
 		// finished. Read the state again so only a still-stale source fetches.
 		due, err := s.shouldRun(ctx, src)
-		if err != nil || !due {
-			return false, err
+		if err == nil && due {
+			executed = true
+			_, err = src.run(ctx)
 		}
-		executed = true
-		return src.run(ctx)
+		if err != nil {
+			if !s.stopping() {
+				// A shutdown cancellation is not a source failure, so it neither
+				// logs an outage nor pauses a source the next boot retries.
+				s.logger.Error().Err(err).Str("source", src.key).Msg("refresh failed")
+				s.backOff(src.key, now)
+			}
+			return nil, err
+		}
+		s.clearBackoff(src.key)
+		return nil, nil
 	})
-	if err != nil {
-		if s.stopping() {
-			// A shutdown cancelled the fetch. That is not a source failure, so
-			// it neither logs an outage nor pauses a source the next boot retries.
-			return executed, err
-		}
-		s.logger.Error().Err(err).Str("source", src.key).Msg("refresh failed")
-		s.backOff(src.key, now)
-		return executed, err
-	}
-	s.clearBackoff(src.key)
-	return executed, nil
+	return executed, err
 }
 
 // SyncGameProps fetches and writes props for one game if stale.
@@ -1660,18 +1659,18 @@ func (s *Service) runFlightEnrich(
 ) error {
 	ctx := archive.WithKey(parent, key)
 	_, err, _ := s.flight.Do(key, func() (any, error) {
-		return run(ctx)
-	})
-	if err != nil {
-		if s.stopping() {
-			return err
+		changed, err := run(ctx)
+		if err != nil {
+			if !s.stopping() {
+				s.logger.Error().Err(err).Str("source", key).Msg("refresh failed")
+				s.backOff(key, now)
+			}
+			return changed, err
 		}
-		s.logger.Error().Err(err).Str("source", key).Msg("refresh failed")
-		s.backOff(key, now)
-		return err
-	}
-	s.clearBackoff(key)
-	return nil
+		s.clearBackoff(key)
+		return changed, nil
+	})
+	return err
 }
 
 func legNeedsExportEnrich(

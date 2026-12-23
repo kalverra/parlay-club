@@ -207,7 +207,7 @@ Risk: low (small blast radius; unit tests directly assert pragma values and sing
 
 - [x] Raise `busy_timeout` from `5000` to `30000` in `internal/db/db.go` (`pragmas` and `readPragmas`) and update the
   pragma assertions in `internal/db/db_test.go`.
-- [ ] Move `"refresh failed"` logging, `backOff`, and `clearBackoff` inside the `s.flight.Do` callback in
+- [x] Move `"refresh failed"` logging, `backOff`, and `clearBackoff` inside the `s.flight.Do` callback in
       `internal/refresh/refresh.go` (`refreshSyncReport` and `runFlightEnrich`), and add a concurrent-caller test
       verifying one error log per failed flight.
 
