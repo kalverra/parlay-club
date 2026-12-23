@@ -218,7 +218,7 @@ Complexity: low (mechanical extraction of the existing REST client and token cac
 
 Risk: low (pure refactor behind existing `reminders` tests covering token caching, task payloads, and 409 handling)
 
-- [ ] Create `internal/cloudtasks` with `Client`, `TaskSpec`, deterministic hashed task naming, `ValidQueuePath`,
+- [x] Create `internal/cloudtasks` with `Client`, `TaskSpec`, deterministic hashed task naming, `ValidQueuePath`,
       `ErrAlreadyExists`, and `metadataTokenCache`, along with unit tests for immediate and scheduled tasks, token
       reuse, and HTTP 409 / error handling.
 - [ ] Refactor `internal/reminders/cloud_tasks.go` to delegate to `internal/cloudtasks.Client` without changing reminder
