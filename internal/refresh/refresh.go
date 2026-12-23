@@ -447,6 +447,20 @@ func (s *Service) stopping() bool {
 	return s.stopCtx.Err() != nil
 }
 
+// kickCancelled checks ctx first so a caller deadline wins over shutdown. It
+// also checks s.stopping() directly because RunKick and refreshWithTimeoutReport
+// attach separate context.AfterFunc callbacks to s.stopCtx, so a source can
+// exit from shutdown before RunKick's own ctx is cancelled.
+func (s *Service) kickCancelled(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.stopping() {
+		return context.Canceled
+	}
+	return nil
+}
+
 // waitFor blocks until wg is done or ctx is cancelled. An expired ctx leaves
 // one goroutine behind until the work it waits on finishes.
 func waitFor(ctx context.Context, wg *sync.WaitGroup) error {
@@ -496,7 +510,7 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 		return fmt.Errorf("read current games: %w", err)
 	}
 	s.refresh(ctx, s.scoreboardSource(games, now), now)
-	if err := ctx.Err(); err != nil {
+	if err := s.kickCancelled(ctx); err != nil {
 		return err
 	}
 
@@ -508,7 +522,7 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	s.pruneSettledWeeks(ctx, week)
 
 	if s.maybeRunGameDayPrefill(ctx, games, now) {
-		if err := ctx.Err(); err != nil {
+		if err := s.kickCancelled(ctx); err != nil {
 			return err
 		}
 		if syncEval {
@@ -516,7 +530,7 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 		} else {
 			s.triggerEvalSnapshot(now)
 		}
-		return ctx.Err()
+		return s.kickCancelled(ctx)
 	}
 
 	sources, err := s.freeSourcesFor(ctx, week, games, now)
@@ -525,7 +539,7 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	}
 	sourcesCount = len(sources)
 	_ = s.runScheduledSources(ctx, now, sources)
-	if err := ctx.Err(); err != nil {
+	if err := s.kickCancelled(ctx); err != nil {
 		return err
 	}
 	if syncEval {
@@ -533,7 +547,7 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	} else {
 		s.triggerEvalSnapshot(now)
 	}
-	return ctx.Err()
+	return s.kickCancelled(ctx)
 }
 
 func (s *Service) hasEvalRefresher() bool {
