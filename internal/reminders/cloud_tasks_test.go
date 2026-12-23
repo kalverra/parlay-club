@@ -203,7 +203,8 @@ func TestCloudTasksFailsWhenTheMetadataServerDoes(t *testing.T) {
 func TestCloudTasksRefreshesAnExpiredToken(t *testing.T) {
 	t.Parallel()
 
-	metadata := newMetadataServer(t, http.StatusOK, 3599)
+	// expiresIn below the 1-minute refresh margin forces a fetch on the next call.
+	metadata := newMetadataServer(t, http.StatusOK, 30)
 	tasks := newTasksServer(t, http.StatusOK)
 	scheduler, err := NewCloudTasks(
 		CloudTasksConfig{Queue: testQueue, BaseURL: "https://parlay.example.com", Token: "secret"},
@@ -212,16 +213,12 @@ func TestCloudTasksRefreshesAnExpiredToken(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	base := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
-	scheduler.tokens.now = func() time.Time { return base }
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
-
 	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, 15, start.Add(-15*time.Minute)))
 	assert.Equal(t, int64(1), metadata.calls.Load())
 
-	scheduler.tokens.now = func() time.Time { return base.Add(2 * time.Hour) }
 	require.NoError(t, scheduler.Enqueue(t.Context(), 42, start, 5, start.Add(-5*time.Minute)))
-	assert.Equal(t, int64(2), metadata.calls.Load(), "an expired token is fetched again")
+	assert.Equal(t, int64(2), metadata.calls.Load(), "an expiring token is fetched again")
 }
 
 func TestCloudTasksRejectsBadConfig(t *testing.T) {
@@ -269,23 +266,37 @@ func TestCloudTasksRejectsBadConfig(t *testing.T) {
 func TestCloudTasksTaskNamesAreStable(t *testing.T) {
 	t.Parallel()
 
-	scheduler, err := NewCloudTasks(CloudTasksConfig{
-		Queue:   testQueue,
-		BaseURL: "https://parlay.example.com",
-		Token:   "secret",
-	})
+	metadata := newMetadataServer(t, http.StatusOK, 3599)
+	tasks := newTasksServer(t, http.StatusOK)
+	scheduler, err := NewCloudTasks(
+		CloudTasksConfig{
+			Queue:   testQueue,
+			BaseURL: "https://parlay.example.com",
+			Token:   "secret",
+		},
+		WithTasksEndpoint(tasks.URL+"/v2"),
+		WithMetadataURL(metadata.URL),
+	)
 	require.NoError(t, err)
 
-	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC).Unix()
-	first := scheduler.taskName(42, start, 15)
-	assert.Equal(t, first, scheduler.taskName(42, start, 15))
-	assert.NotEqual(t, first, scheduler.taskName(42, start, 5))
-	assert.NotEqual(t, first, scheduler.taskName(43, start, 15))
-	assert.NotEqual(t, first, scheduler.taskName(42, start+3600, 15))
-	name := strings.TrimPrefix(first, testQueue+"/tasks/")
-	assert.Len(t, name, len("0000-slip-42-")+len(strconv.FormatInt(start, 10))+len("-15m"))
+	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+	enqueueName := func(slipID int64, s time.Time, lead int) string {
+		t.Helper()
+		require.NoError(t, scheduler.Enqueue(t.Context(), slipID, s, lead, s.Add(-time.Duration(lead)*time.Minute)))
+		var sent tasksRequest
+		require.NoError(t, json.Unmarshal([]byte(tasks.body.Load().(string)), &sent))
+		return sent.Task.Name
+	}
 
-	err = scheduler.Enqueue(t.Context(), 42, time.Unix(start, 0).UTC(), 0, time.Unix(start, 0).UTC())
+	first := enqueueName(42, start, 15)
+	assert.Equal(t, first, enqueueName(42, start, 15))
+	assert.NotEqual(t, first, enqueueName(42, start, 5))
+	assert.NotEqual(t, first, enqueueName(43, start, 15))
+	assert.NotEqual(t, first, enqueueName(42, start.Add(time.Hour), 15))
+	name := strings.TrimPrefix(first, testQueue+"/tasks/")
+	assert.Len(t, name, len("0000-slip-42-")+len(strconv.FormatInt(start.Unix(), 10))+len("-15m"))
+
+	err = scheduler.Enqueue(t.Context(), 42, start, 0, start)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "lead minutes")
 }

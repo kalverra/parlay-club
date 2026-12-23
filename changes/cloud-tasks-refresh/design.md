@@ -221,7 +221,7 @@ Risk: low (pure refactor behind existing `reminders` tests covering token cachin
 - [x] Create `internal/cloudtasks` with `Client`, `TaskSpec`, deterministic hashed task naming, `ValidQueuePath`,
       `ErrAlreadyExists`, and `metadataTokenCache`, along with unit tests for immediate and scheduled tasks, token
       reuse, and HTTP 409 / error handling.
-- [ ] Refactor `internal/reminders/cloud_tasks.go` to delegate to `internal/cloudtasks.Client` without changing reminder
+- [x] Refactor `internal/reminders/cloud_tasks.go` to delegate to `internal/cloudtasks.Client` without changing reminder
   task names, URLs, or error messages, keeping all `internal/reminders` tests green.
 
 ### Phase 3: Add on-demand Cloud Tasks refresh dispatch and `/internal/refresh` endpoint
