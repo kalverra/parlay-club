@@ -243,3 +243,7 @@ deduplication, and fallback while real Cloud Tasks delivery and Cloud Run CPU al
 - [x] Add `refresh-token` / `REFRESH_QUEUE` wiring to `deploy/setup.sh`, `deploy/preflight.sh`, and `deploy/deploy.sh`,
   and update `ARCHITECTURE.md` (add background refresh Cloud Tasks boundary), `AGENTS.md`,
   `docs/concepts/data-refresh.md`, `docs/reference/config.md`, and `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

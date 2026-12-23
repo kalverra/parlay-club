@@ -543,3 +543,40 @@ func TestRunKickReturnsErrorOnStoreFailure(t *testing.T) {
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "read current games")
 }
+
+type cancelOnForecast struct {
+	cancel context.CancelFunc
+}
+
+func (c cancelOnForecast) Forecast(_ context.Context, _ weather.Venue, _ time.Time) (weather.Forecast, error) {
+	c.cancel()
+	return weather.Forecast{}, context.Canceled
+}
+
+func TestRunKickSkipsEvalWhenCancelledDuringSources(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	service := New(Deps{
+		Store:      openTestStore(t),
+		Scoreboard: fakeScoreboard{board: espnWeek()},
+		Forecast:   cancelOnForecast{cancel: cancel},
+		Now:        func() time.Time { return novemberTime(7, 11, 0) },
+		Logger:     zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	var evalCalls atomic.Int32
+	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
+		evalCalls.Add(1)
+		return true, nil
+	}
+
+	err := service.RunKick(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Zero(t, evalCalls.Load(), "RunKick must not start eval after ctx is cancelled")
+}

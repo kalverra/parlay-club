@@ -28,7 +28,7 @@ replicates every change back to a GCS bucket. There is no second database and no
 `db.Open` configures the one connection the app uses:
 
 - WAL mode, so reads continue while a write commits.
-- `busy_timeout(5000)`, so a lock waits instead of failing.
+- `busy_timeout(30000)`, so a lock waits instead of failing.
 - `foreign_keys(1)` and `synchronous(NORMAL)`, the safe pairing with WAL.
 - `_txlock=immediate`, so a write transaction takes its lock up front instead of upgrading mid-flight.
 - `SetMaxOpenConns(1)`. Traffic is tiny, and one connection rules out `SQLITE_BUSY` between handlers.

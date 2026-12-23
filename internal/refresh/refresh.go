@@ -508,12 +508,15 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	s.pruneSettledWeeks(ctx, week)
 
 	if s.maybeRunGameDayPrefill(ctx, games, now) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if syncEval {
 			s.refreshEvalSnapshotSync(ctx, now)
 		} else {
 			s.triggerEvalSnapshot(now)
 		}
-		return nil
+		return ctx.Err()
 	}
 
 	sources, err := s.freeSourcesFor(ctx, week, games, now)
@@ -522,12 +525,15 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	}
 	sourcesCount = len(sources)
 	_ = s.runScheduledSources(ctx, now, sources)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if syncEval {
 		s.refreshEvalSnapshotSync(ctx, now)
 	} else {
 		s.triggerEvalSnapshot(now)
 	}
-	return nil
+	return ctx.Err()
 }
 
 func (s *Service) hasEvalRefresher() bool {

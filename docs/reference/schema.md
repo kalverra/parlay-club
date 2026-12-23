@@ -26,12 +26,12 @@ these pragmas on every connection:
 | Pragma        | Value    | Why                                               |
 | ------------- | -------- | ------------------------------------------------- |
 | `journal_mode` | `WAL`   | Reads continue while a write is in flight.        |
-| `busy_timeout` | `5000`  | Wait for a lock instead of failing at once.       |
+| `busy_timeout` | `30000` | Wait for a lock instead of failing at once.       |
 | `foreign_keys` | `1`     | SQLite enforces foreign keys only when asked.     |
 | `synchronous`  | `NORMAL`| The safe pairing with WAL.                        |
 
 For file-backed databases, `db.NewStore` opens a separate read-only pool (`SetMaxOpenConns(4)`, `SetMaxIdleConns(4)`)
-with `busy_timeout(5000)`, `foreign_keys(1)`, and `query_only(ON)`. Non-transactional read queries use this read pool,
+with `busy_timeout(30000)`, `foreign_keys(1)`, and `query_only(ON)`. Non-transactional read queries use this read pool,
 while writes and `Store.Tx` transactions use the single-writer handle. `db.Store` serializes all transactions and
 single-statement writes through one context-cancellable write gate (re-entrant inside an active transaction). Splitting
 the pools and gating writes inside `db.Store` lets page reads proceed concurrently under WAL and lets interactive writes

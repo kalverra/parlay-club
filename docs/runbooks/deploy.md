@@ -21,10 +21,11 @@ setup lives in [GCP setup](../guides/gcp-setup.md); this runbook covers every de
 
 - The [GCP setup](../guides/gcp-setup.md) is finished: the bucket, secrets, service accounts, Workload Identity, and
   GitHub variables all exist.
-- The five required secrets have an `ENABLED` version. `github-token`, `prefill-token`, the VAPID pair, and
-  `reminder-token` are optional: a version turns on bug reports, the prefill fallback, Web Push (both halves), and
-  reminders (with `REMINDER_QUEUE` set); without one they stay off. Per-game-day pre-fill still runs automatically on
-  the first authenticated visit at or after 6:00 AM ET on a scheduled game day via `prefill:gameday` in `sync_state`.
+- The five required secrets have an `ENABLED` version. `github-token`, `prefill-token`, `refresh-token`, the VAPID pair,
+  and `reminder-token` are optional: a version turns on bug reports, the prefill fallback, Cloud Tasks background
+  refreshes (with `REFRESH_QUEUE` or `REMINDER_QUEUE` set), Web Push (both halves), and reminders (with `REMINDER_QUEUE`
+  set); without one they stay off. Per-game-day pre-fill still runs automatically on the first authenticated visit at or
+  after 6:00 AM ET on a scheduled game day via `prefill:gameday` in `sync_state`.
 - `parlay-deployer` can read Secret Manager metadata and the Litestream bucket, read replica objects, and write verified
   backups under `backups/`. A project set up before these checks existed needs `deploy/setup.sh` run once more; it
   grants `roles/secretmanager.viewer`, `roles/storage.bucketViewer`, `roles/storage.objectViewer`, and
@@ -62,9 +63,10 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
    template, seed, container, or `.github/workflows/deploy.yml` files changed, the job skips the build and deploy.
    Manual dispatches always deploy.
 5. Pre-flights the GCP project in parallel: the Artifact Registry repo, the Litestream bucket, and an `ENABLED` version
-   of each required secret. It collects every failure, then exits before the build. `github-token`, `prefill-token`, the
-   VAPID pair, and `reminder-token` are checked separately; when one has an `ENABLED` version the job sets
-   `MOUNT_<NAME>=true` so the deploy mounts it, and when one does not the job logs a notice and leaves that feature off.
+   of each required secret. It collects every failure, then exits before the build. `github-token`, `prefill-token`,
+   `refresh-token`, the VAPID pair, and `reminder-token` are checked separately; when one has an `ENABLED` version the
+   job sets `MOUNT_<NAME>=true` so the deploy mounts it, and when one does not the job logs a notice and leaves that
+   feature off.
 6. Restores the live replica with Litestream and runs `PRAGMA integrity_check` before spending time on a build. A
    corrupt replica fails here, so the old revision keeps serving.
 7. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
@@ -77,11 +79,11 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
 9. Runs `gcloud run deploy` with scaling kept at zero (so the old revision cannot boot and re-acquire `writer.lock`
    before traffic shifts), one instance at most, concurrency 80, 1 vCPU, 1 GiB, Gen 2 execution environment, a 3600
    second timeout, CPU boost, public access, the runtime account, `APP_ENV=prod`, `DB_PATH=/data/parlay.db`,
-   `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional `REMINDER_QUEUE` (from a repository
-   variable), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the repo that runs the workflow), then
-   restores automatic scaling once traffic points to the new revision. It mounts the five required Secret Manager
-   secrets, plus `GITHUB_TOKEN`, `PREFILL_TOKEN`, the VAPID pair, and `REMINDER_TOKEN` when their optional secrets have
-   a version.
+   `LITESTREAM_BUCKET`, optional `LITESTREAM_REPLICA_URL`, `BASE_URL`, optional `REMINDER_QUEUE` and `REFRESH_QUEUE`
+   (from repository variables), and `GITHUB_REPO` (from the optional `ISSUES_REPO` variable, or the repo that runs the
+   workflow), then restores automatic scaling once traffic points to the new revision. It mounts the five required
+   Secret Manager secrets, plus `GITHUB_TOKEN`, `PREFILL_TOKEN`, `REFRESH_TOKEN`, the VAPID pair, and `REMINDER_TOKEN`
+   when their optional secrets have a version.
 10. Reads the service URL and retries once with `BASE_URL` set to that URL if the first revision could not boot. That is
     the first-deploy path; later deploys get `BASE_URL` from the repo variable.
 11. Probes `GET /readyz` on the new revision (Google Frontend reserves `/healthz` on `*.run.app`), then writes the image

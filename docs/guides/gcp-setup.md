@@ -54,8 +54,8 @@ The script stops at the first failure and prints what it finished. It creates:
 | APIs                 | Cloud Run, Artifact Registry, Secret Manager, Cloud Scheduler, IAM, STS, billing budgets, GCS |
 | GCS bucket           | `gs://PROJECT_ID-parlay-litestream` in `us-east1`, for Litestream, with soft-delete cleared (`--clear-soft-delete`) and a 30-day lifecycle on `backups/` |
 | Artifact Registry    | Docker repo `parlay-club` with a cleanup policy that keeps the last 3 images               |
-| Secrets              | `session-key`, `google-client-id`, `google-client-secret`, `odds-api-key`, `the-odds-api-key`, all empty; `github-token` and `prefill-token`, empty and optional |
-| Runtime account      | `parlay-runtime`, read/write on the bucket and read on all seven secrets                  |
+| Secrets              | `session-key`, `google-client-id`, `google-client-secret`, `odds-api-key`, `the-odds-api-key`, all empty; `github-token`, `prefill-token`, and `refresh-token`, empty and optional |
+| Runtime account      | `parlay-runtime`, read/write on the bucket and read on all secrets                        |
 | Deployer account     | `parlay-deployer`, `run.admin`, `artifactregistry.writer`, and `secretmanager.viewer`, plus `storage.bucketViewer`, `storage.objectViewer`, and `storage.objectCreator` on the bucket, and act-as on the runtime account |
 | Cloud Run agent      | read on the image repo, so Cloud Run can pull the image                                   |
 | Workload Identity    | pool `github` and provider `github`, limited to `kalverra/parlay-club`                    |
@@ -124,9 +124,10 @@ printf '%s' "$THE_ODDS_API_KEY" | gcloud secrets versions add the-odds-api-key -
 To replace a value later, add a new version of that secret and deploy again. `:latest` points Cloud Run at the newest
 version, so no flag changes.
 
-The remaining secrets are optional: `github-token`, `prefill-token`, `vapid-public-key`, `vapid-private-key`, and
-`reminder-token`. The deploy checks each for an `ENABLED` version and mounts it only when one exists, so leaving any of
-them empty is safe. The push secrets use the same rule; [Push setup](../runbooks/push-setup.md) creates them.
+The remaining secrets are optional: `github-token`, `prefill-token`, `refresh-token`, `vapid-public-key`,
+`vapid-private-key`, and `reminder-token`. The deploy checks each for an `ENABLED` version and mounts it only when one
+exists, so leaving any of them empty is safe. The push secrets use the same rule;
+[Push setup](../runbooks/push-setup.md) creates them.
 
 With a `github-token` version, in-app bug reports open GitHub issues; without one, reports still save in SQLite. Add a
 fine-grained personal access token with **Issues: read and write** on the repo, or a classic token with the `repo`

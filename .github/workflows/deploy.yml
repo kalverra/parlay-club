@@ -59,6 +59,7 @@ jobs:
           AR_REPO: ${{ vars.AR_REPO }}
           BASE_URL: ${{ vars.BASE_URL }}
           REMINDER_QUEUE: ${{ vars.REMINDER_QUEUE }}
+          REFRESH_QUEUE: ${{ vars.REFRESH_QUEUE }}
         run: |
           set -euo pipefail
 
@@ -80,6 +81,11 @@ jobs:
 
           if [ -n "${REMINDER_QUEUE:-}" ] && ! [[ "$REMINDER_QUEUE" =~ ^projects/[^/]+/locations/[^/]+/queues/[^/]+$ ]]; then
             echo "::error::REMINDER_QUEUE must be projects/{project}/locations/{region}/queues/{queue}, got '$REMINDER_QUEUE'"
+            exit 1
+          fi
+
+          if [ -n "${REFRESH_QUEUE:-}" ] && ! [[ "$REFRESH_QUEUE" =~ ^projects/[^/]+/locations/[^/]+/queues/[^/]+$ ]]; then
+            echo "::error::REFRESH_QUEUE must be projects/{project}/locations/{region}/queues/{queue}, got '$REFRESH_QUEUE'"
             exit 1
           fi
 
@@ -243,6 +249,7 @@ jobs:
           REPLICA_URL: ${{ vars.LITESTREAM_REPLICA_URL }}
           BASE_URL_VAR: ${{ vars.BASE_URL }}
           REMINDER_QUEUE: ${{ vars.REMINDER_QUEUE }}
+          REFRESH_QUEUE: ${{ vars.REFRESH_QUEUE }}
           REPO: ${{ vars.ISSUES_REPO || github.repository }}
         run: deploy/deploy.sh
 
