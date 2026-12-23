@@ -21,14 +21,14 @@ import (
 // safe pairing with WAL; busy_timeout retries locks instead of failing.
 var pragmas = []string{
 	"journal_mode(WAL)",
-	"busy_timeout(5000)",
+	"busy_timeout(30000)",
 	"foreign_keys(1)",
 	"synchronous(NORMAL)",
 }
 
 // readPragmas are applied to every connection in the read-only pool.
 var readPragmas = []string{
-	"busy_timeout(5000)",
+	"busy_timeout(30000)",
 	"foreign_keys(1)",
 	"query_only(ON)",
 }

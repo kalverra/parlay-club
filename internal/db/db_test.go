@@ -43,7 +43,7 @@ func TestOpenAppliesPragmas(t *testing.T) {
 	tests := map[string]string{
 		"journal_mode": "wal",
 		"foreign_keys": "1",
-		"busy_timeout": "5000",
+		"busy_timeout": "30000",
 		"synchronous":  "1",
 	}
 	for pragma, want := range tests {
@@ -132,6 +132,10 @@ func TestStoreOpensReadPoolForFileDB(t *testing.T) {
 	var queryOnly string
 	require.NoError(t, readDB.QueryRowContext(t.Context(), "PRAGMA query_only").Scan(&queryOnly))
 	assert.Equal(t, "1", queryOnly)
+
+	var busyTimeout string
+	require.NoError(t, readDB.QueryRowContext(t.Context(), "PRAGMA busy_timeout").Scan(&busyTimeout))
+	assert.Equal(t, "30000", busyTimeout)
 
 	_, err := readDB.ExecContext(t.Context(), "CREATE TABLE should_fail (id INTEGER PRIMARY KEY)")
 	require.Error(t, err, "read pool must reject writes")
