@@ -344,3 +344,202 @@ func TestSuccessClearsTheBackoff(t *testing.T) {
 	service.wait()
 	assert.Equal(t, int32(3), runs.Load())
 }
+
+func TestRunKickRunsFullPassSynchronously(t *testing.T) {
+	t.Parallel()
+
+	now := novemberTime(7, 11, 0)
+	store := openTestStore(t)
+	var lineCalls atomic.Int32
+	lines := &oddsync.MemoryProvider{
+		Credits: odds.Credits{Remaining: 400},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			lineCalls.Add(1)
+			return nil, odds.Credits{Remaining: 397}, nil
+		},
+	}
+
+	var mu sync.Mutex
+	var order []string
+	record := func(step string) {
+		mu.Lock()
+		defer mu.Unlock()
+		order = append(order, step)
+	}
+
+	service := New(Deps{
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: espnWeek()},
+		Forecast:    fakeForecast{err: errors.New("forecast down")},
+		PrimaryOdds: lines,
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	var evalDone atomic.Bool
+	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
+		record("eval")
+		evalDone.Store(true)
+		return true, nil
+	}
+	service.SetAfterPass(func(ctx context.Context) {
+		require.NoError(t, ctx.Err())
+		assert.True(t, evalDone.Load(), "notifyAfterPass must run after synchronous eval")
+		record("afterPass")
+	})
+
+	require.NoError(t, service.RunKick(t.Context()), "individual source failures stay fail-soft")
+	assert.True(t, evalDone.Load())
+	assert.Equal(t, []string{"eval", "afterPass"}, order)
+	assert.Zero(t, lineCalls.Load(), "RunKick must omit odds:lines outside pre-fill")
+
+	_, err := store.SyncState(t.Context(), ScoreboardSource)
+	require.NoError(t, err)
+}
+
+func TestRunKickCoalescesEvalSnapshotWithInFlightRun(t *testing.T) {
+	t.Parallel()
+
+	now := novemberTime(8, 14, 0)
+	store := openTestStore(t)
+	service := New(Deps{
+		Store:      store,
+		Scoreboard: fakeScoreboard{board: espnWeek()},
+		Now:        func() time.Time { return now },
+		Logger:     zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	var evalCalls atomic.Int32
+	started := make(chan struct{})
+	release := make(chan struct{})
+	service.refreshEval = func(ctx context.Context, _ time.Time) (bool, error) {
+		evalCalls.Add(1)
+		close(started)
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+		return false, nil
+	}
+
+	service.triggerEvalSnapshot(now)
+	<-started
+
+	require.NoError(t, service.RunKick(t.Context()))
+	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must coalesce with an in-flight eval")
+	assert.True(t, service.evalRunning.Load())
+
+	close(release)
+	service.wait()
+	assert.False(t, service.evalRunning.Load())
+}
+
+func TestRunKickRespectsEvalSnapshotBackoff(t *testing.T) {
+	t.Parallel()
+
+	now := novemberTime(8, 14, 0)
+	service := New(Deps{
+		Store:      openTestStore(t),
+		Scoreboard: fakeScoreboard{board: espnWeek()},
+		Now:        func() time.Time { return now },
+		Logger:     zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	var evalCalls atomic.Int32
+	service.refreshEval = func(context.Context, time.Time) (bool, error) {
+		evalCalls.Add(1)
+		return false, errors.New("eval failed")
+	}
+
+	require.NoError(t, service.RunKick(t.Context()))
+	assert.Equal(t, int32(1), evalCalls.Load())
+	assert.True(t, service.paused(EvalSnapshotSource, now))
+
+	require.NoError(t, service.RunKick(t.Context()))
+	assert.Equal(t, int32(1), evalCalls.Load(), "backoff must skip retry within 5 minutes")
+}
+
+func TestRunKickCancelledOnShutdown(t *testing.T) {
+	t.Parallel()
+
+	t.Run("after shutdown", func(t *testing.T) {
+		t.Parallel()
+
+		scoreboard := &countingScoreboard{board: espnWeek()}
+		service := New(Deps{
+			Store:      openTestStore(t),
+			Scoreboard: scoreboard,
+			Now:        func() time.Time { return novemberTime(7, 11, 0) },
+			Logger:     zerolog.Nop(),
+		})
+		var afterPassCalls atomic.Int32
+		service.SetAfterPass(func(context.Context) { afterPassCalls.Add(1) })
+
+		require.NoError(t, service.Shutdown(context.Background()))
+		require.ErrorIs(t, service.RunKick(t.Context()), context.Canceled)
+		assert.Zero(t, scoreboard.calls.Load())
+		assert.Zero(t, afterPassCalls.Load())
+	})
+
+	t.Run("in flight", func(t *testing.T) {
+		t.Parallel()
+
+		scoreboard := &blockingScoreboard{entered: make(chan struct{}), left: make(chan struct{})}
+		service := New(Deps{
+			Store:      openTestStore(t),
+			Scoreboard: scoreboard,
+			Now:        func() time.Time { return novemberTime(7, 11, 0) },
+			Logger:     zerolog.Nop(),
+		})
+
+		done := make(chan error, 1)
+		go func() {
+			done <- service.RunKick(t.Context())
+		}()
+		<-scoreboard.entered
+
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		require.NoError(t, service.Shutdown(ctx))
+
+		select {
+		case <-scoreboard.left:
+		default:
+			t.Fatal("Shutdown returned while RunKick scoreboard fetch was still running")
+		}
+		select {
+		case err := <-done:
+			require.ErrorIs(t, err, context.Canceled)
+		case <-time.After(2 * time.Second):
+			t.Fatal("RunKick did not return after Shutdown")
+		}
+	})
+}
+
+func TestRunKickReturnsErrorOnStoreFailure(t *testing.T) {
+	t.Parallel()
+
+	store, _ := dbtest.OpenStore(t)
+	require.NoError(t, store.Close())
+
+	service := New(Deps{
+		Store:      store,
+		Scoreboard: fakeScoreboard{board: espnWeek()},
+		Now:        func() time.Time { return novemberTime(7, 11, 0) },
+		Logger:     zerolog.Nop(),
+	})
+
+	err := service.RunKick(t.Context())
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "read current games")
+}

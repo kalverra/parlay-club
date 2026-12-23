@@ -408,6 +408,28 @@ func (s *Service) KickContext(ctx context.Context) {
 	})
 }
 
+// RunKick runs the full kick pass synchronously under ctx (linked to s.stopCtx
+// so Shutdown still cancels in-flight work). Individual source failures stay
+// fail-soft (logged once and placed in backoff just like Kick); RunKick returns
+// an error only when a currentWeek store read fails or the service is stopping.
+func (s *Service) RunKick(ctx context.Context) error {
+	s.stopMu.Lock()
+	if s.stopping() {
+		s.stopMu.Unlock()
+		return context.Canceled
+	}
+	s.wg.Add(1)
+	s.stopMu.Unlock()
+	defer s.wg.Done()
+
+	ctx, stopWork := context.WithCancel(ctx)
+	defer stopWork()
+	unregister := context.AfterFunc(s.stopCtx, stopWork)
+	defer unregister()
+
+	return s.runKickPass(ctx, true)
+}
+
 // Shutdown stops starting passes, cancels the ones in flight, and waits for
 // them to finish. It returns ctx's error when the wait outlives the caller's
 // deadline, so a source that ignores its context cannot hold the process open
@@ -446,11 +468,16 @@ func durationMS(d time.Duration) float64 {
 	return float64(d.Microseconds()) / 1000.0
 }
 
-// kick runs the slate first, then the free sources that depend on it. The
-// slate sync may add or change the week's games, so the free-source pass reads
-// them again. Page-load kicks omit odds:lines to avoid spending credits outside
-// RunPrefill, RunOnce, and pick-time refreshes.
+// kick runs the slate first, then the free sources that depend on it.
 func (s *Service) kick(ctx context.Context) {
+	_ = s.runKickPass(ctx, false)
+}
+
+// runKickPass runs the slate first, then the free sources that depend on it.
+// The slate sync may add or change the week's games, so the free-source pass
+// reads them again. Page-load kicks omit odds:lines to avoid spending credits
+// outside RunPrefill, RunOnce, and pick-time refreshes.
+func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	start := time.Now()
 	sourcesCount := 0
 	defer func() {
@@ -466,20 +493,27 @@ func (s *Service) kick(ctx context.Context) {
 	_, games, err := s.currentWeek(ctx)
 	if err != nil {
 		s.logger.Error().Err(err).Msg("read current games")
-		return
+		return fmt.Errorf("read current games: %w", err)
 	}
 	s.refresh(ctx, s.scoreboardSource(games, now), now)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 
 	week, games, err := s.currentWeek(ctx)
 	if err != nil {
 		s.logger.Error().Err(err).Msg("read current games")
-		return
+		return fmt.Errorf("read current games: %w", err)
 	}
 	s.pruneSettledWeeks(ctx, week)
 
 	if s.maybeRunGameDayPrefill(ctx, games, now) {
-		s.triggerEvalSnapshot(now)
-		return
+		if syncEval {
+			s.refreshEvalSnapshotSync(ctx, now)
+		} else {
+			s.triggerEvalSnapshot(now)
+		}
+		return nil
 	}
 
 	sources, err := s.freeSourcesFor(ctx, week, games, now)
@@ -488,11 +522,29 @@ func (s *Service) kick(ctx context.Context) {
 	}
 	sourcesCount = len(sources)
 	_ = s.runScheduledSources(ctx, now, sources)
-	s.triggerEvalSnapshot(now)
+	if syncEval {
+		s.refreshEvalSnapshotSync(ctx, now)
+	} else {
+		s.triggerEvalSnapshot(now)
+	}
+	return nil
 }
 
 func (s *Service) hasEvalRefresher() bool {
 	return s.store != nil && (s.evalCache != nil || s.refreshEval != nil)
+}
+
+// refreshEvalSnapshotSync runs refreshEvalSnapshot synchronously when no other
+// eval refresh is in flight and EvalSnapshotSource is not in backoff.
+func (s *Service) refreshEvalSnapshotSync(ctx context.Context, now time.Time) {
+	if !s.hasEvalRefresher() || s.paused(EvalSnapshotSource, now) || s.stopping() {
+		return
+	}
+	if !s.evalRunning.CompareAndSwap(false, true) {
+		return
+	}
+	defer s.evalRunning.Store(false)
+	s.refreshEvalSnapshot(ctx, now)
 }
 
 // triggerEvalSnapshot launches refreshEvalSnapshot in a background goroutine

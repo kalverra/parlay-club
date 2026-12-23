@@ -232,7 +232,7 @@ Cloud Tasks dispatch with in-process fallback, deploy scripts, and architecture/
 Risk: medium (touches production refresh execution and an internal bearer endpoint; unit tests cover auth, cooldown,
 deduplication, and fallback while real Cloud Tasks delivery and Cloud Run CPU allocation are verified in production)
 
-- [ ] Add `RunKick(ctx context.Context) error` to `internal/refresh/refresh.go` running the full kick pass synchronously
+- [x] Add `RunKick(ctx context.Context) error` to `internal/refresh/refresh.go` running the full kick pass synchronously
       (including coalesced synchronous eval snapshot refresh and `notifyAfterPass`, cancelled on shutdown), with unit
       tests in `internal/refresh/`.
 - [ ] Add `REFRESH_TOKEN` and `REFRESH_QUEUE` (falling back to `REMINDER_QUEUE`) to `internal/config`, mount
