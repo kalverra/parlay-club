@@ -56,8 +56,9 @@ DEPLOY_SA_NAME="parlay-deployer"
 RUNTIME_SA="${RUNTIME_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 DEPLOY_SA="${DEPLOY_SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
 
-# Optional secrets (github-token, prefill-token, VAPID pair, reminder-token) are
-# mounted by the deploy only when they have an ENABLED version.
+# Optional secrets (github-token, prefill-token, VAPID pair, reminder-token,
+# refresh-token) are mounted by the deploy only when they have an ENABLED
+# version.
 SECRETS=(
 	session-key
 	google-client-id
@@ -69,6 +70,7 @@ SECRETS=(
 	vapid-public-key
 	vapid-private-key
 	reminder-token
+	refresh-token
 )
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -374,6 +376,10 @@ Next:
      secret (a random bearer value) and set the REMINDER_QUEUE repository
      variable to ${QUEUE_PATH}.
      Without both, reminders stay off and everything else works.
+     On-demand Cloud Tasks refreshes are optional: add a version to the
+     refresh-token secret (a random bearer value) to enable POST /internal/refresh.
+     It reuses REMINDER_QUEUE by default; set REFRESH_QUEUE to override it.
+     Without both, background refreshes fall back to in-process Kick().
   2. Deploy once, then set BASE_URL to the Cloud Run URL it prints.
   3. Create a group in the app, then restart the service once so
      seed/history.yaml imports. It waits for a group and only runs at boot.

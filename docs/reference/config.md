@@ -31,6 +31,8 @@ exits with status 1 when any value is invalid.
 | `PREFILL_TOKEN`        | empty                    | Bearer token for `POST /internal/prefill`. Optional in dev and prod; empty disables the endpoint (`404`). |
 | `REMINDER_TOKEN`       | empty                    | Bearer token for `POST /internal/reminders`. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod; empty disables the endpoint (`404`) and scheduling. |
 | `REMINDER_QUEUE`       | empty                    | Full Cloud Tasks queue path, `projects/{project}/locations/{region}/queues/{queue}`. Prod needs it with `REMINDER_TOKEN` to schedule reminders. Optional in dev. |
+| `REFRESH_TOKEN`        | empty                    | Bearer token for `POST /internal/refresh`. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod; empty disables the endpoint (`404`) and keeps refreshes in-process. |
+| `REFRESH_QUEUE`        | `REMINDER_QUEUE`         | Full Cloud Tasks queue path for on-demand background refreshes. Falls back to `REMINDER_QUEUE` when unset or blank. Optional in dev and prod. |
 | `VAPID_PUBLIC_KEY`     | empty                    | Web Push public key, base64url. Push is on only when both VAPID keys are set. Generate a pair with `go run ./cmd/vapidkeys`. Optional in dev and prod. |
 | `VAPID_PRIVATE_KEY`    | empty                    | The matching private key. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod. |
 | `LOG_LEVEL`            | `debug`                  | A zerolog level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `panic`, `disabled`. `prod` defaults to `info`. |
@@ -77,6 +79,12 @@ staged Cloud Tasks checkpoint tasks per open slip. With both set, a bad queue pa
 and leaves reminders off; the server still starts. A dev server schedules with an in-process timer from `REMINDER_TOKEN`
 alone. Reminders also stay off while push is off, because there is no sender. [Push setup](../runbooks/push-setup.md)
 creates the queue, stores the token as a secret, and sets the `REMINDER_QUEUE` repository variable.
+
+`REFRESH_TOKEN` and `REFRESH_QUEUE` (both trimmed of surrounding whitespace) enable on-demand Cloud Tasks background
+refreshes in production so syncs run at unthrottled CPU inside `POST /internal/refresh` rather than after a page
+response closes. When `REFRESH_TOKEN` is empty, `POST /internal/refresh` returns `404` and page loads fall back to
+in-process `Kick()`. When `REFRESH_QUEUE` is unset or blank, it falls back to `REMINDER_QUEUE`. Dev and sandbox modes
+always use in-process `Kick()`.
 
 `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` are the Web Push key pair, trimmed of surrounding whitespace. Push is on only
 when both are set. With either missing, `/me` hides the notifications card and the three push routes answer `404`; a

@@ -101,7 +101,8 @@ review. See [Analyzer](docs/concepts/analyzer.md) and [Analyzer rules](docs/refe
 
 ```mermaid
 flowchart LR
-  SYNC["reminders.Sync<br/>after a refresh pass or a slip create"] -->|"up to 4 tasks per open slip"| QUEUE["Cloud Tasks queue"]
+  SYNC["reminders.Sync<br/>after a refresh pass or a slip create"]
+  SYNC -->|"up to 4 tasks per open slip"| QUEUE["Cloud Tasks queue"]
   QUEUE -->|"at start − 15m, 5m, 2m, 1m"| REM["POST /internal/reminders"]
   REM --> PUSH["push.Service"]
   SLIPS["slips.Service"] -->|"after commit: Notifier"| PUSH
@@ -112,13 +113,40 @@ flowchart LR
 
 Two paths reach the same sender. Slip events (`legs_added`, `slip_locked`, `slip_changed_after_placed`, `leg_graded`,
 `slip_graded`) go out after the commit, inside the request that caused them, because Cloud Run throttles CPU once the
-response is written. Reminders cannot wait on a request: `reminders.Sync` gives every open slip up to four Cloud Tasks tasks at its
-fixed first kickoff minus 15, 5, 2, and 1 minutes (skipping checkpoints already in the past), so the instance can scale
-to zero between page loads and nothing polls.
+response is written. Reminders cannot wait on a request: `reminders.Sync` gives every open slip up to four Cloud Tasks
+tasks at its fixed first kickoff minus 15, 5, 2, and 1 minutes (skipping checkpoints already in the past), so the
+instance can scale to zero between page loads and nothing polls.
 
 When a task fires, the endpoint rechecks the slip, its start, the checkpoint's fire window, and each member's next step
-from SQLite. A stale task is harmless, so `Sync` never deletes one. `push_log` reserves each send before it happens
-(per slip grade, per leg outcome, and per member checkpoint), which keeps a Cloud Tasks retry or repeated grade from
-doubling a nudge. `LocalTimers` stands in for the queue on a dev server, and sandbox mode wires no scheduler at all
-because its clock is frozen. See [Notifications](docs/concepts/notifications.md).
+from SQLite. A stale task is harmless, so `Sync` never deletes one. `push_log` reserves each send before it happens (per
+slip grade, per leg outcome, and per member checkpoint), which keeps a Cloud Tasks retry or repeated grade from doubling
+a nudge. `LocalTimers` stands in for the queue on a dev server, and sandbox mode wires no scheduler at all because its
+clock is frozen. See [Notifications](docs/concepts/notifications.md).
 
+### Background refresh via Cloud Tasks
+
+<!--
+  Caption: in production, full-page loads enqueue one deduplicated Cloud Task while rendering, so background syncs run
+  inside an active HTTP request with unthrottled CPU instead of after the response closes.
+-->
+
+```mermaid
+flowchart LR
+  GET["Full-page GET"] --> KOP["kickOnPage"]
+  KOP -->|"overlaps render (60s cooldown, 2s cap)"| DISP["refreshDispatcher"]
+  DISP -->|"refresh-{minute}"| CT["internal/cloudtasks"]
+  CT -->|"POST /internal/refresh"| EP["Refresh endpoint"]
+  DISP -.->|"error / dev / sandbox"| LOCAL["In-process Kick()"]
+  EP --> RK["refresh.Service.RunKick"]
+  RK --> DB[("SQLite (30s busy_timeout)")]
+```
+
+On Cloud Run with request-based CPU billing, a detached goroutine started inside `GET /` loses full CPU as soon as the
+response finishes. `internal/cloudtasks` holds the shared zero-dependency Cloud Tasks REST client used by both
+`internal/reminders` and the refresh dispatcher. In production (outside sandbox mode) when `REFRESH_TOKEN` and
+`REFRESH_QUEUE` (falling back to `REMINDER_QUEUE`) are set, `kickOnPage` overlaps dispatch with page rendering, gates
+enqueues with a 60-second in-memory cooldown and a 60-second `refresh-{minute}` task key, and waits up to 2 seconds
+before returning. Cloud Tasks then posts to `POST /internal/refresh` (bearer-authenticated, outside CSRF middleware),
+which runs `refresh.Service.RunKick` synchronously under a 3-minute timeout linked to server shutdown. Any non-409
+enqueue error or missing configuration falls back to in-process `Kick()`. SQLite's `busy_timeout` is 30 seconds so
+cold-start writes coexist with Litestream's L0 snapshot. See [Data refresh](docs/concepts/data-refresh.md).

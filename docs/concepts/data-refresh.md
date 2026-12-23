@@ -5,9 +5,9 @@ type: concept
 summary: How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
 tags: [refresh, sync, lazy, prefill, staleness, singleflight, backoff, credits, odds, parlay-api, the-odds-api, enrichment, fallback, props, weather, slate, live-window, nflverse, archive, raw-responses, roster, gamelog, injuries, player-matching, grade, auto-grading, sandbox, clock, pick-board, shutdown, drain]
 budget:
-  max_lines: 380
+  max_lines: 400
   max_spans_per_100_lines: 120
-  reason: Covers all refresh triggers, per-source staleness rules, auto-grading, odds credit floors, pruning guards, shutdown drain, and guardrails in one concept doc.
+  reason: Covers all refresh triggers (including Cloud Tasks dispatch), per-source staleness rules, auto-grading, odds credit floors, pruning guards, shutdown drain, and guardrails in one concept doc.
 ---
 
 # Data refresh
@@ -22,7 +22,8 @@ flowchart LR
   RequireUser -->|"valid user"| Scope["groups.Scope"]
   Scope --> KickOnPage["kickOnPage(Kick)"]
   KickOnPage -->|"HTMX / SSE / non-GET"| App["App handlers only"]
-  KickOnPage -->|"full-page GET"| Kick["Kick() -> free sources (or one-shot game-day RunPrefill)"]
+  KickOnPage -->|"full-page GET"| Kick["refreshDispatcher (Cloud Tasks) or Kick()"]
+  Kick -->|"POST /internal/refresh"| RunKick["RunKick() -> free sources / pre-fill"]
 ```
 
 `internal/refresh` owns when outside data comes in. Free/unmetered sources (slate, weather, game summaries/injuries,
@@ -53,6 +54,17 @@ and never call `Kick()`.
 work detaches from the request with `context.WithoutCancel`, so a finished response does not cancel a sync. Fast and
 weather sources get a 30-second timeout, and `nflverse` gets a 90-second bulk timeout. Tests wait for the background
 work through a `WaitGroup`; the server waits only at shutdown.
+
+In production (outside sandbox mode), when `REFRESH_TOKEN` and `REFRESH_QUEUE` (falling back to `REMINDER_QUEUE`) are
+set, `kickOnPage` uses a `refreshDispatcher` instead of calling `Kick()` directly. It overlaps dispatch with
+`next.ServeHTTP` and waits up to 2 seconds before returning so the Cloud Tasks request finishes while request CPU is
+unthrottled. A 60-second in-memory cooldown and a `refresh-{unix/60}` task key (treating HTTP 409 as already queued)
+collapse repeated page loads to at most one task per minute. Any non-409 enqueue error rolls back the cooldown and falls
+back to in-process `Kick()`. Cloud Tasks calls `POST /internal/refresh`, which runs `RunKick(ctx)` synchronously under a
+3-minute timeout linked to server shutdown. `RunKick` executes the same pass as `Kick()` (scoreboard, settled-week
+pruning, `maybeRunGameDayPrefill` or `freeSourcesFor`, coalesced synchronous `eval:snapshot` refresh, and
+`notifyAfterPass`), returning an error only on fatal store reads or cancellation so individual source failures stay
+fail-soft and avoid Cloud Tasks retry storms.
 
 On the first authenticated full-page `GET` that enters a game-day pre-fill window (`gameDayPrefillWindow`: at or after
 6:00 AM `America/New_York` on a calendar date with at least one upcoming non-`FINAL` game), `Kick()` checks
@@ -340,8 +352,9 @@ order: end the SSE streams, drain HTTP handlers, drain refresh, then close the d
 keeps the whole stop inside Cloud Run's 10 second kill window, and no sync can write through a closing database. See
 [Persistence](persistence.md) and [Live updates](live-updates.md).
 
-- `Kick()` returns at once once a stop has begun, so a page load during the drain starts no new pass. The stop check and
-  the goroutine start happen together, so no pass can slip in just after the wait begins.
+- `Kick()` and `RunKick()` return/fail at once once a stop has begun, so a page load or task during the drain starts no
+  new pass. The stop check and the `WaitGroup` registration happen together, so no pass can slip in just after the wait
+  begins.
 - Every source's context cancels on the stop, so an in-flight fetch, retry backoff, or weather pace sleep ends at once
   instead of waiting out its timeout. That counts as a stop, not a failure: it logs no outage and leaves no failure
   backoff behind.
@@ -378,11 +391,12 @@ starts its 25-second tick. The stream's live deadline is 15 minutes; see [Live u
 
 ## Guardrails
 
-- `Kick()` runs on authenticated full-page loads only, syncing free/unmetered sources outside the one-shot per-game-day
-  morning pre-fill (`prefill:gameday`). Scheduled work is limited to the optional `POST /internal/prefill` fallback and
-  per-slip reminder tasks on Cloud Tasks, up to four staged checkpoint tasks per open slip at 15, 5, 2, and 1 minutes
-  before its start; adding any other cron or scheduled job needs a plan change, because it spends free-tier credits and
-  keeps the instance warm.
+- Background refreshes run on authenticated full-page loads only, syncing free/unmetered sources outside the one-shot
+  per-game-day morning pre-fill (`prefill:gameday`), via on-demand Cloud Tasks (`POST /internal/refresh`) in production
+  when configured or in-process `Kick()` as fallback. Scheduled work is limited to the optional `POST /internal/prefill`
+  fallback and per-slip reminder tasks on Cloud Tasks, up to four staged checkpoint tasks per open slip at 15, 5, 2, and
+  1 minutes before its start; adding any other cron or scheduled job needs a plan change, because it spends free-tier
+  credits and keeps the instance warm.
 - Keep the work detached from the request and bounded by its own timeout.
 - Put background writes in the service's `WaitGroup`, so the shutdown drain waits for them before the database closes.
 - Check each provider's credit floor after its free event list and before its paid call. Never buy lines on a stale or

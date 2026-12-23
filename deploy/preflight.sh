@@ -24,6 +24,7 @@ OPTIONAL_SECRETS=(
 	vapid-public-key
 	vapid-private-key
 	reminder-token
+	refresh-token
 )
 
 tmpdir=$(mktemp -d)
@@ -103,6 +104,12 @@ if [ -f "$tmpdir/opt-reminder-token" ]; then
 	echo "reminder-token has an ENABLED version; kickoff reminders are on when REMINDER_QUEUE is set"
 else
 	echo "::notice::reminder-token has no ENABLED version; kickoff reminders stay off"
+fi
+
+if [ -f "$tmpdir/opt-refresh-token" ]; then
+	echo "refresh-token has an ENABLED version; POST /internal/refresh will be enabled (uses REFRESH_QUEUE or REMINDER_QUEUE)"
+else
+	echo "::notice::refresh-token has no ENABLED version; POST /internal/refresh stays disabled (404) and refreshes run in-process"
 fi
 
 failed=0

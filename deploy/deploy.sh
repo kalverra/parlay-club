@@ -3,10 +3,10 @@
 # and verify /readyz.
 #
 # Required env: SERVICE, PROJECT, REGION, IMAGE, RUNTIME_SA, BUCKET, REPO
-# Optional env: REPLICA_URL, BASE_URL_VAR, REMINDER_QUEUE,
+# Optional env: REPLICA_URL, BASE_URL_VAR, REMINDER_QUEUE, REFRESH_QUEUE,
 #               MOUNT_GITHUB_TOKEN, MOUNT_PREFILL_TOKEN,
 #               MOUNT_VAPID_PUBLIC_KEY, MOUNT_VAPID_PRIVATE_KEY,
-#               MOUNT_REMINDER_TOKEN, GITHUB_STEP_SUMMARY
+#               MOUNT_REMINDER_TOKEN, MOUNT_REFRESH_TOKEN, GITHUB_STEP_SUMMARY
 set -euo pipefail
 
 : "${SERVICE:?SERVICE is required}"
@@ -35,6 +35,9 @@ run_deploy() {
 	if [ -n "${REMINDER_QUEUE:-}" ]; then
 		env_vars="$env_vars,REMINDER_QUEUE=$REMINDER_QUEUE"
 	fi
+	if [ -n "${REFRESH_QUEUE:-}" ]; then
+		env_vars="$env_vars,REFRESH_QUEUE=$REFRESH_QUEUE"
+	fi
 
 	local secrets="SESSION_KEY=session-key:latest,GOOGLE_CLIENT_ID=google-client-id:latest,GOOGLE_CLIENT_SECRET=google-client-secret:latest,ODDS_API_KEY=odds-api-key:latest,THE_ODDS_API_KEY=the-odds-api-key:latest"
 	if [ "${MOUNT_GITHUB_TOKEN:-}" = "true" ]; then
@@ -51,6 +54,9 @@ run_deploy() {
 	fi
 	if [ "${MOUNT_REMINDER_TOKEN:-}" = "true" ]; then
 		secrets="$secrets,REMINDER_TOKEN=reminder-token:latest"
+	fi
+	if [ "${MOUNT_REFRESH_TOKEN:-}" = "true" ]; then
+		secrets="$secrets,REFRESH_TOKEN=refresh-token:latest"
 	fi
 
 	gcloud run deploy "$SERVICE" \
