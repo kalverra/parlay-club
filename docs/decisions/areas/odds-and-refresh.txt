@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Run background refreshes via on-demand Cloud Tasks](../odds-and-refresh/cloud-tasks-refresh.md) (2026-12-23): Run background refreshes via on-demand Cloud Tasks
 - [Unify odds sync coordination and shared row mapping](../odds-and-refresh/odds-sync-coordinator.md) (2026-12-21): Extract a dedicated odds-sync coordinator module with one unified provider port and shared pure row-mapping helpers, used by both live refresh and historical replay.
 - [Absorb the SQLite write gate into db.Store](../odds-and-refresh/store-sqlite-write-gate.md) (2026-12-21): Move the single-writer semaphore into the storage layer so every transaction and single-statement write automatically serializes in FIFO order with context cancellation, while chunked bulk odds writes yield the gate between commits.
 - [Unified market catalog](../odds-and-refresh/unified-market-catalog.md) (2026-12-21): Introduce a pure, zero-I/O market catalog module with no internal dependencies and migrate all nine consuming packages to read market metadata, provider mappings, and stat extraction from it.
