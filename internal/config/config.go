@@ -50,6 +50,8 @@ type Config struct {
 	PrefillToken       string
 	ReminderToken      string
 	ReminderQueue      string
+	RefreshToken       string
+	RefreshQueue       string
 	VAPIDPublicKey     string
 	VAPIDPrivateKey    string
 	LogLevel           zerolog.Level
@@ -84,6 +86,12 @@ func Load(env Env) (Config, error) {
 		dbPath = SandboxDBPath
 	}
 
+	reminderQueue := strings.TrimSpace(env("REMINDER_QUEUE"))
+	refreshQueue := strings.TrimSpace(env("REFRESH_QUEUE"))
+	if refreshQueue == "" {
+		refreshQueue = reminderQueue
+	}
+
 	cfg := Config{
 		AppEnv:             appEnv,
 		Port:               port,
@@ -98,7 +106,9 @@ func Load(env Env) (Config, error) {
 		GitHubRepo:         gitHubRepoOr(env),
 		PrefillToken:       strings.TrimSpace(env("PREFILL_TOKEN")),
 		ReminderToken:      strings.TrimSpace(env("REMINDER_TOKEN")),
-		ReminderQueue:      strings.TrimSpace(env("REMINDER_QUEUE")),
+		ReminderQueue:      reminderQueue,
+		RefreshToken:       strings.TrimSpace(env("REFRESH_TOKEN")),
+		RefreshQueue:       refreshQueue,
 		VAPIDPublicKey:     strings.TrimSpace(env("VAPID_PUBLIC_KEY")),
 		VAPIDPrivateKey:    strings.TrimSpace(env("VAPID_PRIVATE_KEY")),
 		LogLevel:           levelOr(env, prod, &problems),

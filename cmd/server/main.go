@@ -28,6 +28,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/bugs"
+	"github.com/kalverra/parlay-club/internal/cloudtasks"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/eval"
@@ -73,6 +74,18 @@ const prefillTimeout = 2 * time.Minute
 // reminderTimeout caps one reminder fire. Sends have their own short cap, so
 // this only bounds a slow database and a long member list.
 const reminderTimeout = time.Minute
+
+// refreshTaskTimeout caps one synchronous POST /internal/refresh sweep invoked
+// by Cloud Tasks.
+const refreshTaskTimeout = 3 * time.Minute
+
+// kickDispatchCooldown limits on-demand Cloud Tasks refresh enqueues to at most
+// one per minute per instance.
+const kickDispatchCooldown = 60 * time.Second
+
+// kickEnqueueTimeout bounds the Cloud Tasks enqueue call that overlaps with a
+// full-page GET so a slow Cloud Tasks API cannot stall page rendering.
+const kickEnqueueTimeout = 2 * time.Second
 
 // preGameOddsTick is how often an open pick board's stream refreshes game
 // lines. The refresh is a no-op while the cached lines are fresh, so this only
@@ -268,6 +281,22 @@ func run() error {
 	if sandboxRun != nil {
 		sandboxRun.reminders = reminderService
 	}
+	if !cfg.Sandbox && cfg.IsProd() && cfg.RefreshQueue != "" && cfg.RefreshToken != "" {
+		client, err := cloudtasks.New(cfg.RefreshQueue)
+		if err != nil {
+			logger.Error().Err(err).Msg("refresh: cloud tasks client; falling back to in-process kick")
+		} else {
+			dispatcher := newRefreshDispatcher(refreshDispatcherConfig{
+				enqueuer:  client,
+				baseCtx:   ctx,
+				targetURL: strings.TrimRight(cfg.BaseURL, "/") + "/internal/refresh",
+				token:     cfg.RefreshToken,
+				fallback:  refresher.Kick,
+				logger:    logger,
+			})
+			kick = dispatcher.Dispatch
+		}
+	}
 	refresher.SetAfterPass(func(passCtx context.Context) {
 		if err := reminderService.SyncNow(passCtx); err != nil {
 			logger.Warn().Err(err).Msg("reminders: sync after refresh")
@@ -311,6 +340,7 @@ func run() error {
 			newHealthzHandler(database, logger),
 			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
 			newReminderHandler(cfg.ReminderToken, reminderService, logger),
+			newRefreshHandler(ctx, cfg.RefreshToken, cfg.Sandbox, refresher, logger),
 			handlers,
 			groupHandlers,
 			scope,
@@ -534,13 +564,14 @@ func newLogger(cfg config.Config, out io.Writer) zerolog.Logger {
 }
 
 // newMux builds the routes. Health, static files, and the sign-in screens sit
-// outside the shell's checks. POST /internal/prefill and POST /internal/reminders
-// sit outside cookie/CSRF middleware and use bearer auth instead. Everything
-// else needs a signed-in user and an active group, and every non-GET form must
-// come from HTMX or be one of the plain forms. mountExtra adds dev-only routes
-// behind those same checks; it may be nil outside sandbox mode.
+// outside the shell's checks. POST /internal/prefill, POST /internal/reminders,
+// and POST /internal/refresh sit outside cookie/CSRF middleware and use bearer
+// auth instead. Everything else needs a signed-in user and an active group, and
+// every non-GET form must come from HTMX or be one of the plain forms.
+// mountExtra adds dev-only routes behind those same checks; it may be nil
+// outside sandbox mode.
 func newMux(
-	shell, static, screenshots, share, healthz, prefill, reminders http.Handler,
+	shell, static, screenshots, share, healthz, prefill, reminders, refreshHandler http.Handler,
 	handlers *auth.Handlers,
 	groupHandlers *groups.Handlers,
 	scope func(http.Handler) http.Handler,
@@ -583,6 +614,10 @@ func newMux(
 	}
 	if reminders != nil {
 		outer.Handle("POST /internal/reminders", reminders)
+		mounted = true
+	}
+	if refreshHandler != nil {
+		outer.Handle("POST /internal/refresh", refreshHandler)
 		mounted = true
 	}
 	if !mounted {
@@ -702,6 +737,163 @@ func newReminderHandler(token string, runner reminderRunner, logger zerolog.Logg
 	})
 }
 
+type refreshRunner interface {
+	RunKick(ctx context.Context) error
+}
+
+// newRefreshHandler serves POST /internal/refresh synchronously with fail-closed
+// constant-time bearer auth. Individual source failures are fail-soft inside
+// RunKick; only fatal store errors or cancellation return 500 so Cloud Tasks
+// retries transient failures without storming upstream APIs.
+func newRefreshHandler(
+	stopCtx context.Context,
+	token string,
+	sandbox bool,
+	runner refreshRunner,
+	logger zerolog.Logger,
+) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if token == "" {
+			http.NotFound(w, r)
+			return
+		}
+		if !validBearerToken(r.Header.Get("Authorization"), token) {
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
+		}
+		if sandbox || runner == nil {
+			http.Error(w, "refresh is disabled in sandbox mode", http.StatusServiceUnavailable)
+			return
+		}
+
+		refreshCtx, cancel := context.WithTimeout(r.Context(), refreshTaskTimeout)
+		defer cancel()
+		if stopCtx != nil {
+			unregister := context.AfterFunc(stopCtx, cancel)
+			defer unregister()
+		}
+
+		if err := runner.RunKick(refreshCtx); err != nil {
+			logger.Error().Err(err).Msg("refresh: run")
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+}
+
+type taskEnqueuer interface {
+	Enqueue(ctx context.Context, spec cloudtasks.TaskSpec) error
+}
+
+type refreshDispatcherConfig struct {
+	enqueuer  taskEnqueuer
+	baseCtx   context.Context
+	targetURL string
+	token     string
+	fallback  func()
+	now       func() time.Time
+	cooldown  time.Duration
+	timeout   time.Duration
+	logger    zerolog.Logger
+}
+
+// refreshDispatcher enqueues at most one Cloud Task per cooldown window to run
+// POST /internal/refresh at unthrottled CPU, falling back to an in-process kick
+// if the enqueue fails.
+type refreshDispatcher struct {
+	enqueuer  taskEnqueuer
+	baseCtx   context.Context
+	targetURL string
+	token     string
+	fallback  func()
+	now       func() time.Time
+	cooldown  time.Duration
+	timeout   time.Duration
+	logger    zerolog.Logger
+
+	mu           sync.Mutex
+	lastEnqueued time.Time
+}
+
+func newRefreshDispatcher(cfg refreshDispatcherConfig) *refreshDispatcher {
+	baseCtx := cfg.baseCtx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	now := cfg.now
+	if now == nil {
+		now = time.Now
+	}
+	cooldown := cfg.cooldown
+	if cooldown <= 0 {
+		cooldown = kickDispatchCooldown
+	}
+	timeout := cfg.timeout
+	if timeout <= 0 {
+		timeout = kickEnqueueTimeout
+	}
+	return &refreshDispatcher{
+		enqueuer:  cfg.enqueuer,
+		baseCtx:   baseCtx,
+		targetURL: cfg.targetURL,
+		token:     cfg.token,
+		fallback:  cfg.fallback,
+		now:       now,
+		cooldown:  cooldown,
+		timeout:   timeout,
+		logger:    cfg.logger,
+	}
+}
+
+func (d *refreshDispatcher) Dispatch() {
+	if d == nil || d.enqueuer == nil {
+		if d != nil && d.fallback != nil {
+			d.fallback()
+		}
+		return
+	}
+
+	now := d.now()
+	d.mu.Lock()
+	if !d.lastEnqueued.IsZero() && now.Sub(d.lastEnqueued) < d.cooldown {
+		d.mu.Unlock()
+		return
+	}
+	prevEnqueued := d.lastEnqueued
+	d.lastEnqueued = now
+	d.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(d.baseCtx, d.timeout)
+	defer cancel()
+
+	key := fmt.Sprintf("refresh-%d", now.UTC().Unix()/60)
+	err := d.enqueuer.Enqueue(ctx, cloudtasks.TaskSpec{
+		Key:              key,
+		URL:              d.targetURL,
+		BearerToken:      d.token,
+		DispatchDeadline: refreshTaskTimeout,
+	})
+	if err == nil || errors.Is(err, cloudtasks.ErrAlreadyExists) {
+		return
+	}
+
+	d.mu.Lock()
+	if d.lastEnqueued.Equal(now) {
+		d.lastEnqueued = prevEnqueued
+	}
+	d.mu.Unlock()
+
+	d.logger.Warn().
+		Err(err).
+		Str("task_key", key).
+		Msg("refresh: cloud tasks enqueue failed; falling back to in-process kick")
+	if d.fallback != nil {
+		d.fallback()
+	}
+}
+
 func validBearerToken(header, want string) bool {
 	if want == "" {
 		return false
@@ -720,19 +912,28 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-// kickOnPage starts a refresh pass for full-page GETs. HTMX partials and SSE
-// streams skip it: the page load that mounted them already kicked, and an open
-// stream must not trigger a sync on every reconnect.
+// kickOnPage starts a refresh pass for full-page GETs concurrently with page
+// rendering and waits for the dispatch to finish before returning, so an
+// on-demand Cloud Tasks enqueue completes while request CPU is unthrottled.
+// HTMX partials and SSE streams skip it: the page load that mounted them
+// already kicked, and an open stream must not trigger a sync on every reconnect.
 func kickOnPage(kick func()) func(http.Handler) http.Handler {
 	if kick == nil {
 		return func(next http.Handler) http.Handler { return next }
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if isFullPageGet(r) {
-				kick()
+			if !isFullPageGet(r) {
+				next.ServeHTTP(w, r)
+				return
 			}
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				kick()
+			}()
 			next.ServeHTTP(w, r)
+			<-done
 		})
 	}
 }

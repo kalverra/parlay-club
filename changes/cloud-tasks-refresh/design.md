@@ -235,7 +235,7 @@ deduplication, and fallback while real Cloud Tasks delivery and Cloud Run CPU al
 - [x] Add `RunKick(ctx context.Context) error` to `internal/refresh/refresh.go` running the full kick pass synchronously
       (including coalesced synchronous eval snapshot refresh and `notifyAfterPass`, cancelled on shutdown), with unit
       tests in `internal/refresh/`.
-- [ ] Add `REFRESH_TOKEN` and `REFRESH_QUEUE` (falling back to `REMINDER_QUEUE`) to `internal/config`, mount
+- [x] Add `REFRESH_TOKEN` and `REFRESH_QUEUE` (falling back to `REMINDER_QUEUE`) to `internal/config`, mount
       `POST /internal/refresh` with fail-closed bearer auth in `cmd/server/main.go`, and wire a 60s-cooldown Cloud Tasks
       dispatcher into `kickOnPage` (overlapping page render with a 2s enqueue timeout, 60s task-name bucket, and
       in-process `Kick()` fallback on error or when unconfigured), with unit tests in `internal/config/` and

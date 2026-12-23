@@ -36,6 +36,7 @@ func TestMuxProtectsPushRoutes(t *testing.T) {
 		http.NotFoundHandler(),
 		nil,
 		nil,
+		nil,
 		handlers,
 		nil,
 		passthrough,
