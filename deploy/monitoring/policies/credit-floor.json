@@ -2,6 +2,13 @@
   "displayName": "Parlay Club — Credit Floor Hit",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: a paid API call paused because remaining credits fell below its floor.\nLook: logs for paused credit floor calls and the credits chart on the Is the data fresh? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {

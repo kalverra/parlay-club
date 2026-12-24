@@ -2,6 +2,13 @@
   "displayName": "Parlay Club — 5xx >= 3 in 5m",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: the app returned three or more HTTP 5xx responses in five minutes.\nLook: Cloud Run request logs for status >= 500 and app error logs; check the Is it up? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {

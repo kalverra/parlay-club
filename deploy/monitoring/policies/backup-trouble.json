@@ -1,0 +1,34 @@
+{
+  "displayName": "Parlay Club — Backup trouble",
+  "combiner": "OR",
+  "enabled": true,
+  "documentation": {
+    "content": "Means: Litestream logged an error or the app lost its database writer lease.\nLook: Litestream stderr lines with level=ERROR, writer lease logs, and the backup errors chart on the Is it up? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "Backup error or lease loss >= 1 in 15m",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/parlay_backup_trouble\" AND resource.type=\"cloud_run_revision\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "900s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}

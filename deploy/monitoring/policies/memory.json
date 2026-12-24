@@ -2,6 +2,13 @@
   "displayName": "Parlay Club — Memory > 70%",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: container memory utilization p95 stayed above 70% for five minutes.\nLook: memory utilization and instance count charts on the What does it cost? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {

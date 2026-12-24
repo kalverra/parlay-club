@@ -1,0 +1,34 @@
+{
+  "displayName": "Parlay Club — Prefill failed",
+  "combiner": "OR",
+  "enabled": true,
+  "documentation": {
+    "content": "Means: an automatic game-day prefill or manual prefill failed.\nLook: logs for game-day prefill failed or prefill: run and provider errors on the Is the data fresh? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "Prefill failure >= 1 in 15m",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/parlay_prefill_failures\" AND resource.type=\"cloud_run_revision\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "900s",
+            "perSeriesAligner": "ALIGN_SUM",
+            "crossSeriesReducer": "REDUCE_SUM"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0,
+        "duration": "0s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}

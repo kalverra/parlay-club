@@ -2,10 +2,17 @@
   "displayName": "Parlay Club — Eval Snapshot Failures",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: eval snapshot refresh failed five or more times in fifteen minutes.\nLook: logs for eval snapshot refresh failed and the eval failures chart on the Is the data fresh? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {
-      "displayName": "Eval snapshot refresh failure >= 2 in 15m",
+      "displayName": "Eval snapshot refresh failure >= 5 in 15m",
       "conditionThreshold": {
         "filter": "metric.type=\"logging.googleapis.com/user/parlay_eval_snapshot_failures\" AND resource.type=\"cloud_run_revision\"",
         "aggregations": [
@@ -16,7 +23,7 @@
           }
         ],
         "comparison": "COMPARISON_GT",
-        "thresholdValue": 1,
+        "thresholdValue": 4,
         "duration": "0s",
         "trigger": {
           "count": 1

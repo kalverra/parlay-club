@@ -2,10 +2,17 @@
   "displayName": "Parlay Club — HTTP 429s",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: Cloud Run refused three or more requests in five minutes because no instance was ready.\nLook: Cloud Run request logs with status 429, plus instance count, startup latency, and CPU on the dashboard.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {
-      "displayName": "HTTP 429 count >= 1 in 5m",
+      "displayName": "HTTP 429 count >= 3 in 5m",
       "conditionThreshold": {
         "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${SERVICE}\" AND metric.label.response_code=\"429\"",
         "aggregations": [
@@ -16,7 +23,7 @@
           }
         ],
         "comparison": "COMPARISON_GT",
-        "thresholdValue": 0,
+        "thresholdValue": 2,
         "duration": "0s",
         "trigger": {
           "count": 1

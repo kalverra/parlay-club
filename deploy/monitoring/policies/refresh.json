@@ -2,10 +2,17 @@
   "displayName": "Parlay Club — Refresh failures",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: background refresh failed five or more times in fifteen minutes.\nLook: logs for refresh failed and provider errors on the Is the data fresh? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {
-      "displayName": "Refresh or game-day prefill partial failure >= 1 in 15m",
+      "displayName": "Refresh failure >= 5 in 15m",
       "conditionThreshold": {
         "filter": "metric.type=\"logging.googleapis.com/user/parlay_refresh_failures\" AND resource.type=\"cloud_run_revision\"",
         "aggregations": [
@@ -16,7 +23,7 @@
           }
         ],
         "comparison": "COMPARISON_GT",
-        "thresholdValue": 0,
+        "thresholdValue": 4,
         "duration": "0s",
         "trigger": {
           "count": 1

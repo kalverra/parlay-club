@@ -2,6 +2,13 @@
   "displayName": "Parlay Club — Paid API Credits Low",
   "combiner": "OR",
   "enabled": true,
+  "documentation": {
+    "content": "Means: paid odds API credits fell below the low threshold.\nLook: the credits chart on the Is the data fresh? dashboard section and the latest third party request logs.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "mimeType": "text/markdown"
+  },
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {

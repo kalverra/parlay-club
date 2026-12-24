@@ -51,10 +51,18 @@ type logMetric struct {
 
 // alertPolicy is the part of a Cloud Monitoring alert policy these tests check.
 type alertPolicy struct {
-	DisplayName string `json:"displayName"`
-	Combiner    string `json:"combiner"`
-	Enabled     bool   `json:"enabled"`
-	Conditions  []struct {
+	DisplayName   string `json:"displayName"`
+	Combiner      string `json:"combiner"`
+	Enabled       bool   `json:"enabled"`
+	Documentation struct {
+		Content  string `json:"content"`
+		MimeType string `json:"mimeType"`
+	} `json:"documentation"`
+	AlertStrategy struct {
+		AutoClose string `json:"autoClose"`
+	} `json:"alertStrategy"`
+	NotificationChannels []string `json:"notificationChannels"`
+	Conditions           []struct {
 		DisplayName        string `json:"displayName"`
 		ConditionThreshold struct {
 			Filter       string `json:"filter"`
@@ -70,6 +78,11 @@ type alertPolicy struct {
 				Count int `json:"count"`
 			} `json:"trigger"`
 		} `json:"conditionThreshold"`
+		ConditionPrometheusQueryLanguage struct {
+			Query              string `json:"query"`
+			Duration           string `json:"duration"`
+			EvaluationInterval string `json:"evaluationInterval"`
+		} `json:"conditionPrometheusQueryLanguage"`
 	} `json:"conditions"`
 }
 
@@ -274,7 +287,7 @@ func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
 	assert.Equal(t, "ALIGN_SUM", cond429.Aggregations[0].PerSeriesAligner)
 	assert.Equal(t, "REDUCE_SUM", cond429.Aggregations[0].CrossSeriesReducer)
 	assert.Equal(t, "COMPARISON_GT", cond429.Comparison)
-	assert.InDelta(t, 0, cond429.ThresholdValue, 0.0001)
+	assert.InDelta(t, 2, cond429.ThresholdValue, 0.0001)
 	assert.Equal(t, "0s", cond429.Duration)
 	assert.Equal(t, 1, cond429.Trigger.Count)
 
@@ -290,7 +303,7 @@ func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
 	assert.Equal(t, "ALIGN_SUM", condEval.Aggregations[0].PerSeriesAligner)
 	assert.Equal(t, "REDUCE_SUM", condEval.Aggregations[0].CrossSeriesReducer)
 	assert.Equal(t, "COMPARISON_GT", condEval.Comparison)
-	assert.InDelta(t, 1, condEval.ThresholdValue, 0.0001)
+	assert.InDelta(t, 4, condEval.ThresholdValue, 0.0001)
 	assert.Equal(t, "0s", condEval.Duration)
 	assert.Equal(t, 1, condEval.Trigger.Count)
 }

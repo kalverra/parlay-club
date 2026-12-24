@@ -139,7 +139,7 @@ Complexity: medium (filters, metrics, alert rules, and charts must name the same
 
 Risk: medium (tests pin the definitions, but only the live project proves the queries)
 
-- [ ] Add the slow request, failed start, backup, and prefill metrics and policies, change the refresh, 429, and eval
+- [x] Add the slow request, failed start, backup, and prefill metrics and policies, change the refresh, 429, and eval
       thresholds, and give every policy documentation, with tests for the table above.
 - [ ] Rebuild the dashboard into the four sections with corrected percentile and count queries, and rewrite the
       monitoring section of `docs/runbooks/deploy.md` with what each alert means and what to check first.
