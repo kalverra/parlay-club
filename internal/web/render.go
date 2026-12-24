@@ -13,6 +13,7 @@ import (
 // The shell and the auth screens share the layout, so they share this map.
 var pageFiles = map[string]string{
 	"home":           "templates/home.html",
+	"live":           "templates/live.html",
 	"week":           "templates/week.html",
 	"slip":           "templates/slip.html",
 	"slip-manage":    "templates/slip_manage.html",
@@ -72,6 +73,7 @@ var partialFiles = map[string]string{
 	"bug-report-success":   partialsFile,
 	"bug-report-error":     partialsFile,
 	"sandbox-drawer":       partialsFile,
+	"live-panel":           partialsFile,
 	"pickem-card-swap":     "templates/pickem.html",
 }
 

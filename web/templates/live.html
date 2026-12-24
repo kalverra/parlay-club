@@ -1,0 +1,10 @@
+{{define "content"}}
+<section
+  class="space-y-4"
+  {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
+  {{if .AnyLive}}data-live-mode="true"{{end}}
+  {{if .NextKickoffISO}}data-next-kickoff="{{.NextKickoffISO}}"{{end}}
+>
+  {{template "live-panel" .}}
+</section>
+{{end}}

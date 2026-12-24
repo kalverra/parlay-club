@@ -192,7 +192,7 @@
       <div class="mx-auto grid w-full max-w-3xl grid-flow-col auto-cols-fr">
         {{range .Tabs}}<a
             href="{{.Href}}"
-            class="flex flex-col items-center gap-1 px-1 py-3 text-center text-[11px] leading-tight font-medium text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
+            class="flex flex-col items-center gap-1 px-0.5 py-3 text-center text-[10px] sm:text-[11px] leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
             {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a
           >{{end}}
       </div>

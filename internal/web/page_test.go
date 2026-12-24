@@ -25,6 +25,7 @@ func TestPageTabs(t *testing.T) {
 			"/groups/7/week",
 			[]webui.GroupOption{{ID: 4, Name: "Just me"}, {ID: 7, Name: "Sunday Parlay Club", Current: true}},
 		},
+		{"live", webui.TabLive, "/live", nil},
 		{"pickem", webui.TabPickEm, "/pickem", nil},
 		{"research", webui.TabResearch, "/research", nil},
 		{"record", webui.TabRecord, "/record", nil},
@@ -35,7 +36,7 @@ func TestPageTabs(t *testing.T) {
 			t.Parallel()
 
 			tabs := webui.Page{Tab: test.tab, Groups: test.group}.Tabs()
-			require.Len(t, tabs, 5)
+			require.Len(t, tabs, 6)
 
 			labels := make([]string, 0, len(tabs))
 			for _, tab := range tabs {
@@ -48,7 +49,7 @@ func TestPageTabs(t *testing.T) {
 				}
 			}
 
-			assert.Equal(t, []string{"Groups", "This week", "Pick-Em", "Research", "Record Book"}, labels)
+			assert.Equal(t, []string{"Groups", "This week", "Live", "Pick-Em", "Research", "Record Book"}, labels)
 		})
 	}
 }

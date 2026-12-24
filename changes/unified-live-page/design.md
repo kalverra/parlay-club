@@ -294,7 +294,7 @@ Risk: medium (Touches primary bottom navigation, adds authenticated live and SSE
 privacy; Go handler tests verify HTML, auth, privacy, and SSE wiring while six-tab 375px layout and multi-slip HTMX
 swaps rely partially on browser behavior.)
 
-- [ ] Add `TabLive` (`Live` -> `/live`) to `internal/web/page.go` (updating `internal/web/page_test.go` and keeping the
+- [x] Add `TabLive` (`Live` -> `/live`) to `internal/web/page.go` (updating `internal/web/page_test.go` and keeping the
       six-tab bottom bar scannable at 375px in `web/templates/layout.html`), add optional `SlipID` prefixing to
       game-header `data-live-key` attributes in `web/templates/partials.html`, and implement `GET /live`,
       `GET /live/panel`, and `GET /live/events` in `internal/web/live.go` (wired in `internal/web/routes.go`) with

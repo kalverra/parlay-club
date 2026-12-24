@@ -133,6 +133,8 @@ func NewWithDeps(deps Dependencies) http.Handler {
 
 	slipRoutes := &slipHandlers{deps: deps}
 	slipRoutes.Routes(mux)
+	liveRoutes := &liveHandlers{deps: deps}
+	liveRoutes.Routes(mux)
 	gameRoutes := &gameHandlers{deps: deps}
 	gameRoutes.Routes(mux)
 	pickEmRoutes := &pickEmHandlers{deps: deps}

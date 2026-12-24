@@ -1,0 +1,489 @@
+package web_test
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/slips"
+	webui "github.com/kalverra/parlay-club/internal/web"
+)
+
+type liveTestEnv struct {
+	handler http.Handler
+	store   *db.Store
+	hub     *live.Hub
+	stream  *live.Stream
+	now     time.Time
+	user    db.User
+}
+
+func newLiveTestEnv(t *testing.T, now time.Time) *liveTestEnv {
+	t.Helper()
+
+	store, _ := dbtest.OpenStore(t)
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	hub := &live.Hub{}
+	stream := live.NewStream(hub, func(int64) bool { return false })
+	t.Cleanup(stream.Shutdown)
+
+	env := &liveTestEnv{
+		store:  store,
+		hub:    hub,
+		stream: stream,
+		now:    now,
+	}
+	user, err := store.CreateUserWithIdentity(t.Context(), "Viewer Alice", "viewer@example.com", "live-viewer", "")
+	require.NoError(t, err)
+	env.user = user
+
+	env.handler = webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		UserFrom: func(context.Context) (db.User, bool) { return env.user, true },
+		GroupsFrom: func(context.Context) []webui.GroupOption {
+			return []webui.GroupOption{{ID: 1, Name: "Sunday Club", Current: true}}
+		},
+		Store:  store,
+		Slips:  slips.New(store, hub, func() time.Time { return env.now }),
+		Stream: stream,
+		Now:    func() time.Time { return env.now },
+	})
+	return env
+}
+
+func addUserToGroup(t *testing.T, store *db.Store, group db.Group, userID int64) {
+	t.Helper()
+	_, err := store.JoinByToken(t.Context(), userID, group.InviteToken)
+	require.NoError(t, err)
+}
+
+func seedLiveGame(
+	t *testing.T,
+	store *db.Store,
+	weekID int64,
+	id, away, home string,
+	status db.GameStatus,
+	kickoff time.Time,
+	awayScore, homeScore int,
+	clock, situation string,
+) db.Game {
+	t.Helper()
+	g := db.Game{
+		ID:       id,
+		WeekID:   weekID,
+		AwayTeam: away,
+		HomeTeam: home,
+		Kickoff:  kickoff,
+		Status:   status,
+	}
+	if status != db.GameScheduled {
+		g.AwayScore = new(awayScore)
+		g.HomeScore = new(homeScore)
+	}
+	if clock != "" {
+		g.Clock = new(clock)
+	}
+	if situation != "" {
+		g.Situation = new(situation)
+	}
+	saved, err := store.UpsertGame(t.Context(), g)
+	require.NoError(t, err)
+	return saved
+}
+
+func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	bob, err := env.store.CreateUserWithIdentity(ctx, "Bob Rival", "bob@example.com", "live-bob", "")
+	require.NoError(t, err)
+	outsider, err := env.store.CreateUserWithIdentity(ctx, "Eve Outsider", "out@example.com", "live-out", "")
+	require.NoError(t, err)
+
+	coopGroup, err := env.store.Create(ctx, env.user.ID, "Sunday Co-Op")
+	require.NoError(t, err)
+	addUserToGroup(t, env.store, coopGroup, bob.ID)
+
+	soloGroup, err := env.store.Create(ctx, env.user.ID, "Solo Sweat")
+	require.NoError(t, err)
+
+	versusGroup, err := env.store.Create(ctx, env.user.ID, "Versus Arena")
+	require.NoError(t, err)
+	addUserToGroup(t, env.store, versusGroup, bob.ID)
+
+	unjoinedGroup, err := env.store.Create(ctx, outsider.ID, "Secret Club")
+	require.NoError(t, err)
+
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+
+	liveGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"g-live-1",
+		"KC",
+		"BUF",
+		db.GameLive,
+		now.Add(-time.Hour),
+		21,
+		17,
+		"Q3 08:12",
+		"2nd & 6 at BUF 34",
+	)
+	futureGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"g-fut-1",
+		"SF",
+		"DAL",
+		db.GameScheduled,
+		now.Add(3*time.Hour),
+		0,
+		0,
+		"",
+		"",
+	)
+
+	// 1. Live Co-Op slip (shares g-live-1)
+	coopSlip, err := env.store.CreateSlipWithOptions(
+		ctx, coopGroup.ID, week.ID, nil, "Club Main Parlay", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	coopLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: coopSlip.ID, UserID: env.user.ID, GameID: new(liveGame.ID),
+		Selection: "KC Chiefs ML", Odds: -120, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, coopSlip.ID, db.SlipLocked))
+
+	// Seed snapshots so the Hit chance chart and leg sparkline render.
+	legID := coopLeg.ID
+	anchor := now.Add(-60 * time.Minute)
+	require.NoError(
+		t,
+		env.store.RecordLiveProbSnapshots(ctx, coopSlip.ID, now.Add(-30*time.Minute), []db.LiveProbSeriesSample{
+			{LegID: nil, PreGameProb: 0.45, AnchorAt: anchor, Prob: 0.50, State: "LIVE", ClockLabel: "Q1 12:00"},
+			{LegID: &legID, PreGameProb: 0.45, AnchorAt: anchor, Prob: 0.50, State: "LIVE", ClockLabel: "Q1 12:00"},
+		}),
+	)
+	require.NoError(
+		t,
+		env.store.RecordLiveProbSnapshots(ctx, coopSlip.ID, now.Add(-5*time.Minute), []db.LiveProbSeriesSample{
+			{LegID: nil, PreGameProb: 0.45, AnchorAt: anchor, Prob: 0.68, State: "LIVE", ClockLabel: "Q3 08:12"},
+			{LegID: &legID, PreGameProb: 0.45, AnchorAt: anchor, Prob: 0.68, State: "LIVE", ClockLabel: "Q3 08:12"},
+		}),
+	)
+
+	// 2. Live Single-Player slip (also shares g-live-1 to test slip-scoped data-live-key)
+	soloSlip, err := env.store.CreateSlipWithOptions(
+		ctx, soloGroup.ID, week.ID, nil, "My Solo Ticket", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: soloSlip.ID, UserID: env.user.ID, GameID: new(liveGame.ID),
+		Selection: "BUF Bills +3.5", Odds: -110, MarketType: "SPREAD",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, soloSlip.ID, db.SlipLocked))
+
+	// 3. Revealed Versus live slip (viewer entered + Bob entered)
+	versusSlip, err := env.store.CreateSlipWithOptions(
+		ctx, versusGroup.ID, week.ID, nil, "Sunday Duel", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusSlip.ID, UserID: env.user.ID, GameID: new(liveGame.ID),
+		Selection: "Viewer Versus Pick", Odds: 110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusSlip.ID, UserID: bob.ID, GameID: new(liveGame.ID),
+		Selection: "Bob Hidden Card Pick", Odds: 120, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, versusSlip.ID, db.SlipLocked))
+
+	// 4. Pre-reveal Versus slip (scheduled custom game) — must NEVER leak Bob's pick.
+	preVersus, err := env.store.CreateSlipWithOptions(
+		ctx, versusGroup.ID, week.ID, nil, "Evening Showdown", db.SlateScopeCustom, 1,
+		[]int64{env.user.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus, GameIDs: []string{futureGame.ID}},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: preVersus.ID, UserID: bob.ID, GameID: new(futureGame.ID),
+		Selection: "TOP SECRET BOB PICK", Odds: 140, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	readyAt := now.Add(-10 * time.Minute)
+	require.NoError(t, env.store.SetSlipMemberReady(ctx, preVersus.ID, bob.ID, &readyAt))
+
+	// 5. Unjoined group slip — must NEVER appear.
+	secretSlip, err := env.store.CreateSlipWithOptions(
+		ctx, unjoinedGroup.ID, week.ID, nil, "Unjoined Club Parlay", db.SlateScopeSundayMain, 1,
+		[]int64{outsider.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: secretSlip.ID, UserID: outsider.ID, GameID: new(liveGame.ID),
+		Selection: "Outsider Pick", Odds: -105, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, secretSlip.ID, db.SlipLocked))
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil)
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	// Bottom nav marks Live current with 6 tabs.
+	assert.Contains(t, body, `href="/live"`)
+	assert.Contains(t, body, `aria-current="page">Live</a`)
+	assert.Contains(t, body, `data-live-url="/live/events"`)
+
+	// All three joined groups' live slips render with links and group badges.
+	assert.Contains(t, body, "Sunday Co-Op")
+	assert.Contains(t, body, "Club Main Parlay")
+	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, coopSlip.ID))
+	assert.Contains(t, body, "Solo Sweat")
+	assert.Contains(t, body, "My Solo Ticket")
+	assert.Contains(t, body, "Single-Player")
+	assert.Contains(t, body, "Versus Arena")
+	assert.Contains(t, body, "Sunday Duel")
+
+	// Hit chance chart and sparkline rendered for Co-Op slip.
+	assert.Contains(t, body, fmt.Sprintf(`data-slip-chart="%d"`, coopSlip.ID))
+	assert.Contains(t, body, "Compare leg hit chance on slip chart")
+
+	// Revealed Versus shows House-anchored board + viewer's own game card only.
+	assert.Contains(t, body, "data-live-versus-board")
+	assert.Contains(t, body, "data-versus-house")
+	assert.Contains(t, body, "The House")
+	assert.Contains(t, body, "Viewer Versus Pick")
+	assert.NotContains(t, body, "Bob Hidden Card Pick")
+
+	// Pre-reveal Versus renders in Upcoming without leaking opponent pick.
+	assert.Contains(t, body, "data-live-upcoming")
+	assert.Contains(t, body, "Evening Showdown")
+	assert.Contains(t, body, "1 of 2 ready")
+	assert.NotContains(t, body, "TOP SECRET BOB PICK")
+
+	// Unjoined group slip never appears.
+	assert.NotContains(t, body, "Secret Club")
+	assert.NotContains(t, body, "Unjoined Club Parlay")
+	assert.NotContains(t, body, "Outsider Pick")
+
+	// Shared game across three live slips emits distinct slip-scoped data-live-key values.
+	for _, prefix := range []string{"score", "clock", "situation"} {
+		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, coopSlip.ID, liveGame.ID))
+		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, soloSlip.ID, liveGame.ID))
+		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, versusSlip.ID, liveGame.ID))
+	}
+
+	// HTMX panel partial also renders cleanly.
+	panelReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/live/panel", nil)
+	panelRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(panelRec, panelReq)
+	require.Equal(t, http.StatusOK, panelRec.Code)
+	assert.Contains(t, panelRec.Body.String(), `id="live-panel"`)
+	assert.NotContains(t, panelRec.Body.String(), "TOP SECRET BOB PICK")
+}
+
+func TestLivePageVersusDNSFallback(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	bob, err := env.store.CreateUserWithIdentity(ctx, "Bob Rival", "bob@example.com", "dns-bob", "")
+	require.NoError(t, err)
+	group, err := env.store.Create(ctx, env.user.ID, "Versus DNS Club")
+	require.NoError(t, err)
+	addUserToGroup(t, env.store, group, bob.ID)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+	liveGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"g-dns",
+		"KC",
+		"BUF",
+		db.GameLive,
+		now.Add(-time.Hour),
+		14,
+		10,
+		"Q2 04:00",
+		"",
+	)
+
+	versusSlip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "DNS Duel", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID, bob.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	// Only Bob submitted a pick; viewer sat out.
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusSlip.ID, UserID: bob.ID, GameID: new(liveGame.ID),
+		Selection: "Bob Only Pick", Odds: -110, MarketType: "ML", Result: parlay.Pending,
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, versusSlip.ID, db.SlipLocked))
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil)
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	assert.Contains(t, body, "data-live-versus-board")
+	assert.Contains(t, body, "data-versus-dns-note")
+	assert.NotContains(t, body, "data-versus-viewer-game")
+}
+
+func TestLivePageEmptyAndUpcomingStates(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	// Completely empty state: no stream URL, clean empty message + links.
+	emptyReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil)
+	emptyRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(emptyRec, emptyReq)
+	require.Equal(t, http.StatusOK, emptyRec.Code)
+	emptyBody := emptyRec.Body.String()
+	assert.Contains(t, emptyBody, "data-live-empty")
+	assert.Contains(t, emptyBody, "Nothing live right now")
+	assert.NotContains(t, emptyBody, "data-live-url=")
+
+	// Upcoming locked slip before kickoff: shows Upcoming + data-live-url + data-next-kickoff.
+	group, err := env.store.Create(ctx, env.user.ID, "Early Club")
+	require.NoError(t, err)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+	kickoff := now.Add(2 * time.Hour)
+	schedGame := seedLiveGame(t, env.store, week.ID, "g-early", "NE", "MIA", db.GameScheduled, kickoff, 0, 0, "", "")
+	slip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Locked Early", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: env.user.ID, GameID: new(schedGame.ID),
+		Selection: "NE ML", Odds: 105, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+
+	upReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil)
+	upRec := httptest.NewRecorder()
+	env.handler.ServeHTTP(upRec, upReq)
+	require.Equal(t, http.StatusOK, upRec.Code)
+	upBody := upRec.Body.String()
+	assert.Contains(t, upBody, "data-live-upcoming")
+	assert.Contains(t, upBody, "Locked Early")
+	assert.Contains(t, upBody, "1 leg locked")
+	assert.Contains(t, upBody, `data-live-url="/live/events"`)
+	assert.Contains(t, upBody, fmt.Sprintf(`data-next-kickoff="%s"`, kickoff.UTC().Format(time.RFC3339)))
+}
+
+func TestLiveEventsSubscribesOnlyToJoinedSlips(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	outsider, err := env.store.CreateUserWithIdentity(ctx, "Eve", "out@example.com", "sse-out", "")
+	require.NoError(t, err)
+	joinedGroup, err := env.store.Create(ctx, env.user.ID, "Joined")
+	require.NoError(t, err)
+	otherGroup, err := env.store.Create(ctx, outsider.ID, "Unjoined")
+	require.NoError(t, err)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+
+	joinedSlip, err := env.store.CreateSlipWithOptions(
+		ctx, joinedGroup.ID, week.ID, nil, "Joined Slip", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	otherSlip, err := env.store.CreateSlipWithOptions(
+		ctx, otherGroup.ID, week.ID, nil, "Other Slip", db.SlateScopeSundayMain, 1,
+		[]int64{outsider.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+
+	server := httptest.NewServer(env.handler)
+	t.Cleanup(server.Close)
+
+	streamCtx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	req, err := http.NewRequestWithContext(streamCtx, http.MethodGet, server.URL+"/live/events", nil)
+	require.NoError(t, err)
+	resp, err := server.Client().Do(req)
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	reader := bufio.NewReader(resp.Body)
+	// Read initial live-state event.
+	line, err := reader.ReadString('\n')
+	require.NoError(t, err)
+	assert.Contains(t, line, "event: live-state")
+
+	// Publish to unjoined slip first (should not emit), then joined slip (should emit).
+	env.hub.Publish(fmt.Sprintf("slip:%d", otherSlip.ID))
+	env.hub.Publish(fmt.Sprintf("slip:%d", joinedSlip.ID))
+
+	var seen strings.Builder
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		l, readErr := reader.ReadString('\n')
+		if readErr != nil {
+			break
+		}
+		seen.WriteString(l)
+		if strings.Contains(seen.String(), "event: slip-updated") {
+			break
+		}
+	}
+	assert.Contains(t, seen.String(), "event: slip-updated")
+	cancel()
+}

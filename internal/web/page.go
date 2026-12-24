@@ -81,6 +81,7 @@ func (p Page) CurrentGroup() string {
 const (
 	TabGroups   Tab = "groups"
 	TabWeek     Tab = "week"
+	TabLive     Tab = "live"
 	TabPickEm   Tab = "pickem"
 	TabResearch Tab = "research"
 	TabRecord   Tab = "record"
@@ -92,6 +93,7 @@ const (
 var navTabs = []NavTab{
 	{Tab: TabGroups, Label: "Groups", Href: "/"},
 	{Tab: TabWeek, Label: "This week", Href: "/"},
+	{Tab: TabLive, Label: "Live", Href: "/live"},
 	{Tab: TabPickEm, Label: "Pick-Em", Href: "/pickem"},
 	{Tab: TabResearch, Label: "Research", Href: "/research"},
 	{Tab: TabRecord, Label: "Record Book", Href: "/record"},
