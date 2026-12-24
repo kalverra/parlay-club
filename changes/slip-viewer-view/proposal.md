@@ -1,11 +1,12 @@
 ---
 slug: slip-viewer-view
-status: proposed
-created: 2026-12-24
-amends: [architecture]
+status: implementing
+created: "2026-12-24"
+area: slips
+amends:
+    - architecture
 complexity: high
 risk: high
-area: slips
 ---
 
 # One slip, as this viewer may see it
@@ -22,6 +23,9 @@ The rules are right and well tested. The calls to them go wrong. Two such bugs w
   Versus pick.
 - The add sheet checked one game instead of the slip's games, so it offered a Versus slip that had already closed.
 
+A third is still open. The edit form for a leg loads by ID and never checks who is asking, so any group member can open
+an opponent's hidden Versus pick before the reveal. A test on 2026-12-24 confirmed it.
+
 Each new screen is another chance to forget a step, and the worst case shows a rival's pick before kickoff.
 
 ## Goals and non-goals
@@ -33,15 +37,16 @@ Each new screen is another chance to forget a step, and the worst case shows a r
 - One read answers what a viewer may see of a slip at a given time: games in scope, visible legs, own legs, reveal
   state, and next step.
 - Before the reveal, callers get counts and readiness for opponents, never their legs.
-- Every signed-in screen that shows or compares slip legs uses it.
+- Every signed-in screen that shows or compares slip legs uses it, and so does every route that loads one leg by ID.
 - One table of slip mode, reveal state, viewer, and scope tests the rules without HTTP.
-- No page issues more queries than it does today.
+- No page issues more queries than it does today. Loading one leg by ID on an open Versus slip adds one, to find the
+  reveal time.
 
 **Non-goals:**
 
 - Changing reveal rules, next-step rules, or anything a person sees.
 - Changing how slips are written or graded.
-- The public share page, which has its own read-only rules.
+- Changing what the public share page shows. It reads the same view as a signed-out viewer.
 - Where live Hit chance gets its fair reference; that is its own change.
 
 ## Decision
