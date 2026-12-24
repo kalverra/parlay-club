@@ -236,38 +236,36 @@
             <p class="text-xs text-page-muted">Newest graded matches first</p>
           </div>
 
-          <div class="space-y-2.5">
+          <div class="ui-card divide-y divide-line overflow-hidden" data-match-log="versus">
             {{range .Versus.Slips}}
               <a
                 href="/slips/{{.SlipID}}"
-                class="ui-card block p-3.5 space-y-2.5 transition hover:border-line-strong hover:bg-surface-2"
+                class="flex items-start gap-3 px-3.5 py-3 transition hover:bg-surface-2"
+                data-match-log-row
+                data-mode="{{.Mode.Key}}"
               >
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                  <div class="min-w-0 space-y-1">
-                    <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      <span class="font-medium text-ink">{{.WeekLabel}}</span>
-                      <span aria-hidden="true">&middot;</span>
-                      <span class="truncate font-semibold text-ink">{{.SlipName}}</span>
+                {{template "mode-log-emblem" .Mode}}
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                    <span class="truncate text-sm font-semibold text-ink">{{.SlipName}}</span>
+                    <span class="shrink-0 text-xs font-medium text-ink-muted">{{.WeekLabel}}</span>
+                  </div>
+                  <p class="text-xs text-ink-muted">{{.RulesSummary}} &middot; {{.EnteredCount}} entered</p>
+                  <p class="text-xs text-ink-muted">Winner: {{.WinnerName}}</p>
+                  {{if .Podium}}
+                    <div class="flex flex-wrap gap-1.5 pt-1">
+                      {{range .Podium}}
+                        <span class="rounded-full border px-2 py-0.5 text-[11px] {{.Class}}">
+                          #{{.Rank}} {{.Name}}
+                        </span>
+                      {{end}}
                     </div>
-                    <p class="text-xs text-ink-muted">
-                      {{.RulesSummary}} &middot; {{.EnteredCount}} entered
-                    </p>
-                  </div>
-
-                  <span class="shrink-0 self-start rounded-full border px-2 py-0.5 text-xs font-semibold sm:self-auto {{if .WinnerIsHouse}}border-danger bg-danger-soft text-danger-ink{{else if gt .CasherCount 0}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
-                    Winner: {{.WinnerName}}
-                  </span>
+                  {{end}}
                 </div>
-
-                {{if .Podium}}
-                  <div class="flex flex-wrap gap-1.5 border-t border-line pt-2.5">
-                    {{range .Podium}}
-                      <span class="rounded-full border px-2 py-0.5 text-[11px] {{.Class}}">
-                        #{{.Rank}} {{.Name}}
-                      </span>
-                    {{end}}
-                  </div>
-                {{end}}
+                <span
+                  class="ui-stamp shrink-0 text-xs {{.OutcomeClass}}"
+                  data-outcome-stamp
+                >{{.OutcomeStamp}}</span>
               </a>
             {{end}}
           </div>
@@ -963,38 +961,41 @@
           <p class="text-xs text-page-muted">Newest graded slips first</p>
         </div>
 
-        <div class="space-y-2.5">
+        <div class="ui-card divide-y divide-line overflow-hidden" data-match-log="coop">
           {{range .Slips}}
             <a
               href="/slips/{{.SlipID}}"
-              class="ui-card block p-3.5 transition hover:border-line-strong hover:bg-surface-2"
+              class="flex items-start gap-3 px-3.5 py-3 transition hover:bg-surface-2"
+              data-match-log-row
+              data-mode="{{.Mode.Key}}"
             >
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                    <span class="font-medium text-ink">{{.WeekLabel}}</span>
-                    <span aria-hidden="true">&middot;</span>
-                    <span class="truncate font-semibold text-ink">{{.SlipName}}</span>
-                  </div>
-                  {{if .ProcessOutcome.Has}}
-                    <p class="text-xs text-ink-muted">{{.ProcessOutcome.Summary}}</p>
+              {{template "mode-log-emblem" .Mode}}
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="truncate text-sm font-semibold text-ink">{{.SlipName}}</span>
+                  {{if .Grade}}
+                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
                   {{end}}
                 </div>
-
-                <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-                  {{if .Grade}}
-                    <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
-                  {{end}}
-                  {{if .ProcessOutcome.Has}}
+                <p class="text-xs text-ink-muted">
+                  {{.WeekLabel}} &middot; <span class="font-mono tabular-nums">{{.UnitsPL}}</span>
+                </p>
+                {{if .ProcessOutcome.Has}}
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <span
                       class="ui-stamp text-[11px] {{.ProcessOutcome.Class}}"
                       data-process-outcome="{{.ProcessOutcome.Key}}"
                       title="{{.ProcessOutcome.Summary}}"
                     >{{.ProcessOutcome.Label}}</span>
-                  {{end}}
-                  <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.ResultClass}}">{{.Result}}</span>
-                </div>
+                    <span class="text-[11px] text-ink-muted">{{.ProcessOutcome.Summary}}</span>
+                  </div>
+                {{end}}
               </div>
+
+              <span
+                class="ui-stamp shrink-0 text-xs {{.ResultClass}}"
+                data-outcome-stamp
+              >{{.Result}}</span>
             </a>
           {{end}}
         </div>

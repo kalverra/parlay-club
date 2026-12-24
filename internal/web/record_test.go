@@ -1276,6 +1276,163 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 	assert.NotContains(t, bodyLow, `data-chart-popover`)
 }
 
+func TestRecordAndWeekMatchLogEmblemsAndOutcomeStamps(t *testing.T) {
+	t.Parallel()
+
+	f := newModeWebFixture(t, true)
+	ctx := t.Context()
+
+	// Multi-member graded Co-Op slip -> CO emblem.
+	coopSlip, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		f.week.ID,
+		nil,
+		"Team Ticket",
+		db.SlateScopeSundayMain,
+		1,
+		[]int64{f.ada.ID, f.ben.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	for _, userID := range []int64{f.ada.ID, f.ben.ID} {
+		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID: coopSlip.ID, UserID: userID, MarketType: "ML", Selection: "BUF ML", Odds: -110,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, leg.ID, parlay.Won, f.ada.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, coopSlip.ID, parlay.Won, db.SlipGraded))
+
+	// One-member Co-Op slip in a multi-person group -> 1P emblem.
+	soloSlip, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		f.week.ID,
+		nil,
+		"Solo Flyer",
+		db.SlateScopeSundayMain,
+		1,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	soloLeg, err := f.store.CreateLeg(ctx, db.Leg{
+		SlipID: soloSlip.ID, UserID: f.ada.ID, MarketType: "ML", Selection: "KC ML", Odds: 100,
+	})
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetLegResult(ctx, soloLeg.ID, parlay.Lost, f.ada.Name))
+	require.NoError(t, f.store.SetSlipGrade(ctx, soloSlip.ID, parlay.Lost, db.SlipGraded))
+
+	// Graded Versus round where The House takes 1st -> HOUSE stamp.
+	houseSlip, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		f.week.ID,
+		nil,
+		"House Round",
+		db.SlateScopeSundayMain,
+		1,
+		[]int64{f.ada.ID, f.ben.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus, Rules: db.VersusRules{ChanceRule: db.ChanceRuleNone}},
+	)
+	require.NoError(t, err)
+	for _, userID := range []int64{f.ada.ID, f.ben.ID} {
+		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID: houseSlip.ID, UserID: userID, MarketType: "ML", Selection: "SF ML", Odds: 100,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, leg.ID, parlay.Lost, f.ada.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, houseSlip.ID, parlay.Lost, db.SlipGraded))
+
+	// Graded Versus round where Ada cashes -> 1ST / 2 stamp.
+	adaSlip, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		f.week.ID,
+		nil,
+		"Ada Round",
+		db.SlateScopeSundayMain,
+		1,
+		[]int64{f.ada.ID, f.ben.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus, Rules: db.VersusRules{ChanceRule: db.ChanceRuleNone}},
+	)
+	require.NoError(t, err)
+	for _, spec := range []struct {
+		userID int64
+		result parlay.Result
+	}{
+		{f.ada.ID, parlay.Won},
+		{f.ben.ID, parlay.Lost},
+	} {
+		leg, legErr := f.store.CreateLeg(ctx, db.Leg{
+			SlipID: adaSlip.ID, UserID: spec.userID, MarketType: "ML", Selection: "BUF ML", Odds: 100,
+		})
+		require.NoError(t, legErr)
+		require.NoError(t, f.store.SetLegResult(ctx, leg.ID, spec.result, f.ada.Name))
+	}
+	require.NoError(t, f.store.SetSlipGrade(ctx, adaSlip.ID, parlay.Won, db.SlipGraded))
+
+	weekRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		weekRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/groups/%d/week", f.group.ID), nil),
+	)
+	require.Equal(t, http.StatusOK, weekRec.Code)
+	weekBody := html.UnescapeString(weekRec.Body.String())
+	assert.Contains(t, weekBody, `data-match-log="recent"`)
+	assert.Contains(t, weekBody, `data-match-log-row`)
+	assert.Contains(t, weekBody, `class="ui-mode-emblem ui-mode-emblem--log"`)
+	assert.Contains(t, weekBody, `data-mode="coop"`)
+	assert.Contains(t, weekBody, `data-mode="single_player"`)
+	assert.Contains(t, weekBody, `data-mode="versus"`)
+	assert.Contains(t, weekBody, `>CO</span>`)
+	assert.Contains(t, weekBody, `>1P</span>`)
+	assert.Contains(t, weekBody, `>VS</span>`)
+	assert.Contains(t, weekBody, `data-outcome-stamp="won"`)
+	assert.Contains(t, weekBody, `data-outcome-stamp="lost"`)
+	assert.Contains(t, weekBody, "Team Ticket")
+	assert.Contains(t, weekBody, "Solo Flyer")
+
+	recRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		recRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2026", nil),
+	)
+	require.Equal(t, http.StatusOK, recRec.Code)
+	recBody := html.UnescapeString(recRec.Body.String())
+	assert.Contains(t, recBody, `data-match-log="coop"`)
+	assert.Contains(t, recBody, `data-match-log-row`)
+	assert.Contains(t, recBody, `data-mode="coop"`)
+	assert.Contains(t, recBody, `data-mode="single_player"`)
+	assert.Contains(t, recBody, `>CO</span>`)
+	assert.Contains(t, recBody, `>1P</span>`)
+	assert.Contains(t, recBody, `data-outcome-stamp`)
+	assert.Contains(t, recBody, "WON")
+	assert.Contains(t, recBody, "LOST")
+	assert.Contains(t, recBody, "Team Ticket")
+	assert.Contains(t, recBody, "Solo Flyer")
+
+	versusRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		versusRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?mode=versus&season=2026", nil),
+	)
+	require.Equal(t, http.StatusOK, versusRec.Code)
+	versusBody := html.UnescapeString(versusRec.Body.String())
+	assert.Contains(t, versusBody, `data-match-log="versus"`)
+	assert.Contains(t, versusBody, `data-match-log-row`)
+	assert.Contains(t, versusBody, `data-mode="versus"`)
+	assert.Contains(t, versusBody, `>VS</span>`)
+	assert.Contains(t, versusBody, `>HOUSE</span>`)
+	assert.Contains(t, versusBody, `>1ST / 2</span>`)
+	assert.Contains(t, versusBody, "Winner: The House")
+	assert.Contains(t, versusBody, "Winner: "+f.ada.Name)
+	assert.Contains(t, versusBody, "House Round")
+	assert.Contains(t, versusBody, "Ada Round")
+}
+
 func TestRecordBookModeAndMemberTrendChartsLowSample(t *testing.T) {
 	t.Parallel()
 

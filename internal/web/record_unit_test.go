@@ -105,7 +105,7 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 		},
 	}
 
-	views := buildRecordSlips(entries)
+	views := buildRecordSlips(entries, nil)
 	require.Len(t, views, 2)
 
 	// Newest first: Week 2 (ID 20) then Week 1 (ID 10).

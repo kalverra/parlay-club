@@ -237,7 +237,7 @@ and visual verification at phone width)
       and `web/templates/slip_manage.html`, and Live cards in `web/templates/partials.html` / `internal/web/live.go` to
       use `.ui-mode-rail`, `.ui-mode-banner`, `.ui-mode-emblem`, and `.ui-ticket-stub` framing, with tests in
       `internal/web/live_test.go` and `internal/web/slip_modes_test.go`.
-- [ ] Upgrade Recent Slips in `web/templates/week.html` and graded slip histories in `web/templates/record.html` /
+- [x] Upgrade Recent Slips in `web/templates/week.html` and graded slip histories in `web/templates/record.html` /
   `internal/web/record.go` into the fixed-width `[VS]` / `[CO]` / `[1P]` arcade Match Log with mode-aware outcome
   stamps, update `docs/concepts/slips.md` for the mode visual presentation, and add tests in
   `internal/web/record_test.go`.

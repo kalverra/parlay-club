@@ -141,9 +141,9 @@ section between the leaderboard and the graded slips list. It hides cleanly when
 ## Graded slips
 
 Below the member leaderboard, `/record?season=` lists the season's graded slips newest first (`record.Service` reverses
-the oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/{id}` and shows:
+the oldest-first `GradedSlipsForGroupSeason` slice) in a divided arcade Match Log card. Each row links to `/slips/{id}`:
 
-- **Week and slip name**
+- **Mode emblem, week, slip name, Units P/L:** Fixed-width `1P`/`CO` square, week label, slip name, and Units P/L
 - **Parlay grade pill** (`Parlay A`–`Parlay F`, omitted when the replayed slip has no Parlay letter; the slip's one
   grade, the same letter its surfaces showed before kickoff)
 - **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the slip's Parlay letter and the
@@ -152,7 +152,7 @@ the oldest-first `GradedSlipsForGroupSeason` slice). Each card links to `/slips/
   - **Tough Beat** (A–B, Lost): *"Good build, didn't land. That's variance."*
   - **Total Bailout** (C–F, Won): *"Shaky build, but it hit."*
   - **Book Donation** (C–F, Lost): *"Shaky build, and it didn't land."*
-- **Slip result pill** (`WON`, `LOST`, or `PUSH`)
+- **Outcome stamp** (`WON`, `LOST`, or `PUSH`)
 
 ## Member bet history
 
@@ -184,8 +184,9 @@ standings computed by pure `record.BuildVersus` (`internal/record/versus.go`) on
   then flat-unit **Units P/L** (`1u` per entered match) DESC, then **Avg legs hit** DESC. Also displays **Podiums** (top
   3), **Matches entered**, **Legs hit / total**, and personal **Dollar P/L** from logged Versus wagers. DNS
   (incomplete/rule-invalid) entries are ignored.
-- **Graded Versus slips list:** Newest graded matches first, showing week, slip name, rules summary, entered count,
-  winner pill (or `The House`), and top-3 podium pills linking to `/slips/{id}`.
+- **Graded Versus slips list:** Newest first in a divided arcade Match Log card: fixed-width `VS` emblem, week, slip
+  name, rules summary, entered count, winner line, podium pills, and a `HOUSE`/`PUSH`/`1ST / N` stamp linking to
+  `/slips/{id}`.
 - **Member Versus history:** `GET /record/members/{id}?mode=versus&season=` shows that member's Versus summary and
   entered matches newest first with rank, `Beat The House` / `Lost to House` / `Push` pill, legs hit, combined odds, and
   individual leg results. Non-members return 404 Not Found.

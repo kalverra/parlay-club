@@ -174,34 +174,28 @@
   <section class="space-y-2.5">
     <h2 class="text-base font-semibold">Recent slips</h2>
     {{if .RecentSlips}}
-      <ul class="space-y-2">
+      <div class="ui-card divide-y divide-line overflow-hidden" data-match-log="recent">
         {{range .RecentSlips}}
-          <li>
-            <a
-              href="{{.Href}}"
-              class="ui-card flex items-center justify-between gap-3 p-3.5 transition hover:border-line-strong hover:bg-surface-2"
-            >
-              <div class="min-w-0 space-y-0.5">
-                <div class="flex flex-wrap items-center gap-2 min-w-0">
-                  <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
-                  <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.ModeClass}}" data-mode-badge>
-                    {{.ModeBadge}}
-                  </span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
-                    {{.ScopeBadge}}
-                  </span>
-                </div>
-                <p class="text-xs text-ink-muted">{{.WeekLabel}}</p>
+          <a
+            href="{{.Href}}"
+            class="flex items-center gap-3 px-3.5 py-3 transition hover:bg-surface-2"
+            data-match-log-row
+            data-mode="{{.Mode.Key}}"
+          >
+            {{template "mode-log-emblem" .Mode}}
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
               </div>
-              <span
-                class="shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold {{if eq .ResultTone "won"}}border-positive bg-positive-soft text-positive-ink{{else if eq .ResultTone "lost"}}border-danger bg-danger-soft text-danger-ink{{else if eq .ResultTone "push"}}border-warning bg-warning-soft text-warning-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}"
-              >
-                {{.ResultLabel}}
-              </span>
-            </a>
-          </li>
+              <p class="mt-0.5 truncate text-xs text-ink-muted">{{.WeekLabel}} &middot; {{.ScopeBadge}}</p>
+            </div>
+            <span
+              class="ui-stamp shrink-0 text-xs {{if eq .ResultTone "won"}}badge-won{{else if eq .ResultTone "lost"}}badge-lost{{else if eq .ResultTone "push"}}badge-push{{else}}badge-pending{{end}}"
+              data-outcome-stamp="{{.ResultTone}}"
+            >{{.ResultLabel}}</span>
+          </a>
         {{end}}
-      </ul>
+      </div>
     {{else}}
       <p class="ui-card border-dashed p-4 text-xs text-ink-muted">
         No finished slips yet.

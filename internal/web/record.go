@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net/http"
@@ -263,6 +264,8 @@ type RecordSlipView struct {
 	SlipID         int64
 	WeekLabel      string
 	SlipName       string
+	Mode           ModePresentation
+	UnitsPL        string
 	Result         string
 	ResultClass    string
 	Grade          string
@@ -345,12 +348,15 @@ type VersusRecordSlipView struct {
 	SlipID        int64
 	WeekLabel     string
 	SlipName      string
+	Mode          ModePresentation
 	RulesSummary  string
 	WinnerName    string
 	WinnerIsHouse bool
 	HouseWon      bool
 	EnteredCount  int
 	CasherCount   int
+	OutcomeStamp  string
+	OutcomeClass  string
 	Podium        []VersusRecordPodiumPillView
 }
 
@@ -525,10 +531,41 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	data := buildRecordPage(page, group, report)
+	slipModes, err := h.recordSlipModes(r.Context(), group.ID, report.Slips)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	data := buildRecordPage(page, group, report, slipModes)
 	data.Mode = mode
 	data.LatestRecap = latestRecap
 	h.renderPage(w, "record", data)
+}
+
+// recordSlipModes derives each graded Co-Op slip's display mode from the
+// active group membership and the slip's own member list.
+func (h *slipHandlers) recordSlipModes(
+	ctx context.Context,
+	groupID int64,
+	entries []record.SlipEntry,
+) (map[int64]ModePresentation, error) {
+	if h.deps.Store == nil || len(entries) == 0 {
+		return nil, nil
+	}
+	members, err := h.deps.Store.Members(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	modes := make(map[int64]ModePresentation, len(entries))
+	for _, entry := range entries {
+		slipMembers, err := h.deps.Store.SlipMembers(ctx, entry.Slip.ID)
+		if err != nil {
+			return nil, err
+		}
+		displayMode := slips.EffectiveDisplayMode(entry.Slip, len(members), len(slipMembers))
+		modes[entry.Slip.ID] = modePresentation(displayMode)
+	}
+	return modes, nil
 }
 
 // recordMember renders one group member's season summary, tags, and newest-first
@@ -612,6 +649,7 @@ func buildRecordPage(
 	page Page,
 	group db.Group,
 	report record.SeasonReport,
+	slipModes map[int64]ModePresentation,
 ) RecordPage {
 	return RecordPage{
 		Page:          page,
@@ -632,7 +670,7 @@ func buildRecordPage(
 		LongestLoss:   report.Book.LongestLoss,
 		Leaderboard:   buildLeaderboardViews(report.Users, report.Book),
 		Transparency:  buildRecordTransparencyView(report.Transparency),
-		Slips:         buildRecordSlips(report.Slips),
+		Slips:         buildRecordSlips(report.Slips, slipModes),
 		UnitsCurveChart: buildCurveChartView(
 			record.BuildUnitsCurve(report.Slips),
 			"0u",
@@ -839,17 +877,23 @@ func buildRecordTransparencyView(summary record.TransparencySummary) RecordTrans
 	}
 }
 
-func buildRecordSlips(slips []record.SlipEntry) []RecordSlipView {
-	views := make([]RecordSlipView, 0, len(slips))
-	for _, entry := range slips {
+func buildRecordSlips(entries []record.SlipEntry, slipModes map[int64]ModePresentation) []RecordSlipView {
+	views := make([]RecordSlipView, 0, len(entries))
+	for _, entry := range entries {
 		var gClass string
 		if entry.ParlayGrade != "" {
 			gClass = gradeClass(entry.ParlayGrade)
+		}
+		mode, ok := slipModes[entry.Slip.ID]
+		if !ok {
+			mode = modePresentation(slips.DisplayModeCoOp)
 		}
 		views = append(views, RecordSlipView{
 			SlipID:         entry.Slip.ID,
 			WeekLabel:      recordWeekLabel(entry.Week),
 			SlipName:       entry.Slip.Name,
+			Mode:           mode,
+			UnitsPL:        formatUnits(entry.UnitsPL),
 			Result:         string(entry.Slip.Result),
 			ResultClass:    resultClass(string(entry.Slip.Result)),
 			Grade:          entry.ParlayGrade,
@@ -1329,16 +1373,20 @@ func buildVersusRecordView(book record.VersusBook, users []db.User) VersusRecord
 				Class:   class,
 			})
 		}
+		outcomeStamp, outcomeClass := versusOutcomeStamp(entry)
 		slipViews = append(slipViews, VersusRecordSlipView{
 			SlipID:        entry.Slip.ID,
 			WeekLabel:     recordWeekLabel(entry.Week),
 			SlipName:      entry.Slip.Name,
+			Mode:          modePresentation(slips.DisplayModeVersus),
 			RulesSummary:  entry.RulesSummary,
 			WinnerName:    entry.WinnerName,
 			WinnerIsHouse: entry.WinnerIsHouse,
 			HouseWon:      entry.HouseWon,
 			EnteredCount:  entry.EnteredCount,
 			CasherCount:   entry.CasherCount,
+			OutcomeStamp:  outcomeStamp,
+			OutcomeClass:  outcomeClass,
 			Podium:        podium,
 		})
 	}
@@ -1350,6 +1398,19 @@ func buildVersusRecordView(book record.VersusBook, users []db.User) VersusRecord
 		TotalCashers:    book.TotalCashers,
 		Leaderboard:     leaderboard,
 		Slips:           slipViews,
+	}
+}
+
+func versusOutcomeStamp(entry record.VersusSlipEntry) (label, class string) {
+	switch {
+	case entry.WinnerIsHouse:
+		return "HOUSE", resultClass(string(parlay.Lost))
+	case entry.CasherCount > 0:
+		return fmt.Sprintf("1ST / %d", entry.EnteredCount), resultClass(string(parlay.Won))
+	case entry.EnteredCount > 0:
+		return "PUSH", resultClass(string(parlay.Push))
+	default:
+		return "HOUSE", resultClass(string(parlay.Lost))
 	}
 }
 

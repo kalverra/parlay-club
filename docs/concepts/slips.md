@@ -166,17 +166,26 @@ A mode toggle switches between **One-off** (default) and **Recurring**:
   redirects to the materialized slip (or `/groups/{id}/week` if no matching game is upcoming).
 - Name defaults to the week label, `Week 9`, then `Week 9 #2`. `legs_per_member` defaults to 2 and allows 1–5. Members
   default to the previous slip's members via `slips.CreateDefaults`.
-- **Slip mode (`slip_mode`):** Multi-person groups pick **Co-Op** (default) or **Versus** (`coop` or `versus`). Solo
-  groups hide the selector and always render Co-Op slips as **Single-Player**. Choosing **Versus** reveals rule presets
-  and `chance_rule` / min / max inputs; recurring schedules store the same fields directly as `mode`.
+- **Slip mode (`slip_mode`):** Multi-person groups pick **Co-Op** (default) or **Versus** (`coop` or `versus`) from
+  side-by-side arcade mode tiles (CO-OP and VERSUS) whose active state is driven by `aria-pressed`. Solo groups hide the
+  selector and always render Co-Op slips as **Single-Player**. Choosing **Versus** reveals rule presets and
+  `chance_rule` / min / max inputs; recurring schedules store the same fields directly as `mode`.
 
 ## Slip modes and Versus slips
 
 SQLite stores two modes on slips and recurring schedules: Co-Op (`coop`, one shared parlay) and Versus (`versus`, each
 member builds a private ticket of the same length). `slips.EffectiveDisplayMode` derives **Single-Player** automatically
 for presentation whenever a Co-Op slip belongs to a one-person group or has at most one member—it is never stored in
-SQLite. Every week card, sibling switcher pill, and slip header carries its mode badge (Single-Player, Co-Op, or
-Versus).
+SQLite.
+
+The three display modes share an arcade visual system across every site theme (paper-turf, redzone, and almanac):
+Single-Player (1P) uses steel blue, Co-Op (CO-OP, or CO in compact history logs) uses turf emerald, and Versus (VS) uses
+crimson ember. `web.ModePresentation` maps each mode to its arcade code and accessible label, so week spotlight cards,
+slip headers, Live cards, and manage headers carry a color-coded mode rail or banner with a mode emblem instead of a
+muted pill. Recent slips on the group week page and the graded slip lists in the Record Book render as a horizontal
+Match Log card with a fixed-width emblem square (1P, CO, VS) on the left and an outcome stamp on the right (WON, LOST,
+PUSH, HOUSE, or 1ST / N). Every week card, sibling switcher pill, and slip header still exposes the readable mode label
+alongside its emblem.
 
 - **Hit chance rules (`ValidateVersusLegs`):** Creators choose no limit (`none`), per-leg (`per_leg`), or whole-ticket
   (`ticket`) rules with optional inclusive 1–99% min/max bounds, or tap a preset (*Open*, *Coin-Flip Duel* 40–60% per

@@ -112,6 +112,18 @@
 </span>
 {{end}}
 
+{{define "mode-log-emblem"}}
+<span
+  class="ui-mode-emblem ui-mode-emblem--log"
+  data-mode-badge
+  data-mode="{{.Key}}"
+  aria-label="{{.AriaLabel}}"
+>
+  <span aria-hidden="true">{{.LogCode}}</span>
+  <span class="sr-only">{{.Label}}</span>
+</span>
+{{end}}
+
 {{define "side-badge"}}
   {{if .SideBadge}}
     <span
