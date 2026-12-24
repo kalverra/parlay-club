@@ -304,3 +304,7 @@ swaps rely partially on browser behavior.)
 - [x] Update `docs/concepts/live-updates.md`, `docs/concepts/groups.md`, `docs/concepts/slips.md`, and
       `docs/reference/routes.md` to document the cross-group `/live` page, `/live/events` multi-slip stream, and
       continuous live-window streaming with idle wind-down.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

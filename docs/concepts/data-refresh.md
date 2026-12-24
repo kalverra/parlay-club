@@ -387,7 +387,8 @@ kickoff was recent, and a scheduled game whose kickoff has passed is not either.
 
 The check reads the week's games with a 5 second timeout; a read error returns false, so the stream falls back to the
 idle deadline. A locked slip's kickoff wake-up reconnects at the next kickoff, so the server picks this window and
-starts its 25-second tick. The stream's live deadline is 15 minutes; see [Live updates](live-updates.md).
+starts its 25-second tick. LiveWindow drives the 15-minute deadline on single-slip streams and continuous streaming on
+`/live/events` until every tracked week leaves its window; see [Live updates](live-updates.md).
 
 ## Guardrails
 

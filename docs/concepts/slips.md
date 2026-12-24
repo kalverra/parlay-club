@@ -54,8 +54,8 @@ in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and 
 [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
 switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
 switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
-`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Research, Record Book, and Docs. The
-hub stays one column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
+`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Research, and Record
+Book. The hub stays one column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the ticket card using

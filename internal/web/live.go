@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -252,6 +253,7 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 		return LivePage{}, err
 	}
 
+	hasLiveBySlip := make(map[int64]bool)
 	var earliestKickoff time.Time
 	for _, prep := range preps {
 		slip := prep.row.Slip
@@ -260,6 +262,7 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 			if err != nil {
 				return LivePage{}, err
 			}
+			hasLiveBySlip[card.ID] = slipHasLiveGame(prep.visibleLegs, prep.weekGames)
 			out.LiveSlips = append(out.LiveSlips, card)
 			continue
 		}
@@ -278,6 +281,17 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 			earliestKickoff = earlierFutureKickoff(earliestKickoff, kickoff, now)
 		}
 	}
+
+	slices.SortStableFunc(out.LiveSlips, func(a, b LiveSlipCard) int {
+		aLive, bLive := hasLiveBySlip[a.ID], hasLiveBySlip[b.ID]
+		if aLive == bLive {
+			return 0
+		}
+		if aLive {
+			return -1
+		}
+		return 1
+	})
 
 	out.AnyLive = len(out.LiveSlips) > 0
 	out.HasStream = out.AnyLive || len(out.Upcoming) > 0
@@ -477,6 +491,25 @@ func buildUpcomingLockedCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 		KickoffISO:   kickoffISO,
 		KickoffLabel: kickoffLabel,
 	}, kickoff
+}
+
+func slipHasLiveGame(legs []db.Leg, games []db.Game) bool {
+	if len(legs) == 0 || len(games) == 0 {
+		return false
+	}
+	byID := make(map[string]db.Game, len(games))
+	for _, g := range games {
+		byID[g.ID] = g
+	}
+	for _, leg := range legs {
+		if leg.GameID == nil || *leg.GameID == "" {
+			continue
+		}
+		if g, ok := byID[*leg.GameID]; ok && g.Status == db.GameLive {
+			return true
+		}
+	}
+	return false
 }
 
 func earliestLegKickoff(legs []db.Leg, games []db.Game, now time.Time) time.Time {

@@ -94,8 +94,7 @@ and week across the user's joined groups (via ActiveSlipsForUser).
 
 - It deduplicates slip and week IDs. When both are empty, it sends a live-state event with live false and deadlineSec 0,
   followed by bye, and returns immediately.
-- It subscribes to every slip and week topic through internal forwarders backed by a stop channel that closes before
-  unsubscribing on disconnect, deadline, or Shutdown.
+- It subscribes to every slip and week topic and unsubscribes cleanly on disconnect, deadline, or `Shutdown`.
 - The `/live` handler enables continuous live mode. While any tracked week is in its live window, the stream sends live
   true with deadlineSec 0, skips the 15-minute live cutoff, and runs the live tick once per live week on connect and
   every 25 seconds.
@@ -122,10 +121,10 @@ at once.
 ### Shutdown
 
 When the instance stops, the server calls `Stream.Shutdown` before `http.Server.Shutdown` begins. The call closes the
-stream's `done` channel once, and every open `ServeSlip` returns at its next loop step without sending `bye`. The
-browser's `EventSource` then reconnects on its own after the usual retry delay, landing on the replacement instance.
-`bye` stays reserved for the stream's own deadlines. Calling `Shutdown` twice is safe, and a stream that starts after it
-returns is closed at once.
+stream's `done` channel once, and every open `ServeSlip` or `ServeMany` returns at its next loop step without sending
+`bye`. The browser's `EventSource` then reconnects on its own after the usual retry delay, landing on the replacement
+instance. `bye` stays reserved for the stream's own deadlines. Calling `Shutdown` twice is safe, and a stream that
+starts after it returns is closed at once.
 
 This order matters. `http.Server.Shutdown` waits for active handlers but does not cancel their request contexts, so an
 open stream would hold the drain until its deadline expired. Ending the streams first leaves the whole stop inside the 8
@@ -147,10 +146,12 @@ client opens one `EventSource`.
 - `slip-updated` and `board-updated` call `htmx.trigger(document.body, ...)`. Partials listen with
   `hx-trigger="slip-updated from:body"`.
 - The first frame, `live-state`, carries `{"live":<bool>,"deadlineSec":<int>}`. While it reports `live: true`, the
-  client drops its own inactivity timer and keeps the stream open on a visible tab until the tab hides or the server's
-  15-minute `bye` arrives. When it reports `live: false`, a 3-minute inactivity timer resets on `pointerdown`,
-  `keydown`, `scroll`, `touchstart`, and `htmx:beforeRequest` (captured so non-bubbling container scrolls count). When
-  it fires on a visible tab, the client closes the stream and pauses until the next interaction or focus.
+  client drops its own inactivity timer and keeps the stream open on a visible tab until the tab hides, the server's
+  15-minute `bye` arrives (on single-slip `ServeSlip`), or a follow-up `live-state` with `live: false` arrives (on
+  continuous `/live/events`) and winds the stream down to `bye`. When it reports `live: false`, a 3-minute inactivity
+  timer resets on `pointerdown`, `keydown`, `scroll`, `touchstart`, and `htmx:beforeRequest` (captured so non-bubbling
+  container scrolls count). When it fires on a visible tab, the client closes the stream and pauses until the next
+  interaction or focus.
 - The slip header and pick board carry a status control: LIVE (or Auto-updating on the pick board) while connected,
   Reconnecting… after a transient drop, and a Paused · Resume button once the stream is paused. Tapping it reopens the
   stream at once. Every HTMX swap re-applies the current state, so a fresh partial never resets the control.

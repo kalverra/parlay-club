@@ -6884,6 +6884,12 @@
         data-live-label="{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}"
         aria-live="polite"
       >{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}</span>
+      <button
+        type="button"
+        class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
+        data-live-resume
+        hidden
+      >Paused &middot; Resume</button>
     {{end}}
   </header>
 

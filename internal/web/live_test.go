@@ -269,6 +269,8 @@ func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
 	assert.Contains(t, body, `href="/live"`)
 	assert.Contains(t, body, `aria-current="page">Live</a`)
 	assert.Contains(t, body, `data-live-url="/live/events"`)
+	assert.Contains(t, body, `data-live-status`)
+	assert.Contains(t, body, `data-live-resume`)
 
 	// All three joined groups' live slips render with links and group badges.
 	assert.Contains(t, body, "Sunday Co-Op")
@@ -418,7 +420,70 @@ func TestLivePageEmptyAndUpcomingStates(t *testing.T) {
 	assert.Contains(t, upBody, "Locked Early")
 	assert.Contains(t, upBody, "1 leg locked")
 	assert.Contains(t, upBody, `data-live-url="/live/events"`)
+	assert.Contains(t, upBody, `data-live-resume`)
 	assert.Contains(t, upBody, fmt.Sprintf(`data-next-kickoff="%s"`, kickoff.UTC().Format(time.RFC3339)))
+}
+
+func TestLivePageOrdersActiveLiveGamesBeforeSplitSlate(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	group, err := env.store.Create(ctx, env.user.ID, "Ordering Club")
+	require.NoError(t, err)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+
+	finalGame := seedLiveGame(t, env.store, week.ID, "g-final", "DET", "GB", db.GameFinal, now.Add(-4*time.Hour), 24, 20, "", "")
+	liveGame := seedLiveGame(t, env.store, week.ID, "g-live", "KC", "BUF", db.GameLive, now.Add(-time.Hour), 14, 10, "Q2 05:00", "")
+	schedGame := seedLiveGame(t, env.store, week.ID, "g-sched", "SF", "DAL", db.GameScheduled, now.Add(3*time.Hour), 0, 0, "", "")
+
+	// Older slip with an actively LIVE game.
+	activeSlip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Active Live Slip", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: activeSlip.ID, UserID: env.user.ID, GameID: new(liveGame.ID),
+		Selection: "KC ML", Odds: -110, MarketType: "ML", Result: parlay.Pending,
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, activeSlip.ID, db.SlipLocked))
+
+	// Newer slip that is only in live mode via a FINAL game plus a SCHEDULED game.
+	splitSlip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Split Slate Slip", db.SlateScopeFullWeek, 2,
+		[]int64{env.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: splitSlip.ID, UserID: env.user.ID, GameID: new(finalGame.ID),
+		Selection: "DET ML", Odds: -110, MarketType: "ML", Result: parlay.Won,
+	})
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: splitSlip.ID, UserID: env.user.ID, GameID: new(schedGame.ID),
+		Selection: "SF ML", Odds: -110, MarketType: "ML", Result: parlay.Pending,
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, splitSlip.ID, db.SlipLocked))
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil)
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	activeIdx := strings.Index(body, fmt.Sprintf(`data-live-slip="%d"`, activeSlip.ID))
+	splitIdx := strings.Index(body, fmt.Sprintf(`data-live-slip="%d"`, splitSlip.ID))
+	require.NotEqual(t, -1, activeIdx, "expected active slip in response")
+	require.NotEqual(t, -1, splitIdx, "expected split-slate slip in response")
+	assert.Less(t, activeIdx, splitIdx, "slip with LIVE game should render ahead of newer FINAL+SCHEDULED slip")
 }
 
 func TestLiveEventsSubscribesOnlyToJoinedSlips(t *testing.T) {
