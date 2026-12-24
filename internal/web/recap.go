@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -146,16 +147,17 @@ func (h *slipHandlers) latestRecapLink(ctx context.Context, groupID int64) (*Rec
 // GET /recap?week=. It reads SQLite and cached replay grades only and never
 // triggers metered syncs.
 func (h *slipHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	page := h.pageWithTab(r, "Weekly Recap", TabRecord)
 	recSvc := h.recordService()
 	if recSvc == nil {
-		h.renderPageCtx(r.Context(), w, "recap", RecapPage{Page: page})
+		h.renderPageCtx(ctx, w, "recap", RecapPage{Page: page})
 		return
 	}
 
-	group, ok := h.group(r.Context())
+	group, ok := h.group(ctx)
 	if !ok {
-		h.renderPageCtx(r.Context(), w, "recap", RecapPage{Page: page})
+		h.renderPageCtx(ctx, w, "recap", RecapPage{Page: page})
 		return
 	}
 
@@ -164,7 +166,9 @@ func (h *slipHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	recap, err := recSvc.LoadWeeklyRecap(r.Context(), group.ID, requestedWeekID)
+	dbStart := time.Now()
+	recap, err := recSvc.LoadWeeklyRecap(ctx, group.ID, requestedWeekID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -176,7 +180,7 @@ func (h *slipHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(recap.SettledWeeks) == 0 || recap.Week.ID == 0 {
-		h.renderPageCtx(r.Context(), w, "recap", RecapPage{
+		h.renderPageCtx(ctx, w, "recap", RecapPage{
 			Page:      page,
 			HasGroup:  true,
 			GroupName: group.Name,
@@ -186,7 +190,7 @@ func (h *slipHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
 
 	page.Title = weekLabel(recap.Week) + " Recap"
 	page.WeekLabel = weekLabel(recap.Week)
-	h.renderPageCtx(r.Context(), w, "recap", buildRecapPage(page, group, recap))
+	h.renderPageCtx(ctx, w, "recap", buildRecapPage(page, group, recap))
 }
 
 func buildRecapPage(page Page, group db.Group, recap record.WeeklyRecap) RecapPage {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
@@ -501,15 +502,16 @@ type MarketOptionView struct {
 
 // research renders the full research page or an HTMX sheet partial.
 func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	query := parseResearchQuery(r)
 	playerName := strings.TrimSpace(r.URL.Query().Get("player"))
-	explore := h.buildExplore(r.Context(), query, playerName)
+	explore := h.buildExplore(ctx, query, playerName)
 
 	page := ResearchPage{Page: h.page(r), Explore: explore}
 	page.WeekLabel = explore.WeekLabel
 
 	if h.deps.Store == nil {
-		h.render(w, page)
+		h.render(ctx, w, page)
 		return
 	}
 
@@ -522,26 +524,26 @@ func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
 	isHTMX := r.Header.Get("Hx-Request") != ""
 
 	if playerID != "" {
-		view, err := h.loadPlayerResearch(r.Context(), playerID, legIDStr, market, lineStr)
+		view, err := h.loadPlayerResearch(ctx, playerID, legIDStr, market, lineStr)
 		if err == nil {
 			if isHTMX && gameID == "" {
-				h.renderPartial(w, "research-player", view)
+				h.renderPartial(ctx, w, "research-player", view)
 				return
 			}
 			page.PlayerResearch = view
 		}
 	} else if gameID != "" {
-		view, err := h.loadGameResearch(r.Context(), gameID)
+		view, err := h.loadGameResearch(ctx, gameID)
 		if err == nil {
 			if isHTMX {
-				h.renderPartial(w, "research-game", view)
+				h.renderPartial(ctx, w, "research-game", view)
 				return
 			}
 			page.GameResearch = view
 		}
 	}
 
-	h.render(w, page)
+	h.render(ctx, w, page)
 }
 
 // researchExplore returns the explorer partial for HTMX searches, chip
@@ -554,7 +556,7 @@ func (h *researchHandlers) researchExplore(w http.ResponseWriter, r *http.Reques
 	explore = h.researchPanel(r.Context(), r, explore)
 	explore.OOB = true
 	w.Header().Set("Hx-Push-Url", researchPushURL(queryFromExplore(explore)))
-	h.renderPartial(w, "research-explore", explore)
+	h.renderPartial(r.Context(), w, "research-explore", explore)
 }
 
 // researchPanel resolves the sheet for an explorer target so an HTMX search or
@@ -588,22 +590,26 @@ func (h *researchHandlers) researchPanel(
 // researchBet shows one bet's cached prices, analyzer grade, and the deeper
 // research for its market. It reads only cached SQLite data and never syncs.
 func (h *researchHandlers) researchBet(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	page := h.page(r)
 	page.Title = "Bet research"
 	if h.deps.Store != nil {
-		if week, err := h.deps.Store.LatestWeek(r.Context()); err == nil {
+		dbStart := time.Now()
+		week, err := h.deps.Store.LatestWeek(ctx)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err == nil {
 			page.WeekLabel = weekLabel(week)
 		}
 	}
-	view := h.buildBetResearch(r.Context(), r)
-	h.renderBet(w, BetResearchPage{Page: page, View: view})
+	view := h.buildBetResearch(ctx, r)
+	h.renderBet(ctx, w, BetResearchPage{Page: page, View: view})
 }
 
 // researchBetPreview renders the inline preview partial for one candidate bet
 // from cached SQLite tables without triggering paid API syncs.
 func (h *researchHandlers) researchBetPreview(w http.ResponseWriter, r *http.Request) {
 	view := h.buildBetPreview(r.Context(), r)
-	h.renderPartial(w, "research-bet-preview", view)
+	h.renderPartial(r.Context(), w, "research-bet-preview", view)
 }
 
 func selectionFromQuery(query url.Values) db.SelectionKey {
@@ -634,11 +640,13 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	selection := selectionFromQuery(query)
 	wantLine := lineFromQuery(query)
 	homeBook := h.researchViewer(ctx)
+	dbStart := time.Now()
 	report := h.researchService().LoadBet(ctx, research.BetRequest{
 		Selection: selection,
 		WantLine:  wantLine,
 		HomeBook:  homeBook,
 	})
+	AddDBTiming(ctx, time.Since(dbStart))
 	if report.Missing {
 		return BetPreviewView{
 			Missing:        true,
@@ -708,11 +716,13 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 
 	wantLine := lineFromQuery(query)
 	homeBook := h.researchViewer(ctx)
+	dbStart := time.Now()
 	report := h.researchService().LoadBet(ctx, research.BetRequest{
 		Selection: selection,
 		WantLine:  wantLine,
 		HomeBook:  homeBook,
 	})
+	AddDBTiming(ctx, time.Since(dbStart))
 	if report.Missing {
 		view.MissingMessage = report.MissingMessage
 		return view
@@ -805,8 +815,10 @@ func preferBetSlip(options []BetAddSlipView, raw string) []BetAddSlipView {
 
 // renderBet writes the per-bet research page, answering 404 when the selection
 // is not on the cached slate.
-func (h *researchHandlers) renderBet(w http.ResponseWriter, page BetResearchPage) {
+func (h *researchHandlers) renderBet(ctx context.Context, w http.ResponseWriter, page BetResearchPage) {
+	start := time.Now()
 	html, err := h.deps.Renderer.Render("research-bet", page)
+	AddRenderTiming(ctx, time.Since(start))
 	if err != nil {
 		h.deps.Logger.Error().Err(err).Msg("render bet research page")
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -1053,7 +1065,10 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	game, err := h.deps.Store.GameByID(r.Context(), gameID)
+	ctx := r.Context()
+	dbStart := time.Now()
+	game, err := h.deps.Store.GameByID(ctx, gameID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if errors.Is(err, db.ErrGameNotFound) {
 		http.NotFound(w, r)
 		return
@@ -1106,9 +1121,9 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 		ReturnURL:  returnURL,
 		WeekID:     game.WeekID,
 		KickedOff:  !now.Before(game.Kickoff),
-		AddSlips:   h.betAddSlips(r.Context(), game),
+		AddSlips:   h.betAddSlips(ctx, game),
 	}
-	h.renderPartial(w, "bet-add-sheet", view)
+	h.renderPartial(ctx, w, "bet-add-sheet", view)
 }
 
 // betAddSlips lists the viewer's open slips that are still in the pick step and
@@ -1125,7 +1140,9 @@ func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetA
 	if !ok {
 		return nil
 	}
+	dbStart := time.Now()
 	weekSlips, err := h.deps.Store.SlipsForWeek(ctx, group.ID, game.WeekID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil
 	}
@@ -1138,11 +1155,15 @@ func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetA
 		if len(slips.FilterGamesForSlip([]db.Game{game}, slip)) == 0 {
 			continue
 		}
+		dbStart = time.Now()
 		members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			continue
 		}
+		dbStart = time.Now()
 		legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			continue
 		}
@@ -1174,7 +1195,10 @@ func (h *researchHandlers) researchGameProps(w http.ResponseWriter, r *http.Requ
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := h.deps.Store.GameByID(r.Context(), gameID); errors.Is(err, db.ErrGameNotFound) {
+	dbStart := time.Now()
+	_, err := h.deps.Store.GameByID(r.Context(), gameID)
+	AddDBTiming(r.Context(), time.Since(dbStart))
+	if errors.Is(err, db.ErrGameNotFound) {
 		http.NotFound(w, r)
 		return
 	} else if err != nil {
@@ -1195,7 +1219,7 @@ func (h *researchHandlers) researchGameProps(w http.ResponseWriter, r *http.Requ
 	explore = h.researchPanel(r.Context(), r, explore)
 	explore.OOB = true
 	w.Header().Set("Hx-Push-Url", researchPushURL(queryFromExplore(explore)))
-	h.renderPartial(w, "research-explore", explore)
+	h.renderPartial(r.Context(), w, "research-explore", explore)
 }
 
 // researchGame serves the game research partial.
@@ -1217,7 +1241,7 @@ func (h *researchHandlers) researchGame(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	h.renderPartial(w, "research-game", view)
+	h.renderPartial(r.Context(), w, "research-game", view)
 }
 
 // researchPlayer serves the player research partial.
@@ -1243,7 +1267,7 @@ func (h *researchHandlers) researchPlayer(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.renderPartial(w, "research-player", view)
+	h.renderPartial(r.Context(), w, "research-player", view)
 }
 
 // parseResearchQuery reads the explorer's query from the URL or a submitted form.
@@ -1387,7 +1411,9 @@ func (h *researchHandlers) buildExplore(
 		return view
 	}
 
+	dbStart := time.Now()
 	week, err := h.deps.Store.LatestWeek(ctx)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		view.NoGames = true
 		finishResearchExplore(&view, result)
@@ -1395,7 +1421,9 @@ func (h *researchHandlers) buildExplore(
 	}
 	view.WeekLabel = weekLabel(week)
 
+	dbStart = time.Now()
 	games, err := h.deps.Store.GamesForWeek(ctx, week.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		view.NoGames = true
 		finishResearchExplore(&view, result)
@@ -1405,7 +1433,9 @@ func (h *researchHandlers) buildExplore(
 	view.NoGames = len(games) == 0
 
 	teams := weekTeams(games)
+	dbStart = time.Now()
 	roster, _ := h.deps.Store.RosterForTeams(ctx, teams)
+	AddDBTiming(ctx, time.Since(dbStart))
 	view.Players = researchPlayerOptions(roster)
 
 	if view.PlayerID == "" && playerName != "" {
@@ -1424,6 +1454,7 @@ func (h *researchHandlers) buildExplore(
 
 	now := h.deps.now()
 	homeBook := h.researchViewer(ctx)
+	boardStart := time.Now()
 	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
 		WeekID:      week.ID,
 		AllGames:    games,
@@ -1433,6 +1464,7 @@ func (h *researchHandlers) buildExplore(
 		Now:         now,
 		WithSignals: true,
 	})
+	AddBoardTiming(ctx, time.Since(boardStart))
 	if err != nil {
 		view.NoLines = !view.NoGames
 		finishResearchExplore(&view, result)
@@ -1872,7 +1904,7 @@ func (h *researchHandlers) saveMatch(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Hx-Request") != "" && gameID != "" {
 		view, err := h.loadGameResearch(r.Context(), gameID)
 		if err == nil {
-			h.renderPartial(w, "research-game", view)
+			h.renderPartial(r.Context(), w, "research-game", view)
 			return
 		}
 	}
@@ -1886,7 +1918,9 @@ func (h *researchHandlers) saveMatch(w http.ResponseWriter, r *http.Request) {
 
 // loadGameResearch builds the GameResearchView for one game from cached data.
 func (h *researchHandlers) loadGameResearch(ctx context.Context, gameID string) (*GameResearchView, error) {
+	dbStart := time.Now()
 	report, err := h.researchService().LoadGame(ctx, gameID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil, err
 	}
@@ -1967,7 +2001,9 @@ func (h *researchHandlers) loadPlayerResearch(
 		}
 	}
 
+	dbStart := time.Now()
 	report, err := h.researchService().LoadPlayer(ctx, req)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil, err
 	}
@@ -2158,8 +2194,10 @@ func (h *researchHandlers) page(r *http.Request) Page {
 	return p
 }
 
-func (h *researchHandlers) render(w http.ResponseWriter, data any) {
+func (h *researchHandlers) render(ctx context.Context, w http.ResponseWriter, data any) {
+	start := time.Now()
 	html, err := h.deps.Renderer.Render("research", data)
+	AddRenderTiming(ctx, time.Since(start))
 	if err != nil {
 		h.deps.Logger.Error().Err(err).Msg("render research page")
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
@@ -2169,8 +2207,10 @@ func (h *researchHandlers) render(w http.ResponseWriter, data any) {
 	_, _ = w.Write(html)
 }
 
-func (h *researchHandlers) renderPartial(w http.ResponseWriter, name string, data any) {
+func (h *researchHandlers) renderPartial(ctx context.Context, w http.ResponseWriter, name string, data any) {
+	start := time.Now()
 	html, err := h.deps.Renderer.RenderPartial(name, data)
+	AddRenderTiming(ctx, time.Since(start))
 	if err != nil {
 		h.deps.Logger.Error().Err(err).Str("partial", name).Msg("render partial")
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)

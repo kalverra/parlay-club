@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -474,19 +475,20 @@ func resolveRecordMode(r *http.Request) string {
 // recordBook renders the active group's season Record Book at GET /record?season=.
 // Pass ?mode=versus for Versus standings or ?mode=pickem for straight-up Pick-Em standings.
 func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	mode := resolveRecordMode(r)
 	isVersus := mode == recordModeVersus
 	isPickEm := mode == recordModePickEm
 	page := h.pageWithTab(r, "Record Book", TabRecord)
 	recSvc := h.recordService()
 	if recSvc == nil {
-		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
+		h.renderPageCtx(ctx, w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
 		return
 	}
 
-	group, ok := h.group(r.Context())
+	group, ok := h.group(ctx)
 	if !ok {
-		h.renderPage(w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
+		h.renderPageCtx(ctx, w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
 		return
 	}
 
@@ -495,43 +497,51 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	latestRecap, err := h.latestRecapLink(r.Context(), group.ID)
+	dbStart := time.Now()
+	latestRecap, err := h.latestRecapLink(ctx, group.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 
 	if isVersus {
-		report, err := recSvc.LoadVersusSeason(r.Context(), group.ID, requestedSeason)
+		dbStart = time.Now()
+		report, err := recSvc.LoadVersusSeason(ctx, group.ID, requestedSeason)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
 		data := buildVersusRecordPage(page, group, report)
 		data.LatestRecap = latestRecap
-		h.renderPage(w, "record", data)
+		h.renderPageCtx(ctx, w, "record", data)
 		return
 	}
 
 	if isPickEm {
-		report, err := recSvc.LoadPickEmSeason(r.Context(), group.ID, requestedSeason)
+		dbStart = time.Now()
+		report, err := recSvc.LoadPickEmSeason(ctx, group.ID, requestedSeason)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
 		data := buildPickEmRecordPage(page, group, report)
 		data.LatestRecap = latestRecap
-		h.renderPage(w, "record", data)
+		h.renderPageCtx(ctx, w, "record", data)
 		return
 	}
 
-	report, err := recSvc.LoadSeason(r.Context(), group.ID, requestedSeason)
+	dbStart = time.Now()
+	report, err := recSvc.LoadSeason(ctx, group.ID, requestedSeason)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 
-	slipModes, err := h.recordSlipModes(r.Context(), group.ID, report.Slips)
+	slipModes, err := h.recordSlipModes(ctx, group.ID, report.Slips)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -539,7 +549,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	data := buildRecordPage(page, group, report, slipModes)
 	data.Mode = mode
 	data.LatestRecap = latestRecap
-	h.renderPage(w, "record", data)
+	h.renderPageCtx(ctx, w, "record", data)
 }
 
 // recordSlipModes derives each graded Co-Op slip's display mode from the
@@ -552,7 +562,9 @@ func (h *slipHandlers) recordSlipModes(
 	if h.deps.Store == nil || len(entries) == 0 {
 		return nil, nil
 	}
+	dbStart := time.Now()
 	members, err := h.deps.Store.Members(ctx, groupID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil, err
 	}
@@ -576,6 +588,7 @@ func (h *slipHandlers) recordSlipModes(
 // graded leg history (or Versus match history / Pick-Em pick history when
 // ?mode=versus or ?mode=pickem) at GET /record/members/{id}?season=.
 func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	userID, ok := parseID(r.PathValue("id"))
 	if !ok {
 		http.Error(w, "invalid member id", http.StatusBadRequest)
@@ -587,7 +600,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	group, ok := h.group(r.Context())
+	group, ok := h.group(ctx)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -600,7 +613,9 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 
 	mode := resolveRecordMode(r)
 	if mode == recordModeVersus {
-		report, err := recSvc.LoadVersusSeason(r.Context(), group.ID, requestedSeason)
+		dbStart := time.Now()
+		report, err := recSvc.LoadVersusSeason(ctx, group.ID, requestedSeason)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -611,12 +626,14 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Versus Record", TabRecord)
-		h.renderPage(w, "record-member", buildVersusRecordMemberPage(page, group, targetUser, report))
+		h.renderPageCtx(ctx, w, "record-member", buildVersusRecordMemberPage(page, group, targetUser, report))
 		return
 	}
 
 	if mode == recordModePickEm {
-		report, err := recSvc.LoadPickEmSeason(r.Context(), group.ID, requestedSeason)
+		dbStart := time.Now()
+		report, err := recSvc.LoadPickEmSeason(ctx, group.ID, requestedSeason)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -627,11 +644,13 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Pick-Em Record", TabRecord)
-		h.renderPage(w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, report))
+		h.renderPageCtx(ctx, w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, report))
 		return
 	}
 
-	report, err := recSvc.LoadSeason(r.Context(), group.ID, requestedSeason)
+	dbStart := time.Now()
+	report, err := recSvc.LoadSeason(ctx, group.ID, requestedSeason)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -646,7 +665,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	page := h.pageWithTab(r, targetUser.Name+" · Record Book", TabRecord)
 	data := buildRecordMemberPage(page, group, targetUser, report)
 	data.Mode = mode
-	h.renderPage(w, "record-member", data)
+	h.renderPageCtx(ctx, w, "record-member", data)
 }
 
 func buildRecordPage(

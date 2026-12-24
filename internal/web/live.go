@@ -174,7 +174,9 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	page := sh.pageWithTab(r, "Live", TabLive)
 	out := LivePage{Page: page}
 
+	dbStart := time.Now()
 	rows, err := h.deps.Store.ActiveSlipsForUser(ctx, user.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return LivePage{}, err
 	}
@@ -183,11 +185,15 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	}
 
 	slipIDs, weekIDs := collectSlipAndWeekIDs(rows)
+	dbStart = time.Now()
 	legsBySlip, err := h.deps.Store.LegsForSlips(ctx, slipIDs)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return LivePage{}, err
 	}
+	dbStart = time.Now()
 	allWeekGames, err := h.deps.Store.GamesForWeeks(ctx, weekIDs)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return LivePage{}, err
 	}
@@ -197,13 +203,17 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	}
 	weekLabels := make(map[int64]string, len(weekIDs))
 	for _, wid := range weekIDs {
+		dbStart = time.Now()
 		w, err := h.deps.Store.WeekByID(ctx, wid)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			return LivePage{}, err
 		}
 		weekLabels[wid] = weekLabel(w)
 	}
+	dbStart = time.Now()
 	snapshotsBySlip, err := h.deps.Store.LiveProbSnapshotsForSlips(ctx, slipIDs)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return LivePage{}, err
 	}
@@ -213,7 +223,9 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	allVisibleLegs := make([]db.Leg, 0)
 	for _, row := range rows {
 		slip := row.Slip
+		dbStart = time.Now()
 		members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			return LivePage{}, err
 		}
@@ -246,7 +258,9 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 		})
 	}
 
+	mediaStart := time.Now()
 	media, err := sh.legMedia(ctx, allVisibleLegs, allWeekGames)
+	AddDBTiming(ctx, time.Since(mediaStart))
 	if err != nil {
 		return LivePage{}, err
 	}

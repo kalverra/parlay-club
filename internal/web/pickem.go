@@ -130,27 +130,30 @@ type pickEmGameLines struct {
 }
 
 func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	page := h.pageWithTab(r, "Pick-Em", TabPickEm)
 	data := PickEmPage{Page: page}
 
 	if h.deps.Store == nil {
-		h.renderPickEmPage(r.Context(), w, data)
+		h.renderPickEmPage(ctx, w, data)
 		return
 	}
 
-	user, ok := h.user(r.Context())
+	user, ok := h.user(ctx)
 	if !ok {
 		http.Error(w, "Sign in to view Pick-Em.", http.StatusUnauthorized)
 		return
 	}
 
-	group, ok := h.group(r.Context())
+	group, ok := h.group(ctx)
 	if !ok {
-		h.renderPickEmPage(r.Context(), w, data)
+		h.renderPickEmPage(ctx, w, data)
 		return
 	}
 
-	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
+	dbStart := time.Now()
+	members, err := h.deps.Store.GroupMembers(ctx, group.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -164,7 +167,7 @@ func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
 	data.GroupName = group.Name
 
 	now := h.deps.now()
-	week, found, err := h.resolveWeek(r.Context(), r.URL.Query().Get("week"), now)
+	week, found, err := h.resolveWeek(ctx, r.URL.Query().Get("week"), now)
 	if err != nil {
 		if errors.Is(err, db.ErrWeekNotFound) {
 			http.NotFound(w, r)
@@ -174,7 +177,7 @@ func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !found {
-		h.renderPickEmPage(r.Context(), w, data)
+		h.renderPickEmPage(ctx, w, data)
 		return
 	}
 
@@ -182,27 +185,35 @@ func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
 	data.WeekID = week.ID
 	data.WeekLabel = weekLabel(week)
 
-	allWeeks, err := h.deps.Store.Weeks(r.Context())
+	dbStart = time.Now()
+	allWeeks, err := h.deps.Store.Weeks(ctx)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 	data.Weeks = buildPickEmWeekOptions(allWeeks, week.ID)
 
-	games, err := h.deps.Store.GamesForWeek(r.Context(), week.ID)
+	dbStart = time.Now()
+	games, err := h.deps.Store.GamesForWeek(ctx, week.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 	sortPickEmGames(games)
 
-	odds, err := h.deps.Store.OddsForWeek(r.Context(), week.ID)
+	dbStart = time.Now()
+	odds, err := h.deps.Store.OddsForWeek(ctx, week.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 
-	picks, err := h.deps.Store.PickEmPicksForGroupWeek(r.Context(), group.ID, week.ID)
+	dbStart = time.Now()
+	picks, err := h.deps.Store.PickEmPicksForGroupWeek(ctx, group.ID, week.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -221,7 +232,7 @@ func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
 	data.Progress = buildPickEmProgress(week.ID, len(games), countUserPickEmPicks(picks, user.ID), false)
 	data.ToSlip = buildPickEmToSlipView(week.ID, games, picks, odds, user.ID, homeBook, now, false)
 
-	h.renderPickEmPage(r.Context(), w, data)
+	h.renderPickEmPage(ctx, w, data)
 }
 
 func (h *pickEmHandlers) putPick(w http.ResponseWriter, r *http.Request) {
@@ -561,14 +572,18 @@ func (h *pickEmHandlers) resolveWeek(ctx context.Context, rawWeek string, now ti
 		if err != nil || weekID <= 0 {
 			return db.Week{}, false, db.ErrWeekNotFound
 		}
+		dbStart := time.Now()
 		week, err := h.deps.Store.WeekByID(ctx, weekID)
+		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			return db.Week{}, false, err
 		}
 		return week, true, nil
 	}
 
+	dbStart := time.Now()
 	upcoming, err := h.deps.Store.UpcomingWeeks(ctx, now)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return db.Week{}, false, err
 	}
@@ -576,7 +591,9 @@ func (h *pickEmHandlers) resolveWeek(ctx context.Context, rawWeek string, now ti
 		return upcoming[0], true, nil
 	}
 
+	dbStart = time.Now()
 	latest, err := h.deps.Store.LatestWeek(ctx)
+	AddDBTiming(ctx, time.Since(dbStart))
 	if errors.Is(err, db.ErrWeekNotFound) {
 		return db.Week{}, false, nil
 	}

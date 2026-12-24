@@ -119,7 +119,7 @@ Complexity: low (local logger and timing changes that follow existing patterns)
 Risk: low (log output only, covered by unit tests)
 
 - [x] Write `severity` beside `level` in production logs, with tests for every level and for unchanged dev output.
-- [ ] Record database and render time on the Record Book, member, Recap, Live, Pick'em, and Research pages, with handler
+- [x] Record database and render time on the Record Book, member, Recap, Live, Pick'em, and Research pages, with handler
       tests.
 
 ### Phase 2: Definitions as files with a drift check
