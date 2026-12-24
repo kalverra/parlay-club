@@ -17,7 +17,7 @@ import (
 )
 
 // testThemeIDs is the CSS theme catalog every token test covers.
-var testThemeIDs = []string{"paper-turf", "redzone", "almanac", "christmas"}
+var testThemeIDs = []string{"paper-turf", "redzone", "almanac", "thanksgiving", "christmas"}
 
 func TestStaticAssetsEmbedded(t *testing.T) {
 	t.Parallel()
@@ -287,8 +287,7 @@ func TestHolidayThemeContrast(t *testing.T) {
 	require.NoError(t, err)
 	inputCSS := string(inputRaw)
 
-	// Phase 2 adds thanksgiving here.
-	holidayThemes := []string{"christmas"}
+	holidayThemes := []string{"thanksgiving", "christmas"}
 	pairs := []struct {
 		fg string
 		bg string
@@ -343,6 +342,31 @@ func TestHolidayThemeContrast(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestThanksgivingStitchedBorder(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	rulePattern := regexp.MustCompile(
+		`(?s)\[data-theme="thanksgiving"\]\s*\.ui-site-header::after\s*\{([^}]*)\}`,
+	)
+	match := rulePattern.FindStringSubmatch(inputCSS)
+	require.Len(t, match, 2, "missing Thanksgiving stitched border rule")
+	rule := match[1]
+	assert.Contains(t, rule, "pointer-events: none")
+	assert.Contains(t, rule, "top: 100%")
+	assert.Contains(t, rule, "content: \"\"")
+	assert.NotContains(t, rule, "animation")
+
+	assert.Contains(t, compiledCSS, "[data-theme=thanksgiving] .ui-site-header:after")
 }
 
 func TestChristmasStringLights(t *testing.T) {

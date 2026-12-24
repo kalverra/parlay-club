@@ -945,6 +945,7 @@ const themeCatalog = [
 // Holiday themes are shown only while their window is open. The layout puts
 // the active holiday's key and theme ID on the theme button.
 const holidayThemeCatalog = [
+  { id: "thanksgiving", label: "Thanksgiving", shortLabel: "Thanksgiving", colorScheme: "dark", themeColor: "#2a150c" },
   { id: "christmas", label: "Christmas", shortLabel: "Christmas", colorScheme: "dark", themeColor: "#7f1d1d" },
 ];
 

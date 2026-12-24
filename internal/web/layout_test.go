@@ -433,6 +433,13 @@ func TestLayoutThemeSSR(t *testing.T) {
 			wantColor:  "#fff8e7",
 		},
 		{
+			name:       "thanksgiving theme",
+			theme:      webui.ThemeThanksgiving,
+			wantID:     "thanksgiving",
+			wantScheme: "dark",
+			wantColor:  "#2a150c",
+		},
+		{
 			name:       "christmas theme",
 			theme:      webui.ThemeChristmas,
 			wantID:     "christmas",

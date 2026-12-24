@@ -19,12 +19,13 @@ const HolidayOffCookie = "pc_holiday_off"
 // ThemeID identifies one of the allowlisted site themes.
 type ThemeID string
 
-// The permanent site themes and the Christmas holiday theme.
+// The permanent site themes and the holiday themes.
 const (
-	ThemePaperTurf ThemeID = "paper-turf"
-	ThemeRedZone   ThemeID = "redzone"
-	ThemeAlmanac   ThemeID = "almanac"
-	ThemeChristmas ThemeID = "christmas"
+	ThemePaperTurf    ThemeID = "paper-turf"
+	ThemeRedZone      ThemeID = "redzone"
+	ThemeAlmanac      ThemeID = "almanac"
+	ThemeThanksgiving ThemeID = "thanksgiving"
+	ThemeChristmas    ThemeID = "christmas"
 )
 
 // Theme describes a selectable site style and its document-level metadata.
@@ -59,6 +60,13 @@ var allowedThemes = map[ThemeID]Theme{
 		ShortLabel:  "Almanac",
 		ColorScheme: "light",
 		ThemeColor:  "#fff8e7",
+	},
+	ThemeThanksgiving: {
+		ID:          ThemeThanksgiving,
+		Label:       "Thanksgiving",
+		ShortLabel:  "Thanksgiving",
+		ColorScheme: "dark",
+		ThemeColor:  "#2a150c",
 	},
 	ThemeChristmas: {
 		ID:          ThemeChristmas,
@@ -99,7 +107,27 @@ func HolidayOn(now time.Time) (Holiday, bool) {
 		}, true
 	}
 
+	thanksgivingStart, thanksgivingEnd := thanksgivingWindow(year)
+	if !local.Before(thanksgivingStart) && local.Before(thanksgivingEnd) {
+		return Holiday{
+			Key:   fmt.Sprintf("thanksgiving-%d", year),
+			Theme: ThemeThanksgiving,
+		}, true
+	}
+
 	return Holiday{}, false
+}
+
+// thanksgivingWindow returns the Monday 00:00 of the week with November's
+// fourth Thursday and the Tuesday 00:00 of the next week, both in Eastern
+// time, so the whole football week is covered.
+func thanksgivingWindow(year int) (time.Time, time.Time) {
+	novFirst := time.Date(year, time.November, 1, 0, 0, 0, 0, tz.Eastern)
+	daysToThursday := (int(time.Thursday) - int(novFirst.Weekday()) + 7) % 7
+	fourthThursday := novFirst.AddDate(0, 0, daysToThursday+21)
+	start := fourthThursday.AddDate(0, 0, -3)
+	end := start.AddDate(0, 0, 8)
+	return start, end
 }
 
 // ThemeChoice is the theme lookup result for a request: the theme to render,

@@ -684,6 +684,7 @@ Every full-page handler calls `web.ThemeFromRequest(r)` and sets `Page.Theme` be
 | `paper-turf` | Paper & Turf | `dark` | `#0f1e16` | Default. Deep stadium felt chrome with cream ticket cards. |
 | `redzone` | RedZone | `dark` | `#090a0c` | Obsidian broadcast dark with turf green and gold accents. |
 | `almanac` | 90s Almanac | `light` | `#fff8e7` | Warm cream sports almanac with crisp white cards and ink borders. |
+| `thanksgiving` | Thanksgiving | `dark` | `#2a150c` | Holiday only, Monday 00:00 of Thanksgiving week to Tuesday 00:00 the next week Eastern, key `thanksgiving-YYYY`; never saved. |
 | `christmas` | Christmas | `dark` | `#7f1d1d` | Holiday only, December 15 00:00 to December 27 00:00 Eastern, key `christmas-YYYY`; never saved. |
 
 `WithHoliday` puts the active holiday on the request; a holiday theme shows unless `pc_holiday_off` names its key,

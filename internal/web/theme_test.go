@@ -211,6 +211,102 @@ func TestHolidayOnChristmas(t *testing.T) {
 	}
 }
 
+func TestHolidayOnThanksgiving(t *testing.T) {
+	t.Parallel()
+
+	// 2024's November 1 is a Friday, 2029's is a Thursday, and 2026's is a Sunday.
+	years := []struct {
+		name  string
+		start time.Time
+		end   time.Time
+		key   string
+	}{
+		{
+			name:  "2024_november_1_friday",
+			start: time.Date(2024, time.November, 25, 5, 0, 0, 0, time.UTC),
+			end:   time.Date(2024, time.December, 3, 5, 0, 0, 0, time.UTC),
+			key:   "thanksgiving-2024",
+		},
+		{
+			name:  "2026_november_1_sunday",
+			start: time.Date(2026, time.November, 23, 5, 0, 0, 0, time.UTC),
+			end:   time.Date(2026, time.December, 1, 5, 0, 0, 0, time.UTC),
+			key:   "thanksgiving-2026",
+		},
+		{
+			name:  "2029_november_1_thursday",
+			start: time.Date(2029, time.November, 19, 5, 0, 0, 0, time.UTC),
+			end:   time.Date(2029, time.November, 27, 5, 0, 0, 0, time.UTC),
+			key:   "thanksgiving-2029",
+		},
+	}
+
+	for _, year := range years {
+		t.Run(year.name, func(t *testing.T) {
+			t.Parallel()
+
+			tests := []struct {
+				name   string
+				now    time.Time
+				wantOn bool
+			}{
+				{name: "minute before start", now: year.start.Add(-time.Minute), wantOn: false},
+				{name: "start moment", now: year.start, wantOn: true},
+				{name: "minute after start", now: year.start.Add(time.Minute), wantOn: true},
+				{name: "minute before end", now: year.end.Add(-time.Minute), wantOn: true},
+				{name: "end moment", now: year.end, wantOn: false},
+				{name: "minute after end", now: year.end.Add(time.Minute), wantOn: false},
+			}
+
+			for _, test := range tests {
+				t.Run(test.name, func(t *testing.T) {
+					t.Parallel()
+
+					got, ok := webui.HolidayOn(test.now)
+					require.Equal(t, test.wantOn, ok)
+					if test.wantOn {
+						assert.Equal(t, year.key, got.Key)
+						assert.Equal(t, webui.ThemeThanksgiving, got.Theme)
+					} else {
+						assert.Empty(t, got.Key)
+						assert.Empty(t, got.Theme)
+					}
+				})
+			}
+		})
+	}
+
+	tests := []struct {
+		name   string
+		now    time.Time
+		wantOn bool
+	}{
+		{
+			name:   "server clock already on the next UTC day inside the window",
+			now:    time.Date(2026, time.December, 1, 2, 0, 0, 0, time.UTC),
+			wantOn: true,
+		},
+		{
+			name:   "server clock already on the next UTC day before the window",
+			now:    time.Date(2026, time.November, 23, 2, 0, 0, 0, time.UTC),
+			wantOn: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := webui.HolidayOn(test.now)
+			require.Equal(t, test.wantOn, ok)
+			if test.wantOn {
+				assert.Equal(t, "thanksgiving-2026", got.Key)
+				assert.Equal(t, webui.ThemeThanksgiving, got.Theme)
+			}
+		})
+	}
+}
+
 func TestThemeLookupWithHoliday(t *testing.T) {
 	t.Parallel()
 
@@ -391,16 +487,25 @@ func TestHolidayPreviewOverridesTheDate(t *testing.T) {
 
 	summer := time.Date(2026, time.July, 4, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
-		name        string
-		preview     string
-		wantTheme   webui.ThemeID
-		wantHoliday string
+		name             string
+		preview          string
+		wantTheme        webui.ThemeID
+		wantHoliday      string
+		wantHolidayTheme webui.ThemeID
 	}{
 		{
-			name:        "christmas forces the holiday in summer",
-			preview:     "christmas",
-			wantTheme:   webui.ThemeChristmas,
-			wantHoliday: "christmas-2026",
+			name:             "christmas forces the holiday in summer",
+			preview:          "christmas",
+			wantTheme:        webui.ThemeChristmas,
+			wantHoliday:      "christmas-2026",
+			wantHolidayTheme: webui.ThemeChristmas,
+		},
+		{
+			name:             "thanksgiving forces the holiday in summer",
+			preview:          "thanksgiving",
+			wantTheme:        webui.ThemeThanksgiving,
+			wantHoliday:      "thanksgiving-2026",
+			wantHolidayTheme: webui.ThemeThanksgiving,
 		},
 		{
 			name:      "empty preview uses the calendar",
@@ -447,7 +552,7 @@ func TestHolidayPreviewOverridesTheDate(t *testing.T) {
 			} else {
 				require.NotNil(t, got.Holiday)
 				assert.Equal(t, test.wantHoliday, got.Holiday.Key)
-				assert.Equal(t, webui.ThemeChristmas, got.Holiday.Theme)
+				assert.Equal(t, test.wantHolidayTheme, got.Holiday.Theme)
 			}
 		})
 	}
@@ -462,6 +567,9 @@ func TestPageActiveTheme(t *testing.T) {
 	}).ActiveTheme().ID)
 	assert.Equal(t, webui.ThemeAlmanac, (webui.Page{
 		Theme: webui.ThemeChoice{Active: webui.ThemeAlmanac},
+	}).ActiveTheme().ID)
+	assert.Equal(t, webui.ThemeThanksgiving, (webui.Page{
+		Theme: webui.ThemeChoice{Active: webui.ThemeThanksgiving},
 	}).ActiveTheme().ID)
 	assert.Equal(t, webui.ThemeChristmas, (webui.Page{
 		Theme: webui.ThemeChoice{Active: webui.ThemeChristmas},
