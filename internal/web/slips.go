@@ -2120,7 +2120,6 @@ func (h *slipHandlers) siblingSlips(
 	}
 	viewsByID := map[int64]slips.View{slip.ID: current}
 	if len(others) > 0 {
-		dbStart := time.Now()
 		otherViews, err := slips.LoadViews(
 			ctx,
 			h.deps.Store,
@@ -2129,7 +2128,6 @@ func (h *slipHandlers) siblingSlips(
 			now,
 			map[int64][]db.Game{slip.WeekID: current.WeekGames},
 		)
-		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			return nil, err
 		}

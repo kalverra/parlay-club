@@ -719,6 +719,11 @@ type groupWeekOverviewData struct {
 	viewsByID   map[int64]slips.View
 }
 
+// loadGroupWeekOverviews loads the active week's group slips and the group's
+// recent slips. Only views for the active week's slips carry games, so their
+// Next, Games, WeekGames, LiveMode, and Revealed fields are reliable. Recent
+// slips from other weeks are loaded without their week's games; callers should
+// read only their Members, and their Visible once graded.
 func (h *slipHandlers) loadGroupWeekOverviews(
 	ctx context.Context,
 	group db.Group,
@@ -764,13 +769,10 @@ func (h *slipHandlers) loadGroupWeekOverviews(
 	out.recentSlips = recentSlips
 
 	allSlips := make([]db.Slip, 0, len(activeWeekSlips)+len(recentSlips))
+	allSlips = append(allSlips, activeWeekSlips...)
 	seenSlipIDs := make(map[int64]bool, len(activeWeekSlips)+len(recentSlips))
 	for _, slip := range activeWeekSlips {
-		if seenSlipIDs[slip.ID] {
-			continue
-		}
 		seenSlipIDs[slip.ID] = true
-		allSlips = append(allSlips, slip)
 	}
 	for _, row := range recentSlips {
 		if seenSlipIDs[row.Slip.ID] {
