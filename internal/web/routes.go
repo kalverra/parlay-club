@@ -119,7 +119,7 @@ func NewWithDeps(deps Dependencies) http.Handler {
 		deps.ReplayCache = replay.NewCache()
 	}
 	if deps.Record == nil && deps.Store != nil {
-		deps.Record = record.New(deps.Store, deps.ReplayCache, deps.Logger, deps.Now)
+		deps.Record = record.New(deps.Store, deps.ReplayCache, deps.Logger)
 	}
 	if deps.Research == nil && deps.Store != nil {
 		deps.Research = research.New(deps.Store, deps.Now, deps.Logger).WithBoard(deps.Board)

@@ -13,7 +13,7 @@
           class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink focus:border-accent focus:outline-none"
         >
           {{range .Seasons}}
-            <option value="{{.Year}}"{{if .Current}} selected{{end}}>{{.Year}} Season</option>
+            <option value="{{if gt .Year 0}}{{.Year}}{{end}}"{{if .Current}} selected{{end}}>{{if gt .Year 0}}{{.Year}} Season{{else}}All time{{end}}</option>
           {{end}}
         </select>
         <noscript>
@@ -35,17 +35,17 @@
     data-record-mode-toggle
   >
     <a
-      href="/record/members/{{.Member.UserID}}{{if gt .Season 0}}?season={{.Season}}{{end}}"
+      href="{{.CoOpHref}}"
       class="rounded-md px-3 py-1.5 transition {{if and (not .IsVersus) (not .IsPickEm)}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
       {{if and (not .IsVersus) (not .IsPickEm)}}aria-current="true"{{end}}
     >Co-Op</a>
     <a
-      href="/record/members/{{.Member.UserID}}?mode=versus{{if gt .Season 0}}&season={{.Season}}{{end}}"
+      href="{{.VersusHref}}"
       class="rounded-md px-3 py-1.5 transition {{if .IsVersus}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
       {{if .IsVersus}}aria-current="true"{{end}}
     >Versus</a>
     <a
-      href="/record/members/{{.Member.UserID}}?mode=pickem{{if gt .Season 0}}&season={{.Season}}{{end}}"
+      href="{{.PickEmHref}}"
       class="rounded-md px-3 py-1.5 transition {{if .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
       {{if .IsPickEm}}aria-current="true"{{end}}
     >Pick-Em</a>
@@ -60,7 +60,7 @@
             <h1 class="truncate text-xl font-semibold text-ink">{{.VersusMember.Name}}</h1>
             {{if .HasGroup}}
               <p class="text-sm text-ink-muted">
-                {{.GroupName}} &middot; {{.Season}} Versus
+                {{.GroupName}} &middot; {{if .Period.IsAllTime}}All-time Versus{{else}}{{.Period.Season}} Versus{{end}}
               </p>
             {{end}}
           </div>
@@ -132,7 +132,7 @@
 
       {{if not .VersusMatches}}
         <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-          No graded Versus matches for {{.VersusMember.Name}} in the {{.Season}} season.
+          No graded Versus matches for {{.VersusMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
         </p>
       {{else}}
         <div class="space-y-3">
@@ -189,7 +189,7 @@
             <h1 class="truncate text-xl font-semibold text-ink">{{.PickEmMember.Name}}</h1>
             {{if .HasGroup}}
               <p class="text-sm text-ink-muted">
-                {{.GroupName}} &middot; {{.Season}} Pick-Em
+                {{.GroupName}} &middot; {{if .Period.IsAllTime}}All-time Pick-Em{{else}}{{.Period.Season}} Pick-Em{{end}}
               </p>
             {{end}}
           </div>
@@ -259,7 +259,7 @@
 
       {{if not .PickEmWeeks}}
         <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-          No graded Pick-Em picks for {{.PickEmMember.Name}} in the {{.Season}} season.
+          No graded Pick-Em picks for {{.PickEmMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
         </p>
       {{else}}
         <div class="space-y-4">
@@ -316,7 +316,7 @@
           <h1 class="truncate text-xl font-semibold text-ink">{{.Member.Name}}</h1>
           {{if .HasGroup}}
             <p class="text-sm text-ink-muted">
-              {{.GroupName}} &middot; {{.Season}} season
+              {{.GroupName}} &middot; {{if .Period.IsAllTime}}All time{{else}}{{.Period.Season}} season{{end}}
             </p>
           {{end}}
         </div>
@@ -407,7 +407,7 @@
 
     {{if not .Bets}}
       <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-        No graded legs for {{.Member.Name}} in the {{.Season}} season.
+        No graded legs for {{.Member.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
       </p>
     {{else}}
       <div class="space-y-2.5">

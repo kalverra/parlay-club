@@ -7040,19 +7040,21 @@
     <path d="{{.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
   {{end}}
   {{range .Points}}
-    <g
-      tabindex="0"
-      role="button"
-      aria-label="{{.Title}}: {{.Subtitle}}"
-      data-chart-point
-      data-title="{{.Title}}"
-      data-subtitle="{{.Subtitle}}"
-      data-href="{{.Href}}"
-      class="cursor-pointer focus:outline-none"
-    >
-      <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-      <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
-    </g>
+    {{if .Marked}}
+      <g
+        tabindex="0"
+        role="button"
+        aria-label="{{.Title}}: {{.Subtitle}}"
+        data-chart-point
+        data-title="{{.Title}}"
+        data-subtitle="{{.Subtitle}}"
+        data-href="{{.Href}}"
+        class="cursor-pointer focus:outline-none"
+      >
+        <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+        <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
+      </g>
+    {{end}}
   {{end}}
 </svg>
 {{end}}

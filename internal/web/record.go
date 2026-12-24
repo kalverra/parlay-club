@@ -36,8 +36,11 @@ type RecordPage struct {
 	HasPickEm          bool
 	PickEm             PickEmRecordView
 	GroupName          string
-	Season             int
+	Period             record.Period
 	Seasons            []SeasonOption
+	CoOpHref           string
+	VersusHref         string
+	PickEmHref         string
 	HasGroup           bool
 	HasSlips           bool
 	LatestRecap        *RecapLinkView
@@ -73,6 +76,7 @@ type RecordChartPointView struct {
 	Title    string
 	Subtitle string
 	Href     string
+	Marked   bool
 }
 
 // RecordCurveChartView is a template-ready chronological trend line chart.
@@ -137,6 +141,7 @@ type PickEmMemberView struct {
 	UserID      int64
 	Rank        int
 	Name        string
+	Href        string
 	Avatar      User
 	Record      string
 	TotalPicks  int
@@ -164,6 +169,7 @@ type PickEmWeekView struct {
 type PickEmWeekMemberView struct {
 	UserID    int64
 	Name      string
+	Href      string
 	Record    string
 	TopPicker bool
 }
@@ -286,6 +292,7 @@ type RecordMemberView struct {
 	UserID          int64
 	Rank            int
 	Name            string
+	Href            string
 	Avatar          User
 	LegsRecord      string
 	TotalLegs       int
@@ -329,6 +336,7 @@ type VersusRecordMemberView struct {
 	UserID         int64
 	Rank           int
 	Name           string
+	Href           string
 	Avatar         User
 	MatchesEntered int
 	Crowns         int
@@ -403,8 +411,11 @@ type RecordMemberPage struct {
 	IsVersus      bool
 	IsPickEm      bool
 	GroupName     string
-	Season        int
+	Period        record.Period
 	Seasons       []SeasonOption
+	CoOpHref      string
+	VersusHref    string
+	PickEmHref    string
 	HasGroup      bool
 	Member        RecordMemberView
 	Bets          []RecordMemberBetView
@@ -446,38 +457,56 @@ func (h *slipHandlers) recordService() *record.Service {
 	if h.deps.Store == nil {
 		return nil
 	}
-	return record.New(h.deps.Store, h.deps.ReplayCache, h.deps.Logger, h.deps.Now)
+	return record.New(h.deps.Store, h.deps.ReplayCache, h.deps.Logger)
 }
 
 // RecordBookHref builds a Record Book link that keeps only a known mode and a
-// positive season. The default parlays mode and non-positive seasons are
-// omitted, so every caller builds the same canonical URL.
-func RecordBookHref(mode string, season int) string {
+// period. The default parlays mode and all-time period are omitted, so every
+// caller builds the same canonical URL.
+func RecordBookHref(mode string, period record.Period) string {
+	return "/record" + recordQuery(mode, period)
+}
+
+func recordMemberHref(userID int64, mode string, period record.Period) string {
+	return fmt.Sprintf("/record/members/%d", userID) + recordQuery(mode, period)
+}
+
+func recordQuery(mode string, period record.Period) string {
 	values := url.Values{}
 	switch mode = strings.ToLower(strings.TrimSpace(mode)); mode {
 	case recordModeVersus, recordModePickEm:
 		values.Set("mode", mode)
 	}
-	if season > 0 {
-		values.Set("season", strconv.Itoa(season))
+	if period.Season > 0 {
+		values.Set("season", strconv.Itoa(period.Season))
 	}
 	if len(values) == 0 {
-		return "/record"
+		return ""
 	}
-	return "/record?" + values.Encode()
+	return "?" + values.Encode()
 }
 
-func parseRequestedSeason(w http.ResponseWriter, r *http.Request) (int, bool) {
+func parseRequestedPeriod(w http.ResponseWriter, r *http.Request) (record.Period, bool) {
 	raw := strings.TrimSpace(r.URL.Query().Get("season"))
 	if raw == "" {
-		return 0, true
+		return record.Period{}, true
 	}
 	season, err := strconv.Atoi(raw)
 	if err != nil || season <= 0 {
 		http.Error(w, "invalid season", http.StatusBadRequest)
-		return 0, false
+		return record.Period{}, false
 	}
-	return season, true
+	return record.Period{Season: season}, true
+}
+
+func recordPageHrefs(userID int64, period record.Period) (coop, versus, pickem string) {
+	href := func(m string) string {
+		if userID > 0 {
+			return recordMemberHref(userID, m, period)
+		}
+		return RecordBookHref(m, period)
+	}
+	return href(recordModeParlays), href(recordModeVersus), href(recordModePickEm)
 }
 
 func resolveRecordMode(r *http.Request) string {
@@ -511,7 +540,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	requestedSeason, ok := parseRequestedSeason(w, r)
+	period, ok := parseRequestedPeriod(w, r)
 	if !ok {
 		return
 	}
@@ -526,7 +555,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 
 	if isVersus {
 		dbStart = time.Now()
-		report, err := recSvc.LoadVersusSeason(ctx, group.ID, requestedSeason)
+		report, err := recSvc.LoadVersusSeason(ctx, group.ID, period)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
@@ -540,7 +569,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 
 	if isPickEm {
 		dbStart = time.Now()
-		report, err := recSvc.LoadPickEmSeason(ctx, group.ID, requestedSeason)
+		report, err := recSvc.LoadPickEmSeason(ctx, group.ID, period)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
@@ -553,7 +582,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dbStart = time.Now()
-	report, err := recSvc.LoadSeason(ctx, group.ID, requestedSeason)
+	report, err := recSvc.LoadSeason(ctx, group.ID, period)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
@@ -625,7 +654,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	requestedSeason, ok := parseRequestedSeason(w, r)
+	period, ok := parseRequestedPeriod(w, r)
 	if !ok {
 		return
 	}
@@ -633,7 +662,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	mode := resolveRecordMode(r)
 	if mode == recordModeVersus {
 		dbStart := time.Now()
-		report, err := recSvc.LoadVersusSeason(ctx, group.ID, requestedSeason)
+		report, err := recSvc.LoadVersusSeason(ctx, group.ID, period)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
@@ -645,14 +674,14 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Versus Record", TabRecord)
-		page.Back = backLink(RecordBookHref(mode, report.Season))
+		page.Back = backLink(RecordBookHref(mode, report.Period))
 		h.renderPageCtx(ctx, w, "record-member", buildVersusRecordMemberPage(page, group, targetUser, report))
 		return
 	}
 
 	if mode == recordModePickEm {
 		dbStart := time.Now()
-		report, err := recSvc.LoadPickEmSeason(ctx, group.ID, requestedSeason)
+		report, err := recSvc.LoadPickEmSeason(ctx, group.ID, period)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			h.serverError(w, err)
@@ -664,13 +693,13 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Pick-Em Record", TabRecord)
-		page.Back = backLink(RecordBookHref(mode, report.Season))
+		page.Back = backLink(RecordBookHref(mode, report.Period))
 		h.renderPageCtx(ctx, w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, report))
 		return
 	}
 
 	dbStart := time.Now()
-	report, err := recSvc.LoadSeason(ctx, group.ID, requestedSeason)
+	report, err := recSvc.LoadSeason(ctx, group.ID, period)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
@@ -684,7 +713,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := h.pageWithTab(r, targetUser.Name+" · Record Book", TabRecord)
-	page.Back = backLink(RecordBookHref(mode, report.Season))
+	page.Back = backLink(RecordBookHref(mode, report.Period))
 	data := buildRecordMemberPage(page, group, targetUser, report)
 	data.Mode = mode
 	h.renderPageCtx(ctx, w, "record-member", data)
@@ -696,11 +725,16 @@ func buildRecordPage(
 	report record.SeasonReport,
 	slipModes map[int64]ModePresentation,
 ) RecordPage {
+	period := report.Period
+	coop, versus, pickem := recordPageHrefs(0, period)
 	return RecordPage{
 		Page:          page,
 		GroupName:     group.Name,
-		Season:        report.Season,
-		Seasons:       buildSeasonOptions(report.AllSeasons, report.Season),
+		Period:        period,
+		Seasons:       buildSeasonOptions(report.AllSeasons, period),
+		CoOpHref:      coop,
+		VersusHref:    versus,
+		PickEmHref:    pickem,
 		HasGroup:      true,
 		HasSlips:      report.Book.TotalSlips > 0,
 		Record:        fmt.Sprintf("%d-%d-%d", report.Book.Wins, report.Book.Losses, report.Book.Pushes),
@@ -713,17 +747,17 @@ func buildRecordPage(
 		UnitsNegative: report.Book.UnitsPL < -0.005,
 		LongestWin:    report.Book.LongestWin,
 		LongestLoss:   report.Book.LongestLoss,
-		Leaderboard:   buildLeaderboardViews(report.Users, report.Book),
+		Leaderboard:   buildLeaderboardViews(report.Users, report.Book, recordModeParlays, period),
 		Transparency:  buildRecordTransparencyView(report.Transparency),
-		Slips:         buildRecordSlips(report.Slips, slipModes),
+		Slips:         buildRecordSlips(report.Slips, slipModes, period),
 		UnitsCurveChart: buildCurveChartView(
-			record.BuildUnitsCurve(report.Slips),
+			record.BuildUnitsCurve(report.Slips, period),
 			"0u",
 			"Season cumulative Units P/L curve",
 		),
-		ProcessMatrixChart: buildMatrixChartView(record.BuildProcessMatrix(report.Slips)),
+		ProcessMatrixChart: buildMatrixChartView(record.BuildProcessMatrix(report.Slips, period)),
 		SkillChalkChart: buildScatterChartView(
-			record.BuildSkillChalkScatter(report.Book.Leaderboard, report.Season),
+			record.BuildSkillChalkScatter(report.Book.Leaderboard, period),
 		),
 	}
 }
@@ -799,6 +833,7 @@ func buildChartPointViews(points []record.ChartPoint) []RecordChartPointView {
 			Title:    p.Title,
 			Subtitle: p.Subtitle,
 			Href:     p.Href,
+			Marked:   p.Marked,
 		})
 	}
 	return views
@@ -922,7 +957,11 @@ func buildRecordTransparencyView(summary record.TransparencySummary) RecordTrans
 	}
 }
 
-func buildRecordSlips(entries []record.SlipEntry, slipModes map[int64]ModePresentation) []RecordSlipView {
+func buildRecordSlips(
+	entries []record.SlipEntry,
+	slipModes map[int64]ModePresentation,
+	period record.Period,
+) []RecordSlipView {
 	views := make([]RecordSlipView, 0, len(entries))
 	for _, entry := range entries {
 		var gClass string
@@ -935,7 +974,7 @@ func buildRecordSlips(entries []record.SlipEntry, slipModes map[int64]ModePresen
 		}
 		views = append(views, RecordSlipView{
 			SlipID:         entry.Slip.ID,
-			WeekLabel:      recordWeekLabel(entry.Week),
+			WeekLabel:      recordWeekLabel(entry.Week, period),
 			SlipName:       entry.Slip.Name,
 			Mode:           mode,
 			UnitsPL:        formatUnits(entry.UnitsPL),
@@ -955,10 +994,12 @@ func buildRecordMemberPage(
 	targetUser db.User,
 	report record.SeasonReport,
 ) RecordMemberPage {
-	leaderboard := buildLeaderboardViews(report.Users, report.Book)
+	period := report.Period
+	leaderboard := buildLeaderboardViews(report.Users, report.Book, recordModeParlays, period)
 	member := RecordMemberView{
 		UserID:     targetUser.ID,
 		Name:       targetUser.Name,
+		Href:       recordMemberHref(targetUser.ID, recordModeParlays, period),
 		Avatar:     NewUser(targetUser),
 		LegsRecord: "0-0",
 		HitPct:     "–",
@@ -972,18 +1013,23 @@ func buildRecordMemberPage(
 		}
 	}
 
+	coop, versus, pickem := recordPageHrefs(targetUser.ID, period)
 	memberBets := report.MemberBets(targetUser.ID)
 	return RecordMemberPage{
-		Page:      page,
-		GroupName: group.Name,
-		Season:    report.Season,
-		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
-		HasGroup:  true,
-		Member:    member,
-		Bets:      buildMemberBets(memberBets),
+		Page:       page,
+		GroupName:  group.Name,
+		Period:     period,
+		Seasons:    buildSeasonOptions(report.AllSeasons, period),
+		CoOpHref:   coop,
+		VersusHref: versus,
+		PickEmHref: pickem,
+		HasGroup:   true,
+		Member:     member,
+		Bets:       buildMemberBets(memberBets, period),
 		TrendChart: buildCurveChartView(
 			record.BuildMemberTrend(record.MemberTrendInput{
 				Mode:     recordModeParlays,
+				Period:   period,
 				CoOpBets: memberBets,
 			}),
 			"0u",
@@ -992,7 +1038,7 @@ func buildRecordMemberPage(
 	}
 }
 
-func buildMemberBets(memberBets []record.MemberBet) []RecordMemberBetView {
+func buildMemberBets(memberBets []record.MemberBet, period record.Period) []RecordMemberBetView {
 	bets := make([]RecordMemberBetView, 0, len(memberBets))
 	for _, bet := range memberBets {
 		var slipGradeClass string
@@ -1009,7 +1055,7 @@ func buildMemberBets(memberBets []record.MemberBet) []RecordMemberBetView {
 		}
 
 		bets = append(bets, RecordMemberBetView{
-			WeekLabel:          recordWeekLabel(bet.Week),
+			WeekLabel:          recordWeekLabel(bet.Week, period),
 			SlipID:             bet.Slip.ID,
 			SlipName:           bet.Slip.Name,
 			SlipResult:         string(bet.Slip.Result),
@@ -1034,23 +1080,32 @@ func buildMemberBets(memberBets []record.MemberBet) []RecordMemberBetView {
 	return bets
 }
 
-func buildSeasonOptions(allSeasons []int, selectedSeason int) []SeasonOption {
+func buildSeasonOptions(allSeasons []int, period record.Period) []SeasonOption {
 	seasonYears := slices.Clone(allSeasons)
-	if len(seasonYears) > 0 && !slices.Contains(seasonYears, selectedSeason) {
-		seasonYears = append(seasonYears, selectedSeason)
+	if period.Season > 0 && !slices.Contains(seasonYears, period.Season) {
+		seasonYears = append(seasonYears, period.Season)
 		slices.SortFunc(seasonYears, func(a, b int) int { return b - a })
 	}
-	seasons := make([]SeasonOption, 0, len(seasonYears))
+	seasons := make([]SeasonOption, 0, len(seasonYears)+1)
+	seasons = append(seasons, SeasonOption{
+		Year:    0,
+		Current: period.IsAllTime(),
+	})
 	for _, year := range seasonYears {
 		seasons = append(seasons, SeasonOption{
 			Year:    year,
-			Current: year == selectedSeason,
+			Current: year == period.Season,
 		})
 	}
 	return seasons
 }
 
-func buildLeaderboardViews(users []db.User, book record.Book) []RecordMemberView {
+func buildLeaderboardViews(
+	users []db.User,
+	book record.Book,
+	mode string,
+	period record.Period,
+) []RecordMemberView {
 	userByID := make(map[int64]db.User, len(users))
 	for _, u := range users {
 		userByID[u.ID] = u
@@ -1108,6 +1163,7 @@ func buildLeaderboardViews(users []db.User, book record.Book) []RecordMemberView
 			UserID:          row.UserID,
 			Rank:            i + 1,
 			Name:            row.Name,
+			Href:            recordMemberHref(row.UserID, mode, period),
 			Avatar:          NewUser(u),
 			LegsRecord:      legsRecord,
 			TotalLegs:       row.TotalLegs,
@@ -1128,26 +1184,34 @@ func buildLeaderboardViews(users []db.User, book record.Book) []RecordMemberView
 	return leaderboard
 }
 
-func recordWeekLabel(week db.Week) string {
+func recordWeekLabel(week db.Week, period record.Period) string {
+	var label string
 	switch week.SeasonType {
 	case 1:
-		return fmt.Sprintf("Preseason Week %d", week.WeekNum)
+		label = fmt.Sprintf("Preseason Week %d", week.WeekNum)
 	case 3:
 		switch week.WeekNum {
 		case 1:
-			return "Wild Card"
+			label = "Wild Card"
 		case 2:
-			return "Divisional"
+			label = "Divisional"
 		case 3:
-			return "Conference"
+			label = "Conference"
 		case 4, 5:
-			return "Super Bowl"
+			label = "Super Bowl"
 		default:
-			return fmt.Sprintf("Postseason Week %d", week.WeekNum)
+			label = fmt.Sprintf("Postseason Week %d", week.WeekNum)
 		}
 	default:
-		return weekLabel(week)
+		label = weekLabel(week)
 	}
+	if label == "" {
+		return ""
+	}
+	if period.IsAllTime() && week.Season > 0 {
+		return fmt.Sprintf("%d · %s", week.Season, label)
+	}
+	return label
 }
 
 func formatRecordWLP(wins, losses, pushes int) string {
@@ -1183,26 +1247,31 @@ func buildPickEmRecordPage(
 	group db.Group,
 	report record.PickEmSeasonReport,
 ) RecordPage {
-	view := buildPickEmRecordView(report.Record, report.Users)
+	period := report.Period
+	coop, versus, pickemHref := recordPageHrefs(0, period)
+	view := buildPickEmRecordView(report.Record, report.Users, period)
 	return RecordPage{
-		Page:      page,
-		Mode:      recordModePickEm,
-		IsPickEm:  true,
-		HasPickEm: report.Record.GroupTotals.TotalPicks > 0,
-		PickEm:    view,
+		Page:       page,
+		Mode:       recordModePickEm,
+		IsPickEm:   true,
+		HasPickEm:  report.Record.GroupTotals.TotalPicks > 0,
+		PickEm:     view,
+		CoOpHref:   coop,
+		VersusHref: versus,
+		PickEmHref: pickemHref,
 		PickEmTrendChart: buildCurveChartView(
-			record.BuildPickEmTrend(report.Record.WeeklyRows),
+			record.BuildPickEmTrend(report.Record.WeeklyRows, period),
 			"50%",
 			"Pick-Em weekly group win percentage curve",
 		),
 		GroupName: group.Name,
-		Season:    report.Season,
-		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
+		Period:    period,
+		Seasons:   buildSeasonOptions(report.AllSeasons, period),
 		HasGroup:  true,
 	}
 }
 
-func buildPickEmRecordView(rec pickem.Record, users []db.User) PickEmRecordView {
+func buildPickEmRecordView(rec pickem.Record, users []db.User, period record.Period) PickEmRecordView {
 	userByID := make(map[int64]db.User, len(users))
 	for _, u := range users {
 		userByID[u.ID] = u
@@ -1214,7 +1283,7 @@ func buildPickEmRecordView(rec pickem.Record, users []db.User) PickEmRecordView 
 		if !ok {
 			u = db.User{ID: row.UserID, Name: row.Name, AvatarColor: db.AvatarColor(row.AvatarColor)}
 		}
-		leaderboard = append(leaderboard, buildPickEmMemberView(i+1, u, row))
+		leaderboard = append(leaderboard, buildPickEmMemberView(i+1, u, row, period))
 	}
 
 	weeklyRows := make([]PickEmWeekView, 0, len(rec.WeeklyRows))
@@ -1224,12 +1293,13 @@ func buildPickEmRecordView(rec pickem.Record, users []db.User) PickEmRecordView 
 			memberRows = append(memberRows, PickEmWeekMemberView{
 				UserID:    m.UserID,
 				Name:      m.Name,
+				Href:      recordMemberHref(m.UserID, recordModePickEm, period),
 				Record:    formatRecordWLP(m.Wins, m.Losses, m.Pushes),
 				TopPicker: m.TopPicker,
 			})
 		}
 		weeklyRows = append(weeklyRows, PickEmWeekView{
-			Label:      wk.Label,
+			Label:      pickemWeekLabel(wk.Week, wk.Label, period),
 			Record:     formatRecordWLP(wk.Totals.Wins, wk.Totals.Losses, wk.Totals.Pushes),
 			WinPct:     formatPctPtr(wk.Totals.WinPct, false),
 			TopPickers: strings.Join(wk.TopPickers, ", "),
@@ -1248,11 +1318,12 @@ func buildPickEmRecordView(rec pickem.Record, users []db.User) PickEmRecordView 
 	}
 }
 
-func buildPickEmMemberView(rank int, u db.User, row pickem.MemberRow) PickEmMemberView {
+func buildPickEmMemberView(rank int, u db.User, row pickem.MemberRow, period record.Period) PickEmMemberView {
 	return PickEmMemberView{
 		UserID:      row.UserID,
 		Rank:        rank,
 		Name:        row.Name,
+		Href:        recordMemberHref(row.UserID, recordModePickEm, period),
 		Avatar:      NewUser(u),
 		Record:      formatRecordWLP(row.Wins, row.Losses, row.Pushes),
 		TotalPicks:  row.TotalPicks,
@@ -1268,15 +1339,27 @@ func buildPickEmMemberView(rank int, u db.User, row pickem.MemberRow) PickEmMemb
 	}
 }
 
+func pickemWeekLabel(week db.Week, label string, period record.Period) string {
+	if label == "" {
+		return ""
+	}
+	if period.IsAllTime() && week.Season > 0 {
+		return fmt.Sprintf("%d · %s", week.Season, label)
+	}
+	return label
+}
+
 func buildPickEmRecordMemberPage(
 	page Page,
 	group db.Group,
 	targetUser db.User,
 	report record.PickEmSeasonReport,
 ) RecordMemberPage {
+	period := report.Period
 	memberView := PickEmMemberView{
 		UserID: targetUser.ID,
 		Name:   targetUser.Name,
+		Href:   recordMemberHref(targetUser.ID, recordModePickEm, period),
 		Avatar: NewUser(targetUser),
 		Record: "0-0",
 		WinPct: "–",
@@ -1284,7 +1367,7 @@ func buildPickEmRecordMemberPage(
 	}
 	for i, row := range report.Record.Leaderboard {
 		if row.UserID == targetUser.ID {
-			memberView = buildPickEmMemberView(i+1, targetUser, row)
+			memberView = buildPickEmMemberView(i+1, targetUser, row, period)
 			break
 		}
 	}
@@ -1319,20 +1402,24 @@ func buildPickEmRecordMemberPage(
 			picks = append(picks, pv)
 		}
 		weeks = append(weeks, PickEmMemberWeekView{
-			Label:  wk.Label,
+			Label:  pickemWeekLabel(wk.Week, wk.Label, period),
 			Record: formatRecordWLP(wk.Totals.Wins, wk.Totals.Losses, wk.Totals.Pushes),
 			WinPct: formatPctPtr(wk.Totals.WinPct, false),
 			Picks:  picks,
 		})
 	}
 
+	coop, versus, pickemHref := recordPageHrefs(targetUser.ID, period)
 	return RecordMemberPage{
 		Page:         page,
 		Mode:         recordModePickEm,
 		IsPickEm:     true,
 		GroupName:    group.Name,
-		Season:       report.Season,
-		Seasons:      buildSeasonOptions(report.AllSeasons, report.Season),
+		Period:       period,
+		Seasons:      buildSeasonOptions(report.AllSeasons, period),
+		CoOpHref:     coop,
+		VersusHref:   versus,
+		PickEmHref:   pickemHref,
 		HasGroup:     true,
 		Member:       RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
 		PickEmMember: memberView,
@@ -1340,6 +1427,7 @@ func buildPickEmRecordMemberPage(
 		TrendChart: buildCurveChartView(
 			record.BuildMemberTrend(record.MemberTrendInput{
 				Mode:        recordModePickEm,
+				Period:      period,
 				PickEmWeeks: history,
 			}),
 			"50%",
@@ -1364,25 +1452,30 @@ func buildVersusRecordPage(
 	group db.Group,
 	report record.VersusSeasonReport,
 ) RecordPage {
+	period := report.Period
+	coop, versus, pickemHref := recordPageHrefs(0, period)
 	return RecordPage{
-		Page:      page,
-		Mode:      recordModeVersus,
-		IsVersus:  true,
-		HasVersus: report.Book.TotalMatches > 0,
-		Versus:    buildVersusRecordView(report.Book, report.Users),
+		Page:       page,
+		Mode:       recordModeVersus,
+		IsVersus:   true,
+		HasVersus:  report.Book.TotalMatches > 0,
+		Versus:     buildVersusRecordView(report.Book, report.Users, period),
+		CoOpHref:   coop,
+		VersusHref: versus,
+		PickEmHref: pickemHref,
 		VersusTrendChart: buildCurveChartView(
-			record.BuildVersusTrend(report.Book.Slips),
+			record.BuildVersusTrend(report.Book.Slips, period),
 			"0",
 			"Versus cumulative Club versus House score curve",
 		),
 		GroupName: group.Name,
-		Season:    report.Season,
-		Seasons:   buildSeasonOptions(report.AllSeasons, report.Season),
+		Period:    period,
+		Seasons:   buildSeasonOptions(report.AllSeasons, period),
 		HasGroup:  true,
 	}
 }
 
-func buildVersusRecordView(book record.VersusBook, users []db.User) VersusRecordView {
+func buildVersusRecordView(book record.VersusBook, users []db.User, period record.Period) VersusRecordView {
 	userByID := make(map[int64]db.User, len(users))
 	for _, u := range users {
 		userByID[u.ID] = u
@@ -1394,7 +1487,7 @@ func buildVersusRecordView(book record.VersusBook, users []db.User) VersusRecord
 		if !ok {
 			u = db.User{ID: row.UserID, Name: row.Name, AvatarColor: db.AvatarColor(row.AvatarColor)}
 		}
-		leaderboard = append(leaderboard, buildVersusMemberView(i+1, u, row))
+		leaderboard = append(leaderboard, buildVersusMemberView(i+1, u, row, period))
 	}
 
 	slipViews := make([]VersusRecordSlipView, 0, len(book.Slips))
@@ -1421,7 +1514,7 @@ func buildVersusRecordView(book record.VersusBook, users []db.User) VersusRecord
 		outcomeStamp, outcomeClass := versusOutcomeStamp(entry)
 		slipViews = append(slipViews, VersusRecordSlipView{
 			SlipID:        entry.Slip.ID,
-			WeekLabel:     recordWeekLabel(entry.Week),
+			WeekLabel:     recordWeekLabel(entry.Week, period),
 			SlipName:      entry.Slip.Name,
 			Mode:          modePresentation(slips.DisplayModeVersus),
 			RulesSummary:  entry.RulesSummary,
@@ -1459,7 +1552,12 @@ func versusOutcomeStamp(entry record.VersusSlipEntry) (label, class string) {
 	}
 }
 
-func buildVersusMemberView(rank int, u db.User, row record.VersusMemberRow) VersusRecordMemberView {
+func buildVersusMemberView(
+	rank int,
+	u db.User,
+	row record.VersusMemberRow,
+	period record.Period,
+) VersusRecordMemberView {
 	uPos, uNeg := unitsSignFlags(row.UnitsPL)
 	dollarPL := "–"
 	var dollarPos, dollarNeg bool
@@ -1472,6 +1570,7 @@ func buildVersusMemberView(rank int, u db.User, row record.VersusMemberRow) Vers
 		UserID:         row.UserID,
 		Rank:           rank,
 		Name:           row.Name,
+		Href:           recordMemberHref(row.UserID, recordModeVersus, period),
 		Avatar:         NewUser(u),
 		MatchesEntered: row.MatchesEntered,
 		Crowns:         row.Crowns,
@@ -1495,9 +1594,11 @@ func buildVersusRecordMemberPage(
 	targetUser db.User,
 	report record.VersusSeasonReport,
 ) RecordMemberPage {
+	period := report.Period
 	memberView := VersusRecordMemberView{
 		UserID:     targetUser.ID,
 		Name:       targetUser.Name,
+		Href:       recordMemberHref(targetUser.ID, recordModeVersus, period),
 		Avatar:     NewUser(targetUser),
 		LegsRecord: "0/0",
 		AvgLegsHit: "0.0",
@@ -1506,26 +1607,31 @@ func buildVersusRecordMemberPage(
 	}
 	for i, row := range report.Book.Leaderboard {
 		if row.UserID == targetUser.ID {
-			memberView = buildVersusMemberView(i+1, targetUser, row)
+			memberView = buildVersusMemberView(i+1, targetUser, row, period)
 			break
 		}
 	}
 
+	coop, versus, pickemHref := recordPageHrefs(targetUser.ID, period)
 	matches := report.MemberMatches(targetUser.ID)
 	return RecordMemberPage{
 		Page:          page,
 		Mode:          recordModeVersus,
 		IsVersus:      true,
 		GroupName:     group.Name,
-		Season:        report.Season,
-		Seasons:       buildSeasonOptions(report.AllSeasons, report.Season),
+		Period:        period,
+		Seasons:       buildSeasonOptions(report.AllSeasons, period),
+		CoOpHref:      coop,
+		VersusHref:    versus,
+		PickEmHref:    pickemHref,
 		HasGroup:      true,
 		Member:        RecordMemberView{UserID: targetUser.ID, Name: targetUser.Name, Avatar: NewUser(targetUser)},
 		VersusMember:  memberView,
-		VersusMatches: buildVersusMemberMatches(matches),
+		VersusMatches: buildVersusMemberMatches(matches, period),
 		TrendChart: buildCurveChartView(
 			record.BuildMemberTrend(record.MemberTrendInput{
 				Mode:          recordModeVersus,
+				Period:        period,
 				VersusMatches: matches,
 			}),
 			"0u",
@@ -1534,7 +1640,10 @@ func buildVersusRecordMemberPage(
 	}
 }
 
-func buildVersusMemberMatches(matches []record.VersusMemberMatch) []VersusMemberMatchView {
+func buildVersusMemberMatches(
+	matches []record.VersusMemberMatch,
+	period record.Period,
+) []VersusMemberMatchView {
 	views := make([]VersusMemberMatchView, 0, len(matches))
 	for _, m := range matches {
 		statusLabel := "Lost to House"
@@ -1570,7 +1679,7 @@ func buildVersusMemberMatches(matches []record.VersusMemberMatch) []VersusMember
 
 		views = append(views, VersusMemberMatchView{
 			SlipID:       m.Slip.ID,
-			WeekLabel:    recordWeekLabel(m.Week),
+			WeekLabel:    recordWeekLabel(m.Week, period),
 			SlipName:     m.Slip.Name,
 			RulesSummary: m.RulesSummary,
 			Rank:         m.Rank,

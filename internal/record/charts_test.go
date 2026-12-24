@@ -52,15 +52,15 @@ func makeSlipEntry(
 func TestBuildUnitsCurveSuppression(t *testing.T) {
 	t.Parallel()
 
-	assert.False(t, record.BuildUnitsCurve(nil).Show)
+	assert.False(t, record.BuildUnitsCurve(nil, record.Period{Season: 2025}).Show)
 	assert.False(t, record.BuildUnitsCurve([]record.SlipEntry{
 		makeSlipEntry(1, 1, "Only One", parlay.Won, 2.5, "A", 90),
-	}).Show)
+	}, record.Period{Season: 2025}).Show)
 	// Pending / void entries do not count toward settled threshold.
 	assert.False(t, record.BuildUnitsCurve([]record.SlipEntry{
 		makeSlipEntry(1, 1, "Settled", parlay.Won, 2.5, "A", 90),
 		makeSlipEntry(2, 2, "Pending", parlay.Pending, 0, "", 0),
-	}).Show)
+	}, record.Period{Season: 2025}).Show)
 }
 
 func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
@@ -77,7 +77,7 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 			makeSlipEntry(1, 1, "Week One", parlay.Won, 3.0, "A", 90),
 		}
 
-		chart := record.BuildUnitsCurve(entries)
+		chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		assert.Equal(t, "0 0 320 124", chart.ViewBox)
 		assert.True(t, chart.HasZeroLine)
@@ -124,7 +124,7 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 			makeSlipEntry(2, 2, "Miss 2", parlay.Lost, -1.0, "C", 62),
 		}
 
-		chart := record.BuildUnitsCurve(entries)
+		chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		assert.True(t, chart.HasZeroLine)
 		assert.GreaterOrEqual(t, chart.ZeroY, 14.0)
@@ -141,7 +141,7 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 			makeSlipEntry(2, 2, "Push 2", parlay.Push, 0, "", 0),
 		}
 
-		chart := record.BuildUnitsCurve(entries)
+		chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		for _, pt := range chart.Points {
 			assert.InDelta(t, chart.ZeroY, pt.Y, 0.2)
@@ -155,12 +155,12 @@ func TestBuildProcessMatrix(t *testing.T) {
 
 	t.Run("suppresses fewer than two replay-graded decided slips", func(t *testing.T) {
 		t.Parallel()
-		assert.False(t, record.BuildProcessMatrix(nil).Show)
+		assert.False(t, record.BuildProcessMatrix(nil, record.Period{Season: 2025}).Show)
 		assert.False(t, record.BuildProcessMatrix([]record.SlipEntry{
 			makeSlipEntry(1, 1, "Graded", parlay.Won, 2.0, "A", 90),
 			makeSlipEntry(2, 2, "Ungraded", parlay.Lost, -1.0, "", 0),
 			makeSlipEntry(3, 3, "Push", parlay.Push, 0, "B", 80),
-		}).Show)
+		}, record.Period{Season: 2025}).Show)
 	})
 
 	t.Run("places quadrants, letter fallback, and spreads overlaps deterministically", func(t *testing.T) {
@@ -173,7 +173,7 @@ func TestBuildProcessMatrix(t *testing.T) {
 			makeSlipEntry(5, 5, "Donation", parlay.Lost, -1.0, "F", 40),
 		}
 
-		chart := record.BuildProcessMatrix(entries)
+		chart := record.BuildProcessMatrix(entries, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		assert.Equal(t, "0 0 320 160", chart.ViewBox)
 		assert.Equal(t, 2, chart.CleanHits)
@@ -211,7 +211,7 @@ func TestBuildProcessMatrix(t *testing.T) {
 		assert.GreaterOrEqual(t, dist, 8.0)
 
 		// Determinism check.
-		again := record.BuildProcessMatrix(entries)
+		again := record.BuildProcessMatrix(entries, record.Period{Season: 2025})
 		assert.Equal(t, chart.Points, again.Points)
 	})
 }
@@ -227,7 +227,7 @@ func TestBuildSkillChalkScatter(t *testing.T) {
 			{UserID: 1, Name: "Ada Lovelace", HitPct: f(60), ImpliedLift: f(5)},
 			{UserID: 2, Name: "Unqualified", HitPct: nil, ImpliedLift: nil},
 		}
-		assert.False(t, record.BuildSkillChalkScatter(rows, 2025).Show)
+		assert.False(t, record.BuildSkillChalkScatter(rows, record.Period{Season: 2025}).Show)
 	})
 
 	t.Run("computes implied axis, break-even diagonal, and offsets colliding labels", func(t *testing.T) {
@@ -239,7 +239,7 @@ func TestBuildSkillChalkScatter(t *testing.T) {
 			{UserID: 4, Name: "Newbie", HitPct: nil, ImpliedLift: nil},
 		}
 
-		chart := record.BuildSkillChalkScatter(rows, 2025)
+		chart := record.BuildSkillChalkScatter(rows, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		assert.Equal(t, "0 0 320 168", chart.ViewBox)
 		require.Len(t, chart.Points, 3)
@@ -294,8 +294,8 @@ func TestServiceLoadSeasonExposesUnitsPLOnSlipEntry(t *testing.T) {
 		},
 	})
 
-	svc := record.New(store, nil, zerolog.Nop(), nil)
-	report, err := svc.LoadSeason(ctx, g.ID, 2025)
+	svc := record.New(store, nil, zerolog.Nop())
+	report, err := svc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, report.Slips, 1)
 	assert.InDelta(t, report.Book.UnitsPL, report.Slips[0].UnitsPL, 1e-9)
@@ -329,10 +329,10 @@ func TestBuildVersusTrend(t *testing.T) {
 
 	t.Run("suppresses fewer than two graded matches", func(t *testing.T) {
 		t.Parallel()
-		assert.False(t, record.BuildVersusTrend(nil).Show)
+		assert.False(t, record.BuildVersusTrend(nil, record.Period{Season: 2025}).Show)
 		assert.False(t, record.BuildVersusTrend([]record.VersusSlipEntry{
 			makeVersus(1, 1, "Only Match", "Ada", 1, false),
-		}).Show)
+		}, record.Period{Season: 2025}).Show)
 	})
 
 	t.Run("accumulates club vs house score chronologically with zero line", func(t *testing.T) {
@@ -345,7 +345,7 @@ func TestBuildVersusTrend(t *testing.T) {
 			makeVersus(1, 1, "Match 1", "Ada", 2, false),      // +1 -> cum +1
 		}
 
-		chart := record.BuildVersusTrend(entries)
+		chart := record.BuildVersusTrend(entries, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		assert.Equal(t, "0 0 320 124", chart.ViewBox)
 		assert.True(t, chart.HasZeroLine)
@@ -401,11 +401,11 @@ func TestBuildPickEmTrend(t *testing.T) {
 
 	t.Run("suppresses fewer than two graded weeks", func(t *testing.T) {
 		t.Parallel()
-		assert.False(t, record.BuildPickEmTrend(nil).Show)
+		assert.False(t, record.BuildPickEmTrend(nil, record.Period{Season: 2025}).Show)
 		assert.False(t, record.BuildPickEmTrend([]pickem.WeekRow{
 			makeWeek(1, 5, 3, 0, f(62.5), "Ada"),
 			makeWeek(2, 0, 0, 1, nil),
-		}).Show)
+		}, record.Period{Season: 2025}).Show)
 	})
 
 	t.Run("plots weekly win pct chronologically with 50% reference line", func(t *testing.T) {
@@ -417,7 +417,7 @@ func TestBuildPickEmTrend(t *testing.T) {
 			makeWeek(1, 2, 6, 0, f(25), "Ada"),
 		}
 
-		chart := record.BuildPickEmTrend(weeks)
+		chart := record.BuildPickEmTrend(weeks, record.Period{Season: 2025})
 		require.True(t, chart.Show)
 		assert.Equal(t, "0 0 320 124", chart.ViewBox)
 		assert.True(t, chart.HasZeroLine)
@@ -462,9 +462,24 @@ func TestBuildMemberTrend(t *testing.T) {
 				Leg:  db.Leg{ID: 2, Odds: -110, Result: parlay.Lost},
 			},
 		}
-		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{Mode: "unknown", CoOpBets: bets}).Show)
-		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{Mode: "versus", CoOpBets: bets}).Show)
-		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{Mode: "pickem", CoOpBets: bets}).Show)
+		assert.False(
+			t,
+			record.BuildMemberTrend(
+				record.MemberTrendInput{Mode: "unknown", Period: record.Period{Season: 2025}, CoOpBets: bets},
+			).Show,
+		)
+		assert.False(
+			t,
+			record.BuildMemberTrend(
+				record.MemberTrendInput{Mode: "versus", Period: record.Period{Season: 2025}, CoOpBets: bets},
+			).Show,
+		)
+		assert.False(
+			t,
+			record.BuildMemberTrend(
+				record.MemberTrendInput{Mode: "pickem", Period: record.Period{Season: 2025}, CoOpBets: bets},
+			).Show,
+		)
 	})
 
 	t.Run("co-op mode accumulates flat-unit decided leg P/L", func(t *testing.T) {
@@ -491,11 +506,13 @@ func TestBuildMemberTrend(t *testing.T) {
 		// Single decided leg suppresses.
 		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{
 			Mode:     "parlays",
+			Period:   record.Period{Season: 2025},
 			CoOpBets: []record.MemberBet{bets[0], bets[2]},
 		}).Show)
 
 		chart := record.BuildMemberTrend(record.MemberTrendInput{
 			Mode:     "parlays",
+			Period:   record.Period{Season: 2025},
 			CoOpBets: bets,
 		})
 		require.True(t, chart.Show)
@@ -549,11 +566,13 @@ func TestBuildMemberTrend(t *testing.T) {
 
 		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{
 			Mode:          "versus",
+			Period:        record.Period{Season: 2025},
 			VersusMatches: matches[:1],
 		}).Show)
 
 		chart := record.BuildMemberTrend(record.MemberTrendInput{
 			Mode:          "versus",
+			Period:        record.Period{Season: 2025},
 			VersusMatches: matches,
 		})
 		require.True(t, chart.Show)
@@ -590,11 +609,13 @@ func TestBuildMemberTrend(t *testing.T) {
 
 		assert.False(t, record.BuildMemberTrend(record.MemberTrendInput{
 			Mode:        "pickem",
+			Period:      record.Period{Season: 2025},
 			PickEmWeeks: weeks[:1],
 		}).Show)
 
 		chart := record.BuildMemberTrend(record.MemberTrendInput{
 			Mode:        "pickem",
+			Period:      record.Period{Season: 2025},
 			PickEmWeeks: weeks,
 		})
 		require.True(t, chart.Show)
@@ -608,4 +629,93 @@ func TestBuildMemberTrend(t *testing.T) {
 		assert.Equal(t, "positive", chart.Points[1].Tone)
 		assert.Contains(t, chart.Points[1].Subtitle, "75% (3-1)")
 	})
+}
+
+func TestBuildUnitsCurveMarksOnlyExtremesAndLatestOnLongCurves(t *testing.T) {
+	t.Parallel()
+
+	entries := make([]record.SlipEntry, 45)
+	for i := range entries {
+		units := 0.0
+		result := parlay.Push
+		switch i {
+		case 5:
+			units = -10
+			result = parlay.Lost
+		case 20:
+			units = 30
+			result = parlay.Won
+		case 44:
+			units = 1
+			result = parlay.Won
+		default:
+			if i > 20 {
+				units = -0.05
+				result = parlay.Lost
+			}
+		}
+		entries[i] = makeSlipEntry(int64(i+1), i+1, fmt.Sprintf("Slip %d", i+1), result, units, "", 0)
+	}
+
+	chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
+	require.True(t, chart.Show)
+	require.Len(t, chart.Points, 45)
+	assert.Contains(t, chart.PathD, " C ", "the full long line still draws")
+	marked := 0
+	for i, pt := range chart.Points {
+		if pt.Marked {
+			marked++
+			assert.Contains(t, []int{5, 20, 44}, i)
+		}
+	}
+	assert.Equal(t, 3, marked)
+	assert.True(t, chart.Points[5].Marked, "low")
+	assert.True(t, chart.Points[20].Marked, "high")
+	assert.True(t, chart.Points[44].Marked, "latest")
+
+	short := record.BuildUnitsCurve(entries[:3], record.Period{Season: 2025})
+	require.True(t, short.Show)
+	for _, pt := range short.Points {
+		assert.True(t, pt.Marked, "short curves keep every point marked")
+	}
+}
+
+func TestChartWeekLabelsIncludeYearOnlyForAllTime(t *testing.T) {
+	t.Parallel()
+
+	first := makeSlipEntry(1, 1, "First", parlay.Won, 1, "", 0)
+	first.Week.Season = 2025
+	second := makeSlipEntry(2, 2, "Second", parlay.Won, 1, "", 0)
+	second.Week.Season = 2026
+
+	allTime := record.BuildUnitsCurve([]record.SlipEntry{first, second}, record.Period{})
+	require.True(t, allTime.Show)
+	assert.Equal(t, "2025 Wk 1", allTime.StartLabel)
+	assert.Equal(t, "2026 Wk 2", allTime.EndLabel)
+	assert.Contains(t, allTime.Points[0].Title, "2025 · Week 1")
+
+	named := record.BuildUnitsCurve([]record.SlipEntry{first, second}, record.Period{Season: 2025})
+	require.True(t, named.Show)
+	assert.Equal(t, "Wk 1", named.StartLabel)
+	assert.Equal(t, "Wk 2", named.EndLabel)
+	assert.Contains(t, named.Points[0].Title, "Week 1")
+	assert.NotContains(t, named.Points[0].Title, "2025 ·")
+}
+
+func TestBuildSkillChalkScatterPeriodLinks(t *testing.T) {
+	t.Parallel()
+
+	f := func(v float64) *float64 { return &v }
+	rows := []record.MemberRow{
+		{UserID: 1, Name: "Ada Lovelace", HitPct: f(60), ImpliedLift: f(5), WonLegs: 6, LostLegs: 4},
+		{UserID: 2, Name: "Ben", HitPct: f(50), ImpliedLift: f(-2), WonLegs: 5, LostLegs: 5},
+	}
+
+	named := record.BuildSkillChalkScatter(rows, record.Period{Season: 2025})
+	require.True(t, named.Show)
+	assert.Equal(t, "/record/members/1?season=2025", named.Points[0].Href)
+
+	allTime := record.BuildSkillChalkScatter(rows, record.Period{})
+	require.True(t, allTime.Show)
+	assert.Equal(t, "/record/members/1", allTime.Points[0].Href)
 }

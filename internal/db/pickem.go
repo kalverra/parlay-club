@@ -141,24 +141,29 @@ func (s *Store) PickEmPicksForGroupWeek(ctx context.Context, groupID, weekID int
 	return out, nil
 }
 
-// PickEmPicksForGroupSeason returns every Pick-Em pick in groupID for season,
+// PickEmPicksForGroupPeriod returns every Pick-Em pick in groupID for period,
 // ordered chronologically by week, game ID, and user ID.
-func (s *Store) PickEmPicksForGroupSeason(
+func (s *Store) PickEmPicksForGroupPeriod(
 	ctx context.Context,
 	groupID int64,
-	season int,
+	period Period,
 ) ([]SeasonPickEmPick, error) {
-	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT `+prefixedPickEmColumns("p")+`,
+	query := `
+		SELECT ` + prefixedPickEmColumns("p") + `,
 			wk.id, wk.season, wk.season_type, wk.week_num
 		FROM pickem_picks p
 		JOIN weeks wk ON wk.id = p.week_id
-		WHERE p.group_id = ? AND wk.season = ?
-		ORDER BY wk.season_type, wk.week_num, p.game_id, p.user_id`,
-		groupID, season,
-	)
+		WHERE p.group_id = ?`
+	args := []any{groupID}
+	if !period.IsAllTime() {
+		query += " AND wk.season = ?"
+		args = append(args, period.Season)
+	}
+	query += " ORDER BY wk.season, wk.season_type, wk.week_num, p.game_id, p.user_id"
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list pick-em picks (group %d, season %d): %w", groupID, season, err)
+		return nil, fmt.Errorf("list pick-em picks (group %d, period %d): %w", groupID, period.Season, err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -185,7 +190,7 @@ func (s *Store) PickEmPicksForGroupSeason(
 			&item.Week.SeasonType,
 			&item.Week.WeekNum,
 		); err != nil {
-			return nil, fmt.Errorf("scan pick-em pick (group %d, season %d): %w", groupID, season, err)
+			return nil, fmt.Errorf("scan pick-em pick (group %d, period %d): %w", groupID, period.Season, err)
 		}
 		var err error
 		item.Pick.Result = parlay.Result(result)
@@ -198,9 +203,18 @@ func (s *Store) PickEmPicksForGroupSeason(
 		out = append(out, item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list pick-em picks (group %d, season %d): %w", groupID, season, err)
+		return nil, fmt.Errorf("list pick-em picks (group %d, period %d): %w", groupID, period.Season, err)
 	}
 	return out, nil
+}
+
+// PickEmPicksForGroupSeason returns every Pick-Em pick in groupID for season.
+func (s *Store) PickEmPicksForGroupSeason(
+	ctx context.Context,
+	groupID int64,
+	season int,
+) ([]SeasonPickEmPick, error) {
+	return s.PickEmPicksForGroupPeriod(ctx, groupID, Period{Season: season})
 }
 
 // PickEmSeasonsForGroup returns every NFL season that has at least one Pick-Em
@@ -233,11 +247,11 @@ func (s *Store) PickEmSeasonsForGroup(ctx context.Context, groupID int64) ([]int
 	return seasons, nil
 }
 
-// PickEmUsersForGroupSeason returns every user who is a current member of
-// groupID or who made a Pick-Em pick in groupID during season, ordered by user
+// PickEmUsersForGroupPeriod returns every user who is a current member of
+// groupID or who made a Pick-Em pick in groupID during period, ordered by user
 // ID.
-func (s *Store) PickEmUsersForGroupSeason(ctx context.Context, groupID int64, season int) ([]User, error) {
-	rows, err := s.readConn().QueryContext(ctx, `
+func (s *Store) PickEmUsersForGroupPeriod(ctx context.Context, groupID int64, period Period) ([]User, error) {
+	query := `
 		SELECT u.id, u.name, u.avatar_color, u.home_book, u.active, u.email, u.picture_url
 		FROM users u
 		WHERE u.id IN (
@@ -246,13 +260,17 @@ func (s *Store) PickEmUsersForGroupSeason(ctx context.Context, groupID int64, se
 			SELECT p.user_id
 			FROM pickem_picks p
 			JOIN weeks wk ON wk.id = p.week_id
-			WHERE p.group_id = ? AND wk.season = ?
-		)
-		ORDER BY u.id`,
-		groupID, groupID, season,
-	)
+			WHERE p.group_id = ?`
+	args := []any{groupID, groupID}
+	if !period.IsAllTime() {
+		query += " AND wk.season = ?"
+		args = append(args, period.Season)
+	}
+	query += "\n\t\t)\n\t\tORDER BY u.id"
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list pick-em users for group %d season %d: %w", groupID, season, err)
+		return nil, fmt.Errorf("list pick-em users for group %d period %d: %w", groupID, period.Season, err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -260,14 +278,20 @@ func (s *Store) PickEmUsersForGroupSeason(ctx context.Context, groupID int64, se
 	for rows.Next() {
 		user, err := scanUser(rows)
 		if err != nil {
-			return nil, fmt.Errorf("list pick-em users for group %d season %d: %w", groupID, season, err)
+			return nil, fmt.Errorf("list pick-em users for group %d period %d: %w", groupID, period.Season, err)
 		}
 		users = append(users, user)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list pick-em users for group %d season %d: %w", groupID, season, err)
+		return nil, fmt.Errorf("list pick-em users for group %d period %d: %w", groupID, period.Season, err)
 	}
 	return users, nil
+}
+
+// PickEmUsersForGroupSeason returns every user who is a current member of
+// groupID or who made a Pick-Em pick in groupID during season.
+func (s *Store) PickEmUsersForGroupSeason(ctx context.Context, groupID int64, season int) ([]User, error) {
+	return s.PickEmUsersForGroupPeriod(ctx, groupID, Period{Season: season})
 }
 
 // PendingPickEmOnFinalGames returns every PENDING Pick-Em pick whose game is

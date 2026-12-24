@@ -29,7 +29,7 @@ func NewShareHandler(deps Dependencies) http.Handler {
 		publicDeps.ReplayCache = replay.NewCache()
 	}
 	if publicDeps.Record == nil && publicDeps.Store != nil {
-		publicDeps.Record = record.New(publicDeps.Store, publicDeps.ReplayCache, publicDeps.Logger, publicDeps.Now)
+		publicDeps.Record = record.New(publicDeps.Store, publicDeps.ReplayCache, publicDeps.Logger)
 	}
 
 	h := &slipHandlers{deps: publicDeps}

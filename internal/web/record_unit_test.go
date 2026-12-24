@@ -105,7 +105,7 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 		},
 	}
 
-	views := buildRecordSlips(entries, nil)
+	views := buildRecordSlips(entries, nil, record.Period{Season: 2025})
 	require.Len(t, views, 2)
 
 	// Newest first: Week 2 (ID 20) then Week 1 (ID 10).
@@ -153,7 +153,7 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 			LegGrade: string(analyzer.PriceTagGood),
 		},
 	}
-	bets := buildMemberBets(memberBets)
+	bets := buildMemberBets(memberBets, record.Period{Season: 2025})
 	require.Len(t, bets, 2)
 	assert.Equal(t, "D", bets[0].SlipGrade)
 	assert.Equal(t, "grade-d", bets[0].SlipGradeClass)

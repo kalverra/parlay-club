@@ -89,91 +89,6 @@ func seedGradedSlip(
 	return slip
 }
 
-func TestServiceLoadSeasonFallbackPrecedence(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	fixedNow := time.Date(2028, 10, 1, 12, 0, 0, 0, time.UTC)
-
-	t.Run("no weeks falls back to now year", func(t *testing.T) {
-		t.Parallel()
-		store, _ := dbtest.OpenStore(t)
-		u, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "sub-ada", "")
-		require.NoError(t, err)
-		g, err := store.Create(ctx, u.ID, "Club")
-		require.NoError(t, err)
-
-		svc := record.New(store, nil, zerolog.Nop(), func() time.Time { return fixedNow })
-		report, err := svc.LoadSeason(ctx, g.ID, 0)
-		require.NoError(t, err)
-		assert.Equal(t, 2028, report.Season)
-		assert.Empty(t, report.Slips)
-	})
-
-	t.Run("no slips falls back to latest week", func(t *testing.T) {
-		t.Parallel()
-		store, _ := dbtest.OpenStore(t)
-		u, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "sub-ada", "")
-		require.NoError(t, err)
-		g, err := store.Create(ctx, u.ID, "Club")
-		require.NoError(t, err)
-		_, err = store.UpsertWeek(ctx, 2024, nflverse.SeasonTypeRegular, 1)
-		require.NoError(t, err)
-		_, err = store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 3)
-		require.NoError(t, err)
-
-		svc := record.New(store, nil, zerolog.Nop(), func() time.Time { return fixedNow })
-		report, err := svc.LoadSeason(ctx, g.ID, 0)
-		require.NoError(t, err)
-		assert.Equal(t, 2026, report.Season)
-	})
-
-	t.Run("ungraded season beats latest week and graded season beats ungraded", func(t *testing.T) {
-		t.Parallel()
-		store, _ := dbtest.OpenStore(t)
-		u, err := store.CreateUserWithIdentity(ctx, "Ada", "ada@example.com", "sub-ada", "")
-		require.NoError(t, err)
-		g, err := store.Create(ctx, u.ID, "Club")
-		require.NoError(t, err)
-
-		wk2024, err := store.UpsertWeek(ctx, 2024, nflverse.SeasonTypeRegular, 1)
-		require.NoError(t, err)
-		wk2025, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
-		require.NoError(t, err)
-		_, err = store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 1)
-		require.NoError(t, err)
-
-		// Open slip in 2025 (ungraded season beats latest week 2026).
-		_, err = store.CreateSlip(ctx, g.ID, wk2025.ID, nil, "Open 2025", db.SlateScopeFullWeek, 1, []int64{u.ID})
-		require.NoError(t, err)
-
-		svc := record.New(store, nil, zerolog.Nop(), func() time.Time { return fixedNow })
-		report, err := svc.LoadSeason(ctx, g.ID, 0)
-		require.NoError(t, err)
-		assert.Equal(t, 2025, report.Season)
-
-		// Add graded slip in 2024 -> graded season 2024 beats ungraded 2025.
-		gameID := "g-2024-1"
-		seedGameWithOdds(t, store, wk2024.ID, gameID, time.Date(2024, 9, 8, 17, 0, 0, 0, time.UTC))
-		seedGradedSlip(t, store, g.ID, wk2024.ID, "Graded 2024", parlay.Won, []db.Leg{
-			{
-				UserID: u.ID, GameID: &gameID, MarketType: "ML", Team: new("BUF"),
-				Odds: -110, Selection: "BUF ML", Result: parlay.Won,
-			},
-		})
-
-		report, err = svc.LoadSeason(ctx, g.ID, 0)
-		require.NoError(t, err)
-		assert.Equal(t, 2024, report.Season)
-		assert.Equal(t, []int{2025, 2024}, report.AllSeasons)
-
-		// Explicit requestedSeason overrides default.
-		explicit, err := svc.LoadSeason(ctx, g.ID, 2025)
-		require.NoError(t, err)
-		assert.Equal(t, 2025, explicit.Season)
-		assert.Empty(t, explicit.Slips)
-	})
-}
-
 func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -270,8 +185,8 @@ func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 	})
 
 	// With nil cache, service degrades gracefully with empty grades.
-	nilCacheSvc := record.New(store, nil, zerolog.Nop(), nil)
-	noCacheReport, err := nilCacheSvc.LoadSeason(ctx, g.ID, 2025)
+	nilCacheSvc := record.New(store, nil, zerolog.Nop())
+	noCacheReport, err := nilCacheSvc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, noCacheReport.Slips, 3)
 	assert.Empty(t, noCacheReport.Slips[0].ParlayGrade)
@@ -279,10 +194,10 @@ func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 
 	// With replay cache, slips are newest-first with grades and Process vs. Outcome.
 	cache := replay.NewCache()
-	svc := record.New(store, cache, zerolog.Nop(), nil)
-	report, err := svc.LoadSeason(ctx, g.ID, 2025)
+	svc := record.New(store, cache, zerolog.Nop())
+	report, err := svc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
-	assert.Equal(t, 2025, report.Season)
+	assert.Equal(t, 2025, report.Period.Season)
 	assert.Equal(t, 3, report.Book.TotalSlips)
 	assert.Equal(t, 1, report.Book.Wins)
 	assert.Equal(t, 2, report.Book.Losses)
@@ -362,10 +277,10 @@ func TestServiceLoadPickEmSeasonIncludesDepartedPicker(t *testing.T) {
 	// Ben leaves g1 after picking.
 	require.NoError(t, store.Leave(ctx, g1.ID, u2.ID))
 
-	svc := record.New(store, nil, zerolog.Nop(), nil)
-	report, err := svc.LoadPickEmSeason(ctx, g1.ID, 0)
+	svc := record.New(store, nil, zerolog.Nop())
+	report, err := svc.LoadPickEmSeason(ctx, g1.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
-	assert.Equal(t, 2025, report.Season)
+	assert.Equal(t, 2025, report.Period.Season)
 	assert.Equal(t, []int{2025}, report.AllSeasons)
 	assert.Equal(t, 2, report.Record.GroupTotals.TotalPicks)
 	assert.Equal(t, 1, report.Record.GroupTotals.Wins)
@@ -403,7 +318,7 @@ func TestServiceSlumpNudge(t *testing.T) {
 		UserID: u.ID, GameID: &gameID, MarketType: "ML", Team: new("BUF"),
 		Odds: -110, Selection: "BUF ML", Result: parlay.Lost,
 	}
-	svc := record.New(store, replay.NewCache(), zerolog.Nop(), nil)
+	svc := record.New(store, replay.NewCache(), zerolog.Nop())
 
 	// 2 losses -> below MinSlumpStreak (3).
 	seedGradedSlip(t, store, g.ID, wk1.ID, "S1", parlay.Lost, []db.Leg{leg})
@@ -462,7 +377,7 @@ func TestServiceSlipProcessOutcome(t *testing.T) {
 		{UserID: u.ID, MarketType: "OTHER", Odds: -110, Selection: "Manual leg", Result: parlay.Won},
 	})
 
-	svc := record.New(store, replay.NewCache(), zerolog.Nop(), nil)
+	svc := record.New(store, replay.NewCache(), zerolog.Nop())
 
 	// Open slip -> zero.
 	got, err := svc.SlipProcessOutcome(ctx, openSlip)
@@ -470,7 +385,7 @@ func TestServiceSlipProcessOutcome(t *testing.T) {
 	assert.Zero(t, got)
 
 	// Nil cache -> zero.
-	nilCacheSvc := record.New(store, nil, zerolog.Nop(), nil)
+	nilCacheSvc := record.New(store, nil, zerolog.Nop())
 	got, err = nilCacheSvc.SlipProcessOutcome(ctx, gradedSlip)
 	require.NoError(t, err)
 	assert.Zero(t, got)
@@ -505,7 +420,7 @@ func TestServiceLoadWeeklyRecap(t *testing.T) {
 	g2, err := store.Create(ctx, ada.ID, "Other Club")
 	require.NoError(t, err)
 
-	svc := record.New(store, replay.NewCache(), zerolog.Nop(), nil)
+	svc := record.New(store, replay.NewCache(), zerolog.Nop())
 
 	// No settled weeks yet -> empty recap.
 	empty, err := svc.LoadWeeklyRecap(ctx, g1.ID, 0)

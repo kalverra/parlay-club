@@ -14,7 +14,7 @@ import (
 // VersusSeasonReport holds a group's loaded Versus Record Book, newest-first
 // match list, and pre-indexed per-member Versus match history.
 type VersusSeasonReport struct {
-	Season        int
+	Period        Period
 	AllSeasons    []int
 	Users         []db.User
 	Book          VersusBook

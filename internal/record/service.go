@@ -2,9 +2,8 @@ package record
 
 import (
 	"context"
-	"errors"
+	"maps"
 	"slices"
-	"time"
 
 	"github.com/rs/zerolog"
 
@@ -15,33 +14,30 @@ import (
 	"github.com/kalverra/parlay-club/internal/replay"
 )
 
+// Period selects all time or one NFL season for the Record Book.
+type Period = db.Period
+
 // Service loads group Record Book data from SQLite and replay.Cache.
 type Service struct {
 	store  *db.Store
 	cache  *replay.Cache
 	logger zerolog.Logger
-	now    func() time.Time
 }
 
-// New constructs a Service backed by store and cache. When now is nil,
-// time.Now is used. When cache is nil, replay-grade lookups return empty
-// grades without error.
-func New(store *db.Store, cache *replay.Cache, logger zerolog.Logger, now func() time.Time) *Service {
-	if now == nil {
-		now = time.Now
-	}
+// New constructs a Service backed by store and cache. When cache is nil,
+// replay-grade lookups return empty grades without error.
+func New(store *db.Store, cache *replay.Cache, logger zerolog.Logger) *Service {
 	return &Service{
 		store:  store,
 		cache:  cache,
 		logger: logger,
-		now:    now,
 	}
 }
 
 // SeasonReport holds a group's loaded parlay Record Book, transparency
 // summary, newest-first slip list, and pre-indexed member bet history.
 type SeasonReport struct {
-	Season       int
+	Period       Period
 	AllSeasons   []int
 	Users        []db.User
 	Book         Book
@@ -88,7 +84,7 @@ type MemberBet struct {
 
 // PickEmSeasonReport holds a group's loaded Pick-Em season Record Book.
 type PickEmSeasonReport struct {
-	Season     int
+	Period     Period
 	AllSeasons []int
 	Users      []db.User
 	Record     pickem.Record
@@ -101,52 +97,43 @@ func (r PickEmSeasonReport) UserByID(userID int64) (db.User, bool) {
 	return u, ok
 }
 
-// LoadSeason resolves the target season and loads a group's parlay Record Book,
-// transparency summary, newest-first slip list, and per-member bet history.
-func (s *Service) LoadSeason(ctx context.Context, groupID int64, requestedSeason int) (SeasonReport, error) {
+// LoadSeason loads a group's parlay Record Book, transparency summary,
+// newest-first slip list, and per-member bet history for period.
+func (s *Service) LoadSeason(ctx context.Context, groupID int64, period Period) (SeasonReport, error) {
 	allSeasons, err := s.store.SeasonsForGroup(ctx, groupID)
 	if err != nil {
 		return SeasonReport{}, err
 	}
-	gradedSeasons, err := s.store.GradedSeasonsForGroup(ctx, groupID)
+
+	slips, err := s.store.GradedSlipsForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return SeasonReport{}, err
+	}
+	legs, err := s.store.GradedLegsForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return SeasonReport{}, err
+	}
+	users, err := s.store.RecordUsersForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return SeasonReport{}, err
+	}
+	wagers, err := s.store.WagersForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return SeasonReport{}, err
+	}
+	votes, err := s.store.VotesForGroupPeriod(ctx, groupID, period)
 	if err != nil {
 		return SeasonReport{}, err
 	}
 
-	season, err := s.resolveSeason(ctx, requestedSeason, allSeasons, gradedSeasons)
-	if err != nil {
-		return SeasonReport{}, err
-	}
-
-	slips, err := s.store.GradedSlipsForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return SeasonReport{}, err
-	}
-	legs, err := s.store.GradedLegsForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return SeasonReport{}, err
-	}
-	users, err := s.store.RecordUsersForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return SeasonReport{}, err
-	}
-	wagers, err := s.store.WagersForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return SeasonReport{}, err
-	}
-	votes, err := s.store.VotesForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return SeasonReport{}, err
-	}
-
-	grades := s.loadGrades(ctx, groupID, season)
+	grades := s.loadGradesForPeriod(ctx, groupID, period, slips)
 	recSlips, recLegs := toRecordSlipsAndLegs(slips, legs, grades.Legs, votes)
-	book := buildRecordBook(season, recSlips, recLegs, users, wagers)
+	book := buildRecordBook(period.Season, recSlips, recLegs, users, wagers)
 	transparency := BuildTransparency(recSlips, recLegs, grades)
 
 	slipEntries, memberBets := buildSeasonEntries(slips, legs, recLegs, grades, votes)
 	return SeasonReport{
-		Season:       season,
+		Period:       period,
 		AllSeasons:   allSeasons,
 		Users:        users,
 		Book:         book,
@@ -157,47 +144,38 @@ func (s *Service) LoadSeason(ctx context.Context, groupID int64, requestedSeason
 	}, nil
 }
 
-// LoadVersusSeason resolves the target season and loads a group's Versus
-// Record Book and per-member Versus match history.
+// LoadVersusSeason loads a group's Versus Record Book and per-member Versus
+// match history for period.
 func (s *Service) LoadVersusSeason(
 	ctx context.Context,
 	groupID int64,
-	requestedSeason int,
+	period Period,
 ) (VersusSeasonReport, error) {
 	allSeasons, err := s.store.VersusSeasonsForGroup(ctx, groupID)
 	if err != nil {
 		return VersusSeasonReport{}, err
 	}
-	gradedSeasons, err := s.store.GradedVersusSeasonsForGroup(ctx, groupID)
+
+	slipsList, err := s.store.GradedVersusSlipsForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	legs, err := s.store.GradedVersusLegsForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	users, err := s.store.VersusRecordUsersForGroupPeriod(ctx, groupID, period)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
+	wagers, err := s.store.VersusWagersForGroupPeriod(ctx, groupID, period)
 	if err != nil {
 		return VersusSeasonReport{}, err
 	}
 
-	season, err := s.resolveSeason(ctx, requestedSeason, allSeasons, gradedSeasons)
-	if err != nil {
-		return VersusSeasonReport{}, err
-	}
-
-	slipsList, err := s.store.GradedVersusSlipsForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return VersusSeasonReport{}, err
-	}
-	legs, err := s.store.GradedVersusLegsForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return VersusSeasonReport{}, err
-	}
-	users, err := s.store.VersusRecordUsersForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return VersusSeasonReport{}, err
-	}
-	wagers, err := s.store.VersusWagersForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return VersusSeasonReport{}, err
-	}
-
-	book, memberMatches := BuildVersus(season, slipsList, legs, users, wagers)
+	book, memberMatches := BuildVersus(period.Season, slipsList, legs, users, wagers)
 	return VersusSeasonReport{
-		Season:        season,
+		Period:        period,
 		AllSeasons:    allSeasons,
 		Users:         users,
 		Book:          book,
@@ -206,28 +184,23 @@ func (s *Service) LoadVersusSeason(
 	}, nil
 }
 
-// LoadPickEmSeason resolves the target season and loads a group's Pick-Em
-// Record Book using a single batched user query.
+// LoadPickEmSeason loads a group's Pick-Em Record Book for period using a
+// single batched user query.
 func (s *Service) LoadPickEmSeason(
 	ctx context.Context,
 	groupID int64,
-	requestedSeason int,
+	period Period,
 ) (PickEmSeasonReport, error) {
 	allSeasons, err := s.store.PickEmSeasonsForGroup(ctx, groupID)
 	if err != nil {
 		return PickEmSeasonReport{}, err
 	}
 
-	season, err := s.resolveSeason(ctx, requestedSeason, allSeasons, allSeasons)
+	picks, err := s.store.PickEmPicksForGroupPeriod(ctx, groupID, period)
 	if err != nil {
 		return PickEmSeasonReport{}, err
 	}
-
-	picks, err := s.store.PickEmPicksForGroupSeason(ctx, groupID, season)
-	if err != nil {
-		return PickEmSeasonReport{}, err
-	}
-	users, err := s.store.PickEmUsersForGroupSeason(ctx, groupID, season)
+	users, err := s.store.PickEmUsersForGroupPeriod(ctx, groupID, period)
 	if err != nil {
 		return PickEmSeasonReport{}, err
 	}
@@ -263,10 +236,10 @@ func (s *Service) LoadPickEmSeason(
 	}
 
 	return PickEmSeasonReport{
-		Season:     season,
+		Period:     period,
 		AllSeasons: allSeasons,
 		Users:      users,
-		Record:     pickem.BuildRecord(season, picks, games, pickEmMembers),
+		Record:     pickem.BuildRecord(period.Season, picks, games, pickEmMembers),
 		usersByID:  indexUsers(users),
 	}, nil
 }
@@ -451,29 +424,44 @@ func (s *Service) SlipProcessOutcome(ctx context.Context, slip db.Slip) (analyze
 	return analyzer.ClassifyProcessResult(grade, slip.Result), nil
 }
 
-func (s *Service) resolveSeason(
+func (s *Service) loadGradesForPeriod(
 	ctx context.Context,
-	requestedSeason int,
-	allSeasons []int,
-	gradedSeasons []int,
-) (int, error) {
-	if requestedSeason > 0 {
-		return requestedSeason, nil
+	groupID int64,
+	period Period,
+	slips []db.GradedSlip,
+) replay.RecordGrades {
+	if !period.IsAllTime() {
+		return s.loadGrades(ctx, groupID, period.Season)
 	}
-	if len(gradedSeasons) > 0 {
-		return gradedSeasons[0], nil
+	if s.cache == nil || groupID <= 0 || len(slips) == 0 {
+		return replay.RecordGrades{}
 	}
-	if len(allSeasons) > 0 {
-		return allSeasons[0], nil
-	}
-	week, err := s.store.LatestWeek(ctx)
-	if err != nil {
-		if errors.Is(err, db.ErrWeekNotFound) {
-			return s.now().Year(), nil
+
+	seen := make(map[int]struct{})
+	seasons := make([]int, 0)
+	for _, gs := range slips {
+		if _, ok := seen[gs.Week.Season]; ok {
+			continue
 		}
-		return 0, err
+		seen[gs.Week.Season] = struct{}{}
+		seasons = append(seasons, gs.Week.Season)
 	}
-	return week.Season, nil
+	slices.Sort(seasons)
+
+	merged := replay.RecordGrades{
+		Slips:         make(map[int64]string),
+		Legs:          make(map[int64]string),
+		SlipSummaries: make(map[int64]replay.SlipReviewSummary),
+		LegSummaries:  make(map[int64]replay.LegReviewSummary),
+	}
+	for _, season := range seasons {
+		grades := s.loadGrades(ctx, groupID, season)
+		maps.Copy(merged.Slips, grades.Slips)
+		maps.Copy(merged.Legs, grades.Legs)
+		maps.Copy(merged.SlipSummaries, grades.SlipSummaries)
+		maps.Copy(merged.LegSummaries, grades.LegSummaries)
+	}
+	return merged
 }
 
 func (s *Service) loadGrades(ctx context.Context, groupID int64, season int) replay.RecordGrades {

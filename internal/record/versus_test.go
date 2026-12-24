@@ -226,11 +226,9 @@ func TestServiceIsolatesCoOpAndVersusRecordBooks(t *testing.T) {
 		require.NoError(t, store.SetSlipGrade(ctx, vSlip.ID, parlay.Lost, db.SlipGraded))
 	}
 
-	svc := record.New(store, nil, zerolog.Nop(), func() time.Time {
-		return time.Date(2025, 9, 8, 12, 0, 0, 0, time.UTC)
-	})
+	svc := record.New(store, nil, zerolog.Nop())
 
-	coopReport, err := svc.LoadSeason(ctx, group.ID, 2025)
+	coopReport, err := svc.LoadSeason(ctx, group.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
 	assert.Equal(t, 1, coopReport.Book.TotalSlips)
 	assert.Equal(t, 1, coopReport.Book.Wins)
@@ -240,9 +238,9 @@ func TestServiceIsolatesCoOpAndVersusRecordBooks(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, nudge)
 
-	versusReport, err := svc.LoadVersusSeason(ctx, group.ID, 2025)
+	versusReport, err := svc.LoadVersusSeason(ctx, group.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
-	assert.Equal(t, 2025, versusReport.Season)
+	assert.Equal(t, 2025, versusReport.Period.Season)
 	assert.Equal(t, 3, versusReport.Book.TotalMatches)
 	assert.Equal(t, 0, versusReport.Book.GroupBeatsHouse)
 	assert.Equal(t, 3, versusReport.Book.HouseWins)

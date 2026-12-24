@@ -30,7 +30,16 @@ func TestRecordBookEmptyStateAndInvalidSeason(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, "Record Book")
-	assert.Contains(t, body, "No graded slips yet for the 2026 season.")
+	assert.Contains(t, body, "All time")
+	assert.Contains(t, body, "No graded slips yet.")
+
+	named := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		named,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?season=2026", nil),
+	)
+	require.Equal(t, http.StatusOK, named.Code)
+	assert.Contains(t, html.UnescapeString(named.Body.String()), "No graded slips yet for the 2026 season.")
 
 	bad := httptest.NewRecorder()
 	f.handler.ServeHTTP(bad, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?season=abc", nil))
@@ -101,9 +110,9 @@ func TestRecordBookSeasonSelectionLeaderboardAndGroupIsolation(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, f.store.SetSlipGrade(ctx, otherSlip.ID, parlay.Won, db.SlipGraded))
 
-	// Default /record should pick 2025 because 2026 only has an OPEN slip (f.slip).
+	// Named 2025 season shows its graded slips; 2026 only has an OPEN slip.
 	rec := httptest.NewRecorder()
-	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record", nil))
+	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := html.UnescapeString(rec.Body.String())
 
@@ -684,7 +693,10 @@ func TestRecordBookPickEmEmptyStateAndInvalidSeason(t *testing.T) {
 	f := newSlipFixture(t, 2)
 
 	rec := httptest.NewRecorder()
-	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=pickem", nil))
+	f.handler.ServeHTTP(
+		rec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=pickem&season=2026", nil),
+	)
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, `data-record-mode-toggle`)
@@ -882,7 +894,10 @@ func TestRecordBookVersusEmptyStateAndInvalidSeason(t *testing.T) {
 	f := newSlipFixture(t, 2)
 
 	rec := httptest.NewRecorder()
-	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=versus", nil))
+	f.handler.ServeHTTP(
+		rec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record?mode=versus&season=2026", nil),
+	)
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, `data-record-mode-toggle`)

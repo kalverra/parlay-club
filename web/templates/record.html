@@ -5,7 +5,7 @@
       <h1 class="text-xl font-semibold">Record Book</h1>
       {{if .HasGroup}}
         <p class="text-sm text-page-muted">
-          {{.GroupName}} &middot; {{.Season}} season
+          {{.GroupName}} &middot; {{if .Period.IsAllTime}}All time{{else}}{{.Period.Season}} season{{end}}
         </p>
       {{end}}
     </div>
@@ -22,7 +22,7 @@
           class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink focus:border-accent focus:outline-none"
         >
           {{range .Seasons}}
-            <option value="{{.Year}}"{{if .Current}} selected{{end}}>{{.Year}} Season</option>
+            <option value="{{if gt .Year 0}}{{.Year}}{{end}}"{{if .Current}} selected{{end}}>{{if gt .Year 0}}{{.Year}} Season{{else}}All time{{end}}</option>
           {{end}}
         </select>
         <noscript>
@@ -46,17 +46,17 @@
         data-record-mode-toggle
       >
         <a
-          href="/record{{if gt .Season 0}}?season={{.Season}}{{end}}"
+          href="{{.CoOpHref}}"
           class="rounded-md px-3 py-1.5 transition {{if and (not .IsVersus) (not .IsPickEm)}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
           {{if and (not .IsVersus) (not .IsPickEm)}}aria-current="true"{{end}}
         >Co-Op</a>
         <a
-          href="/record?mode=versus{{if gt .Season 0}}&season={{.Season}}{{end}}"
+          href="{{.VersusHref}}"
           class="rounded-md px-3 py-1.5 transition {{if .IsVersus}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
           {{if .IsVersus}}aria-current="true"{{end}}
         >Versus</a>
         <a
-          href="/record?mode=pickem{{if gt .Season 0}}&season={{.Season}}{{end}}"
+          href="{{.PickEmHref}}"
           class="rounded-md px-3 py-1.5 transition {{if .IsPickEm}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
           {{if .IsPickEm}}aria-current="true"{{end}}
         >Pick-Em</a>
@@ -81,7 +81,7 @@
   {{else if .IsVersus}}
     {{if not .HasVersus}}
       <div class="ui-card border-dashed p-4 text-sm text-ink-muted space-y-2">
-        <p>No graded Versus matches yet for the {{.Season}} season. Once a Versus slip finishes grading, standings and House results will show up here.</p>
+        <p>No graded Versus matches yet{{if not .Period.IsAllTime}} for the {{.Period.Season}} season{{end}}. Once a Versus slip finishes grading, standings and House results will show up here.</p>
         <a
           href="/slips/new"
           class="inline-flex rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
@@ -147,7 +147,7 @@
           <div class="space-y-3 sm:hidden">
             {{range .Versus.Leaderboard}}
               <a
-                href="/record/members/{{.UserID}}?mode=versus&season={{$.Season}}"
+                href="{{.Href}}"
                 class="ui-card block p-4 space-y-3 transition hover:border-line-strong hover:bg-surface-2"
               >
                 <div class="flex items-center justify-between gap-2">
@@ -208,7 +208,7 @@
                   <tr>
                     <td class="px-4 py-3">
                       <a
-                        href="/record/members/{{.UserID}}?mode=versus&season={{$.Season}}"
+                        href="{{.Href}}"
                         class="flex items-center gap-2.5 min-w-0 group"
                       >
                         {{template "avatar" .Avatar}}
@@ -276,7 +276,7 @@
   {{else if .IsPickEm}}
     {{if not .HasPickEm}}
       <div class="ui-card border-dashed p-4 text-sm text-ink-muted space-y-2">
-        <p>No graded Pick-Em picks yet for the {{.Season}} season. Once games go final, standings and streaks will show up here.</p>
+        <p>No graded Pick-Em picks yet{{if not .Period.IsAllTime}} for the {{.Period.Season}} season{{end}}. Once games go final, standings and streaks will show up here.</p>
         <a
           href="/pickem"
           class="inline-flex rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
@@ -339,7 +339,7 @@
         <div class="space-y-3 sm:hidden">
           {{range .PickEm.Leaderboard}}
             <a
-              href="/record/members/{{.UserID}}?mode=pickem&season={{$.Season}}"
+              href="{{.Href}}"
               class="ui-card block p-4 space-y-3 transition hover:border-line-strong hover:bg-surface-2"
             >
               <div class="flex items-center justify-between gap-2">
@@ -388,7 +388,7 @@
                 <tr>
                   <td class="px-4 py-3">
                     <a
-                      href="/record/members/{{.UserID}}?mode=pickem&season={{$.Season}}"
+                      href="{{.Href}}"
                       class="flex items-center gap-2.5 min-w-0 group"
                     >
                       {{template "avatar" .Avatar}}
@@ -429,7 +429,7 @@
                 <div class="flex flex-wrap gap-1.5">
                   {{range .Members}}
                     <a
-                      href="/record/members/{{.UserID}}?mode=pickem&season={{$.Season}}"
+                      href="{{.Href}}"
                       class="rounded-full border px-2 py-0.5 text-xs transition {{if .TopPicker}}border-positive bg-positive-soft text-positive-ink font-medium{{else}}border-line bg-surface-2 text-ink-muted hover:border-line-strong hover:text-ink{{end}}"
                     >
                       {{.Name}} <span class="font-mono tabular-nums">{{.Record}}</span>
@@ -444,7 +444,7 @@
     {{end}}
   {{else if not .HasSlips}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-      No graded slips yet for the {{.Season}} season. Once a slip finishes grading, your group&rsquo;s record and leaderboard will show up here.
+      No graded slips yet{{if not .Period.IsAllTime}} for the {{.Period.Season}} season{{end}}. Once a slip finishes grading, your group&rsquo;s record and leaderboard will show up here.
     </p>
   {{else}}
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -572,7 +572,7 @@
             <div class="ui-card p-4 space-y-3">
               <div class="space-y-2">
                 <a
-                  href="/record/members/{{.UserID}}?season={{$.Season}}"
+                  href="{{.Href}}"
                   class="flex items-center gap-2.5 min-w-0 group"
                 >
                   {{template "avatar" .Avatar}}
@@ -639,7 +639,7 @@
                   <td class="px-4 py-3">
                     <div class="flex flex-wrap items-center gap-2.5">
                       <a
-                        href="/record/members/{{.UserID}}?season={{$.Season}}"
+                        href="{{.Href}}"
                         class="flex items-center gap-2.5 min-w-0 group"
                       >
                         {{template "avatar" .Avatar}}

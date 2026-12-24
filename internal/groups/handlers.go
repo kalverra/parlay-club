@@ -11,6 +11,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/record"
 	webui "github.com/kalverra/parlay-club/internal/web"
 )
 
@@ -209,7 +210,7 @@ func recordLanding(query url.Values) string {
 			season = parsed
 		}
 	}
-	return webui.RecordBookHref(query.Get("mode"), season)
+	return webui.RecordBookHref(query.Get("mode"), record.Period{Season: season})
 }
 
 // resetInvite replaces one group's invite token, which kills the old link.

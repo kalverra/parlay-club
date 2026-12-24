@@ -62,6 +62,7 @@ type ChartPoint struct {
 	Href     string // optional drill-down link, e.g. "/slips/42"
 	LabelDX  float64
 	LabelDY  float64
+	Marked   bool // whether the chart draws and makes this point tappable
 }
 
 // CurveChart holds pure SVG path geometry and point metadata for a chronological
@@ -119,6 +120,7 @@ type chartCoord struct {
 // Exactly one slice matching Mode ("parlays", "versus", or "pickem") is used.
 type MemberTrendInput struct {
 	Mode          string
+	Period        Period
 	CoOpBets      []MemberBet
 	VersusMatches []VersusMemberMatch
 	PickEmWeeks   []pickem.MemberWeekHistory
@@ -127,7 +129,7 @@ type MemberTrendInput struct {
 // BuildUnitsCurve builds the Co-Op season cumulative Units P/L curve from
 // settled slips (WON, LOST, PUSH). Returns Show: false when fewer than 2
 // settled slips exist.
-func BuildUnitsCurve(entries []SlipEntry) CurveChart {
+func BuildUnitsCurve(entries []SlipEntry, period Period) CurveChart {
 	settled := filterAndSortSlipEntries(entries)
 	if len(settled) < 2 {
 		return CurveChart{}
@@ -146,7 +148,7 @@ func BuildUnitsCurve(entries []SlipEntry) CurveChart {
 
 		points[i] = ChartPoint{
 			Tone:     processOutcomeTone(e.ProcessOutcome.Key),
-			Title:    formatWeekAndName(e.Week, e.Slip.Name, e.Slip.ID),
+			Title:    formatWeekAndName(e.Week, e.Slip.Name, e.Slip.ID, period),
 			Subtitle: unitsCurveSubtitle(e, cum),
 			Href:     fmt.Sprintf("/slips/%d", e.Slip.ID),
 		}
@@ -158,8 +160,8 @@ func BuildUnitsCurve(entries []SlipEntry) CurveChart {
 		domMin, domMax,
 		0,
 		formatChartUnits(domMin), formatChartUnits(domMax),
-		shortWeekLabel(settled[0].Week),
-		shortWeekLabel(settled[len(settled)-1].Week),
+		shortWeekLabelFor(settled[0].Week, period),
+		shortWeekLabelFor(settled[len(settled)-1].Week, period),
 		points,
 	)
 }
@@ -167,7 +169,7 @@ func BuildUnitsCurve(entries []SlipEntry) CurveChart {
 // BuildVersusTrend builds the cumulative Club-vs-House score curve from graded
 // Versus matches (+1 when at least one member cashes, -1 when The House wins).
 // Returns Show: false when fewer than 2 graded Versus matches exist.
-func BuildVersusTrend(entries []VersusSlipEntry) CurveChart {
+func BuildVersusTrend(entries []VersusSlipEntry, period Period) CurveChart {
 	sorted := sortVersusSlipEntries(entries)
 	if len(sorted) < 2 {
 		return CurveChart{}
@@ -196,7 +198,7 @@ func BuildVersusTrend(entries []VersusSlipEntry) CurveChart {
 
 		points[i] = ChartPoint{
 			Tone:     tone,
-			Title:    versusChartTitle(e),
+			Title:    versusChartTitle(e, period),
 			Subtitle: versusTrendSubtitle(e, int(math.Round(cum))),
 			Href:     fmt.Sprintf("/slips/%d", e.Slip.ID),
 		}
@@ -209,8 +211,8 @@ func BuildVersusTrend(entries []VersusSlipEntry) CurveChart {
 		0,
 		formatChartScore(int(math.Round(domMin))),
 		formatChartScore(int(math.Round(domMax))),
-		shortWeekLabel(sorted[0].Week),
-		shortWeekLabel(sorted[len(sorted)-1].Week),
+		shortWeekLabelFor(sorted[0].Week, period),
+		shortWeekLabelFor(sorted[len(sorted)-1].Week, period),
 		points,
 	)
 }
@@ -218,7 +220,7 @@ func BuildVersusTrend(entries []VersusSlipEntry) CurveChart {
 // BuildPickEmTrend builds the weekly group Win % trend curve (0-100%) with a
 // dashed 50% reference line. Returns Show: false when fewer than 2 graded weeks
 // exist.
-func BuildPickEmTrend(weeks []pickem.WeekRow) CurveChart {
+func BuildPickEmTrend(weeks []pickem.WeekRow, period Period) CurveChart {
 	graded := make([]pickem.WeekRow, 0, len(weeks))
 	for _, w := range weeks {
 		if w.Totals.WinPct == nil {
@@ -241,7 +243,9 @@ func BuildPickEmTrend(weeks []pickem.WeekRow) CurveChart {
 		values[i] = pct
 		title := strings.TrimSpace(w.Label)
 		if title == "" {
-			title = weekLabel(w.Week)
+			title = weekLabelFor(w.Week, period)
+		} else {
+			title = withPeriodWeek(w.Week, title, period)
 		}
 		points[i] = ChartPoint{
 			Tone:     pctTone(pct),
@@ -255,8 +259,8 @@ func BuildPickEmTrend(weeks []pickem.WeekRow) CurveChart {
 		0, 100,
 		50,
 		"0%", "100%",
-		shortPickEmWeekLabel(graded[0].Week, graded[0].Label),
-		shortPickEmWeekLabel(graded[len(graded)-1].Week, graded[len(graded)-1].Label),
+		shortPickEmWeekLabel(graded[0].Week, graded[0].Label, period),
+		shortPickEmWeekLabel(graded[len(graded)-1].Week, graded[len(graded)-1].Label, period),
 		points,
 	)
 }
@@ -267,17 +271,17 @@ func BuildPickEmTrend(weeks []pickem.WeekRow) CurveChart {
 func BuildMemberTrend(in MemberTrendInput) CurveChart {
 	switch in.Mode {
 	case "parlays":
-		return buildMemberCoOpTrend(in.CoOpBets)
+		return buildMemberCoOpTrend(in.CoOpBets, in.Period)
 	case "versus":
-		return buildMemberVersusTrend(in.VersusMatches)
+		return buildMemberVersusTrend(in.VersusMatches, in.Period)
 	case "pickem":
-		return buildMemberPickEmTrend(in.PickEmWeeks)
+		return buildMemberPickEmTrend(in.PickEmWeeks, in.Period)
 	default:
 		return CurveChart{}
 	}
 }
 
-func buildMemberCoOpTrend(bets []MemberBet) CurveChart {
+func buildMemberCoOpTrend(bets []MemberBet, period Period) CurveChart {
 	decided := make([]MemberBet, 0, len(bets))
 	for _, b := range bets {
 		if b.Leg.Result != parlay.Won && b.Leg.Result != parlay.Lost {
@@ -320,7 +324,7 @@ func buildMemberCoOpTrend(bets []MemberBet) CurveChart {
 		}
 		points[i] = ChartPoint{
 			Tone:     tone,
-			Title:    memberBetChartTitle(b),
+			Title:    memberBetChartTitle(b, period),
 			Subtitle: memberBetSubtitle(b, delta, cum),
 			Href:     fmt.Sprintf("/slips/%d", b.Slip.ID),
 		}
@@ -332,13 +336,13 @@ func buildMemberCoOpTrend(bets []MemberBet) CurveChart {
 		domMin, domMax,
 		0,
 		formatChartUnits(domMin), formatChartUnits(domMax),
-		shortWeekLabel(decided[0].Week),
-		shortWeekLabel(decided[len(decided)-1].Week),
+		shortWeekLabelFor(decided[0].Week, period),
+		shortWeekLabelFor(decided[len(decided)-1].Week, period),
 		points,
 	)
 }
 
-func buildMemberVersusTrend(matches []VersusMemberMatch) CurveChart {
+func buildMemberVersusTrend(matches []VersusMemberMatch, period Period) CurveChart {
 	if len(matches) < 2 {
 		return CurveChart{}
 	}
@@ -376,7 +380,7 @@ func buildMemberVersusTrend(matches []VersusMemberMatch) CurveChart {
 		}
 		points[i] = ChartPoint{
 			Tone:     tone,
-			Title:    versusMatchChartTitle(m),
+			Title:    versusMatchChartTitle(m, period),
 			Subtitle: versusMatchSubtitle(m, delta, cum),
 			Href:     fmt.Sprintf("/slips/%d", m.Slip.ID),
 		}
@@ -388,13 +392,13 @@ func buildMemberVersusTrend(matches []VersusMemberMatch) CurveChart {
 		domMin, domMax,
 		0,
 		formatChartUnits(domMin), formatChartUnits(domMax),
-		shortWeekLabel(sorted[0].Week),
-		shortWeekLabel(sorted[len(sorted)-1].Week),
+		shortWeekLabelFor(sorted[0].Week, period),
+		shortWeekLabelFor(sorted[len(sorted)-1].Week, period),
 		points,
 	)
 }
 
-func buildMemberPickEmTrend(weeks []pickem.MemberWeekHistory) CurveChart {
+func buildMemberPickEmTrend(weeks []pickem.MemberWeekHistory, period Period) CurveChart {
 	graded := make([]pickem.MemberWeekHistory, 0, len(weeks))
 	for _, w := range weeks {
 		if w.Totals.WinPct == nil {
@@ -417,7 +421,9 @@ func buildMemberPickEmTrend(weeks []pickem.MemberWeekHistory) CurveChart {
 		values[i] = pct
 		title := strings.TrimSpace(w.Label)
 		if title == "" {
-			title = weekLabel(w.Week)
+			title = weekLabelFor(w.Week, period)
+		} else {
+			title = withPeriodWeek(w.Week, title, period)
 		}
 		points[i] = ChartPoint{
 			Tone:     pctTone(pct),
@@ -431,8 +437,8 @@ func buildMemberPickEmTrend(weeks []pickem.MemberWeekHistory) CurveChart {
 		0, 100,
 		50,
 		"0%", "100%",
-		shortPickEmWeekLabel(graded[0].Week, graded[0].Label),
-		shortPickEmWeekLabel(graded[len(graded)-1].Week, graded[len(graded)-1].Label),
+		shortPickEmWeekLabel(graded[0].Week, graded[0].Label, period),
+		shortPickEmWeekLabel(graded[len(graded)-1].Week, graded[len(graded)-1].Label, period),
 		points,
 	)
 }
@@ -478,6 +484,7 @@ func buildCurveChart(
 		points[i].X = roundCoord(x)
 		points[i].Y = roundCoord(y)
 	}
+	markCurvePoints(points, values)
 
 	return CurveChart{
 		Show:        true,
@@ -497,7 +504,7 @@ func buildCurveChart(
 // BuildProcessMatrix builds the 2x2 Process vs. Outcome scatter from
 // replay-graded decided (WON or LOST) Co-Op slips. Returns Show: false when
 // fewer than 2 qualifying slips exist.
-func BuildProcessMatrix(entries []SlipEntry) MatrixChart {
+func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 	type matrixItem struct {
 		entry   SlipEntry
 		score   float64
@@ -604,7 +611,7 @@ func BuildProcessMatrix(entries []SlipEntry) MatrixChart {
 			X:        roundCoord(pos.x),
 			Y:        roundCoord(pos.y),
 			Tone:     processOutcomeTone(it.outcome.Key),
-			Title:    formatWeekAndName(it.entry.Week, it.entry.Slip.Name, it.entry.Slip.ID),
+			Title:    formatWeekAndName(it.entry.Week, it.entry.Slip.Name, it.entry.Slip.ID, period),
 			Subtitle: matrixSubtitle(it.entry, int(math.Round(it.score)), it.outcome),
 			Href:     fmt.Sprintf("/slips/%d", it.entry.Slip.ID),
 		})
@@ -616,7 +623,7 @@ func BuildProcessMatrix(entries []SlipEntry) MatrixChart {
 // BuildSkillChalkScatter builds the Skill vs. Chalk scatter chart for qualified
 // members (HitPct != nil && ImpliedLift != nil). Returns Show: false when fewer
 // than 2 qualified members exist.
-func BuildSkillChalkScatter(rows []MemberRow, season int) ScatterChart {
+func BuildSkillChalkScatter(rows []MemberRow, period Period) ScatterChart {
 	type scatterItem struct {
 		row         MemberRow
 		meanImplied float64
@@ -682,8 +689,8 @@ func BuildSkillChalkScatter(rows []MemberRow, season int) ScatterChart {
 		}
 
 		href := fmt.Sprintf("/record/members/%d", it.row.UserID)
-		if season > 0 {
-			href = fmt.Sprintf("%s?season=%d", href, season)
+		if period.Season > 0 {
+			href = fmt.Sprintf("%s?season=%d", href, period.Season)
 		}
 
 		points[i] = ChartPoint{
@@ -766,16 +773,16 @@ func formatChartScore(v int) string {
 	return fmt.Sprintf("%+d", v)
 }
 
-func versusChartTitle(e VersusSlipEntry) string {
-	return formatWeekAndName(e.Week, e.Slip.Name, e.Slip.ID)
+func versusChartTitle(e VersusSlipEntry, period Period) string {
+	return formatWeekAndName(e.Week, e.Slip.Name, e.Slip.ID, period)
 }
 
-func versusMatchChartTitle(m VersusMemberMatch) string {
-	return formatWeekAndName(m.Week, m.Slip.Name, m.Slip.ID)
+func versusMatchChartTitle(m VersusMemberMatch, period Period) string {
+	return formatWeekAndName(m.Week, m.Slip.Name, m.Slip.ID, period)
 }
 
-func memberBetChartTitle(b MemberBet) string {
-	wk := weekLabel(b.Week)
+func memberBetChartTitle(b MemberBet, period Period) string {
+	wk := weekLabelFor(b.Week, period)
 	sel := strings.TrimSpace(b.Leg.Selection)
 	if wk != "" && sel != "" {
 		return wk + " · " + sel
@@ -783,11 +790,11 @@ func memberBetChartTitle(b MemberBet) string {
 	if sel != "" {
 		return sel
 	}
-	return formatWeekAndName(b.Week, b.Slip.Name, b.Slip.ID)
+	return formatWeekAndName(b.Week, b.Slip.Name, b.Slip.ID, period)
 }
 
-func formatWeekAndName(w db.Week, name string, id int64) string {
-	wk := weekLabel(w)
+func formatWeekAndName(w db.Week, name string, id int64, period Period) string {
+	wk := weekLabelFor(w, period)
 	trimmed := strings.TrimSpace(name)
 	if wk != "" && trimmed != "" {
 		return wk + " · " + trimmed
@@ -867,11 +874,15 @@ func pickEmWeekSubtitle(pct float64, t pickem.Totals, topPickers []string) strin
 	return strings.Join(parts, " · ")
 }
 
-func shortPickEmWeekLabel(w db.Week, label string) string {
+func shortPickEmWeekLabel(w db.Week, label string, period Period) string {
 	if s := shortWeekLabel(w); s != "" && w.SeasonType == 2 {
-		return s
+		return shortWeekLabelFor(w, period)
 	}
-	return strings.TrimSpace(label)
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return ""
+	}
+	return withPeriodWeek(w, label, period)
 }
 
 func filterAndSortSlipEntries(entries []SlipEntry) []SlipEntry {
@@ -1083,6 +1094,55 @@ func shortWeekLabel(w db.Week) string {
 		return fmt.Sprintf("Wk %d", w.WeekNum)
 	}
 	return ""
+}
+
+func weekLabelFor(w db.Week, period Period) string {
+	if w.SeasonType == 2 {
+		return withPeriodWeek(w, pickem.WeekLabel(w), period)
+	}
+	return withPeriodWeek(w, weekLabel(w), period)
+}
+
+func shortWeekLabelFor(w db.Week, period Period) string {
+	label := shortWeekLabel(w)
+	if label == "" {
+		return ""
+	}
+	if period.IsAllTime() && w.Season > 0 {
+		return fmt.Sprintf("%d %s", w.Season, label)
+	}
+	return label
+}
+
+func withPeriodWeek(w db.Week, label string, period Period) string {
+	if label == "" || !period.IsAllTime() || w.Season <= 0 {
+		return label
+	}
+	return fmt.Sprintf("%d · %s", w.Season, label)
+}
+
+// markCurvePoints keeps every point tappable on short charts. On long
+// all-time curves, only the high, the low, and the latest point stay marked so
+// the full line draws without hundreds of overlapping targets.
+func markCurvePoints(points []ChartPoint, values []float64) {
+	if len(points) <= 40 {
+		for i := range points {
+			points[i].Marked = true
+		}
+		return
+	}
+	high, low := 0, 0
+	for i, v := range values {
+		if v > values[high] {
+			high = i
+		}
+		if v < values[low] {
+			low = i
+		}
+	}
+	points[high].Marked = true
+	points[low].Marked = true
+	points[len(points)-1].Marked = true
 }
 
 func formatChartUnits(v float64) string {
