@@ -290,14 +290,17 @@ func RevealTime(slip db.Slip, games []db.Game) (time.Time, bool) {
 	return FirstKickoff(slip, games)
 }
 
+// revealPending reports whether slip is an open Versus slip whose entries are
+// still hidden until reveal.
+func revealPending(slip db.Slip) bool {
+	return slip.Mode.IsVersus() && slip.Status == db.SlipOpen
+}
+
 // IsVersusRevealed reports whether all Versus entries on slip are visible.
 // Non-Versus slips are always revealed. A Versus slip reveals once its status
 // leaves OPEN or once its scoped FirstKickoff has arrived.
 func IsVersusRevealed(slip db.Slip, games []db.Game, now time.Time) bool {
-	if !slip.Mode.IsVersus() {
-		return true
-	}
-	if slip.Status != db.SlipOpen {
+	if !revealPending(slip) {
 		return true
 	}
 	first, ok := RevealTime(slip, games)

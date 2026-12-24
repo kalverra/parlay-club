@@ -690,6 +690,20 @@ func TestViewLoadsPinQueries(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, visible)
 		assert.Equal(t, 1, store.gamesForWeekCalls)
+
+		otherSlipLeg := viewLeg(103, 43, 1, "g1")
+		otherStore := newStore()
+		visible, err = slips.LegVisible(t.Context(), otherStore, hidden, otherSlipLeg, 1, viewBeforeReveal)
+		require.NoError(t, err)
+		assert.False(t, visible, "a leg from another slip is never visible, even to its owner")
+		assert.Zero(t, otherStore.gamesForWeekCalls)
+
+		noGamesStore := newStore()
+		delete(noGamesStore.gamesByWeek, 10)
+		visible, err = slips.LegVisible(t.Context(), noGamesStore, hidden, leg, 2, viewBeforeReveal)
+		require.NoError(t, err)
+		assert.False(t, visible, "an open Versus slip with no week games stays hidden")
+		assert.Equal(t, 1, noGamesStore.gamesForWeekCalls)
 	})
 }
 

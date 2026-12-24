@@ -75,7 +75,7 @@ func LegVisible(
 	if leg.SlipID != slip.ID {
 		return false, nil
 	}
-	if !slip.Mode.IsVersus() || slip.Status != db.SlipOpen {
+	if !revealPending(slip) {
 		return true, nil
 	}
 	if viewerID > 0 && leg.UserID == viewerID {
@@ -130,7 +130,7 @@ func gamesRequested(g GameLoad, slip db.Slip, legCount int) bool {
 	case GamesAlways:
 		return true
 	case GamesForReveal:
-		return slip.Mode.IsVersus() && slip.Status == db.SlipOpen
+		return revealPending(slip)
 	case GamesWithLegs:
 		return slip.Mode.IsVersus() || (slip.Status == db.SlipOpen && legCount > 0)
 	default:
@@ -211,27 +211,17 @@ func LoadViews(
 	}
 	gamesByWeek := games
 	if gamesByWeek == nil {
-		weekIDs := make([]int64, 0, len(all))
-		seen := make(map[int64]struct{}, len(all))
-		for _, slip := range all {
-			if slip.WeekID <= 0 {
-				continue
-			}
-			if _, ok := seen[slip.WeekID]; ok {
-				continue
-			}
-			seen[slip.WeekID] = struct{}{}
-			weekIDs = append(weekIDs, slip.WeekID)
+		weekIDs := make([]int64, len(all))
+		for i, slip := range all {
+			weekIDs[i] = slip.WeekID
+		}
+		weekGames, err := s.GamesForWeeks(ctx, weekIDs)
+		if err != nil {
+			return nil, fmt.Errorf("load games for %d slips: %w", len(all), err)
 		}
 		gamesByWeek = make(map[int64][]db.Game, len(weekIDs))
-		if len(weekIDs) > 0 {
-			weekGames, err := s.GamesForWeeks(ctx, weekIDs)
-			if err != nil {
-				return nil, fmt.Errorf("load games for %d slips: %w", len(all), err)
-			}
-			for _, game := range weekGames {
-				gamesByWeek[game.WeekID] = append(gamesByWeek[game.WeekID], game)
-			}
+		for _, game := range weekGames {
+			gamesByWeek[game.WeekID] = append(gamesByWeek[game.WeekID], game)
 		}
 	}
 	views := make([]View, 0, len(all))

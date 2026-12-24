@@ -180,3 +180,7 @@ Risk: medium (a guard that misses a case gives false comfort)
 - [ ] Add the route walk and the call guard, and unexport `VisibleLegsForViewer`. Update "Slip modes and Versus slips"
       in `docs/concepts/slips.md`, and add a short "Versus privacy" section with a diagram under Cross-cutting concerns
       in `ARCHITECTURE.md`.
+
+## Reviews
+
+- [x] Phase 1 review: claude@claude-sonnet-5-6

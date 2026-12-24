@@ -4290,16 +4290,12 @@ func (h *slipHandlers) loadLeg(w http.ResponseWriter, r *http.Request, rawID str
 	if !ok {
 		return db.Leg{}, db.User{}, false
 	}
-	if slip.ID != leg.SlipID {
-		http.NotFound(w, r)
-		return db.Leg{}, db.User{}, false
-	}
-	visible, err := slips.LegVisible(r.Context(), h.deps.Store, slip, leg, user.ID, h.deps.now())
+	canSee, err := slips.LegVisible(r.Context(), h.deps.Store, slip, leg, user.ID, h.deps.now())
 	if err != nil {
 		h.serverError(w, err)
 		return db.Leg{}, db.User{}, false
 	}
-	if !visible {
+	if !canSee {
 		http.NotFound(w, r)
 		return db.Leg{}, db.User{}, false
 	}
