@@ -223,6 +223,7 @@ func TestRefreshRouteSitsOutsideAuthAndCSRF(t *testing.T) {
 		passthrough,
 		nil,
 		nil,
+		nil,
 	)
 
 	rec := httptest.NewRecorder()

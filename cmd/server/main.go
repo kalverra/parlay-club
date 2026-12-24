@@ -333,7 +333,7 @@ func run() error {
 
 	handler := web.WithHolidayPreview(appNow, cfg.HolidayPreview)(withPprof(
 		withRequestTiming(logger, !cfg.IsProd())(withGzip(newMux(
-			trackDailyVisitor(logger, appNow, auth.UserFrom)(shell),
+			shell,
 			web.StaticHandler(),
 			web.ScreenshotHandler(store, logger),
 			web.NewShareHandler(deps),
@@ -344,6 +344,7 @@ func run() error {
 			handlers,
 			groupHandlers,
 			scope,
+			trackPageViews(logger, auth.UserFrom),
 			kick,
 			sandboxApp,
 		))),
@@ -606,6 +607,7 @@ func newMux(
 	handlers *auth.Handlers,
 	groupHandlers *groups.Handlers,
 	scope func(http.Handler) http.Handler,
+	pageViews func(http.Handler) http.Handler,
 	kick func(),
 	mountExtra func(*http.ServeMux),
 ) http.Handler {
@@ -634,7 +636,11 @@ func newMux(
 	if mountExtra != nil {
 		mountExtra(app)
 	}
-	mux.Handle("/", handlers.RequireUser(scope(kickOnPage(kick)(web.RecordMuxRoute(app)))))
+	protected := scope(kickOnPage(kick)(web.RecordMuxRoute(app)))
+	if pageViews != nil {
+		protected = pageViews(protected)
+	}
+	mux.Handle("/", handlers.RequireUser(protected))
 
 	csrfProtected := handlers.CSRF(web.RecordMuxRoute(mux))
 	outer := http.NewServeMux()
@@ -982,50 +988,6 @@ func isFullPageGet(r *http.Request) bool {
 		return false
 	}
 	return !strings.HasSuffix(r.URL.Path, "/events")
-}
-
-// trackDailyVisitor logs at most one "daily active user" entry per signed-in
-// user per Eastern calendar day on full-page loads.
-func trackDailyVisitor(
-	logger zerolog.Logger,
-	now func() time.Time,
-	userFrom func(context.Context) (db.User, bool),
-) func(http.Handler) http.Handler {
-	if now == nil {
-		now = time.Now
-	}
-	if userFrom == nil {
-		userFrom = auth.UserFrom
-	}
-	loc, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		loc = time.UTC
-	}
-	var mu sync.Mutex
-	seenDate := make(map[int64]string)
-
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if isFullPageGet(r) {
-				if user, ok := userFrom(r.Context()); ok {
-					today := now().In(loc).Format(time.DateOnly)
-					mu.Lock()
-					prev := seenDate[user.ID]
-					if prev != today {
-						seenDate[user.ID] = today
-					}
-					mu.Unlock()
-					if prev != today {
-						logger.Info().
-							Int64("user_id", user.ID).
-							Str("date", today).
-							Msg("daily active user")
-					}
-				}
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
 }
 
 // newHealthzHandler answers Cloud Run's startup and liveness probes. It pings

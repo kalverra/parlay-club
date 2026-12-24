@@ -224,6 +224,7 @@ func openSandboxApp(t *testing.T) *sandboxApp {
 		groupHandlers,
 		scope,
 		nil,
+		nil,
 		runtime.MountRoutes,
 	)
 
@@ -743,6 +744,7 @@ func TestSandboxResetRecoversTheCurrentSession(t *testing.T) {
 		nil,
 		scope,
 		nil,
+		nil,
 		runtime.MountRoutes,
 	)
 
@@ -1057,6 +1059,7 @@ func TestSandboxControlRoutesStayOffOutsideSandbox(t *testing.T) {
 		handlers,
 		nil,
 		scope,
+		nil,
 		nil,
 		nil,
 	)
@@ -2105,6 +2108,7 @@ func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 		handlers,
 		groupHandlers,
 		scope,
+		nil,
 		nil,
 		nil,
 	)

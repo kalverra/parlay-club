@@ -1,6 +1,6 @@
 ---
 slug: signed-in-engagement
-status: designed
+status: implementing
 created: "2026-12-24"
 summary: Record signed-in screen time and named button taps by account in the app's own logs, and count unique users from those records.
 accepted_by:

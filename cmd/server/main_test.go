@@ -119,6 +119,7 @@ func TestHealthz(t *testing.T) {
 		passthrough,
 		nil,
 		nil,
+		nil,
 	)
 
 	healthy := httptest.NewRecorder()
@@ -163,6 +164,7 @@ func TestMuxProtectsShell(t *testing.T) {
 		passthrough,
 		nil,
 		nil,
+		nil,
 	)
 
 	recorder := httptest.NewRecorder()
@@ -190,6 +192,7 @@ func TestMuxServesStaticWithoutAuth(t *testing.T) {
 		newTestHandlers(),
 		nil,
 		passthrough,
+		nil,
 		nil,
 		nil,
 	)
@@ -220,6 +223,7 @@ func TestMuxServesPWAWithoutAuth(t *testing.T) {
 		newTestHandlers(),
 		nil,
 		passthrough,
+		nil,
 		nil,
 		nil,
 	)
@@ -267,6 +271,7 @@ func TestMuxServesScreenshotsWithoutAuth(t *testing.T) {
 		newTestHandlers(),
 		nil,
 		passthrough,
+		nil,
 		nil,
 		nil,
 	)
@@ -323,6 +328,7 @@ func TestMuxScopesShellToActiveGroup(t *testing.T) {
 		handlers,
 		nil,
 		scope,
+		nil,
 		func() { kicks++ },
 		nil,
 	)
@@ -1098,6 +1104,7 @@ func TestMuxProtectsBugReports(t *testing.T) {
 		passthrough,
 		nil,
 		nil,
+		nil,
 	)
 
 	t.Run("rejects non-HTMX POST", func(t *testing.T) {
@@ -1141,6 +1148,7 @@ func TestMuxProtectsClientTiming(t *testing.T) {
 		newTestHandlers(),
 		nil,
 		passthrough,
+		nil,
 		nil,
 		nil,
 	)
@@ -1204,6 +1212,7 @@ func TestPrefillEndpoint(t *testing.T) {
 			newTestHandlers(),
 			nil,
 			passthrough,
+			nil,
 			nil,
 			nil,
 		)
@@ -1407,6 +1416,7 @@ func TestMuxKickBoundary(t *testing.T) {
 		handlers,
 		nil,
 		scope,
+		nil,
 		func() { kicks++ },
 		nil,
 	)
@@ -1736,45 +1746,6 @@ func TestRequestTimingMiddleware(t *testing.T) {
 	})
 }
 
-func TestTrackDailyVisitor(t *testing.T) {
-	t.Parallel()
-
-	var logs bytes.Buffer
-	logger := zerolog.New(&logs).Level(zerolog.InfoLevel)
-
-	now := time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC)
-	handler := trackDailyVisitor(
-		logger,
-		func() time.Time { return now },
-		func(context.Context) (db.User, bool) { return db.User{ID: 7}, true },
-	)(http.HandlerFunc(
-		func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(http.StatusOK)
-		},
-	))
-
-	// First full-page visit for user 7 logs once.
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, logs.String(), `"message":"daily active user"`)
-	assert.Contains(t, logs.String(), `"user_id":7`)
-
-	// Second full-page visit on the same day does not log again.
-	logs.Reset()
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/1", nil))
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Empty(t, logs.String())
-
-	// Next Eastern calendar day logs again.
-	now = now.Add(24 * time.Hour)
-	rec = httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, logs.String(), `"message":"daily active user"`)
-}
-
 func TestPprofRoutes(t *testing.T) {
 	t.Parallel()
 
@@ -1944,6 +1915,7 @@ func TestMuxServesShareWithoutAuthOrKick(t *testing.T) {
 		authHandlers,
 		nil,
 		scope,
+		nil,
 		func() { kicks.Add(1) },
 		nil,
 	)
@@ -1991,6 +1963,7 @@ func TestMuxServesRobotsWithoutAuth(t *testing.T) {
 		newTestHandlers(),
 		nil,
 		passthrough,
+		nil,
 		nil,
 		nil,
 	)

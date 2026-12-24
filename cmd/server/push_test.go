@@ -42,6 +42,7 @@ func TestMuxProtectsPushRoutes(t *testing.T) {
 		passthrough,
 		nil,
 		nil,
+		nil,
 	)
 
 	signed := httptest.NewRecorder()

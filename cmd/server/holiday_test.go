@@ -95,6 +95,7 @@ func TestHolidayThemeShownOnEveryPage(t *testing.T) {
 		scope,
 		nil,
 		nil,
+		nil,
 	)
 	handler := webui.WithHoliday(clock)(mux)
 
