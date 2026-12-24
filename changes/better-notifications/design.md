@@ -208,7 +208,7 @@ Risk: medium (a mistake could double alerts or leak Versus picks, covered by tab
 
 - [x] Raise the slips-opened event from all three creation paths and send new slip alerts, grouped per group, with tests
       for each path and for two visits at once.
-- [ ] Add the "All picks are in" alert, whose leg it was, the count of legs home, and the one-alert rules, with the full
+- [x] Add the "All picks are in" alert, whose leg it was, the count of legs home, and the one-alert rules, with the full
       recipient table test and an updated events table in `docs/concepts/notifications.md`.
 
 ### Phase 3: Results on time

@@ -199,42 +199,55 @@ so the work survives a client disconnect. Send test sends "Notifications are on 
 devices. Slip events send the same way, described below.
 
 The `push_log` table exists for dedupe: a sender reserves a row before it sends, so a retried event never sends twice.
-Slip grades use it (graded), leg grades use it (leg_graded keyed by `{legID}:{result}`), and reminders use it (reminder
-keyed by `{lead}m` per person per slip), so a moved kickoff, a Cloud Tasks retry, or a repeated auto-grade cannot send a
-duplicate.
+Slip grades use it (graded), leg grades use it (leg_graded keyed by `{legID}:{result}`), new slips use it (new_slip per
+slip), all picks in uses it (all_picks_in per slip), and reminders use it (reminder keyed by `{lead}m` per person per
+slip), so a moved kickoff, a Cloud Tasks retry, or a repeated auto-grade cannot send a duplicate.
 
 ## Slip events
 
 `slips.Service` raises one event after a transaction commits, through a small `Notifier` seam. It sits beside the
 `Publisher` seam that drives live updates ([Slips](slips.md#editing-and-locking)), and `cmd/server` registers it with
 `SetNotifier`. The seam knows nothing about push: it carries the kind, the slip, the actor, plus the event's counts,
-selection, recipients, or graded legs (`legs_added` count and single selection, `slip_changed_after_placed` affected
-member IDs, or `leg_graded` outcomes). `internal/push` implements it and decides who hears about the change.
+selection, recipients, opened slips, or graded legs (`legs_added`/`picks_complete` count and single selection,
+`slip_changed_after_placed` affected member IDs, `leg_graded` outcomes and the slip's new result when it settles the
+slip, or `slips_opened` created slips). `internal/push` implements it and decides who hears about the change.
 
 | Event                       | Alert type | Raised when                                                                    | Goes to                              | Body |
 | --------------------------- | ---------- | ------------------------------------------------------------------------------ | ------------------------------------ | ---- |
-| `legs_added`                | `friend_pick` | `AddLeg`, or an `AddLegs` that inserted at least one leg                     | members but the actor                | "{name} added Bills -3.5" or "{name} added 3 legs" |
+| `slips_opened`              | `new_slip` | a creation path writes one or more slips for a group                           | members but the actor, one alert per group | "{name} started this one. You need 2 legs.", "Picks are open. You need 2 legs.", or "3 slips are open. You need 5 legs." (opens the group week) |
+| `legs_added`                | `friend_pick` | `AddLeg` or `AddLegs` inserts at least one leg without completing the slip  | members but the actor                | "{name} added Bills -3.5" or "{name} added 3 legs" |
+| `picks_complete`            | `ready` / `friend_pick` | the add that gives every member their full quota on a Co-Op slip with more than one member | members but the actor | "All picks are in. Finalize it when you're ready." when `ready` is on; otherwise the pick alert if `friend_pick` is on |
 | `slip_locked`               | `ready`    | `Finalize` moves the slip to LOCKED                                            | members but the actor                | "{name} finalized the slip. Time to place it." |
 | `slip_changed_after_placed` | `ready`    | `AddLeg`, `AddLegs`, `UpdateLeg` (selection), or `DeleteLeg` clears placed marks | affected placed members (minus actor) | "{name} changed a pick after you placed it. Check the slip." |
-| `leg_graded`                | `my_result` / `friend_leg` | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST     | leg owner (`my_result`) and other members (`friend_leg`), minus manual actor | "Your Bills -3.5 hit." / "Sam's Bills -3.5 missed.", or one batch summary per person ("Your 2 legs hit.", "Sam's 2 legs missed.", "Your friends' 2 legs hit, 1 missed.") |
-| `slip_graded`               | `my_result` | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED                    | every member                         | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
+| `leg_graded`                | `my_result` / `friend_leg` | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST, carrying the new slip result when it settles | leg owner (`my_result`) and other members (`friend_leg`), minus manual actor | "Your Bills -3.5 hit. 3 of 5 home." / "Sam's Bills -3.5 missed.", or one summary per person per kind ("Your 2 legs hit. 3 of 5 home.", "Sam's 2 legs missed.", "Your friends' 2 legs hit, 1 missed.") |
+| `slip_graded`               | `my_result` | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED                    | every member but a manual actor      | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back.", plus "Sam's Bills -3.5 hit." when a deciding leg exists |
 
-- Every title is the slip's name, and every tap opens `/slips/{id}`. Leg additions and slip finalizations use tag
-  `slip-{id}` so a burst collapses; post-placed pick changes use `slip-{id}-changed`; a single leg grade uses
-  `slip-{id}-leg-{legID}` (or `slip-{id}-legs` for the owner's batch and `slip-{id}-friends-legs` for a friends' batch);
-  and a slip grade uses `slip-{id}-graded` so a final slip outcome never overwrites a leg result.
-- A leg-grade event gives each person at most one `my_result` summary of their own legs and one `friend_leg` summary of
-  every friend's legs that settled in the batch. A friends' summary names the owner when one person's legs settled
-  ("Sam's 2 legs missed.") and otherwise uses a neutral "Your friends'" batch summary with tag `slip-{id}-friends-legs`.
-  All messages are built first and sent concurrently, so the event still adds at most 3 seconds.
-- A leg owner who is no longer a slip member is logged and left out, since removal paths refuse to drop someone with
-  legs.
+- Every title is the slip's name, and every tap opens `/slips/{id}`. One slip alert uses tag `slip-{id}`; grouped
+  `slips_opened` alerts use `group-{id}-week` and open `/groups/{id}/week`. Leg additions, completed picks, and slip
+  finalizations use `slip-{id}` so a burst collapses; post-placed pick changes use `slip-{id}-changed`; a single leg
+  grade uses `slip-{id}-leg-{legID}` (or `slip-{id}-legs` for the owner's batch and `slip-{id}-friends-legs` for a
+  friends' batch); and a slip grade uses `slip-{id}-graded` so a final slip outcome never overwrites a leg result.
+- **Last pick:** a member with `ready` on gets only "All picks are in." Everyone else with `friend_pick` on gets the
+  pick alert. "All picks are in" reserves one `push_log` row per slip and sends once. Versus slips and single-player
+  slips skip it.
+- **Leg that settles the slip:** the leg-grade event carries the slip's new result. Members with `my_result` on get only
+  the slip alert, which names the deciding leg when there is one (the only settled leg or the sole losing leg). Members
+  with `my_result` off can still get a `friend_leg` alert if they opted in.
+- **Several legs at once:** each person gets at most one `my_result` summary of their own legs and one `friend_leg`
+  summary of every friend's legs in the batch. A friends' summary names the owner when one person's legs settled ("Sam's
+  2 legs missed.") and otherwise uses a neutral "Your friends'" batch summary.
+- **After a bust:** later legs on the same slip still send, without the home count. The home count ("3 of 5 home.")
+  counts only the owner's winning legs toward their quota; Versus counts only that player's own legs.
+- **Manual grades:** the person who entered the grade gets no leg or slip alert. A leg owner who is no longer a slip
+  member is logged and left out, since removal paths refuse to drop someone with legs.
+- All messages for one event are built first and sent concurrently, so the event still adds at most 3 seconds.
 - Recipients are always members of the slip, so a message never shows one group's picks to an outsider. The send drops
   inactive people.
 - Leg grades reserve one `push_log` row per leg outcome, so auto-grader retries and repeated identical manual grades
   stay quiet while a manual flip (LOST to WON) still notifies once. A slip grade reserves its `push_log` row before
-  sending, so a later manual correction re-grades the slip without a second push. A reopen and re-finalize does send
-  `slip_locked` again: it is rare and still true news.
+  sending, so a settling leg and the following `slip_graded` event cannot double-send, and a later manual correction
+  re-grades the slip without a second push. A reopen and re-finalize does send `slip_locked` again: it is rare and still
+  true news.
 - Nothing sends when the transaction rolls back. A no-op, such as an `AddLegs` that only repeats existing picks or a
   duplicate `Finalize`, raises nothing. An odds-only leg update or a change when no other member had placed the slip
   does not raise `slip_changed_after_placed`.
@@ -401,12 +414,14 @@ six alert switches when push is on, that each switch saves both ways without tou
 that an unknown kind or bad value answers 400. `internal/push` tests point a stand-in server at the service and check
 one request per subscription, the TTL, Topic, and Urgency headers, the 3 second cap, a 410 pruning the row while a 500
 keeps it, inactive users getting nothing, and each alert type's default and stored override, including a failed
-preference read falling back to defaults. Notify tests cover each event (legs added, slip locked, slip changed after
-placed, leg graded, and slip graded): the actor is left out on manual actions while `AutoGradeLegs` notifies everyone,
-an outsider gets nothing, leg batches collapse per slip, a multi-owner batch sends each member one friends' summary, a
+preference read falling back to defaults. A recipient table test covers every row and one-alert rule across Co-Op,
+Versus, and single-player slips: new slips, picks, the last pick, finalized and changed slips, leg grades with home
+counts and deciding legs, and slip grades. Notify tests also check repeated events dedupe, an outsider or inactive
+member gets nothing, leg batches collapse per slip, a multi-owner batch sends each member one friends' summary, a
 LOST-to-WON flip notifies once, and a slip grade reaches every member once across two passes. A recording notifier in
-`internal/slips` checks that each mutation raises its event only after the commit, and that a rolled-back transaction or
-a no-op raises nothing.
+`internal/slips` checks that each mutation raises its event only after the commit, that a completing add raises
+`picks_complete` while a leg count or member change does not, and that a rolled-back transaction or a no-op raises
+nothing.
 
 Reminder tests use a fixed clock. `Due` table tests cover each checkpoint's fire window, a stale start, a locked slip,
 scoped games, and each member step. `Sync` tests with a recording scheduler check all four checkpoints (15m, 5m, 2m,

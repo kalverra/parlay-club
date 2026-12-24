@@ -89,6 +89,9 @@ const (
 	EventSlipGraded EventKind = "slip_graded"
 	// EventSlipsOpened fires after one or more slips are created for a group.
 	EventSlipsOpened EventKind = "slips_opened"
+	// EventPicksComplete fires after an add gives every member their full leg
+	// quota, replacing legs_added for that moment.
+	EventPicksComplete EventKind = "picks_complete"
 )
 
 // LegGradeEvent describes one leg that transitioned to WON or LOST.
@@ -111,6 +114,7 @@ type Event struct {
 	RecipientIDs []int64         // EventSlipChangedAfterPlaced
 	LegGrades    []LegGradeEvent // EventLegGraded (WON or LOST only)
 	OpenedSlips  []db.Slip       // EventSlipsOpened, all in GroupID
+	SlipResult   parlay.Result   // EventLegGraded: new slip result when this grade settles it
 }
 
 // Notifier hears about slip changes after they commit. It runs inside the
@@ -370,9 +374,10 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		created        db.Leg
 		placedNotifyID []int64
 		isVersus       bool
+		picksComplete  bool
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
-		slip, actor, _, err := loadSlip(ctx, tx, leg.SlipID, actorID)
+		slip, actor, members, err := loadSlip(ctx, tx, leg.SlipID, actorID)
 		if err != nil {
 			return err
 		}
@@ -420,15 +425,23 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		}
 		_, err = tx.AddActivity(ctx, leg.SlipID, &actorID,
 			fmt.Sprintf("%s added %s", actor.User.Name, created.Selection))
-		return err
+		if err != nil {
+			return err
+		}
+		picksComplete = slipFilled(slip, members, append(slices.Clone(legs), created))
+		return nil
 	})
 	if err != nil {
 		return db.Leg{}, fmt.Errorf("add leg to slip %d: %w", leg.SlipID, err)
 	}
 	s.notify(leg.SlipID)
 	if !isVersus {
+		kind := EventLegsAdded
+		if picksComplete {
+			kind = EventPicksComplete
+		}
 		s.notifyEvent(ctx, Event{
-			Kind:      EventLegsAdded,
+			Kind:      kind,
 			SlipID:    leg.SlipID,
 			ActorID:   actorID,
 			Count:     1,
@@ -464,9 +477,10 @@ func (s *Service) AddLegs(
 		created        []db.Leg
 		placedNotifyID []int64
 		isVersus       bool
+		picksComplete  bool
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
-		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
+		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
 		}
@@ -534,7 +548,11 @@ func (s *Service) AddLegs(
 			}
 		}
 		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
-		return err
+		if err != nil {
+			return err
+		}
+		picksComplete = slipFilled(slip, members, append(slices.Clone(existing), created...))
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("add legs to slip %d: %w", slipID, err)
@@ -542,8 +560,12 @@ func (s *Service) AddLegs(
 	if len(created) > 0 {
 		s.notify(slipID)
 		if !isVersus {
+			kind := EventLegsAdded
+			if picksComplete {
+				kind = EventPicksComplete
+			}
 			event := Event{
-				Kind:    EventLegsAdded,
+				Kind:    kind,
 				SlipID:  slipID,
 				ActorID: actorID,
 				Count:   len(created),
@@ -592,11 +614,12 @@ func (s *Service) SetLegResult(
 	result parlay.Result,
 ) (db.Slip, error) {
 	var (
-		updated   db.Slip
-		slipID    int64
-		changed   bool
-		gradedNow bool
-		legGrade  *LegGradeEvent
+		updated       db.Slip
+		slipID        int64
+		changed       bool
+		gradedNow     bool
+		newSlipResult parlay.Result
+		legGrade      *LegGradeEvent
 	)
 	err := s.store.Tx(ctx, func(tx *db.Store) error {
 		leg, err := tx.LegByID(ctx, legID)
@@ -639,6 +662,7 @@ func (s *Service) SetLegResult(
 			return err
 		}
 		gradedNow = slip.Status != db.SlipGraded && status == db.SlipGraded
+		newSlipResult = slipResult
 		updated, err = tx.SlipByID(ctx, slipID)
 		changed = true
 		return err
@@ -649,12 +673,16 @@ func (s *Service) SetLegResult(
 	if changed {
 		s.notify(slipID)
 		if legGrade != nil {
-			s.notifyEvent(ctx, Event{
+			event := Event{
 				Kind:      EventLegGraded,
 				SlipID:    slipID,
 				ActorID:   actorID,
 				LegGrades: []LegGradeEvent{*legGrade},
-			})
+			}
+			if gradedNow {
+				event.SlipResult = newSlipResult
+			}
+			s.notifyEvent(ctx, event)
 		}
 		if gradedNow {
 			s.notifyEvent(ctx, Event{Kind: EventSlipGraded, SlipID: slipID, ActorID: actorID})
@@ -694,6 +722,7 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 	var (
 		slipOrder     []int64
 		gradedSlips   []int64
+		gradedResults = make(map[int64]parlay.Result)
 		groupIDs      []int64
 		seenGroups    = make(map[int64]struct{})
 		slipLegGrades = make(map[int64][]LegGradeEvent)
@@ -759,6 +788,7 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 			}
 			if slip.Status != db.SlipGraded && status == db.SlipGraded {
 				gradedSlips = append(gradedSlips, slipID)
+				gradedResults[slipID] = slipResult
 			}
 
 			changes := slipChanges[slipID]
@@ -779,11 +809,15 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 	for _, slipID := range slipOrder {
 		s.notify(slipID)
 		if legGrades := slipLegGrades[slipID]; len(legGrades) > 0 {
-			s.notifyEvent(ctx, Event{
+			event := Event{
 				Kind:      EventLegGraded,
 				SlipID:    slipID,
 				LegGrades: legGrades,
-			})
+			}
+			if result, ok := gradedResults[slipID]; ok {
+				event.SlipResult = result
+			}
+			s.notifyEvent(ctx, event)
 		}
 	}
 	for _, slipID := range gradedSlips {
@@ -795,6 +829,24 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 		}
 	}
 	return nil
+}
+
+// slipFilled reports whether every member has at least their legs-per-member
+// quota. The add path uses it to tell when one more pick completes the slip.
+func slipFilled(slip db.Slip, members []db.SlipMember, legs []db.Leg) bool {
+	if len(members) == 0 {
+		return false
+	}
+	counts := make(map[int64]int, len(members))
+	for _, leg := range legs {
+		counts[leg.UserID]++
+	}
+	for _, member := range members {
+		if counts[member.User.ID] < slip.LegsPerMember {
+			return false
+		}
+	}
+	return true
 }
 
 // gradeSlip recomputes a slip's result and status from its legs and members.

@@ -171,6 +171,129 @@ func TestFriendsLegGradedMessageUsesNeutralSummaryForSeveralOwners(t *testing.T)
 	assert.Equal(t, "Sam's 2 legs hit.", m.Body)
 }
 
+func TestAllPicksInMessageAnnouncesReadyToFinalize(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, Message{
+		Kind:  AlertReady,
+		Title: "Sunday Slate",
+		Body:  "All picks are in. Finalize it when you're ready.",
+		URL:   "/slips/42",
+		Tag:   "slip-42",
+	}, allPicksInMessage(notifySlip))
+}
+
+func TestOwnLegMessageAppendsHomeCountWhileAlive(t *testing.T) {
+	t.Parallel()
+
+	grades := []slips.LegGradeEvent{
+		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
+	}
+	m, ok := ownLegGradedMessage(notifySlip, grades, homeCount{won: 3, total: 5})
+	require.True(t, ok)
+	assert.Equal(t, "Your Bills -3.5 hit. 3 of 5 home.", m.Body)
+	assert.Equal(t, "slip-42-leg-7", m.Tag)
+
+	m, ok = ownLegGradedMessage(notifySlip, []slips.LegGradeEvent{
+		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
+		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Won},
+	}, homeCount{won: 3, total: 5})
+	require.True(t, ok)
+	assert.Equal(t, "Your 2 legs hit. 3 of 5 home.", m.Body)
+
+	m, ok = ownLegGradedMessage(notifySlip, grades, homeCount{won: 3, total: 5, busted: true})
+	require.True(t, ok)
+	assert.Equal(t, "Your Bills -3.5 hit.", m.Body, "a busted slip skips the home count")
+
+	m, ok = ownLegGradedMessage(notifySlip, []slips.LegGradeEvent{
+		{LegID: 9, Selection: "Over 45.5", Result: parlay.Lost},
+	}, homeCount{won: 3, total: 5})
+	require.True(t, ok)
+	assert.Equal(t, "Your Over 45.5 missed.", m.Body,
+		"a lost leg never reports how many are home")
+}
+
+func TestOwnerHomeCountsOnlyTheOwnersLegsAndMarksBusts(t *testing.T) {
+	t.Parallel()
+
+	slip := notifySlip
+	slip.LegsPerMember = 3
+	legs := []db.Leg{
+		{UserID: 1, Result: parlay.Won},
+		{UserID: 1, Result: parlay.Won},
+		{UserID: 2, Result: parlay.Won},
+		{UserID: 2, Result: parlay.Lost},
+	}
+	home := ownerHome(slip, legs, 1)
+	assert.Equal(t, homeCount{won: 2, total: 3}, home, "versus count stays on the owner")
+
+	slip.Result = parlay.Lost
+	assert.True(t, ownerHome(slip, leggsClean(legs), 1).busted,
+		"a busted slip drops the count for later legs")
+}
+
+// leggsClean returns legs without any loss so only the slip result marks a bust.
+func leggsClean(legs []db.Leg) []db.Leg {
+	clean := append([]db.Leg(nil), legs...)
+	for i := range clean {
+		if clean[i].Result == parlay.Lost {
+			clean[i].Result = parlay.Pending
+		}
+	}
+	return clean
+}
+
+func TestSlipGradedMessageNamesTheDecidingLeg(t *testing.T) {
+	t.Parallel()
+
+	slip := notifySlip
+	slip.Result = parlay.Won
+	m, ok := slipGradedMessageWithDecidingLeg(slip, &slips.LegGradeEvent{
+		UserID:    2,
+		Selection: "Bills -3.5",
+		Result:    parlay.Won,
+	}, map[int64]string{2: "Sam"})
+	require.True(t, ok)
+	assert.Equal(t, "Sunday Slate cashed! Sam's Bills -3.5 hit.", m.Body)
+
+	slip.Result = parlay.Lost
+	m, ok = slipGradedMessageWithDecidingLeg(slip, &slips.LegGradeEvent{
+		UserID:    3,
+		Selection: "Over 45.5",
+		Result:    parlay.Lost,
+	}, map[int64]string{3: "Kim"})
+	require.True(t, ok)
+	assert.Equal(t, "Sunday Slate came up short. Kim's Over 45.5 missed.", m.Body)
+
+	slip.Mode = db.SlipModeVersus
+	slip.Result = parlay.Won
+	m, ok = slipGradedMessageWithDecidingLeg(slip, &slips.LegGradeEvent{
+		UserID:    2,
+		Selection: "Bills -3.5",
+		Result:    parlay.Won,
+	}, map[int64]string{2: "Sam"})
+	require.True(t, ok)
+	assert.Equal(t, "Results are in for Sunday Slate", m.Body,
+		"a Versus result has no single deciding leg")
+}
+
+func TestDecidingLegPicksTheSingleCause(t *testing.T) {
+	t.Parallel()
+
+	won := slips.LegGradeEvent{LegID: 1, Result: parlay.Won}
+	lost := slips.LegGradeEvent{LegID: 2, Result: parlay.Lost}
+	otherLost := slips.LegGradeEvent{LegID: 3, Result: parlay.Lost}
+
+	assert.Equal(t, &won, decidingLeg([]slips.LegGradeEvent{won}, parlay.Won, db.SlipModeCoOp))
+	assert.Equal(t, &lost, decidingLeg([]slips.LegGradeEvent{won, lost}, parlay.Lost, db.SlipModeCoOp),
+		"the single losing leg busts the slip")
+	assert.Nil(t, decidingLeg([]slips.LegGradeEvent{won, otherLost, lost}, parlay.Lost, db.SlipModeCoOp),
+		"two losing legs leave no single deciding leg")
+	assert.Nil(t, decidingLeg([]slips.LegGradeEvent{won, {LegID: 4, Result: parlay.Won}}, parlay.Won, db.SlipModeCoOp),
+		"a batch of winners has no single deciding leg")
+	assert.Nil(t, decidingLeg([]slips.LegGradeEvent{lost}, parlay.Lost, db.SlipModeVersus))
+}
+
 func TestSlipGradedMessageVersusCopy(t *testing.T) {
 	t.Parallel()
 
@@ -214,14 +337,15 @@ func TestEverySlipMessageHasAKnownAlertKind(t *testing.T) {
 	require.True(t, ok)
 
 	messages := map[string]Message{
-		"legs added":  legsAddedMessage(slip, "Ben", 1, "Bills -3.5"),
-		"slip locked": slipLockedMessage(slip, "Ben"),
-		"changed":     slipChangedAfterPlacedMessage(slip, "Ben"),
-		"my leg":      legMessage,
-		"friend leg":  friendLegMessage,
-		"slip graded": gradedMessage,
-		"new slip":    newSlipOpenedMessage(slip, "Ben"),
-		"new slips":   newSlipsOpenedMessage(db.Group{ID: 1, Name: "Sunday Parlay Club"}, 3, 5),
+		"legs added":   legsAddedMessage(slip, "Ben", 1, "Bills -3.5"),
+		"slip locked":  slipLockedMessage(slip, "Ben"),
+		"changed":      slipChangedAfterPlacedMessage(slip, "Ben"),
+		"my leg":       legMessage,
+		"friend leg":   friendLegMessage,
+		"slip graded":  gradedMessage,
+		"new slip":     newSlipOpenedMessage(slip, "Ben"),
+		"new slips":    newSlipsOpenedMessage(db.Group{ID: 1, Name: "Sunday Parlay Club"}, 3, 5),
+		"all picks in": allPicksInMessage(slip),
 	}
 	for name, message := range messages {
 		assert.NotEmpty(t, message.Kind, "%s must carry an alert kind", name)

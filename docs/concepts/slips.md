@@ -655,11 +655,13 @@ kickoff and locking stay testable.
 The service holds two optional seams, both called only after the commit. `Publisher` is one method,
 `Publish(topic string)`, and `*live.Hub` satisfies it; [Live updates](live-updates.md) covers the topics. `Notifier` is
 one method, `Notify(ctx, Event)`, and `*push.Service` satisfies it when push is on. An `Event` carries the kind, the
-slip, the actor (`0` for the auto grader), and the event's counts, selection, or graded legs, but no message text, so
-[Notifications](notifications.md#slip-events) owns the words and the recipients. It raises `legs_added` from `AddLeg` or
-`AddLegs`, `slip_locked` when `Finalize` moves the slip to `LOCKED`, `slip_changed_after_placed` when a leg change on an
-`OPEN` slip clears prior `placed_at` marks, `leg_graded` when `SetLegResult` or `AutoGradeLegs` settles legs as `WON` or
-`LOST`, and `slip_graded` from the grade that moves the slip to `GRADED`. A rolled-back transaction raises nothing.
+slip, the actor (`0` for the auto grader), and the event's counts, selection, graded legs, or opened slips, but no
+message text, so [Notifications](notifications.md#slip-events) owns the words and the recipients. It raises `legs_added`
+from `AddLeg` or `AddLegs` unless the add completes every member's quota, in which case it raises `picks_complete`
+instead; `slip_locked` when `Finalize` moves the slip to `LOCKED`; `slips_opened` from each creation path;
+`slip_changed_after_placed` when a leg change clears prior `placed_at` marks; `leg_graded` when `SetLegResult` or
+`AutoGradeLegs` settles legs as `WON` or `LOST`, carrying the new slip result when that grade moves the slip to
+`GRADED`; and `slip_graded` from the grade that moves the slip to `GRADED`. A rolled-back transaction raises nothing.
 
 1. Only slip members can add legs. A member can edit or delete only their own legs while the slip is `OPEN`. A
    non-member gets `ErrNotMember`, and someone else's leg gets `ErrNotOwner`.

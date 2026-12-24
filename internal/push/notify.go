@@ -37,6 +37,8 @@ func (s *Service) Notify(ctx context.Context, e slips.Event) {
 		s.notifySlipGraded(ctx, e)
 	case slips.EventSlipsOpened:
 		s.notifySlipsOpened(ctx, e)
+	case slips.EventPicksComplete:
+		s.notifyPicksComplete(ctx, e)
 	}
 }
 
@@ -169,6 +171,95 @@ func (s *Service) notifyGroupSlipsOpened(
 	wg.Wait()
 }
 
+// notifyPicksComplete handles the add that finishes the slip. A member with
+// "Ready to place" on hears only "All picks are in"; anyone else with
+// "Friends' picks" on hears the pick alert. The alert sends once per slip
+// through push_log. Versus and single-player slips skip it entirely.
+func (s *Service) notifyPicksComplete(ctx context.Context, e slips.Event) {
+	slip, actor, ok := s.loadSlipAndActor(ctx, e.SlipID, e.ActorID)
+	if !ok || slip.Mode.IsVersus() {
+		return
+	}
+	memberIDs, err := s.store.SlipMemberIDs(ctx, e.SlipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load members")
+		return
+	}
+	if len(memberIDs) <= 1 {
+		return
+	}
+	recipients := make([]int64, 0, len(memberIDs)-1)
+	for _, id := range memberIDs {
+		if id != e.ActorID {
+			recipients = append(recipients, id)
+		}
+	}
+	if len(recipients) == 0 {
+		return
+	}
+
+	reserved, err := s.store.ReservePushLog(ctx, db.PushLogAllPicksIn, e.SlipID, 0, "")
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: reserve all picks in")
+	}
+	allPicksFresh := err == nil && reserved
+
+	prefsByUser := s.notificationPrefs(ctx, recipients)
+	readyRecipients := make([]int64, 0, len(recipients))
+	pickRecipients := make([]int64, 0, len(recipients))
+	for _, id := range recipients {
+		if allPicksFresh && alertEnabled(AlertReady, prefsByUser[id]) {
+			readyRecipients = append(readyRecipients, id)
+		} else if alertEnabled(AlertFriendPick, prefsByUser[id]) {
+			pickRecipients = append(pickRecipients, id)
+		}
+	}
+
+	type delivery struct {
+		recipients []int64
+		message    Message
+	}
+	sends := make([]delivery, 0, 2)
+	if len(readyRecipients) > 0 {
+		sends = append(sends, delivery{
+			recipients: readyRecipients,
+			message:    allPicksInMessage(slip),
+		})
+	}
+	if len(pickRecipients) > 0 {
+		sends = append(sends, delivery{
+			recipients: pickRecipients,
+			message:    legsAddedMessage(slip, actor.Name, e.Count, e.Selection),
+		})
+	}
+	var wg sync.WaitGroup
+	for _, send := range sends {
+		wg.Go(func() { s.SendToUsers(ctx, send.recipients, send.message) })
+	}
+	wg.Wait()
+}
+
+// notificationPrefs reads per-user alert overrides for recipients. A failed
+// read logs and returns nil so every lookup falls back to the type's default.
+func (s *Service) notificationPrefs(ctx context.Context, userIDs []int64) map[int64]map[string]bool {
+	prefs, err := s.store.NotificationPrefsForUsers(ctx, userIDs)
+	if err != nil {
+		s.logger.Error().Err(err).Msg("push: load notification prefs")
+		return nil
+	}
+	return prefs
+}
+
+// alertEnabled reports whether prefs allow kind, using its default when the
+// person has no stored choice.
+func alertEnabled(kind AlertKind, prefs map[string]bool) bool {
+	alertType, ok := AlertTypeFor(kind)
+	if !ok {
+		return false
+	}
+	return alertType.Enabled(prefs)
+}
+
 // notifyLegsAdded tells the other members what the actor picked. Versus slips
 // suppress this event so opponent picks never leak before kickoff.
 func (s *Service) notifyLegsAdded(ctx context.Context, e slips.Event) {
@@ -227,13 +318,55 @@ func (s *Service) loadSlipAndActor(ctx context.Context, slipID, actorID int64) (
 	return slip, actor, true
 }
 
+// pushDelivery is one message and its recipient list, built before any send
+// starts so a multi-message event shares one 3 second cap.
+type pushDelivery struct {
+	recipients []int64
+	message    Message
+}
+
 // notifyLegGraded tells each leg's owner when their legs settle and the other
 // members when a friend's legs settle, one summary per recipient per kind.
 // Each leg outcome is reserved in push_log so retries and repeated identical
 // grades stay quiet, while a manual flip still notifies once. A manual grader
-// gets no alert, as before. All messages are built first and sent concurrently
-// so the whole event shares one send cap.
+// gets no alert, as before. When this grade settles the slip, members with
+// "My results" on get only the slip alert (naming the deciding leg when there
+// is one) instead of a separate leg alert. All messages are built first and
+// sent concurrently so the whole event shares one send cap.
 func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
+	fresh := s.reserveLegGrades(ctx, e)
+	if len(fresh) == 0 {
+		return
+	}
+	slip, memberIDs, names, ok := s.loadSlipMembersForPush(ctx, e.SlipID)
+	if !ok {
+		return
+	}
+	valid := s.filterLegGrades(fresh, e.SlipID, names)
+	if len(valid) == 0 {
+		return
+	}
+	effectiveSlip, slipSettled := s.claimSlipSettlement(ctx, e, slip)
+	allLegs := s.loadSlipLegs(ctx, e.SlipID)
+	var prefsByUser map[int64]map[string]bool
+	if slipSettled {
+		prefsByUser = s.notificationPrefs(ctx, memberIDs)
+	}
+	deliveries := buildLegGradeDeliveries(legGradeBuild{
+		slip:      effectiveSlip,
+		event:     e,
+		valid:     valid,
+		memberIDs: memberIDs,
+		names:     names,
+		allLegs:   allLegs,
+		prefs:     prefsByUser,
+		settled:   slipSettled,
+	})
+	s.sendDeliveries(ctx, deliveries)
+}
+
+// reserveLegGrades records one push_log row per fresh WON/LOST leg outcome.
+func (s *Service) reserveLegGrades(ctx context.Context, e slips.Event) []slips.LegGradeEvent {
 	fresh := make([]slips.LegGradeEvent, 0, len(e.LegGrades))
 	for _, lg := range e.LegGrades {
 		if lg.Result != parlay.Won && lg.Result != parlay.Lost {
@@ -249,32 +382,44 @@ func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
 			fresh = append(fresh, lg)
 		}
 	}
-	if len(fresh) == 0 {
-		return
-	}
-	slip, err := s.store.SlipByID(ctx, e.SlipID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
-		return
-	}
-	members, err := s.store.SlipMembers(ctx, e.SlipID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load members")
-		return
-	}
+	return fresh
+}
 
+// loadSlipMembersForPush reads the slip, its member IDs, and their names.
+func (s *Service) loadSlipMembersForPush(
+	ctx context.Context,
+	slipID int64,
+) (db.Slip, []int64, map[int64]string, bool) {
+	slip, err := s.store.SlipByID(ctx, slipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", slipID).Msg("push: load slip")
+		return db.Slip{}, nil, nil, false
+	}
+	members, err := s.store.SlipMembers(ctx, slipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", slipID).Msg("push: load members")
+		return db.Slip{}, nil, nil, false
+	}
 	memberIDs := make([]int64, 0, len(members))
 	names := make(map[int64]string, len(members))
 	for _, member := range members {
 		memberIDs = append(memberIDs, member.User.ID)
 		names[member.User.ID] = member.User.Name
 	}
+	return slip, memberIDs, names, true
+}
 
+// filterLegGrades drops owners who are no longer members of the slip.
+func (s *Service) filterLegGrades(
+	fresh []slips.LegGradeEvent,
+	slipID int64,
+	names map[int64]string,
+) []slips.LegGradeEvent {
 	valid := make([]slips.LegGradeEvent, 0, len(fresh))
 	for _, lg := range fresh {
 		if _, ok := names[lg.UserID]; !ok {
 			s.logger.Warn().
-				Int64("slip", e.SlipID).
+				Int64("slip", slipID).
 				Int64("owner", lg.UserID).
 				Int64("leg", lg.LegID).
 				Msg("push: leg owner is not a slip member")
@@ -282,70 +427,168 @@ func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
 		}
 		valid = append(valid, lg)
 	}
-	if len(valid) == 0 {
-		return
-	}
+	return valid
+}
 
-	ownerOrder := make([]int64, 0, len(valid))
+// claimSlipSettlement reserves the slip's grade row when this leg grade is
+// what settled it, and reports whether this event owns the slip alert.
+func (s *Service) claimSlipSettlement(
+	ctx context.Context,
+	e slips.Event,
+	slip db.Slip,
+) (db.Slip, bool) {
+	if e.SlipResult == "" || e.SlipResult == parlay.Pending {
+		return slip, false
+	}
+	reserved, err := s.store.ReservePushLog(ctx, db.PushLogGraded, e.SlipID, 0, "")
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: reserve grade")
+		return slip, false
+	}
+	if !reserved {
+		return slip, false
+	}
+	slip.Result = e.SlipResult
+	return slip, true
+}
+
+// loadSlipLegs reads every leg for home counts without failing the alert.
+func (s *Service) loadSlipLegs(ctx context.Context, slipID int64) []db.Leg {
+	legs, err := s.store.LegsForSlip(ctx, slipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", slipID).Msg("push: load legs")
+		return nil
+	}
+	return legs
+}
+
+// legGradeBuild is everything buildLegGradeDeliveries needs to word one event.
+type legGradeBuild struct {
+	slip      db.Slip
+	event     slips.Event
+	valid     []slips.LegGradeEvent
+	memberIDs []int64
+	names     map[int64]string
+	allLegs   []db.Leg
+	prefs     map[int64]map[string]bool
+	settled   bool
+}
+
+// buildLegGradeDeliveries builds the slip alert and per-person leg summaries.
+func buildLegGradeDeliveries(b legGradeBuild) []pushDelivery {
+	sends := make([]pushDelivery, 0, len(b.memberIDs)+1)
+	if b.settled {
+		sends = append(sends, slipSettledDeliveries(b)...)
+		sends = append(sends, friendLegDeliveries(b)...)
+		return sends
+	}
+	sends = append(sends, ownLegDeliveries(b)...)
+	sends = append(sends, friendLegDeliveries(b)...)
+	return sends
+}
+
+// slipSettledDeliveries builds the single slip alert for everyone but a manual
+// grader. The send filter drops people who muted my_result.
+func slipSettledDeliveries(b legGradeBuild) []pushDelivery {
+	deciding := decidingLeg(b.valid, b.event.SlipResult, b.slip.Mode)
+	m, ok := slipGradedMessageWithDecidingLeg(b.slip, deciding, b.names)
+	if !ok {
+		return nil
+	}
+	recipients := make([]int64, 0, len(b.memberIDs))
+	for _, id := range b.memberIDs {
+		if id != b.event.ActorID {
+			recipients = append(recipients, id)
+		}
+	}
+	if len(recipients) == 0 {
+		return nil
+	}
+	return []pushDelivery{{recipients: recipients, message: m}}
+}
+
+// ownLegDeliveries builds one summary per owner, including the home count
+// while the slip and ticket are alive.
+func ownLegDeliveries(b legGradeBuild) []pushDelivery {
+	ownerOrder := make([]int64, 0, len(b.valid))
 	byOwner := make(map[int64][]slips.LegGradeEvent)
-	for _, lg := range valid {
+	for _, lg := range b.valid {
 		if _, ok := byOwner[lg.UserID]; !ok {
 			ownerOrder = append(ownerOrder, lg.UserID)
 		}
 		byOwner[lg.UserID] = append(byOwner[lg.UserID], lg)
 	}
-
-	type delivery struct {
-		recipients []int64
-		message    Message
-	}
-	sends := make([]delivery, 0, len(ownerOrder)+len(memberIDs))
+	sends := make([]pushDelivery, 0, len(ownerOrder))
 	for _, ownerID := range ownerOrder {
-		if ownerID == e.ActorID {
+		if ownerID == b.event.ActorID {
 			continue
 		}
-		if m, ok := legGradedMessage(slip, byOwner[ownerID], ""); ok {
-			sends = append(sends, delivery{recipients: []int64{ownerID}, message: m})
+		home := ownerHome(b.slip, b.allLegs, ownerID)
+		if m, ok := ownLegGradedMessage(b.slip, byOwner[ownerID], home); ok {
+			sends = append(sends, pushDelivery{recipients: []int64{ownerID}, message: m})
 		}
 	}
+	return sends
+}
 
-	for _, recipientID := range memberIDs {
-		if recipientID == e.ActorID {
+// friendLegDeliveries builds one summary per member of friends' settled legs.
+// When the slip just settled, members with my_result on get only the slip alert.
+func friendLegDeliveries(b legGradeBuild) []pushDelivery {
+	sends := make([]pushDelivery, 0, len(b.memberIDs))
+	for _, recipientID := range b.memberIDs {
+		if recipientID == b.event.ActorID {
 			continue
 		}
-		friendLegs := make([]slips.LegGradeEvent, 0, len(valid))
-		owners := make(map[int64]struct{})
-		for _, lg := range valid {
-			if lg.UserID == recipientID {
-				continue
-			}
-			friendLegs = append(friendLegs, lg)
-			owners[lg.UserID] = struct{}{}
+		if b.settled && alertEnabled(AlertMyResult, b.prefs[recipientID]) {
+			continue
 		}
+		friendLegs, owners := friendsLegsFor(b.valid, recipientID)
 		if len(friendLegs) == 0 {
 			continue
 		}
 		var ownerName string
 		if len(owners) == 1 {
 			for ownerID := range owners {
-				ownerName = names[ownerID]
+				ownerName = b.names[ownerID]
 			}
 		}
-		if m, ok := friendsLegGradedMessage(slip, friendLegs, ownerName); ok {
-			sends = append(sends, delivery{recipients: []int64{recipientID}, message: m})
+		if m, ok := friendsLegGradedMessage(b.slip, friendLegs, ownerName); ok {
+			sends = append(sends, pushDelivery{recipients: []int64{recipientID}, message: m})
 		}
 	}
+	return sends
+}
 
+// friendsLegsFor collects the settled legs recipientID does not own and their
+// distinct owners.
+func friendsLegsFor(
+	valid []slips.LegGradeEvent,
+	recipientID int64,
+) ([]slips.LegGradeEvent, map[int64]struct{}) {
+	friendLegs := make([]slips.LegGradeEvent, 0, len(valid))
+	owners := make(map[int64]struct{})
+	for _, lg := range valid {
+		if lg.UserID == recipientID {
+			continue
+		}
+		friendLegs = append(friendLegs, lg)
+		owners[lg.UserID] = struct{}{}
+	}
+	return friendLegs, owners
+}
+
+// sendDeliveries sends all prebuilt messages concurrently under one event.
+func (s *Service) sendDeliveries(ctx context.Context, deliveries []pushDelivery) {
 	var wg sync.WaitGroup
-	for _, send := range sends {
+	for _, send := range deliveries {
 		wg.Go(func() { s.SendToUsers(ctx, send.recipients, send.message) })
 	}
 	wg.Wait()
 }
 
-// notifySlipGraded tells every member how the slip ended. One reservation in
-// push_log makes a later manual correction stay quiet: a missed nudge is fine,
-// a doubled one is not.
+// notifySlipGraded tells every member but a manual grader how the slip ended.
+// One reservation in push_log makes a later manual correction stay quiet: a
+// missed nudge is fine, a doubled one is not.
 func (s *Service) notifySlipGraded(ctx context.Context, e slips.Event) {
 	slip, err := s.store.SlipByID(ctx, e.SlipID)
 	if err != nil {
@@ -364,7 +607,7 @@ func (s *Service) notifySlipGraded(ctx context.Context, e slips.Event) {
 	if !reserved {
 		return
 	}
-	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, 0), m)
+	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
 }
 
 // slipRecipients returns the slip's members, minus actorID when it is set.
@@ -413,6 +656,14 @@ func newSlipsOpenedMessage(group db.Group, slipCount, legs int) Message {
 	}
 }
 
+// allPicksInMessage announces that every member has their full quota and the
+// slip is ready to finalize.
+func allPicksInMessage(slip db.Slip) Message {
+	m := slipMessage(slip, "All picks are in. Finalize it when you're ready.")
+	m.Kind = AlertReady
+	return m
+}
+
 // legsAddedMessage describes what was added. One leg names the pick; a batch
 // counts them.
 func legsAddedMessage(slip db.Slip, actorName string, count int, selection string) Message {
@@ -443,6 +694,94 @@ func slipChangedAfterPlacedMessage(slip db.Slip, actorName string) Message {
 	m.Kind = AlertReady
 	m.Tag = fmt.Sprintf("slip-%d-changed", slip.ID)
 	return m
+}
+
+// homeCount is one leg owner's standing on a slip: how many of their legs are
+// home, out of their quota, and whether the slip or their ticket has busted.
+type homeCount struct {
+	won    int
+	total  int
+	busted bool
+}
+
+// ownerHome counts ownerID's won legs toward their quota. A loss on the slip
+// (Co-Op) or on the owner's own ticket (Versus) marks it busted so later leg
+// alerts skip the count.
+func ownerHome(slip db.Slip, legs []db.Leg, ownerID int64) homeCount {
+	home := homeCount{total: slip.LegsPerMember}
+	ownCount := 0
+	for _, leg := range legs {
+		if leg.UserID != ownerID {
+			continue
+		}
+		ownCount++
+		switch leg.Result {
+		case parlay.Won:
+			home.won++
+		case parlay.Lost:
+			home.busted = true
+		}
+	}
+	if ownCount > home.total {
+		home.total = ownCount
+	}
+	if slip.Result == parlay.Lost {
+		home.busted = true
+	}
+	return home
+}
+
+// ownLegGradedMessage formats a leg owner's alert and appends the home count
+// while the slip and ticket are still alive.
+func ownLegGradedMessage(
+	slip db.Slip,
+	legGrades []slips.LegGradeEvent,
+	home homeCount,
+) (Message, bool) {
+	m, ok := legGradedMessage(slip, legGrades, "")
+	if !ok {
+		return Message{}, false
+	}
+	for _, lg := range legGrades {
+		if lg.Result == parlay.Lost {
+			return m, true
+		}
+	}
+	if home.busted || home.won <= 0 || home.total <= 0 {
+		return m, true
+	}
+	m.Body = fmt.Sprintf("%s %d of %d home.", m.Body, home.won, home.total)
+	return m, true
+}
+
+// decidingLeg picks the one leg that settled a Co-Op slip, when the batch
+// names a single cause: the only settled leg, or the one losing leg that
+// busted it. Versus slips and multi-leg wins have no single deciding leg.
+func decidingLeg(
+	legGrades []slips.LegGradeEvent,
+	result parlay.Result,
+	mode db.SlipMode,
+) *slips.LegGradeEvent {
+	if mode.IsVersus() || len(legGrades) == 0 {
+		return nil
+	}
+	if len(legGrades) == 1 {
+		return &legGrades[0]
+	}
+	if result != parlay.Lost {
+		return nil
+	}
+	var lost *slips.LegGradeEvent
+	for i := range legGrades {
+		if legGrades[i].Result != parlay.Lost {
+			continue
+		}
+		if lost != nil {
+			return nil
+		}
+		lost = &legGrades[i]
+	}
+	return lost
 }
 
 // legGradedMessage announces one settled leg or collapses a multi-leg batch on
@@ -543,6 +882,16 @@ func legCountLabel(n int) string {
 // slipGradedMessage announces the slip's final result. It reports false for a
 // slip that has not been graded.
 func slipGradedMessage(slip db.Slip) (Message, bool) {
+	return slipGradedMessageWithDecidingLeg(slip, nil, nil)
+}
+
+// slipGradedMessageWithDecidingLeg announces the slip's final result and names
+// the deciding leg when the settling grade had one.
+func slipGradedMessageWithDecidingLeg(
+	slip db.Slip,
+	deciding *slips.LegGradeEvent,
+	names map[int64]string,
+) (Message, bool) {
 	if slip.Result != parlay.Won && slip.Result != parlay.Lost &&
 		slip.Result != parlay.Push && slip.Result != parlay.Void {
 		return Message{}, false
@@ -558,6 +907,22 @@ func slipGradedMessage(slip db.Slip) (Message, bool) {
 			body = slip.Name + " came up short."
 		case parlay.Push, parlay.Void:
 			body = slip.Name + " pushed. Stakes back."
+		}
+	}
+	if deciding != nil && !slip.Mode.IsVersus() {
+		var verb string
+		switch deciding.Result {
+		case parlay.Won:
+			verb = "hit"
+		case parlay.Lost:
+			verb = "missed"
+		}
+		if verb != "" {
+			if owner := names[deciding.UserID]; owner != "" {
+				body += fmt.Sprintf(" %s's %s %s.", owner, deciding.Selection, verb)
+			} else {
+				body += fmt.Sprintf(" %s %s.", deciding.Selection, verb)
+			}
 		}
 	}
 	m := slipMessage(slip, body)

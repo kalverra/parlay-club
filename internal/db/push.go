@@ -37,6 +37,9 @@ const (
 	// PushLogNewSlip dedupes a slip's new-slip announcement. It is slip-wide
 	// (user_id is 0).
 	PushLogNewSlip = "new_slip"
+	// PushLogAllPicksIn dedupes a slip's "All picks are in" alert. It is
+	// slip-wide (user_id is 0).
+	PushLogAllPicksIn = "all_picks_in"
 )
 
 // SavePushSubscription writes sub, replacing the row with the same endpoint.

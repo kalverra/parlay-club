@@ -158,12 +158,14 @@ func TestSetLegResultRaisesLegGradedAndSlipGraded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, notifier.events)
 
-	// Grading the final leg raises leg_graded before slip_graded.
+	// Grading the final leg raises leg_graded with the slip's new result before slip_graded.
 	notifier.events = nil
 	_, err = f.service.SetLegResult(t.Context(), f.ada.ID, legs[3].ID, parlay.Won)
 	require.NoError(t, err)
 	require.Len(t, notifier.events, 2)
 	assert.Equal(t, slips.EventLegGraded, notifier.events[0].Kind)
+	assert.Equal(t, parlay.Won, notifier.events[0].SlipResult,
+		"the settling leg event carries the slip's new result")
 	assert.Equal(t, slips.Event{
 		Kind:    slips.EventSlipGraded,
 		SlipID:  f.slip.ID,
@@ -185,7 +187,7 @@ func TestSetLegResultRaisesLegGradedAndSlipGraded(t *testing.T) {
 			Selection: legs[3].Selection,
 			Result:    parlay.Lost,
 		}},
-	}, notifier.events[0])
+	}, notifier.events[0], "a later flip does not claim to settle the slip again")
 }
 
 func TestSetLegResultIgnoresNonWinLossForLegGraded(t *testing.T) {
@@ -225,6 +227,8 @@ func TestAutoGradeLegsRaisesLegGradedAndSlipGradedOnce(t *testing.T) {
 	assert.Equal(t, slips.EventLegGraded, notifier.events[0].Kind)
 	assert.Zero(t, notifier.events[0].ActorID, "the auto grader has no actor")
 	assert.Len(t, notifier.events[0].LegGrades, 3, "only WON/LOST legs are included")
+	assert.Equal(t, parlay.Won, notifier.events[0].SlipResult,
+		"the settling batch carries the slip's new result")
 	assert.Equal(t, slips.Event{
 		Kind:   slips.EventSlipGraded,
 		SlipID: f.slip.ID,
@@ -367,4 +371,121 @@ func TestNotifySlipsOpenedRaisesOneEventPerGroup(t *testing.T) {
 	notifier.events = nil
 	f.service.NotifySlipsOpened(t.Context(), f.sam.ID, nil)
 	assert.Empty(t, notifier.events, "no created slips raises nothing")
+}
+
+func TestAddLegThatCompletesTheSlipRaisesPicksComplete(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+	addTwoLegs(t, f, f.ada)
+	notifier.events = nil
+
+	_, err := f.service.AddLeg(t.Context(), f.sam.ID, db.Leg{
+		SlipID:     f.slip.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "Sam first",
+	})
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.EventLegsAdded, notifier.events[0].Kind,
+		"the slip is not complete while Sam still owes a leg")
+
+	notifier.events = nil
+	_, err = f.service.AddLeg(t.Context(), f.sam.ID, db.Leg{
+		SlipID:     f.slip.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "Sam last",
+	})
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.Event{
+		Kind:      slips.EventPicksComplete,
+		SlipID:    f.slip.ID,
+		ActorID:   f.sam.ID,
+		Count:     1,
+		Selection: "Sam last",
+	}, notifier.events[0])
+}
+
+func TestAddLegsThatCompletesTheSlipRaisesOnePicksComplete(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+	addTwoLegs(t, f, f.ada)
+	notifier.events = nil
+
+	created, err := f.service.AddLegs(t.Context(), f.sam.ID, f.slip.ID, []db.Leg{
+		{GameID: &f.upcoming, MarketType: "ML", Selection: "BUF ML"},
+		{GameID: &f.upcoming, MarketType: "TOTAL", Selection: "Over 45.5"},
+	})
+	require.NoError(t, err)
+	require.Len(t, created, 2)
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.Event{
+		Kind:    slips.EventPicksComplete,
+		SlipID:  f.slip.ID,
+		ActorID: f.sam.ID,
+		Count:   2,
+	}, notifier.events[0])
+}
+
+func TestLegCountAndMemberChangesDoNotRaisePicksComplete(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+	for i, member := range []db.User{f.ada, f.sam} {
+		_, err := f.service.AddLeg(t.Context(), member.ID, db.Leg{
+			SlipID:     f.slip.ID,
+			GameID:     &f.upcoming,
+			MarketType: "ML",
+			Selection:  fmt.Sprintf("%s leg %d", member.Name, i),
+		})
+		require.NoError(t, err)
+	}
+
+	// Lowering the quota to the legs already held leaves every member full.
+	notifier.events = nil
+	_, err := f.service.UpdateSlip(t.Context(), f.ada.ID, f.slip.ID, f.slip.Name, 1)
+	require.NoError(t, err)
+	assert.Empty(t, notifier.events, "a leg count change never announces picks complete")
+
+	// Removing a member without legs can also leave everyone remaining full.
+	f2 := newFixture(t)
+	addTwoLegs(t, f2, f2.ada)
+	notifier2 := &recordingNotifier{}
+	f2.service.SetNotifier(notifier2)
+	require.NoError(t, f2.service.RemoveMember(t.Context(), f2.ada.ID, f2.slip.ID, f2.sam.ID))
+	assert.Empty(t, notifier2.events, "a member leaving never announces picks complete")
+}
+
+func TestLegGradeEventCarriesSlipResultOnlyWhenItSettles(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	legs := addFourLegs(t, f)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+
+	// One loss busts a Co-Op slip immediately.
+	_, err := f.service.SetLegResult(t.Context(), f.ada.ID, legs[0].ID, parlay.Lost)
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 2)
+	assert.Equal(t, parlay.Lost, notifier.events[0].SlipResult)
+	assert.Equal(t, slips.EventSlipGraded, notifier.events[1].Kind)
+
+	// A later winning leg still raises leg_graded, without settling the slip.
+	notifier.events = nil
+	_, err = f.service.SetLegResult(t.Context(), f.ada.ID, legs[1].ID, parlay.Won)
+	require.NoError(t, err)
+	require.Len(t, notifier.events, 1)
+	assert.Equal(t, slips.EventLegGraded, notifier.events[0].Kind)
+	assert.Empty(t, notifier.events[0].SlipResult)
 }

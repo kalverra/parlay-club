@@ -161,7 +161,7 @@ writer handle.
 | `player_gamelogs` | ESPN athlete game logs, market stats, and per-game opponent metadata by athlete ID. |
 | `activity`        | Human-readable slip history; `user_id` is NULL for system entries. |
 | `push_subscriptions` | One browser push endpoint per device, its keys, and the person who owns it. |
-| `push_log`        | Reservation rows that dedupe slip grades, leg grades, and staged reminder notifications. |
+| `push_log`        | Reservation rows that dedupe new slips, picks complete, slip grades, leg grades, and staged reminder notifications. |
 | `notification_prefs` | Per-person alert-type overrides that differ from the defaults. |
 | `reminder_tasks`  | Staged kickoff reminder checkpoints (`15m`, `5m`, `2m`, `1m`) enqueued per open slip. |
 | `sync_state`      | Last fetch time per outside data source, plus remaining odds credits. |
@@ -508,7 +508,7 @@ CREATE TABLE push_subscriptions (
 CREATE INDEX push_subscriptions_user ON push_subscriptions(user_id, created_at);
 
 CREATE TABLE push_log (
-  kind    TEXT NOT NULL,                     -- graded | leg_graded | reminder
+  kind    TEXT NOT NULL,                     -- graded | leg_graded | new_slip | all_picks_in | reminder
   slip_id INTEGER NOT NULL,
   user_id INTEGER NOT NULL DEFAULT 0,        -- 0 for a slip-wide row
   "key"   TEXT NOT NULL DEFAULT '',          -- per-kind discriminator, e.g. legID:RESULT or 15m
@@ -644,8 +644,9 @@ how to read it.
   user, and a push service's `404` or `410` deletes one.
 - `push_log` exists for dedupe: a sender writes a row with `INSERT OR IGNORE` before it sends and sends only when the
   insert was new. `user_id` is `0` for a slip-wide event. Slip grades write `kind=graded` with an empty `key`; leg
-  grades write `kind=leg_graded` with `key={legID}:{result}`; reminders write `kind=reminder` with the person's
-  `user_id` and `key={lead}m`, so each person gets at most one send per checkpoint per slip.
+  grades write `kind=leg_graded` with `key={legID}:{result}`; new-slip alerts write `kind=new_slip` per slip;
+  all-picks-in alerts write `kind=all_picks_in` per slip; reminders write `kind=reminder` with the person's `user_id`
+  and `key={lead}m`, so each person gets at most one send per checkpoint per slip.
 - `notification_prefs` keeps a row only when a person's choice differs from the alert type's default; saving the default
   again deletes the row, so a later default change reaches anyone who never chose. `kind` is one of `new_slip`,
   `reminder`, `ready`, `my_result`, `friend_pick`, or `friend_leg`, and rows cascade with their user.

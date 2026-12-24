@@ -41,7 +41,7 @@ var AlertTypes = []AlertType{
 	{
 		Kind:      AlertReady,
 		Label:     "Ready to place",
-		Help:      "When a slip is finalized or a pick changes after you placed it.",
+		Help:      "When all picks are in, a slip is finalized, or a pick changes after you placed it.",
 		DefaultOn: true,
 	},
 	{
