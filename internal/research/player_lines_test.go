@@ -109,7 +109,6 @@ func TestLoadPlayerLinesStandaloneAndSlipScoping(t *testing.T) {
 	assert.False(t, standalone.NotFound)
 	assert.Equal(t, "Amon-Ra St. Brown", standalone.Model.Name)
 	assert.Equal(t, mnfGame.ID, standalone.Model.Game.ID)
-	assert.Len(t, standalone.AllGames, 2)
 	assert.NotEmpty(t, standalone.Rows)
 
 	sunOnlySlip := db.Slip{
@@ -140,7 +139,6 @@ func TestLoadPlayerLinesStandaloneAndSlipScoping(t *testing.T) {
 	assert.False(t, included.NotFound)
 	assert.Equal(t, "Patrick Mahomes", included.Model.Name)
 	assert.Equal(t, sunGame.ID, included.Model.Game.ID)
-	assert.Len(t, included.AllGames, 2)
 	assert.NotEmpty(t, included.Rows)
 
 	missing, err := svc.LoadPlayerLines(ctx, research.PlayerLinesRequest{

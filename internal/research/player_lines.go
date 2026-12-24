@@ -19,12 +19,11 @@ type PlayerLinesRequest struct {
 	ScoreRows bool         // true on standalone or open slip
 }
 
-// PlayerLinesReport holds a built player lines model plus the loaded week games
-// and dual-book rows so slip pick views can build their dock without re-querying.
+// PlayerLinesReport holds a built player lines model plus the dual-book rows
+// so slip pick views can render without re-querying.
 type PlayerLinesReport struct {
 	NotFound bool
 	Model    board.PlayerLinesView
-	AllGames []db.Game
 	Rows     []board.Row
 }
 
@@ -91,9 +90,8 @@ func (s *Service) LoadPlayerLines(ctx context.Context, req PlayerLinesRequest) (
 		return PlayerLinesReport{NotFound: true}, nil
 	}
 	return PlayerLinesReport{
-		Model:    model,
-		AllGames: allGames,
-		Rows:     rows,
+		Model: model,
+		Rows:  rows,
 	}, nil
 }
 

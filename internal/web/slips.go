@@ -1113,7 +1113,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	if user.HomeBook != nil {
 		homeBook = *user.HomeBook
 	}
-	boardRows, err := h.slipBoardRows(ctx, loaded.Picks, true, homeBook, now)
+	boardRows, err := h.slipBoardRows(ctx, loaded.Picks, homeBook, now)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -3084,12 +3084,11 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 func (h *slipHandlers) slipBoardRows(
 	ctx context.Context,
 	picks slips.Picks,
-	stepIsPick bool,
 	homeBook string,
 	now time.Time,
 ) ([]board.Row, error) {
 	slip := picks.Slip
-	if slip.Status != db.SlipOpen || len(picks.Games) == 0 || (picks.LegCount == 0 && !stepIsPick) {
+	if slip.Status != db.SlipOpen || len(picks.Games) == 0 {
 		return nil, nil
 	}
 	boardStart := time.Now()

@@ -184,3 +184,4 @@ Risk: medium (a guard that misses a case gives false comfort)
 ## Reviews
 
 - [x] Phase 1 review: claude@claude-sonnet-5-6
+- [x] Phase 2 review: claude@claude-sonnet-5-6

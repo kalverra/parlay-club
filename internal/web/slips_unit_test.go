@@ -1505,8 +1505,7 @@ func TestSlipViewsReusePickBoardCacheWithoutExtraOddsReads(t *testing.T) {
 		WeekGames: allGames,
 		Games:     allGames,
 		Mine:      legsForUser(legs, user.ID),
-		LegCount:  len(legs),
-	}, true, dk, now)
+	}, dk, now)
 	require.NoError(t, err)
 	require.NotEmpty(t, rows)
 	hits, misses = h.deps.Board.CacheStats()
