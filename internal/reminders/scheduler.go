@@ -15,6 +15,17 @@ import (
 // row and moves on.
 var ErrAlreadyExists = errors.New("reminder task already exists")
 
+// Results check timing. The first check runs 3h15m after kickoff, then retries
+// every 15 minutes up to 8 attempts.
+const (
+	// ResultsFirstDelay is how long after kickoff the first results check runs.
+	ResultsFirstDelay = 3*time.Hour + 15*time.Minute
+	// ResultsRetryDelay is the wait between results check attempts.
+	ResultsRetryDelay = 15 * time.Minute
+	// ResultsMaxAttempts caps one results check chain.
+	ResultsMaxAttempts = 8
+)
+
 // Scheduler places one timed wake-up for a slip checkpoint. The production
 // implementation is the Cloud Tasks client; LocalTimers covers a long-running
 // dev server.
@@ -28,6 +39,17 @@ type Scheduler interface {
 	Durable() bool
 }
 
+// ResultsScheduler places one timed results-check wake-up. CloudTasks and
+// LocalTimers both satisfy it.
+type ResultsScheduler interface {
+	// EnqueueResults asks for one results check for kickoff and attempt,
+	// delivered at at.
+	EnqueueResults(ctx context.Context, kickoff time.Time, attempt int, at time.Time) error
+}
+
+// ResultsFireFunc runs one results check attempt.
+type ResultsFireFunc func(ctx context.Context, kickoff time.Time, attempt int) error
+
 // FireFunc delivers one reminder checkpoint. *Service.Fire satisfies it.
 type FireFunc func(ctx context.Context, slipID int64, start time.Time, leadMinutes int) (Report, error)
 
@@ -36,9 +58,10 @@ type FireFunc func(ctx context.Context, slipID int64, start time.Time, leadMinut
 // because its clock is frozen. The timers live only in this process, so a
 // restart drops them and the next Sync arms them again.
 type LocalTimers struct {
-	fire   FireFunc
-	logger zerolog.Logger
-	after  func(time.Duration, func()) *time.Timer
+	fire        FireFunc
+	resultsFire ResultsFireFunc
+	logger      zerolog.Logger
+	after       func(time.Duration, func()) *time.Timer
 
 	mu    sync.Mutex
 	armed map[string]struct{}
@@ -57,6 +80,70 @@ func NewLocalTimers(fire FireFunc, logger zerolog.Logger) *LocalTimers {
 
 // Durable reports false: a restart loses every timer.
 func (l *LocalTimers) Durable() bool { return false }
+
+// SetResultsFire installs the callback that runs a results check timer.
+func (l *LocalTimers) SetResultsFire(fire ResultsFireFunc) {
+	l.resultsFire = fire
+}
+
+// EnqueueResults starts one timer per kickoff and attempt. A repeat call for
+// the same pair is a no-op.
+func (l *LocalTimers) EnqueueResults(
+	_ context.Context,
+	kickoff time.Time,
+	attempt int,
+	at time.Time,
+) error {
+	if err := validateResultsTask(kickoff, attempt); err != nil {
+		return err
+	}
+	if l.resultsFire == nil {
+		return errors.New("reminders: local timers have no results fire function")
+	}
+	key := resultsTaskKey(kickoff, attempt)
+	l.mu.Lock()
+	if _, ok := l.armed[key]; ok {
+		l.mu.Unlock()
+		return nil
+	}
+	l.armed[key] = struct{}{}
+	l.mu.Unlock()
+
+	delay := max(time.Until(at), 0)
+	l.after(delay, func() {
+		l.mu.Lock()
+		delete(l.armed, key)
+		l.mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		if err := l.resultsFire(ctx, kickoff, attempt); err != nil {
+			l.logger.Warn().
+				Err(err).
+				Time("kickoff", kickoff).
+				Int("attempt", attempt).
+				Msg("reminders: local results fire")
+		}
+	})
+	return nil
+}
+
+// validateResultsTask checks the kickoff and attempt bounds shared by both
+// schedulers.
+func validateResultsTask(kickoff time.Time, attempt int) error {
+	if kickoff.IsZero() {
+		return errors.New("reminders: kickoff is required")
+	}
+	if attempt < 1 || attempt > ResultsMaxAttempts {
+		return fmt.Errorf("reminders: results attempt %d is outside 1..%d", attempt, ResultsMaxAttempts)
+	}
+	return nil
+}
+
+// resultsTaskKey names one results check attempt. Task names include the
+// kickoff and attempt so a retry cannot fork a second chain.
+func resultsTaskKey(kickoff time.Time, attempt int) string {
+	return fmt.Sprintf("results-%d-%d", kickoff.UTC().Unix(), attempt)
+}
 
 // Enqueue starts one timer per slip, start, and checkpoint. A repeat call for
 // the same triple is a no-op, so the Sync that runs after a restart can re-arm

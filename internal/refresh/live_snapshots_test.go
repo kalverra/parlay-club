@@ -287,7 +287,7 @@ func TestSyncGradeRecordsSettlementSnapshots(t *testing.T) {
 		Logger:      zerolog.Nop(),
 	})
 
-	changed, err := svc.syncGrade(ctx, now)
+	changed, err := svc.syncGrade(ctx, now, nil)
 	require.NoError(t, err)
 	assert.True(t, changed)
 

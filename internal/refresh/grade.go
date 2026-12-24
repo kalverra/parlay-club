@@ -3,6 +3,7 @@ package refresh
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -14,36 +15,71 @@ import (
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
+// gradeFlightKey returns the single-flight key for grading scope. A nil
+// kickoff is the global grade pass; a non-nil kickoff covers only that time.
+func gradeFlightKey(kickoff *time.Time) string {
+	if kickoff == nil {
+		return GradeSource
+	}
+	return fmt.Sprintf("%s:%d", GradeSource, kickoff.UTC().Unix())
+}
+
+func (s *Service) pendingLegsOnFinalGames(
+	ctx context.Context,
+	kickoff *time.Time,
+) ([]db.PendingFinalLeg, error) {
+	if kickoff == nil {
+		return s.store.PendingLegsOnFinalGames(ctx)
+	}
+	return s.store.PendingLegsOnFinalGamesForKickoff(ctx, *kickoff)
+}
+
+func (s *Service) pendingPickEmOnFinalGames(
+	ctx context.Context,
+	kickoff *time.Time,
+) ([]db.PendingFinalPickEm, error) {
+	if kickoff == nil {
+		return s.store.PendingPickEmOnFinalGames(ctx)
+	}
+	return s.store.PendingPickEmOnFinalGamesForKickoff(ctx, *kickoff)
+}
+
 // gradeSource auto-grades any PENDING legs and Pick-Em picks on FINAL games.
-func (s *Service) gradeSource(now time.Time) source {
+// A non-nil kickoff narrows the pass to games kicking off at that time.
+func (s *Service) gradeSource(now time.Time, kickoff *time.Time) source {
 	return source{
-		key: GradeSource,
+		key:       GradeSource,
+		flightKey: gradeFlightKey(kickoff),
 		due: func(ctx context.Context, _ db.SyncState) (bool, error) {
-			pending, err := s.store.PendingLegsOnFinalGames(ctx)
+			pending, err := s.pendingLegsOnFinalGames(ctx, kickoff)
 			if err != nil {
 				return false, err
 			}
 			if len(pending) > 0 {
 				return true, nil
 			}
-			pickEmPending, err := s.store.PendingPickEmOnFinalGames(ctx)
+			pickEmPending, err := s.pendingPickEmOnFinalGames(ctx, kickoff)
 			if err != nil {
 				return false, err
 			}
 			return len(pickEmPending) > 0, nil
 		},
 		run: func(ctx context.Context) (bool, error) {
-			return s.syncGrade(ctx, now)
+			return s.syncGrade(ctx, now, kickoff)
 		},
 	}
 }
 
 // syncGrade grades pending legs and pending Pick-Em picks on final games,
 // fetching ESPN box scores only for games that have at least one pending
-// player-prop leg.
-func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
-	legsChanged, legsErr := s.syncGradeLegs(ctx, now)
-	pickEmChanged, pickEmErr := s.syncGradePickEm(ctx)
+// player-prop leg. A non-nil kickoff narrows the pass to that kickoff.
+func (s *Service) syncGrade(ctx context.Context, now time.Time, kickoff *time.Time) (bool, error) {
+	pendingLegs, err := s.pendingLegsOnFinalGames(ctx, kickoff)
+	if err != nil {
+		return false, err
+	}
+	legsChanged, legsErr := s.syncGradeLegs(ctx, pendingLegs, now)
+	pickEmChanged, pickEmErr := s.syncGradePickEm(ctx, kickoff)
 	changed := legsChanged || pickEmChanged
 	if changed {
 		if err := s.store.RecordSync(ctx, GradeSource, now, nil); err != nil {
@@ -53,11 +89,15 @@ func (s *Service) syncGrade(ctx context.Context, now time.Time) (bool, error) {
 	return changed, errors.Join(legsErr, pickEmErr)
 }
 
-func (s *Service) syncGradePickEm(ctx context.Context) (bool, error) {
-	pending, err := s.store.PendingPickEmOnFinalGames(ctx)
+func (s *Service) syncGradePickEm(ctx context.Context, kickoff *time.Time) (bool, error) {
+	pending, err := s.pendingPickEmOnFinalGames(ctx, kickoff)
 	if err != nil {
 		return false, err
 	}
+	return s.gradePickEm(ctx, pending)
+}
+
+func (s *Service) gradePickEm(ctx context.Context, pending []db.PendingFinalPickEm) (bool, error) {
 	if len(pending) == 0 {
 		return false, nil
 	}
@@ -91,16 +131,12 @@ func (s *Service) syncGradePickEm(ctx context.Context) (bool, error) {
 	return graded > 0, nil
 }
 
-func (s *Service) syncGradeLegs(ctx context.Context, now time.Time) (bool, error) {
-	if s.slips == nil {
-		return false, nil
-	}
-
-	pending, err := s.store.PendingLegsOnFinalGames(ctx)
-	if err != nil {
-		return false, err
-	}
-	if len(pending) == 0 {
+func (s *Service) syncGradeLegs(
+	ctx context.Context,
+	pending []db.PendingFinalLeg,
+	now time.Time,
+) (bool, error) {
+	if s.slips == nil || len(pending) == 0 {
 		return false, nil
 	}
 
@@ -127,7 +163,7 @@ func (s *Service) syncGradeLegs(ctx context.Context, now time.Time) (bool, error
 			if s.paused(boxKey, now) {
 				continue
 			}
-			val, err, _ := s.flight.Do(boxKey, func() (any, error) {
+			val, err, _ := s.flight.Do("box:"+boxKey, func() (any, error) {
 				return s.boxScore.BoxScore(archive.WithKey(ctx, boxKey), gameID)
 			})
 			if err != nil {

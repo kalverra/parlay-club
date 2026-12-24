@@ -287,6 +287,91 @@ func TestGradeSourceManualOverrideSurvivesReruns(t *testing.T) {
 	assert.Equal(t, "auto", *gotThird.GradedBy)
 }
 
+func TestGradePropDoesNotJoinOpenSummaryFlight(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 21, 0, 0, 0, time.UTC)
+	store := openTestStore(t)
+	ada, week, slip := seedGradeFixture(t, store)
+
+	game := storedGame(week.ID, now.Add(-4*time.Hour))
+	game.Status = db.GameFinal
+	game.HomeScore = new(27)
+	game.AwayScore = new(20)
+	game, err := store.UpsertGame(t.Context(), game)
+	require.NoError(t, err)
+
+	propLeg, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID: slip.ID, UserID: ada.ID, GameID: &game.ID,
+		MarketType: "PASS_YDS", Selection: "Josh Allen Over 245.5",
+		Team: new("BUF"), PlayerID: new("3918298"), PlayerName: new("Josh Allen"),
+		Side: new("OVER"), Line: new(245.5),
+	})
+	require.NoError(t, err)
+
+	box := &fakeBoxScoreClient{
+		fn: func(string) (espn.BoxScore, error) {
+			return espn.BoxScore{
+				Completed: true,
+				HasStats:  true,
+				Players: []espn.PlayerBoxStats{
+					{
+						PlayerID:    "3918298",
+						DisplayName: "Josh Allen",
+						TeamAbbrev:  "BUF",
+						Passing:     espn.PassingStats{PassingYards: 280, PassingTDs: 2},
+					},
+				},
+			}, nil
+		},
+	}
+	nowFn := func() time.Time { return now }
+	svc := New(Deps{
+		Store:    store,
+		BoxScore: box,
+		Slips:    slips.New(store, nil, nowFn),
+		Now:      nowFn,
+		Logger:   zerolog.Nop(),
+	})
+
+	// Hold the summary source's flight open returning nil, as a live view's
+	// summary sync does. Grading must use its own box-score flight instead of
+	// joining that flight and panicking on its nil result.
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	summaryDone := make(chan struct{})
+	go func() {
+		defer close(summaryDone)
+		_, _, _ = svc.flight.Do(SummarySource(game.ID), func() (any, error) {
+			close(entered)
+			<-release
+			return nil, nil
+		})
+	}()
+	<-entered
+
+	gradeErr := make(chan error, 1)
+	go func() {
+		_, err := svc.syncGrade(t.Context(), now, nil)
+		gradeErr <- err
+	}()
+
+	select {
+	case err := <-gradeErr:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		close(release)
+		<-summaryDone
+		t.Fatal("box score grading waited on the summary flight")
+	}
+	close(release)
+	<-summaryDone
+
+	got, err := store.LegByID(t.Context(), propLeg.ID)
+	require.NoError(t, err)
+	assert.Equal(t, parlay.Won, got.Result)
+}
+
 func TestGradeSourceBoxScoreErrorBackoff(t *testing.T) {
 	t.Parallel()
 

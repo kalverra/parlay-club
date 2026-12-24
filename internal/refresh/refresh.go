@@ -295,11 +295,23 @@ const (
 // says whether it needs a fetch. run fetches and writes, and reports whether
 // any row changed.
 type source struct {
-	key     string
-	lane    sourceLane
-	timeout time.Duration // 0 uses syncTimeout (30s)
-	due     func(context.Context, db.SyncState) (bool, error)
-	run     func(context.Context) (bool, error)
+	key       string
+	flightKey string // empty uses key; separates single-flight scopes sharing a source key
+	lane      sourceLane
+	timeout   time.Duration // 0 uses syncTimeout (30s)
+	due       func(context.Context, db.SyncState) (bool, error)
+	run       func(context.Context) (bool, error)
+}
+
+// flight returns the single-flight key for src. Sources that share a
+// sync_state key but cover different scopes, such as one kickoff versus the
+// whole week, set flightKey so one scope's in-flight work never satisfies
+// another's.
+func (src source) flight() string {
+	if src.flightKey != "" {
+		return src.flightKey
+	}
+	return src.key
 }
 
 // New builds a refresh service. A nil clock means time.Now.
@@ -1028,7 +1040,7 @@ func (s *Service) freeSourcesFor(
 		sources = append(sources, s.nflverseSource(week, games, now))
 	}
 	if week.ID != 0 {
-		sources = append(sources, s.gradeSource(now))
+		sources = append(sources, s.gradeSource(now, nil))
 	}
 	if s.espn == nil || week.ID == 0 {
 		return sources, errors.Join(errs...)
@@ -1158,7 +1170,7 @@ func (s *Service) refreshSyncReport(parent context.Context, src source, now time
 	}
 
 	executed := false
-	_, err, _ = s.flight.Do(src.key, func() (any, error) {
+	_, err, _ = s.flight.Do(src.flight(), func() (any, error) {
 		// A second page load may have joined the flight after the first run
 		// finished. Read the state again so only a still-stale source fetches.
 		due, err := s.shouldRun(ctx, src)

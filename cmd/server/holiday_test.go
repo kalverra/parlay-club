@@ -90,6 +90,7 @@ func TestHolidayThemeShownOnEveryPage(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 		handlers,
 		groupHandlers,
 		scope,

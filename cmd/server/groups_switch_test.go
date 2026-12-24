@@ -73,6 +73,7 @@ func TestGroupSwitchFromGroup1LandsInGroup2AndStaysThere(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 		authHandlers,
 		groupHandlers,
 		scope,

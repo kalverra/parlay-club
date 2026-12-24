@@ -147,6 +147,51 @@ func TestCloudTasksEnqueuesANamedTask(t *testing.T) {
 	)
 }
 
+func TestCloudTasksEnqueuesAResultsCheck(t *testing.T) {
+	t.Parallel()
+
+	metadata := newMetadataServer(t, http.StatusOK, 3599)
+	tasks := newTasksServer(t, http.StatusOK)
+	scheduler, err := NewCloudTasks(
+		CloudTasksConfig{
+			Queue:   testQueue,
+			BaseURL: "https://parlay.example.com",
+			Token:   "reminder-secret",
+		},
+		WithTasksEndpoint(tasks.URL+"/v2"),
+		WithMetadataURL(metadata.URL),
+	)
+	require.NoError(t, err)
+
+	kickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+	at := kickoff.Add(3*time.Hour + 15*time.Minute)
+	require.NoError(t, scheduler.EnqueueResults(t.Context(), kickoff, 2, at))
+
+	var sent tasksRequest
+	require.NoError(t, json.Unmarshal([]byte(tasks.body.Load().(string)), &sent))
+	kickoffUnix := strconv.FormatInt(kickoff.Unix(), 10)
+	assert.Regexp(
+		t,
+		`^`+testQueue+`/tasks/[0-9a-f]{4}-results-`+kickoffUnix+`-2$`,
+		sent.Task.Name,
+	)
+	assert.Equal(t, at.UTC().Format(time.RFC3339), sent.Task.ScheduleTime)
+	assert.Equal(
+		t,
+		"https://parlay.example.com/internal/results?kickoff="+kickoffUnix+"&attempt=2",
+		sent.Task.HTTPRequest.URL,
+	)
+	assert.Equal(t, http.MethodPost, sent.Task.HTTPRequest.HTTPMethod)
+	assert.Equal(t, "Bearer reminder-secret", sent.Task.HTTPRequest.Headers["Authorization"])
+
+	for _, attempt := range []int{0, 9} {
+		err = scheduler.EnqueueResults(t.Context(), kickoff, attempt, at)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "attempt")
+	}
+	require.Error(t, scheduler.EnqueueResults(t.Context(), time.Time{}, 1, at))
+}
+
 func TestCloudTasksTreatsConflictAsAlreadyExists(t *testing.T) {
 	t.Parallel()
 
@@ -161,6 +206,9 @@ func TestCloudTasksTreatsConflictAsAlreadyExists(t *testing.T) {
 
 	start := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
 	err = scheduler.Enqueue(t.Context(), 42, start, 15, start.Add(-15*time.Minute))
+	require.ErrorIs(t, err, ErrAlreadyExists)
+
+	err = scheduler.EnqueueResults(t.Context(), start, 1, start.Add(3*time.Hour))
 	require.ErrorIs(t, err, ErrAlreadyExists)
 }
 

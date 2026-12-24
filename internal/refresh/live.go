@@ -163,7 +163,7 @@ func (s *Service) syncLive(ctx context.Context, slipID, weekID int64, now time.T
 	}
 
 	if needsGrade {
-		if err := s.refreshSync(ctx, s.gradeSource(now), now); err != nil {
+		if err := s.refreshSync(ctx, s.gradeSource(now, nil), now); err != nil {
 			errs = append(errs, err)
 		}
 	}

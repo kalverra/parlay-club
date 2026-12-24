@@ -252,17 +252,54 @@ type PendingFinalLeg struct {
 // PendingLegsOnFinalGames returns every PENDING leg whose game is FINAL,
 // ordered by game ID then leg ID.
 func (s *Store) PendingLegsOnFinalGames(ctx context.Context) ([]PendingFinalLeg, error) {
-	rows, err := s.readConn().QueryContext(ctx, `
+	return s.pendingLegsOnFinalGames(ctx, nil)
+}
+
+// PendingLegsOnFinalGamesForKickoff returns every PENDING leg whose game is
+// FINAL and kicks off at kickoff, ordered by game ID then leg ID.
+func (s *Store) PendingLegsOnFinalGamesForKickoff(
+	ctx context.Context,
+	kickoff time.Time,
+) ([]PendingFinalLeg, error) {
+	return s.pendingLegsOnFinalGames(ctx, &kickoff)
+}
+
+// HasPendingLegsForKickoff reports whether any PENDING leg belongs to a game
+// kicking off at kickoff, whatever the slip's status.
+func (s *Store) HasPendingLegsForKickoff(ctx context.Context, kickoff time.Time) (bool, error) {
+	var exists int
+	err := s.readConn().QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM legs l
+			JOIN games g ON g.id = l.game_id
+			WHERE g.kickoff_utc = ? AND l.result = ?
+		)`,
+		formatTimestamp(kickoff), string(parlay.Pending),
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check pending legs for kickoff %s: %w", formatTimestamp(kickoff), err)
+	}
+	return exists != 0, nil
+}
+
+func (s *Store) pendingLegsOnFinalGames(ctx context.Context, kickoff *time.Time) ([]PendingFinalLeg, error) {
+	query := `
 		SELECT
 			l.id, l.slip_id, l.user_id, l.game_id, l.market_type, l.selection, l.team,
 			l.player_name, l.player_id, l.side, l.line, l.original_line, l.is_alt, l.odds, l.pick_hit_pct, l.result, l.graded_by, l.created_at,
 			g.id, g.home_team, g.away_team, g.home_score, g.away_score
 		FROM legs l
 		JOIN games g ON g.id = l.game_id
-		WHERE g.status = ? AND l.result = ?
-		ORDER BY g.id, l.id`,
-		string(GameFinal), string(parlay.Pending),
-	)
+		WHERE g.status = ? AND l.result = ?`
+	args := []any{string(GameFinal), string(parlay.Pending)}
+	if kickoff != nil {
+		query += " AND g.kickoff_utc = ?"
+		args = append(args, formatTimestamp(*kickoff))
+	}
+	query += " ORDER BY g.id, l.id"
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list pending legs on final games: %w", err)
 	}

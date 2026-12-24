@@ -140,3 +140,37 @@ func (c *CloudTasks) taskURL(slipID, startUnix int64, leadMinutes int) string {
 		leadMinutes,
 	)
 }
+
+// EnqueueResults creates one named results check task for kickoff and attempt.
+// A duplicate name comes back as ErrAlreadyExists, so a retried handler cannot
+// fork a second chain.
+func (c *CloudTasks) EnqueueResults(
+	ctx context.Context,
+	kickoff time.Time,
+	attempt int,
+	at time.Time,
+) error {
+	if err := validateResultsTask(kickoff, attempt); err != nil {
+		return err
+	}
+	key := resultsTaskKey(kickoff, attempt)
+	url := fmt.Sprintf(
+		"%s/internal/results?kickoff=%d&attempt=%d",
+		c.baseURL,
+		kickoff.UTC().Unix(),
+		attempt,
+	)
+	err := c.client.Enqueue(ctx, cloudtasks.TaskSpec{
+		Key:          key,
+		URL:          url,
+		BearerToken:  c.token,
+		ScheduleTime: at,
+	})
+	if errors.Is(err, cloudtasks.ErrAlreadyExists) {
+		return ErrAlreadyExists
+	}
+	if err != nil {
+		return fmt.Errorf("reminders: %w", err)
+	}
+	return nil
+}

@@ -205,6 +205,7 @@ func TestReminderRouteSitsOutsideAuthAndCSRF(t *testing.T) {
 		nil,
 		handler,
 		nil,
+		nil,
 		newTestHandlers(),
 		nil,
 		passthrough,

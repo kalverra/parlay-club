@@ -217,7 +217,7 @@ Complexity: high (timed retries, overlapping graders, moved kickoffs, and shutdo
 
 Risk: high (external scheduling and scores that only production fully exercises)
 
-- [ ] Add the refresh method that syncs scores and grades one kickoff, and `POST /internal/results` with its retry chain
+- [x] Add the refresh method that syncs scores and grades one kickoff, and `POST /internal/results` with its retry chain
       and limit, with fixed-clock and handler tests.
 - [ ] Schedule checks from `reminders.Sync` with the new table, for Cloud Tasks and dev timers, with scheduler tests.
       Update the scheduled-jobs rule in `AGENTS.md`, the "Outbound push and timed reminders" section of

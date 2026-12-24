@@ -215,6 +215,7 @@ func (f *engagementFixture) server(t *testing.T) http.Handler {
 		nil,
 		nil,
 		nil,
+		nil,
 		handlers,
 		groupHandlers,
 		scope,

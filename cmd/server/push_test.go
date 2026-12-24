@@ -37,6 +37,7 @@ func TestMuxProtectsPushRoutes(t *testing.T) {
 		nil,
 		nil,
 		nil,
+		nil,
 		handlers,
 		nil,
 		passthrough,

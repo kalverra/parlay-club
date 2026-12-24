@@ -273,15 +273,36 @@ func (s *Store) PickEmUsersForGroupSeason(ctx context.Context, groupID int64, se
 // PendingPickEmOnFinalGames returns every PENDING Pick-Em pick whose game is
 // FINAL, ordered by game ID then pick ID.
 func (s *Store) PendingPickEmOnFinalGames(ctx context.Context) ([]PendingFinalPickEm, error) {
-	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT `+prefixedPickEmColumns("p")+`,
+	return s.pendingPickEmOnFinalGames(ctx, nil)
+}
+
+// PendingPickEmOnFinalGamesForKickoff returns every PENDING Pick-Em pick whose
+// game is FINAL and kicks off at kickoff, ordered by game ID then pick ID.
+func (s *Store) PendingPickEmOnFinalGamesForKickoff(
+	ctx context.Context,
+	kickoff time.Time,
+) ([]PendingFinalPickEm, error) {
+	return s.pendingPickEmOnFinalGames(ctx, &kickoff)
+}
+
+func (s *Store) pendingPickEmOnFinalGames(
+	ctx context.Context,
+	kickoff *time.Time,
+) ([]PendingFinalPickEm, error) {
+	query := `
+		SELECT ` + prefixedPickEmColumns("p") + `,
 			g.home_team, g.away_team, g.home_score, g.away_score
 		FROM pickem_picks p
 		JOIN games g ON g.id = p.game_id
-		WHERE g.status = ? AND p.result = ?
-		ORDER BY g.id, p.id`,
-		string(GameFinal), string(parlay.Pending),
-	)
+		WHERE g.status = ? AND p.result = ?`
+	args := []any{string(GameFinal), string(parlay.Pending)}
+	if kickoff != nil {
+		query += " AND g.kickoff_utc = ?"
+		args = append(args, formatTimestamp(*kickoff))
+	}
+	query += " ORDER BY g.id, p.id"
+
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list pending pick-em picks on final games: %w", err)
 	}

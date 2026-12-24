@@ -255,29 +255,15 @@ func run() error {
 		Now:    appNow,
 		Logger: logger,
 	})
-	// A dev server stays up, so an in-process timer can deliver a reminder.
-	// Production enqueues one Cloud Tasks task per slip start, because the
-	// instance scales to zero and a timer dies with it. Sandbox keeps its
-	// frozen clock and uses its Send reminders now button instead. Missing
-	// config leaves reminders off rather than failing the boot.
-	if !cfg.Sandbox {
-		if cfg.IsProd() {
-			if cfg.ReminderQueue != "" && cfg.ReminderToken != "" {
-				tasks, err := reminders.NewCloudTasks(reminders.CloudTasksConfig{
-					Queue:   cfg.ReminderQueue,
-					BaseURL: cfg.BaseURL,
-					Token:   cfg.ReminderToken,
-				})
-				if err != nil {
-					logger.Error().Err(err).Msg("reminders: cloud tasks scheduler; reminders are off")
-				} else {
-					reminderService.SetScheduler(tasks)
-				}
-			}
-		} else if cfg.ReminderToken != "" {
-			reminderService.SetScheduler(reminders.NewLocalTimers(reminderService.Fire, logger))
-		}
-	}
+	resultsAttempts := configureReminderScheduler(
+		cfg,
+		reminderService,
+		pushService.Enabled(),
+		store,
+		refresher,
+		appNow,
+		logger,
+	)
 	if sandboxRun != nil {
 		sandboxRun.reminders = reminderService
 	}
@@ -341,6 +327,7 @@ func run() error {
 			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
 			newReminderHandler(cfg.ReminderToken, reminderService, logger),
 			newRefreshHandler(ctx, cfg.RefreshToken, cfg.Sandbox, refresher, logger),
+			newResultsHandler(ctx, cfg.ReminderToken, cfg.Sandbox, resultsAttempts, logger),
 			handlers,
 			groupHandlers,
 			scope,
@@ -363,6 +350,67 @@ func run() error {
 		beforeHTTP: stream.Shutdown,
 		afterHTTP:  drain,
 	})
+}
+
+// configureReminderScheduler wires timed reminder and results-check tasks. A
+// dev server stays up, so an in-process timer can deliver them. Production
+// enqueues Cloud Tasks tasks, because the instance scales to zero and a timer
+// dies with it. Sandbox keeps its frozen clock and uses its Send reminders now
+// button instead. Missing config leaves scheduling off rather than failing the
+// boot. Results checks run only when push is on.
+func configureReminderScheduler(
+	cfg config.Config,
+	reminderService *reminders.Service,
+	pushEnabled bool,
+	store *db.Store,
+	refresher *refresh.Service,
+	now func() time.Time,
+	logger zerolog.Logger,
+) resultsRunner {
+	var reminderScheduler reminders.Scheduler
+	if !cfg.Sandbox {
+		if cfg.IsProd() {
+			if cfg.ReminderQueue != "" && cfg.ReminderToken != "" {
+				tasks, err := reminders.NewCloudTasks(reminders.CloudTasksConfig{
+					Queue:   cfg.ReminderQueue,
+					BaseURL: cfg.BaseURL,
+					Token:   cfg.ReminderToken,
+				})
+				if err != nil {
+					logger.Error().Err(err).Msg("reminders: cloud tasks scheduler; reminders are off")
+				} else {
+					reminderScheduler = tasks
+					reminderService.SetScheduler(tasks)
+				}
+			}
+		} else if cfg.ReminderToken != "" {
+			local := reminders.NewLocalTimers(reminderService.Fire, logger)
+			reminderScheduler = local
+			reminderService.SetScheduler(local)
+		}
+	}
+	if cfg.Sandbox || !pushEnabled {
+		return nil
+	}
+
+	enqueuer, ok := reminderScheduler.(reminders.ResultsScheduler)
+	if !ok {
+		return nil
+	}
+	resultsAttempts := newResultsAttemptRunner(resultsAttemptConfig{
+		store:     store,
+		refresher: refresher,
+		scheduler: enqueuer,
+		now:       now,
+		logger:    logger,
+	})
+	if local, ok := reminderScheduler.(*reminders.LocalTimers); ok {
+		local.SetResultsFire(func(ctx context.Context, kickoff time.Time, attempt int) error {
+			_, err := resultsAttempts.Run(ctx, kickoff, attempt)
+			return err
+		})
+	}
+	return resultsAttempts
 }
 
 // loadHistory imports seed/history.yaml after migrations. A bad file logs and
@@ -597,13 +645,13 @@ func cloudSeverity(level zerolog.Level) (string, bool) {
 
 // newMux builds the routes. Health, static files, and the sign-in screens sit
 // outside the shell's checks. POST /internal/prefill, POST /internal/reminders,
-// and POST /internal/refresh sit outside cookie/CSRF middleware and use bearer
-// auth instead. Everything else needs a signed-in user and an active group, and
-// every non-GET form must come from HTMX or be one of the plain forms.
-// mountExtra adds dev-only routes behind those same checks; it may be nil
-// outside sandbox mode.
+// POST /internal/results, and POST /internal/refresh sit outside cookie/CSRF
+// middleware and use bearer auth instead. Everything else needs a signed-in
+// user and an active group, and every non-GET form must come from HTMX or be
+// one of the plain forms. mountExtra adds dev-only routes behind those same
+// checks; it may be nil outside sandbox mode.
 func newMux(
-	shell, static, screenshots, share, healthz, prefill, reminders, refreshHandler http.Handler,
+	shell, static, screenshots, share, healthz, prefill, reminders, refreshHandler, resultsHandler http.Handler,
 	handlers *auth.Handlers,
 	groupHandlers *groups.Handlers,
 	scope func(http.Handler) http.Handler,
@@ -655,6 +703,10 @@ func newMux(
 	}
 	if refreshHandler != nil {
 		outer.Handle("POST /internal/refresh", refreshHandler)
+		mounted = true
+	}
+	if resultsHandler != nil {
+		outer.Handle("POST /internal/results", resultsHandler)
 		mounted = true
 	}
 	if !mounted {

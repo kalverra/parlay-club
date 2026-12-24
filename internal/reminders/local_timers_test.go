@@ -46,6 +46,50 @@ func TestLocalTimersArmOneTimerPerStartAndCheckpoint(t *testing.T) {
 	require.Len(t, delays, 4)
 }
 
+func TestLocalTimersArmOneResultsTimerPerKickoffAndAttempt(t *testing.T) {
+	t.Parallel()
+
+	var (
+		delays    []time.Duration
+		callbacks []func()
+	)
+	timers := NewLocalTimers(nil, zerolog.Nop())
+	timers.after = func(d time.Duration, fn func()) *time.Timer {
+		delays = append(delays, d)
+		callbacks = append(callbacks, fn)
+		return nil
+	}
+
+	var (
+		gotKickoff time.Time
+		gotAttempt int
+	)
+	timers.SetResultsFire(func(_ context.Context, kickoff time.Time, attempt int) error {
+		gotKickoff = kickoff
+		gotAttempt = attempt
+		return nil
+	})
+
+	kickoff := time.Now().Add(24 * time.Hour)
+	at := kickoff.Add(3*time.Hour + 15*time.Minute)
+	require.NoError(t, timers.EnqueueResults(t.Context(), kickoff, 1, at))
+	require.NoError(t, timers.EnqueueResults(t.Context(), kickoff, 1, at), "a repeat pass re-arms nothing")
+	require.Len(t, delays, 1)
+
+	require.NoError(t, timers.EnqueueResults(t.Context(), kickoff, 2, at.Add(15*time.Minute)))
+	require.Len(t, delays, 2, "a different attempt is a new timer")
+
+	require.NotNil(t, callbacks[0])
+	callbacks[0]()
+	assert.True(t, kickoff.Equal(gotKickoff))
+	assert.Equal(t, 1, gotAttempt)
+
+	require.NoError(t, timers.EnqueueResults(t.Context(), kickoff, 1, at))
+	require.Len(t, delays, 3, "once fired, the same attempt can be armed again")
+
+	require.Error(t, timers.EnqueueResults(t.Context(), kickoff, 9, at))
+}
+
 func TestLocalTimersCallTheFireFunction(t *testing.T) {
 	t.Parallel()
 

@@ -218,6 +218,7 @@ func TestRefreshRouteSitsOutsideAuthAndCSRF(t *testing.T) {
 		nil,
 		nil,
 		handler,
+		nil,
 		newTestHandlers(),
 		nil,
 		passthrough,

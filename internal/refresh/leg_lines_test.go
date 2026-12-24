@@ -254,7 +254,7 @@ func TestSyncUnplacedLegLinesConsensusRevertAndAutoGrade(t *testing.T) {
 	_, err = store.UpsertGame(ctx, game)
 	require.NoError(t, err)
 
-	graded, err := svc.syncGrade(ctx, kickoff.Add(4*time.Hour))
+	graded, err := svc.syncGrade(ctx, kickoff.Add(4*time.Hour), nil)
 	require.NoError(t, err)
 	assert.True(t, graded)
 
