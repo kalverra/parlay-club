@@ -1,0 +1,28 @@
+{
+  "name": "parlay_endpoint_db_ms",
+  "description": "HTTP endpoint SQLite time in ms by normalized route",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.db_ms>0",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "ms",
+    "labels": [
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Normalized HTTP route pattern"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.db_ms)",
+  "labelExtractors": {
+    "route": "EXTRACT(jsonPayload.route)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}

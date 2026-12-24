@@ -1,0 +1,9 @@
+{
+  "name": "parlay_refresh_failures",
+  "description": "Count of refresh and game-day prefill partial failures",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND (jsonPayload.message=\"refresh failed\" OR jsonPayload.message=\"game-day prefill partial failure\")",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}

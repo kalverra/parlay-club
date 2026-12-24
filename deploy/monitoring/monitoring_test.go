@@ -11,17 +11,16 @@ import (
 )
 
 const (
-	dashboardPath          = "dashboard.json"
-	applyPath              = "apply.sh"
-	clientMetricName       = "parlay_client_interaction_ms"
-	clientMetricType       = "logging.googleapis.com/user/" + clientMetricName
-	clientMetricBlock      = `cat >"${TMP_DIR}/metric-client-interaction.json" <<JSON`
-	evalFailureMetricName  = "parlay_eval_snapshot_failures"
-	evalFailureMetricType  = "logging.googleapis.com/user/" + evalFailureMetricName
-	evalFailureMetricBlock = `cat >"${TMP_DIR}/metric-eval-snapshot-failures.json" <<JSON`
-	http429PolicyBlock     = `cat >"${TMP_DIR}/policy-http-429.json" <<JSON`
-	evalFailurePolicyBlock = `cat >"${TMP_DIR}/policy-eval-snapshot-failures.json" <<JSON`
-	heredocEnd             = "JSON"
+	dashboardPath         = "dashboard.json"
+	applyPath             = "apply.sh"
+	clientMetricName      = "parlay_client_interaction_ms"
+	clientMetricType      = "logging.googleapis.com/user/" + clientMetricName
+	clientMetricPath      = "metrics/client-interaction.json"
+	evalFailureMetricName = "parlay_eval_snapshot_failures"
+	evalFailureMetricType = "logging.googleapis.com/user/" + evalFailureMetricName
+	evalFailureMetricPath = "metrics/eval-snapshot-failures.json"
+	http429PolicyPath     = "policies/http-429.json"
+	evalFailurePolicyPath = "policies/eval-snapshot-failures.json"
 )
 
 // logMetric is the part of a Cloud Logging metric definition these tests check.
@@ -185,11 +184,8 @@ func TestApplyScriptAppliesClientInteractionMetric(t *testing.T) {
 	t.Parallel()
 
 	script := string(readFile(t, applyPath))
-	assert.Contains(
-		t,
-		script,
-		`apply_log_metric_file "`+clientMetricName+`" "${TMP_DIR}/metric-client-interaction.json"`,
-	)
+	assert.Contains(t, script, `for metric_source in "$METRICS_DIR"/*.json; do`)
+	assert.Contains(t, script, `apply_log_metric_file "$metric_name" "$metric_file"`)
 }
 
 func TestDashboardHasCreditBurnDownPanels(t *testing.T) {
@@ -235,39 +231,35 @@ func TestDashboardHasCreditBurnDownPanels(t *testing.T) {
 func TestApplyScriptDefinesCreditAlerts(t *testing.T) {
 	t.Parallel()
 
+	metric := readDefinition[logMetric](t, "metrics/credit-floor-hits.json")
+	assert.Equal(t, "parlay_credit_floor_hits", metric.Name)
+	assert.Contains(t, metric.Filter, "odds lines paused below credit floor")
+	assert.Contains(t, metric.Filter, "odds props paused below credit floor")
+	assert.Contains(t, metric.Filter, "odds enrich paused below credit floor")
+	assert.Contains(t, metric.Filter, "fallback props paused below credit floor")
+
+	creditsLow := readDefinition[alertPolicy](t, "policies/credits-low.json")
+	assert.Equal(t, "Parlay Club — Paid API Credits Low", creditsLow.DisplayName)
+	creditFloor := readDefinition[alertPolicy](t, "policies/credit-floor.json")
+	assert.Equal(t, "Parlay Club — Credit Floor Hit", creditFloor.DisplayName)
+
 	script := string(readFile(t, applyPath))
-	assert.Contains(
-		t,
-		script,
-		`apply_log_metric_file "parlay_credit_floor_hits" "${TMP_DIR}/metric-credit-floor-hits.json"`,
-	)
-	assert.Contains(t, script, "odds lines paused below credit floor")
-	assert.Contains(t, script, "odds props paused below credit floor")
-	assert.Contains(t, script, "odds enrich paused below credit floor")
-	assert.Contains(t, script, "fallback props paused below credit floor")
-	assert.Contains(t, script, `apply_policy "Parlay Club — Paid API Credits Low"`)
-	assert.Contains(t, script, `apply_policy "Parlay Club — Credit Floor Hit"`)
+	assert.Contains(t, script, `for policy_source in "$POLICIES_DIR"/*.json; do`)
+	assert.Contains(t, script, `apply_policy "$display_name" "$policy_file"`)
 }
 
 func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
 	t.Parallel()
 
-	script := string(readFile(t, applyPath))
-
-	metric := readJSONHeredoc[logMetric](t, script, evalFailureMetricBlock)
+	metric := readDefinition[logMetric](t, evalFailureMetricPath)
 	assert.Equal(t, evalFailureMetricName, metric.Name)
 	assert.Equal(t, "DELTA", metric.MetricDescriptor.MetricKind)
 	assert.Equal(t, "INT64", metric.MetricDescriptor.ValueType)
 	assert.Contains(t, metric.Filter, `resource.type="cloud_run_revision"`)
 	assert.Contains(t, metric.Filter, `resource.labels.service_name="${SERVICE}"`)
 	assert.Contains(t, metric.Filter, `jsonPayload.message="eval snapshot refresh failed"`)
-	assert.Contains(
-		t,
-		script,
-		`apply_log_metric_file "`+evalFailureMetricName+`" "${TMP_DIR}/metric-eval-snapshot-failures.json"`,
-	)
 
-	http429 := readJSONHeredoc[alertPolicy](t, script, http429PolicyBlock)
+	http429 := readDefinition[alertPolicy](t, http429PolicyPath)
 	assert.Equal(t, "Parlay Club — HTTP 429s", http429.DisplayName)
 	assert.True(t, http429.Enabled)
 	require.Len(t, http429.Conditions, 1)
@@ -285,9 +277,8 @@ func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
 	assert.InDelta(t, 0, cond429.ThresholdValue, 0.0001)
 	assert.Equal(t, "0s", cond429.Duration)
 	assert.Equal(t, 1, cond429.Trigger.Count)
-	assert.Contains(t, script, `apply_policy "Parlay Club — HTTP 429s" "${TMP_DIR}/policy-http-429.json"`)
 
-	evalPolicy := readJSONHeredoc[alertPolicy](t, script, evalFailurePolicyBlock)
+	evalPolicy := readDefinition[alertPolicy](t, evalFailurePolicyPath)
 	assert.Equal(t, "Parlay Club — Eval Snapshot Failures", evalPolicy.DisplayName)
 	assert.True(t, evalPolicy.Enabled)
 	require.Len(t, evalPolicy.Conditions, 1)
@@ -302,46 +293,22 @@ func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
 	assert.InDelta(t, 1, condEval.ThresholdValue, 0.0001)
 	assert.Equal(t, "0s", condEval.Duration)
 	assert.Equal(t, 1, condEval.Trigger.Count)
-	assert.Contains(
-		t,
-		script,
-		`apply_policy "Parlay Club — Eval Snapshot Failures" "${TMP_DIR}/policy-eval-snapshot-failures.json"`,
-	)
 }
 
-// readClientMetric extracts the metric JSON straight out of apply.sh, so the
-// test checks the definition deploy actually applies instead of a copy.
+// readClientMetric reads the definition file apply.sh deploys, so the test
+// checks the definition itself instead of a copy.
 func readClientMetric(t *testing.T) logMetric {
 	t.Helper()
 
-	return readJSONHeredoc[logMetric](t, string(readFile(t, applyPath)), clientMetricBlock)
+	return readDefinition[logMetric](t, clientMetricPath)
 }
 
-func readJSONHeredoc[T any](t *testing.T, script, header string) T {
+func readDefinition[T any](t *testing.T, path string) T {
 	t.Helper()
 
-	block, ok := heredocJSONBlock(script, header)
-	require.True(t, ok, "apply.sh must define %s in a JSON heredoc", header)
-
 	var out T
-	require.NoError(t, json.Unmarshal([]byte(block), &out))
+	require.NoError(t, json.Unmarshal(readFile(t, path), &out))
 	return out
-}
-
-func heredocJSONBlock(script, header string) (string, bool) {
-	lines := strings.Split(script, "\n")
-	for i, line := range lines {
-		if strings.TrimSpace(line) != header {
-			continue
-		}
-		for j := i + 1; j < len(lines); j++ {
-			if strings.TrimSpace(lines[j]) == heredocEnd {
-				return strings.Join(lines[i+1:j], "\n"), true
-			}
-		}
-		return "", false
-	}
-	return "", false
 }
 
 func readDashboard(t *testing.T) monitoringDashboard {

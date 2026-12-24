@@ -1,0 +1,16 @@
+{
+  "displayName": "Parlay Club — Paid API Credits Low",
+  "combiner": "OR",
+  "enabled": true,
+  "notificationChannels": ["${CHANNEL_NAME}"],
+  "conditions": [
+    {
+      "displayName": "Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40)",
+      "conditionPrometheusQueryLanguage": {
+        "query": "(sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) > 0) < 200) or (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) > 0) < 60)",
+        "duration": "300s",
+        "evaluationInterval": "300s"
+      }
+    }
+  ]
+}

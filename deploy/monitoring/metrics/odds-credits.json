@@ -1,0 +1,27 @@
+{
+  "name": "parlay_odds_credits_remaining",
+  "description": "Remaining paid API credits reported by upstream headers",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\" AND jsonPayload.credits_remaining:*",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "labels": [
+      {
+        "key": "provider",
+        "valueType": "STRING",
+        "description": "Paid odds provider (odds or parlay)"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.credits_remaining)",
+  "labelExtractors": {
+    "provider": "EXTRACT(jsonPayload.provider)"
+  },
+  "bucketOptions": {
+    "linearBuckets": {
+      "numFiniteBuckets": 50,
+      "width": 25.0,
+      "offset": 0.0
+    }
+  }
+}

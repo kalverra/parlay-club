@@ -1,0 +1,40 @@
+{
+  "name": "parlay_client_interaction_ms",
+  "description": "Browser tap-to-paint duration in ms by interaction kind, canonical route, and basis",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"client timing\" AND jsonPayload.duration_ms:*",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "ms",
+    "labels": [
+      {
+        "key": "kind",
+        "valueType": "STRING",
+        "description": "Interaction kind (htmx or navigation)"
+      },
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Canonical destination route pattern"
+      },
+      {
+        "key": "basis",
+        "valueType": "STRING",
+        "description": "Milestone the tap duration ends at (swap-paint, fcp, or dcl)"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
+  "labelExtractors": {
+    "kind": "EXTRACT(jsonPayload.kind)",
+    "route": "EXTRACT(jsonPayload.route)",
+    "basis": "EXTRACT(jsonPayload.basis)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}

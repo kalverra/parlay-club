@@ -42,9 +42,32 @@ SERVICE="${SERVICE:-parlay-club}"
 BUDGET_NAME="${BUDGET_NAME:-parlay-club monthly}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DASHBOARD_FILE="${SCRIPT_DIR}/dashboard.json"
+METRICS_DIR="${SCRIPT_DIR}/metrics"
+POLICIES_DIR="${SCRIPT_DIR}/policies"
 
 say() { printf '\n==> %s\n' "$*"; }
 ok() { printf '    %s\n' "$*"; }
+
+render_definition() {
+	local source_file="$1"
+	local output_file="$2"
+	python3 - "$source_file" "$output_file" "$SERVICE" "$CHANNEL_NAME" <<'PY'
+import json
+import sys
+
+source, output, service, channel = sys.argv[1:5]
+with open(source, encoding="utf-8") as f:
+    text = f.read()
+text = text.replace("${SERVICE}", service).replace("${CHANNEL_NAME}", channel)
+json.loads(text)
+with open(output, encoding="utf-8") as f:
+    f.write(text)
+PY
+}
+
+json_field() {
+	python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1" "$2"
+}
 
 for cmd in gcloud python3; do
 	command -v "$cmd" >/dev/null 2>&1 || {
@@ -118,27 +141,6 @@ else
 	ok "created: $CREATED_DASHBOARD"
 fi
 
-METRIC_NAME="parlay_refresh_failures"
-METRIC_DESC="Count of refresh and game-day prefill partial failures"
-METRIC_FILTER="resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND (jsonPayload.message=\"refresh failed\" OR jsonPayload.message=\"game-day prefill partial failure\")"
-
-say "Ensuring log-based metric $METRIC_NAME"
-if gcloud logging metrics describe "$METRIC_NAME" --project="$PROJECT_ID" >/dev/null 2>&1; then
-	gcloud logging metrics update "$METRIC_NAME" \
-		--project="$PROJECT_ID" \
-		--description="$METRIC_DESC" \
-		--log-filter="$METRIC_FILTER" \
-		--quiet
-	ok "updated: $METRIC_NAME"
-else
-	gcloud logging metrics create "$METRIC_NAME" \
-		--project="$PROJECT_ID" \
-		--description="$METRIC_DESC" \
-		--log-filter="$METRIC_FILTER" \
-		--quiet
-	ok "created: $METRIC_NAME"
-fi
-
 apply_log_metric_file() {
 	local name="$1"
 	local config_file="$2"
@@ -157,276 +159,14 @@ apply_log_metric_file() {
 	fi
 }
 
-say "Ensuring endpoint, third-party, client interaction, visitor, and SQLite log-based metrics"
+say "Applying log-based metrics from $METRICS_DIR"
 
-cat >"${TMP_DIR}/metric-endpoint-latency.json" <<JSON
-{
-  "name": "parlay_endpoint_latency_ms",
-  "description": "HTTP endpoint duration in ms by normalized route",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.route:*",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "DISTRIBUTION",
-    "unit": "ms",
-    "labels": [
-      {
-        "key": "route",
-        "valueType": "STRING",
-        "description": "Normalized HTTP route pattern"
-      }
-    ]
-  },
-  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
-  "labelExtractors": {
-    "route": "EXTRACT(jsonPayload.route)"
-  },
-  "bucketOptions": {
-    "exponentialBuckets": {
-      "numFiniteBuckets": 64,
-      "growthFactor": 1.2,
-      "scale": 1.0
-    }
-  }
-}
-JSON
-apply_log_metric_file "parlay_endpoint_latency_ms" "${TMP_DIR}/metric-endpoint-latency.json"
-
-cat >"${TMP_DIR}/metric-endpoint-db.json" <<JSON
-{
-  "name": "parlay_endpoint_db_ms",
-  "description": "HTTP endpoint SQLite time in ms by normalized route",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.db_ms>0",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "DISTRIBUTION",
-    "unit": "ms",
-    "labels": [
-      {
-        "key": "route",
-        "valueType": "STRING",
-        "description": "Normalized HTTP route pattern"
-      }
-    ]
-  },
-  "valueExtractor": "EXTRACT(jsonPayload.db_ms)",
-  "labelExtractors": {
-    "route": "EXTRACT(jsonPayload.route)"
-  },
-  "bucketOptions": {
-    "exponentialBuckets": {
-      "numFiniteBuckets": 64,
-      "growthFactor": 1.2,
-      "scale": 1.0
-    }
-  }
-}
-JSON
-apply_log_metric_file "parlay_endpoint_db_ms" "${TMP_DIR}/metric-endpoint-db.json"
-
-cat >"${TMP_DIR}/metric-client-interaction.json" <<JSON
-{
-  "name": "parlay_client_interaction_ms",
-  "description": "Browser tap-to-paint duration in ms by interaction kind, canonical route, and basis",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"client timing\" AND jsonPayload.duration_ms:*",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "DISTRIBUTION",
-    "unit": "ms",
-    "labels": [
-      {
-        "key": "kind",
-        "valueType": "STRING",
-        "description": "Interaction kind (htmx or navigation)"
-      },
-      {
-        "key": "route",
-        "valueType": "STRING",
-        "description": "Canonical destination route pattern"
-      },
-      {
-        "key": "basis",
-        "valueType": "STRING",
-        "description": "Milestone the tap duration ends at (swap-paint, fcp, or dcl)"
-      }
-    ]
-  },
-  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
-  "labelExtractors": {
-    "kind": "EXTRACT(jsonPayload.kind)",
-    "route": "EXTRACT(jsonPayload.route)",
-    "basis": "EXTRACT(jsonPayload.basis)"
-  },
-  "bucketOptions": {
-    "exponentialBuckets": {
-      "numFiniteBuckets": 64,
-      "growthFactor": 1.2,
-      "scale": 1.0
-    }
-  }
-}
-JSON
-apply_log_metric_file "parlay_client_interaction_ms" "${TMP_DIR}/metric-client-interaction.json"
-
-cat >"${TMP_DIR}/metric-third-party-latency.json" <<JSON
-{
-  "name": "parlay_third_party_latency_ms",
-  "description": "Outbound 3rd-party API request latency in ms by provider",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\"",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "DISTRIBUTION",
-    "unit": "ms",
-    "labels": [
-      {
-        "key": "provider",
-        "valueType": "STRING",
-        "description": "Upstream provider (odds, parlay, espn, weather, nflverse)"
-      }
-    ]
-  },
-  "valueExtractor": "EXTRACT(jsonPayload.duration_ms)",
-  "labelExtractors": {
-    "provider": "EXTRACT(jsonPayload.provider)"
-  },
-  "bucketOptions": {
-    "exponentialBuckets": {
-      "numFiniteBuckets": 64,
-      "growthFactor": 1.2,
-      "scale": 1.0
-    }
-  }
-}
-JSON
-apply_log_metric_file "parlay_third_party_latency_ms" "${TMP_DIR}/metric-third-party-latency.json"
-
-cat >"${TMP_DIR}/metric-third-party-errors.json" <<JSON
-{
-  "name": "parlay_third_party_errors",
-  "description": "Count of 3rd-party HTTP errors (>=400 or transport error) by provider",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\" AND (jsonPayload.status>=400 OR jsonPayload.error:*)",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "INT64",
-    "labels": [
-      {
-        "key": "provider",
-        "valueType": "STRING",
-        "description": "Upstream provider"
-      }
-    ]
-  },
-  "labelExtractors": {
-    "provider": "EXTRACT(jsonPayload.provider)"
-  }
-}
-JSON
-apply_log_metric_file "parlay_third_party_errors" "${TMP_DIR}/metric-third-party-errors.json"
-
-cat >"${TMP_DIR}/metric-odds-credits.json" <<JSON
-{
-  "name": "parlay_odds_credits_remaining",
-  "description": "Remaining paid API credits reported by upstream headers",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\" AND jsonPayload.credits_remaining:*",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "DISTRIBUTION",
-    "labels": [
-      {
-        "key": "provider",
-        "valueType": "STRING",
-        "description": "Paid odds provider (odds or parlay)"
-      }
-    ]
-  },
-  "valueExtractor": "EXTRACT(jsonPayload.credits_remaining)",
-  "labelExtractors": {
-    "provider": "EXTRACT(jsonPayload.provider)"
-  },
-  "bucketOptions": {
-    "linearBuckets": {
-      "numFiniteBuckets": 50,
-      "width": 25.0,
-      "offset": 0.0
-    }
-  }
-}
-JSON
-apply_log_metric_file "parlay_odds_credits_remaining" "${TMP_DIR}/metric-odds-credits.json"
-
-cat >"${TMP_DIR}/metric-dau.json" <<JSON
-{
-  "name": "parlay_daily_active_users",
-  "description": "Unique signed-in users per Eastern calendar day",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"daily active user\"",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "INT64"
-  }
-}
-JSON
-apply_log_metric_file "parlay_daily_active_users" "${TMP_DIR}/metric-dau.json"
-
-cat >"${TMP_DIR}/metric-full-page-visits.json" <<JSON
-{
-  "name": "parlay_full_page_visits",
-  "description": "Full-page GET requests by route",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.full_page=true",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "INT64",
-    "labels": [
-      {
-        "key": "route",
-        "valueType": "STRING",
-        "description": "Normalized HTTP route pattern"
-      }
-    ]
-  },
-  "labelExtractors": {
-    "route": "EXTRACT(jsonPayload.route)"
-  }
-}
-JSON
-apply_log_metric_file "parlay_full_page_visits" "${TMP_DIR}/metric-full-page-visits.json"
-
-cat >"${TMP_DIR}/metric-slow-sqlite.json" <<JSON
-{
-  "name": "parlay_slow_sqlite",
-  "description": "Count of slow SQLite queries",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=~\"^slow sqlite\"",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "INT64"
-  }
-}
-JSON
-apply_log_metric_file "parlay_slow_sqlite" "${TMP_DIR}/metric-slow-sqlite.json"
-
-cat >"${TMP_DIR}/metric-credit-floor-hits.json" <<JSON
-{
-  "name": "parlay_credit_floor_hits",
-  "description": "Count of paid API calls paused because remaining credits fell below a floor",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND (jsonPayload.message=\"odds lines paused below credit floor\" OR jsonPayload.message=\"odds props paused below credit floor\" OR jsonPayload.message=\"odds enrich paused below credit floor\" OR jsonPayload.message=\"fallback props paused below credit floor\")",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "INT64"
-  }
-}
-JSON
-apply_log_metric_file "parlay_credit_floor_hits" "${TMP_DIR}/metric-credit-floor-hits.json"
-
-cat >"${TMP_DIR}/metric-eval-snapshot-failures.json" <<JSON
-{
-  "name": "parlay_eval_snapshot_failures",
-  "description": "Count of eval snapshot refresh failures",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"eval snapshot refresh failed\"",
-  "metricDescriptor": {
-    "metricKind": "DELTA",
-    "valueType": "INT64"
-  }
-}
-JSON
-apply_log_metric_file "parlay_eval_snapshot_failures" "${TMP_DIR}/metric-eval-snapshot-failures.json"
+for metric_source in "$METRICS_DIR"/*.json; do
+	metric_file="${TMP_DIR}/metric-$(basename "$metric_source")"
+	render_definition "$metric_source" "$metric_file"
+	metric_name=$(json_field "$metric_file" name)
+	apply_log_metric_file "$metric_name" "$metric_file"
+done
 
 apply_policy() {
 	local display_name="$1"
@@ -455,213 +195,14 @@ apply_policy() {
 	fi
 }
 
-say "Applying alert policies"
+say "Applying alert policies from $POLICIES_DIR"
 
-cat >"${TMP_DIR}/policy-memory.json" <<JSON
-{
-  "displayName": "Parlay Club — Memory > 70%",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "Container memory utilization p95 > 70% for 5m",
-      "conditionThreshold": {
-        "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${SERVICE}\"",
-        "aggregations": [
-          {
-            "alignmentPeriod": "60s",
-            "perSeriesAligner": "ALIGN_PERCENTILE_95",
-            "crossSeriesReducer": "REDUCE_MAX"
-          }
-        ],
-        "comparison": "COMPARISON_GT",
-        "thresholdValue": 0.7,
-        "duration": "300s",
-        "trigger": {
-          "count": 1
-        }
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — Memory > 70%" "${TMP_DIR}/policy-memory.json"
-
-cat >"${TMP_DIR}/policy-5xx.json" <<JSON
-{
-  "displayName": "Parlay Club — 5xx >= 3 in 5m",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "HTTP 5xx count >= 3 in 5m",
-      "conditionThreshold": {
-        "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${SERVICE}\" AND metric.label.response_code_class=\"5xx\"",
-        "aggregations": [
-          {
-            "alignmentPeriod": "300s",
-            "perSeriesAligner": "ALIGN_SUM",
-            "crossSeriesReducer": "REDUCE_SUM"
-          }
-        ],
-        "comparison": "COMPARISON_GT",
-        "thresholdValue": 2,
-        "duration": "0s",
-        "trigger": {
-          "count": 1
-        }
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — 5xx >= 3 in 5m" "${TMP_DIR}/policy-5xx.json"
-
-cat >"${TMP_DIR}/policy-refresh.json" <<JSON
-{
-  "displayName": "Parlay Club — Refresh failures",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "Refresh or game-day prefill partial failure >= 1 in 15m",
-      "conditionThreshold": {
-        "filter": "metric.type=\"logging.googleapis.com/user/${METRIC_NAME}\" AND resource.type=\"cloud_run_revision\"",
-        "aggregations": [
-          {
-            "alignmentPeriod": "900s",
-            "perSeriesAligner": "ALIGN_SUM",
-            "crossSeriesReducer": "REDUCE_SUM"
-          }
-        ],
-        "comparison": "COMPARISON_GT",
-        "thresholdValue": 0,
-        "duration": "0s",
-        "trigger": {
-          "count": 1
-        }
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — Refresh failures" "${TMP_DIR}/policy-refresh.json"
-
-cat >"${TMP_DIR}/policy-credits-low.json" <<JSON
-{
-  "displayName": "Parlay Club — Paid API Credits Low",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40)",
-      "conditionPrometheusQueryLanguage": {
-        "query": "(sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) > 0) < 200) or (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) > 0) < 60)",
-        "duration": "300s",
-        "evaluationInterval": "300s"
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — Paid API Credits Low" "${TMP_DIR}/policy-credits-low.json"
-
-cat >"${TMP_DIR}/policy-credit-floor.json" <<JSON
-{
-  "displayName": "Parlay Club — Credit Floor Hit",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "Paid API call paused below credit floor >= 1 in 15m",
-      "conditionThreshold": {
-        "filter": "metric.type=\"logging.googleapis.com/user/parlay_credit_floor_hits\" AND resource.type=\"cloud_run_revision\"",
-        "aggregations": [
-          {
-            "alignmentPeriod": "900s",
-            "perSeriesAligner": "ALIGN_SUM",
-            "crossSeriesReducer": "REDUCE_SUM"
-          }
-        ],
-        "comparison": "COMPARISON_GT",
-        "thresholdValue": 0,
-        "duration": "0s",
-        "trigger": {
-          "count": 1
-        }
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — Credit Floor Hit" "${TMP_DIR}/policy-credit-floor.json"
-
-cat >"${TMP_DIR}/policy-http-429.json" <<JSON
-{
-  "displayName": "Parlay Club — HTTP 429s",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "HTTP 429 count >= 1 in 5m",
-      "conditionThreshold": {
-        "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND resource.label.service_name=\"${SERVICE}\" AND metric.label.response_code=\"429\"",
-        "aggregations": [
-          {
-            "alignmentPeriod": "300s",
-            "perSeriesAligner": "ALIGN_SUM",
-            "crossSeriesReducer": "REDUCE_SUM"
-          }
-        ],
-        "comparison": "COMPARISON_GT",
-        "thresholdValue": 0,
-        "duration": "0s",
-        "trigger": {
-          "count": 1
-        }
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — HTTP 429s" "${TMP_DIR}/policy-http-429.json"
-
-cat >"${TMP_DIR}/policy-eval-snapshot-failures.json" <<JSON
-{
-  "displayName": "Parlay Club — Eval Snapshot Failures",
-  "combiner": "OR",
-  "enabled": true,
-  "notificationChannels": ["${CHANNEL_NAME}"],
-  "conditions": [
-    {
-      "displayName": "Eval snapshot refresh failure >= 2 in 15m",
-      "conditionThreshold": {
-        "filter": "metric.type=\"logging.googleapis.com/user/parlay_eval_snapshot_failures\" AND resource.type=\"cloud_run_revision\"",
-        "aggregations": [
-          {
-            "alignmentPeriod": "900s",
-            "perSeriesAligner": "ALIGN_SUM",
-            "crossSeriesReducer": "REDUCE_SUM"
-          }
-        ],
-        "comparison": "COMPARISON_GT",
-        "thresholdValue": 1,
-        "duration": "0s",
-        "trigger": {
-          "count": 1
-        }
-      }
-    }
-  ]
-}
-JSON
-apply_policy "Parlay Club — Eval Snapshot Failures" "${TMP_DIR}/policy-eval-snapshot-failures.json"
+for policy_source in "$POLICIES_DIR"/*.json; do
+	policy_file="${TMP_DIR}/policy-$(basename "$policy_source")"
+	render_definition "$policy_source" "$policy_file"
+	display_name=$(json_field "$policy_file" displayName)
+	apply_policy "$display_name" "$policy_file"
+done
 
 say "Attaching email channel to billing budget \"$BUDGET_NAME\""
 if [ -z "$BILLING_ACCOUNT" ]; then

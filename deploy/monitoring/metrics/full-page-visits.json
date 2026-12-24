@@ -1,0 +1,19 @@
+{
+  "name": "parlay_full_page_visits",
+  "description": "Full-page GET requests by route",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"http request\" AND jsonPayload.full_page=true",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "labels": [
+      {
+        "key": "route",
+        "valueType": "STRING",
+        "description": "Normalized HTTP route pattern"
+      }
+    ]
+  },
+  "labelExtractors": {
+    "route": "EXTRACT(jsonPayload.route)"
+  }
+}

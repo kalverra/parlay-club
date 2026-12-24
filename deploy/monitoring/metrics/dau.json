@@ -1,0 +1,9 @@
+{
+  "name": "parlay_daily_active_users",
+  "description": "Unique signed-in users per Eastern calendar day",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"daily active user\"",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}

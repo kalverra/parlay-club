@@ -1,0 +1,9 @@
+{
+  "name": "parlay_credit_floor_hits",
+  "description": "Count of paid API calls paused because remaining credits fell below a floor",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND (jsonPayload.message=\"odds lines paused below credit floor\" OR jsonPayload.message=\"odds props paused below credit floor\" OR jsonPayload.message=\"odds enrich paused below credit floor\" OR jsonPayload.message=\"fallback props paused below credit floor\")",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64"
+  }
+}

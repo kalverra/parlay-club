@@ -1,0 +1,19 @@
+{
+  "name": "parlay_third_party_errors",
+  "description": "Count of 3rd-party HTTP errors (>=400 or transport error) by provider",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"third party request\" AND (jsonPayload.status>=400 OR jsonPayload.error:*)",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "INT64",
+    "labels": [
+      {
+        "key": "provider",
+        "valueType": "STRING",
+        "description": "Upstream provider"
+      }
+    ]
+  },
+  "labelExtractors": {
+    "provider": "EXTRACT(jsonPayload.provider)"
+  }
+}
