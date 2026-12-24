@@ -221,7 +221,7 @@ panel toggling must stay intact at phone width)
 - [x] Enrich `HomeCard` and `HomePage` (`SoloCards` vs `GroupCards`) in `internal/web/home.go` and redesign
       `web/templates/home.html` and `group-list` in `web/templates/partials.html` into the arcade `SELECT MODE` view
       (`1P` hero card + perforated `MULTIPLAYER · YOUR GROUPS` ticket-stub cards), with handler tests.
-- [ ] Replace the slip-creation mode toggle in `web/templates/slip.html` with side-by-side `.ui-mode-tile` arcade cards
+- [x] Replace the slip-creation mode toggle in `web/templates/slip.html` with side-by-side `.ui-mode-tile` arcade cards
       (`CO-OP` vs `VERSUS`) and update `web/static/app.js` to drive active styling via `aria-pressed`, with tests in
       `internal/web/slip_modes_test.go`.
 

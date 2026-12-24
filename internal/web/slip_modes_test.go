@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,6 +22,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
+	assets "github.com/kalverra/parlay-club/web"
 )
 
 type modeWebFixture struct {
@@ -132,6 +134,112 @@ func TestNewSlipFormVersusVisibility(t *testing.T) {
 		assert.Contains(t, body, `name="chance_min_pct"`)
 		assert.Contains(t, body, `name="chance_max_pct"`)
 	})
+}
+
+func modeTileMarkup(t *testing.T, body, mode string) string {
+	t.Helper()
+	marker := `data-slip-play-mode-btn="` + mode + `"`
+	start := strings.Index(body, marker)
+	require.NotEqual(t, -1, start, "missing %s mode tile", mode)
+	end := strings.Index(body[start:], "</button>")
+	require.NotEqual(t, -1, end, "unterminated %s mode tile", mode)
+	return body[start : start+end]
+}
+
+func versusPanelHidden(t *testing.T, body string) bool {
+	t.Helper()
+	marker := strings.Index(body, "data-slip-versus-panel")
+	require.NotEqual(t, -1, marker)
+	start := strings.LastIndex(body[:marker], "<fieldset")
+	require.NotEqual(t, -1, start)
+	return strings.Contains(body[start:marker], " hidden")
+}
+
+func TestNewSlipModeTiles(t *testing.T) {
+	t.Parallel()
+
+	t.Run("multi-person group renders arcade tiles with Co-Op selected", func(t *testing.T) {
+		t.Parallel()
+		f := newModeWebFixture(t, true)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/new", nil)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+
+		coop := modeTileMarkup(t, body, "coop")
+		assert.Contains(t, coop, `class="ui-mode-tile"`)
+		assert.Contains(t, coop, `data-mode-tile="coop"`)
+		assert.Contains(t, coop, `aria-pressed="true"`)
+		assert.Contains(t, coop, `>CO-OP</span>`)
+		assert.Contains(t, coop, "Shared parlay. Win or bust together.")
+		assert.Contains(t, coop, `&#9679;+&#9679;+&#9679; &#8594; 1`)
+		assert.Contains(t, coop, `<span class="sr-only">Co-Op mode</span>`)
+		assert.Contains(t, coop, `<svg`)
+
+		versus := modeTileMarkup(t, body, "versus")
+		assert.Contains(t, versus, `class="ui-mode-tile"`)
+		assert.Contains(t, versus, `data-mode-tile="versus"`)
+		assert.Contains(t, versus, `aria-pressed="false"`)
+		assert.Contains(t, versus, `>VERSUS</span>`)
+		assert.Contains(t, versus, "Every player vs each other &amp; The House.")
+		assert.Contains(t, versus, `&#9679; vs &#9679;`)
+		assert.Contains(t, versus, `<span class="sr-only">Versus mode</span>`)
+		assert.Contains(t, versus, `<svg`)
+
+		assert.True(t, versusPanelHidden(t, body), "Versus rules start collapsed")
+	})
+
+	t.Run("slip_mode=versus selects the Versus tile and reveals rules", func(t *testing.T) {
+		t.Parallel()
+		f := newModeWebFixture(t, true)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/new?slip_mode=versus", nil)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+
+		assert.Contains(t, modeTileMarkup(t, body, "coop"), `aria-pressed="false"`)
+		assert.Contains(t, modeTileMarkup(t, body, "versus"), `aria-pressed="true"`)
+		assert.False(t, versusPanelHidden(t, body), "Versus rules show when Versus is selected")
+	})
+
+	t.Run("solo group hides arcade mode tiles", func(t *testing.T) {
+		t.Parallel()
+		f := newModeWebFixture(t, false)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/new", nil)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+
+		require.Equal(t, http.StatusOK, rec.Code)
+		body := rec.Body.String()
+		assert.NotContains(t, body, "ui-mode-tile")
+		assert.NotContains(t, body, `data-mode-tile`)
+	})
+}
+
+func TestSlipPlayModeJSDrivesTilesWithAriaPressed(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	start := strings.Index(script, `const playModeBtn = target.closest("[data-slip-play-mode-btn]")`)
+	require.NotEqual(t, -1, start)
+	end := strings.Index(script[start:], `const presetBtn = target.closest("[data-versus-preset-btn]")`)
+	require.NotEqual(t, -1, end)
+	handler := script[start : start+end]
+
+	assert.Contains(t, handler, "input.value = slipMode")
+	assert.Contains(t, handler, `btn.setAttribute("aria-pressed", active ? "true" : "false")`)
+	assert.Contains(t, handler, "versusPanel.hidden = slipMode !== \"versus\"")
+	assert.NotContains(t, handler, "classList", "tile styling comes from CSS [aria-pressed], not JS toggles")
+	assert.NotContains(t, handler, "bg-accent")
+	assert.NotContains(t, handler, "text-accent-ink")
+	assert.NotContains(t, handler, "text-ink-muted")
 }
 
 func TestCreateSlipVersusModesAndValidation(t *testing.T) {

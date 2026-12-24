@@ -2144,9 +2144,6 @@ document.addEventListener("click", (event) => {
     for (const btn of form.querySelectorAll("[data-slip-play-mode-btn]")) {
       const active = btn.getAttribute("data-slip-play-mode-btn") === slipMode;
       btn.setAttribute("aria-pressed", active ? "true" : "false");
-      btn.classList.toggle("bg-accent", active);
-      btn.classList.toggle("text-accent-ink", active);
-      btn.classList.toggle("text-ink-muted", !active);
     }
     const versusPanel = form.querySelector("[data-slip-versus-panel]");
     if (versusPanel) {

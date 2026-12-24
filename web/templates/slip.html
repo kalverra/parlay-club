@@ -68,22 +68,47 @@
           <div class="space-y-2">
             <span class="block text-sm text-ink">Slip mode</span>
             <input type="hidden" name="slip_mode" value="{{if eq .Create.SlipMode "versus"}}versus{{else}}coop{{end}}" data-slip-play-mode-input>
-            <div class="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1" role="group" aria-label="Slip mode">
+            <div class="grid grid-cols-2 gap-2" role="group" aria-label="Slip mode">
               <button
                 type="button"
                 data-slip-play-mode-btn="coop"
+                data-mode-tile="coop"
                 aria-pressed="{{if ne .Create.SlipMode "versus"}}true{{else}}false{{end}}"
-                class="rounded-md px-3 py-1.5 text-sm font-medium {{if ne .Create.SlipMode "versus"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+                class="ui-mode-tile"
               >
-                Co-Op
+                <span class="flex items-center gap-1.5">
+                  <span class="ui-mode-tile-cursor font-mono text-sm font-bold" style="color: var(--tile-color);" aria-hidden="true">&#9658;</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="currentColor" style="color: var(--tile-color);">
+                    <path d="M12 2l2.9 6.26 6.9.7-5.1 4.66 1.4 6.8L12 17.77 5.9 20.42l1.4-6.8L2.2 8.96l6.9-.7L12 2z" />
+                  </svg>
+                  <span class="font-mono text-sm font-bold uppercase tracking-wide">CO-OP</span>
+                </span>
+                <span class="text-xs leading-snug text-ink-muted">Shared parlay. Win or bust together.</span>
+                <span class="font-mono text-xs font-bold leading-none" style="color: var(--tile-ink);" aria-hidden="true">&#9679;+&#9679;+&#9679; &#8594; 1</span>
+                <span class="sr-only">Co-Op mode</span>
               </button>
               <button
                 type="button"
                 data-slip-play-mode-btn="versus"
+                data-mode-tile="versus"
                 aria-pressed="{{if eq .Create.SlipMode "versus"}}true{{else}}false{{end}}"
-                class="rounded-md px-3 py-1.5 text-sm font-medium {{if eq .Create.SlipMode "versus"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+                class="ui-mode-tile"
               >
-                Versus
+                <span class="flex items-center gap-1.5">
+                  <span class="ui-mode-tile-cursor font-mono text-sm font-bold" style="color: var(--tile-color);" aria-hidden="true">&#9658;</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--tile-color);">
+                    <path d="M4 4l6 6" />
+                    <path d="M20 4l-6 6" />
+                    <path d="M7 21l10-10" />
+                    <path d="M17 21L7 11" />
+                    <path d="M4 20l4-4" />
+                    <path d="M20 20l-4-4" />
+                  </svg>
+                  <span class="font-mono text-sm font-bold uppercase tracking-wide">VERSUS</span>
+                </span>
+                <span class="text-xs leading-snug text-ink-muted">Every player vs each other &amp; The House.</span>
+                <span class="font-mono text-xs font-bold leading-none" style="color: var(--tile-ink);" aria-hidden="true">&#9679; vs &#9679;</span>
+                <span class="sr-only">Versus mode</span>
               </button>
             </div>
             <p class="text-xs text-ink-muted">
