@@ -46,7 +46,8 @@ bookmark still lands on the grading guide with its section marked.
 
 `GET /docs/evals` and `GET /analyzer/results` were the Grading Results screens. Both now answer `301 Moved Permanently`
 to `/docs/grading`. When the old URL carried a safe `?from=` path, the redirect forwards it as `/docs/grading?from=...`
-so the guide keeps its back link; every other query parameter is dropped. No switcher entry points at either path.
+so the guide keeps `?from=` as its header back arrow's parent; every other query parameter is dropped. No switcher entry
+points at either path.
 
 ## Help bubbles
 
@@ -65,9 +66,10 @@ open on a phone.
 | Construction finding | `/docs/grading#lint-<code>` |
 | Live hit chance | `/docs#sys-live` |
 
-Bubbles that know the current screen append it as `?from=`. The docs page renders a `← Back` link only when
-`safeReturnPath` accepts that path, so a forwarded external URL is dropped, and the switcher forwards the same path
-across its three sections.
+Bubbles that know the current screen append it as `?from=`. A safe `?from=` becomes the header back arrow's parent (`/`
+on the hub, `/docs` on the other docs pages); an unsafe or missing one leaves that default parent in place, and the
+switcher forwards the same path across its three sections. See the
+[header navigation parent table](../reference/routes.md#header-navigation).
 
 ## Related
 

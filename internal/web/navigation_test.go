@@ -54,6 +54,7 @@ func TestAppJSReadsNavigationTrailMarkup(t *testing.T) {
 		`"pc_trail"`,
 		`"[data-app-header]"`,
 		`"[data-back]"`,
+		`event.target.closest("[data-back]")`,
 		`"[data-trail-skip]"`,
 		`"htmx:pushedIntoHistory"`,
 		`"pagehide"`,

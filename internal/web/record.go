@@ -449,11 +449,12 @@ func (h *slipHandlers) recordService() *record.Service {
 	return record.New(h.deps.Store, h.deps.ReplayCache, h.deps.Logger, h.deps.Now)
 }
 
-// recordMemberBackHref points the member page back at the Record Book with the
-// same mode and season selected.
-func recordMemberBackHref(mode string, season int) string {
+// RecordBookHref builds a Record Book link that keeps only a known mode and a
+// positive season. The default parlays mode and non-positive seasons are
+// omitted, so every caller builds the same canonical URL.
+func RecordBookHref(mode string, season int) string {
 	values := url.Values{}
-	switch mode {
+	switch mode = strings.ToLower(strings.TrimSpace(mode)); mode {
 	case recordModeVersus, recordModePickEm:
 		values.Set("mode", mode)
 	}
@@ -644,7 +645,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Versus Record", TabRecord)
-		page.Back = backLink(recordMemberBackHref(mode, report.Season))
+		page.Back = backLink(RecordBookHref(mode, report.Season))
 		h.renderPageCtx(ctx, w, "record-member", buildVersusRecordMemberPage(page, group, targetUser, report))
 		return
 	}
@@ -663,7 +664,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Pick-Em Record", TabRecord)
-		page.Back = backLink(recordMemberBackHref(mode, report.Season))
+		page.Back = backLink(RecordBookHref(mode, report.Season))
 		h.renderPageCtx(ctx, w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, report))
 		return
 	}
@@ -683,7 +684,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := h.pageWithTab(r, targetUser.Name+" · Record Book", TabRecord)
-	page.Back = backLink(recordMemberBackHref(mode, report.Season))
+	page.Back = backLink(RecordBookHref(mode, report.Season))
 	data := buildRecordMemberPage(page, group, targetUser, report)
 	data.Mode = mode
 	h.renderPageCtx(ctx, w, "record-member", data)

@@ -145,14 +145,17 @@ to that parent, so it works without JavaScript.
 | `/me`, `/groups`, `/dev/sandbox` | `/` |
 
 `web/static/app.js` keeps `pc_trail` in `sessionStorage` as a list of `{path, url}` entries, oldest first, one per
-screen and capped at 20. A main screen resets the trail to itself. An inner screen already in the trail drops everything
-after it; otherwise it is appended. The back arrow then points at the entry before the current screen when there is one,
-keeping the server's parent link otherwise. `/slips/new` carries `data-trail-skip` and is never saved, so Back from a
-created slip skips the form. The current screen's URL refreshes on `htmx:pushedIntoHistory` and `pagehide`, so returning
-to the pick board or Research restores the last filters. Pages without `data-app-header`, such as sign-in and shared
-slips, clear the trail. A stored URL is used only when it starts with a single `/`; malformed or blocked storage leaves
-the server parent link in place. Browser and Android back still work, landing on a screen in the trail or starting a new
-entry.
+screen and capped at 20. A screen's `path` is its pathname, except `/research/bet`, which uses pathname plus search so
+two bets stay separate; screens that change filters in place stay keyed by pathname. A main screen resets the trail to
+itself. An inner screen already in the trail drops everything after it; otherwise it is appended. The back arrow then
+points at the entry before the current screen when there is one, keeping the server's parent link otherwise. On a plain
+click of `[data-back]`, the current screen's entry and anything after it are removed before navigation, so following the
+server parent does not make the parent record the child as its previous screen and bounce between them. `/slips/new`
+carries `data-trail-skip` and is never saved, so Back from a created slip skips the form. The current screen's URL
+refreshes on `htmx:pushedIntoHistory` and `pagehide`, so returning to the pick board or Research restores the last
+filters. Pages without `data-app-header`, such as sign-in and shared slips, clear the trail. A stored URL is used only
+when it starts with a single `/`; malformed or blocked storage leaves the server parent link in place. Browser and
+Android back still work, landing on a screen in the trail or starting a new entry.
 
 `GET /{$}` lists solo groups first, then multiplayer groups, each oldest first (see
 [Groups](../concepts/groups.md#screens)), and carries `data-refresh-on-visible`, so the browser refetches the list when
@@ -192,9 +195,9 @@ page. Only a `/join/` path is accepted as a return target.
 stranger cannot learn which groups exist.
 
 The group switch reads `HX-Current-URL` and uses only its path and two known query parameters, never echoing the URL.
-From `/record` or `/record/members/{id}` it redirects to `/record`, keeping a known `mode` (`parlays`, `versus`, or
-`pickem`) and a positive numeric `season`. From `/pickem` it redirects to `/pickem` without the old `week`. Any other
-screen, a missing header, or a bad header value lands on `/groups/{id}/week`.
+From `/record` or `/record/members/{id}` it redirects to `/record`, keeping a known `mode` (`versus` or `pickem`;
+`parlays` is the default) and a positive numeric `season`. From `/pickem` it redirects to `/pickem` without the old
+`week`. Any other screen, a missing header, or a bad header value lands on `/groups/{id}/week`.
 
 Slip schedule routes manage recurring parlays for a group. They accept both HTML form submissions (returning
 `HX-Refresh: true` for HTMX or 303 redirects) and JSON payloads (returning JSON entities). Handlers verify caller

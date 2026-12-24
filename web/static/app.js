@@ -3727,8 +3727,12 @@ function clearNavigationTrail() {
 }
 
 function currentTrailScreen() {
-  const path = window.location.pathname;
-  return { path, url: path + window.location.search };
+  const pathname = window.location.pathname;
+  const url = pathname + window.location.search;
+  // Every bet shares /research/bet and differs only by query, so two bets are
+  // two screens. Screens that change filters in place stay keyed by pathname.
+  const path = pathname === "/research/bet" ? url : pathname;
+  return { path, url };
 }
 
 function setBackHref(link, value) {
@@ -3806,6 +3810,38 @@ function updateNavigationTrailURL() {
   trail[index].url = current.url;
   writeNavigationTrail(trail);
 }
+
+// Following the server parent from a screen with no earlier trail entry must
+// not leave the child behind as the parent's previous screen, or Back would
+// bounce between the two. Drop the current screen first so the parent starts a
+// fresh entry and keeps its own parent link.
+document.addEventListener("click", (event) => {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  const back = event.target.closest("[data-back]");
+  if (!back || (back.target && back.target !== "_self")) {
+    return;
+  }
+  const trail = readNavigationTrail();
+  if (!trail) {
+    return;
+  }
+  const current = currentTrailScreen();
+  const index = trail.findIndex((entry) => entry.path === current.path);
+  if (index === -1) {
+    return;
+  }
+  trail.length = index;
+  writeNavigationTrail(trail);
+});
 
 document.body.addEventListener("htmx:pushedIntoHistory", updateNavigationTrailURL);
 window.addEventListener("pagehide", updateNavigationTrailURL);

@@ -318,13 +318,13 @@ for live tracking and grading.
 
 ## The pick board
 
-The hub's pick step opens `GET /slips/{id}/pick`, a focused screen with a back link to the hub and no bottom bar. It is
-a game slate with the open game's picks beside it. On a phone the slate fills the screen and a game opens a drilldown
-with an "All games" back link; at `lg` the slate and detail sit in a `22rem + 1fr` grid and scroll on their own while
-the page body stays put. A fixed dock sits at the bottom at every width, so the picks stay in reach while the slate
-moves, and the page reserves bottom padding for it so the last row is never hidden. The page sets `Page.Wide`, so the
-header, main, and dock widen to `max-w-6xl`, and carries the slip's `data-live-url`, so it still opens one stream per
-page. The dock is only on this screen; the hub keeps its panel and banner.
+The hub's pick step opens `GET /slips/{id}/pick`, a focused screen whose header back arrow points to the slip hub, with
+no bottom bar. It is a game slate with the open game's picks beside it. On a phone the slate fills the screen and a game
+opens a drilldown with an "All games" back link; at `lg` the slate and detail sit in a `22rem + 1fr` grid and scroll on
+their own while the page body stays put. A fixed dock sits at the bottom at every width, so the picks stay in reach
+while the slate moves, and the page reserves bottom padding for it so the last row is never hidden. The page sets
+`Page.Wide`, so the header, main, and dock widen to `max-w-6xl`, and carries the slip's `data-live-url`, so it still
+opens one stream per page. The dock is only on this screen; the hub keeps its panel and banner.
 
 `internal/board` turns the week's stored odds into rows. It reads nothing itself. Before building rows and cards, the
 pick board filters the week's games for the active slip using `slips.FilterGamesForSlip`. Games outside the slip's scope

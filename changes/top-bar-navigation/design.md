@@ -171,4 +171,4 @@ Risk: medium (the bar is on every screen, and the trail script has no automated 
 
 ## Reviews
 
-- [ ] Final review: claude@claude-sonnet-5-6
+- [x] Final review: claude@claude-sonnet-5-6

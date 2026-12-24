@@ -203,20 +203,13 @@ func isRecordMemberPath(path string) bool {
 // recordLanding keeps a known Record Book mode and a positive numeric season,
 // dropping every other query parameter.
 func recordLanding(query url.Values) string {
-	kept := url.Values{}
-	switch mode := strings.ToLower(strings.TrimSpace(query.Get("mode"))); mode {
-	case "parlays", "versus", "pickem":
-		kept.Set("mode", mode)
-	}
+	season := 0
 	if raw := strings.TrimSpace(query.Get("season")); raw != "" {
-		if season, err := strconv.Atoi(raw); err == nil && season > 0 {
-			kept.Set("season", strconv.Itoa(season))
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			season = parsed
 		}
 	}
-	if len(kept) == 0 {
-		return "/record"
-	}
-	return "/record?" + kept.Encode()
+	return webui.RecordBookHref(query.Get("mode"), season)
 }
 
 // resetInvite replaces one group's invite token, which kills the old link.

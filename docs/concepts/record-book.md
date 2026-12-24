@@ -160,8 +160,9 @@ the oldest-first `GradedSlipsForGroupSeason` slice) in a divided arcade Match Lo
 
 - **Group privacy:** Only users returned by `RecordUsersForGroupSeason` for the active group and resolved season are
   visible; any other user ID returns 404 Not Found.
-- **Header and summary:** Shows a back link to `/record?season=`, season selector, member avatar and leaderboard rank,
-  clickable Tags strip, and a 4-stat summary strip (Legs, Hit % with implied-odds lift, Avg odds, Dollar P/L).
+- **Header and summary:** The header back arrow points to `/record` with the same mode and `?season=`, then has the
+  season selector, member avatar and leaderboard rank, clickable Tags strip, and a 4-stat summary strip (Legs, Hit %
+  with implied-odds lift, Avg odds, Dollar P/L).
 - **Graded leg log:** Lists every leg authored by the member on graded slips in that season, ordered newest week and
   slip first (Season DESC, SeasonType DESC, WeekNum DESC, CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to
   `/slips/{id}` and shows the week label, slip name, slip result, slip Parlay grade (`Parlay {Grade}` when present),
