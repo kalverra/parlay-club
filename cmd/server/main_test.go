@@ -381,11 +381,55 @@ func TestLoggerWritesConsoleInDev(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
-	logger := newLogger(config.Config{AppEnv: config.EnvDev, LogLevel: zerolog.DebugLevel}, &out)
-	logger.Info().Msg("hello")
+	logger := newLogger(config.Config{AppEnv: config.EnvDev, LogLevel: zerolog.TraceLevel}, &out)
+	for _, level := range []zerolog.Level{
+		zerolog.TraceLevel,
+		zerolog.DebugLevel,
+		zerolog.InfoLevel,
+		zerolog.WarnLevel,
+		zerolog.ErrorLevel,
+		zerolog.FatalLevel,
+		zerolog.PanicLevel,
+	} {
+		logger.WithLevel(level).Msg("hello")
+	}
 
 	assert.Contains(t, out.String(), "hello")
+	assert.NotContains(t, out.String(), "severity", "dev logs should not carry Cloud Logging severity")
 	assert.False(t, json.Valid(out.Bytes()), "dev logs should be readable, not JSON: %q", out.String())
+}
+
+func TestLoggerWritesSeverityForEveryLevelInProd(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		level    zerolog.Level
+		severity string
+	}{
+		{zerolog.TraceLevel, "DEBUG"},
+		{zerolog.DebugLevel, "DEBUG"},
+		{zerolog.InfoLevel, "INFO"},
+		{zerolog.WarnLevel, "WARNING"},
+		{zerolog.ErrorLevel, "ERROR"},
+		{zerolog.FatalLevel, "CRITICAL"},
+		{zerolog.PanicLevel, "CRITICAL"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.level.String(), func(t *testing.T) {
+			t.Parallel()
+
+			var out bytes.Buffer
+			logger := newLogger(config.Config{AppEnv: config.EnvProd, LogLevel: zerolog.TraceLevel}, &out)
+			logger.WithLevel(tc.level).Msg("hello")
+
+			var entry map[string]any
+			require.NoError(t, json.Unmarshal(out.Bytes(), &entry), "prod log: %q", out.String())
+			assert.Equal(t, tc.severity, entry["severity"])
+			assert.Equal(t, tc.level.String(), entry["level"], "zerolog's level stays beside severity")
+			assert.Equal(t, "hello", entry["message"])
+		})
+	}
 }
 
 func TestServeDrainsInflightRequestOnShutdown(t *testing.T) {

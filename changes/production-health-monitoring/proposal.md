@@ -1,6 +1,6 @@
 ---
 slug: production-health-monitoring
-status: designed
+status: implementing
 created: "2026-12-24"
 summary: Rebuild the dashboard and alerts around what users feel, so stalls, refused requests, failed starts, and backup trouble send an email and routine noise does not.
 accepted_by:

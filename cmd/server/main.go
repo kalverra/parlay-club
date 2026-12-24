@@ -554,13 +554,44 @@ func newRenderer(cfg config.Config) (*web.Renderer, error) {
 }
 
 // newLogger writes JSON in prod for Cloud Run's log parser and a readable
-// console format in dev.
+// console format in dev. Prod events also carry Cloud Logging's severity
+// field beside zerolog's level.
 func newLogger(cfg config.Config, out io.Writer) zerolog.Logger {
-	writer := out
+	logger := zerolog.New(out)
 	if !cfg.IsProd() {
-		writer = zerolog.ConsoleWriter{Out: out, TimeFormat: time.TimeOnly}
+		logger = zerolog.New(zerolog.ConsoleWriter{Out: out, TimeFormat: time.TimeOnly})
+	} else {
+		logger = logger.Hook(severityHook{})
 	}
-	return zerolog.New(writer).Level(cfg.LogLevel).With().Timestamp().Logger()
+	return logger.Level(cfg.LogLevel).With().Timestamp().Logger()
+}
+
+// severityHook writes Cloud Logging's severity from zerolog's level.
+type severityHook struct{}
+
+// Run adds the severity field for leveled events.
+func (severityHook) Run(e *zerolog.Event, level zerolog.Level, _ string) {
+	if severity, ok := cloudSeverity(level); ok {
+		e.Str("severity", severity)
+	}
+}
+
+// cloudSeverity maps a zerolog level to a Cloud Logging severity.
+func cloudSeverity(level zerolog.Level) (string, bool) {
+	switch level {
+	case zerolog.TraceLevel, zerolog.DebugLevel:
+		return "DEBUG", true
+	case zerolog.InfoLevel:
+		return "INFO", true
+	case zerolog.WarnLevel:
+		return "WARNING", true
+	case zerolog.ErrorLevel:
+		return "ERROR", true
+	case zerolog.FatalLevel, zerolog.PanicLevel:
+		return "CRITICAL", true
+	default:
+		return "", false
+	}
 }
 
 // newMux builds the routes. Health, static files, and the sign-in screens sit
