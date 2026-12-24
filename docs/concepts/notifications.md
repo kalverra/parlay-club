@@ -472,7 +472,7 @@ forced scoreboard sync, live games, missing box scores, a busted Co-Op slip, and
 check that only the personas who still need something get a reminder.
 
 Real-phone behavior stays manual: the permission prompt inside the tap, the iOS install flow, a dropped subscription
-showing Off, and the first-week reminder check in [Push setup](../runbooks/push-setup.md).
+showing Off, and the first-week reminder and results checks in [Push setup](../runbooks/push-setup.md).
 
 ## Trade-offs
 

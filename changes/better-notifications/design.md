@@ -222,7 +222,7 @@ Risk: high (external scheduling and scores that only production fully exercises)
 - [x] Schedule checks from `reminders.Sync` with the new table, for Cloud Tasks and dev timers, with scheduler tests.
       Update the scheduled-jobs rule in `AGENTS.md`, the "Outbound push and timed reminders" section of
       `ARCHITECTURE.md`, and `docs/concepts/notifications.md`. Add "Results check" to `GLOSSARY.md`.
-- [ ] Fix `docs/runbooks/push-setup.md`: add the missing step that lets the runtime account read each new secret, and
+- [x] Fix `docs/runbooks/push-setup.md`: add the missing step that lets the runtime account read each new secret, and
       add a results check to the first-week checks.
 
 ## Reviews

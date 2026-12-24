@@ -49,4 +49,4 @@
 - [Custom domain with Cloudflare](runbooks/custom-domain.md): Route a custom subdomain to Cloud Run through Cloudflare with origin header rewriting, a scanner-blocking WAF rule, and OAuth callback configuration.
 - [Database recovery](runbooks/database-recovery.md): Recover from a corrupt Litestream replica by finding the last good transaction, seeding a fresh replica, and repointing Cloud Run without losing user data.
 - [Deploy](runbooks/deploy.md): How a commit reaches Cloud Run, how the drain protects writes, and how to verify, roll back, and read the spend.
-- [Push setup](runbooks/push-setup.md): Generate a VAPID key pair, turn Web Push on in local dev and production, set up the Cloud Tasks reminder queue, and confirm delivery with Send test and the first-week check.
+- [Push setup](runbooks/push-setup.md): Generate a VAPID key pair, turn Web Push on in local dev and production, set up the Cloud Tasks reminder queue, and confirm delivery with Send test and the first-week reminders and results checks.
