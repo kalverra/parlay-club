@@ -151,6 +151,26 @@ func TestLegGradedMessageFormatsSingleAndBatch(t *testing.T) {
 	assert.False(t, ok)
 }
 
+func TestFriendsLegGradedMessageUsesNeutralSummaryForSeveralOwners(t *testing.T) {
+	t.Parallel()
+
+	m, ok := friendsLegGradedMessage(notifySlip, []slips.LegGradeEvent{
+		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
+		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Lost},
+	}, "")
+	assert.True(t, ok)
+	assert.Equal(t, AlertFriendLeg, m.Kind)
+	assert.Equal(t, "Your friends' 1 leg hit, 1 missed.", m.Body)
+	assert.Equal(t, "slip-42-friends-legs", m.Tag)
+
+	m, ok = friendsLegGradedMessage(notifySlip, []slips.LegGradeEvent{
+		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
+		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Won},
+	}, "Sam")
+	assert.True(t, ok)
+	assert.Equal(t, "Sam's 2 legs hit.", m.Body)
+}
+
 func TestSlipGradedMessageVersusCopy(t *testing.T) {
 	t.Parallel()
 

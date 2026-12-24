@@ -216,13 +216,19 @@ member IDs, or `leg_graded` outcomes). `internal/push` implements it and decides
 | `legs_added`                | `friend_pick` | `AddLeg`, or an `AddLegs` that inserted at least one leg                     | members but the actor                | "{name} added Bills -3.5" or "{name} added 3 legs" |
 | `slip_locked`               | `ready`    | `Finalize` moves the slip to LOCKED                                            | members but the actor                | "{name} finalized the slip. Time to place it." |
 | `slip_changed_after_placed` | `ready`    | `AddLeg`, `AddLegs`, `UpdateLeg` (selection), or `DeleteLeg` clears placed marks | affected placed members (minus actor) | "{name} changed a pick after you placed it. Check the slip." |
-| `leg_graded`                | `my_result` / `friend_leg` | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST     | leg owner (`my_result`) and other members (`friend_leg`), minus manual actor | "Your Bills -3.5 hit." / "Sam's Bills -3.5 missed.", or a batch summary ("Your 2 legs hit.", "Sam's 2 legs missed.") |
+| `leg_graded`                | `my_result` / `friend_leg` | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST     | leg owner (`my_result`) and other members (`friend_leg`), minus manual actor | "Your Bills -3.5 hit." / "Sam's Bills -3.5 missed.", or one batch summary per person ("Your 2 legs hit.", "Sam's 2 legs missed.", "Your friends' 2 legs hit, 1 missed.") |
 | `slip_graded`               | `my_result` | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED                    | every member                         | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
 
 - Every title is the slip's name, and every tap opens `/slips/{id}`. Leg additions and slip finalizations use tag
   `slip-{id}` so a burst collapses; post-placed pick changes use `slip-{id}-changed`; a single leg grade uses
   `slip-{id}-leg-{legID}` (or `slip-{id}-legs` for the owner's batch and `slip-{id}-friends-legs` for a friends' batch);
   and a slip grade uses `slip-{id}-graded` so a final slip outcome never overwrites a leg result.
+- A leg-grade event gives each person at most one `my_result` summary of their own legs and one `friend_leg` summary of
+  every friend's legs that settled in the batch. A friends' summary names the owner when one person's legs settled
+  ("Sam's 2 legs missed.") and otherwise uses a neutral "Your friends'" batch summary with tag `slip-{id}-friends-legs`.
+  All messages are built first and sent concurrently, so the event still adds at most 3 seconds.
+- A leg owner who is no longer a slip member is logged and left out, since removal paths refuse to drop someone with
+  legs.
 - Recipients are always members of the slip, so a message never shows one group's picks to an outsider. The send drops
   inactive people.
 - Leg grades reserve one `push_log` row per leg outcome, so auto-grader retries and repeated identical manual grades
@@ -397,9 +403,10 @@ one request per subscription, the TTL, Topic, and Urgency headers, the 3 second 
 keeps it, inactive users getting nothing, and each alert type's default and stored override, including a failed
 preference read falling back to defaults. Notify tests cover each event (legs added, slip locked, slip changed after
 placed, leg graded, and slip graded): the actor is left out on manual actions while `AutoGradeLegs` notifies everyone,
-an outsider gets nothing, leg batches collapse per slip, a LOST-to-WON flip notifies once, and a slip grade reaches
-every member once across two passes. A recording notifier in `internal/slips` checks that each mutation raises its event
-only after the commit, and that a rolled-back transaction or a no-op raises nothing.
+an outsider gets nothing, leg batches collapse per slip, a multi-owner batch sends each member one friends' summary, a
+LOST-to-WON flip notifies once, and a slip grade reaches every member once across two passes. A recording notifier in
+`internal/slips` checks that each mutation raises its event only after the commit, and that a rolled-back transaction or
+a no-op raises nothing.
 
 Reminder tests use a fixed clock. `Due` table tests cover each checkpoint's fire window, a stale start, a locked slip,
 scoped games, and each member step. `Sync` tests with a recording scheduler check all four checkpoints (15m, 5m, 2m,

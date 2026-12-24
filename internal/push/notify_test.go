@@ -310,6 +310,48 @@ func TestNotifyLegGradedSplitsOwnerAndFriendKinds(t *testing.T) {
 	assert.ElementsMatch(t, []string{"/ada", "/ada", "/sam", "/sam"}, sentPaths(recorder))
 }
 
+func TestNotifyLegGradedSendsOneFriendsSummaryForSeveralOwners(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	kim := newUser(t, store, "Kim")
+	slip := newSlip(t, store, ada, sam, kim)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	storeSubscriptions(t, store, kim, server.URL+"/kim")
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), kim.ID, string(push.AlertFriendLeg), true, false))
+	service := serviceForServer(t, store, 0)
+
+	// Two owners hold two settled legs each; Kim hears one friends' summary.
+	service.Notify(t.Context(), slips.Event{
+		Kind:   slips.EventLegGraded,
+		SlipID: slip.ID,
+		LegGrades: []slips.LegGradeEvent{
+			{LegID: 301, UserID: ada.ID, Selection: "Bills -3.5", Result: parlay.Won},
+			{LegID: 302, UserID: ada.ID, Selection: "Over 45.5", Result: parlay.Lost},
+			{LegID: 303, UserID: sam.ID, Selection: "Chiefs ML", Result: parlay.Won},
+			{LegID: 304, UserID: sam.ID, Selection: "Under 41.5", Result: parlay.Lost},
+		},
+	})
+
+	var kimRequests []recordedRequest
+	for _, request := range recorder.snapshot() {
+		if request.Path == "/kim" {
+			kimRequests = append(kimRequests, request)
+		}
+	}
+	require.Len(t, kimRequests, 1, "one request summarizes every friend's leg")
+	assert.Equal(t, fmt.Sprintf("slip-%d-friends-legs", slip.ID), kimRequests[0].Header.Get("Topic"))
+	assert.ElementsMatch(t, []string{"/ada", "/sam", "/kim"}, sentPaths(recorder))
+}
+
 func TestNotifyLegGradedSkipsOwnerWhenOwnerIsManualGrader(t *testing.T) {
 	t.Parallel()
 

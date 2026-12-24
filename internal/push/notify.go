@@ -3,6 +3,7 @@ package push
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -96,9 +97,11 @@ func (s *Service) loadSlipAndActor(ctx context.Context, slipID, actorID int64) (
 }
 
 // notifyLegGraded tells each leg's owner when their legs settle and the other
-// members when a friend's legs settle. Each leg outcome is reserved in
-// push_log so retries and repeated identical grades stay quiet, while a manual
-// flip still notifies once. A manual grader gets no alert, as before.
+// members when a friend's legs settle, one summary per recipient per kind.
+// Each leg outcome is reserved in push_log so retries and repeated identical
+// grades stay quiet, while a manual flip still notifies once. A manual grader
+// gets no alert, as before. All messages are built first and sent concurrently
+// so the whole event shares one send cap.
 func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
 	fresh := make([]slips.LegGradeEvent, 0, len(e.LegGrades))
 	for _, lg := range e.LegGrades {
@@ -136,43 +139,77 @@ func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
 		names[member.User.ID] = member.User.Name
 	}
 
-	ownerOrder := make([]int64, 0, len(fresh))
-	byOwner := make(map[int64][]slips.LegGradeEvent)
+	valid := make([]slips.LegGradeEvent, 0, len(fresh))
 	for _, lg := range fresh {
+		if _, ok := names[lg.UserID]; !ok {
+			s.logger.Warn().
+				Int64("slip", e.SlipID).
+				Int64("owner", lg.UserID).
+				Int64("leg", lg.LegID).
+				Msg("push: leg owner is not a slip member")
+			continue
+		}
+		valid = append(valid, lg)
+	}
+	if len(valid) == 0 {
+		return
+	}
+
+	ownerOrder := make([]int64, 0, len(valid))
+	byOwner := make(map[int64][]slips.LegGradeEvent)
+	for _, lg := range valid {
 		if _, ok := byOwner[lg.UserID]; !ok {
 			ownerOrder = append(ownerOrder, lg.UserID)
 		}
 		byOwner[lg.UserID] = append(byOwner[lg.UserID], lg)
 	}
 
+	type delivery struct {
+		recipients []int64
+		message    Message
+	}
+	sends := make([]delivery, 0, len(ownerOrder)+len(memberIDs))
 	for _, ownerID := range ownerOrder {
-		grades := byOwner[ownerID]
-		if ownerID != 0 && ownerID != e.ActorID {
-			if m, ok := legGradedMessage(slip, grades, ""); ok {
-				s.SendToUsers(ctx, []int64{ownerID}, m)
-			}
-		}
-		recipients := make([]int64, 0, len(memberIDs))
-		for _, id := range memberIDs {
-			if id != e.ActorID && id != ownerID {
-				recipients = append(recipients, id)
-			}
-		}
-		if len(recipients) == 0 {
+		if ownerID == e.ActorID {
 			continue
 		}
-		ownerName := names[ownerID]
-		if ownerName == "" {
-			if owner, err := s.store.UserByID(ctx, ownerID); err == nil {
-				ownerName = owner.Name
-			} else {
-				ownerName = "A friend"
-			}
-		}
-		if m, ok := legGradedMessage(slip, grades, ownerName); ok {
-			s.SendToUsers(ctx, recipients, m)
+		if m, ok := legGradedMessage(slip, byOwner[ownerID], ""); ok {
+			sends = append(sends, delivery{recipients: []int64{ownerID}, message: m})
 		}
 	}
+
+	for _, recipientID := range memberIDs {
+		if recipientID == e.ActorID {
+			continue
+		}
+		friendLegs := make([]slips.LegGradeEvent, 0, len(valid))
+		owners := make(map[int64]struct{})
+		for _, lg := range valid {
+			if lg.UserID == recipientID {
+				continue
+			}
+			friendLegs = append(friendLegs, lg)
+			owners[lg.UserID] = struct{}{}
+		}
+		if len(friendLegs) == 0 {
+			continue
+		}
+		var ownerName string
+		if len(owners) == 1 {
+			for ownerID := range owners {
+				ownerName = names[ownerID]
+			}
+		}
+		if m, ok := friendsLegGradedMessage(slip, friendLegs, ownerName); ok {
+			sends = append(sends, delivery{recipients: []int64{recipientID}, message: m})
+		}
+	}
+
+	var wg sync.WaitGroup
+	for _, send := range sends {
+		wg.Go(func() { s.SendToUsers(ctx, send.recipients, send.message) })
+	}
+	wg.Wait()
 }
 
 // notifySlipGraded tells every member how the slip ended. One reservation in
@@ -258,10 +295,41 @@ func legGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent, ownerName s
 	}
 	kind := AlertMyResult
 	subject := "Your"
+	batchTag := fmt.Sprintf("slip-%d-legs", slip.ID)
 	if ownerName != "" {
 		kind = AlertFriendLeg
 		subject = ownerName + "'s"
+		batchTag = fmt.Sprintf("slip-%d-friends-legs", slip.ID)
 	}
+	return legSummaryMessage(slip, legGrades, kind, subject, batchTag)
+}
+
+// friendsLegGradedMessage summarizes all settled legs one recipient does not
+// own in a single friend_leg message. One owner is named ("Sam's 2 legs
+// missed."); legs from several owners use a neutral "Your friends'" summary.
+func friendsLegGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent, ownerName string) (Message, bool) {
+	if ownerName != "" {
+		return legGradedMessage(slip, legGrades, ownerName)
+	}
+	if len(legGrades) == 0 {
+		return Message{}, false
+	}
+	return legSummaryMessage(
+		slip,
+		legGrades,
+		AlertFriendLeg,
+		"Your friends'",
+		fmt.Sprintf("slip-%d-friends-legs", slip.ID),
+	)
+}
+
+// legSummaryMessage formats one settled leg by name or a batch by counts.
+func legSummaryMessage(
+	slip db.Slip,
+	legGrades []slips.LegGradeEvent,
+	kind AlertKind,
+	subject, batchTag string,
+) (Message, bool) {
 	if len(legGrades) == 1 {
 		lg := legGrades[0]
 		var verb string
@@ -301,11 +369,7 @@ func legGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent, ownerName s
 	}
 	m := slipMessage(slip, body)
 	m.Kind = kind
-	if ownerName == "" {
-		m.Tag = fmt.Sprintf("slip-%d-legs", slip.ID)
-	} else {
-		m.Tag = fmt.Sprintf("slip-%d-friends-legs", slip.ID)
-	}
+	m.Tag = batchTag
 	return m, true
 }
 

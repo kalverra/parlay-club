@@ -224,3 +224,7 @@ Risk: high (external scheduling and scores that only production fully exercises)
       `ARCHITECTURE.md`, and `docs/concepts/notifications.md`. Add "Results check" to `GLOSSARY.md`.
 - [ ] Fix `docs/runbooks/push-setup.md`: add the missing step that lets the runtime account read each new secret, and
       add a results check to the first-week checks.
+
+## Reviews
+
+- [x] Phase 1 review: claude@claude-sonnet-5-6
