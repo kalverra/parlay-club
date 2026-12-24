@@ -109,6 +109,9 @@
         <button
           type="button"
           data-theme-cycle
+          data-theme-saved="{{.Theme.Saved}}"
+          {{with .Theme.Holiday}}data-holiday-key="{{.Key}}"
+          data-holiday-theme="{{.Theme}}"{{end}}
           class="flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-chrome-border bg-chrome px-2 py-1.5 text-xs font-medium text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
           title="Theme: {{.ActiveTheme.Label}}"
           aria-label="Switch theme ({{.ActiveTheme.Label}})"

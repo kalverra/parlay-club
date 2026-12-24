@@ -942,6 +942,55 @@ const themeCatalog = [
   { id: "almanac", label: "90s Almanac", shortLabel: "Almanac", colorScheme: "light", themeColor: "#fff8e7" },
 ];
 
+// Holiday themes are shown only while their window is open. The layout puts
+// the active holiday's key and theme ID on the theme button.
+const holidayThemeCatalog = [
+  { id: "christmas", label: "Christmas", shortLabel: "Christmas", colorScheme: "dark", themeColor: "#7f1d1d" },
+];
+
+const themeCookie = "pc_theme";
+const themeCookieMaxAgeSeconds = 31536000;
+const holidayOffCookie = "pc_holiday_off";
+const holidayOffMaxAgeSeconds = 30 * 24 * 60 * 60;
+let holidayCycledOn = false;
+
+function cookieFlags(maxAgeSeconds) {
+  let flags = `; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax`;
+  if (window.location.protocol === "https:") {
+    flags += "; Secure";
+  }
+  return flags;
+}
+
+function setCookie(name, value, maxAgeSeconds) {
+  document.cookie = `${name}=${encodeURIComponent(value)}${cookieFlags(maxAgeSeconds)}`;
+}
+
+function clearCookie(name) {
+  document.cookie = `${name}=${cookieFlags(0)}`;
+}
+
+function themeButtonConfig() {
+  const button = document.querySelector("[data-theme-cycle]");
+  if (!button) {
+    return { saved: "paper-turf", holiday: null };
+  }
+
+  const saved = button.getAttribute("data-theme-saved") || "paper-turf";
+  const key = button.getAttribute("data-holiday-key") || "";
+  const themeID = button.getAttribute("data-holiday-theme") || "";
+  if (!key || !themeID) {
+    return { saved, holiday: null };
+  }
+
+  const holiday = holidayThemeCatalog.find((theme) => theme.id === themeID);
+  return { saved, holiday: holiday ? { ...holiday, key } : null };
+}
+
+function availableThemes(holiday) {
+  return holiday ? [...themeCatalog, holiday] : themeCatalog;
+}
+
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme.id;
 
@@ -962,19 +1011,40 @@ function applyTheme(theme) {
       labelEl.textContent = theme.shortLabel;
     }
   }
-
-  let cookie = `pc_theme=${encodeURIComponent(theme.id)}; Path=/; Max-Age=31536000; SameSite=Lax`;
-  if (window.location.protocol === "https:") {
-    cookie += "; Secure";
-  }
-  document.cookie = cookie;
 }
 
 function cycleTheme() {
   const currentID = document.documentElement.dataset.theme || "paper-turf";
-  const idx = themeCatalog.findIndex((t) => t.id === currentID);
-  const next = themeCatalog[(idx + 1) % themeCatalog.length];
+  const { saved, holiday } = themeButtonConfig();
+  const themes = availableThemes(holiday);
+
+  if (holiday && currentID === holiday.id) {
+    if (holidayCycledOn) {
+      const paper = themes[0];
+      applyTheme(paper);
+      setCookie(themeCookie, paper.id, themeCookieMaxAgeSeconds);
+      setCookie(holidayOffCookie, holiday.key, holidayOffMaxAgeSeconds);
+      holidayCycledOn = false;
+      return;
+    }
+    const savedTheme = themes.find((theme) => theme.id === saved) || themes[0];
+    applyTheme(savedTheme);
+    setCookie(holidayOffCookie, holiday.key, holidayOffMaxAgeSeconds);
+    return;
+  }
+
+  const idx = themes.findIndex((theme) => theme.id === currentID);
+  const next = themes[(idx + 1) % themes.length];
+  if (holiday && next.id === holiday.id) {
+    applyTheme(next);
+    clearCookie(holidayOffCookie);
+    holidayCycledOn = true;
+    return;
+  }
+
   applyTheme(next);
+  setCookie(themeCookie, next.id, themeCookieMaxAgeSeconds);
+  holidayCycledOn = false;
 }
 
 document.addEventListener("click", (event) => {

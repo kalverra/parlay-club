@@ -465,6 +465,34 @@ func TestLayoutThemeSSR(t *testing.T) {
 	}
 }
 
+func TestLayoutThemeButtonCarriesHolidayState(t *testing.T) {
+	t.Parallel()
+
+	plain := renderPage(t, "slip", webui.Page{
+		Title:     "Slip",
+		Tab:       webui.TabWeek,
+		WeekLabel: "Week 9",
+		Theme:     webui.ThemeChoice{Active: webui.ThemeRedZone, Saved: webui.ThemeRedZone},
+	})
+	assert.Contains(t, plain, `data-theme-saved="redzone"`)
+	assert.NotContains(t, plain, `data-holiday-key`)
+	assert.NotContains(t, plain, `data-holiday-theme`)
+
+	holiday := renderPage(t, "slip", webui.Page{
+		Title:     "Slip",
+		Tab:       webui.TabWeek,
+		WeekLabel: "Week 9",
+		Theme: webui.ThemeChoice{
+			Active:  webui.ThemeChristmas,
+			Saved:   webui.ThemeRedZone,
+			Holiday: &webui.Holiday{Key: "christmas-2026", Theme: webui.ThemeChristmas},
+		},
+	})
+	assert.Contains(t, holiday, `data-theme-saved="redzone"`)
+	assert.Contains(t, holiday, `data-holiday-key="christmas-2026"`)
+	assert.Contains(t, holiday, `data-holiday-theme="christmas"`)
+}
+
 // renderPage parses the layout and one page file the way the server does, then
 // returns the HTML.
 func renderPage(t *testing.T, page string, data webui.Page) string {

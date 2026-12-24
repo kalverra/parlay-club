@@ -139,7 +139,7 @@ Risk: low (looks only, with date, lookup, and contrast tests, and one tap to swi
 
 - [x] Add the holiday dates, `WithHoliday`, `ThemeChoice`, and the Christmas theme with its string lights, shown on
       every page in its window, with date, lookup, server, token, and contrast tests.
-- [ ] Teach the theme button to switch the holiday off and on, with `pc_holiday_off` and the catalog match test. Update
+- [x] Teach the theme button to switch the holiday off and on, with `pc_holiday_off` and the catalog match test. Update
       the Themes section of `docs/reference/routes.md`.
 - [ ] Add `HOLIDAY_PREVIEW` with config tests, and document it in `docs/reference/config.md` and
       `docs/guides/local-dev.md`.

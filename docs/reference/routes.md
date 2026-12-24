@@ -675,23 +675,27 @@ noise route, so its request log stays at Debug while the sample itself is Info.
 
 ### `pc_theme` cookie
 
-Every full-page handler reads the `pc_theme` cookie and sets `Page.Theme` before rendering `web/templates/layout.html`.
-Handlers call `web.ThemeFromRequest(r)`. The cookie is an unsigned UI preference validated against an allowlist in
-`internal/web/theme.go`:
+Every full-page handler calls `web.ThemeFromRequest(r)` and sets `Page.Theme` before rendering
+`web/templates/layout.html`. The `pc_theme` cookie is an unsigned UI preference validated against an allowlist in
+`internal/web/theme.go`; it accepts only the permanent themes. Missing or unrecognized values fall back to `paper-turf`:
 
-| `pc_theme` value | Label | `color-scheme` | `theme-color` | Notes |
-| ---------------- | ----- | -------------- | ------------- | ----- |
+| Theme | Label | `color-scheme` | `theme-color` | Notes |
+| ----- | ----- | -------------- | ------------- | ----- |
 | `paper-turf` | Paper & Turf | `dark` | `#0f1e16` | Default. Deep stadium felt chrome with cream ticket cards. |
 | `redzone` | RedZone | `dark` | `#090a0c` | Obsidian broadcast dark with turf green and gold accents. |
 | `almanac` | 90s Almanac | `light` | `#fff8e7` | Warm cream sports almanac with crisp white cards and ink borders. |
+| `christmas` | Christmas | `dark` | `#7f1d1d` | Holiday only, December 15 00:00 to December 27 00:00 Eastern, key `christmas-YYYY`; never saved. |
 
-Missing or unrecognized cookie values fall back to `paper-turf`. `layout.html` renders
-`data-theme="{{.ActiveTheme.ID}}"` on `<html>` along with `<meta name="color-scheme">` and `<meta name="theme-color">`,
-so SSR pages paint with the chosen theme immediately and without flicker.
+`WithHoliday` puts the active holiday on the request; a holiday theme shows unless `pc_holiday_off` names its key,
+otherwise the saved pick applies. `ThemeFromRequest` returns the active theme, saved pick, and holiday window.
+`layout.html` renders `data-theme="{{.ActiveTheme.ID}}"` with both meta tags, so SSR pages paint without flicker.
 
-Clicking `[data-theme-cycle]` in the header cycles through the theme catalog in `web/static/app.js`, updates
-`document.documentElement.dataset.theme` and the meta tags in place, and writes `pc_theme=<id>` with
-`Path=/; Max-Age=31536000; SameSite=Lax` (adding `; Secure` over HTTPS) with no server round-trip.
+`pc_holiday_off` holds the holiday key a browser switched off for 30 days, with the same path and security flags as
+`pc_theme`; a new year or holiday has a new key. The header `[data-theme-cycle]` button carries the saved pick and any
+holiday key and theme ID in data attributes. Tapping cycles Paper & Turf, RedZone, 90s Almanac, the active holiday, then
+around, updating `data-theme` and the meta tags in place with no server round-trip; permanent picks write `pc_theme`
+with `Path=/; Max-Age=31536000; SameSite=Lax` (plus `; Secure` over HTTPS). The first tap away from a holiday shows the
+saved pick, writes `pc_holiday_off`, and leaves `pc_theme` alone; cycling back to the holiday clears `pc_holiday_off`.
 
 ### Semantic theme tokens
 
@@ -699,15 +703,14 @@ Clicking `[data-theme-cycle]` in the header cycles through the theme catalog in 
 properties, compiled into `web/static/app.css` via `go generate ./...`:
 
 - **Page and chrome (`bg-page`, `text-page-ink`, `text-page-muted`, `bg-chrome`, `text-chrome-ink`, `text-chrome-muted`,
-  `border-chrome-border`):** used on `<body>`, the sticky header, the bottom nav, and text sitting directly on the page
-  background.
+  `border-chrome-border`):** used on `<body>`, the sticky header, bottom nav, and text directly on the page background.
 - **Card and surface (`bg-surface`, `bg-surface-2`, `text-ink`, `text-ink-muted`, `text-ink-subtle`, `border-line`,
-  `border-line-strong`):** used inside cards, dialogs, tables, and form inputs. Separating page/chrome tokens from
-  surface tokens lets `paper-turf` pair dark felt chrome with light ticket cards without template conditionals.
+  `border-line-strong`):** used in cards, dialogs, tables, and inputs; keeping them separate pairs dark chrome with
+  light cards.
 - **Accent and status (`accent`, `positive`, `warning`, `danger`, each with `-soft` and `-ink` variants):** used for
   actions, focus rings, callouts, and status pills.
 - **Mode (`--mode-solo*`, `--mode-coop*`, `--mode-versus*`):** arcade accents, soft fills, and inks for Single-Player,
-  Co-Op, and Versus emblems, rails, banners, and mode tiles across all three themes.
+  Co-Op, and Versus emblems, rails, banners, and mode tiles across every theme.
 - **Component and Go-emitted classes:** `.ui-card`, `.ui-slip-card`, `.ui-next-card`, `.ui-odds`, `.ui-stamp`,
   `.ui-heads-up`, `.ui-ticket-stub*`, `.ui-mode-*`, `.badge-*`, `.grade-*`, `.sev-*`, `.bar-*`, and `.trend-*`.
 
