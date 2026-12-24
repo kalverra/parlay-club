@@ -28,6 +28,7 @@
             class="min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-ink"
           >
           <button
+            data-track="copy-invite"
             type="button"
             data-copy-target="#invite-{{.ID}}"
             class="shrink-0 rounded-md border border-line-strong bg-surface-2 px-3 py-1 text-sm font-medium text-ink hover:opacity-90"
@@ -40,6 +41,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <form hx-post="/groups/{{.ID}}/reset-invite" hx-swap="none">
           <button
+            data-track="reset-invite"
             type="submit"
             hx-confirm="Get a new link? The old one stops working."
             class="rounded-md border border-line-strong bg-surface-2 px-3 py-1 text-sm font-medium text-ink hover:opacity-90"
@@ -50,6 +52,7 @@
         {{if .CanLeave}}
           <form hx-post="/groups/{{.ID}}/leave" hx-swap="none">
             <button
+              data-track="leave-group"
               type="submit"
               hx-confirm="Leave {{.Name}}? Your picks stay on the group's slips."
               class="rounded-md border border-danger bg-danger-soft px-3 py-1 text-sm font-medium text-danger-ink hover:opacity-90"
@@ -82,6 +85,7 @@
         class="min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
       >
       <button
+        data-track="create-group"
         type="submit"
         class="shrink-0 rounded-lg bg-accent px-4 py-1 font-semibold text-accent-ink hover:opacity-90"
       >

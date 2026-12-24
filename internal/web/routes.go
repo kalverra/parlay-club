@@ -151,6 +151,8 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	pushRoutes.Routes(mux)
 	timingRoutes := &clientTimingHandlers{deps: deps}
 	timingRoutes.Routes(mux)
+	engagementRoutes := &engagementHandlers{deps: deps}
+	engagementRoutes.Routes(mux)
 
 	return RecordMuxRoute(mux)
 }

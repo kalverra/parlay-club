@@ -92,6 +92,7 @@
         <p class="text-[11px] text-ink-muted">Turn 1–5 upcoming picks into a one-off parlay slip.</p>
       </div>
       <button
+        data-track="open-pickem-slip"
         type="button"
         class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface"
         data-open-pickem-slip
@@ -106,6 +107,7 @@
             <p class="mt-0.5 text-xs text-ink-muted">Choose 1–5 upcoming picks to turn into moneyline legs.</p>
           </div>
           <button
+            data-track="close-pickem-slip"
             type="button"
             class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
             data-close-pickem-slip
@@ -137,11 +139,13 @@
           <p data-form-error class="text-xs font-medium text-danger" role="alert"></p>
           <div class="flex items-center justify-end gap-2 pt-1">
             <button
+              data-track="cancel-pickem-slip"
               type="button"
               class="rounded-lg border border-line-strong px-3 py-2 text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-ink"
               data-close-pickem-slip
             >Cancel</button>
             <button
+              data-track="create-pickem-slip"
               type="submit"
               class="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:opacity-95"
             >Create slip</button>
@@ -184,6 +188,7 @@
 
   <div class="grid grid-cols-2 gap-2">
     <button
+      data-track="pickem-away"
       type="button"
       class="flex min-h-14 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition {{if .SelectedAway}}border-accent bg-accent/15 text-ink ring-1 ring-accent{{else}}border-line bg-surface-2/60 text-ink hover:border-line-strong hover:bg-surface-2{{end}} {{if .Locked}}cursor-default opacity-90{{end}}"
       {{if .Locked}}
@@ -219,6 +224,7 @@
     </button>
 
     <button
+      data-track="pickem-home"
       type="button"
       class="flex min-h-14 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition {{if .SelectedHome}}border-accent bg-accent/15 text-ink ring-1 ring-accent{{else}}border-line bg-surface-2/60 text-ink hover:border-line-strong hover:bg-surface-2{{end}} {{if .Locked}}cursor-default opacity-90{{end}}"
       {{if .Locked}}

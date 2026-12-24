@@ -1,7 +1,7 @@
 {
   "name": "parlay_user_activity",
-  "description": "Signed-in activity lines by account",
-  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"page view\"",
+  "description": "Signed-in activity lines (page views and screen time) by account",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND (jsonPayload.message=\"page view\" OR jsonPayload.message=\"screen time\")",
   "metricDescriptor": {
     "metricKind": "DELTA",
     "valueType": "INT64",

@@ -59,7 +59,11 @@ REFRESH_ERROR_MESSAGES = (
 CLIENT_TIMING_MESSAGE = "client timing"
 CLIENT_TIMING_MAX_MS = 120_000.0
 
-ENGAGEMENT_PAGE_VIEW_MESSAGE = "page view"
+# A page view or screen time line marks an account as active, matching the
+# parlay_user_activity metric filter.
+ENGAGEMENT_ACTIVITY_MESSAGES = ("page view", "screen time")
+ENGAGEMENT_MAX_PAGES = 50
+LOG_RETENTION_DAYS = 30
 EASTERN = ZoneInfo("America/New_York")
 _TIMESTAMP_RE = re.compile(
     r"^(?P<base>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})"
@@ -177,8 +181,12 @@ def fetch_log_entries(
     token: str,
     log_filter: str,
     max_pages: int = 10,
+    truncated: list[bool] | None = None,
 ) -> list[dict[str, Any]]:
-    """Query Cloud Logging entries:list with pagination."""
+    """Query Cloud Logging entries:list with pagination.
+
+    When the page budget runs out with entries left, append True to truncated.
+    """
     entries: list[dict[str, Any]] = []
     page_token: str | None = None
     for _ in range(max_pages):
@@ -195,6 +203,8 @@ def fetch_log_entries(
         page_token = resp.get("nextPageToken")
         if not page_token:
             break
+    if page_token and truncated is not None:
+        truncated.append(True)
     return entries
 
 
@@ -458,19 +468,68 @@ def parse_eastern_timestamp(value: Any) -> dt.datetime | None:
     return parsed.astimezone(EASTERN)
 
 
-def analyze_signed_in_users(entries: list[dict[str, Any]]) -> dict[str, Any]:
-    """Count distinct accounts per Eastern calendar day, ISO week, and month."""
-    daily: dict[str, set[str]] = collections.defaultdict(set)
-    weekly: dict[str, set[str]] = collections.defaultdict(set)
-    monthly: dict[str, set[str]] = collections.defaultdict(set)
+def engagement_window_start(now: dt.datetime, days: int) -> dt.datetime:
+    """Return where the engagement query starts.
+
+    It covers the current Eastern month and ISO week, or --days when that is
+    longer, and never reaches past log retention.
+    """
+    today = now.astimezone(EASTERN).date()
+    calendar_start = min(
+        today.replace(day=1), today - dt.timedelta(days=today.weekday())
+    )
+    start = min(eastern_midnight(calendar_start), now - dt.timedelta(days=days))
+    return max(start, now - dt.timedelta(days=LOG_RETENTION_DAYS))
+
+
+def eastern_midnight(date: dt.date) -> dt.datetime:
+    """Return the UTC instant an Eastern calendar day begins."""
+    local = dt.datetime.combine(date, dt.time(), tzinfo=EASTERN)
+    return local.astimezone(dt.timezone.utc)
+
+
+def period_coverage(
+    first: dt.date,
+    after: dt.date,
+    window_start: dt.datetime | None,
+    window_end: dt.datetime | None,
+) -> str:
+    """Say how much of the period [first, after) the log window holds."""
+    if window_start is None or window_end is None:
+        return "partial"
+    if eastern_midnight(first) < window_start:
+        return "partial"
+    if eastern_midnight(after) > window_end:
+        return "so far"
+    return "complete"
+
+
+def analyze_signed_in_users(
+    entries: list[dict[str, Any]],
+    window_start: dt.datetime | None = None,
+    window_end: dt.datetime | None = None,
+    truncated: bool = False,
+) -> dict[str, Any]:
+    """Count distinct accounts per Eastern calendar day, ISO week, and month.
+
+    Each row carries its coverage, so a period the window cuts off is never
+    read as a full count. A truncated query keeps only the newest entries, so
+    the window then starts at the oldest one returned.
+    """
+    daily: dict[dt.date, set[str]] = collections.defaultdict(set)
+    weekly: dict[dt.date, set[str]] = collections.defaultdict(set)
+    monthly: dict[dt.date, set[str]] = collections.defaultdict(set)
     accounts: set[str] = set()
+    oldest: dt.datetime | None = None
     rejected = 0
 
     for entry in entries:
-        payload = entry.get("jsonPayload") or {}
-        if str(payload.get("message") or "") != ENGAGEMENT_PAGE_VIEW_MESSAGE:
-            continue
         timestamp = parse_eastern_timestamp(entry.get("timestamp"))
+        if timestamp is not None and (oldest is None or timestamp < oldest):
+            oldest = timestamp
+        payload = entry.get("jsonPayload") or {}
+        if str(payload.get("message") or "") not in ENGAGEMENT_ACTIVITY_MESSAGES:
+            continue
         raw_account = payload.get("user_id")
         if (
             timestamp is None
@@ -484,27 +543,54 @@ def analyze_signed_in_users(entries: list[dict[str, Any]]) -> dict[str, Any]:
             raw_account = int(raw_account)
         account = str(raw_account)
         accounts.add(account)
-        eastern_date = timestamp.date()
-        iso_week = eastern_date.isocalendar()
-        daily[eastern_date.isoformat()].add(account)
-        weekly[f"{iso_week.year}-W{iso_week.week:02d}"].add(account)
-        monthly[eastern_date.strftime("%Y-%m")].add(account)
+        date = timestamp.date()
+        daily[date].add(account)
+        weekly[date - dt.timedelta(days=date.weekday())].add(account)
+        monthly[date.replace(day=1)].add(account)
+
+    if truncated:
+        window_start = oldest.astimezone(dt.timezone.utc) if oldest else None
+
+    def rows(
+        key: str,
+        periods: dict[dt.date, set[str]],
+        label: Any,
+        following: Any,
+    ) -> list[dict[str, Any]]:
+        return [
+            {
+                key: label(first),
+                "users": len(ids),
+                "coverage": period_coverage(
+                    first, following(first), window_start, window_end
+                ),
+            }
+            for first, ids in sorted(periods.items())
+        ]
+
+    def week_label(monday: dt.date) -> str:
+        iso = monday.isocalendar()
+        return f"{iso.year}-W{iso.week:02d}"
+
+    since = window_start.astimezone(EASTERN).date() if window_start else None
 
     return {
+        "since": since.isoformat() if since else None,
         "distinct_users": len(accounts),
         "rejected_entries": rejected,
-        "daily": [
-            {"date": date, "users": len(ids)}
-            for date, ids in sorted(daily.items())
-        ],
-        "weekly": [
-            {"week": week, "users": len(ids)}
-            for week, ids in sorted(weekly.items())
-        ],
-        "monthly": [
-            {"month": month, "users": len(ids)}
-            for month, ids in sorted(monthly.items())
-        ],
+        "truncated": truncated,
+        "daily": rows(
+            "date", daily, dt.date.isoformat, lambda d: d + dt.timedelta(days=1)
+        ),
+        "weekly": rows(
+            "week", weekly, week_label, lambda d: d + dt.timedelta(days=7)
+        ),
+        "monthly": rows(
+            "month",
+            monthly,
+            lambda d: d.strftime("%Y-%m"),
+            lambda d: (d + dt.timedelta(days=32)).replace(day=1),
+        ),
     }
 
 
@@ -702,22 +788,28 @@ def format_digest(report: dict[str, Any]) -> str:
             )
 
     lines.append("")
+    since = f" since {users['since']}" if users["since"] else ""
     lines.append(
         f"Signed-in users (Eastern calendar, weeks start Monday): "
-        f"{users['distinct_users']} distinct, {users['rejected_entries']} rejected"
+        f"{users['distinct_users']} distinct{since}, "
+        f"{users['rejected_entries']} rejected"
     )
     if not users["daily"]:
-        lines.append("  (no signed-in page views)")
+        lines.append("  (no signed-in activity)")
     else:
-        lines.append("  Day          Users")
-        for row in users["daily"]:
-            lines.append(f"  {row['date']:<12} {row['users']:>5}")
-        lines.append("  Week         Users")
-        for row in users["weekly"]:
-            lines.append(f"  {row['week']:<12} {row['users']:>5}")
-        lines.append("  Month        Users")
-        for row in users["monthly"]:
-            lines.append(f"  {row['month']:<12} {row['users']:>5}")
+        for title, key, name in (
+            ("Day", "daily", "date"),
+            ("Week", "weekly", "week"),
+            ("Month", "monthly", "month"),
+        ):
+            lines.append(f"  {title:<12} Users")
+            for row in users[key]:
+                note = "" if row["coverage"] == "complete" else f"  ({row['coverage']})"
+                lines.append(f"  {row[name]:<12} {row['users']:>5}{note}")
+    if users["truncated"]:
+        lines.append(
+            "  Warning: the log query hit its page limit; older entries are missing."
+        )
 
     lines.append("")
     snap = gcs["objects"].get("latest_snapshot")
@@ -774,11 +866,19 @@ def build_report_from_data(
     gcs_ops_series: list[dict[str, Any]],
     gcs_objects: list[dict[str, Any]],
     engagement_logs: list[dict[str, Any]] | None = None,
+    engagement_start_iso: str | None = None,
+    engagement_truncated: bool = False,
 ) -> dict[str, Any]:
     """Assemble the full report dictionary from fetched or fixture data."""
     req_summary = analyze_request_logs(request_logs)
     app_summary = analyze_app_logs(app_logs)
-    users_summary = analyze_signed_in_users(engagement_logs or [])
+    window_start = parse_eastern_timestamp(engagement_start_iso or start_iso)
+    users_summary = analyze_signed_in_users(
+        engagement_logs or [],
+        window_start,
+        parse_eastern_timestamp(end_iso),
+        engagement_truncated,
+    )
     # Client samples have their own query and page budget. Sharing the app-log
     # pool would let high tap counts crowd a full week of samples out of the cap.
     client_summary = analyze_client_timing(client_logs)
@@ -875,6 +975,9 @@ def main(argv: list[str] | None = None) -> int:
     start_iso = start.isoformat().replace("+00:00", "Z")
     end_iso = now.isoformat().replace("+00:00", "Z")
 
+    engagement_start = engagement_window_start(now, args.days)
+    engagement_start_iso = engagement_start.isoformat().replace("+00:00", "Z")
+
     if args.from_fixture:
         with open(args.from_fixture, encoding="utf-8") as f:
             fx = json.load(f)
@@ -921,17 +1024,28 @@ def main(argv: list[str] | None = None) -> int:
                 f'AND jsonPayload.message="{CLIENT_TIMING_MESSAGE}" '
                 f'AND timestamp>="{start_iso}"'
             )
+            activity = " OR ".join(
+                f'jsonPayload.message="{message}"'
+                for message in ENGAGEMENT_ACTIVITY_MESSAGES
+            )
             engagement_filter = (
                 f'resource.type="cloud_run_revision" '
                 f'AND resource.labels.service_name="{args.service}" '
-                f'AND jsonPayload.message="{ENGAGEMENT_PAGE_VIEW_MESSAGE}" '
-                f'AND timestamp>="{start_iso}"'
+                f"AND ({activity}) "
+                f'AND timestamp>="{engagement_start_iso}"'
             )
 
             request_logs = fetch_log_entries(project, token, req_filter)
             app_logs = fetch_log_entries(project, token, app_filter)
             client_logs = fetch_log_entries(project, token, client_filter)
-            engagement_logs = fetch_log_entries(project, token, engagement_filter)
+            engagement_truncated: list[bool] = []
+            engagement_logs = fetch_log_entries(
+                project,
+                token,
+                engagement_filter,
+                max_pages=ENGAGEMENT_MAX_PAGES,
+                truncated=engagement_truncated,
+            )
             startup_series = fetch_time_series(
                 project,
                 token,
@@ -996,6 +1110,8 @@ def main(argv: list[str] | None = None) -> int:
                 gcs_ops_series=gcs_ops_series,
                 gcs_objects=gcs_objects,
                 engagement_logs=engagement_logs,
+                engagement_start_iso=engagement_start_iso,
+                engagement_truncated=bool(engagement_truncated),
             )
         except Exception as exc:  # noqa: BLE001
             print(f"weekly-stats: {exc}", file=sys.stderr)

@@ -417,6 +417,7 @@
       {{if .Live.Chart.LegOverlays}}
         <div class="mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Compare leg hit chance">
           <button
+            data-track="chart-toggle-leg"
             type="button"
             class="shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-ink"
             data-chart-toggle-leg=""
@@ -427,6 +428,7 @@
           </button>
           {{range .Live.Chart.LegOverlays}}
             <button
+              data-track="chart-toggle-leg"
               type="button"
               class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
               data-chart-toggle-leg="{{.LegID}}"
@@ -455,6 +457,7 @@
       <div class="flex shrink-0 items-center gap-1.5 tabular-nums" {{if not .IsShare}}data-leg-chances{{end}}>
         {{if .Live.Sparkline.Show}}
           <button
+            data-track="chart-toggle-leg"
             type="button"
             class="inline-flex shrink-0 items-center rounded border border-line bg-surface-2 px-1 py-0.5 hover:border-line-strong"
             data-chart-toggle-leg="{{.LegID}}"
@@ -561,6 +564,7 @@
                 data-play-marker-wrap="{{.ID}}"
               >
                 <button
+                  data-track="play-marker"
                   type="button"
                   class="group relative flex h-6 w-6 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   aria-expanded="false"
@@ -767,6 +771,7 @@
 {{define "wager-trigger"}}
 {{if or .HasWager .ShowLog}}
   <button
+    data-track="open-wager"
     type="button"
     hx-get="/slips/{{.SlipID}}/wagers/me"
     hx-target="#wager-dialog-body"
@@ -854,6 +859,7 @@
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
               <button
+                data-track="share-open"
                 type="button"
                 class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
                 data-share-open
@@ -912,6 +918,7 @@
               aria-live="polite"
             >LIVE</span>
             <button
+              data-track="live-resume"
               type="button"
               class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
               data-live-resume
@@ -947,6 +954,7 @@
         <div class="flex shrink-0 items-center gap-1.5">
           {{if .Slip.ShareURL}}
             <button
+              data-track="share-open"
               type="button"
               class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
               data-share-open
@@ -966,6 +974,7 @@
             hx-swap="outerHTML"
           >
             <button
+              data-track="refresh-live"
               type="submit"
               class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
             >
@@ -1051,6 +1060,7 @@
                                 <form hx-put="/legs/{{$leg.ID}}/result" hx-target="#slip-panel" hx-swap="outerHTML">
                                   <input type="hidden" name="result" value="{{.}}">
                                   <button
+                                    data-track="grade-leg"
                                     type="submit"
                                     class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-ink{{else}}text-ink{{end}} hover:bg-surface-2"
                                   >
@@ -1103,6 +1113,7 @@
         {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
       >
         <button
+          data-track="reopen-slip"
           type="submit"
           class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm text-chrome-ink hover:bg-chrome-border/40"
         >
@@ -1162,6 +1173,7 @@
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
               <button
+                data-track="share-open"
                 type="button"
                 class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
                 data-share-open
@@ -1189,6 +1201,7 @@
                     {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
                   >
                     <button
+                      data-track="reopen-slip"
                       type="submit"
                       class="block w-full px-3 py-2 text-left text-xs font-medium text-ink hover:bg-surface-2"
                     >
@@ -1324,6 +1337,7 @@
                                   >
                                     <input type="hidden" name="result" value="{{.}}">
                                     <button
+                                      data-track="grade-leg"
                                       type="submit"
                                       class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-ink{{else}}text-ink{{end}} hover:bg-surface-2"
                                     >
@@ -1391,6 +1405,7 @@
         <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           {{if .Slip.ShareURL}}
             <button
+              data-track="share-open"
               type="button"
               class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
               data-share-open
@@ -1524,6 +1539,7 @@
                               >
                                 <input type="hidden" name="result" value="{{.}}">
                                 <button
+                                  data-track="grade-leg"
                                   type="submit"
                                   class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-ink{{else}}text-ink{{end}} hover:bg-surface-2"
                                 >
@@ -1549,6 +1565,7 @@
               {{if .CanEdit}}
                 <span class="flex shrink-0 items-center gap-2 text-xs">
                   <button
+                    data-track="edit-leg"
                     type="button"
                     class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
                     hx-get="/legs/{{.ID}}/edit"
@@ -1564,7 +1581,7 @@
                     hx-disabled-elt="find button"
                     hx-indicator="closest li"
                   >
-                    <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn>
+                    <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn data-track="delete-leg">
                       <span class="leg-delete-label">Delete</span>
                       <span class="leg-delete-busy">Removing&hellip;</span>
                     </button>
@@ -1587,6 +1604,7 @@
         {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
       >
         <button
+          data-track="reopen-slip"
           type="submit"
           class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm text-chrome-ink hover:bg-chrome-border/40"
         >
@@ -1650,6 +1668,7 @@
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
               <button
+                data-track="share-open"
                 type="button"
                 class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
                 data-share-open
@@ -1697,12 +1716,23 @@
             {{with .Next.Action}}
               <form hx-post="{{.PostURL}}" hx-target="#slip-panel" hx-swap="outerHTML">
                 {{if .UserID}}<input type="hidden" name="user_id" value="{{.UserID}}">{{end}}
-                <button
-                  type="submit"
-                  class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
-                >
-                  {{.Label}}
-                </button>
+                {{if .UserID}}
+                  <button
+                    type="submit"
+                    data-track="join-slip"
+                    class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+                  >
+                    {{.Label}}
+                  </button>
+                {{else}}
+                  <button
+                    type="submit"
+                    data-track="lock-slip"
+                    class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+                  >
+                    {{.Label}}
+                  </button>
+                {{end}}
               </form>
             {{end}}
           </div>
@@ -1760,6 +1790,7 @@
                     {{if .CanEdit}}
                       <span class="flex shrink-0 items-center gap-2 text-xs">
                         <button
+                          data-track="edit-leg"
                           type="button"
                           class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
                           hx-get="/legs/{{.ID}}/edit"
@@ -1775,7 +1806,7 @@
                           hx-disabled-elt="find button"
                           hx-indicator="closest li"
                         >
-                          <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn>
+                          <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn data-track="delete-leg">
                             <span class="leg-delete-label">Delete</span>
                             <span class="leg-delete-busy">Removing&hellip;</span>
                           </button>
@@ -1809,6 +1840,7 @@
               >
                 <input type="hidden" name="ready" value="{{if .Slip.ViewerReady}}0{{else}}1{{end}}">
                 <button
+                  data-track="toggle-ready"
                   type="submit"
                   class="w-full rounded-lg px-3 py-2 text-sm font-semibold {{if .Slip.ViewerReady}}border border-positive bg-positive-soft text-positive-ink hover:opacity-90{{else}}bg-accent text-accent-ink hover:opacity-90{{end}}"
                   data-versus-ready-btn
@@ -1913,6 +1945,7 @@
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
               <button
+                data-track="share-open"
                 type="button"
                 class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
                 data-share-open
@@ -1985,12 +2018,23 @@
               hx-swap="outerHTML"
             >
               {{if .UserID}}<input type="hidden" name="user_id" value="{{.UserID}}">{{end}}
-              <button
-                type="submit"
-                class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
-              >
-                {{.Label}}
-              </button>
+              {{if .UserID}}
+                <button
+                  type="submit"
+                  data-track="join-slip"
+                  class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+                >
+                  {{.Label}}
+                </button>
+              {{else}}
+                <button
+                  type="submit"
+                  data-track="lock-slip"
+                  class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+                >
+                  {{.Label}}
+                </button>
+              {{end}}
             </form>
           {{end}}
         {{end}}
@@ -1998,6 +2042,7 @@
           <div class="mt-2 flex flex-wrap gap-1.5">
             {{range .Next.Nudges}}
               <button
+                data-track="share-nudge"
                 type="button"
                 data-nudge
                 data-nudge-slip="{{.SlipName}}"
@@ -2062,6 +2107,7 @@
                             >
                               <input type="hidden" name="value" value="{{.Votes.UpValue}}">
                               <button
+                                data-track="vote-up"
                                 type="submit"
                                 class="rounded-full border px-1.5 py-0.5 {{if eq .Votes.Mine 1}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}"
                                 title="{{if eq .Votes.Mine 1}}Clear your up vote{{else}}Up vote{{end}}"
@@ -2076,6 +2122,7 @@
                             >
                               <input type="hidden" name="value" value="{{.Votes.DownValue}}">
                               <button
+                                data-track="vote-down"
                                 type="submit"
                                 class="rounded-full border px-1.5 py-0.5 {{if eq .Votes.Mine -1}}border-danger bg-danger-soft text-danger-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}"
                                 title="{{if eq .Votes.Mine -1}}Clear your down vote{{else}}Down vote{{end}}"
@@ -2095,6 +2142,7 @@
                       {{end}}
                       {{if .AddURL}}
                         <button
+                          data-track="add-bet"
                           type="button"
                           hx-get="{{.AddURL}}"
                           hx-target="#bet-add-dialog-body"
@@ -2126,6 +2174,7 @@
                                   >
                                     <input type="hidden" name="result" value="{{.}}">
                                     <button
+                                      data-track="grade-leg"
                                       type="submit"
                                       class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-ink{{else}}text-ink{{end}} hover:bg-surface-2"
                                     >
@@ -2152,6 +2201,7 @@
                 {{if .CanEdit}}
                   <span class="flex shrink-0 items-center gap-2 text-xs">
                     <button
+                      data-track="edit-leg"
                       type="button"
                       class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
                       hx-get="/legs/{{.ID}}/edit"
@@ -2167,7 +2217,7 @@
                       hx-disabled-elt="find button"
                       hx-indicator="closest li"
                     >
-                      <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn>
+                      <button type="submit" class="font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn data-track="delete-leg">
                         <span class="leg-delete-label">Delete</span>
                         <span class="leg-delete-busy">Removing&hellip;</span>
                       </button>
@@ -2204,6 +2254,7 @@
         {{if .SlumpNudge.ShowSafeButton}}
           <div class="mt-2.5">
             <button
+              data-track="highlight-risk"
               type="button"
               hx-get="/slips/{{.Slip.ID}}/highlights?risk=safe"
               hx-target="#slip-highlights"
@@ -2293,6 +2344,7 @@
             <label for="slip-export-text" class="sr-only">Slip as text</label>
             <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
             <button
+              data-track="copy-slip-text"
               type="button"
               data-copy-target="#slip-export-text"
               class="inline-flex shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-xs font-medium text-ink hover:border-accent"
@@ -2411,6 +2463,7 @@
           <label for="slip-export-text" class="sr-only">Slip as text</label>
           <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
           <button
+            data-track="copy-slip-text"
             type="button"
             data-copy-target="#slip-export-text"
             class="w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
@@ -2445,6 +2498,7 @@
                 >
                   <input type="hidden" name="placed" value="{{if .ViewerPlaced}}0{{else}}1{{end}}">
                   <button
+                    data-track="mark-placed"
                     type="submit"
                     class="rounded-lg px-3 py-1.5 text-xs font-semibold {{if .ViewerPlaced}}border border-positive bg-positive-soft text-positive-ink{{else}}bg-accent text-accent-ink hover:opacity-90{{end}}"
                   >
@@ -2580,11 +2634,13 @@
   <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Book presets">
     <span class="text-xs text-ink-muted">Book:</span>
     <button
+      data-track="book-preset"
       type="button"
       data-book-preset="FanDuel"
       class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink hover:border-accent"
     >FanDuel</button>
     <button
+      data-track="book-preset"
       type="button"
       data-book-preset="DraftKings"
       class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink hover:border-accent"
@@ -2593,21 +2649,25 @@
   <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Boost presets">
     <span class="text-xs text-ink-muted">Boost:</span>
     <button
+      data-track="boost-preset"
       type="button"
       data-boost-preset="0"
       class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink hover:border-accent"
     >0%</button>
     <button
+      data-track="boost-preset"
       type="button"
       data-boost-preset="25"
       class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink hover:border-accent"
     >25%</button>
     <button
+      data-track="boost-preset"
       type="button"
       data-boost-preset="30"
       class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink hover:border-accent"
     >30%</button>
     <button
+      data-track="boost-preset"
       type="button"
       data-boost-preset="50"
       class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink hover:border-accent"
@@ -2654,6 +2714,7 @@
   {{end}}
   <div class="flex items-center gap-2">
     <button
+      data-track="save-wager"
       type="submit"
       class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
     >
@@ -2661,6 +2722,7 @@
     </button>
     {{if .HasWager}}
       <button
+        data-track="clear-wager"
         type="button"
         hx-delete="/slips/{{.SlipID}}/wagers/me"
         hx-target="#slip-wager"
@@ -2671,6 +2733,7 @@
       </button>
     {{end}}
     <button
+      data-track="close-dialog"
       type="button"
       data-close-wager-dialog
       class="ml-auto rounded-lg border border-line-strong px-3 py-1.5 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
@@ -2715,6 +2778,7 @@
   <div class="flex items-center justify-between gap-3">
     <h2 class="font-display text-lg font-semibold">{{if .Editing}}Edit leg{{else}}Add a leg{{end}}</h2>
     <button
+      data-track="close-leg-sheet"
       type="button"
       class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
       data-close-leg-sheet
@@ -2836,6 +2900,7 @@
     </datalist>
   </label>
   <button
+    data-track="add-leg"
     type="submit"
     class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
   >
@@ -2871,6 +2936,7 @@
               {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
               <input type="hidden" name="odds" value="{{.Odds}}">
               <button
+                data-track="add-quick-leg"
                 type="submit"
                 class="rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
               >
@@ -2922,6 +2988,7 @@
                   {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
                   <input type="hidden" name="odds" value="{{.Odds}}">
                   <button
+                    data-track="add-quick-leg"
                     type="submit"
                     class="rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
                   >
@@ -3098,6 +3165,7 @@
         Props for {{.PropsMatchup}} aren&rsquo;t loaded yet.
       </p>
       <button
+        data-track="load-props"
         type="submit"
         class="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
       >
@@ -3221,6 +3289,7 @@
                 </div>
                 {{if .AddHref}}
                   <button
+                    data-track="add-bet"
                     type="button"
                     hx-get="{{.AddHref}}"
                     hx-target="#bet-add-dialog-body"
@@ -3404,6 +3473,7 @@
       {{end}}
       {{if .AddHref}}
         <button
+          data-track="add-bet"
           type="button"
           hx-get="{{.AddHref}}"
           hx-target="#bet-add-dialog-body"
@@ -3556,6 +3626,7 @@
             </div>
           </div>
           <button
+            data-track="save-match"
             type="submit"
             class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
           >
@@ -3857,7 +3928,7 @@
         {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
         {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
         <input type="hidden" name="odds" value="{{.Odds}}">
-        <button type="submit" class="shrink-0 font-semibold text-ink underline hover:opacity-75">
+        <button type="submit" class="shrink-0 font-semibold text-ink underline hover:opacity-75" data-track="sync-line">
           Sync line
         </button>
       </form>
@@ -3874,6 +3945,7 @@
       <div class="flex shrink-0 items-center border-l border-line px-2.5 py-2">
         {{if .ResearchPreviewURL}}
           <button
+            data-track="toggle-research"
             type="button"
             data-ticket-research-toggle
             aria-expanded="false"
@@ -4011,6 +4083,7 @@
       </div>
       {{if .CanRefresh}}
         <button
+          data-track="refresh-odds"
           type="button"
           hx-post="/slips/{{.SlipID}}/pick/refresh"
           hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"
@@ -4110,6 +4183,7 @@
               Props not loaded yet
             </p>
             <button
+              data-track="load-props"
               type="button"
               class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
               hx-get="/games/{{.ID}}/props?slip={{.SlipID}}"
@@ -4191,6 +4265,7 @@
       <div class="flex items-center gap-2">
         {{if .CanRefresh}}
           <button
+            data-track="refresh-odds"
             type="button"
             hx-post="/slips/{{.SlipID}}/pick/refresh"
             hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"
@@ -4344,6 +4419,7 @@
         Props for this game aren&rsquo;t loaded yet.
       </p>
       <button
+        data-track="load-props"
         type="button"
         class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
         hx-get="/games/{{.GameID}}/props?slip={{.SlipID}}"
@@ -4612,6 +4688,7 @@
         <div class="flex min-w-0 flex-col">
           {{if $researchPreviewURL}}
             <button
+              data-track="toggle-research"
               type="button"
               data-ticket-research-toggle
               aria-expanded="false"
@@ -4653,6 +4730,7 @@
         {{if .Label}}
           {{if $researchPreviewURL}}
             <button
+              data-track="toggle-research"
               type="button"
               data-ticket-research-toggle
               aria-expanded="false"
@@ -4680,6 +4758,7 @@
           {{end}}
         {{else if $researchPreviewURL}}
           <button
+            data-track="toggle-research"
             type="button"
             data-ticket-research-toggle
             aria-expanded="false"
@@ -4736,6 +4815,7 @@
           hx-swap="outerHTML"
         >
           <button
+            data-track="remove-pick"
             type="submit"
             class="inline-flex min-h-7 items-center rounded-md border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink hover:bg-surface-2"
             title="Remove {{.Text}}"
@@ -4903,6 +4983,7 @@
       hx-swap="outerHTML"
     >
       <button
+        data-track="remove-pick"
         type="submit"
         class="{{$btnClass}}"
         aria-pressed="true"
@@ -4914,6 +4995,7 @@
     </form>
   {{else if .OutsideRules}}
     <button
+      data-track="pick-option"
       type="button"
       class="{{$btnClass}} cursor-not-allowed opacity-50"
       disabled
@@ -4943,6 +5025,7 @@
       {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
       <input type="hidden" name="odds" value="{{.Odds}}">
       <button
+        data-track="pick-option"
         type="submit"
         class="{{$btnClass}}"
         title="Switch to {{$sideLabel}}"
@@ -4953,6 +5036,7 @@
     </form>
   {{else if .AtLimit}}
     <button
+      data-track="swap-pick"
       type="button"
       class="{{$btnClass}}"
       hx-get="{{.SwapURL}}"
@@ -4983,6 +5067,7 @@
       {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
       <input type="hidden" name="odds" value="{{.Odds}}">
       <button
+        data-track="pick-option"
         type="submit"
         class="{{$btnClass}}"
       >
@@ -5111,7 +5196,7 @@
                   {{if .Refresh.PlayerID}}<input type="hidden" name="player_id" value="{{.Refresh.PlayerID}}">{{end}}
                   {{if .Refresh.Line}}<input type="hidden" name="line" value="{{.Refresh.Line}}">{{end}}
                   <input type="hidden" name="odds" value="{{.Refresh.Odds}}">
-                  <button type="submit" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Sync line</button>
+                  <button type="submit" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75" data-track="sync-line">Sync line</button>
                 </form>
               {{end}}
             </div>
@@ -5127,7 +5212,7 @@
             hx-disabled-elt="find button"
             hx-indicator="closest li"
           >
-            <button type="submit" class="text-xs font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn>
+            <button type="submit" class="text-xs font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn data-track="remove-pick">
               <span class="leg-delete-label">Remove</span>
               <span class="leg-delete-busy">Removing&hellip;</span>
             </button>
@@ -5201,6 +5286,7 @@
       {{end}}
     </div>
     <button
+      data-track="open-tray"
       type="button"
       class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
       hx-get="/slips/{{.SlipID}}/tray"
@@ -5224,6 +5310,7 @@
       {{end}}
     </div>
     <button
+      data-track="close-bet-add-dialog"
       type="button"
       class="shrink-0 rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
       data-close-bet-add-dialog
@@ -5248,6 +5335,7 @@
       {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
       {{range .AddSlips}}
         <button
+          data-track="add-to-slip"
           type="submit"
           formaction="{{.PostURL}}"
           hx-post="{{.PostURL}}"
@@ -5284,6 +5372,7 @@
   <div class="flex items-center justify-between gap-3">
     <h2 class="font-display text-lg font-semibold">Swap which pick?</h2>
     <button
+      data-track="close-swap-sheet"
       type="button"
       class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
       data-close-swap-sheet
@@ -5317,6 +5406,7 @@
         {{if $.Fields.IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
         <input type="hidden" name="odds" value="{{$.Fields.Odds}}">
         <button
+          data-track="swap-out"
           type="submit"
           class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-sm font-medium text-ink hover:border-accent"
         >
@@ -5359,6 +5449,7 @@
     <div class="flex items-center justify-between gap-3">
       <h2 class="font-display text-lg font-semibold">Report a bug</h2>
       <button
+        data-track="bug-close"
         type="button"
         class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
         data-bug-dialog-close
@@ -5396,6 +5487,7 @@
           ></textarea>
         </label>
         <button
+          data-track="bug-submit"
           type="submit"
           class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
         >
@@ -5428,6 +5520,7 @@
     {{end}}
   </div>
   <button
+    data-track="bug-close"
     type="button"
     data-bug-dialog-close
     class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-ink hover:opacity-90"
@@ -5482,6 +5575,7 @@
       {{if $leg.Line}}<input type="hidden" name="line" value="{{$leg.Line}}">{{end}}
       <input type="hidden" name="odds" value="{{$leg.Odds}}">
       <button
+        data-track="add-to-slip"
         type="submit"
         class="{{if $primaryAdd}}rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90{{else}}rounded border border-line-strong bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-accent{{end}}"
       >
@@ -5493,6 +5587,7 @@
 
 {{define "highlight-risk-btn"}}
   <button
+    data-track="highlight-risk"
     type="button"
     data-risk-mode="{{.Value}}"
     aria-pressed="{{if .Active}}true{{else}}false{{end}}"
@@ -5505,6 +5600,7 @@
 
 {{define "highlight-legs-btn"}}
   <button
+    data-track="highlight-legs"
     type="button"
     data-legs-mode="{{.Value}}"
     aria-pressed="{{if .Active}}true{{else}}false{{end}}"
@@ -5631,6 +5727,7 @@
                     <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.Odds}}">
                   {{end}}
                   <button
+                    data-track="add-all-legs"
                     type="submit"
                     class="rounded-lg border border-grade-clean bg-grade-clean-soft px-2.5 py-1.5 text-xs font-semibold text-grade-clean-ink hover:opacity-90"
                   >
@@ -5639,6 +5736,7 @@
                 </form>
               {{else}}
                 <button
+                  data-track="add-all-legs"
                   type="button"
                   disabled
                   class="shrink-0 cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
@@ -5675,6 +5773,7 @@
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Game selection shortcuts">
       {{range .Shortcuts}}
         <button
+          data-track="slate-shortcut"
           type="button"
           data-slate-shortcut="{{.Key}}"
           class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
@@ -5725,6 +5824,7 @@
         <h2 id="tag-explain-title" class="font-display text-lg font-semibold"></h2>
       </div>
       <button
+        data-track="close-tag-explain"
         type="button"
         class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
         data-close-tag-explain
@@ -5750,6 +5850,7 @@
         <p class="mt-0.5 text-xs text-ink-muted">Send a read-only link or save a card image.</p>
       </div>
       <button
+        data-track="close-share-sheet"
         type="button"
         class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
         data-close-share-sheet
@@ -5760,6 +5861,7 @@
 
     <div class="mt-3 grid grid-cols-2 gap-2">
       <button
+        data-track="share-copy-link"
         type="button"
         class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs font-semibold text-ink hover:border-accent"
         data-share-copy-link
@@ -5768,6 +5870,7 @@
         Copy link
       </button>
       <button
+        data-track="share-screenshot"
         type="button"
         class="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
         data-share-card-image
@@ -5870,6 +5973,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2 px-1">
     <p id="slip-autopsy-share-feedback" class="hidden text-xs text-ink-muted" data-share-feedback role="status" aria-live="polite"></p>
     <button
+      data-track="share-screenshot"
       type="button"
       class="ml-auto inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
       data-share-card-image
@@ -6496,6 +6600,7 @@
           <form hx-post="/dev/sandbox/stage" hx-swap="none">
             <input type="hidden" name="stage" value="{{.ID}}">
             <button
+              data-track="sandbox-stage"
               type="submit"
               class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-xs text-ink hover:border-accent"
             >
@@ -6521,6 +6626,7 @@
           <form hx-post="/dev/sandbox/persona" hx-swap="none">
             <input type="hidden" name="persona" value="{{.ID}}">
             <button
+              data-track="sandbox-persona"
               type="submit"
               class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-xs text-ink hover:border-accent"
             >
@@ -6548,6 +6654,7 @@
   <section class="grid grid-cols-2 gap-2 pt-1">
     <form hx-post="/dev/sandbox/reminders" hx-swap="none">
       <button
+        data-track="sandbox-reminders"
         type="submit"
         class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs font-medium text-ink hover:opacity-90"
       >
@@ -6556,6 +6663,7 @@
     </form>
     <form hx-post="/dev/sandbox/reset" hx-swap="none">
       <button
+        data-track="reset-sandbox"
         type="submit"
         class="w-full rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
       >
@@ -6623,6 +6731,7 @@
         <p class="text-xs text-ink-muted">Load {{.Matchup}} player props to see lines for {{.Name}}.</p>
       </div>
       <button
+        data-track="load-player-props"
         type="button"
         class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
         hx-post="/players/{{.PlayerID}}/props{{if .SlipID}}?slip_id={{.SlipID}}{{end}}"
@@ -6691,6 +6800,7 @@
           </div>
           {{if .AddHref}}
             <button
+              data-track="add-bet"
               type="button"
               hx-get="{{.AddHref}}"
               hx-target="#bet-add-dialog-body"
@@ -6742,6 +6852,7 @@
             {{end}}
             {{if .AddHref}}
               <button
+                data-track="add-bet"
                 type="button"
                 hx-get="{{.AddHref}}"
                 hx-target="#bet-add-dialog-body"
@@ -6784,6 +6895,7 @@
                 </div>
                 {{if .AddHref}}
                   <button
+                    data-track="add-bet"
                     type="button"
                     hx-get="{{.AddHref}}"
                     hx-target="#bet-add-dialog-body"
@@ -6946,6 +7058,7 @@
         aria-live="polite"
       >{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}</span>
       <button
+        data-track="live-resume"
         type="button"
         class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
         data-live-resume

@@ -78,6 +78,7 @@ func TestGroupSwitchFromGroup1LandsInGroup2AndStaysThere(t *testing.T) {
 		scope,
 		nil,
 		nil,
+		nil,
 	)
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

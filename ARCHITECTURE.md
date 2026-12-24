@@ -150,3 +150,24 @@ before returning. Cloud Tasks then posts to `POST /internal/refresh` (bearer-aut
 which runs `refresh.Service.RunKick` synchronously under a 3-minute timeout linked to server shutdown. Any non-409
 enqueue error or missing configuration falls back to in-process `Kick()`. SQLite's `busy_timeout` is 30 seconds so
 cold-start writes coexist with Litestream's L0 snapshot. See [Data refresh](docs/concepts/data-refresh.md).
+
+### Engagement logging
+
+<!-- Caption: how a signed-in page load and the browser's beacon become counts. -->
+
+```mermaid
+flowchart LR
+  LOAD["signed-in page load"] --> LINES["server log lines"]
+  BEACON["browser beacon:<br/>path, active time, taps"] --> LINES
+  LINES --> METRICS["log-based metrics"] --> DASH["dashboard"]
+  LINES --> DIGEST["weekly digest"]
+```
+
+The server names the person from the session and the screen from one table, so the browser sends no identity. Two rules
+keep the counts complete, and tests enforce both:
+
+- Every new signed-in full-page GET route goes in the screen table or the non-screen list.
+- Every button and saving control carries a `data-track` name from the Go allowlist.
+
+See [Activity logs](docs/concepts/access.md#activity-logs) for what is recorded and
+[the routes reference](docs/reference/routes.md#signed-in-engagement-beacon) for the beacon.

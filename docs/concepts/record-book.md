@@ -4,6 +4,9 @@ title: Record Book
 type: concept
 summary: How a group's season Record Book aggregates replayed graded slips, chronological streaks, active-leg Units P/L, member rankings, 14 praise/insult tags with clickable explanations, personal Dollar P/L, and per-member bet history.
 tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, replay, seasons]
+budget:
+  max_lines: 260
+  reason: One page for season standings, tags, Dollar P/L, and member history, which share the same replayed-slip rules.
 ---
 
 # Record Book

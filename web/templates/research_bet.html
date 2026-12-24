@@ -68,6 +68,7 @@
           <div class="mt-1.5 flex flex-wrap items-center gap-2">
             {{range .View.AddSlips}}
               <button
+                data-track="add-to-slip"
                 type="submit"
                 formaction="{{.PostURL}}"
                 hx-post="{{.PostURL}}"
@@ -341,6 +342,7 @@
                               {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
                               <input type="hidden" name="odds" value="{{.OddsValue}}">
                               <button
+                                data-track="add-to-slip"
                                 type="submit"
                                 class="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
                               >
@@ -349,6 +351,7 @@
                             </form>
                           {{else if .AddHref}}
                             <button
+                              data-track="add-bet"
                               type="button"
                               hx-get="{{.AddHref}}"
                               hx-target="#bet-add-dialog-body"

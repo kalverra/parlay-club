@@ -3,10 +3,10 @@ id: routes
 title: Routes
 type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
-tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry]
+tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
-  max_lines: 805
-  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing beacon's payload contract in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  max_lines: 870
+  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -34,7 +34,8 @@ for cookies and sign-in.
 | `RequireUser` | A missing, tampered, expired, inactive, or unknown session      | `/login`, or `HX-Redirect` for HTMX |
 | `Scope`       | Nothing for a valid session; a user with no group gets a 500    | —                                 |
 
-`CSRF` exempts `POST /logout`, `POST /dev/login`, and `POST /client-timing`; [Access](../concepts/access.md) says why.
+`CSRF` exempts `POST /logout`, `POST /dev/login`, `POST /client-timing`, and `POST /engagement`;
+[Access](../concepts/access.md) says why.
 
 `Scope` picks the active group and puts it on the request context. Handlers read it instead of taking a group id in the
 path. A group or slip outside the person's membership answers 404, the same as a missing one. A slip or week in another
@@ -710,6 +711,32 @@ and the supplied numbers, never the user, a raw URL, a query string, or element 
 noise route, so its request log stays at Debug while the sample itself is Info.
 [Deploy](../runbooks/deploy.md#client-tap-lookup) covers production lookup of those samples.
 
+### Signed-in engagement beacon
+
+| Method + path     | Purpose                                              | Response |
+| ----------------- | ---------------------------------------------------- | -------- |
+| `POST /engagement` | Record active screen time and named button taps     | 204 with no body; 400 for a rejected beacon; `/login` (or `HX-Redirect`) when signed out |
+
+`web/static/app.js` counts active time on the current screen while the page is visible and in use. The clock stops after
+3 minutes without a pointer, touch, scroll, or key event, so time before the cutoff counts and watching Live without
+touching it stops counting after that. The browser sends and resets its totals on idle, hidden, page close, an in-place
+screen change, and every 5 active minutes. The body is capped at 4 KiB, must be `application/json`, and is decoded
+strictly; unknown fields, trailing documents, another schema version, and values outside the shape below are refused. A
+valid sample answers 204; a refused sample answers 400 and logs nothing.
+
+| Field       | Meaning |
+| ----------- | ------- |
+| `v`         | Schema version. Only `1` is accepted. |
+| `path`      | The browser's raw pathname, such as `/slips/42/pick`. The server resolves it against the same screen table as page views, logs only the short screen name, and refuses a path that is not a full-page screen. A query string, a partial-only route, and an unknown path are refused. |
+| `active_ms` | Required. Active milliseconds since the last send, finite, nonnegative, and at most 600000 (10 minutes). |
+| `taps`      | Optional object mapping `data-track` names to counts. At most 40 distinct names, each counted 1 to 200 times. Every name must be in the fixed Go allowlist; lowercase words and hyphens only. |
+
+The handler adds the account from the session. Each line carries `user_id` and the short `person` label, and the screen
+name. Active time over zero writes one `screen time` line with `active_s`; each tap name writes one `button tap` line
+with `action` and `count`. The lines never carry an email, full last name, or raw path. The beacon reads no store and
+changes no state, and its own HTTP request is a noise route that logs at Debug. The exemption is exactly
+`POST /engagement`, because `sendBeacon` cannot set the `HX-Request` header.
+
 ## Themes
 
 ### `pc_theme` cookie
@@ -765,9 +792,9 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | ---- | ---- |
 | 200  | Pages, partials, and successful HTMX writes. Redirects and refreshes send 200 with an `HX-*` header. |
 | 201  | A created resource for JSON requests, such as adding a recurring schedule. |
-| 204  | A successful write with no content returned, such as deleting a schedule or recording a client timing sample. |
+| 204  | A successful write with no content returned, such as deleting a schedule, recording a client timing sample, or recording an engagement beacon. |
 | 303  | A plain form redirect or landing redirect, such as create slip, save profile, logout, joining a group, the one-group landing, or a plain group switch. |
-| 400  | A malformed form body, a bug report validation error, a refused client timing beacon, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
+| 400  | A malformed form body, a bug report validation error, a refused client timing or engagement beacon, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
 | 403  | A non-GET request without `HX-Request: true`, outside the exempt writes. |
 | 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/research/bet`; or either internal post when its token is empty. |

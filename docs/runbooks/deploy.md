@@ -5,9 +5,9 @@ type: runbook
 summary: How a commit reaches Cloud Run, how the drain protects writes, and how to verify, roll back, and read the spend.
 tags: [deploy, cloud-run, github-actions, litestream, rollback, runbook, cloud-scheduler]
 budget:
-  max_lines: 300
+  max_lines: 330
   max_spans_per_100_lines: 65
-  reason: Names exact Cloud Run flags, secrets, workflow variables, drain sequence, client tap lookup queries, verification commands, and the one-time 0033 vacuum and replica cutover across the deploy runbook.
+  reason: Names exact Cloud Run flags, secrets, workflow variables, drain sequence, client tap and engagement lookup queries, verification commands, and the one-time 0033 vacuum and replica cutover across the deploy runbook.
 ---
 
 # Deploy
@@ -217,15 +217,15 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 ## Monitoring and alerts
 
-Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the four-section Cloud Run, App
+Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the five-section Cloud Run, App
 & GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
 email notification channel, eleven free-tier alerts, and the email link on the $5 monthly billing budget. On the first
 apply, new log-based metrics can take up to 10 minutes before alert policies accept them; if `apply.sh` stops with
 `Cannot find metric(s)`, wait 10 minutes, rerun `apply.sh`, then run `--check`. The dashboard asks **Is it up?**
-(alerts, unique users, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest routes, tap
-p95, startup, SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, eval, providers,
-credits), and **What does it cost?** (billable time, instances, memory, CPU, GCS). Every alert says what it means, where
-to look, and links here:
+(alerts, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest routes, tap p95, startup,
+SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, eval, providers, credits),
+**What does it cost?** (billable time, instances, memory, CPU, GCS), and **Who uses what?** (unique users, active
+minutes, screen views, and buttons). Every alert says what it means, where to look, and links here:
 
 | Alert | Fires when | Check first |
 | ----- | ---------- | ----------- |
@@ -247,16 +247,33 @@ without writing; it exits 1 on drift, unknown or retired live items, or a missin
 `deploy/monitoring/retired.json` lists exact metric, policy, and dashboard names that `apply.sh` deletes. Add a name
 after a rename or replacement; `--check` flags a retired item until `apply.sh` removes it.
 
-The **Unique Users (last 24 hours, 7 days, 30 days)** panel shows trailing windows of distinct `user_id` values:
-`parlay_user_activity`; `parlay_page_views` adds `person` and `screen`; old visitor metrics retired. To check:
+The **Unique Users (last 24 hours, 7 days, 30 days)** panel counts distinct `user_id` values from `page view` and
+`screen time` lines over each trailing window. To check the 24-hour figure:
 
 ```sh
-gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.message="page view"' \
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND (jsonPayload.message="page view" OR jsonPayload.message="screen time")' \
   --project PROJECT_ID --freshness 24h --format json | jq '[.[] | .jsonPayload.user_id] | unique | length'
 ```
 
 Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) for a 7-day digest of route latencies,
-4xx/5xx counts, signed-in users per Eastern day, week, and month, tap percentiles, cold starts, GCS, and spend.
+4xx/5xx counts, tap percentiles, cold starts, GCS, and spend. It also counts signed-in users per Eastern day, week, and
+month, reading back to the start of the current month and week. A row marked `partial` is cut off by the start of the
+logs read, and one marked `so far` is still in progress. Pass `--days` for a longer look; logs last 30 days, so older
+periods are partial or gone.
+
+### Reading engagement numbers
+
+The **Who uses what?** tables cover the trailing 24 hours. **Unique Users** and **Buttons by People** count distinct
+`user_id` values, never labels. **Active Minutes by Person** and **Active Minutes by Screen and Person** group by
+`user_id` and `person`, so two accounts with one label stay apart and a rename splits one account into two rows.
+**Active Minutes** panels sum `parlay_screen_seconds` (`active_s`) and divide by 60. **Page Views by Screen** reads
+`parlay_page_views`. **Top 15 Buttons by Taps** sums `count` from `parlay_button_taps`, and **Buttons by People** covers
+the same 15.
+
+Active time stops after 3 idle minutes, so watching Live without touching it undercounts. iPhones may drop the last
+beacon on close; page views still count the person. The
+[engagement beacon contract](../reference/routes.md#signed-in-engagement-beacon) has the timing rules.
 
 ### Client tap lookup
 

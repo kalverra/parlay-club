@@ -66,6 +66,7 @@
       role="alert"
     ></p>
     <button
+      data-track="save-profile"
       type="submit"
       class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
     >
@@ -99,6 +100,7 @@
     </p>
     <div class="flex flex-wrap gap-2">
       <button
+        data-track="profile-push-on"
         type="button"
         data-push-on
         class="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60"
@@ -106,6 +108,7 @@
         Turn on
       </button>
       <button
+        data-track="profile-push-off"
         type="button"
         data-push-off
         hidden
@@ -114,6 +117,7 @@
         Turn off
       </button>
       <button
+        data-track="profile-push-test"
         type="button"
         data-push-test
         hidden
@@ -155,6 +159,7 @@
             >
               <input type="hidden" name="active" value="{{if .Active}}0{{else}}1{{end}}">
               <button
+                data-track="toggle-member-active"
                 type="submit"
                 role="switch"
                 aria-checked="{{.Active}}"
@@ -187,6 +192,7 @@
 
   <form method="post" action="/logout" data-logout-form>
     <button
+      data-track="logout"
       type="submit"
       class="w-full rounded-lg border border-line-strong px-3 py-2 text-sm text-ink hover:bg-surface-2"
     >

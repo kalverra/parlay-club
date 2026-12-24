@@ -292,6 +292,10 @@ func docsHubView() *DocsHubView {
 				Question: "Who can see my slip?",
 				Answer:   "Only the members of your group. Sign-in is Google, and the app has no separate accounts or permissions.",
 			},
+			{
+				Question: "What does the app record about me?",
+				Answer:   "Signed-in use writes three structured logs: a page view with your account number, short name (first name and last initial), and screen; screen time with active seconds on that screen; and button taps with the control name and count. A separate tap-timing log carries only a route label and timings, with no account. Those logs carry no email, full last name, URL, or slip text, though ordinary server request logs do record the addresses you visit. Only the people who run the app's Google Cloud project can see these logs and the dashboard, not other members, and no outside analytics service is used. Logs expire after 30 days; metric labels follow Cloud Monitoring's retention.",
+			},
 		},
 	}
 }

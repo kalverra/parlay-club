@@ -334,6 +334,16 @@ func TestDashboardReferencesDefinedMetrics(t *testing.T) {
 				assert.True(t, platformPromQL[match[1]], "%s reads unknown platform metric %s", widget.Title, match[1])
 			}
 		}
+		for _, dataSet := range widget.TimeSeriesTable.DataSets {
+			query := dataSet.TimeSeriesQuery.PrometheusQuery
+			for _, match := range logPromQLRe.FindAllStringSubmatch(query, -1) {
+				name := match[1]
+				for _, suffix := range []string{"_sum", "_count", "_bucket"} {
+					name = strings.TrimSuffix(name, suffix)
+				}
+				assert.True(t, metricNames[name], "%s reads undefined metric %s", widget.Title, name)
+			}
+		}
 	}
 }
 

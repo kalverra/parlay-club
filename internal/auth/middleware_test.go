@@ -205,6 +205,7 @@ func TestCSRFAllowsSafeAndExemptRequests(t *testing.T) {
 		"post logout":        {http.MethodPost, "/logout"},
 		"post dev login":     {http.MethodPost, "/dev/login"},
 		"post client timing": {http.MethodPost, "/client-timing"},
+		"post engagement":    {http.MethodPost, "/engagement"},
 	}
 
 	for name, test := range tests {
@@ -236,6 +237,8 @@ func TestCSRFRejectsUnmarkedWrites(t *testing.T) {
 		"exempt path with trailing slash": {http.MethodPost, "/dev/login/"},
 		"client timing trailing slash":    {http.MethodPost, "/client-timing/"},
 		"client timing path prefix":       {http.MethodPost, "/client-timing/x"},
+		"engagement trailing slash":       {http.MethodPost, "/engagement/"},
+		"engagement path prefix":          {http.MethodPost, "/engagement/x"},
 	}
 
 	for name, test := range tests {

@@ -1,17 +1,28 @@
 ---
-slug: signed-in-engagement
-status: implementing
-created: "2026-12-24"
+id: adr-signed-in-engagement
+title: Signed-in engagement
+type: decision
 summary: Record signed-in screen time and named button taps by account in the app's own logs, and count unique users from those records.
-accepted_by:
-    - Adam Hamrick
-accepted_at: "2026-12-24T15:27:35Z"
-depends_on:
-    - arcade-mode-ticket-stubs
-    - production-health-monitoring
 area: infra-and-dev
-complexity: medium
-risk: medium
+touched:
+    - ARCHITECTURE.md
+    - cmd/server
+    - deploy/monitoring
+    - deploy/monitoring/metrics
+    - internal/auth
+    - internal/web
+    - scripts
+    - web/static
+    - web/templates
+related:
+    - access
+    - architecture
+    - deploy
+    - routes
+closed: "2026-12-24"
+builds_on:
+    - adr-arcade-mode-ticket-stubs
+    - adr-production-health-monitoring
 ---
 
 # Signed-in engagement
@@ -98,3 +109,70 @@ engagement is a separate record.
 `complexity: medium` fits because browser timing, sign-in, logs, and charts must agree on screen and button names.
 `risk: medium` fits because phone background behavior is hard to test automatically and the records are personal, but a
 failure cannot block a page or change app data.
+
+## Overview
+
+### Before
+
+```mermaid
+flowchart LR
+  VISIT["Signed-in load of a web shell page"] --> MEM["In-memory seen list<br/>lost on restart"]
+  MEM --> COUNT["Count of log lines"] --> WRONG["Inflated daily users"]
+```
+
+### After
+
+```mermaid
+flowchart LR
+  LOAD["Signed-in full page"] --> VIEW["page view lines"]
+  PHONE["Browser: active time<br/>and named taps"] --> BEACON["POST /engagement<br/>server adds the account"]
+  BEACON --> LINES["screen time and button tap lines"]
+  VIEW --> METRICS["Log-based metrics"]
+  LINES --> METRICS
+  METRICS --> DASH["Dashboard: distinct accounts,<br/>time, views and taps"]
+  VIEW --> DIGEST["Weekly digest: distinct accounts<br/>per Eastern day, week and month"]
+  LINES --> DIGEST
+```
+
+## Consequences
+
+- Easier: Counting people. Restarts, extra devices, and duplicate lines no longer add users.
+- Easier: Seeing which screens and buttons get used, and by whom, with no new database writes or outside service.
+- Harder: Adding a screen or control. A full-page route needs a screen name, and a button or saving control needs an
+  allowlisted `data-track` name. Tests fail otherwise.
+- Harder: Privacy. Logs and metric labels now tie activity to a short personal label.
+- Revisit: Metric series and labels if the club passes 50 people.
+
+## Alternatives considered
+
+- Saving the "seen today" list in the database: fixes the daily count, but adds writes and says nothing about screens or
+  buttons.
+- A database table of engagement events: adds writes on top of logs the app already keeps.
+- An outside analytics product: sends friends' activity to another company and adds a script to every page.
+- SQL charts over the logs: support for them was not confirmed.
+- Button names taken from page text: a wording change would split history, and personal data could reach the logs.
+- Tracking by IP address, device, or a new cookie: the account already identifies a signed-in person.
+- `increase()` for dashboard counts: it doubled counts on live data, so the queries use `sum_over_time`.
+
+## Implementation notes
+
+- Signing out needed its own flush. The session is cleared before the browser's page-close event, so the sign-out form
+  sends the beacon first.
+- One shared button meant either join or lock. It became two buttons so each has a fixed name. A select that saves on
+  change has no button, so its change counts as the tap.
+- A distinct-user total over the logs can cover more days than the rest of the weekly digest. The digest states where
+  its user window starts and marks cut-off or unfinished periods.
+- A tap counts the press, not a completed action.
+- The server refuses a whole beacon if any tap name or the path is unknown. Removing or renaming one loses the time and
+  taps sent by pages still open from before the deploy.
+- A screen reached by changing the address in place records time and taps under its name, but no page view.
+- The new metrics start empty, so the 7-day and 30-day user counts fill in only from the deploy onward. Past days on the
+  old chart were not corrected.
+
+## Follow-ups
+
+- After deploy, run `deploy/monitoring/apply.sh`, then check that every "Who uses what?" panel loads and that the
+  24-hour unique users match the distinct `user_id` count in the raw logs.
+- Check active time on a real phone against a stopwatch, within 5 seconds: switch apps, lock the phone, go idle, go
+  back, change screens in place, and sign out. The handoffs record no run of this check, and automated tests only read
+  the browser script as text.

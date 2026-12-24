@@ -2,8 +2,8 @@
 id: access
 title: Access
 type: concept
-summary: How Google sign-in, open sign-up, and signed session and group cookies decide who is using the app and which group they see.
-tags: [auth, google, oauth, cookies, middleware, csrf, groups]
+summary: How Google sign-in, open sign-up, signed session and group cookies, and activity logs decide who uses the app, which group they see, and what usage is recorded.
+tags: [auth, google, oauth, cookies, middleware, csrf, groups, telemetry, engagement, logging]
 ---
 
 # Access
@@ -99,11 +99,12 @@ The app passes through three wrappers, outermost first:
 | `RequireUser` | A missing, tampered, expired, inactive, or unknown session               | `/login`      |
 | `Scope`       | Nothing for a cookie; a signed-in person with no group gets a 500        | —             |
 
-`CSRF` exempts three writes: the two plain forms `POST /logout` and `POST /dev/login`, plus `POST /client-timing`. The
-beacon is the only non-form exemption. `navigator.sendBeacon` cannot set `HX-Request`, and tap telemetry has to leave
-the page as it unloads, so the beacon posts without the header. It still runs through `RequireUser` and `Scope`, reads
-no store, changes no state, and caps its body, so the exemption cannot make anything happen server-side. A custom header
-cannot be sent cross-site without CORS, and `SameSite=Lax` covers the exempt forms.
+`CSRF` exempts four writes: the two plain forms `POST /logout` and `POST /dev/login`, plus the two beacons
+`POST /client-timing` and `POST /engagement`. The beacons are the only non-form exemptions. `navigator.sendBeacon`
+cannot set `HX-Request`, and telemetry has to leave the page as it unloads or hides, so both post without the header.
+Both still run through `RequireUser` and `Scope`, read no store, change no state, and cap their bodies, so the
+exemptions cannot make anything happen server-side. A custom header cannot be sent cross-site without CORS, and
+`SameSite=Lax` covers the exempt forms.
 
 `RequireUser` sends an HTMX request a 200 with `HX-Redirect: /login` instead of a 302, because HTMX would swap a
 redirect's empty body into the page. `Scope` sits inside `RequireUser`, so new authenticated routes inherit the active
@@ -118,6 +119,19 @@ well, and authenticates with a bearer token instead of a cookie. See [Notificati
 [Routes](../reference/routes.md#public-routes).
 
 Auth pages send `Cache-Control: no-store` because they show sign-in state.
+
+## Activity logs
+
+The app writes structured logs to Cloud Logging for signed-in use: `page view` (one per rendered full page),
+`screen time` (active seconds per screen), and `button tap` (control name and count per screen). Every line carries the
+account number (`user_id`), a short person label (`person`: first name and last initial, a one-word name as-is, or
+`Member N` when the name is blank or looks like an email), and the screen name. The browser sends only a raw pathname,
+active milliseconds, and allowlisted tap names; the server resolves the path through the screen table and refuses
+unknown paths or names. Those three lines never carry an email, full last name, raw path, query string, or slip text.
+Request logs, the app's and Cloud Run's, do record paths and URLs. The separate `POST /client-timing` tap-timing log
+carries only a canonical route label and timings, with no account or raw path. Only the people who run the app's Google
+Cloud project can read these logs and the monitoring dashboard; other members cannot, and no outside analytics service
+receives them. Raw logs expire after 30 days, and metric labels follow Cloud Monitoring's retention.
 
 ## Avatars
 

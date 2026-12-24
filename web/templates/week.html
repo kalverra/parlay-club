@@ -239,6 +239,7 @@
               <form hx-post="/groups/{{$.Group.ID}}/schedules/{{.ID}}/active" hx-swap="none">
                 <input type="hidden" name="active" value="{{if .IsActive}}false{{else}}true{{end}}">
                 <button
+                  data-track="toggle-schedule"
                   type="submit"
                   class="rounded-md border px-2.5 py-1 text-xs font-semibold {{if .IsActive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}"
                 >
@@ -257,6 +258,7 @@
                 <select
                   id="sched-legs-{{.ID}}"
                   name="legs_per_member"
+                  data-track="save-schedule"
                   onchange="this.form.requestSubmit()"
                   class="rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-xs text-ink"
                 >
@@ -271,6 +273,7 @@
 
               <form hx-delete="/groups/{{$.Group.ID}}/schedules/{{.ID}}" hx-swap="none">
                 <button
+                  data-track="delete-schedule"
                   type="submit"
                   hx-confirm="Delete schedule &quot;{{.Name}}&quot;?"
                   class="text-xs font-medium text-danger-ink hover:opacity-80"

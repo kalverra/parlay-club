@@ -39,6 +39,7 @@
         <input type="hidden" name="mode" value="{{if eq .Create.Mode "recurring"}}recurring{{else}}one_off{{end}}" data-slip-mode-input>
         <div class="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1" role="group" aria-label="Slip type">
           <button
+            data-track="slip-mode-once"
             type="button"
             data-slip-mode-btn="one_off"
             aria-pressed="{{if ne .Create.Mode "recurring"}}true{{else}}false{{end}}"
@@ -47,6 +48,7 @@
             One-off
           </button>
           <button
+            data-track="slip-mode-recurring"
             type="button"
             data-slip-mode-btn="recurring"
             aria-pressed="{{if eq .Create.Mode "recurring"}}true{{else}}false{{end}}"
@@ -70,6 +72,7 @@
             <input type="hidden" name="slip_mode" value="{{if eq .Create.SlipMode "versus"}}versus{{else}}coop{{end}}" data-slip-play-mode-input>
             <div class="grid grid-cols-2 gap-2" role="group" aria-label="Slip mode">
               <button
+                data-track="slip-mode-coop"
                 type="button"
                 data-slip-play-mode-btn="coop"
                 data-mode-tile="coop"
@@ -88,6 +91,7 @@
                 <span class="sr-only">Co-Op mode</span>
               </button>
               <button
+                data-track="slip-mode-versus"
                 type="button"
                 data-slip-play-mode-btn="versus"
                 data-mode-tile="versus"
@@ -124,6 +128,7 @@
             <div class="flex flex-wrap gap-1.5" role="group" aria-label="Versus rule presets">
               {{range .Create.VersusPresets}}
                 <button
+                  data-track="versus-preset"
                   type="button"
                   data-versus-preset-btn
                   data-chance-rule="{{.ChanceRule}}"
@@ -234,6 +239,7 @@
           </p>
         </fieldset>
         <button
+          data-track="create-slip"
           type="submit"
           class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
         >

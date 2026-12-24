@@ -27,6 +27,7 @@
         </select>
         <noscript>
           <button
+            data-track="record-season-go"
             type="submit"
             class="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-sm font-medium text-ink"
           >
@@ -584,6 +585,7 @@
                   <div class="flex flex-wrap gap-1.5">
                     {{range .Tags}}
                       <button
+                        data-track="open-tag-explain"
                         type="button"
                         data-tag-explain
                         data-tag-label="{{.Label}}"
@@ -647,6 +649,7 @@
                         <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                           {{range .Tags}}
                             <button
+                              data-track="open-tag-explain"
                               type="button"
                               data-tag-explain
                               data-tag-label="{{.Label}}"

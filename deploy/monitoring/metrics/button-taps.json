@@ -1,0 +1,46 @@
+{
+  "name": "parlay_button_taps",
+  "description": "Named button tap counts by account, person, screen, and action",
+  "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND jsonPayload.message=\"button tap\" AND jsonPayload.count:*",
+  "metricDescriptor": {
+    "metricKind": "DELTA",
+    "valueType": "DISTRIBUTION",
+    "unit": "1",
+    "labels": [
+      {
+        "key": "user_id",
+        "valueType": "INT64",
+        "description": "Account number (users.id)"
+      },
+      {
+        "key": "person",
+        "valueType": "STRING",
+        "description": "First name and last initial shown on charts"
+      },
+      {
+        "key": "screen",
+        "valueType": "STRING",
+        "description": "Short screen name from the route table"
+      },
+      {
+        "key": "action",
+        "valueType": "STRING",
+        "description": "Fixed control name from the tap allowlist"
+      }
+    ]
+  },
+  "valueExtractor": "EXTRACT(jsonPayload.count)",
+  "labelExtractors": {
+    "user_id": "EXTRACT(jsonPayload.user_id)",
+    "person": "EXTRACT(jsonPayload.person)",
+    "screen": "EXTRACT(jsonPayload.screen)",
+    "action": "EXTRACT(jsonPayload.action)"
+  },
+  "bucketOptions": {
+    "exponentialBuckets": {
+      "numFiniteBuckets": 64,
+      "growthFactor": 1.2,
+      "scale": 1.0
+    }
+  }
+}

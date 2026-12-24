@@ -52,6 +52,7 @@
       >
     </label>
     <button
+      data-track="save-slip-name"
       type="submit"
       class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
     >
@@ -142,6 +143,7 @@
           <div class="flex flex-wrap gap-1.5" role="group" aria-label="Game selection shortcuts">
             {{range .Shortcuts}}
               <button
+                data-track="slate-shortcut"
                 type="button"
                 data-slate-shortcut="{{.Key}}"
                 class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
@@ -212,6 +214,7 @@
       {{end}}
 
       <button
+        data-track="save-slip-settings"
         type="submit"
         class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         data-manage-settings-submit
@@ -254,6 +257,7 @@
       >
         <input type="hidden" name="redirect" value="manage">
         <button
+          data-track="reopen-slip"
           type="submit"
           class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm font-medium text-chrome-ink hover:bg-chrome-border/40"
         >
@@ -327,6 +331,7 @@
           >
         </label>
         <button
+          data-track="delete-slip"
           type="submit"
           data-delete-submit
           class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
@@ -355,6 +360,7 @@
           {{.DeleteError}}
         </p>
         <button
+          data-track="delete-slip"
           type="submit"
           class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90"
         >

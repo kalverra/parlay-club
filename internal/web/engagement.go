@@ -2,13 +2,246 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"unicode"
 
 	"github.com/kalverra/parlay-club/internal/db"
 )
+
+const (
+	// engagementVersion is the payload schema the browser writes.
+	engagementVersion = 1
+	// maxEngagementBodyBytes caps one engagement beacon. The browser sends a
+	// pathname, one duration, and a short list of named taps.
+	maxEngagementBodyBytes = 4 << 10
+	// maxEngagementActiveMS bounds the active time one beacon may claim. The
+	// browser flushes every five active minutes, so ten leaves room for a slow
+	// timer without letting a stale tab invent hours.
+	maxEngagementActiveMS = 10 * 60 * 1000
+	// maxEngagementDistinctTaps is the number of named controls one beacon may
+	// carry.
+	maxEngagementDistinctTaps = 40
+	// maxEngagementTapCount bounds each control's count in one beacon.
+	maxEngagementTapCount = 200
+)
+
+// engagementTapNames is the fixed allowlist of button and control names a
+// template may mark with data-track. Names use lowercase words and hyphens and
+// never carry page data, so metric labels stay bounded and cannot leak a
+// person's leg, game, or slip.
+var engagementTapNames = map[string]bool{
+	"add-all-legs":         true,
+	"add-bet":              true,
+	"add-leg":              true,
+	"add-quick-leg":        true,
+	"add-to-slip":          true,
+	"boost-preset":         true,
+	"book-preset":          true,
+	"bug-close":            true,
+	"bug-submit":           true,
+	"cancel-pickem-slip":   true,
+	"chart-toggle-leg":     true,
+	"clear-wager":          true,
+	"close-bet-add-dialog": true,
+	"close-dialog":         true,
+	"close-dock":           true,
+	"close-leg-sheet":      true,
+	"close-pickem-slip":    true,
+	"close-share-sheet":    true,
+	"close-swap-sheet":     true,
+	"close-tag-explain":    true,
+	"copy-invite":          true,
+	"copy-slip-text":       true,
+	"create-group":         true,
+	"create-pickem-slip":   true,
+	"create-slip":          true,
+	"cycle-theme":          true,
+	"delete-leg":           true,
+	"delete-schedule":      true,
+	"delete-slip":          true,
+	"dev-sign-in":          true,
+	"docs-search":          true,
+	"edit-leg":             true,
+	"grade-leg":            true,
+	"highlight-legs":       true,
+	"highlight-risk":       true,
+	"join-group":           true,
+	"join-slip":            true,
+	"leave-group":          true,
+	"live-resume":          true,
+	"load-player-props":    true,
+	"load-props":           true,
+	"lock-slip":            true,
+	"logout":               true,
+	"mark-placed":          true,
+	"open-pickem-slip":     true,
+	"open-sandbox":         true,
+	"open-tag-explain":     true,
+	"open-tray":            true,
+	"open-wager":           true,
+	"pick-option":          true,
+	"pickem-away":          true,
+	"pickem-home":          true,
+	"play-marker":          true,
+	"profile-push-off":     true,
+	"profile-push-on":      true,
+	"profile-push-test":    true,
+	"push-prompt-dismiss":  true,
+	"push-prompt-on":       true,
+	"record-season-go":     true,
+	"recap-week-go":        true,
+	"refresh-live":         true,
+	"refresh-odds":         true,
+	"remove-pick":          true,
+	"reopen-slip":          true,
+	"report-bug":           true,
+	"reset-invite":         true,
+	"reset-sandbox":        true,
+	"sandbox-persona":      true,
+	"sandbox-reminders":    true,
+	"sandbox-stage":        true,
+	"save-match":           true,
+	"save-profile":         true,
+	"save-schedule":        true,
+	"save-slip-name":       true,
+	"save-slip-settings":   true,
+	"save-wager":           true,
+	"share-copy-link":      true,
+	"share-nudge":          true,
+	"share-open":           true,
+	"share-recap":          true,
+	"share-screenshot":     true,
+	"slate-shortcut":       true,
+	"slip-mode-coop":       true,
+	"slip-mode-once":       true,
+	"slip-mode-recurring":  true,
+	"slip-mode-versus":     true,
+	"swap-out":             true,
+	"swap-pick":            true,
+	"switch-group":         true,
+	"sync-line":            true,
+	"toggle-member-active": true,
+	"toggle-ready":         true,
+	"toggle-research":      true,
+	"toggle-schedule":      true,
+	"versus-preset":        true,
+	"vote-down":            true,
+	"vote-up":              true,
+}
+
+// engagementPayload is one browser active-time and tap report. Pointers mark
+// required numeric fields so a missing field is refused rather than read as
+// zero.
+type engagementPayload struct {
+	Version  *float64       `json:"v"`
+	Path     string         `json:"path"`
+	ActiveMS *float64       `json:"active_ms"`
+	Taps     map[string]int `json:"taps"`
+}
+
+// engagementHandlers serves the signed-in engagement beacon. Like the client
+// timing beacon it only writes structured logs, reads no store, and changes no
+// application state. It rechecks the signed-in user itself so a remount outside
+// RequireUser still fails closed.
+type engagementHandlers struct {
+	deps Dependencies
+}
+
+// Routes mounts the engagement beacon.
+func (h *engagementHandlers) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /engagement", h.record)
+}
+
+// record validates one beacon and writes its screen time and tap log lines. A
+// bad beacon answers 400 and logs nothing; a valid one answers 204 without a
+// body.
+func (h *engagementHandlers) record(w http.ResponseWriter, r *http.Request) {
+	if h.deps.UserFrom == nil {
+		beaconSignedOut(w, r)
+		return
+	}
+	user, ok := h.deps.UserFrom(r.Context())
+	if !ok {
+		beaconSignedOut(w, r)
+		return
+	}
+
+	var payload engagementPayload
+	if !decodeBeacon(w, r, maxEngagementBodyBytes, &payload) {
+		return
+	}
+	if !payload.valid() {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	screen, ok := ScreenNameForPath(payload.Path)
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+
+	person := PersonLabel(user)
+	if payload.ActiveMS != nil && *payload.ActiveMS > 0 {
+		h.deps.Logger.Info().
+			Int64("user_id", user.ID).
+			Str("person", person).
+			Str("screen", screen).
+			Float64("active_s", *payload.ActiveMS/1000).
+			Msg("screen time")
+	}
+	for _, action := range sortedTapNames(payload.Taps) {
+		h.deps.Logger.Info().
+			Int64("user_id", user.ID).
+			Str("person", person).
+			Str("screen", screen).
+			Str("action", action).
+			Int("count", payload.Taps[action]).
+			Msg("button tap")
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// valid reports whether the payload fits the fixed shape and bounds.
+func (p engagementPayload) valid() bool {
+	if p.Version == nil || *p.Version != engagementVersion {
+		return false
+	}
+	if p.ActiveMS == nil || !validEngagementActiveMS(*p.ActiveMS) {
+		return false
+	}
+	if len(p.Taps) > maxEngagementDistinctTaps {
+		return false
+	}
+	for name, count := range p.Taps {
+		if !engagementTapNames[name] || count < 1 || count > maxEngagementTapCount {
+			return false
+		}
+	}
+	return true
+}
+
+// validEngagementActiveMS bounds active time to a finite, nonnegative duration
+// one beacon may claim.
+func validEngagementActiveMS(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0) &&
+		value >= 0 && value <= maxEngagementActiveMS
+}
+
+// sortedTapNames returns the payload's actions in a stable order so one beacon
+// always writes the same log lines in the same order.
+func sortedTapNames(taps map[string]int) []string {
+	names := make([]string, 0, len(taps))
+	for name := range taps {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
 
 // screenNames maps each full-page signed-in route pattern to the short screen
 // name written to engagement logs and metric labels. It is the only copy of

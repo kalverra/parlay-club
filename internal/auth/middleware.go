@@ -22,9 +22,10 @@ var csrfExempt = map[string]bool{
 	"POST /logout":    true,
 	"POST /dev/login": true,
 	// navigator.sendBeacon cannot set HX-Request, and the beacon body is a
-	// Blob. The endpoint is authenticated, bounded, non-mutating, and covered
+	// Blob. Each endpoint is authenticated, bounded, non-mutating, and covered
 	// by the SameSite session cookie, so it may skip the header check.
 	"POST /client-timing": true,
+	"POST /engagement":    true,
 }
 
 // RequireUser sends a browser without a valid session to the sign-in screen,

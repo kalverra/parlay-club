@@ -27,6 +27,7 @@
     </div>
   {{else}}
     <button
+      data-track="join-group"
       type="button"
       hx-post="/join/{{.Token}}"
       class="w-full rounded-lg bg-accent px-4 py-2 font-semibold text-accent-ink hover:opacity-90"

@@ -565,6 +565,9 @@ function bindLogoutForm(form) {
       // Sign-out never waits on the push service or the network.
     }
 
+    // The response to this post clears the session before pagehide fires, so
+    // send the sign-out tap and this screen's time while still signed in.
+    flushEngagement();
     form.submit();
   });
 }
@@ -3850,6 +3853,260 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", initNavigationTrail, { once: true });
 } else {
   initNavigationTrail();
+}
+
+// Engagement tracking. While the app is visible and the person is active, this
+// module counts time on the current screen and named taps, then sends a small
+// beacon that carries only the pathname and counts. The server adds the account
+// from the session. Tracking fails soft and never blocks a page.
+const engagementEndpoint = "/engagement";
+const engagementVersion = 1;
+const engagementIdleTimeoutMs = 3 * 60 * 1000;
+const engagementFlushIntervalMs = 5 * 60 * 1000;
+const engagementMaxBeaconActiveMs = 10 * 60 * 1000;
+const engagementMaxPayloadBytes = 4000;
+const engagementMaxDistinctTaps = 40;
+const engagementMaxTapCount = 200;
+const engagementActivityEvents = ["pointerdown", "touchstart", "scroll", "keydown"];
+
+let engagementPath = window.location.pathname;
+let engagementActiveMs = 0;
+let engagementActiveSince = null;
+let engagementLastActivityAt = 0;
+let engagementIdleTimer = null;
+let engagementFlushTimer = null;
+let engagementTaps = new Map();
+
+function engagementNow() {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+function clearEngagementIdleTimer() {
+  clearTimeout(engagementIdleTimer);
+  engagementIdleTimer = null;
+}
+
+function clearEngagementFlushTimer() {
+  clearTimeout(engagementFlushTimer);
+  engagementFlushTimer = null;
+}
+
+// recordEngagementTap counts one named control tap. The name comes from the
+// template's fixed data-track allowlist, and the caps match the server's.
+function recordEngagementTap(name) {
+  if (typeof name !== "string" || !/^[a-z]+(?:-[a-z]+)*$/.test(name)) {
+    return;
+  }
+  const current = engagementTaps.get(name) || 0;
+  if (current >= engagementMaxTapCount) {
+    return;
+  }
+  if (!engagementTaps.has(name) && engagementTaps.size >= engagementMaxDistinctTaps) {
+    return;
+  }
+  engagementTaps.set(name, current + 1);
+}
+
+function sendEngagement(path, activeMS, taps) {
+  try {
+    if (typeof path !== "string" || !path.startsWith("/")) {
+      return;
+    }
+    if (typeof navigator.sendBeacon !== "function") {
+      return;
+    }
+    const body = JSON.stringify({
+      v: engagementVersion,
+      path,
+      active_ms: Math.max(0, Math.round(Number(activeMS) || 0)),
+      taps,
+    });
+    if (body.length > engagementMaxPayloadBytes) {
+      return;
+    }
+    navigator.sendBeacon(engagementEndpoint, new Blob([body], { type: "application/json" }));
+  } catch {
+    // Telemetry never blocks the page.
+  }
+}
+
+function flushEngagement() {
+  if (engagementActiveSince !== null) {
+    const now = engagementNow();
+    engagementActiveMs += Math.max(0, now - engagementActiveSince);
+    engagementActiveSince = now;
+  }
+
+  const activeMs = engagementActiveMs;
+  engagementActiveMs = 0;
+  const taps = {};
+  for (const [name, count] of engagementTaps) {
+    taps[name] = count;
+  }
+  engagementTaps = new Map();
+
+  if (activeMs <= 0 && Object.keys(taps).length === 0) {
+    return;
+  }
+
+  let remaining = activeMs;
+  let first = true;
+  do {
+    const chunk = Math.min(remaining, engagementMaxBeaconActiveMs);
+    remaining -= chunk;
+    sendEngagement(engagementPath, chunk, first ? taps : {});
+    first = false;
+  } while (remaining > 0);
+}
+
+function stopEngagementActive(at) {
+  if (engagementActiveSince === null) {
+    return;
+  }
+  engagementActiveMs += Math.max(0, at - engagementActiveSince);
+  engagementActiveSince = null;
+}
+
+function scheduleEngagementIdle() {
+  clearEngagementIdleTimer();
+  if (engagementActiveSince === null) {
+    return;
+  }
+  const remaining = Math.max(
+    0,
+    engagementLastActivityAt + engagementIdleTimeoutMs - engagementNow(),
+  );
+  engagementIdleTimer = setTimeout(() => {
+    engagementIdleTimer = null;
+    if (engagementActiveSince === null) {
+      return;
+    }
+    // Stop at the cutoff, not whenever a throttled timer finally runs, so time
+    // after the idle window never counts.
+    stopEngagementActive(engagementLastActivityAt + engagementIdleTimeoutMs);
+    clearEngagementFlushTimer();
+    flushEngagement();
+  }, remaining);
+}
+
+function scheduleEngagementFlush() {
+  clearEngagementFlushTimer();
+  if (engagementActiveSince === null) {
+    return;
+  }
+  const elapsed = engagementActiveMs + Math.max(0, engagementNow() - engagementActiveSince);
+  const remaining = Math.max(0, engagementFlushIntervalMs - elapsed);
+  engagementFlushTimer = setTimeout(() => {
+    engagementFlushTimer = null;
+    if (engagementActiveSince === null) {
+      return;
+    }
+    flushEngagement();
+    scheduleEngagementFlush();
+  }, remaining);
+}
+
+function startEngagementActive(now) {
+  if (engagementActiveSince !== null) {
+    return;
+  }
+  engagementActiveSince = now;
+  engagementLastActivityAt = now;
+  scheduleEngagementIdle();
+  scheduleEngagementFlush();
+}
+
+function stopEngagementForHidden() {
+  clearEngagementIdleTimer();
+  clearEngagementFlushTimer();
+  stopEngagementActive(engagementNow());
+  flushEngagement();
+}
+
+function handleEngagementActivity() {
+  if (document.hidden) {
+    return;
+  }
+  const now = engagementNow();
+  if (engagementActiveSince === null) {
+    startEngagementActive(now);
+    return;
+  }
+  engagementLastActivityAt = now;
+  scheduleEngagementIdle();
+}
+
+// An in-place screen change keeps the same document, so flush the old path
+// before moving the clock to the new one.
+function syncEngagementPath() {
+  const next = window.location.pathname;
+  if (next === engagementPath) {
+    return;
+  }
+  const now = engagementNow();
+  const wasActive = engagementActiveSince !== null;
+  clearEngagementIdleTimer();
+  clearEngagementFlushTimer();
+  if (wasActive) {
+    stopEngagementActive(now);
+  }
+  flushEngagement();
+  engagementPath = next;
+  if (wasActive && !document.hidden) {
+    startEngagementActive(now);
+  }
+}
+
+function startEngagementTracking() {
+  engagementPath = window.location.pathname;
+  if (!document.hidden) {
+    startEngagementActive(engagementNow());
+  }
+
+  for (const eventName of engagementActivityEvents) {
+    document.addEventListener(eventName, handleEngagementActivity, { capture: true, passive: true });
+  }
+  // A select is clicked to open it, so it counts only when its value changes.
+  // Capture runs this before an inline onchange submits the form.
+  for (const eventName of ["click", "change"]) {
+    document.addEventListener(
+      eventName,
+      (event) => {
+        const target = event.target instanceof Element ? event.target : null;
+        const control = target ? target.closest("[data-track]") : null;
+        if (!control || (control instanceof HTMLSelectElement) !== (event.type === "change")) {
+          return;
+        }
+        recordEngagementTap(control.getAttribute("data-track") || "");
+      },
+      { capture: true, passive: true },
+    );
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopEngagementForHidden();
+      return;
+    }
+    startEngagementActive(engagementNow());
+  });
+  window.addEventListener("pagehide", stopEngagementForHidden);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted && !document.hidden) {
+      engagementPath = window.location.pathname;
+      startEngagementActive(engagementNow());
+    }
+  });
+  window.addEventListener("popstate", syncEngagementPath);
+  document.addEventListener("htmx:afterSwap", syncEngagementPath);
+  document.addEventListener("htmx:afterSettle", syncEngagementPath);
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", startEngagementTracking, { once: true });
+} else {
+  startEngagementTracking();
 }
 
 // Client timing telemetry. A tap on a phone is measured here and reported in

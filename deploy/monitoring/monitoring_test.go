@@ -133,6 +133,18 @@ type dashboardWidget struct {
 			Label string `json:"label"`
 		} `json:"yAxis"`
 	} `json:"xyChart"`
+	TimeSeriesTable struct {
+		DataSets []struct {
+			TimeSeriesQuery struct {
+				PrometheusQuery string `json:"prometheusQuery"`
+			} `json:"timeSeriesQuery"`
+		} `json:"dataSets"`
+		ColumnSettings []struct {
+			Column      string `json:"column"`
+			Visible     bool   `json:"visible"`
+			DisplayName string `json:"displayName"`
+		} `json:"columnSettings"`
+	} `json:"timeSeriesTable"`
 }
 
 func TestClientInteractionMetricDefinition(t *testing.T) {
@@ -202,14 +214,14 @@ func TestDashboardHasClientTapPercentilePanel(t *testing.T) {
 	assert.Equal(t, "ms", widget.XYChart.YAxis.Label, widget.Title)
 }
 
-func TestDashboardIsMosaicWithFourSections(t *testing.T) {
+func TestDashboardIsMosaicWithFiveSections(t *testing.T) {
 	t.Parallel()
 
 	dashboard := readDashboard(t)
 	require.NotEmpty(t, dashboard.MosaicLayout.Tiles)
 	assert.Equal(t, 12, dashboard.MosaicLayout.Columns)
 
-	sections := make([]string, 0, 4)
+	sections := make([]string, 0, 5)
 	panelsBySection := make(map[string][]string)
 	current := ""
 	for _, tile := range dashboard.MosaicLayout.Tiles {
@@ -228,10 +240,15 @@ func TestDashboardIsMosaicWithFourSections(t *testing.T) {
 		panelsBySection[current] = append(panelsBySection[current], tile.Widget.Title)
 	}
 
-	assert.Equal(t, []string{"Is it up?", "Is it fast?", "Is the data fresh?", "What does it cost?"}, sections)
+	assert.Equal(t, []string{
+		"Is it up?",
+		"Is it fast?",
+		"Is the data fresh?",
+		"What does it cost?",
+		"Who uses what?",
+	}, sections)
 	assert.ElementsMatch(t, []string{
 		"Alert status",
-		"Unique Users (last 24 hours, 7 days, 30 days)",
 		"HTTP 429s & 5xx",
 		"Failed starts",
 		"Backup errors",
@@ -256,6 +273,15 @@ func TestDashboardIsMosaicWithFourSections(t *testing.T) {
 		"Memory & CPU Utilization (p95)",
 		"GCS Bucket Size & Writes",
 	}, panelsBySection["What does it cost?"])
+	assert.ElementsMatch(t, []string{
+		"Unique Users (last 24 hours, 7 days, 30 days)",
+		"Active Minutes by Person (last 24 hours)",
+		"Active Minutes by Screen (last 24 hours)",
+		"Active Minutes by Screen and Person (last 24 hours)",
+		"Page Views by Screen (last 24 hours)",
+		"Top 15 Buttons by Taps (last 24 hours)",
+		"Buttons by People (last 24 hours)",
+	}, panelsBySection["Who uses what?"])
 
 	status := requireDashboardWidget(t, dashboard, "Alert status")
 	require.NotNil(t, status.IncidentList)
@@ -271,6 +297,8 @@ func TestEngagementMetricDefinitions(t *testing.T) {
 	assert.Equal(t, "INT64", activity.MetricDescriptor.ValueType)
 	assert.Contains(t, activity.Filter, `resource.labels.service_name="${SERVICE}"`)
 	assert.Contains(t, activity.Filter, `jsonPayload.message="page view"`)
+	assert.Contains(t, activity.Filter, `jsonPayload.message="screen time"`)
+	assert.Contains(t, activity.Filter, `OR`)
 	assert.Equal(t, map[string]string{
 		"user_id": "EXTRACT(jsonPayload.user_id)",
 		"person":  "EXTRACT(jsonPayload.person)",
@@ -303,6 +331,177 @@ func TestEngagementMetricDefinitions(t *testing.T) {
 		"person":  "STRING",
 		"screen":  "STRING",
 	}, viewLabels)
+}
+
+func TestScreenTimeAndTapMetricDefinitions(t *testing.T) {
+	t.Parallel()
+
+	screen := readDefinition[logMetric](t, "metrics/screen-seconds.json")
+	assert.Equal(t, "parlay_screen_seconds", screen.Name)
+	assert.Equal(t, "DELTA", screen.MetricDescriptor.MetricKind)
+	assert.Equal(t, "DISTRIBUTION", screen.MetricDescriptor.ValueType)
+	assert.Equal(t, "s", screen.MetricDescriptor.Unit)
+	assert.Contains(t, screen.Filter, `resource.labels.service_name="${SERVICE}"`)
+	assert.Contains(t, screen.Filter, `jsonPayload.message="screen time"`)
+	assert.Contains(t, screen.Filter, `jsonPayload.active_s:*`)
+	assert.Equal(t, "EXTRACT(jsonPayload.active_s)", screen.ValueExtractor)
+	assert.Equal(t, map[string]string{
+		"user_id": "EXTRACT(jsonPayload.user_id)",
+		"person":  "EXTRACT(jsonPayload.person)",
+		"screen":  "EXTRACT(jsonPayload.screen)",
+	}, screen.LabelExtractors)
+	screenLabels := make(map[string]string)
+	for _, label := range screen.MetricDescriptor.Labels {
+		assert.NotEmpty(t, label.Description, label.Key)
+		screenLabels[label.Key] = label.ValueType
+	}
+	assert.Equal(t, map[string]string{
+		"user_id": "INT64",
+		"person":  "STRING",
+		"screen":  "STRING",
+	}, screenLabels)
+
+	taps := readDefinition[logMetric](t, "metrics/button-taps.json")
+	assert.Equal(t, "parlay_button_taps", taps.Name)
+	assert.Equal(t, "DELTA", taps.MetricDescriptor.MetricKind)
+	assert.Equal(t, "DISTRIBUTION", taps.MetricDescriptor.ValueType)
+	assert.Equal(t, "1", taps.MetricDescriptor.Unit)
+	assert.Contains(t, taps.Filter, `resource.labels.service_name="${SERVICE}"`)
+	assert.Contains(t, taps.Filter, `jsonPayload.message="button tap"`)
+	assert.Contains(t, taps.Filter, `jsonPayload.count:*`)
+	assert.Equal(t, "EXTRACT(jsonPayload.count)", taps.ValueExtractor)
+	assert.Equal(t, map[string]string{
+		"user_id": "EXTRACT(jsonPayload.user_id)",
+		"person":  "EXTRACT(jsonPayload.person)",
+		"screen":  "EXTRACT(jsonPayload.screen)",
+		"action":  "EXTRACT(jsonPayload.action)",
+	}, taps.LabelExtractors)
+	tapLabels := make(map[string]string)
+	for _, label := range taps.MetricDescriptor.Labels {
+		assert.NotEmpty(t, label.Description, label.Key)
+		tapLabels[label.Key] = label.ValueType
+	}
+	assert.Equal(t, map[string]string{
+		"user_id": "INT64",
+		"person":  "STRING",
+		"screen":  "STRING",
+		"action":  "STRING",
+	}, tapLabels)
+
+	for _, metric := range []logMetric{screen, taps} {
+		assert.Equal(t, 64, metric.BucketOptions.ExponentialBuckets.NumFiniteBuckets, metric.Name)
+		assert.InDelta(t, 1.2, metric.BucketOptions.ExponentialBuckets.GrowthFactor, 0.0001, metric.Name)
+		assert.InDelta(t, 1.0, metric.BucketOptions.ExponentialBuckets.Scale, 0.0001, metric.Name)
+	}
+}
+
+func TestDashboardWhoUsesWhatPanels(t *testing.T) {
+	t.Parallel()
+
+	dashboard := readDashboard(t)
+	cases := []struct {
+		title     string
+		label     string
+		value     string
+		fragments []string
+	}{
+		{
+			title: "Active Minutes by Person (last 24 hours)",
+			label: "person",
+			value: "Active minutes",
+			fragments: []string{
+				"sum by (user_id, person)",
+				"sum_over_time(logging_googleapis_com:user_parlay_screen_seconds_sum{",
+				"[1d]",
+				"/ 60",
+			},
+		},
+		{
+			title: "Active Minutes by Screen (last 24 hours)",
+			label: "screen",
+			value: "Active minutes",
+			fragments: []string{
+				"sum by (screen)",
+				"sum_over_time(logging_googleapis_com:user_parlay_screen_seconds_sum{",
+				"[1d]",
+				"/ 60",
+			},
+		},
+		{
+			title: "Active Minutes by Screen and Person (last 24 hours)",
+			label: "screen",
+			value: "Active minutes",
+			fragments: []string{
+				"sum by (screen, user_id, person)",
+				"sum_over_time(logging_googleapis_com:user_parlay_screen_seconds_sum{",
+				"[1d]",
+				"/ 60",
+			},
+		},
+		{
+			title: "Page Views by Screen (last 24 hours)",
+			label: "screen",
+			value: "Page views",
+			fragments: []string{
+				"sum by (screen)",
+				"sum_over_time(logging_googleapis_com:user_parlay_page_views{",
+				"[1d]",
+			},
+		},
+		{
+			title: "Top 15 Buttons by Taps (last 24 hours)",
+			label: "action",
+			value: "Taps",
+			fragments: []string{
+				"topk(15,",
+				"sum by (action)",
+				"sum_over_time(logging_googleapis_com:user_parlay_button_taps_sum{",
+				"[1d]",
+			},
+		},
+		{
+			title: "Buttons by People (last 24 hours)",
+			label: "action",
+			value: "People",
+			fragments: []string{
+				"count by (action)",
+				"sum by (action, user_id)",
+				"sum_over_time(logging_googleapis_com:user_parlay_button_taps_sum{",
+				") > 0)",
+				"and on(action)",
+				"topk(15,",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.title, func(t *testing.T) {
+			t.Parallel()
+
+			widget := requireDashboardWidget(t, dashboard, tc.title)
+			assert.Empty(t, widget.XYChart.DataSets, "expected a table widget")
+			require.Len(t, widget.TimeSeriesTable.DataSets, 1)
+			query := widget.TimeSeriesTable.DataSets[0].TimeSeriesQuery.PrometheusQuery
+			assert.Contains(t, query, "sum_over_time(")
+			assert.NotContains(t, query, "increase(")
+			for _, fragment := range tc.fragments {
+				assert.Contains(t, query, fragment)
+			}
+
+			settings := make(map[string]string)
+			for _, setting := range widget.TimeSeriesTable.ColumnSettings {
+				assert.True(t, setting.Visible, setting.Column)
+				assert.NotEmpty(t, setting.DisplayName, setting.Column)
+				settings[setting.Column] = setting.DisplayName
+			}
+			assert.Equal(t, tc.value, settings["value"])
+			assert.NotEmpty(t, settings[tc.label])
+			if strings.Contains(query, "person") {
+				assert.NotEmpty(t, settings["person"])
+				assert.NotEmpty(t, settings["user_id"], "the account keeps same-named people apart")
+			}
+		})
+	}
 }
 
 func TestDashboardHasUniqueUsersPanel(t *testing.T) {
@@ -356,11 +555,7 @@ func TestDashboardPercentileAndCountQueries(t *testing.T) {
 	sawHistogram := false
 	sawTopk := false
 	for _, widget := range dashboardWidgets(dashboard) {
-		for _, dataSet := range widget.XYChart.DataSets {
-			query := dataSet.TimeSeriesQuery.PrometheusQuery
-			if query == "" {
-				continue
-			}
+		for _, query := range dashboardQueries(widget) {
 			if strings.Contains(query, "_bucket") {
 				sawHistogram = true
 				assert.Contains(t, query, "histogram_quantile(", widget.Title)
@@ -486,6 +681,21 @@ func dashboardWidgets(dashboard monitoringDashboard) []dashboardWidget {
 		widgets = append(widgets, tile.Widget)
 	}
 	return widgets
+}
+
+func dashboardQueries(widget dashboardWidget) []string {
+	queries := make([]string, 0, len(widget.XYChart.DataSets)+len(widget.TimeSeriesTable.DataSets))
+	for _, dataSet := range widget.XYChart.DataSets {
+		if query := dataSet.TimeSeriesQuery.PrometheusQuery; query != "" {
+			queries = append(queries, query)
+		}
+	}
+	for _, dataSet := range widget.TimeSeriesTable.DataSets {
+		if query := dataSet.TimeSeriesQuery.PrometheusQuery; query != "" {
+			queries = append(queries, query)
+		}
+	}
+	return queries
 }
 
 func dashboardByTitle(dashboard monitoringDashboard) map[string]dashboardWidget {

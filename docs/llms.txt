@@ -9,7 +9,7 @@
 
 ## Concept
 
-- [Access](concepts/access.md): How Google sign-in, open sign-up, and signed session and group cookies decide who is using the app and which group they see.
+- [Access](concepts/access.md): How Google sign-in, open sign-up, signed session and group cookies, and activity logs decide who uses the app, which group they see, and what usage is recorded.
 - [Analyzer](concepts/analyzer.md): How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, and a construction linter across the slip panel, tray, board, research, and highlights.
 - [Response archive](concepts/archive.md): How the external API responses that replay and eval read are kept raw in SQLite, how the source key labels them, and how a superseded summary is replaced.
 - [Data refresh](concepts/data-refresh.md): How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.

@@ -1,13 +1,8 @@
 package web
 
 import (
-	"encoding/json"
-	"errors"
-	"io"
 	"math"
-	"mime"
 	"net/http"
-	"strings"
 )
 
 const (
@@ -118,19 +113,16 @@ func (h *clientTimingHandlers) Routes(mux *http.ServeMux) {
 // Telemetry failures stay invisible to the person either way.
 func (h *clientTimingHandlers) record(w http.ResponseWriter, r *http.Request) {
 	if h.deps.UserFrom == nil {
-		h.signIn(w, r)
+		beaconSignedOut(w, r)
 		return
 	}
 	if _, ok := h.deps.UserFrom(r.Context()); !ok {
-		h.signIn(w, r)
+		beaconSignedOut(w, r)
 		return
 	}
 
-	if !clientTimingIsJSON(w, r) {
-		return
-	}
 	var sample clientTimingSample
-	if !decodeClientTiming(w, r, &sample) {
+	if !decodeBeacon(w, r, maxClientTimingBodyBytes, &sample) {
 		return
 	}
 	if !sample.valid() {
@@ -186,44 +178,4 @@ func (s clientTimingSample) valid() bool {
 // duration the browser could have observed.
 func validClientTimingMillis(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0) && value >= 0 && value <= maxClientTimingMillis
-}
-
-// clientTimingIsJSON requires the beacon's own Content-Type. sendBeacon sends a
-// Blob's type, so this stays cheap while refusing a form post that happened to
-// land here.
-func clientTimingIsJSON(w http.ResponseWriter, r *http.Request) bool {
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || mediaType != "application/json" {
-		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
-		return false
-	}
-	return true
-}
-
-// decodeClientTiming reads one strict JSON object: unknown fields, trailing
-// documents, and bodies over the cap are all refused.
-func decodeClientTiming(w http.ResponseWriter, r *http.Request, target any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxClientTimingBodyBytes)
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil {
-		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
-		return false
-	}
-	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
-		return false
-	}
-	return true
-}
-
-// signIn answers a signed-out beacon the way RequireUser does, so the browser
-// navigates to sign-in instead of swapping an empty body.
-func (h *clientTimingHandlers) signIn(w http.ResponseWriter, r *http.Request) {
-	if strings.EqualFold(r.Header.Get("Hx-Request"), "true") {
-		w.Header().Set("Hx-Redirect", "/login")
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	http.Redirect(w, r, "/login", http.StatusFound)
 }

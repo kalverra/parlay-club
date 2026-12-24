@@ -12,7 +12,7 @@ usage: deploy/monitoring/apply.sh [--check] PROJECT_ID ALERT_EMAIL [BILLING_ACCO
 
 Creates or updates:
   - Email notification channel for ALERT_EMAIL
-  - Four-section Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
+  - Five-section Cloud Run, App & GCS dashboard (deploy/monitoring/dashboard.json)
   - Log-based metrics from deploy/monitoring/metrics/*.json
   - Alert policies from deploy/monitoring/policies/*.json
   - Billing budget notification channel attachment (auto-detects BILLING_ACCOUNT if omitted)

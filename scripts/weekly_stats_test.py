@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import datetime as dt
+
 import importlib.util
 import json
 import os
@@ -214,8 +216,8 @@ class WeeklyStatsTests(unittest.TestCase):
             self.assertEqual(
                 report["users"]["daily"],
                 [
-                    {"date": "2026-11-30", "users": 1},
-                    {"date": "2026-12-01", "users": 2},
+                    {"date": "2026-11-30", "users": 1, "coverage": "partial"},
+                    {"date": "2026-12-01", "users": 2, "coverage": "complete"},
                 ],
             )
             self.assertEqual(report["cold_starts"]["cold_starts"], 2)
@@ -229,6 +231,8 @@ class WeeklyStatsTests(unittest.TestCase):
             self.assertIn("Client taps: 1 total, 0 rejected", digest)
             self.assertIn("/slips/{id}/pick/results", digest)
             self.assertIn("Signed-in users (Eastern calendar", digest)
+            since = report["users"]["since"]
+            self.assertIn(f"2 distinct since {since},", digest)
             self.assertIn("2026-11-30", digest)
             self.assertIn("Estimated monthly spend:", digest)
 
@@ -277,33 +281,94 @@ class WeeklyStatsTests(unittest.TestCase):
             },
         ]
 
-        summary = weekly_stats.analyze_signed_in_users(entries)
+        summary = weekly_stats.analyze_signed_in_users(
+            entries, self._utc(2026, 10, 1, 4), self._utc(2027, 1, 2, 5)
+        )
         self.assertEqual(summary["distinct_users"], 4)
         self.assertEqual(summary["rejected_entries"], 2)
         self.assertEqual(
             summary["daily"],
             [
-                {"date": "2026-10-31", "users": 1},
-                {"date": "2026-11-01", "users": 2},
-                {"date": "2026-11-30", "users": 1},
-                {"date": "2026-12-01", "users": 2},
+                {"date": "2026-10-31", "users": 1, "coverage": "complete"},
+                {"date": "2026-11-01", "users": 2, "coverage": "complete"},
+                {"date": "2026-11-30", "users": 1, "coverage": "complete"},
+                {"date": "2026-12-01", "users": 2, "coverage": "complete"},
             ],
         )
         self.assertEqual(
             summary["weekly"],
             [
-                {"week": "2026-W44", "users": 2},
-                {"week": "2026-W49", "users": 2},
+                {"week": "2026-W44", "users": 2, "coverage": "complete"},
+                {"week": "2026-W49", "users": 2, "coverage": "complete"},
             ],
         )
         self.assertEqual(
             summary["monthly"],
             [
-                {"month": "2026-10", "users": 1},
-                {"month": "2026-11", "users": 3},
-                {"month": "2026-12", "users": 2},
+                {"month": "2026-10", "users": 1, "coverage": "complete"},
+                {"month": "2026-11", "users": 3, "coverage": "complete"},
+                {"month": "2026-12", "users": 2, "coverage": "complete"},
             ],
         )
+
+    def test_signed_in_users_mark_cut_off_periods(self) -> None:
+        entries = [
+            self._page_view("2026-12-01T15:00:00Z", 1, "Adam H."),
+            self._page_view("2026-12-23T15:00:00Z", 1, "Adam H."),
+            # A resumed tab sends screen time without a new page view.
+            {
+                "timestamp": "2026-12-24T15:00:00Z",
+                "jsonPayload": {"message": "screen time", "user_id": 2},
+            },
+        ]
+        end = self._utc(2026, 12, 24, 18)
+
+        summary = weekly_stats.analyze_signed_in_users(
+            entries, self._utc(2026, 12, 17, 18), end
+        )
+        self.assertEqual(summary["distinct_users"], 2)
+        self.assertEqual(summary["since"], "2026-12-17")
+        self.assertEqual(
+            [(r["date"], r["coverage"]) for r in summary["daily"]],
+            [
+                ("2026-12-01", "partial"),
+                ("2026-12-23", "complete"),
+                ("2026-12-24", "so far"),
+            ],
+        )
+        self.assertEqual(
+            [(r["week"], r["coverage"]) for r in summary["weekly"]],
+            [("2026-W49", "partial"), ("2026-W52", "so far")],
+        )
+        self.assertEqual(summary["monthly"][0]["coverage"], "partial")
+
+        # A truncated query only reaches back to its oldest entry, so the
+        # month that entry falls in is cut off whatever the window asked for.
+        summary = weekly_stats.analyze_signed_in_users(
+            entries, self._utc(2026, 11, 24, 18), end, truncated=True
+        )
+        self.assertEqual(summary["monthly"][0]["coverage"], "partial")
+        self.assertTrue(summary["truncated"])
+        self.assertEqual(summary["since"], "2026-12-01")
+
+    def test_engagement_window_covers_month_and_week_within_retention(self) -> None:
+        start = weekly_stats.engagement_window_start
+        # Mid-month: back to the first of the Eastern month.
+        self.assertEqual(
+            start(self._utc(2026, 12, 24, 18), 7), self._utc(2026, 12, 1, 5)
+        )
+        # Early in a month: back to the Monday of the week.
+        self.assertEqual(
+            start(self._utc(2026, 12, 2, 18), 1), self._utc(2026, 11, 30, 5)
+        )
+        # A longer --days reaches further, but never past retention.
+        now = self._utc(2026, 12, 24, 18)
+        self.assertEqual(start(now, 27), self._utc(2026, 11, 27, 18))
+        self.assertEqual(start(now, 90), self._utc(2026, 11, 24, 18))
+
+    @staticmethod
+    def _utc(year: int, month: int, day: int, hour: int) -> dt.datetime:
+        return dt.datetime(year, month, day, hour, tzinfo=dt.timezone.utc)
 
     def test_client_timing_rejects_malformed_and_unrelated_samples(self) -> None:
         self.assertIsNone(weekly_stats.parse_client_timing_ms(True))

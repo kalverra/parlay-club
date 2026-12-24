@@ -78,6 +78,7 @@
                   <form hx-post="/groups/switch" hx-swap="none">
                     <input type="hidden" name="group_id" value="{{.ID}}">
                     <button
+                      data-track="switch-group"
                       type="submit"
                       class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-surface-2"
                     >
@@ -104,6 +105,7 @@
         <span class="flex-1"></span>
         {{if .Sandbox}}
           <button
+            data-track="open-sandbox"
             type="button"
             id="sandbox-drawer-trigger"
             hx-get="/dev/sandbox/drawer"
@@ -121,6 +123,7 @@
           </button>
         {{end}}
         <button
+          data-track="cycle-theme"
           type="button"
           data-theme-cycle
           data-theme-saved="{{.Theme.Saved}}"
@@ -137,6 +140,7 @@
         </button>
         {{if .User}}
           <button
+            data-track="report-bug"
             type="button"
             id="bug-report-trigger"
             data-html2canvas-src="{{asset "html2canvas-pro.min.js"}}"
@@ -176,6 +180,7 @@
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <button
+            data-track="push-prompt-on"
             type="button"
             data-push-prompt-on
             class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90 disabled:opacity-60"
@@ -183,6 +188,7 @@
             Turn on
           </button>
           <button
+            data-track="push-prompt-dismiss"
             type="button"
             data-push-prompt-dismiss
             class="rounded-lg border border-line-strong px-3 py-1.5 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink disabled:opacity-60"
@@ -232,6 +238,7 @@
           <div class="flex items-center justify-between gap-3">
             <h2 class="font-display text-lg font-semibold">Sandbox controls</h2>
             <button
+              data-track="close-dialog"
               type="button"
               class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
               data-close-sandbox-drawer

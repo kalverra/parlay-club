@@ -137,6 +137,31 @@ func TestDocsHubAnchorsResolveInData(t *testing.T) {
 	}
 }
 
+func TestDocsHubPrivacyFAQExplainsActivityLogs(t *testing.T) {
+	t.Parallel()
+
+	hub := docsHubView()
+	var answer string
+	for _, item := range hub.FAQ {
+		if item.Question == "What does the app record about me?" {
+			answer = item.Answer
+		}
+	}
+	require.NotEmpty(t, answer, "the docs hub should answer what the app records")
+
+	for _, part := range []string{
+		"account number",
+		"first name and last initial",
+		"screen time",
+		"button taps",
+		"Google Cloud project",
+		"no outside analytics service",
+		"30 days",
+	} {
+		assert.Contains(t, answer, part)
+	}
+}
+
 func TestFilterGlossary(t *testing.T) {
 	t.Parallel()
 
