@@ -205,7 +205,8 @@ func TestLayoutHidesGroupSwitcherForOneGroup(t *testing.T) {
 
 	assert.NotContains(t, out, `data-group-switcher`)
 	assert.NotContains(t, out, "Your groups")
-	assert.Contains(t, out, `href="/groups"`, "a solo player still reaches the groups page")
+	assert.Contains(t, out, `href="/groups/1/week"`, "a lone group name links to its week page")
+	assert.NotContains(t, out, `href="/groups"`, "the header no longer links to group settings")
 	assert.Contains(t, out, `title="Just me"`)
 	assert.Contains(t, out, ">Just me</a")
 }

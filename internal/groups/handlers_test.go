@@ -380,6 +380,8 @@ func TestGroupsPageRefusesToLeaveTheOnlyGroup(t *testing.T) {
 	body := recorder.Body.String()
 	assert.Contains(t, body, "You can't leave your only group.")
 	assert.NotContains(t, body, groupPath(f.group.ID, "leave"))
+	assert.Contains(t, body, `href="`+groupPath(f.group.ID, "week")+`"`,
+		"the lone group name in the top bar links to its week page")
 }
 
 func TestCreateGroupAddsItAndSwitchesToIt(t *testing.T) {
@@ -496,49 +498,132 @@ func TestLeaveTheOnlyGroupIsRefused(t *testing.T) {
 	assert.True(t, member)
 }
 
-func TestSwitchChangesTheActiveGroup(t *testing.T) {
+func TestSwitchChangesTheActiveGroupAndLandsOnTheRightScreen(t *testing.T) {
 	t.Parallel()
 
 	f := newJoinFixture(t)
 	second, err := f.store.Create(t.Context(), f.member.ID, "Lake House")
 	require.NoError(t, err)
-
-	recorder := f.serve(
-		t,
-		htmxPostForm(t, "/groups/switch", url.Values{
-			"group_id": {strconv.FormatInt(second.ID, 10)},
-		}),
-		f.sessionCookie(t, f.member.ID),
-	)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	assert.Equal(t, "true", recorder.Header().Get("Hx-Refresh"))
-
-	groupCookie := lastGroupCookie(recorder)
-	require.NotNil(t, groupCookie)
-	id, ok := f.cookies.GroupID(requestWithGroupCookie(t, groupCookie))
-	require.True(t, ok)
-	assert.Equal(t, second.ID, id)
-}
-
-func TestSwitchToAGroupYouAreNotInIsNotFound(t *testing.T) {
-	t.Parallel()
-
-	f := newJoinFixture(t)
 	other := f.addUser(t)
-	memberships, err := f.store.ForUser(t.Context(), other.ID)
+	otherGroups, err := f.store.ForUser(t.Context(), other.ID)
 	require.NoError(t, err)
-	require.Len(t, memberships, 1)
+	require.Len(t, otherGroups, 1)
 
-	recorder := f.serve(
-		t,
-		htmxPostForm(t, "/groups/switch", url.Values{
-			"group_id": {strconv.FormatInt(memberships[0].ID, 10)},
-		}),
-		f.sessionCookie(t, f.member.ID),
-	)
+	session := f.sessionCookie(t, f.member.ID)
+	secondID := strconv.FormatInt(second.ID, 10)
+	weekLanding := "/groups/" + secondID + "/week"
 
-	assert.Equal(t, http.StatusNotFound, recorder.Code)
+	tests := []struct {
+		name       string
+		currentURL string
+		groupID    string
+		wantStatus int
+		want       string
+	}{
+		{
+			name:       "missing header",
+			wantStatus: http.StatusOK,
+			want:       weekLanding,
+		},
+		{
+			name:       "slip",
+			currentURL: "http://example.com/slips/12",
+			wantStatus: http.StatusOK,
+			want:       weekLanding,
+		},
+		{
+			name:       "week page",
+			currentURL: "http://example.com/groups/1/week",
+			wantStatus: http.StatusOK,
+			want:       weekLanding,
+		},
+		{
+			name:       "record keeps known mode and season",
+			currentURL: "http://example.com/record?mode=versus&season=2025&extra=1",
+			wantStatus: http.StatusOK,
+			want:       "/record?mode=versus&season=2025",
+		},
+		{
+			name:       "record member keeps known mode and season",
+			currentURL: "http://example.com/record/members/7?season=2024&mode=pickem",
+			wantStatus: http.StatusOK,
+			want:       "/record?mode=pickem&season=2024",
+		},
+		{
+			name:       "record without parameters",
+			currentURL: "http://example.com/record",
+			wantStatus: http.StatusOK,
+			want:       "/record",
+		},
+		{
+			name:       "pickem drops the old week",
+			currentURL: "http://example.com/pickem?week=3&extra=1",
+			wantStatus: http.StatusOK,
+			want:       "/pickem",
+		},
+		{
+			name:       "bad season is dropped",
+			currentURL: "http://example.com/record?mode=versus&season=abc",
+			wantStatus: http.StatusOK,
+			want:       "/record?mode=versus",
+		},
+		{
+			name:       "unknown mode is dropped",
+			currentURL: "http://example.com/record?mode=evil&season=2025",
+			wantStatus: http.StatusOK,
+			want:       "/record?season=2025",
+		},
+		{
+			name:       "foreign host is ignored",
+			currentURL: "https://evil.example/record?mode=versus&season=2025",
+			wantStatus: http.StatusOK,
+			want:       "/record?mode=versus&season=2025",
+		},
+		{
+			name:       "unparseable header falls back",
+			currentURL: "http://%zz/record?mode=versus",
+			wantStatus: http.StatusOK,
+			want:       weekLanding,
+		},
+		{
+			name:       "non-member",
+			groupID:    strconv.FormatInt(otherGroups[0].ID, 10),
+			wantStatus: http.StatusNotFound,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			groupID := test.groupID
+			if groupID == "" {
+				groupID = secondID
+			}
+			request := htmxPostForm(t, "/groups/switch", url.Values{
+				"group_id": {groupID},
+			})
+			request.Host = "example.com"
+			if test.currentURL != "" {
+				request.Header.Set("Hx-Current-Url", test.currentURL)
+			}
+
+			recorder := f.serve(t, request, session)
+
+			require.Equal(t, test.wantStatus, recorder.Code)
+			if test.wantStatus != http.StatusOK {
+				return
+			}
+			assert.Equal(t, test.want, recorder.Header().Get("Hx-Redirect"))
+			assert.Empty(t, recorder.Header().Get("Hx-Refresh"))
+
+			groupCookie := lastGroupCookie(recorder)
+			require.NotNil(t, groupCookie)
+			id, ok := f.cookies.GroupID(requestWithGroupCookie(t, groupCookie))
+			require.True(t, ok)
+			assert.Equal(t, second.ID, id, "the picked group becomes active")
+		})
+	}
 }
 
 // sessionCookie returns a signed session cookie for id.

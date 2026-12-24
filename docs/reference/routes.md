@@ -144,7 +144,7 @@ Record Book are described below.
 | ------------------------------------------------- | ------------------------------------------------------------------------------ | -------- |
 | `GET /groups`                                     | Manage groups: create form, invite links, and leave buttons                     | Full page |
 | `POST /groups`                                    | Create a group from `name` and make it active                                   | 303 to `/groups` |
-| `POST /groups/switch`                             | Make the group in `group_id` active                                             | `HX-Refresh` |
+| `POST /groups/switch`                             | Make the group in `group_id` active and land on its screen                      | `HX-Redirect` to `/groups/{id}/week`, `/record`, or `/pickem` |
 | `POST /groups/{id}/reset-invite`                  | Mint a new invite token and kill the old one                                    | `HX-Refresh` |
 | `POST /groups/{id}/leave`                         | Leave the group, keeping the person's legs                                      | 303 to `/groups` |
 | `GET /join/{token}`                               | Join page naming the group and its active members                               | Full page; unknown token 404 |
@@ -160,6 +160,11 @@ page. Only a `/join/` path is accepted as a return target.
 
 `POST /groups/{id}/reset-invite` and `POST /groups/{id}/leave` answer 404 when the caller is not in that group, so a
 stranger cannot learn which groups exist.
+
+The group switch reads `HX-Current-URL` and uses only its path and two known query parameters, never echoing the URL.
+From `/record` or `/record/members/{id}` it redirects to `/record`, keeping a known `mode` (`parlays`, `versus`, or
+`pickem`) and a positive numeric `season`. From `/pickem` it redirects to `/pickem` without the old `week`. Any other
+screen, a missing header, or a bad header value lands on `/groups/{id}/week`.
 
 Slip schedule routes manage recurring parlays for a group. They accept both HTML form submissions (returning
 `HX-Refresh: true` for HTMX or 303 redirects) and JSON payloads (returning JSON entities). Handlers verify caller
@@ -727,7 +732,7 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | 200  | Pages, partials, and successful HTMX writes. Redirects and refreshes send 200 with an `HX-*` header. |
 | 201  | A created resource for JSON requests, such as adding a recurring schedule. |
 | 204  | A successful write with no content returned, such as deleting a schedule or recording a client timing sample. |
-| 303  | A plain form redirect or landing redirect, such as create slip, save profile, logout, joining a group, or the one-group landing. |
+| 303  | A plain form redirect or landing redirect, such as create slip, save profile, logout, joining a group, the one-group landing, or a plain group switch. |
 | 400  | A malformed form body, a bug report validation error, a refused client timing beacon, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
 | 403  | A non-GET request without `HX-Request: true`, outside the exempt writes. |
@@ -746,7 +751,7 @@ or invalid leg count) answer 422 with a short descriptive message. The form show
 | Header        | Meaning |
 | ------------- | ------- |
 | `HX-Redirect` | Navigate the browser to a new page without swapping an empty body. |
-| `HX-Refresh`  | Reload the current page, used after a group switch, invite reset, or leave. |
+| `HX-Refresh`  | Reload the current page, used after an invite reset or leave. |
 | `HX-Push-Url` | Write a full page URL into the address bar after a partial swap, used by the pick board and the research explorer. |
 | `HX-Trigger`  | Fire a client event. `leg-saved` closes the leg form's bottom sheet. `tray-updated` refreshes the pick dock and tray, and `board-updated` refreshes `#pick-slate` and the open game's `#pick-detail`. |
 

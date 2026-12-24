@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -138,7 +139,8 @@ func (h *Handlers) createGroup(w http.ResponseWriter, r *http.Request) {
 	h.redirect(w, r, "/groups")
 }
 
-// switchGroup makes a group the caller belongs to the active one.
+// switchGroup makes a group the caller belongs to the active one and sends
+// the browser to a screen that belongs to that group.
 func (h *Handlers) switchGroup(w http.ResponseWriter, r *http.Request) {
 	user, ok := h.userFrom(r.Context())
 	if !ok {
@@ -166,7 +168,55 @@ func (h *Handlers) switchGroup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.cookies.SetGroup(w, groupID)
-	h.refresh(w)
+	h.redirect(w, r, switchLanding(r, groupID))
+}
+
+// switchLanding picks where the browser goes after a group switch. It reads
+// only the current URL's path and two known Record Book parameters, and always
+// builds the target itself so the header can never send the browser off-site.
+func switchLanding(r *http.Request, groupID int64) string {
+	fallback := "/groups/" + strconv.FormatInt(groupID, 10) + "/week"
+	parsed, err := url.Parse(strings.TrimSpace(r.Header.Get("Hx-Current-Url")))
+	if err != nil {
+		return fallback
+	}
+	switch {
+	case parsed.Path == "/record" || isRecordMemberPath(parsed.Path):
+		return recordLanding(parsed.Query())
+	case parsed.Path == "/pickem":
+		return "/pickem"
+	default:
+		return fallback
+	}
+}
+
+// isRecordMemberPath reports whether path is one member's Record Book page.
+func isRecordMemberPath(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/record/members/")
+	if !ok || strings.Contains(rest, "/") {
+		return false
+	}
+	_, valid := parseID(rest)
+	return valid
+}
+
+// recordLanding keeps a known Record Book mode and a positive numeric season,
+// dropping every other query parameter.
+func recordLanding(query url.Values) string {
+	kept := url.Values{}
+	switch mode := strings.ToLower(strings.TrimSpace(query.Get("mode"))); mode {
+	case "parlays", "versus", "pickem":
+		kept.Set("mode", mode)
+	}
+	if raw := strings.TrimSpace(query.Get("season")); raw != "" {
+		if season, err := strconv.Atoi(raw); err == nil && season > 0 {
+			kept.Set("season", strconv.Itoa(season))
+		}
+	}
+	if len(kept) == 0 {
+		return "/record"
+	}
+	return "/record?" + kept.Encode()
 }
 
 // resetInvite replaces one group's invite token, which kills the old link.
@@ -427,6 +477,7 @@ func (h *Handlers) redirect(w http.ResponseWriter, r *http.Request, target strin
 		w.WriteHeader(http.StatusOK)
 		return
 	}
+	//nolint:gosec // target is always a same-site path built by the caller.
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 

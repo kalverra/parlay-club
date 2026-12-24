@@ -167,9 +167,12 @@ slip's group. See [Live updates](live-updates.md).
 `/groups` manages the caller's groups. Each card shows the invite link with copy and reset, a leave button when the
 person has more than one group, and a note when they do not. A create form names and starts a new group.
 
-The top bar hides the switcher while a person has one group and shows that group's name as a link to `/groups`. With
-more than one group it shows the active name; tapping it opens a bottom sheet of groups, and picking one sets `pc_group`
-and reloads the page.
+The top bar hides the switcher while a person has one group and shows that group's name as a link to
+`/groups/{id}/week`; group settings stay reachable from the members strip on that page. With more than one group it
+shows the active name; tapping it opens a bottom sheet of groups, and picking one sets `pc_group` and answers with a new
+screen instead of reloading the old one. From `/record` or `/record/members/{id}` the switch lands on `/record`, keeping
+a known `mode` and a positive numeric `season`. From `/pickem` it lands on `/pickem` without the old `week`. From any
+other screen, or when the browser supplies no usable current URL, it lands on `/groups/{id}/week`.
 
 ## Trade-offs
 

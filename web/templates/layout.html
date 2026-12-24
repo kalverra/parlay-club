@@ -40,7 +40,7 @@
         </a>
         {{if eq (len .Groups) 1}}
           {{range .Groups}}<a
-              href="/groups"
+              href="/groups/{{.ID}}/week"
               class="min-w-0 max-w-36 truncate rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
               title="{{.Name}}"
               >{{.Name}}</a
