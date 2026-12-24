@@ -3,13 +3,8 @@
   class="space-y-4 {{if .SlipID}}pb-24{{end}}"
   {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
 >
-  <div class="flex items-center justify-between gap-3">
-    <a
-      href="{{.BackHref}}"
-      class="inline-flex min-h-9 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2.5 py-1 text-sm text-chrome-ink hover:bg-chrome-border/40"
-      >&larr; {{.BackText}}</a
-    >
-    {{if .SlipID}}
+  {{if .SlipID}}
+    <div class="flex items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-2">
         <p class="min-w-0 truncate font-display text-base font-semibold text-page-ink">{{.SlipName}}</p>
         {{if .LiveURL}}
@@ -27,8 +22,8 @@
           >Paused &middot; Resume</button>
         {{end}}
       </div>
-    {{end}}
-  </div>
+    </div>
+  {{end}}
 
   {{template "player-lines-body" .Body}}
 

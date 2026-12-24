@@ -149,6 +149,7 @@ func (h *slipHandlers) latestRecapLink(ctx context.Context, groupID int64) (*Rec
 func (h *slipHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	page := h.pageWithTab(r, "Weekly Recap", TabRecord)
+	page.Back = backLink("/record")
 	recSvc := h.recordService()
 	if recSvc == nil {
 		h.renderPageCtx(ctx, w, "recap", RecapPage{Page: page})

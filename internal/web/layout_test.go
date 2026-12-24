@@ -128,6 +128,8 @@ func TestLayoutTopBar(t *testing.T) {
 	assert.Contains(t, out, `href="/"`)
 	assert.Contains(t, out, "ui-site-header")
 	assert.Contains(t, out, `aria-label="Home"`)
+	assert.Contains(t, out, `data-app-header`)
+	assert.NotContains(t, out, "data-back")
 	assert.Contains(t, out, `data-theme-cycle`)
 	assert.Contains(t, out, `data-theme-label`)
 	assert.Contains(t, out, ">Week 9</span>")
@@ -136,6 +138,23 @@ func TestLayoutTopBar(t *testing.T) {
 	assert.Contains(t, out, `title="Adam Hamrick"`)
 	assert.Contains(t, out, ">AH</span")
 	assert.Contains(t, out, "bg-sky-500")
+}
+
+func TestLayoutBackArrowReplacesHome(t *testing.T) {
+	t.Parallel()
+
+	out := renderPage(t, "slip", webui.Page{
+		Title: "Manage slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Back:  &webui.BackLink{Href: "/slips/7"},
+	})
+
+	assertBackLink(t, out, "/slips/7")
+	assert.Contains(t, out, `data-app-header`)
+	assert.Contains(t, out, `aria-label="Back"`)
+	assert.Contains(t, out, `title="Back"`)
+	assert.NotContains(t, out, `aria-label="Home"`)
 }
 
 func TestAvatarShowsPicture(t *testing.T) {

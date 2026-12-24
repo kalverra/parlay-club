@@ -164,7 +164,11 @@ Complexity: medium (every inner screen needs the right parent, and the trail mus
 
 Risk: medium (the bar is on every screen, and the trail script has no automated browser test)
 
-- [ ] Add `Page.Back` and the arrow, set a parent on every inner screen, and remove the page-level back links, with the
+- [x] Add `Page.Back` and the arrow, set a parent on every inner screen, and remove the page-level back links, with the
       route table test.
-- [ ] Add the trail to `app.js`, with `data-trail-skip` on the new slip form and Go checks on the markup it depends on.
+- [x] Add the trail to `app.js`, with `data-trail-skip` on the new slip form and Go checks on the markup it depends on.
       Document the arrow, the trail, and the parent rule in `docs/reference/routes.md`.
+
+## Reviews
+
+- [ ] Final review: claude@claude-sonnet-5-6

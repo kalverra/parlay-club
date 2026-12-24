@@ -301,7 +301,7 @@ func TestDocsPagesForwardSafeBackLink(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
-	assert.Contains(t, body, `href="/slips/42"`)
+	assertBackLink(t, body, "/slips/42")
 	assert.Contains(t, body, `href="/docs?from=%2Fslips%2F42"`)
 	assert.Contains(t, body, `href="/docs/glossary?from=%2Fslips%2F42"`)
 	assert.Contains(t, body, `href="/docs/grading?from=%2Fslips%2F42"`)
@@ -319,7 +319,7 @@ func TestDocsPagesForwardSafeBackLink(t *testing.T) {
 			require.Equal(t, http.StatusOK, unsafe.Code)
 			unsafeBody := unsafe.Body.String()
 			assert.NotContains(t, unsafeBody, "evil.example")
-			assert.NotContains(t, unsafeBody, "&larr; Back")
+			assertBackLink(t, unsafeBody, "/")
 			assertUniqueIDs(t, unsafeBody)
 		})
 	}

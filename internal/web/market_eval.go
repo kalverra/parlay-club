@@ -13,7 +13,6 @@ import (
 // MarketEvalPage is the view model for GET /docs/market-eval.
 type MarketEvalPage struct {
 	Page
-	BackURL         string
 	Nav             []DocsNavView
 	HasSnapshot     bool
 	HasData         bool
@@ -185,10 +184,11 @@ type MarketEvalBarView struct {
 // without scanning the archive on the request path.
 func (h *slipHandlers) marketEval(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
+	shell := h.pageWithTab(r, "Market-Wide Eval", TabDocs)
+	shell.Back = backOrDefault(r.URL.Query().Get("from"), "/docs")
 	page := MarketEvalPage{
-		Page:    h.pageWithTab(r, "Market-Wide Eval", TabDocs),
-		BackURL: backURL,
-		Nav:     docsNav("", backURL),
+		Page: shell,
+		Nav:  docsNav("", backURL),
 	}
 
 	if h.deps.EvalCache != nil {

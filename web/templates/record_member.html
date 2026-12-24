@@ -1,11 +1,6 @@
 {{define "content"}}
 <section class="space-y-5">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <a
-      href="/record?{{if .IsVersus}}mode=versus&{{else if .IsPickEm}}mode=pickem&{{end}}season={{.Season}}"
-      class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
-    >&larr; Record Book</a>
-
+  <div class="flex flex-wrap items-center justify-end gap-3">
     {{if .Seasons}}
       <form method="get" action="/record/members/{{.Member.UserID}}" class="flex items-center gap-2">
         {{if .IsVersus}}<input type="hidden" name="mode" value="versus">{{else if .IsPickEm}}<input type="hidden" name="mode" value="pickem">{{end}}

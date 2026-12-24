@@ -333,6 +333,7 @@ func (h *Handlers) renderGroups(w http.ResponseWriter, r *http.Request, user db.
 		Page: webui.Page{
 			Title:   "Groups",
 			User:    &view,
+			Back:    &webui.BackLink{Href: "/"},
 			Groups:  Options(r.Context()),
 			Theme:   webui.ThemeFromRequest(r),
 			Sandbox: h.sandbox(r.Context()),

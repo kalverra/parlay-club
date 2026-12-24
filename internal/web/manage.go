@@ -497,6 +497,7 @@ func (h *slipHandlers) buildManageSlipPage(
 	}
 
 	page := h.pageForGroup(r, "Manage "+slip.Name, slip.GroupID)
+	page.Back = backLink("/slips/" + strconv.FormatInt(slip.ID, 10))
 	displayMode := slips.EffectiveDisplayMode(slip, len(groupMembers), len(members))
 	var rulesSummary string
 	if slip.Mode.IsVersus() {

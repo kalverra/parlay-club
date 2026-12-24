@@ -21,7 +21,6 @@ type AnalyzerLegView struct {
 // the engine scores with.
 type AnalyzerGuidePage struct {
 	Page
-	BackURL  string
 	Nav      []DocsNavView
 	Sections []GuideEntryView
 	Value    []GuideEntryView
@@ -52,11 +51,12 @@ type GuideLintView struct {
 // analyzer.Catalog().
 func (h *slipHandlers) analyzerGuide(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
+	shell := h.pageWithTab(r, "Grading & Analyzer Guide", TabDocs)
+	shell.Back = backOrDefault(r.URL.Query().Get("from"), "/docs")
 
 	page := AnalyzerGuidePage{
-		Page:    h.pageWithTab(r, "Grading & Analyzer Guide", TabDocs),
-		BackURL: backURL,
-		Nav:     docsNav("grading", backURL),
+		Page: shell,
+		Nav:  docsNav("grading", backURL),
 	}
 	for _, entry := range analyzer.Catalog() {
 		switch entry.Kind {

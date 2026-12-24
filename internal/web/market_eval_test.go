@@ -184,8 +184,7 @@ func TestMarketEvalBackLinkAndLegacyRedirects(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
-		assert.Contains(t, body, `href="/record"`)
-		assert.Contains(t, body, "&larr; Back")
+		assertBackLink(t, body, "/record")
 		assert.Contains(t, body, `href="/docs/grading?from=%2Frecord"`)
 	})
 
@@ -204,7 +203,7 @@ func TestMarketEvalBackLinkAndLegacyRedirects(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
 		assert.NotContains(t, body, "evil.example")
-		assert.NotContains(t, body, "&larr; Back")
+		assertBackLink(t, body, "/docs")
 	})
 
 	t.Run("legacy eval redirects remain 301 to /docs/grading", func(t *testing.T) {
@@ -566,8 +565,7 @@ func TestMarketEvalCrossPageLinksAndBackRoundTrips(t *testing.T) {
 			fixture.handler.ServeHTTP(evalRec, evalReq)
 			require.Equal(t, http.StatusOK, evalRec.Code)
 			evalBody := evalRec.Body.String()
-			assert.Contains(t, evalBody, `href="`+tc.sourcePath+`"`)
-			assert.Contains(t, evalBody, "&larr; Back")
+			assertBackLink(t, evalBody, tc.sourcePath)
 		})
 	}
 
@@ -579,8 +577,7 @@ func TestMarketEvalCrossPageLinksAndBackRoundTrips(t *testing.T) {
 		fixture.handler.ServeHTTP(evalRec, evalReq)
 		require.Equal(t, http.StatusOK, evalRec.Code)
 		evalBody := evalRec.Body.String()
-		assert.Contains(t, evalBody, `href="/record"`)
-		assert.Contains(t, evalBody, "&larr; Back")
+		assertBackLink(t, evalBody, "/record")
 
 		backRec := httptest.NewRecorder()
 		backReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/record", nil)

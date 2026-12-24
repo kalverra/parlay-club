@@ -3654,6 +3654,168 @@ window.addEventListener("resize", () => {
   }
 });
 
+// Navigation trail. The header renders either a home button on a main screen or
+// a back arrow on an inner screen. The server sets the arrow's parent link as a
+// plain href, so it works without this script. This module keeps a short trail
+// of screens for the tab so the arrow returns to the screen the person came
+// from, and remembers filters added by in-place HTMX navigation.
+const navigationTrailKey = "pc_trail";
+const navigationTrailLimit = 20;
+
+// trailURL keeps only same-site paths. A stored value must begin with one slash,
+// never two or a backslash, and contain no control characters.
+function trailURL(value) {
+  if (typeof value !== "string" || !value.startsWith("/")) {
+    return "";
+  }
+  if (value.includes("\\")) {
+    return "";
+  }
+  if (value.charAt(1) === "/") {
+    return "";
+  }
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return "";
+    }
+  }
+  return value;
+}
+
+function readNavigationTrail() {
+  try {
+    const raw = sessionStorage.getItem(navigationTrailKey);
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+    const trail = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry.path !== "string" || typeof entry.url !== "string") {
+        continue;
+      }
+      const url = trailURL(entry.url);
+      if (!url || !entry.path.startsWith("/")) {
+        continue;
+      }
+      trail.push({ path: entry.path, url });
+    }
+    return trail;
+  } catch {
+    return null;
+  }
+}
+
+function writeNavigationTrail(trail) {
+  try {
+    sessionStorage.setItem(navigationTrailKey, JSON.stringify(trail));
+  } catch {
+    // A browser that blocks storage keeps the server's parent link.
+  }
+}
+
+function clearNavigationTrail() {
+  try {
+    sessionStorage.removeItem(navigationTrailKey);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function currentTrailScreen() {
+  const path = window.location.pathname;
+  return { path, url: path + window.location.search };
+}
+
+function setBackHref(link, value) {
+  const url = trailURL(value);
+  if (!link || !url) {
+    return false;
+  }
+  link.setAttribute("href", url);
+  return true;
+}
+
+function initNavigationTrail() {
+  const header = document.querySelector("[data-app-header]");
+  if (!header) {
+    clearNavigationTrail();
+    return;
+  }
+
+  const back = header.querySelector("[data-back]");
+  const current = currentTrailScreen();
+  if (!back) {
+    writeNavigationTrail([current]);
+    return;
+  }
+
+  const trail = readNavigationTrail();
+  if (trail === null) {
+    return;
+  }
+
+  if (document.querySelector("[data-trail-skip]")) {
+    const previous = trail[trail.length - 1];
+    if (previous && previous.path !== current.path) {
+      setBackHref(back, previous.url);
+    }
+    return;
+  }
+
+  const existing = trail.findIndex((entry) => entry.path === current.path);
+  let previous = null;
+  if (existing >= 0) {
+    trail.length = existing + 1;
+    trail[existing] = current;
+    previous = existing > 0 ? trail[existing - 1] : null;
+  } else {
+    trail.push(current);
+    if (trail.length > navigationTrailLimit) {
+      trail.splice(0, trail.length - navigationTrailLimit);
+    }
+    previous = trail.length > 1 ? trail[trail.length - 2] : null;
+  }
+
+  writeNavigationTrail(trail);
+  if (previous) {
+    setBackHref(back, previous.url);
+  }
+}
+
+// A screen whose URL changes in place (pick board or Research filters) should
+// come back with the filters last used. Update its saved URL when HTMX pushes
+// history and again as the page leaves.
+function updateNavigationTrailURL() {
+  if (!document.querySelector("[data-app-header]") || document.querySelector("[data-trail-skip]")) {
+    return;
+  }
+  const trail = readNavigationTrail();
+  if (!trail || trail.length === 0) {
+    return;
+  }
+  const current = currentTrailScreen();
+  const index = trail.findIndex((entry) => entry.path === current.path);
+  if (index === -1 || trail[index].url === current.url) {
+    return;
+  }
+  trail[index].url = current.url;
+  writeNavigationTrail(trail);
+}
+
+document.body.addEventListener("htmx:pushedIntoHistory", updateNavigationTrailURL);
+window.addEventListener("pagehide", updateNavigationTrailURL);
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initNavigationTrail, { once: true });
+} else {
+  initNavigationTrail();
+}
+
 // Client timing telemetry. A tap on a phone is measured here and reported in
 // one small beacon so the server can log where the wait went. This module owns
 // nothing in the app: it reads timestamps, sends numbers, and fails soft. A

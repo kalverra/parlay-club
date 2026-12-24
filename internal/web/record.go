@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -448,6 +449,23 @@ func (h *slipHandlers) recordService() *record.Service {
 	return record.New(h.deps.Store, h.deps.ReplayCache, h.deps.Logger, h.deps.Now)
 }
 
+// recordMemberBackHref points the member page back at the Record Book with the
+// same mode and season selected.
+func recordMemberBackHref(mode string, season int) string {
+	values := url.Values{}
+	switch mode {
+	case recordModeVersus, recordModePickEm:
+		values.Set("mode", mode)
+	}
+	if season > 0 {
+		values.Set("season", strconv.Itoa(season))
+	}
+	if len(values) == 0 {
+		return "/record"
+	}
+	return "/record?" + values.Encode()
+}
+
 func parseRequestedSeason(w http.ResponseWriter, r *http.Request) (int, bool) {
 	raw := strings.TrimSpace(r.URL.Query().Get("season"))
 	if raw == "" {
@@ -626,6 +644,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Versus Record", TabRecord)
+		page.Back = backLink(recordMemberBackHref(mode, report.Season))
 		h.renderPageCtx(ctx, w, "record-member", buildVersusRecordMemberPage(page, group, targetUser, report))
 		return
 	}
@@ -644,6 +663,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page := h.pageWithTab(r, targetUser.Name+" · Pick-Em Record", TabRecord)
+		page.Back = backLink(recordMemberBackHref(mode, report.Season))
 		h.renderPageCtx(ctx, w, "record-member", buildPickEmRecordMemberPage(page, group, targetUser, report))
 		return
 	}
@@ -663,6 +683,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := h.pageWithTab(r, targetUser.Name+" · Record Book", TabRecord)
+	page.Back = backLink(recordMemberBackHref(mode, report.Season))
 	data := buildRecordMemberPage(page, group, targetUser, report)
 	data.Mode = mode
 	h.renderPageCtx(ctx, w, "record-member", data)

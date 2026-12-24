@@ -638,6 +638,7 @@ func TestCreateFormStates(t *testing.T) {
 	fixture.handler.ServeHTTP(recNone, reqNone)
 	require.Equal(t, http.StatusOK, recNone.Code)
 	assert.Contains(t, recNone.Body.String(), "No upcoming games are loaded yet.")
+	assert.Contains(t, recNone.Body.String(), "data-trail-skip")
 	assert.NotContains(t, recNone.Body.String(), "data-slip-create-form")
 
 	// Add upcoming games to Week 9 (has existing slip) and Week 10 (no slip yet).
@@ -665,6 +666,7 @@ func TestCreateFormStates(t *testing.T) {
 	require.Equal(t, http.StatusOK, recExisting.Code)
 	bodyExisting := html.UnescapeString(recExisting.Body.String())
 	assert.Contains(t, bodyExisting, "Add a slip for Week 9")
+	assert.Contains(t, bodyExisting, "data-trail-skip")
 	assert.NotContains(t, bodyExisting, "No slip for Week 9 yet")
 	assert.NotContains(t, bodyExisting, "data-past-week")
 

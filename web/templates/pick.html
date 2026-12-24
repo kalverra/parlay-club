@@ -4,11 +4,6 @@
   {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
 >
   <div class="flex items-center justify-between gap-3">
-    <a
-      href="/slips/{{.SlipID}}"
-      class="rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink hover:bg-chrome-border/40"
-      >&larr; Slip</a
-    >
     <div class="flex min-w-0 items-center gap-2">
       <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
       {{if .LiveURL}}

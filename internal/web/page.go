@@ -40,6 +40,12 @@ type User struct {
 	PictureURL  string
 }
 
+// BackLink points the header's back arrow at the parent screen. A nil Back
+// leaves the home button in the header.
+type BackLink struct {
+	Href string
+}
+
 // Page is everything the layout needs from a page.
 type Page struct {
 	Title     string
@@ -47,6 +53,9 @@ type Page struct {
 	WeekLabel string
 	Groups    []GroupOption
 	User      *User
+	// Back replaces the header's home button with a back arrow to the parent
+	// screen. Nil keeps the home button for main screens.
+	Back *BackLink
 	// Wide widens the header and main column for a two-pane screen. Pages
 	// without it keep the one-column max-w-3xl layout.
 	Wide bool
@@ -59,6 +68,25 @@ type Page struct {
 	// Sandbox holds the header drawer trigger state when SUNDAY_SANDBOX=1.
 	// Outside sandbox mode it is nil and no sandbox markup renders.
 	Sandbox *SandboxChrome
+}
+
+// backLink builds a parent link for the header back arrow.
+func backLink(href string) *BackLink {
+	return &BackLink{Href: href}
+}
+
+// backOrDefault keeps a safe same-site return path, falling back to parent
+// when the query value is missing or unsafe.
+func backOrDefault(raw, parent string) *BackLink {
+	if safe := safeReturnPath(raw); safe != "" {
+		return backLink(safe)
+	}
+	return backLink(parent)
+}
+
+// groupWeekHref points at a group's week overview.
+func groupWeekHref(groupID int64) string {
+	return fmt.Sprintf("/groups/%d/week", groupID)
 }
 
 // ActiveTheme returns the allowlisted Theme for the page, defaulting to

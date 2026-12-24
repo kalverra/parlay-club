@@ -373,6 +373,7 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 	page := h.pageForGroup(r, "Pick", slip.GroupID)
 	page.Tab = ""
 	page.Wide = true
+	page.Back = backLink("/slips/" + strconv.FormatInt(slip.ID, 10))
 	data.Page = page
 	h.renderPageCtx(r.Context(), w, "pick", data)
 }

@@ -85,9 +85,11 @@ type GlossaryEntry struct {
 // docsHub serves GET /docs: plain-language explainers and common questions.
 func (h *slipHandlers) docsHub(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
+	page := h.pageWithTab(r, "Docs", TabDocs)
+	page.Back = backOrDefault(r.URL.Query().Get("from"), "/")
 
 	h.renderPage(w, "docs", DocsPage{
-		Page:    h.pageWithTab(r, "Docs", TabDocs),
+		Page:    page,
 		BackURL: backURL,
 		Nav:     docsNav("overview", backURL),
 		Hub:     docsHubView(),
@@ -111,9 +113,11 @@ func (h *slipHandlers) docsGlossary(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
 	query := strings.Join(strings.Fields(r.URL.Query().Get("q")), " ")
 	entries := filterGlossary(glossaryEntries, query)
+	page := h.pageWithTab(r, "Glossary", TabDocs)
+	page.Back = backOrDefault(r.URL.Query().Get("from"), "/docs")
 
 	h.renderPage(w, "docs", DocsPage{
-		Page:    h.pageWithTab(r, "Glossary", TabDocs),
+		Page:    page,
 		BackURL: backURL,
 		Nav:     docsNav("glossary", backURL),
 		Glossary: &DocsGlossaryView{

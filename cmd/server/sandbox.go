@@ -515,6 +515,7 @@ func (r *sandboxRuntime) buildControlsPage(req *http.Request, user db.User) sand
 		Page: webui.Page{
 			Title:   "Sandbox",
 			User:    &view,
+			Back:    &webui.BackLink{Href: "/"},
 			Groups:  groups.Options(req.Context()),
 			Theme:   webui.ThemeFromRequest(req),
 			Sandbox: r.Chrome(req.Context()),

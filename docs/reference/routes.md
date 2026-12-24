@@ -5,8 +5,8 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry]
 budget:
-  max_lines: 775
-  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, theme token, and the client timing beacon's payload contract in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  max_lines: 805
+  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing beacon's payload contract in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -124,6 +124,36 @@ The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/
 (`/pickem`), Research (`/research`), and Record Book (`/record`). Research is the bet explorer; the hub links to the
 pick board, and pick rows link to Research.
 
+### Header navigation
+
+The layout marks the app header `data-app-header` and draws it only when there is a user, group, week label, or back
+arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/pickem`, `/research`,
+`/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is a plain link
+to that parent, so it works without JavaScript.
+
+| Screen | Parent |
+| ------ | ------ |
+| `/slips/{id}`, `/slips/new` | The group's week page |
+| `/slips/{id}/manage`, `/slips/{id}/pick` | The slip |
+| `/slips/{id}/pick/players/{id}` | The pick board, with its filters |
+| `/players/{id}` | Safe `?return=` path, or `/research` |
+| `/research/bet` | Safe `?from=` path, or `/research` |
+| `/record/members/{id}` | `/record` with the same mode and season |
+| `/recap` | `/record` |
+| `/docs` | Safe `?from=` path, or `/` |
+| `/docs/*` pages | Safe `?from=` path, or `/docs` |
+| `/me`, `/groups`, `/dev/sandbox` | `/` |
+
+`web/static/app.js` keeps `pc_trail` in `sessionStorage` as a list of `{path, url}` entries, oldest first, one per
+screen and capped at 20. A main screen resets the trail to itself. An inner screen already in the trail drops everything
+after it; otherwise it is appended. The back arrow then points at the entry before the current screen when there is one,
+keeping the server's parent link otherwise. `/slips/new` carries `data-trail-skip` and is never saved, so Back from a
+created slip skips the form. The current screen's URL refreshes on `htmx:pushedIntoHistory` and `pagehide`, so returning
+to the pick board or Research restores the last filters. Pages without `data-app-header`, such as sign-in and shared
+slips, clear the trail. A stored URL is used only when it starts with a single `/`; malformed or blocked storage leaves
+the server parent link in place. Browser and Android back still work, landing on a screen in the trail or starting a new
+entry.
+
 `GET /{$}` lists solo groups first, then multiplayer groups, each oldest first (see
 [Groups](../concepts/groups.md#screens)), and carries `data-refresh-on-visible`, so the browser refetches the list when
 the tab becomes visible instead of holding a stream. A person in one group gets a 303 to `/groups/{id}/week`.
@@ -179,7 +209,7 @@ slip outside every group is 404.
 
 | Method + path                              | Purpose                                                         | Request and response |
 | ------------------------------------------ | --------------------------------------------------------------- | -------------------- |
-| `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page. |
+| `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page, carries `data-trail-skip`. |
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
 | `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`); accepts `slip_mode` (`coop`/`versus`) and Versus rule fields (`chance_rule`, `chance_min_pct`, `chance_max_pct`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
 | `GET /slips/{id}`                          | Full slip page (runs `AutoLockVersusIfDue` on due Versus slips) | Full page, with inline combined odds (or Versus lobby / House leaderboard). |
@@ -525,13 +555,13 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 - `GET /slips/{id}/pick/players/{playerID}` enforces group and slip membership, scopes games via
   `slips.FilterGamesForSlip`, renders without the bottom bar, attaches `pick-dock`, `#pick-swap`, `#pick-tray-sheet`,
   and `LiveURL` (for `OPEN`/`LOCKED` slips), and renders each paired line with `pick-line-group` (`from=board`). An
-  optional `?return=` (`safeReturnPath`) overrides the default back link to `/slips/{id}/pick?game={gameID}`.
+  optional `?return=` (`safeReturnPath`) overrides the default parent link `/slips/{id}/pick?game={gameID}`.
 - `GET /slips/{id}/pick/players/{playerID}/body` returns `#player-lines-body` with the same group/slip/game scope;
   `#player-lines-body` polls this endpoint on `board-updated from:body` in slip context.
 - `GET /players/{playerID}` renders inside the Research tab for the latest week, using `player-line-group` cards with
   Price tag popovers, lazy `Research ▾` disclosures (`GET /research/bet/preview`), `Research ->` links, and `+ Add`
-  triggers targeting `GET /bets/add-sheet`. An optional `?return=` (`safeReturnPath`) overrides the default `/research`
-  back link.
+  triggers targeting `GET /bets/add-sheet`. An optional `?return=` (`safeReturnPath`) overrides the default parent link
+  `/research`.
 - `POST /players/{playerID}/props` is an HTMX-only (CSRF-guarded) on-demand prop load. It accepts an optional `slip_id`
   (query or form field); when set, it verifies group/slip membership and scopes games via `slips.FilterGamesForSlip`.
   When the player's game has not kicked off and `Refresher` is configured, it calls `SyncGameProps` for that game and
@@ -568,10 +598,10 @@ and the member leaderboard (stacked cards below `sm:` and a table at `sm:+`). Ea
 
 `GET /record/members/{id}?season=` parses `{id}` (400 on invalid ID), delegates season loading to `record.Service`, and
 verifies `{id}` appears in the loaded season report (`UserByID`, returning `404 Not Found` if no group is active or the
-user is outside the group). It renders `web/templates/record_member.html` with a back link to `/record?season=`, season
-selector, member header and rank, 4-stat summary strip (`Legs`, `Hit %` with implied-odds lift, `Avg odds`,
-`Dollar P/L`), clickable `data-tag-explain` tags opening `#tag-explain-dialog`, and newest-first graded leg cards
-linking to `/slips/{id}`. See [Record Book](../concepts/record-book.md).
+user is outside the group). It renders `web/templates/record_member.html` with the header back arrow to
+`/record?season=`, season selector, member header and rank, 4-stat summary strip (`Legs`, `Hit %` with implied-odds
+lift, `Avg odds`, `Dollar P/L`), clickable `data-tag-explain` tags opening `#tag-explain-dialog`, and newest-first
+graded leg cards linking to `/slips/{id}`. See [Record Book](../concepts/record-book.md).
 
 `GET /recap?week=` requires authentication and an active group, calls `record.Service.LoadWeeklyRecap`, and renders
 `web/templates/recap.html` with zero metered syncs and no personal dollar wagers. Without `?week=`, it defaults to the
@@ -581,16 +611,17 @@ answers `400 Bad Request`; requesting a week that is not settled for the active 
 ### Analyzer guide
 
 `GET /analyzer/guide` renders the Grading & Analyzer Guide behind `RequireUser` and `Scope`, with an optional `?from=`
-back-link path. `GET /docs/grading` serves the same page as an alias inside Docs.
+back-arrow override. `GET /docs/grading` serves the same page as an alias inside Docs.
 
 The page renders `web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with.
 It shows the four reads at `#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay
 scoring row with its points, and every construction-lint code at `#lint-<code>`. A scoring or lint code without a
 catalog entry stays off the page, so the guide cannot drift from the live points.
 
-An optional `?from=` query parameter renders a `"← Back"` link when it passes `safeReturnPath`, which accepts only a
-relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the first path
-slash. Absolute URLs are rejected. See [Analyzer](../concepts/analyzer.md) and [Analyzer rules](analyzer-rules.md).
+An optional `?from=` query parameter points the header back arrow at that path when it passes `safeReturnPath`, which
+accepts only a relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the
+first path slash. Absolute URLs are rejected. See [Analyzer](../concepts/analyzer.md) and
+[Analyzer rules](analyzer-rules.md).
 
 ### Retired analyzer results
 
@@ -602,9 +633,9 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 
 | Method + path        | Purpose                                                                         | Response |
 | -------------------- | ------------------------------------------------------------------------------- | -------- |
-| `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-link path. |
-| `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-link path. |
-| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.SnapshotCache.Get` (zero archive scans); optional `?from=` back-link path. |
+| `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-arrow override. |
+| `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-arrow override. |
+| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.SnapshotCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
 
 All three routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav` switcher
 (`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.

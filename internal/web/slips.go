@@ -1031,6 +1031,7 @@ func (h *slipHandlers) slipPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	page := h.pageForGroup(r, slip.Name, slip.GroupID)
+	page.Back = backLink(groupWeekHref(slip.GroupID))
 	h.renderSlip(w, r, page, slip)
 }
 
@@ -1919,6 +1920,7 @@ func (h *slipHandlers) profile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	page := h.pageWithTab(r, "Profile", "")
+	page.Back = backLink("/")
 	memberViews := make([]ProfileMember, 0, len(members))
 	for _, member := range members {
 		memberViews = append(memberViews, ProfileMember{
@@ -2225,6 +2227,7 @@ func (h *slipHandlers) renderCreate(
 	if week != nil {
 		page.WeekLabel = weekLabel(*week)
 	}
+	page.Back = backLink(groupWeekHref(group.ID))
 	if form != nil {
 		if form.Mode != "" {
 			create.Mode = form.Mode

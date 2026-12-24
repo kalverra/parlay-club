@@ -602,6 +602,7 @@ func (h *researchHandlers) researchBet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	view := h.buildBetResearch(ctx, r)
+	page.Back = backLink(view.BackHref)
 	h.renderBet(ctx, w, BetResearchPage{Page: page, View: view})
 }
 

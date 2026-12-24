@@ -1,25 +1,15 @@
 {{define "content"}}
 <section class="space-y-4">
-  <div class="flex items-center justify-between gap-3">
-    <a
-      href="{{.View.BackHref}}"
-      class="rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-xs font-medium text-ink hover:bg-surface"
-      >&larr; Research</a
-    >
-    {{if .WeekLabel}}
+  {{if .WeekLabel}}
+    <div class="flex items-center justify-end gap-3">
       <span class="shrink-0 text-xs font-medium text-page-muted">{{.WeekLabel}}</span>
-    {{end}}
-  </div>
+    </div>
+  {{end}}
 
   {{if .View.Missing}}
     <div class="ui-card space-y-3 border-dashed p-4">
       <h1 class="text-lg font-semibold text-ink">Bet not found</h1>
       <p class="text-sm text-ink-muted">{{.View.MissingMessage}}</p>
-      <a
-        href="{{.View.BackHref}}"
-        class="inline-flex min-h-10 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
-        >Back to Research</a
-      >
     </div>
   {{else}}
     <!-- Bet summary -->

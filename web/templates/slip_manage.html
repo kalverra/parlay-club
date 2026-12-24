@@ -1,9 +1,6 @@
 {{define "content"}}
 <section class="space-y-4">
   <div class="space-y-1">
-    <a href="/slips/{{.Slip.ID}}" class="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink">
-      &larr; Back to slip
-    </a>
     <div class="ui-mode-banner rounded-lg" data-mode="{{.Slip.Mode.Key}}">
       {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">

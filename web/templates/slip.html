@@ -1,5 +1,5 @@
 {{define "content"}}
-<section class="space-y-3"{{if .LiveURL}} data-live-url="{{.LiveURL}}"{{end}}{{if .Slip}} data-live-mode="{{.Slip.LiveMode}}"{{end}}{{if .NextKickoffISO}} data-next-kickoff="{{.NextKickoffISO}}"{{end}}>
+<section class="space-y-3"{{if .LiveURL}} data-live-url="{{.LiveURL}}"{{end}}{{if .Slip}} data-live-mode="{{.Slip.LiveMode}}"{{end}}{{if .NextKickoffISO}} data-next-kickoff="{{.NextKickoffISO}}"{{end}}{{if .Creating}} data-trail-skip{{end}}>
   {{if .Creating}}
     {{if not .Create.Weeks}}
       <div class="space-y-1">

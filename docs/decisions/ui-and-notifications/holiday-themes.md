@@ -155,24 +155,24 @@ flowchart LR
 
 ## Alternatives considered
 
-- **Change only the default theme.** Simpler, but it skipped everyone who had ever tapped the theme button, and the
-  goal was to reach everyone.
+- **Change only the default theme.** Simpler, but it skipped everyone who had ever tapped the theme button, and the goal
+  was to reach everyone.
 - **Overwrite the saved pick with the holiday.** Reached everyone, but lost the person's chosen theme. The holiday now
   layers over the saved pick instead.
-- **Decorate all three existing themes.** Respected each pick, but meant designing and checking six looks instead of
-  two with a smaller effect.
+- **Decorate all three existing themes.** Respected each pick, but meant designing and checking six looks instead of two
+  with a smaller effect.
 - **Pass a clock into every page builder.** Rejected because three packages build pages and two have no clock; one
   middleware keeps the holiday on the request.
 - **Store the holiday in `pc_theme`.** Rejected because it would replace the saved pick and could outlive the holiday.
   Holidays are server-driven and `pc_theme` only accepts the three permanent themes.
-- **Choose the holiday in client script.** Rejected because the server already picks the theme before sending a page,
-  so doing it there avoids a flash and needs no scheduled job.
+- **Choose the holiday in client script.** Rejected because the server already picks the theme before sending a page, so
+  doing it there avoids a flash and needs no scheduled job.
 
 ## Implementation notes
 
-- The Christmas accent in the design (`#f2c14e` gold) was too light to read as accent text or line color on light
-  cards, hiding links, labels, and focus rings. It shipped darker (`#8a5a00`) with white accent text, and the contrast
-  test now checks accent text on cards so a light accent cannot return.
+- The Christmas accent in the design (`#f2c14e` gold) was too light to read as accent text or line color on light cards,
+  hiding links, labels, and focus rings. It shipped darker (`#8a5a00`) with white accent text, and the contrast test now
+  checks accent text on cards so a light accent cannot return.
 - Unspecified neutral tokens for both holiday themes were chosen from the given palettes to pass 4.5:1 contrast.
   `ThemeColor` uses the bar color; semantic win, loss, warning, grade, chance, and mode tokens copy Paper & Turf so red
   and green stay decoration on the page background and bars.

@@ -349,6 +349,7 @@ func TestRecordMemberHistoryScopingAndRendering(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := html.UnescapeString(rec.Body.String())
 
+	assertBackLink(t, body, "/record?season=2025")
 	assert.Contains(t, body, `href="/record?season=2025"`)
 	assert.Contains(t, body, fmt.Sprintf(`action="/record/members/%d"`, bob.ID))
 	assert.Contains(t, body, "Bob")
@@ -854,6 +855,7 @@ func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
 	pickEmH.ServeHTTP(memRec, httptest.NewRequestWithContext(ctx, http.MethodGet, memURL, nil))
 	require.Equal(t, http.StatusOK, memRec.Code)
 	memBody := html.UnescapeString(memRec.Body.String())
+	assertBackLink(t, memBody, "/record?mode=pickem&season=2025")
 	assert.Contains(t, memBody, `data-pickem-history`)
 	assert.Contains(t, memBody, `href="/record?mode=pickem&season=2025"`)
 	assert.Contains(t, memBody, "5-0-1")
@@ -1068,6 +1070,7 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	f.handler.ServeHTTP(memRec, httptest.NewRequestWithContext(ctx, http.MethodGet, memURL, nil))
 	require.Equal(t, http.StatusOK, memRec.Code)
 	memBody := html.UnescapeString(memRec.Body.String())
+	assertBackLink(t, memBody, "/record?mode=versus&season=2025")
 	assert.Contains(t, memBody, `data-versus-history`)
 	assert.Contains(t, memBody, `href="/record?mode=versus&season=2025"`)
 	assert.Contains(t, memBody, "Beat The House")

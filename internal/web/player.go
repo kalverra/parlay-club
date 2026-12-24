@@ -39,8 +39,6 @@ type PlayerPage struct {
 	SlipID   int64
 	SlipName string
 	LiveURL  string
-	BackHref string
-	BackText string
 	Body     PlayerLinesBodyView
 	Dock     *PickDockView
 }
@@ -136,20 +134,12 @@ func (h *playerHandlers) standalonePlayer(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	backHref := safeReturnPath(r.URL.Query().Get("return"))
-	backText := "Back"
-	if backHref == "" {
-		backHref = "/research"
-		backText = "Research"
-	}
-
 	page := h.slip().pageWithTab(r, body.Name, TabResearch)
 	page.WeekLabel = weekLabel(week)
+	page.Back = backOrDefault(r.URL.Query().Get("return"), "/research")
 	h.slip().renderPageCtx(r.Context(), w, "player", PlayerPage{
-		Page:     page,
-		BackHref: backHref,
-		BackText: backText,
-		Body:     body,
+		Page: page,
+		Body: body,
 	})
 }
 
@@ -185,13 +175,12 @@ func (h *playerHandlers) slipPlayer(w http.ResponseWriter, r *http.Request) {
 
 	page := sh.pageForGroup(r, body.Name, slip.GroupID)
 	page.Tab = ""
+	page.Back = backLink(backHref)
 	sh.renderPageCtx(r.Context(), w, "player", PlayerPage{
 		Page:     page,
 		SlipID:   slip.ID,
 		SlipName: slip.Name,
 		LiveURL:  pickLiveURL(slip),
-		BackHref: backHref,
-		BackText: "Pick board",
 		Body:     body,
 		Dock:     &dock,
 	})
