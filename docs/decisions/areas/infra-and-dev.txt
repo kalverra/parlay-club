@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Production health monitoring](../infra-and-dev/production-health-monitoring.md) (2026-12-24): Rebuild the dashboard and alerts around what users feel, so stalls, refused requests, failed starts, and backup trouble send an email and routine noise does not.
 - [Cut tap latency, SQLite write stalls, and blocking prop fetches](../infra-and-dev/tap-and-endpoint-latency.md) (2026-12-19): Remove blocking prop fetches, cut SQLite write stalls and global cache evictions, finish server phase timing, and add instant tap feedback on pick-board partials.
 - [Measure mobile tap latency end to end](../infra-and-dev/mobile-tap-telemetry.md) (2026-12-14): Measure real-device tap and navigation latency alongside complete server phase timings and prod-scale benchmarks, using structured Cloud Run logs without adding an analytics service or database writes.
 - [Harden writer lease handoff and identity during Cloud Run rollouts](../infra-and-dev/rollout-lease-handoff.md) (2026-12-14): Harden writer lease handoff and identity during Cloud Run rollouts
