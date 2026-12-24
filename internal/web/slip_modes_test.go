@@ -600,16 +600,34 @@ func TestModeBadgesAcrossWeekSlipAndManage(t *testing.T) {
 	assert.Contains(t, weekBody, "Co-Op")
 	assert.Contains(t, weekBody, "Versus")
 	assert.Contains(t, weekBody, "40–60% per leg")
+	assert.Contains(t, weekBody, "ui-ticket-stub ui-mode-rail")
+	assert.Contains(t, weekBody, `data-mode="single_player"`)
+	assert.Contains(t, weekBody, `data-mode="coop"`)
+	assert.Contains(t, weekBody, `data-mode="versus"`)
+	assert.Contains(t, weekBody, `>1P</span>`)
+	assert.Contains(t, weekBody, `>CO-OP</span>`)
+	assert.Contains(t, weekBody, `>VS</span>`)
 
 	cases := []struct {
 		name      string
 		slipID    int64
 		wantBadge string
+		wantKey   string
+		wantCode  string
 		wantExtra string
 	}{
-		{name: "single-player", slipID: soloSlip.ID, wantBadge: "Single-Player"},
-		{name: "coop", slipID: coopSlip.ID, wantBadge: "Co-Op"},
-		{name: "versus", slipID: versusSlip.ID, wantBadge: "Versus", wantExtra: "40–60% per leg"},
+		{
+			name:      "single-player",
+			slipID:    soloSlip.ID,
+			wantBadge: "Single-Player",
+			wantKey:   "single_player",
+			wantCode:  "1P",
+		},
+		{name: "coop", slipID: coopSlip.ID, wantBadge: "Co-Op", wantKey: "coop", wantCode: "CO-OP"},
+		{
+			name: "versus", slipID: versusSlip.ID, wantBadge: "Versus", wantKey: "versus",
+			wantCode: "VS", wantExtra: "40–60% per leg",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -623,9 +641,13 @@ func TestModeBadgesAcrossWeekSlipAndManage(t *testing.T) {
 			slipRec := httptest.NewRecorder()
 			f.handler.ServeHTTP(slipRec, slipReq)
 			require.Equal(t, http.StatusOK, slipRec.Code)
-			assert.Contains(t, slipRec.Body.String(), tc.wantBadge)
+			slipBody := slipRec.Body.String()
+			assert.Contains(t, slipBody, tc.wantBadge)
+			assert.Contains(t, slipBody, "ui-mode-rail")
+			assert.Contains(t, slipBody, `data-mode="`+tc.wantKey+`"`)
+			assert.Contains(t, slipBody, `>`+tc.wantCode+`</span>`)
 			if tc.wantExtra != "" {
-				assert.Contains(t, slipRec.Body.String(), tc.wantExtra)
+				assert.Contains(t, slipBody, tc.wantExtra)
 			}
 
 			mgrReq := httptest.NewRequestWithContext(
@@ -637,9 +659,13 @@ func TestModeBadgesAcrossWeekSlipAndManage(t *testing.T) {
 			mgrRec := httptest.NewRecorder()
 			f.handler.ServeHTTP(mgrRec, mgrReq)
 			require.Equal(t, http.StatusOK, mgrRec.Code)
-			assert.Contains(t, mgrRec.Body.String(), tc.wantBadge)
+			mgrBody := mgrRec.Body.String()
+			assert.Contains(t, mgrBody, tc.wantBadge)
+			assert.Contains(t, mgrBody, "ui-mode-banner")
+			assert.Contains(t, mgrBody, `data-mode="`+tc.wantKey+`"`)
+			assert.Contains(t, mgrBody, `>`+tc.wantCode+`</span>`)
 			if tc.wantExtra != "" {
-				assert.Contains(t, mgrRec.Body.String(), tc.wantExtra)
+				assert.Contains(t, mgrBody, tc.wantExtra)
 			}
 		})
 	}

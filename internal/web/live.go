@@ -33,6 +33,7 @@ type LiveSlipCard struct {
 	WeekLabel        string
 	ModeBadge        string
 	ModeClass        string
+	Mode             ModePresentation
 	IsVersus         bool
 	IsSinglePlayer   bool
 	RulesSummary     string
@@ -57,6 +58,7 @@ type UpcomingSlipCard struct {
 	WeekLabel    string
 	ModeBadge    string
 	ModeClass    string
+	Mode         ModePresentation
 	IsVersus     bool
 	PreReveal    bool
 	RulesSummary string
@@ -325,6 +327,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 		WeekLabel:      prep.weekLbl,
 		ModeBadge:      prep.displayMode.Label(),
 		ModeClass:      modeBadgeClass(prep.displayMode),
+		Mode:           modePresentation(prep.displayMode),
 		IsVersus:       slip.Mode.IsVersus(),
 		IsSinglePlayer: prep.displayMode == slips.DisplayModeSinglePlayer,
 		RulesSummary:   prep.rules,
@@ -459,6 +462,7 @@ func buildUpcomingVersusCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 		WeekLabel:    prep.weekLbl,
 		ModeBadge:    prep.displayMode.Label(),
 		ModeClass:    modeBadgeClass(prep.displayMode),
+		Mode:         modePresentation(prep.displayMode),
 		IsVersus:     true,
 		PreReveal:    true,
 		RulesSummary: prep.rules,
@@ -485,6 +489,7 @@ func buildUpcomingLockedCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 		WeekLabel:    prep.weekLbl,
 		ModeBadge:    prep.displayMode.Label(),
 		ModeClass:    modeBadgeClass(prep.displayMode),
+		Mode:         modePresentation(prep.displayMode),
 		IsVersus:     false,
 		PreReveal:    false,
 		LegCount:     len(prep.legs),

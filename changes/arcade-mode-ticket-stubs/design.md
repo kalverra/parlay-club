@@ -233,7 +233,7 @@ preserving SSE/HTMX targets and Versus pre-reveal privacy)
 Risk: medium (broad template surface across three themes where layout polish and notch alignment require both HTML tests
 and visual verification at phone width)
 
-- [ ] Upgrade active/spotlight slip cards in `web/templates/week.html`, slip headers in `web/templates/partials.html`
+- [x] Upgrade active/spotlight slip cards in `web/templates/week.html`, slip headers in `web/templates/partials.html`
       and `web/templates/slip_manage.html`, and Live cards in `web/templates/partials.html` / `internal/web/live.go` to
       use `.ui-mode-rail`, `.ui-mode-banner`, `.ui-mode-emblem`, and `.ui-ticket-stub` framing, with tests in
       `internal/web/live_test.go` and `internal/web/slip_modes_test.go`.

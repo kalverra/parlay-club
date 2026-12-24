@@ -282,6 +282,14 @@ func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
 	assert.Contains(t, body, "Versus Arena")
 	assert.Contains(t, body, "Sunday Duel")
 
+	// Live cards wear full-width mode banners and arcade emblems.
+	assert.Contains(t, body, `<div class="ui-mode-banner" data-mode="coop">`)
+	assert.Contains(t, body, `<div class="ui-mode-banner" data-mode="single_player">`)
+	assert.Contains(t, body, `<div class="ui-mode-banner" data-mode="versus">`)
+	assert.Contains(t, body, `<span aria-hidden="true">CO-OP</span>`)
+	assert.Contains(t, body, `<span aria-hidden="true">1P</span>`)
+	assert.Contains(t, body, `<span aria-hidden="true">VS</span>`)
+
 	// Hit chance chart and sparkline rendered for Co-Op slip.
 	assert.Contains(t, body, fmt.Sprintf(`data-slip-chart="%d"`, coopSlip.ID))
 	assert.Contains(t, body, "Compare leg hit chance on slip chart")
@@ -298,6 +306,11 @@ func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
 	assert.Contains(t, body, "Evening Showdown")
 	assert.Contains(t, body, "1 of 2 ready")
 	assert.NotContains(t, body, "TOP SECRET BOB PICK")
+	upcomingStart := strings.Index(body, "data-live-upcoming")
+	require.NotEqual(t, -1, upcomingStart)
+	upcomingBody := body[upcomingStart:]
+	assert.Contains(t, upcomingBody, `<div class="ui-mode-banner" data-mode="versus">`)
+	assert.Contains(t, upcomingBody, "data-versus-prereveal")
 
 	// Unjoined group slip never appears.
 	assert.NotContains(t, body, "Secret Club")

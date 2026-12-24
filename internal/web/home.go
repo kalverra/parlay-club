@@ -92,6 +92,7 @@ type SpotlightSlipCard struct {
 	ScopeBadge     string
 	ModeBadge      string
 	ModeClass      string
+	Mode           ModePresentation
 	IsVersus       bool
 	IsSinglePlayer bool
 	RulesSummary   string
@@ -227,6 +228,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 				ScopeBadge:     scopeBadge(ws.Slip),
 				ModeBadge:      displayMode.Label(),
 				ModeClass:      modeBadgeClass(displayMode),
+				Mode:           modePresentation(displayMode),
 				IsVersus:       displayMode == slips.DisplayModeVersus,
 				IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
 				RulesSummary:   rulesSummary,

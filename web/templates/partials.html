@@ -801,7 +801,7 @@
     {{end}}
 
     <div class="space-y-3" data-versus-revealed>
-      <header class="ui-slip-card p-3.5 sm:p-4"{{if .Slip.LiveMode}} data-live-header{{end}}>
+      <header class="ui-slip-card ui-mode-rail p-3.5 sm:p-4" data-mode="{{.Slip.Mode.Key}}"{{if .Slip.LiveMode}} data-live-header{{end}}>
         <div class="flex items-start justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -820,9 +820,7 @@
                   {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
                 </span>
               {{end}}
-              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-                {{.Slip.ModeBadge}}
-              </span>
+              {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
               {{if .Slip.RulesSummary}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
@@ -891,7 +889,7 @@
       </div>
     </div>
   {{else if .Slip.LiveMode}}
-    <header class="ui-slip-card p-3.5 sm:p-4" data-live-header>
+    <header class="ui-slip-card ui-mode-rail p-3.5 sm:p-4" data-live-header data-mode="{{.Slip.Mode.Key}}">
       <div class="flex items-start justify-between gap-2.5">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5">
@@ -908,10 +906,8 @@
               hidden
             >Paused &middot; Resume</button>
             <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
-            {{if .Slip.ModeBadge}}
-              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-                {{.Slip.ModeBadge}}
-              </span>
+            {{if .Slip.Mode.Key}}
+              {{template "mode-emblem" .Slip.Mode}}
             {{end}}
             {{if and .Slip.IsVersus .Slip.RulesSummary}}
               <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
@@ -1125,7 +1121,7 @@
     {{end}}
 
     <div class="ui-slip-card overflow-hidden p-0">
-      <header class="p-3.5 sm:p-4">
+      <header class="ui-mode-rail p-3.5 sm:p-4" data-mode="{{.Slip.Mode.Key}}">
         <div class="flex items-start justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -1133,10 +1129,8 @@
               <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-ink">
                 {{.Slip.Status}}
               </span>
-              {{if .Slip.ModeBadge}}
-                <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-                  {{.Slip.ModeBadge}}
-                </span>
+              {{if .Slip.Mode.Key}}
+                {{template "mode-emblem" .Slip.Mode}}
               {{end}}
               {{if and .Slip.IsVersus .Slip.RulesSummary}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
@@ -1350,17 +1344,16 @@
     </div>
   {{else if eq .Slip.Status "GRADED"}}
     <header
-      class="ui-slip-card p-4"
+      class="ui-slip-card ui-mode-rail p-4"
+      data-mode="{{.Slip.Mode.Key}}"
       {{if .Slip.Live.Show}}data-slip-live-progress data-live-state="{{.Slip.Live.State}}" data-live-hero{{end}}
     >
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="truncate font-display text-xl font-semibold">{{.Slip.Name}}</h1>
-            {{if .Slip.ModeBadge}}
-              <span class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium {{.Slip.ModeClass}}" data-mode-badge>
-                {{.Slip.ModeBadge}}
-              </span>
+            {{if .Slip.Mode.Key}}
+              {{template "mode-emblem" .Slip.Mode}}
             {{end}}
             {{if and .Slip.IsVersus .Slip.RulesSummary}}
               <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
@@ -1617,13 +1610,11 @@
     {{end}}
 
     <div class="space-y-3" data-versus-lobby>
-      <header class="ui-slip-card p-3.5 sm:p-4">
+      <header class="ui-slip-card ui-mode-rail p-3.5 sm:p-4" data-mode="{{.Slip.Mode.Key}}">
         <div class="flex items-start justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-                {{.Slip.ModeBadge}}
-              </span>
+              {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
               {{if .Slip.RulesSummary}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
@@ -1872,15 +1863,13 @@
     {{end}}
 
     <div class="ui-slip-card overflow-hidden p-0">
-      <header class="p-3.5 sm:p-4">
+      <header class="ui-mode-rail p-3.5 sm:p-4" data-mode="{{.Slip.Mode.Key}}">
         <div class="flex items-start justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
-              {{if .Slip.ModeBadge}}
-                <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-                  {{.Slip.ModeBadge}}
-                </span>
+              {{if .Slip.Mode.Key}}
+                {{template "mode-emblem" .Slip.Mode}}
               {{end}}
               {{if and .Slip.IsVersus .Slip.RulesSummary}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
@@ -6123,11 +6112,9 @@
 {{define "slip-share-view"}}
 <div class="space-y-3" data-share-slip="{{.Slip.ID}}">
   {{if .Slip.IsVersusLobby}}
-    <header class="ui-slip-card p-4" data-versus-share-lobby>
+    <header class="ui-slip-card ui-mode-rail p-4" data-versus-share-lobby data-mode="{{.Slip.Mode.Key}}">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-          {{.Slip.ModeBadge}}
-        </span>
+        {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
         <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
         {{if .Slip.RulesSummary}}
           <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
@@ -6152,7 +6139,7 @@
       </p>
     </header>
   {{else if and .Slip.IsVersus .Slip.Revealed .Slip.Versus}}
-    <header class="ui-slip-card p-3.5 sm:p-4" data-versus-share-revealed{{if .Slip.LiveMode}} data-live-header{{end}}>
+    <header class="ui-slip-card ui-mode-rail p-3.5 sm:p-4" data-versus-share-revealed data-mode="{{.Slip.Mode.Key}}"{{if .Slip.LiveMode}} data-live-header{{end}}>
       <div class="flex flex-wrap items-center gap-1.5">
         {{if .Slip.LiveMode}}
           <span
@@ -6168,9 +6155,7 @@
             {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
           </span>
         {{end}}
-        <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.Slip.ModeClass}}" data-mode-badge>
-          {{.Slip.ModeBadge}}
-        </span>
+        {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
         <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
         {{if .Slip.RulesSummary}}
           <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
@@ -6191,7 +6176,7 @@
     </header>
     {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" true "LegsPerMember" .Slip.LegsPerMember)}}
   {{else if .Slip.LiveMode}}
-    <header class="ui-slip-card p-3.5 sm:p-4" data-live-header>
+    <header class="ui-slip-card ui-mode-rail p-3.5 sm:p-4" data-live-header data-mode="{{.Slip.Mode.Key}}">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-1.5">
           <span
@@ -6199,6 +6184,7 @@
             data-live-status
             data-live-label="LIVE"
           >LIVE</span>
+          {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
           <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
           {{if .Slip.ScopeBadge}}
             <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
@@ -6962,21 +6948,19 @@
         {{$slip := .}}
         {{$slipID := .ID}}
         <article class="space-y-2.5" data-live-slip="{{.ID}}" data-live-slip-mode="{{if .IsVersus}}versus{{else if .IsSinglePlayer}}single_player{{else}}coop{{end}}">
-          <div class="ui-slip-card p-3.5 sm:p-4">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0 flex-1 space-y-1">
+          <div class="ui-slip-card overflow-hidden p-0" data-mode="{{.Mode.Key}}">
+            <div class="ui-mode-banner" data-mode="{{.Mode.Key}}">
+              {{template "mode-emblem" .Mode}}
+              <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink" data-live-group>
+                  <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink" data-live-group>
                     {{.GroupName}}
-                  </span>
-                  <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.ModeClass}}" data-mode-badge>
-                    {{.ModeBadge}}
                   </span>
                   {{if .WeekLabel}}
                     <span class="shrink-0 text-[11px] text-ink-muted">{{.WeekLabel}}</span>
                   {{end}}
                 </div>
-                <div class="flex flex-wrap items-baseline gap-2">
+                <div class="mt-0.5 flex flex-wrap items-baseline gap-2">
                   <h2 class="truncate font-display text-lg font-semibold text-ink">
                     <a href="/slips/{{.ID}}" class="hover:underline">{{.Name}}</a>
                   </h2>
@@ -6987,53 +6971,55 @@
               </div>
               <a
                 href="/slips/{{.ID}}"
-                class="shrink-0 rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                class="shrink-0 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
               >
                 Open slip
               </a>
             </div>
-            {{if .LiveUpdatedISO}}
-              <p class="mt-1 text-[11px] text-ink-muted">
-                Updated <time datetime="{{.LiveUpdatedISO}}">{{.LiveUpdatedLabel}}</time>
-              </p>
-            {{end}}
+            <div class="p-3.5 sm:p-4">
+              {{if .LiveUpdatedISO}}
+                <p class="text-[11px] text-ink-muted">
+                  Updated <time datetime="{{.LiveUpdatedISO}}">{{.LiveUpdatedLabel}}</time>
+                </p>
+              {{end}}
 
-            {{if and (not .IsVersus) .Live.Show}}
-              <div class="mt-3 border-t border-line pt-3" data-slip-live-progress data-live-state="{{.Live.State}}" data-live-hero>
-                {{template "slip-live-hero-body" (dict "Live" .Live "SlipID" .ID "IsShare" false)}}
-              </div>
-            {{end}}
-
-            {{if and .IsVersus .Versus}}
-              <div class="mt-3 space-y-2 border-t border-line pt-3" data-live-versus-board>
-                <div class="flex items-center justify-between gap-2">
-                  <p class="text-xs font-semibold text-ink">{{.Versus.Headline}}</p>
-                  <span class="text-[11px] text-ink-muted">Standings</span>
+              {{if and (not .IsVersus) .Live.Show}}
+                <div class="mt-3 border-t border-line pt-3" data-slip-live-progress data-live-state="{{.Live.State}}" data-live-hero>
+                  {{template "slip-live-hero-body" (dict "Live" .Live "SlipID" .ID "IsShare" false)}}
                 </div>
-                <ol class="space-y-1.5">
-                  {{range .Versus.Rows}}
-                    <li
-                      class="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs {{.RowClass}}"
-                      {{if .IsHouse}}data-versus-house{{else}}data-versus-member="{{.UserID}}"{{end}}
-                    >
-                      <div class="flex min-w-0 items-center gap-2">
-                        <span class="w-8 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-ink-muted">{{.RankLabel}}</span>
-                        <span class="min-w-0 truncate font-medium text-ink">{{.Name}}{{if .IsCurrent}} <span class="text-ink-muted">(you)</span>{{end}}</span>
-                      </div>
-                      <div class="flex shrink-0 items-center gap-2">
-                        {{if .CombinedOdds}}
-                          <span class="font-mono text-[11px] tabular-nums text-ink-muted">{{.CombinedOdds}}</span>
-                        {{end}}
-                        <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold {{.StatusClass}}">{{.StatusLabel}}</span>
-                      </div>
-                    </li>
+              {{end}}
+
+              {{if and .IsVersus .Versus}}
+                <div class="mt-3 space-y-2 border-t border-line pt-3" data-live-versus-board>
+                  <div class="flex items-center justify-between gap-2">
+                    <p class="text-xs font-semibold text-ink">{{.Versus.Headline}}</p>
+                    <span class="text-[11px] text-ink-muted">Standings</span>
+                  </div>
+                  <ol class="space-y-1.5">
+                    {{range .Versus.Rows}}
+                      <li
+                        class="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs {{.RowClass}}"
+                        {{if .IsHouse}}data-versus-house{{else}}data-versus-member="{{.UserID}}"{{end}}
+                      >
+                        <div class="flex min-w-0 items-center gap-2">
+                          <span class="w-8 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-ink-muted">{{.RankLabel}}</span>
+                          <span class="min-w-0 truncate font-medium text-ink">{{.Name}}{{if .IsCurrent}} <span class="text-ink-muted">(you)</span>{{end}}</span>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-2">
+                          {{if .CombinedOdds}}
+                            <span class="font-mono text-[11px] tabular-nums text-ink-muted">{{.CombinedOdds}}</span>
+                          {{end}}
+                          <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold {{.StatusClass}}">{{.StatusLabel}}</span>
+                        </div>
+                      </li>
+                    {{end}}
+                  </ol>
+                  {{if not .ViewerHasEntry}}
+                    <p class="text-[11px] text-ink-muted" data-versus-dns-note>You sat this round out. Open the slip to view everyone's picks.</p>
                   {{end}}
-                </ol>
-                {{if not .ViewerHasEntry}}
-                  <p class="text-[11px] text-ink-muted" data-versus-dns-note>You sat this round out. Open the slip to view everyone's picks.</p>
-                {{end}}
-              </div>
-            {{end}}
+                </div>
+              {{end}}
+            </div>
           </div>
 
           {{if .IsVersus}}
@@ -7156,34 +7142,35 @@
           <li>
             <a
               href="/slips/{{.ID}}"
-              class="ui-slip-card flex items-center justify-between gap-3 p-3.5 hover:border-line-strong hover:bg-surface-2"
+              class="ui-slip-card ui-mode-rail block overflow-hidden p-0 transition hover:border-line-strong hover:bg-surface-2"
               data-upcoming-slip="{{.ID}}"
+              data-mode="{{.Mode.Key}}"
               {{if .PreReveal}}data-versus-prereveal{{end}}
             >
-              <div class="min-w-0 space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink">
-                    {{.GroupName}}
-                  </span>
-                  <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {{.ModeClass}}">
-                    {{.ModeBadge}}
-                  </span>
-                  {{if .WeekLabel}}
-                    <span class="shrink-0 text-[11px] text-ink-muted">{{.WeekLabel}}</span>
-                  {{end}}
-                </div>
-                <p class="truncate font-display text-base font-semibold text-ink">{{.Name}}</p>
-                <p class="text-xs text-ink-muted">
-                  {{if .PreReveal}}
-                    {{.ReadyCount}} of {{.MemberCount}} ready{{if .RulesSummary}} · {{.RulesSummary}}{{end}} · Picks revealed at kickoff
-                  {{else}}
-                    {{.LegCount}} leg{{if ne .LegCount 1}}s{{end}} locked
-                  {{end}}
-                </p>
+              <div class="ui-mode-banner" data-mode="{{.Mode.Key}}">
+                {{template "mode-emblem" .Mode}}
+                <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink">
+                  {{.GroupName}}
+                </span>
+                {{if .WeekLabel}}
+                  <span class="shrink-0 text-[11px] text-ink-muted">{{.WeekLabel}}</span>
+                {{end}}
               </div>
-              {{if .KickoffISO}}
-                <time datetime="{{.KickoffISO}}" class="shrink-0 text-right font-mono text-xs font-medium text-ink-muted">{{.KickoffLabel}}</time>
-              {{end}}
+              <div class="flex items-center justify-between gap-3 p-3.5">
+                <div class="min-w-0 space-y-1">
+                  <p class="truncate font-display text-base font-semibold text-ink">{{.Name}}</p>
+                  <p class="text-xs text-ink-muted">
+                    {{if .PreReveal}}
+                      {{.ReadyCount}} of {{.MemberCount}} ready{{if .RulesSummary}} · {{.RulesSummary}}{{end}} · Picks revealed at kickoff
+                    {{else}}
+                      {{.LegCount}} leg{{if ne .LegCount 1}}s{{end}} locked
+                    {{end}}
+                  </p>
+                </div>
+                {{if .KickoffISO}}
+                  <time datetime="{{.KickoffISO}}" class="shrink-0 text-right font-mono text-xs font-medium text-ink-muted">{{.KickoffLabel}}</time>
+                {{end}}
+              </div>
             </a>
           </li>
         {{end}}

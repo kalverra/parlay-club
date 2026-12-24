@@ -667,6 +667,10 @@
     border-radius: 0.625rem;
   }
 
+  .ui-ticket-stub.ui-mode-rail {
+    border-left-width: 5px;
+  }
+
   .ui-ticket-stub-main {
     flex: 1 1 auto;
     min-width: 0;

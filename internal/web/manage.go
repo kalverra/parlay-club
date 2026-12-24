@@ -53,6 +53,7 @@ type SlipManageView struct {
 	ScopeLabel     string
 	ModeBadge      string
 	ModeClass      string
+	Mode           ModePresentation
 	IsVersus       bool
 	IsSinglePlayer bool
 	RulesSummary   string
@@ -514,6 +515,7 @@ func (h *slipHandlers) buildManageSlipPage(
 			ScopeLabel:     slip.SlateScope.Label(),
 			ModeBadge:      displayMode.Label(),
 			ModeClass:      modeBadgeClass(displayMode),
+			Mode:           modePresentation(displayMode),
 			IsVersus:       displayMode == slips.DisplayModeVersus,
 			IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
 			RulesSummary:   rulesSummary,
