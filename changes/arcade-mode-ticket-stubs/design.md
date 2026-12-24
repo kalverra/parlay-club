@@ -207,7 +207,7 @@ Risk: low (no existing template layouts change yet; verified directly by `go gen
 - [x] Add `--mode-solo-*`, `--mode-coop-*`, and `--mode-versus-*` semantic tokens across `paper-turf`, `redzone`, and
   `almanac` in `web/tailwind/input.css`, plus `.ui-mode-emblem`, `.ui-mode-emblem--log`, `.ui-mode-rail`,
   `.ui-mode-banner`, `.ui-mode-tile`, and `.ui-ticket-stub` component classes, then regenerate `web/static/app.css`.
-- [ ] Add `ModePresentation` and `modePresentation(slips.DisplayMode)` in `internal/web/modes.go` plus a shared
+- [x] Add `ModePresentation` and `modePresentation(slips.DisplayMode)` in `internal/web/modes.go` plus a shared
   `mode-emblem` partial in `web/templates/partials.html`, with unit tests in `internal/web/slip_modes_test.go`.
 
 ### Phase 2: Arcade Home group picker and Create Slip mode tiles

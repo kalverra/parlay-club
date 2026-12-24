@@ -37,6 +37,44 @@ func slipModePresentation(slip db.Slip, groupMemberCount, slipMemberCount int) (
 	return mode, rules
 }
 
+// ModePresentation is the arcade-facing copy and codes for one display mode.
+type ModePresentation struct {
+	Key       string // "single_player", "coop", "versus"
+	Code      string // "1P", "CO-OP", "VS"
+	LogCode   string // "1P", "CO", "VS"
+	Label     string // "Single-Player", "Co-Op", "Versus"
+	AriaLabel string // "Single-Player mode", "Co-Op mode", "Versus mode"
+}
+
+func modePresentation(mode slips.DisplayMode) ModePresentation {
+	switch mode {
+	case slips.DisplayModeSinglePlayer:
+		return ModePresentation{
+			Key:       string(slips.DisplayModeSinglePlayer),
+			Code:      "1P",
+			LogCode:   "1P",
+			Label:     "Single-Player",
+			AriaLabel: "Single-Player mode",
+		}
+	case slips.DisplayModeVersus:
+		return ModePresentation{
+			Key:       string(slips.DisplayModeVersus),
+			Code:      "VS",
+			LogCode:   "VS",
+			Label:     "Versus",
+			AriaLabel: "Versus mode",
+		}
+	default:
+		return ModePresentation{
+			Key:       string(slips.DisplayModeCoOp),
+			Code:      "CO-OP",
+			LogCode:   "CO",
+			Label:     "Co-Op",
+			AriaLabel: "Co-Op mode",
+		}
+	}
+}
+
 func modeBadgeClass(mode slips.DisplayMode) string {
 	switch mode {
 	case slips.DisplayModeVersus:

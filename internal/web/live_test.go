@@ -436,9 +436,48 @@ func TestLivePageOrdersActiveLiveGamesBeforeSplitSlate(t *testing.T) {
 	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
 	require.NoError(t, err)
 
-	finalGame := seedLiveGame(t, env.store, week.ID, "g-final", "DET", "GB", db.GameFinal, now.Add(-4*time.Hour), 24, 20, "", "")
-	liveGame := seedLiveGame(t, env.store, week.ID, "g-live", "KC", "BUF", db.GameLive, now.Add(-time.Hour), 14, 10, "Q2 05:00", "")
-	schedGame := seedLiveGame(t, env.store, week.ID, "g-sched", "SF", "DAL", db.GameScheduled, now.Add(3*time.Hour), 0, 0, "", "")
+	finalGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"g-final",
+		"DET",
+		"GB",
+		db.GameFinal,
+		now.Add(-4*time.Hour),
+		24,
+		20,
+		"",
+		"",
+	)
+	liveGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"g-live",
+		"KC",
+		"BUF",
+		db.GameLive,
+		now.Add(-time.Hour),
+		14,
+		10,
+		"Q2 05:00",
+		"",
+	)
+	schedGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"g-sched",
+		"SF",
+		"DAL",
+		db.GameScheduled,
+		now.Add(3*time.Hour),
+		0,
+		0,
+		"",
+		"",
+	)
 
 	// Older slip with an actively LIVE game.
 	activeSlip, err := env.store.CreateSlipWithOptions(

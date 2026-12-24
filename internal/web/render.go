@@ -44,6 +44,7 @@ const partialsFile = "templates/partials.html"
 // partialFiles names the fragments the slip screen can render on its own.
 var partialFiles = map[string]string{
 	"group-list":           partialsFile,
+	"mode-emblem":          partialsFile,
 	"slip-create-games":    partialsFile,
 	"slip-panel":           partialsFile,
 	"highlights-strip":     partialsFile,

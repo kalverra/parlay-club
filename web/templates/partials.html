@@ -49,6 +49,18 @@
 </div>
 {{end}}
 
+{{define "mode-emblem"}}
+<span
+  class="ui-mode-emblem"
+  data-mode-badge
+  data-mode="{{.Key}}"
+  aria-label="{{.AriaLabel}}"
+>
+  <span aria-hidden="true">{{.Code}}</span>
+  <span class="sr-only">{{.Label}}</span>
+</span>
+{{end}}
+
 {{define "side-badge"}}
   {{if .SideBadge}}
     <span

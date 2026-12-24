@@ -335,6 +335,120 @@ func TestScheduleVersusAPIAndPreserveOnPatch(t *testing.T) {
 	})
 }
 
+func TestModePresentation(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		mode slips.DisplayMode
+		want webui.ModePresentation
+	}{
+		{
+			name: "single-player",
+			mode: slips.DisplayModeSinglePlayer,
+			want: webui.ModePresentation{
+				Key:       "single_player",
+				Code:      "1P",
+				LogCode:   "1P",
+				Label:     "Single-Player",
+				AriaLabel: "Single-Player mode",
+			},
+		},
+		{
+			name: "co-op",
+			mode: slips.DisplayModeCoOp,
+			want: webui.ModePresentation{
+				Key:       "coop",
+				Code:      "CO-OP",
+				LogCode:   "CO",
+				Label:     "Co-Op",
+				AriaLabel: "Co-Op mode",
+			},
+		},
+		{
+			name: "versus",
+			mode: slips.DisplayModeVersus,
+			want: webui.ModePresentation{
+				Key:       "versus",
+				Code:      "VS",
+				LogCode:   "VS",
+				Label:     "Versus",
+				AriaLabel: "Versus mode",
+			},
+		},
+		{
+			name: "unknown defaults to co-op",
+			mode: slips.DisplayMode("bogus"),
+			want: webui.ModePresentation{
+				Key:       "coop",
+				Code:      "CO-OP",
+				LogCode:   "CO",
+				Label:     "Co-Op",
+				AriaLabel: "Co-Op mode",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, webui.ModePresentationForTest(tc.mode))
+		})
+	}
+}
+
+func TestModeEmblemPartial(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	cases := []struct {
+		mode        slips.DisplayMode
+		wantCode    string
+		wantLabel   string
+		wantAria    string
+		wantDataKey string
+	}{
+		{
+			mode:        slips.DisplayModeSinglePlayer,
+			wantCode:    "1P",
+			wantLabel:   "Single-Player",
+			wantAria:    `aria-label="Single-Player mode"`,
+			wantDataKey: `data-mode="single_player"`,
+		},
+		{
+			mode:        slips.DisplayModeCoOp,
+			wantCode:    "CO-OP",
+			wantLabel:   "Co-Op",
+			wantAria:    `aria-label="Co-Op mode"`,
+			wantDataKey: `data-mode="coop"`,
+		},
+		{
+			mode:        slips.DisplayModeVersus,
+			wantCode:    "VS",
+			wantLabel:   "Versus",
+			wantAria:    `aria-label="Versus mode"`,
+			wantDataKey: `data-mode="versus"`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(string(tc.mode), func(t *testing.T) {
+			t.Parallel()
+			out, err := renderer.RenderPartial("mode-emblem", webui.ModePresentationForTest(tc.mode))
+			require.NoError(t, err)
+			body := string(out)
+			assert.Contains(t, body, `class="ui-mode-emblem"`)
+			assert.Contains(t, body, `data-mode-badge`)
+			assert.Contains(t, body, tc.wantDataKey)
+			assert.Contains(t, body, tc.wantAria)
+			assert.Contains(t, body, `>`+tc.wantCode+`</span>`)
+			assert.Contains(t, body, `<span class="sr-only">`+tc.wantLabel+`</span>`)
+		})
+	}
+}
+
 func TestModeBadgesAcrossWeekSlipAndManage(t *testing.T) {
 	t.Parallel()
 
