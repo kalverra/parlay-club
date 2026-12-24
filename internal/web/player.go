@@ -11,6 +11,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/research"
+	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 type playerHandlers struct {
@@ -342,7 +343,12 @@ func (h *playerHandlers) loadSlipPlayer(
 	body := buildPlayerLinesBodyView(slip.ID, report.Model, atLimit, slip.Status == db.SlipOpen, homeBook)
 	var dock PickDockView
 	if includeDock {
-		dock, err = sh.dockFrom(ctx, slip, legs, report.AllGames, mine, report.Rows, homeBook)
+		now := h.deps.now()
+		view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
+		if err != nil {
+			return PlayerLinesBodyView{}, PickDockView{}, false, err
+		}
+		dock, err = sh.dockFrom(ctx, view, report.Rows, homeBook, now)
 		if err != nil {
 			return PlayerLinesBodyView{}, PickDockView{}, false, err
 		}

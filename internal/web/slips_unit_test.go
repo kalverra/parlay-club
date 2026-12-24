@@ -1500,7 +1500,13 @@ func TestSlipViewsReusePickBoardCacheWithoutExtraOddsReads(t *testing.T) {
 	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
 	require.NoError(t, err)
 
-	rows, err := h.slipBoardRows(ctx, slip, allGames, allGames, legs, true, user.ID, dk, now)
+	rows, err := h.slipBoardRows(ctx, slips.Picks{
+		Slip:      slip,
+		WeekGames: allGames,
+		Games:     allGames,
+		Mine:      legsForUser(legs, user.ID),
+		LegCount:  len(legs),
+	}, true, dk, now)
 	require.NoError(t, err)
 	require.NotEmpty(t, rows)
 	hits, misses = h.deps.Board.CacheStats()

@@ -1093,33 +1093,19 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	now := h.deps.now()
 	dbStart := time.Now()
-	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
-	if err != nil {
-		AddDBTiming(ctx, time.Since(dbStart))
-		h.serverError(w, err)
-		return
-	}
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-	if err != nil {
-		AddDBTiming(ctx, time.Since(dbStart))
-		h.serverError(w, err)
-		return
-	}
-	allWeekGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	loaded, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
-	games := slips.FilterGamesForSlip(allWeekGames, slip)
-	if len(games) == 0 {
+	if len(loaded.Games) == 0 {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	now := h.deps.now()
-	next := slips.NextStep(slip, members, legs, games, user.ID, now)
-	if next.Step != slips.StepPick || next.Need <= 0 {
+	if loaded.Next.Step != slips.StepPick || loaded.Next.Need <= 0 {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -1127,7 +1113,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	if user.HomeBook != nil {
 		homeBook = *user.HomeBook
 	}
-	boardRows, err := h.slipBoardRows(ctx, slip, allWeekGames, games, legs, true, user.ID, homeBook, now)
+	boardRows, err := h.slipBoardRows(ctx, loaded.Picks, true, homeBook, now)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -1151,8 +1137,8 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	names, _, _ := slipMemberIndex(members, user.ID, true)
-	visibleLegs := slips.VisibleLegsForViewer(slip, legs, games, user.ID, now)
+	names := memberStateNames(loaded.Members)
+	visibleLegs := loaded.Visible
 	if gameID != "" {
 		gameRows := make([]board.Row, 0, len(boardRows))
 		for _, row := range boardRows {
@@ -1165,14 +1151,14 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sigStart := time.Now()
-		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, gameRows)
+		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, loaded.Games, gameRows)
 		AddDBTiming(ctx, time.Since(sigStart))
 		boardStart := time.Now()
 		view := gameHighlightsView(
 			slip,
 			gameID,
 			gameRows,
-			next.Need,
+			loaded.Next.Need,
 			boardGames,
 			boardStats,
 			homeBook,
@@ -1186,13 +1172,13 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	view := h.slipHighlights(
 		ctx,
 		slip,
-		games,
+		loaded.Games,
 		boardRows,
 		visibleLegs,
 		names,
 		homeBook,
 		now,
-		next.Need,
+		loaded.Next.Need,
 		riskMode,
 		targetLegs,
 	)
@@ -3097,25 +3083,22 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 
 func (h *slipHandlers) slipBoardRows(
 	ctx context.Context,
-	slip db.Slip,
-	allWeekGames []db.Game,
-	games []db.Game,
-	legs []db.Leg,
+	picks slips.Picks,
 	stepIsPick bool,
-	viewerID int64,
 	homeBook string,
 	now time.Time,
 ) ([]board.Row, error) {
-	if slip.Status != db.SlipOpen || len(games) == 0 || (len(legs) == 0 && !stepIsPick) {
+	slip := picks.Slip
+	if slip.Status != db.SlipOpen || len(picks.Games) == 0 || (picks.LegCount == 0 && !stepIsPick) {
 		return nil, nil
 	}
 	boardStart := time.Now()
 	wb, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
 		WeekID:   slip.WeekID,
-		AllGames: allWeekGames,
-		Games:    games,
+		AllGames: picks.WeekGames,
+		Games:    picks.Games,
 		HomeBook: homeBook,
-		Mine:     legsForUser(legs, viewerID),
+		Mine:     picks.Mine,
 		Now:      now,
 	})
 	AddBoardTiming(ctx, time.Since(boardStart))

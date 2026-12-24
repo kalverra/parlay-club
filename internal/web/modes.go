@@ -233,6 +233,14 @@ func isPublicVersusActivity(msg, actorName string, knownNames map[string]bool) b
 	return false
 }
 
+func memberStateNames(members []slips.MemberState) map[int64]string {
+	names := make(map[int64]string, len(members))
+	for _, member := range members {
+		names[member.User.ID] = member.User.Name
+	}
+	return names
+}
+
 func applyVersusMemberState(
 	slip db.Slip,
 	members []db.SlipMember,

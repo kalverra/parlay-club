@@ -664,35 +664,27 @@ func (h *slipHandlers) pickPageData(
 	q board.Query,
 	hideIneligible bool,
 ) (PickPage, error) {
+	user, homeBook, q := h.pickViewer(ctx, q)
+	now := q.Now
 	dbStart := time.Now()
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
+	view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
 	if err != nil {
 		return PickPage{}, err
 	}
-	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
-	if err != nil {
-		return PickPage{}, err
-	}
-	games := slips.FilterGamesForSlip(allGames, slip)
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
+	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(view.Games))
 	if err != nil {
 		return PickPage{}, err
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
 
-	user, homeBook, q := h.pickViewer(ctx, q)
-	mine := legsForUser(legs, user.ID)
-	now := q.Now
-	visibleLegs := slips.VisibleLegsForViewer(slip, legs, games, user.ID, now)
-
 	boardStart := time.Now()
 	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
 		WeekID:      slip.WeekID,
-		AllGames:    allGames,
-		Games:       games,
+		AllGames:    view.WeekGames,
+		Games:       view.Games,
 		Roster:      roster,
 		HomeBook:    homeBook,
-		Mine:        mine,
+		Mine:        view.Mine,
 		Now:         now,
 		WithSignals: slip.Status == db.SlipOpen,
 	})
@@ -704,22 +696,22 @@ func (h *slipHandlers) pickPageData(
 	boardStats := loaded.Stats
 	AddBoardTiming(ctx, time.Since(boardStart))
 
-	dock, err := h.dockFrom(ctx, slip, legs, allGames, mine, rows, homeBook)
+	dock, err := h.dockFrom(ctx, view, rows, homeBook, now)
 	if err != nil {
 		return PickPage{}, err
 	}
 
 	slateStart := time.Now()
-	slateModel := board.BuildSlate(games, rows, roster, q)
+	slateModel := board.BuildSlate(view.Games, rows, roster, q)
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		insights = gameCardInsightsByGame(games, rows, boardGames)
+		insights = gameCardInsightsByGame(view.Games, rows, boardGames)
 	}
 	slate := buildPickSlate(slip, slateModel, rows, homeBook, q, insights)
 	AddBoardTiming(ctx, time.Since(slateStart))
 	q.GameID = slateModel.ResolvedGameID
 
-	remainingSlots := max(slip.LegsPerMember-len(mine), 0)
+	remainingSlots := max(slip.LegsPerMember-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
 	body := PickBodyView{
 		SlipID:     slip.ID,
@@ -733,13 +725,13 @@ func (h *slipHandlers) pickPageData(
 		Slate:      slate,
 	}
 	if slateModel.OpenGame != nil {
-		gamesByID := make(map[string]db.Game, len(games))
-		for _, game := range games {
+		gamesByID := make(map[string]db.Game, len(view.Games))
+		for _, game := range view.Games {
 			gamesByID[game.ID] = game
 		}
 		game := gamesByID[slateModel.OpenGame.ID]
 		detail := h.buildPickDetail(
-			ctx, slip, game, *slateModel.OpenGame, rows, visibleLegs, q, now,
+			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, q, now,
 			atLimit, remainingSlots, boardGames, boardStats, homeBook, hideIneligible,
 		)
 		body.Detail = &detail
@@ -772,37 +764,27 @@ func (h *slipHandlers) pickSlateData(
 	slip db.Slip,
 	q board.Query,
 ) (PickSlateView, error) {
+	user, homeBook, q := h.pickViewer(ctx, q)
+	now := q.Now
 	dbStart := time.Now()
-	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	picks, err := slips.LoadPicks(ctx, h.deps.Store, slip, user.ID, now, slips.GamesAlways)
 	if err != nil {
 		return PickSlateView{}, err
 	}
-	games := slips.FilterGamesForSlip(allGames, slip)
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
+	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(picks.Games))
 	if err != nil {
 		return PickSlateView{}, err
-	}
-	var legs []db.Leg
-	if slip.Status == db.SlipOpen {
-		legs, err = h.deps.Store.LegsForSlip(ctx, slip.ID)
-		if err != nil {
-			return PickSlateView{}, err
-		}
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
-
-	user, homeBook, q := h.pickViewer(ctx, q)
-	mine := legsForUser(legs, user.ID)
-	now := q.Now
 
 	boardStart := time.Now()
 	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
 		WeekID:      slip.WeekID,
-		AllGames:    allGames,
-		Games:       games,
+		AllGames:    picks.WeekGames,
+		Games:       picks.Games,
 		Roster:      roster,
 		HomeBook:    homeBook,
-		Mine:        mine,
+		Mine:        picks.Mine,
 		Now:         now,
 		WithSignals: slip.Status == db.SlipOpen,
 	})
@@ -812,9 +794,9 @@ func (h *slipHandlers) pickSlateData(
 	rows := loaded.Rows
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
-		insights = gameCardInsightsByGame(games, rows, loaded.Games)
+		insights = gameCardInsightsByGame(picks.Games, rows, loaded.Games)
 	}
-	slate := buildPickSlate(slip, board.BuildSlate(games, rows, roster, q), rows, homeBook, q, insights)
+	slate := buildPickSlate(slip, board.BuildSlate(picks.Games, rows, roster, q), rows, homeBook, q, insights)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return slate, nil
 }
@@ -829,6 +811,8 @@ func (h *slipHandlers) pickDetailData(
 	if q.GameID == "" {
 		return PickDetailView{}, false, nil
 	}
+	user, homeBook, q := h.pickViewer(ctx, q)
+	now := q.Now
 	dbStart := time.Now()
 	game, err := h.deps.Store.GameByID(ctx, q.GameID)
 	if errors.Is(err, db.ErrGameNotFound) {
@@ -841,36 +825,22 @@ func (h *slipHandlers) pickDetailData(
 		return PickDetailView{}, false, nil
 	}
 
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
+	picks, err := slips.LoadPicks(ctx, h.deps.Store, slip, user.ID, now, slips.GamesWithLegs)
 	if err != nil {
 		return PickDetailView{}, false, err
 	}
-	var signalGames []db.Game
-	if slip.Mode.IsVersus() || (slip.Status == db.SlipOpen && len(legs) > 0) {
-		// Slip legs live in other games too, so fit ranking needs every
-		// slip game and their players, not just the open detail's game.
-		// Versus slips also need scoped games to evaluate kickoff reveal.
-		if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
-			signalGames = slips.FilterGamesForSlip(weekGames, slip)
-		}
-	}
 	AddDBTiming(ctx, time.Since(dbStart))
-
-	user, homeBook, q := h.pickViewer(ctx, q)
-	mine := legsForUser(legs, user.ID)
-	now := q.Now
-	visibleLegs := slips.VisibleLegsForViewer(slip, legs, signalGames, user.ID, now)
 
 	boardStart := time.Now()
 	loaded, err := h.deps.Board.LoadGame(ctx, board.GameRequest{
 		Game:        &game,
 		HomeBook:    homeBook,
-		Mine:        mine,
+		Mine:        picks.Mine,
 		Now:         now,
 		IncludeAlts: q.GroupBy != board.GroupByGrade,
 		WithSignals: slip.Status == db.SlipOpen,
-		SignalGames: signalGames,
-		SlipLegs:    visibleLegs,
+		SignalGames: picks.Games,
+		SlipLegs:    picks.Visible,
 	})
 	if err != nil {
 		return PickDetailView{}, false, err
@@ -882,10 +852,10 @@ func (h *slipHandlers) pickDetailData(
 		return PickDetailView{}, false, nil
 	}
 
-	remainingSlots := max(slip.LegsPerMember-len(mine), 0)
+	remainingSlots := max(slip.LegsPerMember-len(picks.Mine), 0)
 	atLimit := remainingSlots == 0
 	detail := h.buildPickDetail(
-		ctx, slip, game, openCards[0], rows, visibleLegs, q, now,
+		ctx, slip, game, openCards[0], rows, picks.Visible, q, now,
 		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook, hideIneligible,
 	)
 	return detail, true, nil
@@ -1578,31 +1548,25 @@ func kickoffFallback(kickoff time.Time) string {
 
 // pickDockData loads the dock and tray for a request.
 func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDockView, error) {
+	user, homeBook, q := h.pickViewer(ctx, board.Query{})
+	now := q.Now
 	dbStart := time.Now()
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-	if err != nil {
-		AddDBTiming(ctx, time.Since(dbStart))
-		return PickDockView{}, err
-	}
-	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+	view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return PickDockView{}, err
 	}
-	games := slips.FilterGamesForSlip(allGames, slip)
-	user, homeBook, q := h.pickViewer(ctx, board.Query{})
-	mine := legsForUser(legs, user.ID)
 
 	var boardRows []board.Row
-	if slip.Status == db.SlipOpen && len(mine) > 0 {
+	if slip.Status == db.SlipOpen && len(view.Mine) > 0 {
 		boardStart := time.Now()
 		loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
 			WeekID:   slip.WeekID,
-			AllGames: allGames,
-			Games:    games,
+			AllGames: view.WeekGames,
+			Games:    view.Games,
 			HomeBook: homeBook,
-			Mine:     mine,
-			Now:      q.Now,
+			Mine:     view.Mine,
+			Now:      now,
 		})
 		AddBoardTiming(ctx, time.Since(boardStart))
 		if err != nil {
@@ -1610,61 +1574,51 @@ func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDock
 		}
 		boardRows = loaded.Rows
 	}
-	return h.dockFrom(ctx, slip, legs, games, mine, boardRows, homeBook)
+	return h.dockFrom(ctx, view, boardRows, homeBook, now)
 }
 
 // dockFrom shapes the viewer's legs, their analyzer warnings, and the combined
 // price the dock shows.
 func (h *slipHandlers) dockFrom(
 	ctx context.Context,
-	slip db.Slip,
-	legs []db.Leg,
-	games []db.Game,
-	mine []db.Leg,
+	view slips.View,
 	boardRows []board.Row,
 	homeBook string,
+	now time.Time,
 ) (PickDockView, error) {
+	slip := view.Slip
 	dbStart := time.Now()
-	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
-	if err != nil {
-		AddDBTiming(ctx, time.Since(dbStart))
-		return PickDockView{}, err
-	}
-	names := make(map[int64]string, len(members))
-	for _, member := range members {
-		names[member.User.ID] = member.User.Name
-	}
+	names := memberStateNames(view.Members)
 	user, _ := h.user(ctx)
 	viewerID := user.ID
 
-	past, err := h.deps.Store.WeekPast(ctx, slip.WeekID, h.deps.now())
+	past, err := h.deps.Store.WeekPast(ctx, slip.WeekID, now)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return PickDockView{}, err
 	}
-	now := h.deps.now()
-	lockedGames := make(map[string]bool, len(games))
-	for _, game := range games {
+	lockedGames := make(map[string]bool, len(view.Games))
+	for _, game := range view.Games {
 		if !past && !now.Before(game.Kickoff) {
 			lockedGames[game.ID] = true
 		}
 	}
 
-	rowByLegID := make(map[int64]board.Row, len(mine))
+	rowByLegID := make(map[int64]board.Row, len(view.Mine))
 	for _, row := range boardRows {
 		if row.Picked != 0 {
 			rowByLegID[row.Picked] = row
 		}
 	}
 
-	view := PickDockView{
+	dock := PickDockView{
 		SlipID:       slip.ID,
-		Picked:       len(mine),
+		Picked:       len(view.Mine),
 		Limit:        slip.LegsPerMember,
-		VersusTicket: buildVersusTicketChance(slip, mine),
+		VersusTicket: buildVersusTicketChance(slip, view.Mine),
 	}
-	combinedLegs := make([]parlay.Leg, 0, len(mine))
-	for _, leg := range mine {
+	combinedLegs := make([]parlay.Leg, 0, len(view.Mine))
+	for _, leg := range view.Mine {
 		locked := false
 		if leg.GameID != nil && lockedGames[*leg.GameID] {
 			locked = true
@@ -1688,62 +1642,61 @@ func (h *slipHandlers) dockFrom(
 				}
 			}
 		}
-		view.Legs = append(view.Legs, trayLeg)
+		dock.Legs = append(dock.Legs, trayLeg)
 		combinedLegs = append(combinedLegs, parlay.Leg{
 			Decimal: parlay.AmericanToDecimal(leg.Odds),
 			Result:  leg.Result,
 		})
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
-	view.Combined = fmt.Sprintf("%.2fx", combined)
-	view.CombinedAmerican = formatOdds(parlay.DecimalToAmerican(combined))
-	view.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
-	view.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
+	dock.Combined = fmt.Sprintf("%.2fx", combined)
+	dock.CombinedAmerican = formatOdds(parlay.DecimalToAmerican(combined))
+	dock.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
+	dock.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
 
 	// On Co-Op slips, review every member's legs because the ticket is shared.
-	// On unrevealed Versus slips, scope strictly to VisibleLegsForViewer so
+	// On unrevealed Versus slips, the view holds only the viewer's legs so
 	// opponent picks never leak through analyzer findings.
-	visibleLegs := slips.VisibleLegsForViewer(slip, legs, games, viewerID, now)
+	visibleLegs := view.Visible
 	sigStart := time.Now()
-	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, visibleLegs, names)
+	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, view.Games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
 	review := reviewForOwner(
 		newSlipReviewView(reviewed.Review, visibleLegs, names),
 		viewerID,
 	)
-	view.Review = review
-	for i := range view.Legs {
-		legID := view.Legs[i].ID
-		view.Legs[i].Review = review.Legs[legID]
-		view.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
+	dock.Review = review
+	for i := range dock.Legs {
+		legID := dock.Legs[i].ID
+		dock.Legs[i].Review = review.Legs[legID]
+		dock.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
 	}
 
-	breakdown := reviewed.ForViewer(mine).ChanceBreakdown()
+	breakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
 	AddBoardTiming(ctx, time.Since(boardStart))
-	view.Breakdown = newSlipCompoundingView(breakdown)
+	dock.Breakdown = newSlipCompoundingView(breakdown)
 
 	fairProbByID := make(map[int64]float64, len(breakdown.Steps))
 	for _, step := range breakdown.Steps {
 		fairProbByID[step.LegID] = step.LegProb
 	}
-	for i := range view.Legs {
-		view.Legs[i].FairProb = fairProbByID[view.Legs[i].ID]
+	for i := range dock.Legs {
+		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
 
-	next := slips.NextStep(slip, members, legs, games, viewerID, now)
-	view.ActionHref = fmt.Sprintf("/slips/%d", slip.ID)
-	switch next.Step {
+	dock.ActionHref = fmt.Sprintf("/slips/%d", slip.ID)
+	switch view.Next.Step {
 	case slips.StepFinalize:
-		view.ActionLabel = "Review & finalize"
+		dock.ActionLabel = "Review & finalize"
 	case slips.StepReady:
-		view.ActionLabel = "Ready up · Back to slip"
+		dock.ActionLabel = "Ready up · Back to slip"
 	case slips.StepWaiting:
-		view.ActionLabel = "Back to slip"
+		dock.ActionLabel = "Back to slip"
 	default:
-		view.ActionLabel = "Done"
+		dock.ActionLabel = "Done"
 	}
-	return view, nil
+	return dock, nil
 }
 
 func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {
@@ -2186,21 +2139,16 @@ func (h *slipHandlers) pickPairRow(
 	if gameID == "" {
 		return fallback()
 	}
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
+	user, homeBook, q := h.pickViewer(ctx, board.Query{})
+	now := q.Now
+	picks, err := slips.LoadPicks(ctx, h.deps.Store, slip, user.ID, now, slips.GamesForReveal)
 	if err != nil {
 		return fallback()
 	}
-	user, _ := h.user(ctx)
-	homeBook := ""
-	if user.HomeBook != nil {
-		homeBook = *user.HomeBook
-	}
-	mine := legsForUser(legs, user.ID)
-	now := h.deps.now()
 	loaded, err := h.deps.Board.LoadGame(ctx, board.GameRequest{
 		GameID:      gameID,
 		HomeBook:    homeBook,
-		Mine:        mine,
+		Mine:        picks.Mine,
 		Now:         now,
 		IncludeAlts: true,
 		WithSignals: slip.Status == db.SlipOpen,
@@ -2212,19 +2160,12 @@ func (h *slipHandlers) pickPairRow(
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
 		playerIDs = []string{*leg.PlayerID}
 	}
-	var signalGames []db.Game
-	if slip.Mode.IsVersus() {
-		if weekGames, weekErr := h.deps.Store.GamesForWeek(ctx, slip.WeekID); weekErr == nil {
-			signalGames = slips.FilterGamesForSlip(weekGames, slip)
-		}
-	}
-	visibleLegs := slips.VisibleLegsForViewer(slip, legs, signalGames, user.ID, now)
-	signals := h.boardSignalsForGame(ctx, slip.WeekID, loaded.Game, visibleLegs, playerIDs)
+	signals := h.boardSignalsForGame(ctx, slip.WeekID, loaded.Game, picks.Visible, playerIDs)
 	if group, ok := board.LineGroupForLeg(loaded.Game, loaded.Rows, leg, signals); ok {
 		groupView := pickLineGroupView(
 			slip.ID,
 			group,
-			len(mine) >= slip.LegsPerMember,
+			len(picks.Mine) >= slip.LegsPerMember,
 			board.Query{},
 			isPlayerMarket(group.Market),
 			slip.Status == db.SlipOpen,
