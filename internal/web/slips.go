@@ -2101,6 +2101,7 @@ func (h *slipHandlers) siblingSlips(
 	ctx context.Context,
 	current slips.View,
 	viewerID int64,
+	now time.Time,
 ) ([]SiblingSlipView, error) {
 	slip := current.Slip
 	groupSlips, err := h.deps.Store.SlipsForWeek(ctx, slip.GroupID, slip.WeekID)
@@ -2111,28 +2112,40 @@ func (h *slipHandlers) siblingSlips(
 		return nil, nil
 	}
 
+	others := make([]db.Slip, 0, len(groupSlips)-1)
+	for _, other := range groupSlips {
+		if other.ID != slip.ID {
+			others = append(others, other)
+		}
+	}
+	viewsByID := map[int64]slips.View{slip.ID: current}
+	if len(others) > 0 {
+		dbStart := time.Now()
+		otherViews, err := slips.LoadViews(
+			ctx,
+			h.deps.Store,
+			others,
+			viewerID,
+			now,
+			map[int64][]db.Game{slip.WeekID: current.WeekGames},
+		)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err != nil {
+			return nil, err
+		}
+		for _, view := range otherViews {
+			viewsByID[view.Slip.ID] = view
+		}
+	}
+
 	views := make([]SiblingSlipView, 0, len(groupSlips))
 	for _, other := range groupSlips {
-		otherMembers := current.Members
-		otherLegCount := current.LegCount
-		if other.ID != slip.ID {
-			m, err := h.deps.Store.SlipMembers(ctx, other.ID)
-			if err != nil {
-				return nil, err
-			}
-			l, err := h.deps.Store.LegsForSlip(ctx, other.ID)
-			if err != nil {
-				return nil, err
-			}
-			otherMembers = slipMemberStates(m, l, other)
-			otherLegCount = len(l)
-		}
-
+		view := viewsByID[other.ID]
 		views = append(views, SiblingSlipView{
 			ID:      other.ID,
 			Name:    other.Name,
 			Current: other.ID == slip.ID,
-			Summary: siblingSummary(other, otherMembers, otherLegCount, viewerID),
+			Summary: siblingSummary(other, view.Members, view.LegCount, viewerID),
 		})
 	}
 	return views, nil
@@ -2584,7 +2597,7 @@ func (h *slipHandlers) loadSlipPageExtras(
 		filteredEntries = filterVersusActivity(entries, loaded.Members, viewerID)
 	}
 	extraStart := time.Now()
-	siblings, err := h.siblingSlips(ctx, loaded, viewerID)
+	siblings, err := h.siblingSlips(ctx, loaded, viewerID, now)
 	if err != nil {
 		return slipPageExtras{}, err
 	}

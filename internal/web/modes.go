@@ -246,25 +246,6 @@ func applyVersusMemberState(
 	return viewerReady, viewerCanReady, viewerLegCount
 }
 
-// slipMemberStates builds MemberState from a slip's raw members and legs for
-// the remaining loaders that have not moved to LoadViews yet.
-func slipMemberStates(members []db.SlipMember, legs []db.Leg, slip db.Slip) []slips.MemberState {
-	legsByUser := make(map[int64][]db.Leg, len(members))
-	for _, leg := range legs {
-		legsByUser[leg.UserID] = append(legsByUser[leg.UserID], leg)
-	}
-	states := make([]slips.MemberState, len(members))
-	for i, member := range members {
-		mLegs := legsByUser[member.User.ID]
-		states[i] = slips.MemberState{
-			SlipMember: member,
-			LegCount:   len(mLegs),
-			EntryValid: slips.IsVersusEntryValid(slip, mLegs),
-		}
-	}
-	return states
-}
-
 func slipRevealTime(slip db.Slip, games []db.Game) (iso, label string) {
 	if !slip.Mode.IsVersus() {
 		return "", ""

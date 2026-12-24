@@ -1154,7 +1154,7 @@ func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetA
 		return nil
 	}
 	now := h.deps.now()
-	views := make([]BetAddSlipView, 0, len(weekSlips))
+	candidates := make([]db.Slip, 0, len(weekSlips))
 	for _, slip := range weekSlips {
 		if slip.Status != db.SlipOpen {
 			continue
@@ -1162,34 +1162,35 @@ func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetA
 		if len(slips.FilterGamesForSlip([]db.Game{game}, slip)) == 0 {
 			continue
 		}
-		dbStart = time.Now()
-		members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
-		AddDBTiming(ctx, time.Since(dbStart))
-		if err != nil {
-			continue
-		}
-		dbStart = time.Now()
-		legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-		AddDBTiming(ctx, time.Since(dbStart))
-		if err != nil {
-			continue
-		}
+		candidates = append(candidates, slip)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	dbStart = time.Now()
+	loaded, err := slips.LoadViews(
+		ctx,
+		h.deps.Store,
+		candidates,
+		user.ID,
+		now,
+		map[int64][]db.Game{game.WeekID: weekGames},
+	)
+	AddDBTiming(ctx, time.Since(dbStart))
+	if err != nil {
+		return nil
+	}
+	views := make([]BetAddSlipView, 0, len(loaded))
+	for _, view := range loaded {
 		// A Versus slip closes at its first kickoff, which may be another game.
-		next := slips.NextStep(slip, members, legs, weekGames, user.ID, now)
-		if next.Step != slips.StepPick {
+		if view.Next.Step != slips.StepPick {
 			continue
-		}
-		picked := 0
-		for _, leg := range legs {
-			if leg.UserID == user.ID {
-				picked++
-			}
 		}
 		views = append(views, BetAddSlipView{
-			SlipID:   slip.ID,
-			SlipName: slip.Name,
-			PostURL:  fmt.Sprintf("/slips/%d/legs", slip.ID),
-			Summary:  fmt.Sprintf("%d/%d picked", picked, slip.LegsPerMember),
+			SlipID:   view.Slip.ID,
+			SlipName: view.Slip.Name,
+			PostURL:  fmt.Sprintf("/slips/%d/legs", view.Slip.ID),
+			Summary:  fmt.Sprintf("%d/%d picked", len(view.Mine), view.Slip.LegsPerMember),
 		})
 	}
 	return views

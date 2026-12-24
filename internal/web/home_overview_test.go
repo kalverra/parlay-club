@@ -12,6 +12,33 @@ import (
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
+func overviewSlipView(
+	slip db.Slip,
+	members []db.SlipMember,
+	legs []db.Leg,
+	next slips.Next,
+) slips.View {
+	counts := make(map[int64]int, len(members))
+	for _, leg := range legs {
+		counts[leg.UserID]++
+	}
+	states := make([]slips.MemberState, len(members))
+	for i, member := range members {
+		states[i] = slips.MemberState{
+			SlipMember: member,
+			LegCount:   counts[member.User.ID],
+			EntryValid: true,
+		}
+	}
+	return slips.View{
+		Slip:     slip,
+		Visible:  legs,
+		LegCount: len(legs),
+		Members:  states,
+		Next:     next,
+	}
+}
+
 func TestBuildHomePagePartitionsCards(t *testing.T) {
 	t.Parallel()
 
@@ -184,21 +211,28 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 			},
 			WeekSlips: []groupOverviewSlip{
 				{
-					Slip: exportSlip,
+					View: overviewSlipView(
+						exportSlip,
+						[]db.SlipMember{
+							{User: ada, PlacedAt: &lockedAt},
+							{User: ben, PlacedAt: &lockedAt},
+						},
+						[]db.Leg{{ID: 1, SlipID: 101, UserID: ada.ID}, {ID: 2, SlipID: 101, UserID: ben.ID}},
+						slips.Next{Step: slips.StepExport},
+					),
 					Week: week9,
-					Members: []db.SlipMember{
-						{User: ada, PlacedAt: &lockedAt},
-						{User: ben, PlacedAt: &lockedAt},
-					},
-					Legs: []db.Leg{{ID: 1, SlipID: 101, UserID: ada.ID}, {ID: 2, SlipID: 101, UserID: ben.ID}},
 				},
 				{
-					Slip: pickSlip,
+					View: overviewSlipView(
+						pickSlip,
+						[]db.SlipMember{
+							{User: ada},
+							{User: ben},
+						},
+						nil,
+						slips.Next{Step: slips.StepPick, Need: 2},
+					),
 					Week: week9,
-					Members: []db.SlipMember{
-						{User: ada},
-						{User: ben},
-					},
 				},
 			},
 			RecentSlips: []db.RecentSlipRow{
@@ -265,23 +299,26 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 			},
 			WeekSlips: []groupOverviewSlip{
 				{
-					Slip:    liveSlip,
-					Week:    week9,
-					Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
-					Legs: []db.Leg{
-						{
-							ID:         1,
-							SlipID:     201,
-							UserID:     ada.ID,
-							GameID:     new("g-live"),
-							MarketType: "SPREAD",
-							Team:       new("BUF"),
-							Side:       new("TEAM"),
-							Line:       new(-3.5),
-							Odds:       -110,
-							Result:     parlay.Pending,
+					View: overviewSlipView(
+						liveSlip,
+						[]db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
+						[]db.Leg{
+							{
+								ID:         1,
+								SlipID:     201,
+								UserID:     ada.ID,
+								GameID:     new("g-live"),
+								MarketType: "SPREAD",
+								Team:       new("BUF"),
+								Side:       new("TEAM"),
+								Line:       new(-3.5),
+								Odds:       -110,
+								Result:     parlay.Pending,
+							},
 						},
-					},
+						slips.Next{Step: slips.StepLive},
+					),
+					Week: week9,
 				},
 			},
 			RecentSlips: []db.RecentSlipRow{{Slip: liveSlip, Week: week9}},
@@ -327,20 +364,34 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 			},
 			WeekSlips: []groupOverviewSlip{
 				{
-					Slip:    pickSlip,
-					Week:    week9,
-					Members: []db.SlipMember{{User: ada}},
+					View: overviewSlipView(
+						pickSlip,
+						[]db.SlipMember{{User: ada}},
+						nil,
+						slips.Next{Step: slips.StepPick, Need: 1},
+					),
+					Week: week9,
 				},
 				{
-					Slip:    liveSlip,
-					Week:    week9,
-					Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
-					Legs: []db.Leg{
-						{
-							ID: 1, SlipID: 202, UserID: ada.ID, GameID: new("g-live"),
-							MarketType: "ML", Team: new("BUF"), Side: new("TEAM"), Odds: -110, Result: parlay.Pending,
+					View: overviewSlipView(
+						liveSlip,
+						[]db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
+						[]db.Leg{
+							{
+								ID:         1,
+								SlipID:     202,
+								UserID:     ada.ID,
+								GameID:     new("g-live"),
+								MarketType: "ML",
+								Team:       new("BUF"),
+								Side:       new("TEAM"),
+								Odds:       -110,
+								Result:     parlay.Pending,
+							},
 						},
-					},
+						slips.Next{Step: slips.StepLive},
+					),
+					Week: week9,
 				},
 			},
 			ViewerID: ada.ID,
@@ -384,8 +435,24 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 				{ID: "g-thu", Kickoff: thuPast, Status: db.GameFinal},
 			},
 			WeekSlips: []groupOverviewSlip{
-				{Slip: closedSlip, Week: week9, Members: []db.SlipMember{{User: ada}}},
-				{Slip: graded3, Week: week9, Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}}},
+				{
+					View: overviewSlipView(
+						closedSlip,
+						[]db.SlipMember{{User: ada}},
+						nil,
+						slips.Next{Step: slips.StepClosed},
+					),
+					Week: week9,
+				},
+				{
+					View: overviewSlipView(
+						graded3,
+						[]db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
+						nil,
+						slips.Next{Step: slips.StepDone},
+					),
+					Week: week9,
+				},
 			},
 			RecentSlips: []db.RecentSlipRow{
 				{Slip: graded3, Week: week9},
@@ -506,10 +573,13 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 			WeekGames:  liveGames,
 			WeekSlips: []groupOverviewSlip{
 				{
-					Slip:    liveSlip,
-					Week:    week10,
-					Members: []db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
-					Legs:    legs,
+					View: overviewSlipView(
+						liveSlip,
+						[]db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
+						legs,
+						slips.Next{Step: slips.StepLive},
+					),
+					Week: week10,
 				},
 			},
 			ViewerID: ada.ID,

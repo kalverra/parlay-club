@@ -158,16 +158,10 @@ func collectSlipAndWeekIDs(rows []db.UserSlipRow) (slipIDs, weekIDs []int64) {
 
 type liveSlipPrep struct {
 	row         db.UserSlipRow
-	members     []db.SlipMember
-	legs        []db.Leg
-	visibleLegs []db.Leg
-	weekGames   []db.Game
-	slipGames   []db.Game
+	view        slips.View
 	weekLbl     string
 	displayMode slips.DisplayMode
 	rules       string
-	revealed    bool
-	liveMode    bool
 }
 
 func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user db.User) (LivePage, error) {
@@ -186,12 +180,6 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	}
 
 	slipIDs, weekIDs := collectSlipAndWeekIDs(rows)
-	dbStart = time.Now()
-	legsBySlip, err := h.deps.Store.LegsForSlips(ctx, slipIDs)
-	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
-		return LivePage{}, err
-	}
 	dbStart = time.Now()
 	allWeekGames, err := h.deps.Store.GamesForWeeks(ctx, weekIDs)
 	AddDBTiming(ctx, time.Since(dbStart))
@@ -220,42 +208,32 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	}
 
 	now := h.deps.now()
+	slipList := make([]db.Slip, len(rows))
+	for i := range rows {
+		slipList[i] = rows[i].Slip
+	}
+	dbStart = time.Now()
+	views, err := slips.LoadViews(ctx, h.deps.Store, slipList, user.ID, now, gamesByWeek)
+	AddDBTiming(ctx, time.Since(dbStart))
+	if err != nil {
+		return LivePage{}, err
+	}
+
 	preps := make([]liveSlipPrep, 0, len(rows))
 	allVisibleLegs := make([]db.Leg, 0)
-	for _, row := range rows {
+	for i, row := range rows {
 		slip := row.Slip
-		dbStart = time.Now()
-		members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
-		AddDBTiming(ctx, time.Since(dbStart))
-		if err != nil {
-			return LivePage{}, err
+		view := views[i]
+		displayMode, rules := slipModePresentation(slip, row.GroupMemberCount, len(view.Members))
+		if view.Revealed && view.LiveMode {
+			allVisibleLegs = append(allVisibleLegs, view.Visible...)
 		}
-		legs := legsBySlip[slip.ID]
-		weekGames := gamesByWeek[slip.WeekID]
-		slipGames := slips.FilterGamesForSlip(weekGames, slip)
-		displayMode, rules := slipModePresentation(slip, row.GroupMemberCount, len(members))
-		revealed := !slip.Mode.IsVersus() || slips.IsVersusRevealed(slip, weekGames, now)
-		next := slips.NextStep(slip, members, legs, slipGames, user.ID, now)
-		liveMode := slips.LiveMode(slip, members, legs, slipGames, weekGames, next, true, now)
-
-		var visibleLegs []db.Leg
-		if revealed && liveMode {
-			visibleLegs = legs
-			allVisibleLegs = append(allVisibleLegs, visibleLegs...)
-		}
-
 		preps = append(preps, liveSlipPrep{
 			row:         row,
-			members:     members,
-			legs:        legs,
-			visibleLegs: visibleLegs,
-			weekGames:   weekGames,
-			slipGames:   slipGames,
+			view:        view,
 			weekLbl:     weekLabels[slip.WeekID],
 			displayMode: displayMode,
 			rules:       rules,
-			revealed:    revealed,
-			liveMode:    liveMode,
 		})
 	}
 
@@ -275,21 +253,21 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	var earliestKickoff time.Time
 	for _, prep := range preps {
 		slip := prep.row.Slip
-		if prep.liveMode && prep.revealed {
+		if prep.view.LiveMode && prep.view.Revealed {
 			card, err := h.buildLiveSlipCard(
 				ctx, sh, prep, user.ID, media, snapshotsBySlip[slip.ID], fairByWeek[slip.WeekID], now,
 			)
 			if err != nil {
 				return LivePage{}, err
 			}
-			hasLiveBySlip[card.ID] = slipHasLiveGame(prep.visibleLegs, prep.weekGames)
+			hasLiveBySlip[card.ID] = slipHasLiveGame(prep.view.Visible, prep.view.WeekGames)
 			out.LiveSlips = append(out.LiveSlips, card)
 			continue
 		}
 		if slip.Status == db.SlipGraded {
 			continue
 		}
-		if slip.Mode.IsVersus() && !prep.revealed {
+		if slip.Mode.IsVersus() && !prep.view.Revealed {
 			card, kickoff := buildUpcomingVersusCard(prep, now)
 			out.Upcoming = append(out.Upcoming, card)
 			earliestKickoff = earlierFutureKickoff(earliestKickoff, kickoff, now)
@@ -333,7 +311,7 @@ func (h *liveHandlers) fairResolversByWeek(
 	resolvers := make(map[int64]*analyzer.FairProbResolver)
 	for _, prep := range preps {
 		weekID := prep.row.Slip.WeekID
-		if !prep.liveMode || !prep.revealed || resolvers[weekID] != nil {
+		if !prep.view.LiveMode || !prep.view.Revealed || resolvers[weekID] != nil {
 			continue
 		}
 		dbStart := time.Now()
@@ -358,8 +336,11 @@ func (h *liveHandlers) buildLiveSlipCard(
 	now time.Time,
 ) (LiveSlipCard, error) {
 	slip := prep.row.Slip
-	names, owners, viewerIsMember := slipMemberIndex(prep.members, viewerID, true)
-	slipEval := progress.EvaluateSlipFromGames(prep.visibleLegs, prep.weekGames, fair.ForLegs(prep.visibleLegs))
+	members := slipMemberRows(prep.view.Members)
+	visibleLegs := prep.view.Visible
+	weekGames := prep.view.WeekGames
+	names, owners, viewerIsMember := slipMemberIndex(members, viewerID, true)
+	slipEval := progress.EvaluateSlipFromGames(visibleLegs, weekGames, fair.ForLegs(visibleLegs))
 
 	card := LiveSlipCard{
 		ID:             slip.ID,
@@ -378,7 +359,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 	if slip.Mode.IsVersus() {
 		legsByUser := legViews(
 			slip.ID,
-			prep.visibleLegs,
+			visibleLegs,
 			names,
 			owners,
 			nil,
@@ -394,22 +375,22 @@ func (h *liveHandlers) buildLiveSlipCard(
 			nil,
 			now,
 		)
-		memberViews := make([]SlipMemberView, len(prep.members))
-		for i, person := range prep.members {
+		memberViews := make([]SlipMemberView, len(prep.view.Members))
+		for i, person := range prep.view.Members {
 			memberViews[i] = SlipMemberView{
 				User:      owners[person.User.ID],
 				IsCurrent: person.User.ID == viewerID,
 				Legs:      legsByUser[person.User.ID],
 			}
 		}
-		applyVersusMemberState(slipMemberStates(prep.members, prep.visibleLegs, slip), memberViews)
+		applyVersusMemberState(prep.view.Members, memberViews)
 		board, updatedISO, updatedLabel, err := sh.buildVersusBoard(
 			ctx,
 			slip,
-			prep.members,
+			members,
 			memberViews,
-			prep.visibleLegs,
-			prep.weekGames,
+			visibleLegs,
+			weekGames,
 			media,
 			legsByUser,
 			slipEval.Legs,
@@ -435,12 +416,12 @@ func (h *liveHandlers) buildLiveSlipCard(
 		return card, nil
 	}
 
-	charts := progress.BuildSlipChartsFromSnapshots(prep.visibleLegs, slipEval, snapshots)
+	charts := progress.BuildSlipChartsFromSnapshots(visibleLegs, slipEval, snapshots)
 	liveView := slipLiveView(slipEval.Slip, true)
 	liveView.Chart = slipChartView(slipEval.Slip, charts.Chart)
 	legsByUser := legViews(
 		slip.ID,
-		prep.visibleLegs,
+		visibleLegs,
 		names,
 		owners,
 		nil,
@@ -458,8 +439,8 @@ func (h *liveHandlers) buildLiveSlipCard(
 	)
 	liveGames, updatedISO, updatedLabel, err := sh.slipLiveGames(
 		ctx,
-		prep.visibleLegs,
-		prep.weekGames,
+		visibleLegs,
+		weekGames,
 		media,
 		legsByUser,
 		slipEval.Legs,
@@ -477,18 +458,18 @@ func (h *liveHandlers) buildLiveSlipCard(
 func buildUpcomingVersusCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard, time.Time) {
 	slip := prep.row.Slip
 	readyCount := 0
-	for _, m := range prep.members {
+	for _, m := range prep.view.Members {
 		if m.ReadyAt != nil {
 			readyCount++
 		}
 	}
-	revealAt, ok := slips.RevealTime(slip, prep.weekGames)
+	revealAt, ok := slips.RevealTime(slip, prep.view.WeekGames)
 	var kickoffISO, kickoffLabel string
 	if ok {
 		kickoffISO = revealAt.UTC().Format(time.RFC3339)
 		kickoffLabel = revealAt.UTC().Format("Mon 3:04 PM") + " UTC"
 	} else {
-		revealAt = nextKickoffTime(prep.slipGames, now)
+		revealAt = nextKickoffTime(prep.view.Games, now)
 		if !revealAt.IsZero() {
 			kickoffISO = revealAt.UTC().Format(time.RFC3339)
 			kickoffLabel = revealAt.UTC().Format("Mon 3:04 PM") + " UTC"
@@ -504,7 +485,7 @@ func buildUpcomingVersusCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 		IsVersus:     true,
 		PreReveal:    true,
 		RulesSummary: prep.rules,
-		MemberCount:  len(prep.members),
+		MemberCount:  len(prep.view.Members),
 		ReadyCount:   readyCount,
 		KickoffISO:   kickoffISO,
 		KickoffLabel: kickoffLabel,
@@ -513,7 +494,7 @@ func buildUpcomingVersusCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 
 func buildUpcomingLockedCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard, time.Time) {
 	slip := prep.row.Slip
-	kickoff := earliestLegKickoff(prep.legs, prep.weekGames, now)
+	kickoff := earliestLegKickoff(prep.view.Visible, prep.view.WeekGames, now)
 	var kickoffISO, kickoffLabel string
 	if !kickoff.IsZero() {
 		kickoffISO = kickoff.UTC().Format(time.RFC3339)
@@ -528,7 +509,7 @@ func buildUpcomingLockedCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 		Mode:         modePresentation(prep.displayMode),
 		IsVersus:     false,
 		PreReveal:    false,
-		LegCount:     len(prep.legs),
+		LegCount:     prep.view.LegCount,
 		KickoffISO:   kickoffISO,
 		KickoffLabel: kickoffLabel,
 	}, kickoff
