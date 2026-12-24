@@ -152,6 +152,20 @@ def fmt(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True)
 
 
+def is_default(value, key=""):
+    if isinstance(value, bool):
+        return value is False
+    if isinstance(value, (int, float)):
+        return value == 0
+    if isinstance(value, str):
+        return value == "" or (key == "valueType" and value == "STRING")
+    if isinstance(value, list):
+        return len(value) == 0
+    if isinstance(value, dict):
+        return all(is_default(child, name) for name, child in value.items())
+    return False
+
+
 def diffs(expected, live, path=""):
     out = []
     if isinstance(expected, dict):
@@ -160,7 +174,8 @@ def diffs(expected, live, path=""):
         for key in expected:
             child = f"{path}.{key}" if path else key
             if key not in live:
-                out.append((child, expected[key], "<missing>"))
+                if not is_default(expected[key], key):
+                    out.append((child, expected[key], "<missing>"))
             else:
                 out.extend(diffs(expected[key], live[key], child))
     elif isinstance(expected, list):
@@ -343,7 +358,7 @@ else
 fi
 
 say "Applying Cloud Monitoring dashboard from $DASHBOARD_FILE"
-DASHBOARD_DISPLAY_NAME=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["displayName"])' "$DASHBOARD_FILE")
+DASHBOARD_DISPLAY_NAME=$(json_field "$DASHBOARD_FILE" displayName)
 EXISTING_DASHBOARD=$(gcloud monitoring dashboards list \
 	--project="$PROJECT_ID" \
 	--filter="displayName=\"${DASHBOARD_DISPLAY_NAME}\"" \

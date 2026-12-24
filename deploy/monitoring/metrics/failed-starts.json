@@ -1,6 +1,6 @@
 {
   "name": "parlay_failed_starts",
-  "description": "Count of Cloud Run containers that exited with status 1 during startup",
+  "description": "Count of Cloud Run containers that had a failed start or a crash, such as a lost writer lease",
   "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"${SERVICE}\" AND textPayload:\"Container called exit(1)\"",
   "metricDescriptor": {
     "metricKind": "DELTA",

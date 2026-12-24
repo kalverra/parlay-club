@@ -66,9 +66,36 @@ def print_value(item, fmt, default_field=""):
         print(json.dumps(item, ensure_ascii=False))
 
 
+def is_default(value, key=""):
+    if isinstance(value, bool):
+        return value is False
+    if isinstance(value, (int, float)):
+        return value == 0
+    if isinstance(value, str):
+        return value == "" or (key == "valueType" and value == "STRING")
+    if isinstance(value, list):
+        return len(value) == 0
+    if isinstance(value, dict):
+        return all(is_default(child, name) for name, child in value.items())
+    return False
+
+
+def strip_defaults(value, key=""):
+    if isinstance(value, dict):
+        cleaned = {}
+        for name, child in value.items():
+            child = strip_defaults(child, name)
+            if not is_default(child, name):
+                cleaned[name] = child
+        return cleaned
+    if isinstance(value, list):
+        return [strip_defaults(child) for child in value]
+    return value
+
+
 def load_config(path):
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        return strip_defaults(json.load(f))
 
 
 if args[:2] == ["services", "enable"]:

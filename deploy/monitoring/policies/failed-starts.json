@@ -3,7 +3,7 @@
   "combiner": "OR",
   "enabled": true,
   "documentation": {
-    "content": "Means: a Cloud Run container exited with status 1 during startup.\nLook: the revision's startup logs for the error before the exit and the failed starts chart on the Is it up? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "content": "Means: a Cloud Run container had a failed start or a crash, such as a lost writer lease.\nLook: the revision's logs for the error before the exit, whether at startup or a crash such as a lost writer lease, and the failed starts chart on the Is it up? dashboard section.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
     "mimeType": "text/markdown"
   },
   "alertStrategy": {

@@ -195,6 +195,22 @@ func TestApplyScriptCheckReportsNoDriftAndNeverWrites(t *testing.T) {
 	script := applyScript(t)
 	f.apply(t, script)
 
+	state := f.readState()
+	storedMetrics := make(map[string]bool)
+	for _, metric := range state.Metrics {
+		storedMetrics[metric["name"].(string)] = true
+	}
+	for path, metric := range readDefinitions[logMetric](t, "metrics/*.json") {
+		assert.True(t, storedMetrics[metric.Name], "metric %s (%s) was not applied", metric.Name, path)
+	}
+	storedPolicies := make(map[string]bool)
+	for _, policy := range state.Policies {
+		storedPolicies[policy["displayName"].(string)] = true
+	}
+	for path, policy := range readDefinitions[alertPolicy](t, "policies/*.json") {
+		assert.True(t, storedPolicies[policy.DisplayName], "policy %s (%s) was not applied", policy.DisplayName, path)
+	}
+
 	f.clearLog()
 	out, code := f.run(t, script, "--check", "test-project", "alerts@example.com")
 	require.Equal(t, 0, code, out)
@@ -247,6 +263,38 @@ func TestApplyScriptCheckReportsChangedThreshold(t *testing.T) {
 			threshold, ok := condition["conditionThreshold"].(map[string]any)
 			require.True(t, ok)
 			threshold["thresholdValue"] = 1.0
+		}
+	})
+
+	f.clearLog()
+	out, code := f.run(t, script, "--check", "test-project", "alerts@example.com")
+	require.Equal(t, 1, code, out)
+	assert.Contains(t, out, "changed policy")
+	assert.Contains(t, out, "Parlay Club — HTTP 429s")
+	assert.Contains(t, out, "thresholdValue")
+	assertNoWriteCommands(t, f.log())
+}
+
+func TestApplyScriptCheckReportsMissingNonzeroThreshold(t *testing.T) {
+	t.Parallel()
+
+	f := newFakeGcloud(t)
+	script := applyScript(t)
+	f.apply(t, script)
+
+	f.mutateState(func(state *fakeGcloudState) {
+		for _, policy := range state.Policies {
+			if policy["displayName"] != "Parlay Club — HTTP 429s" {
+				continue
+			}
+			conditions, ok := policy["conditions"].([]any)
+			require.True(t, ok)
+			require.Len(t, conditions, 1)
+			condition, ok := conditions[0].(map[string]any)
+			require.True(t, ok)
+			threshold, ok := condition["conditionThreshold"].(map[string]any)
+			require.True(t, ok)
+			delete(threshold, "thresholdValue")
 		}
 	})
 

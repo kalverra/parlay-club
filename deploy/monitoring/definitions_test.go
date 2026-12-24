@@ -113,12 +113,13 @@ func TestAlertPolicyCountsMatchReplayTable(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name        string
-		path        string
-		displayName string
-		metricType  string
-		alignment   string
-		threshold   float64
+		name           string
+		path           string
+		displayName    string
+		metricType     string
+		filterFragment string
+		alignment      string
+		threshold      float64
 	}{
 		{
 			name:        "slow requests",
@@ -129,20 +130,22 @@ func TestAlertPolicyCountsMatchReplayTable(t *testing.T) {
 			threshold:   2,
 		},
 		{
-			name:        "HTTP 429s",
-			path:        http429PolicyPath,
-			displayName: "Parlay Club — HTTP 429s",
-			metricType:  "run.googleapis.com/request_count",
-			alignment:   "300s",
-			threshold:   2,
+			name:           "HTTP 429s",
+			path:           http429PolicyPath,
+			displayName:    "Parlay Club — HTTP 429s",
+			metricType:     "run.googleapis.com/request_count",
+			filterFragment: `metric.label.response_code="429"`,
+			alignment:      "300s",
+			threshold:      2,
 		},
 		{
-			name:        "5xx",
-			path:        "policies/5xx.json",
-			displayName: "Parlay Club — 5xx >= 3 in 5m",
-			metricType:  "run.googleapis.com/request_count",
-			alignment:   "300s",
-			threshold:   2,
+			name:           "5xx",
+			path:           "policies/5xx.json",
+			displayName:    "Parlay Club — 5xx >= 3 in 5m",
+			metricType:     "run.googleapis.com/request_count",
+			filterFragment: `metric.label.response_code_class="5xx"`,
+			alignment:      "300s",
+			threshold:      2,
 		},
 		{
 			name:        "failed starts",
@@ -196,6 +199,10 @@ func TestAlertPolicyCountsMatchReplayTable(t *testing.T) {
 			require.Len(t, policy.Conditions, 1)
 			cond := policy.Conditions[0].ConditionThreshold
 			assert.Contains(t, cond.Filter, `metric.type="`+tc.metricType+`"`)
+			if tc.filterFragment != "" {
+				assert.Contains(t, cond.Filter, tc.filterFragment)
+				assert.Contains(t, cond.Filter, `resource.label.service_name="${SERVICE}"`)
+			}
 			require.Len(t, cond.Aggregations, 1)
 			assert.Equal(t, tc.alignment, cond.Aggregations[0].AlignmentPeriod)
 			assert.Equal(t, "ALIGN_SUM", cond.Aggregations[0].PerSeriesAligner)

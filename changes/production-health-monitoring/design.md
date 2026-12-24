@@ -143,3 +143,7 @@ Risk: medium (tests pin the definitions, but only the live project proves the qu
       thresholds, and give every policy documentation, with tests for the table above.
 - [x] Rebuild the dashboard into the four sections with corrected percentile and count queries, and rewrite the
       monitoring section of `docs/runbooks/deploy.md` with what each alert means and what to check first.
+
+## Reviews
+
+- [x] Final review: claude@claude-sonnet-5-6

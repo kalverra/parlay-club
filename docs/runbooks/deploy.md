@@ -202,8 +202,8 @@ If no group exists, the import waits and logs. Create the first group, then depl
 The $5 monthly budget from setup emails the billing account's administrators and users at 50%, 90%, and 100%. Add
 yourself under **Billing → Account management** if those mails never arrive.
 
-- **Billing → Reports** shows spend by service. In `us-east1` (Tier 1), 2 vCPU / 2 GiB / Gen 2 gets 25 free active
-  hours/month (~$5/month at ~55 active hours/month); the bucket and secrets are pennies.
+- **Billing → Reports** shows spend by service. In `us-east1` (Tier 1), 1 vCPU / 1 GiB / Gen 2 gets 50 free active
+  hours/month (180,000 vCPU-seconds; about $0.50/month at ~55 active hours/month); the bucket and secrets are pennies.
 - **Billing → Budgets** shows the budget and its thresholds.
 - Artifact Registry keeps only the last 3 images; older ones are deleted by the setup cleanup policy. If the 0.5 GB free
   tier is a worry, check the repo size after a busy week.
@@ -219,18 +219,20 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the four-section Cloud Run, App
 & GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
-email notification channel, eleven free-tier alerts, and the email link on the $5 monthly billing budget. The dashboard
-asks **Is it up?** (alerts, visitors, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest
-routes, tap p95, startup, slow SQLite), **Is the data fresh?** (refresh, prefill, eval, providers, credits), and
+email notification channel, eleven free-tier alerts, and the email link on the $5 monthly billing budget. On the first
+apply, new log-based metrics can take up to 10 minutes before alert policies accept them; if `apply.sh` stops with
+`Cannot find metric(s)`, wait 10 minutes, rerun `apply.sh`, then run `--check`. The dashboard asks **Is it up?**
+(alerts, visitors, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest routes, tap p95,
+startup, SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, eval, providers, credits), and
 **What does it cost?** (billable time, instances, memory, CPU, GCS). Every alert says what it means, where to look, and
 links here:
 
 | Alert | Fires when | Check first |
 | ----- | ---------- | ----------- |
-| **Parlay Club — Slow requests** | 3+ non-stream requests >= 10 s in 5m | Cloud Run request logs with `httpRequest.latency>=10s`, slow requests, and app phase timings on **Is it fast?** |
+| **Parlay Club — Slow requests** | 3+ requests >= 10 s in 5m, not counting `/events` streams or `/internal/` routes | Cloud Run request logs with `httpRequest.latency>=10s`, slow requests, and app phase timings on **Is it fast?** |
 | **Parlay Club — HTTP 429s** | 3+ 429 responses in 5m | Instance count and startup latency; Cloud Run refused requests while no instance was ready |
 | **Parlay Club — 5xx >= 3 in 5m** | 3+ HTTP 5xx responses in 5m | Cloud Run request logs with status >= 500 and app error logs (severity>=ERROR) |
-| **Parlay Club — Failed starts** | 1+ container exits with status 1 in 15m | The revision's startup logs for the error before the exit; secrets, BASE_URL, or LITESTREAM_BUCKET |
+| **Parlay Club — Failed starts** | 1+ container exits with status 1 from a failed start or crash in 15m | The revision's startup logs for the error before the exit, or the crash log such as a lost writer lease |
 | **Parlay Club — Backup trouble** | Litestream `level=ERROR` or writer lease lost in 15m | Litestream stderr lines, writer lease logs, and backup errors on **Is it up?** |
 | **Parlay Club — Refresh failures** | 5+ `refresh failed` lines in 15m | refresh failed logs and provider errors on **Is the data fresh?** |
 | **Parlay Club — Prefill failed** | 1+ game-day prefill failed or `prefill: run` failure in 15m | Prefill logs, provider errors, and credits on **Is the data fresh?** |
@@ -241,14 +243,15 @@ links here:
 
 Run `deploy/monitoring/apply.sh --check PROJECT_ID ALERT_EMAIL` to compare the repo definitions with the live project
 without writing anything. It exits 0 when they match and 1 when it reports a missing or changed item, an unknown
-`parlay` metric or policy, a retired item still live, or no email notification channel.
+`parlay` metric, policy, or dashboard, a retired item still live, or no email notification channel.
 
 `deploy/monitoring/retired.json` lists exact metric names and policy and dashboard display names that `apply.sh`
 deletes. Add a name after a rename or replacement, and never list a live item you did not mean to remove. `--check`
 flags a retired item until `apply.sh` removes it.
 
 Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route
-latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and monthly spend.
+latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated
+monthly spend.
 
 ### Client tap lookup
 

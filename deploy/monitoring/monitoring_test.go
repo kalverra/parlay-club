@@ -16,7 +16,6 @@ const (
 	clientMetricName      = "parlay_client_interaction_ms"
 	clientMetricPath      = "metrics/client-interaction.json"
 	evalFailureMetricName = "parlay_eval_snapshot_failures"
-	evalFailureMetricType = "logging.googleapis.com/user/" + evalFailureMetricName
 	evalFailureMetricPath = "metrics/eval-snapshot-failures.json"
 	http429PolicyPath     = "policies/http-429.json"
 	evalFailurePolicyPath = "policies/eval-snapshot-failures.json"
@@ -92,9 +91,6 @@ type monitoringDashboard struct {
 		Columns int             `json:"columns"`
 		Tiles   []dashboardTile `json:"tiles"`
 	} `json:"mosaicLayout"`
-	GridLayout struct {
-		Widgets []dashboardWidget `json:"widgets"`
-	} `json:"gridLayout"`
 }
 
 type dashboardTile struct {
@@ -246,7 +242,7 @@ func TestDashboardIsMosaicWithFourSections(t *testing.T) {
 		"Slowest 5 Routes (p95, 1h)",
 		"Client Tap Latency p95 by Route (ms)",
 		"Startup Latency p95 (ms)",
-		"Slow SQLite",
+		"SQLite p95 by Route & Slow Queries",
 	}, panelsBySection["Is it fast?"])
 	assert.ElementsMatch(t, []string{
 		"Refresh & Prefill Failures",
@@ -317,14 +313,6 @@ func TestDashboardPercentileAndCountQueries(t *testing.T) {
 	assert.NotContains(t, query, "ALIGN_PERCENTILE")
 }
 
-func TestApplyScriptAppliesClientInteractionMetric(t *testing.T) {
-	t.Parallel()
-
-	script := string(readFile(t, applyPath))
-	assert.Contains(t, script, `for metric_source in "$METRICS_DIR"/*.json; do`)
-	assert.Contains(t, script, `apply_log_metric_file "$metric_name" "$metric_file"`)
-}
-
 func TestDashboardHasCreditBurnDownPanel(t *testing.T) {
 	t.Parallel()
 
@@ -367,10 +355,6 @@ func TestApplyScriptDefinesCreditAlerts(t *testing.T) {
 	assert.Equal(t, "Parlay Club — Paid API Credits Low", creditsLow.DisplayName)
 	creditFloor := readDefinition[alertPolicy](t, "policies/credit-floor.json")
 	assert.Equal(t, "Parlay Club — Credit Floor Hit", creditFloor.DisplayName)
-
-	script := string(readFile(t, applyPath))
-	assert.Contains(t, script, `for policy_source in "$POLICIES_DIR"/*.json; do`)
-	assert.Contains(t, script, `apply_policy "$display_name" "$policy_file"`)
 }
 
 func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
@@ -383,41 +367,6 @@ func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
 	assert.Contains(t, metric.Filter, `resource.type="cloud_run_revision"`)
 	assert.Contains(t, metric.Filter, `resource.labels.service_name="${SERVICE}"`)
 	assert.Contains(t, metric.Filter, `jsonPayload.message="eval snapshot refresh failed"`)
-
-	http429 := readDefinition[alertPolicy](t, http429PolicyPath)
-	assert.Equal(t, "Parlay Club — HTTP 429s", http429.DisplayName)
-	assert.True(t, http429.Enabled)
-	require.Len(t, http429.Conditions, 1)
-	cond429 := http429.Conditions[0].ConditionThreshold
-	assert.Contains(t, cond429.Filter, `metric.type="run.googleapis.com/request_count"`)
-	assert.Contains(t, cond429.Filter, `resource.type="cloud_run_revision"`)
-	assert.Contains(t, cond429.Filter, `resource.label.service_name="${SERVICE}"`)
-	assert.Contains(t, cond429.Filter, `metric.label.response_code="429"`)
-	assert.NotContains(t, cond429.Filter, `response_code_class="4xx"`)
-	require.Len(t, cond429.Aggregations, 1)
-	assert.Equal(t, "300s", cond429.Aggregations[0].AlignmentPeriod)
-	assert.Equal(t, "ALIGN_SUM", cond429.Aggregations[0].PerSeriesAligner)
-	assert.Equal(t, "REDUCE_SUM", cond429.Aggregations[0].CrossSeriesReducer)
-	assert.Equal(t, "COMPARISON_GT", cond429.Comparison)
-	assert.InDelta(t, 2, cond429.ThresholdValue, 0.0001)
-	assert.Equal(t, "0s", cond429.Duration)
-	assert.Equal(t, 1, cond429.Trigger.Count)
-
-	evalPolicy := readDefinition[alertPolicy](t, evalFailurePolicyPath)
-	assert.Equal(t, "Parlay Club — Eval Snapshot Failures", evalPolicy.DisplayName)
-	assert.True(t, evalPolicy.Enabled)
-	require.Len(t, evalPolicy.Conditions, 1)
-	condEval := evalPolicy.Conditions[0].ConditionThreshold
-	assert.Contains(t, condEval.Filter, `metric.type="`+evalFailureMetricType+`"`)
-	assert.Contains(t, condEval.Filter, `resource.type="cloud_run_revision"`)
-	require.Len(t, condEval.Aggregations, 1)
-	assert.Equal(t, "900s", condEval.Aggregations[0].AlignmentPeriod)
-	assert.Equal(t, "ALIGN_SUM", condEval.Aggregations[0].PerSeriesAligner)
-	assert.Equal(t, "REDUCE_SUM", condEval.Aggregations[0].CrossSeriesReducer)
-	assert.Equal(t, "COMPARISON_GT", condEval.Comparison)
-	assert.InDelta(t, 4, condEval.ThresholdValue, 0.0001)
-	assert.Equal(t, "0s", condEval.Duration)
-	assert.Equal(t, 1, condEval.Trigger.Count)
 }
 
 // readClientMetric reads the definition file apply.sh deploys, so the test
@@ -448,9 +397,6 @@ func dashboardWidgets(dashboard monitoringDashboard) []dashboardWidget {
 	widgets := make([]dashboardWidget, 0, len(dashboard.MosaicLayout.Tiles))
 	for _, tile := range dashboard.MosaicLayout.Tiles {
 		widgets = append(widgets, tile.Widget)
-	}
-	if len(widgets) == 0 {
-		widgets = append(widgets, dashboard.GridLayout.Widgets...)
 	}
 	return widgets
 }
