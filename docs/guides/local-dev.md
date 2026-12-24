@@ -45,8 +45,8 @@ HOLIDAY_PREVIEW=christmas mise run dev
 HOLIDAY_PREVIEW=christmas mise run sandbox
 ```
 
-Every page paints in the previewed theme. Tapping the header theme button switches it off for that browser and cycles
-through the ordinary themes; to see the holiday again, clear the `pc_holiday_off` cookie or use a private window.
+Every page paints in the previewed theme. Tapping the header theme button switches the holiday off for that browser and
+cycles through the ordinary themes; tapping on past 90s Almanac brings the holiday back and clears `pc_holiday_off`.
 Production rejects `HOLIDAY_PREVIEW`; see [Configuration](../reference/config.md).
 
 ## Run the Sunday sandbox

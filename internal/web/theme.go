@@ -220,9 +220,6 @@ func ThemeFromRequest(r *http.Request) ThemeChoice {
 	if holidayDismissed(r, holiday.Key) {
 		return choice
 	}
-	if _, ok := allowedThemes[holiday.Theme]; !ok {
-		return choice
-	}
 	choice.Active = holiday.Theme
 	return choice
 }

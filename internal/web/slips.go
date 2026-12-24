@@ -4301,7 +4301,6 @@ func (h *slipHandlers) pageWithTab(r *http.Request, title string, tab Tab) Page 
 	if user, ok := h.user(r.Context()); ok {
 		view := NewUser(user)
 		page.User = &view
-		page.Theme = ThemeFromRequest(r)
 		if h.deps.Push != nil && h.deps.Push.Enabled() {
 			page.PushPublicKey = h.deps.Push.PublicKey()
 		}

@@ -392,7 +392,8 @@ showing Off, and the first-week reminder check in [Push setup](../runbooks/push-
 - There is no offline mode. A worker with no `fetch` handler cannot serve a page from a cache, and that is deliberate: a
   stale slip or price is worse than a spinner.
 - The manifest ignores the chosen theme. Splash and theme colors stay on paper-turf so the install shell looks the same
-  for everyone; the page itself still follows `pc_theme`.
+  for everyone; the page itself still follows the request's theme (the holiday theme or `pc_theme`). See
+  [Routes](../reference/routes.md#themes).
 - iOS install is manual. Safari offers no prompt, so the app has to tell people where the Share button is when it wants
   them to install.
 - iOS treats the home-screen app as its own container. A person may have to sign in once inside it, and a permission

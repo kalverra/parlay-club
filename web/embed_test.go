@@ -303,6 +303,7 @@ func TestHolidayThemeContrast(t *testing.T) {
 		{fg: "--ink-muted", bg: "--surface-2"},
 		{fg: "--ink-subtle", bg: "--surface-2"},
 		{fg: "--accent-ink", bg: "--accent"},
+		{fg: "--accent", bg: "--surface"},
 		{fg: "--positive-ink", bg: "--positive-soft"},
 		{fg: "--warning-ink", bg: "--warning-soft"},
 		{fg: "--danger-ink", bg: "--danger-soft"},

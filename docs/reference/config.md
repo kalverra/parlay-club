@@ -56,7 +56,8 @@ are unused and no credits are spent. `mise run sandbox` sets the variable for th
 `HOLIDAY_PREVIEW` is trimmed of surrounding whitespace and is a development switch for checking a holiday theme out of
 season. `thanksgiving` or `christmas` forces that holiday on every page whatever the date, keyed with the current
 Eastern year like the real window. It works in dev and with `SUNDAY_SANDBOX=1`. Production rejects any value so an
-out-of-season theme cannot reach users; the normal December 15–26 Christmas window still applies there.
+out-of-season theme cannot reach users; the normal holiday windows still apply there. See [Routes](routes.md#themes) for
+the dates.
 
 `BASE_URL` is trimmed of trailing slashes and must be an `http` or `https` URL with a host, in both dev and prod. A bare
 hostname, a missing host, or another scheme such as `ftp://` fails startup. `http` stays allowed so local dev and

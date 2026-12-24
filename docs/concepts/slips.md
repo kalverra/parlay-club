@@ -178,13 +178,13 @@ member builds a private ticket of the same length). `slips.EffectiveDisplayMode`
 for presentation whenever a Co-Op slip belongs to a one-person group or has at most one member—it is never stored in
 SQLite.
 
-The three display modes share an arcade visual system across every site theme (paper-turf, redzone, and almanac):
-Single-Player (1P) uses steel blue, Co-Op (CO-OP, or CO in compact history logs) uses turf emerald, and Versus (VS) uses
-crimson ember. `web.ModePresentation` maps each mode to its arcade code and accessible label, so week spotlight cards,
-slip headers, Live cards, and manage headers carry a color-coded mode rail or banner with a mode emblem instead of a
-muted pill; the emblem's screen-reader label carries the full mode name. Recent slips on the group week page render as a
-horizontal Match Log card with a fixed-width emblem square (1P, CO, VS) and an outcome stamp (WON, LOST, PUSH, HOUSE,
-1ST / N, or Closed); the Record Book graded lists use the same rows (see [Record Book](record-book.md#graded-slips)).
+The three display modes share an arcade visual system across every site theme: Single-Player (1P) uses steel blue, Co-Op
+(CO-OP, or CO in compact history logs) uses turf emerald, and Versus (VS) uses crimson ember. `web.ModePresentation`
+maps each mode to its arcade code and accessible label, so week spotlight cards, slip headers, Live cards, and manage
+headers carry a color-coded mode rail or banner with a mode emblem instead of a muted pill; the emblem's screen-reader
+label carries the full mode name. Recent slips on the group week page render as a horizontal Match Log card with a
+fixed-width emblem square (1P, CO, VS) and an outcome stamp (WON, LOST, PUSH, HOUSE, 1ST / N, or Closed); the Record
+Book graded lists use the same rows (see [Record Book](record-book.md#graded-slips)).
 
 - **Hit chance rules (`ValidateVersusLegs`):** Creators choose no limit (`none`), per-leg (`per_leg`), or whole-ticket
   (`ticket`) rules with optional inclusive 1–99% min/max bounds, or tap a preset (*Open*, *Coin-Flip Duel* 40–60% per

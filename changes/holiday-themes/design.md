@@ -152,3 +152,7 @@ Risk: low (same tests and same way out as Christmas)
 
 - [x] Add the Thanksgiving dates and theme with date edge tests across several years, and add it to the themes table in
       `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Final review: claude@claude-sonnet-5-6

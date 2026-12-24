@@ -2179,7 +2179,6 @@ func (h *researchHandlers) page(r *http.Request) Page {
 		if user, ok := h.deps.UserFrom(r.Context()); ok {
 			view := NewUser(user)
 			p.User = &view
-			p.Theme = ThemeFromRequest(r)
 			if h.deps.Push != nil && h.deps.Push.Enabled() {
 				p.PushPublicKey = h.deps.Push.PublicKey()
 			}
