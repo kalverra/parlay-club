@@ -326,6 +326,7 @@ func (h *playerHandlers) loadSlipPlayer(
 		PlayerID:    playerID,
 		HomeBook:    homeBook,
 		Slip:        &slip,
+		ViewerID:    user.ID,
 		Mine:        mine,
 		AllSlipLegs: legs,
 		ScoreRows:   slip.Status == db.SlipOpen,

@@ -590,3 +590,93 @@ func TestVersusPickBoardEligibleFilterPersistence(t *testing.T) {
 	assert.Contains(t, refreshBody, "Showing eligible only")
 	assert.NotContains(t, refreshBody, `data-outside-rules`)
 }
+
+// Combo warnings quote the leg they clash with, so the player page must not
+// compare against an opponent's pick until the Versus reveal.
+func TestPlayerLinesComboWarningsRespectVersusReveal(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name        string
+		mode        db.SlipMode
+		afterReveal bool
+		wantWarning bool
+	}{
+		{name: "co-op shares every pick", mode: db.SlipModeCoOp, wantWarning: true},
+		{name: "versus hides picks before reveal", mode: db.SlipModeVersus},
+		{name: "versus shows picks after reveal", mode: db.SlipModeVersus, afterReveal: true, wantWarning: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newVersusPickFixture(t)
+			// A later game keeps the player's lines open after the slip's first kickoff.
+			lateGame, err := f.store.UpsertGame(t.Context(), db.Game{
+				ID: "late", WeekID: f.week.ID, HomeTeam: "MIA", AwayTeam: "NYJ",
+				Kickoff: f.game.Kickoff.Add(3 * time.Hour), Status: db.GameScheduled,
+			})
+			require.NoError(t, err)
+			seedPlayerPageRoster(t, f.store, "p1", "Tua Test", "MIA", "QB")
+			addPlayerPropPair(t, f.store, lateGame.ID, "PASS_YDS", "Tua Test", "MIA", 250.5, -110, -110)
+			slip, err := f.store.CreateSlipWithOptions(
+				t.Context(), f.group.ID, f.week.ID, &f.ada.ID, "Duel", db.SlateScopeFullWeek, 2,
+				[]int64{f.ada.ID, f.ben.ID}, db.SlipCreateOptions{Mode: tc.mode},
+			)
+			require.NoError(t, err)
+			_, err = f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+				SlipID: slip.ID, UserID: f.ada.ID, GameID: new(lateGame.ID), MarketType: "PASS_YDS",
+				Team: new("MIA"), PlayerName: new("Tua Test"), PlayerID: new("p1"),
+				Side: new("UNDER"), Line: new(250.5), Odds: -110,
+			})
+			require.NoError(t, err)
+			if tc.afterReveal {
+				f.now = f.game.Kickoff.Add(time.Minute)
+			}
+
+			rec := httptest.NewRecorder()
+			f.handlerAs(f.ben).ServeHTTP(rec, httptest.NewRequestWithContext(
+				t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/players/p1/body", slip.ID), nil,
+			))
+			require.Equal(t, http.StatusOK, rec.Code)
+			body := rec.Body.String()
+			require.Contains(t, body, "Tua Test")
+			if tc.wantWarning {
+				assert.Contains(t, body, "opposite sides")
+			} else {
+				assert.NotContains(t, body, "opposite sides")
+			}
+		})
+	}
+}
+
+// A Versus slip closes at its first kickoff, so a later game must not make the
+// add sheet offer it.
+func TestBetAddSheetOmitsVersusSlipAfterFirstKickoff(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	lateGame, err := f.store.UpsertGame(t.Context(), db.Game{
+		ID: "late", WeekID: f.week.ID, HomeTeam: "MIA", AwayTeam: "NYJ",
+		Kickoff: f.game.Kickoff.Add(3 * time.Hour), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+	_, err = f.store.CreateSlipWithOptions(
+		t.Context(), f.group.ID, f.week.ID, &f.ada.ID, "Kickoff Duel", db.SlateScopeFullWeek, 2,
+		[]int64{f.ada.ID, f.ben.ID}, db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	sheet := func() string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		f.handlerAs(f.ben).ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet,
+			"/bets/add-sheet?game_id="+lateGame.ID+"&market=SPREAD&side=SPREAD&team=MIA&line=-2.5&odds=-110", nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+	assert.Contains(t, sheet(), "Kickoff Duel")
+	f.now = f.game.Kickoff.Add(time.Minute)
+	assert.NotContains(t, sheet(), "Kickoff Duel")
+}

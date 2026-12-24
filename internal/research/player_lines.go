@@ -16,8 +16,9 @@ type PlayerLinesRequest struct {
 	PlayerID    string
 	HomeBook    string
 	Slip        *db.Slip // nil for standalone /players/{id}
+	ViewerID    int64    // signed-in viewer when Slip != nil
 	Mine        []db.Leg // viewer's legs when Slip != nil
-	AllSlipLegs []db.Leg // all slip legs for combo warnings when Slip != nil
+	AllSlipLegs []db.Leg // every slip leg; the load drops picks ViewerID may not see yet
 	ScoreRows   bool     // true on standalone or open slip
 }
 
@@ -70,7 +71,13 @@ func (s *Service) LoadPlayerLines(ctx context.Context, req PlayerLinesRequest) (
 		return PlayerLinesReport{}, err
 	}
 	rows := loaded.Rows
-	signals := s.boardSignalsForPlayer(ctx, req.WeekID, req.PlayerID, roster, req.AllSlipLegs, now)
+	// Combo warnings name the legs they clash with, so an unrevealed Versus slip
+	// must only compare against the viewer's own picks.
+	warningLegs := req.AllSlipLegs
+	if req.Slip != nil {
+		warningLegs = slips.VisibleLegsForViewer(*req.Slip, req.AllSlipLegs, games, req.ViewerID, now)
+	}
+	signals := s.boardSignalsForPlayer(ctx, req.WeekID, req.PlayerID, roster, warningLegs, now)
 
 	model := board.BuildPlayerLines(board.PlayerLinesInput{
 		PlayerID: req.PlayerID,

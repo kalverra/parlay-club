@@ -1147,6 +1147,12 @@ func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetA
 	if err != nil {
 		return nil
 	}
+	dbStart = time.Now()
+	weekGames, err := h.deps.Store.GamesForWeek(ctx, game.WeekID)
+	AddDBTiming(ctx, time.Since(dbStart))
+	if err != nil {
+		return nil
+	}
 	now := h.deps.now()
 	views := make([]BetAddSlipView, 0, len(weekSlips))
 	for _, slip := range weekSlips {
@@ -1168,7 +1174,8 @@ func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetA
 		if err != nil {
 			continue
 		}
-		next := slips.NextStep(slip, members, legs, []db.Game{game}, user.ID, now)
+		// A Versus slip closes at its first kickoff, which may be another game.
+		next := slips.NextStep(slip, members, legs, weekGames, user.ID, now)
 		if next.Step != slips.StepPick {
 			continue
 		}

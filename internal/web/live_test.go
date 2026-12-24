@@ -29,6 +29,7 @@ type liveTestEnv struct {
 	stream  *live.Stream
 	now     time.Time
 	user    db.User
+	group   *db.Group // active group for slip routes; nil leaves them 404
 }
 
 func newLiveTestEnv(t *testing.T, now time.Time) *liveTestEnv {
@@ -58,6 +59,12 @@ func newLiveTestEnv(t *testing.T, now time.Time) *liveTestEnv {
 		UserFrom: func(context.Context) (db.User, bool) { return env.user, true },
 		GroupsFrom: func(context.Context) []webui.GroupOption {
 			return []webui.GroupOption{{ID: 1, Name: "Sunday Club", Current: true}}
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) {
+			if env.group == nil {
+				return db.Group{}, false
+			}
+			return *env.group, true
 		},
 		Store:  store,
 		Slips:  slips.New(store, hub, func() time.Time { return env.now }),
@@ -603,4 +610,55 @@ func TestLiveEventsSubscribesOnlyToJoinedSlips(t *testing.T) {
 	}
 	assert.Contains(t, seen.String(), "event: slip-updated")
 	cancel()
+}
+
+// Live and the slip page must anchor Hit chance to the same fair reference.
+func TestLivePageMatchesSlipPageFairReference(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+	group, err := env.store.Create(ctx, env.user.ID, "Solo")
+	require.NoError(t, err)
+	env.group = &group
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+	game := seedLiveGame(
+		t, env.store, week.ID, "fair-1", "KC", "BUF", db.GameLive, now.Add(-time.Minute), 0, 0, "Q1 15:00", "",
+	)
+	line := 47.5
+	odds := make([]db.Odds, 0, 4)
+	for _, book := range []string{"draftkings", "fanduel"} {
+		for _, side := range []string{"OVER", "UNDER"} {
+			odds = append(odds, db.Odds{
+				GameID: game.ID, Book: book, MarketType: "TOTAL", Side: side,
+				Line: &line, Price: -110, FetchedAt: now.Add(-time.Hour),
+			})
+		}
+	}
+	_, err = env.store.UpsertOdds(ctx, odds)
+	require.NoError(t, err)
+	slip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Fair Ticket", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	// The leg's own -150 implies 60%, but the de-vigged market says 50%.
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: env.user.ID, GameID: &game.ID, MarketType: "TOTAL",
+		Side: new("OVER"), Line: &line, Selection: "Over 47.5", Odds: -150,
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+
+	body := func(path string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		return rec.Body.String()
+	}
+	assert.Contains(t, body(fmt.Sprintf("/slips/%d", slip.ID)), "Before 50%")
+	assert.Contains(t, body("/live"), "Before 50%")
 }
