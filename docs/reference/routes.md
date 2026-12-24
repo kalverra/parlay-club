@@ -21,12 +21,12 @@ One `http.ServeMux` holds every route, using Go 1.22 method patterns. Handlers s
 
 All routes except `/healthz`, `/readyz`, `/static/`, `/manifest.webmanifest`, `/sw.js`, `/robots.txt`,
 `/screenshots/{token}.jpg`, `/s/{token}`, `/login`, `POST /logout`, the Google sign-in routes, the dev sign-in routes,
-`POST /internal/prefill`, `POST /internal/reminders`, and `POST /internal/refresh` need a signed-in user. Those
-public/internal routes are registered outside session checks (the internal posts also sit on an outer mux outside `CSRF`
-and use bearer auth instead). `withGzip` wraps `newMux` to compress eligible responses at or above 1 KB
-(`gzip.BestSpeed`) when `Accept-Encoding` includes `gzip`, bypassing SSE streams, `/static/`, already-encoded responses,
-and bodyless statuses. Everything else runs through three wrappers, outermost first. See [Access](../concepts/access.md)
-for cookies and sign-in.
+`POST /internal/prefill`, `POST /internal/reminders`, `POST /internal/results`, and `POST /internal/refresh` need a
+signed-in user. Those public/internal routes are registered outside session checks (the internal posts also sit on an
+outer mux outside `CSRF` and use bearer auth instead). `withGzip` wraps `newMux` to compress eligible responses at or
+above 1 KB (`gzip.BestSpeed`) when `Accept-Encoding` includes `gzip`, bypassing SSE streams, `/static/`, already-encoded
+responses, and bodyless statuses. Everything else runs through three wrappers, outermost first. See
+[Access](../concepts/access.md) for cookies and sign-in.
 
 | Middleware    | Rejects                                                        | Response                          |
 | ------------- | -------------------------------------------------------------- | --------------------------------- |
@@ -59,6 +59,7 @@ of their groups makes that group active instead.
 | `GET /dev/login`, `POST /dev/login` | Local sign-in form and submit                                           | Registered only when `APP_ENV=dev` and `GOOGLE_CLIENT_ID` is empty. |
 | `POST /internal/prefill`            | Run the per-game-day pre-fill sweep synchronously                       | Warms lines and Parlay-only props for today's upcoming non-`FINAL` games in ET (or all upcoming week games on a non-game day) and records `prefill:gameday`. Outside cookie/CSRF middleware; requires `Authorization: Bearer <PREFILL_TOKEN>` (constant-time compare). Returns 404 when `PREFILL_TOKEN` is empty, 401 on missing/invalid token, 503 in sandbox mode, 200 JSON `PrefillReport` on success, or 500 JSON on failure. |
 | `POST /internal/reminders`          | Fire one slip's kickoff reminder checkpoint                             | Reads `?slip=`, `?start=` (unix), and `?lead=` (minutes: `15`, `5`, `2`, or `1`), then rechecks the slip, its start, the checkpoint's fire window, and each member's next step from SQLite. Outside cookie/CSRF middleware; requires `Authorization: Bearer <REMINDER_TOKEN>` (constant-time compare). Returns 404 when the token is empty, 401 on missing/invalid token, 200 `{"skipped":"stale"}` when `lead` is omitted (pre-deploy task), 400 on a bad `slip`, `start`, or `lead`, 200 JSON `reminders.Report` for a send or a skip, or 500 JSON on a store error so Cloud Tasks retries. |
+| `POST /internal/results`            | Run one timed results check attempt for a kickoff                       | Reads `?kickoff=` (unix) and `?attempt=` (`1`–`8`). Outside cookie/CSRF middleware; reuses `Authorization: Bearer <REMINDER_TOKEN>`. Returns 404 when the token is empty, 401 on missing/invalid token, 503 in sandbox mode or when checks are disabled, 400 on bad values, 200 JSON `resultsAttemptReport` (`attempt`, `pending`, optional `next_attempt` or `gave_up`) after grading or stopping, or 500 JSON on a database or enqueue error, or a missing refresher or scheduler, so Cloud Tasks retries. |
 | `POST /internal/refresh`            | Run one background refresh pass synchronously                           | Executes `refresh.Service.RunKick` under a 3-minute timeout linked to server shutdown. Outside cookie/CSRF middleware; requires `Authorization: Bearer <REFRESH_TOKEN>` (constant-time compare). Returns 404 when `REFRESH_TOKEN` is empty, 401 on missing/invalid token, 503 in sandbox mode, 200 `{"status":"ok"}` on completion (individual source failures stay fail-soft), or 500 JSON on a fatal store error or cancellation. |
 
 `GET /healthz` is what Cloud Run's startup and liveness probes call. It pings SQLite with a two-second timeout derived

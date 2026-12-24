@@ -219,7 +219,7 @@ Risk: high (external scheduling and scores that only production fully exercises)
 
 - [x] Add the refresh method that syncs scores and grades one kickoff, and `POST /internal/results` with its retry chain
       and limit, with fixed-clock and handler tests.
-- [ ] Schedule checks from `reminders.Sync` with the new table, for Cloud Tasks and dev timers, with scheduler tests.
+- [x] Schedule checks from `reminders.Sync` with the new table, for Cloud Tasks and dev timers, with scheduler tests.
       Update the scheduled-jobs rule in `AGENTS.md`, the "Outbound push and timed reminders" section of
       `ARCHITECTURE.md`, and `docs/concepts/notifications.md`. Add "Results check" to `GLOSSARY.md`.
 - [ ] Fix `docs/runbooks/push-setup.md`: add the missing step that lets the runtime account read each new secret, and

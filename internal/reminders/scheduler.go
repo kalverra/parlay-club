@@ -24,6 +24,9 @@ const (
 	ResultsRetryDelay = 15 * time.Minute
 	// ResultsMaxAttempts caps one results check chain.
 	ResultsMaxAttempts = 8
+	// ResultsMaxHorizon is the furthest kickoff ahead that Sync schedules a
+	// results check for. A later pass picks up further games.
+	ResultsMaxHorizon = 7 * 24 * time.Hour
 )
 
 // Scheduler places one timed wake-up for a slip checkpoint. The production
@@ -34,8 +37,8 @@ type Scheduler interface {
 	// delivered at at.
 	Enqueue(ctx context.Context, slipID int64, start time.Time, leadMinutes int, at time.Time) error
 	// Durable reports whether enqueued tasks survive a process restart. Sync
-	// trusts the reminder_tasks row only for a durable scheduler, so a dev
-	// server re-enqueues its pending timers after a restart.
+	// trusts reminder_tasks and result_checks only for a durable scheduler, so
+	// a dev server re-enqueues both kinds of timer after a restart.
 	Durable() bool
 }
 

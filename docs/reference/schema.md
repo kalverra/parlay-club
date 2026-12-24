@@ -2,10 +2,10 @@
 id: schema
 title: Database schema
 type: reference
-summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, and the API archive.
-tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, alert-types, reminders, cloud-tasks]
+summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, results checks, and the API archive.
+tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
 budget:
-  max_lines: 710
+  max_lines: 750
   reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
 ---
 
@@ -14,9 +14,9 @@ budget:
 ## Summary
 
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
-nflverse signals, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, and the
-raw response archive ([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/`
-(versions `0001` through `0042`; see [Migrations](#migrations)).
+nflverse signals, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, results
+checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run sequentially from
+`internal/db/migrations/` (versions `0001` through `0043`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 41 with every table below.
+- A fresh database ends at version 43 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -130,7 +130,9 @@ writer handle.
   `group_slip_schedules`, `ready_at` to `slip_members`, and `pick_hit_pct` to `legs`.
 - `0042_notification_prefs.sql` creates `notification_prefs` (one row per person and alert type when the choice differs
   from the type's default), cascading from `users`. It changes no existing table.
-- Never edit an applied file. Add `0043_name.sql` and up.
+- `0043_result_checks.sql` creates `result_checks`, one row per distinct kickoff time a timed results check was accepted
+  for. It changes no existing table.
+- Never edit an applied file. Add `0044_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -164,6 +166,7 @@ writer handle.
 | `push_log`        | Reservation rows that dedupe new slips, picks complete, slip grades, leg grades, and staged reminder notifications. |
 | `notification_prefs` | Per-person alert-type overrides that differ from the defaults. |
 | `reminder_tasks`  | Staged kickoff reminder checkpoints (`15m`, `5m`, `2m`, `1m`) enqueued per open slip. |
+| `result_checks`   | Distinct kickoff times a timed results check was accepted for. |
 | `sync_state`      | Last fetch time per outside data source, plus remaining odds credits. |
 | `api_bodies`      | Raw external response bodies, gzipped and keyed by the SHA-256 of the uncompressed bytes. |
 | `api_responses`   | One row per archived external call: source, key, redacted URL, status, time, and body hash. |
@@ -532,6 +535,12 @@ CREATE TABLE reminder_tasks (
   PRIMARY KEY (slip_id, lead_minutes)
 );
 
+CREATE TABLE result_checks (
+  kickoff_utc  TEXT PRIMARY KEY,             -- RFC 3339 UTC
+  scheduled_at TEXT NOT NULL,                -- RFC 3339 UTC; kickoff + first delay
+  updated_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
 CREATE TABLE sync_state (
   source                 TEXT PRIMARY KEY,     -- see data-sources.md "Sources"
   fetched_at             TEXT NOT NULL,
@@ -655,6 +664,10 @@ how to read it.
   is `start_utc` minus `lead_minutes`. A row is written only after the scheduler accepts the task or reports that it
   already exists, so a failed enqueue leaves no row and the next sync retries. `updated_at` moves when the start
   changes.
+- `result_checks` holds one row per distinct kickoff time a first results check was accepted for, keyed by
+  `kickoff_utc`; `scheduled_at` is `kickoff_utc` plus 3 hours 15 minutes. A moved kickoff adds a row instead of deleting
+  the old one, so the old task finds nothing pending and stops. A row is written only after the scheduler accepts the
+  task or reports that it already exists.
 - `push_subscriptions` accepts only `https` endpoints on a known browser push host. `internal/push` checks that before
   the store sees a row.
 - `slips.status` and `slips.result` stay in step with finalize/reopen and leg-result changes.

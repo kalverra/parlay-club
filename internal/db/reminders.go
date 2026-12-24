@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -26,13 +27,32 @@ type ReminderTask struct {
 // slip carries its eligible game IDs, so the caller can find its first
 // kickoff without another read.
 func (s *Store) OpenSlips(ctx context.Context) ([]Slip, error) {
-	rows, err := s.readConn().QueryContext(ctx,
-		"SELECT"+slipColumns+`
+	return s.slipsWithStatuses(ctx, SlipOpen)
+}
+
+// OpenAndLockedSlips returns every OPEN or LOCKED slip across all groups,
+// oldest first. A custom slip carries its eligible game IDs, so the caller can
+// inspect its games without another read.
+func (s *Store) OpenAndLockedSlips(ctx context.Context) ([]Slip, error) {
+	return s.slipsWithStatuses(ctx, SlipOpen, SlipLocked)
+}
+
+// slipsWithStatuses returns every slip in one of statuses across all groups,
+// oldest first, with custom game IDs hydrated.
+func (s *Store) slipsWithStatuses(ctx context.Context, statuses ...SlipStatus) ([]Slip, error) {
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(statuses)), ",")
+	args := make([]any, 0, len(statuses))
+	for _, status := range statuses {
+		args = append(args, string(status))
+	}
+	// #nosec G202 -- placeholders contains only static "?,..." tokens.
+	query := "SELECT" + slipColumns + `
 		FROM slips
-		WHERE status = ?
-		ORDER BY id`, string(SlipOpen))
+		WHERE status IN (` + placeholders + `)
+		ORDER BY id`
+	rows, err := s.readConn().QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("list open slips: %w", err)
+		return nil, fmt.Errorf("list slips by status: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
@@ -40,15 +60,15 @@ func (s *Store) OpenSlips(ctx context.Context) ([]Slip, error) {
 	for rows.Next() {
 		slip, err := scanSlip(rows)
 		if err != nil {
-			return nil, fmt.Errorf("list open slips: %w", err)
+			return nil, fmt.Errorf("list slips by status: %w", err)
 		}
 		slips = append(slips, slip)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list open slips: %w", err)
+		return nil, fmt.Errorf("list slips by status: %w", err)
 	}
 	if err := s.hydrateSlipsGameIDs(ctx, slips); err != nil {
-		return nil, fmt.Errorf("list open slips: %w", err)
+		return nil, fmt.Errorf("list slips by status: %w", err)
 	}
 	return slips, nil
 }

@@ -45,6 +45,14 @@ forward to the next kickoff still ahead.
 
 _Avoid:_ first game, deadline
 
+## Results check
+
+One timed wake-up that syncs scores and grades pending legs for games sharing a kickoff time. `reminders.Sync` schedules
+the first check 3 hours 15 minutes after a kickoff; while legs remain pending, the handler queues up to seven more
+15-minute checks. A check with no pending legs stops before any ESPN call.
+
+_Avoid:_ score poll, live timer
+
 ## Hit chance
 
 The chance a leg lands, shown as a whole-percent pill tinted by how often it hits: 65% or better, 45% to 65%, 25% to

@@ -29,8 +29,8 @@ exits with status 1 when any value is invalid.
 | `GITHUB_TOKEN`         | empty                    | GitHub token for creating bug report issues. Optional in dev and prod; empty saves reports to SQLite only. |
 | `GITHUB_REPO`          | `kalverra/parlay-club`   | Target `owner/repo` for bug report issues. Defaults to `kalverra/parlay-club` in dev and prod. |
 | `PREFILL_TOKEN`        | empty                    | Bearer token for `POST /internal/prefill`. Optional in dev and prod; empty disables the endpoint (`404`). |
-| `REMINDER_TOKEN`       | empty                    | Bearer token for `POST /internal/reminders`. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod; empty disables the endpoint (`404`) and scheduling. |
-| `REMINDER_QUEUE`       | empty                    | Full Cloud Tasks queue path, `projects/{project}/locations/{region}/queues/{queue}`. Prod needs it with `REMINDER_TOKEN` to schedule reminders. Optional in dev. |
+| `REMINDER_TOKEN`       | empty                    | Bearer token for `POST /internal/reminders` and `POST /internal/results`. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod; empty disables both endpoints (`404`) and scheduling. |
+| `REMINDER_QUEUE`       | empty                    | Full Cloud Tasks queue path, `projects/{project}/locations/{region}/queues/{queue}`. Prod needs it with `REMINDER_TOKEN` to schedule reminders and results checks. Optional in dev. |
 | `REFRESH_TOKEN`        | empty                    | Bearer token for `POST /internal/refresh`. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod; empty disables the endpoint (`404`) and keeps refreshes in-process. |
 | `REFRESH_QUEUE`        | `REMINDER_QUEUE`         | Full Cloud Tasks queue path for on-demand background refreshes. Falls back to `REMINDER_QUEUE` when unset or blank. Optional in dev and prod. |
 | `VAPID_PUBLIC_KEY`     | empty                    | Web Push public key, base64url. Push is on only when both VAPID keys are set. Generate a pair with `go run ./cmd/vapidkeys`. Optional in dev and prod. |
@@ -79,13 +79,15 @@ creating a GitHub issue. `GITHUB_REPO` defaults to `kalverra/parlay-club`.
 `POST /internal/prefill` returns `404` fail-closed. When set, callers must send `Authorization: Bearer <PREFILL_TOKEN>`,
 verified with constant-time comparison (`subtle.ConstantTimeCompare`).
 
-`REMINDER_TOKEN` and `REMINDER_QUEUE` drive kickoff reminders, both trimmed of surrounding whitespace. `REMINDER_TOKEN`
-is the bearer value the queue sends to `POST /internal/reminders`; when it is empty the endpoint answers `404` and
-nothing is scheduled. Production also needs `REMINDER_QUEUE`, the full queue path, so the app can enqueue up to four
-staged Cloud Tasks checkpoint tasks per open slip. With both set, a bad queue path or `BASE_URL` logs one error at boot
-and leaves reminders off; the server still starts. A dev server schedules with an in-process timer from `REMINDER_TOKEN`
-alone. Reminders also stay off while push is off, because there is no sender. [Push setup](../runbooks/push-setup.md)
-creates the queue, stores the token as a secret, and sets the `REMINDER_QUEUE` repository variable.
+`REMINDER_TOKEN` and `REMINDER_QUEUE` drive kickoff reminders and timed results checks, both trimmed of surrounding
+whitespace. `REMINDER_TOKEN` is the bearer value the queue sends to `POST /internal/reminders` and
+`POST /internal/results`; when it is empty both endpoints answer `404` and nothing is scheduled. Production also needs
+`REMINDER_QUEUE`, the full queue path, so the app can enqueue up to four staged Cloud Tasks checkpoint tasks per open
+slip plus one first results check per distinct kickoff of an open or locked slip's eligible games and its retries. With
+both set, a bad queue path or `BASE_URL` logs one error at boot and leaves reminders off; the server still starts. A dev
+server schedules with in-process timers from `REMINDER_TOKEN` alone. Reminders and results checks also stay off while
+push is off, because there is no sender. [Push setup](../runbooks/push-setup.md) creates the queue, stores the token as
+a secret, and sets the `REMINDER_QUEUE` repository variable.
 
 `REFRESH_TOKEN` and `REFRESH_QUEUE` (both trimmed of surrounding whitespace) enable on-demand Cloud Tasks background
 refreshes in production so syncs run at unthrottled CPU inside `POST /internal/refresh` rather than after a page

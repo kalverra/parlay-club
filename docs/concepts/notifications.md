@@ -2,11 +2,11 @@
 id: notifications
 title: Notifications
 type: concept
-summary: How the app installs to a phone or desktop home screen, prompts for and manages per-device Web Push, stores subscriptions and per-person alert-type switches, and sends test messages, slip events, and staged kickoff reminders through VAPID.
-tags: [pwa, install, manifest, service-worker, icons, ios, safe-area, notifications, web-push, vapid, push-subscriptions, alert-types, slip-events, reminders, cloud-tasks, kickoff]
+summary: How the app installs, manages per-device Web Push and per-person alert-type switches, and sends test messages, slip events, staged kickoff reminders, and timed results checks through VAPID.
+tags: [pwa, install, manifest, service-worker, icons, ios, safe-area, notifications, web-push, vapid, push-subscriptions, alert-types, slip-events, reminders, results-checks, cloud-tasks, kickoff]
 budget:
-  max_lines: 490
-  reason: Install, per-device push, opt-in prompt, alert types, slip events, and the staged kickoff reminder lifecycle all end at the same worker and sender, so they read as one concept.
+  max_lines: 580
+  reason: Install, per-device push, opt-in prompt, alert types, slip events, staged kickoff reminders, and timed results checks all end at the same worker and sender, so they read as one concept.
 ---
 
 # Notifications
@@ -296,10 +296,12 @@ fixed start plus one `push_log` row per checkpoint, person, and slip keeps each 
 
 ### Scheduling
 
-`reminders.Sync(ctx, now)` gives a task to every open slip whose start is still ahead. It runs after each refresh pass,
-which every full-page load already starts, after `POST /slips` creates a slip by hand, and after
-`POST /slips/{id}/settings` changes a slip's slate scope or custom games. The pass that creates a scheduled slip also
-schedules its reminder.
+`reminders.Sync(ctx, now)` gives a task to every open slip whose start is still ahead, and it schedules the results
+checks described below for open and locked slips. It runs after each refresh pass, which every full-page load already
+starts, after `POST /slips` creates a slip by hand, and after `POST /slips/{id}/settings` changes a slip's slate scope
+or custom games. The pass that creates a scheduled slip also schedules its reminder.
+
+The reminder half of `Sync` walks the OPEN slips:
 
 ```mermaid
 flowchart TD
@@ -323,8 +325,8 @@ flowchart TD
   longer matches, and skip.
 - The `reminder_tasks` row is written only after the scheduler accepts the task or answers that it already exists. An
   error leaves no row, so the next `Sync` retries.
-- A normal pass reads the open slips, the task rows, and one set of games per week, with no scheduler call when the
-  start has not moved.
+- A normal pass reads the open and locked slips, `reminder_tasks`, `result_checks`, and one set of games per week, with
+  no scheduler call when no start or kickoff is new.
 
 The scheduler is `CloudTasks` in production and `LocalTimers` on a dev server. Sandbox mode wires none, because its
 clock is frozen. Cloud Tasks is durable: a `reminder_tasks` row means the wake-up exists, so a normal pass makes no
@@ -392,6 +394,40 @@ production, no queue, `Sync` does nothing and the endpoint answers `404` or skip
 [Push setup](../runbooks/push-setup.md) creates the queue, stores the token as a secret, and sets the `REMINDER_QUEUE`
 repository variable that the deploy passes to the service. [Configuration](../reference/config.md) lists the values.
 
+## Results checks
+
+Results checks are timed wake-ups that sync scores and grade pending legs while no one has the app open. They use the
+same reminder queue and `REMINDER_TOKEN`, add no paid odds calls, and run only while push is on. Sandbox mode has no
+scheduler, so it runs none; a dev server uses `LocalTimers`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Scheduled: Sync sees a kickoff on an open or locked slip
+  Scheduled --> Checking: 3 h 15 m after kickoff
+  Checking --> Done: no pending legs for that kickoff
+  Checking --> Waiting: a leg is still pending
+  Waiting --> Checking: 15 minutes later
+  Waiting --> GaveUp: 5 hours after kickoff
+  Done --> [*]
+  GaveUp --> [*]
+```
+
+- `reminders.Sync` schedules one check per distinct kickoff time across the eligible games of OPEN and LOCKED slips, for
+  kickoffs within 7 days whose first check is still ahead. Games that start together share a check.
+- `result_checks(kickoff_utc)` is the primary key of a small table that records accepted tasks, so a normal pass makes
+  no scheduler call. A durable scheduler trusts it; a dev timer re-arms because a restart drops timers. A moved kickoff
+  adds a row, and the old task finds nothing pending and stops.
+- The task calls `POST /internal/results?kickoff={unix}&attempt={n}` with the reminder token on the reminder queue. The
+  endpoint answers 404 with no token and 401 with a wrong one, 400 on bad values, and 500 on a database or enqueue
+  error, or when the refresher or scheduler is missing, so the queue retries. A 503 answers in sandbox mode or when
+  checks are disabled.
+- The handler first looks for PENDING legs on games with that kickoff, whatever the slip's status. With none, it stops
+  before any network call. A leg marked `NEEDS_GRADING` does not count as pending.
+- Otherwise it calls `refresh.Service.SyncResults`, which forces a scoreboard sync under a 60-second limit and grades
+  only pending legs and Pick-Em picks on final games at that kickoff. The existing grade path raises the slip alerts.
+- If legs are still PENDING, the handler enqueues the next attempt 15 minutes later. The limit is 8 attempts; giving up
+  logs one warning. Task names include the kickoff and attempt, so a retry cannot fork a second chain.
+
 ## iPhone layout
 
 `layout.html` adds the manifest link, a 180 `apple-touch-icon`, and the Apple standalone tags. The status bar style is
@@ -426,10 +462,14 @@ nothing.
 Reminder tests use a fixed clock. `Due` table tests cover each checkpoint's fire window, a stale start, a locked slip,
 scoped games, and each member step. `Sync` tests with a recording scheduler check all four checkpoints (15m, 5m, 2m,
 1m), skipping past checkpoints on late slips, a moved start, the 30-day horizon, an already-exists answer, and an error
-leaving no row. `CloudTasks` tests point at a stand-in metadata server and API and check the task name, schedule time,
-URL with `lead`, bearer header, and a 409. Handler tests check the bearer token, the empty-token 404, a missing `lead`
-returning 200 stale-skip, an invalid `lead` returning 400, a database error, and one send per checkpoint across two
-fires. Sandbox tests check that only the personas who still need something get a reminder.
+leaving no row. Results scheduling tests cover shared kickoffs, open and locked slips only, eligibility and the 7-day
+horizon, a moved kickoff, an already-exists answer, a failed enqueue leaving no row, and non-durable re-arming.
+`CloudTasks` tests point at a stand-in metadata server and API and check the task name, schedule time, URL with `lead`,
+bearer header, and a 409. Handler tests check the bearer token, the empty-token 404, a missing `lead` returning 200
+stale-skip, an invalid `lead` returning 400, a database error, and one send per checkpoint across two fires. Results
+tests cover auth, bad values, no pending legs making no ESPN call, retry and the 8-attempt limit, a repeated task,
+forced scoreboard sync, live games, missing box scores, a busted Co-Op slip, and push/sandbox gating. Sandbox tests
+check that only the personas who still need something get a reminder.
 
 Real-phone behavior stays manual: the permission prompt inside the tap, the iOS install flow, a dropped subscription
 showing Off, and the first-week reminder check in [Push setup](../runbooks/push-setup.md).
@@ -460,8 +500,9 @@ showing Off, and the first-week reminder check in [Push setup](../runbooks/push-
   last minute has no reminder anyway (a slip made later than 15 minutes out still schedules the remaining checkpoints
   down to 1 minute before kickoff). A kickoff moved earlier with no visit since has the same result: the old tasks fire
   after kickoff and skip.
-- A broken queue or missing IAM stops reminders without stopping anything else. Enqueue errors are logged on each
-  `Sync`, event pushes keep working, and the runbook's first-week check catches it.
+- A broken queue or missing IAM stops reminders and results checks without stopping anything else. Enqueue errors are
+  logged on each `Sync`, event pushes keep working, results then wait for the next visit, and the runbook's first-week
+  check catches it.
 
 ## Related
 
@@ -469,8 +510,8 @@ showing Off, and the first-week reminder check in [Push setup](../runbooks/push-
 - [Routes](../reference/routes.md): the manifest, worker, push, and static route table.
 - [Configuration](../reference/config.md): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `REMINDER_TOKEN`, and
   `REMINDER_QUEUE`.
-- [Database schema](../reference/schema.md): `push_subscriptions`, `push_log`, `notification_prefs`, and
-  `reminder_tasks`.
+- [Database schema](../reference/schema.md): `push_subscriptions`, `push_log`, `notification_prefs`, `reminder_tasks`,
+  and `result_checks`.
 - [Push setup](../runbooks/push-setup.md): generating a key pair, turning push and reminders on in dev and prod, and the
   first-week check.
 - [Live updates](live-updates.md): the `EventSource` stream the worker deliberately does not sit in front of.

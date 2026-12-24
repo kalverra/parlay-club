@@ -2,13 +2,15 @@
 // (15m, 5m, 2m, 1m) each person gets per slip. It keys every reminder to the
 // slip's fixed start, the earliest kickoff among the slip's scoped games, so a
 // moved kickoff or a later kickoff wave cannot send a duplicate for the same
-// checkpoint.
+// checkpoint. It also schedules the timed results checks per kickoff on open
+// and locked slips.
 package reminders
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -286,19 +288,22 @@ func (s *Service) SendNow(ctx context.Context, slipID int64) (Report, error) {
 }
 
 // Sync makes sure every open slip whose start is ahead has a task for each
-// future checkpoint within MaxHorizon. It never deletes a task: a stale one
-// fires and skips. For a durable scheduler, a reminder_tasks row keeps the
-// normal pass down to reads with no scheduler call.
+// future checkpoint within MaxHorizon. It also schedules one first results
+// check per distinct kickoff across the eligible games of OPEN and LOCKED slips
+// whose first check is still ahead and within ResultsMaxHorizon. It never
+// deletes a task: a stale one fires and skips. For a durable scheduler,
+// reminder_tasks and result_checks rows keep a normal pass down to reads with no
+// scheduler calls.
 func (s *Service) Sync(ctx context.Context, now time.Time) error {
 	if s == nil || s.scheduler == nil || s.sender == nil || !s.sender.Enabled() {
 		return nil
 	}
 
-	open, err := s.store.OpenSlips(ctx)
+	active, err := s.store.OpenAndLockedSlips(ctx)
 	if err != nil {
 		return err
 	}
-	if len(open) == 0 {
+	if len(active) == 0 {
 		return nil
 	}
 	tasks, err := s.store.ReminderTasks(ctx)
@@ -307,66 +312,153 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 	}
 
 	gamesByWeek := make(map[int64][]db.Game)
-	var errs []error
-	for _, slip := range open {
-		games, ok := gamesByWeek[slip.WeekID]
-		if !ok {
-			games, err = s.store.GamesForWeek(ctx, slip.WeekID)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("week %d games: %w", slip.WeekID, err))
-				continue
-			}
-			gamesByWeek[slip.WeekID] = games
+	loadGames := func(weekID int64) ([]db.Game, error) {
+		if games, ok := gamesByWeek[weekID]; ok {
+			return games, nil
 		}
+		games, err := s.store.GamesForWeek(ctx, weekID)
+		if err != nil {
+			return nil, fmt.Errorf("week %d games: %w", weekID, err)
+		}
+		gamesByWeek[weekID] = games
+		return games, nil
+	}
 
-		start, ok := slips.FirstKickoff(slip, games)
-		if !ok {
+	var errs []error
+	resultKickoffs := make(map[int64]time.Time)
+	for _, slip := range active {
+		games, err := loadGames(slip.WeekID)
+		if err != nil {
+			errs = append(errs, err)
 			continue
 		}
-		for _, cp := range Checkpoints {
-			at := start.Add(-cp.Lead)
-			if !at.After(now) || at.Sub(now) > MaxHorizon {
+		if slip.Status == db.SlipOpen {
+			errs = append(errs, s.syncReminders(ctx, now, slip, games, tasks)...)
+		}
+		for _, game := range slips.FilterGamesForSlip(games, slip) {
+			at := game.Kickoff.Add(ResultsFirstDelay)
+			if !at.After(now) || game.Kickoff.Sub(now) > ResultsMaxHorizon {
 				continue
 			}
-			// A durable scheduler keeps its tasks across restarts, so the row alone
-			// says the wake-up exists. A non-durable one loses them with the
-			// process, so re-enqueue and let the scheduler collapse a repeat.
-			key := db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes}
-			if s.scheduler.Durable() {
-				if task, ok := tasks[key]; ok && task.Start.Equal(start) {
-					continue
-				}
-			}
+			resultKickoffs[game.Kickoff.UTC().Unix()] = game.Kickoff.UTC()
+		}
+	}
+	if resultsScheduler, ok := s.scheduler.(ResultsScheduler); ok && len(resultKickoffs) > 0 {
+		errs = append(errs, s.syncResults(ctx, resultsScheduler, resultKickoffs)...)
+	}
+	return errors.Join(errs...)
+}
 
-			err := s.scheduler.Enqueue(ctx, slip.ID, start, cp.LeadMinutes, at)
-			if err != nil && !errors.Is(err, ErrAlreadyExists) {
-				s.logger.Warn().
-					Err(err).
-					Int64("slip", slip.ID).
-					Int("lead", cp.LeadMinutes).
-					Time("start", start).
-					Msg("reminders: enqueue")
-				errs = append(errs, err)
+// syncReminders enqueues future checkpoints for one open slip. The caller has
+// loaded its week games and reminder_tasks.
+func (s *Service) syncReminders(
+	ctx context.Context,
+	now time.Time,
+	slip db.Slip,
+	games []db.Game,
+	tasks map[db.ReminderTaskKey]db.ReminderTask,
+) []error {
+	start, ok := slips.FirstKickoff(slip, games)
+	if !ok {
+		return nil
+	}
+	var errs []error
+	for _, cp := range Checkpoints {
+		at := start.Add(-cp.Lead)
+		if !at.After(now) || at.Sub(now) > MaxHorizon {
+			continue
+		}
+		// A durable scheduler keeps its tasks across restarts, so the row alone
+		// says the wake-up exists. A non-durable one loses them with the
+		// process, so re-enqueue and let the scheduler collapse a repeat.
+		key := db.ReminderTaskKey{SlipID: slip.ID, LeadMinutes: cp.LeadMinutes}
+		if s.scheduler.Durable() {
+			if task, ok := tasks[key]; ok && task.Start.Equal(start) {
 				continue
 			}
-			if err := s.store.UpsertReminderTask(ctx, db.ReminderTask{
-				SlipID:      slip.ID,
-				LeadMinutes: cp.LeadMinutes,
-				Start:       start,
-				ScheduledAt: at,
-			}); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			s.logger.Info().
+		}
+
+		err := s.scheduler.Enqueue(ctx, slip.ID, start, cp.LeadMinutes, at)
+		if err != nil && !errors.Is(err, ErrAlreadyExists) {
+			s.logger.Warn().
+				Err(err).
 				Int64("slip", slip.ID).
 				Int("lead", cp.LeadMinutes).
 				Time("start", start).
-				Time("at", at).
-				Msg("reminders: scheduled")
+				Msg("reminders: enqueue")
+			errs = append(errs, err)
+			continue
 		}
+		if err := s.store.UpsertReminderTask(ctx, db.ReminderTask{
+			SlipID:      slip.ID,
+			LeadMinutes: cp.LeadMinutes,
+			Start:       start,
+			ScheduledAt: at,
+		}); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		s.logger.Info().
+			Int64("slip", slip.ID).
+			Int("lead", cp.LeadMinutes).
+			Time("start", start).
+			Time("at", at).
+			Msg("reminders: scheduled")
 	}
-	return errors.Join(errs...)
+	return errs
+}
+
+// syncResults enqueues one first results check per distinct kickoff. A durable
+// scheduler trusts result_checks, so a normal pass makes no call; a non-durable
+// one re-arms and lets the scheduler collapse repeats.
+func (s *Service) syncResults(
+	ctx context.Context,
+	scheduler ResultsScheduler,
+	kickoffs map[int64]time.Time,
+) []error {
+	checks, err := s.store.ResultChecks(ctx)
+	if err != nil {
+		return []error{err}
+	}
+	ordered := make([]time.Time, 0, len(kickoffs))
+	for _, kickoff := range kickoffs {
+		ordered = append(ordered, kickoff)
+	}
+	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Before(ordered[j]) })
+
+	var errs []error
+	for _, kickoff := range ordered {
+		key := kickoff.UTC().Unix()
+		if s.scheduler.Durable() {
+			if _, ok := checks[key]; ok {
+				continue
+			}
+		}
+		at := kickoff.Add(ResultsFirstDelay)
+		if err := scheduler.EnqueueResults(
+			ctx,
+			kickoff,
+			1,
+			at,
+		); err != nil && !errors.Is(err, ErrAlreadyExists) {
+			s.logger.Warn().
+				Err(err).
+				Time("kickoff", kickoff).
+				Time("at", at).
+				Msg("results: enqueue")
+			errs = append(errs, err)
+			continue
+		}
+		if err := s.store.UpsertResultCheck(ctx, db.ResultCheck{Kickoff: kickoff, ScheduledAt: at}); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		s.logger.Info().
+			Time("kickoff", kickoff).
+			Time("at", at).
+			Msg("results: scheduled")
+	}
+	return errs
 }
 
 // SyncNow runs Sync against the service clock.

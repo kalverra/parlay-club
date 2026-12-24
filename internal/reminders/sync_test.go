@@ -71,12 +71,20 @@ type scheduled struct {
 	at          time.Time
 }
 
-// recordingScheduler records enqueues and returns a prepared error. It is
+type scheduledResult struct {
+	kickoff time.Time
+	attempt int
+	at      time.Time
+}
+
+// recordingScheduler records enqueues and returns prepared errors. It is
 // durable unless a test says otherwise, to mirror Cloud Tasks.
 type recordingScheduler struct {
-	calls      []scheduled
-	err        error
-	notDurable bool
+	calls       []scheduled
+	err         error
+	resultCalls []scheduledResult
+	resultErr   error
+	notDurable  bool
 }
 
 func (s *recordingScheduler) Durable() bool { return !s.notDurable }
@@ -90,6 +98,16 @@ func (s *recordingScheduler) Enqueue(
 ) error {
 	s.calls = append(s.calls, scheduled{slipID: slipID, start: start, leadMinutes: leadMinutes, at: at})
 	return s.err
+}
+
+func (s *recordingScheduler) EnqueueResults(
+	_ context.Context,
+	kickoff time.Time,
+	attempt int,
+	at time.Time,
+) error {
+	s.resultCalls = append(s.resultCalls, scheduledResult{kickoff: kickoff, attempt: attempt, at: at})
+	return s.resultErr
 }
 
 func syncService(store *db.Store, scheduler reminders.Scheduler, now time.Time) *reminders.Service {
@@ -304,9 +322,238 @@ func TestSyncIsANoOpWithoutASchedulerOrPush(t *testing.T) {
 	})
 	require.NoError(t, off.Sync(t.Context(), now))
 	assert.Empty(t, scheduler.calls)
+	assert.Empty(t, scheduler.resultCalls)
 
 	tasks, err := store.ReminderTasks(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, tasks)
+	checks, err := store.ResultChecks(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, checks)
 	assert.NotZero(t, slip.ID)
+}
+
+func TestSyncSchedulesOneResultsCheckPerDistinctKickoff(t *testing.T) {
+	t.Parallel()
+
+	now := sundayKickoff.Add(-24 * time.Hour)
+	later := sundayKickoff.Add(3 * time.Hour)
+	store, _, _ := seedReminderSlip(t, []time.Time{sundayKickoff, sundayKickoff, later})
+	scheduler := &recordingScheduler{}
+	service := syncService(store, scheduler, now)
+
+	require.NoError(t, service.Sync(t.Context(), now))
+	require.Len(t, scheduler.resultCalls, 2, "games starting together share one check")
+	assert.True(t, sundayKickoff.Equal(scheduler.resultCalls[0].kickoff))
+	assert.Equal(t, 1, scheduler.resultCalls[0].attempt)
+	assert.True(t, sundayKickoff.Add(reminders.ResultsFirstDelay).Equal(scheduler.resultCalls[0].at))
+	assert.True(t, later.Equal(scheduler.resultCalls[1].kickoff))
+	assert.Equal(t, 1, scheduler.resultCalls[1].attempt)
+	assert.True(t, later.Add(reminders.ResultsFirstDelay).Equal(scheduler.resultCalls[1].at))
+
+	checks, err := store.ResultChecks(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, checks, 2)
+
+	require.NoError(t, service.Sync(t.Context(), now))
+	assert.Len(t, scheduler.resultCalls, 2, "the stored checks keep a second pass quiet")
+}
+
+func TestSyncSchedulesResultsChecksForOpenAndLockedEligibleGamesOnly(t *testing.T) {
+	t.Parallel()
+
+	now := sundayKickoff.Add(-24 * time.Hour)
+	store := newReminderStore(t)
+	owner, err := store.CreateUserWithIdentity(t.Context(), "Ada", "", "", "")
+	require.NoError(t, err)
+	group, err := store.Create(t.Context(), owner.ID, "Sunday Parlay Club")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+
+	sharedA := now.Add(24 * time.Hour)
+	sharedB := sharedA
+	openOnly := now.Add(30 * time.Hour)
+	lockedOnly := now.Add(36 * time.Hour)
+	gradedOnly := now.Add(40 * time.Hour)
+	outsideCustom := now.Add(44 * time.Hour)
+	tooFar := now.Add(8 * 24 * time.Hour)
+	games := []struct {
+		id      string
+		kickoff time.Time
+	}{
+		{id: "shared-a", kickoff: sharedA},
+		{id: "shared-b", kickoff: sharedB},
+		{id: "open-only", kickoff: openOnly},
+		{id: "locked-only", kickoff: lockedOnly},
+		{id: "graded-only", kickoff: gradedOnly},
+		{id: "outside-custom", kickoff: outsideCustom},
+		{id: "too-far", kickoff: tooFar},
+	}
+	for _, game := range games {
+		_, err := store.UpsertGame(t.Context(), db.Game{
+			ID:        game.id,
+			WeekID:    week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "MIA",
+			HomeName:  "Buffalo Bills",
+			AwayName:  "Miami Dolphins",
+			Kickoff:   game.kickoff,
+			Status:    db.GameScheduled,
+			UpdatedAt: now,
+		})
+		require.NoError(t, err)
+	}
+
+	createSlip := func(name string, gameIDs ...string) db.Slip {
+		t.Helper()
+		slip, err := store.CreateSlipWithGames(
+			t.Context(), group.ID, week.ID, nil, name,
+			db.SlateScopeCustom, 1, []int64{owner.ID}, gameIDs,
+		)
+		require.NoError(t, err)
+		return slip
+	}
+	open := createSlip("Open", "shared-a", "open-only", "too-far")
+	locked := createSlip("Locked", "shared-b", "locked-only")
+	graded := createSlip("Graded", "graded-only")
+	require.NoError(t, store.SetSlipStatus(t.Context(), locked.ID, db.SlipLocked))
+	require.NoError(t, store.SetSlipStatus(t.Context(), graded.ID, db.SlipGraded))
+
+	scheduler := &recordingScheduler{}
+	service := syncService(store, scheduler, now)
+	require.NoError(t, service.Sync(t.Context(), now))
+
+	require.Len(t, scheduler.resultCalls, 3)
+	gotKickoffs := []time.Time{
+		scheduler.resultCalls[0].kickoff,
+		scheduler.resultCalls[1].kickoff,
+		scheduler.resultCalls[2].kickoff,
+	}
+	assert.True(t, sharedA.Equal(gotKickoffs[0]), "shared kickoffs across slips collapse to one check")
+	assert.True(t, openOnly.Equal(gotKickoffs[1]))
+	assert.True(t, lockedOnly.Equal(gotKickoffs[2]), "a locked slip still schedules its games' results checks")
+	for _, call := range scheduler.resultCalls {
+		assert.Equal(t, 1, call.attempt)
+		assert.True(t, call.kickoff.Add(reminders.ResultsFirstDelay).Equal(call.at))
+	}
+
+	assert.NotEmpty(t, scheduler.calls, "the open slip still schedules its reminders")
+	for _, call := range scheduler.calls {
+		assert.Equal(t, open.ID, call.slipID, "locked and graded slips never schedule reminders")
+	}
+}
+
+func TestSyncSchedulesANewResultsCheckWhenKickoffMoves(t *testing.T) {
+	t.Parallel()
+
+	now := sundayKickoff.Add(-24 * time.Hour)
+	store, slip, _ := seedReminderSlip(t, []time.Time{sundayKickoff})
+	scheduler := &recordingScheduler{}
+	service := syncService(store, scheduler, now)
+
+	require.NoError(t, service.Sync(t.Context(), now))
+	require.Len(t, scheduler.resultCalls, 1)
+
+	moved := sundayKickoff.Add(3 * time.Hour)
+	games, err := store.GamesForWeek(t.Context(), slip.WeekID)
+	require.NoError(t, err)
+	require.Len(t, games, 1)
+	games[0].Kickoff = moved
+	_, err = store.UpsertGame(t.Context(), games[0])
+	require.NoError(t, err)
+
+	require.NoError(t, service.Sync(t.Context(), now))
+	require.Len(t, scheduler.resultCalls, 2)
+	assert.True(t, moved.Equal(scheduler.resultCalls[1].kickoff))
+	assert.True(t, moved.Add(reminders.ResultsFirstDelay).Equal(scheduler.resultCalls[1].at))
+
+	checks, err := store.ResultChecks(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, checks, 2, "a moved kickoff adds a row and keeps the old one for its stale task")
+	assert.Contains(t, checks, sundayKickoff.Unix())
+	assert.Contains(t, checks, moved.Unix())
+}
+
+func TestSyncSkipsResultsChecksOutsideTheHorizonOrPastTheFirstCheck(t *testing.T) {
+	t.Parallel()
+
+	t.Run("kickoff more than 7 days out", func(t *testing.T) {
+		t.Parallel()
+
+		now := sundayKickoff
+		tooFar := now.Add(reminders.ResultsMaxHorizon + time.Hour)
+		store, _, _ := seedReminderSlip(t, []time.Time{tooFar})
+		scheduler := &recordingScheduler{}
+		service := syncService(store, scheduler, now)
+
+		require.NoError(t, service.Sync(t.Context(), now))
+		assert.Empty(t, scheduler.resultCalls)
+
+		checks, err := store.ResultChecks(t.Context())
+		require.NoError(t, err)
+		assert.Empty(t, checks)
+	})
+
+	t.Run("first check already past", func(t *testing.T) {
+		t.Parallel()
+
+		now := sundayKickoff
+		pastCheck := now.Add(-reminders.ResultsFirstDelay - time.Minute)
+		stillAhead := now.Add(-2 * time.Hour)
+		store, _, _ := seedReminderSlip(t, []time.Time{pastCheck, stillAhead})
+		scheduler := &recordingScheduler{}
+		service := syncService(store, scheduler, now)
+
+		require.NoError(t, service.Sync(t.Context(), now))
+		require.Len(t, scheduler.resultCalls, 1)
+		assert.True(t, stillAhead.Equal(scheduler.resultCalls[0].kickoff))
+	})
+}
+
+func TestSyncRecordsAcceptedResultsChecksAndRetriesFailures(t *testing.T) {
+	t.Parallel()
+
+	now := sundayKickoff.Add(-24 * time.Hour)
+	kickoff := sundayKickoff
+	store, _, _ := seedReminderSlip(t, []time.Time{kickoff})
+	scheduler := &recordingScheduler{resultErr: errors.New("queue is down")}
+	service := syncService(store, scheduler, now)
+
+	require.Error(t, service.Sync(t.Context(), now))
+	require.Len(t, scheduler.resultCalls, 1)
+	checks, err := store.ResultChecks(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, checks, "a failed enqueue leaves no result check row")
+
+	scheduler.resultErr = reminders.ErrAlreadyExists
+	require.NoError(t, service.Sync(t.Context(), now))
+	require.Len(t, scheduler.resultCalls, 2)
+	checks, err = store.ResultChecks(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, checks, 1, "an already-exists answer records the accepted task")
+
+	scheduler.resultErr = nil
+	require.NoError(t, service.Sync(t.Context(), now))
+	assert.Len(t, scheduler.resultCalls, 2, "the stored check keeps a repeat pass quiet")
+}
+
+func TestSyncRearmsNonDurableResultsTimers(t *testing.T) {
+	t.Parallel()
+
+	now := sundayKickoff.Add(-24 * time.Hour)
+	store, _, _ := seedReminderSlip(t, []time.Time{sundayKickoff})
+	scheduler := &recordingScheduler{notDurable: true}
+
+	before := syncService(store, scheduler, now)
+	require.NoError(t, before.Sync(t.Context(), now))
+	require.Len(t, scheduler.resultCalls, 1)
+
+	after := syncService(store, scheduler, now)
+	require.NoError(t, after.Sync(t.Context(), now))
+	assert.Len(t, scheduler.resultCalls, 2, "a non-durable scheduler re-arms on every pass")
+
+	checks, err := store.ResultChecks(t.Context())
+	require.NoError(t, err)
+	assert.Len(t, checks, 1)
 }
