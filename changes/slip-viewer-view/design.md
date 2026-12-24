@@ -159,7 +159,7 @@ Risk: high (these screens compare new picks against other legs, where the first 
 
 - [x] Move the pick page, slate, detail, row refresh, dock, and highlights to the new loads, and drop their hand-written
       filtering.
-- [ ] Move the player page and body. Research takes `Picks` in its player lines request in place of the slip, raw legs,
+- [x] Move the player page and body. Research takes `Picks` in its player lines request in place of the slip, raw legs,
       and viewer ID, and stops loading week games twice.
 
 ### Phase 3: Move the remaining screens

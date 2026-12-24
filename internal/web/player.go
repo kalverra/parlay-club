@@ -313,24 +313,31 @@ func (h *playerHandlers) loadSlipPlayer(
 	includeDock bool,
 ) (PlayerLinesBodyView, PickDockView, bool, error) {
 	sh := h.slip()
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-	if err != nil {
-		return PlayerLinesBodyView{}, PickDockView{}, false, err
-	}
 	homeBook := ""
 	if user.HomeBook != nil {
 		homeBook = *user.HomeBook
 	}
-	mine := legsForUser(legs, user.ID)
+	now := h.deps.now()
+	var (
+		view  slips.View
+		picks slips.Picks
+		err   error
+	)
+	if includeDock {
+		view, err = slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
+		picks = view.Picks
+	} else {
+		picks, err = slips.LoadPicks(ctx, h.deps.Store, slip, user.ID, now, slips.GamesAlways)
+	}
+	if err != nil {
+		return PlayerLinesBodyView{}, PickDockView{}, false, err
+	}
 	report, err := h.researchService().LoadPlayerLines(ctx, research.PlayerLinesRequest{
-		WeekID:      slip.WeekID,
-		PlayerID:    playerID,
-		HomeBook:    homeBook,
-		Slip:        &slip,
-		ViewerID:    user.ID,
-		Mine:        mine,
-		AllSlipLegs: legs,
-		ScoreRows:   slip.Status == db.SlipOpen,
+		WeekID:    slip.WeekID,
+		PlayerID:  playerID,
+		HomeBook:  homeBook,
+		Picks:     &picks,
+		ScoreRows: slip.Status == db.SlipOpen,
 	})
 	if err != nil {
 		return PlayerLinesBodyView{}, PickDockView{}, false, err
@@ -339,15 +346,10 @@ func (h *playerHandlers) loadSlipPlayer(
 		return PlayerLinesBodyView{}, PickDockView{}, false, nil
 	}
 
-	atLimit := max(slip.LegsPerMember-len(mine), 0) == 0
+	atLimit := max(slip.LegsPerMember-len(picks.Mine), 0) == 0
 	body := buildPlayerLinesBodyView(slip.ID, report.Model, atLimit, slip.Status == db.SlipOpen, homeBook)
 	var dock PickDockView
 	if includeDock {
-		now := h.deps.now()
-		view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
-		if err != nil {
-			return PlayerLinesBodyView{}, PickDockView{}, false, err
-		}
 		dock, err = sh.dockFrom(ctx, view, report.Rows, homeBook, now)
 		if err != nil {
 			return PlayerLinesBodyView{}, PickDockView{}, false, err

@@ -11,6 +11,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/research"
+	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 func TestLoadPlayerLinesStandaloneAndSlipScoping(t *testing.T) {
@@ -111,16 +112,18 @@ func TestLoadPlayerLinesStandaloneAndSlipScoping(t *testing.T) {
 	assert.Len(t, standalone.AllGames, 2)
 	assert.NotEmpty(t, standalone.Rows)
 
-	sunOnlySlip := &db.Slip{
+	sunOnlySlip := db.Slip{
 		WeekID:     week.ID,
 		SlateScope: db.SlateScopeCustom,
 		GameIDs:    []string{sunGame.ID},
 	}
+	sunPicks, err := slips.LoadPicks(ctx, store, sunOnlySlip, 0, now, slips.GamesAlways)
+	require.NoError(t, err)
 
 	excluded, err := svc.LoadPlayerLines(ctx, research.PlayerLinesRequest{
 		WeekID:    week.ID,
 		PlayerID:  "det-wr",
-		Slip:      sunOnlySlip,
+		Picks:     &sunPicks,
 		ScoreRows: true,
 	})
 	require.NoError(t, err)
@@ -129,7 +132,7 @@ func TestLoadPlayerLinesStandaloneAndSlipScoping(t *testing.T) {
 	included, err := svc.LoadPlayerLines(ctx, research.PlayerLinesRequest{
 		WeekID:    week.ID,
 		PlayerID:  "kc-qb",
-		Slip:      sunOnlySlip,
+		Picks:     &sunPicks,
 		HomeBook:  "draftkings",
 		ScoreRows: false,
 	})
