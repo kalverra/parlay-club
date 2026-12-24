@@ -234,6 +234,15 @@ func TestHomeArcadeModeSelect(t *testing.T) {
 	assert.Contains(t, body, `data-mode="coop"`)
 	assert.Contains(t, body, `data-mode="versus"`)
 	assert.NotContains(t, body, "FREE")
+	soloStart := strings.Index(body, "data-solo-hero")
+	require.NotEqual(t, -1, soloStart)
+	soloEnd := strings.Index(body[soloStart:], "</a>")
+	require.NotEqual(t, -1, soloEnd)
+	soloHero := body[soloStart : soloStart+soloEnd]
+	assert.Contains(t, soloHero, `class="ui-mode-emblem"`)
+	assert.Contains(t, soloHero, `data-mode="single_player"`)
+	assert.Contains(t, soloHero, `>1P</span>`)
+	assert.Contains(t, soloHero, `<span class="sr-only">Single-Player</span>`)
 	assert.Equal(t, 3, strings.Count(body, "data-mode-badge"),
 		"solo hero plus active Co-Op and Versus stubs show emblems; the idle group does not")
 

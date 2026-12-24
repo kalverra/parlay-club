@@ -124,7 +124,8 @@ The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/
 (`/pickem`), Research (`/research`), and Record Book (`/record`). Research is the bet explorer; the hub links to the
 pick board, and pick rows link to Research.
 
-`GET /{$}` lists every group oldest first and carries `data-refresh-on-visible`, so the browser refetches the list when
+`GET /{$}` lists solo groups first, then multiplayer groups, each oldest first (see
+[Groups](../concepts/groups.md#screens)), and carries `data-refresh-on-visible`, so the browser refetches the list when
 the tab becomes visible instead of holding a stream. A person in one group gets a 303 to `/groups/{id}/week`.
 
 `GET /groups/{id}/week` answers 404 for a group the person does not belong to, sets `pc_group`, and calls
@@ -705,8 +706,10 @@ properties, compiled into `web/static/app.css` via `go generate ./...`:
   surface tokens lets `paper-turf` pair dark felt chrome with light ticket cards without template conditionals.
 - **Accent and status (`accent`, `positive`, `warning`, `danger`, each with `-soft` and `-ink` variants):** used for
   actions, focus rings, callouts, and status pills.
+- **Mode (`--mode-solo*`, `--mode-coop*`, `--mode-versus*`):** arcade accents, soft fills, and inks for Single-Player,
+  Co-Op, and Versus emblems, rails, banners, and mode tiles across all three themes.
 - **Component and Go-emitted classes:** `.ui-card`, `.ui-slip-card`, `.ui-next-card`, `.ui-odds`, `.ui-stamp`,
-  `.ui-heads-up`, `.badge-*`, `.grade-*`, `.sev-*`, `.bar-*`, and `.trend-*`.
+  `.ui-heads-up`, `.ui-ticket-stub*`, `.ui-mode-*`, `.badge-*`, `.grade-*`, `.sev-*`, `.bar-*`, and `.trend-*`.
 
 Templates under `web/templates/` and view-model helpers in `internal/web/` use these semantic classes rather than raw
 `slate-*` or `sky-*` palette utilities (except per-user `db.AvatarColor` swatches).

@@ -18,7 +18,7 @@
   {{if .Spotlight}}
     <div class="space-y-3">
       {{range .Spotlight}}
-        <article class="ui-ticket-stub ui-mode-rail overflow-hidden" data-mode="{{.Mode.Key}}">
+        <article class="ui-ticket-stub ui-mode-rail" data-mode="{{.Mode.Key}}">
           <div class="ui-ticket-stub-main min-w-0 space-y-3">
             <div class="min-w-0 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
@@ -190,7 +190,7 @@
               <p class="mt-0.5 truncate text-xs text-ink-muted">{{.WeekLabel}} &middot; {{.ScopeBadge}}</p>
             </div>
             <span
-              class="ui-stamp shrink-0 text-xs {{if eq .ResultTone "won"}}badge-won{{else if eq .ResultTone "lost"}}badge-lost{{else if eq .ResultTone "push"}}badge-push{{else}}badge-pending{{end}}"
+              class="ui-stamp shrink-0 text-xs {{.ResultClass}}"
               data-outcome-stamp="{{.ResultTone}}"
             >{{.ResultLabel}}</span>
           </a>
@@ -226,9 +226,7 @@
             <div class="flex items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="truncate text-sm font-semibold">{{.Name}}</span>
-                <span class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-medium {{.ModeClass}}" data-mode-badge>
-                  {{.ModeBadge}}
-                </span>
+                {{template "mode-emblem" .Mode}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
                   {{.ScopeBadge}}
                 </span>

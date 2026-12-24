@@ -184,9 +184,8 @@ standings computed by pure `record.BuildVersus` (`internal/record/versus.go`) on
   then flat-unit **Units P/L** (`1u` per entered match) DESC, then **Avg legs hit** DESC. Also displays **Podiums** (top
   3), **Matches entered**, **Legs hit / total**, and personal **Dollar P/L** from logged Versus wagers. DNS
   (incomplete/rule-invalid) entries are ignored.
-- **Graded Versus slips list:** Newest first in a divided arcade Match Log card: fixed-width `VS` emblem, week, slip
-  name, rules summary, entered count, winner line, podium pills, and a `HOUSE`/`PUSH`/`1ST / N` stamp linking to
-  `/slips/{id}`.
+- **Graded Versus slips list:** Newest first in a divided arcade Match Log card: `VS` emblem, week, slip name, rules
+  summary, entered count, winner line, podium pills, and a `HOUSE`/`PUSH`/`1ST / N` stamp linking to `/slips/{id}`.
 - **Member Versus history:** `GET /record/members/{id}?mode=versus&season=` shows that member's Versus summary and
   entered matches newest first with rank, `Beat The House` / `Lost to House` / `Push` pill, legs hit, combined odds, and
   individual leg results. Non-members return 404 Not Found.

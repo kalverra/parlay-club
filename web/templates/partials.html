@@ -68,7 +68,7 @@
           <li>
             <a
               href="/groups/{{.ID}}/week"
-              class="ui-ticket-stub ui-mode-rail transition-colors hover:border-line-strong hover:bg-surface-2{{if not .HasActiveSlip}} opacity-90{{end}}"
+              class="ui-ticket-stub ui-mode-rail transition-colors hover:bg-surface-2{{if not .HasActiveSlip}} opacity-90{{end}}"
               {{if .HasActiveSlip}}data-mode="{{.Mode.Key}}"{{end}}
               data-group-stub
             >
@@ -7154,7 +7154,7 @@
           <li>
             <a
               href="/slips/{{.ID}}"
-              class="ui-slip-card ui-mode-rail block overflow-hidden p-0 transition hover:border-line-strong hover:bg-surface-2"
+              class="ui-slip-card ui-mode-rail block overflow-hidden p-0 transition hover:bg-surface-2"
               data-upcoming-slip="{{.ID}}"
               data-mode="{{.Mode.Key}}"
               {{if .PreReveal}}data-versus-prereveal{{end}}

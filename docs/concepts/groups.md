@@ -143,11 +143,14 @@ the schema, the scope check, and the group screens.
 
 ## Screens
 
-`/` is the landing page. It lists one card per group, oldest first, each showing the group name and the viewer's next
-step on that group's newest slip of the latest week ("Pick 1 more", "Waiting on Ben", "Ready to place", or "No slip
-yet"). Each card opens that group's overview at `/groups/{id}/week`. A person with one group skips the list: `/` sends
-them straight to `/groups/{id}/week`. The list holds no live stream; the browser refetches it when the tab becomes
-visible.
+`/` is the landing page. It splits groups into a solo section and a multiplayer section. Solo groups render one
+highlighted `1P SINGLE PLAYER` hero card each under `SELECT MODE` with the group name and season record/streak; other
+groups render under `MULTIPLAYER · YOUR GROUPS` as ticket stubs with a player count (`4P`, `6P`) and a mode emblem
+whenever a slip is active. Each card shows the viewer's next step on the group's highest-priority slip of the latest
+week ([Groups home summary](slips.md#several-slips): "Pick 1 more", "Waiting on Ben", "Ready to place", or "No slip
+yet"). Oldest-first order holds within each section, and each card opens that group's overview at `/groups/{id}/week`. A
+person with one group skips the list: `/` sends them straight to `/groups/{id}/week`. The list holds no live stream; the
+browser refetches it when the tab becomes visible.
 
 `/groups/{id}/week` is the per-group overview landing page. It opens with the group name and `+ New slip`, then a hero
 section that spotlights active or upcoming slips (ordered by urgency and earliest deadline) or shows a quiet-state

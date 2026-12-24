@@ -319,6 +319,12 @@
     border-top: 2px solid var(--accent);
   }
 
+  /* Let the mode banner own the top edge color on Live and Upcoming cards. */
+  [data-theme="redzone"] .ui-slip-card:has(.ui-mode-banner) {
+    border-top-width: 1px;
+    border-top-color: var(--line);
+  }
+
   [data-theme="almanac"] .ui-card,
   [data-theme="almanac"] .ui-slip-card,
   [data-theme="almanac"] .ui-ticket-card {
@@ -657,6 +663,8 @@
     visibility: visible;
   }
 
+  /* Notches are painted with var(--page); keep ticket stubs directly on the
+     page canvas, not nested inside a --surface card. */
   .ui-ticket-stub {
     position: relative;
     display: flex;

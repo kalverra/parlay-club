@@ -44,9 +44,7 @@ type ScheduleView struct {
 	Name          string
 	SlateScope    db.SlateScope
 	ScopeBadge    string
-	Mode          db.SlipMode
-	ModeBadge     string
-	ModeClass     string
+	Mode          ModePresentation
 	IsVersus      bool
 	RulesSummary  string
 	LegsPerMember int
@@ -91,8 +89,6 @@ type SpotlightSlipCard struct {
 	Name           string
 	WeekLabel      string
 	ScopeBadge     string
-	ModeBadge      string
-	ModeClass      string
 	Mode           ModePresentation
 	IsVersus       bool
 	IsSinglePlayer bool
@@ -135,6 +131,7 @@ type RecentSlipCard struct {
 	IsSinglePlayer bool
 	ResultLabel    string
 	ResultTone     string
+	ResultClass    string
 	Href           string
 }
 
@@ -176,6 +173,7 @@ type groupOverviewInput struct {
 	PickEmPicks       []db.PickEmPick
 	RecentSlips       []db.RecentSlipRow
 	RecentSlipMembers map[int64]int
+	RecentSlipLegs    map[int64][]db.Leg
 	RecordSeason      int
 	GradedSlips       []db.GradedSlip
 	LatestRecap       *RecapLinkView
@@ -227,8 +225,6 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 				Name:           ws.Slip.Name,
 				WeekLabel:      weekLabel(ws.Week),
 				ScopeBadge:     scopeBadge(ws.Slip),
-				ModeBadge:      displayMode.Label(),
-				ModeClass:      modeBadgeClass(displayMode),
 				Mode:           modePresentation(displayMode),
 				IsVersus:       displayMode == slips.DisplayModeVersus,
 				IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
@@ -270,11 +266,21 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			continue
 		}
 		label, tone := recentSlipResult(row.Slip)
+		resultClass := recentResultClass(tone)
 		slipMemberCount := len(in.GroupMembers)
 		if count, ok := in.RecentSlipMembers[row.Slip.ID]; ok {
 			slipMemberCount = count
 		}
 		displayMode := slips.EffectiveDisplayMode(row.Slip, len(in.GroupMembers), slipMemberCount)
+		if displayMode == slips.DisplayModeVersus && row.Slip.Status == db.SlipGraded {
+			entry := record.BuildVersusSlipEntry(
+				db.GradedSlip(row),
+				in.RecentSlipLegs[row.Slip.ID],
+				in.GroupMembers,
+			)
+			label, resultClass = versusOutcomeStamp(entry)
+			tone = versusReasonTone(entry)
+		}
 		recent = append(recent, RecentSlipCard{
 			ID:             row.Slip.ID,
 			Name:           row.Slip.Name,
@@ -285,6 +291,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
 			ResultLabel:    label,
 			ResultTone:     tone,
+			ResultClass:    resultClass,
 			Href:           fmt.Sprintf("/slips/%d", row.Slip.ID),
 		})
 		if len(recent) >= recentSlipsLimit {
@@ -395,6 +402,32 @@ func recentSlipResult(slip db.Slip) (label, tone string) {
 	}
 }
 
+func recentResultClass(tone string) string {
+	switch tone {
+	case "won":
+		return "badge-won"
+	case "lost":
+		return "badge-lost"
+	case "push":
+		return "badge-push"
+	default:
+		return "badge-pending"
+	}
+}
+
+func versusReasonTone(entry record.VersusSlipEntry) string {
+	switch {
+	case entry.WinnerIsHouse:
+		return "lost"
+	case entry.CasherCount > 0:
+		return "won"
+	case entry.EnteredCount > 0:
+		return "push"
+	default:
+		return "lost"
+	}
+}
+
 func slipProgressSummary(
 	displayMode slips.DisplayMode,
 	members []db.SlipMember,
@@ -433,9 +466,7 @@ func buildScheduleViews(schedules []db.GroupSlipSchedule, groupMemberCount int) 
 			Name:          s.Name,
 			SlateScope:    s.SlateScope,
 			ScopeBadge:    s.SlateScope.Label(),
-			Mode:          s.Mode,
-			ModeBadge:     displayMode.Label(),
-			ModeClass:     modeBadgeClass(displayMode),
+			Mode:          modePresentation(displayMode),
 			IsVersus:      displayMode == slips.DisplayModeVersus,
 			RulesSummary:  rulesSummary,
 			LegsPerMember: s.LegsPerMember,
@@ -535,6 +566,7 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if card.IsSolo {
+			card.Mode = modePresentation(slips.DisplayModeSinglePlayer)
 			season, ok := h.overviewRecordSeason(w, r, group.ID, activeWeek, now)
 			if !ok {
 				return
@@ -816,7 +848,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
 
-	recentSlipMembers, err := h.recentSlipMemberCounts(ctx, recentSlips)
+	recentAux, err := h.loadRecentSlipAux(ctx, recentSlips)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -867,7 +899,8 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		WeekOdds:          weekOdds,
 		PickEmPicks:       pickEmPicks,
 		RecentSlips:       recentSlips,
-		RecentSlipMembers: recentSlipMembers,
+		RecentSlipMembers: recentAux.memberCounts,
+		RecentSlipLegs:    recentAux.versusLegs,
 		RecordSeason:      recordSeason,
 		GradedSlips:       gradedSlips,
 		LatestRecap:       latestRecap,
@@ -879,19 +912,52 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	h.renderPageCtx(ctx, w, "week", overview)
 }
 
-func (h *slipHandlers) recentSlipMemberCounts(
+type recentSlipAux struct {
+	memberCounts map[int64]int
+	versusLegs   map[int64][]db.Leg
+}
+
+func (h *slipHandlers) loadRecentSlipAux(
 	ctx context.Context,
 	rows []db.RecentSlipRow,
+) (recentSlipAux, error) {
+	slipIDs := make([]int64, len(rows))
+	versusIDs := make([]int64, 0)
+	for i, row := range rows {
+		slipIDs[i] = row.Slip.ID
+		if row.Slip.Mode.IsVersus() && row.Slip.Status == db.SlipGraded {
+			versusIDs = append(versusIDs, row.Slip.ID)
+		}
+	}
+	counts, err := h.slipMemberCounts(ctx, slipIDs)
+	if err != nil {
+		return recentSlipAux{}, err
+	}
+	if len(versusIDs) == 0 {
+		return recentSlipAux{memberCounts: counts}, nil
+	}
+	dbStart := time.Now()
+	legs, err := h.deps.Store.LegsForSlips(ctx, versusIDs)
+	if err != nil {
+		return recentSlipAux{}, err
+	}
+	AddDBTiming(ctx, time.Since(dbStart))
+	return recentSlipAux{memberCounts: counts, versusLegs: legs}, nil
+}
+
+func (h *slipHandlers) slipMemberCounts(
+	ctx context.Context,
+	slipIDs []int64,
 ) (map[int64]int, error) {
-	counts := make(map[int64]int, len(rows))
-	for _, row := range rows {
+	counts := make(map[int64]int, len(slipIDs))
+	for _, slipID := range slipIDs {
 		dbStart := time.Now()
-		members, err := h.deps.Store.SlipMembers(ctx, row.Slip.ID)
+		members, err := h.deps.Store.SlipMembers(ctx, slipID)
 		if err != nil {
 			return nil, err
 		}
 		AddDBTiming(ctx, time.Since(dbStart))
-		counts[row.Slip.ID] = len(members)
+		counts[slipID] = len(members)
 	}
 	return counts, nil
 }

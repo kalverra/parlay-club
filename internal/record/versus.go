@@ -321,6 +321,18 @@ func versusCandidates(
 	return candidates, legsByUser
 }
 
+// BuildVersusSlipEntry ranks one graded Versus slip's entered players and The
+// House from its legs and group users.
+func BuildVersusSlipEntry(gs db.GradedSlip, legs []db.Leg, users []db.User) VersusSlipEntry {
+	sortedLegs := slices.Clone(legs)
+	slices.SortStableFunc(sortedLegs, func(a, b db.Leg) int {
+		return cmp.Compare(a.ID, b.ID)
+	})
+	candidates, _ := versusCandidates(sortedLegs, indexUsers(users))
+	standings := slips.RankVersus(gs.Slip, candidates, sortedLegs, nil)
+	return buildVersusSlipEntry(gs, standings)
+}
+
 func buildVersusSlipEntry(gs db.GradedSlip, standings slips.VersusStandings) VersusSlipEntry {
 	entry := VersusSlipEntry{
 		Slip:         gs.Slip,

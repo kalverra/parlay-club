@@ -75,17 +75,6 @@ func modePresentation(mode slips.DisplayMode) ModePresentation {
 	}
 }
 
-func modeBadgeClass(mode slips.DisplayMode) string {
-	switch mode {
-	case slips.DisplayModeVersus:
-		return "border-accent bg-accent-soft text-ink font-semibold"
-	case slips.DisplayModeSinglePlayer:
-		return "border-line bg-surface-2 text-ink-muted"
-	default:
-		return "border-line bg-surface-2 text-ink-muted"
-	}
-}
-
 func versusPresetOptions(rules db.VersusRules) []VersusPresetOption {
 	presets := slips.VersusPresets()
 	out := make([]VersusPresetOption, 0, len(presets))

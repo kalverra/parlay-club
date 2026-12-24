@@ -182,10 +182,9 @@ The three display modes share an arcade visual system across every site theme (p
 Single-Player (1P) uses steel blue, Co-Op (CO-OP, or CO in compact history logs) uses turf emerald, and Versus (VS) uses
 crimson ember. `web.ModePresentation` maps each mode to its arcade code and accessible label, so week spotlight cards,
 slip headers, Live cards, and manage headers carry a color-coded mode rail or banner with a mode emblem instead of a
-muted pill. Recent slips on the group week page and the graded slip lists in the Record Book render as a horizontal
-Match Log card with a fixed-width emblem square (1P, CO, VS) on the left and an outcome stamp on the right (WON, LOST,
-PUSH, HOUSE, or 1ST / N). Every week card, sibling switcher pill, and slip header still exposes the readable mode label
-alongside its emblem.
+muted pill; the emblem's screen-reader label carries the full mode name. Recent slips on the group week page render as a
+horizontal Match Log card with a fixed-width emblem square (1P, CO, VS) and an outcome stamp (WON, LOST, PUSH, HOUSE,
+1ST / N, or Closed); the Record Book graded lists use the same rows (see [Record Book](record-book.md#graded-slips)).
 
 - **Hit chance rules (`ValidateVersusLegs`):** Creators choose no limit (`none`), per-leg (`per_leg`), or whole-ticket
   (`ticket`) rules with optional inclusive 1–99% min/max bounds, or tap a preset (*Open*, *Coin-Flip Duel* 40–60% per
@@ -768,7 +767,7 @@ When a week has multiple slips:
 
 - **Group overview (`GET /groups/{id}/week`):** Renders a spotlight card for each active or upcoming slip in the week
   (ordered by urgency and earliest deadline) showing its name, scope badge (Thursday Slate, Sunday Slate, Weekend Slate,
-  Full Week, or custom game count), next-step pill, reader-localized deadline, pick/placed progress, and primary action
+  Full Week, or custom game count), next-step stub, reader-localized deadline, pick/placed progress, and primary action
   button, alongside "+ New slip" in the header.
 - **Single sibling pill switcher (`GET /slips/{id}`):** Renders one horizontal pill bar above the unified card on open
   and pre-kickoff locked slips, and below the title in the header on live and graded slips, with links to each sibling

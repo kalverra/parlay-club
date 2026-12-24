@@ -1392,6 +1392,8 @@ func TestRecordAndWeekMatchLogEmblemsAndOutcomeStamps(t *testing.T) {
 	assert.Contains(t, weekBody, `>VS</span>`)
 	assert.Contains(t, weekBody, `data-outcome-stamp="won"`)
 	assert.Contains(t, weekBody, `data-outcome-stamp="lost"`)
+	assert.Contains(t, weekBody, `>HOUSE</span>`)
+	assert.Contains(t, weekBody, `>1ST / 2</span>`)
 	assert.Contains(t, weekBody, "Team Ticket")
 	assert.Contains(t, weekBody, "Solo Flyer")
 

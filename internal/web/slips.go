@@ -275,8 +275,6 @@ type SlipView struct {
 	Name               string
 	ScopeBadge         string
 	DisplayMode        string
-	ModeBadge          string
-	ModeClass          string
 	Mode               ModePresentation
 	IsVersus           bool
 	IsVersusLobby      bool
@@ -2822,8 +2820,6 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		Name:               slip.Name,
 		ScopeBadge:         scopeBadge(slip),
 		DisplayMode:        string(displayMode),
-		ModeBadge:          displayMode.Label(),
-		ModeClass:          modeBadgeClass(displayMode),
 		Mode:               modePresentation(displayMode),
 		IsVersus:           displayMode == slips.DisplayModeVersus,
 		IsVersusLobby:      isVersusLobby,

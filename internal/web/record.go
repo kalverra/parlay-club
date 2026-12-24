@@ -556,13 +556,17 @@ func (h *slipHandlers) recordSlipModes(
 	if err != nil {
 		return nil, err
 	}
+	slipIDs := make([]int64, len(entries))
+	for i, entry := range entries {
+		slipIDs[i] = entry.Slip.ID
+	}
+	counts, err := h.slipMemberCounts(ctx, slipIDs)
+	if err != nil {
+		return nil, err
+	}
 	modes := make(map[int64]ModePresentation, len(entries))
 	for _, entry := range entries {
-		slipMembers, err := h.deps.Store.SlipMembers(ctx, entry.Slip.ID)
-		if err != nil {
-			return nil, err
-		}
-		displayMode := slips.EffectiveDisplayMode(entry.Slip, len(members), len(slipMembers))
+		displayMode := slips.EffectiveDisplayMode(entry.Slip, len(members), counts[entry.Slip.ID])
 		modes[entry.Slip.ID] = modePresentation(displayMode)
 	}
 	return modes, nil

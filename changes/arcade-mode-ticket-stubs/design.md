@@ -241,3 +241,7 @@ and visual verification at phone width)
   `internal/web/record.go` into the fixed-width `[VS]` / `[CO]` / `[1P]` arcade Match Log with mode-aware outcome
   stamps, update `docs/concepts/slips.md` for the mode visual presentation, and add tests in
   `internal/web/record_test.go`.
+
+## Reviews
+
+- [x] Final review: claude@claude-sonnet-5-6
