@@ -1,0 +1,272 @@
+#!/usr/bin/env python3
+import json
+import os
+import re
+import sys
+
+args = sys.argv[1:]
+
+log_path = os.environ.get("FAKE_GCLOUD_LOG")
+if log_path:
+    with open(log_path, "a", encoding="utf-8") as f:
+        f.write(" ".join(args) + "\n")
+
+state_dir = os.environ["FAKE_GCLOUD_STATE"]
+state_path = os.path.join(state_dir, "state.json")
+
+
+def load_state():
+    with open(state_path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_state(state):
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=2)
+
+
+def flag(name):
+    prefix = "--" + name + "="
+    for arg in args:
+        if arg.startswith(prefix):
+            return arg[len(prefix):]
+    return None
+
+
+def positionals(start):
+    out = []
+    for arg in args[start:]:
+        if arg.startswith("--"):
+            continue
+        out.append(arg)
+    return out
+
+
+def display_match(filter_value, name):
+    if not filter_value:
+        return True
+    match = re.search(r'displayName="(.*)"', filter_value)
+    if match:
+        return match.group(1) == name
+    return True
+
+
+def fail(message):
+    sys.stderr.write(message + "\n")
+    raise SystemExit(2)
+
+
+def print_value(item, fmt, default_field=""):
+    if fmt.startswith("value(") and fmt.endswith(")"):
+        field = fmt[len("value("):-1]
+        print(item.get(field, ""))
+    elif default_field:
+        print(item.get(default_field, ""))
+    else:
+        print(json.dumps(item, ensure_ascii=False))
+
+
+def load_config(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+if args[:2] == ["services", "enable"]:
+    raise SystemExit(0)
+
+if args[:3] == ["beta", "monitoring", "channels"]:
+    sub = args[3] if len(args) > 3 else ""
+    state = load_state()
+    if sub == "list":
+        if state.get("channel"):
+            print(state["channel"])
+        raise SystemExit(0)
+    if sub == "create":
+        state["channel"] = "projects/test-project/notificationChannels/123"
+        save_state(state)
+        print(state["channel"])
+        raise SystemExit(0)
+    fail("fake gcloud: unsupported channels command: " + " ".join(args))
+
+if args[:2] == ["monitoring", "dashboards"]:
+    sub = args[2] if len(args) > 2 else ""
+    state = load_state()
+    items = state.setdefault("dashboards", [])
+    fmt = flag("format") or ""
+    if sub == "list":
+        filt = flag("filter")
+        matched = [item for item in items if display_match(filt, item.get("displayName", ""))]
+        if fmt == "json":
+            print(json.dumps(matched, ensure_ascii=False))
+        else:
+            limit = flag("limit")
+            if limit:
+                matched = matched[:int(limit)]
+            for item in matched:
+                print_value(item, fmt, default_field="name")
+        raise SystemExit(0)
+    if sub == "describe":
+        names = positionals(3)
+        target = names[0] if names else ""
+        item = next((d for d in items if d.get("name") == target), None)
+        if item is None:
+            fail("fake gcloud: dashboard not found")
+        print_value(item, fmt, default_field="name")
+        raise SystemExit(0)
+    if sub == "create":
+        item = load_config(flag("config-from-file"))
+        item["name"] = "projects/test-project/dashboards/%d" % (len(items) + 1)
+        item["etag"] = "etag-%d" % (len(items) + 1)
+        items.append(item)
+        save_state(state)
+        print_value(item, fmt, default_field="name")
+        raise SystemExit(0)
+    if sub == "update":
+        names = positionals(3)
+        target = names[0] if names else ""
+        item = load_config(flag("config-from-file"))
+        for i, existing in enumerate(items):
+            if existing.get("name") == target:
+                item["name"] = target
+                item["etag"] = existing.get("etag", "etag-updated")
+                items[i] = item
+                break
+        else:
+            fail("fake gcloud: dashboard not found")
+        save_state(state)
+        raise SystemExit(0)
+    if sub == "delete":
+        names = positionals(3)
+        target = names[0] if names else ""
+        kept = [d for d in items if d.get("name") != target]
+        if len(kept) == len(items):
+            fail("fake gcloud: dashboard not found")
+        state["dashboards"] = kept
+        save_state(state)
+        raise SystemExit(0)
+    fail("fake gcloud: unsupported dashboards command: " + " ".join(args))
+
+if args[:2] == ["logging", "metrics"]:
+    sub = args[2] if len(args) > 2 else ""
+    state = load_state()
+    items = state.setdefault("metrics", [])
+    fmt = flag("format") or ""
+    if sub == "list":
+        if fmt == "json":
+            print(json.dumps(items, ensure_ascii=False))
+        else:
+            for item in items:
+                print(item.get("name", ""))
+        raise SystemExit(0)
+    if sub == "describe":
+        names = positionals(3)
+        target = names[0] if names else ""
+        item = next((m for m in items if m.get("name") == target), None)
+        if item is None:
+            fail("fake gcloud: metric not found")
+        if fmt == "json":
+            print(json.dumps(item, ensure_ascii=False))
+        raise SystemExit(0)
+    if sub == "create":
+        names = positionals(3)
+        target = names[0] if names else ""
+        item = load_config(flag("config-from-file"))
+        if not target:
+            target = item.get("name", "")
+        item["name"] = target
+        item.setdefault("createTime", "2026-12-24T00:00:00Z")
+        items.append(item)
+        save_state(state)
+        raise SystemExit(0)
+    if sub == "update":
+        names = positionals(3)
+        target = names[0] if names else ""
+        item = load_config(flag("config-from-file"))
+        for i, existing in enumerate(items):
+            if existing.get("name") == target:
+                item["name"] = target
+                items[i] = item
+                break
+        else:
+            fail("fake gcloud: metric not found")
+        save_state(state)
+        raise SystemExit(0)
+    if sub == "delete":
+        names = positionals(3)
+        target = names[0] if names else ""
+        kept = [m for m in items if m.get("name") != target]
+        if len(kept) == len(items):
+            fail("fake gcloud: metric not found")
+        state["metrics"] = kept
+        save_state(state)
+        raise SystemExit(0)
+    fail("fake gcloud: unsupported metrics command: " + " ".join(args))
+
+if args[:2] == ["monitoring", "policies"]:
+    sub = args[2] if len(args) > 2 else ""
+    state = load_state()
+    items = state.setdefault("policies", [])
+    fmt = flag("format") or ""
+    if sub == "list":
+        filt = flag("filter")
+        matched = [item for item in items if display_match(filt, item.get("displayName", ""))]
+        if fmt == "json":
+            print(json.dumps(matched, ensure_ascii=False))
+        else:
+            limit = flag("limit")
+            if limit:
+                matched = matched[:int(limit)]
+            for item in matched:
+                print_value(item, fmt, default_field="name")
+        raise SystemExit(0)
+    if sub == "create":
+        item = load_config(flag("policy-from-file"))
+        item["name"] = "projects/test-project/alertPolicies/%d" % (len(items) + 1)
+        item.setdefault("validity", {})
+        items.append(item)
+        save_state(state)
+        print_value(item, fmt, default_field="name")
+        raise SystemExit(0)
+    if sub == "update":
+        names = positionals(3)
+        target = names[0] if names else ""
+        item = load_config(flag("policy-from-file"))
+        for i, existing in enumerate(items):
+            if existing.get("name") == target:
+                item["name"] = target
+                items[i] = item
+                break
+        else:
+            fail("fake gcloud: policy not found")
+        save_state(state)
+        raise SystemExit(0)
+    if sub == "delete":
+        names = positionals(3)
+        target = names[0] if names else ""
+        kept = [p for p in items if p.get("name") != target]
+        if len(kept) == len(items):
+            fail("fake gcloud: policy not found")
+        state["policies"] = kept
+        save_state(state)
+        raise SystemExit(0)
+    fail("fake gcloud: unsupported policies command: " + " ".join(args))
+
+if args[:2] == ["billing", "projects"]:
+    state = load_state()
+    if args[2:3] == ["describe"]:
+        print("billingAccounts/" + state.get("billingAccount", "123"))
+        raise SystemExit(0)
+    fail("fake gcloud: unsupported billing projects command: " + " ".join(args))
+
+if args[:2] == ["billing", "budgets"]:
+    sub = args[2] if len(args) > 2 else ""
+    state = load_state()
+    if sub == "list":
+        if state.get("budget"):
+            print(state["budget"])
+        raise SystemExit(0)
+    if sub == "update":
+        raise SystemExit(0)
+    fail("fake gcloud: unsupported budgets command: " + " ".join(args))
+
+fail("fake gcloud: unsupported command: " + " ".join(args))

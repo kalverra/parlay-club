@@ -232,6 +232,14 @@ failures), an email notification channel, seven free-tier alerts, and the email 
   40).
 - **Parlay Club — Credit Floor Hit:** paid API call paused below credit floor >= 1 in 15m (`parlay_credit_floor_hits`).
 
+Run `deploy/monitoring/apply.sh --check PROJECT_ID ALERT_EMAIL` to compare the repo definitions with the live project
+without writing anything. It exits 0 when they match and 1 when it reports a missing or changed item, an unknown
+`parlay` metric or policy, a retired item still live, or no email notification channel.
+
+`deploy/monitoring/retired.json` lists exact metric names and policy and dashboard display names that `apply.sh`
+deletes. Add a name after a rename or replacement, and never list a live item you did not mean to remove. `--check`
+flags a retired item until `apply.sh` removes it.
+
 Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route
 latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated
 monthly spend.

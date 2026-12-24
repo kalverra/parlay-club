@@ -130,7 +130,7 @@ Risk: medium (the script writes to the live project and is tested only against a
 
 - [x] Move each metric and policy from `apply.sh` into its own JSON file with no change in meaning, and point the
       existing tests at the files.
-- [ ] Add `apply.sh --check` and the retired names list, with fake `gcloud` tests, and document both in
+- [x] Add `apply.sh --check` and the retired names list, with fake `gcloud` tests, and document both in
       `docs/runbooks/deploy.md`.
 
 ### Phase 3: Alerts and dashboard
