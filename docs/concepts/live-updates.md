@@ -12,7 +12,7 @@ tags: [live, sse, hub, eventsource, deadlines, hub-topics]
 
 ```mermaid
 flowchart LR
-  Page["Slip page (EventSource)"] -->|"GET /slips/{id}/events"| Stream["live.Stream.ServeSlip"]
+  Page["Slip / Live"] -->|"GET /slips/{id}/events<br/>/live/events"| Stream["live.Stream"]
   Stream -->|"IsLive: connect + every 25s"| Tick["WithLiveTick -> KickLive"]
   Tick -->|"SyncLive (free ESPN only)"| Hub["Hub (slip:{id}, week:{weekID})"]
   Slips["internal/slips / internal/refresh"] -->|"Publish after commit"| Hub
@@ -69,7 +69,7 @@ equivalent rows need not look like a source change, so the explicit signal tells
 ready. The same explicit signal follows a stage that rebuilds the slip. Signals are still sent only after the writes
 commit; auth cookies and SSE deadlines stay on real time even while the stage clock moves.
 
-## Stream (`GET /slips/{id}/events`)
+## Streams (`GET /slips/{id}/events` and `GET /live/events`)
 
 `live.Stream.ServeSlip` serves one connection for one slip and its week.
 
@@ -89,14 +89,31 @@ commit; auth cookies and SSE deadlines stay on real time even while the stage cl
 - It sets `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, and
   `X-Accel-Buffering: no`, and flushes every frame.
 
+`live.Stream.ServeMany` serves `GET /live/events` over one SSE connection spanning every active or live-eligible slip
+and week across the user's joined groups (via ActiveSlipsForUser).
+
+- It deduplicates slip and week IDs. When both are empty, it sends a live-state event with live false and deadlineSec 0,
+  followed by bye, and returns immediately.
+- It subscribes to every slip and week topic through internal forwarders backed by a stop channel that closes before
+  unsubscribing on disconnect, deadline, or Shutdown.
+- The `/live` handler enables continuous live mode. While any tracked week is in its live window, the stream sends live
+  true with deadlineSec 0, skips the 15-minute live cutoff, and runs the live tick once per live week on connect and
+  every 25 seconds.
+- On each live tick (or ping when no live tick is configured), if every tracked week has left its live window, the
+  stream stops the live tick, sends live-state with live false and deadlineSec 180, and arms the standard 3-minute idle
+  deadline plus 15-minute hard cap, ending with bye so forgotten tabs wind down cleanly after games finish.
+
 ### Deadlines
 
 An open stream keeps the instance billed, so every stream ends itself.
 
-- **Live window:** when a game in the week is live or kicks off soon, the stream may live 15 minutes. The window is
-  fixed from the start; events do not extend it.
-- **Otherwise:** the stream closes after 3 minutes without an event, or after a 15-minute hard cap (`maxIdleLifetime`)
-  from connect. Each `slip-updated` or `board-updated` resets the 3-minute idle timer, never the 15-minute hard cap.
+- **Single-slip live window:** when a game in the week is live or kicks off soon, `ServeSlip` may live 15 minutes. The
+  window is fixed from the start; events do not extend it.
+- **Continuous multi-slip live window (`/live/events`):** ServeMany with continuous live mode stays open with no
+  15-minute cutoff while any tracked week is live, then transitions to the idle rules below once all tracked weeks leave
+  their live window.
+- **Otherwise (idle):** the stream closes after 3 minutes without an event, or after a 15-minute hard cap from connect.
+  Each slip-updated or board-updated signal resets the 3-minute idle timer, never the 15-minute hard cap.
 
 At either deadline the server sends `event: bye` and returns. The `bye` tells the client this was planned, not a
 failure, so it pauses and waits for user interaction, window focus, or the tab to become visible instead of reconnecting
@@ -123,7 +140,9 @@ from a `Clock` interface, so tests can fire deadlines by hand. See [Data refresh
 
 For OPEN and LOCKED slips, the page marks its body with `data-live-url`; `GRADED` slips omit it. An open pick board adds
 `?mode=pick`, the one stream that may run the pre-game odds tick; a locked pick board and the slip page use the plain
-URL. When `data-live-url` is present, the client opens one `EventSource`.
+URL. The cross-group `/live` page sets `data-live-url="/live/events"` whenever live or upcoming locked/pre-reveal slips
+exist (and `data-next-kickoff` when upcoming non-live slips wait for kickoff). When `data-live-url` is present, the
+client opens one `EventSource`.
 
 - `slip-updated` and `board-updated` call `htmx.trigger(document.body, ...)`. Partials listen with
   `hx-trigger="slip-updated from:body"`.
@@ -147,9 +166,10 @@ URL. When `data-live-url` is present, the client opens one `EventSource`.
   outer section and swaps the shell in place with an HTMX Ajax call instead of reloading the page. The event stream and
   its cadence stay connected, so kickoff and grading transitions do not flash the page or drop the stream.
 - Values that move on their own carry `data-live-key`: pick-board odds and lines, live game scores and clocks, leg stats
-  and live hit chances, and the parlay's live chance. Before a swap the client snapshots those keys inside the swap
-  target, and after the swap it adds `.live-flash` only where an existing key's text changed. New keys (another game or
-  filter) never flash, and `prefers-reduced-motion` turns the 850ms fade off.
+  and live hit chances, and the parlay's live chance. Live game headers prefix score, clock, and situation keys with the
+  slip ID when rendered per slip, so two live slips sharing a game never collide on `/live`. Before a swap the client
+  snapshots those keys inside the swap target, and after the swap it adds `.live-flash` only where an existing key's
+  text changed. New keys (another game or filter) never flash, and `prefers-reduced-motion` turns the 850ms fade off.
 - After every `htmx:afterSwap`, `<time>` elements are formatted in local time with `Intl.DateTimeFormat`.
 
 Closing on hide matters on iOS Safari, which drops background connections and would otherwise leave a dead stream.

@@ -126,7 +126,9 @@ gets a 404.
 
 The group is the filter for shared data:
 
-- The landing page lists every group the person belongs to. The slip screens and the Record Book read the active group.
+- The landing page lists every group the person belongs to, and `/live` gathers active and live-eligible slips across
+  every group the person belongs to (joined through `group_members` in `ActiveSlipsForUser`). The slip screens and the
+  Record Book read the active group.
 - A route that names a group or slip requires membership, whatever `pc_group` says. A non-member gets a 404, the same as
   a missing slip. A member opening a slip from another of their groups switches the active group.
 - Recurring slip schedules belong to the group; listing or modifying schedules requires membership in that group.
@@ -153,6 +155,11 @@ section that spotlights active or upcoming slips (ordered by urgency and earlies
 3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to `/record`), recent non-spotlight slips across
 weeks, recurring schedules with inline active/leg/delete controls and `+ Add recurring slip`
 (`/slips/new?mode=recurring`), and the members strip linking to `/groups`.
+
+`/live` is the cross-group Live view accessible from the bottom bar. It shows active live slips and upcoming locked or
+pre-reveal Versus slips across every group the user belongs to, tagged with each slip's group badge, over one SSE stream
+(`/live/events`). Unjoined groups never appear; tapping a slip opens `/slips/{id}` and switches `pc_group` to that
+slip's group. See [Live updates](live-updates.md).
 
 `/groups` manages the caller's groups. Each card shows the invite link with copy and reset, a leave button when the
 person has more than one group, and a note when they do not. A create form names and starts a new group.

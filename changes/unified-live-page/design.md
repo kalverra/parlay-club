@@ -301,6 +301,6 @@ swaps rely partially on browser behavior.)
       `web/templates/live.html` covering Co-Op/Single-Player live cards (with Hit chance chart and sparklines), revealed
       Versus cards (House-anchored leaderboard + viewer's live games / DNS fallback), upcoming locked and pre-reveal
       Versus cards, empty state, and handler/privacy tests in `internal/web/live_test.go`.
-- [ ] Update `docs/concepts/live-updates.md`, `docs/concepts/groups.md`, `docs/concepts/slips.md`, and
+- [x] Update `docs/concepts/live-updates.md`, `docs/concepts/groups.md`, `docs/concepts/slips.md`, and
       `docs/reference/routes.md` to document the cross-group `/live` page, `/live/events` multi-slip stream, and
       continuous live-window streaming with idle wind-down.

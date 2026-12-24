@@ -548,6 +548,12 @@ credits:
   result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows.
 - **Group overview:** Spotlight cards rank `live` slips first ("Watch live"), showing a single-row progress bar, status
   badge, summary, and `Live X%`.
+- **Cross-group Live page (`GET /live`):** Shows every live Co-Op, Single-Player, and revealed Versus slip across the
+  user's joined groups (`ActiveSlipsForUser`) over one continuous SSE stream (`/live/events`; see
+  [Live updates](live-updates.md)). Co-Op and Single-Player cards reuse the hero Hit chance chart, leg sparklines, and
+  parlay-aware live game cards with slip-scoped `data-live-key` headers. Revealed Versus cards show the House-anchored
+  leaderboard plus only the viewer's own live game cards (or leaderboard-only when DNS). Pre-reveal Versus and locked
+  pre-kickoff slips appear in an Upcoming section with kickoff countdowns and never expose opponent picks.
 - **Probability and early settlement (`internal/progress`):** `EvaluateLeg` and `EvaluateSlip` anchor each leg to
   `parlay.ImpliedProb` and update deterministically from ESPN scores/clock and `games.boxscore_json` (with delta and
   0.5% deadband trend). `PUSH`/`VOID` legs drop out, any lost leg sets parlay live chance to 0%, monotonic markets

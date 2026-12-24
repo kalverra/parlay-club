@@ -104,6 +104,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | ------------------------- | ------------------------------------------------------------------------------------------------ |
 | `GET /{$}`                | Landing page: one card per group; a person with one group is sent to that group's week            |
 | `GET /groups/{id}/week`   | Make the group active, ensure scheduled slips exist, and render the per-group overview landing page |
+| `GET /live`               | Cross-group Live page for active live and upcoming locked/pre-reveal slips across joined groups    |
+| `GET /live/panel`         | `#live-panel` partial refreshed on `slip-updated` and `board-updated`                              |
+| `GET /live/events`        | Single continuous SSE stream (`ServeMany`) across all active/upcoming slips and weeks for the user |
 | `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
 | `GET /research`           | Research tab: slate-wide bet explorer, targeted game and player search, and research sheets       |
@@ -117,9 +120,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
-The bottom bar has five destinations: Groups (`/`), This week (`/groups/{active}/week`), Pick-Em (`/pickem`), Research
-(`/research`), and Record Book (`/record`). Research is the bet explorer; the hub links to the pick board, and pick rows
-link to Research.
+The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/week`), Live (`/live`), Pick-Em
+(`/pickem`), Research (`/research`), and Record Book (`/record`). Research is the bet explorer; the hub links to the
+pick board, and pick rows link to Research.
 
 `GET /{$}` lists every group oldest first and carries `data-refresh-on-visible`, so the browser refetches the list when
 the tab becomes visible instead of holding a stream. A person in one group gets a 303 to `/groups/{id}/week`.
@@ -750,10 +753,10 @@ The stream answers with `Content-Type: text/event-stream`, `Cache-Control: no-ca
 
 | Frame                    | Meaning |
 | ------------------------ | ------- |
-| `event: live-state`      | First frame on every stream, carrying `{"live":<bool>,"deadlineSec":<int>}` so the client knows which deadline the server chose. |
+| `event: live-state`      | First frame on every stream (and again when `/live/events` winds down from live to idle), carrying `{"live":<bool>,"deadlineSec":<int>}`. Continuous live streams send `deadlineSec: 0` until all tracked weeks leave their live window. |
 | `event: slip-updated`    | The slip changed; refetch the panel and activity. |
 | `event: board-updated`   | The week's games or odds changed; refetch the board. |
-| `event: bye`             | The slip is `GRADED` or the stream hit its deadline; close without retrying, and reopen on user interaction, window focus, or tab visibility. |
+| `event: bye`             | The slip is `GRADED`, `/live/events` has no active slips or weeks, or the stream hit its deadline; close without retrying, and reopen on user interaction, window focus, or tab visibility. |
 | `: ping`                 | A comment every 25 seconds to keep proxies from closing the connection. |
 
 Every event but `live-state` carries `data: {}`. Events are signals only, never slip data, so the page fetches its own
