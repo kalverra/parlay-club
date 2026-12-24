@@ -5,6 +5,7 @@
 ## Live
 
 - [Arcade mode stylization and perforated ticket stubs](../ui-and-notifications/arcade-mode-ticket-stubs.md) (2026-12-24): Style Single-Player, Co-Op, and Versus as distinct arcade mode emblems and match headers, paired with a reusable perforated ticket-stub card treatment across Home, slip creation, active slips, history, and Live.
+- [Better notifications](../ui-and-notifications/better-notifications.md) (2026-12-24): Tell people about new slips, finished picks, and results on time, and let each person choose which alerts they get.
 - [Holiday themes](../ui-and-notifications/holiday-themes.md) (2026-12-24): Add Thanksgiving and Christmas themes that the server turns on by date for everyone, and that anyone can switch off.
 - [Top bar navigation](../ui-and-notifications/top-bar-navigation.md) (2026-12-24): Make the top left corner do two things on every screen: go back, and open the group you pick.
 - [Compact divided ticket-card layout for leg displays](../ui-and-notifications/compact-leg-ticket-cards.md) (2026-12-06): Replace nested leg buttons and external pill rows with a unified divided ticket-card layout across every surface that displays legs.
