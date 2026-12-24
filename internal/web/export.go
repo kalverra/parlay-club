@@ -126,27 +126,19 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	}
 
 	dbStart := time.Now()
-	members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
-	if err != nil {
-		return ExportView{}, err
-	}
-	legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
-	if err != nil {
-		return ExportView{}, err
-	}
-	games, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
-	if err != nil {
-		return ExportView{}, err
-	}
-
 	viewer, hasViewer := h.user(ctx)
 	var viewerID int64
 	if hasViewer {
 		viewerID = viewer.ID
 	}
 	now := h.deps.now()
-	var locked bool
-	legs, locked = scopeExportLegs(slip, legs, games, viewerID, now)
+	loaded, err := slips.LoadView(ctx, h.deps.Store, slip, viewerID, now)
+	if err != nil {
+		return ExportView{}, err
+	}
+	members := slipMemberRows(loaded.Members)
+	games := loaded.WeekGames
+	legs, locked := scopeExportLegs(loaded.Picks)
 	view.Locked = locked
 	if !view.Locked {
 		AddDBTiming(ctx, time.Since(dbStart))
@@ -219,8 +211,7 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 		})
 	}
 
-	next := slips.NextStep(slip, members, legs, games, viewerID, now)
-	view.Inline = !slips.LiveMode(slip, members, legs, games, games, next, hasViewer, now)
+	view.Inline = !loaded.LiveMode
 
 	plans := make([]export.BookPlan, 0, len(exportBooks))
 	for _, book := range exportBooksForHomeBook(homeBook) {
@@ -512,18 +503,13 @@ func linksNote(newest time.Time) (string, string) {
 	return newest.Format(time.RFC3339), newest.Format("3:04 PM") + " UTC"
 }
 
-func scopeExportLegs(
-	slip db.Slip,
-	legs []db.Leg,
-	games []db.Game,
-	viewerID int64,
-	now time.Time,
-) ([]db.Leg, bool) {
+func scopeExportLegs(picks slips.Picks) ([]db.Leg, bool) {
+	slip := picks.Slip
 	if !slip.Mode.IsVersus() {
-		return legs, slip.Status == db.SlipLocked
+		return picks.Visible, slip.Status == db.SlipLocked
 	}
-	viewerLegs := filterLegsByUser(legs, viewerID)
-	if !slips.IsVersusRevealed(slip, games, now) {
+	viewerLegs := picks.Mine
+	if !picks.Revealed {
 		return viewerLegs, slips.IsVersusEntryValid(slip, viewerLegs)
 	}
 	return viewerLegs, slip.Status != db.SlipOpen && slips.IsVersusEntryValid(slip, viewerLegs)

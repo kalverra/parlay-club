@@ -170,23 +170,10 @@ func parseVersusFormRules(rawRule, rawMin, rawMax string) (db.VersusRules, error
 	return rules, nil
 }
 
-func filterLegsByUser(legs []db.Leg, userID int64) []db.Leg {
-	if userID <= 0 || len(legs) == 0 {
-		return nil
-	}
-	out := make([]db.Leg, 0, len(legs))
-	for _, leg := range legs {
-		if leg.UserID == userID {
-			out = append(out, leg)
-		}
-	}
-	return out
-}
-
 // filterVersusActivity hides opponent leg mutation entries (add/edit/change/delete)
 // on an unrevealed Versus slip while keeping system entries, the viewer's own
 // entries, and opponent joins, removals, and Ready updates.
-func filterVersusActivity(entries []db.Activity, members []db.SlipMember, viewerID int64) []db.Activity {
+func filterVersusActivity(entries []db.Activity, members []slips.MemberState, viewerID int64) []db.Activity {
 	if len(entries) == 0 {
 		return entries
 	}
@@ -242,27 +229,40 @@ func memberStateNames(members []slips.MemberState) map[int64]string {
 }
 
 func applyVersusMemberState(
-	slip db.Slip,
-	members []db.SlipMember,
-	legs []db.Leg,
+	members []slips.MemberState,
 	memberViews []SlipMemberView,
 ) (viewerReady, viewerCanReady bool, viewerLegCount int) {
-	rawLegsByUser := make(map[int64][]db.Leg, len(members))
-	for _, leg := range legs {
-		rawLegsByUser[leg.UserID] = append(rawLegsByUser[leg.UserID], leg)
-	}
 	for i := range memberViews {
-		mLegs := rawLegsByUser[members[i].User.ID]
-		memberViews[i].LegCount = len(mLegs)
-		memberViews[i].Ready = members[i].ReadyAt != nil
-		memberViews[i].EntryValid = slips.IsVersusEntryValid(slip, mLegs)
+		member := members[i]
+		memberViews[i].LegCount = member.LegCount
+		memberViews[i].Ready = member.ReadyAt != nil
+		memberViews[i].EntryValid = member.EntryValid
 		if memberViews[i].IsCurrent {
 			viewerReady = memberViews[i].Ready
 			viewerCanReady = memberViews[i].EntryValid
-			viewerLegCount = len(mLegs)
+			viewerLegCount = member.LegCount
 		}
 	}
 	return viewerReady, viewerCanReady, viewerLegCount
+}
+
+// slipMemberStates builds MemberState from a slip's raw members and legs for
+// the remaining loaders that have not moved to LoadViews yet.
+func slipMemberStates(members []db.SlipMember, legs []db.Leg, slip db.Slip) []slips.MemberState {
+	legsByUser := make(map[int64][]db.Leg, len(members))
+	for _, leg := range legs {
+		legsByUser[leg.UserID] = append(legsByUser[leg.UserID], leg)
+	}
+	states := make([]slips.MemberState, len(members))
+	for i, member := range members {
+		mLegs := legsByUser[member.User.ID]
+		states[i] = slips.MemberState{
+			SlipMember: member,
+			LegCount:   len(mLegs),
+			EntryValid: slips.IsVersusEntryValid(slip, mLegs),
+		}
+	}
+	return states
 }
 
 func slipRevealTime(slip db.Slip, games []db.Game) (iso, label string) {
@@ -530,7 +530,7 @@ func (h *slipHandlers) loadSlipBoardGroups(
 	slip db.Slip,
 	members []db.SlipMember,
 	memberViews []SlipMemberView,
-	legs, visibleLegs []db.Leg,
+	visibleLegs []db.Leg,
 	allWeekGames []db.Game,
 	media legMediaIndex,
 	legsByUser map[int64][]LegView,
@@ -547,7 +547,7 @@ func (h *slipHandlers) loadSlipBoardGroups(
 			slip,
 			members,
 			memberViews,
-			legs,
+			visibleLegs,
 			allWeekGames,
 			media,
 			legsByUser,

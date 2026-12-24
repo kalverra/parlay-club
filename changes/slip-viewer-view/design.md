@@ -168,7 +168,7 @@ Complexity: medium (batch loads and the signed-out viewer add cases)
 
 Risk: medium (wrong counts or steps would show on the busiest pages, though existing page tests cover them)
 
-- [ ] Move the slip page, share page, activity feed, export, and wager form.
+- [x] Move the slip page, share page, activity feed, export, and wager form.
 - [ ] Move Live, home, group overview, sibling slips, and the add sheet to `LoadViews`.
 
 ### Phase 4: Lock the door

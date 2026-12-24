@@ -402,7 +402,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 				Legs:      legsByUser[person.User.ID],
 			}
 		}
-		applyVersusMemberState(slip, prep.members, prep.visibleLegs, memberViews)
+		applyVersusMemberState(slipMemberStates(prep.members, prep.visibleLegs, slip), memberViews)
 		board, updatedISO, updatedLabel, err := sh.buildVersusBoard(
 			ctx,
 			slip,
