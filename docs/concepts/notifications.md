@@ -237,7 +237,7 @@ slip, or `slips_opened` created slips). `internal/push` implements it and decide
   summary of every friend's legs in the batch. A friends' summary names the owner when one person's legs settled ("Sam's
   2 legs missed.") and otherwise uses a neutral "Your friends'" batch summary.
 - **After a bust:** later legs on the same slip still send, without the home count. The home count ("3 of 5 home.")
-  counts only the owner's winning legs toward their quota; Versus counts only that player's own legs.
+  counts winning legs out of the whole slip on Co-Op; Versus counts only that player's own legs.
 - **Manual grades:** the person who entered the grade gets no leg or slip alert. A leg owner who is no longer a slip
   member is logged and left out, since removal paths refuse to drop someone with legs.
 - All messages for one event are built first and sent concurrently, so the event still adds at most 3 seconds.

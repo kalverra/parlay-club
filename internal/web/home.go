@@ -787,8 +787,8 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 			h.serverError(w, err)
 			return
 		}
-		h.notifySlipsOpened(ctx, user.ID, openedSlips)
 		AddDBTiming(ctx, time.Since(dbStart))
+		h.notifySlipsOpened(ctx, user.ID, openedSlips)
 		dbStart = time.Now()
 		weekGames, err = h.deps.Store.GamesForWeek(ctx, activeWeek.ID)
 		if err != nil {

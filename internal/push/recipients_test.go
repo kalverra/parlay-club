@@ -231,6 +231,8 @@ func TestRecipientTable(t *testing.T) {
 			name: "versus slips skip all picks in",
 			setup: func(t *testing.T, env *recipientEnv) []slips.Event {
 				t.Helper()
+				setRecipientPref(t, env, env.sam, push.AlertFriendPick, true)
+				setRecipientPref(t, env, env.kim, push.AlertFriendPick, true)
 				versus := newVersusSlip(t, env.store, env.ada, env.sam, env.kim)
 				return []slips.Event{{
 					Kind:      slips.EventPicksComplete,

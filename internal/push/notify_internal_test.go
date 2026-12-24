@@ -213,34 +213,44 @@ func TestOwnLegMessageAppendsHomeCountWhileAlive(t *testing.T) {
 		"a lost leg never reports how many are home")
 }
 
-func TestOwnerHomeCountsOnlyTheOwnersLegsAndMarksBusts(t *testing.T) {
+func TestOwnerHomeCountsWholeSlipForCoOpAndOwnerForVersus(t *testing.T) {
 	t.Parallel()
 
-	slip := notifySlip
-	slip.LegsPerMember = 3
 	legs := []db.Leg{
 		{UserID: 1, Result: parlay.Won},
 		{UserID: 1, Result: parlay.Won},
 		{UserID: 2, Result: parlay.Won},
 		{UserID: 2, Result: parlay.Lost},
 	}
-	home := ownerHome(slip, legs, 1)
-	assert.Equal(t, homeCount{won: 2, total: 3}, home, "versus count stays on the owner")
 
-	slip.Result = parlay.Lost
-	assert.True(t, ownerHome(slip, leggsClean(legs), 1).busted,
-		"a busted slip drops the count for later legs")
-}
+	coop := notifySlip
+	coop.Mode = db.SlipModeCoOp
+	coop.LegsPerMember = 3
+	assert.Equal(t, homeCount{won: 3, total: 6, busted: true},
+		ownerHome(coop, legs, 1, 2), "a co-op count covers the whole slip and a loss busts it")
 
-// leggsClean returns legs without any loss so only the slip result marks a bust.
-func leggsClean(legs []db.Leg) []db.Leg {
-	clean := append([]db.Leg(nil), legs...)
-	for i := range clean {
-		if clean[i].Result == parlay.Lost {
-			clean[i].Result = parlay.Pending
-		}
+	versus := notifySlip
+	versus.Mode = db.SlipModeVersus
+	versus.LegsPerMember = 3
+	assert.Equal(t, homeCount{won: 2, total: 3},
+		ownerHome(versus, legs, 1, 2), "a versus count stays on the owner and their own legs")
+
+	clean := []db.Leg{
+		{UserID: 1, Result: parlay.Won},
+		{UserID: 1, Result: parlay.Won},
+		{UserID: 2, Result: parlay.Won},
+		{UserID: 2, Result: parlay.Pending},
 	}
-	return clean
+	assert.Equal(t, homeCount{won: 3, total: 6},
+		ownerHome(coop, clean, 1, 2), "the co-op total is at least the members' quota")
+
+	coop.Result = parlay.Lost
+	assert.True(t, ownerHome(coop, clean, 1, 2).busted,
+		"a busted slip drops the count for later legs")
+
+	versus.Result = parlay.Lost
+	assert.True(t, ownerHome(versus, clean, 1, 2).busted,
+		"a busted versus slip drops the count for later legs")
 }
 
 func TestSlipGradedMessageNamesTheDecidingLeg(t *testing.T) {

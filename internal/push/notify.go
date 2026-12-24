@@ -62,23 +62,7 @@ func (s *Service) notifySlipsOpened(ctx context.Context, e slips.Event) {
 	if len(fresh) == 0 {
 		return
 	}
-
-	groupOrder := make([]int64, 0)
-	byGroup := make(map[int64][]db.Slip)
-	for _, slip := range fresh {
-		if _, seen := byGroup[slip.GroupID]; !seen {
-			groupOrder = append(groupOrder, slip.GroupID)
-		}
-		byGroup[slip.GroupID] = append(byGroup[slip.GroupID], slip)
-	}
-	var wg sync.WaitGroup
-	for _, groupID := range groupOrder {
-		groupSlips := byGroup[groupID]
-		wg.Go(func() {
-			s.notifyGroupSlipsOpened(ctx, groupID, e.ActorID, groupSlips)
-		})
-	}
-	wg.Wait()
+	s.notifyGroupSlipsOpened(ctx, e.GroupID, e.ActorID, fresh)
 }
 
 // notifyGroupSlipsOpened sends the new-slip alert for one group's fresh slips.
@@ -112,10 +96,6 @@ func (s *Service) notifyGroupSlipsOpened(
 		return
 	}
 
-	type delivery struct {
-		recipients []int64
-		message    Message
-	}
 	slipsByMember := make(map[int64][]db.Slip)
 	memberOrder := make([]int64, 0)
 	for _, slip := range fresh {
@@ -143,9 +123,6 @@ func (s *Service) notifyGroupSlipsOpened(
 			continue
 		}
 		memberSlips := slipsByMember[id]
-		if len(memberSlips) == 0 {
-			continue
-		}
 		legs := 0
 		for _, slip := range memberSlips {
 			legs += slip.LegsPerMember
@@ -157,18 +134,14 @@ func (s *Service) notifyGroupSlipsOpened(
 		recipientsByKey[key] = append(recipientsByKey[key], id)
 	}
 
-	sends := make([]delivery, 0, len(keyOrder))
+	sends := make([]pushDelivery, 0, len(keyOrder))
 	for _, key := range keyOrder {
-		sends = append(sends, delivery{
+		sends = append(sends, pushDelivery{
 			recipients: recipientsByKey[key],
 			message:    newSlipsOpenedMessage(group, key.slips, key.legs),
 		})
 	}
-	var wg sync.WaitGroup
-	for _, send := range sends {
-		wg.Go(func() { s.SendToUsers(ctx, send.recipients, send.message) })
-	}
-	wg.Wait()
+	s.sendDeliveries(ctx, sends)
 }
 
 // notifyPicksComplete handles the add that finishes the slip. A member with
@@ -215,28 +188,20 @@ func (s *Service) notifyPicksComplete(ctx context.Context, e slips.Event) {
 		}
 	}
 
-	type delivery struct {
-		recipients []int64
-		message    Message
-	}
-	sends := make([]delivery, 0, 2)
+	sends := make([]pushDelivery, 0, 2)
 	if len(readyRecipients) > 0 {
-		sends = append(sends, delivery{
+		sends = append(sends, pushDelivery{
 			recipients: readyRecipients,
 			message:    allPicksInMessage(slip),
 		})
 	}
 	if len(pickRecipients) > 0 {
-		sends = append(sends, delivery{
+		sends = append(sends, pushDelivery{
 			recipients: pickRecipients,
 			message:    legsAddedMessage(slip, actor.Name, e.Count, e.Selection),
 		})
 	}
-	var wg sync.WaitGroup
-	for _, send := range sends {
-		wg.Go(func() { s.SendToUsers(ctx, send.recipients, send.message) })
-	}
-	wg.Wait()
+	s.sendDeliveries(ctx, sends)
 }
 
 // notificationPrefs reads per-user alert overrides for recipients. A failed
@@ -523,7 +488,7 @@ func ownLegDeliveries(b legGradeBuild) []pushDelivery {
 		if ownerID == b.event.ActorID {
 			continue
 		}
-		home := ownerHome(b.slip, b.allLegs, ownerID)
+		home := ownerHome(b.slip, b.allLegs, ownerID, len(b.memberIDs))
 		if m, ok := ownLegGradedMessage(b.slip, byOwner[ownerID], home); ok {
 			sends = append(sends, pushDelivery{recipients: []int64{ownerID}, message: m})
 		}
@@ -696,34 +661,56 @@ func slipChangedAfterPlacedMessage(slip db.Slip, actorName string) Message {
 	return m
 }
 
-// homeCount is one leg owner's standing on a slip: how many of their legs are
-// home, out of their quota, and whether the slip or their ticket has busted.
+// homeCount is one leg owner's standing on a slip: how many legs are home,
+// out of the slip's legs (Co-Op) or the owner's quota (Versus), and whether the
+// slip or their ticket has busted.
 type homeCount struct {
 	won    int
 	total  int
 	busted bool
 }
 
-// ownerHome counts ownerID's won legs toward their quota. A loss on the slip
-// (Co-Op) or on the owner's own ticket (Versus) marks it busted so later leg
-// alerts skip the count.
-func ownerHome(slip db.Slip, legs []db.Leg, ownerID int64) homeCount {
-	home := homeCount{total: slip.LegsPerMember}
-	ownCount := 0
-	for _, leg := range legs {
-		if leg.UserID != ownerID {
-			continue
+// ownerHome reports ownerID's standing on a slip. On Co-Op slips the count
+// covers the whole slip: every won leg out of all slip legs, at least the
+// members' quota. On Versus slips it covers only ownerID's own legs out of
+// their quota. A loss on the slip (Co-Op) or on the owner's own ticket (Versus)
+// marks it busted so later leg alerts skip the count.
+func ownerHome(slip db.Slip, legs []db.Leg, ownerID int64, memberCount int) homeCount {
+	if slip.Mode.IsVersus() {
+		home := homeCount{total: slip.LegsPerMember}
+		ownCount := 0
+		for _, leg := range legs {
+			if leg.UserID != ownerID {
+				continue
+			}
+			ownCount++
+			switch leg.Result {
+			case parlay.Won:
+				home.won++
+			case parlay.Lost:
+				home.busted = true
+			}
 		}
-		ownCount++
+		if ownCount > home.total {
+			home.total = ownCount
+		}
+		if slip.Result == parlay.Lost {
+			home.busted = true
+		}
+		return home
+	}
+
+	home := homeCount{total: memberCount * slip.LegsPerMember}
+	if len(legs) > home.total {
+		home.total = len(legs)
+	}
+	for _, leg := range legs {
 		switch leg.Result {
 		case parlay.Won:
 			home.won++
 		case parlay.Lost:
 			home.busted = true
 		}
-	}
-	if ownCount > home.total {
-		home.total = ownCount
 	}
 	if slip.Result == parlay.Lost {
 		home.busted = true

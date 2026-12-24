@@ -946,9 +946,7 @@ func (h *slipHandlers) createSlip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.deps.Slips != nil {
-		h.deps.Slips.NotifySlipsOpened(r.Context(), user.ID, []db.Slip{created})
-	}
+	h.notifySlipsOpened(r.Context(), user.ID, []db.Slip{created})
 	h.syncReminders(r.Context())
 	h.redirect(w, r, fmt.Sprintf("/slips/%d", created.ID))
 }
