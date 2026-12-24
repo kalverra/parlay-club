@@ -30,12 +30,12 @@
 ## Guide
 
 - [GCP setup](guides/gcp-setup.md): Create the Google Cloud project resources once, add the secrets and GitHub variables, and run the first deploy that puts the app on Cloud Run.
-- [Local development](guides/local-dev.md): Start the app with hot reload, run the offline Sunday sandbox, and set up the git hooks.
+- [Local development](guides/local-dev.md): Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox, and set up the git hooks.
 
 ## Reference
 
 - [Analyzer rules](reference/analyzer-rules.md): Stable codes, triggers, and points for hit chance, price tags, the Parlay grade, sweat pacing, the construction linter, and fair-reference resolution.
-- [Configuration](reference/config.md): Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, and the values it rejects in prod.
+- [Configuration](reference/config.md): Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, the holiday preview, and the values it rejects in prod.
 - [Data sources](reference/data-sources.md): ESPN scoreboard, rosters, game logs, and injuries, Open-Meteo weather, Parlay API and The Odds API lines, props, and credits, nflverse, player matching, and the API archive.
 - [External picks backtest](reference/external-picks.md): CLI flags, CSV schema, proxy mapping, payout tables, dual grading, CLV formulas, and report output for backtesting external picks with cmd/eval --picks.
 - [Odds math](reference/odds-math.md): Formulas in internal/parlay for odds, implied probability, de-vigging, payouts, units, and injury protection, plus internal/progress for live progress and hit probability.

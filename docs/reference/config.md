@@ -2,8 +2,8 @@
 id: config
 title: Configuration
 type: reference
-summary: Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, and the values it rejects in prod.
-tags: [config, environment, startup, google, oauth, odds, parlay-api, the-odds-api, prefill, reminders, cloud-tasks, sandbox, offline, github, bug-reports, vapid, push, web-push]
+summary: Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, the holiday preview, and the values it rejects in prod.
+tags: [config, environment, startup, google, oauth, odds, parlay-api, the-odds-api, prefill, reminders, cloud-tasks, sandbox, offline, holiday, theme, preview, github, bug-reports, vapid, push, web-push]
 ---
 
 # Configuration
@@ -37,6 +37,7 @@ exits with status 1 when any value is invalid.
 | `VAPID_PRIVATE_KEY`    | empty                    | The matching private key. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod. |
 | `LOG_LEVEL`            | `debug`                  | A zerolog level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `panic`, `disabled`. `prod` defaults to `info`. |
 | `SUNDAY_SANDBOX`       | empty                    | `1` runs the offline Sunday sandbox. It fixes the database to `sunday-sandbox.db` in `data` and ignores `DB_PATH`. Rejected in prod. |
+| `HOLIDAY_PREVIEW`      | empty                    | `thanksgiving` or `christmas` forces that holiday theme on whatever the date. Works in dev and the sandbox. Rejected in prod. |
 | `LITESTREAM_BUCKET`    | unset                    | Read by Litestream, not by the app. The entrypoint restores and replicates `gs://$LITESTREAM_BUCKET/parlay.db`. |
 | `LITESTREAM_REPLICA_URL` | unset                  | Read by Litestream, not by the app. Overrides the entrypoint's default replica URL. Point it at a fresh prefix after a recovery; see [Database recovery](../runbooks/database-recovery.md). |
 | `ALLOW_GCS_LEASE`      | unset                    | Set to `1` to allow `gs://` writer lease acquisition when `APP_ENV` is not `prod`; otherwise `cmd/server` refuses `gs://` leases outside `prod`. Use only for intentional manual recovery. |
@@ -51,6 +52,11 @@ history import and Google provider construction, and forces the dev sign-in form
 week 9 responses in `internal/sandbox` through a fail-closed replay transport, so `ODDS_API_KEY` and `THE_ODDS_API_KEY`
 are unused and no credits are spent. `mise run sandbox` sets the variable for the normal hot-reload loop; see
 [Local development](../guides/local-dev.md).
+
+`HOLIDAY_PREVIEW` is trimmed of surrounding whitespace and is a development switch for checking a holiday theme out of
+season. `thanksgiving` or `christmas` forces that holiday on every page whatever the date, keyed with the current
+Eastern year like the real window. It works in dev and with `SUNDAY_SANDBOX=1`. Production rejects any value so an
+out-of-season theme cannot reach users; the normal December 15–26 Christmas window still applies there.
 
 `BASE_URL` is trimmed of trailing slashes and must be an `http` or `https` URL with a host, in both dev and prod. A bare
 hostname, a missing host, or another scheme such as `ftp://` fails startup. `http` stays allowed so local dev and
@@ -113,6 +119,8 @@ The server prints every problem it finds, one per line, and exits 1. It does not
 | `BASE_URL` has no `http`/`https` scheme or host | `BASE_URL must be an http or https URL with a host, got "..."` |
 | `SUNDAY_SANDBOX` is true in prod         | `SUNDAY_SANDBOX is not allowed in prod`                        |
 | `SUNDAY_SANDBOX` is not a boolean        | `SUNDAY_SANDBOX must be a boolean, got "..."`                  |
+| `HOLIDAY_PREVIEW` is set in prod         | `HOLIDAY_PREVIEW is not allowed in prod`                       |
+| `HOLIDAY_PREVIEW` is not a known holiday | `HOLIDAY_PREVIEW must be "thanksgiving" or "christmas", got "..."` |
 | `LOG_LEVEL` is not a known level         | `LOG_LEVEL is not a known level, got "..."`                    |
 
 Dev accepts a short `SESSION_KEY` and no Google values, so a fresh checkout starts without secrets.

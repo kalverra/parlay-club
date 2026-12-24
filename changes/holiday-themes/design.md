@@ -141,7 +141,7 @@ Risk: low (looks only, with date, lookup, and contrast tests, and one tap to swi
       every page in its window, with date, lookup, server, token, and contrast tests.
 - [x] Teach the theme button to switch the holiday off and on, with `pc_holiday_off` and the catalog match test. Update
       the Themes section of `docs/reference/routes.md`.
-- [ ] Add `HOLIDAY_PREVIEW` with config tests, and document it in `docs/reference/config.md` and
+- [x] Add `HOLIDAY_PREVIEW` with config tests, and document it in `docs/reference/config.md` and
       `docs/guides/local-dev.md`.
 
 ### Phase 2: Thanksgiving

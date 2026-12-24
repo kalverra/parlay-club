@@ -31,6 +31,11 @@ const (
 	// SandboxDBPath is the fixed database the local Sunday sandbox uses. It
 	// never reads DB_PATH, so a sandbox run cannot touch the normal dev file.
 	SandboxDBPath = "./data/sunday-sandbox.db"
+
+	// HolidayPreviewThanksgiving forces the Thanksgiving theme in dev and sandbox.
+	HolidayPreviewThanksgiving = "thanksgiving"
+	// HolidayPreviewChristmas forces the Christmas theme in dev and sandbox.
+	HolidayPreviewChristmas = "christmas"
 )
 
 // Config holds every value the app reads from the environment. LITESTREAM_BUCKET
@@ -56,6 +61,7 @@ type Config struct {
 	VAPIDPrivateKey    string
 	LogLevel           zerolog.Level
 	Sandbox            bool
+	HolidayPreview     string
 }
 
 // IsProd reports whether production rules apply.
@@ -80,6 +86,7 @@ func Load(env Env) (Config, error) {
 	prod := appEnv == EnvProd
 	port := portOr(env, &problems)
 	sandbox := sandboxOr(env, prod, &problems)
+	holidayPreview := holidayPreviewOr(env, prod, &problems)
 
 	dbPath := valueOr(env, "DB_PATH", defaultDBPath)
 	if sandbox {
@@ -113,6 +120,7 @@ func Load(env Env) (Config, error) {
 		VAPIDPrivateKey:    strings.TrimSpace(env("VAPID_PRIVATE_KEY")),
 		LogLevel:           levelOr(env, prod, &problems),
 		Sandbox:            sandbox,
+		HolidayPreview:     holidayPreview,
 	}
 
 	if prod && len(cfg.SessionKey) < minSessionKeySize {
@@ -227,6 +235,33 @@ func sandboxOr(env Env, prod bool, problems *[]error) bool {
 		*problems = append(*problems, errors.New("SUNDAY_SANDBOX is not allowed in prod"))
 	}
 	return sandbox
+}
+
+// holidayPreviewOr parses HOLIDAY_PREVIEW. The preview is a development switch
+// that forces a holiday theme on whatever the date; prod rejects it instead of
+// showing an out-of-season theme to everyone.
+func holidayPreviewOr(env Env, prod bool, problems *[]error) string {
+	raw := strings.TrimSpace(env("HOLIDAY_PREVIEW"))
+	if raw == "" {
+		return ""
+	}
+	if raw != HolidayPreviewThanksgiving && raw != HolidayPreviewChristmas {
+		*problems = append(
+			*problems,
+			fmt.Errorf(
+				"HOLIDAY_PREVIEW must be %q or %q, got %q",
+				HolidayPreviewThanksgiving,
+				HolidayPreviewChristmas,
+				raw,
+			),
+		)
+		return ""
+	}
+	if prod {
+		*problems = append(*problems, errors.New("HOLIDAY_PREVIEW is not allowed in prod"))
+		return ""
+	}
+	return raw
 }
 
 // oddsAPIKeyOr returns the Parlay API key. It checks PARLAY_API_KEY first,

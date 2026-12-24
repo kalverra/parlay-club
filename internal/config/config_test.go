@@ -44,6 +44,7 @@ func TestLoadDevDefaults(t *testing.T) {
 	assert.Empty(t, cfg.VAPIDPrivateKey)
 	assert.False(t, cfg.PushEnabled())
 	assert.Equal(t, zerolog.DebugLevel, cfg.LogLevel)
+	assert.Empty(t, cfg.HolidayPreview)
 }
 
 func TestLoadDevDefaultBaseURLFollowsThePort(t *testing.T) {
@@ -78,6 +79,7 @@ func TestLoadOverridesEveryValue(t *testing.T) {
 		"VAPID_PUBLIC_KEY":     "  public-key  ",
 		"VAPID_PRIVATE_KEY":    "  private-key  ",
 		"LOG_LEVEL":            "warn",
+		"HOLIDAY_PREVIEW":      "  christmas  ",
 	}))
 	require.NoError(t, err)
 
@@ -101,6 +103,7 @@ func TestLoadOverridesEveryValue(t *testing.T) {
 	assert.Equal(t, "private-key", cfg.VAPIDPrivateKey)
 	assert.True(t, cfg.PushEnabled())
 	assert.Equal(t, zerolog.WarnLevel, cfg.LogLevel)
+	assert.Equal(t, config.HolidayPreviewChristmas, cfg.HolidayPreview)
 }
 
 func TestLoadProdDefaults(t *testing.T) {
@@ -136,6 +139,7 @@ func TestLoadProdDefaults(t *testing.T) {
 	assert.Empty(t, cfg.VAPIDPrivateKey)
 	assert.False(t, cfg.PushEnabled())
 	assert.Equal(t, zerolog.InfoLevel, cfg.LogLevel)
+	assert.Empty(t, cfg.HolidayPreview)
 }
 
 func TestLoadErrors(t *testing.T) {
@@ -365,6 +369,61 @@ func TestLoadRejectsUnknownSandboxValue(t *testing.T) {
 	_, err := config.Load(envFrom(map[string]string{"SUNDAY_SANDBOX": "sometimes"}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), `SUNDAY_SANDBOX must be a boolean, got "sometimes"`)
+}
+
+func TestLoadHolidayPreview(t *testing.T) {
+	t.Parallel()
+
+	for _, preview := range []string{
+		config.HolidayPreviewThanksgiving,
+		config.HolidayPreviewChristmas,
+	} {
+		t.Run(preview+" in dev", func(t *testing.T) {
+			t.Parallel()
+			cfg, err := config.Load(envFrom(map[string]string{
+				"HOLIDAY_PREVIEW": "  " + preview + "  ",
+			}))
+			require.NoError(t, err)
+			assert.Equal(t, preview, cfg.HolidayPreview)
+		})
+		t.Run(preview+" in sandbox", func(t *testing.T) {
+			t.Parallel()
+			cfg, err := config.Load(envFrom(map[string]string{
+				"SUNDAY_SANDBOX":  "1",
+				"HOLIDAY_PREVIEW": preview,
+			}))
+			require.NoError(t, err)
+			assert.True(t, cfg.Sandbox)
+			assert.Equal(t, preview, cfg.HolidayPreview)
+		})
+	}
+}
+
+func TestLoadRejectsUnknownHolidayPreview(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(envFrom(map[string]string{"HOLIDAY_PREVIEW": "halloween"}))
+	require.Error(t, err)
+	assert.Contains(
+		t,
+		err.Error(),
+		`HOLIDAY_PREVIEW must be "thanksgiving" or "christmas", got "halloween"`,
+	)
+}
+
+func TestLoadRejectsHolidayPreviewInProd(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(envFrom(map[string]string{
+		"APP_ENV":              config.EnvProd,
+		"HOLIDAY_PREVIEW":      config.HolidayPreviewChristmas,
+		"SESSION_KEY":          strings.Repeat("k", 32),
+		"GOOGLE_CLIENT_ID":     "client-id",
+		"GOOGLE_CLIENT_SECRET": "client-secret",
+		"BASE_URL":             "https://parlay.example.com",
+	}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "HOLIDAY_PREVIEW is not allowed in prod")
 }
 
 func TestLoadOddsAPIKeysWithParlayAndOddsAPI(t *testing.T) {

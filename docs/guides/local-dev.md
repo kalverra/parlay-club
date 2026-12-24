@@ -2,8 +2,8 @@
 id: local-dev
 title: Local development
 type: guide
-summary: Start the app with hot reload, run the offline Sunday sandbox, and set up the git hooks.
-tags: [development, mise, air, tailwind, server, sandbox, offline]
+summary: Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox, and set up the git hooks.
+tags: [development, mise, air, tailwind, server, sandbox, offline, holiday, theme, preview]
 ---
 
 # Local development
@@ -33,6 +33,21 @@ email, and optionally a name, and the group list loads. The dev form calls the s
 gets a "Just me" group in the same transaction. See [Access](../concepts/access.md) for the session and the cookies.
 
 Dev logs print as readable console lines; prod logs are JSON.
+
+## Preview a holiday theme
+
+Holiday themes show automatically only inside their Eastern date windows. To check one on any date, set
+`HOLIDAY_PREVIEW` to `christmas` or `thanksgiving`:
+
+```sh
+HOLIDAY_PREVIEW=christmas mise run dev
+# or against the sandbox data:
+HOLIDAY_PREVIEW=christmas mise run sandbox
+```
+
+Every page paints in the previewed theme. Tapping the header theme button switches it off for that browser and cycles
+through the ordinary themes; to see the holiday again, clear the `pc_holiday_off` cookie or use a private window.
+Production rejects `HOLIDAY_PREVIEW`; see [Configuration](../reference/config.md).
 
 ## Run the Sunday sandbox
 

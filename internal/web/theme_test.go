@@ -386,6 +386,73 @@ func TestThemeLookupWithHoliday(t *testing.T) {
 	}
 }
 
+func TestHolidayPreviewOverridesTheDate(t *testing.T) {
+	t.Parallel()
+
+	summer := time.Date(2026, time.July, 4, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name        string
+		preview     string
+		wantTheme   webui.ThemeID
+		wantHoliday string
+	}{
+		{
+			name:        "christmas forces the holiday in summer",
+			preview:     "christmas",
+			wantTheme:   webui.ThemeChristmas,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:      "empty preview uses the calendar",
+			preview:   "",
+			wantTheme: webui.ThemeRedZone,
+		},
+		{
+			name:      "unknown preview falls back to the calendar",
+			preview:   "halloween",
+			wantTheme: webui.ThemeRedZone,
+		},
+		{
+			name:      "permanent theme name is ignored as a preview",
+			preview:   "redzone",
+			wantTheme: webui.ThemeRedZone,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got webui.ThemeChoice
+			handler := webui.WithHolidayPreview(
+				func() time.Time { return summer },
+				test.preview,
+			)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got = webui.ThemeFromRequest(r)
+			}))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			req.AddCookie(&http.Cookie{
+				Name:     webui.ThemeCookie,
+				Value:    string(webui.ThemeRedZone),
+				Secure:   true,
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+			})
+			handler.ServeHTTP(httptest.NewRecorder(), req)
+
+			assert.Equal(t, test.wantTheme, got.Active)
+			assert.Equal(t, webui.ThemeRedZone, got.Saved)
+			if test.wantHoliday == "" {
+				assert.Nil(t, got.Holiday)
+			} else {
+				require.NotNil(t, got.Holiday)
+				assert.Equal(t, test.wantHoliday, got.Holiday.Key)
+				assert.Equal(t, webui.ThemeChristmas, got.Holiday.Theme)
+			}
+		})
+	}
+}
+
 func TestPageActiveTheme(t *testing.T) {
 	t.Parallel()
 

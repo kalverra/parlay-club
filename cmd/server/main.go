@@ -331,7 +331,7 @@ func run() error {
 	}
 	shell := web.NewWithDeps(deps)
 
-	handler := web.WithHoliday(appNow)(withPprof(
+	handler := web.WithHolidayPreview(appNow, cfg.HolidayPreview)(withPprof(
 		withRequestTiming(logger, !cfg.IsProd())(withGzip(newMux(
 			trackDailyVisitor(logger, appNow, auth.UserFrom)(shell),
 			web.StaticHandler(),

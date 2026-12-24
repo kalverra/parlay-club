@@ -131,17 +131,47 @@ type holidayContextKey struct{}
 // builder reading ThemeFromRequest sees it. Without this middleware no
 // holiday is active.
 func WithHoliday(now func() time.Time) func(http.Handler) http.Handler {
+	return WithHolidayPreview(now, "")
+}
+
+// WithHolidayPreview is WithHoliday with an optional forced holiday name, such
+// as "christmas", that applies whatever the date. An empty or unknown preview
+// falls back to the calendar window.
+func WithHolidayPreview(now func() time.Time, preview string) func(http.Handler) http.Handler {
 	if now == nil {
 		now = time.Now
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if holiday, ok := HolidayOn(now()); ok {
+			current := now()
+			holiday, ok := previewHoliday(current, preview)
+			if !ok {
+				holiday, ok = HolidayOn(current)
+			}
+			if ok {
 				r = r.WithContext(context.WithValue(r.Context(), holidayContextKey{}, holiday))
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// previewHoliday returns the holiday theme named by a preview, keyed by the
+// current Eastern year. Unknown or permanent theme names are ignored so the
+// preview can never turn a saved pick into a holiday.
+func previewHoliday(now time.Time, preview string) (Holiday, bool) {
+	name := strings.TrimSpace(preview)
+	if name == "" {
+		return Holiday{}, false
+	}
+	id := ThemeID(name)
+	if _, ok := allowedThemes[id]; !ok || permanentThemes[id] {
+		return Holiday{}, false
+	}
+	return Holiday{
+		Key:   fmt.Sprintf("%s-%d", name, now.In(tz.Eastern).Year()),
+		Theme: id,
+	}, true
 }
 
 // ThemeFromRequest returns the theme choice for r. A holiday on the request
