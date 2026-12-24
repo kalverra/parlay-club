@@ -236,7 +236,7 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 		displayMode, rules := slipModePresentation(slip, row.GroupMemberCount, len(members))
 		revealed := !slip.Mode.IsVersus() || slips.IsVersusRevealed(slip, weekGames, now)
 		next := slips.NextStep(slip, members, legs, slipGames, user.ID, now)
-		liveMode := slipLiveMode(slip, members, legs, slipGames, weekGames, next, true, now)
+		liveMode := slips.LiveMode(slip, members, legs, slipGames, weekGames, next, true, now)
 
 		var visibleLegs []db.Leg
 		if revealed && liveMode {

@@ -142,33 +142,6 @@ func TestSlipLiveViewSegments(t *testing.T) {
 	assert.Equal(t, BarSegmentView{FillPct: 0, BarClass: "bg-line-strong", Tone: "neutral"}, sv.Segments[2])
 }
 
-func TestHasActiveGames(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 11, 8, 19, 0, 0, 0, time.UTC)
-	games := []db.Game{
-		{ID: "g-final", Status: db.GameFinal, Kickoff: now.Add(-4 * time.Hour)},
-		{ID: "g-live", Status: db.GameLive, Kickoff: now.Add(-1 * time.Hour)},
-		{ID: "g-sched-future", Status: db.GameScheduled, Kickoff: now.Add(2 * time.Hour)},
-		{ID: "g-sched-past", Status: db.GameScheduled, Kickoff: now.Add(-5 * time.Minute)},
-	}
-
-	assert.False(t, hasActiveGames(nil, games, now))
-	assert.False(t, hasActiveGames([]db.Leg{{ID: 1, GameID: nil}}, games, now))
-	assert.False(t, hasActiveGames([]db.Leg{{ID: 1, GameID: new("g-final")}}, games, now))
-	assert.False(t, hasActiveGames([]db.Leg{{ID: 1, GameID: new("g-sched-future")}}, games, now))
-
-	assert.True(t, hasActiveGames([]db.Leg{{ID: 1, GameID: new("g-live")}}, games, now))
-	assert.True(t, hasActiveGames([]db.Leg{
-		{ID: 1, GameID: new("g-final")},
-		{ID: 2, GameID: new("g-sched-future")},
-	}, games, now))
-	assert.True(t, hasActiveGames([]db.Leg{
-		{ID: 1, GameID: new("g-sched-past")},
-		{ID: 2, GameID: new("g-sched-future")},
-	}, games, now))
-}
-
 func TestBuildLiveGamesOrdering(t *testing.T) {
 	t.Parallel()
 

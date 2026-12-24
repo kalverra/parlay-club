@@ -2741,7 +2741,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		homeBook = *user.HomeBook
 	}
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
-	liveMode := slipLiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
+	liveMode := slips.LiveMode(slip, members, legs, games, allWeekGames, next, hasUser, now)
 	var splitLines map[int64]string
 	if open && len(visibleLegs) > 0 {
 		splitLines, err = h.slipSplitLinesForLegs(
@@ -4829,62 +4829,6 @@ func barSegmentViews(segs []progress.BarSegment) []BarSegmentView {
 		}
 	}
 	return out
-}
-
-func slipLiveMode(
-	slip db.Slip,
-	members []db.SlipMember,
-	legs []db.Leg,
-	games, allWeekGames []db.Game,
-	next slips.Next,
-	hasUser bool,
-	now time.Time,
-) bool {
-	if next.Step == slips.StepLive {
-		return true
-	}
-	if slip.Status == db.SlipGraded && hasActiveGames(legs, allWeekGames, now) {
-		return true
-	}
-	if !hasUser && slip.Status == db.SlipLocked && len(members) > 0 {
-		return slips.NextStep(slip, members, legs, games, members[0].User.ID, now).Step == slips.StepLive
-	}
-	return false
-}
-
-// hasActiveGames reports whether any leg's game is LIVE, or SCHEDULED while
-// another leg's game has already started (LIVE, FINAL, or at/past kickoff).
-func hasActiveGames(legs []db.Leg, games []db.Game, now time.Time) bool {
-	if len(legs) == 0 || len(games) == 0 {
-		return false
-	}
-	byID := make(map[string]db.Game, len(games))
-	for _, g := range games {
-		byID[g.ID] = g
-	}
-	var hasScheduled, anyStarted bool
-	for _, leg := range legs {
-		if leg.GameID == nil || *leg.GameID == "" {
-			continue
-		}
-		g, ok := byID[*leg.GameID]
-		if !ok {
-			continue
-		}
-		if g.Status == db.GameLive {
-			return true
-		}
-		switch g.Status {
-		case db.GameScheduled:
-			hasScheduled = true
-			if !now.Before(g.Kickoff) {
-				anyStarted = true
-			}
-		case db.GameFinal:
-			anyStarted = true
-		}
-	}
-	return hasScheduled && anyStarted
 }
 
 func formatProbDelta(delta float64, trend string) string {

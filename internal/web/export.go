@@ -220,7 +220,7 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 	}
 
 	next := slips.NextStep(slip, members, legs, games, viewerID, now)
-	view.Inline = !slipLiveMode(slip, members, legs, games, games, next, hasViewer, now)
+	view.Inline = !slips.LiveMode(slip, members, legs, games, games, next, hasViewer, now)
 
 	plans := make([]export.BookPlan, 0, len(exportBooks))
 	for _, book := range exportBooksForHomeBook(homeBook) {

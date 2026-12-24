@@ -148,7 +148,7 @@ Risk: high (a mistake exposes hidden picks, and today no test walks the leg rout
 
 - [x] Add `LegVisible` and use it in `loadLeg`, so a hidden Versus leg answers 404 on every `/legs/{id}` route. Test
       edit, update, vote, result, and delete as the opponent before and after the reveal.
-- [ ] Add `Picks`, `View`, and their loaders to `internal/slips` with the table test and the call-count test. Move
+- [x] Add `Picks`, `View`, and their loaders to `internal/slips` with the table test and the call-count test. Move
       `slipLiveMode` and `hasActiveGames` in as `LiveMode`.
 
 ### Phase 2: Move the pick screens
