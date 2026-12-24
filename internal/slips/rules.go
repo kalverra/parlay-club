@@ -87,6 +87,8 @@ const (
 	// EventSlipGraded fires when a manual or automatic grade moves the slip
 	// to GRADED.
 	EventSlipGraded EventKind = "slip_graded"
+	// EventSlipsOpened fires after one or more slips are created for a group.
+	EventSlipsOpened EventKind = "slips_opened"
 )
 
 // LegGradeEvent describes one leg that transitioned to WON or LOST.
@@ -102,11 +104,13 @@ type LegGradeEvent struct {
 type Event struct {
 	Kind         EventKind
 	SlipID       int64
+	GroupID      int64           // EventSlipsOpened
 	ActorID      int64           // 0 for the automatic grader
 	Count        int             // legs added
 	Selection    string          // the leg, when Count == 1
 	RecipientIDs []int64         // EventSlipChangedAfterPlaced
 	LegGrades    []LegGradeEvent // EventLegGraded (WON or LOST only)
+	OpenedSlips  []db.Slip       // EventSlipsOpened, all in GroupID
 }
 
 // Notifier hears about slip changes after they commit. It runs inside the
@@ -147,6 +151,32 @@ func (s *Service) SetNotifier(notifier Notifier) {
 // leg or slip grade changes for a group. A nil fn disables the callback.
 func (s *Service) SetOnGradeChange(fn func(groupID int64)) {
 	s.onGradeChange = fn
+}
+
+// NotifySlipsOpened raises one slips_opened event per group for the slips just
+// created. Creation paths call it after the write commits, passing only the
+// slips their call created so a concurrent visit that lost the insert stays
+// quiet.
+func (s *Service) NotifySlipsOpened(ctx context.Context, actorID int64, opened []db.Slip) {
+	if len(opened) == 0 {
+		return
+	}
+	var order []int64
+	byGroup := make(map[int64][]db.Slip)
+	for _, slip := range opened {
+		if _, seen := byGroup[slip.GroupID]; !seen {
+			order = append(order, slip.GroupID)
+		}
+		byGroup[slip.GroupID] = append(byGroup[slip.GroupID], slip)
+	}
+	for _, groupID := range order {
+		s.notifyEvent(ctx, Event{
+			Kind:        EventSlipsOpened,
+			GroupID:     groupID,
+			ActorID:     actorID,
+			OpenedSlips: byGroup[groupID],
+		})
+	}
 }
 
 // AddMember puts userID on the slip. Members can change only while the slip is

@@ -35,7 +35,138 @@ func (s *Service) Notify(ctx context.Context, e slips.Event) {
 		s.notifyLegGraded(ctx, e)
 	case slips.EventSlipGraded:
 		s.notifySlipGraded(ctx, e)
+	case slips.EventSlipsOpened:
+		s.notifySlipsOpened(ctx, e)
 	}
+}
+
+// notifySlipsOpened tells the other members that one or more slips just
+// opened for their group. Each slip reserves a push_log row so a repeated
+// event or a racing visit cannot announce it twice. One fresh slip opens that
+// slip and names the creator; several collapse into one alert per group that
+// opens the group's week.
+func (s *Service) notifySlipsOpened(ctx context.Context, e slips.Event) {
+	fresh := make([]db.Slip, 0, len(e.OpenedSlips))
+	for _, slip := range e.OpenedSlips {
+		reserved, err := s.store.ReservePushLog(ctx, db.PushLogNewSlip, slip.ID, 0, "")
+		if err != nil {
+			s.logger.Warn().Err(err).Int64("slip", slip.ID).Msg("push: reserve new slip")
+			continue
+		}
+		if reserved {
+			fresh = append(fresh, slip)
+		}
+	}
+	if len(fresh) == 0 {
+		return
+	}
+
+	groupOrder := make([]int64, 0)
+	byGroup := make(map[int64][]db.Slip)
+	for _, slip := range fresh {
+		if _, seen := byGroup[slip.GroupID]; !seen {
+			groupOrder = append(groupOrder, slip.GroupID)
+		}
+		byGroup[slip.GroupID] = append(byGroup[slip.GroupID], slip)
+	}
+	var wg sync.WaitGroup
+	for _, groupID := range groupOrder {
+		groupSlips := byGroup[groupID]
+		wg.Go(func() {
+			s.notifyGroupSlipsOpened(ctx, groupID, e.ActorID, groupSlips)
+		})
+	}
+	wg.Wait()
+}
+
+// notifyGroupSlipsOpened sends the new-slip alert for one group's fresh slips.
+func (s *Service) notifyGroupSlipsOpened(
+	ctx context.Context,
+	groupID, actorID int64,
+	fresh []db.Slip,
+) {
+	if len(fresh) == 1 {
+		slip := fresh[0]
+		var actorName string
+		if slip.ScheduleID == nil {
+			actor, err := s.store.UserByID(ctx, actorID)
+			if err != nil {
+				s.logger.Warn().Err(err).Int64("user", actorID).Msg("push: load actor")
+				return
+			}
+			actorName = actor.Name
+		}
+		recipients := s.slipRecipients(ctx, slip.ID, actorID)
+		if len(recipients) == 0 {
+			return
+		}
+		s.SendToUsers(ctx, recipients, newSlipOpenedMessage(slip, actorName))
+		return
+	}
+
+	group, err := s.store.GroupByID(ctx, groupID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("group", groupID).Msg("push: load group")
+		return
+	}
+
+	type delivery struct {
+		recipients []int64
+		message    Message
+	}
+	slipsByMember := make(map[int64][]db.Slip)
+	memberOrder := make([]int64, 0)
+	for _, slip := range fresh {
+		ids, err := s.store.SlipMemberIDs(ctx, slip.ID)
+		if err != nil {
+			s.logger.Warn().Err(err).Int64("slip", slip.ID).Msg("push: load members")
+			continue
+		}
+		for _, id := range ids {
+			if _, seen := slipsByMember[id]; !seen {
+				memberOrder = append(memberOrder, id)
+			}
+			slipsByMember[id] = append(slipsByMember[id], slip)
+		}
+	}
+
+	type summaryKey struct {
+		slips int
+		legs  int
+	}
+	recipientsByKey := make(map[summaryKey][]int64)
+	keyOrder := make([]summaryKey, 0)
+	for _, id := range memberOrder {
+		if id == actorID {
+			continue
+		}
+		memberSlips := slipsByMember[id]
+		if len(memberSlips) == 0 {
+			continue
+		}
+		legs := 0
+		for _, slip := range memberSlips {
+			legs += slip.LegsPerMember
+		}
+		key := summaryKey{slips: len(memberSlips), legs: legs}
+		if _, seen := recipientsByKey[key]; !seen {
+			keyOrder = append(keyOrder, key)
+		}
+		recipientsByKey[key] = append(recipientsByKey[key], id)
+	}
+
+	sends := make([]delivery, 0, len(keyOrder))
+	for _, key := range keyOrder {
+		sends = append(sends, delivery{
+			recipients: recipientsByKey[key],
+			message:    newSlipsOpenedMessage(group, key.slips, key.legs),
+		})
+	}
+	var wg sync.WaitGroup
+	for _, send := range sends {
+		wg.Go(func() { s.SendToUsers(ctx, send.recipients, send.message) })
+	}
+	wg.Wait()
 }
 
 // notifyLegsAdded tells the other members what the actor picked. Versus slips
@@ -251,6 +382,35 @@ func (s *Service) slipRecipients(ctx context.Context, slipID, actorID int64) []i
 		}
 	}
 	return recipients
+}
+
+// newSlipOpenedMessage announces one newly opened slip. A scheduled slip uses
+// the neutral wording; a hand-made one names who started it.
+func newSlipOpenedMessage(slip db.Slip, actorName string) Message {
+	need := legCountLabel(slip.LegsPerMember)
+	body := "Picks are open. You need " + need + "."
+	if slip.ScheduleID == nil {
+		body = actorName + " started this one. You need " + need + "."
+	}
+	m := slipMessage(slip, body)
+	m.Kind = AlertNewSlip
+	return m
+}
+
+// newSlipsOpenedMessage collapses several newly opened slips for one group
+// into a single alert that opens the group's week.
+func newSlipsOpenedMessage(group db.Group, slipCount, legs int) Message {
+	verb := "slips are"
+	if slipCount == 1 {
+		verb = "slip is"
+	}
+	return Message{
+		Kind:  AlertNewSlip,
+		Title: group.Name,
+		Body:  fmt.Sprintf("%d %s open. You need %s.", slipCount, verb, legCountLabel(legs)),
+		URL:   fmt.Sprintf("/groups/%d/week", group.ID),
+		Tag:   fmt.Sprintf("group-%d-week", group.ID),
+	}
 }
 
 // legsAddedMessage describes what was added. One leg names the pick; a batch

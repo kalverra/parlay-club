@@ -202,6 +202,7 @@ func TestEverySlipMessageHasAKnownAlertKind(t *testing.T) {
 
 	slip := notifySlip
 	slip.Result = parlay.Won
+	slip.LegsPerMember = 2
 	legGrades := []slips.LegGradeEvent{
 		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
 	}
@@ -219,10 +220,56 @@ func TestEverySlipMessageHasAKnownAlertKind(t *testing.T) {
 		"my leg":      legMessage,
 		"friend leg":  friendLegMessage,
 		"slip graded": gradedMessage,
+		"new slip":    newSlipOpenedMessage(slip, "Ben"),
+		"new slips":   newSlipsOpenedMessage(db.Group{ID: 1, Name: "Sunday Parlay Club"}, 3, 5),
 	}
 	for name, message := range messages {
 		assert.NotEmpty(t, message.Kind, "%s must carry an alert kind", name)
 		_, known := AlertTypeFor(message.Kind)
 		assert.True(t, known, "%s uses a kind from the alert table", name)
 	}
+}
+
+func TestNewSlipOpenedMessageUsesCreatorOrScheduleWording(t *testing.T) {
+	t.Parallel()
+
+	scheduledID := int64(9)
+	scheduled := notifySlip
+	scheduled.LegsPerMember = 2
+	scheduled.ScheduleID = &scheduledID
+	assert.Equal(t, Message{
+		Kind:  AlertNewSlip,
+		Title: "Sunday Slate",
+		Body:  "Picks are open. You need 2 legs.",
+		URL:   "/slips/42",
+		Tag:   "slip-42",
+	}, newSlipOpenedMessage(scheduled, "Ben"))
+
+	handMade := notifySlip
+	handMade.LegsPerMember = 1
+	assert.Equal(t, Message{
+		Kind:  AlertNewSlip,
+		Title: "Sunday Slate",
+		Body:  "Ben started this one. You need 1 leg.",
+		URL:   "/slips/42",
+		Tag:   "slip-42",
+	}, newSlipOpenedMessage(handMade, "Ben"))
+}
+
+func TestNewSlipsOpenedMessageCollapsesForTheGroupWeek(t *testing.T) {
+	t.Parallel()
+
+	group := db.Group{ID: 7, Name: "Sunday Parlay Club"}
+	assert.Equal(t, Message{
+		Kind:  AlertNewSlip,
+		Title: "Sunday Parlay Club",
+		Body:  "3 slips are open. You need 5 legs.",
+		URL:   "/groups/7/week",
+		Tag:   "group-7-week",
+	}, newSlipsOpenedMessage(group, 3, 5))
+
+	assert.Equal(t,
+		"1 slip is open. You need 1 leg.",
+		newSlipsOpenedMessage(group, 1, 1).Body,
+	)
 }

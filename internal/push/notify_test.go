@@ -493,3 +493,151 @@ func TestNotifyVersusSuppressesPickAndChangeEvents(t *testing.T) {
 		assert.Equal(t, fmt.Sprintf("slip-%d-graded", slip.ID), req.Header.Get("Topic"))
 	}
 }
+
+func TestNotifySlipsOpenedHandSlipSkipsCreatorAndNonMembers(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	kim := newUser(t, store, "Kim")
+	slip := newSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	storeSubscriptions(t, store, kim, server.URL+"/kim")
+	service := serviceForServer(t, store, 0)
+
+	event := slips.Event{
+		Kind:        slips.EventSlipsOpened,
+		GroupID:     slip.GroupID,
+		ActorID:     ada.ID,
+		OpenedSlips: []db.Slip{slip},
+	}
+	service.Notify(t.Context(), event)
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "/sam", requests[0].Path, "the creator and a group member left off the custom slip hear nothing")
+	assert.Equal(t, fmt.Sprintf("slip-%d", slip.ID), requests[0].Header.Get("Topic"))
+
+	// A repeated event is deduped by the slip's push_log row.
+	service.Notify(t.Context(), event)
+	assert.Len(t, recorder.snapshot(), 1)
+}
+
+func TestNotifySlipsOpenedScheduledSlipSkipsTheOpener(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newSlip(t, store, ada, sam)
+	scheduleID := int64(9)
+	scheduled := slip
+	scheduled.ScheduleID = &scheduleID
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	service := serviceForServer(t, store, 0)
+
+	service.Notify(t.Context(), slips.Event{
+		Kind:        slips.EventSlipsOpened,
+		GroupID:     slip.GroupID,
+		ActorID:     sam.ID,
+		OpenedSlips: []db.Slip{scheduled},
+	})
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 1)
+	assert.Equal(t, "/ada", requests[0].Path, "whoever's visit opened the scheduled slip hears nothing")
+	assert.Equal(t, fmt.Sprintf("slip-%d", slip.ID), requests[0].Header.Get("Topic"))
+}
+
+func TestNotifySlipsOpenedSeveralCollapseToOneAlertPerGroup(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	kim := newUser(t, store, "Kim")
+	lee := newUser(t, store, "Lee")
+	group, err := store.Create(t.Context(), ada.ID, "Sunday Parlay Club")
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+	members := []int64{ada.ID, sam.ID, kim.ID}
+	var opened []db.Slip
+	for i, legs := range []int{2, 2, 1} {
+		slip, err := store.CreateSlip(
+			t.Context(), group.ID, week.ID, nil, fmt.Sprintf("Slip %d", i+1),
+			db.SlateScopeFullWeek, legs, members,
+		)
+		require.NoError(t, err)
+		opened = append(opened, slip)
+	}
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	storeSubscriptions(t, store, kim, server.URL+"/kim")
+	storeSubscriptions(t, store, lee, server.URL+"/lee")
+	service := serviceForServer(t, store, 0)
+
+	event := slips.Event{
+		Kind:        slips.EventSlipsOpened,
+		GroupID:     group.ID,
+		ActorID:     sam.ID,
+		OpenedSlips: opened,
+	}
+	service.Notify(t.Context(), event)
+
+	requests := recorder.snapshot()
+	require.Len(t, requests, 2, "each other member gets one grouped alert, not one per slip")
+	assert.ElementsMatch(t, []string{"/ada", "/kim"}, sentPaths(recorder))
+	for _, request := range requests {
+		assert.Equal(t, fmt.Sprintf("group-%d-week", group.ID), request.Header.Get("Topic"))
+	}
+
+	// Repeating the event sends nothing because every slip was reserved.
+	service.Notify(t.Context(), event)
+	assert.Len(t, recorder.snapshot(), 2)
+}
+
+func TestNotifySlipsOpenedHonorsTheNewSlipSwitch(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	kim := newUser(t, store, "Kim")
+	slip := newSlip(t, store, ada, sam, kim)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	storeSubscriptions(t, store, kim, server.URL+"/kim")
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), kim.ID, string(push.AlertNewSlip), false, true))
+	service := serviceForServer(t, store, 0)
+
+	service.Notify(t.Context(), slips.Event{
+		Kind:        slips.EventSlipsOpened,
+		GroupID:     slip.GroupID,
+		ActorID:     ada.ID,
+		OpenedSlips: []db.Slip{slip},
+	})
+
+	assert.ElementsMatch(t, []string{"/sam"}, sentPaths(recorder),
+		"someone who turned new slips off gets nothing")
+}

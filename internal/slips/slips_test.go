@@ -200,9 +200,10 @@ func TestEnsureWeekSlipsCreatesMissingScheduledSlips(t *testing.T) {
 		},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, created, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, result, 2)
+	assert.Equal(t, store.createdSlips, created, "returns the slips this call created")
 
 	assert.Equal(t, "Main Sunday Slip", result[0].Name)
 	assert.Equal(t, db.SlateScopeSundayMain, result[0].SlateScope)
@@ -265,9 +266,10 @@ func TestEnsureWeekSlipsIsIdempotentWhenSlipsAlreadyExist(t *testing.T) {
 		slips: existing,
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, created, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	assert.Equal(t, existing, result)
+	assert.Empty(t, created)
 	assert.Empty(t, store.createdSlips, "should not create any slips when all exist")
 }
 
@@ -312,12 +314,14 @@ func TestEnsureWeekSlipsCreatesOnlyMissingSchedules(t *testing.T) {
 		},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, created, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, result, 2)
 	assert.Equal(t, "Main Sunday Slip", result[0].Name)
 	assert.Equal(t, "Thursday Night", result[1].Name)
 
+	require.Len(t, created, 1)
+	assert.Equal(t, "Thursday Night", created[0].Name)
 	require.Len(t, store.createdSlips, 1)
 	assert.Equal(t, "Thursday Night", store.createdSlips[0].Name)
 }
@@ -353,7 +357,7 @@ func TestEnsureWeekSlipsPreservesOneOffSlips(t *testing.T) {
 		},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, result, 2)
 	assert.Equal(t, "Special One-Off Parlay", result[0].Name)
@@ -368,7 +372,7 @@ func TestEnsureWeekSlipsWithNoActiveSchedules(t *testing.T) {
 		slips:     []db.Slip{},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	assert.Empty(t, result)
 	assert.Empty(t, store.createdSlips)
@@ -392,7 +396,7 @@ func TestEnsureWeekSlipsRefusesGroupWithNoMembers(t *testing.T) {
 		members: []db.User{},
 	}
 
-	_, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, db.ErrSlipMembersRequired)
 	assert.Empty(t, store.createdSlips)
 }
@@ -404,7 +408,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 
 	// Error fetching schedules
 	store := &fakeStore{schedulesErr: stop}
-	_, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
 
 	// Error fetching slips
@@ -412,7 +416,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 		schedules: []db.GroupSlipSchedule{{ID: 1, Name: "Main"}},
 		slipsErr:  stop,
 	}
-	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
 
 	// Error fetching skipped schedules
@@ -421,7 +425,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 		slips:      []db.Slip{},
 		skippedErr: stop,
 	}
-	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
 
 	// Error fetching games
@@ -430,7 +434,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 		slips:     []db.Slip{},
 		gamesErr:  stop,
 	}
-	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
 
 	// Error fetching members
@@ -439,7 +443,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 		slips:      []db.Slip{},
 		membersErr: stop,
 	}
-	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
 
 	// Error creating slip
@@ -451,7 +455,7 @@ func TestEnsureWeekSlipsReportsStoreErrors(t *testing.T) {
 			return db.Slip{}, stop
 		},
 	}
-	_, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	_, _, err = slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.ErrorIs(t, err, stop)
 }
 
@@ -492,10 +496,11 @@ func TestEnsureWeekSlipsHandlesConcurrentCreationConflict(t *testing.T) {
 		},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, created, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	assert.Equal(t, concurrentSlip, result[0])
+	assert.Empty(t, created, "a visit that lost the insert does not announce the slip")
 }
 
 func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T) {
@@ -544,7 +549,7 @@ func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T)
 			members: []db.User{{ID: 10, Name: "Alice", Active: true}},
 		}
 
-		result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026301, now)
+		result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026301, now)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 		assert.Equal(t, "Main Sunday Slip", result[0].Name)
@@ -592,7 +597,7 @@ func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T)
 			members: []db.User{{ID: 10, Name: "Alice", Active: true}},
 		}
 
-		result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026302, now)
+		result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026302, now)
 		require.NoError(t, err)
 		require.Len(t, result, 1)
 		assert.Equal(t, "Playoff Weekend", result[0].Name)
@@ -641,7 +646,7 @@ func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T)
 			members: []db.User{{ID: 10, Name: "Alice", Active: true}},
 		}
 
-		result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, now)
+		result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, now)
 		require.NoError(t, err)
 		assert.Empty(t, result)
 		assert.Empty(t, store.createdSlips)
@@ -669,7 +674,7 @@ func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T)
 			members: []db.User{{ID: 10, Name: "Alice", Active: true}},
 		}
 
-		result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, now)
+		result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, now)
 		require.NoError(t, err)
 		assert.Empty(t, result)
 		assert.Empty(t, store.createdSlips)
@@ -716,7 +721,7 @@ func TestEnsureWeekSlipsSkipsSchedulesWithoutUpcomingMatchingGames(t *testing.T)
 			members: []db.User{{ID: 10, Name: "Alice", Active: true}},
 		}
 
-		result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, now)
+		result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, now)
 		require.NoError(t, err)
 		require.Len(t, result, 1)
 		assert.Equal(t, existingThu, result[0])
@@ -748,9 +753,10 @@ func TestEnsureWeekSlipsDatabaseIntegration(t *testing.T) {
 	assert.True(t, thuSched.IsActive)
 
 	// First call creates both slips
-	slipsList, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
+	slipsList, opened, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, slipsList, 2)
+	require.Len(t, opened, 2, "the call that created the slips returns them")
 
 	assert.Equal(t, "Thursday Night", slipsList[0].Name)
 	assert.Equal(t, db.SlateScopeThursday, slipsList[0].SlateScope)
@@ -765,25 +771,28 @@ func TestEnsureWeekSlipsDatabaseIntegration(t *testing.T) {
 	}
 
 	// Second call is idempotent and creates nothing new
-	slipsList2, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
+	slipsList2, opened2, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, slipsList2, 2)
+	assert.Empty(t, opened2)
 	assert.Equal(t, slipsList[0].ID, slipsList2[0].ID)
 	assert.Equal(t, slipsList[1].ID, slipsList2[1].ID)
 
 	// Deleting Thursday Night skips it for week 9, while Main Sunday Slip remains
 	require.NoError(t, store.DeleteSlip(t.Context(), slipsList[0].ID))
-	slipsList3, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
+	slipsList3, opened3, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week.ID, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, slipsList3, 1)
+	assert.Empty(t, opened3)
 	assert.Equal(t, "Main Sunday Slip", slipsList3[0].Name)
 
 	// Next week generates both schedules normally
 	week10, err := store.UpsertWeek(t.Context(), 2026, 2, 10)
 	require.NoError(t, err)
-	week10Slips, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week10.ID, ensureTestNow)
+	week10Slips, openedWeek10, err := slips.EnsureWeekSlips(t.Context(), store, group.ID, week10.ID, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, week10Slips, 2)
+	assert.Len(t, openedWeek10, 2)
 	assert.Equal(t, "Thursday Night", week10Slips[0].Name)
 	assert.Equal(t, "Main Sunday Slip", week10Slips[1].Name)
 }
@@ -814,7 +823,7 @@ func TestEnsureWeekSlipsHonorsSkippedScheduleIDs(t *testing.T) {
 		members: []db.User{{ID: 10, Name: "Ada"}},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	assert.Equal(t, "Main Sunday Slip", result[0].Name)
@@ -846,7 +855,7 @@ func TestEnsureWeekSlipsCopiesVersusModeAndRules(t *testing.T) {
 		members: []db.User{{ID: 10, Name: "Ada"}, {ID: 20, Name: "Ben"}},
 	}
 
-	result, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
+	result, _, err := slips.EnsureWeekSlips(t.Context(), store, 7, 2026209, ensureTestNow)
 	require.NoError(t, err)
 	require.Len(t, result, 1)
 	assert.Equal(t, db.SlipModeVersus, result[0].Mode)
@@ -854,4 +863,53 @@ func TestEnsureWeekSlipsCopiesVersusModeAndRules(t *testing.T) {
 	require.Len(t, store.createdSlips, 1)
 	assert.Equal(t, db.SlipModeVersus, store.createdSlips[0].Mode)
 	assert.Equal(t, rules, store.createdSlips[0].Rules)
+}
+
+func TestEnsureWeekSlipsTwoVisitsAtOnceAnnounceTheSlipOnce(t *testing.T) {
+	t.Parallel()
+
+	store, _ := dbtest.OpenStore(t)
+
+	owner, err := store.CreateUserWithIdentity(t.Context(), "Owner", "", "", "")
+	require.NoError(t, err)
+	member, err := store.CreateUserWithIdentity(t.Context(), "Member", "", "", "")
+	require.NoError(t, err)
+	group, err := store.Create(t.Context(), owner.ID, "The Boys")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(t.Context(), member.ID, group.InviteToken)
+	require.NoError(t, err)
+	week, err := store.UpsertWeek(t.Context(), 2026, 2, 9)
+	require.NoError(t, err)
+
+	type visit struct {
+		all     []db.Slip
+		created []db.Slip
+		err     error
+	}
+	start := make(chan struct{})
+	results := make(chan visit, 2)
+	for range 2 {
+		go func() {
+			<-start
+			all, created, err := slips.EnsureWeekSlips(
+				t.Context(), store, group.ID, week.ID, ensureTestNow,
+			)
+			results <- visit{all: all, created: created, err: err}
+		}()
+	}
+	close(start)
+
+	var (
+		all       []db.Slip
+		announced []db.Slip
+	)
+	for range 2 {
+		got := <-results
+		require.NoError(t, got.err)
+		all = got.all
+		announced = append(announced, got.created...)
+	}
+	require.Len(t, all, 1)
+	require.Len(t, announced, 1, "one visit creates and returns the slip; the other returns none")
+	assert.Equal(t, all[0].ID, announced[0].ID)
 }

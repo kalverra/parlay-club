@@ -335,3 +335,36 @@ func TestLegChangesRaiseSlipChangedAfterPlaced(t *testing.T) {
 	assert.Equal(t, slips.EventSlipChangedAfterPlaced, notifier.events[1].Kind)
 	assert.Equal(t, []int64{f.sam.ID}, notifier.events[1].RecipientIDs)
 }
+
+func TestNotifySlipsOpenedRaisesOneEventPerGroup(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	notifier := &recordingNotifier{}
+	f.service.SetNotifier(notifier)
+
+	opened := []db.Slip{
+		{ID: 101, GroupID: f.group.ID, Name: "Main Sunday Slip", LegsPerMember: 2},
+		{ID: 102, GroupID: f.group.ID, Name: "Thursday Night", LegsPerMember: 3},
+	}
+	otherGroup := db.Slip{ID: 103, GroupID: f.group.ID + 1, Name: "Other Group Slip", LegsPerMember: 1}
+	f.service.NotifySlipsOpened(t.Context(), f.sam.ID, append(opened, otherGroup))
+
+	require.Len(t, notifier.events, 2)
+	assert.Equal(t, slips.Event{
+		Kind:        slips.EventSlipsOpened,
+		GroupID:     f.group.ID,
+		ActorID:     f.sam.ID,
+		OpenedSlips: opened,
+	}, notifier.events[0])
+	assert.Equal(t, slips.Event{
+		Kind:        slips.EventSlipsOpened,
+		GroupID:     f.group.ID + 1,
+		ActorID:     f.sam.ID,
+		OpenedSlips: []db.Slip{otherGroup},
+	}, notifier.events[1])
+
+	notifier.events = nil
+	f.service.NotifySlipsOpened(t.Context(), f.sam.ID, nil)
+	assert.Empty(t, notifier.events, "no created slips raises nothing")
+}

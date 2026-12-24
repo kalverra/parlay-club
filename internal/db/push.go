@@ -34,6 +34,9 @@ const (
 	PushLogLegGraded = "leg_graded"
 	// PushLogReminder dedupes one person's kickoff reminder for a slip.
 	PushLogReminder = "reminder"
+	// PushLogNewSlip dedupes a slip's new-slip announcement. It is slip-wide
+	// (user_id is 0).
+	PushLogNewSlip = "new_slip"
 )
 
 // SavePushSubscription writes sub, replacing the row with the same endpoint.

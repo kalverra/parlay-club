@@ -479,6 +479,7 @@ func (h *pickEmHandlers) toSlip(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
+	h.deps.Slips.NotifySlipsOpened(r.Context(), user.ID, []db.Slip{created})
 
 	if h.deps.Reminders != nil {
 		if err := h.deps.Reminders.SyncNow(r.Context()); err != nil {

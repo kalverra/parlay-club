@@ -491,7 +491,7 @@ func TestDeleteSlip(t *testing.T) {
 		closedWeek := createWeek(t, f.store, 10)
 		createGame(t, f.database, closedWeek, "closed-game", "2026-11-08T10:00:00Z")
 
-		created, err := slips.EnsureWeekSlips(ctx, f.store, f.group.ID, closedWeek.ID, testNow.Add(-4*time.Hour))
+		created, _, err := slips.EnsureWeekSlips(ctx, f.store, f.group.ID, closedWeek.ID, testNow.Add(-4*time.Hour))
 		require.NoError(t, err)
 		var targetID int64
 		for _, s := range created {
@@ -505,7 +505,7 @@ func TestDeleteSlip(t *testing.T) {
 		err = f.service.DeleteSlip(ctx, f.ada.ID, targetID, slips.DeleteSlipInput{})
 		require.NoError(t, err)
 
-		after, err := slips.EnsureWeekSlips(ctx, f.store, f.group.ID, closedWeek.ID, testNow.Add(-4*time.Hour))
+		after, _, err := slips.EnsureWeekSlips(ctx, f.store, f.group.ID, closedWeek.ID, testNow.Add(-4*time.Hour))
 		require.NoError(t, err)
 		for _, s := range after {
 			if s.ScheduleID != nil {

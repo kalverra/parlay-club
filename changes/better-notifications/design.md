@@ -206,7 +206,7 @@ Complexity: medium (creation paths, slip modes, and the one-alert rules interact
 
 Risk: medium (a mistake could double alerts or leak Versus picks, covered by table tests)
 
-- [ ] Raise the slips-opened event from all three creation paths and send new slip alerts, grouped per group, with tests
+- [x] Raise the slips-opened event from all three creation paths and send new slip alerts, grouped per group, with tests
       for each path and for two visits at once.
 - [ ] Add the "All picks are in" alert, whose leg it was, the count of legs home, and the one-alert rules, with the full
       recipient table test and an updated events table in `docs/concepts/notifications.md`.

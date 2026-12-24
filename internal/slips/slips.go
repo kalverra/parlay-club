@@ -79,16 +79,21 @@ func CreateDefaults(ctx context.Context, store Store, groupID, weekID int64) (De
 // When weekID already has stored games, schedules without any upcoming game
 // matching their slate scope are skipped so playoff or completed weeks do not
 // gain empty or dead slips. Existing slips are never removed or modified. It
-// returns all slips for the group in weekID.
-func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, now time.Time) ([]db.Slip, error) {
+// returns all slips for the group in weekID and the slips this call created.
+func EnsureWeekSlips(
+	ctx context.Context,
+	store Store,
+	groupID, weekID int64,
+	now time.Time,
+) ([]db.Slip, []db.Slip, error) {
 	schedules, err := store.ActiveGroupSlipSchedules(ctx, groupID)
 	if err != nil {
-		return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		return nil, nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
 	}
 
 	existingSlips, err := store.SlipsForWeek(ctx, groupID, weekID)
 	if err != nil {
-		return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		return nil, nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
 	}
 	if existingSlips == nil {
 		existingSlips = []db.Slip{}
@@ -96,7 +101,7 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 
 	skipped, err := store.SkippedScheduleIDsForWeek(ctx, groupID, weekID)
 	if err != nil {
-		return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		return nil, nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
 	}
 
 	var missing []db.GroupSlipSchedule
@@ -116,13 +121,14 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 		}
 	}
 
+	created := []db.Slip{}
 	if len(missing) == 0 {
-		return existingSlips, nil
+		return existingSlips, created, nil
 	}
 
 	games, err := store.GamesForWeek(ctx, weekID)
 	if err != nil {
-		return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		return nil, nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
 	}
 	if len(games) > 0 {
 		filtered := missing[:0]
@@ -133,16 +139,16 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 		}
 		missing = filtered
 		if len(missing) == 0 {
-			return existingSlips, nil
+			return existingSlips, created, nil
 		}
 	}
 
 	members, err := store.Members(ctx, groupID)
 	if err != nil {
-		return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		return nil, nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
 	}
 	if len(members) == 0 {
-		return nil, fmt.Errorf(
+		return nil, nil, fmt.Errorf(
 			"ensure week slips for group %d in week %d: %w",
 			groupID,
 			weekID,
@@ -157,7 +163,7 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 
 	for _, sched := range missing {
 		schedID := sched.ID
-		_, err := store.CreateSlipWithOptions(
+		createdSlip, err := store.CreateSlipWithOptions(
 			ctx,
 			groupID,
 			weekID,
@@ -171,12 +177,20 @@ func EnsureWeekSlips(ctx context.Context, store Store, groupID, weekID int64, no
 				Rules: sched.Rules,
 			},
 		)
-		if err != nil && !errors.Is(err, db.ErrSlipNameTaken) {
-			return nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		if errors.Is(err, db.ErrSlipNameTaken) {
+			continue
 		}
+		if err != nil {
+			return nil, nil, fmt.Errorf("ensure week slips for group %d in week %d: %w", groupID, weekID, err)
+		}
+		created = append(created, createdSlip)
 	}
 
-	return store.SlipsForWeek(ctx, groupID, weekID)
+	all, err := store.SlipsForWeek(ctx, groupID, weekID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return all, created, nil
 }
 
 // hasUpcomingMatchingGame reports whether games contains at least one

@@ -211,7 +211,7 @@ func TestMigrationUpgradePathEnsureWeekSlipsSingleSlip(t *testing.T) {
 	assert.Equal(t, schedules[0].ID, *slip.ScheduleID)
 
 	// Now run EnsureWeekSlips on the week
-	slipsList, err := slips.EnsureWeekSlips(
+	slipsList, _, err := slips.EnsureWeekSlips(
 		t.Context(),
 		store,
 		1,

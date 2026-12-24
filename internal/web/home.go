@@ -780,11 +780,14 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	if activeWeek != nil {
 		page.WeekLabel = weekLabel(*activeWeek)
 		dbStart := time.Now()
-		groupSlips, err := slips.EnsureWeekSlips(ctx, h.deps.Store, group.ID, activeWeek.ID, now)
+		groupSlips, openedSlips, err := slips.EnsureWeekSlips(
+			ctx, h.deps.Store, group.ID, activeWeek.ID, now,
+		)
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
+		h.notifySlipsOpened(ctx, user.ID, openedSlips)
 		AddDBTiming(ctx, time.Since(dbStart))
 		dbStart = time.Now()
 		weekGames, err = h.deps.Store.GamesForWeek(ctx, activeWeek.ID)

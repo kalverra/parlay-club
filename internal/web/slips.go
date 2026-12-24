@@ -946,6 +946,9 @@ func (h *slipHandlers) createSlip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.deps.Slips != nil {
+		h.deps.Slips.NotifySlipsOpened(r.Context(), user.ID, []db.Slip{created})
+	}
 	h.syncReminders(r.Context())
 	h.redirect(w, r, fmt.Sprintf("/slips/%d", created.ID))
 }
@@ -988,12 +991,15 @@ func (h *slipHandlers) createRecurringFromForm(
 	}
 
 	if len(upcoming) > 0 {
-		createdSlips, err := slips.EnsureWeekSlips(r.Context(), h.deps.Store, group.ID, upcoming[0].ID, now)
+		weekSlips, openedSlips, err := slips.EnsureWeekSlips(
+			r.Context(), h.deps.Store, group.ID, upcoming[0].ID, now,
+		)
 		if err != nil {
 			h.serverError(w, err)
 			return
 		}
-		for _, s := range createdSlips {
+		h.notifySlipsOpened(r.Context(), user.ID, openedSlips)
+		for _, s := range weekSlips {
 			if s.ScheduleID != nil && *s.ScheduleID == sched.ID {
 				h.syncReminders(r.Context())
 				h.redirect(w, r, fmt.Sprintf("/slips/%d", s.ID))
@@ -1004,6 +1010,14 @@ func (h *slipHandlers) createRecurringFromForm(
 
 	h.syncReminders(r.Context())
 	h.redirect(w, r, fmt.Sprintf("/groups/%d/week", group.ID))
+}
+
+// notifySlipsOpened tells members about slips this request just created.
+func (h *slipHandlers) notifySlipsOpened(ctx context.Context, actorID int64, opened []db.Slip) {
+	if h.deps.Slips == nil || len(opened) == 0 {
+		return
+	}
+	h.deps.Slips.NotifySlipsOpened(ctx, actorID, opened)
 }
 
 // syncReminders schedules a task for a slip this request just created. A
