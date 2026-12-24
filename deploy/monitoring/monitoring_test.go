@@ -14,7 +14,6 @@ const (
 	dashboardPath         = "dashboard.json"
 	applyPath             = "apply.sh"
 	clientMetricName      = "parlay_client_interaction_ms"
-	clientMetricType      = "logging.googleapis.com/user/" + clientMetricName
 	clientMetricPath      = "metrics/client-interaction.json"
 	evalFailureMetricName = "parlay_eval_snapshot_failures"
 	evalFailureMetricType = "logging.googleapis.com/user/" + evalFailureMetricName
@@ -88,14 +87,34 @@ type alertPolicy struct {
 
 // monitoringDashboard is the part of the dashboard manifest these tests check.
 type monitoringDashboard struct {
-	DisplayName string `json:"displayName"`
-	GridLayout  struct {
+	DisplayName  string `json:"displayName"`
+	MosaicLayout struct {
+		Columns int             `json:"columns"`
+		Tiles   []dashboardTile `json:"tiles"`
+	} `json:"mosaicLayout"`
+	GridLayout struct {
 		Widgets []dashboardWidget `json:"widgets"`
 	} `json:"gridLayout"`
 }
 
+type dashboardTile struct {
+	XPos   int             `json:"xPos"`
+	YPos   int             `json:"yPos"`
+	Width  int             `json:"width"`
+	Height int             `json:"height"`
+	Widget dashboardWidget `json:"widget"`
+}
+
 type dashboardWidget struct {
-	Title   string `json:"title"`
+	Title         string `json:"title"`
+	SectionHeader struct {
+		Subtitle     string `json:"subtitle"`
+		DividerBelow bool   `json:"dividerBelow"`
+	} `json:"sectionHeader"`
+	IncidentList *struct {
+		MonitoredResources []map[string]any `json:"monitoredResources"`
+		PolicyNames        []string         `json:"policyNames"`
+	} `json:"incidentList"`
 	XYChart struct {
 		DataSets []struct {
 			LegendTemplate  string `json:"legendTemplate"`
@@ -156,41 +175,146 @@ func TestClientInteractionMetricDefinition(t *testing.T) {
 	assert.InDelta(t, 1.0, metric.BucketOptions.ExponentialBuckets.Scale, 0.0001)
 }
 
-func TestDashboardHasClientTapPercentilePanels(t *testing.T) {
+func TestDashboardHasClientTapPercentilePanel(t *testing.T) {
 	t.Parallel()
 
 	dashboard := readDashboard(t)
 	assert.NotEmpty(t, dashboard.DisplayName)
 
-	aligners := make(map[string]bool)
-	for _, widget := range dashboard.GridLayout.Widgets {
-		if !strings.HasPrefix(widget.Title, "Client Tap Latency") {
+	var tapWidgets []dashboardWidget
+	for _, widget := range dashboardWidgets(dashboard) {
+		if strings.HasPrefix(widget.Title, "Client Tap Latency") {
+			tapWidgets = append(tapWidgets, widget)
+		}
+	}
+	require.Len(t, tapWidgets, 1)
+
+	widget := tapWidgets[0]
+	require.Len(t, widget.XYChart.DataSets, 1, widget.Title)
+	dataSet := widget.XYChart.DataSets[0]
+
+	query := dataSet.TimeSeriesQuery.PrometheusQuery
+	assert.Contains(t, query, "logging_googleapis_com:user_parlay_client_interaction_ms_bucket", widget.Title)
+	assert.Contains(t, query, "histogram_quantile(0.95", widget.Title)
+	assert.Contains(t, query, "sum by (le, kind, route, basis)", widget.Title)
+	assert.Contains(t, query, "increase(", widget.Title)
+	assert.Contains(t, query, "[1h]", widget.Title)
+	assert.Contains(t, query, "topk(5,", widget.Title)
+	assert.Contains(t, dataSet.LegendTemplate, "${metric.labels.route}", widget.Title)
+	assert.Contains(t, dataSet.LegendTemplate, "${metric.labels.kind}", widget.Title)
+	assert.Contains(t, dataSet.LegendTemplate, "${metric.labels.basis}", widget.Title)
+	assert.Equal(t, "ms", widget.XYChart.YAxis.Label, widget.Title)
+}
+
+func TestDashboardIsMosaicWithFourSections(t *testing.T) {
+	t.Parallel()
+
+	dashboard := readDashboard(t)
+	require.NotEmpty(t, dashboard.MosaicLayout.Tiles)
+	assert.Equal(t, 12, dashboard.MosaicLayout.Columns)
+
+	sections := make([]string, 0, 4)
+	panelsBySection := make(map[string][]string)
+	current := ""
+	for _, tile := range dashboard.MosaicLayout.Tiles {
+		assert.GreaterOrEqual(t, tile.Width, 1)
+		assert.GreaterOrEqual(t, tile.Height, 1)
+		assert.GreaterOrEqual(t, tile.XPos, 0)
+		assert.GreaterOrEqual(t, tile.YPos, 0)
+		assert.LessOrEqual(t, tile.XPos+tile.Width, dashboard.MosaicLayout.Columns)
+
+		if tile.Widget.SectionHeader.Subtitle != "" {
+			current = tile.Widget.Title
+			sections = append(sections, current)
 			continue
 		}
-		require.Len(t, widget.XYChart.DataSets, 1, widget.Title)
-		dataSet := widget.XYChart.DataSets[0]
-
-		filter := dataSet.TimeSeriesQuery.TimeSeriesFilter.Filter
-		assert.Contains(t, filter, clientMetricType, widget.Title)
-		assert.Contains(t, filter, `resource.type="cloud_run_revision"`, widget.Title)
-		assert.ElementsMatch(
-			t,
-			[]string{"metric.label.kind", "metric.label.route", "metric.label.basis"},
-			dataSet.TimeSeriesQuery.TimeSeriesFilter.Aggregation.GroupByFields,
-			widget.Title,
-		)
-		assert.Contains(t, dataSet.LegendTemplate, "${metric.labels.route}", widget.Title)
-		assert.Contains(t, dataSet.LegendTemplate, "${metric.labels.kind}", widget.Title)
-		assert.Contains(t, dataSet.LegendTemplate, "${metric.labels.basis}", widget.Title)
-		assert.Equal(t, "ms", widget.XYChart.YAxis.Label, widget.Title)
-
-		aligners[dataSet.TimeSeriesQuery.TimeSeriesFilter.Aggregation.PerSeriesAligner] = true
+		require.NotEmpty(t, current, "panel %q is outside a section", tile.Widget.Title)
+		panelsBySection[current] = append(panelsBySection[current], tile.Widget.Title)
 	}
 
-	assert.Equal(t, map[string]bool{
-		"ALIGN_PERCENTILE_50": true,
-		"ALIGN_PERCENTILE_95": true,
-	}, aligners)
+	assert.Equal(t, []string{"Is it up?", "Is it fast?", "Is the data fresh?", "What does it cost?"}, sections)
+	assert.ElementsMatch(t, []string{
+		"Alert status",
+		"Visitors: Daily Active Users & Full-Page Views",
+		"HTTP 429s & 5xx",
+		"Failed starts",
+		"Backup errors",
+	}, panelsBySection["Is it up?"])
+	assert.ElementsMatch(t, []string{
+		"Slow requests",
+		"App Request Latency (p50 / p95)",
+		"Slowest 5 Routes (p95, 1h)",
+		"Client Tap Latency p95 by Route (ms)",
+		"Startup Latency p95 (ms)",
+		"Slow SQLite",
+	}, panelsBySection["Is it fast?"])
+	assert.ElementsMatch(t, []string{
+		"Refresh & Prefill Failures",
+		"Eval Snapshot Failures",
+		"3rd-Party Request Latency p95 & Errors",
+		"Paid API Credits Remaining",
+	}, panelsBySection["Is the data fresh?"])
+	assert.ElementsMatch(t, []string{
+		"Daily Billable Instance Time",
+		"Instance Count",
+		"Memory & CPU Utilization (p95)",
+		"GCS Bucket Size & Writes",
+	}, panelsBySection["What does it cost?"])
+
+	status := requireDashboardWidget(t, dashboard, "Alert status")
+	require.NotNil(t, status.IncidentList)
+	assert.Empty(t, status.IncidentList.PolicyNames)
+}
+
+func TestDashboardPercentileAndCountQueries(t *testing.T) {
+	t.Parallel()
+
+	dashboard := readDashboard(t)
+	sawHistogram := false
+	sawTopk := false
+	for _, widget := range dashboardWidgets(dashboard) {
+		for _, dataSet := range widget.XYChart.DataSets {
+			query := dataSet.TimeSeriesQuery.PrometheusQuery
+			if query == "" {
+				continue
+			}
+			if strings.Contains(query, "_bucket") {
+				sawHistogram = true
+				assert.Contains(t, query, "histogram_quantile(", widget.Title)
+				assert.Contains(t, query, "sum by (le", widget.Title)
+				assert.Contains(t, query, "increase(", widget.Title)
+				assert.NotContains(t, query, "sum_over_time(", widget.Title)
+			} else {
+				assert.NotContains(t, query, "increase(", widget.Title)
+				assert.Contains(t, query, "sum_over_time(", widget.Title)
+			}
+			if strings.Contains(query, "topk(5,") {
+				sawTopk = true
+				assert.Contains(t, query, "[1h]", widget.Title)
+			}
+		}
+	}
+	assert.True(t, sawHistogram)
+	assert.True(t, sawTopk)
+
+	app := requireDashboardWidget(t, dashboard, "App Request Latency (p50 / p95)")
+	require.Len(t, app.XYChart.DataSets, 2)
+	p50 := app.XYChart.DataSets[0].TimeSeriesQuery.PrometheusQuery
+	assert.Contains(t, p50, "histogram_quantile(0.50")
+	assert.Contains(t, p50, "logging_googleapis_com:user_parlay_endpoint_latency_ms_bucket")
+	assert.Contains(t, p50, "sum by (le)")
+	p95 := app.XYChart.DataSets[1].TimeSeriesQuery.PrometheusQuery
+	assert.Contains(t, p95, "histogram_quantile(0.95")
+	assert.Contains(t, p95, "logging_googleapis_com:user_parlay_endpoint_latency_ms_bucket")
+	assert.Contains(t, p95, "sum by (le)")
+
+	slowest := requireDashboardWidget(t, dashboard, "Slowest 5 Routes (p95, 1h)")
+	require.Len(t, slowest.XYChart.DataSets, 1)
+	query := slowest.XYChart.DataSets[0].TimeSeriesQuery.PrometheusQuery
+	assert.Contains(t, query, "topk(5,")
+	assert.Contains(t, query, "sum by (le, route)")
+	assert.Contains(t, query, "[1h]")
+	assert.NotContains(t, query, "ALIGN_PERCENTILE")
 }
 
 func TestApplyScriptAppliesClientInteractionMetric(t *testing.T) {
@@ -201,44 +325,32 @@ func TestApplyScriptAppliesClientInteractionMetric(t *testing.T) {
 	assert.Contains(t, script, `apply_log_metric_file "$metric_name" "$metric_file"`)
 }
 
-func TestDashboardHasCreditBurnDownPanels(t *testing.T) {
+func TestDashboardHasCreditBurnDownPanel(t *testing.T) {
 	t.Parallel()
 
 	dashboard := readDashboard(t)
-	byTitle := make(map[string]dashboardWidget, len(dashboard.GridLayout.Widgets))
-	for _, widget := range dashboard.GridLayout.Widgets {
-		byTitle[widget.Title] = widget
-	}
+	byTitle := dashboardByTitle(dashboard)
 
-	// The old combined panel used ALIGN_MEAN on a DELTA/DISTRIBUTION metric,
-	// which Cloud Monitoring rejects with 400 INVALID_ARGUMENT.
 	assert.NotContains(t, byTitle, "Paid API Credits Remaining & 3rd-Party Errors")
+	assert.NotContains(t, byTitle, "Parlay API Credits Remaining")
+	assert.NotContains(t, byTitle, "The Odds API Credits Remaining")
 
-	cases := []struct {
-		title      string
-		provider   string
-		thresholds []float64
-	}{
-		{title: "Parlay API Credits Remaining", provider: `provider="parlay"`, thresholds: []float64{150, 50}},
-		{title: "The Odds API Credits Remaining", provider: `provider="odds"`, thresholds: []float64{40, 25}},
+	widget := requireDashboardWidget(t, dashboard, "Paid API Credits Remaining")
+	require.Len(t, widget.XYChart.DataSets, 1, widget.Title)
+
+	query := widget.XYChart.DataSets[0].TimeSeriesQuery.PrometheusQuery
+	assert.Contains(t, query, "parlay_odds_credits_remaining_sum", widget.Title)
+	assert.Contains(t, query, "parlay_odds_credits_remaining_count", widget.Title)
+	assert.Contains(t, query, `provider=~"parlay|odds"`, widget.Title)
+	assert.Contains(t, query, "last_over_time", widget.Title)
+	assert.Contains(t, query, "sum_over_time", widget.Title)
+
+	values := make([]float64, 0, len(widget.XYChart.Thresholds))
+	for _, th := range widget.XYChart.Thresholds {
+		assert.NotEmpty(t, th.Label)
+		values = append(values, th.Value)
 	}
-	for _, tc := range cases {
-		widget, ok := byTitle[tc.title]
-		require.True(t, ok, "missing widget %q", tc.title)
-		require.Len(t, widget.XYChart.DataSets, 1, tc.title)
-
-		query := widget.XYChart.DataSets[0].TimeSeriesQuery.PrometheusQuery
-		assert.Contains(t, query, "parlay_odds_credits_remaining_sum", tc.title)
-		assert.Contains(t, query, "parlay_odds_credits_remaining_count", tc.title)
-		assert.Contains(t, query, tc.provider, tc.title)
-		assert.Contains(t, query, "last_over_time", tc.title)
-
-		values := make([]float64, 0, len(widget.XYChart.Thresholds))
-		for _, th := range widget.XYChart.Thresholds {
-			values = append(values, th.Value)
-		}
-		assert.ElementsMatch(t, tc.thresholds, values, tc.title)
-	}
+	assert.ElementsMatch(t, []float64{150, 50, 40, 25}, values)
 }
 
 func TestApplyScriptDefinesCreditAlerts(t *testing.T) {
@@ -330,6 +442,35 @@ func readDashboard(t *testing.T) monitoringDashboard {
 	var dashboard monitoringDashboard
 	require.NoError(t, json.Unmarshal(readFile(t, dashboardPath), &dashboard))
 	return dashboard
+}
+
+func dashboardWidgets(dashboard monitoringDashboard) []dashboardWidget {
+	widgets := make([]dashboardWidget, 0, len(dashboard.MosaicLayout.Tiles))
+	for _, tile := range dashboard.MosaicLayout.Tiles {
+		widgets = append(widgets, tile.Widget)
+	}
+	if len(widgets) == 0 {
+		widgets = append(widgets, dashboard.GridLayout.Widgets...)
+	}
+	return widgets
+}
+
+func dashboardByTitle(dashboard monitoringDashboard) map[string]dashboardWidget {
+	byTitle := make(map[string]dashboardWidget)
+	for _, widget := range dashboardWidgets(dashboard) {
+		if widget.Title != "" {
+			byTitle[widget.Title] = widget
+		}
+	}
+	return byTitle
+}
+
+func requireDashboardWidget(t *testing.T, dashboard monitoringDashboard, title string) dashboardWidget {
+	t.Helper()
+
+	widget, ok := dashboardByTitle(dashboard)[title]
+	require.True(t, ok, "missing widget %q", title)
+	return widget
 }
 
 func readFile(t *testing.T, name string) []byte {

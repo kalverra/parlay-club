@@ -217,20 +217,27 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 ## Monitoring and alerts
 
-Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the 14-panel Cloud Run, App &
-GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics
-(endpoints, 3rd-party APIs, browser taps, visitors, slow SQLite, credit floors, refresh failures, and eval snapshot
-failures), an email notification channel, seven free-tier alerts, and the email link on the $5 monthly billing budget:
+Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the four-section Cloud Run, App
+& GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
+email notification channel, eleven free-tier alerts, and the email link on the $5 monthly billing budget. The dashboard
+asks **Is it up?** (alerts, visitors, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest
+routes, tap p95, startup, slow SQLite), **Is the data fresh?** (refresh, prefill, eval, providers, credits), and
+**What does it cost?** (billable time, instances, memory, CPU, GCS). Every alert says what it means, where to look, and
+links here:
 
-- **Parlay Club — Memory > 70%:** container memory utilization p95 > 70% for 5m.
-- **Parlay Club — 5xx >= 3 in 5m:** HTTP 5xx count >= 3 in 5m.
-- **Parlay Club — HTTP 429s:** HTTP 429 count >= 1 in 5m (Cloud Run saturation aborts).
-- **Parlay Club — Refresh failures:** refresh or game-day prefill partial failure >= 1 in 15m
-  (`parlay_refresh_failures`).
-- **Parlay Club — Eval Snapshot Failures:** eval snapshot refresh failure >= 2 in 15m (`parlay_eval_snapshot_failures`).
-- **Parlay Club — Paid API Credits Low:** Parlay API remaining credits < 200 (floor 150) or The Odds API < 60 (floor
-  40).
-- **Parlay Club — Credit Floor Hit:** paid API call paused below credit floor >= 1 in 15m (`parlay_credit_floor_hits`).
+| Alert | Fires when | Check first |
+| ----- | ---------- | ----------- |
+| **Parlay Club — Slow requests** | 3+ non-stream requests >= 10 s in 5m | Cloud Run request logs with `httpRequest.latency>=10s`, slow requests, and app phase timings on **Is it fast?** |
+| **Parlay Club — HTTP 429s** | 3+ 429 responses in 5m | Instance count and startup latency; Cloud Run refused requests while no instance was ready |
+| **Parlay Club — 5xx >= 3 in 5m** | 3+ HTTP 5xx responses in 5m | Cloud Run request logs with status >= 500 and app error logs (severity>=ERROR) |
+| **Parlay Club — Failed starts** | 1+ container exits with status 1 in 15m | The revision's startup logs for the error before the exit; secrets, BASE_URL, or LITESTREAM_BUCKET |
+| **Parlay Club — Backup trouble** | Litestream `level=ERROR` or writer lease lost in 15m | Litestream stderr lines, writer lease logs, and backup errors on **Is it up?** |
+| **Parlay Club — Refresh failures** | 5+ `refresh failed` lines in 15m | refresh failed logs and provider errors on **Is the data fresh?** |
+| **Parlay Club — Prefill failed** | 1+ game-day prefill failed or `prefill: run` failure in 15m | Prefill logs, provider errors, and credits on **Is the data fresh?** |
+| **Parlay Club — Eval Snapshot Failures** | 5+ `eval snapshot refresh failed` lines in 15m | Eval failure logs and chart on **Is the data fresh?** |
+| **Parlay Club — Memory > 70%** | Container memory p95 > 70% for 5m | Memory and CPU utilization and instance count on **What does it cost?** |
+| **Parlay Club — Paid API Credits Low** | Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40) | The credits chart on **Is the data fresh?** and the latest third party request logs |
+| **Parlay Club — Credit Floor Hit** | 1+ paid API call paused below its floor in 15m | Logs for paused credit floor calls and the credits chart on **Is the data fresh?** |
 
 Run `deploy/monitoring/apply.sh --check PROJECT_ID ALERT_EMAIL` to compare the repo definitions with the live project
 without writing anything. It exits 0 when they match and 1 when it reports a missing or changed item, an unknown
@@ -241,18 +248,16 @@ deletes. Add a name after a rename or replacement, and never list a live item yo
 flags a retired item until `apply.sh` removes it.
 
 Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route
-latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated
-monthly spend.
+latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and monthly spend.
 
 ### Client tap lookup
 
 Every measured tap lands in Cloud Logging as one `client timing` sample. It carries `kind` (`htmx` for an in-place swap
-or `navigation` for a full page), a canonical `route` such as `/slips/{id}/pick/results`, a `basis` naming the milestone
-the duration ends at, and the numeric phases the browser observed.
+or `navigation` for a full page), a canonical `route` such as `/slips/{id}/pick/results`, a `basis` naming the
+milestone, and the numeric phases the browser observed.
 
-- **Dashboard:** **Client Tap Latency p50 by Route (ms)** and **Client Tap Latency p95 by Route (ms)** read the
-  `parlay_client_interaction_ms` metric, labeled by `kind`, `route`, and `basis`, and sit beside the server latency
-  panels.
+- **Dashboard:** **Client Tap Latency p95 by Route (ms)** reads the `parlay_client_interaction_ms` metric, labeled by
+  `kind`, `route`, and `basis`, and shows the top 5 routes over the last hour beside the server latency panels.
 - **Weekly digest:** `mise run stats` prints a **Client taps** table with count, p50, p95, and max per kind, route, and
   basis for the last 7 days, plus how many samples it refused.
 - **Raw logs:** filter one kind and read the phases on a line:
@@ -268,7 +273,7 @@ gcloud logging read \
 the beacon call, not the tap, so never fold it into these numbers.
 
 Read `basis=fcp` and `basis=dcl` as separate groups. A browser with no paint entry reports the tap ending at DOM content
-loaded instead, which is a different milestone, so the digest and the dashboard keep the two apart rather than averaging
+loaded instead, which is a different milestone, so the digest and dashboard keep the two apart rather than averaging
 them. Prefer the trend to one slow tap: a page left open still reports, and a slow phone network moves every phase at
 once.
 

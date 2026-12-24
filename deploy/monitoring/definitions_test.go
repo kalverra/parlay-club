@@ -283,6 +283,53 @@ func TestNewAlertMetricFilters(t *testing.T) {
 	assert.NotContains(t, refresh.Filter, "game-day prefill partial failure")
 }
 
+func TestDashboardReferencesDefinedMetrics(t *testing.T) {
+	t.Parallel()
+
+	metricNames := make(map[string]bool)
+	for _, metric := range readDefinitions[logMetric](t, "metrics/*.json") {
+		metricNames[metric.Name] = true
+	}
+
+	platformPromQL := map[string]bool{
+		"run_googleapis_com:request_count": platformMetrics["run.googleapis.com/request_count"],
+	}
+	logFilterRe := regexp.MustCompile(`logging\.googleapis\.com/user/([a-zA-Z0-9_]+)`)
+	logPromQLRe := regexp.MustCompile(`logging_googleapis_com:user_([a-zA-Z0-9_]+)`)
+	platformPromQLRe := regexp.MustCompile(`([a-z0-9_]+_googleapis_com:[a-zA-Z0-9_]+)`)
+
+	dashboard := readDashboard(t)
+	for _, widget := range dashboardWidgets(dashboard) {
+		for _, dataSet := range widget.XYChart.DataSets {
+			filter := dataSet.TimeSeriesQuery.TimeSeriesFilter.Filter
+			for _, match := range logFilterRe.FindAllStringSubmatch(filter, -1) {
+				assert.True(t, metricNames[match[1]], "%s reads undefined metric %s", widget.Title, match[1])
+			}
+			for _, match := range metricTypeRe.FindAllStringSubmatch(filter, -1) {
+				if strings.HasPrefix(match[1], "logging.googleapis.com/user/") {
+					continue
+				}
+				assert.True(t, platformMetrics[match[1]], "%s reads unknown platform metric %s", widget.Title, match[1])
+			}
+
+			query := dataSet.TimeSeriesQuery.PrometheusQuery
+			for _, match := range logPromQLRe.FindAllStringSubmatch(query, -1) {
+				name := match[1]
+				for _, suffix := range []string{"_sum", "_count", "_bucket"} {
+					name = strings.TrimSuffix(name, suffix)
+				}
+				assert.True(t, metricNames[name], "%s reads undefined metric %s", widget.Title, name)
+			}
+			for _, match := range platformPromQLRe.FindAllStringSubmatch(query, -1) {
+				if strings.HasPrefix(match[1], "logging_googleapis_com:") {
+					continue
+				}
+				assert.True(t, platformPromQL[match[1]], "%s reads unknown platform metric %s", widget.Title, match[1])
+			}
+		}
+	}
+}
+
 func TestMetricFilterMessagesExistInCode(t *testing.T) {
 	t.Parallel()
 
