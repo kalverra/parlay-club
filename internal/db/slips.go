@@ -738,6 +738,127 @@ func (s *Store) RecentSlipsForGroup(ctx context.Context, groupID int64, limit in
 	return out, nil
 }
 
+// UserSlipRow pairs a slip with its group name and member count for
+// cross-group listings such as the unified Live page.
+type UserSlipRow struct {
+	Slip             Slip
+	GroupName        string
+	GroupMemberCount int
+}
+
+// ActiveSlipsForUser returns every active or live-eligible slip across all
+// groups userID belongs to: OPEN and LOCKED slips, plus GRADED slips that still
+// have at least one leg tied to a LIVE or SCHEDULED game. Results are ordered
+// by week (season DESC, season_type DESC, week_num DESC), then newest slip
+// first (created_at DESC, id DESC).
+func (s *Store) ActiveSlipsForUser(ctx context.Context, userID int64) ([]UserSlipRow, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT `+prefixedSlipColumns("s")+`,
+			g.name,
+			(SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id)
+		FROM slips s
+		JOIN group_members gm ON gm.group_id = s.group_id AND gm.user_id = ?
+		JOIN groups g ON g.id = s.group_id
+		JOIN weeks w ON w.id = s.week_id
+		WHERE s.status IN (?, ?)
+		   OR (
+				s.status = ?
+				AND EXISTS (
+					SELECT 1
+					FROM legs l
+					JOIN games game ON game.id = l.game_id
+					WHERE l.slip_id = s.id
+					  AND game.status IN (?, ?)
+				)
+			)
+		ORDER BY w.season DESC, w.season_type DESC, w.week_num DESC, s.created_at DESC, s.id DESC`,
+		userID,
+		string(SlipOpen), string(SlipLocked),
+		string(SlipGraded),
+		string(GameLive), string(GameScheduled),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list active slips for user %d: %w", userID, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make([]UserSlipRow, 0)
+	slips := make([]Slip, 0)
+	for rows.Next() {
+		row, err := scanUserSlipRow(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list active slips for user %d: %w", userID, err)
+		}
+		out = append(out, row)
+		slips = append(slips, row.Slip)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list active slips for user %d: %w", userID, err)
+	}
+	if err := s.hydrateSlipsGameIDs(ctx, slips); err != nil {
+		return nil, fmt.Errorf("list active slips for user %d: %w", userID, err)
+	}
+	for i := range out {
+		out[i].Slip = slips[i]
+	}
+	return out, nil
+}
+
+// scanUserSlipRow reads prefixedSlipColumns followed by group name and member count.
+func scanUserSlipRow(row rowScanner) (UserSlipRow, error) {
+	var (
+		out        UserSlipRow
+		scheduleID sql.NullInt64
+		slateScope string
+		mode       string
+		chanceRule string
+		minPct     sql.NullInt64
+		maxPct     sql.NullInt64
+		status     string
+		result     string
+		createdAt  string
+	)
+	if err := row.Scan(
+		&out.Slip.ID,
+		&out.Slip.GroupID,
+		&out.Slip.WeekID,
+		&scheduleID,
+		&out.Slip.Name,
+		&slateScope,
+		&out.Slip.LegsPerMember,
+		&mode,
+		&chanceRule,
+		&minPct,
+		&maxPct,
+		&status,
+		&result,
+		&createdAt,
+		&out.GroupName,
+		&out.GroupMemberCount,
+	); err != nil {
+		return UserSlipRow{}, err
+	}
+
+	if scheduleID.Valid {
+		out.Slip.ScheduleID = &scheduleID.Int64
+	}
+	parsed, err := scanTimestamp(createdAt)
+	if err != nil {
+		return UserSlipRow{}, err
+	}
+	out.Slip.SlateScope = SlateScope(slateScope)
+	out.Slip.Mode = SlipMode(mode)
+	out.Slip.Rules = VersusRules{
+		ChanceRule: ChanceRule(chanceRule),
+		MinPct:     nullableIntPtr(minPct),
+		MaxPct:     nullableIntPtr(maxPct),
+	}
+	out.Slip.Status = SlipStatus(status)
+	out.Slip.Result = parlay.Result(result)
+	out.Slip.CreatedAt = parsed
+	return out, nil
+}
+
 // PreviousSlip returns the latest slip for a group in weekID or any earlier
 // week. It is the slip a create form copies its defaults from, so a second slip
 // in the same week copies that week's first slip. A group with no slip that old

@@ -1,13 +1,11 @@
 ---
 slug: unified-live-page
-status: designed
+status: implementing
 created: "2026-12-05"
-summary: Add a single Live page that tracks all of a signed-in user's currently live parlays across every group and slip, backed by one shared SSE stream.
+summary: Add a single Live page that tracks all of a signed-in user's currently live Co-Op, Single-Player, and Versus slips across every group, backed by one shared SSE stream.
 accepted_by:
     - Adam Hamrick
 accepted_at: "2026-12-05T18:55:57Z"
-depends_on:
-    - live-timeline-play-impact
 area: slips
 complexity: medium
 risk: medium
@@ -17,97 +15,136 @@ risk: medium
 
 ## Context
 
-Today every slip lives inside one active group at a time. When Sunday games kick off, someone who belongs to more than
-one group—or has multiple active slips in the same week, such as a main Sunday parlay, a prime-time slip, and a side
-group's ticket—has to open the group switcher, jump to each group's week page, and click into each slip separately to
-sweat their bets.
+Every slip today lives inside one active group at a time. When games kick off, someone who belongs to more than one
+group—or has multiple slips in the same week across Co-Op parlays, Single-Player tickets, and Versus matches—has to open
+the group switcher, jump to each group's week page, and click into each slip separately to sweat their bets.
 
 ```mermaid
 flowchart LR
   User["Signed-in user"] --> Switch["Group switcher"]
-  Switch --> G1["Group A -> Slip 1"]
-  Switch --> G2["Group A -> Slip 2"]
-  Switch --> G3["Group B -> Slip 3"]
+  Switch --> G1["Group A -> Co-Op slip"]
+  Switch --> G2["Group A -> Versus slip"]
+  Switch --> G3["Group B -> Single-Player / Co-Op slip"]
 ```
 
-There is no single screen that answers "how are all my live parlays doing right now?" without bouncing between groups
+There is no single screen that answers "how are all my active slips doing right now?" without bouncing between groups
 and tabs.
 
 ## Goals and non-goals
 
 **Goals:**
 
-- Add a dedicated **Live** page reachable from the primary navigation so a signed-in user can sweat every currently live
-  parlay they belong to across all groups and slips in one place.
-- Show each live parlay with its group label, slip name, combined progress bar and live hit chance, live game cards
-  (reusing the parlay-aware timeline dots and play impact from `live-timeline-play-impact`), and a one-tap link into the
-  full slip hub.
-- Power live updates on the page with a single SSE stream that watches all of the user's live slips and their weeks,
-  enforcing the same free-tier Cloud Run guardrails as a single slip stream (15-minute live deadline, 3-minute idle
-  deadline, `bye` on expiry, close on tab hide, and free ESPN live ticks only).
-- Provide a clear, useful empty state when no parlays are currently live (such as surfacing upcoming locked slips with
-  kickoff times and links to open slips).
-- Keep the layout phone-first and scannable even when someone has three or more live parlays running at once.
+- Add a dedicated **Live** page reachable from the primary bottom navigation so a signed-in user can sweat every
+  currently live slip they belong to across all groups in one place.
+- Support all slip modes cleanly:
+  - **Co-Op and Single-Player slips:** Show the group badge, slip mode badge when helpful, slip name, combined progress
+    bar, live Hit chance and Hit chance chart (when snapshots exist), live game cards (with parlay-aware play timeline
+    dots, play impact, and per-leg sparklines), and a one-tap link into the full slip hub.
+  - **Versus slips:** Show the group badge, slip name, the live House-anchored leaderboard (ranks, alive/busted status,
+    The House anchor, and live Hit chance), and the viewer's own live game cards when they entered—with opponent tickets
+    collapsed or one tap away on the full slip hub. Never expose opponent picks before a Versus slip's first kickoff
+    reveal.
+- Power live updates on the page with a single SSE stream that watches all of the user's active slips and their weeks.
+  While games are live and the tab is visible, keep the stream running continuously with free ESPN live ticks—no
+  15-minute cutoff or manual Resume taps—accepting Cloud Run uptime during active game watching. Still bound idle cost
+  when no games are live (3-minute idle deadline with a 15-minute hard cap and `bye` pause), wind down once all live
+  games finish, close on tab hide, reconnect cleanly on server shutdown, and auto-wake within 6 hours of kickoff.
+- Provide a clear, useful empty state when no slips are currently live, surfacing upcoming locked Co-Op/Single-Player
+  slips and pre-reveal Versus lobbies (respecting hidden opponent picks) with kickoff countdowns, plus quick links to
+  open slips or `This week`.
+- Keep the layout and primary navigation phone-first and scannable at 375px width even with six bottom-bar destinations
+  and three or more live slips running at once.
 
 **Non-goals:**
 
-- Replacing the per-slip hub, picking board, voting, wager logging, or slip management flows (those stay on each slip's
-  own page).
-- Showing slips from groups the signed-in user does not belong to, or adding cross-group sharing/combining of slips.
-- Adding new paid odds or prop fetches from the Live page (live sync remains free ESPN data only).
-- Removing the active-group concept from the week overview, Research, or Record Book tabs.
+- Replacing the per-slip hub, picking board, voting, wager modal, sportsbook export, or slip management flows (those
+  stay on each slip's own page).
+- Tracking live **Pick-Em** picks or rendering settled **Sweat Autopsy** / **Weekly Club Recap** views on the Live page
+  (Pick-Em stays on its own tab; settled breakdowns stay on the slip hub, Record Book, and Recap).
+- Showing slips from groups the signed-in user does not belong to, exposing pre-kickoff Versus opponent picks, or adding
+  cross-group sharing or combining of slips.
+- Adding new paid odds or prop fetches or new scheduled jobs from the Live page (live updates remain free ESPN data
+  only, and initial page loads reuse the existing on-demand background refresh).
+- Removing the active-group concept from `This week`, `Pick-Em`, `Research`, or `Record Book`.
 
 ## Decision
 
-Add a cross-group **Live** destination in the bottom navigation backed by a single multi-slip live view and one unified
-SSE stream that reuses the existing live-progress rendering and free-tier stream deadlines.
+Add a cross-group **Live** destination in the bottom navigation backed by a single multi-slip live view (supporting
+Co-Op, Single-Player, and Versus slips) and one unified SSE stream that stays connected continuously while games are
+live, while still closing idle and hidden tabs.
 
 ### Before
 
 ```mermaid
 flowchart TD
-  Nav["Bottom nav<br/>Groups · This week · Research · Record Book"]
+  Nav["Bottom nav<br/>Groups · This week · Pick-Em · Research · Record Book"]
   Nav --> Group["Active group only"]
-  Group --> Slip1["Slip A<br/>(own SSE stream)"]
-  Group -.->|"switch group"| Slip2["Slip B<br/>(own SSE stream)"]
+  Group --> Slip1["Co-Op / Single-Player slip<br/>(own SSE stream)"]
+  Group --> Slip2["Versus slip<br/>(own SSE stream)"]
+  Group -.->|"switch group"| Slip3["Other group's slip<br/>(own SSE stream)"]
 ```
 
 ### After
 
 ```mermaid
 flowchart TD
-  Nav["Bottom nav<br/>Groups · This week · Live (NEW) · Research · Record Book"]
+  Nav["Bottom nav<br/>Groups · This week · Live (NEW) · Pick-Em · Research · Record Book"]
   Nav --> LivePage["Live page (NEW)<br/>all live slips across user's groups"]
-  LivePage --> MultiSSE["Unified SSE stream (NEW)<br/>subscribes to user's live slips + weeks"]
+  LivePage --> MultiSSE["Unified SSE stream (NEW)<br/>subscribes to user's active slips + weeks"]
   MultiSSE --> Hub["In-memory Hub<br/>slip:* and week:* topics"]
-  LivePage --> Cards["Live parlay cards<br/>group badge + progress + game timelines"]
-  Cards -->|"tap slip"| SlipHub["Full slip hub"]
+  LivePage --> CoopCards["Co-Op / Single-Player cards<br/>group badge + hero chart + game timelines"]
+  LivePage --> VersusCards["Versus cards (NEW)<br/>group badge + House leaderboard + viewer's live games"]
+  CoopCards -->|"tap slip"| SlipHub["Full slip hub"]
+  VersusCards -->|"tap slip"| SlipHub
 ```
 
 **How it works at a high level:**
 
-- **What counts as live:** The page gathers every slip across all groups where the user is a member that currently has
-  at least one game in progress (or recently settled legs alongside live games on an active locked/live slip), ordered
-  with active live slips first and showing each slip's group name clearly so tickets from different clubs never blur
-  together. Tapping a slip header opens its full slip page (switching the active group context cleanly if needed).
-- **One SSE stream, same cost guardrails:** Rather than opening one `EventSource` per slip card, the Live page opens a
-  single SSE endpoint that subscribes to every relevant `slip:{id}` and `week:{weekID}` topic on the existing in-memory
-  hub. It reuses the same live-window check, 25-second free ESPN live tick, 15-minute live deadline, 3-minute idle
-  deadline, `bye` pause, and visibility-change disconnect so Cloud Run billing stays bounded.
-- **Phone-first density:** Each live parlay renders a compact summary header (group badge, slip name, hit count, live
-  hit chance, and segmented bar) with its live game cards and legs immediately scannable, reusing the same live game
-  card partial as the slip hub so updates stay consistent in one place.
+- **What counts as live:** The page gathers every active slip across all groups where the user is a member that
+  currently has at least one game in progress (or scheduled games remaining after earlier legs on the slip have started
+  or settled, including early-busted slips with active games), ordered with live games first and clearly labeled by
+  group name and slip mode so tickets from different clubs never blur together. Tapping a slip header opens its full
+  slip hub (switching the active group context cleanly).
+- **Mode-aware cards with strict privacy:** Co-Op and Single-Player cards reuse the existing live hero (including the
+  live Hit chance chart when snapshots exist), segmented progress bar, and live game cards (with parlay-aware timeline
+  dots, play impact, and per-leg sparklines). Revealed Versus slips render their compact House-anchored live leaderboard
+  above the viewer's own live game cards (or leaderboard-only if the viewer sat out as DNS), keeping opponent tickets
+  collapsed or one tap away on the slip hub. Pre-reveal Versus slips appear only in the upcoming section with readiness
+  and kickoff countdown—never opponent picks.
+- **One SSE stream, continuous while live, bounded when idle:** Rather than opening one `EventSource` per slip card, the
+  Live page opens a single SSE stream that subscribes to every relevant slip and week topic on the existing in-memory
+  hub. While any tracked week is in its live window and the tab is visible, the stream stays open continuously with
+  25-second free ESPN live ticks deduplicated per live week—dropping the 15-minute live cutoff so users never have to
+  refresh or tap Resume mid-game. Once no tracked week is live (pre-kickoff or after all games finish), the stream falls
+  back to the 3-minute idle deadline with a 15-minute hard cap and `bye` pause, and it always closes on tab hide,
+  reconnects cleanly on server shutdown, and auto-wakes within 6 hours of kickoff. Full-page loads participate in the
+  existing on-demand background refresh without triggering paid odds ticks.
+- **Phone-first density:** Each live card keeps its header compact and scopes live-update flash keys and chart overlay
+  state per slip so two parlays sharing an NFL game never collide during in-place partial refreshes. Bottom navigation
+  labels stay compact so all six tabs remain scannable at 375px width.
 
 **Why this beats the alternatives:**
 
 - *Versus adding a "Live" filter inside each group's week overview:* Still forces users to switch groups to check every
-  active parlay and hides live game progress behind another tap per slip.
+  active slip and hides live game progress behind another tap per slip.
 - *Versus opening multiple SSE connections from one page:* Browsers cap concurrent HTTP/1.1 connections per origin and
   multiple streams multiply keep-alive pings and live-tick work on the single Cloud Run instance.
-- **Complexity (`medium`):** Coordinating cross-group slip lookup, a multi-topic SSE stream on the existing hub,
-  live-tick deduplication across weeks, and a shared live-parlay partial spans storage, live streaming, and web routing
-  without changing core grading or slip state rules.
-- **Risk (`medium`):** Cross-group queries must strictly enforce user membership so no slip leaks across groups, and the
-  unified SSE stream must honor all idle, live-window, and shutdown deadlines to avoid keeping Cloud Run billed; both
-  are directly testable in Go unit and handler tests, while multi-slip HTMX refresh and reconnect behavior rely
-  partially on client-side DOM handling.
+- *Versus expanding every opponent's game cards on a live Versus slip:* A multi-player Versus match would flood a phone
+  screen and bury other live slips; leading with the House-anchored leaderboard plus the viewer's own ticket keeps the
+  whole Sunday slate scannable while the full slip hub stays one tap away.
+- *Versus folding Pick-Em into the Live page:* Pick-Em tracks up to 16 straight-up games per group with a different
+  reveal and scoring model, which would crowd out parlay sweat; keeping Pick-Em on its own tab preserves a focused
+  slip-tracking screen.
+- *Versus keeping the 15-minute live `bye` cutoff on the Live page:* Forcing a manual refresh or Resume tap every 15
+  minutes breaks the point of a dedicated game-day screen; accepting Cloud Run uptime while a visible tab is actively
+  watching live games—while still closing hidden tabs and winding down once games end—gives a smooth live experience
+  without leaving idle instances running overnight.
+- **Complexity (`medium`):** Coordinating cross-group slip lookup, a multi-topic SSE stream with week-level live-tick
+  deduplication and live-to-idle wind-down, mode-aware live rendering across Co-Op, Single-Player, and Versus slips, and
+  slip-scoped DOM state for live flashes and chart overlays spans storage, live streaming, and web views without
+  changing core grading or slip state rules.
+- **Risk (`medium`):** Cross-group queries must strictly enforce user membership, pre-reveal Versus slips must never
+  leak opponent picks, and the unified SSE stream must reliably wind down when live games end and honor idle, tab-hide,
+  and shutdown rules so Cloud Run does not stay billed after games finish; these invariants are directly testable in Go
+  unit and handler tests, while multi-slip HTMX refreshes, chart overlay persistence, and six-tab phone-width layout
+  rely partially on client-side DOM behavior.

@@ -1213,3 +1213,143 @@ func TestDeleteSlipCascadesAndRecordsScheduleSkip(t *testing.T) {
 	// Missing slip returns ErrSlipNotFound.
 	require.ErrorIs(t, store.DeleteSlip(t.Context(), slip.ID), db.ErrSlipNotFound)
 }
+
+func TestActiveSlipsForUserIsolationAndEligibility(t *testing.T) {
+	t.Parallel()
+
+	store, sqlDB := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	bob := createUser(t, store, "Bob")
+	sam := createUser(t, store, "Sam")
+
+	// Ada belongs to soloGroup (1 member) and clubGroup (2 members).
+	// Sam owns otherGroup (1 member), which Ada is NOT in.
+	soloGroup, err := store.Create(t.Context(), ada.ID, "Solo Lab")
+	require.NoError(t, err)
+	clubGroup, err := store.Create(t.Context(), ada.ID, "Sunday Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(t.Context(), bob.ID, clubGroup.InviteToken)
+	require.NoError(t, err)
+	otherGroup, err := store.Create(t.Context(), sam.ID, "Secret Club")
+	require.NoError(t, err)
+
+	week9 := createTestWeek(t, store, 9)
+	week10 := createTestWeek(t, store, 10)
+	now := time.Date(2026, 11, 15, 18, 0, 0, 0, time.UTC)
+
+	addGame := func(id string, weekID int64, status db.GameStatus) {
+		_, err := store.UpsertGame(t.Context(), db.Game{
+			ID:         id,
+			WeekID:     weekID,
+			HomeTeam:   "BUF",
+			AwayTeam:   "KC",
+			HomeName:   "Buffalo Bills",
+			AwayName:   "Kansas City Chiefs",
+			HomeESPNID: "2",
+			AwayESPNID: "12",
+			Kickoff:    now.Add(2 * time.Hour),
+			Status:     status,
+			UpdatedAt:  now,
+		})
+		require.NoError(t, err)
+	}
+	addGame("g-final", week9.ID, db.GameFinal)
+	addGame("g-live", week9.ID, db.GameLive)
+	addGame("g-sched", week9.ID, db.GameScheduled)
+	addGame("g-w10-custom", week10.ID, db.GameScheduled)
+
+	addLeg := func(slipID, userID int64, gameID string) {
+		_, err := store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     slipID,
+			UserID:     userID,
+			GameID:     &gameID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+	}
+
+	// Included: OPEN custom slip in week 10 (newest week, hydrated GameIDs).
+	soloOpen, err := store.CreateSlipWithGames(
+		t.Context(), soloGroup.ID, week10.ID, nil, "Solo Custom",
+		db.SlateScopeCustom, 2, []int64{ada.ID}, []string{"g-w10-custom"},
+	)
+	require.NoError(t, err)
+
+	// Included: LOCKED slip in clubGroup week 9.
+	clubLocked := createTestSlip(t, store, clubGroup, week9, "Club Locked", 2, ada, bob)
+	require.NoError(t, store.SetSlipStatus(t.Context(), clubLocked.ID, db.SlipLocked))
+
+	// Included: GRADED early-bust slip with a LIVE game still on it.
+	clubEarlyLive := createTestSlip(t, store, clubGroup, week9, "Club Early Live", 2, ada, bob)
+	addLeg(clubEarlyLive.ID, ada.ID, "g-final")
+	addLeg(clubEarlyLive.ID, bob.ID, "g-live")
+	require.NoError(t, store.SetSlipGrade(t.Context(), clubEarlyLive.ID, parlay.Lost, db.SlipGraded))
+
+	// Included: GRADED early-bust slip with a SCHEDULED game still on it.
+	soloEarlySched := createTestSlip(t, store, soloGroup, week9, "Solo Early Sched", 2, ada)
+	addLeg(soloEarlySched.ID, ada.ID, "g-final")
+	addLeg(soloEarlySched.ID, ada.ID, "g-sched")
+	require.NoError(t, store.SetSlipGrade(t.Context(), soloEarlySched.ID, parlay.Lost, db.SlipGraded))
+
+	// Excluded: GRADED slip whose games are all FINAL.
+	clubSettled := createTestSlip(t, store, clubGroup, week9, "Club Settled", 2, ada, bob)
+	addLeg(clubSettled.ID, ada.ID, "g-final")
+	require.NoError(t, store.SetSlipGrade(t.Context(), clubSettled.ID, parlay.Won, db.SlipGraded))
+
+	// Excluded: GRADED slip with no legs at all.
+	soloSettledEmpty := createTestSlip(t, store, soloGroup, week9, "Solo Empty Graded", 2, ada)
+	require.NoError(t, store.SetSlipGrade(t.Context(), soloSettledEmpty.ID, parlay.Push, db.SlipGraded))
+
+	// Excluded: OPEN slip in a group Ada does not belong to.
+	_ = createTestSlip(t, store, otherGroup, week10, "Secret Open", 2, sam)
+
+	// Normalize created_at so ordering within week 9 is deterministic.
+	for _, tc := range []struct {
+		id int64
+		ts string
+	}{
+		{clubLocked.ID, "2026-11-15T12:00:00Z"},
+		{clubEarlyLive.ID, "2026-11-15T13:00:00Z"},
+		{soloEarlySched.ID, "2026-11-15T14:00:00Z"},
+	} {
+		_, err := sqlDB.ExecContext(t.Context(), `UPDATE slips SET created_at = ? WHERE id = ?`, tc.ts, tc.id)
+		require.NoError(t, err)
+	}
+
+	got, err := store.ActiveSlipsForUser(t.Context(), ada.ID)
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+
+	assert.Equal(t, soloOpen.ID, got[0].Slip.ID)
+	assert.Equal(t, "Solo Lab", got[0].GroupName)
+	assert.Equal(t, 1, got[0].GroupMemberCount)
+	assert.Equal(t, []string{"g-w10-custom"}, got[0].Slip.GameIDs)
+
+	assert.Equal(t, soloEarlySched.ID, got[1].Slip.ID)
+	assert.Equal(t, "Solo Lab", got[1].GroupName)
+	assert.Equal(t, 1, got[1].GroupMemberCount)
+
+	assert.Equal(t, clubEarlyLive.ID, got[2].Slip.ID)
+	assert.Equal(t, "Sunday Club", got[2].GroupName)
+	assert.Equal(t, 2, got[2].GroupMemberCount)
+
+	assert.Equal(t, clubLocked.ID, got[3].Slip.ID)
+	assert.Equal(t, "Sunday Club", got[3].GroupName)
+	assert.Equal(t, 2, got[3].GroupMemberCount)
+
+	// Bob only belongs to Sunday Club, so he sees only clubGroup's active slips.
+	bobGot, err := store.ActiveSlipsForUser(t.Context(), bob.ID)
+	require.NoError(t, err)
+	require.Len(t, bobGot, 2)
+	assert.Equal(t, clubEarlyLive.ID, bobGot[0].Slip.ID)
+	assert.Equal(t, clubLocked.ID, bobGot[1].Slip.ID)
+
+	// User with no groups gets an empty non-nil slice.
+	loner := createUser(t, store, "Loner")
+	lonerGot, err := store.ActiveSlipsForUser(t.Context(), loner.ID)
+	require.NoError(t, err)
+	assert.Empty(t, lonerGot)
+	assert.NotNil(t, lonerGot)
+}
