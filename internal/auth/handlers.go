@@ -230,7 +230,7 @@ func (h *Handlers) signIn(
 func (h *Handlers) renderLogin(w http.ResponseWriter, r *http.Request, status int, message string) {
 	//nolint:modernize // naming the embedded layout field keeps the data readable.
 	page := LoginPage{
-		Page:   webui.Page{Title: "Sign in", Theme: webui.ThemeFromRequest(r).ID},
+		Page:   webui.Page{Title: "Sign in", Theme: webui.ThemeFromRequest(r)},
 		Error:  message,
 		Google: h.provider != nil,
 		Dev:    h.dev,
@@ -248,7 +248,7 @@ func (h *Handlers) renderDevLogin(
 ) {
 	//nolint:modernize // naming the embedded layout field keeps the data readable.
 	page := DevLoginPage{
-		Page:  webui.Page{Title: "Dev sign-in", Theme: webui.ThemeFromRequest(r).ID},
+		Page:  webui.Page{Title: "Dev sign-in", Theme: webui.ThemeFromRequest(r)},
 		Error: message,
 		Email: email,
 		Name:  name,

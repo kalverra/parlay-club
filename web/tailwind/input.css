@@ -270,6 +270,79 @@
   --font-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Christmas: evergreen night sky, red bar chrome, and gold accents on light cards. */
+[data-theme="christmas"] {
+  color-scheme: dark;
+
+  --page: #0f2a1d;
+  --page-ink: #f8faf7;
+  --page-muted: #b9cdbf;
+
+  --chrome-bg: #7f1d1d;
+  --chrome-ink: #f8faf7;
+  --chrome-muted: #f1d6d6;
+  --chrome-border: #a23e3e;
+
+  --surface: #fbfdfb;
+  --surface-2: #eef4f0;
+  --ink: #17211b;
+  --ink-muted: #4a5a50;
+  --ink-subtle: #5d7065;
+  --line: #c9d8ce;
+  --line-strong: #9bb3a3;
+
+  --accent: #f2c14e;
+  --accent-ink: #2a1c02;
+  --accent-soft: #fdf3d4;
+
+  --positive: #15803d;
+  --positive-soft: #dcfce7;
+  --positive-ink: #14532d;
+
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --warning-ink: #78350f;
+
+  --danger: #be123c;
+  --danger-soft: #ffe4e6;
+  --danger-ink: #881337;
+
+  --grade-clean: #0f766e;
+  --grade-clean-soft: #dff4f3;
+  --grade-clean-ink: #134e4a;
+
+  --grade-solid: #2b547e;
+  --grade-solid-soft: #e2ebf5;
+  --grade-solid-ink: #1e3a5f;
+
+  --mode-solo: #2b547e;
+  --mode-solo-soft: #e2ebf5;
+  --mode-solo-ink: #1e3a5f;
+  --mode-coop: #15803d;
+  --mode-coop-soft: #dcfce7;
+  --mode-coop-ink: #14532d;
+  --mode-versus: #be123c;
+  --mode-versus-soft: #ffe4e6;
+  --mode-versus-ink: #881337;
+
+  --chance-1: #dcfce7;
+  --chance-1-border: #15803d;
+  --chance-1-ink: #14532d;
+  --chance-2: #fef9c3;
+  --chance-2-border: #a16207;
+  --chance-2-ink: #713f12;
+  --chance-3: #ffedd5;
+  --chance-3-border: #c2410c;
+  --chance-3-ink: #7c2d12;
+  --chance-4: #ffe4e6;
+  --chance-4-border: #be123c;
+  --chance-4-ink: #881337;
+
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-head: "Inter", system-ui, -apple-system, sans-serif;
+  --font-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
 @layer components {
   .ui-card,
   .ui-slip-card,
@@ -278,6 +351,26 @@
     color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 0.5rem;
+  }
+
+  /* A still string of lights hangs under the Christmas header without adding
+     height or taking taps. The pseudo-element stays out of the accessibility tree. */
+  [data-theme="christmas"] .ui-site-header::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    z-index: 31;
+    height: 0.5rem;
+    pointer-events: none;
+    background-image:
+      radial-gradient(circle at 0.375rem 0.25rem, #f2c14e 0 0.15rem, transparent 0.17rem),
+      radial-gradient(circle at 1.125rem 0.25rem, #ef4444 0 0.15rem, transparent 0.17rem),
+      radial-gradient(circle at 1.875rem 0.25rem, #22c55e 0 0.15rem, transparent 0.17rem),
+      radial-gradient(circle at 2.625rem 0.25rem, #f8faf7 0 0.15rem, transparent 0.17rem),
+      linear-gradient(to bottom, transparent 0 0.2rem, #3f2d1f 0.2rem 0.24rem, transparent 0.24rem);
+    background-size: 3rem 0.5rem;
+    background-repeat: repeat-x;
   }
 
   [data-theme="paper-turf"] .ui-slip-card {

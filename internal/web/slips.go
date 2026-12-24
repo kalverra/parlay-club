@@ -4294,14 +4294,14 @@ func (h *slipHandlers) page(r *http.Request, title string) Page {
 // pageWithTab builds the shell's data for a page with an explicit tab. An empty
 // tab leaves the bottom bar off.
 func (h *slipHandlers) pageWithTab(r *http.Request, title string, tab Tab) Page {
-	page := Page{Title: title, Tab: tab, Theme: ThemeFromRequest(r).ID}
+	page := Page{Title: title, Tab: tab, Theme: ThemeFromRequest(r)}
 	if r == nil {
 		return page
 	}
 	if user, ok := h.user(r.Context()); ok {
 		view := NewUser(user)
 		page.User = &view
-		page.Theme = ThemeFromRequest(r).ID
+		page.Theme = ThemeFromRequest(r)
 		if h.deps.Push != nil && h.deps.Push.Enabled() {
 			page.PushPublicKey = h.deps.Push.PublicKey()
 		}

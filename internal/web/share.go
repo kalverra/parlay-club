@@ -65,7 +65,7 @@ func NewShareHandler(deps Dependencies) http.Handler {
 
 		data.Page = Page{
 			Title: slip.Name,
-			Theme: ThemeFromRequest(r).ID,
+			Theme: ThemeFromRequest(r),
 		}
 		data.LiveURL = ""
 		data.NextKickoffISO = ""

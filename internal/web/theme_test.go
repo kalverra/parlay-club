@@ -4,8 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	webui "github.com/kalverra/parlay-club/internal/web"
 )
@@ -13,7 +15,7 @@ import (
 func TestThemeFromRequest(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, webui.ThemePaperTurf, webui.ThemeFromRequest(nil).ID)
+	assert.Equal(t, webui.ThemePaperTurf, webui.ThemeFromRequest(nil).Theme().ID)
 
 	tests := []struct {
 		name        string
@@ -78,6 +80,15 @@ func TestThemeFromRequest(t *testing.T) {
 			wantColor:   "#0f1e16",
 		},
 		{
+			name:        "christmas cookie is not a permanent pick",
+			hasCookie:   true,
+			cookieValue: "christmas",
+			wantID:      webui.ThemePaperTurf,
+			wantLabel:   "Paper & Turf",
+			wantScheme:  "dark",
+			wantColor:   "#0f1e16",
+		},
+		{
 			name:        "uppercase cookie is rejected",
 			hasCookie:   true,
 			cookieValue: "REDZONE",
@@ -104,10 +115,273 @@ func TestThemeFromRequest(t *testing.T) {
 			}
 
 			got := webui.ThemeFromRequest(req)
-			assert.Equal(t, test.wantID, got.ID)
-			assert.Equal(t, test.wantLabel, got.Label)
-			assert.Equal(t, test.wantScheme, got.ColorScheme)
-			assert.Equal(t, test.wantColor, got.ThemeColor)
+			theme := got.Theme()
+			assert.Equal(t, test.wantID, got.Active)
+			assert.Equal(t, test.wantID, got.Saved)
+			assert.Nil(t, got.Holiday)
+			assert.Equal(t, test.wantID, theme.ID)
+			assert.Equal(t, test.wantLabel, theme.Label)
+			assert.Equal(t, test.wantScheme, theme.ColorScheme)
+			assert.Equal(t, test.wantColor, theme.ThemeColor)
+		})
+	}
+}
+
+func TestHolidayOnChristmas(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		now       time.Time
+		wantOn    bool
+		wantKey   string
+		wantTheme webui.ThemeID
+	}{
+		{
+			name:   "minute before start",
+			now:    time.Date(2026, time.December, 15, 4, 59, 0, 0, time.UTC),
+			wantOn: false,
+		},
+		{
+			name:      "start moment",
+			now:       time.Date(2026, time.December, 15, 5, 0, 0, 0, time.UTC),
+			wantOn:    true,
+			wantKey:   "christmas-2026",
+			wantTheme: webui.ThemeChristmas,
+		},
+		{
+			name:      "minute after start",
+			now:       time.Date(2026, time.December, 15, 5, 1, 0, 0, time.UTC),
+			wantOn:    true,
+			wantKey:   "christmas-2026",
+			wantTheme: webui.ThemeChristmas,
+		},
+		{
+			name:      "minute before end",
+			now:       time.Date(2026, time.December, 27, 4, 59, 0, 0, time.UTC),
+			wantOn:    true,
+			wantKey:   "christmas-2026",
+			wantTheme: webui.ThemeChristmas,
+		},
+		{
+			name:   "end moment",
+			now:    time.Date(2026, time.December, 27, 5, 0, 0, 0, time.UTC),
+			wantOn: false,
+		},
+		{
+			name:   "minute after end",
+			now:    time.Date(2026, time.December, 27, 5, 1, 0, 0, time.UTC),
+			wantOn: false,
+		},
+		{
+			name:      "server clock already on the next UTC day inside the window",
+			now:       time.Date(2026, time.December, 27, 2, 0, 0, 0, time.UTC),
+			wantOn:    true,
+			wantKey:   "christmas-2026",
+			wantTheme: webui.ThemeChristmas,
+		},
+		{
+			name:   "server clock already on the next UTC day before the window",
+			now:    time.Date(2026, time.December, 15, 2, 0, 0, 0, time.UTC),
+			wantOn: false,
+		},
+		{
+			name:      "previous year",
+			now:       time.Date(2025, time.December, 20, 17, 0, 0, 0, time.UTC),
+			wantOn:    true,
+			wantKey:   "christmas-2025",
+			wantTheme: webui.ThemeChristmas,
+		},
+		{
+			name:   "outside the window",
+			now:    time.Date(2026, time.July, 4, 17, 0, 0, 0, time.UTC),
+			wantOn: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, ok := webui.HolidayOn(test.now)
+			require.Equal(t, test.wantOn, ok)
+			assert.Equal(t, test.wantKey, got.Key)
+			assert.Equal(t, test.wantTheme, got.Theme)
+		})
+	}
+}
+
+func TestThemeLookupWithHoliday(t *testing.T) {
+	t.Parallel()
+
+	christmas := time.Date(2026, time.December, 20, 17, 0, 0, 0, time.UTC)
+	summer := time.Date(2026, time.July, 4, 17, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name        string
+		now         time.Time
+		withHoliday bool
+		cookies     map[string]string
+		wantActive  webui.ThemeID
+		wantSaved   webui.ThemeID
+		wantHoliday string
+	}{
+		{
+			name:        "no cookies shows christmas",
+			now:         christmas,
+			withHoliday: true,
+			wantActive:  webui.ThemeChristmas,
+			wantSaved:   webui.ThemePaperTurf,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "saved paper-turf is replaced by christmas",
+			now:         christmas,
+			withHoliday: true,
+			cookies:     map[string]string{webui.ThemeCookie: "paper-turf"},
+			wantActive:  webui.ThemeChristmas,
+			wantSaved:   webui.ThemePaperTurf,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "saved redzone is replaced by christmas",
+			now:         christmas,
+			withHoliday: true,
+			cookies:     map[string]string{webui.ThemeCookie: "redzone"},
+			wantActive:  webui.ThemeChristmas,
+			wantSaved:   webui.ThemeRedZone,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "saved almanac is replaced by christmas",
+			now:         christmas,
+			withHoliday: true,
+			cookies:     map[string]string{webui.ThemeCookie: "almanac"},
+			wantActive:  webui.ThemeChristmas,
+			wantSaved:   webui.ThemeAlmanac,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "switched off falls back to default",
+			now:         christmas,
+			withHoliday: true,
+			cookies:     map[string]string{webui.HolidayOffCookie: "christmas-2026"},
+			wantActive:  webui.ThemePaperTurf,
+			wantSaved:   webui.ThemePaperTurf,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "switched off falls back to saved pick",
+			now:         christmas,
+			withHoliday: true,
+			cookies: map[string]string{
+				webui.ThemeCookie:      "redzone",
+				webui.HolidayOffCookie: "christmas-2026",
+			},
+			wantActive:  webui.ThemeRedZone,
+			wantSaved:   webui.ThemeRedZone,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "switched off last year does not hide this year",
+			now:         christmas,
+			withHoliday: true,
+			cookies: map[string]string{
+				webui.ThemeCookie:      "redzone",
+				webui.HolidayOffCookie: "christmas-2025",
+			},
+			wantActive:  webui.ThemeChristmas,
+			wantSaved:   webui.ThemeRedZone,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "forged holiday theme in pc_theme cannot be saved",
+			now:         christmas,
+			withHoliday: true,
+			cookies: map[string]string{
+				webui.ThemeCookie:      "christmas",
+				webui.HolidayOffCookie: "christmas-2026",
+			},
+			wantActive:  webui.ThemePaperTurf,
+			wantSaved:   webui.ThemePaperTurf,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "forged holiday theme still shows the holiday in window",
+			now:         christmas,
+			withHoliday: true,
+			cookies:     map[string]string{webui.ThemeCookie: "christmas"},
+			wantActive:  webui.ThemeChristmas,
+			wantSaved:   webui.ThemePaperTurf,
+			wantHoliday: "christmas-2026",
+		},
+		{
+			name:        "no middleware ignores the holiday window",
+			now:         christmas,
+			withHoliday: false,
+			cookies:     map[string]string{webui.ThemeCookie: "redzone"},
+			wantActive:  webui.ThemeRedZone,
+			wantSaved:   webui.ThemeRedZone,
+		},
+		{
+			name:        "no middleware rejects a forged holiday cookie",
+			now:         christmas,
+			withHoliday: false,
+			cookies:     map[string]string{webui.ThemeCookie: "christmas"},
+			wantActive:  webui.ThemePaperTurf,
+			wantSaved:   webui.ThemePaperTurf,
+		},
+		{
+			name:        "outside the window uses the saved pick",
+			now:         summer,
+			withHoliday: true,
+			cookies:     map[string]string{webui.ThemeCookie: "almanac"},
+			wantActive:  webui.ThemeAlmanac,
+			wantSaved:   webui.ThemeAlmanac,
+		},
+		{
+			name:        "outside the window rejects a forged holiday cookie",
+			now:         summer,
+			withHoliday: true,
+			cookies:     map[string]string{webui.ThemeCookie: "christmas"},
+			wantActive:  webui.ThemePaperTurf,
+			wantSaved:   webui.ThemePaperTurf,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			var got webui.ThemeChoice
+			var handler http.Handler = http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got = webui.ThemeFromRequest(r)
+			})
+			if test.withHoliday {
+				handler = webui.WithHoliday(func() time.Time { return test.now })(handler)
+			}
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+			for name, value := range test.cookies {
+				req.AddCookie(&http.Cookie{
+					Name:     name,
+					Value:    value,
+					Secure:   true,
+					HttpOnly: true,
+					SameSite: http.SameSiteLaxMode,
+				})
+			}
+			handler.ServeHTTP(httptest.NewRecorder(), req)
+
+			assert.Equal(t, test.wantActive, got.Active)
+			assert.Equal(t, test.wantSaved, got.Saved)
+			if test.wantHoliday == "" {
+				assert.Nil(t, got.Holiday)
+			} else {
+				require.NotNil(t, got.Holiday)
+				assert.Equal(t, test.wantHoliday, got.Holiday.Key)
+				assert.Equal(t, webui.ThemeChristmas, got.Holiday.Theme)
+			}
 		})
 	}
 }
@@ -116,7 +390,16 @@ func TestPageActiveTheme(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, webui.ThemePaperTurf, (webui.Page{}).ActiveTheme().ID)
-	assert.Equal(t, webui.ThemeRedZone, (webui.Page{Theme: webui.ThemeRedZone}).ActiveTheme().ID)
-	assert.Equal(t, webui.ThemeAlmanac, (webui.Page{Theme: webui.ThemeAlmanac}).ActiveTheme().ID)
-	assert.Equal(t, webui.ThemePaperTurf, (webui.Page{Theme: webui.ThemeID("unknown")}).ActiveTheme().ID)
+	assert.Equal(t, webui.ThemeRedZone, (webui.Page{
+		Theme: webui.ThemeChoice{Active: webui.ThemeRedZone},
+	}).ActiveTheme().ID)
+	assert.Equal(t, webui.ThemeAlmanac, (webui.Page{
+		Theme: webui.ThemeChoice{Active: webui.ThemeAlmanac},
+	}).ActiveTheme().ID)
+	assert.Equal(t, webui.ThemeChristmas, (webui.Page{
+		Theme: webui.ThemeChoice{Active: webui.ThemeChristmas},
+	}).ActiveTheme().ID)
+	assert.Equal(t, webui.ThemePaperTurf, (webui.Page{
+		Theme: webui.ThemeChoice{Active: webui.ThemeID("unknown")},
+	}).ActiveTheme().ID)
 }

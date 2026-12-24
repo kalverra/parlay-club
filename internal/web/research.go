@@ -2174,12 +2174,12 @@ func formatSignedNumber(val float64) string {
 }
 
 func (h *researchHandlers) page(r *http.Request) Page {
-	p := Page{Title: "Research", Tab: TabResearch, Theme: ThemeFromRequest(r).ID}
+	p := Page{Title: "Research", Tab: TabResearch, Theme: ThemeFromRequest(r)}
 	if h.deps.UserFrom != nil {
 		if user, ok := h.deps.UserFrom(r.Context()); ok {
 			view := NewUser(user)
 			p.User = &view
-			p.Theme = ThemeFromRequest(r).ID
+			p.Theme = ThemeFromRequest(r)
 			if h.deps.Push != nil && h.deps.Push.Enabled() {
 				p.PushPublicKey = h.deps.Push.PublicKey()
 			}

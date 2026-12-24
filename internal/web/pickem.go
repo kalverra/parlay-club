@@ -987,7 +987,7 @@ func (h *pickEmHandlers) group(ctx context.Context) (db.Group, bool) {
 }
 
 func (h *pickEmHandlers) pageWithTab(r *http.Request, title string, tab Tab) Page {
-	page := Page{Title: title, Tab: tab, Theme: ThemeFromRequest(r).ID}
+	page := Page{Title: title, Tab: tab, Theme: ThemeFromRequest(r)}
 	if r == nil {
 		return page
 	}

@@ -2,9 +2,11 @@ package web_test
 
 import (
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,6 +15,9 @@ import (
 
 	"github.com/kalverra/parlay-club/web"
 )
+
+// testThemeIDs is the CSS theme catalog every token test covers.
+var testThemeIDs = []string{"paper-turf", "redzone", "almanac", "christmas"}
 
 func TestStaticAssetsEmbedded(t *testing.T) {
 	t.Parallel()
@@ -52,7 +57,7 @@ func TestChanceThemeTokensAndClasses(t *testing.T) {
 	require.NoError(t, err)
 	compiledCSS := string(compiledRaw)
 
-	themes := []string{"paper-turf", "redzone", "almanac"}
+	themes := testThemeIDs
 	tokens := []string{
 		"--chance-1", "--chance-1-border", "--chance-1-ink",
 		"--chance-2", "--chance-2-border", "--chance-2-ink",
@@ -117,7 +122,7 @@ func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 	require.NoError(t, err)
 	compiledCSS := string(compiledRaw)
 
-	themes := []string{"paper-turf", "redzone", "almanac"}
+	themes := testThemeIDs
 	requiredTokens := []string{
 		"--grade-clean",
 		"--grade-clean-soft",
@@ -245,6 +250,180 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 	assert.Contains(t, compiledCSS, "--grade-clean-soft")
 	assert.Contains(t, compiledCSS, "--danger-soft")
 	assert.Contains(t, compiledCSS, "--positive-soft")
+}
+
+func TestThemesDefineTheSameTokens(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	base := themeTokens(t, inputCSS, "paper-turf")
+	require.NotEmpty(t, base)
+	baseKeys := make([]string, 0, len(base))
+	for key := range base {
+		baseKeys = append(baseKeys, key)
+	}
+
+	for _, theme := range testThemeIDs {
+		t.Run("theme_"+theme, func(t *testing.T) {
+			t.Parallel()
+
+			tokens := themeTokens(t, inputCSS, theme)
+			keys := make([]string, 0, len(tokens))
+			for key := range tokens {
+				keys = append(keys, key)
+			}
+			assert.ElementsMatch(t, baseKeys, keys, "theme %s must define the same tokens as paper-turf", theme)
+		})
+	}
+}
+
+func TestHolidayThemeContrast(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	// Phase 2 adds thanksgiving here.
+	holidayThemes := []string{"christmas"}
+	pairs := []struct {
+		fg string
+		bg string
+	}{
+		{fg: "--page-ink", bg: "--page"},
+		{fg: "--page-muted", bg: "--page"},
+		{fg: "--chrome-ink", bg: "--chrome-bg"},
+		{fg: "--chrome-muted", bg: "--chrome-bg"},
+		{fg: "--ink", bg: "--surface"},
+		{fg: "--ink-muted", bg: "--surface"},
+		{fg: "--ink-subtle", bg: "--surface"},
+		{fg: "--ink", bg: "--surface-2"},
+		{fg: "--ink-muted", bg: "--surface-2"},
+		{fg: "--ink-subtle", bg: "--surface-2"},
+		{fg: "--accent-ink", bg: "--accent"},
+		{fg: "--positive-ink", bg: "--positive-soft"},
+		{fg: "--warning-ink", bg: "--warning-soft"},
+		{fg: "--danger-ink", bg: "--danger-soft"},
+		{fg: "--grade-clean-ink", bg: "--grade-clean-soft"},
+		{fg: "--grade-solid-ink", bg: "--grade-solid-soft"},
+		{fg: "--mode-solo-ink", bg: "--mode-solo-soft"},
+		{fg: "--mode-coop-ink", bg: "--mode-coop-soft"},
+		{fg: "--mode-versus-ink", bg: "--mode-versus-soft"},
+		{fg: "--chance-1-ink", bg: "--chance-1"},
+		{fg: "--chance-2-ink", bg: "--chance-2"},
+		{fg: "--chance-3-ink", bg: "--chance-3"},
+		{fg: "--chance-4-ink", bg: "--chance-4"},
+	}
+
+	for _, theme := range holidayThemes {
+		t.Run("theme_"+theme, func(t *testing.T) {
+			t.Parallel()
+
+			tokens := themeTokens(t, inputCSS, theme)
+			for _, pair := range pairs {
+				fgValue, ok := tokens[pair.fg]
+				require.True(t, ok, "theme %s missing %s", theme, pair.fg)
+				bgValue, ok := tokens[pair.bg]
+				require.True(t, ok, "theme %s missing %s", theme, pair.bg)
+
+				ratio := contrastRatio(parseHexColor(t, fgValue), parseHexColor(t, bgValue))
+				assert.GreaterOrEqual(
+					t,
+					ratio,
+					4.5,
+					"theme %s %s on %s contrast is %.2f:1",
+					theme,
+					pair.fg,
+					pair.bg,
+					ratio,
+				)
+			}
+		})
+	}
+}
+
+func TestChristmasStringLights(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	rulePattern := regexp.MustCompile(
+		`(?s)\[data-theme="christmas"\]\s*\.ui-site-header::after\s*\{([^}]*)\}`,
+	)
+	match := rulePattern.FindStringSubmatch(inputCSS)
+	require.Len(t, match, 2, "missing Christmas string lights rule")
+	rule := match[1]
+	assert.Contains(t, rule, "pointer-events: none")
+	assert.Contains(t, rule, "top: 100%")
+	assert.Contains(t, rule, "content: \"\"")
+	assert.NotContains(t, rule, "animation")
+
+	assert.Contains(t, compiledCSS, "[data-theme=christmas] .ui-site-header:after")
+}
+
+func themeBlockCSS(t *testing.T, inputCSS, theme string) string {
+	t.Helper()
+
+	blockPattern := regexp.MustCompile(`(?s)\[data-theme="` + regexp.QuoteMeta(theme) + `"\]\s*\{([^}]*)\}`)
+	match := blockPattern.FindStringSubmatch(inputCSS)
+	require.Len(t, match, 2, "missing theme block for %s", theme)
+	return match[1]
+}
+
+func themeTokens(t *testing.T, inputCSS, theme string) map[string]string {
+	t.Helper()
+
+	block := themeBlockCSS(t, inputCSS, theme)
+	tokenPattern := regexp.MustCompile(`(--[a-z0-9-]+)\s*:\s*([^;]+);`)
+	tokens := make(map[string]string)
+	for _, match := range tokenPattern.FindAllStringSubmatch(block, -1) {
+		tokens[match[1]] = strings.TrimSpace(match[2])
+	}
+	return tokens
+}
+
+func parseHexColor(t *testing.T, value string) [3]float64 {
+	t.Helper()
+
+	value = strings.TrimSpace(value)
+	require.Len(t, value, 7, "expected #rrggbb color, got %q", value)
+	require.Equal(t, byte('#'), value[0], "expected #rrggbb color, got %q", value)
+
+	var rgb [3]float64
+	for i := range 3 {
+		channel, err := strconv.ParseUint(value[1+i*2:3+i*2], 16, 8)
+		require.NoError(t, err)
+		rgb[i] = float64(channel) / 255
+	}
+	return rgb
+}
+
+func contrastRatio(fg, bg [3]float64) float64 {
+	foreground := relativeLuminance(fg)
+	background := relativeLuminance(bg)
+	if foreground < background {
+		foreground, background = background, foreground
+	}
+	return (foreground + 0.05) / (background + 0.05)
+}
+
+func relativeLuminance(rgb [3]float64) float64 {
+	linear := func(channel float64) float64 {
+		if channel <= 0.04045 {
+			return channel / 12.92
+		}
+		return math.Pow((channel+0.055)/1.055, 2.4)
+	}
+	return 0.2126*linear(rgb[0]) + 0.7152*linear(rgb[1]) + 0.0722*linear(rgb[2])
 }
 
 func TestLegDeleteBusyScopedToListItem(t *testing.T) {

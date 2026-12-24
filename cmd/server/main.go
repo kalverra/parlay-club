@@ -331,7 +331,7 @@ func run() error {
 	}
 	shell := web.NewWithDeps(deps)
 
-	handler := withPprof(
+	handler := web.WithHoliday(appNow)(withPprof(
 		withRequestTiming(logger, !cfg.IsProd())(withGzip(newMux(
 			trackDailyVisitor(logger, appNow, auth.UserFrom)(shell),
 			web.StaticHandler(),
@@ -348,7 +348,7 @@ func run() error {
 			sandboxApp,
 		))),
 		cfg.IsProd(),
-	)
+	))
 	if watcher := startLeaseWatcher(ctx, cfg.DBPath, logger, cancel); watcher != nil {
 		handler = withLeaseCheck(watcher, handler)
 	}

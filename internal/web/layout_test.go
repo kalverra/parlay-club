@@ -126,6 +126,7 @@ func TestLayoutTopBar(t *testing.T) {
 	})
 
 	assert.Contains(t, out, `href="/"`)
+	assert.Contains(t, out, "ui-site-header")
 	assert.Contains(t, out, `aria-label="Home"`)
 	assert.Contains(t, out, `data-theme-cycle`)
 	assert.Contains(t, out, `data-theme-label`)
@@ -432,6 +433,13 @@ func TestLayoutThemeSSR(t *testing.T) {
 			wantColor:  "#fff8e7",
 		},
 		{
+			name:       "christmas theme",
+			theme:      webui.ThemeChristmas,
+			wantID:     "christmas",
+			wantScheme: "dark",
+			wantColor:  "#7f1d1d",
+		},
+		{
 			name:       "invalid theme falls back to paper-turf",
 			theme:      webui.ThemeID("evil"),
 			wantID:     "paper-turf",
@@ -447,7 +455,7 @@ func TestLayoutThemeSSR(t *testing.T) {
 			out := renderPage(t, "slip", webui.Page{
 				Title: "Slip",
 				Tab:   webui.TabWeek,
-				Theme: test.theme,
+				Theme: webui.ThemeChoice{Active: test.theme, Saved: webui.ThemePaperTurf},
 			})
 
 			assert.Contains(t, out, `data-theme="`+test.wantID+`"`)

@@ -516,7 +516,7 @@ func (r *sandboxRuntime) buildControlsPage(req *http.Request, user db.User) sand
 			Title:   "Sandbox",
 			User:    &view,
 			Groups:  groups.Options(req.Context()),
-			Theme:   webui.ThemeFromRequest(req).ID,
+			Theme:   webui.ThemeFromRequest(req),
 			Sandbox: r.Chrome(req.Context()),
 		},
 		Stage:        string(state.Stage),

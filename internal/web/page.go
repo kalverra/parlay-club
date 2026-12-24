@@ -50,8 +50,9 @@ type Page struct {
 	// Wide widens the header and main column for a two-pane screen. Pages
 	// without it keep the one-column max-w-3xl layout.
 	Wide bool
-	// Theme selects the active site style; empty defaults to ThemePaperTurf.
-	Theme ThemeID
+	// Theme is the theme lookup for the request; its zero value shows
+	// Paper & Turf.
+	Theme ThemeChoice
 	// PushPublicKey is the VAPID public key when Web Push is enabled and a user
 	// is signed in, used by the layout's opt-in prompt.
 	PushPublicKey string
@@ -61,9 +62,9 @@ type Page struct {
 }
 
 // ActiveTheme returns the allowlisted Theme for the page, defaulting to
-// ThemePaperTurf when Theme is empty or unrecognized.
+// ThemePaperTurf when the choice is empty or unrecognized.
 func (p Page) ActiveTheme() Theme {
-	return themeOrDefault(p.Theme)
+	return p.Theme.Theme()
 }
 
 // CurrentGroup returns the name of the active group, or "" when the page has
