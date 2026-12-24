@@ -96,6 +96,16 @@
   --grade-solid-soft: #e2ebf5;
   --grade-solid-ink: #1e3a5f;
 
+  --mode-solo: #2b547e;
+  --mode-solo-soft: #e2ebf5;
+  --mode-solo-ink: #1e3a5f;
+  --mode-coop: #15803d;
+  --mode-coop-soft: #dcfce7;
+  --mode-coop-ink: #14532d;
+  --mode-versus: #be123c;
+  --mode-versus-soft: #ffe4e6;
+  --mode-versus-ink: #881337;
+
   --chance-1: #dcfce7;
   --chance-1-border: #15803d;
   --chance-1-ink: #14532d;
@@ -159,6 +169,16 @@
   --grade-solid-soft: rgb(96 165 250 / 0.15);
   --grade-solid-ink: #bfdbfe;
 
+  --mode-solo: #60a5fa;
+  --mode-solo-soft: rgb(96 165 250 / 0.16);
+  --mode-solo-ink: #bfdbfe;
+  --mode-coop: #22c55e;
+  --mode-coop-soft: rgb(34 197 94 / 0.16);
+  --mode-coop-ink: #86efac;
+  --mode-versus: #f43f5e;
+  --mode-versus-soft: rgb(244 63 94 / 0.18);
+  --mode-versus-ink: #fda4af;
+
   --chance-1: rgb(34 197 94 / 0.15);
   --chance-1-border: #22c55e;
   --chance-1-ink: #86efac;
@@ -221,6 +241,16 @@
   --grade-solid: #1d4ed8;
   --grade-solid-soft: #bfdbfe;
   --grade-solid-ink: #1e3a8a;
+
+  --mode-solo: #1d4ed8;
+  --mode-solo-soft: #dbeafe;
+  --mode-solo-ink: #1e3a8a;
+  --mode-coop: #15803d;
+  --mode-coop-soft: #bbf7d0;
+  --mode-coop-ink: #14532d;
+  --mode-versus: #dc2626;
+  --mode-versus-soft: #fecaca;
+  --mode-versus-ink: #7f1d1d;
 
   --chance-1: #bbf7d0;
   --chance-1-border: #15803d;
@@ -479,6 +509,227 @@
     color: #111111;
     border: 2px solid #111111;
     box-shadow: 4px 4px 0 #111111;
+  }
+
+  /* Arcade mode presentation: 1P steel blue, CO-OP turf emerald, VS crimson ember. */
+  .ui-mode-emblem {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    font-family: var(--font-code);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1;
+    padding: 0.25rem 0.45rem;
+    border-radius: 0.25rem;
+    background-color: var(--line-strong);
+    color: #ffffff;
+    white-space: nowrap;
+  }
+
+  .ui-mode-emblem[data-mode="single_player"] {
+    background-color: var(--mode-solo);
+  }
+
+  .ui-mode-emblem[data-mode="coop"] {
+    background-color: var(--mode-coop);
+  }
+
+  .ui-mode-emblem[data-mode="versus"] {
+    background-color: var(--mode-versus);
+  }
+
+  [data-theme="redzone"] .ui-mode-emblem[data-mode] {
+    color: #090a0c;
+  }
+
+  [data-theme="almanac"] .ui-mode-emblem {
+    border: 2px solid var(--line);
+    border-radius: 0.25rem;
+  }
+
+  .ui-mode-emblem--log {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    font-size: 0.75rem;
+    border-radius: 0.375rem;
+  }
+
+  .ui-mode-rail {
+    border-left: 5px solid var(--line-strong);
+  }
+
+  .ui-mode-rail[data-mode="single_player"] {
+    border-left-color: var(--mode-solo);
+  }
+
+  .ui-mode-rail[data-mode="coop"] {
+    border-left-color: var(--mode-coop);
+  }
+
+  .ui-mode-rail[data-mode="versus"] {
+    border-left-color: var(--mode-versus);
+  }
+
+  .ui-mode-banner {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background-color: var(--surface-2);
+    color: var(--ink);
+    border-top: 3px solid var(--line-strong);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ui-mode-banner[data-mode="single_player"] {
+    background-color: var(--mode-solo-soft);
+    color: var(--mode-solo-ink);
+    border-top-color: var(--mode-solo);
+  }
+
+  .ui-mode-banner[data-mode="coop"] {
+    background-color: var(--mode-coop-soft);
+    color: var(--mode-coop-ink);
+    border-top-color: var(--mode-coop);
+  }
+
+  .ui-mode-banner[data-mode="versus"] {
+    background-color: var(--mode-versus-soft);
+    color: var(--mode-versus-ink);
+    border-top-color: var(--mode-versus);
+  }
+
+  .ui-mode-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+    background-color: var(--surface);
+    color: var(--ink);
+    border: 2px solid var(--line);
+    border-radius: 0.5rem;
+    transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .ui-mode-tile[data-mode-tile="coop"],
+  .ui-mode-tile[data-mode="coop"] {
+    --tile-color: var(--mode-coop);
+    --tile-soft: var(--mode-coop-soft);
+    --tile-ink: var(--mode-coop-ink);
+  }
+
+  .ui-mode-tile[data-mode-tile="versus"],
+  .ui-mode-tile[data-mode="versus"] {
+    --tile-color: var(--mode-versus);
+    --tile-soft: var(--mode-versus-soft);
+    --tile-ink: var(--mode-versus-ink);
+  }
+
+  .ui-mode-tile:hover {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+  }
+
+  .ui-mode-tile:focus-visible {
+    outline: 2px solid var(--tile-color, var(--accent));
+    outline-offset: 2px;
+  }
+
+  .ui-mode-tile[aria-pressed="true"] {
+    border-color: var(--tile-color, var(--accent));
+    background-color: var(--tile-soft, var(--accent-soft));
+    box-shadow: inset 0 0 0 1px var(--tile-color, var(--accent));
+  }
+
+  .ui-mode-tile-cursor {
+    visibility: hidden;
+  }
+
+  .ui-mode-tile[aria-pressed="true"] .ui-mode-tile-cursor {
+    visibility: visible;
+  }
+
+  .ui-ticket-stub {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    background-color: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 0.625rem;
+  }
+
+  .ui-ticket-stub-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.75rem;
+  }
+
+  .ui-ticket-stub-stub {
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem 0.875rem;
+    border-left: 1px dashed var(--line-strong);
+    font-family: var(--font-code);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ui-ticket-stub-stub::before,
+  .ui-ticket-stub-stub::after {
+    content: "";
+    position: absolute;
+    left: -0.5rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background-color: var(--page);
+    pointer-events: none;
+  }
+
+  .ui-ticket-stub-stub::before {
+    top: -0.5rem;
+  }
+
+  .ui-ticket-stub-stub::after {
+    bottom: -0.5rem;
+  }
+
+  [data-theme="redzone"] .ui-ticket-stub {
+    border-radius: 0.25rem;
+  }
+
+  [data-theme="almanac"] .ui-ticket-stub {
+    border: 2px solid var(--line);
+    border-radius: 0.375rem;
+    box-shadow: 4px 4px 0 #111111;
+  }
+
+  [data-theme="almanac"] .ui-mode-rail {
+    border-left-width: 5px;
+  }
+
+  [data-theme="almanac"] .ui-mode-rail[data-mode="single_player"] {
+    border-left-color: var(--mode-solo);
+  }
+
+  [data-theme="almanac"] .ui-mode-rail[data-mode="coop"] {
+    border-left-color: var(--mode-coop);
+  }
+
+  [data-theme="almanac"] .ui-mode-rail[data-mode="versus"] {
+    border-left-color: var(--mode-versus);
   }
 
   .ui-odds {
