@@ -35,35 +35,39 @@
         "width": 6,
         "height": 6,
         "widget": {
-          "title": "Visitors: Daily Active Users & Full-Page Views",
+          "title": "Unique Users (last 24 hours, 7 days, 30 days)",
           "xyChart": {
             "chartOptions": {
               "mode": "COLOR"
             },
             "dataSets": [
               {
-                "legendTemplate": "Daily Active Users",
-                "plotType": "STACKED_BAR",
+                "legendTemplate": "Last 24 hours",
+                "plotType": "LINE",
                 "targetAxis": "Y1",
                 "timeSeriesQuery": {
-                  "prometheusQuery": "sum(sum_over_time(logging_googleapis_com:user_parlay_daily_active_users{monitored_resource=\"cloud_run_revision\"}[1d]))"
+                  "prometheusQuery": "count(sum by (user_id) (sum_over_time(logging_googleapis_com:user_parlay_user_activity{monitored_resource=\"cloud_run_revision\"}[1d])) > 0)"
                 }
               },
               {
-                "legendTemplate": "Full-Page Views",
+                "legendTemplate": "Last 7 days",
                 "plotType": "LINE",
-                "targetAxis": "Y2",
+                "targetAxis": "Y1",
                 "timeSeriesQuery": {
-                  "prometheusQuery": "sum(sum_over_time(logging_googleapis_com:user_parlay_full_page_visits{monitored_resource=\"cloud_run_revision\"}[1d]))"
+                  "prometheusQuery": "count(sum by (user_id) (sum_over_time(logging_googleapis_com:user_parlay_user_activity{monitored_resource=\"cloud_run_revision\"}[7d])) > 0)"
+                }
+              },
+              {
+                "legendTemplate": "Last 30 days",
+                "plotType": "LINE",
+                "targetAxis": "Y1",
+                "timeSeriesQuery": {
+                  "prometheusQuery": "count(sum by (user_id) (sum_over_time(logging_googleapis_com:user_parlay_user_activity{monitored_resource=\"cloud_run_revision\"}[30d])) > 0)"
                 }
               }
             ],
-            "y2Axis": {
-              "label": "page views / day",
-              "scale": "LINEAR"
-            },
             "yAxis": {
-              "label": "users / day",
+              "label": "users",
               "scale": "LINEAR"
             }
           }

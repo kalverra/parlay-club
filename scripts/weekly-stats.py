@@ -20,6 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
+from zoneinfo import ZoneInfo
 
 LOGGING_API = "https://logging.googleapis.com/v2/entries:list"
 MONITORING_API = "https://monitoring.googleapis.com/v3/projects/{project}/timeSeries"
@@ -57,6 +58,14 @@ REFRESH_ERROR_MESSAGES = (
 
 CLIENT_TIMING_MESSAGE = "client timing"
 CLIENT_TIMING_MAX_MS = 120_000.0
+
+ENGAGEMENT_PAGE_VIEW_MESSAGE = "page view"
+EASTERN = ZoneInfo("America/New_York")
+_TIMESTAMP_RE = re.compile(
+    r"^(?P<base>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})"
+    r"(?:\.(?P<frac>\d+))?"
+    r"(?P<zone>Z|[+-]\d{2}:\d{2})$"
+)
 
 # CLIENT_TIMING_BASES mirrors clientTimingBases in internal/web/client_timing.go.
 # An HTMX tap ends at the swap's paint; a full-page tap ends at FCP, or at DOM
@@ -432,6 +441,73 @@ def analyze_client_timing(entries: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def parse_eastern_timestamp(value: Any) -> dt.datetime | None:
+    """Parse a Cloud Logging RFC3339 timestamp and convert it to Eastern time."""
+    if not isinstance(value, str):
+        return None
+    match = _TIMESTAMP_RE.match(value.strip())
+    if not match:
+        return None
+    frac = (match.group("frac") or "")[:6].ljust(6, "0")
+    zone = "+00:00" if match.group("zone") == "Z" else match.group("zone")
+    stamp = f"{match.group('base')}.{frac}{zone}"
+    try:
+        parsed = dt.datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    return parsed.astimezone(EASTERN)
+
+
+def analyze_signed_in_users(entries: list[dict[str, Any]]) -> dict[str, Any]:
+    """Count distinct accounts per Eastern calendar day, ISO week, and month."""
+    daily: dict[str, set[str]] = collections.defaultdict(set)
+    weekly: dict[str, set[str]] = collections.defaultdict(set)
+    monthly: dict[str, set[str]] = collections.defaultdict(set)
+    accounts: set[str] = set()
+    rejected = 0
+
+    for entry in entries:
+        payload = entry.get("jsonPayload") or {}
+        if str(payload.get("message") or "") != ENGAGEMENT_PAGE_VIEW_MESSAGE:
+            continue
+        timestamp = parse_eastern_timestamp(entry.get("timestamp"))
+        raw_account = payload.get("user_id")
+        if (
+            timestamp is None
+            or raw_account is None
+            or isinstance(raw_account, bool)
+            or (isinstance(raw_account, str) and not raw_account.strip())
+        ):
+            rejected += 1
+            continue
+        if isinstance(raw_account, float) and raw_account.is_integer():
+            raw_account = int(raw_account)
+        account = str(raw_account)
+        accounts.add(account)
+        eastern_date = timestamp.date()
+        iso_week = eastern_date.isocalendar()
+        daily[eastern_date.isoformat()].add(account)
+        weekly[f"{iso_week.year}-W{iso_week.week:02d}"].add(account)
+        monthly[eastern_date.strftime("%Y-%m")].add(account)
+
+    return {
+        "distinct_users": len(accounts),
+        "rejected_entries": rejected,
+        "daily": [
+            {"date": date, "users": len(ids)}
+            for date, ids in sorted(daily.items())
+        ],
+        "weekly": [
+            {"week": week, "users": len(ids)}
+            for week, ids in sorted(weekly.items())
+        ],
+        "monthly": [
+            {"month": month, "users": len(ids)}
+            for month, ids in sorted(monthly.items())
+        ],
+    }
+
+
 def sum_time_series_int_or_double(series: list[dict[str, Any]]) -> float:
     """Sum scalar point values across Cloud Monitoring time series."""
     total = 0.0
@@ -559,6 +635,7 @@ def format_digest(report: dict[str, Any]) -> str:
     req = report["requests"]
     app = report["app"]
     client = report["client"]
+    users = report["users"]
     gcs = report["gcs"]
     spend = report["spend"]
 
@@ -625,6 +702,24 @@ def format_digest(report: dict[str, Any]) -> str:
             )
 
     lines.append("")
+    lines.append(
+        f"Signed-in users (Eastern calendar, weeks start Monday): "
+        f"{users['distinct_users']} distinct, {users['rejected_entries']} rejected"
+    )
+    if not users["daily"]:
+        lines.append("  (no signed-in page views)")
+    else:
+        lines.append("  Day          Users")
+        for row in users["daily"]:
+            lines.append(f"  {row['date']:<12} {row['users']:>5}")
+        lines.append("  Week         Users")
+        for row in users["weekly"]:
+            lines.append(f"  {row['week']:<12} {row['users']:>5}")
+        lines.append("  Month        Users")
+        for row in users["monthly"]:
+            lines.append(f"  {row['month']:<12} {row['users']:>5}")
+
+    lines.append("")
     snap = gcs["objects"].get("latest_snapshot")
     snap_desc = (
         f"{snap['name']} ({snap['size'] / (1024 * 1024):.2f} MB)"
@@ -678,10 +773,12 @@ def build_report_from_data(
     gcs_bytes_series: list[dict[str, Any]],
     gcs_ops_series: list[dict[str, Any]],
     gcs_objects: list[dict[str, Any]],
+    engagement_logs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Assemble the full report dictionary from fetched or fixture data."""
     req_summary = analyze_request_logs(request_logs)
     app_summary = analyze_app_logs(app_logs)
+    users_summary = analyze_signed_in_users(engagement_logs or [])
     # Client samples have their own query and page budget. Sharing the app-log
     # pool would let high tap counts crowd a full week of samples out of the cap.
     client_summary = analyze_client_timing(client_logs)
@@ -724,6 +821,7 @@ def build_report_from_data(
         "requests": req_summary,
         "app": app_summary,
         "client": client_summary,
+        "users": users_summary,
         "cold_starts": cold_starts,
         "gcs": {
             "metric_total_mb": round(gcs_bytes / (1024 * 1024), 2),
@@ -797,6 +895,7 @@ def main(argv: list[str] | None = None) -> int:
             gcs_bytes_series=fx.get("gcs_bytes_series", []),
             gcs_ops_series=fx.get("gcs_ops_series", []),
             gcs_objects=fx.get("gcs_objects", []),
+            engagement_logs=fx.get("engagement_logs", []),
         )
     else:
         try:
@@ -822,10 +921,17 @@ def main(argv: list[str] | None = None) -> int:
                 f'AND jsonPayload.message="{CLIENT_TIMING_MESSAGE}" '
                 f'AND timestamp>="{start_iso}"'
             )
+            engagement_filter = (
+                f'resource.type="cloud_run_revision" '
+                f'AND resource.labels.service_name="{args.service}" '
+                f'AND jsonPayload.message="{ENGAGEMENT_PAGE_VIEW_MESSAGE}" '
+                f'AND timestamp>="{start_iso}"'
+            )
 
             request_logs = fetch_log_entries(project, token, req_filter)
             app_logs = fetch_log_entries(project, token, app_filter)
             client_logs = fetch_log_entries(project, token, client_filter)
+            engagement_logs = fetch_log_entries(project, token, engagement_filter)
             startup_series = fetch_time_series(
                 project,
                 token,
@@ -889,6 +995,7 @@ def main(argv: list[str] | None = None) -> int:
                 gcs_bytes_series=gcs_bytes_series,
                 gcs_ops_series=gcs_ops_series,
                 gcs_objects=gcs_objects,
+                engagement_logs=engagement_logs,
             )
         except Exception as exc:  # noqa: BLE001
             print(f"weekly-stats: {exc}", file=sys.stderr)

@@ -136,7 +136,7 @@ Risk: medium (touches the request path of every signed-in page, with good handle
 
 - [x] Replace `trackDailyVisitor` with the stateless signed-in page view log, the `person` label, and the screen name
       table, with the page view, label, and screen coverage tests.
-- [ ] Add the activity and page view metrics, swap the visitor panel for unique users, retire the two old metrics, and
+- [x] Add the activity and page view metrics, swap the visitor panel for unique users, retire the two old metrics, and
       print exact daily, weekly, and monthly users in the digest, with tests and an updated `docs/runbooks/deploy.md`.
 
 ### Phase 2: Screen time and taps

@@ -231,7 +231,7 @@ func TestDashboardIsMosaicWithFourSections(t *testing.T) {
 	assert.Equal(t, []string{"Is it up?", "Is it fast?", "Is the data fresh?", "What does it cost?"}, sections)
 	assert.ElementsMatch(t, []string{
 		"Alert status",
-		"Visitors: Daily Active Users & Full-Page Views",
+		"Unique Users (last 24 hours, 7 days, 30 days)",
 		"HTTP 429s & 5xx",
 		"Failed starts",
 		"Backup errors",
@@ -260,6 +260,93 @@ func TestDashboardIsMosaicWithFourSections(t *testing.T) {
 	status := requireDashboardWidget(t, dashboard, "Alert status")
 	require.NotNil(t, status.IncidentList)
 	assert.Empty(t, status.IncidentList.PolicyNames)
+}
+
+func TestEngagementMetricDefinitions(t *testing.T) {
+	t.Parallel()
+
+	activity := readDefinition[logMetric](t, "metrics/user-activity.json")
+	assert.Equal(t, "parlay_user_activity", activity.Name)
+	assert.Equal(t, "DELTA", activity.MetricDescriptor.MetricKind)
+	assert.Equal(t, "INT64", activity.MetricDescriptor.ValueType)
+	assert.Contains(t, activity.Filter, `resource.labels.service_name="${SERVICE}"`)
+	assert.Contains(t, activity.Filter, `jsonPayload.message="page view"`)
+	assert.Equal(t, map[string]string{
+		"user_id": "EXTRACT(jsonPayload.user_id)",
+		"person":  "EXTRACT(jsonPayload.person)",
+	}, activity.LabelExtractors)
+	activityLabels := make(map[string]string)
+	for _, label := range activity.MetricDescriptor.Labels {
+		assert.NotEmpty(t, label.Description, label.Key)
+		activityLabels[label.Key] = label.ValueType
+	}
+	assert.Equal(t, map[string]string{"user_id": "INT64", "person": "STRING"}, activityLabels)
+
+	views := readDefinition[logMetric](t, "metrics/page-views.json")
+	assert.Equal(t, "parlay_page_views", views.Name)
+	assert.Equal(t, "DELTA", views.MetricDescriptor.MetricKind)
+	assert.Equal(t, "INT64", views.MetricDescriptor.ValueType)
+	assert.Contains(t, views.Filter, `resource.labels.service_name="${SERVICE}"`)
+	assert.Contains(t, views.Filter, `jsonPayload.message="page view"`)
+	assert.Equal(t, map[string]string{
+		"user_id": "EXTRACT(jsonPayload.user_id)",
+		"person":  "EXTRACT(jsonPayload.person)",
+		"screen":  "EXTRACT(jsonPayload.screen)",
+	}, views.LabelExtractors)
+	viewLabels := make(map[string]string)
+	for _, label := range views.MetricDescriptor.Labels {
+		assert.NotEmpty(t, label.Description, label.Key)
+		viewLabels[label.Key] = label.ValueType
+	}
+	assert.Equal(t, map[string]string{
+		"user_id": "INT64",
+		"person":  "STRING",
+		"screen":  "STRING",
+	}, viewLabels)
+}
+
+func TestDashboardHasUniqueUsersPanel(t *testing.T) {
+	t.Parallel()
+
+	dashboard := readDashboard(t)
+	widget := requireDashboardWidget(t, dashboard, "Unique Users (last 24 hours, 7 days, 30 days)")
+	assert.Contains(t, widget.Title, "last 24 hours")
+	require.Len(t, widget.XYChart.DataSets, 3)
+
+	windows := []string{"[1d]", "[7d]", "[30d]"}
+	legends := []string{"Last 24 hours", "Last 7 days", "Last 30 days"}
+	for i, dataSet := range widget.XYChart.DataSets {
+		query := dataSet.TimeSeriesQuery.PrometheusQuery
+		assert.Contains(t, query, "count(sum by (user_id) (sum_over_time(")
+		assert.Contains(
+			t,
+			query,
+			"logging_googleapis_com:user_parlay_user_activity{monitored_resource=\"cloud_run_revision\"}"+windows[i],
+		)
+		assert.Contains(t, query, ") > 0)")
+		assert.NotContains(t, query, "increase(")
+		assert.Equal(t, legends[i], dataSet.LegendTemplate)
+	}
+	assert.Equal(t, "users", widget.XYChart.YAxis.Label)
+}
+
+func TestOldVisitorMetricsAreRetired(t *testing.T) {
+	t.Parallel()
+
+	var retired map[string][]string
+	require.NoError(t, json.Unmarshal(readFile(t, "retired.json"), &retired))
+	assert.ElementsMatch(t, []string{
+		"parlay_daily_active_users",
+		"parlay_full_page_visits",
+	}, retired["metrics"])
+
+	for _, path := range []string{"metrics/dau.json", "metrics/full-page-visits.json"} {
+		_, err := os.Stat(path)
+		assert.True(t, os.IsNotExist(err), "%s should be removed", path)
+	}
+	dashboard := string(readFile(t, dashboardPath))
+	assert.NotContains(t, dashboard, "parlay_daily_active_users")
+	assert.NotContains(t, dashboard, "parlay_full_page_visits")
 }
 
 func TestDashboardPercentileAndCountQueries(t *testing.T) {

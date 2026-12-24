@@ -1,5 +1,8 @@
 {
-  "metrics": [],
+  "metrics": [
+    "parlay_daily_active_users",
+    "parlay_full_page_visits"
+  ],
   "policies": [],
   "dashboards": []
 }

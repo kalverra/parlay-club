@@ -222,10 +222,10 @@ Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create o
 email notification channel, eleven free-tier alerts, and the email link on the $5 monthly billing budget. On the first
 apply, new log-based metrics can take up to 10 minutes before alert policies accept them; if `apply.sh` stops with
 `Cannot find metric(s)`, wait 10 minutes, rerun `apply.sh`, then run `--check`. The dashboard asks **Is it up?**
-(alerts, visitors, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest routes, tap p95,
-startup, SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, eval, providers, credits), and
-**What does it cost?** (billable time, instances, memory, CPU, GCS). Every alert says what it means, where to look, and
-links here:
+(alerts, unique users, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest routes, tap
+p95, startup, SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, eval, providers,
+credits), and **What does it cost?** (billable time, instances, memory, CPU, GCS). Every alert says what it means, where
+to look, and links here:
 
 | Alert | Fires when | Check first |
 | ----- | ---------- | ----------- |
@@ -241,17 +241,22 @@ links here:
 | **Parlay Club — Paid API Credits Low** | Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40) | The credits chart on **Is the data fresh?** and the latest third party request logs |
 | **Parlay Club — Credit Floor Hit** | 1+ paid API call paused below its floor in 15m | Logs for paused credit floor calls and the credits chart on **Is the data fresh?** |
 
-Run `deploy/monitoring/apply.sh --check PROJECT_ID ALERT_EMAIL` to compare the repo definitions with the live project
-without writing anything. It exits 0 when they match and 1 when it reports a missing or changed item, an unknown
-`parlay` metric, policy, or dashboard, a retired item still live, or no email notification channel.
+Run `deploy/monitoring/apply.sh --check PROJECT_ID ALERT_EMAIL` to compare repo definitions with the live project
+without writing; it exits 1 on drift, unknown or retired live items, or a missing email notification channel.
 
-`deploy/monitoring/retired.json` lists exact metric names and policy and dashboard display names that `apply.sh`
-deletes. Add a name after a rename or replacement, and never list a live item you did not mean to remove. `--check`
-flags a retired item until `apply.sh` removes it.
+`deploy/monitoring/retired.json` lists exact metric, policy, and dashboard names that `apply.sh` deletes. Add a name
+after a rename or replacement; `--check` flags a retired item until `apply.sh` removes it.
 
-Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) on demand for a 7-day digest of route
-latencies, 4xx/5xx counts, client tap percentiles, cold starts, Litestream/GCS size, paid API calls, and estimated
-monthly spend.
+The **Unique Users (last 24 hours, 7 days, 30 days)** panel shows trailing windows of distinct `user_id` values:
+`parlay_user_activity`; `parlay_page_views` adds `person` and `screen`; old visitor metrics retired. To check:
+
+```sh
+gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.message="page view"' \
+  --project PROJECT_ID --freshness 24h --format json | jq '[.[] | .jsonPayload.user_id] | unique | length'
+```
+
+Run `mise run stats` ([`scripts/weekly-stats.py`](../../scripts/weekly-stats.py)) for a 7-day digest of route latencies,
+4xx/5xx counts, signed-in users per Eastern day, week, and month, tap percentiles, cold starts, GCS, and spend.
 
 ### Client tap lookup
 

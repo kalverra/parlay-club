@@ -107,6 +107,35 @@ class WeeklyStatsTests(unittest.TestCase):
                     }
                 },
             ],
+            "engagement_logs": [
+                {
+                    "timestamp": "2026-12-01T04:30:00Z",
+                    "jsonPayload": {
+                        "message": "page view",
+                        "user_id": 1,
+                        "person": "Adam H.",
+                        "screen": "Groups",
+                    },
+                },
+                {
+                    "timestamp": "2026-12-01T05:30:00Z",
+                    "jsonPayload": {
+                        "message": "page view",
+                        "user_id": 1,
+                        "person": "Adam H.",
+                        "screen": "Groups",
+                    },
+                },
+                {
+                    "timestamp": "2026-12-01T06:00:00Z",
+                    "jsonPayload": {
+                        "message": "page view",
+                        "user_id": 2,
+                        "person": "Beth S.",
+                        "screen": "Live",
+                    },
+                },
+            ],
             "startup_series": [
                 {"points": [{"value": {"distributionValue": {"count": "2", "mean": 3200.5}}}]}
             ],
@@ -164,6 +193,7 @@ class WeeklyStatsTests(unittest.TestCase):
                 gcs_bytes_series=fixture["gcs_bytes_series"],
                 gcs_ops_series=fixture["gcs_ops_series"],
                 gcs_objects=fixture["gcs_objects"],
+                engagement_logs=fixture["engagement_logs"],
             )
             self.assertEqual(report["requests"]["total_requests"], 4)
             self.assertEqual(report["requests"]["sse_requests"], 1)
@@ -179,6 +209,15 @@ class WeeklyStatsTests(unittest.TestCase):
                 report["client"]["by_route"][0]["route"],
                 "/slips/{id}/pick/results",
             )
+            self.assertEqual(report["users"]["distinct_users"], 2)
+            self.assertEqual(report["users"]["rejected_entries"], 0)
+            self.assertEqual(
+                report["users"]["daily"],
+                [
+                    {"date": "2026-11-30", "users": 1},
+                    {"date": "2026-12-01", "users": 2},
+                ],
+            )
             self.assertEqual(report["cold_starts"]["cold_starts"], 2)
             self.assertEqual(report["spend"]["projected_vcpu_sec"], round(50000 * (30.0 / 7.0)))
             self.assertEqual(report["spend"]["projected_gib_sec"], round(50000 * (30.0 / 7.0)))
@@ -189,6 +228,8 @@ class WeeklyStatsTests(unittest.TestCase):
             self.assertIn("/slips/{id}/panel", digest)
             self.assertIn("Client taps: 1 total, 0 rejected", digest)
             self.assertIn("/slips/{id}/pick/results", digest)
+            self.assertIn("Signed-in users (Eastern calendar", digest)
+            self.assertIn("2026-11-30", digest)
             self.assertIn("Estimated monthly spend:", digest)
 
             import contextlib
@@ -204,6 +245,65 @@ class WeeklyStatsTests(unittest.TestCase):
         finally:
             os.unlink(fixture_path)
 
+
+    def test_signed_in_users_count_accounts_per_eastern_boundaries(self) -> None:
+        entries = [
+            # Same session across Eastern midnight: Nov 30 23:30 EST, then
+            # Dec 1 00:30 EST. A raw UTC day would put both on Dec 1.
+            self._page_view("2026-12-01T04:30:00Z", 1, "Adam H."),
+            self._page_view("2026-12-01T05:30:00Z", 1, "Adam S."),
+            # Fall-back day, Nov 1 2026. 03:30Z is still Oct 31 23:30 EDT;
+            # 04:30Z is Nov 1 00:30 EDT, and 06:30Z is Nov 1 01:30 EST after
+            # the clocks fall back.
+            self._page_view("2026-11-01T03:30:00Z", 2, "Beth S."),
+            self._page_view("2026-11-01T04:30:00Z", 2, "Beth S."),
+            self._page_view("2026-11-01T06:30:00.123456789Z", 3, "Cara T."),
+            # One account under two names, plus a second account with the
+            # same visible label: distinct user_id wins.
+            self._page_view("2026-12-01T15:00:00Z", 1, "Adam S."),
+            self._page_view("2026-12-01T16:00:00Z", 4, "Adam H."),
+            # Unrelated lines are ignored; malformed page views are rejected.
+            {
+                "timestamp": "2026-12-01T16:00:00Z",
+                "jsonPayload": {"message": "slow sqlite tx"},
+            },
+            {
+                "timestamp": "not-a-time",
+                "jsonPayload": {"message": "page view", "user_id": 9},
+            },
+            {
+                "timestamp": "2026-12-01T16:00:00Z",
+                "jsonPayload": {"message": "page view", "user_id": None},
+            },
+        ]
+
+        summary = weekly_stats.analyze_signed_in_users(entries)
+        self.assertEqual(summary["distinct_users"], 4)
+        self.assertEqual(summary["rejected_entries"], 2)
+        self.assertEqual(
+            summary["daily"],
+            [
+                {"date": "2026-10-31", "users": 1},
+                {"date": "2026-11-01", "users": 2},
+                {"date": "2026-11-30", "users": 1},
+                {"date": "2026-12-01", "users": 2},
+            ],
+        )
+        self.assertEqual(
+            summary["weekly"],
+            [
+                {"week": "2026-W44", "users": 2},
+                {"week": "2026-W49", "users": 2},
+            ],
+        )
+        self.assertEqual(
+            summary["monthly"],
+            [
+                {"month": "2026-10", "users": 1},
+                {"month": "2026-11", "users": 3},
+                {"month": "2026-12", "users": 2},
+            ],
+        )
 
     def test_client_timing_rejects_malformed_and_unrelated_samples(self) -> None:
         self.assertIsNone(weekly_stats.parse_client_timing_ms(True))
@@ -286,6 +386,18 @@ class WeeklyStatsTests(unittest.TestCase):
             go_bases,
             {kind: set(bases) for kind, bases in weekly_stats.CLIENT_TIMING_BASES.items()},
         )
+
+    @staticmethod
+    def _page_view(timestamp: str, user_id: Any, person: str) -> dict[str, Any]:
+        return {
+            "timestamp": timestamp,
+            "jsonPayload": {
+                "message": "page view",
+                "user_id": user_id,
+                "person": person,
+                "screen": "Groups",
+            },
+        }
 
     @staticmethod
     def _client_entry(
