@@ -19,14 +19,22 @@ import (
 // HomePage is the group list a signed-in person lands on.
 type HomePage struct {
 	Page
-	Cards []HomeCard
+	Cards      []HomeCard
+	SoloCards  []HomeCard
+	GroupCards []HomeCard
 }
 
 // HomeCard is one group on the landing list.
 type HomeCard struct {
-	ID      int64
-	Name    string
-	Summary string
+	ID               int64
+	Name             string
+	Summary          string
+	MemberCount      int
+	PlayerCountLabel string
+	IsSolo           bool
+	HasActiveSlip    bool
+	Mode             ModePresentation
+	RecordSummary    string
 }
 
 // ScheduleView holds schedule data formatted for templates.
@@ -477,8 +485,27 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 		}
 		AddDBTiming(ctx, time.Since(dbStart))
 	}
+	var activeWeek *db.Week
+	if hasWeek {
+		activeWeek = &week
+	}
 	for _, group := range groupList {
-		summary := "No slip yet"
+		dbStart := time.Now()
+		members, err := h.deps.Store.Members(ctx, group.ID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		AddDBTiming(ctx, time.Since(dbStart))
+
+		card := HomeCard{
+			ID:               group.ID,
+			Name:             group.Name,
+			Summary:          "No slip yet",
+			MemberCount:      len(members),
+			PlayerCountLabel: fmt.Sprintf("%dP", len(members)),
+			IsSolo:           len(members) <= 1,
+		}
 		if hasWeek {
 			dbStart := time.Now()
 			groupSlips, err := h.deps.Store.SlipsForWeek(ctx, group.ID, week.ID)
@@ -488,14 +515,34 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 			}
 			AddDBTiming(ctx, time.Since(dbStart))
 			if len(groupSlips) > 0 {
-				var ok bool
-				summary, ok = h.groupWeekSummary(w, r, groupSlips, games, user.ID, now)
+				state, ok := h.groupWeekSummary(w, r, groupSlips, games, user.ID, now)
 				if !ok {
 					return
 				}
+				card.Summary = state.Label
+				card.HasActiveSlip = state.Active
+				if state.HasSlip {
+					card.Mode = modePresentation(slips.EffectiveDisplayMode(
+						state.Slip, len(members), state.SlipMemberCount,
+					))
+				}
 			}
 		}
-		cards = append(cards, HomeCard{ID: group.ID, Name: group.Name, Summary: summary})
+		if card.IsSolo {
+			season, ok := h.overviewRecordSeason(w, r, group.ID, activeWeek, now)
+			if !ok {
+				return
+			}
+			dbStart := time.Now()
+			gradedSlips, err := h.deps.Store.GradedSlipsForGroupSeason(ctx, group.ID, season)
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			AddDBTiming(ctx, time.Since(dbStart))
+			card.RecordSummary = homeRecordSummary(season, gradedSlips)
+		}
+		cards = append(cards, card)
 	}
 
 	if len(cards) == 1 && !isHTMX(r) {
@@ -521,6 +568,15 @@ func (h *slipHandlers) latestWeek(w http.ResponseWriter, r *http.Request) (db.We
 	return week, true, true
 }
 
+// homeWeekState summarizes the slip that headlines a group's Home card.
+type homeWeekState struct {
+	Label           string
+	Slip            db.Slip
+	SlipMemberCount int
+	HasSlip         bool
+	Active          bool
+}
+
 // groupWeekSummary picks the highest-priority next-step summary across all of
 // a group's slips in the week. It writes the error response and returns false
 // when a query fails.
@@ -531,8 +587,10 @@ func (h *slipHandlers) groupWeekSummary(
 	games []db.Game,
 	viewerID int64,
 	now time.Time,
-) (string, bool) {
+) (homeWeekState, bool) {
 	var best slips.Next
+	var bestSlip db.Slip
+	var bestMemberCount int
 	hasBest := false
 	ctx := r.Context()
 	for _, slip := range groupSlips {
@@ -540,26 +598,42 @@ func (h *slipHandlers) groupWeekSummary(
 		members, err := h.deps.Store.SlipMembers(ctx, slip.ID)
 		if err != nil {
 			h.serverError(w, err)
-			return "", false
+			return homeWeekState{}, false
 		}
 		AddDBTiming(ctx, time.Since(dbStart))
 		dbStart = time.Now()
 		legs, err := h.deps.Store.LegsForSlip(ctx, slip.ID)
 		if err != nil {
 			h.serverError(w, err)
-			return "", false
+			return homeWeekState{}, false
 		}
 		AddDBTiming(ctx, time.Since(dbStart))
 		next := slips.NextStep(slip, members, legs, games, viewerID, now)
 		if !hasBest || betterStep(next, best) {
 			best = next
+			bestSlip = slip
+			bestMemberCount = len(members)
 			hasBest = true
 		}
 	}
 	if !hasBest {
-		return "No slip yet", true
+		return homeWeekState{Label: "No slip yet"}, true
 	}
-	return best.Label(), true
+	return homeWeekState{
+		Label:           best.Label(),
+		Slip:            bestSlip,
+		SlipMemberCount: bestMemberCount,
+		HasSlip:         true,
+		Active:          best.Step != slips.StepDone,
+	}, true
+}
+
+func homeRecordSummary(season int, gradedSlips []db.GradedSlip) string {
+	snapshot := buildGroupRecordSnapshot(season, gradedSlips)
+	if snapshot.Streak == "–" {
+		return snapshot.Record
+	}
+	return fmt.Sprintf("%s (%s)", snapshot.Record, snapshot.Streak)
 }
 
 // betterStep reports whether candidate should headline a group card ahead of
@@ -829,12 +903,24 @@ func (h *slipHandlers) overviewRecordSeason(
 // renderHome writes the group list, or just its list element for an HTMX
 // refresh.
 func (h *slipHandlers) renderHome(w http.ResponseWriter, r *http.Request, page Page, cards []HomeCard) {
-	view := HomePage{Page: page, Cards: cards}
+	view := buildHomePage(page, cards)
 	if isHTMX(r) {
 		h.renderPartialCtx(r.Context(), w, "group-list", view)
 		return
 	}
 	h.renderPageCtx(r.Context(), w, "home", view)
+}
+
+func buildHomePage(page Page, cards []HomeCard) HomePage {
+	view := HomePage{Page: page, Cards: cards}
+	for _, card := range cards {
+		if card.IsSolo {
+			view.SoloCards = append(view.SoloCards, card)
+		} else {
+			view.GroupCards = append(view.GroupCards, card)
+		}
+	}
+	return view
 }
 
 // setGroup makes groupID the browser's active group. A nil seam leaves the

@@ -21,31 +21,82 @@
 {{define "group-list"}}
 <div
   id="group-list"
+  class="space-y-5"
   data-refresh-on-visible
   hx-get="/"
   hx-trigger="refresh-on-visible"
   hx-target="#group-list"
   hx-swap="outerHTML"
 >
-  <ul class="space-y-3">
-    {{range .Cards}}
-      <li>
+  {{if .SoloCards}}
+    <section class="space-y-2.5" data-mode-select="solo">
+      <h2 class="font-mono text-xs font-bold uppercase tracking-wide text-page-muted">
+        SELECT MODE
+      </h2>
+      {{range .SoloCards}}
         <a
           href="/groups/{{.ID}}/week"
-          class="ui-card flex items-center justify-between gap-3 p-4 hover:border-line-strong hover:bg-surface-2"
+          class="block rounded-xl p-1 transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          style="border: 2px solid var(--mode-solo); background-color: var(--mode-solo-soft);"
+          data-solo-hero
+          data-mode="single_player"
         >
-          <span class="min-w-0 truncate text-base font-semibold">{{.Name}}</span>
-          <span class="shrink-0 text-sm text-ink-muted">{{.Summary}}</span>
+          <span class="ui-card block p-4" style="border: 2px solid var(--mode-solo); color: var(--ink);">
+            <span class="flex flex-wrap items-center gap-2">
+              <span aria-hidden="true" class="font-mono text-sm font-bold" style="color: var(--mode-solo);">&#9658;</span>
+              {{template "mode-emblem" .Mode}}
+              <span class="min-w-0 truncate text-base font-bold uppercase tracking-wide">SINGLE PLAYER</span>
+              <span class="ml-auto shrink-0 font-mono text-sm font-bold tabular-nums" style="color: var(--mode-solo-ink);">{{.RecordSummary}}</span>
+            </span>
+            <span class="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
+              <span class="min-w-0 truncate font-semibold text-ink">{{.Name}}</span>
+              <span class="shrink-0 text-ink-muted">{{.Summary}}</span>
+            </span>
+          </span>
         </a>
-      </li>
-    {{else}}
-      <li
-        class="ui-card border-dashed p-4 text-sm text-ink-muted"
-      >
-        No groups yet. Start one from the groups page.
-      </li>
-    {{end}}
-  </ul>
+      {{end}}
+    </section>
+  {{end}}
+
+  {{if .GroupCards}}
+    <section class="space-y-2.5" data-mode-select="multiplayer">
+      <h2 class="font-mono text-xs font-bold uppercase tracking-wide text-page-muted">
+        MULTIPLAYER &middot; YOUR GROUPS
+      </h2>
+      <ul class="space-y-3">
+        {{range .GroupCards}}
+          <li>
+            <a
+              href="/groups/{{.ID}}/week"
+              class="ui-ticket-stub ui-mode-rail transition-colors hover:border-line-strong hover:bg-surface-2{{if not .HasActiveSlip}} opacity-90{{end}}"
+              {{if .HasActiveSlip}}data-mode="{{.Mode.Key}}"{{end}}
+              data-group-stub
+            >
+              <span class="ui-ticket-stub-main flex min-w-0 flex-col justify-center gap-1">
+                <span class="flex min-w-0 flex-wrap items-center gap-2">
+                  {{if .HasActiveSlip}}{{template "mode-emblem" .Mode}}{{end}}
+                  <span class="min-w-0 truncate text-base font-semibold text-ink">{{.Name}}</span>
+                </span>
+                <span class="text-sm text-ink-muted">{{.Summary}}</span>
+              </span>
+              <span class="ui-ticket-stub-stub flex-col">
+                <span class="text-base font-bold tabular-nums">{{.PlayerCountLabel}}</span>
+                <span class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Players</span>
+              </span>
+            </a>
+          </li>
+        {{end}}
+      </ul>
+    </section>
+  {{end}}
+
+  {{if and (not .SoloCards) (not .GroupCards)}}
+    <div
+      class="ui-card border-dashed p-4 text-sm text-ink-muted"
+    >
+      No groups yet. Start one from the groups page.
+    </div>
+  {{end}}
 </div>
 {{end}}
 

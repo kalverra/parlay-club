@@ -12,6 +12,24 @@ import (
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
+func TestBuildHomePagePartitionsCards(t *testing.T) {
+	t.Parallel()
+
+	cards := []HomeCard{
+		{ID: 1, Name: "Solo", IsSolo: true, PlayerCountLabel: "1P"},
+		{ID: 2, Name: "Club", PlayerCountLabel: "4P"},
+		{ID: 3, Name: "Solo Two", IsSolo: true, PlayerCountLabel: "1P"},
+	}
+	view := buildHomePage(Page{}, cards)
+
+	assert.Equal(t, cards, view.Cards)
+	require.Len(t, view.SoloCards, 2)
+	assert.Equal(t, int64(1), view.SoloCards[0].ID)
+	assert.Equal(t, int64(3), view.SoloCards[1].ID)
+	require.Len(t, view.GroupCards, 1)
+	assert.Equal(t, int64(2), view.GroupCards[0].ID)
+}
+
 func TestIsSpotlightSlip(t *testing.T) {
 	t.Parallel()
 

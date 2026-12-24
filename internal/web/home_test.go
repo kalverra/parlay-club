@@ -160,6 +160,102 @@ func TestLandingListsEveryGroup(t *testing.T) {
 	assert.Empty(t, fixture.selections, "landing on the list chooses no group")
 }
 
+func TestHomeArcadeModeSelect(t *testing.T) {
+	t.Parallel()
+
+	fixture := newLandingFixture(t)
+	ctx := t.Context()
+	store := fixture.store
+
+	existing, err := store.SlipsForWeek(ctx, fixture.first.ID, fixture.week.ID)
+	require.NoError(t, err)
+	require.Len(t, existing, 1)
+	require.NoError(t, store.SetSlipGrade(ctx, existing[0].ID, parlay.Won, db.SlipGraded))
+
+	memberIDs := []int64{fixture.user.ID}
+	for i, name := range []string{"Ben", "Cyd", "Dev", "Eve", "Finn"} {
+		user, err := store.CreateUserWithIdentity(
+			ctx, name, strings.ToLower(name)+"@example.com", "google-"+strings.ToLower(name), "")
+		require.NoError(t, err)
+		memberIDs = append(memberIDs, user.ID)
+		if i < 3 {
+			_, err = store.JoinByToken(ctx, user.ID, fixture.first.InviteToken)
+			require.NoError(t, err)
+		}
+		_, err = store.JoinByToken(ctx, user.ID, fixture.second.InviteToken)
+		require.NoError(t, err)
+	}
+
+	_, err = store.CreateSlipWithOptions(
+		ctx, fixture.first.ID, fixture.week.ID, nil, "Club Co-Op",
+		db.SlateScopeSundayMain, 2, memberIDs[:4],
+		db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+
+	_, err = store.CreateSlipWithOptions(
+		ctx, fixture.second.ID, fixture.week.ID, nil, "Sunday Showdown",
+		db.SlateScopeSundayMain, 2, memberIDs[:6],
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	solo, err := store.Create(ctx, fixture.user.ID, "Solo Corner")
+	require.NoError(t, err)
+	priorWeek, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+	for i := range 2 {
+		slip, err := store.CreateSlip(
+			ctx, solo.ID, priorWeek.ID, nil, fmt.Sprintf("Solo %d", i+1),
+			db.SlateScopeSundayMain, 1, []int64{fixture.user.ID},
+		)
+		require.NoError(t, err)
+		require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Won, db.SlipGraded))
+	}
+
+	idle, err := store.Create(ctx, fixture.user.ID, "Idle Club")
+	require.NoError(t, err)
+	_, err = store.JoinByToken(ctx, memberIDs[1], idle.InviteToken)
+	require.NoError(t, err)
+
+	recorder := fixture.get(t, "/")
+	require.Equal(t, http.StatusOK, recorder.Code)
+	body := html.UnescapeString(recorder.Body.String())
+
+	assert.Contains(t, body, "SELECT MODE")
+	assert.Contains(t, body, "MULTIPLAYER · YOUR GROUPS")
+	assert.Contains(t, body, "SINGLE PLAYER")
+	assert.Contains(t, body, "2-0 (W2)")
+	assert.Contains(t, body, "Solo Corner")
+	assert.Contains(t, body, "4P")
+	assert.Contains(t, body, "6P")
+	assert.Contains(t, body, "2P")
+	assert.Contains(t, body, `data-mode="single_player"`)
+	assert.Contains(t, body, `data-mode="coop"`)
+	assert.Contains(t, body, `data-mode="versus"`)
+	assert.NotContains(t, body, "FREE")
+	assert.Equal(t, 3, strings.Count(body, "data-mode-badge"),
+		"solo hero plus active Co-Op and Versus stubs show emblems; the idle group does not")
+
+	idleHref := fmt.Sprintf(`href="/groups/%d/week"`, idle.ID)
+	idleIndex := strings.Index(body, idleHref)
+	require.NotEqual(t, -1, idleIndex)
+	idleEnd := strings.Index(body[idleIndex:], "</a>")
+	require.NotEqual(t, -1, idleEnd)
+	idleCard := body[idleIndex : idleIndex+idleEnd]
+	assert.NotContains(t, idleCard, "data-mode-badge", "idle group omits the mode emblem")
+	assert.Contains(t, idleCard, "2P")
+	assert.Contains(t, idleCard, "No slip yet")
+
+	htmxRec := fixture.getHTMX(t, "/")
+	require.Equal(t, http.StatusOK, htmxRec.Code)
+	htmxBody := html.UnescapeString(htmxRec.Body.String())
+	assert.Contains(t, htmxBody, `id="group-list"`)
+	assert.Contains(t, htmxBody, "SELECT MODE")
+	assert.Contains(t, htmxBody, "MULTIPLAYER · YOUR GROUPS")
+	assert.NotContains(t, htmxBody, "<title>")
+}
+
 func TestLandingSendsOneGroupStraightToThisWeek(t *testing.T) {
 	t.Parallel()
 

@@ -218,7 +218,7 @@ template markup and `app.js` tile selection state)
 Risk: medium (modifies landing and slip creation flows where HTMX visibility refresh, single-group redirect, and Versus
 panel toggling must stay intact at phone width)
 
-- [ ] Enrich `HomeCard` and `HomePage` (`SoloCards` vs `GroupCards`) in `internal/web/home.go` and redesign
+- [x] Enrich `HomeCard` and `HomePage` (`SoloCards` vs `GroupCards`) in `internal/web/home.go` and redesign
       `web/templates/home.html` and `group-list` in `web/templates/partials.html` into the arcade `SELECT MODE` view
       (`1P` hero card + perforated `MULTIPLAYER · YOUR GROUPS` ticket-stub cards), with handler tests.
 - [ ] Replace the slip-creation mode toggle in `web/templates/slip.html` with side-by-side `.ui-mode-tile` arcade cards
