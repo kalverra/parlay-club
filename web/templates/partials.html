@@ -18,6 +18,34 @@
 >?</a>
 {{end}}
 
+{{define "notification-switch"}}
+<form
+  class="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5"
+  data-notification-switch="{{.Kind}}"
+  hx-put="/me/notifications/{{.Kind}}"
+  hx-target="this"
+  hx-swap="outerHTML"
+>
+  <div class="min-w-0">
+    <p class="text-sm font-medium text-ink">{{.Label}}</p>
+    <p class="mt-0.5 text-xs text-ink-subtle">{{.Help}}</p>
+  </div>
+  <input type="hidden" name="enabled" value="{{if .Enabled}}0{{else}}1{{end}}">
+  <button
+    data-track="toggle-notification"
+    type="submit"
+    role="switch"
+    aria-checked="{{.Enabled}}"
+    aria-label="{{.Label}}"
+    class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors {{if .Enabled}}bg-accent{{else}}bg-line-strong{{end}}"
+  >
+    <span
+      class="inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform {{if .Enabled}}translate-x-6{{else}}translate-x-1{{end}}"
+    ></span>
+  </button>
+</form>
+{{end}}
+
 {{define "group-list"}}
 <div
   id="group-list"

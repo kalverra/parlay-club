@@ -29,6 +29,14 @@ several, and turning notifications off, signing out, or a `404` or `410` from th
 
 _Avoid:_ push token
 
+## Alert type
+
+One category of push notification a person can choose to receive, such as new slips, kickoff reminders, or friends'
+picks. Every message except Send test carries one type, the Notifications card on `/me` sets which types reach all of a
+person's devices, and a type turned off drops every send of that kind.
+
+_Avoid:_ notification category, push type
+
 ## Slip start
 
 The earliest kickoff among a slip's eligible games, fixed even after it passes. A kickoff reminder is keyed to it, so a

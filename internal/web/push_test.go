@@ -3,8 +3,11 @@ package web_test
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -285,6 +288,9 @@ func TestPushRoutesAnswer404WhenVAPIDIsOff(t *testing.T) {
 			assert.Equal(t, http.StatusNotFound, recorder.Code)
 		})
 	}
+
+	recorder := putForm(t, fixture.handler, "/me/notifications/ready", url.Values{"enabled": {"0"}})
+	assert.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
 func TestPushTestSendsToTheCallersDevices(t *testing.T) {
@@ -341,6 +347,114 @@ func TestProfileRendersTheNotificationsCardOnlyWhenPushIsOn(t *testing.T) {
 	disabled.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/me", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	assert.NotContains(t, recorder.Body.String(), "data-push-card")
+}
+
+// notificationSwitchMarkup returns the rendered form for one alert type.
+func notificationSwitchMarkup(t *testing.T, body, kind string) string {
+	t.Helper()
+
+	re := regexp.MustCompile(`(?s)<form[^>]*data-notification-switch="` + regexp.QuoteMeta(kind) + `".*?</form>`)
+	match := re.FindString(body)
+	require.NotEmptyf(t, match, "page has no switch for %s", kind)
+	return html.UnescapeString(match)
+}
+
+func TestProfileRendersAlertSwitchesWithDefaults(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPushFixture(t, true)
+	subs, err := fixture.store.ListPushSubscriptions(t.Context(), fixture.user.ID)
+	require.NoError(t, err)
+	require.Empty(t, subs, "the switches show even when no device is subscribed")
+
+	recorder := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/me", nil))
+	require.Equal(t, http.StatusOK, recorder.Code)
+	body := recorder.Body.String()
+	assert.Contains(t, body, "What to send me")
+	assert.Contains(t, body, "Applies to all your devices.")
+
+	for _, alert := range push.AlertTypes {
+		kind := string(alert.Kind)
+		form := notificationSwitchMarkup(t, body, kind)
+		assert.Contains(t, form, `hx-put="/me/notifications/`+kind+`"`)
+		assert.Contains(t, form, `hx-target="this"`)
+		assert.Contains(t, form, `hx-swap="outerHTML"`)
+		assert.Contains(t, form, `data-track="toggle-notification"`)
+		assert.Contains(t, form, alert.Label)
+		assert.Contains(t, form, alert.Help)
+		assert.Contains(t, form, `aria-checked="`+strconv.FormatBool(alert.DefaultOn)+`"`)
+		next := "1"
+		if alert.DefaultOn {
+			next = "0"
+		}
+		assert.Contains(t, form, `value="`+next+`"`,
+			"the hidden value is the opposite of the current setting")
+	}
+}
+
+func TestNotificationPrefRouteSavesEachSwitchBothWays(t *testing.T) {
+	t.Parallel()
+
+	for _, alert := range push.AlertTypes {
+		t.Run(string(alert.Kind), func(t *testing.T) {
+			t.Parallel()
+
+			fixture := newPushFixture(t, true)
+			kind := string(alert.Kind)
+			path := "/me/notifications/" + kind
+			opposite := !alert.DefaultOn
+
+			first := putForm(t, fixture.handler, path, url.Values{
+				"enabled": {strconv.FormatBool(opposite)},
+			})
+			require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+			form := notificationSwitchMarkup(t, first.Body.String(), kind)
+			assert.Contains(t, form, `aria-checked="`+strconv.FormatBool(opposite)+`"`)
+			assert.Contains(t, form, alert.Label)
+
+			prefs, err := fixture.store.NotificationPrefs(t.Context(), fixture.user.ID)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]bool{kind: opposite}, prefs)
+
+			otherPrefs, err := fixture.store.NotificationPrefs(t.Context(), fixture.other.ID)
+			require.NoError(t, err)
+			assert.Empty(t, otherPrefs, "another person's settings stay untouched")
+
+			page := httptest.NewRecorder()
+			fixture.handler.ServeHTTP(page, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/me", nil))
+			require.Equal(t, http.StatusOK, page.Code)
+			assert.Contains(t, notificationSwitchMarkup(t, page.Body.String(), kind),
+				`aria-checked="`+strconv.FormatBool(opposite)+`"`)
+
+			second := putForm(t, fixture.handler, path, url.Values{
+				"enabled": {strconv.FormatBool(alert.DefaultOn)},
+			})
+			require.Equal(t, http.StatusOK, second.Code, second.Body.String())
+			form = notificationSwitchMarkup(t, second.Body.String(), kind)
+			assert.Contains(t, form, `aria-checked="`+strconv.FormatBool(alert.DefaultOn)+`"`)
+
+			prefs, err = fixture.store.NotificationPrefs(t.Context(), fixture.user.ID)
+			require.NoError(t, err)
+			assert.Empty(t, prefs, "choosing the default again clears the stored override")
+		})
+	}
+}
+
+func TestNotificationPrefRouteRejectsUnknownKindsAndBadValues(t *testing.T) {
+	t.Parallel()
+
+	fixture := newPushFixture(t, true)
+
+	unknown := putForm(t, fixture.handler, "/me/notifications/made_up", url.Values{"enabled": {"1"}})
+	assert.Equal(t, http.StatusBadRequest, unknown.Code)
+
+	bad := putForm(t, fixture.handler, "/me/notifications/ready", url.Values{"enabled": {"maybe"}})
+	assert.Equal(t, http.StatusBadRequest, bad.Code)
+
+	prefs, err := fixture.store.NotificationPrefs(t.Context(), fixture.user.ID)
+	require.NoError(t, err)
+	assert.Empty(t, prefs)
 }
 
 func TestAuthenticatedPagesRenderPushPromptOnlyWhenPushIsOn(t *testing.T) {

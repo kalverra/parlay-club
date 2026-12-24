@@ -196,7 +196,7 @@ Risk: medium (persistent settings and a wrong default would spam or silence peop
 
 - [x] Add the alert type table, the settings table and store methods, and the filter in `SendToUsers`. Give every
       existing message a kind and split leg results into yours and friends', with the settings and recipient tests.
-- [ ] Add the six switches to the Notifications card with their save route, route tests, and updates to
+- [x] Add the six switches to the Notifications card with their save route, route tests, and updates to
       `docs/concepts/notifications.md`, `docs/reference/routes.md`, and `docs/reference/schema.md`. Add "Alert type" to
       `GLOSSARY.md`.
 

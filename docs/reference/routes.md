@@ -658,8 +658,9 @@ fetches nothing. See [Docs hub](../concepts/docs-hub.md).
 
 | Method + path                  | Purpose                                                   | Response |
 | ------------------------------ | --------------------------------------------------------- | -------- |
-| `GET /me`                      | Profile: home book, the group member list, and the per-device notifications card | Full page |
+| `GET /me`                      | Profile: home book, the group member list, and the notifications card with per-device state and alert-type switches | Full page |
 | `POST /me`                     | Save `home_book` (`draftkings`, `fanduel`, or blank for No preference); 422 on other values | 303 to `/me` |
+| `PUT /me/notifications/{kind}` | Save one alert type's `enabled` switch for the signed-in person | 200 saved `notification-switch` partial; 400 for an unknown kind or bad value; 404 when VAPID is off |
 | `POST /users/{id}/active`      | Turn a group member on or off from `active`                | 303 to `/me` |
 | `POST /push/subscription`      | Store or reassign this device's Web Push subscription (`endpoint`, `keys.p256dh`, `keys.auth`) | 204; 400 for bad JSON or a refused endpoint; 404 when VAPID is off |
 | `DELETE /push/subscription`    | Remove this device's endpoint when it belongs to the caller (`endpoint`) | 204; 404 when VAPID is off |
@@ -668,9 +669,11 @@ fetches nothing. See [Docs hub](../concepts/docs-hub.md).
 `POST /users/{id}/active` answers 422 for "You can't turn yourself off." and for a value that is not on or off. A user
 outside the active group is 404.
 
-The three push routes require `HX-Request: true` like every other write, and an expired HTMX session gets
-`HX-Redirect: /login`. The endpoint must be `https` on a known browser push host, and each person keeps at most 10; an
-11th replaces the oldest. See [Notifications](../concepts/notifications.md) and [Push setup](../runbooks/push-setup.md).
+`PUT /me/notifications/{kind}` accepts `new_slip`, `reminder`, `ready`, `my_result`, `friend_pick`, or `friend_leg` and
+stores only choices that differ from the type's default. The three push routes and the alert-type save route require
+`HX-Request: true` like every other write, and an expired HTMX session gets `HX-Redirect: /login`. The endpoint must be
+`https` on a known browser push host, and each person keeps at most 10; an 11th replaces the oldest. See
+[Notifications](../concepts/notifications.md) and [Push setup](../runbooks/push-setup.md).
 
 ### Bug reports
 
@@ -794,7 +797,7 @@ Templates under `web/templates/` and view-model helpers in `internal/web/` use t
 | 201  | A created resource for JSON requests, such as adding a recurring schedule. |
 | 204  | A successful write with no content returned, such as deleting a schedule, recording a client timing sample, or recording an engagement beacon. |
 | 303  | A plain form redirect or landing redirect, such as create slip, save profile, logout, joining a group, the one-group landing, or a plain group switch. |
-| 400  | A malformed form body, a bug report validation error, a refused client timing or engagement beacon, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
+| 400  | A malformed form body, a bug report validation error, a refused client timing or engagement beacon, an unknown alert kind or bad value on a notification switch, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
 | 403  | A non-GET request without `HX-Request: true`, outside the exempt writes. |
 | 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/research/bet`; or either internal post when its token is empty. |

@@ -26,6 +26,7 @@ func (h *pushHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /push/subscription", h.subscribe)
 	mux.HandleFunc("DELETE /push/subscription", h.unsubscribe)
 	mux.HandleFunc("POST /push/test", h.sendTest)
+	mux.HandleFunc("PUT /me/notifications/{kind}", h.setNotificationPref)
 }
 
 // subscribe stores the browser's subscription for the signed-in person. An
@@ -81,6 +82,51 @@ func (h *pushHandlers) sendTest(w http.ResponseWriter, r *http.Request) {
 		Tag:   "push-test",
 	})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// setNotificationPref saves one alert-type switch for the signed-in person and
+// answers with the switch, so the card swaps it in place.
+func (h *pushHandlers) setNotificationPref(w http.ResponseWriter, r *http.Request) {
+	user, ok := h.requireUser(w, r)
+	if !ok {
+		return
+	}
+	alertType, ok := push.AlertTypeFor(push.AlertKind(r.PathValue("kind")))
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	if err := readForm(w, r); err != nil {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	prefs, err := h.deps.Store.NotificationPrefs(r.Context(), user.ID)
+	if err != nil {
+		h.deps.Logger.Error().Err(err).Msg("load notification prefs")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	enabled, valid := parseActive(r.PostForm.Get("enabled"), alertType.Enabled(prefs))
+	if !valid {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	if err := h.deps.Store.SetNotificationPref(
+		r.Context(), user.ID, string(alertType.Kind), enabled, alertType.DefaultOn,
+	); err != nil {
+		h.deps.Logger.Error().Err(err).Str("kind", string(alertType.Kind)).Msg("save notification pref")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	body, err := h.deps.Renderer.RenderPartial("notification-switch", newNotificationSwitch(alertType, enabled))
+	if err != nil {
+		h.deps.Logger.Error().Err(err).Str("partial", "notification-switch").Msg("render partial")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(body)
 }
 
 // requireUser returns the signed-in person, or answers 404 when push is off.

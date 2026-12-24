@@ -125,6 +125,7 @@ var engagementTapNames = map[string]bool{
 	"switch-group":         true,
 	"sync-line":            true,
 	"toggle-member-active": true,
+	"toggle-notification":  true,
 	"toggle-ready":         true,
 	"toggle-research":      true,
 	"toggle-schedule":      true,

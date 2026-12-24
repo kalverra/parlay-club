@@ -2,10 +2,10 @@
 id: schema
 title: Database schema
 type: reference
-summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the API archive.
-tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, reminders, cloud-tasks]
+summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, and the API archive.
+tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, alert-types, reminders, cloud-tasks]
 budget:
-  max_lines: 670
+  max_lines: 710
   reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
 ---
 
@@ -14,9 +14,9 @@ budget:
 ## Summary
 
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
-nflverse signals, slips, legs, rosters, game logs, push subscriptions, reminder tasks, and the raw response archive
-([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/` (versions `0001`
-through `0041`; see [Migrations](#migrations)).
+nflverse signals, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, and the
+raw response archive ([Archive](../concepts/archive.md)). Schema changes run sequentially from `internal/db/migrations/`
+(versions `0001` through `0042`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -128,7 +128,9 @@ writer handle.
   `groups`) with `(group_id, week_id)` and `(group_id, result)` indexes.
 - `0041_slip_modes_versus.sql` adds `mode`, `chance_rule`, `chance_min_pct`, and `chance_max_pct` to `slips` and
   `group_slip_schedules`, `ready_at` to `slip_members`, and `pick_hit_pct` to `legs`.
-- Never edit an applied file. Add `0042_name.sql` and up.
+- `0042_notification_prefs.sql` creates `notification_prefs` (one row per person and alert type when the choice differs
+  from the type's default), cascading from `users`. It changes no existing table.
+- Never edit an applied file. Add `0043_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -160,6 +162,7 @@ writer handle.
 | `activity`        | Human-readable slip history; `user_id` is NULL for system entries. |
 | `push_subscriptions` | One browser push endpoint per device, its keys, and the person who owns it. |
 | `push_log`        | Reservation rows that dedupe slip grades, leg grades, and staged reminder notifications. |
+| `notification_prefs` | Per-person alert-type overrides that differ from the defaults. |
 | `reminder_tasks`  | Staged kickoff reminder checkpoints (`15m`, `5m`, `2m`, `1m`) enqueued per open slip. |
 | `sync_state`      | Last fetch time per outside data source, plus remaining odds credits. |
 | `api_bodies`      | Raw external response bodies, gzipped and keyed by the SHA-256 of the uncompressed bytes. |
@@ -513,6 +516,13 @@ CREATE TABLE push_log (
   PRIMARY KEY (kind, slip_id, user_id, "key")
 );
 
+CREATE TABLE notification_prefs (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind    TEXT NOT NULL,                     -- alert kind, e.g. ready or friend_pick
+  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+  PRIMARY KEY (user_id, kind)
+);
+
 CREATE TABLE reminder_tasks (
   slip_id       INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
   lead_minutes  INTEGER NOT NULL,
@@ -636,6 +646,9 @@ how to read it.
   insert was new. `user_id` is `0` for a slip-wide event. Slip grades write `kind=graded` with an empty `key`; leg
   grades write `kind=leg_graded` with `key={legID}:{result}`; reminders write `kind=reminder` with the person's
   `user_id` and `key={lead}m`, so each person gets at most one send per checkpoint per slip.
+- `notification_prefs` keeps a row only when a person's choice differs from the alert type's default; saving the default
+  again deletes the row, so a later default change reaches anyone who never chose. `kind` is one of `new_slip`,
+  `reminder`, `ready`, `my_result`, `friend_pick`, or `friend_leg`, and rows cascade with their user.
 - `reminder_tasks` holds up to four rows per open slip (`lead_minutes` in `15`, `5`, `2`, `1`), keyed by
   `(slip_id, lead_minutes)` and cascading with `slips`. `start_utc` is the slip's fixed first kickoff and `scheduled_at`
   is `start_utc` minus `lead_minutes`. A row is written only after the scheduler accepts the task or reports that it

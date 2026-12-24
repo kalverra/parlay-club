@@ -75,6 +75,7 @@ var partialFiles = map[string]string{
 	"bug-report-error":     partialsFile,
 	"sandbox-drawer":       partialsFile,
 	"live-panel":           partialsFile,
+	"notification-switch":  partialsFile,
 	"pickem-card-swap":     "templates/pickem.html",
 }
 

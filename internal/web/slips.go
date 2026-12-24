@@ -20,6 +20,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
+	"github.com/kalverra/parlay-club/internal/push"
 	"github.com/kalverra/parlay-club/internal/slips"
 	"github.com/kalverra/parlay-club/internal/tz"
 )
@@ -691,11 +692,31 @@ type ProfilePage struct {
 }
 
 // PushCard is the notifications card on the profile screen. The browser fills
-// in the per-device state; the server only says whether push exists and which
-// key to subscribe with.
+// in the per-device state; the server says whether push exists, which key to
+// subscribe with, and the person's alert-type switches.
 type PushCard struct {
 	Enabled   bool
 	PublicKey string
+	Alerts    []NotificationSwitch
+}
+
+// NotificationSwitch is one alert type as the profile screen and its save
+// route render it.
+type NotificationSwitch struct {
+	Kind    string
+	Label   string
+	Help    string
+	Enabled bool
+}
+
+// newNotificationSwitch resolves an alert type's switch state.
+func newNotificationSwitch(alert push.AlertType, enabled bool) NotificationSwitch {
+	return NotificationSwitch{
+		Kind:    string(alert.Kind),
+		Label:   alert.Label,
+		Help:    alert.Help,
+		Enabled: enabled,
+	}
 }
 
 // ProfileMember is one person in the profile's member list.
@@ -1940,6 +1961,14 @@ func (h *slipHandlers) profile(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Push.Enabled() {
 		card.Enabled = true
 		card.PublicKey = h.deps.Push.PublicKey()
+		prefs, err := h.deps.Store.NotificationPrefs(r.Context(), user.ID)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		for _, alert := range push.AlertTypes {
+			card.Alerts = append(card.Alerts, newNotificationSwitch(alert, alert.Enabled(prefs)))
+		}
 	}
 	h.renderPage(w, "profile", ProfilePage{
 		Page:     page,

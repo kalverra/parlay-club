@@ -2,11 +2,11 @@
 id: notifications
 title: Notifications
 type: concept
-summary: How the app installs to a phone or desktop home screen, prompts for and manages per-device Web Push, stores subscriptions, and sends test messages, slip events, and staged kickoff reminders through VAPID.
-tags: [pwa, install, manifest, service-worker, icons, ios, safe-area, notifications, web-push, vapid, push-subscriptions, slip-events, reminders, cloud-tasks, kickoff]
+summary: How the app installs to a phone or desktop home screen, prompts for and manages per-device Web Push, stores subscriptions and per-person alert-type switches, and sends test messages, slip events, and staged kickoff reminders through VAPID.
+tags: [pwa, install, manifest, service-worker, icons, ios, safe-area, notifications, web-push, vapid, push-subscriptions, alert-types, slip-events, reminders, cloud-tasks, kickoff]
 budget:
-  max_lines: 440
-  reason: Install, per-device push, opt-in prompt, slip events, and the staged kickoff reminder lifecycle all end at the same worker and sender, so they read as one concept.
+  max_lines: 490
+  reason: Install, per-device push, opt-in prompt, alert types, slip events, and the staged kickoff reminder lifecycle all end at the same worker and sender, so they read as one concept.
 ---
 
 # Notifications
@@ -19,7 +19,8 @@ root, and a few Apple tags in the shared layout.
 
 Web Push rides on the same worker. A person turns notifications on for one device at a time from the opt-in prompt on
 authenticated pages or from `/me`. The server stores that device's endpoint and keys, then sends through the browser's
-push service with a VAPID key pair. Push stays off unless both VAPID keys are configured.
+push service with a VAPID key pair. Push stays off unless both VAPID keys are configured. Each person also chooses which
+alert types reach any of their devices; every message carries one type, and a send drops anyone who turned it off.
 
 ```mermaid
 flowchart LR
@@ -151,14 +152,36 @@ An expired session answers an HTMX request with `HX-Redirect: /login`. The card 
 On or Off, so it never claims a state the server did not accept. A non-HTMX post gets 403 from `CSRF`, and every push
 route answers 404 when VAPID is unset.
 
+## Alert types
+
+Every push except Send test carries one alert type. The Notifications card on `/me` lists the six under
+**What to send me**, with the line "Applies to all your devices." The switches show even when this device is off,
+because the choice belongs to the person, not the device.
+
+| Kind          | Label             | Default |
+| ------------- | ----------------- | ------- |
+| `new_slip`    | New slips         | on      |
+| `reminder`    | Kickoff reminders | on      |
+| `ready`       | Ready to place    | on      |
+| `my_result`   | My results        | on      |
+| `friend_pick` | Friends' picks    | off     |
+| `friend_leg`  | Friends' legs     | off     |
+
+Each switch is its own HTMX form. Tapping it sends `PUT /me/notifications/{kind}` with the desired `enabled` value,
+saves the choice, and swaps in the saved switch. An unknown kind or unreadable value answers 400. `notification_prefs`
+stores a row only when the choice differs from the type's default, so a later default change reaches everyone who never
+chose. A missing row reads as the default.
+
 ## Sending
 
 `internal/push` owns the subscriptions, the message, and the send. It wraps `github.com/SherClockHolmes/webpush-go`,
 which does the RFC 8291 encryption and the VAPID signing. A message is JSON: a title, body, the path to open on tap, and
-a tag. The worker shows it with the app icon, and a tap focuses an open app window on that path or opens a new one.
+a tag. `Message.Kind` names the alert type for the server's filter and never reaches the phone. The worker shows the
+message with the app icon, and a tap focuses an open app window on that path or opens a new one.
 
-`SendToUsers` loads the subscriptions of the named active users and sends to all of them at once under one 3 second
-deadline. Each request sets:
+`SendToUsers` drops anyone who muted the message's kind, then loads the subscriptions of the named active users and
+sends to all of them at once under one 3 second deadline. An empty kind always sends and only Send test uses it. If the
+preference read fails, the send logs the error and uses each type's default. Each request sets:
 
 | Setting        | Value                                             | Why |
 | -------------- | ------------------------------------------------- | --- |
@@ -188,18 +211,18 @@ duplicate.
 selection, recipients, or graded legs (`legs_added` count and single selection, `slip_changed_after_placed` affected
 member IDs, or `leg_graded` outcomes). `internal/push` implements it and decides who hears about the change.
 
-| Event                       | Raised when                                                                    | Goes to                              | Body |
-| --------------------------- | ------------------------------------------------------------------------------ | ------------------------------------ | ---- |
-| `legs_added`                | `AddLeg`, or an `AddLegs` that inserted at least one leg                       | members but the actor                | "{name} added Bills -3.5" or "{name} added 3 legs" |
-| `slip_locked`               | `Finalize` moves the slip to LOCKED                                            | members but the actor                | "{name} finalized the slip. Time to place it." |
-| `slip_changed_after_placed` | `AddLeg`, `AddLegs`, `UpdateLeg` (selection), or `DeleteLeg` clears placed marks | affected placed members (minus actor) | "{name} changed a pick after you placed it. Check the slip." |
-| `leg_graded`                | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST                  | members (minus manual actor)         | "{selection} passed!", "{selection} failed.", or batch summary ("2 legs passed!", "2 legs failed.", "2 legs passed, 1 failed.") |
-| `slip_graded`               | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED                     | every member                         | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
+| Event                       | Alert type | Raised when                                                                    | Goes to                              | Body |
+| --------------------------- | ---------- | ------------------------------------------------------------------------------ | ------------------------------------ | ---- |
+| `legs_added`                | `friend_pick` | `AddLeg`, or an `AddLegs` that inserted at least one leg                     | members but the actor                | "{name} added Bills -3.5" or "{name} added 3 legs" |
+| `slip_locked`               | `ready`    | `Finalize` moves the slip to LOCKED                                            | members but the actor                | "{name} finalized the slip. Time to place it." |
+| `slip_changed_after_placed` | `ready`    | `AddLeg`, `AddLegs`, `UpdateLeg` (selection), or `DeleteLeg` clears placed marks | affected placed members (minus actor) | "{name} changed a pick after you placed it. Check the slip." |
+| `leg_graded`                | `my_result` / `friend_leg` | `SetLegResult` or `AutoGradeLegs` moves leg(s) to WON or LOST     | leg owner (`my_result`) and other members (`friend_leg`), minus manual actor | "Your Bills -3.5 hit." / "Sam's Bills -3.5 missed.", or a batch summary ("Your 2 legs hit.", "Sam's 2 legs missed.") |
+| `slip_graded`               | `my_result` | `SetLegResult` or `AutoGradeLegs` moves the slip to GRADED                    | every member                         | "{slip} cashed!", "{slip} came up short.", or "{slip} pushed. Stakes back." |
 
 - Every title is the slip's name, and every tap opens `/slips/{id}`. Leg additions and slip finalizations use tag
   `slip-{id}` so a burst collapses; post-placed pick changes use `slip-{id}-changed`; a single leg grade uses
-  `slip-{id}-leg-{legID}` (or `slip-{id}-legs` for a batch); and a slip grade uses `slip-{id}-graded` so a final slip
-  outcome never overwrites a leg result.
+  `slip-{id}-leg-{legID}` (or `slip-{id}-legs` for the owner's batch and `slip-{id}-friends-legs` for a friends' batch);
+  and a slip grade uses `slip-{id}-graded` so a final slip outcome never overwrites a leg result.
 - Recipients are always members of the slip, so a message never shows one group's picks to an outsider. The send drops
   inactive people.
 - Leg grades reserve one `push_log` row per leg outcome, so auto-grader retries and repeated identical manual grades
@@ -367,14 +390,16 @@ name, start URL, display mode, and icon sizes, and the worker's activate/`client
 Apple meta tags, and `[data-push-prompt]` rendering when authenticated with push enabled.
 
 Push route tests cover auth, the HTMX CSRF header, reassigning an endpoint, the push-host allowlist, the 10-device cap,
-the expired-session redirect, and the VAPID-off 404. The handler tests also check that `/me` renders the card when push
-is on. `internal/push` tests point a stand-in server at the service and check one request per subscription, the TTL,
-Topic, and Urgency headers, the 3 second cap, a 410 pruning the row while a 500 keeps it, and inactive users getting
-nothing. Notify tests cover each event (legs added, slip locked, slip changed after placed, leg graded, and slip
-graded): the actor is left out on manual actions while `AutoGradeLegs` notifies everyone, an outsider gets nothing, leg
-batches collapse per slip, a LOST-to-WON flip notifies once, and a slip grade reaches every member once across two
-passes. A recording notifier in `internal/slips` checks that each mutation raises its event only after the commit, and
-that a rolled-back transaction or a no-op raises nothing.
+the expired-session redirect, and the VAPID-off 404. The handler tests also check that `/me` renders the card and all
+six alert switches when push is on, that each switch saves both ways without touching another person's settings, and
+that an unknown kind or bad value answers 400. `internal/push` tests point a stand-in server at the service and check
+one request per subscription, the TTL, Topic, and Urgency headers, the 3 second cap, a 410 pruning the row while a 500
+keeps it, inactive users getting nothing, and each alert type's default and stored override, including a failed
+preference read falling back to defaults. Notify tests cover each event (legs added, slip locked, slip changed after
+placed, leg graded, and slip graded): the actor is left out on manual actions while `AutoGradeLegs` notifies everyone,
+an outsider gets nothing, leg batches collapse per slip, a LOST-to-WON flip notifies once, and a slip grade reaches
+every member once across two passes. A recording notifier in `internal/slips` checks that each mutation raises its event
+only after the commit, and that a rolled-back transaction or a no-op raises nothing.
 
 Reminder tests use a fixed clock. `Due` table tests cover each checkpoint's fire window, a stale start, a locked slip,
 scoped games, and each member step. `Sync` tests with a recording scheduler check all four checkpoints (15m, 5m, 2m,
@@ -398,8 +423,9 @@ showing Off, and the first-week reminder check in [Push setup](../runbooks/push-
   them to install.
 - iOS treats the home-screen app as its own container. A person may have to sign in once inside it, and a permission
   granted in Safari does not carry into the installed app.
-- Notifications are one switch per device, not per account and not per category. A person who wants fewer has to turn a
-  device off. Per-category settings are the follow-up if the noise gets old.
+- Alert types are one switch per person, per category, not per device. A person can mute a category for every device,
+  but cannot keep it on for one phone and off for another. The per-device switch still controls whether that device
+  receives anything at all.
 - Sends are best effort. An error is logged and dropped, and only a `404` or `410` retires an endpoint, so a rotated
   VAPID key leaves rows behind until each device subscribes again.
 - A send can add up to 3 seconds to the request that caused it, in the worst case where a push service hangs. The cap is
@@ -421,7 +447,8 @@ showing Off, and the first-week reminder check in [Push setup](../runbooks/push-
 - [Routes](../reference/routes.md): the manifest, worker, push, and static route table.
 - [Configuration](../reference/config.md): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `REMINDER_TOKEN`, and
   `REMINDER_QUEUE`.
-- [Database schema](../reference/schema.md): `push_subscriptions`, `push_log`, and `reminder_tasks`.
+- [Database schema](../reference/schema.md): `push_subscriptions`, `push_log`, `notification_prefs`, and
+  `reminder_tasks`.
 - [Push setup](../runbooks/push-setup.md): generating a key pair, turning push and reminders on in dev and prod, and the
   first-week check.
 - [Live updates](live-updates.md): the `EventSource` stream the worker deliberately does not sit in front of.
