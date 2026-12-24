@@ -39,6 +39,14 @@ type ServeSlipOptions struct {
 	PreGameOdds bool
 }
 
+// ServeManyOptions selects optional behavior for a multi-topic stream.
+type ServeManyOptions struct {
+	// ContinuousLive keeps the stream open without a 15-minute live cutoff while
+	// any tracked week is in its live window, winding down to idle deadlines once
+	// all tracked weeks leave their live window.
+	ContinuousLive bool
+}
+
 // Clock supplies the stream's timers. Tests substitute one they fire by hand.
 type Clock interface {
 	NewTimer(time.Duration) Timer
@@ -242,6 +250,310 @@ func (s *Stream) ServeSlipWithOptions(
 			return
 		}
 	}
+}
+
+// ServeMany streams change signals for multiple slips and weeks over one SSE
+// connection. Inputs are deduplicated. When both slipIDs and weekIDs are empty,
+// the stream emits live-state (live: false) and bye, then returns immediately.
+func (s *Stream) ServeMany(
+	w http.ResponseWriter,
+	r *http.Request,
+	slipIDs []int64,
+	weekIDs []int64,
+	opts ServeManyOptions,
+) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	slipIDs = dedupeIDs(slipIDs)
+	weekIDs = dedupeIDs(weekIDs)
+
+	header := w.Header()
+	header.Set("Content-Type", "text/event-stream")
+	header.Set("Cache-Control", "no-cache")
+	header.Set("Connection", "keep-alive")
+	header.Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	flusher.Flush()
+
+	if len(slipIDs) == 0 && len(weekIDs) == 0 {
+		if err := writeFrame(w, flusher, liveStateFrame(false, 0)); err != nil {
+			return
+		}
+		_ = writeFrame(w, flusher, "event: bye\ndata: {}\n\n")
+		return
+	}
+
+	slipUpdates, stopSlips := s.subscribeTopics("slip", slipIDs)
+	defer stopSlips()
+	weekUpdates, stopWeeks := s.subscribeTopics("week", weekIDs)
+	defer stopWeeks()
+
+	ms := newMultiStream(s, w, flusher, weekIDs, opts)
+	defer ms.stop()
+
+	if err := writeFrame(w, flusher, liveStateFrame(ms.live, ms.window)); err != nil {
+		return
+	}
+	if ms.closed(r) {
+		return
+	}
+	ms.tickInitial()
+	ms.run(r, slipUpdates, weekUpdates)
+}
+
+// multiStream holds the timer and live-to-idle state for one ServeMany connection.
+type multiStream struct {
+	stream        *Stream
+	w             http.ResponseWriter
+	flusher       http.Flusher
+	weekIDs       []int64
+	liveWeeks     []int64
+	live          bool
+	continuous    bool
+	window        time.Duration
+	ping          Timer
+	deadline      Timer
+	deadlineCh    <-chan time.Time
+	maxDeadline   Timer
+	maxDeadlineCh <-chan time.Time
+	liveTick      Timer
+	liveTickCh    <-chan time.Time
+}
+
+func newMultiStream(
+	s *Stream,
+	w http.ResponseWriter,
+	flusher http.Flusher,
+	weekIDs []int64,
+	opts ServeManyOptions,
+) *multiStream {
+	liveWeeks := s.liveWeeks(weekIDs)
+	live := len(liveWeeks) > 0
+	continuous := live && opts.ContinuousLive
+
+	ms := &multiStream{
+		stream:     s,
+		w:          w,
+		flusher:    flusher,
+		weekIDs:    weekIDs,
+		liveWeeks:  liveWeeks,
+		live:       live,
+		continuous: continuous,
+		ping:       s.clock.NewTimer(pingEvery),
+	}
+	if !continuous {
+		ms.window = deadlineFor(live)
+		ms.deadline = s.clock.NewTimer(ms.window)
+		ms.deadlineCh = ms.deadline.C()
+	}
+	if !live {
+		ms.maxDeadline = s.clock.NewTimer(maxIdleLifetime)
+		ms.maxDeadlineCh = ms.maxDeadline.C()
+	}
+	if live && s.liveTick != nil && s.liveTickEvery > 0 {
+		ms.liveTick = s.clock.NewTimer(s.liveTickEvery)
+		ms.liveTickCh = ms.liveTick.C()
+	}
+	return ms
+}
+
+func (ms *multiStream) stop() {
+	stopTimer(ms.ping)
+	stopTimer(ms.deadline)
+	stopTimer(ms.maxDeadline)
+	stopTimer(ms.liveTick)
+}
+
+func (ms *multiStream) closed(r *http.Request) bool {
+	select {
+	case <-ms.stream.done:
+		return true
+	case <-r.Context().Done():
+		return true
+	default:
+		return false
+	}
+}
+
+func (ms *multiStream) tickInitial() {
+	if !ms.live || ms.stream.liveTick == nil {
+		return
+	}
+	for _, weekID := range ms.liveWeeks {
+		ms.stream.liveTick(0, weekID)
+	}
+}
+
+func (ms *multiStream) windDownToIdle() bool {
+	stopTimer(ms.liveTick)
+	ms.liveTickCh = nil
+	if !ms.continuous {
+		return true
+	}
+	ms.live = false
+	ms.continuous = false
+	if err := writeFrame(ms.w, ms.flusher, liveStateFrame(false, idleDeadline)); err != nil {
+		return false
+	}
+	ms.deadline = ms.stream.clock.NewTimer(idleDeadline)
+	ms.deadlineCh = ms.deadline.C()
+	ms.maxDeadline = ms.stream.clock.NewTimer(maxIdleLifetime)
+	ms.maxDeadlineCh = ms.maxDeadline.C()
+	return true
+}
+
+func (ms *multiStream) onPing() bool {
+	ms.ping.Reset(pingEvery)
+	if err := writeFrame(ms.w, ms.flusher, ": ping\n\n"); err != nil {
+		return false
+	}
+	if ms.continuous && ms.liveTickCh == nil && len(ms.stream.liveWeeks(ms.weekIDs)) == 0 {
+		return ms.windDownToIdle()
+	}
+	return true
+}
+
+func (ms *multiStream) onLiveTick() bool {
+	ms.liveWeeks = ms.stream.liveWeeks(ms.weekIDs)
+	if len(ms.liveWeeks) == 0 {
+		return ms.windDownToIdle()
+	}
+	ms.liveTick.Reset(ms.stream.liveTickEvery)
+	for _, weekID := range ms.liveWeeks {
+		ms.stream.liveTick(0, weekID)
+	}
+	return true
+}
+
+func (ms *multiStream) onUpdate(frame string) bool {
+	if err := writeFrame(ms.w, ms.flusher, frame); err != nil {
+		return false
+	}
+	if !ms.live && ms.deadline != nil {
+		ms.deadline.Reset(idleDeadline)
+	}
+	return true
+}
+
+func (ms *multiStream) run(r *http.Request, slipUpdates, weekUpdates <-chan struct{}) {
+	for {
+		select {
+		case <-ms.stream.done:
+			return
+		case <-r.Context().Done():
+			return
+		case <-ms.ping.C():
+			if !ms.onPing() {
+				return
+			}
+		case <-ms.liveTickCh:
+			if !ms.onLiveTick() {
+				return
+			}
+		case <-slipUpdates:
+			if !ms.onUpdate("event: slip-updated\ndata: {}\n\n") {
+				return
+			}
+		case <-weekUpdates:
+			if !ms.onUpdate("event: board-updated\ndata: {}\n\n") {
+				return
+			}
+		case <-ms.deadlineCh:
+			_ = writeFrame(ms.w, ms.flusher, "event: bye\ndata: {}\n\n")
+			return
+		case <-ms.maxDeadlineCh:
+			_ = writeFrame(ms.w, ms.flusher, "event: bye\ndata: {}\n\n")
+			return
+		}
+	}
+}
+
+func stopTimer(t Timer) {
+	if t != nil {
+		t.Stop()
+	}
+}
+
+func (s *Stream) liveWeeks(weekIDs []int64) []int64 {
+	if s.isLive == nil {
+		return nil
+	}
+	var active []int64
+	for _, weekID := range weekIDs {
+		if s.isLive(weekID) {
+			active = append(active, weekID)
+		}
+	}
+	return active
+}
+
+// subscribeTopics subscribes to "<prefix>:<id>" for each id and merges all
+// signals onto a single buffered-1 channel. The returned cleanup func stops all
+// forwarders and unsubscribes every topic before returning.
+func (s *Stream) subscribeTopics(prefix string, ids []int64) (<-chan struct{}, func()) {
+	if len(ids) == 0 {
+		return nil, func() {}
+	}
+	if len(ids) == 1 {
+		return s.hub.Subscribe(fmt.Sprintf("%s:%d", prefix, ids[0]))
+	}
+
+	merged := make(chan struct{}, 1)
+	stop := make(chan struct{})
+	unsubs := make([]func(), 0, len(ids))
+	var wg sync.WaitGroup
+
+	for _, id := range ids {
+		ch, unsub := s.hub.Subscribe(fmt.Sprintf("%s:%d", prefix, id))
+		unsubs = append(unsubs, unsub)
+		wg.Add(1)
+		go func(src <-chan struct{}) {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-src:
+					select {
+					case merged <- struct{}{}:
+					default:
+					}
+				}
+			}
+		}(ch)
+	}
+
+	var once sync.Once
+	cleanup := func() {
+		once.Do(func() {
+			close(stop)
+			wg.Wait()
+			for _, unsub := range unsubs {
+				unsub()
+			}
+		})
+	}
+	return merged, cleanup
+}
+
+func dedupeIDs(ids []int64) []int64 {
+	if len(ids) <= 1 {
+		return ids
+	}
+	seen := make(map[int64]struct{}, len(ids))
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
 }
 
 // deadlineFor picks how long a stream may live. A live window is fixed from

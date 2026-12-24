@@ -279,7 +279,7 @@ thoroughly verifiable with Go `-race` unit tests.)
 - [x] Add `UserSlipRow` and `ActiveSlipsForUser` to `internal/db/slips.go` (joining `group_members` for strict user
       scoping across all groups and returning group name and member count for active/live-eligible slips) with
       multi-group isolation tests in `internal/db/slips_test.go`.
-- [ ] Add `ServeManyOptions` and `ServeMany(w, r, slipIDs, weekIDs, opts)` to `internal/live/stream.go` supporting
+- [x] Add `ServeManyOptions` and `ServeMany(w, r, slipIDs, weekIDs, opts)` to `internal/live/stream.go` supporting
       multi-slip and multi-week hub subscriptions, deduplicated per-live-week `liveTick(0, weekID)` calls, continuous
       live streaming (`ContinuousLive: true`) with automatic wind-down to idle deadlines once all tracked weeks leave
       their live window, and clean `Shutdown` teardown, with `-race` tests in `internal/live/stream_test.go`.

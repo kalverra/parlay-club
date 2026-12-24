@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -390,6 +391,296 @@ func assertNoTick(t *testing.T, ticks <-chan liveTickCall) {
 		t.Fatalf("unexpected liveTick call: %+v", call)
 	case <-time.After(30 * time.Millisecond):
 	}
+}
+
+func TestServeManyFansInMultipleSlipsAndWeeks(t *testing.T) {
+	t.Parallel()
+
+	var hub live.Hub
+	clock := newFakeClock()
+	stream := live.NewStream(&hub, func(int64) bool { return false }, live.WithClock(clock))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream.ServeMany(w, r, []int64{1, 2, 1}, []int64{10, 20, 10}, live.ServeManyOptions{ContinuousLive: true})
+	}))
+	t.Cleanup(server.Close)
+
+	client := dial(t, server.URL)
+	state := readFrame(t, client.reader)
+	assert.Equal(t, "live-state", state.event)
+	assert.Equal(t, `{"live":false,"deadlineSec":180}`, state.data)
+
+	hub.Publish("slip:2")
+	assert.Equal(t, "slip-updated", readFrame(t, client.reader).event)
+
+	hub.Publish("slip:1")
+	assert.Equal(t, "slip-updated", readFrame(t, client.reader).event)
+
+	hub.Publish("week:20")
+	assert.Equal(t, "board-updated", readFrame(t, client.reader).event)
+
+	hub.Publish("week:10")
+	assert.Equal(t, "board-updated", readFrame(t, client.reader).event)
+
+	// Unsubscribed topic produces no frame before the next ping.
+	hub.Publish("slip:999")
+	clock.Fire(25 * time.Second)
+	assert.Equal(t, "ping", readFrame(t, client.reader).comment)
+}
+
+func TestServeManyContinuousLiveSkipsCutoffAndDeduplicatesTicks(t *testing.T) {
+	t.Parallel()
+
+	var hub live.Hub
+	clock := newFakeClock()
+	ticks := make(chan liveTickCall, 16)
+	stream := live.NewStream(
+		&hub,
+		func(weekID int64) bool { return weekID == 10 || weekID == 20 },
+		live.WithClock(clock),
+		live.WithLiveTick(25*time.Second, func(slipID, weekID int64) {
+			ticks <- liveTickCall{slipID: slipID, weekID: weekID}
+		}),
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream.ServeMany(
+			w,
+			r,
+			[]int64{1, 2, 3, 2},
+			[]int64{10, 20, 10, 30},
+			live.ServeManyOptions{ContinuousLive: true},
+		)
+	}))
+	t.Cleanup(server.Close)
+
+	client := dial(t, server.URL)
+	state := readFrame(t, client.reader)
+	assert.Equal(t, "live-state", state.event)
+	assert.Equal(t, `{"live":true,"deadlineSec":0}`, state.data)
+
+	// Initial tick runs once per distinct live week (10 and 20), skipping 30.
+	assert.Equal(t, liveTickCall{slipID: 0, weekID: 10}, awaitTick(t, ticks))
+	assert.Equal(t, liveTickCall{slipID: 0, weekID: 20}, awaitTick(t, ticks))
+	assertNoTick(t, ticks)
+
+	// Passing 15 minutes does not emit bye while a week remains live.
+	clock.Fire(15 * time.Minute)
+	clock.Fire(25 * time.Second)
+	assert.Equal(t, liveTickCall{slipID: 0, weekID: 10}, awaitTick(t, ticks))
+	assert.Equal(t, liveTickCall{slipID: 0, weekID: 20}, awaitTick(t, ticks))
+	assert.Equal(t, "ping", readFrame(t, client.reader).comment)
+}
+
+func TestServeManyContinuousLiveWindsDownToIdleWhenWeeksFinish(t *testing.T) {
+	t.Parallel()
+
+	t.Run("idle deadline after wind-down", func(t *testing.T) {
+		t.Parallel()
+
+		var hub live.Hub
+		clock := newFakeClock()
+		ticks := make(chan liveTickCall, 8)
+		var weekLive atomic.Bool
+		weekLive.Store(true)
+
+		stream := live.NewStream(
+			&hub,
+			func(int64) bool { return weekLive.Load() },
+			live.WithClock(clock),
+			live.WithLiveTick(25*time.Second, func(slipID, weekID int64) {
+				ticks <- liveTickCall{slipID: slipID, weekID: weekID}
+			}),
+		)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stream.ServeMany(w, r, []int64{1, 2}, []int64{10}, live.ServeManyOptions{ContinuousLive: true})
+		}))
+		t.Cleanup(server.Close)
+
+		client := dial(t, server.URL)
+		state := readFrame(t, client.reader)
+		assert.Equal(t, "live-state", state.event)
+		assert.Equal(t, `{"live":true,"deadlineSec":0}`, state.data)
+		assert.Equal(t, liveTickCall{slipID: 0, weekID: 10}, awaitTick(t, ticks))
+
+		weekLive.Store(false)
+		clock.Fire(25 * time.Second)
+		assert.Equal(t, "ping", readFrame(t, client.reader).comment)
+		windDown := readFrame(t, client.reader)
+		assert.Equal(t, "live-state", windDown.event)
+		assert.Equal(t, `{"live":false,"deadlineSec":180}`, windDown.data)
+		assertNoTick(t, ticks)
+
+		// Now the 3-minute idle deadline fires and sends bye.
+		clock.Fire(3 * time.Minute)
+		bye := readFrame(t, client.reader)
+		assert.Equal(t, "bye", bye.event)
+		_, err := client.reader.ReadByte()
+		require.ErrorIs(t, err, io.EOF)
+	})
+
+	t.Run("max idle hard cap after wind-down", func(t *testing.T) {
+		t.Parallel()
+
+		var hub live.Hub
+		clock := newFakeClock()
+		var weekLive atomic.Bool
+		weekLive.Store(true)
+
+		// Also verifies wind-down works via ping when no liveTick is configured.
+		stream := live.NewStream(&hub, func(int64) bool { return weekLive.Load() }, live.WithClock(clock))
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stream.ServeMany(w, r, []int64{1}, []int64{10}, live.ServeManyOptions{ContinuousLive: true})
+		}))
+		t.Cleanup(server.Close)
+
+		client := dial(t, server.URL)
+		assert.Equal(t, `{"live":true,"deadlineSec":0}`, readFrame(t, client.reader).data)
+
+		weekLive.Store(false)
+		clock.Fire(25 * time.Second)
+		assert.Equal(t, "ping", readFrame(t, client.reader).comment)
+		windDown := readFrame(t, client.reader)
+		assert.Equal(t, "live-state", windDown.event)
+		assert.Equal(t, `{"live":false,"deadlineSec":180}`, windDown.data)
+
+		hub.Publish("slip:1")
+		assert.Equal(t, "slip-updated", readFrame(t, client.reader).event)
+
+		clock.Fire(15 * time.Minute)
+		bye := readFrame(t, client.reader)
+		assert.Equal(t, "bye", bye.event)
+		_, err := client.reader.ReadByte()
+		require.ErrorIs(t, err, io.EOF)
+	})
+}
+
+func TestServeManyNonContinuousEnforcesLiveDeadline(t *testing.T) {
+	t.Parallel()
+
+	var hub live.Hub
+	clock := newFakeClock()
+	stream := live.NewStream(&hub, func(int64) bool { return true }, live.WithClock(clock))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream.ServeMany(w, r, []int64{1}, []int64{10}, live.ServeManyOptions{ContinuousLive: false})
+	}))
+	t.Cleanup(server.Close)
+
+	client := dial(t, server.URL)
+	state := readFrame(t, client.reader)
+	assert.Equal(t, "live-state", state.event)
+	assert.Equal(t, `{"live":true,"deadlineSec":900}`, state.data)
+
+	clock.Fire(15 * time.Minute)
+	bye := readFrame(t, client.reader)
+	assert.Equal(t, "bye", bye.event)
+	_, err := client.reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
+}
+
+func TestServeManyEmptyInputsEndsImmediately(t *testing.T) {
+	t.Parallel()
+
+	var hub live.Hub
+	stream := live.NewStream(&hub, func(int64) bool { return true })
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		stream.ServeMany(w, r, nil, nil, live.ServeManyOptions{ContinuousLive: true})
+	}))
+	t.Cleanup(server.Close)
+
+	client := dial(t, server.URL)
+	state := readFrame(t, client.reader)
+	assert.Equal(t, "live-state", state.event)
+	assert.Equal(t, `{"live":false,"deadlineSec":0}`, state.data)
+
+	bye := readFrame(t, client.reader)
+	assert.Equal(t, "bye", bye.event)
+	_, err := client.reader.ReadByte()
+	require.ErrorIs(t, err, io.EOF)
+}
+
+func TestServeManyDisconnectAndShutdownAreClean(t *testing.T) {
+	t.Parallel()
+
+	t.Run("client disconnect", func(t *testing.T) {
+		t.Parallel()
+
+		var hub live.Hub
+		clock := newFakeClock()
+		ticks := make(chan liveTickCall, 4)
+		done := make(chan struct{})
+		stream := live.NewStream(
+			&hub,
+			func(int64) bool { return true },
+			live.WithClock(clock),
+			live.WithLiveTick(25*time.Second, func(slipID, weekID int64) {
+				ticks <- liveTickCall{slipID: slipID, weekID: weekID}
+			}),
+		)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer close(done)
+			stream.ServeMany(w, r, []int64{1, 2}, []int64{10, 20}, live.ServeManyOptions{ContinuousLive: true})
+		}))
+		t.Cleanup(server.Close)
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+		require.NoError(t, err)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		assert.Equal(t, liveTickCall{slipID: 0, weekID: 10}, awaitTick(t, ticks))
+		assert.Equal(t, liveTickCall{slipID: 0, weekID: 20}, awaitTick(t, ticks))
+
+		require.NoError(t, resp.Body.Close())
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("ServeMany did not return after client disconnect")
+		}
+
+		// Publishing after disconnect must not block or leak.
+		hub.Publish("slip:1")
+		hub.Publish("week:10")
+		clock.Fire(25 * time.Second)
+		assertNoTick(t, ticks)
+	})
+
+	t.Run("shutdown", func(t *testing.T) {
+		t.Parallel()
+
+		var hub live.Hub
+		clock := newFakeClock()
+		ticks := make(chan liveTickCall, 4)
+		done := make(chan struct{})
+		stream := live.NewStream(
+			&hub,
+			func(int64) bool { return true },
+			live.WithClock(clock),
+			live.WithLiveTick(25*time.Second, func(slipID, weekID int64) {
+				ticks <- liveTickCall{slipID: slipID, weekID: weekID}
+			}),
+		)
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer close(done)
+			stream.ServeMany(w, r, []int64{1, 2}, []int64{10, 20}, live.ServeManyOptions{ContinuousLive: true})
+		}))
+		t.Cleanup(server.Close)
+
+		client := dial(t, server.URL)
+		assert.Equal(t, liveTickCall{slipID: 0, weekID: 10}, awaitTick(t, ticks))
+		assert.Equal(t, liveTickCall{slipID: 0, weekID: 20}, awaitTick(t, ticks))
+
+		stream.Shutdown()
+		body, err := io.ReadAll(client.reader)
+		require.NoError(t, err)
+		assert.NotContains(t, string(body), "event: bye", "a shutdown must not send bye")
+
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Fatal("ServeMany did not return after Shutdown")
+		}
+
+		clock.Fire(25 * time.Second)
+		assertNoTick(t, ticks)
+	})
 }
 
 // newStreamServer serves one stream for slip 7 in week 2026209.
