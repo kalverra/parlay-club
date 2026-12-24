@@ -60,6 +60,8 @@ func TestNotifyLegsAddedSkipsTheActorAndNonMembers(t *testing.T) {
 	storeSubscriptions(t, store, ada, server.URL+"/ada")
 	storeSubscriptions(t, store, sam, server.URL+"/sam")
 	storeSubscriptions(t, store, kim, server.URL+"/kim")
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), sam.ID, string(push.AlertFriendPick), true, false))
 	service := serviceForServer(t, store, 0)
 
 	service.Notify(t.Context(), slips.Event{
@@ -255,7 +257,7 @@ func TestNotifyLegGradedManualExcludesActorDedupesAndAllowsFlip(t *testing.T) {
 		SlipID:  slip.ID,
 		ActorID: ada.ID,
 		LegGrades: []slips.LegGradeEvent{
-			{LegID: 101, Selection: "Bills -3.5", Result: parlay.Won},
+			{LegID: 101, UserID: sam.ID, Selection: "Bills -3.5", Result: parlay.Won},
 		},
 	}
 	service.Notify(t.Context(), wonEvent)
@@ -269,10 +271,74 @@ func TestNotifyLegGradedManualExcludesActorDedupesAndAllowsFlip(t *testing.T) {
 		SlipID:  slip.ID,
 		ActorID: ada.ID,
 		LegGrades: []slips.LegGradeEvent{
-			{LegID: 101, Selection: "Bills -3.5", Result: parlay.Lost},
+			{LegID: 101, UserID: sam.ID, Selection: "Bills -3.5", Result: parlay.Lost},
 		},
 	})
 	assert.ElementsMatch(t, []string{"/sam", "/sam"}, sentPaths(recorder))
+}
+
+func TestNotifyLegGradedSplitsOwnerAndFriendKinds(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), ada.ID, string(push.AlertFriendLeg), true, false))
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), sam.ID, string(push.AlertFriendLeg), true, false))
+	service := serviceForServer(t, store, 0)
+
+	// Both members own legs that settle in one event. Each gets their own
+	// result alert and a friends' legs alert for the other member.
+	service.Notify(t.Context(), slips.Event{
+		Kind:   slips.EventLegGraded,
+		SlipID: slip.ID,
+		LegGrades: []slips.LegGradeEvent{
+			{LegID: 201, UserID: ada.ID, Selection: "Bills -3.5", Result: parlay.Won},
+			{LegID: 202, UserID: sam.ID, Selection: "Over 45.5", Result: parlay.Lost},
+		},
+	})
+
+	assert.ElementsMatch(t, []string{"/ada", "/ada", "/sam", "/sam"}, sentPaths(recorder))
+}
+
+func TestNotifyLegGradedSkipsOwnerWhenOwnerIsManualGrader(t *testing.T) {
+	t.Parallel()
+
+	store := newStore(t)
+	recorder, handler := recordPushRequests(nil)
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	ada := newUser(t, store, "Ada")
+	sam := newUser(t, store, "Sam")
+	slip := newSlip(t, store, ada, sam)
+	storeSubscriptions(t, store, ada, server.URL+"/ada")
+	storeSubscriptions(t, store, sam, server.URL+"/sam")
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), sam.ID, string(push.AlertFriendLeg), true, false))
+	service := serviceForServer(t, store, 0)
+
+	// Ada grades her own leg: she gets nothing, Sam gets the friends' legs alert.
+	service.Notify(t.Context(), slips.Event{
+		Kind:    slips.EventLegGraded,
+		SlipID:  slip.ID,
+		ActorID: ada.ID,
+		LegGrades: []slips.LegGradeEvent{
+			{LegID: 203, UserID: ada.ID, Selection: "Bills -3.5", Result: parlay.Won},
+		},
+	})
+
+	assert.ElementsMatch(t, []string{"/sam"}, sentPaths(recorder),
+		"the manual grader gets no alert")
 }
 
 func TestNotifyLegGradedAutoNotifiesAllAndUsesDistinctTags(t *testing.T) {
@@ -289,15 +355,18 @@ func TestNotifyLegGradedAutoNotifiesAllAndUsesDistinctTags(t *testing.T) {
 	storeSubscriptions(t, store, ada, server.URL+"/ada")
 	storeSubscriptions(t, store, sam, server.URL+"/sam")
 	require.NoError(t, store.SetSlipGrade(t.Context(), slip.ID, parlay.Won, db.SlipGraded))
+	require.NoError(t, store.SetNotificationPref(
+		t.Context(), sam.ID, string(push.AlertFriendLeg), true, false))
 	service := serviceForServer(t, store, 0)
 
-	// Batch of two legs from auto-grader notifies both members with slip-{id}-legs.
+	// Batch of two legs from auto-grader notifies each owner and friend with
+	// distinct tags; the slip grade uses slip-{id}-graded.
 	service.Notify(t.Context(), slips.Event{
 		Kind:   slips.EventLegGraded,
 		SlipID: slip.ID,
 		LegGrades: []slips.LegGradeEvent{
-			{LegID: 201, Selection: "Bills -3.5", Result: parlay.Won},
-			{LegID: 202, Selection: "Over 45.5", Result: parlay.Won},
+			{LegID: 201, UserID: ada.ID, Selection: "Bills -3.5", Result: parlay.Won},
+			{LegID: 202, UserID: ada.ID, Selection: "Over 45.5", Result: parlay.Won},
 		},
 	})
 	// Slip grade uses slip-{id}-graded, distinct from leg tags.
@@ -309,7 +378,8 @@ func TestNotifyLegGradedAutoNotifiesAllAndUsesDistinctTags(t *testing.T) {
 	for _, req := range requests {
 		topics[req.Header.Get("Topic")]++
 	}
-	assert.Equal(t, 2, topics[fmt.Sprintf("slip-%d-legs", slip.ID)])
+	assert.Equal(t, 1, topics[fmt.Sprintf("slip-%d-legs", slip.ID)])
+	assert.Equal(t, 1, topics[fmt.Sprintf("slip-%d-friends-legs", slip.ID)])
 	assert.Equal(t, 2, topics[fmt.Sprintf("slip-%d-graded", slip.ID)])
 }
 

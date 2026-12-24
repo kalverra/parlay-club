@@ -145,6 +145,7 @@ func TestSetLegResultRaisesLegGradedAndSlipGraded(t *testing.T) {
 			ActorID: f.ada.ID,
 			LegGrades: []slips.LegGradeEvent{{
 				LegID:     leg.ID,
+				UserID:    leg.UserID,
 				Selection: leg.Selection,
 				Result:    parlay.Won,
 			}},
@@ -180,6 +181,7 @@ func TestSetLegResultRaisesLegGradedAndSlipGraded(t *testing.T) {
 		ActorID: f.ada.ID,
 		LegGrades: []slips.LegGradeEvent{{
 			LegID:     legs[3].ID,
+			UserID:    legs[3].UserID,
 			Selection: legs[3].Selection,
 			Result:    parlay.Lost,
 		}},

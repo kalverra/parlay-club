@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -17,6 +18,7 @@ func TestLegsAddedMessageNamesOnePickOrCountsABatch(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, Message{
+		Kind:  AlertFriendPick,
 		Title: "Sunday Slate",
 		Body:  "Ben added Bills -3.5",
 		URL:   "/slips/42",
@@ -31,6 +33,7 @@ func TestSlipLockedMessageNamesActorAndInvitesPlacement(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, Message{
+		Kind:  AlertReady,
 		Title: "Sunday Slate",
 		Body:  "Ben finalized the slip. Time to place it.",
 		URL:   "/slips/42",
@@ -42,6 +45,7 @@ func TestSlipChangedAfterPlacedMessageIncludesActorAndTag(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, Message{
+		Kind:  AlertReady,
 		Title: "Sunday Slate",
 		Body:  "Ben changed a pick after you placed it. Check the slip.",
 		URL:   "/slips/42",
@@ -66,6 +70,7 @@ func TestSlipGradedMessageMatchesTheResult(t *testing.T) {
 			slip.Result = result
 			message, ok := slipGradedMessage(slip)
 			assert.True(t, ok)
+			assert.Equal(t, AlertMyResult, message.Kind)
 			assert.Equal(t, body, message.Body)
 			assert.Equal(t, "slip-42-graded", message.Tag)
 		})
@@ -82,52 +87,67 @@ func TestLegGradedMessageFormatsSingleAndBatch(t *testing.T) {
 
 	m, ok := legGradedMessage(notifySlip, []slips.LegGradeEvent{
 		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
-	})
+	}, "")
 	assert.True(t, ok)
 	assert.Equal(t, Message{
+		Kind:  AlertMyResult,
 		Title: "Sunday Slate",
-		Body:  "Bills -3.5 passed!",
+		Body:  "Your Bills -3.5 hit.",
 		URL:   "/slips/42",
 		Tag:   "slip-42-leg-7",
 	}, m)
 
 	m, ok = legGradedMessage(notifySlip, []slips.LegGradeEvent{
 		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Lost},
-	})
+	}, "")
 	assert.True(t, ok)
 	assert.Equal(t, Message{
+		Kind:  AlertMyResult,
 		Title: "Sunday Slate",
-		Body:  "Chiefs ML failed.",
+		Body:  "Your Chiefs ML missed.",
 		URL:   "/slips/42",
 		Tag:   "slip-42-leg-8",
 	}, m)
 
 	m, ok = legGradedMessage(notifySlip, []slips.LegGradeEvent{
 		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
-		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Won},
-	})
+	}, "Sam")
 	assert.True(t, ok)
-	assert.Equal(t, "2 legs passed!", m.Body)
+	assert.Equal(t, Message{
+		Kind:  AlertFriendLeg,
+		Title: "Sunday Slate",
+		Body:  "Sam's Bills -3.5 hit.",
+		URL:   "/slips/42",
+		Tag:   "slip-42-leg-7",
+	}, m)
+
+	m, ok = legGradedMessage(notifySlip, []slips.LegGradeEvent{
+		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
+		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Won},
+	}, "")
+	assert.True(t, ok)
+	assert.Equal(t, "Your 2 legs hit.", m.Body)
 	assert.Equal(t, "slip-42-legs", m.Tag)
+	assert.Equal(t, AlertMyResult, m.Kind)
 
 	m, ok = legGradedMessage(notifySlip, []slips.LegGradeEvent{
 		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Lost},
 		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Lost},
-	})
+	}, "Sam")
 	assert.True(t, ok)
-	assert.Equal(t, "2 legs failed.", m.Body)
-	assert.Equal(t, "slip-42-legs", m.Tag)
+	assert.Equal(t, "Sam's 2 legs missed.", m.Body)
+	assert.Equal(t, "slip-42-friends-legs", m.Tag)
+	assert.Equal(t, AlertFriendLeg, m.Kind)
 
 	m, ok = legGradedMessage(notifySlip, []slips.LegGradeEvent{
 		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
 		{LegID: 8, Selection: "Chiefs ML", Result: parlay.Won},
 		{LegID: 9, Selection: "Over 45.5", Result: parlay.Lost},
-	})
+	}, "")
 	assert.True(t, ok)
-	assert.Equal(t, "2 legs passed, 1 failed.", m.Body)
-	assert.Equal(t, "slip-42-legs", m.Tag)
+	assert.Equal(t, "Your 2 legs hit, 1 missed.", m.Body)
 
-	_, ok = legGradedMessage(notifySlip, nil)
+	_, ok = legGradedMessage(notifySlip, nil, "")
 	assert.False(t, ok)
 }
 
@@ -145,6 +165,7 @@ func TestSlipGradedMessageVersusCopy(t *testing.T) {
 		assert.Equal(t, "Results are in for Sunday Duel", msg.Body)
 		assert.Equal(t, "slip-42-graded", msg.Tag)
 		assert.Equal(t, "/slips/42", msg.URL)
+		assert.Equal(t, AlertMyResult, msg.Kind)
 	}
 
 	_, ok := slipGradedMessage(db.Slip{
@@ -154,4 +175,34 @@ func TestSlipGradedMessageVersusCopy(t *testing.T) {
 		Result: parlay.Pending,
 	})
 	assert.False(t, ok, "ungraded Versus slip must not produce a message")
+}
+
+func TestEverySlipMessageHasAKnownAlertKind(t *testing.T) {
+	t.Parallel()
+
+	slip := notifySlip
+	slip.Result = parlay.Won
+	legGrades := []slips.LegGradeEvent{
+		{LegID: 7, Selection: "Bills -3.5", Result: parlay.Won},
+	}
+	legMessage, ok := legGradedMessage(slip, legGrades, "")
+	require.True(t, ok)
+	friendLegMessage, ok := legGradedMessage(slip, legGrades, "Sam")
+	require.True(t, ok)
+	gradedMessage, ok := slipGradedMessage(slip)
+	require.True(t, ok)
+
+	messages := map[string]Message{
+		"legs added":  legsAddedMessage(slip, "Ben", 1, "Bills -3.5"),
+		"slip locked": slipLockedMessage(slip, "Ben"),
+		"changed":     slipChangedAfterPlacedMessage(slip, "Ben"),
+		"my leg":      legMessage,
+		"friend leg":  friendLegMessage,
+		"slip graded": gradedMessage,
+	}
+	for name, message := range messages {
+		assert.NotEmpty(t, message.Kind, "%s must carry an alert kind", name)
+		_, known := AlertTypeFor(message.Kind)
+		assert.True(t, known, "%s uses a kind from the alert table", name)
+	}
 }

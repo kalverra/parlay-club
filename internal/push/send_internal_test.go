@@ -47,6 +47,7 @@ func TestEncodeMessageMatchesTheServiceWorkerPayload(t *testing.T) {
 	t.Parallel()
 
 	payload, err := encodeMessage(Message{
+		Kind:  AlertFriendPick,
 		Title: "Sunday Slate",
 		Body:  "Ben added 3 legs",
 		URL:   "/slips/42",

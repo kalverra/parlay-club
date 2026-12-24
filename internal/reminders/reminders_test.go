@@ -233,6 +233,7 @@ func TestFireSendsOncePerPersonPerCheckpoint(t *testing.T) {
 	assert.Equal(t, "slip-"+strconv.FormatInt(slip.ID, 10)+"-reminder", sender.messages[0].Tag)
 	assert.Equal(t, "Kickoff in 15 minutes. You still need 2 legs.", sender.messages[0].Body)
 	assert.Equal(t, push.UrgencyNormal, sender.messages[0].Urgency)
+	assert.Equal(t, push.AlertReminder, sender.messages[0].Kind)
 
 	// Give user 0 all their legs before the 5m checkpoint; only user 1 should receive 5m, 2m, 1m.
 	gameID := "game-0"
@@ -330,4 +331,5 @@ func TestSendNowSkipsTheWindow(t *testing.T) {
 	require.NotEmpty(t, sender.messages)
 	assert.Equal(t, "Kickoff in 15 minutes. You still need 2 legs.", sender.messages[0].Body)
 	assert.Equal(t, push.UrgencyNormal, sender.messages[0].Urgency)
+	assert.Equal(t, push.AlertReminder, sender.messages[0].Kind)
 }

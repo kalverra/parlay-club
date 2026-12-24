@@ -95,9 +95,10 @@ func (s *Service) loadSlipAndActor(ctx context.Context, slipID, actorID int64) (
 	return slip, actor, true
 }
 
-// notifyLegGraded tells active members when one or more legs settle as WON or
-// LOST. Each leg outcome is reserved in push_log so retries and repeated
-// identical grades stay quiet, while a manual flip still notifies once.
+// notifyLegGraded tells each leg's owner when their legs settle and the other
+// members when a friend's legs settle. Each leg outcome is reserved in
+// push_log so retries and repeated identical grades stay quiet, while a manual
+// flip still notifies once. A manual grader gets no alert, as before.
 func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
 	fresh := make([]slips.LegGradeEvent, 0, len(e.LegGrades))
 	for _, lg := range e.LegGrades {
@@ -122,11 +123,56 @@ func (s *Service) notifyLegGraded(ctx context.Context, e slips.Event) {
 		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load slip")
 		return
 	}
-	m, ok := legGradedMessage(slip, fresh)
-	if !ok {
+	members, err := s.store.SlipMembers(ctx, e.SlipID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("slip", e.SlipID).Msg("push: load members")
 		return
 	}
-	s.SendToUsers(ctx, s.slipRecipients(ctx, e.SlipID, e.ActorID), m)
+
+	memberIDs := make([]int64, 0, len(members))
+	names := make(map[int64]string, len(members))
+	for _, member := range members {
+		memberIDs = append(memberIDs, member.User.ID)
+		names[member.User.ID] = member.User.Name
+	}
+
+	ownerOrder := make([]int64, 0, len(fresh))
+	byOwner := make(map[int64][]slips.LegGradeEvent)
+	for _, lg := range fresh {
+		if _, ok := byOwner[lg.UserID]; !ok {
+			ownerOrder = append(ownerOrder, lg.UserID)
+		}
+		byOwner[lg.UserID] = append(byOwner[lg.UserID], lg)
+	}
+
+	for _, ownerID := range ownerOrder {
+		grades := byOwner[ownerID]
+		if ownerID != 0 && ownerID != e.ActorID {
+			if m, ok := legGradedMessage(slip, grades, ""); ok {
+				s.SendToUsers(ctx, []int64{ownerID}, m)
+			}
+		}
+		recipients := make([]int64, 0, len(memberIDs))
+		for _, id := range memberIDs {
+			if id != e.ActorID && id != ownerID {
+				recipients = append(recipients, id)
+			}
+		}
+		if len(recipients) == 0 {
+			continue
+		}
+		ownerName := names[ownerID]
+		if ownerName == "" {
+			if owner, err := s.store.UserByID(ctx, ownerID); err == nil {
+				ownerName = owner.Name
+			} else {
+				ownerName = "A friend"
+			}
+		}
+		if m, ok := legGradedMessage(slip, grades, ownerName); ok {
+			s.SendToUsers(ctx, recipients, m)
+		}
+	}
 }
 
 // notifySlipGraded tells every member how the slip ended. One reservation in
@@ -182,40 +228,53 @@ func legsAddedMessage(slip db.Slip, actorName string, count int, selection strin
 	default:
 		body = actorName + " added a leg"
 	}
-	return slipMessage(slip, body)
+	m := slipMessage(slip, body)
+	m.Kind = AlertFriendPick
+	return m
 }
 
 // slipLockedMessage announces who finalized the slip.
 func slipLockedMessage(slip db.Slip, actorName string) Message {
-	return slipMessage(slip, actorName+" finalized the slip. Time to place it.")
+	m := slipMessage(slip, actorName+" finalized the slip. Time to place it.")
+	m.Kind = AlertReady
+	return m
 }
 
 // slipChangedAfterPlacedMessage warns placed members that a pick changed.
 func slipChangedAfterPlacedMessage(slip db.Slip, actorName string) Message {
 	m := slipMessage(slip, actorName+" changed a pick after you placed it. Check the slip.")
+	m.Kind = AlertReady
 	m.Tag = fmt.Sprintf("slip-%d-changed", slip.ID)
 	return m
 }
 
 // legGradedMessage announces one settled leg or collapses a multi-leg batch on
-// the same slip into one summary. It reports false when no WON/LOST legs are
-// present.
-func legGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent) (Message, bool) {
+// the same slip into one summary. An empty ownerName addresses the leg owner
+// ("Your ..."); otherwise it names the friend ("Sam's ..."). It reports false
+// when no WON/LOST legs are present.
+func legGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent, ownerName string) (Message, bool) {
 	if len(legGrades) == 0 {
 		return Message{}, false
 	}
+	kind := AlertMyResult
+	subject := "Your"
+	if ownerName != "" {
+		kind = AlertFriendLeg
+		subject = ownerName + "'s"
+	}
 	if len(legGrades) == 1 {
 		lg := legGrades[0]
-		var body string
+		var verb string
 		switch lg.Result {
 		case parlay.Won:
-			body = lg.Selection + " passed!"
+			verb = "hit"
 		case parlay.Lost:
-			body = lg.Selection + " failed."
+			verb = "missed"
 		default:
 			return Message{}, false
 		}
-		m := slipMessage(slip, body)
+		m := slipMessage(slip, fmt.Sprintf("%s %s %s.", subject, lg.Selection, verb))
+		m.Kind = kind
 		m.Tag = fmt.Sprintf("slip-%d-leg-%d", slip.ID, lg.LegID)
 		return m, true
 	}
@@ -232,16 +291,21 @@ func legGradedMessage(slip db.Slip, legGrades []slips.LegGradeEvent) (Message, b
 	var body string
 	switch {
 	case won > 0 && lost > 0:
-		body = fmt.Sprintf("%s passed, %d failed.", legCountLabel(won), lost)
+		body = fmt.Sprintf("%s %s hit, %d missed.", subject, legCountLabel(won), lost)
 	case won > 0:
-		body = legCountLabel(won) + " passed!"
+		body = fmt.Sprintf("%s %s hit.", subject, legCountLabel(won))
 	case lost > 0:
-		body = legCountLabel(lost) + " failed."
+		body = fmt.Sprintf("%s %s missed.", subject, legCountLabel(lost))
 	default:
 		return Message{}, false
 	}
 	m := slipMessage(slip, body)
-	m.Tag = fmt.Sprintf("slip-%d-legs", slip.ID)
+	m.Kind = kind
+	if ownerName == "" {
+		m.Tag = fmt.Sprintf("slip-%d-legs", slip.ID)
+	} else {
+		m.Tag = fmt.Sprintf("slip-%d-friends-legs", slip.ID)
+	}
 	return m, true
 }
 
@@ -273,6 +337,7 @@ func slipGradedMessage(slip db.Slip) (Message, bool) {
 		}
 	}
 	m := slipMessage(slip, body)
+	m.Kind = AlertMyResult
 	m.Tag = fmt.Sprintf("slip-%d-graded", slip.ID)
 	return m, true
 }

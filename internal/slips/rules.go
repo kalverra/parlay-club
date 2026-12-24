@@ -92,6 +92,7 @@ const (
 // LegGradeEvent describes one leg that transitioned to WON or LOST.
 type LegGradeEvent struct {
 	LegID     int64
+	UserID    int64
 	Selection string
 	Result    parlay.Result
 }
@@ -589,6 +590,7 @@ func (s *Service) SetLegResult(
 		if leg.Result != result && (result == parlay.Won || result == parlay.Lost) {
 			legGrade = &LegGradeEvent{
 				LegID:     leg.ID,
+				UserID:    leg.UserID,
 				Selection: leg.Selection,
 				Result:    result,
 			}
@@ -696,6 +698,7 @@ func (s *Service) AutoGradeLegs(ctx context.Context, grades []AutoGrade) error {
 			if g.Result == parlay.Won || g.Result == parlay.Lost {
 				slipLegGrades[leg.SlipID] = append(slipLegGrades[leg.SlipID], LegGradeEvent{
 					LegID:     leg.ID,
+					UserID:    leg.UserID,
 					Selection: leg.Selection,
 					Result:    g.Result,
 				})

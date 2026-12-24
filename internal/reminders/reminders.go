@@ -389,6 +389,7 @@ func reminderMessage(slip db.Slip, reminder Reminder, cp Checkpoint) push.Messag
 		legs = "leg"
 	}
 	return push.Message{
+		Kind:    push.AlertReminder,
 		Title:   slip.Name,
 		Body:    fmt.Sprintf("Kickoff in %d %s. You still need %d %s.", cp.LeadMinutes, unit, reminder.Need, legs),
 		URL:     fmt.Sprintf("/slips/%d", slip.ID),
