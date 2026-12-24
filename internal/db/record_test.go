@@ -91,7 +91,7 @@ func TestRecordSeasonQueriesIsolateGroupAndStatus(t *testing.T) {
 	assert.Equal(t, slip2025W2.ID, gradedSlips[1].Slip.ID)
 	assert.Equal(t, 2, gradedSlips[1].Week.WeekNum)
 
-	gradedLegs, err := store.GradedLegsForGroupSeason(t.Context(), groupA.ID, 2025)
+	gradedLegs, err := store.GradedLegsForGroupPeriod(t.Context(), groupA.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, gradedLegs, 2)
 	assert.Equal(t, slip2025W2.ID, gradedLegs[0].SlipID)
@@ -177,14 +177,14 @@ func TestVotesForGroupSeasonScopesAndSums(t *testing.T) {
 	require.NoError(t, store.SetLegVote(t.Context(), leg2024.ID, sam.ID, 1, at))
 	require.NoError(t, store.SetLegVote(t.Context(), legGroupB.ID, ben.ID, 1, at))
 
-	votes, err := store.VotesForGroupSeason(t.Context(), groupA.ID, 2025)
+	votes, err := store.VotesForGroupPeriod(t.Context(), groupA.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	assert.Equal(t, map[int64]int{
 		legUp.ID:   2,
 		legDown.ID: -1,
 	}, votes)
 
-	emptyVotes, err := store.VotesForGroupSeason(t.Context(), groupA.ID, 2026)
+	emptyVotes, err := store.VotesForGroupPeriod(t.Context(), groupA.ID, db.Period{Season: 2026})
 	require.NoError(t, err)
 	assert.Empty(t, emptyVotes)
 }

@@ -113,8 +113,9 @@ sources in code.
 
 ## How to query it
 
-Nothing in a page, route, or request path reads the archive. The read API exists for tests and later modeling work.
-`db.Store` offers:
+The Record Book reads it on request: its follow-up parts replay grades from archived odds and rosters, and closest calls
+read archived ESPN summaries. See [Record Book](record-book.md#loading-and-follow-up-parts). Modeling work and tests use
+the same read API. `db.Store` offers:
 
 - `ListAPIResponses(ctx, db.APIResponseFilter{KeyPrefix, Since, Until})` returns metadata rows, oldest first, never a
   body. A zero filter keeps everything. `KeyPrefix` compares the literal prefix, so `%` and `_` in a key are not

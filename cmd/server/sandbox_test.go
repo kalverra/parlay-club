@@ -1517,6 +1517,8 @@ func assertSandboxRecordBookState(
 	rec := app.request(t, client, http.MethodGet, "/record", nil, false)
 	require.Equal(t, http.StatusOK, rec.status, label)
 	recBody := html.UnescapeString(rec.body)
+	// Replayed tags, grades, and history arrive in follow-up parts.
+	recBody += sandboxRecordParts(t, app, client, "/record/parts/", "", "graded", "report", "history")
 
 	assert.Contains(t, recBody, wantRecord, label)
 	assert.Contains(t, recBody, fmt.Sprintf("%d graded slips", wantSlips), label)
@@ -1588,25 +1590,49 @@ func assertSandboxRecordBookState(
 		memberResp := app.request(t, client, http.MethodGet, memberPath, nil, false)
 		require.Equal(t, http.StatusOK, memberResp.status, "%s %s", label, mc.wantName)
 
+		// Replayed tags and the closed leg history arrive in follow-up parts.
+		memberBody := memberResp.body + sandboxRecordParts(t, app, client,
+			fmt.Sprintf("/record/members/%d/parts/", person.User.ID), "?season=2026", "graded", "history")
+
 		assert.Contains(t, memberResp.body, mc.wantName, "%s %s", label, mc.wantName)
 		assert.Contains(t, memberResp.body, "vs odds", "%s %s should be qualified", label, mc.wantName)
 		assert.NotContains(t, memberResp.body, "6+ decided to qualify", "%s %s", label, mc.wantName)
 		assert.Contains(t, memberResp.body, "logged wager", "%s %s Dollar P/L", label, mc.wantName)
-		assert.Contains(t, memberResp.body, "Parlay ", "%s %s Parlay grade", label, mc.wantName)
-		assert.Contains(t, memberResp.body, "data-process-outcome=", "%s %s Process vs. Outcome", label, mc.wantName)
+		assert.Contains(t, memberBody, "Parlay ", "%s %s Parlay grade", label, mc.wantName)
+		assert.Contains(t, memberBody, "data-process-outcome=", "%s %s Process vs. Outcome", label, mc.wantName)
 
 		for _, tag := range mc.wantTags {
-			assert.Contains(t, memberResp.body, tag, "%s %s tag %s", label, mc.wantName, tag)
+			assert.Contains(t, memberBody, tag, "%s %s tag %s", label, mc.wantName, tag)
 		}
 		if mc.wantSole {
-			assert.Contains(t, memberResp.body, "Sole killer", "%s %s Sole killer", label, mc.wantName)
+			assert.Contains(t, memberBody, "Sole killer", "%s %s Sole killer", label, mc.wantName)
 		}
 		if wantWeek9 {
-			assert.Contains(t, memberResp.body, "Week 9 Sandbox", "%s %s Week 9", label, mc.wantName)
+			assert.Contains(t, memberBody, "Week 9 Sandbox", "%s %s Week 9", label, mc.wantName)
 		} else {
-			assert.NotContains(t, memberResp.body, "Week 9 Sandbox", "%s %s no Week 9", label, mc.wantName)
+			assert.NotContains(t, memberBody, "Week 9 Sandbox", "%s %s no Week 9", label, mc.wantName)
 		}
 	}
+}
+
+// sandboxRecordParts fetches Record Book fragments the way the page does over
+// HTMX and returns their markup joined.
+func sandboxRecordParts(
+	t *testing.T,
+	app *sandboxApp,
+	client *http.Client,
+	prefix, query string,
+	parts ...string,
+) string {
+	t.Helper()
+
+	var body strings.Builder
+	for _, part := range parts {
+		resp := app.request(t, client, http.MethodGet, prefix+part+query, nil, true)
+		require.Equal(t, http.StatusOK, resp.status, prefix+part)
+		body.WriteString(html.UnescapeString(resp.body))
+	}
+	return body.String()
 }
 
 // assertStageApplied checks the clock, replay stage, stage row, slip lock

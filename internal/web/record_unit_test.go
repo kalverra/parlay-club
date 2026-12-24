@@ -167,6 +167,53 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 	assert.Equal(t, "price-good", bets[1].GradeClass)
 }
 
+func TestBuildRecordProfileViewStandoutsAndPatterns(t *testing.T) {
+	t.Parallel()
+
+	empty := buildRecordProfileView(record.Profile{}, record.Period{}, ModePresentation{})
+	assert.Equal(t, []string{record.NoStandoutSentence}, empty.StandoutLines)
+	assert.Empty(t, empty.PatternGroups)
+
+	hit := 62.5
+	profile := record.Profile{
+		Standouts: []record.ProfileStandout{
+			{Sentence: "Overs are not your friend: 2-9."},
+			{Sentence: "Thursday nights are not your friend: 2-9."},
+		},
+		Patterns: []record.ProfilePattern{
+			{
+				Key: "over_under:overs", GroupKey: "over_under", Group: "Over or under",
+				Label: "Overs", Decided: 11, Wins: 2, Losses: 9, HitPct: &hit, UnitsPL: -7.2,
+			},
+			{
+				Key: "over_under:unders", GroupKey: "over_under", Group: "Over or under",
+				Label: "Unders", Decided: 4, Wins: 3, Losses: 1, UnitsPL: 0.73,
+			},
+			{
+				Key: "last_10:last_10", GroupKey: "last_10", Group: "Recent form",
+				Label: "Last 10 decided legs", Decided: 10, Wins: 6, Losses: 4, HitPct: &hit, UnitsPL: 1.25,
+			},
+		},
+	}
+	view := buildRecordProfileView(profile, record.Period{}, ModePresentation{})
+	assert.Equal(t, []string{
+		"Overs are not your friend: 2-9.",
+		"Thursday nights are not your friend: 2-9.",
+	}, view.StandoutLines)
+	require.Len(t, view.PatternGroups, 2)
+	assert.Equal(t, "over_under", view.PatternGroups[0].Key)
+	assert.Equal(t, "Over or under", view.PatternGroups[0].Title)
+	require.Len(t, view.PatternGroups[0].Rows, 2)
+	assert.Equal(t, "2-9", view.PatternGroups[0].Rows[0].Record)
+	assert.Equal(t, "62.5%", view.PatternGroups[0].Rows[0].HitPct)
+	assert.Equal(t, "-7.20u", view.PatternGroups[0].Rows[0].UnitsPL)
+	assert.True(t, view.PatternGroups[0].Rows[0].UnitsNegative)
+	assert.Equal(t, "–", view.PatternGroups[0].Rows[1].HitPct)
+	assert.Equal(t, "+0.73u", view.PatternGroups[0].Rows[1].UnitsPL)
+	assert.True(t, view.PatternGroups[0].Rows[1].UnitsPositive)
+	assert.Equal(t, "last_10", view.PatternGroups[1].Key)
+}
+
 func TestBuildRecordTransparencyView(t *testing.T) {
 	t.Parallel()
 

@@ -19,6 +19,7 @@ type VersusSeasonReport struct {
 	Users         []db.User
 	Book          VersusBook
 	memberMatches map[int64][]VersusMemberMatch
+	profiles      map[int64]Profile
 	usersByID     map[int64]db.User
 }
 
@@ -26,6 +27,27 @@ type VersusSeasonReport struct {
 // for the season.
 func (r VersusSeasonReport) MemberMatches(userID int64) []VersusMemberMatch {
 	return r.memberMatches[userID]
+}
+
+// Profile returns the member's pure Versus highlight profile for the period.
+func (r VersusSeasonReport) Profile(userID int64) Profile {
+	return r.profiles[userID]
+}
+
+// GroupClosestCall returns the single closest call across all group members.
+func (r VersusSeasonReport) GroupClosestCall() (ProfileLeg, bool) {
+	return BestClosestCall(r.profiles)
+}
+
+// GroupBestBet returns the single best bet across all group members.
+func (r VersusSeasonReport) GroupBestBet() (ProfileLeg, bool) {
+	return BestBestBet(r.profiles)
+}
+
+// GroupWorstBeat returns the single worst beat across all group members and
+// the user whose profile supplied it.
+func (r VersusSeasonReport) GroupWorstBeat() (WorstBeat, int64, bool) {
+	return WorstWorstBeat(r.profiles)
 }
 
 // UserByID looks up a user present in the Versus season report.

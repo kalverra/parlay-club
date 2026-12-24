@@ -1,15 +1,35 @@
 ---
-slug: deeper-record-book
-status: implementing
-created: "2026-12-24"
-accepted_by:
-    - Adam Hamrick
-accepted_at: "2026-12-24T15:58:03Z"
-depends_on:
-    - top-bar-navigation
+id: adr-deeper-record-book
+title: Deeper Record Book
+type: decision
+summary: Turn each member's Record Book page into an all-time profile of highlights and patterns that can be filtered by season, and rebuild the group page around standings and stories instead of reports.
 area: slips
-complexity: medium
-risk: medium
+touched:
+    - GLOSSARY.md
+    - cmd/server
+    - internal/analyzer
+    - internal/db
+    - internal/eval
+    - internal/eval/picks
+    - internal/groups
+    - internal/progress
+    - internal/record
+    - internal/replay
+    - internal/sandbox
+    - internal/web
+    - scripts
+    - web/static
+    - web/templates
+related:
+    - archive
+    - archive-size
+    - data-sources
+    - glossary
+    - record-book
+    - routes
+closed: "2026-12-24"
+builds_on:
+    - adr-top-bar-navigation
 ---
 
 # Deeper Record Book
@@ -147,3 +167,73 @@ beat score falls back to how few legs missed.
 and live history under rules that must hold for every bet type, across one season or many. `risk: medium` fits because
 the pages only read data and the math is easy to test, but load time grows with each season, and layout and tone need a
 person to look.
+
+## Overview
+
+### Before
+
+```mermaid
+flowchart LR
+  DB[("SQLite: one season")] --> REPLAY["Replay archived odds<br/>on every cold load"]
+  REPLAY --> PAGE["One long group or member page:<br/>totals, charts, report, every slip or leg"]
+```
+
+### After
+
+```mermaid
+flowchart LR
+  PAGE["Main page: totals, standings or member numbers,<br/>highlights, patterns, charts"]
+  DB[("SQLite: all time or one season")] --> PAGE
+  CACHE["Grades already cached"] --> PAGE
+  PAGE -->|"on load"| SLOW["graded (if cold) and closest parts"]
+  PAGE -->|"on open"| CLOSED["report and history parts"]
+  ARCHIVE[("Response archive")] --> SLOW
+  ARCHIVE --> CLOSED
+```
+
+## Consequences
+
+- Easier: a member's habits, best and worst bets, and close calls show without counting legs by hand, across seasons.
+- Easier: the main pages no longer wait for odds replay or box scores, even just after a restart.
+- Easier: a new slow section can be added as a Record Book part without slowing the main page.
+- Harder: the response archive is no longer research data only. Pruning it now removes closest calls and replayed grades
+  from the Record Book.
+- Harder: one screen is built from several requests, so grade-dependent and box-score content can arrive late or not at
+  all.
+- Harder: `/record` without a season now means all time, so old links and bookmarks show career numbers.
+- Revisit: load time and memory as seasons pile up. All-time pages do more work each year, and the parsed box score
+  cache has no eviction.
+
+## Alternatives considered
+
+- Storing stats or closeness margins in new tables: cheaper loads, but every regrade or deleted slip could leave them
+  wrong.
+- Defaulting to the current season: it keeps this season's race up front, but one season has too few legs to show
+  patterns.
+- Adding more tags: a smaller change, but a tag does not show which bets earned it, and the page was already crowded.
+- Keeping the old layout and appending the new sections: it would only make the scroll longer.
+- Replaying grades before rendering: simpler, but standings would wait on every past season after each restart.
+- Reading `games.boxscore_json` for closest calls: it holds the last live copy, not the final box score.
+
+## Implementation notes
+
+- The design put a `closest` part on both pages but gave no spread for count props. They use `sqrt(max(line, 1))`, a
+  Poisson-style estimate, so their ranking against other markets is rougher.
+- Sign rules the design left out came from review: good luck needs positive units and bad luck negative, and Pick-Em
+  best and worst teams need a winning or losing record. A list can therefore be empty.
+- A group worst beat on a slip where several legs missed names no one.
+- A failed `closest` fragment leaves its loading placeholder on screen. Only the tap-to-open sections show a retry line.
+- On a cold member page, `graded` refreshes the tag strip only. Chart point details lack replay grades until a reload.
+- The first open of the grade report or history after a restart still pays for replay.
+- The handoffs record no timing run against the design's 200 ms target (3 seasons, 6 members, 700 legs) and no sandbox
+  pass by hand at phone and desktop widths across themes. Treat both as unchecked.
+
+## Follow-ups
+
+- Check both Record Book pages by hand in the sandbox at 360 px and desktop, in every theme, with an empty group, a solo
+  group, a 2-leg member, and a heavy member. Confirm the standout lines read like a friend.
+- Seed 3 seasons, 6 members, and 700 legs, then measure the cold main page against 200 ms and review its query plans.
+- Show a short failure line, with retry, when a `closest` fragment fails, in place of the endless loading card.
+- Refresh the member chart along with the tag strip when the member `graded` part loads.
+- Tell the group that `/record` now opens on all time and how to pick a single season.
+- Watch Cloud Run memory after release, and bound the parsed box score cache if it grows too far.

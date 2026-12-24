@@ -1,0 +1,248 @@
+{{define "record-standout-lines"}}
+{{if .StandoutLines}}
+<div class="space-y-1" data-record-standouts>
+  {{range .StandoutLines}}
+    <p class="text-sm font-medium text-ink">{{.}}</p>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "record-patterns"}}
+{{if .PatternGroups}}
+<div class="space-y-3" data-record-patterns>
+  <div class="space-y-1">
+    <h2 class="text-base font-semibold">Patterns</h2>
+    <p class="text-xs text-page-muted">Record, hit rate, and flat units by bet type, side, total, kickoff window, and recent form. Hit % waits for 6 decided legs.</p>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2">
+    {{range .PatternGroups}}
+      <section class="ui-card space-y-2 p-3.5" data-record-pattern-group="{{.Key}}">
+        <h3 class="text-sm font-semibold text-ink">{{.Title}}</h3>
+        <div class="divide-y divide-line">
+          {{range .Rows}}
+            <div class="flex items-center justify-between gap-2 py-1.5" data-record-pattern-row="{{.Key}}">
+              <p class="min-w-0 flex-1 truncate text-sm font-medium text-ink">{{.Label}}</p>
+              <div class="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
+                <span class="text-ink-muted">{{.Record}}</span>
+                <span class="text-ink-muted">{{.HitPct}}</span>
+                <span class="{{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</span>
+              </div>
+            </div>
+          {{end}}
+        </div>
+      </section>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "record-highlight-leg-card"}}
+<a
+  href="/slips/{{.Leg.SlipID}}"
+  class="ui-ticket-stub ui-mode-rail transition hover:bg-surface-2"
+  data-mode="{{.Mode.Key}}"
+  data-record-highlight-card
+>
+  <span class="ui-ticket-stub-main min-w-0 space-y-1">
+    <span class="flex flex-wrap items-center gap-2">
+      <span class="min-w-0 truncate text-sm font-semibold text-ink">{{.Leg.Selection}}</span>
+      <span class="ui-odds">{{.Leg.Odds}}</span>
+    </span>
+    <span class="block text-xs text-ink-muted">
+      {{if .Leg.MemberName}}{{.Leg.MemberName}} &middot; {{end}}{{if .Leg.WeekLabel}}{{.Leg.WeekLabel}} &middot; {{end}}{{.Leg.SlipName}}{{if .Leg.MarketLabel}} &middot; {{.Leg.MarketLabel}}{{end}}
+    </span>
+  </span>
+  <span class="ui-ticket-stub-stub flex-col">
+    <span class="ui-stamp text-[11px] {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
+  </span>
+</a>
+{{end}}
+
+{{define "record-worst-beat-card"}}
+<a
+  href="/slips/{{.Beat.SlipID}}"
+  class="ui-ticket-stub ui-mode-rail transition hover:bg-surface-2"
+  data-mode="{{.Mode.Key}}"
+  data-record-worst-beat
+>
+  <span class="ui-ticket-stub-main min-w-0 space-y-1">
+    <span class="flex flex-wrap items-center gap-2">
+      <span class="min-w-0 truncate text-sm font-semibold text-ink">{{.Beat.SlipName}}</span>
+    </span>
+    <span class="block text-xs text-ink-muted">
+      {{if .Beat.MemberName}}{{.Beat.MemberName}} &middot; {{end}}{{.Beat.WeekLabel}}{{if .Beat.DecidingLeg}} &middot; {{.Beat.DecidingLeg}}{{end}}{{if .Beat.Odds}} &middot; <span class="font-mono tabular-nums">{{.Beat.Odds}}</span>{{end}}
+    </span>
+    <span class="block text-xs font-medium {{if .Beat.HasPeak}}text-warning-ink{{else}}text-danger-ink{{end}}">
+      {{.Beat.PeakText}}
+    </span>
+  </span>
+  <span class="ui-ticket-stub-stub flex-col">
+    <span class="ui-stamp badge-lost text-[11px]">LOST</span>
+  </span>
+</a>
+{{end}}
+
+{{define "record-tally-row"}}
+<div class="flex items-center justify-between gap-2 py-1.5" data-record-tally-row>
+  <div class="min-w-0 flex-1">
+    <p class="truncate text-sm font-medium text-ink">{{.Label}}</p>
+    <p class="text-xs text-ink-muted">
+      {{.CountText}} &middot; {{.Record}}{{if ne .HitPct "–"}} &middot; {{.HitPct}}{{end}}
+    </p>
+  </div>
+  {{if .ShowUnits}}
+    <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</span>
+  {{end}}
+</div>
+{{end}}
+
+{{define "record-tally-block"}}
+<div class="space-y-1">
+  <h4 class="font-mono text-[10px] font-bold uppercase tracking-wide text-ink-subtle">{{.Title}}</h4>
+  <div class="divide-y divide-line">
+    {{range .Rows}}{{template "record-tally-row" .}}{{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "record-member-profile"}}
+{{if .HasContent}}
+<div class="space-y-4" data-record-profile>
+  {{if or .BestBets .WorstBets .WorstBeats .ClosestCalls .ClosestURL}}
+    <div class="space-y-3" data-record-highlights>
+      <div class="space-y-1">
+        <h2 class="text-base font-semibold">Highlights</h2>
+        <p class="text-xs text-page-muted">Best and worst swings from this member&rsquo;s decided legs, each one link to its slip.</p>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-3">
+        {{if .BestBets}}
+          <section class="space-y-2" data-record-highlight="best-bets">
+            <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Best bets</h3>
+            <div class="space-y-2">
+              {{range .BestBets}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
+            </div>
+          </section>
+        {{end}}
+        {{if .WorstBets}}
+          <section class="space-y-2" data-record-highlight="worst-bets">
+            <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Worst bets</h3>
+            <div class="space-y-2">
+              {{range .WorstBets}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
+            </div>
+          </section>
+        {{end}}
+        {{if .WorstBeats}}
+          <section class="space-y-2" data-record-highlight="worst-beats">
+            <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Worst beats</h3>
+            <div class="space-y-2">
+              {{range .WorstBeats}}{{template "record-worst-beat-card" (dict "Beat" . "Mode" $.Mode)}}{{end}}
+            </div>
+          </section>
+        {{end}}
+        {{template "record-member-closest" .}}
+      </div>
+    </div>
+  {{end}}
+
+  {{if or .RideOrDieTeams .RideOrDiePlayers .CantStandTeams .CantStandPlayers .GoodLuckTeams .BadLuckTeams .GoodLuckPlayers .BadLuckPlayers}}
+    <div class="space-y-3" data-record-teams>
+      <div class="space-y-1">
+        <h2 class="text-base font-semibold">Teams and players</h2>
+        <p class="text-xs text-page-muted">Who this member rides, fades, and gets lucky or unlucky with across decided legs.</p>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2">
+        {{if or .RideOrDieTeams .RideOrDiePlayers}}
+          <section class="ui-card space-y-3 p-3.5" data-record-tally-section="ride-or-die">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Ride or die</h3>
+              <p class="text-xs text-ink-muted">Most legs backing a team or player</p>
+            </div>
+            {{if .RideOrDieTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .RideOrDieTeams)}}{{end}}
+            {{if .RideOrDiePlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .RideOrDiePlayers)}}{{end}}
+          </section>
+        {{end}}
+        {{if or .CantStandTeams .CantStandPlayers}}
+          <section class="ui-card space-y-3 p-3.5" data-record-tally-section="cant-stand">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Can&rsquo;t stand</h3>
+              <p class="text-xs text-ink-muted">Most legs against a team or player</p>
+            </div>
+            {{if .CantStandTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .CantStandTeams)}}{{end}}
+            {{if .CantStandPlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .CantStandPlayers)}}{{end}}
+          </section>
+        {{end}}
+        {{if or .GoodLuckTeams .GoodLuckPlayers}}
+          <section class="ui-card space-y-3 p-3.5" data-record-tally-section="good-luck">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Good luck</h3>
+              <p class="text-xs text-ink-muted">Best flat-unit P/L by team or player, any side</p>
+            </div>
+            {{if .GoodLuckTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .GoodLuckTeams)}}{{end}}
+            {{if .GoodLuckPlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .GoodLuckPlayers)}}{{end}}
+          </section>
+        {{end}}
+        {{if or .BadLuckTeams .BadLuckPlayers}}
+          <section class="ui-card space-y-3 p-3.5" data-record-tally-section="bad-luck">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Bad luck</h3>
+              <p class="text-xs text-ink-muted">Worst flat-unit P/L by team or player, any side</p>
+            </div>
+            {{if .BadLuckTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .BadLuckTeams)}}{{end}}
+            {{if .BadLuckPlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .BadLuckPlayers)}}{{end}}
+          </section>
+        {{end}}
+      </div>
+    </div>
+  {{end}}
+
+  {{template "record-patterns" .}}
+</div>
+{{end}}
+{{end}}
+
+{{define "record-pickem-team-highlights"}}
+{{if .HasContent}}
+<div class="space-y-3" data-pickem-team-highlights data-record-highlights>
+  <div class="space-y-1">
+    <h2 class="text-base font-semibold">Team highlights</h2>
+    <p class="text-xs text-page-muted">Teams picked most, picked against most, and the best and worst pick records. Pushes and fewer than 3 picks stay out.</p>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2">
+    {{if .PickedMost}}
+      <section class="ui-card space-y-2 p-3.5" data-pickem-team-section="picked-most">
+        <h3 class="text-sm font-semibold text-ink">Teams picked most</h3>
+        <div class="divide-y divide-line">
+          {{range .PickedMost}}{{template "record-tally-row" .}}{{end}}
+        </div>
+      </section>
+    {{end}}
+    {{if .PickedAgainstMost}}
+      <section class="ui-card space-y-2 p-3.5" data-pickem-team-section="picked-against-most">
+        <h3 class="text-sm font-semibold text-ink">Teams picked against most</h3>
+        <div class="divide-y divide-line">
+          {{range .PickedAgainstMost}}{{template "record-tally-row" .}}{{end}}
+        </div>
+      </section>
+    {{end}}
+    {{if .BestTeams}}
+      <section class="ui-card space-y-2 p-3.5" data-pickem-team-section="best-teams">
+        <h3 class="text-sm font-semibold text-ink">Best teams</h3>
+        <div class="divide-y divide-line">
+          {{range .BestTeams}}{{template "record-tally-row" .}}{{end}}
+        </div>
+      </section>
+    {{end}}
+    {{if .WorstTeams}}
+      <section class="ui-card space-y-2 p-3.5" data-pickem-team-section="worst-teams">
+        <h3 class="text-sm font-semibold text-ink">Worst teams</h3>
+        <div class="divide-y divide-line">
+          {{range .WorstTeams}}{{template "record-tally-row" .}}{{end}}
+        </div>
+      </section>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}

@@ -197,7 +197,7 @@ func TestWagersForGroupSeasonIsolatesGroupAndSeason(t *testing.T) {
 	_, err = store.UpsertWager(t.Context(), db.Wager{SlipID: slipB2026.ID, UserID: ada.ID, Stake: 35, Odds: 300})
 	require.NoError(t, err)
 
-	got, err := store.WagersForGroupSeason(t.Context(), groupA.ID, 2026)
+	got, err := store.WagersForGroupPeriod(t.Context(), groupA.ID, db.Period{Season: 2026})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, slipA2026.ID, got[0].SlipID)

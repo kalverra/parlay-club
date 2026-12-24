@@ -245,7 +245,7 @@ func BuildPickEmTrend(weeks []pickem.WeekRow, period Period) CurveChart {
 		if title == "" {
 			title = weekLabelFor(w.Week, period)
 		} else {
-			title = withPeriodWeek(w.Week, title, period)
+			title = WithPeriodWeek(w.Week, title, period)
 		}
 		points[i] = ChartPoint{
 			Tone:     pctTone(pct),
@@ -423,7 +423,7 @@ func buildMemberPickEmTrend(weeks []pickem.MemberWeekHistory, period Period) Cur
 		if title == "" {
 			title = weekLabelFor(w.Week, period)
 		} else {
-			title = withPeriodWeek(w.Week, title, period)
+			title = WithPeriodWeek(w.Week, title, period)
 		}
 		points[i] = ChartPoint{
 			Tone:     pctTone(pct),
@@ -882,7 +882,7 @@ func shortPickEmWeekLabel(w db.Week, label string, period Period) string {
 	if label == "" {
 		return ""
 	}
-	return withPeriodWeek(w, label, period)
+	return WithPeriodWeek(w, label, period)
 }
 
 func filterAndSortSlipEntries(entries []SlipEntry) []SlipEntry {
@@ -1098,9 +1098,9 @@ func shortWeekLabel(w db.Week) string {
 
 func weekLabelFor(w db.Week, period Period) string {
 	if w.SeasonType == 2 {
-		return withPeriodWeek(w, pickem.WeekLabel(w), period)
+		return WithPeriodWeek(w, pickem.WeekLabel(w), period)
 	}
-	return withPeriodWeek(w, weekLabel(w), period)
+	return WithPeriodWeek(w, weekLabel(w), period)
 }
 
 func shortWeekLabelFor(w db.Week, period Period) string {
@@ -1114,7 +1114,9 @@ func shortWeekLabelFor(w db.Week, period Period) string {
 	return label
 }
 
-func withPeriodWeek(w db.Week, label string, period Period) string {
+// WithPeriodWeek prefixes a week label with its year when the period is all
+// time. An empty label stays empty.
+func WithPeriodWeek(w db.Week, label string, period Period) string {
 	if label == "" || !period.IsAllTime() || w.Season <= 0 {
 		return label
 	}

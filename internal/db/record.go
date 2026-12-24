@@ -189,12 +189,6 @@ func (s *Store) GradedVersusSlipsForGroupPeriod(
 	return s.gradedSlipsForGroupPeriod(ctx, groupID, period, SlipModeVersus)
 }
 
-// GradedVersusSlipsForGroupSeason returns every GRADED Versus slip in groupID
-// for season.
-func (s *Store) GradedVersusSlipsForGroupSeason(ctx context.Context, groupID int64, season int) ([]GradedSlip, error) {
-	return s.GradedVersusSlipsForGroupPeriod(ctx, groupID, Period{Season: season})
-}
-
 func (s *Store) gradedSlipsForGroupPeriod(
 	ctx context.Context,
 	groupID int64,
@@ -240,22 +234,10 @@ func (s *Store) GradedLegsForGroupPeriod(ctx context.Context, groupID int64, per
 	return s.gradedLegsForGroupPeriod(ctx, groupID, period, SlipModeCoOp)
 }
 
-// GradedLegsForGroupSeason returns every leg on GRADED Co-Op slips in groupID
-// for season.
-func (s *Store) GradedLegsForGroupSeason(ctx context.Context, groupID int64, season int) ([]Leg, error) {
-	return s.GradedLegsForGroupPeriod(ctx, groupID, Period{Season: season})
-}
-
 // GradedVersusLegsForGroupPeriod returns every leg on GRADED Versus slips in
 // groupID for period, ordered by slip ID and leg ID.
 func (s *Store) GradedVersusLegsForGroupPeriod(ctx context.Context, groupID int64, period Period) ([]Leg, error) {
 	return s.gradedLegsForGroupPeriod(ctx, groupID, period, SlipModeVersus)
-}
-
-// GradedVersusLegsForGroupSeason returns every leg on GRADED Versus slips in
-// groupID for season.
-func (s *Store) GradedVersusLegsForGroupSeason(ctx context.Context, groupID int64, season int) ([]Leg, error) {
-	return s.GradedVersusLegsForGroupPeriod(ctx, groupID, Period{Season: season})
 }
 
 func (s *Store) gradedLegsForGroupPeriod(
@@ -333,11 +315,6 @@ func (s *Store) VotesForGroupPeriod(ctx context.Context, groupID int64, period P
 		return nil, fmt.Errorf("sum votes for group %d period %d: %w", groupID, period.Season, err)
 	}
 	return votes, nil
-}
-
-// VotesForGroupSeason returns the net vote tally per leg ID for one season.
-func (s *Store) VotesForGroupSeason(ctx context.Context, groupID int64, season int) (map[int64]int, error) {
-	return s.VotesForGroupPeriod(ctx, groupID, Period{Season: season})
 }
 
 // RecordUsersForGroupPeriod returns every user who is a member of groupID or

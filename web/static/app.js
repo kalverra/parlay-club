@@ -1621,6 +1621,49 @@ document.body.addEventListener("htmx:responseError", (event) => {
   }
 });
 
+// Tap-to-open Record Book sections keep what they have and show a short retry
+// line when their follow-up fragment fails to load.
+function recordLazySection(event) {
+  const source = event.detail && event.detail.elt;
+  return source && source.closest ? source.closest("[data-record-lazy]") : null;
+}
+
+function showRecordSectionRetry(event) {
+  const section = recordLazySection(event);
+  if (!section) {
+    return;
+  }
+  const loading = section.querySelector("[data-record-loading]");
+  const retry = section.querySelector("[data-record-retry]");
+  if (loading) {
+    loading.classList.add("hidden");
+  }
+  if (retry) {
+    retry.classList.remove("hidden");
+  }
+}
+
+function resetRecordSectionRetry(event) {
+  const section = recordLazySection(event);
+  if (!section) {
+    return;
+  }
+  const retry = section.querySelector("[data-record-retry]");
+  if (!retry || retry.classList.contains("hidden")) {
+    return;
+  }
+  const loading = section.querySelector("[data-record-loading]");
+  retry.classList.add("hidden");
+  if (loading) {
+    loading.classList.remove("hidden");
+  }
+}
+
+document.body.addEventListener("htmx:beforeRequest", resetRecordSectionRetry);
+document.body.addEventListener("htmx:responseError", showRecordSectionRetry);
+document.body.addEventListener("htmx:sendError", showRecordSectionRetry);
+document.body.addEventListener("htmx:timeout", showRecordSectionRetry);
+
 // A small toast covers refusals that do not happen inside a form with an
 // error slot, like lock in or unlock.
 let toastTimer = null;
@@ -4129,7 +4172,9 @@ const clientTimingRoutePatterns = [
   [/^\/$/, "/"],
   [/^\/groups\/\d+\/week$/, "/groups/{id}/week"],
   [/^\/record$/, "/record"],
+  [/^\/record\/parts\/(?:graded|closest|report|history)$/, "/record/parts/{part}"],
   [/^\/record\/members\/\d+$/, "/record/members/{id}"],
+  [/^\/record\/members\/\d+\/parts\/(?:graded|closest|report|history)$/, "/record/members/{id}/parts/{part}"],
   [/^\/research$/, "/research"],
   [/^\/games$/, "/games"],
   [/^\/games\/\d+\/props$/, "/games/{id}/props"],

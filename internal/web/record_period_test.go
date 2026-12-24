@@ -180,6 +180,11 @@ func (f *recordPeriodFixture) get(t *testing.T, path string) string {
 	return html.UnescapeString(rec.Body.String())
 }
 
+func (f *recordPeriodFixture) getPart(t *testing.T, path string) string {
+	t.Helper()
+	return html.UnescapeString(getRecordPart(t, f.slipFixture, path).Body.String())
+}
+
 func TestRecordBookAllTimeTwoSeasonsAllModes(t *testing.T) {
 	t.Parallel()
 	f := newRecordPeriodFixture(t)
@@ -226,19 +231,25 @@ func TestRecordBookAllTimeTwoSeasonsAllModes(t *testing.T) {
 	assert.Contains(t, season26, "2026 Win")
 	assert.NotContains(t, season26, "2025 Win")
 
-	// Member Co-Op page keeps the period and its week labels.
+	// Member Co-Op page keeps the period and loads its history lazily.
 	memberAll := f.get(t, fmt.Sprintf("/record/members/%d", adaID))
 	assertBackLink(t, memberAll, "/record")
 	assert.Contains(t, memberAll, "All time")
 	assert.Contains(t, memberAll, "3 graded legs")
-	assert.Contains(t, memberAll, "2025 · Week 1")
-	assert.Contains(t, memberAll, "2026 · Week 1")
+	assert.Contains(t, memberAll, `data-record-section="history"`)
+	assert.Contains(t, memberAll, fmt.Sprintf(`hx-get="/record/members/%d/parts/history"`, adaID))
+	memberAllHistory := f.getPart(t, fmt.Sprintf("/record/members/%d/parts/history", adaID))
+	assert.Contains(t, memberAllHistory, "2025 · Week 1")
+	assert.Contains(t, memberAllHistory, "2026 · Week 1")
 	member25 := f.get(t, fmt.Sprintf("/record/members/%d?season=2025", adaID))
 	assertBackLink(t, member25, "/record?season=2025")
 	assert.Contains(t, member25, "2 graded legs")
-	assert.Contains(t, member25, "2025 Win")
+	assert.Contains(t, member25, fmt.Sprintf(`hx-get="/record/members/%d/parts/history?season=2025"`, adaID))
 	assert.NotContains(t, member25, "2026 Win")
-	assert.NotContains(t, member25, "2025 · Week 1")
+	member25History := f.getPart(t, fmt.Sprintf("/record/members/%d/parts/history?season=2025", adaID))
+	assert.Contains(t, member25History, "2025 Win")
+	assert.NotContains(t, member25History, "2026 Win")
+	assert.NotContains(t, member25History, "2025 · Week 1")
 
 	// Versus all time combines both rounds; named season trims it.
 	versusAll := f.get(t, "/record?mode=versus")
@@ -263,14 +274,26 @@ func TestRecordBookAllTimeTwoSeasonsAllModes(t *testing.T) {
 
 	versusMemberAll := f.get(t, fmt.Sprintf("/record/members/%d?mode=versus", adaID))
 	assertBackLink(t, versusMemberAll, "/record?mode=versus")
-	assert.Contains(t, versusMemberAll, "Versus 2025")
-	assert.Contains(t, versusMemberAll, "Versus 2026")
-	assert.Contains(t, versusMemberAll, "2025 · Week 1")
-	assert.Contains(t, versusMemberAll, "2026 · Week 1")
+	assert.Contains(t, versusMemberAll, fmt.Sprintf(`hx-get="/record/members/%d/parts/history?mode=versus"`, adaID))
+	versusMemberAllHistory := f.getPart(
+		t, fmt.Sprintf("/record/members/%d/parts/history?mode=versus", adaID),
+	)
+	assert.Contains(t, versusMemberAllHistory, "Versus 2025")
+	assert.Contains(t, versusMemberAllHistory, "Versus 2026")
+	assert.Contains(t, versusMemberAllHistory, "2025 · Week 1")
+	assert.Contains(t, versusMemberAllHistory, "2026 · Week 1")
 	versusMember25 := f.get(t, fmt.Sprintf("/record/members/%d?mode=versus&season=2025", adaID))
 	assertBackLink(t, versusMember25, "/record?mode=versus&season=2025")
-	assert.Contains(t, versusMember25, "Versus 2025")
-	assert.NotContains(t, versusMember25, "Versus 2026")
+	assert.Contains(
+		t,
+		versusMember25,
+		fmt.Sprintf(`hx-get="/record/members/%d/parts/history?mode=versus&season=2025"`, adaID),
+	)
+	versusMember25History := f.getPart(
+		t, fmt.Sprintf("/record/members/%d/parts/history?mode=versus&season=2025", adaID),
+	)
+	assert.Contains(t, versusMember25History, "Versus 2025")
+	assert.NotContains(t, versusMember25History, "Versus 2026")
 
 	// Pick-Em all time combines both weekly slates.
 	pickEmAll := f.get(t, "/record?mode=pickem")
@@ -292,12 +315,24 @@ func TestRecordBookAllTimeTwoSeasonsAllModes(t *testing.T) {
 
 	pickEmMemberAll := f.get(t, fmt.Sprintf("/record/members/%d?mode=pickem", adaID))
 	assertBackLink(t, pickEmMemberAll, "/record?mode=pickem")
-	assert.Contains(t, pickEmMemberAll, "2025 · Week 1")
-	assert.Contains(t, pickEmMemberAll, "2026 · Week 1")
+	assert.Contains(t, pickEmMemberAll, fmt.Sprintf(`hx-get="/record/members/%d/parts/history?mode=pickem"`, adaID))
+	pickEmMemberAllHistory := f.getPart(
+		t, fmt.Sprintf("/record/members/%d/parts/history?mode=pickem", adaID),
+	)
+	assert.Contains(t, pickEmMemberAllHistory, "2025 · Week 1")
+	assert.Contains(t, pickEmMemberAllHistory, "2026 · Week 1")
 	pickEmMember25 := f.get(t, fmt.Sprintf("/record/members/%d?mode=pickem&season=2025", adaID))
 	assertBackLink(t, pickEmMember25, "/record?mode=pickem&season=2025")
-	assert.Contains(t, pickEmMember25, "Week 1")
-	assert.NotContains(t, pickEmMember25, "2026 · Week 1")
+	assert.Contains(
+		t,
+		pickEmMember25,
+		fmt.Sprintf(`hx-get="/record/members/%d/parts/history?mode=pickem&season=2025"`, adaID),
+	)
+	pickEmMember25History := f.getPart(
+		t, fmt.Sprintf("/record/members/%d/parts/history?mode=pickem&season=2025", adaID),
+	)
+	assert.Contains(t, pickEmMember25History, "Week 1")
+	assert.NotContains(t, pickEmMember25History, "2026 · Week 1")
 
 	// The group week snapshot link names its single season.
 	weekBody := f.get(t, fmt.Sprintf("/groups/%d/week", f.group.ID))

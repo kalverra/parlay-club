@@ -139,6 +139,22 @@ odds.
 
 _Avoid:_ solo duel, versus mode, tournament slip
 
+## Worst beat
+
+One lost slip or Versus ticket that got away, linked from the member's Record Book. Co-Op slips that peaked at 50% or
+more live Hit chance come first, highest peak first; then slips with no usable live history that missed by exactly one
+leg, most legs first. Versus uses the one-leg rule on the member's own ticket.
+
+_Avoid:_ bad beat, heartbreaker
+
+## Closest call
+
+One decided Record Book leg whose final number finished closest to its line, measured as the gap divided by that
+market's typical spread so yardage props and receptions compare. Pushes, touchdown scorer bets, free-text bets, missing
+games or lines, incomplete archived summaries, and legs whose saved result disagrees with the grading rules stay out.
+
+_Avoid:_ near miss, heartbreaker
+
 ## Sweat Autopsy
 
 A deterministic post-game breakdown of a settled Co-Op or Single-Player slip showing its peak live Hit chance (or lowest

@@ -300,6 +300,94 @@ func (s *Store) LiveProbSnapshotsForSlips(
 	return out, nil
 }
 
+// LiveProbPeakPctForSlips returns each slip's highest live combined Hit chance
+// as a whole percent, only for slips with usable whole-slip history: at least
+// two whole-slip rows and at least one live row (not SCHEDULED or a terminal
+// state). The peak ignores SCHEDULED and terminal rows, matching
+// progress.BuildSweatAutopsy. Slips without usable history are omitted.
+func (s *Store) LiveProbPeakPctForSlips(
+	ctx context.Context,
+	slipIDs []int64,
+) (map[int64]int, error) {
+	out := make(map[int64]int)
+	if len(slipIDs) == 0 {
+		return out, nil
+	}
+
+	unique := make([]int64, 0, len(slipIDs))
+	seen := make(map[int64]struct{}, len(slipIDs))
+	for _, id := range slipIDs {
+		if id <= 0 {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return out, nil
+	}
+
+	const liveStateFilter = `state NOT IN ('SCHEDULED', 'CASHED', 'BUSTED', 'PUSH', 'VOID')`
+	const chunkSize = 500
+	for start := 0; start < len(unique); start += chunkSize {
+		end := min(start+chunkSize, len(unique))
+		chunk := unique[start:end]
+		placeholders := strings.Repeat("?,", len(chunk))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+
+		query := `
+			SELECT slip_id,
+				MAX(CASE WHEN ` + liveStateFilter + ` THEN prob_bps ELSE 0 END),
+				COUNT(*),
+				SUM(CASE WHEN ` + liveStateFilter + ` THEN 1 ELSE 0 END)
+			FROM live_prob_snapshots
+			WHERE leg_id IS NULL AND slip_id IN (` + placeholders + `)
+			GROUP BY slip_id
+			HAVING COUNT(*) >= 2
+				AND SUM(CASE WHEN ` + liveStateFilter + ` THEN 1 ELSE 0 END) > 0`
+		rows, err := s.readConn().QueryContext(ctx, query, args...)
+		if err != nil {
+			return nil, fmt.Errorf("live prob peaks for slips: %w", err)
+		}
+		for rows.Next() {
+			var (
+				slipID  int64
+				peakBps int
+				total   int
+				live    int
+			)
+			if err := rows.Scan(&slipID, &peakBps, &total, &live); err != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("scan live prob peak: %w", err)
+			}
+			out[slipID] = livePeakBpsToPct(peakBps)
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("iterate live prob peaks: %w", err)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
+func livePeakBpsToPct(bps int) int {
+	if bps <= 0 {
+		return 0
+	}
+	if bps >= 10000 {
+		return 100
+	}
+	return int(math.Round(float64(bps) / 100.0))
+}
+
 func scanLiveProbSnapshot(row rowScanner) (LiveProbSnapshot, error) {
 	var (
 		snap       LiveProbSnapshot

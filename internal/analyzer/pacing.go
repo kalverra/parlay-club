@@ -41,7 +41,7 @@ func sweatPacing(legs []Leg, games map[string]Game) SweatPacing {
 		if !ok || game.Kickoff.IsZero() {
 			continue
 		}
-		label := pacingLabel(game.Kickoff)
+		label := PacingLabel(game.Kickoff)
 		i, found := index[label]
 		if !found {
 			index[label] = len(groups)
@@ -82,9 +82,9 @@ func sweatPacing(legs []Leg, games map[string]Game) SweatPacing {
 	}
 }
 
-// pacingLabel maps a kickoff to the window people recognize. It always reads
+// PacingLabel maps a kickoff to the window people recognize. It always reads
 // the clock in Eastern time, so the fall DST change does not shift a window.
-func pacingLabel(kickoff time.Time) string {
+func PacingLabel(kickoff time.Time) string {
 	eastern := kickoff.In(tz.Eastern)
 	switch eastern.Weekday() {
 	case time.Thursday:
@@ -115,7 +115,7 @@ func hasEligibleWindowOutsideEarly(games map[string]Game) bool {
 		if game.Kickoff.IsZero() {
 			continue
 		}
-		if pacingLabel(game.Kickoff) != "Early" {
+		if PacingLabel(game.Kickoff) != "Early" {
 			return true
 		}
 	}

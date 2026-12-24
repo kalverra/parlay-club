@@ -173,6 +173,8 @@ var nonScreenRoutes = map[string]string{
 	"/bets/add-sheet":                          "HTMX partial",
 	"/live/panel":                              "HTMX partial",
 	"/live/events":                             "SSE stream",
+	"/record/parts/{part}":                     "HTMX partial",
+	"/record/members/{id}/parts/{part}":        "HTMX partial",
 	"/dev/sandbox/drawer":                      "HTMX partial",
 	"/static/{path...}":                        "static asset handler",
 }

@@ -52,7 +52,7 @@
   </nav>
 
   {{if .IsVersus}}
-    <div class="ui-card p-4 space-y-3">
+    <div class="ui-card p-4 space-y-3" data-record-member-card>
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           {{template "avatar" .VersusMember.Avatar}}
@@ -71,9 +71,10 @@
           </span>
         {{end}}
       </div>
+      {{template "record-standout-lines" .Profile}}
     </div>
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-record-member-stats>
       <div class="ui-card p-3.5">
         <p class="text-xs font-medium text-ink-muted">Crowns / Cashes</p>
         <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.VersusMember.Crowns}} / {{.VersusMember.Cashes}}</p>
@@ -107,6 +108,8 @@
       </div>
     </div>
 
+    {{template "record-member-profile" .Profile}}
+
     {{if .TrendChart.Show}}
       <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="member-versus-trend">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -124,64 +127,9 @@
       </div>
     {{end}}
 
-    <div class="space-y-3" data-versus-history>
-      <div class="flex items-baseline justify-between gap-2">
-        <h2 class="text-base font-semibold">Versus history</h2>
-        <p class="text-xs text-page-muted">Newest graded matches first</p>
-      </div>
-
-      {{if not .VersusMatches}}
-        <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-          No graded Versus matches for {{.VersusMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
-        </p>
-      {{else}}
-        <div class="space-y-3">
-          {{range .VersusMatches}}
-            <a
-              href="/slips/{{.SlipID}}"
-              class="ui-card block p-3.5 space-y-3 transition hover:border-line-strong hover:bg-surface-2"
-            >
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <div class="min-w-0 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                    <span class="font-medium text-ink">{{.WeekLabel}}</span>
-                    <span aria-hidden="true">&middot;</span>
-                    <span class="truncate font-semibold text-ink">{{.SlipName}}</span>
-                    {{if gt .Rank 0}}
-                      <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink-muted">#{{.Rank}}</span>
-                    {{end}}
-                  </div>
-                  <p class="text-xs text-ink-muted">
-                    {{.RulesSummary}} &middot; {{.LegsHit}}/{{.LegsTotal}} legs hit{{if .CombinedOdds}} &middot; <span class="font-mono tabular-nums">{{.CombinedOdds}}</span>{{end}}{{if .HitOdds}} (hit <span class="font-mono tabular-nums">{{.HitOdds}}</span>){{end}}
-                  </p>
-                </div>
-
-                <span class="shrink-0 self-start rounded-full border px-2 py-0.5 text-xs font-semibold sm:self-auto {{.StatusClass}}">{{.StatusLabel}}</span>
-              </div>
-
-              {{if .Legs}}
-                <div class="space-y-1.5 border-t border-line pt-2.5">
-                  {{range .Legs}}
-                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div class="min-w-0 flex flex-wrap items-center gap-1.5">
-                        <span class="font-medium text-ink">{{.Selection}}</span>
-                        {{if .MarketLabel}}<span class="text-ink-subtle">{{.MarketLabel}}</span>{{end}}
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <span class="font-mono tabular-nums text-ink-muted">{{.Odds}}</span>
-                        <span class="rounded-full border px-1.5 py-0.5 text-[10px] font-semibold {{.ResultClass}}">{{.Result}}</span>
-                      </div>
-                    </div>
-                  {{end}}
-                </div>
-              {{end}}
-            </a>
-          {{end}}
-        </div>
-      {{end}}
-    </div>
+    {{template "record-member-closed" .}}
   {{else if .IsPickEm}}
-    <div class="ui-card p-4 space-y-3">
+    <div class="ui-card p-4 space-y-3" data-record-member-card>
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           {{template "avatar" .PickEmMember.Avatar}}
@@ -202,7 +150,7 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-record-member-stats>
       <div class="ui-card p-3.5">
         <p class="text-xs font-medium text-ink-muted">Record</p>
         <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEmMember.Record}}</p>
@@ -230,9 +178,11 @@
       <div class="ui-card p-3.5">
         <p class="text-xs font-medium text-ink-muted">Weeks</p>
         <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEmMember.WeeksPlayed}}</p>
-        <p class="mt-0.5 text-xs text-ink-subtle">Played this season</p>
+        <p class="mt-0.5 text-xs text-ink-subtle">Played {{if .Period.IsAllTime}}all time{{else}}this season{{end}}</p>
       </div>
     </div>
+
+    {{template "record-pickem-team-highlights" .PickEmTeams}}
 
     {{if .TrendChart.Show}}
       <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="member-pickem-trend">
@@ -251,219 +201,89 @@
       </div>
     {{end}}
 
-    <div class="space-y-3" data-pickem-history>
-      <div class="flex items-baseline justify-between gap-2">
-        <h2 class="text-base font-semibold">Pick-Em history</h2>
-        <p class="text-xs text-page-muted">Newest graded weeks first</p>
-      </div>
-
-      {{if not .PickEmWeeks}}
-        <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-          No graded Pick-Em picks for {{.PickEmMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
-        </p>
-      {{else}}
-        <div class="space-y-4">
-          {{range .PickEmWeeks}}
-            <div class="space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
-                <span class="font-mono text-xs tabular-nums text-ink-muted">{{.Record}} ({{.WinPct}})</span>
-              </div>
-              <div class="space-y-2">
-                {{range .Picks}}
-                  <div class="ui-card p-3 flex flex-wrap items-center justify-between gap-3">
-                    <div class="min-w-0 space-y-1">
-                      {{if .HasGame}}
-                        <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
-                          <span class="inline-flex items-center gap-1.5 {{if .PickedAway}}text-accent{{end}}">
-                            {{template "team-logo" (dict "URL" .AwayLogo "Fallback" .AwayTeam "Size" "h-5 w-5")}}
-                            <span>{{.AwayTeam}}</span>
-                            {{if .HasScore}}<span class="font-mono tabular-nums">{{.AwayScore}}</span>{{end}}
-                          </span>
-                          <span class="text-xs font-normal text-ink-subtle">@</span>
-                          <span class="inline-flex items-center gap-1.5 {{if .PickedHome}}text-accent{{end}}">
-                            {{template "team-logo" (dict "URL" .HomeLogo "Fallback" .HomeTeam "Size" "h-5 w-5")}}
-                            <span>{{.HomeTeam}}</span>
-                            {{if .HasScore}}<span class="font-mono tabular-nums">{{.HomeScore}}</span>{{end}}
-                          </span>
-                        </div>
-                        <p class="text-xs text-ink-muted">
-                          Picked <span class="font-semibold text-ink">{{.PickedTeam}}</span>
-                          {{if .KickoffLabel}}
-                            &middot; <time datetime="{{.KickoffISO}}" data-local-time>{{.KickoffLabel}}</time>
-                          {{end}}
-                        </p>
-                      {{else}}
-                        <p class="text-sm font-semibold text-ink">Picked {{.PickedTeam}}</p>
-                      {{end}}
-                    </div>
-                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{.ResultClass}}">{{.Result}}</span>
-                  </div>
-                {{end}}
-              </div>
-            </div>
-          {{end}}
-        </div>
-      {{end}}
-    </div>
+    {{template "record-member-closed" .}}
   {{else}}
-
-  <div class="ui-card p-4 space-y-3">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        {{template "avatar" .Member.Avatar}}
-        <div class="min-w-0">
-          <h1 class="truncate text-xl font-semibold text-ink">{{.Member.Name}}</h1>
-          {{if .HasGroup}}
-            <p class="text-sm text-ink-muted">
-              {{.GroupName}} &middot; {{if .Period.IsAllTime}}All time{{else}}{{.Period.Season}} season{{end}}
-            </p>
-          {{end}}
+    <div class="ui-card p-4 space-y-3" data-record-member-card>
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          {{template "avatar" .Member.Avatar}}
+          <div class="min-w-0">
+            <h1 class="truncate text-xl font-semibold text-ink">{{.Member.Name}}</h1>
+            {{if .HasGroup}}
+              <p class="text-sm text-ink-muted">
+                {{.GroupName}} &middot; {{if .Period.IsAllTime}}All time{{else}}{{.Period.Season}} season{{end}}
+              </p>
+            {{end}}
+          </div>
         </div>
-      </div>
-      {{if gt .Member.Rank 0}}
-        <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink-muted">
-          #{{.Member.Rank}}
-        </span>
-      {{end}}
-    </div>
-
-    {{if .Member.Tags}}
-      <div class="flex flex-wrap gap-1.5 border-t border-line pt-3">
-        {{range .Member.Tags}}
-          <button
-            data-track="open-tag-explain"
-            type="button"
-            data-tag-explain
-            data-tag-label="{{.Label}}"
-            data-tag-tone="{{.Tone}}"
-            data-tag-rule="{{.Rule}}"
-            data-tag-explanation="{{.Explanation}}"
-            class="ui-stamp cursor-pointer text-[11px] {{if .IsPraise}}bg-positive-soft text-positive-ink{{else}}bg-danger-soft text-danger-ink{{end}}"
-          >{{.Label}}</button>
+        {{if gt .Member.Rank 0}}
+          <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink-muted">
+            #{{.Member.Rank}}
+          </span>
         {{end}}
       </div>
-    {{end}}
-  </div>
 
-  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-    <div class="ui-card p-3.5">
-      <p class="text-xs font-medium text-ink-muted">Legs</p>
-      <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.Member.LegsRecord}}</p>
-      <p class="mt-0.5 text-xs text-ink-subtle">
-        {{.Member.TotalLegs}} graded leg{{if ne .Member.TotalLegs 1}}s{{end}}
-      </p>
+      {{template "record-member-graded" .}}
+
+      {{template "record-standout-lines" .Profile}}
     </div>
 
-    <div class="ui-card p-3.5">
-      <p class="text-xs font-medium text-ink-muted">Hit %</p>
-      <p class="mt-1 font-mono text-xl font-semibold tabular-nums {{if .Member.Qualified}}text-ink{{else}}text-ink-muted{{end}}">
-        {{.Member.HitPct}}
-      </p>
-      <p class="mt-0.5 text-xs text-ink-subtle">
-        {{if .Member.ImpliedLift}}{{.Member.ImpliedLift}} vs odds{{else}}6+ decided to qualify{{end}}
-      </p>
-    </div>
-
-    <div class="ui-card p-3.5">
-      <p class="text-xs font-medium text-ink-muted">Avg odds</p>
-      <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.Member.AvgLegOdds}}</p>
-      <p class="mt-0.5 text-xs text-ink-subtle">Across priced legs</p>
-    </div>
-
-    <div class="ui-card p-3.5">
-      <p class="text-xs font-medium text-ink-muted">Dollar P/L</p>
-      <p class="mt-1 font-mono text-xl font-semibold tabular-nums {{if .Member.DollarPositive}}text-positive-ink{{else if .Member.DollarNegative}}text-danger-ink{{else}}text-ink{{end}}">
-        {{.Member.DollarPL}}
-      </p>
-      <p class="mt-0.5 text-xs text-ink-subtle">
-        {{.Member.WagerCount}} logged wager{{if ne .Member.WagerCount 1}}s{{end}}
-      </p>
-    </div>
-  </div>
-
-  {{if .TrendChart.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="member-coop-trend">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <div class="space-y-0.5">
-          <h2 class="text-sm font-semibold text-ink">Leg Units P/L</h2>
-          <p class="text-xs text-ink-muted">Cumulative flat-unit P/L across decided legs</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
-          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>Won</span>
-          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>Lost</span>
-        </div>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" data-record-member-stats>
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Legs</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.Member.LegsRecord}}</p>
+        <p class="mt-0.5 text-xs text-ink-subtle">
+          {{.Member.TotalLegs}} graded leg{{if ne .Member.TotalLegs 1}}s{{end}}
+        </p>
       </div>
-      {{template "record-curve-svg" .TrendChart}}
-      <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Hit %</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums {{if .Member.Qualified}}text-ink{{else}}text-ink-muted{{end}}">
+          {{.Member.HitPct}}
+        </p>
+        <p class="mt-0.5 text-xs text-ink-subtle">
+          {{if .Member.ImpliedLift}}{{.Member.ImpliedLift}} vs odds{{else}}6+ decided to qualify{{end}}
+        </p>
+      </div>
+
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Avg odds</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.Member.AvgLegOdds}}</p>
+        <p class="mt-0.5 text-xs text-ink-subtle">Across priced legs</p>
+      </div>
+
+      <div class="ui-card p-3.5">
+        <p class="text-xs font-medium text-ink-muted">Dollar P/L</p>
+        <p class="mt-1 font-mono text-xl font-semibold tabular-nums {{if .Member.DollarPositive}}text-positive-ink{{else if .Member.DollarNegative}}text-danger-ink{{else}}text-ink{{end}}">
+          {{.Member.DollarPL}}
+        </p>
+        <p class="mt-0.5 text-xs text-ink-subtle">
+          {{.Member.WagerCount}} logged wager{{if ne .Member.WagerCount 1}}s{{end}}
+        </p>
+      </div>
     </div>
-  {{end}}
 
-  <div class="space-y-3">
-    <div class="flex items-baseline justify-between gap-2">
-      <h2 class="text-base font-semibold">Bet history</h2>
-      <p class="text-xs text-page-muted">Newest graded slips first</p>
-    </div>
+    {{template "record-member-profile" .Profile}}
 
-    {{if not .Bets}}
-      <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-        No graded legs for {{.Member.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
-      </p>
-    {{else}}
-      <div class="space-y-2.5">
-        {{range .Bets}}
-          <a
-            href="/slips/{{.SlipID}}"
-            class="ui-card block p-3.5 transition hover:border-line-strong hover:bg-surface-2"
-          >
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <div class="min-w-0 space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                  <span class="font-medium text-ink">{{.WeekLabel}}</span>
-                  <span aria-hidden="true">&middot;</span>
-                  <span class="truncate">{{.SlipName}}</span>
-                  <span class="rounded-full border px-1.5 py-0.5 text-[10px] font-semibold {{.SlipResultClass}}">Slip {{.SlipResult}}</span>
-                  {{if .SlipGrade}}
-                    <span class="rounded-full border px-1.5 py-0.5 text-[10px] font-semibold {{.SlipGradeClass}}">Parlay {{.SlipGrade}}</span>
-                  {{end}}
-                  {{if .SlipProcessOutcome.Has}}
-                    <span
-                      class="ui-stamp text-[10px] {{.SlipProcessOutcome.Class}}"
-                      data-process-outcome="{{.SlipProcessOutcome.Key}}"
-                      title="{{.SlipProcessOutcome.Summary}}"
-                    >{{.SlipProcessOutcome.Label}}</span>
-                  {{end}}
-                </div>
-                <p class="text-sm font-semibold text-ink">{{.Selection}}</p>
-                <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                  {{if .MarketLabel}}
-                    <span>{{.MarketLabel}}</span>
-                  {{end}}
-                  {{if .NetVotesText}}
-                    <span class="rounded-full border px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums {{if .NetVotesPositive}}border-positive bg-positive-soft text-positive-ink{{else}}border-danger bg-danger-soft text-danger-ink{{end}}">
-                      {{.NetVotesText}} votes
-                    </span>
-                  {{end}}
-                </div>
-              </div>
-
-              <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-                <span class="font-mono text-sm font-semibold tabular-nums text-ink">{{.Odds}}</span>
-                {{if .Grade}}
-                  <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">{{.Grade}}</span>
-                {{end}}
-                {{if .SoleKiller}}
-                  <span class="ui-stamp bg-danger-soft text-danger-ink text-[11px]">Sole killer</span>
-                {{end}}
-                <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.ResultClass}}">{{.Result}}</span>
-              </div>
-            </div>
-          </a>
-        {{end}}
+    {{if .TrendChart.Show}}
+      <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="member-coop-trend">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div class="space-y-0.5">
+            <h2 class="text-sm font-semibold text-ink">Leg Units P/L</h2>
+            <p class="text-xs text-ink-muted">Cumulative flat-unit P/L across decided legs</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>Won</span>
+            <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>Lost</span>
+          </div>
+        </div>
+        {{template "record-curve-svg" .TrendChart}}
+        <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
       </div>
     {{end}}
-  </div>
 
+    {{template "record-member-closed" .}}
   {{end}}
 
   {{template "tag-explain-dialog"}}

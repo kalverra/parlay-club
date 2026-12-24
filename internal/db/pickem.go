@@ -208,15 +208,6 @@ func (s *Store) PickEmPicksForGroupPeriod(
 	return out, nil
 }
 
-// PickEmPicksForGroupSeason returns every Pick-Em pick in groupID for season.
-func (s *Store) PickEmPicksForGroupSeason(
-	ctx context.Context,
-	groupID int64,
-	season int,
-) ([]SeasonPickEmPick, error) {
-	return s.PickEmPicksForGroupPeriod(ctx, groupID, Period{Season: season})
-}
-
 // PickEmSeasonsForGroup returns every NFL season that has at least one Pick-Em
 // pick in groupID, newest first.
 func (s *Store) PickEmSeasonsForGroup(ctx context.Context, groupID int64) ([]int, error) {

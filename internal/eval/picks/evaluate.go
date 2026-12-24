@@ -306,7 +306,7 @@ func loadBacktestIndex(ctx context.Context, store *db.Store, picks []Pick) (*bac
 			)
 			preGame := replay.BuildBasePreKickoffGame(g)
 			replay.AttachPreKickoffOddsSignals(&preGame, g, preKickoffOdds)
-			box := loadArchivedBoxScore(ctx, store, g.ID)
+			box := replay.LoadArchivedBoxScore(ctx, store, g.ID)
 			rawGames = append(rawGames, rawWeekGame{
 				wk:      wk,
 				game:    g,
@@ -358,22 +358,6 @@ func loadBacktestIndex(ctx context.Context, store *db.Store, picks []Pick) (*bac
 	}
 
 	return idx, nil
-}
-
-func loadArchivedBoxScore(ctx context.Context, store *db.Store, gameID string) *espn.BoxScore {
-	resp, ok, err := store.LatestAPIResponse(ctx, db.ArchiveSummaryKey(gameID))
-	if err != nil || !ok {
-		return nil
-	}
-	body, err := store.APIResponseBody(ctx, resp.BodySHA256)
-	if err != nil {
-		return nil
-	}
-	box, err := espn.ParseBoxScoreJSON(body)
-	if err != nil {
-		return nil
-	}
-	return &box
 }
 
 type slateGroupKey struct {

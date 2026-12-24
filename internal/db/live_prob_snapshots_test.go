@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/progress"
 )
 
 type liveProbFixture struct {
@@ -357,6 +359,86 @@ func TestRecordLiveProbSnapshotsEventNotePersistence(t *testing.T) {
 		f.slip.ID,
 	).Scan(&nullCount))
 	assert.Equal(t, 3, nullCount)
+}
+
+func TestLiveProbPeakPctForSlipsMatchesSweatAutopsy(t *testing.T) {
+	t.Parallel()
+
+	store, database := openTestStore(t)
+	ctx := t.Context()
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+
+	makeLostSlip := func(name string) (db.Slip, []db.Leg) {
+		slip := createTestSlip(t, store, group, week, name, 1, ada)
+		leg, err := store.CreateLeg(ctx, db.Leg{
+			SlipID: slip.ID, UserID: ada.ID, MarketType: "ML", Selection: "BUF ML", Odds: -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, store.SetLegResult(ctx, leg.ID, parlay.Lost, "Grader"))
+		require.NoError(t, store.SetSlipGrade(ctx, slip.ID, parlay.Lost, db.SlipGraded))
+		slip, err = store.SlipByID(ctx, slip.ID)
+		require.NoError(t, err)
+		return slip, []db.Leg{leg}
+	}
+	insertSnapshot := func(slipID int64, legID *int64, at time.Time, bps int, state string) {
+		_, err := database.ExecContext(ctx, `
+			INSERT INTO live_prob_snapshots (
+				slip_id, leg_id, recorded_at, prob_bps, state, clock_label, event_note
+			) VALUES (?, ?, ?, ?, ?, '', NULL)`,
+			slipID, legID, at.UTC().Format(time.RFC3339), bps, state,
+		)
+		require.NoError(t, err)
+	}
+
+	base := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+	usable, usableLegs := makeLostSlip("Usable live history")
+	legID := usableLegs[0].ID
+	insertSnapshot(usable.ID, nil, base, 4000, "SCHEDULED")
+	insertSnapshot(usable.ID, nil, base.Add(10*time.Minute), 8246, "LIVE")
+	insertSnapshot(usable.ID, nil, base.Add(3*time.Hour), 0, "BUSTED")
+	insertSnapshot(usable.ID, &legID, base.Add(10*time.Minute), 9900, "LIVE")
+
+	scheduledOnly, _ := makeLostSlip("Scheduled only")
+	insertSnapshot(scheduledOnly.ID, nil, base, 5500, "SCHEDULED")
+	insertSnapshot(scheduledOnly.ID, nil, base.Add(time.Minute), 6000, "SCHEDULED")
+
+	terminalOnly, _ := makeLostSlip("Terminal only")
+	insertSnapshot(terminalOnly.ID, nil, base, 4500, "SCHEDULED")
+	insertSnapshot(terminalOnly.ID, nil, base.Add(time.Hour), 0, "BUSTED")
+
+	oneLive, _ := makeLostSlip("One live row")
+	insertSnapshot(oneLive.ID, nil, base, 7000, "LIVE")
+
+	slips := []struct {
+		slip db.Slip
+		legs []db.Leg
+	}{
+		{usable, usableLegs},
+		{scheduledOnly, nil},
+		{terminalOnly, nil},
+		{oneLive, nil},
+	}
+	ids := make([]int64, 0, len(slips))
+	for _, item := range slips {
+		ids = append(ids, item.slip.ID)
+	}
+	peaks, err := store.LiveProbPeakPctForSlips(ctx, ids)
+	require.NoError(t, err)
+
+	names := map[int64]string{ada.ID: ada.Name}
+	for _, item := range slips {
+		snaps, snapErr := store.LiveProbSnapshotsForSlip(ctx, item.slip.ID)
+		require.NoError(t, snapErr)
+		autopsy := progress.BuildSweatAutopsy(item.slip, item.legs, names, snaps)
+		peak, ok := peaks[item.slip.ID]
+		assert.Equal(t, autopsy.HasSnapshots, ok, item.slip.Name)
+		if autopsy.HasSnapshots {
+			assert.Equal(t, autopsy.ExtremePct, peak, item.slip.Name)
+		}
+	}
+	assert.Equal(t, 82, peaks[usable.ID])
 }
 
 func TestLiveProbSnapshotsForSlipsBatchingAndOrdering(t *testing.T) {

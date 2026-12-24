@@ -367,26 +367,35 @@ func TestRecordMemberHistoryScopingAndRendering(t *testing.T) {
 	assert.Contains(t, body, "3 graded legs")
 	assert.Contains(t, body, `data-tag-label="Parlay Terrorist"`)
 	assert.Contains(t, body, `<dialog id="tag-explain-dialog" class="leg-sheet"`)
-	assert.Contains(t, body, "Sole killer")
-	assert.Contains(t, body, "-1 votes")
-	assert.Contains(t, body, "Pass Yds")
-	assert.Contains(t, body, "+120")
-	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, slip1.ID))
-	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, slip2.ID))
-	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, slip3.ID))
+	assert.Contains(t, body, `data-record-section="history"`)
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/record/members/%d/parts/history?season=2025"`, bob.ID))
 	assert.Contains(t, body, `data-record-chart="member-coop-trend"`)
 	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slip1.ID))
 	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slip2.ID))
 	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slip3.ID))
+	assert.NotContains(t, body, "Bet history")
 	assert.NotContains(t, body, `data-record-chart="member-versus-trend"`)
 	assert.NotContains(t, body, `data-record-chart="member-pickem-trend"`)
 	assert.NotContains(t, body, "Secret Slip")
 	assert.NotContains(t, body, "KC -3.5")
 
+	historyBody := html.UnescapeString(
+		getRecordPart(
+			t, f, fmt.Sprintf("/record/members/%d/parts/history?season=2025", bob.ID),
+		).Body.String(),
+	)
+	assert.Contains(t, historyBody, "Sole killer")
+	assert.Contains(t, historyBody, "-1 votes")
+	assert.Contains(t, historyBody, "Pass Yds")
+	assert.Contains(t, historyBody, "+120")
+	assert.Contains(t, historyBody, fmt.Sprintf(`href="/slips/%d"`, slip1.ID))
+	assert.Contains(t, historyBody, fmt.Sprintf(`href="/slips/%d"`, slip2.ID))
+	assert.Contains(t, historyBody, fmt.Sprintf(`href="/slips/%d"`, slip3.ID))
+
 	// Verify newest-first ordering inside the bet history list: Wild Card (slip3) -> Week 2 (slip2) -> Week 1 (slip1).
-	listStart := strings.Index(body, "Bet history")
+	listStart := strings.Index(historyBody, `id="record-history-list"`)
 	require.Positive(t, listStart)
-	listBody := body[listStart:]
+	listBody := historyBody[listStart:]
 	idx3 := strings.Index(listBody, "Over 47.5")
 	idx2 := strings.Index(listBody, "Josh Allen Over 255.5")
 	idx1 := strings.Index(listBody, "BUF ML")
@@ -539,7 +548,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, donationBody, "Shaky build, and it didn't land.")
 	assert.Contains(t, donationBody, "badge-lost")
 
-	// /record renders the Graded slips section with Parlay letters and Process vs. Outcome stamps.
+	// /record keeps the grade report and slip history closed until opened.
 	recRec := httptest.NewRecorder()
 	f.handler.ServeHTTP(
 		recRec,
@@ -547,33 +556,42 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, recRec.Code)
 	recBody := html.UnescapeString(recRec.Body.String())
-	assert.Contains(t, recBody, "Graded slips")
-	assert.Contains(t, recBody, "Chalk Tough Beat")
-	assert.Contains(t, recBody, "Same Game Conflict")
-	assert.Contains(t, recBody, `data-process-outcome="tough_beat"`)
-	assert.Contains(t, recBody, `data-process-outcome="book_donation"`)
-	assert.Contains(t, recBody, "Tough Beat")
-	assert.Contains(t, recBody, "Good build, didn't land. That's variance.")
-	assert.Contains(t, recBody, "Book Donation")
-	assert.Contains(t, recBody, "Shaky build, and it didn't land.")
+	assert.Contains(t, recBody, `data-record-section="report"`)
+	assert.Contains(t, recBody, `data-record-section="history"`)
+	assert.Contains(t, recBody, `hx-get="/record/parts/report?season=2025"`)
+	assert.Contains(t, recBody, `hx-get="/record/parts/history?season=2025"`)
+	assert.NotContains(t, recBody, `data-transparency-section`)
+	assert.NotContains(t, recBody, `data-match-log-row`)
 
-	// "How the grades held up" transparency section renders with low-sample note and all 4 rollups.
-	assert.Contains(t, recBody, "How the grades held up")
-	assert.Contains(t, recBody, `data-transparency-section`)
-	assert.Contains(t, recBody, `data-transparency-low-sample`)
-	assert.Contains(t, recBody, "Small sample so far (2 graded slips, 3 decided legs)")
-	assert.Contains(t, recBody, "By Parlay grade")
-	assert.Contains(t, recBody, "By Price tag")
-	assert.Contains(t, recBody, "Hit-chance calibration")
-	assert.Contains(t, recBody, "Construction checks")
-	assert.Contains(t, recBody, "With Red warnings")
-	assert.Contains(t, recBody, "Clean builds")
-	assert.Contains(t, recBody, "With Green stacks")
-	assert.Contains(t, recBody, "45–65%")
-	assert.Contains(t, recBody, "<25%")
-	assert.Contains(t, recBody, "This group")
-	assert.Contains(t, recBody, `href="/docs/market-eval?from=/record"`)
-	assert.Contains(t, recBody, "See how the math held up across the NFL")
+	// The history part renders the graded slip list with Parlay letters and Process vs. Outcome stamps.
+	historyBody := html.UnescapeString(getRecordPart(t, f, "/record/parts/history?season=2025").Body.String())
+	assert.Contains(t, historyBody, `data-record-history="coop"`)
+	assert.Contains(t, historyBody, "Chalk Tough Beat")
+	assert.Contains(t, historyBody, "Same Game Conflict")
+	assert.Contains(t, historyBody, `data-process-outcome="tough_beat"`)
+	assert.Contains(t, historyBody, `data-process-outcome="book_donation"`)
+	assert.Contains(t, historyBody, "Tough Beat")
+	assert.Contains(t, historyBody, "Good build, didn't land. That's variance.")
+	assert.Contains(t, historyBody, "Book Donation")
+	assert.Contains(t, historyBody, "Shaky build, and it didn't land.")
+
+	// The report part renders the grade report low-sample note and all 4 rollups.
+	reportPartBody := html.UnescapeString(getRecordPart(t, f, "/record/parts/report?season=2025").Body.String())
+	assert.Contains(t, reportPartBody, `data-transparency-section`)
+	assert.Contains(t, reportPartBody, `data-transparency-low-sample`)
+	assert.Contains(t, reportPartBody, "Small sample so far (2 graded slips, 3 decided legs)")
+	assert.Contains(t, reportPartBody, "By Parlay grade")
+	assert.Contains(t, reportPartBody, "By Price tag")
+	assert.Contains(t, reportPartBody, "Hit-chance calibration")
+	assert.Contains(t, reportPartBody, "Construction checks")
+	assert.Contains(t, reportPartBody, "With Red warnings")
+	assert.Contains(t, reportPartBody, "Clean builds")
+	assert.Contains(t, reportPartBody, "With Green stacks")
+	assert.Contains(t, reportPartBody, "45–65%")
+	assert.Contains(t, reportPartBody, "<25%")
+	assert.Contains(t, reportPartBody, "This group")
+	assert.Contains(t, reportPartBody, `href="/docs/market-eval?from=/record"`)
+	assert.Contains(t, reportPartBody, "See how the math held up across the NFL")
 
 	// /record/members/{id} renders Parlay letters and Process vs. Outcome stamps on the member's bet cards.
 	memRec := httptest.NewRecorder()
@@ -584,14 +602,21 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, memRec.Code)
 	memBody := html.UnescapeString(memRec.Body.String())
-	assert.Contains(t, memBody, "Chalk Tough Beat")
-	assert.Contains(t, memBody, "Same Game Conflict")
-	assert.Contains(t, memBody, `data-process-outcome="tough_beat"`)
-	assert.Contains(t, memBody, `data-process-outcome="book_donation"`)
-	assert.Contains(t, memBody, "Tough Beat")
-	assert.Contains(t, memBody, "Good build, didn't land. That's variance.")
-	assert.Contains(t, memBody, "Book Donation")
-	assert.Contains(t, memBody, "Shaky build, and it didn't land.")
+	assert.Contains(t, memBody, `data-record-section="history"`)
+	assert.Contains(t, memBody, fmt.Sprintf(`hx-get="/record/members/%d/parts/history?season=2025"`, f.user.ID))
+	memHistory := html.UnescapeString(
+		getRecordPart(
+			t, f, fmt.Sprintf("/record/members/%d/parts/history?season=2025", f.user.ID),
+		).Body.String(),
+	)
+	assert.Contains(t, memHistory, "Chalk Tough Beat")
+	assert.Contains(t, memHistory, "Same Game Conflict")
+	assert.Contains(t, memHistory, `data-process-outcome="tough_beat"`)
+	assert.Contains(t, memHistory, `data-process-outcome="book_donation"`)
+	assert.Contains(t, memHistory, "Tough Beat")
+	assert.Contains(t, memHistory, "Good build, didn't land. That's variance.")
+	assert.Contains(t, memHistory, "Book Donation")
+	assert.Contains(t, memHistory, "Shaky build, and it didn't land.")
 }
 
 func TestRecordBookDollarPLWithAndWithoutProtectionFee(t *testing.T) {
@@ -843,22 +868,28 @@ func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
 	require.Equal(t, http.StatusOK, pickEmRec.Code)
 	pickEmBody := html.UnescapeString(pickEmRec.Body.String())
 	assert.Contains(t, pickEmBody, "data-pickem-leaderboard")
-	assert.Contains(t, pickEmBody, "data-pickem-weekly")
 	assert.Contains(t, pickEmBody, "8-2-2")
 	assert.Contains(t, pickEmBody, "12 graded picks")
 	assert.Contains(t, pickEmBody, "80.0%")
 	assert.Contains(t, pickEmBody, "5-0-1")
 	assert.Contains(t, pickEmBody, "3-2-1")
-	assert.Contains(t, pickEmBody, "Week 2")
-	assert.Contains(t, pickEmBody, "Week 1")
 	assert.Contains(t, pickEmBody, fmt.Sprintf(`href="/record/members/%d?mode=pickem&season=2025"`, f.user.ID))
 	assert.Contains(t, pickEmBody, `data-record-chart="pickem-trend"`)
 	assert.Contains(t, pickEmBody, `viewBox="0 0 320 124"`)
 	assert.Contains(t, pickEmBody, `>50%</text>`)
+	assert.Contains(t, pickEmBody, `hx-get="/record/parts/history?mode=pickem&season=2025"`)
+	assert.NotContains(t, pickEmBody, "data-pickem-weekly")
 	assert.NotContains(t, pickEmBody, `data-record-chart="units-curve"`)
 	assert.NotContains(t, pickEmBody, `data-record-chart="versus-trend"`)
 	assert.NotContains(t, pickEmBody, "Parlay Week 1")
 	assert.NotContains(t, pickEmBody, "Units P/L")
+	pickEmHistory := html.UnescapeString(
+		getRecordPart(t, f, "/record/parts/history?mode=pickem&season=2025").Body.String(),
+	)
+	assert.Contains(t, pickEmHistory, "data-pickem-weekly")
+	assert.Contains(t, pickEmHistory, "Week 2")
+	assert.Contains(t, pickEmHistory, "Week 1")
+	assert.NotContains(t, pickEmHistory, "Parlay Week 1")
 	assert.Empty(t, spy.calls, "Pick-Em Record Book must not trigger metered odds calls")
 
 	// 3. Member Pick-Em history page renders member's graded picks and scores.
@@ -868,17 +899,29 @@ func TestRecordBookPickEmToggleAndParlayIsolation(t *testing.T) {
 	require.Equal(t, http.StatusOK, memRec.Code)
 	memBody := html.UnescapeString(memRec.Body.String())
 	assertBackLink(t, memBody, "/record?mode=pickem&season=2025")
-	assert.Contains(t, memBody, `data-pickem-history`)
 	assert.Contains(t, memBody, `href="/record?mode=pickem&season=2025"`)
 	assert.Contains(t, memBody, "5-0-1")
-	assert.Contains(t, memBody, "Picked")
-	assert.Contains(t, memBody, "BUF")
-	assert.Contains(t, memBody, "WON")
-	assert.Contains(t, memBody, "PUSH")
+	assert.Contains(t, memBody, `data-record-section="history"`)
+	assert.Contains(
+		t,
+		memBody,
+		fmt.Sprintf(`hx-get="/record/members/%d/parts/history?mode=pickem&season=2025"`, f.user.ID),
+	)
 	assert.Contains(t, memBody, `data-record-chart="member-pickem-trend"`)
 	assert.Contains(t, memBody, `>50%</text>`)
+	assert.NotContains(t, memBody, `data-pickem-history`)
 	assert.NotContains(t, memBody, `data-record-chart="member-coop-trend"`)
 	assert.NotContains(t, memBody, `data-record-chart="member-versus-trend"`)
+	memHistory := html.UnescapeString(
+		getRecordPart(
+			t, f, fmt.Sprintf("/record/members/%d/parts/history?mode=pickem&season=2025", f.user.ID),
+		).Body.String(),
+	)
+	assert.Contains(t, memHistory, `data-pickem-history`)
+	assert.Contains(t, memHistory, "Picked")
+	assert.Contains(t, memHistory, "BUF")
+	assert.Contains(t, memHistory, "WON")
+	assert.Contains(t, memHistory, "PUSH")
 	assert.Empty(t, spy.calls)
 
 	// 4. Non-member returns 404.
@@ -1049,14 +1092,9 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	vBody := html.UnescapeString(vRec.Body.String())
 	assert.Contains(t, vBody, "data-versus-summary")
 	assert.Contains(t, vBody, "data-versus-leaderboard")
-	assert.Contains(t, vBody, "data-versus-slips")
 	assert.Contains(t, vBody, "Group beat House")
 	assert.Contains(t, vBody, "The House wins")
 	assert.Contains(t, vBody, "Total cashers")
-	assert.Contains(t, vBody, "Versus Duel 1")
-	assert.Contains(t, vBody, "Versus Duel 2")
-	assert.Contains(t, vBody, "Winner: The House")
-	assert.Contains(t, vBody, "Winner: "+f.user.Name)
 	assert.Contains(t, vBody, "+$30.00")
 	assert.Contains(t, vBody, "+2.00u")
 	assert.Contains(t, vBody, fmt.Sprintf(`href="/record/members/%d?mode=versus&season=2025"`, f.user.ID))
@@ -1064,15 +1102,25 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	assert.Contains(t, vBody, `viewBox="0 0 320 124"`)
 	assert.Contains(t, vBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip1.ID))
 	assert.Contains(t, vBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip2.ID))
+	assert.Contains(t, vBody, `hx-get="/record/parts/history?mode=versus&season=2025"`)
+	assert.NotContains(t, vBody, "data-versus-slips")
 	assert.NotContains(t, vBody, `data-record-chart="units-curve"`)
 	assert.NotContains(t, vBody, `data-record-chart="pickem-trend"`)
 	assert.NotContains(t, vBody, "Co-Op Week 1")
 	assert.NotContains(t, vBody, "PHI ML")
 
-	// Newest graded match appears first inside the slip list.
-	slipsStart := strings.Index(vBody, "data-versus-slips")
+	// The history part renders the newest-first Versus slip list.
+	vHistory := html.UnescapeString(
+		getRecordPart(t, f, "/record/parts/history?mode=versus&season=2025").Body.String(),
+	)
+	assert.Contains(t, vHistory, "data-versus-slips")
+	assert.Contains(t, vHistory, "Versus Duel 1")
+	assert.Contains(t, vHistory, "Versus Duel 2")
+	assert.Contains(t, vHistory, "Winner: The House")
+	assert.Contains(t, vHistory, "Winner: "+f.user.Name)
+	slipsStart := strings.Index(vHistory, "data-versus-slips")
 	require.Positive(t, slipsStart)
-	slipsBody := vBody[slipsStart:]
+	slipsBody := vHistory[slipsStart:]
 	idx2 := strings.Index(slipsBody, "Versus Duel 2")
 	idx1 := strings.Index(slipsBody, "Versus Duel 1")
 	require.Positive(t, idx2)
@@ -1086,19 +1134,32 @@ func TestRecordBookVersusToggleIsolationAndMemberHistory(t *testing.T) {
 	require.Equal(t, http.StatusOK, memRec.Code)
 	memBody := html.UnescapeString(memRec.Body.String())
 	assertBackLink(t, memBody, "/record?mode=versus&season=2025")
-	assert.Contains(t, memBody, `data-versus-history`)
 	assert.Contains(t, memBody, `href="/record?mode=versus&season=2025"`)
-	assert.Contains(t, memBody, "Beat The House")
-	assert.Contains(t, memBody, "Lost to House")
-	assert.Contains(t, memBody, "BUF ML")
-	assert.Contains(t, memBody, "SF ML")
 	assert.Contains(t, memBody, "+$30.00")
+	assert.Contains(t, memBody, `data-record-section="history"`)
+	assert.Contains(
+		t,
+		memBody,
+		fmt.Sprintf(`hx-get="/record/members/%d/parts/history?mode=versus&season=2025"`, f.user.ID),
+	)
 	assert.Contains(t, memBody, `data-record-chart="member-versus-trend"`)
 	assert.Contains(t, memBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip1.ID))
 	assert.Contains(t, memBody, fmt.Sprintf(`data-href="/slips/%d"`, vSlip2.ID))
+	assert.NotContains(t, memBody, `data-versus-history`)
 	assert.NotContains(t, memBody, `data-record-chart="member-coop-trend"`)
 	assert.NotContains(t, memBody, `data-record-chart="member-pickem-trend"`)
 	assert.NotContains(t, memBody, "PHI ML")
+	memHistory := html.UnescapeString(
+		getRecordPart(
+			t, f, fmt.Sprintf("/record/members/%d/parts/history?mode=versus&season=2025", f.user.ID),
+		).Body.String(),
+	)
+	assert.Contains(t, memHistory, `data-versus-history`)
+	assert.Contains(t, memHistory, "Beat The House")
+	assert.Contains(t, memHistory, "Lost to House")
+	assert.Contains(t, memHistory, "BUF ML")
+	assert.Contains(t, memHistory, "SF ML")
+	assert.NotContains(t, memHistory, "PHI ML")
 
 	// 4. Non-member returns 404 on Versus member history.
 	outsiderRec := httptest.NewRecorder()
@@ -1261,6 +1322,7 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 	require.NoError(t, f.store.SetSlipGrade(ctx, slipLow.ID, parlay.Won, db.SlipGraded))
 
 	// 1. Populated season renders all three inline SVG charts with drill-down links.
+	f.warmRecordGrades(t, 2025)
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/record?season=2025", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -1268,11 +1330,9 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 
 	assert.Contains(t, body, `data-record-chart="units-curve"`)
 	assert.Contains(t, body, `data-record-chart="skill-chalk"`)
-	assert.Contains(t, body, `data-record-chart="process-matrix"`)
 	assert.Contains(t, body, `data-chart-point`)
 	assert.Contains(t, body, `data-chart-popover`)
 	assert.Contains(t, body, `viewBox="0 0 320 124"`)
-	assert.Contains(t, body, `viewBox="0 0 320 160"`)
 	assert.Contains(t, body, `viewBox="0 0 320 168"`)
 	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slipWin.ID))
 	assert.Contains(t, body, fmt.Sprintf(`data-href="/slips/%d"`, slipLoss.ID))
@@ -1280,6 +1340,10 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`data-href="/record/members/%d?season=2025"`, bob.ID))
 	assert.Contains(t, body, "Beating Vegas")
 	assert.Contains(t, body, "Donating")
+
+	reportBody := html.UnescapeString(getRecordPart(t, f, "/record/parts/report?season=2025").Body.String())
+	assert.Contains(t, reportBody, `data-record-chart="process-matrix"`)
+	assert.Contains(t, reportBody, `viewBox="0 0 320 160"`)
 
 	// 2. Low-sample season hides all three charts cleanly with no empty chart boxes.
 	recLow := httptest.NewRecorder()
@@ -1292,6 +1356,8 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 	assert.NotContains(t, bodyLow, `data-record-chart="skill-chalk"`)
 	assert.NotContains(t, bodyLow, `data-record-chart="process-matrix"`)
 	assert.NotContains(t, bodyLow, `data-chart-popover`)
+	reportLow := html.UnescapeString(getRecordPart(t, f, "/record/parts/report?season=2024").Body.String())
+	assert.NotContains(t, reportLow, `data-record-chart="process-matrix"`)
 }
 
 func TestRecordAndWeekMatchLogEmblemsAndOutcomeStamps(t *testing.T) {
@@ -1422,17 +1488,22 @@ func TestRecordAndWeekMatchLogEmblemsAndOutcomeStamps(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, recRec.Code)
 	recBody := html.UnescapeString(recRec.Body.String())
-	assert.Contains(t, recBody, `data-match-log="coop"`)
-	assert.Contains(t, recBody, `data-match-log-row`)
-	assert.Contains(t, recBody, `data-mode="coop"`)
-	assert.Contains(t, recBody, `data-mode="single_player"`)
-	assert.Contains(t, recBody, `>CO</span>`)
-	assert.Contains(t, recBody, `>1P</span>`)
-	assert.Contains(t, recBody, `data-outcome-stamp`)
-	assert.Contains(t, recBody, "WON")
-	assert.Contains(t, recBody, "LOST")
-	assert.Contains(t, recBody, "Team Ticket")
-	assert.Contains(t, recBody, "Solo Flyer")
+	assert.Contains(t, recBody, `hx-get="/record/parts/history?season=2026"`)
+	assert.NotContains(t, recBody, `data-match-log="coop"`)
+	recHistory := html.UnescapeString(
+		getRecordPartFromHandler(t, f.handler, "/record/parts/history?season=2026").Body.String(),
+	)
+	assert.Contains(t, recHistory, `data-match-log="coop"`)
+	assert.Contains(t, recHistory, `data-match-log-row`)
+	assert.Contains(t, recHistory, `data-mode="coop"`)
+	assert.Contains(t, recHistory, `data-mode="single_player"`)
+	assert.Contains(t, recHistory, `>CO</span>`)
+	assert.Contains(t, recHistory, `>1P</span>`)
+	assert.Contains(t, recHistory, `data-outcome-stamp`)
+	assert.Contains(t, recHistory, "WON")
+	assert.Contains(t, recHistory, "LOST")
+	assert.Contains(t, recHistory, "Team Ticket")
+	assert.Contains(t, recHistory, "Solo Flyer")
 
 	versusRec := httptest.NewRecorder()
 	f.handler.ServeHTTP(
@@ -1441,16 +1512,21 @@ func TestRecordAndWeekMatchLogEmblemsAndOutcomeStamps(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, versusRec.Code)
 	versusBody := html.UnescapeString(versusRec.Body.String())
-	assert.Contains(t, versusBody, `data-match-log="versus"`)
-	assert.Contains(t, versusBody, `data-match-log-row`)
-	assert.Contains(t, versusBody, `data-mode="versus"`)
-	assert.Contains(t, versusBody, `>VS</span>`)
-	assert.Contains(t, versusBody, `>HOUSE</span>`)
-	assert.Contains(t, versusBody, `>1ST / 2</span>`)
-	assert.Contains(t, versusBody, "Winner: The House")
-	assert.Contains(t, versusBody, "Winner: "+f.ada.Name)
-	assert.Contains(t, versusBody, "House Round")
-	assert.Contains(t, versusBody, "Ada Round")
+	assert.Contains(t, versusBody, `hx-get="/record/parts/history?mode=versus&season=2026"`)
+	assert.NotContains(t, versusBody, `data-match-log="versus"`)
+	versusHistory := html.UnescapeString(
+		getRecordPartFromHandler(t, f.handler, "/record/parts/history?mode=versus&season=2026").Body.String(),
+	)
+	assert.Contains(t, versusHistory, `data-match-log="versus"`)
+	assert.Contains(t, versusHistory, `data-match-log-row`)
+	assert.Contains(t, versusHistory, `data-mode="versus"`)
+	assert.Contains(t, versusHistory, `>VS</span>`)
+	assert.Contains(t, versusHistory, `>HOUSE</span>`)
+	assert.Contains(t, versusHistory, `>1ST / 2</span>`)
+	assert.Contains(t, versusHistory, "Winner: The House")
+	assert.Contains(t, versusHistory, "Winner: "+f.ada.Name)
+	assert.Contains(t, versusHistory, "House Round")
+	assert.Contains(t, versusHistory, "Ada Round")
 }
 
 func TestRecordBookModeAndMemberTrendChartsLowSample(t *testing.T) {

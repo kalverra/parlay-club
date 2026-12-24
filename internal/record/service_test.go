@@ -192,11 +192,19 @@ func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 	assert.Empty(t, noCacheReport.Slips[0].ParlayGrade)
 	assert.Zero(t, noCacheReport.Slips[0].ProcessOutcome)
 
-	// With replay cache, slips are newest-first with grades and Process vs. Outcome.
+	// A cold cache never replays on LoadSeason; LoadSeasonReplay fills grades.
 	cache := replay.NewCache()
 	svc := record.New(store, cache, zerolog.Nop())
-	report, err := svc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
+	cold, err := svc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
+	assert.True(t, cold.GradesCold)
+	assert.Empty(t, cold.Slips[0].ParlayGrade)
+	_, cached := cache.GetCached(g.ID, 2025)
+	assert.False(t, cached, "LoadSeason must not compute replay grades")
+
+	report, err := svc.LoadSeasonReplay(ctx, g.ID, record.Period{Season: 2025})
+	require.NoError(t, err)
+	assert.False(t, report.GradesCold)
 	assert.Equal(t, 2025, report.Period.Season)
 	assert.Equal(t, 3, report.Book.TotalSlips)
 	assert.Equal(t, 1, report.Book.Wins)

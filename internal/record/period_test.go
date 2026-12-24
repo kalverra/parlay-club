@@ -168,13 +168,26 @@ func TestServicePeriodsAcrossTwoSeasonsAllModes(t *testing.T) {
 	season2025 := record.Period{Season: 2025}
 	season2026 := record.Period{Season: 2026}
 
-	// Co-Op.
-	coopAll, err := svc.LoadSeason(ctx, group.ID, allTime)
+	// Co-Op: cached all-time pages need every season cached, then replay merges
+	// grades for both seasons.
+	coldAll, err := svc.LoadSeason(ctx, group.ID, allTime)
 	require.NoError(t, err)
-	coop25, err := svc.LoadSeason(ctx, group.ID, season2025)
+	assert.True(t, coldAll.GradesCold)
+	assert.Zero(t, coldAll.Transparency.GradedSlips)
+	coop25, err := svc.LoadSeasonReplay(ctx, group.ID, season2025)
 	require.NoError(t, err)
-	coop26, err := svc.LoadSeason(ctx, group.ID, season2026)
+	partialAll, err := svc.LoadSeason(ctx, group.ID, allTime)
 	require.NoError(t, err)
+	assert.True(t, partialAll.GradesCold, "one cold season keeps all-time grades out of the main page")
+	assert.Zero(t, partialAll.Transparency.GradedSlips)
+	coop26, err := svc.LoadSeasonReplay(ctx, group.ID, season2026)
+	require.NoError(t, err)
+	coopAll, err := svc.LoadSeasonReplay(ctx, group.ID, allTime)
+	require.NoError(t, err)
+	warmAll, err := svc.LoadSeason(ctx, group.ID, allTime)
+	require.NoError(t, err)
+	assert.False(t, warmAll.GradesCold)
+	assert.Equal(t, coopAll.Transparency.GradedSlips, warmAll.Transparency.GradedSlips)
 	assert.True(t, coopAll.Period.IsAllTime())
 	assert.Equal(t, 2025, coop25.Period.Season)
 	assert.Equal(t, 2026, coop26.Period.Season)

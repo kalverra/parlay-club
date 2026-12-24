@@ -36,6 +36,18 @@ func NewCache() *Cache {
 	}
 }
 
+// GetCached returns the cached RecordGrades for (groupID, season) without
+// replaying. ok is false on a cache miss.
+func (c *Cache) GetCached(groupID int64, season int) (RecordGrades, bool) {
+	if c == nil {
+		return RecordGrades{}, false
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	grades, ok := c.records[cacheKey{groupID: groupID, season: season}]
+	return grades, ok
+}
+
 // GetOrCompute returns the cached RecordGrades for (groupID, season), or
 // replays the group's settled slips and grades them on a cache miss.
 func (c *Cache) GetOrCompute(

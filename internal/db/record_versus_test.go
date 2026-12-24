@@ -114,24 +114,24 @@ func TestRecordQueriesIsolateCoOpAndVersus(t *testing.T) {
 	require.Len(t, coopSlips, 1)
 	assert.Equal(t, coop2025.ID, coopSlips[0].Slip.ID)
 
-	versusSlips, err := store.GradedVersusSlipsForGroupSeason(ctx, group.ID, 2025)
+	versusSlips, err := store.GradedVersusSlipsForGroupPeriod(ctx, group.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, versusSlips, 1)
 	assert.Equal(t, v2025.ID, versusSlips[0].Slip.ID)
 
 	// Legs isolated by mode.
-	coopLegs, err := store.GradedLegsForGroupSeason(ctx, group.ID, 2025)
+	coopLegs, err := store.GradedLegsForGroupPeriod(ctx, group.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, coopLegs, 1)
 	assert.Equal(t, coopLeg.ID, coopLegs[0].ID)
 
-	versusLegs, err := store.GradedVersusLegsForGroupSeason(ctx, group.ID, 2025)
+	versusLegs, err := store.GradedVersusLegsForGroupPeriod(ctx, group.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, versusLegs, 2)
 	assert.Equal(t, vLegAda.ID, versusLegs[0].ID)
 
 	// Votes only include Co-Op legs.
-	votes, err := store.VotesForGroupSeason(ctx, group.ID, 2025)
+	votes, err := store.VotesForGroupPeriod(ctx, group.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	assert.Equal(t, map[int64]int{coopLeg.ID: 1}, votes)
 
@@ -145,12 +145,12 @@ func TestRecordQueriesIsolateCoOpAndVersus(t *testing.T) {
 	assert.Len(t, versusUsers, 3)
 
 	// Wagers isolated by mode.
-	coopWagers, err := store.WagersForGroupSeason(ctx, group.ID, 2025)
+	coopWagers, err := store.WagersForGroupPeriod(ctx, group.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, coopWagers, 1)
 	assert.Equal(t, coop2025.ID, coopWagers[0].SlipID)
 
-	versusWagers, err := store.VersusWagersForGroupSeason(ctx, group.ID, 2025)
+	versusWagers, err := store.VersusWagersForGroupPeriod(ctx, group.ID, db.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, versusWagers, 1)
 	assert.Equal(t, v2025.ID, versusWagers[0].SlipID)

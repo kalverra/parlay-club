@@ -136,6 +136,20 @@ func TestCacheGetOrComputeAndInvalidate(t *testing.T) {
 	// (4 slips), group B stays cached (1 slip).
 	cache.InvalidateGroup(groupA.ID)
 
+	// GetCached never computes: it is a miss before the cache fills and a hit
+	// afterwards, and invalidation clears it again.
+	fresh := replay.NewCache()
+	_, ok := fresh.GetCached(groupA.ID, 2025)
+	assert.False(t, ok, "cold cache should miss without replaying")
+	_, err = fresh.GetOrCompute(ctx, store, groupA.ID, 2025)
+	require.NoError(t, err)
+	got, ok := fresh.GetCached(groupA.ID, 2025)
+	assert.True(t, ok)
+	assert.Len(t, got.Slips, 2)
+	fresh.InvalidateGroup(groupA.ID)
+	_, ok = fresh.GetCached(groupA.ID, 2025)
+	assert.False(t, ok)
+
 	gradesA2, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
 	assert.Len(t, gradesA2.Slips, 2)

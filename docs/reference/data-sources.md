@@ -36,8 +36,7 @@ log request timing and status through `archive.Transport` without writing archiv
   transport falls back to `host + path`. Parlay API calls use `odds:lines`; The Odds API calls use `odds:theoddsapi`.
   Both hosts map to `source = "odds"`.
 
-The archive is research data. No page or route reads it. See [Response archive](../concepts/archive.md) for the tables,
-the read API, and the size check.
+See [Response archive](../concepts/archive.md) for the tables, the read API, and the size check.
 
 ## ESPN (free, no auth, unofficial)
 

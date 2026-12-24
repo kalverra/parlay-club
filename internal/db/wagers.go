@@ -154,22 +154,10 @@ func (s *Store) WagersForGroupPeriod(ctx context.Context, groupID int64, period 
 	return s.wagersForGroupPeriod(ctx, groupID, period, SlipModeCoOp)
 }
 
-// WagersForGroupSeason returns every logged wager on Co-Op slips in groupID
-// during season, ordered by slip ID and user ID.
-func (s *Store) WagersForGroupSeason(ctx context.Context, groupID int64, season int) ([]Wager, error) {
-	return s.WagersForGroupPeriod(ctx, groupID, Period{Season: season})
-}
-
 // VersusWagersForGroupPeriod returns every logged wager on Versus slips in
 // groupID during period, ordered by slip ID and user ID.
 func (s *Store) VersusWagersForGroupPeriod(ctx context.Context, groupID int64, period Period) ([]Wager, error) {
 	return s.wagersForGroupPeriod(ctx, groupID, period, SlipModeVersus)
-}
-
-// VersusWagersForGroupSeason returns every logged wager on Versus slips in
-// groupID during season, ordered by slip ID and user ID.
-func (s *Store) VersusWagersForGroupSeason(ctx context.Context, groupID int64, season int) ([]Wager, error) {
-	return s.VersusWagersForGroupPeriod(ctx, groupID, Period{Season: season})
 }
 
 func (s *Store) wagersForGroupPeriod(

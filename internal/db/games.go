@@ -275,6 +275,102 @@ func (s *Store) GamesByIDs(ctx context.Context, ids []string) (map[string]Game, 
 	return byID, nil
 }
 
+// slimGameColumns selects only the game fields Record Book highlights and
+// Pick-Em history need, leaving out the large boxscore_json and other blobs.
+const slimGameColumns = `
+	id, week_id, home_team, away_team, home_name, away_name, home_logo, away_logo,
+	kickoff_utc, status, home_score, away_score`
+
+// SlimGamesByIDs returns the games matching ids keyed by game ID, selecting
+// only the fields Record Book highlights and Pick-Em history use. Missing IDs
+// are omitted without error.
+func (s *Store) SlimGamesByIDs(ctx context.Context, ids []string) (map[string]Game, error) {
+	unique := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	out := make(map[string]Game, len(unique))
+	const chunkSize = 500
+	for start := 0; start < len(unique); start += chunkSize {
+		end := min(start+chunkSize, len(unique))
+		chunk := unique[start:end]
+		placeholders := strings.Repeat("?,", len(chunk))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, len(chunk))
+		for i, id := range chunk {
+			args[i] = id
+		}
+
+		rows, err := s.readConn().QueryContext(ctx,
+			"SELECT"+slimGameColumns+" FROM games WHERE id IN ("+placeholders+")", args...)
+		if err != nil {
+			return nil, fmt.Errorf("slim games by ids: %w", err)
+		}
+		for rows.Next() {
+			game, scanErr := scanSlimGame(rows)
+			if scanErr != nil {
+				_ = rows.Close()
+				return nil, fmt.Errorf("slim games by ids: %w", scanErr)
+			}
+			out[game.ID] = game
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("slim games by ids: %w", err)
+		}
+		_ = rows.Close()
+	}
+	return out, nil
+}
+
+func scanSlimGame(row rowScanner) (Game, error) {
+	var (
+		game      Game
+		homeLogo  sql.NullString
+		awayLogo  sql.NullString
+		kickoff   string
+		status    string
+		homeScore sql.NullInt64
+		awayScore sql.NullInt64
+	)
+	if err := row.Scan(
+		&game.ID,
+		&game.WeekID,
+		&game.HomeTeam,
+		&game.AwayTeam,
+		&game.HomeName,
+		&game.AwayName,
+		&homeLogo,
+		&awayLogo,
+		&kickoff,
+		&status,
+		&homeScore,
+		&awayScore,
+	); err != nil {
+		return Game{}, err
+	}
+	kickoffTime, err := scanTimestamp(kickoff)
+	if err != nil {
+		return Game{}, err
+	}
+	game.HomeLogo = nullableStringPtr(homeLogo)
+	game.AwayLogo = nullableStringPtr(awayLogo)
+	game.Kickoff = kickoffTime
+	game.Status = GameStatus(status)
+	game.HomeScore = nullableIntPtr(homeScore)
+	game.AwayScore = nullableIntPtr(awayScore)
+	return game, nil
+}
+
 // GamesForWeek returns one week's games in kickoff order.
 func (s *Store) GamesForWeek(ctx context.Context, weekID int64) ([]Game, error) {
 	rows, err := s.readConn().QueryContext(ctx, "SELECT"+gameColumns+`

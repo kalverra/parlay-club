@@ -41,42 +41,62 @@ var pageFiles = map[string]string{
 // named template in the file.
 const partialsFile = "templates/partials.html"
 
+// recordPartsFile holds the Record Book fragments and their shared sections.
+const recordPartsFile = "templates/record_parts.html"
+
+// recordGroupFile holds the group Record Book totals, standings, highlights, charts, and closed sections.
+const recordGroupFile = "templates/record_group.html"
+
+// recordProfileFile holds the member highlight cards and team tally sections.
+const recordProfileFile = "templates/record_profile.html"
+
 // partialFiles names the fragments the slip screen can render on its own.
 var partialFiles = map[string]string{
-	"group-list":           partialsFile,
-	"mode-emblem":          partialsFile,
-	"slip-create-games":    partialsFile,
-	"slip-panel":           partialsFile,
-	"highlights-strip":     partialsFile,
-	"slip-share-card":      partialsFile,
-	"slip-export":          partialsFile,
-	"slip-activity":        partialsFile,
-	"slip-wager":           partialsFile,
-	"leg-form":             partialsFile,
-	"leg-added":            partialsFile,
-	"game-props":           partialsFile,
-	"pick-body":            partialsFile,
-	"pick-slate":           partialsFile,
-	"pick-detail":          partialsFile,
-	"pick-detail-empty":    partialsFile,
-	"pick-line-group":      partialsFile,
-	"pick-tray":            partialsFile,
-	"pick-dock":            partialsFile,
-	"pick-swap":            partialsFile,
-	"player-lines-body":    partialsFile,
-	"player-line-group":    partialsFile,
-	"search-suggestions":   partialsFile,
-	"research-game":        partialsFile,
-	"research-player":      partialsFile,
-	"research-explore":     partialsFile,
-	"research-bet-preview": partialsFile,
-	"bet-add-sheet":        partialsFile,
-	"bug-report-success":   partialsFile,
-	"bug-report-error":     partialsFile,
-	"sandbox-drawer":       partialsFile,
-	"live-panel":           partialsFile,
-	"notification-switch":  partialsFile,
-	"pickem-card-swap":     "templates/pickem.html",
+	"record-group-graded":          recordPartsFile,
+	"record-group-closest":         recordPartsFile,
+	"record-member-graded":         recordPartsFile,
+	"record-member-closest":        recordPartsFile,
+	"record-report":                recordPartsFile,
+	"record-history-coop":          recordPartsFile,
+	"record-history-versus":        recordPartsFile,
+	"record-history-pickem":        recordPartsFile,
+	"record-member-history-coop":   recordPartsFile,
+	"record-member-history-versus": recordPartsFile,
+	"record-member-history-pickem": recordPartsFile,
+	"group-list":                   partialsFile,
+	"mode-emblem":                  partialsFile,
+	"slip-create-games":            partialsFile,
+	"slip-panel":                   partialsFile,
+	"highlights-strip":             partialsFile,
+	"slip-share-card":              partialsFile,
+	"slip-export":                  partialsFile,
+	"slip-activity":                partialsFile,
+	"slip-wager":                   partialsFile,
+	"leg-form":                     partialsFile,
+	"leg-added":                    partialsFile,
+	"game-props":                   partialsFile,
+	"pick-body":                    partialsFile,
+	"pick-slate":                   partialsFile,
+	"pick-detail":                  partialsFile,
+	"pick-detail-empty":            partialsFile,
+	"pick-line-group":              partialsFile,
+	"pick-tray":                    partialsFile,
+	"pick-dock":                    partialsFile,
+	"pick-swap":                    partialsFile,
+	"player-lines-body":            partialsFile,
+	"player-line-group":            partialsFile,
+	"search-suggestions":           partialsFile,
+	"research-game":                partialsFile,
+	"research-player":              partialsFile,
+	"research-explore":             partialsFile,
+	"research-bet-preview":         partialsFile,
+	"bet-add-sheet":                partialsFile,
+	"bug-report-success":           partialsFile,
+	"bug-report-error":             partialsFile,
+	"sandbox-drawer":               partialsFile,
+	"live-panel":                   partialsFile,
+	"notification-switch":          partialsFile,
+	"pickem-card-swap":             "templates/pickem.html",
 }
 
 // Renderer parses and runs the page templates. It is safe to use from several
@@ -135,9 +155,15 @@ func (r *Renderer) RenderPartial(name string, data any) ([]byte, error) {
 		return nil, fmt.Errorf("unknown partial %q", name)
 	}
 
+	files := []string{"templates/avatar.html", "templates/media.html"}
+	if file == recordPartsFile || file == recordProfileFile {
+		files = append(files, partialsFile, recordPartsFile, recordProfileFile, recordGroupFile)
+	} else {
+		files = append(files, file)
+	}
 	tmpl, err := template.New("root").
 		Funcs(templateFuncs()).
-		ParseFS(r.fsys, "templates/avatar.html", "templates/media.html", file)
+		ParseFS(r.fsys, files...)
 	if err != nil {
 		return nil, fmt.Errorf("parse partial %s: %w", name, err)
 	}
@@ -261,9 +287,19 @@ func templateDict(values ...any) (map[string]any, error) {
 
 // parse builds one template set from the layout and a page.
 func (r *Renderer) parse(file string) (*template.Template, error) {
+	files := []string{
+		"templates/layout.html",
+		"templates/avatar.html",
+		"templates/media.html",
+		partialsFile,
+	}
+	if file == "templates/record.html" || file == "templates/record_member.html" {
+		files = append(files, recordPartsFile, recordProfileFile, recordGroupFile)
+	}
+	files = append(files, file)
 	tmpl, err := template.New("root").
 		Funcs(templateFuncs()).
-		ParseFS(r.fsys, "templates/layout.html", "templates/avatar.html", "templates/media.html", partialsFile, file)
+		ParseFS(r.fsys, files...)
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}

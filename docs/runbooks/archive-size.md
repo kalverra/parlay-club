@@ -87,6 +87,9 @@ is the early warning, because gzip hides most of its size.
      VACUUM;"
      ```
 
+     The prune also costs the Record Book. Without the `espn:summary:*` rows, prop closest calls disappear, and without
+     the odds rows, replayed grades disappear for those weeks.
+
      Delete responses before bodies. `VACUUM` needs free space about the size of the file and holds the write lock for
      its duration. On a local or host-mounted database, prune the live file so Litestream replicates the change; on
      Cloud Run, where the container has no shell, use the restored-copy `VACUUM` and replica cutover in
@@ -110,7 +113,8 @@ restore a scratch copy, run `VACUUM`, and cut over the Litestream replica prefix
 
 - **A prune removed too much:** stop the app and restore the database from the backup taken before the prune, or let
   Litestream restore an older generation of the replica. The parsed tables were never touched, so the app keeps working;
-  only the research history is lost.
+  what is lost is the research history, the Record Book's prop closest calls for pruned `espn:summary:*` rows, and its
+  replayed grades for pruned odds rows.
 - **The file grew again after a prune:** the archive is doing its job. Raise memory, add retention, or move the archive
   to its own database in a change instead of pruning on a schedule.
 - **A query ran against the live file and locked a sync:** stop the query, let the write lock clear, and rerun against a

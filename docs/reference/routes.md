@@ -6,7 +6,7 @@ summary: Every HTTP route the server serves, the middleware in front of them, an
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
   max_lines: 870
-  reason: Single reference table covering every HTTP route, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  reason: Single reference table covering every HTTP route, Record Book fragment part, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -112,7 +112,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
 | `GET /research`           | Research tab: slate-wide bet explorer, targeted game and player search, and research sheets       |
-| `GET /record`             | Season Record Book for the active group (optional `?season=`)                                    |
+| `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`)                   |
 | `GET /recap`              | Weekly Club Recap for the active group's newest or selected settled week (`?week=`)              |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
@@ -575,38 +575,25 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 
 ### Record Book
 
-| Method + path                        | Purpose                                           | Response |
-| ------------------------------------ | ------------------------------------------------- | -------- |
-| `GET /record?season=&mode=`             | Season Record Book (`parlays` default, `versus`, or `pickem`) | Full page; invalid or non-positive `season` is 400. |
-| `GET /record/members/{id}?season=&mode=` | Member Co-Op, Versus, or Pick-Em history for a season          | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
-| `GET /recap?week=`                       | Weekly Club Recap across Co-Op, Versus, and Pick-Em for one settled week | Full page; invalid/non-positive `week` is 400, another group's or unsettled `week` is 404. |
+| Method + path                                      | Purpose                                                                 | Response |
+| -------------------------------------------------- | ----------------------------------------------------------------------- | -------- |
+| `GET /record?season=&mode=`                        | Record Book for the active group, all time or one season (`parlays` default, `versus`, or `pickem`) | Full page; invalid or non-positive `season` is 400. |
+| `GET /record/members/{id}?season=&mode=`           | Member Co-Op, Versus, or Pick-Em history for the period                  | Full page; invalid `id` or `season` is 400, out-of-group user is 404. |
+| `GET /record/parts/{part}?season=&mode=&offset=`   | Group HTML fragment for `graded`, `closest`, `report`, or `history`     | HTMX fragment; invalid `season`/`offset` is 400, unknown part is 404, plain visit 303 to `/record` with mode and season. |
+| `GET /record/members/{id}/parts/{part}?season=&mode=&offset=` | Member HTML fragment for `graded`, `closest`, or `history`      | HTMX fragment; invalid `id`/`season`/`offset` is 400, `report` or unknown part is 404, out-of-group user is 404, plain visit 303 to the full member page with mode and season. |
+| `GET /recap?week=`                                 | Weekly Club Recap across Co-Op, Versus, and Pick-Em for one settled week | Full page; invalid/non-positive `week` is 400, another group's or unsettled `week` is 404. |
 
 `GET /record` and `GET /record/members/{id}` accept `?mode=versus` for graded Versus match standings and history
 (`record.Service.LoadVersusSeason` / `record.BuildVersus`) or `?mode=pickem` for graded Pick-Em standings and pick
-history (`record.Service.LoadPickEmSeason`), defaulting to Co-Op parlays (`parlays`). See
+history (`record.Service.LoadPickEmSeason`), defaulting to Co-Op parlays (`parlays`). Omitting `?season=` shows all
+time; a positive year selects one season, and a non-positive or unreadable `?season=` answers `400 Bad Request`. Every
+link, form, chart point, and part route keeps the active mode and period, and all-time week labels carry the year. See
 [Pick-Em](../concepts/pick-em.md) and [Record Book](../concepts/record-book.md).
 
-`GET /record` reads the active group from `Scope` and resolves the season in order: explicit `?season=` query parameter,
-latest season with `GRADED` slips, latest season with any slip, latest loaded week's season, or the current calendar
-year. An unreadable or non-positive `?season=` answers `400 Bad Request`.
-
-The handler delegates to `record.Service.LoadSeason`, which loads the group's `GRADED` slips, their legs, participating
-users (including former members who authored a leg on a graded slip), logged wagers, net leg votes
-(`VotesForGroupSeason`), and cached pre-kickoff Parlay and Value grades (`replay.Cache.GetOrCompute`, failing soft if
-replay errors) for that season, then computes the pure `record.Build` and `record.BuildTransparency` summaries along
-with precomputed Process vs. Outcome and member bet history. The handler renders `web/templates/record.html`. In Pick-Em
-mode, it delegates to `record.Service.LoadPickEmSeason`, which batches current and former pickers via
-`PickEmUsersForGroupSeason`. When no group is active or the selected season has no graded slips, it renders an empty
-state. Otherwise it shows the season selector, four summary cards (Group record, Units P/L, Win streak, Loss streak),
-and the member leaderboard (stacked cards below `sm:` and a table at `sm:+`). Each leaderboard member links to
-`/record/members/{id}?season=` and displays clickable `data-tag-explain` chips that open `#tag-explain-dialog`.
-
-`GET /record/members/{id}?season=` parses `{id}` (400 on invalid ID), delegates season loading to `record.Service`, and
-verifies `{id}` appears in the loaded season report (`UserByID`, returning `404 Not Found` if no group is active or the
-user is outside the group). It renders `web/templates/record_member.html` with the header back arrow to
-`/record?season=`, season selector, member header and rank, 4-stat summary strip (`Legs`, `Hit %` with implied-odds
-lift, `Avg odds`, `Dollar P/L`), clickable `data-tag-explain` tags opening `#tag-explain-dialog`, and newest-first
-graded leg cards linking to `/slips/{id}`. See [Record Book](../concepts/record-book.md).
+Both part routes require `HX-Request: true`; a plain visit answers 303 to the matching full page with the same mode and
+season. `history` pages 25 rows at a time, and `?offset=` skips the rows already shown. Offset 0 returns the whole
+section; a later offset returns rows to append plus an out-of-band replacement for the **Show more** link.
+[Record Book](../concepts/record-book.md) covers what each page and part shows, reads, and caches.
 
 `GET /recap?week=` requires authentication and an active group, calls `record.Service.LoadWeeklyRecap`, and renders
 `web/templates/recap.html` with zero metered syncs and no personal dollar wagers. Without `?week=`, it defaults to the
@@ -708,7 +695,8 @@ the metric or the weekly digest.
 | `request_ms`, `response_start_ms`, `response_download_ms`, `dom_content_loaded_ms`, `load_ms`, `fcp_ms` | Optional phases. Each must be finite, nonnegative, and at most 120000. An absent phase is omitted from the log. |
 
 The route allowlist lives in `web/static/app.js`, `clientTimingRoutes` in `internal/web/client_timing.go`, and
-`CLIENT_TIMING_ROUTES` in `scripts/weekly-stats.py`. Change all three together; the drift tests fail otherwise.
+`CLIENT_TIMING_ROUTES` in `scripts/weekly-stats.py` (including `/record/parts/{part}` and
+`/record/members/{id}/parts/{part}`). Change all three together; the drift tests fail otherwise.
 
 The handler reads no database and changes no application state. Its log line carries the kind, canonical route, basis,
 and the supplied numbers, never the user, a raw URL, a query string, or element text. The beacon's own HTTP request is a

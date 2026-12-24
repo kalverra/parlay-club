@@ -1,7 +1,7 @@
-// Package record computes the season Record Book for a group from its graded
+// Package record computes the Record Book for a group and period from its graded
 // slips, legs, members, and logged wagers. It provides both a pure,
 // deterministic aggregation core (Build, BuildTransparency) and a store-backed
-// Service that loads season data and replay grades.
+// Service that loads period data and replay grades.
 package record
 
 import (
@@ -19,7 +19,7 @@ import (
 // needs before their Hit% is ranked on the leaderboard.
 const MinDecidedLegs = 6
 
-// Slip is one graded slip in the season paired with its week coordinates.
+// Slip is one graded slip in the period paired with its week coordinates.
 type Slip struct {
 	ID         int64
 	Season     int
@@ -58,8 +58,9 @@ type Wager struct {
 	ProtectionFeePct float64
 }
 
-// Book is the computed Record Book for one group and NFL season.
+// Book is the computed Record Book for one group and period.
 type Book struct {
+	// Season is the NFL season covered; 0 means all time.
 	Season      int
 	TotalSlips  int
 	Wins        int
@@ -73,7 +74,7 @@ type Book struct {
 	Leaderboard []MemberRow
 }
 
-// MemberRow is one member's season summary on the Record Book leaderboard.
+// MemberRow is one member's period summary on the Record Book leaderboard.
 type MemberRow struct {
 	UserID            int64
 	Name              string
@@ -96,8 +97,8 @@ type MemberRow struct {
 	Tags              []Tag
 }
 
-// Build computes the Record Book for season from a group's graded slips,
-// legs, members, and wagers. Non-graded slips (and legs or wagers on them) are
+// Build computes the Record Book for season (0 means all time) from a group's
+// graded slips, legs, members, and wagers. Non-graded slips (and legs or wagers on them) are
 // ignored.
 func Build(season int, slips []Slip, legs []Leg, members []Member, wagers []Wager) Book {
 	book := Book{

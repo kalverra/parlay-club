@@ -153,7 +153,7 @@ func TestPickEmSeasonsAndSeasonQuery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []int{2026}, g2Seasons)
 
-	seasonPicks, err := store.PickEmPicksForGroupSeason(ctx, g1.ID, 2026)
+	seasonPicks, err := store.PickEmPicksForGroupPeriod(ctx, g1.ID, db.Period{Season: 2026})
 	require.NoError(t, err)
 	require.Len(t, seasonPicks, 2)
 	assert.Equal(t, 1, seasonPicks[0].Week.WeekNum)

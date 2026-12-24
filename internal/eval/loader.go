@@ -12,7 +12,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/grader"
-	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/replay"
@@ -105,7 +104,7 @@ func evaluateFinalGame(
 		cov.GamesWithPreKickoffOdds = 1
 	}
 
-	box := loadArchivedBoxScore(ctx, store, g.ID)
+	box := replay.LoadArchivedBoxScore(ctx, store, g.ID)
 	if box != nil && box.HasStats {
 		cov.GamesWithBoxscore = 1
 	}
@@ -217,22 +216,6 @@ func sleepGamePace(ctx context.Context, pace time.Duration) error {
 	case <-timer.C:
 		return nil
 	}
-}
-
-func loadArchivedBoxScore(ctx context.Context, store *db.Store, gameID string) *espn.BoxScore {
-	resp, ok, err := store.LatestAPIResponse(ctx, db.ArchiveSummaryKey(gameID))
-	if err != nil || !ok {
-		return nil
-	}
-	body, err := store.APIResponseBody(ctx, resp.BodySHA256)
-	if err != nil {
-		return nil
-	}
-	box, err := espn.ParseBoxScoreJSON(body)
-	if err != nil {
-		return nil
-	}
-	return &box
 }
 
 type canonicalKey struct {

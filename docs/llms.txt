@@ -20,7 +20,7 @@
 - [Notifications](concepts/notifications.md): How the app installs, manages per-device Web Push and per-person alert-type switches, and sends test messages, slip events, staged kickoff reminders, and timed results checks through VAPID.
 - [Persistence](concepts/persistence.md): How one SQLite file holds every slip and every cached response, how Litestream restores and replicates it on Cloud Run, why only one process may write to it, and how the local sandbox keeps its own file and stage row.
 - [Pick-Em](concepts/pick-em.md): How straight-up weekly game picks work alongside shared parlay slips, with per-game kickoff locks, post-kickoff reveals, and zero-API auto-grading.
-- [Record Book](concepts/record-book.md): How a group's season Record Book aggregates replayed graded slips, chronological streaks, active-leg Units P/L, member rankings, 14 praise/insult tags with clickable explanations, personal Dollar P/L, and per-member bet history.
+- [Record Book](concepts/record-book.md): How a group's Record Book builds all-time or single-season Co-Op, Versus, and Pick-Em standings, profiles, highlights, patterns, charts, and lazy history from SQLite without replaying on the main page.
 - [Slips](concepts/slips.md): How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 
 ## Decision

@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Deeper Record Book](../slips/deeper-record-book.md) (2026-12-24): Turn each member's Record Book page into an all-time profile of highlights and patterns that can be filtered by season, and rebuild the group page around standings and stories instead of reports.
 - [Unified Live page across all groups and slips](../slips/unified-live-page.md) (2026-12-24): Add a single Live page that tracks all of a signed-in user's currently live Co-Op, Single-Player, and Versus slips across every group, backed by one shared SSE stream.
 - [Compact picks-first open slip screen](../slips/compact-open-slip-view.md) (2026-12-22): Redesign the open slip into a picks-first ticket card by removing risk-vibe voting, folding the next-step banner into a slim action strip, and replacing the quadrant SVG with a horizontal hit-chance staircase.
 - [Record Book season charts and visual breakdowns](../slips/record-book-charts.md) (2026-12-22): Add server-rendered SVG season charts to the Record Book—a cumulative Units P/L curve, a Process vs. Outcome 2x2 scatter, and a Skill vs. Chalk member scatter—with touch-friendly inspection across phones and desktop.

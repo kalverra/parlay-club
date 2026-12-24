@@ -2,11 +2,11 @@
 id: record-book
 title: Record Book
 type: concept
-summary: How a group's season Record Book aggregates replayed graded slips, chronological streaks, active-leg Units P/L, member rankings, 14 praise/insult tags with clickable explanations, personal Dollar P/L, and per-member bet history.
-tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, replay, seasons]
+summary: How a group's Record Book builds all-time or single-season Co-Op, Versus, and Pick-Em standings, profiles, highlights, patterns, charts, and lazy history from SQLite without replaying on the main page.
+tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, replay, seasons, periods, htmx]
 budget:
-  max_lines: 260
-  reason: One page for season standings, tags, Dollar P/L, and member history, which share the same replayed-slip rules.
+  max_lines: 310
+  reason: Covers period loading, cached-only grades, the follow-up fragment parts, the 14 tag rules, transparency, member history, and all three modes in one concept doc.
 ---
 
 # Record Book
@@ -16,50 +16,84 @@ budget:
 ```mermaid
 flowchart LR
   DB[("SQLite: slips, legs, leg_votes, wagers, pickem_picks")] --> Svc["record.Service (internal/record)"]
-  Replay["replay.Cache: replayed Parlay and Value grades"] -. "fail-soft" .-> Svc
-  Svc --> Build["record.Build & BuildTransparency (pure core)"]
+  Replay["replay.Cache: GetCached on main pages, GetOrCompute in parts"] -. "fail-soft" .-> Svc
+  Svc --> Build["Build, BuildProfile, BuildVersus, pickem.BuildRecord (pure core)"]
   Svc --> Charts["internal/record/charts.go (inline SVGs)"]
   Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
-  Svc --> PickEm["pickem.BuildRecord (batched users)"]
   Svc --> Web["internal/web/record.go"]
   Charts --> Web
-  Web --> Board["GET /record?season="]
-  Web --> Member["GET /record/members/{id}?season="]
+  Web --> Board["GET /record"]
+  Web --> Member["GET /record/members/{id}"]
+  Web --> Parts["GET /record[/members/{id}]/parts/{part}"]
 ```
 
-The Record Book (`GET /record?season=`) turns a group's graded Co-Op slips for one NFL season into a group summary, a
-member leaderboard with earned tags, a **How the grades held up** transparency rollup, a graded slips list with Process
-vs. Outcome badges, and per-member bet history drill-downs (`GET /record/members/{id}?season=`). A **Co-Op | Versus |
-Pick-Em** toggle switches the same routes to `?mode=versus` (Versus standings vs. The House) or `?mode=pickem`
-(straight-up Pick-Em standings).
+The Record Book (`GET /record`) turns a group's graded Co-Op slips for all time or one NFL season into a group page
+with standings, highlights, charts, and lazy history. A **Co-Op | Versus | Pick-Em** toggle switches the same routes
+to `?mode=versus` (Versus standings vs. The House) or `?mode=pickem` (straight-up Pick-Em standings).
 
-`record.Service` (`internal/record/service.go`) owns season resolution, SQLite loading, replay grade lookups, batched
-Pick-Em user loading, precomputed member bet history (including sole-killer and Process vs. Outcome classification),
-slump nudges, and single-slip Process vs. Outcome lookups. The web handler parses HTTP query params and formats the
-returned season reports into view models. The aggregation core—pure `record.Build`, transparency rollups, and tag
-evaluation—stays database-, HTTP-, and clock-free inside `internal/record`. The settled slip page (`GET /slips/{id}`)
-reads the same service for its Process vs. Outcome stamp and slump nudge.
+`record.Service` (`internal/record/service.go`) owns period loading, SQLite reads, cached-only grade lookups for main
+pages, replaying lookups for follow-up parts, batched Pick-Em users, precomputed member profiles and history, slump
+nudges, and single-slip Process vs. Outcome lookups. The web handler parses query params and formats reports into view
+models and HTML fragments; pure helpers in `internal/record` stay database-, HTTP-, and clock-free. The settled slip
+page (`GET /slips/{id}`) reads the same service for its Process vs. Outcome stamp and slump nudge.
 
-## Season selection and group scope
+## Period and group scope
 
-Every query (`internal/db/record.go`) is scoped to the active group:
+Every query (`internal/db/record.go`) is scoped to the active group and a `record.Period` (an alias of `db.Period`):
 
-- `SeasonsForGroup` and `GradedSeasonsForGroup` list seasons with slips (newest first) for the season selector.
-- When `?season=` is omitted, `GET /record` and `GET /record/members/{id}` default to the latest season with graded
-  slips, falling back to the latest season with any slip, the latest loaded week's season, or the current calendar year.
-  An invalid or non-positive `?season=` returns 400 Bad Request.
-- `RecordUsersForGroupSeason` includes every current group member and any user who authored a leg on a graded slip in
-  that group and season, so members who leave a group keep their historical stats on the leaderboard.
-- `VotesForGroupSeason` sums net vote tallies per leg on graded slips in that group and season.
-- Pre-kickoff grades come from `replay.Cache.GetOrCompute` (`internal/replay`), called by `record.Service`, which
-  rebuilds each settled slip's pre-kickoff games and archived odds, fills player positions, and calls
-  `analyzer.ReviewSlip`. `RecordGrades.Slips` holds each slip's **Parlay letter** and `RecordGrades.Legs` each priced
-  leg's **Price tag** (`Good Price`, `Fair Price`, or `Rip Off`), the same labels the slip showed before kickoff. The
-  Record Book and its Process vs. Outcome stamps read the Parlay letter because this page grades the ticket as built,
-  not the result. The cache is keyed by group and season, and a leg or slip settlement or deleting a `GRADED` slip
-  invalidates that group's entries (via `onGradeChange`) while a sandbox reset clears all of them. If replay fails or no
-  cache is configured, `record.Service` logs a warning and returns empty grades so non-grade stats and tags still
-  render.
+- `?season=` omitted means **all time** (zero `Period`); a positive year selects that one NFL season. An invalid or
+  non-positive `?season=` returns 400 Bad Request. The season picker lists **All time** first, then every season with a
+  slip, newest first.
+- Every Record Book link, form, chart point, mode switch, and part route carries the active mode and period. All-time
+  week labels include the year (`2025 · Week 9`), and the group week snapshot links to its single named season.
+- A period with nothing in the chosen mode keeps the picker and shows the existing empty message.
+- Standings include every current member and anyone who authored a leg on a graded slip in that group and period, so
+  departed members keep their historical stats.
+- Pre-kickoff grades come from `replay.Cache` (`internal/replay`). `GetOrCompute` rebuilds each settled slip's games and
+  archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.Slips` holds each slip's
+  **Parlay letter** and `RecordGrades.Legs` each priced leg's **Price tag** (`Good Price`, `Fair Price`, or `Rip Off`),
+  the labels the slip showed before kickoff; Process vs. Outcome reads the Parlay letter because this page grades the
+  ticket as built. The cache is keyed by group and season; a settlement, delete of a `GRADED` slip (`onGradeChange`), or
+  sandbox reset invalidates it. If replay fails or no cache is configured, `record.Service` logs a warning and returns
+  empty grades so non-grade stats and tags still render.
+
+## Loading and follow-up parts
+
+The main Record Book pages never replay archived odds. `record.Service.LoadSeason` reads only `replay.Cache.GetCached`
+for every season in the period: cached seasons merge their grades; any cold season yields empty grades with
+`GradesCold = true`. Non-replay tags and all totals, standings, highlights, and chart geometry still render at once;
+neutral chart dots replace Process vs. Outcome colors.
+
+- **Group and member grades:** `#record-graded` requests `GET /record/parts/graded` on load when cold; the fragment
+  replays missing seasons with `LoadSeasonReplay` and returns standings plus out-of-band charts with every tag and dot
+  color. `#record-member-graded` requests the member `graded` part for the full tag strip (Natural, Film Room God, and
+  Glue Eater need replay). Like every part, a failed fragment leaves the page as it was.
+- **Part routes:** `GET /record/parts/{part}` and `GET /record/members/{id}/parts/{part}` return HTML fragments for
+  `graded`, `closest`, `report`, and `history` (`report` is group only). They take the same `mode`, `season`, and
+  active-group checks as the full pages, answer 404 for an unknown part or a member outside the active group, and
+  redirect a plain visit without HTMX (303) to the full page with the same mode and period.
+- **Closest calls:** `GET /record[/members/{id}]/parts/closest` reads final box scores from the
+  [response archive](archive.md), which main page requests never touch. The group shows one call, a member three.
+- **Grade report:** `GET /record/parts/report` loads replay grades and returns the **How the grades held up**
+  transparency section, including the Process vs. outcome chart. It is group only.
+- **History:** `GET /record/parts/history` and the member route return the mode's newest-first list in pages of 25
+  (Co-Op slips, Versus matches, or Pick-Em weeks; member legs, matches, or weeks). `?offset=` skips rows already shown;
+  **Show more** appends the next 25 rows through HTMX and swaps in the next offset link.
+
+## Group page
+
+`GET /record` lays out one period in a fixed order:
+
+1. Heading naming the active mode and period, with the season picker and mode toggle.
+2. Compact totals strip: Co-Op record, Units P/L, and longest win/loss streaks; Versus matches, group beat House, House
+   wins, and total cashers; or Pick-Em group record, accuracy, weeks played, and pickers.
+3. Standings: one compact row per member on phones, and the full table from `sm:` up.
+4. Highlight cards: one best bet, one worst beat, and one closest call across all members, naming each member and
+   linking to its slip. Pick-Em shows its team highlights here instead.
+5. Charts: Co-Op Season Units P/L and Skill vs. Chalk scatter, Versus Club vs. House, or Pick-Em weekly accuracy.
+6. Closed **How the grades held up** (Co-Op only) and **Every slip** / **Every match** / **Every week** sections. Each
+   `<details>` loads its part lazily on first open, starts with a loading line, and shows a short retry line if the
+   request fails; the main page holds no transparency or history rows.
 
 ## Group totals and streaks
 
@@ -69,11 +103,11 @@ Every query (`internal/db/record.go`) is scoped to the active group:
   `parlay.Units(slip.Result, parlay.CombinedOdds(activeLegs))` across graded slips using active leg odds (VOID/PUSH drop
   out), independent of personal wager odds.
 - **Chronological streaks:** Slips are sorted by (Season, SeasonType, WeekNum, CreatedAt, ID). LongestWin/LongestLoss
-  track consecutive WON/LOST runs; a PUSH resets both counters to 0.
+  track consecutive WON/LOST runs across season boundaries; a PUSH resets both counters to 0.
 
 ## Member leaderboard
 
-Every user with at least one leg on a graded slip in the season gets a row:
+Every user with at least one leg on a graded slip in the period gets a row:
 
 - **Hit% and qualification (`MinDecidedLegs = 6`):** HitPct is WON / (WON + LOST) * 100 once a member reaches 6 decided
   legs. Below 6 decided legs, HitPct renders "–" and the member sorts after all qualified members. Ordering is qualified
@@ -92,12 +126,12 @@ Every user with at least one leg on a graded slip in the season gets a row:
   plus the fee, and `PUSH` subtracts the non-refundable fee, or `0` when `0%`). Members with zero logged wagers show
   "–", distinct from "$0.00".
 
-On phones (below `sm:`), each member renders as a compact card; at `sm:` and wider, the leaderboard renders as a table.
-Each member links to `/record/members/{id}?season=`.
+On phones (below `sm:`), each member renders as a compact row; at `sm:` and wider, the leaderboard renders as a table.
+Each member link carries the active mode and period, such as `/record/members/{id}?season=2025`.
 
 ## Member tags and clickable explanations
 
-`internal/record/tags.go` evaluates 14 deterministic season tags (7 praise, 7 insult) from each leg's replayed Price
+`internal/record/tags.go` evaluates 14 deterministic period tags (7 praise, 7 insult) from each leg's replayed Price
 tag. Every tag requires both a minimum sample size and a clear performance threshold. Earned tags are ordered
 deterministically: praise tags in catalog order, followed by insult tags with Parlay Terrorist first.
 
@@ -118,17 +152,60 @@ deterministically: praise tags in catalog order, followed by insult tags with Pa
 | Stinker | Insult | Active consecutive decided leg loss streak >= 5 (PUSH/VOID skipped) |
 | Fraud | Insult | Win <= 35.0% of 3+ decided net-upvoted legs |
 
-Each tag renders as a clickable `<button type="button" data-tag-explain>` chip—kept outside the member profile link so
-tapping a tag never triggers navigation. Tapping any tag opens the shared `#tag-explain-dialog` sheet
-(`web/templates/partials.html` and `web/static/app.js`), showing the tone pill, tag name, the member's specific
-qualifying stats (Explanation), and the plain-English Rule.
+Each tag is a clickable `<button type="button" data-tag-explain>` chip kept outside the profile link. Tapping opens the
+shared `#tag-explain-dialog` sheet (`web/templates/partials.html`, `web/static/app.js`) with its tone, qualifying stats
+(Explanation), and plain-English Rule.
+
+## Member page and profile
+
+`GET /record/members/{id}` (`web/templates/record_member.html`) drills into one member's period in a fixed order:
+
+1. Name card with avatar, rank, group and mode/period, clickable tags (Co-Op), and **what stands out**.
+2. Four numbers: Co-Op Legs, Hit %, Avg odds, Dollar P/L; Versus Crowns/Cashes, Legs hit, Units P/L, Dollar P/L; Pick-Em
+   record, Win %, streak, weeks.
+3. Co-Op/Versus highlights (best and worst bets, worst beats, closest calls), each linking to its slip; Pick-Em shows
+   its team highlights (picked most, picked against most, best and worst) instead.
+4. Co-Op/Versus **Teams and players** (ride-or-die, can't-stand, good luck, bad luck) and **Patterns** by bet type,
+   favorite/underdog, over/under, kickoff window, and last 10 decided legs.
+5. The member's units chart (Co-Op leg Units P/L, Versus match Units P/L, or Pick-Em weekly accuracy).
+6. Closed **Every leg** / **Every match** / **Every week** section that lazy-loads the member history part on open.
+
+Highlights, tallies, patterns, and standouts count only decided legs, and Versus counts only valid entries. Every list
+ties newest first, then leg ID.
+
+| Highlight | Rule | Shown |
+| --------- | ---- | ----- |
+| Best bets | WON legs, longest odds first | 3 |
+| Worst bets | LOST legs with minus odds, heaviest first | 3 |
+| Worst beats | Live peak >= 50% first, then one-leg misses | 3 |
+| Closest calls | Smallest gap to the line over market spread | 3 |
+| Ride or die | Most legs backing a team, and a player | 3 each, 3+ legs |
+| Can't stand | Most legs against a team, and a player | 3 each, 3+ legs |
+| Good luck, bad luck | Winning and losing flat-unit P/L by team or player, any side | 2 each way, 3+ legs |
+
+Worst beats use Co-Op slips the member had a leg on: slips with a recorded live peak of 50% or more come first, highest
+peak first, the same bar as the recap's Brutal Beat; then slips with no usable live history that missed by exactly one
+leg, most legs first. Versus uses the one-leg rule on the member's own ticket. A worst beat names the owner of the one
+leg that missed, and no one when several missed.
+
+**Backing and betting against:** a spread or moneyline backs its team and fades the opponent; a team total over backs
+that team and its under fades it; game totals have no side; player over/yes backs the player and under/no fades them.
+Players match by ESPN ID, then normalized name. Closest calls divide the gap between final number and line by the
+market's normal spread, skipping pushes, touchdown scorers, free-text bets, legs with no game or line, and incomplete
+box scores; a gap that disagrees with the saved result is skipped. Good and bad luck count a spread or moneyline for its
+team only.
+
+**Patterns** show record, hit %, and flat units; below `MinDecidedLegs` (6) a row shows its record with "–" for hit %.
+**What stands out** picks up to two rows with 8+ decided legs that beat or trail their odds by 12 points or more, widest
+first, each with a fixed sentence (for example "Thursday nights are not your friend: 2-9."). With none, the card says
+"Nothing weird yet. Suspicious." Last-10 form never makes a standout.
 
 ## How the grades held up
 
-When pre-kickoff replay grades are available, `GET /record?season=` renders a phone-first **How the grades held up**
-section between the leaderboard and the graded slips list. It hides cleanly when no replay grades exist for the season.
+The closed Co-Op **How the grades held up** section appears when the period has graded legs. Opening it loads
+`GET /record/parts/report`, which says there are no grades yet until replay grades exist.
 
-- **Low-sample variance note:** Shown whenever the season has fewer than 10 replay-graded slips or fewer than 20 decided
+- **Low-sample variance note:** Shown whenever the period has fewer than 10 replay-graded slips or fewer than 20 decided
   replay-graded legs, reminding the group that small samples swing.
 - **By Parlay grade (A–F):** Slip count, W-L(-P) record, active-leg Units P/L, average implied ticket hold %, and
   Process vs. Outcome counts (Clean Hit / Tough Beat for A–B, Total Bailout / Book Donation for C–F).
@@ -143,84 +220,64 @@ section between the leaderboard and the graded slips list. It hides cleanly when
 
 ## Graded slips
 
-Below the member leaderboard, `/record?season=` lists the season's graded slips newest first (`record.Service` reverses
-the oldest-first `GradedSlipsForGroupSeason` slice) in a divided arcade Match Log card. Each row links to `/slips/{id}`:
+The closed **Every slip** section loads newest-first graded slips (`record.Service` reverses the oldest-first
+`GradedSlipsForGroupPeriod` slice) in a divided arcade Match Log card. `GET /record/parts/history` serves the same list
+in pages of 25 with an `?offset=` Show more link. Each row links to `/slips/{id}`:
 
-- **Mode emblem, week, slip name, Units P/L:** Fixed-width `1P`/`CO` square, week label, slip name, and Units P/L
+- **Mode emblem, week, slip name, Units P/L, outcome stamp:** `1P`/`CO` square, week label, slip name, Units P/L, and
+  `WON`/`LOST`/`PUSH`.
 - **Parlay grade pill** (`Parlay A`–`Parlay F`, omitted when the replayed slip has no Parlay letter; the slip's one
-  grade, the same letter its surfaces showed before kickoff)
-- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the slip's Parlay letter and the
-  settled slip result, omitted for pushes or ungraded slips):
-  - **Clean Hit** (A–B, Won): *"Good build, and it paid."*
-  - **Tough Beat** (A–B, Lost): *"Good build, didn't land. That's variance."*
-  - **Total Bailout** (C–F, Won): *"Shaky build, but it hit."*
-  - **Book Donation** (C–F, Lost): *"Shaky build, and it didn't land."*
-- **Outcome stamp** (`WON`, `LOST`, or `PUSH`)
+  grade, the same letter its surfaces showed before kickoff).
+- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the Parlay letter and result, omitted
+  for pushes or ungraded slips): Clean Hit (A–B, Won) *"Good build, and it paid."*; Tough Beat (A–B, Lost)
+  *"Good build, didn't land. That's variance."*; Total Bailout (C–F, Won) *"Shaky build, but it hit."*; Book Donation
+  (C–F, Lost) *"Shaky build, and it didn't land."*
 
-## Member bet history
-
-`GET /record/members/{id}?season=` (`web/templates/record_member.html`) drills into one member's season performance:
-
-- **Group privacy:** Only users returned by `RecordUsersForGroupSeason` for the active group and resolved season are
-  visible; any other user ID returns 404 Not Found.
-- **Header and summary:** The header back arrow points to `/record` with the same mode and `?season=`, then has the
-  season selector, member avatar and leaderboard rank, clickable Tags strip, and a 4-stat summary strip (Legs, Hit %
-  with implied-odds lift, Avg odds, Dollar P/L).
-- **Graded leg log:** Lists every leg authored by the member on graded slips in that season, ordered newest week and
-  slip first (Season DESC, SeasonType DESC, WeekNum DESC, CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to
-  `/slips/{id}` and shows the week label, slip name, slip result, slip Parlay grade (`Parlay {Grade}` when present),
-  slip Process vs. Outcome stamp (`Clean Hit`, `Tough Beat`, `Total Bailout`, or `Book Donation`), selection, market
-  label, odds, leg Price tag badge (omitted when ungraded), net vote tally (when non-zero), a Sole killer badge when
-  that leg was the sole loser on a lost slip, and the leg result.
+The member's closed **Every leg** section lazy-loads `GET /record/members/{id}/parts/history` and lists every leg the
+member authored on graded slips in that period, newest week and slip first (Season DESC, SeasonType DESC, WeekNum DESC,
+CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to `/slips/{id}` with week, slip name and result, slip Parlay
+grade, Process vs. Outcome stamp, selection, market, odds, leg Price tag (omitted when ungraded), net votes (when
+non-zero), a Sole killer badge when it was the sole loser on a lost slip, and the leg result. Member histories in all
+modes paginate at 25 rows; users outside `RecordUsersForGroupPeriod` return 404.
 
 ## Versus mode (`?mode=versus`)
 
-Passing `?mode=versus` to `GET /record` or `GET /record/members/{id}` switches the Record Book to graded Versus match
-standings computed by pure `record.BuildVersus` (`internal/record/versus.go`) on top of `slips.RankVersus`. The **Co-Op
-| Versus | Pick-Em** toggle preserves the active `?season=` parameter, and the season selector keeps the active mode.
+`?mode=versus` switches to graded Versus match standings from pure `record.BuildVersus` (`internal/record/versus.go`) on
+top of `slips.RankVersus`. Toggles, part routes, and the season selector keep the active period and mode.
 
-- **Strict Co-Op isolation:** Co-Op Record Book queries (`internal/db/record.go`, `internal/db/wagers.go`) and
-  `internal/replay` filter to `mode = 'coop'`, so Versus slips never alter Co-Op W-L, Units P/L, Parlay Terrorist
-  badges, tags, or slump nudges. Versus queries load only `mode = 'versus'` graded slips, legs, users, and wagers.
-- **Group vs. House summary:** `GET /record?mode=versus&season=` shows total graded Versus matches, rounds where the
-  group beat **The House** (at least one casher), rounds **The House** won (1st place), and total cashers.
-- **Member leaderboard:** Ranked by **Crowns** (1st-place finishes) DESC, then **Cashes** (Beat-the-House tickets) DESC,
-  then flat-unit **Units P/L** (`1u` per entered match) DESC, then **Avg legs hit** DESC. Also displays **Podiums** (top
-  3), **Matches entered**, **Legs hit / total**, and personal **Dollar P/L** from logged Versus wagers. DNS
-  (incomplete/rule-invalid) entries are ignored.
-- **Graded Versus slips list:** Newest first in a divided arcade Match Log card: `VS` emblem, week, slip name, rules
-  summary, entered count, winner line, podium pills, and a `HOUSE`/`PUSH`/`1ST / N` stamp linking to `/slips/{id}`.
-- **Member Versus history:** `GET /record/members/{id}?mode=versus&season=` shows that member's Versus summary and
-  entered matches newest first with rank, `Beat The House` / `Lost to House` / `Push` pill, legs hit, combined odds, and
-  individual leg results. Non-members return 404 Not Found.
+- **Strict Co-Op isolation:** Co-Op queries (`internal/db/record.go`, `internal/db/wagers.go`) and `internal/replay`
+  filter to `mode = 'coop'`, so Versus slips never alter Co-Op W-L, Units P/L, Parlay Terrorist badges, tags, or slump
+  nudges. Versus queries load only `mode = 'versus'` graded slips, legs, users, and wagers.
+- **Group page:** totals show graded matches, rounds where the group beat **The House** (at least one casher), rounds
+  **The House** won (1st place), and total cashers; standings rank by Crowns (1st), Cashes, flat Units P/L (`1u` per
+  match), then Avg legs hit, also showing Podiums, matches, legs hit/total, and Dollar P/L (DNS ignored). Highlights
+  show group best bet, worst beat, and closest call; **Every match** lists graded Versus slips newest first with rules
+  summary, entered count, winner, podium pills, and `HOUSE`/`PUSH`/`1ST / N` stamps.
+- **Member page:** the member name card, four Versus numbers, highlights, teams and players, patterns, Versus Units P/L
+  chart, and closed **Every match** history show entered matches newest first with rank, `Beat The House` /
+  `Lost to House` / `Push` pill, legs hit, combined odds, and individual leg results. Non-members return 404.
 
 ## Pick-Em mode (`?mode=pickem`)
 
-Passing `?mode=pickem` to `GET /record` or `GET /record/members/{id}` switches the Record Book to straight-up Pick-Em
-standings computed by pure `pickem.BuildRecord` (`internal/pickem`). The **Co-Op | Versus | Pick-Em** toggle preserves
-the active `?season=` parameter, and the season selector keeps the active mode.
+`?mode=pickem` switches to straight-up Pick-Em standings from pure `pickem.BuildRecord` (`internal/pickem`).
 
-- **Complete isolation:** Pick-Em reads only the Pick-Em picks, games, and batched Pick-Em user query (fetching current
-  members and departed season pickers in one query). It never alters parlay group totals, Units P/L, Dollar P/L, tags,
-  or transparency rollups, and parlay slips never appear in Pick-Em mode.
-- **Standings and streaks:** `GET /record?mode=pickem&season=` shows group accuracy, a member leaderboard ranked by Win%
-  (6+ decided picks to qualify, unqualified members sorted below by wins), current and longest win/loss streaks, weeks
-  played, and a newest-first weekly breakdown highlighting each week's top picker(s).
-- **Member pick history:** `GET /record/members/{id}?mode=pickem&season=` shows that member's Pick-Em summary and graded
-  picks grouped newest week first, with team logos, final scores, picked team, and `WON`/`LOST`/`PUSH` pills.
-  Non-members return 404 Not Found.
+- **Complete isolation:** Pick-Em reads only Pick-Em picks, games, and batched users (current members and departed
+  pickers). It never alters parlay totals, Units P/L, Dollar P/L, tags, transparency, or charts, and slips never show in
+  Pick-Em mode.
+- **Group page:** totals show group accuracy and weeks played; standings rank by Win% (6+ decided picks to qualify,
+  unqualified members below by wins) with current and longest streaks; team highlights show teams picked most, picked
+  against most, and winning and losing pick records (3+ decided picks, pushes excluded); the weekly accuracy chart sits
+  above the closed **Every week** breakdown, which highlights each week's top picker(s).
+- **Member page:** the name card, four Pick-Em numbers, team highlights, weekly accuracy chart, and closed
+  **Every week** history show graded picks newest week first with logos, final scores, picked team, and result pills;
+  outsiders get 404.
 - **Zero metered API spend:** Both Pick-Em Record Book views read SQLite only and never kick odds refreshes.
 
 ## Season charts and point inspection
 
-Pure Go builders in `internal/record/charts.go` render inline SVG charts from the same season reports shown in the
-tables below—no JS charting library, extra table, or API call. Charts use a fixed 320-wide viewBox and semantic theme
-tokens.
-
-### Minimum-point thresholds
-
-Each chart checks its threshold independently and hides cleanly when fewer than 2 qualifying points exist. If replay
-grades are missing, Season Units P/L still renders with neutral dots while Process vs. outcome hides.
+Pure Go builders in `internal/record/charts.go` render inline SVG charts from the same reports with a fixed 320-wide
+viewBox and semantic theme tokens, no JS library or API call. Above 40 points the full line still draws, but only the
+high, low, and latest points are marked and can be tapped or focused.
 
 | Chart | Threshold | What it plots |
 | --- | --- | --- |
@@ -233,14 +290,10 @@ grades are missing, Season Units P/L still renders with neutral dots while Proce
 | Member Versus Units P/L | 2+ entered Versus matches | Cumulative flat-unit P/L (1u per match) vs. dashed 0u line. |
 | Member Pick-Em Weekly accuracy | 2+ graded weeks | Member's weekly Win % vs. dashed 50% line. |
 
-### Point inspection
-
-One delegated handler in `web/static/app.js` serves every chart card across page loads and HTMX swaps:
-
-- **Touch and click:** Tapping or clicking a point pins its popover inside the card with title, details, and a
-  same-origin View → link when present; tapping again closes it.
-- **Hover and keyboard:** Fine-pointer hover previews; focus opens and Enter/Space toggles pinning (12 px touch ring).
-- **Dismissal and clamping:** Outside clicks, Escape, and HTMX swaps close it; resizes clamp it inside the card.
+Charts hide when fewer than 2 qualifying points exist; with missing replay grades, Season Units P/L keeps neutral dots
+while Process vs. outcome hides. One delegated handler in `web/static/app.js` serves every chart across loads and HTMX
+swaps: tap/click pins a popover with title, details, and a same-origin View → link; hover previews; focus and
+Enter/Space toggle pinning; outside clicks, Escape, and swaps close it; resizes clamp it inside the card.
 
 ## Weekly Club Recap
 
@@ -258,5 +311,6 @@ wagers or admin controls via `data-share-card-image`. Slim `"Week N Recap →"` 
 - [Slips](slips.md): auto-grading, manual overrides, votes, and wagers.
 - [Groups](groups.md): how the active group scopes the Record Book.
 - [Odds math](../reference/odds-math.md): `CombinedOdds`, `Payout`, `NetProfit`, `WagerPL`, and `Units`.
-- [Routes](../reference/routes.md#record-book): `/record`, `/record/members/{id}`, and `/recap?week=`.
+- [Routes](../reference/routes.md#record-book): `/record`, `/record/members/{id}`, the Record Book part routes, and
+  `/recap?week=`.
 - [Database schema](../reference/schema.md): `slips`, `legs`, `leg_votes`, and `wagers` tables.

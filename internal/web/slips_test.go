@@ -26,6 +26,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
@@ -34,15 +35,16 @@ import (
 // slipFixture wires the slip handlers the way the server does, with stubs for
 // the signed-in person and the active group.
 type slipFixture struct {
-	handler   http.Handler
-	store     *db.Store
-	hub       *live.Hub
-	user      db.User
-	group     db.Group
-	week      db.Week
-	slip      db.Slip
-	reminders *recordingReminderScheduler
-	as        func(db.User)
+	handler     http.Handler
+	store       *db.Store
+	hub         *live.Hub
+	user        db.User
+	group       db.Group
+	week        db.Week
+	slip        db.Slip
+	reminders   *recordingReminderScheduler
+	replayCache *replay.Cache
+	as          func(db.User)
 }
 
 // recordingReminderScheduler counts the reconcile passes a handler starts.
@@ -119,6 +121,7 @@ func newSlipFixtureAtWithStream(
 	service := slips.New(store, hub, now)
 	stream := live.NewStream(hub, func(int64) bool { return false }, streamOpts...)
 	reminders := &recordingReminderScheduler{}
+	replayCache := replay.NewCache()
 
 	signedIn := user
 	handler := webui.NewWithDeps(webui.Dependencies{
@@ -133,23 +136,35 @@ func newSlipFixtureAtWithStream(
 		GroupFrom: func(context.Context) (db.Group, bool) {
 			return group, true
 		},
-		Store:     store,
-		Slips:     service,
-		Stream:    stream,
-		Reminders: reminders,
-		Now:       now,
+		Store:       store,
+		Slips:       service,
+		Stream:      stream,
+		Reminders:   reminders,
+		ReplayCache: replayCache,
+		Now:         now,
 	})
 
 	return &slipFixture{
-		handler:   handler,
-		store:     store,
-		hub:       hub,
-		user:      user,
-		group:     group,
-		week:      week,
-		slip:      slip,
-		reminders: reminders,
-		as:        func(u db.User) { signedIn = u },
+		handler:     handler,
+		store:       store,
+		hub:         hub,
+		user:        user,
+		group:       group,
+		week:        week,
+		slip:        slip,
+		reminders:   reminders,
+		replayCache: replayCache,
+		as:          func(u db.User) { signedIn = u },
+	}
+}
+
+// warmRecordGrades fills the fixture's replay cache for the given seasons so a
+// subsequent Record Book page sees grades without triggering replay itself.
+func (f *slipFixture) warmRecordGrades(t *testing.T, seasons ...int) {
+	t.Helper()
+	for _, season := range seasons {
+		_, err := f.replayCache.GetOrCompute(t.Context(), f.store, f.group.ID, season)
+		require.NoError(t, err)
 	}
 }
 

@@ -92,6 +92,7 @@ var engagementTapNames = map[string]bool{
 	"profile-push-test":    true,
 	"push-prompt-dismiss":  true,
 	"push-prompt-on":       true,
+	"record-retry":         true,
 	"record-season-go":     true,
 	"recap-week-go":        true,
 	"refresh-live":         true,

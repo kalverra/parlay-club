@@ -167,7 +167,7 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 		}
 		allLegs = append(allLegs, legsBySlip[id]...)
 	}
-	wagers, err := store.WagersForGroupSeason(ctx, seed.SharedGroup.ID, 2026)
+	wagers, err := store.WagersForGroupPeriod(ctx, seed.SharedGroup.ID, db.Period{Season: 2026})
 	require.NoError(t, err)
 	members, err := store.Members(ctx, seed.SharedGroup.ID)
 	require.NoError(t, err)

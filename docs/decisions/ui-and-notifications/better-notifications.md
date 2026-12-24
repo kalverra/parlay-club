@@ -169,13 +169,13 @@ flowchart LR
 ## Implementation notes
 
 - The design missed that timed grading could collide with other work in the refresh service's single-flight groups. A
-  check for one kickoff could join a full grading pass and skip its own work. A box score fetch could join a live summary
-  fetch and panic on its empty result; that bug predated this change. Each now has its own flight key. Keep flight keys
-  separate when the work or the return type differs.
+  check for one kickoff could join a full grading pass and skip its own work. A box score fetch could join a live
+  summary fetch and panic on its empty result; that bug predated this change. Each now has its own flight key. Keep
+  flight keys separate when the work or the return type differs.
 - A results attempt has a longer budget (75 s) than its refresh (60 s), so a slow or failed refresh can still queue the
   next attempt.
-- The design did not say plainly how to count legs home. Co-Op counts the whole slip; Versus counts only the player's own
-  legs.
+- The design did not say plainly how to count legs home. Co-Op counts the whole slip; Versus counts only the player's
+  own legs.
 - A check is scheduled only if the app schedules it before its first run time, from a page load or a slip change, and no
   more than 7 days ahead. If nobody triggers that, or the enqueue keeps failing, results wait for the next visit.
 - A game that runs more than about 5 hours past kickoff, such as a long weather delay, outlasts its checks.

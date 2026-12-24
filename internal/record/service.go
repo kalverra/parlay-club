@@ -22,6 +22,7 @@ type Service struct {
 	store  *db.Store
 	cache  *replay.Cache
 	logger zerolog.Logger
+	boxes  archivedBoxCache
 }
 
 // New constructs a Service backed by store and cache. When cache is nil,
@@ -43,13 +44,43 @@ type SeasonReport struct {
 	Book         Book
 	Transparency TransparencySummary
 	Slips        []SlipEntry // newest-first
-	memberBets   map[int64][]MemberBet
-	usersByID    map[int64]db.User
+	// GradesCold is true when the main page skipped replay grades because at
+	// least one season in the period was not cached yet.
+	GradesCold bool
+	memberBets map[int64][]MemberBet
+	profiles   map[int64]Profile
+	usersByID  map[int64]db.User
 }
 
 // MemberBets returns the user's newest-first graded leg history for the season.
 func (r SeasonReport) MemberBets(userID int64) []MemberBet {
 	return r.memberBets[userID]
+}
+
+// Profile returns the member's pure highlight profile for the period.
+func (r SeasonReport) Profile(userID int64) Profile {
+	return r.profiles[userID]
+}
+
+// GroupClosestCall returns the single closest call across all group members.
+func (r SeasonReport) GroupClosestCall() (ProfileLeg, bool) {
+	return BestClosestCall(r.profiles)
+}
+
+// GroupBestBet returns the single best bet across all group members.
+func (r SeasonReport) GroupBestBet() (ProfileLeg, bool) {
+	return BestBestBet(r.profiles)
+}
+
+// GroupWorstBeat returns the single worst beat across all group members and
+// the user whose profile supplied it.
+func (r SeasonReport) GroupWorstBeat() (WorstBeat, int64, bool) {
+	return WorstWorstBeat(r.profiles)
+}
+
+// HasGradedLegs reports whether the period has any legs on graded slips.
+func (r SeasonReport) HasGradedLegs() bool {
+	return len(r.memberBets) > 0
 }
 
 // UserByID looks up a user present in the season's Record Book.
@@ -84,11 +115,13 @@ type MemberBet struct {
 
 // PickEmSeasonReport holds a group's loaded Pick-Em season Record Book.
 type PickEmSeasonReport struct {
-	Period     Period
-	AllSeasons []int
-	Users      []db.User
-	Record     pickem.Record
-	usersByID  map[int64]db.User
+	Period           Period
+	AllSeasons       []int
+	Users            []db.User
+	Record           pickem.Record
+	TeamHighlights   PickEmTeamHighlights
+	memberHighlights map[int64]PickEmTeamHighlights
+	usersByID        map[int64]db.User
 }
 
 // UserByID looks up a user present in the Pick-Em season report.
@@ -97,9 +130,38 @@ func (r PickEmSeasonReport) UserByID(userID int64) (db.User, bool) {
 	return u, ok
 }
 
+// MemberTeamHighlights returns one Pick-Em member's team highlights.
+func (r PickEmSeasonReport) MemberTeamHighlights(userID int64) PickEmTeamHighlights {
+	return r.memberHighlights[userID]
+}
+
 // LoadSeason loads a group's parlay Record Book, transparency summary,
-// newest-first slip list, and per-member bet history for period.
+// newest-first slip list, and per-member bet history for period. It never
+// replays archived odds: grades are used only when every season in period is
+// already cached, and GradesCold reports when replay would still be needed.
 func (s *Service) LoadSeason(ctx context.Context, groupID int64, period Period) (SeasonReport, error) {
+	return s.loadSeason(ctx, groupID, period, false, false)
+}
+
+// LoadSeasonReplay is LoadSeason for follow-up Record Book parts: it replays
+// any uncached season in period so every grade is present.
+func (s *Service) LoadSeasonReplay(ctx context.Context, groupID int64, period Period) (SeasonReport, error) {
+	return s.loadSeason(ctx, groupID, period, true, false)
+}
+
+// LoadSeasonClosest is LoadSeason for the closest-call follow-up part: it also
+// reads archived box score margins, without replaying archived odds.
+func (s *Service) LoadSeasonClosest(ctx context.Context, groupID int64, period Period) (SeasonReport, error) {
+	return s.loadSeason(ctx, groupID, period, false, true)
+}
+
+func (s *Service) loadSeason(
+	ctx context.Context,
+	groupID int64,
+	period Period,
+	replayMissing bool,
+	includeClosest bool,
+) (SeasonReport, error) {
 	allSeasons, err := s.store.SeasonsForGroup(ctx, groupID)
 	if err != nil {
 		return SeasonReport{}, err
@@ -126,12 +188,16 @@ func (s *Service) LoadSeason(ctx context.Context, groupID int64, period Period) 
 		return SeasonReport{}, err
 	}
 
-	grades := s.loadGradesForPeriod(ctx, groupID, period, slips)
+	grades, cold := s.loadGradesForPeriod(ctx, groupID, slips, replayMissing)
 	recSlips, recLegs := toRecordSlipsAndLegs(slips, legs, grades.Legs, votes)
 	book := buildRecordBook(period.Season, recSlips, recLegs, users, wagers)
 	transparency := BuildTransparency(recSlips, recLegs, grades)
 
 	slipEntries, memberBets := buildSeasonEntries(slips, legs, recLegs, grades, votes)
+	profiles, err := s.buildCoOpProfiles(ctx, slips, legs, memberBets, includeClosest)
+	if err != nil {
+		return SeasonReport{}, err
+	}
 	return SeasonReport{
 		Period:       period,
 		AllSeasons:   allSeasons,
@@ -139,7 +205,9 @@ func (s *Service) LoadSeason(ctx context.Context, groupID int64, period Period) 
 		Book:         book,
 		Transparency: transparency,
 		Slips:        slipEntries,
+		GradesCold:   cold,
 		memberBets:   memberBets,
+		profiles:     profiles,
 		usersByID:    indexUsers(users),
 	}, nil
 }
@@ -150,6 +218,25 @@ func (s *Service) LoadVersusSeason(
 	ctx context.Context,
 	groupID int64,
 	period Period,
+) (VersusSeasonReport, error) {
+	return s.loadVersusSeason(ctx, groupID, period, false)
+}
+
+// LoadVersusSeasonClosest is LoadVersusSeason for the closest-call follow-up
+// part: it also reads archived box score margins.
+func (s *Service) LoadVersusSeasonClosest(
+	ctx context.Context,
+	groupID int64,
+	period Period,
+) (VersusSeasonReport, error) {
+	return s.loadVersusSeason(ctx, groupID, period, true)
+}
+
+func (s *Service) loadVersusSeason(
+	ctx context.Context,
+	groupID int64,
+	period Period,
+	includeClosest bool,
 ) (VersusSeasonReport, error) {
 	allSeasons, err := s.store.VersusSeasonsForGroup(ctx, groupID)
 	if err != nil {
@@ -174,12 +261,17 @@ func (s *Service) LoadVersusSeason(
 	}
 
 	book, memberMatches := BuildVersus(period.Season, slipsList, legs, users, wagers)
+	profiles, err := s.buildVersusProfiles(ctx, memberMatches, includeClosest)
+	if err != nil {
+		return VersusSeasonReport{}, err
+	}
 	return VersusSeasonReport{
 		Period:        period,
 		AllSeasons:    allSeasons,
 		Users:         users,
 		Book:          book,
 		memberMatches: memberMatches,
+		profiles:      profiles,
 		usersByID:     indexUsers(users),
 	}, nil
 }
@@ -214,16 +306,17 @@ func (s *Service) LoadPickEmSeason(
 		}
 	}
 
-	var games []db.Game
+	var gamesMap map[string]db.Game
 	if len(gameIDs) > 0 {
-		gamesMap, err := s.store.GamesByIDs(ctx, gameIDs)
+		var err error
+		gamesMap, err = s.store.SlimGamesByIDs(ctx, gameIDs)
 		if err != nil {
 			return PickEmSeasonReport{}, err
 		}
-		games = make([]db.Game, 0, len(gamesMap))
-		for _, g := range gamesMap {
-			games = append(games, g)
-		}
+	}
+	games := make([]db.Game, 0, len(gamesMap))
+	for _, g := range gamesMap {
+		games = append(games, g)
 	}
 
 	pickEmMembers := make([]pickem.Member, 0, len(users))
@@ -235,12 +328,15 @@ func (s *Service) LoadPickEmSeason(
 		})
 	}
 
+	teamHighlights, memberHighlights := buildPickEmHighlights(picks, gamesMap)
 	return PickEmSeasonReport{
-		Period:     period,
-		AllSeasons: allSeasons,
-		Users:      users,
-		Record:     pickem.BuildRecord(period.Season, picks, games, pickEmMembers),
-		usersByID:  indexUsers(users),
+		Period:           period,
+		AllSeasons:       allSeasons,
+		Users:            users,
+		Record:           pickem.BuildRecord(period.Season, picks, games, pickEmMembers),
+		TeamHighlights:   teamHighlights,
+		memberHighlights: memberHighlights,
+		usersByID:        indexUsers(users),
 	}, nil
 }
 
@@ -427,14 +523,11 @@ func (s *Service) SlipProcessOutcome(ctx context.Context, slip db.Slip) (analyze
 func (s *Service) loadGradesForPeriod(
 	ctx context.Context,
 	groupID int64,
-	period Period,
 	slips []db.GradedSlip,
-) replay.RecordGrades {
-	if !period.IsAllTime() {
-		return s.loadGrades(ctx, groupID, period.Season)
-	}
+	replayMissing bool,
+) (replay.RecordGrades, bool) {
 	if s.cache == nil || groupID <= 0 || len(slips) == 0 {
-		return replay.RecordGrades{}
+		return replay.RecordGrades{}, false
 	}
 
 	seen := make(map[int]struct{})
@@ -455,13 +548,36 @@ func (s *Service) loadGradesForPeriod(
 		LegSummaries:  make(map[int64]replay.LegReviewSummary),
 	}
 	for _, season := range seasons {
-		grades := s.loadGrades(ctx, groupID, season)
-		maps.Copy(merged.Slips, grades.Slips)
-		maps.Copy(merged.Legs, grades.Legs)
-		maps.Copy(merged.SlipSummaries, grades.SlipSummaries)
-		maps.Copy(merged.LegSummaries, grades.LegSummaries)
+		if !replayMissing {
+			grades, ok := s.cache.GetCached(groupID, season)
+			if !ok {
+				return replay.RecordGrades{}, true
+			}
+			mergeGrades(&merged, grades)
+			continue
+		}
+		mergeGrades(&merged, s.loadGrades(ctx, groupID, season))
 	}
-	return merged
+	return merged, false
+}
+
+func mergeGrades(dst *replay.RecordGrades, src replay.RecordGrades) {
+	if dst.Slips == nil {
+		dst.Slips = make(map[int64]string)
+	}
+	if dst.Legs == nil {
+		dst.Legs = make(map[int64]string)
+	}
+	if dst.SlipSummaries == nil {
+		dst.SlipSummaries = make(map[int64]replay.SlipReviewSummary)
+	}
+	if dst.LegSummaries == nil {
+		dst.LegSummaries = make(map[int64]replay.LegReviewSummary)
+	}
+	maps.Copy(dst.Slips, src.Slips)
+	maps.Copy(dst.Legs, src.Legs)
+	maps.Copy(dst.SlipSummaries, src.SlipSummaries)
+	maps.Copy(dst.LegSummaries, src.LegSummaries)
 }
 
 func (s *Service) loadGrades(ctx context.Context, groupID int64, season int) replay.RecordGrades {
