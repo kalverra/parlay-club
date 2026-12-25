@@ -4235,37 +4235,24 @@ func (h *slipHandlers) loadSlip(
 	return slip, user, group, true
 }
 
-// loadLeg parses the path id, then guards the leg's slip by active group.
+// loadLeg guards the leg's slip and visibility for the active group, then runs
+// loadSlip so a leg in another of the viewer's groups switches to that group.
 func (h *slipHandlers) loadLeg(w http.ResponseWriter, r *http.Request, rawID string) (db.Leg, db.User, bool) {
-	if h.deps.Store == nil {
-		http.NotFound(w, r)
-		return db.Leg{}, db.User{}, false
-	}
-	id, valid := parseID(rawID)
-	if !valid {
-		http.NotFound(w, r)
-		return db.Leg{}, db.User{}, false
-	}
-	leg, err := h.deps.Store.LegByID(r.Context(), id)
-	if errors.Is(err, db.ErrLegNotFound) {
-		http.NotFound(w, r)
-		return db.Leg{}, db.User{}, false
-	}
-	if err != nil {
-		h.serverError(w, err)
-		return db.Leg{}, db.User{}, false
-	}
-	slip, user, _, ok := h.loadSlip(w, r, strconv.FormatInt(leg.SlipID, 10))
+	user, group, ok := h.requireActor(w, r)
 	if !ok {
 		return db.Leg{}, db.User{}, false
 	}
-	canSee, err := slips.LegVisible(r.Context(), h.deps.Store, slip, leg, user.ID, h.deps.now())
+	leg, ok, err := resolveVisibleLeg(r.Context(), h.deps, user, group, rawID, h.deps.now())
 	if err != nil {
 		h.serverError(w, err)
 		return db.Leg{}, db.User{}, false
 	}
-	if !canSee {
+	if !ok {
 		http.NotFound(w, r)
+		return db.Leg{}, db.User{}, false
+	}
+	_, user, _, ok = h.loadSlip(w, r, strconv.FormatInt(leg.SlipID, 10))
+	if !ok {
 		return db.Leg{}, db.User{}, false
 	}
 	return leg, user, true

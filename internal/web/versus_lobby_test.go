@@ -92,6 +92,10 @@ func newVersusLobbyFixture(t *testing.T) *versusLobbyFixture {
 }
 
 func (f *versusLobbyFixture) handlerAs(user db.User) http.Handler {
+	return f.handlerForGroup(user, f.group)
+}
+
+func (f *versusLobbyFixture) handlerForGroup(user db.User, group db.Group) http.Handler {
 	hub := &live.Hub{}
 	stream := live.NewStream(hub, func(int64) bool { return false })
 	return webui.NewWithDeps(webui.Dependencies{
@@ -99,9 +103,9 @@ func (f *versusLobbyFixture) handlerAs(user db.User) http.Handler {
 		Renderer: f.renderer,
 		UserFrom: func(context.Context) (db.User, bool) { return user, true },
 		GroupsFrom: func(context.Context) []webui.GroupOption {
-			return []webui.GroupOption{{ID: f.group.ID, Name: f.group.Name, Current: true}}
+			return []webui.GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
 		},
-		GroupFrom: func(context.Context) (db.Group, bool) { return f.group, true },
+		GroupFrom: func(context.Context) (db.Group, bool) { return group, true },
 		Store:     f.store,
 		Slips:     f.svc,
 		Stream:    stream,

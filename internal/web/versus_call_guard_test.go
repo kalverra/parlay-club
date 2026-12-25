@@ -21,8 +21,7 @@ func TestWebDoesNotReadRawSlipLegs(t *testing.T) {
 	t.Parallel()
 
 	allowed := map[string]string{
-		"slips.go:loadLeg":                   "loadLeg checks LegVisible before returning a leg",
-		"slips.go:resolveVisibleLeg":         "resolveVisibleLeg checks group membership and LegVisible before research uses market and line",
+		"slips.go:resolveVisibleLeg":         "resolveVisibleLeg checks group membership and LegVisible before returning a leg",
 		"manage.go:evaluateSlipManageImpact": "slip settings counts and status booleans only",
 		"manage.go:buildManageSlipPage":      "slip settings counts and game flags only",
 	}

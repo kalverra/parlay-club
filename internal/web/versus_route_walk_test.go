@@ -101,6 +101,83 @@ func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 		hiddenSelection,
 		"revealed slip page shows the opponent leg, proving the walk can see leaks",
 	)
+	researchPattern := "/research/players/{espnID}"
+	require.Equal(t, http.StatusOK, responses[researchPattern].status)
+	assert.Contains(
+		t,
+		responses[researchPattern].body,
+		hiddenLine,
+		"revealed research player override shows the leg line, proving the override check can see leaks",
+	)
+}
+
+func TestResearchLegOverrideIgnoresOtherGroups(t *testing.T) {
+	t.Parallel()
+
+	const (
+		playerID   = "espn-public-player"
+		secretLine = "987.5"
+	)
+
+	f := newVersusLobbyFixture(t)
+	require.NoError(t, f.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{{
+		AthleteID: playerID,
+		Team:      "BUF",
+		FullName:  "Public Player",
+		NormName:  db.NormalizePlayerName("Public Player"),
+		Position:  "WR",
+		UpdatedAt: f.now,
+	}}))
+
+	slip, err := f.store.CreateSlip(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		nil,
+		"Week 9 Co-Op",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{f.ada.ID},
+	)
+	require.NoError(t, err)
+	leg, err := f.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     f.ada.ID,
+		GameID:     new(f.game1.ID),
+		MarketType: "REC_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Public Player"),
+		PlayerID:   new(playerID),
+		Side:       new("OVER"),
+		Line:       new(987.5),
+		Selection:  "Public Player Over 987.5 Rec Yds",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	outsider, err := f.store.CreateUserWithIdentity(
+		t.Context(), "Cleo", "cleo@example.com", "google-cleo", "",
+	)
+	require.NoError(t, err)
+	outsiderGroup, err := f.store.Create(t.Context(), outsider.ID, "Other Club")
+	require.NoError(t, err)
+
+	handler := f.handlerForGroup(outsider, outsiderGroup)
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/research/players/"+playerID+"?leg_id="+strconv.FormatInt(leg.ID, 10),
+		nil,
+	)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(
+		t,
+		rec.Body.String(),
+		secretLine,
+		"a viewer outside the slip's group must not receive the leg's line",
+	)
 }
 
 type routeWalkSeed struct {
@@ -260,5 +337,7 @@ func fillGETRoute(t *testing.T, pattern string, seed routeWalkSeed) string {
 	query.Set("slip_id", strconv.FormatInt(seed.slipID, 10))
 	query.Set("slip", strconv.FormatInt(seed.slipID, 10))
 	query.Set("game_id", seed.gameID)
+	query.Set("game", seed.gameID)
+	query.Set("player_id", seed.playerID)
 	return path + "?" + query.Encode()
 }
