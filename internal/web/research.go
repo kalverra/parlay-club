@@ -1983,6 +1983,30 @@ func gameResearchViewFromReport(report *research.GameReport) *GameResearchView {
 	return view
 }
 
+// researchLegOverride resolves an optional leg_id query for the viewer. A hidden
+// or other-group leg contributes no override.
+func (h *researchHandlers) researchLegOverride(
+	ctx context.Context,
+	rawID string,
+) (string, *float64, error) {
+	if h.deps.Store == nil || h.deps.UserFrom == nil || h.deps.GroupFrom == nil {
+		return "", nil, nil
+	}
+	user, ok := h.deps.UserFrom(ctx)
+	if !ok {
+		return "", nil, nil
+	}
+	group, ok := h.deps.GroupFrom(ctx)
+	if !ok {
+		return "", nil, nil
+	}
+	leg, ok, err := resolveVisibleLeg(ctx, h.deps, user, group, rawID, h.deps.now())
+	if err != nil || !ok {
+		return "", nil, err
+	}
+	return leg.MarketType, leg.Line, nil
+}
+
 // loadPlayerResearch builds the PlayerResearchView for one athlete from cached
 // data by delegating domain loading to research.Service and mapping URLs and
 // presentation classes.
@@ -1995,9 +2019,12 @@ func (h *researchHandlers) loadPlayerResearch(
 		Market:    marketParam,
 	}
 	if legIDStr != "" {
-		if legID, err := strconv.ParseInt(legIDStr, 10, 64); err == nil && legID > 0 {
-			req.LegID = legID
+		legMarket, legLine, err := h.researchLegOverride(ctx, legIDStr)
+		if err != nil {
+			return nil, err
 		}
+		req.LegMarket = legMarket
+		req.LegLine = legLine
 	}
 	if lineParam != "" {
 		if parsed, err := strconv.ParseFloat(lineParam, 64); err == nil {

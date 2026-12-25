@@ -12,11 +12,12 @@ import (
 	"github.com/kalverra/parlay-club/internal/market"
 )
 
-// PlayerRequest selects the athlete, optional leg/market/line overrides, and
-// viewer home book for LoadPlayer.
+// PlayerRequest selects the athlete, optional leg market/line and explicit
+// market/line overrides, and viewer home book for LoadPlayer.
 type PlayerRequest struct {
 	AthleteID string
-	LegID     int64
+	LegMarket string
+	LegLine   *float64
 	Market    string
 	Line      *float64
 	HomeBook  string
@@ -158,7 +159,7 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 	}
 
 	activeMarket, comparisonLine := s.resolveMarketAndLine(
-		ctx, req.AthleteID, player, report.Position, optionMarkets, req.LegID, req.Market, req.Line,
+		ctx, req.AthleteID, player, report.Position, optionMarkets, req.LegMarket, req.LegLine, req.Market, req.Line,
 	)
 
 	report.ActiveMarket = activeMarket
@@ -454,7 +455,8 @@ func (s *Service) resolveMarketAndLine(
 	player db.RosterPlayer,
 	position string,
 	markets map[string][]float64,
-	legID int64,
+	legMarket string,
+	legLine *float64,
 	marketParam string,
 	lineParam *float64,
 ) (string, *float64) {
@@ -465,16 +467,8 @@ func (s *Service) resolveMarketAndLine(
 		comparisonLine = &v
 	}
 
-	var legMarket string
-	var legLine *float64
-	if legID > 0 {
-		if leg, err := s.store.LegByID(ctx, legID); err == nil {
-			legMarket = leg.MarketType
-			legLine = leg.Line
-			if activeMarket == "" && legMarket != "" {
-				activeMarket = legMarket
-			}
-		}
+	if activeMarket == "" && legMarket != "" {
+		activeMarket = legMarket
 	}
 
 	if activeMarket == "" && (player.FullName != "" || athleteID != "") {

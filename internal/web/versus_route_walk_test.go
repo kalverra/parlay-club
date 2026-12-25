@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -22,9 +23,9 @@ import (
 )
 
 // TestVersusHiddenLegLeaksOnNoSlipOrLegRoute walks every registered GET route
-// that takes a slip or leg ID as the opponent on an unrevealed Versus slip.
-// Then it reveals the slip and checks the same walk sees the leg on the slip
-// page, so the secret checks can fail.
+// as the opponent on an unrevealed Versus slip. Then it reveals the slip and
+// checks the same walk sees the leg on the slip page, so the secret checks can
+// fail.
 func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 	t.Parallel()
 
@@ -64,8 +65,17 @@ func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 
 	opponent := f.handlerAs(f.ben)
 	slipPattern := "/slips/{id}"
+	seed := routeWalkSeed{
+		slipID:      slip.ID,
+		legID:       hidden.ID,
+		gameID:      f.game1.ID,
+		playerID:    publicPlayerID,
+		groupID:     f.group.ID,
+		userID:      f.ada.ID,
+		inviteToken: f.group.InviteToken,
+	}
 
-	responses := walkSlipAndLegGETRoutes(t, opponent, slip.ID, hidden.ID, publicPlayerID)
+	responses := walkGETRoutes(t, opponent, seed)
 	for pattern, response := range responses {
 		for _, secret := range []string{hiddenSelection, hiddenPlayer, hiddenPlayerID, hiddenLine} {
 			assert.NotContains(
@@ -83,7 +93,7 @@ func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 
 	// Move the clock past the first kickoff so the Versus slip reveals.
 	f.now = f.game1.Kickoff.Add(time.Minute)
-	responses = walkSlipAndLegGETRoutes(t, opponent, slip.ID, hidden.ID, publicPlayerID)
+	responses = walkGETRoutes(t, opponent, seed)
 	require.Equal(t, http.StatusOK, responses[slipPattern].status)
 	assert.Contains(
 		t,
@@ -93,23 +103,32 @@ func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 	)
 }
 
+type routeWalkSeed struct {
+	slipID      int64
+	legID       int64
+	gameID      string
+	playerID    string
+	groupID     int64
+	userID      int64
+	inviteToken string
+}
+
 type routeWalkResponse struct {
 	status int
 	body   string
 }
 
-func walkSlipAndLegGETRoutes(
+func walkGETRoutes(
 	t *testing.T,
 	handler http.Handler,
-	slipID, legID int64,
-	playerID string,
+	seed routeWalkSeed,
 ) map[string]routeWalkResponse {
 	t.Helper()
 
-	routes := scanSlipAndLegGETRoutes(t)
+	routes := scanGETRoutes(t)
 	responses := make(map[string]routeWalkResponse, len(routes))
 	for pattern := range routes {
-		path := fillSlipOrLegRoute(t, pattern, slipID, legID, playerID)
+		path := fillGETRoute(t, pattern, seed)
 		if strings.HasSuffix(pattern, "/events") {
 			ctx, cancel := context.WithCancel(t.Context())
 			recorder := &cancelOnFlushRecorder{
@@ -149,7 +168,7 @@ func (r *cancelOnFlushRecorder) Flush() {
 	r.cancel()
 }
 
-func scanSlipAndLegGETRoutes(t *testing.T) map[string]string {
+func scanGETRoutes(t *testing.T) map[string]string {
 	t.Helper()
 
 	var files []string
@@ -198,10 +217,8 @@ func scanSlipAndLegGETRoutes(t *testing.T) map[string]string {
 			if !ok || method != http.MethodGet {
 				return true
 			}
-			if strings.HasPrefix(pattern, "/slips/") || strings.HasPrefix(pattern, "/legs/") {
-				position := fset.Position(call.Pos())
-				routes[pattern] = fmt.Sprintf("%s:%d", filepath.Base(position.Filename), position.Line)
-			}
+			position := fset.Position(call.Pos())
+			routes[pattern] = fmt.Sprintf("%s:%d", filepath.Base(position.Filename), position.Line)
 			return true
 		})
 	}
@@ -209,19 +226,39 @@ func scanSlipAndLegGETRoutes(t *testing.T) map[string]string {
 	return routes
 }
 
-func fillSlipOrLegRoute(t *testing.T, pattern string, slipID, legID int64, playerID string) string {
+func fillGETRoute(t *testing.T, pattern string, seed routeWalkSeed) string {
 	t.Helper()
 
 	path := pattern
-	switch {
-	case strings.HasPrefix(path, "/slips/"):
-		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", slipID))
-	case strings.HasPrefix(path, "/legs/"):
-		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", legID))
-	default:
-		t.Fatalf("unexpected slip or leg route pattern %q", pattern)
+	if path == "/{$}" {
+		path = "/"
 	}
-	path = strings.ReplaceAll(path, "/{playerID}", "/"+playerID)
+	switch {
+	case strings.Contains(pattern, "/slips/"):
+		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.slipID))
+	case strings.HasPrefix(pattern, "/legs/"):
+		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.legID))
+	case strings.HasPrefix(pattern, "/groups/"):
+		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.groupID))
+	case strings.HasPrefix(pattern, "/games/"):
+		path = strings.ReplaceAll(path, "/{id}", "/"+seed.gameID)
+	case strings.HasPrefix(pattern, "/research/games/"):
+		path = strings.ReplaceAll(path, "/{id}", "/"+seed.gameID)
+	case strings.HasPrefix(pattern, "/record/members/"):
+		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.userID))
+	}
+	path = strings.ReplaceAll(path, "/{playerID}", "/"+seed.playerID)
+	path = strings.ReplaceAll(path, "/{espnID}", "/"+seed.playerID)
+	path = strings.ReplaceAll(path, "/{part}", "/week")
+	path = strings.ReplaceAll(path, "/{token}", "/"+seed.inviteToken)
+	path = strings.ReplaceAll(path, "/{file}", "/screenshot.png")
+	path = strings.ReplaceAll(path, "/{path...}", "/placeholder")
 	require.NotContains(t, path, "{", "route %q has an unhandled placeholder", pattern)
-	return path
+
+	query := url.Values{}
+	query.Set("leg_id", strconv.FormatInt(seed.legID, 10))
+	query.Set("slip_id", strconv.FormatInt(seed.slipID, 10))
+	query.Set("slip", strconv.FormatInt(seed.slipID, 10))
+	query.Set("game_id", seed.gameID)
+	return path + "?" + query.Encode()
 }

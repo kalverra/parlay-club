@@ -196,14 +196,15 @@ Book graded lists use the same rows (see [Record Book](record-book.md#graded-sli
 - **Pre-reveal privacy and lobby:** Before `RevealTime` (the earliest kickoff in the slip's slate scope),
   `slips.LoadPicks`, `slips.LoadView`, and `slips.LoadViews` narrow a slip's legs to the viewer's own and keep raw
   opponent legs inside `internal/slips`. The hub, pick board, highlights, tray, dock, export, analyzer review, public
-  share page (viewer 0), and research player lines all build from those `Picks` and `View` values. Opponents appear as
-  mystery cards (picked count or Ready). `slips.LegVisible` guards every `/legs/{id}` route, so a hidden leg answers 404
-  like a missing ID. An open Versus slip with no week games loaded stays hidden. The activity feed hides opponent leg
-  mutations while keeping joins and Ready updates (`filterVersusActivity`), and voting is disabled (`ErrVersusNoVotes`).
-  Players with a complete valid entry can toggle **Ready** (`POST /slips/{id}/ready`), export their own ticket, and log
-  a personal wager before kickoff; placed marks and edit clears act per member. On the pick board, per-leg rules badge
-  out-of-range options (`?eligible=1` hides them), and ticket rules display the live combined chance target in the dock
-  and tray.
+  share page (viewer 0), and research player lines all build from those `Picks` and `View` values. The research player
+  sheet resolves a `leg_id` query through the same group check and `slips.LegVisible` guard before passing only that
+  leg's market and line to `internal/research`. Opponents appear as mystery cards (picked count or Ready).
+  `slips.LegVisible` guards every `/legs/{id}` route, so a hidden leg answers 404 like a missing ID. An open Versus slip
+  with no week games loaded stays hidden. The activity feed hides opponent leg mutations while keeping joins and Ready
+  updates (`filterVersusActivity`), and voting is disabled (`ErrVersusNoVotes`). Players with a complete valid entry can
+  toggle **Ready** (`POST /slips/{id}/ready`), export their own ticket, and log a personal wager before kickoff; placed
+  marks and edit clears act per member. On the pick board, per-leg rules badge out-of-range options (`?eligible=1` hides
+  them), and ticket rules display the live combined chance target in the dock and tray.
 - **Kickoff reveal and auto-lock:** Once `IsVersusRevealed` is true (at or after kickoff reveal, or once the slip leaves
   open status), all edits and roster changes return `ErrVersusLocked`. Manual finalize and reopen are disabled
   (`ErrVersusNoManualLock`). `AutoLockVersusIfDue` runs idempotently on slip load, live refresh, and grading: if at

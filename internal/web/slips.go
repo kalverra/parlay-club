@@ -4271,6 +4271,57 @@ func (h *slipHandlers) loadLeg(w http.ResponseWriter, r *http.Request, rawID str
 	return leg, user, true
 }
 
+// resolveVisibleLeg loads a leg by raw ID for a viewer-facing read outside the
+// /legs routes. It applies the same group check as loadSlip and slips.LegVisible
+// at now. A malformed, missing, other-group, or hidden leg returns ok=false.
+func resolveVisibleLeg(
+	ctx context.Context,
+	deps Dependencies,
+	user db.User,
+	group db.Group,
+	rawID string,
+	now time.Time,
+) (db.Leg, bool, error) {
+	if deps.Store == nil {
+		return db.Leg{}, false, nil
+	}
+	id, valid := parseID(rawID)
+	if !valid {
+		return db.Leg{}, false, nil
+	}
+	leg, err := deps.Store.LegByID(ctx, id)
+	if errors.Is(err, db.ErrLegNotFound) {
+		return db.Leg{}, false, nil
+	}
+	if err != nil {
+		return db.Leg{}, false, err
+	}
+	slip, err := deps.Store.SlipByID(ctx, leg.SlipID)
+	if errors.Is(err, db.ErrSlipNotFound) {
+		return db.Leg{}, false, nil
+	}
+	if err != nil {
+		return db.Leg{}, false, err
+	}
+	if slip.GroupID != group.ID {
+		member, err := deps.Store.IsMember(ctx, slip.GroupID, user.ID)
+		if err != nil {
+			return db.Leg{}, false, err
+		}
+		if !member {
+			return db.Leg{}, false, nil
+		}
+	}
+	canSee, err := slips.LegVisible(ctx, deps.Store, slip, leg, user.ID, now)
+	if err != nil {
+		return db.Leg{}, false, err
+	}
+	if !canSee {
+		return db.Leg{}, false, nil
+	}
+	return leg, true, nil
+}
+
 // requireActor returns the signed-in person and active group.
 func (h *slipHandlers) requireActor(w http.ResponseWriter, r *http.Request) (db.User, db.Group, bool) {
 	if h.deps.Store == nil || h.deps.Slips == nil {

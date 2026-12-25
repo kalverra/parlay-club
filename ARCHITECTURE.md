@@ -193,8 +193,10 @@ flowchart LR
 ```
 
 Raw opponent legs stay inside `internal/slips`; `internal/web` and `internal/research` only receive a viewer's legs plus
-counts and member state, and a call guard test fails on any other raw leg read in the web package. Every viewer-facing
-read uses one `now`, and an open Versus slip with no week games loaded reads as hidden. `/legs/{id}` routes answer 404
-for a hidden leg so the reply does not confirm the ID, and the public share page uses viewer 0, which sees no open
-Versus picks. A route-walk test requests every registered slip and leg GET route as an opponent before reveal. See
-[Slips](docs/concepts/slips.md#slip-modes-and-versus-slips).
+counts and member state, and a call guard test fails on any other raw leg read in either package. A research player
+sheet resolves its `leg_id` override through the same group check and `slips.LegVisible` guard in `internal/web`, then
+passes only the leg's market and line into `internal/research`. Every viewer-facing read uses one `now`, and an open
+Versus slip with no week games loaded reads as hidden. `/legs/{id}` routes answer 404 for a hidden leg so the reply does
+not confirm the ID, and the public share page uses viewer 0, which sees no open Versus picks. A route-walk test requests
+every registered GET route with `leg_id`, `slip_id`, `slip`, and `game_id` query values and seeded path IDs as an
+opponent before reveal. See [Slips](docs/concepts/slips.md#slip-modes-and-versus-slips).
