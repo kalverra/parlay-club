@@ -310,10 +310,10 @@ func IsVersusRevealed(slip db.Slip, games []db.Game, now time.Time) bool {
 	return !now.Before(first)
 }
 
-// VisibleLegsForViewer filters legs to what viewerID is allowed to see at now.
+// visibleLegsForViewer filters legs to what viewerID is allowed to see at now.
 // When the slip is revealed (or Co-Op), all legs are returned. On an unrevealed
 // Versus slip, only viewerID's own legs are returned (and none when viewerID <= 0).
-func VisibleLegsForViewer(slip db.Slip, legs []db.Leg, games []db.Game, viewerID int64, now time.Time) []db.Leg {
+func visibleLegsForViewer(slip db.Slip, legs []db.Leg, games []db.Game, viewerID int64, now time.Time) []db.Leg {
 	if IsVersusRevealed(slip, games, now) {
 		return legs
 	}

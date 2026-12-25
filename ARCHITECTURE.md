@@ -176,3 +176,25 @@ keep the counts complete, and tests enforce both:
 
 See [Activity logs](docs/concepts/access.md#activity-logs) for what is recorded and
 [the routes reference](docs/reference/routes.md#signed-in-engagement-beacon) for the beacon.
+
+### Versus privacy
+
+<!-- Caption: viewer-facing reads narrow raw legs in internal/slips before a handler or template sees them. -->
+
+```mermaid
+flowchart LR
+  CALLER["web handler, share page, research"] -->|"slip, viewer ID, one now"| VIEW["slips.LoadPicks / LoadView / LoadViews"]
+  VIEW --> DB[("SQLite")]
+  VIEW --> RULES["reveal and slate-scope rules"]
+  RULES -->|"Visible, Mine, LegCount, MemberState"| CALLER
+  LEG["GET /legs/{id}"] --> VIS["slips.LegVisible"]
+  VIS --> DB
+  VIS -->|"hidden or missing leg: 404"| LEG
+```
+
+Raw opponent legs stay inside `internal/slips`; `internal/web` and `internal/research` only receive a viewer's legs plus
+counts and member state, and a call guard test fails on any other raw leg read in the web package. Every viewer-facing
+read uses one `now`, and an open Versus slip with no week games loaded reads as hidden. `/legs/{id}` routes answer 404
+for a hidden leg so the reply does not confirm the ID, and the public share page uses viewer 0, which sees no open
+Versus picks. A route-walk test requests every registered slip and leg GET route as an opponent before reveal. See
+[Slips](docs/concepts/slips.md#slip-modes-and-versus-slips).

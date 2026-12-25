@@ -181,7 +181,7 @@ func TestValidateVersusLegsOpenAllowsOther(t *testing.T) {
 	}
 }
 
-func TestRevealAndVisibleLegsForViewer(t *testing.T) {
+func TestRevealAndPicksVisibility(t *testing.T) {
 	t.Parallel()
 
 	kickoff := time.Date(2026, time.September, 13, 17, 0, 0, 0, time.UTC)
@@ -204,27 +204,41 @@ func TestRevealAndVisibleLegsForViewer(t *testing.T) {
 		t.Fatalf("RevealTime = (%v, %v), want (%v, true)", gotReveal, ok, kickoff)
 	}
 
+	store := &countingViewStore{
+		legsBySlip:  map[int64][]db.Leg{slip.ID: legs},
+		gamesByWeek: map[int64][]db.Game{slip.WeekID: games},
+	}
+
 	// Before kickoff: unrevealed.
 	before := kickoff.Add(-time.Minute)
 	if slips.IsVersusRevealed(slip, games, before) {
 		t.Fatal("expected unrevealed before kickoff")
 	}
-	own := slips.VisibleLegsForViewer(slip, legs, games, 10, before)
-	if len(own) != 1 || own[0].UserID != 10 {
-		t.Fatalf("viewer 10 saw %+v, want only own leg", own)
+	own, err := slips.LoadPicks(t.Context(), store, slip, 10, before, slips.GamesForReveal)
+	if err != nil {
+		t.Fatalf("LoadPicks own: %v", err)
 	}
-	public := slips.VisibleLegsForViewer(slip, legs, games, 0, before)
-	if len(public) != 0 {
-		t.Fatalf("public viewer saw %+v, want empty", public)
+	if len(own.Visible) != 1 || own.Visible[0].UserID != 10 {
+		t.Fatalf("viewer 10 saw %+v, want only own leg", own.Visible)
+	}
+	public, err := slips.LoadPicks(t.Context(), store, slip, 0, before, slips.GamesForReveal)
+	if err != nil {
+		t.Fatalf("LoadPicks public: %v", err)
+	}
+	if len(public.Visible) != 0 {
+		t.Fatalf("public viewer saw %+v, want empty", public.Visible)
 	}
 
 	// At kickoff: revealed.
 	if !slips.IsVersusRevealed(slip, games, kickoff) {
 		t.Fatal("expected revealed at kickoff")
 	}
-	all := slips.VisibleLegsForViewer(slip, legs, games, 10, kickoff)
-	if len(all) != 2 {
-		t.Fatalf("revealed viewer saw %d legs, want 2", len(all))
+	all, err := slips.LoadPicks(t.Context(), store, slip, 10, kickoff, slips.GamesForReveal)
+	if err != nil {
+		t.Fatalf("LoadPicks revealed: %v", err)
+	}
+	if len(all.Visible) != 2 {
+		t.Fatalf("revealed viewer saw %d legs, want 2", len(all.Visible))
 	}
 
 	// Co-Op is always revealed.

@@ -177,7 +177,7 @@ Complexity: low (a source scan and a route walk over finished code)
 
 Risk: medium (a guard that misses a case gives false comfort)
 
-- [ ] Add the route walk and the call guard, and unexport `VisibleLegsForViewer`. Update "Slip modes and Versus slips"
+- [x] Add the route walk and the call guard, and unexport `VisibleLegsForViewer`. Update "Slip modes and Versus slips"
       in `docs/concepts/slips.md`, and add a short "Versus privacy" section with a diagram under Cross-cutting concerns
       in `ARCHITECTURE.md`.
 

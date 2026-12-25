@@ -156,7 +156,7 @@ func buildPicks(
 		picks.Games = FilterGamesForSlip(weekGames, slip)
 	}
 	picks.Revealed = IsVersusRevealed(slip, picks.WeekGames, now)
-	picks.Visible = VisibleLegsForViewer(slip, legs, picks.WeekGames, viewerID, now)
+	picks.Visible = visibleLegsForViewer(slip, legs, picks.WeekGames, viewerID, now)
 	return picks
 }
 

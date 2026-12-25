@@ -194,8 +194,11 @@ Book graded lists use the same rows (see [Record Book](record-book.md#graded-sli
   Per-leg checks every pick against the bounds; ticket allows intermediate legs and checks the combined product once the
   entry reaches `legs_per_member`.
 - **Pre-reveal privacy and lobby:** Before `RevealTime` (the earliest kickoff in the slip's slate scope),
-  `slips.VisibleLegsForViewer` restricts the hub, pick board, highlights, tray, dock, export, and analyzer review to the
-  viewer's own legs. Opponents appear as mystery cards (picked count or Ready). The activity feed hides opponent leg
+  `slips.LoadPicks`, `slips.LoadView`, and `slips.LoadViews` narrow a slip's legs to the viewer's own and keep raw
+  opponent legs inside `internal/slips`. The hub, pick board, highlights, tray, dock, export, analyzer review, public
+  share page (viewer 0), and research player lines all build from those `Picks` and `View` values. Opponents appear as
+  mystery cards (picked count or Ready). `slips.LegVisible` guards every `/legs/{id}` route, so a hidden leg answers 404
+  like a missing ID. An open Versus slip with no week games loaded stays hidden. The activity feed hides opponent leg
   mutations while keeping joins and Ready updates (`filterVersusActivity`), and voting is disabled (`ErrVersusNoVotes`).
   Players with a complete valid entry can toggle **Ready** (`POST /slips/{id}/ready`), export their own ticket, and log
   a personal wager before kickoff; placed marks and edit clears act per member. On the pick board, per-leg rules badge
