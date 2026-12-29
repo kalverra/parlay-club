@@ -672,7 +672,8 @@ func LoadSlipSignals(
 	games []db.Game,
 	legs []db.Leg,
 ) (map[string]Game, map[string]PlayerStats) {
-	return loadSignals(ctx, store, now, weekID, games, DistinctLegPlayerIDs(legs))
+	sig := loadSignals(ctx, store, now, weekID, games, DistinctLegPlayerIDs(legs), BoardSignalsOptions{})
+	return sig.Games, sig.Stats
 }
 
 // ReviewSlipFromStore loads fresh signals for games and legs, converts db.Leg
@@ -699,6 +700,25 @@ func ReviewSlipFromStore(
 	}
 }
 
+// BoardSignals holds loaded game profiles, player stats, and nflverse team
+// defense and player usage maps for a board or slip view.
+type BoardSignals struct {
+	Games       map[string]Game
+	Stats       map[string]PlayerStats
+	TeamEPA     map[string]*TeamDefenseProfile
+	PlayerUsage map[string]*PlayerUsage
+}
+
+// BoardSignalsOptions provides optional preloaded data to avoid redundant
+// Store queries when callers already hold scoped odds or rosters for a game.
+type BoardSignalsOptions struct {
+	Odds          []db.Odds
+	OddsGameID    string
+	Roster        []db.RosterPlayer
+	RosterGameID  string
+	SkipWeekCache bool // forces OddsForGames when fewer than 4 games are requested
+}
+
 // LoadBoardSignals loads fresh nflverse team EPA/pace
 // profiles, nflverse player usage, merged team injuries, roster positions,
 // player_gamelogs, and sharp bookmaker benchmarks from stored odds for a
@@ -711,7 +731,23 @@ func LoadBoardSignals(
 	games []db.Game,
 	playerIDs []string,
 ) (map[string]Game, map[string]PlayerStats) {
-	return loadSignals(ctx, store, now, weekID, games, distinctNonEmptyIDs(playerIDs))
+	sig := loadSignals(ctx, store, now, weekID, games, distinctNonEmptyIDs(playerIDs), BoardSignalsOptions{})
+	return sig.Games, sig.Stats
+}
+
+// LoadBoardSignalsDetailed loads the same signals as LoadBoardSignals and also
+// returns the fresh TeamDefenseProfile and PlayerUsage maps so callers can
+// reuse them without a second nflverse query.
+func LoadBoardSignalsDetailed(
+	ctx context.Context,
+	store *db.Store,
+	now time.Time,
+	weekID int64,
+	games []db.Game,
+	playerIDs []string,
+	opts BoardSignalsOptions,
+) BoardSignals {
+	return loadSignals(ctx, store, now, weekID, games, distinctNonEmptyIDs(playerIDs), opts)
 }
 
 func loadSignals(
@@ -721,7 +757,8 @@ func loadSignals(
 	weekID int64,
 	games []db.Game,
 	athleteIDs []string,
-) (map[string]Game, map[string]PlayerStats) {
+	opts BoardSignalsOptions,
+) BoardSignals {
 	var teamEPA map[string]*TeamDefenseProfile
 	var usageByPlayer map[string]*PlayerUsage
 	var ewmaByPlayer map[string]*PlayerEWMAUsage
@@ -755,7 +792,9 @@ func loadSignals(
 	}
 
 	var rosters []db.RosterPlayer
-	if teams := distinctGameTeams(games); len(teams) > 0 {
+	if opts.RosterGameID != "" && len(games) == 1 && games[0].ID == opts.RosterGameID {
+		rosters = opts.Roster
+	} else if teams := distinctGameTeams(games); len(teams) > 0 {
 		if loaded, err := store.RosterForTeams(ctx, teams); err == nil {
 			rosters = loaded
 		}
@@ -770,7 +809,9 @@ func loadSignals(
 	var sharpLineByGame map[string]map[SharpLineKey]SharpQuote
 	var quotesByGame map[string]map[SharpLineKey]MarketQuote
 	if len(games) > 0 {
-		if loaded, err := loadGamesOdds(ctx, store, weekID, games); err == nil {
+		if loaded, err := loadGamesOddsWithPreloaded(
+			ctx, store, weekID, games, opts.OddsGameID, opts.Odds, opts.SkipWeekCache,
+		); err == nil {
 			sharpByGame = BuildSharpBenchmarks(loaded)
 			sharpLineByGame = BuildSharpLineBenchmarks(loaded)
 			quotesByGame = BuildMarketQuotes(loaded)
@@ -790,7 +831,11 @@ func loadSignals(
 	}
 
 	if len(athleteIDs) == 0 {
-		return gamesByID, nil
+		return BoardSignals{
+			Games:       gamesByID,
+			TeamEPA:     teamEPA,
+			PlayerUsage: usageByPlayer,
+		}
 	}
 	logs, err := store.PlayerGameLogs(ctx, athleteIDs)
 	if err != nil {
@@ -816,10 +861,63 @@ func loadSignals(
 			EWMA:     ewma,
 		}
 	}
-	return gamesByID, stats
+	return BoardSignals{
+		Games:       gamesByID,
+		Stats:       stats,
+		TeamEPA:     teamEPA,
+		PlayerUsage: usageByPlayer,
+	}
 }
 
-func loadGamesOdds(ctx context.Context, store *db.Store, weekID int64, games []db.Game) ([]db.Odds, error) {
+func loadGamesOddsWithPreloaded(
+	ctx context.Context,
+	store *db.Store,
+	weekID int64,
+	games []db.Game,
+	preloadedGameID string,
+	preloadedOdds []db.Odds,
+	skipWeekCache bool,
+) ([]db.Odds, error) {
+	if preloadedGameID != "" {
+		if len(games) == 1 && games[0].ID == preloadedGameID {
+			return preloadedOdds, nil
+		}
+		others := make([]db.Game, 0, len(games))
+		matched := false
+		for _, g := range games {
+			if g.ID == preloadedGameID {
+				matched = true
+				continue
+			}
+			others = append(others, g)
+		}
+		if matched {
+			otherOdds, err := loadGamesOdds(ctx, store, weekID, others, skipWeekCache)
+			if err != nil {
+				return nil, err
+			}
+			if len(otherOdds) == 0 {
+				return preloadedOdds, nil
+			}
+			combined := make([]db.Odds, 0, len(preloadedOdds)+len(otherOdds))
+			combined = append(combined, preloadedOdds...)
+			combined = append(combined, otherOdds...)
+			return combined, nil
+		}
+	}
+	return loadGamesOdds(ctx, store, weekID, games, skipWeekCache)
+}
+
+func loadGamesOdds(
+	ctx context.Context,
+	store *db.Store,
+	weekID int64,
+	games []db.Game,
+	skipWeekCache bool,
+) ([]db.Odds, error) {
+	if len(games) == 0 {
+		return nil, nil
+	}
 	wantGame := make(map[string]struct{}, len(games))
 	allSameWeek := weekID > 0
 	for _, g := range games {
@@ -828,7 +926,7 @@ func loadGamesOdds(ctx context.Context, store *db.Store, weekID int64, games []d
 			allSameWeek = false
 		}
 	}
-	if allSameWeek {
+	if allSameWeek && (!skipWeekCache || len(games) >= 4) {
 		weekOdds, err := store.OddsForWeek(ctx, weekID)
 		if err != nil {
 			return nil, err

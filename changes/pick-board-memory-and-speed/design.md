@@ -237,7 +237,7 @@ viewer isolation, Versus privacy, and cross-game slip-leg signals)
 Risk: medium (cache key omissions could leak viewer picks or show stale injury/EPA signals; unit and Versus route-walk
 tests cover isolation)
 
-- [ ] Add an `OddsVersion`-keyed (and TTL-bounded) per-game cache to `board.Loader.LoadGame`
+- [x] Add an `OddsVersion`-keyed (and TTL-bounded) per-game cache to `board.Loader.LoadGame`
       (`internal/board/loader.go`) that stores viewer-independent scored rows, `analyzer.Game`, `TeamEPA`, and
       `PlayerUsage`, overlays `req.Mine` on a shallow copy per request, and avoids `store.OddsForWeek` inside
       `analyzer.LoadBoardSignals` (`internal/analyzer/signals.go`) when only one game's odds are needed; include

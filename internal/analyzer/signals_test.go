@@ -1572,3 +1572,59 @@ func TestLoadSignalsTargetsActivePlayerWeeksAndCrossWeekFallback(t *testing.T) {
 	require.Len(t, noWeekGames, 1)
 	assert.Contains(t, noWeekGames[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
 }
+
+func TestLoadBoardSignalsDetailedUsesPreloadedOddsAndSkipWeekCache(t *testing.T) {
+	t.Parallel()
+
+	store, database := dbtest.OpenStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(ctx, 2026, nflverse.SeasonTypeRegular, 6)
+	require.NoError(t, err)
+	g1, err := store.UpsertGame(ctx, db.Game{
+		ID:       "g1",
+		WeekID:   week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(48 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	gameOdds := []db.Odds{
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -145, FetchedAt: now},
+		{GameID: g1.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 125, FetchedAt: now},
+	}
+	_, err = store.UpsertOdds(ctx, gameOdds)
+	require.NoError(t, err)
+
+	// Warm the OddsForWeek cache, then drop the odds table so any SQLite odds query fails.
+	cached, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, cached, 2)
+	_, err = database.ExecContext(ctx, `DROP TABLE odds`)
+	require.NoError(t, err)
+
+	sig := analyzer.LoadBoardSignalsDetailed(ctx, store, now, week.ID, []db.Game{g1}, nil, analyzer.BoardSignalsOptions{
+		Odds:       gameOdds,
+		OddsGameID: g1.ID,
+	})
+	require.Len(t, sig.Games, 1)
+	assert.Contains(t, sig.Games[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
+
+	// SkipWeekCache with < 4 games bypasses the warm OddsForWeek cache and queries OddsForGames (which fails on the dropped table).
+	skipped := analyzer.LoadBoardSignalsDetailed(
+		ctx, store, now, week.ID, []db.Game{g1}, nil,
+		analyzer.BoardSignalsOptions{SkipWeekCache: true},
+	)
+	require.Len(t, skipped.Games, 1)
+	assert.Empty(t, skipped.Games[g1.ID].Sharp)
+
+	// Without SkipWeekCache, the same call still reuses the warm OddsForWeek cache.
+	reused := analyzer.LoadBoardSignalsDetailed(
+		ctx, store, now, week.ID, []db.Game{g1}, nil,
+		analyzer.BoardSignalsOptions{},
+	)
+	require.Len(t, reused.Games, 1)
+	assert.Contains(t, reused.Games[g1.ID].Sharp, analyzer.SharpKey{MarketType: "ML", Team: "BUF", Side: "TEAM"})
+}

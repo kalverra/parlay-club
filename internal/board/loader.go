@@ -2,6 +2,7 @@ package board
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -10,11 +11,17 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
-// Loader owns OddsVersion-keyed week board caching, viewer-isolated row
-// assembly, and scoped single-game board loading over a db.Store.
+const (
+	gameBoardCacheTTL   = 5 * time.Minute
+	maxGameCacheEntries = 64
+)
+
+// Loader owns OddsVersion-keyed week and game board caching, viewer-isolated
+// row assembly, and scoped single-game board loading over a db.Store.
 type Loader struct {
-	store *db.Store
-	cache weekBoardCache
+	store     *db.Store
+	cache     weekBoardCache
+	gameCache gameBoardCache
 }
 
 // NewLoader constructs a board Loader backed by store.
@@ -25,6 +32,11 @@ func NewLoader(store *db.Store) *Loader {
 // CacheStats returns cumulative week-board cache hit and miss counts.
 func (l *Loader) CacheStats() (hits, misses uint64) {
 	return l.cache.hits.Load(), l.cache.misses.Load()
+}
+
+// GameCacheStats returns cumulative per-game board cache hit and miss counts.
+func (l *Loader) GameCacheStats() (hits, misses uint64) {
+	return l.gameCache.hits.Load(), l.gameCache.misses.Load()
 }
 
 // WeekRequest configures a cached week-board load.
@@ -67,13 +79,94 @@ type GameRequest struct {
 
 // GameBoard holds the loaded game, raw scoped odds/roster, built rows, and
 // optional analyzer signals for a single-game request.
+//
+// Odds, Roster, Games, Stats, TeamEPA, and PlayerUsage may be backed by the
+// per-game cache and must be treated as read-only by callers.
 type GameBoard struct {
-	Game   db.Game
-	Odds   []db.Odds
-	Roster []db.RosterPlayer
-	Rows   []Row
-	Games  map[string]analyzer.Game
-	Stats  map[string]analyzer.PlayerStats
+	Game        db.Game
+	Odds        []db.Odds
+	Roster      []db.RosterPlayer
+	Rows        []Row
+	Games       map[string]analyzer.Game
+	Stats       map[string]analyzer.PlayerStats
+	TeamEPA     map[string]*analyzer.TeamDefenseProfile
+	PlayerUsage map[string]*analyzer.PlayerUsage
+}
+
+type gameCacheKey struct {
+	gameID      string
+	homeBook    string
+	includeAlts bool
+	withSignals bool
+}
+
+type gameCacheEntry struct {
+	version  uint64
+	cachedAt time.Time
+	game     db.Game
+	odds     []db.Odds
+	roster   []db.RosterPlayer
+	rows     []Row // viewer-independent rows (Picked == 0), scored when withSignals is true
+	games    map[string]analyzer.Game
+	stats    map[string]analyzer.PlayerStats
+	teamEPA  map[string]*analyzer.TeamDefenseProfile
+	usage    map[string]*analyzer.PlayerUsage
+}
+
+type gameBoardCache struct {
+	mu      sync.RWMutex
+	version uint64
+	entries map[gameCacheKey]gameCacheEntry
+	hits    atomic.Uint64
+	misses  atomic.Uint64
+}
+
+func (c *gameBoardCache) get(key gameCacheKey, version uint64, now time.Time, game *db.Game) (gameCacheEntry, bool) {
+	c.mu.RLock()
+	entry, ok := c.entries[key]
+	c.mu.RUnlock()
+	if !ok || entry.version != version {
+		c.misses.Add(1)
+		return gameCacheEntry{}, false
+	}
+	if !now.IsZero() && (now.Before(entry.cachedAt) || now.Sub(entry.cachedAt) >= gameBoardCacheTTL) {
+		c.misses.Add(1)
+		return gameCacheEntry{}, false
+	}
+	if game != nil && (entry.game.Status != game.Status || !entry.game.UpdatedAt.Equal(game.UpdatedAt)) {
+		c.misses.Add(1)
+		return gameCacheEntry{}, false
+	}
+	c.hits.Add(1)
+	return entry, true
+}
+
+func (c *gameBoardCache) set(key gameCacheKey, entry gameCacheEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry.version < c.version {
+		return
+	}
+	if c.entries == nil {
+		c.entries = make(map[gameCacheKey]gameCacheEntry)
+	}
+	if c.version != entry.version {
+		clear(c.entries)
+		c.version = entry.version
+	}
+	if len(c.entries) >= maxGameCacheEntries {
+		clear(c.entries)
+	}
+	if existing, ok := c.entries[key]; ok && existing.version == entry.version {
+		if entry.game.UpdatedAt.Before(existing.game.UpdatedAt) {
+			return
+		}
+		sameMeta := entry.game.Status == existing.game.Status && entry.game.UpdatedAt.Equal(existing.game.UpdatedAt)
+		if sameMeta && !entry.cachedAt.After(existing.cachedAt) {
+			return
+		}
+	}
+	c.entries[key] = entry
 }
 
 type weekCacheKey struct {
@@ -184,8 +277,10 @@ func (l *Loader) LoadWeek(ctx context.Context, req WeekRequest) (WeekBoard, erro
 	return out, nil
 }
 
-// LoadGame loads one game's odds and two-team roster directly from Store
-// without reading or mutating the week board cache.
+// LoadGame loads one game's odds, two-team roster, viewer-independent rows, and
+// optional analyzer signals using an OddsVersion-keyed and TTL-bounded per-game
+// cache, then filters by req.Now and overlays req.Mine on a shallow copy. It
+// never reads or mutates the week board cache.
 func (l *Loader) LoadGame(ctx context.Context, req GameRequest) (GameBoard, error) {
 	var game db.Game
 	if req.Game != nil {
@@ -198,41 +293,152 @@ func (l *Loader) LoadGame(ctx context.Context, req GameRequest) (GameBoard, erro
 		game = loaded
 	}
 
-	odds, err := l.store.OddsForGame(ctx, game.ID)
-	if err != nil {
-		return GameBoard{}, err
+	version := l.store.OddsVersion()
+	key := gameCacheKey{
+		gameID:      game.ID,
+		homeBook:    req.HomeBook,
+		includeAlts: req.IncludeAlts,
+		withSignals: req.WithSignals,
 	}
-	roster, err := l.store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam})
-	if err != nil {
-		return GameBoard{}, err
+	cacheNow := req.Now
+	if cacheNow.IsZero() {
+		cacheNow = time.Now()
 	}
 
-	gameSlice := []db.Game{game}
-	var rows []Row
-	if req.IncludeAlts {
-		rows = BuildDualBookWithAlts(gameSlice, odds, roster, req.HomeBook, req.Mine, req.Now)
-	} else {
-		rows = BuildDualBook(gameSlice, odds, roster, req.HomeBook, req.Mine, req.Now)
+	entry, ok := l.gameCache.get(key, version, cacheNow, &game)
+	if !ok {
+		odds, err := l.store.OddsForGame(ctx, game.ID)
+		if err != nil {
+			return GameBoard{}, err
+		}
+		roster, err := l.store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam})
+		if err != nil {
+			return GameBoard{}, err
+		}
+
+		gameSlice := []db.Game{game}
+		var baseRows []Row
+		if req.IncludeAlts {
+			baseRows = BuildDualBookWithAlts(gameSlice, odds, roster, req.HomeBook, nil, time.Time{})
+		} else {
+			baseRows = BuildDualBook(gameSlice, odds, roster, req.HomeBook, nil, time.Time{})
+		}
+
+		entry = gameCacheEntry{
+			version:  version,
+			cachedAt: cacheNow,
+			game:     game,
+			odds:     odds,
+			roster:   roster,
+			rows:     baseRows,
+		}
+		if req.WithSignals && len(baseRows) > 0 {
+			playerIDs := collectPlayerIDs(baseRows, nil)
+			sig := analyzer.LoadBoardSignalsDetailed(
+				ctx, l.store, cacheNow, game.WeekID, gameSlice, playerIDs,
+				analyzer.BoardSignalsOptions{
+					Odds:         odds,
+					OddsGameID:   game.ID,
+					Roster:       roster,
+					RosterGameID: game.ID,
+				},
+			)
+			entry.rows = ScoreRows(baseRows, sig.Games)
+			entry.games = sig.Games
+			entry.stats = sig.Stats
+			entry.teamEPA = sig.TeamEPA
+			entry.usage = sig.PlayerUsage
+		}
+		if l.store.OddsVersion() == version {
+			l.gameCache.set(key, entry)
+		}
 	}
+
+	rows := filterGameRows(entry.rows, req.Now)
+	OverlayMine(rows, req.Mine)
 
 	out := GameBoard{
-		Game:   game,
-		Odds:   odds,
-		Roster: roster,
-		Rows:   rows,
+		Game:        entry.game,
+		Odds:        entry.odds,
+		Roster:      entry.roster,
+		Rows:        rows,
+		Games:       entry.games,
+		Stats:       entry.stats,
+		TeamEPA:     entry.teamEPA,
+		PlayerUsage: entry.usage,
 	}
-	if req.WithSignals && len(rows) > 0 {
-		signalGames := req.SignalGames
-		if len(signalGames) == 0 {
-			signalGames = gameSlice
+	if req.WithSignals && (len(req.SignalGames) > 0 || len(req.SlipLegs) > 0) {
+		extraGames, extraPlayers := extraSlipSignals(game.ID, entry.rows, req.SignalGames, req.SlipLegs)
+		if len(extraGames) > 0 || len(extraPlayers) > 0 {
+			extra := analyzer.LoadBoardSignalsDetailed(
+				ctx, l.store, cacheNow, game.WeekID, extraGames, extraPlayers,
+				analyzer.BoardSignalsOptions{SkipWeekCache: true},
+			)
+			out.Games = mergeMaps(out.Games, extra.Games)
+			out.Stats = mergeMaps(out.Stats, extra.Stats)
+			out.PlayerUsage = mergeMaps(out.PlayerUsage, extra.PlayerUsage)
+			if out.TeamEPA == nil && extra.TeamEPA != nil {
+				out.TeamEPA = extra.TeamEPA
+			}
 		}
-		playerIDs := collectPlayerIDs(rows, req.SlipLegs)
-		boardGames, boardStats := analyzer.LoadBoardSignals(ctx, l.store, req.Now, game.WeekID, signalGames, playerIDs)
-		out.Rows = ScoreRows(rows, boardGames)
-		out.Games = boardGames
-		out.Stats = boardStats
 	}
 	return out, nil
+}
+
+func filterGameRows(baseRows []Row, now time.Time) []Row {
+	rows := make([]Row, 0, len(baseRows))
+	for _, row := range baseRows {
+		if !now.IsZero() && !now.Before(row.Kickoff) {
+			continue
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func extraSlipSignals(
+	primaryGameID string,
+	baseRows []Row,
+	signalGames []db.Game,
+	slipLegs []db.Leg,
+) ([]db.Game, []string) {
+	var extraGames []db.Game
+	for _, g := range signalGames {
+		if g.ID != primaryGameID {
+			extraGames = append(extraGames, g)
+		}
+	}
+	var extraPlayers []string
+	if len(slipLegs) > 0 {
+		covered := make(map[string]struct{}, len(baseRows))
+		for _, row := range baseRows {
+			if row.PlayerID != "" {
+				covered[row.PlayerID] = struct{}{}
+			}
+		}
+		for _, leg := range slipLegs {
+			if leg.PlayerID == nil || *leg.PlayerID == "" {
+				continue
+			}
+			id := *leg.PlayerID
+			if _, ok := covered[id]; ok {
+				continue
+			}
+			covered[id] = struct{}{}
+			extraPlayers = append(extraPlayers, id)
+		}
+	}
+	return extraGames, extraPlayers
+}
+
+func mergeMaps[K comparable, V any](base, extra map[K]V) map[K]V {
+	if len(extra) == 0 {
+		return base
+	}
+	merged := make(map[K]V, len(base)+len(extra))
+	maps.Copy(merged, base)
+	maps.Copy(merged, extra)
+	return merged
 }
 
 func filterWeekRows(baseRows []Row, allGames, games []db.Game, now time.Time) []Row {
