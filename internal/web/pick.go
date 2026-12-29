@@ -227,6 +227,7 @@ type PickRowView struct {
 	Line               string
 	Odds               int
 	Price              string
+	PriceChance        PriceChanceView
 	ImpliedChance      string
 	ImpliedHuman       string
 	Text               string
@@ -276,6 +277,7 @@ type PickDockView struct {
 	CombinedAmerican     string
 	CombinedImplied      string
 	CombinedImpliedHuman string
+	CombinedPriceChance  PriceChanceView
 	PreviewStake         float64
 	PreviewStakeLabel    string
 	ProfitPreview        string
@@ -319,6 +321,7 @@ type TrayLegView struct {
 	SideBadge   string
 	SideClass   string
 	Odds        string
+	PriceChance PriceChanceView
 	Review      LegReviewView
 	FairProb    float64
 	LintBadges  []TrayLintBadgeView
@@ -754,6 +757,13 @@ func (h *slipHandlers) pickPageData(
 		return PickPage{}, err
 	}
 	rows := loaded.Rows
+	if !slip.Status.IsEditable() && len(rows) > 0 {
+		odds, err := h.deps.Store.OddsForWeek(ctx, slip.WeekID)
+		if err != nil {
+			return PickPage{}, err
+		}
+		fillReadOnlyRowHitChances(rows, odds)
+	}
 	boardGames := loaded.Games
 	boardStats := loaded.Stats
 	AddBoardTiming(ctx, time.Since(boardStart))
@@ -912,6 +922,9 @@ func (h *slipHandlers) pickDetailData(
 		return PickDetailView{}, false, err
 	}
 	rows := loaded.Rows
+	if !slip.Status.IsEditable() && len(rows) > 0 {
+		fillReadOnlyRowHitChances(rows, loaded.Odds)
+	}
 	openCards := board.Slates([]db.Game{game}, rows, loaded.Roster, board.Query{Window: state.Window, Now: now})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	if len(openCards) == 0 {
@@ -926,6 +939,38 @@ func (h *slipHandlers) pickDetailData(
 		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook, &signals,
 	)
 	return detail, true, nil
+}
+
+// fillReadOnlyRowHitChances resolves the pre-game Hit chance for rows on a
+// locked or graded board, where the board loader skips full signals to save
+// work. It uses the same analyzer seam as ReviewSlip against cached week odds.
+func fillReadOnlyRowHitChances(rows []board.Row, odds []db.Odds) {
+	if len(rows) == 0 {
+		return
+	}
+	resolver := analyzer.NewFairProbResolver(odds)
+	for i := range rows {
+		row := &rows[i]
+		if row.Report.Hit.Percent != "" || row.Odds == 0 || row.GameID == "" ||
+			row.Market == "" || row.Market == "OTHER" {
+			continue
+		}
+		row.Report.Hit = resolver.HitChance(dbLegFromBoardRow(*row))
+	}
+}
+
+func dbLegFromBoardRow(row board.Row) db.Leg {
+	return db.Leg{
+		GameID:     db.OptionalString(row.GameID),
+		MarketType: strings.ToUpper(strings.TrimSpace(row.Market)),
+		Team:       db.OptionalString(row.Team),
+		PlayerName: db.OptionalString(row.PlayerName),
+		PlayerID:   db.OptionalString(row.PlayerID),
+		Side:       db.OptionalString(strings.ToUpper(strings.TrimSpace(row.Side))),
+		Line:       row.Line,
+		IsAlt:      row.IsAlt,
+		Odds:       row.Odds,
+	}
 }
 
 func (h *slipHandlers) pickViewer(ctx context.Context, q board.Query) (db.User, string, board.Query) {
@@ -1748,11 +1793,14 @@ func (h *slipHandlers) dockFrom(
 		return PickDockView{}, err
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
+	combinedAmerican := parlay.DecimalToAmerican(combined)
 	dock.Combined = fmt.Sprintf("%.2fx", combined)
 	dock.CombinedDecimal = combined
-	dock.CombinedAmerican = formatOdds(parlay.DecimalToAmerican(combined))
-	dock.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
-	dock.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
+	dock.CombinedAmerican = formatOdds(combinedAmerican)
+	if raw := analyzer.HitChanceFromPrice(combinedAmerican); raw.Percent != "" {
+		dock.CombinedImplied = raw.Percent
+		dock.CombinedImpliedHuman = raw.Percent + " implied"
+	}
 	dock.PreviewStake = previewStake
 	dock.PreviewStakeLabel = parlay.FormatDollars(previewStake)
 	if profit, totalReturn, ok := parlay.PayoutPreview(previewStake, combined); ok {
@@ -1773,9 +1821,14 @@ func (h *slipHandlers) dockFrom(
 		viewerID,
 	)
 	dock.Review = review
+	reportsByID := make(map[int64]analyzer.LegReport, len(reviewed.Review.Legs))
+	for _, report := range reviewed.Review.Legs {
+		reportsByID[report.LegID] = report
+	}
 	for i := range dock.Legs {
 		legID := dock.Legs[i].ID
 		dock.Legs[i].Review = review.Legs[legID]
+		dock.Legs[i].PriceChance = dock.Legs[i].PriceChance.withHitChance(reportsByID[legID].Hit)
 		dock.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
 	}
 
@@ -1790,6 +1843,20 @@ func (h *slipHandlers) dockFrom(
 	for i := range dock.Legs {
 		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
+	chances := make([]analyzer.HitChance, 0, len(view.Mine))
+	for _, leg := range view.Mine {
+		if leg.Odds == 0 {
+			continue
+		}
+		report, ok := reportsByID[leg.ID]
+		if !ok {
+			chances = append(chances, analyzer.HitChance{})
+			continue
+		}
+		chances = append(chances, report.Hit)
+	}
+	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, analyzer.CombineHitChances(chances))
+	dock.CombinedPriceChance.Class = "font-semibold"
 	if err := h.attachTrayBankroll(
 		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, now,
 	); err != nil {
@@ -1889,13 +1956,17 @@ func buildTrayLegs(
 			gameLegCounts[*leg.GameID]++
 		}
 		sideBadge, sideClass := legSideBadge(leg.Side)
+		priceChance := newPriceChanceView(leg.Odds, analyzer.HitChance{})
+		priceChance.HideChance = true
+		priceChance.PriceClass = "ui-odds"
 		trayLeg := TrayLegView{
-			ID:        leg.ID,
-			Selection: leg.Selection,
-			SideBadge: sideBadge,
-			SideClass: sideClass,
-			Odds:      formatOdds(leg.Odds),
-			Locked:    locked,
+			ID:          leg.ID,
+			Selection:   leg.Selection,
+			SideBadge:   sideBadge,
+			SideClass:   sideClass,
+			Odds:        formatOdds(leg.Odds),
+			PriceChance: priceChance,
+			Locked:      locked,
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
 			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
@@ -2104,6 +2175,19 @@ func pickRowView(
 		Side:       row.Side,
 	}
 	from := pickFromURL(slipID, row.GameID)
+	rawChance := analyzer.HitChanceFromPrice(row.Odds)
+	impliedChance, impliedHuman := "", ""
+	if rawChance.Percent != "" {
+		impliedChance = rawChance.Percent
+		impliedHuman = rawChance.Percent + " implied"
+	}
+	priceChance := newPriceChanceView(row.Odds, row.Report.Hit)
+	priceChance.HideChance = true
+	priceChance.AriaLabel = priceChanceAriaLabel(
+		priceChance.Price, priceChance.Chance, priceChance.Implied, true,
+	)
+	priceChance.LiveKey = pickRowKeyParts(row.GameID, row.Market, row.Team, row.PlayerName, row.Side) + ":price"
+	priceChance.PriceClass = "ui-odds shrink-0"
 	view := PickRowView{
 		SlipID:             slipID,
 		GameID:             row.GameID,
@@ -2114,8 +2198,9 @@ func pickRowView(
 		Side:               row.Side,
 		Odds:               row.Odds,
 		Price:              formatOdds(row.Odds),
-		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
-		ImpliedHuman:       formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
+		PriceChance:        priceChance,
+		ImpliedChance:      impliedChance,
+		ImpliedHuman:       impliedHuman,
 		Text:               row.Text,
 		PickID:             row.Picked,
 		AtLimit:            atLimit,
@@ -2173,6 +2258,21 @@ const timeRFC3339 = time.RFC3339
 func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 	sel := db.LegSelection(leg)
 	from := pickFromURL(slip.ID, db.StringValue(leg.GameID))
+	rawChance := analyzer.HitChanceFromPrice(leg.Odds)
+	impliedChance, impliedHuman := "", ""
+	if rawChance.Percent != "" {
+		impliedChance = rawChance.Percent
+		impliedHuman = rawChance.Percent + " implied"
+	}
+	priceChance := newPriceChanceView(leg.Odds, rawChance)
+	priceChance.LiveKey = pickRowKeyParts(
+		db.StringValue(leg.GameID),
+		leg.MarketType,
+		db.StringValue(leg.Team),
+		db.StringValue(leg.PlayerName),
+		db.StringValue(leg.Side),
+	) + ":price"
+	priceChance.PriceClass = "ui-odds shrink-0"
 	view := PickRowView{
 		SlipID:             slip.ID,
 		GameID:             db.StringValue(leg.GameID),
@@ -2183,7 +2283,9 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 		Side:               db.StringValue(leg.Side),
 		Odds:               leg.Odds,
 		Price:              formatOdds(leg.Odds),
-		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
+		PriceChance:        priceChance,
+		ImpliedChance:      impliedChance,
+		ImpliedHuman:       impliedHuman,
 		Text:               leg.Selection,
 		PickID:             leg.ID,
 		ResearchURL:        betResearchHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),

@@ -224,7 +224,7 @@ Complexity: low (one partial and views that already hold a reviewed chance)
 
 Risk: low (display only, with template and handler tests covering each surface)
 
-- [ ] Add `PriceChanceView` and the `price-chance` partial, use them for Best Fits, game scripts, Auto-Finish, the Fair
+- [x] Add `PriceChanceView` and the `price-chance` partial, use them for Best Fits, game scripts, Auto-Finish, the Fair
       price, the Build dock, the pick board, and the tray, and add `TestTemplatesPairEveryPriceWithAChance` with its
       list of unconverted templates. Extend `TestTemplatesContainNoOneInCopy` to the wider "x in y" wording.
 - [ ] Show the chance on each pick in the Pick-Em to parlay sheet from the odds already loaded, with handler tests.

@@ -1,0 +1,268 @@
+package web_test
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	assets "github.com/kalverra/parlay-club/web"
+)
+
+// TestTemplatesPairEveryPriceWithAChance fails when a template prints an odds
+// or price field outside the shared price-chance partial. Hidden inputs,
+// input values, data- attributes, scripts, and comments do not count.
+func TestTemplatesPairEveryPriceWithAChance(t *testing.T) {
+	t.Parallel()
+
+	// Templates not converted yet. Each later phase shortens this list.
+	unconverted := map[string]string{
+		"templates/market_eval.html":    "Phase 4: average odds move to the shared price-chance display",
+		"templates/partials.html":       "Phase 3: slip, share, research, and live rows still move to the shared price-chance display",
+		"templates/pickem.html":         "Pick-Em parlay sheet chance is Phase 2 next task",
+		"templates/recap.html":          "Phase 4: weekly recap combined price moves to the shared display",
+		"templates/record_group.html":   "Phase 4: Record Book average leg odds move to the shared display",
+		"templates/record_member.html":  "Phase 4: Record Book member average leg odds move to the shared display",
+		"templates/record_parts.html":   "Phase 4: Record Book history legs move to the shared display",
+		"templates/record_profile.html": "Phase 4: Record Book highlight cards move to the shared display",
+		"templates/research_bet.html":   "Phase 3: research bet prices move to a resolved HitChance",
+	}
+
+	verified := make(map[string]bool, len(unconverted))
+	err := fs.WalkDir(assets.Templates, ".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {
+			return walkErr
+		}
+		data, err := assets.Templates.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		hits := templatePricePrints(string(data))
+		if len(hits) == 0 {
+			return nil
+		}
+		if _, ok := unconverted[path]; ok {
+			verified[path] = true
+			return nil
+		}
+		for _, hit := range hits {
+			t.Errorf("%s prints a price outside price-chance: %s", path, hit)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	for path, reason := range unconverted {
+		assert.NotEmpty(t, reason, "unconverted template %s needs a reason", path)
+		assert.True(t, verified[path], "unconverted template %s has no price prints; remove it", path)
+	}
+}
+
+// TestHideChanceIsListed fails when a view hides the chance text without a
+// reason. HideChance is only for rows that already show a chance pill.
+func TestHideChanceIsListed(t *testing.T) {
+	t.Parallel()
+
+	allowed := map[string]string{
+		"internal/web/pick.go:pickRowView":   "pick board cells already render leg-review-inline beside the price",
+		"internal/web/pick.go:buildTrayLegs": "tray rows already render leg-review-pills beside the price",
+	}
+	root := webModuleRoot(t)
+	seen := make(map[string]bool, len(allowed))
+	fset := token.NewFileSet()
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			if path == root {
+				return nil
+			}
+			name := d.Name()
+			if strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			found := false
+			ast.Inspect(fn.Body, func(node ast.Node) bool {
+				if found {
+					return false
+				}
+				if isHideChanceTrue(node) {
+					found = true
+					return false
+				}
+				return true
+			})
+			if !found {
+				continue
+			}
+			site := rel + ":" + fn.Name.Name
+			seen[site] = true
+			if _, ok := allowed[site]; !ok {
+				t.Errorf("%s sets HideChance true; add it to the reasoned list or show the chance", site)
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	for site, reason := range allowed {
+		assert.NotEmpty(t, reason, "HideChance site %s needs a reason", site)
+		assert.True(t, seen[site], "HideChance site %s is no longer used; remove it", site)
+	}
+}
+
+func isHideChanceTrue(node ast.Node) bool {
+	switch n := node.(type) {
+	case *ast.AssignStmt:
+		if len(n.Lhs) != 1 || len(n.Rhs) != 1 {
+			return false
+		}
+		sel, ok := n.Lhs[0].(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "HideChance" {
+			return false
+		}
+		ident, ok := n.Rhs[0].(*ast.Ident)
+		return ok && ident.Name == "true"
+	case *ast.KeyValueExpr:
+		key, ok := n.Key.(*ast.Ident)
+		if !ok || key.Name != "HideChance" {
+			return false
+		}
+		ident, ok := n.Value.(*ast.Ident)
+		return ok && ident.Name == "true"
+	}
+	return false
+}
+
+func webModuleRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	require.NoError(t, err)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			require.FailNow(t, "could not find go.mod above test directory")
+		}
+		dir = parent
+	}
+}
+
+var (
+	templateActionRE = regexp.MustCompile(`(?s)\{\{(.*?)\}\}`)
+	templateChainRE  = regexp.MustCompile(
+		`(?:\$[A-Za-z_][A-Za-z0-9_]*|\.[A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z_][A-Za-z0-9_]*)*`,
+	)
+	templateStripREs = []*regexp.Regexp{
+		regexp.MustCompile(`(?s)<!--.*?-->`),
+		regexp.MustCompile(`(?is)<script\b[^>]*>.*?</script>`),
+		regexp.MustCompile(`(?is)<input\b[^>]*>`),
+		regexp.MustCompile(`(?is)\bdata-[a-z0-9_-]+\s*=\s*"[^"]*"`),
+		regexp.MustCompile(`(?is)\bdata-[a-z0-9_-]+\s*=\s*'[^']*'`),
+	}
+)
+
+var priceFieldNames = map[string]bool{
+	"Odds":                 true,
+	"OddsText":             true,
+	"OddsValue":            true,
+	"Price":                true,
+	"CombinedOdds":         true,
+	"CombinedAmerican":     true,
+	"CombinedImplied":      true,
+	"CombinedImpliedHuman": true,
+	"FairOdds":             true,
+	"OfferedOdds":          true,
+	"MedianOdds":           true,
+	"BestPrice":            true,
+	"ConsensusPrice":       true,
+	"HomePrice":            true,
+	"AvgOdds":              true,
+	"AvgLegOdds":           true,
+	"HitOdds":              true,
+	"Implied":              true,
+	"ImpliedHuman":         true,
+	"ImpliedChance":        true,
+}
+
+func templatePricePrints(src string) []string {
+	cleaned := stripTemplateDefine(src, "price-chance")
+	for _, re := range templateStripREs {
+		cleaned = re.ReplaceAllString(cleaned, "")
+	}
+	var out []string
+	for _, match := range templateActionRE.FindAllStringSubmatch(cleaned, -1) {
+		body := strings.TrimSpace(strings.Trim(match[1], "-"))
+		if body == "" || isTemplateControl(body) || strings.Contains(body, ":=") {
+			continue
+		}
+		for _, token := range templateChainRE.FindAllString(body, -1) {
+			parts := strings.Split(token, ".")
+			last := parts[len(parts)-1]
+			if priceFieldNames[last] {
+				out = append(out, body)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func stripTemplateDefine(src, name string) string {
+	marker := `{{define "` + name + `"}}`
+	before, after, ok := strings.Cut(src, marker)
+	if !ok {
+		return src
+	}
+	rest := after
+	next := strings.Index(rest, `{{define "`)
+	if next < 0 {
+		return before
+	}
+	return before + rest[next:]
+}
+
+func isTemplateControl(body string) bool {
+	lower := strings.ToLower(strings.TrimSpace(body))
+	switch {
+	case strings.HasPrefix(lower, "/*"):
+		return true
+	case lower == "else" || lower == "end" || lower == "break" || lower == "continue":
+		return true
+	}
+	for _, prefix := range []string{"if ", "if(", "else ", "else if", "range ", "with ", "template ", "define ", "block "} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}

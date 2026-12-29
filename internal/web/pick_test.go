@@ -4247,12 +4247,12 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	require.Greater(t, trayRowsIdx, -1)
 	assert.NotContains(t, trayBody[trayRowsIdx:], "implied", "the tray leg row no longer carries an implied chip")
 
-	// Dock renders combined implied chance: (-150 * -110 = 3.18x -> 31%).
+	// Dock renders the combined fair chance from both legs: (-150 * -110 = 3.18x, 29% fair).
 	dockResp := get(fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, dockResp.Code)
 	dockBody := dockResp.Body.String()
 	assert.Contains(t, dockBody, "2 of 2")
-	assert.Contains(t, dockBody, "31% implied")
+	assert.Contains(t, dockBody, "29%")
 	assert.Contains(t, dockBody, "$10 profits $21.82")
 }
 

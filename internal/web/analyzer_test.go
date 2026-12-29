@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -345,27 +344,6 @@ func TestTemplatesContainNoAlreadyInLineOrLikelyPricedIn(t *testing.T) {
 		content := string(data)
 		assert.NotContains(t, content, "Already in the line", path)
 		assert.NotContains(t, content, "Likely Priced In", path)
-		return nil
-	})
-	require.NoError(t, err)
-	assert.Positive(t, checked)
-}
-
-func TestTemplatesContainNoOneInCopy(t *testing.T) {
-	t.Parallel()
-
-	oneIn := regexp.MustCompile(`\b1 in\b`)
-	var checked int
-	err := fs.WalkDir(assets.Templates, ".", func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {
-			return walkErr
-		}
-		data, err := assets.Templates.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		checked++
-		assert.NotRegexp(t, oneIn, string(data), "%s still shows 1-in-X copy", path)
 		return nil
 	})
 	require.NoError(t, err)

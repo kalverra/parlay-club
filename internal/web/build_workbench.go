@@ -42,35 +42,37 @@ type BuildSlipOption struct {
 
 // BuildWorkbenchLeg is one leg listed inside #build-workbench.
 type BuildWorkbenchLeg struct {
-	ID         int64
-	Selection  string
-	Odds       string
-	OddsValue  int
-	CanDelete  bool
-	DeleteURL  string
-	Review     LegReviewView
-	LintBadges []TrayLintBadgeView
+	ID          int64
+	Selection   string
+	Odds        string
+	OddsValue   int
+	PriceChance PriceChanceView
+	CanDelete   bool
+	DeleteURL   string
+	Review      LegReviewView
+	LintBadges  []TrayLintBadgeView
 }
 
 // BuildWorkbenchView is the persistent #build-workbench partial: a sticky
 // bottom dock with slide-up sheet on phones and a right-hand column on desktop.
 type BuildWorkbenchView struct {
-	Active           bool
-	SlipID           int64
-	SlipName         string
-	IsDraft          bool
-	Picked           int
-	Limit            int
-	OpenHref         string
-	NewDraftHref     string
-	Combined         string
-	CombinedAmerican string
-	CombinedImplied  string
-	Legs             []BuildWorkbenchLeg
-	Options          []BuildSlipOption
-	Review           SlipReviewView
-	Breakdown        SlipCompoundingView
-	OOB              bool
+	Active              bool
+	SlipID              int64
+	SlipName            string
+	IsDraft             bool
+	Picked              int
+	Limit               int
+	OpenHref            string
+	NewDraftHref        string
+	Combined            string
+	CombinedAmerican    string
+	CombinedImplied     string
+	CombinedPriceChance PriceChanceView
+	Legs                []BuildWorkbenchLeg
+	Options             []BuildSlipOption
+	Review              SlipReviewView
+	Breakdown           SlipCompoundingView
+	OOB                 bool
 }
 
 // buildWorkbench serves GET /build/workbench for live HTMX refreshes and
@@ -471,6 +473,10 @@ func buildWorkbenchFromView(
 		viewerID,
 	)
 	breakdown := newSlipCompoundingView(reviewed.ForViewer(view.Mine).ChanceBreakdown())
+	reportsByID := make(map[int64]analyzer.LegReport, len(reviewed.Review.Legs))
+	for _, report := range reviewed.Review.Legs {
+		reportsByID[report.LegID] = report
+	}
 
 	legs := make([]BuildWorkbenchLeg, 0, len(view.Mine))
 	combinedLegs := make([]parlay.Leg, 0, len(view.Mine))
@@ -486,15 +492,19 @@ func buildWorkbenchFromView(
 		if leg.Odds != 0 {
 			oddsStr = formatOdds(leg.Odds)
 		}
+		priceChance := newPriceChanceView(leg.Odds, reportsByID[leg.ID].Hit)
+		priceChance.Class = "text-xs"
+		priceChance.PriceClass = "font-semibold text-ink"
 		legs = append(legs, BuildWorkbenchLeg{
-			ID:         leg.ID,
-			Selection:  leg.Selection,
-			Odds:       oddsStr,
-			OddsValue:  leg.Odds,
-			CanDelete:  slip.Status.IsEditable() && !gameLocked,
-			DeleteURL:  fmt.Sprintf("/legs/%d?from=build", leg.ID),
-			Review:     review.Legs[leg.ID],
-			LintBadges: trayLintBadgesForLeg(leg.ID, review.Lints),
+			ID:          leg.ID,
+			Selection:   leg.Selection,
+			Odds:        oddsStr,
+			OddsValue:   leg.Odds,
+			PriceChance: priceChance,
+			CanDelete:   slip.Status.IsEditable() && !gameLocked,
+			DeleteURL:   fmt.Sprintf("/legs/%d?from=build", leg.ID),
+			Review:      review.Legs[leg.ID],
+			LintBadges:  trayLintBadgesForLeg(leg.ID, review.Lints),
 		})
 	}
 
@@ -517,9 +527,26 @@ func buildWorkbenchFromView(
 	}
 	if len(combinedLegs) > 0 {
 		combined := parlay.CombinedOdds(combinedLegs)
+		combinedAmerican := parlay.DecimalToAmerican(combined)
 		wb.Combined = fmt.Sprintf("%.2fx", combined)
-		wb.CombinedAmerican = formatOdds(parlay.DecimalToAmerican(combined))
-		wb.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
+		wb.CombinedAmerican = formatOdds(combinedAmerican)
+		if raw := analyzer.HitChanceFromPrice(combinedAmerican); raw.Percent != "" {
+			wb.CombinedImplied = raw.Percent
+		}
+		chances := make([]analyzer.HitChance, 0, len(view.Mine))
+		for _, leg := range view.Mine {
+			if leg.Odds == 0 {
+				continue
+			}
+			report, ok := reportsByID[leg.ID]
+			if !ok {
+				chances = append(chances, analyzer.HitChance{})
+				continue
+			}
+			chances = append(chances, report.Hit)
+		}
+		wb.CombinedPriceChance = newPriceChanceView(combinedAmerican, analyzer.CombineHitChances(chances))
+		wb.CombinedPriceChance.Class = "font-semibold"
 	}
 	return wb
 }

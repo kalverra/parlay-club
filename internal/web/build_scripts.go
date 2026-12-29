@@ -56,14 +56,15 @@ type GameScriptCardView struct {
 // GameScriptStackView holds an optional Green-lint correlated same-game pair
 // rendered inside a collapsed SGP-tax disclosure.
 type GameScriptStackView struct {
-	Title        string
-	Detail       string
-	Disclaimer   string
-	CombinedOdds string
-	Legs         [2]BestFitCardView
-	CanAddPair   bool
-	NeedsSlots   bool
-	AddPostURL   string
+	Title               string
+	Detail              string
+	Disclaimer          string
+	CombinedOdds        string
+	CombinedPriceChance PriceChanceView
+	Legs                [2]BestFitCardView
+	CanAddPair          bool
+	NeedsSlots          bool
+	AddPostURL          string
 }
 
 func buildGameScriptsView(
@@ -206,15 +207,24 @@ func mapGameScriptCard(
 		}
 		leg0 := mapBestFitCard(sc.SGPPair.Legs[0], gamesByID, returnURL, slipID, canAdd, addPostURL)
 		leg1 := mapBestFitCard(sc.SGPPair.Legs[1], gamesByID, returnURL, slipID, canAdd, addPostURL)
+		leg0.PriceChance.Class = "text-2xs font-semibold"
+		leg1.PriceChance.Class = "text-2xs font-semibold"
+		combinedChance := analyzer.CombineHitChances([]analyzer.HitChance{
+			sc.SGPPair.Legs[0].Report.Hit,
+			sc.SGPPair.Legs[1].Report.Hit,
+		})
+		combinedPriceChance := newPriceChanceView(sc.SGPPair.CombinedOdds, combinedChance)
+		combinedPriceChance.Class = "text-2xs font-semibold"
 		card.SGPPair = &GameScriptStackView{
-			Title:        sc.SGPPair.Title,
-			Detail:       sc.SGPPair.Detail,
-			Disclaimer:   sc.SGPPair.Disclaimer,
-			CombinedOdds: combined,
-			Legs:         [2]BestFitCardView{leg0, leg1},
-			CanAddPair:   canAdd && remainingSlots >= 2 && leg0.CanAdd && leg1.CanAdd,
-			NeedsSlots:   canAdd && remainingSlots < 2,
-			AddPostURL:   batchPostURL,
+			Title:               sc.SGPPair.Title,
+			Detail:              sc.SGPPair.Detail,
+			Disclaimer:          sc.SGPPair.Disclaimer,
+			CombinedOdds:        combined,
+			CombinedPriceChance: combinedPriceChance,
+			Legs:                [2]BestFitCardView{leg0, leg1},
+			CanAddPair:          canAdd && remainingSlots >= 2 && leg0.CanAdd && leg1.CanAdd,
+			NeedsSlots:          canAdd && remainingSlots < 2,
+			AddPostURL:          batchPostURL,
 		}
 	}
 

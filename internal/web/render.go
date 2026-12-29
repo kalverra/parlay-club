@@ -83,6 +83,7 @@ var partialFiles = map[string]string{
 	"pick-detail":                  partialsFile,
 	"pick-detail-empty":            partialsFile,
 	"pick-line-group":              partialsFile,
+	"price-chance":                 partialsFile,
 	"pick-tray":                    partialsFile,
 	"pick-dock":                    partialsFile,
 	"pick-swap":                    partialsFile,

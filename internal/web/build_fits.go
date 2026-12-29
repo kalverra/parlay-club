@@ -9,7 +9,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/research"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -56,33 +55,35 @@ type BestFitsView struct {
 // BuildAutoFinishView is the one-tap Auto-Finish Slip suggestion strip backed
 // by board.OptimizeParlays.
 type BuildAutoFinishView struct {
-	Label        string
-	GradeLetter  string
-	GradeClass   string
-	CombinedOdds string
-	LegCount     int
-	CanAddAll    bool
-	NeedsSlots   bool
-	SlipID       int64
-	AddPostURL   string
-	Legs         []BuildAutoFinishLegView
+	Label               string
+	GradeLetter         string
+	GradeClass          string
+	CombinedOdds        string
+	CombinedPriceChance PriceChanceView
+	LegCount            int
+	CanAddAll           bool
+	NeedsSlots          bool
+	SlipID              int64
+	AddPostURL          string
+	Legs                []BuildAutoFinishLegView
 }
 
 // BuildAutoFinishLegView is one newly suggested leg inside Auto-Finish.
 type BuildAutoFinishLegView struct {
-	GameID     string
-	Market     string
-	Team       string
-	Side       string
-	PlayerID   string
-	PlayerName string
-	Line       string
-	Odds       string
-	OddsValue  int
-	IsAlt      bool
-	Selection  string
-	Matchup    string
-	BetHref    string
+	GameID      string
+	Market      string
+	Team        string
+	Side        string
+	PlayerID    string
+	PlayerName  string
+	Line        string
+	Odds        string
+	OddsValue   int
+	PriceChance PriceChanceView
+	IsAlt       bool
+	Selection   string
+	Matchup     string
+	BetHref     string
 }
 
 // BestFitCardView is one visual proof card in the Best Fits list.
@@ -102,6 +103,7 @@ type BestFitCardView struct {
 	KickoffFallback string
 	Odds            string
 	OddsValue       int
+	PriceChance     PriceChanceView
 	Implied         string
 	ImpliedHuman    string
 	IsAlt           bool
@@ -123,21 +125,23 @@ type BestFitCardView struct {
 
 // BestFitPriceView renders the compact price spectrum bar and strict +EV flag.
 type BestFitPriceView struct {
-	HasSpectrum bool
-	OfferedOdds string
-	MedianOdds  string
-	FairOdds    string
-	OfferedPct  int
-	MedianPct   int
-	FairPct     int
-	HasHold     bool
-	HoldText    string
-	BookCount   int
-	PositiveEV  bool
-	EVText      string
-	FairLabel   string
-	LowVig      bool
-	PriceLabel  string
+	HasSpectrum        bool
+	OfferedOdds        string
+	MedianOdds         string
+	FairOdds           string
+	OfferedPriceChance PriceChanceView
+	FairPriceChance    PriceChanceView
+	OfferedPct         int
+	MedianPct          int
+	FairPct            int
+	HasHold            bool
+	HoldText           string
+	BookCount          int
+	PositiveEV         bool
+	EVText             string
+	FairLabel          string
+	LowVig             bool
+	PriceLabel         string
 }
 
 // BestFitL5View renders the compact L5 mini-bar strip against a prop line.
@@ -420,6 +424,8 @@ func buildAutoFinishView(
 		if row.Odds != 0 {
 			oddsText = formatOdds(row.Odds)
 		}
+		priceChance := newPriceChanceView(row.Odds, lh.Report.Hit)
+		priceChance.Class = "text-2xs font-semibold"
 		sel := db.SelectionKey{
 			GameID:     row.GameID,
 			MarketType: row.Market,
@@ -429,19 +435,20 @@ func buildAutoFinishView(
 			Side:       row.Side,
 		}
 		legs = append(legs, BuildAutoFinishLegView{
-			GameID:     row.GameID,
-			Market:     row.Market,
-			Team:       row.Team,
-			Side:       row.Side,
-			PlayerID:   row.PlayerID,
-			PlayerName: row.PlayerName,
-			Line:       researchLineText(row.Line),
-			Odds:       oddsText,
-			OddsValue:  row.Odds,
-			IsAlt:      row.IsAlt,
-			Selection:  row.Text,
-			Matchup:    matchup,
-			BetHref:    betResearchHrefWithLine(sel, returnURL, slipID, row.Line, row.IsAlt),
+			GameID:      row.GameID,
+			Market:      row.Market,
+			Team:        row.Team,
+			Side:        row.Side,
+			PlayerID:    row.PlayerID,
+			PlayerName:  row.PlayerName,
+			Line:        researchLineText(row.Line),
+			Odds:        oddsText,
+			OddsValue:   row.Odds,
+			PriceChance: priceChance,
+			IsAlt:       row.IsAlt,
+			Selection:   row.Text,
+			Matchup:     matchup,
+			BetHref:     betResearchHrefWithLine(sel, returnURL, slipID, row.Line, row.IsAlt),
 		})
 	}
 
@@ -462,22 +469,39 @@ func buildAutoFinishView(
 	if hl.CombinedOdds != 0 {
 		combinedText = formatOdds(hl.CombinedOdds)
 	}
+	combinedChances := make([]analyzer.HitChance, 0, len(slipLegs)+len(hl.Legs))
+	for _, leg := range slipLegs {
+		if leg.Odds == 0 {
+			continue
+		}
+		game, ok := boardGames[leg.GameID]
+		combinedChances = append(
+			combinedChances,
+			analyzer.GradeLeg(leg, game, ok && leg.GameID != "").Hit,
+		)
+	}
+	for _, lh := range hl.Legs {
+		combinedChances = append(combinedChances, lh.Report.Hit)
+	}
+	combinedPriceChance := newPriceChanceView(hl.CombinedOdds, analyzer.CombineHitChances(combinedChances))
+	combinedPriceChance.Class = "text-xs font-semibold"
 	label := hl.Label
 	if label == "" {
 		label = fmt.Sprintf("%d-leg cross-game finish", targetLegs)
 	}
 
 	return &BuildAutoFinishView{
-		Label:        label,
-		GradeLetter:  hl.Grade.Letter,
-		GradeClass:   gradeClass(hl.Grade.Letter),
-		CombinedOdds: combinedText,
-		LegCount:     len(legs),
-		CanAddAll:    canAddAll,
-		NeedsSlots:   needsSlots,
-		SlipID:       slipID,
-		AddPostURL:   addPostURL,
-		Legs:         legs,
+		Label:               label,
+		GradeLetter:         hl.Grade.Letter,
+		GradeClass:          gradeClass(hl.Grade.Letter),
+		CombinedOdds:        combinedText,
+		CombinedPriceChance: combinedPriceChance,
+		LegCount:            len(legs),
+		CanAddAll:           canAddAll,
+		NeedsSlots:          needsSlots,
+		SlipID:              slipID,
+		AddPostURL:          addPostURL,
+		Legs:                legs,
 	}
 }
 
@@ -499,7 +523,14 @@ func mapBestFitCard(
 	if row.Odds != 0 {
 		oddsText = formatOdds(row.Odds)
 	}
-	impliedPct := parlay.ImpliedProb(row.Odds)
+	rawChance := analyzer.HitChanceFromPrice(row.Odds)
+	impliedText, impliedHuman := "", ""
+	if rawChance.Percent != "" {
+		impliedText = rawChance.Percent
+		impliedHuman = rawChance.Percent + " implied"
+	}
+	priceChance := newPriceChanceView(row.Odds, c.Report.Hit)
+	priceChance.Class = "text-sm font-semibold"
 	sel := db.SelectionKey{
 		GameID:     row.GameID,
 		MarketType: row.Market,
@@ -526,8 +557,9 @@ func mapBestFitCard(
 		KickoffFallback: kickoffFallback(row.Kickoff),
 		Odds:            oddsText,
 		OddsValue:       row.Odds,
-		Implied:         parlay.FormatChance(impliedPct),
-		ImpliedHuman:    formatImpliedHuman(impliedPct),
+		PriceChance:     priceChance,
+		Implied:         impliedText,
+		ImpliedHuman:    impliedHuman,
 		IsAlt:           row.IsAlt,
 		Review:          legReviewView(c.Report),
 		CrossGame:       c.CrossGame,
@@ -537,7 +569,7 @@ func mapBestFitCard(
 		AddPostURL:      addPostURL,
 		CanAdd:          canAdd && row.Market != "" && row.Market != "OTHER",
 		ReturnURL:       returnURL,
-		Price:           mapBestFitPrice(c.Price),
+		Price:           mapBestFitPrice(c.Price, c.Report.Hit),
 		Vacated:         c.Vacated,
 		Impact:          c.Impact,
 	}
@@ -584,7 +616,7 @@ func mapBestFitCard(
 	return card
 }
 
-func mapBestFitPrice(p research.PriceSpectrum) BestFitPriceView {
+func mapBestFitPrice(p research.PriceSpectrum, hit analyzer.HitChance) BestFitPriceView {
 	v := BestFitPriceView{
 		HasSpectrum: p.HasSpectrum,
 		OfferedPct:  p.OfferedPct,
@@ -599,12 +631,18 @@ func mapBestFitPrice(p research.PriceSpectrum) BestFitPriceView {
 	}
 	if p.OfferedOdds != 0 {
 		v.OfferedOdds = formatOdds(p.OfferedOdds)
+		v.OfferedPriceChance = newPriceChanceView(p.OfferedOdds, hit)
+		v.OfferedPriceChance.PriceClass = "font-semibold text-ink"
+		v.OfferedPriceChance.Class = "text-2xs"
 	}
 	if p.MedianOdds != 0 {
 		v.MedianOdds = formatOdds(p.MedianOdds)
 	}
 	if p.FairOdds != 0 {
 		v.FairOdds = formatOdds(p.FairOdds)
+		v.FairPriceChance = newPriceChanceView(p.FairOdds, analyzer.HitChanceFromPrice(p.FairOdds))
+		v.FairPriceChance.PriceClass = "font-semibold text-ink"
+		v.FairPriceChance.Class = "text-2xs"
 	}
 	if p.HasHold {
 		v.HoldText = fmt.Sprintf("%.1f%%", p.HoldPct)
