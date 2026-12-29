@@ -8,14 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/refresh"
 )
 
-func TestLiveChanceParityAcrossPages(t *testing.T) {
+func TestLiveChanceParityAcrossPagesAndSnapshots(t *testing.T) {
 	t.Parallel()
 
 	slipChanceRe := regexp.MustCompile(`data-live-key="parlay-prob:\d+">\s*(\d+%)`)
@@ -31,6 +33,26 @@ func TestLiveChanceParityAcrossPages(t *testing.T) {
 		matches := re.FindStringSubmatch(rec.Body.String())
 		require.Len(t, matches, 2, "GET %s missing chance match for %s", path, re.String())
 		return matches[1]
+	}
+
+	readLatestSnapshotChance := func(t *testing.T, env *liveTestEnv, slip db.Slip, now time.Time) string {
+		t.Helper()
+		svc := refresh.New(refresh.Deps{
+			Store:  env.store,
+			Now:    func() time.Time { return now },
+			Logger: zerolog.Nop(),
+		})
+		require.NoError(t, svc.SyncLive(t.Context(), slip.ID, slip.WeekID))
+		snaps, err := env.store.LiveProbSnapshotsForSlip(t.Context(), slip.ID)
+		require.NoError(t, err)
+		var latest *db.LiveProbSnapshot
+		for i := range snaps {
+			if snaps[i].LegID == nil {
+				latest = &snaps[i]
+			}
+		}
+		require.NotNil(t, latest, "expected slip-level live prob snapshot")
+		return parlay.FormatChance(latest.Prob())
 	}
 
 	seedParityFixture := func(t *testing.T, withOdds bool) (*liveTestEnv, db.Group, db.Slip, db.Game) {
@@ -98,14 +120,16 @@ func TestLiveChanceParityAcrossPages(t *testing.T) {
 	t.Run("with 50/50 market and -150 leg price", func(t *testing.T) {
 		t.Parallel()
 		env, group, slip, game := seedParityFixture(t, true)
+		now := time.Date(2026, 11, 8, 18, 30, 0, 0, time.UTC)
 		slipPath := fmt.Sprintf("/slips/%d", slip.ID)
 		weekPath := fmt.Sprintf("/groups/%d/week", group.ID)
 
 		assert.Equal(t, "50%", readPageChance(t, env, slipPath, slipChanceRe))
 		assert.Equal(t, "50%", readPageChance(t, env, weekPath, weekChanceRe))
 		assert.Equal(t, "50%", readPageChance(t, env, "/live", liveChanceRe))
+		assert.Equal(t, "50%", readLatestSnapshotChance(t, env, slip, now))
 
-		// Update the live score and verify all three pages move together.
+		// Update the live score and verify all three pages and the newest snapshot move together.
 		homeScore := 14
 		awayScore := 0
 		period := 2
@@ -120,19 +144,23 @@ func TestLiveChanceParityAcrossPages(t *testing.T) {
 		slipAfter := readPageChance(t, env, slipPath, slipChanceRe)
 		weekAfter := readPageChance(t, env, weekPath, weekChanceRe)
 		liveAfter := readPageChance(t, env, "/live", liveChanceRe)
+		snapAfter := readLatestSnapshotChance(t, env, slip, now.Add(time.Minute))
 		assert.NotEqual(t, "50%", slipAfter)
 		assert.Equal(t, slipAfter, weekAfter)
 		assert.Equal(t, slipAfter, liveAfter)
+		assert.Equal(t, slipAfter, snapAfter)
 	})
 
 	t.Run("with no odds falls back to implied 60%", func(t *testing.T) {
 		t.Parallel()
 		env, group, slip, _ := seedParityFixture(t, false)
+		now := time.Date(2026, 11, 8, 18, 30, 0, 0, time.UTC)
 		slipPath := fmt.Sprintf("/slips/%d", slip.ID)
 		weekPath := fmt.Sprintf("/groups/%d/week", group.ID)
 
 		assert.Equal(t, "60%", readPageChance(t, env, slipPath, slipChanceRe))
 		assert.Equal(t, "60%", readPageChance(t, env, weekPath, weekChanceRe))
 		assert.Equal(t, "60%", readPageChance(t, env, "/live", liveChanceRe))
+		assert.Equal(t, "60%", readLatestSnapshotChance(t, env, slip, now))
 	})
 }

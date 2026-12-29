@@ -464,6 +464,9 @@ baseline models above without changing `RemainingFraction` or `GameProgressPct` 
 
 ### Hit-chance charts and sparklines
 
+The live snapshot recorder in `internal/refresh` evaluates slips through `progress.Week`—the same evaluator used by the
+slip page, group overview, and Live page—so recorded points match the displayed hit chance and pre-game fair reference.
+
 `internal/progress/chart.go` computes pure SVG geometry (`BuildSlipChart` and `BuildLegSparkline`) from recorded
 probability snapshots without touching the database:
 
@@ -530,6 +533,9 @@ P/L on slips where a person logged a wager.
 
 | Function                                                                  | Returns                                                                 |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `NewWeek(games []db.Game, odds []db.Odds) *Week`                          | One-pass evaluator indexing a week's games, decoded box scores, and lazy per-game fair references (`nil` odds fall back to implied chance). |
+| `(*Week).Evaluate(legs []db.Leg) SlipEvaluation`                          | Per-leg `LegProgress` map, combined `SlipProgress`, and `EarliestLiveKickoff`. |
+| `(*Week).Game(gameID string) (*db.Game, *espn.BoxScore)`                  | Indexed game and decoded box score for `gameID`, if present.            |
 | `RemainingFraction(status db.GameStatus, period *int, clock *string) float64` | Fraction of regulation remaining in `[0, 1]` (up to `0.167` in OT). |
 | `ClockLabel(status db.GameStatus, period *int, clock *string) string`     | Compact clock display (`"Q3 8:42"`, `"Halftime"`, `"Final"`, etc.).     |
 | `EvaluateLeg(leg db.Leg, game *db.Game, box *espn.BoxScore) LegProgress`  | Live or settled progress, `GameProgressPct`, tone, stat/clock labels, hit probability, and `ProbDelta`/`ProbTrend`. |

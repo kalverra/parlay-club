@@ -2,18 +2,37 @@ package refresh
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"strings"
 	"time"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/progress"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
+
+type snapshotWeekData struct {
+	games []db.Game
+	eval  *progress.Week
+}
+
+func (s *Service) loadSnapshotWeek(ctx context.Context, weekID int64) (snapshotWeekData, error) {
+	games, err := s.store.GamesForWeek(ctx, weekID)
+	if err != nil {
+		return snapshotWeekData{}, err
+	}
+	odds, err := s.store.OddsForWeek(ctx, weekID)
+	if err != nil {
+		s.logger.Warn().Err(err).Int64("week_id", weekID).Msg("load odds for live prob snapshots")
+		odds = nil
+	}
+	return snapshotWeekData{
+		games: games,
+		eval:  progress.NewWeek(games, odds),
+	}, nil
+}
 
 // recordLiveSnapshots captures deduplicated hit-chance snapshots for either a
 // single slip (when slipID != 0) or all active/live slips in weekID. Errors are
@@ -36,55 +55,26 @@ func (s *Service) recordLiveSnapshots(ctx context.Context, slipID, weekID int64,
 		return
 	}
 
-	games, err := s.store.GamesForWeek(ctx, weekID)
+	weekData, err := s.loadSnapshotWeek(ctx, weekID)
 	if err != nil {
 		s.logger.Warn().Err(err).Int64("week_id", weekID).Msg("list games for live prob snapshots")
 		return
 	}
-	gameByID, boxByGame := indexGamesAndBoxes(games)
-	odds, err := s.store.OddsForWeek(ctx, weekID)
-	if err != nil {
-		s.logger.Warn().Err(err).Int64("week_id", weekID).Msg("list odds for live prob snapshots")
-	}
-	fairResolver := analyzer.NewFairProbResolver(odds)
 
 	for _, swl := range slipsWithLegs {
-		if len(swl.Legs) == 0 {
-			continue
-		}
-		if swl.Slip.Mode.IsVersus() && !slips.IsVersusRevealed(swl.Slip, games, now) {
-			continue
-		}
-		fairProbs := fairResolver.ForLegs(swl.Legs)
-		s.recordSlipSnapshots(
-			ctx,
-			swl.Slip.ID,
-			swl.Slip.Mode.IsVersus(),
-			swl.Legs,
-			gameByID,
-			boxByGame,
-			fairProbs,
-			now,
-			true,
-		)
+		s.recordSlipSnapshots(ctx, swl.Slip, swl.Legs, weekData, now, true)
 	}
 }
 
 // recordLiveSnapshotsForSlips captures deduplicated hit-chance snapshots for
-// the given slip IDs, caching week games across slips in the same week. When
-// requireLive is true, slips with no currently live legs are skipped.
+// the given slip IDs, caching week games and odds across slips in the same
+// week. When requireLive is true, slips with no currently live legs are skipped.
 func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int64, now time.Time, requireLive bool) {
 	if len(slipIDs) == 0 {
 		return
 	}
 
-	type weekIndex struct {
-		rawGames     []db.Game
-		games        map[string]*db.Game
-		boxes        map[string]*espn.BoxScore
-		fairResolver *analyzer.FairProbResolver
-	}
-	weeks := make(map[int64]weekIndex)
+	weeks := make(map[int64]snapshotWeekData)
 
 	for _, slipID := range slipIDs {
 		slip, err := s.store.SlipByID(ctx, slipID)
@@ -101,79 +91,58 @@ func (s *Service) recordLiveSnapshotsForSlips(ctx context.Context, slipIDs []int
 			continue
 		}
 
-		idx, ok := weeks[slip.WeekID]
+		weekData, ok := weeks[slip.WeekID]
 		if !ok {
-			games, err := s.store.GamesForWeek(ctx, slip.WeekID)
+			weekData, err = s.loadSnapshotWeek(ctx, slip.WeekID)
 			if err != nil {
 				s.logger.Warn().Err(err).Int64("week_id", slip.WeekID).Msg("load games for live prob snapshots")
 				continue
 			}
-			gameByID, boxByGame := indexGamesAndBoxes(games)
-			odds, err := s.store.OddsForWeek(ctx, slip.WeekID)
-			if err != nil {
-				s.logger.Warn().Err(err).Int64("week_id", slip.WeekID).Msg("load odds for live prob snapshots")
-			}
-			idx = weekIndex{
-				rawGames:     games,
-				games:        gameByID,
-				boxes:        boxByGame,
-				fairResolver: analyzer.NewFairProbResolver(odds),
-			}
-			weeks[slip.WeekID] = idx
+			weeks[slip.WeekID] = weekData
 		}
 
-		if slip.Mode.IsVersus() && !slips.IsVersusRevealed(slip, idx.rawGames, now) {
-			continue
-		}
-		fairProbs := idx.fairResolver.ForLegs(legs)
-		s.recordSlipSnapshots(
-			ctx,
-			slipID,
-			slip.Mode.IsVersus(),
-			legs,
-			idx.games,
-			idx.boxes,
-			fairProbs,
-			now,
-			requireLive,
-		)
+		s.recordSlipSnapshots(ctx, slip, legs, weekData, now, requireLive)
 	}
 }
 
 func (s *Service) recordSlipSnapshots(
 	ctx context.Context,
-	slipID int64,
-	isVersus bool,
+	slip db.Slip,
 	legs []db.Leg,
-	gameByID map[string]*db.Game,
-	boxByGame map[string]*espn.BoxScore,
-	fairProbs map[int64]float64,
+	weekData snapshotWeekData,
 	now time.Time,
 	requireLive bool,
 ) {
-	legProgs, sp, earliestLiveKickoff := evaluateSlipForSnapshots(legs, gameByID, boxByGame, fairProbs)
-	if !sp.Show {
+	if len(legs) == 0 {
 		return
 	}
-	if requireLive && sp.LiveCount == 0 {
+	if slip.Mode.IsVersus() && !slips.IsVersusRevealed(slip, weekData.games, now) {
+		return
+	}
+
+	ev := weekData.eval.Evaluate(legs)
+	if !ev.Slip.Show {
+		return
+	}
+	if requireLive && ev.Slip.LiveCount == 0 {
 		return
 	}
 
 	var prevBySeries map[int64]seriesSnapshotHistory
-	if prevSnaps, err := s.store.LiveProbSnapshotsForSlip(ctx, slipID); err != nil {
-		s.logger.Warn().Err(err).Int64("slip_id", slipID).Msg("load prior live prob snapshots")
+	if prevSnaps, err := s.store.LiveProbSnapshotsForSlip(ctx, slip.ID); err != nil {
+		s.logger.Warn().Err(err).Int64("slip_id", slip.ID).Msg("load prior live prob snapshots")
 	} else {
 		prevBySeries = latestSnapshotBySeries(prevSnaps)
 	}
 
 	samples := buildLiveProbSamplesFromEval(
-		legs, legProgs, sp, earliestLiveKickoff, gameByID, boxByGame, prevBySeries, !isVersus,
+		legs, ev, weekData.eval, prevBySeries, !slip.Mode.IsVersus(),
 	)
 	if len(samples) == 0 {
 		return
 	}
-	if err := s.store.RecordLiveProbSnapshots(ctx, slipID, now, samples); err != nil {
-		s.logger.Warn().Err(err).Int64("slip_id", slipID).Msg("record live prob snapshots")
+	if err := s.store.RecordLiveProbSnapshots(ctx, slip.ID, now, samples); err != nil {
+		s.logger.Warn().Err(err).Int64("slip_id", slip.ID).Msg("record live prob snapshots")
 	}
 }
 
@@ -218,79 +187,15 @@ type legSnapshotNoteCandidate struct {
 	newlySettled bool
 }
 
-func evaluateSlipForSnapshots(
-	legs []db.Leg,
-	gameByID map[string]*db.Game,
-	boxByGame map[string]*espn.BoxScore,
-	fairProbs map[int64]float64,
-) ([]progress.LegProgress, progress.SlipProgress, time.Time) {
-	legProgs := make([]progress.LegProgress, len(legs))
-	var earliestLiveKickoff time.Time
-
-	for i, leg := range legs {
-		var game *db.Game
-		var box *espn.BoxScore
-		if leg.GameID != nil && *leg.GameID != "" {
-			game = gameByID[*leg.GameID]
-			box = boxByGame[*leg.GameID]
-		}
-		lp := progress.EvaluateLegWithOptions(leg, game, box, progress.EvalOptions{
-			FairProb: fairProbs[leg.ID],
-		})
-		legProgs[i] = lp
-		if lp.HasLive && game != nil && !game.Kickoff.IsZero() {
-			if earliestLiveKickoff.IsZero() || game.Kickoff.Before(earliestLiveKickoff) {
-				earliestLiveKickoff = game.Kickoff
-			}
-		}
-	}
-
-	sp := progress.EvaluateSlip(legProgs)
-	return legProgs, sp, earliestLiveKickoff
-}
-
-func buildLiveProbSamples(
-	legs []db.Leg,
-	gameByID map[string]*db.Game,
-	boxByGame map[string]*espn.BoxScore,
-	prevBySeries map[int64]seriesSnapshotHistory,
-) []db.LiveProbSeriesSample {
-	return buildLiveProbSamplesWithFairProbs(legs, gameByID, boxByGame, nil, prevBySeries)
-}
-
-func buildLiveProbSamplesWithFairProbs(
-	legs []db.Leg,
-	gameByID map[string]*db.Game,
-	boxByGame map[string]*espn.BoxScore,
-	fairProbs map[int64]float64,
-	prevBySeries map[int64]seriesSnapshotHistory,
-) []db.LiveProbSeriesSample {
-	legProgs, sp, earliestLiveKickoff := evaluateSlipForSnapshots(legs, gameByID, boxByGame, fairProbs)
-	if !sp.Show {
-		return nil
-	}
-	return buildLiveProbSamplesFromEval(
-		legs,
-		legProgs,
-		sp,
-		earliestLiveKickoff,
-		gameByID,
-		boxByGame,
-		prevBySeries,
-		true,
-	)
-}
-
 func buildLiveProbSamplesFromEval(
 	legs []db.Leg,
-	legProgs []progress.LegProgress,
-	sp progress.SlipProgress,
-	earliestLiveKickoff time.Time,
-	gameByID map[string]*db.Game,
-	boxByGame map[string]*espn.BoxScore,
+	ev progress.SlipEvaluation,
+	week *progress.Week,
 	prevBySeries map[int64]seriesSnapshotHistory,
 	includeSlipSeries bool,
 ) []db.LiveProbSeriesSample {
+	sp := ev.Slip
+	earliestLiveKickoff := ev.EarliestLiveKickoff
 	capHint := len(legs)
 	if includeSlipSeries {
 		capHint++
@@ -308,8 +213,8 @@ func buildLiveProbSamplesFromEval(
 	}
 
 	candidates := make([]legSnapshotNoteCandidate, 0, len(legs))
-	for i, leg := range legs {
-		lp := legProgs[i]
+	for _, leg := range legs {
+		lp := ev.Legs[leg.ID]
 		if !lp.Counts && lp.State != progress.StatePush && lp.State != progress.StateVoid {
 			continue
 		}
@@ -319,10 +224,11 @@ func buildLiveProbSamplesFromEval(
 		var anchorAt time.Time
 		var box *espn.BoxScore
 		if leg.GameID != nil && *leg.GameID != "" {
-			if g := gameByID[*leg.GameID]; g != nil && !g.Kickoff.IsZero() {
+			g, b := week.Game(*leg.GameID)
+			if g != nil && !g.Kickoff.IsZero() {
 				anchorAt = g.Kickoff
 			}
-			box = boxByGame[*leg.GameID]
+			box = b
 		}
 		if anchorAt.IsZero() {
 			anchorAt = earliestLiveKickoff
@@ -583,22 +489,6 @@ func truncateEventNote(s string, maxLen int) string {
 		return "…"
 	}
 	return strings.TrimSpace(string(runes[:maxLen-1])) + "…"
-}
-
-func indexGamesAndBoxes(games []db.Game) (map[string]*db.Game, map[string]*espn.BoxScore) {
-	gameByID := make(map[string]*db.Game, len(games))
-	boxByGame := make(map[string]*espn.BoxScore)
-	for i := range games {
-		g := &games[i]
-		gameByID[g.ID] = g
-		if (g.Status == db.GameLive || g.Status == db.GameFinal) && g.BoxScoreJSON != nil && *g.BoxScoreJSON != "" {
-			var box espn.BoxScore
-			if err := json.Unmarshal([]byte(*g.BoxScoreJSON), &box); err == nil {
-				boxByGame[g.ID] = &box
-			}
-		}
-	}
-	return gameByID, boxByGame
 }
 
 func normalizeSnapshotState(st progress.State) string {

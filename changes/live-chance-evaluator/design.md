@@ -115,5 +115,9 @@ Complexity: medium (two load paths with different skip rules become one)
 
 Risk: medium (snapshots are stored, so a mistake stays in the charts)
 
-- [ ] Move the recorder to `progress.Week`, merge its two load paths, and add the snapshot half of the parity test.
+- [x] Move the recorder to `progress.Week`, merge its two load paths, and add the snapshot half of the parity test.
       Update "Hit-chance charts and sparklines" and the `internal/progress` list in `docs/reference/odds-math.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

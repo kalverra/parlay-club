@@ -415,11 +415,23 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 		Odds:       -115,
 	}
 
-	gameByID := map[string]*db.Game{gameID: game}
-	boxByGame := map[string]*espn.BoxScore{gameID: &box}
+	samplesFor := func(legs []db.Leg, g db.Game, box *espn.BoxScore, prev map[int64]seriesSnapshotHistory) []db.LiveProbSeriesSample {
+		t.Helper()
+		if box != nil {
+			raw, marshalErr := json.Marshal(box)
+			require.NoError(t, marshalErr)
+			rawStr := string(raw)
+			g.BoxScoreJSON = &rawStr
+		} else {
+			g.BoxScoreJSON = nil
+		}
+		week := progress.NewWeek([]db.Game{g}, nil)
+		ev := week.Evaluate(legs)
+		return buildLiveProbSamplesFromEval(legs, ev, week, prev, true)
+	}
 
 	// 1. TD play produces concise BUF TD notes on both leg and slip.
-	samples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, boxByGame, nil)
+	samples := samplesFor([]db.Leg{spreadLeg}, *game, &box, nil)
 	require.Len(t, samples, 2)
 	assert.Equal(t, "BUF TD · BUF -3.5", samples[0].EventNote)
 	assert.Equal(t, "BUF TD", samples[1].EventNote)
@@ -436,7 +448,7 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 		},
 	}
 	prev := latestSnapshotBySeries(prevSnaps)
-	repeatSamples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, boxByGame, prev)
+	repeatSamples := samplesFor([]db.Leg{spreadLeg}, *game, &box, prev)
 	require.Len(t, repeatSamples, 2)
 	assert.Empty(t, repeatSamples[1].EventNote)
 	assert.Empty(t, repeatSamples[0].EventNote)
@@ -451,12 +463,7 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 	}))
 	clockDecayGame := *game
 	clockDecayGame.Clock = new("6:50")
-	thirdTickSamples := buildLiveProbSamples(
-		[]db.Leg{spreadLeg},
-		map[string]*db.Game{gameID: &clockDecayGame},
-		boxByGame,
-		threeTickPrev,
-	)
+	thirdTickSamples := samplesFor([]db.Leg{spreadLeg}, clockDecayGame, &box, threeTickPrev)
 	require.Len(t, thirdTickSamples, 2)
 	assert.Empty(t, thirdTickSamples[1].EventNote)
 	assert.Empty(t, thirdTickSamples[0].EventNote)
@@ -479,12 +486,7 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 			},
 		},
 	}
-	newTDSamples := buildLiveProbSamples(
-		[]db.Leg{spreadLeg},
-		map[string]*db.Game{gameID: &newTDGame},
-		map[string]*espn.BoxScore{gameID: &newTDBox},
-		threeTickPrev,
-	)
+	newTDSamples := samplesFor([]db.Leg{spreadLeg}, newTDGame, &newTDBox, threeTickPrev)
 	require.Len(t, newTDSamples, 2)
 	assert.Equal(t, "BUF TD", newTDSamples[1].EventNote)
 	assert.Equal(t, "BUF TD · BUF -3.5", newTDSamples[0].EventNote)
@@ -512,7 +514,7 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 			},
 		},
 	}
-	intSamples := buildLiveProbSamples([]db.Leg{kcLeg}, gameByID, map[string]*espn.BoxScore{gameID: &intBox}, nil)
+	intSamples := samplesFor([]db.Leg{kcLeg}, *game, &intBox, nil)
 	require.Len(t, intSamples, 2)
 	assert.Equal(t, "INT · hurts KC -3.5", intSamples[1].EventNote)
 	assert.Equal(t, "INT · hurts KC -3.5", intSamples[0].EventNote)
@@ -531,12 +533,7 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 			},
 		},
 	}
-	propSamples := buildLiveProbSamples(
-		[]db.Leg{propLeg},
-		gameByID,
-		map[string]*espn.BoxScore{gameID: &propBox},
-		nil,
-	)
+	propSamples := samplesFor([]db.Leg{propLeg}, *game, &propBox, nil)
 	require.Len(t, propSamples, 2)
 	assert.Equal(t, "+24 yds", propSamples[1].EventNote)
 	assert.Equal(t, "Kelce +24 yds", propSamples[0].EventNote)
@@ -553,18 +550,13 @@ func TestBuildLiveProbSamplesEventNotesFromPlaysAndSettlements(t *testing.T) {
 	}
 	finalLeg := spreadLeg
 	finalLeg.Result = parlay.Won
-	settledSamples := buildLiveProbSamples(
-		[]db.Leg{finalLeg},
-		map[string]*db.Game{gameID: finalGame},
-		map[string]*espn.BoxScore{gameID: &box},
-		prev,
-	)
+	settledSamples := samplesFor([]db.Leg{finalLeg}, *finalGame, &box, prev)
 	require.Len(t, settledSamples, 2)
 	assert.Equal(t, "Cashed", settledSamples[1].EventNote)
 	assert.Equal(t, "BUF -3.5 cashed", settledSamples[0].EventNote)
 
 	// 6. Absent box-score plays stay graceful (no panic, stat fallback only on >=3% move).
-	noBoxSamples := buildLiveProbSamples([]db.Leg{spreadLeg}, gameByID, nil, nil)
+	noBoxSamples := samplesFor([]db.Leg{spreadLeg}, *game, nil, nil)
 	require.Len(t, noBoxSamples, 2)
 	assert.Equal(t, "BUF 14-7 (-3.5)", noBoxSamples[1].EventNote)
 }
