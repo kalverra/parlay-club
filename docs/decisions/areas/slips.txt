@@ -5,6 +5,7 @@
 ## Live
 
 - [One source for live Hit chance](../slips/live-chance-evaluator.md) (2026-12-29): Build one live evaluator from a week's games and odds, and have every surface ask it about its legs.
+- [Show live implied odds and dollar payout while building parlays](../slips/parlay-odds-and-payout-preview.md) (2026-12-29): Show live implied odds and dollar payout while building parlays
 - [One slip, as this viewer may see it](../slips/slip-viewer-view.md) (2026-12-29): Give the slips module one deep read that returns a slip as one viewer may see it, and make screens use that instead of raw legs.
 - [Deeper Record Book](../slips/deeper-record-book.md) (2026-12-24): Turn each member's Record Book page into an all-time profile of highlights and patterns that can be filtered by season, and rebuild the group page around standings and stories instead of reports.
 - [Unified Live page across all groups and slips](../slips/unified-live-page.md) (2026-12-24): Add a single Live page that tracks all of a signed-in user's currently live Co-Op, Single-Player, and Versus slips across every group, backed by one shared SSE stream.
