@@ -811,6 +811,21 @@ or invalid leg count) answer 422 with a short descriptive message. The form show
 Writes that change the slip return the refreshed panel, so the page reflects the new state without a reload. Partials
 listen with `hx-trigger="slip-updated from:body"` for live updates.
 
+### Failed taps
+
+HTMX requests time out after 30 seconds (`htmx-config` in `layout.html`). When a user-triggered GET or any write fails,
+`web/static/app.js` ignores requests cancelled as the page closes (`pagehide`), ignores background refreshes, and skips
+controls inside `[data-own-error]` (the bug report form and Record Book lazy sections). Otherwise it shows one message
+in the form's `[data-form-error]` slot or a theme-colored `role="alert"` toast (inside the topmost open `<dialog>` so
+sheets never cover it; a new message replaces the old one):
+
+| Failure | Message |
+| ------- | ------- |
+| 409 or 422 | The server's short reason (in `[data-form-error]` when present, else a toast) |
+| Other HTTP error status | `That didn't go through. Try again.` |
+| Connection error (`htmx:sendError`) | `No connection. Check your signal and try again.` |
+| Timeout (`htmx:timeout`, 30s) | `That took too long. Check your picks before trying again.` |
+
 ### Server-sent events
 
 The stream answers with `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `Connection: keep-alive`, and

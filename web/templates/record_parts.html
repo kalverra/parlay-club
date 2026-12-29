@@ -29,7 +29,7 @@
 {{end}}
 
 {{define "record-lazy-section"}}
-<details class="ui-card" data-record-lazy data-record-section="{{.Section}}">
+<details class="ui-card" data-record-lazy data-own-error data-record-section="{{.Section}}">
   <summary
     class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden"
     hx-get="{{.URL}}"

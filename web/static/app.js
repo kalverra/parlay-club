@@ -1593,6 +1593,83 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
   }
 });
 
+// Only a request the person started counts as a tap. Every other HTMX trigger
+// is a background refresh — live signals, reveals, history restores, and page
+// loads — so anything missing from this set is dropped before it can borrow a
+// nearby pointer start or show a failed-tap message.
+const userRequestTriggers = new Set([
+  "click",
+  "change",
+  "input",
+  "keydown",
+  "keyup",
+  "search",
+  "submit",
+]);
+
+function isUserGetRequest(detail) {
+  const config = (detail && detail.requestConfig) || {};
+  const verb = String(config.verb || "").toLowerCase();
+  if (verb && verb !== "get") {
+    return false;
+  }
+  const trigger = config.triggeringEvent;
+  const type = trigger && trigger.type ? String(trigger.type).toLowerCase() : "";
+  return userRequestTriggers.has(type);
+}
+
+function isUserTapOrWrite(detail) {
+  const config = (detail && detail.requestConfig) || {};
+  const verb = String(config.verb || "").toLowerCase();
+  if (verb && verb !== "get" && verb !== "head") {
+    return true;
+  }
+  return isUserGetRequest(detail);
+}
+
+let pageClosing = false;
+window.addEventListener("pagehide", () => {
+  pageClosing = true;
+});
+window.addEventListener("pageshow", () => {
+  pageClosing = false;
+});
+
+function hasOwnError(event) {
+  const source = event.detail && event.detail.elt;
+  return Boolean(source && source.closest && source.closest("[data-own-error]"));
+}
+
+function handleFailedTap(event, kind) {
+  if (pageClosing) {
+    return;
+  }
+  const detail = (event && event.detail) || {};
+  if (!isUserTapOrWrite(detail)) {
+    return;
+  }
+  if (hasOwnError(event)) {
+    return;
+  }
+
+  const xhr = detail.xhr;
+  if (kind === "responseError" && xhr && (xhr.status === 422 || xhr.status === 409)) {
+    const message = (xhr.responseText || "").trim() || "That didn't go through. Try again.";
+    if (!showFormError(formForEvent(event), message)) {
+      showToast(message);
+    }
+    return;
+  }
+
+  let message = "That didn't go through. Try again.";
+  if (kind === "sendError") {
+    message = "No connection. Check your signal and try again.";
+  } else if (kind === "timeout") {
+    message = "That took too long. Check your picks before trying again.";
+  }
+  showToast(message);
+}
+
 document.body.addEventListener("htmx:responseError", (event) => {
   const xhr = event.detail && event.detail.xhr;
   if (!xhr) {
@@ -1611,14 +1688,15 @@ document.body.addEventListener("htmx:responseError", (event) => {
     return;
   }
 
-  if (xhr.status !== 422 && xhr.status !== 409) {
-    return;
-  }
+  handleFailedTap(event, "responseError");
+});
 
-  const message = (xhr.responseText || "").trim() || "That didn't work.";
-  if (!showFormError(formForEvent(event), message)) {
-    showToast(message);
-  }
+document.body.addEventListener("htmx:sendError", (event) => {
+  handleFailedTap(event, "sendError");
+});
+
+document.body.addEventListener("htmx:timeout", (event) => {
+  handleFailedTap(event, "timeout");
 });
 
 // Tap-to-open Record Book sections keep what they have and show a short retry
@@ -1669,17 +1747,22 @@ document.body.addEventListener("htmx:timeout", showRecordSectionRetry);
 let toastTimer = null;
 
 function showToast(message) {
-  let toast = document.getElementById("app-toast");
-  if (!toast) {
-    toast = document.createElement("p");
-    toast.id = "app-toast";
-    toast.setAttribute("role", "status");
-    toast.className =
-      "fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border border-rose-700 bg-rose-950 px-3 py-2 text-sm text-rose-200 shadow-xl";
-    document.body.append(toast);
+  const existing = document.getElementById("app-toast");
+  if (existing) {
+    existing.remove();
   }
 
+  const openDialogs = document.querySelectorAll("dialog[open]");
+  const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
+
+  const toast = document.createElement("p");
+  toast.id = "app-toast";
+  toast.setAttribute("role", "alert");
+  toast.className =
+    "fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink shadow-xl";
   toast.textContent = message;
+  container.append(toast);
+
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.remove(), 4000);
 }
@@ -4199,20 +4282,6 @@ const clientTimingRoutePatterns = [
 ];
 const clientTimingRoutes = new Set(clientTimingRoutePatterns.map(([, route]) => route));
 
-// Only a request the person started counts as a tap. Every other HTMX trigger
-// is a background refresh — live signals, reveals, history restores, and page
-// loads — so anything missing from this set is dropped before it can borrow a
-// nearby pointer start and report a false duration.
-const clientTimingUserTriggers = new Set([
-  "click",
-  "change",
-  "input",
-  "keydown",
-  "keyup",
-  "search",
-  "submit",
-]);
-
 // clientTimingPath reduces a link or request URL to its same-origin pathname.
 // A cross-origin destination answers empty, so it is never reported.
 function clientTimingPath(value) {
@@ -4336,14 +4405,7 @@ function takeClientTimingTap(owner) {
 }
 
 function clientTimingIsUserRequest(detail) {
-  const config = detail.requestConfig || {};
-  const verb = String(config.verb || "").toLowerCase();
-  if (verb && verb !== "get") {
-    return false;
-  }
-  const trigger = config.triggeringEvent;
-  const type = trigger && trigger.type ? String(trigger.type).toLowerCase() : "";
-  return clientTimingUserTriggers.has(type);
+  return isUserGetRequest(detail);
 }
 
 document.addEventListener(

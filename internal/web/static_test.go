@@ -530,7 +530,6 @@ func TestAppJSPairsHTMXTapsWithTheirSwap(t *testing.T) {
 		`"htmx:beforeRequest"`,
 		`"htmx:afterSwap"`,
 		"requestConfig",
-		"triggeringEvent",
 		"takeClientTimingTap(detail.elt)",
 		"clientTimingRequests.set(xhr",
 		"const clientTimingRequests = new WeakMap()",
@@ -580,27 +579,83 @@ func TestAppJSReportsFullPageNavigationPhases(t *testing.T) {
 func TestAppJSOnlySamplesUserInitiatedRequests(t *testing.T) {
 	t.Parallel()
 
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
 	section := clientTimingSection(t)
 
 	for _, want := range []string{
-		"clientTimingUserTriggers",
-		`"pointerdown"`,
-		`"keydown"`,
+		"const userRequestTriggers = new Set([",
+		"function isUserGetRequest(detail)",
 		"background refresh",
 		`verb !== "get"`,
+		"return userRequestTriggers.has(type);",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	for _, want := range []string{
+		`"pointerdown"`,
+		`"keydown"`,
+		"return isUserGetRequest(detail);",
 		"if (!clientTimingIsUserRequest(detail))",
 	} {
 		assert.Contains(t, section, want)
 	}
 
-	assert.NotContains(t, section, "clientTimingBackgroundTriggers",
+	assert.NotContains(t, script, "clientTimingBackgroundTriggers",
 		"the user-trigger allowlist is the only rule")
+	assert.NotContains(t, section, "clientTimingUserTriggers",
+		"client timing reuses the shared user-trigger helper")
 
 	guard := strings.Index(section, "if (!clientTimingIsUserRequest(detail))")
 	claim := strings.Index(section, "clientTimingRequests.set(xhr")
 	require.NotEqual(t, -1, guard, "the user-request guard exists")
 	require.NotEqual(t, -1, claim, "the request claims a tap start")
 	assert.Less(t, guard, claim, "a request is dropped before it can claim a tap start")
+}
+
+func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"function isUserTapOrWrite(detail)",
+		`verb !== "get" && verb !== "head"`,
+		"let pageClosing = false;",
+		`window.addEventListener("pagehide", () => {`,
+		`window.addEventListener("pageshow", () => {`,
+		`source.closest("[data-own-error]")`,
+		`document.body.addEventListener("htmx:responseError"`,
+		`document.body.addEventListener("htmx:sendError"`,
+		`document.body.addEventListener("htmx:timeout"`,
+		`"That didn't go through. Try again."`,
+		`"No connection. Check your signal and try again."`,
+		`"That took too long. Check your picks before trying again."`,
+		`document.querySelectorAll("dialog[open]")`,
+		`toast.setAttribute("role", "alert")`,
+		"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.NotContains(t, script, "border-rose-700 bg-rose-950",
+		"toast uses theme danger colors")
+
+	layout, err := fs.ReadFile(assets.Templates, "templates/layout.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(layout), `<meta name="htmx-config" content='{"timeout":30000}'>`)
+
+	partials, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(partials), "id=\"bug-report-form\"\n        data-own-error")
+
+	recordParts, err := fs.ReadFile(assets.Templates, "templates/record_parts.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(recordParts), `data-record-lazy data-own-error data-record-section=`)
 }
 
 func TestAppJSKeepsClientTimingLabelsCanonical(t *testing.T) {
