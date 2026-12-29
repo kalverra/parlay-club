@@ -591,6 +591,50 @@ func TestVersusPickBoardEligibleFilterPersistence(t *testing.T) {
 	assert.NotContains(t, refreshBody, `data-outside-rules`)
 }
 
+func TestVersusPickBoardLockedIgnoresEligibilityAndHitSort(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	slip, err := f.store.CreateSlipWithOptions(
+		t.Context(),
+		f.group.ID,
+		f.week.ID,
+		&f.ada.ID,
+		"Locked Coin-Flip Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(40),
+				MaxPct:     new(60),
+			},
+		},
+	)
+	require.NoError(t, err)
+	require.NoError(t, f.store.SetSlipStatus(t.Context(), slip.ID, db.SlipLocked))
+
+	adaHandler := f.handlerAs(f.ada)
+	for _, path := range []string{
+		fmt.Sprintf("/slips/%d/pick?game=%s", slip.ID, f.game.ID),
+		fmt.Sprintf("/slips/%d/pick?game=%s&eligible=1", slip.ID, f.game.ID),
+		fmt.Sprintf("/slips/%d/pick/detail?game=%s&eligible=1", slip.ID, f.game.ID),
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		adaHandler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		body := rec.Body.String()
+		assert.Contains(t, body, "BUF -2.5", path)
+		assert.NotContains(t, body, "data-outside-rules", path)
+		assert.NotContains(t, body, "Showing eligible only", path)
+		assert.NotContains(t, body, "data-hide-ineligible-toggle", path)
+		assert.NotContains(t, body, "sort=hit", path)
+	}
+}
+
 // Combo warnings quote the leg they clash with, so the player page must not
 // compare against an opponent's pick until the Versus reveal.
 func TestPlayerLinesComboWarningsRespectVersusReveal(t *testing.T) {

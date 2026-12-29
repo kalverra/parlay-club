@@ -251,3 +251,7 @@ Risk: low (read-only pages with handler tests, and a cold cache falls back to a 
 - [ ] Carry the replayed chance onto member bets, highlight legs, worst beats, and Versus history, and render the
       partial there, on average leg odds, and in the weekly recap, with tests that include a pruned week and a cold
       replay cache. Empty both guard tests' lists of unconverted files. Update `docs/concepts/record-book.md`.
+
+## Reviews
+
+- [x] Phase 1 review: claude@claude-sonnet-5-6

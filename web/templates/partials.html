@@ -4804,7 +4804,7 @@
     <p class="mt-0.5 text-2xs text-page-muted">
       {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
     </p>
-    {{if and .IsVersus (eq .ChanceRule "per_leg")}}
+    {{if and .IsVersus (eq .ChanceRule "per_leg") .HideIneligibleHref}}
       <div class="mt-1.5 flex flex-wrap items-center gap-2" data-versus-detail-filter>
         <a
           href="{{.HideIneligiblePushURL}}"

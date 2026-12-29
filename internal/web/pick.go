@@ -319,7 +319,6 @@ type TrayLegView struct {
 	SideBadge   string
 	SideClass   string
 	Odds        string
-	RawOdds     int
 	Review      LegReviewView
 	FairProb    float64
 	LintBadges  []TrayLintBadgeView
@@ -629,14 +628,10 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	market := q.Get("market")
-	if market == "" {
-		market = q.Get("market_type")
-	}
 	fields := PickRowView{
 		SlipID:     slip.ID,
 		GameID:     q.Get("game_id"),
-		Market:     market,
+		Market:     q.Get("market"),
 		Team:       q.Get("team"),
 		PlayerName: q.Get("player_name"),
 		PlayerID:   q.Get("player_id"),
@@ -1076,7 +1071,7 @@ func (h *slipHandlers) buildPickDetail(
 
 	boardStart := time.Now()
 	detailRows := rows
-	if state.Eligible && pickEligibleAllowed(slip) {
+	if state.Eligible && pickEligibleAllowed(slip) && slip.Status.IsEditable() {
 		detailRows = filterIneligibleRows(rows, slip)
 	}
 	model := board.Detail(game, detailRows, board.Query{
@@ -1204,6 +1199,9 @@ func pickDetailView(
 	}
 	for _, option := range board.DetailSorts {
 		if model.GroupBy == board.GroupByGrade && option == board.SortGrade {
+			continue
+		}
+		if !canRefresh && option == board.SortHit {
 			continue
 		}
 		view.Sorts = append(view.Sorts, detailChip(
@@ -1897,7 +1895,6 @@ func buildTrayLegs(
 			SideBadge: sideBadge,
 			SideClass: sideClass,
 			Odds:      formatOdds(leg.Odds),
-			RawOdds:   leg.Odds,
 			Locked:    locked,
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
@@ -2696,7 +2693,7 @@ func applyVersusDetailMeta(
 	detail.LegsPerMember = slip.LegsPerMember
 	detail.RulesSummary = slips.VersusRuleSummary(slip.Rules)
 	detail.ChanceRule = string(slip.Rules.ChanceRule)
-	if slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+	if slip.Rules.ChanceRule != db.ChanceRulePerLeg || !slip.Status.IsEditable() {
 		return
 	}
 	detail.HideIneligible = state.Eligible
@@ -2733,7 +2730,7 @@ func applyVersusDetailMeta(
 }
 
 func applyVersusLineGroupRules(groupView *PickLineGroupView, group board.LineGroup, slip db.Slip) {
-	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg || !slip.Status.IsEditable() {
 		return
 	}
 	outsideByKey := make(map[string]bool)

@@ -312,12 +312,6 @@ func TestBuildPricingEdgeMatchesHitChanceAcrossMarketSources(t *testing.T) {
 			require.True(t, pricing.HasDevig)
 			assert.InDelta(t, report.Hit.Prob, pricing.DevigFairProb, 1e-12)
 			assert.Equal(t, edgeText(report.Hit.Prob, parlay.ImpliedProb(pricing.BestOdds)), pricing.DevigEdge)
-			expectedEdge := report.Hit.Prob - parlay.ImpliedProb(pricing.BestOdds)
-			if math.Abs(expectedEdge) < 0.001 {
-				assert.Equal(t, "Even", pricing.DevigEdge)
-			} else {
-				assert.Equal(t, fmt.Sprintf("%+.1f%%", expectedEdge*100), pricing.DevigEdge)
-			}
 		})
 	}
 }
