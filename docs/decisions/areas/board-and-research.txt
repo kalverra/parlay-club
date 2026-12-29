@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Keep pick board filters in one place](../board-and-research/pick-board-state.md) (2026-12-29): Give pick board state one owner that reads it from a request, writes it into links, and renders it into forms.
 - [Extract deep research module from web handlers](../board-and-research/deepen-research-module.md) (2026-12-21): Extract deep research module from web handlers
 - [Signal vs. Noise context in bet research](../board-and-research/research-signal-vs-noise.md) (2026-12-21): Surface already-synced expected opportunity and quarterback accuracy data as a neutral Signal vs. Noise driver in bet research to counter small-sample L5 recency bias.
 - [Unify Pick Board loading, caching, and suggestions](../board-and-research/unified-board-loader.md) (2026-12-21): Move week board caching, scoped single-game detail assembly, and suggestion dispatch into a shared loader in the board module so every web surface reads through one seam.
