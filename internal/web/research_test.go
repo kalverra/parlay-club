@@ -107,15 +107,16 @@ func TestResearchPage(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
-	assert.Contains(t, body, "Research")
+	assert.Contains(t, body, "Slip Builder")
+	assert.Contains(t, body, "max-w-6xl")
 	assert.Contains(t, body, "Find a leg across every cached line this week.")
 	assert.Contains(t, body, "Bet type")
 	assert.Contains(t, body, "Best grade")
 	assert.Regexp(
 		t,
-		`<a\s+href="/research"\s+class="flex flex-col[^>]*aria-current="page"`,
+		`<a\s+href="/build"\s+class="flex flex-col[^>]*aria-current="page"`,
 		body,
-		"the Research tab is the current destination",
+		"the Build tab is the current destination",
 	)
 	assert.Contains(t, body, game.HomeTeam)
 	assert.NotContains(t, body, "Josh Allen")

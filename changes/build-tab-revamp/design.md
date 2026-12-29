@@ -260,7 +260,7 @@ workbench + mobile dock, HTMX OOB sync, and engagement/Versus guards)
 Risk: medium (modifies the primary discovery route, navigation label, and inline slip mutations; covered by handler,
 Versus, and engagement tests plus phone/desktop layout checks)
 
-- [ ] Rename the Research bottom-nav tab to **Build** (page title **Slip Builder**, keeping `/research` working and
+- [x] Rename the Research bottom-nav tab to **Build** (page title **Slip Builder**, keeping `/research` working and
       adding `/build` route support), register routes and new `data-track` names in `internal/web/engagement.go`, and
       enable `Page.Wide = true` for the two-column desktop layout.
 - [ ] Implement target-slip resolution in `internal/web/research.go` (selected `?slip_id=` via `slips.LoadView`, active

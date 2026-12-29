@@ -29,13 +29,13 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 		Groups: []webui.GroupOption{{ID: 7, Name: "Sunday Parlay Club", Current: true}},
 	})
 
-	for _, label := range []string{"Groups", "This week", "Pick-Em", "Research", "Record"} {
+	for _, label := range []string{"Groups", "This week", "Pick-Em", "Build", "Record"} {
 		assert.Contains(t, out, ">"+label+"</a")
 	}
 	assert.NotContains(t, out, ">Docs</a")
 
 	assert.Contains(t, out, `href="/pickem"`, "the Pick-Em tab links to /pickem")
-	assert.Contains(t, out, `href="/research"`, "the Research tab links to the explorer")
+	assert.Contains(t, out, `href="/build"`, "the Build tab links to the slip builder")
 
 	assert.Contains(t, out, "grid-flow-col auto-cols-fr", "the bar shares width across however many tabs exist")
 	assert.NotContains(
@@ -57,15 +57,16 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 func TestLayoutMarksTheResearchTab(t *testing.T) {
 	t.Parallel()
 
-	out := renderPage(t, "research", webui.Page{Title: "Research", Tab: webui.TabResearch})
+	out := renderPage(t, "research", webui.Page{Title: "Slip Builder", Tab: webui.TabResearch, Wide: true})
 
-	assert.Contains(t, out, `href="/research"`)
+	assert.Contains(t, out, `href="/build"`)
+	assert.Contains(t, out, "max-w-6xl")
 	assert.Equal(t, 1, strings.Count(out, `aria-current="page"`))
 
 	current := regexp.MustCompile(`<a\s+href="([^"]+)"[^>]*aria-current="page"`)
 	match := current.FindStringSubmatch(out)
 	require.Len(t, match, 2)
-	assert.Equal(t, "/research", match[1])
+	assert.Equal(t, "/build", match[1])
 }
 
 func TestLayoutWidensForATwoPanePage(t *testing.T) {
@@ -256,7 +257,7 @@ func TestPlaceholderPages(t *testing.T) {
 		message string
 	}{
 		{"slip", "slip", webui.TabWeek, "Slip", "Slip contents show up here once the season starts."},
-		{"research", "research", "", "Research", "Find a leg across every cached line this week."},
+		{"research", "research", "", "Slip Builder", "Find a leg across every cached line this week."},
 		{"record", "record", webui.TabRecord, "Record Book", "Join or create a group to see its Record Book."},
 	}
 

@@ -35,6 +35,7 @@ func (h *researchHandlers) researchService() *research.Service {
 
 // Routes mounts the Research tab and endpoints.
 func (h *researchHandlers) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /build", h.research)
 	mux.HandleFunc("GET /research", h.research)
 	mux.HandleFunc("GET /research/bet", h.researchBet)
 	mux.HandleFunc("GET /research/bet/preview", h.researchBetPreview)
@@ -2372,7 +2373,9 @@ func formatSignedNumber(val float64) string {
 }
 
 func (h *researchHandlers) page(r *http.Request) Page {
-	return h.deps.buildPage(r, "Research", TabResearch)
+	page := h.deps.buildPage(r, "Slip Builder", TabResearch)
+	page.Wide = true
+	return page
 }
 
 func (h *researchHandlers) render(ctx context.Context, w http.ResponseWriter, data any) {

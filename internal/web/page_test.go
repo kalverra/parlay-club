@@ -27,7 +27,7 @@ func TestPageTabs(t *testing.T) {
 		},
 		{"live", webui.TabLive, "/live", nil},
 		{"pickem", webui.TabPickEm, "/pickem", nil},
-		{"research", webui.TabResearch, "/research", nil},
+		{"research", webui.TabResearch, "/build", nil},
 		{"record", webui.TabRecord, "/record", nil},
 	}
 
@@ -49,7 +49,7 @@ func TestPageTabs(t *testing.T) {
 				}
 			}
 
-			assert.Equal(t, []string{"Groups", "This week", "Live", "Pick-Em", "Research", "Record"}, labels)
+			assert.Equal(t, []string{"Groups", "This week", "Live", "Pick-Em", "Build", "Record"}, labels)
 		})
 	}
 }

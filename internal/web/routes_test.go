@@ -25,7 +25,8 @@ func TestShellPages(t *testing.T) {
 		heading string
 	}{
 		{"/", "Groups"},
-		{"/research", "Research"},
+		{"/build", "Slip Builder"},
+		{"/research", "Slip Builder"},
 		{"/record", "Record Book"},
 	}
 

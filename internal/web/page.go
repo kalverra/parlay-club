@@ -192,7 +192,7 @@ var navTabs = []NavTab{
 	{Tab: TabWeek, Label: "This week", Href: "/"},
 	{Tab: TabLive, Label: "Live", Href: "/live"},
 	{Tab: TabPickEm, Label: "Pick-Em", Href: "/pickem"},
-	{Tab: TabResearch, Label: "Research", Href: "/research"},
+	{Tab: TabResearch, Label: "Build", Href: "/build"},
 	{Tab: TabRecord, Label: "Record", Href: "/record"},
 }
 

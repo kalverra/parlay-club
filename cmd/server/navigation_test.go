@@ -58,6 +58,7 @@ func TestFullPageRoutesHaveOneHeaderNavigationControl(t *testing.T) {
 		},
 		{name: "live", pattern: "/live", path: "/live", wantStatus: http.StatusOK},
 		{name: "pickem", pattern: "/pickem", path: "/pickem", wantStatus: http.StatusOK},
+		{name: "build", pattern: "/build", path: "/build", wantStatus: http.StatusOK},
 		{name: "research", pattern: "/research", path: "/research", wantStatus: http.StatusOK},
 		{name: "record", pattern: "/record", path: "/record", wantStatus: http.StatusOK},
 		{
