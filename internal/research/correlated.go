@@ -131,6 +131,7 @@ func buildCorrelatedStats(
 		seasonAvg := meanOfWeeks(sortedWeeks, def.Extract)
 		recentAvg := meanOfWeeks(recentWeeks, def.Extract)
 		delta := recentAvg - seasonAvg
+		deltaDisplay := def.FormatDelta(delta)
 		stats = append(stats, CorrelatedStat{
 			Key:              def.Key,
 			Label:            def.Label,
@@ -140,8 +141,8 @@ func buildCorrelatedStats(
 			Delta:            delta,
 			RecentAvgDisplay: def.Format(recentAvg),
 			SeasonAvgDisplay: def.Format(seasonAvg),
-			DeltaDisplay:     def.FormatDelta(delta),
-			Trend:            trendForDelta(delta, seasonAvg),
+			DeltaDisplay:     deltaDisplay,
+			Trend:            trendForMetricDelta(delta, seasonAvg, deltaDisplay),
 		})
 	}
 	report.CorrelatedStats = stats
@@ -451,6 +452,13 @@ func meanOfWeeks(weeks []db.NFLversePlayerWeek, extract func(db.NFLversePlayerWe
 	return sum / float64(len(weeks))
 }
 
+func trendForMetricDelta(delta, seasonAvg float64, deltaDisplay string) TrendDirection {
+	if isZeroDeltaDisplay(deltaDisplay) {
+		return TrendFlat
+	}
+	return trendForDelta(delta, seasonAvg)
+}
+
 func trendForDelta(delta, seasonAvg float64) TrendDirection {
 	threshold := math.Max(0.02*math.Abs(seasonAvg), 0.001)
 	switch {
@@ -461,6 +469,21 @@ func trendForDelta(delta, seasonAvg float64) TrendDirection {
 	default:
 		return TrendFlat
 	}
+}
+
+// isZeroDeltaDisplay reports whether a formatted delta renders as zero, so
+// trend arrows never point up or down beside a displayed "0" value.
+func isZeroDeltaDisplay(display string) bool {
+	trimmed := strings.TrimLeft(display, "+-")
+	if trimmed == "" {
+		return false
+	}
+	for _, r := range trimmed {
+		if r != '0' && r != '.' && r != '%' {
+			return false
+		}
+	}
+	return true
 }
 
 func formatPercent(v float64) string {

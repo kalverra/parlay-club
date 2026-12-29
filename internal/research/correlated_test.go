@@ -208,6 +208,54 @@ func TestBuildCorrelatedStatsAlignsToChartBars(t *testing.T) {
 	assert.Equal(t, TrendUp, share.Trend)
 }
 
+func TestCorrelatedTrendMatchesDisplayPrecision(t *testing.T) {
+	t.Parallel()
+
+	report := &PlayerReport{
+		PlayerChart: BarChart{
+			Bars: []HitBar{
+				{Index: 1},
+				{Index: 2},
+				{Index: 3},
+				{Index: 4},
+			},
+		},
+	}
+	entries := []espn.GameLogEntry{
+		{Week: 4},
+		{Week: 3},
+		{Week: 2},
+		{Week: 1},
+	}
+	// Recent-3 targets average 7.333 vs a 7.0 season average: a 0.333 delta
+	// that clears the relative threshold but renders as "0".
+	weeks := []db.NFLversePlayerWeek{
+		{Season: 2026, SeasonType: 2, WeekNum: 1, Targets: 6, OffensePct: 0.55, TargetShare: 0.18},
+		{Season: 2026, SeasonType: 2, WeekNum: 2, Targets: 7, OffensePct: 0.60, TargetShare: 0.20},
+		{Season: 2026, SeasonType: 2, WeekNum: 3, Targets: 7, OffensePct: 0.65, TargetShare: 0.22},
+		{Season: 2026, SeasonType: 2, WeekNum: 4, Targets: 8, OffensePct: 0.70, TargetShare: 0.24},
+	}
+
+	buildCorrelatedStats(report, weeks, entries, market.RecYds)
+	require.Len(t, report.CorrelatedStats, 3)
+
+	targets := report.CorrelatedStats[1]
+	assert.InDelta(t, 1.0/3.0, targets.Delta, 1e-6)
+	assert.Equal(t, "0", targets.DeltaDisplay)
+	assert.Equal(t, TrendFlat, targets.Trend, "a whole-number delta that renders 0 must not show a trend arrow")
+}
+
+func TestTrendForMetricDelta(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, TrendFlat, trendForMetricDelta(0.0045, 0.20, formatSignedPercent(0.0045)))
+	assert.Equal(t, TrendUp, trendForMetricDelta(0.01, 0.20, formatSignedPercent(0.01)))
+	assert.Equal(t, TrendFlat, trendForMetricDelta(-0.0001, 4.0, formatCPOE(-0.0001)))
+	assert.Equal(t, TrendFlat, trendForMetricDelta(0.04, 1.0, formatSignedDecimal(0.04)))
+	assert.Equal(t, TrendFlat, trendForMetricDelta(-0.3, 7.0, formatSignedWhole(-0.3)))
+	assert.Equal(t, TrendDown, trendForMetricDelta(-0.6, 7.0, formatSignedWhole(-0.6)))
+}
+
 func TestTrendForDelta(t *testing.T) {
 	t.Parallel()
 
