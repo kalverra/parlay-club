@@ -88,19 +88,20 @@ type MarketEvalFamilyView struct {
 
 // MarketEvalPriceTagView summarizes payout efficiency for one PriceTag.
 type MarketEvalPriceTagView struct {
-	Tag           string
-	TagClass      string
-	DecidedLegs   int
-	Record        string
-	HitPct        string
-	AvgHoldPct    string
-	AvgOdds       string
-	UnitsPL       string
-	UnitsPositive bool
-	UnitsNegative bool
-	ROIPct        string
-	ROIPositive   bool
-	ROINegative   bool
+	Tag                string
+	TagClass           string
+	DecidedLegs        int
+	Record             string
+	HitPct             string
+	AvgHoldPct         string
+	AvgOdds            string
+	AvgOddsPriceChance PriceChanceView
+	UnitsPL            string
+	UnitsPositive      bool
+	UnitsNegative      bool
+	ROIPct             string
+	ROIPositive        bool
+	ROINegative        bool
 }
 
 // MarketEvalParlayContextView explains the synthetic parlay sampling scope.
@@ -409,6 +410,7 @@ func buildPriceTagViews(rows []eval.PriceTagEfficiencyRow) ([]MarketEvalPriceTag
 		rPos, rNeg := roiSignFlags(r.ROIPct, hasData)
 
 		hitStr, holdStr, oddsStr, unitsStr, roiStr := "–", "–", "–", "–", "–"
+		avgOddsPrice := priceChanceFromPrice(0)
 		if hasData {
 			hitStr = fmt.Sprintf("%.1f%%", r.HitPct)
 			unitsStr = formatUnits(r.UnitsPL)
@@ -418,23 +420,25 @@ func buildPriceTagViews(rows []eval.PriceTagEfficiencyRow) ([]MarketEvalPriceTag
 			}
 			if r.AvgOdds != 0 {
 				oddsStr = formatOdds(r.AvgOdds)
+				avgOddsPrice = priceChanceFromPrice(r.AvgOdds)
 			}
 		}
 
 		views = append(views, MarketEvalPriceTagView{
-			Tag:           string(r.Tag),
-			TagClass:      priceTagClass(r.Tag),
-			DecidedLegs:   r.DecidedLegs,
-			Record:        formatRecordWLP(r.WonLegs, r.LostLegs, 0),
-			HitPct:        hitStr,
-			AvgHoldPct:    holdStr,
-			AvgOdds:       oddsStr,
-			UnitsPL:       unitsStr,
-			UnitsPositive: uPos && hasData,
-			UnitsNegative: uNeg && hasData,
-			ROIPct:        roiStr,
-			ROIPositive:   rPos,
-			ROINegative:   rNeg,
+			Tag:                string(r.Tag),
+			TagClass:           priceTagClass(r.Tag),
+			DecidedLegs:        r.DecidedLegs,
+			Record:             formatRecordWLP(r.WonLegs, r.LostLegs, 0),
+			HitPct:             hitStr,
+			AvgHoldPct:         holdStr,
+			AvgOdds:            oddsStr,
+			AvgOddsPriceChance: avgOddsPrice,
+			UnitsPL:            unitsStr,
+			UnitsPositive:      uPos && hasData,
+			UnitsNegative:      uNeg && hasData,
+			ROIPct:             roiStr,
+			ROIPositive:        rPos,
+			ROINegative:        rNeg,
 		})
 		bars = append(bars, divergingBarInput{
 			Label:   string(r.Tag),

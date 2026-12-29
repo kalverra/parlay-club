@@ -136,6 +136,11 @@ func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
 		assert.Contains(t, body, "Good Price")
 		assert.Contains(t, body, "Fair Price")
 		assert.Contains(t, body, "Rip Off")
+		assert.Contains(t, body, "data-price-chance")
+		assert.Contains(t, body, "50% implied")
+		assert.Contains(t, body, "-102")
+		assert.Contains(t, body, "52% implied")
+		assert.Contains(t, body, "56% implied")
 		assert.Contains(t, body, "Parlay A")
 		assert.Contains(t, body, "Parlay F")
 

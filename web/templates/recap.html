@@ -166,7 +166,7 @@
                     </a>
                     <div class="flex flex-wrap items-center gap-1.5 text-2xs">
                       {{if .CombinedOdds}}
-                        <span class="ui-odds text-ink-muted">{{.CombinedOdds}}</span>
+                        {{template "price-chance" .CombinedPriceChance}}
                       {{end}}
                       {{if .ParlayGrade}}
                         <span class="rounded-full border px-2 py-0.5 font-semibold {{.GradeClass}}">Parlay {{.ParlayGrade}}</span>
@@ -224,7 +224,7 @@
                   </div>
                   <div class="flex items-center gap-2">
                     {{if .WinningOdds}}
-                      <span class="ui-odds text-xs text-ink-muted">{{.WinningOdds}}</span>
+                      {{template "price-chance" .WinningPriceChance}}
                     {{end}}
                     <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{if .WinnerIsHouse}}border-danger bg-danger-soft text-danger-ink{{else if gt .CasherCount 0}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
                       Winner: {{.WinnerName}}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -121,6 +122,7 @@ type VersusMemberMatch struct {
 	CombinedDecimal float64
 	HitDecimal      float64
 	Legs            []db.Leg
+	LegHits         map[int64]analyzer.HitChance
 }
 
 type versusMemberStats struct {

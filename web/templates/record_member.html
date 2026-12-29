@@ -249,7 +249,7 @@
 
       <div class="ui-card p-3.5">
         <p class="text-xs font-medium text-ink-muted">Avg odds</p>
-        <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">{{.Member.AvgLegOdds}}</p>
+        <p class="mt-1">{{template "price-chance" .Member.AvgLegOddsPriceChance}}</p>
         <p class="mt-0.5 text-xs text-ink-subtle">Across priced legs</p>
       </div>
 

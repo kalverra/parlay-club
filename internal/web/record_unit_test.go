@@ -214,6 +214,71 @@ func TestBuildRecordProfileViewStandoutsAndPatterns(t *testing.T) {
 	assert.Equal(t, "last_10", view.PatternGroups[1].Key)
 }
 
+func TestBuildVersusMemberMatchesPairsReplayedChances(t *testing.T) {
+	t.Parallel()
+
+	matches := []record.VersusMemberMatch{{
+		Slip:            db.Slip{ID: 1, Name: "Duel"},
+		Week:            db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
+		Rank:            2,
+		LegsHit:         1,
+		LegsTotal:       2,
+		CombinedDecimal: 4.5833333333,
+		HitDecimal:      2.5,
+		Legs: []db.Leg{
+			{ID: 10, SlipID: 1, MarketType: "ML", Selection: "BUF ML", Odds: 150, Result: parlay.Won},
+			{ID: 11, SlipID: 1, MarketType: "ML", Selection: "MIA ML", Odds: -120, Result: parlay.Lost},
+		},
+		LegHits: map[int64]analyzer.HitChance{
+			10: analyzer.HitChanceFromReplay(0.58, true, 150),
+			11: analyzer.HitChanceFromReplay(0.46, true, -120),
+		},
+	}}
+
+	views := buildVersusMemberMatches(matches, record.Period{Season: 2025})
+	require.Len(t, views, 1)
+	view := views[0]
+	require.Len(t, view.Legs, 2)
+	assert.Equal(t, "58%", view.Legs[0].PriceChance.Chance)
+	assert.False(t, view.Legs[0].PriceChance.Implied)
+	assert.Equal(t, "pre-game", view.Legs[0].PriceChance.Qualifier)
+	assert.Equal(t, "46%", view.Legs[1].PriceChance.Chance)
+	assert.False(t, view.Legs[1].PriceChance.Implied)
+	assert.Equal(t, "27%", view.CombinedPriceChance.Chance)
+	assert.False(t, view.CombinedPriceChance.Implied)
+	assert.Equal(t, "58%", view.HitPriceChance.Chance)
+	assert.False(t, view.HitPriceChance.Implied)
+	assert.Equal(t, "Hit", view.HitPriceChance.Prefix)
+}
+
+func TestBuildVersusMemberMatchesFallsBackToImpliedChances(t *testing.T) {
+	t.Parallel()
+
+	matches := []record.VersusMemberMatch{{
+		Slip:            db.Slip{ID: 1, Name: "Duel"},
+		Week:            db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
+		Rank:            2,
+		LegsHit:         1,
+		LegsTotal:       2,
+		CombinedDecimal: 4.5833333333,
+		HitDecimal:      2.5,
+		Legs: []db.Leg{
+			{ID: 10, SlipID: 1, MarketType: "ML", Selection: "BUF ML", Odds: 150, Result: parlay.Won},
+			{ID: 11, SlipID: 1, MarketType: "ML", Selection: "MIA ML", Odds: -120, Result: parlay.Lost},
+		},
+	}}
+
+	views := buildVersusMemberMatches(matches, record.Period{Season: 2025})
+	require.Len(t, views, 1)
+	view := views[0]
+	assert.Equal(t, "40%", view.Legs[0].PriceChance.Chance)
+	assert.True(t, view.Legs[0].PriceChance.Implied)
+	assert.Equal(t, "22%", view.CombinedPriceChance.Chance)
+	assert.True(t, view.CombinedPriceChance.Implied)
+	assert.Equal(t, "40%", view.HitPriceChance.Chance)
+	assert.True(t, view.HitPriceChance.Implied)
+}
+
 func TestBuildRecordTransparencyView(t *testing.T) {
 	t.Parallel()
 

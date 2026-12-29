@@ -252,18 +252,19 @@ type RecordTransparencyGradeView struct {
 
 // RecordTransparencyPriceView summarizes one Price tag row in the transparency section.
 type RecordTransparencyPriceView struct {
-	Tag           string
-	TagClass      string
-	DecidedLegs   int
-	Record        string
-	HitPct        string
-	UnitsPL       string
-	UnitsPositive bool
-	UnitsNegative bool
-	ROIPct        string
-	ROIPositive   bool
-	ROINegative   bool
-	AvgOdds       string
+	Tag                string
+	TagClass           string
+	DecidedLegs        int
+	Record             string
+	HitPct             string
+	UnitsPL            string
+	UnitsPositive      bool
+	UnitsNegative      bool
+	ROIPct             string
+	ROIPositive        bool
+	ROINegative        bool
+	AvgOdds            string
+	AvgOddsPriceChance PriceChanceView
 }
 
 // RecordTransparencyBandView summarizes one Hit-chance calibration bucket.
@@ -308,25 +309,26 @@ type SeasonOption struct {
 
 // RecordMemberView is one member's row on the Record Book leaderboard.
 type RecordMemberView struct {
-	UserID          int64
-	Rank            int
-	Name            string
-	Href            string
-	Avatar          User
-	LegsRecord      string
-	TotalLegs       int
-	DecidedLegs     int
-	HitPct          string
-	ImpliedLift     string
-	Qualified       bool
-	AvgLegOdds      string
-	TerroristCount  int
-	ParlayTerrorist bool
-	WagerCount      int
-	DollarPL        string
-	DollarPositive  bool
-	DollarNegative  bool
-	Tags            []RecordTagView
+	UserID                int64
+	Rank                  int
+	Name                  string
+	Href                  string
+	Avatar                User
+	LegsRecord            string
+	TotalLegs             int
+	DecidedLegs           int
+	HitPct                string
+	ImpliedLift           string
+	Qualified             bool
+	AvgLegOdds            string
+	AvgLegOddsPriceChance PriceChanceView
+	TerroristCount        int
+	ParlayTerrorist       bool
+	WagerCount            int
+	DollarPL              string
+	DollarPositive        bool
+	DollarNegative        bool
+	Tags                  []RecordTagView
 }
 
 // RecordTagView is one earned Record Book tag rendered on a member row or profile.
@@ -400,18 +402,20 @@ type VersusRecordPodiumPillView struct {
 
 // VersusMemberMatchView is one graded Versus match in a member's season history.
 type VersusMemberMatchView struct {
-	SlipID       int64
-	WeekLabel    string
-	SlipName     string
-	RulesSummary string
-	Rank         int
-	StatusLabel  string
-	StatusClass  string
-	LegsHit      int
-	LegsTotal    int
-	CombinedOdds string
-	HitOdds      string
-	Legs         []VersusMemberLegView
+	SlipID              int64
+	WeekLabel           string
+	SlipName            string
+	RulesSummary        string
+	Rank                int
+	StatusLabel         string
+	StatusClass         string
+	LegsHit             int
+	LegsTotal           int
+	CombinedOdds        string
+	CombinedPriceChance PriceChanceView
+	HitOdds             string
+	HitPriceChance      PriceChanceView
+	Legs                []VersusMemberLegView
 }
 
 // VersusMemberLegView is one leg inside a member's Versus match history card.
@@ -419,6 +423,7 @@ type VersusMemberLegView struct {
 	Selection   string
 	MarketLabel string
 	Odds        string
+	PriceChance PriceChanceView
 	Result      string
 	ResultClass string
 }
@@ -506,6 +511,7 @@ type RecordHighlightLegView struct {
 	Selection   string
 	MarketLabel string
 	Odds        string
+	PriceChance PriceChanceView
 	Result      string
 	ResultClass string
 }
@@ -521,6 +527,7 @@ type RecordWorstBeatView struct {
 	PeakPct     int
 	DecidingLeg string
 	Odds        string
+	PriceChance PriceChanceView
 }
 
 // RecordTallyView is one team or player tally row.
@@ -558,6 +565,7 @@ type RecordMemberBetView struct {
 	Selection          string
 	MarketLabel        string
 	Odds               string
+	PriceChance        PriceChanceView
 	Grade              string
 	GradeClass         string
 	Result             string
@@ -1429,18 +1437,19 @@ func buildRecordTransparencyView(summary record.TransparencySummary) RecordTrans
 			avgOdds = formatOdds(row.AvgOdds)
 		}
 		priceTags = append(priceTags, RecordTransparencyPriceView{
-			Tag:           string(row.Tag),
-			TagClass:      priceTagClass(row.Tag),
-			DecidedLegs:   row.DecidedLegs,
-			Record:        formatRecordWLP(row.WonLegs, row.LostLegs, 0),
-			HitPct:        formatPctPtr(row.HitPct, false),
-			UnitsPL:       formatUnits(row.UnitsPL),
-			UnitsPositive: uPos,
-			UnitsNegative: uNeg,
-			ROIPct:        formatPctPtr(row.ROIPct, true),
-			ROIPositive:   rPos,
-			ROINegative:   rNeg,
-			AvgOdds:       avgOdds,
+			Tag:                string(row.Tag),
+			TagClass:           priceTagClass(row.Tag),
+			DecidedLegs:        row.DecidedLegs,
+			Record:             formatRecordWLP(row.WonLegs, row.LostLegs, 0),
+			HitPct:             formatPctPtr(row.HitPct, false),
+			UnitsPL:            formatUnits(row.UnitsPL),
+			UnitsPositive:      uPos,
+			UnitsNegative:      uNeg,
+			ROIPct:             formatPctPtr(row.ROIPct, true),
+			ROIPositive:        rPos,
+			ROINegative:        rNeg,
+			AvgOdds:            avgOdds,
+			AvgOddsPriceChance: priceChanceFromPrice(row.AvgOdds),
 		})
 	}
 
@@ -1535,18 +1544,20 @@ func buildRecordMemberPage(
 	period := report.Period
 	leaderboard := buildLeaderboardViews(report.Users, report.Book, recordModeParlays, period)
 	member := RecordMemberView{
-		UserID:     targetUser.ID,
-		Name:       targetUser.Name,
-		Href:       recordMemberHref(targetUser.ID, recordModeParlays, period),
-		Avatar:     NewUser(targetUser),
-		LegsRecord: "0-0",
-		HitPct:     "–",
-		AvgLegOdds: "–",
-		DollarPL:   "–",
+		UserID:                targetUser.ID,
+		Name:                  targetUser.Name,
+		Href:                  recordMemberHref(targetUser.ID, recordModeParlays, period),
+		Avatar:                NewUser(targetUser),
+		LegsRecord:            "0-0",
+		HitPct:                "–",
+		AvgLegOdds:            "–",
+		AvgLegOddsPriceChance: priceChanceFromPrice(0),
+		DollarPL:              "–",
 	}
 	for _, row := range leaderboard {
 		if row.UserID == targetUser.ID {
 			member = row
+			member.AvgLegOddsPriceChance.Class = "font-mono text-sm sm:text-base font-semibold tabular-nums text-ink"
 			break
 		}
 	}
@@ -1742,6 +1753,7 @@ func buildHighlightLegView(leg record.ProfileLeg, period record.Period) RecordHi
 	if leg.Odds != 0 {
 		odds = formatOdds(leg.Odds)
 	}
+	priceChance := newPriceChanceView(leg.Odds, recordLegChance(leg.Odds, leg.Hit)).withPreGameChance()
 	return RecordHighlightLegView{
 		SlipID:      leg.SlipID,
 		SlipName:    leg.SlipName,
@@ -1749,6 +1761,7 @@ func buildHighlightLegView(leg record.ProfileLeg, period record.Period) RecordHi
 		Selection:   selection,
 		MarketLabel: researchMarketLabel(leg.MarketType),
 		Odds:        odds,
+		PriceChance: priceChance,
 		Result:      string(leg.Result),
 		ResultClass: resultClass(string(leg.Result)),
 	}
@@ -1770,6 +1783,7 @@ func buildRecordWorstBeatView(beat record.WorstBeat, period record.Period) Recor
 	if beat.Odds != 0 {
 		view.Odds = formatOdds(beat.Odds)
 	}
+	view.PriceChance = newPriceChanceView(beat.Odds, recordLegChance(beat.Odds, beat.Hit)).withPreGameChance()
 	return view
 }
 
@@ -1864,6 +1878,10 @@ func buildMemberBets(memberBets []record.MemberBet, period record.Period) []Reco
 		if bet.NetVotes != 0 {
 			netVotesText = fmt.Sprintf("%+d", bet.NetVotes)
 		}
+		priceChance := newPriceChanceView(
+			bet.Leg.Odds,
+			recordLegChance(bet.Leg.Odds, bet.Hit),
+		).withPreGameChance()
 
 		bets = append(bets, RecordMemberBetView{
 			WeekLabel:          recordWeekLabel(bet.Week, period),
@@ -1877,6 +1895,7 @@ func buildMemberBets(memberBets []record.MemberBet, period record.Period) []Reco
 			Selection:          bet.Leg.Selection,
 			MarketLabel:        researchMarketLabel(bet.Leg.MarketType),
 			Odds:               formatOdds(bet.Leg.Odds),
+			PriceChance:        priceChance,
 			Grade:              bet.LegGrade,
 			GradeClass:         gClass,
 			Result:             string(bet.Leg.Result),
@@ -1949,6 +1968,7 @@ func buildLeaderboardViews(
 		if row.AvgLegOdds != 0 {
 			avgOdds = formatOdds(row.AvgLegOdds)
 		}
+		avgOddsPrice := priceChanceFromPrice(row.AvgLegOdds)
 
 		dollarPL := "–"
 		var dollarPos, dollarNeg bool
@@ -1971,25 +1991,26 @@ func buildLeaderboardViews(
 		}
 
 		leaderboard = append(leaderboard, RecordMemberView{
-			UserID:          row.UserID,
-			Rank:            i + 1,
-			Name:            row.Name,
-			Href:            recordMemberHref(row.UserID, mode, period),
-			Avatar:          NewUser(u),
-			LegsRecord:      legsRecord,
-			TotalLegs:       row.TotalLegs,
-			DecidedLegs:     row.DecidedLegs,
-			HitPct:          hitPct,
-			ImpliedLift:     impliedLift,
-			Qualified:       qualified,
-			AvgLegOdds:      avgOdds,
-			TerroristCount:  row.TerroristCount,
-			ParlayTerrorist: row.ParlayTerrorist,
-			WagerCount:      row.WagerCount,
-			DollarPL:        dollarPL,
-			DollarPositive:  dollarPos,
-			DollarNegative:  dollarNeg,
-			Tags:            tags,
+			UserID:                row.UserID,
+			Rank:                  i + 1,
+			Name:                  row.Name,
+			Href:                  recordMemberHref(row.UserID, mode, period),
+			Avatar:                NewUser(u),
+			LegsRecord:            legsRecord,
+			TotalLegs:             row.TotalLegs,
+			DecidedLegs:           row.DecidedLegs,
+			HitPct:                hitPct,
+			ImpliedLift:           impliedLift,
+			Qualified:             qualified,
+			AvgLegOdds:            avgOdds,
+			AvgLegOddsPriceChance: avgOddsPrice,
+			TerroristCount:        row.TerroristCount,
+			ParlayTerrorist:       row.ParlayTerrorist,
+			WagerCount:            row.WagerCount,
+			DollarPL:              dollarPL,
+			DollarPositive:        dollarPos,
+			DollarNegative:        dollarNeg,
+			Tags:                  tags,
 		})
 	}
 	return leaderboard
@@ -2507,39 +2528,65 @@ func buildVersusMemberMatches(
 			statusClass = resultClass(string(parlay.Push))
 		}
 
-		combinedOdds := ""
-		if m.CombinedDecimal > 1.0001 {
-			combinedOdds = formatOdds(parlay.DecimalToAmerican(m.CombinedDecimal))
-		}
-		hitOdds := ""
-		if !m.BeatHouse && !m.Pushed && m.LegsHit > 0 && m.HitDecimal > 1.0001 {
-			hitOdds = formatOdds(parlay.DecimalToAmerican(m.HitDecimal))
-		}
-
+		hits := make(map[int64]analyzer.HitChance, len(m.Legs))
 		legs := make([]VersusMemberLegView, 0, len(m.Legs))
 		for _, leg := range m.Legs {
+			hit := recordLegChance(leg.Odds, m.LegHits[leg.ID])
+			hits[leg.ID] = hit
 			legs = append(legs, VersusMemberLegView{
 				Selection:   leg.Selection,
 				MarketLabel: researchMarketLabel(leg.MarketType),
 				Odds:        formatOdds(leg.Odds),
+				PriceChance: newPriceChanceView(leg.Odds, hit).withPreGameChance(),
 				Result:      string(leg.Result),
 				ResultClass: resultClass(string(leg.Result)),
 			})
 		}
 
+		combinedOdds := ""
+		var combinedPrice PriceChanceView
+		if m.CombinedDecimal > 1.0001 {
+			combinedAmerican := parlay.DecimalToAmerican(m.CombinedDecimal)
+			combinedOdds = formatOdds(combinedAmerican)
+			combinedChance := combineLegHitsForOdds(m.Legs, hits)
+			if combinedChance.Percent == "" {
+				combinedChance = analyzer.HitChanceFromPrice(combinedAmerican)
+			}
+			combinedPrice = newPriceChanceView(combinedAmerican, combinedChance).withPreGameChance()
+		}
+		hitOdds := ""
+		var hitPrice PriceChanceView
+		if !m.BeatHouse && !m.Pushed && m.LegsHit > 0 && m.HitDecimal > 1.0001 {
+			hitAmerican := parlay.DecimalToAmerican(m.HitDecimal)
+			hitOdds = formatOdds(hitAmerican)
+			wonLegs := make([]db.Leg, 0, m.LegsHit)
+			for _, leg := range m.Legs {
+				if leg.Result == parlay.Won {
+					wonLegs = append(wonLegs, leg)
+				}
+			}
+			hitChance := combineLegHitsForOdds(wonLegs, hits)
+			if hitChance.Percent == "" {
+				hitChance = analyzer.HitChanceFromPrice(hitAmerican)
+			}
+			hitPrice = newPriceChanceView(hitAmerican, hitChance).withPricePrefix("Hit").withPreGameChance()
+		}
+
 		views = append(views, VersusMemberMatchView{
-			SlipID:       m.Slip.ID,
-			WeekLabel:    recordWeekLabel(m.Week, period),
-			SlipName:     m.Slip.Name,
-			RulesSummary: m.RulesSummary,
-			Rank:         m.Rank,
-			StatusLabel:  statusLabel,
-			StatusClass:  statusClass,
-			LegsHit:      m.LegsHit,
-			LegsTotal:    m.LegsTotal,
-			CombinedOdds: combinedOdds,
-			HitOdds:      hitOdds,
-			Legs:         legs,
+			SlipID:              m.Slip.ID,
+			WeekLabel:           recordWeekLabel(m.Week, period),
+			SlipName:            m.Slip.Name,
+			RulesSummary:        m.RulesSummary,
+			Rank:                m.Rank,
+			StatusLabel:         statusLabel,
+			StatusClass:         statusClass,
+			LegsHit:             m.LegsHit,
+			LegsTotal:           m.LegsTotal,
+			CombinedOdds:        combinedOdds,
+			CombinedPriceChance: combinedPrice,
+			HitOdds:             hitOdds,
+			HitPriceChance:      hitPrice,
+			Legs:                legs,
 		})
 	}
 	return views

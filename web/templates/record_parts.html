@@ -293,7 +293,7 @@
                     </div>
                     <div>
                       <p class="text-ink-subtle">Avg odds</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.AvgOdds}}</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{template "price-chance" .AvgOddsPriceChance}}</p>
                     </div>
                   </div>
                 </div>
@@ -328,7 +328,7 @@
                       <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
                         {{.ROIPct}}
                       </td>
-                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.AvgOdds}}</td>
+                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" .AvgOddsPriceChance}}</td>
                     </tr>
                   {{end}}
                 </tbody>
@@ -593,7 +593,7 @@
                     {{end}}
                   </div>
                   <p class="text-xs text-ink-muted">
-                    {{.RulesSummary}} &middot; {{.LegsHit}}/{{.LegsTotal}} legs hit{{if .CombinedOdds}} &middot; <span class="font-mono tabular-nums">{{.CombinedOdds}}</span>{{end}}{{if .HitOdds}} (hit <span class="font-mono tabular-nums">{{.HitOdds}}</span>){{end}}
+                    {{.RulesSummary}} &middot; {{.LegsHit}}/{{.LegsTotal}} legs hit{{if .CombinedOdds}} &middot; <span class="font-mono tabular-nums">{{template "price-chance" .CombinedPriceChance}}</span>{{end}}{{if .HitOdds}} ({{template "price-chance" .HitPriceChance}}){{end}}
                   </p>
                 </div>
 
@@ -609,7 +609,7 @@
                         {{if .MarketLabel}}<span class="text-ink-subtle">{{.MarketLabel}}</span>{{end}}
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
-                        <span class="font-mono tabular-nums text-ink-muted">{{.Odds}}</span>
+                        <span>{{template "price-chance" .PriceChance}}</span>
                         <span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.ResultClass}}">{{.Result}}</span>
                       </div>
                     </div>
@@ -747,7 +747,7 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-                <span class="font-mono text-sm font-semibold tabular-nums text-ink">{{.Odds}}</span>
+                <span class="text-sm font-semibold text-ink">{{template "price-chance" .PriceChance}}</span>
                 {{if .Grade}}
                   <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">{{.Grade}}</span>
                 {{end}}

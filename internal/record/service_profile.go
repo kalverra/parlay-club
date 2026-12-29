@@ -3,6 +3,7 @@ package record
 import (
 	"context"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -66,6 +67,13 @@ func (s *Service) buildCoOpProfiles(
 	}
 	gameByID := profileGamesByID(slimGames)
 
+	hitByLegID := make(map[int64]analyzer.HitChance, len(legs))
+	for _, bets := range memberBets {
+		for _, bet := range bets {
+			hitByLegID[bet.Leg.ID] = bet.Hit
+		}
+	}
+
 	lostSlipIDs := make([]int64, 0)
 	beatsBySlip := make(map[int64]ProfileSlipBeat)
 	for _, gs := range slipsIn {
@@ -95,6 +103,7 @@ func (s *Service) buildCoOpProfiles(
 			beat.DecidingUserID = deciding.UserID
 			beat.DecidingLeg = deciding.Selection
 			beat.Odds = deciding.Odds
+			beat.Hit = hitByLegID[deciding.ID]
 		}
 		beatsBySlip[gs.Slip.ID] = beat
 	}
@@ -138,6 +147,7 @@ func (s *Service) buildCoOpProfiles(
 				Side:          db.StringValue(leg.Side),
 				Line:          leg.Line,
 				Odds:          leg.Odds,
+				Hit:           bet.Hit,
 				Result:        leg.Result,
 				Game:          profileGameForLeg(gameByID, leg.GameID),
 			})
@@ -222,6 +232,7 @@ func (s *Service) buildVersusProfiles(
 					Side:          db.StringValue(leg.Side),
 					Line:          leg.Line,
 					Odds:          leg.Odds,
+					Hit:           matchLegHitChance(match, leg),
 					Result:        leg.Result,
 					Game:          profileGameForLeg(gameByID, leg.GameID),
 				})
@@ -244,6 +255,7 @@ func (s *Service) buildVersusProfiles(
 				DecidingUserID: deciding.UserID,
 				DecidingLeg:    deciding.Selection,
 				Odds:           deciding.Odds,
+				Hit:            matchLegHitChance(match, deciding),
 			})
 		}
 		legsByUser[userID] = profileLegs

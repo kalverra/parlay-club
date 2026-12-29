@@ -239,7 +239,7 @@
             {{template "avatar" .Avatar}}
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
-              <span class="block font-mono text-2xs tabular-nums text-ink-muted">Legs: {{.LegsRecord}} &middot; {{.HitPct}} &middot; {{.AvgLegOdds}}</span>
+              <span class="flex flex-wrap items-center gap-1 font-mono text-2xs tabular-nums text-ink-muted">Legs: {{.LegsRecord}} &middot; {{.HitPct}} &middot; {{template "price-chance" .AvgLegOddsPriceChance}}</span>
             </span>
             <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.DollarPL}}</span>
           </a>
@@ -288,7 +288,7 @@
               <td class="px-3 py-3 text-right font-mono tabular-nums font-medium {{if .Qualified}}text-ink{{else}}text-ink-muted{{end}}">
                 {{.HitPct}}
               </td>
-              <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{.AvgLegOdds}}</td>
+              <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" .AvgLegOddsPriceChance}}</td>
               <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{.TerroristCount}}</td>
               <td class="px-4 py-3 text-right font-mono tabular-nums font-medium {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
                 {{.DollarPL}}

@@ -192,7 +192,7 @@
               <div class="flex items-center justify-between gap-2 text-xs">
                 <div class="space-y-0.5">
                   <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.TagClass}}">{{.Tag}}</span>
-                  <p class="text-ink-muted">{{.DecidedLegs}} legs ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; Avg {{.AvgOdds}}</p>
+                  <p class="text-ink-muted">{{.DecidedLegs}} legs ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; Avg {{template "price-chance" .AvgOddsPriceChance}}</p>
                 </div>
                 <div class="text-right font-mono tabular-nums">
                   <p class="font-semibold {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink{{end}}">{{.ROIPct}}</p>
@@ -224,7 +224,7 @@
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgHoldPct}}</td>
-                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.AvgOdds}}</td>
+                    <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" .AvgOddsPriceChance}}</td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</td>
                     <td class="py-2 pl-2 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.ROIPct}}</td>
                   </tr>

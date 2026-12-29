@@ -23,15 +23,8 @@ import (
 func TestTemplatesPairEveryPriceWithAChance(t *testing.T) {
 	t.Parallel()
 
-	// Templates not converted yet. Each later phase shortens this list.
-	unconverted := map[string]string{
-		"templates/market_eval.html":    "Phase 4: average odds move to the shared price-chance display",
-		"templates/recap.html":          "Phase 4: weekly recap combined price moves to the shared display",
-		"templates/record_group.html":   "Phase 4: Record Book average leg odds move to the shared display",
-		"templates/record_member.html":  "Phase 4: Record Book member average leg odds move to the shared display",
-		"templates/record_parts.html":   "Phase 4: Record Book history legs move to the shared display",
-		"templates/record_profile.html": "Phase 4: Record Book highlight cards move to the shared display",
-	}
+	// Every template prints prices through price-chance; keep the list empty.
+	unconverted := map[string]string{}
 
 	verified := make(map[string]bool, len(unconverted))
 	err := fs.WalkDir(assets.Templates, ".", func(path string, d fs.DirEntry, walkErr error) error {

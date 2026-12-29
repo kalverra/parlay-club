@@ -46,9 +46,9 @@
   data-record-highlight-card
 >
   <span class="ui-ticket-stub-main min-w-0 space-y-1">
-    <span class="flex flex-wrap items-center gap-2">
+    <span class="flex items-center gap-2">
       <span class="min-w-0 truncate text-sm font-semibold text-ink">{{.Leg.Selection}}</span>
-      <span class="ui-odds">{{.Leg.Odds}}</span>
+      {{template "price-chance" .Leg.PriceChance}}
     </span>
     <span class="block text-xs text-ink-muted">
       {{if .Leg.MemberName}}{{.Leg.MemberName}} &middot; {{end}}{{if .Leg.WeekLabel}}{{.Leg.WeekLabel}} &middot; {{end}}{{.Leg.SlipName}}{{if .Leg.MarketLabel}} &middot; {{.Leg.MarketLabel}}{{end}}
@@ -72,7 +72,7 @@
       <span class="min-w-0 truncate text-sm font-semibold text-ink">{{.Beat.SlipName}}</span>
     </span>
     <span class="block text-xs text-ink-muted">
-      {{if .Beat.MemberName}}{{.Beat.MemberName}} &middot; {{end}}{{.Beat.WeekLabel}}{{if .Beat.DecidingLeg}} &middot; {{.Beat.DecidingLeg}}{{end}}{{if .Beat.Odds}} &middot; <span class="font-mono tabular-nums">{{.Beat.Odds}}</span>{{end}}
+      {{if .Beat.MemberName}}{{.Beat.MemberName}} &middot; {{end}}{{.Beat.WeekLabel}}{{if .Beat.DecidingLeg}} &middot; {{.Beat.DecidingLeg}}{{end}}{{if .Beat.Odds}} &middot; {{template "price-chance" .Beat.PriceChance}}{{end}}
     </span>
     <span class="block text-xs font-medium {{if .Beat.HasPeak}}text-warning-ink{{else}}text-danger-ink{{end}}">
       {{.Beat.PeakText}}

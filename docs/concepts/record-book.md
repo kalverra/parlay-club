@@ -53,9 +53,11 @@ Every query (`internal/db/record.go`) is scoped to the active group and a `recor
   archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.Slips` holds each slip's
   **Parlay letter** and `RecordGrades.Legs` each priced leg's **Price tag** (`Good Price`, `Fair Price`, or `Rip Off`),
   the labels the slip showed before kickoff; Process vs. Outcome reads the Parlay letter because this page grades the
-  ticket as built. The cache is keyed by group and season; a settlement, delete of a `GRADED` slip (`onGradeChange`), or
-  sandbox reset invalidates it. If replay fails or no cache is configured, `record.Service` logs a warning and returns
-  empty grades so non-grade stats and tags still render.
+  ticket as built. Replay also saves each leg's Hit chance (`HitChanceProb`, `NoVig`), so member bets, highlights, and
+  worst beats keep the pre-game chance after odds are pruned; legs without a summary, including Versus history and a
+  cold main-page cache, fall back to the stored price's implied chance labeled `implied` without waiting for replay. The
+  group/season cache invalidates on settlement, `GRADED` slip deletion (`onGradeChange`), or sandbox reset; a failed or
+  missing cache logs a warning and returns empty grades so non-grade stats and tags still render.
 
 ## Loading and follow-up parts
 
@@ -116,7 +118,7 @@ Every user with at least one leg on a graded slip in the period gets a row:
 - **Implied-odds lift (`ImpliedLift`):** Once a member reaches 6 decided legs with valid odds, `ImpliedLift` measures
   HitPct minus the mean sportsbook implied win probability across those legs (in percentage points).
 - **Avg leg odds:** Arithmetic mean of `parlay.AmericanToDecimal` over WON, LOST, and PUSH legs (excluding VOID,
-  PENDING, and NEEDS_GRADING), converted back via `parlay.DecimalToAmerican`.
+  PENDING, NEEDS_GRADING), converted via `parlay.DecimalToAmerican` and paired with its implied chance.
 - **Parlay Terrorist:** Counts graded slips with Result == LOST where *exactly one* leg was LOST, credited to that leg's
   owner. Multi-loser slips do not count. Every member tied for the highest count (> 0) receives the Parlay Terrorist
   badge.
@@ -236,9 +238,11 @@ in pages of 25 with an `?offset=` Show more link. Each row links to `/slips/{id}
 The member's closed **Every leg** section lazy-loads `GET /record/members/{id}/parts/history` and lists every leg the
 member authored on graded slips in that period, newest week and slip first (Season DESC, SeasonType DESC, WeekNum DESC,
 CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to `/slips/{id}` with week, slip name and result, slip Parlay
-grade, Process vs. Outcome stamp, selection, market, odds, leg Price tag (omitted when ungraded), net votes (when
-non-zero), a Sole killer badge when it was the sole loser on a lost slip, and the leg result. Member histories in all
-modes paginate at 25 rows; users outside `RecordUsersForGroupPeriod` return 404.
+grade, Process vs. Outcome stamp, selection, market, odds with the leg's pre-game Hit chance, leg Price tag (omitted
+when ungraded), net votes (when non-zero), a Sole killer badge when it was the sole loser on a lost slip, and the leg
+result. Every visible price on the Record Book (legs, highlights, worst beats, Versus history, and average odds) shows
+its chance beside it; average odds and the weekly recap use the stored price's chance labeled `implied`. Member
+histories in all modes paginate at 25 rows; users outside `RecordUsersForGroupPeriod` return 404.
 
 ## Versus mode (`?mode=versus`)
 
@@ -299,9 +303,10 @@ Enter/Space toggle pinning; outside clicks, Escape, and swaps close it; resizes 
 
 `GET /recap?week=` renders an on-demand summary via `record.Service.LoadWeeklyRecap` and `record.BuildWeeklyRecap`
 across Co-Op slips (with [Sweat Autopsy](slips.md)), Versus matches, and Pick-Em results with zero metered spend or
-personal wagers. Superlatives: **Weekly MVP** (Hit %, min 2 legs or `+120`), **Cardiologist's Nightmare** (won Co-Op dip
-`<= 35%`), **Brutal Beat** (lost Co-Op peak `>= 50%`), **Terrorist of the Week** (most sole killers, shared on ties),
-and **House Slayer** (highest-odds Versus winner vs. The House). **Share Recap** captures `#recap-share-card` with zero
+personal wagers, and each Co-Op combined price and Versus winning price shows the stored price's implied chance.
+Superlatives: **Weekly MVP** (Hit %, min 2 legs or `+120`), **Cardiologist's Nightmare** (won Co-Op dip `<= 35%`),
+**Brutal Beat** (lost Co-Op peak `>= 50%`), **Terrorist of the Week** (most sole killers, shared on ties), and
+**House Slayer** (highest-odds Versus winner vs. The House). **Share Recap** captures `#recap-share-card` with zero
 wagers or admin controls via `data-share-card-image`. Slim `"Week N Recap →"` links show on `/groups/{id}/week` and
 `/record` when settled weeks exist; foreign weeks return 404.
 

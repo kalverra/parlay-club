@@ -248,7 +248,7 @@ Complexity: low (threads a value the Record Book already loads into existing vie
 
 Risk: low (read-only pages with handler tests, and a cold cache falls back to a labeled implied chance)
 
-- [ ] Carry the replayed chance onto member bets, highlight legs, worst beats, and Versus history, and render the
+- [x] Carry the replayed chance onto member bets, highlight legs, worst beats, and Versus history, and render the
       partial there, on average leg odds, and in the weekly recap, with tests that include a pruned week and a cold
       replay cache. Empty both guard tests' lists of unconverted files. Update `docs/concepts/record-book.md`.
 

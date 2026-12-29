@@ -68,15 +68,16 @@ type RecapCoOpView struct {
 
 // RecapCoOpSlipView is one settled Co-Op slip row inside the weekly recap.
 type RecapCoOpSlipView struct {
-	SlipID         int64
-	Name           string
-	Result         string
-	ResultClass    string
-	CombinedOdds   string
-	ParlayGrade    string
-	GradeClass     string
-	ProcessOutcome ProcessOutcomeView
-	Autopsy        progress.SweatAutopsy
+	SlipID              int64
+	Name                string
+	Result              string
+	ResultClass         string
+	CombinedOdds        string
+	CombinedPriceChance PriceChanceView
+	ParlayGrade         string
+	GradeClass          string
+	ProcessOutcome      ProcessOutcomeView
+	Autopsy             progress.SweatAutopsy
 }
 
 // RecapVersusView summarizes graded Versus matches for the recapped week.
@@ -91,15 +92,16 @@ type RecapVersusView struct {
 
 // RecapVersusMatchView is one settled Versus match row inside the weekly recap.
 type RecapVersusMatchView struct {
-	SlipID        int64
-	Name          string
-	RulesSummary  string
-	WinnerName    string
-	WinnerIsHouse bool
-	WinningOdds   string
-	CasherCount   int
-	EnteredCount  int
-	HouseWon      bool
+	SlipID             int64
+	Name               string
+	RulesSummary       string
+	WinnerName         string
+	WinnerIsHouse      bool
+	WinningOdds        string
+	WinningPriceChance PriceChanceView
+	CasherCount        int
+	EnteredCount       int
+	HouseWon           bool
 }
 
 // RecapPickEmView summarizes decided Pick-Em picks for the recapped week.
@@ -208,38 +210,48 @@ func buildRecapPage(page Page, group db.Group, recap record.WeeklyRecap) RecapPa
 	coopSlips := make([]RecapCoOpSlipView, 0, len(recap.CoOp.Slips))
 	for _, s := range recap.CoOp.Slips {
 		oddsStr := ""
+		var combinedPrice PriceChanceView
 		if s.CombinedOdds != 0 {
 			oddsStr = formatOdds(s.CombinedOdds)
+			combinedPrice = priceChanceFromPrice(s.CombinedOdds)
+			combinedPrice.Class = "text-ink-muted"
+			combinedPrice.PriceClass = "ui-odds"
 		}
 		coopSlips = append(coopSlips, RecapCoOpSlipView{
-			SlipID:         s.Slip.ID,
-			Name:           s.Slip.Name,
-			Result:         string(s.Slip.Result),
-			ResultClass:    recapResultClass(s.Slip.Result),
-			CombinedOdds:   oddsStr,
-			ParlayGrade:    s.ParlayGrade,
-			GradeClass:     gradeClass(s.ParlayGrade),
-			ProcessOutcome: newProcessOutcomeView(s.ProcessOutcome),
-			Autopsy:        s.Autopsy,
+			SlipID:              s.Slip.ID,
+			Name:                s.Slip.Name,
+			Result:              string(s.Slip.Result),
+			ResultClass:         recapResultClass(s.Slip.Result),
+			CombinedOdds:        oddsStr,
+			CombinedPriceChance: combinedPrice,
+			ParlayGrade:         s.ParlayGrade,
+			GradeClass:          gradeClass(s.ParlayGrade),
+			ProcessOutcome:      newProcessOutcomeView(s.ProcessOutcome),
+			Autopsy:             s.Autopsy,
 		})
 	}
 
 	versusMatches := make([]RecapVersusMatchView, 0, len(recap.Versus.Matches))
 	for _, m := range recap.Versus.Matches {
 		winningOdds := ""
+		var winningPrice PriceChanceView
 		if m.WinningOdds != 0 {
 			winningOdds = formatOdds(m.WinningOdds)
+			winningPrice = priceChanceFromPrice(m.WinningOdds)
+			winningPrice.Class = "text-xs text-ink-muted"
+			winningPrice.PriceClass = "ui-odds"
 		}
 		versusMatches = append(versusMatches, RecapVersusMatchView{
-			SlipID:        m.Slip.ID,
-			Name:          m.Slip.Name,
-			RulesSummary:  m.RulesSummary,
-			WinnerName:    m.WinnerName,
-			WinnerIsHouse: m.WinnerIsHouse,
-			WinningOdds:   winningOdds,
-			CasherCount:   m.CasherCount,
-			EnteredCount:  m.EnteredCount,
-			HouseWon:      m.HouseWon,
+			SlipID:             m.Slip.ID,
+			Name:               m.Slip.Name,
+			RulesSummary:       m.RulesSummary,
+			WinnerName:         m.WinnerName,
+			WinnerIsHouse:      m.WinnerIsHouse,
+			WinningOdds:        winningOdds,
+			WinningPriceChance: winningPrice,
+			CasherCount:        m.CasherCount,
+			EnteredCount:       m.EnteredCount,
+			HouseWon:           m.HouseWon,
 		})
 	}
 

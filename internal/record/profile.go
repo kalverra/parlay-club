@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -53,6 +54,7 @@ type ProfileLeg struct {
 	Side          string
 	Line          *float64
 	Odds          int
+	Hit           analyzer.HitChance
 	Result        parlay.Result
 	Game          *ProfileGame
 	// Closeness is the gap between the final number and the line divided by
@@ -76,6 +78,7 @@ type ProfileSlipBeat struct {
 	DecidingUserID int64
 	DecidingLeg    string
 	Odds           int
+	Hit            analyzer.HitChance
 }
 
 // WorstBeat is one lost slip or Versus ticket that got away.
@@ -92,6 +95,7 @@ type WorstBeat struct {
 	DecidingUserID int64
 	DecidingLeg    string
 	Odds           int
+	Hit            analyzer.HitChance
 }
 
 // TeamTally summarizes one team across a member's decided legs. Backed and
@@ -571,6 +575,7 @@ func buildWorstBeats(candidates []ProfileSlipBeat) []WorstBeat {
 			DecidingUserID: candidate.DecidingUserID,
 			DecidingLeg:    candidate.DecidingLeg,
 			Odds:           candidate.Odds,
+			Hit:            candidate.Hit,
 		})
 	}
 	return out

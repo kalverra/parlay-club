@@ -100,8 +100,8 @@ type SlipEntry struct {
 	ProcessOutcome analyzer.ProcessOutcome
 }
 
-// MemberBet is one graded leg in a member's season bet history with sole-killer
-// and Process vs. Outcome fields precomputed.
+// MemberBet is one graded leg in a member's season bet history with sole-killer,
+// Process vs. Outcome, and replayed Hit chance fields precomputed.
 type MemberBet struct {
 	Week               db.Week
 	Slip               db.Slip
@@ -109,6 +109,7 @@ type MemberBet struct {
 	SlipProcessOutcome analyzer.ProcessOutcome
 	Leg                db.Leg
 	LegGrade           string
+	Hit                analyzer.HitChance
 	SoleKiller         bool
 	NetVotes           int
 }
@@ -260,7 +261,9 @@ func (s *Service) loadVersusSeason(
 		return VersusSeasonReport{}, err
 	}
 
+	grades, _ := s.loadGradesForPeriod(ctx, groupID, slipsList, false)
 	book, memberMatches := BuildVersus(period.Season, slipsList, legs, users, wagers)
+	attachVersusLegHits(memberMatches, grades)
 	profiles, err := s.buildVersusProfiles(ctx, memberMatches, includeClosest)
 	if err != nil {
 		return VersusSeasonReport{}, err
@@ -715,6 +718,7 @@ func buildSeasonEntries(
 				SlipProcessOutcome: outcome,
 				Leg:                leg,
 				LegGrade:           grades.Legs[leg.ID],
+				Hit:                legHitChance(leg, grades),
 				SoleKiller:         killerID != 0 && leg.ID == killerID,
 				NetVotes:           votes[leg.ID],
 			})

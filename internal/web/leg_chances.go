@@ -87,6 +87,28 @@ func combineLegHitsForOdds(legs []db.Leg, hits map[int64]analyzer.HitChance) ana
 	return analyzer.CombineHitChances(chances)
 }
 
+// recordLegChance prefers the replayed chance carried by the Record Book and
+// falls back to the stored price's implied chance when it is missing.
+func recordLegChance(odds int, hit analyzer.HitChance) analyzer.HitChance {
+	if hit.Percent == "" && odds != 0 {
+		return analyzer.HitChanceFromPrice(odds)
+	}
+	return hit
+}
+
+// priceChanceFromPrice pairs a stored price with its break-even implied chance.
+func priceChanceFromPrice(odds int) PriceChanceView {
+	return newPriceChanceView(odds, analyzer.HitChanceFromPrice(odds))
+}
+
+// withPreGame keeps a settled pair from reading as a live or final result.
+func (v PriceChanceView) withPreGameChance() PriceChanceView {
+	if v.Chance == "" {
+		return v
+	}
+	return v.withPreGame()
+}
+
 // combineLegViewHits combines the chances on rendered leg views. onlyWon limits
 // the product to winning legs for a busted Versus ticket's Hit price.
 func combineLegViewHits(legs []LegView, onlyWon bool) analyzer.HitChance {
