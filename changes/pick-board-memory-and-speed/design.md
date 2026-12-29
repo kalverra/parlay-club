@@ -265,3 +265,4 @@ Risk: low (eval snapshot only feeds `/docs/market-eval` and is covered by determ
 ## Reviews
 
 - [x] Phase 1 review: agy@gemini-4-neon-medium
+- [x] Final review: agy@gemini-4-neon-medium

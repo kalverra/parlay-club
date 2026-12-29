@@ -657,3 +657,41 @@ func TestRunKickDefersEvalWhenPrefillRunsNFLverse(t *testing.T) {
 	assert.Equal(t, 1, nflv.calls)
 	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must run eval on the following pass")
 }
+
+func TestRunKickDefersEvalWhenFailedPrefillRanNFLverse(t *testing.T) {
+	t.Parallel()
+
+	clock := &fakeClock{now: novemberTime(8, 6, 30)}
+	board := espnWeek()
+	board.Games[0].Status = espn.Scheduled
+	nflv := &fakeNFLverseClient{}
+	service := New(Deps{
+		Store:       openTestStore(t),
+		Scoreboard:  fakeScoreboard{board: board},
+		PrimaryOdds: &oddsync.MemoryProvider{EventsErr: errors.New("odds are down")},
+		NFLverse:    nflv,
+		Now:         clock.Now,
+		Logger:      zerolog.Nop(),
+	})
+	t.Cleanup(func() {
+		assert.NoError(t, service.Shutdown(context.Background()))
+	})
+
+	var evalCalls atomic.Int32
+	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
+		evalCalls.Add(1)
+		return true, nil
+	}
+
+	// Pre-fill fails odds with zero progress after running nflverse and falls
+	// through to freeSourcesFor; eval must still be deferred on this pass.
+	require.NoError(t, service.RunKick(t.Context()))
+	assert.Equal(t, 1, nflv.calls)
+	assert.Zero(t, evalCalls.Load(), "RunKick must defer eval when a failed pre-fill already ran nflverse")
+
+	// Next pass (while pre-fill is in backoff and nflverse is fresh) runs eval inline.
+	clock.Advance(2 * time.Minute)
+	require.NoError(t, service.RunKick(t.Context()))
+	assert.Equal(t, 1, nflv.calls)
+	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must run eval on the following pass")
+}

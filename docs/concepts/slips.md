@@ -369,14 +369,15 @@ links: a plain `href` to the full page and an `hx-get` that swaps `#pick-body` a
 
 A card opens the detail: a pinned header with paired matchup logos, the matchup, kickoff, venue, a Research link, an
 "All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is OPEN
-with open slots—sits **"Cleanest builds in this game"** (up to 3 `Good Price` legs and 1 clean same-game combo with
-one-tap `+ Add`), or **"Best fits for this slip"** when the slip already has legs: the same 24-candidate Value
-prefilter, each candidate linted against every leg on the slip, with Red-adding picks dropped, Green-adding picks
-lifted, and the rest ranked by Value score. Legs already picked never appear, and the open slip's legs come from every
-member, not just the viewer. The same **Safe / Balanced / Longshot** toggle swaps the game highlights strip via
-`GET /slips/{id}/highlights?risk=&game=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)). Then comes the
-**Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below the top bar
-while rows scroll sideways on a phone with no visible scrollbar.
+with open slots on the All view (no category filter)—sits **"Cleanest builds in this game"** (up to 3 `Good Price` legs
+and 1 clean same-game combo with one-tap `+ Add`), or **"Best fits for this slip"** when the slip already has legs: the
+same 24-candidate Value prefilter, each candidate linted against every leg on the slip, with Red-adding picks dropped,
+Green-adding picks lifted, and the rest ranked by Value score (omitted on narrowed category tabs). Legs already picked
+never appear, and the open slip's legs come from every member, not just the viewer. The same
+**Safe / Balanced / Longshot** toggle swaps the game highlights strip via `GET /slips/{id}/highlights?risk=&game=` (see
+[Cleanest builds](analyzer.md#cleanest-builds-highlights)). Then comes the **Group by** switcher (Category default,
+Player, Grade) and sort chips. The header and chips stay below the top bar while rows scroll sideways on a phone with no
+visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, Kicking, and
 Defense. Team totals fold into Lines; a chip appears only when it has rows or is active, and its badge counts its rows.

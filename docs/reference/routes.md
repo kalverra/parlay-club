@@ -384,15 +384,16 @@ URL built from the resolved query, so a search writes `q` into the address bar. 
 `GET /slips/{id}/pick/slate` on `board-updated`, so the cards follow a prop sync without touching the open detail.
 
 Inside the open game, the detail has a pinned header with the back link, matchup, kickoff, venue, a Research link, and a
-horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is `OPEN` and the viewer has open
-slots—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and 1 same-game `Good Price` combo), followed
-by the `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`,
-`Line`, `Matchup`). Category, `Group by`, and sort chips swap `#pick-detail` and push the full page URL, leaving the
-slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a `#pick-detail` swap out-of-band
-syncs the single hidden `#pick-state` block inside the slate's search form (every filter field except `q`, which stays
-in `#pick-q` with `hx-preserve`). Pick forms and refresh buttons use `hx-include="#pick-state, #pick-q"`; the in-game
-search form uses `hx-include="#pick-state"` alone because it sends its own `q`. The "All games" back link drops `game`,
-`group`, `cat`, `tf`, and `sort`, keeps `q`, `win`, and `eligible`, and swaps `#pick-body`.
+horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is `OPEN`, the viewer has open
+slots, and `cat` is empty (`All`)—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and 1 same-game
+`Good Price` combo; omitted on narrowed category tabs), followed by the `Group by` switcher (`Category` default,
+`Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`, `Line`, `Matchup`). Category, `Group by`, and
+sort chips swap `#pick-detail` and push the full page URL, leaving the slate and its scroll alone. `#pick-detail`
+re-fetches itself on `board-updated`, and a `#pick-detail` swap out-of-band syncs the single hidden `#pick-state` block
+inside the slate's search form (every filter field except `q`, which stays in `#pick-q` with `hx-preserve`). Pick forms
+and refresh buttons use `hx-include="#pick-state, #pick-q"`; the in-game search form uses `hx-include="#pick-state"`
+alone because it sends its own `q`. The "All games" back link drops `game`, `group`, `cat`, `tf`, and `sort`, keeps `q`,
+`win`, and `eligible`, and swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in

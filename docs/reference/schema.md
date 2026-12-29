@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, results
 checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run sequentially from
-`internal/db/migrations/` (versions `0001` through `0043`; see [Migrations](#migrations)).
+`internal/db/migrations/` (versions `0001` through `0044`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 43 with every table below.
+- A fresh database ends at version 44 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -132,7 +132,9 @@ writer handle.
   from the type's default), cascading from `users`. It changes no existing table.
 - `0043_result_checks.sql` creates `result_checks`, one row per distinct kickoff time a timed results check was accepted
   for. It changes no existing table.
-- Never edit an applied file. Add `0044_name.sql` and up.
+- `0044_prune_stale_odds.sql` deletes superseded `odds` rows whose `fetched_at` is older than the newest `fetched_at`
+  for their `(game_id, is_prop)` sync bucket. It changes no table schema.
+- Never edit an applied file. Add `0045_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables

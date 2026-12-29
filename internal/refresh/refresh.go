@@ -533,11 +533,12 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	}
 	s.pruneSettledWeeks(ctx, week)
 
-	if prefillRan, nflverseRan := s.maybeRunGameDayPrefill(ctx, games, now); prefillRan {
+	prefillRan, prefillNFLverseRan := s.maybeRunGameDayPrefill(ctx, games, now)
+	if prefillRan {
 		if err := s.kickCancelled(ctx); err != nil {
 			return err
 		}
-		s.maybeRefreshEval(ctx, now, syncEval, nflverseRan)
+		s.maybeRefreshEval(ctx, now, syncEval, prefillNFLverseRan)
 		return s.kickCancelled(ctx)
 	}
 
@@ -554,7 +555,7 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	if err := s.kickCancelled(ctx); err != nil {
 		return err
 	}
-	s.maybeRefreshEval(ctx, now, syncEval, nflverseRan.Load())
+	s.maybeRefreshEval(ctx, now, syncEval, prefillNFLverseRan || nflverseRan.Load())
 	return s.kickCancelled(ctx)
 }
 
@@ -718,15 +719,15 @@ func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, n
 		}
 		return prefillFlightResult{ran: true, nflverseRan: nflverseRan}, nil
 	})
+	got, _ := res.(prefillFlightResult)
 	if err != nil {
 		if !s.stopping() {
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("game-day prefill failed")
 			s.backOff(GameDayPrefillSource, now)
 		}
-		return false, false
+		return false, got.nflverseRan
 	}
 	s.clearBackoff(GameDayPrefillSource)
-	got, _ := res.(prefillFlightResult)
 	return got.ran, got.nflverseRan
 }
 
