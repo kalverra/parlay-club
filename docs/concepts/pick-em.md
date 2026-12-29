@@ -52,7 +52,8 @@ Members reach Pick-Em from the bottom-bar **Pick-Em** tab (`/pickem`) or the com
 On `/pickem`:
 
 - A week switcher lets members move across stored weeks.
-- Each game card shows cached spread, total, and moneyline values (when already synced) plus the weather badge.
+- Each game card shows cached spread, total, and moneyline values (when already synced) plus the weather badge. Team
+  moneyline prices carry their chance from the cached odds, labeled `implied` when no market reference exists.
 - Missing odds never block picking; the card simply omits the line strip.
 - Tapping a team calls `PUT /pickem/picks`, and tapping the selected team again calls `DELETE /pickem/picks/{gameID}`.
   HTMX requests swap only the updated card plus out-of-band updates for the progress strip (`#pickem-progress`) and the
@@ -61,12 +62,14 @@ On `/pickem`:
 ## Optional parlay slip hand-off
 
 When the viewer has at least one upcoming (unlocked) Pick-Em pick for the week, `/pickem` offers a **Build parlay slip**
-button that opens a dialog listing their upcoming picks with checkboxes (pre-selecting up to 5). Submitting
-`POST /pickem/to-slip` validates 1–5 unlocked games that the viewer has picked, creates an `OPEN` one-off custom slip
-(`Week N Pick-Em`, appending `#2`, `#3`, ... if that name is already taken in the week), adds one `ML` leg per selected
-game priced from cached odds (preferring the viewer's home book, then FanDuel, DraftKings, or any cached ML price,
-defaulting to `-110` when unpriced), and redirects to `/slips/{id}`. Normal Pick-Em picking, locking, grading, and
-Record Book tracking never touch `slips`, `legs`, or `wagers`.
+button that opens a dialog listing their upcoming picks with checkboxes (pre-selecting up to 5). Each pick shows its
+chance beside its price, resolved from the cached odds the handler already loads through the analyzer fair-reference
+seam; a pick with no market reference shows its raw-price chance labeled `implied`. Submitting `POST /pickem/to-slip`
+validates 1–5 unlocked games that the viewer has picked, creates an `OPEN` one-off custom slip (`Week N Pick-Em`,
+appending `#2`, `#3`, ... if that name is already taken in the week), adds one `ML` leg per selected game priced from
+cached odds (preferring the viewer's home book, then FanDuel, DraftKings, or any cached ML price, defaulting to `-110`
+when unpriced), and redirects to `/slips/{id}`. Normal Pick-Em picking, locking, grading, and Record Book tracking never
+touch `slips`, `legs`, or `wagers`.
 
 ## Auto-grading
 

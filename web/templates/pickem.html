@@ -132,7 +132,7 @@
                     <span class="block text-2xs text-ink-muted">{{.AwayTeam}} @ {{.HomeTeam}}</span>
                   </span>
                 </span>
-                <span class="shrink-0 font-mono text-xs tabular-nums text-ink-muted">{{.OddsText}}</span>
+                {{template "price-chance" .PriceChance}}
               </label>
             {{end}}
           </div>
@@ -213,8 +213,8 @@
         {{template "team-logo" (dict "URL" .AwayLogo "Fallback" .AwayTeam "Size" "h-6 w-6")}}
         <span class="min-w-0">
           <span class="block text-sm font-semibold leading-tight">{{.AwayTeam}}</span>
-          {{if .AwayML}}
-            <span class="block font-mono text-xs tabular-nums text-ink-muted">{{.AwayML}}</span>
+          {{if .HasAwayML}}
+            <span class="mt-0.5 block">{{template "price-chance" .AwayML}}</span>
           {{end}}
         </span>
       </span>
@@ -249,8 +249,8 @@
         {{template "team-logo" (dict "URL" .HomeLogo "Fallback" .HomeTeam "Size" "h-6 w-6")}}
         <span class="min-w-0">
           <span class="block text-sm font-semibold leading-tight">{{.HomeTeam}}</span>
-          {{if .HomeML}}
-            <span class="block font-mono text-xs tabular-nums text-ink-muted">{{.HomeML}}</span>
+          {{if .HasHomeML}}
+            <span class="mt-0.5 block">{{template "price-chance" .HomeML}}</span>
           {{end}}
         </span>
       </span>

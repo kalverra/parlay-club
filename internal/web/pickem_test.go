@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -528,6 +529,93 @@ func TestPickEmToSlipCreatesCustomSlipWithMLLegsAndDuplicateName(t *testing.T) {
 	assert.Equal(t, "Week 9 Pick-Em #2", slip2.Name)
 
 	assert.Empty(t, spy.calls, "POST /pickem/to-slip must not invoke any refresher odds methods")
+}
+
+func TestPickEmToSlipSheetShowsChancesFromCachedOdds(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	now := time.Date(2026, time.November, 8, 12, 0, 0, 0, time.UTC)
+
+	pricedGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:         "g-priced",
+		WeekID:     fixture.week.ID,
+		HomeTeam:   "BUF",
+		AwayTeam:   "MIA",
+		HomeName:   "Buffalo Bills",
+		AwayName:   "Miami Dolphins",
+		HomeESPNID: "2",
+		AwayESPNID: "15",
+		Kickoff:    now.Add(2 * time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  now,
+	})
+	require.NoError(t, err)
+	addGameOdds(t, fixture.store, pricedGame.ID)
+
+	unpricedGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:         "g-unpriced",
+		WeekID:     fixture.week.ID,
+		HomeTeam:   "KC",
+		AwayTeam:   "DEN",
+		HomeName:   "Kansas City Chiefs",
+		AwayName:   "Denver Broncos",
+		HomeESPNID: "12",
+		AwayESPNID: "7",
+		Kickoff:    now.Add(3 * time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  now,
+	})
+	require.NoError(t, err)
+
+	_, err = fixture.store.UpsertPickEmPick(
+		t.Context(), fixture.group.ID, fixture.week.ID, pricedGame.ID, fixture.user.ID, "BUF", now,
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.UpsertPickEmPick(
+		t.Context(), fixture.group.ID, fixture.week.ID, unpricedGame.ID, fixture.user.ID, "DEN", now,
+	)
+	require.NoError(t, err)
+
+	spy := &spyOddsRefresher{}
+	handler := pickEmHandler(t, fixture.store, fixture.user, &fixture.group, now, spy)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/pickem", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `aria-label="58% chance at -145"`)
+	assert.Contains(t, body, `aria-label="42% chance at +125"`)
+	sheetStart := strings.Index(body, `id="pickem-to-slip-dialog"`)
+	require.Greater(t, sheetStart, -1)
+	sheetEnd := strings.Index(body[sheetStart:], `</dialog>`)
+	require.Greater(t, sheetEnd, -1)
+	sheet := body[sheetStart : sheetStart+sheetEnd]
+	assert.Equal(t, 2, strings.Count(sheet, `data-price-chance`))
+	assert.Equal(t, 4, strings.Count(body, `data-price-chance`))
+	assert.Contains(t, sheet, `aria-label="58% chance at -145"`)
+	assert.Contains(t, sheet, `aria-label="52% implied at -110"`)
+	assert.Contains(t, sheet, "52% implied")
+	assert.NotContains(t, sheet, "58% implied")
+
+	// A pick mutation refreshes the sheet out of band using the same cached odds.
+	form := url.Values{"game_id": {pricedGame.ID}, "team": {"MIA"}}
+	req = httptest.NewRequestWithContext(
+		t.Context(), http.MethodPut, "/pickem/picks", strings.NewReader(form.Encode()),
+	)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Hx-Request", "true")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	mutated := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, mutated, `id="pickem-to-slip"`)
+	assert.Contains(t, mutated, `data-price-chance`)
+	assert.Contains(t, mutated, `chance at +125`)
+	assert.NotContains(t, mutated, `implied at +125`)
+	assert.Empty(t, spy.calls, "Pick-Em chance display must not invoke any refresher odds methods")
 }
 
 func TestPickEmToSlipRejectsInvalidCountsAndLockedGames(t *testing.T) {

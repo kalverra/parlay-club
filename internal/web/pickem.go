@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -59,12 +60,12 @@ type PickEmToSlipView struct {
 
 // PickEmToSlipOption is one upcoming unlocked Pick-Em pick selectable for a slip.
 type PickEmToSlipOption struct {
-	GameID     string
-	AwayTeam   string
-	HomeTeam   string
-	PickedTeam string
-	OddsText   string
-	Checked    bool
+	GameID      string
+	AwayTeam    string
+	HomeTeam    string
+	PickedTeam  string
+	PriceChance PriceChanceView
+	Checked     bool
 }
 
 // PickEmWeekOption is one week chip in the Pick-Em week switcher.
@@ -103,8 +104,10 @@ type PickEmCardView struct {
 	Weather         string
 	SpreadText      string
 	TotalText       string
-	AwayML          string
-	HomeML          string
+	AwayML          PriceChanceView
+	HomeML          PriceChanceView
+	HasAwayML       bool
+	HasHomeML       bool
 	HasLines        bool
 	Locked          bool
 	SelectedTeam    string
@@ -124,8 +127,10 @@ type PickEmCardView struct {
 type pickEmGameLines struct {
 	spreadText string
 	totalText  string
-	awayML     string
-	homeML     string
+	awayML     PriceChanceView
+	homeML     PriceChanceView
+	hasAwayML  bool
+	hasHomeML  bool
 	hasLines   bool
 }
 
@@ -652,9 +657,12 @@ func buildPickEmLines(games []db.Game, odds []db.Odds, homeBook string) map[stri
 		awaySpread string
 		homeSpread string
 		total      string
-		awayML     string
-		homeML     string
+		awayML     PriceChanceView
+		homeML     PriceChanceView
+		hasAwayML  bool
+		hasHomeML  bool
 	}
+	resolver := analyzer.NewFairProbResolver(odds)
 	rawByGame := make(map[string]*rawLine, len(games))
 	for _, row := range rows {
 		game, ok := byGame[row.GameID]
@@ -687,12 +695,18 @@ func buildPickEmLines(games []db.Game, odds []db.Odds, homeBook string) map[stri
 			if row.Odds == 0 {
 				continue
 			}
-			price := formatOdds(row.Odds)
+			priceChance := newPriceChanceView(
+				row.Odds,
+				pickEmHitChance(resolver, game.ID, row.Team, row.Odds),
+			)
+			priceChance.Class = "text-xs text-ink-muted"
 			switch row.Team {
 			case game.AwayTeam:
-				raw.awayML = price
+				raw.awayML = priceChance
+				raw.hasAwayML = true
 			case game.HomeTeam:
-				raw.homeML = price
+				raw.homeML = priceChance
+				raw.hasHomeML = true
 			}
 		}
 	}
@@ -711,7 +725,9 @@ func buildPickEmLines(games []db.Game, odds []db.Odds, homeBook string) map[stri
 		}
 		lines.awayML = raw.awayML
 		lines.homeML = raw.homeML
-		lines.hasLines = lines.spreadText != "" || lines.totalText != "" || lines.awayML != "" || lines.homeML != ""
+		lines.hasAwayML = raw.hasAwayML
+		lines.hasHomeML = raw.hasHomeML
+		lines.hasLines = lines.spreadText != "" || lines.totalText != "" || lines.hasAwayML || lines.hasHomeML
 		out[gameID] = lines
 	}
 	return out
@@ -734,6 +750,7 @@ func buildPickEmToSlipView(
 		}
 	}
 
+	resolver := analyzer.NewFairProbResolver(odds)
 	options := make([]PickEmToSlipOption, 0, len(myPickByGame))
 	for _, game := range games {
 		pick, ok := myPickByGame[game.ID]
@@ -741,13 +758,16 @@ func buildPickEmToSlipView(
 			continue
 		}
 		price := pickEmMLPrice(game.ID, pick.PickedTeam, homeBook, odds)
+		chance := pickEmHitChance(resolver, game.ID, pick.PickedTeam, price)
+		priceChance := newPriceChanceView(price, chance)
+		priceChance.Class = "text-xs text-ink-muted"
 		options = append(options, PickEmToSlipOption{
-			GameID:     game.ID,
-			AwayTeam:   game.AwayTeam,
-			HomeTeam:   game.HomeTeam,
-			PickedTeam: pick.PickedTeam,
-			OddsText:   formatOdds(price),
-			Checked:    len(options) < pickEmToSlipMaxLegs,
+			GameID:      game.ID,
+			AwayTeam:    game.AwayTeam,
+			HomeTeam:    game.HomeTeam,
+			PickedTeam:  pick.PickedTeam,
+			PriceChance: priceChance,
+			Checked:     len(options) < pickEmToSlipMaxLegs,
 		})
 	}
 	return PickEmToSlipView{
@@ -755,6 +775,21 @@ func buildPickEmToSlipView(
 		Picks:  options,
 		OOB:    oob,
 	}
+}
+
+func pickEmHitChance(
+	resolver *analyzer.FairProbResolver,
+	gameID, team string,
+	odds int,
+) analyzer.HitChance {
+	side := "TEAM"
+	return resolver.HitChance(db.Leg{
+		GameID:     &gameID,
+		MarketType: "ML",
+		Team:       &team,
+		Side:       &side,
+		Odds:       odds,
+	})
 }
 
 func pickEmMLPrice(gameID, team, homeBook string, odds []db.Odds) int {
@@ -848,6 +883,8 @@ func buildPickEmCard(
 		TotalText:      lines.totalText,
 		AwayML:         lines.awayML,
 		HomeML:         lines.homeML,
+		HasAwayML:      lines.hasAwayML,
+		HasHomeML:      lines.hasHomeML,
 		HasLines:       lines.hasLines,
 		Locked:         locked,
 		TotalPicked:    len(gamePicks),

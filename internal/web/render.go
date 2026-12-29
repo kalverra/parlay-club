@@ -165,10 +165,13 @@ func (r *Renderer) RenderPartial(name string, data any) ([]byte, error) {
 	}
 
 	files := []string{"templates/avatar.html", "templates/media.html"}
-	if file == recordPartsFile || file == recordProfileFile {
+	switch file {
+	case recordPartsFile, recordProfileFile:
 		files = append(files, partialsFile, recordPartsFile, recordProfileFile, recordGroupFile)
-	} else {
+	case partialsFile:
 		files = append(files, file)
+	default:
+		files = append(files, partialsFile, file)
 	}
 	tmpl, err := parseFiles(r.fsys, files...)
 	if err != nil {
