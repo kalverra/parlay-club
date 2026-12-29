@@ -16,7 +16,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/research"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -165,8 +164,6 @@ type ResearchCardView struct {
 	KickoffFallback string
 	Odds            string
 	OddsValue       int
-	Implied         string
-	ImpliedHuman    string
 	PriceChance     PriceChanceView
 	Review          LegReviewView
 	Reason          string
@@ -215,8 +212,6 @@ type BetResearchView struct {
 	KickoffFallback string
 	Odds            int
 	OddsText        string
-	Implied         string
-	ImpliedHuman    string
 	PriceChance     PriceChanceView
 	LineInput       string
 	IsAlt           bool
@@ -293,39 +288,33 @@ type LineContextView struct {
 
 // BetPricingView compares the cached books for one selection.
 type BetPricingView struct {
-	HasPrices             bool
-	HomeBook              string
-	HomeLine              string
-	HomePrice             string
-	HomePriceChance       PriceChanceView
-	ConsensusLine         string
-	ConsensusPrice        string
-	ConsensusImplied      string
-	ConsensusImpliedHuman string
-	ConsensusPriceChance  PriceChanceView
-	BestBook              string
-	BestLine              string
-	BestPrice             string
-	BestImplied           string
-	BestImpliedHuman      string
-	BestPriceChance       PriceChanceView
-	DevigEdge             string
-	DevigNote             string
-	SnapshotBooks         []BetBookView
-	BookCount             int
-	Books                 []BetBookView
+	HasPrices            bool
+	HomeBook             string
+	HomeLine             string
+	HomePrice            string
+	HomePriceChance      PriceChanceView
+	ConsensusLine        string
+	ConsensusPrice       string
+	ConsensusPriceChance PriceChanceView
+	BestBook             string
+	BestLine             string
+	BestPrice            string
+	BestPriceChance      PriceChanceView
+	DevigEdge            string
+	DevigNote            string
+	SnapshotBooks        []BetBookView
+	BookCount            int
+	Books                []BetBookView
 }
 
 // BetBookView is one book's cached line and price for the bet.
 type BetBookView struct {
-	Book         string
-	Line         string
-	Price        string
-	Implied      string
-	ImpliedHuman string
-	PriceChance  PriceChanceView
-	Home         bool
-	Best         bool
+	Book        string
+	Line        string
+	Price       string
+	PriceChance PriceChanceView
+	Home        bool
+	Best        bool
 }
 
 // BetAddSlipView is one open slip the viewer can add this bet to.
@@ -954,9 +943,6 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.KickoffFallback = kickoffFallback(bet.Kickoff)
 	view.Odds = bet.Odds
 	view.OddsText = formatOdds(bet.Odds)
-	implied := analyzer.HitChanceFromPrice(bet.Odds)
-	view.Implied = parlay.FormatChance(implied.Prob)
-	view.ImpliedHuman = formatImpliedHuman(implied.Prob)
 	view.PriceChance = newPriceChanceView(bet.Odds, report.Report.Hit)
 	view.LineInput = researchLineText(bet.Line)
 	view.IsAlt = bet.IsAlt
@@ -1056,28 +1042,26 @@ func mapBetPricingView(p research.BetPricing) BetPricingView {
 	bestImplied := analyzer.HitChanceFromPrice(p.BestOdds)
 	homeImplied := analyzer.HitChanceFromPrice(p.HomeOdds)
 	view := BetPricingView{
-		HasPrices:             true,
-		HomeBook:              p.HomeBook,
-		HomeLine:              researchLineText(p.HomeLine),
-		HomePriceChance:       newPriceChanceView(p.HomeOdds, homeImplied),
-		ConsensusLine:         researchLineText(p.ConsensusLine),
-		ConsensusImpliedHuman: formatImpliedHuman(consensusImplied.Prob),
-		ConsensusPriceChance:  newPriceChanceView(p.ConsensusOdds, consensusImplied),
-		BestBook:              p.BestBook,
-		BestLine:              researchLineText(p.BestLine),
-		BestImpliedHuman:      formatImpliedHuman(bestImplied.Prob),
-		BestPriceChance:       newPriceChanceView(p.BestOdds, bestImplied),
-		DevigEdge:             p.DevigEdge,
-		DevigNote:             p.DevigNote,
-		BookCount:             p.BookCount,
-		Books:                 make([]BetBookView, 0, len(p.Books)),
-		SnapshotBooks:         make([]BetBookView, 0, len(p.SnapshotBooks)),
+		HasPrices:            true,
+		HomeBook:             p.HomeBook,
+		HomeLine:             researchLineText(p.HomeLine),
+		HomePriceChance:      newPriceChanceView(p.HomeOdds, homeImplied),
+		ConsensusLine:        researchLineText(p.ConsensusLine),
+		ConsensusPriceChance: newPriceChanceView(p.ConsensusOdds, consensusImplied),
+		BestBook:             p.BestBook,
+		BestLine:             researchLineText(p.BestLine),
+		BestPriceChance:      newPriceChanceView(p.BestOdds, bestImplied),
+		DevigEdge:            p.DevigEdge,
+		DevigNote:            p.DevigNote,
+		BookCount:            p.BookCount,
+		Books:                make([]BetBookView, 0, len(p.Books)),
+		SnapshotBooks:        make([]BetBookView, 0, len(p.SnapshotBooks)),
 	}
 	if p.HomeOdds != 0 {
 		view.HomePrice = formatOdds(p.HomeOdds)
 	}
-	view.ConsensusPrice, view.ConsensusImplied = betPriceTexts(p.ConsensusOdds)
-	view.BestPrice, view.BestImplied = betPriceTexts(p.BestOdds)
+	view.ConsensusPrice = betPriceTexts(p.ConsensusOdds)
+	view.BestPrice = betPriceTexts(p.BestOdds)
 	for _, b := range p.Books {
 		view.Books = append(view.Books, mapBetBookView(b))
 	}
@@ -1088,17 +1072,14 @@ func mapBetPricingView(p research.BetPricing) BetPricingView {
 }
 
 func mapBetBookView(b research.BookQuote) BetBookView {
-	price, implied := betPriceTexts(b.Odds)
 	hit := analyzer.HitChanceFromPrice(b.Odds)
 	return BetBookView{
-		Book:         b.Book,
-		Line:         researchLineText(b.Line),
-		Price:        price,
-		Implied:      implied,
-		ImpliedHuman: formatImpliedHuman(hit.Prob),
-		PriceChance:  newPriceChanceView(b.Odds, hit),
-		Home:         b.Home,
-		Best:         b.Best,
+		Book:        b.Book,
+		Line:        researchLineText(b.Line),
+		Price:       betPriceTexts(b.Odds),
+		PriceChance: newPriceChanceView(b.Odds, hit),
+		Home:        b.Home,
+		Best:        b.Best,
 	}
 }
 
@@ -1190,13 +1171,12 @@ func mapTeamInjuriesViews(src []research.TeamInjuries) []TeamInjuriesView {
 	return out
 }
 
-// betPriceTexts formats one American price and its implied chance.
-func betPriceTexts(odds int) (string, string) {
+// betPriceTexts formats one American price.
+func betPriceTexts(odds int) string {
 	if odds == 0 {
-		return "", ""
+		return ""
 	}
-	implied := analyzer.HitChanceFromPrice(odds)
-	return formatOdds(odds), parlay.FormatChance(implied.Prob)
+	return formatOdds(odds)
 }
 
 // relatedBetCards lists the next-best cached bets in the same game, putting the
@@ -1905,7 +1885,6 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 	for _, scored := range rows {
 		row := scored.Row
 		game := byID[row.GameID]
-		implied := analyzer.HitChanceFromPrice(row.Odds)
 		priceChance := newPriceChanceView(row.Odds, scored.Report.Hit)
 		priceChance.Class = "shrink-0"
 		priceChance.PriceClass = "ui-odds text-xs font-semibold text-ink"
@@ -1927,8 +1906,6 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			KickoffFallback: kickoffFallback(row.Kickoff),
 			Odds:            formatOdds(row.Odds),
 			OddsValue:       row.Odds,
-			Implied:         parlay.FormatChance(implied.Prob),
-			ImpliedHuman:    formatImpliedHuman(implied.Prob),
 			PriceChance:     priceChance,
 			Review:          legReviewView(scored.Report),
 			Reason:          scored.Reason,

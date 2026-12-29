@@ -29,6 +29,7 @@ type LegReviewView struct {
 type HitChanceView struct {
 	Has             bool
 	Percent         string
+	Implied         bool
 	Band            int
 	Summary         string
 	SourceLabel     string
@@ -136,6 +137,7 @@ func legReviewView(report analyzer.LegReport) LegReviewView {
 func hitChanceView(hit analyzer.HitChance) HitChanceView {
 	return HitChanceView{
 		Percent:         hit.Percent,
+		Implied:         hit.Percent != "" && !hit.NoVig,
 		Band:            hit.Band,
 		Summary:         hit.Summary,
 		Has:             hit.Percent != "",

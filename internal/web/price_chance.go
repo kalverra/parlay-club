@@ -35,7 +35,7 @@ func newPriceChanceView(odds int, hit analyzer.HitChance) PriceChanceView {
 			view.Implied = !hit.NoVig
 		}
 	}
-	view.AriaLabel = priceChanceAriaLabel(view.Price, view.Chance, view.Implied, view.HideChance)
+	view.AriaLabel = view.ariaLabel()
 	return view
 }
 
@@ -110,17 +110,4 @@ func priceChanceText(price, prefix, suffix string) string {
 		price = price + " " + suffix
 	}
 	return price
-}
-
-func priceChanceAriaLabel(price, chance string, implied, hideChance bool) string {
-	if price == "" {
-		price = "—"
-	}
-	if chance == "" || hideChance {
-		return price
-	}
-	if implied {
-		return fmt.Sprintf("%s implied at %s", chance, price)
-	}
-	return fmt.Sprintf("%s chance at %s", chance, price)
 }

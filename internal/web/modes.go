@@ -372,18 +372,24 @@ func buildVersusBoardView(
 			sv.CombinedDecimal = fmt.Sprintf("%.2fx", row.CombinedDecimal)
 			american := parlay.DecimalToAmerican(row.CombinedDecimal)
 			sv.CombinedOdds = formatOdds(american)
-			combinedChance := combineLegViewHits(mv.Legs, false)
-			if combinedChance.Percent == "" {
-				combinedChance = analyzer.HitChanceFromPrice(american)
+			combinedChance := analyzer.HitChance{}
+			if !liveMode {
+				combinedChance = combineLegViewHits(mv.Legs, false)
+				if combinedChance.Percent == "" {
+					combinedChance = analyzer.HitChanceFromPrice(american)
+				}
 			}
 			sv.CombinedPriceChance = newPriceChanceView(american, combinedChance)
 		}
 		if row.Status == slips.VersusStatusLost && row.LegsHit > 0 && row.HitDecimal > 1.0001 {
 			american := parlay.DecimalToAmerican(row.HitDecimal)
 			sv.HitOdds = formatOdds(american)
-			hitChance := combineLegViewHits(mv.Legs, true)
-			if hitChance.Percent == "" {
-				hitChance = analyzer.HitChanceFromPrice(american)
+			hitChance := analyzer.HitChance{}
+			if !liveMode {
+				hitChance = combineLegViewHits(mv.Legs, true)
+				if hitChance.Percent == "" {
+					hitChance = analyzer.HitChanceFromPrice(american)
+				}
 			}
 			sv.HitPriceChance = newPriceChanceView(american, hitChance).withPricePrefix("Hit")
 		}

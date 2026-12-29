@@ -53,7 +53,7 @@ func TestLiveSlipLegStatesFollowTheLiveRule(t *testing.T) {
 	now := time.Date(2026, 11, 8, 19, 0, 0, 0, time.UTC)
 	fixture := newSlipFixtureAt(t, 3, func() time.Time { return now })
 	liveGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
-		ID:        "task5-live",
+		ID:        "live-leg-game",
 		WeekID:    fixture.week.ID,
 		HomeTeam:  "BUF",
 		AwayTeam:  "MIA",
@@ -66,7 +66,7 @@ func TestLiveSlipLegStatesFollowTheLiveRule(t *testing.T) {
 	})
 	require.NoError(t, err)
 	schedGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
-		ID:       "task5-scheduled",
+		ID:       "scheduled-leg-game",
 		WeekID:   fixture.week.ID,
 		HomeTeam: "DAL",
 		AwayTeam: "PHI",
@@ -75,7 +75,7 @@ func TestLiveSlipLegStatesFollowTheLiveRule(t *testing.T) {
 	})
 	require.NoError(t, err)
 	finalGame, err := fixture.store.UpsertGame(t.Context(), db.Game{
-		ID:        "task5-final",
+		ID:        "final-leg-game",
 		WeekID:    fixture.week.ID,
 		HomeTeam:  "NYJ",
 		AwayTeam:  "NE",
@@ -159,7 +159,7 @@ func TestSettledLegWithoutLivePairShowsPreGameChance(t *testing.T) {
 	now := time.Date(2026, 11, 8, 23, 0, 0, 0, time.UTC)
 	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
 	game, err := fixture.store.UpsertGame(t.Context(), db.Game{
-		ID:        "task5-settled-final",
+		ID:        "settled-final-game",
 		WeekID:    fixture.week.ID,
 		HomeTeam:  "BUF",
 		AwayTeam:  "MIA",
@@ -246,6 +246,108 @@ func TestVersusStandingsAndTicketHeadersPairPricesWithChances(t *testing.T) {
 	assert.Contains(t, body, "pre-game")
 }
 
+func TestLockedSlipRawPricePillSaysImplied(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	game := addGame(t, fixture, gameKickoff())
+	resp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ML"},
+		"team":        {"BUF"},
+		"side":        {"TEAM"},
+		"odds":        {"-110"},
+	})
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+	lockSlip(t, fixture)
+
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d", fixture.slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	row := slipRowSlice(t, html.UnescapeString(rec.Body.String()), legs[0].ID)
+	assert.Contains(t, row, `aria-label="-110"`, "the price-only pair hides its chance")
+	assert.Contains(t, row, "52% implied", "the chance pill still says implied")
+	assert.Contains(t, row, `title="Chance to hit 52% implied"`)
+}
+
+func TestVersusLiveStandingsAndTicketsShowPriceOnly(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusLobbyFixture(t)
+	ctx := t.Context()
+	slip, _, adaLeg1, _, benLeg1, benLeg2 := f.createThreePlayerVersusSlip(t)
+
+	f.now = f.game1.Kickoff.Add(90 * time.Minute)
+	f.game1.Status = db.GameFinal
+	home1, away1 := 24, 17
+	f.game1.HomeScore, f.game1.AwayScore = &home1, &away1
+	_, err := f.store.UpsertGame(ctx, f.game1)
+	require.NoError(t, err)
+
+	f.game2.Status = db.GameLive
+	home2, away2 := 14, 10
+	quarter, clock := 3, "8:12"
+	f.game2.HomeScore, f.game2.AwayScore = &home2, &away2
+	f.game2.Period, f.game2.Clock = &quarter, &clock
+	_, err = f.store.UpsertGame(ctx, f.game2)
+	require.NoError(t, err)
+
+	_, err = f.svc.SetLegResult(ctx, f.ada.ID, adaLeg1.ID, parlay.Won)
+	require.NoError(t, err)
+	_, err = f.svc.SetLegResult(ctx, f.ben.ID, benLeg1.ID, parlay.Lost)
+	require.NoError(t, err)
+	_, err = f.svc.SetLegResult(ctx, f.ben.ID, benLeg2.ID, parlay.Won)
+	require.NoError(t, err)
+
+	handler := f.handlerAs(f.ada)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		ctx, http.MethodGet, fmt.Sprintf("/slips/%d", slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	start := strings.Index(body, `data-versus-leaderboard`)
+	require.Greater(t, start, -1)
+	rest := body[start:]
+	end := strings.Index(rest, `data-versus-tickets`)
+	require.Greater(t, end, -1)
+	leaderboard := rest[:end]
+	assert.Contains(t, leaderboard, `data-price-chance`)
+	assert.Contains(t, leaderboard, "Hit ")
+	assert.NotContains(t, leaderboard, "chance at", "live standings keep only the live chance")
+	assert.NotContains(t, leaderboard, "implied at")
+
+	ticketStart := strings.Index(body, fmt.Sprintf(`data-versus-ticket="%d"`, f.ada.ID))
+	require.Greater(t, ticketStart, -1)
+	ticket := body[ticketStart:]
+	headerEnd := strings.Index(ticket, `</summary>`)
+	require.Greater(t, headerEnd, -1)
+	ticketHeader := ticket[:headerEnd]
+	assert.Contains(t, ticketHeader, `data-price-chance`)
+	assert.NotContains(t, ticketHeader, "chance at", "live ticket headers keep only the live chance")
+	assert.NotContains(t, ticketHeader, "implied at")
+
+	liveRec := httptest.NewRecorder()
+	handler.ServeHTTP(liveRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, liveRec.Code, liveRec.Body.String())
+	liveBody := html.UnescapeString(liveRec.Body.String())
+	liveStart := strings.Index(liveBody, `data-live-versus-board`)
+	require.Greater(t, liveStart, -1)
+	liveRest := liveBody[liveStart:]
+	liveEnd := strings.Index(liveRest, `</ol>`)
+	require.Greater(t, liveEnd, -1)
+	liveBoard := liveRest[:liveEnd]
+	assert.Contains(t, liveBoard, `data-price-chance`)
+	assert.NotContains(t, liveBoard, "chance at", "the Live page keeps only the live chance")
+	assert.NotContains(t, liveBoard, "implied at")
+}
+
 func TestShareSlipRowsUseSharedPriceChancePartial(t *testing.T) {
 	t.Parallel()
 
@@ -264,7 +366,7 @@ func TestShareSlipRowsUseSharedPriceChancePartial(t *testing.T) {
 	)
 	require.NoError(t, err)
 	game, err := store.UpsertGame(ctx, db.Game{
-		ID:       "task5-share-open",
+		ID:       "share-open-game",
 		WeekID:   week.ID,
 		HomeTeam: "BUF",
 		AwayTeam: "KC",

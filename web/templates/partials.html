@@ -224,8 +224,8 @@
   <span
     class="inline-flex items-center rounded border px-1 py-px font-mono text-xs font-semibold tabular-nums chance-{{.Hit.Band}}"
     data-chance-pill="{{.Hit.Band}}"
-    title="Chance to hit {{.Hit.Percent}}"
-  >{{.Hit.Percent}}</span>
+    title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+  >{{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}</span>
 </span>
 {{end}}
 {{end}}
@@ -237,13 +237,13 @@
     <details class="relative max-w-full" data-chance-pill="{{.Hit.Band}}">
       <summary
         class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold chance-{{.Hit.Band}}"
-        title="Chance to hit {{.Hit.Percent}}"
+        title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
       >
-        {{.Hit.Percent}}
+        {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
       </summary>
       <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
         <p class="flex items-center gap-1 font-semibold text-ink">
-          Chance to hit {{.Hit.Percent}}
+          Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
           {{template "help-bubble" (dict "Href" "/docs/grading#hit-chance" "Label" "How hit chance works")}}
         </p>
         {{if .Hit.SourceLabel}}<p class="mt-0.5 text-ink-muted">{{.Hit.SourceLabel}}</p>{{end}}

@@ -5295,9 +5295,8 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 		Legs:      []webui.LegHighlightView{leg1},
 		Parlays: []webui.ParlayHighlightView{
 			{
-				Label:           "2-leg AFC East stack",
-				CombinedImplied: "28%",
-				CombinedOdds:    "+260",
+				Label:        "2-leg AFC East stack",
+				CombinedOdds: "+260",
 				CombinedPriceChance: webui.PriceChanceView{
 					Price:     "+260",
 					Chance:    "28%",

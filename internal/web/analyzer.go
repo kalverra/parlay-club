@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
-	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 // AnalyzerLegView is one leg a lint finding names, with the person who owns it.
@@ -192,13 +191,4 @@ func safeReturnPath(raw string) string {
 		return ""
 	}
 	return raw
-}
-
-// formatImpliedHuman names a probability as an implied percentage.
-func formatImpliedHuman(prob float64) string {
-	pct := parlay.FormatChance(prob)
-	if pct == "" {
-		return ""
-	}
-	return pct + " implied"
 }

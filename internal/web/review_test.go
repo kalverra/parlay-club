@@ -16,12 +16,18 @@ func TestHitChanceViewPercentages(t *testing.T) {
 	view := hitChanceView(analyzer.HitChance{
 		Prob:        0.5238,
 		Percent:     "52%",
+		NoVig:       true,
 		Band:        2,
 		PayoutShare: 0.347,
 	})
 	assert.True(t, view.Has)
+	assert.False(t, view.Implied)
 	assert.InDelta(t, 52.4, view.ProbPct, 1e-9)
 	assert.InDelta(t, 34.7, view.PayoutSharePct, 1e-9)
+
+	implied := hitChanceView(analyzer.HitChance{Percent: "40%"})
+	assert.True(t, implied.Has)
+	assert.True(t, implied.Implied)
 
 	unpriced := hitChanceView(analyzer.HitChance{})
 	assert.False(t, unpriced.Has)

@@ -71,6 +71,12 @@ func TestHideChanceIsListed(t *testing.T) {
 		"internal/web/price_chance.go:withoutChance": "shared helper for rows that already render a chance pill beside the price",
 		"internal/web/pick.go:pickRowView":           "pick board cells already render leg-review-inline beside the price",
 		"internal/web/pick.go:buildTrayLegs":         "tray rows already render leg-review-pills beside the price",
+		"templates/partials.html:slip-panel":         "slip leg rows render leg-review-pills beside the hidden-chance price pair",
+		"templates/partials.html:research-explore":   "research cards render leg-review-pills beside the hidden-chance price pair",
+		"templates/partials.html:highlight-leg-row":  "highlight rows render leg-review-pills beside the hidden-chance price pair",
+		"templates/partials.html:slip-share-view":    "share leg rows render leg-review-pills or live pills beside the hidden-chance price pair",
+		"templates/partials.html:player-line-group":  "player prop option cards render leg-review-pills beside the hidden-chance price pair",
+		"templates/research_bet.html:content":        "bet page summary and related cards render leg-review-pills beside the hidden-chance price pair",
 	}
 	root := webModuleRoot(t)
 	seen := make(map[string]bool, len(allowed))
@@ -130,6 +136,41 @@ func TestHideChanceIsListed(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+
+	defineRE := regexp.MustCompile(`\{\{define "([^"]+)"\}\}`)
+	useRE := regexp.MustCompile(`withoutChance`)
+	err = fs.WalkDir(assets.Templates, ".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(path, ".html") {
+			return walkErr
+		}
+		data, err := assets.Templates.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		src := string(data)
+		defs := defineRE.FindAllStringSubmatchIndex(src, -1)
+		found := make(map[string]bool)
+		for _, use := range useRE.FindAllStringIndex(src, -1) {
+			block := ""
+			for _, def := range defs {
+				if def[0] <= use[0] {
+					block = src[def[2]:def[3]]
+				} else {
+					break
+				}
+			}
+			found[path+":"+block] = true
+		}
+		for site := range found {
+			seen[site] = true
+			if _, ok := allowed[site]; !ok {
+				t.Errorf("%s uses withoutChance; add it to the reasoned list or show the chance", site)
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+
 	for site, reason := range allowed {
 		assert.NotEmpty(t, reason, "HideChance site %s needs a reason", site)
 		assert.True(t, seen[site], "HideChance site %s is no longer used; remove it", site)

@@ -1959,6 +1959,7 @@ func buildTrayLegs(
 		priceChance := newPriceChanceView(leg.Odds, analyzer.HitChance{})
 		priceChance.HideChance = true
 		priceChance.PriceClass = "ui-odds"
+		priceChance.AriaLabel = priceChance.ariaLabel()
 		trayLeg := TrayLegView{
 			ID:          leg.ID,
 			Selection:   leg.Selection,
@@ -2183,9 +2184,7 @@ func pickRowView(
 	}
 	priceChance := newPriceChanceView(row.Odds, row.Report.Hit)
 	priceChance.HideChance = true
-	priceChance.AriaLabel = priceChanceAriaLabel(
-		priceChance.Price, priceChance.Chance, priceChance.Implied, true,
-	)
+	priceChance.AriaLabel = priceChance.ariaLabel()
 	priceChance.LiveKey = pickRowKeyParts(row.GameID, row.Market, row.Team, row.PlayerName, row.Side) + ":price"
 	priceChance.PriceClass = "ui-odds shrink-0"
 	view := PickRowView{

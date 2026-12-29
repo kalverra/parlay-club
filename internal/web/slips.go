@@ -228,18 +228,16 @@ type LegHighlightView struct {
 
 // ParlayHighlightView is one cleanly built 2- or 3-leg combo idea.
 type ParlayHighlightView struct {
-	Legs                 []LegHighlightView
-	Grade                ParlayGradeView
-	CombinedOdds         string
-	CombinedImplied      string
-	CombinedImpliedHuman string
-	CombinedPriceChance  PriceChanceView
-	ProfitPreview        string
-	BoostedPreview       string
-	Label                string
-	Reason               string
-	LegCount             int
-	CanAddAll            bool
+	Legs                []LegHighlightView
+	Grade               ParlayGradeView
+	CombinedOdds        string
+	CombinedPriceChance PriceChanceView
+	ProfitPreview       string
+	BoostedPreview      string
+	Label               string
+	Reason              string
+	LegCount            int
+	CanAddAll           bool
 }
 
 // SiblingSlipView is one choice in the sibling slip switcher.
@@ -331,7 +329,6 @@ type SlipView struct {
 	HasCombinedOdds       bool
 	CombinedOdds          string
 	CombinedDecimal       string
-	CombinedImplied       string
 	CombinedPriceChance   PriceChanceView
 	CombinedProfitPreview string
 	ViewerHasWager        bool
@@ -507,8 +504,6 @@ type LegView struct {
 	SideBadge          string
 	SideClass          string
 	Odds               string
-	ImpliedChance      string
-	ImpliedHuman       string
 	PriceChance        PriceChanceView
 	Hit                analyzer.HitChance
 	SplitLine          string
@@ -3215,7 +3210,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	processOutcome := h.slipProcessOutcome(ctx, slip)
 	AddDBTiming(ctx, time.Since(procStart))
 
-	combinedAmerican, combinedOdds, combinedDecimal, combinedRawDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(
+	combinedAmerican, combinedOdds, combinedDecimal, combinedRawDecimal, hasCombinedOdds := slipCombinedOdds(
 		visibleLegs,
 	)
 	combinedProfitPreview, err := h.slipProfitPreview(
@@ -3284,7 +3279,6 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		HasCombinedOdds:       hasCombinedOdds,
 		CombinedOdds:          combinedOdds,
 		CombinedDecimal:       combinedDecimal,
-		CombinedImplied:       combinedImplied,
 		CombinedPriceChance:   combinedPriceChance,
 		CombinedProfitPreview: combinedProfitPreview,
 		ViewerHasWager:        viewerHasWager,
@@ -3709,20 +3703,17 @@ func highlightsView(
 		if combinedChance.Percent == "" {
 			combinedChance = analyzer.HitChanceFromPrice(p.CombinedOdds)
 		}
-		combinedImplied := analyzer.HitChanceFromPrice(p.CombinedOdds)
 		parlays = append(parlays, ParlayHighlightView{
-			Legs:                 pLegs,
-			Grade:                parlayGradeView(p.Grade),
-			CombinedOdds:         formatOdds(p.CombinedOdds),
-			CombinedImplied:      parlay.FormatChance(combinedImplied.Prob),
-			CombinedImpliedHuman: formatImpliedHuman(combinedImplied.Prob),
-			CombinedPriceChance:  newPriceChanceView(p.CombinedOdds, combinedChance).withPriceSuffix("combined"),
-			ProfitPreview:        parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
-			BoostedPreview:       boostedPreview,
-			Label:                p.Label,
-			Reason:               p.Reason,
-			LegCount:             len(pLegs),
-			CanAddAll:            remainingSlots >= len(pLegs),
+			Legs:                pLegs,
+			Grade:               parlayGradeView(p.Grade),
+			CombinedOdds:        formatOdds(p.CombinedOdds),
+			CombinedPriceChance: newPriceChanceView(p.CombinedOdds, combinedChance).withPriceSuffix("combined"),
+			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
+			BoostedPreview:      boostedPreview,
+			Label:               p.Label,
+			Reason:              p.Reason,
+			LegCount:            len(pLegs),
+			CanAddAll:           remainingSlots >= len(pLegs),
 		})
 	}
 	return HighlightsView{
@@ -3964,15 +3955,12 @@ func legViews(
 		if legLivePairShowing(lv) {
 			priceChance = newPriceChanceView(leg.Odds, analyzer.HitChance{})
 		}
-		implied := analyzer.HitChanceFromPrice(leg.Odds)
 		view := LegView{
 			ID:                 leg.ID,
 			Selection:          leg.Selection,
 			SideBadge:          sideBadge,
 			SideClass:          sideClass,
 			Odds:               formatOdds(leg.Odds),
-			ImpliedChance:      parlay.FormatChance(implied.Prob),
-			ImpliedHuman:       formatImpliedHuman(implied.Prob),
 			PriceChance:        priceChance,
 			Hit:                hit,
 			SplitLine:          splitLines[leg.ID],
@@ -4214,11 +4202,11 @@ func (h *slipHandlers) slipProfitPreview(
 }
 
 // slipCombinedOdds computes the combined American odds, formatted decimal
-// multiplier, raw decimal multiplier, and implied probability string over
-// priced counting (non-void, non-push) legs.
+// multiplier, and raw decimal multiplier over priced counting (non-void,
+// non-push) legs.
 func slipCombinedOdds(
 	legs []db.Leg,
-) (american int, odds, decimal string, rawDecimal float64, implied string, ok bool) {
+) (american int, odds, decimal string, rawDecimal float64, ok bool) {
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
 	for _, leg := range legs {
 		if !leg.Result.Counts() {
@@ -4234,18 +4222,17 @@ func slipCombinedOdds(
 		})
 	}
 	if len(combinedLegs) == 0 {
-		return 0, "", "", 0, "", false
+		return 0, "", "", 0, false
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
 	american = parlay.DecimalToAmerican(combined)
 	if combined <= 1 || american == 0 {
-		return 0, "", "", 0, "", false
+		return 0, "", "", 0, false
 	}
 	return american,
 		formatOdds(american),
 		fmt.Sprintf("%.2fx", combined),
 		combined,
-		parlay.FormatChance(analyzer.HitChanceFromPrice(american).Prob),
 		true
 }
 
