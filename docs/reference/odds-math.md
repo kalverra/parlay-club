@@ -2,8 +2,11 @@
 id: odds-math
 title: Odds math
 type: reference
-summary: Formulas in internal/parlay for odds, implied probability, de-vigging, payouts, units, and injury protection, plus internal/progress for live progress and hit probability.
-tags: [odds, parlay, math, payout, units, injury-protection, reference-price, implied-probability, devig, power-devig, live-progress, hit-probability]
+summary: Formulas in internal/parlay for odds, implied probability, de-vigging, payouts, units, and protection, internal/progress for live progress and hit chance, and internal/bankroll for balance, sizing, and limits.
+tags: [odds, parlay, math, payout, units, injury-protection, reference-price, implied-probability, devig, power-devig, live-progress, hit-probability, bankroll, kelly, horizon-pacing, soft-limits]
+budget:
+  max_lines: 700
+  reason: Single reference covering odds, implied probability, de-vigging, protection, live progress, and bankroll reconciliation, sizing, and soft limits in one place.
 ---
 
 # Odds math
@@ -508,6 +511,119 @@ probability snapshots without touching the database:
 - **Per-leg sparklines (`BuildLegSparkline`):** Maps points linearly in time across `[2, 54]` and `0–100%` probability
   across `[2, 16]` inside `viewBox="0 0 56 18"` as a clamped monotone cubic `<path>` `d` string, with `BaseY` at
   `PreGameProb`.
+
+## Bankroll math
+
+`internal/bankroll` holds deterministic bankroll math and a thin `Service` that reads `db.Store` for one signed-in user.
+`math.go` reconciles balances, `sizing.go` suggests stakes, and `limits.go` evaluates soft limits. Nothing in the
+package blocks a pick or wager.
+
+### Balance reconciliation
+
+Only wagers tracked since `bankroll_settings.tracked_since` affect the bankroll: a wager counts when its `created_at` is
+non-empty and at or after `tracked_since`. Editing an old wager preserves its original `created_at`, so pre-tracking
+history never slips into current balances or limit windows.
+
+| Term             | Formula                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------- |
+| `ManualTotal`    | `SUM(bankroll_entries.amount)` (`deposit > 0`, `withdrawal < 0`, `adjustment != 0`)                            |
+| `SettledWagerPL` | `SUM(parlay.WagerPL(personalResult, stake, decimal, boostPct, feePct))` over tracked wagers on `GRADED` slips |
+| `InPlay`         | `SUM(parlay.TotalOutlay(stake, feePct))` over tracked wagers on `OPEN` or `LOCKED` slips                       |
+| `TotalBalance`   | `ManualTotal + SettledWagerPL`                                                                                 |
+| `Available`      | `TotalBalance - InPlay`                                                                                        |
+
+`personalResult` is `slips.result` on Co-Op slips. On Versus slips it comes from the user's own legs: any `LOST` leg
+loses, all counting legs `WON` wins, all `PUSH`/`VOID` legs pushes, and zero legs or pending legs are ignored. A direct
+balance edit inserts one `adjustment` entry for `round((targetAvailable - currentAvailable) × 100) / 100` when
+`|delta| >= 0.005`, defaulting the note to `"Balance edit"`.
+
+### Kelly-inspired variance scaling
+
+`SuggestKelly` shrinks the player's base unit smoothly as the hit chance falls, without assuming mispricing or
+suggesting `$0` on a normal vigged parlay.
+
+```text
+baseUnit = available × baseUnitPct / 100
+p        = fairProb when in (0, 1), else DecimalImpliedProb(decimalOdds)
+qOverP   = (1 - p) / p
+scale    = clamp(1 / sqrt(max(qOverP, 1)), 0.15, 1.0)
+if boostPct > 0:
+  scale  = min(scale × (1 + min(boostPct, 100) / 250), 1.25)
+amount   = roundFriendly(min(baseUnit × scale, available))
+units    = amount / baseUnit
+```
+
+`roundFriendly` rounds to `$0.50` below `$5`, `$1` from `$5` through `$50`, and `$5` above `$50`. With a positive
+available balance it is at least `min($1, available)` and never exceeds `available`; a non-positive available balance
+returns `0`.
+
+On a `$200` balance at the default `5%` base unit (`$10`), fallback implied probability gives:
+
+| Odds            | Hit chance | Stake   | Units   |
+| --------------- | ---------- | ------- | ------- |
+| `-110`          | `52.4%`    | `$10`   | `1.0u`  |
+| `+264` (2 legs) | `27.5%`    | `$6`    | `0.6u`  |
+| `+600` (3 legs) | `14.3%`    | `$4`    | `0.4u`  |
+| `+1200` (4 legs) | `7.7%`    | `$3`    | `0.3u`  |
+| `+4500` (6 legs) | `2.2%`    | `$1.50` | `0.15u` |
+| `+264` + `50%` boost | `27.5%` | `$7`   | `0.7u`  |
+
+### Horizon pacing
+
+`SuggestHorizon` spreads available bankroll over remaining weeks and bets:
+
+```text
+weeksLeft:
+  week   = 1
+  month  = clamp(ceil(daysRemainingInETMonth / 7), 1, 5)
+  season = regular:    max(18 - weekNum + 1, 1)
+           postseason: max(4 - weekNum + 1, 1)
+           empty or other season type: 18
+remainingBets = max((weeksLeft - 1) × betsPerWeek + max(betsPerWeek - betsPlacedThisWeek, 1), 1)
+weeklyBudget  = available / weeksLeft
+amount        = roundFriendly(min(available / remainingBets, available), available)
+```
+
+The season horizon uses the latest known NFL week. Its headline reads like `"$10/bet · $20/wk to last 10 wks"`.
+
+### Soft spend and loss limits
+
+Limits are soft: `EvaluateLimit` returns `ok` below 80%, `near` from 80% through 100%, and `over` above 100%, plus
+friendly heads-up copy. Callers never reject a save.
+
+| Period   | Window in `America/New_York`                                                                                       |
+| -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `week`   | NFL game week: Tuesday 00:00 ET through the next Tuesday 00:00 ET                                                 |
+| `month`  | ET calendar month                                                                                                 |
+| `season` | March 1 ET of the latest known `weeks.season` through March 1 ET of the next year; ET calendar year when no weeks |
+
+Usage comes from tracked wagers created inside the window, optionally excluding one slip when previewing an edit:
+
+```text
+spend     = SUM(TotalOutlay(stake, feePct))
+loss      = max(0, -SUM(settled WagerPL) + SUM(in-play TotalOutlay))
+projected = usage + candidateOutlay
+```
+
+### `internal/bankroll` API
+
+| Function / method                                                                    | Returns                                                                      |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `ComputeBalance(wagers, entries, trackedSince) Balance`                              | `ManualTotal`, `SettledWagerPL`, `InPlay`, `TotalBalance`, and `Available`.  |
+| `PersonalResult(wager) (parlay.Result, bool)`                                        | Co-Op slip result or Versus result from the user's own legs; ignored when false. |
+| `IsTracked(wager, trackedSince) bool`                                                | True when `CreatedAt` is non-zero and at or after `trackedSince`.            |
+| `RoundFriendly(amount, available) float64`                                           | Friendly stake increment floored at `min($1, available)` and capped at `available`. |
+| `FormatDollars(amount) string`                                                       | Signed compact dollar string (`"$10"`, `"-$12"`, `"$26.40"`), or `""`.       |
+| `SuggestKelly(KellyInput) Suggestion`                                                | Scaled stake, units, scale, and display label.                               |
+| `SuggestHorizon(HorizonInput) Suggestion`                                            | Paced per-bet stake, weekly budget, weeks left, remaining bets, and label.   |
+| `HorizonWeeksLeft(period, now, weeks) int`                                           | Weeks in the current week, ET month, or latest NFL season.                   |
+| `EvaluateLimit(settings, usage, candidateOutlay) LimitState`                         | `ok`/`near`/`over` status, projection, remaining headroom, and friendly copy. |
+| `ComputeLimitUsage(wagers, kind, start, end, trackedSince, excludeSlipID) float64`   | Spend or floored loss usage in a window.                                     |
+| `LimitWindow(period, now, weeks) (time.Time, time.Time)`                             | Half-open ET window; `WeekWindow`, `MonthWindow`, and `SeasonWindow` expose the pieces. |
+| `(*Service).Summary(ctx, userID, now) (Summary, error)`                              | Loaded settings, entries, wagers, and reconciled balance.                    |
+| `(*Service).SetBalance(ctx, userID, target, note, now) (db.BankrollEntry, bool, error)` | Adjustment entry for the signed delta, and whether one was needed.        |
+| `(*Service).Suggest(summary, decimalOdds, fairProb, boostPct) Suggestion`            | Suggestion from the saved sizing mode and available balance.                 |
+| `(*Service).LimitState(summary, candidateOutlay, excludeSlipID) LimitState`          | Soft limit evaluation using current window usage.                            |
 
 ## Where it shows up
 

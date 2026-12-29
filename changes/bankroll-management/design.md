@@ -340,7 +340,7 @@ and `tracked_since` cutoffs rely on thorough unit and store tests)
   cross-group user wager queries (`UserWagersForBankroll` with slip mode/status/result and the user's own legs for
   Versus slips), with store tests in `internal/db/bankroll_test.go` covering migration, ownership scoping, and
   timestamp preservation. Update `docs/reference/schema.md`.
-- [ ] Build `internal/bankroll` (`math.go`, `sizing.go`, `limits.go`, `service.go`) for balance reconciliation
+- [x] Build `internal/bankroll` (`math.go`, `sizing.go`, `limits.go`, `service.go`) for balance reconciliation
   (deposits, withdrawals, balance adjustments, Co-Op/Versus settled P/L, in-play outlay, `tracked_since` cutoff),
   Kelly-inspired variance scaling, week/month/season horizon pacing, and soft ET spend/loss limit evaluation, with
   table-driven tests in `internal/bankroll/bankroll_test.go`. Update `docs/reference/odds-math.md`.
