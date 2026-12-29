@@ -307,7 +307,7 @@ verified by web integration tests and docs lint)
       `web/templates/research.html` / `partials.html`) when the target slip is empty or no slip exists yet, and add
       `POST /slips/draft/legs/batch` (`internal/web/slips.go`) to lazily create or reuse a solo Draft slip and fill its
       legs for tweaking, with Build screen and Draft batch-add integration tests.
-- [ ] Update `docs/concepts/analyzer.md`, `docs/concepts/slips.md`, and `docs/reference/routes.md` to document Starter
+- [x] Update `docs/concepts/analyzer.md`, `docs/concepts/slips.md`, and `docs/reference/routes.md` to document Starter
       Bases and `POST /slips/draft/legs/batch`, add **Starter base** to `GLOSSARY.md`, and verify with
       `good-vibes docs lint`.
 

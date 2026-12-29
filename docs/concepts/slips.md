@@ -2,12 +2,12 @@
 id: slips
 title: Slips
 type: concept
-summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
-tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
+summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Starter Bases, highlights, the pick board, votes, wagers, and editing rules.
+tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, starter-bases, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 840
+  max_lines: 860
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, the post-commit live and push seams, and the profit-boost goal bar and wager prefill in one concept doc.
+  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, Starter Bases, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, the post-commit live and push seams, and the profit-boost goal bar and wager prefill in one concept doc.
 ---
 
 # Slips
@@ -17,9 +17,9 @@ budget:
 ```mermaid
 flowchart LR
   Week["Week & Slate Scope"] --> Hub["Slip Hub (GET /slips/{id})"]
-  Hub -->|"Pick step + Open slots"| Highlights["Cleanest Builds / Best Fits"]
+  Hub -->|"Pick step + Open slots"| Highlights["Starter Bases / Best Fits"]
   Hub -->|"Primary action"| Pick["Pick Board (/slips/{id}/pick)"]
-  Pick -->|"Game card + detail"| GameHighlights["Cleanest Builds / Best Fits in This Game"]
+  Pick -->|"Game card + detail"| GameHighlights["Starter Bases / Best Fits in This Game"]
   Highlights -->|"+ Add / Batch"| Hub
   GameHighlights -->|"+ Add / Batch"| Pick
   Pick -->|"All legs picked"| Lock["Finalize -> Export & Placed -> Grade"]
@@ -59,17 +59,25 @@ the page keeps its "Record Book" title). The hub stays one column at every width
 sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
-When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the ticket card using
-cached SQLite odds (`analyzer.LoadBoardSignals`, `board.SelectHighlights`, zero external API calls) for up to 3 legs and
-2 clean combos in Auto mode (cross-game on multi-game slates). Once any leg is on the slip in Auto, it retitles to
+When the slip is editable in `pick`, `#slip-highlights` lazy-loads below the ticket card from
+`GET /slips/{id}/highlights` using cached SQLite odds with zero external API calls. An empty slip (the viewer has no
+legs) with 2+ open slots shows **Starter Bases**: up to 4 named starting parlays (`Clean Lines`, `Price Shopper`,
+`Game-Script Stack`, `All-Day Sweat`, `Honest Longshot`) built by `board.BuildStarterBases`/`Loader.LoadStarterBases`.
+Each card shows its style, tagline, Parlay grade, combined Hit chance and odds, `$10 profits $X` (or boosted preview),
+optional pacing line, compact leg list with individual chances, and an optional SGP-tax note. **Load base** batch-adds
+its legs to the viewer's open slots via `POST /slips/{id}/legs/batch`, never touching teammate picks; Co-Op open-slot
+caps, Versus per-leg and ticket Hit chance rules, and an active **Boost goal** constrain length and eligibility (a
+1-slot empty slip falls back to clean single legs). Once the viewer has legs, the strip becomes
 **"Best fits for this slip"**, scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates,
 cross-game legs rank ahead of same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle
-(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via
-`GET /slips/{id}/highlights?risk=&legs=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a
-target leg count (2–6) calls `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on
-the slip, adding only the missing legs via `POST /slips/{id}/legs/batch`; combo cards show one combined price with its
-Hit chance (`implied` only as a fallback) and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty,
-non-default risk modes or target leg counts show an empty-mode note, and the strip hides once picking finishes.
+(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on Best Fits and the legacy empty-slip
+strip via `GET /slips/{id}/highlights?risk=&legs=` (see
+[Starter Bases and highlights](analyzer.md#starter-bases-and-highlights)): an explicit `risk` or `legs` query on an
+empty slip keeps the legacy Cleanest builds strip, and choosing a target leg count (2–6) calls `board.OptimizeParlays`
+to build or complete 2–6 leg combos even when legs are already on the slip, adding only the missing legs via
+`POST /slips/{id}/legs/batch`; combo cards show one combined price with its Hit chance (`implied` only as a fallback)
+and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty, non-default risk modes or target leg counts
+show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -155,7 +163,9 @@ push notifications and stay hidden from reminders, Live, Record Book, recent sli
 redirects to the pick board). From the tray, **Save & lock** or **Save open** (`POST /slips/{id}/commit`) promotes the
 draft into a real `OPEN` or `LOCKED` Single-Player slip whose `legs_per_member` and custom `slip_games` scope are
 inferred from its legs; **Clear draft** or **Discard** (`POST /slips/{id}/discard`) deletes it, and `PruneSettledWeeks`
-cleans up abandoned past-week drafts.
+cleans up abandoned past-week drafts. The Build screen's Starter Bases can also start or fill a draft in one batch via
+`POST /slips/draft/legs/batch`, which lazily creates or reuses the same `(group_id, week_id, user_id)` Draft and adds
+the submitted legs within the 20-leg cap.
 
 A member can create either a one-off slip or a recurring schedule at `/slips/new` (with optional `?week=`, `?mode=`, and
 `?slate_scope=` or `?scope=`). `GET /slips/new` queries `Store.UpcomingWeeks` (`kickoff_utc > now`, soonest first) and
@@ -385,17 +395,24 @@ matchup, venue, kickoff, spread, total, moneyline, Price tag count badges (`Good
 unpicked gradable legs, and either "Explore N props" or "No props yet", and the open game is highlighted. Cards are
 links: a plain `href` to the full page and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
 
+On an editable slip where the viewer has no legs, 2+ open slots remain, and no search or kickoff-window filter is
+active, the slate shows a **Starter Bases** shelf (`#pick-slate-bases`) above the search box and game cards.
+**Load base** posts to `POST /slips/{id}/legs/batch` with `from=board`, swaps `#pick-body`, and triggers `tray-updated`
+and `slip-updated` so the dock and tray show the loaded picks ready to swap or remove.
+
 A card opens the detail: a pinned header with paired matchup logos, the matchup, kickoff, venue, a Research link, an
-"All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is OPEN
-with open slots on the All view (no category filter)—sits **"Cleanest builds in this game"** (up to 3 `Good Price` legs
-and 1 clean same-game combo with one-tap `+ Add`), or **"Best fits for this slip"** when the slip already has legs: the
-same 24-candidate Value prefilter, each candidate linted against every leg on the slip, with Red-adding picks dropped,
-Green-adding picks lifted, and the rest ranked by Value score (omitted on narrowed category tabs). Legs already picked
-never appear, and the open slip's legs come from every member, not just the viewer. The same
-**Safe / Balanced / Longshot** toggle swaps the game highlights strip via `GET /slips/{id}/highlights?risk=&game=` (see
-[Cleanest builds](analyzer.md#cleanest-builds-highlights)). Then comes the **Group by** switcher (Category default,
-Player, Grade) and sort chips. The header and chips stay below the top bar while rows scroll sideways on a phone with no
-visible scrollbar.
+"All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is
+editable, the viewer has open slots, and the detail sits on the All view (no category filter)—sits the single-game
+**Starter Bases** shelf on an empty slip (viewer has no legs and 2+ open slots; up to 2 same-game styles, including
+Game-Script Stack when a Green stack exists), or **"Cleanest builds in this game"** / **"Best fits for this slip"**
+otherwise: legacy Cleanest builds shows up to 3 `Good Price` legs and 1 clean same-game combo with one-tap `+ Add`,
+while Best fits uses the 24-candidate Value prefilter, linting each candidate against every leg on the slip, dropping
+Red-adding picks and lifting Green-adding picks (omitted on narrowed category tabs). Legs already picked never appear,
+and the open slip's legs come from every member, not just the viewer. A full-slate Boost goal keeps the legacy strip.
+The same **Safe / Balanced / Longshot** toggle swaps the legacy game highlights strip via
+`GET /slips/{id}/highlights?risk=&game=` (see [Starter Bases and highlights](analyzer.md#starter-bases-and-highlights)).
+Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below
+the top bar while rows scroll sideways on a phone with no visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, Kicking, and
 Defense. Team totals fold into Lines; a chip appears only when it has rows or is active, and its badge counts its rows.
@@ -413,8 +430,8 @@ sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game
   (omitting empty buckets) sorted by score so Over and Under can land in different tiers.
 
 Sections start collapsed when search is empty and open automatically when searching; `app.js` preserves open section
-keys across HTMX swaps and resets them when the game changes. Every gradable option (and each `"Cleanest builds"` /
-`"Best fits"` highlight row) carries the two [review pills](analyzer.md#what-the-slip-panel-shows) with their receipts
+keys across HTMX swaps and resets them when the game changes. Every gradable option (and each legacy `"Cleanest builds"`
+/ `"Best fits"` highlight row) carries the two [review pills](analyzer.md#what-the-slip-panel-shows) with their receipts
 and a compact `"Research ▾"` `<details>` disclosure outside the pick button and form, powered by `board.ScoreRows` and
 `analyzer.GradeLeg` over cached SQLite signals with zero external API calls. Opening the disclosure lazy-loads
 `GET /research/bet/preview` on first tap (with a full-width preview panel on phone screens and a link to
@@ -542,11 +559,16 @@ plus Tier 2 sheets:
   linter flags, and one-tap add/remove via HTMX out-of-band swaps.
 - **Best Fits (default view):** `research.BuildBestFits` ranks cached candidates against the active slip (cross-game
   first, strict Positive expected value (+EV) first when EV is at least 0.5% against a sharp, consensus, or two-way fair
-  reference, and honest low-vig plus stats otherwise). Above the cards sits **Auto-Finish Slip** (using the optimizer
-  for Safe, Balanced, or Longshot modes, 2–6 legs, and one-tap batch add). Cards carry compact CSS/SVG proofs (price
-  spectrum, L5 vs. line, FFOpportunity, opponent EPA rank, vacated usage, and prefiltered review impact delta), a shared
-  term-tip legend strip (see [Docs hub](docs-hub.md#inline-term-explainers)), and filter chips (All, +EV Only, Stats
-  Edge, Game Lines, Props).
+  reference, and honest low-vig plus stats otherwise). When the target slip is empty (viewer has no legs and 2+ open
+  slots) or a solo viewer has no slip yet, **Starter Bases** sits at the top of `research-explore` above the cards,
+  replacing the empty-slip Auto-Finish bar; **Load base** or **Start draft with base** batch-adds the picks
+  (`POST /slips/{id}/legs/batch` or `POST /slips/draft/legs/batch` with `from=build`) and updates `#build-workbench` for
+  immediate tweaks. The shelf follows the target slip's game scope, Co-Op remaining slots, Versus per-leg/ticket Hit
+  chance bounds, and viewer-visible legs. Once the target slip has legs, **Auto-Finish Slip** sits above the cards
+  (using the optimizer for Safe, Balanced, or Longshot modes, 2–6 legs, and one-tap batch add). Cards carry compact
+  CSS/SVG proofs (price spectrum, L5 vs. line, FFOpportunity, opponent EPA rank, vacated usage, and prefiltered review
+  impact delta), a shared term-tip legend strip (see [Docs hub](docs-hub.md#inline-term-explainers)), and filter chips
+  (All, +EV Only, Stats Edge, Game Lines, Props).
 - **Game Scripts:** `research.ClassifyGameScripts` labels each upcoming game (Shootout, Wind Under, Clock Drain, Vacated
   Usage, or Matchup Spot), promotes one conflict-free **Top single leg**, and tucks any Green-lint correlated pair
   behind a collapsed "Same-game stack — SGP tax applies" disclosure with an SGP-tax disclaimer and term-tip pop-up.

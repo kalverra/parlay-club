@@ -5,7 +5,7 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
-  max_lines: 900
+  max_lines: 910
   reason: Single reference table covering every HTTP route, bankroll endpoints, Record Book fragment part, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
@@ -111,7 +111,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /live/events`        | Single continuous SSE stream (`ServeMany`) across all active/upcoming slips and weeks for the user |
 | `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
-| `GET /build`              | Build tab (Slip Builder): Draft-first workbench, Best Fits, Game Scripts, and Explore            |
+| `GET /build`              | Build tab (Slip Builder): Draft-first workbench, Starter Bases for empty targets, Best Fits, Game Scripts, and Explore |
 | `GET /build/workbench`    | `#build-workbench` partial for live HTMX refreshes and slip switching                            |
 | `GET /research`           | Alias for `GET /build` preserving existing bookmarks, filters, and targeted sheets               |
 | `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`)                   |
@@ -218,6 +218,7 @@ slip outside every group is 404.
 | ------------------------------------------ | --------------------------------------------------------------- | -------------------- |
 | `GET /slips/draft`                         | Lazily find or create a solo group's `DRAFT` slip for a week    | Optional `?week=` and `?boost_open=1`; 303 to `/slips/{draftID}/pick` (forwarding `?boost_open=1` when set; `/slips/new` for multiplayer groups / no upcoming week). |
 | `POST /slips/draft/legs`                   | Add a leg to a solo group's draft (creating it if needed)       | Accepts leg form fields, optional `return`, and `open=1`; `HX-Redirect` or 303 to `/slips/{draftID}/pick` (or `return` when adding to an existing draft). |
+| `POST /slips/draft/legs/batch`             | Atomically add a batch of legs to a solo group's draft (creating or reusing it) | Indexed `legs[0][...]` fields, optional `from`, `return`, `open=1`, and `oob`; solo groups only (422 otherwise), every leg must share one upcoming week (422/404 otherwise), lazily creates or reuses the `(group_id, week_id, user_id)` Draft, skips duplicate selections, and enforces the 20-leg draft cap. `from=build` with HTMX returns `build-workbench` with `Hx-Trigger: build-updated, slip-updated` (OOB by default unless `oob=0`); otherwise `HX-Redirect` or 303 to `/slips/{draftID}/pick`, `/build?slip_id={draftID}` for `from=build`, or `return` when reusing an existing draft without `open=1`. |
 | `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page, carries `data-trail-skip`. |
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
 | `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`); accepts `slip_mode` (`coop`/`versus`) and Versus rule fields (`chance_rule`, `chance_min_pct`, `chance_max_pct`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
@@ -228,7 +229,7 @@ slip outside every group is 404.
 | `POST /slips/{id}/rename`                  | Rename a slip at any status (`name`)                            | Updated Manage slip page; 422 on blank or duplicate name. |
 | `POST /slips/{id}/settings`                | Update `legs_per_member`, `member_id`, `slate_scope`, and `game_id` on an `OPEN` slip (`ack_recurring=1` on active recurring group slips) | Updated Manage slip page (calls `reminders.Sync` when scope changes); 422 on validation or rule errors. |
 | `POST /slips/{id}/delete`                  | Hard-delete a slip (`confirm_name` required for `TierHigh`)     | `HX-Redirect` or 303 to `/groups/{groupID}/week`; 422 on confirmation mismatch. |
-| `GET /slips/{id}/pick`                     | Focused pick board: the game slate, the open game's picks, and the dock | Full page; no bottom bar. |
+| `GET /slips/{id}/pick`                     | Focused pick board: the Starter Bases shelf (empty slip), game slate, open game's picks, and the dock | Full page; no bottom bar. |
 | `GET /slips/{id}/pick/results`             | `#pick-body` for a search, window, or game change                | Optional `?q=`, `?group=`, `?cat=`, `?win=`, `?sort=`, and `?game=`; `#pick-body` partial. |
 | `GET /slips/{id}/pick/detail`              | `#pick-detail` for a group, category, or sort change             | Optional `?q=`, `?group=`, `?cat=`, `?sort=`, `?win=`, and `?game=`; `#pick-detail` partial, or the "Pick a game" placeholder without an open game. |
 | `POST /slips/{id}/pick/refresh`            | Force a pick-time odds refresh on an `OPEN` slip                 | Optional `game`, `q`, `group`, `cat`, `win`, `sort`; `#pick-body` partial (2m cooldown). Returns 422 when the slip is not `OPEN`. |
@@ -236,7 +237,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
-| `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an editable (`OPEN` or `DRAFT`) slip in `pick` | Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), `&game=` (game-scoped `#pick-detail` strip), and boost goal params (`bb`, `bp`, `bt`, `bl`, `bo`, `blo`, `bg`); `highlights-strip` partial (`outerHTML` swap preserves `?risk=`, `&legs=`, and boost params on `board-updated`, empty body when non-editable/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches without a boost, empty-mode note when a non-default mode, target leg count, or active **Boost goal** has no matches). |
+| `GET /slips/{id}/highlights`               | Lazy-loaded Starter Bases / Good Price / Best fits strip for an editable (`OPEN` or `DRAFT`) slip in `pick` | On the hub, an empty slip with no viewer legs, 2+ open slots, and no explicit `risk`/`legs` query (even with an active **Boost goal**) returns `starter-bases-shelf` (up to 4; Co-Op open-slot cap, Versus per-leg/ticket bounds, and Boost rules applied); `&game=` returns a single-game shelf (up to 2 same-game bases) on an empty slip unless a full-slate Boost goal is active. A 1-slot empty slip, explicit `risk`/`legs` query (without an active Boost), or full-slate Boost on game detail keeps the legacy strip. Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), `&game=` (game-scoped `#pick-detail` strip), and boost goal params (`bb`, `bp`, `bt`, `bl`, `bo`, `blo`, `bg`); `highlights-strip` partial (`outerHTML` swap preserves `?risk=`, `&legs=`, and boost params on `board-updated`, empty body when non-editable/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches without a boost, empty-mode note when a non-default mode, target leg count, or active **Boost goal** has no matches). |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip or a viewer's complete pre-kickoff Versus entry | Export partial scoped to the viewer on Versus slips (with injury-protection callout when eligible props are present). Embedded inside `#slip-panel` on pre-kickoff `LOCKED` slips (`Inline: true`, no `slip-updated` trigger) and Versus lobbies; refreshes on `slip-updated` in Live's secondary drawer. |
@@ -352,17 +353,19 @@ and graded slips, with links to each sibling slip and their status summaries (`(
 `GET /slips/{id}/pick` is the hub's pick action. It filters the week's games for the slip via
 `slips.FilterGamesForSlip`, so games outside the slip's scope or `slip_games` are omitted from the slate, window chips,
 and detail drilldowns. It reads the filtered games, one `OddsForWeek` read, the week's rosters, and the viewer's legs,
-then hands them to `internal/board`. Category and Player modes build rows with `board.BuildDualBookWithAlts`, which adds
-a tucked alt drawer per player (exact-line DK ∩ FD rungs and 2+/3+ TDs; rungs post `is_alt=1`, and
-`GET /slips/{id}/pick/swap` reads `is_alt` too). Grade mode stays on `board.BuildDualBook`. See
-[Slips](../concepts/slips.md) for the binding rules. `board.BuildDualBook` filters to selections quoted by both
-DraftKings and FanDuel, folds one row per selection using the viewer's home book (`draftkings` or `fanduel`, or FanDuel
-when unset) with no median line averaging, and drops games that have kicked off. `board.Slates` turns the same rows into
-one card per upcoming game for the slate, `board.StartedCount` counts the games that already kicked off for the empty
-state, and `board.Detail` shapes the open game's header, tabs, and the active tab's lines or player cards. A card is
-marked unloaded when its game has lines but no prop rows. The handler sets `Page.Wide`, so the header and main use
-`max-w-6xl`, and sets `data-live-url` for `OPEN` and `LOCKED` slips so the page opens one stream, omitting it for
-`GRADED` slips.
+then hands them to `internal/board`. On an editable slip where the viewer has no legs, 2+ open slots remain, and no
+search or window filter is active, the slate leads with `#pick-slate-bases` (`starter-bases-shelf`); Load base posts to
+`POST /slips/{id}/legs/batch` with `from=board` and swaps `#pick-body` with `Hx-Trigger: tray-updated, slip-updated`.
+Category and Player modes build rows with `board.BuildDualBookWithAlts`, which adds a tucked alt drawer per player
+(exact-line DK ∩ FD rungs and 2+/3+ TDs; rungs post `is_alt=1`, and `GET /slips/{id}/pick/swap` reads `is_alt` too).
+Grade mode stays on `board.BuildDualBook`. See [Slips](../concepts/slips.md) for the binding rules.
+`board.BuildDualBook` filters to selections quoted by both DraftKings and FanDuel, folds one row per selection using the
+viewer's home book (`draftkings` or `fanduel`, or FanDuel when unset) with no median line averaging, and drops games
+that have kicked off. `board.Slates` turns the same rows into one card per upcoming game for the slate,
+`board.StartedCount` counts the games that already kicked off for the empty state, and `board.Detail` shapes the open
+game's header, tabs, and the active tab's lines or player cards. A card is marked unloaded when its game has lines but
+no prop rows. The handler sets `Page.Wide`, so the header and main use `max-w-6xl`, and sets `data-live-url` for `OPEN`
+and `LOCKED` slips so the page opens one stream, omitting it for `GRADED` slips.
 
 The board's query contract:
 
@@ -394,25 +397,27 @@ URL built from the resolved query, so a search writes `q` into the address bar. 
 `GET /slips/{id}/pick/slate` on `board-updated`, so the cards follow a prop sync without touching the open detail.
 
 Inside the open game, the detail has a pinned header with the back link, matchup, kickoff, venue, a Research link, and a
-horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is `OPEN`, the viewer has open
-slots, and `cat` is empty (`All`)—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and 1 same-game
-`Good Price` combo; omitted on narrowed category tabs), followed by the `Group by` switcher (`Category` default,
-`Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`, `Line`, `Matchup`). Category, `Group by`, and
-sort chips swap `#pick-detail` and push the full page URL, leaving the slate and its scroll alone. `#pick-detail`
-re-fetches itself on `board-updated`, and a `#pick-detail` swap out-of-band syncs the single hidden `#pick-state` block
-inside the slate's search form (every filter field except `q`, which stays in `#pick-q` with `hx-preserve`). Pick forms
-and refresh buttons use `hx-include="#pick-state, #pick-q"`; the in-game search form uses `hx-include="#pick-state"`
-alone because it sends its own `q`. The "All games" back link drops `game`, `group`, `cat`, `tf`, and `sort`, keeps `q`,
-`win`, and `eligible`, and swaps `#pick-body`.
+horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is editable, the viewer has open
+slots, and `cat` is empty (`All`)—sits the single-game `starter-bases-shelf` on an empty slip (viewer has no legs, 2+
+open slots; up to 2 same-game bases), or the legacy **Cleanest builds** / **Best fits for this slip** strip otherwise
+(up to 3 `Good Price` legs and 1 same-game `Good Price` combo; omitted on narrowed category tabs). A full-slate Boost
+goal keeps the legacy strip. The `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`,
+`Grade`, `Player`, `Odds`, `Line`, `Matchup`) follow. Category, `Group by`, and sort chips swap `#pick-detail` and push
+the full page URL, leaving the slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a
+`#pick-detail` swap out-of-band syncs the single hidden `#pick-state` block inside the slate's search form (every filter
+field except `q`, which stays in `#pick-q` with `hx-preserve`). Pick forms and refresh buttons use
+`hx-include="#pick-state, #pick-q"`; the in-game search form uses `hx-include="#pick-state"` alone because it sends its
+own `q`. The "All games" back link drops `game`, `group`, `cat`, `tf`, and `sort`, keeps `q`, `win`, and `eligible`, and
+swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
 `Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; collapsed when
 `q == ""` and expanded when `q != ""`). Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header
 above compact `Over`/`Under` buttons. `board.ScoreRows` scores every gradable row from cached SQLite signals (even at
-`remainingSlots == 0`) so options and `"Top plays in this game"` highlight rows render sibling Price tag `<details>`
-popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, outside the pick `<form>`) that lazy-loads
-`GET /research/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when
+`remainingSlots == 0`) so options and highlight rows (Starter Bases or legacy game highlights) render sibling Price tag
+`<details>` popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, outside the pick `<form>`) that
+lazy-loads `GET /research/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when
 `ResearchPreviewURL` is empty). Without an open game the route renders the "Pick a game" placeholder, not the slate.
 
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
@@ -497,8 +502,13 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 
 `GET /build` (and `GET /research`) renders the Slip Builder shell (`#build-workbench` bound to `?slip_id=`, an active
 open slip, or a Draft slip via `FindOrCreateDraftSlip`; `?draft=1` forces a Draft) alongside the active view
-(`view=fits` default, `scripts`, or `explore`) and targeted sheet. Requested with `Hx-Request` and a `player_id` or
-`game_id`, it renders the matching sheet partial. Zero paid API calls run on load, view switch, search, filter, or sort.
+(`view=fits` default, `scripts`, or `explore`) and targeted sheet. When the target slip is empty (viewer has no legs and
+2+ open slots) or a solo viewer has no slip yet, `#research-explore` renders `#build-starter-bases`
+(`starter-bases-shelf`) above the active view and replaces the empty-slip Auto-Finish bar; Load base / Start draft with
+base posts to `POST /slips/{id}/legs/batch` or `POST /slips/draft/legs/batch` with `from=build` and refreshes
+`#build-workbench`. Explicit non-balanced `risk` or `legs` on an empty target keeps the legacy Auto-Finish path.
+Requested with `Hx-Request` and a `player_id` or `game_id`, it renders the matching sheet partial. Zero paid API calls
+run on load, view switch, search, filter, or sort.
 
 | Parameter | Meaning |
 | --------- | ------- |
