@@ -106,7 +106,7 @@ Risk: medium (wrong live numbers would show on three pages, but the parity test 
 
 - [x] Add `progress.Week` with per-game fair references and a benchmark. Move the slip page, group overview, and Live to
       it with the page half of the parity test, then delete `EvaluateSlipFromGames` and `FairProbsFromReview`.
-- [ ] Show only the viewer's own ticket for a Versus slip on This week, with tests for a member, a member with no legs,
+- [x] Show only the viewer's own ticket for a Versus slip on This week, with tests for a member, a member with no legs,
       and a non-member. Update the spotlight text in `docs/concepts/groups.md`.
 
 ### Phase 2: One evaluator for snapshots

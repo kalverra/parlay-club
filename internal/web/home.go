@@ -205,7 +205,11 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		placedCount, progressSummary := slipProgressSummary(
 			displayMode, ws.Members, ws.LegCount, ws.Slip.LegsPerMember,
 		)
-		slipEval := weekEval.Evaluate(ws.Visible)
+		evalLegs := ws.Visible
+		if ws.Slip.Mode.IsVersus() {
+			evalLegs = legsForUser(ws.Visible, in.ViewerID)
+		}
+		slipEval := weekEval.Evaluate(evalLegs)
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
 		switch next.Step {

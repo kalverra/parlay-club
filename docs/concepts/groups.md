@@ -154,10 +154,11 @@ browser refetches it when the tab becomes visible.
 
 `/groups/{id}/week` is the per-group overview landing page. It opens with the group name and `+ New slip`, then a hero
 section that spotlights active or upcoming slips (ordered by urgency and earliest deadline) or shows a quiet-state
-`"No active slip right now"` card with `+ Start a slip` when none qualify. Below the hero, it always renders the
-3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to `/record`), recent non-spotlight slips across
-weeks, recurring schedules with inline active/leg/delete controls and `+ Add recurring slip`
-(`/slips/new?mode=recurring`), and the members strip linking to `/groups`.
+`"No active slip right now"` card with `+ Start a slip` when none qualify. For a live Versus slip, the spotlight card
+shows only the viewer's own ticket (and omits the live bar when the viewer has no legs on it), keeping its status line.
+Below the hero, it always renders the 3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to `/record`),
+recent non-spotlight slips across weeks, recurring schedules with inline active/leg/delete controls and
+`+ Add recurring slip` (`/slips/new?mode=recurring`), and the members strip linking to `/groups`.
 
 `/live` is the cross-group Live view accessible from the bottom bar. It shows active live slips and upcoming locked or
 pre-reveal Versus slips across every group the user belongs to, tagged with each slip's group badge, over one SSE stream

@@ -600,4 +600,120 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		assert.Equal(t, "61%", withOdds.Spotlight[0].Live.LiveChance)
 		assert.NotEqual(t, withoutOdds.Spotlight[0].Live.LiveChance, withOdds.Spotlight[0].Live.LiveChance)
 	})
+
+	t.Run("versus spotlight evaluates only the viewer ticket", func(t *testing.T) {
+		t.Parallel()
+
+		gameID := "g-vs-live"
+		liveGames := []db.Game{
+			{
+				ID:        gameID,
+				HomeTeam:  "BUF",
+				AwayTeam:  "KC",
+				Kickoff:   now.Add(-time.Hour),
+				Status:    db.GameLive,
+				HomeScore: new(14),
+				AwayScore: new(14),
+				Period:    new(2),
+				Clock:     new("7:30"),
+			},
+		}
+		vsSlip := db.Slip{
+			ID:            301,
+			GroupID:       group.ID,
+			WeekID:        week10.ID,
+			Name:          "Sunday Versus",
+			SlateScope:    db.SlateScopeSundayMain,
+			Mode:          db.SlipModeVersus,
+			LegsPerMember: 1,
+			Status:        db.SlipLocked,
+			CreatedAt:     now.Add(-2 * time.Hour),
+		}
+		carol := db.User{ID: 3, Name: "Carol", AvatarColor: db.AvatarColor("slate")}
+		dave := db.User{ID: 4, Name: "Dave", AvatarColor: db.AvatarColor("rose")}
+		legs := []db.Leg{
+			{
+				ID:         1,
+				SlipID:     vsSlip.ID,
+				UserID:     ada.ID,
+				GameID:     new(gameID),
+				MarketType: "ML",
+				Team:       new("BUF"),
+				Side:       new("TEAM"),
+				Odds:       -100,
+				Selection:  "BUF ML",
+				Result:     parlay.Pending,
+			},
+			{
+				ID:         2,
+				SlipID:     vsSlip.ID,
+				UserID:     ben.ID,
+				GameID:     new(gameID),
+				MarketType: "ML",
+				Team:       new("KC"),
+				Side:       new("TEAM"),
+				Odds:       -100,
+				Selection:  "KC ML",
+				Result:     parlay.Pending,
+			},
+		}
+		weekOdds := []db.Odds{
+			{
+				GameID:     gameID,
+				Book:       "pinnacle",
+				MarketType: "ML",
+				Team:       "BUF",
+				Side:       "TEAM",
+				Price:      -100,
+				FetchedAt:  now,
+			},
+			{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -100, FetchedAt: now},
+		}
+
+		// Carol is on the slip with no legs; Dave is in the group but not on the slip.
+		slipMembers := []db.SlipMember{
+			{User: ada, PlacedAt: &lockedAt},
+			{User: ben, PlacedAt: &lockedAt},
+			{User: carol},
+		}
+		groupMembers := []db.User{ada, ben, carol, dave}
+
+		buildFor := func(viewerID int64) GroupOverviewPage {
+			return buildGroupOverviewPage(groupOverviewInput{
+				Group:        group,
+				ActiveWeek:   &week10,
+				WeekGames:    liveGames,
+				WeekOdds:     weekOdds,
+				GroupMembers: groupMembers,
+				WeekSlips: []groupOverviewSlip{
+					{
+						View: overviewSlipView(vsSlip, slipMembers, legs, slips.Next{Step: slips.StepLive}),
+						Week: week10,
+					},
+				},
+				ViewerID: viewerID,
+				Now:      now,
+			})
+		}
+
+		adaPage := buildFor(ada.ID)
+		require.Len(t, adaPage.Spotlight, 1)
+		assert.True(t, adaPage.Spotlight[0].IsVersus)
+		assert.True(t, adaPage.Spotlight[0].Live.Show)
+		assert.Equal(t, "50%", adaPage.Spotlight[0].Live.PreGameChance)
+		assert.Equal(t, "50%", adaPage.Spotlight[0].Live.LiveChance)
+		assert.Equal(t, "0/1 hit · 1 live", adaPage.Spotlight[0].Live.Summary)
+
+		carolPage := buildFor(carol.ID)
+		require.Len(t, carolPage.Spotlight, 1)
+		assert.True(t, carolPage.Spotlight[0].IsVersus)
+		assert.False(t, carolPage.Spotlight[0].Live.Show)
+		assert.Equal(t, "Live", carolPage.Spotlight[0].NextStep)
+
+		davePage := buildFor(dave.ID)
+		require.Len(t, davePage.Spotlight, 1)
+		assert.True(t, davePage.Spotlight[0].IsVersus)
+		assert.False(t, davePage.Spotlight[0].Live.Show)
+		assert.Equal(t, "Live", davePage.Spotlight[0].NextStep)
+	})
 }
