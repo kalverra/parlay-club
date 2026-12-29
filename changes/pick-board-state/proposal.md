@@ -1,10 +1,10 @@
 ---
 slug: pick-board-state
-status: proposed
-created: 2026-12-24
+status: implementing
+created: "2026-12-24"
+area: board-and-research
 complexity: medium
 risk: medium
-area: board-and-research
 ---
 
 # Keep pick board filters in one place
@@ -18,8 +18,14 @@ versions.
 Adding a filter means updating all of them. "Eligible only" shows the cost: it is not part of the board's query, so it
 gets patched onto finished links. It already needed one fix for getting lost across tabs, groups, teams, and sorts.
 
-Reading the code suggests two resets remain. Adding a leg from the game detail may drop "eligible only", and adding a
-highlight may drop the kickoff window and group. Neither has been confirmed in a browser.
+Reading the code shows four resets that remain:
+
+- Adding, swapping, or removing a leg in the grade view drops "eligible only".
+- Adding a highlight drops the team filter and the grouping.
+- The swap sheet drops the team filter.
+- A search drops the team filter from the page address, so a reload loses it.
+
+None has been confirmed in a browser yet.
 
 ## Goals and non-goals
 
@@ -27,7 +33,7 @@ highlight may drop the kickoff window and group. Neither has been confirmed in a
 
 **Goals:**
 
-- Confirm or rule out the two suspected resets first.
+- Confirm the four resets with failing tests first.
 - Every filter survives adding, swapping, and removing a leg, unless a reset is intended.
 - Intended resets, such as Back clearing the open game, are named and tested.
 - Adding a filter means changing one place.
