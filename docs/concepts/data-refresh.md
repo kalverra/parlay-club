@@ -64,7 +64,8 @@ back to in-process `Kick()`. Cloud Tasks calls `POST /internal/refresh`, which r
 3-minute timeout linked to server shutdown. `RunKick` executes the same pass as `Kick()` (scoreboard, settled-week
 pruning, `maybeRunGameDayPrefill` or `freeSourcesFor`, coalesced synchronous `eval:snapshot` refresh, and
 `notifyAfterPass`), returning an error only on fatal store reads or cancellation so individual source failures stay
-fail-soft and avoid Cloud Tasks retry storms.
+fail-soft and avoid Cloud Tasks retry storms. When a RunKick pass executes the nflverse season sync (including during
+game-day pre-fill), it defers the eval snapshot to the next pass so both memory peaks do not overlap in one request.
 
 On the first authenticated full-page `GET` that enters a game-day pre-fill window (`gameDayPrefillWindow`: at or after
 6:00 AM `America/New_York` on a calendar date with at least one upcoming non-`FINAL` game), `Kick()` checks
@@ -165,7 +166,8 @@ syncs:
    sharp/quote maps, and graded legs in `eval_game_cache` keyed by SnapshotVersion plus scores, teams, kickoff, latest
    summary row id, and alias state; only misses replay and persist incrementally so interrupted cold rebuilds resume.
    `Kick()` runs it asynchronously (`s.wg`, cancelled on Shutdown) with a 5-minute failure backoff on `eval:snapshot`
-   (cleared on success or `ClearBackoff()`); `RunOnce()` runs it inline.
+   (cleared on success or `ClearBackoff()`); RunKick runs it inline unless the same pass executed the nflverse season
+   sync, in which case it defers to the next pass; `RunOnce()` runs it inline.
 
 Within a source, `singleflight` keyed by `sync_state` shares one fetch across concurrent loads and re-checks staleness
 inside the flight so late joiners never double-fetch.

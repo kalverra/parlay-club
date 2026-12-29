@@ -533,33 +533,54 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	}
 	s.pruneSettledWeeks(ctx, week)
 
-	if s.maybeRunGameDayPrefill(ctx, games, now) {
+	if prefillRan, nflverseRan := s.maybeRunGameDayPrefill(ctx, games, now); prefillRan {
 		if err := s.kickCancelled(ctx); err != nil {
 			return err
 		}
-		if syncEval {
-			s.refreshEvalSnapshotSync(ctx, now)
-		} else {
-			s.triggerEvalSnapshot(now)
-		}
+		s.maybeRefreshEval(ctx, now, syncEval, nflverseRan)
 		return s.kickCancelled(ctx)
 	}
 
+	var nflverseRan atomic.Bool
 	sources, err := s.freeSourcesFor(ctx, week, games, now)
 	if err != nil {
 		s.logger.Error().Err(err).Msg("build refresh sources")
+	}
+	if syncEval {
+		trackNFLverseRun(sources, &nflverseRan)
 	}
 	sourcesCount = len(sources)
 	_ = s.runScheduledSources(ctx, now, sources)
 	if err := s.kickCancelled(ctx); err != nil {
 		return err
 	}
-	if syncEval {
-		s.refreshEvalSnapshotSync(ctx, now)
-	} else {
-		s.triggerEvalSnapshot(now)
-	}
+	s.maybeRefreshEval(ctx, now, syncEval, nflverseRan.Load())
 	return s.kickCancelled(ctx)
+}
+
+func trackNFLverseRun(sources []source, ran *atomic.Bool) {
+	for i := range sources {
+		if !strings.HasPrefix(sources[i].key, nflverseSourcePrefix) {
+			continue
+		}
+		origRun := sources[i].run
+		sources[i].run = func(runCtx context.Context) (bool, error) {
+			ran.Store(true)
+			return origRun(runCtx)
+		}
+	}
+}
+
+func (s *Service) maybeRefreshEval(ctx context.Context, now time.Time, syncEval, nflverseRan bool) {
+	if syncEval {
+		if nflverseRan {
+			s.logger.Debug().Msg("defer eval snapshot refresh after nflverse sync")
+			return
+		}
+		s.refreshEvalSnapshotSync(ctx, now)
+		return
+	}
+	s.triggerEvalSnapshot(now)
 }
 
 func (s *Service) hasEvalRefresher() bool {
@@ -647,13 +668,18 @@ func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
 	}
 }
 
+type prefillFlightResult struct {
+	ran         bool
+	nflverseRan bool
+}
+
 // maybeRunGameDayPrefill triggers RunPrefill once per Eastern game date when
 // upcoming games remain on that date, deduplicating concurrent page loads with
 // singleflight and backing off for 5 minutes on zero-progress failures so
 // kick can still fall back to freeSourcesFor.
-func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, now time.Time) bool {
+func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, now time.Time) (bool, bool) {
 	if !gameDayPrefillWindow(games, now) || s.paused(GameDayPrefillSource, now) {
-		return false
+		return false, false
 	}
 
 	src := source{
@@ -668,40 +694,40 @@ func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, n
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("check game-day prefill")
 			s.backOff(GameDayPrefillSource, now)
 		}
-		return false
+		return false, false
 	}
 	if !due {
-		return false
+		return false, false
 	}
 
 	res, err, _ := s.flight.Do(GameDayPrefillSource, func() (any, error) {
 		due, err := s.shouldRun(ctx, src)
 		if err != nil || !due {
-			return false, err
+			return prefillFlightResult{}, err
 		}
 
 		prefillCtx, cancel := context.WithTimeout(ctx, prefillKickTimeout)
 		defer cancel()
 
-		report, err := s.RunPrefill(prefillCtx)
+		report, nflverseRan, err := s.runPrefill(prefillCtx)
 		if err != nil && !report.LinesSynced && report.PropsSynced == 0 {
-			return false, err
+			return prefillFlightResult{nflverseRan: nflverseRan}, err
 		}
 		if err != nil && !s.stopping() {
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("game-day prefill partial failure")
 		}
-		return true, nil
+		return prefillFlightResult{ran: true, nflverseRan: nflverseRan}, nil
 	})
 	if err != nil {
 		if !s.stopping() {
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("game-day prefill failed")
 			s.backOff(GameDayPrefillSource, now)
 		}
-		return false
+		return false, false
 	}
 	s.clearBackoff(GameDayPrefillSource)
-	ran, _ := res.(bool)
-	return ran
+	got, _ := res.(prefillFlightResult)
+	return got.ran, got.nflverseRan
 }
 
 // RunOnce is the synchronous counterpart used by sandbox bootstrap and tests.
@@ -757,10 +783,15 @@ type PrefillReport struct {
 // when invoked manually with no upcoming games today, always with 15m
 // idempotency and no fallback EventProps calls).
 func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
+	report, _, err := s.runPrefill(ctx)
+	return report, err
+}
+
+func (s *Service) runPrefill(ctx context.Context) (PrefillReport, bool, error) {
 	s.stopMu.Lock()
 	if s.stopping() {
 		s.stopMu.Unlock()
-		return PrefillReport{}, context.Canceled
+		return PrefillReport{}, false, context.Canceled
 	}
 	s.wg.Add(1)
 	s.stopMu.Unlock()
@@ -774,10 +805,11 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 	now := s.now()
 	var report PrefillReport
 	var errs []error
+	var nflverseRan atomic.Bool
 
 	_, games, err := s.currentWeek(ctx)
 	if err != nil {
-		return report, fmt.Errorf("read current games: %w", err)
+		return report, false, fmt.Errorf("read current games: %w", err)
 	}
 	if err := s.refreshWithTimeout(ctx, s.scoreboardSource(games, now), now); err != nil {
 		errs = append(errs, err)
@@ -785,7 +817,7 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 
 	week, games, err := s.currentWeek(ctx)
 	if err != nil {
-		return report, errors.Join(append(errs, fmt.Errorf("read current games: %w", err))...)
+		return report, false, errors.Join(append(errs, fmt.Errorf("read current games: %w", err))...)
 	}
 	report.WeekID = week.ID
 	s.pruneSettledWeeks(ctx, week)
@@ -821,6 +853,7 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 	if err != nil {
 		errs = append(errs, err)
 	}
+	trackNFLverseRun(freeSources, &nflverseRan)
 	report.FreeSourcesRun = len(freeSources)
 	errs = append(errs, s.runScheduledSources(ctx, now, freeSources)...)
 
@@ -852,7 +885,7 @@ func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
 		}
 	}
 
-	return report, errors.Join(errs...)
+	return report, nflverseRan.Load(), errors.Join(errs...)
 }
 
 func upcomingWeekGames(games []db.Game, now time.Time) []db.Game {

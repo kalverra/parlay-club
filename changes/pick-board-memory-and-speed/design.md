@@ -258,7 +258,7 @@ Risk: low (eval snapshot only feeds `/docs/market-eval` and is covered by determ
       `EvaluatedGame` once a game is evaluated, add `EvaluateSlateWithContext` with per-game context checks and
       cooperative yields, and enforce one combined deadline across replay and aggregation in
       `SnapshotCache.RefreshIfStale` (`internal/eval/cache.go`) with parity and cancellation tests.
-- [ ] Update `refresh.Service.RunKick` (`internal/refresh/refresh.go`) so a pass that ran `sync_nflverse` defers
+- [x] Update `refresh.Service.RunKick` (`internal/refresh/refresh.go`) so a pass that ran `sync_nflverse` defers
       `refreshEvalSnapshotSync` to the next pass instead of stacking both memory peaks in one cold-start request, with
       unit tests and updated operational notes in `docs/concepts/data-refresh.md`.
 
