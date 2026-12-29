@@ -295,7 +295,7 @@ cross-game leg and collapsed SGP selection)
 Risk: low (read-only view inside the existing Build shell with deterministic unit/handler tests and no schema or API
 budget changes)
 
-- [ ] Implement `ClassifyGameScripts` in `internal/research` (`Shootout`, `Wind Under`, `Clock Drain`, `Vacated Usage`,
+- [x] Implement `ClassifyGameScripts` in `internal/research` (`Shootout`, `Wind Under`, `Clock Drain`, `Vacated Usage`,
   `Matchup Spot`) selecting one conflict-free top single leg per game and an optional Green-stack pair when present,
   with deterministic unit tests across weather, injury, and missing-data cases.
 - [ ] Render the **Game Scripts** view inside the Build switcher (game environment cards, prominent cross-game Top
