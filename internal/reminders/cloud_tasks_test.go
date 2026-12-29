@@ -186,10 +186,10 @@ func TestCloudTasksEnqueuesAResultsCheck(t *testing.T) {
 
 	for _, attempt := range []int{0, 9} {
 		err = scheduler.EnqueueResults(t.Context(), kickoff, attempt, at)
-		require.Error(t, err)
+		require.ErrorIs(t, err, ErrBadResultsTask)
 		assert.Contains(t, err.Error(), "attempt")
 	}
-	require.Error(t, scheduler.EnqueueResults(t.Context(), time.Time{}, 1, at))
+	require.ErrorIs(t, scheduler.EnqueueResults(t.Context(), time.Time{}, 1, at), ErrBadResultsTask)
 }
 
 func TestCloudTasksTreatsConflictAsAlreadyExists(t *testing.T) {

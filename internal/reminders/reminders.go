@@ -97,20 +97,37 @@ type Report struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
+// ResultsSyncer syncs scores and grades one kickoff. *refresh.Service
+// satisfies it.
+type ResultsSyncer interface {
+	SyncResults(ctx context.Context, kickoff time.Time) error
+}
+
+// ResultsReport says what one results check attempt did.
+type ResultsReport struct {
+	Attempt     int  `json:"attempt"`
+	Pending     bool `json:"pending"`
+	NextAttempt int  `json:"next_attempt,omitempty"`
+	GaveUp      bool `json:"gave_up,omitempty"`
+}
+
 // Deps are the services a reminder service works with.
 type Deps struct {
 	Store     *db.Store
 	Sender    Sender
 	Scheduler Scheduler
+	Results   ResultsSyncer
 	Now       func() time.Time
 	Logger    zerolog.Logger
 }
 
-// Service schedules reminders and delivers the ones a task fires.
+// Service schedules reminders and results checks and runs the ones a task
+// fires.
 type Service struct {
 	store     *db.Store
 	sender    Sender
 	scheduler Scheduler
+	results   ResultsSyncer
 	now       func() time.Time
 	logger    zerolog.Logger
 }
@@ -126,6 +143,7 @@ func New(deps Deps) *Service {
 		store:     deps.Store,
 		sender:    deps.Sender,
 		scheduler: deps.Scheduler,
+		results:   deps.Results,
 		now:       now,
 		logger:    deps.Logger,
 	}
@@ -265,6 +283,81 @@ func (s *Service) FireAt(
 	return Report{Sent: sent}, nil
 }
 
+// ResultsEnabled reports whether results checks can run: push is on, and the
+// service has a scheduler and a results syncer.
+func (s *Service) ResultsEnabled() bool {
+	return s != nil &&
+		s.sender != nil && s.sender.Enabled() &&
+		s.scheduler != nil &&
+		s.results != nil
+}
+
+// RunResults checks for pending legs on games at kickoff, refreshes and grades
+// them while any remain, and queues the next attempt until none remain or the
+// attempt limit is reached. No pending legs means no sync call at all.
+func (s *Service) RunResults(
+	ctx context.Context,
+	kickoff time.Time,
+	attempt int,
+) (ResultsReport, error) {
+	report := ResultsReport{Attempt: attempt}
+	if err := validateResultsTask(kickoff, attempt); err != nil {
+		return report, err
+	}
+
+	pending, err := s.store.HasPendingLegsForKickoff(ctx, kickoff)
+	if err != nil {
+		return report, fmt.Errorf("check pending legs: %w", err)
+	}
+	if !pending {
+		return report, nil
+	}
+	report.Pending = true
+
+	if s.results == nil {
+		return report, errors.New("results refresh is not configured")
+	}
+	if err := s.results.SyncResults(ctx, kickoff); err != nil {
+		// A sync failure still leaves pending legs worth retrying on the
+		// chain; only database and enqueue failures return an error.
+		s.logger.Warn().
+			Err(err).
+			Time("kickoff", kickoff).
+			Int("attempt", attempt).
+			Msg("results: refresh failed; rechecking pending legs")
+	}
+
+	pending, err = s.store.HasPendingLegsForKickoff(ctx, kickoff)
+	if err != nil {
+		return report, fmt.Errorf("recheck pending legs: %w", err)
+	}
+	report.Pending = pending
+	if !pending {
+		return report, nil
+	}
+
+	if attempt >= ResultsMaxAttempts {
+		report.GaveUp = true
+		s.logger.Warn().
+			Time("kickoff", kickoff).
+			Int("attempt", attempt).
+			Msg("results: gave up with legs still pending")
+		return report, nil
+	}
+	if s.scheduler == nil {
+		return report, errors.New("results scheduler is not configured")
+	}
+
+	next := attempt + 1
+	at := s.now().Add(ResultsRetryDelay)
+	err = s.scheduler.EnqueueResults(ctx, kickoff, next, at)
+	if err != nil && !errors.Is(err, ErrAlreadyExists) {
+		return report, fmt.Errorf("enqueue results attempt %d: %w", next, err)
+	}
+	report.NextAttempt = next
+	return report, nil
+}
+
 // SendNow sends the 15m reminder for slipID against the service clock,
 // skipping the fire window. The sandbox button uses it because its clock is
 // frozen.
@@ -343,8 +436,8 @@ func (s *Service) Sync(ctx context.Context, now time.Time) error {
 			resultKickoffs[game.Kickoff.UTC().Unix()] = game.Kickoff.UTC()
 		}
 	}
-	if resultsScheduler, ok := s.scheduler.(ResultsScheduler); ok && len(resultKickoffs) > 0 {
-		errs = append(errs, s.syncResults(ctx, resultsScheduler, resultKickoffs)...)
+	if len(resultKickoffs) > 0 {
+		errs = append(errs, s.syncResults(ctx, resultKickoffs)...)
 	}
 	return errors.Join(errs...)
 }
@@ -413,7 +506,6 @@ func (s *Service) syncReminders(
 // one re-arms and lets the scheduler collapse repeats.
 func (s *Service) syncResults(
 	ctx context.Context,
-	scheduler ResultsScheduler,
 	kickoffs map[int64]time.Time,
 ) []error {
 	checks, err := s.store.ResultChecks(ctx)
@@ -435,7 +527,7 @@ func (s *Service) syncResults(
 			}
 		}
 		at := kickoff.Add(ResultsFirstDelay)
-		if err := scheduler.EnqueueResults(
+		if err := s.scheduler.EnqueueResults(
 			ctx,
 			kickoff,
 			1,

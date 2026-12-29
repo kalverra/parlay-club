@@ -397,17 +397,18 @@ repository variable that the deploy passes to the service. [Configuration](../re
 ## Results checks
 
 Results checks are timed wake-ups that sync scores and grade pending legs while no one has the app open. They use the
-same reminder queue and `REMINDER_TOKEN`, add no paid odds calls, and run only while push is on. Sandbox mode has no
-scheduler, so it runs none; a dev server uses `LocalTimers`.
+same reminder queue and `REMINDER_TOKEN`, add no paid odds calls, and run only while push is on, a scheduler is wired,
+and a results syncer is set. Sandbox mode has no scheduler, so it runs none; a dev server uses `LocalTimers` for both
+reminders and results attempts.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Scheduled: Sync sees a kickoff on an open or locked slip
-  Scheduled --> Checking: 3 h 15 m after kickoff
-  Checking --> Done: no pending legs for that kickoff
-  Checking --> Waiting: a leg is still pending
-  Waiting --> Checking: 15 minutes later
-  Waiting --> GaveUp: 5 hours after kickoff
+  [*] --> Scheduled: Sync enqueues attempt 1
+  Scheduled --> Done: nothing pending, no ESPN call
+  Scheduled --> Synced: legs pending, SyncResults ran or failed
+  Synced --> Done: nothing pending
+  Synced --> Scheduled: still pending, attempt + 1
+  Synced --> GaveUp: attempt 8
   Done --> [*]
   GaveUp --> [*]
 ```
@@ -418,15 +419,18 @@ stateDiagram-v2
   no scheduler call. A durable scheduler trusts it; a dev timer re-arms because a restart drops timers. A moved kickoff
   adds a row, and the old task finds nothing pending and stops.
 - The task calls `POST /internal/results?kickoff={unix}&attempt={n}` with the reminder token on the reminder queue. The
-  endpoint answers 404 with no token and 401 with a wrong one, 400 on bad values, and 500 on a database or enqueue
-  error, or when the refresher or scheduler is missing, so the queue retries. A 503 answers in sandbox mode or when
-  checks are disabled.
-- The handler first looks for PENDING legs on games with that kickoff, whatever the slip's status. With none, it stops
+  endpoint answers 404 with no token and 401 with a wrong one, 503 in sandbox mode or when checks are disabled (push
+  off, no scheduler, or no results syncer), 400 on bad values or a rejected task, and 500 on a database or enqueue error
+  so the queue retries. The endpoint checks the token and parses the query, then calls `reminders.Service.RunResults`
+  under a 75-second limit.
+- `RunResults` first looks for PENDING legs on games with that kickoff, whatever the slip's status. With none, it stops
   before any network call. A leg marked `NEEDS_GRADING` does not count as pending.
-- Otherwise it calls `refresh.Service.SyncResults`, which forces a scoreboard sync under a 60-second limit and grades
-  only pending legs and Pick-Em picks on final games at that kickoff. The existing grade path raises the slip alerts.
-- If legs are still PENDING, the handler enqueues the next attempt 15 minutes later. The limit is 8 attempts; giving up
-  logs one warning. Task names include the kickoff and attempt, so a retry cannot fork a second chain.
+- Otherwise it calls `refresh.Service.SyncResults` (the `ResultsSyncer`), which forces a scoreboard sync under a
+  60-second limit and grades only pending legs and Pick-Em picks on final games at that kickoff. The existing grade path
+  raises the slip alerts. A failed sync still rechecks and retries.
+- If legs are still PENDING, `RunResults` enqueues the next attempt 15 minutes later through the same scheduler. The
+  limit is 8 attempts; giving up logs one warning. Task names include the kickoff and attempt, so a retry cannot fork a
+  second chain.
 
 ## iPhone layout
 
@@ -468,8 +472,9 @@ horizon, a moved kickoff, an already-exists answer, a failed enqueue leaving no 
 bearer header, and a 409. Handler tests check the bearer token, the empty-token 404, a missing `lead` returning 200
 stale-skip, an invalid `lead` returning 400, a database error, and one send per checkpoint across two fires. Results
 tests cover auth, bad values, no pending legs making no ESPN call, retry and the 8-attempt limit, a repeated task,
-forced scoreboard sync, live games, missing box scores, a busted Co-Op slip, and push/sandbox gating. Sandbox tests
-check that only the personas who still need something get a reminder.
+forced scoreboard sync, live games, missing box scores, a busted Co-Op slip, and push/sandbox gating. Reminders package
+tests follow a kickoff from scheduling through retries to grading and through attempt 8 giving up with a fake scheduler
+and syncer. Sandbox tests check that only the personas who still need something get a reminder.
 
 Real-phone behavior stays manual: the permission prompt inside the tap, the iOS install flow, a dropped subscription
 showing Off, and the first-week reminder and results checks in [Push setup](../runbooks/push-setup.md).

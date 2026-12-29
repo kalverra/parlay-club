@@ -250,20 +250,13 @@ func run() error {
 	}
 
 	reminderService := reminders.New(reminders.Deps{
-		Store:  store,
-		Sender: pushService,
-		Now:    appNow,
-		Logger: logger,
+		Store:   store,
+		Sender:  pushService,
+		Results: refresher,
+		Now:     appNow,
+		Logger:  logger,
 	})
-	resultsAttempts := configureReminderScheduler(
-		cfg,
-		reminderService,
-		pushService.Enabled(),
-		store,
-		refresher,
-		appNow,
-		logger,
-	)
+	reminderService.SetScheduler(configureReminderScheduler(cfg, reminderService, logger))
 	if sandboxRun != nil {
 		sandboxRun.reminders = reminderService
 	}
@@ -327,7 +320,7 @@ func run() error {
 			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
 			newReminderHandler(cfg.ReminderToken, reminderService, logger),
 			newRefreshHandler(ctx, cfg.RefreshToken, cfg.Sandbox, refresher, logger),
-			newResultsHandler(ctx, cfg.ReminderToken, cfg.Sandbox, resultsAttempts, logger),
+			newResultsHandler(ctx, cfg.ReminderToken, cfg.Sandbox, reminderService, logger),
 			handlers,
 			groupHandlers,
 			scope,
@@ -352,65 +345,39 @@ func run() error {
 	})
 }
 
-// configureReminderScheduler wires timed reminder and results-check tasks. A
-// dev server stays up, so an in-process timer can deliver them. Production
-// enqueues Cloud Tasks tasks, because the instance scales to zero and a timer
-// dies with it. Sandbox keeps its frozen clock and uses its Send reminders now
-// button instead. Missing config leaves scheduling off rather than failing the
-// boot. Results checks run only when push is on.
+// configureReminderScheduler chooses the scheduler for timed reminder and
+// results-check tasks. A dev server stays up, so an in-process timer can
+// deliver them. Production enqueues Cloud Tasks tasks, because the instance
+// scales to zero and a timer dies with it. Sandbox keeps its frozen clock and
+// uses its Send reminders now button instead. Missing config leaves scheduling
+// off rather than failing the boot.
 func configureReminderScheduler(
 	cfg config.Config,
 	reminderService *reminders.Service,
-	pushEnabled bool,
-	store *db.Store,
-	refresher *refresh.Service,
-	now func() time.Time,
 	logger zerolog.Logger,
-) resultsRunner {
-	var reminderScheduler reminders.Scheduler
-	if !cfg.Sandbox {
-		if cfg.IsProd() {
-			if cfg.ReminderQueue != "" && cfg.ReminderToken != "" {
-				tasks, err := reminders.NewCloudTasks(reminders.CloudTasksConfig{
-					Queue:   cfg.ReminderQueue,
-					BaseURL: cfg.BaseURL,
-					Token:   cfg.ReminderToken,
-				})
-				if err != nil {
-					logger.Error().Err(err).Msg("reminders: cloud tasks scheduler; reminders are off")
-				} else {
-					reminderScheduler = tasks
-					reminderService.SetScheduler(tasks)
-				}
-			}
-		} else if cfg.ReminderToken != "" {
-			local := reminders.NewLocalTimers(reminderService.Fire, logger)
-			reminderScheduler = local
-			reminderService.SetScheduler(local)
+) reminders.Scheduler {
+	if cfg.Sandbox {
+		return nil
+	}
+	if cfg.IsProd() {
+		if cfg.ReminderQueue == "" || cfg.ReminderToken == "" {
+			return nil
 		}
-	}
-	if cfg.Sandbox || !pushEnabled {
-		return nil
-	}
-
-	enqueuer, ok := reminderScheduler.(reminders.ResultsScheduler)
-	if !ok {
-		return nil
-	}
-	resultsAttempts := newResultsAttemptRunner(resultsAttemptConfig{
-		store:     store,
-		refresher: refresher,
-		scheduler: enqueuer,
-		now:       now,
-		logger:    logger,
-	})
-	if local, ok := reminderScheduler.(*reminders.LocalTimers); ok {
-		local.SetResultsFire(func(ctx context.Context, kickoff time.Time, attempt int) error {
-			_, err := resultsAttempts.Run(ctx, kickoff, attempt)
-			return err
+		tasks, err := reminders.NewCloudTasks(reminders.CloudTasksConfig{
+			Queue:   cfg.ReminderQueue,
+			BaseURL: cfg.BaseURL,
+			Token:   cfg.ReminderToken,
 		})
+		if err != nil {
+			logger.Error().Err(err).Msg("reminders: cloud tasks scheduler; reminders are off")
+			return nil
+		}
+		return tasks
 	}
-	return resultsAttempts
+	if cfg.ReminderToken == "" {
+		return nil
+	}
+	return reminders.NewLocalTimers(reminderService.Fire, reminderService.RunResults, logger)
 }
 
 // loadHistory imports seed/history.yaml after migrations. A bad file logs and

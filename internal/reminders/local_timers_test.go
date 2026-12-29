@@ -19,7 +19,7 @@ func TestLocalTimersArmOneTimerPerStartAndCheckpoint(t *testing.T) {
 	)
 	timers := NewLocalTimers(func(context.Context, int64, time.Time, int) (Report, error) {
 		return Report{Sent: 1}, nil
-	}, zerolog.Nop())
+	}, nil, zerolog.Nop())
 	timers.after = func(d time.Duration, fn func()) *time.Timer {
 		delays = append(delays, d)
 		callbacks = append(callbacks, fn)
@@ -50,25 +50,21 @@ func TestLocalTimersArmOneResultsTimerPerKickoffAndAttempt(t *testing.T) {
 	t.Parallel()
 
 	var (
-		delays    []time.Duration
-		callbacks []func()
+		delays     []time.Duration
+		callbacks  []func()
+		gotKickoff time.Time
+		gotAttempt int
 	)
-	timers := NewLocalTimers(nil, zerolog.Nop())
+	timers := NewLocalTimers(nil, func(_ context.Context, kickoff time.Time, attempt int) (ResultsReport, error) {
+		gotKickoff = kickoff
+		gotAttempt = attempt
+		return ResultsReport{}, nil
+	}, zerolog.Nop())
 	timers.after = func(d time.Duration, fn func()) *time.Timer {
 		delays = append(delays, d)
 		callbacks = append(callbacks, fn)
 		return nil
 	}
-
-	var (
-		gotKickoff time.Time
-		gotAttempt int
-	)
-	timers.SetResultsFire(func(_ context.Context, kickoff time.Time, attempt int) error {
-		gotKickoff = kickoff
-		gotAttempt = attempt
-		return nil
-	})
 
 	kickoff := time.Now().Add(24 * time.Hour)
 	at := kickoff.Add(3*time.Hour + 15*time.Minute)
@@ -87,7 +83,7 @@ func TestLocalTimersArmOneResultsTimerPerKickoffAndAttempt(t *testing.T) {
 	require.NoError(t, timers.EnqueueResults(t.Context(), kickoff, 1, at))
 	require.Len(t, delays, 3, "once fired, the same attempt can be armed again")
 
-	require.Error(t, timers.EnqueueResults(t.Context(), kickoff, 9, at))
+	require.ErrorIs(t, timers.EnqueueResults(t.Context(), kickoff, 9, at), ErrBadResultsTask)
 }
 
 func TestLocalTimersCallTheFireFunction(t *testing.T) {
@@ -105,7 +101,7 @@ func TestLocalTimersCallTheFireFunction(t *testing.T) {
 		start = gotStart
 		leadMinutes = gotLead
 		return Report{Sent: 1}, nil
-	}, zerolog.Nop())
+	}, nil, zerolog.Nop())
 	timers.after = func(d time.Duration, fn func()) *time.Timer {
 		delay = d
 		callback = fn

@@ -1,11 +1,12 @@
 ---
 slug: results-check-ownership
-status: proposed
-created: 2026-12-24
-amends: [architecture]
+status: implementing
+created: "2026-12-24"
+area: ui-and-notifications
+amends:
+    - architecture
 complexity: medium
 risk: medium
-area: ui-and-notifications
 ---
 
 # Let reminders own the whole results check

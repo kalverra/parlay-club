@@ -105,9 +105,11 @@ flowchart LR
   SYNC -->|"up to 4 tasks per open slip"| QUEUE["Cloud Tasks queue"]
   SYNC -->|"1 first check per kickoff"| QUEUE
   QUEUE -->|"at start − 15m, 5m, 2m, 1m"| REM["POST /internal/reminders"]
-  QUEUE -->|"3h15m after kickoff"| RES["POST /internal/results"]
+  QUEUE -->|"3h15m after kickoff, then 15m retries"| RES["POST /internal/results<br/>token and parsing"]
   REM --> PUSH["push.Service"]
-  RES --> GRADE["refresh.Service.SyncResults<br/>scores and grading"] --> SLIPS["slips.Service"]
+  RES --> RUN["reminders.Service.RunResults"]
+  RUN --> GRADE["refresh.Service.SyncResults<br/>scores and grading"] --> SLIPS["slips.Service"]
+  RUN -->|"next attempt"| QUEUE
   SLIPS -->|"after commit: Notifier"| PUSH
   PUSH --> DB[("push_subscriptions, push_log")]
   PUSH -->|"Web Push, VAPID"| APPLE["Apple push service"]
@@ -119,14 +121,15 @@ Two paths reach the same sender. Slip events (`slips_opened`, `legs_added`, `pic
 throttles CPU once the response is written. `reminders.Sync` gives each open slip up to four Cloud Tasks reminder tasks
 and each distinct kickoff of an open or locked slip's eligible games one results check 3 hours 15 minutes later.
 
-A results check stops before any ESPN call when no legs for its kickoff are pending; otherwise it forces a scoreboard
-sync and grades them, raising the same slip events, then queues up to seven 15-minute retries. `result_checks` keeps a
-normal pass down to reads, and a moved kickoff adds a row while the old task finds nothing pending and stops.
+`reminders.Service` owns each results attempt: the endpoint checks its token and query, then calls `RunResults`. With no
+pending legs for that kickoff, `RunResults` stops before any ESPN call; otherwise it calls `refresh.Service.SyncResults`
+(its `ResultsSyncer`), which forces a scoreboard sync and grades them, then queues up to seven 15-minute retries.
+`result_checks` keeps a normal pass to reads, and a moved kickoff adds a row while the old task stops.
 
-When a reminder fires, it rechecks the slip, start, firing window, and each member's next step from SQLite. Stale tasks
-are harmless, so `Sync` never deletes one. `push_log` reserves each send before it happens, so retries and repeated
-grades cannot double a nudge. `LocalTimers` covers a dev server, sandbox wires no scheduler, and results checks run only
-while push is on. See [Notifications](docs/concepts/notifications.md).
+When a reminder fires, it rechecks the slip, start, window, and each member's next step from SQLite. Stale tasks are
+harmless, so `Sync` never deletes one. `push_log` reserves each send first, so retries and repeated grades cannot double
+a nudge. `LocalTimers` covers a dev server, sandbox wires no scheduler, and results checks need push, a scheduler, and a
+results syncer. See [Notifications](docs/concepts/notifications.md).
 
 ### Background refresh via Cloud Tasks
 

@@ -15,6 +15,9 @@ import (
 // row and moves on.
 var ErrAlreadyExists = errors.New("reminder task already exists")
 
+// ErrBadResultsTask reports a zero kickoff or an attempt outside 1..ResultsMaxAttempts.
+var ErrBadResultsTask = errors.New("reminders: bad results task")
+
 // Results check timing. The first check runs 3h15m after kickoff, then retries
 // every 15 minutes up to 8 attempts.
 const (
@@ -29,29 +32,25 @@ const (
 	ResultsMaxHorizon = 7 * 24 * time.Hour
 )
 
-// Scheduler places one timed wake-up for a slip checkpoint. The production
-// implementation is the Cloud Tasks client; LocalTimers covers a long-running
-// dev server.
+// Scheduler places one timed wake-up for a slip checkpoint or a results check.
+// The production implementation is the Cloud Tasks client; LocalTimers covers
+// a long-running dev server.
 type Scheduler interface {
 	// Enqueue asks for one reminder fire for slipID at start and leadMinutes,
 	// delivered at at.
 	Enqueue(ctx context.Context, slipID int64, start time.Time, leadMinutes int, at time.Time) error
+	// EnqueueResults asks for one results check for kickoff and attempt,
+	// delivered at at.
+	EnqueueResults(ctx context.Context, kickoff time.Time, attempt int, at time.Time) error
 	// Durable reports whether enqueued tasks survive a process restart. Sync
 	// trusts reminder_tasks and result_checks only for a durable scheduler, so
 	// a dev server re-enqueues both kinds of timer after a restart.
 	Durable() bool
 }
 
-// ResultsScheduler places one timed results-check wake-up. CloudTasks and
-// LocalTimers both satisfy it.
-type ResultsScheduler interface {
-	// EnqueueResults asks for one results check for kickoff and attempt,
-	// delivered at at.
-	EnqueueResults(ctx context.Context, kickoff time.Time, attempt int, at time.Time) error
-}
-
-// ResultsFireFunc runs one results check attempt.
-type ResultsFireFunc func(ctx context.Context, kickoff time.Time, attempt int) error
+// ResultsFireFunc runs one results check attempt. *Service.RunResults
+// satisfies it.
+type ResultsFireFunc func(ctx context.Context, kickoff time.Time, attempt int) (ResultsReport, error)
 
 // FireFunc delivers one reminder checkpoint. *Service.Fire satisfies it.
 type FireFunc func(ctx context.Context, slipID int64, start time.Time, leadMinutes int) (Report, error)
@@ -70,24 +69,20 @@ type LocalTimers struct {
 	armed map[string]struct{}
 }
 
-// NewLocalTimers returns an in-process scheduler that calls fire when a timer
-// elapses.
-func NewLocalTimers(fire FireFunc, logger zerolog.Logger) *LocalTimers {
+// NewLocalTimers returns an in-process scheduler that calls fire when a
+// reminder timer elapses and resultsFire when a results check timer elapses.
+func NewLocalTimers(fire FireFunc, resultsFire ResultsFireFunc, logger zerolog.Logger) *LocalTimers {
 	return &LocalTimers{
-		fire:   fire,
-		logger: logger,
-		after:  time.AfterFunc,
-		armed:  make(map[string]struct{}),
+		fire:        fire,
+		resultsFire: resultsFire,
+		logger:      logger,
+		after:       time.AfterFunc,
+		armed:       make(map[string]struct{}),
 	}
 }
 
 // Durable reports false: a restart loses every timer.
 func (l *LocalTimers) Durable() bool { return false }
-
-// SetResultsFire installs the callback that runs a results check timer.
-func (l *LocalTimers) SetResultsFire(fire ResultsFireFunc) {
-	l.resultsFire = fire
-}
 
 // EnqueueResults starts one timer per kickoff and attempt. A repeat call for
 // the same pair is a no-op.
@@ -119,7 +114,7 @@ func (l *LocalTimers) EnqueueResults(
 		l.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		if err := l.resultsFire(ctx, kickoff, attempt); err != nil {
+		if _, err := l.resultsFire(ctx, kickoff, attempt); err != nil {
 			l.logger.Warn().
 				Err(err).
 				Time("kickoff", kickoff).
@@ -131,13 +126,13 @@ func (l *LocalTimers) EnqueueResults(
 }
 
 // validateResultsTask checks the kickoff and attempt bounds shared by both
-// schedulers.
+// schedulers and RunResults.
 func validateResultsTask(kickoff time.Time, attempt int) error {
 	if kickoff.IsZero() {
-		return errors.New("reminders: kickoff is required")
+		return fmt.Errorf("%w: kickoff is required", ErrBadResultsTask)
 	}
 	if attempt < 1 || attempt > ResultsMaxAttempts {
-		return fmt.Errorf("reminders: results attempt %d is outside 1..%d", attempt, ResultsMaxAttempts)
+		return fmt.Errorf("%w: results attempt %d is outside 1..%d", ErrBadResultsTask, attempt, ResultsMaxAttempts)
 	}
 	return nil
 }
