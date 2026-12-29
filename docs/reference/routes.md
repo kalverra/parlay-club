@@ -569,9 +569,9 @@ default `l5`). The player and opposing-defense charts share a dotted O/U line wh
 `historical_lines` rows when present (omitted when missing, with no external API calls), plus game weather footers.
 Below the bars, market-mapped correlated stat rows (for example `Snap %`, `Targets`, `Target Share`, `Carries`,
 `Pass Att`, `CPOE`, `Total EPA`) align per-game values and show recent-3 vs. season averages with an up/down/flat trend
-arrow; windows larger than L5 scroll horizontally on phones. Fresh nflverse data also adds L3 usage tiles and the
-expected-vs-actual callout. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs use each
-market's own stored O/U line unless `?line=` is set and preserve the active window.
+arrow; windows larger than L5 scroll horizontally on phones. Fresh nflverse data also adds L3 usage tiles; the
+expected-vs-actual callout is rendered only on the bet view. If `market` is omitted it resolves from `?leg_id=` or
+stored odds; market tabs use each market's own stored O/U line unless `?line=` is set and preserve the active window.
 
 ### Player lines
 

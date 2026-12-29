@@ -762,8 +762,9 @@ how to read it.
   intact.
 - `historical_lines` keeps the newest quote per book and side for each `(game_id, market_type, team, player_name)`,
   stores `dk_line`/`fd_line` when present, and uses their average or the median across books for `line`.
-  `oddsync.BackfillHistoricalLinesFromArchive` is a best-effort idempotent backfill from archived `odds:*` responses for
-  settled games missing rows, run once lazily on a refresh pass when no historical lines exist yet.
+  `oddsync.BackfillHistoricalLinesFromArchive` is a best-effort idempotent backfill from archived `odds:*` responses,
+  run once per database behind the persisted `historical_lines:backfill` `sync_state` marker and skipping settled games
+  that already have rows.
 - An invite token or `slips.share_token` is a bearer secret; do not log or echo it in errors. `EnsureSlipShareToken`
   lazily generates a 32-char lowercase hex token via an atomic `WHERE share_token IS NULL` update.
 - `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`) with `leg_id IS NULL` for the combined

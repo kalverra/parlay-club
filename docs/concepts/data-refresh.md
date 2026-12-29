@@ -158,8 +158,10 @@ syncs:
    - **Weather (`laneWeather`):** 1 serialized worker, 30s timeout, with skip-aware Open-Meteo pacing (250ms gap after
      an executed fetch when another weather source remains; 0ms if indoor, >48h out, or fresh; disabled in sandbox).
    - **Bulk (`laneBulk`):** 1 isolated worker for `nflverse:season:{year}`, 90s timeout (`bulkSyncTimeout`).
-5. Prune settled prior weeks (`PruneSettledWeeks`): for weeks before the current week where every game is `FINAL`,
-   delete `odds` rows and clear `games.injuries_json` to `NULL`, leaving `boxscore_json` and the current week intact.
+5. Prune settled prior weeks: for prior all-FINAL weeks, snapshot primary non-alt closing lines into the historical
+   lines table, then delete `odds` rows and clear `games.injuries_json`, leaving `boxscore_json` and the current week
+   intact. The one-time archive backfill fills settled games missing rows and records `historical_lines:backfill` in the
+   sync state row.
 6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`, single 90s rebuild deadline covering replay and
    `EvaluateSlateWithContext` plus 10s save, shutdown-aware). It checks the watermark and recomputes only when a game
    turns final, `nflverse_player_aliases` changes, or a newer espn:summary archive row advances `MAX(id)`. Rebuilds use
@@ -209,6 +211,7 @@ Each source records its last successful sync in `sync_state.fetched_at`. A sourc
 | `weather:{gameID}` | Kickoff-window forecast for one game    | 15 min within 6 h of kickoff; 30 min otherwise                                                                          | Indoor, unknown venue, more than 48 h before kickoff, or kicked off |
 | `odds:lines`       | The week's game lines                   | `RunOnce`: 45 min with 2+ upcoming non-`FINAL` games today in ET; 3 h with 1 upcoming non-`FINAL` game today; 12 h when tomorrow ET has games; 24 h otherwise. Pick-time (`SyncPickLines`/`SyncPickGame`): 15 min when today has upcoming non-`FINAL` games or within 2 h of an upcoming kickoff; 2 h otherwise. (15 min idempotency in `RunPrefill`; 2 min cooldown in `ForcePickRefresh`) | No games, or every game has kicked off |
 | `odds:lines:enrich:{market}` (and `odds:lines:enrich` on full-slate fallback) | Lock-only The Odds API game-line link enrichment (`LinesForMarkets`, `draftkings,fanduel`) | Same pick-time window as `odds:lines` (15 min on game day / within 2 h of kickoff; 2 h otherwise), or whenever `max(per-market, coarse)` is older than `odds:lines` | Every game has kicked off, or The Odds API is unconfigured |
+| `historical_lines:backfill` | One-time lazy archive backfill of historical closing lines for settled games | Never stale once recorded (marker persists per database) | Marker already recorded; games with existing rows are skipped |
 | `odds:props:{gameID}` | Game prop odds                       | 30 min on the game's Eastern date or within 6 h of kickoff; 2 h otherwise (15 min idempotency in `RunPrefill`; 2 min cooldown in `ForcePickRefresh`) | Once game has kicked off               |
 | `odds:props:enrich:{gameID}:{market}` (and `odds:props:enrich:{gameID}` on full-game fallback) | Lock-only per-game The Odds API prop link enrichment (`EventPropsForMarkets`, `draftkings,fanduel`) | 30 min on the game's Eastern date or within 6 h of kickoff; 2 h otherwise, or whenever `max(per-market, coarse)` is older than `odds:props:{gameID}` | Once game has kicked off, The Odds API is unconfigured, or `odds:props:{gameID}` has not synced yet |
 | `espn:roster:{teamID}`| NFL team roster                      | 2 h on game days; 6 h otherwise                                                                                         | Never (skipped for `FINAL` games in `Kick()`/`RunPrefill()`/`RunOnce()`) |

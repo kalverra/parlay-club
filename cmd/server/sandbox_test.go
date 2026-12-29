@@ -28,6 +28,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/reminders"
@@ -1874,6 +1875,7 @@ func syncKeys(t *testing.T, store *db.Store, week db.Week) []string {
 	add(refresh.OddsPropsSource(sandbox.FeaturedGameID))
 	add(refresh.RosterSource(sandbox.FeaturedHomeESPNID))
 	add(refresh.RosterSource(sandbox.FeaturedAwayESPNID))
+	add(oddsync.HistoricalLinesBackfillSource)
 
 	games, err := store.GamesForWeek(t.Context(), week.ID)
 	require.NoError(t, err)

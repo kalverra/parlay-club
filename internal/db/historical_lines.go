@@ -232,8 +232,9 @@ func scanHistoricalLine(row rowScanner) (HistoricalLine, error) {
 	return line, nil
 }
 
-// historicalQuoteRow is one primary odds quote considered for snapshotting.
-type historicalQuoteRow struct {
+// HistoricalQuote is one primary odds quote considered for snapshotting or
+// archive backfill.
+type HistoricalQuote struct {
 	GameID     string
 	Book       string
 	MarketType string
@@ -267,15 +268,15 @@ type historicalGroup struct {
 	capturedAt time.Time
 }
 
-// buildHistoricalLines folds raw primary quotes into one closing row per
+// FoldHistoricalLines folds raw primary quotes into one closing row per
 // (game, market, team, player). For each book and side it keeps the newest
 // fetched quote, then records that book's line alongside DK, FD, and consensus.
-func buildHistoricalLines(quotes []historicalQuoteRow) []HistoricalLine {
+func FoldHistoricalLines(quotes []HistoricalQuote) []HistoricalLine {
 	if len(quotes) == 0 {
 		return nil
 	}
 
-	latest := make(map[historicalQuoteKey]historicalQuoteRow, len(quotes))
+	latest := make(map[historicalQuoteKey]HistoricalQuote, len(quotes))
 	for _, quote := range quotes {
 		quote.Book = NormalizeBook(quote.Book)
 		key := historicalQuoteKey{
@@ -405,10 +406,10 @@ func snapshotSettledHistoricalLines(
 	if err != nil {
 		return 0, fmt.Errorf("snapshot historical lines: %w", err)
 	}
-	var quotes []historicalQuoteRow
+	var quotes []HistoricalQuote
 	for rows.Next() {
 		var (
-			quote     historicalQuoteRow
+			quote     HistoricalQuote
 			fetchedAt string
 		)
 		if err := rows.Scan(
@@ -440,7 +441,7 @@ func snapshotSettledHistoricalLines(
 		return 0, fmt.Errorf("snapshot historical lines: %w", err)
 	}
 
-	lines, err := prepareHistoricalLines(ctx, tx, buildHistoricalLines(quotes))
+	lines, err := prepareHistoricalLines(ctx, tx, FoldHistoricalLines(quotes))
 	if err != nil {
 		return 0, err
 	}

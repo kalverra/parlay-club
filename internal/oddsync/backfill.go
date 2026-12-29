@@ -5,167 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
-	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 )
-
-type archiveQuote struct {
-	GameID     string
-	Book       string
-	MarketType string
-	Team       string
-	PlayerName string
-	Side       string
-	Line       float64
-	FetchedAt  time.Time
-}
-
-type archiveQuoteKey struct {
-	gameID     string
-	marketType string
-	team       string
-	playerName string
-	book       string
-	side       string
-}
-
-type archiveGroupKey struct {
-	gameID     string
-	marketType string
-	team       string
-	playerName string
-}
-
-type archiveGroup struct {
-	dk         *float64
-	fd         *float64
-	books      map[string]float64
-	capturedAt time.Time
-}
-
-// buildArchivedHistoricalLines folds primary quotes parsed from archived odds
-// responses into one closing row per (game, market, team, player).
-func buildArchivedHistoricalLines(quotes []archiveQuote) []db.HistoricalLine {
-	if len(quotes) == 0 {
-		return nil
-	}
-
-	latest := make(map[archiveQuoteKey]archiveQuote, len(quotes))
-	for _, quote := range quotes {
-		quote.Book = db.NormalizeBook(quote.Book)
-		key := archiveQuoteKey{
-			gameID:     quote.GameID,
-			marketType: quote.MarketType,
-			team:       quote.Team,
-			playerName: quote.PlayerName,
-			book:       quote.Book,
-			side:       quote.Side,
-		}
-		existing, ok := latest[key]
-		if !ok || quote.FetchedAt.After(existing.FetchedAt) {
-			latest[key] = quote
-		}
-	}
-
-	keys := make([]archiveQuoteKey, 0, len(latest))
-	for key := range latest {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		a, b := keys[i], keys[j]
-		if a.gameID != b.gameID {
-			return a.gameID < b.gameID
-		}
-		if a.marketType != b.marketType {
-			return a.marketType < b.marketType
-		}
-		if a.team != b.team {
-			return a.team < b.team
-		}
-		if a.playerName != b.playerName {
-			return a.playerName < b.playerName
-		}
-		if a.book != b.book {
-			return a.book < b.book
-		}
-		return a.side < b.side
-	})
-
-	groups := make(map[archiveGroupKey]*archiveGroup)
-	var order []archiveGroupKey
-	for _, key := range keys {
-		quote := latest[key]
-		groupKey := archiveGroupKey{
-			gameID:     key.gameID,
-			marketType: key.marketType,
-			team:       key.team,
-			playerName: key.playerName,
-		}
-		group, ok := groups[groupKey]
-		if !ok {
-			group = &archiveGroup{books: make(map[string]float64)}
-			groups[groupKey] = group
-			order = append(order, groupKey)
-		}
-		if quote.FetchedAt.After(group.capturedAt) {
-			group.capturedAt = quote.FetchedAt
-		}
-		if _, seen := group.books[quote.Book]; !seen {
-			group.books[quote.Book] = quote.Line
-		}
-		switch quote.Book {
-		case "draftkings":
-			if group.dk == nil {
-				v := quote.Line
-				group.dk = &v
-			}
-		case "fanduel":
-			if group.fd == nil {
-				v := quote.Line
-				group.fd = &v
-			}
-		}
-	}
-
-	lines := make([]db.HistoricalLine, 0, len(order))
-	for _, key := range order {
-		group := groups[key]
-		lines = append(lines, db.HistoricalLine{
-			GameID:     key.gameID,
-			MarketType: key.marketType,
-			Team:       key.team,
-			PlayerName: key.playerName,
-			Line:       archivedConsensusLine(group),
-			DKLine:     group.dk,
-			FDLine:     group.fd,
-			CapturedAt: group.capturedAt,
-		})
-	}
-	return lines
-}
-
-func archivedConsensusLine(group *archiveGroup) float64 {
-	if group.dk != nil && group.fd != nil {
-		return (*group.dk + *group.fd) / 2
-	}
-	values := make([]float64, 0, len(group.books))
-	for _, value := range group.books {
-		values = append(values, value)
-	}
-	if len(values) == 0 {
-		return 0
-	}
-	sort.Float64s(values)
-	mid := len(values) / 2
-	if len(values)%2 == 1 {
-		return values[mid]
-	}
-	return (values[mid-1] + values[mid]) / 2
-}
 
 // BackfillHistoricalLinesFromArchive reads archived odds responses for settled
 // weeks and snapshots their primary closing lines into historical_lines when
@@ -214,7 +58,7 @@ func BackfillHistoricalLinesFromArchive(ctx context.Context, store *db.Store) (i
 		return 0, fmt.Errorf("backfill historical lines: %w", err)
 	}
 
-	var quotes []archiveQuote
+	var quotes []db.HistoricalQuote
 	for _, response := range responses {
 		body, err := store.APIResponseBody(ctx, response.BodySHA256)
 		if err != nil {
@@ -223,7 +67,7 @@ func BackfillHistoricalLinesFromArchive(ctx context.Context, store *db.Store) (i
 		quotes = append(quotes, quotesFromArchivedOdds(response, body, pending, byID, byEventID)...)
 	}
 
-	lines := buildArchivedHistoricalLines(quotes)
+	lines := db.FoldHistoricalLines(quotes)
 	if len(lines) == 0 {
 		return 0, nil
 	}
@@ -236,7 +80,7 @@ func quotesFromArchivedOdds(
 	pending []db.Game,
 	byID map[string]db.Game,
 	byEventID map[string]db.Game,
-) []archiveQuote {
+) []db.HistoricalQuote {
 	trimmed := bytes.TrimSpace(body)
 	if len(trimmed) == 0 {
 		return nil
@@ -288,7 +132,7 @@ func quotesFromArchivedLines(
 	raw []byte,
 	pending []db.Game,
 	byID map[string]db.Game,
-) []archiveQuote {
+) []db.HistoricalQuote {
 	events, lines, err := odds.ParseLinesSnapshotJSON(raw)
 	if err != nil || len(events) == 0 || len(lines) == 0 {
 		return nil
@@ -311,7 +155,7 @@ func quotesFromArchivedLines(
 		}
 	}
 
-	var quotes []archiveQuote
+	var quotes []db.HistoricalQuote
 	for _, line := range lines {
 		game, ok := eventGames[line.EventID]
 		if !ok || response.FetchedAt.After(game.Kickoff) || line.Line == nil {
@@ -321,7 +165,7 @@ func quotesFromArchivedLines(
 		if !ok {
 			continue
 		}
-		quotes = append(quotes, archiveQuote{
+		quotes = append(quotes, db.HistoricalQuote{
 			GameID:     game.ID,
 			Book:       line.Book,
 			MarketType: line.MarketType,
@@ -361,8 +205,8 @@ func quotesFromArchivedProps(
 	keyedGameID string,
 	byID map[string]db.Game,
 	byEventID map[string]db.Game,
-) []archiveQuote {
-	var quotes []archiveQuote
+) []db.HistoricalQuote {
+	var quotes []db.HistoricalQuote
 	for _, prop := range props {
 		if prop.Line == nil || prop.IsAlt {
 			continue
@@ -389,7 +233,7 @@ func quotesFromArchivedProps(
 			team = abbr
 			playerName = ""
 		}
-		quotes = append(quotes, archiveQuote{
+		quotes = append(quotes, db.HistoricalQuote{
 			GameID:     game.ID,
 			Book:       prop.Book,
 			MarketType: prop.MarketType,
