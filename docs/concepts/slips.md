@@ -547,6 +547,12 @@ with a targeted game or player sheet below it when a link names one.
 
 ## Live progress
 
+On `/live` and single-slip live views, each non-`OTHER` leg linked to a player or game also carries a lazy
+`"Research ▾"` `<details>` disclosure backed by `GET /research/legs/{id}/preview`. Unlike pre-kickoff
+`GET /research/bet/preview`, this endpoint reads cached player game logs, `nflverse` weekly stats, team EPA ranks,
+weather, and injuries directly from SQLite so it keeps working after kickoff. It checks group membership and
+`slips.LegVisible`, returning 404 for hidden pre-reveal Versus legs.
+
 Once a locked slip enters the `live` step—or while a `GRADED` slip still has active games (any leg's game is live, or
 scheduled after another leg's game has started)—the app keeps the dedicated Live View active without spending paid odds
 credits:

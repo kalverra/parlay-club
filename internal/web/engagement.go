@@ -83,6 +83,7 @@ var engagementTapNames = map[string]bool{
 	"join-slip":                 true,
 	"leave-group":               true,
 	"live-filter-alive":         true,
+	"live-leg-research":         true,
 	"live-resume":               true,
 	"load-player-props":         true,
 	"load-props":                true,

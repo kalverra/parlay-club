@@ -513,6 +513,7 @@ type LegView struct {
 	CanGrade           bool
 	ResearchURL        string
 	ResearchPreviewURL string
+	LiveResearchURL    string
 	AddURL             string
 	PlayerHeadshot     string
 	PlayerInitials     string
@@ -3786,6 +3787,7 @@ func legViews(
 			CanGrade:           viewerIsMember,
 			ResearchURL:        legResearchURL(leg, media, slipID, now),
 			ResearchPreviewURL: legResearchPreviewURL(leg, media, slipID, now),
+			LiveResearchURL:    legLiveResearchURL(leg),
 			AddURL:             addURL,
 			Votes:              legVoteView(votes, leg, canVote),
 			Live:               lv,
@@ -3847,6 +3849,20 @@ func legResearchPreviewURL(leg db.Leg, media legMediaIndex, slipID int64, now ti
 		return ""
 	}
 	return betPreviewHrefWithLine(db.LegSelection(leg), fmt.Sprintf("/slips/%d", slipID), slipID, leg.Line, leg.IsAlt)
+}
+
+// legLiveResearchURL builds the live-safe inline preview URL for any non-OTHER
+// leg linked to a player or game.
+func legLiveResearchURL(leg db.Leg) string {
+	if leg.MarketType == "" || leg.MarketType == "OTHER" {
+		return ""
+	}
+	hasPlayer := leg.PlayerID != nil && *leg.PlayerID != ""
+	hasGame := leg.GameID != nil && *leg.GameID != ""
+	if !hasPlayer && !hasGame {
+		return ""
+	}
+	return fmt.Sprintf("/research/legs/%d/preview", leg.ID)
 }
 
 // legResearchURL links an active non-OTHER leg to /research/bet and falls back

@@ -168,6 +168,7 @@ var nonScreenRoutes = map[string]string{
 	"/slips/{id}/events":                       "SSE stream",
 	"/games/{id}/props":                        "HTMX partial",
 	"/research/bet/preview":                    "HTMX partial",
+	"/research/legs/{id}/preview":              "HTMX partial",
 	"/research/explore":                        "HTMX partial",
 	"/research/games/{id}":                     "HTMX partial",
 	"/research/players/{espnID}":               "HTMX partial",

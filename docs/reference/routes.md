@@ -475,6 +475,7 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | `GET /research/explore`           | `#research-explore` for a search, chip, or sort change                     | Explorer partial with `HX-Push-Url` |
 | `GET /research/suggest`           | Live player/game autofill suggestions (`#research-suggestions`)             | `search-suggestions` partial (zero paid API calls) |
 | `GET /research/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
+| `GET /research/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
 | `GET /research/bet`               | Per-bet research: cached prices, grade, shared thesis, and market charts   | Full page; 404 for a selection not on the cached slate or kicked off |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
 | `GET /research/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |

@@ -1616,6 +1616,7 @@
                   </div>
                   {{with .Live}}
                     {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
+                    {{template "live-leg-research-disclosure" $leg}}
                   {{end}}
                 </div>
               </div>
@@ -2283,6 +2284,7 @@
                     </div>
                     {{with .Live}}
                       {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
+                      {{template "live-leg-research-disclosure" $leg}}
                     {{end}}
                   </div>
                 </div>
@@ -3616,6 +3618,125 @@
         </button>
       {{end}}
     </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "research-leg-preview"}}
+<div class="space-y-2 text-xs" data-leg-research-preview="{{.LegID}}">
+  {{if .Missing}}
+    <p class="text-2xs text-ink-muted" data-leg-research-preview-empty>{{.MissingMessage}}</p>
+  {{else if .Player}}
+    {{$p := .Player}}
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <span class="truncate font-semibold text-ink">{{$p.Name}}</span>
+        {{if $p.Jersey}}<span class="font-mono text-2xs font-semibold tabular-nums text-ink-muted" data-player-jersey>#{{$p.Jersey}}</span>{{end}}
+        {{if $p.InjuryStatus}}<span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">{{$p.InjuryStatus}}</span>{{end}}
+      </div>
+      {{if $p.ActiveMarketName}}
+        <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-medium text-ink-muted">{{$p.ActiveMarketName}}{{if $p.HasLine}} {{$p.LineStr}}{{end}}</span>
+      {{end}}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 text-2xs tabular-nums">
+      {{if $p.L5Median}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-ink">L5 Med <strong class="font-mono">{{$p.L5Median}}</strong></span>{{end}}
+      {{if $p.L5HitRate}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-ink">L5 Hit <strong class="font-mono">{{$p.L5HitRate}}</strong></span>{{end}}
+      {{if $p.SeasonMean}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-ink-muted">Season <strong class="font-mono text-ink">{{$p.SeasonMean}}</strong></span>{{end}}
+    </div>
+
+    {{if $p.PlayerChart.Bars}}
+      <div class="rounded-md border border-line bg-surface px-2 py-2" data-leg-research-chart>
+        <div class="relative flex h-16 items-end justify-around gap-1.5">
+          {{if $p.PlayerChart.HasLine}}
+            <div class="pointer-events-none absolute inset-x-0 border-t border-dashed border-ink-subtle" style="bottom: {{$p.PlayerChart.LinePct}}%" title="Line {{$p.PlayerChart.LineStr}}"></div>
+          {{end}}
+          {{range $p.PlayerChart.Bars}}
+            <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5">
+              <span class="font-mono text-2xs leading-none tabular-nums text-ink">{{.ValueStr}}</span>
+              <div class="relative flex w-full max-w-7 flex-1 items-end">
+                <div class="w-full rounded-t-sm {{if eq .ResultClass "bar-hit"}}bg-positive{{else if eq .ResultClass "bar-miss"}}bg-danger{{else if eq .ResultClass "bar-push"}}bg-warning{{else}}bg-line-strong{{end}}" style="height: {{.HeightPct}}%"></div>
+              </div>
+              <span class="truncate text-2xs leading-none text-ink-muted">{{.Label}}</span>
+            </div>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+
+    {{if or $p.Matchup $p.OppPosBadge $p.OppOverallBadge}}
+      <div class="flex flex-wrap items-center gap-1.5 text-2xs text-ink-muted">
+        {{if $p.Matchup}}
+          <span class="font-medium text-ink">{{$p.Matchup.OpponentLabel}}</span>
+          {{if $p.Matchup.Weather}}<span>&middot; {{$p.Matchup.Weather}}</span>{{end}}
+        {{end}}
+        {{with $p.OppPosBadge}}<span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.BadgeClass}}">{{.Label}}</span>{{end}}
+        {{with $p.OppOverallBadge}}<span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.BadgeClass}}">{{.Label}}</span>{{end}}
+      </div>
+    {{end}}
+
+    {{if .DetailHref}}
+      <div class="pt-0.5">
+        <a href="{{.DetailHref}}" class="text-2xs font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Full player research &rarr;</a>
+      </div>
+    {{end}}
+  {{else if .TeamContext}}
+    {{$tc := .TeamContext}}
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <span class="font-semibold text-ink">{{$tc.Matchup}}</span>
+      {{if $tc.MarketValue}}
+        <span class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink-muted">{{$tc.MarketLabel}} {{$tc.MarketValue}}</span>
+      {{end}}
+    </div>
+    {{if or $tc.Weather $tc.Venue}}
+      <p class="text-2xs text-ink-muted">
+        {{- if $tc.Weather}}{{$tc.Weather}}{{end -}}
+        {{- if and $tc.Weather $tc.Venue}} &middot; {{end -}}
+        {{- if $tc.Venue}}{{$tc.Venue}}{{end -}}
+      </p>
+    {{end}}
+    {{if $tc.Teams}}
+      <div class="overflow-x-auto rounded-md border border-line bg-surface" data-leg-research-epa>
+        <table class="w-full text-left text-2xs tabular-nums">
+          <thead>
+            <tr class="border-b border-line text-ink-muted">
+              <th class="px-2 py-1 font-medium">Team</th>
+              <th class="px-1.5 py-1 font-medium">Off P</th>
+              <th class="px-1.5 py-1 font-medium">Off R</th>
+              <th class="px-1.5 py-1 font-medium">Def P</th>
+              <th class="px-1.5 py-1 font-medium">Def R</th>
+              <th class="px-1.5 py-1 font-medium">Def</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {{range $tc.Teams}}
+              <tr>
+                <td class="px-2 py-1 font-semibold text-ink">{{.Team}}</td>
+                <td class="px-1.5 py-1 font-mono text-ink-muted">{{if .HasEPA}}{{.OffPass}}{{else}}&mdash;{{end}}</td>
+                <td class="px-1.5 py-1 font-mono text-ink-muted">{{if .HasEPA}}{{.OffRush}}{{else}}&mdash;{{end}}</td>
+                <td class="px-1.5 py-1 font-mono text-ink-muted">{{if .HasEPA}}{{.DefPass}}{{else}}&mdash;{{end}}</td>
+                <td class="px-1.5 py-1 font-mono text-ink-muted">{{if .HasEPA}}{{.DefRush}}{{else}}&mdash;{{end}}</td>
+                <td class="px-1.5 py-1 font-mono text-ink">{{if .HasEPA}}{{.DefOverall}}{{else}}&mdash;{{end}}</td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    {{end}}
+    {{if $tc.Injuries}}
+      <div class="flex flex-wrap gap-1 text-2xs text-ink-muted">
+        {{range $tc.Injuries}}
+          {{range .Injuries}}
+            <span class="rounded border border-line bg-surface px-1.5 py-0.5">{{.FullName}} ({{.Status}})</span>
+          {{end}}
+        {{end}}
+      </div>
+    {{end}}
+    {{if .DetailHref}}
+      <div class="pt-0.5">
+        <a href="{{.DetailHref}}" class="text-2xs font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Full game research &rarr;</a>
+      </div>
+    {{end}}
   {{end}}
 </div>
 {{end}}
@@ -7308,6 +7429,30 @@
 </svg>
 {{end}}
 
+{{define "live-leg-research-disclosure"}}
+  {{if .LiveResearchURL}}
+    <details
+      class="group mt-1.5"
+      data-live-leg-research="{{.ID}}"
+      hx-get="{{.LiveResearchURL}}"
+      hx-trigger="toggle once"
+      hx-target="find [data-live-leg-research-body]"
+      hx-swap="innerHTML"
+    >
+      <summary
+        class="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink [&::-webkit-details-marker]:hidden"
+        data-track="live-leg-research"
+      >
+        <span>Research</span>
+        <span class="transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mt-1.5 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2" data-live-leg-research-body>
+        <p class="text-2xs text-ink-muted">Loading research&hellip;</p>
+      </div>
+    </details>
+  {{end}}
+{{end}}
+
 {{define "live-panel"}}
 <div
   id="live-panel"
@@ -7499,6 +7644,7 @@
                       {{with .Live}}
                         {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false)}}
                       {{end}}
+                      {{template "live-leg-research-disclosure" $leg}}
                     </li>
                   {{end}}
                 </ul>
@@ -7563,6 +7709,7 @@
                       {{with .Live}}
                         {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false)}}
                       {{end}}
+                      {{template "live-leg-research-disclosure" $leg}}
                     </li>
                   {{end}}
                 </ul>

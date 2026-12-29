@@ -46,6 +46,7 @@ func TestVersusHiddenLegAnswersNotFoundOnEveryLegRoute(t *testing.T) {
 	}
 
 	editPath := fmt.Sprintf("/legs/%d/edit", leg.ID)
+	previewPath := fmt.Sprintf("/research/legs/%d/preview", leg.ID)
 	legPath := fmt.Sprintf("/legs/%d", leg.ID)
 	updateForm := url.Values{
 		"game_id":     {f.game1.ID},
@@ -61,6 +62,7 @@ func TestVersusHiddenLegAnswersNotFoundOnEveryLegRoute(t *testing.T) {
 		form   url.Values
 	}{
 		{"edit", http.MethodGet, editPath, nil},
+		{"research_preview", http.MethodGet, previewPath, nil},
 		{"update", http.MethodPut, legPath, updateForm},
 		{"vote", http.MethodPost, legPath + "/vote", url.Values{"value": {"1"}}},
 		{"result", http.MethodPut, legPath + "/result", url.Values{"result": {"WON"}}},
@@ -87,6 +89,11 @@ func TestVersusHiddenLegAnswersNotFoundOnEveryLegRoute(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "Ada Secret Pick",
 		"edit form shows the leg once revealed")
+
+	rec = do(http.MethodGet, previewPath, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), fmt.Sprintf(`data-leg-research-preview="%d"`, leg.ID),
+		"research preview serves the leg once revealed")
 
 	rec = do(http.MethodPut, legPath, updateForm)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())

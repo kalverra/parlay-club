@@ -950,3 +950,136 @@ func TestLivePageCollapsibleSlipsSortFilterAndDimWonLegs(t *testing.T) {
 	assert.Contains(t, legTag(wonLeg.ID), "opacity-70")
 	assert.NotContains(t, legTag(pendLeg.ID), "opacity-70")
 }
+
+func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	group, err := env.store.Create(ctx, env.user.ID, "Sunday Club")
+	require.NoError(t, err)
+	env.group = &group
+
+	otherUser, err := env.store.CreateUserWithIdentity(ctx, "Outsider", "out@example.com", "sub-out", "")
+	require.NoError(t, err)
+	otherGroup, err := env.store.Create(ctx, otherUser.ID, "Other Club")
+	require.NoError(t, err)
+
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 2)
+	require.NoError(t, err)
+
+	liveGame := seedLiveGame(
+		t, env.store, week.ID, "espn-live-prev", "BUF", "MIA",
+		db.GameLive, now.Add(-time.Hour), 14, 10, "Q2 4:20", "BUF ball",
+	)
+	_, err = env.store.SetGameWeather(ctx, liveGame.ID, 68.0, 9.0, 0, 0, now)
+	require.NoError(t, err)
+
+	// Seed cached player roster + game log for post-kickoff prop preview.
+	require.NoError(t, env.store.UpsertRosterPlayers(ctx, []db.RosterPlayer{{
+		AthleteID: "p-allen",
+		Team:      "BUF",
+		FullName:  "Josh Allen",
+		NormName:  db.NormalizePlayerName("Josh Allen"),
+		Position:  "QB",
+		Jersey:    "17",
+		UpdatedAt: now,
+	}}))
+	require.NoError(t, env.store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
+		AthleteID:   "p-allen",
+		GamesPlayed: 3,
+		StatsJSON:   `{"PASS_YDS":[275.0,220.0,305.0]}`,
+		UpdatedAt:   now,
+	}))
+
+	slip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Live Research Slip", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	playerID := "p-allen"
+	line := 250.5
+	playerLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		MarketType: "PASS_YDS", PlayerID: &playerID, PlayerName: new("Josh Allen"),
+		Side: new("OVER"), Line: &line, Selection: "Josh Allen Over 250.5 Pass Yds", Odds: -110,
+	})
+	require.NoError(t, err)
+
+	spread := -3.5
+	teamLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		MarketType: "SPREAD", Team: new("BUF"), Side: new("TEAM"),
+		Line: &spread, Selection: "BUF -3.5", Odds: -110,
+	})
+	require.NoError(t, err)
+
+	otherLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		MarketType: "OTHER", Selection: "Wild custom bet", Odds: 200,
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+
+	// Other group's leg must return 404.
+	otherSlip, err := env.store.CreateSlipWithOptions(
+		ctx, otherGroup.ID, week.ID, nil, "Secret Other", db.SlateScopeFullWeek, 1,
+		[]int64{otherUser.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	foreignLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: otherSlip.ID, UserID: otherUser.ID, GameID: &liveGame.ID,
+		MarketType: "SPREAD", Team: new("MIA"), Side: new("TEAM"),
+		Line: new(3.5), Selection: "MIA +3.5", Odds: -110,
+	})
+	require.NoError(t, err)
+
+	// 1. /live renders lazy Research disclosure on linked non-OTHER legs and omits it on OTHER.
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, playerLeg.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/legs/%d/preview"`, playerLeg.ID))
+	assert.Contains(t, body, `hx-trigger="toggle once"`)
+	assert.Contains(t, body, `data-track="live-leg-research"`)
+	assert.Contains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, teamLeg.ID))
+	assert.NotContains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, otherLeg.ID))
+
+	// 2. Player prop leg preview returns 200 after kickoff with cached data.
+	rec = httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		ctx, http.MethodGet, fmt.Sprintf("/research/legs/%d/preview", playerLeg.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code)
+	pBody := rec.Body.String()
+	assert.Contains(t, pBody, fmt.Sprintf(`data-leg-research-preview="%d"`, playerLeg.ID))
+	assert.Contains(t, pBody, "Josh Allen")
+	assert.Contains(t, pBody, "#17")
+	assert.Contains(t, pBody, "Full player research")
+
+	// 3. Team/game market leg preview returns 200 after kickoff with cached EPA/weather table.
+	rec = httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		ctx, http.MethodGet, fmt.Sprintf("/research/legs/%d/preview", teamLeg.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code)
+	tBody := rec.Body.String()
+	assert.Contains(t, tBody, fmt.Sprintf(`data-leg-research-preview="%d"`, teamLeg.ID))
+	assert.Contains(t, tBody, `data-leg-research-epa`)
+	assert.Contains(t, tBody, "68°F")
+	assert.Contains(t, tBody, "Full game research")
+
+	// 4. Foreign-group and malformed IDs return 404.
+	for _, path := range []string{
+		fmt.Sprintf("/research/legs/%d/preview", foreignLeg.ID),
+		"/research/legs/not-an-id/preview",
+		"/research/legs/999999/preview",
+	} {
+		rec = httptest.NewRecorder()
+		env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusNotFound, rec.Code, "path %s", path)
+	}
+}

@@ -251,6 +251,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/research/bet/preview":                    true,
 	"/research/explore":                        true,
 	"/research/games/{id}":                     true,
+	"/research/legs/{id}/preview":              true,
 	"/research/players/{espnID}":               true,
 	"/research/suggest":                        true,
 	"/slips/{id}/activity":                     true,

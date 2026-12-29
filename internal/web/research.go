@@ -38,6 +38,7 @@ func (h *researchHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /research", h.research)
 	mux.HandleFunc("GET /research/bet", h.researchBet)
 	mux.HandleFunc("GET /research/bet/preview", h.researchBetPreview)
+	mux.HandleFunc("GET /research/legs/{id}/preview", h.researchLegPreview)
 	mux.HandleFunc("GET /research/explore", h.researchExplore)
 	mux.HandleFunc("GET /research/games/{id}", h.researchGame)
 	mux.HandleFunc("POST /research/games/{id}/props", h.researchGameProps)
@@ -214,6 +215,18 @@ type BetPreviewView struct {
 	Pricing        BetPricingView
 	DetailHref     string
 	AddHref        string
+	Missing        bool
+	MissingMessage string
+}
+
+// LegResearchPreviewView is the live-safe inline preview rendered inside a
+// live leg's "Research ▾" disclosure.
+type LegResearchPreviewView struct {
+	LegID          int64
+	Selection      string
+	Player         *PlayerResearchView
+	TeamContext    *TeamBetContextView
+	DetailHref     string
 	Missing        bool
 	MissingMessage string
 }
@@ -616,6 +629,109 @@ func (h *researchHandlers) researchBet(w http.ResponseWriter, r *http.Request) {
 func (h *researchHandlers) researchBetPreview(w http.ResponseWriter, r *http.Request) {
 	view := h.buildBetPreview(r.Context(), r)
 	h.renderPartial(r.Context(), w, "research-bet-preview", view)
+}
+
+// researchLegPreview renders the live-safe inline research preview for one
+// visible leg using cached SQLite player/game tables. It enforces group
+// membership and slips.LegVisible before reading any player or game data.
+func (h *researchHandlers) researchLegPreview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if h.deps.Store == nil || h.deps.UserFrom == nil || h.deps.GroupFrom == nil {
+		http.NotFound(w, r)
+		return
+	}
+	user, ok := h.deps.UserFrom(ctx)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	group, ok := h.deps.GroupFrom(ctx)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	leg, ok, err := resolveVisibleLeg(ctx, h.deps, user, group, r.PathValue("id"), h.deps.now())
+	if err != nil {
+		h.deps.Logger.Error().Err(err).Str("leg_id", r.PathValue("id")).Msg("resolve visible leg for research preview")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	view := h.buildLegResearchPreview(ctx, leg, user)
+	h.renderPartial(ctx, w, "research-leg-preview", view)
+}
+
+func (h *researchHandlers) buildLegResearchPreview(
+	ctx context.Context,
+	leg db.Leg,
+	user db.User,
+) LegResearchPreviewView {
+	view := LegResearchPreviewView{
+		LegID:     leg.ID,
+		Selection: leg.Selection,
+	}
+	if leg.MarketType == "" || leg.MarketType == "OTHER" {
+		view.Missing = true
+		view.MissingMessage = "No research preview available for this leg."
+		return view
+	}
+
+	homeBook := ""
+	if user.HomeBook != nil {
+		homeBook = *user.HomeBook
+	}
+
+	if leg.PlayerID != nil && *leg.PlayerID != "" {
+		dbStart := time.Now()
+		report, err := h.researchService().LoadPlayer(ctx, research.PlayerRequest{
+			AthleteID: *leg.PlayerID,
+			LegMarket: leg.MarketType,
+			LegLine:   leg.Line,
+			HomeBook:  homeBook,
+		})
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err == nil && report != nil {
+			view.Player = mapPlayerResearchView(report)
+			u := url.Values{}
+			u.Set("player_id", *leg.PlayerID)
+			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
+			u.Set("market", leg.MarketType)
+			if leg.Line != nil {
+				u.Set("line", fmt.Sprintf("%g", *leg.Line))
+			}
+			view.DetailHref = "/research?" + u.Encode()
+			return view
+		}
+	}
+
+	if leg.GameID != nil && *leg.GameID != "" {
+		dbStart := time.Now()
+		tc, err := h.researchService().LoadTeamContext(
+			ctx,
+			*leg.GameID,
+			leg.MarketType,
+			db.StringValue(leg.Team),
+			db.StringValue(leg.Side),
+			leg.Line,
+			leg.Odds,
+		)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err == nil && tc != nil {
+			view.TeamContext = mapTeamBetContextView(tc)
+			u := url.Values{}
+			u.Set("game_id", *leg.GameID)
+			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
+			view.DetailHref = "/research?" + u.Encode()
+			return view
+		}
+	}
+
+	view.Missing = true
+	view.MissingMessage = "No cached research available yet."
+	return view
 }
 
 func selectionFromQuery(query url.Values) db.SelectionKey {

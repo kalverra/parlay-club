@@ -189,6 +189,35 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 	return out
 }
 
+// LoadTeamContext builds cached game EPA, weather, and injury context for a
+// team/game-market leg without requiring pre-kickoff odds rows.
+func (s *Service) LoadTeamContext(
+	ctx context.Context,
+	gameID, marketType, team, side string,
+	line *float64,
+	odds int,
+) (*TeamBetContext, error) {
+	if s == nil || s.store == nil || gameID == "" {
+		return nil, db.ErrGameNotFound
+	}
+	game, err := s.store.GameByID(ctx, gameID)
+	if err != nil {
+		return nil, err
+	}
+	games, _ := analyzer.LoadBoardSignals(ctx, s.store, s.now(), game.WeekID, []db.Game{game}, nil)
+	analyzedGame := games[game.ID]
+	gameReport, _ := s.LoadGame(ctx, game.ID)
+	row := board.Row{
+		GameID: game.ID,
+		Market: marketType,
+		Team:   team,
+		Side:   side,
+		Line:   cloneFloatPtr(line),
+		Odds:   odds,
+	}
+	return buildTeamBetContext(game, gameReport, row, analyzedGame), nil
+}
+
 func betRowSelection(row board.Row) db.SelectionKey {
 	return db.SelectionKey{
 		GameID:     row.GameID,

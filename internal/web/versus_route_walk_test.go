@@ -315,6 +315,8 @@ func fillGETRoute(t *testing.T, pattern string, seed routeWalkSeed) string {
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.slipID))
 	case strings.HasPrefix(pattern, "/legs/"):
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.legID))
+	case strings.HasPrefix(pattern, "/research/legs/"):
+		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.legID))
 	case strings.HasPrefix(pattern, "/groups/"):
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.groupID))
 	case strings.HasPrefix(pattern, "/games/"):

@@ -180,7 +180,7 @@ visibility guards, and live leg templates)
 Risk: medium (touches Versus leg visibility boundaries and route allowlists; must stay strictly read-only on cached
 SQLite data)
 
-- [ ] Add `GET /research/legs/{id}/preview` in `internal/web/research.go` (guarded by group membership and
+- [x] Add `GET /research/legs/{id}/preview` in `internal/web/research.go` (guarded by group membership and
       `slips.LegVisible`, registered in `nonScreenRoutes` in `internal/web/engagement_test.go`) rendering a compact
       live-safe player or team preview partial, wire the lazy `"Research ▾"` `<details>` toggle onto live leg rows in
       `web/templates/partials.html`, add handler and Versus privacy tests, and update `docs/reference/routes.md` and
