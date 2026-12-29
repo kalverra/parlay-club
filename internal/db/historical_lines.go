@@ -105,16 +105,6 @@ func (s *Store) HistoricalLinesForGamesMarket(
 	return lines, nil
 }
 
-// HasHistoricalLines reports whether any historical closing line is stored.
-func (s *Store) HasHistoricalLines(ctx context.Context) (bool, error) {
-	var exists int
-	if err := s.readConn().QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM historical_lines)`).Scan(&exists); err != nil {
-		return false, fmt.Errorf("check historical lines: %w", err)
-	}
-	return exists != 0, nil
-}
-
 // HistoricalLineGameIDs returns the game IDs that already have at least one
 // stored historical closing line.
 func (s *Store) HistoricalLineGameIDs(ctx context.Context) (map[string]struct{}, error) {

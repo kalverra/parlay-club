@@ -29,8 +29,9 @@ func (s *Service) pruneSettledWeeks(ctx context.Context, week db.Week) {
 }
 
 // backfillHistoricalLines lazily restores historical closing lines from the
-// odds API archive once, when no historical lines exist yet. A sync_state
-// marker prevents retrying the archive scan on every page load.
+// odds API archive once per process lifetime. A sync_state marker prevents
+// retrying the archive scan on every page load, while the per-game skip in the
+// backfill recovers older settled games even when newer rows already exist.
 func (s *Service) backfillHistoricalLines(ctx context.Context) {
 	if s.store == nil || s.stopping() {
 		return
@@ -39,16 +40,6 @@ func (s *Service) backfillHistoricalLines(ctx context.Context) {
 		return
 	} else if !errors.Is(err, db.ErrSyncStateNotFound) {
 		s.logger.Warn().Err(err).Msg("check historical line backfill")
-		return
-	}
-	has, err := s.store.HasHistoricalLines(ctx)
-	if err != nil {
-		if !s.stopping() {
-			s.logger.Warn().Err(err).Msg("check historical lines")
-		}
-		return
-	}
-	if has {
 		return
 	}
 	written, err := oddsync.BackfillHistoricalLinesFromArchive(ctx, s.store)

@@ -103,6 +103,20 @@ func TestRunOnceBackfillsHistoricalLinesFromArchive(t *testing.T) {
 		Kickoff: kickoff, Status: db.GameFinal, UpdatedAt: now,
 	})
 	require.NoError(t, err)
+	// A newly settled game snapshots raw odds during this prune pass. That row
+	// must not prevent the archive backfill from recovering older settled games.
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "newly-settled-game", WeekID: prior.ID, HomeTeam: "KC", AwayTeam: "BAL",
+		HomeName: "Kansas City Chiefs", AwayName: "Baltimore Ravens",
+		Kickoff: kickoff, Status: db.GameFinal, UpdatedAt: now,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID: "newly-settled-game", Book: "draftkings", MarketType: "SPREAD",
+		Team: "KC", Side: "TEAM", Line: new(-7.0), Price: -110,
+		FetchedAt: kickoff.Add(-time.Hour),
+	}})
+	require.NoError(t, err)
 	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
 		Source: "odds", Key: "odds:lines", Method: "GET",
 		URL: "https://parlay-api.com/v1/odds", Status: 200,
@@ -134,6 +148,11 @@ func TestRunOnceBackfillsHistoricalLinesFromArchive(t *testing.T) {
 	require.Len(t, lines, 1)
 	assert.InDelta(t, -3.5, *lines[0].DKLine, 0.001)
 	assert.InDelta(t, -3.5, lines[0].Line, 0.001)
+	newlySettled, err := store.HistoricalLinesForGamesMarket(
+		ctx, []string{"newly-settled-game"}, "SPREAD")
+	require.NoError(t, err)
+	require.Len(t, newlySettled, 1)
+	assert.InDelta(t, -7.0, newlySettled[0].Line, 0.001)
 	_, err = store.SyncState(ctx, oddsync.HistoricalLinesBackfillSource)
 	require.NoError(t, err, "backfill records a one-time marker")
 }
