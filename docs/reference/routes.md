@@ -111,7 +111,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /live/events`        | Single continuous SSE stream (`ServeMany`) across all active/upcoming slips and weeks for the user |
 | `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
-| `GET /research`           | Research tab: slate-wide bet explorer, targeted game and player search, and research sheets       |
+| `GET /build`              | Build tab (Slip Builder): Draft-first workbench, Best Fits, Game Scripts, and Explore            |
+| `GET /build/workbench`    | `#build-workbench` partial for live HTMX refreshes and slip switching                            |
+| `GET /research`           | Alias for `GET /build` preserving existing bookmarks, filters, and targeted sheets               |
 | `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`)                   |
 | `GET /recap`              | Weekly Club Recap for the active group's newest or selected settled week (`?week=`)              |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
@@ -123,15 +125,15 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
 The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/week`), Live (`/live`), Pick-Em
-(`/pickem`), Research (`/research`), and Record (`/record`; the page keeps the title "Record Book"). Research is the bet
-explorer; the hub links to the pick board, and pick rows link to Research.
+(`/pickem`), Build (`/build`), and Record (`/record`; the page keeps the title "Record Book"). Build hosts the Slip
+Builder (`Best Fits`, `Game Scripts`, and `Explore`); the hub links to the pick board, and pick rows link to Research.
 
 ### Header navigation
 
 The layout marks the app header `data-app-header` and draws it only when there is a user, group, week label, or back
-arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/pickem`, `/research`,
-`/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is a plain link
-to that parent, so it works without JavaScript.
+arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/pickem`, `/build`,
+`/research`, `/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is
+a plain link to that parent, so it works without JavaScript.
 
 | Screen | Parent |
 | ------ | ------ |
@@ -242,13 +244,13 @@ slip outside every group is 404.
 | `POST /slips/{id}/members`                 | Add a group member from `user_id`                               | Panel partial. |
 | `DELETE /slips/{id}/members/{userID}`      | Remove a member                                                 | Panel partial. |
 | `PATCH /slips/{id}`                        | Change `name` or `legs_per_member`                              | Panel partial. |
-| `POST /slips/{id}/legs`                    | Add the signed-in member's leg                                  | Panel partial, `leg-added` for quick add, refreshed pair row for `from=board` (`Hx-Trigger: tray-updated`), OOB `#pick-detail` for `from=detail` (`Hx-Trigger: tray-updated, slip-updated`), `#pick-body` for `from=pick` (`Hx-Trigger: tray-updated, slip-updated`), or `HX-Redirect` to `return` (default `/research`) for `from=research` (`Hx-Trigger: slip-updated`). |
-| `POST /slips/{id}/legs/batch`              | Atomically add a combo of legs for the signed-in member         | Panel partial (`Hx-Trigger: slip-updated`), `#pick-body` for `from=board` or `from=pick` (`Hx-Trigger: tray-updated, slip-updated`), or `pick-dock` for `from=dock` (`Hx-Trigger: tray-updated, board-updated, slip-updated`). |
+| `POST /slips/{id}/legs`                    | Add the signed-in member's leg                                  | Panel partial, `leg-added` for quick add, refreshed pair row for `from=board` (`Hx-Trigger: tray-updated`), OOB `#pick-detail` for `from=detail` (`Hx-Trigger: tray-updated, slip-updated`), `#pick-body` for `from=pick` (`Hx-Trigger: tray-updated, slip-updated`), OOB `#build-workbench` + view swap for `from=build`, or `HX-Redirect` to `return` (default `/research`) for `from=research` (`Hx-Trigger: slip-updated`). |
+| `POST /slips/{id}/legs/batch`              | Atomically add a combo of legs for the signed-in member         | Panel partial (`Hx-Trigger: slip-updated`), `#pick-body` for `from=board` or `from=pick`, OOB `#build-workbench` + view swap for `from=build`, or `pick-dock` for `from=dock` (`Hx-Trigger: tray-updated, board-updated, slip-updated`). |
 | `GET /legs/{id}/edit`                      | Edit form filled from the leg with player autocomplete          | Leg form partial. |
 | `PUT /legs/{id}`                           | Save the leg's pick fields                                      | Panel partial with `Hx-Trigger: leg-saved`, refreshed pair row with `Hx-Trigger: tray-updated` for `from=board` (plus `board-updated` when moving lines), or OOB `#pick-detail` with `Hx-Trigger: tray-updated, slip-updated` for `from=detail`. |
 | `PUT /legs/{id}/result`                    | Grade the leg from an upper-case `result`                       | Panel partial. Any member may grade any leg; an unknown result is 422. |
 | `POST /legs/{id}/vote`                     | Vote on someone else's leg with `value` 1, -1, or 0 to clear   | Panel partial. Only slip members vote, not on their own pick; a closed or Versus slip is 422. |
-| `DELETE /legs/{id}`                        | Delete the leg                                                  | Panel partial; `?from=board` answers refreshed pair row, `?from=detail` answers OOB `#pick-detail` (`Hx-Trigger: tray-updated, slip-updated`), `?from=tray` answers the tray. |
+| `DELETE /legs/{id}`                        | Delete the leg                                                  | Panel partial; `?from=board` answers refreshed pair row, `?from=detail` answers OOB `#pick-detail` (`Hx-Trigger: tray-updated, slip-updated`), `?from=build` answers OOB `#build-workbench`, `?from=tray` answers the tray. |
 | `POST /slips/{id}/finalize`                | Finalize an `OPEN` Co-Op slip into `LOCKED` once all legs are in | Panel partial with `Hx-Trigger: slip-updated`; triggers `KickSlipExportEnrich` on `OPEN` -> `LOCKED`. 422 on Versus slips (`ErrVersusNoManualLock`). |
 | `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` Co-Op slip back to `OPEN` for pick edits      | Panel partial with `Hx-Trigger: slip-updated`, or redirect to `/slips/{id}/manage` when `redirect=manage` is submitted. 422 on Versus slips (`ErrVersusNoManualLock`). |
 | `POST /slips/{id}/ready`                   | Toggle the signed-in member's `ready_at` on an unrevealed Versus slip (`ready=1|0`) | Panel partial with `Hx-Trigger: slip-updated`; 422 on non-Versus slips, incomplete/invalid entries, or after kickoff reveal. |
@@ -477,8 +479,10 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 
 | Method + path                     | Purpose                                                                    | Response |
 | --------------------------------- | -------------------------------------------------------------------------- | -------- |
-| `GET /research`                   | Research tab: the explorer plus a targeted game or player sheet            | Full page, or an HTMX sheet partial |
-| `GET /research/explore`           | `#research-explore` for a search, chip, or sort change                     | Explorer partial with `HX-Push-Url` |
+| `GET /build`                      | Build tab (Slip Builder): `#build-workbench` plus active view or sheet     | Full page (`Page.Wide = true`), or HTMX sheet partial |
+| `GET /build/workbench`            | Persistent `#build-workbench` (dock/sheet on phone, column on desktop)     | `build-workbench` partial (`?slip_id=`, `?draft=1`) |
+| `GET /research`                   | Alias for `GET /build` preserving bookmarks and deep links                 | Same as `GET /build` |
+| `GET /research/explore`           | `#research-explore` for view switch, search, chip, or sort change          | Partial with `HX-Push-Url` (`view=fits\|scripts\|explore`) |
 | `GET /research/suggest`           | Live player/game autofill suggestions (`#research-suggestions`)             | `search-suggestions` partial (zero paid API calls) |
 | `GET /research/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
 | `GET /research/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
@@ -491,19 +495,16 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | `POST /research/games/{id}/props` | Load one game's props from an explicit tap                                 | Explorer partial with `HX-Push-Url` |
 | `POST /research/matches`          | Save manual player match from `odds_name`, `team`, and `athlete_id`        | Partial (refreshed game research) |
 
-`GET /research` renders the week's game and player pickers, the explorer, and, when targeted, the deeper sheet. It
-accepts `?q=`, `?game_id=`, `?player_id=`, `?cat=`, `?grade=`, `?sort=`, and `?limit=`, plus the older `?leg_id=`,
-`?market=`, `?line=`, and `?player=` deep links (`?player=` resolves a roster athlete by normalized name). Requested
-with `Hx-Request` and a `player_id` but no `game_id`, it renders the player sheet partial; with a `game_id`, it renders
-the game sheet partial.
-
-The explorer reads one week of cached games, odds, and rosters (`GamesForWeek`, `OddsForWeek`, `RosterForTeams`), folds
-them with `board.BuildDualBook` (requiring both DraftKings and FanDuel quotes, with no median line averaging), and
-scores each row with `analyzer.GradeLeg` before `board.Explore` filters and sorts. It never syncs odds, injuries, or
-game logs, so searching, filtering, and sorting spend no Odds API or Parlay API credits.
+`GET /build` (and `GET /research`) renders the Slip Builder shell (`#build-workbench` bound to `?slip_id=`, an active
+open slip, or a Draft slip via `FindOrCreateDraftSlip`; `?draft=1` forces a Draft) alongside the active view
+(`view=fits` default, `scripts`, or `explore`) and targeted sheet. Requested with `Hx-Request` and a `player_id` or
+`game_id`, it renders the matching sheet partial. Zero paid API calls run on load, view switch, search, filter, or sort.
 
 | Parameter | Meaning |
 | --------- | ------- |
+| `view`    | Build view: `fits` (Best Fits, default), `scripts` (Game Scripts), or `explore` (Explore). |
+| `slip_id`, `draft` | Target editable slip ID (loaded via `slips.LoadView`); `draft=1` binds/creates a solo Draft slip. |
+| `fit`, `risk`, `legs` | Best Fits filter chip, Auto-Finish `RiskMode` (`safe`, `balanced`, `longshot`), and target legs (`2`–`6`). |
 | `q`       | Case- and accent-insensitive search over player, team, matchup, and market. |
 | `game_id`, `player_id` | Target one game or one ESPN athlete. Unknown ids match nothing. |
 | `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, or `defense`. An unknown value filters nothing. |

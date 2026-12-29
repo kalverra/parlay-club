@@ -54,9 +54,9 @@ in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and 
 [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
 switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
 switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
-`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Research, and Record
-(while the page keeps its "Record Book" title). The hub stays one column at every width; `?` bubbles open matching
-`/docs` sections with `?from=` (see
+`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Build, and Record (while
+the page keeps its "Record Book" title). The hub stays one column at every width; `?` bubbles open matching `/docs`
+sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the ticket card using
@@ -526,30 +526,36 @@ market drift. `DeleteLeg` clears them by cascade, and `RemoveMember` deletes the
 the slip in its own transaction, so the tally drops with them and rejoining starts clean. Votes are kept after the week
 for the Record Book.
 
-## Research
+## Build and Research
 
-Research (`GET /research`) is a primary tab: a slate-wide explorer of every cached bet this week in a two-tier flow,
-with a targeted game or player sheet below it when a link names one.
+The **Build** tab (`GET /build`, with `GET /research` kept as an alias) is the **Slip Builder** shell
+(`Page.Wide = true`). It keeps zero-credit cached SQLite reads and pairs a persistent workbench with three HTMX views
+plus Tier 2 sheets:
 
-- **Tier 1 — Explorer & inline preview:** `board.BuildDualBook` and `board.Explore` filter cached rows to selections
-  quoted by both DraftKings and FanDuel and score them with `analyzer.GradeLeg` (hit chance and Price tag) with zero
-  paid API credits. Each card offers `+ Add` (`GET /bets/add-sheet` into `#bet-add-dialog`) and a native `<details>`
-  `"Why this line?"` toggle that lazy-loads `GET /research/bet/preview` on tap (`data-load-once`, retrying after a
-  failed load and stopping after the first success, keyed by `db.SelectionKey` so links survive drift). The preview
-  reads cached SQLite tables to show the one-sentence *"Why this line is here"* thesis, compact driver rows (including
-  neutral **Signal vs. noise** actual vs. expected opportunity and QB `CPOE` from 3+ `nflverse` weeks), a
-  home-book-first FD vs. DK snapshot (plus fair no-vig note), `+ Add`, and `"Full breakdown & charts ->"` to
-  `/research/bet`. Filters and sorts are in [the routes](../reference/routes.md#research).
-- **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and `/research/bet/preview`) accepts an optional `line`
-  parameter (emitted for `is_alt` rows/legs, omitted on primary links so they survive drift) to plot exact-line L5
-  charts and filter "Compare all N books" to that exact line, and renders the bet summary (`OVER`/`UNDER` badge, review
-  pills, `+ Add to slip`), the FD vs. DK snapshot, the shared *"Why this line is here"* thesis and expanded drivers
-  (usage and teammate-injury context for props; team EPA and injury context for game lines) above the visual player
-  L5/opp-defense charts (with per-bar historical `Line` and game weather from local SQLite when available) or team EPA
-  context, the lower-fold full breakdown with a collapsed `"Compare all N books"` section, and related bets—omitting
-  redundant *Full player sheet* / *Full game sheet* exit links. Standalone `GET /research/games/{id}` (cached injuries
-  and unmatched prop fixes) and `GET /research/players/{espnID}` (matchup strip, L5/season hit rates, L5 range/median,
-  opp-defense chart) remain mounted. Logos and portraits fall back to initials or text, and Research stays one column.
+- **Draft-first workbench (`#build-workbench`):** Binds a requested slip through `slips.LoadView` (preserving group and
+  Versus privacy), falls back to the viewer's active open slip, or lazily creates/reuses a solo Draft slip via
+  `FindOrCreateDraftSlip` (passing draft=1 forces a Draft). On phones it renders as a sticky bottom dock with a slide-up
+  sheet; on desktop it sits in a right-hand column. It shows live **Parlay grade**, **Hit chance by legs**, pacing,
+  linter flags, and one-tap add/remove via HTMX out-of-band swaps.
+- **Best Fits (default view):** `research.BuildBestFits` ranks cached candidates against the active slip (cross-game
+  first, strict Positive expected value (+EV) first when EV is at least 0.5% against a sharp, consensus, or two-way fair
+  reference, and honest low-vig plus stats otherwise). Above the cards sits **Auto-Finish Slip** (using the optimizer
+  for Safe, Balanced, or Longshot modes, 2–6 legs, and one-tap batch add). Cards carry compact CSS/SVG proofs (price
+  spectrum, L5 vs. line, FFOpportunity, opponent EPA rank, vacated usage, and prefiltered review impact delta), a shared
+  term-tip legend strip (see [Docs hub](docs-hub.md#inline-term-explainers)), and filter chips (All, +EV Only, Stats
+  Edge, Game Lines, Props).
+- **Game Scripts:** `research.ClassifyGameScripts` labels each upcoming game (Shootout, Wind Under, Clock Drain, Vacated
+  Usage, or Matchup Spot), promotes one conflict-free **Top single leg**, and tucks any Green-lint correlated pair
+  behind a collapsed "Same-game stack — SGP tax applies" disclosure with an SGP-tax disclaimer and term-tip pop-up.
+- **Explore:** Keeps dual-book exploration with live **Slip Impact** lines, direct one-tap + Add into the active slip
+  (keeping the add-sheet fallback), and "Why this line?" disclosures lazy-loading `GET /research/bet/preview` (keyed by
+  selection identity) for thesis, drivers, FD vs. DK snapshot, and full breakdown link. Filters and sorts are in
+  [the routes](../reference/routes.md#research).
+- **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and its preview) accepts an optional line parameter
+  (emitted for alt rows/legs, omitted on primary links so they survive drift) to plot exact-line L5 charts and filter
+  book comparisons to that exact line, showing summary, FD vs. DK snapshot, shared thesis, player L5/opp-defense or team
+  EPA context, collapsed book comparison, and related bets. Standalone game and player research sheets remain mounted.
+  Logos and portraits fall back to initials or text.
 
 ## Live progress
 

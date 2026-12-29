@@ -301,7 +301,7 @@ budget changes)
 - [x] Render the **Game Scripts** view inside the Build switcher (game environment cards, prominent cross-game Top
   Single Leg with one-tap add, and collapsed `Same-game stack — SGP tax applies` disclosure with disclaimer and
   `term-tip` pop-up) with handler tests.
-- [ ] Update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to document the Build
+- [x] Update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to document the Build
   tab, dynamic views, Draft-first workbench, and inline term explainers.
 
 ## Reviews

@@ -20,6 +20,7 @@ flowchart LR
   Switch --> Grading["/docs/grading"]
   UI["Grade, lint, odds, and live bubbles"] -->|"?from=#anchor"| Grading
   UI -->|"?from=#term-slug"| Glossary
+  Tip["Inline term-tip pop-ups (Build)"] -->|"Full glossary →"| Glossary
 ```
 
 The overview and glossary render from static Go structs and read no database. The grading screen renders
@@ -70,6 +71,14 @@ Bubbles that know the current screen append it as `?from=`. A safe `?from=` beco
 on the hub, `/docs` on the other docs pages); an unsafe or missing one leaves that default parent in place, and the
 switcher forwards the same path across its three sections. See the
 [header navigation parent table](../reference/routes.md#header-navigation).
+
+## Inline term explainers
+
+On the Build tab, non-obvious betting and stat terms render through the shared `term-tip` template helper backed
+directly by `glossaryEntries` in `internal/web/docs.go`, keeping pop-ups and the glossary page in sync with zero drift.
+Each pop-up is a dotted-underline details tap target showing a 1–2 sentence layman's summary, an example, and a "Full
+glossary →" link with a return path and term anchor. Covered terms include Positive expected value (+EV), Vig (hold),
+Fair odds, implied probability, key numbers, SGP tax, xYds, EPA, WOPR, and CPOE.
 
 ## Related
 
