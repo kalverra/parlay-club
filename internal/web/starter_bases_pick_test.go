@@ -272,3 +272,67 @@ func TestPickBoardGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
 	assert.Contains(t, body, "data-highlights-wrap")
 	assert.Contains(t, body, "Cleanest builds in this game")
 }
+
+func TestPickGameDetailFallsBackWhenStarterShelfEmpty(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addSpreadOdds(t, fixture.store, game.ID, "BUF")
+
+	detail := pickDetail(t, fixture, "game="+game.ID)
+	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
+	body := detail.Body.String()
+	assert.Contains(t, body, "Cleanest builds in this game")
+	assert.Contains(t, body, "data-highlight-leg")
+	assert.NotContains(t, body, "data-starter-bases")
+
+	hlRec := httptest.NewRecorder()
+	hlReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/highlights?game=%s", fixture.slip.ID, game.ID),
+		nil,
+	)
+	fixture.handler.ServeHTTP(hlRec, hlReq)
+	require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
+	assert.Contains(t, hlRec.Body.String(), "Cleanest builds in this game")
+	assert.Contains(t, hlRec.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, hlRec.Body.String(), "data-starter-bases")
+}
+
+func TestPickGameDetailPrioritizesGameScriptStack(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game := addGame(t, fixture, gameKickoff())
+	seedAGradeBoardForHubTest(t, fixture, game)
+	fetched := time.Now().UTC().Add(time.Minute)
+	propRow := func(book, market, player, side string, line float64, price int) db.Odds {
+		return db.Odds{
+			GameID: game.ID, Book: book, MarketType: market, Team: "BUF",
+			PlayerName: player, Side: side, Line: new(line), Price: price, FetchedAt: fetched,
+		}
+	}
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		propRow("pinnacle", "PASS_YDS", "Josh Allen", "OVER", 245.5, -200),
+		propRow("pinnacle", "PASS_YDS", "Josh Allen", "UNDER", 245.5, 165),
+		propRow("draftkings", "PASS_YDS", "Josh Allen", "OVER", 245.5, -105),
+		propRow("draftkings", "PASS_YDS", "Josh Allen", "UNDER", 245.5, -115),
+		propRow("fanduel", "PASS_YDS", "Josh Allen", "OVER", 245.5, -105),
+		propRow("fanduel", "PASS_YDS", "Josh Allen", "UNDER", 245.5, -115),
+		propRow("pinnacle", "REC_YDS", "James Cook", "OVER", 42.5, -200),
+		propRow("pinnacle", "REC_YDS", "James Cook", "UNDER", 42.5, 165),
+		propRow("draftkings", "REC_YDS", "James Cook", "OVER", 42.5, -105),
+		propRow("draftkings", "REC_YDS", "James Cook", "UNDER", 42.5, -115),
+		propRow("fanduel", "REC_YDS", "James Cook", "OVER", 42.5, -105),
+		propRow("fanduel", "REC_YDS", "James Cook", "UNDER", 42.5, -115),
+	})
+	require.NoError(t, err)
+
+	rec := pickDetail(t, fixture, "game="+game.ID)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.Contains(t, body, `data-starter-base="game_script_stack"`)
+	assert.Contains(t, body, "data-starter-sgp-note")
+}

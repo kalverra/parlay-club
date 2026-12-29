@@ -4035,7 +4035,8 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	}
 
 	// Pick board shows A-grade count on game1's slate card and single-game
-	// Starter Bases in the empty detail. Game2's slate card carries no prop count yet.
+	// Starter Bases in the empty detail. Game2 is too thin for a Starter Bases
+	// shelf, so its detail falls back to legacy highlights.
 	boardResp := get(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, boardResp.Code)
 	boardBody := boardResp.Body.String()
@@ -4063,7 +4064,9 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 
 	detail2 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game2.ID))
 	require.Equal(t, http.StatusOK, detail2.Code)
-	assert.NotContains(t, detail2.Body.String(), "Cleanest builds in this game")
+	assert.Contains(t, detail2.Body.String(), "Cleanest builds in this game")
+	assert.Contains(t, detail2.Body.String(), "data-highlight-leg")
+	assert.NotContains(t, detail2.Body.String(), "data-starter-bases")
 
 	// Single-leg one-tap "+ Add" with from=pick returns #pick-body and leaves 1 slot open,
 	// disabling the 2-leg bulk button with "Needs 2 open slots".

@@ -404,12 +404,13 @@ A card opens the detail: a pinned header with paired matchup logos, the matchup,
 "All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is
 editable, the viewer has open slots, and the detail sits on the All view (no category filter)—sits the single-game
 **Starter Bases** shelf on an empty slip (viewer has no legs and 2+ open slots; up to 2 same-game styles, including
-Game-Script Stack when a Green stack exists), or **"Cleanest builds in this game"** / **"Best fits for this slip"**
-otherwise: legacy Cleanest builds shows up to 3 `Good Price` legs and 1 clean same-game combo with one-tap `+ Add`,
-while Best fits uses the 24-candidate Value prefilter, linting each candidate against every leg on the slip, dropping
-Red-adding picks and lifting Green-adding picks (omitted on narrowed category tabs). Legs already picked never appear,
-and the open slip's legs come from every member, not just the viewer. A full-slate Boost goal keeps the legacy strip.
-The same **Safe / Balanced / Longshot** toggle swaps the legacy game highlights strip via
+Game-Script Stack when a Green stack exists) when at least one base qualifies, or **"Cleanest builds in this game"** /
+**"Best fits for this slip"** otherwise (including a game detail with no qualifying starter base): legacy Cleanest
+builds shows up to 3 `Good Price` legs and 1 clean same-game combo with one-tap `+ Add`, while Best fits uses the
+24-candidate Value prefilter, linting each candidate against every leg on the slip, dropping Red-adding picks and
+lifting Green-adding picks (omitted on narrowed category tabs). Legs already picked never appear, and the open slip's
+legs come from every member, not just the viewer. A full-slate Boost goal keeps the legacy strip. The same
+**Safe / Balanced / Longshot** toggle swaps the legacy game highlights strip via
 `GET /slips/{id}/highlights?risk=&game=` (see [Starter Bases and highlights](analyzer.md#starter-bases-and-highlights)).
 Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below
 the top bar while rows scroll sideways on a phone with no visible scrollbar.

@@ -18,7 +18,7 @@ import (
 const (
 	gameBoardCacheTTL      = 5 * time.Minute
 	maxGameCacheEntries    = 64
-	maxStarterCacheEntries = 64
+	maxStarterCacheEntries = 64 // Cleared on overflow, matching the game board cache.
 )
 
 // Loader owns OddsVersion-keyed week and game board caching, viewer-isolated

@@ -721,14 +721,15 @@ func (c *lintContext) bookMayRefuse() []LintFinding {
 	return findings
 }
 
-// pass_catch_stack: a passing over plus a same-team receiving over.
-func (c *lintContext) passCatchStack() []LintFinding {
-	var findings []LintFinding
-	for _, pass := range c.legs {
+// passCatchMatches finds a passing over paired with one or more same-team
+// receiving overs.
+func passCatchMatches(legs []Leg) []correlationMatch {
+	var matches []correlationMatch
+	for _, pass := range legs {
 		if (pass.Market != marketPassYds && pass.Market != marketPassTDs) || pass.Side != sideOver {
 			continue
 		}
-		receivers := sameGameMatches(c.legs, pass, func(leg Leg) bool {
+		receivers := sameGameMatches(legs, pass, func(leg Leg) bool {
 			return sameTeam(pass, leg) &&
 				(leg.Market == marketRecYds || leg.Market == marketReceptions) &&
 				leg.Side == sideOver
@@ -736,14 +737,23 @@ func (c *lintContext) passCatchStack() []LintFinding {
 		if len(receivers) == 0 {
 			continue
 		}
-		involved := append([]Leg{pass}, receivers...)
+		matches = append(matches, correlationMatch{Anchor: pass, Legs: receivers})
+	}
+	return matches
+}
+
+// pass_catch_stack: a passing over plus a same-team receiving over.
+func (c *lintContext) passCatchStack() []LintFinding {
+	var findings []LintFinding
+	for _, match := range passCatchMatches(c.legs) {
+		involved := match.all()
 		owners := mixedOwners(involved)
 		findings = append(findings, c.finding(
 			lintPassCatchStack,
 			LintGreen,
 			"Pass-catch stack",
 			fmt.Sprintf("%s and %s feed each other. A big day for one is a big day for both.",
-				describe([]Leg{pass}, owners), describe(receivers, owners)),
+				describe([]Leg{match.Anchor}, owners), describe(match.Legs, owners)),
 			involved,
 		))
 	}

@@ -1183,8 +1183,9 @@ func (h *slipHandlers) buildPickDetail(
 	detail.CanRefresh = slip.Status.IsEditable()
 	applyVersusDetailMeta(&detail, slip, rows, state)
 	if state.Category == "" {
+		starterView := HighlightsView{}
 		if len(mine) == 0 && remainingSlots >= 2 && !boostNeedsFullSlate(state.Boost) {
-			detail.Highlights = h.pickGameStarterHighlights(
+			starterView = h.pickGameStarterHighlights(
 				slip,
 				game,
 				rows,
@@ -1195,6 +1196,9 @@ func (h *slipHandlers) buildPickDetail(
 				remainingSlots,
 				state.Boost,
 			)
+		}
+		if starterView.Starter != nil {
+			detail.Highlights = starterView
 		} else {
 			riskMode := board.RiskBalanced
 			detail.Highlights = gameHighlightsView(
@@ -2788,7 +2792,7 @@ func (h *slipHandlers) pickGameStarterHighlightsForID(
 		if game.ID != gameID {
 			continue
 		}
-		return h.pickGameStarterHighlights(
+		view := h.pickGameStarterHighlights(
 			slip,
 			game,
 			rows,
@@ -2798,7 +2802,11 @@ func (h *slipHandlers) pickGameStarterHighlightsForID(
 			now,
 			remainingSlots,
 			boost,
-		), true
+		)
+		if view.Starter == nil {
+			return HighlightsView{}, false
+		}
+		return view, true
 	}
 	return HighlightsView{}, false
 }

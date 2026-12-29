@@ -81,8 +81,8 @@ func assertStarterLegsValid(
 		assert.NotEmpty(t, base.Tagline, "base has a tagline")
 		assert.NotEmpty(t, base.Grade.Letter, "base has a parlay grade")
 		assert.NotZero(t, base.CombinedOdds, "base has combined odds")
-		assert.Greater(t, base.CombinedProb, 0.0, "base has a combined chance")
-		assert.Less(t, base.CombinedProb, 1.0, "base has a combined chance")
+		assert.Greater(t, base.CombinedChance.Prob, 0.0, "base has a combined chance")
+		assert.Less(t, base.CombinedChance.Prob, 1.0, "base has a combined chance")
 		ticket := make([]analyzer.Leg, 0, len(slipLegs)+len(base.Legs))
 		for i, leg := range slipLegs {
 			copyLeg := leg
@@ -286,11 +286,44 @@ func TestBuildStarterBasesLockedGameKeepsOtherSlipLegsInTicket(t *testing.T) {
 			ownProb *= leg.Report.Hit.Prob
 		}
 		assert.NotEmpty(t, base.CombinedChance.Percent, "ticket chance is carried out of the engine")
-		assert.InDelta(t, base.CombinedProb, base.CombinedChance.Prob, 1e-9)
+		assert.Greater(t, base.CombinedChance.Prob, 0.0, "ticket chance is carried out of the engine")
 		assert.Less(t, base.CombinedChance.Prob, ownProb,
 			"ticket chance includes the visible leg outside the locked game")
 	}
 	assertStarterLegsValid(t, bases, slipLegs, games)
+}
+
+func TestBuildStarterBasesLockedGamePrioritizesGameScriptStack(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "CIN", Away: "BAL"},
+	}
+	addQuoteWithImplied(games, "g1", "PASS_YDS", "CIN", "Joe Burrow", 245.5, 0.54)
+	addQuoteWithImplied(games, "g1", "REC_YDS", "CIN", "Ja'Marr Chase", 42.5, 0.54)
+	rows := []board.Row{
+		{GameID: "g1", Market: "SPREAD", Team: "CIN", Side: "TEAM", Line: new(-2.5), Odds: -110, Text: "CIN -2.5"},
+		{GameID: "g1", Market: "TOTAL", Side: "OVER", Line: new(47.5), Odds: -110, Text: "Over 47.5"},
+		{GameID: "g1", Market: "ML", Team: "CIN", Side: "TEAM", Odds: -150, Text: "CIN ML"},
+		{
+			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
+			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+		},
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
+			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+		},
+	}
+
+	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{
+		MaxBases:     2,
+		LockedGameID: "g1",
+	})
+	require.NotEmpty(t, bases)
+	assert.Equal(t, board.StyleGameScriptStack, bases[0].Style,
+		"locked single-game shelves keep Game-Script Stack ahead of the two-card cap: %+v", bases)
+	_, ok := findStarterBase(bases, board.StyleGameScriptStack)
+	require.True(t, ok, "Green stack surfaces on a locked game shelf")
 }
 
 func TestBuildStarterBasesAllDaySweat(t *testing.T) {
@@ -858,5 +891,7 @@ func TestBuildStarterBasesLatencyBudget(t *testing.T) {
 			best = elapsed
 		}
 	}
-	assert.Less(t, best, budget, "full-slate starter generation exceeded latency budget")
+	if !boardRaceDetectorEnabled {
+		assert.Less(t, best, budget, "full-slate starter generation exceeded latency budget")
+	}
 }

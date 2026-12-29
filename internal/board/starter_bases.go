@@ -26,17 +26,17 @@ const (
 const (
 	defaultStarterMaxBases  = 4
 	maxStarterLegs          = 6
-	maxStarterLinesPool     = 12
-	maxStarterValuePool     = 16
-	maxStarterByGamePool    = 10
-	maxStarterByWindowPool  = 4
-	maxStarterSwingPool     = 12
-	maxStarterValuePerGame  = 3
-	maxStarterComboEvals    = 2500
+	maxStarterLinesPool     = 12   // Baseline market pool cap; keeps line search bounded.
+	maxStarterValuePool     = 16   // Best-value pool cap across all markets.
+	maxStarterByGamePool    = 10   // Per-game pool cap for same-game scripts.
+	maxStarterByWindowPool  = 4    // Per-kickoff-window pool cap for All-Day Sweat.
+	maxStarterSwingPool     = 12   // Longshot-band pool cap.
+	maxStarterValuePerGame  = 3    // Values allowed from one game in the value pool.
+	maxStarterComboEvals    = 2500 // Per-style leaf evaluation cap.
 	starterSGPTaxNote       = "Same-game legs pay less than straight math after the book's SGP tax."
-	starterLongshotBandMax  = 45
-	starterLongshotWidenMax = 50
-	starterLongshotBandMin  = 20
+	starterLongshotBandMax  = 45 // Honest Longshot Hit-chance ceiling.
+	starterLongshotWidenMax = 50 // Widened ceiling when the longshot band is scarce.
+	starterLongshotBandMin  = 20 // Honest Longshot Hit-chance floor.
 )
 
 var starterStyleOrder = []StarterStyle{
@@ -49,14 +49,6 @@ var starterStyleOrder = []StarterStyle{
 
 var starterWindowPreference = []string{
 	"Early", "Late", "SNF", "MNF", "TNF", "Sat", "Intl",
-}
-
-var starterGreenStackCodes = map[string]bool{
-	"shootout_stack":    true,
-	"pass_catch_stack":  true,
-	"clock_drain_stack": true,
-	"dog_passing_stack": true,
-	"quiet_game_stack":  true,
 }
 
 // StarterBaseOptions configures BuildStarterBases.
@@ -83,7 +75,6 @@ type StarterBase struct {
 	Legs           []LegHighlight // newly suggested legs only
 	Grade          analyzer.ParlayGrade
 	CombinedOdds   int
-	CombinedProb   float64            // fair/implied joint Hit chance (0..1)
 	CombinedChance analyzer.HitChance // ticket-wide Hit chance over SlipLegs + Legs
 	SGPNote        string             // non-empty when legs share a game (SGP tax heads-up)
 	PacingLine     string
@@ -139,7 +130,6 @@ type starterCandidate struct {
 	LegHighlight
 	tag          analyzer.PriceTag
 	valueScore   int
-	hitProb      float64
 	hitPct       int
 	hitPctOK     bool
 	decimal      float64
@@ -162,8 +152,6 @@ type starterSlipState struct {
 	decimal       float64
 	fairProduct   float64
 	fairCount     int
-	probProduct   float64
-	probValid     bool
 	hitPctProduct float64
 	hitPctValid   bool
 	evPositive    int
@@ -181,7 +169,6 @@ type starterCombo struct {
 	score           int
 	hold            float64
 	combinedDecimal float64
-	combinedProb    float64
 	evCount         int
 	evPctSum        float64
 }
@@ -216,16 +203,24 @@ func BuildStarterBases(
 
 	pools := newStarterPools(candidates, slip)
 
-	combos := make([]*starterCombo, 0, len(starterStyleOrder))
-	combos = append(combos,
-		buildCleanLinesCombo(pools, slip, opts, games),
-		buildPriceShopperCombo(pools, slip, opts, games),
-		buildGameScriptStackCombo(pools, slip, opts, games),
-		buildAllDaySweatCombo(pools, slip, opts),
-		buildHonestLongshotCombo(pools, slip, opts, games),
-	)
+	order := starterStyleOrderFor(slip)
+	combos := make([]*starterCombo, 0, len(order))
+	for _, style := range order {
+		switch style {
+		case StyleCleanLines:
+			combos = append(combos, buildCleanLinesCombo(pools, slip, opts, games))
+		case StylePriceShopper:
+			combos = append(combos, buildPriceShopperCombo(pools, slip, opts, games))
+		case StyleGameScriptStack:
+			combos = append(combos, buildGameScriptStackCombo(pools, slip, opts, games))
+		case StyleAllDaySweat:
+			combos = append(combos, buildAllDaySweatCombo(pools, slip, opts))
+		case StyleHonestLongshot:
+			combos = append(combos, buildHonestLongshotCombo(pools, slip, opts, games))
+		}
+	}
 
-	kept := make([]StarterBase, 0, min(maxBases, len(starterStyleOrder)))
+	kept := make([]StarterBase, 0, min(maxBases, len(order)))
 	keptCombos := make([]*starterCombo, 0, min(maxBases, len(starterStyleOrder)))
 	for _, combo := range combos {
 		if combo == nil || len(combo.legs) == 0 {
@@ -245,6 +240,23 @@ func BuildStarterBases(
 		}
 	}
 	return kept
+}
+
+// starterStyleOrderFor keeps the shelf in stable style order, except that a
+// locked single-game shelf leads with Game-Script Stack so the same-game style
+// survives a two-card cap.
+func starterStyleOrderFor(slip *starterSlipState) []StarterStyle {
+	if slip.lockedGameID == "" && !slip.sameGameOnly {
+		return starterStyleOrder
+	}
+	order := make([]StarterStyle, 0, len(starterStyleOrder))
+	order = append(order, StyleGameScriptStack)
+	for _, style := range starterStyleOrder {
+		if style != StyleGameScriptStack {
+			order = append(order, style)
+		}
+	}
+	return order
 }
 
 func prepareStarterSlip(games map[string]analyzer.Game, opts StarterBaseOptions) *starterSlipState {
@@ -295,8 +307,6 @@ func prepareStarterSlip(games map[string]analyzer.Game, opts StarterBaseOptions)
 		boostLegs:     make([]BoostLeg, 0, len(opts.SlipLegs)),
 		decimal:       1.0,
 		fairProduct:   1.0,
-		probProduct:   1.0,
-		probValid:     true,
 		hitPctProduct: 1.0,
 		hitPctValid:   true,
 		sameGameOnly:  sameGameOnly,
@@ -327,11 +337,6 @@ func prepareStarterSlip(games map[string]analyzer.Game, opts StarterBaseOptions)
 		if factor, ok := starterFairFactor(leg, report, games); ok {
 			slip.fairProduct *= factor
 			slip.fairCount++
-		}
-		if !isStarterUnitProb(report.Hit.Prob) {
-			slip.probValid = false
-		} else {
-			slip.probProduct *= report.Hit.Prob
 		}
 		if pct, ok := probToHitPct(report.Hit); ok {
 			slip.hitPctProduct *= float64(pct) / 100.0
@@ -480,7 +485,6 @@ func newStarterCandidate(
 		Reason:       valueReason(report),
 		tag:          report.Value.Tag,
 		valueScore:   report.Value.Score,
-		hitProb:      report.Hit.Prob,
 		decimal:      parlay.AmericanToDecimal(row.Odds),
 		keyNumber:    isStarterKeyNumber(row),
 		window:       starterWindowLabel(game, row),
@@ -1040,7 +1044,6 @@ func evaluateStarterLeaf(
 		score:           metrics.score,
 		hold:            metrics.hold,
 		combinedDecimal: metrics.combinedDecimal,
-		combinedProb:    metrics.combinedProb,
 		evCount:         metrics.evCount,
 		evPctSum:        metrics.evPctSum,
 	}, true
@@ -1105,156 +1108,16 @@ func starterHasRedLint(chosen []starterCandidate, slip *starterSlipState, games 
 	return false
 }
 
-// starterCouldGreenStack cheaply checks whether a same-game combination has
-// the market shape to trigger one of the five allowed Green stack findings
-// before paying for the full analyzer.Lint pass.
-func starterCouldGreenStack(legs []starterCandidate) bool {
-	for i := range legs {
-		a := legs[i]
-		for j := i + 1; j < len(legs); j++ {
-			b := legs[j]
-			if starterGreenStackPair(a, b) {
-				return true
-			}
-		}
+// starterCandidateLegs converts chosen candidates into analyzer legs with
+// unique IDs so same-game lint shape checks can exclude their anchors.
+func starterCandidateLegs(chosen []starterCandidate) []analyzer.Leg {
+	legs := make([]analyzer.Leg, 0, len(chosen))
+	for i, cand := range chosen {
+		leg := RowToAnalyzerLeg(cand.Row)
+		leg.ID = int64(i + 1)
+		legs = append(legs, leg)
 	}
-	for i := range legs {
-		for j := i + 1; j < len(legs); j++ {
-			for k := j + 1; k < len(legs); k++ {
-				if starterGreenStackTriple(legs[i], legs[j], legs[k]) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func starterGreenStackPair(a, b starterCandidate) bool {
-	if a.Row.GameID != b.Row.GameID {
-		return false
-	}
-	sameTeam := a.Row.Team != "" && a.Row.Team == b.Row.Team
-	if sameTeam && starterPassOver(a) && starterRecOver(b) {
-		return true
-	}
-	if sameTeam && starterPassOver(b) && starterRecOver(a) {
-		return true
-	}
-	if sameTeam && starterPassUnder(a) && starterRecUnder(b) {
-		return true
-	}
-	if sameTeam && starterPassUnder(b) && starterRecUnder(a) {
-		return true
-	}
-	return (starterDogSpread(a) && sameTeam && starterPassOrRecYardsOver(b)) ||
-		(starterDogSpread(b) && sameTeam && starterPassOrRecYardsOver(a))
-}
-
-func starterGreenStackTriple(a, b, c starterCandidate) bool {
-	if a.Row.GameID != b.Row.GameID || a.Row.GameID != c.Row.GameID {
-		return false
-	}
-	legs := []starterCandidate{a, b, c}
-	return starterHasShootoutTriple(legs) || starterHasClockDrainTriple(legs)
-}
-
-func starterHasTripleGreenStackShape(legs []starterCandidate) bool {
-	for i := range legs {
-		for j := i + 1; j < len(legs); j++ {
-			for k := j + 1; k < len(legs); k++ {
-				if starterGreenStackTriple(legs[i], legs[j], legs[k]) {
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-func starterHasShootoutTriple(legs []starterCandidate) bool {
-	for _, pass := range legs {
-		if pass.Row.Market != "PASS_YDS" || pass.Row.Side != "OVER" {
-			continue
-		}
-		recOK := false
-		totalOK := false
-		for _, other := range legs {
-			if other.Row.Market == "TOTAL" && other.Row.Side == "OVER" {
-				totalOK = true
-			}
-			if other.Row.Team == pass.Row.Team && starterRecOver(other) &&
-				(other.Row.PlayerID != pass.Row.PlayerID || other.Row.PlayerName != pass.Row.PlayerName) {
-				recOK = true
-			}
-		}
-		if recOK && totalOK {
-			return true
-		}
-	}
-	return false
-}
-
-func starterHasClockDrainTriple(legs []starterCandidate) bool {
-	for _, spread := range legs {
-		if spread.Row.Market != "SPREAD" || spread.Row.Line == nil || *spread.Row.Line >= 0 {
-			continue
-		}
-		rushOK := false
-		totalOK := false
-		for _, other := range legs {
-			if other.Row.GameID != spread.Row.GameID {
-				continue
-			}
-			if other.Row.Team == spread.Row.Team && starterRushOver(other) {
-				rushOK = true
-			}
-			if other.Row.Market == "TEAM_TOTAL" && other.Row.Side == "UNDER" &&
-				other.Row.Team != spread.Row.Team {
-				totalOK = true
-			}
-		}
-		if rushOK && totalOK {
-			return true
-		}
-	}
-	return false
-}
-
-func starterPassOver(c starterCandidate) bool {
-	return (c.Row.Market == "PASS_YDS" || c.Row.Market == "PASS_TDS") && c.Row.Side == "OVER"
-}
-
-func starterPassUnder(c starterCandidate) bool {
-	return (c.Row.Market == "PASS_YDS" || c.Row.Market == "PASS_TDS") && c.Row.Side == "UNDER"
-}
-
-func starterRecOver(c starterCandidate) bool {
-	return (c.Row.Market == "REC_YDS" || c.Row.Market == "RECEPTIONS") && c.Row.Side == "OVER"
-}
-
-func starterRecUnder(c starterCandidate) bool {
-	return (c.Row.Market == "REC_YDS" || c.Row.Market == "RECEPTIONS") && c.Row.Side == "UNDER"
-}
-
-func starterPassOrRecYardsOver(c starterCandidate) bool {
-	return (c.Row.Market == "PASS_YDS" || c.Row.Market == "REC_YDS") && c.Row.Side == "OVER"
-}
-
-func starterRushOver(c starterCandidate) bool {
-	if c.Row.Side != "OVER" {
-		return false
-	}
-	switch c.Row.Market {
-	case "RUSH_YDS", "RUSH_REC_YDS", "RUSH_ATT":
-		return true
-	default:
-		return false
-	}
-}
-
-func starterDogSpread(c starterCandidate) bool {
-	return c.Row.Market == "SPREAD" && c.Row.Line != nil && *c.Row.Line >= 6.5-1e-6
+	return legs
 }
 
 func starterHasGreenStack(chosen []starterCandidate, slip *starterSlipState, games map[string]analyzer.Game) bool {
@@ -1267,7 +1130,7 @@ func starterHasGreenStack(chosen []starterCandidate, slip *starterSlipState, gam
 	firstNew := int64(len(slip.legs) + 1)
 	lastNew := int64(len(slip.legs) + len(chosen))
 	for _, finding := range findings {
-		if finding.Severity != analyzer.LintGreen || !starterGreenStackCodes[finding.Code] {
+		if finding.Severity != analyzer.LintGreen || !analyzer.IsGreenStackCode(finding.Code) {
 			continue
 		}
 		newLegs := 0
@@ -1296,7 +1159,6 @@ type starterMetrics struct {
 	score           int
 	hold            float64
 	combinedDecimal float64
-	combinedProb    float64
 	ticketPct       int
 	ticketPctOK     bool
 	evCount         int
@@ -1310,8 +1172,6 @@ func computeStarterMetrics(slip *starterSlipState, chosen []starterCandidate) st
 	decimal := slip.decimal
 	fairProduct := slip.fairProduct
 	fairCount := slip.fairCount
-	probProduct := slip.probProduct
-	probValid := slip.probValid
 	pctProduct := slip.hitPctProduct
 	pctValid := slip.hitPctValid
 	evCount := slip.evPositive
@@ -1328,11 +1188,6 @@ func computeStarterMetrics(slip *starterSlipState, chosen []starterCandidate) st
 			fairProduct *= cand.fairFactor
 			fairCount++
 		}
-		if !isStarterUnitProb(cand.hitProb) {
-			probValid = false
-		} else {
-			probProduct *= cand.hitProb
-		}
 		if cand.hitPctOK {
 			pctProduct *= float64(cand.hitPct) / 100.0
 		} else {
@@ -1348,10 +1203,6 @@ func computeStarterMetrics(slip *starterSlipState, chosen []starterCandidate) st
 	if fairCount > 0 {
 		hold = 1 - fairProduct
 	}
-	combinedProb := 0.0
-	if probValid {
-		combinedProb = probProduct
-	}
 	ticketPct, ticketOK := 0, false
 	if pctValid {
 		ticketPct = clampStarterPct(int(math.Round(pctProduct * 100)))
@@ -1362,7 +1213,6 @@ func computeStarterMetrics(slip *starterSlipState, chosen []starterCandidate) st
 		score:           score,
 		hold:            hold,
 		combinedDecimal: decimal,
-		combinedProb:    combinedProb,
 		ticketPct:       ticketPct,
 		ticketPctOK:     ticketOK,
 		evCount:         evCount,
@@ -1507,10 +1357,11 @@ func buildGameScriptStackCombo(
 							return
 						}
 					}
-					if optionalLength && !starterHasTripleGreenStackShape(chosen) {
+					shapeLegs := starterCandidateLegs(chosen)
+					if optionalLength && !analyzer.GreenStackTripleShape(shapeLegs, games) {
 						return
 					}
-					if !starterCouldGreenStack(chosen) || !starterHasGreenStack(chosen, slip, games) {
+					if !analyzer.GreenStackShape(shapeLegs, games) || !starterHasGreenStack(chosen, slip, games) {
 						return
 					}
 					metrics := computeStarterMetrics(slip, chosen)
@@ -1523,7 +1374,6 @@ func buildGameScriptStackCombo(
 						score:           metrics.score,
 						hold:            metrics.hold,
 						combinedDecimal: metrics.combinedDecimal,
-						combinedProb:    metrics.combinedProb,
 						evCount:         metrics.evCount,
 						evPctSum:        metrics.evPctSum,
 					}
@@ -1597,7 +1447,6 @@ func buildAllDaySweatCombo(
 				score:           metrics.score,
 				hold:            metrics.hold,
 				combinedDecimal: metrics.combinedDecimal,
-				combinedProb:    metrics.combinedProb,
 				evCount:         metrics.evCount,
 				evPctSum:        metrics.evPctSum,
 			}
@@ -1684,7 +1533,6 @@ func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[str
 		chances = append(chances, report.Hit)
 	}
 	combinedChance := analyzer.CombineHitChances(chances)
-	combinedProb := combinedChance.Prob
 
 	legs := make([]LegHighlight, 0, len(combo.legs))
 	for _, cand := range combo.legs {
@@ -1701,7 +1549,6 @@ func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[str
 		Legs:           legs,
 		Grade:          review.Parlay,
 		CombinedOdds:   combinedOdds,
-		CombinedProb:   combinedProb,
 		CombinedChance: combinedChance,
 		SGPNote:        sgpNote,
 		PacingLine:     review.Pacing.Line,

@@ -225,38 +225,40 @@ to clean single-leg highlights, and once the viewer has legs **Best fits for thi
 
 It scores each eligible row once with `analyzer.GradeLeg`, dropping alt, viewer-picked, `OTHER`, locked-out,
 boost-floor-failing, already-on-slip, `Rip Off`, ungraded, Versus out-of-range, and Red-conflicting rows. Pools prefer
-`Good Price` and widen to `Fair Price` only to fill a minimum length, never `Rip Off`: `linesPool` (spread, total,
-moneyline; key numbers first), `valuePool` (top 16, max 3 per game; anytime TD needs `Good Price`), `byGame` (top 10 per
-game), `byWindow` (top 4 per kickoff window), and `swingPool` (20–45% Hit chance, widening to 50% when scarce).
+`Good Price` and widen to `Fair Price` only to fill a minimum length, never `Rip Off`. Bounded pools cover game lines
+(key numbers first), best value across markets (anytime TD needs `Good Price`), each game, each kickoff window, and the
+longshot Hit chance band (widening once when scarce).
 
 | Style | Rule |
 | ----- | ---- |
-| **Clean Lines** | 2–3 leg tuple from game lines (cross-game unless locked to one game), highest Parlay grade then lowest hold. |
-| **Price Shopper** | 2–3 leg tuple from the value pool (cross-game unless locked), highest grade then +EV count and hold. |
-| **Game-Script Stack** | Same-game 2–3 leg combo with one of the five Green stack findings and zero Red findings; adds the SGP-tax note. |
+| **Clean Lines** | 2–3 leg tuple from the game-line pool (cross-game unless locked to one game), highest Parlay grade then lowest hold. |
+| **Price Shopper** | 2–3 leg tuple from the best-value pool (cross-game unless locked), highest grade then +EV count and hold. |
+| **Game-Script Stack** | Same-game 2–3 leg combo with one of the five analyzer Green stack findings and zero Red findings; adds the SGP-tax note. |
 | **All-Day Sweat** | One leg per distinct kickoff window (target 3, fallback 2); skipped for single-game locks or fewer than 2 windows. |
-| **Honest Longshot** | 2–3 leg tuple from the swing pool (cross-game unless locked), highest grade then combined decimal odds. |
+| **Honest Longshot** | 2–3 leg tuple from the longshot band (cross-game unless locked), highest grade then combined decimal odds. |
 
-Builders run in stable style order, bounded to 2,500 combo evaluations each. Co-Op `MaxLegs` caps added legs (a 1-slot
-view builds no multi-leg bases); Versus `ExactLegs` sets exact length and checks per-leg and ticket Hit chance bounds;
-an active **Boost goal** raises minimum length, filters minimum leg odds, locks SGP to one game or SGP+ across two, and
-checks `EvaluateBoostGoal`. A style is dropped when it shares more than half its legs with an earlier kept base.
-`MaxBases` caps the shelf at 4 on the hub, pick slate, and Build, and 2 on game detail. Each `StarterBase` carries its
-ticket-wide Parlay grade, combined odds and Hit chance over existing plus new legs, tagline, optional pacing line, and
-SGP-tax note.
+Builders run in deterministic style order with a bounded search; a locked single-game shelf keeps Game-Script Stack
+first so it survives the two-card cap. Co-Op `MaxLegs` caps added legs (a 1-slot view builds no multi-leg bases); Versus
+`ExactLegs` sets exact length and checks per-leg and ticket Hit chance bounds; an active **Boost goal** raises minimum
+length, filters minimum leg odds, locks SGP to one game or SGP+ across two, and checks `EvaluateBoostGoal`. A style is
+dropped when it shares more than half its legs with an earlier kept base. `MaxBases` caps the shelf at 4 on the hub,
+pick slate, and Build, and 2 on game detail. Each `StarterBase` carries its ticket-wide Parlay grade, combined odds and
+Hit chance over existing plus new legs, tagline, optional pacing line, and SGP-tax note.
 
 `Loader.LoadStarterBases` (`internal/board/loader.go`) memoizes unconstrained shelves by week, scoped and locked games,
 home book, same-game flag, `MaxLegs`, and `MaxBases`, missing when `Store.OddsVersion()` advances or the earliest scoped
-kickoff arrives (64-entry cap, cleared on overflow). Requests with slip legs, `ExactLegs`, Versus bounds, an active
-Boost goal, or picked rows bypass the cache.
+kickoff arrives. Requests with slip legs, `ExactLegs`, Versus bounds, an active Boost goal, or picked rows bypass the
+cache. Exact pool caps, search bounds, and cache limits live in code comments in `internal/board/starter_bases.go` and
+`internal/board/loader.go`.
 
 ### Cleanest builds and Best fits
 
-A single-slot fallback, explicit `risk` or `legs` query on an empty slip (without an active Boost), or full-slate Boost
-goal on game detail uses `board.SelectHighlights` (`internal/board/highlights.go`) and `LoadBoardSignals` with no API
-calls: **Cleanest builds on the board** (or in this game in `#pick-detail`) keeps up to 3 `Good Price` legs ranked by
-Value score then payout, plus 2–3 leg combos with no Red finding ranked by Parlay grade (cross-game on multi-game
-slates; same-game allowed on single-game slates and `#pick-detail`).
+A single-slot fallback, a game detail with no qualifying starter base, explicit `risk` or `legs` query on an empty slip
+(without an active Boost), or full-slate Boost goal on game detail uses `board.SelectHighlights`
+(`internal/board/highlights.go`) and `LoadBoardSignals` with no API calls: **Cleanest builds on the board** (or in this
+game in `#pick-detail`) keeps up to 3 `Good Price` legs ranked by Value score then payout, plus 2–3 leg combos with no
+Red finding ranked by Parlay grade (cross-game on multi-game slates; same-game allowed on single-game slates and
+`#pick-detail`).
 
 With legs on the slip, `HighlightOptions.SlipLegs` switches to **Best fits for this slip**: it drops picked legs,
 prefilters 24 candidates by Value score, drops Red findings, and shows single legs only. Multi-game slates rank
