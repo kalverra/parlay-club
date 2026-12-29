@@ -2566,20 +2566,31 @@ func gameHighlightsView(
 	if !slip.Status.IsEditable() || remainingSlots <= 0 || len(rows) == 0 || len(boardGames) == 0 {
 		return HighlightsView{}
 	}
-	var gameRows []board.Row
+	fullSlate := boostNeedsFullSlate(boost) && boost.NormalizedType() != board.BoostSGP
+	var candidateRows []board.Row
 	for _, row := range rows {
-		if row.GameID == gameID && !row.IsAlt {
-			gameRows = append(gameRows, row)
+		if row.IsAlt {
+			continue
+		}
+		if fullSlate || row.GameID == gameID {
+			candidateRows = append(candidateRows, row)
 		}
 	}
-	if len(gameRows) == 0 {
+	if len(candidateRows) == 0 {
 		return HighlightsView{}
 	}
+	sameGameOnly := true
+	targetLegs := 0
+	if boostNeedsFullSlate(boost) {
+		sameGameOnly = boost.NormalizedType() == board.BoostSGP
+		targetLegs = boostSuggestionTargetLegs(boost)
+	}
 	minHitPct, maxHitPct := versusRuleBounds(slip)
-	set := board.Suggestions(gameRows, boardGames, boardStats, board.SuggestionOptions{
+	set := board.Suggestions(candidateRows, boardGames, boardStats, board.SuggestionOptions{
+		TargetLegs:    targetLegs,
 		MaxLegs:       3,
 		MaxParlays:    1,
-		SameGameOnly:  true,
+		SameGameOnly:  sameGameOnly,
 		ExcludePicked: true,
 		RiskMode:      riskMode,
 		SlipLegs:      slipLegs,
@@ -2595,7 +2606,7 @@ func gameHighlightsView(
 		pickFromURL(slip.ID, gameID),
 		len(slipLegs) > 0,
 		riskMode,
-		0,
+		targetLegs,
 		gameID,
 		boost,
 	)

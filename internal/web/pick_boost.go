@@ -240,6 +240,30 @@ func boostGoalPtr(goal board.BoostGoal) *board.BoostGoal {
 	return &g
 }
 
+func boostNeedsFullSlate(goal board.BoostGoal) bool {
+	if !goal.Active() {
+		return false
+	}
+	return goal.NormalizedType() != board.BoostSGP || goal.MinLegs >= 4
+}
+
+func boostSuggestionTargetLegs(goal board.BoostGoal) int {
+	if !goal.Active() {
+		return 0
+	}
+	typ := goal.NormalizedType()
+	switch {
+	case typ == board.BoostSGPPlus:
+		return max(goal.MinLegs, 3)
+	case goal.MinLegs >= 4:
+		return goal.MinLegs
+	case typ == board.BoostAny && goal.MinLegs >= 2:
+		return goal.MinLegs
+	default:
+		return 0
+	}
+}
+
 func attachDockBoost(dock *PickDockView, goal board.BoostGoal, mine []db.Leg, boardRows []board.Row) {
 	if !goal.Active() {
 		return
@@ -262,8 +286,9 @@ func attachDockBoost(dock *PickDockView, goal board.BoostGoal, mine []db.Leg, bo
 			Odds:   leg.Odds,
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
-			bl.DKOdds = row.DK.Odds
-			bl.FDOdds = row.FD.Odds
+			converted := board.RowToBoostLeg(row)
+			bl.DKOdds = converted.DKOdds
+			bl.FDOdds = converted.FDOdds
 		}
 		boostLegs = append(boostLegs, bl)
 	}

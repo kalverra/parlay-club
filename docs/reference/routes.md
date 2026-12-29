@@ -214,7 +214,7 @@ slip outside every group is 404.
 
 | Method + path                              | Purpose                                                         | Request and response |
 | ------------------------------------------ | --------------------------------------------------------------- | -------------------- |
-| `GET /slips/draft`                         | Lazily find or create a solo group's `DRAFT` slip for a week    | Optional `?week=`; 303 to `/slips/{draftID}/pick` (or `/slips/new` for multiplayer groups / no upcoming week). |
+| `GET /slips/draft`                         | Lazily find or create a solo group's `DRAFT` slip for a week    | Optional `?week=` and `?boost_open=1`; 303 to `/slips/{draftID}/pick` (forwarding `?boost_open=1` when set; `/slips/new` for multiplayer groups / no upcoming week). |
 | `POST /slips/draft/legs`                   | Add a leg to a solo group's draft (creating it if needed)       | Accepts leg form fields, optional `return`, and `open=1`; `HX-Redirect` or 303 to `/slips/{draftID}/pick` (or `return` when adding to an existing draft). |
 | `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page, carries `data-trail-skip`. |
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
@@ -234,7 +234,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
-| `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an `OPEN` slip in `pick` | Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), and `&game=` (game-scoped `#pick-detail` strip); `highlights-strip` partial (`outerHTML` swap preserves `?risk=` and `&legs=` on `board-updated`, empty body when closed/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches, empty-mode note when a non-default mode or target leg count has no matches). |
+| `GET /slips/{id}/highlights`               | Lazy-loaded Good Price / Best fits strip for an editable (`OPEN` or `DRAFT`) slip in `pick` | Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), `&game=` (game-scoped `#pick-detail` strip), and boost goal params (`bb`, `bp`, `bt`, `bl`, `bo`, `blo`, `bg`); `highlights-strip` partial (`outerHTML` swap preserves `?risk=`, `&legs=`, and boost params on `board-updated`, empty body when non-editable/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches without a boost, empty-mode note when a non-default mode, target leg count, or active **Boost goal** has no matches). |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
 | `GET /slips/{id}/export`                   | Export card for a `LOCKED` slip or a viewer's complete pre-kickoff Versus entry | Export partial scoped to the viewer on Versus slips (with injury-protection callout when eligible props are present). Embedded inside `#slip-panel` on pre-kickoff `LOCKED` slips (`Inline: true`, no `slip-updated` trigger) and Versus lobbies; refreshes on `slip-updated` in Live's secondary drawer. |
@@ -253,7 +253,7 @@ slip outside every group is 404.
 | `POST /slips/{id}/reopen`                  | Reopen a `LOCKED` Co-Op slip back to `OPEN` for pick edits      | Panel partial with `Hx-Trigger: slip-updated`, or redirect to `/slips/{id}/manage` when `redirect=manage` is submitted. 422 on Versus slips (`ErrVersusNoManualLock`). |
 | `POST /slips/{id}/ready`                   | Toggle the signed-in member's `ready_at` on an unrevealed Versus slip (`ready=1|0`) | Panel partial with `Hx-Trigger: slip-updated`; 422 on non-Versus slips, incomplete/invalid entries, or after kickoff reveal. |
 | `POST /slips/{id}/placed`                  | Toggle the signed-in member's placed state (`placed=1|0`)       | Export partial with `Hx-Trigger: slip-updated` (plus `wager-prompt` when marking placed without a saved wager). Allowed pre-kickoff on Versus once the viewer's own entry is complete and valid. |
-| `GET /slips/{id}/wagers/me`                | Render the signed-in member's personal wager form               | `slip-wager` partial for `#wager-dialog`; `?prompt=1` shows post-placed prompt copy. |
+| `GET /slips/{id}/wagers/me`                | Render the signed-in member's personal wager form               | `slip-wager` partial for `#wager-dialog`; `?prompt=1` shows post-placed prompt copy; optional `?book=` and `?boost=` prefill unsaved wagers without overwriting saved ones. |
 | `PUT /slips/{id}/wagers/me`                | Save or update the signed-in group member's personal wager      | `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`; auto-marks placed when non-`OPEN`; invalid inputs answer 422. |
 | `DELETE /slips/{id}/wagers/me`             | Clear the signed-in group member's personal wager               | Reset `slip-wager` partial with `Hx-Trigger: {"slip-updated": true, "wager-saved": true}`. |
 | `GET /slips/{id}/events`                   | Live updates for the slip and its week; optional `?mode=pick` on an `OPEN` pick board | `text/event-stream`; see below. |
@@ -285,7 +285,8 @@ again with the same value changes nothing, and a change publishes `slip:{id}` wi
 actor's panel response and the other browsers' refresh both show the new tally. See [Slips](../concepts/slips.md#votes).
 
 `GET /slips/{id}/wagers/me` renders `slip-wager` inside `#wager-dialog` (`?prompt=1` switches the header to
-`"✓ Marked as placed"` / `"Log your wager for the Record Book?"`). `PUT /slips/{id}/wagers/me` saves or updates the
+`"✓ Marked as placed"` / `"Log your wager for the Record Book?"`; optional `?book=` and `?boost=` prefill unsaved wagers
+from an active **Boost goal** without overwriting saved wagers). `PUT /slips/{id}/wagers/me` saves or updates the
 signed-in member's personal wager (`stake`, `odds`, optional `boost`, `protection_fee`, and `book`), renders
 `slip-wager` (with a `Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** when `protection_fee > 0`),
 and emits `Hx-Trigger: {"slip-updated": true, "wager-saved": true}` so `#wager-dialog` closes and the placed/wager
@@ -371,7 +372,10 @@ The board's query contract:
 | `q`       | slate, detail | Search text. Matches a matchup, team, venue, or roster player on the slate, and a row in the open game. |
 | `win`     | slate         | Kickoff window: `thursday`, `sun_morning`, `sun_early`, `sun_late`, `sun_night`, or `monday`, in Eastern time. Unknown values fall back to any time. |
 | `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (softest opposing defense EPA rank first). Unknown values resolve to `popular`. |
-| `eligible` | detail       | On Versus slips with `per_leg` Hit chance rules, `eligible=1` hides out-of-range options (off by default so ineligible rows render muted). |
+| `eligible` | detail        | On Versus slips with `per_leg` Hit chance rules, `eligible=1` hides out-of-range options (off by default so ineligible rows render muted). |
+| `bb`, `bp`, `bt`, `bl`, `bo`, `blo`, `bg` | slate, detail, dock, tray, highlights | Active **Boost goal** params: book (`draftkings`/`fanduel`), boost percent, type (`any`/`sgp`/`sgp_plus`), min legs, min combined American odds, min per-leg American odds floor, and required game ID. Empty defaults are omitted from URLs. |
+| `boost_open` | pick          | `boost_open=1` on `GET /slips/{id}/pick` opens the Boost Goal bar expanded on initial load. |
+| `boost_sync` | results       | One-shot `boost_sync=1` on `GET /slips/{id}/pick/results` swaps `#pick-boost-bar` and `#pick-dock` out-of-band and is stripped from `HX-Push-Url`. |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup, venue, kickoff, spread, total,
 moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either
@@ -420,10 +424,12 @@ At the limit, an unpicked option opens `GET /slips/{id}/pick/swap`, which lists 
 `#pick-detail`). A switch across lines in `from=board` adds `board-updated` to `Hx-Trigger`.
 
 `GET /slips/{id}/tray` renders the viewer's legs with remove buttons (`DELETE /legs/{id}?from=tray`), progress, the
-analyzer warnings that name one of their legs, and one action back to the hub. It loads into the dock's sheet and
-refreshes on `tray-updated` and `slip-updated`. `GET /slips/{id}/pick/dock` renders the fixed dock's "N of M" and the
-combined price of the viewer's legs, and refreshes on the same two signals. Removing a leg from the tray fires both
-`tray-updated` and `board-updated`, so the dock and the board follow.
+analyzer warnings that name one of their legs, any active **Boost goal** rule checklist and boosted payout preview, and
+one action back to the hub. It loads into the dock's sheet, reads `#pick-state` via `hx-include`, and refreshes on
+`tray-updated` and `slip-updated`. Tray Sync-line, Remove, and Draft-commit forms also include `#pick-state`.
+`GET /slips/{id}/pick/dock` renders the fixed dock's "N of M", combined price, and active **Boost goal** status, reading
+`#pick-state` and refreshing on the same two signals. Removing a leg from the tray fires both `tray-updated` and
+`board-updated`, so the dock and the board follow.
 
 A game with stored lines but no prop rows offers "Load them" on its slate card and in its open detail. The button calls
 `GET /games/{id}/props?slip=` with `hx-swap="outerHTML"` and `hx-disabled-elt="this"`, which kicks off `KickGameProps`

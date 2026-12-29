@@ -276,7 +276,9 @@ func rowBookOdds(row Row, book string) int {
 	return row.Odds
 }
 
-func rowToBoostLeg(row Row) BoostLeg {
+// RowToBoostLeg converts a board Row into a BoostLeg, safely reading optional
+// DraftKings and FanDuel book quotes.
+func RowToBoostLeg(row Row) BoostLeg {
 	leg := BoostLeg{
 		GameID: row.GameID,
 		Label:  row.Text,
@@ -741,7 +743,7 @@ func scoreCombo(
 	if boostActive {
 		boostLegs := make([]BoostLeg, len(legs))
 		for i, leg := range legs {
-			boostLegs[i] = rowToBoostLeg(leg.Row)
+			boostLegs[i] = RowToBoostLeg(leg.Row)
 		}
 		status := EvaluateBoostGoal(*boost, boostLegs)
 		if !status.Eligible {

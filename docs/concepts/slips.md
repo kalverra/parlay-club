@@ -7,7 +7,7 @@ tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value,
 budget:
   max_lines: 840
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc; the bankroll tray and wager mentions need the room.
+  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, the post-commit live and push seams, and the profit-boost goal bar and wager prefill in one concept doc.
 ---
 
 # Slips
@@ -786,9 +786,11 @@ Each group member can log their placed bet via the **My wager** modal (`<dialog 
 - **Validation and defaults:** `stake` must be finite and > 0, `odds` must be <= -100 or >= 100, `boost` must be finite
   and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` must be finite and in 0–100 (default
   0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars, with 1-tap FanDuel and DraftKings preset
-  chips). With no saved wager on the slip, `slip-wager` prefills book from the user's home book (falling back to their
-  latest wager), stake from their latest wager, odds from book-matched combined odds via `db.MatchBookOdds` (falling
-  back to each leg's price when unquoted, or `CombinedOdds` with no book), and boost to 0.
+  chips). With no saved wager on the slip, `slip-wager` prefills book from `?book=` when passed from an active
+  **Boost goal** (otherwise the user's home book, falling back to their latest wager), stake from their latest wager,
+  odds from book-matched combined odds via `db.MatchBookOdds` (falling back to each leg's price when unquoted, or
+  `CombinedOdds` with no book), and boost from `?boost=` (otherwise 0). Saved wagers are never overwritten by query
+  prefill.
 - **Display and live updates:** Once saved, the form shows return (`parlay.Payout`), net profit (`parlay.NetProfit`), a
   Protected (+3%) pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut
   receipt (`data-sgp-haircut`) with a profit-boost offset note when the slip has 2+ counting legs in one game and the

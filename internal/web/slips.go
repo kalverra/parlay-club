@@ -1247,7 +1247,7 @@ func (h *slipHandlers) commitDraft(w http.ResponseWriter, r *http.Request) {
 	committed, err := h.deps.Slips.CommitDraft(r.Context(), user.ID, slip.ID, name, lockNow)
 	if err != nil {
 		if msg, fixable := draftCommitErrorMessage(err); fixable {
-			dock, dockErr := h.pickDockData(r.Context(), slip)
+			dock, dockErr := h.pickDockDataWithBoost(r.Context(), slip, parsePickState(r, slip, h.deps.now()).Boost)
 			if dockErr != nil {
 				h.serverError(w, dockErr)
 				return
@@ -1337,7 +1337,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if slip.Status != db.SlipOpen {
+	if !slip.Status.IsEditable() {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -1354,7 +1354,11 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	if loaded.Next.Step != slips.StepPick || loaded.Next.Need <= 0 {
+	remainingSlots := loaded.Next.Need
+	if loaded.Next.Draft {
+		remainingSlots = max(pickLegLimit(slip)-len(loaded.Picks.Mine), 0)
+	}
+	if loaded.Next.Step != slips.StepPick || remainingSlots <= 0 {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -1393,25 +1397,29 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	names := memberStateNames(loaded.Members)
 	visibleLegs := loaded.Visible
 	if gameID != "" {
-		gameRows := make([]board.Row, 0, len(boardRows))
-		for _, row := range boardRows {
-			if row.GameID == gameID {
-				gameRows = append(gameRows, row)
+		signalRows := boardRows
+		if !(boostNeedsFullSlate(boost) && boost.NormalizedType() != board.BoostSGP) {
+			gameRows := make([]board.Row, 0, len(boardRows))
+			for _, row := range boardRows {
+				if row.GameID == gameID {
+					gameRows = append(gameRows, row)
+				}
 			}
-		}
-		if len(gameRows) == 0 {
-			w.WriteHeader(http.StatusOK)
-			return
+			if len(gameRows) == 0 {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			signalRows = gameRows
 		}
 		sigStart := time.Now()
-		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, loaded.Games, gameRows)
+		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, loaded.Games, signalRows)
 		AddDBTiming(ctx, time.Since(sigStart))
 		boardStart := time.Now()
 		view := gameHighlightsView(
 			slip,
 			gameID,
-			gameRows,
-			loaded.Next.Need,
+			signalRows,
+			remainingSlots,
 			boardGames,
 			boardStats,
 			homeBook,
@@ -1432,7 +1440,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		names,
 		homeBook,
 		now,
-		loaded.Next.Need,
+		remainingSlots,
 		riskMode,
 		targetLegs,
 		boost,
@@ -1918,7 +1926,7 @@ func (h *slipHandlers) updateLeg(w http.ResponseWriter, r *http.Request) {
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(updated.GameID))
 		return
 	case "tray":
-		dock, err := h.pickDockData(r.Context(), slip)
+		dock, err := h.pickDockDataWithBoost(r.Context(), slip, parsePickState(r, slip, h.deps.now()).Boost)
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -1997,7 +2005,7 @@ func (h *slipHandlers) deleteLeg(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.URL.Query().Get("from") {
 	case "tray":
-		dock, err := h.pickDockData(r.Context(), slip)
+		dock, err := h.pickDockDataWithBoost(r.Context(), slip, parsePickState(r, slip, h.deps.now()).Boost)
 		if err != nil {
 			h.serverError(w, err)
 			return

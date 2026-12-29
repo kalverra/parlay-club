@@ -5729,6 +5729,7 @@
               {{if .Refresh}}
                 <form
                   hx-put="/legs/{{.ID}}"
+                  hx-include="#pick-state"
                   hx-target="#pick-tray"
                   hx-swap="outerHTML"
                 >
@@ -5752,6 +5753,7 @@
         {{else}}
           <form
             hx-delete="/legs/{{.ID}}?from=tray"
+            hx-include="#pick-state"
             hx-target="#pick-tray"
             hx-swap="outerHTML"
             hx-disabled-elt="find button"
@@ -5784,6 +5786,7 @@
       {{if .Legs}}
         <form
           hx-post="/slips/{{.SlipID}}/commit"
+          hx-include="#pick-state"
           hx-target="#pick-tray"
           hx-swap="outerHTML"
           class="space-y-2"

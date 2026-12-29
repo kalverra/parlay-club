@@ -229,10 +229,17 @@ legs without Red findings and returning only newly suggested legs for one-tap ba
 (`!SameGameOnly && len(games) > 1`) default to cross-game (`1` leg per game, falling back to `2` when a short slate
 cannot fill `TargetLegs`); single-game slates disable the per-game cap.
 
+With an active **Boost goal** (`HighlightOptions.Boost`, `OptimizeOptions.Boost`, `SuggestionOptions.Boost`), candidate
+rows filter on book-matched minimum leg odds, SGP locks to one game (and any optional required game), SGP+ allows 2+
+legs in one game plus at least 1 leg in another (including 3-leg Auto combos in **Safe** mode when SGP+ or a 3+ leg
+minimum is set), target legs rise to at least the boost's minimum leg count, and only Red-conflict-free combos that
+satisfy `board.EvaluateBoostGoal` are returned.
+
 - **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos (or weights `ParlayGrade`,
   joint hit probability, ticket hold, and Green stacks on single-game slates when `legs` is set).
 - **Safe** prefers `Good Price` legs with 55%+ Hit chance (widening to 45% and `Fair Price` as fallback, never `Rip Off`
-  heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs.
+  heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs (unless an active SGP+ or 3+ leg
+  **Boost goal** requires more).
 - **Longshot** targets `Good Price` legs at 40% Hit chance or lower (widening below 50% when scarce) and keeps 2- and
   3-leg combos (or weights higher combined odds, plus Green stacks on single-game slates, when `legs` is set).
 

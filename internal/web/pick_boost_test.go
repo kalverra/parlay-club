@@ -287,3 +287,71 @@ func TestBoostWagerPrefillWiredInAppJS(t *testing.T) {
 	assert.Contains(t, script, `String(detail.verb || "").toLowerCase() !== "get"`)
 	assert.Contains(t, script, `/^\/slips\/(\d+)\/wagers\/me(?:\?.*)?$/`)
 }
+
+func TestDraftBoostHighlightsAndTrayPreserveBoost(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+	draft, err := fixture.store.FindOrCreateDraftSlip(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+
+	games, err := fixture.store.GamesForWeek(t.Context(), fixture.week.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, games)
+	gameID := games[0].ID
+
+	leg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     draft.ID,
+		UserID:     fixture.user.ID,
+		GameID:     &gameID,
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("HOME"),
+		Selection:  "BUF ML",
+		Odds:       -120,
+	})
+	require.NoError(t, err)
+
+	query := "bb=draftkings&bp=25&bt=sgp_plus&bl=3&bo=300"
+
+	// Draft highlights endpoint should render the strip instead of an empty 200.
+	hlRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		hlRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/highlights?%s", draft.ID, query),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, hlRec.Code)
+	assert.Contains(t, hlRec.Body.String(), "data-highlights")
+
+	// Commit validation error (422) on duplicate slip name preserves the boost checklist in #pick-tray.
+	commitRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/commit", draft.ID), url.Values{
+		"name": {fixture.slip.Name},
+		"bb":   {"draftkings"},
+		"bp":   {"25"},
+		"bt":   {"sgp_plus"},
+		"bl":   {"3"},
+		"bo":   {"300"},
+	})
+	require.Equal(t, http.StatusUnprocessableEntity, commitRec.Code)
+	assert.Contains(t, commitRec.Body.String(), "DK &#43;25% SGP&#43;")
+
+	// Removing a leg from the tray preserves the boost checklist when #pick-state is included.
+	delReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodDelete,
+		fmt.Sprintf("/legs/%d?from=tray&%s", leg.ID, query),
+		nil,
+	)
+	delRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(delRec, delReq)
+	require.Equal(t, http.StatusOK, delRec.Code)
+	assert.Contains(t, delRec.Body.String(), "DK &#43;25% SGP&#43;")
+}

@@ -543,7 +543,7 @@ func (s *optSearchState) initPoolItems(
 		}
 		s.items[i] = optPoolItem{
 			leg:             al,
-			boostLeg:        rowToBoostLeg(cand.Row),
+			boostLeg:        RowToBoostLeg(cand.Row),
 			report:          cand.Report,
 			decimal:         parlay.AmericanToDecimal(al.Odds),
 			hitProb:         prob,

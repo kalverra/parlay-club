@@ -182,3 +182,7 @@ and JS mismatches need handler and layout tests)
       dock, tray, and highlights (`internal/web/pick.go`, `web/templates/partials.html`), wire `sessionStorage` +
       `?book=&boost=` prefill into `GET /slips/{id}/wagers/me` (`internal/web/wagers.go`, `web/static/app.js`), and
       update `docs/concepts/slips.md` and `GLOSSARY.md` (`Boost goal`).
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
