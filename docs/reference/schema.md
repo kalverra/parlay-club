@@ -2,8 +2,8 @@
 id: schema
 title: Database schema
 type: reference
-summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, results checks, and the API archive.
-tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
+summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, bankroll, push subscriptions, notification settings, reminder tasks, results checks, and the API archive.
+tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, bankroll, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
 budget:
   max_lines: 750
   reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
@@ -14,9 +14,9 @@ budget:
 ## Summary
 
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
-nflverse signals, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, results
-checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run sequentially from
-`internal/db/migrations/` (versions `0001` through `0045`; see [Migrations](#migrations)).
+nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
+reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
+sequentially from `internal/db/migrations/` (versions `0001` through `0046`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 45 with every table below.
+- A fresh database ends at version 46 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -137,6 +137,8 @@ writer handle.
 - `0045_draft_slips.sql` rebuilds `slips` on a single connection with `PRAGMA foreign_keys = OFF` (verified with
   `PRAGMA foreign_key_check` before commit) to widen `legs_per_member` from `1..5` to `1..20` for Single-Player drafts
   while preserving all child rows and recreating `idx_slips_schedule_id` and `idx_slips_share_token`.
+- `0046_bankroll.sql` creates `bankroll_settings` and `bankroll_entries`, adds `created_at`/`updated_at` to `wagers`
+  (empty on pre-0046 rows), and indexes `bankroll_entries` by user and `wagers.user_id`.
 - Never edit an applied file. Add `0046_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
@@ -162,7 +164,9 @@ writer handle.
 | `live_prob_snapshots` | Deduplicated live hit-chance snapshots per slip and leg (`prob_bps` 0–10000, state, clock label). |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
 | `slip_risk_votes` | Legacy unused table (previously per-member risk-tolerance votes on a slip). |
-| `wagers`          | Optional stake, odds, boost, and protection fee percentage per member per slip. |
+| `bankroll_settings` | One private bankroll sizing and soft-limit config per user, with its `tracked_since` cutoff. |
+| `bankroll_entries` | Private manual bankroll ledger: deposits, withdrawals, and balance adjustments. |
+| `wagers`          | Optional stake, odds, boost, protection fee percentage, and timestamps per member per slip. |
 | `player_matches`  | Odds player name to ESPN athlete ID, per team.                |
 | `roster_players`  | ESPN NFL team rosters by athlete ID with normalized names and injury status. |
 | `player_gamelogs` | ESPN athlete game logs, market stats, and per-game opponent metadata by athlete ID. |
@@ -455,6 +459,33 @@ CREATE TABLE slip_risk_votes (
   PRIMARY KEY (slip_id, user_id)
 );
 
+CREATE TABLE bankroll_settings (
+  user_id        INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  sizing_mode    TEXT NOT NULL DEFAULT 'kelly' CHECK (sizing_mode IN ('kelly', 'horizon')),
+  base_unit_pct  REAL NOT NULL DEFAULT 5.0 CHECK (base_unit_pct BETWEEN 1 AND 25),
+  horizon_period TEXT NOT NULL DEFAULT 'week' CHECK (horizon_period IN ('week', 'month', 'season')),
+  bets_per_week  INTEGER NOT NULL DEFAULT 2 CHECK (bets_per_week BETWEEN 1 AND 20),
+  limit_period   TEXT NOT NULL DEFAULT 'none' CHECK (limit_period IN ('none', 'week', 'month', 'season')),
+  limit_kind     TEXT NOT NULL DEFAULT 'spend' CHECK (limit_kind IN ('spend', 'loss')),
+  limit_amount   REAL CHECK (limit_amount IS NULL OR limit_amount > 0),
+  tracked_since  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
+  updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+CREATE TABLE bankroll_entries (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('deposit', 'withdrawal', 'adjustment')),
+  amount     REAL NOT NULL CHECK (
+    (kind = 'deposit' AND amount > 0) OR
+    (kind = 'withdrawal' AND amount < 0) OR
+    (kind = 'adjustment' AND amount != 0)
+  ),
+  note       TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 120),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX idx_bankroll_entries_user ON bankroll_entries(user_id, created_at DESC, id DESC);
+
 CREATE TABLE wagers (
   slip_id            INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
   user_id            INTEGER NOT NULL REFERENCES users(id),
@@ -463,8 +494,11 @@ CREATE TABLE wagers (
   odds               INTEGER NOT NULL,
   boost_pct          REAL NOT NULL DEFAULT 0,
   protection_fee_pct REAL NOT NULL DEFAULT 0,
+  created_at         TEXT NOT NULL DEFAULT '',   -- empty on pre-0046 rows
+  updated_at         TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (slip_id, user_id)
 );
+CREATE INDEX idx_wagers_user ON wagers(user_id);
 
 CREATE TABLE player_matches (
   odds_name       TEXT NOT NULL,               -- normalized name, see data-sources.md
@@ -684,6 +718,9 @@ how to read it.
 - `slip_members.placed_at` records when a member marked a non-`OPEN` slip placed (or saved a wager on one); leg
   mutations on a reopened slip clear `placed_at` across all members. `locked_at` remains in SQLite as an unused legacy
   column.
+- `bankroll_settings` and `bankroll_entries` are private to one user and never tied to a group. `tracked_since` is set
+  when a user first saves settings or logs an entry and never moves; only wagers whose non-empty `created_at` is at or
+  after it count toward the balance and limits. `UpsertWager` preserves `created_at` on edits and moves `updated_at`.
 - `groups`, `group_members`, `slips`, and the rows that hang off a slip are scoped to one group. Weeks, games, odds,
   nflverse signals, player matches, rosters, player game logs, and `sync_state` are global.
 - `roster_players` stores team roster athletes with `norm_name` (`NormalizePlayerName(full_name)`, accent-folded and

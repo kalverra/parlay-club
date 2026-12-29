@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
-// Wager is one group member's logged bet on a slip.
+// Wager is one group member's logged bet on a slip. CreatedAt and UpdatedAt
+// are zero for wagers saved before migration 0046.
 type Wager struct {
 	SlipID           int64
 	UserID           int64
@@ -17,27 +19,43 @@ type Wager struct {
 	Odds             int
 	BoostPct         float64
 	ProtectionFeePct float64
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
-const wagerColumns = "slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct"
+const wagerColumns = `
+	slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct, created_at, updated_at`
 
-// UpsertWager inserts or updates one member's logged bet on a slip.
+// UpsertWager inserts or updates one member's logged bet on a slip. A new
+// wager stamps CreatedAt and UpdatedAt; an edit preserves the original
+// CreatedAt and moves only UpdatedAt.
 func (s *Store) UpsertWager(ctx context.Context, wager Wager) (Wager, error) {
 	wager.Book = normalizeOptionalText(wager.Book)
-	_, err := s.conn().ExecContext(ctx, `
-		INSERT INTO wagers (slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+	stamp := formatTimestamp(time.Now().UTC())
+	var stored Wager
+	err := s.withWriteLock(ctx, func() error {
+		var scanErr error
+		stored, scanErr = scanWager(s.conn().QueryRowContext(ctx, `
+		INSERT INTO wagers (
+			slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct,
+			created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (slip_id, user_id) DO UPDATE SET
 			book = excluded.book,
 			stake = excluded.stake,
 			odds = excluded.odds,
 			boost_pct = excluded.boost_pct,
-			protection_fee_pct = excluded.protection_fee_pct`,
-		wager.SlipID, wager.UserID, wager.Book, wager.Stake, wager.Odds, wager.BoostPct, wager.ProtectionFeePct)
+			protection_fee_pct = excluded.protection_fee_pct,
+			updated_at = excluded.updated_at
+		RETURNING `+wagerColumns,
+			wager.SlipID, wager.UserID, wager.Book, wager.Stake, wager.Odds, wager.BoostPct,
+			wager.ProtectionFeePct, stamp, stamp))
+		return scanErr
+	})
 	if err != nil {
 		return Wager{}, fmt.Errorf("upsert wager for slip %d user %d: %w", wager.SlipID, wager.UserID, err)
 	}
-	return wager, nil
+	return stored, nil
 }
 
 // DeleteWager removes one member's logged bet on a slip. Removing a wager that
@@ -167,7 +185,7 @@ func (s *Store) wagersForGroupPeriod(
 	mode SlipMode,
 ) ([]Wager, error) {
 	query := `
-		SELECT w.slip_id, w.user_id, w.book, w.stake, w.odds, w.boost_pct, w.protection_fee_pct
+		SELECT ` + prefixColumns(wagerColumns, "w") + `
 		FROM wagers w
 		JOIN slips s ON s.id = w.slip_id
 		JOIN weeks wk ON wk.id = s.week_id
@@ -201,8 +219,10 @@ func (s *Store) wagersForGroupPeriod(
 
 func scanWager(scanner interface{ Scan(...any) error }) (Wager, error) {
 	var (
-		wager Wager
-		book  sql.NullString
+		wager     Wager
+		book      sql.NullString
+		createdAt string
+		updatedAt string
 	)
 	if err := scanner.Scan(
 		&wager.SlipID,
@@ -212,7 +232,16 @@ func scanWager(scanner interface{ Scan(...any) error }) (Wager, error) {
 		&wager.Odds,
 		&wager.BoostPct,
 		&wager.ProtectionFeePct,
+		&createdAt,
+		&updatedAt,
 	); err != nil {
+		return Wager{}, err
+	}
+	var err error
+	if wager.CreatedAt, err = scanOptionalTimestamp(createdAt); err != nil {
+		return Wager{}, err
+	}
+	if wager.UpdatedAt, err = scanOptionalTimestamp(updatedAt); err != nil {
 		return Wager{}, err
 	}
 	wager.Book = nullableStringPtr(book)

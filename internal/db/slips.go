@@ -1658,3 +1658,12 @@ func scanTimestamp(value string) (time.Time, error) {
 	}
 	return parsed, nil
 }
+
+// scanOptionalTimestamp reads an RFC 3339 UTC string, treating an empty value
+// as the zero time (used for rows that predate a timestamp column).
+func scanOptionalTimestamp(value string) (time.Time, error) {
+	if value == "" {
+		return time.Time{}, nil
+	}
+	return scanTimestamp(value)
+}
