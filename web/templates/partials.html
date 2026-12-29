@@ -11,7 +11,7 @@
 {{define "help-bubble"}}
 <a
   href="{{.Href}}"
-  class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-[10px] font-semibold leading-none text-ink-muted hover:border-ink-muted hover:text-ink"
+  class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-2xs font-semibold leading-none text-ink-muted hover:border-ink-muted hover:text-ink"
   aria-label="{{.Label}}"
   title="{{.Label}}"
   data-help-bubble
@@ -109,7 +109,7 @@
               </span>
               <span class="ui-ticket-stub-stub flex-col">
                 <span class="text-base font-bold tabular-nums">{{.PlayerCountLabel}}</span>
-                <span class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Players</span>
+                <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Players</span>
               </span>
             </a>
           </li>
@@ -155,7 +155,7 @@
 {{define "side-badge"}}
   {{if .SideBadge}}
     <span
-      class="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide {{.SideClass}}"
+      class="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wide {{.SideClass}}"
       data-side-badge="{{.SideBadge}}"
     >
       <span aria-hidden="true">{{if eq .SideBadge "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
@@ -207,9 +207,9 @@
 
 {{define "leg-review-inline"}}
 {{if .Hit.Has}}
-<span class="inline-flex flex-wrap items-center gap-1 text-[11px] leading-tight" data-leg-review>
+<span class="inline-flex flex-wrap items-center gap-1 text-2xs leading-tight" data-leg-review>
   <span
-    class="inline-flex items-center rounded border px-1 py-px font-mono text-[10px] font-semibold tabular-nums chance-{{.Hit.Band}}"
+    class="inline-flex items-center rounded border px-1 py-px font-mono text-xs font-semibold tabular-nums chance-{{.Hit.Band}}"
     data-chance-pill="{{.Hit.Band}}"
     title="Chance to hit {{.Hit.Percent}}"
   >{{.Hit.Percent}}</span>
@@ -257,7 +257,7 @@
         data-load-once
         hx-target="next [data-bet-preview-body]"
         hx-swap="innerHTML"
-        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden{{end}}"
+        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden{{end}}"
       >
         {{if $pill}}
           <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -274,7 +274,7 @@
   {{else if $url}}
     <a
       href="{{$url}}"
-      class="{{if $pill}}inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft{{else}}shrink-0 text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink{{end}}"
+      class="{{if $pill}}inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft{{else}}shrink-0 text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink{{end}}"
     >
       {{if $pill}}
         <svg class="h-3 w-3 text-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
@@ -328,19 +328,19 @@
 
   <div class="mt-3 grid grid-cols-2 gap-2">
     <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
-      <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Before</p>
+      <p class="text-2xs font-medium uppercase tracking-wide text-ink-muted">Before</p>
       <p class="mt-0.5 text-base font-semibold tabular-nums text-ink">
         {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}
       </p>
     </div>
     <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
-      <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Now</p>
+      <p class="text-2xs font-medium uppercase tracking-wide text-ink-muted">Now</p>
       <div class="mt-0.5 flex flex-wrap items-baseline gap-1.5">
         <span class="text-base font-semibold tabular-nums text-ink" {{if not .IsShare}}data-live-key="parlay-prob:{{.SlipID}}"{{end}}>
           {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}
         </span>
         {{if .Live.ProbDelta}}
-          <span class="rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface text-ink-muted{{end}}">
+          <span class="rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface text-ink-muted{{end}}">
             {{.Live.ProbDelta}}
           </span>
         {{end}}
@@ -352,7 +352,7 @@
 
   {{if .Live.Chart.Show}}
     <div class="mt-3 rounded-lg border border-line bg-surface-2 p-2.5" data-slip-chart="{{.SlipID}}" data-auto-max="{{.Live.Chart.AutoMaxPct}}"{{if .Live.Chart.ScrubPointsJSON}} data-chart-points="{{.Live.Chart.ScrubPointsJSON}}"{{end}}>
-      <div class="mb-0.5 flex items-center justify-between gap-2 text-[10px] font-medium text-ink-muted">
+      <div class="mb-0.5 flex items-center justify-between gap-2 text-2xs font-medium text-ink-muted">
         <div class="flex min-w-0 items-center gap-2">
           <span class="shrink-0">Hit chance</span>
           <span class="hidden min-w-0 items-center gap-2 text-ink-subtle" data-chart-legend>
@@ -368,7 +368,7 @@
         </div>
         <span class="shrink-0 tabular-nums" data-chart-ymax>0&ndash;{{.Live.Chart.AutoMaxPct}}%</span>
       </div>
-      <div class="mb-1 h-4 truncate text-[10px] font-medium tabular-nums text-ink-muted" data-chart-readout aria-live="polite"></div>
+      <div class="mb-1 h-4 truncate text-2xs font-medium tabular-nums text-ink-muted" data-chart-readout aria-live="polite"></div>
       <svg viewBox="0 0 320 112" class="block h-28 w-full touch-pan-y select-none overflow-visible" role="img" aria-label="Live hit chance chart">
         <defs>
           <linearGradient id="slip-chart-grad-{{.SlipID}}" x1="0" y1="0" x2="0" y2="1" class="{{.Live.Chart.StrokeClass}}">
@@ -380,17 +380,17 @@
         {{range .Live.Chart.WindowBreaks}}
           <line x1="{{printf "%.1f" .X}}" y1="8" x2="{{printf "%.1f" .X}}" y2="104" stroke="currentColor" stroke-width="1" stroke-dasharray="2 3" class="text-ink-subtle opacity-50" />
           {{if .Label}}
-            <text x="{{printf "%.1f" .X}}" y="15" text-anchor="middle" fill="currentColor" class="text-[8px] font-medium text-ink-subtle opacity-75">{{.Label}}</text>
+            <text x="{{printf "%.1f" .X}}" y="15" text-anchor="middle" fill="currentColor" class="text-xs font-medium text-ink-subtle opacity-75">{{.Label}}</text>
           {{end}}
         {{end}}
         <g data-chart-mode="auto">
           <line x1="8" y1="{{printf "%.1f" .Live.Chart.MidAutoY}}" x2="312" y2="{{printf "%.1f" .Live.Chart.MidAutoY}}" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 3" class="text-line-strong opacity-35" />
           {{if .Live.Chart.MidAutoLabel}}
-            <text x="312" y="{{printf "%.1f" .Live.Chart.MidAutoY}}" dy="-2" text-anchor="end" fill="currentColor" class="text-[8px] font-medium tabular-nums text-ink-subtle opacity-75">{{.Live.Chart.MidAutoLabel}}</text>
+            <text x="312" y="{{printf "%.1f" .Live.Chart.MidAutoY}}" dy="-2" text-anchor="end" fill="currentColor" class="text-xs font-medium tabular-nums text-ink-subtle opacity-75">{{.Live.Chart.MidAutoLabel}}</text>
           {{end}}
           <line x1="8" y1="{{printf "%.1f" .Live.Chart.PreGameAutoY}}" x2="312" y2="{{printf "%.1f" .Live.Chart.PreGameAutoY}}" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" class="text-ink-subtle opacity-70" />
           {{if .Live.Chart.PreGameLabel}}
-            <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameAutoLabelY}}" text-anchor="start" fill="currentColor" class="text-[8px] font-medium tabular-nums text-ink-subtle opacity-85">{{.Live.Chart.PreGameLabel}}</text>
+            <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameAutoLabelY}}" text-anchor="start" fill="currentColor" class="text-xs font-medium tabular-nums text-ink-subtle opacity-85">{{.Live.Chart.PreGameLabel}}</text>
           {{end}}
           {{if .Live.Chart.SlipAreaAuto}}
             <path d="{{.Live.Chart.SlipAreaAuto}}" fill="url(#slip-chart-grad-{{.SlipID}})" class="{{.Live.Chart.StrokeClass}}" />
@@ -412,7 +412,7 @@
         <g data-chart-mode="overlay" hidden>
           <line x1="8" y1="{{printf "%.1f" .Live.Chart.PreGameFullY}}" x2="312" y2="{{printf "%.1f" .Live.Chart.PreGameFullY}}" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" class="text-ink-subtle opacity-60" />
           {{if .Live.Chart.PreGameLabel}}
-            <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameFullLabelY}}" text-anchor="start" fill="currentColor" class="text-[8px] font-medium tabular-nums text-ink-subtle opacity-80">{{.Live.Chart.PreGameLabel}}</text>
+            <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameFullLabelY}}" text-anchor="start" fill="currentColor" class="text-xs font-medium tabular-nums text-ink-subtle opacity-80">{{.Live.Chart.PreGameLabel}}</text>
           {{end}}
           <path d="{{.Live.Chart.SlipPathFull}}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="{{.Live.Chart.StrokeClass}}" />
           {{range .Live.Chart.Markers}}
@@ -439,7 +439,7 @@
           <circle cx="0" cy="0" r="3.5" fill="currentColor" stroke="var(--surface-2)" stroke-width="1.5" class="{{.Live.Chart.StrokeClass}}" data-chart-scrub-dot />
         </g>
       </svg>
-      <div class="mt-1 flex items-center justify-between text-[10px] text-ink-subtle">
+      <div class="mt-1 flex items-center justify-between text-2xs text-ink-subtle">
         <span>{{.Live.Chart.StartLabel}}</span>
         <span>{{.Live.Chart.EndLabel}}</span>
       </div>
@@ -448,7 +448,7 @@
           <button
             data-track="chart-toggle-leg"
             type="button"
-            class="shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-ink"
+            class="shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-medium text-ink"
             data-chart-toggle-leg=""
             data-chart-slip="{{$.SlipID}}"
             aria-pressed="true"
@@ -459,7 +459,7 @@
             <button
               data-track="chart-toggle-leg"
               type="button"
-              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted hover:text-ink"
+              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-ink-muted hover:text-ink"
               data-chart-toggle-leg="{{.LegID}}"
               data-chart-slip="{{$.SlipID}}"
               aria-pressed="false"
@@ -477,7 +477,7 @@
 {{define "leg-live-progress-block"}}
   <div class="mt-2 space-y-1.5" {{if not .IsShare}}data-leg-live-progress {{end}}data-live-state="{{.Live.State}}">
     {{template "segmented-bar" (dict "Class" "" "Height" "h-1.5" "Gap" "gap-0.5" "Label" "Leg live progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "leg")}}
-    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] text-ink-muted">
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs text-ink-muted">
       <span class="min-w-0 truncate" {{if not .IsShare}}data-live-key="leg-stat:{{.LegID}}"{{end}}>
         {{- .Live.StatLabel -}}
         {{- if and .Live.StatLabel .Live.ClockLabel }} · {{end -}}
@@ -506,14 +506,14 @@
         <span aria-hidden="true" class="text-ink-subtle">&rarr;</span>
         <span class="font-semibold text-ink" {{if not .IsShare}}data-live-key="leg-prob:{{.LegID}}"{{end}}>Now {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}</span>
         {{if .Live.ProbDelta}}
-          <span class="rounded px-1 py-0.5 text-[10px] font-semibold {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-ink-muted{{end}}">
+          <span class="rounded px-1 py-0.5 text-2xs font-semibold {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-ink-muted{{end}}">
             {{.Live.ProbDelta}}
           </span>
         {{end}}
       </div>
     </div>
     {{if .Live.PlayerStatLine}}
-      <p class="text-[11px] leading-snug tabular-nums text-ink-subtle" {{if not .IsShare}}data-live-key="leg-player-stat:{{.LegID}}"{{end}}>{{.Live.PlayerStatLine}}</p>
+      <p class="text-2xs leading-snug tabular-nums text-ink-subtle" {{if not .IsShare}}data-live-key="leg-player-stat:{{.LegID}}"{{end}}>{{.Live.PlayerStatLine}}</p>
     {{end}}
   </div>
 {{end}}
@@ -527,7 +527,7 @@
       <div class="min-w-0">
         <h2 class="truncate font-display text-sm font-semibold text-ink sm:text-base">{{.Game.Matchup}}</h2>
         {{if and .Game.KickoffISO (ne .Game.Status "SCHEDULED")}}
-          <p class="text-[11px] text-ink-muted">
+          <p class="text-2xs text-ink-muted">
             <time datetime="{{.Game.KickoffISO}}">{{.Game.KickoffLabel}}</time>
           </p>
         {{end}}
@@ -538,11 +538,11 @@
         <span class="font-mono text-sm font-bold tabular-nums text-ink" {{if not .IsShare}}data-live-key="score:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>{{.Game.ScoreLabel}}</span>
       {{end}}
       {{if eq .Game.Status "LIVE"}}
-        <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold text-positive-ink" {{if not .IsShare}}data-live-key="clock:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>
+        <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold text-positive-ink" {{if not .IsShare}}data-live-key="clock:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>
           {{if .Game.ClockLabel}}{{.Game.ClockLabel}}{{else}}Live{{end}}
         </span>
       {{else if eq .Game.Status "FINAL"}}
-        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink-muted">
           {{if .Game.ClockLabel}}{{.Game.ClockLabel}}{{else}}Final{{end}}
         </span>
       {{else if eq .Game.Status "SCHEDULED"}}
@@ -550,7 +550,7 @@
           {{if .Game.KickoffISO}}<time datetime="{{.Game.KickoffISO}}">{{.Game.KickoffLabel}}</time>{{else}}{{.Game.KickoffLabel}}{{end}}
         </span>
       {{else}}
-        <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] text-ink-muted">Custom</span>
+        <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted">Custom</span>
       {{end}}
     </div>
   </div>
@@ -580,7 +580,7 @@
               <div class="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
                 <div class="h-full rounded-full bg-accent transition-all" style="width: {{.FillPct}}%"></div>
               </div>
-              <p class="mt-0.5 text-center text-[10px] font-medium text-ink-subtle">{{.Label}}</p>
+              <p class="mt-0.5 text-center text-2xs font-medium text-ink-subtle">{{.Label}}</p>
             </div>
           {{end}}
         </div>
@@ -609,17 +609,17 @@
                   data-play-popover="{{.ID}}"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-1.5 text-[10px]">
+                    <div class="flex items-center gap-1.5 text-2xs">
                       {{if .ClockLabel}}<span class="font-mono text-ink-subtle">{{.ClockLabel}}</span>{{end}}
                       {{if .TeamAbbrev}}<span class="font-semibold text-ink">{{.TeamAbbrev}}</span>{{end}}
                     </div>
-                    <span class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium {{.SentimentBadgeClass}}">{{.SentimentLabel}}</span>
+                    <span class="shrink-0 rounded-full px-1.5 py-0.5 text-2xs font-medium {{.SentimentBadgeClass}}">{{.SentimentLabel}}</span>
                   </div>
-                  <p class="mt-1 text-[11px] leading-snug text-ink">{{.Text}}</p>
+                  <p class="mt-1 text-2xs leading-snug text-ink">{{.Text}}</p>
                   {{if .Impacts}}
                     <ul class="mt-1.5 space-y-1 border-t border-line pt-1.5">
                       {{range .Impacts}}
-                        <li class="flex items-center gap-1.5 text-[10px]">
+                        <li class="flex items-center gap-1.5 text-2xs">
                           <span class="h-1.5 w-1.5 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
                           <span class="min-w-0 rounded px-1 py-0.5 font-medium {{.BadgeClass}}">{{.Summary}}</span>
                         </li>
@@ -639,7 +639,7 @@
 {{define "live-game-play-row"}}
   <li class="flex items-center gap-1.5" data-notable-play="{{.ID}}" data-play-sentiment="{{.Sentiment}}">
     <span class="h-2 w-2 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
-    {{if .ClockLabel}}<span class="shrink-0 font-mono text-[10px] text-ink-subtle">{{.ClockLabel}}</span>{{end}}
+    {{if .ClockLabel}}<span class="shrink-0 font-mono text-2xs text-ink-subtle">{{.ClockLabel}}</span>{{end}}
     {{if .TeamAbbrev}}<span class="shrink-0 font-semibold text-ink">{{.TeamAbbrev}}</span>{{end}}
     <span class="min-w-0 truncate {{.TextClass}}">{{.Text}}</span>
   </li>
@@ -648,7 +648,7 @@
 {{define "live-game-plays"}}
   {{if .NotablePlays}}
     <div class="mt-2.5 space-y-1 border-t border-line pt-2" data-notable-plays>
-      <ul class="space-y-1 text-[11px] text-ink-muted">
+      <ul class="space-y-1 text-2xs text-ink-muted">
         {{range $i, $p := .NotablePlays}}
           {{if lt $i 3}}
             {{template "live-game-play-row" $p}}
@@ -656,7 +656,7 @@
         {{end}}
       </ul>
       {{if gt (len .NotablePlays) 3}}
-        <details class="text-[11px] text-ink-muted">
+        <details class="text-2xs text-ink-muted">
           <summary class="cursor-pointer font-medium text-ink hover:underline">
             All {{len .NotablePlays}} plays
           </summary>
@@ -690,7 +690,7 @@
     title="Parlay grade"
   >
     <span>Parlay {{.Letter}} &middot; {{.Score}}</span>
-    <span class="shrink-0 text-[10px] leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+    <span class="shrink-0 text-2xs leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
   </summary>
   <div class="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt>
     <div class="flex items-start justify-between gap-2">
@@ -726,7 +726,7 @@
           title="Sweat pacing"
         >
           <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
-          <span class="shrink-0 text-[10px] leading-none text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+          <span class="shrink-0 text-2xs leading-none text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
         </summary>
         <div class="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
           <div class="flex items-start justify-between gap-2">
@@ -759,11 +759,11 @@
         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
         <span class="sr-only">{{.SeverityLabel}}: </span>
         <span class="truncate">{{.Title}}</span>
-        <span class="shrink-0 text-[10px] leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+        <span class="shrink-0 text-2xs leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-[11px] font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
+          <p class="text-2xs font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
           {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
         </div>
         <p class="mt-1 text-sm font-medium">{{.Title}}</p>
@@ -853,7 +853,7 @@
             <div class="flex flex-wrap items-center gap-1.5">
               {{if .Slip.LiveMode}}
                 <span
-                  class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+                  class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
                   data-live-status
                   data-live-label="LIVE"
                   aria-live="polite"
@@ -861,7 +861,7 @@
               {{else if eq .Slip.Status "GRADED"}}
                 <span
                   data-slip-status
-                  class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+                  class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
                 >
                   {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
                 </span>
@@ -869,12 +869,12 @@
               {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
               {{if .Slip.RulesSummary}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted" data-versus-rules>
                   {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
                 </span>
               {{end}}
               {{if .Slip.ScopeBadge}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                   {{.Slip.ScopeBadge}}
                 </span>
               {{end}}
@@ -941,7 +941,7 @@
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5">
             <span
-              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
               data-live-status
               data-live-label="LIVE"
               aria-live="polite"
@@ -949,7 +949,7 @@
             <button
               data-track="live-resume"
               type="button"
-              class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
+              class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-ink"
               data-live-resume
               hidden
             >Paused &middot; Resume</button>
@@ -958,12 +958,12 @@
               {{template "mode-emblem" .Slip.Mode}}
             {{end}}
             {{if and .Slip.IsVersus .Slip.RulesSummary}}
-              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                 {{.Slip.RulesSummary}}
               </span>
             {{end}}
             {{if .Slip.ScopeBadge}}
-              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                 {{.Slip.ScopeBadge}}
               </span>
             {{end}}
@@ -1058,11 +1058,11 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
                     {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -1108,11 +1108,11 @@
                     </div>
                   </div>
                 </div>
-                <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink" data-owner-badge>
+                <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink" data-owner-badge>
                   {{if .Owner.PictureURL}}
                     <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
                   {{else if .Owner.Initials}}
-                    <span class="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                    <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
                   {{end}}
                   <span>{{.OwnerName}}</span>
                 </span>
@@ -1178,19 +1178,19 @@
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
-              <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning-ink">
+              <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning-ink">
                 {{.Slip.Status}}
               </span>
               {{if .Slip.Mode.Key}}
                 {{template "mode-emblem" .Slip.Mode}}
               {{end}}
               {{if and .Slip.IsVersus .Slip.RulesSummary}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                   {{.Slip.RulesSummary}}
                 </span>
               {{end}}
               {{if .Slip.ScopeBadge}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                   {{.Slip.ScopeBadge}}
                 </span>
               {{end}}
@@ -1301,11 +1301,11 @@
               <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-3.5 py-2.5 sm:px-4">
                 <div class="flex min-w-0 items-start gap-2.5">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
                     {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -1316,7 +1316,7 @@
                         <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                         {{if .Drift}}
                           <span
-                            class="inline-flex shrink-0 items-center rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-ink tabular-nums"
+                            class="inline-flex shrink-0 items-center rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink tabular-nums"
                             data-leg-drift="{{.Drift.Direction}}"
                             {{if .Drift.Title}}title="{{.Drift.Title}}"{{end}}
                           >{{.Drift.Label}}</span>
@@ -1327,7 +1327,7 @@
                         {{if .Owner.PictureURL}}
                           <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-5 w-5 rounded-full object-cover">
                         {{else if .Owner.Initials}}
-                          <span class="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                          <span class="flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
                         {{end}}
                         <span>{{.OwnerFirstName}}</span>
                       </span>
@@ -1449,7 +1449,7 @@
           {{template "wager-trigger" (dict "SlipID" .Slip.ID "HasWager" .Slip.ViewerHasWager "Summary" .Slip.ViewerWagerSummary "ShowLog" true "Class" "rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium")}}
           {{if .Slip.ProcessOutcome.Has}}
             <span
-              class="ui-stamp text-[11px] {{.Slip.ProcessOutcome.Class}}"
+              class="ui-stamp text-2xs {{.Slip.ProcessOutcome.Class}}"
               data-process-outcome="{{.Slip.ProcessOutcome.Key}}"
               title="{{.Slip.ProcessOutcome.Summary}}"
             >{{.Slip.ProcessOutcome.Label}}</span>
@@ -1521,11 +1521,11 @@
             <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-4 py-2.5">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{- if .PlayerHeadshot -}}
-                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if .TeamLogo -}}
                   {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                 {{- else if .PlayerInitials -}}
-                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                   {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                 {{- end -}}
@@ -1676,12 +1676,12 @@
               {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
               <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
               {{if .Slip.RulesSummary}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted" data-versus-rules>
                   {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
                 </span>
               {{end}}
               {{if .Slip.ScopeBadge}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                   {{.Slip.ScopeBadge}}
                 </span>
               {{end}}
@@ -1775,7 +1775,7 @@
               {{end}}
             </div>
             {{if .Slip.ViewerReady}}
-              <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold text-positive-ink" data-viewer-ready-badge>
+              <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold text-positive-ink" data-viewer-ready-badge>
                 Ready &#10003;
               </span>
             {{end}}
@@ -1795,11 +1795,11 @@
                   <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-3.5 py-2.5 sm:px-4">
                     <div class="flex min-w-0 flex-1 items-start gap-2.5">
                       {{- if .PlayerHeadshot -}}
-                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                       {{- else if .TeamLogo -}}
                         {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                       {{- else if .PlayerInitials -}}
-                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                       {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                         {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                       {{- end -}}
@@ -1899,7 +1899,7 @@
                   <span class="truncate text-sm font-medium text-ink">{{.User.Name}}</span>
                 </div>
                 {{if .Ready}}
-                  <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-medium text-positive-ink">
+                  <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-medium text-positive-ink">
                     Ready &#10003; &middot; Hidden until kickoff
                   </span>
                 {{else}}
@@ -1945,12 +1945,12 @@
                 {{template "mode-emblem" .Slip.Mode}}
               {{end}}
               {{if and .Slip.IsVersus .Slip.RulesSummary}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                   {{.Slip.RulesSummary}}
                 </span>
               {{end}}
               {{if .Slip.ScopeBadge}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
                   {{.Slip.ScopeBadge}}
                 </span>
               {{end}}
@@ -2023,7 +2023,7 @@
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h2 class="font-display text-sm font-semibold text-ink">{{.Next.Title}}</h2>
           {{with .Next.Deadline}}
-            <p class="text-[11px] text-ink-muted">
+            <p class="text-2xs text-ink-muted">
               Picks close for {{.Matchup}} at <time datetime="{{.ISO}}">{{.Label}}</time>
             </p>
           {{end}}
@@ -2110,11 +2110,11 @@
               <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-3.5 py-2.5 sm:px-4">
                 <div class="flex min-w-0 flex-1 items-start gap-2.5">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
                     {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -2176,7 +2176,7 @@
                           hx-get="{{.AddURL}}"
                           hx-target="#bet-add-dialog-body"
                           hx-swap="innerHTML"
-                          class="rounded border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink hover:border-accent"
+                          class="rounded border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink hover:border-accent"
                         >
                           + Add
                         </button>
@@ -2270,7 +2270,7 @@
 
     {{if .SlumpNudge}}
       <section class="ui-card p-3.5 sm:p-4" data-slump-nudge>
-        <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Slump heads-up</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Slump heads-up</p>
         <h2 class="mt-0.5 text-sm font-semibold text-ink">{{.SlumpNudge.Headline}}</h2>
         <p class="mt-1 text-xs text-ink-muted">{{.SlumpNudge.Detail}}</p>
         {{if .SlumpNudge.Levers}}
@@ -2327,7 +2327,7 @@
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h2 class="text-sm font-semibold text-ink">Export</h2>
           {{if .LinesAtISO}}
-            <p class="text-[11px] text-ink-subtle">
+            <p class="text-2xs text-ink-subtle">
               Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
             </p>
           {{end}}
@@ -2510,7 +2510,7 @@
             </p>
             <div class="mt-1 flex flex-wrap gap-1">
               {{range .PlacedMembers}}
-                <span class="rounded-full border px-2 py-0.5 text-[11px] {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}}">
+                <span class="rounded-full border px-2 py-0.5 text-2xs {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}}">
                   {{.Name}}{{if .Placed}} ✓{{end}}
                 </span>
               {{end}}
@@ -2542,7 +2542,7 @@
       </div>
 
       {{if and .Inline .LinesAtISO}}
-        <p class="text-[11px] text-ink-subtle">
+        <p class="text-2xs text-ink-subtle">
           Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
         </p>
       {{end}}
@@ -2601,9 +2601,9 @@
     </div>
     {{if .HasWager}}
       <div class="flex items-center gap-1.5">
-        <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-medium text-positive-ink">Saved</span>
+        <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-medium text-positive-ink">Saved</span>
         {{if .ProtectionChecked}}
-          <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink">Protected (+{{.ProtectionFeePct}}%)</span>
+          <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">Protected (+{{.ProtectionFeePct}}%)</span>
         {{end}}
       </div>
     {{end}}
@@ -2941,7 +2941,7 @@
 {{define "game-props"}}
 <div class="mt-3 border-t border-line pt-3">
   <div class="flex items-center justify-between">
-    <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Props</p>
+    <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Props</p>
     <a
       href="/research?game_id={{.GameID}}"
       class="text-xs font-medium text-ink-muted underline hover:text-ink"
@@ -2952,7 +2952,7 @@
 
   {{if .TeamTotals}}
     <div class="mt-2.5">
-      <p class="text-[11px] font-medium text-ink-muted">Team Totals</p>
+      <p class="text-2xs font-medium text-ink-muted">Team Totals</p>
       <div class="mt-1.5 flex flex-wrap gap-2">
         {{range .TeamTotals}}
           {{if and $.CanAdd}}
@@ -2984,12 +2984,12 @@
 
   {{if .Players}}
     <div class="mt-3 space-y-3">
-      <p class="text-[11px] font-medium text-ink-muted">Player Props</p>
+      <p class="text-2xs font-medium text-ink-muted">Player Props</p>
       {{range .Players}}
         <div>
           <div class="flex items-center justify-between gap-2 text-xs">
             <div class="flex min-w-0 items-center gap-2">
-              {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+              {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
               <span class="min-w-0 truncate font-medium text-ink">
                 {{.Name}} {{if .Team}}<span class="text-ink-muted">({{.Team}})</span>{{end}}
               </span>
@@ -3050,7 +3050,7 @@
 <div id="research-panel"{{if .OOB}} hx-swap-oob="true"{{end}} class="space-y-3">
   {{if .GameResearch}}
     <div class="flex items-center justify-between gap-2">
-      <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Game sheet</p>
+      <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Game sheet</p>
       <a
         href="{{.BackHref}}"
         class="text-xs font-medium text-ink-muted underline hover:text-ink"
@@ -3060,7 +3060,7 @@
     {{template "research-game" .GameResearch}}
   {{else if .PlayerResearch}}
     <div class="flex items-center justify-between gap-2">
-      <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Player sheet</p>
+      <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Player sheet</p>
       <a
         href="{{.BackHref}}"
         class="text-xs font-medium text-ink-muted underline hover:text-ink"
@@ -3117,7 +3117,7 @@
         ></div>
       </div>
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label class="block text-[11px] font-medium text-ink-muted">
+        <label class="block text-2xs font-medium text-ink-muted">
           Game
           <select
             id="research-game"
@@ -3131,7 +3131,7 @@
             {{end}}
           </select>
         </label>
-        <label class="block text-[11px] font-medium text-ink-muted">
+        <label class="block text-2xs font-medium text-ink-muted">
           Player
           <select
             id="research-player"
@@ -3205,7 +3205,7 @@
 
   <div class="space-y-2">
     <div>
-      <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Bet type</p>
+      <p class="mb-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">Bet type</p>
       <div class="no-scrollbar -mx-1 overflow-x-auto">
         <div class="flex w-max items-center gap-1.5 px-1">
           {{range .CategoryChips}}
@@ -3216,7 +3216,7 @@
               hx-swap="outerHTML"
               {{if .Active}}aria-current="true"{{end}}
               class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
-              >{{.Label}}{{if .Count}}<span class="font-mono text-[11px] tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+              >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
             >
           {{end}}
         </div>
@@ -3224,7 +3224,7 @@
     </div>
 
     <div>
-      <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Grade</p>
+      <p class="mb-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">Grade</p>
       <div class="no-scrollbar -mx-1 overflow-x-auto">
         <div class="flex w-max items-center gap-1.5 px-1">
           {{range .GradeChips}}
@@ -3235,7 +3235,7 @@
               hx-swap="outerHTML"
               {{if .Active}}aria-current="true"{{end}}
               class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
-              >{{.Label}}{{if .Count}}<span class="font-mono text-[11px] tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+              >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
             >
           {{end}}
         </div>
@@ -3243,7 +3243,7 @@
     </div>
 
     <div>
-      <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Sort</p>
+      <p class="mb-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">Sort</p>
       <div class="no-scrollbar -mx-1 overflow-x-auto">
         <div class="flex w-max items-center gap-1.5 px-1">
           {{range .SortChips}}
@@ -3292,7 +3292,7 @@
             <div class="flex items-stretch">
               <div class="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5">
                 {{if .HeadshotURL}}
-                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-9 w-9" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-9 w-9" "TextSize" "text-2xs")}}
                 {{else if .TeamLogo}}
                   {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-8 w-8")}}
                 {{else}}
@@ -3303,7 +3303,7 @@
                   <p class="mt-0.5 truncate text-xs text-ink-muted">
                     {{.Matchup}}{{if .Position}} &middot; {{.Position}}{{end}}{{if .KickoffISO}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
                   </p>
-                  <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+                  <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs">
                     {{if .SplitLine}}
                       {{template "split-line-badge" .SplitLine}}
                     {{end}}
@@ -3323,7 +3323,7 @@
                     hx-get="{{.AddHref}}"
                     hx-target="#bet-add-dialog-body"
                     hx-swap="innerHTML"
-                    class="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+                    class="rounded-lg bg-accent px-2.5 py-1 text-2xs font-semibold text-accent-ink hover:opacity-90"
                   >
                     + Add
                   </button>
@@ -3340,7 +3340,7 @@
                       data-load-once
                       hx-target="next [data-bet-preview-body]"
                       hx-swap="innerHTML"
-                      class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"
+                      class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"
                     >
                       <span>Why this line?</span>
                       <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
@@ -3350,7 +3350,7 @@
                     </div>
                   </details>
                 {{else if .BetHref}}
-                  <a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research bet &rarr;</a>
+                  <a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research bet &rarr;</a>
                 {{end}}
               </div>
             {{end}}
@@ -3392,14 +3392,14 @@
 
     {{if .PropBar}}
       <div class="rounded-lg border border-line bg-surface-2 px-2.5 py-2" data-preview-driver="Last-5 median">
-        <div class="flex items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center justify-between gap-2 text-2xs">
           <span class="font-semibold text-ink">
             L5 Med <span class="font-mono tabular-nums">{{.PropBar.Median}}</span>
             <span class="font-normal text-ink-muted">vs Line</span>
             <span class="font-mono tabular-nums">{{.PropBar.Line}}</span>
           </span>
           {{if .PropBar.HitRate}}
-            <span class="shrink-0 rounded-full border {{if .PropBar.Favorable}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-ink-muted{{end}} px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums">
+            <span class="shrink-0 rounded-full border {{if .PropBar.Favorable}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-ink-muted{{end}} px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums">
               {{.PropBar.HitRate}} over
             </span>
           {{end}}
@@ -3417,7 +3417,7 @@
             title="L5 Median {{.PropBar.Median}}"
           ></div>
         </div>
-        <div class="mt-0.5 flex items-center justify-between font-mono text-[10px] tabular-nums text-ink-muted">
+        <div class="mt-0.5 flex items-center justify-between font-mono text-2xs tabular-nums text-ink-muted">
           <span>Line {{.PropBar.Line}}</span>
           <span>Med {{.PropBar.Median}}</span>
         </div>
@@ -3431,34 +3431,34 @@
             class="min-w-0 rounded-lg border px-2.5 py-1.5 {{if eq .Tone "positive"}}border-positive bg-positive-soft{{else if eq .Tone "warning"}}border-warning bg-warning-soft{{else}}border-line bg-surface{{end}}"
             data-preview-driver="{{.Label}}"
           >
-            <div class="text-[10px] font-semibold uppercase tracking-wide {{if eq .Tone "positive"}}text-positive-ink{{else if eq .Tone "warning"}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.Label}}</div>
-            <div class="mt-0.5 break-words font-mono text-[11px] font-semibold leading-snug text-ink">{{.Value}}</div>
+            <div class="text-2xs font-semibold uppercase tracking-wide {{if eq .Tone "positive"}}text-positive-ink{{else if eq .Tone "warning"}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.Label}}</div>
+            <div class="mt-0.5 break-words font-mono text-2xs font-semibold leading-snug text-ink">{{.Value}}</div>
           </div>
         {{end}}
       </div>
     {{end}}
 
     {{if .Pricing.SnapshotBooks}}
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px]" data-preview-fdk-snapshot>
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs" data-preview-fdk-snapshot>
         <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {{range $i, $b := .Pricing.SnapshotBooks}}
             {{if $i}}<span class="text-ink-subtle" aria-hidden="true">|</span>{{end}}
             <span class="inline-flex items-baseline gap-1" data-snapshot-book="{{$b.Book}}">
               <span class="font-semibold capitalize text-ink-muted">{{$b.Book}}</span>
               <span class="font-mono font-bold tabular-nums text-ink">{{$b.Price}}</span>
-              {{if $b.Home}}<span class="rounded border border-accent bg-accent-soft px-1 text-[9px] font-semibold text-ink">Yours</span>{{end}}
+              {{if $b.Home}}<span class="rounded border border-accent bg-accent-soft px-1 text-2xs font-semibold text-ink">Yours</span>{{end}}
             </span>
           {{end}}
         </div>
         {{if or .ImpliedChance .Pricing.DevigEdge}}
           <div class="flex flex-wrap items-center gap-1.5">
             {{if .ImpliedChance}}
-              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
                 {{.ImpliedChance}} implied
               </span>
             {{end}}
             {{if .Pricing.DevigEdge}}
-              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" title="{{.Pricing.DevigNote}}">
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" title="{{.Pricing.DevigNote}}">
                 Fair {{.Pricing.DevigEdge}}
               </span>
             {{end}}
@@ -3466,19 +3466,19 @@
         {{end}}
       </div>
     {{else if .Pricing.HasPrices}}
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px]">
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs">
         <span class="text-ink-muted">
           Best: <span class="font-mono font-semibold text-ink">{{.Pricing.BestPrice}}</span> ({{.Pricing.BestBook}})
         </span>
         {{if or .ImpliedChance .Pricing.DevigEdge}}
           <div class="flex flex-wrap items-center gap-1.5">
             {{if .ImpliedChance}}
-              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
                 {{.ImpliedChance}} implied
               </span>
             {{end}}
             {{if .Pricing.DevigEdge}}
-              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink">
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-ink">
                 Fair {{.Pricing.DevigEdge}}
               </span>
             {{end}}
@@ -3486,8 +3486,8 @@
         {{end}}
       </div>
     {{else if .ImpliedChance}}
-      <div class="flex flex-wrap items-center justify-end gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11px]">
-        <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
+      <div class="flex flex-wrap items-center justify-end gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs">
+        <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
           {{.ImpliedChance}} implied
         </span>
       </div>
@@ -3508,7 +3508,7 @@
           hx-get="{{.AddHref}}"
           hx-target="#bet-add-dialog-body"
           hx-swap="innerHTML"
-          class="ml-auto rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+          class="ml-auto rounded-lg bg-accent px-2.5 py-1 text-2xs font-semibold text-accent-ink hover:opacity-90"
         >
           + Add
         </button>
@@ -3542,8 +3542,8 @@
                 {{range .Injuries}}
                   <li class="flex items-center justify-between gap-2 text-xs">
                     <div class="flex min-w-0 items-center gap-2">
-                      {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
-                      <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">{{.Position}}</span>
+                      {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                      <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-muted">{{.Position}}</span>
                       {{if .AthleteID}}
                         <a href="/research?player_id={{.AthleteID}}" class="min-w-0 truncate font-medium text-ink hover:underline">{{.FullName}}</a>
                       {{else}}
@@ -3551,8 +3551,8 @@
                       {{end}}
                     </div>
                     <div class="flex shrink-0 items-center gap-2 text-right text-ink-muted">
-                      {{if .Detail}}<span class="text-[11px] text-ink-subtle">{{.Detail}}</span>{{end}}
-                      <span class="rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning-ink">{{.Status}}</span>
+                      {{if .Detail}}<span class="text-2xs text-ink-subtle">{{.Detail}}</span>{{end}}
+                      <span class="rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.Status}}</span>
                     </div>
                   </li>
                 {{end}}
@@ -3586,17 +3586,17 @@
               </div>
               <div class="flex shrink-0 items-center gap-2">
                 {{if .Matched}}
-                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                   <span class="text-ink-muted">
                     &rarr; <a href="/research?player_id={{.ESPNAthleteID}}" class="font-medium text-ink underline hover:text-ink-muted">{{.AthleteName}} ({{.Position}})</a>
                   </span>
                   {{if .Manual}}
-                    <span class="rounded border border-accent bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-ink">Manual</span>
+                    <span class="rounded border border-accent bg-accent-soft px-1.5 py-0.5 text-2xs font-semibold text-ink">Manual</span>
                   {{else}}
-                    <span class="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] text-ink-muted">Auto</span>
+                    <span class="rounded border border-line bg-surface px-1.5 py-0.5 text-2xs text-ink-muted">Auto</span>
                   {{end}}
                 {{else}}
-                  <span class="rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold text-warning-ink">Unmatched</span>
+                  <span class="rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">Unmatched</span>
                 {{end}}
               </div>
             </div>
@@ -3615,7 +3615,7 @@
           <p class="text-xs font-semibold text-ink">Manual match fix</p>
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div>
-              <label for="match-odds-name" class="block text-[11px] text-ink-muted mb-1">Prop Name</label>
+              <label for="match-odds-name" class="block text-2xs text-ink-muted mb-1">Prop Name</label>
               <select
                 id="match-odds-name"
                 name="odds_name"
@@ -3629,7 +3629,7 @@
               </select>
             </div>
             <div>
-              <label for="match-team" class="block text-[11px] text-ink-muted mb-1">Team</label>
+              <label for="match-team" class="block text-2xs text-ink-muted mb-1">Team</label>
               <select
                 id="match-team"
                 name="team"
@@ -3641,7 +3641,7 @@
               </select>
             </div>
             <div>
-              <label for="match-athlete" class="block text-[11px] text-ink-muted mb-1">ESPN Athlete</label>
+              <label for="match-athlete" class="block text-2xs text-ink-muted mb-1">ESPN Athlete</label>
               <select
                 id="match-athlete"
                 name="athlete_id"
@@ -3723,27 +3723,27 @@
     <!-- Callout stat, hit-rate, and range tiles -->
     <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
       <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Line</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Line</p>
         <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .HasLine}}{{.LineStr}}{{else}}--{{end}}</p>
       </div>
       <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">L5 Median</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Median</p>
         <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .L5Median}}{{.L5Median}}{{else}}--{{end}}</p>
       </div>
       <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Season Mean</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Season Mean</p>
         <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .SeasonMean}}{{.SeasonMean}}{{else}}--{{end}}</p>
       </div>
       <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">L5 Hit</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Hit</p>
         <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .L5HitRate}}{{.L5HitRate}}{{else}}--{{end}}</p>
       </div>
       <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Season Hit</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Season Hit</p>
         <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .SeasonHitRate}}{{.SeasonHitRate}}{{else}}--{{end}}</p>
       </div>
       <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">L5 Range</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Range</p>
         <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .L5MinMax}}{{.L5MinMax}}{{else}}--{{end}}</p>
       </div>
     </div>
@@ -3753,7 +3753,7 @@
       <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {{range .UsageTiles}}
           <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>
+            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>
             <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{.Value}}</p>
           </div>
         {{end}}
@@ -3797,7 +3797,7 @@
                 class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
                 style="bottom: {{.PlayerChart.LinePct}}%;"
               >
-                <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-[10px] font-semibold tabular-nums text-warning-ink">
+                <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-2xs font-semibold tabular-nums text-warning-ink">
                   O/U {{.PlayerChart.LineStr}}
                 </span>
               </div>
@@ -3809,7 +3809,7 @@
                     class="relative w-full rounded-t-md border-t-2 {{.ResultClass}}"
                     style="height: {{.HeightPct}}%; min-height: 2px;"
                   >
-                    <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-[11px] font-bold tabular-nums text-ink">
+                    <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
                       {{.ValueStr}}
                     </span>
                   </div>
@@ -3822,32 +3822,32 @@
             {{range .PlayerChart.Bars}}
               <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
                 {{if .ResultText}}
-                  <span class="text-[10px] font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
+                  <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
                     {{.ResultText}}
                   </span>
                 {{end}}
-                <span class="max-w-full truncate text-[10px] font-medium text-ink">{{.Label}}</span>
+                <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
                 {{if .OverallDef}}
-                  <span class="max-w-full truncate rounded border px-1 py-0.5 text-[9px] font-semibold leading-none {{.OverallDef.BadgeClass}}">
+                  <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.OverallDef.BadgeClass}}">
                     {{.OverallDef.Label}}
                   </span>
                 {{end}}
                 {{if .PosDef}}
-                  <span class="max-w-full truncate rounded border px-1 py-0.5 text-[9px] font-semibold leading-none {{.PosDef.BadgeClass}}">
+                  <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.PosDef.BadgeClass}}">
                     {{.PosDef.Label}}
                   </span>
                 {{end}}
                 {{if .LineStr}}
-                  <span class="max-w-full truncate font-mono text-[9px] leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
+                  <span class="max-w-full truncate font-mono text-xs leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
                 {{end}}
                 {{if .Weather}}
-                  <span class="max-w-full truncate text-[9px] leading-tight text-ink-subtle">{{.Weather}}</span>
+                  <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
                 {{end}}
               </div>
             {{end}}
           </div>
         </div>
-        <div class="mt-2 flex items-center justify-between px-1 text-[11px] text-ink-subtle">
+        <div class="mt-2 flex items-center justify-between px-1 text-2xs text-ink-subtle">
           <span>Oldest (L5)</span>
           <span>Latest (L1)</span>
         </div>
@@ -3866,12 +3866,12 @@
           {{if or .OppOverallBadge .OppPosBadge}}
             <div class="flex items-center gap-1.5">
               {{if .OppOverallBadge}}
-                <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold {{.OppOverallBadge.BadgeClass}}">
+                <span class="rounded border px-1.5 py-0.5 text-2xs font-semibold {{.OppOverallBadge.BadgeClass}}">
                   {{.OppOverallBadge.Label}}
                 </span>
               {{end}}
               {{if .OppPosBadge}}
-                <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold {{.OppPosBadge.BadgeClass}}">
+                <span class="rounded border px-1.5 py-0.5 text-2xs font-semibold {{.OppPosBadge.BadgeClass}}">
                   {{.OppPosBadge.Label}}
                 </span>
               {{end}}
@@ -3886,7 +3886,7 @@
                 class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
                 style="bottom: {{.OppDefenseChart.LinePct}}%;"
               >
-                <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-[10px] font-semibold tabular-nums text-warning-ink">
+                <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-2xs font-semibold tabular-nums text-warning-ink">
                   O/U {{.OppDefenseChart.LineStr}}
                 </span>
               </div>
@@ -3898,7 +3898,7 @@
                     class="relative w-full rounded-t-md border-t-2 {{.ResultClass}}"
                     style="height: {{.HeightPct}}%; min-height: 2px;"
                   >
-                    <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-[11px] font-bold tabular-nums text-ink">
+                    <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
                       {{.ValueStr}}
                     </span>
                   </div>
@@ -3911,25 +3911,25 @@
             {{range .OppDefenseChart.Bars}}
               <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
                 {{if .ResultText}}
-                  <span class="text-[10px] font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
+                  <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
                     {{.ResultText}}
                   </span>
                 {{end}}
-                <span class="max-w-full truncate text-[10px] font-medium text-ink">{{.Label}}</span>
+                <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
                 {{if .SubLabel}}
-                  <span class="max-w-full truncate text-[10px] text-ink-subtle">{{.SubLabel}}</span>
+                  <span class="max-w-full truncate text-2xs text-ink-subtle">{{.SubLabel}}</span>
                 {{end}}
                 {{if .LineStr}}
-                  <span class="max-w-full truncate font-mono text-[9px] leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
+                  <span class="max-w-full truncate font-mono text-xs leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
                 {{end}}
                 {{if .Weather}}
-                  <span class="max-w-full truncate text-[9px] leading-tight text-ink-subtle">{{.Weather}}</span>
+                  <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
                 {{end}}
               </div>
             {{end}}
           </div>
         </div>
-        <div class="mt-2 flex items-center justify-between px-1 text-[11px] text-ink-subtle">
+        <div class="mt-2 flex items-center justify-between px-1 text-2xs text-ink-subtle">
           <span>Oldest</span>
           <span>Latest</span>
         </div>
@@ -3940,7 +3940,7 @@
 {{end}}
 
 {{define "pick-drift-strip"}}
-  <div class="flex items-center justify-between gap-2 border-t border-line bg-warning-soft px-2.5 py-1 text-[11px] text-warning-ink">
+  <div class="flex items-center justify-between gap-2 border-t border-line bg-warning-soft px-2.5 py-1 text-2xs text-warning-ink">
     <span class="truncate">{{.DriftNote}}</span>
     {{if .CanRefresh}}
       <form
@@ -3984,7 +3984,7 @@
             data-load-once
             hx-target="next [data-bet-preview-body]"
             hx-swap="innerHTML"
-            class="group inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"
+            class="group inline-flex cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
           >
             <span class="underline decoration-line-strong underline-offset-2">Research</span>
             <span class="text-ink-muted transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
@@ -3992,7 +3992,7 @@
         {{else if .ResearchURL}}
           <a
             href="{{.ResearchURL}}"
-            class="inline-flex text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+            class="inline-flex text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
           >Research</a>
         {{end}}
       </div>
@@ -4007,7 +4007,7 @@
     {{template "pick-drift-strip" .}}
   {{end}}
   {{if .ComboWarning}}
-    <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-[11px] leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
+    <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-2xs leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
   {{end}}
   {{if .ResearchPreviewURL}}
     <div class="border-t border-line bg-surface-2 px-3 pb-2.5" data-bet-preview-drawer hidden>
@@ -4108,7 +4108,7 @@
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
             class="inline-flex min-h-12 items-center rounded-full px-2.5 py-1 text-xs font-medium gap-1.5 {{if .Active}}bg-accent text-accent-ink{{else}}border border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
-            >{{.Label}}{{if .Count}}<span class="font-mono text-[11px] tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+            >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
           >
         {{end}}
       </div>
@@ -4150,7 +4150,7 @@
               {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-6 w-6")}}
             </div>
             {{if .HasProps}}
-              <span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink">
+              <span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">
                 {{.Props}} prop{{if ne .Props 1}}s{{end}} &rsaquo;
               </span>
             {{end}}
@@ -4192,7 +4192,7 @@
                 <div class="flex flex-wrap gap-1" data-game-grade-distribution>
                   {{range .GradeBadges}}
                     <span
-                      class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[11px] font-semibold {{.Class}}"
+                      class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}"
                       title="{{.AriaLabel}}"
                       aria-label="{{.AriaLabel}}"
                       {{if eq .Slug "good"}}data-game-good-price-count{{end}}
@@ -4316,7 +4316,7 @@
         >
       </div>
     </div>
-    <p class="mt-0.5 text-[11px] text-page-muted">
+    <p class="mt-0.5 text-2xs text-page-muted">
       {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
     </p>
     {{if and .IsVersus (eq .ChanceRule "per_leg")}}
@@ -4329,11 +4329,11 @@
           hx-push-url="{{.HideIneligiblePushURL}}"
           data-hide-ineligible-toggle
           aria-pressed="{{if .HideIneligible}}true{{else}}false{{end}}"
-          class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+          class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-2xs font-medium transition {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
         >
           {{if .HideIneligible}}Showing eligible only &times;{{else}}Hide ineligible{{end}}
         </a>
-        <span class="text-[11px] text-page-muted">{{.RulesSummary}}</span>
+        <span class="text-2xs text-page-muted">{{.RulesSummary}}</span>
       </div>
     {{end}}
 
@@ -4372,7 +4372,7 @@
             hx-push-url="{{.PushURL}}"
             {{if .Active}}aria-current="true"{{end}}
             class="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}border border-line bg-accent text-accent-ink{{else}}border border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
-            >{{.Label}}{{if .Count}}<span class="font-mono text-[11px] tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+            >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
           >
         {{end}}
       </div>
@@ -4385,7 +4385,7 @@
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       {{if .Teams}}
         <div class="flex items-center gap-1" role="group" aria-label="Team">
-          <span class="text-[10px] font-semibold uppercase tracking-wide text-page-muted">Team</span>
+          <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Team</span>
           {{range .Teams}}
             <a
               href="{{.PushURL}}"
@@ -4403,7 +4403,7 @@
       {{end}}
 
       <div class="flex items-center gap-1" role="group" aria-label="Group by">
-        <span class="text-[10px] font-semibold uppercase tracking-wide text-page-muted">Group</span>
+        <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Group</span>
         {{range .Groups}}
           <a
             href="{{.PushURL}}"
@@ -4422,7 +4422,7 @@
 
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
-        <span class="text-[10px] font-semibold uppercase tracking-wide text-page-muted">Sort</span>
+        <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Sort</span>
         {{range .Sorts}}
           <a
             href="{{.PushURL}}"
@@ -4437,7 +4437,7 @@
           >
         {{end}}
       </div>
-      <div class="flex items-center gap-2 text-[10px] font-medium text-page-muted" aria-label="Price color key">
+      <div class="flex items-center gap-2 text-2xs font-medium text-page-muted" aria-label="Price color key">
         <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
         <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
       </div>
@@ -4474,7 +4474,7 @@
           <h3 class="font-display text-sm font-semibold text-ink">{{.Label}}</h3>
           <div class="flex items-center gap-2">
             {{if .Count}}
-              <span class="font-mono text-[11px] tabular-nums text-ink-muted">{{.Count}}</span>
+              <span class="font-mono text-2xs tabular-nums text-ink-muted">{{.Count}}</span>
             {{end}}
             <svg
               aria-hidden="true"
@@ -4491,7 +4491,7 @@
           </div>
         </summary>
 
-        <div class="{{if .IsOU}}ui-market-ou-grid{{else}}ui-market-single-grid{{end}} border-t border-line bg-surface-2/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+        <div class="{{if .IsOU}}ui-market-ou-grid{{else}}ui-market-single-grid{{end}} border-t border-line bg-surface-2/40 px-2.5 py-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
           <span></span>
           {{if .IsOU}}
             <span class="text-center">Over</span>
@@ -4527,7 +4527,7 @@
                 <h4 class="min-w-0 truncate text-xs font-semibold sm:text-sm">{{.Name}}</h4>
               </div>
               {{if or .Position .Team .TeamLogo}}
-                <p class="flex shrink-0 items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                <p class="flex shrink-0 items-center gap-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
                   {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3.5 w-3.5")}}
                   <span>{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
                 </p>
@@ -4567,7 +4567,7 @@
           </div>
           <div class="flex items-center gap-2">
             {{if .Count}}
-              <span class="font-mono text-[11px] tabular-nums text-ink-muted">{{.Count}}</span>
+              <span class="font-mono text-2xs tabular-nums text-ink-muted">{{.Count}}</span>
             {{end}}
             <svg
               aria-hidden="true"
@@ -4616,7 +4616,7 @@
           </div>
           <div class="flex items-center gap-2">
             {{if .Count}}
-              <span class="font-mono text-[11px] tabular-nums text-page-muted">{{.Count}}</span>
+              <span class="font-mono text-2xs tabular-nums text-page-muted">{{.Count}}</span>
             {{end}}
             <svg
               aria-hidden="true"
@@ -4651,7 +4651,7 @@
                 <h4 class="min-w-0 truncate text-xs font-semibold sm:text-sm">{{.Name}}</h4>
               </div>
               {{if or .Position .Team .TeamLogo}}
-                <p class="flex shrink-0 items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                <p class="flex shrink-0 items-center gap-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
                   {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3.5 w-3.5")}}
                   <span>{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
                 </p>
@@ -4732,7 +4732,7 @@
               class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm"
             >
               <span class="truncate">{{.PlayerName}}</span>
-              <span class="shrink-0 text-[10px] text-ink-subtle transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
+              <span class="shrink-0 text-2xs text-ink-subtle transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
             </button>
           {{else if $researchURL}}
             <a href="{{$researchURL}}" class="truncate text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm">{{.PlayerName}}</a>
@@ -4742,7 +4742,7 @@
           {{if $splitLine}}
             {{template "split-line-subtle" $splitLine}}
           {{else if or .Position .Team}}
-            <span class="text-[10px] leading-tight text-ink-muted">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
+            <span class="text-2xs leading-tight text-ink-muted">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
           {{end}}
         </div>
       </div>
@@ -4772,7 +4772,7 @@
               hx-target="#{{.ID}}-preview-body"
               hx-swap="innerHTML"
               title="Toggle research"
-              class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-[11px] font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
+              class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
             >
               <span class="truncate">{{.Label}}</span>{{if .SharedLine}} <span class="shrink-0 font-mono tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}
               <span class="shrink-0 text-ink-subtle transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
@@ -4780,12 +4780,12 @@
           {{else if $researchURL}}
             <a
               href="{{$researchURL}}"
-              class="inline-flex w-fit max-w-full items-center gap-1 text-[11px] font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
+              class="inline-flex w-fit max-w-full items-center gap-1 text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
             >
               <span class="truncate">{{.Label}}</span>{{if .SharedLine}} <span class="shrink-0 font-mono tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}
             </a>
           {{else}}
-            <p class="text-[11px] font-semibold uppercase leading-tight tracking-wide text-ink-muted">
+            <p class="text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted">
               <span>{{.Label}}</span>{{if .SharedLine}} <span class="font-mono tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}
             </p>
           {{end}}
@@ -4800,7 +4800,7 @@
             data-load-once
             hx-target="#{{.ID}}-preview-body"
             hx-swap="innerHTML"
-            class="group inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"
+            class="group inline-flex w-fit cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
           >
             <span class="underline decoration-line-strong underline-offset-2">Research</span>
             <span class="text-ink-muted transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
@@ -4808,7 +4808,7 @@
         {{else if $researchURL}}
           <a
             href="{{$researchURL}}"
-            class="inline-flex w-fit text-[11px] font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+            class="inline-flex w-fit text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
           >Research</a>
         {{end}}
         {{if $splitLine}}
@@ -4851,7 +4851,7 @@
           <button
             data-track="remove-pick"
             type="submit"
-            class="inline-flex min-h-7 items-center rounded-md border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink hover:bg-surface-2"
+            class="inline-flex min-h-7 items-center rounded-md border border-line-strong bg-surface px-2 py-0.5 text-2xs font-semibold text-ink hover:bg-surface-2"
             title="Remove {{.Text}}"
           >
             Remove
@@ -4859,15 +4859,15 @@
         </form>
       </div>
       {{if .ComboWarning}}
-        <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-[11px] leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
+        <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-2xs leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
       {{end}}
     {{end}}
   {{end}}
   {{if .Alts}}
     <details class="border-t border-line/70 bg-surface-2/50" data-alt-drawer>
-      <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold text-ink-muted hover:text-ink">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
         <span>{{.AltToggleLabel}}</span>
-        <span class="text-[10px] text-ink-subtle" aria-hidden="true">&#9662;</span>
+        <span class="text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="divide-y divide-line/60 border-t border-line/60">
         {{range .Alts}}
@@ -4891,7 +4891,7 @@
   {{end}}
   {{range .Options}}
     {{if .ComboWarning}}
-      <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-[11px] leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
+      <p class="border-t border-line bg-warning-soft px-2.5 py-1 text-2xs leading-snug text-warning-ink" data-combo-warning>{{.ComboWarning}}</p>
     {{end}}
   {{end}}
   {{if $researchPreviewURL}}
@@ -4941,18 +4941,18 @@
   {{with $opt}}
     {{- $lineVal := .Line -}}
     {{- if and (not $lineVal) $sharedLine -}}{{- $lineVal = $sharedLine -}}{{- end -}}
-    <span class="flex items-center justify-center gap-1 text-[11px] font-medium leading-tight text-ink">
+    <span class="flex items-center justify-center gap-1 text-2xs font-medium leading-tight text-ink">
       {{if $isOU}}
         <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if $lineVal}} {{$lineVal}}{{end}}</span>
       {{else}}
         <span class="truncate" data-live-key="{{pickRowKey .}}:line">{{if and (eq .Side "YES") (not .IsAlt)}}Yes{{else}}{{.Text}}{{end}}</span>
       {{end}}
-      {{if .PickID}}<span class="shrink-0 text-[11px] font-bold" aria-hidden="true">&#10003;</span>{{end}}
+      {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
     <span class="flex items-center justify-center gap-1 leading-tight" data-leg-review>
       <span class="font-mono text-xs font-semibold tabular-nums" data-live-key="{{pickRowKey .}}:price">{{.Price}}</span>
       {{if .Review.Hit.Has}}
-        <span class="font-mono text-[10px] tabular-nums text-ink-muted" data-chance-pill="{{.Review.Hit.Band}}" title="Chance to hit {{.Review.Hit.Percent}}">{{.Review.Hit.Percent}}</span>
+        <span class="font-mono text-xs tabular-nums text-ink-muted" data-chance-pill="{{.Review.Hit.Band}}" title="Chance to hit {{.Review.Hit.Percent}}">{{.Review.Hit.Percent}}</span>
       {{end}}
     </span>
   {{end}}
@@ -5037,7 +5037,7 @@
       title="Outside Versus rules"
     >
       {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" .}}{{end}}
-      <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+      <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-2xs font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
       {{template "pick-cell-meter" .}}
     </button>
   {{else if .UpdateID}}
@@ -5126,10 +5126,10 @@
 {{define "slip-compounding-card"}}
   {{if .Show}}
     <div class="bg-surface-2/50 px-3.5 py-2.5 sm:px-4" data-slip-compounding>
-      <div class="mb-2 flex items-center justify-between gap-2 text-[11px] font-medium text-ink-muted">
+      <div class="mb-2 flex items-center justify-between gap-2 text-2xs font-medium text-ink-muted">
         <span>Hit chance by legs</span>
         {{if .VigNote}}
-          <span class="truncate font-mono text-[10px] font-medium text-ink tabular-nums" data-compounding-vig>{{.VigNote}}</span>
+          <span class="truncate font-mono text-2xs font-medium text-ink tabular-nums" data-compounding-vig>{{.VigNote}}</span>
         {{else}}
           <span class="font-mono font-semibold text-ink tabular-nums" data-compounding-combined>{{.CombinedPercent}}</span>
         {{end}}
@@ -5138,20 +5138,20 @@
         <div class="space-y-1" data-compounding-staircase>
           {{range .Bars}}
             <div class="flex items-center gap-2"{{if .Current}} data-compounding-current{{end}}>
-              <span class="w-12 shrink-0 text-[11px] tabular-nums {{if .Current}}font-semibold text-ink{{else}}text-ink-muted{{end}}">{{.Label}}</span>
+              <span class="w-12 shrink-0 text-2xs tabular-nums {{if .Current}}font-semibold text-ink{{else}}text-ink-muted{{end}}">{{.Label}}</span>
               <div class="flex min-w-0 flex-1 items-center gap-1.5">
                 <div
                   class="h-2.5 min-w-[4px] rounded-full {{if not .Current}}bg-line-strong/60{{end}}"
                   style="width: {{printf "%.1f" .WidthPct}}%;{{if .Current}} background-color: var(--chance-{{.Band}}-border);{{end}}"
                 ></div>
-                <span class="shrink-0 font-mono text-[11px] tabular-nums {{if .Current}}font-bold text-ink{{else}}text-ink-muted{{end}}">{{.Percent}}{{if .Current}} <span class="font-sans text-[10px] font-medium text-ink-muted">&larr; now</span>{{end}}</span>
+                <span class="shrink-0 font-mono text-2xs tabular-nums {{if .Current}}font-bold text-ink{{else}}text-ink-muted{{end}}">{{.Percent}}{{if .Current}} <span class="font-sans text-2xs font-medium text-ink-muted">&larr; now</span>{{end}}</span>
               </div>
             </div>
           {{end}}
         </div>
       {{end}}
       {{if .Takeaway}}
-        <p class="mt-2 text-[11px] leading-snug text-ink-muted" data-compounding-takeaway>{{.Takeaway}}</p>
+        <p class="mt-2 text-2xs leading-snug text-ink-muted" data-compounding-takeaway>{{.Takeaway}}</p>
       {{end}}
     </div>
   {{end}}
@@ -5204,7 +5204,7 @@
               {{range .LintBadges}}
                 <a
                   href="#construction-review"
-                  class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold {{.Class}}"
+                  class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}"
                   data-tray-lint-badge="{{.Code}}"
                   data-lint-severity="{{.SeverityKey}}"
                   title="{{.Title}}"
@@ -5214,7 +5214,7 @@
           {{end}}
           {{if .DriftNote}}
             <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-              <span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning-ink">{{.DriftNote}}</span>
+              <span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.DriftNote}}</span>
               {{if .Refresh}}
                 <form
                   hx-put="/legs/{{.ID}}"
@@ -5283,11 +5283,11 @@
     <div class="min-w-0 flex-1">
       <p class="truncate text-sm font-semibold text-chrome-ink">Your picks</p>
       <p class="truncate font-mono text-xs text-chrome-muted tabular-nums">
-        {{.Picked}} of {{.Limit}}{{if .Legs}}{{if .CombinedImpliedHuman}} &middot; <span title="Implied chance from combined odds"><span class="text-[10px] font-sans font-semibold uppercase tracking-wide opacity-80" data-provenance="Vegas Implied">Vegas Implied</span> {{.CombinedImpliedHuman}}</span>{{end}} &middot; {{.Combined}} ({{.CombinedAmerican}}){{end}}
+        {{.Picked}} of {{.Limit}}{{if .Legs}}{{if .CombinedImpliedHuman}} &middot; <span title="Implied chance from combined odds"><span class="text-2xs font-sans font-semibold uppercase tracking-wide opacity-80" data-provenance="Vegas Implied">Vegas Implied</span> {{.CombinedImpliedHuman}}</span>{{end}} &middot; {{.Combined}} ({{.CombinedAmerican}}){{end}}
       </p>
       {{if .VersusTicket.Show}}
         <p
-          class="mt-0.5 truncate text-[11px] font-semibold {{if .VersusTicket.InBounds}}text-positive-ink{{else}}text-warning-ink{{end}}"
+          class="mt-0.5 truncate text-2xs font-semibold {{if .VersusTicket.InBounds}}text-positive-ink{{else}}text-warning-ink{{end}}"
           data-versus-ticket-target
           data-in-bounds="{{if .VersusTicket.InBounds}}true{{else}}false{{end}}"
         >
@@ -5447,7 +5447,7 @@
           <span>Swap out {{.Selection}}</span>
           {{if .SwapPreview}}
             <span class="mt-1.5 block space-y-1" data-swap-chance-preview>
-              <span class="flex items-center justify-between text-[11px] font-normal text-ink-muted">
+              <span class="flex items-center justify-between text-2xs font-normal text-ink-muted">
                 <span>Hit chance</span>
                 <span class="font-mono tabular-nums text-ink">Before {{.SwapPreview.BeforePercent}} &rarr; After {{.SwapPreview.AfterPercent}}</span>
               </span>
@@ -5612,7 +5612,7 @@
       <button
         data-track="add-to-slip"
         type="submit"
-        class="{{if $primaryAdd}}rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90{{else}}rounded border border-line-strong bg-surface px-2 py-1 text-[11px] font-medium text-ink hover:border-accent{{end}}"
+        class="{{if $primaryAdd}}rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90{{else}}rounded border border-line-strong bg-surface px-2 py-1 text-2xs font-medium text-ink hover:border-accent{{end}}"
       >
         + Add
       </button>
@@ -5854,7 +5854,7 @@
       <div class="space-y-1.5">
         <span
           id="tag-explain-tone"
-          class="ui-stamp inline-block text-[11px]"
+          class="ui-stamp inline-block text-2xs"
         ></span>
         <h2 id="tag-explain-title" class="font-display text-lg font-semibold"></h2>
       </div>
@@ -5928,13 +5928,13 @@
 {{$a := .Autopsy}}
 <div class="flex items-start justify-between gap-2">
   <div class="min-w-0">
-    <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Sweat Autopsy{{if .SlipName}} &middot; {{.SlipName}}{{end}}</p>
+    <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Sweat Autopsy{{if .SlipName}} &middot; {{.SlipName}}{{end}}</p>
     <p class="mt-1 font-display text-sm font-semibold leading-snug text-ink sm:text-base" data-autopsy-headline>
       {{$a.Headline}}
     </p>
   </div>
   <span
-    class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{if eq $a.Result "LOST"}}badge-lost{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+    class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if eq $a.Result "LOST"}}badge-lost{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
   >
     {{$a.Result}}
   </span>
@@ -5943,20 +5943,20 @@
 {{if $a.HasSnapshots}}
   <div class="mt-3 grid {{if $a.HasSwing}}grid-cols-2{{else}}grid-cols-1{{end}} gap-2">
     <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-autopsy-extreme>
-      <p class="text-[11px] font-medium text-ink-muted">{{$a.ExtremeLabel}}</p>
+      <p class="text-2xs font-medium text-ink-muted">{{$a.ExtremeLabel}}</p>
       <p class="mt-0.5 text-lg font-bold leading-none tabular-nums text-ink">{{$a.ExtremePct}}%</p>
-      <p class="mt-1 text-[11px] text-ink-subtle tabular-nums">
+      <p class="mt-1 text-2xs text-ink-subtle tabular-nums">
         Pre-game {{$a.PreGamePct}}%{{if $a.ExtremeClock}} &middot; {{$a.ExtremeClock}}{{end}}
       </p>
     </div>
 
     {{if $a.HasSwing}}
       <div class="rounded-lg border border-line bg-surface-2 px-3 py-2" data-autopsy-swing>
-        <p class="text-[11px] font-medium text-ink-muted">Biggest swing</p>
+        <p class="text-2xs font-medium text-ink-muted">Biggest swing</p>
         <p class="mt-0.5 text-lg font-bold leading-none tabular-nums {{if lt $a.SwingDeltaPct 0}}text-negative-ink{{else if gt $a.SwingDeltaPct 0}}text-positive-ink{{else}}text-ink{{end}}">
           {{if gt $a.SwingDeltaPct 0}}+{{end}}{{$a.SwingDeltaPct}} pts
         </p>
-        <p class="mt-1 text-[11px] text-ink-subtle tabular-nums">
+        <p class="mt-1 text-2xs text-ink-subtle tabular-nums">
           {{$a.SwingFromPct}}% &rarr; {{$a.SwingToPct}}%{{if $a.SwingClock}} &middot; {{$a.SwingClock}}{{end}}
         </p>
       </div>
@@ -5980,7 +5980,7 @@
       {{end}}
     </div>
     {{if $a.DecidingOwner}}
-      <span class="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-muted" data-autopsy-owner>
+      <span class="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink-muted" data-autopsy-owner>
         {{$a.DecidingOwner}}
       </span>
     {{end}}
@@ -6002,7 +6002,7 @@
   <div id="slip-autopsy-share-card" class="rounded-xl bg-page p-2 text-ink" data-share-card>
     <section class="ui-slip-card p-3.5 sm:p-4">
       {{template "slip-autopsy-body" .}}
-      <p class="mt-2.5 text-[10px] font-medium text-ink-subtle">Sunday Parlay Club</p>
+      <p class="mt-2.5 text-2xs font-medium text-ink-subtle">Sunday Parlay Club</p>
     </section>
   </div>
   <div class="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -6070,7 +6070,7 @@
               {{.RankLabel}}
             </span>
             {{if .IsHouse}}
-              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-warning bg-warning-soft text-[11px] font-bold text-warning-ink" aria-hidden="true">H</span>
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-warning bg-warning-soft text-2xs font-bold text-warning-ink" aria-hidden="true">H</span>
               <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
             {{else}}
               {{template "avatar" .User}}
@@ -6078,7 +6078,7 @@
                 <a href="#versus-ticket-{{.UserID}}" class="block truncate text-sm font-medium text-ink hover:underline">
                   {{.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
                 </a>
-                <p class="flex flex-wrap items-center gap-x-1.5 text-[11px] text-ink-muted tabular-nums">
+                <p class="flex flex-wrap items-center gap-x-1.5 text-2xs text-ink-muted tabular-nums">
                   {{if .CombinedOdds}}<span>{{.CombinedOdds}}</span>{{end}}
                   {{if .HitOdds}}
                     <span aria-hidden="true">&middot;</span>
@@ -6088,7 +6088,7 @@
               </div>
             {{end}}
           </div>
-          <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap {{.StatusClass}}" data-versus-status-label>
+          <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-medium whitespace-nowrap {{.StatusClass}}" data-versus-status-label>
             {{.StatusLabel}}
           </span>
         </li>
@@ -6114,7 +6114,7 @@
               {{end}}
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
-              <span class="rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap {{.StatusClass}}">
+              <span class="rounded-full border px-2 py-0.5 text-2xs font-medium whitespace-nowrap {{.StatusClass}}">
                 {{.StatusLabel}}
               </span>
               <span class="text-xs text-ink-subtle" aria-hidden="true">&#9662;</span>
@@ -6134,11 +6134,11 @@
                         <li class="px-3 py-2"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
                           <div class="flex min-w-0 items-start gap-2">
                             {{- if .PlayerHeadshot -}}
-                              {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                              {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                             {{- else if .TeamLogo -}}
                               {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
                             {{- else if .PlayerInitials -}}
-                              {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                              {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                             {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                               {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
                             {{- end -}}
@@ -6203,11 +6203,11 @@
                   <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
                     <div class="flex min-w-0 items-start gap-2">
                       {{- if .PlayerHeadshot -}}
-                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                       {{- else if .TeamLogo -}}
                         {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
                       {{- else if .PlayerInitials -}}
-                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
+                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                       {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                         {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
                       {{- end -}}
@@ -6268,12 +6268,12 @@
         {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
         <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
         {{if .Slip.RulesSummary}}
-          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted" data-versus-rules>
             {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
           </span>
         {{end}}
         {{if .Slip.ScopeBadge}}
-          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
             {{.Slip.ScopeBadge}}
           </span>
         {{end}}
@@ -6294,14 +6294,14 @@
       <div class="flex flex-wrap items-center gap-1.5">
         {{if .Slip.LiveMode}}
           <span
-            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
             data-live-status
             data-live-label="LIVE"
           >LIVE</span>
         {{else if eq .Slip.Status "GRADED"}}
           <span
             data-slip-status
-            class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+            class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
           >
             {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
           </span>
@@ -6309,12 +6309,12 @@
         {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
         <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
         {{if .Slip.RulesSummary}}
-          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted" data-versus-rules>
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted" data-versus-rules>
             {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
           </span>
         {{end}}
         {{if .Slip.ScopeBadge}}
-          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
             {{.Slip.ScopeBadge}}
           </span>
         {{end}}
@@ -6331,14 +6331,14 @@
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-1.5">
           <span
-            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-[11px] font-semibold tracking-wide text-positive-ink"
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
             data-live-status
             data-live-label="LIVE"
           >LIVE</span>
           {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
           <h1 class="truncate font-display text-lg font-semibold sm:text-xl">{{.Slip.Name}}</h1>
           {{if .Slip.ScopeBadge}}
-            <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+            <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
               {{.Slip.ScopeBadge}}
             </span>
           {{end}}
@@ -6382,11 +6382,11 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
                     {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -6405,11 +6405,11 @@
                     </div>
                   </div>
                 </div>
-                <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink">
+                <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">
                   {{if .Owner.PictureURL}}
                     <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
                   {{else if .Owner.Initials}}
-                    <span class="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                    <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
                   {{end}}
                   <span>{{.OwnerName}}</span>
                 </span>
@@ -6459,7 +6459,7 @@
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {{if .Slip.ProcessOutcome.Has}}
               <span
-                class="ui-stamp text-[11px] {{.Slip.ProcessOutcome.Class}}"
+                class="ui-stamp text-2xs {{.Slip.ProcessOutcome.Class}}"
                 data-process-outcome="{{.Slip.ProcessOutcome.Key}}"
                 title="{{.Slip.ProcessOutcome.Summary}}"
               >{{.Slip.ProcessOutcome.Label}}</span>
@@ -6514,7 +6514,7 @@
           <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {{if .Slip.ProcessOutcome.Has}}
               <span
-                class="ui-stamp text-[11px] {{.Slip.ProcessOutcome.Class}}"
+                class="ui-stamp text-2xs {{.Slip.ProcessOutcome.Class}}"
                 data-process-outcome="{{.Slip.ProcessOutcome.Key}}"
                 title="{{.Slip.ProcessOutcome.Summary}}"
               >{{.Slip.ProcessOutcome.Label}}</span>
@@ -6561,11 +6561,11 @@
             <li class="ui-ticket-row flex items-start justify-between gap-3 px-4 py-2.5" data-share-leg="{{.ID}}">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{- if .PlayerHeadshot -}}
-                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if .TeamLogo -}}
                   {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                 {{- else if .PlayerInitials -}}
-                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                   {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                 {{- end -}}
@@ -6617,19 +6617,19 @@
         <time datetime="{{.WhenISO}}">{{.WhenLabel}}</time>
       </p>
     </div>
-    <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-[11px] font-medium text-warning-ink">
+    <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-2xs font-medium text-warning-ink">
       {{.Stage}}
     </span>
   </div>
 
   <section class="space-y-2">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Stage</h3>
+    <h3 class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Stage</h3>
     <div class="grid grid-cols-2 gap-2">
       {{range .Stages}}
         {{if .Current}}
           <div class="rounded-lg border border-positive bg-positive-soft px-3 py-2 text-left text-xs text-positive-ink">
             <p class="font-semibold">{{.Phase}}</p>
-            <p class="truncate text-[11px] opacity-90">{{.Name}}</p>
+            <p class="truncate text-2xs opacity-90">{{.Name}}</p>
           </div>
         {{else}}
           <form hx-post="/dev/sandbox/stage" hx-swap="none">
@@ -6640,7 +6640,7 @@
               class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-xs text-ink hover:border-accent"
             >
               <span class="block font-semibold">{{.Phase}}</span>
-              <span class="block truncate text-[11px] text-ink-subtle">{{.Name}}</span>
+              <span class="block truncate text-2xs text-ink-subtle">{{.Name}}</span>
             </button>
           </form>
         {{end}}
@@ -6649,13 +6649,13 @@
   </section>
 
   <section class="space-y-2">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Persona</h3>
+    <h3 class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Persona</h3>
     <div class="grid grid-cols-2 gap-2">
       {{range .Personas}}
         {{if .Current}}
           <div class="rounded-lg border border-accent bg-accent-soft px-3 py-2 text-left text-xs text-ink">
             <p class="font-semibold">{{.Name}}</p>
-            <p class="truncate text-[11px] text-ink-subtle">{{if .Shared}}shared group{{else}}outsider{{end}}</p>
+            <p class="truncate text-2xs text-ink-subtle">{{if .Shared}}shared group{{else}}outsider{{end}}</p>
           </div>
         {{else}}
           <form hx-post="/dev/sandbox/persona" hx-swap="none">
@@ -6666,7 +6666,7 @@
               class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-xs text-ink hover:border-accent"
             >
               <span class="block font-semibold">{{.Name}}</span>
-              <span class="block truncate text-[11px] text-ink-subtle">{{if .Shared}}shared group{{else}}outsider{{end}}</span>
+              <span class="block truncate text-2xs text-ink-subtle">{{if .Shared}}shared group{{else}}outsider{{end}}</span>
             </button>
           </form>
         {{end}}
@@ -6676,7 +6676,7 @@
 
   {{if .InviteToken}}
     <section class="space-y-1.5">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Outsider invite</h3>
+      <h3 class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Outsider invite</h3>
       <a
         href="/join/{{.InviteToken}}"
         class="block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-xs font-medium text-ink hover:border-accent"
@@ -6807,7 +6807,7 @@
 <div id="{{.ID}}" class="player-line-group space-y-1.5">
   {{if .IsOU}}
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono tabular-nums text-ink">{{.SharedLine}}</span>{{end}}</p>{{end}}
+      {{if .Label}}<p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono tabular-nums text-ink">{{.SharedLine}}</span>{{end}}</p>{{end}}
       {{if .SplitLine}}
         {{template "split-line-badge" .SplitLine}}
       {{end}}
@@ -6825,7 +6825,7 @@
               <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
             </div>
             {{if .ImpliedChance}}
-              <p class="text-[11px] text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
+              <p class="text-xs text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
             {{end}}
             {{if or .Review.Hit.Has .Review.Value.Has}}
               <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -6860,7 +6860,7 @@
       </div>
     {{end}}
   {{else}}
-    {{if .Label}}<p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
+    {{if .Label}}<p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
     <div class="grid gap-2 {{if eq (len .Options) 1}}grid-cols-1{{else}}grid-cols-2{{end}}">
       {{range .Options}}
         <div class="flex flex-col justify-between gap-2 rounded-lg border border-line-strong bg-surface-2 p-2.5">
@@ -6870,7 +6870,7 @@
               <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
             </div>
             {{if .ImpliedChance}}
-              <p class="text-[11px] text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
+              <p class="text-xs text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
             {{end}}
             {{if .SplitLine}}
               <div>{{template "split-line-badge" .SplitLine}}</div>
@@ -6904,9 +6904,9 @@
   {{end}}
   {{if .Alts}}
     <details class="mt-2 rounded-lg border border-line/70 bg-surface-2/40" data-alt-drawer>
-      <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold text-ink-muted hover:text-ink">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
         <span>{{.AltToggleLabel}}</span>
-        <span class="text-[10px] text-ink-subtle" aria-hidden="true">&#9662;</span>
+        <span class="text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="divide-y divide-line/60 border-t border-line/60">
         {{range .Alts}}
@@ -6920,7 +6920,7 @@
                     <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
                   </div>
                   {{if .ImpliedChance}}
-                    <p class="text-[11px] text-ink-muted">{{.ImpliedChance}} implied</p>
+                    <p class="text-xs text-ink-muted">{{.ImpliedChance}} implied</p>
                   {{end}}
                   {{if or .Review.Hit.Has .Review.Value.Has}}
                     <div class="flex flex-wrap items-center gap-1 pt-0.5">
@@ -6954,7 +6954,7 @@
 {{- if or .Players .Games -}}
 <div class="mt-1 overflow-hidden rounded-lg border border-line-strong bg-surface shadow-lg">
   {{if .Players}}
-    <div class="border-b border-line/70 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted" role="presentation">
+    <div class="border-b border-line/70 px-3 py-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-muted" role="presentation">
       Players
     </div>
     <div class="divide-y divide-line/60">
@@ -6989,7 +6989,7 @@
     </div>
   {{end}}
   {{if .Games}}
-    <div class="border-b border-line/70 {{if .Players}}border-t {{end}}px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted" role="presentation">
+    <div class="border-b border-line/70 {{if .Players}}border-t {{end}}px-3 py-1.5 text-2xs font-semibold uppercase tracking-wide text-ink-muted" role="presentation">
       Games
     </div>
     <div class="divide-y divide-line/60">
@@ -7034,12 +7034,12 @@
 >
   {{if .HasZeroLine}}
     <line x1="36" y1="{{.ZeroY}}" x2="308" y2="{{.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-    <text x="32" y="{{.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-[8px] font-mono">{{.ZeroLabel}}</text>
+    <text x="32" y="{{.ZeroY}}" dy="3" text-anchor="end" class="fill-ink-subtle text-xs font-mono">{{.ZeroLabel}}</text>
   {{end}}
-  <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.YMaxLabel}}</text>
-  <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.YMinLabel}}</text>
-  <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-[8px]">{{.StartLabel}}</text>
-  <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-[8px]">{{.EndLabel}}</text>
+  <text x="32" y="17" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.YMaxLabel}}</text>
+  <text x="32" y="102" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.YMinLabel}}</text>
+  <text x="36" y="118" text-anchor="start" class="fill-ink-subtle text-xs">{{.StartLabel}}</text>
+  <text x="308" y="118" text-anchor="end" class="fill-ink-subtle text-xs">{{.EndLabel}}</text>
   {{if .AreaPathD}}
     <path d="{{.AreaPathD}}" class="fill-accent/15" />
   {{end}}
@@ -7089,7 +7089,7 @@
     </div>
     {{if .HasStream}}
       <span
-        class="inline-flex shrink-0 items-center gap-1 rounded-full border {{if .AnyLive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}} px-2.5 py-0.5 text-[11px] font-semibold tracking-wide"
+        class="inline-flex shrink-0 items-center gap-1 rounded-full border {{if .AnyLive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}} px-2.5 py-0.5 text-2xs font-semibold tracking-wide"
         data-live-status
         data-live-label="{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}"
         aria-live="polite"
@@ -7097,7 +7097,7 @@
       <button
         data-track="live-resume"
         type="button"
-        class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-ink"
+        class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-2xs font-semibold tracking-wide text-ink"
         data-live-resume
         hidden
       >Paused &middot; Resume</button>
@@ -7115,11 +7115,11 @@
               {{template "mode-emblem" .Mode}}
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink" data-live-group>
+                  <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-ink" data-live-group>
                     {{.GroupName}}
                   </span>
                   {{if .WeekLabel}}
-                    <span class="shrink-0 text-[11px] text-ink-muted">{{.WeekLabel}}</span>
+                    <span class="shrink-0 text-2xs text-ink-muted">{{.WeekLabel}}</span>
                   {{end}}
                 </div>
                 <div class="mt-0.5 flex flex-wrap items-baseline gap-2">
@@ -7127,7 +7127,7 @@
                     <a href="/slips/{{.ID}}" class="hover:underline">{{.Name}}</a>
                   </h2>
                   {{if .RulesSummary}}
-                    <span class="text-[11px] font-medium text-ink-muted">{{.RulesSummary}}</span>
+                    <span class="text-2xs font-medium text-ink-muted">{{.RulesSummary}}</span>
                   {{end}}
                 </div>
               </div>
@@ -7140,7 +7140,7 @@
             </div>
             <div class="p-3.5 sm:p-4">
               {{if .LiveUpdatedISO}}
-                <p class="text-[11px] text-ink-muted">
+                <p class="text-2xs text-ink-muted">
                   Updated <time datetime="{{.LiveUpdatedISO}}">{{.LiveUpdatedLabel}}</time>
                 </p>
               {{end}}
@@ -7155,7 +7155,7 @@
                 <div class="mt-3 space-y-2 border-t border-line pt-3" data-live-versus-board>
                   <div class="flex items-center justify-between gap-2">
                     <p class="text-xs font-semibold text-ink">{{.Versus.Headline}}</p>
-                    <span class="text-[11px] text-ink-muted">Standings</span>
+                    <span class="text-2xs text-ink-muted">Standings</span>
                   </div>
                   <ol class="space-y-1.5">
                     {{range .Versus.Rows}}
@@ -7164,20 +7164,20 @@
                         {{if .IsHouse}}data-versus-house{{else}}data-versus-member="{{.UserID}}"{{end}}
                       >
                         <div class="flex min-w-0 items-center gap-2">
-                          <span class="w-8 shrink-0 font-mono text-[11px] font-semibold tabular-nums text-ink-muted">{{.RankLabel}}</span>
+                          <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums text-ink-muted">{{.RankLabel}}</span>
                           <span class="min-w-0 truncate font-medium text-ink">{{.Name}}{{if .IsCurrent}} <span class="text-ink-muted">(you)</span>{{end}}</span>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                           {{if .CombinedOdds}}
-                            <span class="font-mono text-[11px] tabular-nums text-ink-muted">{{.CombinedOdds}}</span>
+                            <span class="font-mono text-2xs tabular-nums text-ink-muted">{{.CombinedOdds}}</span>
                           {{end}}
-                          <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold {{.StatusClass}}">{{.StatusLabel}}</span>
+                          <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.StatusClass}}">{{.StatusLabel}}</span>
                         </div>
                       </li>
                     {{end}}
                   </ol>
                   {{if not .ViewerHasEntry}}
-                    <p class="text-[11px] text-ink-muted" data-versus-dns-note>You sat this round out. Open the slip to view everyone's picks.</p>
+                    <p class="text-2xs text-ink-muted" data-versus-dns-note>You sat this round out. Open the slip to view everyone's picks.</p>
                   {{end}}
                 </div>
               {{end}}
@@ -7198,11 +7198,11 @@
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
-                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if .TeamLogo -}}
                             {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                           {{- else if .PlayerInitials -}}
-                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                             {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                           {{- end -}}
@@ -7247,11 +7247,11 @@
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
-                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if .TeamLogo -}}
                             {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
                           {{- else if .PlayerInitials -}}
-                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-[10px]")}}
+                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                             {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                           {{- end -}}
@@ -7268,11 +7268,11 @@
                             </div>
                           </div>
                         </div>
-                        <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink" data-owner-badge>
+                        <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink" data-owner-badge>
                           {{if .Owner.PictureURL}}
                             <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
                           {{else if .Owner.Initials}}
-                            <span class="flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                            <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
                           {{end}}
                           <span>{{.OwnerName}}</span>
                         </span>
@@ -7311,11 +7311,11 @@
             >
               <div class="ui-mode-banner" data-mode="{{.Mode.Key}}">
                 {{template "mode-emblem" .Mode}}
-                <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink">
+                <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-ink">
                   {{.GroupName}}
                 </span>
                 {{if .WeekLabel}}
-                  <span class="shrink-0 text-[11px] text-ink-muted">{{.WeekLabel}}</span>
+                  <span class="shrink-0 text-2xs text-ink-muted">{{.WeekLabel}}</span>
                 {{end}}
               </div>
               <div class="flex items-center justify-between gap-3 p-3.5">

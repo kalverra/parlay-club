@@ -22,7 +22,7 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 		Groups: []webui.GroupOption{{ID: 7, Name: "Sunday Parlay Club", Current: true}},
 	})
 
-	for _, label := range []string{"Groups", "This week", "Pick-Em", "Research", "Record Book"} {
+	for _, label := range []string{"Groups", "This week", "Pick-Em", "Research", "Record"} {
 		assert.Contains(t, out, ">"+label+"</a")
 	}
 	assert.NotContains(t, out, ">Docs</a")

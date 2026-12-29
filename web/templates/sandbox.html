@@ -14,22 +14,22 @@
 
   <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
     <div class="ui-card p-4">
-      <dt class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Stage</dt>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Stage</dt>
       <dd class="mt-1 font-medium text-ink">{{.Stage}}</dd>
     </div>
     <div class="ui-card p-4">
-      <dt class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Scenario time</dt>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Scenario time</dt>
       <dd class="mt-1 font-medium text-ink">
         <time datetime="{{.WhenISO}}">{{.WhenLabel}}</time>
       </dd>
     </div>
     <div class="ui-card p-4">
-      <dt class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Signed in as</dt>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Signed in as</dt>
       <dd class="mt-1 font-medium text-ink">{{.CurrentName}}</dd>
       <dd class="text-xs break-all text-ink-subtle">{{.CurrentEmail}}</dd>
     </div>
     <div class="ui-card p-4">
-      <dt class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Active group</dt>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Active group</dt>
       <dd class="mt-1 font-medium text-ink">{{if .GroupName}}{{.GroupName}}{{else}}None{{end}}</dd>
     </div>
   </dl>

@@ -6,6 +6,9 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -756,6 +759,52 @@ func TestTemplatesDoNotReferenceGoogleFonts(t *testing.T) {
 		assert.NotContains(t, content, "fonts.googleapis.com", entry.Name())
 		assert.NotContains(t, content, "fonts.gstatic.com", entry.Name())
 	}
+}
+
+func TestMinimumTextSizeFloor(t *testing.T) {
+	t.Parallel()
+
+	textSizePattern := regexp.MustCompile(`text-\[([0-9]+(?:\.[0-9]+)?)(px|rem|em)\]`)
+	checkFile := func(name, content string) {
+		for _, match := range textSizePattern.FindAllStringSubmatch(content, -1) {
+			val, err := strconv.ParseFloat(match[1], 64)
+			require.NoError(t, err, "%s: %s", name, match[0])
+			px := val
+			if match[2] == "rem" || match[2] == "em" {
+				px = val * 16
+			}
+			assert.GreaterOrEqual(t, px, 11.0, "%s uses %s below the 11px floor", name, match[0])
+		}
+	}
+
+	entries, err := fs.ReadDir(assets.Templates, "templates")
+	require.NoError(t, err)
+	require.NotEmpty(t, entries)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		raw, err := fs.ReadFile(assets.Templates, "templates/"+entry.Name())
+		require.NoError(t, err)
+		checkFile("web/templates/"+entry.Name(), string(raw))
+	}
+
+	goFS := os.DirFS(".")
+	goEntries, err := fs.ReadDir(goFS, ".")
+	require.NoError(t, err)
+	for _, entry := range goEntries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, err := fs.ReadFile(goFS, name)
+		require.NoError(t, err)
+		checkFile("internal/web/"+name, string(raw))
+	}
+
+	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	assert.Contains(t, string(cssRaw), "--text-2xs:.6875rem", "app.css must define text-2xs at 11px")
 }
 
 func TestAppJSKeepsClientTimingLabelsCanonical(t *testing.T) {

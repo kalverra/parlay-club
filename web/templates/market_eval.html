@@ -75,14 +75,14 @@
 
           <line x1="40" y1="172" x2="304" y2="16" class="stroke-line-strong" stroke-width="1.5" stroke-dasharray="4 4" />
 
-          <text x="34" y="19" text-anchor="end" class="fill-ink-muted text-[9px] font-mono">100%</text>
-          <text x="34" y="97" text-anchor="end" class="fill-ink-muted text-[9px] font-mono">50%</text>
-          <text x="34" y="175" text-anchor="end" class="fill-ink-muted text-[9px] font-mono">0%</text>
+          <text x="34" y="19" text-anchor="end" class="fill-ink-muted text-xs font-mono">100%</text>
+          <text x="34" y="97" text-anchor="end" class="fill-ink-muted text-xs font-mono">50%</text>
+          <text x="34" y="175" text-anchor="end" class="fill-ink-muted text-xs font-mono">0%</text>
 
-          <text x="40" y="186" text-anchor="middle" class="fill-ink-muted text-[9px] font-mono">0%</text>
-          <text x="172" y="186" text-anchor="middle" class="fill-ink-muted text-[9px] font-mono">50%</text>
-          <text x="304" y="186" text-anchor="middle" class="fill-ink-muted text-[9px] font-mono">100%</text>
-          <text x="172" y="198" text-anchor="middle" class="fill-ink-subtle text-[9px]">Expected hit % (dashed line = perfect calibration)</text>
+          <text x="40" y="187" text-anchor="middle" class="fill-ink-muted text-xs font-mono">0%</text>
+          <text x="172" y="187" text-anchor="middle" class="fill-ink-muted text-xs font-mono">50%</text>
+          <text x="304" y="187" text-anchor="middle" class="fill-ink-muted text-xs font-mono">100%</text>
+          <text x="172" y="200" text-anchor="middle" class="fill-ink-subtle text-xs">Expected hit %</text>
 
           {{if .Calibration.ShowPolyline}}
             <polyline
@@ -96,7 +96,7 @@
           {{end}}
           {{range .Calibration.Points}}
             <circle cx="{{.CX}}" cy="{{.CY}}" r="4" class="fill-accent stroke-surface" stroke-width="1.5" />
-            <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="{{.TextAnchor}}" class="fill-ink text-[9px] font-mono">{{.Label}}</text>
+            <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="{{.TextAnchor}}" class="fill-ink text-xs font-mono">{{.Label}}</text>
           {{end}}
         </svg>
 
@@ -179,11 +179,11 @@
           >
             <line x1="{{.PriceTagChart.ZeroX}}" y1="4" x2="{{.PriceTagChart.ZeroX}}" y2="{{.PriceTagChart.LineY2}}" class="stroke-line-strong" stroke-width="1" />
             {{range .PriceTagChart.Bars}}
-              <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-[11px] font-medium">{{.Label}}</text>
+              <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-xs font-medium">{{.Label}}</text>
               {{if ne .Width "0.0"}}
                 <rect x="{{.RectX}}" y="{{.RectY}}" width="{{.Width}}" height="16" rx="3" class="{{.BarClass}}" />
               {{end}}
-              <text x="316" y="{{.CenterY}}" text-anchor="end" dominant-baseline="middle" class="fill-ink text-[11px] font-mono tabular-nums">{{.Value}}</text>
+              <text x="316" y="{{.CenterY}}" text-anchor="end" dominant-baseline="middle" class="fill-ink text-xs font-mono tabular-nums">{{.Value}}</text>
             {{end}}
           </svg>
 
@@ -191,7 +191,7 @@
             {{range .PriceTags}}
               <div class="flex items-center justify-between gap-2 text-xs">
                 <div class="space-y-0.5">
-                  <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.TagClass}}">{{.Tag}}</span>
+                  <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.TagClass}}">{{.Tag}}</span>
                   <p class="text-ink-muted">{{.DecidedLegs}} legs ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; Avg {{.AvgOdds}}</p>
                 </div>
                 <div class="text-right font-mono tabular-nums">
@@ -219,7 +219,7 @@
                 {{range .PriceTags}}
                   <tr>
                     <td class="py-2 pr-2">
-                      <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.TagClass}}">{{.Tag}}</span>
+                      <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.TagClass}}">{{.Tag}}</span>
                     </td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
@@ -254,11 +254,11 @@
           >
             <line x1="{{.ParlayChart.ZeroX}}" y1="4" x2="{{.ParlayChart.ZeroX}}" y2="{{.ParlayChart.LineY2}}" class="stroke-line-strong" stroke-width="1" />
             {{range .ParlayChart.Bars}}
-              <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-[11px] font-medium">{{.Label}}</text>
+              <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-xs font-medium">{{.Label}}</text>
               {{if ne .Width "0.0"}}
                 <rect x="{{.RectX}}" y="{{.RectY}}" width="{{.Width}}" height="16" rx="3" class="{{.BarClass}}" />
               {{end}}
-              <text x="316" y="{{.CenterY}}" text-anchor="end" dominant-baseline="middle" class="fill-ink text-[11px] font-mono tabular-nums">{{.Value}}</text>
+              <text x="316" y="{{.CenterY}}" text-anchor="end" dominant-baseline="middle" class="fill-ink text-xs font-mono tabular-nums">{{.Value}}</text>
             {{end}}
           </svg>
 
@@ -266,7 +266,7 @@
             {{range .ParlayGrades}}
               <div class="flex items-center justify-between gap-2 text-xs">
                 <div class="space-y-0.5">
-                  <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                  <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
                   <p class="text-ink-muted">{{.Slips}} slips ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; {{.AvgPayout}}</p>
                 </div>
                 <div class="text-right font-mono tabular-nums">
@@ -294,7 +294,7 @@
                 {{range .ParlayGrades}}
                   <tr>
                     <td class="py-2 pr-2">
-                      <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                      <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
                     </td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
@@ -356,7 +356,7 @@
                 <tr>
                   <td class="py-2 pr-2 font-medium text-ink">{{.Label}}</td>
                   <td class="px-2 py-2">
-                    <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide {{.SeverityClass}}">{{.Severity}}</span>
+                    <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide {{.SeverityClass}}">{{.Severity}}</span>
                   </td>
                   <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Pairs}}</td>
                   <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.EmpiricalJoint}}</td>

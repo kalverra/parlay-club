@@ -40,7 +40,7 @@
               <div class="space-y-1.5" data-spotlight-live-progress data-live-state="{{.Live.State}}">
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <div class="flex min-w-0 items-center gap-1.5">
-                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.Live.BadgeClass}}">
+                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.Live.BadgeClass}}">
                       {{.Live.StatusLabel}}
                     </span>
                     <span class="truncate text-ink-muted">{{.Live.Summary}}</span>
@@ -82,7 +82,7 @@
             </div>
           </div>
           <div class="ui-ticket-stub-stub w-24 flex-col gap-0.5 text-center">
-            <span class="text-[10px] font-bold uppercase tracking-wide opacity-70">Next</span>
+            <span class="text-2xs font-bold uppercase tracking-wide opacity-70">Next</span>
             <span class="text-xs font-semibold leading-tight">{{.NextStep}}</span>
           </div>
         </article>
@@ -119,7 +119,7 @@
         <div class="flex items-center gap-2">
           <h2 class="text-sm font-semibold text-ink">Pick-Em</h2>
           {{if .PickEm.WeekLabel}}
-            <span class="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+            <span class="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
               {{.PickEm.WeekLabel}}
             </span>
           {{end}}
@@ -155,17 +155,17 @@
     </div>
     <div class="grid grid-cols-3 gap-3">
       <div>
-        <p class="text-[11px] font-medium text-ink-muted">W&ndash;L</p>
+        <p class="text-2xs font-medium text-ink-muted">W&ndash;L</p>
         <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
           {{if .Record.HasSlips}}{{.Record.Record}}{{else}}0-0{{end}}
         </p>
       </div>
       <div>
-        <p class="text-[11px] font-medium text-ink-muted">Streak</p>
+        <p class="text-2xs font-medium text-ink-muted">Streak</p>
         <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Record.Streak}}</p>
       </div>
       <div>
-        <p class="text-[11px] font-medium text-ink-muted">Graded</p>
+        <p class="text-2xs font-medium text-ink-muted">Graded</p>
         <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Record.TotalSlips}}</p>
       </div>
     </div>

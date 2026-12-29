@@ -2,76 +2,76 @@
 {{if .IsVersus}}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-record-totals data-versus-summary>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Versus matches</p>
+    <p class="text-2xs font-medium text-ink-muted">Versus matches</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Versus.TotalMatches}}</p>
-    <p class="text-[11px] text-ink-subtle">Graded rounds</p>
+    <p class="text-2xs text-ink-subtle">Graded rounds</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Group beat House</p>
+    <p class="text-2xs font-medium text-ink-muted">Group beat House</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-positive-ink">{{.Versus.GroupBeatsHouse}}</p>
-    <p class="text-[11px] text-ink-subtle">Rounds with a casher</p>
+    <p class="text-2xs text-ink-subtle">Rounds with a casher</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">The House wins</p>
+    <p class="text-2xs font-medium text-ink-muted">The House wins</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-danger-ink">{{.Versus.HouseWins}}</p>
-    <p class="text-[11px] text-ink-subtle">House took 1st</p>
+    <p class="text-2xs text-ink-subtle">House took 1st</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Total cashers</p>
+    <p class="text-2xs font-medium text-ink-muted">Total cashers</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Versus.TotalCashers}}</p>
-    <p class="text-[11px] text-ink-subtle">Winning tickets</p>
+    <p class="text-2xs text-ink-subtle">Winning tickets</p>
   </div>
 </div>
 {{else if .IsPickEm}}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-record-totals data-pickem-summary>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Group record</p>
+    <p class="text-2xs font-medium text-ink-muted">Group record</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.Record}}</p>
-    <p class="text-[11px] text-ink-subtle">
+    <p class="text-2xs text-ink-subtle">
       {{.PickEm.TotalPicks}} graded pick{{if ne .PickEm.TotalPicks 1}}s{{end}}
     </p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Accuracy</p>
+    <p class="text-2xs font-medium text-ink-muted">Accuracy</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.WinPct}}</p>
-    <p class="text-[11px] text-ink-subtle">Across decided picks</p>
+    <p class="text-2xs text-ink-subtle">Across decided picks</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Weeks played</p>
+    <p class="text-2xs font-medium text-ink-muted">Weeks played</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.WeeksPlayed}}</p>
-    <p class="text-[11px] text-ink-subtle">Graded slates</p>
+    <p class="text-2xs text-ink-subtle">Graded slates</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Pickers</p>
+    <p class="text-2xs font-medium text-ink-muted">Pickers</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.Members}}</p>
-    <p class="text-[11px] text-ink-subtle">On the board</p>
+    <p class="text-2xs text-ink-subtle">On the board</p>
   </div>
 </div>
 {{else}}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-record-totals data-coop-summary>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Group record</p>
+    <p class="text-2xs font-medium text-ink-muted">Group record</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Record}}</p>
-    <p class="text-[11px] text-ink-subtle">
+    <p class="text-2xs text-ink-subtle">
       {{.TotalSlips}} graded slip{{if ne .TotalSlips 1}}s{{end}}
     </p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Units P/L</p>
+    <p class="text-2xs font-medium text-ink-muted">Units P/L</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
       {{.UnitsPL}}
     </p>
-    <p class="text-[11px] text-ink-subtle">Active leg odds</p>
+    <p class="text-2xs text-ink-subtle">Active leg odds</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Win streak</p>
+    <p class="text-2xs font-medium text-ink-muted">Win streak</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.LongestWin}}</p>
-    <p class="text-[11px] text-ink-subtle">Best run</p>
+    <p class="text-2xs text-ink-subtle">Best run</p>
   </div>
   <div class="ui-card px-3 py-2.5">
-    <p class="text-[11px] font-medium text-ink-muted">Loss streak</p>
+    <p class="text-2xs font-medium text-ink-muted">Loss streak</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.LongestLoss}}</p>
-    <p class="text-[11px] text-ink-subtle">Worst skid</p>
+    <p class="text-2xs text-ink-subtle">Worst skid</p>
   </div>
 </div>
 {{end}}
@@ -96,17 +96,17 @@
       {{range .Versus.Leaderboard}}
         <div class="px-3 py-2.5" data-record-standings-row>
           <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
-            <span class="w-4 shrink-0 text-right font-mono text-[11px] tabular-nums text-ink-muted">#{{.Rank}}</span>
+            <span class="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-ink-muted">#{{.Rank}}</span>
             {{template "avatar" .Avatar}}
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
-              <span class="block font-mono text-[11px] tabular-nums text-ink-muted">
+              <span class="block font-mono text-2xs tabular-nums text-ink-muted">
                 {{.MatchesEntered}} match{{if ne .MatchesEntered 1}}es{{end}} &middot; {{.Crowns}} crown{{if ne .Crowns 1}}s{{end}} &middot; {{.Cashes}} cash{{if ne .Cashes 1}}es{{end}}
               </span>
             </span>
             <span class="shrink-0 text-right">
               <span class="block font-mono text-xs font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</span>
-              <span class="block font-mono text-[11px] tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.DollarPL}}</span>
+              <span class="block font-mono text-2xs tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.DollarPL}}</span>
             </span>
           </a>
         </div>
@@ -163,17 +163,17 @@
     {{range .PickEm.Leaderboard}}
       <div class="px-3 py-2.5" data-record-standings-row>
         <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
-          <span class="w-4 shrink-0 text-right font-mono text-[11px] tabular-nums text-ink-muted">#{{.Rank}}</span>
+          <span class="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-ink-muted">#{{.Rank}}</span>
           {{template "avatar" .Avatar}}
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
-            <span class="block font-mono text-[11px] tabular-nums text-ink-muted">
+            <span class="block font-mono text-2xs tabular-nums text-ink-muted">
               {{.WeeksPlayed}} wk{{if ne .WeeksPlayed 1}}s{{end}} &middot; <span class="{{if .StreakPos}}text-positive-ink{{else if .StreakNeg}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.Streak}}</span> &middot; W{{.LongestWin}} / L{{.LongestLoss}}
             </span>
           </span>
           <span class="shrink-0 text-right">
             <span class="block font-mono text-xs font-semibold tabular-nums text-ink">{{.Record}}</span>
-            <span class="block font-mono text-[11px] tabular-nums {{if .Qualified}}text-ink-muted{{else}}text-ink-subtle{{end}}">{{.WinPct}}</span>
+            <span class="block font-mono text-2xs tabular-nums {{if .Qualified}}text-ink-muted{{else}}text-ink-subtle{{end}}">{{.WinPct}}</span>
           </span>
         </a>
       </div>
@@ -235,11 +235,11 @@
       {{range .Leaderboard}}
         <div class="space-y-1.5 px-3 py-2.5" data-record-standings-row>
           <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
-            <span class="w-4 shrink-0 text-right font-mono text-[11px] tabular-nums text-ink-muted">#{{.Rank}}</span>
+            <span class="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-ink-muted">#{{.Rank}}</span>
             {{template "avatar" .Avatar}}
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
-              <span class="block font-mono text-[11px] tabular-nums text-ink-muted">Legs: {{.LegsRecord}} &middot; {{.HitPct}} &middot; {{.AvgLegOdds}}</span>
+              <span class="block font-mono text-2xs tabular-nums text-ink-muted">Legs: {{.LegsRecord}} &middot; {{.HitPct}} &middot; {{.AvgLegOdds}}</span>
             </span>
             <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.DollarPL}}</span>
           </a>
@@ -314,13 +314,13 @@
   <div class="grid gap-3 sm:grid-cols-3">
     {{if .GroupBestBet}}
       <section class="space-y-2" data-record-highlight="best-bet">
-        <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Best bet</h3>
+        <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Best bet</h3>
         {{template "record-highlight-leg-card" (dict "Leg" .GroupBestBet "Mode" .HighlightMode)}}
       </section>
     {{end}}
     {{if .GroupWorstBeat}}
       <section class="space-y-2" data-record-highlight="worst-beat">
-        <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Worst beat</h3>
+        <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Worst beat</h3>
         {{template "record-worst-beat-card" (dict "Beat" .GroupWorstBeat "Mode" .HighlightMode)}}
       </section>
     {{end}}
@@ -342,7 +342,7 @@
           <h2 class="text-sm font-semibold text-ink">Club vs. House</h2>
           <p class="text-xs text-ink-muted">Cumulative score (+1 club cash, &minus;1 House win)</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>Club</span>
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>House</span>
         </div>
@@ -359,7 +359,7 @@
           <h2 class="text-sm font-semibold text-ink">Weekly accuracy</h2>
           <p class="text-xs text-ink-muted">Group Win % by graded week (50% line)</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>&gt;50%</span>
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>&lt;50%</span>
         </div>
@@ -376,7 +376,7 @@
           <h2 class="text-sm font-semibold text-ink">{{if .Period.IsAllTime}}All-time{{else}}Season{{end}} Units P/L</h2>
           <p class="text-xs text-ink-muted">Cumulative profit/loss across settled slips</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-[10px] text-ink-muted">
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>Clean Hit</span>
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>Tough Beat</span>
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-warning"></span>Bailout</span>
@@ -395,7 +395,7 @@
           <h3 class="text-sm font-semibold text-ink">Skill vs. Chalk</h3>
           <p class="text-xs text-ink-muted">Qualified members: actual hit % vs. implied probability (longshots &larr; &rarr; chalk)</p>
         </div>
-        <div class="flex items-center gap-2 text-[10px] text-ink-muted">
+        <div class="flex items-center gap-2 text-2xs text-ink-muted">
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>+lift</span>
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>-lift</span>
         </div>
@@ -416,13 +416,13 @@
           stroke-width="1"
           stroke-dasharray="4 3"
         />
-        <text x="42" y="27" text-anchor="start" class="fill-positive text-[8px] font-medium">Beating Vegas</text>
-        <text x="296" y="137" text-anchor="end" class="fill-danger text-[8px] font-medium">Donating</text>
-        <text x="32" y="20" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.YMaxLabel}}</text>
-        <text x="32" y="142" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.YMinLabel}}</text>
-        <text x="36" y="155" text-anchor="start" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.XMinLabel}}</text>
-        <text x="302" y="155" text-anchor="end" class="fill-ink-muted text-[8px] font-mono">{{.SkillChalkChart.XMaxLabel}}</text>
-        <text x="169" y="164" text-anchor="middle" class="fill-ink-subtle text-[8px]">Avg implied % (Longshots &larr; &rarr; Chalk)</text>
+        <text x="42" y="29" text-anchor="start" class="fill-positive text-xs font-medium">Beating Vegas</text>
+        <text x="296" y="135" text-anchor="end" class="fill-danger text-xs font-medium">Donating</text>
+        <text x="32" y="22" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.YMaxLabel}}</text>
+        <text x="32" y="142" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.YMinLabel}}</text>
+        <text x="36" y="156" text-anchor="start" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.XMinLabel}}</text>
+        <text x="302" y="156" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.XMaxLabel}}</text>
+        <text x="169" y="166" text-anchor="middle" class="fill-ink-subtle text-xs">Implied % (Longshots &harr; Chalk)</text>
         {{range .SkillChalkChart.Points}}
           <g
             tabindex="0"
@@ -437,7 +437,7 @@
             <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
             <circle cx="{{.X}}" cy="{{.Y}}" r="5" class="{{.DotClass}}" stroke-width="1.5" />
             {{if .Label}}
-              <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle" class="fill-ink text-[8px] font-mono font-semibold">{{.Label}}</text>
+              <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle" class="fill-ink text-xs font-mono font-semibold">{{.Label}}</text>
             {{end}}
           </g>
         {{end}}

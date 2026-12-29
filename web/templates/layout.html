@@ -68,7 +68,7 @@
             <div
               class="absolute left-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-4rem)] rounded-xl border border-line bg-surface p-3 text-ink shadow-2xl sm:w-72"
             >
-              <p class="pb-2 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              <p class="pb-2 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
                 Your groups
               </p>
               <ul class="space-y-2">
@@ -213,7 +213,7 @@
       <div class="mx-auto grid w-full max-w-3xl grid-flow-col auto-cols-fr">
         {{range .Tabs}}<a
             href="{{.Href}}"
-            class="flex flex-col items-center gap-1 px-0.5 py-3 text-center text-[10px] sm:text-[11px] leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
+            class="flex flex-col items-center gap-1 px-0.5 py-3 text-center text-2xs leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
             {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a
           >{{end}}
       </div>

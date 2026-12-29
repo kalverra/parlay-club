@@ -77,7 +77,7 @@
         <p class="font-display text-sm font-semibold text-ink">
           {{if .GroupName}}{{.GroupName}} &middot; {{end}}{{.WeekLabel}} Recap
         </p>
-        <p class="text-[11px] font-medium text-ink-subtle">Sunday Parlay Club</p>
+        <p class="text-2xs font-medium text-ink-subtle">Sunday Parlay Club</p>
       </div>
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3" data-recap-strips>
         {{if .CoOp.Has}}
@@ -132,7 +132,7 @@
             {{range .Awards}}
               <article class="ui-card p-3.5 space-y-1.5" data-recap-award="{{.Code}}">
                 <div class="flex items-start justify-between gap-2">
-                  <span class="rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.ToneClass}}">
+                  <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.ToneClass}}">
                     {{.Title}}
                   </span>
                   {{if gt .SlipID 0}}
@@ -145,7 +145,7 @@
                 <p class="text-sm font-semibold text-ink">{{.WinnerName}}</p>
                 <p class="text-xs text-ink-muted">{{.StatLine}}</p>
                 {{if .Detail}}
-                  <p class="text-[11px] text-ink-subtle">{{.Detail}}</p>
+                  <p class="text-2xs text-ink-subtle">{{.Detail}}</p>
                 {{end}}
               </article>
             {{end}}
@@ -164,7 +164,7 @@
                     <a href="/slips/{{.SlipID}}" class="block truncate text-sm font-semibold text-ink hover:underline">
                       {{.Name}}
                     </a>
-                    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <div class="flex flex-wrap items-center gap-1.5 text-2xs">
                       {{if .CombinedOdds}}
                         <span class="ui-odds text-ink-muted">{{.CombinedOdds}}</span>
                       {{end}}
@@ -176,7 +176,7 @@
                       {{end}}
                     </div>
                   </div>
-                  <span class="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold {{.ResultClass}}">
+                  <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.ResultClass}}">
                     {{.Result}}
                   </span>
                 </div>
@@ -185,7 +185,7 @@
                   <div class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs space-y-1" data-recap-autopsy>
                     <p class="font-medium text-ink">{{.Autopsy.Headline}}</p>
                     {{if .Autopsy.HasSnapshots}}
-                      <p class="text-[11px] text-ink-muted tabular-nums">
+                      <p class="text-2xs text-ink-muted tabular-nums">
                         {{.Autopsy.ExtremeLabel}}: {{.Autopsy.ExtremePct}}%{{if .Autopsy.ExtremeClock}} ({{.Autopsy.ExtremeClock}}){{end}}
                         {{if .Autopsy.HasSwing}}
                           &middot; Swing: {{if gt .Autopsy.SwingDeltaPct 0}}+{{end}}{{.Autopsy.SwingDeltaPct}} pts
@@ -193,7 +193,7 @@
                       </p>
                     {{end}}
                     {{if .Autopsy.DecidingLabel}}
-                      <p class="text-[11px] text-ink-subtle">
+                      <p class="text-2xs text-ink-subtle">
                         <span class="font-semibold text-ink-muted">{{.Autopsy.DecidingLabel}}:</span>
                         {{.Autopsy.DecidingLeg}}{{if .Autopsy.DecidingOwner}} ({{.Autopsy.DecidingOwner}}){{end}}
                       </p>

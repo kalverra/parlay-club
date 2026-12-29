@@ -89,7 +89,7 @@
     <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2.5">
       <div class="min-w-0">
         <p class="text-xs font-semibold text-ink">Want to back your picks?</p>
-        <p class="text-[11px] text-ink-muted">Turn 1–5 upcoming picks into a one-off parlay slip.</p>
+        <p class="text-2xs text-ink-muted">Turn 1–5 upcoming picks into a one-off parlay slip.</p>
       </div>
       <button
         data-track="open-pickem-slip"
@@ -129,7 +129,7 @@
                   >
                   <span class="min-w-0">
                     <span class="block font-semibold text-ink">{{.PickedTeam}} ML</span>
-                    <span class="block text-[11px] text-ink-muted">{{.AwayTeam}} @ {{.HomeTeam}}</span>
+                    <span class="block text-2xs text-ink-muted">{{.AwayTeam}} @ {{.HomeTeam}}</span>
                   </span>
                 </span>
                 <span class="shrink-0 font-mono text-xs tabular-nums text-ink-muted">{{.OddsText}}</span>
@@ -168,19 +168,19 @@
     <div class="flex flex-wrap items-center gap-1.5">
       <time datetime="{{.KickoffISO}}" data-local-time class="font-medium text-ink-muted">{{.KickoffLabel}}</time>
       {{if .StatusLabel}}
-        <span class="rounded border border-line-strong bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-muted">{{.StatusLabel}}</span>
+        <span class="rounded border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.StatusLabel}}</span>
       {{end}}
       {{if .Result}}
-        <span class="rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide {{.ResultClass}}">{{.Result}}</span>
+        <span class="rounded border px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide {{.ResultClass}}">{{.Result}}</span>
       {{end}}
     </div>
     {{if .Weather}}
-      <span class="text-[11px] text-ink-muted">{{.Weather}}</span>
+      <span class="text-2xs text-ink-muted">{{.Weather}}</span>
     {{end}}
   </div>
 
   {{if or .SpreadText .TotalText}}
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-ink-muted" data-pickem-lines>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-2xs tabular-nums text-ink-muted" data-pickem-lines>
       {{if .SpreadText}}<span>{{.SpreadText}}</span>{{end}}
       {{if .TotalText}}<span>{{.TotalText}}</span>{{end}}
     </div>
@@ -214,7 +214,7 @@
         <span class="min-w-0">
           <span class="block text-sm font-semibold leading-tight">{{.AwayTeam}}</span>
           {{if .AwayML}}
-            <span class="block font-mono text-[11px] tabular-nums text-ink-muted">{{.AwayML}}</span>
+            <span class="block font-mono text-2xs tabular-nums text-ink-muted">{{.AwayML}}</span>
           {{end}}
         </span>
       </span>
@@ -250,7 +250,7 @@
         <span class="min-w-0">
           <span class="block text-sm font-semibold leading-tight">{{.HomeTeam}}</span>
           {{if .HomeML}}
-            <span class="block font-mono text-[11px] tabular-nums text-ink-muted">{{.HomeML}}</span>
+            <span class="block font-mono text-2xs tabular-nums text-ink-muted">{{.HomeML}}</span>
           {{end}}
         </span>
       </span>
@@ -260,7 +260,7 @@
     </button>
   </div>
 
-  <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-ink-muted">
+  <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-2xs text-ink-muted">
     {{if .ShowGroupPicks}}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-pickem-reveal>
         <span><strong class="font-semibold text-ink">{{.AwayTeam}}:</strong> {{if .AwayPickers}}{{range $i, $name := .AwayPickers}}{{if $i}}, {{end}}{{$name}}{{end}}{{else}}—{{end}}</span>

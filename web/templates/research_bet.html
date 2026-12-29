@@ -37,7 +37,7 @@
               </p>
             </div>
           </div>
-          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-2xs">
             {{template "side-badge" .View}}
             <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">{{.View.MarketLabel}}</span>
             {{if .View.SplitLine}}
@@ -64,7 +64,7 @@
           {{if .View.LineInput}}<input type="hidden" name="line" value="{{.View.LineInput}}">{{end}}
           {{if .View.IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
           <input type="hidden" name="odds" value="{{.View.Odds}}">
-          <p class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Add to slip</p>
+          <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Add to slip</p>
           <div class="mt-1.5 flex flex-wrap items-center gap-2">
             {{range .View.AddSlips}}
               <button
@@ -96,15 +96,15 @@
             <div class="rounded-lg border {{if .Home}}border-accent bg-accent-soft{{else}}border-line bg-surface-2{{end}} p-2.5" data-snapshot-book="{{.Book}}">
               <div class="flex items-center justify-between gap-1.5">
                 <span class="truncate text-xs font-semibold text-ink">{{.Book}}</span>
-                {{if .Home}}<span class="shrink-0 rounded border border-accent bg-surface px-1 py-0.5 text-[10px] font-semibold text-ink">Your book</span>{{end}}
+                {{if .Home}}<span class="shrink-0 rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
               </div>
               <div class="mt-1 flex items-baseline justify-between gap-2">
                 <span class="font-mono text-base font-bold tabular-nums text-ink">{{.Price}}</span>
                 {{if .Line}}<span class="font-mono text-xs tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
               </div>
-              <div class="mt-0.5 flex items-center justify-between gap-1 text-[11px] text-ink-muted">
+              <div class="mt-0.5 flex items-center justify-between gap-1 text-2xs text-ink-muted">
                 {{if .ImpliedHuman}}<span>{{.ImpliedHuman}}</span>{{else if .Implied}}<span>{{.Implied}}</span>{{else}}<span></span>{{end}}
-                {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-[10px] font-semibold text-positive-ink">Best</span>{{end}}
+                {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
               </div>
             </div>
           {{end}}
@@ -118,8 +118,8 @@
       {{end}}
 
       {{if .View.Pricing.DevigEdge}}
-        <p class="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 py-2 text-[11px] text-ink-muted">
-          <span class="rounded border border-line bg-surface px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Fair No-Vig Est.">Fair No-Vig Est.</span>
+        <p class="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs text-ink-muted">
+          <span class="rounded border border-line bg-surface px-1 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Fair No-Vig Est.">Fair No-Vig Est.</span>
           <span class="font-mono font-semibold tabular-nums text-ink">{{.View.Pricing.DevigEdge}}</span>
           {{if .View.Pricing.DevigNote}}<span>{{.View.Pricing.DevigNote}}</span>{{end}}
         </p>
@@ -142,7 +142,7 @@
               <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
                 <div class="min-w-0 flex-1">
                   <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
-                  {{if .Detail}}<dd class="mt-0.5 text-[11px] text-ink-muted">{{.Detail}}</dd>{{end}}
+                  {{if .Detail}}<dd class="mt-0.5 text-2xs text-ink-muted">{{.Detail}}</dd>{{end}}
                 </div>
                 <dd class="min-w-0 max-w-[60%] break-words text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
               </div>
@@ -174,7 +174,7 @@
 
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <div class="rounded-lg border border-line bg-surface-2 p-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Market</p>
+            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Market</p>
             <p class="mt-1 text-xs font-semibold text-ink">{{.MarketLabel}}</p>
             <p class="font-mono text-sm font-bold tabular-nums text-ink">{{.MarketValue}}</p>
           </div>
@@ -190,7 +190,7 @@
                   <p class="text-xs font-semibold text-ink">{{.Team}}</p>
                 </div>
                 {{if .HasEPA}}
-                  <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+                  <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-2xs">
                     <div class="flex justify-between gap-2"><dt class="text-ink-muted">Off pass</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.OffPass}}</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-ink-muted">Off rush</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.OffRush}}</dd></div>
                     <div class="flex justify-between gap-2"><dt class="text-ink-muted">Def pass</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.DefPass}}</dd></div>
@@ -198,7 +198,7 @@
                     <div class="flex justify-between gap-2"><dt class="text-ink-muted">Def overall</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.DefOverall}}</dd></div>
                   </dl>
                 {{else}}
-                  <p class="mt-1 text-[11px] text-ink-subtle">No fresh EPA data.</p>
+                  <p class="mt-1 text-2xs text-ink-subtle">No fresh EPA data.</p>
                 {{end}}
               </div>
             {{end}}
@@ -219,20 +219,20 @@
                     {{range .Injuries}}
                       <li class="flex items-center justify-between gap-2 text-xs">
                         <div class="flex min-w-0 items-center gap-2">
-                          {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-[10px]")}}
-                          <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">{{.Position}}</span>
+                          {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                          <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-muted">{{.Position}}</span>
                           <span class="min-w-0 truncate font-medium text-ink">{{.FullName}}</span>
                         </div>
-                        <span class="shrink-0 rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-[10px] font-medium text-warning-ink">{{.Status}}</span>
+                        <span class="shrink-0 rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.Status}}</span>
                       </li>
                     {{end}}
                   </ul>
                 {{else}}
-                  <p class="mt-1 text-[11px] text-ink-subtle">No key injuries reported.</p>
+                  <p class="mt-1 text-2xs text-ink-subtle">No key injuries reported.</p>
                 {{end}}
               </div>
             {{else}}
-              <p class="text-[11px] text-ink-subtle">No injury reports available.</p>
+              <p class="text-2xs text-ink-subtle">No injury reports available.</p>
             {{end}}
           </div>
         </div>
@@ -243,36 +243,36 @@
       <details class="ui-card group p-4" data-all-books>
         <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
           <span>Book prices ({{.View.Pricing.BookCount}})</span>
-          <span class="text-[11px] font-medium normal-case tracking-normal text-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
-          <span class="hidden text-[11px] font-medium normal-case tracking-normal text-ink-subtle group-open:inline">Hide &uarr;</span>
+          <span class="text-2xs font-medium normal-case tracking-normal text-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
+          <span class="hidden text-2xs font-medium normal-case tracking-normal text-ink-subtle group-open:inline">Hide &uarr;</span>
         </summary>
         <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <div class="rounded-lg border border-line bg-surface-2 p-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Consensus</p>
+            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Consensus</p>
             <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">
               {{.View.Pricing.ConsensusPrice}}
             </p>
-            <p class="text-[11px] text-ink-muted">
+            <p class="text-2xs text-ink-muted">
               {{if .View.Pricing.ConsensusLine}}{{.View.Pricing.ConsensusLine}} &middot; {{end}}{{if .View.Pricing.ConsensusImpliedHuman}}{{.View.Pricing.ConsensusImpliedHuman}}{{else}}{{.View.Pricing.ConsensusImplied}}{{end}}
             </p>
           </div>
           <div class="rounded-lg border border-accent bg-accent-soft p-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">Best price</p>
+            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Best price</p>
             <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">
               {{.View.Pricing.BestPrice}}
             </p>
-            <p class="text-[11px] text-ink-muted">
+            <p class="text-2xs text-ink-muted">
               {{.View.Pricing.BestBook}}{{if .View.Pricing.BestLine}} &middot; {{.View.Pricing.BestLine}}{{end}}{{if .View.Pricing.BestImpliedHuman}} &middot; {{.View.Pricing.BestImpliedHuman}}{{else if .View.Pricing.BestImplied}} &middot; {{.View.Pricing.BestImplied}}{{end}}
             </p>
           </div>
           <div class="rounded-lg border border-line bg-surface-2 p-2.5">
-            <p class="text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">
               {{if .View.Pricing.HomeBook}}Your book{{else}}Home book{{end}}
             </p>
             <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">
               {{if .View.Pricing.HomePrice}}{{.View.Pricing.HomePrice}}{{else}}&mdash;{{end}}
             </p>
-            <p class="text-[11px] text-ink-muted">
+            <p class="text-2xs text-ink-muted">
               {{if .View.Pricing.HomeBook}}{{.View.Pricing.HomeBook}}{{else}}Set a home book in Profile{{end}}{{if .View.Pricing.HomeLine}} &middot; {{.View.Pricing.HomeLine}}{{end}}
             </p>
           </div>
@@ -283,8 +283,8 @@
             <li class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
               <div class="flex min-w-0 items-center gap-1.5">
                 <span class="min-w-0 truncate font-medium text-ink">{{.Book}}</span>
-                {{if .Home}}<span class="rounded border border-accent bg-accent-soft px-1 py-0.5 text-[10px] font-semibold text-ink">Your book</span>{{end}}
-                {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-[10px] font-semibold text-positive-ink">Best</span>{{end}}
+                {{if .Home}}<span class="rounded border border-accent bg-accent-soft px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
+                {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
               </div>
               <div class="flex shrink-0 items-center gap-3 text-right">
                 {{if .Line}}<span class="font-mono tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
@@ -306,7 +306,7 @@
             <article class="ui-card p-3">
               <div class="flex items-start gap-2.5">
                 {{if .HeadshotURL}}
-                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-8 w-8" "TextSize" "text-[10px]")}}
+                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-8 w-8" "TextSize" "text-2xs")}}
                 {{else if .TeamLogo}}
                   {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-7 w-7")}}
                 {{else}}
@@ -316,7 +316,7 @@
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                       <a href="{{.BetHref}}" class="text-sm font-semibold text-ink hover:underline">{{.Selection}}</a>
-                      <p class="mt-0.5 truncate text-[11px] text-ink-muted">
+                      <p class="mt-0.5 truncate text-2xs text-ink-muted">
                         {{.Market}}{{if .Reason}} &middot; {{.Reason}}{{end}}
                       </p>
                       {{if .SplitLine}}
@@ -325,7 +325,7 @@
                       {{if or .BetHref .AddPostURL .AddHref}}
                         <div class="mt-1.5 flex flex-wrap items-center gap-3">
                           {{if .BetHref}}
-                            <a href="{{.BetHref}}" class="text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>
+                            <a href="{{.BetHref}}" class="text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>
                           {{end}}
                           {{if .AddPostURL}}
                             <form action="{{.AddPostURL}}" method="post" hx-post="{{.AddPostURL}}">
@@ -344,7 +344,7 @@
                               <button
                                 data-track="add-to-slip"
                                 type="submit"
-                                class="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+                                class="rounded-lg bg-accent px-2.5 py-1 text-2xs font-semibold text-accent-ink hover:opacity-90"
                               >
                                 + Add
                               </button>
@@ -356,7 +356,7 @@
                               hx-get="{{.AddHref}}"
                               hx-target="#bet-add-dialog-body"
                               hx-swap="innerHTML"
-                              class="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-90"
+                              class="rounded-lg bg-accent px-2.5 py-1 text-2xs font-semibold text-accent-ink hover:opacity-90"
                             >
                               + Add
                             </button>
@@ -366,7 +366,7 @@
                     </div>
                     <div class="shrink-0 text-right">
                       {{template "leg-review-pills" .Review}}
-                      <p class="mt-0.5 text-[11px] text-ink-muted">{{if .ImpliedHuman}}{{.ImpliedHuman}} &middot; {{end}}<span class="font-mono font-semibold tabular-nums text-ink">{{.Odds}}</span></p>
+                      <p class="mt-0.5 text-xs text-ink-muted">{{if .ImpliedHuman}}{{.ImpliedHuman}} &middot; {{end}}<span class="font-mono font-semibold tabular-nums text-ink">{{.Odds}}</span></p>
                     </div>
                   </div>
                 </div>

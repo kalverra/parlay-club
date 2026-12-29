@@ -102,6 +102,9 @@
   --font-sans: var(--font-body);
   --font-display: var(--font-head);
   --font-mono: var(--font-code);
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.9375rem;
 }
 
 /* Paper & Turf (default): deep stadium felt chrome + warm ticket paper cards. */

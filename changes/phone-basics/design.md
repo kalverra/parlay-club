@@ -147,5 +147,5 @@ Complexity: low (one pattern applied across templates)
 
 Risk: medium (a test checks sizes, but only eyes catch wrapping)
 
-- [ ] Add `text-2xs`, convert every small size, fix the chart labels and bottom tabs, add the floor test, and note the
+- [x] Add `text-2xs`, convert every small size, fix the chart labels and bottom tabs, add the floor test, and note the
       floor beside the theme tokens in `docs/reference/routes.md`.

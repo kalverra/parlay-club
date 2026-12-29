@@ -55,7 +55,7 @@
     </span>
   </span>
   <span class="ui-ticket-stub-stub flex-col">
-    <span class="ui-stamp text-[11px] {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
+    <span class="ui-stamp text-2xs {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
   </span>
 </a>
 {{end}}
@@ -79,7 +79,7 @@
     </span>
   </span>
   <span class="ui-ticket-stub-stub flex-col">
-    <span class="ui-stamp badge-lost text-[11px]">LOST</span>
+    <span class="ui-stamp badge-lost text-2xs">LOST</span>
   </span>
 </a>
 {{end}}
@@ -100,7 +100,7 @@
 
 {{define "record-tally-block"}}
 <div class="space-y-1">
-  <h4 class="font-mono text-[10px] font-bold uppercase tracking-wide text-ink-subtle">{{.Title}}</h4>
+  <h4 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-subtle">{{.Title}}</h4>
   <div class="divide-y divide-line">
     {{range .Rows}}{{template "record-tally-row" .}}{{end}}
   </div>
@@ -119,7 +119,7 @@
       <div class="grid gap-3 sm:grid-cols-3">
         {{if .BestBets}}
           <section class="space-y-2" data-record-highlight="best-bets">
-            <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Best bets</h3>
+            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Best bets</h3>
             <div class="space-y-2">
               {{range .BestBets}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
             </div>
@@ -127,7 +127,7 @@
         {{end}}
         {{if .WorstBets}}
           <section class="space-y-2" data-record-highlight="worst-bets">
-            <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Worst bets</h3>
+            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Worst bets</h3>
             <div class="space-y-2">
               {{range .WorstBets}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
             </div>
@@ -135,7 +135,7 @@
         {{end}}
         {{if .WorstBeats}}
           <section class="space-y-2" data-record-highlight="worst-beats">
-            <h3 class="font-mono text-[11px] font-bold uppercase tracking-wide text-ink-muted">Worst beats</h3>
+            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Worst beats</h3>
             <div class="space-y-2">
               {{range .WorstBeats}}{{template "record-worst-beat-card" (dict "Beat" . "Mode" $.Mode)}}{{end}}
             </div>

@@ -49,7 +49,7 @@ func TestPageTabs(t *testing.T) {
 				}
 			}
 
-			assert.Equal(t, []string{"Groups", "This week", "Live", "Pick-Em", "Research", "Record Book"}, labels)
+			assert.Equal(t, []string{"Groups", "This week", "Live", "Pick-Em", "Research", "Record"}, labels)
 		})
 	}
 }

@@ -123,8 +123,8 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
 The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/week`), Live (`/live`), Pick-Em
-(`/pickem`), Research (`/research`), and Record Book (`/record`). Research is the bet explorer; the hub links to the
-pick board, and pick rows link to Research.
+(`/pickem`), Research (`/research`), and Record (`/record`; the page keeps the title "Record Book"). Research is the bet
+explorer; the hub links to the pick board, and pick rows link to Research.
 
 ### Header navigation
 
@@ -772,6 +772,8 @@ properties, compiled into `web/static/app.css` via `go generate ./...`:
   Co-Op, and Versus emblems, rails, banners, and mode tiles across every theme.
 - **Component and Go-emitted classes:** `.ui-card`, `.ui-slip-card`, `.ui-next-card`, `.ui-odds`, `.ui-stamp`,
   `.ui-heads-up`, `.ui-ticket-stub*`, `.ui-mode-*`, `.badge-*`, `.grade-*`, `.sev-*`, `.bar-*`, and `.trend-*`.
+- **Type floor (`text-2xs`):** `--text-2xs` sets the 11px minimum (`0.6875rem`). Lines, prices, Hit chance, and SVG
+  chart labels use `text-xs` (12px); templates and view code never use arbitrary sizes under 11px.
 
 Templates under `web/templates/` and view-model helpers in `internal/web/` use these semantic classes rather than raw
 `slate-*` or `sky-*` palette utilities (except per-user `db.AvatarColor` swatches).

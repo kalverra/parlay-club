@@ -125,7 +125,7 @@ var navTabs = []NavTab{
 	{Tab: TabLive, Label: "Live", Href: "/live"},
 	{Tab: TabPickEm, Label: "Pick-Em", Href: "/pickem"},
 	{Tab: TabResearch, Label: "Research", Href: "/research"},
-	{Tab: TabRecord, Label: "Record Book", Href: "/record"},
+	{Tab: TabRecord, Label: "Record", Href: "/record"},
 }
 
 // Tabs returns the bottom bar with the page's own tab marked current.

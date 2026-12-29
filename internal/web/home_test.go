@@ -750,7 +750,7 @@ func TestHubKeepsTheThreeTabBar(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
 
-	for _, label := range []string{"Groups", "This week", "Record Book"} {
+	for _, label := range []string{"Groups", "This week", "Record"} {
 		assert.Contains(t, body, ">"+label+"</a")
 	}
 	assert.Contains(t, body, fmt.Sprintf(`href="/groups/%d/week"`, fixture.first.ID))
