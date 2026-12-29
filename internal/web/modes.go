@@ -287,6 +287,7 @@ type VersusStandingView struct {
 	HitOdds         string
 	LegsHit         int
 	LegsTotal       int
+	LiveHitProb     float64
 	LiveChance      string
 	HasLegs         bool
 	DefaultOpen     bool
@@ -370,6 +371,7 @@ func buildVersusBoardView(
 		if row.Status == slips.VersusStatusLost && row.LegsHit > 0 && row.HitDecimal > 1.0001 {
 			sv.HitOdds = formatOdds(parlay.DecimalToAmerican(row.HitDecimal))
 		}
+		sv.LiveHitProb = row.LiveHitProb
 		if row.LiveHitProb > 0 {
 			sv.LiveChance = fmt.Sprintf("%.0f%%", row.LiveHitProb*100)
 		}

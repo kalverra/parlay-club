@@ -1048,6 +1048,15 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, teamLeg.ID))
 	assert.NotContains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, otherLeg.ID))
 
+	// 1b. Single-slip live view (GET /slips/{id}) also renders lazy Research disclosure.
+	rec = httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", slip.ID), nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	slipBody := rec.Body.String()
+	assert.Contains(t, slipBody, fmt.Sprintf(`data-live-leg-research="%d"`, playerLeg.ID))
+	assert.Contains(t, slipBody, fmt.Sprintf(`data-live-leg-research="%d"`, teamLeg.ID))
+	assert.NotContains(t, slipBody, fmt.Sprintf(`data-live-leg-research="%d"`, otherLeg.ID))
+
 	// 2. Player prop leg preview returns 200 after kickoff with cached data.
 	rec = httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
@@ -1082,4 +1091,73 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 		env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))
 		assert.Equal(t, http.StatusNotFound, rec.Code, "path %s", path)
 	}
+}
+
+func TestLiveVersusSortUsesViewerHitProb(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	group, err := env.store.Create(ctx, env.user.ID, "Versus Club")
+	require.NoError(t, err)
+	env.group = &group
+	rival, err := env.store.CreateUserWithIdentity(ctx, "Bob", "bob-vs@example.com", "sub-bob-vs", "")
+	require.NoError(t, err)
+	addUserToGroup(t, env.store, group, rival.ID)
+
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 3)
+	require.NoError(t, err)
+	finalGame := seedLiveGame(
+		t, env.store, week.ID, "vs-sort-final", "BUF", "MIA",
+		db.GameFinal, now.Add(-4*time.Hour), 24, 17, "Final", "",
+	)
+	liveGame := seedLiveGame(
+		t, env.store, week.ID, "vs-sort-live", "KC", "DEN",
+		db.GameLive, now.Add(-time.Hour), 14, 10, "Q2 05:00", "",
+	)
+
+	// Lower-probability alive Co-Op slip (longshot +400).
+	longshot, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Longshot CoOp", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: longshot.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		Selection: "DEN ML", Odds: 400, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, longshot.ID, db.SlipLocked))
+
+	// Versus slip where viewer has a heavy live favorite (-400) while rival already busted.
+	versusSlip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Versus Favorite", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID, rival.ID}, db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusSlip.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		Selection: "KC ML", Odds: -400, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	rivalLost, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusSlip.ID, UserID: rival.ID, GameID: &finalGame.ID,
+		Selection: "MIA ML", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, rivalLost.ID, parlay.Lost, "test"))
+	require.NoError(t, env.store.SetSlipStatus(ctx, versusSlip.ID, db.SlipLocked))
+
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	vsIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, versusSlip.ID))
+	longIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, longshot.ID))
+	require.NotEqual(t, -1, vsIdx)
+	require.NotEqual(t, -1, longIdx)
+	assert.Less(t, vsIdx, longIdx, "alive Versus slip should sort by viewer LiveHitProb even when rival busted")
 }

@@ -308,8 +308,9 @@ tinted chance to hit; its receipt names the source, the band's summary, the leg'
 ticket ("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`,
 `Fair Price`, or `Rip Off`) for the price against the market; its receipt lists the signed rows that moved it. Each is a
 `<details>` toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. A matched player
-shows a portrait, a team leg a logo, and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain text.
-`db.Store.CreateLeg` starts every leg `PENDING` and treats odds 0 as -110.
+shows a portrait (with their `#NN` jersey number underneath when stored, or beneath a team-logo fallback), a team leg a
+logo, and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain text. `db.Store.CreateLeg` starts every
+leg `PENDING` and treats odds 0 as -110.
 
 When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
 odds, American conversion, decimal implied probability, and payout preview) and displays combined odds, inline implied
@@ -547,12 +548,6 @@ with a targeted game or player sheet below it when a link names one.
 
 ## Live progress
 
-On `/live` and single-slip live views, each non-`OTHER` leg linked to a player or game also carries a lazy
-`"Research ▾"` `<details>` disclosure backed by `GET /research/legs/{id}/preview`. Unlike pre-kickoff
-`GET /research/bet/preview`, this endpoint reads cached player game logs, `nflverse` weekly stats, team EPA ranks,
-weather, and injuries directly from SQLite so it keeps working after kickoff. It checks group membership and
-`slips.LegVisible`, returning 404 for hidden pre-reveal Versus legs.
-
 Once a locked slip enters the `live` step—or while a `GRADED` slip still has active games (any leg's game is live, or
 scheduled after another leg's game has started)—the app keeps the dedicated Live View active without spending paid odds
 credits:
@@ -589,12 +584,17 @@ credits:
   result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows.
 - **Group overview:** Spotlight cards rank `live` slips first ("Watch live"), showing a single-row progress bar, status
   badge, summary, and `Live X%`.
-- **Cross-group Live page (`GET /live`):** Shows every live Co-Op, Single-Player, and revealed Versus slip across the
-  user's joined groups (`ActiveSlipsForUser`) over one continuous SSE stream (`/live/events`; see
-  [Live updates](live-updates.md)). Co-Op and Single-Player cards reuse the hero Hit chance chart, leg sparklines, and
-  parlay-aware live game cards with slip-scoped `data-live-key` headers. Revealed Versus cards show the House-anchored
-  leaderboard plus only the viewer's own live game cards (or leaderboard-only when DNS). Pre-reveal Versus and locked
-  pre-kickoff slips appear in an Upcoming section with kickoff countdowns and never expose opponent picks.
+- **Cross-group Live page (`GET /live`):** Lists every live Co-Op, Single-Player, and revealed Versus slip across joined
+  groups over one SSE stream (`/live/events`; see [Live updates](live-updates.md)). Collapsible `<details>` cards sort
+  alive (live games, highest hit chance first) → upcoming → cashed → busted → settled: alive and upcoming default open,
+  while cashed, busted, and settled auto-collapse behind a summary header (status pill, leg tally, Open slip). A summary
+  strip (N alive · M busted · K cashed) and Alive only toggle filter non-alive cards, WON legs dim (opacity-70) inside
+  active slips, and `app.js` keeps manual toggle overrides, Alive only (sessionStorage), and open research disclosures
+  across `#live-panel` swaps. On `/live` and single-slip live views, linked non-`OTHER` legs carry a lazy "Research ▾"
+  disclosure (`GET /research/legs/{id}/preview`, cached SQLite stats post-kickoff, `slips.LegVisible` returning 404 on
+  hidden Versus legs). Co-Op and Single-Player cards reuse the hero chart, sparklines, and live game cards; revealed
+  Versus cards show the House-anchored leaderboard plus the viewer's own live games (leaderboard-only when DNS).
+  Pre-reveal Versus and pre-kickoff locked slips sit in Upcoming without exposing opponent picks.
 - **Probability and early settlement (`internal/progress`):** `EvaluateLeg` and `EvaluateSlip` anchor each leg to
   `parlay.ImpliedProb` and update deterministically from ESPN scores/clock and `games.boxscore_json` (with delta and
   0.5% deadband trend). `PUSH`/`VOID` legs drop out, any lost leg sets parlay live chance to 0%, monotonic markets

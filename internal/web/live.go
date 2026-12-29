@@ -415,7 +415,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 				if row.IsCurrent && !row.IsHouse {
 					card.ViewerHasEntry = true
 					card.ViewerLiveGames = row.LiveGames
-					viewerProb = slipEval.Slip.LiveProb
+					viewerProb = row.LiveHitProb
 					break
 				}
 			}

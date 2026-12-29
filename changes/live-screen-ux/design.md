@@ -185,3 +185,7 @@ SQLite data)
       live-safe player or team preview partial, wire the lazy `"Research ▾"` `<details>` toggle onto live leg rows in
       `web/templates/partials.html`, add handler and Versus privacy tests, and update `docs/reference/routes.md` and
       `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

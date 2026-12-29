@@ -1128,6 +1128,7 @@
               {{with .Live}}
                 {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
               {{end}}
+              {{template "live-leg-research-disclosure" $leg}}
             </li>
           {{end}}
         </ul>
@@ -6492,6 +6493,9 @@
                           {{with .Live}}
                             {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" $isShare)}}
                           {{end}}
+                          {{if not $isShare}}
+                            {{template "live-leg-research-disclosure" $leg}}
+                          {{end}}
                         </li>
                       {{end}}
                     </ul>
@@ -6567,6 +6571,9 @@
                     </div>
                     {{with .Live}}
                       {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" $isShare)}}
+                    {{end}}
+                    {{if not $isShare}}
+                      {{template "live-leg-research-disclosure" $leg}}
                     {{end}}
                   </li>
                 {{else}}
@@ -7432,7 +7439,7 @@
 {{define "live-leg-research-disclosure"}}
   {{if .LiveResearchURL}}
     <details
-      class="group mt-1.5"
+      class="group/leg-research mt-1.5"
       data-live-leg-research="{{.ID}}"
       hx-get="{{.LiveResearchURL}}"
       hx-trigger="toggle once"
@@ -7444,7 +7451,7 @@
         data-track="live-leg-research"
       >
         <span>Research</span>
-        <span class="transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+        <span class="transition-transform group-open/leg-research:rotate-180" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="mt-1.5 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2" data-live-leg-research-body>
         <p class="text-2xs text-ink-muted">Loading research&hellip;</p>
@@ -7508,7 +7515,7 @@
         {{$slipID := .ID}}
         {{$isActiveSlip := or (eq .State "alive") (eq .State "upcoming")}}
         <details
-          class="group space-y-2.5"
+          class="group/live-slip space-y-2.5"
           data-live-slip="{{.ID}}"
           data-live-slip-card="{{.ID}}"
           data-live-slip-state="{{.State}}"
@@ -7548,7 +7555,7 @@
                 >
                   Open slip
                 </a>
-                <span class="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
+                <span class="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted transition-transform group-open/live-slip:rotate-180" aria-hidden="true">▾</span>
               </div>
             </div>
           </summary>
