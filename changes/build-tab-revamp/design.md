@@ -249,7 +249,7 @@ Risk: low (isolated math and static copy fully covered by unit tests and docs li
 - [x] Amend `GLOSSARY.md` (lift `_Avoid:_ +EV, edge` under **Price tag** and add **Positive expected value (+EV)**,
       **Vig (hold)**, **Fair odds**, and **SGP tax**), update the tone note in `AGENTS.md` and
       `docs/concepts/analyzer.md`, and add matching layman's entries to `glossaryEntries` in `internal/web/docs.go`.
-- [ ] Add the reusable `term-tip` template helper and partial (reading directly from `glossaryEntries` with a link to
+- [x] Add the reusable `term-tip` template helper and partial (reading directly from `glossaryEntries` with a link to
   `/docs/glossary#term-<slug>`) and verify rendering and anchor integrity in `internal/web` tests.
 
 ### Phase 2: Build tab shell, Draft-first slip workbench, and Explore view

@@ -3567,14 +3567,19 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	game := addGame(t, fixture, gameKickoff())
 	seedBetResearchPlayer(t, fixture, game)
 
-	now := time.Now().UTC()
+	// Reuse the seed batch's FetchedAt so CurrentOdds does not drop the seeded
+	// DK/FD primary PASS_YDS rows when the clock advances between calls.
+	seeded, err := fixture.store.OddsForGame(t.Context(), game.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, seeded)
+	now := seeded[0].FetchedAt
 	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
 		AthleteID:   "3918298",
 		GamesPlayed: 5,
 		StatsJSON:   `{"PASS_YDS":[280,310,195,240,265],"ANYTIME_TD":[2,1,0,2,1]}`,
 		UpdatedAt:   now,
 	}))
-	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+	_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
 		// Alt PASS_YDS 199.5 on DK + FD
 		{
 			GameID:     game.ID,

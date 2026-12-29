@@ -82,6 +82,49 @@ type GlossaryEntry struct {
 	Example  string
 }
 
+// TermTipView holds the data for the inline term-tip partial. It is built
+// from glossaryEntries so pop-ups never drift from /docs/glossary.
+type TermTipView struct {
+	Slug    string
+	Label   string
+	Term    string
+	Summary string
+	Example string
+	Href    string
+}
+
+// termTip builds a TermTipView for the given glossary slug. If label is empty,
+// the entry's Term is used. A safe internal return path in from is forwarded as
+// ?from=<path> before the #term-<slug> fragment. Unknown slugs return a minimal
+// view with no Href so callers degrade to plain text without panicking.
+func termTip(slug, label, from string) TermTipView {
+	entry, ok := glossaryBySlug[slug]
+	if !ok {
+		fallback := label
+		if fallback == "" {
+			fallback = slug
+		}
+		return TermTipView{Slug: slug, Label: fallback}
+	}
+	display := label
+	if display == "" {
+		display = entry.Term
+	}
+	href := "/docs/glossary"
+	if safe := safeReturnPath(from); safe != "" {
+		href += "?from=" + url.QueryEscape(safe)
+	}
+	href += "#term-" + entry.Slug
+	return TermTipView{
+		Slug:    entry.Slug,
+		Label:   display,
+		Term:    entry.Term,
+		Summary: entry.Summary,
+		Example: entry.Example,
+		Href:    href,
+	}
+}
+
 // docsHub serves GET /docs: plain-language explainers and common questions.
 func (h *slipHandlers) docsHub(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
@@ -444,3 +487,13 @@ var glossaryEntries = []GlossaryEntry{
 		Example:  "A full-week slip can use Sunday and Monday games. A slate slip stays on one date.",
 	},
 }
+
+// glossaryBySlug indexes glossaryEntries by slug so termTip stays in sync with
+// /docs/glossary.
+var glossaryBySlug = func() map[string]GlossaryEntry {
+	out := make(map[string]GlossaryEntry, len(glossaryEntries))
+	for _, entry := range glossaryEntries {
+		out[entry.Slug] = entry
+	}
+	return out
+}()

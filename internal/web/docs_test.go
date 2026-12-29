@@ -1,11 +1,14 @@
 package web
 
 import (
+	"html"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	assets "github.com/kalverra/parlay-club/web"
 )
 
 // TestGlossaryEntriesAreUniqueAndComplete keeps every #term-<slug> anchor
@@ -207,4 +210,81 @@ func TestFilterGlossary(t *testing.T) {
 			assert.Equal(t, test.wantSlugs, slugs)
 		})
 	}
+}
+
+func TestTermTipHelper(t *testing.T) {
+	t.Parallel()
+
+	tip := termTip("ev", "+EV", "/research")
+	assert.Equal(t, "ev", tip.Slug)
+	assert.Equal(t, "+EV", tip.Label)
+	assert.Equal(t, "Positive expected value (+EV)", tip.Term)
+	assert.NotEmpty(t, tip.Summary)
+	assert.NotEmpty(t, tip.Example)
+	assert.Equal(t, "/docs/glossary?from=%2Fresearch#term-ev", tip.Href)
+
+	defaultLabel := termTip("vig", "", "")
+	assert.Equal(t, "Vig (hold)", defaultLabel.Label)
+	assert.Equal(t, "/docs/glossary#term-vig", defaultLabel.Href)
+
+	unsafeFrom := termTip("sgp-tax", "SGP Tax", "https://evil.example/phish")
+	assert.Equal(t, "/docs/glossary#term-sgp-tax", unsafeFrom.Href)
+
+	unknown := termTip("no-such-term", "Fallback", "/research")
+	assert.Equal(t, "Fallback", unknown.Label)
+	assert.Empty(t, unknown.Href)
+	assert.Empty(t, unknown.Summary)
+
+	unknownNoLabel := termTip("no-such-term", "", "")
+	assert.Equal(t, "no-such-term", unknownNoLabel.Label)
+	assert.Empty(t, unknownNoLabel.Href)
+
+	for _, entry := range glossaryEntries {
+		got := termTip(entry.Slug, "", "")
+		assert.Equal(t, entry.Term, got.Term)
+		assert.Equal(t, entry.Summary, got.Summary)
+		assert.Equal(t, entry.Example, got.Example)
+		assert.Equal(t, "/docs/glossary#term-"+entry.Slug, got.Href)
+	}
+}
+
+func TestTermTipPartialRendersAndEscapes(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	for _, slug := range []string{
+		"ev",
+		"vig",
+		"fair-odds",
+		"implied-prob",
+		"key-numbers",
+		"sgp-tax",
+		"xyds",
+		"epa",
+		"wopr",
+		"cpoe",
+	} {
+		tip := termTip(slug, "", "/build")
+		raw, err := renderer.RenderPartial("term-tip", tip)
+		require.NoErrorf(t, err, "render term-tip for %q", slug)
+		body := string(raw)
+
+		assert.Contains(t, body, `data-term-tip="`+slug+`"`)
+		assert.Contains(t, body, "data-term-tip-body")
+		assert.Contains(t, body, `href="/docs/glossary?from=%2Fbuild#term-`+slug+`"`)
+		assert.Contains(t, body, "Full glossary")
+		assert.Contains(t, html.UnescapeString(body), tip.Term)
+	}
+
+	unknownRaw, err := renderer.RenderPartial("term-tip", termTip("missing-slug", "Plain label", "/build"))
+	require.NoError(t, err)
+	unknownBody := string(unknownRaw)
+	assert.Equal(t, "<span>Plain label</span>", strings.TrimSpace(unknownBody))
+	assert.NotContains(t, unknownBody, "<details")
+	assert.NotContains(t, unknownBody, "/docs/glossary")
+
+	_, ok := templateFuncs()["termTip"]
+	assert.True(t, ok, "templateFuncs must expose termTip")
 }

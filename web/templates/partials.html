@@ -18,6 +18,22 @@
 >?</a>
 {{end}}
 
+{{define "term-tip"}}
+{{- if .Href -}}
+<details class="relative inline-block align-baseline" data-term-tip="{{.Slug}}">
+  <summary class="inline cursor-pointer list-none underline decoration-dotted decoration-line-strong underline-offset-2 hover:text-ink [&::-webkit-details-marker]:hidden">{{.Label}}</summary>
+  <div class="absolute left-0 top-full z-40 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface p-2.5 text-left text-xs font-normal normal-case tracking-normal text-ink shadow-lg" data-term-tip-body>
+    <p class="font-semibold text-ink">{{.Term}}</p>
+    <p class="mt-0.5 leading-snug text-ink-muted">{{.Summary}}</p>
+    {{if .Example}}<p class="mt-1 leading-snug italic text-ink-subtle">{{.Example}}</p>{{end}}
+    <a href="{{.Href}}" class="mt-1.5 inline-block font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent">Full glossary &rarr;</a>
+  </div>
+</details>
+{{- else -}}
+<span>{{.Label}}</span>
+{{- end -}}
+{{end}}
+
 {{define "notification-switch"}}
 <form
   class="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5"

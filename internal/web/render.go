@@ -94,6 +94,7 @@ var partialFiles = map[string]string{
 	"research-explore":             partialsFile,
 	"research-bet-preview":         partialsFile,
 	"research-leg-preview":         partialsFile,
+	"term-tip":                     partialsFile,
 	"bet-add-sheet":                partialsFile,
 	"header-bankroll-link":         partialsFile,
 	"bankroll-content":             "templates/bankroll.html",
@@ -203,6 +204,7 @@ func templateFuncs() template.FuncMap {
 		"resultLabel":    resultLabel,
 		"parseSplitLine": parseSplitLine,
 		"pickRowKey":     pickRowKey,
+		"termTip":        termTip,
 	}
 }
 
