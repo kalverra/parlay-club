@@ -295,8 +295,9 @@ missing game still yields a hit chance from its price with no Price tag.
 
 ## Tone
 
-Pills, receipts, and banners read like a sharp friend's heads-up: short, specific, and funny. No row scolds the person,
-and no copy uses "+EV", edge, bankroll, or win-probability language.
+Pills, receipts, and banners read like a sharp friend's heads-up: short, specific, and funny. No row scolds the person.
+Clear "+EV" badges appear only when offered odds beat a real market fair reference by at least 0.5%, paired with
+plain-language explainers instead of lectures; bankroll and win-probability lectures stay out.
 
 ## Related
 

@@ -69,7 +69,7 @@ score starts at 90 and moves on heavy chalk, hold above 5%, key-number hooks, an
 `Good Price` at 88 or higher, `Fair Price` from 85 to 87, and `Rip Off` at 84 or lower. Win probability is not part of
 the score. The tag's facts list the rows that moved it, and a leg with no price or an `OTHER` market gets no tag.
 
-_Avoid:_ edge, +EV, edge score, value grade
+_Avoid:_ edge score, value grade
 
 ## Construction linter
 
@@ -204,3 +204,31 @@ floors, and optional required game) carried in pick-board query params. It surfa
 previews, qualifying combos, and **My wager** prefill without blocking any pick.
 
 _Avoid:_ promo wallet, boost mode, bonus token
+
+## Positive expected value (+EV)
+
+A bet whose payout beats the chance a real market fair reference says it hits (`FairProb * DecimalOdds - 1 >= 0.5%`).
+Only sharp, consensus, or same-book two-way references qualify; one-way estimates never earn a `+EV` badge.
+
+_Avoid:_ free money, guaranteed winner, lock
+
+## Vig (hold)
+
+The sportsbook's built-in fee on a market, measured by how far the implied chances of both sides add up past 100%. Lower
+vig means more of the price goes to the bettor instead of the house.
+
+_Avoid:_ juice tax, book fee
+
+## Fair odds
+
+The American odds that match a leg's de-vigged fair reference probability, showing what the bet would pay with the
+sportsbook's vig removed.
+
+_Avoid:_ true odds, model line
+
+## SGP tax
+
+The extra payout trim sportsbooks charge on correlated same-game parlay legs compared with multiplying their solo odds.
+Even when legs move together, the offered ticket price rarely pays the full unadjusted math.
+
+_Avoid:_ combo fee, correlation penalty

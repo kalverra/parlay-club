@@ -246,7 +246,7 @@ Risk: low (isolated math and static copy fully covered by unit tests and docs li
 - [x] Add `ExpectedValue` and `ComputeEV` to `internal/analyzer` (strictly positive only for `sharp`, `consensus`, and
       `two_way` `FairRef` at `EVPct >= 0.5`, leaving `PriceTag` and `ParlayGrade` unchanged) and wire it onto
       `LegReport` with unit tests.
-- [ ] Amend `GLOSSARY.md` (lift `_Avoid:_ +EV, edge` under **Price tag** and add **Positive expected value (+EV)**,
+- [x] Amend `GLOSSARY.md` (lift `_Avoid:_ +EV, edge` under **Price tag** and add **Positive expected value (+EV)**,
       **Vig (hold)**, **Fair odds**, and **SGP tax**), update the tone note in `AGENTS.md` and
       `docs/concepts/analyzer.md`, and add matching layman's entries to `glossaryEntries` in `internal/web/docs.go`.
 - [ ] Add the reusable `term-tip` template helper and partial (reading directly from `glossaryEntries` with a link to
