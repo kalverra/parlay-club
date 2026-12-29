@@ -1352,6 +1352,7 @@ func TestSlipPanelRendersLegLogosAndPortraits(t *testing.T) {
 			ESPNTeamID:  "2",
 			FullName:    "Josh Allen",
 			Position:    "QB",
+			Jersey:      "17",
 			HeadshotURL: "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png",
 			UpdatedAt:   time.Now().UTC(),
 		},
@@ -1361,6 +1362,7 @@ func TestSlipPanelRendersLegLogosAndPortraits(t *testing.T) {
 			ESPNTeamID:  "15",
 			FullName:    "Tua Tagovailoa",
 			Position:    "QB",
+			Jersey:      "1",
 			HeadshotURL: "",
 			UpdatedAt:   time.Now().UTC(),
 		},
@@ -1466,10 +1468,18 @@ func TestSlipPanelRendersLegLogosAndPortraits(t *testing.T) {
 
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png"`)
 	assert.Contains(t, body, `>JA</span>`)
+	assert.Contains(t, body, `data-player-jersey>#17</span>`)
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/teamlogos/nfl/500/mia.png"`)
+	assert.Contains(t, body, `data-player-jersey>#1</span>`)
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/teamlogos/nfl/500/buf.png"`)
 	assert.Contains(t, body, `>RP</span>`)
 	assert.Contains(t, body, "Custom Backyard Prop")
+	// Rookie Player has empty jersey and must not render a jersey badge.
+	rookieIdx := strings.Index(body, "Rookie Player")
+	require.Positive(t, rookieIdx)
+	rookieLiStart := strings.LastIndex(body[:rookieIdx], "<li ")
+	require.Positive(t, rookieLiStart)
+	assert.NotContains(t, body[rookieLiStart:rookieIdx], "data-player-jersey")
 	// Custom leg must not render a data-media placeholder next to its selection.
 	customIdx := strings.Index(body, "Custom Backyard Prop")
 	require.Positive(t, customIdx)

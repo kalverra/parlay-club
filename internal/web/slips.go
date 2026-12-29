@@ -516,6 +516,7 @@ type LegView struct {
 	AddURL             string
 	PlayerHeadshot     string
 	PlayerInitials     string
+	PlayerJersey       string
 	TeamLogo           string
 	MatchupAwayLogo    string
 	MatchupHomeLogo    string
@@ -3806,6 +3807,7 @@ func applyLegMedia(view *LegView, leg db.Leg, media legMediaIndex) {
 		view.PlayerInitials = Initials(name)
 		if ok {
 			view.PlayerHeadshot = player.HeadshotURL
+			view.PlayerJersey = player.Jersey
 		}
 		if view.PlayerHeadshot == "" {
 			team := db.StringValue(leg.Team)

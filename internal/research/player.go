@@ -30,6 +30,7 @@ type PlayerReport struct {
 	Name             string
 	Team             string
 	Position         string
+	Jersey           string
 	HeadshotURL      string
 	TeamLogo         string
 	InjuryStatus     string
@@ -98,6 +99,7 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 		Name:         player.FullName,
 		Team:         player.Team,
 		Position:     player.Position,
+		Jersey:       player.Jersey,
 		HeadshotURL:  player.HeadshotURL,
 		InjuryStatus: strings.TrimSpace(player.InjuryStatus),
 	}

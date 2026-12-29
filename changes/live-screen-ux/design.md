@@ -153,7 +153,7 @@ fallback)
 - [x] Decode `jersey` in `internal/ingest/espn/roster.go`, add migration `0047_roster_jersey.sql` (next sequence) for
       `roster_players.jersey`, update `internal/db/players.go` and `internal/refresh/` roster sync to persist it, and
       add ingest/store tests; update `docs/reference/schema.md` and `docs/reference/data-sources.md`.
-- [ ] Expose `PlayerJersey` in `internal/web` leg media and render `#NN` beneath player portraits/names on `/live`, slip
+- [x] Expose `PlayerJersey` in `internal/web` leg media and render `#NN` beneath player portraits/names on `/live`, slip
       hubs, and player research (`web/templates/partials.html`), with template tests verifying display when present and
       clean omission when empty.
 

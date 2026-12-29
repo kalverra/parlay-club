@@ -422,6 +422,7 @@ type PlayerResearchView struct {
 	Name             string
 	Team             string
 	Position         string
+	Jersey           string
 	HeadshotURL      string
 	Initials         string
 	TeamLogo         string
@@ -2096,6 +2097,7 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		Name:             r.Name,
 		Team:             r.Team,
 		Position:         r.Position,
+		Jersey:           r.Jersey,
 		HeadshotURL:      r.HeadshotURL,
 		Initials:         Initials(r.Name),
 		TeamLogo:         r.TeamLogo,

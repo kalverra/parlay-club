@@ -704,6 +704,7 @@ func TestResearchGameRendersLogosAndPortraits(t *testing.T) {
 			ESPNTeamID:  "2",
 			FullName:    "Josh Allen",
 			Position:    "QB",
+			Jersey:      "17",
 			HeadshotURL: "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png",
 			UpdatedAt:   now,
 		},
@@ -775,6 +776,7 @@ func TestResearchPlayerRendersPortraitAndTeamLogo(t *testing.T) {
 			ESPNTeamID:  "2",
 			FullName:    "Josh Allen",
 			Position:    "QB",
+			Jersey:      "17",
 			HeadshotURL: "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png",
 			UpdatedAt:   now,
 		},
@@ -799,6 +801,7 @@ func TestResearchPlayerRendersPortraitAndTeamLogo(t *testing.T) {
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png"`)
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/teamlogos/nfl/500/buf.png"`)
 	assert.Contains(t, body, `>JA</span>`)
+	assert.Contains(t, body, `data-player-jersey>#17</span>`)
 
 	reqNoImg := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/players/4361579", nil)
 	recNoImg := httptest.NewRecorder()
@@ -808,6 +811,7 @@ func TestResearchPlayerRendersPortraitAndTeamLogo(t *testing.T) {
 	assert.Contains(t, bodyNoImg, `src="https://a.espncdn.com/i/teamlogos/nfl/500/mia.png"`)
 	assert.Contains(t, bodyNoImg, `>DA</span>`)
 	assert.NotContains(t, bodyNoImg, `src=""`)
+	assert.NotContains(t, bodyNoImg, `data-player-jersey`)
 }
 
 func TestResearchPlayerSurfacesNFLverseMetricsAndHTMX(t *testing.T) {

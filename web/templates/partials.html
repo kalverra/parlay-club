@@ -1058,11 +1058,18 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
-                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- if .PlayerJersey -}}
+                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                      </span>
+                    {{- else -}}
+                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- end -}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -1308,11 +1315,18 @@
               <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-3.5 py-2.5 sm:px-4">
                 <div class="flex min-w-0 items-start gap-2.5">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
-                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- if .PlayerJersey -}}
+                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                      </span>
+                    {{- else -}}
+                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- end -}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -1528,11 +1542,18 @@
             <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-4 py-2.5">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{- if .PlayerHeadshot -}}
-                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if .TeamLogo -}}
-                  {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                  {{- if .PlayerJersey -}}
+                    <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                      <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                    </span>
+                  {{- else -}}
+                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                  {{- end -}}
                 {{- else if .PlayerInitials -}}
-                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                   {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                 {{- end -}}
@@ -1812,11 +1833,18 @@
                   <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-3.5 py-2.5 sm:px-4">
                     <div class="flex min-w-0 flex-1 items-start gap-2.5">
                       {{- if .PlayerHeadshot -}}
-                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                       {{- else if .TeamLogo -}}
-                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                        {{- if .PlayerJersey -}}
+                          <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                            <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                          </span>
+                        {{- else -}}
+                          {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                        {{- end -}}
                       {{- else if .PlayerInitials -}}
-                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                       {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                         {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                       {{- end -}}
@@ -2134,11 +2162,18 @@
               <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-3.5 py-2.5 sm:px-4">
                 <div class="flex min-w-0 flex-1 items-start gap-2.5">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
-                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- if .PlayerJersey -}}
+                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                      </span>
+                    {{- else -}}
+                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- end -}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -3744,7 +3779,7 @@
     <!-- Header -->
     <div class="flex items-start justify-between gap-3">
       <div class="flex min-w-0 items-center gap-3">
-        {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-12 w-12" "TextSize" "text-sm")}}
+        {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Jersey" .Jersey "Size" "h-12 w-12" "TextSize" "text-sm")}}
         <div class="min-w-0">
           <h2 class="truncate text-lg font-semibold text-ink">{{.Name}}</h2>
           <p class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
@@ -6305,11 +6340,18 @@
                         <li class="px-3 py-2"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
                           <div class="flex min-w-0 items-start gap-2">
                             {{- if .PlayerHeadshot -}}
-                              {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                              {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                             {{- else if .TeamLogo -}}
-                              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                              {{- if .PlayerJersey -}}
+                                <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                                  {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                                  <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                                </span>
+                              {{- else -}}
+                                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                              {{- end -}}
                             {{- else if .PlayerInitials -}}
-                              {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                              {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                             {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                               {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
                             {{- end -}}
@@ -6374,11 +6416,18 @@
                   <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
                     <div class="flex min-w-0 items-start gap-2">
                       {{- if .PlayerHeadshot -}}
-                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                       {{- else if .TeamLogo -}}
-                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                        {{- if .PlayerJersey -}}
+                          <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                            <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                          </span>
+                        {{- else -}}
+                          {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
+                        {{- end -}}
                       {{- else if .PlayerInitials -}}
-                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                       {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                         {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
                       {{- end -}}
@@ -6553,11 +6602,18 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if .TeamLogo -}}
-                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- if .PlayerJersey -}}
+                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                      </span>
+                    {{- else -}}
+                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                    {{- end -}}
                   {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                   {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                     {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                   {{- end -}}
@@ -6740,11 +6796,18 @@
             <li class="ui-ticket-row flex items-start justify-between gap-3 px-4 py-2.5" data-share-leg="{{.ID}}">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{- if .PlayerHeadshot -}}
-                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if .TeamLogo -}}
-                  {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                  {{- if .PlayerJersey -}}
+                    <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                      <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                    </span>
+                  {{- else -}}
+                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                  {{- end -}}
                 {{- else if .PlayerInitials -}}
-                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                 {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                   {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                 {{- end -}}
@@ -7377,11 +7440,18 @@
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
-                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if .TeamLogo -}}
-                            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                            {{- if .PlayerJersey -}}
+                              <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                                <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                              </span>
+                            {{- else -}}
+                              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                            {{- end -}}
                           {{- else if .PlayerInitials -}}
-                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                             {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                           {{- end -}}
@@ -7426,11 +7496,18 @@
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
-                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if .TeamLogo -}}
-                            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                            {{- if .PlayerJersey -}}
+                              <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
+                                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                                <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
+                              </span>
+                            {{- else -}}
+                              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
+                            {{- end -}}
                           {{- else if .PlayerInitials -}}
-                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
                           {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
                             {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
                           {{- end -}}

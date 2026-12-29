@@ -662,3 +662,87 @@ func TestLivePageMatchesSlipPageFairReference(t *testing.T) {
 	assert.Contains(t, body(fmt.Sprintf("/slips/%d", slip.ID)), "Before 50%")
 	assert.Contains(t, body("/live"), "Before 50%")
 }
+
+func TestLivePageRendersPlayerJersey(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+	group, err := env.store.Create(ctx, env.user.ID, "Jersey Crew")
+	require.NoError(t, err)
+	env.group = &group
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+	game := seedLiveGame(
+		t, env.store, week.ID, "jersey-1", "MIA", "BUF", db.GameLive, now.Add(-time.Hour), 14, 21, "Q3 8:00", "",
+	)
+	require.NoError(t, env.store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{
+			AthleteID:   "3918298",
+			Team:        "BUF",
+			ESPNTeamID:  "2",
+			FullName:    "Josh Allen",
+			Position:    "QB",
+			Jersey:      "17",
+			HeadshotURL: "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png",
+			UpdatedAt:   now,
+		},
+		{
+			AthleteID:   "4241479",
+			Team:        "MIA",
+			ESPNTeamID:  "15",
+			FullName:    "Tua Tagovailoa",
+			Position:    "QB",
+			Jersey:      "",
+			HeadshotURL: "",
+			UpdatedAt:   now,
+		},
+	}))
+	slip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Jersey Ticket", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     env.user.ID,
+		GameID:     &game.ID,
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		PlayerID:   new("3918298"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     env.user.ID,
+		GameID:     &game.ID,
+		MarketType: "PASS_YDS",
+		Selection:  "Tua Tagovailoa Over 225.5",
+		Team:       new("MIA"),
+		PlayerName: new("Tua Tagovailoa"),
+		PlayerID:   new("4241479"),
+		Side:       new("OVER"),
+		Line:       new(225.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
+
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	assert.Contains(t, body, `data-player-jersey>#17</span>`)
+	tuaIdx := strings.Index(body, "Tua Tagovailoa Over 225.5")
+	require.Positive(t, tuaIdx)
+	tuaLiStart := strings.LastIndex(body[:tuaIdx], "<li ")
+	require.Positive(t, tuaLiStart)
+	assert.NotContains(t, body[tuaLiStart:tuaIdx], "data-player-jersey")
+}
