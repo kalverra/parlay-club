@@ -44,6 +44,8 @@ type PlayerReport struct {
 	L5Total          int
 	SeasonHits       int
 	SeasonTotal      int
+	OwnLineHits      int
+	OwnLineTotal     int
 	L5Min            *float64
 	L5Max            *float64
 	PlayerChart      BarChart

@@ -61,6 +61,8 @@ type HitBar struct {
 	PosDef        *DefRank
 	Weather       string
 	Line          *float64
+	LinePct       int
+	BeatOwnLine   *bool
 }
 
 type barGameContext struct {
@@ -156,6 +158,15 @@ func buildPlayerChart(
 	}
 
 	report.PlayerChart = buildBarChart(rawBars, comparisonLine)
+	for _, bar := range report.PlayerChart.Bars {
+		if bar.BeatOwnLine == nil {
+			continue
+		}
+		report.OwnLineTotal++
+		if *bar.BeatOwnLine {
+			report.OwnLineHits++
+		}
+	}
 }
 
 func buildOppDefenseChart(
@@ -197,6 +208,7 @@ func (s *Service) loadPlayerChartContext(
 	l5Len := min(5, len(games))
 	resolvedGames, resolvedIDs := s.resolvePlayerChartGames(ctx, report.Team, entries, l5Len)
 	oddsByGame := s.loadChartOddsByGame(ctx, resolvedIDs, activeMarket)
+	historicalByGame := s.loadChartHistoricalLinesByGame(ctx, resolvedIDs, activeMarket)
 	names := []string{report.Name}
 	if extra, err := s.store.PlayerOddsNames(ctx, report.AthleteID); err == nil {
 		names = append(names, extra...)
@@ -209,7 +221,14 @@ func (s *Service) loadPlayerChartContext(
 			continue
 		}
 		contexts[i].Weather = formatGameWeather(*g)
-		if line, ok := resolvePlayerGameLine(oddsByGame[g.ID], names, normName, report.Team, homeBook); ok {
+		if line, ok := resolveChartPlayerGameLine(
+			oddsByGame[g.ID],
+			historicalByGame[g.ID],
+			names,
+			normName,
+			report.Team,
+			homeBook,
+		); ok {
 			v := line
 			contexts[i].Line = &v
 		}
@@ -367,6 +386,7 @@ func (s *Service) loadOppDefenseChartContext(
 	}
 
 	oddsByGame := s.loadChartOddsByGame(ctx, resolvedIDs, activeMarket)
+	historicalByGame := s.loadChartHistoricalLinesByGame(ctx, resolvedIDs, activeMarket)
 
 	contexts := make([]barGameContext, len(oppGames))
 	for i, g := range resolvedGames {
@@ -375,8 +395,9 @@ func (s *Service) loadOppDefenseChartContext(
 		}
 		contexts[i].Weather = formatGameWeather(*g)
 		og := oppGames[i]
-		if line, ok := resolvePlayerGameLine(
+		if line, ok := resolveChartPlayerGameLine(
 			oddsByGame[g.ID],
+			historicalByGame[g.ID],
 			[]string{og.PlayerName},
 			db.NormalizePlayerName(og.PlayerName),
 			og.Team,
@@ -408,6 +429,25 @@ func (s *Service) loadChartOddsByGame(
 	return byGame
 }
 
+func (s *Service) loadChartHistoricalLinesByGame(
+	ctx context.Context,
+	gameIDs []string,
+	activeMarket string,
+) map[string][]db.HistoricalLine {
+	if activeMarket == "" || len(gameIDs) == 0 {
+		return nil
+	}
+	rows, err := s.store.HistoricalLinesForGamesMarket(ctx, gameIDs, activeMarket)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	byGame := make(map[string][]db.HistoricalLine, len(gameIDs))
+	for _, r := range rows {
+		byGame[r.GameID] = append(byGame[r.GameID], r)
+	}
+	return byGame
+}
+
 func groupGamesByWeek(games []db.Game) map[int64][]db.Game {
 	byWeek := make(map[int64][]db.Game, len(games))
 	for _, g := range games {
@@ -428,6 +468,45 @@ func resolveGameByWeekTeams(gamesByWeek map[int64][]db.Game, weekID int64, teamA
 		}
 	}
 	return db.Game{}, false
+}
+
+func resolveChartPlayerGameLine(
+	oddsRows []db.Odds,
+	historicalRows []db.HistoricalLine,
+	names []string,
+	normName, team, homeBook string,
+) (float64, bool) {
+	if line, ok := resolvePlayerGameLine(oddsRows, names, normName, team, homeBook); ok {
+		return line, true
+	}
+	return resolveHistoricalPlayerGameLine(historicalRows, names, normName, team, homeBook)
+}
+
+func resolveHistoricalPlayerGameLine(
+	rows []db.HistoricalLine,
+	names []string,
+	normName, team, homeBook string,
+) (float64, bool) {
+	var fallback *db.HistoricalLine
+	for i := range rows {
+		r := &rows[i]
+		if team != "" && r.Team != "" && !strings.EqualFold(r.Team, team) {
+			continue
+		}
+		if !matchesPlayerCandidate(r.PlayerName, names, normName) {
+			continue
+		}
+		if team != "" && strings.EqualFold(r.Team, team) {
+			return r.PreferredLine(homeBook)
+		}
+		if fallback == nil {
+			fallback = r
+		}
+	}
+	if fallback != nil {
+		return fallback.PreferredLine(homeBook)
+	}
+	return 0, false
 }
 
 func resolvePlayerGameLine(
@@ -499,6 +578,9 @@ func buildBarChart(bars []HitBar, comparisonLine *float64) BarChart {
 		if b.Value > maxVal {
 			maxVal = b.Value
 		}
+		if b.Line != nil && *b.Line > maxVal {
+			maxVal = *b.Line
+		}
 	}
 	if comparisonLine != nil && *comparisonLine > maxVal {
 		maxVal = *comparisonLine
@@ -511,6 +593,15 @@ func buildBarChart(bars []HitBar, comparisonLine *float64) BarChart {
 	for i, bar := range bars {
 		pct := int(math.Round((bar.Value / maxVal) * 100))
 		bar.HeightPct = max(0, min(100, pct))
+		if bar.Line != nil {
+			linePct := int(math.Round((*bar.Line / maxVal) * 100))
+			bar.LinePct = max(0, min(100, linePct))
+			beat := bar.Value > *bar.Line
+			bar.BeatOwnLine = &beat
+		} else {
+			bar.LinePct = 0
+			bar.BeatOwnLine = nil
+		}
 
 		if comparisonLine != nil {
 			switch {

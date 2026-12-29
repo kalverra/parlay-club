@@ -172,7 +172,7 @@ primary closing lines)
       lines (`is_alt = 0`) inside `Store.PruneSettledWeeks` (`internal/db/games.go`) before deleting settled `odds`, add
       `HistoricalLinesForGamesMarket` in `internal/db/historical_lines.go` (plus best-effort archive backfill helper),
       and add store tests; update `docs/reference/schema.md`.
-- [ ] Update `internal/research/charts.go` to fall back to `HistoricalLinesForGamesMarket` for settled games, compute
+- [x] Update `internal/research/charts.go` to fall back to `HistoricalLinesForGamesMarket` for settled games, compute
       per-bar `LinePct` and `BeatOwnLine` plus `OwnLineHits`/`OwnLineTotal` on `PlayerReport`, and add unit tests
       covering mixed current/historical games and missing lines.
 

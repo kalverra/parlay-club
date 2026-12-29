@@ -209,3 +209,183 @@ func TestLastFiveChartWeatherAndHistoricalLines(t *testing.T) {
 
 	_ = w10
 }
+
+func TestPlayerChartFallsBackToHistoricalLines(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 13, 0, 0, 0, time.UTC)
+
+	w7, err := store.UpsertWeek(ctx, 2026, 2, 7)
+	require.NoError(t, err)
+	w8, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+	w9, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+	w10, err := store.UpsertWeek(ctx, 2026, 2, 10)
+	require.NoError(t, err)
+	w11, err := store.UpsertWeek(ctx, 2026, 2, 11)
+	require.NoError(t, err)
+
+	// g7 and g8 are settled games with no odds (missing lines).
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g7", WeekID: w7.ID, HomeTeam: "CIN", AwayTeam: "CLE",
+		Kickoff: now.Add(-28 * 24 * time.Hour), Status: db.GameFinal,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g8", WeekID: w8.ID, HomeTeam: "PHI", AwayTeam: "CIN",
+		Kickoff: now.Add(-21 * 24 * time.Hour), Status: db.GameFinal,
+	})
+	require.NoError(t, err)
+	// g9 is settled, so pruning moves its raw odds into historical_lines.
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g9", WeekID: w9.ID, HomeTeam: "CIN", AwayTeam: "LV",
+		Kickoff: now.Add(-14 * 24 * time.Hour), Status: db.GameFinal,
+	})
+	require.NoError(t, err)
+	// g10 is in a week that is not fully settled, so its raw odds survive.
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g10", WeekID: w10.ID, HomeTeam: "CIN", AwayTeam: "BAL",
+		Kickoff: now.Add(-7 * 24 * time.Hour), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g11", WeekID: w11.ID, HomeTeam: "KC", AwayTeam: "BUF",
+		Kickoff: now.Add(2 * time.Hour), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	fetched := now.Add(-2 * time.Hour)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: "g9", Book: "draftkings", MarketType: "PASS_YDS",
+			Team: "CIN", PlayerName: "Joe Burrow", Side: "OVER",
+			Line: new(238.5), Price: -110, FetchedAt: fetched,
+		},
+		{
+			GameID: "g9", Book: "fanduel", MarketType: "PASS_YDS",
+			Team: "CIN", PlayerName: "Joe Burrow", Side: "OVER",
+			Line: new(246.5), Price: -110, FetchedAt: fetched,
+		},
+		{
+			GameID: "g10", Book: "draftkings", MarketType: "PASS_YDS",
+			Team: "CIN", PlayerName: "Joe Burrow", Side: "OVER",
+			Line: new(248.5), Price: -110, FetchedAt: fetched,
+		},
+		{
+			GameID: "g10", Book: "fanduel", MarketType: "PASS_YDS",
+			Team: "CIN", PlayerName: "Joe Burrow", Side: "OVER",
+			Line: new(256.5), Price: -110, FetchedAt: fetched,
+		},
+	})
+	require.NoError(t, err)
+
+	changed, err := store.PruneSettledWeeks(ctx, w11.ID)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	prunedOdds, err := store.OddsForGame(ctx, "g9")
+	require.NoError(t, err)
+	assert.Empty(t, prunedOdds, "settled odds are deleted after snapshotting")
+	currentOdds, err := store.OddsForGame(ctx, "g10")
+	require.NoError(t, err)
+	assert.NotEmpty(t, currentOdds, "unsettled odds remain for current-game lookup")
+
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{
+			AthleteID: "3915511",
+			Team:      "CIN",
+			FullName:  "Joe Burrow",
+			Position:  "QB",
+			UpdatedAt: now,
+		},
+	}))
+
+	// Most recent first in the game log; chronological bars are g7, g8, g9, g10.
+	statsJSON := `{"PASS_YDS":[240,260,200,180]}`
+	gamesJSON := `[
+		{"eventId":"g10","week":10,"opponent":"BAL","atVs":"vs"},
+		{"eventId":"g9","week":9,"opponent":"LV","atVs":"vs"},
+		{"eventId":"g8","week":8,"opponent":"PHI","atVs":"@"},
+		{"eventId":"g7","week":7,"opponent":"CLE","atVs":"vs"}
+	]`
+	require.NoError(t, store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
+		AthleteID:   "3915511",
+		GamesPlayed: 4,
+		StatsJSON:   statsJSON,
+		GamesJSON:   gamesJSON,
+		UpdatedAt:   now,
+	}))
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+
+	// Without a home book, g9 uses the historical consensus (242.5) and g10
+	// uses the median of its current raw odds (252.5). Comparison line 250.5.
+	report, err := svc.LoadPlayer(ctx, research.PlayerRequest{
+		AthleteID: "3915511",
+		Market:    "PASS_YDS",
+		Line:      new(250.5),
+	})
+	require.NoError(t, err)
+	require.Len(t, report.PlayerChart.Bars, 4)
+	assert.Equal(t, 96, report.PlayerChart.LinePct)
+	assert.Equal(t, 1, report.OwnLineHits)
+	assert.Equal(t, 2, report.OwnLineTotal)
+
+	// Chronological order: g7, g8, g9, g10. maxVal = 260.
+	// Missing-line bars carry no tick and no BeatOwnLine result.
+	assert.Nil(t, report.PlayerChart.Bars[0].Line)
+	assert.Nil(t, report.PlayerChart.Bars[0].BeatOwnLine)
+	assert.Equal(t, 0, report.PlayerChart.Bars[0].LinePct)
+	assert.Equal(t, 69, report.PlayerChart.Bars[0].HeightPct)
+	assert.Nil(t, report.PlayerChart.Bars[1].Line)
+	assert.Nil(t, report.PlayerChart.Bars[1].BeatOwnLine)
+	assert.Equal(t, 0, report.PlayerChart.Bars[1].LinePct)
+	assert.Equal(t, 77, report.PlayerChart.Bars[1].HeightPct)
+
+	require.NotNil(t, report.PlayerChart.Bars[2].Line)
+	assert.InDelta(t, 242.5, *report.PlayerChart.Bars[2].Line, 0.001)
+	assert.Equal(t, 93, report.PlayerChart.Bars[2].LinePct)
+	require.NotNil(t, report.PlayerChart.Bars[2].BeatOwnLine)
+	assert.True(t, *report.PlayerChart.Bars[2].BeatOwnLine)
+	require.NotNil(t, report.PlayerChart.Bars[3].Line)
+	assert.InDelta(t, 252.5, *report.PlayerChart.Bars[3].Line, 0.001)
+	assert.Equal(t, 97, report.PlayerChart.Bars[3].LinePct)
+	require.NotNil(t, report.PlayerChart.Bars[3].BeatOwnLine)
+	assert.False(t, *report.PlayerChart.Bars[3].BeatOwnLine)
+
+	// With a home book, both historical and current lookups use that book.
+	reportDK, err := svc.LoadPlayer(ctx, research.PlayerRequest{
+		AthleteID: "3915511",
+		Market:    "PASS_YDS",
+		Line:      new(250.5),
+		HomeBook:  "draftkings",
+	})
+	require.NoError(t, err)
+	require.Len(t, reportDK.PlayerChart.Bars, 4)
+	require.NotNil(t, reportDK.PlayerChart.Bars[2].Line)
+	assert.InDelta(t, 238.5, *reportDK.PlayerChart.Bars[2].Line, 0.001)
+	assert.Equal(t, 92, reportDK.PlayerChart.Bars[2].LinePct)
+	require.NotNil(t, reportDK.PlayerChart.Bars[3].Line)
+	assert.InDelta(t, 248.5, *reportDK.PlayerChart.Bars[3].Line, 0.001)
+	assert.Equal(t, 96, reportDK.PlayerChart.Bars[3].LinePct)
+
+	reportFD, err := svc.LoadPlayer(ctx, research.PlayerRequest{
+		AthleteID: "3915511",
+		Market:    "PASS_YDS",
+		Line:      new(250.5),
+		HomeBook:  "fanduel",
+	})
+	require.NoError(t, err)
+	require.Len(t, reportFD.PlayerChart.Bars, 4)
+	require.NotNil(t, reportFD.PlayerChart.Bars[2].Line)
+	assert.InDelta(t, 246.5, *reportFD.PlayerChart.Bars[2].Line, 0.001)
+	assert.Equal(t, 95, reportFD.PlayerChart.Bars[2].LinePct)
+	require.NotNil(t, reportFD.PlayerChart.Bars[3].Line)
+	assert.InDelta(t, 256.5, *reportFD.PlayerChart.Bars[3].Line, 0.001)
+	assert.Equal(t, 99, reportFD.PlayerChart.Bars[3].LinePct)
+	assert.Equal(t, 1, reportFD.OwnLineHits)
+	assert.Equal(t, 2, reportFD.OwnLineTotal)
+}
