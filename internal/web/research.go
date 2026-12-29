@@ -78,7 +78,7 @@ func normalizeBuildView(raw string) BuildView {
 	case string(BuildViewExplore):
 		return BuildViewExplore
 	default:
-		return BuildViewExplore
+		return BuildViewFits
 	}
 }
 
@@ -125,6 +125,7 @@ type ResearchExploreView struct {
 	// explorer partial renders them out of band when OOB is set so a search or
 	// chip change replaces an already-open sheet instead of leaving it on the
 	// old target.
+	BestFits       *BestFitsView
 	GameResearch   *GameResearchView
 	PlayerResearch *PlayerResearchView
 	OOB            bool
@@ -386,15 +387,18 @@ type TeamEPAContextView struct {
 // SlipID keeps the active target slip pinned across HTMX swaps; GameID and
 // PlayerID target the slate; the rest are the open-browse chips.
 type researchQuery struct {
-	View     BuildView
-	SlipID   int64
-	Q        string
-	GameID   string
-	PlayerID string
-	Category board.Category
-	Grade    string
-	Sort     board.ExploreSort
-	Limit    int
+	View       BuildView
+	SlipID     int64
+	FitFilter  research.BestFitsFilter
+	RiskMode   board.RiskMode
+	TargetLegs int
+	Q          string
+	GameID     string
+	PlayerID   string
+	Category   board.Category
+	Grade      string
+	Sort       board.ExploreSort
+	Limit      int
 }
 
 // ResearchGameOption is one game in the selector.
@@ -1508,15 +1512,18 @@ func parseResearchQuery(r *http.Request) researchQuery {
 		return ""
 	}
 	q := researchQuery{
-		View:     normalizeBuildView(value("view")),
-		SlipID:   parsePositiveInt64(value("slip_id")),
-		Q:        strings.TrimSpace(value("q")),
-		GameID:   strings.TrimSpace(value("game_id")),
-		PlayerID: strings.TrimSpace(value("player_id")),
-		Category: board.Category(strings.TrimSpace(value("cat"))),
-		Grade:    normalizeResearchGrade(value("grade")),
-		Sort:     board.ExploreSort(strings.TrimSpace(value("sort"))),
-		Limit:    intFromString(value("limit")),
+		View:       normalizeBuildView(value("view")),
+		SlipID:     parsePositiveInt64(value("slip_id")),
+		FitFilter:  research.ParseBestFitsFilter(value("fit")),
+		RiskMode:   board.ParseRiskMode(value("risk")),
+		TargetLegs: parseBuildTargetLegs(value("legs")),
+		Q:          strings.TrimSpace(value("q")),
+		GameID:     strings.TrimSpace(value("game_id")),
+		PlayerID:   strings.TrimSpace(value("player_id")),
+		Category:   board.Category(strings.TrimSpace(value("cat"))),
+		Grade:      normalizeResearchGrade(value("grade")),
+		Sort:       board.ExploreSort(strings.TrimSpace(value("sort"))),
+		Limit:      intFromString(value("limit")),
 	}
 	if !slices.Contains(board.Categories, q.Category) {
 		q.Category = ""
@@ -1553,11 +1560,20 @@ func researchPriceTags(value string) []analyzer.PriceTag {
 // page; every filter that is set rides along.
 func researchURL(path string, q researchQuery) string {
 	values := url.Values{}
-	if q.View != "" && q.View != BuildViewExplore {
+	if q.View != "" && q.View != BuildViewFits {
 		values.Set("view", string(q.View))
 	}
 	if q.SlipID > 0 {
 		values.Set("slip_id", strconv.FormatInt(q.SlipID, 10))
+	}
+	if q.FitFilter != "" && q.FitFilter != research.BestFitsFilterAll {
+		values.Set("fit", string(q.FitFilter))
+	}
+	if q.RiskMode != "" && q.RiskMode != board.RiskBalanced {
+		values.Set("risk", string(q.RiskMode))
+	}
+	if q.TargetLegs >= minAutoFinishLegs && q.TargetLegs <= maxAutoFinishLegs {
+		values.Set("legs", strconv.Itoa(q.TargetLegs))
 	}
 	if q.Q != "" {
 		values.Set("q", q.Q)
@@ -1604,7 +1620,7 @@ func queryFromExplore(view ResearchExploreView) researchQuery {
 	if limit <= board.DefaultExploreLimit {
 		limit = 0
 	}
-	return researchQuery{
+	q := researchQuery{
 		View:     normalizeBuildView(view.View),
 		SlipID:   view.SlipID,
 		Q:        view.Search,
@@ -1615,6 +1631,12 @@ func queryFromExplore(view ResearchExploreView) researchQuery {
 		Sort:     board.ExploreSort(view.Sort),
 		Limit:    limit,
 	}
+	if view.BestFits != nil {
+		q.FitFilter = research.ParseBestFitsFilter(view.BestFits.Filter)
+		q.RiskMode = board.ParseRiskMode(view.BestFits.RiskMode)
+		q.TargetLegs = view.BestFits.TargetLegs
+	}
+	return q
 }
 
 // buildExplore loads one week of cached games, odds, and roster, scores the
@@ -1737,6 +1759,21 @@ func (h *researchHandlers) buildExploreWithSlip(
 	view.AllStarted = !view.NoGames && board.StartedCount(games, now) == len(games)
 	view.NoLines = !view.NoGames && !view.AllStarted && len(rows) == 0
 	view.Empty = len(result.Rows) == 0 && !view.NoGames && !view.NoLines && !view.AllStarted
+
+	if view.View == string(BuildViewFits) {
+		view.BestFits = buildBestFitsView(
+			q,
+			games,
+			rows,
+			boardGames,
+			boardStats,
+			activeSlip,
+			now,
+			view.NoGames,
+			view.NoLines,
+			view.AllStarted,
+		)
+	}
 
 	if result.HasMore {
 		next := queryFromExplore(view)

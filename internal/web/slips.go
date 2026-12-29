@@ -1891,6 +1891,17 @@ func (h *slipHandlers) addLegsBatch(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Hx-Trigger", "tray-updated, board-updated, slip-updated")
 		h.renderPartial(w, "pick-dock", dock)
 		return
+	case "build":
+		group, _ := h.deps.GroupFrom(r.Context())
+		oob := parseBoolFormValue(r.PostForm.Get("oob")) || r.PostForm.Get("oob") == ""
+		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, slip, user, group, oob)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
+		h.renderPartial(w, "build-workbench", wb)
+		return
 	}
 	w.Header().Set("Hx-Trigger", "slip-updated")
 	h.renderPanel(w, r, slip)

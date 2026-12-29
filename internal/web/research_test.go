@@ -101,8 +101,8 @@ func TestResearchPage(t *testing.T) {
 		},
 	}))
 
-	// 1. GET /research with no query params renders selectors and placeholder
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil)
+	// 1. GET /research?view=explore renders Explore selectors and placeholder
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research?view=explore", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -1604,7 +1604,7 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	refresher := &researchTestRefresher{}
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
 
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research?view=explore", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -1616,9 +1616,9 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, "Good Price")
 	assert.Contains(t, body, "Fair Price")
 	assert.Contains(t, body, "Rip Off")
-	assert.Contains(t, body, "/research?grade=good")
-	assert.Contains(t, body, "/research?grade=fair")
-	assert.Contains(t, body, "/research?grade=rip_off")
+	assert.Contains(t, body, "grade=good")
+	assert.Contains(t, body, "grade=fair")
+	assert.Contains(t, body, "grade=rip_off")
 	assert.Contains(t, body, "3 bets match")
 	assert.Contains(t, body, "MIA @ BUF")
 	assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
@@ -1686,14 +1686,14 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	// Passing only, sorted by odds. The partial swaps in place and pushes the
 	// matching full-page URL.
 	req := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/explore?cat=passing&sort=odds", nil,
+		t.Context(), http.MethodGet, "/research/explore?view=explore&cat=passing&sort=odds", nil,
 	)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(
 		t,
-		fmt.Sprintf("/research?cat=passing&slip_id=%d&sort=odds", fixture.slip.ID),
+		fmt.Sprintf("/research?cat=passing&slip_id=%d&sort=odds&view=explore", fixture.slip.ID),
 		rec.Header().Get("Hx-Push-Url"),
 	)
 
@@ -1705,7 +1705,7 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 
 	// Odds sort puts the shorter price first.
 	reqOdds := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/explore?q=allen&sort=odds", nil,
+		t.Context(), http.MethodGet, "/research/explore?view=explore&q=allen&sort=odds", nil,
 	)
 	recOdds := httptest.NewRecorder()
 	handler.ServeHTTP(recOdds, reqOdds)
@@ -1719,7 +1719,7 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 
 	// A search with no match gets a friendly empty state.
 	reqEmpty := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/explore?q=nobody", nil,
+		t.Context(), http.MethodGet, "/research/explore?view=explore&q=nobody", nil,
 	)
 	recEmpty := httptest.NewRecorder()
 	handler.ServeHTTP(recEmpty, reqEmpty)
@@ -1728,36 +1728,44 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 
 	// Targeting a game through the explorer stays on cached data.
 	reqGame := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/explore?game_id="+game.ID, nil,
+		t.Context(), http.MethodGet, "/research/explore?view=explore&game_id="+game.ID, nil,
 	)
 	recGame := httptest.NewRecorder()
 	handler.ServeHTTP(recGame, reqGame)
 	require.Equal(t, http.StatusOK, recGame.Code)
 	assert.Equal(
 		t,
-		fmt.Sprintf("/research?game_id=%s&slip_id=%d", game.ID, fixture.slip.ID),
+		fmt.Sprintf("/research?game_id=%s&slip_id=%d&view=explore", game.ID, fixture.slip.ID),
 		recGame.Header().Get("Hx-Push-Url"),
 	)
 
 	// Filtering by price-tag slug keeps matching rows and pushes the normalized URL.
 	reqTag := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/explore?grade=good", nil,
+		t.Context(), http.MethodGet, "/research/explore?view=explore&grade=good", nil,
 	)
 	recTag := httptest.NewRecorder()
 	handler.ServeHTTP(recTag, reqTag)
 	require.Equal(t, http.StatusOK, recTag.Code)
-	assert.Equal(t, fmt.Sprintf("/research?grade=good&slip_id=%d", fixture.slip.ID), recTag.Header().Get("Hx-Push-Url"))
+	assert.Equal(
+		t,
+		fmt.Sprintf("/research?grade=good&slip_id=%d&view=explore", fixture.slip.ID),
+		recTag.Header().Get("Hx-Push-Url"),
+	)
 	assert.Contains(t, recTag.Body.String(), `aria-current="true"`)
 
 	// Legacy ?signal= query params are ignored without error and without rendering
 	// a Signals chip bar.
 	reqSignal := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/explore?signal=role_bump", nil,
+		t.Context(), http.MethodGet, "/research/explore?view=explore&signal=role_bump", nil,
 	)
 	recSignal := httptest.NewRecorder()
 	handler.ServeHTTP(recSignal, reqSignal)
 	require.Equal(t, http.StatusOK, recSignal.Code)
-	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d", fixture.slip.ID), recSignal.Header().Get("Hx-Push-Url"))
+	assert.Equal(
+		t,
+		fmt.Sprintf("/research?slip_id=%d&view=explore", fixture.slip.ID),
+		recSignal.Header().Get("Hx-Push-Url"),
+	)
 	signalBody := recSignal.Body.String()
 	assert.Contains(t, signalBody, "Josh Allen Over 265.5 Pass Yds")
 	assert.NotContains(t, signalBody, ">Signals<")
@@ -1879,7 +1887,7 @@ func TestResearchTargetedGameOffersPropsButton(t *testing.T) {
 
 	// A targeted game with lines but no props offers the explicit load button.
 	req := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research?game_id="+game.ID, nil,
+		t.Context(), http.MethodGet, "/research?view=explore&game_id="+game.ID, nil,
 	)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -2641,7 +2649,10 @@ func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
 	dkHandler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})
 
 	exploreDK := httptest.NewRecorder()
-	dkHandler.ServeHTTP(exploreDK, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil))
+	dkHandler.ServeHTTP(
+		exploreDK,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research?view=explore", nil),
+	)
 	require.Equal(t, http.StatusOK, exploreDK.Code)
 	exploreDKBody := exploreDK.Body.String()
 	assert.Contains(t, exploreDKBody, "DK 265.5 (-110) · FD 263.5 (-115)")
@@ -2660,7 +2671,10 @@ func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
 	fdHandler := researchHandlerWithRefresher(t, fixture, fdUser, &researchTestRefresher{})
 
 	exploreFD := httptest.NewRecorder()
-	fdHandler.ServeHTTP(exploreFD, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil))
+	fdHandler.ServeHTTP(
+		exploreFD,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research?view=explore", nil),
+	)
 	require.Equal(t, http.StatusOK, exploreFD.Code)
 	exploreFDBody := exploreFD.Body.String()
 	assert.Contains(t, exploreFDBody, "FD 263.5 (-115) · DK 265.5 (-110)")
@@ -3551,7 +3565,7 @@ func TestResearchExploreRendersSearchAutofillCombobox(t *testing.T) {
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research?view=explore", nil)
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 
@@ -4006,30 +4020,53 @@ func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
 
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
-	// 1. Default page shows 20 cards, Show more links to limit=40, excludes
+	// 1. Default Best Fits page stays under 150 KB and caps initial cards at 15.
+	fitsRec := httptest.NewRecorder()
+	handler.ServeHTTP(fitsRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research", nil))
+	require.Equal(t, http.StatusOK, fitsRec.Code)
+	fitsBody := fitsRec.Body.String()
+	assert.Less(t, len(fitsBody), 150*1024, "Best Fits HTML must stay under 150 KB")
+	assert.Equal(t, 15, strings.Count(fitsBody, `data-best-fit-card`))
+
+	// 2. Explore page shows 20 cards, Show more links to limit=40, excludes
 	// roster-only players, and stays under 150 KB.
 	assert.Equal(t, 20, board.DefaultExploreLimit)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?view=explore", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
 	assert.Less(t, len(body), 150*1024, "Research HTML must stay under 150 KB")
 	assert.Contains(t, body, "60 bets match")
 	assert.Equal(t, 20, strings.Count(body, "Why this line?"))
-	assert.Contains(t, body, fmt.Sprintf(`href="/research?limit=40&amp;slip_id=%d"`, fixture.slip.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?limit=40&amp;slip_id=%d"`, fixture.slip.ID))
+	assert.Contains(t, body, fmt.Sprintf(`href="/research?limit=40&amp;slip_id=%d&amp;view=explore"`, fixture.slip.ID))
+	assert.Contains(
+		t,
+		body,
+		fmt.Sprintf(`hx-get="/research/explore?limit=40&amp;slip_id=%d&amp;view=explore"`, fixture.slip.ID),
+	)
 	assert.Contains(t, body, `value="ath-0000"`)
 	assert.NotContains(t, body, `value="ath-0799"`)
 
-	// 2. Explicit limit query keeps working and advances by 20.
+	// 3. Explicit limit query keeps working and advances by 20.
 	limitRec := httptest.NewRecorder()
-	handler.ServeHTTP(limitRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?limit=25", nil))
+	handler.ServeHTTP(
+		limitRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?view=explore&limit=25", nil),
+	)
 	require.Equal(t, http.StatusOK, limitRec.Code)
 	limitBody := limitRec.Body.String()
 	assert.Equal(t, 25, strings.Count(limitBody, "Why this line?"))
-	assert.Contains(t, limitBody, fmt.Sprintf(`href="/research?limit=45&amp;slip_id=%d"`, fixture.slip.ID))
-	assert.Equal(t, fmt.Sprintf("/research?limit=25&slip_id=%d", fixture.slip.ID), limitRec.Header().Get("Hx-Push-Url"))
+	assert.Contains(
+		t,
+		limitBody,
+		fmt.Sprintf(`href="/research?limit=45&amp;slip_id=%d&amp;view=explore"`, fixture.slip.ID),
+	)
+	assert.Equal(
+		t,
+		fmt.Sprintf("/research?limit=25&slip_id=%d&view=explore", fixture.slip.ID),
+		limitRec.Header().Get("Hx-Push-Url"),
+	)
 
 	// 3. Default limit stays out of HX-Push-Url while active slip_id stays pinned.
 	defaultExploreRec := httptest.NewRecorder()
@@ -4041,7 +4078,7 @@ func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
 	selectedRec := httptest.NewRecorder()
 	handler.ServeHTTP(
 		selectedRec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?player_id=ath-0799", nil),
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?view=explore&player_id=ath-0799", nil),
 	)
 	require.Equal(t, http.StatusOK, selectedRec.Code)
 	selectedBody := selectedRec.Body.String()
@@ -4053,7 +4090,7 @@ func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
 	legacyRec := httptest.NewRecorder()
 	handler.ServeHTTP(
 		legacyRec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?player=Player+0799", nil),
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?view=explore&player=Player+0799", nil),
 	)
 	require.Equal(t, http.StatusOK, legacyRec.Code)
 	assert.Contains(t, legacyRec.Body.String(), `<option value="ath-0799" selected>`)

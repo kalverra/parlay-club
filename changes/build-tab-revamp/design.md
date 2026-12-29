@@ -283,7 +283,7 @@ nflverse data are missing)
       (cross-game first, strict `+EV` first when present, honest low-vig + statistical backing otherwise) and computes
       compact visual proof data (price spectrum, L5 bars vs. line, `FFOpportunity` expected-vs-actual, opponent EPA
       rank, vacated usage, and prefiltered `ReviewSlip` impact delta) with unit and latency tests.
-- [ ] Render the `Best Fits` view in `web/templates` with the **Auto-Finish Slip** strip (`Safe | Balanced | Longshot`,
+- [x] Render the `Best Fits` view in `web/templates` with the **Auto-Finish Slip** strip (`Safe | Balanced | Longshot`,
   `2–6` legs via `board.OptimizeParlays`, one-tap batch add), `+EV Only` / `Stats` / market filter chips, compact
   CSS/SVG visual proof cards, and inline `term-tip` pop-ups, keeping `/research` under the 150 KB HTML cap.
 
