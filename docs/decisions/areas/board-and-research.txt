@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Revamp Research into the Build Slip Builder](../board-and-research/build-tab-revamp.md) (2026-12-29): Turn the Research tab into a visual, slip-aware Build workspace with Best Fits, Game Scripts, and Explore views, strict +EV highlighting, and clickable layman's explainers for betting and stat terms.
 - [Fix pick board prop-tab lag and Cloud Run memory spikes](../board-and-research/pick-board-memory-and-speed.md) (2026-12-29): Fix pick board prop-tab lag and Cloud Run memory spikes
 - [Keep pick board filters in one place](../board-and-research/pick-board-state.md) (2026-12-29): Give pick board state one owner that reads it from a request, writes it into links, and renders it into forms.
 - [Profit boost builder for DK and FD promos](../board-and-research/profit-boost-builder.md) (2026-12-29): Add a lightweight Boost Goal mode on the pick board and optimizer so players can build, validate, and auto-suggest DraftKings or FanDuel profit-boost parlays in one flow.
