@@ -243,6 +243,56 @@ func TestBuildStarterBasesGameScriptStack(t *testing.T) {
 	assertStarterLegsValid(t, bases, nil, games)
 }
 
+func TestBuildStarterBasesLockedGameKeepsOtherSlipLegsInTicket(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "CIN", Away: "BAL"},
+		"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+	}
+	addQuoteWithImplied(games, "g1", "PASS_YDS", "CIN", "Joe Burrow", 245.5, 0.54)
+	addQuoteWithImplied(games, "g1", "REC_YDS", "CIN", "Ja'Marr Chase", 42.5, 0.54)
+	addQuoteWithImplied(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 42.5, 0.54)
+	rows := []board.Row{
+		{
+			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
+			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+		},
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
+			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+		},
+		{
+			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
+			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Worthy 42.5+",
+		},
+	}
+	slipLegs := []analyzer.Leg{{
+		GameID: "g3", Market: "SPREAD", Team: "PHI", Side: "SPREAD", Line: new(-2.5), Odds: -110,
+	}}
+
+	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{
+		MaxBases:     2,
+		LockedGameID: "g1",
+		SlipLegs:     slipLegs,
+	})
+	require.NotEmpty(t, bases, "locked game still builds while other-game slip legs stay in the ticket")
+	for _, base := range bases {
+		require.NotEmpty(t, base.Legs)
+		ownProb := 1.0
+		for _, leg := range base.Legs {
+			assert.Equal(t, "g1", leg.Row.GameID, "locked shelf only suggests the locked game")
+			ownProb *= leg.Report.Hit.Prob
+		}
+		assert.NotEmpty(t, base.CombinedChance.Percent, "ticket chance is carried out of the engine")
+		assert.InDelta(t, base.CombinedProb, base.CombinedChance.Prob, 1e-9)
+		assert.Less(t, base.CombinedChance.Prob, ownProb,
+			"ticket chance includes the visible leg outside the locked game")
+	}
+	assertStarterLegsValid(t, bases, slipLegs, games)
+}
+
 func TestBuildStarterBasesAllDaySweat(t *testing.T) {
 	t.Parallel()
 

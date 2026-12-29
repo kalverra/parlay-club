@@ -2,10 +2,12 @@ package web_test
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,33 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 )
+
+var (
+	starterCardRe   = regexp.MustCompile(`(?s)<article[^>]*data-starter-base="([^"]*)"[^>]*>(.*?)</article>`)
+	starterChanceRe = regexp.MustCompile(`aria-label="(\d+)%`)
+)
+
+func assertStarterCardsIncludeSlipChance(t *testing.T, body string) {
+	t.Helper()
+	cards := starterCardRe.FindAllStringSubmatch(body, -1)
+	require.NotEmpty(t, cards, "starter cards render")
+	for _, card := range cards {
+		chances := starterChanceRe.FindAllStringSubmatch(card[2], -1)
+		require.GreaterOrEqual(t, len(chances), 3,
+			"card %s shows a combined chance and at least two leg chances", card[1])
+		combined, err := strconv.Atoi(chances[0][1])
+		require.NoError(t, err)
+		ownProb := 1.0
+		for _, chance := range chances[1:] {
+			pct, err := strconv.Atoi(chance[1])
+			require.NoError(t, err)
+			ownProb *= float64(pct) / 100
+		}
+		ownPct := int(math.Round(ownProb * 100))
+		assert.Less(t, combined, ownPct,
+			"card %s combined chance must include visible slip legs beyond the suggested legs", card[1])
+	}
+}
 
 func seedStarterHubLineOdds(t *testing.T, fixture *slipFixture, game db.Game) {
 	t.Helper()
@@ -207,6 +236,7 @@ func TestSlipHubCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
 	assert.Contains(t, body, "data-starter-bases")
 	assert.NotContains(t, body, "Best fits for this slip", "an empty viewer still starts from bases")
 	assert.NotContains(t, body, `value="PASS_YDS"`, "teammate leg never appears in a viewer base")
+	assertStarterCardsIncludeSlipChance(t, body)
 
 	forms := starterBatchForms(body, fixture.slip.ID)
 	require.NotEmpty(t, forms)
@@ -234,6 +264,32 @@ func TestSlipHubCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
 	}
 	assert.Equal(t, 1, teammateLegs, "teammate picks are never overwritten or removed")
 	assert.Equal(t, added, viewerLegs, "Load base fills only the viewer's own open slots")
+}
+
+func TestSlipHubGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedStarterHubLineOdds(t, fixture, game)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf(
+			"/slips/%d/highlights?game=%s&bb=draftkings&bp=25&bt=sgp_plus&bl=3&bo=300",
+			fixture.slip.ID,
+			url.QueryEscape(game.ID),
+		),
+		nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.NotContains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-highlights-wrap")
+	assert.Contains(t, body, "Cleanest builds in this game")
 }
 
 func TestVersusHubStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {

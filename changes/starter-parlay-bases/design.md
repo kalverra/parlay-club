@@ -310,3 +310,7 @@ verified by web integration tests and docs lint)
 - [ ] Update `docs/concepts/analyzer.md`, `docs/concepts/slips.md`, and `docs/reference/routes.md` to document Starter
       Bases and `POST /slips/draft/legs/batch`, add **Starter base** to `GLOSSARY.md`, and verify with
       `good-vibes docs lint`.
+
+## Reviews
+
+- [ ] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -61,10 +61,11 @@ var starterGreenStackCodes = map[string]bool{
 
 // StarterBaseOptions configures BuildStarterBases.
 type StarterBaseOptions struct {
-	MaxBases        int  // default 4
-	MaxLegs         int  // 0 => style natural length (2..3); >0 caps newly added legs (Co-Op remaining slots)
-	ExactLegs       int  // >0 locks newly added leg count (Versus remaining slots)
-	SameGameOnly    bool // true on #pick-detail or SGP Boost
+	MaxBases        int    // default 4
+	MaxLegs         int    // 0 => style natural length (2..3); >0 caps newly added legs (Co-Op remaining slots)
+	ExactLegs       int    // >0 locks newly added leg count (Versus remaining slots)
+	SameGameOnly    bool   // true on #pick-detail or SGP Boost
+	LockedGameID    string // explicit single-game lock; SlipLegs may live in other games
 	ExcludePicked   bool
 	SlipLegs        []analyzer.Leg // existing viewer-visible legs to avoid Red conflicts against
 	MinHitPct       int            // Versus per-leg min (0 = unbounded)
@@ -76,15 +77,16 @@ type StarterBaseOptions struct {
 
 // StarterBase is one named, deterministic starter parlay shelf entry.
 type StarterBase struct {
-	Style        StarterStyle
-	Name         string
-	Tagline      string
-	Legs         []LegHighlight // newly suggested legs only
-	Grade        analyzer.ParlayGrade
-	CombinedOdds int
-	CombinedProb float64 // fair/implied joint Hit chance (0..1)
-	SGPNote      string  // non-empty when legs share a game (SGP tax heads-up)
-	PacingLine   string
+	Style          StarterStyle
+	Name           string
+	Tagline        string
+	Legs           []LegHighlight // newly suggested legs only
+	Grade          analyzer.ParlayGrade
+	CombinedOdds   int
+	CombinedProb   float64            // fair/implied joint Hit chance (0..1)
+	CombinedChance analyzer.HitChance // ticket-wide Hit chance over SlipLegs + Legs
+	SGPNote        string             // non-empty when legs share a game (SGP tax heads-up)
+	PacingLine     string
 }
 
 // StarterBaseName returns the display name for style.
@@ -264,22 +266,20 @@ func prepareStarterSlip(games map[string]analyzer.Game, opts StarterBaseOptions)
 		}
 	}
 
-	sameGameOnly := boost.sameGameOnly
-	lockedGameID := ""
-	if boost.active && boost.typ == BoostSGP && boost.reqGame != "" {
-		lockedGameID = boost.reqGame
-	} else if sameGameOnly && len(opts.SlipLegs) > 0 {
-		lockedGameID = opts.SlipLegs[0].GameID
+	explicitLockedGameID := strings.TrimSpace(opts.LockedGameID)
+	sameGameOnly := boost.sameGameOnly || explicitLockedGameID != ""
+	lockedGameID, requireTicketSameGame, lockOK := resolveStarterLock(
+		explicitLockedGameID, opts.SlipLegs, boost, sameGameOnly,
+	)
+	if !lockOK {
+		return nil
 	}
-	if lockedGameID != "" {
+	if lockedGameID != "" && requireTicketSameGame {
 		for _, leg := range opts.SlipLegs {
 			if leg.GameID != lockedGameID {
 				return nil
 			}
 		}
-	}
-	if boost.active && sameGameOnly && boost.reqGame != "" && lockedGameID != "" && lockedGameID != boost.reqGame {
-		return nil
 	}
 	if boost.active && !slipLegsMeetBoostFloor(opts.SlipLegs, boost.goal) {
 		return nil
@@ -340,6 +340,27 @@ func prepareStarterSlip(games map[string]analyzer.Game, opts StarterBaseOptions)
 		}
 	}
 	return slip
+}
+
+func resolveStarterLock(
+	explicitLockedGameID string,
+	slipLegs []analyzer.Leg,
+	boost starterBoostCtx,
+	sameGameOnly bool,
+) (lockedGameID string, requireTicketSameGame, ok bool) {
+	switch {
+	case boost.active && boost.typ == BoostSGP && boost.reqGame != "":
+		if explicitLockedGameID != "" && explicitLockedGameID != boost.reqGame {
+			return "", false, false
+		}
+		return boost.reqGame, true, true
+	case explicitLockedGameID != "":
+		return explicitLockedGameID, false, true
+	case sameGameOnly && len(slipLegs) > 0:
+		return slipLegs[0].GameID, true, true
+	default:
+		return "", false, true
+	}
 }
 
 func resolveStarterLengths(opts StarterBaseOptions, boostActive bool) (int, int, bool) {
@@ -1662,7 +1683,8 @@ func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[str
 	for _, report := range review.Legs {
 		chances = append(chances, report.Hit)
 	}
-	combinedProb := analyzer.CombineHitChances(chances).Prob
+	combinedChance := analyzer.CombineHitChances(chances)
+	combinedProb := combinedChance.Prob
 
 	legs := make([]LegHighlight, 0, len(combo.legs))
 	for _, cand := range combo.legs {
@@ -1673,15 +1695,16 @@ func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[str
 		sgpNote = starterSGPTaxNote
 	}
 	return StarterBase{
-		Style:        combo.style,
-		Name:         StarterBaseName(combo.style),
-		Tagline:      starterStyleTagline(combo.style),
-		Legs:         legs,
-		Grade:        review.Parlay,
-		CombinedOdds: combinedOdds,
-		CombinedProb: combinedProb,
-		SGPNote:      sgpNote,
-		PacingLine:   review.Pacing.Line,
+		Style:          combo.style,
+		Name:           StarterBaseName(combo.style),
+		Tagline:        starterStyleTagline(combo.style),
+		Legs:           legs,
+		Grade:          review.Parlay,
+		CombinedOdds:   combinedOdds,
+		CombinedProb:   combinedProb,
+		CombinedChance: combinedChance,
+		SGPNote:        sgpNote,
+		PacingLine:     review.Pacing.Line,
 	}, true
 }
 

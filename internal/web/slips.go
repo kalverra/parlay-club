@@ -1529,7 +1529,7 @@ func (h *slipHandlers) renderGameHighlights(
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, loaded.Games, signalRows)
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
-	if len(loaded.Mine) == 0 && remainingSlots >= 2 && !legacyEmptyQuery {
+	if len(loaded.Mine) == 0 && remainingSlots >= 2 && !legacyEmptyQuery && !boostNeedsFullSlate(boost) {
 		if view, ok := h.pickGameStarterHighlightsForID(
 			slip,
 			loaded.Games,
@@ -3857,14 +3857,12 @@ func starterShelfView(
 	baseViews := make([]StarterBaseView, 0, len(bases))
 	for _, base := range bases {
 		legViews := make([]LegHighlightView, 0, len(base.Legs))
-		chances := make([]analyzer.HitChance, 0, len(base.Legs))
 		for _, leg := range base.Legs {
 			view := legHighlightView(leg, homeBook, slip.ID, fmt.Sprintf("/slips/%d", slip.ID))
 			view.Matchup = matchups[view.GameID]
 			legViews = append(legViews, view)
-			chances = append(chances, leg.Report.Hit)
 		}
-		combinedChance := analyzer.CombineHitChances(chances)
+		combinedChance := base.CombinedChance
 		if combinedChance.Percent == "" {
 			combinedChance = analyzer.HitChanceFromPrice(base.CombinedOdds)
 		}

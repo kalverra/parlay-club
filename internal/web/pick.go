@@ -795,6 +795,7 @@ func (h *slipHandlers) pickPageData(
 			remainingSlots,
 			state.Boost,
 			false,
+			"",
 			4,
 		)
 	}
@@ -901,6 +902,7 @@ func (h *slipHandlers) pickSlateData(
 			remainingSlots,
 			state.Boost,
 			false,
+			"",
 			4,
 		)
 	}
@@ -1181,7 +1183,7 @@ func (h *slipHandlers) buildPickDetail(
 	detail.CanRefresh = slip.Status.IsEditable()
 	applyVersusDetailMeta(&detail, slip, rows, state)
 	if state.Category == "" {
-		if len(mine) == 0 && remainingSlots >= 2 {
+		if len(mine) == 0 && remainingSlots >= 2 && !boostNeedsFullSlate(state.Boost) {
 			detail.Highlights = h.pickGameStarterHighlights(
 				slip,
 				game,
@@ -2736,6 +2738,7 @@ func (h *slipHandlers) pickStarterShelfView(
 	remainingSlots int,
 	boost board.BoostGoal,
 	sameGameOnly bool,
+	lockedGameID string,
 	maxBases int,
 ) *StarterShelfView {
 	if len(games) == 0 || len(rows) == 0 || len(boardGames) == 0 || remainingSlots < 2 {
@@ -2746,6 +2749,7 @@ func (h *slipHandlers) pickStarterShelfView(
 		MaxBases:        maxBases,
 		MaxLegs:         remainingSlots,
 		SameGameOnly:    sameGameOnly,
+		LockedGameID:    lockedGameID,
 		ExcludePicked:   true,
 		SlipLegs:        analyzerLegsForSlip(legs, nil),
 		MinHitPct:       minHitPct,
@@ -2826,18 +2830,18 @@ func (h *slipHandlers) pickGameStarterHighlights(
 	boost board.BoostGoal,
 ) HighlightsView {
 	gameRows := starterRowsForGame(rows, game.ID)
-	gameBoards := starterGamesForGame(boardGames, game.ID)
 	shelf := h.pickStarterShelfView(
 		slip,
 		[]db.Game{game},
 		gameRows,
-		gameBoards,
-		starterLegsForGame(legs, game.ID),
+		boardGames,
+		legs,
 		homeBook,
 		now,
 		remainingSlots,
 		boost,
 		true,
+		game.ID,
 		2,
 	)
 	return HighlightsView{
@@ -2853,24 +2857,6 @@ func starterRowsForGame(rows []board.Row, gameID string) []board.Row {
 	for _, row := range rows {
 		if row.GameID == gameID {
 			out = append(out, row)
-		}
-	}
-	return out
-}
-
-func starterGamesForGame(games map[string]analyzer.Game, gameID string) map[string]analyzer.Game {
-	game, ok := games[gameID]
-	if !ok {
-		return nil
-	}
-	return map[string]analyzer.Game{gameID: game}
-}
-
-func starterLegsForGame(legs []db.Leg, gameID string) []db.Leg {
-	out := make([]db.Leg, 0, len(legs))
-	for _, leg := range legs {
-		if leg.GameID != nil && *leg.GameID == gameID {
-			out = append(out, leg)
 		}
 	}
 	return out

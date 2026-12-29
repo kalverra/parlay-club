@@ -216,3 +216,59 @@ func TestPickBoardCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) 
 	assert.Equal(t, 1, teammateLegs, "teammate picks are never overwritten or removed")
 	assert.Equal(t, added, viewerLegs, "Load base fills only the viewer's own open slots")
 }
+
+func TestPickBoardGameDetailKeepsOtherGameLegsInTicket(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	games := seedStarterPickGames(t, fixture)
+	game1, game2 := games[0], games[1]
+
+	teammate, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Sam", "sam@example.com", "google-sam", "",
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), teammate.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, teammate.ID))
+
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     teammate.ID,
+		GameID:     new(game2.ID),
+		MarketType: "PASS_YDS",
+		Team:       new(game2.HomeTeam),
+		PlayerID:   new("p-other-game"),
+		PlayerName: new("Other Game Passer"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -105,
+		Selection:  "Other Game Passer Over 245.5 Pass Yds",
+	})
+	require.NoError(t, err)
+
+	rec := pickDetail(t, fixture, "game="+game1.ID)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.Contains(t, body, "data-starter-bases")
+	assertStarterCardsIncludeSlipChance(t, body)
+}
+
+func TestPickBoardGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	games := seedStarterPickGames(t, fixture)
+	game1 := games[0]
+
+	query := fmt.Sprintf(
+		"game=%s&bb=draftkings&bp=25&bt=sgp_plus&bl=3&bo=300",
+		game1.ID,
+	)
+	rec := pickDetail(t, fixture, query)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.NotContains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-highlights-wrap")
+	assert.Contains(t, body, "Cleanest builds in this game")
+}
