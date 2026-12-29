@@ -117,7 +117,7 @@ func (c *oddsCache) get(weekID int64) ([]Odds, oddsCacheToken, bool) {
 	if !ok {
 		return nil, token, false
 	}
-	return slices.Clone(entry.rows), token, true
+	return entry.rows, token, true
 }
 
 func (c *oddsCache) set(weekID int64, token oddsCacheToken, rows []Odds) {

@@ -42,6 +42,7 @@ USER app
 
 ENV APP_ENV=prod \
     DB_PATH=/data/parlay.db \
+    GOMEMLIMIT=700MiB \
     PORT=8080
 
 EXPOSE 8080

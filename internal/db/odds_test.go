@@ -1180,6 +1180,54 @@ func TestOddsForWeekCacheHitInvalidationAndRollback(t *testing.T) {
 	assert.Equal(t, -115, cached[0].Price)
 }
 
+func TestOddsForWeekCacheZeroCopyAndReadOnlyContract(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := openTestStore(t)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 11)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:        "401773099",
+		WeekID:    week.ID,
+		HomeTeam:  "KC",
+		AwayTeam:  "LAC",
+		HomeName:  "Kansas City Chiefs",
+		AwayName:  "Los Angeles Chargers",
+		Kickoff:   time.Date(2026, 11, 22, 18, 0, 0, 0, time.UTC),
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	baseTime := time.Date(2026, 11, 22, 15, 0, 0, 0, time.UTC)
+	_, err = store.UpsertOdds(ctx, []db.Odds{{
+		GameID:     game.ID,
+		Book:       "fanduel",
+		MarketType: "ML",
+		Team:       "KC",
+		Side:       "TEAM",
+		Price:      -140,
+		FetchedAt:  baseTime,
+	}})
+	require.NoError(t, err)
+
+	first, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, first, 1)
+
+	second, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, second, 1)
+
+	third, err := store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	require.Len(t, third, 1)
+
+	// Consecutive cache hits return the exact same backing array without cloning.
+	assert.Same(t, &second[0], &third[0])
+}
+
 func TestOddsForWeekCacheConcurrent(t *testing.T) {
 	t.Parallel()
 
@@ -1212,6 +1260,7 @@ func TestOddsForWeekCacheConcurrent(t *testing.T) {
 	}})
 	require.NoError(t, err)
 
+	versionBefore := store.OddsVersion()
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Add(1)
@@ -1219,7 +1268,8 @@ func TestOddsForWeekCacheConcurrent(t *testing.T) {
 			defer wg.Done()
 			reader := store.WithLogger(zerolog.Nop())
 			for j := range 20 {
-				if id == 0 {
+				switch id {
+				case 0:
 					_, err := reader.UpsertOdds(ctx, []db.Odds{{
 						GameID:     game.ID,
 						Book:       "fanduel",
@@ -1230,16 +1280,22 @@ func TestOddsForWeekCacheConcurrent(t *testing.T) {
 						FetchedAt:  baseTime.Add(time.Duration(j+1) * time.Minute),
 					}})
 					assert.NoError(t, err)
-				} else {
+				case 1:
+					err := reader.SaveManualPlayerMatch(ctx, "P. Mahomes", "KC", "3139477")
+					assert.NoError(t, err)
+				default:
 					rows, err := reader.OddsForWeek(ctx, week.ID)
 					assert.NoError(t, err)
 					assert.Len(t, rows, 1)
+					_ = rows[0].GameID
+					_ = rows[0].Price
 					_ = reader.OddsVersion()
 				}
 			}
 		}(i)
 	}
 	wg.Wait()
+	assert.Greater(t, store.OddsVersion(), versionBefore)
 }
 
 func TestSaveManualPlayerMatchInvalidatesOddsCache(t *testing.T) {

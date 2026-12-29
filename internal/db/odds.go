@@ -674,7 +674,9 @@ func (s *Store) oddsForGames(ctx context.Context, gameIDs []string, market strin
 // book, market, team, player, and side so callers get a stable list. Outside an
 // open transaction, results are served from an in-memory per-week cache
 // invalidated for affected weeks on committed UpsertOdds writes (or globally
-// on player-match backfills and settled-week pruning).
+// on player-match backfills and settled-week pruning). The returned slice is
+// read-only and may share backing memory with the cache; callers must not
+// modify or sort it in place.
 func (s *Store) OddsForWeek(ctx context.Context, weekID int64) ([]Odds, error) {
 	var cacheToken oddsCacheToken
 	useCache := s.tx == nil && s.oddsCache != nil
