@@ -4034,38 +4034,36 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 		return rec
 	}
 
-	// Pick board shows A-grade count on game1's slate card and "Cleanest builds in this game"
-	// on game1's detail. Game2's slate card carries no prop count yet.
+	// Pick board shows A-grade count on game1's slate card and single-game
+	// Starter Bases in the empty detail. Game2's slate card carries no prop count yet.
 	boardResp := get(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, boardResp.Code)
 	boardBody := boardResp.Body.String()
 	assert.Contains(t, boardBody, "data-game-good-price-count")
 	assert.Contains(t, boardBody, "Good Price")
-	assert.Contains(t, boardBody, "Cleanest builds in this game")
-	assert.Contains(t, boardBody, "data-highlight-leg")
-	assert.Contains(t, boardBody, `class="ui-ticket-card mt-3"`)
-	assert.Contains(t, boardBody, `class="ui-ticket-rows"`)
-	assert.Contains(t, boardBody, `ui-ticket-row`)
-	assert.Contains(t, boardBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
-	assert.Contains(t, boardBody, `name="from" value="pick"`)
-	// pass_vs_rush is Yellow (not Red), so the two Good Price legs form a 2-leg combo.
-	assert.Contains(t, boardBody, "data-highlight-parlay")
-	assert.Contains(t, boardBody, "Add all 2")
+	assert.Contains(t, boardBody, `id="pick-slate-bases"`)
+	assert.Contains(t, boardBody, "data-starter-bases")
+	assert.Contains(t, boardBody, "data-starter-base")
+	assert.Contains(t, boardBody, "data-starter-leg")
+	assert.Contains(t, boardBody, "data-starter-sgp-note")
+	assert.NotContains(t, boardBody, "Cleanest builds in this game")
+	assert.NotContains(t, boardBody, "data-highlight-parlay")
 
-	// Slate partial also carries the Good Price count pill.
+	// Slate partial also carries the Good Price count pill and Starter Bases shelf.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, slateResp.Code)
 	assert.Contains(t, slateResp.Body.String(), "data-game-good-price-count")
+	assert.Contains(t, slateResp.Body.String(), `id="pick-slate-bases"`)
 
-	// Detail partial for game1 shows "Cleanest builds in this game"; game2's
-	// bare spread is also an A Value, so its own detail carries the title too.
+	// Detail partial for game1 shows same-game Starter Bases instead of generic combos.
 	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, detail1.Code)
-	assert.Contains(t, detail1.Body.String(), "Cleanest builds in this game")
+	assert.Contains(t, detail1.Body.String(), "data-starter-bases")
+	assert.Contains(t, detail1.Body.String(), "data-starter-sgp-note")
 
 	detail2 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game2.ID))
 	require.Equal(t, http.StatusOK, detail2.Code)
-	assert.Contains(t, detail2.Body.String(), "Cleanest builds in this game")
+	assert.NotContains(t, detail2.Body.String(), "Cleanest builds in this game")
 
 	// Single-leg one-tap "+ Add" with from=pick returns #pick-body and leaves 1 slot open,
 	// disabling the 2-leg bulk button with "Needs 2 open slots".
@@ -4199,7 +4197,7 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	detailBeforeBody := detailBefore.Body.String()
 	assert.Contains(t, detailBeforeBody, `data-leg-review`)
 	assert.Contains(t, detailBeforeBody, `data-chance-pill="`)
-	assert.Contains(t, detailBeforeBody, `data-value-pill="`)
+	assert.Contains(t, detailBeforeBody, `data-starter-base=`)
 	assert.NotContains(t, detailBeforeBody, "tap to add")
 	linesIdx := strings.Index(detailBeforeBody, `class="pick-line-group"`)
 	require.Greater(t, linesIdx, -1)
@@ -4295,10 +4293,13 @@ func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
 	addGameOdds(t, fixture.store, indoor.ID)
 
 	body := html.UnescapeString(pickBoard(t, fixture, "").Body.String())
+	cardsIdx := strings.Index(body, "Refresh odds")
+	require.Greater(t, cardsIdx, -1)
+	cardsBody := body[cardsIdx:]
 
 	// Lines are condensed: favorite spread only, O/U without -110 juice, compact ML.
-	assert.Contains(t, body, "BUF -3.5")
-	assert.NotContains(t, body, "MIA +3.5")
+	assert.Contains(t, cardsBody, "BUF -3.5")
+	assert.NotContains(t, cardsBody, "MIA +3.5")
 	assert.Contains(t, body, "O/U 48.5")
 	assert.NotContains(t, body, "O -110 · U -110")
 	assert.Contains(t, body, "+125 / -145")
@@ -4854,7 +4855,7 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, catBody, `data-section="rush_yds"`)
 	assert.Contains(t, catBody, `data-leg-review`)
 	assert.Contains(t, catBody, `data-chance-pill="`)
-	assert.Contains(t, catBody, `data-value-pill="`)
+	assert.Contains(t, catBody, `data-starter-base=`)
 	assert.NotContains(t, catBody, `data-leg-grade`)
 	assert.NotContains(t, catBody, `data-market-reality`)
 	assertNoReceiptInFormOrButton(t, catBody)
@@ -5388,7 +5389,7 @@ func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {
 	assert.NotContains(t, body, "Full board")
 }
 
-func TestPickBoardGameDetailDefaultsToBalancedRisk(t *testing.T) {
+func TestPickBoardGameDetailDefaultsToStarterBases(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -5403,7 +5404,8 @@ func TestPickBoardGameDetailDefaultsToBalancedRisk(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, `id="game-highlights"`)
-	assert.Contains(t, body, `data-risk-active="balanced"`)
+	assert.Contains(t, body, `data-starter-bases`)
+	assert.NotContains(t, body, `data-risk-active`)
 }
 
 func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T) {
@@ -6452,10 +6454,10 @@ func TestPickDetailCategorySwitchSkipsHighlightsAndReusesCache(t *testing.T) {
 		return rec
 	}
 
-	// All overview (empty cat) computes highlights and populates the game cache.
+	// All overview (empty cat) computes single-game starter bases and populates the game cache.
 	allRec := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, allRec.Code, allRec.Body.String())
-	assert.Contains(t, allRec.Body.String(), "data-highlight-leg")
+	assert.Contains(t, allRec.Body.String(), "data-starter-bases")
 	hits, misses := fixture.board.GameCacheStats()
 	assert.Equal(t, uint64(0), hits)
 	assert.Equal(t, uint64(1), misses)
@@ -6464,16 +6466,16 @@ func TestPickDetailCategorySwitchSkipsHighlightsAndReusesCache(t *testing.T) {
 	for _, cat := range []string{"passing", "rushing", "receiving"} {
 		rec := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=%s", fixture.slip.ID, game.ID, cat))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.NotContains(t, rec.Body.String(), "data-highlight-leg", "cat=%s should skip highlights", cat)
+		assert.NotContains(t, rec.Body.String(), "data-starter-bases", "cat=%s should skip highlights", cat)
 	}
 	hits, misses = fixture.board.GameCacheStats()
 	assert.Equal(t, uint64(3), hits)
 	assert.Equal(t, uint64(1), misses)
 
-	// The dedicated /highlights endpoint continues to render highlights.
+	// The dedicated /highlights endpoint continues to render starter highlights.
 	hlRec := get(fmt.Sprintf("/slips/%d/highlights?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
-	assert.Contains(t, hlRec.Body.String(), "data-highlight-leg")
+	assert.Contains(t, hlRec.Body.String(), "data-starter-bases")
 }
 
 func BenchmarkPickDetailCategorySwitch(b *testing.B) {

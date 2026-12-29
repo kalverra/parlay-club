@@ -1,0 +1,218 @@
+package web_test
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+func seedStarterPickGames(t *testing.T, fixture *slipFixture) []db.Game {
+	t.Helper()
+
+	kickoff := gameKickoff()
+	game1 := addGame(t, fixture, kickoff)
+	game2 := addSecondGameAt(
+		t, fixture, "401772002", "KC", "DEN", "Kansas City Chiefs", "Denver Broncos", kickoff.Add(time.Hour),
+	)
+	game3 := addSecondGameAt(
+		t, fixture, "401772003", "PHI", "DAL", "Philadelphia Eagles", "Dallas Cowboys", kickoff.Add(2*time.Hour),
+	)
+	for _, game := range []db.Game{game1, game2, game3} {
+		seedStarterHubLineOdds(t, fixture, game)
+	}
+	return []db.Game{game1, game2, game3}
+}
+
+func starterBatchLegGameIDs(values url.Values) []string {
+	var ids []string
+	for key, vals := range values {
+		if strings.HasPrefix(key, "legs[") && strings.HasSuffix(key, "[game_id]") {
+			ids = append(ids, vals...)
+		}
+	}
+	return ids
+}
+
+func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	games := seedStarterPickGames(t, fixture)
+
+	// An empty pick-board slate opens with Starter Bases above the game cards.
+	boardRec := pickBoard(t, fixture, "")
+	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
+	body := boardRec.Body.String()
+	assert.Contains(t, body, `id="pick-slate-bases"`)
+	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-starter-base")
+	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, "Load base")
+	assert.Contains(t, body, `data-track="starter-base-add"`)
+	assert.Contains(t, body, `hx-include="#pick-state, #pick-q"`)
+	assert.Contains(t, body, `hx-target="#pick-body"`)
+	basesIdx := strings.Index(body, `id="pick-slate-bases"`)
+	gameIdx := strings.Index(body, fmt.Sprintf(`href="/slips/%d/pick?game=%s"`, fixture.slip.ID, games[0].ID))
+	require.Greater(t, basesIdx, -1)
+	require.Greater(t, gameIdx, -1)
+	assert.Less(t, basesIdx, gameIdx, "Starter Bases sit above the game cards")
+
+	forms := starterBatchForms(body, fixture.slip.ID)
+	require.NotEmpty(t, forms)
+	for _, values := range forms {
+		assert.Equal(t, "board", values.Get("from"))
+		assert.LessOrEqual(t, starterBatchLegCount(values), 2, "empty slip caps bases to open slots")
+		for _, gameID := range starterBatchLegGameIDs(values) {
+			assert.NotEmpty(t, gameID)
+		}
+	}
+
+	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID))
+	added := starterBatchLegCount(form.values)
+	require.Equal(t, 2, added)
+	submitted := submitForm(t, fixture.handler, form)
+	require.Equal(t, http.StatusOK, submitted.Code, submitted.Body.String())
+	assert.Contains(t, submitted.Header().Get("Hx-Trigger"), "tray-updated")
+	pickBody := submitted.Body.String()
+	assert.Contains(t, pickBody, `id="pick-body"`)
+	assert.NotContains(t, pickBody, `id="pick-slate-bases"`, "loaded legs replace the empty-slate shelf")
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, added)
+
+	// The dock and tray pick up the loaded legs for immediate swap or removal.
+	dockRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(dockRec, httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID),
+		nil,
+	))
+	require.Equal(t, http.StatusOK, dockRec.Code, dockRec.Body.String())
+	dockBody := dockRec.Body.String()
+	assert.Contains(t, dockBody, "2 of 2")
+	assert.Contains(t, dockBody, `data-dock-odds`)
+
+	trayRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(trayRec, httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
+		nil,
+	))
+	require.Equal(t, http.StatusOK, trayRec.Code, trayRec.Body.String())
+	assert.Equal(t, added, strings.Count(trayRec.Body.String(), "data-leg-delete-btn"))
+}
+
+func TestPickBoardGameDetailUsesSameGameStarterBases(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	games := seedStarterPickGames(t, fixture)
+	game1 := games[0]
+
+	detailRec := pickDetail(t, fixture, "game="+game1.ID)
+	require.Equal(t, http.StatusOK, detailRec.Code, detailRec.Body.String())
+	body := detailRec.Body.String()
+	assert.Contains(t, body, `id="game-highlights"`)
+	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-starter-base")
+	assert.Contains(t, body, "data-starter-sgp-note")
+	assert.NotContains(t, body, "Cleanest builds in this game")
+
+	forms := starterBatchForms(body, fixture.slip.ID)
+	require.NotEmpty(t, forms)
+	for _, values := range forms {
+		assert.Equal(t, "board", values.Get("from"))
+		gameIDs := starterBatchLegGameIDs(values)
+		require.GreaterOrEqual(t, len(gameIDs), 2)
+		for _, gameID := range gameIDs {
+			assert.Equal(t, game1.ID, gameID, "game detail only suggests legs in the open game")
+		}
+	}
+
+	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID))
+	submitted := submitForm(t, fixture.handler, form)
+	require.Equal(t, http.StatusOK, submitted.Code, submitted.Body.String())
+	assert.Contains(t, submitted.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, submitted.Body.String(), `id="pick-body"`)
+
+	// After loading a base, the pick board no longer starts from the shelf.
+	boardRec := pickBoard(t, fixture, "")
+	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
+	assert.NotContains(t, boardRec.Body.String(), `id="pick-slate-bases"`)
+}
+
+func TestPickBoardCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	games := seedStarterPickGames(t, fixture)
+	game1 := games[0]
+
+	teammate, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Sam", "sam@example.com", "google-sam", "",
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), teammate.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, teammate.ID))
+
+	teammateLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     teammate.ID,
+		GameID:     new(game1.ID),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerID:   new("p-allen"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -105,
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+	})
+	require.NoError(t, err)
+
+	boardRec := pickBoard(t, fixture, "")
+	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
+	body := boardRec.Body.String()
+	assert.Contains(t, body, `id="pick-slate-bases"`)
+	assert.NotContains(t, body, `value="PASS_YDS"`, "teammate leg never appears in a viewer base")
+
+	forms := starterBatchForms(body, fixture.slip.ID)
+	require.NotEmpty(t, forms)
+	for _, values := range forms {
+		assert.LessOrEqual(t, starterBatchLegCount(values), 2, "Co-Op open-slot cap holds")
+	}
+	assert.NotContains(t, body, `name="legs[2]`)
+
+	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID))
+	added := starterBatchLegCount(form.values)
+	submitted := submitForm(t, fixture.handler, form)
+	require.Equal(t, http.StatusOK, submitted.Code, submitted.Body.String())
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	var teammateLegs, viewerLegs int
+	for _, leg := range legs {
+		switch leg.UserID {
+		case teammate.ID:
+			teammateLegs++
+			assert.Equal(t, teammateLeg.ID, leg.ID)
+		case fixture.user.ID:
+			viewerLegs++
+		}
+	}
+	assert.Equal(t, 1, teammateLegs, "teammate picks are never overwritten or removed")
+	assert.Equal(t, added, viewerLegs, "Load base fills only the viewer's own open slots")
+}

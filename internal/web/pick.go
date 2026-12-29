@@ -57,6 +57,7 @@ type PickSlateView struct {
 	RefreshURL  string
 	CanRefresh  bool
 	Detail      bool
+	Starter     *StarterShelfView
 	Cards       []PickGameCardView
 	Windows     []PickChip
 	Started     int
@@ -777,11 +778,27 @@ func (h *slipHandlers) pickPageData(
 		insights = gameCardInsightsByGame(view.Games, rows, boardGames)
 	}
 	slate := buildPickSlate(slip, slateModel, rows, homeBook, state, insights)
-	AddBoardTiming(ctx, time.Since(slateStart))
 	state.GameID = slateModel.ResolvedGameID
 
 	remainingSlots := max(pickLegLimit(slip)-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
+	if slip.Status.IsEditable() && len(view.Mine) == 0 && remainingSlots >= 2 &&
+		state.Q == "" && state.Window == "" {
+		slate.Starter = h.pickStarterShelfView(
+			slip,
+			view.Games,
+			rows,
+			boardGames,
+			view.Visible,
+			homeBook,
+			now,
+			remainingSlots,
+			state.Boost,
+			false,
+			4,
+		)
+	}
+	AddBoardTiming(ctx, time.Since(slateStart))
 	body := PickBodyView{
 		SlipID: slip.ID,
 		State:  state,
@@ -794,7 +811,7 @@ func (h *slipHandlers) pickPageData(
 		}
 		game := gamesByID[slateModel.OpenGame.ID]
 		detail := h.buildPickDetail(
-			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, state, now,
+			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, view.Mine, state, now,
 			atLimit, remainingSlots, boardGames, boardStats, homeBook, nil,
 		)
 		body.Detail = &detail
@@ -857,9 +874,10 @@ func (h *slipHandlers) pickSlateData(
 		return PickSlateView{}, err
 	}
 	rows := loaded.Rows
+	boardGames := loaded.Games
 	var insights map[string]gameCardInsights
 	if slip.Status.IsEditable() && len(rows) > 0 {
-		insights = gameCardInsightsByGame(picks.Games, rows, loaded.Games)
+		insights = gameCardInsightsByGame(picks.Games, rows, boardGames)
 	}
 	slate := buildPickSlate(
 		slip,
@@ -869,6 +887,23 @@ func (h *slipHandlers) pickSlateData(
 		state,
 		insights,
 	)
+	remainingSlots := max(pickLegLimit(slip)-len(picks.Mine), 0)
+	if slip.Status.IsEditable() && len(picks.Mine) == 0 && remainingSlots >= 2 &&
+		state.Q == "" && state.Window == "" {
+		slate.Starter = h.pickStarterShelfView(
+			slip,
+			picks.Games,
+			rows,
+			boardGames,
+			picks.Visible,
+			homeBook,
+			now,
+			remainingSlots,
+			state.Boost,
+			false,
+			4,
+		)
+	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return slate, nil
 }
@@ -931,7 +966,7 @@ func (h *slipHandlers) pickDetailData(
 	atLimit := remainingSlots == 0
 	signals := boardSignalsFromPreloaded(picks.Visible, loaded.Roster, loaded.TeamEPA, loaded.PlayerUsage)
 	detail := h.buildPickDetail(
-		ctx, slip, game, openCards[0], rows, picks.Visible, state, now,
+		ctx, slip, game, openCards[0], rows, picks.Visible, picks.Mine, state, now,
 		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook, &signals,
 	)
 	return detail, true, nil
@@ -1101,6 +1136,7 @@ func (h *slipHandlers) buildPickDetail(
 	card board.GameCard,
 	rows []board.Row,
 	legs []db.Leg,
+	mine []db.Leg,
 	state pickState,
 	now time.Time,
 	atLimit bool,
@@ -1145,19 +1181,33 @@ func (h *slipHandlers) buildPickDetail(
 	detail.CanRefresh = slip.Status.IsEditable()
 	applyVersusDetailMeta(&detail, slip, rows, state)
 	if state.Category == "" {
-		riskMode := board.RiskBalanced
-		detail.Highlights = gameHighlightsView(
-			slip,
-			game.ID,
-			rows,
-			remainingSlots,
-			boardGames,
-			boardStats,
-			homeBook,
-			analyzerLegsForSlip(legs, nil),
-			riskMode,
-			state.Boost,
-		)
+		if len(mine) == 0 && remainingSlots >= 2 {
+			detail.Highlights = h.pickGameStarterHighlights(
+				slip,
+				game,
+				rows,
+				boardGames,
+				legs,
+				homeBook,
+				now,
+				remainingSlots,
+				state.Boost,
+			)
+		} else {
+			riskMode := board.RiskBalanced
+			detail.Highlights = gameHighlightsView(
+				slip,
+				game.ID,
+				rows,
+				remainingSlots,
+				boardGames,
+				boardStats,
+				homeBook,
+				analyzerLegsForSlip(legs, nil),
+				riskMode,
+				state.Boost,
+			)
+		}
 	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return detail
@@ -2668,6 +2718,162 @@ func abbreviatePlayerName(name string) string {
 	}
 	r, _ := utf8.DecodeRuneInString(parts[0])
 	return fmt.Sprintf("%c. %s", r, strings.Join(parts[1:], " "))
+}
+
+// pickStarterShelfView builds a Starter Bases shelf for the pick board's
+// empty-slate and single-game surfaces. It reuses the deterministic starter
+// engine with the viewer's open-slot cap, Co-Op/Versus rules, and any active
+// Boost goal, and wires each card's batch-add form to refresh #pick-body so
+// the dock and tray pick up the loaded legs immediately.
+func (h *slipHandlers) pickStarterShelfView(
+	slip db.Slip,
+	games []db.Game,
+	rows []board.Row,
+	boardGames map[string]analyzer.Game,
+	legs []db.Leg,
+	homeBook string,
+	now time.Time,
+	remainingSlots int,
+	boost board.BoostGoal,
+	sameGameOnly bool,
+	maxBases int,
+) *StarterShelfView {
+	if len(games) == 0 || len(rows) == 0 || len(boardGames) == 0 || remainingSlots < 2 {
+		return nil
+	}
+	minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
+	opts := board.StarterBaseOptions{
+		MaxBases:        maxBases,
+		MaxLegs:         remainingSlots,
+		SameGameOnly:    sameGameOnly,
+		ExcludePicked:   true,
+		SlipLegs:        analyzerLegsForSlip(legs, nil),
+		MinHitPct:       minHitPct,
+		MaxHitPct:       maxHitPct,
+		TicketMinHitPct: ticketMinHitPct,
+		TicketMaxHitPct: ticketMaxHitPct,
+		Boost:           boostGoalPtr(boost),
+	}
+	if slip.Mode.IsVersus() {
+		opts.ExactLegs = remainingSlots
+	}
+	bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
+		WeekID:   slip.WeekID,
+		HomeBook: homeBook,
+		Now:      now,
+		Rows:     rows,
+		Games:    boardGames,
+		Options:  opts,
+	})
+	if len(bases) == 0 {
+		return nil
+	}
+	shelf := starterShelfView(bases, slip, games, homeBook, remainingSlots, boost)
+	shelf.BoardURL = ""
+	shelf.PostURL = fmt.Sprintf("/slips/%d/legs/batch", slip.ID)
+	shelf.From = "board"
+	shelf.Include = "#pick-state, #pick-q"
+	shelf.HxTarget = "#pick-body"
+	shelf.HxSwap = "outerHTML"
+	shelf.ActionLabel = "Load base"
+	return shelf
+}
+
+// pickGameStarterHighlightsForID looks up gameID in the slip's loaded games
+// and builds its single-game Starter Bases shelf.
+func (h *slipHandlers) pickGameStarterHighlightsForID(
+	slip db.Slip,
+	games []db.Game,
+	gameID string,
+	rows []board.Row,
+	boardGames map[string]analyzer.Game,
+	legs []db.Leg,
+	homeBook string,
+	now time.Time,
+	remainingSlots int,
+	boost board.BoostGoal,
+) (HighlightsView, bool) {
+	for _, game := range games {
+		if game.ID != gameID {
+			continue
+		}
+		return h.pickGameStarterHighlights(
+			slip,
+			game,
+			rows,
+			boardGames,
+			legs,
+			homeBook,
+			now,
+			remainingSlots,
+			boost,
+		), true
+	}
+	return HighlightsView{}, false
+}
+
+// pickGameStarterHighlights scopes Starter Bases to one open game on the pick
+// detail so same-game styles surface without importing another game's legs.
+func (h *slipHandlers) pickGameStarterHighlights(
+	slip db.Slip,
+	game db.Game,
+	rows []board.Row,
+	boardGames map[string]analyzer.Game,
+	legs []db.Leg,
+	homeBook string,
+	now time.Time,
+	remainingSlots int,
+	boost board.BoostGoal,
+) HighlightsView {
+	gameRows := starterRowsForGame(rows, game.ID)
+	gameBoards := starterGamesForGame(boardGames, game.ID)
+	shelf := h.pickStarterShelfView(
+		slip,
+		[]db.Game{game},
+		gameRows,
+		gameBoards,
+		starterLegsForGame(legs, game.ID),
+		homeBook,
+		now,
+		remainingSlots,
+		boost,
+		true,
+		2,
+	)
+	return HighlightsView{
+		SlipID:    slip.ID,
+		FromBoard: true,
+		GameID:    game.ID,
+		Starter:   shelf,
+	}
+}
+
+func starterRowsForGame(rows []board.Row, gameID string) []board.Row {
+	out := make([]board.Row, 0, len(rows))
+	for _, row := range rows {
+		if row.GameID == gameID {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func starterGamesForGame(games map[string]analyzer.Game, gameID string) map[string]analyzer.Game {
+	game, ok := games[gameID]
+	if !ok {
+		return nil
+	}
+	return map[string]analyzer.Game{gameID: game}
+}
+
+func starterLegsForGame(legs []db.Leg, gameID string) []db.Leg {
+	out := make([]db.Leg, 0, len(legs))
+	for _, leg := range legs {
+		if leg.GameID != nil && *leg.GameID == gameID {
+			out = append(out, leg)
+		}
+	}
+	return out
 }
 
 func gameHighlightsView(

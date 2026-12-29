@@ -1455,38 +1455,22 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if gameID != "" {
-		signalRows := boardRows
-		if !boostNeedsFullSlate(boost) || boost.NormalizedType() == board.BoostSGP {
-			gameRows := make([]board.Row, 0, len(boardRows))
-			for _, row := range boardRows {
-				if row.GameID == gameID {
-					gameRows = append(gameRows, row)
-				}
-			}
-			if len(gameRows) == 0 {
-				w.WriteHeader(http.StatusOK)
-				return
-			}
-			signalRows = gameRows
-		}
-		sigStart := time.Now()
-		boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, loaded.Games, signalRows)
-		AddDBTiming(ctx, time.Since(sigStart))
-		boardStart := time.Now()
-		view := gameHighlightsView(
+		h.renderGameHighlights(
+			ctx,
+			w,
 			slip,
+			loaded,
+			boardRows,
 			gameID,
-			signalRows,
 			remainingSlots,
-			boardGames,
-			boardStats,
 			homeBook,
-			analyzerLegsForSlip(visibleLegs, names),
+			now,
+			visibleLegs,
+			names,
 			riskMode,
 			boost,
+			legacyEmptyQuery,
 		)
-		AddBoardTiming(ctx, time.Since(boardStart))
-		h.renderPartialCtx(ctx, w, "highlights-strip", view)
 		return
 	}
 	singleLegOnly := len(loaded.Mine) == 0 && remainingSlots == 1
@@ -1505,6 +1489,77 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		boost,
 		singleLegOnly,
 	)
+	h.renderPartialCtx(ctx, w, "highlights-strip", view)
+}
+
+// renderGameHighlights serves the #game-highlights strip for one open game,
+// choosing single-game Starter Bases for an empty slip and legacy clean builds
+// otherwise.
+func (h *slipHandlers) renderGameHighlights(
+	ctx context.Context,
+	w http.ResponseWriter,
+	slip db.Slip,
+	loaded slips.View,
+	boardRows []board.Row,
+	gameID string,
+	remainingSlots int,
+	homeBook string,
+	now time.Time,
+	visibleLegs []db.Leg,
+	names map[int64]string,
+	riskMode board.RiskMode,
+	boost board.BoostGoal,
+	legacyEmptyQuery bool,
+) {
+	signalRows := boardRows
+	if !boostNeedsFullSlate(boost) || boost.NormalizedType() == board.BoostSGP {
+		gameRows := make([]board.Row, 0, len(boardRows))
+		for _, row := range boardRows {
+			if row.GameID == gameID {
+				gameRows = append(gameRows, row)
+			}
+		}
+		if len(gameRows) == 0 {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		signalRows = gameRows
+	}
+	sigStart := time.Now()
+	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, loaded.Games, signalRows)
+	AddDBTiming(ctx, time.Since(sigStart))
+	boardStart := time.Now()
+	if len(loaded.Mine) == 0 && remainingSlots >= 2 && !legacyEmptyQuery {
+		if view, ok := h.pickGameStarterHighlightsForID(
+			slip,
+			loaded.Games,
+			gameID,
+			boardRows,
+			boardGames,
+			visibleLegs,
+			homeBook,
+			now,
+			remainingSlots,
+			boost,
+		); ok {
+			AddBoardTiming(ctx, time.Since(boardStart))
+			h.renderPartialCtx(ctx, w, "highlights-strip", view)
+			return
+		}
+	}
+	view := gameHighlightsView(
+		slip,
+		gameID,
+		signalRows,
+		remainingSlots,
+		boardGames,
+		boardStats,
+		homeBook,
+		analyzerLegsForSlip(visibleLegs, names),
+		riskMode,
+		boost,
+	)
+	AddBoardTiming(ctx, time.Since(boardStart))
 	h.renderPartialCtx(ctx, w, "highlights-strip", view)
 }
 

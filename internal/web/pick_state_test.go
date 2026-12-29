@@ -291,6 +291,18 @@ func TestPickHighlightAddKeepsTeamAndGroup(t *testing.T) {
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
 	seedAGradeBoardForHubTest(t, fixture, game)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerID:   new("p-allen"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -105,
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+	})
 
 	rec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
@@ -632,6 +644,18 @@ func TestPickActionsPreserveFullState(t *testing.T) {
 				fixture := newSlipFixture(t, 2)
 				game := addGame(t, fixture, gameKickoff())
 				seedAGradeBoardForHubTest(t, fixture, game)
+				addStoredLeg(t, fixture, db.Leg{
+					UserID:     fixture.user.ID,
+					GameID:     new(game.ID),
+					MarketType: "PASS_YDS",
+					Team:       new("BUF"),
+					PlayerID:   new("p-allen"),
+					PlayerName: new("Josh Allen"),
+					Side:       new("OVER"),
+					Line:       new(245.5),
+					Odds:       -105,
+					Selection:  "Josh Allen Over 245.5 Pass Yds",
+				})
 				rec := httptest.NewRecorder()
 				fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
 					t.Context(),
@@ -681,7 +705,7 @@ func TestPickActionsPreserveFullState(t *testing.T) {
 					"hx-post",
 					fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID),
 					"from",
-					"pick",
+					"board",
 				)
 				resp := submitForm(t, fixture.handler, form)
 				require.Equal(t, http.StatusOK, resp.Code)

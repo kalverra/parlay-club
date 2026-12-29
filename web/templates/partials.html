@@ -4642,6 +4642,11 @@
   aria-label="Game slate"
 >
   <div class="space-y-3">
+    {{if .Starter}}
+      <div id="pick-slate-bases">
+        {{template "starter-bases-shelf" .Starter}}
+      </div>
+    {{end}}
     <form
       class="ui-card p-3"
       hx-get="/slips/{{.SlipID}}/pick/results"

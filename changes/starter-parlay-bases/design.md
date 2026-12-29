@@ -291,7 +291,7 @@ tests to catch regressions)
       upgrade empty-slip `#slip-highlights` (`internal/web/slips.go`) to serve `Loader.LoadStarterBases`—dropping the
       manual 2–6 leg bar on unconstrained empty slips, enforcing Co-Op open-slot caps and Versus per-leg/ticket Hit
       chance rules, and keeping Best Fits once legs exist—with slip hub integration tests.
-- [ ] Surface `starter-bases-shelf` at the top of the empty pick-board slate (`GET /slips/{id}/pick`) and upgrade
+- [x] Surface `starter-bases-shelf` at the top of the empty pick-board slate (`GET /slips/{id}/pick`) and upgrade
       empty-slip `#game-highlights` (`internal/web/pick.go`) to single-game starter styles, wiring one-tap batch-add to
       refresh the dock and tray for immediate swapping, with pick-board integration tests.
 
