@@ -184,6 +184,6 @@ Risk: low (read-only presentation; existing slip, share, and highlight tests ver
       `$10` on public share pages) on open and pre-kickoff locked slip headers in `internal/web/slips.go`,
       `internal/web/share.go`, and `web/templates/partials.html`, replacing hover-only implied tooltips, with tests in
       `internal/web/slips_test.go` and `internal/web/share_test.go`.
-- [ ] Add `$10 profits $X` to `HighlightParlayView` combo cards (`internal/web/slips.go`, `web/templates/partials.html`)
+- [x] Add `$10 profits $X` to `HighlightParlayView` combo cards (`internal/web/slips.go`, `web/templates/partials.html`)
       with tests, and update `docs/concepts/slips.md` to reflect the live payout preview across the dock, tray, slip
       headers, and highlights.

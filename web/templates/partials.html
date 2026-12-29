@@ -5815,6 +5815,7 @@
                   <span class="font-semibold text-ink">{{.Label}}</span>
                   {{if .CombinedImplied}}<span class="font-medium text-ink" title="Implied chance from combined odds">{{.CombinedImplied}} implied</span>{{end}}
                   <span class="ui-odds">{{.CombinedOdds}}</span>
+                  {{if .ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-highlight-profit-preview>{{.ProfitPreview}}</span>{{end}}
                 </div>
                 {{if .Reason}}<p class="mt-1 text-xs text-ink-muted">{{.Reason}}</p>{{end}}
               </div>

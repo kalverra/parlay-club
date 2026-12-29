@@ -3618,6 +3618,8 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 	assert.Contains(t, emptyBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=safe"`, fixture.slip.ID))
 	assert.Contains(t, emptyBody, "5-leg Safe build")
 	assert.Contains(t, emptyBody, "Add all 5")
+	assert.Contains(t, emptyBody, `data-highlight-profit-preview`)
+	assert.Contains(t, emptyBody, "$10 profits $")
 
 	// Invalid/out-of-range legs falls back to Auto (target-legs 0).
 	invalidBody := getHighlights("?risk=balanced&legs=9")

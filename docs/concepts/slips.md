@@ -67,8 +67,9 @@ cross-game legs rank ahead of same-game legs without promoting Green stacks. A *
 (defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via
 `GET /slips/{id}/highlights?risk=&legs=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a
 target leg count (2–6) calls `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on
-the slip, adding only the missing legs via `POST /slips/{id}/legs/batch`. Auto balanced mode hides when empty,
-non-default risk modes or target leg counts show an empty-mode note, and the strip hides once picking finishes.
+the slip, adding only the missing legs via `POST /slips/{id}/legs/batch`; combo cards show inline implied chance,
+combined odds, and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty, non-default risk modes or
+target leg counts show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -296,8 +297,10 @@ shows a portrait, a team leg a logo, and a `TOTAL` leg paired away and home logo
 `db.Store.CreateLeg` starts every leg `PENDING` and treats odds 0 as -110.
 
 When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
-odds, American conversion, and decimal implied probability) and displays them in the slip header or the locked summary
-strip. The formulas are in [Odds math](../reference/odds-math.md).
+odds, American conversion, decimal implied probability, and payout preview) and displays combined odds, inline implied
+chance, and `$10 profits $X` (or the viewer's latest wager stake on authenticated slips) in open and pre-kickoff locked
+slip headers—never behind a hover tooltip. Public share pages always use `$10`, and live or settled headers omit the
+dollar preview. The formulas are in [Odds math](../reference/odds-math.md).
 
 ### Selection identity
 
@@ -466,17 +469,18 @@ off, it says picks are closed. A search or filter that matches nothing keeps "No
 with no rows in the current search says the same inside the detail; with no search it says the game's lines have not
 synced. When only some games have started, one line says how many are hidden.
 
-The dock shows "Your picks", `Picked of Limit`, the combined price, and its implied percentage chance (e.g.,
-`1 of 2 · 1.91x (-110) · 52%`), plus a "Slip" button. The combined price uses `parlay.CombinedOdds` and
-`parlay.DecimalToAmerican`, matching the slip's inline combined odds; an empty slip shows only the count and omits the
-implied chance. The button loads `GET /slips/{id}/tray` into a `dialog` sheet showing the **Hit chance by legs**
-staircase card (when priced legs exist: horizontal proportional bars, current-leg marker, vig note, and takeaway line)
-above the viewer's legs, each with an Over/Under badge when applicable, odds, the chance and Value pills with their
-receipts, and remove buttons (or "Locked" after kickoff). Below the legs sit progress ("1 of 2") and the same compact
-wrapping tag strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and **Construction review** flags that
-name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while
-waiting on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch
-`tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
+The dock shows "Your picks", `Picked of Limit`, combined American odds, inline implied percentage, and a profit preview
+(e.g., `+264 · 27% implied · $10 profits $26.40`), plus a "Slip" button. Previews use the viewer's latest wager stake
+when positive, or `$10` by default; an empty slip shows only the count. The button loads `GET /slips/{id}/tray` into a
+`dialog` sheet with a **Parlay payout** summary (combined odds, implied vs. fair hit chance, live payout line,
+client-side `$5`/`$10`/`$25`/`$50` stake chips saved in `sessionStorage`, and a straight-math note when legs share a
+game) and the **Hit chance by legs** staircase card above the viewer's legs, each with an Over/Under badge when
+applicable, odds, chance and Value pills with receipts, and remove buttons (or "Locked" after kickoff). Below the legs
+sit progress ("1 of 2") and the same compact wrapping tag strip (`slip-review-tags`) for **Parlay grade**,
+**Sweat pacing**, and **Construction review** flags that name one of the viewer's legs; friend-only findings stay on the
+hub. The sheet ends with "Done", "Back to slip" while waiting on others, or "Review & finalize" at the limit. Both the
+dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count,
+the price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under

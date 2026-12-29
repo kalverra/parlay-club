@@ -221,6 +221,7 @@ type ParlayHighlightView struct {
 	CombinedOdds         string
 	CombinedImplied      string
 	CombinedImpliedHuman string
+	ProfitPreview        string
 	Label                string
 	Reason               string
 	LegCount             int
@@ -3282,12 +3283,14 @@ func highlightsView(
 		for _, leg := range p.Legs {
 			pLegs = append(pLegs, legHighlightView(leg, homeBook, slipID, from))
 		}
+		combinedDec := parlay.AmericanToDecimal(p.CombinedOdds)
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                 pLegs,
 			Grade:                parlayGradeView(p.Grade),
 			CombinedOdds:         formatOdds(p.CombinedOdds),
 			CombinedImplied:      parlay.FormatChance(parlay.ImpliedProb(p.CombinedOdds)),
 			CombinedImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.CombinedOdds)),
+			ProfitPreview:        parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			Label:                p.Label,
 			Reason:               p.Reason,
 			LegCount:             len(pLegs),

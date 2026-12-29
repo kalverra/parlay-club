@@ -5289,6 +5289,7 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 				Label:           "2-leg AFC East stack",
 				CombinedImplied: "28%",
 				CombinedOdds:    "+260",
+				ProfitPreview:   "$10 profits $26",
 				LegCount:        2,
 				CanAddAll:       true,
 				Legs:            []webui.LegHighlightView{leg1, leg2},
@@ -5304,6 +5305,8 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 	assert.Contains(t, out, `class="ui-ticket-rows"`)
 	assert.Contains(t, out, `ui-ticket-row`)
 	assert.Contains(t, out, `28% implied`)
+	assert.Contains(t, out, `data-highlight-profit-preview`)
+	assert.Contains(t, out, `$10 profits $26`)
 	assert.Contains(t, out, `Split book line`)
 	assert.Contains(t, out, `Add all 2`)
 
