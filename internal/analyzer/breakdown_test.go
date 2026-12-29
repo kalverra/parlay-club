@@ -111,6 +111,36 @@ func TestBuildChanceBreakdownTwoLegsFairVsImplied(t *testing.T) {
 	assertValueCopy(t, "vig note", got.VigNote)
 }
 
+func TestBuildChanceBreakdownFairTotalMatchesCombineHitChances(t *testing.T) {
+	t.Parallel()
+
+	legs := []Leg{
+		{ID: 1, GameID: "kc-buf", Market: marketML, Team: "KC", Side: "TEAM", Odds: -110},
+		{ID: 2, Market: marketML, Team: "DAL", Side: "TEAM", Odds: 150},
+	}
+	key := sharpKeyForLeg(legs[0])
+	games := map[string]Game{
+		"kc-buf": {
+			ID:   "kc-buf",
+			Home: "KC",
+			Away: "BUF",
+			Sharp: map[SharpKey]SharpQuote{
+				key: {FairProb: 0.60, BookCount: 4, Tier: sharpTier1},
+			},
+		},
+	}
+
+	review := ReviewSlip(legs, games)
+	got := BuildChanceBreakdown(legs, review)
+	chances := make([]HitChance, 0, len(review.Legs))
+	for _, report := range review.Legs {
+		chances = append(chances, report.Hit)
+	}
+	combined := CombineHitChances(chances)
+	assert.InDelta(t, combined.Prob, got.FairCombinedProb, 1e-12)
+	assert.False(t, combined.NoVig, "the unbenchmarked leg makes the combined chance implied")
+}
+
 func TestBuildChanceBreakdownBetterThanFairLeavesHasVigDragFalse(t *testing.T) {
 	t.Parallel()
 

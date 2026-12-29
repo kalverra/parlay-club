@@ -255,7 +255,7 @@ func scoreOptimizerRows(
 		if report.Value.Tag == "" || report.Value.Tag == analyzer.PriceTagRipOff {
 			continue
 		}
-		if !hitPctInBounds(report.Hit.Prob, row.Odds, opts.MinHitPct, opts.MaxHitPct) {
+		if !hitPctInBounds(report.Hit, opts.MinHitPct, opts.MaxHitPct) {
 			continue
 		}
 		scored = append(scored, LegHighlight{

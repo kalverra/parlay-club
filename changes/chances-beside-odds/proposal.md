@@ -1,6 +1,6 @@
 ---
 slug: chances-beside-odds
-status: designed
+status: implementing
 created: "2026-12-29"
 accepted_by:
     - Adam Hamrick

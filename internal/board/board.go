@@ -1842,11 +1842,8 @@ func marketRank(m string) int {
 }
 
 func rowHitProb(row Row) float64 {
-	if row.Report.Hit.Prob > 0 {
+	if row.Report.Hit.Prob > 0 && row.Report.Hit.Prob < 1 {
 		return row.Report.Hit.Prob
-	}
-	if row.Odds != 0 {
-		return parlay.ImpliedProb(row.Odds)
 	}
 	return -1
 }

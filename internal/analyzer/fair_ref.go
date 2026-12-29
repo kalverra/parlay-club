@@ -240,6 +240,26 @@ func (r *FairProbResolver) ensureGame(gameID string) {
 	}
 }
 
+// HitChance resolves one stored leg, with the same rules as ReviewSlip. It
+// falls back to the raw price's implied chance when no benchmark matches.
+func (r *FairProbResolver) HitChance(leg db.Leg) HitChance {
+	var gameID string
+	if leg.GameID != nil {
+		gameID = *leg.GameID
+	}
+	hasGame := gameID != ""
+	var game Game
+	if hasGame {
+		game = Game{ID: gameID}
+		if r != nil {
+			r.ensureGame(gameID)
+			game.Sharp = r.sharpByGame[gameID]
+			game.SharpByLine = r.sharpLineByGame[gameID]
+		}
+	}
+	return hitChanceFor(LegFromDB(leg, ""), game, hasGame)
+}
+
 // ForLegs resolves each leg's pre-game HitChance.Prob using the cached sharp
 // benchmarks, falling back to parlay.ImpliedProb(leg.Odds) when no benchmark
 // matches.
@@ -249,21 +269,7 @@ func (r *FairProbResolver) ForLegs(legs []db.Leg) map[int64]float64 {
 	}
 	out := make(map[int64]float64, len(legs))
 	for _, leg := range legs {
-		var gameID string
-		if leg.GameID != nil {
-			gameID = *leg.GameID
-		}
-		hasGame := gameID != ""
-		var game Game
-		if hasGame {
-			game = Game{ID: gameID}
-			if r != nil {
-				r.ensureGame(gameID)
-				game.Sharp = r.sharpByGame[gameID]
-				game.SharpByLine = r.sharpLineByGame[gameID]
-			}
-		}
-		chance := hitChanceFor(LegFromDB(leg, ""), game, hasGame)
+		chance := r.HitChance(leg)
 		if chance.Prob > 0 && chance.Prob < 1 {
 			out[leg.ID] = chance.Prob
 		}

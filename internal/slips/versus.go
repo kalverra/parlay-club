@@ -119,27 +119,14 @@ func probToPct(prob float64) (int, bool) {
 	return clampPct(int(math.Round(prob * 100))), true
 }
 
-// ResolvePickHitPct computes a leg's whole-percent Hit chance (1..99) using the
-// cached FairProbResolver, falling back to parlay.ImpliedProb(leg.Odds). It
-// returns false for unpriced OTHER legs (MarketType == "OTHER" && Odds == 0) or
-// legs with no usable probability.
+// ResolvePickHitPct computes a leg's whole-percent Hit chance (1..99) from its
+// HitChance. It returns false for unpriced OTHER legs (MarketType == "OTHER" &&
+// Odds == 0) or legs with no usable probability.
 func ResolvePickHitPct(leg db.Leg, resolver *analyzer.FairProbResolver) (int, bool) {
 	if leg.MarketType == "OTHER" && leg.Odds == 0 {
 		return 0, false
 	}
-	candidate := leg
-	candidate.ID = 0
-	if resolver != nil {
-		if probs := resolver.ForLegs([]db.Leg{candidate}); len(probs) > 0 {
-			if pct, ok := probToPct(probs[0]); ok {
-				return pct, true
-			}
-		}
-	}
-	if leg.Odds == 0 {
-		return 0, false
-	}
-	return probToPct(parlay.ImpliedProb(leg.Odds))
+	return probToPct(resolver.HitChance(leg).Prob)
 }
 
 func storedOrResolvedHitPct(leg db.Leg, resolver *analyzer.FairProbResolver) (int, bool) {

@@ -182,23 +182,52 @@ func hitChanceFor(leg Leg, game Game, hasGame bool) HitChance {
 }
 
 func hitChanceFromRef(leg Leg, fair FairRef) HitChance {
-	chance := HitChance{}
-	if leg.Odds != 0 {
-		chance.PayoutMult = parlay.AmericanToDecimal(leg.Odds)
-	}
 	if fair.Prob > 0 && fair.Prob < 1 {
-		chance.Prob = fair.Prob
-		chance.NoVig = true
+		return hitChanceFromProb(fair.Prob, true, leg.Odds)
 	}
-	if chance.Prob <= 0 && leg.Odds != 0 {
-		chance.Prob = parlay.ImpliedProb(leg.Odds)
+	prob := 0.0
+	if leg.Odds != 0 {
+		prob = parlay.ImpliedProb(leg.Odds)
 	}
-	if chance.Prob > 0 && chance.Prob < 1 {
-		chance.Percent = formatHitPercent(chance.Prob)
-		chance.Band = hitBand(chance.Prob)
+	return hitChanceFromProb(prob, false, leg.Odds)
+}
+
+func hitChanceFromProb(prob float64, noVig bool, odds int) HitChance {
+	chance := HitChance{}
+	if odds != 0 {
+		chance.PayoutMult = parlay.AmericanToDecimal(odds)
+	}
+	if isValidUnitProb(prob) {
+		chance.Prob = prob
+		chance.NoVig = noVig
+		chance.Percent = formatHitPercent(prob)
+		chance.Band = hitBand(prob)
 		chance.Summary = hitSummaries[chance.Band]
 	}
 	return chance
+}
+
+// HitChanceFromReplay rebuilds a chance saved by the Record Book replay.
+func HitChanceFromReplay(prob float64, noVig bool, odds int) HitChance {
+	return hitChanceFromProb(prob, noVig, odds)
+}
+
+// CombineHitChances multiplies leg chances. NoVig is true only when every
+// leg's is. An invalid leg chance means there is no combined chance to show.
+func CombineHitChances(chances []HitChance) HitChance {
+	if len(chances) == 0 {
+		return HitChance{}
+	}
+	prob := 1.0
+	noVig := true
+	for _, chance := range chances {
+		if !isValidUnitProb(chance.Prob) {
+			return HitChance{}
+		}
+		prob *= chance.Prob
+		noVig = noVig && chance.NoVig
+	}
+	return hitChanceFromProb(prob, noVig, 0)
 }
 
 func hitBand(prob float64) int {

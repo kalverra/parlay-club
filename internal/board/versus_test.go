@@ -13,34 +13,51 @@ import (
 func TestRowHitPct(t *testing.T) {
 	t.Parallel()
 
-	// Prefers analyzer fair probability over raw odds.
-	row := board.Row{
-		Market: "SPREAD",
-		Odds:   -200,
-		Report: analyzer.LegReport{
-			Hit: analyzer.HitChance{Prob: 0.44},
+	tests := []struct {
+		name  string
+		row   board.Row
+		want  int
+		found bool
+	}{
+		{
+			name: "uses analyzer report hit chance",
+			row: board.Row{
+				Market: "SPREAD",
+				Odds:   -200,
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.44}},
+			},
+			want:  44,
+			found: true,
+		},
+		{
+			name:  "does not fall back to raw odds",
+			row:   board.Row{Market: "MONEYLINE", Odds: 100},
+			found: false,
+		},
+		{
+			name:  "unpriced OTHER row",
+			row:   board.Row{Market: "OTHER", Odds: 0},
+			found: false,
+		},
+		{
+			name: "rounded and clamped percent",
+			row: board.Row{
+				Market: "MONEYLINE",
+				Odds:   -110,
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.524}},
+			},
+			want:  52,
+			found: true,
 		},
 	}
-	pct, ok := board.RowHitPct(row)
-	require.True(t, ok)
-	assert.Equal(t, 44, pct)
-
-	// Falls back to implied odds when fair probability is absent.
-	rowFallback := board.Row{
-		Market: "MONEYLINE",
-		Odds:   100,
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			pct, ok := board.RowHitPct(tc.row)
+			assert.Equal(t, tc.found, ok)
+			assert.Equal(t, tc.want, pct)
+		})
 	}
-	pct, ok = board.RowHitPct(rowFallback)
-	require.True(t, ok)
-	assert.Equal(t, 50, pct)
-
-	// Unpriced OTHER row returns false.
-	rowOther := board.Row{
-		Market: "OTHER",
-		Odds:   0,
-	}
-	_, ok = board.RowHitPct(rowOther)
-	assert.False(t, ok)
 }
 
 func TestSuggestionsFilterByPerLegHitPctBounds(t *testing.T) {

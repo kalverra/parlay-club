@@ -2,6 +2,7 @@ package slips_test
 
 import (
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -40,6 +41,76 @@ func TestVersusPresetsAndSummaries(t *testing.T) {
 		db.VersusRules{ChanceRule: db.ChanceRuleTicket, MinPct: new(5), MaxPct: new(20)},
 	); got != "5–20% ticket" {
 		t.Fatalf("got %q, want 5–20%% ticket", got)
+	}
+}
+
+func TestResolvePickHitPct(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 17, 0, 0, 0, time.UTC)
+	gameID := "2026-w10-buf-kc"
+	odds := []db.Odds{
+		{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -160, FetchedAt: now},
+		{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "KC", Side: "TEAM", Price: 140, FetchedAt: now},
+	}
+	fairProb, _, _, ok := parlay.DevigTwoWayPower(-160, 140)
+	if !ok {
+		t.Fatal("expected valid two-way devig")
+	}
+	tests := []struct {
+		name     string
+		leg      db.Leg
+		resolver *analyzer.FairProbResolver
+		want     int
+		found    bool
+	}{
+		{
+			name: "nil resolver uses implied",
+			leg:  db.Leg{MarketType: "SPREAD", Odds: -110},
+			want: 52, found: true,
+		},
+		{
+			name:     "empty resolver uses implied",
+			leg:      db.Leg{MarketType: "SPREAD", Odds: -110},
+			resolver: analyzer.NewFairProbResolver(nil),
+			want:     52, found: true,
+		},
+		{
+			name: "sharp benchmark wins over implied",
+			leg: db.Leg{
+				GameID: new(gameID), MarketType: "ML", Team: new("BUF"),
+				Side: new("TEAM"), Odds: -140,
+			},
+			resolver: analyzer.NewFairProbResolver(odds),
+			want:     int(math.Round(fairProb * 100)), found: true,
+		},
+		{
+			name: "unpriced OTHER has no chance",
+			leg:  db.Leg{MarketType: "OTHER", Odds: 0},
+			want: 0, found: false,
+		},
+		{
+			name: "priced OTHER uses its price",
+			leg:  db.Leg{MarketType: "OTHER", Odds: -110},
+			want: 52, found: true,
+		},
+		{
+			name: "unpriced priced market has no chance",
+			leg:  db.Leg{MarketType: "SPREAD", Odds: 0},
+			want: 0, found: false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			pct, found := slips.ResolvePickHitPct(tc.leg, tc.resolver)
+			if found != tc.found {
+				t.Fatalf("found = %v, want %v", found, tc.found)
+			}
+			if pct != tc.want {
+				t.Fatalf("pct = %d, want %d", pct, tc.want)
+			}
+		})
 	}
 }
 

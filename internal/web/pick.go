@@ -628,10 +628,28 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	candidateOdds := intFromString(r.URL.Query().Get("odds"))
-	candidateProb := 0.0
-	if candidateOdds != 0 {
-		candidateProb = parlay.ImpliedProb(candidateOdds)
+	q := r.URL.Query()
+	market := q.Get("market")
+	if market == "" {
+		market = q.Get("market_type")
+	}
+	fields := PickRowView{
+		SlipID:     slip.ID,
+		GameID:     q.Get("game_id"),
+		Market:     market,
+		Team:       q.Get("team"),
+		PlayerName: q.Get("player_name"),
+		PlayerID:   q.Get("player_id"),
+		Side:       q.Get("side"),
+		Line:       q.Get("line"),
+		IsAlt:      parseBoolFormValue(q.Get("is_alt")),
+		Odds:       intFromString(q.Get("odds")),
+		Text:       q.Get("text"),
+	}
+	candidateChance, err := h.swapCandidateHitChance(r.Context(), fields)
+	if err != nil {
+		h.serverError(w, err)
+		return
 	}
 	beforeProb := dock.Breakdown.FairCombinedProb
 	beforePercent := dock.Breakdown.CombinedPercent
@@ -648,7 +666,7 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 				beforeProb,
 				beforePercent,
 				beforeBand,
-				candidateProb,
+				candidateChance.Prob,
 			)
 			legs = append(legs, leg)
 		}
@@ -656,24 +674,12 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 	state := parsePickState(r, slip, h.deps.now())
 	view := PickSwapView{
 		SlipID:      slip.ID,
-		Text:        r.URL.Query().Get("text"),
+		Text:        q.Get("text"),
 		Legs:        legs,
 		State:       state,
 		StateFields: state.HiddenFields(),
 	}
-	view.Fields = PickRowView{
-		SlipID:     slip.ID,
-		GameID:     r.URL.Query().Get("game_id"),
-		Market:     r.URL.Query().Get("market"),
-		Team:       r.URL.Query().Get("team"),
-		PlayerName: r.URL.Query().Get("player_name"),
-		PlayerID:   r.URL.Query().Get("player_id"),
-		Side:       r.URL.Query().Get("side"),
-		Line:       r.URL.Query().Get("line"),
-		IsAlt:      parseBoolFormValue(r.URL.Query().Get("is_alt")),
-		Odds:       intFromString(r.URL.Query().Get("odds")),
-		Text:       r.URL.Query().Get("text"),
-	}
+	view.Fields = fields
 	if state.GroupBy == board.GroupByGrade {
 		view.From = "detail"
 		view.Target = "#pick-detail"
@@ -688,6 +694,34 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	h.renderPartial(w, "pick-swap", view)
+}
+
+// swapCandidateHitChance resolves the candidate line against that game's
+// cached odds, so its preview chance follows the same seam as a reviewed leg.
+func (h *slipHandlers) swapCandidateHitChance(
+	ctx context.Context,
+	fields PickRowView,
+) (analyzer.HitChance, error) {
+	leg := db.Leg{
+		GameID:     db.OptionalString(fields.GameID),
+		MarketType: strings.ToUpper(strings.TrimSpace(fields.Market)),
+		Team:       db.OptionalString(fields.Team),
+		PlayerName: db.OptionalString(fields.PlayerName),
+		PlayerID:   db.OptionalString(fields.PlayerID),
+		Side:       db.OptionalString(strings.ToUpper(strings.TrimSpace(fields.Side))),
+		Line:       floatPointer(fields.Line),
+		IsAlt:      fields.IsAlt,
+		Odds:       fields.Odds,
+	}
+	var resolver *analyzer.FairProbResolver
+	if fields.GameID != "" && h.deps.Store != nil {
+		odds, err := h.deps.Store.OddsForGame(ctx, fields.GameID)
+		if err != nil {
+			return analyzer.HitChance{}, err
+		}
+		resolver = analyzer.NewFairProbResolver(odds)
+	}
+	return resolver.HitChance(leg), nil
 }
 
 // pickPageData loads and shapes one board request.
@@ -1946,12 +1980,8 @@ func buildSwapChancePreview(
 		if leg.ID == replaceLegID {
 			continue
 		}
-		p := leg.FairProb
-		if (p <= 0 || p >= 1) && leg.RawOdds != 0 {
-			p = parlay.ImpliedProb(leg.RawOdds)
-		}
-		if p > 0 && p < 1 {
-			remainingProb *= p
+		if leg.FairProb > 0 && leg.FairProb < 1 {
+			remainingProb *= leg.FairProb
 		}
 	}
 	preview := analyzer.PreviewChanceStep(remainingProb, candidateProb)

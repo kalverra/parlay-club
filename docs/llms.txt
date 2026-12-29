@@ -6,6 +6,7 @@
 
 - [Architecture](../ARCHITECTURE.md): The system's parts, their boundaries, and the rules that hold across them.
 - [Glossary](../GLOSSARY.md): The words this project uses, and the words to avoid.
+- [Philosophy](../PHILOSOPHY.md): Who the app is for, what it believes about gambling, and the questions every proposal must answer.
 
 ## Concept
 

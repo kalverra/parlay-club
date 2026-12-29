@@ -88,7 +88,7 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		}
 	}
 
-	cumulative := 1.0
+	chances := make([]HitChance, 0, len(legs))
 	impliedCombined := 1.0
 	hasImplied := false
 
@@ -101,8 +101,7 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		if !isValidUnitProb(prob) {
 			continue
 		}
-
-		cumulative *= prob
+		chances = append(chances, report.Hit)
 
 		label := strings.TrimSpace(selection(leg))
 		if label == "" {
@@ -136,6 +135,7 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		return out
 	}
 
+	cumulative := CombineHitChances(chances).Prob
 	out.FairCombinedProb = cumulative
 	out.AvgLegProb = math.Pow(cumulative, 1.0/float64(n))
 	out.CombinedBand = hitBand(cumulative)

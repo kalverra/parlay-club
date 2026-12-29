@@ -211,7 +211,7 @@ Complexity: medium (five packages give up their own fallback and must keep the a
 
 Risk: medium (bet page and swap numbers change on purpose, while live, Versus, and replay numbers must not)
 
-- [ ] Add `FairProbResolver.HitChance`, `CombineHitChances`, and `HitChanceFromReplay`, route `ForLegs`,
+- [x] Add `FairProbResolver.HitChance`, `CombineHitChances`, and `HitChanceFromReplay`, route `ForLegs`,
       `BuildChanceBreakdown`, `ResolvePickHitPct`, `probToHitPct`, and `rowHitProb` through them, and resolve the swap
       sheet's candidate fairly, with table tests and unchanged live, Versus, and replay results.
 - [ ] Delete `betDevigEdge` and read the bet page's edge from the bet's `HitChance`, then add

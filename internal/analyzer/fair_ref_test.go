@@ -94,6 +94,206 @@ func TestFairProbsForLegsMatchesReviewSlip(t *testing.T) {
 	assert.Nil(t, nilResolver.ForLegs(nil))
 }
 
+func TestFairProbResolverHitChance(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 17, 0, 0, 0, time.UTC)
+	gameID := "2026-w10-buf-kc"
+	odds := []db.Odds{
+		{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -160, FetchedAt: now},
+		{GameID: gameID, Book: "pinnacle", MarketType: "ML", Team: "KC", Side: "TEAM", Price: 140, FetchedAt: now},
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "TOTAL", Team: "",
+			Side: "OVER", Line: new(47.5), Price: -115, FetchedAt: now,
+		},
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "TOTAL", Team: "",
+			Side: "UNDER", Line: new(47.5), Price: -105, FetchedAt: now,
+		},
+	}
+	games := map[string]analyzer.Game{
+		gameID: {
+			ID:          gameID,
+			Kickoff:     now.Add(time.Hour),
+			Sharp:       analyzer.BuildSharpBenchmarks(odds)[gameID],
+			SharpByLine: analyzer.BuildSharpLineBenchmarks(odds)[gameID],
+		},
+	}
+	wantSharp, _, _, ok := parlay.DevigTwoWayPower(-160, 140)
+	require.True(t, ok)
+
+	tests := []struct {
+		name       string
+		leg        db.Leg
+		wantNoVig  bool
+		wantProb   float64
+		wantCounts bool
+	}{
+		{
+			name: "sharp moneyline",
+			leg: db.Leg{
+				ID: 1, GameID: new(gameID), MarketType: "ML", Team: new("BUF"),
+				Side: new("TEAM"), Odds: -140,
+			},
+			wantNoVig: true, wantProb: wantSharp, wantCounts: true,
+		},
+		{
+			name: "same-book two-way total",
+			leg: db.Leg{
+				ID: 2, GameID: new(gameID), MarketType: "TOTAL",
+				Side: new("OVER"), Line: new(47.5), Odds: -110,
+			},
+			wantNoVig: true, wantCounts: true,
+		},
+		{
+			name: "one-way anytime touchdown estimate",
+			leg: db.Leg{
+				ID: 3, GameID: new(gameID), MarketType: "ANYTIME_TD",
+				PlayerName: new("Josh Allen"), Side: new("YES"), Odds: 120,
+			},
+			wantNoVig: true, wantProb: parlay.ImpliedProb(120) / (1 + 0.12), wantCounts: true,
+		},
+		{
+			name: "no game falls back to implied",
+			leg: db.Leg{
+				ID: 4, MarketType: "SPREAD", Team: new("DAL"), Side: new("TEAM"),
+				Line: new(-3.5), Odds: -110,
+			},
+			wantNoVig: false, wantProb: parlay.ImpliedProb(-110), wantCounts: true,
+		},
+		{
+			name: "unpriced OTHER has no chance",
+			leg: db.Leg{
+				ID: 5, MarketType: "OTHER", Odds: 0,
+			},
+			wantNoVig: false, wantProb: 0, wantCounts: false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := analyzer.NewFairProbResolver(odds).HitChance(tc.leg)
+			assert.Equal(t, tc.wantNoVig, got.NoVig)
+			if tc.wantProb > 0 {
+				assert.InDelta(t, tc.wantProb, got.Prob, 1e-9)
+			} else if !tc.wantNoVig {
+				assert.Zero(t, got.Prob)
+			}
+			assert.Equal(t, tc.wantCounts, got.Percent != "")
+			assert.Equal(t, tc.wantCounts, got.Band != 0)
+			assert.Equal(t, tc.wantCounts, got.Summary != "")
+
+			gameIDPtr := tc.leg.GameID
+			var game analyzer.Game
+			if gameIDPtr != nil {
+				game = games[*gameIDPtr]
+			}
+			want := analyzer.GradeLeg(analyzer.LegFromDB(tc.leg, ""), game, gameIDPtr != nil).Hit
+			assert.Equal(t, want, got)
+		})
+	}
+
+	var nilResolver *analyzer.FairProbResolver
+	nilGot := nilResolver.HitChance(db.Leg{MarketType: "ML", Odds: -110})
+	assert.False(t, nilGot.NoVig)
+	assert.InDelta(t, parlay.ImpliedProb(-110), nilGot.Prob, 1e-9)
+	assert.Equal(t, "52%", nilGot.Percent)
+}
+
+func TestCombineHitChances(t *testing.T) {
+	t.Parallel()
+
+	fair := analyzer.HitChance{Prob: 0.5, NoVig: true}
+	implied := analyzer.HitChance{Prob: 0.8, NoVig: false}
+	tests := []struct {
+		name        string
+		chances     []analyzer.HitChance
+		wantProb    float64
+		wantNoVig   bool
+		wantPct     string
+		wantBand    int
+		wantSummary string
+	}{
+		{
+			name:    "empty",
+			chances: nil,
+		},
+		{
+			name:     "fair legs stay fair",
+			chances:  []analyzer.HitChance{fair, fair},
+			wantProb: 0.25, wantNoVig: true, wantPct: "25%", wantBand: 3,
+			wantSummary: "A real swing. This is where the fun is.",
+		},
+		{
+			name:     "one implied leg makes the total implied",
+			chances:  []analyzer.HitChance{fair, implied},
+			wantProb: 0.4, wantNoVig: false, wantPct: "40%", wantBand: 3,
+			wantSummary: "A real swing. This is where the fun is.",
+		},
+		{
+			name:     "invalid leg means no chance",
+			chances:  []analyzer.HitChance{fair, {}},
+			wantProb: 0, wantNoVig: false, wantPct: "", wantBand: 0, wantSummary: "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := analyzer.CombineHitChances(tc.chances)
+			assert.InDelta(t, tc.wantProb, got.Prob, 1e-12)
+			assert.Equal(t, tc.wantNoVig, got.NoVig)
+			assert.Equal(t, tc.wantPct, got.Percent)
+			assert.Equal(t, tc.wantBand, got.Band)
+			assert.Equal(t, tc.wantSummary, got.Summary)
+		})
+	}
+}
+
+func TestHitChanceFromReplay(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		prob      float64
+		noVig     bool
+		odds      int
+		wantProb  float64
+		wantNoVig bool
+		wantPct   string
+		wantBand  int
+		wantLabel string
+	}{
+		{
+			name: "fair saved chance", prob: 0.52, noVig: true, odds: -110,
+			wantProb: 0.52, wantNoVig: true, wantPct: "52%", wantBand: 2,
+			wantLabel: "Fair no-vig chance",
+		},
+		{
+			name: "implied saved chance", prob: 0.52, noVig: false, odds: 130,
+			wantProb: 0.52, wantNoVig: false, wantPct: "52%", wantBand: 2,
+			wantLabel: "Implied from the price",
+		},
+		{
+			name: "invalid chance has no percent", prob: 0, noVig: true, odds: -110,
+			wantProb: 0, wantNoVig: false, wantPct: "", wantBand: 0, wantLabel: "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := analyzer.HitChanceFromReplay(tc.prob, tc.noVig, tc.odds)
+			assert.InDelta(t, tc.wantProb, got.Prob, 1e-12)
+			assert.Equal(t, tc.wantNoVig, got.NoVig)
+			assert.Equal(t, tc.wantPct, got.Percent)
+			assert.Equal(t, tc.wantBand, got.Band)
+			assert.Equal(t, tc.wantLabel, got.SourceLabel())
+			if tc.odds != 0 {
+				assert.InDelta(t, parlay.AmericanToDecimal(tc.odds), got.PayoutMult, 1e-12)
+			}
+		})
+	}
+}
+
 func TestResolveFairRefAltLinesAndMultiTDs(t *testing.T) {
 	t.Parallel()
 

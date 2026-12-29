@@ -250,7 +250,7 @@ func scoreHighlightRows(
 		if report.Value.Tag == "" {
 			continue
 		}
-		if !hitPctInBounds(report.Hit.Prob, row.Odds, opts.MinHitPct, opts.MaxHitPct) {
+		if !hitPctInBounds(report.Hit, opts.MinHitPct, opts.MaxHitPct) {
 			continue
 		}
 		scored = append(scored, LegHighlight{
@@ -855,35 +855,28 @@ func sharesMoreThanOneLeg(legs []LegHighlight, selected []ParlayHighlight) bool 
 	return false
 }
 
-// RowHitPct returns a board row's whole-percent Hit chance (1..99), preferring
-// its analyzer fair probability and falling back to implied odds. Unpriced
-// OTHER rows return (0, false).
+// RowHitPct returns a board row's whole-percent Hit chance (1..99) from its
+// analyzer report. Unpriced OTHER rows return (0, false).
 func RowHitPct(row Row) (int, bool) {
 	if row.Market == "OTHER" && row.Odds == 0 {
 		return 0, false
 	}
-	return probToHitPct(row.Report.Hit.Prob, row.Odds)
+	return probToHitPct(row.Report.Hit)
 }
 
-func probToHitPct(prob float64, odds int) (int, bool) {
-	if !(prob > 0 && prob < 1) || math.IsNaN(prob) || math.IsInf(prob, 0) {
-		if odds == 0 {
-			return 0, false
-		}
-		prob = parlay.ImpliedProb(odds)
-	}
-	if !(prob > 0 && prob < 1) || math.IsNaN(prob) || math.IsInf(prob, 0) {
+func probToHitPct(hit analyzer.HitChance) (int, bool) {
+	if !(hit.Prob > 0 && hit.Prob < 1) || math.IsNaN(hit.Prob) || math.IsInf(hit.Prob, 0) {
 		return 0, false
 	}
-	pct := min(max(int(math.Round(prob*100)), 1), 99)
+	pct := min(max(int(math.Round(hit.Prob*100)), 1), 99)
 	return pct, true
 }
 
-func hitPctInBounds(prob float64, odds, minPct, maxPct int) bool {
+func hitPctInBounds(hit analyzer.HitChance, minPct, maxPct int) bool {
 	if minPct <= 0 && maxPct <= 0 {
 		return true
 	}
-	pct, ok := probToHitPct(prob, odds)
+	pct, ok := probToHitPct(hit)
 	if !ok {
 		return false
 	}

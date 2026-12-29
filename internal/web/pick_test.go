@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
@@ -5500,6 +5502,57 @@ func TestPickSwapRendersDashedBeforeAfterChancePreview(t *testing.T) {
 	assert.Contains(t, improveBody, `style="width: 31.4%; background-color: var(--chance-2-border);"`)
 	assert.Contains(t, improveBody, `style="left: 31.4%; width: 16.6%; border-color: var(--chance-2-border);"`)
 	assert.Contains(t, improveBody, `data-swap-delta-dashed`)
+}
+
+func TestPickSwapCandidateUsesFairChance(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	game := addGame(t, fixture, gameKickoff())
+	fetched := time.Date(2026, time.November, 7, 15, 42, 0, 0, time.UTC)
+	rows := []db.Odds{
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF",
+			Side: "TEAM", Price: -160, FetchedAt: fetched,
+		},
+		{
+			GameID: game.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA",
+			Side: "TEAM", Price: 140, FetchedAt: fetched,
+		},
+	}
+	_, err := fixture.store.UpsertOdds(t.Context(), rows)
+	require.NoError(t, err)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -200,
+	})
+
+	candidate := analyzer.NewFairProbResolver(rows).HitChance(db.Leg{
+		GameID: new(game.ID), MarketType: "ML", Team: new("BUF"),
+		Side: new("TEAM"), Odds: -200,
+	})
+	require.True(t, candidate.NoVig)
+	require.NotEqual(t, "67%", candidate.Percent, "test needs fair and implied to differ")
+
+	rec := httptest.NewRecorder()
+	path := fmt.Sprintf(
+		"/slips/%d/pick/swap?game_id=%s&market=ML&team=BUF&side=TEAM&odds=-200&text=BUF+ML",
+		fixture.slip.ID,
+		url.QueryEscape(game.ID),
+	)
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	matches := regexp.MustCompile(`Before ([0-9]+%) → After ([0-9]+%)`).FindAllStringSubmatch(body, -1)
+	require.Len(t, matches, 1, body)
+	assert.Equal(t, candidate.Percent, matches[0][1])
+	assert.Equal(t, candidate.Percent, matches[0][2],
+		"swapping a leg for the identical bet leaves the combined chance unchanged")
 }
 
 func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {

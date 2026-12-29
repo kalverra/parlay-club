@@ -1694,7 +1694,7 @@ func TestDetailTeamFilterAndHitSort(t *testing.T) {
 	g := game("401", kickoff) // MIA @ BUF
 	now := kickoff.Add(-time.Hour)
 
-	built := board.Build(
+	built := board.ScoreRows(board.Build(
 		[]db.Game{g},
 		[]db.Odds{
 			odds("401", "draftkings", "REC_YDS", "MIA", "Tyreek Hill", "OVER", new(75.5), 150),
@@ -1702,7 +1702,9 @@ func TestDetailTeamFilterAndHitSort(t *testing.T) {
 			odds("401", "draftkings", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(40.5), 120),
 		},
 		nil, "", nil, now,
-	)
+	), map[string]analyzer.Game{
+		g.ID: {ID: g.ID, Home: "BUF", Away: "MIA", Kickoff: kickoff},
+	})
 
 	filtered := board.Detail(g, built, board.Query{Team: "BUF", Category: board.CategoryReceiving, Now: now})
 	assert.Equal(t, "BUF", filtered.Team)
