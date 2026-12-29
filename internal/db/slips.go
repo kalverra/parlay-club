@@ -226,25 +226,45 @@ func (s SlateScope) Matches(kickoff time.Time) bool {
 	}
 }
 
-// SlipStatus is where a slip sits between open editing and grading.
+// MaxCoOpLegsPerMember is the per-member leg cap for Co-Op and Versus slips.
+const MaxCoOpLegsPerMember = 5
+
+// MaxSlipLegsPerMember is the database cap for slips.legs_per_member, widened
+// to 20 for Single-Player drafts.
+const MaxSlipLegsPerMember = 20
+
+// DraftSlipName returns the internal unique name reserved for a user's
+// uncommitted Single-Player draft slip in a group and week.
+func DraftSlipName(userID int64) string {
+	return fmt.Sprintf("__draft__:%d", userID)
+}
+
+// SlipStatus is where a slip sits between draft building, open editing, and grading.
 type SlipStatus string
 
 // The statuses a slip can carry.
 const (
+	SlipDraft  SlipStatus = "DRAFT"
 	SlipOpen   SlipStatus = "OPEN"
 	SlipLocked SlipStatus = "LOCKED"
 	SlipGraded SlipStatus = "GRADED"
 )
 
-// Valid reports whether the status is one of SlipOpen, SlipLocked, or
-// SlipGraded.
+// Valid reports whether the status is one of SlipDraft, SlipOpen, SlipLocked,
+// or SlipGraded.
 func (s SlipStatus) Valid() bool {
 	switch s {
-	case SlipOpen, SlipLocked, SlipGraded:
+	case SlipDraft, SlipOpen, SlipLocked, SlipGraded:
 		return true
 	default:
 		return false
 	}
+}
+
+// IsEditable reports whether legs can be added, changed, or removed on a slip
+// in this status.
+func (s SlipStatus) IsEditable() bool {
+	return s == SlipOpen || s == SlipDraft
 }
 
 // Slip is one shared parlay inside a group and a week.
@@ -343,7 +363,7 @@ func (s *Store) CreateSlipWithOptions(
 	if !slateScope.Valid() {
 		return Slip{}, ErrSlateScopeInvalid
 	}
-	if legsPerMember < 1 || legsPerMember > 5 {
+	if legsPerMember < 1 || legsPerMember > MaxCoOpLegsPerMember {
 		return Slip{}, ErrLegsPerMemberRange
 	}
 	if len(memberIDs) == 0 {
@@ -478,19 +498,186 @@ func (s *Store) SlipByID(ctx context.Context, id int64) (Slip, error) {
 	return slip, nil
 }
 
+// DraftSlipForWeek returns the user's uncommitted DRAFT slip for a group and
+// week if one exists.
+func (s *Store) DraftSlipForWeek(ctx context.Context, groupID, weekID, userID int64) (Slip, bool, error) {
+	slip, err := scanSlip(s.readConn().QueryRowContext(ctx,
+		"SELECT"+slipColumns+`
+		FROM slips
+		WHERE group_id = ? AND week_id = ? AND name = ? AND status = ?`,
+		groupID, weekID, DraftSlipName(userID), string(SlipDraft)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Slip{}, false, nil
+	}
+	if err != nil {
+		return Slip{}, false, fmt.Errorf("draft slip for group %d week %d user %d: %w", groupID, weekID, userID, err)
+	}
+	if err := s.hydrateSlipGameIDs(ctx, &slip); err != nil {
+		return Slip{}, false, fmt.Errorf("draft slip for group %d week %d user %d: %w", groupID, weekID, userID, err)
+	}
+	return slip, true, nil
+}
+
+// FindOrCreateDraftSlip returns the user's existing DRAFT slip for a group and
+// week, or creates a new full-week Co-Op DRAFT slip with userID as sole member.
+func (s *Store) FindOrCreateDraftSlip(ctx context.Context, groupID, weekID, userID int64) (Slip, error) {
+	var slip Slip
+	name := DraftSlipName(userID)
+	err := s.TxNamed(ctx, "find_or_create_draft_slip", func(tx *Store) error {
+		existing, found, err := tx.DraftSlipForWeek(ctx, groupID, weekID, userID)
+		if err != nil {
+			return err
+		}
+		if found {
+			slip = existing
+			return nil
+		}
+
+		result, err := tx.conn().ExecContext(ctx, `
+			INSERT INTO slips (
+				group_id, week_id, name, slate_scope, legs_per_member,
+				mode, chance_rule, status
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			groupID, weekID, name, string(SlateScopeFullWeek), 1,
+			string(SlipModeCoOp), string(ChanceRuleNone), string(SlipDraft),
+		)
+		if err != nil {
+			if isConstraintUnique(err) {
+				return fmt.Errorf("insert draft slip: %w", ErrSlipNameTaken)
+			}
+			return fmt.Errorf("insert draft slip: %w", err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			return fmt.Errorf("insert draft slip: %w", err)
+		}
+		if _, err := tx.conn().ExecContext(ctx, `
+			INSERT INTO slip_members (slip_id, user_id) VALUES (?, ?)
+			ON CONFLICT (slip_id, user_id) DO NOTHING`, id, userID); err != nil {
+			return fmt.Errorf("add member %d to draft slip %d: %w", userID, id, err)
+		}
+
+		slip, err = tx.SlipByID(ctx, id)
+		return err
+	})
+	if err != nil {
+		return Slip{}, fmt.Errorf("find or create draft slip: %w", err)
+	}
+	return slip, nil
+}
+
+// CommitDraftSlip atomically promotes a DRAFT slip to OPEN or LOCKED with its
+// final name, inferred slate scope, custom game IDs, and leg count.
+func (s *Store) CommitDraftSlip(
+	ctx context.Context,
+	slipID int64,
+	name string,
+	slateScope SlateScope,
+	gameIDs []string,
+	legsPerMember int,
+	status SlipStatus,
+) (Slip, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Slip{}, ErrSlipNameRequired
+	}
+	if !slateScope.Valid() {
+		return Slip{}, ErrSlateScopeInvalid
+	}
+	if legsPerMember < 1 || legsPerMember > MaxSlipLegsPerMember {
+		return Slip{}, fmt.Errorf(
+			"legs per member must be between 1 and %d: %w",
+			MaxSlipLegsPerMember,
+			ErrLegsPerMemberRange,
+		)
+	}
+	if status != SlipOpen && status != SlipLocked {
+		return Slip{}, ErrSlipStatusInvalid
+	}
+
+	var dedupedGames []string
+	if slateScope == SlateScopeCustom {
+		dedupedGames = dedupeGameIDs(gameIDs)
+		if len(dedupedGames) == 0 {
+			return Slip{}, ErrSlipGamesRequired
+		}
+	}
+
+	var updated Slip
+	err := s.TxNamed(ctx, "commit_draft_slip", func(tx *Store) error {
+		slip, err := tx.SlipByID(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		if slip.Status != SlipDraft {
+			return fmt.Errorf("slip %d is not a draft: %w", slipID, ErrSlipStatusInvalid)
+		}
+		if slateScope == SlateScopeCustom {
+			if err := tx.verifyGamesInWeek(ctx, slip.WeekID, dedupedGames); err != nil {
+				return err
+			}
+		}
+
+		res, err := tx.conn().ExecContext(ctx, `
+			UPDATE slips
+			SET name = ?, slate_scope = ?, legs_per_member = ?, status = ?
+			WHERE id = ? AND status = ?`,
+			name, string(slateScope), legsPerMember, string(status), slipID, string(SlipDraft),
+		)
+		if err != nil {
+			if isConstraintUnique(err) {
+				return fmt.Errorf("commit draft slip %d: %w", slipID, ErrSlipNameTaken)
+			}
+			return fmt.Errorf("commit draft slip %d: %w", slipID, err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("commit draft slip %d: %w", slipID, err)
+		}
+		if affected == 0 {
+			return fmt.Errorf("slip %d is not a draft: %w", slipID, ErrSlipStatusInvalid)
+		}
+
+		if _, err := tx.conn().ExecContext(ctx, `DELETE FROM slip_games WHERE slip_id = ?`, slipID); err != nil {
+			return fmt.Errorf("clear games for draft slip %d: %w", slipID, err)
+		}
+		for _, gameID := range dedupedGames {
+			if _, err := tx.conn().ExecContext(ctx, `
+				INSERT INTO slip_games (slip_id, game_id) VALUES (?, ?)
+				ON CONFLICT (slip_id, game_id) DO NOTHING`, slipID, gameID); err != nil {
+				return fmt.Errorf("add game %q to draft slip %d: %w", gameID, slipID, err)
+			}
+		}
+
+		updated, err = tx.SlipByID(ctx, slipID)
+		return err
+	})
+	if err != nil {
+		return Slip{}, fmt.Errorf("commit draft slip %d: %w", slipID, err)
+	}
+	return updated, nil
+}
+
 // EnsureSlipShareToken returns the slip's stable share token, generating and
 // persisting a 16-byte random hex token if none is set yet. Concurrent callers
-// never overwrite an existing token. A missing slip wraps ErrSlipNotFound.
+// never overwrite an existing token. A missing slip wraps ErrSlipNotFound, and
+// a DRAFT slip returns ErrSlipStatusInvalid.
 func (s *Store) EnsureSlipShareToken(ctx context.Context, slipID int64) (string, error) {
-	var stored sql.NullString
+	var (
+		stored sql.NullString
+		status string
+	)
 	err := s.readConn().QueryRowContext(ctx,
-		"SELECT share_token FROM slips WHERE id = ?", slipID,
-	).Scan(&stored)
+		"SELECT share_token, status FROM slips WHERE id = ?", slipID,
+	).Scan(&stored, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("slip %d: %w", slipID, ErrSlipNotFound)
 	}
 	if err != nil {
 		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
+	}
+	if SlipStatus(status) == SlipDraft {
+		return "", fmt.Errorf("ensure share token for draft slip %d: %w", slipID, ErrSlipStatusInvalid)
 	}
 	if stored.Valid && stored.String != "" {
 		return stored.String, nil
@@ -501,8 +688,8 @@ func (s *Store) EnsureSlipShareToken(ctx context.Context, slipID int64) (string,
 		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
 	}
 	if _, err := s.conn().ExecContext(ctx,
-		"UPDATE slips SET share_token = ? WHERE id = ? AND share_token IS NULL",
-		token, slipID,
+		"UPDATE slips SET share_token = ? WHERE id = ? AND share_token IS NULL AND status != ?",
+		token, slipID, string(SlipDraft),
 	); err != nil {
 		return "", fmt.Errorf("ensure share token for slip %d: %w", slipID, err)
 	}
@@ -520,13 +707,13 @@ func (s *Store) EnsureSlipShareToken(ctx context.Context, slipID int64) (string,
 }
 
 // SlipByShareToken returns the slip matching token. An empty or unknown token
-// wraps ErrSlipNotFound.
+// wraps ErrSlipNotFound. Draft slips are never returned.
 func (s *Store) SlipByShareToken(ctx context.Context, token string) (Slip, error) {
 	if token == "" {
 		return Slip{}, fmt.Errorf("slip by share token: %w", ErrSlipNotFound)
 	}
 	slip, err := scanSlip(s.readConn().QueryRowContext(ctx,
-		"SELECT"+slipColumns+" FROM slips WHERE share_token = ?", token))
+		"SELECT"+slipColumns+" FROM slips WHERE share_token = ? AND status != ?", token, string(SlipDraft)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Slip{}, fmt.Errorf("slip by share token: %w", ErrSlipNotFound)
 	}
@@ -539,13 +726,13 @@ func (s *Store) SlipByShareToken(ctx context.Context, token string) (Slip, error
 	return slip, nil
 }
 
-// SlipsForWeek returns a group's slips in one week, newest first.
+// SlipsForWeek returns a group's non-draft slips in one week, newest first.
 func (s *Store) SlipsForWeek(ctx context.Context, groupID, weekID int64) ([]Slip, error) {
 	rows, err := s.readConn().QueryContext(ctx,
 		"SELECT"+slipColumns+`
 		FROM slips
-		WHERE group_id = ? AND week_id = ?
-		ORDER BY created_at DESC, id DESC`, groupID, weekID)
+		WHERE group_id = ? AND week_id = ? AND status != ?
+		ORDER BY created_at DESC, id DESC`, groupID, weekID, string(SlipDraft))
 	if err != nil {
 		return nil, fmt.Errorf("list slips for group %d in week %d: %w", groupID, weekID, err)
 	}
@@ -596,6 +783,9 @@ func (s *Store) SlipsWithLegsForWeek(
 	if status != "" {
 		clauses = append(clauses, "status = ?")
 		args = append(args, string(status))
+	} else {
+		clauses = append(clauses, "status != ?")
+		args = append(args, string(SlipDraft))
 	}
 
 	// #nosec G202 -- clauses contains only static column predicates.
@@ -645,11 +835,12 @@ func (s *Store) SlipsWithLegsForWeek(
 	return out, nil
 }
 
-// SlipIDsForWeek returns every slip ID in a week across all groups, oldest
-// first. Refresh uses it to signal every affected slip after a board change.
+// SlipIDsForWeek returns every non-draft slip ID in a week across all groups,
+// oldest first. Refresh uses it to signal every affected slip after a board
+// change.
 func (s *Store) SlipIDsForWeek(ctx context.Context, weekID int64) ([]int64, error) {
 	rows, err := s.readConn().QueryContext(ctx,
-		"SELECT id FROM slips WHERE week_id = ? ORDER BY id", weekID)
+		"SELECT id FROM slips WHERE week_id = ? AND status != ? ORDER BY id", weekID, string(SlipDraft))
 	if err != nil {
 		return nil, fmt.Errorf("list slip ids for week %d: %w", weekID, err)
 	}
@@ -669,15 +860,15 @@ func (s *Store) SlipIDsForWeek(ctx context.Context, weekID int64) ([]int64, erro
 	return ids, nil
 }
 
-// NewestSlipForWeek returns the most recently created slip in a group's week.
-// A missing row wraps ErrSlipNotFound.
+// NewestSlipForWeek returns the most recently created non-draft slip in a
+// group's week. A missing row wraps ErrSlipNotFound.
 func (s *Store) NewestSlipForWeek(ctx context.Context, groupID, weekID int64) (Slip, error) {
 	slip, err := scanSlip(s.readConn().QueryRowContext(ctx,
 		"SELECT"+slipColumns+`
 		FROM slips
-		WHERE group_id = ? AND week_id = ?
+		WHERE group_id = ? AND week_id = ? AND status != ?
 		ORDER BY created_at DESC, id DESC
-		LIMIT 1`, groupID, weekID))
+		LIMIT 1`, groupID, weekID, string(SlipDraft)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Slip{}, fmt.Errorf("newest slip for group %d in week %d: %w", groupID, weekID, ErrSlipNotFound)
 	}
@@ -708,9 +899,9 @@ func (s *Store) RecentSlipsForGroup(ctx context.Context, groupID int64, limit in
 			wk.id, wk.season, wk.season_type, wk.week_num
 		FROM slips s
 		JOIN weeks wk ON wk.id = s.week_id
-		WHERE s.group_id = ?
+		WHERE s.group_id = ? AND s.status != ?
 		ORDER BY s.week_id DESC, s.id DESC
-		LIMIT ?`, groupID, limit)
+		LIMIT ?`, groupID, string(SlipDraft), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list recent slips for group %d: %w", groupID, err)
 	}
@@ -859,17 +1050,17 @@ func scanUserSlipRow(row rowScanner) (UserSlipRow, error) {
 	return out, nil
 }
 
-// PreviousSlip returns the latest slip for a group in weekID or any earlier
-// week. It is the slip a create form copies its defaults from, so a second slip
-// in the same week copies that week's first slip. A group with no slip that old
-// wraps ErrSlipNotFound.
+// PreviousSlip returns the latest non-draft slip for a group in weekID or any
+// earlier week. It is the slip a create form copies its defaults from, so a
+// second slip in the same week copies that week's first slip. A group with no
+// slip that old wraps ErrSlipNotFound.
 func (s *Store) PreviousSlip(ctx context.Context, groupID, weekID int64) (Slip, error) {
 	slip, err := scanSlip(s.readConn().QueryRowContext(ctx,
 		"SELECT"+slipColumns+`
 		FROM slips
-		WHERE group_id = ? AND week_id <= ?
+		WHERE group_id = ? AND week_id <= ? AND status != ?
 		ORDER BY week_id DESC, created_at DESC, id DESC
-		LIMIT 1`, groupID, weekID))
+		LIMIT 1`, groupID, weekID, string(SlipDraft)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Slip{}, fmt.Errorf("previous slip for group %d before week %d: %w", groupID, weekID, ErrSlipNotFound)
 	}
@@ -1131,7 +1322,7 @@ func (s *Store) UpdateSlip(ctx context.Context, slipID int64, name string, legsP
 	if name == "" {
 		return Slip{}, ErrSlipNameRequired
 	}
-	if legsPerMember < 1 || legsPerMember > 5 {
+	if legsPerMember < 1 || legsPerMember > MaxCoOpLegsPerMember {
 		return Slip{}, ErrLegsPerMemberRange
 	}
 

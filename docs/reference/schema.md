@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, push subscriptions, notification settings, reminder tasks, results
 checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run sequentially from
-`internal/db/migrations/` (versions `0001` through `0044`; see [Migrations](#migrations)).
+`internal/db/migrations/` (versions `0001` through `0045`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 44 with every table below.
+- A fresh database ends at version 45 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -134,7 +134,10 @@ writer handle.
   for. It changes no existing table.
 - `0044_prune_stale_odds.sql` deletes superseded `odds` rows whose `fetched_at` is older than the newest `fetched_at`
   for their `(game_id, is_prop)` sync bucket. It changes no table schema.
-- Never edit an applied file. Add `0045_name.sql` and up.
+- `0045_draft_slips.sql` rebuilds `slips` on a single connection with `PRAGMA foreign_keys = OFF` (verified with
+  `PRAGMA foreign_key_check` before commit) to widen `legs_per_member` from `1..5` to `1..20` for Single-Player drafts
+  while preserving all child rows and recreating `idx_slips_schedule_id` and `idx_slips_share_token`.
+- Never edit an applied file. Add `0046_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -377,12 +380,12 @@ CREATE TABLE slips (
   group_id        INTEGER NOT NULL REFERENCES groups(id),
   week_id         INTEGER NOT NULL REFERENCES weeks(id),
   name            TEXT NOT NULL,
-  legs_per_member INTEGER NOT NULL DEFAULT 2 CHECK (legs_per_member BETWEEN 1 AND 5),
+  legs_per_member INTEGER NOT NULL DEFAULT 2 CHECK (legs_per_member BETWEEN 1 AND 20),
   mode            TEXT NOT NULL DEFAULT 'coop' CHECK (mode IN ('coop', 'versus')),
   chance_rule     TEXT NOT NULL DEFAULT 'none' CHECK (chance_rule IN ('none', 'per_leg', 'ticket')),
   chance_min_pct  INTEGER CHECK (chance_min_pct IS NULL OR (chance_min_pct BETWEEN 1 AND 99)),
   chance_max_pct  INTEGER CHECK (chance_max_pct IS NULL OR (chance_max_pct BETWEEN 1 AND 99)),
-  status          TEXT NOT NULL DEFAULT 'OPEN',     -- OPEN, LOCKED, GRADED
+  status          TEXT NOT NULL DEFAULT 'OPEN',     -- DRAFT, OPEN, LOCKED, GRADED
   result          TEXT NOT NULL DEFAULT 'PENDING',  -- PENDING, WON, LOST, PUSH
   created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   share_token     TEXT,                             -- lazy 128-bit hex capability token for GET /s/{token}
@@ -672,7 +675,12 @@ how to read it.
   task or reports that it already exists.
 - `push_subscriptions` accepts only `https` endpoints on a known browser push host. `internal/push` checks that before
   the store sees a row.
-- `slips.status` and `slips.result` stay in step with finalize/reopen and leg-result changes.
+- `slips.status` and `slips.result` stay in step with finalize/reopen and leg-result changes. Uncommitted Single-Player
+  drafts use `status = 'DRAFT'` and reserved name `__draft__:<user_id>`. Listing, reminder, results check, live-game
+  polling, Record Book, and share-token queries exclude `DRAFT` rows, and `PruneSettledWeeks` deletes abandoned drafts
+  from prior all-`FINAL` weeks.
+- `slips.legs_per_member` allows `1..20` in SQLite for committed Single-Player drafts; Co-Op and Versus creation and
+  settings forms cap at `1..5`.
 - `slip_members.placed_at` records when a member marked a non-`OPEN` slip placed (or saved a wager on one); leg
   mutations on a reopened slip clear `placed_at` across all members. `locked_at` remains in SQLite as an unused legacy
   column.
@@ -692,8 +700,9 @@ how to read it.
 - `player_matches` maps normalized sportsbook player names and teams to ESPN athlete IDs (`manual = 1` is never
   overwritten).
 - `games.injuries_json` stores raw ESPN injuries JSON; `games.boxscore_json` stores marshaled `espn.BoxScore` JSON while
-  `LIVE` (preserved when `SetGameSummary` is called with `nil`). `PruneSettledWeeks` deletes `odds` and clears
-  `injuries_json` for prior all-`FINAL` weeks, leaving `boxscore_json` and the current week intact.
+  `LIVE` (preserved when `SetGameSummary` is called with `nil`). `PruneSettledWeeks` deletes `odds`, clears
+  `injuries_json`, and deletes `DRAFT` slips for prior all-`FINAL` weeks, leaving `boxscore_json` and the current week
+  intact.
 - An invite token or `slips.share_token` is a bearer secret; do not log or echo it in errors. `EnsureSlipShareToken`
   lazily generates a 32-char lowercase hex token via an atomic `WHERE share_token IS NULL` update.
 - `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`) with `leg_id IS NULL` for the combined

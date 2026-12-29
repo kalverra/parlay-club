@@ -134,8 +134,8 @@ func (s *Store) seasons(ctx context.Context, groupID int64, gradedOnly bool, mod
 		SELECT DISTINCT wk.season
 		FROM slips s
 		JOIN weeks wk ON wk.id = s.week_id`
-	clauses := []string{"s.mode = ?"}
-	args := []any{string(mode)}
+	clauses := []string{"s.mode = ?", "s.status != ?"}
+	args := []any{string(mode), string(SlipDraft)}
 	if groupID > 0 {
 		clauses = append(clauses, "s.group_id = ?")
 		args = append(args, groupID)

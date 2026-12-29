@@ -272,7 +272,7 @@ Book; mitigated by comprehensive child-preservation migration tests and per-quer
 - [x] Extend `internal/db/migrate.go` to support foreign-key-off single-connection migrations with
       `PRAGMA foreign_key_check`, add `internal/db/migrations/0045_draft_slips.sql` widening `slips.legs_per_member` to
       `1..20`, and add a migration test proving all child table rows survive intact.
-- [ ] Add `SlipDraft`, `DraftSlipForWeek`, `FindOrCreateDraftSlip`, and `CommitDraftSlip` in `internal/db/slips.go`;
+- [x] Add `SlipDraft`, `DraftSlipForWeek`, `FindOrCreateDraftSlip`, and `CommitDraftSlip` in `internal/db/slips.go`;
       exclude `DRAFT` slips from all listing, reminder, results-check, share-token, and Record Book queries; prune
       settled-week drafts in `PruneSettledWeeks` (`internal/db/games.go`); and update `docs/reference/schema.md`.
 

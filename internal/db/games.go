@@ -585,9 +585,10 @@ func (s *Store) SetGameSummary(
 	return false, nil
 }
 
-// PruneSettledWeeks deletes stored prices and clears injury blocks for prior
-// weeks whose games are all FINAL, and reports whether any row changed. The
-// current week never qualifies, and box scores stay for the Record Book.
+// PruneSettledWeeks deletes stored prices, clears injury blocks, and removes
+// abandoned DRAFT slips for prior weeks whose games are all FINAL, reporting
+// whether any row changed. The current week never qualifies, and box scores
+// stay for the Record Book.
 func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (bool, error) {
 	if currentWeekID == 0 {
 		return false, nil
@@ -628,7 +629,19 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 			return fmt.Errorf("clear settled injuries: %w", err)
 		}
 
-		changed = deleted > 0 || cleared > 0
+		result, err = tx.conn().ExecContext(ctx, `
+			DELETE FROM slips
+			WHERE status = ?
+				AND week_id IN (`+settledWeeks+`)`, SlipDraft, currentWeekID, GameFinal)
+		if err != nil {
+			return fmt.Errorf("prune settled drafts: %w", err)
+		}
+		draftsDeleted, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("prune settled drafts: %w", err)
+		}
+
+		changed = deleted > 0 || cleared > 0 || draftsDeleted > 0
 		if deleted > 0 && tx.txOddsInv != nil {
 			tx.markOddsAllDirty()
 		}
@@ -641,14 +654,15 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 }
 
 // LiveGameIDsWithSlipLegs returns the IDs of LIVE games in weekID that are
-// referenced by at least one slip leg.
+// referenced by at least one non-draft slip leg.
 func (s *Store) LiveGameIDsWithSlipLegs(ctx context.Context, weekID int64) (map[string]bool, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
 		SELECT DISTINCT g.id
 		FROM games g
 		JOIN legs l ON l.game_id = g.id
-		WHERE g.week_id = ? AND g.status = ?`,
-		weekID, GameLive)
+		JOIN slips s ON s.id = l.slip_id
+		WHERE g.week_id = ? AND g.status = ? AND s.status != ?`,
+		weekID, GameLive, SlipDraft)
 	if err != nil {
 		return nil, fmt.Errorf("live games with slip legs for week %d: %w", weekID, err)
 	}
