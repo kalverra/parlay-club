@@ -1261,12 +1261,19 @@
       {{if or .Slip.HasCombinedOdds .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
         <div class="space-y-2 border-t border-line px-3.5 py-2.5 sm:px-4" data-slip-review>
           {{if .Slip.HasCombinedOdds}}
-            <div class="min-w-0">
+            <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
               <span
-                class="text-sm font-semibold text-ink tabular-nums"
+                class="font-semibold text-ink tabular-nums"
                 data-slip-combined-odds
-                {{if .Slip.CombinedImplied}}title="{{.Slip.CombinedImplied}} implied"{{end}}
               >{{.Slip.CombinedOdds}} combined</span>
+              {{if .Slip.CombinedImplied}}
+                <span aria-hidden="true" class="text-ink-muted">&middot;</span>
+                <span class="text-ink-muted tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
+              {{end}}
+              {{if .Slip.CombinedProfitPreview}}
+                <span aria-hidden="true" class="text-ink-muted">&middot;</span>
+                <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+              {{end}}
             </div>
           {{end}}
           {{template "slip-review-tags" .Slip.Review}}
@@ -1960,8 +1967,15 @@
                 <span
                   class="font-medium text-ink tabular-nums"
                   data-slip-combined-odds
-                  {{if .Slip.CombinedImplied}}title="{{.Slip.CombinedImplied}} implied"{{end}}
                 >{{.Slip.CombinedOdds}} combined</span>
+                {{if .Slip.CombinedImplied}}
+                  <span aria-hidden="true">&middot;</span>
+                  <span class="tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
+                {{end}}
+                {{if .Slip.CombinedProfitPreview}}
+                  <span aria-hidden="true">&middot;</span>
+                  <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+                {{end}}
                 <span aria-hidden="true">&middot;</span>
               {{end}}
               {{if .Slip.Breakdown.Show}}
@@ -6565,8 +6579,16 @@
               {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} per member
               {{if .Slip.HasCombinedOdds}}
                 <span aria-hidden="true">·</span>
-                <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
+                <span class="font-medium text-ink tabular-nums">{{.Slip.CombinedDecimal}}</span>
                 <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
+                {{if .Slip.CombinedImplied}}
+                  <span aria-hidden="true">·</span>
+                  <span class="tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
+                {{end}}
+                {{if .Slip.CombinedProfitPreview}}
+                  <span aria-hidden="true">·</span>
+                  <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+                {{end}}
               {{end}}
             </p>
             {{if .Slip.ProcessOutcome.Has}}

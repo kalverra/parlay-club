@@ -2173,9 +2173,12 @@ func TestSlipHubRendersImpliedChancesAndOmitsEmptyOrVoided(t *testing.T) {
 	assert.NotContains(t, hubBody, "52% implied")
 	assert.NotContains(t, hubBody, "40% implied")
 	assert.Contains(t, hubBody, "21% implied")
+	assert.NotContains(t, hubBody, `title="21% implied"`)
 	assert.Contains(t, hubBody, `data-slip-combined-odds`)
 	assert.Equal(t, 1, strings.Count(hubBody, `data-slip-combined-odds`))
 	assert.Contains(t, hubBody, "&#43;377 combined")
+	assert.Contains(t, hubBody, `data-slip-profit-preview`)
+	assert.Contains(t, hubBody, "$10 profits $37.73")
 	assert.NotContains(t, hubBody, `id="slip-payout"`)
 
 	// Voiding all legs drops CombinedOdds and omits combined odds on the slip.
@@ -3219,6 +3222,7 @@ func TestSlipLiveUXSegmentedBarsQuartersPlaysAndCondensedGraded(t *testing.T) {
 	assert.Contains(t, body, `data-notable-plays`)
 	assert.Contains(t, body, "All 4 plays")
 	assert.NotContains(t, body, "implied")
+	assert.NotContains(t, body, "data-slip-profit-preview")
 	assert.NotContains(t, body, "data-chance-pill")
 
 	// Transition liveGame to FINAL -> exits LiveMode and renders condensed GRADED top section.
@@ -3247,6 +3251,7 @@ func TestSlipLiveUXSegmentedBarsQuartersPlaysAndCondensedGraded(t *testing.T) {
 	assert.Contains(t, settledBody, "Before")
 	assert.Contains(t, settledBody, "Now")
 	assert.NotContains(t, settledBody, "implied")
+	assert.NotContains(t, settledBody, "data-slip-profit-preview")
 	assert.NotContains(t, settledBody, "data-chance-pill")
 }
 
@@ -5032,4 +5037,74 @@ func TestOpenSlipUnifiedTicketCard(t *testing.T) {
 	finBody := finRec.Body.String()
 	assertSingleCard(t, finBody)
 	assert.Contains(t, finBody, "Finalize slip")
+}
+
+func TestSlipHeadersShowViewerStakeOnOpenAndLockedSlips(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 17, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	game, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:       "2026-w9-buf-mia-preview",
+		WeekID:   fixture.week.ID,
+		HomeTeam: "BUF",
+		AwayTeam: "MIA",
+		Kickoff:  now.Add(time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	resp1 := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"game_id":     {game.ID},
+		"market_type": {"ML"},
+		"team":        {"BUF"},
+		"side":        {"TEAM"},
+		"odds":        {"-110"},
+	})
+	require.Equal(t, http.StatusOK, resp1.Code, resp1.Body.String())
+
+	// Seed a prior logged wager so viewerPreviewStake returns $25.
+	priorSlip, err := fixture.store.CreateSlip(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Prior",
+		db.SlateScopeFullWeek,
+		1,
+		[]int64{fixture.user.ID},
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.UpsertWager(t.Context(), db.Wager{
+		SlipID: priorSlip.ID,
+		UserID: fixture.user.ID,
+		Stake:  25,
+		Odds:   -110,
+	})
+	require.NoError(t, err)
+
+	// Open slip header uses viewer's $25 preview stake with inline implied chance.
+	openRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(openRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, openRec.Code)
+	openBody := openRec.Body.String()
+	assert.Contains(t, openBody, `data-slip-combined-implied`)
+	assert.Contains(t, openBody, "52% implied")
+	assert.NotContains(t, openBody, `title="52% implied"`)
+	assert.Contains(t, openBody, `data-slip-profit-preview`)
+	assert.Contains(t, openBody, "$25 profits $22.73")
+
+	// Pre-kickoff locked slip header also renders inline implied chance and viewer stake.
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+	lockedRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(lockedRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, lockedRec.Code)
+	lockedBody := lockedRec.Body.String()
+	assert.Contains(t, lockedBody, `data-slip-combined-implied`)
+	assert.Contains(t, lockedBody, "52% implied")
+	assert.NotContains(t, lockedBody, `title="52% implied"`)
+	assert.Contains(t, lockedBody, `data-slip-profit-preview`)
+	assert.Contains(t, lockedBody, "$25 profits $22.73")
 }

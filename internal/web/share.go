@@ -87,6 +87,7 @@ func NewShareHandler(deps Dependencies) http.Handler {
 				data.Slip.CombinedOdds = ""
 				data.Slip.CombinedDecimal = ""
 				data.Slip.CombinedImplied = ""
+				data.Slip.CombinedProfitPreview = ""
 				data.Slip.Versus = nil
 			}
 		}

@@ -273,56 +273,57 @@ type NextAction struct {
 
 // SlipView is everything the slip panel draws.
 type SlipView struct {
-	ID                 int64
-	WeekID             int64
-	Name               string
-	ScopeBadge         string
-	DisplayMode        string
-	Mode               ModePresentation
-	IsVersus           bool
-	IsVersusLobby      bool
-	IsSinglePlayer     bool
-	Revealed           bool
-	RulesSummary       string
-	RevealISO          string
-	RevealLabel        string
-	ViewerReady        bool
-	ViewerCanReady     bool
-	ViewerLegCount     int
-	ViewerIsMember     bool
-	ReadyCount         int
-	Versus             *VersusBoardView
-	Status             string
-	Result             string
-	ProcessOutcome     ProcessOutcomeView
-	Autopsy            progress.SweatAutopsy
-	LegsPerMember      int
-	Open               bool
-	LiveMode           bool
-	LiveUpdatedISO     string
-	LiveUpdatedLabel   string
-	ShareURL           string
-	PlacedCount        int
-	MemberCount        int
-	LegCount           int
-	PickedCount        int
-	TotalPicks         int
-	CanReopen          bool
-	ReopenConfirm      string
-	Members            []SlipMemberView
-	LockedGames        []LockedGameGroup
-	LiveGames          []LiveGameGroup
-	Live               SlipLiveView
-	HasCombinedOdds    bool
-	CombinedOdds       string
-	CombinedDecimal    string
-	CombinedImplied    string
-	ViewerHasWager     bool
-	ViewerWagerSummary string
-	Activity           []ActivityView
-	Review             SlipReviewView
-	Breakdown          SlipCompoundingView
-	Siblings           []SiblingSlipView
+	ID                    int64
+	WeekID                int64
+	Name                  string
+	ScopeBadge            string
+	DisplayMode           string
+	Mode                  ModePresentation
+	IsVersus              bool
+	IsVersusLobby         bool
+	IsSinglePlayer        bool
+	Revealed              bool
+	RulesSummary          string
+	RevealISO             string
+	RevealLabel           string
+	ViewerReady           bool
+	ViewerCanReady        bool
+	ViewerLegCount        int
+	ViewerIsMember        bool
+	ReadyCount            int
+	Versus                *VersusBoardView
+	Status                string
+	Result                string
+	ProcessOutcome        ProcessOutcomeView
+	Autopsy               progress.SweatAutopsy
+	LegsPerMember         int
+	Open                  bool
+	LiveMode              bool
+	LiveUpdatedISO        string
+	LiveUpdatedLabel      string
+	ShareURL              string
+	PlacedCount           int
+	MemberCount           int
+	LegCount              int
+	PickedCount           int
+	TotalPicks            int
+	CanReopen             bool
+	ReopenConfirm         string
+	Members               []SlipMemberView
+	LockedGames           []LockedGameGroup
+	LiveGames             []LiveGameGroup
+	Live                  SlipLiveView
+	HasCombinedOdds       bool
+	CombinedOdds          string
+	CombinedDecimal       string
+	CombinedImplied       string
+	CombinedProfitPreview string
+	ViewerHasWager        bool
+	ViewerWagerSummary    string
+	Activity              []ActivityView
+	Review                SlipReviewView
+	Breakdown             SlipCompoundingView
+	Siblings              []SiblingSlipView
 }
 
 // LockedGameGroup groups a pre-kickoff locked slip's legs by game in kickoff order.
@@ -2830,7 +2831,15 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	processOutcome := h.slipProcessOutcome(ctx, slip)
 	AddDBTiming(ctx, time.Since(procStart))
 
-	combinedOdds, combinedDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(visibleLegs)
+	combinedOdds, combinedDecimal, combinedRawDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(
+		visibleLegs,
+	)
+	combinedProfitPreview, err := h.slipProfitPreview(
+		ctx, viewerID, hasCombinedOdds, liveMode, slip.Status, combinedRawDecimal,
+	)
+	if err != nil {
+		return SlipPage{}, err
+	}
 	breakdown := buildSlipCompounding(
 		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames,
 	)
@@ -2839,56 +2848,57 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	liveView.Chart = slipChartView(slipProg, slipChart)
 
 	view := &SlipView{
-		ID:                 slip.ID,
-		WeekID:             slip.WeekID,
-		Name:               slip.Name,
-		ScopeBadge:         scopeBadge(slip),
-		DisplayMode:        string(displayMode),
-		Mode:               modePresentation(displayMode),
-		IsVersus:           displayMode == slips.DisplayModeVersus,
-		IsVersusLobby:      isVersusLobby,
-		IsSinglePlayer:     displayMode == slips.DisplayModeSinglePlayer,
-		Revealed:           revealed,
-		RulesSummary:       rulesSummary,
-		RevealISO:          revealISO,
-		RevealLabel:        revealLabel,
-		ViewerReady:        viewerReady,
-		ViewerCanReady:     viewerCanReady,
-		ViewerLegCount:     viewerLegCount,
-		ViewerIsMember:     viewerIsMember,
-		ReadyCount:         readyCount,
-		Versus:             versusBoard,
-		Status:             string(slip.Status),
-		Result:             string(slip.Result),
-		ProcessOutcome:     processOutcome,
-		Autopsy:            autopsy,
-		LegsPerMember:      slip.LegsPerMember,
-		Open:               open,
-		LiveMode:           liveMode,
-		LiveUpdatedISO:     liveUpdatedISO,
-		LiveUpdatedLabel:   liveUpdatedLabel,
-		ShareURL:           shareURL,
-		PlacedCount:        placedCount,
-		MemberCount:        len(members),
-		LegCount:           len(visibleLegs),
-		PickedCount:        len(visibleLegs),
-		TotalPicks:         len(members) * slip.LegsPerMember,
-		CanReopen:          slip.Status == db.SlipLocked && !slip.Mode.IsVersus(),
-		ReopenConfirm:      reopenConfirm,
-		Members:            memberViews,
-		LockedGames:        lockedGames,
-		LiveGames:          liveGames,
-		Live:               liveView,
-		HasCombinedOdds:    hasCombinedOdds,
-		CombinedOdds:       combinedOdds,
-		CombinedDecimal:    combinedDecimal,
-		CombinedImplied:    combinedImplied,
-		ViewerHasWager:     viewerHasWager,
-		ViewerWagerSummary: viewerWagerSummary,
-		Activity:           activity,
-		Review:             review,
-		Breakdown:          breakdown,
-		Siblings:           siblings,
+		ID:                    slip.ID,
+		WeekID:                slip.WeekID,
+		Name:                  slip.Name,
+		ScopeBadge:            scopeBadge(slip),
+		DisplayMode:           string(displayMode),
+		Mode:                  modePresentation(displayMode),
+		IsVersus:              displayMode == slips.DisplayModeVersus,
+		IsVersusLobby:         isVersusLobby,
+		IsSinglePlayer:        displayMode == slips.DisplayModeSinglePlayer,
+		Revealed:              revealed,
+		RulesSummary:          rulesSummary,
+		RevealISO:             revealISO,
+		RevealLabel:           revealLabel,
+		ViewerReady:           viewerReady,
+		ViewerCanReady:        viewerCanReady,
+		ViewerLegCount:        viewerLegCount,
+		ViewerIsMember:        viewerIsMember,
+		ReadyCount:            readyCount,
+		Versus:                versusBoard,
+		Status:                string(slip.Status),
+		Result:                string(slip.Result),
+		ProcessOutcome:        processOutcome,
+		Autopsy:               autopsy,
+		LegsPerMember:         slip.LegsPerMember,
+		Open:                  open,
+		LiveMode:              liveMode,
+		LiveUpdatedISO:        liveUpdatedISO,
+		LiveUpdatedLabel:      liveUpdatedLabel,
+		ShareURL:              shareURL,
+		PlacedCount:           placedCount,
+		MemberCount:           len(members),
+		LegCount:              len(visibleLegs),
+		PickedCount:           len(visibleLegs),
+		TotalPicks:            len(members) * slip.LegsPerMember,
+		CanReopen:             slip.Status == db.SlipLocked && !slip.Mode.IsVersus(),
+		ReopenConfirm:         reopenConfirm,
+		Members:               memberViews,
+		LockedGames:           lockedGames,
+		LiveGames:             liveGames,
+		Live:                  liveView,
+		HasCombinedOdds:       hasCombinedOdds,
+		CombinedOdds:          combinedOdds,
+		CombinedDecimal:       combinedDecimal,
+		CombinedImplied:       combinedImplied,
+		CombinedProfitPreview: combinedProfitPreview,
+		ViewerHasWager:        viewerHasWager,
+		ViewerWagerSummary:    viewerWagerSummary,
+		Activity:              activity,
+		Review:                review,
+		Breakdown:             breakdown,
+		Siblings:              siblings,
 	}
 
 	if !opts.includeExtras {
@@ -3717,9 +3727,29 @@ func newDeadlineView(games []db.Game, at time.Time) *DeadlineView {
 	}
 }
 
-// slipCombinedOdds computes the combined American odds, decimal multiplier, and
-// implied probability string over priced counting (non-void, non-push) legs.
-func slipCombinedOdds(legs []db.Leg) (odds, decimal, implied string, ok bool) {
+// slipProfitPreview formats the viewer's payout preview for non-live,
+// non-graded slips with combined odds.
+func (h *slipHandlers) slipProfitPreview(
+	ctx context.Context,
+	viewerID int64,
+	hasCombinedOdds, liveMode bool,
+	status db.SlipStatus,
+	combinedRawDecimal float64,
+) (string, error) {
+	if !hasCombinedOdds || liveMode || status == db.SlipGraded {
+		return "", nil
+	}
+	previewStake, err := viewerPreviewStake(ctx, h.deps.Store, viewerID)
+	if err != nil {
+		return "", err
+	}
+	return parlay.FormatProfitPreview(previewStake, combinedRawDecimal), nil
+}
+
+// slipCombinedOdds computes the combined American odds, formatted decimal
+// multiplier, raw decimal multiplier, and implied probability string over
+// priced counting (non-void, non-push) legs.
+func slipCombinedOdds(legs []db.Leg) (odds, decimal string, rawDecimal float64, implied string, ok bool) {
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
 	for _, leg := range legs {
 		if !leg.Result.Counts() {
@@ -3735,15 +3765,16 @@ func slipCombinedOdds(legs []db.Leg) (odds, decimal, implied string, ok bool) {
 		})
 	}
 	if len(combinedLegs) == 0 {
-		return "", "", "", false
+		return "", "", 0, "", false
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
 	american := parlay.DecimalToAmerican(combined)
 	if combined <= 1 || american == 0 {
-		return "", "", "", false
+		return "", "", 0, "", false
 	}
 	return formatOdds(american),
 		fmt.Sprintf("%.2fx", combined),
+		combined,
 		parlay.FormatChance(parlay.DecimalImpliedProb(combined)),
 		true
 }

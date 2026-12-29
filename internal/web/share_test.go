@@ -179,6 +179,14 @@ func TestShareHandlerOpenSlip(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	_, err = store.UpsertWager(ctx, db.Wager{
+		SlipID: slip.ID,
+		UserID: user.ID,
+		Stake:  25,
+		Odds:   -110,
+	})
+	require.NoError(t, err)
+
 	token, err := store.EnsureSlipShareToken(ctx, slip.ID)
 	require.NoError(t, err)
 
@@ -203,7 +211,12 @@ func TestShareHandlerOpenSlip(t *testing.T) {
 	assert.Contains(t, body, `data-parlay-grade`)
 	assert.Contains(t, body, `ui-ticket-rows`)
 	assert.Contains(t, body, `ui-ticket-row`)
-	assert.NotContains(t, body, "implied")
+	assert.Contains(t, body, `data-slip-combined-implied`)
+	assert.Contains(t, body, "52% implied")
+	assert.Contains(t, body, `data-slip-profit-preview`)
+	assert.Contains(t, body, "$10 profits $9.09")
+	assert.NotContains(t, body, "$25 profits")
+	assert.NotContains(t, body, `title="52% implied"`)
 	assertPublicShareIsolation(t, body)
 }
 

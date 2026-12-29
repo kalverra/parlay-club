@@ -180,7 +180,7 @@ Complexity: low (extends existing `SlipView` and `HighlightParlayView` fields an
 
 Risk: low (read-only presentation; existing slip, share, and highlight tests verify rendered output and privacy)
 
-- [ ] Surface inline implied chance and `$10 profits $X` (using viewer preview stake on authenticated slips and fixed
+- [x] Surface inline implied chance and `$10 profits $X` (using viewer preview stake on authenticated slips and fixed
       `$10` on public share pages) on open and pre-kickoff locked slip headers in `internal/web/slips.go`,
       `internal/web/share.go`, and `web/templates/partials.html`, replacing hover-only implied tooltips, with tests in
       `internal/web/slips_test.go` and `internal/web/share_test.go`.
