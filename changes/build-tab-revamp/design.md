@@ -279,7 +279,7 @@ OptimizeParlays within the 150 KB and latency budgets)
 Risk: medium (visual cards and per-card slip-impact scoring must stay fast and degrade cleanly when sharp quotes or
 nflverse data are missing)
 
-- [ ] Build the `Best Fits` assembler in `internal/research` that ranks cached candidates against the active slip
+- [x] Build the `Best Fits` assembler in `internal/research` that ranks cached candidates against the active slip
       (cross-game first, strict `+EV` first when present, honest low-vig + statistical backing otherwise) and computes
       compact visual proof data (price spectrum, L5 bars vs. line, `FFOpportunity` expected-vs-actual, opponent EPA
       rank, vacated usage, and prefiltered `ReviewSlip` impact delta) with unit and latency tests.

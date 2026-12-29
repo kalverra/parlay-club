@@ -134,6 +134,12 @@ func marketQuoteKey(row db.Odds) (SharpLineKey, bool) {
 	}, row.Line), true
 }
 
+// MarketQuoteForLeg returns the cached market quote for a leg's exact selection
+// and line, or false when no matching quote exists.
+func MarketQuoteForLeg(game Game, leg Leg) (MarketQuote, bool) {
+	return marketQuoteForLeg(game, leg)
+}
+
 // marketQuoteForLeg returns the quote for a leg's exact selection and line.
 func marketQuoteForLeg(game Game, leg Leg) (MarketQuote, bool) {
 	if len(game.Quotes) == 0 {
