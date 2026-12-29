@@ -218,6 +218,20 @@ func HitChanceFromPrice(odds int) HitChance {
 	return hitChanceFromRef(Leg{Odds: odds}, FairRef{})
 }
 
+// FormatOddsWithImplied prints an American price with its break-even implied
+// chance for prose copy, such as "+145 (41% implied)". An invalid price
+// returns an empty string.
+func FormatOddsWithImplied(odds int) string {
+	if odds == 0 {
+		return ""
+	}
+	price := fmt.Sprintf("%+d", odds)
+	if chance := HitChanceFromPrice(odds); chance.Percent != "" {
+		return price + " (" + chance.Percent + " implied)"
+	}
+	return price
+}
+
 // CombineHitChances multiplies leg chances. NoVig is true only when every
 // leg's is. An invalid leg chance means there is no combined chance to show.
 func CombineHitChances(chances []HitChance) HitChance {

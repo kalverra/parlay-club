@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -17,26 +16,23 @@ const autopsyMajorSwingBps = 500 // 5.0 percentage points
 // peak live hit chance (or lowest survival dip), biggest single probability
 // swing, and the deciding leg.
 type SweatAutopsy struct {
-	Show          bool
-	Result        parlay.Result // WON or LOST
-	Headline      string        // deterministic sharp-friend summary
-	HasSnapshots  bool
-	PreGamePct    int
-	ExtremeLabel  string // "Peak live chance" (LOST) or "Lowest survival dip" (WON)
-	ExtremePct    int
-	ExtremeClock  string
-	HasSwing      bool
-	SwingFromPct  int
-	SwingToPct    int
-	SwingDeltaPct int // signed, e.g. -54 or +41
-	SwingClock    string
-	SwingNote     string
-	DecidingLabel string // "Sole killer", "Clutch leg", or "Legs missed"
-	DecidingLeg   string
-	DecidingOwner string
-	// DecidingOdds is the legacy formatted price; DecidingPrice carries the
-	// numeric odds so callers can pair it with a chance.
-	DecidingOdds     string
+	Show             bool
+	Result           parlay.Result // WON or LOST
+	Headline         string        // deterministic sharp-friend summary
+	HasSnapshots     bool
+	PreGamePct       int
+	ExtremeLabel     string // "Peak live chance" (LOST) or "Lowest survival dip" (WON)
+	ExtremePct       int
+	ExtremeClock     string
+	HasSwing         bool
+	SwingFromPct     int
+	SwingToPct       int
+	SwingDeltaPct    int // signed, e.g. -54 or +41
+	SwingClock       string
+	SwingNote        string
+	DecidingLabel    string // "Sole killer", "Clutch leg", or "Legs missed"
+	DecidingLeg      string
+	DecidingOwner    string
 	DecidingPrice    int
 	DecidingLegID    int64
 	SoleKillerUserID int64
@@ -241,7 +237,6 @@ func populateDecidingLeg(out *SweatAutopsy, legs []db.Leg, userNames map[int64]s
 			out.DecidingLabel = "Sole killer"
 			out.DecidingLeg = sole.Selection
 			out.DecidingOwner = lookupOwnerName(userNames, sole.UserID)
-			out.DecidingOdds = formatAutopsyOdds(sole.Odds)
 			out.DecidingPrice = sole.Odds
 			out.DecidingLegID = sole.ID
 			out.SoleKillerUserID = sole.UserID
@@ -274,7 +269,6 @@ func populateDecidingLeg(out *SweatAutopsy, legs []db.Leg, userNames map[int64]s
 	out.DecidingLabel = "Clutch leg"
 	out.DecidingLeg = best.Selection
 	out.DecidingOwner = lookupOwnerName(userNames, best.UserID)
-	out.DecidingOdds = formatAutopsyOdds(best.Odds)
 	out.DecidingPrice = best.Odds
 	out.DecidingLegID = best.ID
 }
@@ -318,16 +312,6 @@ func lookupOwnerName(userNames map[int64]string, userID int64) string {
 		return ""
 	}
 	return strings.TrimSpace(userNames[userID])
-}
-
-func formatAutopsyOdds(odds int) string {
-	if odds == 0 {
-		return ""
-	}
-	if odds > 0 {
-		return fmt.Sprintf("+%d", odds)
-	}
-	return strconv.Itoa(odds)
 }
 
 func bpsToPct(bps int) int {

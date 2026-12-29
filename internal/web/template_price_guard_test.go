@@ -65,7 +65,6 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 
 	allowed := map[string]string{
 		"internal/board/board.go:driftPriceInParens":             "prose drift note prints the price with its implied chance beside it",
-		"internal/board/board.go:formatOddsWithImplied":          "prose helper pairs a price with its implied chance",
 		"internal/board/boost.go:evalBoostLegFloor":              "boost rule labels the minimum leg-odds threshold",
 		"internal/board/boost.go:evalBoostMinCombined":           "boost rule pairs the actual combined price with its implied chance and labels the bare minimum threshold",
 		"internal/web/build_fits.go:buildAutoFinishView":         "legacy Odds string kept beside the rendered PriceChance pair",
@@ -96,9 +95,6 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/web/slips.go:legHighlightView":                 "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/slips.go:legViews":                         "legacy LegView Odds string kept beside the rendered PriceChance pair",
 		"internal/web/slips.go:slipCombinedOdds":                 "combined odds helper returns the formatted price beside the combined PriceChance pair",
-		"internal/web/slips.go:formatOddsWithImplied":            "prose wager and SGP copy pairs a price with its implied chance",
-		"internal/record/recap.go:formatOddsWithImplied":         "prose recap and tag copy pairs a price with its implied chance",
-		"internal/progress/autopsy.go:populateDecidingLeg":       "legacy deciding odds string kept beside the numeric price used by price-chance",
 	}
 	root := webModuleRoot(t)
 	seen := make(map[string]bool, len(allowed))
@@ -158,7 +154,10 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 			site := rel + ":" + fn.Name.Name
 			seen[site] = true
 			if _, ok := allowed[site]; !ok {
-				t.Errorf("%s calls formatOdds; render through price-chance, add the implied chance in prose, or add a reasoned entry", site)
+				t.Errorf(
+					"%s calls formatOdds; render through price-chance, add the implied chance in prose, or add a reasoned entry",
+					site,
+				)
 			}
 		}
 		return nil
@@ -340,9 +339,7 @@ var (
 )
 
 var rawPriceFormatterNames = map[string]bool{
-	"formatOdds":         true,
-	"formatAmericanOdds": true,
-	"formatAutopsyOdds":  true,
+	"formatOdds": true,
 }
 
 var priceFieldNames = map[string]bool{
@@ -363,7 +360,6 @@ var priceFieldNames = map[string]bool{
 	"AvgOdds":              true,
 	"AvgLegOdds":           true,
 	"HitOdds":              true,
-	"DecidingOdds":         true,
 	"Implied":              true,
 	"ImpliedHuman":         true,
 	"ImpliedChance":        true,

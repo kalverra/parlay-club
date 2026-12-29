@@ -325,6 +325,27 @@ func TestHitChanceFromPrice(t *testing.T) {
 	}
 }
 
+func TestFormatOddsWithImplied(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		odds int
+		want string
+	}{
+		{name: "positive", odds: 145, want: "+145 (41% implied)"},
+		{name: "negative", odds: -110, want: "-110 (52% implied)"},
+		{name: "even money", odds: 100, want: "+100 (50% implied)"},
+		{name: "invalid price", odds: 0, want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, analyzer.FormatOddsWithImplied(tc.odds))
+		})
+	}
+}
+
 func TestResolveFairRefAltLinesAndMultiTDs(t *testing.T) {
 	t.Parallel()
 

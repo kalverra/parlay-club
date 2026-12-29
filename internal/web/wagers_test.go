@@ -840,18 +840,30 @@ func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 		// +300 (4.0) vs +450 (5.5) => 27.3% cut (rounds to 27%).
 		body := put("300", "0", "FanDuel")
 		assert.Contains(t, body, `data-sgp-haircut`)
-		assert.Contains(t, body, "FanDuel trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).")
+		assert.Contains(
+			t,
+			body,
+			"FanDuel trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).",
+		)
 		assert.NotContains(t, body, "boost covered")
 		assert.NotContains(t, body, "trails straight math")
 
 		// Empty book omits book prefix.
 		noBookBody := put("300", "0", "")
-		assert.Contains(t, noBookBody, "Trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).")
+		assert.Contains(
+			t,
+			noBookBody,
+			"Trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).",
+		)
 
 		// 25% boost on +300 => +375 effective (trails +450).
 		trailBody := put("300", "25", "FanDuel")
 		assert.Contains(t, trailBody, `data-sgp-haircut`)
-		assert.Contains(t, trailBody, "Even with your 25% boost, it trails straight math (+375 (21% implied) vs. +450 (18% implied)).")
+		assert.Contains(
+			t,
+			trailBody,
+			"Even with your 25% boost, it trails straight math (+375 (21% implied) vs. +450 (18% implied)).",
+		)
 
 		// 50% boost on +300 => +450 effective (covers +450).
 		coverBody := put("300", "50", "FanDuel")

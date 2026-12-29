@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -285,7 +284,7 @@ func BuildWeeklyRecap(
 			if combinedDec > st.maxCombinedDec || (combinedDec == st.maxCombinedDec && sw.Slip.ID < st.worstSlipID) {
 				st.maxCombinedDec = combinedDec
 				st.worstLeg = autopsy.DecidingLeg
-				st.worstOdds = formatOddsWithImplied(autopsy.DecidingPrice)
+				st.worstOdds = analyzer.FormatOddsWithImplied(autopsy.DecidingPrice)
 				st.worstSlipID = sw.Slip.ID
 			}
 		}
@@ -512,7 +511,7 @@ func pickWeeklyMVP(byUser map[int64]*mvpMemberStats, winningLegs []mvpLegEntry) 
 			detail = fmt.Sprintf(
 				"Best hit: %s at %s",
 				w.bestWinLeg.Selection,
-				formatOddsWithImplied(w.bestWinLeg.Odds),
+				analyzer.FormatOddsWithImplied(w.bestWinLeg.Odds),
 			)
 		}
 		return WeeklyAward{
@@ -549,7 +548,7 @@ func pickWeeklyMVP(byUser map[int64]*mvpMemberStats, winningLegs []mvpLegEntry) 
 		Title:      "Weekly MVP",
 		Tone:       "praise",
 		WinnerName: best.name,
-		StatLine:   "Longest hit of the week: " + formatOddsWithImplied(best.leg.Odds),
+		StatLine:   "Longest hit of the week: " + analyzer.FormatOddsWithImplied(best.leg.Odds),
 		Detail:     best.leg.Selection,
 		SlipID:     best.slipID,
 	}, true
@@ -729,7 +728,7 @@ func pickHouseSlayer(candidates []houseSlayerCandidate) (WeeklyAward, bool) {
 		return cmp.Compare(a.slipID, b.slipID)
 	})
 	best := candidates[0]
-	odds := formatOddsWithImplied(parlay.DecimalToAmerican(best.dec))
+	odds := analyzer.FormatOddsWithImplied(parlay.DecimalToAmerican(best.dec))
 	return WeeklyAward{
 		Code:       AwardHouseSlayer,
 		Title:      "House Slayer",
@@ -739,27 +738,4 @@ func pickHouseSlayer(candidates []houseSlayerCandidate) (WeeklyAward, bool) {
 		Detail:     best.slip.Name,
 		SlipID:     best.slipID,
 	}, true
-}
-
-// formatOddsWithImplied prints a price with its break-even implied chance for
-// prose recap and tag copy, such as "+145 (41% implied)".
-func formatOddsWithImplied(odds int) string {
-	price := formatAmericanOdds(odds)
-	if price == "" {
-		return ""
-	}
-	if chance := analyzer.HitChanceFromPrice(odds); chance.Percent != "" {
-		return price + " (" + chance.Percent + " implied)"
-	}
-	return price
-}
-
-func formatAmericanOdds(odds int) string {
-	if odds == 0 {
-		return ""
-	}
-	if odds > 0 {
-		return fmt.Sprintf("+%d", odds)
-	}
-	return strconv.Itoa(odds)
 }

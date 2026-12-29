@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -339,7 +340,7 @@ func evalBoostMinCombined(minCombinedOdd int, combinedDec float64, combinedAmeri
 	if combinedAmerican != 0 {
 		label = fmt.Sprintf(
 			"%s / %s min",
-			formatOddsWithImplied(combinedAmerican),
+			analyzer.FormatOddsWithImplied(combinedAmerican),
 			formatOdds(minCombinedOdd),
 		)
 	}

@@ -678,7 +678,7 @@ func boardDriftNote(leg db.Leg, row Row) string {
 		return "Line moved"
 	}
 	if leg.Odds != row.Odds {
-		return "Slip " + driftOdds(leg.Odds) + " · now " + driftOdds(row.Odds)
+		return "Slip " + analyzer.FormatOddsWithImplied(leg.Odds) + " · now " + analyzer.FormatOddsWithImplied(row.Odds)
 	}
 	return ""
 }
@@ -693,25 +693,9 @@ func trayDriftNote(leg db.Leg, row Row) string {
 		return "Line moved"
 	}
 	if leg.Odds != row.Odds {
-		return "Now " + driftOdds(row.Odds)
+		return "Now " + analyzer.FormatOddsWithImplied(row.Odds)
 	}
 	return ""
-}
-
-// formatOddsWithImplied prints a price with its break-even implied chance for
-// prose copy, such as "+145 (41% implied)".
-func formatOddsWithImplied(odds int) string {
-	price := formatOdds(odds)
-	if chance := analyzer.HitChanceFromPrice(odds); chance.Percent != "" {
-		return price + " (" + chance.Percent + " implied)"
-	}
-	return price
-}
-
-// driftOdds prints a drifting price with its break-even implied chance for the
-// prose drift notice.
-func driftOdds(odds int) string {
-	return formatOddsWithImplied(odds)
 }
 
 // driftPriceInParens prints the price inside a parenthesized drift line with

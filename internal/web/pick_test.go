@@ -4254,7 +4254,12 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, trayBody, "Chance to hit 50%")
 	trayRowsIdx := strings.Index(trayBody, `class="ui-ticket-rows"`)
 	require.Greater(t, trayRowsIdx, -1)
-	assert.Contains(t, trayBody[trayRowsIdx:], "% implied", "the tray split line keeps each book price beside its implied chance")
+	assert.Contains(
+		t,
+		trayBody[trayRowsIdx:],
+		"% implied",
+		"the tray split line keeps each book price beside its implied chance",
+	)
 
 	// Dock renders the combined fair chance from both legs: (-150 * -110 = 3.18x, 29% fair).
 	dockResp := get(fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID))

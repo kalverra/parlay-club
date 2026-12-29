@@ -1,6 +1,10 @@
 package record
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+)
 
 // TagTone distinguishes praise badges from insult badges.
 type TagTone string
@@ -228,7 +232,7 @@ var tagCatalog = []tagDefinition{
 			}
 			return fmt.Sprintf(
 				"Averaged %s leg odds across %d decided picks.",
-				formatOddsWithImplied(row.AvgLegOdds),
+				analyzer.FormatOddsWithImplied(row.AvgLegOdds),
 				row.DecidedLegs,
 			), true
 		},

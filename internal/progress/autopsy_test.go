@@ -114,7 +114,7 @@ func TestBuildSweatAutopsyLostPeakSwingAndSoleKiller(t *testing.T) {
 	assert.Equal(t, "Sole killer", got.DecidingLabel)
 	assert.Equal(t, "BUF ML", got.DecidingLeg)
 	assert.Equal(t, "Ben", got.DecidingOwner)
-	assert.Equal(t, "+145", got.DecidingOdds)
+	assert.Equal(t, 145, got.DecidingPrice)
 	assert.Equal(t, int64(20), got.SoleKillerUserID)
 	assert.Equal(t, "Brutal beat. 84% live chance, undone by one leg.", got.Headline)
 }
@@ -135,7 +135,7 @@ func TestBuildSweatAutopsyLostMultipleLosers(t *testing.T) {
 	assert.Equal(t, "Legs missed", got.DecidingLabel)
 	assert.Equal(t, "2 of 3 legs missed", got.DecidingLeg)
 	assert.Empty(t, got.DecidingOwner)
-	assert.Empty(t, got.DecidingOdds)
+	assert.Zero(t, got.DecidingPrice)
 	assert.Zero(t, got.SoleKillerUserID)
 	assert.Equal(t, "Too many legs missed this week.", got.Headline)
 }
@@ -187,7 +187,7 @@ func TestBuildSweatAutopsyWonDeepSurvivalDipAndClutchLegTiebreak(t *testing.T) {
 	assert.Equal(t, "Clutch leg", got.DecidingLabel)
 	assert.Equal(t, "TE Anytime TD", got.DecidingLeg)
 	assert.Equal(t, "Ben", got.DecidingOwner)
-	assert.Equal(t, "+180", got.DecidingOdds)
+	assert.Equal(t, 180, got.DecidingPrice)
 	assert.Equal(t, "Pure chaos. Survived 11% live chance to cash.", got.Headline)
 }
 
@@ -243,7 +243,7 @@ func TestBuildSweatAutopsyZeroSnapshotDegradation(t *testing.T) {
 	assert.Equal(t, "Clutch leg", got.DecidingLabel)
 	assert.Equal(t, "DET -3", got.DecidingLeg)
 	assert.Equal(t, "Adam", got.DecidingOwner)
-	assert.Equal(t, "-110", got.DecidingOdds)
+	assert.Equal(t, -110, got.DecidingPrice)
 	assert.Equal(t, "Clean cash.", got.Headline)
 
 	// Single SCHEDULED anchor without any non-SCHEDULED snapshot also degrades.

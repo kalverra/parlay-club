@@ -4640,8 +4640,8 @@ func newSGPHaircutView(book string, enteredAm int, enteredDec, straightDec, boos
 		return SGPHaircutView{}
 	}
 	pct := int(math.Round(hc.CutPct))
-	enteredStr := formatOddsWithImplied(enteredAm)
-	straightStr := formatOddsWithImplied(parlay.DecimalToAmerican(straightDec))
+	enteredStr := analyzer.FormatOddsWithImplied(enteredAm)
+	straightStr := analyzer.FormatOddsWithImplied(parlay.DecimalToAmerican(straightDec))
 	trimmedBook := strings.TrimSpace(book)
 	summary := fmt.Sprintf("Trimmed this SGP by %d%% vs. straight math (%s vs. %s).", pct, enteredStr, straightStr)
 	if trimmedBook != "" {
@@ -4660,7 +4660,7 @@ func newSGPHaircutView(book string, enteredAm int, enteredDec, straightDec, boos
 	}
 	if boostPct > 0 {
 		boostStr := formatFloat(boostPct)
-		boostedStr := formatOddsWithImplied(hc.BoostedAmerican)
+		boostedStr := analyzer.FormatOddsWithImplied(hc.BoostedAmerican)
 		if hc.BoostCovered {
 			view.BoostNote = fmt.Sprintf("Your %s%% boost covered the cut (%s effective).", boostStr, boostedStr)
 			view.Tone = "positive"
@@ -5309,17 +5309,7 @@ func formatWagerSummary(wager db.Wager) string {
 	if wager.Stake != math.Trunc(wager.Stake) {
 		stake = fmt.Sprintf("%.2f", wager.Stake)
 	}
-	return fmt.Sprintf("$%s @ %s", stake, formatOddsWithImplied(wager.Odds))
-}
-
-// formatOddsWithImplied prints a price with its break-even implied chance for
-// prose copy, such as "+118 (46% implied)".
-func formatOddsWithImplied(odds int) string {
-	price := formatOdds(odds)
-	if chance := analyzer.HitChanceFromPrice(odds); chance.Percent != "" {
-		return price + " (" + chance.Percent + " implied)"
-	}
-	return price
+	return fmt.Sprintf("$%s @ %s", stake, analyzer.FormatOddsWithImplied(wager.Odds))
 }
 
 func (h *slipHandlers) viewerWagerSummary(ctx context.Context, slipID, viewerID int64) (bool, string, error) {

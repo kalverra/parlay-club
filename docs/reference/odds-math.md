@@ -216,9 +216,10 @@ probabilities) and returns `0` when no legs count (`CombinedOdds` returns `1`).
 
 A visible price shows its chance through the shared `price-chance` partial, which prints the analyzer's `HitChance`
 first and labels it `implied` only when that chance fell back to the raw price. Prose copy (drift notes, wager labels,
-SGP haircut copy, and lint messages) adds the same labeled percentage beside the price; export copy text and boost rule
-thresholds intentionally print bare odds. A single book's break-even chance comes from `analyzer.HitChanceFromPrice`.
-`parlay.FormatChance` stays for compact percentages in live progress, the chance breakdown, and de-vig copy:
+SGP haircut copy, and lint messages) adds the same labeled percentage beside the price through
+`analyzer.FormatOddsWithImplied`, such as `+145 (41% implied)`; export copy text and boost rule thresholds intentionally
+print bare odds. A single book's break-even chance comes from `analyzer.HitChanceFromPrice`. `parlay.FormatChance` stays
+for compact percentages in live progress, the chance breakdown, and de-vig copy:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |

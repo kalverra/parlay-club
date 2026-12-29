@@ -1,7 +1,6 @@
 package analyzer
 
 import (
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -241,9 +240,8 @@ func selection(leg Leg) string {
 func underdogSubject(leg Leg, owners bool) string {
 	subject := selection(leg)
 	if leg.Market == marketML {
-		subject = fmt.Sprintf("%s %+d", subject, leg.Odds)
-		if chance := HitChanceFromPrice(leg.Odds); chance.Percent != "" {
-			subject += " (" + chance.Percent + " implied)"
+		if price := FormatOddsWithImplied(leg.Odds); price != "" {
+			subject += " " + price
 		}
 	}
 	if owners && leg.Owner != "" {
