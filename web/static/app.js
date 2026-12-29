@@ -173,9 +173,132 @@ function syncBankrollSettings(form) {
   }
 }
 
+function bankrollInputNumber(amount) {
+  if (!Number.isFinite(amount)) {
+    return "";
+  }
+  return String(Math.round(amount * 100) / 100);
+}
+
+function bankrollWagerSuggestion(container, odds, boost) {
+  const available = Number.parseFloat(container.dataset.available || "0");
+  if (!(available > 0) || !Number.isFinite(available)) {
+    return { amount: 0, label: bankrollFormatDollars(0) };
+  }
+  const mode = container.dataset.sizingMode || "kelly";
+  if (mode === "horizon") {
+    const betsPerWeek = Math.max(1, Number.parseInt(container.dataset.betsPerWeek || "2", 10) || 2);
+    const placed = Math.max(0, Number.parseInt(container.dataset.betsPlacedThisWeek || "0", 10) || 0);
+    const weeksLeft = Math.max(1, Number.parseInt(container.dataset.weeksLeft || "1", 10) || 1);
+    const remainingBets = Math.max((weeksLeft - 1) * betsPerWeek + Math.max(betsPerWeek - placed, 1), 1);
+    const weeklyBudget = available / weeksLeft;
+    const amount = bankrollRoundFriendly(Math.min(available / remainingBets, available), available);
+    const label = `${bankrollFormatDollars(amount)}/bet · ${bankrollFormatDollars(weeklyBudget)}/wk to last ${weeksLeft} ${weeksLeft === 1 ? "wk" : "wks"}`;
+    return { amount, label };
+  }
+  const parsedBase = Number.parseFloat(container.dataset.baseUnitPct || "5");
+  const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
+  const decimal = odds > 0 ? 1 + odds / 100 : odds < 0 ? 1 + 100 / -odds : 0;
+  let probability = Number.parseFloat(container.dataset.fairProb || "0");
+  if (!(probability > 0 && probability < 1)) {
+    probability = decimal > 1 ? 1 / decimal : 0.5;
+  }
+  const qOverP = (1 - probability) / probability;
+  let scale = Math.min(Math.max(1 / Math.sqrt(Math.max(qOverP, 1)), 0.15), 1);
+  if (boost > 0) {
+    scale = Math.min(scale * (1 + Math.min(boost, 100) / 250), 1.25);
+  }
+  const baseUnit = available * (basePct / 100);
+  const amount = bankrollRoundFriendly(Math.min(baseUnit * scale, available), available);
+  const units = baseUnit > 0 ? bankrollFormatUnits(amount / baseUnit) : "";
+  const label = units ? `${bankrollFormatDollars(amount)} · ${units}` : bankrollFormatDollars(amount);
+  return { amount, label };
+}
+
+function syncWagerBankroll(form) {
+  if (!(form instanceof Element)) {
+    return;
+  }
+  const container = form.querySelector("[data-wager-bankroll]");
+  if (!container) {
+    return;
+  }
+  const stakeInput = form.querySelector('input[name="stake"]');
+  const oddsInput = form.querySelector('input[name="odds"]');
+  const boostInput = form.querySelector('input[name="boost"]');
+  const feeInput = form.querySelector('input[name="protection_fee"]');
+  const parsedStake = Number.parseFloat(stakeInput?.value || "");
+  const stake = Number.isFinite(parsedStake) && parsedStake > 0 ? parsedStake : 0;
+  const odds = Number.parseInt(oddsInput?.value || "", 10);
+  const parsedBoost = Number.parseFloat(boostInput?.value || "");
+  const boost = Number.isFinite(parsedBoost) && parsedBoost > 0 ? parsedBoost : 0;
+  const feePct = feeInput && feeInput.checked ? Number.parseFloat(feeInput.value || "0") || 0 : 0;
+  const candidate = stake > 0 ? stake + (stake * feePct) / 100 : 0;
+
+  const suggestion = bankrollWagerSuggestion(container, Number.isFinite(odds) ? odds : 0, boost);
+  const suggestionEl = container.querySelector("[data-wager-suggestion]");
+  if (suggestionEl) {
+    suggestionEl.textContent = `Suggested: ${suggestion.label}`;
+  }
+  const useButton = container.querySelector("[data-stake-preset]");
+  if (useButton) {
+    if (suggestion.amount > 0) {
+      useButton.hidden = false;
+      useButton.textContent = `Use ${bankrollFormatDollars(suggestion.amount)}`;
+      useButton.setAttribute("data-stake-preset", bankrollInputNumber(suggestion.amount));
+    } else {
+      useButton.hidden = true;
+    }
+  }
+
+  const limitActive = container.dataset.limitActive === "true";
+  const limitAmount = Number.parseFloat(container.dataset.limitAmount || "0");
+  const limitUsed = Number.parseFloat(container.dataset.limitUsed || "0");
+  const limitPeriod = container.dataset.limitPeriod || "";
+  const limitKind = container.dataset.limitKind || "spend";
+  let limitCopy = "";
+  if (limitActive && Number.isFinite(limitAmount) && limitAmount > 0 && Number.isFinite(limitUsed)) {
+    const projected = limitUsed + candidate;
+    const ratio = projected / limitAmount;
+    const periodLabel = { week: "weekly", month: "monthly", season: "season" }[limitPeriod] || "";
+    const kindLabel = limitKind === "loss" ? "loss" : "spend";
+    const limitName = `${periodLabel} ${kindLabel} limit`;
+    if (ratio > 1) {
+      limitCopy = `Heads up: that's ${bankrollFormatDollars(projected - limitAmount)} past your ${limitName} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
+    } else if (ratio >= 0.8) {
+      limitCopy = `Heads up: that's ${Math.round(ratio * 100)}% of your ${limitName} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
+    }
+  }
+
+  const headroom = Number.parseFloat(container.dataset.balanceHeadroom || "0");
+  let balanceCopy = "";
+  if (candidate > 0 && Number.isFinite(headroom) && candidate > headroom + 0.005) {
+    balanceCopy = `Heads up: that's ${bankrollFormatDollars(candidate - headroom)} over your ${bankrollFormatDollars(headroom)} available balance.`;
+  }
+
+  const limitEl = container.querySelector("[data-wager-limit-heads-up]");
+  const balanceEl = container.querySelector("[data-wager-balance-heads-up]");
+  const headsUpWrapper = container.querySelector("[data-wager-heads-up]");
+  if (limitEl) {
+    limitEl.textContent = limitCopy;
+    limitEl.classList.toggle("hidden", !limitCopy);
+  }
+  if (balanceEl) {
+    balanceEl.textContent = balanceCopy;
+    balanceEl.classList.toggle("hidden", !balanceCopy);
+  }
+  if (headsUpWrapper) {
+    headsUpWrapper.classList.toggle("hidden", !limitCopy && !balanceCopy);
+  }
+}
+
 function syncBankrollForms(root) {
   const scope = root && root.querySelectorAll ? root : document;
   scope.querySelectorAll("[data-bankroll-settings-form]").forEach(syncBankrollSettings);
+  scope.querySelectorAll("#slip-wager").forEach(syncWagerBankroll);
+  if (root && root.matches && root.matches("#slip-wager")) {
+    syncWagerBankroll(root);
+  }
 }
 
 function syncBankrollSettingsFromEvent(event) {
@@ -186,8 +309,18 @@ function syncBankrollSettingsFromEvent(event) {
   }
 }
 
+function syncWagerBankrollFromEvent(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  const form = target && target.closest("#slip-wager");
+  if (form) {
+    syncWagerBankroll(form);
+  }
+}
+
 document.addEventListener("input", syncBankrollSettingsFromEvent);
 document.addEventListener("change", syncBankrollSettingsFromEvent);
+document.addEventListener("input", syncWagerBankrollFromEvent);
+document.addEventListener("change", syncWagerBankrollFromEvent);
 document.addEventListener("click", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   const preset = target && target.closest("[data-base-unit-preset]");
@@ -2531,6 +2664,17 @@ document.addEventListener("click", (event) => {
       }
     }
     updateSelectedGamesCount(form);
+    return;
+  }
+
+  const stakePresetBtn = target.closest("[data-stake-preset]");
+  if (stakePresetBtn) {
+    const form = stakePresetBtn.closest("#slip-wager");
+    const input = form && form.querySelector('input[name="stake"]');
+    if (input) {
+      input.value = stakePresetBtn.getAttribute("data-stake-preset") || "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     return;
   }
 

@@ -377,7 +377,7 @@ pick tray, plus client-side tap-to-fill and live limit feedback in `app.js`)
 Risk: low (additive, non-blocking hints on two existing surfaces; unconfigured users keep existing behavior and handler
 tests verify never-blocking saves and privacy)
 
-- [ ] Wire `bankroll.Service` into `wagerView` (`internal/web/slips.go`, `slip-wager` in `web/templates/partials.html`,
+- [x] Wire `bankroll.Service` into `wagerView` (`internal/web/slips.go`, `slip-wager` in `web/templates/partials.html`,
       and `web/static/app.js`) to show the player's suggested stake with one-tap fill (`data-stake-preset`,
       `data-track="bankroll-use-suggested"`), live non-blocking limit and balance heads-ups, and a subtle setup link
       when unconfigured; add tests in `internal/web/wagers_test.go` verifying suggestions, soft limit warnings,

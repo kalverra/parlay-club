@@ -509,6 +509,163 @@ func TestWagerTriggerOnLockedLiveAndGradedSlips(t *testing.T) {
 	assert.NotContains(t, gradedAfterDelBody, "$10 @ +118 ✎")
 }
 
+func TestSlipWagerBankrollSuggestionAndSetupLink(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+	_, err := f.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     f.slip.ID,
+		UserID:     f.user.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	getWager := func() string {
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+			nil,
+		)
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return html.UnescapeString(rec.Body.String())
+	}
+
+	body := getWager()
+	assert.Contains(t, body, `data-wager-bankroll-setup`)
+	assert.Contains(t, body, `href="/bankroll"`)
+	assert.Contains(t, body, "Set up your bankroll for stake suggestions")
+	assert.NotContains(t, body, `data-wager-suggestion`)
+
+	rec := postForm(t, f.handler, "/bankroll/entries", url.Values{
+		"kind":   {"deposit"},
+		"amount": {"200"},
+		"note":   {"Opening balance"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	body = getWager()
+	assert.Contains(t, body, `data-wager-bankroll`)
+	assert.Contains(t, body, `data-available="200.00"`)
+	assert.Contains(t, body, `Suggested: $10 · 1.0u`)
+	assert.Contains(t, body, `data-stake-preset="10"`)
+	assert.Contains(t, body, `data-track="bankroll-use-suggested"`)
+	assert.Contains(t, body, `Use $10`)
+	assert.NotContains(t, body, `data-wager-bankroll-setup`)
+
+	rec = putForm(t, f.handler, "/bankroll/settings", url.Values{
+		"sizing_mode":    {"horizon"},
+		"base_unit_pct":  {"5"},
+		"horizon_period": {"week"},
+		"bets_per_week":  {"2"},
+		"limit_period":   {"none"},
+		"limit_kind":     {"spend"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	body = getWager()
+	assert.Contains(t, body, `data-sizing-mode="horizon"`)
+	assert.Contains(t, body, `Suggested: $100/bet · $200/wk to last 1 wk`)
+	assert.Contains(t, body, `data-stake-preset="100"`)
+	assert.Contains(t, body, `Use $100`)
+}
+
+func TestSlipWagerSoftLimitAndBalanceHeadsUpNeverBlocks(t *testing.T) {
+	t.Parallel()
+
+	f := newSlipFixture(t, 2)
+
+	rec := postForm(t, f.handler, "/bankroll/entries", url.Values{
+		"kind":   {"deposit"},
+		"amount": {"50"},
+		"note":   {"Opening balance"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = putForm(t, f.handler, "/bankroll/settings", url.Values{
+		"sizing_mode":    {"kelly"},
+		"base_unit_pct":  {"5"},
+		"horizon_period": {"week"},
+		"bets_per_week":  {"2"},
+		"limit_period":   {"week"},
+		"limit_kind":     {"spend"},
+		"limit_amount":   {"20"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	save := func(stake string) *httptest.ResponseRecorder {
+		form := url.Values{
+			"stake": {stake},
+			"odds":  {"200"},
+			"boost": {"0"},
+			"book":  {"FanDuel"},
+		}
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodPut,
+			fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+			strings.NewReader(form.Encode()),
+		)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 80% of the weekly spend limit reads as a friendly near-limit heads-up.
+	rec = save("16")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, "Heads up: that's 80% of your weekly spend limit ($16 of $20).")
+
+	// A wager past the limit still saves and still emits wager-saved.
+	rec = save("30")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"slip-updated":true,"wager-saved":true}`, rec.Header().Get("Hx-Trigger"))
+	body = html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, "Saved")
+	assert.Contains(t, body, "Heads up: that's $10 past your weekly spend limit ($30 of $20).")
+	assert.NotContains(t, body, "available balance")
+
+	wager, found, err := f.store.WagerForUser(t.Context(), f.slip.ID, f.user.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.InDelta(t, float64(30), wager.Stake, 0.001)
+
+	badge := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		badge,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/bankroll/badge", nil),
+	)
+	require.Equal(t, http.StatusOK, badge.Code, badge.Body.String())
+	assert.Contains(t, badge.Body.String(), `aria-label="Bankroll: $20"`)
+
+	// A wager past the available balance still saves, warns softly, and moves
+	// the header badge into the negative.
+	rec = save("60")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"slip-updated":true,"wager-saved":true}`, rec.Header().Get("Hx-Trigger"))
+	body = html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, "Heads up: that's $40 past your weekly spend limit ($60 of $20).")
+	assert.Contains(t, body, "Heads up: that's $10 over your $50 available balance.")
+
+	wager, found, err = f.store.WagerForUser(t.Context(), f.slip.ID, f.user.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.InDelta(t, float64(60), wager.Stake, 0.001)
+
+	badge = httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		badge,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/bankroll/badge", nil),
+	)
+	require.Equal(t, http.StatusOK, badge.Code, badge.Body.String())
+	assert.Contains(t, badge.Body.String(), `aria-label="Bankroll: -$10"`)
+}
+
 func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 	t.Parallel()
 

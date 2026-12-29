@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
@@ -657,6 +658,34 @@ type WagerView struct {
 	Return            string
 	Profit            string
 	SGPHaircut        SGPHaircutView
+	Bankroll          WagerBankrollView
+}
+
+// WagerBankrollView carries the private bankroll suggestion, soft heads-up
+// copy, and live-preview data for one My wager form. Configured is false when
+// the person has not set up a bankroll yet.
+type WagerBankrollView struct {
+	Configured      bool
+	SuggestedLabel  string
+	SuggestedAmount string
+	SuggestedUse    string
+	LimitHeadsUp    string
+	BalanceHeadsUp  string
+
+	Available       float64
+	BalanceHeadroom float64
+	SizingMode      string
+	BaseUnitPct     float64
+	HorizonPeriod   string
+	BetsPerWeek     int
+	PlacedThisWeek  int
+	WeeksLeft       int
+	FairProb        float64
+	LimitActive     bool
+	LimitPeriod     string
+	LimitKind       string
+	LimitAmount     float64
+	LimitUsed       float64
 }
 
 // LegFormView is the add or edit leg form.
@@ -4000,20 +4029,31 @@ func slipCombinedOdds(legs []db.Leg) (odds, decimal string, rawDecimal float64, 
 }
 
 // wagerView builds the "My wager" form for userID on slip, pre-filling any
-// saved wager or defaulting odds to the slip's current combined odds.
+// saved wager or defaulting odds to the slip's current combined odds. When the
+// player has a configured bankroll it also attaches the suggested stake, soft
+// limit/balance heads-ups, and the data the browser uses for live previews.
 func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64) (WagerView, error) {
-	picks, err := slips.LoadPicks(ctx, h.deps.Store, slip, userID, h.deps.now(), slips.GamesNever)
+	now := h.deps.now()
+	loaded, err := slips.LoadView(ctx, h.deps.Store, slip, userID, now)
 	if err != nil {
 		return WagerView{}, err
 	}
-	legs := picks.Visible
+	legs := loaded.Visible
 	if slip.Mode.IsVersus() {
-		legs = picks.Mine
+		legs = loaded.Mine
 	}
 	wager, found, err := h.deps.Store.WagerForUser(ctx, slip.ID, userID)
 	if err != nil {
 		return WagerView{}, err
 	}
+
+	var (
+		view   WagerView
+		odds   int
+		boost  float64
+		stake  float64
+		feePct float64
+	)
 	if found {
 		book := ""
 		if wager.Book != nil {
@@ -4032,7 +4072,11 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 			}
 			haircut = newSGPHaircutView(book, wager.Odds, decimal, straightDec, wager.BoostPct)
 		}
-		return WagerView{
+		odds = wager.Odds
+		boost = wager.BoostPct
+		stake = wager.Stake
+		feePct = wager.ProtectionFeePct
+		view = WagerView{
 			SlipID:            slip.ID,
 			HasWager:          true,
 			Book:              book,
@@ -4046,34 +4090,165 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 			Return:            money(total),
 			Profit:            money(netProfit),
 			SGPHaircut:        haircut,
-		}, nil
+		}
+	} else {
+		user, err := h.deps.Store.UserByID(ctx, userID)
+		if err != nil {
+			return WagerView{}, err
+		}
+		latest, hasLatest, err := h.deps.Store.LatestWagerForUser(ctx, userID)
+		if err != nil {
+			return WagerView{}, err
+		}
+		book := prefillWagerBook(user, latest, hasLatest)
+		stakeStr := ""
+		if hasLatest && latest.Stake > 0 {
+			stakeStr = formatFloat(latest.Stake)
+			stake = latest.Stake
+		}
+
+		oddsStr, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, book)
+		if err != nil {
+			return WagerView{}, err
+		}
+		if parsed, parseErr := strconv.Atoi(strings.TrimSpace(oddsStr)); parseErr == nil {
+			odds = parsed
+		}
+		view = WagerView{
+			SlipID: slip.ID,
+			Book:   book,
+			Stake:  stakeStr,
+			Odds:   oddsStr,
+			Boost:  "0",
+		}
 	}
 
-	user, err := h.deps.Store.UserByID(ctx, userID)
-	if err != nil {
+	if err := h.attachWagerBankroll(
+		ctx, &view, slip, userID, legs, loaded.Games, loaded.Members,
+		odds, boost, stake, feePct, now,
+	); err != nil {
 		return WagerView{}, err
 	}
-	latest, hasLatest, err := h.deps.Store.LatestWagerForUser(ctx, userID)
-	if err != nil {
-		return WagerView{}, err
+	return view, nil
+}
+
+// attachWagerBankroll fills the bet-time bankroll suggestion and soft
+// heads-ups for one My wager form. It never rejects or alters a wager.
+func (h *slipHandlers) attachWagerBankroll(
+	ctx context.Context,
+	view *WagerView,
+	slip db.Slip,
+	userID int64,
+	legs []db.Leg,
+	games []db.Game,
+	members []slips.MemberState,
+	odds int,
+	boostPct, stake, feePct float64,
+	now time.Time,
+) error {
+	if h.deps.Store == nil {
+		return nil
 	}
-	book := prefillWagerBook(user, latest, hasLatest)
-	stake := ""
-	if hasLatest && latest.Stake > 0 {
-		stake = formatFloat(latest.Stake)
+	service := h.deps.Bankroll
+	if service == nil {
+		service = bankroll.New(h.deps.Store)
+	}
+	summary, err := service.Summary(ctx, userID, now)
+	if err != nil {
+		return err
+	}
+	if !summary.Configured {
+		view.Bankroll = WagerBankrollView{Configured: false}
+		return nil
 	}
 
-	oddsStr, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, book)
-	if err != nil {
-		return WagerView{}, err
+	fairProb := 0.0
+	if len(legs) > 0 {
+		reviewed := analyzer.ReviewSlipFromStore(
+			ctx, h.deps.Store, now, slip.WeekID, games, legs, memberStateNames(members),
+		)
+		fairProb = reviewed.ChanceBreakdown().FairCombinedProb
 	}
-	return WagerView{
-		SlipID: slip.ID,
-		Book:   book,
-		Stake:  stake,
-		Odds:   oddsStr,
-		Boost:  "0",
-	}, nil
+	suggestion := service.Suggest(
+		summary,
+		parlay.AmericanToDecimal(odds),
+		fairProb,
+		boostPct,
+	)
+	candidateOutlay := 0.0
+	if stake > 0 {
+		candidateOutlay = parlay.TotalOutlay(stake, feePct)
+	}
+	limit := service.LimitState(summary, candidateOutlay, slip.ID)
+	headroom := wagerBalanceHeadroom(summary, slip)
+
+	settings := summary.Settings
+	bank := WagerBankrollView{
+		Configured:      true,
+		SuggestedLabel:  suggestion.Label,
+		Available:       summary.Balance.Available,
+		BalanceHeadroom: headroom,
+		SizingMode:      string(settings.SizingMode),
+		BaseUnitPct:     settings.BaseUnitPct,
+		HorizonPeriod:   string(settings.HorizonPeriod),
+		BetsPerWeek:     settings.BetsPerWeek,
+		FairProb:        fairProb,
+		LimitActive:     limit.Active,
+		LimitPeriod:     string(settings.LimitPeriod),
+		LimitKind:       string(settings.LimitKind),
+		LimitUsed:       limit.Used,
+		LimitHeadsUp:    limit.Headline,
+		BalanceHeadsUp:  wagerBalanceHeadsUp(headroom, candidateOutlay),
+	}
+	if suggestion.Amount > 0 {
+		bank.SuggestedAmount = formatInputNumber(suggestion.Amount)
+		bank.SuggestedUse = bankroll.FormatDollars(suggestion.Amount)
+	}
+	if settings.SizingMode == db.SizingModeHorizon {
+		bank.PlacedThisWeek = countPlacedThisWeek(summary.Wagers, settings.TrackedSince, now)
+		bank.WeeksLeft = bankroll.HorizonWeeksLeft(settings.HorizonPeriod, now, summary.Weeks)
+	}
+	if limit.Active {
+		bank.LimitAmount = limit.Limit
+	}
+	view.Bankroll = bank
+	return nil
+}
+
+// wagerBalanceHeadroom returns the available balance a candidate wager should
+// be measured against. An existing open or locked wager on this slip is already
+// held in play, so its outlay is added back while previewing that slip.
+func wagerBalanceHeadroom(summary bankroll.Summary, slip db.Slip) float64 {
+	headroom := summary.Balance.Available
+	if slip.Status == db.SlipGraded {
+		return headroom
+	}
+	for _, wager := range summary.Wagers {
+		if wager.SlipID != slip.ID || wager.Status == db.SlipGraded {
+			continue
+		}
+		if !bankroll.IsTracked(wager, summary.Settings.TrackedSince) {
+			continue
+		}
+		headroom += parlay.TotalOutlay(wager.Stake, wager.ProtectionFeePct)
+	}
+	return headroom
+}
+
+// wagerBalanceHeadsUp writes a friendly, non-blocking warning when a candidate
+// wager outlay runs past the player's available balance.
+func wagerBalanceHeadsUp(available, candidateOutlay float64) string {
+	if !(candidateOutlay > 0) || math.IsNaN(available) || math.IsInf(available, 0) {
+		return ""
+	}
+	if candidateOutlay <= available+0.005 {
+		return ""
+	}
+	return fmt.Sprintf(
+		"Heads up: that's %s over your %s available balance.",
+		bankroll.FormatDollars(candidateOutlay-available),
+		bankroll.FormatDollars(available),
+	)
 }
 
 // prefillWagerBook picks the display book name from the viewer's HomeBook,

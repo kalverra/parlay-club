@@ -46,6 +46,7 @@ var engagementTapNames = map[string]bool{
 	"bankroll-save-settings":    true,
 	"bankroll-set-balance":      true,
 	"bankroll-update-entry":     true,
+	"bankroll-use-suggested":    true,
 	"boost-preset":              true,
 	"book-preset":               true,
 	"bug-close":                 true,

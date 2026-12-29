@@ -2632,6 +2632,48 @@
       </div>
     {{end}}
   </div>
+  {{if .Bankroll.Configured}}
+    <div
+      class="space-y-2 rounded-lg border border-line bg-surface-2 px-3 py-2"
+      data-wager-bankroll
+      data-available="{{printf "%.2f" .Bankroll.Available}}"
+      data-balance-headroom="{{printf "%.2f" .Bankroll.BalanceHeadroom}}"
+      data-sizing-mode="{{.Bankroll.SizingMode}}"
+      data-base-unit-pct="{{printf "%.2f" .Bankroll.BaseUnitPct}}"
+      data-horizon-period="{{.Bankroll.HorizonPeriod}}"
+      data-bets-per-week="{{.Bankroll.BetsPerWeek}}"
+      data-bets-placed-this-week="{{.Bankroll.PlacedThisWeek}}"
+      data-weeks-left="{{.Bankroll.WeeksLeft}}"
+      data-fair-prob="{{printf "%.6f" .Bankroll.FairProb}}"
+      data-limit-active="{{if .Bankroll.LimitActive}}true{{else}}false{{end}}"
+      data-limit-period="{{.Bankroll.LimitPeriod}}"
+      data-limit-kind="{{.Bankroll.LimitKind}}"
+      data-limit-amount="{{printf "%.2f" .Bankroll.LimitAmount}}"
+      data-limit-used="{{printf "%.2f" .Bankroll.LimitUsed}}"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs font-medium text-ink tabular-nums" data-wager-suggestion>Suggested: {{.Bankroll.SuggestedLabel}}</p>
+        {{if .Bankroll.SuggestedAmount}}
+          <button
+            data-track="bankroll-use-suggested"
+            type="button"
+            data-stake-preset="{{.Bankroll.SuggestedAmount}}"
+            class="shrink-0 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-ink hover:opacity-90"
+          >Use {{.Bankroll.SuggestedUse}}</button>
+        {{end}}
+      </div>
+      <div class="{{if not (or .Bankroll.LimitHeadsUp .Bankroll.BalanceHeadsUp)}}hidden{{end}} space-y-1 text-xs text-warning-ink" data-wager-heads-up>
+        <p class="{{if not .Bankroll.LimitHeadsUp}}hidden{{end}}" data-wager-limit-heads-up>{{.Bankroll.LimitHeadsUp}}</p>
+        <p class="{{if not .Bankroll.BalanceHeadsUp}}hidden{{end}}" data-wager-balance-heads-up>{{.Bankroll.BalanceHeadsUp}}</p>
+      </div>
+    </div>
+  {{else}}
+    <a
+      href="/bankroll"
+      class="text-xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+      data-wager-bankroll-setup
+    >Set up your bankroll for stake suggestions</a>
+  {{end}}
   <p data-form-error class="hidden rounded-lg border border-danger bg-danger-soft px-3 py-2 text-xs text-danger-ink"></p>
   <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
     <label class="block text-xs text-ink-muted">
