@@ -690,6 +690,74 @@ func TestAppJSRetriesFailedLoadOnceDisclosures(t *testing.T) {
 		"the Record Book disclosure keeps its own retry UI")
 }
 
+func TestStaticHostsFontsUnder100KB(t *testing.T) {
+	t.Parallel()
+
+	fontFiles := []string{
+		"barlow-condensed-v13-latin-600.woff2",
+		"barlow-condensed-v13-latin-700.woff2",
+		"ibm-plex-mono-v23-latin-400.woff2",
+		"ibm-plex-mono-v23-latin-500.woff2",
+		"ibm-plex-mono-v23-latin-600.woff2",
+		"space-grotesk-v22-latin-500-700.woff2",
+	}
+	licenses := []string{
+		"barlow-condensed-OFL.txt",
+		"ibm-plex-mono-OFL.txt",
+		"space-grotesk-OFL.txt",
+	}
+
+	handler := webui.StaticHandler()
+	var total int
+	for _, name := range fontFiles {
+		data, err := fs.ReadFile(assets.Static, "static/"+name)
+		require.NoError(t, err)
+		require.True(t, bytes.HasPrefix(data, []byte("wOF2")), "%s is not a valid woff2 file", name)
+		total += len(data)
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/static/"+name, nil))
+		assert.Equal(t, http.StatusOK, rec.Code, name)
+		assert.Equal(t, "public, max-age=31536000, immutable", rec.Header().Get("Cache-Control"), name)
+	}
+	assert.Less(t, total, 100*1024, "total font size must stay under 100 KB")
+
+	for _, name := range licenses {
+		data, err := fs.ReadFile(assets.Static, "static/"+name)
+		require.NoError(t, err)
+		assert.NotEmpty(t, data, name)
+	}
+
+	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	css := string(cssRaw)
+	assert.NotContains(t, css, "fonts.googleapis.com")
+	assert.NotContains(t, css, "fonts.gstatic.com")
+	assert.Contains(t, css, "font-display:swap")
+	for _, name := range fontFiles {
+		assert.Contains(t, css, "/static/"+name)
+	}
+}
+
+func TestTemplatesDoNotReferenceGoogleFonts(t *testing.T) {
+	t.Parallel()
+
+	entries, err := fs.ReadDir(assets.Templates, "templates")
+	require.NoError(t, err)
+	require.NotEmpty(t, entries)
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		raw, err := fs.ReadFile(assets.Templates, "templates/"+entry.Name())
+		require.NoError(t, err)
+		content := string(raw)
+		assert.NotContains(t, content, "fonts.googleapis.com", entry.Name())
+		assert.NotContains(t, content, "fonts.gstatic.com", entry.Name())
+	}
+}
+
 func TestAppJSKeepsClientTimingLabelsCanonical(t *testing.T) {
 	t.Parallel()
 

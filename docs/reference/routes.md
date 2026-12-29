@@ -776,6 +776,18 @@ properties, compiled into `web/static/app.css` via `go generate ./...`:
 Templates under `web/templates/` and view-model helpers in `internal/web/` use these semantic classes rather than raw
 `slate-*` or `sky-*` palette utilities (except per-user `db.AvatarColor` swatches).
 
+### Self-hosted fonts
+
+No page loads fonts from Google. Six Latin `.woff2` files (about 82 KB total) and their three OFL license files live
+directly in `web/static/` with versioned filenames for the one-year immutable static cache:
+
+- `barlow-condensed-v13-latin-600.woff2`, `barlow-condensed-v13-latin-700.woff2` (`barlow-condensed-OFL.txt`)
+- `ibm-plex-mono-v23-latin-400.woff2`, `ibm-plex-mono-v23-latin-500.woff2`, `ibm-plex-mono-v23-latin-600.woff2`
+  (`ibm-plex-mono-OFL.txt`)
+- `space-grotesk-v22-latin-500-700.woff2` (`space-grotesk-OFL.txt`)
+
+`web/tailwind/input.css` declares all six `@font-face` rules with `font-display: swap` pointing at `/static/...`.
+
 ## Responses
 
 ### Status codes

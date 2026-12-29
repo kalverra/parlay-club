@@ -128,7 +128,7 @@ Complexity: low (follows how static files already work)
 
 Risk: low (a missing font falls back to a system one)
 
-- [ ] Add the font files, licenses, and font rules, remove the Google links, and test both the page and the total size.
+- [x] Add the font files, licenses, and font rules, remove the Google links, and test both the page and the total size.
       Update the Themes section in `docs/reference/routes.md`.
 
 ### Phase 3: Lighten Research
